@@ -797,7 +797,7 @@ namespace Heliopause
             if(focus==Use.Return && k.Down(Act.Use) && Fall.AtDoor(out var step)) Alight(step,yaw,pitch);
             else Call(focus==Use.Return && k.Held(Act.Use) && !Fall.AtDoor(out _),dt);
             if(Prompt.Length==0 && !Feet.OnBack && Home.Carried!=null && Outside && !Exterior && Seat==Station.Walking) Prompt=Home.CarryPrompt();
-            if(Prompt.Length==0 && Seat==Station.Walking && !Exterior && !ChangingSeat && SedgeInHand(out var sod)) Prompt=sod.Name+" in cold sleep     Look at a gap in the grass to set it";
+            if(!weatherInput) PlantCaseInput(k);
             if(Prompt.Length==0 && Seat==Station.Walking && !Exterior && !ChangingSeat && Pack.Held==Inventory.Tool.None &&
                 weather.TryGetComponent<FloraField>(out var field) && field.PairInHand)
                 Prompt=$"Two Thimblebacks in cold sleep     {field.Sleepers.tips} sedge tips";
@@ -952,7 +952,12 @@ namespace Heliopause
             Marine.Tick(calm);
             Fauna.Tick(calm);
             Fauna.HoldPair(sleep,calm);
-            weather.GetComponent<FloraField>()?.TickCases(calm);
+            var garden=weather.GetComponent<FloraField>();
+            if(garden)
+            {
+                if(k!=null) ExposePlant(garden,dt);
+                garden.TickCases(calm);
+            }
             Home.Tick(calm);
             weather.Crash.FlyStones(calm);
             TickFreight(calm);

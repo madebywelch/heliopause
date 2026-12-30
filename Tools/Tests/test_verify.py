@@ -349,6 +349,20 @@ class VerificationTests(unittest.TestCase):
             failed = json.loads((verify.CACHE / "kestrel.json").read_text())
             self.assertIn("Heliopause is open", failed["error"])
 
+    def test_editor_stuck_after_reporting_failure(self):
+        report = self.root / "failure.txt"
+        report.write_text("Invalid draw command\nstack")
+        with patch.object(verify.subprocess, "Popen") as launch, \
+                patch.object(verify.STOP, "wait", return_value=False), \
+                patch.object(verify.time, "monotonic", side_effect=[0, 100, 159, 160]):
+            child = launch.return_value
+            child.poll.return_value = None
+            with self.assertRaisesRegex(RuntimeError, "60s after failure.*Invalid draw command"):
+                verify.run_editor(["editor"], {}, 2000, failure_report=report)
+            self.assertEqual(verify.STOP.wait.call_count, 3)
+            child.terminate.assert_called_once()
+            child.wait.assert_called_once()
+
     def test_timeout_stops_only_owned_process(self):
         with self.assertRaisesRegex(RuntimeError, "timed out"):
             verify.run_editor([sys.executable, "-c", "import time; time.sleep(20)"], {}, .05)

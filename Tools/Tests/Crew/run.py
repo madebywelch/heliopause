@@ -797,7 +797,7 @@ if __name__ == '__main__':
     wanted = sys.argv[1:] or ['pair']
     modes = ('server', 'serverpair', 'pair', 'wells', *PARTS, *pairs,
              'earlyboard', 'heron', 'freightkeep', 'crowd', 'ten', 'slings', 'parked',
-             'wick', 'cases', 'openings', 'touch', 'ladder', 'ladderkeep', 'cave',
+             'wick', 'cases', 'satellites', 'openings', 'touch', 'ladder', 'ladderkeep', 'cave',
              'hose', 'seep', 'soak', 'movement')
     if set(wanted) - set(modes):
         sys.exit('usage: run.py ' + ' '.join(f'[{mode}]' for mode in modes))
@@ -861,7 +861,7 @@ if __name__ == '__main__':
                         failure_logs(logs / kind, kind)
                     if kind == 'serverpair':
                         print('PASS Two guests on a pilotless server, shared cells and reconnect')
-                elif kind == 'cases':
+                elif kind in ('cases', 'satellites'):
                     pair(player, port, run, logs / kind, kind)
                     for role in ('host', 'guest'):
                         lines = (logs / kind / (role + '.log')).read_text(errors='replace').splitlines()

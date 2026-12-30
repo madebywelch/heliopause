@@ -1,5 +1,7 @@
 using System;
 using System.Collections;
+using System.IO;
+using Unity.Collections;
 using UnityEditor;
 using UnityEngine;
 using UnityEngine.InputSystem;
@@ -105,6 +107,76 @@ namespace Heliopause
                 yield return Still("pasture-nitrogen-"+seconds,eye,middle+up*.14f,up,43);
             }
             game.enabled=true;
+        }
+
+        [LookView("pasture-glove")]
+        static IEnumerator PastureGlove(Vector3 spot,Vector3 light)
+        {
+            // Shot 166. The seed's preferred landing can move between builds.
+            const int x=-49972,z=37708;
+            game.enabled=true;
+            game.Settings.music=0;
+            game.Settings.numbers=0;
+            game.Pack.Stow();
+            Call(game,"MoveSite",987735u);
+            if(LandingSite.Survey(0,x,z,OceanWorld.Height(x,z),out var site,out _))
+            {
+                game.Local.Park(site);
+                game.StopTurn(site.Pose);
+            }
+            game.weather.DebugPanel.Set(game,WeatherPreset.Clear);
+            yield return Frames(150);
+            Helmet(false);
+            Layer(false).enabled=true;
+            Place(new Vector3(18.69f,0,-3.19f),-95);
+            Face(-95,10);
+            yield return Frames(60);
+            var field=game.weather.GetComponent<FloraField>();
+            var foot=game.Rotation*game.transform.position;
+            double e=game.Latitude*OceanWorld.Radius+foot.x,n=game.SurfaceAngle*OceanWorld.Radius+foot.z;
+            CrewPlants.Change lift=default;
+            for(int i=0;i<600;i++)
+            {
+                double r=.1+i*.005;
+                if(field.AimSedge(e-1+r*Math.Cos(2.4*i),n+r*Math.Sin(2.4*i),out var tuft,out _) &&
+                    !tuft.Shrub && !tuft.bloom && tuft.size*tuft.clipped>lift.size*lift.clipped) lift=tuft;
+            }
+            if(lift.kind==0) throw new InvalidOperationException("No sedge beside the pilot");
+            Debug.Log($"LOOK glove {game.Latitude}, {game.SurfaceAngle}, audio {AudioSettings.outputSampleRate} Hz");
+            using var film=File.Create(Path.Combine(Folder,"glove.mjpeg.txt"));
+            using var sound=new BinaryWriter(File.Create(Path.Combine(Folder,"glove.pcm.txt")));
+            float volume=AudioListener.volume;
+            if(!AudioRenderer.Start()) throw new InvalidOperationException("No audio renderer");
+            AudioListener.volume=game.Settings.volume;
+            try
+            {
+                for(int f=-30;f<180;f++)
+                {
+                    Face(-95,Mathf.Lerp(35,10,Mathf.SmoothStep(0,1,(f-15)/32f)));
+                    if(f==15) field.MoveSedge(lift);
+                    if(f==90 || f==135) Press(Key.N);
+                    else Press();
+                    yield return Frames(1);
+                    int count=AudioRenderer.GetSampleCountForCaptureFrame();
+                    using var samples=new NativeArray<float>(count*2,Allocator.Temp);
+                    if(count>0 && AudioRenderer.Render(samples) && f>=0)
+                        foreach(float sample in samples) sound.Write((short)Mathf.Clamp(sample*32767,-32768,32767));
+                    if(f<0) continue;
+                    film.Write(Jpeg());
+                    if(f is 75 or 118 or 165)
+                    {
+                        if(!field.InHand(out var held) || held.Donor!=lift.Donor || held.Sealed!=(f==118) ||
+                            held.loose && held.reserveWh!=0) throw new InvalidOperationException("Wrong hand at "+f+" "+game.Prompt);
+                        Debug.Log($"LOOK glove {f} {held.caseId} {held.revision} {game.Prompt}");
+                        if(f==75) Save("pasture-glove");
+                    }
+                }
+            }
+            finally
+            {
+                AudioRenderer.Stop();
+                AudioListener.volume=volume;
+            }
         }
 
         [LookView("pasture-crew")]
@@ -291,7 +363,9 @@ namespace Heliopause
                 throw new InvalidOperationException("The plug is missing from the glove");
             Save(flower?"knotbloom-carry":"pasture-carry");
             float cargo=game.Mass.CargoKg;
-            if(loaded.reserveWh!=160) throw new InvalidOperationException("Initial cooling budget");
+            if(!loaded.loose || loaded.reserveWh!=0) throw new InvalidOperationException("Sealed on lift");
+            loaded.loose=false;
+            if(!field.AcceptSedge(ref loaded,0) || loaded.reserveWh!=160) throw new InvalidOperationException("Initial cooling budget");
             field.TickCases(7*3600);
             field.RestoreDamage(field.CaptureDamage());
             if(!field.InHand(out loaded) || loaded.reserveWh!=20) throw new InvalidOperationException("Reserve after seven hours");

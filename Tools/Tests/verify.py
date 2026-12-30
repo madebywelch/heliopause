@@ -199,16 +199,24 @@ def unity(command, env, timeout):
         return run_editor(command, env, timeout)
 
 
-def run_editor(command, env, timeout):
+def run_editor(command, env, timeout, *, failure_report=None):
     if STOP.is_set():
         raise RuntimeError("Cancelled")
     child = subprocess.Popen(command, env=env, start_new_session=True)
     deadline = time.monotonic() + timeout
+    failed_at = None
     try:
         while child.poll() is None:
             if STOP.wait(.2):
                 raise RuntimeError("Cancelled")
-            if time.monotonic() >= deadline:
+            now = time.monotonic()
+            # The editor can hang inside Exit after recording a fatal error.
+            if failure_report is not None and failed_at is None and failure_report.exists():
+                failed_at = now
+            if failed_at is not None and (now - failed_at >= 60 or now >= deadline):
+                reason = failure_report.read_text(errors="replace").partition("\n")[0]
+                raise RuntimeError(f"Unity did not exit {now - failed_at:.0f}s after failure in {failure_report}. {reason}")
+            if now >= deadline:
                 raise RuntimeError(f"Unity timed out after {timeout}s")
         return child.returncode
     finally:

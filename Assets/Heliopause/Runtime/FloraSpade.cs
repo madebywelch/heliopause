@@ -30,9 +30,9 @@ namespace Heliopause
             foreach(var plug in sedges.Values)
             {
                 if(plug.seed!=seed) continue;
-                if(!Beds(plug.Donor).TryGetValue(plug.Donor,out var other) || sedges[other].Sealed)
+                if(!Beds(plug.Donor).TryGetValue(plug.Donor,out var other) || sedges[other].OffGround)
                     SoilMark(plug.Donor,Sod.Mark.Gap);
-                if(!plug.Sealed) SoilMark(plug.Bed,plug.carrier==-1?Sod.Mark.Loose:plug.composted?Sod.Mark.Compost:Sod.Mark.Pressed);
+                if(!plug.OffGround) SoilMark(plug.Bed,plug.carrier==-1?Sod.Mark.Loose:plug.composted?Sod.Mark.Compost:Sod.Mark.Pressed);
             }
 
             void SoilMark((int,int,int) site,Sod.Mark mark)
@@ -137,9 +137,11 @@ namespace Heliopause
         internal sealed class SedgeModel
         {
             static readonly Quaternion Glove=CellHands.Hand.GloveFor(1);
-            internal static readonly Quaternion Hold=Quaternion.Euler(15,17,4)*Glove;
+            static readonly Quaternion CaseHold=Quaternion.Euler(15,17,4)*Glove;
+            static readonly Quaternion ClodHold=Quaternion.Euler(10,-25,8)*Glove;
+            internal static Quaternion Hold(bool loose) => loose?ClodHold:CaseHold;
             readonly KeeperCase carrier;
-            readonly Transform sod;
+            readonly Transform sod,mount;
             readonly Mesh clod;
             readonly MeshFilter tuft;
             Mesh blades;
@@ -147,6 +149,7 @@ namespace Heliopause
 
             internal SedgeModel(Transform mount,FloraField field)
             {
+                this.mount=mount;
                 carrier=new KeeperCase(mount);
                 carrier.Frame.localRotation=Quaternion.Inverse(Glove);
                 carrier.Frame.localPosition=carrier.Frame.localRotation*(-KeeperCase.HandleCentre);
@@ -170,14 +173,17 @@ namespace Heliopause
                 // Oil on the ground below does not reach what is carried over it.
                 block.SetVector("_OilSeep",Vector4.zero);
                 surface.SetPropertyBlock(block);
-                sod.localRotation=Quaternion.Euler(0,0,-90);
-                sod.localPosition=new Vector3(-.119f,0,-.081f);
             }
 
             internal void Show(FloraField field,CrewPlants.Change plug)
             {
-                carrier.Frame.gameObject.SetActive(true);
                 bool plant=plug.kind==CrewPlants.Change.Sedge;
+                bool loose=plant && plug.loose;
+                carrier.Frame.gameObject.SetActive(!loose);
+                var parent=loose?mount:carrier.Frame;
+                if(sod.parent!=parent) sod.SetParent(parent,false);
+                sod.localRotation=loose?Quaternion.Inverse(Glove):Quaternion.Euler(0,0,-90);
+                sod.localPosition=loose?sod.localRotation*new Vector3(-.05f,.006f,.024f):new Vector3(-.119f,0,-.081f);
                 sod.gameObject.SetActive(plant);
                 if(!plant)
                 {
@@ -196,15 +202,16 @@ namespace Heliopause
                 float scale=Clamp(plug.size,.6f,1.05f)*(.23f+.77f*plug.clipped);
                 var fit=new Vector3(Min(scale,.087f/Max(.001f,Abs(bounds.center.x)+bounds.extents.x)),
                     Min(scale,.252f/Max(.001f,bounds.max.y)),Min(scale,.05f/Max(.001f,Abs(bounds.center.z)+bounds.extents.z)));
-                tuft.transform.localScale=fit;
+                tuft.transform.localScale=loose?Vector3.one*Min(scale,.32f/Max(.001f,bounds.max.y)):fit;
                 // Keep the mesh soil line on the sod even after a cut shortens the stems.
-                tuft.transform.localPosition=Vector3.up*(.046f-FloraField.PlugSoil(sedgeLine)*fit.y);
+                tuft.transform.localPosition=Vector3.up*(.046f-FloraField.PlugSoil(sedgeLine)*tuft.transform.localScale.y);
             }
 
             internal Transform Frame => carrier.Frame;
 
             internal void Hide()
             {
+                if(sod && sod.gameObject.activeSelf) sod.gameObject.SetActive(false);
                 if(carrier.Frame && carrier.Frame.gameObject.activeSelf) carrier.Frame.gameObject.SetActive(false);
             }
 
@@ -228,8 +235,9 @@ namespace Heliopause
             sedge??=new SedgeModel(mount,field);
             raiseSedge=MoveTowards(raiseSedge,1,dt/.36f);
             float up=SmoothStep(0,1,raiseSedge);
-            mount.localPosition=new Vector3(.205f,-.325f-.28f*(1-up),.63f)+.024f*game.Feet.Heave;
-            mount.localRotation=SedgeModel.Hold;
+            var grip=plug.loose?new Vector3(.185f,-.19f,.47f):new Vector3(.205f,-.325f,.63f);
+            mount.localPosition=grip-Vector3.up*(.28f*(1-up))+.024f*game.Feet.Heave;
+            mount.localRotation=SedgeModel.Hold(plug.loose);
             mount.localScale=Vector3.one*.9f;
             sedge.Show(field,plug);
             hand.Pose(1,up,.9f,.35f);

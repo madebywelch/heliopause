@@ -83,7 +83,7 @@ namespace Heliopause
             }
         }
 
-        internal const float Kilograms=6+2.3f; // Shell and a wet 1.5 litre plug.
+        internal const float WetClodKg=2.3f, Kilograms=6+WetClodKg; // Shell and a wet 1.5 litre plug.
         internal static readonly Vector3 Half=new(.23f,.13f,.18f);
         // Local socket for the supply lead, on the right end behind the latch.
         internal static readonly Vector3 Socket=new(.227f,0,.08f);
@@ -117,17 +117,16 @@ namespace Heliopause
         readonly Stamp shell;
         MeshRenderer[] beds;
         SleepingPair shown;
-        readonly Material glass,liner;
+        readonly Material liner;
         internal static readonly Vector3 HandleCentre=new(0,-.203f,-.115f);
         internal readonly Transform Frame;
 
         internal KeeperCase(Transform mount)
         {
-            glass=SleepWindow();
             liner=SleepLiner();
             var paints=new Material[Palette.Length+2];
             Palette.CopyTo(paints,0);
-            paints[Palette.Length]=glass;
+            paints[Palette.Length]=SleepWindow;
             paints[Palette.Length+1]=liner;
             var c=new FreightCasting();
             c.Body(Shell,new(0,0,100),452,252,152,24,10);
@@ -199,7 +198,6 @@ namespace Heliopause
         internal void Dispose()
         {
             shell.Dispose();
-            Object.Destroy(glass);
             Object.Destroy(liner);
         }
     }
@@ -285,7 +283,7 @@ namespace Heliopause
                 (connected?deckPower:portable).Add(bed);
             }
             foreach(var pair in hands)
-                if(Attending(pair.Key,out _)) portable.Add(sedges[pair.Value]);
+                if(!sedges[pair.Value].loose && Attending(pair.Key,out _)) portable.Add(sedges[pair.Value]);
             foreach(var plug in parked.Values)
             {
                 if(plug.spot.deck<0) continue;
@@ -356,7 +354,9 @@ namespace Heliopause
             var spot=move.spot;
             if(move.carrier!=Change.Parked)
             {
-                if(!history.sedges.TryGetValue(move.Donor,out var old) || old.carrier!=Change.Parked)
+                if(history.sedges.TryGetValue(move.Donor,out var old) && old.carrier>=0 && old.carrier==move.carrier)
+                    return true; // AcceptSedge verifies the requesting hand and revision.
+                if(old.carrier!=Change.Parked)
                     return move.WithinReach(ship,pilot);
                 spot=old.spot;
                 if(spot.deck==KeeperCase.Spot.Bed) return old.WithinReach(ship,pilot);
@@ -462,7 +462,7 @@ namespace Heliopause
                 Prompt="E   Pick up sealed "+caseMove.Name+" case     "+KeeperCase.Status(caseMove);
                 return true;
             }
-            if(!hit || Vector3.Dot(surface.normal,transform.up)<.9f) return false;
+            if(plug.loose || !hit || Vector3.Dot(surface.normal,transform.up)<.9f) return false;
             var p=surface.point;
             if(Outside)
             {

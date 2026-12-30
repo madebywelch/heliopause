@@ -55,6 +55,8 @@ namespace Heliopause
             Debug.Log("PASS "+check);
         }
 
+        internal static bool FirstDrive => Environment.GetEnvironmentVariable("HELIOPAUSE_FIRST_DRIVE")=="1";
+
         static IEnumerator Run()
         {
             // The game reads these keys in its own frames too, with no window in front.
@@ -70,14 +72,20 @@ namespace Heliopause
             for(int i=0;i<20;i++) yield return null;
             for(int i=0;i<40;i++) yield return null;
             Require(game.Hull==ShipType.Dray && game.Trike!=null,"a Dray carries its trike");
+            if(FirstDrive) FirstLanding();
+            else yield return RecordedLanding();
+            SessionState.SetBool(Running,false);
+            Debug.Log("PASS completed");
+            EditorApplication.Exit(0);
+        }
+
+        static IEnumerator RecordedLanding()
+        {
             Require(LandingSite.Current.East==LandingSite.DriveEast && LandingSite.Current.North==LandingSite.DriveNorth,
                 $"the recorded trike clearing is available, landed at {LandingSite.Current.East}, {LandingSite.Current.North}");
             if(Environment.GetEnvironmentVariable("HELIOPAUSE_SOLAR")=="1")
             {
                 yield return SolarTravel();
-                SessionState.SetBool(Running,false);
-                Debug.Log("PASS completed");
-                EditorApplication.Exit(0);
                 yield break;
             }
             // The replay wants the ship exactly as it lands, so it goes first.
@@ -91,9 +99,6 @@ namespace Heliopause
             game.Drover.Return();
             yield return Stowage();
             yield return RoverDrives();
-            SessionState.SetBool(Running,false);
-            Debug.Log("PASS completed");
-            EditorApplication.Exit(0);
         }
     }
 }

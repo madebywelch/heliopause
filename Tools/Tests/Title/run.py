@@ -46,9 +46,11 @@ def run(ships=SHIPS):
                        "-executeMethod", "Heliopause.TitleChecks.StartTests"]
             env = dict(os.environ, HELIOPAUSE_SHIP=ship, HELIOPAUSE_SITE_SEED="1",
                        HELIOPAUSE_TITLE_OUTPUT=str(output), HELIOPAUSE_SAVE_ROOT=str(output / "profile"))
-            code = verify.unity(command, env, int(os.getenv("UNITY_TIMEOUT", "600")))
-            checks, _, failure, last = verify.evidence(log)
             report = output / "failure.txt"
+            with verify.unity_slot():
+                code = verify.run_editor(command, env, int(os.getenv("UNITY_TIMEOUT", "600")),
+                                         failure_report=report)
+            checks, _, failure, last = verify.evidence(log)
             if code or failure or last != "title checks completed" or report.exists():
                 reason = report.read_text(errors="replace").partition("\n")[0] if report.exists() else failure
                 raise RuntimeError(f"{ship} title failed ({code}), see {log}. {reason}")

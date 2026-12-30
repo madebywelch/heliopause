@@ -37,6 +37,9 @@ namespace Heliopause
             if(patch==null) throw new InvalidOperationException("No seedling");
             lift.carrier=3;
             if(!AcceptSedge(ref lift,3)) throw new InvalidOperationException("Guest lift");
+            if(!lift.loose) throw new InvalidOperationException("Seedling already sealed");
+            lift.loose=false;
+            if(!AcceptSedge(ref lift,3)) throw new InvalidOperationException("Guest seal");
             Grow(patch,patch.x,patch.z,1,layers[1]);
             if(ShootAt(lift.Donor,out _)>=0) throw new InvalidOperationException("Donor grew back");
             RestoreDamage(CaptureDamage());
@@ -144,6 +147,8 @@ namespace Heliopause
                 move.size!=donor.adultScale || NutAge(found.final,year+1)!=-1 ||
                 Nuts(x0,z0,year+1).gaps.Contains(found.final))
                 throw new InvalidOperationException("Distant cache lift or donor reservation");
+            move.loose=false;
+            if(!AcceptSedge(ref move,3)) throw new InvalidOperationException("Distant guest seal");
             RestoreDamage(CaptureDamage());
             BinarySystem.Advance(90);
             var held=sedges[move.Donor];

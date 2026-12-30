@@ -479,7 +479,7 @@ namespace Heliopause
             palm.enabled=false;
             plantGrip.gameObject.SetActive(true);
             PlaceGrip(plantGrip,body.TransformPoint(new Vector3(.21f,1.26f-gait.Stance*.47f,.46f)),
-                body.rotation*HeldTools.SedgeModel.Hold,false);
+                body.rotation*HeldTools.SedgeModel.Hold(plant.plug.loose),false);
             sedge.Show(plant.field,plant.plug);
         }
 

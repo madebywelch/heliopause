@@ -21,7 +21,9 @@ namespace Heliopause
         static void DriveStart()
         {
             Environment.SetEnvironmentVariable("HELIOPAUSE_SITE_SEED",First.ToString());
-            original[0]=uplands[0]=new Start(DriveEast,DriveNorth,default,default,default);
+            if(VehicleChecks.FirstDrive) return;
+            ReliefMap.NewFlight=1;
+            uplands[0]=new Start(DriveEast,DriveNorth,default,default,default);
         }
 
         // A given clearing, kept free like one the game has chosen.

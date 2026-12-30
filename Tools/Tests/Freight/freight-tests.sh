@@ -82,6 +82,7 @@ elif [[ "$method" == Heliopause.CargoRampChecks.Start ]]; then
     export HELIOPAUSE_DRAY_PART=ramp
     cp Tools/Tests/Ramp/CargoRampChecks.cs Tools/Tests/Dray/DrayChecks.cs "$project/Assets/Heliopause/Runtime/"
 elif [[ "$method" == Heliopause.VehicleChecks.Start ]]; then
+    if [[ "${HELIOPAUSE_SOLAR:-0}" != 1 ]]; then ships=(Dray-first Dray); fi
     cp Tools/Tests/Vehicles/*.cs Tools/Tests/Crew/FoulAir.cs "$project/Assets/Heliopause/Runtime/"
 elif [[ "$method" == Heliopause.HelmChecks.Start ]]; then
     cp Tools/Tests/Helm/*.cs "$project/Assets/Heliopause/Runtime/"
@@ -94,7 +95,8 @@ else
     cp Tools/Tests/Freight/*.cs "$project/Assets/Heliopause/Editor/"
 fi
 for ship in "${ships[@]}"; do
-    export HELIOPAUSE_SHIP="$ship" HELIOPAUSE_SITE_SEED=1
+    export HELIOPAUSE_SHIP="${ship%-first}" HELIOPAUSE_SITE_SEED=1
+    if [[ "$ship" == Dray-first ]]; then export HELIOPAUSE_FIRST_DRIVE=1; else unset HELIOPAUSE_FIRST_DRIVE; fi
     export HELIOPAUSE_CAPTURES="$run/$ship"
     export HELIOPAUSE_SAVE_ROOT="$run/$ship/profile"
     mkdir -p "$HELIOPAUSE_SAVE_ROOT"

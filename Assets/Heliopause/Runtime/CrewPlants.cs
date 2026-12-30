@@ -25,14 +25,25 @@ namespace Heliopause
             // x,z,site identify the donor forever. The bed stays reserved
             // in cold sleep as a recovery point if a guest leaves.
             internal const int Parked=-3;
-            internal bool Sealed => carrier>=0 || carrier==Parked;
+            internal bool OffGround => carrier>=0 || carrier==Parked;
+            internal bool Sealed => OffGround && !loose;
+            // IDs run to MaxSedges. Shipped records have both high bits clear.
+            const int Loose=1<<30, Injured=1<<29;
+            internal bool loose,injured;
             internal int caseId,revision,keeper;
             internal double reserveWh;
             internal float suppliedW;
             internal KeeperCase.Spot spot;
 
-            internal void RecoverCase()
+            internal void RecoverPlant()
             {
+                if(loose)
+                {
+                    carrier=-1;
+                    loose=false;
+                    revision++;
+                    return;
+                }
                 carrier=Parked;
                 keeper=-1;
                 suppliedW=0;
@@ -208,7 +219,7 @@ namespace Heliopause
                         // The original suitability byte was always zero or one.
                         writer.Write(bitten);
                         writer.Write((byte)(bloom?(cuts<<2) | (suitable?1:0):composted?3 | (shoots<<2):suitable?1:0));
-                        writer.Write(caseId);
+                        writer.Write(caseId | (loose?Loose:0) | (injured?Injured:0));
                         writer.Write(revision);
                         spot.Write(writer);
                         writer.Write(reserveWh);
@@ -282,7 +293,10 @@ namespace Heliopause
                         }
                         if(format>=4)
                         {
-                            c.caseId=r.ReadInt32();
+                            int id=r.ReadInt32();
+                            c.loose=(id&Loose)!=0;
+                            c.injured=(id&Injured)!=0;
+                            c.caseId=id&~(Loose|Injured);
                             c.revision=r.ReadInt32();
                             c.spot=KeeperCase.Spot.Read(r);
                         }
@@ -398,7 +412,7 @@ namespace Heliopause
         {
             powered.Clear();
             foreach(var plug in history.sedges.Values)
-                if(plug.carrier>=0 && Attending(plug.carrier) || plug.carrier==Change.Parked && plug.spot.deck>=0)
+                if(plug.carrier>=0 && !plug.loose && Attending(plug.carrier) || plug.carrier==Change.Parked && plug.spot.deck>=0)
                     powered.Add(plug);
             foreach(var plug in powered)
             {
@@ -565,11 +579,11 @@ namespace Heliopause
             ReturnRunners(history,peer,outgoing);
             var lost=new List<Change>();
             foreach(var plug in history.sedges.Values)
-                if(plug.Sealed && (plug.keeper==peer || plug.carrier==peer || plug.carrier==Change.Parked && plug.spot.deck==peer)) lost.Add(plug);
+                if(plug.OffGround && (plug.keeper==peer || plug.carrier==peer || plug.carrier==Change.Parked && plug.spot.deck==peer)) lost.Add(plug);
             foreach(var item in lost)
             {
                 var plug=item;
-                if(plug.carrier==peer || plug.spot.deck==peer) plug.RecoverCase();
+                if(plug.carrier==peer || plug.spot.deck==peer) plug.RecoverPlant();
                 else { plug.keeper=-1; plug.suppliedW=0; }
                 if(field) field.PutSedge(plug);
                 else history.sedges[plug.Donor]=plug;

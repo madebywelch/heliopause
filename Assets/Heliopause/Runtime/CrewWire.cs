@@ -105,6 +105,7 @@ namespace Heliopause
 
         internal void Number(ref uint value) => value=(uint)Bits(value,32);
         internal void Raw(ref float value) => value=BitConverter.Int32BitsToSingle((int)Bits((uint)BitConverter.SingleToInt32Bits(value),32));
+        internal void Raw(ref double value) => value=BitConverter.Int64BitsToDouble((long)Bits((ulong)BitConverter.DoubleToInt64Bits(value),64));
 
         static int Width(ulong span)
         {

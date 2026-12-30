@@ -228,6 +228,7 @@ namespace Heliopause
             if(crew.MenuOpen) crew.CloseMenu();
             var seed=typeof(CrewSession).GetField("seed",BindingFlags.Instance|BindingFlags.NonPublic)?.GetValue(crew);
             Debug.Log($"CREW SESSION {Role} seed={seed} name={crew.Name} peer={crew.LocalPeer} terrain={ReliefMap.Revision}");
+            if(IsHost && Part=="satellites") game.Satellites.Add(Relay(1));
             if(IsHost && Part=="parked" && !continuing)
                 crew.SetParked(new[]{new ShipRecord { Ship=ShipType.Dray.Id,Port=TestPort(),LostGear=1 }});
             if(IsHost && announce) File.WriteAllText(Path.Combine(Run,"listening"),"");
@@ -621,6 +622,7 @@ namespace Heliopause
                 yield return ServerGuest();
                 yield break;
             }
+            if(Part=="satellites") { yield return SatellitePair(); yield break; }
             if(Part=="cases") { yield return CasePair(); yield break; }
             if(Part=="openings") { yield return OpeningPair(); yield break; }
             yield return Roster();

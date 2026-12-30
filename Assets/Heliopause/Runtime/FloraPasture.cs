@@ -71,11 +71,14 @@ namespace Heliopause
         {
             if(sedges.TryGetValue(plug.Donor,out var old))
             {
+                if(live && plug.revision<old.revision) return;
                 if(live && old.Sealed && old.revision==plug.revision && old.caseId==plug.caseId)
                 {
                     UpdateMeter(old,plug);
                     return;
                 }
+                if(live && plug.carrier==Gardener && plug.injured && !old.injured)
+                    game.CrewNotice(plug.Name+" wilted.   Set it in damp soil");
                 if(old.carrier==Change.Parked) RemoveCase(old.caseId);
                 if(old.carrier==Change.Parked || old.carrier==plug.carrier && old.Bed==plug.Bed) live=false;
                 if(old.carrier>=0) hands.Remove(old.carrier);
@@ -283,9 +286,28 @@ namespace Heliopause
                     if(plant.Bed==bed && plant.Donor!=donor) return true;
                 return false;
             }
-            if(move.carrier==Change.Parked)
+            if(known && move.carrier==peer && old.carrier==peer)
             {
-                if(!known || old.carrier!=peer || move.spot.deck==KeeperCase.Spot.Bed) return false;
+                // A hand action travels with the pilot, even far from the donor.
+                if(old.Bed!=move.Bed) return false;
+                if(move.loose!=old.loose)
+                {
+                    if(old.Sealed && old.reserveWh<=0) return false;
+                    old.loose=move.loose;
+                    old.reserveWh=old.loose?0:KeeperCase.CapacityWh;
+                }
+                else if(old.loose && !old.injured && move.injured)
+                {
+                    old.injured=true;
+                    if(old.Shrub) old.size*=.6f;
+                    else old.clipped=Mathf.Max(Stubble,old.clipped*.4f);
+                }
+                else return false;
+                move=old;
+            }
+            else if(move.carrier==Change.Parked)
+            {
+                if(!known || !old.Sealed || old.carrier!=peer || move.spot.deck==KeeperCase.Spot.Bed) return false;
                 foreach(var other in sedges.Values)
                     if(other.carrier==Change.Parked && OverlapsCase(move.spot,other.spot)) return false;
                 old.spot=move.spot;
@@ -347,12 +369,13 @@ namespace Heliopause
                             move.clipped=Mathf.Min(move.clipped,p.remaining);
                     }
                 }
-                // Each lift closes a fresh 200 Wh shell, paying for pull-down up front.
-                move.reserveWh=KeeperCase.CapacityWh;
+                move.loose=true;
+                move.injured=false;
+                move.reserveWh=0;
             }
             else if(move.carrier==-1)
             {
-                if(!known || old.carrier!=peer || old.reserveWh<=0 ||
+                if(!known || old.carrier!=peer || old.Sealed && old.reserveWh<=0 ||
                     Occupied(move.Bed,move.Donor)) return false;
                 if(field)
                 {
@@ -370,6 +393,8 @@ namespace Heliopause
                 (old.bedX,old.bedZ,old.bedSite)=move.Bed;
                 old.suitable=move.suitable;
                 old.carrier=-1;
+                old.loose=false;
+                old.reserveWh=0;
                 move=old;
             }
             else
@@ -394,7 +419,7 @@ namespace Heliopause
             var site=(patch.x,patch.z,shrub?a+Change.ShrubTag:a);
             if(!Beds(site).TryGetValue(site,out var key)) return sedges.ContainsKey(site);
             var plug=sedges[key];
-            if(plug.Sealed || shrub && !KeepnutPair.Arrived || !CachedFloor(e,n,out float y,out var normal)) return true;
+            if(plug.OffGround || shrub && !KeepnutPair.Arrived || !CachedFloor(e,n,out float y,out var normal)) return true;
             if(plug.bloom && !MeadowPair.Arrived) return true;
             patch.flowers|=plug.bloom;
             var plant=PlugPlant(plug,a,u,v,e,n,y,normal);
@@ -533,10 +558,10 @@ namespace Heliopause
             move=default;
             if(world!=0 || !Foraging || CaseBusy(Gardener)) return false;
             bool setting=CarriedSedge(Gardener,out var held);
-            if(setting && held.reserveWh<=0) { prompt=KeeperCase.Status(held); return false; }
+            if(setting && held.Sealed && held.reserveWh<=0) return false;
             if(game.Drill.Barren(0,east,north))
             {
-                if(setting) prompt=held.Name+" in cold sleep     Nothing grows on oil";
+                if(setting) prompt=held.Name+"     Nothing grows on oil";
                 return false;
             }
             // A shrub at the reticle takes precedence over grass at its foot.
@@ -546,7 +571,7 @@ namespace Heliopause
                 move=AimPlug(east,north,setting,held,false);
             if(move.kind!=Change.Sedge)
             {
-                if(held.Shrub) prompt="Keepnut in cold sleep     Look for open ground nearby";
+                if(held.Shrub) prompt="Keepnut     Look for open ground nearby";
                 return false;
             }
             if(move.Shrub && move.carrier>=0 &&
@@ -559,12 +584,12 @@ namespace Heliopause
             {
                 string reading=BedReading(move.Bed,out move.suitable);
                 if(reading==null) return false;
-                prompt="E   Open case and set "+move.Name+"     It "+reading+"     "+KeeperCase.Status(held);
+                prompt=(held.loose?"E   Set ":"E   Open case and set ")+move.Name+"     It "+reading;
             }
             else if(move.carrier==-2) prompt="E   Press soil around "+move.Name;
             else
             {
-                prompt="Hold E   Lift "+move.Name+" into cold sleep case";
+                prompt="Hold E   Lift "+move.Name+" with soil";
                 if(sedges.TryGetValue(move.Donor,out var plug))
                 {
                     prompt+=plug.composted?"     Composted":!plug.suitable?"     Wilting":plug.Rooted(game.EcologyTime)?"     Rooted":"     Taking root";
@@ -610,7 +635,7 @@ namespace Heliopause
                     {
                         move=sedges[key];
                         move.composted=false;
-                        if(move.Sealed) continue;
+                        if(move.OffGround) continue;
                         move.carrier=move.carrier==-1?-2:Gardener;
                     }
                     else
@@ -760,11 +785,57 @@ namespace Heliopause
             return true;
         }
 
-        bool SedgeInHand(out Change plug)
+        internal bool PlantInGlove => Pack.Held==Inventory.Tool.None && !Pack.Open &&
+            weather && weather.TryGetComponent<FloraField>(out var field) && field.InHand(out _);
+
+        void PlantCaseInput(Hands keys)
         {
-            plug=default;
-            return Outside && World==0 && Pack.Held==Inventory.Tool.None && !Pack.Open &&
-                weather.GetComponent<FloraField>().InHand(out plug);
+            if(Seat!=Station.Walking || Exterior || ChangingSeat || Stowing || !PlantInGlove) return;
+            var field=weather.GetComponent<FloraField>();
+            if(!field.InHand(out var held)) return;
+            if(Prompt.Length==0) Prompt=held.Name+(held.loose?" with soil":" in cold sleep");
+            if(held.loose) Prompt+="     N   Seal in cold sleep case";
+            else
+            {
+                if(focus!=Use.Keeper) Prompt+="     "+KeeperCase.Status(held);
+                if(held.reserveWh<=0) return;
+                Prompt+="     N   Take out";
+            }
+            if(!keys.Down(Act.PlantCase) || keys.Down(Act.Use) || keys.Down(Act.Click)) return;
+            held.loose=!held.loose;
+            held.time=EcologyTime;
+            field.MoveSedge(held);
+        }
+
+        int exposedPlant;
+        float exposureSeconds;
+
+        // Only the carrier samples the air at their glove. No elapsed world
+        // time on load, warp or reconnect counts towards the warning.
+        void ExposePlant(FloraField field,float dt)
+        {
+            if(!Keeping || !field.InHand(out var held) || !held.loose || held.injured)
+            {
+                exposedPlant=0;
+                return;
+            }
+            var home=HomeRoom;
+            bool vacuum=Outside ? home!=null ? home.Pressure<6 : InOrbit || AmbientPressure<6 :
+                Atmosphere.Pressure(AirRoom)<6;
+            bool frost=Outside ? (home?.Celsius??Elements.Open)<=0 : Atmosphere.Celsius(AirRoom)<=0;
+            if(!vacuum && !frost) { exposedPlant=0; return; }
+            if(exposedPlant!=held.caseId)
+            {
+                exposedPlant=held.caseId;
+                exposureSeconds=0;
+                Notify((vacuum?"Vacuum":"Frost")+" will wilt "+held.Name+".   Seal it or get inside",6);
+            }
+            exposureSeconds+=Mathf.Min(dt,.25f);
+            if(exposureSeconds<15) return;
+            exposureSeconds=14; // Retry only until the host confirms the injury.
+            held.injured=true;
+            held.time=EcologyTime;
+            field.MoveSedge(held);
         }
 
         // How far the held key has loosened the roots, 0 when nobody digs.

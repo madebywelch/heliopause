@@ -1,3 +1,8 @@
+0338
+- Carry plants with their soil. N or D-pad left seals or opens a case
+- Friends see the same satellites, even when they join late
+- See plants and animals through the cold sleep window in daylight
+
 0337
 - Track satellites within 10 km and see their orbits on the star map
 

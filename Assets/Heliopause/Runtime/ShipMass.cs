@@ -146,20 +146,21 @@ namespace Heliopause
                             cargo+=KeeperCase.Kilograms;
                             Weigh(KeeperCase.Kilograms,plug.spot.Local.position);
                         }
-                    foreach(int peer in field.CaseCarriers) WeighCase(peer);
+                    foreach(int peer in field.CaseCarriers)
+                        WeighCase(peer,field.CarriedSedge(peer,out var held) && held.loose?KeeperCase.WetClodKg:KeeperCase.Kilograms);
                     if(field.CarryingPair(field.Keeper)) WeighCase(field.Keeper);
 
-                    void WeighCase(int peer)
+                    void WeighCase(int peer,float kg=KeeperCase.Kilograms)
                     {
                         if(peer==FreightPeer)
                         {
                             if(Outside) return;
-                            Weigh(KeeperCase.Kilograms,transform.position);
+                            Weigh(kg,transform.position);
                         }
                         else if(Crew?.Pilot(peer) is CrewPilot pilot && pilot.Aboard==owner && !pilot.Frame.Outside)
-                            Weigh(KeeperCase.Kilograms,pilot.Frame.Feet);
+                            Weigh(kg,pilot.Frame.Feet);
                         else return;
-                        cargo+=KeeperCase.Kilograms;
+                        cargo+=kg;
                     }
                 }
                 // Spares count in the dock, on the deck and in a pilot's hands.

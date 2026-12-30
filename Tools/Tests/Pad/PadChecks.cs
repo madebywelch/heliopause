@@ -516,6 +516,22 @@ namespace Heliopause
             Set(Btn.Left,false);
             yield return Frames(3);
             Require(!game.damage.Surveying,"until it is let go of");
+
+            var plants=game.weather.GetComponent<FloraField>();
+            var before=plants.CaptureDamage();
+            game.Pack.Stow();
+            plants.PutSedge(new CrewPlants.Change {kind=CrewPlants.Change.Sedge,seed=OceanWorld.Seed(0),
+                line=3*FloraField.LinesPerSpecies,caseId=1,revision=1,loose=true,size=1,clipped=1});
+            yield return Frames(2);
+            yield return Tap(Btn.Left);
+            Require(plants.InHand(out var sealedPlant) && sealedPlant.Sealed && !game.damage.Surveying,
+                "left seals the plant without scanning");
+            plants.RestoreDamage(plants.CaptureDamage());
+            yield return Tap(Btn.Left);
+            Require(plants.InHand(out var clod) && clod.loose && clod.reserveWh==0 && clod.caseId==sealedPlant.caseId,
+                "left takes the same plant out after Continue");
+            plants.RestoreDamage(before);
+            yield return Frames(2);
             yield return Tap(Btn.R3);
             Require(game.Exterior,"the right stick opens the outside camera");
             var eye=game.eyes.transform.position;

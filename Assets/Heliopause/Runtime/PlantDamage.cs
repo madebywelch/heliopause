@@ -127,7 +127,7 @@ namespace Heliopause
             {
                 // A guest number can belong to someone else next flight.
                 var saved=plug;
-                if(saved.carrier>0 || saved.carrier==Change.Parked && saved.spot.deck>0) saved.RecoverCase();
+                if(saved.carrier>0 || saved.carrier==Change.Parked && saved.spot.deck>0) saved.RecoverPlant();
                 if(saved.keeper>0) saved.keeper=-1;
                 saved.suppliedW=0;
                 saved.Write(writer);
@@ -221,7 +221,7 @@ namespace Heliopause
                 else if(entry.kind==Change.Sedge)
                 {
                     if(format<4) entry.caseId=i-trees-roots+1;
-                    if(entry.caseId<=0 || entry.caseId>plugs || !cases.Add(entry.caseId) ||
+                    if(entry.loose && entry.carrier!=0 || entry.caseId<=0 || entry.caseId>plugs || !cases.Add(entry.caseId) ||
                         entry.carrier==Change.Parked && entry.spot.deck>0) return false;
                     if(!donors.Add(entry.Donor) || !beds.Add(entry.Bed) || entry.carrier>0 ||
                         entry.carrier==0 && carrying) return false;

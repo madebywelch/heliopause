@@ -1,5 +1,4 @@
 using UnityEngine;
-using UnityEngine.Rendering;
 
 namespace Heliopause
 {
@@ -11,39 +10,24 @@ namespace Heliopause
         internal static readonly Vector3 BedSize=new(.46f,.36f,.56f);
         internal const float BedFloor=.066f, BedChannel=.119f; // Floor above the centre, middle of a channel.
         static Stamp bed=default,lid=default,ramp=default,charge=default;
-        static Material bedGlass,bedLiner;
+        static Material bedLiner;
         internal static Material LowReserve { get; private set; }
         internal static Material LastReserve { get; private set; }
 
-        internal static Material SleepWindow()
-        {
-            var glass=Lens("Cold sleep window",0x9bd5e7,.48f,0);
-            glass.EnableKeyword("_SPECULARHIGHLIGHTS_OFF");
-            var tint=glass.GetColor("_BaseColor");
-            tint.a=.045f;
-            glass.SetColor("_BaseColor",tint);
-            glass.SetOverrideTag("RenderType","Transparent");
-            glass.SetFloat("_Surface",1);
-            glass.SetInt("_SrcBlend",(int)BlendMode.SrcAlpha);
-            glass.SetInt("_DstBlend",(int)BlendMode.OneMinusSrcAlpha);
-            glass.SetInt("_ZWrite",0);
-            glass.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
-            glass.renderQueue=(int)RenderQueue.Transparent;
-            return glass;
-        }
+        // Keep the transparent Lit variant in player builds. Both cases share the asset.
+        internal static Material SleepWindow => Resources.Load<Material>("KeeperWindow");
 
         internal static Material SleepLiner() => Lens("Cold sleep diffuser",0x79aabe,.24f,.48f);
 
         static void MakeBed()
         {
-            bedGlass=SleepWindow();
             bedLiner=SleepLiner();
             LowReserve=Lens("Low reserve",0xffa62b,.4f,1.6f);
             LastReserve=Lens("Last reserve",0xff1408,.4f,1.6f); // Apart from the orange of the latches.
             int pane=Palette.Length,liner=pane+1;
             var paints=new Material[Palette.Length+2];
             Palette.CopyTo(paints,0);
-            (paints[pane],paints[liner])=(bedGlass,bedLiner);
+            (paints[pane],paints[liner])=(SleepWindow,bedLiner);
             var c=new FreightCasting();
 
             // Battery and cooler fill the tub. The sleepers lie above them.
@@ -127,8 +111,8 @@ namespace Heliopause
             lid.Dispose();
             ramp.Dispose();
             bed=lid=ramp=charge=default;
-            foreach(var m in new[]{bedGlass,bedLiner,LowReserve,LastReserve}) if(m) Object.Destroy(m);
-            bedGlass=bedLiner=LowReserve=LastReserve=null;
+            foreach(var m in new[]{bedLiner,LowReserve,LastReserve}) if(m) Object.Destroy(m);
+            bedLiner=LowReserve=LastReserve=null;
         }
     }
 

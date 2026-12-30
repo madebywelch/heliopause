@@ -1470,7 +1470,12 @@ namespace Heliopause
             if(running) e.HelmAction("Engine");
             // Two survey stations on Vesper. The channel is deep enough for
             // a vertical freighter. The shelf must arrest the same plunge.
-            const int shelfNorth=45725;
+            // Coastlines move between terrain revisions. Survey by bed height
+            // before the dive so the station stays independent of flight physics.
+            int shelfNorth=1008;
+            while(shelfNorth<100000 && OceanWorld.ChartHeight(0,shelfNorth) is not (>=-9 and <=-7))
+                shelfNorth+=8;
+            Check(shelfNorth<100000,$"Vesper shelf at north {shelfNorth}, bed {OceanWorld.ChartHeight(0,shelfNorth):F2} m");
             float Replay(int north,float speed,int hz)
             {
                 float dt=1f/hz;

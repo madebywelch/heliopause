@@ -39,6 +39,7 @@ namespace Heliopause
         // CrewMortality must set the local ledger aside before loading this one.
         internal FounderCargo[] ResumingCases => IsHost ? coming?.FounderCases : null;
         internal KeeperTray[] ResumingTrays => IsHost ? coming?.Trays : null;
+        internal SatelliteRecord[] ResumingSatellites => IsHost ? coming?.Satellites : null;
         internal DungPat[] ResumingDung => IsHost ? coming?.Dung : null;
         internal string ResumingLife => IsHost ? coming?.Life : null;
         // If the solo flight is on different terrain, retain this crew's own survey.
@@ -176,6 +177,7 @@ namespace Heliopause
                 own.Ground=GroundLog.Capture();
                 own.Tripod=game.Cutter.SaveTripod();
                 own.Life=LifeLedger.Save();
+                own.Satellites=game.Satellites.ConvertAll(s=>s.Capture()).ToArray();
                 own.Dung=game.Dung.ToArray();
                 own.Trays=game.SaveTrays();
                 own.FounderCases=game.SaveCases();
@@ -373,6 +375,7 @@ namespace Heliopause
             if(!host)
             {
                 state.Trodden=null;
+                state.Satellites=null;
                 state.Dung=null;
                 state.Trays=null;
                 state.FounderCases=null;
