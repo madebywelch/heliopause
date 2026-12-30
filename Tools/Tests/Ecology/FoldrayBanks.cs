@@ -7,6 +7,8 @@ namespace Heliopause
 {
     public sealed partial class FloraField
     {
+        static double RestBalance(int pearls,double gap) => pearls*FoldrayFamily.PearlJoules-gap*FoldrayFamily.RestWatts;
+
         RaySurvey RayRoutes(double e,double n,double now)
         {
             var survey=new RaySurvey();
@@ -121,21 +123,7 @@ namespace Heliopause
             }
             double gap=first>=0 && last>=0?first-last:2*day.Length;
             int pearls=0;
-            while(pearls<=FoldrayNest.Hollows && HomePearls.Balance(pearls,gap)<0) pearls++;
-
-            if(paid)
-            {
-                if(!new HomePearls(7).BroodPaused(250620) || new HomePearls(8).BroodPaused(250620))
-                    throw new InvalidOperationException("Seven pearls must fall short and eight cover the 722 gap");
-                if(pearls>0 && pearls<=FoldrayNest.Hollows)
-                {
-                    var full=new HomePearls(pearls);
-                    var shortDay=new HomePearls(pearls-1);
-                    if(full.BroodPaused(gap) || !shortDay.BroodPaused(gap))
-                        throw new InvalidOperationException("Foldray brood ignored the measured overnight reserve");
-                    Debug.Log($"LOOK overnight {bank} gap={gap:F2} reserve={pearls} remainderJ={HomePearls.Balance(pearls,gap):F2} shortDay={shortDay.Count} paused={shortDay.BroodPaused(gap)} balanceJ={HomePearls.Balance(shortDay.Count,gap):F2}");
-                }
-            }
+            while(pearls<=FoldrayNest.Hollows && RestBalance(pearls,gap)<0) pearls++;
 
             // hp-zlp5c. Scale the 371 mg trial by induced power at fixed area
             // and density. Charge both legs as loaded, handling as nest work.

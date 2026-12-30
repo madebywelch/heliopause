@@ -714,7 +714,8 @@ namespace Heliopause
                 Require(Ledger.Commit(new HomeEdit { Action=HomeAction.Set, Anchor=anchor, Run=run.ToArray() },Free,out site)==HomeRefusal.None,"a room for the pictures");
                 place(World(site,new Vector3(3,0,-5.4f)),0);
                 yield return Settle(60);
-                only+=$",home-steel-{name}-day,home-steel-{name}-low,home-steel-{name}-night,home-steel-{name}-close,home-steel-{name}-in,home-steel-{name}-wheel,home-steel-{name}-wheel-night,home-steel-{name}-half,home-steel-{name}-machines,home-steel-{name}-robots";
+                bool habitat=only=="home-steel-vesper-habitat";
+                if(!habitat) only+=$",home-steel-{name}-day,home-steel-{name}-low,home-steel-{name}-night,home-steel-{name}-close,home-steel-{name}-in,home-steel-{name}-wheel,home-steel-{name}-wheel-night,home-steel-{name}-half,home-steel-{name}-machines,home-steel-{name}-robots";
                 yield return View($"home-steel-{name}-low",site,new Vector3(-5.6f,0,-6),new Vector3(3,1.2f,1),50);
                 yield return View($"home-steel-{name}-in",site,new Vector3(-.6f,1.62f,-.7f),new Vector3(5.2f,1.2f,3.2f),68,false);
                 yield return View($"home-steel-{name}-close",site,new Vector3(1.6f,1.5f,-3.4f),new Vector3(3.6f,1.35f,-1),46,false);
@@ -727,13 +728,15 @@ namespace Heliopause
                 bool numbers=hud.ShowFps;
                 var showFps=typeof(Instruments).GetProperty("ShowFps");
                 showFps.SetValue(hud,false);
-                yield return Tap(Key.Digit4);
+                game.Pack.Store.Slots[6].Mode=GripMode.Build;
+                yield return Tap(Key.Digit7);
                 IEnumerator Ring(string label,int page,int part)
                 {
                     yield return Aim(World(site,new Vector3(3,.9f,-1.5f)));
                     press(new[]{Key.Q});
                     yield return frames(2);
-                    while(game.Build.Wheel.Page!=page) yield return Click();
+                    for(int i=0;i<HomeWheel.Pages.Length && game.Build.Wheel.Page!=page;i++) yield return Click();
+                    Require(game.Build.Choosing && game.Build.Wheel.Page==page,"the chosen build page opens");
                     float way=part*Mathf.PI*2/HomeWheel.Places;
                     for(int i=0;i<4;i++) { Pointer(false,new Vector2(Mathf.Sin(way),Mathf.Cos(way))*24); yield return frames(1); }
                     Pointer(false);
@@ -744,6 +747,12 @@ namespace Heliopause
                     yield return frames(1);
                     press(Array.Empty<Key>());
                     yield return frames(2);
+                }
+                if(habitat)
+                {
+                    yield return Ring(only,4,2);
+                    showFps.SetValue(hud,numbers);
+                    yield break;
                 }
                 yield return Ring($"home-steel-{name}-wheel",0,2);
                 if(world==0) { yield return Ring("home-steel-vesper-machines",1,2); yield return Ring("home-steel-vesper-robots",3,1); }

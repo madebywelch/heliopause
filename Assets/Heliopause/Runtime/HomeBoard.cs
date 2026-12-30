@@ -598,8 +598,6 @@ namespace Heliopause
             if(!Home.Ledger.Provisioned(FreightPeer)) Home.Ledger.Provision(FreightPeer);
         }
 
-        readonly HomeRaySurvey shutterSurvey=new();
-
         // The sight line ends on a door, a locker, a lamp or the panel.
         bool AimHome(Ray ray)
         {
@@ -706,8 +704,6 @@ namespace Heliopause
                     HomeKind.Thermometer when view.Site.OnWindow(thing)=>thing.State==HomeFitting.On?
                         "Reading through the glass     E   Read this side":"Reading this side     E   Read through the glass",
                     HomeKind.Lamp=>(thing.State&HomeFitting.On)!=0?"E   Switch off":"E   Switch on",
-                    HomeKind.FoldrayShutter=>thing.ShutterOpen?
-                        "No family    0 pearls    "+shutterSurvey.Read(this,view.Site,thing)+"    E   Close shutter":"E   Inspect Foldray shutter",
                     HomeKind.SandBed when view.Site.Beds.TryGetValue(fitting,out var bed)=>
                         FounderPrompt(view.Site,fitting)+bed.Prompt(thing,Settings)+(Status(view,thing) is string needs?"    "+needs:""),
                     HomeKind.OilTank=>OilPrompt(view,thing),
@@ -763,7 +759,6 @@ namespace Heliopause
                 case HomeKind.AirUnit:
                     var gas=view.Site.Air.At(view.Site.RoomAt(f.Position+Vector3.up*.3f));
                     return power.Share<.01f?"No power":gas==null?"The room is open":gas.Exposed?view.Open.Good?"Door open. Good air outside":"Door open":power.Share<.995f?$"Slow. Power for {100*power.Share:0}%":gas.Oxygen<98.5?"Filling the room":"Running";
-                case HomeKind.PearlMarker: return "Unlit    No pearl";
                 case HomeKind.Battery: return $"{100*power.Of(f.Id)/HomePower.Battery:0}%    {power.Of(f.Id):0.0} kWh";
                 case HomeKind.SolarArray:
                 case HomeKind.Solar: kw=HomeSources.Solar(view.Sky,f,out why); break;
@@ -901,7 +896,8 @@ namespace Heliopause
                     int grams=KeeperSupply.Skins(fitting);
                     var no=Home.Submit(new HomeEdit { Action=HomeAction.SetState, Site=site.Id, Revision=site.Revision,
                         Fitting=fitting.Id, Kind=HomeKind.SandBed, Amount=grams==0?KeeperSupply.Ration:-grams });
-                    if(no!=HomeRefusal.None) Notify(HomeLedger.Explain(no),1.8f);
+                    if(no==HomeRefusal.Stock) Notify($"Put {KeeperSupply.Ration} g of Panewort skins in home lockers",1.8f);
+                    else if(no!=HomeRefusal.None) Notify(HomeLedger.Explain(no),1.8f);
                     return;
                 }
                 if(fitting.Folded)
@@ -999,7 +995,6 @@ namespace Heliopause
                     edit.State=(byte)Math.Clamp(thing.State+(cooler?-1:1),0,HomeAir.MaxTarget);
                     if(edit.State==thing.State) return;
                 }
-                else if(thing.Kind==HomeKind.FoldrayShutter) edit.State=thing.ShutterOpen?(byte)0:HomeFitting.On;
                 else if(thing.Kind==HomeKind.Greenhouse)
                 {
                     if(thing.State==Greenhouse.Frame) return;

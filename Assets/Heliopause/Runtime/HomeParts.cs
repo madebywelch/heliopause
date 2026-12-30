@@ -32,7 +32,7 @@ namespace Heliopause
             // The posts that two robots back up to, the left one alone, and one plate of a pad.
             Charger, OneBay, Slab,
             // Its outline alone, for the preview.
-            Robot, Bin, Litter, Humus, OilTank, SandBed, PeatBed, Shutter, Rip,
+            Robot, Bin, Litter, Humus, OilTank, SandBed, PeatBed, Rip,
             // Rods and Rime are drawn over the heater and the cooler while they run.
             Heater, Rods, Cooler, Rime, Outlet, Thermometer
         }
@@ -138,7 +138,6 @@ namespace Heliopause
             HomeKind.Deck=>Part.Deck, HomeKind.Wall=>Part.Wall, HomeKind.Window=>Part.Window, HomeKind.Door=>Part.Door,
             HomeKind.Roof=>Part.Roof, HomeKind.Steps=>Part.Step, HomeKind.FieldFloor=>Part.FieldFloor, HomeKind.FieldWall=>Part.FieldWall,
             HomeKind.FieldRoof=>Part.FieldRoof, HomeKind.FieldDoor=>Part.FieldDoor, HomeKind.Lamp=>Part.Lamp,
-            HomeKind.FoldrayShutter=>Part.Shutter, HomeKind.PearlMarker=>Part.Lamp,
             HomeKind.SandBed=>Part.SandBed, HomeKind.PeatBed=>Part.PeatBed,
             HomeKind.Compost=>Part.Bin, HomeKind.OilTank=>Part.OilTank, HomeKind.Locker=>Part.Locker, HomeKind.AirUnit=>Part.AirUnit, HomeKind.Panel=>Part.Panel,
             HomeKind.Heater=>Part.Heater, HomeKind.Cooler=>Part.Cooler, HomeKind.Thermometer=>Part.Thermometer,

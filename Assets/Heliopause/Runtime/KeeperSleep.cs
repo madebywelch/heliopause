@@ -121,8 +121,7 @@ namespace Heliopause
             if(family.Flying) { SleepProgress=0; return true; }
             SleepProgress+=Mathf.Min(.1f,dt)*.5f;
             if(SleepProgress<1) return true;
-            // Reserve a full wild night for both groups. The shutter must
-            // recheck its own interval when the keeper gets there.
+            // Reserve a full wild night for both groups.
             if(family.Seal())
             {
                 game.Crew?.Get<CrewFoldray>()?.Share();

@@ -177,7 +177,6 @@ namespace Heliopause
         internal bool Cased => HandCase.home!=0;
         internal double ReserveWh { get; private set; }
         internal const double CapacityWh=80,HoldW=10;
-        bool waking;
 
         internal bool Feed()
         {
@@ -199,21 +198,6 @@ namespace Heliopause
         }
 
         internal void Power(double deltaWh) => ReserveWh=Math.Clamp(ReserveWh+deltaWh,0,CapacityWh);
-
-        internal bool Wake(Departure expected,Func<Departure,bool> install)
-        {
-            if(waking || !Cased || ReserveWh<=0 || expected.home!=HandCase.home ||
-                expected.mate!=HandCase.mate || expected.pearls!=HandCase.pearls) return false;
-            waking=true;
-            try
-            {
-                if(!install(HandCase)) return false;
-                HandCase=default;
-                ReserveWh=0;
-                return true;
-            }
-            finally { waking=false; }
-        }
 
         int Extra => helpers+(mate==0?0:1);
         internal void Night()
@@ -240,18 +224,6 @@ namespace Heliopause
         double Cost(double seconds,bool day,double flight) =>
             seconds*((day?.034:RestWatts)+Extra*(day?.005:.003))+flight*(.032583-.005);
 
-        // A paid throat promises a delivery, but its sugar is unavailable until
-        // touchdown. Only the outstanding trip works during the resting gap.
-        internal double FeedGap(double forecast) => paid && Flying ? 2*distance-age : forecast;
-
-        internal double Remaining(double forecast,int take)
-        {
-            double gap=FeedGap(forecast);
-            double flight=Flying?2*distance-age:0;
-            if(!double.IsFinite(gap) || gap<flight) return double.NegativeInfinity;
-            return (pearls+stores-take)*PearlJoules+opened+sugar*.8-Cost(gap-flight,false,0)-Cost(flight,true,flight);
-        }
-
         // Gross J of sugar and usable J remaining in the last opened pearl.
         // Only attended time reaches this method. No catch-up on stream or load.
         internal void Work(double seconds,bool day,double flight)
@@ -269,16 +241,14 @@ namespace Heliopause
             opened=Math.Max(0,opened-need);
         }
 
-        // A shutter supplies the gap from landing to the following feed.
-        // NaN pauses its brood. Wild banks use their own funded nursery.
-        internal void Return(bool funded=false,double? keeperGap=null)
+        internal void Return(bool funded=false)
         {
             if(!paid) return;
             paid=false;
             // There is room for ten solid pearls and one batch being made.
             sugar+=16*SugarMg;
             if(sugar>=1600 && pearls<FoldrayNest.Hollows) { sugar-=1600; pearls++; }
-            else if(sugar>=1600 && !keeperGap.HasValue && funded && !departed && stores<FoldrayNest.Hollows)
+            else if(sugar>=1600 && funded && !departed && stores<FoldrayNest.Hollows)
             {
                 sugar-=1600;
                 stores++;
@@ -286,10 +256,6 @@ namespace Heliopause
             sugar=Math.Min(1600,sugar);
             // Repair, skins and waste have first call on each day's pollen.
             if(upkeep>0) upkeep-=PollenMg;
-            else if(keeperGap.HasValue)
-            {
-                if(Remaining(keeperGap.Value,0)>=0) youngMg=Math.Min(800,youngMg+PollenMg);
-            }
             else if(funded && !departed && !Paused) Grow();
         }
 
@@ -343,7 +309,7 @@ namespace Heliopause
             return i;
         }
 
-        internal bool Advance(FloraField field,Knotbloom.Patch patch,double now,double dt,bool day,bool funded=false,double? keeperGap=null)
+        internal bool Advance(FloraField field,Knotbloom.Patch patch,double now,double dt,bool day,bool funded=false)
         {
             wait=Math.Max(0,wait-dt);
             double before=age;
@@ -355,7 +321,7 @@ namespace Heliopause
                 paid=patch.Sip(Index(patch,site),now,ref dust[flier]);
             }
             if(!(before<2*distance && age>=2*distance && paid)) return false;
-            Return(funded,keeperGap);
+            Return(funded);
             return true;
         }
 
@@ -487,16 +453,6 @@ namespace Heliopause
         GameObject raySounds;
         double surveyRays,tryRay;
         bool rayDay,twoRations;
-
-        // Homes validates the shutter and its own delivery gap inside install.
-        // Return true only after storing all six IDs and the full stock together.
-        internal bool WakeFoldrays(FoldrayFamily.Departure expected,Func<FoldrayFamily.Departure,bool> install)
-        {
-            if(game.Crew is {Active:true,IsHost:false} || LifeLedger.Foldrays is not {} family ||
-                !family.Wake(expected,install)) return false;
-            game.Crew?.Get<CrewFoldray>()?.Share();
-            return true;
-        }
 
         void LeaveRays()
         {

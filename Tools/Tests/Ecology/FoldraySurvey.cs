@@ -2,7 +2,6 @@ using System;
 using System.Collections.Generic;
 using UnityEngine;
 using static Heliopause.OceanWorld;
-using static Heliopause.HomePearls;
 
 namespace Heliopause
 {
@@ -74,9 +73,9 @@ namespace Heliopause
 
             // hp-7l25i last common opening to next common opening, no weather losses.
             const int gap=442050-191430;
-            if(Balance(7,gap)>=0 || Balance(8,gap)<0 || Balance(FoldrayNest.Hollows,day.Length)>=0)
+            if(RestBalance(7,gap)>=0 || RestBalance(8,gap)<0 || RestBalance(FoldrayNest.Hollows,day.Length)>=0)
                 throw new InvalidOperationException("Revisit Foldray night and missed dawn reserves");
-            Debug.Log($"LOOK rest joules after {gap}s seven={Balance(7,gap):F2} eight={Balance(8,gap):F2} full missed day={Balance(FoldrayNest.Hollows,day.Length):F2}");
+            Debug.Log($"LOOK rest joules after {gap}s seven={RestBalance(7,gap):F2} eight={RestBalance(8,gap):F2} full missed day={RestBalance(FoldrayNest.Hollows,day.Length):F2}");
             var point=Point(e/Radius,n/Radius);
             // Even a trip to the nearest head has to cross this lip twice.
             // Count every calm second, including closed seasons and night.

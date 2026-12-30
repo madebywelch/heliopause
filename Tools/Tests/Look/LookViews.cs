@@ -68,8 +68,8 @@ namespace Heliopause
                 "home-blade" or "home-blade-grass" or "home-strip-grade" or "home-edge-grade" or
                 "home-grade-pairs" or "ridge-flight" => 1,
                 // Recorded pastures, bank surveys and the Tidewillow edge.
-                "bank-gusts" or "foldray" or "foldray-return" or "foldray-cost" or "foldray-keeper" or
-                "foldray-shutter" or "foldray-range" or "foldray-banks" or "wickwing" or "wickwing-cost" or
+                "bank-gusts" or "foldray" or "foldray-return" or "foldray-cost" or
+                "foldray-range" or "foldray-banks" or "wickwing" or "wickwing-cost" or
                 "wick-flight" or "meadow-pair" or "wick-nest" or "pasture-rest" or "pasture-bite" or
                 "pasture-nitrogen" or "pocketbill-wild" or "sand-plug" or "marsh-wake" or "marsh-sneak" or
                 "marsh-hunt" => 1,

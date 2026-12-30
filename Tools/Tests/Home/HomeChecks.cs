@@ -84,7 +84,7 @@ namespace Heliopause
         public static void Run()
         {
             misses.Clear();
-            All(Addresses,Bearing,Rooms,Slopes,Refusals,Kits,Edits,Order,Air,Founders,Goods,Records,Wire,WideStores,Power,Keeping,Frames,Sounds,StairProbe,PadEdges,RobotBump,Solos,Printers,ArrayCargo,ArrayTransfer,ListenerRocks);
+            All(Addresses,Bearing,Rooms,Slopes,Refusals,Kits,Edits,Order,Air,Founders,Nursery,Goods,Records,Wire,WideStores,Power,Keeping,Frames,Sounds,StairProbe,PadEdges,RobotBump,Solos,Printers,ArrayCargo,ArrayTransfer,ListenerRocks);
             if(misses.Count>0) throw new InvalidOperationException(string.Join("\n",misses));
             Debug.Log("PASS home checks completed");
         }
@@ -678,14 +678,14 @@ namespace Heliopause
                     "leave a short ration in the locker");
                 locker.Put(Tool.PaneSkin,1,-1);
                 Quiet(KeeperNursery.Read(site,mouth,tray,bed).Issue.Contains("skins 0"),"loose skins are not reserved");
-                Quiet(KeeperSupply.Stock(site,ref sand,30)==HomeRefusal.None && locker.Empty && sand.KeeperFull &&
+                Quiet(KeeperSupply.Stock(site,ref sand,30)==HomeRefusal.None && locker.Empty && KeeperSupply.Skins(sand)==30 &&
                     KeeperSupply.Stock(site,ref second,30)==HomeRefusal.Stock,"one pair owns the ration");
                 var saved=new byte[HomeCode.FittingBytes];
                 HomeCode.Write(saved,sand);
                 Quiet(HomeCode.Read(saved,out sand) && (sand.State&HomeFitting.On)!=0,"read the stocked mouth");
                 site.Fittings[1]=sand;
                 Quiet(KeeperNursery.Read(site,mouth,tray,bed).Issue==null,"stocked mouth at night");
-                Quiet(KeeperSupply.Stock(site,ref sand,-30)==HomeRefusal.None && !sand.KeeperFull &&
+                Quiet(KeeperSupply.Stock(site,ref sand,-30)==HomeRefusal.None && KeeperSupply.Skins(sand)==0 &&
                     locker.Holds(Tool.PaneSkin)==30,"recover the whole ration");
                 site.Fittings[1]=sand;
                 site.Lockers.Remove(4);

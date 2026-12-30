@@ -335,6 +335,8 @@ namespace Heliopause
             try
             {
                 OceanWorld.FloorProbe=(double east,double north,out float y)=>{ y=20; return true; };
+                RetiredFittings(game,home);
+                home.Ledger.Clear();
                 LargeHome(game,home);
                 home.Ledger.Clear();
                 TwoChargers(game,home);
@@ -348,6 +350,51 @@ namespace Heliopause
                 Object.DestroyImmediate(game.gameObject);
                 home.ClearTestRoot();
             }
+        }
+
+        static void RetiredFittings(Expedition game,HomeField home)
+        {
+            var hill=new Hill();
+            var ledger=Started(hill,out var site,500);
+            site.Fittings[3]=new HomeFitting { Id=3, Kind=(HomeKind)65, Mount=HomeMount.Ground };
+            var dir=Directory.CreateDirectory(Path.Combine(Application.temporaryCachePath,Guid.NewGuid().ToString("N")));
+            try
+            {
+                var store=new JourneyStore(dir.FullName);
+                Quiet(store.Write(FlightWith(HomeRecord.Capture(ledger,0))),"write a flight without retired parts");
+                var old=new JourneyStore(dir.FullName).Latest;
+                Check(old.Homes.Stock==ledger.Stock(0) && !(old.Stores?.Length>0),"older home gets no refund");
+                site.Fittings[1]=new HomeFitting { Id=1, Kind=(HomeKind)63, State=HomeFitting.On, Mount=HomeMount.Ground };
+                site.Fittings[2]=new HomeFitting { Id=2, Kind=(HomeKind)64, Mount=HomeMount.Ground };
+                var data=old;
+                data.Homes=HomeRecord.Capture(ledger,0);
+                // Keep the version of the original flight when adding the old fittings.
+                var payload=Encoding.UTF8.GetBytes(JsonUtility.ToJson(data));
+                using(var sha=SHA256.Create()) File.WriteAllBytes(Path.Combine(dir.FullName,"Journey.sav"),payload.Concat(sha.ComputeHash(payload)).ToArray());
+                for(int pass=0;pass<2;pass++)
+                {
+                    var disk=new JourneyStore(dir.FullName);
+                    var loaded=disk.Latest;
+                    var ship=new ItemStore(ItemStore.Ship);
+                    Quiet(loaded!=null && !disk.Recovered,"open original flight: "+disk.Problem);
+                    Check(loaded.Homes.Stock==ledger.Stock(0)+3 && ship.Load(loaded.Stores) &&
+                        ship.Holds(Stuff.Item(Substance.Steel))==2 && ship.Holds(Stuff.Item(Substance.Glass))==1,"Continue refunds both fittings exactly once");
+                    var host=new HomeLedger();
+                    HomeRecord.Restore(loaded.Homes,host,0,hill);
+                    var back=host.Sites.Single();
+                    using var guest=new CrewHomes(new CrewSession(game),game);
+                    using var packet=new BinaryReader(new MemoryStream(CrewHomes.Encode(back,default,null,null,true)));
+                    Quiet(guest.Receive(0,packet)==Verdict.Applied,"guest joins after fitting refund");
+                    foreach(var yard in new[]{back,home.Ledger.Sites.Single()})
+                        Check(yard.Fittings.Count==1 && yard.Fittings[3].Kind==HomeKind.Greenhouse && yard.Stock==site.Stock,"host and guest keep only greenhouse 65");
+                    loaded.Homes=HomeRecord.Capture(host,0);
+                    Quiet(disk.Write(loaded),"save the cleared home");
+                }
+                data.Stores=Enumerable.Repeat(ItemStack.Of(Tool.Monocular),ItemStore.Ship).ToArray();
+                data.RetireFoldrayFittings();
+                Check(data.Homes.Stock==ledger.Stock(0)+6 && data.Stores.All(s=>s.Item==Tool.Monocular),"full ship receives all six kilograms in stock");
+            }
+            finally { dir.Delete(true); }
         }
 
         static void LargeHome(Expedition game,HomeField home)

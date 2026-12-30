@@ -1,6 +1,6 @@
 // Runtime/HomeBoard.cs, HomeFrames.cs, HomeShape.cs, HomeWheel.cs, HomeLedger.cs, JourneyStart.cs.
 import { flow, photos } from "../../lib/home";
-import { fitting, weight } from "../../lib/stock";
+import { weight } from "../../lib/stock";
 
 // Runtime/Substance.cs (Bars), CrewHomes.cs.
 const shell = ["Deck", "Roof", "Wall", "Wall", "Wall", "Door"];
@@ -24,8 +24,6 @@ export default {
     ["Ship supply range", "60", "m"],
     // Runtime/HomeShape.cs (Kg and HomeCost.Of share the same cost for both beds).
     weight("Sand or peat bed", ["PeatBed"]),
-    fitting("FoldrayShutter", "Foldray shutter"),
-    fitting("PearlMarker", "Pearl marker"),
     weight("One cell with a door", shell),
     weight("With air, lamp, panel and battery", powered),
     weight("With a solar panel too", [...powered, "Solar"]),
@@ -84,32 +82,12 @@ export default {
       },
     },
     {
-      // Runtime/HomeWheel.cs, HomeBuild.cs (Fit), HomeBoard.cs and HomeField.cs.
-      heading: "Place a Foldray shutter and a pearl marker",
-      keywords: ["pearl path marker", "no family", "unlit"],
-      body: "On the Builder’s Habitat page, choose 3 for Foldray shutter or 4 for Pearl marker. Release Q and click bare ground near your home. Stow the Builder and press E at the shutter to look inside. Wild Foldrays store pearls under stone. Here the empty nest reads “No family” and “0 pearls”. Press E again to close it. The path marker reads “Unlit” and stays dark.",
-      picture: {
-        src: "/foldray-shutter-open.webp",
-        alt: "A raised shutter with an orange handle reveals an empty nest between stones. The dark pearl marker sits to the left.",
-      },
-    },
-    {
       // Runtime/HomeLedger.cs (GreenhouseEdge, SparePanels, JoinGreenhouse), Tools/Tests/Look/HeronJog.cs.
       heading: "Add a greenhouse from the pad",
       body: "In solo play, leave two squares of firm ground clear along an outside wall. Use Heron to lower the greenhouse beside it. A door replaces one wall panel and opens into the new room. Look for four windows and 75 kg of spare material back in home stock.",
       picture: {
         src: "/0291-greenhouse.webp",
         alt: "Heron’s frame lifts clear of the new room. The connecting door is visible through the end window.",
-      },
-    },
-    {
-      // Runtime/HomeBoard.cs, HomePearls.cs (HomeRaySurvey.Read, Air, Drains, Pocket, Inspect, RouteFault, SplitFood), FaunaFoldray.cs (RaySurvey, Spare).
-      heading: "Check a Foldray meadow",
-      keywords: ["Checking Knotbloom routes", "spare Knotbloom roots", "Meadow unavailable"],
-      body: "On Vesper, keep looking at the open shutter. Air pressure must be 80 to 105 kPa and oxygen pressure 15 to 22 kPa. For a bedding warning, shape 1 m of dry ground to slope steadily downhill from the shutter. The shaded nest must stay within 6 to 24 °C by day and 4 to 18 °C at night. “Nearest shutter” flags a problem at the closest empty shutter here. Each site needs 40 sheltered routes, 40 spare Knotbloom roots after allowing for Wickwings and seed, and 40 full roots. “Split food here” means this shutter lacks full roots. Aim for 80 distinct full roots under “Both shutters”.",
-      picture: {
-        src: "/wickwing.webp",
-        alt: "A gold-winged Wickwing feeds among the pink Knotbloom flowers that Foldrays also use.",
       },
     },
     {
@@ -146,7 +124,6 @@ export default {
     "vesper-plants",
     "cellarer",
     "heron",
-    "foldray",
     "dray",
     "turnstone",
     "soil-hose",

@@ -196,6 +196,54 @@ namespace Heliopause
 
         internal JourneyRecord Copy() => (JourneyRecord)MemberwiseClone();
 
+        // A host saves the homes but keeps the solo ship's inventory. Settle both
+        // here, before either game takes a copy. Guests only see the cleared site.
+        internal void RetireFoldrayFittings()
+        {
+            if(Homes?.Present!=true || Homes.Sites==null || Homes.Stock is <0 or >1000000) return;
+            bool changed=false;
+            List<int> empty=null;
+            for(int index=Homes.Sites.Length-1;index>=0;index--)
+            {
+                ref var saved=ref Homes.Sites[index];
+                if(string.IsNullOrEmpty(saved.Fittings)) continue;
+                var bytes=new byte[saved.Fittings.Length/4*3];
+                if(!Convert.TryFromBase64String(saved.Fittings,bytes,out int size)) continue;
+                int shutters=0,markers=0;
+                for(int i=2;i<size;i+=HomeCode.FittingBytes)
+                {
+                    if(bytes[i]==63) shutters++;
+                    if(bytes[i]==64) markers++;
+                }
+                if(shutters+markers==0 || !HomeRecord.Read(saved,0,out var site,legacy:true)) continue;
+                foreach(var id in new List<ushort>(site.Fittings.Keys))
+                    if((byte)site.Fittings[id].Kind is 63 or 64) site.Fittings.Remove(id);
+
+                // As on dismantling, bars without room return as building stock.
+                var ship=new ItemStore(ItemStore.Ship);
+                if(Stores?.Length>0 && !ship.Load(Stores)) return;
+                int steel=shutters+markers;
+                int blocks=3*shutters+steel-ship.Put(Stuff.Item(Substance.Steel),steel,-1)
+                    +markers-ship.Put(Stuff.Item(Substance.Glass),markers,-1);
+                int aboard=Math.Min(blocks,1000000-Homes.Stock);
+                if(saved.Stock>1000000-(blocks-aboard)) continue;
+                changed=true;
+                Homes.Stock+=aboard;
+                saved.Stock+=blocks-aboard;
+                Stores=ship.Slots;
+                saved.Fittings=Convert.ToBase64String(HomeCode.Fittings(site));
+                if(!site.Kept && saved.Stock==0) (empty??=new()).Add(index);
+            }
+            if(empty!=null)
+            {
+                var kept=new List<HomeRecord.SiteRecord>(Homes.Sites);
+                foreach(int index in empty) kept.RemoveAt(index);
+                Homes.Sites=kept.ToArray();
+            }
+            // The last high fitting ID can have been the only reason for schema 19.
+            if(changed && Version==LargeHomes) Version=SchemaForOrders();
+        }
+
         // An older flight in the worlds of today. Before schema 5 every world measured 1,700 km. The land is laid out in
         // metres from the first landing, so around it the coasts still lie where
         // they were. Farther out they are others, and climate and daylight go
@@ -498,7 +546,7 @@ namespace Heliopause
                 // Ordinary home recovery skips unreadable lockers. A grip must survive intact.
                 if(s.Lockers!=null && Array.Exists(s.Lockers,l=>Grip(l.Slots)))
                 {
-                    if(!Homes.Present || !HomeRecord.Read(s,0,out var home)) return -1;
+                    if(!Homes.Present || !HomeRecord.Read(s,0,out var home,legacy:true)) return -1;
                     var seen=new HashSet<int>();
                     foreach(var locker in s.Lockers)
                     {
@@ -515,7 +563,7 @@ namespace Heliopause
                 bool solo=HomeRecord.Solo(s,out bool large);
                 if(large) schema=Math.Max(schema,LargeHomes);
                 if(!solo && (bytes.Length==0 || bytes[0] is 1 or 4)) continue;
-                if(!Homes.Present || Homes.Stock is <0 or >1000000 || !HomeRecord.Read(s,0,out var site)) return -1;
+                if(!Homes.Present || Homes.Stock is <0 or >1000000 || !HomeRecord.Read(s,0,out var site,legacy:true)) return -1;
                 if(solo) schema=Math.Max(schema,17);
                 if(bytes.Length==0) return -1;
                 if(bytes[0] is 1 or 4) continue;
@@ -1135,7 +1183,7 @@ namespace Heliopause
             large|=size>128*HomeCode.FittingBytes;
             for(int i=0;i+HomeCode.FittingBytes<=size;i+=HomeCode.FittingBytes)
             {
-                if(!HomeCode.Read(bytes.AsSpan(i),out var f)) continue;
+                if(!HomeCode.Read(bytes.AsSpan(i),out var f,legacy:true)) continue;
                 large|=f.Id>128;
                 solo|=f.Solo;
             }
@@ -1154,7 +1202,7 @@ namespace Heliopause
             return true;
         }
 
-        internal static bool Read(in SiteRecord saved,int owner,out HomeSite site)
+        internal static bool Read(in SiteRecord saved,int owner,out HomeSite site,bool legacy=false)
         {
             var anchor=saved.Anchor;
             // On a planet of another size a home keeps its latitude and longitude.
@@ -1169,7 +1217,7 @@ namespace Heliopause
             try
             {
                 if(!HomeCode.Panels(site,Convert.FromBase64String(saved.Panels??""),Convert.FromBase64String(saved.Conditions??"")) ||
-                    !HomeCode.Fittings(site,Convert.FromBase64String(saved.Fittings??""))) return false;
+                    !HomeCode.Fittings(site,Convert.FromBase64String(saved.Fittings??""),legacy)) return false;
                 Convert.FromBase64String(saved.Air??"");
                 if(Convert.FromBase64String(saved.Temperatures??"").Length%4!=0) return false;
                 Convert.FromBase64String(saved.Power??"");
@@ -1265,22 +1313,22 @@ namespace Heliopause
             to[11]=(byte)f.Mount;
         }
 
-        internal static bool Read(ReadOnlySpan<byte> from,out HomeFitting f)
+        internal static bool Read(ReadOnlySpan<byte> from,out HomeFitting f,bool legacy=false)
         {
             f=default;
             if(from.Length<FittingBytes) return false;
             f=new HomeFitting { Id=BinaryPrimitives.ReadUInt16LittleEndian(from), Kind=(HomeKind)from[2], State=from[3],
                 X=BinaryPrimitives.ReadInt16LittleEndian(from[4..]), Y=BinaryPrimitives.ReadInt16LittleEndian(from[6..]),
                 Z=BinaryPrimitives.ReadInt16LittleEndian(from[8..]), Yaw=from[10], Mount=(HomeMount)from[11] };
-            return HomeShape.Fitted(f.Kind) && f.Yaw<24 && f.Mount<=HomeMount.Ground && (f.Kind!=HomeKind.Pad || f.State<=PadWork.Corner);
+            return (HomeShape.Fitted(f.Kind) || legacy && (byte)f.Kind is 63 or 64) && f.Yaw<24 && f.Mount<=HomeMount.Ground && (f.Kind!=HomeKind.Pad || f.State<=PadWork.Corner);
         }
 
-        internal static bool Fittings(HomeSite site,ReadOnlySpan<byte> bytes)
+        internal static bool Fittings(HomeSite site,ReadOnlySpan<byte> bytes,bool legacy=false)
         {
             if(bytes.Length%FittingBytes!=0 || bytes.Length>HomeShape.Fittings*FittingBytes) return false;
             for(int i=0;i<bytes.Length;i+=FittingBytes)
             {
-                if(!Read(bytes[i..],out var f) || f.Id==0 || !site.Fittings.TryAdd(f.Id,f)) return false;
+                if(!Read(bytes[i..],out var f,legacy) || f.Id==0 || !site.Fittings.TryAdd(f.Id,f)) return false;
                 if(HomeShape.Store(f.Kind) is ItemStore store) site.Lockers[f.Id]=store;
             }
             return true;

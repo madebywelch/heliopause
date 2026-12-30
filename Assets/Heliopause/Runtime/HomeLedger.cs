@@ -1246,7 +1246,7 @@ namespace Heliopause
                 if(spot.Kind==HomeKind.SandBed && (!Relief(site,cell,world,out _,out float high) ||
                     site.Anchor.Level+HomeShape.Low(spot)<high)) return HomeRefusal.BedPit;
             }
-            if((spot.Kind is HomeKind.DrayOutline or HomeKind.Greenhouse || HomeShape.Keeper(spot.Kind)) && spot.Mount!=HomeMount.Ground) return HomeRefusal.Loose;
+            if(spot.Kind is HomeKind.DrayOutline or HomeKind.Greenhouse && spot.Mount!=HomeMount.Ground) return HomeRefusal.Loose;
             if(spot.Kind is HomeKind.Heater or HomeKind.Cooler or HomeKind.Thermometer && spot.Mount!=HomeMount.Wall) return HomeRefusal.Loose;
             if(spot.Kind is HomeKind.Charger or HomeKind.Pad) return TestWork(site,spot,peer,world,null,edge);
             if(!world.Reaches(peer,site,spot.Position)) return HomeRefusal.Reach;
@@ -1438,7 +1438,7 @@ namespace Heliopause
             if(site.Crews.TryGetValue(edit.Fitting,out var working) && (working.Fitting || site.Queued.HasValue ||
                 Array.Exists(working.Units,u=>u.Task is RobotTask.Keel or RobotTask.Greenhouse && u.Ship!=0))) return HomeRefusal.Busy;
             if(site.Ships.ContainsKey(edit.Fitting)) return HomeRefusal.ShipOrdered;
-            if(fitting.KeeperFull || fitting.OilGrams!=0 || site.Lockers.TryGetValue(edit.Fitting,out var locker) && !locker.Empty) return HomeRefusal.LockerFull;
+            if(fitting.Kind==HomeKind.SandBed && KeeperSupply.Skins(fitting)>0 || fitting.OilGrams!=0 || site.Lockers.TryGetValue(edit.Fitting,out var locker) && !locker.Empty) return HomeRefusal.LockerFull;
             if(Celled(site,fitting,world)) return HomeRefusal.Cell;
             if(fitting.Kind==HomeKind.PowerPost && !site.Cable.Free) return HomeRefusal.Plugged;
             if(edit.Action==HomeAction.PackArray)
@@ -1590,12 +1590,12 @@ namespace Heliopause
                 {
                     HomeKind.Greenhouse=>fitting.State!=Greenhouse.Frame && edit.State is Greenhouse.Open or Greenhouse.Closed,
                     HomeKind.Thermometer=>site.OnWindow(fitting) && edit.State<=HomeFitting.On,
-                    HomeKind.Lamp or HomeKind.SolarArray or HomeKind.FoldrayShutter or HomeKind.SandBed=>edit.State<=HomeFitting.On,
+                    HomeKind.Lamp or HomeKind.SolarArray or HomeKind.SandBed=>edit.State<=HomeFitting.On,
                     HomeKind.Heater or HomeKind.Cooler=>edit.State<=HomeAir.MaxTarget,
                     _=>false
                 })) return HomeRefusal.Changed;
                 if(!world.Reaches(edit.Peer,site,fitting.Position)) return HomeRefusal.Reach;
-                fitting.State=change.State=fitting.Kind is HomeKind.SolarArray or HomeKind.FoldrayShutter or HomeKind.SandBed?(byte)(fitting.State&~HomeFitting.On|edit.State):edit.State;
+                fitting.State=change.State=fitting.Kind is HomeKind.SolarArray or HomeKind.SandBed?(byte)(fitting.State&~HomeFitting.On|edit.State):edit.State;
                 site.Fittings[edit.Fitting]=fitting;
                 return HomeRefusal.None;
             }

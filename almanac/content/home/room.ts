@@ -57,7 +57,7 @@ export default {
       // Runtime/HomeWheel.cs, HomeBoard.cs, HomeAir.cs (Gas), HomeField.cs (Frosted).
       heading: "Cool a room through an outside wall",
       keywords: ["wall cooler", "frost", "Outlet blocked", "Second unit idle"],
-      body: "Choose Wall cooler on Habitat 5. Mount it inside an outside wall and leave the grille clear outdoors. Only the first heater or cooler in a room runs. Stow the Builder. Press F to lower the target or E to raise it. Heat out shows how much heat goes outside. When the target and room both reach 10 °C (50 °F) or less, frost forms on windows centred within 2.6 m of the cooler.",
+      body: "Choose Wall cooler on Habitat 3. Mount it inside an outside wall and leave the grille clear outdoors. Only the first heater or cooler in a room runs. Stow the Builder. Press F to lower the target or E to raise it. Heat out shows how much heat goes outside. When the target and room both reach 10 °C (50 °F) or less, frost forms on windows centred within 2.6 m of the cooler.",
       picture: {
         src: "/power-cooler.webp",
         alt: "The cooler holds 41 °F. Frost spreads from the window frame beside it.",

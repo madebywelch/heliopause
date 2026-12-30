@@ -12,7 +12,7 @@ namespace Heliopause
         Solar=40, Turbine, Battery, PowerPost, Dock, Press, SolarArray=46,
         Bunk=48, Table, Chair, Shelf, Closet, SandBed, PeatBed,
         Furnace=56, Printer=57, Compost=58, OilTank=59,
-        Charger=60, Pad, DrayOutline, FoldrayShutter, PearlMarker, Greenhouse
+        Charger=60, Pad, DrayOutline, Greenhouse=65 // 63 and 64 retired
     }
     internal enum HomeMount : byte { Floor, Wall, Ceiling, Ground }
 
@@ -56,10 +56,6 @@ namespace Heliopause
         // A charger with one robot, as they are sold now. Every charger from before has state zero and two.
         internal const byte OneBay=16;
         internal readonly bool Folded => Kind==HomeKind.SolarArray && (State&On)==0;
-        // Only the shutter moves by hand. All other keeper bits belong to contents.
-        internal readonly bool ShutterOpen => Kind==HomeKind.FoldrayShutter && (State&On)!=0;
-        internal readonly bool KeeperFull => Kind==HomeKind.SandBed ? KeeperSupply.Skins(this)>0 :
-            Kind==HomeKind.FoldrayShutter ? (State&~On)!=0 : Kind==HomeKind.PearlMarker && State!=0;
         internal int OilGrams;
         internal static int OilLimit => 50*Pool.Density(Pool.Oil);
         internal readonly Vector3 Inlet => Position+Rotation*new Vector3(0,.96f,.16f);
@@ -132,9 +128,8 @@ namespace Heliopause
         internal static bool Doorway(HomeKind kind) => kind is HomeKind.Door or HomeKind.FieldDoor;
         internal static bool Fabric(HomeKind kind) => kind is >=HomeKind.FieldFloor and <=HomeKind.FieldDoor;
         internal static bool Painted(HomeKind kind) => kind is HomeKind.Wall or HomeKind.Window or HomeKind.Door or HomeKind.Roof;
-        internal static bool Keeper(HomeKind kind) => kind is HomeKind.FoldrayShutter or HomeKind.PearlMarker;
         internal static bool Bed(HomeKind kind) => kind is HomeKind.SandBed or HomeKind.PeatBed;
-        internal static bool Fitted(HomeKind kind) => Keeper(kind) || kind is >=HomeKind.Lamp and <=HomeKind.Cooler or >=HomeKind.Solar and <=HomeKind.SolarArray or >=HomeKind.Bunk and <=HomeKind.PeatBed or HomeKind.Furnace or HomeKind.Printer or HomeKind.Compost or HomeKind.OilTank or HomeKind.Charger or HomeKind.Pad or HomeKind.DrayOutline or HomeKind.Greenhouse;
+        internal static bool Fitted(HomeKind kind) => kind is >=HomeKind.Lamp and <=HomeKind.Cooler or >=HomeKind.Solar and <=HomeKind.SolarArray or >=HomeKind.Bunk and <=HomeKind.PeatBed or HomeKind.Furnace or HomeKind.Printer or HomeKind.Compost or HomeKind.OilTank or HomeKind.Charger or HomeKind.Pad or HomeKind.DrayOutline or HomeKind.Greenhouse;
         // What has slots behind its door.
         internal static bool Opens(HomeKind kind) => kind is HomeKind.Locker or HomeKind.Furnace or HomeKind.Printer or HomeKind.Compost;
         // What has places for things in it.
@@ -166,7 +161,6 @@ namespace Heliopause
             HomeKind.Lamp=>3, HomeKind.Compost=>8, HomeKind.Locker=>15, HomeKind.AirUnit=>30, HomeKind.Panel=>5, HomeKind.Heater or HomeKind.Cooler=>8, HomeKind.Thermometer=>3,
             HomeKind.SolarArray=>900, HomeKind.Solar=>40, HomeKind.Turbine=>70, HomeKind.Battery=>95, HomeKind.PowerPost=>60, HomeKind.Dock=>20,
             HomeKind.Press=>120, HomeKind.Bunk=>14, HomeKind.Table=>9, HomeKind.Chair=>4, HomeKind.Shelf=>6, HomeKind.Closet=>24, HomeKind.Furnace=>110, HomeKind.Printer=>80, HomeKind.OilTank=>18,
-            HomeKind.FoldrayShutter=>4, HomeKind.PearlMarker=>2,
             HomeKind.SandBed or HomeKind.PeatBed=>60, HomeKind.Greenhouse=>Greenhouse.Materials.Kg, HomeKind.Charger=>120, _=>0 // With one robot. A pad is paid plate by plate.
         };
 
@@ -180,7 +174,6 @@ namespace Heliopause
             HomeKind.PowerPost=>"Power post", HomeKind.Dock=>"Cell dock",
             HomeKind.Press=>"Soil press", HomeKind.Bunk=>"Bunk", HomeKind.Table=>"Table", HomeKind.Chair=>"Chair", HomeKind.Shelf=>"Shelf", HomeKind.Closet=>"Suit closet", HomeKind.Furnace=>"Furnace", HomeKind.Printer=>"Large printer", HomeKind.OilTank=>"Oil tank",
             HomeKind.SandBed=>"Sand bed", HomeKind.PeatBed=>"Peat bed",
-            HomeKind.FoldrayShutter=>"Foldray shutter", HomeKind.PearlMarker=>"Pearl marker",
             HomeKind.Greenhouse=>"Greenhouse", HomeKind.Charger=>"Robot", HomeKind.Pad=>"Pad", HomeKind.DrayOutline=>"Dray outline", _=>""
         };
         internal static string Colour(int paint) => paint switch { 1=>"Rust", 2=>"Slate", 3=>"Moss", _=>"Sand" };
@@ -453,7 +446,6 @@ namespace Heliopause
         internal static Vector3 Bulk(HomeKind kind) => kind switch
         {
             HomeKind.Greenhouse=>new(1.5f,3.25f,3), HomeKind.SandBed=>new(1.44f,1.9f,1.44f), HomeKind.PeatBed=>new(1.44f,.98f,1.44f),
-            HomeKind.FoldrayShutter=>new(.19f,.14f,.22f), HomeKind.PearlMarker=>new(.07f,.06f,.05f),
             HomeKind.Compost=>new(.43f,.78f,.37f), HomeKind.Locker=>new(.45f,1.9f,.28f), HomeKind.AirUnit=>new(.36f,1.12f,.29f),
             HomeKind.Thermometer=>new(.155f,.18f,.03f), HomeKind.Heater or HomeKind.Cooler=>new(.425f,.62f,.115f), HomeKind.Panel=>new(.2f,.3f,.06f), HomeKind.Lamp=>new(.17f,.12f,.08f),
             HomeKind.SolarArray=>new(HomeArray.Clearance,8.3f,HomeArray.Clearance),
@@ -538,8 +530,6 @@ namespace Heliopause
                 HomeKind.Battery=>new(0,steel:4,wire:4,cells:12),
                 HomeKind.Dock=>new(0,steel:4,wire:2),
                 HomeKind.Lamp=>new(0,steel:1,glass:1,wire:1),
-                HomeKind.FoldrayShutter=>new(0,steel:1),
-                HomeKind.PearlMarker=>new(0,steel:1,glass:1),
                 HomeKind.Panel or HomeKind.Thermometer=>new(0,glass:2,wire:1),
                 HomeKind.Heater or HomeKind.Cooler=>new(0,steel:2,glass:1,wire:3),
                 HomeKind.AirUnit=>new(0,steel:5,wire:3),

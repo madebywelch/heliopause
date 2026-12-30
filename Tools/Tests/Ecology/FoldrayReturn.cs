@@ -63,7 +63,7 @@ namespace Heliopause
             Check(poor.Paused && poor.pearls==8 && poor.opened>0,"bad day");
             var night=new FoldrayFamily { pearls=FoldrayFamily.Reserve };
             night.Work(gap,false,0);
-            Check(night.pearls==0 && Math.Abs(night.opened-HomePearls.Balance(9,gap))<.01,"night");
+            Check(night.pearls==0 && Math.Abs(night.opened-RestBalance(9,gap))<.01,"night");
             Debug.Log($"LOOK Foldray paid at {now:R} route {f.dx:F3},{f.dz:F3} length {f.distance:F3} reload guest bad day and night passed");
             BinarySystem.Reset(now+f.distance-1.3);
             f.Advance(this,patch,BinarySystem.Time,f.distance-1.3,true);

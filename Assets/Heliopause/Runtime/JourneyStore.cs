@@ -94,6 +94,7 @@ namespace Heliopause
                     }
                     throw new InvalidDataException("Unsupported version or invalid flight state");
                 }
+                record.RetireFoldrayFittings();
                 record.Version=Math.Max(record.Version,JourneyRecord.Schema); // Whatever is written next is written in full.
                 committedVersion=Math.Max(diskVersion,JourneyRecord.Schema);
                 return record;

@@ -260,7 +260,7 @@ namespace Heliopause
                 var local=new Ray(v.Root.InverseTransformPoint(ray.origin),v.Root.InverseTransformDirection(ray.direction));
                 foreach(var f in v.Site.Fittings.Values)
                 {
-                    if(!HomeShape.Keeper(f.Kind) && f.Kind is not (HomeKind.Lamp or HomeKind.Panel or HomeKind.Heater or HomeKind.Cooler or HomeKind.Thermometer or HomeKind.Shelf or HomeKind.Solar or HomeKind.Turbine or HomeKind.DrayOutline)) continue;
+                    if(f.Kind is not (HomeKind.Lamp or HomeKind.Panel or HomeKind.Heater or HomeKind.Cooler or HomeKind.Thermometer or HomeKind.Shelf or HomeKind.Solar or HomeKind.Turbine or HomeKind.DrayOutline)) continue;
                     if(HomeShape.Skyward(f.Kind))
                     {
                         // The face and the rotor move, so they are met as a whole.
@@ -280,12 +280,6 @@ namespace Heliopause
                     var own=new Ray(back*(local.origin-origin),back*local.direction);
                     var size=f.Kind switch { HomeKind.Lamp=>new Vector3(.36f,.22f,.14f), HomeKind.Heater or HomeKind.Cooler=>new(.84f,.62f,.22f), _=>new(.44f,.34f,.1f) };
                     var middle=new Vector3(0,0,size.z/2);
-                    if(HomeShape.Keeper(f.Kind))
-                    {
-                        var bulk=HomeShape.Bulk(f.Kind);
-                        size=new Vector3(2*bulk.x,bulk.y,2*bulk.z);
-                        middle=Vector3.up*(bulk.y/2);
-                    }
                     if(f.Kind==HomeKind.DrayOutline) (size,middle)=(new Vector3(.7f,.65f,.7f),Vector3.up*.325f);
                     if(f.Kind==HomeKind.Shelf) (size,middle)=(new Vector3(1.1f,.66f,.26f),new Vector3(0,.27f,.13f));
                     if(!new Bounds(middle,size).IntersectRay(own,out float d) || d<=0 || d>=best) continue;
@@ -572,7 +566,6 @@ namespace Heliopause
             Vector3 p=default, n=default;
             var facing=Quaternion.identity;
             bool ground=GroundBed.Terrain(solid.collider);
-            if(HomeShape.Keeper(Kind) && !ground) return;
             if(!ground && Field.Struck(solid,out var struckView,out _,out var on)) { if(on!=0) return; home=struckView.Site; }
             else if(ground)
             {
@@ -911,7 +904,6 @@ namespace Heliopause
             if(HomeShape.Fitted(Kind))
             {
                 var pose=frame*Matrix4x4.TRS(spot.Position,HomeField.Turn(spot),Vector3.one*1.002f);
-                if(Kind==HomeKind.PearlMarker) pose=frame*PearlLight.Pose(spot.Position,spot.Rotation);
                 if(Kind==HomeKind.Greenhouse)
                 {
                     var deck=frame*site.DrayPose(spot);
