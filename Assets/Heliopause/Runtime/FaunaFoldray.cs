@@ -169,18 +169,50 @@ namespace Heliopause
             return true;
         }
 
-        internal bool DepartureGroup(double parentGap,double founderGap,bool take,out Departure group)
+        // A paid arrival can feed the cradle once. Take the sugar from the
+        // loose batch only, never break a pearl or count it twice.
+        internal byte Visits { get; private set; }
+        internal bool Gathering => mate!=0 && !Paused && stores>=Reserve;
+        internal Departure HandCase { get; private set; }
+        internal bool Cased => HandCase.home!=0;
+        internal double ReserveWh { get; private set; }
+        internal const double CapacityWh=80,HoldW=10;
+        bool waking;
+
+        internal bool Feed()
         {
-            group=default;
-            if(mate==0 || Paused || Flying || stores<Reserve || !(parentGap>0 && founderGap>0) ||
-                HomePearls.Balance(pearls,parentGap)<0 || HomePearls.Balance(stores,founderGap)<0) return false;
-            group=new Departure(lineage,mate,stores);
-            if(take)
-            {
-                departed=true;
-                helpers=mate=stores=0;
-            }
+            if(!Gathering || Visits>=2 || sugar<16*SugarMg) return false;
+            sugar-=16*SugarMg;
+            Visits++;
             return true;
+        }
+
+        internal bool Seal()
+        {
+            if(!Gathering || Visits!=2 || Flying) return false;
+            HandCase=new Departure(lineage,mate,stores);
+            ReserveWh=CapacityWh;
+            departed=true;
+            Visits=0;
+            helpers=mate=stores=0;
+            return true;
+        }
+
+        internal void Power(double deltaWh) => ReserveWh=Math.Clamp(ReserveWh+deltaWh,0,CapacityWh);
+
+        internal bool Wake(Departure expected,Func<Departure,bool> install)
+        {
+            if(waking || !Cased || ReserveWh<=0 || expected.home!=HandCase.home ||
+                expected.mate!=HandCase.mate || expected.pearls!=HandCase.pearls) return false;
+            waking=true;
+            try
+            {
+                if(!install(HandCase)) return false;
+                HandCase=default;
+                ReserveWh=0;
+                return true;
+            }
+            finally { waking=false; }
         }
 
         int Extra => helpers+(mate==0?0:1);
@@ -311,7 +343,7 @@ namespace Heliopause
             return i;
         }
 
-        internal void Advance(FloraField field,Knotbloom.Patch patch,double now,double dt,bool day,bool funded=false,double? keeperGap=null)
+        internal bool Advance(FloraField field,Knotbloom.Patch patch,double now,double dt,bool day,bool funded=false,double? keeperGap=null)
         {
             wait=Math.Max(0,wait-dt);
             double before=age;
@@ -322,7 +354,9 @@ namespace Heliopause
                 field.Flowers(x,z,now,patch);
                 paid=patch.Sip(Index(patch,site),now,ref dust[flier]);
             }
-            if(before<2*distance && age>=2*distance) Return(funded,keeperGap);
+            if(!(before<2*distance && age>=2*distance && paid)) return false;
+            Return(funded,keeperGap);
+            return true;
         }
 
         internal void Draw(Vector3 lip,Quaternion turn,FoldrayNest stone,FaunaModels models,FoldrayAudio rays,Camera eyes,float seconds)
@@ -372,9 +406,10 @@ namespace Heliopause
             foreach(uint pollen in dust) w.Write(pollen);
             w.Write(lineage); w.Write(helpers); w.Write(rounds); w.Write(today);
             w.Write(stores); w.Write(mate); w.Write(departed);
+            w.Write(Visits); w.Write(HandCase.mate); w.Write(HandCase.pearls); w.Write(ReserveWh);
         }
 
-        internal static FoldrayFamily Read(BinaryReader b,bool legacy=false)
+        internal static FoldrayFamily Read(BinaryReader b,int version=LifeLedger.Version)
         {
             var f=new FoldrayFamily {
                 upkeep=b.ReadInt32(),pearls=b.ReadInt32(),youngMg=b.ReadInt32(),flier=b.ReadInt32(),
@@ -383,7 +418,7 @@ namespace Heliopause
                 x=b.ReadInt32(),z=b.ReadInt32(),site=b.ReadInt32(),paid=b.ReadBoolean()
             };
             for(int i=0;i<4;i++) f.dust[i]=b.ReadUInt32();
-            if(!legacy)
+            if(version>=3)
             {
                 f.lineage=b.ReadInt32(); f.helpers=b.ReadInt32(); f.rounds=b.ReadInt32(); f.today=b.ReadInt32();
                 f.stores=b.ReadInt32(); f.mate=b.ReadInt32(); f.departed=b.ReadBoolean();
@@ -392,6 +427,23 @@ namespace Heliopause
                     f.mate is <0 or >200000000 || f.mate==f.lineage || f.mate!=0 && f.helpers!=5 ||
                     (f.departed || f.helpers==5) && (f.youngMg!=0 || f.rounds!=0) ||
                     f.departed && f.helpers!=0) return null;
+            }
+            if(version>=4)
+            {
+                f.Visits=b.ReadByte();
+                int donor=b.ReadInt32(),stock=b.ReadInt32();
+                f.ReserveWh=b.ReadDouble();
+                if(f.Visits>2 || f.Visits!=0 && f.mate==0) return null;
+                if(donor==0)
+                {
+                    if(stock!=0 || f.ReserveWh!=0) return null;
+                }
+                else
+                {
+                    if(!f.departed || f.stores!=0 || donor is <1 or >200000000 || donor==f.lineage ||
+                        stock is <Reserve or >FoldrayNest.Hollows || !(f.ReserveWh is >=0 and <=CapacityWh)) return null;
+                    f.HandCase=new Departure(f.lineage,donor,stock);
+                }
             }
             return f.upkeep is >=0 and <=404 && f.pearls is >=0 and <=FoldrayNest.Hollows && f.youngMg is >=0 and <=800 && f.flier is >=0 and <4 &&
                 f.sugar is >=0 and <=1e10 && f.opened is >=0 and <=740 && f.wait is >=0 and <=90 && f.age is >=0 and <=90 &&
@@ -416,7 +468,7 @@ namespace Heliopause
 
         internal override Verdict Receive(int source,BinaryReader reader)
         {
-            if(crew.IsHost) return Verdict.Malformed;
+            if(crew.IsHost || source!=0) return Verdict.Malformed;
             var family=FoldrayFamily.Read(reader);
             if(family==null || reader.BaseStream.Position!=reader.BaseStream.Length) return Verdict.Malformed;
             LifeLedger.Foldrays=family;
@@ -436,17 +488,13 @@ namespace Heliopause
         double surveyRays,tryRay;
         bool rayDay,twoRations;
 
-        // Homes previews with take=false. Commit only after the Hand case
-        // can accept the same six and the exact number of whole pearls.
-        internal bool WildDeparture(double parentGap,double founderGap,bool take,out FoldrayFamily.Departure group)
+        // Homes validates the shutter and its own delivery gap inside install.
+        // Return true only after storing all six IDs and the full stock together.
+        internal bool WakeFoldrays(FoldrayFamily.Departure expected,Func<FoldrayFamily.Departure,bool> install)
         {
-            group=default;
-            var family=LifeLedger.Foldrays;
-            if(!twoRations || DistanceSq(eyeX-FoldrayFamily.East,eyeZ-FoldrayFamily.North)>32*32 ||
-                !FoldrayFamily.Here || !MeadowPair.Arrived || BinarySystem.Time>=surveyRays ||
-                game.Crew?.Active==true && !game.Crew.IsHost || family==null ||
-                !family.DepartureGroup(parentGap,founderGap,take,out group)) return false;
-            if(take) game.Crew?.Get<CrewFoldray>()?.Share();
+            if(game.Crew is {Active:true,IsHost:false} || LifeLedger.Foldrays is not {} family ||
+                !family.Wake(expected,install)) return false;
+            game.Crew?.Get<CrewFoldray>()?.Share();
             return true;
         }
 
@@ -515,7 +563,11 @@ namespace Heliopause
                     if(family.wait<=0 && rayDay && rayRoutes is {Count:>0} && FoldrayFamily.Window(day,now))
                         changed|=family.Launch(flora,rayRoutes,rayPatch,now);
                 }
-                family.Advance(flora,rayPatch,now,dt,rayDay,twoRations && now<surveyRays);
+                if(family.Advance(flora,rayPatch,now,dt,rayDay,twoRations && now<surveyRays))
+                {
+                    rayReturn=Time.frameCount;
+                    changed=true;
+                }
                 if(old<family.pearls) rays?.Drop(inverse*Relative(e,n,h+FoldrayNest.Lip.y)+inverse*(FoldrayNest.Hollow(family.pearls-1)-FoldrayNest.Lip));
                 if(changed || loaded!=family.paid || old!=family.pearls)
                     game.Crew?.Get<CrewFoldray>()?.Share();

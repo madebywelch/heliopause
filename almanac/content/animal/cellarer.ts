@@ -22,6 +22,10 @@ export default {
     ["Covered starter temperature", "25 to 30", "°C"],
     ["Covered starter moisture", "50 to 65", "%"],
     ["Panewort skins per reserve", "30", "g"],
+    // Runtime/KeeperTransport.cs (FounderCargo.Attend, AttendFounders, FounderPrompt).
+    ["Repair time on returning home", "5", "min"],
+    ["Critical exposure", "2", "h"],
+    ["Fatal exposure", "4", "h"],
     ["Time between lids opening", "6", "s"],
   ],
   hero: {
@@ -94,11 +98,21 @@ export default {
     },
     {
       // Runtime/HomeBoard.cs (StartTags, Handle), KeeperTransport.cs (TendFounders, AttendFounders).
-      heading: "Name and wake both Cellarers",
-      body: "Inside the home, point at the sand bed holding the case. In a crew, the host does this. Press Shift+F, type up to 20 characters for A and press Enter. Name B and press Enter to save both names. Esc cancels both. Clear any nursery warning until you see “Wake both”. Press Ctrl+E to wake the pair. If conditions turn dangerous, press Ctrl+E again to put both back in cold sleep.",
+      heading: "Name both Cellarers",
+      body: "Inside the home, point at the sand bed holding the case. In a crew, the host does this. Press Shift+F, type up to 20 characters for A and press Enter. Name B and press Enter to save both names. Esc cancels both.",
       picture: {
         src: "/0290-home-habitat-beds.webp",
         alt: "A white case with two dark lids and two green lights rests on the sand bed inside a home.",
+      },
+    },
+    {
+      // Runtime/KeeperTransport.cs (InspectFounders, TendSand, ChangeSleep, FounderPrompt).
+      heading: "Wake both Cellarers",
+      keywords: ["Sealed pair", "Suffering", "Sheltering", "Recovering", "Cold sleep"],
+      body: "Inside the home, aim at the sand bed holding the case. Clear any nursery warning. When “Wake both” appears, press Ctrl+E. Both Cellarers stand on the sand. In a crew, only the host can wake them or put them back to sleep. If the bed says “Suffering”, press Ctrl+E again for cold sleep. Exposure pauses in cold sleep, while you’re away or while the pair shelters. In good conditions, the awake pair recovers one minute per minute you stay home.",
+      picture: {
+        src: "/cellarer-awake.webp",
+        alt: "Two pale Cellarers stand facing each other on the indoor sand bed where the white case stood.",
       },
     },
     {
@@ -112,7 +126,7 @@ export default {
     },
     {
       // Runtime/CellarerCrowd.cs (Nearest, Shelter, Step). Heat kills after 900 s.
-      heading: "Three knocks",
+      heading: "Three quick knocks at your footsteps",
       keywords: ["blocked burrow", "shade"],
       body: "A guard knocks three times with its brow. Workers run to the nearest clear hole and the lid shuts. Stand still and the lids reopen in mild weather. Block every entrance and stranded workers seek shade. After 15 minutes in direct sun on sand hotter than 60 °C, they die. Clear one hole so they can get underground.",
       picture: {
@@ -121,9 +135,19 @@ export default {
       },
     },
     {
-      // Runtime/ColonyCellarer.cs, CellarerAudio.cs (TickGrit), ColonyCellarbread.cs (Garden, Loaf, town.Alive).
+      // Runtime/CellarerCrowd.cs (Step), CellarerAudio.cs (Call, TickGrit), ColonyCellarer.cs.
+      heading: "Five slow knocks under sealed sand",
+      keywords: ["heat warning", "ore-coloured grit", "ticking"],
+      body: "When the sand will reach 60 °C within the hour, listen for five slow knocks around the town. Each lid lifts a little at the blow but stays sealed. For a quieter sound, walk within 8 m of the central chimney. Where there’s ore below, three grains tick against the rim every 30 seconds and roll down the sides.",
+      picture: {
+        src: "/cellarer-grit.webp",
+        alt: "Blue-grey titanium grit dots the sandy chimney. Round sealed lids surround it.",
+      },
+    },
+    {
+      // Runtime/ColonyCellarbread.cs (Garden, Loaf, town.Alive).
       heading: "Cellarbread under the chimney",
-      body: "Even with the lids shut, listen for knocks under the sand. Watch for ore-coloured grit rising from the chimney. Stand within 8 m to hear fresh ore tick as it rolls down the rim. Dig beside the central chimney with the soil hose. About 1.5 to 2 m down, look for pale, lobed loaves in the sand. This fungus is Cellarbread. Workers can seal a small opening in the chimney after 10 minutes. Leave the garden itself exposed for an hour and it dies. The colony leaves at dusk.",
+      body: "Watch for workers to confirm the town is alive. Dig beside the central chimney with the soil hose. About 1.5 to 2 m down, look for pale, lobed loaves in the sand. This fungus is Cellarbread. Workers can seal a small opening in the chimney after 10 minutes. Leave the garden itself exposed for an hour and it dies. The colony leaves at dusk.",
       picture: {
         src: "/cellarbread.webp",
         alt: "A cluster of cream and tan loaves with deep seams lies exposed in orange sand.",

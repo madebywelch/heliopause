@@ -16,7 +16,18 @@ export default {
   name: "Ores",
   since: "0070",
   changed: "0294",
-  related: ["soil-hose", "dray", "freight", "liquids", "swift", "vesper", "ochre", "lumen", "rime"],
+  related: [
+    "cellarer",
+    "soil-hose",
+    "dray",
+    "freight",
+    "liquids",
+    "swift",
+    "vesper",
+    "ochre",
+    "lumen",
+    "rime",
+  ],
   summary: "Ores are the rocks you dig up and melt into steel, glass, wire and more.",
   action:
     "Find a deposit from the air, name the rock with the scanner, break it out with the soil hose and carry the lumps to a furnace.",
@@ -56,10 +67,20 @@ export default {
     {
       // Runtime/ColonyCellarer.cs (Spoil, Chimney) and HandheldScanner.cs (ReadOre).
       heading: "On foot",
-      body: "Look for a line of stained rock where few plants grow. Loose stones of the same colour lie downhill from it, so walk up the trail. Aim the life detector at bare rock to read the ore and its grade. If it says ALTERED, there is no ore on top, but some may lie below. On Ochre, watch for coloured grit rising from a Cellarer chimney. Within 8 m, listen for fresh ore ticking down the rim. You can scan the grit from up to 12 m away. Choose Scan on the multi-tool and hold the right mouse button over the crumbs. The detector shows the ore with the highest grade sampled 2 to 4 m below the chimney, along with its grade.",
+      body: "Look for a line of stained rock where few plants grow. Loose stones of the same colour lie downhill from it, so walk up the trail. Aim the life detector at bare rock to read the ore and its grade. If it says ALTERED, there is no ore on top, but some may lie below.",
       picture: {
         src: "/ores-line.webp",
         alt: "A line of rust-stained rocks sticks out of the snow, the top of a gold vein.",
+      },
+    },
+    {
+      // Runtime/ColonyCellarer.cs (Spoil, Chimney), CellarerAudio.cs (TickGrit), HandheldScanner.cs (ReadOre).
+      heading: "Read a Cellarer chimney on Ochre",
+      keywords: ["ticking", "grit"],
+      body: "Watch for coloured grit rolling down the mound. Close up, you can hear it tick against the rim. Within 12 m, choose Scan on the multi-tool and hold the right mouse button over the grains. The colour matches the richest ore the Cellarers found 2 to 4 m below. The scanner gives its name and grade.",
+      picture: {
+        src: "/cellarer-grit.webp",
+        alt: "Dark blue-grey grains of titanium ore lie on the rim and slopes of a Cellarer chimney.",
       },
     },
     // Runtime/GroundStream.cs (Iron, Jasper, Hematite), FreightBoard.cs (IronOrder).

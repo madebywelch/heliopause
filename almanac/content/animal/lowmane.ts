@@ -20,6 +20,10 @@ export default {
     ["Notices a walker", "about 55", "m"],
     ["Flees a walker coming straight at it", "about 22", "m"],
     ["Flees a walker who passes", "about 11", "m"],
+    // Runtime/LowmaneHerd.cs (GrazingRange, rounds).
+    ["Farthest grazing stop from bed", "up to 360", "m"],
+    ["Grazing stops needed for rotation", "at least 3", "stops"],
+    ["Stops rested each day during rotation", "at least 25", "%"],
     ["Stops grazing in the heat", "above 5", "°C"],
   ],
   hero: {
@@ -47,7 +51,7 @@ export default {
     },
     {
       heading: "Feeding along the banks",
-      body: "Follow a meltwater channel to find open Thawfold fans. A Lowmane bites off the outer third of each fan it eats. The tip grows back from the surviving stalk.",
+      body: "If the sleeping ground is empty, look farther along the slope. Families with three or more grazing stops switch pastures, leaving some untouched for a full Lumen day. Follow a meltwater channel to find open Thawfold fans. A Lowmane bites off the outer third of each fan it eats. The tip grows back from the surviving stalk.",
       picture: {
         src: "/thawfold.webp",
         alt: "A row of pleated green fans with silver edges stands among red shoots in the snow.",
@@ -55,8 +59,7 @@ export default {
     },
     {
       heading: "A ring in the snow",
-      // Runtime/LowmaneHerd.cs (GrazingRange and daily rotation).
-      body: "Follow a herd up to 360 m from its bed to find fresh grazing. Each day the herd leaves at least a quarter of its feeding grounds to regrow. No predator hunts Lowmanes on Lumen. In a storm, adults can turn outwards around the calves. Watch them spread out as the weather clears. They can graze at night while Rime is above the horizon and bed down when it sets. On a warm day they stop feeding, raise their heads and stand broadside to the wind with their mouths open.",
+      body: "No predator hunts Lowmanes on Lumen. In a storm, adults can turn outwards around the calves. Watch them spread out as the weather clears. They can graze at night while Rime is above the horizon and bed down when it sets. On a warm day they stop feeding, raise their heads and stand broadside to the wind with their mouths open.",
       picture: {
         src: "/lowmane-ring.webp",
         alt: "Eight adults face out across the snow with two smaller Lowmanes in the middle.",
