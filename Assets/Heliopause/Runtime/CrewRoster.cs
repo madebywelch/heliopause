@@ -271,17 +271,20 @@ namespace Heliopause
         bool ReadRoster(byte[] bytes)
         {
             var r=reader.Read(bytes,1);
+            bool weather=false,ground=false,whole=false;
+            r.Flag(ref whole);
             if(!rosterOpen)
             {
+                if(!heard && !whole) return false;
                 incoming.Clear();
                 leaving.Clear();
                 unnamed.Clear();
                 foreach(var pilot in Pilots) incoming.Add(pilot.Peer,pilot);
                 rosterOpen=true;
             }
-            bool weather=false,ground=false,whole=false;
-            r.Flag(ref whole);
-            if(whole) foreach(var pilot in Pilots) if(pilot!=Me) unnamed.Add(pilot.Peer);
+            // Begin seeds the guest locally. A full roster must confirm that
+            // seat explicitly, even if it comes on a later page.
+            if(whole) foreach(var pilot in Pilots) unnamed.Add(pilot.Peer);
             r.Flag(ref weather);
             if(weather)
             {
@@ -340,7 +343,7 @@ namespace Heliopause
                     if(!r.Ok || !ReadFreight(pilot,jobs,landed)) return false;
                 }
                 r.Align();
-                unnamed.Remove(peer);
+                if(seated) unnamed.Remove(peer);
                 incoming[peer]=pilot;
             }
             bool last=false;
@@ -349,14 +352,16 @@ namespace Heliopause
             if(!last) return true;
 
             rosterOpen=false;
+            if(unnamed.Contains(LocalPeer)) return false;
             // Whoever left while this line was broken.
             foreach(int peer in unnamed) if(incoming.Remove(peer)) leaving.Add(peer);
             var list=new CrewPilot[incoming.Count];
             incoming.Values.CopyTo(list,0);
             Array.Sort(list,(a,b)=>a.Peer.CompareTo(b.Peer));
-            if(list.Length<2 || list[0].Peer!=0 || !incoming.ContainsKey(LocalPeer)) return false;
+            foreach(var p in list)
+                if(!incoming.ContainsKey(p.Aboard) || !incoming.ContainsKey(p.Leader) ||
+                    p.InvitedBy>=0 && !incoming.ContainsKey(p.InvitedBy)) return false;
             Pilots=list;
-            foreach(var p in list) if(Find(p.Aboard)==null || Find(p.Leader)==null) return false;
             core.Survey();
             foreach(int peer in leaving) Departed(peer);
             if(invited)

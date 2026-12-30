@@ -47,19 +47,21 @@ namespace Heliopause
         }
 
         // Version one wrote zero in the existing time slot for every log.
-        const byte Format=4;
+        const byte Format=5;
         // Format four extends each 60 byte plug with identity, revision and location.
-        const int MaxBytes=7+MaxLogs*(82+23)+MaxSedges*112;
+        // Format five appends the player takes, one 24 byte address and year each.
+        const int MaxBytes=9+MaxLogs*(82+23)+MaxSedges*112+MaxTakes*24;
 
         internal string CaptureDamage()
         {
-            if(Timber.Count+shedRoots.Count+sedges.Count==0) return null;
+            if(Timber.Count+shedRoots.Count+sedges.Count+takes.Count==0) return null;
             using var stream=new MemoryStream(5+Timber.Count*82+shedRoots.Count*23);
             using var writer=new BinaryWriter(stream);
-            writer.Write(sedges.Count==0?(byte)2:Format);
+            writer.Write(takes.Count>0?Format:sedges.Count==0?(byte)2:(byte)4);
             writer.Write((ushort)Timber.Count);
             writer.Write((ushort)shedRoots.Count);
-            if(sedges.Count>0) writer.Write((ushort)sedges.Count);
+            if(sedges.Count+takes.Count>0) writer.Write((ushort)sedges.Count);
+            if(takes.Count>0) writer.Write((ushort)takes.Count);
             foreach(var tree in Timber)
             {
                 var rest=tree;
@@ -74,11 +76,13 @@ namespace Heliopause
                 if(saved.carrier>0 || saved.carrier==Change.Parked && saved.spot.deck>0) saved.RecoverCase();
                 saved.Write(writer);
             }
+            foreach(var take in takes.Values) take.Write(writer);
             return Convert.ToBase64String(stream.GetBuffer(),0,(int)stream.Length);
         }
 
         internal void ClearHistory()
         {
+            takes.Clear();
             ClearSedge();
             while(Timber.TryDequeue(out var tree)) Forget(tree);
             while(shedRoots.TryDequeue(out var key)) RegrowPlumes(key);
@@ -107,24 +111,31 @@ namespace Heliopause
             using var stream=new MemoryStream(bytes,0,length,false);
             using var reader=new BinaryReader(stream);
             byte format=reader.ReadByte();
-            if(format is <1 or >Format || format>=3 && length<7) return false;
+            if(format is <1 or >Format || format>=3 && length<7 || format==5 && length<9) return false;
             int trees=reader.ReadUInt16(),roots=reader.ReadUInt16();
             int plugs=format>=3?reader.ReadUInt16():0;
-            if(trees>MaxLogs || roots>MaxLogs || plugs>MaxSedges || length!=stream.Position+trees*82+roots*23+plugs*(format>=4?112:60)) return false;
+            int picked=format>=5?reader.ReadUInt16():0;
+            if(trees>MaxLogs || roots>MaxLogs || plugs>MaxSedges || picked>MaxTakes ||
+                length!=stream.Position+trees*82+roots*23+plugs*(format>=4?112:60)+picked*24) return false;
             var seen=new HashSet<(int,uint,int,int)>();
             var donors=new HashSet<(int,int,int)>();
             var beds=new HashSet<(int,int,int)>();
             var cases=new HashSet<int>();
             bool carrying=false;
-            var entries=new Change[trees+roots+plugs];
+            var entries=new Change[trees+roots+plugs+picked];
             for(int i=0;i<entries.Length;i++)
             {
                 if(i==trees) seen.Clear();
                 // Reject the wrong variant before reading its variable tail.
-                if(bytes[stream.Position]!=(i<trees?0:i<trees+roots?1:Change.Sedge)) return false;
+                if(bytes[stream.Position]!=(i<trees?0:i<trees+roots?1:i<trees+roots+plugs?Change.Sedge:Change.Nuts)) return false;
                 var entry=Change.Read(reader,format>=4);
                 if(!entry.Valid()) return false;
-                if(entry.kind==Change.Sedge)
+                if(entry.kind==Change.Nuts)
+                {
+                    if(i==trees+roots+plugs) donors.Clear();
+                    if(!donors.Add(entry.Donor)) return false;
+                }
+                else if(entry.kind==Change.Sedge)
                 {
                     if(format<4) entry.caseId=i-trees-roots+1;
                     if(entry.caseId<=0 || entry.caseId>plugs || !cases.Add(entry.caseId) ||
@@ -142,6 +153,7 @@ namespace Heliopause
                 var c=item;
                 if(c.kind==0) ApplyFall(c,0,settled:true);
                 else if(c.kind==Change.Sedge) PutSedge(c);
+                else if(c.kind==Change.Nuts) RememberTake(c);
                 else ApplyStrip(ref c);
             }
             return true;

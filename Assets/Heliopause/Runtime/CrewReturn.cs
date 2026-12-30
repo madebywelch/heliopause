@@ -134,7 +134,7 @@ namespace Heliopause
             calling=false;
             int have=LandingSite.Berths.Length;
             if(welcome.Berths.Length>have) LandingSite.Add(welcome.Berths[have..]);
-            rosterOpen=false;
+            rosterOpen=heard=false;
             // Whatever this machine alone can tell was perhaps lost on the way.
             CheckCircuit();
             ResumeSettlement(0);

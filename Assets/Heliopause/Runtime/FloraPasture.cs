@@ -476,7 +476,14 @@ namespace Heliopause
                 !GroundBed.Terrain(hit.collider)) return false;
             var point=Rotation*hit.point;
             var field=weather.GetComponent<FloraField>();
-            if(!field.AimSedge(Latitude*Radius+point.x,SurfaceAngle*Radius+point.z,
+            double e=Latitude*Radius+point.x,n=SurfaceAngle*Radius+point.z;
+            if(field.AimNuts(e,n,out sedgeMove,out string nuts))
+            {
+                sedgeHit=hit;
+                Prompt=nuts;
+                return true;
+            }
+            if(!field.AimSedge(e,n,
                 out sedgeMove,out string hint))
             {
                 if(hint!=null) Prompt=hint;
@@ -508,6 +515,7 @@ namespace Heliopause
         {
             var field=weather.GetComponent<FloraField>();
             var move=sedgeMove;
+            if(move.kind==Change.Nuts) return;
             bool spread=!field.CanCut(move);
             if(spread && (Pack.Store.Holds(Inventory.Tool.Compost)==0 || !field.CanSpread(move,out _))) return;
             Tools.Touch.Begin(sedgeHit);
@@ -523,6 +531,19 @@ namespace Heliopause
         void HandleSedge()
         {
             var move=sedgeMove;
+            if(move.kind==Change.Nuts)
+            {
+                Tools.Touch.Begin(sedgeHit);
+                Tools.Touch.Then(()=>
+                {
+                    if(Pack.Store.Fits(Inventory.Tool.Keepnut)<Keepnut.Half(move.seed,(int)move.time))
+                    { Notify("Pack full"); return; }
+                    var field=weather.GetComponent<FloraField>();
+                    if(Crew?.Get<CrewPlants>() is {} net) net.Pick(move);
+                    else if(field.Pick(move,out int count)) field.BagNuts(count);
+                });
+                return;
+            }
             if(move.carrier>=0)
             {
                 // Lifting takes a hold that began on this tuft. A tap only shows the bar.

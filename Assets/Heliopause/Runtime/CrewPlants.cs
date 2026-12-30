@@ -14,7 +14,7 @@ namespace Heliopause
         internal struct Change
         {
             // Kind one is already a Wickwood fracture on the wire.
-            internal const int Cushion=4, Sedge=5;
+            internal const int Cushion=4, Sedge=5, Nuts=6;
             // x,z,site identify the donor forever. The bed stays reserved
             // in cold sleep as a recovery point if a guest leaves.
             internal const int Parked=-3;
@@ -83,13 +83,14 @@ namespace Heliopause
             internal (int,uint,int,int) Key => (planet,seed,x,z);
 
             internal static double SpacingFor(int kind) =>
-                kind<=1?TreeSide/(double)TreeRows:kind==Cushion?ShrubSide:kind==2?BedSide:GrassSide;
+                kind<=1?TreeSide/(double)TreeRows:kind is Cushion or Nuts?ShrubSide:kind==2?BedSide:GrassSide;
 
             internal bool Valid()
             {
-                if(!(time is >=0 and <=1e10) || (uint)kind>Sedge || kind==Cushion && planet!=2) return false;
+                if(!(time is >=0 and <=1e10) || (uint)kind>Nuts || kind==Cushion && planet!=2) return false;
                 double spacing=SpacingFor(kind);
                 if(!Place.Valid(planet,x*spacing,z*spacing,12000)) return false;
+                if(kind==Nuts) return planet==0 && (uint)site<ShrubRows*ShrubRows && time==Math.Floor(time) && time<=int.MaxValue;
                 if(kind==Sedge) return (uint)deficit<=PaleAt && (!bloom || !composted && cuts<=2) && (!composted || suitable && carrier==-2) && planet==0 && (uint)site<GrassRows*GrassRows && (uint)bedSite<GrassRows*GrassRows &&
                     Place.Valid(0,bedX*spacing,bedZ*spacing,12000) && carrier>=Parked &&
                     caseId>=0 && revision is >=0 and <int.MaxValue &&
@@ -112,7 +113,9 @@ namespace Heliopause
                 if(vessel.World!=0 || vessel.Orbit || vessel.InTransfer || pilot.Lost || !pilot.Outside) return false;
                 var feet=vessel.Rotation*pilot.Feet;
                 double radius=RadiusOf(0);
-                SedgePoint(Bed,out double east,out double north);
+                double east,north;
+                if(kind==Nuts) NutPoint(Donor,out east,out north);
+                else SedgePoint(Bed,out east,out north);
                 double dx=east-vessel.Latitude*radius-feet.x;
                 double dz=Math.IEEERemainder(north-vessel.Longitude*radius-feet.z,2*Math.PI*radius);
                 return dx*dx+dz*dz<36;
@@ -142,6 +145,7 @@ namespace Heliopause
                 if(kind!=0)
                 {
                     writer.Write((ushort)site);
+                    if(kind==Nuts) return;
                     writer.Write(clipped);
                     writer.Write(renewal);
                     if(kind==Sedge)
@@ -180,6 +184,7 @@ namespace Heliopause
                 else
                 {
                     c.site=r.ReadUInt16();
+                    if(c.kind==Nuts) return c;
                     c.clipped=r.ReadSingle();
                     c.renewal=r.ReadSingle();
                     if(c.kind==Sedge)
@@ -252,6 +257,15 @@ namespace Heliopause
             var cut=new Change {kind=1,planet=2,seed=seed,x=x,z=z,mask=mask,time=game.EcologyTime};
             if(!cut.Valid() || crew.IsHost && !field.ApplyStrip(ref cut)) return;
             outgoing.Add(cut);
+        }
+
+        internal void Pick(Change request,int peer=0)
+        {
+            if(!crew.IsHost) { outgoing.Add(request); return; }
+            if(!field.Pick(request,out int count)) return;
+            outgoing.Add(request);
+            if(peer==0) field.BagNuts(count);
+            else Send(new byte[]{(byte)count},peer);
         }
 
         internal void MoveSedge(Change move)
@@ -327,6 +341,7 @@ namespace Heliopause
                 {
                     if(!confirmed.ContainsKey(change.Key)) Remember(change);
                 }
+                else if(change.kind==Change.Nuts) field.RememberTake(change);
                 else if(change.kind==Change.Sedge) field.PutSedge(change);
                 else
                 {
@@ -362,6 +377,7 @@ namespace Heliopause
             var snapshot=new List<Change>(field.Timber);
             field.CollectPlumes(snapshot);
             snapshot.AddRange(field.sedges.Values);
+            snapshot.AddRange(field.takes.Values);
             // Zero cannot be a batch. Follow it with the little-endian count
             // of durable entries. Browse and live events queue behind them.
             Send(new byte[]{0,(byte)snapshot.Count,(byte)(snapshot.Count>>8)},peer);
@@ -408,7 +424,8 @@ namespace Heliopause
             if(!crew.IsHost && reader.BaseStream.Length==1)
             {
                 byte reply=reader.ReadByte();
-                if(reply==0) Gather(Inventory.Tool.Cuttings);
+                if(reply is 50 or 100) field.BagNuts(reply);
+                else if(reply==0) Gather(Inventory.Tool.Cuttings);
                 else if(reply==2) Gather(Inventory.Tool.Hay);
                 else if(reply==1)
                 {
@@ -442,7 +459,7 @@ namespace Heliopause
             {
                 if(reader.ReadByte()!=0) return Verdict.Malformed;
                 int total=reader.ReadUInt16();
-                if(total>2*MaxLogs+MaxSedges) return Verdict.Malformed;
+                if(total>2*MaxLogs+MaxSedges+MaxTakes) return Verdict.Malformed;
                 received=0;
                 replay=new Change[total];
                 if(total==0) ReplaceHistory();
@@ -459,12 +476,18 @@ namespace Heliopause
                 var change=incoming[i];
                 if(replay!=null)
                 {
-                    if(change.kind>1 && change.kind!=Change.Sedge) return Verdict.Malformed;
+                    if(change.kind>1 && change.kind!=Change.Sedge && change.kind!=Change.Nuts) return Verdict.Malformed;
                     replay[received++]=change;
                     if(received==replay.Length) ReplaceHistory();
                     continue;
                 }
                 if(change.seed!=Seed(change.planet)) continue;
+                if(change.kind==Change.Nuts)
+                {
+                    if(!crew.IsHost) field.RememberTake(change);
+                    else if(change.WithinReach(vessel.Frame,pilot.Frame)) Pick(change,source);
+                    continue;
+                }
                 if(change.kind==Change.Sedge)
                 {
                     if(!crew.IsHost) field.PutSedge(change,live:true);

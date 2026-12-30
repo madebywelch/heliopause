@@ -39,7 +39,11 @@ namespace Heliopause
 
         protected CrewPilot Pilot(int peer) => crew.Pilot(peer);
         protected CrewPilot Vessel(int peer) => Pilot(peer) is CrewPilot p?Pilot(p.Aboard):null;
-        protected void Send(byte[] payload,int target=-1) => crew.Publish(this,crew.LocalPeer,payload,target);
+        protected void Send(byte[] payload,int target=-1)
+        {
+            int source=CrewSession.Contract[Channel].Writer==Writer.Host ? crew.Endpoint : crew.LocalPeer;
+            crew.Publish(this,source,payload,target);
+        }
         protected void Replay(int source,byte[] payload,int target)
         {
             if(crew.IsHost && target>0) crew.Publish(this,source,payload,target);
@@ -174,7 +178,7 @@ namespace Heliopause
         // Send the roster first. Guests need it to interpret replayed actors.
         void PresentReplicas(float dt,bool publish)
         {
-            if(!IsHost && Pilots.Length==1) return;
+            if(!IsHost && !heard) return;
             if(IsHost && publish && arriving.Count!=0)
             {
                 foreach(int peer in arriving)
@@ -206,12 +210,12 @@ namespace Heliopause
         // Header: kind, channel, delivery (0 direct or 1 fan-out), source.
         internal void Publish(CrewReplica channel,int source,byte[] payload,int target)
         {
-            if(!Active || source<0 || target==LocalPeer || target< -1 ||
-                !IsHost && (source!=LocalPeer || target>0 || Pilots.Length==1)) return;
+            if(!Active || source<0 || target==Endpoint || target< -1 ||
+                !IsHost && (source!=LocalPeer || target>0 || !heard)) return;
             if(payload==null || payload.Length<1 || payload.Length>MaxRecord(channel))
                 throw new ArgumentException($"Invalid {channel.GetType().Name} record length");
             // Alone, only what a later arrival has to know is worth writing down.
-            if(IsHost && Pilots.Length==1 && !Contract[channel.Channel].Kept) return;
+            if(IsHost && Pilots.Length==(Me==null?0:1) && !Contract[channel.Channel].Kept) return;
             var packet=new byte[Header+payload.Length];
             packet[0]=(byte)Kind.Replica;
             packet[1]=channel.Channel;
@@ -289,7 +293,13 @@ namespace Heliopause
                 if(peer<=0 || source!=peer || Find(peer)==null || relay!=(Contract[packet[1]].Writer==Writer.Owner) ||
                     arriving.Contains(peer)) return false;
             }
-            else if(peer!=0 || relay || source<0 || Find(source)==null) return false;
+            else
+            {
+                if(peer!=0 || relay || source<0) return false;
+                // Endpoint 0 can write host records without owning a ship.
+                bool fromHost=source==0 && Contract[packet[1]].Writer==Writer.Host;
+                if(!fromHost && Find(source)==null) return false;
+            }
 
             try
             {

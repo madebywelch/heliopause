@@ -32,7 +32,7 @@ namespace Heliopause
             // The posts that two robots back up to, the left one alone, and one plate of a pad.
             Charger, OneBay, Slab,
             // Its outline alone, for the preview.
-            Robot, Bin, Litter, Humus, OilTank, SandBed, PeatBed, Rip
+            Robot, Bin, Litter, Humus, OilTank, SandBed, PeatBed, Shutter, Rip
         }
         internal const int Count=(int)Part.Rip+1, Sculpted=(int)Part.ArrayTip+1, Levels=3;
         static readonly uint[] Coats={ 0xc9bea6, 0x8c5d42, 0x555f63, 0x5d6345 };
@@ -67,6 +67,7 @@ namespace Heliopause
             HomeKind.Deck=>Part.Deck, HomeKind.Wall=>Part.Wall, HomeKind.Window=>Part.Window, HomeKind.Door=>Part.Door,
             HomeKind.Roof=>Part.Roof, HomeKind.Steps=>Part.Step, HomeKind.FieldFloor=>Part.FieldFloor, HomeKind.FieldWall=>Part.FieldWall,
             HomeKind.FieldRoof=>Part.FieldRoof, HomeKind.FieldDoor=>Part.FieldDoor, HomeKind.Lamp=>Part.Lamp,
+            HomeKind.FoldrayShutter=>Part.Shutter, HomeKind.PearlMarker=>Part.Lamp,
             HomeKind.SandBed=>Part.SandBed, HomeKind.PeatBed=>Part.PeatBed,
             HomeKind.Compost=>Part.Bin, HomeKind.OilTank=>Part.OilTank, HomeKind.Locker=>Part.Locker, HomeKind.AirUnit=>Part.AirUnit, HomeKind.Panel or HomeKind.Heater or HomeKind.Thermometer=>Part.Panel,
             HomeKind.SolarArray=>Part.ArrayBase, HomeKind.Solar=>Part.Solar, HomeKind.Turbine=>Part.Turbine, HomeKind.Battery=>Part.Battery, HomeKind.PowerPost=>Part.PowerPost,

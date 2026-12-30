@@ -285,6 +285,9 @@ namespace Heliopause
                 {
                     double year=LifeClock.Year(0,LifeClock.Now);
                     plant.fruit=(float)(year-Math.Floor(year));
+                    // Use the flower channel for nuts. A picked shrub keeps its crown.
+                    plant.warmth=plant.ecology.Stage==FloraStage.Mature ?
+                        CropLeft(patch.x,patch.z,plant.site,(int)Math.Floor(year)) : 0;
                 }
                 if(plant.transplanted && sedgeBeds.TryGetValue((patch.x,patch.z,plant.site),out var donor))
                 {

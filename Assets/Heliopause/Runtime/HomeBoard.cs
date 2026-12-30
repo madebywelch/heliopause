@@ -601,6 +601,7 @@ namespace Heliopause
                     HomeKind.Heater when view.Site.Facing(thing) is HomeAir.Gas g && g.Heater!=thing.Id=>"Second heater idle. Use the first heater",
                     HomeKind.Heater=>"E   Warmer     F   Cooler     "+(thing.State==0?"Off":Settings.Heat(thing.State*1.8f+32)),
                     HomeKind.Lamp=>(thing.State&HomeFitting.On)!=0?"E   Switch off":"E   Switch on",
+                    HomeKind.FoldrayShutter=>thing.ShutterOpen?"No family    0 pearls    E   Close shutter":"E   Inspect Foldray shutter",
                     HomeKind.OilTank=>OilPrompt(view,thing),
                     HomeKind.Compost=>"E   Compost bin     "+HomeCompost.Status(view.Site,thing),
                     HomeKind.DrayOutline=>view.Site.Ships.TryGetValue(fitting,out var order)?order.Prompt(view.Site,thing):
@@ -653,6 +654,7 @@ namespace Heliopause
                 case HomeKind.AirUnit:
                     var gas=view.Site.Air.At(view.Site.RoomAt(f.Position+Vector3.up*.3f));
                     return power.Share<.01f?"No power":gas==null?"The room is open":gas.Exposed?view.Open.Good?"Door open. Good air outside":"Door open":power.Share<.995f?$"Slow. Power for {100*power.Share:0}%":gas.Oxygen<98.5?"Filling the room":"Running";
+                case HomeKind.PearlMarker: return "Unlit    No pearl";
                 case HomeKind.Battery: return $"{100*power.Of(f.Id)/HomePower.Battery:0}%    {power.Of(f.Id):0.0} kWh";
                 case HomeKind.SolarArray:
                 case HomeKind.Solar: kw=HomeSources.Solar(view.Sky,f,out why); break;
@@ -851,6 +853,7 @@ namespace Heliopause
                     edit.State=(byte)Math.Clamp(thing.State+(cooler?-1:1),0,HomeAir.MaxTarget);
                     if(edit.State==thing.State) return;
                 }
+                else if(thing.Kind==HomeKind.FoldrayShutter) edit.State=thing.ShutterOpen?(byte)0:HomeFitting.On;
                 else if(thing.Solo) (edit.Action,edit.Kind)=(HomeAction.Expand,HomeKind.Charger);
                 else edit.State=(byte)(~thing.State&HomeFitting.On);
             }

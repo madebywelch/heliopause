@@ -19,7 +19,7 @@ def run():
     logs = Path(tempfile.mkdtemp(prefix="HeliopauseSettings.", dir=os.getenv("HELIOPAUSE_SETTINGS_LOGS"))).resolve()
     print(f"Settings pictures and logs for {digest[:12]} at {logs}", flush=True)
     kept = os.getenv("HELIOPAUSE_SETTINGS_PROJECT")
-    with tempfile.TemporaryDirectory(dir=logs, prefix="settings-") as work:
+    with tempfile.TemporaryDirectory(prefix="settings-") as work:
         project = Path(kept or work)
         verify.mirror(project, files)
         log = logs / "Unity.log"

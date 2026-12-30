@@ -19,7 +19,7 @@ def run():
     editor = os.environ.get("UNITY_EDITOR", f"/Applications/Unity/Hub/Editor/{version}/Unity.app/Contents/MacOS/Unity")
     logs = Path(tempfile.mkdtemp(prefix="HeliopauseHome.", dir=os.getenv("HELIOPAUSE_HOME_OUTPUT")))
     print(f"Unity logs at {logs}", flush=True)
-    with tempfile.TemporaryDirectory(dir=logs, prefix="home-") as work:
+    with tempfile.TemporaryDirectory(prefix="home-") as work:
         project = Path(work)
         verify.mirror(project, files)
         log = logs / "HomeChecks.log"

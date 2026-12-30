@@ -1,3 +1,5 @@
+using RootSite=System.ValueTuple<int,int,int>;
+using Change=Heliopause.CrewPlants.Change;
 using System.Collections.Generic;
 using UnityEngine;
 using static UnityEngine.Mathf;
@@ -10,6 +12,194 @@ namespace Heliopause
         internal static bool Arrived;
     }
 
+    public sealed partial class FloraField
+    {
+        // Store only the current harvest. Seed and lattice address reconstruct
+        // the original lineage even when a patch has been compacted or unloaded.
+        internal const int MaxTakes=4096;
+        internal readonly Dictionary<(int,int,int),Change> takes=new();
+        int harvestYear;
+
+        internal static uint NutPoint((int x,int z,int site) root,out double east,out double north)
+        {
+            uint lineage=RootOffset(0,1,root.x,root.z,root.site,ShrubRows,ShrubSide/(float)ShrubRows,
+                out _,out float u,out float v);
+            east=root.x*(double)ShrubSide+u;
+            north=root.z*(double)ShrubSide+v;
+            return lineage;
+        }
+
+        internal float CropLeft(int x,int z,int site,int year)
+        {
+            int half=Keepnut.Half(seed,year);
+            return (harvestYear==year && takes.ContainsKey((x,z,site))?half:2*half)/200f;
+        }
+
+        internal bool RememberTake(Change take)
+        {
+            if(takes.Count>0 && take.time<harvestYear) return false;
+            if(take.time!=harvestYear)
+            {
+                takes.Clear();
+                harvestYear=(int)take.time;
+            }
+            return takes.Count<MaxTakes && takes.TryAdd(take.Donor,take);
+        }
+
+        static bool Bearing(in Specimen plant) => plant.shrub!=0 && !plant.harm.Dead && !plant.buried &&
+            plant.ecology.Stage==FloraStage.Mature;
+
+        bool Available(Change request,double year) => request.time==System.Math.Floor(year) &&
+            LifeClock.SeasonOf(year,out _)==LifeSeason.Thinning &&
+            (harvestYear!=request.time || takes.Count<MaxTakes && !takes.ContainsKey(request.Donor));
+
+        internal bool Pick(Change request,out int count)
+        {
+            count=0;
+            if(!KeepnutPair.Arrived || !Foraging || world!=0 || request.seed!=seed || request.kind!=Change.Nuts ||
+                !Available(request,LifeClock.Year(0,LifeClock.Now))) return false;
+            var patch=layers[1].At(request.x,request.z);
+            if(patch.x!=request.x || patch.z!=request.z) return false;
+            for(int i=0;i<patch.count;i++)
+            {
+                ref var plant=ref patch.plants[i];
+                if(plant.site!=request.site || !Bearing(plant)) continue;
+                if(!RememberTake(request)) return false;
+                count=Keepnut.Half(seed,harvestYear);
+                patch.nextGrowth=0;
+                return true;
+            }
+            return false;
+        }
+
+        internal bool AimNuts(double e,double n,out Change request,out string hint)
+        {
+            request=default;
+            hint=null;
+            if(!KeepnutPair.Arrived || !Foraging || world!=0 || InHand(out _)) return false;
+            double year=LifeClock.Year(0,LifeClock.Now);
+            int x=(int)System.Math.Floor(e/ShrubSide),z=(int)System.Math.Floor(n/ShrubSide);
+            double best=1;
+            for(int j=z-1;j<=z+1;j++)
+            for(int i=x-1;i<=x+1;i++)
+            {
+                var patch=layers[1].At(i,j);
+                if(patch.x!=i || patch.z!=j) continue;
+                for(int k=0;k<patch.count;k++)
+                {
+                    ref var plant=ref patch.plants[k];
+                    if(!Bearing(plant)) continue;
+                    double dx=e-i*(double)ShrubSide-plant.root.x,dz=n-j*(double)ShrubSide-plant.root.z;
+                    if(dx*dx+dz*dz>=best) continue;
+                    var move=new Change {kind=Change.Nuts,seed=seed,x=i,z=j,site=plant.site,time=System.Math.Floor(year)};
+                    if(!Available(move,year)) continue;
+                    best=dx*dx+dz*dz;
+                    request=move;
+                }
+            }
+            if(request.kind!=Change.Nuts) return false;
+            hint=$"E   Gather {Keepnut.Half(seed,(int)year)} Keepnuts     Half stays for Pocketbills";
+            return true;
+        }
+
+        internal void BagNuts(int count)
+        {
+            int received=game.Pack.Store.Put(Inventory.Tool.Keepnut,count,-1,Inventory.BeltSize);
+            game.CrewNotice(received==count?$"Gathered {count} Keepnuts":$"Pack full. Gathered {received} of {count} Keepnuts");
+        }
+    }
+
+    // Rebuild one feeding area's history from the same mature roots on each
+    // peer. Fauna supplies presence at the scheduled instant and final cache
+    // destinations. No camera time, mutable random stream or tick ledger.
+    internal sealed class KeepnutCrop
+    {
+        internal readonly struct Trip
+        {
+            internal readonly RootSite source;
+            internal readonly uint seed,lineage;
+            internal readonly int year,ordinal;
+            internal readonly double when;
+
+            internal Trip(RootSite source,int year,int ordinal,double when)
+            {
+                this.source=source;
+                this.year=year;
+                this.ordinal=ordinal;
+                this.when=when;
+                seed=OceanWorld.Seed(0);
+                lineage=FloraField.NutPoint(source,out _,out _);
+            }
+        }
+
+        internal readonly struct Cache
+        {
+            internal readonly Trip trip;
+            internal readonly RootSite final;
+            internal readonly double recovered;
+
+            internal Cache(Trip trip,RootSite final)
+            {
+                this.trip=trip;
+                this.final=final;
+                // A design rate, not a species measurement. Seven in eight
+                // return during Hard. Only the final intact burial matters.
+                float draw=OceanWorld.Hash(unchecked(trip.seed^trip.lineage^
+                    (uint)trip.year*0x9e3779b9u^(uint)trip.ordinal*0x85ebca6bu));
+                recovered=draw>=.875f?double.PositiveInfinity:
+                    LifeClock.At(0,trip.year+LifeClock.Opening(LifeSeason.Hard)+draw/(.875*6));
+            }
+        }
+
+        internal readonly List<Trip> eaten=new();
+        internal readonly List<Cache> buried=new();
+        readonly Dictionary<RootSite,int> debits=new();
+        internal int Taken(RootSite site) => debits.TryGetValue(site,out int n)?n:0;
+
+        // Three trips to eat before the fourth can bury. In a poor year
+        // a shrub's last two nuts can join the next shrub's first two.
+        internal KeepnutCrop(int year,IEnumerable<RootSite> mature,System.Func<Trip,bool> present,
+            System.Func<Trip,RootSite?> destination,System.Func<RootSite,bool> vacant)
+        {
+            if(OceanWorld.World!=0) return;
+            var roots=new SortedSet<RootSite>(mature);
+            var claimed=new HashSet<RootSite>();
+            int half=Keepnut.Half(OceanWorld.Seed(0),year),total=half*roots.Count;
+            int slot=0,food=0;
+            double opening=LifeClock.At(0,year+LifeClock.Opening(LifeSeason.Thinning));
+            foreach(var root in roots)
+            for(int ordinal=0;ordinal<half;ordinal++)
+            {
+                double when=opening+LifeClock.SeasonSeconds*(slot++ + .5)/total;
+                var trip=new Trip(root,year,ordinal,when);
+                if(!present(trip)) continue;
+                if(food<3)
+                {
+                    eaten.Add(trip);
+                    food++;
+                }
+                else
+                {
+                    food=0;
+                    if(destination(trip) is not RootSite site || roots.Contains(site) ||
+                        !vacant(site) || !claimed.Add(site)) continue;
+                    buried.Add(new Cache(trip,site));
+                }
+                debits[root]=Taken(root)+1;
+            }
+        }
+
+        // A pure set for patch reconstruction, never append a second plant
+        // when the same Greenup is visited twice.
+        internal IEnumerable<RootSite> Sprouts(double year,System.Func<RootSite,bool> stillFree)
+        {
+            if(LifeClock.SeasonOf(year,out _)!=LifeSeason.Greenup) yield break;
+            foreach(var cache in buried)
+                if(double.IsPositiveInfinity(cache.recovered) && System.Math.Floor(year)==cache.trip.year+1 &&
+                    stillFree(cache.final)) yield return cache.final;
+        }
+    }
+
     // Keepnut, the nut shrub at the sunny edge of Vesper's Tidewillow woods. Many
     // stems from one foot, leaves only in tufts at the tips and nuts in pairs, as
     // in common hazel (Corylus avellana). Each age has a skeleton of its own, and
@@ -18,6 +208,10 @@ namespace Heliopause
     // Flora.shader.
     internal static class Keepnut
     {
+        // Poor mast is shared by the whole wood. Budget one year in four.
+        internal static int Half(uint seed,int year) =>
+            OceanWorld.Hash(seed^unchecked((uint)year*0x9e3779b9u))<.25f?50:100;
+
         internal const int Forms=3, Ages=3, Grown=2;
         // Same as Burial of Rainfern in FloraField, whose places it takes.
         internal const float Soil=.068f;

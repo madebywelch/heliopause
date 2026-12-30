@@ -105,6 +105,7 @@ namespace Heliopause
             internal readonly List<Piece> Pieces=new();
             internal readonly List<(Matrix4x4 pose,bool beacon)> Outlines=new();
             internal readonly Dictionary<ushort,DraySlip> Slips=new();
+            internal readonly List<(HomeFitting fitting,Vector3 at)> Keepers=new();
             internal readonly List<Doorway> Doors=new();
             internal readonly List<Block> Blocks=new();
             internal readonly List<Block> Scars=new();
@@ -280,6 +281,7 @@ namespace Heliopause
             if(root) Object.Destroy(root.gameObject);
             if(Homes.Ledger==Ledger) Homes.Ledger=null;
             ReleaseScars();
+            nest?.Dispose();
             compostSteam?.Dispose();
             HomeParts.Dispose();
             PowerPort.Dispose();
@@ -1211,12 +1213,22 @@ namespace Heliopause
                         if(v.Slips[id]) Object.Destroy(v.Slips[id].gameObject);
                         v.Slips.Remove(id);
                     }
+            v.Keepers.Clear();
             foreach(var f in site.Fittings.Values)
             {
                 if(first || f.Kind is HomeKind.Pad or HomeKind.Charger or HomeKind.DrayOutline)
                 {
                     if(first) { bounds=new Bounds(f.Position,Vector3.zero); first=false; }
                     bounds.Encapsulate(f.Position);
+                }
+                if(HomeShape.Keeper(f.Kind))
+                {
+                    // Half a fitting step can bury the entire row of pearls.
+                    var basePoint=f.Position;
+                    if(Under(site,basePoint,out float y)) basePoint.y=y;
+                    bounds.Encapsulate(basePoint);
+                    v.Keepers.Add((f,basePoint));
+                    continue;
                 }
                 if(f.Kind==HomeKind.DrayOutline)
                 {
@@ -1671,6 +1683,9 @@ namespace Heliopause
         }
 
         // Instances last one frame, so this runs even while the game is paused.
+        FoldrayNest nest;
+        readonly PearlLight unlit=new();
+
         // Which parts show, and how finely, only changes when somebody moves.
         internal void Draw()
         {
@@ -1701,8 +1716,22 @@ namespace Heliopause
             DrawScars(eye.position);
             DrawCompost();
             foreach(var v in order)
-                if(v.Root && v.Outlines.Count>0)
-                    foreach(var (pose,beacon) in v.Outlines) HomeOutline.Draw(v.Root.localToWorldMatrix*pose,false,beacon);
+            {
+                if(!v.Root) continue;
+                foreach(var (pose,beacon) in v.Outlines) HomeOutline.Draw(v.Root.localToWorldMatrix*pose,false,beacon);
+                foreach(var (f,point) in v.Keepers)
+                {
+                    var at=v.Root.TransformPoint(point);
+                    if((at-eye.position).sqrMagnitude>40*40) continue;
+                    var turn=v.Root.rotation*f.Rotation;
+                    if(f.Kind==HomeKind.PearlMarker) unlit.Draw(at,turn,null);
+                    else
+                    {
+                        nest??=new FoldrayNest(game.weather.Rock);
+                        HomePearls.DrawShutter(nest,Matrix4x4.TRS(at,turn,Vector3.one),f.ShutterOpen);
+                    }
+                }
+            }
             for(int i=0;i<solid.Length;i++) Emit(solid,i);
             for(int i=0;i<shade.Length;i++) Emit(shade,i);
             Shine();

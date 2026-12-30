@@ -49,7 +49,7 @@ namespace Heliopause
             public readonly Vector4 Life(int kind,float mutation)
             {
                 if(bloom) return Knotbloom.Life(fruit,mutation,thaw,warmth);
-                if(shrub!=0) return Keepnut.Life(fruit,remaining,mutation);
+                if(shrub!=0) return Keepnut.Life(fruit,warmth,mutation);
                 // A hard dome cannot be trampled. The spare fraction of
                 // the injury word carries the thickness of its snow cap.
                 if(ecology.Role==FloraRole.Cushion) return new(warmth,mutation+.5f*snow,thaw,remaining<.9f?9:fruit+1);

@@ -24,7 +24,7 @@ def run():
     editor = os.environ.get("UNITY_EDITOR", f"/Applications/Unity/Hub/Editor/{version}/Unity.app/Contents/MacOS/Unity")
     logs = Path(tempfile.mkdtemp(prefix="HeliopausePad.", dir=os.getenv("HELIOPAUSE_PAD_OUTPUT"))).resolve()
     print(f"Controller captures and logs for {digest[:12]} at {logs}", flush=True)
-    with tempfile.TemporaryDirectory(dir=logs, prefix="pad-") as work:
+    with tempfile.TemporaryDirectory(prefix="pad-") as work:
         project = Path(work)
         verify.mirror(project, files)
         log = logs / "Unity.log"

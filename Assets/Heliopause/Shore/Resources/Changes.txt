@@ -1,3 +1,8 @@
+0276
+- Gather half the Keepnuts in Thinning. Pocketbills get the rest
+- Build a Foldray shutter and a pearl path marker at home
+- Guest pilots can form a crew without a host ship
+
 0275
 - Ships break into drifting wreckage at a star's surface
 - Ship impacts, lifelines and foam follow the Turnstone mast

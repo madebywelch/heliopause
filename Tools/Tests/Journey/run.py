@@ -37,7 +37,8 @@ def run(only="", ship=""):
     editor = os.environ.get("UNITY_EDITOR", f"/Applications/Unity/Hub/Editor/{version}/Unity.app/Contents/MacOS/Unity")
     logs = Path(tempfile.mkdtemp(prefix="HeliopauseJourney.", dir=os.getenv("HELIOPAUSE_JOURNEY_OUTPUT")))
     print(f"Unity logs at {logs}", flush=True)
-    project = Path(tempfile.mkdtemp(dir=logs, prefix="journey-"))
+    # Studio collects the entire logs tree even if project cleanup fails.
+    project = Path(tempfile.mkdtemp(prefix="journey-")).resolve()
     try:
         verify.mirror(project, files)
         journey = project / "Build/Journey"

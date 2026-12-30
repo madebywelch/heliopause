@@ -76,8 +76,8 @@ namespace Heliopause
 
         internal CrewChat(CrewSession crew,Expedition game):base(crew,game)
         {
-            Settings=ChatSettings.Read(crew.Shelf);
-            composer=game.Chat?.Composer;
+            Settings=crew.Me==null ? new ChatSettings() : ChatSettings.Read(crew.Shelf);
+            composer=game?.Chat?.Composer;
             if(!crew.IsHost) return;
             hall=new(Apart,crew.Stuck,Give,(peer,lines)=>
             {
@@ -116,6 +116,7 @@ namespace Heliopause
         internal int Listeners(int channel,List<(string name,double metres,string where)> names=null)
         {
             names?.Clear();
+            if(crew.Me==null) return 0;
             int count=0;
             foreach(var p in crew.Pilots)
             {
@@ -145,6 +146,7 @@ namespace Heliopause
 
         internal void Say(int channel,string text)
         {
+            if(crew.Me==null) return;
             number=(number+1)&65535;
             var say=new ChatWire.Say { Number=number,Channel=channel,Text=text };
             Add(new ChatLine { Channel=channel,Speaker=crew.LocalPeer,Name=crew.Me.Name,Text=text,Own=true,Waiting=true,Seen=true,Number=number });
@@ -258,7 +260,7 @@ namespace Heliopause
         internal override void Tick(float dt,bool publish)
         {
             if(!publish) return;
-            Watch();
+            if(crew.Me!=null) Watch();
             double now=Time.unscaledTimeAsDouble;
             if(!crew.IsHost)
             {
@@ -268,7 +270,7 @@ namespace Heliopause
                 Send(ChatWire.Encode(Ears()),0);
                 return;
             }
-            if(earsDue) { earsDue=false; hall.Listen(crew.LocalPeer,Ears()); }
+            if(crew.Me!=null && earsDue) { earsDue=false; hall.Listen(crew.LocalPeer,Ears()); }
             hall.Tick(crew.Pilots,now);
             // After the roster of this round, so nobody hears of a stranger.
             while(said.TryDequeue(out var next))

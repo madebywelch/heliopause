@@ -20,7 +20,10 @@ namespace Heliopause
         [LookView("foldray-keeper")]
         static IEnumerator FoldrayKeeper(Vector3 spot,Vector3 light) => FoldrayHome(false,true);
 
-        static IEnumerator FoldrayHome(bool cost,bool keeper=false)
+        [LookView("foldray-shutter")]
+        static IEnumerator FoldrayShutter(Vector3 spot,Vector3 light) => FoldrayHome(false,true,true);
+
+        static IEnumerator FoldrayHome(bool cost,bool keeper=false,bool empty=false)
         {
             deadline+=600;
             Helmet(false);
@@ -144,6 +147,24 @@ namespace Heliopause
                     ground=new GameObject("Pearl path light");
                     var lamp=ground.AddComponent<Light>();
                     var marker=new PearlLight();
+                    if(empty)
+                    {
+                        yield return Sunlight();
+                        foreach(bool open in new[]{false,true})
+                        {
+                            for(int i=0;i<90 || UnityEditor.ShaderUtil.anythingCompiling;i++)
+                            {
+                                game.weather.Simulate(game,step);
+                                field.Refresh(false);
+                                Eye(In(-.13f,.19f,.63f),In(.014f,.052f,0),26);
+                                HomePearls.DrawShutter(nest,home,open);
+                                marker.Draw(In(.23f,.004f,.11f),turn*Quaternion.Euler(0,22,0),lamp);
+                                yield return Frames(1);
+                            }
+                            Save(open?"foldray-shutter-open":"foldray-shutter");
+                        }
+                        yield break;
+                    }
                     var row=new HomePearls(FoldrayNest.Hollows);
                     int pocket=0;
                     const int gap=250620; // Sheltered example from the seed 722 survey.

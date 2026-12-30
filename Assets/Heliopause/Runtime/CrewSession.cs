@@ -30,8 +30,10 @@ namespace Heliopause
         public string Address { get; set; }
         public int Port => 47835;
         public int LocalPeer => Me?.Peer??-1;
+        internal int Endpoint => IsHost ? 0 : LocalPeer;
         public bool IsHost { get; private set; }
-        public bool Active => Me!=null;
+        // A listening host owns the session even when nobody flies here.
+        public bool Active => IsHost || Me!=null;
         public bool Connecting => link!=null && !Active;
         public bool MenuOpen { get; private set; }
         string status="";
@@ -43,10 +45,10 @@ namespace Heliopause
         public CrewPilot[] Pilots { get => core.Pilots; private set => core.Pilots=value; }
         CrewPilot Find(int peer) => core.Find(peer);
         public CrewPilot Me { get; private set; }
-        public bool Visiting => Active && Me.Aboard!=LocalPeer;
+        public bool Visiting => Me!=null && Me.Aboard!=LocalPeer;
         internal bool SeatBusy(Vector3 seat)
         {
-            if(!Active || !game.Model) return false;
+            if(Me==null || !game.Model) return false;
             foreach(var p in Pilots)
             {
                 if(p.Peer==Me.Peer || p.Aboard!=Me.Aboard || !p.Frame.Seated ||
@@ -136,7 +138,6 @@ namespace Heliopause
                 Status="Enter a private IPv4 address on your LAN or VPN.";
                 return;
             }
-            IsHost=host;
             Status=host?"Opening session…":"Connecting…";
             wasRunning=Application.runInBackground;
             Application.runInBackground=true;
@@ -175,7 +176,7 @@ namespace Heliopause
 
         public string DistanceLabel(CrewPilot pilot)
         {
-            if(!Active || pilot==null) return "";
+            if(Me==null || pilot==null) return "";
             var here=Find(Me.Aboard);
             if(here==null || !pilot.Heard) return "";
             if(here.Frame.InTransfer || pilot.Frame.InTransfer) return "In transit";
@@ -234,7 +235,7 @@ namespace Heliopause
             if(resumed) arriving.Remove(pilot.Peer);
             arriving.Add(pilot.Peer);
             Status=pilot.Name+(resumed?" is back.":" joined.");
-            game.CrewNotice(Status+(resumed?"":"     F2   Crew"));
+            if(Me!=null) game.CrewNotice(Status+(resumed?"":"     F2   Crew"));
         }
 
         void CrewHost.Output.Interrupted(CrewPilot pilot)
@@ -242,7 +243,7 @@ namespace Heliopause
             arriving.Remove(pilot.Peer);
             Orphan(pilot.Peer);
             Status=pilot.Name+" lost the connection.";
-            game.CrewNotice(Status);
+            if(Me!=null) game.CrewNotice(Status);
         }
 
         void CrewHost.Output.Leaving(int peer)
@@ -255,7 +256,7 @@ namespace Heliopause
         {
             Orphan(pilot.Peer);
             Status=pilot.Name+" disconnected.";
-            game.CrewNotice(Status);
+            if(Me!=null) game.CrewNotice(Status);
         }
 
         void Transmit(int peer,ReadOnlySpan<byte> bytes)
@@ -476,6 +477,7 @@ namespace Heliopause
             switch(e.Kind)
             {
                 case CrewEventKind.Listening:
+                    IsHost=true;
                     Open();
                     break;
                 case CrewEventKind.Connected:
@@ -561,7 +563,7 @@ namespace Heliopause
 
         void SyncRide()
         {
-            if(coming!=null && Visiting) return;
+            if(Me==null || coming!=null && Visiting) return;
             SyncFreight();
             int next=Visiting?Me.Aboard:-1;
             bool change=next!=riding;
@@ -621,10 +623,13 @@ namespace Heliopause
                 if(!IsHost && !Returning && probe.Due(now)) AskTime();
                 Expire(now);
                 foreach(var member in core.members.Values) member.Meter.Tick(now);
-                Return();
-                SyncRide();
-                SettleShares();
-                Remember();
+                if(Me!=null)
+                {
+                    Return();
+                    SyncRide();
+                    SettleShares();
+                    Remember();
+                }
                 link?.Push();
                 spent=CrewTransport.Now-begun;
             }
@@ -639,20 +644,19 @@ namespace Heliopause
         {
             PresentParked();
             if(!Active) return;
-            var sample=game.CaptureShip();
-            Record(Me,sample);
+            if(Me!=null) Record(Me,game.CaptureShip());
             SettleWalkers();
             if(IsHost)
             {
-                int aboard=Me.Aboard;
+                int? aboard=Me?.Aboard;
                 core.ReturnFromLostShips();
-                if(aboard!=Me.Aboard)
+                if(aboard!=Me?.Aboard)
                 {
                     SyncRide();
                     Record(Me,game.CaptureShip());
                 }
             }
-            display.Tick(Pilots,Me,dt);
+            display?.Tick(Pilots,Me,dt);
             double begun=CrewTransport.Now;
             Exchange(dt);
             work=CrewLimits.Learn(work,1000*(spent+CrewTransport.Now-begun),dt);
@@ -664,7 +668,7 @@ namespace Heliopause
         {
             double now=Time.unscaledTimeAsDouble;
             if(!core.Due(now,CrewLimits.Upload)) { PresentReplicas(dt,false); return; }
-            bool cargo=NewFreight();
+            bool cargo=Me!=null && NewFreight();
             if(IsHost) core.ExchangeRoster(cargo,SharedWeather,LandingSite.Berths);
             else if(cargo || core.rosterDue)
             {
@@ -681,7 +685,7 @@ namespace Heliopause
 
         void Fail(string reason)
         {
-            bool connected=Active;
+            bool connected=Me!=null;
             Keep(true);
             Dispose();
             Status=reason;
@@ -691,7 +695,7 @@ namespace Heliopause
 
         public void Disconnect()
         {
-            bool connected=Active;
+            bool connected=Me!=null;
             FarewellAndSave();
             Dispose();
             if(connected) game.EndCrew("You left the crew.");

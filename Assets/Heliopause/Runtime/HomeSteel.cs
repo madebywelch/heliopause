@@ -33,6 +33,12 @@ namespace Heliopause
                 case Part.Slab: Slab(); break;
                 case Part.Robot: Robot(); break;
                 case Part.OilTank: OilTank(); break;
+                case Part.Shutter:
+                    Body(new(0,8,65),218,65,10,4,5);
+                    Body(new(0,13,70),202,54,4,2,Zinc);
+                    Body(new(0,54,74),62,9,15,4,3);
+                    foreach(int x in new[]{-89,89}) Body(new(x,20,73),7,40,4,2,Bolt);
+                    break;
                 case Part.Bin: Bin(); break;
                 case Part.SandBed: Bed(true); break;
                 case Part.PeatBed: Bed(false); break;

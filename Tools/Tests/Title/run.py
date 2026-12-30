@@ -34,7 +34,7 @@ def run(ships=SHIPS):
     editor = os.environ.get("UNITY_EDITOR", f"/Applications/Unity/Hub/Editor/{version}/Unity.app/Contents/MacOS/Unity")
     logs = Path(tempfile.mkdtemp(prefix="HeliopauseTitle.", dir=os.getenv("HELIOPAUSE_TITLE_OUTPUT"))).resolve()
     print(f"Title captures and logs for {digest[:12]} at {logs}", flush=True)
-    with tempfile.TemporaryDirectory(dir=logs, prefix="title-") as work:
+    with tempfile.TemporaryDirectory(prefix="title-") as work:
         project = Path(work)
         verify.mirror(project, files)
         for ship in ships:

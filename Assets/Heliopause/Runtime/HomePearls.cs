@@ -7,6 +7,16 @@ namespace Heliopause
     // including flying time. Sunrise alone does not promise food.
     internal sealed class HomePearls
     {
+        internal static void DrawShutter(FoldrayNest nest,Matrix4x4 pose,bool open)
+        {
+            nest.Draw(pose,0);
+            // Pull clear of the overhanging stone before lifting the panel.
+            if(open) pose*=Matrix4x4.Translate(new Vector3(0,.058f,.052f));
+            var (mesh,finish)=HomeParts.Drawing(HomeParts.Part.Shutter);
+            for(int i=0;i<finish.Length;i++)
+                Graphics.RenderMesh(new RenderParams(finish[i]) { layer=Sightlines.Landscape },mesh,i,pose);
+        }
+
         const double Joules=740, RestWatts=.022;
         internal int Count { get; private set; }
         internal HomePearls(int count)
@@ -64,14 +74,18 @@ namespace Heliopause
         }
 
         // A palm-sized version of the ground lamp, independent of the grid.
+        internal static Matrix4x4 Pose(Vector3 at,Quaternion turn) =>
+            Matrix4x4.TRS(at,turn*Quaternion.Euler(-90,0,0),Vector3.one*.32f);
+
         internal void Draw(Vector3 at,Quaternion turn,Light light)
         {
-            var pose=Matrix4x4.TRS(at,turn*Quaternion.Euler(-90,0,0),Vector3.one*.32f);
+            var pose=Pose(at,turn);
             var (body,finish)=HomeParts.Drawing(HomeParts.Part.Lamp);
             for(int i=0;i<finish.Length;i++)
                 Graphics.RenderMesh(new RenderParams(finish[i]) { layer=Sightlines.Landscape },body,i,pose);
             var (lens,glass)=HomeParts.Drawing(HomeParts.Part.Lens);
             Graphics.RenderMesh(new RenderParams(Lit?glass[0]:HomeParts.Finish[0]) { layer=Sightlines.Landscape },lens,0,pose);
+            if(!light) return;
             light.enabled=Lit;
             if(!Lit) return;
             light.transform.position=at+turn*Vector3.up*.052f;

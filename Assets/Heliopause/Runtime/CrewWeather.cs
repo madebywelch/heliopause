@@ -39,7 +39,7 @@ namespace Heliopause
         // pilot's orbital time warp only affects their own flight.
         double weatherLead;
         internal double WeatherTime => BinarySystem.Time+weatherLead;
-        internal CrewWeather SharedWeather => game.weather.DebugPanel.Capture();
+        internal CrewWeather SharedWeather => IsHost && Me==null ? default : game.weather.DebugPanel.Capture();
     }
 
     public sealed partial class Expedition

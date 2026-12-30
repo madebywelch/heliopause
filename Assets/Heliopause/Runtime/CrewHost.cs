@@ -32,7 +32,7 @@ namespace Heliopause
 
         // Message 10 was the live share path. Never reuse it.
         internal const int CargoLayout=13;
-        // One connected pilot. A guest has exactly one, the host.
+        // One connection. Guests use endpoint 0 even without a pilot 0.
         internal sealed class Member
         {
             internal readonly int Socket;

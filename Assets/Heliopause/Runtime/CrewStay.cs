@@ -155,7 +155,7 @@ namespace Heliopause
 
         internal bool Keep(bool now=false)
         {
-            if(!Active || coming!=null || notes==null || game.Boarding || game.Lost || game.AtTitle) return false;
+            if(Me==null || coming!=null || notes==null || game.Boarding || game.Lost || game.AtTitle) return false;
             noted=Time.unscaledTime;
             if(!Visiting) own=Journey.CrewPortrait(game,seed,IsHost,own?.Parked);
             else if(own==null) return false;

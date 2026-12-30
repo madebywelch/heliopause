@@ -79,7 +79,7 @@ namespace Heliopause
                     game.Walk.Depart(false);
                     game.Fall.Depart();
                 }
-                Call(game,"Simulate",null,Tick);
+                Call(game,"Simulate",null,Tick,false);
                 Physics.SyncTransforms();
                 if(++steps%30==0) Drain();
             }
