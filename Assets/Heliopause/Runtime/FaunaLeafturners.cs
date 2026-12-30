@@ -73,6 +73,8 @@ namespace Heliopause
         internal int Count {get;private set;}
         internal const float Period=24;
         readonly LeafturnerAudio audio;
+        internal (int x,int z) drift;
+        internal bool On(Mesh leaves) => leaves && source==leaves && Count>0;
         Mesh source;
         LeafturnerLitter scraps;
         double last,alarm;
@@ -123,7 +125,7 @@ namespace Heliopause
             }
             for(int i=0;i<Count;i++)
                 sites[i].offset=Period*(i+.6f*LifeHash.Unit(key,(uint)i))/Count;
-            if(Count>0) scraps=new LeafturnerLitter(sites,Count);
+            drift=LifeLedger.Drift(bed.x,bed.z);
         }
 
         internal bool Step(Vector3 feet,float speed,bool low)
@@ -149,6 +151,13 @@ namespace Heliopause
         internal void Draw(FloraField flora,FaunaModels models,Plane[] planes,Vector3 centre,Quaternion inverse,Vector3 eye,double now,bool danger)
         {
             if(Count==0) return;
+            bool shells=LifeLedger.HasShells(drift,now);
+            bool rebuild=scraps==null || scraps.shells!=shells;
+            if(rebuild)
+            {
+                if(scraps!=null) UnityEngine.Object.Destroy(scraps.mesh);
+                scraps=new LeafturnerLitter(sites,Count,shells);
+            }
             double elapsed=now-last;
             last=now;
             bool continuous=elapsed>=0 && elapsed<.5;
@@ -174,11 +183,11 @@ namespace Heliopause
                 if(continuous && before==0 && hiding==0)
                 {
                     if(was<5.3f && age>=5.3f) audio.Fall(at);
-                    if(i%3==0 && was<7 && age>=7) audio.Shells(at);
+                    if(shells && i%3==0 && was<7 && age>=7) audio.Shells(at);
                 }
                 float lift=SmoothStep(0,1,(age-1.5f)/1.2f)*SmoothStep(1,0,(age-5.3f)/1.1f);
                 float bite=SmoothStep(0,1,(age-2.7f)/2.6f);
-                if(age is >=1.5f and <=9 || was is >=1.5f and <=9 || !continuous)
+                if(age is >=1.5f and <=9 || was is >=1.5f and <=9 || !continuous || rebuild)
                     scraps.Bend(i,in site,lift*(1-hiding),bite,age);
                 if(distance>3.5f*3.5f) continue;
                 var turn=inverse*site.turn;

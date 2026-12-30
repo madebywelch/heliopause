@@ -896,8 +896,7 @@ namespace Heliopause
                     int grams=KeeperSupply.Skins(fitting);
                     var no=Home.Submit(new HomeEdit { Action=HomeAction.SetState, Site=site.Id, Revision=site.Revision,
                         Fitting=fitting.Id, Kind=HomeKind.SandBed, Amount=grams==0?KeeperSupply.Ration:-grams });
-                    if(no==HomeRefusal.Stock) Notify($"Put {KeeperSupply.Ration} g of Panewort skins in home lockers",1.8f);
-                    else if(no!=HomeRefusal.None) Notify(HomeLedger.Explain(no),1.8f);
+                    if(no!=HomeRefusal.None) BedRefused(no);
                     return;
                 }
                 if(fitting.Folded)
@@ -954,6 +953,14 @@ namespace Heliopause
             else no=Home.Ask(site,CableAsk.Take);
             if(no!=HomeRefusal.None) Notify(HomeLedger.Explain(no),1.8f);
         }
+
+        internal void BedRefused(HomeRefusal no) => Notify(no switch
+        {
+            HomeRefusal.Stock=>$"Put {KeeperSupply.Ration} g of Panewort skins in home lockers",
+            HomeRefusal.LockerFull=>"Make room for skins in a home locker",
+            HomeRefusal.Changed=>"Check the sand bed again",
+            _=>HomeLedger.Explain(no)
+        },1.8f);
 
         void HandleHome(byte doorFlag=HomePart.Open,bool cooler=false)
         {

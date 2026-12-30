@@ -22,6 +22,9 @@ namespace Heliopause
 
         internal Vector3 LeafPose => Open && Panels==Vector3.zero?new Vector3(1,1,0):Panels;
 
+        internal bool NeedsGas => gasUsed>0;
+        internal void Refill() => gasUsed=0;
+
         internal void Follow(Orbit grip,Vector3 normal,Vector3 across,Vector3 panels)
         {
             double elapsed=grip.Epoch-Path.Epoch;
@@ -88,6 +91,11 @@ namespace Heliopause
             if(active && keys.Down(Act.Lamp))
             {
                 hinge=Left<1?1:Right<1?2:0;
+                if(Open && Caught is { NeedsGas:true })
+                {
+                    Caught.Refill();
+                    game.Crew?.Get<CrewSatellites>()?.Changed(Caught);
+                }
                 LeftHand=hinge==1 && Caught?.BrokenLeaf!=true;
             }
             bool wasLeft=Left==1, wasOpen=Open;
@@ -122,7 +130,9 @@ namespace Heliopause
             var work=game.Hands.OnPad?"L3":"L";
             var send=game.Hands.OnPad?"R3":"G";
             string next=!Open?$"Hold {work} to open {(Left<1?"left":"right")}":
-                Caught is { HasGas:false }?"Out of gas":Caught is { Charge:0 }?"Battery flat":"Turns to the sun after release";
+                Caught is { NeedsGas:true }?$"{work} to refill gas":
+                Caught is { Charge:0 }?"Gas full   Battery flat":
+                Caught!=null?$"Gas full   {Satellite.Tank} g":"Turns to the sun after release";
             Action=!clear?"Drift clear of the hull and let go of the line grip":
                 $"{next}     {send}   Let go";
             if(Caught!=null)
@@ -185,7 +195,7 @@ namespace Heliopause
             foreach(var body in Satellites)
             {
                 double elapsed=Path.Epoch-body.Path.Epoch;
-                if(body.Lost || (body.Spin<=0 && body.SpinStart<=0) || body.Path.World!=Path.World || elapsed<0 || elapsed>1) continue;
+                if(body.Lost || (body.Spin<=0 && body.SpinStart<=0 && !body.NeedsGas) || body.Path.World!=Path.World || elapsed<0 || elapsed>1) continue;
                 var offset=Path.Local(body.PositionNow-Path.RelativePosition);
                 var at=inverse*offset;
                 var to=at-eye.position;

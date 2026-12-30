@@ -217,7 +217,7 @@ namespace Heliopause
         SuitSkin suitSkin, pilotSkin;
         Vector3 windowSeat;
         float WindowYaw => Model ? KestrelLounge.Yaw(windowSeat) : 90;
-        enum Use { None, Return, Earth, ClimbOut, ClimbIn, Freight, Stern, Hatch, Desk, Chair, Berth, Rise, Isolator, BayDoor, CargoDoor, ReactorPower, ReactorBoost, Cell, Vehicle, Home, Crane, Printer, Foam, Closet, Roof, Sedge, Dung, Tripod, Parked, Tray, Keeper, Sleep }
+        enum Use { None, Return, Earth, ClimbOut, ClimbIn, Freight, Stern, Hatch, Desk, Chair, Berth, Rise, Isolator, BayDoor, CargoDoor, ReactorPower, ReactorBoost, Cell, Vehicle, Home, Crane, Printer, Foam, Closet, Roof, Sedge, Dung, Tripod, Parked, Tray, Keeper, Sleep, Shells }
         Use focus;
         RaycastHit engineeringHit;
 
@@ -1111,6 +1111,7 @@ namespace Heliopause
                     focus=Use.Sleep;
                     Prompt=sleepHint;
                 }
+                else if(hit && AimShells(surface)) focus=Use.Shells;
                 else if(hit && AimDung(surface)) focus=Use.Dung;
                 else if(hit && AimSedge(surface)) focus=Use.Sedge;
                 else if(Model && contact && surface.collider.name=="Settee" && !Outside && !steps.Overturned &&
@@ -1174,6 +1175,7 @@ namespace Heliopause
                 case Use.Cell: HandleCell(); break;
                 case Use.Tripod: Cutter.UseDrill(); break;
                 case Use.Tray: HandleTray(); break;
+                case Use.Shells: SiftShells(); break;
                 case Use.Dung: HandleDung(); break;
                 case Use.Keeper: weather.GetComponent<FloraField>().MoveSedge(caseMove); break;
                 case Use.Sedge: HandleSedge(); break;

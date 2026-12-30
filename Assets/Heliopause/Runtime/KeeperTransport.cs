@@ -456,7 +456,7 @@ namespace Heliopause
                 bool hungry=cargo.youngFeedSeconds==0 && site.Fittings.TryGetValue(cargo.tray,out var pan) &&
                     KeeperSupply.Skins(pan)<KeeperSupply.Ration/2;
                 if(hungry) nursery+="    Stock skins on second bed";
-                string bread=cargo.Bread?(host?"Shift+E   Take Cellarbread":"Cellarbread ready for host"):
+                string bread=cargo.Bread?"Shift+E   Take Cellarbread":
                     $"Cellarbread in {cargo.BreadMinutes} min"+(hungry || reading.Issue!=null?" (paused)":"");
                 return bread+"    "+nursery+"    "+status+"    "+garden+(host?"    Ctrl+E   Cold sleep":"")+"\n";
             }
@@ -472,23 +472,49 @@ namespace Heliopause
             return true;
         }
 
+        // Local input and crew requests run synchronously against the same case.
+        internal HomeRefusal TakeBread(string id,ItemStore pack)
+        {
+            if(!FounderCases.TryGetValue(id,out var cargo) || !cargo.Awake || !cargo.Bread) return HomeRefusal.Changed;
+            if(!cargo.TakeBread(pack)) return HomeRefusal.Pack;
+            FounderCases[cargo.bed.id]=cargo;
+            Crew?.Get<CrewTrays>()?.PublishCase(cargo);
+            Home.Touch();
+            return HomeRefusal.None;
+        }
+
+        internal void BreadResult(HomeRefusal no)
+        {
+            if(no==HomeRefusal.None)
+            {
+                Pack.Recount();
+                SwitchSound(true);
+                CrewNotice("Took 1 Cellarbread");
+            }
+            else CrewNotice(no switch
+            {
+                HomeRefusal.Changed=>"No surplus Cellarbread yet",
+                HomeRefusal.Busy=>"Wait for the last request to finish",
+                _=>HomeLedger.Explain(no)
+            });
+        }
+
         internal bool MoveFounders(HomeSite site,HomeFitting sand)
         {
             if(sand.Kind!=HomeKind.SandBed || FounderAction(site,sand.Id,out var cargo)==null) return false;
             if(cargo.Awake)
             {
-                if(!TendingBeds || Home.Here!=site) CrewNotice("The host must be inside this home");
-                else if(!cargo.Bread) CrewNotice("No surplus Cellarbread yet");
+                if(!Keeping || Crew?.Returning==true || Home.Here!=site) CrewNotice("Stand inside this home");
+                else if(!cargo.Bread) BreadResult(HomeRefusal.Changed);
                 else if(Full || Home.Carried!=null || Pack.Open) CrewNotice("Free your hands first");
-                else if(!cargo.TakeBread(Pack.Store)) CrewNotice("Pack full");
-                else
+                else if(Crew is {Active:true,IsHost:false})
                 {
-                    FounderCases[cargo.bed.id]=cargo;
-                    Crew?.Get<CrewTrays>()?.PublishCase(cargo);
-                    Home.Touch();
-                    SwitchSound(true);
-                    CrewNotice("Took 1 Cellarbread");
+                    var no=Home.Submit(new HomeEdit { Action=HomeAction.TakeBread, Site=site.Id,
+                        Revision=site.Revision, Fitting=sand.Id, Kind=HomeKind.SandBed });
+                    if(no!=HomeRefusal.None) BreadResult(no);
                 }
+                else if(!TendingBeds) CrewNotice("The host must be inside this home");
+                else BreadResult(TakeBread(cargo.bed.id,Pack.Store));
                 return true;
             }
             bool loading=cargo.fitting!=0;

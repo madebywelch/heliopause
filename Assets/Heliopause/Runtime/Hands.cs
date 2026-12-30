@@ -178,7 +178,7 @@ namespace Heliopause
             new(Act.Level,Ctx.Space,Btn.Triangle,"Level with the ship"),
             new(Act.RollLeft,Ctx.Space,Btn.L1,"Roll left"),
             new(Act.RollRight,Ctx.Space,Btn.R1,"Roll right"),
-            new(Act.Lamp,Ctx.Space,Btn.L3,"Open satellite leaves",0,g=>g.RelayHands is { Open:false }),
+            new(Act.Lamp,Ctx.Space,Btn.L3,"Open satellite leaves or refill gas",0,g=>g.RelayHands is { Open:false } or { Caught:{ NeedsGas:true } }),
             new(Act.Ramp,Ctx.Space,Btn.R3,"Catch or release satellite",0,g=>g.RelayHands!=null || g.CatchPrompt!=null),
             new(Act.Inspect,Ctx.Space,Btn.Right,"Look closely"),
             // At the control of the crane

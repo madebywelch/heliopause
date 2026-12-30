@@ -8,6 +8,9 @@ namespace Heliopause
 {
     public static partial class LookViews
     {
+        [LookView("leaf-shells")]
+        static IEnumerator LeafShells(Vector3 spot,Vector3 light) => LeafDrift(spot,light);
+
         // The same opening as cave-willow. Follow one exposed ridge from
         // the last few steps to the alarm. MJPEG at 30 fps plus stereo PCM16.
         [LookView("leaf-drift")]
@@ -42,11 +45,13 @@ namespace Heliopause
             if(group==null || group.Count<5 || group.Count>20) throw new InvalidOperationException($"Leafturner count {group?.Count}");
             // The top of the talus is high but often buried. Frame the
             // closest clear midrib to the middle of the drift instead.
+            bool sift=Wanted("leaf-shells");
             float score=float.NegativeInfinity;
             int best=-1;
             var sun=inv*SolarSystem.Observe(game).Direction;
             for(int i=0;i<group.Count;i++)
             {
+                if(sift && i%3!=0) continue;
                 var candidate=group.sites[i];
                 var p=centre+inv*candidate.at;
                 var ray=inv*candidate.turn*new Vector3(.09f,.105f,.04f);
@@ -71,6 +76,34 @@ namespace Heliopause
             start+=Leafturners.Period-(start+site.offset)%Leafturners.Period;
             BinarySystem.Reset(start-2);
             game.eyes.nearClipPlane=.008f;
+            if(sift)
+            {
+                var mark=here+turn*new Vector3(.005f,.003f,-.004f);
+                var from=mark+turn*new Vector3(.09f,.105f,.04f);
+                game.eyes.transform.SetPositionAndRotation(from,Quaternion.LookRotation(mark-from,turn*Vector3.up));
+                game.eyes.fieldOfView=18;
+                for(int i=0;i<45;i++)
+                {
+                    CaveTick();
+                    game.Fauna.Tick(1f/30);
+                    yield return Frames(1);
+                }
+                Save("leaf-shells");
+                if(!Physics.Raycast(here+up,-up,out var hit,2,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore) ||
+                    !(bool)Call(game,"AimShells",hit)) throw new InvalidOperationException($"No sift prompt on {hit.collider}");
+                int count=game.Pack.Store.Holds(Inventory.Tool.LeafturnerShell);
+                Call(game,"SiftShells");
+                game.Tools.Touch.End();
+                double now=LifeClock.Now;
+                if(game.Pack.Store.Holds(Inventory.Tool.LeafturnerShell)!=count+1 ||
+                    !LifeLedger.Load(LifeLedger.Save()) || LifeLedger.Sift(group.drift,now) ||
+                    !LifeLedger.HasShells(group.drift,now+LifeClock.RoundSeconds+.01))
+                    throw new InvalidOperationException("Shell pickup, reload or renewal");
+                for(int i=0;i<3;i++) { game.Fauna.Tick(0); yield return Frames(1); }
+                Save("leaf-sifted");
+                game.enabled=true;
+                yield break;
+            }
             var image=new Texture2D(1280,720,TextureFormat.RGB24,false);
             using var film=File.Create(Path.Combine(Folder,"drift-film.txt"));
             using var sound=new BinaryWriter(File.Create(Path.Combine(Folder,"drift-audio.txt")));

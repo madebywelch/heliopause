@@ -11,7 +11,7 @@ namespace Heliopause
         Room, PartsFull, Homes, Pack, Far, Sky, Cell, Single, Sockets, Cable, Port, Plugged, Doorway, Absent, Hung, Framed, Busy, Lane, Power, Unsettled, ShortCable, Steel, Glass, Aluminium, Wire, Cells,
         BayUneven, BayWater, BayBlocked, BayUnsupported, Carbon, Alloy, FittingsFull, YardFull, ShipOrdered, ShipSupply, ShipBerth, BedRoom, BedPit, SolarRamp, Paving, Load, BuilderUnavailable
     }
-    internal enum HomeAction : byte { Place, Remove, Move, Bundle, SetState, Name, Haul, Fold, Cable, Repair, Set, Lift, Lay, Strip, Section, Frame, Expand, Print, ShipOrder, Oil, PackArray, DeployArray } // Lay is never asked for.
+    internal enum HomeAction : byte { Place, Remove, Move, Bundle, SetState, Name, Haul, Fold, Cable, Repair, Set, Lift, Lay, Strip, Section, Frame, Expand, Print, ShipOrder, Oil, PackArray, DeployArray, TakeBread } // Lay is never asked for.
     internal enum CableAsk : byte { Take, Connect, Stow, Lever }
     internal enum CableEnd : byte { None, Stretched, Left }
 

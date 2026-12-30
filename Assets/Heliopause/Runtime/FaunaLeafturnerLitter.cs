@@ -14,9 +14,11 @@ namespace Heliopause
         readonly int[] start;
         readonly float[] rattle;
         bool dirty;
+        internal readonly bool shells;
 
-        internal LeafturnerLitter(Leafturners.Place[] sites,int count)
+        internal LeafturnerLitter(Leafturners.Place[] sites,int count,bool shells)
         {
+            this.shells=shells;
             var vertices=new List<Vector3>();
             var colors=new List<Color>();
             var uv=new List<Vector4>();
@@ -55,7 +57,7 @@ namespace Heliopause
                     float high=.0005f+.009f*(1-x*x)*SmoothStep(0,1,t*2.5f);
                     Vertex(At(x*.014f,high,-.068f+.046f*t+.003f*x),shade,x,t,row,col,7);
                 }
-                if(i%3!=0) continue;
+                if(!shells || i%3!=0) continue;
                 // The two sides gape along the dorsal seam. Each old plate
                 // overlaps the next, with a pale rim along the broken edge.
                 for(int side=-1;side<=1;side+=2)
@@ -85,7 +87,7 @@ namespace Heliopause
             // strips out of alternate margins during the strokes of the jaw.
             float eaten=bite*SmoothStep(1,0,(age-7)/2);
             float height=lift*(.0026f+.00022f*Sin(19*age));
-            if(i%3==0)
+            if(shells && i%3==0)
             {
                 float shake=.00065f*Sin(62*(age-7))*Clamp01(1-Abs(age-7.2f)*5);
                 if(shake!=rattle[i])

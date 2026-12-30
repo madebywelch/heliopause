@@ -14,7 +14,7 @@ namespace Heliopause
     {
         internal const int Cap=4096;
         internal const byte Nowhere=255;
-        internal const byte Version=5;
+        internal const byte Version=6;
         internal static FoldrayFamily Foldrays;
 
         internal struct Record
@@ -173,6 +173,7 @@ namespace Heliopause
         internal static void Clear()
         {
             Foldrays=null;
+            sifted.Clear();
             deaths.Clear(); order.Clear(); trust.Clear();
             Count=0;
             Epoch++;
@@ -203,16 +204,19 @@ namespace Heliopause
         internal static string Save()
         {
             Forgive();
-            if(Count+trust.Count==0 && Foldrays==null) return null;
+            PruneDrifts();
+            if(Count+trust.Count+sifted.Count==0 && Foldrays==null) return null;
             using var stream=new MemoryStream();
             using var w=new BinaryWriter(stream);
-            w.Write(Foldrays==null?(byte)1:Version);
+            w.Write(sifted.Count>0?Version:Foldrays==null?(byte)1:(byte)5);
             w.Write((ushort)Count);
             foreach(var o in order)
                 if(deaths.TryGetValue((o.world,o.seed,o.herd),out var list)) foreach(var r in list) if(r.seat==o.seat && r.born==o.born) Write(w,in r);
             w.Write((ushort)trust.Count);
             foreach(var ((world,seed,herd),t) in trust) { w.Write((byte)world); w.Write(seed); w.Write(herd); w.Write(t.value); w.Write(t.when); }
+            if(sifted.Count>0) w.Write(Foldrays!=null);
             Foldrays?.Write(w);
+            if(sifted.Count>0) WriteDrifts(w);
             return Convert.ToBase64String(stream.ToArray());
         }
 
@@ -231,7 +235,7 @@ namespace Heliopause
             {
                 using var b=new BinaryReader(new MemoryStream(bytes,0,size,false));
                 byte version=b.ReadByte();
-                if(version is not (1 or 2 or 3 or 4 or Version)) return false;
+                if(version is not (1 or 2 or 3 or 4 or 5 or Version)) return false;
                 int n=b.ReadUInt16();
                 if(n>Cap) return false;
                 for(int i=0;i<n;i++) { if(!Read(b,out var r)) return false; records.Add(r); }
@@ -246,8 +250,10 @@ namespace Heliopause
                     if(!(t.when is >=0 and <=1e10)) return false;
                     trusted.Add((key,t));
                 }
-                var family=version==1?null:FoldrayFamily.Read(b,version);
-                if(b.BaseStream.Position!=size || version!=1 && family==null) return false;
+                bool hasFamily=version!=1 && (version<6 || b.ReadBoolean());
+                var family=hasFamily?FoldrayFamily.Read(b,version):null;
+                if(hasFamily && family==null) return false;
+                if(version>=6 ? !ReadDrifts(b) : b.BaseStream.Position!=size) return false;
                 Foldrays=family;
             }
             catch(EndOfStreamException) { return false; }

@@ -44,7 +44,7 @@ namespace Heliopause
     // light are worked out again on every machine.
     internal sealed partial class CrewHomes : CrewReplica
     {
-        internal enum Kind : byte { Request, Refused, Done, Site, Gone, Stock, Locker, Ask, Grant, Power, Moved, Order, Answer, Got, Bring, Fire, Robots, Build, Receipt, Waits }
+        internal enum Kind : byte { Request, Refused, Done, Site, Gone, Stock, Locker, Ask, Grant, Power, Moved, Order, Answer, Got, Bring, Fire, Robots, Build, Receipt, Waits, BedRefused }
         const float Patience=1.5f;
 
         // What the others were last told about one home.
@@ -564,17 +564,17 @@ namespace Heliopause
         internal bool Settled(int peer,int number) => receipts.TryGetValue(peer,out var last) && last.number==number;
         static bool ByHand(HomeAction action) => action is HomeAction.Place or HomeAction.Remove or HomeAction.Set or
             HomeAction.Frame or HomeAction.Move or HomeAction.Strip or HomeAction.Section or HomeAction.DeployArray;
-        static bool Numbered(in HomeEdit edit) => ByHand(edit.Action) || edit.Action is HomeAction.Print or HomeAction.Oil or HomeAction.PackArray ||
+        static bool Numbered(in HomeEdit edit) => ByHand(edit.Action) || edit.Action is HomeAction.Print or HomeAction.Oil or HomeAction.PackArray or HomeAction.TakeBread ||
             edit.Action==HomeAction.ShipOrder && edit.State==(byte)HomeShipOrder.Request.StartTurnstone;
 
         // A guest hears later if the host says no.
         internal HomeRefusal Request(in HomeEdit edit)
         {
             if(crew.IsHost) return Ledger.Commit(edit,world,out _);
-            if(Busy) return HomeRefusal.None;
+            if(Busy) return edit.Action==HomeAction.TakeBread?HomeRefusal.Busy:HomeRefusal.None;
             if(Numbered(edit))
             {
-                if(order.open || crew.Returning || edit.Action==HomeAction.Oil && (crew.Get<CrewMakers>()?.Asking==true || crew.Get<CrewWells>().Dipping!=0)) return HomeRefusal.Busy;
+                if(order.open || crew.Returning || (edit.Action is HomeAction.Oil or HomeAction.TakeBread) && (crew.Get<CrewMakers>()?.Asking==true || crew.Get<CrewWells>().Dipping!=0)) return HomeRefusal.Busy;
                 Building=++orders;
                 if(Building==0) Building=++orders;
                 requested=edit;
@@ -592,6 +592,15 @@ namespace Heliopause
 
         HomeRefusal CommitRequest(in HomeEdit edit,ItemStore pack=null)
         {
+            if(edit.Action==HomeAction.TakeBread)
+            {
+                var site=Ledger.Find(edit.Site);
+                if(game==null || pack==null || site==null || site.Revision!=edit.Revision ||
+                    !site.Fittings.TryGetValue(edit.Fitting,out var bed) || bed.Kind!=HomeKind.SandBed ||
+                    game.FoundersAt(site.Id,bed.Id) is not string id) return HomeRefusal.Changed;
+                if(!game.Home.AtBed(edit.Peer,site,bed)) return HomeRefusal.Reach;
+                return game.TakeBread(id,pack);
+            }
             // The listener only runs frame trips. Both numbered purchases and
             // ordinary requests must stop before the ledger takes their goods.
             if(world is ServerWorld && (edit.Action is HomeAction.Strip or HomeAction.Section or HomeAction.ShipOrder ||
@@ -628,7 +637,7 @@ namespace Heliopause
                 w.Write((byte)Kind.Receipt); w.Write(number); w.Write((byte)no); w.Write((byte)edit.Action);
                 w.Write((byte)(no==HomeRefusal.None && edit.Action==HomeAction.Set?Ledger.Left:HomeRefusal.None));
                 w.Write(delta.Steel); w.Write(delta.Glass); w.Write(delta.Aluminium); w.Write(delta.Wire); w.Write(delta.Cells); w.Write(delta.Carbon); w.Write(delta.Alloy);
-                w.Write(no==HomeRefusal.None?Ledger.Spilled:0);
+                w.Write(no==HomeRefusal.None && edit.Action!=HomeAction.TakeBread?Ledger.Spilled:0);
                 if(edit.Action==HomeAction.Oil && no==HomeRefusal.None) w.Write((int)pack.Slots[edit.State].Charge);
             });
             receipts[source]=(number,reply,delta.Beyond(default).Kg);
@@ -655,6 +664,16 @@ namespace Heliopause
             if(!Numbered(requested) || action!=requested.Action || oil<0 || oil>ItemStack.OilCapacity) return false;
             Building=0;
             pending=null;
+            if(action==HomeAction.TakeBread)
+            {
+                // Another pickup may have filled the last pocket in transit.
+                if(no==HomeRefusal.None && !game.Pack.Store.Add(Inventory.Tool.Cellarbread,Inventory.BeltSize))
+                    game.CrewNotice(game.Stores.Add(Inventory.Tool.Cellarbread)
+                        ?"Pack full. The Cellarbread is in the ship stores"
+                        :"Pack and ship stores are full. The Cellarbread is lost");
+                else game.BreadResult(no);
+                return true;
+            }
             if(no!=HomeRefusal.None) { game.Build.Heard(no); return true; }
             if(action==HomeAction.Oil)
             {
@@ -712,7 +731,8 @@ namespace Heliopause
                 Key=r.ReadUInt16(), From=r.ReadUInt16(), Fitting=r.ReadUInt16(),
                 Kind=(HomeKind)r.ReadByte(), State=r.ReadByte(), Found=(HomeKind)r.ReadByte(), FoundState=r.ReadByte() };
             var spot=r.ReadBytes(HomeCode.FittingBytes);
-            if(spot.Length!=HomeCode.FittingBytes || e.Action>HomeAction.DeployArray || e.Action==HomeAction.Lay || Math.Abs((long)e.Amount)>100000) return false;
+            if(spot.Length!=HomeCode.FittingBytes || e.Action>HomeAction.TakeBread || e.Action==HomeAction.Lay || Math.Abs((long)e.Amount)>100000) return false;
+            if(e.Action==HomeAction.TakeBread && (e.Site==0 || e.Fitting==0 || e.Kind!=HomeKind.SandBed || e.Amount!=0 || !End(r))) return false;
             if(e.Action==HomeAction.Oil && (e.Site==0 || e.Fitting==0 || e.State>=Inventory.BeltSize || e.Amount==0 || Math.Abs(e.Amount)>ItemStack.OilCapacity)) return false;
             if(e.Action==HomeAction.ShipOrder && (e.Site==0 || e.Fitting==0 || e.State>(byte)HomeShipOrder.Request.StartTurnstone || !End(r))) return false;
             if(e.Action==HomeAction.Expand && (e.Site==0 || e.Fitting==0 || e.Kind!=HomeKind.Charger ||
@@ -1269,13 +1289,18 @@ namespace Heliopause
                 // The charge of the kit that the host sees in that pack counts.
                 if(kit) edit.Amount=edit.Amount&15|Math.Max(edit.Amount>>4,(int)Math.Ceiling(spent*100))<<4;
                 var no=edit.Action==HomeAction.Bundle && !kit?HomeRefusal.Stock:CommitRequest(edit);
-                Send(no==HomeRefusal.None?new[]{(byte)Kind.Done,(byte)edit.Action,(byte)(edit.Action==HomeAction.Set?Ledger.Left:HomeRefusal.None)}:new[]{(byte)Kind.Refused,(byte)no},source);
+                var refusal=edit.Action==HomeAction.SetState && edit.Kind==HomeKind.SandBed?Kind.BedRefused:Kind.Refused;
+                Send(no==HomeRefusal.None?new[]{(byte)Kind.Done,(byte)edit.Action,(byte)(edit.Action==HomeAction.Set?Ledger.Left:HomeRefusal.None)}:new[]{(byte)refusal,(byte)no},source);
                 return true;
             }
             if(source!=0) return false;
             switch(kind)
             {
                 case Kind.Receipt: return Receipt(r);
+                case Kind.BedRefused:
+                    waiting=0;
+                    game.BedRefused((HomeRefusal)r.ReadByte());
+                    return true;
                 case Kind.Refused:
                     waiting=0;
                     game.Build.Heard((HomeRefusal)r.ReadByte());

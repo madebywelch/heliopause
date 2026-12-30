@@ -37,7 +37,7 @@ namespace Heliopause
         internal const float Zoomed=28;
         public const int BeltSize=8, SlotCount=BeltSize*4;
         // The numbers are saved and sent.
-        public enum Tool : byte { None, Cartridge, Monocular, Detector, Builder, Kit, Foam, Mover, CabinSuit, FieldSuit, ColdSuit, FoamCharge=11, Lamp=24, Box=25, Strap=26, Canister=27, HullPlate=28, Tripod=29, Grip=30, Satellite=31, Steel=32, Glass, Aluminium, Wire, Carbon, Cells, Circuits, Alloy, Dung=40, Cuttings=41, Compost=42, PaneSkin=43, Hay=44, Keepnut=45, Cellarbread=46, Ore=64 }
+        public enum Tool : byte { None, Cartridge, Monocular, Detector, Builder, Kit, Foam, Mover, CabinSuit, FieldSuit, ColdSuit, FoamCharge=11, Lamp=24, Box=25, Strap=26, Canister=27, HullPlate=28, Tripod=29, Grip=30, Satellite=31, Steel=32, Glass, Aluminium, Wire, Carbon, Cells, Circuits, Alloy, Dung=40, Cuttings=41, Compost=42, PaneSkin=43, Hay=44, Keepnut=45, Cellarbread=46, LeafturnerShell=47, Ore=64 }
         internal string StoredCount { get; private set; }
         internal string Weight { get; private set; }
         internal readonly ItemStore Store=new(ItemStore.Pack);
@@ -846,7 +846,7 @@ namespace Heliopause
             KitImage(kit.At(kit.Selected),new Rect(827,120,294,207));
             Text(824,357,about.Name,23,Ivory,230);
             var kg=item==Inventory.Tool.Canister?kit.At(kit.Selected).Kg:about.Kg;
-            Text(1044,362,kg<.05f?$"{kg*1000:0} g":$"{kg:0.0} kg",15,SteelText,80,true);
+            Text(1044,362,item==Inventory.Tool.LeafturnerShell?$"{kg*1000000:0} mg":kg<.05f?$"{kg*1000:0} g":$"{kg:0.0} kg",15,SteelText,80,true);
             Text(824,393,item==Inventory.Tool.Canister?$"{kit.At(kit.Selected).Charge:0} g oil   /   20 L capacity":oxygen?kit.Charge:Stuff.IsOre(item)?$"{Stuff.Word(Stuff.Grade(kit.At(kit.Selected)))} grade    {about.Spec}":about.Spec,16,water,301);
             Paragraph(new Rect(824,430,300,offerGrip?60:92),kit.Delivery??about.Purpose,15,SteelText);
             string action=Outfits.Is(item)?"Put on":stored?"Add to quick access":oxygen?kit.Ready?"Refill suit":kit.Reserve>0?"Suit full":"Spare air empty":held?"Stow":"Equip";

@@ -97,6 +97,15 @@ namespace Heliopause
                         c.Body(i%2,new(r*Mathf.Sin(i*2.4f),37-r*.45f,r*Mathf.Cos(i*2.4f)),27,23,29,10,5,Quaternion.Euler(i*41,i*73,i*13));
                     }
                     return c.Finish("Cured compost",new[]{finish(0x302016,0,.13f),finish(0x483326,0,.1f)},out used);
+                case Tool.LeafturnerShell:
+                    // Paired rows of overlapping plates with an open seam.
+                    for(int side=-1;side<=1;side+=2)
+                    for(int i=0;i<8;i++)
+                    {
+                        float r=3+Mathf.Sin(i*Mathf.PI/7);
+                        c.Body(i%2,new(side*r*.62f,0,2*i-7),r,1,2.5f,.45f,.2f,Quaternion.Euler(0,0,-side*36));
+                    }
+                    return c.Finish("Leafturner shells",new[]{finish(0xbd8440,0,.4f),finish(0xf1c57b,0,.5f)},out used);
                 case Tool.Cellarbread:
                     used=new[]{finish(0xf2cb94,0,.15f)};
                     return ColonyField.Dough(0);

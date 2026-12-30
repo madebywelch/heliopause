@@ -9,7 +9,7 @@ namespace Heliopause
 {
     // Each ship owns its collision sweep, even when it follows a remote herd.
     // The host commits a death once, and LifeLedger keeps it longer than its pose.
-    internal sealed class CrewMortality : CrewReplica
+    internal sealed partial class CrewMortality : CrewReplica
     {
         const int Retain=96,Batch=16,Lines=512;
         const double Near=4000;
@@ -201,6 +201,7 @@ namespace Heliopause
 
         internal override void Joined(int peer)
         {
+            SendDrifts(peer);
             // What happened near the newcomer first, then the rest.
             var lines=new List<LifeLedger.Record>(LifeLedger.All);
             if(Vessel(peer) is CrewPilot ship)
@@ -230,6 +231,7 @@ namespace Heliopause
         {
             if(crew.IsHost!=(source!=0)) return Verdict.Malformed;
             int n=reader.ReadByte();
+            if(n==ShellMessage) return ReceiveShells(source,reader);
             if(n==0)
             {
                 n=reader.ReadUInt16();

@@ -100,6 +100,11 @@ namespace Heliopause
             return true;
         }
 
+        internal bool AtBed(int peer,HomeSite site,HomeFitting bed) =>
+            game.Crew.Pilot(peer) is CrewPilot pilot && pilot.Frame.Outside && !pilot.Frame.Lost &&
+            Feet(peer,site,out var feet) && site.RoomAt(feet+Vector3.up*.35f) is HomeShape.Room &&
+            (feet+Vector3.up*.9f-bed.Position).sqrMagnitude<=4*4;
+
         public bool Beside(int peer,HomeSite site,Vector3 local,float reach) =>
             Feet(peer,site,out var feet) && (feet+Vector3.up*.9f-local).sqrMagnitude<=reach*reach;
 

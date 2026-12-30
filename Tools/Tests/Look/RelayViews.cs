@@ -104,6 +104,7 @@ namespace Heliopause
                     if(recover && i<70)
                     {
                         if(i==40) Press(Key.G);
+                        else if(i==67) Press(Key.L);
                         else Press();
                     }
                     else if(pad!=null)
@@ -142,7 +143,19 @@ namespace Heliopause
                     }
                     if(recover && i==34) Expect(game.Satellites[before].Spin==120,"proximity leaves spin alone");
                     if(recover && i==65) Expect(game.RelayHands?.Caught==game.Satellites[before] &&
-                        game.RelayHands.Caught.Spin==0,"deliberate catch steadies the same body");
+                        game.RelayHands.Caught.Spin==0 && !game.RelayHands.Caught.HasGas,"catch alone leaves tank empty");
+                    if(recover && i==69)
+                    {
+                        var held=game.Satellites[before];
+                        Expect(game.RelayHands?.Caught==held && held.Capture().GasUsed==0,"refill in hand");
+                        var partialTank=held.Capture();
+                        partialTank.GasUsed=7.5;
+                        partialTank.BrokenLeaf=true;
+                        var damaged=new Heliopause.Satellite(partialTank);
+                        damaged.Refill();
+                        partialTank.GasUsed=0;
+                        Expect(damaged.Capture().Equals(partialTank),"top up changes only gas at the same epoch");
+                    }
                     if(i is 34 or 65 or 85 or 105)
                     {
                         var hands=game.RelayHands;
@@ -189,7 +202,7 @@ namespace Heliopause
             if(recover)
             {
                 Expect(game.RelayHands==null && record.Id==37 && record.Home==9 && record.Spin==0 &&
-                    record.Charge is >17000 and <19000 && record.Panels.z==0 && record.GasUsed==Heliopause.Satellite.Tank,"catch preserves battery and empty tank");
+                    record.Charge is >17000 and <19000 && record.Panels.z==0 && record.GasUsed<Heliopause.Satellite.Tank,"release preserves battery and refilled gas");
                 record.BrokenLeaf=true;
                 Expect(new Heliopause.Satellite(record).PanelFraction==.5,"one surviving leaf gives half power");
                 record.BrokenRight=true;

@@ -1,3 +1,8 @@
+0363
+- Guests can take Cellarbread and see why a sand bed won't take skins
+- Press L or L3 to refill a caught satellite's nitrogen tank
+- Sift Leafturner shells from wet leaves in Vesper's lava tubes
+
 0362
 - Satellite leaves glint more steadily as you fly away
 - Tuftlings lay three or four eggs in nests of shed Lowmane wool
