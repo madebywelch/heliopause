@@ -5,7 +5,7 @@ export default {
   name: "Solar panel",
   keywords: ["solar power", "sunlight", "photovoltaic", "folding solar array"],
   since: "0047",
-  changed: "0278",
+  changed: "0324",
   hero: photos.solar,
   summary: "A solar panel tracks the sun and turns daylight into power.",
   action: "Select Machines 3 and compare the next 12 hours at several spots before clicking.",
@@ -35,9 +35,9 @@ export default {
       },
     },
     {
-      // Runtime/HomeBoard.cs, HomeField.cs (ShipNear), HomeLedger.cs (Hose), CargoSolar.cs.
+      // Runtime/HomeBoard.cs, HomeField.cs (ShipNear), HomeLedger.cs (Hose), CargoSolar.cs, CrewHomes.cs and CrewCrane.cs (TransferArray).
       heading: "Pack the array onto Dray",
-      body: "Land Dray within 60 m of the array. Open the stern ramp, clear it and raise the empty crane hook. Press E at the array to fold it, then F at Pack onto Dray ramp. The folded panels move onto the ramp.",
+      body: "On a crew server, guests can pack and deploy arrays with their own Dray. Land within 60 m of the array. Open the stern ramp, clear it and raise the empty crane hook. Press E at the array to fold it, then F at Pack onto Dray ramp. The folded panels move onto the ramp.",
       picture: {
         src: "/solar-folded.webp",
         alt: "The folded array stands on its low pallet beside a pilot on Rime.",

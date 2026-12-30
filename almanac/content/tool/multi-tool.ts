@@ -18,7 +18,7 @@ export default {
     "oil",
   ],
   since: "0279",
-  changed: "0314",
+  changed: "0326",
   related: ["soil-hose", "home", "furnace", "first-flight", "sealing-foam", "liquids"],
   summary:
     "The multi-tool is a claw with four working ends. You start with all four in one belt slot in New journey and Free flight.",

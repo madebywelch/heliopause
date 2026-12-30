@@ -754,7 +754,27 @@ namespace Heliopause
             }
         }
 
-        // Keep the same little heaps as the window slides. Only the outer row
+        // Soil.hlsl Scatter.x on the two rows of Crumb used by the gravel bank
+        // in BasaltFrag. Ignore the small texture warp and face relief on the CPU.
+        static float GravelDrift(float x, float z)
+        {
+            float Grain(float i, float j)
+            {
+                var p = math.frac(new float4(i, j, i, j) * new float4(.1031f, .1030f, .0973f, .1099f));
+                p += math.dot(p, p.wzxy + 33.33f);
+                return math.frac((p.x + p.y) * p.z);
+            }
+
+            float along = (3 * x - 4 * z) * .075f, across = (4 * x + 3 * z) * .23f;
+            float i = Mathf.Floor(along), j = Mathf.Floor(across);
+            float t = Mathf.SmoothStep(0, 1, along - i);
+            float Row(float row) => Mathf.Lerp(Grain(i, row), Grain(i + 1, row), t);
+            float contrast = Row(j + 1) - Row(j);
+            // Pull towards the richer row, leaving weak bands scattered.
+            return ((contrast > 0 ? j + 1 : j) - across) * Mathf.Min(.85f, 2 * Mathf.Abs(contrast)) / 1.15f;
+        }
+
+        // Keep the same runs as the window slides. Only the outer row
         // changes, beyond the last stone's fade in both colour and shadow.
         void ScatterGravel(Cell cell, Vector2Int centre)
         {
@@ -771,6 +791,15 @@ namespace Heliopause
                 for (int heap = 0; heap < 5; heap++)
                 {
                     float u = Unit(), v = Unit();
+                    float drift = GravelDrift((float)(east % 4000) + (i + u) * Spacing,
+                        (float)(north % 4000) + (j + v) * Spacing) / Spacing;
+                    // Keep each anchor in its source quad for the cover and slope tests.
+                    float du = u + .8f * drift, dv = v + .6f * drift;
+                    if (du >= 0 && du < 1 && dv >= 0 && dv < 1)
+                    {
+                        u = du;
+                        v = dv;
+                    }
                     var cover = cell.cover;
                     float grass = Mathf.Lerp(Mathf.Lerp(cover[k].x, cover[k + 1].x, u),
                         Mathf.Lerp(cover[k + Stride].x, cover[k + Stride + 1].x, u), v);
@@ -783,10 +812,15 @@ namespace Heliopause
                     float radius = .08f + .13f * Unit();
                     for (int a = 0; a < count; a++)
                     {
-                        float angle = Unit() * 6.2832f, spread = a == 0 ? 0 : radius * (1 + 3 * Unit());
-                        float x = (i + u) * Spacing + spread * Mathf.Cos(angle);
-                        float z = (j + v) * Spacing + spread * Mathf.Sin(angle);
-                        float r = a == 0 ? radius : .045f + .55f * radius * Unit();
+                        // Alternate sides of the largest stone along the mineral band.
+                        // Narrow the tail and leave the smallest fragments at its tips.
+                        float jitter = Unit() - .5f;
+                        float reach = a == 0 ? 0 : ((a + 1) / 2 - .65f + .65f * Unit()) / (count / 2);
+                        float along = a == 0 ? 0 : (radius + reach) * ((a & 1) == 0 ? 1 : -1);
+                        float across = a == 0 ? 0 : jitter * (.66f - .45f * reach);
+                        float x = (i + u) * Spacing + .6f * along + .8f * across;
+                        float z = (j + v) * Spacing - .8f * along + .6f * across;
+                        float r = a == 0 ? radius : .045f + .55f * radius * Unit() * (1 - .65f * reach);
                         var half = new Vector3(r, r * (.46f + .46f * Unit()), r * (.53f + .46f * Unit()));
                         float yaw = Unit() * 6.2832f, lean = .8f * (Unit() - .5f), tone = Unit();
                         int shape = (int)(1000 * Unit());

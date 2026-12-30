@@ -3,9 +3,9 @@
 // Runtime/FaunaThimbleback.cs, FloraBacksilver.cs, FloraTreading.cs.
 export default {
   name: "Plants of Vesper",
-  keywords: ["flora", "identify trees", "Pipereed", "Knotbloom", "Wickwing"],
+  keywords: ["flora", "identify trees", "Pipereed", "Keepnut", "Knotbloom", "Wickwing"],
   since: "0008",
-  changed: "0322",
+  changed: "0324",
   related: [
     "vesper",
     "wickwing",
@@ -16,6 +16,7 @@ export default {
     "lumen-plants",
     "soil-hose",
     "compost-bin",
+    "furnace",
   ],
   summary: "Vesper’s plants range from woodland trees to ribbons of grass in the surf.",
   action:
@@ -89,6 +90,15 @@ export default {
       picture: {
         src: "/plants-tidewillow.webp",
         alt: "The sun shines through the hanging fronds of a Tidewillow in front of a mountain.",
+      },
+    },
+    {
+      // Runtime/FloraKeepnut.cs (Available, AimNuts, Half), FloraPasture.cs (AimSedge), Substance.cs (Smelt.Nuts).
+      heading: "Gather Keepnuts in Thinning",
+      body: "Look for a fan of woody stems with tufts of leaves at the sunny edge of Tidewillow woods. Empty your hands and aim at the soil where the stems meet. Press E at Gather. Each mature shrub gives 100 nuts once a year, or 50 in a poor year. Half the crop stays for Pocketbills. Char 400 Keepnuts in a furnace for one Carbon bar.",
+      picture: {
+        src: "/0324-keepnut.webp",
+        alt: "Several slender Keepnut stems spread from one root at the edge of a wood.",
       },
     },
     {

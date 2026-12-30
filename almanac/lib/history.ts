@@ -17,7 +17,7 @@ const subjects: Record<string, RegExp> = {
   furnace: /\b(?:machines now run on power|large printer|order a suit)\b/i,
   "lumen-plants": /\bThawfold\b/i,
   "vesper-plants":
-    /\b(?:Cold sleep cases click|Recharge plant cases|recharge cold sleep cases|Pipereed|Knotbloom|plant and harvest sedge|carry sedge|sealed sedge cases|cut sedge|sedge cuts|Spread compost|lift sedge|Ribbon Sedge|Tidewillows|meadow ferns|Hollowheath|lantern mats?)\b/i,
+    /\b(?:Cold sleep cases click|Recharge plant cases|recharge cold sleep cases|Pipereed|Keepnuts?|Knotbloom|plant and harvest sedge|carry sedge|sealed sedge cases|cut sedge|sedge cuts|Spread compost|lift sedge|Ribbon Sedge|Tidewillows|meadow ferns|Hollowheath|lantern mats?)\b/i,
   rime: /\bTidefelt\b/i,
   ochre: /\bPanewort\b/i,
   vesper:
@@ -26,7 +26,7 @@ const subjects: Record<string, RegExp> = {
     /\b(?:saved tripod pour|Resume tripod drilling|Power the tripod|tripod power plug|tripod unfold)\b/i,
   "compost-bin":
     /\b(?:Pick up dung|into compost|dry (?:cuttings|Pipereed) for compost|dung for compost|Spread compost|Grazer dung is a heap)\b/i,
-  "solar-panel": /\bsolar array\b/i,
+  "solar-panel": /\bsolar arrays?\b/i,
   battery: /\bbatteries\b/i,
   charger: /\bchargers?\b/i,
   cellarer:
