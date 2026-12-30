@@ -34,7 +34,7 @@ namespace Heliopause
             if(op==Op.Pick) w.Write(winner);
             else if(op!=Op.Return)
             {
-                if(op==Op.Drop) { w.Write(pat.east); w.Write(pat.north); w.Write((byte)pat.units); }
+                if(op==Op.Drop) { w.Write(pat.east); w.Write(pat.north); w.Write((byte)pat.units); w.Write(pat.pellets); }
                 w.Write(pat.dry);
                 w.Write(Mathf.Min(1,pat.rain));
             }
@@ -109,7 +109,7 @@ namespace Heliopause
             }
             else
             {
-                if(op==Op.Drop) { pat.east=r.ReadDouble(); pat.north=r.ReadDouble(); pat.units=r.ReadByte(); }
+                if(op==Op.Drop) { pat.east=r.ReadDouble(); pat.north=r.ReadDouble(); pat.units=r.ReadByte(); pat.pellets=r.ReadBoolean(); }
                 else if(op!=Op.Weather) return Verdict.Malformed;
                 pat.dry=r.ReadSingle();
                 pat.rain=r.ReadSingle();

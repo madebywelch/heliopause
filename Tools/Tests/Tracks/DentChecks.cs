@@ -110,9 +110,13 @@ namespace Heliopause
                 yield return Gate(false);
                 if(kind==Kind.Rock)
                 {
-                    var spot=LandingGear.Feet[2];
                     yield return Sun(24);
-                    yield return shot("rock-scratch",On(Flat(spot+new Vector3(.35f,0,-.75f)),.55f),On(Flat(spot),0),50);
+                    var spot=Flat(LandingGear.Feet[2]);
+                    double markEast=East+spot.x,markNorth=North+spot.y;
+                    game.Local.ManualEntry(game.Latitude,game.SurfaceAngle,game.Local.Position.y+30,new Vector3(0,6,0));
+                    yield return frames(20);
+                    spot=new Vector2((float)(markEast-East),(float)(markNorth-North));
+                    yield return shot("rock-scratch",On(spot+new Vector2(.35f,-.75f),1.65f),On(spot),58);
                 }
                 if(kind!=Kind.Sand) continue;
 
@@ -146,17 +150,27 @@ namespace Heliopause
                 other.Dispose();
                 yield return frames(3);
 
-                // Drop the ship from two metres with some drift, through the real struts.
-                float quiet=Sunk(2);
-                game.Local.ManualEntry(game.Latitude,game.SurfaceAngle,game.Local.Position.y+2,new Vector3(.6f,-2.6f,0));
+                // Drift fast enough to skid before the struts grip below 1 m/s.
+                game.Local.ManualEntry(game.Latitude,game.SurfaceAngle,game.Local.Position.y+2,new Vector3(1.6f,-2.6f,0));
                 yield return frames(400);
                 var struck=default(Footprints.Dent);
                 for(int i=0;i<Footprints.Dents.Capacity;i++)
                     if(land.Heavy.Holds(land.Heavy.Newest-i) && land.Heavy.At(land.Heavy.Newest-i) is { held:true } d && d.shock>=struck.shock) struck=d;
-                float hard=Mathf.Max(Mathf.Max(Sunk(0),Sunk(1)),Mathf.Max(Sunk(2),Sunk(3)));
+                // Compare each shoe on the same ground. The live ship still holds
+                // its dents, so a stationary copy presses fresh ones without shock.
+                var still=new CrewShip(game);
+                still.Show(Vector3.zero,Quaternion.identity,true,0,0,1f/30);
+                bool deeper=false;
+                for(int i=0;i<4;i++)
+                {
+                    float quiet=still.Sunk(i), hard=Sunk(i);
+                    Log($"sand shoe {i}: parked {1000*quiet:F1} mm, landed {1000*hard:F1} mm");
+                    deeper|=quiet>0 && hard>1.05f*quiet;
+                }
+                still.Dispose();
                 yield return shot("sand-hard-landing",On(Flat(LandingGear.Feet[3]+new Vector3(1.75f,0,-1.25f)),.7f),On(Flat(LandingGear.Feet[3]),.05f),48);
-                Require(game.Local.Seated && struck.shock>.2f && hard>1.05f*quiet && struck.slip.magnitude>.005f,
-                    FormattableString.Invariant($"a hard landing presses {1000*hard:F0} mm instead of {1000*quiet:F0}, slides {1000*struck.slip.magnitude:F0} mm and strikes at {struck.shock:F2}"));
+                Require(game.Local.Seated && struck.shock>.2f && deeper && struck.slip.magnitude>.005f,
+                    FormattableString.Invariant($"a hard landing deepens a shoe mark by over 5%, slides {1000*struck.slip.magnitude:F0} mm and strikes at {struck.shock:F2}"));
                 int standing=land.Heavy.Count;
                 game.Local.ManualEntry(game.Latitude,game.SurfaceAngle,game.Local.Position.y+30,new Vector3(0,6,0));
                 yield return frames(20);

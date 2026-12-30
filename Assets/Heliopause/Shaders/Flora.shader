@@ -655,6 +655,47 @@ Shader "Heliopause/Flora"
             v.joint.xy = 0;
         }
 
+        bool IsKeepnut(Bud v) { return _WorldVariant==0 && v.joint.w==.75; }
+
+        // Keepnut. Its life holds swelling, harm, leaves and crop, see Keepnut.Life.
+        // Returns how far a nut has swollen, for the picture of its husk.
+        float Shrub(inout Bud v, float4 life, Harm harm)
+        {
+            if (!any(life)) life = float4(1,0,1,1);
+            half3 dry = half3(.40,.29,.18);
+            if (v.color.a<.5)
+            {
+                v.color.rgb = lerp(v.color.rgb,dry,.6*harm.dead);
+                return 0;
+            }
+            float rank = frac(v.crown.w);
+            [branch] if (v.blade.y>=14)
+            {
+                float hang = step(rank,life.w)*step(harm.dead,.5);
+                float size = v.tissue.w*hang*smoothstep(0,.6,life.x);
+                float3 view = normalize(mul(_WorldSpaceCameraPos-TransformObjectToWorld(v.pos),(float3x3)GetObjectToWorldMatrix()));
+                float3 right = normalize(cross(view,float3(.01,1,.02))), up = cross(right,view);
+                float2 corner = float2(v.blade.x,2*step(14.5,v.blade.y)-1);
+                v.tissue = float4((right*corner.x+up*corner.y)*size,0);
+                v.pos += v.tissue.xyz;
+                v.normal = normalize(view+right*corner.x+up*corner.y);
+                return life.x;
+            }
+            // Leaves open, turn and fall one by one, in the order of their names.
+            float opened = saturate(1.5*life.z-.5*rank);
+            float spent = saturate(1.6*(life.z-1)-.6*rank);
+            float turning = smoothstep(0,.42,spent);
+            float width = smoothstep(0,.8,opened)*(1-smoothstep(.62,.95,spent))*(1-.6*harm.dead);
+            v.pos -= v.tissue.xyz*(1-width);
+            v.tissue.xyz *= width;
+            v.color.rgb = lerp(v.color.rgb*half3(1.32,1.25,1.05),v.color.rgb,opened);
+            half3 autumn = lerp(half3(.76,.60,.17),half3(.62,.33,.12),smoothstep(.35,.9,spent+.4*frac(rank*7.3)-.2));
+            v.color.rgb = lerp(v.color.rgb,autumn,turning);
+            v.color.rgb = lerp(v.color.rgb,dry,smoothstep(0,.3,harm.dead));
+            v.tissue.w = 0;
+            return turning;
+        }
+
         // Unfold a shared mesh before wind or contact. The same geometry feeds
         // colour, shadows, depth and normals. Gallery specimens omit life data.
         half2 Unfurl(inout Bud v, out Harm harm)
@@ -667,6 +708,7 @@ Shader "Heliopause/Flora"
                 Knot(v,life);
                 return 0;
             }
+            [branch] if (IsKeepnut(v)) return half2(Shrub(v,life,harm),0);
             if (v.crown.w==-2 || v.crown.w==-3)
             {
                 // A single rooted dome carries eight cohorts. Only the oldest
@@ -1068,6 +1110,9 @@ Shader "Heliopause/Flora"
             return float2(u/max(.02,wide),wide-abs(u));
         }
 
+        // Half the width of a Keepnut leaf along its length, within the kite of its mesh.
+        float KeepLeaf(float t) { return pow(saturate(sin(PI*saturate(t))),.85); }
+
         void Margin(float2 pixel, float3 uv, float leaf, float blade)
         {
             Coverage(pixel,uv.z);
@@ -1107,8 +1152,11 @@ Shader "Heliopause/Flora"
             if (pairs>.5)
             {
                 // Only Knotbloom counts past two: petals, half moons and hearts.
+                // Keepnut follows them with its leaf and its nut.
                 float t = frac(uv.y);
-                if (uv.y>=10) clip(1-uv.x*uv.x-4*(t-.5)*(t-.5));
+                if (uv.y>=14) clip(1-Sq(uv.x/.86)-Sq(2*t-1));
+                else if (uv.y>=12) clip(KeepLeaf(t)-abs(uv.x));
+                else if (uv.y>=10) clip(1-uv.x*uv.x-4*(t-.5)*(t-.5));
                 else if (uv.y>=4 && uv.y<6) clip(1-Sq(uv.x*.5+.5)-Sq(2*t-1));
                 else if (uv.y>=2 && uv.y<4) clip(KnotPetal(uv.xy).y);
                 return;
@@ -1354,6 +1402,30 @@ Shader "Heliopause/Flora"
                             float2 petal = KnotPetal(skin);
                             relief = .0007*petal.x*petal.x;
                             albedo *= (.86+.14*petal.x*petal.x)*(skin.x<0 ? .93 : 1.05);
+                        }
+                        else if (skin.y>=14)
+                        {
+                            // Two green husks that part over a ribbed brown nut.
+                            float y = 2*(skin.y-14)-1, u = abs(skin.x);
+                            float room = sqrt(saturate(1-1.12*Sq(y+.06)));
+                            float gap = .56*room*smoothstep(.62,1,i.condition.x);
+                            float shell = smoothstep(-.06,.06,gap-u)*step(.01,gap);
+                            float rib = .5+.5*cos(17*skin.x/max(.2,room));
+                            float lip = smoothstep(.20,.02,abs(u-gap-.05))*step(.01,gap);
+                            albedo *= .80+.22*y+.45*lip;
+                            albedo = lerp(albedo,SRGBToLinear(half3(.62,.37,.19))*(.45+.75*rib),shell);
+                            i.tint.rgb = lerp(i.tint.rgb,half3(.14,.05,.013),.55*smoothstep(.62,1,i.condition.x));
+                            relief = .0022*lip+.0007*rib*shell;
+                            id = 0;
+                        }
+                        else if (skin.y>=12)
+                        {
+                            float t = skin.y-12, u = abs(skin.x), side = 7*(t-.30*u);
+                            float spacing = fwidth(side);
+                            float ribs = (1-smoothstep(.02,.10+spacing,abs(frac(side)-.5)))*(1-saturate(spacing*2));
+                            float spine = (1-smoothstep(.02,.07+fwidth(u),u))*(1-saturate(fwidth(u)*4));
+                            albedo *= (.80+.36*id)*(1+.55*spine+.16*ribs);
+                            relief = .0006*spine+.0003*ribs;
                         }
                         else if (skin.y>=10)
                         {

@@ -453,12 +453,32 @@ namespace Heliopause
                 float y=OceanWorld.IntactHeight(body.x,body.z);
                 if(y<3 || !body.Holds(new float3(0,y-30-body.y,0),30)) continue;
                 var at=new double3(body.x,y,body.z);
-                var box=Shipment.EmptyBox();
-                box.Stage=FreightStage.Ground;
+                var site=new Perch { World=world, East=body.x, North=body.z, Level=y, Radius=OceanWorld.Radius, Pose=Quaternion.identity };
+                if(!game.Manifest.Box(game.FreightPeer)) throw new Exception("no box");
+                var box=game.Manifest.CarriedBy(game.FreightPeer);
+                var spot=site;
+                spot.North+=GroundKit.BoxSpot.z;
+                spot.Level+=GroundKit.BoxSpot.y;
+                using(var trial=new GroundTripod(game,site) { OilMl=100 })
+                {
+                    trial.Bore.AddRod();
+                    trial.Tick(.5f,31);
+                    if(trial.Status!=GroundBore.State.Box || trial.OilMl!=100) throw new Exception("missing box: "+trial.Status);
+                    if(!trial.Align(ref spot)) throw new Exception("box alignment");
+                    game.Manifest.Drop(box,spot);
+                    if(trial.Catch()!=box) throw new Exception("missed chute");
+                    for(int i=0;i<Shipment.Most;i++) box.Take(Stuff.Lump(body.ore,.5f));
+                    trial.Tick(.25f,31);
+                    if(trial.Status!=GroundBore.State.Box || trial.OilMl!=100 || trial.Bore.Feed!=0) throw new Exception("full box");
+                    box.Hold(new List<ItemStack>());
+                    Say($"tripod stopped with missing and full manifest box, {trial.OilMl} mL left");
+                }
                 float oil=2000;
                 GroundBore Drill()
                 {
-                    var rig=new GroundBore(world,at,game.Goods);
+                    using var tripod=new GroundTripod(game,site) { OilMl=oil };
+                    var rig=tripod.Bore;
+                    tripod.Tick(.5f,0);
                     if(!rig.AddRod() || rig.AddRod()) throw new Exception("rod feed");
                     float dry=0, initial=oil;
                     var full=Shipment.EmptyBox();
@@ -475,7 +495,10 @@ namespace Heliopause
                     {
                         if(rig.Depth==rig.Rods && rig.Depth<40 && !rig.AddRod()) throw new Exception("missing rod");
                         int before=box.Filled;
-                        var state=rig.Advance(0,31,false,false,ref oil,box);
+                        tripod.Tick(.1f,31);
+                        tripod.Tick(.15f,31);
+                        oil=tripod.OilMl;
+                        var state=tripod.Status;
                         if(box.Filled>before) Say($"depth {rig.Depth} m, {box.Filled*Stuff.LumpKg} kg at {step*.25f+.25f} s");
                         if(state==GroundBore.State.Bottom && !rig.AddRod()) return rig;
                         if(state is not (GroundBore.State.Feeding or GroundBore.State.Sorting)) throw new Exception(state+" "+rig.Trouble);
@@ -513,7 +536,7 @@ namespace Heliopause
             game=Object.FindAnyObjectByType<Expedition>();
             part="start";
             yield return Frames(90);
-            if(Wanted=="bore") { Bore(); yield break; }
+
             // A dry, fairly flat place away from the ship.
             float best=1e9f;
             for(int r=26;r<=70;r+=6)
@@ -532,6 +555,24 @@ namespace Heliopause
             Put(new Vector3(0,.3f,-3),new Vector3(0,.3f,5));
             yield return Frames(120);
             Say($"stands outside {game.Outside} grounded {game.Feet.Grounded} gravity walk {game.Feet.GravityWalk} at {Land(game.transform.position):F2}");
+            if(Wanted=="bore")
+            {
+                const int slot=Inventory.BeltSize-1;
+                game.Pack.Store.Slots[slot]=ItemStack.Of(Inventory.Tool.Tripod);
+                game.Pack.Use(game,slot);
+                yield return Frames(24);
+                if(game.Tools.Current!=Inventory.Tool.Tripod) throw new Exception("folded kit missing");
+                yield return Use(At(new(0,Surface(ox,oz-1.4)-level,-1.4f)));
+                var deployed=game.Cutter.Tripod;
+                if(deployed==null || !deployed.Site.Locate(game,out var pose)) throw new Exception("no deployment");
+                yield return Use(pose.position+pose.rotation*Vector3.up*GroundKit.HeadHigh);
+                if(deployed.Bore.Rods!=1 || deployed.Bore.Depth!=0) throw new Exception("rod or disconnected motor");
+                yield return Use(pose.position);
+                if(game.Cutter.Tripod!=null || game.Pack.Store.Holds(Inventory.Tool.Tripod)!=1) throw new Exception("fold");
+                Say($"PASS tripod carry, set down, rod, fold on {game.Hull}");
+                Bore();
+                yield break;
+            }
             if(Wants("jumps"))
             {
                 Vector3 flat=new(3,.3f,-4), far=new(3,.3f,6);

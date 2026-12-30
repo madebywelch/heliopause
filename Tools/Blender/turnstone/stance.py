@@ -4,9 +4,9 @@ from mathutils import Matrix, Vector as V
 import facts as F
 
 WAIT, REST = 55.0, 118.0                        # where an arm waits with the next pipe; where it rests when the seal or the tower moves
-WORK = dict(tower=1.0, ql=3.0, well=0.0, jaws=0.0, hatch=1.0, arm=(REST, REST), reach=(0, 0), lift=(0, 0), chute=0.0, slats=0.0, shutter=0.0, flap=(0, 0), ladder=0.0, rail=0.0, thump=0.0,
+WORK = dict(tower=1.0, ql=3.0, well=0.0, jaws=0.0, hatch=1.0, arm=(REST, REST), reach=(0, 0), lift=(0, 0), chute=0.0, slats=0.0, flap=(0, 0), ladder=0.0, rail=0.0, thump=0.0,
             seat=0.0, gear=(0, 0, 0, 0), screw=0.0, stair=0.0, door=0.0, bell=(0, 0), nozzle=0.0, stick=(0, 0), throttle=0.0, boom=0.0, spin=(0, 0), rooms={})
-PARKED = dict(WORK, tower=0.0, ql=F.DRIVE["stow"], well=1.0, hatch=0.0, chute=1.0, slats=1.0, shutter=1.0, rail=1.0, screw=1.0)
+PARKED = dict(WORK, tower=0.0, ql=F.DRIVE["stow"], well=1.0, hatch=0.0, chute=1.0, slats=1.0, rail=1.0, screw=1.0)
 FLIGHT = dict(PARKED, gear=(1, 1, 1, 1), stair=1.0, ladder=1.0)
 SEARCH = dict(FLIGHT, boom=1.0)                 # low and slow over the ground, scanner out
 SIDES = (("starboard", 1), ("port", -1))
@@ -34,7 +34,6 @@ def solve(st):
     for i, (n, k) in enumerate(SIDES):
         R = about((k * F.ARM["x"], F.ARM["y"], 0), (-k * s["arm"][i], "Z")); M["Arm " + n] = R @ T((0, 0, s["lift"][i])); M["Arm hand " + n] = R @ T((0, s["reach"][i], s["lift"][i]))
         M["Drum " + n] = about((k * F.DRUM["x"], F.DRUM["y"], 0), (s["spin"][i], "Z"))
-        M["Shutter " + n] = squeeze((0, 0, F.SHUTTER["z"][1]), (0, 0, 1), mix(.10, 1, s["shutter"]))
         M["Hose flap " + n] = about((k * 2.668, F.LOCKER["y"], F.LOCKER["z"] + F.LOCKER["hz"] - .018), (-k * 86 * s["flap"][i], "Y"))
         M["Ladder " + n] = T((0, 0, F.LADDER["up"] * s["ladder"]))
         for q, (x, z) in {"Rail ": (2.14, 3.53), "Rail aft ": (2.14, 2.97)}.items(): M[q + n] = about((k * x, 0, z), (-k * 90 * s["rail"], "Y"))

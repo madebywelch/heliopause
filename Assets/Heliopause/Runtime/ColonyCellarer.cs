@@ -98,6 +98,7 @@ namespace Heliopause
         void ClearCellars()
         {
             cellars.Clear();
+            ClearGardens();
             chimneys.Clear();
             swarms.Clear();
             if(silver) Object.Destroy(silver);
@@ -330,6 +331,7 @@ namespace Heliopause
                 cellars.Clear();
                 foreach(var town in chimneys)
                     if(RangeSquared(town.East-x,town.North-z)<100*100) cellars.Add(town);
+                Leave();
             }
             double now=BinarySystem.Time;
             Alarms(dt,now);
@@ -346,6 +348,7 @@ namespace Heliopause
                 Folk(crowd,models,eye);
             }
             if(any) models.Flush();
+            Gardens(eye);
             foreach(var town in cellars)
             {
                 int mouths=0,caps=0,filled=0;

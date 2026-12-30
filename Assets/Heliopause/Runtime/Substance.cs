@@ -49,6 +49,7 @@ namespace Heliopause
             Row(Tool.Lamp,"Hand lamp","Lights the way as long as you hold it.","60 m   /   Runs on the suit",1,.7f);
             Row(Tool.Box,"Ore box","Set it down where you dig and the lumps go in. Beside a furnace it empties in one go.","200 kg when full   /   Carried like a case",1,5);
             Row(Tool.Canister,"Oil canister","Aim at the wet centre of an oil seep and hold left click to fill. Carry it back to your ship.","20 L   /   Light oil",1,3);
+            Row(Tool.Tripod,"Tripod drill","E on ground to unfold. Fit rods at the head. Stand an ore box under the chute. Aim at the base to fold.","40 × 1 m rods   /   Needs 31 kW and oil",1,18);
             Row(Tool.Strap,"Cargo strap","In the Dray, aim at a case or a parked vehicle on the floor and press L. The strap holds it in a crash, and comes back when you undo it.","One for each case or vehicle",10,1.9f);
             Row(Tool.HullPlate,"Hull plate","A replacement steel panel for a torn ship hull.","Reinforced steel",1,4);
             Row(Tool.Dung,"Grazer dung","Mix with spent sedge for compost. Keep out of water.","Dry weight   /   5 g",100,DungPat.Grams*.001f);
@@ -171,6 +172,7 @@ namespace Heliopause
             new(Tool.FieldSuit,.20f,(Substance.Carbon,8),(Substance.Steel,2),(Substance.Glass,2),(Substance.Wire,2)),
             new(Tool.ColdSuit,.50f,(Substance.Carbon,14),(Substance.Alloy,8),(Substance.Aluminium,3),(Substance.Glass,2),(Substance.Wire,4)),
             new(Tool.Canister,.10f,(Substance.Steel,3)),
+            new(Tool.Tripod,.5f,(Substance.Steel,15),(Substance.Circuits,2),(Substance.Wire,1)),
             new(Tool.HullPlate,.10f,(Substance.Steel,4))
         };
         static Tool Named(string name) => Enum.TryParse(name,out Tool tool)?tool:Tool.None;

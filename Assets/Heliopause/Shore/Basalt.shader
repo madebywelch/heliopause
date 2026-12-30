@@ -227,9 +227,6 @@ Shader "Heliopause/Wet Basalt"
                     if (dune.share>=1) return half4(DigLight(sandColor,p,dist),1);
                 }
 
-                // Keep the mineral coordinates fixed. Scaling a position by
-                // the changing slope stretches its grain across every ledge.
-                float3 q = local * lerp(float3(.52,.37,.52),float3(.34,.27,.34),island);
                 // Continuous mineral bands at metre to headland scale break up the
                 // repeating fine grain. Integer periods match the 4 km origin wrap.
                 float3 veinUV = float3(3*local.x-4*local.z,4*local.x+3*local.z,local.y*16)/4000;
@@ -250,15 +247,6 @@ Shader "Heliopause/Wet Basalt"
                 fine *= 1-smoothstep(9,42,dist);
                 float distant = smoothstep(21,96,dist);
                 float rockTone = .42*mineral.r+.31*gritBand.a+.27*gritBand.r;
-                q += .145*(gritBand.ara-.5);
-                float3 albedo = SAMPLE_TEXTURE2D(_BaseMap, sampler_BaseMap, q.zy).rgb * w.x
-                              + SAMPLE_TEXTURE2D(_BaseMap, sampler_BaseMap, q.xz).rgb * w.y
-                              + SAMPLE_TEXTURE2D(_BaseMap, sampler_BaseMap, q.xy).rgb * w.z;
-                float texel = dot(albedo,float3(.30,.59,.11));
-                float2 dx = SAMPLE_TEXTURE2D(_Micro, sampler_Micro, q.zy).rg * 2 - 1;
-                float2 dy = SAMPLE_TEXTURE2D(_Micro, sampler_Micro, q.xz).rg * 2 - 1;
-                float2 dz = SAMPLE_TEXTURE2D(_Micro, sampler_Micro, q.xy).rg * 2 - 1;
-                float3 perturb = float3(0, dx.y, dx.x) * w.x + float3(dy.x,0,dy.y) * w.y + float3(dz.x,dz.y,0) * w.z;
                 float cavities = SAMPLE_TEXTURE2D(_Height,sampler_BaseMap,local.xz * .62).r;
                 float strata = SAMPLE_TEXTURE2D(_Height,sampler_BaseMap,local.xz * .078 + local.y * .14).r;
                 strata = lerp(strata,rockTone,.35+.55*distant);
@@ -356,6 +344,26 @@ Shader "Heliopause/Wet Basalt"
                 if (ground>0 && (cutShare<=0 || n.y>.8))
                     litter = FindLitter(local.xz,turf,soil,gravel,sunward,dist,saturate(max(tread.packing,-22*tread.height)),beach);
 
+                // Keep the mineral coordinates fixed. Scaling a position by
+                // the changing slope stretches its grain across every ledge.
+                float3 q = local * lerp(float3(.52,.37,.52),float3(.34,.27,.34),island);
+                q += .145*(gritBand.ara-.5);
+                // Soil and turf replace the rock colour, but cuts and ore still
+                // read its brightness. Keep gradients continuous across their edges.
+                float3 qx = ddx(q), qy = ddy(q);
+                float3 albedo = 0;
+                [branch] if ((soil<1 && turf<1) || cutShare>0 || i.ore.y>3.5 || i.near!=0)
+                {
+                    albedo = SAMPLE_TEXTURE2D_GRAD(_BaseMap,sampler_BaseMap,q.zy,qx.zy,qy.zy).rgb * w.x
+                           + SAMPLE_TEXTURE2D_GRAD(_BaseMap,sampler_BaseMap,q.xz,qx.xz,qy.xz).rgb * w.y
+                           + SAMPLE_TEXTURE2D_GRAD(_BaseMap,sampler_BaseMap,q.xy,qx.xy,qy.xy).rgb * w.z;
+                }
+                float texel = dot(albedo,float3(.30,.59,.11));
+                float2 dx = SAMPLE_TEXTURE2D(_Micro, sampler_Micro, q.zy).rg * 2 - 1;
+                float2 dy = SAMPLE_TEXTURE2D(_Micro, sampler_Micro, q.xz).rg * 2 - 1;
+                float2 dz = SAMPLE_TEXTURE2D(_Micro, sampler_Micro, q.xy).rg * 2 - 1;
+                float3 perturb = float3(0, dx.y, dx.x) * w.x + float3(dy.x,0,dy.y) * w.y + float3(dz.x,dz.y,0) * w.z;
+
                 // Deep soils drain while exposed depressions retain standing water.
                 float catchment = (Dug(i.ground) ? .20+.38*saturate(.6-local.y) : i.weather.g) + (.46-cavities)*.32 + (.46-strata)*.45;
                 float sunk = tide.sunk;
@@ -365,7 +373,9 @@ Shader "Heliopause/Wet Basalt"
                 pool = max(pool,smoothstep(.013,.026,-tread.height)*smoothstep(.2,.8,_RainAmount)*.85);
                 pool = max(pool,puddle);
                 float2 wave = SAMPLE_TEXTURE2D(_Micro,sampler_Micro,local.xz*.43 - _WindDrift.xz*.012).rg - .5;
-                float2 splash = Rings(local.xz*4,_Gust.xz) + Rings(local.zx*5 + 12.3,_Gust.xz);
+                float2 splash = 0;
+                [branch] if (_RainAmount>0 && dist<13)
+                    splash = Rings(local.xz*4,_Gust.xz) + Rings(local.zx*5 + 12.3,_Gust.xz);
                 float2 water = wave*lerp(.065,.18,WindStrength()) + splash * .95 * _RainAmount * (1 - smoothstep(3,13,dist));
                 float across;
                 float wake = WakePressure(p,across);
@@ -386,9 +396,13 @@ Shader "Heliopause/Wet Basalt"
                 n = normalize(lerp(n + perturb*(.80-.48*distant),float3(water.x,1,water.y),pool));
                 // A sheet of water fills the grain it runs over. It creeps over
                 // the ribs of the sand, which break the sun in it to pieces.
-                float2 ruffle = (Grain(local.xz+.05*_AirMass.z*float2(.7,.4),7331,.23,footprint).ra-.5)+(Grain(local.zx,1607,.62,footprint).ra-.5);
                 float glaze = max(max(tide.sheen,puddle),max(.34*tide.damp*soil,.55*spots*tide.wet))*smoothstep(.55,.90,n.y);
-                n = normalize(lerp(n,float3(.6*water.x-tide.slope.x+.16*ruffle.x,1,.6*water.y-tide.slope.y+.16*ruffle.y),max(tide.film,.88*glaze)));
+                float sheet = max(tide.film,.88*glaze);
+                [branch] if (sheet>0)
+                {
+                    float2 ruffle = (Grain(local.xz+.05*_AirMass.z*float2(.7,.4),7331,.23,footprint).ra-.5)+(Grain(local.zx,1607,.62,footprint).ra-.5);
+                    n = normalize(lerp(n,float3(.6*water.x-tide.slope.x+.16*ruffle.x,1,.6*water.y-tide.slope.y+.16*ruffle.y),sheet));
+                }
 
                 float shade = i.weather.r * lerp(.5,1.2,strata);
                 albedo = dot(albedo,float3(.30,.59,.11)) * float3(.51,.58,.66)

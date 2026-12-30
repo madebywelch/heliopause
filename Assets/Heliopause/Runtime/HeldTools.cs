@@ -17,6 +17,7 @@ namespace Heliopause
             (game.Pack.LadderTool!=Tool.None || game.Cells.Held!=null || game.Freight?.CarriedBy(game.FreightPeer)!=null);
         readonly ToolGrip hand;
         Transform cargo;
+        GroundDrill folded;
         public bool Carrying => cargo && cargo.gameObject.activeSelf;
         readonly Transform[] items=new Transform[Stuff.Range];
         readonly Mesh[] meshes=new Mesh[Stuff.Range];
@@ -29,7 +30,6 @@ namespace Heliopause
         readonly System.Collections.Generic.Dictionary<HomeKind,Task<Color32[]>> sketching=new();
         int sketched=-1;
         readonly Panel display,gauge,card,sight,oil;
-        readonly AudioSource glug;
         float dip;
         readonly RaycastHit[] hits=new RaycastHit[12];
         readonly CharacterController player;
@@ -50,6 +50,8 @@ namespace Heliopause
         internal bool Burdened => cells.Carrying;
         public Transform Screen => display.Mount;
         public string Reading {get;private set;}
+        // The open neck of the canister, while it is in the hand.
+        internal Vector3? CanMouth => Current==Tool.Canister && mount.gameObject.activeSelf?items[(int)Tool.Canister].TransformPoint(0,.224f,.267f):null;
         // Where sealing foam comes out, while the can is in the hand.
         internal Transform Spout => Current==Tool.Foam && mount.gameObject.activeSelf?spout:null;
         readonly Transform spout;
@@ -117,9 +119,6 @@ namespace Heliopause
             }
             display=Face(Tool.Detector,ScreenCenter,"Field receiver");
             oil=Face(Tool.Canister,new(0,.155f,-.091f),"Oil sight glass");
-            glug=items[(int)Tool.Canister].gameObject.AddComponent<AudioSource>();
-            glug.playOnAwake=false;
-            glug.loop=true;
             gauge=Face(Tool.Cartridge,new(0,.138f,-.0455f),"Remaining oxygen");
             card=Face(Tool.Builder,new(0,.136f,-.0565f),"Part in hand");
             sight=Face(Tool.Foam,new(0,.118f,-.0485f),"Foam left");
@@ -141,6 +140,7 @@ namespace Heliopause
 
         public void Dispose()
         {
+            folded?.Dispose();
             back.Dispose();
             sedge?.Dispose();
             Touch.Dispose();
@@ -406,7 +406,7 @@ namespace Heliopause
             mount.localScale=Vector3.one*(scale*clearance);
             mount.localRotation=attitude*FreightCase.Glove;
             hand.Pose(1,raised,scale);
-            FreightCase.Condition(cargo,job);
+            if(job!=null) FreightCase.Condition(cargo,job);
         }
 
         public void Tick(float dt)
@@ -450,6 +450,7 @@ namespace Heliopause
             bool control=game.CraneInHand && free && !laden && job==null;
             laden|=control;
             var desired=!strapped && Inventory.Handy(game) && !kit.Open && game.Walk?.Gripping!=true && job==null && !laden && !kit.Scoped?kit.Held:Tool.None;
+            if(desired==Tool.Tripod && game.Cutter.Tripod!=null) desired=Tool.None;
             // The glove comes down from the visor before it takes a tool.
             if(wipe.Active && desired!=Current && desired!=Tool.None)
             {
@@ -475,7 +476,14 @@ namespace Heliopause
                         renderer.shadowCastingMode=ShadowCastingMode.Off;
                 }
                 if(cargo) cargo.gameObject.SetActive(job!=null);
-                if(Visible) items[(int)Current].gameObject.SetActive(true);
+                if(Visible && Current!=Tool.Tripod) items[(int)Current].gameObject.SetActive(true);
+                if(Current==Tool.Tripod && folded==null)
+                {
+                    folded=new GroundDrill(mount);
+                    var carriedTurn=Quaternion.Inverse(FreightCase.Glove)*GroundKit.DrillCarried;
+                    folded.Root.SetLocalPositionAndRotation(-(carriedTurn*GroundKit.DrillGrip().At),carriedTurn);
+                }
+                if(folded!=null) folded.Root.gameObject.SetActive(Current==Tool.Tripod);
             }
             wipe.Tick(spare && !Touch.Active,Current,dt);
             Touch.Tick(dt);
@@ -484,6 +492,7 @@ namespace Heliopause
             if(control) { game.HoldCrane(mount,hand,dt); return; }
             if(job!=null) { Carry(job,dt); return; }
             if(!Visible) return;
+            if(Current==Tool.Tripod) { Carry(null,dt); return; }
             if(Current==Tool.Mover) { Move(dt); return; }
             // The wheel of parts is in front, and the hand makes room for it.
             lift=MoveTowards(lift,Current==Tool.Builder && game.Build.Wheel.Seen>0?0:1,dt*game.HandSpeed/.19f);
@@ -520,14 +529,6 @@ namespace Heliopause
                 dip=MoveTowards(dip,filling?1:0,dt*4);
                 center+=new Vector3(-.045f,-.026f,.105f)*dip;
                 turn*=Quaternion.Euler(13*dip,0,-9*dip);
-                if(filling)
-                {
-                    if(!glug.clip) glug.clip=Resources.Load<AudioClip>("Ship/RigOil");
-                    glug.volume=.42f*game.Settings.nature*(game.sounds?game.sounds.Others:1);
-                    glug.pitch=.86f+.28f*kit.Store.Slots[kit.CanisterSlot].OilLevel;
-                    if(!glug.isPlaying && glug.clip) glug.Play();
-                }
-                else if(glug.isPlaying) glug.Stop();
             }
             if(Current==Tool.Foam)
             {
@@ -873,7 +874,8 @@ namespace Heliopause
             public void Build(Tool tool,Transform root,Material[] finishes,out Mesh mesh)
             {
                 // Nobody holds a box up like a tool.
-                if(tool==Tool.Box) FreightCase.Crate(this,Pale,Alloy,Rubber,Steel,AmberSeal);
+                if(tool==Tool.Tripod) DrillHead();
+                else if(tool==Tool.Box) FreightCase.Crate(this,Pale,Alloy,Rubber,Steel,AmberSeal);
                 else
                 {
                     Body(Rubber,new(0,0,0),34,43,112,14,4,Vertical);

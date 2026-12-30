@@ -19,6 +19,7 @@ Shader "Heliopause/Pressure vent"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/DeclareDepthTexture.hlsl"
             TEXTURE3D(_WeatherVolume); SAMPLER(sampler_WeatherVolume);
             float4 _Vent, _VentEarth;
+            float _VentFrost;
 
             struct Vertex
             {
@@ -48,32 +49,29 @@ Shader "Heliopause/Pressure vent"
                 float exitDist = min(length(path),surface);
                 clip(exitDist-entry);
 
-                // Keep the fissure visible for repairs after
-                // pressure equalizes. Only shade the liner near the outlet.
+                // Frost grows on the metal round the outlet while air freezes there.
                 float3 rim = eye+dir*surface;
-                float deposit = 0, fissure = 0;
+                float deposit = 0, plugged = 0;
                 float3 inside = .012;
-                if (_Vent.z > 0 && abs(rim.z) < .14 && dot(rim.xy,rim.xy)<.62)
+                if (_VentFrost > 0 && _Vent.z > 0 && abs(rim.z) < .14 && dot(rim.xy,rim.xy)<.62)
                 {
                     float4 grit = SAMPLE_TEXTURE3D_LOD(_WeatherVolume,sampler_WeatherVolume,rim*1.64,0);
-                    float2 offset = rim.xy + .12*(grit.rg-.5);
-                    float edge = length(offset*float2(1.5,1));
-                    deposit = saturate(4*_Vent.x) * saturate(1-edge*1.58) * (.36+.56*grit.a);
-                    fissure = saturate(1-length(offset*float2(17,2.7)));
-                    // The lining is opaque. Only the opening inside its frosted rim
-                    // shows what is pressed against the torn plate outside.
-                    if (_VentEarth.a > 0 && fissure > 0)
-                    {
-                        float4 grain = SAMPLE_TEXTURE3D_LOD(_WeatherVolume,sampler_WeatherVolume,rim*5.7,0);
-                        float3 soil = _VentEarth.rgb*(.35+.55*grain.r+.40*grit.b);
-                        inside = lerp(inside,soil,_VentEarth.a*smoothstep(.08,.36,fissure));
-                        fissure = lerp(fissure,smoothstep(.02,.24,fissure),_VentEarth.a);
-                    }
+                    float away = length(rim.xy + .12*(grit.rg-.5))-_Vent.z;
+                    deposit = .32 * _VentFrost * saturate(4*_Vent.x) * smoothstep(-.03,.03,away) * saturate(1-away*5.5) * (.36+.56*grit.a);
+                }
+                // Buried, a hole in the metal is stopped with the soil outside.
+                float plug = (-.03-eye.z)*inv.z;
+                float2 across = eye.xy+dir.xy*plug;
+                if (_Vent.z > 0 && _VentEarth.a > 0 && plug > 0 && plug < surface && dot(across,across) < _Vent.z*_Vent.z)
+                {
+                    float4 grain = SAMPLE_TEXTURE3D_LOD(_WeatherVolume,sampler_WeatherVolume,float3(across,.3)*5.7,0);
+                    inside = _VentEarth.rgb*(.35+.55*grain.r+.40*grain.b);
+                    plugged = 1;
                 }
                 float3 color = float3(.57,.71,.80);
                 // Foam that is pushed into the hole hides it and its frost.
-                float alpha = max(deposit,fissure)*(1-_Vent.w);
-                float3 result = lerp(color,inside,saturate(2*fissure))*alpha;
+                float alpha = max(deposit,plugged)*(1-_Vent.w);
+                float3 result = lerp(color,inside,plugged)*alpha;
                 if (_Vent.x > .001)
                 {
                     float stepSize = (exitDist-entry)/7;
@@ -88,7 +86,9 @@ Shader "Heliopause/Pressure vent"
                         float cloud = saturate(1-dot(offset,offset)/(radius*radius));
                         density += cloud*(.19+1.27*eddy.a)*smoothstep(0,.045,p.z)*(1-smoothstep(.23,1,p.z));
                     }
-                    float mist = 1-exp2(-density*stepSize*5.2*_Vent.x);
+                    // Along the jet from behind its outlet one looks out through the hole.
+                    float clear = _Vent.z > 0 && eye.z < 0 ? .12 : 1;
+                    float mist = 1-exp2(-density*stepSize*5.2*_Vent.x*clear);
                     result = lerp(result,color,mist);
                     alpha = lerp(alpha,1,mist);
                 }

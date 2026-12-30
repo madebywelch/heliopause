@@ -1,0 +1,18 @@
+[
+  {
+    "file": "Resources/Outdoors/CanFill.wav",
+    "prompt": "Realistic close foley recording of thick motor oil pouring into a metal jerry can. Continuous dense wet gurgling flow already running at the first moment, no gaps, liquid churning and gulping air inside the hollow can, rising slightly as it fills. Dry, natural. No motor, no hiss, no voice, no music.",
+    "seconds": 5.2,
+    "loop": false,
+    "channels": 1,
+    "spatial": true,
+    "peakDb": -6,
+    "loudDb": -26.7,
+    "lowCut": 90,
+    "highCut": 5000,
+    "variants": 1,
+    "use": "Oil entering the hand canister, at its mouth. One phrase outlasts the four seconds a 20 L can takes, so it never loops. -30 LUFS on the first wet frame, sinks 7 dB, fades on release.",
+    "phrase": true,
+    "take": 0
+  }
+]

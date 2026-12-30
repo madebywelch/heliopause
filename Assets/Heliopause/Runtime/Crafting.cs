@@ -116,7 +116,7 @@ namespace Heliopause
 
         static string Plural(Tool item) => item switch
         {
-            Tool.Canister=>"oil canisters", Tool.Lamp=>"lamps", Tool.Box=>"ore boxes", Tool.Mover=>"soil hoses", Tool.Cartridge=>"spare air", Tool.Monocular=>"monoculars", Tool.Detector=>"life detectors", Tool.FoamCharge=>"foam refills", Tool.Strap=>"cargo straps",
+            Tool.Tripod=>"tripod drills", Tool.Canister=>"oil canisters", Tool.Lamp=>"lamps", Tool.Box=>"ore boxes", Tool.Mover=>"soil hoses", Tool.Cartridge=>"spare air", Tool.Monocular=>"monoculars", Tool.Detector=>"life detectors", Tool.FoamCharge=>"foam refills", Tool.Strap=>"cargo straps",
             Tool.HullPlate=>"hull plates", Tool.FieldSuit=>"field suits", Tool.ColdSuit=>"deep cold suits",
             _=>Items.Of(item).Name.ToLowerInvariant()
         };

@@ -92,7 +92,11 @@ namespace Heliopause
 
         internal Vector3 Seen(double3 p) => Scene(p);
         // Every frame, also when the pilot is lost and Tick rests, so that no loop hangs.
-        internal void Listen(float dt) => stream.Listen(this,dt);
+        internal void Listen(float dt)
+        {
+            stream.Listen(this,dt);
+            can.Tick(FillingOil && dipped==Time.frameCount,dt);
+        }
         Vector3 Scene(double3 p) => Quaternion.Inverse(game.Rotation)*new Vector3((float)(p.x-game.Latitude*OceanWorld.Radius),
             (float)(p.y-game.Local.Position.y),(float)Math.IEEERemainder(p.z-game.SurfaceAngle*OceanWorld.Radius,2*Math.PI*OceanWorld.Radius));
 
@@ -158,6 +162,7 @@ namespace Heliopause
 
         static readonly Unity.Profiling.ProfilerMarker Cost=new("Heliopause.EarthMover");
         float oilTime;
+        int dipped=-1;
         internal bool FillingOil { get; private set; }
 
         bool Dip(Hands hands,float dt)
@@ -197,8 +202,23 @@ namespace Heliopause
         {
             using var _=Cost.Auto();
             FillingOil=Dip(hands,dt);
+            dipped=Time.frameCount;
             if(!FillingOil) oilTime=0;
             GroundJudge.Tick();
+            if(Tripod!=null)
+            {
+                if(game.Pack.Store.Holds(Inventory.Tool.Tripod)==0)
+                {
+                    Tripod.Dispose();
+                    Tripod=null;
+                }
+                else
+                {
+                    // A disconnected socket supplies nothing.
+                    Tripod.Tick(dt,0);
+                    Tripod.Draw();
+                }
+            }
             stream.Ready();
             // Consume the published step before Hand queues another on this frame.
             stream.Surface(this);

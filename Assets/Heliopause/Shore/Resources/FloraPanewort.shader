@@ -32,6 +32,8 @@ Shader "Heliopause/FloraPanewort"
             TEXTURE2D(_Ice); SAMPLER(sampler_Ice);
             float2 _PupilFrost;
             float _Opening, _Edge;
+            // One for a pane on its bare shaft, which no snow on the ground buries.
+            float _Standing;
 
             struct Input
             {
@@ -70,7 +72,7 @@ Shader "Heliopause/FloraPanewort"
                 if(v.data.w>1.5 && v.data.w<2.5) v.p.y=lerp(-.004,v.p.y,_Opening);
                 // Snow is painted on the dunes. Lower the plant by its depth at
                 // the root, shared by the skirt, glass, shards and shadow.
-                float snow=SnowHere(TransformObjectToWorld(float3(0,0,0)));
+                float snow=_Standing>0 ? 0 : SnowHere(TransformObjectToWorld(float3(0,0,0)));
                 float3 up=TransformObjectToWorldDir(float3(0,1,0));
                 // The blended hem has a depth bias, so close it with the dome.
                 // Only the taller flower stands above it.
@@ -192,7 +194,7 @@ Shader "Heliopause/FloraPanewort"
                 Light sun=GetMainLight(TransformWorldToShadowCoord(i.p),i.p,half4(1,1,1,1),true,false);
                 float3 dye=i.tint.rgb;
                 float gloss=.38, cover=1, shade=0;
-                float drift=0, retro=0;
+                float drift=0, retro=0, mirror=0, f0=.035;
                 if(i.data.w<.5)
                 {
                     // From the rim 0, at the end of the skirt 1. The shade goes on to 1.4.
@@ -253,15 +255,37 @@ Shader "Heliopause/FloraPanewort"
                         gloss=lerp(.9,.30,frost);
                     }
                 }
+                else if(i.data.w>5.5)
+                {
+                    // Cup, store root and collar, see FloraPaneShaft.
+                    dye*=.86+.28*Lumps(p*310+7);
+                    gloss=.42;
+                }
+                else if(i.data.w>4.5)
+                {
+                    // A thin mirror skin inside and out. Damp sand clings to the outside.
+                    float dust=smoothstep(.52,.80,.65*Lumps(p*95+radius*31)+.35*Lumps(p*410))*(1-.8*i.data.z);
+                    dye=lerp(float3(.10,.10,.095),float3(.40,.235,.12),dust);
+                    gloss=lerp(.76,.2,dust);
+                    f0=lerp(.86,.035,dust);
+                    mirror=(1-dust)*lerp(1,.40,i.data.z);
+                }
                 else if(i.data.w>3.5)
                 {
                     float split=abs(sin(3*atan2(p.y,p.x)+.35*sin(14*length(p))))*length(p);
                     dye=lerp(float3(.62,.62,.48),float3(.042,.027,.014),smoothstep(.02,.07,split));
                 }
-                DielectricSurface surface=Dielectric(n,view,gloss,.035);
+                DielectricSurface surface=Dielectric(n,view,gloss,f0);
                 AmbientOcclusionFactor ao=GetScreenSpaceAmbientOcclusion(GetNormalizedScreenSpaceUV(i.clipPos),false);
                 // The share of the sky in TerrainLight, so frost is as white as snow.
                 float3 color=dye*GroundLight()*(.59*ao.indirectAmbientOcclusion)+SurfaceLight(sun,surface,n,view,dye,0);
+                if(mirror>0)
+                {
+                    // The skin shows the open sky above and lit sand below.
+                    float up=DuneDirection(reflect(-view,n)).y;
+                    color+=GroundLight()*(mirror*ao.indirectAmbientOcclusion)*
+                        lerp(float3(.30,.19,.105),float3(.66,.68,.70),smoothstep(-.25,.45,up));
+                }
                 if(i.data.w>.5 && i.data.w<1.5)
                 {
                     // Broaden the reflected sun as individual quartz grains become subpixel.

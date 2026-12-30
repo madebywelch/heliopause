@@ -48,6 +48,9 @@ class Gate(unittest.TestCase):
             with self.subTest(rule=rule):
                 self.assertIn(rule, check(y, spatial=True))
         self.assertEqual(check(hit), {})
+        gulps = hit + np.roll(hit, 24000)
+        self.assertNotIn("repeat", check(gulps, phrase=True))
+        self.assertIn("late", check(np.roll(hit, 2400), phrase=True))
 
     def test_peak_and_loop(self):
         intersample = .97 * np.sin(np.pi / 4 + 2 * np.pi * 12000 * T)

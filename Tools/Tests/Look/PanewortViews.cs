@@ -21,7 +21,10 @@ namespace Heliopause
         [LookView("panewort-lamp")]
         static IEnumerator BedLamp(Vector3 spot,Vector3 light) => BedSite(0,"",false,true);
 
-        static IEnumerator BedSite(int skip,string suffix,bool measure,bool night=false)
+        [LookView("panewort-shaft")]
+        static IEnumerator BedShaft(Vector3 spot,Vector3 light) => BedSite(0,"",false,false,true);
+
+        static IEnumerator BedSite(int skip,string suffix,bool measure,bool night=false,bool dig=false)
         {
             Helmet(false);
             game.enabled=false;
@@ -47,7 +50,7 @@ namespace Heliopause
             var up=Quaternion.Inverse(game.Rotation)*Vector3.up;
             var target=Place(x,z,ground);
             game.eyes.fieldOfView=49;
-            var times=night?new[]{("night",29d)}:new[]{("dawn",-.4),("morning",2.4),("noon",12.5)};
+            var times=night?new[]{("night",29d)}:dig?new[]{("morning",4d)}:new[]{("dawn",-.4),("morning",2.4),("noon",12.5)};
             foreach(var (label,hours) in times)
             {
                 if(measure && label!="noon") continue;
@@ -100,6 +103,46 @@ namespace Heliopause
                     break;
                 }
                 if(measure) { yield return MeasurePanewort(field.SubmitBed); break; }
+                if(dig)
+                {
+                    var saved=GroundLog.Capture();
+                    try
+                    {
+                        // Beside the plant on the side of the sun, so the sand runs from it into the light.
+                        var (e,n,y)=field.ShaftSite();
+                        var way=game.Rotation*sun;
+                        void Bore(float aside,float down,float radius)
+                        {
+                            var at=new Unity.Mathematics.double3(e+way.x*aside,y-down,n+way.z*aside);
+                            if(!GroundLedger.Submit(new GroundChange(GroundKind.Dig,GroundForm.Round,at,default,radius,0,(uint)game.EcologyTime)))
+                                throw new InvalidOperationException("Dig rejected");
+                        }
+                        void Look(float back,float above,float low)
+                        {
+                            var foot=Place(e,n,y)-up*low;
+                            var eye=foot+Quaternion.AngleAxis(24,up)*sun*back+up*above;
+                            game.eyes.transform.SetPositionAndRotation(eye,Quaternion.LookRotation(foot-eye,up));
+                        }
+                        Bore(.75f,.60f,.40f);
+                        Look(1.5f,.75f,.25f);
+                        yield return Run(260);
+                        field.CheckShafts(false);
+                        Save("panewort-shaft-side");
+                        Look(3.6f,2.0f,.25f);
+                        yield return Run(40);
+                        Save("panewort-shaft-pit");
+                        Bore(.10f,.25f,.14f);
+                        yield return Run(260);
+                        BinarySystem.Reset(BinarySystem.Time+3600);
+                        Set("Sun",SolarSystem.Observe(game));
+                        Look(1.5f,.75f,.25f);
+                        yield return Run(120);
+                        field.CheckShafts(true);
+                        Save("panewort-shaft-cut");
+                    }
+                    finally { GroundLog.Restore(saved); }
+                    break;
+                }
                 foreach(var (name,back,above) in new[]{("30m",29.6f,10.9f),("2m",1.25f,1.55f)})
                 {
                     Aim(back,above);

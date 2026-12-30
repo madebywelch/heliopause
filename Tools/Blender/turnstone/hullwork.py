@@ -200,9 +200,3 @@ def bell_channels(g, o_, R):
     # The ring at the mouth, where the coolant turns back
     g.lathe(o_, -Y, [(R * .985, .872), (R + .018, .880), (R + .028, .895), (R + .028, .917), (R + .018, .930), (R * .992, .934)], "bell", 72, True)
 
-
-# ------------------------------------------------------------------------------------------------ shutters
-def shutter_back(p, x, n, y0, y1, z0, z1, count):
-    """The slats show in the drill room too. x is the sheet they are riveted to, n the way it looks."""
-    k = (z1 - z0) / count
-    for i in range(count): p.box((x + n * .0017, (y0 + y1) / 2, z0 + k * (i + .5)), (.0054, y1 - y0 - .03, k - .012), "bright")

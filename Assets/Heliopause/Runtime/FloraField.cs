@@ -396,7 +396,7 @@ namespace Heliopause
             for(int i=0;i<batches.Length;i++) batches[i]=new Batch(i/(3*LinesPerSpecies),grazers);
             hooves=new(GrazerLimit,Allocator.Persistent);
             for(int i=0;i<layers.Length;i++)
-                layers[i].soil=soils[i]=new Soil(i,layers[i].patches.Length,layers[i].rows*layers[i].rows,i==4?3:LinesPerSpecies);
+                layers[i].soil=soils[i]=new Soil(i,layers[i].patches.Length+(i==3?1:0),layers[i].rows*layers[i].rows,i==4?3:LinesPerSpecies);
         }
 
         void ResetSites()
@@ -507,7 +507,12 @@ namespace Heliopause
         // second gouge in elevation without restoring the displaced plants.
         internal static bool Scoured(double x,double z)
         {
-            if(GroundLedger.Disturbed(x,z)) return true;
+            return GroundLedger.Disturbed(x,z) || Struck(x,z);
+        }
+
+        // By a hull, which leaves nothing under the ground either.
+        static bool Struck(double x,double z)
+        {
             float amount=ImpactField.Intensity(x,z);
             return amount>.02f || amount>0 && Mathf.Abs(ImpactField.Sample(x,z))>.01f;
         }
@@ -816,7 +821,7 @@ namespace Heliopause
                 (TryGround(x,n,out h) && h<y && Channel(x,n,h,out north) && !north);
         }
 
-        void Grow(Patch patch,int i,int j,int species,Layer layer)
+        void Grow(Patch patch,int i,int j,int species,Layer layer,int only=-1)
         {
             bool lichen=world==2 && species==2;
             bool meadow=Meadow(species);
@@ -835,7 +840,7 @@ namespace Heliopause
             if(world==2 && species<=1) HearthRange.Protect(x,z,hearths);
             patch.shy=false;
             Strata.Near(world,x+layer.side*.5,z+layer.side*.5,layer.side*.75f,lodes);
-            for(int a=0;a<n*n;a++)
+            for(int a=Mathf.Max(0,only);a<(only<0?n*n:only+1);a++)
             {
                 int row=a/n,col=a%n;
                 uint lineageSite=RootOffset(world,species,i,j,a,n,spacing,out uint state,out float u,out float v);
@@ -934,7 +939,7 @@ namespace Heliopause
                         }
                     }
                 }
-                approaching[line]=true;
+                if(only<0) approaching[line]=true;
                 bool shy=line<LineCount && Hides(in lines[line]);
                 patch.shy|=shy;
                 patch.plants[patch.count++]=new Specimen {
@@ -946,7 +951,7 @@ namespace Heliopause
                     rotation=tilt*Quaternion.AngleAxis(yaw,Vector3.up)
                 };
             }
-            if(patch.count==0) return;
+            if(patch.count==0 || only>=0) return;
             if(cushion)
             {
                 var start=WorldClimate.DayAt(2,(x+layer.side*.5)/Radius,(z+layer.side*.5)/Radius,0,0);

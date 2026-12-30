@@ -18,8 +18,6 @@ HOUSE = [(11.3, 3.0, .5, .3, .5, 3, 3), (11.15, 3.0, 1.35, .75, .75, 3.4, 3.4), 
 # Rooms: x and y limits
 POOLROOM = dict(y=(.20, 4.10))
 POOL = dict(half=.74, belly=1.23)                                          # square opening through the floor
-NOTCH = dict(half=.85, top=3.04, x=1.92, flare=.36, sweep=1.95)                                   # the open sides: the hull is cut away outside x, so the drill shows from both sides
-SHUTTER = dict(x=1.862, y=(1.44, 3.26), z=(1.41, 3.09))
 HATCH = dict(x=1.30, y=(.18, 4.62))                                        # opening in the deck above it
 SLOPE = ((4.10, 3.44), (4.60, 3.60))                                       # roof from the front of the hatch up to the window of the loft
 SLATS = dict(y=(3.30, 4.07), z=3.505, x=1.24)                              # roof over the front of that opening, rolls up against the tower
@@ -86,7 +84,7 @@ PIPES = 2 * sum(k for _, k in DRUM["rings"]) - 2                           # one
 STRING = (PIPES + 1) * PIPE["l"]                                           # all pipes and one head
 
 MASS = [("Hull, frames, engine bay", 4970, .60, 2.2), ("House, cab and glass", 2950, 7.80, 3.5), ("Lower rooms", 850, 4.60, 2.3), ("Batteries, water and air under the cab", 1750, 8.40, 1.8),
-        ("Tower, drive, rams and two arms", 1900, 2.30, 4.6), ("Pipe, 76 lengths", 1505, .78, 3.4), ("Drill heads, two", 320, .90, 3.4), ("Clamp, seal, belly doors and shutters", 640, YW, 1.4), ("Transfer pumps", 600, -.55, 3.6), ("Hoses and lockers", 230, -.95, 1.6), ("Two tanks, empty", 1050, -3.90, 4.0),
+        ("Tower, drive, rams and two arms", 1900, 2.30, 4.6), ("Pipe, 76 lengths", 1505, .78, 3.4), ("Drill heads, two", 320, .90, 3.4), ("Clamp, seal, belly doors and side plates", 640, YW, 1.4), ("Transfer pumps", 600, -.55, 3.6), ("Hoses and lockers", 230, -.95, 1.6), ("Two tanks, empty", 1050, -3.90, 4.0),
         ("Separator and piping", 850, -7.80, 4.0), ("Two main engines", 2900, -6.60, 3.6), ("Reactor and shield", 1650, -6.40, 2.0), ("Fore legs and beams", 1160, 7.10, 1.8), ("Aft legs and beams", 1090, -3.10, 1.7),
         ("Lift engines", 330, -.40, 2.3), ("Scanner boom and stern", 255, -9.70, 2.9)]
 

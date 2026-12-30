@@ -8,6 +8,7 @@ Shader "Heliopause/Burrow"
     {
         _Soil ("Fresh earth, linear. In the last 0 for a clod that is carried", Vector) = (.12,.085,.058,1)
         _Relief ("Height of the crumbs of a sod seen at arm's length, metres. 0 for a burrow", Float) = 0
+        _Crust ("Tint of one instance. In the last how much of the sky a roof hides", Vector) = (1,1,1,0)
     }
     SubShader
     {
@@ -20,8 +21,11 @@ Shader "Heliopause/Burrow"
             float4 _Soil;
             float _Relief;
         CBUFFER_END
+        UNITY_INSTANCING_BUFFER_START(Each)
+            UNITY_DEFINE_INSTANCED_PROP(float4,_Crust)
+        UNITY_INSTANCING_BUFFER_END(Each)
         struct Earth { float3 p : POSITION; float3 n : NORMAL; half4 part : COLOR; UNITY_VERTEX_INPUT_INSTANCE_ID };
-        struct Crumb { float4 positionCS : SV_POSITION; float3 p : TEXCOORD0; float3 n : TEXCOORD1; float3 local : TEXCOORD2; float3 part : TEXCOORD3; };
+        struct Crumb { float4 positionCS : SV_POSITION; float3 p : TEXCOORD0; float3 n : TEXCOORD1; float3 local : TEXCOORD2; float3 part : TEXCOORD3; nointerpolation float4 crust : TEXCOORD4; };
 
         Crumb Lay(Earth v)
         {
@@ -36,6 +40,7 @@ Shader "Heliopause/Burrow"
             // The grain is read from above. Unroll the sides of a clod.
             o.local.xz+=normalize(v.p.xz+1e-5)*max(0,.05-v.p.y)*(1-_Soil.w);
             o.part=v.part.rgb;
+            o.crust=UNITY_ACCESS_INSTANCED_PROP(Each,_Crust);
             return o;
         }
 
@@ -96,13 +101,13 @@ Shader "Heliopause/Burrow"
                 }
                 float3 view=GetWorldSpaceNormalizeViewDir(i.p);
                 float wet=saturate(_RainAmount);
-                float3 albedo=_Soil.rgb*(.55+.85*heap)*lerp(1,.62,wet);
+                float3 albedo=_Soil.rgb*i.crust.rgb*(.55+.85*heap)*lerp(1,.62,wet);
                 albedo=lerp(albedo,TurfPigment()*.7,.45*i.part.y);
                 albedo=lerp(albedo,float3(.34,.25,.145)*(.6+.6*heap),i.part.z);
                 float open=1-.985*mouth;
                 AmbientOcclusionFactor ao=GetScreenSpaceAmbientOcclusion(GetNormalizedScreenSpaceUV(i.positionCS),false);
                 HideSurface surface=PrepareHide(albedo,n,view,lerp(.12,.5,wet),.03,0,0);
-                float3 color=albedo*HideAmbient(n,up,GroundBounce(up))*open*(.55+.45*heap)*ao.indirectAmbientOcclusion;
+                float3 color=albedo*HideAmbient(n,up,GroundBounce(up))*open*(1-i.crust.w)*(.55+.45*heap)*ao.indirectAmbientOcclusion;
                 Light sun=GetMainLight(TransformWorldToShadowCoord(i.p,false),i.p,half4(1,1,1,1),true,false);
                 // Burrows never had the sun: without the cluster keyword its strength came
                 // from here, which nobody fills. Their colours were chosen that way.
@@ -125,6 +130,32 @@ Shader "Heliopause/Burrow"
                 float3 lit=BlendDistanceFogColorFromEyeDepth(color,d*.71,unity_FogColor.rgb);
                 float extinction=d*_MarineFog.w*.71;
                 return half4(ExteriorAir(lit,i.p,d,1-exp(-min(36,extinction*extinction))),1);
+            }
+            ENDHLSL
+        }
+        Pass
+        {
+            Name "ShadowCaster"
+            Tags { "LightMode"="ShadowCaster" }
+            ColorMask 0
+            HLSLPROGRAM
+            #pragma target 4.5
+            #pragma vertex Shadow
+            #pragma fragment Depth
+            #pragma multi_compile_instancing
+            #pragma instancing_options assumeuniformscaling
+            #pragma multi_compile_vertex _ _CASTING_PUNCTUAL_LIGHT_SHADOW
+            float3 _LightDirection,_LightPosition;
+            Crumb Shadow(Earth v)
+            {
+                Crumb o=Lay(v);
+                #if _CASTING_PUNCTUAL_LIGHT_SHADOW
+                    float3 toLight=SafeNormalize(_LightPosition-o.p);
+                #else
+                    float3 toLight=_LightDirection;
+                #endif
+                o.positionCS=ApplyShadowClamping(TransformWorldToHClip(ApplyShadowBias(o.p,o.n,toLight)));
+                return o;
             }
             ENDHLSL
         }

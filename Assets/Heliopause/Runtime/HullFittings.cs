@@ -14,7 +14,7 @@ namespace Heliopause
             readonly HullWound[] wounds;
             readonly Tears tears;
             readonly List<Vertex> vertices=new();
-            readonly List<int>[] faces={ new(),new(),new() };
+            readonly List<int>[] faces={ new(),new(),new(),new() };
             readonly List<Vector3> roots=new();
             const int Bare=0,Dark=1,Paint=2;
 

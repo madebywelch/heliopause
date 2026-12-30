@@ -84,11 +84,11 @@ namespace Heliopause
                 v.way=new Color32(Unit(.5f+.5f*wear.way.x),Unit(.5f+.5f*wear.way.y),Unit(.5f+.5f*wear.way.z),Unit(wear.burnt));
             }
 
-            internal Cut Build(int state)
+            internal Cut Build(int state,HullPuncture[] holes,HullPuncture.Sleeve sleeve)
             {
                 Sort();
                 // Its box reaches into the damage but none of its metal does.
-                if(hot.Count==0) return new Cut { sheet=sheet,state=state };
+                if(hot.Count==0 && !Array.Exists(holes,h=>h.Near(sheet.reach))) return new Cut { sheet=sheet,state=state };
                 if(sheet.shell) Split();
                 vertices=new List<Vertex>(rest.Count+hot.Count/2+1024);
                 for(int i=0;i<shape.p.Length;i++) vertices.Add(new Vertex { p=rest[i],n=normal[i],rest=rest[i],batch=shape.batch,used=used?[i]??default });
@@ -121,6 +121,7 @@ namespace Heliopause
                     v.p=behind;
                     vertices[i]=v;
                 }
+                Pierce(vertices,faces,holes,sheet.reach,sheet.shell ? shape.faces.Length : 0,sheet.shell ? sleeve : null);
                 var bounds=new Bounds(vertices[0].p,Vector3.zero);
                 foreach(var v in vertices) bounds.Encapsulate(v.p);
                 return new Cut { sheet=sheet,state=state,vertices=vertices,faces=faces,bounds=bounds };

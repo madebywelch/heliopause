@@ -210,7 +210,7 @@ namespace Heliopause
         SuitSkin suitSkin, pilotSkin;
         Vector3 windowSeat;
         float WindowYaw => Model ? KestrelLounge.Yaw(windowSeat) : 90;
-        enum Use { None, Return, Earth, ClimbOut, ClimbIn, Freight, Stern, Hatch, Desk, Chair, Berth, Rise, Isolator, BayDoor, CargoDoor, ReactorPower, ReactorBoost, Cell, Vehicle, Home, Crane, Printer, Foam, Closet, Roof, Sedge, Dung }
+        enum Use { None, Return, Earth, ClimbOut, ClimbIn, Freight, Stern, Hatch, Desk, Chair, Berth, Rise, Isolator, BayDoor, CargoDoor, ReactorPower, ReactorBoost, Cell, Vehicle, Home, Crane, Printer, Foam, Closet, Roof, Sedge, Dung, Tripod }
         Use focus;
         RaycastHit engineeringHit;
 
@@ -1041,6 +1041,11 @@ namespace Heliopause
                     Prompt=hit && surface.collider.name is "Helm" or "Settee" or "Chart desk" or "Folding seat" or "Berth" or "Berth pillow" ?
                         "Set down the fuel cell first" : Cells.Prompt;
                 }
+                else if(Cutter.AimDrill(ray) is string drill)
+                {
+                    focus=Use.Tripod;
+                    Prompt=drill;
+                }
                 else if(hit && AimDung(surface)) focus=Use.Dung;
                 else if(hit && AimSedge(surface)) focus=Use.Sedge;
                 else if(Model && contact && surface.collider.name=="Settee" && !Outside && !steps.Overturned &&
@@ -1101,6 +1106,7 @@ namespace Heliopause
                 case Use.Roof: UseRoof(); break;
                 case Use.Freight: HandleFreight(); break;
                 case Use.Cell: HandleCell(); break;
+                case Use.Tripod: Cutter.UseDrill(); break;
                 case Use.Dung: HandleDung(); break;
                 case Use.Sedge: HandleSedge(); break;
                 case Use.Crane: TakeCrane(); break;

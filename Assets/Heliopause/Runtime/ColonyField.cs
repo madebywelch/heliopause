@@ -59,6 +59,7 @@ namespace Heliopause
             public Vector2 danger;
             public bool pups,shut; // Litters are out, or the frost keeps everybody in
             public LifeSeason season;
+            public readonly float[] gut=new float[13]; // Dry grams of root that each burrow has eaten and not yet left
         }
 
         struct Threat { public Vector2 at; public bool sky; }
@@ -106,6 +107,7 @@ namespace Heliopause
             world=-1;
             survey=0;
             fixture=null;
+            dug.Clear();
             ClearCellars();
             Silence();
             if(mound) Object.Destroy(mound);
@@ -201,6 +203,7 @@ namespace Heliopause
             if(t.burrows==0) return;
             t.first[t.burrows]=(byte)t.holes;
             t.season=LifeClock.Season(key,LifeClock.Now,out _);
+            Array.Clear(t.gut,0,t.gut.Length);
             t.pups=t.season is LifeSeason.Birth or LifeSeason.Plenty;
             int grown=Min(48,Max(15,(int)(t.burrows*Lerp(2.6f,5,Roll(key,3)))));
             t.pips=0;
@@ -413,7 +416,7 @@ namespace Heliopause
             {
                 p.heading=(far>.05f?Atan2(leg.x,leg.y):Tau*p.roll)+1.1f*Sin(s*.37f+p.roll*7)*settle;
                 // Nose down, then up on its haunches with what it found.
-                float bite=Frac(s/7.3f+p.roll*3);
+                float bite=Frac(s/BiteSeconds+p.roll*3);
                 p.rise=Haunch*SmoothStep(0,1,(bite-.45f)*14)*(1-SmoothStep(0,1,(bite-.92f)*14));
             }
             else
@@ -495,7 +498,7 @@ namespace Heliopause
             {
                 case Mode.Timetable:
                     // Its body comes round a little after its mind.
-                    (float faced,float risen)=(p.heading,p.rise);
+                    (float faced,float risen,float sunk)=(p.heading,p.rise,p.sink);
                     bool fresh=p.bout==int.MinValue || p.sink>.94f;
                     Timetable(t,i,now);
                     if(!fresh) (p.heading,p.rise)=(Toward(faced,p.heading,dt*13),MoveTowards(risen,p.rise,dt*(risen<=Haunch && p.rise<=Haunch?2.6f:7)));
@@ -505,6 +508,8 @@ namespace Heliopause
                         if(p.slip.sqrMagnitude<1e-4f) p.slip=Vector2.zero;
                         p.at+=p.slip;
                     }
+                    if(p.litter==0 && !fresh && p.does==Work.Forage && p.at==p.to && risen<.5f*Haunch && p.rise>=.5f*Haunch) Dig(t,in p,now);
+                    else if(sunk<1 && p.sink>=1) Relieve(t,in p,now);
                     if(!t.sky && !t.ground || !aware) break;
                     p.hole=NearestHole(t,p.at);
                     if(p.sink>.9f) { p.mode=Mode.Under; p.sink=1; p.wait=Wait(in p); break; }
@@ -610,6 +615,7 @@ namespace Heliopause
             if(world!=World || seed!=Seed(World) || terrain!=ReliefMap.Revision)
             {
                 active=0;
+                if(seed!=Seed(World)) dug.Clear();
                 Silence();
                 (world,seed,terrain)=(World,Seed(World),ReliefMap.Revision);
                 survey=0;

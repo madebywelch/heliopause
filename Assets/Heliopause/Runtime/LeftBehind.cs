@@ -307,7 +307,7 @@ namespace Heliopause
             if(AimDeck(ray,held)) return;
             if(!Outside || !FreightLanded || !Cases.Floor(ray,out freightSpot)) return;
             (focus,freightSlot,freightAction)=(Use.Freight,held.Slot,FreightAction.SetDown);
-            Prompt+="     E   Set down";
+            Prompt+=held.Own && Cutter.Tripod?.Align(ref freightSpot)==true?"     E   Set under chute":"     E   Set down";
         }
     }
 

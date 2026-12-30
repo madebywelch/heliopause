@@ -118,6 +118,27 @@ namespace Heliopause
             UnityEngine.Object.Destroy(all.gameObject);
         }
 
+        [LookView("kit-chute")]
+        static IEnumerator TripodChute(Vector3 spot,Vector3 light)
+        {
+            yield return Home();
+            Helmet(false);
+            var flat=Daylight();
+            Place(spot-flat*Vector3.forward*9,flat.eulerAngles.y);
+            yield return Frames(60);
+            var hole=Ground(spot);
+            var turn=flat*Quaternion.Euler(0,150,0);
+            using var drill=new GroundDrill(null);
+            drill.Root.SetPositionAndRotation(hole,turn);
+            drill.Pose(1,.64f,35,true,false);
+            var box=FreightCase.Build(null);
+            box.SetPositionAndRotation(Ground(hole+turn*GroundKit.BoxSpot)+Vector3.up*LeftCases.Stoop,turn);
+            FreightCase.Condition(box,.22f,FreightKind.Ore,Matter.Quartz);
+            drill.Drop(game.Tools,Matter.Quartz,drill.Root.InverseTransformPoint(box.position),.67f);
+            yield return Still("kit-chute",hole+flat*new Vector3(1.35f,.95f,-1.7f),hole+turn*new Vector3(0,.48f,.79f),Vector3.up,38);
+            UnityEngine.Object.Destroy(box.gameObject);
+        }
+
         [LookView("kit-drill")]
         static IEnumerator GroundDrillView(Vector3 spot,Vector3 light)
         {

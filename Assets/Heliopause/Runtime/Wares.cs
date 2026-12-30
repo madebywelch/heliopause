@@ -134,7 +134,7 @@ namespace Heliopause
                     }
                     return c.Finish("Cured compost",new[]{finish(0x302016,0,.13f),finish(0x483326,0,.1f)},out used);
                 case Tool.Dung:
-                    return GrazerDung(finish,out used);
+                    return DungForm.Ware(finish,out used);
                 case Tool.Steel:
                     // Three cast bars with a groove to break them at.
                     palette=new[]{finish(0x8b9298,.82f,.55f),finish(0x565d63,.7f,.4f)};
@@ -247,62 +247,6 @@ namespace Heliopause
             Matter.Lithium=>(0xe2dbd6,0xc49fc6,.05f,.75f), Matter.Silver=>(0x8f7f80,0xe6eaec,.92f,.8f), Matter.Chromite=>(0xb4b0a6,0x25282b,.55f,.7f),
             Matter.Meteorite=>(0x57534f,0xb4b7b9,.9f,.7f), _=>(0x77706a,0xb0a89c,.1f,.5f)
         };
-
-        static Mesh GrazerDung(Finish finish,out Material[] used)
-        {
-            used=new[]{finish(0x49301b,0,.1f),finish(0xbb9153,0,.06f)};
-            const int steps=40;
-            var random=new System.Random(317);
-            float Noise() => (float)random.NextDouble()*2-1;
-            var points=new List<Vector3>{new(0,.066f,0)};
-            var soil=new List<int>();
-            var straw=new List<int>();
-            // Carry the same folds down the sides, with smaller clods across the top.
-            for(int ring=1;ring<=8;ring++)
-            {
-                int start=points.Count;
-                for(int i=0;i<steps;i++)
-                {
-                    float a=i*(2*Mathf.PI/steps);
-                    float fold=.13f*Mathf.Sin(3*a)+.09f*Mathf.Cos(7*a)+.055f*Mathf.Sin(11*a);
-                    float r=Mathf.Min(ring,7)*.015f*(1+fold+.055f*Noise());
-                    float y=ring==8?-.005f:.068f-.00105f*ring*ring+.008f*Noise();
-                    points.Add(new Vector3(r*Mathf.Cos(a),y,r*Mathf.Sin(a)));
-                    int b=start+i,c=start+(i+1)%steps;
-                    soil.Add(ring==1?0:b-steps); soil.Add(c); soil.Add(b);
-                    if(ring==1) continue;
-                    soil.Add(b-steps); soil.Add(c-steps); soil.Add(c);
-                }
-            }
-            int baseCentre=points.Count;
-            points.Add(new Vector3(0,-.005f,0));
-            for(int i=0;i<steps;i++)
-            {
-                soil.Add(baseCentre);
-                soil.Add(baseCentre-steps+i);
-                soil.Add(baseCentre-steps+(i+1)%steps);
-            }
-            // Short split blades follow actual surface edges, both ends embedded.
-            for(int i=0;i<36;i++)
-            {
-                int a=1+random.Next(5)*steps+i*17%steps;
-                int b=a+steps;
-                if(i%3==0 && a%steps!=0) b++;
-                if(i%3==1 && a>2*steps && a%steps!=0) b=a+1;
-                var mid=(points[a]+points[b])*.5f+Vector3.up*.0025f;
-                var width=Vector3.Cross(points[b]-points[a],Vector3.up).normalized*(.0018f+.0007f*Noise());
-                int tip=points.Count;
-                points.Add(points[a]); points.Add(mid+width); points.Add(points[b]); points.Add(mid-width);
-                straw.Add(tip); straw.Add(tip+1); straw.Add(tip+2);
-                straw.Add(tip); straw.Add(tip+2); straw.Add(tip+3);
-            }
-            var mesh=new Mesh{name="Grazer dung",subMeshCount=2};
-            mesh.SetVertices(points);
-            mesh.SetTriangles(soil,0);
-            mesh.SetTriangles(straw,1);
-            mesh.RecalculateNormals();
-            return mesh;
-        }
 
         // One lump as it is picked off the face, crusted with what it is worth.
         static Mesh Rock(Matter ore,Finish finish,out Material[] used)

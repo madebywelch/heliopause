@@ -25,12 +25,12 @@ LEVELS = [("Turnstone", .0004, .010, {}, False), ("TurnstoneNear", .002, .03, {}
 GROUND = F.F1                                                                                      # the lower floor is Y 0 in the game
 FLIP = np.array([[1, 0, 0], [0, 0, 1], [0, 1, 0]], "f4")
 INSIDE = ("Workshop", "Lock", "Cab", "Loft", "Toilet", "Stores", "Stair well", "Stair frame", "Bulkhead", "Forward bulkhead", "Lower", "Ceiling", "Sloped", "Inner frames", "Window glass", "Drill room", "Aft bulkhead", "Door rails", "Landing")
-WELL = ("Drum", "Tower foot", "Rack teeth", "Ram tubes", "Arm masts", "Riser", "Well", "Drive hose", "Bay")
+WELL = ("Drum", "Tower foot", "Rack teeth", "Ram tubes", "Arm masts", "Riser", "Well", "Drive hose")
 ROOMS = ("Well", "Lock", "Shop", "Cab", "Toilet")
-SOLID = {n: n for n in ("Crew door", "Hose flap starboard", "Hose flap port", "Tower", "Drive", "Well", "Chute", "Boom", "Bell starboard", "Bell port", "Stair", "Shutter starboard", "Shutter port", "Slats", "Hatch fore", "Hatch aft", "Rail starboard", "Rail port", "Rail aft starboard", "Rail aft port", "Pipe", "String")}
+SOLID = {n: n for n in ("Crew door", "Hose flap starboard", "Hose flap port", "Tower", "Drive", "Well", "Chute", "Boom", "Bell starboard", "Bell port", "Stair", "Slats", "Hatch fore", "Hatch aft", "Rail starboard", "Rail port", "Rail aft starboard", "Rail aft port", "Pipe", "String")}
 SOLID.update({L["name"] + t: L["name"] + (t if t != " screws" else " foot") for L in F.LEGS for t in ("", " foot", " screws")}); SOLID["Boom middle"] = "Boom"; SOLID.update({"Drum starboard": "Hull", "Drum port": "Hull", **{"Lift " + e["name"]: "Hull" for e in F.LIFT}})
 JOINED = dict(SOLID, **{q + n: q + n for q in ("Arm ", "Arm hand ", "Ladder ", "Drum ") for n in ("starboard", "port")}, **{q: q for q in ("Boom middle", "Drill head", "Tank 1 level", "Tank 2 level", "Well hose", "Well hose stowed")}, **{L["name"] + " screws": L["name"] + " screws" for L in F.LEGS}, **{f"Jaw {i}": "Well" for i in (1, 2, 3)}, Thumper="Fore starboard foot")
-LAST = {**{k: k for k in ("Tower", "Well", "Shutter starboard", "Shutter port", "Stair", "Boom", "Hull")}, **{L["name"] + t: L["name"] for L in F.LEGS for t in ("", " foot")}, "Hose flap starboard": "Hull", "Hose flap port": "Hull", "Bell starboard": "Hull", "Bell port": "Hull", "Crew door": "Hull"}
+LAST = {**{k: k for k in ("Tower", "Well", "Stair", "Boom", "Hull")}, **{L["name"] + t: L["name"] for L in F.LEGS for t in ("", " foot")}, "Hose flap starboard": "Hull", "Hose flap port": "Hull", "Bell starboard": "Hull", "Bell port": "Hull", "Crew door": "Hull"}
 
 
 def draw():

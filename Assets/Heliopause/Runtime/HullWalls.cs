@@ -56,7 +56,7 @@ namespace Heliopause
         internal virtual ReadOnlySpan<Bounds> Plates => default;
         internal virtual Bounds[] Dry => Array.Empty<Bounds>();
         internal virtual Bounds[] Roofs => Array.Empty<Bounds>();
-        // Rooms between two bulkheads that are open at the sides, below or above, out to
+        // Rooms between two bulkheads that are open below or above, out to
         // the middle of the plates. Earth can stand in each opening, but not in the room.
         internal virtual Bounds[] Yards => Array.Empty<Bounds>();
         // Whether a solid of the plan stands between a room and the rain.

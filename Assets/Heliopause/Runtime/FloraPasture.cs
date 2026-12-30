@@ -171,6 +171,24 @@ namespace Heliopause
             return true;
         }
 
+        // Does a wild tuft stand in this place, whole and in nobody's mouth? Blades are
+        // drawn for a few metres around the eye only, so one place is grown for the
+        // question, by the same rules. The spare patch behind the layer holds it.
+        Patch probe;
+        internal bool WildTuft(Site site,out float size)
+        {
+            size=0;
+            if(!Foraging || world!=0 || !forest) return false;
+            var layer=layers[3];
+            probe??=new Patch{layer=layer,first=layer.patches.Length*layer.rows*layer.rows};
+            Grow(probe,site.Item1,site.Item2,3,layer,site.Item3);
+            if(probe.count==0 || probe.plants[0].transplanted) return false;
+            SedgePoint(site,out double e,out double n);
+            if(Plot(e,n)>=0) return false;
+            size=probe.plants[0].adultScale;
+            return true;
+        }
+
         bool CanBrowse(int kind,int x,int z,int site)
         {
             if(kind!=3 || world!=0 || sedges.Count==0) return true;

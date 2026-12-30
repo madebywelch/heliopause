@@ -27,13 +27,9 @@ door = lambda X, Y, Z, g=0.0: where(X > 1, rect(Y, Z, o["y"], o["z"], o["hy"] + 
 ports = lambda X, Y, Z: where(X < 0, circ(Y, Z, 4.98, 2.42, .26))
 belly = lambda X, Y, Z: where(Z < 1.5, rect(X, Y, 0, F.YW, F.POOL["half"], F.POOL["half"], .06))
 hatch = lambda X, Y, Z: where(Z > 2.7, rect(X, Y, 0, sum(F.HATCH["y"]) / 2, F.HATCH["x"], (F.HATCH["y"][1] - F.HATCH["y"][0]) / 2, .10))
-def notch(X, Y, Z):
-    """The open side: you look at the drill, and through the ship. Below, its edges swing out into the belly, so the hull stands over the well like a bridge."""
-    N = F.NOTCH; y = np.asarray(Y) - F.YW; k = np.clip((N["sweep"] - np.asarray(Z)) / .80, 0, 1); y = y - np.sign(y) * np.minimum(np.abs(y), N["flare"] * k * k * (3 - 2 * k))
-    return lo(rect(y, Z, 0, N["top"] - 1.6, N["half"], 1.6, .22), np.abs(X) - N["x"])
 q_ = F.LOCKER
 locker = lambda X, Y, Z, g=0.0: lo(rect(Y, Z, q_["y"], q_["z"], q_["hy"] + g, q_["hz"] + g, .10), np.abs(X) - 1.6)
-OPEN = (door, ports, belly, hatch, notch, locker)
+OPEN = (door, ports, belly, hatch, locker)
 chin = lambda X, Y, Z, g=0.0: where(Y > 10.7, rect(X, Z, 0, 2.655, .56 + g, .150 + g, .07))                                      # window at the pilot's feet
 side = lambda X, Y, Z, g=0.0: where(np.abs(X) > 1.2, hi(rect(Y, Z, 8.28, 4.12, .50 + g, .36 + g, .15), rect(Y, Z, 5.75, 4.22, .46 + g, .22 + g, .12)))
 rear = lambda X, Y, Z, g=0.0: where(Y < 4.8, rect(X, Z, 0, 4.14, .80 + g, .56 + g, .12))
@@ -57,12 +53,13 @@ def skins():
         for q in W.strakes(ring, hull, HULL_SEAMS):
             q.emit("hull", "Hull", "Hull plate"); q.rim(.022, "dark2", "Hull", "Plate edge", plate_joint)
     W.lap(hull, (8.95, 6.86, -3.92, -6.45, -8.7), HULL_SEAMS, lambda *p: -(house.inside(*p) + .055), "hull")
+    W.lap(hull, (1.30,), HULL_SEAMS, lambda X, Y, Z: lo(3.28 - Z, np.abs(X) - 1.0), "hull")            # on the sides only: the deck and the rails of the belly doors lie flat on it
     back = hull.surf(.018)
     for fn in OPEN: back.cut(lambda *p, fn=fn: -(fn(*p) + .02))
     back.cut(lambda *p: -(house.inside(*p) + .012)); back.emit("black", "Hull", "Hull backing")
     # Of the reveals of crew door and portholes the inner part belongs to the room
     def of(p, r): m = [np.array([(p[k] + r[k]) / 2]) for k in range(3)]; return int(np.argmin([abs(float(fn(*m)[0])) for fn in OPEN])) if house.inside(*m)[0] < -.03 else -1
-    h.rim(F.SKIN + .03, "dark2", "Hull", "Hull return", lambda p, r: of(p, r) in (2, 4, 5), fns=OPEN)
+    h.rim(F.SKIN + .03, "dark2", "Hull", "Hull return", lambda p, r: of(p, r) in (2, 4), fns=OPEN)
     for front, d in ((False, .075), (True, .045)): h.rim(d, "dark2", "Hull", "Hull return", lambda p, r: of(p, r) == 3 and (p[1] > 4.12) == front, fns=OPEN)      # over the lock the ceiling lies right below
     slant = lambda P: np.where(P[:, 2:] > 2, .80, .62)              # at its foot the reveal has the longer way to the lining, at its head the ceiling is near
     # The lock liner meets the exterior trim ahead of the leaf, which
@@ -78,18 +75,14 @@ def skins():
     for L in rings[1]: b.trim(L, .07, .030, "dark2")
     for L in rings[2]: b.trim(L, .06, .020, "orange2")
     for L in rings[3]: b.band(L, hatch, -.045, .045, -.02, .055, "orange2", .013, keep=lambda P: P[:, 1] < 4.13)     # none beside the slope before the loft
-    for P, N, closed in rings[4]:                   # frame on the hull side, none along the floor
-        keep = P[:, 2] > 1.262; i = int(np.argmin(keep)) if not keep.all() else 0; P, N, keep = np.roll(P, -i, 0), np.roll(N, -i, 0), np.roll(keep, -i, 0); P, N = P[keep], N[keep]; d = np.r_[0, np.cumsum(np.linalg.norm(np.diff(P, axis=0), axis=1))]; u = np.linspace(0, d[-1], 120)
-        Q = np.stack([np.interp(u, d, P[:, k]) for k in range(3)], 1); M = np.stack([np.interp(u, d, N[:, k]) for k in range(3)], 1); T = np.gradient(Q, axis=0); T /= np.linalg.norm(T, axis=1, keepdims=True); B = np.cross(T, M); B /= np.linalg.norm(B, axis=1, keepdims=True); w, h = .10, .030
-        b.loft([[V(q + e * x + m * y) for x, y in ((-w / 2, -.03), (w / 2, -.03), (w / 2, h - .01), (w / 2 - .01, h), (-w / 2 + .01, h), (-w / 2, h - .01))] for q, e, m in zip(Q, B, M)], "orange2")
-    for L in rings[5]: b.trim(L, .05, .018, "dark2")
+    for L in rings[4]: b.trim(L, .05, .018, "dark2")
     # Lid of the hose locker: the piece the hole left, hinged at the top, a small roof when it is open
     lid = piece(hull, F.LOCKER["y"] - F.LOCKER["hy"] - .05, F.LOCKER["y"] + F.LOCKER["hy"] + .05)
     for n, s in (("starboard", 1), ("port", -1)):
         d = lid.surf(.004); d.cut(lambda *q, s=s: lo(locker(*q, -.032), q[0] * s)); d.emit("hull", "Hose flap " + n, "Flap skin"); d.rim(.04, "dark2", "Hose flap " + n, "Flap edge"); i = d.copy(); i.P -= i.N * .04; i.emit("liner", "Hose flap " + n, "Flap inside", True)
         # Bed the seal into the curved sill on the hull side. The lip under
         # the moving flap and the hinge clearance stay at the same depth.
-        for L in rings[5]:
+        for L in rings[4]:
             if L[0][:, 0].mean() * s > 0: t.band(L, locker, -.040, .078, -.064, -.0465, "rubber")
         e = Bit("Flap fittings", .004, 2, "Hose flap " + n); yy = F.LOCKER["y"]
         W.flap_hinges(b, e, kit_bolts, s * hull.half(yy, 2.102), s, yy - F.LOCKER["hy"], yy + F.LOCKER["hy"], F.LOCKER["z"] + F.LOCKER["hz"] - .018)
@@ -706,7 +699,7 @@ def well():
         P = [(s * (h - .08), q, 1.56), (s * .50, q, 1.56), (s * .40, 1.82, 1.56), (s * .15, 2.165, 1.33)]         # in through the open aft side: the lowered tower passes it
         for a, c_ in zip(P, P[1:]): b.beam(a, c_, .065, .10, "orange2")
     Bit("Well hose", 0, 1, "Well hose").tube([(0, y + .27, .74), (.05, y + .38, .76), (.32, y + .48, .98), (.60, y + .42, 1.44), (.80, y + .27, 1.72), (.96, y + .05, 1.77), (GLASS.x, GLASS.y + .05, 1.68), (GLASS.x, GLASS.y, 1.55)], .058, "rubber", 18, 10)
-    # The riser: glass at eye height, seen from the ground through the open side and from the drill seat
+    # The riser: glass at eye height, seen from the driller's stand and from the drill seat
     f, r = Bit("Riser", .004, 1), Bit("Riser flow", 0); x, y_ = GLASS.x, GLASS.y; f.box((x, y_, F.FP + .02), (.26, .26, .04), "dark2"); f.lathe((x, y_, F.FP + .04), Z, [(.02, 0), (.085, 0), (.085, .16), (.06, .19), (.06, .34), (.02, .34)], "orange2", 32)
     sight(f, r, (x, y_, 1.80), (x, y_, 2.92)); f.tube([(x, y_, 2.94), (x, y_, 3.10), (x + .10, y_ - .06, 3.22), (1.29, y_ - .20, 3.25), (1.37, y_ - .36, 3.25), (1.37, .16, 3.25)], .058, "bright", 16, 0)
     for q in (.7, 1.55): f.box((1.37, q, 3.31), (.05, .05, .05), "dark2"); f.ring((1.37, q, 3.25), Y, .056, .074, -.03, .03, "dark2", 24)
@@ -736,23 +729,6 @@ def belly_doors():
         b = Bit(n, .010, 2, n); b.box((0, y + s * (h / 2 + .015), z - .025), (2 * h + .14, h + .025, .04), "dark2")
         for q in (-.45, 0, .45): b.box((q, y + s * (h / 2 + .015), z - .052), (.06, h - .10, .024), "orange2")
     for s in (1, -1): x = s * (h + .125); f.box((x, y, z + .008), (.05, 3.18, .05), "bright"); f.box((x + s * .018, y, z - .025), (.02, 3.18, .08), "dark2"); f.box((x - s * .012, y, z - .062), (.055, 3.18, .014), "dark2")
-
-
-def bay():
-    """The open sides: roller shutters, a rail, and a gap on the port side where extra pipe comes in."""
-    S = F.SHUTTER; (y0, y1), (z0, z1), x = S["y"], S["z"], S["x"]; f, c = Bit("Bay fittings", .006, 2), Bit("Bay rails", .003, 1); n = 24 if kit.SLACK[0] < .01 else 1
-    for nm, s in (("starboard", 1), ("port", -1)):
-        q = Bit("Shutter " + nm, .003, 1, "Shutter " + nm)
-        for i in range(n): q.box((s * x, (y0 + y1) / 2, z1 - (z1 - z0) * (i + .5) / n), (.020, y1 - y0, (z1 - z0) / n - .005), "bright")
-        q.box((s * (x - .0105), (y0 + y1) / 2, (z0 + z1) / 2), (.004, y1 - y0 - .01, z1 - z0 - .01), "rubber"); q.box((s * x, (y0 + y1) / 2, z0 + .016), (.034, y1 - y0, .048), "orange2")
-        if n > 1: W.shutter_back(q, s * (x - .0125), -s, y0, y1, z0 + .045, z1, n)
-        f.box((s * (x - .045), (y0 + y1) / 2, 3.185), (.02, y1 - y0 + .10, .23), "orange2"); f.box((s * (x + .045), (y0 + y1) / 2, 3.185), (.02, y1 - y0 + .10, .23), "dark2"); f.box((s * x, (y0 + y1) / 2, 3.308), (.11, y1 - y0 + .10, .02), "dark2")
-        for y, e in ((y0 - .020, -1), (y1 + .020, 1)): f.box((s * x, y, (F.FP + 3.30) / 2), (.07, .030, 3.30 - F.FP), "dark2"); f.box((s * (x + .032), y + e * .20, F.FP + .30), (.03, .40, .60), "liner2")
-        X_ = s * 1.902
-        for a, b in (((1.52, 3.18),) if s > 0 else ((1.52, 2.07), (2.63, 3.18))):
-            c.tube([(X_, a, F.FP), (X_, a, F.FP + 1.0), (X_, b, F.FP + 1.0), (X_, b, F.FP)], .019, "bright", 12, 0); c.tube([(X_, a, F.FP + .52), (X_, b, F.FP + .52)], .013, "bright", 10, 0)
-        if s < 0:
-            for y in (2.18, 2.52): c.cyl((X_ + .15, y, F.FP), (X_ + .15, y, F.FP + .10), .045, "bright", 20)                   # rollers for the extra pipe
 
 
 def lockers():
@@ -818,4 +794,4 @@ def stair():
 
 def all_of():
     """Everything outside. The drums hold no pipe, the hole has none, and the hose of the drive is missing: the game draws those as the work goes on."""
-    skins(); deck(); stern(); legs(); engines(); tanks(); separator(); pumps(); tower(); drive(); drums(0); arms(); well(); stowed_hose(); chute(); belly_doors(); bay(); lockers(); ladder(); stair()
+    skins(); deck(); stern(); legs(); engines(); tanks(); separator(); pumps(); tower(); drive(); drums(0); arms(); well(); stowed_hose(); chute(); belly_doors(); lockers(); ladder(); stair()

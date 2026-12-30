@@ -166,7 +166,6 @@ namespace Heliopause
             // The foot screws hold before the seal comes down. Only then
             // can the chute clear, the hose seat and the drill descend.
             rig["screws"]=1-Share(clock,0,5);
-            rig["shutters"]=1-Share(clock,5,5);
             rig["slats"]=1-Share(clock,5,4);
             rig["tower"]=Share(clock,10,7);
             rig["belly doors"]=Share(clock,17,3);

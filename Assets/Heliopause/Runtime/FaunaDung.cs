@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using UnityEngine;
+using UnityEngine.Rendering;
 using static Heliopause.OceanWorld;
 using Tool=Heliopause.Inventory.Tool;
 
@@ -14,6 +15,7 @@ namespace Heliopause
         public double east,north;
         public int units;
         public float dry,rain;
+        public bool pellets; // Of a Stonepip. Older saves know only pats
 
         internal bool Valid => id!=0 && Place.Valid(0,east,north) && units is >0 and <=100 &&
             dry is >=0 and <=1 && rain is >=0 and <1;
@@ -29,7 +31,8 @@ namespace Heliopause
         internal static float Eaten(int species,float seconds) => seconds*(species switch
         {
             FaunaKinds.Reedhart=>96, FaunaKinds.Frostback=>167,
-            FaunaKinds.Ledgehorn=>50, FaunaKinds.Ferndiver=>16, _=>0
+            FaunaKinds.Ledgehorn=>50, FaunaKinds.Ferndiver=>16,
+            FaunaKinds.Stonepip=>2, _=>0
         })*(1000f/(24*360));
 
         // A quarter passes undigested. Only half of that reaches a bed.
@@ -66,6 +69,16 @@ namespace Heliopause
             return -1;
         }
 
+        // False where there is no room for more. Then whoever ate keeps it.
+        internal bool LeaveDung(DungPat pat)
+        {
+            if(Dung.Count>=DungPat.Capacity) return false;
+            pat.id=BitConverter.ToInt64(Guid.NewGuid().ToByteArray(),0);
+            if(Crew?.Get<CrewDung>() is {} net) net.Drop(pat);
+            else Dung.Add(pat);
+            return true;
+        }
+
         bool AimDung(RaycastHit hit)
         {
             if(Dung.Count==0 || World!=0 || !Outside || Pack.Held!=Tool.None || Pack.Open || Home?.Carried!=null ||
@@ -83,7 +96,7 @@ namespace Heliopause
             if(aimedPat.id==0) return false;
             patHit=hit;
             Prompt=Pack.Store.Fits(Tool.Dung)<aimedPat.units?"Pack full":
-                $"E   Pick up {(aimedPat.dry>.7f?"dry":"fresh")} dung   /   {aimedPat.units*DungPat.Grams} g";
+                $"E   Pick up {(aimedPat.dry>.7f?"dry":"fresh")} {(aimedPat.pellets?"pellets":"dung")}   /   {aimedPat.units*DungPat.Grams} g";
             return true;
         }
 
@@ -126,9 +139,37 @@ namespace Heliopause
             a.forageGrams%=8*DungPat.Grams;
             var bed=new Place(0,p.East-p.Direction.x*p.Scale*.7,p.North-p.Direction.y*p.Scale*.7,0);
             if(!TryFloor(bed.East,bed.North,out float y) || Depth(bed.East,bed.North,y)>=0) return;
-            var pat=new DungPat{id=BitConverter.ToInt64(Guid.NewGuid().ToByteArray(),0),east=bed.East,north=bed.North,units=units};
-            if(game.Crew?.Get<CrewDung>() is {} net) net.Drop(pat);
-            else if(game.Dung.Count<DungPat.Capacity) game.Dung.Add(pat);
+            game.LeaveDung(new DungPat{east=bed.East,north=bed.North,units=units});
+        }
+
+        internal bool WildTuft((int,int,int) site,out float size)
+        {
+            size=0;
+            return flora && flora.WildTuft(site,out size);
+        }
+
+        // A handful of droppings in a loose heap, 10 g of them dry.
+        static Mesh pellets;
+        static Mesh Pellets()
+        {
+            if(pellets) return pellets;
+            var points=new List<Vector3>();
+            var normals=new List<Vector3>();
+            var faces=new List<int>();
+            var random=new System.Random(5);
+            float Any(float low,float high) => Mathf.Lerp(low,high,(float)random.NextDouble());
+            for(int i=0;i<26;i++)
+            {
+                bool top=i>=17;
+                float turn=i*2.4f,out_=top?Any(0,.034f):.012f+.066f*Mathf.Sqrt(i/17f)*Any(.75f,1.2f);
+                Rubble.Lump(points,normals,faces,new Vector3(out_*Mathf.Sin(turn),top?.034f-.2f*out_:.015f,out_*Mathf.Cos(turn)),
+                    Quaternion.Euler(Any(-14,14),Any(0,360),0),new Vector3(.0105f,.0095f,.0165f)*Any(.85f,1.15f),0,i);
+            }
+            pellets=new Mesh{name="Stonepip pellets",hideFlags=HideFlags.HideAndDontSave};
+            pellets.SetVertices(points);
+            pellets.SetNormals(normals);
+            pellets.SetTriangles(faces,0);
+            return pellets;
         }
 
         float patTime;
@@ -163,15 +204,90 @@ namespace Heliopause
                 var normal=Vector3.up;
                 if(TryFloor(pat.east+.1,z,out float right) && TryFloor(pat.east,z+.1,out float front))
                     normal=new Vector3(y-right,.1f,y-front).normalized;
-                float size=Mathf.Pow(pat.units/8f,1f/3)*(1-.35f*pat.rain);
+                float size=Mathf.Pow(pat.units/(pat.pellets?2f:8f),1f/3);
+                // The sun takes a little of its height. Rain takes it down to a stain of fibre.
                 var pose=Matrix4x4.TRS(inverse*Relative(pat.east,z,y),inverse*Quaternion.FromToRotation(Vector3.up,normal)*
-                    Quaternion.Euler(0,pat.id%360,0),new Vector3(1,1-.23f*pat.dry,.86f)*size);
-                var (mesh,finish)=game.Tools.Real(Inventory.Tool.Dung);
-                patFinish.SetColor("_BaseColor",Color.Lerp(new Color32(55,36,21,255),new Color32(145,110,69,255),pat.dry));
-                patFinish.SetFloat("_Smoothness",.11f-.09f*pat.dry);
-                Graphics.RenderMesh(new RenderParams(finish[0]){layer=Sightlines.Landscape,matProps=patFinish},mesh,0,pose);
-                Graphics.RenderMesh(new RenderParams(finish[1]){layer=Sightlines.Landscape},mesh,1,pose);
+                    Quaternion.Euler(0,pat.id%360,0),new Vector3(1-.1f*pat.rain,(1-.12f*pat.dry)*(1-.6f*pat.rain),1-.1f*pat.rain)*size);
+                var finish=game.Tools.Real(Inventory.Tool.Dung).finish;
+                patFinish.SetVector("_State",new Vector4(pat.dry,pat.rain,game.weather.LocalAir.Rain,pat.pellets?0:1));
+                bool near=d<DungForm.Near*DungForm.Near*size*size;
+                var body=new RenderParams(finish[0]){layer=Sightlines.Landscape,matProps=patFinish,receiveShadows=true,
+                    shadowCastingMode=near?ShadowCastingMode.On:ShadowCastingMode.Off};
+                var mesh=pat.pellets?Pellets():DungForm.Heap((int)((ulong)pat.id/360%DungForm.Shapes),near);
+                if(!mesh) continue;
+                Graphics.RenderMesh(body,mesh,0,pose);
+                if(pat.pellets || !near) continue;
+                body.material=finish[1];
+                Graphics.RenderMesh(body,mesh,1,pose);
             }
+        }
+    }
+
+    // Stonepips dig for the roots that sedge has laid by. What a burrow has eaten
+    // comes back as pellets at one of its mouths, an eighth of it by weight.
+    internal sealed partial class ColonyField
+    {
+        // Dry grams that a full tuft can spare. They grow again within a round.
+        // The crown, the shoots and whatever somebody planted are left alone.
+        const float BiteSeconds=7.3f,SpareRoots=8,RootReach=.55f;
+        const int LeastPellets=2,MostPellets=4;
+        readonly Dictionary<(int,int,int),(float grams,double when)> dug=new();
+        readonly List<(int,int,int)> healed=new();
+
+        static float Missing((float grams,double when) hole,double now) =>
+            Mathf.Max(0,hole.grams-(float)(Math.Max(0,now-hole.when)*(SpareRoots/LifeClock.RoundSeconds)));
+
+        // Everybody sees the same town. In a crew one of them keeps its books.
+        bool Books => World==0 && game.Crew?.Get<CrewDung>() is not {Local:false};
+
+        // It comes up on its haunches with what it has found, if there was anything.
+        void Dig(Town t,in Pip p,double now)
+        {
+            if(!Books) return;
+            float eaten=PullRoots(t.east+p.at.x,t.north+p.at.y,DungPat.Eaten(FaunaKinds.Stonepip,BiteSeconds),now);
+            t.gut[p.burrow]=Mathf.Min(8*DungPat.Grams*MostPellets,t.gut[p.burrow]+eaten);
+        }
+
+        internal float PullRoots(double e,double n,float wanted,double now)
+        {
+            const int rows=FloraField.GrassRows;
+            const double spacing=FloraField.GrassSide/(double)rows;
+            int col=(int)Math.Floor(e/spacing),row=(int)Math.Floor(n/spacing);
+            float got=0;
+            for(int j=row-2;j<=row+2;j++)
+            for(int i=col-2;i<=col+2 && got<wanted;i++)
+            {
+                int x=(int)Math.Floor(i/(double)rows),z=(int)Math.Floor(j/(double)rows);
+                var site=(x,z,i-x*rows+(j-z*rows)*rows);
+                FloraField.SedgePoint(site,out double re,out double rn);
+                if((re-e)*(re-e)+(rn-n)*(rn-n)>RootReach*RootReach || !field.WildTuft(site,out float size)) continue;
+                float gone=dug.TryGetValue(site,out var hole)?Missing(hole,now):0;
+                float bite=Mathf.Min(wanted-got,SpareRoots*size-gone);
+                if(bite<=0) continue;
+                got+=bite;
+                dug[site]=(gone+bite,now);
+            }
+            return got;
+        }
+
+        // One mouth of each burrow is the place for it. As long as the last heap
+        // lies there, no second one is made.
+        void Relieve(Town t,in Pip p,double now)
+        {
+            int door=Door(t,p.burrow,0),units=DungPat.Portion(t.gut[p.burrow]);
+            if(units<LeastPellets || t.lost[door] || p.at!=t.hole[door] || !Books) return;
+            for(uint trial=0;trial<6;trial++)
+            {
+                var at=t.hole[door]+Bearing(Tau*Roll(t.key,350+(uint)p.burrow,trial))*.62f;
+                double e=t.east+at.x,n=t.north+at.y;
+                if(!Dry(e,n,out _,out _)) continue;
+                foreach(var pat in game.Dung) if(pat.Distance(e,n)<.3*.3) return;
+                if(game.LeaveDung(new DungPat{east=e,north=n,units=units,pellets=true})) t.gut[p.burrow]-=units*8*DungPat.Grams;
+                break;
+            }
+            foreach(var (site,hole) in dug) if(Missing(hole,now)<=0) healed.Add(site);
+            foreach(var site in healed) dug.Remove(site);
+            healed.Clear();
         }
     }
 }

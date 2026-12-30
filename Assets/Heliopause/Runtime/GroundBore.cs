@@ -18,6 +18,7 @@ namespace Heliopause
         readonly float face;
         internal int Rods { get; private set; }
         internal int Depth { get; private set; }
+        internal Matter Delivered { get; private set; }
         internal Matter Contact { get; private set; }
         internal string Trouble { get; private set; }
         internal float Feed { get; private set; }
@@ -62,6 +63,7 @@ namespace Heliopause
                 if(discharge+WellState.Step>=Stuff.LumpKg)
                 {
                     if(box.Take(Stuff.Lump(ore,(float)grade))==0) return State.Box;
+                    Delivered=ore;
                     sample.volume-=face;
                     sample.assay=sample.volume*grade;
                     discharge=0;

@@ -24,7 +24,6 @@ namespace Heliopause
             const float Rise=.92f;
             readonly Dictionary<(int frame,int side,int cell),Plate> plates=new();
             internal readonly List<Plate> open=new();
-            internal readonly HullWound[] holes;
             readonly HullWound[] breaks;
             readonly HullWalls walls;
 
@@ -63,7 +62,6 @@ namespace Heliopause
             internal Tears(HullPlating hull,HullWound[] wounds)
             {
                 walls=hull.walls;
-                holes=Array.FindAll(wounds,w=>w.torn && !w.mended);
                 breaks=Array.FindAll(wounds,w=>w.kind==HullWound.Kind.Frame && !w.mended);
                 var violent=Array.FindAll(wounds,w=>w.kind==HullWound.Kind.Blow && w.speed>=12 || w.kind==HullWound.Kind.Frame);
                 if(violent.Length==0) return;
@@ -104,6 +102,14 @@ namespace Heliopause
                 // The order of a dictionary is not a fact that crews share.
                 whole.Sort((a,b)=>a.key.CompareTo(b.key));
                 foreach(var w in violent) Pull(w,whole);
+                // Where a blow went through, the plate stays, or there is no hole to see.
+                foreach(var w in wounds)
+                {
+                    if(!w.torn || w.mended) continue;
+                    foreach(var (_,plate) in whole)
+                        if(w.point.z>plate.zA && w.point.z<plate.zB && plate.Across(w.point)>plate.uA && plate.Across(w.point)<plate.uB &&
+                            Vector3.Dot(plate.normal,w.inward)<-.2f && (plate.centre-w.point).sqrMagnitude<2.2f) (plate.gone,plate.angle)=(false,0);
+                }
                 // A plate that lost what it hangs from is gone as well.
                 for(bool fell=true;fell;)
                 {
@@ -176,18 +182,10 @@ namespace Heliopause
                 return null;
             }
 
-            // Ragged opening of a puncture, in the plane of the blow.
+            // Open along the crease of a broken frame.
             internal bool Pierced(Vector3 p)
             {
                 foreach(var w in breaks) if(w.Near(p) && w.Parted(p,walls)) return true;
-                foreach(var w in holes)
-                {
-                    var d=p-w.point;
-                    float along=Vector3.Dot(d,w.inward);
-                    if(Mathf.Abs(along)>.45f) continue;
-                    float size=.15f+.16f*w.wreck;
-                    if((d-w.inward*along).magnitude<size*(1+.42f*HullWound.Fold(p*3.1f,w.seed))) return true;
-                }
                 return false;
             }
 

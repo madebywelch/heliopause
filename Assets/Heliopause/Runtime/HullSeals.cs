@@ -225,8 +225,10 @@ namespace Heliopause
         void Loosen(in StrikeRecord hit)
         {
             if(guestHull || !game || game.Foam==null || hit.Speed<5 || hit.Slap) return;
+            bool torn=false;
             while(game.Foam.Rip(hit.Point,.45f+1.3f*HullWound.Wreck(hit.Speed),out var seal))
             {
+                torn|=!seal.Hole.Hatch && seal.Hole.Pane==Pane.None;
                 for(int i=0;i<strikes.Count;i++)
                 {
                     var old=strikes[i];
@@ -236,6 +238,8 @@ namespace Heliopause
                 }
                 Breach(seal.Hole);
             }
+            // The metal under old foam was whole again. Now the hole shows as well.
+            if(torn) Restitch();
         }
 
         // The foam in the seal of a door is torn when the door opens.

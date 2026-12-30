@@ -51,14 +51,10 @@ def hull():
     side = lambda n, a, b, s, z0, z1, x=2.51: box(n, *(sorted((s * x, s * 2.64))), a, b, z0, z1)
     low = foot(H, 5)
     side("Side", 4.10, dy[0], 1, low, 3.42); side("Side", dy[1], 7.0, 1, low, 3.42); side("Side", dy[0], dy[1], 1, low, F1 + .012); side("Side", dy[0], dy[1], 1, o["z"] + o["hz"], 3.42); side("Side", 4.10, 7.0, -1, low, 3.42)
-    # Drill room: closed fore and aft of the opening in each side
-    n = F.NOTCH; ya, yb = F.YW - n["half"], F.YW + n["half"]
+    # Drill room: closed sides, and the edge of the belly where it hangs lower, fore and aft of the well
     for s, t in ((1, "starboard"), (-1, "port")):
-        side("Well side " + t, .12, ya, s, 1.93, 3.42); side("Well side " + t, yb, 4.10, s, 1.93, 3.42); [(side("Well side " + t, .12, ya - e, s, *z), side("Well side " + t, yb + e, 4.10, s, *z)) for e, z in ((.30, (1.23, 1.55)), (.10, (1.53, 1.95)))]; side("Well lintel " + t, ya, yb, s, n["top"], 3.42, 1.95)
-        x = sorted((s * 1.95, s * 2.55)); box("Well cheek " + t, *x, .12, ya - .42, 1.05, F1 + .03); box("Well cheek " + t, *x, yb + .42, 4.10, 1.05, F1 + .03)
-        q = sorted((s * 1.88, s * 1.925)); box("Bay rail " + t, *q, 1.50, 3.20, FP, FP + 1.02) if s > 0 else [box("Bay rail port", *q, *y, FP, FP + 1.02, use=u) for y, u in (((1.50, 2.09), "solid"), ((2.61, 3.20), "solid"), ((2.09, 2.61), "guard"))]
-        for y in (F.SHUTTER["y"][0] - .22, F.SHUTTER["y"][1] + .22): box("Bay panel " + t, *sorted((s * 1.875, s * 1.915)), y - .20, y + .20, FP, FP + .60)
-        box("Shutter " + t, *sorted((s * (F.SHUTTER["x"] - .02), s * (F.SHUTTER["x"] + .02))), *F.SHUTTER["y"], *F.SHUTTER["z"], body="Shutter " + t)
+        side("Well side " + t, .12, 4.10, s, 1.23, 3.42)
+        for a, b in ((.12, 1.08), (3.62, 4.10)): box("Well cheek " + t, *sorted((s * 1.95, s * 2.55)), a, b, 1.05, F1 + .03)
     # Aft hull is full, but for the hose locker in each side
     K = F.LOCKER; y0, y1, z0, z1 = K["y"] - K["hy"], K["y"] + K["hy"], K["z"] - K["hz"], K["z"] + K["hz"]
     box("Core", -K["back"], K["back"], y0 - .03, .12, .95, 2.98); both("Locker sill", K["back"], 2.63, y0, y1, 1.0, z0); both("Locker head", K["back"], 2.62, y0, y1, z1, 2.9); both("Locker cheek", K["back"], 2.64, y1, .12, 1.02, 3.2)
@@ -75,8 +71,8 @@ def hull():
 
 
 def floors():
-    p = F.POOL["half"]; w = F.NOTCH["x"]
-    for x, a, b in ((2.45, .12, 1.10), (w, 1.10, F.YW - p), (w, F.YW + p, F.LANDING["y"][0])): box("Drill room floor", -x, x, a, b, 1.26, FP, "floor", room="Well")          # the opening in each side is wider at its foot
+    p = F.POOL["half"]; w = 2.45
+    for a, b in ((.12, F.YW - p), (F.YW + p, F.LANDING["y"][0])): box("Drill room floor", -w, w, a, b, 1.26, FP, "floor", room="Well")
     g = F.LANDING; (x0, x1), y = g["x"], g["y"][0]; box("Drill room floor", -2.45, x0, y, 4.14, 1.26, FP, "floor", room="Well"); box("Drill room floor", x1, 2.45, y, 4.14, 1.26, FP, "floor", room="Well"); box("Drill room floor before the door", x0 - .02, x1 + .02, y - .02, 4.182, 1.10, g["z"], "floor", room="Well")
     both("Drill room side floor", p, w, F.YW - p, F.YW + p, 1.26, FP, use="floor", room="Well")
     box("Lower floor", -2.45, 2.52, 4.14, 7.0, 1.06, F1, "floor"); box("Crew door sill", 2.40, 2.66, 4.56, 5.54, 1.06, F1 + .012, "floor")

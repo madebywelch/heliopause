@@ -114,6 +114,9 @@ namespace Heliopause
         readonly List<MeshRenderer> weathered=new();
         readonly List<HullWound> wounds=new();
         HullWound[] shown=Array.Empty<HullWound>();
+        readonly List<HullDamage.Opening> gaskets=new();
+        int pierced;
+        HullPuncture[] holes=Array.Empty<HullPuncture>();
         readonly Dictionary<Material,Material> crumpled=new();
         readonly HullWalls walls;
         readonly Transform root;
@@ -127,7 +130,7 @@ namespace Heliopause
         Expedition game;
         float erosion;
         HullDamage.ScourRecord scoured;
-        Material primer,dark,brace,girder,cavity,strap;
+        Material primer,dark,brace,girder,cavity,strap,batting;
         Sheet loose,trim;
         internal readonly List<Vector3> hungOutside=new(),hungInside=new();
         readonly KestrelModel cabin;
@@ -277,7 +280,7 @@ namespace Heliopause
             if(!faced && !Nearest(point,.36f+1.02f*HullWound.Dent(speed),out contact))
             {
                 // The bare frame under the hold took it. The deck above still feels it.
-                if(!hit.Slap && blunt.Count<Limit) { blunt.Add(HullWound.Blow(point,inward,Vector3.zero,speed,0,false,hit.Patched)); bays?.Set(Felt()); }
+                if(!hit.Slap && blunt.Count<Limit) { blunt.Add(HullWound.Blow(point,inward,Vector3.zero,speed,0,false,hit.Patched)); Changed(); }
                 return false;
             }
             if(rupture && Trace(point-inward*.42f,inward,.84f,true,out var shell) &&
@@ -367,7 +370,26 @@ namespace Heliopause
         {
             dirty=true;
             shown=wounds.ToArray();
-            bays?.Set(Felt());
+            var felt=Felt();
+            holes=HullPuncture.Of(felt,gaskets,walls);
+            bays?.Set(felt,holes);
+        }
+
+        // Doors leak at the rim without a blow on any plate.
+        internal void Gaskets(IReadOnlyList<HullDamage.Opening> leaks)
+        {
+            int count=0;
+            bool same=true;
+            for(int i=0;i<leaks.Count;i++)
+            {
+                if(!leaks[i].Hatch) continue;
+                same&=count<gaskets.Count && gaskets[count].Point==leaks[i].Point;
+                count++;
+            }
+            if(same && count==gaskets.Count) return;
+            gaskets.Clear();
+            foreach(var hole in leaks) if(hole.Hatch) gaskets.Add(hole);
+            Changed();
         }
 
         internal Vector3 Displacement(Vector3 p) => wounds.Count==0 ? Vector3.zero : HullWound.Move(p,shown,walls,out _);
@@ -387,6 +409,7 @@ namespace Heliopause
             int hash=0;
             foreach(var w in wounds)
                 if(w.Near(sheet.reach) && Yields(sheet,w)) hash=HashCode.Combine(hash,w.point,w.inward,w.speed,w.way,w.torn,w.mended,w.kind);
+            foreach(var hole in holes) if(hole.Gasket && hole.Near(sheet.reach)) hash=HashCode.Combine(hash,hole.State);
             return hash;
         }
 
@@ -437,13 +460,18 @@ namespace Heliopause
                 states.Add(state);
             }
             var injuries=shown;
+            var through=holes;
+            int cut=0;
+            foreach(var hole in through) cut=HashCode.Combine(cut,hole.State);
+            bool other=cut!=pierced;
+            pierced=cut;
             int torn=0;
             if(cabin) foreach(var w in injuries) if(Inside.Reached(w)) torn=HashCode.Combine(torn,w.point,w.kind,w.mended,w.speed);
             if(torn==0) Drop(ref trim);
             bool open=torn!=0 && torn!=trimmed;
             trimmed=torn;
-            if(wounds.Count==0) { Drop(ref loose); return; }
-            if(jobs.Count==0 && !open) return;
+            if(wounds.Count==0 && through.Length==0) { Drop(ref loose); return; }
+            if(jobs.Count==0 && !open && !other) return;
             // Linings are read only once the cabin is damaged, near its wounds.
             if(open && linings==null)
             {
@@ -478,19 +506,76 @@ namespace Heliopause
                 });
                 var plan=new Tears(this,injuries);
                 var cuts=new Cut[jobs.Count];
-                Parallel.For(0,jobs.Count,Share,i=>cuts[i]=new Forge(jobs[i],injuries,plan,walls).Build(states[i]));
+                var wool=new HullPuncture.Sleeve[jobs.Count];
+                Parallel.For(0,jobs.Count,Share,i=>
+                {
+                    var own=new HullPuncture.Sleeve();
+                    cuts[i]=new Forge(jobs[i],injuries,plan,walls).Build(states[i],through,own);
+                    wool[i]=own;
+                });
                 Array.Sort(cuts,(a,b)=>b.sheet.shell.CompareTo(a.sheet.shell));
                 var list=new List<Cut>(cuts);
-                list.Add(new Fittings(this,injuries,plan).Build());
+                var extra=new Fittings(this,injuries,plan).Build();
+                Pierce(extra.vertices,extra.faces,through,extra.bounds,0,null);
+                foreach(var own in wool) Line(extra,own);
+                list.Add(extra);
                 if(open)
                 {
                     var known=new List<int>();
                     for(int i=0;i<rooms.Length;i++) if(rooms[i]!=null) known.Add(i);
                     list.Add(new Inside(known.ConvertAll(i=>linings[i]).ToArray(),known.ConvertAll(i=>rooms[i]).ToArray(),
-                        known.ConvertAll(i=>looks[i]).ToArray(),HullBuckle.Of(injuries,walls),walls).Build(injuries,torn));
+                        known.ConvertAll(i=>looks[i]).ToArray(),HullBuckle.Of(injuries,walls),walls).Build(injuries,torn,through));
                 }
                 return list;
             });
+        }
+
+        sealed class Metal : HullPuncture.Stock
+        {
+            readonly List<Vertex> all;
+            internal Metal(List<Vertex> all) => this.all=all;
+            internal override Vector3 Place(int i) => all[i].p;
+            internal override Vector3 Normal(int i) => all[i].n;
+            internal override int Add(int a,int b,int c,Vector3 share,Vector3 p,Vector3 n,float torn)
+            {
+                // The marks of the nearest corner are close enough on so small a piece.
+                var v=share.x>=share.y && share.x>=share.z ? all[a] : share.y>=share.z ? all[b] : all[c];
+                v.rest=all[a].rest*share.x+all[b].rest*share.y+all[c].rest*share.z;
+                if(torn>0)
+                {
+                    v.wear.g=Math.Max(v.wear.g,(byte)(255*Mathf.Clamp01(1.6f*torn)));
+                    v.way=new Color32(128,255,128,v.way.a);
+                }
+                (v.p,v.n)=(p,n);
+                all.Add(v);
+                return all.Count-1;
+            }
+        }
+
+        // The holes through one mesh. The first few slots are sheet that bends at the
+        // hole, its back is primed, and a sleeve asks for the insulation behind it.
+        static void Pierce(List<Vertex> vertices,List<int>[] faces,HullPuncture[] holes,in Bounds reach,int bends,HullPuncture.Sleeve sleeve)
+        {
+            var stock=new Metal(vertices);
+            foreach(var hole in holes)
+            {
+                if(!hole.Near(reach)) continue;
+                // From the back, so that a tongue is not cut again as part of a later slot.
+                for(int k=faces.Length-1;k>=0;k--)
+                    hole.Cut(stock,faces[k],false,k<bends,k<bends ? faces[bends] : null,bends>0 && k!=bends ? sleeve : null);
+            }
+        }
+
+        static void Line(Cut cut,HullPuncture.Sleeve wool)
+        {
+            int first=cut.vertices.Count;
+            for(int i=0;i<wool.p.Count;i++)
+            {
+                cut.vertices.Add(new Vertex { p=wool.p[i],n=wool.n[i],rest=wool.p[i],batch=new Color32(90,90,90,90) });
+                if(first+i==0) cut.bounds=new Bounds(wool.p[i],Vector3.zero);
+                else cut.bounds.Encapsulate(wool.p[i]);
+            }
+            foreach(int i in wool.faces) cut.faces[^1].Add(first+i);
         }
 
         void Show(Cut cut)
@@ -536,7 +621,7 @@ namespace Heliopause
                 {
                     paint.Add(Primer);
                     paint.Add(Hollow);
-                    if(sheet==loose) paint.Add(Brace);
+                    if(sheet==loose) { paint.Add(Brace); paint.Add(Batting); }
                 }
                 sheet.renderer.sharedMaterials=paint.ToArray();
             }
@@ -575,6 +660,15 @@ namespace Heliopause
         // Behind the plates, with no gloss to mirror the sky.
         Material Hollow => dark ? dark : dark=Paint("Wreck cavity",new Color(.014f,.014f,.015f),.95f,HullFinish.Place.Cabin,HullFinish.Kind.Rubber);
         Material Brace => brace ? brace : brace=Paint("Field brace",new Color(.62f,.20f,.012f),.42f,HullFinish.Place.Gear);
+        // The insulation that a puncture went through.
+        Material Batting
+        {
+            get
+            {
+                if(!batting) (batting=HullPuncture.Batting("Torn insulation")).EnableKeyword("_CRUMPLED");
+                return batting;
+            }
+        }
         static Material Paint(string name,Color tone,float roughness,HullFinish.Place place,HullFinish.Kind kind=HullFinish.Kind.Paint)
         {
             var paint=HullFinish.Create(name,kind,place,tone,tone,0,roughness,0);
@@ -633,7 +727,7 @@ namespace Heliopause
             Drop(ref trim);
             foreach(var paint in crumpled.Values) Object.Destroy(paint);
             crumpled.Clear();
-            foreach(var paint in new[]{ primer,dark,brace,girder,cavity,strap }) if(paint) Object.Destroy(paint);
+            foreach(var paint in new[]{ primer,dark,brace,girder,cavity,strap,batting }) if(paint) Object.Destroy(paint);
         }
     }
 }

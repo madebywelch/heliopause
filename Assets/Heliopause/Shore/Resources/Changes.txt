@@ -1,3 +1,13 @@
+0246
+- Walking beside Vesper's oil seep runs a little smoother
+- Turnstone's drill room has closed sides and more room to walk
+- Print and unfold a tripod drill, fit rods and place an ore box
+- Hear oil gulp into your canister the moment it starts to flow
+- Grazer dung is a heap of chewed sedge, dark fresh and pale when dry
+- A puncture is a real hole now, you see outside through torn metal
+- Dig by a living Cellarer chimney on Ochre to find its Cellarbread
+- Dig beside a Panewort to bare its silver shaft and green cup
+
 0245
 - The first shelter and ore no longer pause to compile shaders on Mac
 - Heron's cab and lock have panelled walls, deck plates, framed doors

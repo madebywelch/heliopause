@@ -50,4 +50,4 @@ Blender (x, y, z) is (x, z - 1.22, y) in the game: X starboard, Y up from the lo
 - **A panel ends where the wall did.** The game mounts the controls of `touchPlates` and `openings` on the planes in `table.py`. So the sheet goes back by `cabinwork.setback()` and the panel keeps the old face. A panel put on top of a wall buries the controls.
 - **A wall with a dark sheet needs `rim="liner"`.** Its rim takes the paint of the sheet and then fights with the wall it runs into.
 - **A new small part belongs in a `Bit` with a bevel of .003 or less.** Wider ones keep their bevel in `TurnstoneNear`, and a bolt costs three times as much.
-- **`guard` solids are not drawn.** They stand round the well, beside the hatch and in the gap of the port rail, where a suit could fall.
+- **`guard` solids are not drawn.** They stand round the well and beside the hatch, where a suit could fall.

@@ -15,6 +15,7 @@ namespace Heliopause
         float choke;
         static readonly int Vent = Shader.PropertyToID("_Vent");
         static readonly int Earth = Shader.PropertyToID("_VentEarth");
+        static readonly int Frost = Shader.PropertyToID("_VentFrost");
 
         public PressureVent(HullDamage hull)
         {
@@ -38,7 +39,7 @@ namespace Heliopause
             {
                 var leak = damage.Leaks[i];
                 float gain = damage.VentFlow(leak,out float delta);
-                float flow = Mathf.Sign(delta);
+                float flow = Mathf.Sign(delta), rime = Rime(delta,damage.Outside);
                 bool glass = leak.Pane != HullDamage.Pane.None;
                 if (glass && gain < .001f) continue;
                 var mouth = damage.MouthOf(leak);
@@ -46,23 +47,27 @@ namespace Heliopause
                 // Foam in one half of a tear leaves the other half blowing.
                 var open = choke > 0 ? mouth.Leaking : Vector3.zero;
                 float strength = gain * Mathf.Clamp01(leak.Rate/18) * (1-choke*choke*choke);
-                Mouth(leak.Point+open,-leak.Normal,1.17f,strength,flow,leak.Hatch);
+                Mouth(leak.Point+open,-leak.Normal,1.17f,strength,flow,leak,rime);
                 var inside = glass ? leak.Point : Liner(damage.ObservedHull,leak.Point,leak.Hatch,damage.skin.Plating);
                 var axis = glass ? leak.Normal : (inside-leak.Point).normalized;
                 if (axis.sqrMagnitude < .001f) axis = leak.Normal;
                 if (mouth?.Front == true) inside = mouth.Inner;
-                Mouth(inside+open,axis,.86f,strength,-flow,!glass,damage.EarthAt(leak));
+                Mouth(inside+open,axis,.86f,strength,-flow,leak,rime,damage.EarthAt(leak));
             }
             choke = 0;
         }
 
-        internal void DrawOutside(Transform deck,HullDamage.Opening hole,float delta)
+        // Moist air that rushes out into thin air freezes on the edge it passes.
+        // On the ground, and once the room is empty, the metal is bare.
+        static float Rime(float delta,float outside) => Mathf.InverseLerp(25,4,outside)*Mathf.Clamp01(delta/30);
+
+        internal void DrawOutside(Transform deck,HullDamage.Opening hole,float delta,float outside)
         {
             if(!mist) return;
             float gain=HullDamage.Gain(hole,delta);
             if(gain<.001f) return;
             Mouth(deck.TransformPoint(hole.Point),-deck.TransformDirection(hole.Normal),1.17f,
-                gain*Mathf.Clamp01(hole.Rate/18),Mathf.Sign(delta),hole.Hatch);
+                gain*Mathf.Clamp01(hole.Rate/18),Mathf.Sign(delta),hole,Rime(delta,outside));
         }
 
         // Dimensions match the pressure deck, engineering bay and console
@@ -84,11 +89,14 @@ namespace Heliopause
             return new Vector3(Mathf.Clamp(point.x,-width,width),y,z);
         }
 
-        void Mouth(Vector3 point,Vector3 axis,float length,float strength,float flow,bool frost,Color earth=default)
+        void Mouth(Vector3 point,Vector3 axis,float length,float strength,float flow,in HullDamage.Opening hole,float rime,Color earth=default)
         {
             var up = Mathf.Abs(axis.y) > .93f ? Vector3.forward : Vector3.up;
             var pose = Matrix4x4.TRS(point,Quaternion.LookRotation(axis,up),new Vector3(.23f,.23f,length));
-            draw.matProps.SetVector(Vent,new Vector4(strength,flow,frost ? 1 : 0,choke));
+            // The hole itself is cut in the metal, here it only holds back frost and soil.
+            float gap = hole.Pane != HullDamage.Pane.None ? 0 : HullPuncture.Radius(hole)/.23f;
+            draw.matProps.SetVector(Vent,new Vector4(strength,flow,gap,choke));
+            draw.matProps.SetFloat(Frost,rime);
             draw.matProps.SetVector(Earth,earth);
             Graphics.RenderMesh(draw,volume,0,pose);
         }

@@ -42,6 +42,36 @@ namespace Heliopause
             Debug.Log($"LOOK bed {count} roots, area {bed.town.Area:F0}, wheel {wheel}, guest replay and saved plate passed");
         }
 
+        // The plant nearest the heart of the bed.
+        internal (double x,double z,float y) ShaftSite()
+        {
+            var bed=beds[0];
+            var best=bed.roots[0];
+            double Away(PaneRoot r) => Math.Pow(r.x-bed.town.East,2)+Math.Pow(ImpactField.Wrap(Ochre,r.z-bed.town.North),2);
+            foreach(var root in bed.roots) if(Away(root)<Away(best)) best=root;
+            return (best.x,best.z,best.y);
+        }
+
+        // After the sand has run every part of the plant shows. After a bore through
+        // the shaft no pane is left, and its cup is brown an hour later.
+        internal void CheckShafts(bool severed)
+        {
+            var (x,z,_)=ShaftSite();
+            int seen=0;
+            PaneShaft own=null;
+            foreach(var shaft in beds[0].shafts)
+            {
+                if(shaft.dated!=GroundLedger.Current.changes) throw new InvalidOperationException("Shaft not looked at yet");
+                if((shaft.shown&shaft.cut)!=0) throw new InvalidOperationException("A cut part is drawn");
+                if(shaft.shown!=0) seen++;
+                if(shaft.root.x==x && shaft.root.z==z) own=shaft;
+            }
+            Debug.Log($"LOOK shafts {beds[0].shafts.Count} near the dig, {seen} seen, own cut {Convert.ToString(own.cut,2)} shown {Convert.ToString(own.shown,2)} stage {own.Stage(game.EcologyTime)}");
+            if(seen>60) throw new InvalidOperationException("Buried shafts are drawn");
+            if(!severed && (own.cut!=0 || own.shown!=(1u<<Store+1)-1)) throw new InvalidOperationException("The sand did not lay the plant bare");
+            if(severed && (own.cut==0 || (own.shown&1)!=0 || own.Stage(game.EcologyTime)!=Wilting-1)) throw new InvalidOperationException("The severed plant did not wilt");
+        }
+
         internal void SubmitBed() => DrawBeds(game.Rotation*game.eyes.transform.position,Quaternion.Inverse(game.Rotation));
 
         internal int BedTriangles()

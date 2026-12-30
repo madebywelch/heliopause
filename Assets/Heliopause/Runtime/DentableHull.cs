@@ -46,6 +46,8 @@ namespace Heliopause
 
         internal void Weather(float eroded,in HullDamage.ScourRecord scour) => plating?.Weather(eroded,scour);
 
+        internal void Gaskets(IReadOnlyList<HullDamage.Opening> leaks) => plating?.Gaskets(leaks);
+
         internal bool Surface(Vector3 from,Vector3 way,out Vector3 point)
         {
             point=from;

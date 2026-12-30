@@ -124,7 +124,7 @@ namespace Heliopause
         {
             wear=default;
             Vector3 sum=Vector3.zero,pressed=Vector3.zero,proud=Vector3.zero;
-            float room=-1,frame=0;
+            float room=-1,frame=0,crater=0;
             foreach(var w in wounds)
             {
                 if(!w.Near(p)) continue;
@@ -134,7 +134,11 @@ namespace Heliopause
                     if(frame<=.01f) return Vector3.zero;
                     room=Mathf.Max(.001f,walls.Clearance(p)-.03f);
                 }
-                if(w.kind==Kind.Blow) w.Press(p,ref pressed,ref wear);
+                if(w.kind==Kind.Blow)
+                {
+                    w.Press(p,ref pressed,ref wear);
+                    if(w.torn) crater=Mathf.Max(crater,w.Crater(p,walls));
+                }
                 else if(w.kind==Kind.Frame) w.Buckle(p,walls.Axis(p.z),ref sum,ref proud,ref wear);
                 else if(w.kind==Kind.Slap) sum+=w.inward*(w.depth*(1-Smooth(.5f,1,(p-w.point).magnitude/w.radius))*(1-Mathf.Max(0,Rib(p))));
                 else w.Rot(p,ref sum,ref wear);
@@ -148,11 +152,29 @@ namespace Heliopause
             wear.eaten=Mathf.Clamp01(wear.eaten)*edge;
             float length=sum.magnitude,limit=.88f*room;
             if(length>1e-5f) sum*=limit*(float)Math.Tanh(length/limit)/length;
+            // Where it went through, the skin is driven right up to the lining.
+            if(crater>0)
+            {
+                var gap=walls.Inside(p+sum)-(p+sum);
+                float left=Mathf.Min(crater,gap.magnitude-.03f);
+                if(left>0) sum+=gap.normalized*(left*Smooth(0,.12f,frame));
+            }
             // What stands proud stands away from the rooms, whichever way they lie.
             var into=walls.Inside(p)-p;
             float toward=Vector3.Dot(proud,into);
             if(toward>0) proud-=into*(toward/into.sqrMagnitude);
             return sum+proud*Smooth(0,.30f,frame);
+        }
+
+        // Metres that a blow which went through drives the skin on. All sheets go as far as
+        // the one that was hit, so that none of them cuts into the next.
+        float Crater(Vector3 p,HullWalls walls)
+        {
+            float near=1-Smooth(.07f,.34f,(p-point).magnitude);
+            if(near<=0) return 0;
+            float limit=.88f*Mathf.Max(.001f,walls.Clearance(point)-.03f);
+            float gap=(walls.Inside(point)-point).magnitude-limit*(float)Math.Tanh(depth/limit);
+            return near*Mathf.Max(0,.65f*gap-.04f);
         }
 
         void Press(Vector3 p,ref Vector3 sum,ref Wear wear)

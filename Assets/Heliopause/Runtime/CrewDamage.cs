@@ -409,7 +409,7 @@ namespace Heliopause
                         ShipAir.Room.WetRoom=>frame.Air.WetPressure,
                         _=>frame.Air.CabinPressure
                     };
-                    peerMist.DrawOutside(root,hole,pressure-ambient);
+                    peerMist.DrawOutside(root,hole,pressure-ambient,ambient);
                 }
             }
             if(remoteHull)
@@ -440,6 +440,7 @@ namespace Heliopause
                 }
             }
             HullDamage.Paint(state,start,bent,remoteHull,leftGlass,rightGlass,model.Type.Walls);
+            remoteHull.Gaskets(state.Holes);
         }
 
         void ClearDamage()
@@ -449,7 +450,9 @@ namespace Heliopause
             peerMist=null;
             leftGlass?.Repair();
             rightGlass?.Repair();
-            if(remoteHull) remoteHull.RestoreHull();
+            if(!remoteHull) return;
+            remoteHull.RestoreHull();
+            remoteHull.Gaskets(Array.Empty<HullDamage.Opening>());
         }
     }
 }

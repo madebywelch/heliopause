@@ -47,6 +47,7 @@ namespace Heliopause
         public float LeakRate { get; private set; }
         public float PressureDelta => Pressure-ambient;
         public float LeakGain { get; private set; }
+        internal float Outside => ambient;
         internal bool LocalHull => !game || guestHull==(game.Crew?.Visiting==true);
         // Airworthiness and airtightness fail independently. An emergency
         // brace permits another engine start even on an airtight vessel.
@@ -167,6 +168,7 @@ namespace Heliopause
 
         void UpdateVent()
         {
+            skin.Gaskets(openings);
             // The loudest opening may change after an individual room
             // equalizes with the exterior. Keep the fault indication intact.
             LeakGain=0;

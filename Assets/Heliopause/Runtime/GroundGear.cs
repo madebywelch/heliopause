@@ -132,6 +132,35 @@ namespace Heliopause
         readonly GroundHose feed, lead;
         readonly List<Vector3> path=new();
         float laidOpen=-1, laidFeed=-1;
+        Transform lump;
+        Matter mineral;
+
+        // A receipt from the box drives the picture. Never pay again on landing.
+        internal void Drop(HeldTools tools,Matter ore,Vector3 landing,float t)
+        {
+            if(t>=1)
+            {
+                if(lump && lump.gameObject.activeSelf) lump.gameObject.SetActive(false);
+                return;
+            }
+            if(!lump)
+            {
+                lump=new GameObject("Chute ore",typeof(MeshFilter),typeof(MeshRenderer)).transform;
+                lump.SetParent(Root,false);
+                lump.localScale=Vector3.one*.46f;
+            }
+            if(ore!=mineral)
+            {
+                mineral=ore;
+                var (mesh,finish)=tools.Real(Stuff.Item(ore));
+                lump.GetComponent<MeshFilter>().sharedMesh=mesh;
+                lump.GetComponent<MeshRenderer>().sharedMaterials=finish;
+            }
+            lump.gameObject.SetActive(true);
+            var at=Vector3.Lerp(GroundKit.ChutePin(1),GroundKit.ChuteLip,t/.7f)+Vector3.up*.05f;
+            if(t>.7f) at=Vector3.Lerp(at,landing+Vector3.up*.10f,(t-.7f)/.3f);
+            lump.SetLocalPositionAndRotation(at,Quaternion.Euler(t*540,25,0));
+        }
 
         internal GroundDrill(Transform parent)
         {

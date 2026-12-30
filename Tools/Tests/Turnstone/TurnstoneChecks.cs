@@ -493,7 +493,6 @@ namespace Heliopause
             ground.transform.SetParent(ship.transform.parent,false);
             ground.center=new(0,-1.72f,0);
             ground.size=new(60,1,60);
-            // With the shutters down there are five centimetres to spare beside the well.
             foreach(string state in new[]{"parked","work"})
             {
                 rig.Set(state);

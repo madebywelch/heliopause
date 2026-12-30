@@ -137,7 +137,7 @@ def seam(y, rate):
         yield "seam-spectrum", f"{distance:.0%}"
 
 
-def event(y, rate):
+def event(y, rate, phrase=False):
     n = rate // 500
     rms = np.sqrt(np.mean(frames(y, n) ** 2, axis=1))
     if not rms.max():
@@ -151,7 +151,7 @@ def event(y, rate):
     if level[-1] > .15 or level[-3:].min() > .1:
         yield "tail", f"{level[-1]:.0%}"
     # Re-arm after 40 ms quiet, ignoring the substructure of a single hit.
-    if len(level) >= 21:
+    if len(level) >= 21 and not phrase:
         valley = np.lib.stride_tricks.sliding_window_view(level, 20).max(axis=1)
         repeat = np.flatnonzero((valley < .1) & (np.maximum.accumulate(level)[19:] >= .5)
                                 & (np.maximum.accumulate(level[::-1])[::-1][19:] >= .4))
@@ -205,7 +205,7 @@ def inspect(x, rate, name, clip=None, *, describe=False):
         if loop:
             issues.update(seam(y, rate))
         elif not music and not voice:
-            issues.update(event(y, rate))
+            issues.update(event(y, rate, clip.get("phrase")))
     issues.update(content(x, rate, voice, music, clip.get("prompt") if describe else None))
     return issues
 

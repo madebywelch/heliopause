@@ -37,7 +37,7 @@ for n, k in (("Hatch fore", 1), ("Hatch aft", -1)): body(n, slide("belly doors",
 C = F.CHUTE; channel("chute", 0, 1, 0, 3); hang = (C["links"][0], F.YW, C["pivot"]); end = (C["links"][0], F.YW, C["z"])
 body("Chute", turn("chute", Y, hang, 0, -C["turn"]), turn("chute", Y, end, 0, C["turn"]))                       # swings on two links and stays level
 for i, x in enumerate(C["links"]): body(f"Chute link {i + 1}", turn("chute", Y, (x, F.YW, C["pivot"]), 0, -C["turn"]))
-channel("shutters", 0, 1, 0, 5); channel("slats", 0, 1, 0, 4); channel("rails", 0, 1, 0, 3); channel("ladders", 0, 1, 0, 2)
+channel("slats", 0, 1, 0, 4); channel("rails", 0, 1, 0, 3); channel("ladders", 0, 1, 0, 2)
 for n, s in SIDES:
     # The arm turns from the well at -11 degrees to the gate of its drum at 145. Beyond both it runs into its own mast
     channel("arm " + n, -12, 147, 118, 1.06, "degrees"); channel("reach " + n, 0, .38, 0, .25, "m"); channel("lift " + n, 0, A["lift"], 0, .15, "m"); channel("drum " + n, -360, 360, 0, 12, "degrees")
@@ -45,7 +45,7 @@ for n, s in SIDES:
     body("Arm hand " + n, slide("reach " + n, Y, 0, .38, 0, .38), parent="Arm " + n)
     body("Drum " + n, turn("drum " + n, Z, (s * F.DRUM["x"], F.DRUM["y"], 0), -360, 360, -360, 360))
     channel("hose lid " + n, 0, 1, 0, 1.6); body("Hose flap " + n, turn("hose lid " + n, Y, (s * 2.668, F.LOCKER["y"], F.LOCKER["z"] + F.LOCKER["hz"] - .018), 0, -s * 86))
-    body("Shutter " + n, squeeze("shutters", Z, (0, 0, F.SHUTTER["z"][1]), .10, 1)); body("Ladder " + n, slide("ladders", Z, 0, F.LADDER["up"]))
+    body("Ladder " + n, slide("ladders", Z, 0, F.LADDER["up"]))
     for q, (x, z) in {"Rail ": (2.14, 3.53), "Rail aft ": (2.14, 2.97)}.items(): body(q + n, turn("rails", Y, (s * x, 0, z), 0, -s * 90))
 body("Slats", squeeze("slats", Y, (0, F.SLATS["y"][0], 0), .10, 1))
 G = F.LEG
@@ -80,16 +80,16 @@ for i in (1, 2): channel(f"tank {i}", 0, 1, 0, 120); body(f"Tank {i} level", squ
 WAIT, REST = 55, 118
 LEGS = [L["name"] for L in F.LEGS]
 ORDERS = {
-    "work": [{"screws": 0}, {"shutters": 0, "slats": 0, "stair": 0, "ladders": 0}, {"rails": 0}, {"tower": 1}, {"belly doors": 1}, {"drive": D["high"], "string": D["high"]}, {"well": 0}, {"chute": 0}, {"well hose": 1}, {"arm starboard": WAIT, "arm port": WAIT}],
+    "work": [{"screws": 0}, {"slats": 0, "stair": 0, "ladders": 0}, {"rails": 0}, {"tower": 1}, {"belly doors": 1}, {"drive": D["high"], "string": D["high"]}, {"well": 0}, {"chute": 0}, {"well hose": 1}, {"arm starboard": WAIT, "arm port": WAIT}],
     "leave": [{"reach starboard": 0, "reach port": 0}, {"arm starboard": REST, "arm port": REST, "lift starboard": 0, "lift port": 0, "jaws": 0}, {"well hose": 0, "drive": D["high"], "string": D["high"]}, {"chute": 1}, {"well": 1}, {"belly doors": 0, "drive": D["stow"], "string": D["stow"]}, {"tower": 0},
-              {"slats": 1, "shutters": 1}, {"rails": 1}, {"screws": 1}, {"ladders": 1, "stair": 1, "crew door": 0}, {"leg " + n: 1 for n in LEGS}],
+              {"slats": 1}, {"rails": 1}, {"screws": 1}, {"ladders": 1, "stair": 1, "crew door": 0}, {"leg " + n: 1 for n in LEGS}],
     "search": [{"scanner": 1}], "home": [{"scanner": 0}],
 }
 channel("well hose", 0, 1, 1, 2)
 STATES = {
     "work": {n: c["work"] for n, c in CHANNELS.items()},
 }
-STATES["parked"] = dict(STATES["work"], **{"tower": 0, "drive": D["stow"], "string": D["stow"], "well": 1, "belly doors": 0, "chute": 1, "slats": 1, "shutters": 1, "rails": 1, "screws": 1, "well hose": 0})
+STATES["parked"] = dict(STATES["work"], **{"tower": 0, "drive": D["stow"], "string": D["stow"], "well": 1, "belly doors": 0, "chute": 1, "slats": 1, "rails": 1, "screws": 1, "well hose": 0})
 STATES["flight"] = dict(STATES["parked"], **{"stair": 1, "ladders": 1}, **{"leg " + n: 1 for n in LEGS})
 STATES["search"] = dict(STATES["flight"], scanner=1)
 
@@ -125,6 +125,6 @@ def holds(needs, now):
 def names(st):
     """A stance of stance.py from channels, for the checks."""
     g = lambda k: (st[k + " starboard"], st[k + " port"])
-    return dict(tower=st["tower"], ql=st["drive"], well=st["well"], jaws=st["jaws"], hatch=st["belly doors"], arm=g("arm"), reach=g("reach"), lift=g("lift"), chute=st["chute"], slats=st["slats"], shutter=st["shutters"], flap=g("hose lid"), ladder=st["ladders"], rail=st["rails"],
+    return dict(tower=st["tower"], ql=st["drive"], well=st["well"], jaws=st["jaws"], hatch=st["belly doors"], arm=g("arm"), reach=g("reach"), lift=g("lift"), chute=st["chute"], slats=st["slats"], flap=g("hose lid"), ladder=st["ladders"], rail=st["rails"],
                 thump=st["thumper"], seat=st["drill seat"], gear=tuple(st["leg " + n] for n in LEGS), screw=st["screws"], stair=st["stair"], door=st["crew door"], bell=(st["bell pitch"], st["bell yaw"]), nozzle=st["lift engines"], stick=(st["stick pitch"], st["stick roll"]), throttle=st["throttle"], boom=st["scanner"], spin=g("drum"),
                 rooms={n: st[n.lower()] for n in ("Pool door", "Shop door", "Toilet door", F.STORE["name"])}, tilt={i: ((st["tilt X " + n], "X"), (st["tilt Y " + n], "Y")) for i, n in enumerate(LEGS)})

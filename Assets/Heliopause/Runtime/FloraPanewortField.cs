@@ -33,7 +33,12 @@ namespace Heliopause
         {
             internal readonly LifeTown town;
             internal readonly List<PaneRoot> roots=new();
-            internal readonly MaterialPropertyBlock props=new();
+            internal readonly MaterialPropertyBlock props=new(),bare=new();
+            // Roots beside a dig, see FloraPaneShaft.
+            internal readonly List<PaneShaft> shafts=new();
+            internal readonly HashSet<int> dug=new();
+            internal GroundLedger.World ground;
+            internal int opened,surveyed,next;
             int cursor;
 
             internal PaneBed(LifeTown town) => this.town=town;
@@ -79,6 +84,7 @@ namespace Heliopause
             if(quartz) Destroy(quartz);
             foreach(var mesh in panes) if(mesh) Destroy(mesh);
             foreach(var mesh in paneShades) if(mesh) Destroy(mesh);
+            ClearShafts();
             glass=null;
         }
 
@@ -180,6 +186,7 @@ namespace Heliopause
                         if(whole) Graphics.RenderMeshInstanced(cast,paneShades[i%PaneForms],0,poses,count,k);
                     }
                 }
+                DrawShafts(bed,camera,inv,state,draw);
             }
             if(bedCount==0) return;
             paneMap.SetPixels32(panePixels);

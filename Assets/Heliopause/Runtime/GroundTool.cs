@@ -17,6 +17,7 @@ namespace Heliopause
         internal enum Work { None, Take, Give, Bore, Level }
         readonly Expedition game;
         readonly GroundStream stream;
+        readonly CanSound can;
         readonly RaycastHit[] hits=new RaycastHit[12];
         Light spot;
         float quiet, hopper, seen, spun;
@@ -48,11 +49,14 @@ namespace Heliopause
             this.game=game;
             GroundJudge.Veto=Veto;
             stream=new GroundStream(game);
+            can=new CanSound(game);
         }
 
         public void Dispose()
         {
+            Tripod?.Dispose();
             stream.Dispose();
+            can.Dispose();
             if(spot) UnityEngine.Object.Destroy(spot.gameObject);
             Shader.SetGlobalVector(MarkTint,Vector4.zero);
             GroundJudge.Veto=null;

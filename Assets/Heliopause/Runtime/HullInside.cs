@@ -48,7 +48,7 @@ namespace Heliopause
 
             static float Deck(in HullWound w) => Mathf.Clamp(w.point.z,-9.2f,10.6f);
 
-            internal Cut Build(HullWound[] wounds,int state)
+            internal Cut Build(HullWound[] wounds,int state,HullPuncture[] holes)
             {
                 foreach(var w in wounds)
                 {
@@ -76,6 +76,7 @@ namespace Heliopause
                     }
                 var bounds=new Bounds(vertices.Count>0 ? vertices[0].p : Vector3.zero,Vector3.zero);
                 foreach(var v in vertices) bounds.Encapsulate(v.p);
+                Pierce(vertices,faces.ToArray(),holes,bounds,0,null);
                 var paint=new List<Material> { null,null,null };
                 paint.AddRange(trim);
                 return new Cut { vertices=vertices,faces=faces.ToArray(),bounds=bounds,paint=paint.ToArray(),state=state,roots=roots };

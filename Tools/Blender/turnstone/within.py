@@ -5,7 +5,7 @@ import facts as F
 from shell import *
 import screens
 import cabinwork as W
-from outside import hull, house, lower_room, can, side, rear, chin, ports, door, hatch, belly, notch, kit_bolts
+from outside import hull, house, lower_room, can, side, rear, chin, ports, door, hatch, belly, kit_bolts
 
 LIGHTS = []
 F1, FP, F2, F3, CE = F.F1, F.FP, F.F2, F.F3, F.CEIL
@@ -44,9 +44,13 @@ def shells():
             T = np.roll(P, -1, 0) - np.roll(P, 1, 0); T /= np.maximum(np.linalg.norm(T, axis=1, keepdims=True), 1e-9); B = np.cross(T, N); k = 1 if np.median(fn(*(P + B * .05).T)) < np.median(fn(*(P - B * .05).T)) else -1
             fr.trim(L, w, .012, mat, .0, k * (w / 2 - .004))
     g = F.LANDING; gx, gy = g["x"], g["y"]; step = lambda X, Y: rect(X, Y, sum(gx) / 2, sum(gy) / 2 + .2, (gx[1] - gx[0]) / 2, (gy[1] - gy[0]) / 2 + .2, .01)
-    a = lower_room.surf(S); a.cut(lambda X, Y, Z: lo(Y - F.POOLROOM["y"][0], F.POOLROOM["y"][1] - Y, np.where(step(X, Y) > -.01, Z - g["z"], Z - FP) - .002, CE + .004 - Z)); a.cut(lambda X, Y, Z: hi(3.16 - Z, np.abs(X) - F.HATCH["x"] - .02))
-    for fn in (hatch, notch): a.cut(lambda *p, fn=fn: -fn(*p))
-    W.lining(a, [(1, (1.02, 3.68)), (2, (1.58, 2.72))], "liner2", "Drill room wall", keep=[lambda *p: -notch(*p) - .012])
+    # The belly rises beside the well, and its lining would come up through the floor in a wavy line. Press the foot of the wall
+    # under the plates, so the floor ends straight along the side.
+    a = lower_room.surf(S); x, y, z = a.P.T
+    z -= np.where(z < 1.9, np.clip((2.50 - np.abs(x)) / .14, 0, 1), 0) * np.maximum(z - (FP - .015), 0)
+    a.cut(lambda X, Y, Z: lo(Y - F.POOLROOM["y"][0], F.POOLROOM["y"][1] - Y, np.where(step(X, Y) > -.01, Z - g["z"], Z - FP) - .002, CE + .004 - Z)); a.cut(lambda X, Y, Z: hi(3.16 - Z, np.abs(X) - F.HATCH["x"] - .02))
+    a.cut(lambda *p: -hatch(*p))
+    W.lining(a, [(1, (1.02, 2.35, 3.68)), (2, (1.58, 2.72))], "liner2", "Drill room wall")
     # The rising belly leaves only 32 mm below the outboard corner of
     # the drill door. Taper the lining into the floor under the full stroke.
     a = lower_room.surf(S)
@@ -73,9 +77,8 @@ def shells():
     W.rib(ribs, house, 7.70, lambda x, z: (z > F2 + .92) & (x < w["x"][0] - .054)); W.rib(ribs, house, 8.86, lambda x, z: z > F2 - .002)
     # Floors
     pool = lambda X, Y, Z: -rect(X, Y, 0, F.YW, F.POOL["half"] - .003, F.POOL["half"] - .003, .03)
-    q = wall("z", FP - .040, FP, (-2.6, 2.6), (.15, 4.10), [low, pool, lambda *p: -notch(*p) - .004, lambda X, Y, Z: -step(X, Y)], ("dark2", W.sheet("tread")), name="Drill room floor")
-    for track in (lambda X, Y, Z: F.SHUTTER["x"] - .035 - np.abs(X), lambda X, Y, Z: np.abs(X) - F.SHUTTER["x"] - .035):       # the shutters come down between the plates
-        W.panels(q, [(1, (1.30, 3.42)), (0, (-.60, .60))], "tread", "Drill room floor", .003, keep=[track, lambda X, Y, Z: -step(X, Y) - .012, lambda X, Y, Z: pool(X, Y, Z) - .090, lambda *p: -notch(*p) - .016])
+    q = wall("z", FP - .040, FP, (-2.6, 2.6), (.15, 4.10), [low, pool, lambda X, Y, Z: -step(X, Y)], ("dark2", W.sheet("tread")), name="Drill room floor")
+    W.panels(q, [(1, (1.30, 3.42)), (0, (-.60, .60))], "tread", "Drill room floor", .003, keep=[lambda X, Y, Z: -step(X, Y) - .012, lambda X, Y, Z: pool(X, Y, Z) - .090])
     f = Bit("Landing small", .003, 1); wall("z", g["z"] - .018, g["z"], (gx[0] - .03, gx[1] + .03), (gy[0] - .03, 4.182), [low], ("dark2", "tread"), name="Landing")      # one step down before the door
     for q in ((gx[0], gy[0] - .001, gx[1], gy[0] - .001), (gx[0] - .001, gy[0], gx[0] - .001, 4.10), (gx[1] + .001, gy[0], gx[1] + .001, 4.10)): f.span(q[0] - .008, q[2] + .008, q[1] - .008, q[3] + (.008 if q[1] == q[3] else 0), g["z"] - .01, FP - .0015, "dark2")
     f.box((sum(gx) / 2, gy[0] - .02, FP + .001), (gx[1] - gx[0], .03, .006), "orange2")
@@ -177,7 +180,7 @@ def doors():
 
 
 def drill_room():
-    """Wet room round the pool, open to the air above, below and at the sides. The driller stands to port, a step and a half from the pipe."""
+    """Wet room round the pool, open to the air above and below. The driller stands to port, a step and a half from the pipe."""
     b, f = Bit("Drill room", .008, 2), Bit("Drill room small", .004, 1); h, y = F.POOL["half"], F.YW
     for a, c in (((-h - .05, y + h + .05), (h + .05, y + h + .05)), ((-h - .05, y - .20), (-h - .05, y + h + .05)), ((h + .05, y - .20), (h + .05, y + h + .05))):          # kerb
         b.beam((*a, FP + .035), (*c, FP + .035), .06, .07, "orange2")

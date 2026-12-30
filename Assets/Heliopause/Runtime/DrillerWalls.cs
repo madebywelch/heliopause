@@ -62,11 +62,11 @@ namespace Heliopause
             return Mathf.Min(free,Openings(p));
         }
 
-        // Crew door, canopy, the windows of cab, loft and workshop, and the open
-        // sides of the drill room. Glass and frames hold their shape.
+        // Crew door, canopy, the windows of cab, loft and workshop.
+        // Glass and frames hold their shape.
         static readonly Bounds[] frames={
             Box(-2.05f,2.05f,1.25f,3.45f,9.15f,11.35f), Box(1.75f,2.1f,2.1f,3.35f,5.2f,9.15f), Box(-.85f,.85f,2.3f,3.55f,4.55f,4.8f),
-            Box(2.45f,2.65f,.9f,1.9f,4.6f,5.4f), Box(1.8f,2.7f,.05f,2.2f,1.35f,3.35f)
+            Box(2.45f,2.65f,.9f,1.9f,4.6f,5.4f)
         };
         static readonly Bounds hatch=Box(2.1f,2.9f,-.1f,2.25f,4.4f,5.7f);
 
@@ -110,13 +110,13 @@ namespace Heliopause
         // The loft lies over lock and workshop, so neither reaches from keel to roof.
         internal override float Headroom(Vector3 lining) => lining.z is >Pool and <=Step ? lining.y<Loft-.1f ? Low : Overhead-Loft : base.Headroom(lining);
 
-        // Without the hole of the drill, the narrow bays beside it and the steps.
+        // Without the hole of the drill and the steps.
         internal override bool Floor(float x,float z,out float y)
         {
             float side=Mathf.Abs(x);
             // One step down before the door to the lock.
             y=z<Pool ? x is >1.18f and <2.1f && z>3.56f ? .05f : .18f : z<Step ? 0 : Raised;
-            return z<Pool ? z is >.3f and <4 && side<(z is >1.05f and <3.65f ? 1.8f : 2.35f) && !(side<.85f && z is >1.45f and <3.2f) :
+            return z<Pool ? z is >.3f and <4 && side<2.35f && !(side<.85f && z is >1.45f and <3.2f) :
                 z<Step ? z is >4.25f and <6.6f && side<2.4f && !(x<-1 && z>5.2f) :
                 z is >6.95f and <10.3f && side<(z<9.55f ? 1.82f : 1.45f);
         }
@@ -135,11 +135,11 @@ namespace Heliopause
 
         internal override Bounds[] Dry => dry;
         static readonly Bounds[] dry={
-            Box(-2.48f,2.48f,0,2.18f,4.18f,6.66f), Box(-1.84f,1.84f,.18f,2.26f,.2f,4.1f), Box(-1.85f,1.85f,2.25f,3.7f,4.8f,6.75f), Box(-1.85f,1.85f,1.28f,3.7f,6.75f,9.6f),
+            Box(-2.48f,2.48f,0,2.18f,4.18f,6.66f), Box(-2.48f,2.48f,.18f,2.18f,.2f,4.1f), Box(-1.85f,1.85f,2.25f,3.7f,4.8f,6.75f), Box(-1.85f,1.85f,1.28f,3.7f,6.75f,9.6f),
             Box(-1.5f,1.5f,1.3f,3.1f,9.6f,10.7f)
         };
 
-        // The drill room: both sides, the well below the drill and, above the slats, the gap
+        // The drill room: the well below the drill and, above the slats, the gap
         // between the decks.
         internal override Bounds[] Yards => yards;
         static readonly Bounds[] yards={ Box(-2.63f,2.63f,.06f,2.36f,.16f,4.14f) };
