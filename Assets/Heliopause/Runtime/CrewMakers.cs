@@ -20,10 +20,11 @@ namespace Heliopause
             // What this pilot would like of which ship: a row to print, or the thing in the tray.
             internal int Ship;
             internal byte Wish, Number, Tray;
+            internal ushort Can; // The canister he puts on the printer for it, as in MakerState.
             // The printer draws from these two stores. Send only their mass, when it changes.
             internal float PackKg, StoreKg;
             internal readonly bool Same(in Record o) => State.Same(o.State) && Peer==o.Peer && Answered==o.Answered && Granted==o.Granted &&
-                Ship==o.Ship && Wish==o.Wish && Number==o.Number && Tray==o.Tray && PackKg==o.PackKg && StoreKg==o.StoreKg;
+                Ship==o.Ship && Wish==o.Wish && Number==o.Number && Tray==o.Tray && Can==o.Can && PackKg==o.PackKg && StoreKg==o.StoreKg;
         }
         readonly Dictionary<int,Record> records=new();
         readonly Dictionary<int,byte> served=new();
@@ -48,13 +49,14 @@ namespace Heliopause
             return kg;
         }
 
-        internal void Ask(int wish)
+        internal void Ask(int wish,ushort can=0)
         {
             hoped=wish;
             taking=Seen(crew.Me.Aboard)?.Recipe??0;
             mine.Ship=crew.Me.Aboard;
             mine.Wish=(byte)wish;
             mine.Tray=wish==Fetch?(byte)taking:(byte)0;
+            mine.Can=can;
             mine.Number++;
         }
 
@@ -79,7 +81,7 @@ namespace Heliopause
             mine.State.Write(w);
             w.Write(mine.Peer); w.Write(mine.Answered); w.Write(mine.Granted);
             w.Write(mine.Ship); w.Write(mine.Wish); w.Write(mine.Number);
-            w.Write(mine.Tray); w.Write(mine.PackKg); w.Write(mine.StoreKg);
+            w.Write(mine.Tray); w.Write(mine.Can); w.Write(mine.PackKg); w.Write(mine.StoreKg);
             Send(stream.ToArray());
         }
 
@@ -90,8 +92,8 @@ namespace Heliopause
             next.Peer=r.ReadInt32(); next.Answered=r.ReadByte(); next.Granted=r.ReadBoolean();
             next.Ship=r.ReadInt32(); next.Wish=r.ReadByte(); next.Number=r.ReadByte();
             if(next.Peer is < -1 or >65535 || next.Ship is < -1 or >65535 || next.Wish>Print.Table.Length && next.Wish!=Fetch) return Verdict.Malformed;
-            next.Tray=r.ReadByte(); next.PackKg=r.ReadSingle(); next.StoreKg=r.ReadSingle();
-            if(next.Tray>Print.Table.Length || !(next.PackKg>=0 && next.PackKg<=100000 && next.StoreKg>=0 && next.StoreKg<=100000)) return Verdict.Malformed;
+            next.Tray=r.ReadByte(); next.Can=r.ReadUInt16(); next.PackKg=r.ReadSingle(); next.StoreKg=r.ReadSingle();
+            if(next.Tray>Print.Table.Length || next.Can>ItemStack.OilCapacity+1 || next.Can>0 && (next.Wish is 0 or Fetch || Print.Table[next.Wish-1].OilGrams==0) || !(next.PackKg>=0 && next.PackKg<=100000 && next.StoreKg>=0 && next.StoreKg<=100000)) return Verdict.Malformed;
             if(source==crew.LocalPeer) return Verdict.Ignored;
             records[source]=next;
             if(hoped!=0 && source==mine.Ship && next.Peer==crew.LocalPeer && next.Answered==mine.Number) Settle(next.Granted);
@@ -109,7 +111,7 @@ namespace Heliopause
             mine.Answered=r.Number;
             int recipe=r.Wish==Fetch?game.Goods.Own.Recipe:r.Wish;
             mine.Granted=aboard && (r.Wish!=Fetch || r.Tray==recipe) && recipe!=Print.Row(Inventory.Tool.Box) &&
-                (r.Wish==Fetch?game.Goods.Clear(out _):game.Goods.Start(r.Wish));
+                (r.Wish==Fetch?game.Goods.Clear(out _):game.Goods.Start(r.Wish,r.Can));
         }
 
         // There is always an answer, however late a slow machine reads it. Giving the

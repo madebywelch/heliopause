@@ -190,6 +190,7 @@ namespace Heliopause
                     if(draw==0) continue;
                     int take=Math.Min(draw,(int)can.Charge);
                     can.Charge-=take;
+                    drained=(ushort)(can.Charge+1);
                     store.Revision++;
                     if(Guest) pendingOil.Add((i,take));
                     draw-=take;
@@ -198,6 +199,8 @@ namespace Heliopause
         }
 
         readonly List<(int slot,int grams)> pendingOil=new();
+        // What the last canister that paid has left, as MakerState.Can counts it.
+        ushort drained;
         internal int MissingOil(in Print row) => row.OilGrams==0?0:Math.Max(0,row.OilGrams-CanisterOil());
 
         internal bool Affords(in Print row)
@@ -214,11 +217,18 @@ namespace Heliopause
             if(Guest && row.Makes==Tool.Box) { game.CrewNotice("Only the captain can print a box"); return false; }
             if(game.Crew?.Get<CrewHomes>() is { Building: not 0 }) return false;
             if(State.Recipe!=0 || !row.Real || !Affords(row) || Guest && (Remote==null || Remote.Asking)) return false;
-            if(row.OilGrams>0) CanisterOil(row.OilGrams);
+            drained=0;
+            if(row.OilGrams>0)
+            {
+                CanisterOil(row.OilGrams);
+                // He puts it on the printer, so it is not in his hands as well.
+                if(game.Pack.Held==Tool.Canister) game.Pack.Stow();
+            }
             foreach(var (what,count) in row.Cost)
                 for(int i=0;i<count;i++) if(!game.Pack.Store.Take(Stuff.Item(what)) && !Guest) game.Stores.Take(Stuff.Item(what));
-            if(Guest) Remote.Ask(index+1);
-            else Start(index+1);
+            if(Guest) Remote.Ask(index+1,drained);
+            else Start(index+1,drained);
+            lent=!Guest && drained>0;
             game.SwitchSound(true);
             return true;
         }
@@ -312,10 +322,13 @@ namespace Heliopause
             }
         }
 
-        internal bool Start(int recipe)
+        // The canister on the own printer is one of this pilot's, not a guest's.
+        bool lent;
+        internal bool Start(int recipe,ushort can=0)
         {
             if(own.Recipe!=0 || recipe<1 || !Print.Aboard(recipe) || !Print.Table[recipe-1].Real) return false;
-            own=new MakerState { Kind=MakerState.Printer, Recipe=(byte)recipe, Running=true };
+            own=new MakerState { Kind=MakerState.Printer, Recipe=(byte)recipe, Running=true, Can=can };
+            lent=false;
             return true;
         }
 
@@ -364,6 +377,8 @@ namespace Heliopause
         internal void Tick(float dt)
         {
             Learn();
+            // Who takes the canister in his hands has taken it off the printer.
+            if(lent && game.Pack.Held==Tool.Canister) { own.Can=0; lent=false; }
             if(own.Running)
             {
                 ref readonly var row=ref Print.Table[own.Recipe-1];
@@ -399,7 +414,7 @@ namespace Heliopause
                 if(!MakerPlaces.Of(fitted,out var pose)) return;
                 root=new GameObject("Ship printer").transform;
                 root.SetPositionAndRotation(pose.position,pose.rotation);
-                model=MakerModel.Build(MakerState.Printer,root);
+                model=new MakerPrinter(root,MakerPlaces.Canister(fitted));
             }
             if(root) model.Show(State,dt);
         }
@@ -456,6 +471,10 @@ namespace Heliopause
             own.Recipe=(byte)row;
             own.Done=state.Printed;
             own.Running=own.Done<1;
+            // The save knows the canister in the pack or the stores, not which one paid.
+            if(Print.Table[row-1].OilGrams>0) foreach(var store in new[]{game.Pack.Store,game.Stores}) foreach(var s in store.Slots)
+                if(own.Can==0 && s.Item==Tool.Canister && s.Valid) own.Can=(ushort)(s.Charge+1);
+            lent=own.Can>0;
         }
     }
 

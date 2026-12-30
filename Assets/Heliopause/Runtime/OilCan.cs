@@ -286,15 +286,8 @@ namespace Heliopause
 
             void Read(float level)
             {
-                var type=game.avionics.Typeface;
-                type.RequestCharactersInTexture("0123456789. L",64);
-                tools.ink.mainTexture=type.material.mainTexture;
-                var oil=tools.oil;
-                oil.Text(0,17,$"{20*level:0.0} L",14,White,true);
-                oil.Bar(-45,-9,90,9,Grid);
-                if(level>0) oil.Bar(-45,-9,90*level,9,Amber);
-                for(int i=1;i<4;i++) oil.Bar(-45+22.5f*i,-9,1,9,CabinLight.Hull);
-                oil.Present();
+                tools.Letters();
+                Fill(tools.oil,level);
             }
 
             public void Dispose()

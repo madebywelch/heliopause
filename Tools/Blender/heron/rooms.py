@@ -227,10 +227,10 @@ def store(r):
 
 def bench(r):
     """A plain bench of ash on closed cupboards with a lamp over it. The electronics will find their place here."""
-    k, z = r.k, FLOOR; y0, y1 = 8.16, 10.41
+    k, z = r.k, FLOOR; y0, y1 = 8.16, 10.41; s0, s1 = y0 + .20, 9.56            # the shelf ends before the printer, whose pipes go up the wall
     with k.on(tier=2, r=.004):
         k.span(-1.68, -1.10, y0 + .03, y1 - .03, z - .002, z + .074, "trim"); k.span(-1.682, -1.068, y0 + .01, y1 - .01, z + .07, z + .862, "hteal"); k.span(-1.70, -1.02, y0, y1, z + .86, z + .90, "oak")
-        k.span(-1.69, -1.40, y0 + .20, y1 - .20, 4.12, 4.15, "trim")
+        k.span(-1.69, -1.40, s0, s1, 4.12, 4.15, "trim")
         k.span(-1.68, -1.10, 7.46, 8.12, z - .002, z + .064, "trim"); k.span(-1.68, -1.078, 7.45, 8.13, z + .06, z + 1.022, "sage"); k.span(-1.70, -1.04, 7.44, 8.14, z + 1.02, z + 1.05, "oak")
     # Doors with a dark gap all round. The gap under the top is the one the fingers go into
     with k.on(tier=2, r=0): k.span(-1.070, -1.063, y0 + .012, y1 - .012, z + .072, z + .861, "cvoid"); k.span(-1.080, -1.073, 7.452, 8.128, z + .062, z + 1.021, "cvoid")
@@ -239,9 +239,9 @@ def bench(r):
     face = At(k, (-1.060, 0, z), Y)
     for a, b in ((7.452, 7.787), (7.793, 8.128)): pressed(face, a, b, .068, .996, "sage")
     pressed(At(k, (0, y1 - .004, z), -X), 1.078, 1.640, .078, .850, "hteal", .050, .005, .008)                # the end one sees from the pilot's seat
-    with k.on(tier=1, r=.003): k.span(-1.404, -1.392, y0 + .20, y1 - .20, 4.106, 4.162, "trim"); k.span(-1.680, -1.652, y0 + .20, y1 - .20, 4.086, 4.123, "trim")          # a lip that keeps things on the shelf, and the angle that carries it
-    r.strip(At(k, (0, 0, 4.12), Y, X), y0 + .35, y1 - .35, -1.56, -1.48, "Bench", "bench", "cabinlamp", "trim", 1.0, .018)
-    r.block("Bench", -1.75, -1.02, y0, y1, z, z + .90); r.block("Crew locker", -1.75, -1.04, 7.44, 8.14, z, z + 1.05); r.block("Shelf over the bench", -1.72, -1.40, y0 + .2, y1 - .2, 4.09, 4.15)
+    with k.on(tier=1, r=.003): k.span(-1.404, -1.392, s0, s1, 4.106, 4.162, "trim"); k.span(-1.680, -1.652, s0, s1, 4.086, 4.123, "trim")          # a lip that keeps things on the shelf, and the angle that carries it
+    r.strip(At(k, (0, 0, 4.12), Y, X), s0 + .15, s1 - .15, -1.56, -1.48, "Bench", "bench", "cabinlamp", "trim", .6, .018)
+    r.block("Bench", -1.75, -1.02, y0, y1, z, z + .90); r.block("Crew locker", -1.75, -1.04, 7.44, 8.14, z, z + 1.05); r.block("Shelf over the bench", -1.72, -1.40, s0, s1, 4.09, 4.15)
 
 
 def bunk(r):

@@ -493,6 +493,18 @@ namespace Heliopause
                 gap+=w*lining.Gap;
             }
             power*=air*air*enclosed;
+            // Close basalt gives a short early return. The wider hall delays
+            // it and loses energy through the missing roof.
+            var place=game.weather.Surroundings;
+            if(place!=null && place.Cave>0)
+            {
+                float w=place.Cave, hall=place.Hall;
+                weight+=w;
+                power+=w*w*Mathf.Lerp(.063f,.032f,hall)*Mathf.Clamp01(game.weather.LocalAir.Density);
+                decay+=w*Mathf.Log(Mathf.Lerp(.48f,1.15f,hall));
+                bright+=w*.68f;
+                gap+=w*Mathf.Lerp(.011f,.027f,hall);
+            }
             bool ringing=power>1e-5f && weight>0;
             if(reverb.enabled!=ringing) reverb.enabled=ringing;
             if(!ringing) return;

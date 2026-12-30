@@ -15,7 +15,7 @@ namespace Heliopause
 
     internal sealed class CellarerMotion : IFaunaPose
     {
-        const int Run=0,Lick=12,Guard=20,Knock=21,Slip=25,End=31;
+        const int Run=0,Lick=12,Guard=20,Knock=21,Slip=25,Tall=31,Fallen=32,End=33;
         // cellarer.py writes five axial joints followed by six hip, knee, toe chains.
         const int Arms=5,Middle=Arms+6,Rear=Middle+6;
         static CellarerMotion shared;
@@ -37,20 +37,24 @@ namespace Heliopause
             frames[Knock+1]=Pose(knock:-.35f);
             frames[Knock+2]=Pose(knock:1);
             frames[Knock+3]=frames[Guard];
-            for(int i=Slip;i<End;i++) frames[i]=Pose(slip:(i-Slip)/5f);
+            for(int i=Slip;i<Tall;i++) frames[i]=Pose(slip:(i-Slip)/5f);
+            frames[Tall]=Pose(stand:true);
+            frames[Fallen]=Pose(dead:true);
         }
 
         // A call is one strike. The town schedules the intervals between strikes.
         public void Advance(in FaunaContact animal,float seconds)
         {
             Seconds=seconds;
+            if(animal.Dead) { Sample(Fallen,End,0); return; }
             float t=Max(0,animal.ActAge);
             switch(animal.Speed>0 && animal.Act==FaunaAct.Free?FaunaAct.Walk:animal.Act)
             {
                 case FaunaAct.Walk: Sample(Run,Lick,animal.Phase/(2*PI)); break;
                 case FaunaAct.Lick: Sample(Lick,Guard,t/.36f); break;
                 case FaunaAct.Call: Sample(Knock,Slip,t/.27f,false); break;
-                case FaunaAct.Lie: Sample(Slip,End,t/.42f,false); break;
+                case FaunaAct.Lie: Sample(Slip,Tall,t/.42f,false); break;
+                case FaunaAct.Stand: Sample(Tall,Fallen,0); break;
                 default: Sample(Guard,Knock,0); break;
             }
         }
@@ -77,7 +81,7 @@ namespace Heliopause
         public float Flush=>0;
         public float Dead=>0;
 
-        Vector4[] Pose(float run=-1,float lick=-1,float knock=0,float slip=0)
+        Vector4[] Pose(float run=-1,float lick=-1,float knock=0,float slip=0,bool stand=false,bool dead=false)
         {
             var rows=new Vector4[bones.Length*3];
             var pose=new Matrix4x4[bones.Length];
@@ -95,6 +99,8 @@ namespace Heliopause
             bool moving=run>=0;
             float bend=moving?8*Cos(2*PI*run):0;
             float lift=moving?.003f*Sin(2*PI*run)*Sin(2*PI*run):0;
+            if(stand) lift=.014f;
+            if(dead) lift=-.028f;
             float dip=lick>=0?1:0;
             float dive=SmoothStep(0,1,slip);
             var root=bones[0].Pivot;
@@ -112,6 +118,8 @@ namespace Heliopause
                 var ankle=bones[i+2].Pivot;
                 var start=body.MultiplyPoint3x4(hip);
                 var foot=ankle;
+                if(stand) foot.x=hip.x+(ankle.x-hip.x)*.3f;
+                if(dead) foot.x*=1.25f;
                 if(moving && i<Middle) foot=body.MultiplyPoint3x4(ankle+new Vector3(0,.018f,.012f));
                 else if(moving)
                 {
@@ -130,7 +138,7 @@ namespace Heliopause
                 var reach=foot-start;
                 var offset=knee-hip;
                 float along=Vector3.Dot(offset,rest)/rest.sqrMagnitude;
-                var mid=start+reach*along+Quaternion.FromToRotation(rest,reach)*(offset-rest*along);
+                var mid=start+reach*along+Quaternion.FromToRotation(rest,reach)*(offset-rest*along)*(stand?.1f:1);
                 Set(i,start,Quaternion.FromToRotation(knee-hip,mid-start));
                 Set(i+1,mid,Quaternion.FromToRotation(ankle-knee,foot-mid));
                 Set(i+2,foot,slip>0?body.rotation:Quaternion.identity);

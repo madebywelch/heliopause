@@ -21,6 +21,7 @@ done
 publish_tool
 if [[ -n "$folder" ]]; then read_key | "$PUBLISH" feed --out "$folder" "${words[@]}"; exit; fi
 [[ "$STORE_URL" == https://* && "$FEED_URL" == https://* ]] || { echo 'Set STORE_URL and FEED_URL in settings.sh first, see README.md. Or give --to FOLDER.' >&2; exit 1; }
+# The feed names no place: every launcher loads from the address it asked, and several lead to the same bucket.
 # The keys go through a pipe, so that they never stand in a file or in a list of running programs.
-{ read_key; read_store_key; } | "$PUBLISH" feed --store "$STORE_URL" --place "$FEED_URL" --book "$BOOK" "${words[@]}"
+{ read_key; read_store_key; } | "$PUBLISH" feed --store "$STORE_URL" --book "$BOOK" "${words[@]}"
 "$PUBLISH" look "$FEED_URL" "$(cat "$here/release.pub")" "$BOOK"

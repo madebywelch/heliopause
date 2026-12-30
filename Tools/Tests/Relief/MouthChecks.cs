@@ -7,7 +7,7 @@ using static Heliopause.OceanWorld;
 
 namespace Heliopause
 {
-    // Static controls only. Neither drainage area nor tidal motion measures fresh water.
+    // Compare the original straight transects with one verified, bent headwater outlet.
     public static class MouthChecks
     {
         static int Next(int i) => (int)(ReliefMap.Nodes[i].next & 0xffffff);
@@ -49,7 +49,7 @@ namespace Heliopause
             return sizes;
         }
 
-        static float Exposure(int x,int z)
+        static Vector2 Exposure(int x,int z)
         {
             const int size=IslandStream.Side,side=size/Spacing+1,stride=side+2;
             int a=(int)Math.Floor((double)x/size),b=(int)Math.Floor((double)z/size);
@@ -58,17 +58,120 @@ namespace Heliopause
             for(int i=0;i<heights.Length;i++)
                 heights[i]=IntactHeight(a*size+(i%stride-1)*Spacing,b*size+(i/stride-1)*Spacing);
             while(!Shoreline.Survey(a,b,heights,stride,coast,side)) {}
-            return coast[(z-b*size)/Spacing*side+(x-a*size)/Spacing].y;
+            return coast[(z-b*size)/Spacing*side+(x-a*size)/Spacing];
         }
 
         // Screen for frost across an approximate orbital year. Air is no ice model.
         static float Cold(int x,int z)
         {
-            double year=2*Math.PI*Math.Sqrt(Math.Pow(SolarSystem.MeanDistance(0),3)/SolarSystem.Mu);
+            double year=ReliefOutlet.Year;
             float low=float.PositiveInfinity;
-            for(int i=0;i<512;i++)
-                low=Math.Min(low,WorldClimate.Celsius(0,x/ReliefMap.Radius,z/ReliefMap.Radius,0,0,i*year/512));
+            for(int i=0;i<ReliefOutlet.Samples;i++)
+                low=Math.Min(low,WorldClimate.Celsius(0,x/ReliefMap.Radius,z/ReliefMap.Radius,0,0,i*year/ReliefOutlet.Samples));
             return low;
+        }
+
+        // Use the streamed shore and breaker calculations at an intact vertex,
+        // including the neighbouring samples used for the front direction.
+        static void Season(int2 p)
+        {
+            var coast=new Dictionary<(int,int),Vector2>();
+            Vector2 Probe(double east,double north)
+            {
+                var key=((int)east,(int)north);
+                if(!coast.TryGetValue(key,out var sample))
+                    coast[key]=sample=Exposure(key.Item1,key.Item2);
+                return sample;
+            }
+            var oldCoast=CoastProbe;
+            var oldFloor=FloorProbe;
+            try
+            {
+                CoastProbe=Probe;
+                FloorProbe=(double x,double z,out float height)=>{height=IntactHeight(x,z);return true;};
+                var sea=new SeaState();
+                float peak=0;
+                int breaks=0;
+                for(int i=0;i<ReliefOutlet.Samples;i++)
+                {
+                    double time=i*ReliefOutlet.Year/ReliefOutlet.Samples;
+                    sea.Sample(p.x,p.y,null,time);
+                    if(!sea.Breaker(Vector3.zero,out var front)) continue;
+                    breaks++;
+                    peak=Math.Max(peak,front.Height);
+                }
+                var shore=Probe(p.x,p.y);
+                double cold=ReliefOutlet.ColdWater(p);
+                if(!(cold>0)) throw new InvalidOperationException($"Freezing water at {p}");
+                Debug.Log($"RELIEF {p} minWater {cold:F2} shore {shore.x:F2} fetch {shore.y:F3} breakers {breaks}/{ReliefOutlet.Samples} peakHeight {peak:F3}");
+            }
+            finally { CoastProbe=oldCoast; FloorProbe=oldFloor; }
+        }
+
+        // The direct line to the receiver crosses a ridge. Flood along wet
+        // contact edges, trying the direction of deep open sea first.
+        static void SeaRoute(int2 start,int2 target)
+        {
+            var seen=new HashSet<int2>{start};
+            var queue=new SortedSet<(double score,int x,int z,int steps,float least)>();
+            queue.Add((0,start.x,start.y,0,ReliefOutlet.Depth(start)));
+            var offsets=new[]{new int2(1,0),new int2(-1,0),new int2(0,1),new int2(0,-1)};
+            while(queue.Count>0 && seen.Count<500000)
+            {
+                var at=queue.Min;
+                queue.Remove(at);
+                var p=new int2(at.x,at.z);
+                if(p.Equals(target))
+                {
+                    Debug.Log($"RELIEF marine route to {target} metres {at.steps*Spacing} minDepth {at.least:F3}");
+                    return;
+                }
+                foreach(var offset in offsets)
+                {
+                    var q=p+Spacing*offset;
+                    if(!seen.Add(q)) continue;
+                    float depth=ReliefOutlet.Depth(q);
+                    if(!(depth>0)) continue;
+                    double score=math.distance((double2)q,(double2)target)-Math.Min(100,depth)*4;
+                    queue.Add((score,q.x,q.y,at.steps+1,Math.Min(at.least,depth)));
+                }
+            }
+            throw new InvalidOperationException($"No wet path to {target} after {seen.Count} samples");
+        }
+
+        static void Outlet(int[] sizes,double2[] sites)
+        {
+            int largest=0;
+            foreach(int size in sizes) largest=Math.Max(largest,size);
+            const int edge=ReliefOutlet.Edge;
+            if(sizes[Next(edge)]!=largest) throw new InvalidOperationException("No marine receiver");
+            var path=ReliefOutlet.Trace() ?? throw new InvalidOperationException("No descending bed");
+            var budget=ReliefOutlet.Budget(path[0]);
+            Debug.Log($"RELIEF edge {edge}->{Next(edge)} ocean {largest} start {path[0]} end {path[^1]} steps {path.Count} rainMm {budget.rainMm:F4} Q {budget.low:F5}..{budget.high:F5}");
+            const int offshore=1286924;
+            if(sizes[offshore]!=largest || !(budget.low>0)) throw new InvalidOperationException("Missing ocean or sustained discharge");
+            SeaRoute(path[^1],(int2)math.round(Position(offshore)/Spacing)*Spacing);
+            int first=path.FindIndex(p=>ReliefOutlet.Depth(p)>0);
+            if(first<1 || first+1>=path.Count || ReliefOutlet.Depth(path[first+1])>.8f)
+                throw new InvalidOperationException("No connected shallows");
+            double previous=0;
+            for(int i=first;i<path.Count && ReliefOutlet.Depth(path[i])<=.8f;i++)
+            {
+                var p=path[i];
+                float mean=Habitat.Sample(p.x,p.y,IntactHeight(p.x,p.y),Vector3.up).Zone.Celsius;
+                double salt=ReliefOutlet.SaltFraction(path,i,budget.low);
+                double fresh=ReliefOutlet.SaltFraction(path,i,budget.high);
+                Debug.Log($"RELIEF {p} depth {ReliefOutlet.Depth(p):F3} mean {mean:F2} seaFraction {fresh:F6}..{salt:F6}");
+                if(!(mean>1 && fresh>0 && fresh<=salt && salt<1 && salt>previous))
+                    throw new InvalidOperationException($"Invalid outlet at {p}");
+                previous=salt;
+                Season(p);
+            }
+            for(int i=0;i<sites.Length;i++)
+            {
+                double distance=math.distance((double2)path[first],sites[i]);
+                Debug.Log($"RELIEF seed {i+1} upstream metres {distance:F1}");
+            }
         }
 
         public static void Run()
@@ -142,7 +245,7 @@ namespace Heliopause
                     shallow++;
                     float mean=Habitat.Sample(x,z,bed,Vector3.up).Zone.Celsius;
                     if(mean<=1) continue;
-                    float fetch=Exposure(x,z);
+                    float fetch=Exposure(x,z).y;
                     hits.Add((new double2(x,z),edge,fetch));
                     Debug.Log($"RELIEF edge {edge}->{Next(edge)} waterCells {sizes[Next(edge)]} upstreamCells {pair.Value} at {x},{z} depth {depth:F3} mean {mean:F2} fetch {fetch:F3} minAir {Cold(x,z):F2}");
                 }
@@ -161,6 +264,7 @@ namespace Heliopause
                     }
                     Debug.Log($"RELIEF seed {i+1} start {sites[i].x},{sites[i].y} terminal {nearest[i]:F1} cells {cells[i]} warm {best:F1} edge {edge} sheltered {quiet:F1} edge {sheltered}");
                 }
+                Outlet(sizes,sites);
                 Debug.Log("PASS completed");
             }
             finally { GroundLedger.Release(); ReliefMap.Use(0); }

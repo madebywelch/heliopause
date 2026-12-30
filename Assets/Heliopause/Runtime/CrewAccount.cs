@@ -14,13 +14,33 @@ using UnityEngine;
 
 namespace Heliopause
 {
+    internal interface ICrewRefreshStore
+    {
+        string Load(string issuer);
+        void Replace(string issuer,string token);
+        void Clear(string issuer);
+    }
+
+    internal sealed class CrewMemoryRefreshStore : ICrewRefreshStore
+    {
+        readonly Dictionary<string,string> tokens=new();
+        public string Load(string issuer) => tokens.TryGetValue(issuer,out var token)?token:null;
+        public void Replace(string issuer,string token) => tokens[issuer]=token;
+        public void Clear(string issuer) => tokens.Remove(issuer);
+    }
+
     // RFC 8252 sections 7.3 and 8.1. Only the title menu owns this grant.
     internal sealed class CrewAccount
     {
         const string Hint="Sign in through your browser.";
+        static readonly ICrewRefreshStore Memory=new CrewMemoryRefreshStore();
+        readonly ICrewRefreshStore store;
+
+        internal CrewAccount(ICrewRefreshStore store=null) => this.store=store??Memory;
+
         CancellationTokenSource attempt;
-        string access,refresh,grantEndpoint;
-        internal bool SignedIn => access!=null && refresh!=null;
+        string access,issuer;
+        internal bool SignedIn => access!=null;
         internal bool Waiting => attempt!=null;
         internal string Note { get; private set; }=Hint;
 
@@ -37,10 +57,12 @@ namespace Heliopause
 
         internal void SignOut()
         {
-            string endpoint=grantEndpoint,token=refresh;
-            access=refresh=grantEndpoint=null;
+            access=null;
             Cancel();
-            if(token!=null) _=Revoke(endpoint,token);
+            if(issuer==null) return;
+            string token=store.Load(issuer);
+            store.Clear(issuer);
+            if(token!=null) _=Revoke(issuer+"/api/auth/oauth2/",token);
         }
 
         // RFC 7009. A late response must never change the next sign-in.
@@ -83,10 +105,23 @@ namespace Heliopause
             if(Waiting || SignedIn) return;
             using var current=new CancellationTokenSource(TimeSpan.FromMinutes(5));
             attempt=current;
-            Note="Finish signing in through your browser.";
             try
             {
-                string endpoint=Issuer()+"/api/auth/oauth2/";
+                issuer=Issuer();
+                string endpoint=issuer+"/api/auth/oauth2/";
+                string saved=store.Load(issuer);
+                if(saved!=null)
+                {
+                    Note="Checking sign-in…";
+                    if(await Exchange(endpoint,new Dictionary<string,string>
+                    {
+                        ["grant_type"]="refresh_token",["refresh_token"]=saved
+                    },current.Token)) return;
+                    current.Token.ThrowIfCancellationRequested();
+                    store.Clear(issuer);
+                }
+
+                Note="Finish signing in through your browser.";
                 string state=RandomValue(),verifier=RandomValue();
                 using var hash=SHA256.Create();
                 string challenge=Encode(hash.ComputeHash(Encoding.ASCII.GetBytes(verifier)));
@@ -106,19 +141,11 @@ namespace Heliopause
                 current.Token.ThrowIfCancellationRequested();
                 if(code==null) { Note="Sign-in cancelled. Try again."; return; }
                 Note="Checking sign-in…";
-                using var http=Client();
-                using var form=new FormUrlEncodedContent(new Dictionary<string,string>
+                await Exchange(endpoint,new Dictionary<string,string>
                 {
-                    ["client_id"]="heliopause",["grant_type"]="authorization_code",["code"]=code,
+                    ["grant_type"]="authorization_code",["code"]=code,
                     ["redirect_uri"]=redirect,["code_verifier"]=verifier
-                });
-                using var response=await http.PostAsync(endpoint+"token",form,current.Token);
-                response.EnsureSuccessStatusCode();
-                var result=JObject.Parse(await response.Content.ReadAsStringAsync());
-                string a=(string)result["access_token"],r=(string)result["refresh_token"];
-                if(string.IsNullOrWhiteSpace(a) || string.IsNullOrWhiteSpace(r)) throw new InvalidDataException();
-                current.Token.ThrowIfCancellationRequested();
-                (access,refresh,grantEndpoint)=(a,r,endpoint);
+                },current.Token);
                 ReturnToGame();
             }
             catch(Exception)
@@ -128,6 +155,25 @@ namespace Heliopause
                     "Sign-in failed. Check your connection and try again.";
             }
             finally { if(attempt==current) attempt=null; }
+        }
+
+        // RFC 9700 section 4.14.2. Only a rejected grant warrants a new browser flow.
+        async Task<bool> Exchange(string endpoint,Dictionary<string,string> fields,CancellationToken token)
+        {
+            fields["client_id"]="heliopause";
+            using var http=Client();
+            using var form=new FormUrlEncodedContent(fields);
+            using var response=await http.PostAsync(endpoint+"token",form,token);
+            var result=JObject.Parse(await response.Content.ReadAsStringAsync());
+            if(response.StatusCode==HttpStatusCode.BadRequest && fields.ContainsKey("refresh_token") &&
+                (string)result["error"]=="invalid_grant") return false;
+            response.EnsureSuccessStatusCode();
+            string a=(string)result["access_token"],r=(string)result["refresh_token"];
+            if(string.IsNullOrWhiteSpace(a) || string.IsNullOrWhiteSpace(r)) throw new InvalidDataException();
+            token.ThrowIfCancellationRequested();
+            store.Replace(issuer,r);
+            access=a;
+            return true;
         }
 
         // The OS can decline activation. The browser also tells the pilot where to return.

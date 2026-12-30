@@ -12,6 +12,7 @@ event, faded and levelled. The best of the takes is chosen by measurement:
 an even level and a quiet seam for a loop, one clean attack for a one-shot.
 A recipe can name its take, counted from 0, where the level alone picks wrong:
 a drifting tone can be as even as a steady one.
+A list names the slot of every variant, for a family picked from one pool.
 Each clip takes the loudness of its synthesised stand-in, if Build/Audio/Standins
 has one, so replacing a sound does not upset the mix. A recipe can set it with
 loudDb, so the takes of one cue match, and let a one-shot run out with decay,
@@ -231,7 +232,10 @@ def master(clip, number, folder):
     wanted = 10 ** (clip["loudDb"] / 20) if "loudDb" in clip else (
         None if name.startswith("Resources/Music/") else standin(name))
     first = clip.get("take", 0)
-    indices = [number + i * clip.get("variants", 1) for i in range(first, first + 5)]
+    if isinstance(first, list):
+        indices = [first[number]]
+    else:
+        indices = [number + i * clip.get("variants", 1) for i in range(first, first + 5)]
     # Score existing takes before buying another. A named take gets first refusal.
     indices.sort(key=lambda i: not request_path(clip, i).is_file())
     passed = []
@@ -248,7 +252,7 @@ def master(clip, number, folder):
             if "take" in clip:
                 break
     if not passed:
-        raise SystemExit(f"{name}: five rejected takes, see reasons above. This variant is unchanged.")
+        raise SystemExit(f"{name}: every take rejected, see reasons above. This variant is unchanged.")
     score, best = max(passed, key=lambda pair: pair[0])
     target = publish(best, name)
     print(f"{target.relative_to(AUDIO)} from {best.stem} score {score:.2f}")

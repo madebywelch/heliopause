@@ -2,6 +2,7 @@ using System;
 using System.Collections;
 using System.Collections.Generic;
 using System.IO;
+using Unity.Collections;
 using UnityEngine;
 
 namespace Heliopause
@@ -44,6 +45,9 @@ namespace Heliopause
             FaunaModels models=null;
             FoldrayNest nest=null;
             Texture2D image=null;
+            GameObject ground=null;
+            bool recording=false;
+            float volume=AudioListener.volume;
             try
             {
                 var inv=Quaternion.Inverse(game.Rotation);
@@ -186,6 +190,16 @@ namespace Heliopause
                 image=new Texture2D(1280,720,TextureFormat.RGB24,false);
                 // Motion JPEG: ffmpeg -f mjpeg -framerate 30 -i foldray-film.txt.
                 using var film=File.Create(Path.Combine(Folder,"foldray-film.txt"));
+                // And what is heard with it: 16 bit stereo at the rate in the log. FOLDRAY_ALONE=1
+                // silences everything else, to measure them.
+                using var sound=new BinaryWriter(File.Create(Path.Combine(Folder,"foldray-audio.txt")));
+                ground=new GameObject("Foldray sounds");
+                var voices=new FoldrayAudio(ground.transform);
+                var own=ground.GetComponentsInChildren<AudioSource>();
+                bool alone=Environment.GetEnvironmentVariable("FOLDRAY_ALONE")=="1";
+                recording=AudioRenderer.Start();
+                AudioListener.volume=game.Settings.volume;
+                Debug.Log($"LOOK foldray audio {AudioSettings.outputSampleRate} Hz, recording {recording}, alone {alone}");
                 IEnumerator Shot(string label,float seconds,int warm,Action<float> play,params float[] stills)
                 {
                     for(int i=-warm;i<seconds*30 || UnityEditor.ShaderUtil.anythingCompiling;i++)
@@ -196,7 +210,18 @@ namespace Heliopause
                         field.Refresh(false);
                         play(s);
                         models.Flush();
+                        voices.Tick(game,step);
+                        if(alone) foreach(var source in UnityEngine.Object.FindObjectsByType<AudioSource>()) source.mute=Array.IndexOf(own,source)<0;
+                        foreach(var source in own)
+                            if(source.isPlaying && source.time==0) Debug.Log(FormattableString.Invariant($"LOOK foldray {label} {i*step:F2} s {source.clip.name} volume {source.volume:F3} pitch {source.pitch:F2} cutoff {source.GetComponent<AudioLowPassFilter>().cutoffFrequency:F0} at {Vector3.Distance(source.transform.position,eyes.transform.position):F2} m"));
                         yield return Frames(1);
+                        if(recording)
+                        {
+                            int n=AudioRenderer.GetSampleCountForCaptureFrame();
+                            using var buffer=new NativeArray<float>(2*n,Allocator.Temp);
+                            if(n>0 && AudioRenderer.Render(buffer) && i>=0 && i<seconds*30)
+                                foreach(float sample in buffer) sound.Write((short)Mathf.Clamp(sample*32767,-32768,32767));
+                        }
                         if(i<0 || i>=seconds*30) continue;
                         Grab(image);
                         var frame=image.EncodeToJPG(93);
@@ -204,7 +229,7 @@ namespace Heliopause
                         for(int k=0;k<stills.Length;k++) if(i==Mathf.RoundToInt(stills[k]*30)) Save($"foldray-{label}-{k}");
                     }
                 }
-                void Show(in FaunaContact a) => models.Draw(in a,true,clock);
+                void Show(in FaunaContact a) { models.Draw(in a,true,clock); voices.Hear(in a,clock); }
                 var way=Quaternion.AngleAxis(24,up)*facing;
                 var lip=home.MultiplyPoint3x4(FoldrayNest.Lip);
 
@@ -234,12 +259,15 @@ namespace Heliopause
                 var goal=FoldrayNest.Hollow(5);
                 const float far=.017f;
                 const int pushes=4;
+                bool fell=false;
                 yield return Shot("pearl",3.2f,40,s=>
                 {
                     float beat=Mathf.Min(s/FoldrayMotion.Nudge,pushes),whole=Mathf.Floor(beat),part=beat-whole;
                     float gone=Mathf.Min(1,(whole+Mathf.SmoothStep(0,1,part*1.5f))/pushes);
                     bool busy=beat<pushes;
                     var at=goal-Vector3.forward*(far*(1-gone));
+                    if(gone>=1 && !fell) voices.Drop(home.MultiplyPoint3x4(goal));
+                    fell=gone>=1;
                     at.y+=.0010f*Mathf.Sin(Mathf.PI*Mathf.Clamp01((gone-.72f)/.28f));
                     (rolls.Act,rolls.Phase,rolls.Speed)=(busy?FaunaAct.Roll:FaunaAct.Free,busy?2*Mathf.PI*part:0,busy?far/(pushes*FoldrayMotion.Nudge):0);
                     rolls.Position=home.MultiplyPoint3x4(new Vector3(at.x,FoldrayNest.Floor,at.z-FoldrayNest.Pearl-FoldrayMotion.Nose*.93f));
@@ -252,9 +280,9 @@ namespace Heliopause
 
                 Until(.17f);
                 yield return Sunlight();
-                yield return Shot("sleep",3.1f,60,s=>
+                yield return Shot("sleep",6,60,s=>
                 {
-                    Eye(In(-.050f+.010f*s,.070f,.235f-.008f*s),In(0,.018f,-.022f),25);
+                    Eye(In(-.050f+.005f*s,.070f,.235f-.004f*s),In(0,.018f,-.022f),25);
                     models.Look(eyes);
                     for(int i=0;i<6;i++) Show(Sleeper(i,(uint)i+3,1));
                     nest.Draw(home,8);
@@ -274,7 +302,7 @@ namespace Heliopause
                         (a.Leap,a.Air,a.Throat)=(1,new Vector4(1,.8f,0,6),throat);
                         Eye(In(0,.105f,.42f),a.Position+up*.010f,22);
                         models.Look(eyes);
-                        Show(in a);
+                        models.Draw(in a,true,clock);
                         nest.Draw(home,8);
                         models.Flush();
                         yield return Frames(1);
@@ -284,6 +312,9 @@ namespace Heliopause
             }
             finally
             {
+                if(recording) AudioRenderer.Stop();
+                AudioListener.volume=volume;
+                if(ground) UnityEngine.Object.Destroy(ground);
                 if(image) UnityEngine.Object.Destroy(image);
                 models?.Dispose();
                 nest?.Dispose();

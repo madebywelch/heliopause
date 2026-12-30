@@ -37,6 +37,13 @@ namespace Heliopause
 
         internal FoldrayMotion(FaunaRig.Bone[] bones,uint id) => (this.bones,this.id)=(bones,id);
 
+        // Wing beats and sleeping breaths counted from the hour alone, so that FoldrayAudio
+        // finds the stroke that is drawn. A fin starts down at Down, a chest sinks at Out.
+        internal const float Sleeping=.9f/(2*PI), Down=.35f, Out=.25f;
+        static float Own(uint id) => id*2654435761u/4294967296f;
+        internal static float Beat(uint id,float seconds) => seconds*Beats+Own(id);
+        internal static float Breath(uint id,float seconds) => seconds*Sleeping+Own(id);
+
         // Below a pixel nothing is drawn, so a family far away costs nothing at all.
         internal static bool Seen(Vector3 at,Camera eyes) =>
             Span*eyes.pixelHeight>1.2f*2*Tan(eyes.fieldOfView*.5f*Deg2Rad)*(at-eyes.transform.position).magnitude;
@@ -57,7 +64,7 @@ namespace Heliopause
             Ease(ref roll,a.Act==FaunaAct.Roll?1:0,9);
             Ease(ref full,a.Throat,2.2f);
             Ease(ref gulp,0,1.5f);
-            beat=Repeat(beat+Min(dt,1)*Beats*2*PI,2*PI);
+            beat=2*PI*Repeat(Beat(id,seconds),1);
             wave=Repeat(wave+Min(dt,1)*Lerp(2.1f,.9f,sleep),200*PI);
         }
 
@@ -71,8 +78,8 @@ namespace Heliopause
 
         public void Write(Span<Vector4> rows)
         {
-            float ground=1-air,seed=id*2654435761u/4294967296f,own=2*PI*seed;
-            float push=roll*Sin(animal.Phase),breath=Sin(wave+own);
+            float ground=1-air,seed=Own(id),own=2*PI*seed;
+            float push=roll*Sin(animal.Phase),breath=Lerp(Sin(wave+own),Sin(2*PI*Breath(id,Seconds)),sleep);
             // Flared to land, the feet come forward. On the way they trail under the belly.
             float gear=SmoothStep(0,1,InverseLerp(8,24,pitch));
 

@@ -28,6 +28,11 @@ namespace Heliopause
             Check(!Sent(new MakerState { Kind=MakerState.Printer, Recipe=field, Running=true },out _) && !Sent(new MakerState { Kind=MakerState.HomePrinter, Recipe=lamp },out _) &&
                 Sent(new MakerState { Kind=MakerState.HomePrinter, Recipe=cold, Running=true, Done=.5f, Heat=1 },out var heard) && heard.Recipe==cold && heard.Running,
                 "a ship never says that she prints a suit, and a home does");
+            byte refill=(byte)Print.Row(Tool.FoamCharge);
+            Check(Sent(new MakerState { Kind=MakerState.Printer, Recipe=refill, Running=true, Done=.5f, Can=(ushort)(ItemStack.OilCapacity+1) },out heard) && heard.Can==ItemStack.OilCapacity+1 &&
+                Sent(new MakerState { Kind=MakerState.Printer, Recipe=refill, Running=true, Can=1 },out heard) && heard.Can==1,"a friend sees the canister on the printer, full or empty");
+            Check(!Sent(new MakerState { Kind=MakerState.Printer, Recipe=refill, Can=(ushort)(ItemStack.OilCapacity+2) },out _) && !Sent(new MakerState { Kind=MakerState.Printer, Recipe=lamp, Can=1 },out _) &&
+                !Sent(new MakerState { Kind=MakerState.Printer, Can=1 },out _),"no canister holds more than it can, and none stands there for a lamp");
 
             var hill=new Hill();
             var ledger=Started(hill,out var site);

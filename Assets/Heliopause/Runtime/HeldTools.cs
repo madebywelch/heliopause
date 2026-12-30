@@ -21,7 +21,7 @@ namespace Heliopause
         public bool Carrying => cargo && cargo.gameObject.activeSelf;
         readonly Transform[] items=new Transform[Stuff.Range];
         readonly Mesh[] meshes=new Mesh[Stuff.Range];
-        readonly Material[] finishes=new Material[13];
+        readonly Material[] finishes=new Material[14];
         readonly Material ink;
         readonly Texture2D[] portraits=new Texture2D[Stuff.Range];
         readonly Task<Color32[]>[] drawings=new Task<Color32[]>[Stuff.Range];
@@ -173,6 +173,7 @@ namespace Heliopause
             Finish(Slate,"Cabin suit cloth",0x4a5860,0,.16f);
             Finish(Fawn,"Field suit cloth",0x7c776b,0,.16f);
             Finish(Rust,"Cold suit cloth",0x96481e,0,.16f);
+            Finish(FoamBlue,"Foam refill",0x4d93de,0,.30f);
             var builder=new Casting();
             for(int i=1;i<items.Length;i++)
             {
@@ -651,9 +652,7 @@ namespace Heliopause
             hand.Pose((int)Current,raised,scale,0,docked);
             if(Current==Tool.Lamp) Dim(dt);
             if(Current is Tool.Monocular or Tool.Kit or Tool.Lamp or Tool.FoamCharge) return;
-            var type=game.avionics.Typeface;
-            type.RequestCharactersInTexture("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789° /.%,-",64);
-            ink.mainTexture=type.material.mainTexture;
+            Letters();
             if(Current==Tool.Detector) Draw(kit.Scanner);
             else if(Current==Tool.Builder) Draw(game.Build);
             else if(Current==Tool.Foam) Sight(game.Foam.Level);
@@ -665,6 +664,32 @@ namespace Heliopause
                 gauge.Bar(-14,-9,(float)(kit.Reserve/Items.Bottle*28),2,Cyan);
                 gauge.Present();
             }
+        }
+
+        void Letters()
+        {
+            var type=game.avionics.Typeface;
+            type.RequestCharactersInTexture("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789° /.%,-",64);
+            ink.mainTexture=type.material.mainTexture;
+        }
+
+        static void Fill(Panel glass,float level)
+        {
+            glass.Text(0,17,$"{20*level:0.0} L",14,White,true);
+            glass.Bar(-45,-9,90,9,Grid);
+            if(level>0) glass.Bar(-45,-9,90*level,9,Amber);
+            for(int i=1;i<4;i++) glass.Bar(-45+22.5f*i,-9,1,9,CabinLight.Hull);
+            glass.Present();
+        }
+
+        // The same glass on a canister that stands somewhere, and what fills it.
+        internal System.Action<float> Glazed(Transform can)
+        {
+            var t=Child(can,"Oil sight glass");
+            t.gameObject.layer=can.gameObject.layer;
+            t.SetLocalPositionAndRotation(OilCan.Glass.position,OilCan.Glass.rotation);
+            var glass=new Panel(t,game.avionics.Typeface,ink);
+            return level => { Letters(); Fill(glass,level); };
         }
 
         // A window in the can. One mark for each hole that is still in it.
@@ -934,7 +959,7 @@ namespace Heliopause
             }
         }
 
-        const int Rubber=0,Alloy=1,Pale=2,AmberSeal=3,Steel=4,Glass=5,Blue=6,Lens=7,Laminate=8,Shine=9,Slate=10,Fawn=11,Rust=12;
+        const int Rubber=0,Alloy=1,Pale=2,AmberSeal=3,Steel=4,Glass=5,Blue=6,Lens=7,Laminate=8,Shine=9,Slate=10,Fawn=11,Rust=12,FoamBlue=13;
 
         sealed partial class Casting : FreightCasting
         {
@@ -975,12 +1000,12 @@ namespace Heliopause
                 renderer.shadowCastingMode=ShadowCastingMode.Off;
             }
 
-            // A dense puck in a thin sleeve, as wide as the glass of the socket.
+            // A dense puck as blue as the foam it gives, as wide as the glass of the socket.
             void Refill()
             {
                 void Ring(int mat,float y,float d,float length,float bevel) => Body(mat,new(0,y,0),d,d,length,d*.5f,bevel,Vertical);
                 Ring(Alloy,66,50,10,3);
-                Ring(Laminate,108,42,76,4);
+                Ring(FoamBlue,108,42,76,4);
                 Ring(AmberSeal,80,44,6,1.6f);
                 Ring(Alloy,149,45,8,2.4f);
                 Ring(Rubber,155,30,6,2);

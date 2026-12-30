@@ -1,5 +1,6 @@
 using System;
 using UnityEngine;
+using Unity.Mathematics;
 using static Heliopause.OceanWorld;
 
 namespace Heliopause
@@ -109,7 +110,11 @@ namespace Heliopause
         readonly bool audioDisabled=Array.Exists(Environment.GetCommandLineArgs(),arg=>arg is "-disable-audio" or "-noaudio");
         readonly AudioClip[] clips=new AudioClip[Layers];
         readonly AudioClip[] ice=new AudioClip[3];
-        readonly AudioSource spot, bubble, pump;
+        readonly AudioSource spot, bubble, pump, drip;
+        readonly Takes drips=new("Storm/Drip",3);
+        float nextDrip=1;
+        internal float Cave {get; private set;}
+        internal float Hall {get; private set;}
         readonly AudioLowPassFilter pumpFilter;
         readonly AudioClip stroke, cough;
         GroundPump previousPump;
@@ -179,6 +184,8 @@ namespace Heliopause
             }
             (spot,spotFilter)=Voice("Distant ice",false);
             spot.spatialBlend=1;
+            (drip,_)=Voice("Cave drip",false);
+            drip.spatialBlend=1;
             (bubble,bubbleFilter)=Voice("Oil seep",false);
             bubble.spatialBlend=1;
             bubble.clip=Load("Seep");
@@ -234,6 +241,7 @@ namespace Heliopause
             foreach(var channel in channels) Release(channel);
             if(spot) { spot.volume=0; spot.Stop(); }
             if(bubble) bubble.Stop();
+            if(drip) drip.Stop();
             StopPump();
             bubbleFrame=-1;
             Array.Clear(level,0,Layers);
@@ -480,9 +488,52 @@ namespace Heliopause
             _ => .45f
         };
 
+        // Use only the ground already cut for this flight. The sky probe alone
+        // mistakes the fallen roof for a return to the meadow.
+        void Tube(float dt)
+        {
+            var storm=game.weather.StormSound;
+            storm.Cave=Cave=Hall=storm.Hole=0;
+            if(World!=0 || !game.Outside || game.Exterior || game.InOrbit || game.Route.Active || game.Lost) return;
+            var ear=game.eyes.transform.position;
+            var eye=game.Rotation*ear;
+            double east=game.Latitude*Radius+eye.x, north=game.SurfaceAngle*Radius+eye.z;
+            if(!GroundLedger.TryField(east,north,out var field) || !field.tube.active) return;
+            ref var tube=ref field.tube;
+            var p=tube.Local(east,game.Local.Position.y+eye.y,north);
+            if(tube.Smooth(p)>LavaTube.Rough) return;
+            float depth=math.length(p.xz);
+            var axis=tube.rings[1].at.xz-tube.rings[0].at.xz;
+            if(math.dot(p.xz,axis)<0) return;
+            int centre=tube.rings.Length-3;
+            storm.Cave=Cave=Ease(0,10,depth)*(1-Ease(tube.hole.y-1,tube.hole.y+1,p.y));
+            Hall=1-Ease(5,11,math.distance(p.xz,tube.rings[centre].at.xz));
+            float opening=1-Ease(tube.shaft-1,tube.shaft+3,math.distance(p.xz,tube.hole.xz));
+            storm.Hole=Cave*opening;
+            storm.HolePan=Vector3.Dot(game.Rotation*game.eyes.transform.right,math.normalizesafe(tube.hole-p));
+
+            // Two wet seams on opposite sides of the walk, below the boot level
+            // in the mix. Let each drop finish before choosing the next seam.
+            if(Cave<=0 || game.Paused || Ambience<=0 || game.weather.LocalAir.Density<=0) return;
+            if((nextDrip-=dt)>0 || drip.isPlaying) return;
+            int i=Hall>.5f ? centre-1 : centre/2;
+            var ring=tube.rings[i];
+            var way=math.normalize(tube.rings[i+1].at.xz-tube.rings[i-1].at.xz);
+            var at=ring.at;
+            at.xz+=new float2(way.y,-way.x)*ring.half*(i==centre-1 ? -.62f : .62f);
+            float range=math.distance(at,p);
+            if(range>8) return;
+            nextDrip=2.6f+5*(float)random.NextDouble();
+            drip.transform.position=ear+Quaternion.Inverse(game.Rotation)*(Vector3)(at-p);
+            drip.volume=.48f*Ambience*Cave*Hearing.Level(game.weather.LocalAir.Density)*(1-Ease(5,8,range))/Mathf.Max(1,range/2);
+            drip.clip=drips.Next();
+            if(drip.clip) drip.Play();
+        }
+
         public void Tick(float dt)
         {
             if(dt<=0 || AudioListener.pause) { StopPump(); bubbleFrame=-1; return; }
+            Tube(dt);
             var air=game.weather.LocalAir;
             if(game.InOrbit || game.Route.Active || game.AtTitle || game.Lost || air.Density<=0 ||
                 game.Settings.nature<=0 || game.Settings.volume<=0)
@@ -547,7 +598,7 @@ namespace Heliopause
                 free.source.Play();
             }
             Playing=0;
-            float ambience=Ambience;
+            float ambience=Ambience*(1-Cave);
             foreach(var channel in channels)
             {
                 int i=channel.layer;

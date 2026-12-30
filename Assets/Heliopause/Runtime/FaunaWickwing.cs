@@ -39,11 +39,11 @@ namespace Heliopause
 
         internal WickwingModels(bool tubes=false)
         {
-            near=tubes?Nest():Body(true);
-            far=tubes?near:Body(false);
+            near=tubes?Nest(true):Body(true);
+            far=tubes?Nest(false):Body(false);
         }
 
-        static Mesh Nest()
+        static Mesh Nest(bool detailed)
         {
             var s=new Shape();
             s.Tube(t=>Vector3.down*(.055f*(1-t)),null,t=>t==1?.010f:.012f,
@@ -51,6 +51,33 @@ namespace Heliopause
             // A bead of stored nectar rises inside the cut stem on return.
             s.Egg(Vector3.down*.021f,Vector3.forward*.009f,.009f,new Color(.68f,.29f,.03f),
                 5,10,Part.Leg,0,Vector3.up*.01f);
+            if(detailed)
+            {
+                // Two downward-facing mouths shed rain. The plug retracts
+                // behind the dark floor after emergence (fold on tube poses).
+                var bark=new Color(.32f,.124f,.043f,.22f);
+                var straw=new Color(.77f,.46f,.17f,.34f);
+                var hollow=new Color(.022f,.007f,.003f,.1f);
+                for(int i=0;i<2;i++)
+                {
+                    var axis=new Vector3(1,-.18f,i==0?-.26f:.26f).normalized;
+                    var basePoint=new Vector3(.006f,-.009f-.016f*i,0);
+                    var mouth=basePoint+axis*.015f;
+                    s.Tube(t=>Vector3.Lerp(basePoint,mouth,t),null,
+                        t=>.0074f-.0011f*t+.0004f*Cos(6*PI*t),
+                        t=>Color.Lerp(bark,straw,t*t),6,14,Part.Body);
+                    // Tube orients each ring by its tangent. Keep the lip
+                    // moving outward so adjacent rings never reverse winding.
+                    s.Tube(t=>mouth+axis*(.0006f*t),null,
+                        t=>.0067f-.0017f*t,t=>Color.Lerp(straw,bark,t),3,14,Part.Body);
+                    s.Tube(t=>mouth+axis*(.0006f-.0076f*t),null,t=>.005f,
+                        t=>Color.Lerp(bark,hollow,Sqrt(t)),3,14,Part.Body);
+                    s.Egg(mouth-axis*.007f,axis*.0006f,.0053f,hollow,4,14);
+                    if(i==0)
+                        s.Egg(mouth-axis*.010f,axis*.0021f,.0052f,new Color(.93f,.55f,.125f,.65f),
+                            8,16,Part.Comb,0,axis*.010f);
+                }
+            }
             return s.Finish("Wickwing tube");
         }
         readonly Material skin=new(Resources.Load<Shader>("LifeWickwing")) { hideFlags=HideFlags.HideAndDontSave };

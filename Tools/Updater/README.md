@@ -17,19 +17,19 @@ The output contains `HeliopauseSetup.exe` and `Heliopause Launcher.app`. The Mac
 Windows and Mac read separate feeds, so a release for one cannot disturb the other. The Mac feed lies below the Windows one. Build the Mac app with its address and leave the installer from that run aside:
 
 ```sh
-FEED_URL=https://heliopause-dl.madebywelch.com/mac ./build.sh ../../Build/Updater-Mac
+FEED_URL=https://dl.playheliopause.com/mac SECOND_URL=https://heliopause-dl.madebywelch.com/mac ./build.sh ../../Build/Updater-Mac
 ```
 
 For browser downloads, follow Apple's [Notarizing macOS software before distribution](https://developer.apple.com/documentation/security/notarizing-macos-software-before-distribution). On the signing Mac, run `xcrun notarytool store-credentials heliopause` once and enter the credentials at its prompts. Allow codesign to use the Developer ID Application identity when prompted. Use a fresh output folder.
 
 ```sh
 SIGN_AS='Developer ID Application' NOTARY_PROFILE=heliopause \
-  FEED_URL=https://heliopause-dl.madebywelch.com/mac ./build.sh ../../Build/Updater-Mac-release
+  FEED_URL=https://dl.playheliopause.com/mac SECOND_URL=https://heliopause-dl.madebywelch.com/mac ./build.sh ../../Build/Updater-Mac-release
 ```
 
 If several identities match, use the full certificate name in `SIGN_AS`. The app appears in the output folder only after Apple accepts it, stapler validates the attached ticket and Gatekeeper approves it. Give that app to the Mac feed publisher. It creates `Heliopause-Mac.zip` from the stapled app. The ZIP sent to Apple lacks the ticket.
 
-The default client reads the Windows feed at `https://heliopause-dl.madebywelch.com`. The two public verification keys in [release.pub](release.pub) are compiled into the client. The launcher checks the release signature and verifies downloaded pieces before assembling a new build beside the installed one. The launcher can return to the previous build if it is still on disk. The bootstrap program also keeps two slots for updates to the launcher itself. See [starter.rs](src/starter.rs) for the fallback behavior.
+The default client reads the Windows feed at `https://dl.playheliopause.com` and asks `https://heliopause-dl.madebywelch.com` when that does not answer. Both lead to the same bucket. Launchers 1 to 3 know only the second one, so it stays up. The published feed names no `place`, so each launcher loads from the address it asked. The two public verification keys in [release.pub](release.pub) are compiled into the client. The launcher checks the release signature and verifies downloaded pieces before assembling a new build beside the installed one. The launcher can return to the previous build if it is still on disk. The bootstrap program also keeps two slots for updates to the launcher itself. See [starter.rs](src/starter.rs) for the fallback behavior.
 
 ## Refresh the launcher artwork
 

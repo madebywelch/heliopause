@@ -6,7 +6,7 @@ namespace Heliopause
 {
     // Who of a town is in the open, and what it does there. The seed and the
     // clock say so, and everyone who comes sees the same animals at the same work.
-    // Only an alarm or a lamp takes them out of that timetable. When it is over
+    // An obstruction, alarm or lamp can take them out of that timetable. When it is over
     // they walk back into it. Metres east and north of the heart.
     internal sealed class CellarerCrowd
     {
@@ -19,7 +19,7 @@ namespace Heliopause
         const float Every=6,Baffled=60,Forget=20;    // Between two lids, frozen in a lamp, dark before it counts anew
         const int Stops=10;
 
-        internal enum Mode : byte { Timetable,Running,Under,Rising,Frozen,Returning }
+        internal enum Mode : byte { Timetable,Running,Under,Rising,Frozen,Returning,Stranded,Dead }
 
         // A cone on the ground. Everybody works it out from the same player.
         internal readonly struct Beam
@@ -51,7 +51,8 @@ namespace Heliopause
             public float Heading,Speed,Phase,Age,Pitch,Depth;
             public FaunaAct Act;
             public bool Under,Carries;
-            internal double since,lit,froze;
+            internal double since,lit,froze,search,burn,sample;
+            internal Vector2 shade;
             internal int refuge;
             internal float delay,pace;
             internal bool known,knocks;
@@ -60,6 +61,8 @@ namespace Heliopause
         internal LifeTown Town; // The survey may forget a town and find the same one again
         internal readonly Seat[] Seats=new Seat[Most];
         internal readonly Vector2[] Mouths;
+        int blocked,feet;
+        internal Func<LifeTown,Vector2,bool> Shaded;
         readonly float[] lids;
         readonly double[] opens;
         readonly uint key;
@@ -99,10 +102,13 @@ namespace Heliopause
         static float Angle(Vector2 way) => Atan2(way.x,way.y);
         float Roll(uint a,uint b=0) => ColonyField.Roll(key,a,b);
 
-        internal int Nearest(Vector2 at)
+        bool Blocked(int i) => ((blocked|feet)&(1<<i))!=0;
+
+        internal int Nearest(Vector2 at,bool usable=false)
         {
-            int best=0;
-            for(int i=1;i<Mouths.Length;i++) if((Mouths[i]-at).sqrMagnitude<(Mouths[best]-at).sqrMagnitude) best=i;
+            int best=-1;
+            for(int i=0;i<Mouths.Length;i++)
+                if((!usable || !Blocked(i)) && (best<0 || (Mouths[i]-at).sqrMagnitude<(Mouths[best]-at).sqrMagnitude)) best=i;
             return best;
         }
 
@@ -113,7 +119,10 @@ namespace Heliopause
         internal void Walker(double east,double north,double moved)
         {
             var at=Offset(Town,east,north);
-            if(moved<=last || (Mouths[Nearest(at)]-at).sqrMagnitude>Fear*Fear) return;
+            int near=Nearest(at);
+            float distance=(Mouths[near]-at).sqrMagnitude;
+            if(distance<.45f*.45f) feet|=1<<near;
+            if(moved<=last || distance>Fear*Fear) return;
             Scare(moved,at,CellarerAudio.Signal.Foot);
         }
 
@@ -273,7 +282,7 @@ namespace Heliopause
         internal void Step(double now,float dt,ReadOnlySpan<Beam> lamps)
         {
             // A clock that was set back leaves no fear from the future.
-            if(last>now+1 || since>now+1 || calm>now+1)
+            if(checkedAt>now+1 || last>now+1 || since>now+1 || calm>now+1)
             {
                 last=calm=double.NegativeInfinity;
                 alarmed=started=false;
@@ -284,6 +293,16 @@ namespace Heliopause
             if(!started || Math.Abs(now-checkedAt)>=.5)
             {
                 checkedAt=now;
+                // Only player changes count. A town can lift its own lids.
+                blocked=0;
+                for(int m=0;m<Mouths.Length;m++)
+                {
+                    var door=Town.Mouths[m];
+                    if(Homes.Occupied(OceanWorld.Ochre,door.East,door.North,Edge) ||
+                        GroundLedger.Disturbed(door.East,door.North) &&
+                        GroundLedger.Gap(door.East,door.Height,door.North) is >.1f or <-.1f)
+                        blocked|=1<<m;
+                }
                 warm=Town.Awake(now);
                 // Less than an hour until the ground is at 60 C.
                 bool near=Town.Warming(now) && Town.Sand(now)<60 && Town.Sand(now+3600)>=60;
@@ -293,7 +312,12 @@ namespace Heliopause
             for(int i=0;i<Most;i++)
             {
                 ref var s=ref Seats[i];
-                if(!s.known) (s,s.known)=(Timetable(i,now),true);
+                if(!s.known)
+                {
+                    s=Timetable(i,now);
+                    s.known=true;
+                    if(!s.Under && Blocked(s.Mouth) && (s.Pitch>0 || s.Act==FaunaAct.Lie)) Hide(ref s);
+                }
             }
             if(now-last<Still) { if(!alarmed) Alarm(now); }
             else if(alarmed)
@@ -312,14 +336,11 @@ namespace Heliopause
             for(int i=0;i<Most;i++) Act(i,now,dt,lamps);
             for(int m=0;m<lids.Length;m++)
             {
-                bool shut=!warm || now<opens[m];
-                if(alarmed)
-                {
-                    shut=now-since>.6;
-                    for(int i=0;i<Most && shut;i++) shut=Seats[i].Mode!=Mode.Running || Seats[i].refuge!=m;
-                }
+                bool shut=alarmed?now-since>.6:!warm || now<opens[m];
+                for(int i=0;i<Most && shut;i++) shut=Seats[i].Mode!=Mode.Running || Seats[i].refuge!=m;
                 lids[m]=started?MoveTowards(lids[m],shut?1:0,dt/(shut?.7f:2)):shut?1:0;
             }
+            feet=0;
             started=true;
         }
 
@@ -333,9 +354,10 @@ namespace Heliopause
             for(int i=0;i<Most;i++)
             {
                 ref var s=ref Seats[i];
+                if(s.Mode is Mode.Dead or Mode.Stranded) continue;
                 // A nose in the mouth is gone at once, and who is on the way down goes on.
                 if(s.Under || s.Pitch>0) { Hide(ref s); continue; }
-                if(s.Act==FaunaAct.Lie)
+                if(s.Act==FaunaAct.Lie && !Blocked(Nearest(s.At)))
                 {
                     (s.Mode,s.since,s.delay,s.refuge,s.knocks)=(Mode.Running,now,0,Nearest(s.At),false);
                     continue;
@@ -356,7 +378,7 @@ namespace Heliopause
         // To the nearest mouth, not to its own.
         void Flee(ref Seat s,double now,float delay,float pace)
         {
-            (s.Mode,s.since,s.delay,s.pace,s.refuge,s.knocks)=(Mode.Running,now,delay,pace,Nearest(s.At),false);
+            (s.Mode,s.since,s.delay,s.pace,s.refuge,s.knocks)=(Mode.Running,now,delay,pace,Nearest(s.At,true),false);
             (s.Pitch,s.Depth,s.Carries,s.Age,s.Speed,s.Act)=(0,0,false,0,0,FaunaAct.Guard);
         }
 
@@ -371,16 +393,62 @@ namespace Heliopause
             return far<=speed*dt;
         }
 
+        // Probe rings from the animal out. Only stranded animals need a sun test.
+        void Shelter(ref Seat s,double now,float dt)
+        {
+            if(s.Mode!=Mode.Stranded)
+            {
+                s.Mode=Mode.Stranded;
+                s.refuge=-1;
+                s.sample=s.search=now;
+                s.burn=double.PositiveInfinity;
+            }
+            if(now>=s.search)
+            {
+                s.search=now+2;
+                s.shade=s.At;
+                if(Shaded!=null && !Shaded(Town,s.At))
+                {
+                    for(int k=0;k<96;k++)
+                    {
+                        var at=s.At+Bearing(Tau*k/16)*(.5f*(1+k/16));
+                        if(!Shaded(Town,at)) continue;
+                        s.shade=at;
+                        break;
+                    }
+                }
+            }
+            if(Go(ref s,s.shade,Run,dt)) (s.Act,s.Speed)=(FaunaAct.Stand,0);
+            if(now>=s.sample || now-s.burn>=900)
+            {
+                s.sample=now+.5;
+                double e=Town.East+s.At.x,n=ImpactField.Wrap(OceanWorld.Ochre,Town.North+s.At.y);
+                if(!OceanWorld.TryFloor(e,n,out float y)) y=OceanWorld.Height(e,n);
+                if(LifeTown.Sand(e,n,y,now)<=60 || Shaded?.Invoke(Town,s.At)==true)
+                    s.burn=double.PositiveInfinity;
+                else if(double.IsPositiveInfinity(s.burn)) s.burn=now;
+            }
+            if(now-s.burn>=900) (s.Mode,s.Act,s.Speed)=(Mode.Dead,FaunaAct.Free,0);
+        }
+
         void Act(int i,double now,float dt,ReadOnlySpan<Beam> lamps)
         {
             ref var s=ref Seats[i];
+            if(s.Mode==Mode.Dead) return;
             float faced=s.Heading;
             bool hidden=s.Under;
+            int previous=s.Mouth;
             var due=Timetable(i,now);
             bool grounded=!due.Under && due.Pitch==0 && due.Act!=FaunaAct.Lie;
             switch(s.Mode)
             {
                 case Mode.Timetable:
+                    if(!hidden && s.Pitch==0 && (due.Under || due.Act==FaunaAct.Lie) && Blocked(previous))
+                    {
+                        Flee(ref s,now,0,Run);
+                        goto case Mode.Running;
+                    }
+                    if(hidden && !due.Under && Blocked(due.Mouth)) { Hide(ref s); break; }
                     s=due;
                     if(grounded) Dazzle(ref s,now,lamps);
                     break;
@@ -398,7 +466,13 @@ namespace Heliopause
                         if(there && grounded && s.Mode==Mode.Returning) (s,s.Mode)=(due,Mode.Timetable);
                     }
                     break;
+                case Mode.Stranded:
                 case Mode.Running:
+                    if(s.refuge<0 || Blocked(s.refuge))
+                    {
+                        if(Nearest(s.At,true)<0) { Shelter(ref s,now,dt); break; }
+                        Flee(ref s,now,0,Run);
+                    }
                     if(alarmed) s.pace=Run;
                     float t=(float)(now-s.since)-s.delay;
                     if(t<0)
@@ -424,11 +498,12 @@ namespace Heliopause
                         break;
                     }
                     // Out again where its work is, once that lid is up.
-                    int near=Nearest(due.At);
-                    if(!grounded || now<opens[near]+2.5+Roll(602,(uint)i)*8) break;
+                    int near=Nearest(due.At,true);
+                    if(near<0 || !grounded || now<opens[near]+2.5+Roll(602,(uint)i)*8) break;
                     (s.Mode,s.since,s.refuge)=(Mode.Rising,now,near);
                     break;
                 case Mode.Rising:
+                    if(Blocked(s.refuge)) { Hide(ref s); break; }
                     float up=(float)(now-s.since);
                     var mouth=Mouths[s.refuge];
                     var way=due.At-mouth;

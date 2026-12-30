@@ -214,9 +214,13 @@ def keep_builder(found, first):
 
     # Continue draws Maker and Foam into RG11B10Float when leaving the cabin.
     # The Swift walk only records their RGBA16Float single-color pass.
-    cabin_exit = {
+    # First dig draws Packed Soil in RG11B10Float too, but the walk
+    # records both forward variants in a merged pass (hp-me888).
+    single_color = {
         "cb5274008f180e243f9ff7a511497613": 15356609372436288381,  # Maker
         "2f62cb78541c777d86187bf73a911d5a": 235578897188125187,    # Foam
+        "aee7382a9c014687be5af259d9bd2256": 235578897188125187,    # Packed Soil
+        "6df9f524945021957c3d8f1d470ef892": 235578897188125187,    # Packed Soil instanced
     }
     variants = found["m_VariantInfoMap"]
     current = {e["first"]["Hash"]: e["second"] for e in variants}
@@ -238,8 +242,8 @@ def keep_builder(found, first):
         elif (v["shaderName"] in ("Heliopause/Hull surface", "Universal Render Pipeline/Lit")
               and (v["passIndex"] == 1 or "_CASTING_PUNCTUAL_LIGHT_SHADOW" in v["keywordNames"].split())):
             states = [s for s in v["graphicsStateInfoSet"] if (key(v), json.dumps(s, sort_keys=True)) in drawn]
-        elif entry["first"]["Hash"] in cabin_exit:
-            layout = cabin_exit[entry["first"]["Hash"]]
+        elif entry["first"]["Hash"] in single_color:
+            layout = single_color[entry["first"]["Hash"]]
             states = [s for s in v["graphicsStateInfoSet"] if s["vertexLayout"] == layout
                       and s["renderPass"] == 15945554207292896147 and s["subPassIndex"] == 0]
         else:

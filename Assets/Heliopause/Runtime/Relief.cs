@@ -202,13 +202,28 @@ namespace Heliopause
             return o;
         }
 
-        readonly void Valleys(Place p, float3 n, float px, float land, ref Chart o, ref Terrain s, out float bank, out float hold, out float away)
+        static Place Channel(Place p, float3 n, float px, float cell)
         {
             float3 wander = (Drift(p, -3, 20) + .5f * Drift(p, -2, 21)) * (1.0f / 1.75f);
             if (px < 900) wander += Drift(p, -1, 22) * (.25f / 1.75f) * Keep(px, 2048);
             wander *= cell * 2.2f * Meander;
             wander -= n * dot(wander, n);
-            p = Move(p, wander);
+            return Move(p, wander);
+        }
+
+        // Invert the same two displacements when locating a baked channel on foot.
+        internal static double3 ChannelPoint(double3 up, double radius)
+        {
+            double3 q = up * radius, whole = floor(q / 1024);
+            Place p = new Place { cell = int3(whole), f = float3(q - whole * 1024) };
+            p = Channel(Move(p, Coastline(p, OceanWorld.Spacing)), float3(up), OceanWorld.Spacing,
+                (float)(radius * PI_DBL / (2 * N)));
+            return double3(p.cell) * 1024 + p.f;
+        }
+
+        readonly void Valleys(Place p, float3 n, float px, float land, ref Chart o, ref Terrain s, out float bank, out float hold, out float away)
+        {
+            p = Channel(p, n, px, cell);
             float3 whole = float3(p.cell) * 1024, m = normalize(whole + p.f);
             int face = CubeFace(m);
             float3 q = CubeUV(face, m);

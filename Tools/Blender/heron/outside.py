@@ -230,6 +230,9 @@ class Heron:
         # Bars of the front pane, cut from the same skin so they follow it
         bars = [prism([(x - .032, 2.2), (x + .032, 2.2), (x + .032, 4.8), (x - .032, 4.8)], "y", 11.0, 13.5, "inner frame") for x in (-.64, .64)]
         for b in bars: f = carve(hull("Window bar", grow(CABK, .010), "graphite", 170, 150, keep=False), hull("cut", grow(CABK, -WALL - .004), "inner frame", 170, 150, keep=False)); f = carve(f, [b], "INTERSECT"); f = carve(f, [self.window(0, .03)], "INTERSECT"); carve(f, [prism([(11.42 - (4.6 - z) * .3036 + 0, z) for z in (2.36, 4.6)] + [(8, 4.6), (8, 2.36)], "x", -3, 3, "inner frame")])
+        # The consoles beside the pilot end at the lining, the glass lies deeper. A rib in the recess closes the slot between them
+        if forge.SLACK[0] < .01:
+            for x in (-1.7, .945): f = carve(hull("Window bar", grow(CABK, -.046), "inner frame", 170, 150, keep=False), hull("cut", grow(CABK, -WALL - .004), "inner frame", 170, 150, keep=False)); f = carve(f, [prism([(x, 2.3), (x + .755, 2.3), (x + .755, 2.888), (x, 2.888)], "y", 11.80, 11.845, "inner frame")], "INTERSECT")
         # Door: its own piece of the same skin, out and forward when it opens
         RIDE[0] = "Door"; f = carve(hull("Door", grow(CABK, .006), "cabskin", 170, 150, keep=False), hull("cut", grow(CABK, -.07), "lining", 170, 150, keep=False)); f = carve(f, [prism(dr(-.012), "x", 1.0, 2.6, "teal")], "INTERSECT")
         def light(g, mat):

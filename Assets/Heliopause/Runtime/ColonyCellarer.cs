@@ -24,7 +24,7 @@ namespace Heliopause
         // the ground is still warm enough to move on. Earlier is 15 minutes ago.
         internal static bool Mild(float ground,float earlier) => ground<=45 && ground>=(ground>=earlier?5:12);
 
-        static float Sand(double east,double north,float height,double time) =>
+        internal static float Sand(double east,double north,float height,double time) =>
             WorldClimate.Celsius(Home,east/RadiusOf(Home),north/RadiusOf(Home),height,height,time);
         internal float Sand(double time) => Sand(East,North,Height,time);
         internal bool Warming(double time) => Sand(time)>=Sand(time-900);
@@ -91,6 +91,7 @@ namespace Heliopause
         MaterialPropertyBlock husk;
         float nextDistant,sunCheck;
         bool night;
+        Vector3 sunlight;
 
         // A player or a ship that a town can notice, in metres of the globe.
         struct Visitor { internal double east,north,moved; internal bool walks,flies; internal float height; }
@@ -189,7 +190,8 @@ namespace Heliopause
             if((sunCheck-=dt)<=0)
             {
                 sunCheck=1;
-                night=SolarSystem.Surface(World,game.Latitude,game.SurfaceAngle,game.Local.Position.y,now).Direction.y<.02f;
+                sunlight=SolarSystem.Surface(World,game.Latitude,game.SurfaceAngle,game.Local.Position.y,now).Direction;
+                night=sunlight.y<.02f;
             }
             Hull(east,north,game.Local.Position.y,game.Rotation,game.Output>.01f || game.Local.Velocity.sqrMagnitude>1,game.systems && game.systems.IsOn("Landing"));
             if(game.Outside)
@@ -237,12 +239,22 @@ namespace Heliopause
             foreach(uint seed in gone) crowds.Remove(seed);
         }
 
+        bool InShade(LifeTown town,Vector2 at)
+        {
+            double e=town.East+at.x,n=town.North+at.y;
+            if(night || !TryFloor(e,n,out float y)) return false;
+            var back=Quaternion.Inverse(game.Rotation);
+            var origin=Surface(e,n,y+.12f,Vector3.up,game).GetPosition();
+            return Physics.Raycast(origin,back*sunlight,60,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore) &&
+                !Homes.Occupied(Ochre,e,n,.1f) && Dry(e,n,out _,out _);
+        }
+
         void Meet(LifeTown town,double now)
         {
             if(!town.Alive) return;
             bool moved=Tend(town,now).Displaced(now);
             if(!crowds.TryGetValue(town.Seed,out var crowd) || crowd.Displaced!=moved)
-                crowds[town.Seed]=crowd=new CellarerCrowd(town,moved);
+                crowds[town.Seed]=crowd=new CellarerCrowd(town,moved) {Shaded=InShade};
             (crowd.Town,crowd.Seen)=(town,now);
         }
 
@@ -305,7 +317,7 @@ namespace Heliopause
                 var pose=new FaunaContact {
                     Species=FaunaKinds.Cellarer,Herd=town.Seed,Id=town.Seed+(uint)i,Scale=1,FullScale=1,Maturity=1,Vitality=1,
                     Position=at-normal*s.Depth,Normal=normal*Cos(lift)-forward*Sin(lift),Forward=forward*Cos(lift)+normal*Sin(lift),
-                    Up=inverse*Vector3.up,Act=s.Act,ActAge=s.Age,Speed=s.Speed,Phase=s.Phase
+                    Up=inverse*Vector3.up,Dead=s.Mode==CellarerCrowd.Mode.Dead,Act=s.Act,ActAge=s.Age,Speed=s.Speed,Phase=s.Phase
                 };
                 models.Draw(in pose,range<16*16);
                 if(s.Carries)

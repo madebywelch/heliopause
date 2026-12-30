@@ -8,7 +8,7 @@ namespace Heliopause
 {
     public static partial class LookViews
     {
-        static IEnumerator WickFilm(FloraField field,Knotbloom.Flower centre,bool probe)
+        static IEnumerator WickFilm(FloraField field,Knotbloom.Flower centre,MeadowView view)
         {
             static void Check(bool ok,string what)
             {
@@ -61,14 +61,14 @@ namespace Heliopause
             var up=inv*Vector3.up;
             var ahead=Vector3.Cross(inv*(second-first),up).normalized;
             if(Vector3.Dot(ahead,inv*game.Sun.Direction)>0) ahead=-ahead;
-            WickwingModels.Pose Replay(Knotbloom.Patch bed,double t,bool calm,out int sugar)
+            WickwingModels.Pose Replay(Knotbloom.Patch bed,double t,bool calm,out WickFlight.Load load)
             {
                 field.Flowers(x,z,start+t,bed);
-                return WickFlight.Trip(bed,index,start+t,start,home,first,second,wind,calm,out sugar);
+                return WickFlight.Trip(bed,index,start+t,start,home,first,second,wind,calm,out load);
             }
             double end=WickFlight.ReserveRound(start+Knotbloom.Patch.Seconds);
-            Check(end>=start+WickFlight.Last && Replay(patch,end-start,true,out int reserve).fold==1 &&
-                reserve==100,"night reserve");
+            Check(end>=start+WickFlight.Last && Replay(patch,end-start,true,out var reserve).fold==1 &&
+                reserve.nectar==100 && reserve.pollen==20,"night reserve");
             var idle=Replay(patch,6,false,out _);
             Check(idle.fold==1 && idle.at==home,"shelter");
             uint dust=0;
@@ -81,10 +81,80 @@ namespace Heliopause
             var host=Replay(patch,9,true,out _);
             Check(host.Equals(Replay(guest,9,true,out _)) && patch.Flowers[index+1].seed &&
                 guest.Flowers[index+1].seed && patch.NectarMg==50*(patch.Flowers.Count-2),"late guest and pollen");
-            Check(Replay(patch,12,true,out int stored).fold==1 && stored==100,"return");
+            Check(Replay(patch,12,true,out var stored).fold==1 && stored.nectar==100,"return");
             Debug.Log($"LOOK Wickwing checks passed, patch {x},{z}, pair {pair}/{count}, wind {wind}, audio {AudioSettings.outputSampleRate} Hz");
 
-            if(probe)
+            if(view==MeadowView.Nest)
+            {
+                var dusk=WorldClimate.DayAt(0,lat,lon,a.height,start);
+                double sunset=start+dusk.Sunset;
+                var edge=WorldClimate.DayAt(0,lat,lon,a.height,sunset);
+                double now=sunset+edge.Sunset-(edge.Sunset>edge.Length*.5?edge.Length:0)+90;
+                var night=WorldClimate.DayAt(0,lat,lon,a.height,now);
+                Check(night.Sun()<0,"sunset");
+                double round=WickFlight.NightRound(night,lat,lon);
+                Check(WickFlight.NightRound(WorldClimate.DayAt(0,lat,lon,a.height,now+night.Length*.4),lat,lon)==round,
+                    "same brood before dawn");
+                field.Flowers(x,z,round,patch);
+                start=WickFlight.Start(patch,pair,count);
+                BinarySystem.Advance(now-BinarySystem.Time);
+                air.Seek((float)(air.SeaTime+now-start),height,OceanWorld.Point(game.Latitude,game.SurfaceAngle));
+
+                WickwingModels.Pose Rebuild(Knotbloom.Patch bed,double epoch,float weather)
+                {
+                    var day=WorldClimate.DayAt(0,lat,lon,a.height,epoch);
+                    double last=WickFlight.NightRound(day,lat,lon);
+                    field.Flowers(x,z,last,bed);
+                    int pairs=WickFlight.Pairs(bed,indices);
+                    double flight=WickFlight.Start(bed,pair,pairs);
+                    var sky=WorldClimate.DayAt(0,lat,lon,a.height,last);
+                    bool calm=WickFlight.Clear(air,lat,lon,sky,weather-air.SeaTime+flight-epoch,
+                        flight-last,bed.Opening,out var breeze);
+                    WickFlight.Trip(bed,indices[pair],last,flight,home,first,second,breeze,calm,out var load);
+                    return load.Tube(home,a.rotation,true,Mathf.Clamp01((float)(2*day.Sunrise/day.Length)));
+                }
+                var empty=new WickFlight.Load(50,10).Tube(home,a.rotation,true,1);
+                Check(empty.fold==0 && empty.grip==1 && new WickFlight.Load(100,19).Tube(home,a.rotation,true,1).fold==0,
+                    "adult first, no egg without pollen");
+                Check(stored.Tube(home,a.rotation,false,1).fold==0 && stored.Tube(home,a.rotation,true,.25f).grip==.25f,
+                    "emergence and overnight draw");
+                var full=Rebuild(patch,now,air.Seconds);
+                Check(full.fold==1 && full.grip>.95f,"sealed with night reserve");
+                var save=new JourneyRecord { Epoch=now,Weather=air.Seconds };
+                var read=JsonUtility.FromJson<JourneyRecord>(JsonUtility.ToJson(save));
+                Check(full.Equals(Rebuild(guest,read.Epoch,read.Weather)),"reloaded nest");
+                Check(full.Equals(Rebuild(new Knotbloom.Patch(),now,air.Seconds)),"late guest nest");
+                Replay(patch,12,false,out var hungry);
+                Check(hungry.Tube(home,a.rotation,true,1).fold==0,"no second brood after failed trip");
+                Debug.Log("LOOK Wickwing nest checks passed");
+
+                var turn=inv*a.rotation;
+                var target=inv*home+turn*new Vector3(.008f,-.014f,0);
+                var eye=target+turn*new Vector3(.097f,.033f,.023f);
+                game.eyes.nearClipPlane=.006f;
+                game.eyes.fieldOfView=36;
+                game.eyes.transform.SetPositionAndRotation(eye,Quaternion.LookRotation(target-eye,up));
+                var lamp=new GameObject("Hand lamp").AddComponent<Light>();
+                lamp.transform.position=eye+up*.052f;
+                lamp.type=LightType.Point;
+                lamp.color=new Color(1,.87f,.68f);
+                lamp.intensity=.023f;
+                lamp.range=.55f;
+                try
+                {
+                    for(int i=0;i<80 || UnityEditor.ShaderUtil.anythingCompiling;i++)
+                    {
+                        game.weather.Simulate(game,1f/60);
+                        game.Fauna.Tick(0);
+                        yield return Frames(1);
+                    }
+                    Save("wick-nest");
+                }
+                finally { UnityEngine.Object.Destroy(lamp.gameObject); }
+                yield break;
+            }
+
+            if(view!=MeadowView.Film)
             {
                 BinarySystem.Advance(6);
                 game.eyes.transform.position=inv*first+up;

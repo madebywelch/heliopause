@@ -319,6 +319,49 @@ namespace Heliopause
             Debug.Log($"RELIEF flakes {thought/(flakes*(home-dusk)/dt)*1000:F3} us each");
         }
 
+        static void Retreat(LifeTown town,double morning)
+        {
+            const float dt=.05f;
+            var townfolk=new CellarerCrowd(town);
+            townfolk.Step(morning,dt,default);
+            int id=Array.FindIndex(townfolk.Seats,s=>!s.Under && s.Pitch==0 && !s.Guard);
+            var at=townfolk.Seats[id].At;
+            int nearest=townfolk.Nearest(at);
+            var gate=town.Mouths[nearest];
+            townfolk.Walker(gate.East,gate.North,morning);
+            townfolk.Step(morning+dt,dt,default);
+            int other=townfolk.Seats[id].refuge;
+            Check(other>=0 && other!=nearest,"A foot on the closest mouth diverts a runner");
+            foreach(var m in town.Mouths) townfolk.Walker(m.East,m.North,morning);
+            townfolk.Step(morning+2*dt,dt,default);
+            Check(townfolk.Seats[id].Mode==CellarerCrowd.Mode.Stranded,"The last retreat closes during the run");
+
+            double hot=morning;
+            while(hot<morning+90000 && town.Sand(hot)<61) hot+=300;
+            if(town.Sand(hot)<61) return;
+            foreach(string outcome in new[]{"shade","escape","death"})
+            {
+                var side=new CellarerCrowd(town,true);
+                side.Step(morning,dt,default);
+                int who=Array.FindIndex(side.Seats,s=>!s.Under && !s.Guard && s.Pitch==0);
+                ref var runner=ref side.Seats[who];
+                var shade=runner.At+Vector2.up*.5f;
+                if(outcome=="shade") side.Shaded=(_,p)=>(p-shade).sqrMagnitude<.01f;
+                for(int k=0;k<=910;k++)
+                {
+                    if(outcome!="escape" || k<880) side.Walker(town.Mouths[0].East,town.Mouths[0].North,hot);
+                    side.Step(hot+k,1,default);
+                    if(k==870) Check(runner.Act==FaunaAct.Stand && !runner.Under,"Still standing before the limit");
+                    if(k==900 && outcome=="death") Check(runner.Mode==CellarerCrowd.Mode.Dead,"Exposed for fifteen minutes");
+                }
+                Check(outcome switch {
+                    "shade"=>runner.Mode==CellarerCrowd.Mode.Stranded && runner.At==shade,
+                    "escape"=>runner.Under,
+                    _=>runner.Mode==CellarerCrowd.Mode.Dead
+                },"Blocked side shaft at noon, "+outcome);
+            }
+        }
+
         // The rules of a day, an alarm and a lamp, without a scene.
         static void Lives(LifeTown town)
         {
@@ -379,6 +422,7 @@ namespace Heliopause
             // and a fifth of a second late.
             double morning=dawn;
             while(!town.Awake(morning) || !town.Awake(morning-3600)) morning+=600;
+            Retreat(town,morning);
             var host=new CellarerCrowd(town);
             var guest=new CellarerCrowd(town);
             var gate=town.Mouths[0];

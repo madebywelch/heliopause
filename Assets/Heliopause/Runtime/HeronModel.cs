@@ -44,7 +44,7 @@ namespace Heliopause
                     light.range=2f;
                     continue;
                 }
-                // The three emitters share a shelf. Point bulbs cast three white disks into
+                // The emitters share a shelf. Point bulbs cast separate white disks into
                 // its underside. Throw a single overlapping wash toward the middle of the bench.
                 if(fitting.circuit!="bench") continue;
                 light.type=LightType.Spot;

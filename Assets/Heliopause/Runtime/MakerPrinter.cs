@@ -22,6 +22,13 @@ namespace Heliopause
         readonly MeshRenderer growing;
         readonly Material metal, hose, strip, plate;
         readonly Light room, spark;
+        // A canister that pays for a refill stands here, and a line leads from it into the printer.
+        readonly Pose stand;
+        // The bar of the canister over its feet. Its litres face the pilot, its pump the wall.
+        static readonly Pose Bar=new(new(0,.476f,0),Quaternion.Euler(0,90,0));
+        Transform can;
+        GameObject running;
+        System.Action<float> fill;
         MakerThing now;
         int wanted=-1;
         bool told=true;
@@ -29,8 +36,9 @@ namespace Heliopause
         Vector3 tip;
         protected override float Voice => .92f+.16f*Sin(share*2*PI)*Sin(share*2*PI);
 
-        internal MakerPrinter(Transform root) : base(root,new(new(0,.335f,.205f),new(.82f,.67f,.41f)),false)
+        internal MakerPrinter(Transform root,Pose stand=default) : base(root,new(new(0,.335f,.205f),new(.82f,.67f,.41f)),false)
         {
+            this.stand=stand;
             finishes=new Material[10];
             finishes[Shell]=Surface("Printer enamel",Kind.Paint,Aged.Entry,0xc4bca9,.44f,.5f);
             finishes[Dark]=Surface("Printer casting",Kind.Oxide,Aged.Entry,0x3a4145,.40f,.7f);
@@ -77,7 +85,65 @@ namespace Heliopause
             tip=new Vector3(Cx-130,Bed+Rest*1000,110)*.001f;
         }
 
+        void Pour(in MakerState state,bool busy)
+        {
+            if(state.Can==0) { if(can && can.gameObject.activeSelf) can.gameObject.SetActive(false); return; }
+            if(!can)
+            {
+                can=Node(root,"Canister at the printer");
+                var at=Bar.GetTransformedBy(stand);
+                var body=Node(can,"Canister",at.position);
+                body.localRotation=at.rotation;
+                var (mesh,finish)=game.Tools.Real(Inventory.Tool.Canister);
+                Draw(body,mesh,true,finish);
+                fill=game.Tools.Glazed(body);
+                owned.Add(body.GetChild(0).GetComponent<MeshFilter>().sharedMesh);
+                Part(can,"Oil line "+stand.position,Line,false);
+                running=Part(can,"Oil in the line "+stand.position,Oil,false).gameObject;
+            }
+            if(!can.gameObject.activeSelf) can.gameObject.SetActive(true);
+            if(running.activeSelf!=busy) running.SetActive(busy);
+            float left=state.Can-1+Print.Table[state.Recipe-1].OilGrams*(1-made);
+            fill(Min(1,left/ItemStack.OilCapacity));
+        }
+
         // ------------------------------------------------------------ castings
+
+        // From the printer into the filler neck, which faces the pilot: out of the cheek, or down out of the foot.
+        Vector3[] Way
+        {
+            get
+            {
+                var at=Bar.GetTransformedBy(stand);
+                var cap=1000*(at.position+at.rotation*HeldTools.OilCan.Filler);
+                return stand.position.y<0 ? new Vector3[]{new(cap.x,11,cap.z),cap} : new Vector3[]{new(Sign(cap.x)*398,cap.y+45,375),new(cap.x,cap.y+45,cap.z),cap};
+            }
+        }
+        MakerCasting Line()
+        {
+            var c=new MakerCasting();
+            var way=Way;
+            c.Rod(Bronze,way[0],way[0]+(way[1]-way[0]).normalized*14,22,2);
+            c.Rod(Bronze,way[^1]+(way[^2]-way[^1]).normalized*8,way[^1]+(way[^1]-way[^2]).normalized*8,20,2);
+            Tube(c,Clear,12);
+            return c;
+        }
+        MakerCasting Oil()
+        {
+            var c=new MakerCasting();
+            Tube(c,Pit,8);
+            return c;
+        }
+        // Both rods of a bend reach a little past it, so that no gap shows at the corner.
+        void Tube(MakerCasting c,int finish,float d)
+        {
+            var way=Way;
+            for(int i=1;i<way.Length;i++)
+            {
+                var on=(way[i]-way[i-1]).normalized*(d*.4f);
+                c.Rod(finish,way[i-1]-(i>1?on:default),way[i]+(i+1<way.Length?on:default),d,1.5f,0);
+            }
+        }
 
         internal const float HomeScale=2;
         internal static readonly Vector3 HomeOffset=new(0,0,-.205f*HomeScale);
@@ -414,6 +480,8 @@ namespace Heliopause
             hose.SetVector(B,port+new Vector3(-.02f,-.10f*gap,.05f+.10f*gap));
             hose.SetVector(C,inlet+new Vector3(.02f+.12f*gap,.012f,-.05f-.10f*gap));
             hose.SetVector(D,inlet);
+
+            Pour(state,busy);
 
             // The mouth swallows once as the work begins, then the screw carries.
             if(state.Running && !any) gulp=0;

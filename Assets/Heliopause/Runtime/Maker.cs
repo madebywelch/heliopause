@@ -15,19 +15,22 @@ namespace Heliopause
         internal bool Running, Starved;
         // What it gets of all that it could take, from 0 to 1. Fire and stream go with it.
         internal float Heat;
+        // The canister that stands on it and pays with its oil: the grams left in it and one. Zero is none.
+        internal ushort Can;
         internal readonly bool Waiting => Kind==HomePrinter && Recipe!=0 && !Running && Done==0;
         internal readonly bool Finished => Recipe!=0 && Done>=1 && !Running;
-        internal readonly bool Valid => Kind<=HomePrinter && Done is >=0 and <=1 &&
+        internal readonly bool Valid => Kind<=HomePrinter && Done is >=0 and <=1 && (Can==0 || Can<=ItemStack.OilCapacity+1 && Recipe>0 && Recipe<=Print.Table.Length && Kind==Printer && Print.Table[Recipe-1].OilGrams>0) &&
             (Recipe==0 || (Kind==Furnace?Recipe<=Smelt.Table.Length:Kind==HomePrinter?Print.AtHome(Recipe):Print.Aboard(Recipe)));
         // The same to the eye. Whoever watches runs the work on by himself in between.
-        internal readonly bool Same(in MakerState o) => Kind==o.Kind && Recipe==o.Recipe && Running==o.Running && Starved==o.Starved && Math.Abs(Done-o.Done)<.004f && Math.Abs(Heat-o.Heat)<.04f;
+        internal readonly bool Same(in MakerState o) => Kind==o.Kind && Recipe==o.Recipe && Running==o.Running && Starved==o.Starved && Can==o.Can && Math.Abs(Done-o.Done)<.004f && Math.Abs(Heat-o.Heat)<.04f;
 
-        internal readonly void Write(BinaryWriter w) { w.Write(Kind); w.Write(Recipe); w.Write(Done); w.Write((byte)((Running?1:0)|(Starved?2:0)|(int)(Math.Clamp(Heat,0,1)*31+.5f)<<2)); }
+        internal readonly void Write(BinaryWriter w) { w.Write(Kind); w.Write(Recipe); w.Write(Done); w.Write((byte)((Running?1:0)|(Starved?2:0)|(int)(Math.Clamp(Heat,0,1)*31+.5f)<<2)); w.Write(Can); }
         internal static bool Read(BinaryReader r,out MakerState state)
         {
             state=new MakerState { Kind=r.ReadByte(), Recipe=r.ReadByte(), Done=r.ReadSingle() };
             byte flags=r.ReadByte();
             (state.Running,state.Starved,state.Heat)=((flags&1)!=0,(flags&2)!=0,(flags>>2)/31f);
+            state.Can=r.ReadUInt16();
             return state.Valid && flags<128;
         }
     }

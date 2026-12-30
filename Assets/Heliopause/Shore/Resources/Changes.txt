@@ -1,3 +1,13 @@
+0259
+- Your oil canister feeds the printer, and foam refills come out blue
+- Hear from your ship if the tripod drill is in soil, rock or ore
+- Cellarers seek shade when you block every burrow entrance
+- Heron's shelf over the bench ends before the printer's pipes
+- Wickwings seal a nest cell after a full dusk haul
+- In Vesper's lava tubes, the meadow fades and footsteps echo
+- The first dig runs more smoothly
+- Rejoin the mega server without reopening your browser
+
 0258
 - Two rams raise Turnstone's mast when you start drilling
 

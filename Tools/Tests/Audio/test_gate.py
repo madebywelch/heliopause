@@ -81,13 +81,21 @@ class Gate(unittest.TestCase):
             with (patch.object(master, "AUDIO", root), patch.object(master.generate, "TAKES", root),
                   patch.object(master.generate, "key", return_value=""), patch.object(master.generate, "take", take)):
                 clip["take"] = 2
-                with self.assertRaisesRegex(SystemExit, "five rejected"):
+                with self.assertRaisesRegex(SystemExit, "every take rejected"):
                     master.master(clip, 1, root)
                 self.assertEqual(calls, [7, 10, 13, 16, 19])
                 self.assertEqual(target.read_bytes(), b"old")
                 del clip["take"]
                 master.master(clip, 1, root)
                 self.assertEqual(calls[5:], [1, 4])
+                # A list names one slot per variant and tries no other. Slot 4 is already here.
+                del calls[:]
+                clip["take"] = [0, 4, 0]
+                master.master(clip, 1, root)
+                clip["take"] = [0, 5, 0]
+                with self.assertRaisesRegex(SystemExit, "every take rejected"):
+                    master.master(clip, 1, root)
+                self.assertEqual(calls, [5])
                 self.assertEqual(target.read_bytes()[:4], b"RIFF")
 
     def test_vorbis_rejection(self):

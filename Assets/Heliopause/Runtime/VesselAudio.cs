@@ -25,11 +25,10 @@ namespace Heliopause
         Takes opens, closes, chairs, bunks, pressed, released, relays, lifts;
         Takes leafOpen, leafClose, lockerOpen, lockerClose, stow, clamp, locks, latches, thuds;
         readonly System.Collections.Generic.Dictionary<GroundBed.Kind,Takes> beds=new();
-        AudioSource weight, crush, sedge, patLift, bit, hinge, chuck;
+        AudioSource weight, crush, sedge, patLift, hinge, chuck;
         AudioClip tripodOpen, tripodFold, tripodRod;
-        AudioLowPassFilter bitAir;
-        Takes patLifts, bitEarth, bitRock, bitOre, lastBit;
-        float repeatUntil;
+        Takes patLifts;
+        TripodVoices tripod;
         AudioClip sedgeLift, sedgeSet, sedgePress;
         AudioClip rampDown, rampUp, stairsOut, stairsIn, flushing;
         AudioSource stairs, handling, bowl;
@@ -153,11 +152,7 @@ namespace Heliopause
             tripodOpen=Resources.Load<AudioClip>("Outdoors/TripodOpen");
             tripodFold=Resources.Load<AudioClip>("Outdoors/TripodFold");
             tripodRod=Resources.Load<AudioClip>("Outdoors/TripodRod");
-            bit=TripodVoice("Tripod bit");
-            bitAir=bit.gameObject.AddComponent<AudioLowPassFilter>();
-            bitEarth=new Takes("Outdoors/BitEarth",3);
-            bitRock=new Takes("Outdoors/BitRock",3);
-            bitOre=new Takes("Outdoors/BitOre",3);
+            tripod=new TripodVoices(game,this);
             patLift=Voice();
             patLifts=new Takes("Outdoors/PatLift",3);
             sedge=Voice();
@@ -215,7 +210,7 @@ namespace Heliopause
             return impactMix;
         }
 
-        bool Listening => isActiveAndEnabled && !game.Halted && !AudioListener.pause && !game.Lost;
+        internal bool Listening => isActiveAndEnabled && !game.Halted && !AudioListener.pause && !game.Lost;
 
         void Cue(AudioSource voice,AudioClip clip,float pitch=1)
         {
@@ -288,31 +283,7 @@ namespace Heliopause
             Cue(source,clip);
         }
 
-        void OnEnable() => GroundBore.Cut+=Bit;
-
-        // Contact survives a stalled feed. Only a new cut earns a hit.
-        void Bit(int world,Unity.Mathematics.double3 collar,Matter contact)
-        {
-            if(!Listening || game.AtTitle || Playing>=Voices || bit.isPlaying) return;
-            var foot=new Perch { World=world, East=collar.x, Level=(float)collar.y, North=collar.z, Pose=Quaternion.identity };
-            if(!foot.Locate(game,out var pose)) return;
-            float distance=Vector3.Distance(pose.position,game.eyes.transform.position);
-            float density=game.weather.LocalAir.Density;
-            float gain=game.Settings.engine*Hearing.Level(density)*Others*Yield*Mathf.InverseLerp(60,40,distance);
-            if(gain<=0) return;
-            var home=game.Home.Reach(pose.position);
-            float exposure=game.Outside || game.Exterior ? 1 : StormAudio.Aperture(game);
-            var family=contact switch { Matter.Soil=>bitEarth, Matter.Rock=>bitRock, _=>bitOre };
-            // One metre per second, with up to two more seconds to sort a lump.
-            if(lastBit==family && Time.time<repeatUntil) gain*=.501187f;
-            lastBit=family;
-            repeatUntil=Time.time+4;
-            bit.transform.position=pose.position;
-            bit.volume=gain*home.Gain*Mathf.Lerp(.14f,1,exposure);
-            float cutoff=Hearing.Cutoff(distance,density,game.Outside?game.Visor.Worn:0);
-            bitAir.cutoffFrequency=Mathf.Min(home.Cutoff,Hearing.Aperture(cutoff,exposure));
-            Cue(bit,family.Next());
-        }
+        void OnEnable() => GroundBore.Cut+=tripod.Cut;
 
         internal void PatLift(DungPat pat)
         {
@@ -729,7 +700,11 @@ namespace Heliopause
         void LateUpdate()
         {
             if(game.AtTitle) Prepare();
-            if(game.AtTitle || game.Halted || AudioListener.pause) Rooms?.StopRig();
+            if(game.AtTitle || game.Halted || AudioListener.pause)
+            {
+                Rooms?.StopRig();
+                tripod.Stop();
+            }
             if(game.Halted || AudioListener.pause) return;
             Census();
             if(game.Lost)
@@ -783,6 +758,7 @@ namespace Heliopause
                 if(game.Outfit!=Outfit.None && !game.Breathless) Suit.Breathe(lungs.Volume,lungs.Flow,lungs.Effort,game.Visor.Worn,lungs.Shock);
                 Suit.Tick(Time.deltaTime);
                 Rooms.Tick(Time.deltaTime);
+                tripod.Tick(Time.deltaTime);
                 cells??=new CellVoices(game,this);
                 fauna.Tick(Time.deltaTime);
             }
@@ -854,12 +830,11 @@ namespace Heliopause
 
         void OnDisable()
         {
-            GroundBore.Cut-=Bit;
+            GroundBore.Cut-=tripod.Cut;
             if(hinge) hinge.Stop();
             if(chuck) chuck.Stop();
-            if(bit) bit.Stop();
-            lastBit=null;
             if(!music) return;
+            tripod.Stop();
             if(vent) vent.volume=0;
             foreach(var voice in vehicles.Values) voice.Stop();
             Rooms?.Stop();

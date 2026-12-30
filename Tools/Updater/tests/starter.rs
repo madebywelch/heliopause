@@ -10,7 +10,7 @@ use std::{fs, path::PathBuf, process::{Child, Command, Stdio}, time::{Duration, 
 const PROGRAM: &str = if cfg!(windows) { "Heliopause.exe" } else { "Heliopause" };
 
 /// A computer with an icon that never changes, and the launchers that came after it.
-struct Seat { b: Bench, icon: PathBuf, open: Vec<Child> }
+struct Seat { b: Bench, icon: PathBuf, open: Vec<Child>, homes: String }
 impl Seat {
     fn new(name: &str) -> Seat {
         let b = Bench::new(name);
@@ -20,7 +20,8 @@ impl Seat {
         fs::copy(std::env::var("HELIOPAUSE_PROGRAM").unwrap_or(env!("CARGO_BIN_EXE_Heliopause").into()), &icon).unwrap();
         // Start the upgrade sequence from version 1 regardless of the build under test.
         fs::write(icon.with_extension("number"), "1").unwrap();
-        Seat { b, icon, open: vec![] }
+        let homes = format!("http://127.0.0.1:{}", b.port);
+        Seat { b, icon, open: vec![], homes }
     }
     fn publish(&self, number: u32, fault: &str) {
         let mut files = vec![(PROGRAM, fs::read(&self.icon).unwrap()), ("Heliopause.number", number.to_string().into_bytes())];
@@ -29,7 +30,7 @@ impl Seat {
     }
     fn click_with(&mut self, die: Option<&str>) {
         let mut command = Command::new(&self.icon);
-        command.env("HELIOPAUSE_HOME", &self.b.root).env("HELIOPAUSE_FEED", format!("http://127.0.0.1:{}", self.b.port))
+        command.env("HELIOPAUSE_HOME", &self.b.root).env("HELIOPAUSE_FEED", &self.homes)
             .env("HELIOPAUSE_KEY", BASE64.encode(self.b.key.verifying_key().to_bytes())).stderr(Stdio::null()).stdout(Stdio::null());
         if let Some(step) = die { command.env("HELIOPAUSE_DIE", step); }
         self.open.push(command.spawn().unwrap());
@@ -313,6 +314,85 @@ fn one_that_is_held_for_a_moment_is_opened_later() {
     s.works(3);
 }
 
+fn real(name: &str) -> Option<PathBuf> { std::env::var_os(name).map(PathBuf::from) }
+fn number(program: &PathBuf) -> u32 { String::from_utf8(Command::new(program).arg("--number").output().unwrap().stdout).unwrap().trim().parse().unwrap() }
+/// Every file of an app, or the one program. The first is the one that runs.
+fn files(program: &std::path::Path) -> Vec<(String, Vec<u8>)> {
+    let Some(app) = program.ancestors().find(|p| p.extension().is_some_and(|e| e == "app")) else { return vec![(PROGRAM.into(), fs::read(program).unwrap())] };
+    let (mut found, mut open) = (vec![], vec![app.to_path_buf()]);
+    while let Some(folder) = open.pop() {
+        for path in fs::read_dir(folder).unwrap().map(|e| e.unwrap().path()) {
+            if path.is_dir() { open.push(path); } else { found.push((path.strip_prefix(app.parent().unwrap()).unwrap().to_str().unwrap().to_string(), fs::read(&path).unwrap())); }
+        }
+    }
+    found.sort_by_key(|f| !f.0.ends_with("MacOS/Heliopause"));
+    found
+}
+impl Seat {
+    /// Puts the real launcher of HELIOPAUSE_BEFORE behind the icon, if there is one.
+    fn before(&mut self) {
+        let s = self;
+        if let Some(before) = real("HELIOPAUSE_BEFORE") {
+            let own = s.b.root.join("Downloads");
+            for (path, data) in files(&before) {
+                let path = own.join(path);
+                fs::create_dir_all(path.parent().unwrap()).unwrap();
+                // Copied, so that the program keeps the right to run.
+                fs::write(&path, data).unwrap();
+                platform::program(&path, path.ends_with(PROGRAM)).unwrap();
+            }
+            s.icon = own.join(&files(&before)[0].0);
+        }
+    }
+    /// The files of the launcher that replaces it.
+    fn next(&self) -> Vec<(String, Vec<u8>)> {
+        real("HELIOPAUSE_NEXT").map_or_else(|| vec![(PROGRAM.to_string(), fs::read(&self.icon).unwrap()), ("Heliopause.number".into(), b"2".to_vec())], |p| files(&p))
+    }
+}
+
+/// The feed names no place, so a launcher loads from the address it asked. One that knows only the old address brings the one
+/// that asks the new address first, and that one still gets builds from the old address when the new one is gone.
+#[test]
+fn a_launcher_from_before_the_move_brings_the_one_after_it() {
+    use launcher::feed::SYSTEM;
+    use std::sync::atomic::Ordering::Relaxed;
+    let mut s = Seat::new("moved");
+    s.before();
+    let next = real("HELIOPAUSE_NEXT").map_or(2, |p| number(&p));
+    let new = s.next();
+    let (_, launcher) = s.b.publish(next, &new.iter().map(|(p, d)| (p.as_str(), d.clone())).collect::<Vec<_>>());
+    let offer = |s: &Seat, build: u32, game: &Files| {
+        let (envelope, release) = s.b.publish(build, game);
+        s.b.change(&envelope, |feed| { feed.games = [(SYSTEM.to_string(), release)].into(); feed.launchers = [(SYSTEM.to_string(), launcher.clone())].into(); });
+    };
+    let current = |s: &Seat| fs::read_to_string(s.b.root.join("state.json")).unwrap_or_default();
+    offer(&s, 72, &first());
+    s.click();
+    s.wait("the next launcher on trial", |s| s.turn()["trial"]["number"] == next && s.turn()["stage"] == "Waiting");
+    s.close();
+
+    // Two addresses of one bucket.
+    let (moved, port) = Host::default().open();
+    *moved.files.lock().unwrap() = s.b.host.files.lock().unwrap().clone();
+    s.homes = format!("http://127.0.0.1:{port} {}", s.homes);
+    s.b.host.asked.store(0, Relaxed);
+    s.click();
+    s.wait("the next launcher to be good", |s| s.turn()["good"]["number"] == next && s.turn()["doubt"] == 0 && s.running().len() == 1);
+    std::thread::sleep(Duration::from_secs(1));
+    fs::write(s.b.root.join("press"), "0").unwrap();
+    s.wait("the game", |s| current(s).contains("\"current\":\"0072"));
+    assert!(moved.asked.load(Relaxed) > 0 && s.b.host.asked.load(Relaxed) == 0, "everything comes from the new address");
+    println!("launcher {next} is good and loaded build 0072 from the new address alone");
+    s.close();
+
+    offer(&s, 73, &second());
+    moved.status.store(503, Relaxed);
+    s.click();
+    s.wait("the next build from the old address", |s| current(s).contains("\"current\":\"0073"));
+    println!("the new address was gone, build 0073 came from the old one");
+    s.close();
+}
+
 /// Launcher and game in one evening: the one before brings the next, that one starts the game, and the build that came out
 /// meanwhile is here when the game ends, without a click. HELIOPAUSE_BEFORE and HELIOPAUSE_NEXT name real launchers with their
 /// own numbers, on a Mac the programs inside the apps. That build then closes by itself without a line to the feed, and one
@@ -320,32 +400,8 @@ fn one_that_is_held_for_a_moment_is_opened_later() {
 #[test]
 fn a_build_that_came_while_playing_is_here_after_the_game() {
     use launcher::feed::{hash, SYSTEM};
-    let real = |name: &str| std::env::var_os(name).map(PathBuf::from);
     let mut s = Seat::new("played");
-    let number = |program: &PathBuf| String::from_utf8(Command::new(program).arg("--number").output().unwrap().stdout).unwrap().trim().parse::<u32>().unwrap();
-    /// Every file of an app, or the one program. The first is the one that runs.
-    fn files(program: &std::path::Path) -> Vec<(String, Vec<u8>)> {
-        let Some(app) = program.ancestors().find(|p| p.extension().is_some_and(|e| e == "app")) else { return vec![(PROGRAM.into(), fs::read(program).unwrap())] };
-        let (mut found, mut open) = (vec![], vec![app.to_path_buf()]);
-        while let Some(folder) = open.pop() {
-            for path in fs::read_dir(folder).unwrap().map(|e| e.unwrap().path()) {
-                if path.is_dir() { open.push(path); } else { found.push((path.strip_prefix(app.parent().unwrap()).unwrap().to_str().unwrap().to_string(), fs::read(&path).unwrap())); }
-            }
-        }
-        found.sort_by_key(|f| !f.0.ends_with("MacOS/Heliopause"));
-        found
-    }
-    if let Some(before) = real("HELIOPAUSE_BEFORE") {
-        let own = s.b.root.join("Downloads");
-        for (path, data) in files(&before) {
-            let path = own.join(path);
-            fs::create_dir_all(path.parent().unwrap()).unwrap();
-            // Copied, so that the program keeps the right to run.
-            fs::write(&path, data).unwrap();
-            platform::program(&path, path.ends_with(PROGRAM)).unwrap();
-        }
-        s.icon = own.join(&files(&before)[0].0);
-    }
+    s.before();
     let (first, next) = (number(&s.icon), real("HELIOPAUSE_NEXT").map_or(2, |p| number(&p)));
     assert!(next > first);
 
@@ -354,7 +410,7 @@ fn a_build_that_came_while_playing_is_here_after_the_game() {
     let plist = r#"<?xml version="1.0" encoding="UTF-8"?><plist version="1.0"><dict><key>CFBundleIdentifier</key><string>com.madebywelch.heliopause.samplegame</string><key>CFBundleExecutable</key><string>Heliopause</string><key>CFBundlePackageType</key><string>APPL</string></dict></plist>"#;
     let build = |s: &Seat, build: u32| s.b.publish(build, &[(run, fs::read(&game).unwrap()), ("Game.app/Contents/Info.plist", plist.into()), ("Build.txt", build.to_string().into_bytes())]);
 
-    let new = real("HELIOPAUSE_NEXT").map_or_else(|| vec![(PROGRAM.to_string(), fs::read(&s.icon).unwrap()), ("Heliopause.number".into(), b"2".to_vec())], |p| files(&p));
+    let new = s.next();
     let (_, launcher) = s.b.publish(next, &new.iter().map(|(p, d)| (p.as_str(), d.clone())).collect::<Vec<_>>());
     let offer = |s: &Seat, number: u32| {
         let (envelope, release) = build(s, number);

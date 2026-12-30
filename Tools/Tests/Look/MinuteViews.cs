@@ -186,6 +186,7 @@ namespace Heliopause
             // Not in a run of everything: five minutes take long.
             if(Array.IndexOf(asked,"long")>=0) yield return Safe("long",InFlight("long",300));
             if(Pick("earth")) yield return Safe("earth",MovingEarth());
+            if(Pick("tripod")) yield return Safe("tripod",AtTheTripod());
             if(Pick("foam")) yield return Safe("foam",Foaming());
             if(Pick("wash")) yield return Safe("wash",InWashroom());
             if(Pick("legs")) yield return Safe("legs",OnHerLegs());
@@ -263,6 +264,99 @@ namespace Heliopause
             Physics.SyncTransforms();
             yield return Frames(60);
             yield return Minute("mine",60,t=> { Face(t%30<15?0:180,20); Press(t%5<2?new[]{Key.W}:t%5<2.1f||t%5>3&&t%5<3.1f?new[]{Key.G}:new Key[0]); });
+        }
+
+        // The tripod over a real vein, three seconds each of soil, rock and ore, then the
+        // plug pulled. First from beside it, then with a second one from the helm.
+        static IEnumerator AtTheTripod()
+        {
+            yield return Home();
+            var near=new List<Lode>();
+            double east=game.Latitude*OceanWorld.Radius, north=game.SurfaceAngle*OceanWorld.Radius;
+            Strata.Near(OceanWorld.World,east,north,4000,near);
+            // Landed beside it, or the cable will not go into her port.
+            LandingSite berth=default;
+            // A vein is a tilted sheet, so the second hole goes where that one is deep enough in it.
+            float apart=0;
+            bool Beside(Lode v)
+            {
+                foreach(float z in new[]{3,-3,2.4f,-2.4f,1.8f,-1.8f,1.2f,-1.2f})
+                    if(v.Holds(new Unity.Mathematics.float3(0,OceanWorld.IntactHeight(v.x,v.z+z)-31-v.y,z),31) &&
+                       v.Holds(new Unity.Mathematics.float3(0,OceanWorld.IntactHeight(v.x,v.z+z)-33-v.y,z),33)) { apart=z; return true; }
+                return false;
+            }
+            int found=near.FindIndex(v=>Smelt.Uses(v.ore) && OceanWorld.IntactHeight(v.x,v.z) is var y && y>=3 && Math.Abs(OceanWorld.IntactHeight(v.x,v.z+3.5)-y)<.4f && v.Holds(new Unity.Mathematics.float3(0,y-31-v.y,0),31) &&
+                Beside(v) &&
+                LandingSite.Survey(OceanWorld.World,(int)v.x-22,(int)v.z,OceanWorld.IntactHeight(v.x-22,v.z),out berth,out _));
+            if(found<0) throw new InvalidOperationException("no vein");
+            var vein=near[found];
+            game.Local.Park(berth);
+            game.StopTurn(Quaternion.identity);
+            yield return Frames(400);
+            (east,north)=(game.Latitude*OceanWorld.Radius,game.SurfaceAngle*OceanWorld.Radius);
+            game.Pack.Store.Slots[Inventory.BeltSize-1]=ItemStack.Of(Inventory.Tool.Tripod);
+            game.Pack.Store.Slots[Inventory.BeltSize-1].Charge=ItemStack.DrillMl;
+            GroundTripod Put(double z)
+            {
+                var site=new Perch { World=OceanWorld.World, East=vein.x, North=z, Level=OceanWorld.IntactHeight(vein.x,z), Radius=OceanWorld.Radius, Pose=Quaternion.identity };
+                var drill=new GroundTripod(game,site);
+                if(!game.Manifest.Box(game.FreightPeer)) throw new InvalidOperationException("no box");
+                var box=game.Manifest.CarriedBy(game.FreightPeer);
+                var spot=site;
+                spot.North+=GroundKit.BoxSpot.z;
+                spot.Level=OceanWorld.IntactHeight(spot.East,spot.North)+LeftCases.Stoop;
+                if(!drill.Align(ref spot)) throw new InvalidOperationException($"box alignment, ground {spot.Level-site.Level:F2} m off");
+                game.Manifest.Drop(box,spot);
+                return drill;
+            }
+            GroundTripod first=Put(vein.z), second=Put(vein.z+apart);
+            Place(new Vector3((float)(vein.x-east)-2.5f,0,(float)(vein.z-north)),90);
+            yield return Frames(90);
+            var held=typeof(GroundTool).GetProperty("Tripod",Instance);
+            void Skip(GroundBore bore,int metres)
+            {
+                typeof(GroundBore).GetProperty("Depth",Instance).SetValue(bore,metres);
+                typeof(GroundBore).GetProperty("Rods",Instance).SetValue(bore,metres);
+            }
+            void Plug(GroundTripod drill)
+            {
+                drill.Cable();
+                if(!drill.Connected) throw new InvalidOperationException("not plugged in, "+game.Message);
+            }
+            held.SetValue(game.Cutter,first);
+            Plug(first);
+            float step=0;
+            int leg=-1;
+            bool seated=false;
+            yield return Minute("tripod",36,t=>
+            {
+                if(t>=18 && !seated)
+                {
+                    seated=true;
+                    SitMinute(Expedition.Station.Helm);
+                    held.SetValue(game.Cutter,second);
+                    Plug(second);
+                }
+                var drill=seated?second:first;
+                float at=seated?t-18:t;
+                int now=Mathf.Min(3,(int)(at/5));
+                if(now!=leg)
+                {
+                    leg=now;
+                    if(now is 1 or 2) Skip(drill.Bore,now==1?12:30);
+                    if(now==3) drill.Cable();
+                }
+                drill.Bore.AddRod();
+                step+=1/30f;
+                if(step>=WellState.Step)
+                {
+                    step-=WellState.Step;
+                    Debug.Log(FormattableString.Invariant($"LOOK tripod {t:F2} {(seated?"helm":"beside")} {drill.Status} {drill.Bore.Contact} {drill.Bore.Depth}+{drill.Bore.Feed:F2} {drill.OilMl:F1} mL {game.Power.ServiceBudget:F2} kWh {drill.Bore.Trouble}"));
+                }
+            });
+            held.SetValue(game.Cutter,null);
+            first.Dispose();
+            second.Dispose();
         }
 
         static IEnumerator InStorm()

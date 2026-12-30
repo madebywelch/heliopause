@@ -163,7 +163,7 @@ namespace Heliopause
                     Mounted(entry,Vector3.back,1),"expected two double switches in the aisle and one in the lock")) yield break;
                 yield return Walk(-.27f,cab.z);
                 yield return TryLamp(cab+first,TouchBoard.Room,"cab",4);
-                yield return TryLamp(cab-first,"Chart","bench",3);
+                yield return TryLamp(cab-first,"Chart","bench",2);
                 yield return Walk(-.27f,store.z);
                 yield return TryLamp(store+first,"Washroom","store",1);
                 yield return TryLamp(store-first,"Reading","bunk",1);

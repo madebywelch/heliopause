@@ -12,6 +12,7 @@ namespace Heliopause
         public float ThunderDelay => rolls[0].delay > 0 && rolls[1].delay > 0
             ? Mathf.Min(rolls[0].delay,rolls[1].delay) : Mathf.Max(rolls[0].delay,rolls[1].delay);
         public float Exposure {get; private set;}
+        internal float Cave, Hole, HolePan;
         // What the listener's helmet and the air leave of the open sky.
         public float Cutoff {get; set;}=22000;
         // The home around the listener. A ship has its own rules below.
@@ -166,7 +167,7 @@ namespace Heliopause
 
         public static float Aperture(Expedition game)
         {
-            if(game.Outside || game.Exterior) return game.Passage.Gain;
+            if(game.Outside || game.Exterior) return game.Passage.Gain*(1-game.weather.StormSound.Cave);
             float distance = (game.eyes.transform.position-game.seal.transform.position).sqrMagnitude;
             float opening = game.HatchAperture*(.20f+.80f/(1+.32f*distance));
             if(opening>0) opening*=VesselAudio.ThroughDoors(game,game.ObservedHull.Air.Entry);
@@ -237,9 +238,11 @@ namespace Heliopause
             // Thunder is brief and keeps its level.
             float bed = gain*Bed*(1-.4f*Hush)*Others;
             float wet = Mathf.Sqrt(air.Rain);
-            Level(Wind,bed*Exposure*.55f*blow*WeatherGain);
-            Wind.panStereo = pan*.52f;
-            Wind.pitch = .84f+.27f*blow;
+            // The same storm heard through the shaft loses its high end.
+            float hum=Hole*Blow(air.SurfaceWind.magnitude);
+            Level(Wind,bed*(Exposure*.55f*blow+.24f*hum)*WeatherGain);
+            Wind.panStereo = Mathf.Lerp(pan*.52f,HolePan,Hole);
+            Wind.pitch = Mathf.Lerp(.84f+.27f*blow,.64f,Hole);
             // For a bare head in the open, at an open door or under the roof of a home.
             // The visor can close in one frame. Give helmet rain time to fade in.
             visor = Mathf.MoveTowards(visor,Helmet,dt/.8f);
@@ -264,6 +267,7 @@ namespace Heliopause
             cloud=Mathf.Lerp(cloud,Immersion(air),1-Mathf.Exp(-7*dt));
             windFilter.cutoffFrequency = rainFilter.cutoffFrequency = gustFilter.cutoffFrequency =
                 Mathf.Lerp(cutoff,Mathf.Min(650,cutoff*.6f),cloud);
+            if(Hole>0) windFilter.cutoffFrequency=Mathf.Min(windFilter.cutoffFrequency,520);
             Thunderstorm(air,listenerRight,gain*WeatherGain,dt);
         }
 
@@ -306,7 +310,7 @@ namespace Heliopause
                 if(!roll.source.clip) continue;
                 // A new strike takes over from the previous tail.
                 if(roll.source!=Thunder) roll.fade = Mathf.MoveTowards(roll.fade,OnFoot,dt/.25f);
-                roll.source.volume = gain*(1-roll.fade)*roll.strength*(Home.Indoors ? Home.Rumble : Mathf.Lerp(.58f,1,Exposure));
+                roll.source.volume = gain*(1-Cave)*(1-roll.fade)*roll.strength*(Home.Indoors ? Home.Rumble : Mathf.Lerp(.58f,1,Exposure));
                 roll.source.panStereo = .58f*Vector3.Dot(roll.direction,right);
                 roll.filter.cutoffFrequency = Mathf.Min(Home.Cutoff,Mathf.Min(Cutoff,Mathf.Lerp(1400,13500,Exposure*Exposure))*(1-.47f*roll.range));
             }

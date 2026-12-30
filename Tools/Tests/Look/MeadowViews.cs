@@ -19,7 +19,10 @@ namespace Heliopause
         [LookView("meadow-pair")]
         static IEnumerator MeadowPairView(Vector3 spot,Vector3 light) => WildFlowers(MeadowView.Probe);
 
-        enum MeadowView { Patch, Cost, Film, Probe }
+        [LookView("wick-nest")]
+        static IEnumerator WickNestView(Vector3 spot,Vector3 light) => WildFlowers(MeadowView.Nest);
+
+        enum MeadowView { Patch, Cost, Film, Probe, Nest }
 
         static IEnumerator WildFlowers(MeadowView view)
         {
@@ -50,7 +53,7 @@ namespace Heliopause
                 var f=field.CheckMeadow(t);
                 if(view!=MeadowView.Patch)
                 {
-                    yield return WickFilm(field,f,view!=MeadowView.Film);
+                    yield return WickFilm(field,f,view);
                     if(!cost) yield break;
                 }
                 var inv=Quaternion.Inverse(game.Rotation);
