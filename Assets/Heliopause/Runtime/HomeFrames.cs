@@ -553,6 +553,7 @@ namespace Heliopause
             bool light=Aimed && !Drawing && Light(Kind), solid=!light && Aimed && moveSite==null && HomeShape.Framable(Kind);
             string coat=painted?"    "+HomeShape.Colour(Colour):"";
             Card=shut>0?wait>0?"Closing":"Closed":Kit?$"Building crate    {game.Pack.Store.Holds(Tool.Kit)}":
+                FromRamp?"Solar array    From Dray ramp":
                 moveSite!=null?$"Move {HomeShape.Name(Kind).ToLowerInvariant()}":
                 Drawing?!Aimed || Why is not (HomeRefusal.None or HomeRefusal.Stock or HomeRefusal.Steel)?"Room"+coat:$"{Size.w} x {Size.d} cells    {first.Words} per frame    {Whole.Words} total":
                 HomeShape.Framable(Kind) && !solid?$"{HomeShape.Name(Kind)} frame    {first.Words} now    {(whole-first).Words} to close{coat}":
@@ -574,7 +575,7 @@ namespace Heliopause
                 Drawing?Sketch():
                 Promise.Length>0?Promise:
                 Kind==HomeKind.Press && !Kit?$"Up to {HomePower.PressKW*HomePower.Pressing:0} kg of stock an hour from spare sun and wind":
-                Kind==HomeKind.Compost?"Mix equal weights of dung and dry sedge on Vesper":
+                Kind==HomeKind.Compost?"Mix equal weights of dung and dry cuttings on Vesper":
                 Kind==HomeKind.Printer?"Prints suits with bars from home furnaces. Up to 20 kW":
                 Kind==HomeKind.Furnace && !Kit?$"Melts ore. Takes up to {Furnace.KW:0} kW, a ship on the cable gives it":
                 site==draft && draft!=null?(Ledger.Sites.Count>0?"Starts a new home.  ":"")+(Kit?game.CableShort(draft):space):
@@ -646,6 +647,7 @@ namespace Heliopause
             if(stretching) return spread?"Let go to set it":"Pull on";
             var line=new System.Text.StringBuilder(!Aimed?"":Drawing || Paving?"Hold click to draw":"Click set");
             void Add(string hint) => line.Append(line.Length>0?"     ":"").Append(hint);
+            if(ArrayChoice) Add(FromRamp?"T use parts":"T use Dray pallet");
             if(Paving) Add("T survey");
             if(waiting) Add("Hold E close");
             Add(Drawing?"Hold Q parts and robots":"Hold Q parts");

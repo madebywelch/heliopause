@@ -27,6 +27,14 @@ namespace Heliopause
             public bool Reaches(int peer,HomeSite site,Vector3 local) => Far==0 || local!=HomeShape.Centre(Far);
             public bool ShipNear(int peer,int world,double east,double north) => Near;
             public bool MayBuild(int peer,int owner) => Friends || peer==owner;
+            internal SolarPallet Load;
+            internal bool BlockedRamp;
+            public bool TransferArray(HomeSite site,in HomeFitting array,bool pack)
+            {
+                if(BlockedRamp || Load.Where!=(pack?SolarPallet.Place.None:SolarPallet.Place.Ramp)) return false;
+                Load=pack?new SolarPallet { Where=SolarPallet.Place.Ramp, Foot=new(0,0,-11.4f) }:default;
+                return true;
+            }
             internal bool Port=true;
             internal readonly HashSet<int> Cells=new();
             public HomeRefusal Standing(HomeSite site,in HomeFitting spot) => HomeRefusal.None;
@@ -75,7 +83,7 @@ namespace Heliopause
         public static void Run()
         {
             misses.Clear();
-            All(Addresses,Bearing,Rooms,Slopes,Refusals,Kits,Edits,Order,Air,Founders,Goods,Records,Wire,WideStores,Power,Keeping,Frames,Sounds,StairProbe,PadEdges,RobotBump,Solos,Printers,ArrayCargo);
+            All(Addresses,Bearing,Rooms,Slopes,Refusals,Kits,Edits,Order,Air,Founders,Goods,Records,Wire,WideStores,Power,Keeping,Frames,Sounds,StairProbe,PadEdges,RobotBump,Solos,Printers,ArrayCargo,ArrayTransfer);
             if(misses.Count>0) throw new InvalidOperationException(string.Join("\n",misses));
             Debug.Log("PASS home checks completed");
         }
@@ -110,6 +118,75 @@ namespace Heliopause
                 "array fits on the level ramp under the hook");
             Check(hold.Room.Contains(load.min) && hold.Room.Contains(load.max) && ShipType.Dray.LoadKg>=900,
                 "empty Dray holds one folded 900 kg array at deck centre");
+        }
+
+        static void ArrayTransfer()
+        {
+            const HomeKind array=HomeKind.SolarArray;
+            var hill=new Hill();
+            var ledger=Started(hill,out var site);
+            int deck=site.StandingKg;
+            var pack=new ItemStore(ItemStore.Pack);
+            var ship=new ItemStore(ItemStore.Ship);
+            var price=HomeCost.Of(array);
+            ledger.Provision(0,price.Blocks);
+            Quiet(HomeLedger.Shift(pack,ship,price)==0,"supply array bars");
+            var spot=new HomeFitting { Kind=array, Mount=HomeMount.Ground };
+            spot.Set(new Vector3(14,-.4f,0),0);
+            void Mass(string step)
+            {
+                int kg=ledger.Stock(0)+site.Stock+HomeLedger.Bars(pack,ship).Kg+site.StandingKg-deck;
+                if(hill.Load.Where!=SolarPallet.Place.None) kg+=(int)ShipCargo.ArrayLift.Dry;
+                Quiet(kg*1000==900000 && hill.Load.Valid,$"{step} left {kg} kg");
+            }
+            HomeEdit Guest(HomeAction action)
+            {
+                bool put=action==HomeAction.PackArray;
+                var edit=new HomeEdit { Action=action, Site=site.Id, Revision=site.Revision, Kind=put?HomeKind.None:array,
+                    Found=put?array:HomeKind.None, Fitting=(ushort)(put?1:0), Spot=put?default:spot };
+                using var reader=new BinaryReader(new MemoryStream(CrewHomes.Encode(edit)));
+                reader.ReadByte();
+                Quiet(CrewHomes.Decode(reader,out var decoded),"array guest request");
+                decoded.Peer=2;
+                return decoded;
+            }
+            HomeRefusal Ask(HomeEdit edit) => ledger.Commit(edit,hill,out _,pack,carry:false);
+            Mass("materials");
+            Quiet(ledger.Commit(new HomeEdit { Site=site.Id, Kind=array, Spot=spot },hill,out _,pack,ship)==HomeRefusal.None,"assemble array");
+            Mass("assembly");
+            Quiet(Ask(Guest(HomeAction.PackArray))==HomeRefusal.Changed,"extended array stays");
+            Quiet(Do(ledger,hill,site,HomeKind.None,0,action:HomeAction.SetState,fitting:1)==HomeRefusal.None,"fold array");
+            var load=Guest(HomeAction.PackArray);
+            hill.BlockedRamp=true;
+            Quiet(Ask(load)==HomeRefusal.SolarRamp && site.Fittings[1].Folded,"occupied ramp");
+            Mass("blocked");
+            hill.BlockedRamp=false;
+            Quiet(Ask(load)==HomeRefusal.None && Ask(load)==HomeRefusal.Changed,"lost packing receipt");
+            Mass("packed");
+            hill.Load=new SolarPallet { Where=SolarPallet.Place.Deck, Foot=new(0,VehicleHold.Hauler.Deck,-6.75f) };
+            Quiet(Ask(Guest(HomeAction.DeployArray))==HomeRefusal.SolarRamp,"cannot take from deck");
+            Mass("depart");
+            var vessel=JsonUtility.FromJson<VesselRecord>(JsonUtility.ToJson(new VesselRecord { Present=true, Solar=hill.Load }));
+            hill.Load=vessel.Solar;
+            var saved=JsonUtility.FromJson<HomeRecord>(JsonUtility.ToJson(HomeRecord.Capture(ledger,0)));
+            ledger=new HomeLedger();
+            HomeRecord.Restore(saved,ledger,0,hill);
+            site=ledger.Sites[0];
+            Mass("restore");
+            hill.Load=new SolarPallet { Where=SolarPallet.Place.Ramp, Foot=new(0,0,-11.4f) };
+            var deploy=Guest(HomeAction.DeployArray);
+            hill.Boots=spot.Position;
+            Quiet(Ask(deploy)==HomeRefusal.Occupied && hill.Load.Where==SolarPallet.Place.Ramp,"blocked delivery");
+            hill.Boots=null;
+            Quiet(Ask(deploy)==HomeRefusal.None && !site.Fittings[1].Folded && Ask(deploy)==HomeRefusal.Changed,"lost deployment receipt");
+            Mass("deploy");
+            Quiet(Do(ledger,hill,site,HomeKind.None,0,action:HomeAction.SetState,fitting:1)==HomeRefusal.None &&
+                Ask(Guest(HomeAction.PackArray))==HomeRefusal.None,"recover folded array");
+            Mass("recover");
+            Quiet(Ask(Guest(HomeAction.DeployArray))==HomeRefusal.None &&
+                ledger.Commit(new HomeEdit { Action=HomeAction.Remove, Site=site.Id, Fitting=1, Found=array },hill,out _,pack,ship)==HomeRefusal.None,"dismantle array");
+            Mass("dismantle");
+            Check(HomeLedger.Bars(pack,ship).Kg==price.Kg-price.Blocks && ledger.Stock(0)==price.Blocks,"array keeps 900000 g through guest transfers and returns parts once");
         }
 
         static void Addresses()

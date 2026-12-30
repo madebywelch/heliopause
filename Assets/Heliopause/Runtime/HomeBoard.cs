@@ -597,7 +597,7 @@ namespace Heliopause
                 {
                     HomeKind.Charger when thing.Solo && view.Site.Crews.TryGetValue(fitting,out var builders) && builders.Pad==0=>
                         $"E   Add second robot and dock    {HomeCost.Of(thing).Words}    {Home.About(view,thing)}",
-                    HomeKind.SolarArray=>thing.Folded?"E   Unfold solar array":"E   Fold solar array    "+Status(view,thing),
+                    HomeKind.SolarArray=>thing.Folded?"E   Unfold solar array     F   Pack onto Dray ramp":"E   Fold solar array    "+Status(view,thing),
                     HomeKind.Heater when view.Site.Facing(thing) is HomeAir.Gas g && g.Heater!=thing.Id=>"Second heater idle. Use the first heater",
                     HomeKind.Heater=>"E   Warmer     F   Cooler     "+(thing.State==0?"Off":Settings.Heat(thing.State*1.8f+32)),
                     HomeKind.Lamp=>(thing.State&HomeFitting.On)!=0?"E   Switch off":"E   Switch on",
@@ -774,6 +774,14 @@ namespace Heliopause
         {
             if(homeView!=null && homeView.Site.Fittings.TryGetValue(homeFitting,out var fitting))
             {
+                if(fitting.Folded)
+                {
+                    var site=homeView.Site;
+                    var no=Home.Submit(new HomeEdit { Action=HomeAction.PackArray, Site=site.Id, Revision=site.Revision,
+                        Fitting=fitting.Id, Found=fitting.Kind });
+                    if(no!=HomeRefusal.None) Notify(HomeLedger.Explain(no),1.8f);
+                    return;
+                }
                 if(fitting.Kind==HomeKind.Heater) { HandleHome(cooler:true); return; }
                 if(fitting.Kind==HomeKind.OilTank) { TransferOil(fitting,true); return; }
             }

@@ -263,7 +263,14 @@ export function Compare() {
             <tr key={label}>
               <th scope="row">{label}</th>
               {values.map((value, i) => (
-                <td key={ring[i]}>{value}</td>
+                <td key={ring[i]} className={label === "Life" ? "life" : undefined}>
+                  {label === "Life" && (
+                    <span aria-hidden="true" className="hidden">
+                      {worldNames[i]}
+                    </span>
+                  )}
+                  {value}
+                </td>
               ))}
             </tr>
           ))}

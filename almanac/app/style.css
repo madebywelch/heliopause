@@ -342,12 +342,27 @@ footer {
   .compare thead th {
     text-align: center;
   }
+  .compare thead th {
+    padding-right: 0;
+  }
   .compare thead td {
     display: none;
   }
   .chapter div,
   .system figcaption {
     max-width: none;
+  }
+}
+@media (max-width: 440px) {
+  .compare .life {
+    grid-column: 1 / -1;
+    display: grid;
+    grid-template-columns: 5em 1fr;
+    text-align: left;
+  }
+  .compare .life span {
+    display: block;
+    color: var(--rain);
   }
 }
 a:hover,

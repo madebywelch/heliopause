@@ -23,26 +23,8 @@ namespace Heliopause
             patch.Round*(double)Knotbloom.Patch.Seconds+
             (pair*Slots+(int)(patch.Key%Slots))/count*Slot;
 
-        // At night reconstruct the last full round before sunset. A new
-        // flower budget must not empty the tube while its owner sleeps.
-        internal static double ReserveRound(double sunset) =>
-            Math.Floor(sunset/Knotbloom.Patch.Seconds)*Knotbloom.Patch.Seconds-1;
-
-        // The angular speed changes through the long night. Sample it again
-        // at sunset so the chosen five-minute round stays put until dawn.
-        internal static double NightRound(WorldClimate.Day night,double lat,double lon)
-        {
-            double sunset=night.Epoch+night.Sunset-night.Length;
-            for(int i=0;i<2;i++)
-            {
-                var edge=WorldClimate.DayAt(0,lat,lon,0,sunset);
-                sunset+=edge.Sunset>edge.Length*.5?edge.Sunset-edge.Length:edge.Sunset;
-            }
-            return ReserveRound(sunset);
-        }
-
-        // Only the final return provisions the night. Keep one crown for the
-        // adult before sealing a single egg with the other crown's wet loaf.
+        // A paid return stays in its tube until dawn, including at night
+        // when no past weather or landings should be simulated.
         internal readonly struct Load
         {
             internal readonly int nectar,pollen;
@@ -60,13 +42,13 @@ namespace Heliopause
             sun<=.32f && later>0 && later<sun && cold>=7 && wind<=6;
 
         internal static bool Clear(Squall air,double lat,double lon,in WorldClimate.Day day,
-            double ahead,double dt,float opening,out Vector3 wind)
+            double dt,float opening,out Vector3 wind)
         {
             wind=default;
             if(dt>0 || opening<.5f || day.Sun(dt)>.32f || day.Sun(dt+Last)>=day.Sun(dt)) return false;
-            wind=air.Forecast(lat,lon,(float)ahead).Wind;
-            float peak=Max(wind.magnitude,air.Forecast(lat,lon,(float)ahead+6).Wind.magnitude);
-            peak=Max(peak,air.Forecast(lat,lon,(float)ahead+Last).Wind.magnitude);
+            wind=air.Forecast(lat,lon,(float)dt).Wind;
+            float peak=Max(wind.magnitude,air.Forecast(lat,lon,(float)dt+6).Wind.magnitude);
+            peak=Max(peak,air.Forecast(lat,lon,(float)dt+Last).Wind.magnitude);
             return Calm(day.Sun(dt),day.Sun(dt+Last),Min(day.At(dt),day.At(dt+Last)),peak);
         }
 
@@ -147,12 +129,23 @@ namespace Heliopause
         {
             float t=(float)(now-start);
             uint dust=0;
-            load=default;
-            int nectar=patch.NectarMg,pollen=patch.PollenMg;
-            if(!clear || patch.Opening<.5f || patch.NectarMg<100 || patch.PollenMg<20 ||
-                t>=3 && !patch.Visit(index,start+3,ref dust)) t=-1;
-            if(t>=8 && patch.Visit(index+1,start+8,ref dust) && t>=Last)
-                load=new Load(nectar-patch.NectarMg,pollen-patch.PollenMg);
+            bool first=patch.Wick(index,out double atA),second=patch.Wick(index+1,out double atB);
+            bool replay=first && atA==start+3;
+            if(!replay && (t>Last || !clear || !patch.Blooming(start+3) || patch.Opening<.5f ||
+                patch.Sips(index)<FoldrayFlight.SipsPerRoot || patch.Sips(index+1)<FoldrayFlight.SipsPerRoot)) t=-1;
+            if(t>=3)
+            {
+                if(replay) dust=patch.Flowers[index].family;
+                else if(patch.Visit(index,start+3,ref dust)) { first=true; atA=start+3; }
+                else t=-1;
+            }
+            if(t>=8)
+            {
+                if(second && atB==start+8) dust=patch.Flowers[index+1].family;
+                else if(t<=Last && patch.Visit(index+1,start+8,ref dust)) { second=true; atB=start+8; }
+            }
+            int returned=(first && now>=atA+Last-3?1:0)+(second && now>=atB+Last-8?1:0);
+            load=new Load(50*returned,10*returned);
             if(t>=Last) dust=0;
             return Fly(home,a,b,wind,now,t,dust,Hash(patch.Key+(uint)index));
         }
@@ -183,18 +176,12 @@ namespace Heliopause
                 if(count==0) continue;
                 double lat=(x+.5)*side/Radius,lon=(z+.5)*side/Radius;
                 var day=WorldClimate.DayAt(WorldClimate.Way(0,now),0,lat,lon,flowers.Flowers[0].height);
-                double replay=now;
                 float remaining=1;
                 bool night=day.Sun()<=0;
                 if(night)
                 {
                     day=WorldClimate.DayAt(0,lat,lon,flowers.Flowers[0].height,now);
-                    replay=WickFlight.NightRound(day,lat,lon);
                     remaining=Clamp01((float)(2*day.Sunrise/day.Length));
-                    flora.Flowers(x,z,replay,flowers);
-                    count=WickFlight.Pairs(flowers,wickPairs);
-                    if(count==0) continue;
-                    day=WorldClimate.DayAt(WorldClimate.Way(0,replay),0,lat,lon,flowers.Flowers[0].height);
                 }
                 for(int pair=0;pair<count;pair++)
                 {
@@ -206,9 +193,10 @@ namespace Heliopause
                     var home=root+a.rotation*new Vector3(.032f,Knotbloom.Soil*a.scale+.044f,0);
                     var first=WickFlight.Head(a,root);
                     var second=WickFlight.Head(b,WickFlight.Root(b,east,north,height));
-                    bool clear=WickFlight.Clear(game.weather.Airflow,lat,lon,day,start-now,start-replay,
-                        flowers.Opening,out var wind);
-                    var p=WickFlight.Trip(flowers,i,replay,start,home,first,second,wind,clear,out var load);
+                    Vector3 wind=default;
+                    bool clear=!night && WickFlight.Clear(game.weather.Airflow,lat,lon,day,start-now,
+                        flowers.Opening,out wind);
+                    var p=WickFlight.Trip(flowers,i,now,start,home,first,second,wind,clear,out var load);
                     tubes.Draw(load.Tube(inverse*home,inverse*a.rotation,night,remaining),game.eyes);
                     if(p.stroke>0)
                     {

@@ -55,16 +55,16 @@ namespace Heliopause
             Row(Tool.Strap,"Cargo strap","In the Dray, aim at a case or a parked vehicle on the floor and press L. The strap holds it in a crash, and comes back when you undo it.","One for each case or vehicle",10,1.9f);
             Row(Tool.HullPlate,"Hull plate","A replacement steel panel for a torn ship hull.","Reinforced steel",1,4);
             Row(Tool.PaneSkin,"Shed Panewort skin","Leave it in a tray beside a Cellarer mouth. Bring one aluminium to fold the tray.","Dry husk   /   1 g",30,.001f);
-            Row(Tool.Dung,"Grazer dung","Mix with spent sedge for compost. Keep out of water.","Dry weight   /   5 g",100,DungPat.Grams*.001f);
-            Row(Tool.Cuttings,"Dry sedge","Mix with an equal weight of grazer dung in a compost bin.","Dry weight   /   5 g",100,.005f);
+            Row(Tool.Dung,"Grazer dung","Mix with dry cuttings for compost. Keep out of water.","Dry weight   /   5 g",100,DungPat.Grams*.001f);
+            Row(Tool.Cuttings,"Dry cuttings","Mix with an equal weight of grazer dung in a compost bin.","Dry weight   /   5 g",100,.005f);
             Row(Tool.Hay,"Rich hay","Knotbloom cut above the crown. A third stays in flower for Wickwings.","Dry weight   /   5 g",100,.005f);
             Row(Tool.Compost,"Cured compost","Dark crumbs for the roots of Ribbon Sedge.","Dry weight   /   6 g",100,.006f);
-            Row(Tool.Keepnut,"Keepnut","Gathered in Thinning. Pocketbills bury their share.","Whole nut   /   10 g",100,.01f);
+            Row(Tool.Keepnut,"Keepnut",$"Gathered in Thinning. Char {Smelt.Nuts} in a furnace for one Carbon bar.","Whole nut   /   10 g",100,.01f);
             Row(Tool.Steel,"Steel","For bottles, housings and anything that has to hold.","Iron melted with a little graphite",Bars,1);
             Row(Tool.Glass,"Glass","For lamps, lenses and windows.","Molten quartz",Bars,1);
             Row(Tool.Aluminium,"Aluminium","Light and tight. For tool housings.","Out of bauxite, with a lot of power",Bars,1);
             Row(Tool.Wire,"Wire","For everything with power in it.","Drawn copper",Bars,1);
-            Row(Tool.Carbon,"Carbon","For fibre, foam and filters.","Pressed graphite",Bars,1);
+            Row(Tool.Carbon,"Carbon","For fibre, foam and filters.","Pressed graphite or Keepnut charcoal",Bars,1);
             Row(Tool.Cells,"Cells","Store the power of small tools.","Lithium with nickel or cobalt, on graphite",Bars,1);
             Row(Tool.Circuits,"Circuits","The brains of instruments.","Silicon, tin and silver or gold",Bars,1);
             Row(Tool.Alloy,"Hard alloy","For cutter heads and deep cold.","Nickel with chromium and titanium",Bars,1);
@@ -100,7 +100,14 @@ namespace Heliopause
         }
         internal readonly Substance Makes;
         internal readonly Matter Main;
-        internal readonly float Bars, KWh; // For one lump of good ore.
+        internal readonly float Bars, KWh; // Per batch, at good grade for ore.
+        internal const int Nuts=400;
+        internal bool Charcoal => Main==Matter.Air;
+        internal Tool Input => Charcoal?Tool.Keepnut:Stuff.Item(Main);
+        internal int Batch => Charcoal?Nuts:1;
+        internal float Output(float grade) => Charcoal?Bars:Bars*Yield(grade);
+        // Positive keys in existing saves are Matter numbers. Keep other inputs distinct.
+        internal int SaveKey => Charcoal?-(int)Input:(int)Main;
         internal readonly Part[] With;
         Smelt(Substance makes,Matter main,float bars,float kWh,params Part[] with) => (Makes,Main,Bars,KWh,With)=(makes,main,bars,kWh,with);
 
@@ -117,7 +124,9 @@ namespace Heliopause
             new(Substance.Aluminium,Matter.Aluminium,.8f,.25f),
             new(Substance.Wire,Matter.Copper,1.5f,.04f),
             new(Substance.Glass,Matter.Quartz,2,.06f),
-            new(Substance.Carbon,Matter.Graphite,2,.02f)
+            new(Substance.Carbon,Matter.Graphite,2,.02f),
+            // Four kg of whole nuts leave one kg of charcoal after water and volatiles escape.
+            new(Substance.Carbon,Matter.Air,1,.08f)
         };
 
         // A poor grade gives less, never nothing. Good ore, at 0.6, gives what the row says.
@@ -128,10 +137,11 @@ namespace Heliopause
             foreach(var row in Table) if(row.Touches(ore)) return true;
             return false;
         }
-        // Every row has another main ore, and saves know it by that.
-        internal static int Row(Matter main) => Array.FindIndex(Table,row => row.Main==main)+1;
+        internal static int Row(Matter main) => SavedRow((int)main);
+        internal static int SavedRow(int key) => Array.FindIndex(Table,row => row.SaveKey==key)+1;
         internal bool Touches(Matter ore)
         {
+            if(Charcoal) return false;
             if(Main==ore) return true;
             foreach(var part in With) if(part.Ore==ore || part.Or==ore && ore!=Matter.Air) return true;
             return false;
@@ -139,6 +149,7 @@ namespace Heliopause
         internal static bool From(Substance s,Matter ore)
         {
             // Graphite goes into steel as well, but what one has to find for steel is iron.
+            if(ore==Matter.Air) return false;
             bool leads=Array.Exists(Table,row=>row.Main==ore);
             foreach(var row in Table) if(row.Makes==s && (leads?row.Main==ore:row.Touches(ore))) return true;
             return false;

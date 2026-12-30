@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using UnityEngine;
+using Change=Heliopause.CrewPlants.Change;
 using static Heliopause.OceanWorld;
 
 namespace Heliopause
@@ -25,48 +26,87 @@ namespace Heliopause
             internal bool seed;
         }
 
-        // A clock round is replayed in landing order by the flight, including
-        // after streaming back in. No visits are inferred from time alone.
+        // A round schedules animation only. The field owns food across rebuilds.
         internal sealed class Patch
         {
             internal const int Seconds=300;
+            // Reserve a distinct balance for a Wickwing return to its tube.
+            internal const byte Whole=FoldrayFlight.SipsPerRoot+1;
             internal readonly List<Flower> Flowers=new();
             internal uint Key { get; private set; }
             internal long Round { get; private set; }
             internal float Opening { get; private set; }
-            internal int NectarMg { get; private set; }
-            internal int PollenMg { get; private set; }
             WorldClimate.Day day;
-            double last;
+            FloraField field;
+            int x,z;
+            uint seed;
+            double dawn;
 
-            internal void Begin(uint key,double epoch,WorldClimate.Day weather)
+            internal void Begin(FloraField field,int x,int z,uint key,double epoch,WorldClimate.Day weather)
             {
                 Flowers.Clear();
-                Key=key;
+                (this.field,this.x,this.z,Key,seed,day)=(field,x,z,key,Seed(0),weather);
                 Round=(long)Math.Floor(epoch/Seconds);
-                last=Round*(double)Seconds;
-                day=weather;
                 Opening=day.Length>0 && day.Mean>3 ? Open(day,epoch) : 0;
-                NectarMg=PollenMg=0;
+                dawn=0;
+            }
+
+            internal bool Blooming(double epoch) =>
+                LifeClock.Season(Key,epoch,out _) is LifeSeason.Birth or LifeSeason.Plenty;
+
+            Change Balance(int site)
+            {
+                field.drinks.TryGetValue((seed,x,z,site),out var c);
+                return c.dawn>day.Epoch?c:default;
             }
 
             internal void Add(Flower flower)
             {
+                flower.seed=Balance(flower.site).pollinated;
                 Flowers.Add(flower);
-                // One Wickwing ration per flowering crown (hp-xt2mc).
-                NectarMg+=50;
-                PollenMg+=10;
             }
 
-            internal bool Visit(int index,double epoch,ref uint pollen)
+            internal int Sips(int index) => (uint)index<Flowers.Count?
+                Math.Max(0,FoldrayFlight.SipsPerRoot-Balance(Flowers[index].site).spent):0;
+
+            internal bool Wick(int index,out double landing)
+            {
+                var c=Balance(Flowers[index].site);
+                landing=c.time;
+                return c.spent==Whole && landing<=day.Epoch;
+            }
+
+            internal bool Sip(int index,double epoch,ref uint pollen) => Spend(index,epoch,ref pollen,false);
+            internal bool Visit(int index,double epoch,ref uint pollen) => Spend(index,epoch,ref pollen,true);
+
+            bool Spend(int index,double epoch,ref uint pollen,bool whole)
             {
                 if(!MeadowPair.Arrived || (uint)index>=Flowers.Count || !double.IsFinite(epoch) ||
-                    epoch<last || epoch>day.Epoch || NectarMg<50 || PollenMg<10 || Open(day,epoch)<.5f) return false;
-                last=epoch;
-                NectarMg-=50;
-                PollenMg-=10;
+                    epoch<0 || epoch>day.Epoch || epoch<day.Epoch+day.Sunrise-day.Length ||
+                    !Blooming(epoch) || Open(day,epoch)<.5f || !field.CanDrink(seed)) return false;
                 var flower=Flowers[index];
-                flower.seed|=pollen!=0 && pollen!=flower.family;
+                var c=Balance(flower.site);
+                if(c.spent!=0 && (whole || c.spent>=FoldrayFlight.SipsPerRoot || epoch<=c.time)) return false;
+                if(c.spent==0)
+                {
+                    // The solar rate varies over the day. Correct the forecast at the crossing.
+                    if(dawn==0)
+                    {
+                        dawn=day.Epoch+day.Sunrise;
+                        for(int i=0;i<3;i++)
+                        {
+                            var edge=FloraField.FlowerDay(x,z,dawn);
+                            dawn+=edge.Sunrise>edge.Length*.5?edge.Sunrise-edge.Length:edge.Sunrise;
+                        }
+                    }
+                    c=new Change {kind=Change.Bloom,seed=seed,x=x,z=z,site=flower.site,dawn=dawn};
+                }
+                c.time=epoch;
+                c.spent=whole?Whole:(byte)(c.spent+1);
+                c.pollinated|=pollen!=0 && pollen!=flower.family;
+                if(!field.RecordDrink(c)) return false;
+                field.PublishDrink(c);
+                flower.seed=c.pollinated;
                 Flowers[index]=flower;
                 pollen=flower.family;
                 return true;
@@ -82,7 +122,47 @@ namespace Heliopause
 
     public sealed partial class FloraField
     {
-        static WorldClimate.Day FlowerDay(int x,int z,double epoch)
+        internal const int MaxDrinks=8192;
+        internal readonly Dictionary<(uint,int,int,int),Change> drinks=new();
+
+        internal bool CanDrink(uint terrain) => World==0 && world==0 && seed==terrain &&
+            (game.Crew?.Active!=true || game.Crew.IsHost);
+
+        internal void PublishDrink(Change c) => game.Crew?.Get<CrewPlants>()?.Drink(c);
+
+        double nextExpiry=double.PositiveInfinity;
+
+        internal void PruneDrinks(double now)
+        {
+            if(now<nextExpiry) return;
+            nextExpiry=double.PositiveInfinity;
+            List<(uint,int,int,int)> expired=null;
+            foreach(var c in drinks.Values)
+            {
+                if(c.dawn<=now) (expired??=new()).Add(c.Crown);
+                else nextExpiry=Math.Min(nextExpiry,c.dawn);
+            }
+            if(expired!=null) foreach(var key in expired) drinks.Remove(key);
+        }
+
+        internal bool RecordDrink(Change c)
+        {
+            if(drinks.TryGetValue(c.Crown,out var old))
+            {
+                if(c.time<=old.time) return false;
+            }
+            else if(drinks.Count>=MaxDrinks)
+            {
+                // Refuse new claims before discarding any live debit.
+                PruneDrinks(c.time);
+                if(drinks.Count>=MaxDrinks) return false;
+            }
+            nextExpiry=Math.Min(nextExpiry,c.dawn);
+            drinks[c.Crown]=c;
+            return true;
+        }
+
+        internal static WorldClimate.Day FlowerDay(int x,int z,double epoch)
         {
             double e=(x+.5)*GrassSide,n=(z+.5)*GrassSide;
             return WorldClimate.DayAt(0,e/Radius,n/Radius,IntactHeight(e,n),epoch);
@@ -94,11 +174,11 @@ namespace Heliopause
             if(!MeadowPair.Arrived || World!=0 || world!=0 || seed!=Seed(0) || patch.x!=x || patch.z!=z
                 || !patch.flowers || patch.count==0)
             {
-                result.Begin(0,epoch,default);
+                result.Begin(this,x,z,0,epoch,default);
                 return;
             }
             var day=FlowerDay(x,z,epoch);
-            result.Begin(SiteSeed(0,x,z),epoch,day);
+            result.Begin(this,x,z,SiteSeed(0,x,z),epoch,day);
             if(day.Mean<=3 || Knotbloom.Leaves(day.Low)<=0) return;
             foreach(ref readonly var p in patch.plants[..patch.count])
             {

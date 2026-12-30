@@ -34,6 +34,34 @@ namespace Heliopause
             Check(!Sent(new MakerState { Kind=MakerState.Printer, Recipe=refill, Can=(ushort)(ItemStack.OilCapacity+2) },out _) && !Sent(new MakerState { Kind=MakerState.Printer, Recipe=lamp, Can=1 },out _) &&
                 !Sent(new MakerState { Kind=MakerState.Printer, Can=1 },out _),"no canister holds more than it can, and none stands there for a lamp");
 
+            {
+                var ground=new Hill();
+                var yard=Built(ground,out var home);
+                Check(Fit(yard,ground,home,HomeKind.Furnace,Vector3.zero)==HomeRefusal.None &&
+                    Fit(yard,ground,home,HomeKind.Printer,new Vector3(3,0,0))==HomeRefusal.None,"Keepnut furnace and printer");
+                var hopper=home.Lockers[1];
+                var oven=Furnaces.Of(home,1);
+                Check(hopper.Put(Tool.Keepnut,399,-1)==399 && hopper.Used==4 && !oven.Busy(hopper,false) &&
+                    oven.Run(hopper,1,false,false)==1 && hopper.Holds(Tool.Keepnut)==399,"one nut short costs nothing");
+                hopper.Put(Tool.Keepnut,51,-1);
+                Check(hopper.Used==5 && Mathf.Approximately(hopper.Kg,4.5f),"a hundred whole nuts weigh one kilogram");
+                oven.Run(hopper,oven.Due(hopper)/2,false,false);
+                Check(hopper.Holds(Tool.Keepnut)==50 && hopper.Holds(Tool.Carbon)==0 &&
+                    Sent(oven.State,out var guest) && guest.Running && guest.Done==.5f && Furnace.Row(guest).Charcoal,
+                    "a guest sees the same half-charred batch, paid once");
+                var restored=new HomeLedger();
+                HomeRecord.Restore(JsonUtility.FromJson<HomeRecord>(JsonUtility.ToJson(HomeRecord.Capture(yard,0))),restored,0,ground);
+                var reloaded=restored.Sites[0];
+                var fire=Furnaces.Of(reloaded,1);
+                var stock=reloaded.Lockers[1];
+                Check(fire.State.Done==.5f && Furnace.Row(fire.State).Charcoal,"Continue keeps the charcoal in the fire");
+                fire.Run(stock,1,false,false);
+                Check(stock.Holds(Tool.Keepnut)==50 && stock.Holds(Tool.Carbon)==1 && Mathf.Approximately(stock.Kg,1.5f),
+                    "four kilograms of nuts yield one kilogram of Carbon with no ore or oil");
+                fire.Deliver(reloaded,stock,2);
+                Check(reloaded.Lockers[2].Holds(Tool.Carbon)==1 && stock.Holds(Tool.Carbon)==0,"the printer receives ordinary Carbon");
+            }
+
             var hill=new Hill();
             var ledger=Started(hill,out var site);
             ItemStore pack=new(ItemStore.Pack), ship=new(ItemStore.Ship);

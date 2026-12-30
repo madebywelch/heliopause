@@ -39,6 +39,7 @@ namespace Heliopause
             int index=indices[pair];
             double start=WickFlight.Start(patch,pair,count);
             if(start<BinarySystem.Time) start+=Knotbloom.Patch.Seconds;
+            while(!patch.Blooming(start+3) || !patch.Blooming(start+8)) start+=Knotbloom.Patch.Seconds;
             BinarySystem.Advance(start-BinarySystem.Time);
             double east=game.Latitude*OceanWorld.Radius,north=game.SurfaceAngle*OceanWorld.Radius;
             float height=game.Local.Position.y;
@@ -66,22 +67,19 @@ namespace Heliopause
                 field.Flowers(x,z,start+t,bed);
                 return WickFlight.Trip(bed,index,start+t,start,home,first,second,wind,calm,out load);
             }
-            double end=WickFlight.ReserveRound(start+Knotbloom.Patch.Seconds);
-            Check(end>=start+WickFlight.Last && Replay(patch,end-start,true,out var reserve).fold==1 &&
-                reserve.nectar==100 && reserve.pollen==20,"night reserve");
             var idle=Replay(patch,6,false,out _);
             Check(idle.fold==1 && idle.at==home,"shelter");
-            uint dust=0;
-            while(patch.Visit(index,start+5,ref dust)) {}
-            Check(WickFlight.Trip(patch,index,start+6,start,home,first,second,wind,true,out _).fold==1,"empty");
             var flying=Replay(patch,6,true,out _);
             var front=flying.turn*Vector3.forward*.3f;
             Check(flying.stroke>0 && flying.pollen==1 && WickFlight.Dodge(flying,flying.at+front)!=Vector3.zero &&
                 WickFlight.Dodge(flying,flying.at-front)==Vector3.zero,"sight");
             var host=Replay(patch,9,true,out _);
             Check(host.Equals(Replay(guest,9,true,out _)) && patch.Flowers[index+1].seed &&
-                guest.Flowers[index+1].seed && patch.NectarMg==50*(patch.Flowers.Count-2),"late guest and pollen");
+                guest.Flowers[index+1].seed && patch.Sips(index)==0 && patch.Sips(index+1)==0,"late guest and pollen");
             Check(Replay(patch,12,true,out var stored).fold==1 && stored.nectar==100,"return");
+            field.Flowers(x,z,start+306,guest);
+            Check(WickFlight.Trip(guest,index,start+306,start+300,home,first,second,wind,true,out var retained).fold==1 &&
+                retained.nectar==100 && retained.pollen==20,"no second flight");
             Debug.Log($"LOOK Wickwing checks passed, patch {x},{z}, pair {pair}/{count}, wind {wind}, audio {AudioSettings.outputSampleRate} Hz");
 
             if(view==MeadowView.Nest)
@@ -92,25 +90,15 @@ namespace Heliopause
                 double now=sunset+edge.Sunset-(edge.Sunset>edge.Length*.5?edge.Length:0)+90;
                 var night=WorldClimate.DayAt(0,lat,lon,a.height,now);
                 Check(night.Sun()<0,"sunset");
-                double round=WickFlight.NightRound(night,lat,lon);
-                Check(WickFlight.NightRound(WorldClimate.DayAt(0,lat,lon,a.height,now+night.Length*.4),lat,lon)==round,
-                    "same brood before dawn");
-                field.Flowers(x,z,round,patch);
-                start=WickFlight.Start(patch,pair,count);
                 BinarySystem.Advance(now-BinarySystem.Time);
                 air.Seek((float)(air.SeaTime+now-start),height,OceanWorld.Point(game.Latitude,game.SurfaceAngle));
 
-                WickwingModels.Pose Rebuild(Knotbloom.Patch bed,double epoch,float weather)
+                WickwingModels.Pose Rebuild(Knotbloom.Patch bed,double epoch)
                 {
                     var day=WorldClimate.DayAt(0,lat,lon,a.height,epoch);
-                    double last=WickFlight.NightRound(day,lat,lon);
-                    field.Flowers(x,z,last,bed);
-                    int pairs=WickFlight.Pairs(bed,indices);
-                    double flight=WickFlight.Start(bed,pair,pairs);
-                    var sky=WorldClimate.DayAt(0,lat,lon,a.height,last);
-                    bool calm=WickFlight.Clear(air,lat,lon,sky,weather-air.SeaTime+flight-epoch,
-                        flight-last,bed.Opening,out var breeze);
-                    WickFlight.Trip(bed,indices[pair],last,flight,home,first,second,breeze,calm,out var load);
+                    field.Flowers(x,z,epoch,bed);
+                    double flight=WickFlight.Start(bed,pair,count);
+                    WickFlight.Trip(bed,index,epoch,flight,home,first,second,default,false,out var load);
                     return load.Tube(home,a.rotation,true,Mathf.Clamp01((float)(2*day.Sunrise/day.Length)));
                 }
                 var empty=new WickFlight.Load(50,10).Tube(home,a.rotation,true,1);
@@ -118,14 +106,13 @@ namespace Heliopause
                     "adult first, no egg without pollen");
                 Check(stored.Tube(home,a.rotation,false,1).fold==0 && stored.Tube(home,a.rotation,true,.25f).grip==.25f,
                     "emergence and overnight draw");
-                var full=Rebuild(patch,now,air.Seconds);
+                var full=Rebuild(patch,now);
                 Check(full.fold==1 && full.grip>.95f,"sealed with night reserve");
-                var save=new JourneyRecord { Epoch=now,Weather=air.Seconds };
+                var save=new JourneyRecord { Epoch=now,PlantDamage=field.CaptureDamage() };
                 var read=JsonUtility.FromJson<JourneyRecord>(JsonUtility.ToJson(save));
-                Check(full.Equals(Rebuild(guest,read.Epoch,read.Weather)),"reloaded nest");
-                Check(full.Equals(Rebuild(new Knotbloom.Patch(),now,air.Seconds)),"late guest nest");
-                Replay(patch,12,false,out var hungry);
-                Check(hungry.Tube(home,a.rotation,true,1).fold==0,"no second brood after failed trip");
+                field.RestoreDamage(read.PlantDamage);
+                Check(full.Equals(Rebuild(guest,read.Epoch)),"reloaded nest");
+                Check(full.Equals(Rebuild(new Knotbloom.Patch(),now)),"late guest nest");
                 Debug.Log("LOOK Wickwing nest checks passed");
 
                 var turn=inv*a.rotation;

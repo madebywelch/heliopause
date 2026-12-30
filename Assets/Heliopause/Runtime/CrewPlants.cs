@@ -14,7 +14,11 @@ namespace Heliopause
         internal struct Change
         {
             // Kind one is already a Wickwood fracture on the wire.
-            internal const int Cushion=4, Sedge=5, Nuts=6;
+            internal const int Cushion=4, Sedge=5, Nuts=6, Bloom=7;
+            internal double dawn;
+            internal byte spent;
+            internal bool pollinated;
+            internal (uint,int,int,int) Crown => (seed,x,z,site);
             // x,z,site identify the donor forever. The bed stays reserved
             // in cold sleep as a recovery point if a guest leaves.
             internal const int Parked=-3;
@@ -87,9 +91,11 @@ namespace Heliopause
 
             internal bool Valid()
             {
-                if(!(time is >=0 and <=1e10) || (uint)kind>Nuts || kind==Cushion && planet!=2) return false;
+                if(!(time is >=0 and <=1e10) || (uint)kind>Bloom || kind==Cushion && planet!=2) return false;
                 double spacing=SpacingFor(kind);
                 if(!Place.Valid(planet,x*spacing,z*spacing,12000)) return false;
+                if(kind==Bloom) return planet==0 && (uint)site<GrassRows*GrassRows &&
+                    dawn>time && dawn<=time+2*SolarSystem.Period && spent is >=1 and <=Knotbloom.Patch.Whole;
                 if(kind==Nuts) return planet==0 && (uint)site<ShrubRows*ShrubRows && time==Math.Floor(time) && time<=int.MaxValue;
                 if(kind==Sedge) return (uint)deficit<=PaleAt && (!bloom || !composted && cuts<=2) && (!composted || suitable && carrier==-2) && planet==0 && (uint)site<GrassRows*GrassRows && (uint)bedSite<GrassRows*GrassRows &&
                     Place.Valid(0,bedX*spacing,bedZ*spacing,12000) && carrier>=Parked &&
@@ -145,6 +151,12 @@ namespace Heliopause
                 if(kind!=0)
                 {
                     writer.Write((ushort)site);
+                    if(kind==Bloom)
+                    {
+                        writer.Write(dawn);
+                        writer.Write((byte)(spent | (pollinated?128:0)));
+                        return;
+                    }
                     if(kind==Nuts) return;
                     writer.Write(clipped);
                     writer.Write(renewal);
@@ -184,6 +196,14 @@ namespace Heliopause
                 else
                 {
                     c.site=r.ReadUInt16();
+                    if(c.kind==Bloom)
+                    {
+                        c.dawn=r.ReadDouble();
+                        byte flags=r.ReadByte();
+                        c.spent=(byte)(flags&127);
+                        c.pollinated=flags>=128;
+                        return c;
+                    }
                     if(c.kind==Nuts) return c;
                     c.clipped=r.ReadSingle();
                     c.renewal=r.ReadSingle();
@@ -258,6 +278,8 @@ namespace Heliopause
             if(!cut.Valid() || crew.IsHost && !field.ApplyStrip(ref cut)) return;
             outgoing.Add(cut);
         }
+
+        internal void Drink(Change change) => outgoing.Add(change);
 
         internal void Pick(Change request,int peer=0)
         {
@@ -341,6 +363,7 @@ namespace Heliopause
                 {
                     if(!confirmed.ContainsKey(change.Key)) Remember(change);
                 }
+                else if(change.kind==Change.Bloom) field.RecordDrink(change);
                 else if(change.kind==Change.Nuts) field.RememberTake(change);
                 else if(change.kind==Change.Sedge) field.PutSedge(change);
                 else
@@ -377,6 +400,8 @@ namespace Heliopause
             var snapshot=new List<Change>(field.Timber);
             field.CollectPlumes(snapshot);
             snapshot.AddRange(field.sedges.Values);
+            field.PruneDrinks(BinarySystem.Time);
+            snapshot.AddRange(field.drinks.Values);
             snapshot.AddRange(field.takes.Values);
             // Zero cannot be a batch. Follow it with the little-endian count
             // of durable entries. Browse and live events queue behind them.
@@ -459,7 +484,7 @@ namespace Heliopause
             {
                 if(reader.ReadByte()!=0) return Verdict.Malformed;
                 int total=reader.ReadUInt16();
-                if(total>2*MaxLogs+MaxSedges+MaxTakes) return Verdict.Malformed;
+                if(total>2*MaxLogs+MaxSedges+MaxTakes+MaxDrinks) return Verdict.Malformed;
                 received=0;
                 replay=new Change[total];
                 if(total==0) ReplaceHistory();
@@ -476,12 +501,18 @@ namespace Heliopause
                 var change=incoming[i];
                 if(replay!=null)
                 {
-                    if(change.kind>1 && change.kind!=Change.Sedge && change.kind!=Change.Nuts) return Verdict.Malformed;
+                    if(change.kind>1 && change.kind!=Change.Sedge && change.kind!=Change.Nuts && change.kind!=Change.Bloom) return Verdict.Malformed;
                     replay[received++]=change;
                     if(received==replay.Length) ReplaceHistory();
                     continue;
                 }
                 if(change.seed!=Seed(change.planet)) continue;
+                if(change.kind==Change.Bloom)
+                {
+                    if(crew.IsHost) return Verdict.Malformed;
+                    field.RecordDrink(change);
+                    continue;
+                }
                 if(change.kind==Change.Nuts)
                 {
                     if(!crew.IsHost) field.RememberTake(change);

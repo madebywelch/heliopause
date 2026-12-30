@@ -54,7 +54,7 @@ namespace Heliopause
 
         internal bool Knows(Substance s)
         {
-            if(held.Contains(Stuff.Item(s))) return true;
+            if(held.Contains(Stuff.Item(s)) || s==Substance.Carbon && held.Contains(Tool.Keepnut)) return true;
             foreach(var item in held) if(Stuff.IsOre(item) && Smelt.From(s,Stuff.Ore(item))) return true;
             return false;
         }
@@ -165,7 +165,7 @@ namespace Heliopause
             Smelt first=default;
             foreach(var row in Smelt.Table)
             {
-                if(row.Makes!=material) continue;
+                if(row.Makes!=material || row.Charcoal) continue;
                 if(Raw(row.Main)>0) return row;
                 if(first.Main==Matter.Air) first=row;
             }

@@ -38,7 +38,7 @@ namespace Heliopause
     [Serializable]
     internal struct MakerRecord
     {
-        public int Ore; // The main ore in the fire.
+        public int Ore; // Smelt.SaveKey, zero when idle.
         public float Done, Grade;
         // Parts of a bar in the bath by material, and of a lump in the hopper by ore.
         public float[] Bath, Left;
@@ -69,7 +69,8 @@ namespace Heliopause
             int best=-1, least=int.MaxValue;
             for(int i=0;i<Smelt.Table.Length;i++)
             {
-                if(store.Holds(Stuff.Item(Smelt.Table[i].Main))==0 || Lacks(store,i)>=0 || !Spare(store,i)) continue;
+                ref readonly var row=ref Smelt.Table[i];
+                if(store.Holds(row.Input)<row.Batch || Lacks(store,i)>=0 || !row.Charcoal && !Spare(store,i)) continue;
                 int made=store.Holds(Stuff.Item(Smelt.Table[i].Makes))-(i==former?Lead-1:0);
                 if(made<least) (best,least)=(i,made);
             }
@@ -84,7 +85,7 @@ namespace Heliopause
             for(int i=0;i<row;i++)
             {
                 if(Lacks(store,i)>=0) continue;
-                foreach(var part in Smelt.Table[i].With) if(part.Ore==ore || part.Or==ore) needed+=part.Share*store.Holds(Stuff.Item(Smelt.Table[i].Main));
+                foreach(var part in Smelt.Table[i].With) if(part.Ore==ore || part.Or==ore) needed+=part.Share*store.Holds(Smelt.Table[i].Input);
             }
             return store.Holds(Stuff.Item(ore))>=needed-1e-3f;
         }
@@ -120,7 +121,7 @@ namespace Heliopause
         internal double Due(ItemStore store)
         {
             double sum=State.Recipe!=0?(1-State.Done)*Row(State).KWh:0;
-            foreach(var row in Smelt.Table) sum+=store.Holds(Stuff.Item(row.Main))*row.KWh;
+            foreach(var row in Smelt.Table) sum+=store.Holds(row.Input)/row.Batch*row.KWh;
             return sum;
         }
 
@@ -139,9 +140,11 @@ namespace Heliopause
                 if(rest<part.Share-1e-4f) { store.Take(Stuff.Item(ore)); rest+=1; }
                 rest=Math.Max(0,rest-part.Share);
             }
-            var main=Stuff.Item(row.Main);
-            grade=(float)store.Spent(main);
-            store.Take(main);
+            grade=(float)store.Spent(row.Input);
+            // Next checked the full batch. Draw whole stacks before splitting the last one.
+            int remaining=row.Batch;
+            for(int i=store.Slots.Length-1;i>=0 && remaining>0;i--)
+                if(store.Slots[i].Item==row.Input) remaining-=store.Draw(i,remaining);
             State.Recipe=(byte)next;
             State.Done=0;
             former=next-1;
@@ -149,7 +152,7 @@ namespace Heliopause
             return true;
         }
 
-        int Ready => (int)(bath[(int)Row(State).Makes]+Row(State).Bars*Smelt.Yield(grade)+1e-4f);
+        int Ready => (int)(bath[(int)Row(State).Makes]+Row(State).Output(grade)+1e-4f);
         bool Fits(ItemStore store)
         {
             var item=Stuff.Item(Row(State).Makes);
@@ -177,7 +180,7 @@ namespace Heliopause
                 if(!Fits(store)) { Full=true; State.Running=false; return kWh; }
                 int bars=Ready;
                 ref float melt=ref bath[(int)Row(State).Makes];
-                melt+=Row(State).Bars*Smelt.Yield(grade)-bars;
+                melt+=Row(State).Output(grade)-bars;
                 for(int i=0;i<bars;i++) store.Add(Stuff.Item(Row(State).Makes),Half);
                 seen=store.Revision;
                 State.Recipe=0;
@@ -236,15 +239,16 @@ namespace Heliopause
             return false;
         }
 
-        internal MakerRecord Capture() => new() { Ore=State.Recipe==0?0:(int)Row(State).Main, Done=State.Done, Grade=grade, Bath=(float[])bath.Clone(), Left=(float[])left.Clone() };
+        internal MakerRecord Capture() => new() { Ore=State.Recipe==0?0:Row(State).SaveKey, Done=State.Done, Grade=grade, Bath=(float[])bath.Clone(), Left=(float[])left.Clone() };
         internal void Restore(in MakerRecord saved)
         {
+            int recipe=Smelt.SavedRow(saved.Ore);
             // Unity leaves out what an older save does not have.
-            if(saved.Bath?.Length!=bath.Length || saved.Left?.Length!=left.Length || (uint)saved.Ore>(int)Matter.Diamond ||
+            if(saved.Bath?.Length!=bath.Length || saved.Left?.Length!=left.Length || saved.Ore!=0 && recipe==0 ||
                 !(saved.Done is >=0 and <=1) || !(saved.Grade is >=0 and <=Stuff.Richest)) return;
             foreach(float part in saved.Bath) if(!(part is >=0 and <1.01f)) return;
             foreach(float part in saved.Left) if(!(part is >=0 and <1.01f)) return;
-            State.Recipe=(byte)(saved.Ore==0?0:Smelt.Row((Matter)saved.Ore));
+            State.Recipe=(byte)recipe;
             State.Done=State.Recipe==0?0:saved.Done;
             State.Running=State.Recipe!=0 && saved.Done<1;
             grade=saved.Grade;

@@ -9,9 +9,9 @@ namespace Heliopause
     {
         None, Stock, Reach, Steep, Water, GroundHigh, Tree, Rock, Ship, Loose, Bearing, Occupied, Owner, LockerFull, Changed,
         Room, PartsFull, Homes, Pack, Far, Sky, Cell, Single, Sockets, Cable, Port, Plugged, Doorway, Absent, Hung, Framed, Busy, Lane, Power, Unsettled, ShortCable, Steel, Glass, Aluminium, Wire, Cells,
-        BayUneven, BayWater, BayBlocked, BayUnsupported, Carbon, Alloy, FittingsFull, YardFull, ShipOrdered, ShipSupply, ShipBerth, BedRoom, BedPit
+        BayUneven, BayWater, BayBlocked, BayUnsupported, Carbon, Alloy, FittingsFull, YardFull, ShipOrdered, ShipSupply, ShipBerth, BedRoom, BedPit, SolarRamp
     }
-    internal enum HomeAction : byte { Place, Remove, Move, Bundle, SetState, Name, Haul, Fold, Cable, Repair, Set, Lift, Lay, Strip, Section, Frame, Expand, Print, ShipOrder, Oil } // Lay is never asked for.
+    internal enum HomeAction : byte { Place, Remove, Move, Bundle, SetState, Name, Haul, Fold, Cable, Repair, Set, Lift, Lay, Strip, Section, Frame, Expand, Print, ShipOrder, Oil, PackArray, DeployArray } // Lay is never asked for.
     internal enum CableAsk : byte { Take, Connect, Stow, Lever }
     internal enum CableEnd : byte { None, Stretched, Left }
 
@@ -78,6 +78,7 @@ namespace Heliopause
         bool Reaches(int peer,HomeSite site,Vector3 local);
         // The asker's own ship, landed within the length of a stock hose.
         bool ShipNear(int peer,int world,double east,double north);
+        bool TransferArray(HomeSite site,in HomeFitting array,bool pack) => false;
         bool MayBuild(int peer,int owner);
         // Rocks, trees and ships in the way of a part in the yard.
         HomeRefusal Standing(HomeSite site,in HomeFitting spot);
@@ -622,6 +623,10 @@ namespace Heliopause
             HomeCost? bars=pack!=null?had:null;
             var no=edit.Action switch
             {
+                HomeAction.DeployArray when edit.Kind==HomeKind.SolarArray && edit.Revision==site.Revision=>
+                    Fit(site,edit,world,ref change,ref left,ref bars),
+                HomeAction.PackArray when edit.Found==HomeKind.SolarArray && edit.Revision==site.Revision=>
+                    Unfit(site,edit,world,ref change,ref bars),
                 HomeAction.Place=>HomeShape.Fitted(edit.Kind)?Fit(site,edit,world,ref change,ref left,ref bars):Set(site,One(edit,edit.Kind),world,ref change,ref left,ref bars),
                 HomeAction.Remove=>edit.Fitting!=0?Unfit(site,edit,world,ref change,ref bars):Set(site,One(edit,HomeKind.None),world,ref change,ref left,ref bars),
                 HomeAction.Set=>Set(site,edit,world,ref change,ref left,ref bars),
@@ -651,7 +656,7 @@ namespace Heliopause
             }
             site.Revision++;
             if(edit.Site==0) Open(site,edit.Peer);
-            if(edit.Action is HomeAction.Place or HomeAction.Strip or HomeAction.Section or HomeAction.Remove or HomeAction.Move or HomeAction.Bundle or HomeAction.Fold or HomeAction.Set) Settle(site);
+            if(edit.Action is HomeAction.PackArray or HomeAction.DeployArray or HomeAction.Place or HomeAction.Strip or HomeAction.Section or HomeAction.Remove or HomeAction.Move or HomeAction.Bundle or HomeAction.Fold or HomeAction.Set) Settle(site);
             if(edit.Action==HomeAction.SetState) site.ThermalPlan();
             // A shelter opens with the charge that it was folded with.
             if(edit.Action==HomeAction.Bundle)
@@ -1274,11 +1279,21 @@ namespace Heliopause
                 if(socket<0) no=HomeRefusal.Sockets;
                 spot.State=HomeShape.Socket(0,socket);
             }
-            var cost=HomeCost.Of(edit.Kind);
-            if(no==HomeRefusal.None && bars is HomeCost have) no=cost.Short(have);
-            if(no==HomeRefusal.None) no=Pay(site,edit.Peer,bars.HasValue?cost.Blocks:cost.Kg,world,ref carried);
             if(no!=HomeRefusal.None) return no;
-            if(bars.HasValue) bars=bars.Value-cost;
+            if(edit.Action==HomeAction.DeployArray)
+            {
+                // All placement checks have passed. Never fall back to buying parts.
+                if(!world.TransferArray(site,spot,false)) return HomeRefusal.SolarRamp;
+                change.Action=HomeAction.Place;
+            }
+            else
+            {
+                var cost=HomeCost.Of(edit.Kind);
+                if(bars is HomeCost have) no=cost.Short(have);
+                if(no==HomeRefusal.None) no=Pay(site,edit.Peer,bars.HasValue?cost.Blocks:cost.Kg,world,ref carried);
+                if(no!=HomeRefusal.None) return no;
+                if(bars.HasValue) bars=bars.Value-cost;
+            }
             site.Fittings[id]=spot;
             if(HomeShape.Store(edit.Kind) is ItemStore store) site.Lockers[id]=store;
             // Friends still know the number of the last one that stood under it.
@@ -1368,6 +1383,15 @@ namespace Heliopause
             if(fitting.KeeperFull || fitting.OilGrams!=0 || site.Lockers.TryGetValue(edit.Fitting,out var locker) && !locker.Empty) return HomeRefusal.LockerFull;
             if(Celled(site,fitting,world)) return HomeRefusal.Cell;
             if(fitting.Kind==HomeKind.PowerPost && !site.Cable.Free) return HomeRefusal.Plugged;
+            if(edit.Action==HomeAction.PackArray)
+            {
+                if(!fitting.Folded) return HomeRefusal.Changed;
+                if(!world.TransferArray(site,fitting,true)) return HomeRefusal.SolarRamp;
+                site.Fittings.Remove(fitting.Id);
+                change.Action=HomeAction.Remove;
+                change.Kind=fitting.Kind;
+                return HomeRefusal.None;
+            }
             // A grade still in progress reserved both beds without buying
             // either. Pulling up either outline cancels that one job.
             if(site.Pads.TryGetValue(fitting.Id,out var pad) && pad.Partner!=0)
@@ -1585,6 +1609,7 @@ namespace Heliopause
             HomeRefusal.Changed=>"That had already changed", HomeRefusal.Room=>"No room here",
             HomeRefusal.PartsFull=>"No room for more building parts. Start another home nearby.",
             HomeRefusal.FittingsFull=>"Fittings full. Remove a lamp or start another home nearby.",
+            HomeRefusal.SolarRamp=>"Land the Dray within 60 m, open the ramp and clear the hook",
             HomeRefusal.ShipBerth=>"Centre the Dray on a continuous 36 x 18 m deck with one slope",
             HomeRefusal.BedRoom=>"Aim at a deck inside a closed room",
             HomeRefusal.BedPit=>"Dig out 1 m below the deck for sand",

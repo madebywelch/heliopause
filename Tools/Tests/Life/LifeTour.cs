@@ -44,6 +44,13 @@ namespace Heliopause
         public static void StartTests()
         {
             if(!Application.isBatchMode || string.IsNullOrEmpty(Output)) throw new InvalidOperationException("Run through Tools/Tests/Pilot/run.py.");
+            if(Part=="pocketbill")
+            {
+                PocketbillProof();
+                Debug.Log("PASS completed Pocketbill harvest");
+                EditorApplication.Exit(0);
+                return;
+            }
             if(Part=="stitchcase")
             {
                 StitchcaseProof();
@@ -69,6 +76,43 @@ namespace Heliopause
             Application.runInBackground=true;
             SessionState.SetBool(Running,true);
             EditorApplication.EnterPlaymode();
+        }
+
+        static void PocketbillProof()
+        {
+            OceanWorld.World=0;
+            uint seed=OceanWorld.Seed(0);
+            int full=Enumerable.Range(64,128).First(y=>Keepnut.Half(seed,y)==100);
+            int lean=Enumerable.Range(64,128).First(y=>Keepnut.Half(seed,y)==50);
+            var sites=Enumerable.Range(0,64).Select(i=>(-555,111,i)).ToArray();
+            var roots=sites.Where(s=>s.Item3%8 is 2 or 5 && s.Item3/8 is 1 or 3 or 5 or 7).ToArray();
+            var gaps=sites.Except(roots);
+            KeepnutCrop Crop(int year,int count,int limit=int.MaxValue)
+            {
+                int n=0;
+                return PocketbillFood.Reserve(year,roots.Take(count),gaps,t=>n++<limit);
+            }
+            foreach(var none in new[]{Crop(full,0),Crop(lean,6),Crop(full,8,319)})
+                if(none.eaten.Count!=0 || none.buried.Count!=0 || roots.Sum(none.Taken)!=0)
+                    throw new Exception("Unfunded Pocketbill");
+            if(PocketbillFood.Cool(0,10) || PocketbillFood.Cool(.8f,25) || !PocketbillFood.Cool(.3f,15))
+                throw new Exception("Pocketbill daylight or heat");
+            var crop=Crop(full,8);
+            var poor=Crop(lean,8);
+            if(PocketbillFood.Birds(crop)!=2 || crop.eaten.Count!=480 || PocketbillFood.Birds(poor)!=1 ||
+                poor.eaten.Count!=240 || Crop(full,8,320).eaten.Count!=240)
+                throw new Exception("Pocketbill annual ration");
+            var guest=PocketbillFood.Reserve(full,roots.Reverse(),sites.Reverse(),t=>true);
+            if(!crop.eaten.SequenceEqual(guest.eaten) || !crop.buried.SequenceEqual(guest.buried) ||
+                roots.Sum(crop.Taken)!=480+crop.buried.Count || roots.Any(r=>crop.Taken(r)>100) ||
+                crop.buried.Select(c=>c.final).Distinct().Count()!=crop.buried.Count)
+                throw new Exception("Pocketbill replay or duplicate debit");
+            var forgotten=crop.buried.Where(c=>double.IsPositiveInfinity(c.recovered)).Select(c=>c.final).ToArray();
+            if(forgotten.Length==0 || 2*forgotten.Length>=crop.buried.Count ||
+                crop.buried.Any(c=>!double.IsInfinity(c.recovered) && LifeClock.Season(0,c.recovered,out _)!=LifeSeason.Hard) ||
+                !crop.Sprouts(full+1.05,s=>true).SequenceEqual(forgotten) || crop.Sprouts(full+1.05,s=>false).Any())
+                throw new Exception("Pocketbill recovery or recruitment");
+            Debug.Log($"PILOT Pocketbill full {crop.eaten.Count} lean {poor.eaten.Count} buried {crop.buried.Count} forgotten {forgotten.Length}");
         }
 
         static void StitchcaseProof()

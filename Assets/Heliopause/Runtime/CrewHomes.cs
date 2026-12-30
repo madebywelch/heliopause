@@ -152,7 +152,7 @@ namespace Heliopause
         }
 
         internal bool Settled(int peer,int number) => receipts.TryGetValue(peer,out var last) && last.number==number;
-        static bool UsesBars(HomeAction action) => action is HomeAction.Place or HomeAction.Remove or HomeAction.Set or HomeAction.Frame or HomeAction.Print or HomeAction.Oil;
+        static bool UsesBars(HomeAction action) => action is HomeAction.Place or HomeAction.Remove or HomeAction.Set or HomeAction.Frame or HomeAction.Print or HomeAction.Oil or HomeAction.PackArray or HomeAction.DeployArray;
 
         // A guest hears later if the host says no.
         internal HomeRefusal Request(in HomeEdit edit)
@@ -221,7 +221,7 @@ namespace Heliopause
             var delta=new HomeCost(0,r.ReadInt32(),r.ReadInt32(),r.ReadInt32(),r.ReadInt32(),r.ReadInt32(),r.ReadInt32(),r.ReadInt32());
             int spilled=r.ReadInt32();
             int oil=action==HomeAction.Oil && no==HomeRefusal.None?r.ReadInt32():0;
-            if(!End(r) || number==0 || !UsesBars(action) || no>HomeRefusal.BedPit || left>HomeRefusal.BedPit) return false;
+            if(!End(r) || number==0 || !UsesBars(action) || no>HomeRefusal.SolarRamp || left>HomeRefusal.SolarRamp) return false;
             if(number!=Building) return true;
             const int limit=ItemStore.Pack*byte.MaxValue;
             if(delta.Steel is <-limit or >limit || delta.Glass is <-limit or >limit || delta.Aluminium is <-limit or >limit ||
@@ -288,7 +288,7 @@ namespace Heliopause
                 Key=r.ReadUInt16(), From=r.ReadUInt16(), Fitting=r.ReadUInt16(),
                 Kind=(HomeKind)r.ReadByte(), State=r.ReadByte(), Found=(HomeKind)r.ReadByte(), FoundState=r.ReadByte() };
             var spot=r.ReadBytes(HomeCode.FittingBytes);
-            if(spot.Length!=HomeCode.FittingBytes || e.Action>HomeAction.Oil || e.Action==HomeAction.Lay || Math.Abs((long)e.Amount)>100000) return false;
+            if(spot.Length!=HomeCode.FittingBytes || e.Action>HomeAction.DeployArray || e.Action==HomeAction.Lay || Math.Abs((long)e.Amount)>100000) return false;
             if(e.Action==HomeAction.Oil && (e.Site==0 || e.Fitting==0 || e.State>=Inventory.BeltSize || e.Amount==0 || Math.Abs(e.Amount)>ItemStack.OilCapacity)) return false;
             if(e.Action==HomeAction.ShipOrder && (e.Site==0 || e.Fitting==0 || e.State>(byte)HomeShipOrder.Request.Collect || !End(r))) return false;
             if(e.Action==HomeAction.Expand && (e.Site==0 || e.Fitting==0 || e.Kind!=HomeKind.Charger ||
@@ -297,6 +297,8 @@ namespace Heliopause
             if(e.Action==HomeAction.Frame && (e.Site==0 || e.State>1 || e.Amount!=0 || e.Fitting!=0 || e.Kind!=HomeKind.None ||
                 !HomeShape.Fits(e.Found,e.Key) || !new HomePart(e.Key,e.Found,e.FoundState).Framed)) return false;
             bool fits=HomeCode.Read(spot,out e.Spot);
+            if(e.Action==HomeAction.PackArray && (e.Site==0 || e.Fitting==0 || e.Found!=HomeKind.SolarArray)) return false;
+            if(e.Action==HomeAction.DeployArray && (e.Site==0 || e.Fitting!=0 || e.Kind!=HomeKind.SolarArray || !fits || e.Spot.Kind!=e.Kind)) return false;
             if(HomeShape.Fitted(e.Kind) && e.Action is HomeAction.Place or HomeAction.Move && !fits) return false;
             // A separate request makes older hosts refuse a strip instead of quietly placing half of it.
             if(e.Action is HomeAction.Strip or HomeAction.Section && (!fits || e.Kind!=HomeKind.Pad || e.Spot.Kind!=e.Kind ||

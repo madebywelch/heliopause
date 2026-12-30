@@ -24,7 +24,11 @@ namespace Heliopause
             if(Available(tray)==0)
             {
                 if(ready>0) return $"Take {ready*6} g cured compost";
-                if(tray.Holds(Tool.Cuttings)==0) return tray.Empty?"Add dung and dry sedge":"Cut rooted Ribbon Sedge with F";
+                if(tray.Holds(Tool.Cuttings)==0)
+                {
+                    if(tray.Empty) return "Add dung and dry cuttings";
+                    return PipereedPair.Arrived?"Cut Ribbon Sedge or dry Pipereed with F":"Cut rooted Ribbon Sedge with F";
+                }
                 return "Add grazer dung";
             }
             if(!Warm(site)) return "Needs Vesper air above freezing";

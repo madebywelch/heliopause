@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
 using UnityEngine;
 
 namespace Heliopause
@@ -113,19 +114,57 @@ namespace Heliopause
             SowMeadow(true);
             Flowers(x,z,now,guest);
             Check(host.Key==guest.Key && host.Round==guest.Round && host.Flowers.Count==guest.Flowers.Count &&
-                host.Opening==guest.Opening && host.NectarMg==guest.NectarMg && host.PollenMg==guest.PollenMg,"rebuild");
-            uint a=0,b=0;
-            for(int i=0;i<host.Flowers.Count;i++)
-            {
-                Check(host.Flowers[i].Equals(guest.Flowers[i]) && !host.Flowers[i].seed,"unvisited");
-                Check(host.Visit(i,now,ref a) && guest.Visit(i,now,ref b) && a==b &&
-                    host.Flowers[i].seed==(i>0) && host.Flowers[i].Equals(guest.Flowers[i]),"pollen");
-            }
-            Check(!host.Visit(0,now,ref a) && host.NectarMg==0 && host.PollenMg==0,"empty store");
+                host.Opening==guest.Opening,"rebuild");
+            string before=CaptureDamage();
+            drinks.Clear();
+            double landing=now;
+            for(;landing<now+LifeClock.YearSeconds;landing+=60)
+                if(host.Blooming(landing) && host.Blooming(landing+600)) break;
+            Flowers(x,z,landing,host);
+            const int sips=FoldrayFlight.SipsPerRoot;
+            uint dust=host.Flowers[0].family;
+            Check(host.Visit(0,landing,ref dust) && !host.Flowers[0].seed,"same family");
+            Check(!host.Visit(0,landing,ref dust) && !host.Sip(0,landing,ref dust) && host.Sips(1)==sips,"no borrowing");
+            Check(host.Sip(1,landing,ref dust) && host.Flowers[1].seed && !host.Sip(1,landing,ref dust),"one cross");
+            var saved=CaptureDamage();
+            SowMeadow(false);
+            SowMeadow(true);
+            Flowers(x,z,landing+300,guest);
+            Check(guest.Round!=host.Round && guest.Sips(0)==0 && guest.Sips(1)==sips-1,"streamed round");
+            RestoreDamage(saved);
+            Flowers(x,z,landing+300,host);
+            Check(host.Flowers[1].seed && !host.Visit(1,landing+300,ref dust) && host.Sips(1)==sips-1,"partial reload");
+            using var bytes=new MemoryStream();
+            using var writer=new BinaryWriter(bytes);
+            writer.Write((byte)drinks.Count);
+            foreach(var c in drinks.Values) c.Write(writer);
+            double dawn=drinks[(seed,x,z,host.Flowers[0].site)].dawn;
+            drinks.Clear();
+            bytes.Position=0;
+            using var reader=new BinaryReader(bytes);
+            using var replica=new CrewPlants(game.Crew,game);
+            using var header=new BinaryReader(new MemoryStream(new byte[]{0,2,0}));
+            Check(replica.Receive(0,header)==Verdict.Applied && replica.Receive(0,reader)==Verdict.Applied,"guest snapshot");
+            bytes.Position=0;
+            Check(replica.Receive(0,reader)==Verdict.Applied && drinks.Count==2,"guest duplicate");
+            Flowers(x,z,landing+600,guest);
+            Check(guest.Sips(0)==0 && guest.Sips(1)==sips-1 && guest.Flowers[1].seed,"late guest");
+            for(int i=1;i<sips;i++) Check(guest.Sip(1,landing+300+i,ref dust),"sip "+i);
+            Check(!guest.Sip(1,landing+600,ref dust) && guest.Sips(1)==0,"root exhausted");
+            double closed=landing+3000;
+            Flowers(x,z,closed,guest);
+            Check(!guest.Blooming(closed) && !guest.Visit(0,closed,ref dust),"closed season");
+            Flowers(x,z,landing+LifeClock.YearSeconds,guest);
+            Check(guest.Blooming(landing+LifeClock.YearSeconds) && guest.Sips(1)==0,"no seasonal refill");
             var day=FlowerDay(x,z,now);
             double night=now+day.Sunset+day.Length*.25;
             Flowers(x,z,night,guest);
-            Check(guest.Opening==0 && !guest.Visit(0,night,ref b),"night");
+            Check(guest.Opening==0 && !guest.Visit(0,night,ref dust),"night");
+            Flowers(x,z,dawn-1,guest);
+            Check(guest.Sips(0)==0 && FlowerDay(x,z,dawn-1).Sun()<0,"before dawn");
+            Flowers(x,z,dawn+1,guest);
+            Check(guest.Sips(0)==sips && guest.Sips(1)==sips && FlowerDay(x,z,dawn+1).Sun()>0,"local dawn");
+            RestoreDamage(before);
             Debug.Log("LOOK meadow checks passed");
             return centre;
         }

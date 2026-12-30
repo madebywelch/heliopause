@@ -62,7 +62,7 @@ namespace Heliopause
             foreach(var s in store?.Slots??System.Array.Empty<ItemStack>()) if(Stuff.IsMaterial(s.Item)) return "Done";
             if(store!=null)
                 for(int i=0;i<Smelt.Table.Length;i++)
-                    if(store.Holds(Stuff.Item(Smelt.Table[i].Main))>0 && furnace.Lacks(store,i) is >=0 and int lack)
+                    if(store.Holds(Smelt.Table[i].Input)>0 && furnace.Lacks(store,i) is >=0 and int lack)
                         return $"{Items.Of(Stuff.Item(Smelt.Table[i].Makes)).Name}    Needs {Crafting.Plain(Smelt.Table[i].With[lack].Ore).ToLowerInvariant()}";
             return "";
         }

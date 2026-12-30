@@ -334,6 +334,16 @@ namespace Heliopause
             return peer==game.FreightPeer && world==OceanWorld.World && Lying(game) && FreightRoute.Offset(game,east,north).magnitude<=HomeLedger.Hose;
         }
 
+        public bool TransferArray(HomeSite site,in HomeFitting array,bool pack)
+        {
+            // The captain owns the load even when a guest works the yard.
+            site.Plan(array.Position,out double e,out double n);
+            if(!Host || !ShipNear(game.FreightPeer,site.Anchor.World,e,n) || game.Cargo==null) return false;
+            if(!(pack?game.Cargo.TryPutSolar():game.Cargo.TryTakeSolar())) return false;
+            if(game.Crew.Active) game.Crew.FreightChanged();
+            return true;
+        }
+
         // Everyone aboard one party builds together. Strangers come later.
         public bool MayBuild(int peer,int owner) => peer==owner || game.Crew?.Active==true;
 

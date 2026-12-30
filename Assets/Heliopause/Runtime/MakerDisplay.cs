@@ -44,7 +44,9 @@ namespace Heliopause
             for(int i=0;i<Smelt.Table.Length;i++)
             {
                 ref readonly var row=ref Smelt.Table[i];
-                if(store.Holds(Stuff.Item(row.Main))==0) continue;
+                int count=store.Holds(row.Input);
+                if(count==0) continue;
+                if(count<row.Batch) return ("Keepnut charcoal",$"Needs {row.Batch-count} more Keepnuts");
                 int lack=kit.Oven.Lacks(store,i);
                 if(lack<0) return (Items.Of(Stuff.Item(row.Makes)).Name,"Lights up");
                 var part=row.With[lack];
