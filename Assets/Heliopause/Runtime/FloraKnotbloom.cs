@@ -9,7 +9,7 @@ namespace Heliopause
     // Flora.shader moves it between them. A head flowers from the bottom up and its
     // spent florets fold down below the fresh ones, as in white clover (Trifolium
     // repens), so the lowest petals carry the lowest rank and go first.
-    internal static class Knotbloom
+    internal static partial class Knotbloom
     {
         internal const int Forms=4;
         // Same as Burial of low plants in FloraField. The soil lies this high in the mesh.

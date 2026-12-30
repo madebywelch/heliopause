@@ -46,6 +46,7 @@ namespace Heliopause
             // carries its opening instead, just as it carries thaw for moss.
             public readonly Vector4 Life(int kind,float mutation)
             {
+                if(bloom) return Knotbloom.Life(fruit,mutation,thaw,warmth);
                 // A hard dome cannot be trampled. The spare fraction of
                 // the injury word carries the thickness of its snow cap.
                 if(ecology.Role==FloraRole.Cushion) return new(warmth,mutation+.5f*snow,thaw,remaining<.9f?9:fruit+1);
@@ -59,6 +60,8 @@ namespace Heliopause
             public FloraEcology ecology;
             public FloraHarm harm;
             public int line, site;
+            public bool bloom;
+            public readonly int Model => bloom ? KnotFirst+(int)(lineageSite%Knotbloom.Forms) : line;
             public byte drawn;
             // See FloraShy.cs. The moments are seconds of the shared clock.
             public bool shy,meltOnly,frozen,bank;
@@ -74,7 +77,7 @@ namespace Heliopause
         sealed class Patch
         {
             public int x=int.MinValue,z,count;
-            public bool recovering,disturbed,submitted,cut,trodden,shy,refill,covering,nursing;
+            public bool recovering,disturbed,submitted,cut,trodden,shy,refill,covering,nursing,flowers;
             public float born,cover,litter,low,high;
             public Vector2 dirtyMin,dirtyMax;
             public double nextGrowth,dawn;
@@ -266,7 +269,7 @@ namespace Heliopause
         const int LineCount=FloraLineage.SpeciesCount*LinesPerSpecies;
         readonly FloraLineage[] lines=new FloraLineage[LineCount];
         readonly Vector3[] basins=new Vector3[LineCount/FloraLineage.Populations];
-        const int Models=LineCount+3;
+        const int KnotFirst=LineCount+3, Models=KnotFirst+Knotbloom.Forms;
         Batch distantWillows;
         readonly Batch[] batches=new Batch[Models*3];
         internal const int GrazerLimit=8, PoseStride=9;
@@ -393,10 +396,14 @@ namespace Heliopause
                 lightProbeUsage=LightProbeUsage.Off,layer=Scenery};
             farParams=nearParams;
             farParams.shadowCastingMode=ShadowCastingMode.Off;
-            for(int i=0;i<batches.Length;i++) batches[i]=new Batch(i/(3*LinesPerSpecies),grazers);
+            for(int i=0;i<batches.Length;i++) batches[i]=new Batch(i>=KnotFirst*3?3:i/(3*LinesPerSpecies),grazers);
             hooves=new(GrazerLimit,Allocator.Persistent);
             for(int i=0;i<layers.Length;i++)
-                layers[i].soil=soils[i]=new Soil(i,layers[i].patches.Length+(i==3?1:0),layers[i].rows*layers[i].rows,i==4?3:LinesPerSpecies);
+            {
+                // Layer three reaches past the fungi to the four flower meshes.
+                int models=i switch { 3=>Models-3*LinesPerSpecies, 4=>3, _=>LinesPerSpecies };
+                layers[i].soil=soils[i]=new Soil(i,layers[i].patches.Length+(i==3?1:0),layers[i].rows*layers[i].rows,models);
+            }
         }
 
         void ResetSites()
@@ -825,6 +832,7 @@ namespace Heliopause
         {
             bool lichen=world==2 && species==2;
             bool meadow=Meadow(species);
+            bool flowers=MeadowPair.Arrived && world==0 && species==3;
             bool fern=species==1 && Highland(world);
             int n=layer.rows;
             float spacing=layer.side/(float)n;
@@ -838,7 +846,7 @@ namespace Heliopause
             if(world==2 && species==0) patch.wick=default;
             bool cushion=world==2 && species==1;
             if(world==2 && species<=1) HearthRange.Protect(x,z,hearths);
-            patch.shy=false;
+            patch.shy=patch.flowers=false;
             Strata.Near(world,x+layer.side*.5,z+layer.side*.5,layer.side*.75f,lodes);
             for(int a=Mathf.Max(0,only);a<(only<0?n*n:only+1);a++)
             {
@@ -876,15 +884,19 @@ namespace Heliopause
                 if(lichen) scale=(habitat.Zone.Celsius< -7?.34f:.96f+.2f*vigour)*(1-.55f*poison);
                 else if(world==2 && species==0) scale=Wickwood.Stature(habitat.Zone.Celsius);
                 else scale*=habitat.Stature(species)*(1-.55f*poison);
-                if(meadow)
+                bool bloom=false;
+                if(meadow || flowers)
                 {
                     // Sedge spreads through damp pockets. A few short tillers
                     // precede the closed stand. Both scales follow the sphere
                     // across patch seams and survive every camera or origin shift.
                     float pocket=.54f*Noise(RotateBand(point)*.27f)+.46f*Noise(point*.93f)
                         +.18f*(habitat.Grass-.8f)+.20f*(habitat.Moisture-.64f);
-                    if(OceanWorld.Hash(lineageSite)>=Mathf.InverseLerp(.40f,.61f,pocket)) continue;
-                    scale*=Mathf.Lerp(.37f,1,Mathf.InverseLerp(.40f,.73f,pocket));
+                    if(meadow && OceanWorld.Hash(lineageSite)>=Mathf.InverseLerp(.40f,.61f,pocket)) continue;
+                    bloom=flowers && Knotbloom.Site(world,habitat.BiomeName,
+                        habitat.Zone.Celsius,habitat.Soil,habitat.Abundance(0),pocket,lineageSite);
+                    if(bloom) scale=.84f+.32f*Hash01(state);
+                    else if(meadow) scale*=Mathf.Lerp(.37f,1,Mathf.InverseLerp(.40f,.73f,pocket));
                 }
                 else if(fern && habitat.Region.Meadow>0)
                 {
@@ -939,17 +951,18 @@ namespace Heliopause
                         }
                     }
                 }
-                if(only<0) approaching[line]=true;
+                patch.flowers|=bloom;
                 bool shy=line<LineCount && Hides(in lines[line]);
                 patch.shy|=shy;
                 patch.plants[patch.count++]=new Specimen {
-                    site=a, line=line, bank=bank, thaw=1, shy=shy, felt=double.NegativeInfinity, until=double.NegativeInfinity, lineageSite=lineageSite,
+                    site=a, line=line, bloom=bloom, bank=bank, thaw=1, shy=shy, felt=double.NegativeInfinity, until=double.NegativeInfinity, lineageSite=lineageSite,
                     adultScale=RimScale(world,e,b,species,scale), remaining=1,
                     meltOnly=lichen && habitat.Zone.Celsius<=-3,
                     water=habitat.Moisture,humus=.48f*habitat.Soil+.18f*habitat.Grass+.11f*habitat.Cracks,
                     ground=y, root=new Vector3(u,y,v),
                     rotation=tilt*Quaternion.AngleAxis(yaw,Vector3.up)
                 };
+                if(only<0) approaching[patch.plants[patch.count-1].Model]=true;
             }
             if(patch.count==0 || only>=0) return;
             if(cushion)
@@ -976,7 +989,7 @@ namespace Heliopause
 
         Mesh Build(int line,int lod) => line<LineCount
             ? FloraGeometry.Build(lines[line],lod)
-            : FloraFungi.Build(world,line-LineCount,lod);
+            : line>=KnotFirst ? Knotbloom.Build(line-KnotFirst,lod) : FloraFungi.Build(world,line-LineCount,lod);
 
         // Grow already knows which populations occur along the predicted
         // descent. Keep warming one unused mesh at a time until low approach.
@@ -1327,9 +1340,9 @@ namespace Heliopause
                             plant.harm.Any?plant.harm.Lay(plant.rotation,game.EcologyTime):plant.rotation);
                         var local=new Ray(turn*(-relative/plant.scale),turn*direction);
                         float curl=world==2 && species is 0 or 2?1-plant.thaw:-1;
-                        if(batches[3*plant.line+plant.drawn-1].Hit(local,plant.scale,ref nearest,curl,plant.plumes,plant.ecology.LeafLoss))
+                        if(batches[3*plant.Model+plant.drawn-1].Hit(local,plant.scale,ref nearest,curl,plant.plumes,plant.ecology.LeafLoss))
                         {
-                            selected=plant.line;
+                            selected=plant.Model;
                             ecology=plant.ecology;
                             remaining=plant.remaining;
                             ripeness=ecology.Role==FloraRole.Cushion && plant.remaining>=.9f && plant.fruit<8
@@ -1349,7 +1362,8 @@ namespace Heliopause
             }
             if(selected<0) return false;
             range=nearest;
-            if(selected<LineCount)
+            if(selected>=KnotFirst) name=variety="Knotbloom";
+            else if(selected<LineCount)
             {
                 name=lines[selected].SpeciesName;
                 variety=lines[selected].Name;

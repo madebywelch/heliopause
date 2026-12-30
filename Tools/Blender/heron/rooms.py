@@ -27,8 +27,8 @@ class Rooms(CabRoom):
         k, z = self.k, FLOOR; y0, y1 = 13.95, 14.90
         for s, n in ((1, "starboard"), (-1, "port")):
             x0, x1 = s * .475, s * .93
-            with k.on(tier=2, r=.008): k.prism([(y0, z), (y1, z), (y1, z + .495), (y0, z + .455)], "x", x0, x1, "trim")
-            with k.on(tier=2, r=.005): k.prism([(y0, z), (y1, z), (y1, z + .45), (y0, z + .41)], "x", x1 + s * .003, s * 1.45, "trim")
+            with k.on(tier=2, r=.008): k.prism([(y0, z - .002), (y1, z - .002), (y1, z + .495), (y0, z + .455)], "x", x0, x1, "trim")
+            with k.on(tier=2, r=.005): k.prism([(y0, z - .002), (y1, z - .002), (y1, z + .45), (y0, z + .41)], "x", x1 + s * .003, s * 1.45, "trim")
             with k.on(tier=1, r=.004): k.prism([(y0 + .05, z + .10), (y1 - .05, z + .10), (y1 - .05, z + .42), (y0 + .05, z + .38)], "x", x0 - s * .004, x0, "panel")
             aft = At(k, (0, y0, z), X)                                           # the side one sees from the aisle
             for a, b, h in ((.483, .922, .440), (.941, 1.440, .395)): pressed(At(k, aft(0, 0, .004), X), *sorted((s * a, s * b)), .075, h, "trim", .040, .005, .010, "panel")
@@ -189,19 +189,26 @@ def lock(r):
 
 
 def store(r):
-    """A small room behind a sliding door, with plain lockers and a lamp."""
-    k, z = r.k, FLOOR; (x0, x1), (y0, y1), (d0, d1), TOP, head = STORE["x"], STORE["y"], STORE["door"], HEAD_Z, FLOOR + 2.0
+    """A small room behind a sliding door. The game takes the cupboards and their top out and stands the suits there, so what one sees is the
+    doorway, both faces of the walls and the floor before the suits. The wall by the door is two skins, its leaf runs between them."""
+    k, z = r.k, FLOOR; (x0, x1), (y0, y1), (d0, d1), TOP, head = STORE["x"], STORE["y"], STORE["door"], HEAD_Z, FLOOR + 2.0; jamb = .045
     with k.on(tier=2, r=.003):
-        for a, b, mat in ((x0 + .0085, x0 + .016, "trim"), (x1 - .014, x1, "cream")): k.span(a, b, y0 - .06, d0, z, TOP, mat); k.span(a, b, d1, y1 + .04, z, TOP, mat); k.span(a, b, d0, d1, head, TOP, mat)
-        k.span(x0 + .003, 1.72, y0 - .05, y0, z, TOP, "cream"); k.span(x1, 1.70, y0 + .004, y1, z, z + .006, "lino")
+        for a, b in ((x0 + .0085, x0 + .016), (x1 - .014, x1 - DEEP)): k.span(a, b, y0 - .06, d0, z, TOP, "trim"); k.span(a, b, d1, y1 + .04, z, TOP, "trim"); k.span(a, b, d0, d1, head, TOP, "trim")
+        k.span(x0 + .003, 1.72, y0 - .05 + DEEP, y0 - DEEP, z, TOP, "trim"); k.span(x0 - .003, x0 + .036, y0 - .063, y0 - .036, z, TOP, "trim")                      # the wall behind the crane seat, and the post on its corner
         k.span(x1 - .004, 1.70, y1 - .31, y1 - .002, z, z + .064, "trim"); k.span(x1 - .005, 1.72, y1 - .33, y1 - .002, z + .06, TOP + .01, "sage")                    # tall, across the fore end
         k.span(1.38, 1.73, y0 + .002, y1 - .332, z + .003, z + .922, "sage"); k.span(1.60, 1.80, y0 - .002, y0 + .085, z + .94, TOP, "cream"); k.span(1.36, 1.74, y0 + .002, y1 - .331, z + .92, z + .95, "oak")          # low, under the skin
-    with k.on(tier=1, r=.003):
-        for y, e in ((d0 - .02, d0), (d1, d1 + .02)): k.span(x0 - .008, x0, y, e, z, head + .02, "trim"); k.span(x1, x1 + .008, y, e, z, head + .02, "trim")
-        k.span(x0 - .008, x0, d0, d1, head, head + .02, "trim"); k.span(x1, x1 + .008, d0, d1, head, head + .02, "trim"); k.span(x0, x1, d0, d1, z, z + .006, "csteel")
-    aisle = At(k, (x0, 0, z), -Y); hd = head - z + .020 - GAP
-    panels(aisle, [(-b, -a, c, d) for a, b in ((y0 - .060, d0 - .020 + GAP), (d1 + .020 - GAP, 8.60), (8.60, 8.988)) for c, d in ((0, 1.0), (1.0, hd))] + [(-b, -a, hd, TOP - z) for a, b in ((y0 - .060, 8.60), (8.60, 8.988))], "cream")
-    for a, b in ((y0 - .054, d0 - .026), (d1 + .026, 8.978)): r.kick(aisle, -b, -a, .014, .110)
+        for a, b in ((y0 + .004, 7.96), (7.96, y1)): k.span(x1 + .012, 1.70, a + GAP, b - GAP, z - .004, z + .006, "grip")
+        k.span(x0, x1 + .012, d0, d1, z, z + .006, "csteel")                                       # the sill the leaf runs over
+    with k.on(tier=0):
+        for a, b in ((y0 + .004, 7.96), (7.96, y1)): k.chequer(x1 + .024, 1.36, a + .03, b - .03, z + .006, "grip", .056, .036, .013, .003)
+    # A casting round the doorway on each skin. The leaf runs between the two
+    for a, b in ((x0 - .012, x0 + .017), (x1 - .017, x1 + .012)): portal(k, a, b, d0, d1, z, head, jamb, "trim")
+    aisle, room, hd = At(k, (x0, 0, z), -Y), At(k, (x1, 0, z), Y), head - z + jamb - GAP
+    aisle.bolts([(-y, h) for y in (d0 - .024, d1 + .024) for h in seams(.20, 1.85, 4)], .012, .006, "csteel"); room.bolts([(y, h) for y in (d0 - .024, d1 + .024) for h in seams(.20, 1.85, 4)], .012, .006, "csteel")
+    panels(aisle, [(-b, -a, c, d) for a, b in ((y0 - .060, d0 - jamb + GAP), (d1 + jamb - GAP, 8.60), (8.60, 8.988)) for c, d in ((0, 1.0), (1.0, hd))] + [(-b, -a, hd, TOP - z) for a, b in ((y0 - .060, 8.60), (8.60, 8.988))], "cream")
+    panels(room, [(a, b, c, d) for a, b in ((d1 + jamb - GAP, 8.66), (8.66, 8.988)) for c, d in ((.006, 1.0), (1.0, hd))] + [(a, b, hd, TOP - z) for a, b in ((y0, 8.66), (8.66, 8.988))], "cream")
+    for at, s, e in ((At(k, (0, y0, z), -X), -1, x1), (At(k, (0, y0 - .05, z), X), 1, x0 + .036)): panels(at, [(*sorted((s * a, s * b)), c, d) for a, b in ((e, 1.10), (1.10, 1.72)) for c, d in ((0, 1.0), (1.0, 2.0), (2.0, TOP - z))], "cream")
+    r.kick(aisle, -8.978, -(d1 + jamb + .006), .014, .110); r.kick(room, d1 + jamb + .006, 8.978, .020, .110); r.kick(At(k, (0, y0 - .05, z), X), x0 + .042, 1.70, .014, .110)
     D = r.part("Store door", ((x0 + x1) / 2, (d0 + d1) / 2, z + 1.0), "slide", Y, 0, STORE["slide"], None, "Store door", "door")
     # Its pull sits on the broad rail in the middle, over and under it lies a sunk field
     m = (d1 - d0) / 2 + .012
@@ -222,9 +229,9 @@ def bench(r):
     """A plain bench of ash on closed cupboards with a lamp over it. The electronics will find their place here."""
     k, z = r.k, FLOOR; y0, y1 = 8.16, 10.41
     with k.on(tier=2, r=.004):
-        k.span(-1.68, -1.10, y0 + .03, y1 - .03, z, z + .074, "trim"); k.span(-1.682, -1.068, y0 + .01, y1 - .01, z + .07, z + .862, "hteal"); k.span(-1.70, -1.02, y0, y1, z + .86, z + .90, "oak")
+        k.span(-1.68, -1.10, y0 + .03, y1 - .03, z - .002, z + .074, "trim"); k.span(-1.682, -1.068, y0 + .01, y1 - .01, z + .07, z + .862, "hteal"); k.span(-1.70, -1.02, y0, y1, z + .86, z + .90, "oak")
         k.span(-1.69, -1.40, y0 + .20, y1 - .20, 4.12, 4.15, "trim")
-        k.span(-1.68, -1.10, 7.46, 8.12, z, z + .064, "trim"); k.span(-1.68, -1.078, 7.45, 8.13, z + .06, z + 1.022, "sage"); k.span(-1.70, -1.04, 7.44, 8.14, z + 1.02, z + 1.05, "oak")
+        k.span(-1.68, -1.10, 7.46, 8.12, z - .002, z + .064, "trim"); k.span(-1.68, -1.078, 7.45, 8.13, z + .06, z + 1.022, "sage"); k.span(-1.70, -1.04, 7.44, 8.14, z + 1.02, z + 1.05, "oak")
     # Doors with a dark gap all round. The gap under the top is the one the fingers go into
     with k.on(tier=2, r=0): k.span(-1.070, -1.063, y0 + .012, y1 - .012, z + .072, z + .861, "cvoid"); k.span(-1.080, -1.073, 7.452, 8.128, z + .062, z + 1.021, "cvoid")
     face = At(k, (-1.050, 0, z), Y)
@@ -238,12 +245,35 @@ def bench(r):
 
 
 def bunk(r):
-    """One lies with the head to the hatch, between two round windows, and can sit up in the aft half."""
+    """One lies with the head to the hatch, between two round windows, and can sit up in the aft half. Three frames of the hull stand in the
+    vault, with panels between them and a headlining of cloth over them."""
     k = r.k; hx0, hx1, hy0, hy1 = size.BUNK["hatch"]; bz = size.BUNK["z"]; y0, y1 = size.BUNK["y"]; W = size.BUNK["half"]
-    with k.on(tier=2, r=.006): k.span(-W, W, y0 - .006, y1, bz - .03, bz, "trim"); k.span(-W, W, y0 - .03, y0, bz - .03, bz + .34, "sage"); [k.span(s * W, s * (W - .03), y0, hy1, bz, bz + .16, "oak") for s in (-1, 1)]
-    # Seat the floor 4 mm under both sides of the 40 mm hatch surround.
-    with k.on(tier=2, r=.004): k.span(-W, hx0 - .036, y1, hy1, bz - .03, bz, "trim"); k.span(hx1 + .036, W, y1, hy1, bz - .03, bz, "trim"); k.span(-W, W, hy1, hy1 + .03, bz - .10, bz + .30, "sage")
-    with k.on(tier=2, r=.006): k.soft((0, (y0 + y1) / 2 - .01, bz + .067), (1.05, y1 - y0 - .06, .136), "linen", .05); k.soft((0, y0 + .72, bz + .145), (1.09, 1.32, .035), "blanket", .016); k.soft((0, y1 - .22, bz + .185), (.62, .34, .11), "linen", .05)
+    ribs = (5.97, 6.54, 7.36); bays = list(zip((5.386, *(q + .040 for q in ribs)), (*(q - .040 for q in ribs), 8.230))); low, high = level(6.95, 5.42), level(6.95, 6.22)
+    foot = lambda y: level(y, bz - .014); flat = lambda u: lambda y: u
+    for q in ribs: bow(k, q, "trim")
+    for i, (a, b) in enumerate(bays):
+        for u in (low, high, .5, 1 - high, 1 - low): d = .016 / arc(round((a + b) / 2, 5))[3]; lining(k, a - .012, b + .012, flat(u - d), flat(u + d), "trim", .0035, 0, False)                         # the dark floor of each joint
+        lining(k, a, b, foot, flat(low), "cream"); lining(k, a, b, flat(1 - low), lambda y: 1 - foot(y), "cream")
+        if i == 2: [window(k, s, a, b, low, high, "cream") for s in (1, -1)]
+        else: lining(k, a, b, flat(low), flat(high), "cream"); lining(k, a, b, flat(1 - high), flat(1 - low), "cream")
+        for c, d in ((high, .5), (.5, 1 - high)): lining(k, a, b, flat(c), flat(d), "quilt", .014, screws=False)
+    # The wall at the feet, with the lamp in a band of its own, and the wall over the hatch
+    aft, fore, over = At(k, (0, 5.394, bz), -X), At(k, (0, hy1, bz), X), At(k, (0, 8.224, bz), X); lamp = (.745, .855)
+    with k.on(tier=2, r=.002): aft.box(-W, W, 0, 1.9, -.0130, -DEEP, "trim"); aft.box(-W, W, lamp[0] + GAP, lamp[1] - GAP, -.010, -.004, "trim"); over.box(-W, W, .29, .90, -.0130, -DEEP, "trim"); fore.box(-W, W, -.10, .296, -.030, -.010, "sage")
+    panels(aft, grid((-W, -.40, .40, W), (0, .40, lamp[0])) + grid((-W, -.40, .40, W), (lamp[1], 1.9)), "cream"); panels(over, grid((-W, 0, W), (.30, .90)), "cream")
+    for a, b in ((-1.12, -.003), (.003, 1.12)): pressed(fore, a, b, .008, .30, "sage", .045, .005)
+    # Floor plates beside the bed, over a dark floor. The floor lies 4 mm under both sides of the 40 mm hatch surround
+    with k.on(tier=2, r=.004): k.span(-W, W, y0 - .036, y1, bz - .03, bz, "trim"); k.span(-W, hx0 - .036, y1, hy1, bz - .03, bz, "trim"); k.span(hx1 + .036, W, y1, hy1, bz - .03, bz, "trim")
+    with k.on(tier=2, r=.002):
+        for a, b, c, d in ((-W, -.582, y0, 6.40), (-W, -.582, 6.40, hy0 - .044), (.582, W, y0, 6.40), (.582, W, 6.40, hy0 - .044), (hx1 + .044, W, hy0 - .044, hy1), (-W, hx0 - .044, hy0 - .044, hy1)): k.span(a + GAP, b - GAP, c + GAP, d - GAP, bz - .003, bz + .004, "lino")
+    # The bed: a foot board, two side boards and one at the head, so the mattress stays where it is. The switch of the lamp sits on the broad stile of the foot board
+    end = At(k, (0, y0, bz), -X); ring(end, -.68, .68, .001, .34, (-.53, .53, .050, .290), -.022, 0, "sage", 2)
+    with k.on(tier=2, r=.002): end.box(-.54, .54, .040, .300, -.020, -.006, "sage")
+    with k.on(tier=2, r=.007):
+        for s in (-1, 1): k.span(s * .565 - .013, s * .565 + .013, y0 - .004, y1 - .046, bz - .002, bz + .125, "oak")
+        k.span(-.552, .552, y1 - .066, y1 - .044, bz - .002, bz + .105, "oak")
+    with k.on(tier=2, r=.006):
+        k.soft((0, (y0 + y1) / 2 - .028, bz + .067), (1.09, y1 - y0 - .080, .136), "linen", .05); k.soft((0, y0 + .69, bz + .145), (1.095, 1.26, .035), "blanket", .016); k.soft((0, y0 + 1.33, bz + .151), (1.097, .17, .040), "linen", .019); k.soft((0, y1 - .27, bz + .185), (.62, .34, .11), "linen", .05)
     r.block("Bunk", -.54, .54, y0, y1, bz, bz + .16); r.block("Bunk floor port", -W, hx0, y0, hy1, bz - .06, bz, "floor"); r.block("Bunk floor starboard", hx1, W, y0, hy1, bz - .06, bz, "floor"); r.block("Bunk floor", hx0, hx1, y0, hy0, bz - .06, bz, "floor")
     r.block("Ceiling port", -1.55, hx0, 6.0, 11.2, HEAD_Z, HEAD_Z + .05, "ceiling"); r.block("Ceiling starboard", hx1, 1.55, 6.0, 11.2, HEAD_Z, HEAD_Z + .05, "ceiling"); r.block("Ceiling aft", hx0, hx1, 6.0, hy0, HEAD_Z, HEAD_Z + .05, "ceiling"); r.block("Ceiling fore", hx0, hx1, hy1, 11.2, HEAD_Z, HEAD_Z + .05, "ceiling")
 

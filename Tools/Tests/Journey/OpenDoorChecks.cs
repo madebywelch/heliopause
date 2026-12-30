@@ -540,16 +540,20 @@ namespace Heliopause
                 Expect(eye is >-.4f and <1.2f,$"eyes {eye:F2} m above the waves in the mean, {highest:F2} m over a trough");
                 var step=stern?game.CargoRamp.Tip:game.steps.RampTip;
                 bool ladder=!stern && game.steps.Laddered;
-                for(float t=0;t<60 && !(ladder?game.Feet.OnDoorLadder:game.Fall.AtDoor(out _));t+=Tick)
+                // Aim through the hatch so passing the ladder foot never turns the swimmer away.
+                var target=ladder?game.steps.Rungs().Stand:step;
+                // A wave can set the swimmer straight onto the Kestrel porch.
+                bool AtHatch() => game.Feet.OnDoorLadder || (game.Feet.Grounded && game.steps.OnPorch(game.transform.position));
+                for(float t=0;t<60 && !(ladder?AtHatch():game.Fall.AtDoor(out _));t+=Tick)
                 {
-                    var way=game.Rotation*(step-game.transform.position);
+                    var way=game.Rotation*(target-game.transform.position);
                     var facing=game.Rotation*game.transform.forward;
                     game.Face(game.Heading+Vector3.SignedAngle(new Vector3(facing.x,0,facing.z),new Vector3(way.x,0,way.z),Vector3.up));
                     Live(game,Tick,Vector3.forward,rise:true,fast:true);
                 }
                 if(ladder)
                 {
-                    Expect(game.Feet.OnDoorLadder,$"the swimmer takes the ladder at {game.transform.position:F1}, foot {step:F1}");
+                    Expect(AtHatch(),$"the swimmer reaches {(game.Feet.OnDoorLadder?"the ladder":"the porch")} at {game.transform.position:F1}, foot {step:F1}");
                     // The climb keeps the swimmer's gaze. Turn from the foot of the
                     // ladder to face straight through the hatch before walking on.
                     game.Face(-90*game.Hull.Entry.Out);

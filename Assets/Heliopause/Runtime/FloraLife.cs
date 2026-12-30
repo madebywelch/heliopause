@@ -42,7 +42,7 @@ namespace Heliopause
             // surface and instance together, anchored at the original soil.
             // Lowmanes take the berries, never the solid cushion underfoot.
             float crown=plant.ecology.Role is FloraRole.Cushion or FloraRole.PeatFormer?1:.23f+.77f*plant.remaining;
-            plant.scale=plant.adultScale*plant.ecology.Scale*crown*(1-plant.harm.lost);
+            plant.scale=plant.adultScale*(plant.bloom?1:plant.ecology.Scale)*crown*(1-plant.harm.lost);
             if(world==2 && species==0) plant.scale=Mathf.Max(Wickwood.Minimum,plant.scale);
             if(plant.ecology.Role==FloraRole.Cushion)
                 plant.scale=Mathf.Clamp(plant.scale,.15f,plant.adultScale);
@@ -200,6 +200,13 @@ namespace Heliopause
             Stovecushion.Day stove=default;
             float baseHeight=0,temperature=0,cap=0,opening=0;
             Vector3 beam=default;
+            float foliage=0;
+            if(patch.flowers)
+            {
+                var day=FlowerDay(patch.x,patch.z,now);
+                foliage=Knotbloom.Leaves(day.Low);
+                opening=day.Mean>3 ? Knotbloom.Open(day,now) : 0;
+            }
             if(world==2 && patch.count>0)
             {
                 baseHeight=plants[0].ground;
@@ -266,6 +273,13 @@ namespace Heliopause
                         z-.5*layer.side+plant.root.z,plant.ground,plant.rotation*Vector3.up).depth;
                 }
                 plant.ecology=Live(in plant,now);
+                if(plant.bloom)
+                {
+                    plant.warmth=foliage;
+                    plant.thaw=opening;
+                    // Stagger the heads. The first reaches seed at .55 in Knot.
+                    plant.fruit=.32f+.22f*Hash01(plant.lineageSite^0x734b35u);
+                }
                 if(plant.transplanted && sedgeBeds.TryGetValue((patch.x,patch.z,plant.site),out var donor))
                 {
                     var plug=sedges[donor];

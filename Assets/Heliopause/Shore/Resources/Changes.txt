@@ -1,3 +1,8 @@
+0249
+- Knotbloom sets seed when a visitor brings pollen from another plant
+- The Heron's bunk and store now have frames, panels and a real bed
+- Panewort roots hold the roof when you dig a room under the bed
+
 0248
 - Getting up after Continue is smoother on Mac
 - Kestrel's side door is now one smooth panel that glides forward

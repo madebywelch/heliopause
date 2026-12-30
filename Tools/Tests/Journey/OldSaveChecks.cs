@@ -89,7 +89,7 @@ namespace Heliopause
                         .Replace($"\"Version\":{JourneyRecord.Schema},",$"\"Version\":{version},"));
                     var bytes=File.ReadAllBytes(file);
                     var strange=new JourneyStore(folder);
-                    Require(strange.Latest==null && strange.Problem=="Newer game required" &&
+                    Require(strange.Latest==null && strange.Problem=="Update to resume this flight." &&
                         File.ReadAllBytes(file).AsSpan().SequenceEqual(bytes),
                         $"a save from a ship with {why} number is refused and the {ship} backup does not replace it");
                 }
@@ -102,7 +102,7 @@ namespace Heliopause
                 var newer=File.ReadAllBytes(file);
                 var backup=File.ReadAllBytes(file+".bak");
                 var rollback=new JourneyStore(folder);
-                Require(rollback.Latest==null && rollback.Problem=="Newer game required" && rollback.Write(old),
+                Require(rollback.Latest==null && rollback.Problem=="Update to resume this flight." && rollback.Write(old),
                     $"a new {ship} journey can start after rolling back");
                 string archive=Directory.GetFiles(folder,"Journey.sav.newer-*").Single(path=>!path.EndsWith(".bak"));
                 Require(rollback.Write(old) && new JourneyStore(folder).Latest?.Hull==ship &&

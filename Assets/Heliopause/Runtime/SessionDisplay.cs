@@ -60,7 +60,7 @@ namespace Heliopause
             else if(enter && !game.TitleSettings)
             {
                 if(Journey.Available) game.RequestContinue();
-                else RequestNew(true);
+                else if(Journey.SaveError==null) RequestNew(true);
             }
         }
 
@@ -179,6 +179,12 @@ namespace Heliopause
         {
             bool saved=Journey.Available;
             float top=h*.335f;
+            if(Journey.SaveError!=null)
+            {
+                TitleDetail(x,top-37,Journey.SaveError,CabinLight.Flare,MenuWidth);
+                if(SessionItem(x,top,"Quit",true)) Quit();
+                return;
+            }
             if(confirmNew)
             {
                 Fill(x,top-2,MenuWidth,2,CabinLight.Flare);

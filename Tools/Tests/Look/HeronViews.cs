@@ -202,6 +202,8 @@ namespace Heliopause
                     yield return Frames(42);
                     Check(game.joinery.WetAperture==0 && Rig["store door"]==0,"store still open");
                 }
+                // The empty bunk as one sees it coming up the ladder.
+                if(!Trip) yield return Still("heron-bunk-room",new(.35f,5.80f,7.95f),new(-.1f,5.42f,5.6f),Vector3.up,74);
                 yield return Use(new(-.66f,3.85f,7.8f));
                 yield return Frames(80);
                 if(Check(game.Seat==Expedition.Station.Berth && !game.ChangingSeat && !game.Outside && game.AirRoom==ShipAir.Room.Cabin,"ladder to bunk"))

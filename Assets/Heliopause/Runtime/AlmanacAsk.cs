@@ -14,24 +14,32 @@ namespace Heliopause
 {
     internal sealed partial class Almanac
     {
-        const string Endpoint="https://heliopause-almanac.madebywelch.com/ask";
-        const string Offline="Cannot reach the Almanac. Search still works.";
-        const string Unavailable="Answers are unavailable right now. Try these entries.";
-        const string Limited="Answer limit reached. Try these entries.";
-        const string TimedOut="Answer timed out. Search still works.";
-        static readonly Lazy<HttpClient> service=new(()=>new HttpClient(new HttpClientHandler
-            { AllowAutoRedirect=false,UseCookies=false }) { MaxResponseContentBufferSize=16384 });
         readonly HttpClient client;
-        CancellationTokenSource cancel;
-        Task<(string text,string[] ids,string[] next)> pending;
         readonly List<string> turns=new();
         string[] suggestions=Array.Empty<string>();
         int choice=-1;
         float nextTop;
         Rect NextBox(int i) => new(376,nextTop+46*i,676,40);
-        double deadline;
         bool askSelected;
         internal string Answer { get; private set; }
+#if HELIOPAUSE_STEAM
+        static bool Online => false;
+        internal bool Waiting => false;
+        void Ask() { }
+        void StopAsk() { }
+        void PollAnswer() { }
+#else
+        static bool Online => true;
+        const string Endpoint="https://heliopause-almanac.madebywelch.com/ask";
+        const string Offline="Cannot reach the Almanac. Search still works.";
+        const string Limited="Answer limit reached. Try these entries.";
+        static readonly Lazy<HttpClient> service=new(()=>new HttpClient(new HttpClientHandler
+            { AllowAutoRedirect=false,UseCookies=false }) { MaxResponseContentBufferSize=16384 });
+        const string Unavailable="Answers are unavailable right now. Try these entries.";
+        const string TimedOut="Answer timed out. Search still works.";
+        CancellationTokenSource cancel;
+        Task<(string text,string[] ids,string[] next)> pending;
+        double deadline;
         internal bool Waiting => pending!=null;
 
         static async Task<(string,string[],string[])> Send(HttpClient http,string question,List<string> history,CancellationToken token)
@@ -125,5 +133,6 @@ namespace Heliopause
             results.AddRange(sources);
             row=0;
         }
+#endif
     }
 }

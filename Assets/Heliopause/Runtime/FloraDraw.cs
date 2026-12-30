@@ -187,7 +187,7 @@ namespace Heliopause
                 }
                 shoot=new Shoot {
                     root=p,turn=turn,scale=plant.scale,hidden=hidden,coverage=coverage,mix=Blend(.86f*boundary,1.1f*boundary,metres),
-                    batch=(plant.line-firstLine)*3+lod,contact=contact,brush=plant.brush,
+                    batch=(plant.Model-firstLine)*3+lod,contact=contact,brush=plant.brush,
                     life=plant.Life(species,harmed?plant.harm.Pack((int)plant.ecology.Mutation,bed.clock):(int)plant.ecology.Mutation)
                 };
                 return true;
@@ -478,8 +478,8 @@ namespace Heliopause
                 if(Nursed) return;
                 // A turn may have overtaken the nursery during descent.
                 int slot=line*3+lod;
-                var pending=seedlings[slot];
-                seedlings[slot]=null;
+                var pending=line<LineCount?seedlings[slot]:null;
+                if(line<LineCount) seedlings[slot]=null;
                 batch.mesh=pending is { IsCompleted:true } ? pending.Result.Finish() : Build(line,lod);
                 Latecomers.Meshes++;
             }

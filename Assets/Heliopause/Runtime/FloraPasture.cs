@@ -117,7 +117,7 @@ namespace Heliopause
                     int index=ShootAt(move.Bed,out var patch);
                     if(patch!=null)
                     {
-                        if(index<0) return false;
+                        if(index<0 || patch.plants[index].bloom) return false;
                         ref var plant=ref patch.plants[index];
                         move.size=plant.adultScale;
                         move.line=plant.line;
@@ -182,7 +182,7 @@ namespace Heliopause
             var layer=layers[3];
             probe??=new Patch{layer=layer,first=layer.patches.Length*layer.rows*layer.rows};
             Grow(probe,site.Item1,site.Item2,3,layer,site.Item3);
-            if(probe.count==0 || probe.plants[0].transplanted) return false;
+            if(probe.count==0 || probe.plants[0].transplanted || probe.plants[0].bloom) return false;
             SedgePoint(site,out double e,out double n);
             if(Plot(e,n)>=0) return false;
             size=probe.plants[0].adultScale;
@@ -269,7 +269,7 @@ namespace Heliopause
                 {
                     if(index<0) continue;
                     ref var plant=ref patch.plants[index];
-                    if(plant.harm.Dead || plant.buried) continue;
+                    if(plant.bloom || plant.harm.Dead || plant.buried) continue;
                     if(sedgeBeds.TryGetValue(site,out var key))
                     {
                         move=sedges[key];

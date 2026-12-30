@@ -2,6 +2,17 @@ using UnityEngine;
 
 namespace Heliopause
 {
+    internal sealed partial class LifeTown
+    {
+        // A bed lies wholly inside its plot. Resolve just that plot, even if
+        // the survey around the player has not reached it yet.
+        internal static bool UnderBed(double east,double north)
+        {
+            var town=At((int)System.Math.Floor(east/Block),(int)System.Math.Floor(north/(Turn/Rows)));
+            return town!=null && town.Grows(east,north) && !town.Taken;
+        }
+    }
+
     // What a hull or a tool pushes against, in SI units. The pressure on skin
     // that moves into the ground is strength, which grows with depth, plus inertia
     // times the square of the speed at which it parts the soil. Strength, stiffness

@@ -22,6 +22,7 @@ Run `check.py` after every change of shape, size or motion. The `bearings` check
 | `motion.py` | How each body moves: joints, channels, limits, speeds, states, orders and what has to wait for what |
 | `outside.py`, `shape.py` | The outside, and the smooth hulls it is cut from |
 | `rooms.py` | Cab, lock, store and bunk, with the joinery of `../dray` |
+| `joinery.py` | How their walls, floors, doors and frames are built, and the vault of the bunk |
 | `solids.py` | What one bumps into and walks on, and the boxes for flight |
 | `paints.py` | Which paint of the drawing is which finish in the game |
 | `table.py` | `HeronPlan.json` |
@@ -46,7 +47,7 @@ Begin with `parked`, `kneeling`, `flight` or `hover`. A turn changes its sign be
 
 - **Ask `Rig.Refusal` before a key or switch moves a channel.** Setting a channel directly ignores the rules.
 - **The frame turns and changes its size only with a metre of line out.** Higher up its guides run into the trolley.
-- **One door of the lock is always shut.** The game fits the boarding ladder to the sill.
+- **Both doors of the lock may stand open.** No door waits for another. The game fits the boarding ladder to the sill.
 - **A new moving part needs its holds.** `check.py ranges` sends every channel everywhere and plays with them at random.
 - **A body and what carries it may touch.** The check does not look at such a pair, so look at it yourself.
 - **The lines are not in the files.** The game draws them from the table `lines`.

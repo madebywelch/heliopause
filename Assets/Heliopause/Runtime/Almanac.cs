@@ -187,7 +187,7 @@ namespace Heliopause
             if(Page==null)
             {
                 PollAnswer();
-                if(click && AskBox.Contains(point)) { Ask(); return; }
+                if(Online && click && AskBox.Contains(point)) { Ask(); return; }
                 if(step==Step.NextPage) { keys=!keys; askSelected=false; choice=-1; }
                 if((step==Step.LastPage || k.Down(Act.Erase)) && query.Length>0) Filter(query[..^1]);
                 if(keys)
@@ -205,7 +205,7 @@ namespace Heliopause
                     choice=Mathf.Clamp(choice+(step==Step.Down?1:-1),-1,suggestions.Length-1);
                     return;
                 }
-                if(step==Step.More && !Waiting && !string.IsNullOrWhiteSpace(query)) askSelected=true;
+                if(Online && step==Step.More && !Waiting && !string.IsNullOrWhiteSpace(query)) askSelected=true;
                 if(step is Step.Less or Step.Up or Step.Down || click) askSelected=false;
                 if(!askSelected) choice=-1;
                 if(askSelected && step==Step.Use)
@@ -294,16 +294,19 @@ namespace Heliopause
                 if(Page==null)
                 {
                     Fill(new Rect(224,20,544,42),Recess);
-                    string input=query.Length==0?"Search or type a question":query;
+                    string input=query.Length==0?(Online?"Search or type a question":"Search"):query;
                     face.fontSize=18;
                     face.alignment=TextAnchor.UpperRight;
                     if(face.CalcSize(new GUIContent(input)).x<=516) face.alignment=TextAnchor.UpperLeft;
                     Text(238,29,516,input,18,query.Length==0?Rain:Porcelain);
                     face.alignment=TextAnchor.UpperLeft;
-                    Fill(AskBox,askSelected && choice<0 || !k.OnPad && AskBox.Contains(Event.current.mousePosition)?Focus:Raised);
-                    if(askSelected && choice<0) Fill(new Rect(780,60,112,2),Cabin);
-                    Text(802,29,90,Waiting?"Asking...":"Ask",18,Waiting || string.IsNullOrWhiteSpace(query)?Rain:Cabin);
-                    Text(224,63,828,"Questions without an answer are kept without your name, so that we can add what is missing.",16,Porcelain);
+                    if(Online)
+                    {
+                        Fill(AskBox,askSelected && choice<0 || !k.OnPad && AskBox.Contains(Event.current.mousePosition)?Focus:Raised);
+                        if(askSelected && choice<0) Fill(new Rect(780,60,112,2),Cabin);
+                        Text(802,29,90,Waiting?"Asking...":"Ask",18,Waiting || string.IsNullOrWhiteSpace(query)?Rain:Cabin);
+                        Text(224,63,828,"Questions without an answer are kept without your name, so that we can add what is missing.",16,Porcelain);
+                    }
                     Text(26,96,304,Count==1?"1 entry":Count+" entries",20,Sounding);
                 }
                 else
@@ -370,12 +373,12 @@ namespace Heliopause
                 string hint=k.OnPad ? keys ? $"{Hands.Sign(Btn.Cross)}  Type      {Hands.Sign(Btn.L1)}  Erase      {Hands.Sign(Btn.R1)}  Done" :
                     Page==null && askSelected && suggestions.Length>0 ? $"{Hands.Sign(Btn.Down)}  Choose question      {Hands.Sign(Btn.Cross)}  Ask      {Hands.Sign(Btn.Left)}  Entries" :
                     Page==null && askSelected ? $"{Hands.Sign(Btn.Cross)}  Ask online      {Hands.Sign(Btn.Left)}  Entries" :
-                    Page==null ? $"{Hands.Sign(Btn.Right)}  Ask      {Hands.Sign(Btn.Cross)}  Read      {Hands.Sign(Btn.R1)}  Search      {Hands.Sign(Btn.Circle)}  Close" :
+                    Page==null ? (Online?$"{Hands.Sign(Btn.Right)}  Ask      ":"")+$"{Hands.Sign(Btn.Cross)}  Read      {Hands.Sign(Btn.R1)}  Search      {Hands.Sign(Btn.Circle)}  Close" :
                     $"{Hands.Sign(Btn.RS)}  Scroll      {Hands.Sign(Btn.Left)} {Hands.Sign(Btn.Right)}  Related      {Hands.Sign(Btn.Cross)}  Read      {Hands.Sign(Btn.Circle)}  Back" :
                     keys?"Arrows   Choose      Enter   Type      Backspace   Erase      Tab   Done":
                     Page==null && askSelected && suggestions.Length>0?"Up / Down   Choose question       Enter   Ask       Left   Entries":
                     Page==null && askSelected?"Enter   Ask online       Left   Entries":
-                    Page==null?"Right   Ask       Up / Down   Choose       Enter   Read       Backspace   Erase       F1   Close":
+                    Page==null?(Online?"Right   Ask       ":"")+"Up / Down   Choose       Enter   Read       Backspace   Erase       F1   Close":
                     "Up / Down   Scroll       Left / Right   Related       Enter   Read       Esc   Back       F1   Close";
                 face.fontSize=16;
                 face.wordWrap=false;

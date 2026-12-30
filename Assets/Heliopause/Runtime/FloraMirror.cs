@@ -62,8 +62,8 @@ namespace Heliopause
                         int lod=near?1:2;
                         float weight=1-Blend(.8f,1,Mathf.Sqrt(square)/reach);
                         if(weight<=0) continue;
-                        var batch=batches[plant.line*3+lod];
-                        if(!batch.mesh) batch.mesh=Build(plant.line,lod);
+                        var batch=batches[plant.Model*3+lod];
+                        if(!batch.mesh) batch.mesh=Build(plant.Model,lod);
                         batch.Add(Matrix4x4.TRS(inverse*p,inverse*turn,Vector3.one*plant.scale),near?-weight:weight,plant.brush,
                             plant.Life(species,(int)plant.ecology.Mutation),
                             near?casting:plain);

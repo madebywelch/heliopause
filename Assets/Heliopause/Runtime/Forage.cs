@@ -238,7 +238,7 @@ namespace Heliopause
                 for(int j=0;j<patch.count;j++)
                 {
                     ref var plant=ref patch.plants[j];
-                    if(plant.site!=root.site) continue;
+                    if(plant.bloom || plant.site!=root.site) continue;
                     root.index=j;
                     plant.remaining=plot.remaining;
                     break;
@@ -390,7 +390,7 @@ namespace Heliopause
                         float size=plant.scale*line.Length;
                         // A higher grazing jaw needs a taller plant.
                         if(kind==1 && plant.fruit>=8) continue;
-                        if(size<minSize || plant.ecology.Forage<.18f || plant.remaining<1 || plant.harm.Any || plant.shy) continue;
+                        if(plant.bloom || size<minSize || plant.ecology.Forage<.18f || plant.remaining<1 || plant.harm.Any || plant.shy) continue;
                         if(!CanBrowse(kind,x,z,plant.site)) continue;
                         float turn=1-Vector2.Dot(p.Direction,offset)/distance;
                         float cost=Mathf.Abs(distance-reach)+1.15f*turn-.19f*size-(.32f+3*density)*plant.ecology.Forage;
@@ -454,7 +454,7 @@ namespace Heliopause
                 for(int i=0;i<patch.count;i++)
                 {
                     ref var plant=ref plants[i];
-                    if(Math.Abs(e-(x*(double)layer.side+plant.root.x))<.005 &&
+                    if(!plant.bloom && Math.Abs(e-(x*(double)layer.side+plant.root.x))<.005 &&
                         Math.Abs(n-(z*(double)layer.side+plant.root.z))<.005 &&
                         lines[plant.line].SpeciesName==p.FeedingOn) return true;
                 }

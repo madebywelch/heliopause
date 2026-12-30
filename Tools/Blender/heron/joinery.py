@@ -2,10 +2,12 @@
 rooms.py says where. A face keeps the plane it had, because the game mounts its controls there, and what lies behind a joint stands back.
 
 Not called cabinwork: the Dray's cockpit.py imports a module of that name, and this folder comes first in the path."""
+from functools import lru_cache
 from fitout import *
 from kit import wind
-from outside import CABK, FRONT, WALL
-from shape import grow, section, spline
+from outside import CABK, FRONT, NEST, PORT_Z, WALL
+from shape import grow, rounded, section, spline
+from size import BUNK
 
 GAP, DEEP = .004, .009                          # half a joint, and how far behind the face its dark floor lies
 LINING = spline(grow(CABK, -WALL), 600)[::-1]
@@ -90,3 +92,85 @@ def hoop(k, y, z0, z1, mat, w=.074, h=.016):
             loops.append([V((s * (X_[i] + m.x * d), y + e, Z_[i] + m.z * d)) for e, d in form])
         with k.on(tier=2, r=0): k.loft(loops, mat)
     with k.on(tier=2, r=.004): k.span(-X_[-1] - .01, X_[-1] + .01, y - w / 2, y + w / 2, z1 - h * .75, z1 + .015, mat); k.span(-X_[-1], X_[-1], y - w * .22, y + w * .22, z1 - h * 1.5, z1, mat)
+
+
+# ---------------------------------------------------------------- the bunk, a vault that narrows and sinks towards the cab
+# A place on its lining is (y, u): along the ship, and round the section from the floor to starboard (0) over the roof to the floor to port (1).
+VAULT = spline(NEST, 600)[::-1]
+
+
+@lru_cache(None)
+def arc(y):
+    """The section at y as (u, x, z, length), from 2 cm under the floor on one side to the same on the other."""
+    zc, w, up, dn, nu, nd = (np.interp(y, VAULT[:, 0], VAULT[:, i]) for i in range(1, 7)); t0 = np.arcsin(min(1, ((zc - BUNK["z"] + .02) / dn) ** (nd / 2)))
+    t = np.linspace(-t0, np.pi + t0, 2401); c, q = np.cos(t), np.sin(t); n = np.where(q > 0, nu, nd)
+    x, z = w * np.sign(c) * np.abs(c) ** (2 / n), zc + np.where(q > 0, up, dn) * np.sign(q) * np.abs(q) ** (2 / n)
+    l = np.r_[0, np.cumsum(np.hypot(np.diff(x), np.diff(z)))]; return l / l[-1], x, z, l[-1]
+
+
+def spot(y, u): a, x, z, _ = arc(round(float(y), 5)); return np.array((np.interp(u, a, x), y, np.interp(u, a, z)))
+def level(y, z): a, _, h, _ = arc(round(float(y), 5)); return float(np.interp(z, h[:1201], a[:1201]))          # u of a height on the starboard side
+
+
+def lean(y, u):
+    """The way into the room."""
+    a, b = spot(y + 2e-3, u) - spot(y - 2e-3, u), spot(y, min(1, u + 1e-3)) - spot(y, max(0, u - 1e-3)); n = np.cross(a, b); n /= np.linalg.norm(n)
+    return n if n @ (np.array((0, y, 5.7)) - spot(y, u)) > 0 else -n
+
+
+def steps(k, y, a, b):
+    """Places between a and b on the section, closer together where it bends."""
+    u = np.linspace(a, b, 160); P = np.array([spot(y, q) for q in u])[:, [0, 2]]; d = np.diff(P, axis=0); g = np.unwrap(np.arctan2(d[:, 1], d[:, 0]))
+    w = np.linalg.norm(d, axis=1) / .30 + np.abs(np.diff(g, prepend=g[0])) / .11; c = np.r_[0, np.cumsum(w)]; return np.interp(np.linspace(0, c[-1], max(2, int(np.ceil(c[-1] / (1, 2, 3, 3)[k.lod]))) + 1), c, u)
+
+
+def sheet(k, Q, mat, h, edge=.003, sink=.004, ring=False):
+    """A plate h over the lining with its edge folded down to it. Q is a grid of places, its second row and column being the fold. A ring closes in the second direction."""
+    I, J = len(Q), len(Q[0]); rim = lambda i, j: i in (0, I - 1) or not ring and j in (0, J - 1)
+    N = np.array([[lean(*q) for q in r] for r in Q]); P = np.array([[spot(*q) for q in r] for r in Q]) + N * np.array([[h - edge if rim(i, j) else h for j in range(J)] for i in range(I)])[..., None]; tri, nor = [], []
+    def quad(p, n):
+        for t in ((0, 1, 2), (0, 2, 3)): tri.extend(p[i] for i in t); nor.extend(n[i] for i in t)
+    for i in range(I - 1):
+        for j in range(J if ring else J - 1): c = [(i, j), (i + 1, j), (i + 1, (j + 1) % J), (i, (j + 1) % J)]; quad([P[q] for q in c], [N[q] for q in c])
+    def fold(a, b, inner):
+        o = P[a] - P[inner]; o /= max(1e-9, np.linalg.norm(o)); quad([P[a], P[b], P[b] - N[b] * (h - edge + sink), P[a] - N[a] * (h - edge + sink)], [o] * 4)
+    for j in range(J if ring else J - 1):
+        for i, n in ((0, 1), (I - 1, I - 2)): fold((i, j), (i, (j + 1) % J), (n, j))
+    if not ring:
+        for i in range(I - 1):
+            for j, n in ((0, 1), (J - 1, J - 2)): fold((i, j), (i + 1, j), (i, n))
+    with k.on(tier=2): k.raw(*wind(np.array(tri), np.array(nor)), mat)
+
+
+def lining(k, y0, y1, a, b, mat, h=.012, gap=GAP, screws=True):
+    """A panel of the vault between two frames. a and b say for each y where it begins and ends."""
+    if not k.seen(2): return
+    y0, y1 = y0 + gap, y1 - gap; e = .003; m = (y0 + y1) / 2; t = (steps(k, m, a(m), b(m)) - a(m)) / (b(m) - a(m)); L = arc(round(m, 5))[3] * (b(m) - a(m)); g, f = gap / L, (gap + e) / L; t = [g, f, *t[1:-1], 1 - f, 1 - g]
+    ys = [y0, y0 + e, *np.linspace(y0, y1, (4, 2, 1, 1)[k.lod] + 1)[1:-1], y1 - e, y1]; at = lambda y, q: (y, a(y) + (b(y) - a(y)) * q); sheet(k, [[at(y, q) for q in t] for y in ys], mat, h, e)
+    if screws:
+        for y in (y0 + .026, y1 - .026):
+            for q in (.026 / L + g, 1 - .026 / L - g): u = at(y, q); k.bolts([spot(*u) + lean(*u) * h], lean(*u), .0045, "csteel")
+
+
+def bow(k, y, mat, h=.020):
+    """A frame of the hull all round the vault: its foot lies under the edges of the panels on both sides, between them stands the web with its cap."""
+    form = ((-.050, -.004), (.050, -.004), (.050, .004), (.029, .005), (.024, h), (-.024, h), (-.029, .005), (-.050, .004)); a = level(y, BUNK["z"] - .012); loops = []
+    for u in steps(k, y, a, 1 - a): loops.append([V(spot(y + e, u) + lean(y + e, u) * d) for e, d in form])                 # each edge on the lining where it is, for the roof falls 2 cm under one foot
+    with k.on(tier=2, r=0): k.loft(loops, mat)
+
+
+def window(k, s, y0, y1, a, b, mat):
+    """The panel round a round window, and the frame that is screwed over its inner edge. The sleeve of the window stands 2 mm out of that frame."""
+    if not k.seen(2): return
+    c = 6.95; m = level(c, PORT_Z); L = arc(c)[3]; side = lambda y, u: (y, u if s > 0 else 1 - u)
+    def oval(w, h, r):
+        P = rounded([(c + p, PORT_Z + q) for p, q in ((-w, -h), (w, -h), (w, h), (-w, h))], r, 14); P = np.array([(x0 + (x1 - x0) * f, z0 + (z1 - z0) * f) for (x0, z0), (x1, z1) in zip(P, P[1:] + P[:1]) for f in (0, .25, .5, .75)])
+        d = np.array([(y - c, (level(y, z) - m) * L) for y, z in P]); g, l = np.arctan2(d[:, 1], d[:, 0]), np.hypot(d[:, 0], d[:, 1]); o = np.argsort(g); return lambda w_: np.interp(w_, g[o], l[o], period=2 * pi)
+    y0, y1, d0, d1 = y0 + GAP - c, y1 - GAP - c, (a - m) * L + GAP, (b - m) * L - GAP
+    ways = np.unique(np.round(np.r_[np.linspace(-pi, pi, (72, 36, 20, 20)[k.lod], endpoint=False), [atan2(q, p) for p in (y0, y1) for q in (d0, d1)]], 6))
+    box_ = lambda w_: min((y1 if cos(w_) > 0 else y0) / cos(w_) if abs(cos(w_)) > 1e-9 else 9, (d1 if sin(w_) > 0 else d0) / sin(w_) if abs(sin(w_)) > 1e-9 else 9)
+    place = lambda r, w_: side(c + r * cos(w_), m + r * sin(w_) / L)
+    def between(lo, hi, n, h, paint):
+        F = [0, None, *np.linspace(0, 1, n + 1)[1:-1], -1, 1]; rows = [[place(l + .003 if f is None else o - .003 if f == -1 else l + (o - l) * f, w_) for w_ in ways for l, o in ((float(lo(w_)), float(hi(w_))),)] for f in F]; sheet(k, rows, paint, h, .003, ring=True)
+    out = oval(.300, .240, .235); between(oval(.290, .230, .225), box_, (5, 3, 2, 2)[k.lod], .012, mat); between(oval(.244, .184, .179), out, 1, .020, "trim"); mid = oval(.274, .214, .209)
+    for i in range(12): w_ = 2 * pi * (i + .5) / 12; q = place(float(mid(w_)), w_); k.bolts([spot(*q) + lean(*q) * .020], lean(*q), .0055, "csteel")

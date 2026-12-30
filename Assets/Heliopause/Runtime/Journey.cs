@@ -21,14 +21,43 @@ namespace Heliopause
         static JourneyRecord saved;
         static FlightRecord carried;
 
+        internal static string SaveError { get; private set; }
+#if UNITY_STANDALONE_WIN && !UNITY_EDITOR
+        // Unity can admit two installations. Hold the handle until process exit,
+        // including the last autosave. A leftover file alone locks nothing.
+        static FileStream lease;
+        static string Claim(string root)
+        {
+            if(SaveError!=null) return null;
+            if(lease!=null) return root;
+            try
+            {
+                Directory.CreateDirectory(root);
+                lease=new FileStream(Path.Combine(root,"Journey.lock"),FileMode.OpenOrCreate,FileAccess.ReadWrite,FileShare.None);
+                return root;
+            }
+            catch(Exception error) when(error is IOException or UnauthorizedAccessException)
+            {
+                SaveError=(error.HResult & 0xffff)==32 ? "Close the other game and restart." : "Cannot open the save folder.";
+                Debug.LogWarning($"{SaveError} {error.Message}");
+                return null;
+            }
+        }
+#endif
+
         // Null where nothing may be saved.
         static string Root
         {
             get
             {
                 string root=Environment.GetEnvironmentVariable("HELIOPAUSE_SAVE_ROOT");
-                if(string.IsNullOrEmpty(root)) return Application.isBatchMode ? null : Application.persistentDataPath;
-                return Path.IsPathRooted(root) ? root : null;
+                if(string.IsNullOrEmpty(root)) root=Application.isBatchMode ? null : Application.persistentDataPath;
+                if(!Path.IsPathRooted(root)) return null;
+#if UNITY_STANDALONE_WIN && !UNITY_EDITOR
+                return Claim(root);
+#else
+                return root;
+#endif
             }
         }
         static JourneyStore Open() => Root is string root ? new JourneyStore(root) : null;
@@ -70,7 +99,7 @@ namespace Heliopause
             get
             {
                 var data=Latest;
-                if(data==null) return store?.Problem??"";
+                if(data==null) return SaveError??store?.Problem??"";
                 string vessel=store.Recovered?"Recovered":data.Hull.Name;
                 return $"{vessel}   ·   {OceanWorld.Name(data.Now.Present ? data.Now.Course.World : data.Port.World)}   ·   {data.Credits:N0} cr";
             }

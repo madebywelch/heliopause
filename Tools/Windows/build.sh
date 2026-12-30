@@ -2,6 +2,7 @@
 # build.sh FOLDER : builds the Windows player on a Mac into FOLDER, which must not exist yet. The result is FOLDER/Heliopause.exe.
 # Needs a Unity of the project's version with "Windows Build Support (Mono)". UNITY_EDITOR names another one than that of Unity Hub.
 # Works on a copy of the project under Build/Windows, so the open project and the Mac player stay untouched.
+# WINDOWS_STEAM=1 omits online Almanac answers for the Steam depot.
 # WINDOWS_PROBE=1 puts GroundProbe.cs into the player, for a comparison of the land with a Mac. Never give that one to anybody.
 # WINDOWS_RECORD=1 makes a slower development player that writes down the pipelines it needs, see PipelineRecorder.cs.
 # WINDOWS_APIS=Direct3D12 builds for one graphics API only. WINDOWS_PROJECT names another place for the copy.
@@ -44,6 +45,7 @@ fi
 mkdir -p "$out.symbols"
 find "$stage" -maxdepth 1 \( -name '*DoNotShip*' -o -name '*_BackUpThisFolder*' -o -name '*.pdb' \) -exec mv {} "$out.symbols/" \;
 printf '%s\r\n' "Heliopause $number" > "$stage/Build.txt"
+if [[ "${WINDOWS_STEAM:-}" == 1 ]]; then cp "$stage/Build.txt" "$stage/Steam.txt"; fi
 chmod 755 "$stage"
 mv "$stage" "$out"
 trap - EXIT

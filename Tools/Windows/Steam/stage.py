@@ -42,6 +42,9 @@ def stage(player, destination):
     for name in ROOT_FILES + list(TREES):
         if (player / name).is_symlink():
             raise ValueError(f"Unexpected link in player: {name}")
+    stamp = player / "Steam.txt"
+    if stamp.is_symlink() or not stamp.is_file() or stamp.read_bytes() != (player / "Build.txt").read_bytes():
+        raise ValueError("Build the Steam player with WINDOWS_STEAM=1 before staging")
 
     destination.parent.mkdir(parents=True, exist_ok=True)
     with TemporaryDirectory(dir=destination.parent) as temp:

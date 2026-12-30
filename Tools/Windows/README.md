@@ -46,10 +46,13 @@ python3 Tools/Windows/compare.py mac.txt win.txt              # the Mac's file c
 ## Stage one Windows depot offline
 
 ```sh
-python3 Tools/Windows/Steam/stage.py Build/Windows/Heliopause Build/Steam
+WINDOWS_STEAM=1 Tools/Windows/build.sh Build/Windows/SteamPlayer
+python3 Tools/Windows/Steam/stage.py Build/Windows/SteamPlayer Build/Steam
 ```
 
-Use the finished release player and a new destination. The script lists each
+The Steam build keeps local search and omits the online Almanac request.
+Staging checks its Steam.txt build stamp and leaves it outside the depot.
+Use a new destination. The script lists each
 file and its byte count. Only `Build/Steam/content` goes into the depot.
 It holds the original build number, player, crash handler, runtime DLLs,
 D3D12, Mono and game data. Launch `Heliopause.exe` at the depot root.

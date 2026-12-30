@@ -88,6 +88,15 @@ namespace Heliopause
         {
             Fine=true;
             Form=form;
+            // Panewort shafts reach 45 to 60 cm down. Leave most of that
+            // rooted layer over the bore and the hose can bind the walls.
+            // Record the decision here so a later change of bed cannot move it.
+            if(sand && (world??OceanWorld.World)==OceanWorld.Ochre && form is GroundForm.Round or GroundForm.Ramp)
+            {
+                float crown=Y+(form==GroundForm.Round?Radius:GroundField.Tall*Radius);
+                if(OceanWorld.IntactHeight(OceanWorld.Ochre,X,Z,0)-crown>=.35f && LifeTown.UnderBed(X,Z))
+                    sand=false;
+            }
             if(sand && form==GroundForm.Round)
             {
                 crest=Runs;

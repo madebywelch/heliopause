@@ -26,6 +26,8 @@ namespace Heliopause
             // Two copies would write one save.
             PlayerSettings.forceSingleInstance=true;
             var report=BuildPipeline.BuildPlayer(new BuildPlayerOptions {
+                extraScriptingDefines=Environment.GetEnvironmentVariable("WINDOWS_STEAM")=="1"
+                    ? new[]{"HELIOPAUSE_STEAM"} : Array.Empty<string>(),
                 scenes=new[]{"Assets/Scenes/Heliopause.unity"}, locationPathName=path,
                 target=BuildTarget.StandaloneWindows64, options=
                     // A release player traces nothing.

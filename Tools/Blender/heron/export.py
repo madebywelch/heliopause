@@ -51,11 +51,12 @@ STRIP = lambda p: "bench" if p[0] < -1.2 and p[2] < 4.3 else str(room(p[None])[0
 
 
 def fits(p, d=.07):
-    """Which points lie within the lining of the cab, or above the ceiling within the spine, where the bunk is."""
+    """Which points lie within the lining of the cab, or above the ceiling within the spine, where the bunk is. Low on its sides the bunk
+    reaches out of both into the fillet between them, so what lies on its own lining counts as well."""
     def within(K, d):
         Q = shape.spline(K, 400); o = np.argsort(Q[:, 0]); zc, w, up, dn, nu, nd = (np.interp(p[:, 1], Q[o, 0], Q[o, k]) for k in range(1, 7)); h = p[:, 2] - zc; u = h > 0
         e, n = np.where(u, up, dn) - d, np.where(u, nu, nd); return (np.abs(p[:, 0]) / np.maximum(w - d, .01)) ** n + (np.abs(h) / np.maximum(e, .01)) ** n < 1
-    return within(O.CABK, d) & (p[:, 1] < 12.93 - d) | within(O.SPINEK, d) & (p[:, 2] > 4.80) & (p[:, 1] < 8.26)
+    return within(O.CABK, d) & (p[:, 1] < 12.93 - d) | within(O.SPINEK, d) & (p[:, 2] > 4.80) & (p[:, 1] < 8.26) | within(O.NEST, -.012) & (p[:, 2] > BUNK["z"] - .02) & (p[:, 1] > 5.36) & (p[:, 1] < 8.26)
 
 
 def trim(P, N):

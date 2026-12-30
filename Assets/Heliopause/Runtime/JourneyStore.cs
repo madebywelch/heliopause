@@ -64,7 +64,7 @@ namespace Heliopause
                     // Loading a stale backup would let the next autosave
                     // overwrite a flight made by a newer installation.
                     NewerVersion=true;
-                    Problem="Newer game required";
+                    Problem="Update to resume this flight.";
                     return null;
                 }
                 int diskVersion=record?.Version??0;

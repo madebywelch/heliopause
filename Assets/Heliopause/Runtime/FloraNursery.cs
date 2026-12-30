@@ -49,7 +49,7 @@ namespace Heliopause
         {
             foreach(ref readonly var plant in patch.plants[..patch.count])
                 for(int lod=0;lod<3;lod++)
-                    if(!batches[plant.line*3+lod].mesh) return false;
+                    if(!batches[plant.Model*3+lod].mesh) return false;
             return true;
         }
 
