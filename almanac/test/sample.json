@@ -221,7 +221,7 @@
         {
           "id": "land-for-loading",
           "heading": "Land for loading",
-          "text": "Brake with H, level with R and lower the gear with L below 70 m/s. Hold C to land with room beside the hull. Use the outside hatch plate to load the slings. Swift leans towards a heavy case as it lifts. Your pack, stock and stores count towards the lower journey limit.",
+          "text": "Brake with H, level with R and if the gear is up, press L or D-pad up to lower it. Hold C to land with room beside the hull. Use the outside hatch plate to load the slings. Swift leans towards a heavy case as it lifts. Your pack, stock and stores count towards the lower journey limit.",
           "picture": {
             "src": "start-door.webp",
             "alt": "Swift stands in the grass with the side door open and two steps folded down."

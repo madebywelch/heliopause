@@ -59,7 +59,7 @@ namespace Heliopause
             new(Place.Helm,"ship.cruise","Cruise",Key.Z),
             new(Place.Helm,"ship.engine","Ignition",Key.I),
             new(Place.Helm,"ship.hover","Brake / release hold",Key.H),
-            new(Place.Helm,"ship.gear","Landing gear",Key.L),
+            new(Place.Helm,"ship.gear","Raise or lower gear",Key.L),
             new(Place.Helm,"ship.ramp","Stern ramp",Key.G),
             new(Place.Helm,"ship.level","Level the ship",Key.R),
             new(Place.Helm,"ship.warp","Warp",Key.J),

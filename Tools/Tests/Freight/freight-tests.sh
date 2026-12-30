@@ -11,7 +11,7 @@ timeout=${UNITY_TIMEOUT:-600}
 method=Heliopause.FreightChecks.Start
 case "${HELIOPAUSE_FREIGHT_TEST:-flight}" in
     flight) : "${HELIOPAUSE_SHIP:=Kestrel}" ;;
-    doors) ;;
+    doors|gear) ;;
     exits) method=Heliopause.ExitChecks.Start ;;
     left|ramp|vehicles)
         [[ "${HELIOPAUSE_SHIP:-Dray}" == Dray ]] || { echo "$HELIOPAUSE_FREIGHT_TEST requires Dray." >&2; exit 2; }
@@ -30,11 +30,13 @@ case "${HELIOPAUSE_FREIGHT_TEST:-flight}" in
     climb) method=Heliopause.ClimbChecks.Start ;;
     # Compares what is drawn with what stops a suit. Takes any hull the game knows.
     solid) : "${HELIOPAUSE_SHIP:=Dray}" ;;
-    *) echo "Expected HELIOPAUSE_FREIGHT_TEST=flight, doors, left, ramp, vehicles, helm, climb, walk, exits or solid." >&2; exit 2 ;;
+    *) echo "Expected HELIOPAUSE_FREIGHT_TEST=flight, gear, doors, left, ramp, vehicles, helm, climb, walk, exits or solid." >&2; exit 2 ;;
 esac
 case "${HELIOPAUSE_FREIGHT_TEST:-flight}/${HELIOPAUSE_SHIP:-}" in
     walk/Kestrel) ships=(Kestrel) ;;
     walk/*) echo "walk requires Kestrel." >&2; exit 2 ;;
+    gear/) ships=(Swift Kestrel Dray Turnstone Heron Surveyor) ;;
+    gear/Swift|gear/Heron|gear/Turnstone|gear/Surveyor) ships=("$HELIOPAUSE_SHIP") ;;
     exits/) ships=(Swift Kestrel Dray Turnstone) ;;
     */both|*/) ships=(Kestrel Dray) ;;
     */Kestrel|*/Dray|helm/Surveyor|solid/Surveyor|solid/Swift|solid/Turnstone|solid/Heron|exits/Swift|exits/Turnstone|exits/Heron|exits/Surveyor)

@@ -114,6 +114,7 @@ namespace Heliopause
                 else
                 {
                     if(move.Bed!=move.Donor || sedgeBeds.ContainsKey(move.Bed) || sedges.Count>=MaxSedges) return false;
+                    move.deficit=0;
                     int index=ShootAt(move.Bed,out var patch);
                     if(patch!=null)
                     {
@@ -197,6 +198,29 @@ namespace Heliopause
             return sedgeBeds.TryGetValue(at,out var key)?sedges[key].Rooted(game.EcologyTime):!sedges.ContainsKey(at);
         }
 
+        // One fifth of a ripe crop per unit. Ten unreturned crops pale the
+        // blades completely. Time alone never spends the root reserve.
+        internal const int PaleAt=50;
+        internal bool KnotRoots(Site bed)
+        {
+            if(!MeadowPair.Arrived || world!=0) return false;
+            SedgePoint(bed,out double e,out double n);
+            const double reach=.8;
+            for(int x=(int)Math.Floor((e-reach)/GrassSide);x<=Math.Floor((e+reach)/GrassSide);x++)
+            for(int z=(int)Math.Floor((n-reach)/GrassSide);z<=Math.Floor((n+reach)/GrassSide);z++)
+            {
+                var patch=layers[3].At(x,z);
+                if(patch.x!=x || patch.z!=z || !patch.flowers) continue;
+                foreach(ref readonly var p in patch.plants[..patch.count])
+                {
+                    if(!p.bloom || p.buried || p.harm.Dead || p.scale<=0) continue;
+                    double dx=x*(double)GrassSide+p.root.x-e,dz=z*(double)GrassSide+p.root.z-n;
+                    if(dx*dx+dz*dz<=reach*reach) return true;
+                }
+            }
+            return false;
+        }
+
         bool BiteSedge(int x,int z,int site,float remaining,float renewal,double when)
         {
             var at=(x,z,site);
@@ -204,7 +228,11 @@ namespace Heliopause
             var plug=sedges[key];
             if(!plug.Rooted(when) || when<plug.bitten || when==plug.bitten && remaining>=plug.clipped) return false;
             // One dose lasts for one recovery. A grazer takes several pulls.
-            if(plug.composted && plug.Blades(when)>=.9f) plug.composted=false;
+            if(plug.Blades(when)>=.9f)
+            {
+                plug.composted=false;
+                if(remaining<.9f) plug.deficit=Math.Min(PaleAt,plug.deficit+(KnotRoots(at)?1:5));
+            }
             plug.shoots=0;
             plug.clipped=remaining;
             plug.renewal=renewal;
@@ -347,6 +375,7 @@ namespace Heliopause
             plug.shoots=(byte)Mathf.CeilToInt(63*Mathf.InverseLerp(plug.clipped,1,crown));
             plug.bitten=now;
             plug.composted=true;
+            plug.deficit=Math.Max(0,plug.deficit-1);
             sedges[plug.Donor]=plug;
             if(local) game.CrewNotice("Spread 6 g of compost around Ribbon Sedge");
             return true;

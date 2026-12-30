@@ -201,12 +201,43 @@ namespace Heliopause
                 Advance(east,north);
                 waiting=batch.Count>0 || queue.Count>0 || readings.Count>0;
             }
+            Skylight(east,north,observer);
             Busy=waiting;
             Idle=!waiting && (world==null || world.dirty.Count==0 && world.sliding.Count==0) && GroundJudge.Idle;
             double spent=clock.Elapsed.TotalMilliseconds;
             Peak=Math.Max(Peak,spent);
             Spent+=spent;
             Frames++;
+        }
+
+        // Same tangent frame as seaUV and local.y in the ground shader.
+        static readonly int opening=Shader.PropertyToID("_TubeOpening");
+        static readonly int thickness=Shader.PropertyToID("_TubeThickness");
+        LavaTubes.Cave litTube;
+
+        void Skylight(double east,double north,Vector3 observer)
+        {
+            LavaTubes.Cave nearest=null;
+            Vector4 hole=default;
+            float best=60*60;
+            if(world!=null)
+                foreach(var cave in world.tubes)
+                {
+                    ref var t=ref cave.tube;
+                    float x=(float)(t.x-east)+t.hole.x, z=(float)Math.IEEERemainder(t.z-north,2*Math.PI*Radius)+t.hole.z;
+                    float d=(x-observer.x)*(x-observer.x)+(z-observer.z)*(z-observer.z);
+                    if(d>=best) continue;
+                    best=d;
+                    nearest=cave;
+                    hole=new Vector4(x,t.floor+t.hole.y,z,t.shaft);
+                }
+            if(nearest!=null && nearest!=litTube)
+            {
+                ref var t=ref nearest.tube;
+                Shader.SetGlobalFloat(thickness,Mathf.Max(0,IntactHeight(t.x+t.hole.x,t.z+t.hole.z)-hole.y));
+            }
+            if(nearest!=null || litTube!=null) Shader.SetGlobalVector(opening,hole);
+            litTube=nearest;
         }
 
         void Note(int phase,double before) => Phases[phase]=Math.Max(Phases[phase],clock.Elapsed.TotalMilliseconds-before);
@@ -511,6 +542,7 @@ namespace Heliopause
         public void Dispose()
         {
             Clear();
+            Shader.SetGlobalVector(opening,Vector4.zero);
             GroundLedger.Unload();
         }
     }

@@ -700,7 +700,8 @@ namespace Heliopause
             {
                 w.Write((byte)Kind.Power);
                 w.Write(site.Id);
-                w.Write((byte)((p.Dark?1:0)|(p.Docking?2:0)));
+                // Upper six bits give guests the fraction of requested heater power.
+                w.Write((byte)((p.Dark?1:0)|(p.Docking?2:0)|((int)Math.Round(p.HeaterShare*63)<<2)));
                 w.Write(sent);
                 w.Write((float)want);
                 w.Write((float)(p.Batteries.Count>0?bank/(p.Batteries.Count*HomePower.Battery):0));
@@ -727,6 +728,7 @@ namespace Heliopause
             HomeCode.Temperatures(site,r.ReadBytes(size));
             var p=site.Power;
             p.Hear(new HomePower.Flow { Sun=v[5], Wind=v[6], Ship=v[7], Air=v[8], Lights=v[9], Charging=v[10], Draining=v[11], Heat=v[12] },v[3],(flags&1)!=0,(flags&2)!=0,v[4]);
+            p.HeaterShare=(flags>>2)/63f;
             p.Level(v[1],v[2]);
             if(site.Cable.Ship!=crew.LocalPeer) return true;
             var link=Of(site);

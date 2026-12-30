@@ -285,6 +285,39 @@ namespace Heliopause
             return HomeShape.Storey(key)>0?RoomId((ushort)(key-(1<<10))):HomeAir.Outdoors;
         }
 
+        internal HomeAir.Gas Facing(in HomeFitting f) => Air.At(RoomAt(f.Position+f.Rotation*Vector3.forward*.3f));
+
+        // Also used while nobody is here to animate the doors.
+        internal void ThermalPlan()
+        {
+            Air.ResetHeat();
+            foreach(var f in Fittings.Values)
+            {
+                if(f.Kind!=HomeKind.Heater || Facing(f) is not HomeAir.Gas g) continue;
+                // Taking out a partition can put two thermostats in one room.
+                if(g.Heater!=0 && g.Heater<f.Id) continue;
+                g.Heater=f.Id;
+                g.Target=Math.Min((int)f.State,HomeAir.MaxTarget);
+            }
+            foreach(var p in Parts.Values)
+            {
+                bool door=HomeShape.Doorway(p.Kind);
+                bool open=p.Condition==PanelCondition.Torn || door && p.Is(HomePart.Open);
+                if(!open && !door && p.Kind!=HomeKind.Window) continue;
+                var a=Air.Of(Side(p.Key,0));
+                var b=Air.Of(Side(p.Key,1));
+                if(a==b) continue;
+                if(a!=null && b!=null)
+                {
+                    if(open) Air.Passages.Add((a,b));
+                    continue;
+                }
+                var room=a??b;
+                room.Loss+=open?.08:door?.001:.002;
+                room.Venting|=open;
+            }
+        }
+
         // Count air units and collect leaks in the same pass over the panels.
         internal void Machines(List<HomeAir.Door> openings=null)
         {
@@ -397,6 +430,7 @@ namespace Heliopause
             part.FoamSeconds=0;
             part.Condition=torn?PanelCondition.Torn:PanelCondition.Patched;
             site.Parts[key]=part;
+            site.ThermalPlan();
             site.Revision++;
             Changed?.Invoke(site,new HomeChange { Action=HomeAction.Set, Key=key, Kind=part.Kind });
             return true;
@@ -438,6 +472,7 @@ namespace Heliopause
             site.Air.Follow(site.Rooms,OutsideAir.Fair(site.Anchor.World,site.Anchor.Level),HomePower.Outside(site,BinarySystem.Time));
             site.Number();
             site.Machines();
+            site.ThermalPlan();
             site.Power.Follow(site);
         }
 
@@ -616,6 +651,7 @@ namespace Heliopause
             site.Revision++;
             if(edit.Site==0) Open(site,edit.Peer);
             if(edit.Action is HomeAction.Place or HomeAction.Strip or HomeAction.Section or HomeAction.Remove or HomeAction.Move or HomeAction.Bundle or HomeAction.Fold or HomeAction.Set) Settle(site);
+            if(edit.Action==HomeAction.SetState) site.ThermalPlan();
             // A shelter opens with the charge that it was folded with.
             if(edit.Action==HomeAction.Bundle)
                 foreach(var part in Kit(edit.Key,edit.Amount&3,edit.Amount>>2&3))
@@ -1148,6 +1184,7 @@ namespace Heliopause
         {
             if(!HomeShape.Fitted(spot.Kind) || spot.Yaw>23 || spot.Mount>HomeMount.Ground) return HomeRefusal.Changed;
             if(spot.Kind==HomeKind.DrayOutline && spot.Mount!=HomeMount.Ground) return HomeRefusal.Loose;
+            if(spot.Kind==HomeKind.Heater && spot.Mount!=HomeMount.Wall) return HomeRefusal.Loose;
             if(spot.Kind is HomeKind.Charger or HomeKind.Pad) return TestWork(site,spot,peer,world,null,edge);
             if(!world.Reaches(peer,site,spot.Position)) return HomeRefusal.Reach;
             if(spot.Mount==HomeMount.Ground)
@@ -1205,7 +1242,7 @@ namespace Heliopause
             var spot=edit.Spot;
             spot.Kind=edit.Kind;
             spot.OilGrams=0;
-            spot.State=edit.Kind switch { HomeKind.Lamp=>HomeFitting.On, HomeKind.Charger=>HomeFitting.OneBay, _=>(byte)0 };
+            spot.State=edit.Kind switch { HomeKind.Lamp=>HomeFitting.On, HomeKind.Heater=>26, HomeKind.Charger=>HomeFitting.OneBay, _=>(byte)0 };
             ushort id=1;
             while(site.Fittings.ContainsKey(id)) id++;
             spot.Id=id;
@@ -1347,6 +1384,7 @@ namespace Heliopause
                 !part.Is(HomePart.Open) || !part.Is(HomePart.AutoClose)) return;
             part.State=(byte)(part.State&~HomePart.Open);
             site.Parts[key]=part;
+            site.ThermalPlan();
             site.Revision++;
             Changed?.Invoke(site,new HomeChange { Action=HomeAction.SetState, Key=key, State=part.State });
         }
@@ -1355,7 +1393,8 @@ namespace Heliopause
         {
             if(edit.Fitting!=0)
             {
-                if(!site.Fittings.TryGetValue(edit.Fitting,out var fitting) || fitting.Kind!=HomeKind.Lamp || edit.State>HomeFitting.On) return HomeRefusal.Changed;
+                if(!site.Fittings.TryGetValue(edit.Fitting,out var fitting) ||
+                    !(fitting.Kind==HomeKind.Lamp && edit.State<=HomeFitting.On || fitting.Kind==HomeKind.Heater && edit.State<=HomeAir.MaxTarget)) return HomeRefusal.Changed;
                 if(!world.Reaches(edit.Peer,site,fitting.Position)) return HomeRefusal.Reach;
                 fitting.State=change.State=edit.State;
                 site.Fittings[edit.Fitting]=fitting;

@@ -147,7 +147,7 @@ const flight: { name: string; keys: string[]; does: string; sign: string; draw: 
   {
     name: "Land",
     keys: ["L", "C"],
-    does: "Lower the legs with L if needed. Tap C to descend. You keep sinking, so brake early with X and tap C again.",
+    does: "If GEAR UP shows, press L. Tap C to descend. You keep sinking, so brake early with X or H and tap C again.",
     sign: "The legs take the weight. You have landed.",
     draw: (
       <>
@@ -199,12 +199,9 @@ function Flight() {
         ))}
       </ol>
       <p className="mt-6">
-        {limits && (
-          <>
-            The legs start down. They can fold up at {limits.legs} m/s. Check them before you land.{" "}
-          </>
-        )}
-        If the ship leans or tumbles, <Key>R</Key> levels it.
+        You start with the legs down. <Key>L</Key> or D-pad up raises or lowers them. Fold them
+        before flying fast in air. Wind can tear them off. With the legs up, the hull takes the
+        landing. If the ship leans or tumbles, <Key>R</Key> levels it.
       </p>
     </section>
   );

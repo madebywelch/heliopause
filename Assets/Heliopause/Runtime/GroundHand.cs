@@ -1027,7 +1027,8 @@ namespace Heliopause
             Shader.SetGlobalVector(MarkUp,new Vector4(above.x,above.y,above.z,passage?1:Levels?2:0));
         }
 
-        float dark, asking;
+        float dark, asking, adapted;
+        bool inTube;
         Light bounce;
 
         // The lamp on the tool comes on by itself where the sky no longer reaches,
@@ -1041,10 +1042,21 @@ namespace Heliopause
                 var p=Planet(game.eyes.transform.position);
                 bool cave=afoot && (GroundLedger.Cover(p.x,(float)p.y,p.z)>.8f ||
                     LifeLake.InBell(p.x,(float)p.y,p.z,out var field) && p.y<field.pit.low+RimePit.Roof);
-                bool night=free && Shader.GetGlobalVector("_MainLightPosition").y<.02f;
+                inTube=false;
+                if(afoot && GroundLedger.Current is { } world)
+                    foreach(var passage in world.tubes)
+                    {
+                        ref var tube=ref passage.tube;
+                        if(tube.Smooth(tube.Local(p.x,(float)p.y,p.z))>=0) continue;
+                        inTube=true;
+                        break;
+                    }
+                bool night=(free || inTube) && Shader.GetGlobalVector("_MainLightPosition").y<.02f;
                 dark=cave || night?1:0;
             }
             rest=Mathf.MoveTowards(rest,afoot?dark:0,Time.deltaTime*3);
+            bool adapting=afoot && inTube && dark>0;
+            adapted=Mathf.MoveTowards(adapted,adapting?1:0,Time.deltaTime*(adapting?.35f:2));
             if(!spot)
             {
                 if(rest<=0) return;
@@ -1069,8 +1081,8 @@ namespace Heliopause
             spot.transform.SetPositionAndRotation(nozzle?nozzle.position+eye.forward*.05f+eye.up*.05f:eye.TransformPoint(.16f,.12f,.1f),eye.rotation);
             // Close to a wall it dims, or the wall would burn out.
             float near=free && aimed?Mathf.Clamp01((distance-.7f)/2.6f):1;
-            spot.intensity=Mathf.Lerp(spot.intensity,30*rest*Mathf.Lerp(.08f,1,near*near),1-Mathf.Exp(-9*Time.deltaTime));
-            bounce.intensity=.9f*rest;
+            spot.intensity=Mathf.Lerp(spot.intensity,(30+90*adapted*near)*rest*Mathf.Lerp(.08f,1,near*near),1-Mathf.Exp(-9*Time.deltaTime));
+            bounce.intensity=(.9f+2*adapted)*rest;
         }
     }
 }

@@ -103,6 +103,12 @@ namespace Heliopause
             Refresh();
         }
 
+        internal void Restore(bool down)
+        {
+            folded=down ? 0 : 1;
+            Refresh();
+        }
+
         public void Refresh() => settled = false;
 
         sealed class Leg

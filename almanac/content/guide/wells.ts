@@ -29,7 +29,7 @@ export default {
     },
     {
       heading: "Line up the drill",
-      body: "Read the sideways and forward distances from the drill. If the centre is left and aft, slide left and reverse. When ON TARGET appears, lower the gear and land. If the slope is too steep, move to flatter ground within the radius or level a pad.",
+      body: "Read the sideways and forward distances from the drill. If the centre is left and aft, slide left and reverse. When ON TARGET appears, press L if the gear is up, then land. If the slope is too steep, move to flatter ground within the radius or level a pad.",
       picture: {
         src: "/drill-room.webp",
         alt: "The drill passes through the floor of Turnstone’s drill room.",

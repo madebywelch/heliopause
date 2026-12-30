@@ -4,6 +4,31 @@
 // The ground below the surface, as Strata.cs defines it. Bodies of ore in a cut
 // wall come from Outcrop.hlsl, at the place that they occupy in the planet.
 float _Placer;
+float4 _TubeOpening;
+float _TubeThickness;
+
+// Ray from the hall through both ends of the broken roof. Match LavaTube.Shaft.
+float ThroughRoof(float3 q, float3 ray)
+{
+    float2 slope = ray.xz/max(.04,ray.y);
+    float2 lower = q.xz-q.y*slope;
+    float2 upper = lower+_TubeThickness*slope;
+    float edge = max(length(lower*float2(1,.86)),length(upper*float2(1,.86)));
+    return smoothstep(.04,.18,ray.y)*(1-smoothstep(_TubeOpening.w-.35,_TubeOpening.w+.15,edge));
+}
+
+// Integrate the lit part of the sight line in the damp air below the vault.
+float TubeLight(float3 q, float3 view, float dist, float3 sun)
+{
+    float span = min(16,dist);
+    float sum = 0;
+    [unroll] for (int j=0;j<8;j++)
+    {
+        float3 sampleAt = q+view*(dist-span*((j+.5)/8));
+        sum += ThroughRoof(sampleAt,sun)*smoothstep(0,.5,-sampleAt.y)*smoothstep(-7,-5,sampleAt.y);
+    }
+    return sum*span/8;
+}
 
 struct CutGround
 {

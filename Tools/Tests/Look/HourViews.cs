@@ -28,6 +28,82 @@ namespace Heliopause
                 (float)(Math.Asin(size/range)*180/Math.PI));
         }
 
+        [LookView("cellarer-tray")]
+        static IEnumerator CellarerTray(Vector3 spot,Vector3 light)
+        {
+            Helmet(false);
+            game.enabled=false;
+            Set("InOrbit",false);
+            OceanWorld.World=OceanWorld.Ochre;
+            var towns=new System.Collections.Generic.List<LifeTown>();
+            while(!LifeTown.Around(-1170155,2025325,80,towns)) yield return Frames(1);
+            var town=towns[0];
+            var day=WorldClimate.DayAt(OceanWorld.World,town.East/OceanWorld.Radius,town.North/OceanWorld.Radius,town.Height,0);
+            double time=day.Sunrise+5*3600;
+            BinarySystem.Reset(time);
+            game.Local.ManualEntry((town.East+62)/OceanWorld.Radius,town.North/OceanWorld.Radius,town.Height+2,Vector3.zero);
+            game.weather.DebugPanel.Set(game,WeatherPreset.Clear);
+            Set("Sun",SolarSystem.Observe(game));
+            IEnumerator Settle()
+            {
+                for(int i=0;i<100 || UnityEditor.ShaderUtil.anythingCompiling;i++)
+                {
+                    game.weather.Simulate(game,1f/60);
+                    game.Fauna.Cellars(1f/60);
+                    yield return Frames(1);
+                }
+            }
+            yield return Settle();
+            int door=0;
+            for(;door<town.Mouths.Length;door+=2)
+            {
+                var m=town.Mouths[door];
+                var loose=ColonyField.TrayOffset(town,door,true);
+                var field=game.Fauna.Colonies;
+                if(field.TrayTarget(m.East,m.North,out _,out _,out var set,out _) && set==KeeperTray.Action.Set &&
+                    field.TrayTarget(m.East+loose.x,m.North+loose.y,out _,out _,out var gather,out _) &&
+                    gather==KeeperTray.Action.Gather) break;
+            }
+            if(door>=town.Mouths.Length) throw new InvalidOperationException("No clear mouth");
+            var mouth=town.Mouths[door];
+            var pan=ColonyField.TrayOffset(town,door,false);
+            var outwards=new Vector2(-pan.y,pan.x).normalized;
+            var aim=pan*.51f+outwards*.085f;
+            var from=aim+outwards*.79f+pan*.5f;
+            Vector3 At(Vector2 offset,float height)
+            {
+                double x=mouth.East+offset.x,z=mouth.North+offset.y;
+                if(!Bare(x,z,out float y)) throw new InvalidOperationException("Missing ground");
+                return Place(x,z,y+height);
+            }
+            var eye=At(from,.34f);
+            game.eyes.fieldOfView=33;
+            game.eyes.transform.SetPositionAndRotation(eye,Quaternion.LookRotation(At(aim,.046f)-eye,Quaternion.Inverse(game.Rotation)*Vector3.up));
+            var pack=game.Pack.Store;
+            pack.Add(Inventory.Tool.Aluminium);
+            void Use(KeeperTray.Action action,bool expected=true)
+            {
+                if(game.UseTray(town,door,action)!=expected) throw new InvalidOperationException(action.ToString());
+            }
+            Use(KeeperTray.Action.Gather);
+            Use(KeeperTray.Action.Gather,false);
+            Use(KeeperTray.Action.Set);
+            Use(KeeperTray.Action.Set,false);
+            for(int i=0;i<KeeperTray.Full;i++) Use(KeeperTray.Action.Fill);
+            Use(KeeperTray.Action.Fill,false);
+            var saved=JsonUtility.ToJson(new JourneyRecord {Trays=game.SaveTrays()});
+            game.RestoreTrays(JsonUtility.FromJson<JourneyRecord>(saved).Trays);
+            if(game.Trays[town.Seed].count!=KeeperTray.Full) throw new InvalidOperationException("Lost skins");
+            yield return Settle();
+            Save("cellarer-tray");
+            Use(KeeperTray.Action.Recover);
+            Use(KeeperTray.Action.Recover,false);
+            var noon=day.Sunrise+day.Length/4;
+            System.IO.File.WriteAllText(System.IO.Path.Combine(Folder,"cellarer-tray.txt"),
+                $"Mouth {door}, gathered, set, filled, reloaded, recovered. Noon {town.Sand(noon):F1} C{town.Opening(noon)}");
+            game.enabled=true;
+        }
+
         [LookView("cellarer-town")]
         static IEnumerator CellarerTown(Vector3 spot,Vector3 light)
         {

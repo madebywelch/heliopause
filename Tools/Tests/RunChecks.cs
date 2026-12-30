@@ -7357,17 +7357,17 @@ namespace Heliopause
             Press();
             yield return new WaitForSeconds(.4f);
 
-            Check(e.GearDown && !e.GearTooFast,"the legs stay deployed through low-speed manoeuvres");
+            Check(e.GearDown,"the legs stay deployed through low-speed manoeuvres");
             e.SetLimiter(1);
             Press(Key.Space);
-            yield return Cruise("automatic gear retraction",()=>!e.GearDown,35);
-            Check(e.Local.Clearance>5 && e.PilotSpeed>=Expedition.GearStowSpeed && e.damage.LegsIntact==4,
-                $"all four supports retract automatically at {e.PilotSpeed:F1} m/s, clearance {e.Local.Clearance:F1} m");
-            Press(Key.Space,Key.L);
-            yield return null;
+            yield return Cruise("climb with legs down",()=>e.PilotSpeed>=100,35);
+            Check(e.GearDown && e.damage.LegsIntact==4,"the legs stay down at 100 m/s");
+            yield return Tap(Key.L);
+            Check(!e.GearDown,"L folds the legs at speed");
+            yield return Tap(Key.L);
+            Check(e.GearDown,"L extends the legs at speed");
+            yield return Tap(Key.L);
             Press(Key.Space);
-            Check(e.GearTooFast && !e.GearDown,
-                $"L cannot extend the landing gear above {Expedition.GearDeploySpeed} m/s");
             yield return Cruise("high-altitude chart",()=>e.Altitude>30000,90);
             yield return new WaitForSeconds(.25f);
             Check(e.avionics.ChartRange>10000 && float.IsFinite(e.avionics.ChartRange),
@@ -7760,7 +7760,7 @@ namespace Heliopause
                 yield return Cruise("hold for gear",()=>e.PilotSpeed<1,5,1);
             }
             yield return Dive(expectScore:true);
-            Check(!e.GearDown && !e.GearTooFast && !e.GearBlocked,"slowing over the landing site unlocks manual deployment");
+            Check(!e.GearDown && !e.GearBlocked,"the legs stay folded on approach");
             yield return Tap(Key.L);
             yield return new WaitForSeconds(1.6f);
             Press(Key.C);

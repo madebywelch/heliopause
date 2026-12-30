@@ -69,8 +69,8 @@ namespace Heliopause
         // In the water, still bobbing after a splash included.
         public bool Waterborne => Local.Waterborne && !InOrbit;
         public float Altitude => InOrbit ? (float)Path.Altitude : Mathf.Max(0,Local.Position.y);
-        // Among orbiting rocks the ground is no reference. Speed, gear limits
-        // and the flight display then count from the rocks.
+        // Among orbiting rocks the ground is no reference. Speed and
+        // the flight display then count from the rocks.
         public Vector3 PilotVelocity => InOrbit ? Path.LocalVelocity-(Debris.Traffic??Vector3.zero) : Local.Velocity;
         public float VerticalSpeed => PilotVelocity.y;
         public float PilotSpeed => PilotVelocity.magnitude;
@@ -78,23 +78,30 @@ namespace Heliopause
         public float PowerPercent => Power.Percent;
         public float PowerDraw => Power.Draw;
         public bool GearDown {get;private set;}=true;
-        // Use a lower limit for a new deployment so a small speed change
-        // near the automatic stow point cannot immediately reverse the motors.
-        public const float GearStowSpeed=90, GearDeploySpeed=70;
-        public bool GearTooFast => PilotSpeed>GearDeploySpeed;
-        // A manual fold allows a belly landing until the next fast flight.
-        // On Dray a manual deployment also holds, until the pilot folds it.
-        bool gearKept, gearLoadWarned;
-        internal bool GearHeldDown => GearDown && gearKept && Hull==ShipType.Dray;
-        void LowerGear()
+        const string GearStrain="Airflow can tear off the legs. Slow down or press L to retract them.";
+        const string GearUp="Gear up. Press L to lower the legs.";
+        bool gearLoadWarned, gearApproachWarned;
+        internal bool GearApproach => !GearDown && !GearBlocked && !InOrbit && Hovering && !WaterSite &&
+            !Local.Lifting && !Local.HullRest && !Local.Tumbling && Local.Clearance<40 && VerticalSpeed<0;
+
+        void GearWarnings()
         {
-            if(!GearDown && (InOrbit || PilotSpeed>=GearStowSpeed)) gearKept=false;
-            if(GearDown || gearKept || GearBlocked || GearTooFast || InOrbit || !Hovering || WaterSite || Local.Tumbling ||
-                Local.Clearance is <3 or >40 || Local.Lifting || VerticalSpeed>-1) return;
-            GearDown=true;
-            Notify("Landing gear coming down",3);
-            SwitchSound(true);
+            if(!gearLoadWarned && GearDown && damage.GearLoad>=Avionics.GearCaution)
+            {
+                gearLoadWarned=true;
+                Notify(GearStrain);
+            }
+
+            // Braking to a hover or crossing a ridge is still the same approach.
+            if(InOrbit || !Hovering || Local.Clearance>60) gearApproachWarned=false;
+            if(!gearApproachWarned && GearApproach)
+            {
+                gearApproachWarned=true;
+                sounds.GearWarning();
+                Notify(GearUp);
+            }
         }
+
         // Only a ship without a single whole leg has nothing to move.
         public bool GearBlocked => damage.LegsIntact==0;
         // The legs run out under the lying ship, or fold and let her down.
@@ -210,7 +217,7 @@ namespace Heliopause
         SuitSkin suitSkin, pilotSkin;
         Vector3 windowSeat;
         float WindowYaw => Model ? KestrelLounge.Yaw(windowSeat) : 90;
-        enum Use { None, Return, Earth, ClimbOut, ClimbIn, Freight, Stern, Hatch, Desk, Chair, Berth, Rise, Isolator, BayDoor, CargoDoor, ReactorPower, ReactorBoost, Cell, Vehicle, Home, Crane, Printer, Foam, Closet, Roof, Sedge, Dung, Tripod, Parked }
+        enum Use { None, Return, Earth, ClimbOut, ClimbIn, Freight, Stern, Hatch, Desk, Chair, Berth, Rise, Isolator, BayDoor, CargoDoor, ReactorPower, ReactorBoost, Cell, Vehicle, Home, Crane, Printer, Foam, Closet, Roof, Sedge, Dung, Tripod, Parked, Tray }
         Use focus;
         RaycastHit engineeringHit;
 
@@ -1080,6 +1087,7 @@ namespace Heliopause
                     focus=Use.Tripod;
                     Prompt=drill;
                 }
+                else if(hit && AimTray(surface)) focus=Use.Tray;
                 else if(hit && AimDung(surface)) focus=Use.Dung;
                 else if(hit && AimSedge(surface)) focus=Use.Sedge;
                 else if(Model && contact && surface.collider.name=="Settee" && !Outside && !steps.Overturned &&
@@ -1142,6 +1150,7 @@ namespace Heliopause
                 case Use.Freight: HandleFreight(); break;
                 case Use.Cell: HandleCell(); break;
                 case Use.Tripod: Cutter.UseDrill(); break;
+                case Use.Tray: HandleTray(); break;
                 case Use.Dung: HandleDung(); break;
                 case Use.Sedge: HandleSedge(); break;
                 case Use.Crane: TakeCrane(); break;
@@ -1409,14 +1418,9 @@ namespace Heliopause
                     Deny("NO LEG LEFT TO MOVE");
                     return;
                 }
-                if(!GearDown && GearTooFast)
-                {
-                    Deny($"SLOW TO {GearDeploySpeed:0} M/S TO DEPLOY");
-                    return;
-                }
                 WarnFrameOut();
+                if(notice is GearUp or GearStrain) until=0;
                 GearDown=!GearDown;
-                gearKept=!GearDown || Hull==ShipType.Dray;
                 gearLoadWarned=false;
                 Jacking=!InOrbit && !Afloat && Local.Clearance<1.8f && !Local.Offshore;
                 return;
@@ -1494,7 +1498,6 @@ namespace Heliopause
             {
                 if(Route.Begin(Path,Rotation))
                 {
-                    if(!GearHeldDown) GearDown=false;
                     StopTurn(Rotation);
                     sounds.Warp(true);
                     WarnOpen();
@@ -1779,24 +1782,7 @@ namespace Heliopause
             var relative=InOrbit?Vector3.zero:Quaternion.Inverse(Rotation)*(Local.Velocity-weather.Airflow.Wind);
             damage.AirLoad(InOrbit?0:Squall.DensityAt(Altitude),relative,dt);
             Strain(dt);
-            LowerGear();
-            // The struts still carry air loads until physically folded. Leave
-            // them extended while supporting a crash, even on a fast slide.
-            if(GearHeldDown)
-            {
-                if(!gearLoadWarned && damage.GearLoad>=Avionics.GearCaution)
-                {
-                    gearLoadWarned=true;
-                    Notify("Airflow can tear off the legs. Slow down or retract them.");
-                }
-            }
-            else if(GearDown && damage.Integrity>0 && damage.LegsIntact>0 &&
-               (InOrbit || Hovering && !Local.Tumbling && !Local.HullRest && Local.Clearance>5) &&
-               (PilotSpeed>=GearStowSpeed || damage.GearLoad>=Avionics.GearCaution))
-            {
-                GearDown=false;
-                Notify("Landing gear retracting",2);
-            }
+            GearWarnings();
             warned&=Route.Assisting;
             if(InOrbit) Route.Observe(Path,Attitude,Warp);
             else if(Altitude>2400) Route.Track(Latitude,SurfaceAngle,Altitude);

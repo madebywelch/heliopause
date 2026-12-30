@@ -46,9 +46,9 @@ export default {
   },
   sections: [
     {
-      // Runtime/Expedition.cs (Flight, GearDeploySpeed), ProximityFlight.cs, VesselAudio.cs.
+      // Runtime/Expedition.cs (Flight, GearWarnings), ProximityFlight.cs, VesselAudio.cs.
       heading: "Coast, brake and land",
-      body: "Hold W to fly forward. Let go and you coast. Over flat ground, press X or H to brake and hold position. Press R to level out. At 70 m/s or less, press L if the gear is up. Listen for a soft clunk as the legs lock. Tap C to descend. You keep sinking when you let go, so brake early and tap C again for the last few metres. On a controller, use L2 to descend and Circle to brake.",
+      body: "Hold W to fly forward. Let go and you coast. Over flat ground, press X or H to brake and hold position. Press R to level out. If the gear is up, press L or D-pad up to lower it. Listen for a soft clunk as the legs lock. Tap C to descend. You keep sinking when you let go, so brake early and tap C again for the last few metres. On a controller, use L2 to descend and Circle to brake.",
       picture: {
         src: "/swift-frame.webp",
         alt: "Swift rests on its landing legs beside a stand of trees.",

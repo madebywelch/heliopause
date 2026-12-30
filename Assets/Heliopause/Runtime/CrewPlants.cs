@@ -19,6 +19,10 @@ namespace Heliopause
             // while carried so a departing guest can put the plug back.
             internal int bedX,bedZ,bedSite,carrier,line;
             internal bool suitable,composted;
+            // The 22 by 22 bed lattice fits below bit 10. Shipped beds
+            // have zero deficit in the upper six bits of the bed site.
+            const int BedBits=10;
+            internal int deficit;
             internal float size;
             // Six spare bits in the soil byte keep saves and crew records at 60 bytes.
             // Round up so spreading never shortens shoots. Old records have zero extra growth.
@@ -68,7 +72,7 @@ namespace Heliopause
                 if(!(time is >=0 and <=1e10) || (uint)kind>Sedge || kind==Cushion && planet!=2) return false;
                 double spacing=SpacingFor(kind);
                 if(!Place.Valid(planet,x*spacing,z*spacing,12000)) return false;
-                if(kind==Sedge) return (!composted || suitable && carrier==-2) && planet==0 && (uint)site<GrassRows*GrassRows && (uint)bedSite<GrassRows*GrassRows &&
+                if(kind==Sedge) return (uint)deficit<=PaleAt && (!composted || suitable && carrier==-2) && planet==0 && (uint)site<GrassRows*GrassRows && (uint)bedSite<GrassRows*GrassRows &&
                     Place.Valid(0,bedX*spacing,bedZ*spacing,12000) && carrier>=-2 &&
                     line>=3*LinesPerSpecies && line<4*LinesPerSpecies && size is >0 and <=6 &&
                     clipped is >=Stubble and <=1 && renewal is >=0 and <=1.5f && bitten is >=0 and <=1e10;
@@ -122,7 +126,7 @@ namespace Heliopause
                     writer.Write(renewal);
                     if(kind==Sedge)
                     {
-                        writer.Write(bedX); writer.Write(bedZ); writer.Write((ushort)bedSite);
+                        writer.Write(bedX); writer.Write(bedZ); writer.Write((ushort)(bedSite | (deficit<<BedBits)));
                         writer.Write(carrier); writer.Write((byte)line); writer.Write(size);
                         // The original suitability byte was always zero or one.
                         writer.Write(bitten);
@@ -155,7 +159,10 @@ namespace Heliopause
                     c.renewal=r.ReadSingle();
                     if(c.kind==Sedge)
                     {
-                        c.bedX=r.ReadInt32(); c.bedZ=r.ReadInt32(); c.bedSite=r.ReadUInt16();
+                        c.bedX=r.ReadInt32(); c.bedZ=r.ReadInt32();
+                        int packed=r.ReadUInt16();
+                        c.bedSite=packed&((1<<BedBits)-1);
+                        c.deficit=packed>>BedBits;
                         c.carrier=r.ReadInt32(); c.line=r.ReadByte(); c.size=r.ReadSingle();
                         c.bitten=r.ReadDouble();
                         byte soil=r.ReadByte();
@@ -229,9 +236,9 @@ namespace Heliopause
             {
                 if(field.Spread(move,true,out var fed)) outgoing.Add(fed);
             }
-            else if(field.Cut(move,out var cut))
+            else if(field.Cut(move,out _))
             {
-                outgoing.Add(cut);
+                outgoing.Add(field.sedges[move.Donor]);
                 Gather();
             }
         }
@@ -279,6 +286,13 @@ namespace Heliopause
             }
             replay=null;
         }
+
+        // A guest simulating the herd sends a bite. Only the host publishes
+        // the resulting reserve, even to guests outside the meadow.
+        Change Authoritative(Change change) =>
+            change.planet==0 && change.kind==3 &&
+            field.sedgeBeds.TryGetValue((change.x,change.z,change.site),out var donor)
+                ? field.sedges[donor] : change;
 
         void SendChanges(List<Change> entries,int target)
         {
@@ -367,8 +381,8 @@ namespace Heliopause
                     else Send(new byte[]{1},source);
                     return Verdict.Applied;
                 }
-                if(!reachable || !field.Cut(move,out var cut)) return Verdict.Ignored;
-                outgoing.Add(cut);
+                if(!reachable || !field.Cut(move,out _)) return Verdict.Ignored;
+                outgoing.Add(field.sedges[move.Donor]);
                 Send(new byte[]{0},source);
                 return Verdict.Applied;
             }
@@ -426,7 +440,7 @@ namespace Heliopause
                     if(!field.ApplyStrip(ref change)) continue;
                 }
                 else if(!field.ApplyBrowse(change,now)) continue;
-                if(crew.IsHost) outgoing.Add(change);
+                if(crew.IsHost) outgoing.Add(Authoritative(change));
             }
             return Verdict.Applied;
         }
@@ -493,6 +507,13 @@ namespace Heliopause
                 ref var p=ref plots[i];
                 if(p.clipped<=0 || (!replay && !p.changed)) continue;
                 if(!replay) p.changed=false;
+                // Only the host knows which neighbouring roots were loaded at the bite.
+                // Joining guests already received every planted bed in the snapshot.
+                if(p.planet==0 && Planted(in p.root,out var plug) && (game.Crew?.Active!=true || game.Crew.IsHost))
+                {
+                    if(!replay) entries.Add(plug);
+                    continue;
+                }
                 if(Regrow(p.root.kind,p.clipped,p.renewal,game.EcologyTime-p.clippedAt,p.planet)>=1) continue;
                 entries.Add(new CrewPlants.Change {planet=p.planet,seed=p.terrain,
                     x=p.root.x,z=p.root.z,kind=p.root.kind==1?CrewPlants.Change.Cushion:p.root.kind,site=p.root.site,time=p.clippedAt,

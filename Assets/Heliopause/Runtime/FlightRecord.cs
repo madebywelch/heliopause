@@ -25,7 +25,7 @@ namespace Heliopause
         public ProximityFlight.SkidRecord Skid;
         internal readonly bool Sliding => Lies==Rest.Flying && Course.Way==VesselCourse.Motion.Moored && Skid.Valid;
 
-        public bool Engine, Holding, Cruising, Cut, Gear, GearKept;
+        public bool Engine, Holding, Cruising, Cut, Gear;
         public float Spool, Limit, Pace;
         // The chosen world, or -1.
         public int Bound;
@@ -207,7 +207,7 @@ namespace Heliopause
             var flight=new FlightRecord
             {
                 Present=true, Left=FlightRecord.Now, Course=VesselCourse.Capture(this),
-                Engine=EngineOn, Holding=Holding, Cruising=Cruising, Cut=ThrustCut, Gear=GearDown, GearKept=gearKept,
+                Engine=EngineOn, Holding=Holding, Cruising=Cruising, Cut=ThrustCut, Gear=GearDown,
                 Spool=EngineSpool, Limit=Limiter, Pace=cruiseSpeed, Bound=Route.Selected,
                 Locked=doorsLocked, Hatch=open, Closers=Closers, Stern=RampRequested, Treads=spaceSteps, Slide=slide,
                 Ramp=CargoRamp?.Progress??0, Slope=CargoRamp?.SlopeDegrees??0, Pilot=CapturePilot(), Cabin=CaptureCabin(),
@@ -346,8 +346,8 @@ namespace Heliopause
         void Reopen(in FlightRecord flight)
         {
             GearDown=flight.Gear;
-            gearKept=flight.GearKept && (!GearDown || Hull==ShipType.Dray);
-            gearLoadWarned=false;
+            damage.skin.GetComponent<LandingGear>().Restore(GearDown);
+            gearLoadWarned=gearApproachWarned=false;
             doorsLocked=flight.Locked;
             Closers=flight.Closers&(1<<Doors)-1;
             open=flight.Hatch;

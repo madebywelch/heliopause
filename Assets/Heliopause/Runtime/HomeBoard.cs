@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using UnityEngine;
 using static UnityEngine.Mathf;
 
@@ -32,20 +33,110 @@ namespace Heliopause
             Font.textureRebuilt+=Rebuilt;
         }
 
-        void Rebuilt(Font font) { if(font==type) shown=null; }
+        void Rebuilt(Font font)
+        {
+            if(font!=type) return;
+            shown=null;
+            // The atlas moved. Every mesh using the old glyph positions is stale.
+            foreach(var dial in heaters) dial.Stale=true;
+        }
 
         public void Dispose()
         {
             Font.textureRebuilt-=Rebuilt;
             StopTyping();
+            foreach(var dial in heaters)
+            {
+                dial.Face.Dispose();
+                if(dial.Face.Mount) UnityEngine.Object.Destroy(dial.Face.Mount.gameObject);
+            }
             face?.Dispose();
             if(face!=null && face.Mount) UnityEngine.Object.Destroy(face.Mount.gameObject);
             UnityEngine.Object.Destroy(ink);
         }
 
+        sealed class Dial
+        {
+            internal Panel Face;
+            internal HomeAir.Gas Room;
+            internal double Last;
+            internal float Next;
+            internal bool Stale;
+            internal string Trend;
+        }
+        readonly List<Dial> heaters=new();
+
+        void Thermometers()
+        {
+            int used=0;
+            foreach(var v in game.Home.Near)
+            {
+                if(!v.Awake || v.Distance>70) break;
+                foreach(var f in v.Site.Fittings.Values)
+                {
+                    if(f.Kind!=HomeKind.Heater) continue;
+                    var at=v.Root.TransformPoint(f.Position);
+                    if((at-game.eyes.transform.position).sqrMagnitude>14*14) continue;
+                    if(used==heaters.Count)
+                    {
+                        var mount=new GameObject("Wall heater").transform;
+                        mount.SetParent(game.weather.transform.parent,false);
+                        heaters.Add(new Dial { Face=new Panel(mount,type,ink) });
+                    }
+                    var dial=heaters[used++];
+                    var panel=dial.Face;
+                    var turn=v.Root.rotation*f.Rotation;
+                    panel.Mount.SetPositionAndRotation(at+turn*new Vector3(0,0,.0315f),turn*Quaternion.Euler(0,180,0));
+                    if(!panel.Mount.gameObject.activeSelf) panel.Mount.gameObject.SetActive(true);
+                    var room=v.Site.Facing(f);
+                    if(dial.Room!=room || Time.unscaledTime>=dial.Next || dial.Trend==null)
+                    {
+                        double delta=room!=null && dial.Room==room?room.Celsius-dial.Last:0;
+                        dial.Trend=delta>.01?"Rising":delta<-.01?"Falling":"Steady";
+                        dial.Room=room;
+                        dial.Last=room?.Celsius??0;
+                        dial.Next=Time.unscaledTime+.5f;
+                    }
+                    else if(!dial.Stale) continue;
+                    type.RequestCharactersInTexture("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789 °.-/",64);
+                    ink.mainTexture=type.material.mainTexture;
+                    string Temp(double c) => game.Settings.Heat((float)c*1.8f+32);
+                    dial.Stale=false;
+                    var power=v.Site.Power;
+                    string state=room==null?"Close the room":room.Heater!=f.Id?"Second heater idle":
+                        room.Target==0?"Off":power.HeaterShare<.01f?"No power":power.HeaterShare<.99f?"Low power":
+                        room.Venting?"Door or breach open":dial.Trend;
+                    bool warn=power.HeaterShare<.99f || room==null || room.Venting;
+                    panel.Text(-160,76,"WALL HEATER",17,Warn);
+                    panel.Text(86,76,state,16,warn?Bad:Pale,true,148);
+                    panel.Bar(-160,61,320,2,Warn);
+                    if(room!=null)
+                    {
+                        panel.Text(-160,-12,Temp(room.Celsius),68,Pale,false,186);
+                        panel.Text(98,24,"TARGET",14,Soft,true);
+                        panel.Text(98,-12,room.Target==0?"Off":Temp(room.Target),31,Warn,true,112);
+                        panel.Bar(-160,-35,320,1,Rule);
+                        if(room.Heater==f.Id && room.Target>0)
+                        {
+                            var spot=HomePower.Spot(v.Site);
+                            var day=WorldClimate.DayAt(spot.World,spot.Latitude,spot.Longitude,spot.Height,BinarySystem.Time);
+                            double kw=room.Demand(day.Now,0)*power.HeaterShare;
+                            panel.Text(-160,-78,KW(kw)+" kW",23,Warn);
+                            panel.Text(64,-78,$"Night est. {room.Night(day):0.0} kWh",18,Pale,true,188);
+                        }
+                        else panel.Text(-160,-78,dial.Trend,21,Soft);
+                    }
+                    panel.Present();
+                }
+            }
+            for(int i=used;i<heaters.Count;i++)
+                if(heaters[i].Face.Mount.gameObject.activeSelf) heaters[i].Face.Mount.gameObject.SetActive(false);
+        }
+
         // One panel stands in every home, so one face serves the nearest.
         internal void Draw()
         {
+            Thermometers();
             HomeField.View near=null;
             HomeFitting plate=default;
             foreach(var v in game.Home.Near)
@@ -383,6 +474,8 @@ namespace Heliopause
                 {
                     HomeKind.Charger when thing.Solo && view.Site.Crews.TryGetValue(fitting,out var builders) && builders.Pad==0=>
                         $"E   Add second robot and dock    {HomeCost.Of(thing).Words}    {Home.About(view,thing)}",
+                    HomeKind.Heater when view.Site.Facing(thing) is HomeAir.Gas g && g.Heater!=thing.Id=>"Second heater idle. Use the first heater",
+                    HomeKind.Heater=>"E   Warmer     F   Cooler     "+(thing.State==0?"Off":Settings.Heat(thing.State*1.8f+32)),
                     HomeKind.Lamp=>(thing.State&HomeFitting.On)!=0?"E   Switch off":"E   Switch on",
                     HomeKind.OilTank=>OilPrompt(view,thing),
                     HomeKind.Compost=>"E   Compost bin     "+HomeCompost.Status(view.Site,thing),
@@ -544,10 +637,10 @@ namespace Heliopause
 
         internal void NameHome()
         {
-            if(homeView!=null && homeView.Site.Fittings.TryGetValue(homeFitting,out var tank) && tank.Kind==HomeKind.OilTank)
+            if(homeView!=null && homeView.Site.Fittings.TryGetValue(homeFitting,out var fitting))
             {
-                TransferOil(tank,true);
-                return;
+                if(fitting.Kind==HomeKind.Heater) { HandleHome(cooler:true); return; }
+                if(fitting.Kind==HomeKind.OilTank) { TransferOil(fitting,true); return; }
             }
             if(homeView!=null && homeView.Site.Ships.TryGetValue(homeFitting,out var order))
             {
@@ -593,7 +686,7 @@ namespace Heliopause
             if(no!=HomeRefusal.None) Notify(HomeLedger.Explain(no),1.8f);
         }
 
-        void HandleHome(byte doorFlag=HomePart.Open)
+        void HandleHome(byte doorFlag=HomePart.Open,bool cooler=false)
         {
             if(homeView==null) return;
             if(tipped) { Home.Right(homeView,robot.charger,robot.robot); return; }
@@ -620,7 +713,13 @@ namespace Heliopause
                     if(Pack.LockerSite!=null) Home.Lockers(true,homeView.Root.TransformPoint(thing.Position+Vector3.up));
                     return;
                 }
-                if(thing.Solo) (edit.Action,edit.Kind)=(HomeAction.Expand,HomeKind.Charger);
+                if(thing.Kind==HomeKind.Heater)
+                {
+                    if(site.Facing(thing) is HomeAir.Gas g && g.Heater!=thing.Id) return;
+                    edit.State=(byte)Math.Clamp(thing.State+(cooler?-1:1),0,HomeAir.MaxTarget);
+                    if(edit.State==thing.State) return;
+                }
+                else if(thing.Solo) (edit.Action,edit.Kind)=(HomeAction.Expand,HomeKind.Charger);
                 else edit.State=(byte)(thing.State^HomeFitting.On);
             }
             else if(site.Parts.TryGetValue(homeKey,out var part))

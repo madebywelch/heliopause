@@ -506,6 +506,7 @@ namespace Heliopause
         {
             yield return CheckLaunchInterlock();
             yield return FlightViews();
+            if(game.GearDown) yield return Tap(Key.L);
             yield return ReachOrbit(destination);
             yield return MapInOrbit();
             yield return Tap(Key.J);
@@ -556,6 +557,61 @@ namespace Heliopause
             Require(!game.Hovering && !game.WaterSite && !game.Lost && game.steps.CanOpen,"touch down on dry ground");
         }
 
+        static IEnumerator GearFlight()
+        {
+            var gear=game.damage.skin.GetComponent<LandingGear>();
+            void Reload(bool down)
+            {
+                var saved=JsonUtility.FromJson<FlightRecord>(JsonUtility.ToJson(game.CaptureFlight()));
+                game.HelmAction("Gear");
+                gear.Restore(!down);
+                typeof(Expedition).GetMethod("Reopen",Inner).Invoke(game,new object[]{saved});
+                Require(game.GearDown==down && gear.Extension==(down ? 1 : 0),"restore legs "+(down ? "down" : "up"));
+            }
+            Require(game.FreightLanded && game.GearDown && gear.Extension==1,"new flight stands on its legs");
+            typeof(Expedition).GetMethod("SetStation",Inner).Invoke(game,new object[]{Expedition.Station.Helm});
+            yield return Until(()=>!game.ChangingSeat,5,"at helm");
+            if(!game.EngineOn) yield return Tap(Key.I);
+            game.SetLimiter(1);
+            yield return Until(()=>game.Local.Clearance>6,30,"lift clear of the ground",Key.Space);
+            Require(game.GearDown && gear.Extension==1,"takeoff leaves legs down");
+            game.Local.ManualEntry(game.Latitude,game.SurfaceAngle,game.Altitude+500,Vector3.up*110);
+            yield return null;
+            yield return null;
+            Require(game.PilotSpeed>=100 && game.GearDown,"legs stay down above 100 m/s");
+            yield return Tap(Key.L);
+            yield return Until(()=>gear.Extension==0,3,"fold at speed");
+            Reload(false);
+            Require(game.PilotSpeed>70,"still above the old deployment limit");
+            yield return Tap(Key.L);
+            yield return Until(()=>gear.Extension==1,3,"deploy at speed");
+            Reload(true);
+
+            const int destination=1;
+            Require(game.Route.Select(destination),"select destination");
+            yield return ReachOrbit(destination);
+            yield return Tap(Key.J);
+            yield return Until(()=>game.Route.Active,40,"jump");
+            Require(game.GearDown && gear.Extension==1,"jump leaves legs down");
+            Time.captureDeltaTime=.1f;
+            yield return Until(()=>!game.Route.Active,90,"arrive");
+            Time.captureDeltaTime=Frame;
+            yield return Tap(Key.L);
+            yield return Until(()=>gear.Extension==0,3,"fold before entry");
+            double east=0,north=0;
+            Require(FreightRoute.Nearest(destination,ref east,ref north),"dry landing site");
+            Require(OceanWorld.TryLand(east,north,out float deck,out var up),"survey the approach");
+            var approach=new ProximityFlight();
+            approach.ManualEntry(east/OceanWorld.Radius,north/OceanWorld.Radius,deck+12,Vector3.down*2);
+            typeof(Expedition).GetProperty("Path").SetValue(game,approach.Exit());
+            game.StopTurn(Quaternion.FromToRotation(Vector3.up,up));
+            yield return Until(()=>!game.InOrbit && game.Hovering,3,"enter local flight");
+            Require(!game.GearDown && gear.Extension==0,"entry leaves legs up");
+            yield return Until(()=>game.GearApproach,5,"warn on approach",Key.C);
+            yield return Until(()=>!game.Hovering,30,"hull settles without legs",Key.C);
+            Require(!game.GearDown && gear.Extension==0 && !game.WaterSite && !game.Lost,"belly landing");
+        }
+
         static IEnumerator Run()
         {
             yield return null;
@@ -582,10 +638,17 @@ namespace Heliopause
                 Complete();
                 yield break;
             }
+            var requested=ShipType.Named(Environment.GetEnvironmentVariable("HELIOPAUSE_SHIP"));
+            if(Environment.GetEnvironmentVariable("HELIOPAUSE_FREIGHT_TEST")=="gear")
+            {
+                Require(game.Hull==requested,"loaded "+requested.Name);
+                yield return GearFlight();
+                Complete();
+                yield break;
+            }
             Require(!game.Paused && !game.AtTitle && AudioListener.volume==0 && game.Model,"silent new session");
             // Suit, bottle and hose are only used where nobody can breathe.
             FoulAir.Set(game,true);
-            var requested=ShipType.Named(Environment.GetEnvironmentVariable("HELIOPAUSE_SHIP"));
             bool dray=requested==ShipType.Dray;
             Require((dray || requested==ShipType.Kestrel) && game.Model.Type==requested && Fleet.Active==requested,"requested hull loaded");
             Require(dray ? game.Trike is { Docked:true } && game.Drover is { Docked:true } : game.Trike==null && game.Drover==null,

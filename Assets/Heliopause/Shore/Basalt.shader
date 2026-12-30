@@ -209,7 +209,8 @@ Shader "Heliopause/Wet Basalt"
                 float2 screenUV = GetNormalizedScreenSpaceUV(i.positionCS);
                 AmbientOcclusionFactor ao = GetScreenSpaceAmbientOcclusion(screenUV,false);
                 Light sun = GetMainLight(TransformWorldToShadowCoord(p,false),p,half4(1,1,1,1),true,false);
-                sun.shadowAttenuation *= CloudBeam(p);
+                float cloudBeam = CloudBeam(p);
+                sun.shadowAttenuation *= cloudBeam;
                 float grove = 1;
                 [branch] if (Highland(_WorldVariant) && ground>0 && island>.5)
                     grove = WillowShade(seaUV,local.y,normalize(float3(i.normal.x,max(.2,i.normal.y),i.normal.z)),sunward,GetMainLightShadowFade(p),dist);
@@ -699,6 +700,18 @@ Shader "Heliopause/Wet Basalt"
                 if (_OilSeep.w>0 && island>.5 && !lump && (ground>0 || Dug(i.ground)))
                     oil = SeepFilm(seaUV,i.normal.y,tread.height,tread.packing,albedo,gloss,n);
                 meadow *= 1-oil;
+                float3 vault = stroke-_TubeOpening.xyz;
+                float wetRock = 0;
+                [branch] if (_TubeOpening.w>0 && cutShare>0)
+                {
+                    float hall = 1-smoothstep(9,16,length(vault.xz));
+                    wetRock = hall*cutShare*(1-snow)*smoothstep(0,1,-vault.y);
+                    float lip = sin(local.y*19+4*strata+2*cavities);
+                    albedo *= lerp(1,float3(.47,.51,.54)*(.95+.12*lip),wetRock);
+                    gloss = lerp(gloss,.58+.35*cavities,wetRock);
+                    float water = smoothstep(.85,.99,n.y)*smoothstep(3.8,5,-vault.y);
+                    n = normalize(lerp(n,float3(0,1,0),.88*water*wetRock));
+                }
                 float3 reflection = reflect(-v,n);
                 float sky = smoothstep(-.10,.13,reflection.y);
                 float film = (1-snow)*saturate(max(gloss,_RainAmount*(.57-.30*blanket)));
@@ -717,6 +730,14 @@ Shader "Heliopause/Wet Basalt"
                              * (.38 + shade*.62) * (1-.88*covered)*shelter;
                 color += wake*float3(.065,.14,.31)*(.34+.66*pool)*(cavities+.23);
                 color *= open;
+                [branch] if (wetRock>0)
+                {
+                    // Only the reflected ray can tell whether a patch mirrors the opening.
+                    float aperture = ThroughRoof(vault,reflection);
+                    float bounce = saturate(-vault.y/max(1,dot(vault,vault)))*_TubeOpening.w;
+                    color += wetRock*(skyColor*fresnel*aperture*(1-open)
+                        + albedo*daylight*float3(.14,.19,.26)*bounce*(1-open));
+                }
                 float3 worldNormal = TransformObjectToWorldNormal(n);
                 float smoothness = lerp(.18,.70,film);
                 DielectricSurface surface = Dielectric(worldNormal,view,smoothness,f0*(1-sunk));
@@ -761,6 +782,8 @@ Shader "Heliopause/Wet Basalt"
                 // long flickering streaks, and in a hole the wind does not reach them.
                 drift *= smoothstep(.80,.96,normalize(i.normal).y)*(1-max(scar.a,cutShare));
                 color = lerp(color,SnowTint*(daylight*.52+.45*sun.color*sun.shadowAttenuation*saturate(sunward.y+.15)),.45*drift);
+                [branch] if (_TubeOpening.w>0 && sunward.y>.04 && cutShare>0 && length(vault.xz)<18)
+                    color += .009*sun.color*cloudBeam*TubeLight(vault,v,dist,sunward);
                 float3 lit = BlendDistanceFogColorFromEyeDepth(color,dist*.71,unity_FogColor.rgb);
                 float seaFog = dist*_MarineFog.w;
                 float fog = 1-exp(-min(36,seaFog*seaFog*lerp(.5041,1,blend)));

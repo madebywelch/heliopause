@@ -21,12 +21,13 @@ it("keeps the keys that the first flight names", () => {
       "ship.rise",
       "ship.ahead",
       "ship.brake",
+      "ship.gear",
       "ship.sink",
       "ship.stand",
     ].map(at),
-  ).toEqual(["E", "I", "Space", "W", "X", "C", "F"]);
+  ).toEqual(["E", "I", "Space", "W", "X", "L", "C", "F"]);
 });
 it("reads the limits of the pilot", () => {
   expect(suits.map((s) => s.minutes)).toEqual([4, 10, 20]);
-  expect(limits).toMatchObject({ noAir: 12, refill: 60, openRefill: 5, legs: 90, touch: 3 });
+  expect(limits).toMatchObject({ noAir: 12, refill: 60, openRefill: 5, touch: 3 });
 });

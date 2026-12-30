@@ -21,7 +21,7 @@ export default {
   sections: [
     {
       heading: "Land beside the pickup",
-      body: "Press H to brake and R to level. Below 70 m/s, lower the gear with L. Leave clear ground for the side ladder. Tap C to descend and brake with X or H before touchdown.",
+      body: "Press H to brake and R to level. If the gear is up, press L to lower it. Leave clear ground for the side ladder. Tap C to descend and brake with X or H before touchdown.",
       picture: {
         src: "/kestrel-helm.webp",
         alt: "The view over Kestrel’s instruments from the pilot’s chair.",

@@ -290,6 +290,8 @@ namespace Heliopause
                 {
                     var plug=sedges[donor];
                     plant.remaining=plug.Blades(now,visible:true);
+                    // Planted sedge has no fruit. Carry chlorosis in that slot.
+                    plant.fruit=plug.deficit/(float)PaleAt;
                     float wilt=plug.Wilt(now);
                     float tillers=plug.composted?.18f*Mathf.InverseLerp(Stubble,.9f,plant.remaining):0;
                     plant.adultScale=plug.size*(1+tillers-.48f*wilt);

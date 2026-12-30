@@ -385,7 +385,7 @@ namespace Heliopause
                 6 => game.damage.Integrity>0 && game.Bay?.Isolated!=true,
                 7 => game.Limiter>0,
                 8 => game.Limiter<1,
-                9 => !game.GearBlocked && (game.GearDown || !game.GearTooFast),
+                9 => !game.GearBlocked,
                 10 => StarMap.CanShow(game),
                 _ => true
             };
@@ -1158,8 +1158,8 @@ namespace Heliopause
                 Header(p,Driller || Swift?"":"FLIGHT",state);
                 if(Swift) Tab(p,SwiftAirTab,AirFocus,"AIR + H2O");
                 if(Driller) Tab(p,WellTab,WellFocus,"WELL >");
-                string gear=game.GearDown ? $"GEAR {game.damage.LegsIntact}/4" : "GEAR UP";
-                p.Text(-16,118,gear,17,gearColor,true);
+                string gear=game.GearDown ? $"GEAR {game.damage.LegsIntact}/4" : game.GearApproach ? "GEAR UP   L" : "GEAR UP";
+                p.Text(-16,118,gear,17,gearColor,true,150);
                 float limiter=game.Limiter;
                 Color tint=focus==LimiterFocus || game.Boosting?Gold:Cyan;
                 p.Circle(Dial,87,8,Grid,2*Sweep,-Sweep);
@@ -1271,7 +1271,7 @@ namespace Heliopause
             }
             else if(gearRisk)
             {
-                cue=game.Local.Clearance<1.8f || game.PilotSpeed>=Expedition.GearStowSpeed ? "GEAR LOAD   /   REDUCE SPEED" :
+                cue=game.Local.Clearance<1.8f ? "GEAR LOAD   /   REDUCE SPEED" :
                     $"GEAR LOAD {game.damage.GearLoad*100:0}%   /   L   RETRACT";
                 color=gearColor;
             }
@@ -1342,8 +1342,7 @@ namespace Heliopause
             }
             else if(approach && !game.GearDown && !game.WaterSite)
             {
-                cue=game.GearTooFast?$"SLOW TO {Expedition.GearDeploySpeed:0} M/S TO DEPLOY GEAR":
-                    game.GearBlocked?"NO LEG LEFT TO LAND ON":"L   DEPLOY LANDING GEAR";
+                cue=game.GearBlocked?"NO LEG LEFT TO LAND ON":"L   DEPLOY LANDING GEAR";
                 color=Gold;
             }
             else if(approach && game.damage.LegsIntact<3 && !game.WaterSite) { cue="GEAR DAMAGED"; color=Gold; }

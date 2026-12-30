@@ -15,6 +15,28 @@ namespace Heliopause
         {
             internal double Pressure, Oxygen, Celsius;
             internal HomeShape.Room Room;
+            internal ushort Heater;
+            internal int Target;
+            internal bool Venting;
+            internal double Loss; // kW per degree
+            // Match the unpowered shell's 60 second time constant.
+            internal double Mass => .004*60*Cells; // kW seconds per degree
+            internal double Demand(double outside,double seconds) =>
+                Target==0?0:Math.Clamp(Loss*(Target-outside)+Mass*(Target-Celsius)/Math.Max(10,seconds),0,MaxKW);
+
+            // Holding cost from sunset to sunrise, excluding initial warm-up.
+            internal double Night(in WorldClimate.Day day)
+            {
+                const int samples=32;
+                double hours=day.Length/7200, sum=0;
+                for(int i=0;i<samples;i++)
+                {
+                    double outside=day.At(day.Sunset+(i+.5)*day.Length/(2*samples));
+                    sum+=Math.Clamp(Loss*(Target-outside),0,MaxKW);
+                }
+                return sum*hours/samples;
+            }
+
             internal int Units;      // Air units and shelter doors standing in it.
             internal bool Exposed;   // Joined to the open air through a door.
             internal bool Pumping;
@@ -64,18 +86,55 @@ namespace Heliopause
             }
         }
 
+        internal const int MaxTarget=40;
+        internal const double MaxKW=2;
+        internal readonly List<(Gas A,Gas B)> Passages=new();
+
+        internal void ResetHeat()
+        {
+            Passages.Clear();
+            foreach(var g in rooms)
+            {
+                g.Heater=0;
+                g.Target=0;
+                g.Venting=false;
+                g.Loss=.004*g.Cells;
+            }
+        }
+
+        internal double Heating(double seconds,double outside)
+        {
+            double kw=0;
+            foreach(var g in rooms) kw+=g.Demand(outside,seconds);
+            return kw;
+        }
+
         // One thermal mass per room. In a minute an unpowered shell loses
         // 63% of the difference to outside. Full conditioning recovers in
         // seconds. Blend rates so a weak supply never snaps the temperature.
         internal const double Comfort=20;
-        internal void Condition(double seconds,double outside,float share)
+        internal void Condition(double seconds,double outside,float share,float heaterShare=0)
         {
             foreach(var g in rooms)
             {
+                if(g.Target>0)
+                {
+                    // Implicit heat loss keeps a long step away stable. At the
+                    // target the delivered watts exactly replace the loss.
+                    double kw=g.Demand(outside,seconds)*heaterShare;
+                    g.Celsius+=seconds*(kw+g.Loss*(outside-g.Celsius))/(g.Mass+seconds*g.Loss);
+                    continue;
+                }
                 double power=g.Units>0 && !g.Exposed?share:0;
                 double leak=(1-power)/60, active=power/10, rate=leak+active;
                 double target=(outside*leak+Comfort*active)/rate;
                 g.Celsius+=(target-g.Celsius)*(1-Math.Exp(-seconds*rate));
+            }
+            foreach(var (a,b) in Passages)
+            {
+                double mix=(b.Celsius-a.Celsius)*(1-Math.Exp(-seconds/4))/(a.Cells+b.Cells);
+                a.Celsius+=mix*b.Cells;
+                b.Celsius-=mix*a.Cells;
             }
         }
 

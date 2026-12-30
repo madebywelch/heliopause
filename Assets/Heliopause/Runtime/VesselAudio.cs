@@ -240,6 +240,7 @@ namespace Heliopause
         }
         AudioSource refusal;
         float again, spoken;
+        internal void GearWarning() => Cue(cruise,panelOff,.70f);
         // One dry click says that cruise has been accepted, a lower one that it ended.
         public void Cruise(bool set) => Cue(cruise,panelOff,set?1.08f:.88f);
         // The public clip is always the take in use.

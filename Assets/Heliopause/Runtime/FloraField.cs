@@ -54,6 +54,7 @@ namespace Heliopause
                 if(ecology.Role==FloraRole.Cushion) return new(warmth,mutation+.5f*snow,thaw,remaining<.9f?9:fruit+1);
                 // The same fraction carries the missing fan tip on Lumen.
                 if(ecology.Role==FloraRole.PeatFormer) mutation+=.5f*(1-remaining);
+                if(transplanted && !harm.Dead) mutation+=.5f*fruit;
                 float amount=kind==0 ? thaw-ecology.LeafLoss+2*plumes+(frozen?512:0) :
                     ecology.Role==FloraRole.PeatFormer || kind==2 && ecology.Role==FloraRole.GrazerFood ? thaw : remaining;
                 // The second thaw interval marks tall bank shoots in Flora.shader.

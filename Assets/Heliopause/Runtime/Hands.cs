@@ -156,7 +156,7 @@ namespace Heliopause
             // On the ground nothing is lost by getting up or cutting the engines.
             new(Act.Leave,Ctx.Flight,Btn.Triangle,"Leave the chair",0,g=>!g.Flying),
             new(Act.Leave,Ctx.Flight,Btn.Triangle,"Leave the chair",.6f,g=>g.Flying),
-            new(Act.Gear,Ctx.Flight,Btn.Up,"Landing gear"),
+            new(Act.Gear,Ctx.Flight,Btn.Up,"Raise or lower gear"),
             new(Act.Engine,Ctx.Flight,Btn.Left,"Engines",0,g=>!g.EngineOn || !g.Flying),
             new(Act.Engine,Ctx.Flight,Btn.Left,"Cut the engines",.8f,g=>g.EngineOn && g.Flying),
             new(Act.Warp,Ctx.Flight,Btn.Right,"Cancel the approach",0,g=>g.Route.Assisting),

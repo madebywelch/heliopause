@@ -49,7 +49,8 @@ namespace Heliopause
         {
             if(string.IsNullOrEmpty(Folder)) return;
             if(Requested.StartsWith("legacy:",StringComparison.Ordinal)) ReliefMap.NewFlight=0;
-            else if(Requested=="vesper-landings" || Requested.StartsWith("relief:",StringComparison.Ordinal))
+            else if(Requested=="vesper-landings" || Requested.StartsWith("relief:",StringComparison.Ordinal)
+                || Requested.StartsWith("cave-",StringComparison.Ordinal))
                 ReliefMap.NewFlight=ReliefMap.Current;
             EditorApplication.playModeStateChanged+=state=>{
                 if(state!=PlayModeStateChange.EnteredPlayMode) return;

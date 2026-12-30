@@ -133,6 +133,9 @@ namespace Heliopause
                         c.Body(i%2,new(r*Mathf.Sin(i*2.4f),37-r*.45f,r*Mathf.Cos(i*2.4f)),27,23,29,10,5,Quaternion.Euler(i*41,i*73,i*13));
                     }
                     return c.Finish("Cured compost",new[]{finish(0x302016,0,.13f),finish(0x483326,0,.1f)},out used);
+                case Tool.PaneSkin:
+                    used=new[]{finish(0xedaf54,.08f,.44f)};
+                    return KeeperTray.Skin();
                 case Tool.Dung:
                     return DungForm.Ware(finish,out used);
                 case Tool.Steel:

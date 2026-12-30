@@ -35,7 +35,7 @@ export default {
     },
     {
       heading: "Choose a long clearing",
-      body: "Place the Builder’s free Dray outline at home to check clearance. Press E at the beacon to order. You can supply the order, but construction stops before the first rib. Listen for the deep electric drone from the cab near the nose. Press V to check the ground under the stern. Brake with H and level with R. Below 70 m/s, press L to lower the gear. Tap C to descend. A loaded Dray takes longer to stop. Brake early with X or H and watch for LANDED. Check for GEAR 4/4. Lowered legs stay down even in a fast descent.",
+      body: "Place the Builder’s free Dray outline at home to check clearance. Press E at the beacon to order. You can supply the order, but construction stops before the first rib. Listen for the deep electric drone from the cab near the nose. Press V to check the ground under the stern. Brake with H and level with R. If the gear is up, press L to lower it. Tap C to descend. A loaded Dray takes longer to stop. Brake early with X or H and watch for LANDED. Check for GEAR 4/4. Press L to fold the legs before a fast descent. Wind can tear them off.",
       picture: { src: "/dray.webp", alt: "Dray’s long hull rests on its landing legs." },
     },
     // Runtime/CrewSystems.cs, Engineering.cs, DrayPanel.cs, TouchBoard.cs and Expedition.cs.

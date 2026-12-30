@@ -710,7 +710,7 @@ namespace Heliopause
                 typeof(Expedition).GetProperty(nameof(game.Path)).SetValue(game,orbit);
                 typeof(Expedition).GetProperty(nameof(game.InOrbit)).SetValue(game,true);
                 yield return ClickWorld(destination);
-                // Allow automatic gear stow to post its own flight warning first.
+                if(game.GearDown) yield return Tap(Key.L);
                 yield return Wait("orbital gear stowed",()=>!game.GearDown && Find(Owner).Frame.Orbit);
                 yield return Tap(Key.J);
                 Verify(game.Route.Assisting && game.Message=="HATCH OPEN" && game.SideHatchOpen,
@@ -881,7 +881,7 @@ namespace Heliopause
         }
 
         // The captain owns limit, boost and cruise. The passenger must see each
-        // as the same limit, speed and engine load. Stay below gear stow speed.
+        // as the same limit, speed and engine load.
         IEnumerator CheckDrive(int host)
         {
             double latitude=game.Local.Latitude,longitude=game.Local.Longitude,height=game.Local.Position.y;
@@ -1592,7 +1592,7 @@ namespace Heliopause
                             yield return Wait("drive available for warp",()=>game.DriveReady);
                             Outbound();
                         }
-                        yield return Wait("both aboard in orbit",()=>game.InOrbit && !game.GearDown && game.Route.DestinationSet);
+                        yield return Wait("both aboard in orbit",()=>game.InOrbit && game.Route.DestinationSet);
                         yield return Sync("in-orbit");
                         yield return Transit();
                     }

@@ -8,6 +8,73 @@ namespace Heliopause
 {
     public static partial class LookViews
     {
+        [LookView("pasture-nitrogen")]
+        static IEnumerator Nitrogen(Vector3 spot,Vector3 light)
+        {
+            Helmet(false);
+            game.Pack.Stow();
+            foreach(var part in game.GetComponentsInChildren<Renderer>()) part.enabled=false;
+            RunChecks.Planting t=null;
+            foreach(var step in RunChecks.Plant(game,722,4,true,x=>t=x)) yield return step;
+            if(t.fault!=null) throw new InvalidOperationException(t.fault);
+            var field=t.plants;
+            if(!MeadowPair.Arrived) field.SowMeadow(true);
+            BinarySystem.Advance(FloraField.RootSeconds+1);
+            for(double d=0;d<SolarSystem.DayOf(0);d+=300)
+            {
+                if(SolarSystem.Surface(0,game.Latitude,game.SurfaceAngle,5,BinarySystem.Time+d).Direction.y<.38f) continue;
+                BinarySystem.Advance(d);
+                break;
+            }
+            game.weather.Simulate(game,1f/60);
+            field.RegrowAtOnce();
+            var beds=field.NitrogenBeds(t);
+            yield return Frames(24);
+            field.RegrowAtOnce();
+            for(int crop=1;crop<=10;crop++)
+            {
+                foreach(var bed in beds)
+                {
+                    if(!field.Cut(bed,out _)) throw new InvalidOperationException("No ripe crop "+crop);
+                    if(bed.Bed!=beds[0].Bed && !field.Spread(bed,false,out _))
+                        throw new InvalidOperationException("No compost "+crop);
+                    var plug=field.sedges[bed.Donor];
+                    int expected=crop*(bed.Bed==beds[0].Bed?5:bed.Bed==beds[1].Bed?4:0);
+                    if(plug.deficit!=expected) throw new InvalidOperationException($"Crop {crop} missing {plug.deficit}, expected {expected}");
+                    if(crop==10) continue;
+                    // Repeat the same ripe harvest in the same weather.
+                    plug.clipped=plug.Blades(game.EcologyTime+SolarSystem.DayOf(0));
+                    plug.bitten=0;
+                    field.PutSedge(plug);
+                }
+            }
+            RunChecks.CheckNitrogen(field,beds);
+            Vector3 At(CrewPlants.Change bed)
+            {
+                FloraField.SedgePoint(bed.Bed,out double e,out double n);
+                return Place(e,n,OceanWorld.Height(e,n));
+            }
+            var up=Quaternion.Inverse(game.Rotation)*Vector3.up;
+            var middle=(At(beds[0])+At(beds[2]))*.5f;
+            var ahead=Vector3.Cross(At(beds[2])-At(beds[0]),up).normalized;
+            var eye=middle+up*1.05f-ahead*1.32f;
+            foreach(int seconds in new[]{0,540})
+            {
+                BinarySystem.Advance(seconds);
+                game.weather.Simulate(game,1f/60);
+                yield return Frames(20);
+                field.RegrowAtOnce();
+                string Report(int i)
+                {
+                    var plug=field.sedges[beds[i].Donor];
+                    return $"{plug.Blades(game.EcologyTime,true):F3} blades, {plug.deficit} missing";
+                }
+                Debug.Log($"LOOK nitrogen {seconds}s plain {Report(0)}, compost {Report(1)}, knots and compost {Report(2)}");
+                yield return Still("pasture-nitrogen-"+seconds,eye,middle+up*.14f,up,43);
+            }
+            game.enabled=true;
+        }
+
         [LookView("pasture-crew")]
         static IEnumerator PastureCrew(Vector3 spot,Vector3 light) => ShowPasture(light,true);
 

@@ -1,3 +1,11 @@
+0260
+- Leave shed Panewort skins in a tray beside a Cellarer burrow
+- Raise or lower the landing gear at any speed with L or D-pad up
+- Set one room's wall heater and see the night's cost in kWh
+- Knotbloom and compost keep grazed Ribbon Sedge green
+- Sunlight falls through the broken roof of Vesper's lava tubes
+- Black streaks no longer cross Vesper's clouds and ridges
+
 0259
 - Your oil canister feeds the printer, and foam refills come out blue
 - Hear from your ship if the tripod drill is in soil, rock or ore

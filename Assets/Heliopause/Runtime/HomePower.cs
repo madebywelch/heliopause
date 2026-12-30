@@ -18,7 +18,7 @@ namespace Heliopause
         const double Rest=10, Wake=.05; // Seconds of a thin surplus, or kWh in store, before the lamps come back.
 
         internal struct Store { internal ushort Id; internal double Charge; }
-        internal struct Load { internal double Air, Lights, Press, Heat; internal float Outside; }
+        internal struct Load { internal double Air, Heating, Lights, Press, Heat; internal float Outside; }
         // What the last step did, for the panel and the crew.
         internal struct Flow { internal double Sun, Wind, Ship, Air, Lights, Charging, Draining, Press, Heat; }
 
@@ -31,6 +31,7 @@ namespace Heliopause
         internal bool Dark { get; private set; }
         // Part of its load that the air gets, from 0 to 1.
         internal float Share { get; private set; }=1;
+        internal float HeaterShare=1;
         internal Flow Now;
         double lit, trend, pressed, heated;
         internal int Presses { get; private set; }
@@ -200,7 +201,7 @@ namespace Heliopause
             if(!(dt>0) || !double.IsFinite(dt)) return 0;
             double h=dt/3600;
             double room=Room(Reserves,Reserve,double.PositiveInfinity)+(Room(Batteries,Battery,BatteryKW*h*Efficiency)+CellRoom(dt))/Efficiency;
-            return Math.Clamp((asked.Air+asked.Lights+asked.Heat-made)*h+room-Line,0,CableKW*h);
+            return Math.Clamp((asked.Air+asked.Heating+asked.Lights+asked.Heat-made)*h+room-Line,0,CableKW*h);
         }
 
         Load asked;
@@ -235,7 +236,7 @@ namespace Heliopause
             asked=load;
             made=sun+wind;
             double line=Line, supply=made*h+line, before=Stored;
-            double air=load.Air*h, lights=load.Lights*h;
+            double heating=load.Heating*h, air=load.Air*h+heating, lights=load.Lights*h;
             double ready=Math.Min(Sum(Batteries),Batteries.Count*BatteryKW*h)+InCells+Sum(Reserves);
             // The lamps go before the air does, and come back once something is
             // left over. Without the pause they would flicker.
@@ -253,7 +254,9 @@ namespace Heliopause
             double small=Drain(Reserves,left);
             left=Math.Max(0,left-small);
             if(left<1e-13) left=0;
-            Share=air>0?(float)Math.Clamp((air-left)/air,0,1):1;
+            // The room heater yields to breathing before the pumps slow.
+            HeaterShare=heating>0?(float)Math.Clamp(1-left/heating,0,1):1;
+            Share=air>heating?(float)Math.Clamp((air-left)/(air-heating),0,1):1;
             Used+=need-left;
 
             // Furnaces take what the lamps leave and the bank down to a quarter, so

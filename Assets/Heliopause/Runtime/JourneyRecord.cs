@@ -164,6 +164,7 @@ namespace Heliopause
         // through it. Older saves have neither.
         public string Ground;
         public DungPat[] Dung;
+        public KeeperTray[] Trays;
         public string Life; // What LifeLedger remembers of the herds. Null in older journeys
         // What this pilot has held, what the ship's printer makes and how far it is. Older saves have none.
         public int[] Learned;
@@ -308,6 +309,7 @@ namespace Heliopause
             Trodden=null;
             PlantDamage=null;
             Dung=null;
+            Trays=null;
             Life=null; // The herds of other squares
         }
 

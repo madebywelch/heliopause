@@ -1,0 +1,134 @@
+using System.Collections.Generic;
+using System.IO;
+using static Heliopause.OceanWorld;
+using Action=Heliopause.KeeperTray.Action;
+
+namespace Heliopause
+{
+    // Only the pilot can change their pack. Reserve the town on the host
+    // while they check space and cost again, then publish the agreed change.
+    internal sealed class CrewTrays : CrewReplica
+    {
+        enum Op : byte { Request, Grant, Reject, Commit, Cancel, State }
+        readonly KeeperTray[] solo;
+        readonly Dictionary<int,KeeperTray> reserved=new();
+        Action pending;
+        uint requested;
+
+        internal CrewTrays(CrewSession crew,Expedition game):base(crew,game)
+        {
+            solo=game.SaveTrays();
+            game.RestoreTrays(crew.ResumingTrays);
+        }
+
+        public override void Dispose() => game.RestoreTrays(solo);
+        internal override void Left(int peer) => reserved.Remove(peer);
+        internal override void Joined(int peer)
+        {
+            foreach(var tray in game.Trays.Values) Publish(tray,peer);
+        }
+
+        bool Busy(uint town)
+        {
+            foreach(var tray in reserved.Values) if(tray.town==town) return true;
+            return false;
+        }
+
+        void Publish(KeeperTray tray,int peer=-1)
+        {
+            using var bytes=new MemoryStream();
+            using var w=new BinaryWriter(bytes);
+            w.Write((byte)Op.State);
+            w.Write(tray.town);
+            w.Write((byte)tray.door);
+            w.Write((byte)tray.count);
+            w.Write((ushort)tray.picked);
+            w.Write(tray.sunrise);
+            Send(bytes.ToArray(),peer);
+        }
+
+        internal void Use(LifeTown town,int i,Action action)
+        {
+            if(crew.IsHost)
+            {
+                if(!Busy(town.Seed) && game.UseTray(town,i,action)) Publish(game.Trays[town.Seed]);
+                else game.CrewNotice("Tray changed, try again");
+                return;
+            }
+            if(pending!=Action.None) return;
+            (pending,requested)=(action,town.Seed);
+            using var bytes=new MemoryStream();
+            using var w=new BinaryWriter(bytes);
+            w.Write((byte)Op.Request);
+            w.Write(town.Column);
+            w.Write(town.Row);
+            w.Write(town.Seed);
+            w.Write((byte)i);
+            w.Write((byte)action);
+            Send(bytes.ToArray(),0);
+        }
+
+        bool Reserve(int peer,int column,int row,uint seed,int i,Action action)
+        {
+            if(reserved.ContainsKey(peer) || Busy(seed) || Vessel(peer) is not {} ship || Pilot(peer) is not {} pilot) return false;
+            var f=ship.Frame;
+            var p=pilot.Frame;
+            if(f.World!=Ochre || f.Orbit || f.InTransfer || !p.Outside || p.Lost) return false;
+            var feet=f.Rotation*p.Feet;
+            double radius=RadiusOf(Ochre),x=f.Latitude*radius+feet.x,z=f.Longitude*radius+feet.z;
+            if(LifeTown.At(column,row) is not {} town || town.Seed!=seed || i>=town.Mouths.Length) return false;
+            var m=town.Mouths[i];
+            double dx=x-m.East,dz=ImpactField.Wrap(Ochre,z-m.North);
+            if(!(dx*dx+dz*dz<=36)) return false;
+            game.Trays.TryGetValue(seed,out var next);
+            if(!next.Change(town,i,action,BinarySystem.Time)) return false;
+            reserved[peer]=next;
+            return true;
+        }
+
+        internal override Verdict Receive(int source,BinaryReader r)
+        {
+            if(crew.IsHost!=(source!=0)) return Verdict.Malformed;
+            long size=r.BaseStream.Length-r.BaseStream.Position;
+            var op=(Op)r.ReadByte();
+            if(crew.IsHost)
+            {
+                if(op==Op.Request && size==15)
+                {
+                    int column=r.ReadInt32(),row=r.ReadInt32();
+                    uint seed=r.ReadUInt32();
+                    int i=r.ReadByte();
+                    var action=(Action)r.ReadByte();
+                    if(i>=10 || action is <Action.Gather or >Action.Recover ||
+                        column< -LifeTown.Rows || column>LifeTown.Rows || row< -LifeTown.Rows || row>LifeTown.Rows) return Verdict.Malformed;
+                    bool ok=Reserve(source,column,row,seed,i,action);
+                    Send(new[]{(byte)(ok?Op.Grant:Op.Reject)},source);
+                    return Verdict.Applied;
+                }
+                if(size!=1 || op is not (Op.Commit or Op.Cancel)) return Verdict.Malformed;
+                if(!reserved.Remove(source,out var tray)) return Verdict.Ignored;
+                if(op==Op.Commit)
+                {
+                    game.Trays[tray.town]=tray;
+                    Publish(tray);
+                }
+                return Verdict.Applied;
+            }
+            if(op==Op.State && size==17)
+            {
+                var tray=new KeeperTray {town=r.ReadUInt32(),door=r.ReadByte(),count=r.ReadByte(),picked=r.ReadUInt16(),sunrise=r.ReadDouble()};
+                if(!tray.Valid) return Verdict.Malformed;
+                game.Trays[tray.town]=tray;
+                return Verdict.Applied;
+            }
+            if(size!=1 || op is not (Op.Grant or Op.Reject)) return Verdict.Malformed;
+            if(pending==Action.None) return Verdict.Ignored;
+            game.Trays.TryGetValue(requested,out var before);
+            bool paid=op==Op.Grant && before.Exchange(pending,game.Pack.Store,true);
+            pending=Action.None;
+            if(op==Op.Grant) Send(new[]{(byte)(paid?Op.Commit:Op.Cancel)},0);
+            if(!paid) game.CrewNotice("Tray or pack changed, try again");
+            return Verdict.Applied;
+        }
+    }
+}

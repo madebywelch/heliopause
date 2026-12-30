@@ -10,10 +10,74 @@ using Random=System.Random;
 
 namespace Heliopause
 {
+    public sealed partial class FloraField
+    {
+        internal CrewPlants.Change[] NitrogenBeds(RunChecks.Planting t)
+        {
+            // Look outward from a real flower for three level, empty sites.
+            var beds=new CrewPlants.Change[3];
+            foreach(var patch in layers[3].patches)
+            {
+                if(!patch.flowers) continue;
+                foreach(ref readonly var flower in patch.plants[..patch.count])
+                {
+                    if(!flower.bloom) continue;
+                    int col=patch.x*GrassRows+flower.site%GrassRows,row=patch.z*GrassRows+flower.site/GrassRows;
+                    for(int angle=0;angle<12;angle++)
+                    {
+                        int count=0;
+                        for(int i=0;i<3;i++)
+                        {
+                            int u=col+Mathf.RoundToInt((5-i*2)*Mathf.Cos(angle*Mathf.PI/6));
+                            int v=row+Mathf.RoundToInt((5-i*2)*Mathf.Sin(angle*Mathf.PI/6));
+                            int x=Mathf.FloorToInt(u/(float)GrassRows),z=Mathf.FloorToInt(v/(float)GrassRows);
+                            var site=(x,z,u-x*GrassRows+(v-z*GrassRows)*GrassRows);
+                            SedgePoint(site,out double e,out double n);
+                            if(Math.Abs(e-t.east)>10 || Math.Abs(n-t.north)>10 || ShootAt(site,out var at)>=0 ||
+                                at==null || KnotRoots(site)!=(i==2) || BedReading(site,out bool ok,true)==null || !ok) break;
+                            var plug=t.rooted;
+                            (plug.x,plug.z,plug.site)=site;
+                            (plug.bedX,plug.bedZ,plug.bedSite)=site;
+                            beds[count++]=plug;
+                        }
+                        if(count!=3) continue;
+                        for(int i=0;i<3;i++)
+                        {
+                            PutSedge(beds[i]);
+                            beds[i].carrier=0;
+                        }
+                        return beds;
+                    }
+                }
+            }
+            throw new InvalidOperationException("No three meadow beds");
+        }
+    }
+
     // Ribbon Sedge set beside a real wild herd of the atlas, by the moves a player has,
     // and then nothing but the herd's own rules.
     public static partial class RunChecks
     {
+        internal static void CheckNitrogen(FloraField field,CrewPlants.Change[] beds)
+        {
+            using var stream=new MemoryStream();
+            using var writer=new BinaryWriter(stream);
+            writer.Write((byte)beds.Length);
+            foreach(var bed in beds) field.sedges[bed.Donor].Write(writer);
+            field.RestoreDamage(field.CaptureDamage());
+            stream.Position=0;
+            using var reader=new BinaryReader(stream);
+            var guest=new CrewPlants.Change[beds.Length];
+            Check(CrewPlants.Decode(reader,guest)==3,"guest decodes three beds");
+            for(int i=0;i<3;i++)
+            {
+                var saved=field.sedges[beds[i].Donor];
+                Check(saved.deficit==(i==0?50:i==1?40:0) && saved.deficit==guest[i].deficit &&
+                    guest[i].composted==saved.composted && guest[i].Bed==saved.Bed,"same soil after save and guest replay");
+            }
+            Debug.Log("LOOK nitrogen save and guest passed");
+        }
+
         internal static void CheckCompost(Expedition game,FloraField field,CrewPlants.Change plain,CrewPlants.Change bed)
         {
             Check(!FloraField.SedgeClimate(1,1,0,20) && !FloraField.SedgeClimate(1,1,2,0) &&
@@ -30,7 +94,8 @@ namespace Heliopause
                 store.Holds(compost)==before-1,"one dose, no stacking");
             var saved=field.CaptureDamage();
             field.RestoreDamage(saved);
-            Check(field.sedges[bed.Donor].composted && !field.sedges[plain.Donor].composted,"save keeps both soil states");
+            Check(field.sedges[bed.Donor].deficit==fed.deficit && field.sedges[bed.Donor].shoots==fed.shoots &&
+                field.sedges[bed.Donor].composted && !field.sedges[plain.Donor].composted,"save keeps both soil states");
             CheckCompostGuest(fed,game.EcologyTime);
         }
 
@@ -43,7 +108,8 @@ namespace Heliopause
             stream.Position=0;
             using var reader=new BinaryReader(stream);
             var packet=new CrewPlants.Change[1];
-            Check(CrewPlants.Decode(reader,packet)==1 && packet[0].composted && packet[0].Bed==fed.Bed &&
+            Check(CrewPlants.Decode(reader,packet)==1 && packet[0].deficit==fed.deficit && packet[0].shoots==fed.shoots &&
+                packet[0].composted && packet[0].Bed==fed.Bed &&
                 packet[0].Blades(now,visible:true)==fed.Blades(now,visible:true) &&
                 packet[0].Blades(now+300)==fed.Blades(now+300),"guest sees the treated bed and recovery");
         }
@@ -221,7 +287,7 @@ namespace Heliopause
                         t.Live(!near,tick);
                         sent.Clear();
                         t.plants.CollectBrowse(sent,false);
-                        foreach(var c in sent) if((c.x,c.z,c.site)==t.Plug.Bed) last=c;
+                        foreach(var c in sent) if(c.kind==CrewPlants.Change.Sedge && c.Bed==t.Plug.Bed) last=c;
                         float d=t.Nearest(out int who);
                         if(who>=0)
                         {
@@ -250,7 +316,7 @@ namespace Heliopause
                     Check(CrewPlants.Decode(reader,got)==1,"the bite is a sound packet");
                     t.plants.PutSedge(t.rooted);
                     Check(t.Blades==1,"the guest's tuft stands in full before it");
-                    t.plants.ApplyBrowse(got[0],game.EcologyTime);
+                    t.plants.PutSedge(got[0]);
                     Check(Mathf.Abs(t.Blades-here)<.02f,$"the guest sees the same short tuft, {t.Blades:F2} and {here:F2}");
                     double sun=game.EcologyTime;
                     Check(t.Plug.Blades(sun+300,visible:true)<.7f,"five minutes later it is still short");

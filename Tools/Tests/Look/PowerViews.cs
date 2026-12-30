@@ -90,6 +90,65 @@ namespace Heliopause
             return middle+way.normalized*Mathf.Min(6.5f,way.magnitude*.5f);
         }
 
+        static IEnumerator Heater()
+        {
+            Clear();
+            HomeSite site=null;
+            var anchor=Find(2,1,2.4f,heading:25);
+            Room(ref site,anchor,0,1,0,0,new Dictionary<ushort,HomeKind>
+            {
+                [K(0,0,0,2)]=HomeKind.Window, [K(1,0,0,2)]=HomeKind.Door
+            });
+            ushort door=K(1,0,0,1);
+            Must(ref site,anchor,HomeKind.Door,door);
+            Fit(site,HomeKind.Battery,new Vector3(3,0,1.2f),180,HomeMount.Floor);
+            Fit(site,HomeKind.Lamp,new Vector3(0,2.75f,0),0,HomeMount.Ceiling);
+            Fit(site,HomeKind.Heater,new Vector3(-1.45f,1.6f,-.85f),90,HomeMount.Wall);
+            var heater=site.Fittings.Values.Single(f=>f.Kind==HomeKind.Heater);
+            var room=site.Facing(heater);
+            var next=site.Air.Rooms.Single(g=>g!=room);
+            var spot=HomePower.Spot(site);
+            var day=WorldClimate.DayAt(spot.World,spot.Latitude,spot.Longitude,spot.Height,BinarySystem.Time);
+            double sunset=BinarySystem.Time+day.Sunset;
+            site.Clock(sunset,0);
+            room.Celsius=next.Celsius=10;
+            site.Air.Condition(30,10,0,1);
+            Require(Math.Abs(room.Celsius-26)<.01 && next.Celsius==10,"only the heater room warms to 26 C");
+            Fill(site,HomePower.Battery);
+            site.Power.Settle(site,sunset+day.Length/2,0);
+            Debug.Log(FormattableString.Invariant($"LOOK heater Vesper night {day.Length/7200:F2} h, {HomePower.Battery-Charge(site):F3} kWh, estimate {room.Night(day):F3}, room {room.Celsius:F2} C, next {next.Celsius:F2} C"));
+            var saved=HomeCode.Temperatures(site);
+            var guest=new HomeSite { Anchor=site.Anchor };
+            foreach(var part in site.Parts) guest.Parts.Add(part.Key,part.Value);
+            Require(HomeCode.Fittings(guest,HomeCode.Fittings(site)),"the guest reads the wall fitting");
+            HomeLedger.Settle(guest);
+            HomeCode.Temperatures(guest,saved);
+            Require(guest.Facing(heater).Target==26 && Math.Abs(guest.Facing(heater).Celsius-room.Celsius)<.01,"guest and host agree on target and temperature");
+            Fill(site,0);
+            var load=new HomePower.Load { Heating=site.Air.Heating(5,0) };
+            site.Power.Step(5,0,0,load);
+            site.Air.Condition(5,0,0,site.Power.HeaterShare);
+            Require(site.Power.HeaterShare==0 && room.Celsius<26,"the unpowered room cools");
+            HomeCode.Temperatures(site,saved);
+            Require(room.Target==26 && Math.Abs(room.Celsius-26)<.01,"the room holds 26 C overnight and reads back");
+            void Toggle()
+            {
+                Ledger.Commit(new HomeEdit { Site=site.Id, Revision=site.Revision, Action=HomeAction.SetState,
+                    Key=door, State=(byte)(site.Parts[door].State^HomePart.Open) },Free,out _);
+            }
+            Toggle();
+            next.Celsius=10;
+            site.Air.Condition(1,10,0,1);
+            Require(next.Celsius>10 && room.Celsius<26,"an open door shares warmth");
+            Toggle();
+            HomeCode.Temperatures(site,saved);
+            Fill(site,HomePower.Battery);
+            site.Clock(BinarySystem.Time,0);
+            Stand(World(site,new Vector3(.6f,.05f,.6f)));
+            yield return Settle(90);
+            yield return View("power-heater",site,new Vector3(-.68f,1.6f,-.36f),new Vector3(-1.45f,1.58f,-1.2f),44,false);
+        }
+
         static IEnumerator Power()
         {
             BinarySystem.Reset(0);
@@ -97,6 +156,7 @@ namespace Heliopause
             place(new Vector3(18,0,4),0);
             yield return frames(20);
             // It ends in the air, so it runs alone.
+            if(only=="power-heater") { yield return Heater(); yield break; }
             if(only=="power-play") { yield return PlugIn(); yield break; }
             if(only.StartsWith("power-craft")) { yield return Craft(); yield break; }
             if(only.StartsWith("power-slings")) { yield return Slung(); yield break; }

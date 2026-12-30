@@ -10,7 +10,7 @@ namespace Heliopause
         internal static readonly Color frost = CabinLight.Porcelain, amber = CabinLight.Cabin;
         readonly Color panel = CabinLight.Overlay;
 
-        public const string BuildNumber="0259";
+        public const string BuildNumber="0260";
         const string BuildLabel="Build "+BuildNumber;
         public bool ShowFps { get; private set; } = true;
         WhatsNew news; // Covers the same corner as the list of sounds
@@ -131,8 +131,7 @@ namespace Heliopause
             if(HullDamage.SolarHeat(game.Sun.Flux)>0) return "High solar flux. Steer away from the star before the hull overheats.";
             if(game.GearDown && game.damage.GearLoad>=Avionics.GearCaution)
                 return game.Local.Clearance<1.8f ? "Landing gear under load. Slow down and climb clear of the ground." :
-                    game.GearHeldDown ? "Airflow is straining the legs. Slow down or press L to retract them." :
-                    "Airflow is straining the gear. Reduce speed until the struts finish retracting.";
+                    "Airflow is straining the legs. Slow down or press L to retract them.";
             if(game.Exterior) return "Move the mouse to orbit the ship. Press V to return to first person.";
             if(game.damage.CanPatch) return $"{game.damage.Fault}. Hold O to inspect. At the hatch press F to {game.damage.PatchAction.ToLowerInvariant()}."+(game.damage.CanSeal?"":" Seal the leaks by hand with foam.");
             if(!game.damage.CanSeal && !game.damage.Debris) return $"{game.damage.Fault}. Hold O to locate the breach. {game.Foam.Filler.CanHint()}.";
@@ -188,6 +187,7 @@ namespace Heliopause
             if(game.Hovering)
             {
                 if(game.UpsideDown) return "The ship is upside down. Press R to level it. Space still climbs and C still descends.";
+                if(game.GearApproach) return "Press L to lower the legs. Brake with X or H before touchdown.";
                 if(game.LimitReached) return "At the speed limit. Roll the mouse wheel up to go faster.";
                 if(game.GearDown) return "Tap C to descend. You keep sinking when you let go. X or H brakes and holds.";
                 if(game.Sun.Direction.y<0)
@@ -197,7 +197,7 @@ namespace Heliopause
             if(game.DoorOpen) return game.ObservedHull==ShipType.Swift
                 ? "Stand clear of the side hatch, aim through the opening and press E to close it. Check AIR + H2O on the left screen."
                 : "An open door uses suit oxygen. Hold Option and select SEAL + LOCK on Habitat to pressurize.";
-            return "Hold Space to lift off, then W to go. L retracts the gear. At 90 m/s it retracts by itself and comes down again before you land.";
+            return "Hold Space to lift off, then W to go. L raises or lowers the legs. Check for GEAR 4/4 before landing.";
         }
 
         void NavMarker(float scale)

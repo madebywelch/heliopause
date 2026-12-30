@@ -906,6 +906,8 @@ Shader "Heliopause/Flora"
             half fading = saturate(old*(.10+.49*t+.19*rim+.31*v.joint.z)+.23*dry+.34*grazed*t);
             pigment = lerp(pigment,autumn*(.44+.49*t+.15*v.joint.z),fading*(1-.32*pale));
             pigment = lerp(pigment,half3(.55,.64,.68),ice*smoothstep(.55,.93,t));
+            // On Vesper only planted sedge uses the fractional injury bits.
+            if (_WorldVariant<.5) pigment = lerp(pigment,half3(.78,.72,.29),cap*(.42+.52*t));
             if (bank) pigment = lerp(half3(.27,.048,.027),half3(.76,.17,.095),.65*t+.35*v.joint.z);
             if (fan) pigment = lerp(base,lerp(half3(.70,.79,.86),half3(.25,.31,.37),groove),ice);
             half3 wood = lerp(base,half3(.45,.42,.37),old*.52);

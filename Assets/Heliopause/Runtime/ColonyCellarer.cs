@@ -110,6 +110,7 @@ namespace Heliopause
             ring.Clear();
             sounding=null;
             nextDistant=sunCheck=0;
+            if(trayMesh) Object.Destroy(trayMesh);
             if(skin) Object.Destroy(skin);
             skin=null;
             nextLook=0;
@@ -366,6 +367,7 @@ namespace Heliopause
             Gardens(eye);
             foreach(var town in cellars)
             {
+                if(town.Alive) DrawTray(town,x,z,now);
                 int mouths=0,caps=0,filled=0;
                 crowds.TryGetValue(town.Seed,out var home);
                 for(int i=0;i<town.Mouths.Length;i++)

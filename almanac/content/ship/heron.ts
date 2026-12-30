@@ -61,7 +61,7 @@ export default {
     {
       // Runtime/HeronModel.cs (Jog).
       heading: "Move the empty frame",
-      body: "Flying solo, settle on level ground with all legs down. Stop the engines but leave power on. Press E at Sit at the crane in the back of the cabin. Hold Ctrl to lower the frame. Move with WASD. Once LINE reads at least 1 m, turn with the left and right arrows. Hold Space until FRAME reads STOWED. On MASS, the bar turns amber above 90% of the rated load and red above the limit. SUPPORTS shows each leg separately. Check LADDER for UP, DOWN or MOVING. Press E again to stand.",
+      body: "Flying solo, settle on level ground with all legs down. Press L if the legs are up before landing. Stop the engines but leave power on. Press E at Sit at the crane in the back of the cabin. Hold Ctrl to lower the frame. Move with WASD. Once LINE reads at least 1 m, turn with the left and right arrows. Hold Space until FRAME reads STOWED. On MASS, the bar turns amber above 90% of the rated load and red above the limit. SUPPORTS shows each leg separately. Check LADDER for UP, DOWN or MOVING. Press E again to stand.",
       picture: {
         src: "/heron-crane.webp",
         alt: "Three screens around the rear window overlook the lifting frame.",

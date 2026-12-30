@@ -6,6 +6,12 @@ using static UnityEngine.Mathf;
 
 namespace Heliopause
 {
+    // One release switch for the reed and Stitchcase (hp-dmeu1).
+    internal static class PipereedPair
+    {
+        internal static bool Arrived=false;
+    }
+
     // Pipereed, the reed of Vesper's stream mouths, approved in hp-pn6gl. One mesh is a
     // clump: olive stems with copper joints that lean out from a shared crown, broken
     // dry stems between them, and the runners that carry the bed on. Every part keeps
@@ -14,6 +20,25 @@ namespace Heliopause
     internal static class Pipereed
     {
         internal const int Forms=4, Details=3;
+        // ReliefOutlet extrema over the orbit at a connected mouth. Salt is a
+        // fraction of seawater. The reed tolerates half (hp-0x5xa). Eggs have
+        // their own limit upstream. Reject freezing water even in a warm zone.
+        internal static bool Site(int world,int revision,bool connected,float depth,float mean,
+            double coldWater,double lowFlow,double highSalt,bool breakers) =>
+            PipereedPair.Arrived && world==0 && revision==2 && connected && !breakers &&
+            depth>0 && depth<=.8f && mean>1 && float.IsFinite(mean) &&
+            coldWater>0 && double.IsFinite(coldWater) && lowFlow>0 && double.IsFinite(lowFlow) &&
+            highSalt>=0 && highSalt<=.5;
+
+        // One orbit's submerged litter at a bed. Rebuild from the same clump
+        // count and cumulative feeding on either peer, independent of visits.
+        // Assume each broken stem leaves 5 g below water. The rest rots before
+        // the next cohort. No standing dry stalks enter the feeding budget.
+        const int BrokenStems=2;
+        internal static long LitterMg(int submergedClumps,long eatenMg) =>
+            PipereedPair.Arrived && submergedClumps>0 && eatenMg>=0
+                ? Math.Max(0,5000L*BrokenStems*submergedClumps-eatenMg) : 0;
+
         // What the shader reads from blade.w.
         const int StemPart=0, LeafPart=1, HeadPart=2, StubPart=3, RunnerPart=4;
         const int Curve=20;
@@ -75,7 +100,7 @@ namespace Heliopause
                     bool flowers=i<5;
                     Stem(Ray(around)*out_,around+Draw(-.5f,.5f),length,lean,arch,girth,phase,id,flowers,detail,i);
                 }
-                for(int i=0;i<2;i++)
+                for(int i=0;i<BrokenStems;i++)
                     Stub(Ray(Draw(0,2*PI))*Draw(.10f,.30f),Draw(.42f,.95f),Draw(.05f,.22f),Draw(0,2*PI),Frac(.41f+.5f*i),detail);
                 for(int i=0;i<2;i++) Runner(i*2.6f+form*1.3f+Draw(-.4f,.4f),Frac(.77f+.5f*i),detail);
             }

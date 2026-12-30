@@ -7,7 +7,6 @@ export const limits = readGame("flight limits", () => ({
   noAir: one("Dressing", /submerged\?\d+:(\d+)/),
   refill: one("Expedition", /RefillTime=(\d+)/),
   openRefill: one("Expedition", /OpenRefill=(\d+)/) / 60,
-  legs: one("Expedition", /GearStowSpeed=(\d+)/),
   touch: one("HullDamage", /GearLimit=(\d+)/),
 }));
 
@@ -73,7 +72,7 @@ const short: Record<string, string> = {
   "ship.cruise": "Cruise",
   "ship.engine": "Engines",
   "ship.hover": "Brake / release",
-  "ship.gear": "Legs",
+  "ship.gear": "Raise or lower legs",
   "ship.ramp": "Ramp",
   "ship.level": "Level",
   "ship.warp": "Warp",

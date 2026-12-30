@@ -544,7 +544,11 @@ Shader "Heliopause/Horizon"
                     // the pixels beside each, so all four of a block go one way.
                     color = outer;
                     [branch] if (afar-fwidth(afar)<1) color = lerp(SurfaceColor(under,surfaceNormal,-direction,d,height,world,veil),outer,afar);
-                    color = lerp(color,HazeRadiance(direction),
+                    // An invalid grazing sample would survive even a fully opaque
+                    // cloud (NaN times zero) and Settled would black out the ray.
+                    float3 mist = HazeRadiance(direction);
+                    if (AnyIsNaN(color) || AnyIsInf(color)) color = mist;
+                    color = lerp(color,mist,
                         1-(1-MarineHaze(d))*(1-AirHaze(d,dot(direction,surfaceNormal),height)));
                 }
                 else color = Atmosphere(direction,max(0,horizon),world,solarY,vacuum);

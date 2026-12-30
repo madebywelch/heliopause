@@ -110,7 +110,8 @@ namespace Heliopause
             new("Touch",Flow.Stream,Writer.Owner,1,(c,g)=>new CrewTouch(c,g),60),
             new("Dung",Flow.Log,Writer.Host,2,(c,g)=>new CrewDung(c,g)),
             new("Hose",Flow.Stream,Writer.Owner,2,(c,g)=>new CrewHose(c,g),80),
-            new("Parked",Flow.State,Writer.Host,1,(c,g)=>new CrewParked(c,g))
+            new("Parked",Flow.State,Writer.Host,1,(c,g)=>new CrewParked(c,g)),
+            new("Trays",Flow.Log,Writer.Host,1,(c,g)=>new CrewTrays(c,g))
         };
 
         const int Header=7;

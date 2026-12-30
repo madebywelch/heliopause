@@ -69,7 +69,7 @@ namespace Heliopause
         }
 
         // Low sun into the mouth, or the highest there is for the hole.
-        static IEnumerator CaveArrive(LavaTube tube,bool low)
+        static IEnumerator CaveArrive(LavaTube tube,bool low,bool night=false)
         {
             var berth=CaveTurf(tube,-45,40,0);
             game.Local.ManualEntry(berth.x/OceanWorld.Radius,berth.z/OceanWorld.Radius,math.max(0,(float)berth.y)-LandingGear.Feet[0].y,Vector3.zero);
@@ -81,7 +81,7 @@ namespace Heliopause
                 double t=i*SolarSystem.Period/1500;
                 var sun=SolarSystem.Surface(0,tube.x/OceanWorld.Radius,tube.z/OceanWorld.Radius,0,t).Direction;
                 if(low && sun.y is <.3f or >.6f) continue;
-                float score=low?-math.dot(math.normalize(new float2(sun.x,sun.z)),CaveWay(tube)):sun.y;
+                float score=low?-math.dot(math.normalize(new float2(sun.x,sun.z)),CaveWay(tube)):night?-sun.y:sun.y;
                 if(score>fit) (fit,best)=(score,t);
             }
             BinarySystem.Reset(best);
@@ -166,19 +166,35 @@ namespace Heliopause
         }
 
         [LookView("cave-tube")]
-        static IEnumerator CaveTube(Vector3 spot,Vector3 light)
+        static IEnumerator CaveTube(Vector3 spot,Vector3 light) => CaveVisit(false);
+
+        [LookView("cave-light")]
+        static IEnumerator CaveLight(Vector3 spot,Vector3 light) => CaveVisit(true);
+
+        static IEnumerator CaveVisit(bool lighting)
         {
             deadline+=600;
             CaveQuiet();
             var tube=CaveOf(1,out _);
             yield return CaveArrive(tube,true);
             yield return CavePicture("cave-front",CaveTurf(tube,-9,1,1.7f),CaveIn(tube,3,0,1.4f),58,120);
-            yield return CavePicture("cave-ten-in",CaveIn(tube,8,-.4f,1.65f),CaveIn(tube,15,.2f,1.3f),68,120);
+            if(!lighting) yield return CavePicture("cave-ten-in",CaveIn(tube,8,-.4f,1.65f),CaveIn(tube,15,.2f,1.3f),68,120);
             yield return CavePicture("cave-ten-out",CaveIn(tube,10,.3f,1.65f),CaveIn(tube,1,0,1.5f),68,60);
             yield return CaveArrive(tube,false);
             float middle=tube.length-10;
             var hole=new double3(tube.x+tube.hole.x,tube.floor+tube.hole.y,tube.z+tube.hole.z);
             yield return CavePicture("cave-hall",CaveIn(tube,middle-6,-.8f,1.7f),hole-new double3(0,2.4,0),78,240);
+            if(lighting)
+            {
+                var eye=CaveIn(tube,middle-6,-.8f,1.7f);
+                var floor=CaveIn(tube,middle,0,1);
+                if(!game.weather.DebugPanel.Set(game,WeatherPreset.Rain)) throw new InvalidOperationException("Rain unavailable");
+                yield return CavePicture("cave-rain",eye,hole-new double3(0,2.4,0),78,270);
+                yield return CaveArrive(tube,false,true);
+                yield return CavePicture("cave-lamp",eye,floor,72,180);
+                game.enabled=true;
+                yield break;
+            }
             yield return CavePicture("cave-hall-back",CaveIn(tube,tube.length-3.5f,.6f,1.7f),hole-new double3(0,3.4,0),74,90);
 
             // Take the tube away and let it come again while everything else rests,
