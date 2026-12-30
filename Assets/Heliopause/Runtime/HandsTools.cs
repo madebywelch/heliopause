@@ -251,6 +251,7 @@ namespace Heliopause
         {
             if(!toolSector) toolSector=Sector(false,4);
             if(!toolEdge) toolEdge=Sector(true,4);
+            for(int i=0;i<ModeNames.Length;i++) SignFor(i);
         }
 
         void DrawToolRing(float w,float h)
