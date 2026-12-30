@@ -31,6 +31,9 @@ LEGS = len(JOINTS)
 for side, sign in [('L', -1), ('R', 1)]:
     JOINTS.append((f'leg{side}', 'root', (sign*HIP[0], *HIP[1:])))
     JOINTS.append((f'foot{side}', f'leg{side}', (sign*FOOT[0], *FOOT[1:])))
+CUFFS = len(JOINTS)  # The skin between flank and shoulder: halfway in flight, tucked under a folded wing
+for side, sign in [('L', -1), ('R', 1)]:
+    JOINTS.append((f'cuff{side}', 'root', (sign*2.6, *SHOULDER[1:])))
 LIDS = len(JOINTS)
 eyes = []
 
@@ -90,6 +93,14 @@ def weigh(p, leg, crop, head):
         skin[:, LEGS+2*i], skin[:, LEGS+2*i+1] = leg*(1-toes)*side, leg*toes*side
     skin[:, 0] = 1-skin.sum(1)
     skin = np.maximum(skin, 0)
+    # What hangs on trunk and shoulder alike goes to the cuff. In flight that is the mean of
+    # the two, so the beat bends the skin as it would without.
+    for i in range(2):
+        shoulder = WINGS+4*i
+        both = np.minimum(skin[:, 0], skin[:, shoulder])
+        skin[:, 0] -= both
+        skin[:, shoulder] -= both
+        skin[:, CUFFS+i] = 2*both
     return skin/skin.sum(1, keepdims=True)
 
 

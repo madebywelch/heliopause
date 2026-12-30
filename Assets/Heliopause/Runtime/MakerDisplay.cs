@@ -205,6 +205,8 @@ namespace Heliopause
                 return;
             }
             if(state.Finished) { if(KitButton(button,"Take",true)) goods.Use(); return; }
+            // Keep Print's place for Take until the pilot moves away.
+            if(game.Hands.On(button)) game.Hands.Offer(button);
             Plate(button,Inset);
             var fill=button;
             fill.width*=Mathf.Max(.02f,state.Done);

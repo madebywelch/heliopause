@@ -1,3 +1,7 @@
+0346
+- Foldrays fold their wings into smooth pleats when they land
+- Print stays selected and turns into Take unless you move away
+
 0345
 - Hit a satellite and it tumbles away. Hard hits break a solar leaf
 - The first step out of Swift on Vesper is smoother

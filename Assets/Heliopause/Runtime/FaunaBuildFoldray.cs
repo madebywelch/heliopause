@@ -30,8 +30,8 @@ namespace Heliopause
         internal const float Nudge=.55f;   // Seconds for one push at a pearl, Phase turns once in it
         internal const float Nose=.0131f;  // From its middle to the tip of the beak
         // foldray.py writes the joints in this order. Four of each wing: shoulder, forearm,
-        // the hinge half way out and the tip.
-        const int Root=0,Head=1,Throat=2,Tail=3,Wings=5,Joints=4,Legs=13,Lids=17;
+        // the hinge half way out and the tip. A cuff is the skin between flank and shoulder.
+        const int Root=0,Head=1,Throat=2,Tail=3,Wings=5,Joints=4,Legs=13,Cuffs=17,Lids=19;
 
         readonly FaunaRig.Bone[] bones;
         readonly uint id;
@@ -120,19 +120,26 @@ namespace Heliopause
             float glide=air*open*(1-flap)*Sin(5*Seconds+own);
             float lift=open*(11+4*gear)+.8f*sweep*Sin(beat)+1.5f*glide;
             var flying=Quaternion.AngleAxis(lift,new Vector3(0,Sin(lean),Cos(lean)))*Quaternion.Euler(.4f*Feather(0),0,0);
-            // Front edge down along the flank, hind edges together over the back.
+            // Front edge down along the flank, hind edge up on the back, close to the body all along.
             float slack=fold*(1-sleep)*(1.2f*sway+2*push);
-            var hugging=Quaternion.Euler(-4,4,0)*Quaternion.LookRotation(new(.866f,-.5f,0),new(.5f,.866f,0))*Quaternion.Euler(slack,0,0);
-            var wing=Turn(bones[Wings+Joints].Pivot,Quaternion.Slerp(flying,hugging,fold),new Vector3(-.016f,.020f,0)*fold,
-                new Vector3(Lerp(1,.88f,fold),1,Lerp(1,.60f,fold)));
+            var hugging=Quaternion.Euler(0,2,0)*Quaternion.LookRotation(new(.5f,-.866f,0),new(.866f,.5f,0))*Quaternion.Euler(slack,0,0);
+            var wing=Turn(bones[Wings+Joints].Pivot,Quaternion.Slerp(flying,hugging,fold),new Vector3(.024f,-.016f,.075f)*fold,
+                new Vector3(Lerp(1,.88f,fold),Lerp(1,.30f,fold),Lerp(1,.54f,fold)));
+            // In flight the cuff is the mean of trunk and shoulder. Folded it lies flat on the
+            // flank, its hind end drawn in, and the wing covers the crease.
+            var tuck=Turn(bones[Cuffs+1].Pivot,Quaternion.Euler(0,16,0),Vector3.zero,new Vector3(.1f,.4f,.7f));
+            var cuff=Matrix4x4.identity;
+            for(int i=0;i<12;i++) cuff[i%3,i/3]=Lerp(.5f*(cuff[i%3,i/3]+wing[i%3,i/3]),tuck[i%3,i/3],fold);
+            Put(rows,Cuffs+1,root*cuff);
+            Put(rows,Cuffs,root*Mirror(cuff));
             for(int k=0;k<Joints;k++)
             {
                 if(k>0)
                 {
-                    float bend=.10f*sweep*Sin(beat-.55f*k)+(k==3?-2:1)*open+glide,hinge=k==2?-175*fold:0;
+                    float bend=.10f*sweep*Sin(beat-.55f*k)+(k==3?-2:1)*open+glide,hinge=k==1?-4*fold:k==2?-175*fold:0;
                     wing*=Turn(bones[Wings+Joints+k].Pivot,Quaternion.Euler(0,0,bend+hinge)*Quaternion.Euler(.3f*Feather(.35f*k),0,0),
-                        k==2?new Vector3(0,-.014f*fold,0):Vector3.zero,
-                        new Vector3(k==2?Lerp(1,.5f,fold):1,1,k==1?Lerp(1,.5f,fold):k==2?Lerp(1,.7f,fold):1));
+                        k==2?new Vector3(0,-.022f*fold,0):Vector3.zero,
+                        new Vector3(k==2?Lerp(1,.5f,fold):1,1,k==1?Lerp(1,.6f,fold):k==2?Lerp(1,.7f,fold):1));
                 }
                 Put(rows,Wings+Joints+k,root*wing);
                 Put(rows,Wings+k,root*Mirror(wing));
