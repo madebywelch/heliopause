@@ -15,7 +15,7 @@ namespace Heliopause
 
     internal sealed class CellarerMotion : IFaunaPose
     {
-        const int Run=0,Lick=12,Guard=20,Knock=21,Slip=25,Tall=31,Fallen=32,End=33;
+        const int Run=0,Lick=12,Guard=20,Knock=21,Slip=25,Tall=31,Fallen=32,Asleep=33,End=34;
         // cellarer.py writes five axial joints followed by six hip, knee, toe chains.
         const int Arms=5,Middle=Arms+6,Rear=Middle+6;
         static CellarerMotion shared;
@@ -40,13 +40,15 @@ namespace Heliopause
             for(int i=Slip;i<Tall;i++) frames[i]=Pose(slip:(i-Slip)/5f);
             frames[Tall]=Pose(stand:true);
             frames[Fallen]=Pose(dead:true);
+            frames[Asleep]=Pose(asleep:true);
         }
 
         // A call is one strike. The town schedules the intervals between strikes.
         public void Advance(in FaunaContact animal,float seconds)
         {
             Seconds=seconds;
-            if(animal.Dead) { Sample(Fallen,End,0); return; }
+            if(animal.Dead) { Sample(Fallen,Asleep,0); return; }
+            if(animal.Rest>0) { Sample(Asleep,End,0); return; }
             float t=Max(0,animal.ActAge);
             switch(animal.Speed>0 && animal.Act==FaunaAct.Free?FaunaAct.Walk:animal.Act)
             {
@@ -81,7 +83,7 @@ namespace Heliopause
         public float Flush=>0;
         public float Dead=>0;
 
-        Vector4[] Pose(float run=-1,float lick=-1,float knock=0,float slip=0,bool stand=false,bool dead=false)
+        Vector4[] Pose(float run=-1,float lick=-1,float knock=0,float slip=0,bool stand=false,bool dead=false,bool asleep=false)
         {
             var rows=new Vector4[bones.Length*3];
             var pose=new Matrix4x4[bones.Length];
@@ -100,7 +102,7 @@ namespace Heliopause
             float bend=moving?8*Cos(2*PI*run):0;
             float lift=moving?.003f*Sin(2*PI*run)*Sin(2*PI*run):0;
             if(stand) lift=.014f;
-            if(dead) lift=-.028f;
+            if(dead || asleep) lift=-.028f;
             float dip=lick>=0?1:0;
             float dive=SmoothStep(0,1,slip);
             var root=bones[0].Pivot;
@@ -120,6 +122,7 @@ namespace Heliopause
                 var foot=ankle;
                 if(stand) foot.x=hip.x+(ankle.x-hip.x)*.3f;
                 if(dead) foot.x*=1.25f;
+                if(asleep) foot.x*=.85f;
                 if(moving && i<Middle) foot=body.MultiplyPoint3x4(ankle+new Vector3(0,.018f,.012f));
                 else if(moving)
                 {

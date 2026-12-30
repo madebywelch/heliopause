@@ -713,8 +713,8 @@ namespace Heliopause
                     HomeKind.OilTank=>OilPrompt(view,thing),
                     HomeKind.Compost=>"E   Compost bin     "+HomeCompost.Status(view.Site,thing),
                     HomeKind.DrayOutline=>view.Site.Ships.TryGetValue(fitting,out var order)?order.Prompt(view.Site,thing):
-                        !view.Site.Lockers[fitting].Empty?"Dray    E   Collect returns":
-                        view.Site.DrayBerth(thing)?"E   Order a Dray":HomeLedger.Explain(HomeRefusal.ShipBerth),
+                        !view.Site.Lockers[fitting].Empty?"E   Collect returns":
+                        view.Site.DrayBerth(thing)?"E   Order a Dray    F   Plan a Turnstone (construction unavailable)":HomeLedger.Explain(HomeRefusal.ShipBerth),
                     HomeKind.Locker=>"E   Open locker",
                     // With something in his hands nobody opens it, and then it must not say so.
                     HomeKind.Furnace=>((Full || Home.Carried!=null?"Hands full     ":"E   Open the furnace     ")+HomeField.Fire(view.Site,fitting)).TrimEnd(),
@@ -871,7 +871,7 @@ namespace Heliopause
                 Tools.TipOil(view.Root,tank.Inlet);
         }
 
-        void DrayOrder(HomeSite site,HomeShipOrder.Request request)
+        void SubmitShipOrder(HomeSite site,HomeShipOrder.Request request)
         {
             var no=Home.Submit(new HomeEdit { Action=HomeAction.ShipOrder, Site=site.Id, Revision=site.Revision,
                 Fitting=homeFitting, State=(byte)request });
@@ -883,6 +883,12 @@ namespace Heliopause
             if(atWire) return;
             if(homeView!=null && homeView.Site.Fittings.TryGetValue(homeFitting,out var fitting))
             {
+                if(fitting.Kind==HomeKind.DrayOutline && !homeView.Site.Ships.ContainsKey(homeFitting))
+                {
+                    if(!Hands.Held(Act.Run) && homeView.Site.Lockers[homeFitting].Empty)
+                        SubmitShipOrder(homeView.Site,HomeShipOrder.Request.StartTurnstone);
+                    return;
+                }
                 if(fitting.Kind==HomeKind.SandBed)
                 {
                     var site=homeView.Site;
@@ -911,7 +917,7 @@ namespace Heliopause
             }
             if(homeView!=null && homeView.Site.Ships.TryGetValue(homeFitting,out var order))
             {
-                DrayOrder(homeView.Site,order.Returning?HomeShipOrder.Request.Collect:
+                SubmitShipOrder(homeView.Site,order.Returning?HomeShipOrder.Request.Collect:
                     Hands.Held(Act.Run)?HomeShipOrder.Request.Cancel:HomeShipOrder.Request.Give);
                 return;
             }
@@ -958,7 +964,7 @@ namespace Heliopause
             if(homeView==null) return;
             if(atWire)
             {
-                if(wireRequest is HomeShipOrder.Request request) DrayOrder(homeView.Site,request);
+                if(wireRequest is HomeShipOrder.Request request) SubmitShipOrder(homeView.Site,request);
                 return;
             }
             if(tipped) { Home.Right(homeView,robot.charger,robot.robot); return; }
@@ -974,7 +980,7 @@ namespace Heliopause
                 if(thing.Kind==HomeKind.DrayOutline)
                 {
                     if(!site.Ships.ContainsKey(homeFitting) && site.Lockers[homeFitting].Empty)
-                        DrayOrder(site,HomeShipOrder.Request.Start);
+                        SubmitShipOrder(site,HomeShipOrder.Request.Start);
                     else OpenLocker(site,homeFitting);
                     return;
                 }

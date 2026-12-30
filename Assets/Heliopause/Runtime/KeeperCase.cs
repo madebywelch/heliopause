@@ -123,20 +123,8 @@ namespace Heliopause
 
         internal KeeperCase(Transform mount)
         {
-            glass=Lens("Cold sleep window",0x9bd5e7,.48f,0);
-            glass.EnableKeyword("_SPECULARHIGHLIGHTS_OFF");
-            var tint=glass.GetColor("_BaseColor");
-            tint.a=.045f;
-            glass.SetColor("_BaseColor",tint);
-            glass.SetOverrideTag("RenderType","Transparent");
-            glass.SetFloat("_Surface",1);
-            glass.SetInt("_SrcBlend",(int)BlendMode.SrcAlpha);
-            glass.SetInt("_DstBlend",(int)BlendMode.OneMinusSrcAlpha);
-            glass.SetInt("_ZWrite",0);
-            glass.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
-            glass.renderQueue=(int)RenderQueue.Transparent;
-
-            liner=Lens("Cold sleep diffuser",0x79aabe,.24f,.48f);
+            glass=SleepWindow();
+            liner=SleepLiner();
             var paints=new Material[Palette.Length+2];
             Palette.CopyTo(paints,0);
             paints[Palette.Length]=glass;

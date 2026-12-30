@@ -13,7 +13,7 @@ namespace Heliopause
         readonly VehicleModel frame;
         readonly int serial;
         readonly Transform[] cases;
-        static readonly Vector3 BridgeSize=new(.46f,.36f,.56f);
+        KeeperBed twin; // The one case over both receivers.
         readonly (string id,float condition,int grams)[] shown;
         Vector4 load;
         bool open;
@@ -51,6 +51,7 @@ namespace Heliopause
                 if(job==null) Stow(i,0);
                 else Stow(i,job.Kilograms,job.Condition,job.Kind,job.Mostly);
             }
+            if(twin) twin.Show(game,shown[0].id!=null && game.FounderCases.TryGetValue(shown[0].id,out var cargo)?cargo:null);
         }
 
         // The straps stay with the bed. Anything stuck to the load leaves with that case.
@@ -62,6 +63,7 @@ namespace Heliopause
             item.gameObject.SetActive(false);
             Object.Destroy(item.gameObject);
             cases[receiver]=null;
+            if(receiver==0) twin=null;
         }
 
         // Lock a case to one receiver, or lift it off with zero.
@@ -70,19 +72,24 @@ namespace Heliopause
             // One centred case bears equally on both springs and both clamps.
             bool bridge=kind==FreightKind.BedCase;
             load[receiver]=bridge?kilograms*.5f:kilograms;
-            frame.Secure(receiver,kilograms>0);
+            frame.Secure(receiver,kilograms>0,bridge);
             ref var item=ref cases[receiver];
             if(!(kilograms>0) || bridge && receiver!=0)
             {
                 Empty(receiver);
                 return;
             }
-            if(!item) item=FreightCase.Build(frame.Mounts[receiver]);
             if(bridge)
             {
+                if(twin) return;
+                Empty(receiver);
+                twin=FreightCase.BuildBed(frame.Mounts[receiver]);
+                item=twin.transform;
                 item.localPosition=Mount(0).InverseTransformPoint(Mount(1).position)*.5f;
-                item.localScale=new(1,1,BridgeSize.z/FreightCase.Size.z);
+                return;
             }
+            if(receiver==0 && twin) Empty(receiver);
+            if(!item) item=FreightCase.Build(frame.Mounts[receiver]);
             FreightCase.Condition(item,condition,kind,ore);
             item.gameObject.SetActive(true);
         }
@@ -97,7 +104,7 @@ namespace Heliopause
                 if(!cases[i]) continue;
                 var mount=frame.Mounts[i];
                 var local=new Ray(mount.InverseTransformPoint(ray.origin),mount.InverseTransformDirection(ray.direction));
-                if(!new Bounds(cases[i].localPosition,Vector3.Scale(FreightCase.Size,cases[i].localScale)).IntersectRay(local,out float d) || d>=far) continue;
+                if(!new Bounds(cases[i].localPosition,i==0 && twin?FreightCase.BedSize:FreightCase.Size).IntersectRay(local,out float d) || d>=far) continue;
                 far=d;
                 receiver=i;
             }

@@ -19,7 +19,7 @@ namespace Heliopause
         static Material[] finishes;
         static Stamp body=default,meter=default,abrasion=default,lamp=default,outline=default,crate=default;
 
-        internal static bool IsCase(Mesh mesh) => mesh==body.Mesh || mesh==crate.Mesh;
+        internal static bool IsCase(Mesh mesh) => mesh==body.Mesh || mesh==crate.Mesh || mesh==bed.Mesh;
 
         internal readonly struct Stamp
         {
@@ -299,6 +299,7 @@ namespace Heliopause
             lamp.Dispose();
             outline.Dispose();
             crate.Dispose();
+            DisposeBed();
             body=meter=abrasion=lamp=outline=crate=default;
             if(heap) Object.Destroy(heap);
             heap=null;

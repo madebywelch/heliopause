@@ -87,7 +87,7 @@ namespace Heliopause
     internal sealed class HomeShipOrder
     {
         internal enum Step : byte { Plan, Keel, Ribs, Decks, HalfSkin, Wiring, Engines, Starboard, Helm, Complete }
-        internal enum Request : byte { Start, Give, Cancel, Collect, Take, Stow, Connect, PortEngine, StarboardEngine, Helm }
+        internal enum Request : byte { Start, Give, Cancel, Collect, Take, Stow, Connect, PortEngine, StarboardEngine, Helm, StartTurnstone }
 
         // The plug returns to its bracket on Continue. Only a seated cable is saved.
         internal int Carrier=-1;
@@ -114,20 +114,29 @@ namespace Heliopause
         };
 
         // Append only. The indices of the gram totals are saved.
-        static readonly (Tool item,string name,int grams)[] bill={
-            (Stuff.Item(Matter.Iron),"iron ore",1000000), (Stuff.Item(Matter.Graphite),"graphite",250000),
+        static (Tool item,string name,int grams)[] Bill(int iron,int graphite) => new (Tool,string,int)[]{
+            (Stuff.Item(Matter.Iron),"iron ore",iron), (Stuff.Item(Matter.Graphite),"graphite",graphite),
             (Tool.Wire,"wire",60000), (Tool.Glass,"glass",20000), (Tool.Carbon,"carbon",30000),
             (Tool.Aluminium,"aluminium",40000), (Tool.Circuits,"circuits",12000),
             (Tool.Canister,"oil",400*Pool.Density(Pool.Oil))
         };
-        static int Earth()
+        static readonly (Tool item,string name,int grams)[] dray=Bill(1000000,250000), turnstone=Bill(750000,180000);
+        readonly (Tool item,string name,int grams)[] bill;
+        readonly int earth;
+        readonly int[] given;
+        internal readonly ShipType Hull;
+
+        internal HomeShipOrder(ShipType hull)
         {
-            int rest=(int)ShipType.Dray.DryKg*1000;
-            foreach(var row in bill) rest-=row.grams;
-            return rest;
+            Hull=hull;
+            bill=hull==ShipType.Turnstone?turnstone:dray;
+            given=new int[bill.Length+1];
+            earth=(int)hull.DryKg*1000;
+            foreach(var row in bill) earth-=row.grams;
         }
-        static readonly int earth=Earth();
-        readonly int[] given=new int[bill.Length+1];
+
+        static ShipType HullFor(int id) => id==ShipType.Dray.Id?ShipType.Dray:id==ShipType.Turnstone.Id?ShipType.Turnstone:null;
+
         readonly List<ItemStack> cargo=new();
         internal bool Returning { get; private set; }
         internal int EarthKg => given[bill.Length]/1000;
@@ -139,7 +148,8 @@ namespace Heliopause
         {
             get
             {
-                if(Returning || MissingKg!=0) return false;
+                // Turnstone plans can hold stock, but only the Dray has a build and delivery path.
+                if(Hull!=ShipType.Dray || Returning || MissingKg!=0) return false;
                 for(int i=0;i<bill.Length;i++) if(given[i]<bill[i].grams) return false;
                 return true;
             }
@@ -169,6 +179,7 @@ namespace Heliopause
 
         string Work(HomeSite site,in HomeFitting fitting)
         {
+            if(Hull==ShipType.Turnstone) return "Materials stored    Construction unavailable";
             if(Stage==Step.Wiring) return "Hull complete    Take the wiring by the port hatch";
             if(Stage>=Step.Engines) return Next;
             if(!Supported(site,fitting)) return HomeLedger.Explain(HomeRefusal.ShipBerth);
@@ -188,7 +199,7 @@ namespace Heliopause
 
         internal string Prompt(HomeSite site,in HomeFitting fitting)
         {
-            if(Returning) return "Dray cancelled    E   Take returns    F   Refill tray";
+            if(Returning) return Hull.Name+" cancelled    E   Take returns    F   Refill tray";
             string need="";
             for(int i=0;i<bill.Length;i++)
             {
@@ -198,7 +209,7 @@ namespace Heliopause
                 need+=row.item==Tool.Canister ? $"  {left/(double)Pool.Density(Pool.Oil):0.###} L oil" : $"  {left/1000} {row.name}";
             }
             if(MissingKg>0) need+=$"  {MissingKg} earth";
-            return "Dray    E   Tray    "+(need.Length==0?Work(site,fitting):"F   Give tray + stock    Missing (kg)"+need)+"    Shift+F   Cancel";
+            return Hull.Name+"    E   Tray    "+(need.Length==0?Work(site,fitting):"F   Give tray + stock    Missing (kg)"+need)+"    Shift+F   Cancel";
         }
 
         static int Grams(in ItemStack stack) => stack.Item==Tool.Canister?(int)stack.Charge:
@@ -274,7 +285,7 @@ namespace Heliopause
             var rows=new Record[site.Ships.Count];
             int n=0;
             foreach(var (id,order) in site.Ships)
-                rows[n++]=new Record { Fitting=id, Hull=ShipType.Dray.Id, Stage=order.Stage, Returning=order.Returning, Receipt=order.Receipt,
+                rows[n++]=new Record { Fitting=id, Hull=order.Hull.Id, Stage=order.Stage, Returning=order.Returning, Receipt=order.Receipt,
                     Grams=(int[])order.given.Clone(), Cargo=order.cargo.ToArray() };
             return rows;
         }
@@ -286,10 +297,12 @@ namespace Heliopause
 
         internal static bool Restore(HomeSite site,Record row)
         {
-            if(row.Hull!=ShipType.Dray.Id || row.Grams?.Length!=bill.Length+1 || row.Cargo==null) return false;
-            var order=new HomeShipOrder { Stage=row.Stage, Returning=row.Returning, Receipt=row.Receipt };
+            if(HullFor(row.Hull) is not ShipType hull || row.Cargo==null) return false;
+            var order=new HomeShipOrder(hull) { Stage=row.Stage, Returning=row.Returning, Receipt=row.Receipt };
+            var bill=order.bill;
+            if(row.Grams?.Length!=order.given.Length) return false;
             int kg=row.Grams[bill.Length];
-            if(kg<0 || kg>earth || kg%1000!=0 || row.Returning && (kg!=0 || row.Cargo.Length==0)) return false;
+            if(kg<0 || kg>order.earth || kg%1000!=0 || row.Returning && (kg!=0 || row.Cargo.Length==0)) return false;
             order.given[bill.Length]=kg;
             foreach(var stack in row.Cargo)
             {
@@ -311,6 +324,7 @@ namespace Heliopause
             foreach(var (id,order) in site.Ships)
             {
                 w.Write(id);
+                w.Write((byte)order.Hull.Id);
                 w.Write(order.Returning);
                 w.Write((byte)order.Stage);
                 w.Write(order.Carrier);
@@ -325,21 +339,24 @@ namespace Heliopause
             if(left==0) return true;
             if(left<2) return false;
             int count=r.ReadUInt16();
-            if(count==0 || left!=2+count*(8+4*(bill.Length+1))) return false;
+            if(count==0) return false;
             for(int n=0;n<count;n++)
             {
+                if(r.BaseStream.Length-r.BaseStream.Position<9) return false;
                 ushort id=r.ReadUInt16();
-                var order=new HomeShipOrder { Returning=r.ReadBoolean(), Stage=(Step)r.ReadByte(), Carrier=r.ReadInt32() };
+                if(HullFor(r.ReadByte()) is not ShipType hull) return false;
+                var order=new HomeShipOrder(hull) { Returning=r.ReadBoolean(), Stage=(Step)r.ReadByte(), Carrier=r.ReadInt32() };
+                if(r.BaseStream.Length-r.BaseStream.Position<4*order.given.Length) return false;
                 if(order.Carrier< -1 || order.Carrier>=0 && order.Stage!=Step.Wiring) return false;
                 for(int i=0;i<order.given.Length;i++)
                 {
                     int grams=r.ReadInt32();
-                    if(grams<0 || grams>(i==bill.Length?earth:bill[i].grams+ItemStack.OilCapacity)) return false;
+                    if(grams<0 || grams>(i==order.bill.Length?order.earth:order.bill[i].grams+ItemStack.OilCapacity)) return false;
                     order.given[i]=grams;
                 }
                 if(!Bind(site,id,order)) return false;
             }
-            return true;
+            return r.BaseStream.Position==r.BaseStream.Length;
         }
     }
 
@@ -412,9 +429,10 @@ namespace Heliopause
             if(!world.Reaches(edit.Peer,site,f.Position)) return HomeRefusal.Reach;
             switch(request)
             {
-                case HomeShipOrder.Request.Start when order==null && tray.Empty:
+                case HomeShipOrder.Request.Start or HomeShipOrder.Request.StartTurnstone when order==null && tray.Empty:
                     if(!site.DrayBerth(f)) return HomeRefusal.ShipBerth;
-                    site.Ships.Add(id,new HomeShipOrder());
+                    var hull=request==HomeShipOrder.Request.StartTurnstone?ShipType.Turnstone:ShipType.Dray;
+                    site.Ships.Add(id,new HomeShipOrder(hull));
                     break;
                 case HomeShipOrder.Request.Give when order is { Returning:false }:
                     int kg=Math.Min(order.MissingKg,Within(edit.Peer,site,world));

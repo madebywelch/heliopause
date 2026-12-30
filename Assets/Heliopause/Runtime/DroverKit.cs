@@ -61,6 +61,7 @@ namespace Heliopause
 
         // The last row is the joined running gear.
         static Mesh[,] meshes;
+        internal static Mesh[] Belts { get; private set; }
         static int[,][] used;
         static Material[] own;
         static readonly float[] turns=new float[Fine+1];
@@ -88,6 +89,7 @@ namespace Heliopause
                 for(int i=0;i<Slack.Length;i++) Slack[i]=input.ReadSingle();
                 meshes=new Mesh[Parts+1,Slack.Length];
                 used=new int[Parts+1,Slack.Length][];
+                Belts=new Mesh[Slack.Length];
                 var raw=new Raw[Parts,Slack.Length];
                 Relief=new(76,132,-1.32f,1.7f);
                 for(int part=0;part<Parts;part++)
@@ -151,10 +153,43 @@ namespace Heliopause
             mesh.RecalculateBounds();
             if(part==Part.Tyre) VehicleTyre.Ready(mesh,.190f,.252f);
             else mesh.UploadMeshData(level>0);
+            if(part==Part.Straps) Belts[level]=Span(raw);
             return moving ? raw : default;
         }
 
         const int Vertex=24; // Position and normal.
+        const int Webbing=9;
+
+        // The outer belts of both receivers, let out over the taller bed case.
+        // Hooks keep their holes in the rail. Webbing lengthens, a ratchet rides up whole.
+        static Mesh Span(Raw raw)
+        {
+            const float hook=.052f, lid=.295f, rise=.084f, ratchet=.198f;
+            float apart=.5f*Mathf.Abs(VehicleSpec.Drover.Cargo[0].Z-VehicleSpec.Drover.Cargo[1].Z);
+            var points=new Vector3[raw.Vertices.Length/Vertex];
+            var normals=new Vector3[points.Length];
+            for(int i=0;i<points.Length;i++)
+            {
+                Vector3 Read(int at) => new(BitConverter.ToSingle(raw.Vertices,at),BitConverter.ToSingle(raw.Vertices,at+4),BitConverter.ToSingle(raw.Vertices,at+8));
+                (points[i],normals[i])=(Read(i*Vertex),Read(i*Vertex+12));
+                points[i].z+=Mathf.Sign(points[i].z)*apart;
+            }
+            var lifted=new bool[points.Length];
+            foreach(var (finish,first,indices) in raw.Runs)
+                foreach(int index in indices)
+                {
+                    int i=first+index;
+                    if(lifted[i]) continue;
+                    lifted[i]=true;
+                    float y=points[i].y;
+                    points[i].y+=rise*Mathf.InverseLerp(hook,lid,finish==Webbing?y:y>.12f?ratchet:hook);
+                }
+            var mesh=new Mesh {name="Drover bed straps",vertices=points,normals=normals,subMeshCount=raw.Runs.Length};
+            for(int i=0;i<raw.Runs.Length;i++) mesh.SetIndices(raw.Runs[i].indices,MeshTopology.Triangles,i,false,raw.Runs[i].first);
+            mesh.RecalculateBounds();
+            mesh.UploadMeshData(true);
+            return mesh;
+        }
 
         static Mesh Blank(int row,int level,byte[] vertices,int slots)
         {

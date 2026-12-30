@@ -151,7 +151,7 @@ namespace Heliopause
                 if(tray.Shed(i,now)) DrawOffer(m,TrayOffset(town,i,true),true,KeeperTray.Full);
                 if(tray.door!=i+1) continue;
                 var offset=TrayOffset(town,i,false);
-                if(tray.founders.sealedBed) DrawBed(m,offset);
+                if(tray.founders.sealedBed) DrawBed(m,offset,in tray);
                 else DrawOffer(m,offset,false,tray.count);
             }
         }

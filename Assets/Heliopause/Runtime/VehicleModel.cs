@@ -78,7 +78,7 @@ namespace Heliopause
         internal void Service(bool connected) => service.Show(connected);
         // What the driver's feet ask for, and a case locked down or let go.
         internal virtual void Press(float throttle,bool brake,float dt) {}
-        internal virtual void Secure(int slot,bool loaded) {}
+        internal virtual void Secure(int slot,bool loaded,bool bridge=false) {}
         // The driver sits down and straps in, or leaves the belt open.
         internal virtual void Buckle(bool worn) {}
         // What this vehicle adds to a rider's suit.

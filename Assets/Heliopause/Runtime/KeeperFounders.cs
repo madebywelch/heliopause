@@ -197,33 +197,29 @@ namespace Heliopause
             if(!Store(tray)) game.CrewNotice("Tray busy, try again");
         }
 
-        Mesh bedMesh;
-        Material[] bedPaint;
-        void DrawBed(LifeTown.Mouth mouth,Vector2 offset)
+        readonly System.Collections.Generic.Dictionary<string,KeeperBed> twins=new();
+        void DrawBed(LifeTown.Mouth mouth,Vector2 offset,in KeeperTray tray)
         {
             double x=mouth.East+offset.x,z=mouth.North+offset.y;
             if(!Dry(x,z,out float y,out var up)) return;
-            DrawBed(Surface(x,z,y,up,game)*Matrix4x4.Rotate(Quaternion.LookRotation(new(-offset.y,0,offset.x))));
+            DrawBed(Surface(x,z,y,up,game)*Matrix4x4.Rotate(Quaternion.LookRotation(new(-offset.y,0,offset.x))),
+                new FounderCargo {town=tray.town,bed=tray.founders});
         }
 
-        void DrawBed(Matrix4x4 frame)
+        void DrawBed(Matrix4x4 frame,in FounderCargo cargo)
         {
-            if(!bedMesh)
-            {
-                var c=new FreightCasting();
-                var top=Quaternion.Euler(-90,0,0);
-                c.Body(FreightCase.Shell,new(0,180,0),456,556,338,30,10,top);
-                c.Body(FreightCase.Boot,new(0,14,0),460,560,28,30,6,top);
-                c.Body(FreightCase.Alloy,new(0,291,0),460,560,21,30,5,top);
-                for(int sign=-1;sign<=1;sign+=2)
-                {
-                    c.Body(FreightCase.Boot,new(0,350,sign*122),410,207,20,18,5,top);
-                    c.Body(FreightCase.IndicatorReady,new(0,360,sign*122),96,8,2,4,1,top);
-                }
-                bedMesh=c.Finish("Cellarer bed",FreightCase.Palette,out bedPaint);
-            }
-            for(int j=0;j<bedPaint.Length;j++)
-                Graphics.RenderMesh(new RenderParams(bedPaint[j]){layer=Sightlines.Landscape},bedMesh,j,frame);
+            bool known=twins.TryGetValue(cargo.bed.id,out var twin) && twin;
+            if(known && !twin.Whole) UnityEngine.Object.Destroy(twin.gameObject);
+            if(!known || !twin.Whole)
+                twins[cargo.bed.id]=twin=FreightCase.BuildBed(game.weather.transform);
+            twin.Place(frame);
+            twin.Show(game,cargo);
+        }
+
+        void ClearTwins()
+        {
+            foreach(var twin in twins.Values) if(twin) UnityEngine.Object.Destroy(twin.gameObject);
+            twins.Clear();
         }
     }
 }

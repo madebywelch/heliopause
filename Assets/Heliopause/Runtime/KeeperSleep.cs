@@ -51,6 +51,7 @@ namespace Heliopause
     public sealed partial class FaunaField
     {
         internal void FillCase(KeeperCase carrier,SleepingPair pair) => carrier.Show(pair,models.Thimblebacks);
+        internal FaunaRig SleepingCellarers => models.Sleeping(FaunaKinds.Cellarer);
         internal float SleepProgress { get; private set; }
         uint holding;
         string founderHold;

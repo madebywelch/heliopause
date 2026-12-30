@@ -18,6 +18,8 @@ namespace Heliopause
         readonly GameObject loose,worn;
         readonly Transform[] soles=new Transform[2];
         readonly Transform[] straps=new Transform[Case];
+        readonly Transform span; // Both belts of the one case over two receivers.
+        bool spanned;
         readonly Transform[,] clamps=new Transform[Case,2];
         readonly float[] latch=new float[Case];
         readonly bool[] held=new bool[Case];
@@ -68,6 +70,10 @@ namespace Heliopause
                     clamps[i,s].localScale=new(2*s-1,1,1);
                 }
             }
+            span=Node(Body,"Bed straps",new(0,At.Clamp.z,.5f*(Spec.Cargo[0].Z+Spec.Cargo[1].Z)));
+            span.gameObject.AddComponent<MeshFilter>();
+            detail.Add(span.gameObject.AddComponent<MeshRenderer>(),Belts,Looks(Part.Straps).coats);
+            span.gameObject.SetActive(false);
             Fork=Bone(Body,"Steering wheel",Part.Wheel,At.Wheel);
             shaft=Bone(Body,"Steering shaft",Part.Shaft,At.Pinion);
             // Drive to starboard, brake to port, as in the ships.
@@ -224,7 +230,8 @@ namespace Heliopause
                 float next=Mathf.MoveTowards(latch[i],held[i]?1:0,Time.deltaTime/.35f);
                 if(posed && next==latch[i]) continue;
                 latch[i]=next;
-                straps[i].gameObject.SetActive(next>.5f);
+                straps[i].gameObject.SetActive(next>.5f && !spanned);
+                if(i==0) span.gameObject.SetActive(next>.5f && spanned);
                 float open=100*(1-Mathf.SmoothStep(0,1,next));
                 for(int s=0;s<2;s++) clamps[i,s].localRotation=Quaternion.Euler(0,0,(1-2*s)*open);
             }
@@ -268,7 +275,15 @@ namespace Heliopause
             Light(markers,throttle<0,brake);
         }
 
-        internal override void Secure(int slot,bool loaded) => held[slot]=loaded;
+        // The kind of belt changes with a new load, never while the old one opens.
+        internal override void Secure(int slot,bool loaded,bool bridge=false)
+        {
+            held[slot]=loaded;
+            if(!loaded || spanned==bridge) return;
+            spanned=bridge;
+            for(int i=0;i<Case;i++) straps[i].gameObject.SetActive(latch[i]>.5f && !spanned);
+            span.gameObject.SetActive(latch[0]>.5f && spanned);
+        }
 
         internal override void Dress(Transform spine) =>
             Union.Instance(spine).SetLocalPositionAndRotation(Spec.Seat.Inlet,Quaternion.Euler(-90,0,0));

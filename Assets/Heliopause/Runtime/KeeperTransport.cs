@@ -434,7 +434,7 @@ namespace Heliopause
                     !site.Fittings.TryGetValue(cargo.fitting,out var f) || f.Kind!=HomeKind.SandBed) continue;
                 var frame=view.Root.localToWorldMatrix*Matrix4x4.TRS(f.Position+Vector3.up*.92f,f.Rotation,Vector3.one);
                 if(cargo.Awake) field.DrawFounders(frame,cargo);
-                else DrawBed(frame);
+                else DrawBed(frame,in cargo);
             }
         }
     }

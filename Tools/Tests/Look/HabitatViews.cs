@@ -357,6 +357,17 @@ namespace Heliopause
             var mount=rover.Frame.Mounts;
             var centre=(mount[0].position+mount[1].position)*.5f;
             yield return shot("cellarer-cable",centre+new Vector3(1.25f,.78f,-.84f),centre+new Vector3(0,.13f,.4f),55);
+            var twin=rover.Frame.Root.GetComponentInChildren<KeeperBed>();
+            Require(twin && twin.GetComponentsInChildren<MeshRenderer>().Count(x=>x.name=="Sleeping Cellarer" && x.enabled)==2,
+                "both founders behind the window");
+            yield return shot("cellarer-window",centre+new Vector3(.62f,.86f,-.80f),centre+new Vector3(0,.02f,0),50);
+            var kept=Bed();
+            var low=kept;
+            low.spentWh=FounderCargo.CapacityWh-8;
+            game.FounderCases[pair.id]=low;
+            yield return frames(3);
+            yield return shot("cellarer-low",centre+new Vector3(.30f,.42f,-1.15f),centre,45);
+            game.FounderCases[pair.id]=kept;
             rover.DisconnectService();
             field.TickCases(900);
         }
@@ -534,7 +545,8 @@ namespace Heliopause
                 bool visible=hud.enabled;
                 hud.enabled=true;
                 Debug.Log("LOOK Cellarer tags "+game.FounderLabel());
-                yield return View(only,site,new Vector3(5.25f,1.63f,1.14f),new Vector3(6.1f,1.12f,3),44,false);
+                yield return trip ? View(only,site,new Vector3(5.62f,1.70f,1.52f),new Vector3(6,1.18f,3),40,false) :
+                    View(only,site,new Vector3(5.25f,1.63f,1.14f),new Vector3(6.1f,1.12f,3),44,false);
                 hud.enabled=visible;
                 game.FounderCases.Clear();
                 yield break;

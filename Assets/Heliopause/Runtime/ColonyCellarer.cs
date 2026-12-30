@@ -115,7 +115,7 @@ namespace Heliopause
             sounding=null;
             nextDistant=sunCheck=0;
             if(trayMesh) Object.Destroy(trayMesh);
-            if(bedMesh) Object.Destroy(bedMesh);
+            ClearTwins();
             if(skin) Object.Destroy(skin);
             skin=null;
             nextLook=0;
