@@ -4,7 +4,8 @@ import { drover, droverFacts } from "../../lib/vehicles";
 export default {
   name: "Drover",
   since: "0051",
-  changed: "0241",
+  // Runtime/CrewStay.cs restores charge by cell ID, even for cells on loan.
+  changed: "0242",
   keywords: ["car", "rover", "buggy", "four-wheeler", "vehicle", "drive", "stuck", "rolled over"],
   related: ["dray", "freight", "cell-dock"],
   summary:
@@ -29,7 +30,7 @@ export default {
     {
       // Runtime/VehicleDrive.cs and DrayRamp.cs.
       heading: "Back in the hold",
-      body: "Reverse down Dray’s steep ramp. To return, line up nose first and drive straight up. The Drover slows automatically at the lip. Back in the hold, press R to charge the cells and fill the air tank. A hard sideways impact can roll a loose Drover over. After each drive, the host can aim at the parked Drover and press L with a cargo strap in their pack. Look for four orange bands.",
+      body: "Reverse down Dray’s steep ramp. To return, line up nose first and drive straight up. The Drover slows automatically at the lip. Back in the hold, press R to charge the cells and fill the air tank. When the crew restarts, the host’s cells return to their original slots with their remaining charge, even if a guest borrowed them. A hard sideways impact can roll a loose Drover over. After each drive, the host can aim at the parked Drover and press L with a cargo strap in their pack. Look for four orange bands.",
       picture: {
         src: "/dray-vehicles.webp",
         alt: "Orange straps hold a Drover and a trike to the rails in Dray’s deck.",

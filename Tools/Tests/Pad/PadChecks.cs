@@ -841,10 +841,21 @@ namespace Heliopause
             yield return Tap(Btn.Up);
             yield return Until(() => game.GearDown,10,"up lowers the gear");
             yield return Frames(90);
-            l2=1;
-            Send();
+            // Coast between squeezes. A held trigger keeps driving down to impact.
             float felt=0;
-            yield return Until(() => { felt=Mathf.Max(felt,game.Hands.Motors.x); return !game.Hovering; },200,"L2 sets the ship down");
+            bool Descend(float clearance,float speed)
+            {
+                felt=Mathf.Max(felt,game.Hands.Motors.x);
+                if(!game.Hovering || game.Local.Clearance<clearance) return true;
+                if(l2==0 && game.VerticalSpeed>-.7f*speed) Set(Btn.L2,true);
+                else if(l2>0 && game.VerticalSpeed<=-speed) Set(Btn.L2,false);
+                return false;
+            }
+            yield return Until(() => Descend(12,10),200,"L2 brings the ship close to the ground");
+            Rest();
+            yield return Tap(Btn.Circle);
+            yield return Until(() => game.Hovering && game.Holding && game.PilotSpeed<.5f,10,"Circle arrests the descent above the ground");
+            yield return Until(() => Descend(0,1.2f),30,"short L2 taps set the ship down");
             Rest();
             // Solid contact can end hover in the same frame. LateUpdate sends that frame's knock.
             yield return null;

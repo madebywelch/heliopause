@@ -111,6 +111,19 @@ namespace Heliopause
             return levels[asset]=model;
         }
 
+        // A hull in one file and without a body that moves. Nothing draws it until its
+        // own class says so.
+        internal static KestrelModel Bare(Transform parent,ShipType type,string asset)
+        {
+            var root=new GameObject(asset);
+            root.transform.SetParent(parent,false);
+            var model=root.AddComponent<KestrelModel>();
+            model.Type=type;
+            model.Unpack(asset);
+            foreach(var part in model.parts) part.Veiled=true;
+            return model;
+        }
+
         static KestrelModel Build(Transform parent,ShipType type,bool preview)
         {
             var root=new GameObject(type.Name);

@@ -41,7 +41,7 @@ namespace Heliopause
             var rows=new Items.Info[Range];
             void Row(Tool item,string name,string purpose,string spec,int limit,float kg) => rows[(int)item]=new Items.Info(name,purpose,spec,limit,kg);
             // It goes into the socket of a ship and never into a can.
-            Row(Tool.FoamCharge,"Foam refill","Press it into the foam socket of the ship. It gives one full can.","One can of foam",6,1.9f);
+            Row(Tool.FoamCharge,"Foam refill","Press it into the foam socket of the ship. It gives one full can.","One can of foam",6,2+Print.RefillOil*.001f);
             // Every ship brings its own, so nobody is handed one.
             Row(Tool.CabinSuit,"Cabin suit","Thin and light, for the hours at the helm. Its hood folds out by itself when the air goes. Takes two places.","4 minutes   /   -5 to 38 °C",1,5.5f);
             Row(Tool.FieldSuit,"Field suit","For long walks where it is mild. Takes two places.","10 minutes   /   -25 to 50 °C",1,14);
@@ -57,7 +57,7 @@ namespace Heliopause
             Row(Tool.Compost,"Cured compost","Dark crumbs for the roots of Ribbon Sedge.","Dry weight   /   6 g",100,.006f);
             Row(Tool.Steel,"Steel","For bottles, housings and anything that has to hold.","Iron melted with a little graphite",Bars,1);
             Row(Tool.Glass,"Glass","For lamps, lenses and windows.","Molten quartz",Bars,1);
-            Row(Tool.Aluminium,"Aluminium","Light and tight. For housings and foam.","Out of bauxite, with a lot of power",Bars,1);
+            Row(Tool.Aluminium,"Aluminium","Light and tight. For tool housings.","Out of bauxite, with a lot of power",Bars,1);
             Row(Tool.Wire,"Wire","For everything with power in it.","Drawn copper",Bars,1);
             Row(Tool.Carbon,"Carbon","For fibre, foam and filters.","Pressed graphite",Bars,1);
             Row(Tool.Cells,"Cells","Store the power of small tools.","Lithium with nickel or cobalt, on graphite",Bars,1);
@@ -147,6 +147,8 @@ namespace Heliopause
         internal readonly float Seconds, KWh;
         internal readonly bool Home;
         internal readonly (Substance what,int count)[] Cost;
+        internal static int RefillOil => Pool.Density(Pool.Oil); // One litre per refill, in grams.
+        internal int OilGrams => Makes==Tool.FoamCharge?RefillOil:0;
         const float Bar=3; // Seconds that one bar takes.
         Print(Tool makes,float kWh,params (Substance,int)[] cost)
         {
@@ -162,7 +164,7 @@ namespace Heliopause
             new(Tool.Cartridge,.10f,(Substance.Steel,2),(Substance.Carbon,2)),
             // The foam teams bring the can and its refill. A row sleeps until its name is in Inventory.Tool.
             new(Named("Foam"),.10f,(Substance.Steel,1),(Substance.Carbon,2)),
-            new(Named("FoamCharge"),.08f,(Substance.Carbon,2),(Substance.Aluminium,1)),
+            new(Named("FoamCharge"),.08f,(Substance.Carbon,2)),
             new(Tool.Monocular,.15f,(Substance.Glass,4),(Substance.Steel,2)),
             new(Tool.Detector,.50f,(Substance.Circuits,4),(Substance.Cells,2),(Substance.Glass,2),(Substance.Wire,2),(Substance.Aluminium,2)),
             new(Tool.Box,.10f,(Substance.Steel,4),(Substance.Carbon,1)),

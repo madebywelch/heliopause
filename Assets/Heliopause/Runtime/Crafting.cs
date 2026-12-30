@@ -172,10 +172,38 @@ namespace Heliopause
             return first;
         }
 
+        // Guests bring their own feedstock. A ship's stores belong to its captain.
+        int CanisterOil(int draw=0)
+        {
+            int grams=0;
+            Visit(game.Pack.Store);
+            if(!Guest) Visit(game.Stores);
+            return grams;
+
+            void Visit(ItemStore store)
+            {
+                for(int i=0;i<store.Slots.Length;i++)
+                {
+                    ref var can=ref store.Slots[i];
+                    if(can.Item!=Tool.Canister || !can.Valid || can.Charge==0) continue;
+                    grams+=(int)can.Charge;
+                    if(draw==0) continue;
+                    int take=Math.Min(draw,(int)can.Charge);
+                    can.Charge-=take;
+                    store.Revision++;
+                    if(Guest) pendingOil.Add((i,take));
+                    draw-=take;
+                }
+            }
+        }
+
+        readonly List<(int slot,int grams)> pendingOil=new();
+        internal int MissingOil(in Print row) => row.OilGrams==0?0:Math.Max(0,row.OilGrams-CanisterOil());
+
         internal bool Affords(in Print row)
         {
             foreach(var (what,count) in row.Cost) if(Has(what)<count) return false;
-            return true;
+            return MissingOil(row)==0;
         }
 
         internal bool Begin(int index)
@@ -186,6 +214,7 @@ namespace Heliopause
             if(Guest && row.Makes==Tool.Box) { game.CrewNotice("Only the captain can print a box"); return false; }
             if(game.Crew?.Get<CrewHomes>() is { Building: not 0 }) return false;
             if(State.Recipe!=0 || !row.Real || !Affords(row) || Guest && (Remote==null || Remote.Asking)) return false;
+            if(row.OilGrams>0) CanisterOil(row.OilGrams);
             foreach(var (what,count) in row.Cost)
                 for(int i=0;i<count;i++) if(!game.Pack.Store.Take(Stuff.Item(what)) && !Guest) game.Stores.Take(Stuff.Item(what));
             if(Guest) Remote.Ask(index+1);
@@ -251,12 +280,36 @@ namespace Heliopause
             game.SwitchSound(true);
         }
 
-        // A friend's print was not to be. What went in comes out again.
-        internal void Refund(int recipe)
+        // Keep room for a refund until the captain answers.
+        internal bool OilReserved(int slot)
+        {
+            foreach(var part in pendingOil) if(part.slot==slot) return true;
+            return false;
+        }
+
+        internal void Settle(int recipe,bool granted)
         {
             if(recipe<1 || recipe>Print.Table.Length) return;
+            if(granted) { pendingOil.Clear(); return; }
+            var pack=game.Pack.Store;
+            int left=0;
+            foreach(var (slot,grams) in pendingOil) left+=Return(slot,grams);
+            pendingOil.Clear();
+            // The pilot may have moved a can while the captain was answering.
+            for(int i=0;left>0 && i<pack.Slots.Length;i++) left=Return(i,left);
+            if(left>0) game.CrewNotice($"No canister space to return {left} g of oil");
             foreach(var (what,count) in Print.Table[recipe-1].Cost)
-                for(int i=0;i<count;i++) game.Pack.Store.Add(Stuff.Item(what),Inventory.BeltSize);
+                for(int i=0;i<count;i++) pack.Add(Stuff.Item(what),Inventory.BeltSize);
+
+            int Return(int slot,int grams)
+            {
+                ref var can=ref pack.Slots[slot];
+                if(can.Item!=Tool.Canister) return grams;
+                int put=Math.Min(grams,ItemStack.OilCapacity-(int)can.Charge);
+                can.Charge+=put;
+                pack.Revision++;
+                return grams-put;
+            }
         }
 
         internal bool Start(int recipe)

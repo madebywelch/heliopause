@@ -82,3 +82,14 @@ it("links both 0198 animals to the worlds where players can meet them", () => {
     expect(entries[world].facts.flat().join(" ")).toContain(entries[animal].name);
   }
 });
+
+it("links hose sounds and borrowed cells without confusing the tripod with Turnstone", () => {
+  const [build] = history(
+    "0243\n- Footsteps and earth moving through the hose sound clearer\n- The host's fuel cells keep their charge across crew restarts\n- Hear the tripod drill change as it cuts soil, rock and ore",
+    "",
+    entries,
+  );
+  expect(build.changes[0].ids.sort()).toEqual(["first-flight", "soil-hose"]);
+  expect(build.changes[1].ids.sort()).toEqual(["drover", "first-flight", "trike"]);
+  expect(build.changes[2].ids).not.toContain("drilling");
+});

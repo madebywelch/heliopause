@@ -3,7 +3,7 @@
 export default {
   name: "Cellarer",
   since: "0223",
-  changed: "0230",
+  changed: "0242",
   related: ["ochre", "ores"],
   keywords: ["burrow", "knocking", "panewort", "lids", "Duskflakes"],
   summary: "The Cellarer is a pale, red-legged burrower that lives in towns on Ochre.",
@@ -21,13 +21,21 @@ export default {
   },
   sections: [
     {
-      // Runtime/ColonyDuskflake.cs (Duskflakes).
       heading: "Morning and evening shifts",
       picture: {
         src: "/cellarer-evening.webp",
         alt: "A Cellarer carries a scrap beneath its round brow in the evening light.",
       },
-      body: "Look among the glassy Panewort plants. In the morning, workers move from plant to plant, licking the skirts. In the evening they carry shed skins back to the holes. After sunset, watch the central chimney for a rising column of silver Duskflakes. They fly only above 12 °C and up to 45 °C, in winds of 4 m/s or less.",
+      body: "Look among the glassy Panewort plants. In the morning, workers move from plant to plant, licking the skirts. In the evening they carry shed skins back to the holes.",
+    },
+    {
+      // Runtime/ColonyDuskflake.cs and DuskflakeSwarm.cs (Evening, Calm, Bout).
+      heading: "Duskflakes after sunset",
+      body: "Watch the central chimney for a column of silver wings. Follow one Duskflake as it breaks away. It drinks at three or four Panewort flowers before returning to the chimney. Look while the ground is warmer than 12 °C and the wind is below 4 m/s.",
+      picture: {
+        src: "/duskflakes.webp",
+        alt: "Silver wings stand upright as Duskflakes crowd around a white Panewort flower.",
+      },
     },
     {
       heading: "Three knocks",

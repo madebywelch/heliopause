@@ -148,7 +148,10 @@ namespace Heliopause
                 Check(shader && !ShaderUtil.ShaderHasError(shader),"Shader failed to import at "+file);
             }
             if (!Application.isPlaying)
-                Check(Mathf.Approximately(e.systems.Fahrenheit,66.2f),"Unexpected initial cabin temperature");
+            {
+                float initial=e.systems.Fahrenheit;
+                Check(Mathf.Approximately(initial,69.8f),$"Expected cabin to start at 21 C (69.8 F), got {initial} F");
+            }
             var deck=GameObject.Find("Tide pools").GetComponent<MeshCollider>();
             Physics.SyncTransforms();
             foreach (string name in new[]{"GearFLFoot","GearFRFoot","GearRLFoot","GearRRFoot"})

@@ -602,7 +602,7 @@ namespace Heliopause
             bool collapse=bubbleFrame==Time.frameCount-1 && lastPhase<.68f && phase>=.68f;
             lastPhase=phase;
             bubbleFrame=Time.frameCount;
-            if(!collapse || !game.Outside || !Inventory.OnFoot(game) || !bubble.clip) return;
+            if(!collapse || !game.Outside || !Inventory.OnFoot(game) || game.Cutter.FillingOil || !bubble.clip) return;
 
             var seep=Shader.GetGlobalVector("_OilSeep");
             var vent=new Vector2(.72f,-.53f);

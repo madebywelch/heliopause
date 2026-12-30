@@ -127,6 +127,7 @@ namespace Heliopause
                 Text(x,y,text,15,there?Ivory:Brass,140);
                 x+=14+Measured(text,15);
             }
+            if(row.OilGrams>0) Text(x,y,$"{row.OilGrams} g oil",15,paid || goods.MissingOil(row)==0?Ivory:Brass,140);
         }
         float Measured(string text,int size)
         {

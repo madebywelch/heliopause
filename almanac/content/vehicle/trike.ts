@@ -4,7 +4,8 @@ import { trike, trikeFacts } from "../../lib/vehicles";
 export default {
   name: "Cargo trike",
   since: "0021",
-  changed: "0199",
+  // Runtime/CrewStay.cs restores charge by cell ID, even for cells on loan.
+  changed: "0242",
   keywords: [
     "bike",
     "motorbike",
@@ -36,7 +37,7 @@ export default {
     },
     {
       heading: "Power and air",
-      body: "Press I to start the motor. The screen between the bars shows the way back, your air and both fuel cells. One charged cell still drives the trike at about two thirds of its speed. With none, W and S push it at walking pace. Park near the reel in the hold, step off and press R to charge the cells and fill the air. Far from the ship, carry a full cell out and press E at an empty drawer.",
+      body: "Press I to start the motor. The screen between the bars shows the way back, your air and both fuel cells. One charged cell still drives the trike at about two thirds of its speed. With none, W and S push it at walking pace. Park near the reel in the hold, step off and press R to charge the cells and fill the air tank. When the crew restarts, the host’s cells return to their original slots with their remaining charge, even if a guest borrowed them. Far from the ship, carry a full cell out and press E at an empty drawer.",
       picture: {
         src: "/trike-seat.webp",
         alt: "The rider’s view: two gloves on the bars and a small screen with an arrow, 55 m to the ramp, air and cells at 100%.",

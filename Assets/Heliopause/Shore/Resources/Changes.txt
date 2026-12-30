@@ -1,3 +1,7 @@
+0247
+- Print a foam refill with 2 carbon bars and 1 litre of oil
+- Seep bubbles go quiet while oil flows into your canister
+
 0246
 - Walking beside Vesper's oil seep runs a little smoother
 - Turnstone's drill room has closed sides and more room to walk

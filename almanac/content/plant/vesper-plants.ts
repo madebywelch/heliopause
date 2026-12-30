@@ -5,7 +5,7 @@ export default {
   name: "Plants of Vesper",
   keywords: ["flora", "identify trees"],
   since: "0008",
-  changed: "0242",
+  changed: "0243",
   related: ["vesper", "reedhart", "lumen-plants", "soil-hose"],
   summary: "Vesper’s plants range from woodland trees to ribbons of grass in the surf.",
   action:
@@ -33,7 +33,7 @@ export default {
     },
     {
       heading: "Tidewillow",
-      body: "The only tree here. Its fronds hang from the boughs like curtains. Look for it on warm, sheltered slopes and in damp hollows. Young trees line the edges of sunny clearings. On windy ridges it grows short fronds to one side. Old trees lose their fronds but stay standing.",
+      body: "The only tree here. Look between the curtains of fronds for bare stretches of wood on the lower boughs. Look for it on warm, sheltered slopes and in damp hollows. Young trees line the edges of sunny clearings. On windy ridges it grows short fronds to one side. Old trees lose their fronds but stay standing.",
       picture: {
         src: "/tidewillow-bare.webp",
         alt: "A bare Tidewillow stands between green trees with long, trailing fronds.",
@@ -74,10 +74,10 @@ export default {
     {
       // Runtime/FloraPasture.cs (BedReading, RootSeconds), FloraSpade.cs, CrewPlants.cs (Rooted), VesselAudio.cs (Sedge).
       heading: "Replant Ribbon Sedge",
-      body: "With empty hands, aim at the base of a tuft and hold E to lift it. Listen for the roots tearing free. Your crew can see you carrying it. Look for damp soil on a gentle, sunny slope. Avoid oil. A red ring means the tuft will wilt. When the ring turns green, press E to set it down. Press E again to firm the soil with a soft pat. Check for Rooted after 30 seconds. Step away so a wild Reedhart can feed.",
+      body: "With empty hands, aim at the base of a tuft. When a white ring appears, hold E until the bar fills. Listen for the roots tearing free. Your crew can see you carrying it. Look for damp soil on a gentle, sunny slope. Oil blocks planting. An orange ring warns that the tuft will wilt. When the ring turns green, press E to set it down. Press E again to firm the soil with a soft pat. Check for Rooted after 30 seconds. Step away so a wild Reedhart can feed.",
       picture: {
-        src: "/pasture-carry.webp",
-        alt: "A gloved hand holds a tuft of green Ribbon Sedge with soil around the roots.",
+        src: "/sedge-ring.webp",
+        alt: "A green ring marks a spot where the tuft in your hand will take root.",
       },
     },
     {

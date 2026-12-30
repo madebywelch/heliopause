@@ -119,7 +119,7 @@ namespace Heliopause
             int wish=hoped;
             hoped=0;
             if(wish==Fetch) { if(granted && taking!=0) game.Goods.Hand(taking); }
-            else if(!granted) game.Goods.Refund(wish);
+            else game.Goods.Settle(wish,granted);
         }
 
         internal override void Left(int peer)

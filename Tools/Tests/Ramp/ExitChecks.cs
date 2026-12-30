@@ -45,7 +45,8 @@ namespace Heliopause
                     var save=new JourneyStore(root).Latest;
                     if(save?.Hull!=g.Hull || !save.Now.Hatch) throw new Exception("Expected Swift with the hatch open");
                     g.RestoreJourney(save,save.Now);
-                    if(g.CaptureFlight().Boarding!=save.Now.Boarding) throw new Exception("Restoring the line changed the hatch direction");
+                    var restored=g.CaptureFlight();
+                    if(!restored.Hatch || restored.Slide!=save.Now.Slide) throw new Exception("Restoring the line changed the hatch");
                     Debug.Log($"WALK saved {g.Walk.State} {g.transform.position} air in {g.UntilAir} ready {g.DriveReady}");
                 }
                 else
@@ -88,8 +89,14 @@ namespace Heliopause
             Field("slide",hatch?1f:0f);
             Field("spaceSteps",hatch);
             typeof(Expedition).GetMethod("MoveHatch",Any).Invoke(g,null);
-            var run=BoardingSteps.StairRun;
-            g.steps.Settle(hatch?1:0,false,Mathf.Atan2(run.y,run.x)*Mathf.Rad2Deg,g.steps.Reach);
+            if(g.steps.Laddered)
+            {
+                // In orbit the ladder retracts first, then the grips follow.
+                var tick=typeof(BoardingSteps).GetMethod("TickLadder",Any);
+                tick.Invoke(g.steps,new object[]{2f});
+                tick.Invoke(g.steps,new object[]{2f});
+            }
+            else g.steps.Settle(hatch?1:0,false,g.steps.Incline,g.steps.Reach);
             typeof(Expedition).GetProperty("RampRequested",Any).SetValue(g,!hatch);
             g.CargoRamp?.Pose(hatch?0:1,0);
             Physics.SyncTransforms();

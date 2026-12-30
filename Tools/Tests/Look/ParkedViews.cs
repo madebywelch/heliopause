@@ -7,6 +7,29 @@ namespace Heliopause
 {
     public static partial class LookViews
     {
+        // Find a second patch of level ground without changing terrain.
+        static bool Site(Undercarriage gear,out Place place)
+        {
+            place=default;
+            var site=LandingSite.Current;
+            for(int x=16;x<=28;x+=4)
+            for(int z=0;z<=12;z+=4)
+            {
+                double e=site.East+x,n=site.North+z;
+                if(!OceanWorld.TryLand(site.World,e,n,out float deck,out var normal)) continue;
+                float floor=deck+LandingGear.Feet[0].y;
+                if(floor<2 || OceanWorld.OverlapsRock(e,n,10)) continue;
+                bool flat=true;
+                foreach(var foot in gear.Feet)
+                    if(!OceanWorld.TryLand(site.World,e+foot.x,n+foot.z,out float pad,out _) ||
+                        Mathf.Abs(pad-deck+(normal.x*foot.x+normal.z*foot.z)/normal.y)>.065f) flat=false;
+                if(!flat) continue;
+                place=new Place(site.World,e,n,floor-gear.Feet[0].y);
+                return true;
+            }
+            return false;
+        }
+
         // HELIOPAUSE_SHIP=Swift orrery picture parked-dray
         [LookView("parked-dray")]
         static IEnumerator ParkedDray(Vector3 spot,Vector3 light)
@@ -14,35 +37,13 @@ namespace Heliopause
             if(game.Hull!=ShipType.Swift || game.Crew.Active) throw new InvalidOperationException("Use a solo Swift");
             var type=ShipType.Dray;
             var gear=type.Gear;
-            // Find a second patch of level ground without changing terrain.
-            bool Site(out Place place)
-            {
-                place=default;
-                var site=LandingSite.Current;
-                for(int x=16;x<=28;x+=4)
-                for(int z=0;z<=12;z+=4)
-                {
-                    double e=site.East+x,n=site.North+z;
-                    if(!OceanWorld.TryLand(site.World,e,n,out float deck,out var normal)) continue;
-                    float floor=deck+LandingGear.Feet[0].y;
-                    if(floor<2 || OceanWorld.OverlapsRock(e,n,10)) continue;
-                    bool flat=true;
-                    foreach(var foot in gear.Feet)
-                        if(!OceanWorld.TryLand(site.World,e+foot.x,n+foot.z,out float pad,out _) ||
-                            Mathf.Abs(pad-deck+(normal.x*foot.x+normal.z*foot.z)/normal.y)>.065f) flat=false;
-                    if(!flat) continue;
-                    place=new Place(site.World,e,n,floor-gear.Feet[0].y);
-                    return true;
-                }
-                return false;
-            }
             Helmet(false);
             BinarySystem.Reset(0);
             Place place=default;
             for(uint seed=1;seed<=60;seed++)
             {
                 game.Local.Park(LandingSite.Find(seed));
-                if(Site(out place)) break;
+                if(Site(gear,out place)) break;
             }
             if(place.Level==0) throw new InvalidOperationException("No flat second berth");
             game.StopTurn(LandingSite.Current.Pose);

@@ -304,6 +304,8 @@ namespace Heliopause
             if(!CheckStores() || user?.Crew?.Get<CrewHomes>() is { Building: not 0 }) return false;
             if(Carry(from,to,count) is bool carried) return carried;
             if(!Find(from,out var a,out int i) || !Find(to,out var b,out int j)) return false;
+            if(user?.Crew?.Get<CrewMakers>() is { Asking:true } &&
+                (a==Store && user.Goods.OilReserved(i) || b==Store && user.Goods.OilReserved(j))) return false;
             var item=a.Slots[i].Item;
             if(a!=b && b==Store && Outfits.Is(item))
             {

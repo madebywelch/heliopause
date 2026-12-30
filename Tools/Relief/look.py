@@ -1,0 +1,24 @@
+"""Looks at Vesper's ground without Unity: builds the text of Relief.hlsl for this
+Mac's processor and draws it from a bake. For shape only, the game has the last word.
+  python3 Tools/Relief/look.py MAP.bytes OUT [--formula Relief.hlsl] [--views a,b] [--check]
+Pictures are PPM. --check walks every river of the 100 km square down to the sea."""
+import argparse, gzip, pathlib, re, subprocess, sys
+
+here = pathlib.Path(__file__).resolve().parent
+ask = argparse.ArgumentParser()
+ask.add_argument('map'); ask.add_argument('out')
+ask.add_argument('--formula', default=here / '../../Assets/Heliopause/Shaders/Relief.hlsl')
+ask.add_argument('--views', default='valley,spur,crest,saddle,square,globe')
+ask.add_argument('--check', action='store_true')
+a = ask.parse_args()
+out = pathlib.Path(a.out).resolve(); out.mkdir(parents=True, exist_ok=True)
+text = pathlib.Path(a.formula).read_text()
+text = re.sub(r'\b(?:inout|out) (\w+) (\w+)', r'\1& \2', text)
+text = re.sub(r'StructuredBuffer<(\w+)> (\w+);', r'static \1* \2;', text)
+text = text.replace('precise ', '').replace('(Chart)0', '{}').replace('(Terrain)0', '{}')
+text = re.sub(r'(?<![\w.])(\d+\.\d*|\.\d+)(?![\w.])', r'\1f', text)
+(out / 'formula.inc').write_text(text)
+data = pathlib.Path(a.map).read_bytes()
+(out / 'planes').write_bytes(gzip.decompress(data) if data[:2] == b'\x1f\x8b' else data)
+subprocess.run(['clang++', '-O3', '-std=c++20', '-Wno-everything', '-I', out, '-o', out / 'look', here / 'look.cpp'], check=True)
+sys.exit(subprocess.run([out / 'look', out, a.views, str(int(a.check))]).returncode)

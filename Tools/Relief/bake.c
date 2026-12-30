@@ -2,6 +2,9 @@
 // turn into ground. It runs once for a world, never in the game: the result
 // depends on floating point order, and every machine needs the same planet.
 //   clang -O3 -ffast-math -mcpu=apple-m1 -o bake bake.c && ./bake 54 2000000 | gzip -9n >Vesper.bytes
+// A last argument 2 bakes the land of new flights: few large land masses, hard
+// and soft rock. Uplift and rock come before the rivers, so all of them still
+// run downhill. Without it the first map comes out to the last byte.
 // Ideas: stream power landscape (Whipple and Tucker), priority flood (Barnes).
 #include <dispatch/dispatch.h>
 #include <math.h>
@@ -13,6 +16,7 @@
 typedef double d3 __attribute__((ext_vector_type(3)));
 typedef float f3 __attribute__((ext_vector_type(3)));
 #define INL static inline __attribute__((always_inline))
+static int FORM = 1;
 static double RAD; // metres, OceanWorld.RadiusOf(0)
 #define PI 3.14159265358979323846
 #define PAR(n, i) dispatch_apply((size_t)(n), dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^(size_t i)
@@ -177,9 +181,16 @@ static float bake3(const Level *L, const float *c, d3 n, f3 *grad) {
 
 // ---- tectonics ----
 typedef struct { float cont, oro, arc, trench, rift, ridge, shear; } Tect;
+// 0 near the meridian of the session, where flights begin, 1 far from it. Kilometres.
+static float away(d3 n, float from, float to) { d3 e = n - (d3){0, .110571, .993868}; return sstep(from, to, (float)(sqrt(dotd(e, e)) * RAD / 1000)); }
 static float crustfield(const World *w, d3 n) {
     d3 q = n * (double)w->p.cfreq; q += warp3(q * 1.3, w->seed + 300, 4) * (double)w->p.cwarp;
-    return fbm(q, w->seed + 200, 8, .57f);
+    float c = fbm(q, w->seed + 200, 8, .57f);
+    // Long swells gather the land. The short ones still draw the shore, so it
+    // keeps its arms. The country of the first landing stays where it is,
+    // so the level of the sea is measured without them (csig is still 0 then).
+    if (w->csig > 0 && FORM == 2) c += .85f * fbm(n * 1.7, w->seed + 900, 2, .4f) * away(n, 70, 260);
+    return c;
 }
 static Tect tectonics(const World *w, d3 n) {
     Tect t = {0};
@@ -361,6 +372,7 @@ static World *bake(uint32_t seed, int N) {
             if (vo > 0) { if (e > 0) e += vo; else e = fmaxf(e, e * .55f + vo); }
             E[t] = e;
             ks[t] = p->ksBase * (.55f + .9f * sat(.5f + var)) * (.35f + .65f * interior) + p->ksOro * q.oro * q.oro * 1.1f + p->ksOld * old + .42f * bead + .10f * q.shear + act * .06f; ks[t] *= .6f + .8f * h01(h + 5);
+            if (FORM == 2) ks[t] *= mixf(1, .55f + 1.1f * sat(.5f + 1.5f * fbm(d * (RAD / 42000), seed + 910, 2, .5f)), away(d, 20, 80)); // soft and hard rock
             M.upl[t] = sat(q.oro + .5f * old + bead); M.volc[t] = act; rain[t] = 1;
             float up = first ? (e > 0 ? fminf(e, 1500) * .5f + 260 * var : e) : bake3(Lp, Lp->H, normd(d + warp3(d * (n * .16), seed + 860 + n, 3) * (2.6 / n)), 0);
             if (e <= 0) up = e; else if (up <= 1) up = 1 + 6 * h01(h);
@@ -410,7 +422,8 @@ static World *bake(uint32_t seed, int N) {
 // Five planes: height in 1/8 m from -1024, river width and flood plain as powers
 // of the drained area, moisture, and which neighbour takes the water (8: none).
 int main(int argc, char **argv) {
-    if (argc != 3 || (RAD = atof(argv[2])) < 1e5) return fprintf(stderr, "bake SEED RADIUS_IN_METRES\n"), 2;
+    if (argc == 4) FORM = atoi(argv[3]);
+    if (argc < 3 || argc > 4 || FORM < 1 || FORM > 2 || (RAD = atof(argv[2])) < 1e5) return fprintf(stderr, "bake SEED RADIUS_IN_METRES [LAND 1 or 2]\n"), 2;
     int n = 512, c = 6 * n * n; World *w = bake((uint32_t)atoi(argv[1]), n); const Level *L = &w->L;
     uint16_t *a = malloc((size_t)c * 8), *wd = a + c, *pl = wd + c; uint8_t *mo = (uint8_t *)(pl + c), *rc = mo + c;
     PAR(c, t) {

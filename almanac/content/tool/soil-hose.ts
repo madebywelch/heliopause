@@ -10,7 +10,7 @@ export default {
   name: "Soil hose",
   keywords: ["shovel", "terraform", "digging"],
   since: "0081",
-  changed: "0238",
+  changed: "0243",
   related: ["ochre", "ores", "sealing-foam", "vesper-plants"],
   summary: "The soil hose digs, pours and levels the ground of every world.",
   action:
@@ -56,7 +56,7 @@ export default {
     {
       // Runtime/CrewHose.cs and MoverRig.cs (load and running light).
       heading: "Digging sounds",
-      body: "Listen at the nozzle. A thin stream of sand makes a low, steady hiss. Wet clumps of clay land with soft plops. Flat chips of rock make sharp clicks. You can see and hear another pilot dig and pour. Watch the level in their canister and the light running around the nozzle.",
+      body: "Up close, listen for the rush of earth over the hum of the motor. A thin stream of sand makes a low, steady hiss. Wet clumps of clay land with soft plops. Flat chips of rock make sharp clicks. You can see and hear another pilot dig and pour. Watch the level in their canister and the light running around the nozzle.",
       picture: {
         src: "/dig-kinds.webp",
         alt: "Three holes side by side: a fine thread of sand, round brown lumps of clay and flat grey chips of rock fly towards the hose.",

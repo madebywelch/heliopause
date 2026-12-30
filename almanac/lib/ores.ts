@@ -171,6 +171,8 @@ export const prints = printRows.flatMap(
       return [
         {
           name,
+          oilGrams:
+            id === 'Named("FoamCharge")' ? number(find(text("Pools"), /kind==Oil \? (\d+)/)[0]) : 0,
           cost: [...cost.matchAll(/Substance\.(\w+),(\d+)/g)].map(
             ([, what, count]): [string, number] => {
               material(what);

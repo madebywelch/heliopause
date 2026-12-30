@@ -74,7 +74,10 @@ export const parts = (lumpKg: number, r: (typeof recipes)[number]) =>
 
 export const printerCosts = prints.map((p) => ({
   name: p.name,
-  cost: p.cost.map(([what, n]) => `${n} ${materials[what].toLowerCase()}`).join(", "),
+  cost: [
+    ...p.cost.map(([what, n]) => `${n} ${materials[what].toLowerCase()}`),
+    ...(p.oilGrams ? [`${p.oilGrams} g oil`] : []),
+  ].join(", "),
 }));
 function Recipes() {
   const weight = lumpKg;

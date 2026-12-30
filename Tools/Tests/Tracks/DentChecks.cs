@@ -125,15 +125,27 @@ namespace Heliopause
                 for(int i=0;i<4;i++) depths[i]=Sunk(i);
                 double east=East,north=North;
                 float height=game.Local.Position.y;
+                int homeX=(int)Math.Round(east/4)*4, homeZ=(int)Math.Round(north/4)*4;
+                // Search all around the first pad. The observer stands 32 m from
+                // the ship and the guest probes the ground within 85 m of the eyes.
                 bool parked=false;
-                for(int i=0;i<200 && !parked;i++)
+                for(int dz=-48;dz<=48 && !parked;dz+=4)
+                for(int dx=-48;dx<=48 && !parked;dx+=4)
                 {
-                    int x=(int)Math.Round(east/4)*4+4*(i%5-2), z=(int)Math.Round(north/4)*4+48+4*(i/5);
+                    int distance2=dx*dx+dz*dz;
+                    if(distance2<24*24 || distance2>48*48) continue;
+                    int x=homeX+dx, z=homeZ+dz;
                     if(!LandingSite.Survey(world,x,z,OceanWorld.Height(x,z),out var next,out _)) continue;
+                    bool sand=true;
+                    foreach(var foot in LandingGear.Feet)
+                        sand&=Bed(x+foot.x,z+foot.z,out float y,out _).Surface==kind && y>2.5f;
+                    if(!sand) continue;
+                    Log($"sand survey from {homeX},{homeZ} to {x},{z}");
                     yield return Park(next);
                     parked=true;
                 }
-                Require(parked && land.Heavy.Count==marks+4,$"the old marks stay when the ship leaves, {land.Heavy.Count} dents");
+                Require(parked,"survey found a second sand landing within guest range");
+                Require(land.Heavy.Count==marks+4,$"the old marks stay when the ship leaves, {land.Heavy.Count} dents");
                 var other=new CrewShip(game);
                 var frame=Quaternion.Inverse(game.Rotation);
                 for(int i=0;i<20;i++)
@@ -175,7 +187,6 @@ namespace Heliopause
                 game.Local.ManualEntry(game.Latitude,game.SurfaceAngle,game.Local.Position.y+30,new Vector3(0,6,0));
                 yield return frames(20);
                 Require(land.Heavy.Count==standing && Sunk(0)==0 && Sunk(3)==0,"the marks stay behind after takeoff and the shoes hang free");
-                int homeX=(int)Math.Round(east/4)*4, homeZ=(int)Math.Round(north/4)*4;
                 if(!LandingSite.Survey(world,homeX,homeZ,OceanWorld.Height(homeX,homeZ),out var back,out _)) throw new InvalidOperationException("No way back");
                 yield return Park(back);
 

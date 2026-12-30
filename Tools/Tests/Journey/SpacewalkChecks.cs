@@ -121,6 +121,7 @@ namespace Heliopause
                 CheckSternAir(game);
                 CheckRush(game);
             }
+            if(game.Hull==ShipType.Kestrel) CheckRoofReturn(game);
             CheckComfort(game);
 
             // Drives and time are safe the moment anyone is over the sill.
@@ -467,6 +468,39 @@ namespace Heliopause
             float whole=Home(game,Rail.Hatch,"a fast arrival");
             Require(came>4 && knock<.35f && whole<4,$"in at {came:F1} m/s and standing {whole:F1} s later, never slowed by more than {knock:F2} m/s in one tick");
             walk.Release();
+        }
+
+        // Leave the Kestrel heading aft and up, then cross the roof on suit jets.
+        // The line collects its bends on the way out, so start at the sill.
+        static void CheckRoofReturn(Expedition game)
+        {
+            var walk=game.Walk;
+            double air=game.SuitSeconds;
+            walk.Release();
+            Put(game,game.Hull.Side.Sill+game.Hull.Side.Out*.4f);
+            Field(game,"yaw",0f);
+            Field(game,"pitch",0f);
+            walk.Tick(Tick);
+            walk.Begin(new Vector3(.55f,.75f,-.35f).normalized*1.7f);
+            Fly(Vector3.zero,198);
+            Fly(Vector3.zero,100,true);
+            Fly(Vector3.left,20);
+            Fly(Vector3.left+Vector3.forward,304);
+            Fly(Vector3.zero,165,true);
+            Fly(Vector3.back,90);
+            Require(walk.State==Phase.Adrift && !walk.Returning && walk.Line.Corners>0 &&
+                Vector3.Distance(walk.Position,new Vector3(-1.9f,6.3f,2))<.5f,
+                $"adrift above Kestrel at {walk.Position:F2} with {walk.Line.Corners} bends");
+            float time=Home(game,Rail.Hatch,"over Kestrel's roof");
+            Require(time<30,$"back from Kestrel's roof in {time:F1} s");
+            walk.Release();
+            Field(game,"suitSeconds",air);
+
+            void Fly(Vector3 gas,int ticks,bool brake=false)
+            {
+                walk.Steer(gas,braking:brake);
+                for(int i=0;i<ticks;i++) walk.Tick(Tick);
+            }
         }
 
         // Thrown out hard, swung round, and let go at every side of the ship.

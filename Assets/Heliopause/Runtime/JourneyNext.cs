@@ -314,7 +314,13 @@ namespace Heliopause
                     return name;
                 }
             }
-            FurnaceHint(home,local && !goods.Guest,collect);
+            int oil=goods.MissingOil(row);
+            if(oil>0)
+            {
+                Text(624,468,$"Need {oil} g more oil. Fill a canister at the black seep.",16,Brass,500);
+                Text(624,502,"No oil? Print Sealing foam for a full can or use a home socket.",15,Ivory,500);
+            }
+            else FurnaceHint(home,local && !goods.Guest,collect);
             if(wantedOre.Count!=0) DrawOreLead(wantedOre);
         }
 
