@@ -70,7 +70,7 @@ namespace Heliopause
             FaunaKinds.Ferndiver=>"FERNDIVER",FaunaKinds.Galekite=>"GALEKITE",FaunaKinds.Lowmane=>"LOWMANE",FaunaKinds.Mender=>"MENDER",
             FaunaKinds.Thimbleback=>"THIMBLEBACK",
             FaunaKinds.Thatchcurl=>"THATCHCURL",FaunaKinds.Longhand=>"LONGHAND",
-            FaunaKinds.Hemling=>"HEMLING",FaunaKinds.Dewneck=>"DEWNECK",FaunaKinds.Cellarer=>"CELLARER",FaunaKinds.Pocketbill=>"POCKETBILL",FaunaKinds.Stitchcase or FaunaKinds.StitchcaseAdult=>"STITCHCASE",FaunaKinds.Foldray=>"FOLDRAY",
+            FaunaKinds.Hemling=>"HEMLING",FaunaKinds.Dewneck=>"DEWNECK",FaunaKinds.Cellarer=>"CELLARER",FaunaKinds.Pocketbill=>"POCKETBILL",FaunaKinds.Stitchcase or FaunaKinds.StitchcaseAdult=>"STITCHCASE",FaunaKinds.Leafturner=>"LEAFTURNER",FaunaKinds.Foldray=>"FOLDRAY",
             _=>throw new ArgumentOutOfRangeException(nameof(Species))
         };
         // A hunter closing on prey takes long, slow steps from a crouch.
@@ -165,7 +165,7 @@ namespace Heliopause
         readonly Expedition game;
         readonly Herd herd=new();
         readonly FloraField flora;
-        readonly FaunaModels models=new();
+        readonly FaunaModels models;
         readonly Animal[] animals=new Animal[Capacity];
         readonly Plane[] planes=new Plane[6];
         readonly Collider[] obstacles=new Collider[12];
@@ -209,6 +209,7 @@ namespace Heliopause
         public FaunaField(Expedition game)
         {
             this.game=game;
+            models=new FaunaModels(game);
             flora=game.weather.GetComponent<FloraField>();
             for(int i=0;i<Capacity;i++) animals[i]=new Animal{trail=new Trail(),feet=new Feet()};
         }

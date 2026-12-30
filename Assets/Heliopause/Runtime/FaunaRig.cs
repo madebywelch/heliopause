@@ -19,6 +19,7 @@ namespace Heliopause
         const uint Magic=0x314e4146; // FAN1
         static readonly int Bones=Shader.PropertyToID("_FaunaBones");
         static readonly int Row=Shader.PropertyToID("_FaunaRow");
+        static readonly int Sky=Shader.PropertyToID("_FaunaSky");
         static readonly int Coat=Shader.PropertyToID("_FaunaCoat");
         static readonly int Life=Shader.PropertyToID("_FaunaLife");
         // Metres at a 60 degree field of view where each level hands over.
@@ -95,7 +96,7 @@ namespace Heliopause
             public RenderParams render;
             public readonly Matrix4x4[] poses=new Matrix4x4[Slots];
             public readonly Vector4[] coat=new Vector4[Slots],life=new Vector4[Slots];
-            public readonly float[] row=new float[Slots];
+            public readonly float[] row=new float[Slots],sky=new float[Slots];
             public int count;
         }
 
@@ -104,12 +105,13 @@ namespace Heliopause
         internal const int Standing=0,Grazing=3,Lying=7,Walking=8,Running=16,Poses=24,Crowd=240;
         readonly Matrix4x4[] crowd=new Matrix4x4[Crowd];
         readonly Vector4[] crowdCoat=new Vector4[Crowd],crowdLife=new Vector4[Crowd];
-        readonly float[] crowdRow=new float[Crowd];
+        readonly float[] crowdRow=new float[Crowd],crowdSky=new float[Crowd];
         RenderParams crowdRender;
         int gathered;
         int posed; // Shared poses that are ready
 
         readonly string name;
+        readonly Expedition game;
         readonly FaunaBuild build;
         readonly Material material;
         readonly Task<(Bone[] bones,Skin[] skins)> reading;
@@ -129,8 +131,9 @@ namespace Heliopause
 
         internal Material Material => material;
 
-        public FaunaRig(FaunaBuild build)
+        public FaunaRig(FaunaBuild build,Expedition game=null)
         {
+            this.game=game;
             this.build=build;
             name=build.Name;
             material=Resources.Load<Material>(name+"Skin");
@@ -271,6 +274,7 @@ namespace Heliopause
             var props=new MaterialPropertyBlock();
             if(buffer!=null) props.SetBuffer(Bones,buffer);
             props.SetFloat(Row,(Slots+Lying)*bones.Length*3);
+            props.SetFloat(Sky,1);
             props.SetVector(Coat,Colour(id,0,0));
             props.SetVector(Life,Vector4.zero);
             body.SetPropertyBlock(props);
@@ -282,6 +286,16 @@ namespace Heliopause
             return new Vector4((seed>>16)/65535f,(seed&65535)/65535f,lungs,crest);
         }
 
+        // Wall dwellers and flyers may only have a render position. Sample inside
+        // the body so the ground at its feet does not block the low sky rays.
+        float SkyAt(in Matrix4x4 pose)
+        {
+            if(!game || game.InOrbit) return 1;
+            var offset=game.Rotation*pose.MultiplyPoint3x4(Rest.center);
+            return GroundLedger.Sky(game.Latitude*OceanWorld.Radius+offset.x,
+                game.Local.Position.y+offset.y,game.SurfaceAngle*OceanWorld.Radius+offset.z);
+        }
+
         internal void DrawFar(uint id,in Matrix4x4 pose,int stance,float young,float old)
         {
             Open();
@@ -289,6 +303,7 @@ namespace Heliopause
             if(posed<Poses) Rehearse(Poses);
             int i=gathered++;
             crowd[i]=pose;
+            crowdSky[i]=SkyAt(pose);
             crowdRow[i]=(Slots+stance)*bones.Length*3;
             crowdCoat[i]=Colour(id,0,0);
             crowdLife[i]=new Vector4(young,old,0,0);
@@ -305,6 +320,7 @@ namespace Heliopause
             var batch=open[Mathf.Min(level,open.Length-1)];
             int i=batch.count++;
             batch.poses[i]=pose;
+            batch.sky[i]=SkyAt(pose);
             batch.row[i]=used*bones.Length*3;
             batch.coat[i]=Colour(animal.Id,mind.Lungs,mind.Crest);
             batch.life[i]=new Vector4(mind.Young,mind.Old,mind.Flush,mind.Dead);
@@ -318,6 +334,7 @@ namespace Heliopause
             {
                 crowdRender.layer=FloraField.Scenery;
                 crowdRender.matProps.SetFloatArray(Row,crowdRow);
+                crowdRender.matProps.SetFloatArray(Sky,crowdSky);
                 crowdRender.matProps.SetVectorArray(Coat,crowdCoat);
                 crowdRender.matProps.SetVectorArray(Life,crowdLife);
                 Graphics.RenderMeshInstanced(crowdRender,levels[^1].mesh,0,crowd,gathered);
@@ -333,6 +350,7 @@ namespace Heliopause
                 level.render.camera=mirror;
                 level.render.layer=mirror?0:FloraField.Scenery;
                 level.render.matProps.SetFloatArray(Row,level.row);
+                level.render.matProps.SetFloatArray(Sky,level.sky);
                 level.render.matProps.SetVectorArray(Coat,level.coat);
                 level.render.matProps.SetVectorArray(Life,level.life);
                 Graphics.RenderMeshInstanced(level.render,level.mesh,0,level.poses,level.count);

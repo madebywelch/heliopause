@@ -13,8 +13,16 @@ const recipe = parts
 export default {
   name: "Satellite",
   since: "0337",
-  changed: "0343",
-  keywords: ["satellites", "safety line", "spacewalk", "battery only", "misses home"],
+  changed: "0345",
+  keywords: [
+    "satellites",
+    "safety line",
+    "spacewalk",
+    "battery only",
+    "misses home",
+    "collision",
+    "broken solar leaf",
+  ],
   related: ["places", "ores", "home", "heron", "furnace"],
   summary: "A satellite is a solar-powered radio that reports on your home as it passes overhead.",
   action: "Print one aboard your ship and launch it by hand from the safety line in orbit.",
@@ -63,6 +71,15 @@ export default {
       picture: {
         src: "/0343-silent.webp",
         alt: "North Ridge has been silent for 7 minutes. Its last report came 18 minutes ago and shows 6.4 kWh left.",
+      },
+    },
+    {
+      // Runtime/ShipSatellite.cs (Sweep, closing speed normal to the hull), Satellite.cs (Power, Output).
+      heading: "Why a satellite tumbles",
+      body: "If your ship hits the case, the satellite tumbles into a new orbit. Press M and select the world to check whether the dotted path still crosses home. While tumbling, two open panels produce 10% of the power they would facing the sun. At 8 m/s or more straight into the hull, one open panel breaks off, leaving just 5%.",
+      picture: {
+        src: "/0345-impact.webp",
+        alt: "Before and after a ship strike above Vesper. Two blue solar panels flank the case before impact. Only one remains afterward.",
       },
     },
   ],

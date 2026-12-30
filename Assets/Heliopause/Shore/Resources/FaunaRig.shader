@@ -6,7 +6,7 @@ Shader "Heliopause/Fauna rig"
     {
         [NoScaleOffset] _Hide ("Pigment, and hair to horn", 2D) = "white" {}
         [NoScaleOffset] _Form ("Normal, sky and thickness", 2D) = "bump" {}
-        [ToggleUI] _Nacre ("Pearl plates", Float) = 0
+        _Nacre ("Pearl plates, and how much they shimmer", Range(0,1)) = 0
         [ToggleUI] _Folds ("Skin that folds in on itself is dark", Float) = 0
         _Cover ("Scales over hair", Range(0,1)) = 0
         _Lay ("Limb hair starts, ends (up)", Vector) = (.80,.66,0,0)
@@ -43,6 +43,7 @@ Shader "Heliopause/Fauna rig"
         #endif
         UNITY_INSTANCING_BUFFER_START(Herd)
             UNITY_DEFINE_INSTANCED_PROP(float,_FaunaRow)
+            UNITY_DEFINE_INSTANCED_PROP(float,_FaunaSky)
             UNITY_DEFINE_INSTANCED_PROP(float4,_FaunaCoat) // two seeds, breath, raised crest
             UNITY_DEFINE_INSTANCED_PROP(float4,_FaunaLife) // young, old, flushed, dead
         UNITY_INSTANCING_BUFFER_END(Herd)
@@ -340,7 +341,7 @@ Shader "Heliopause/Fauna rig"
                 if(_Nacre>0)
                 {
                     float facing=saturate(dot(normalize(i.n),GetWorldSpaceNormalizeViewDir(i.p)));
-                    c.albedo*=1+.13*horn*cos(12*facing+float3(0,2,4));
+                    c.albedo*=1+.13*_Nacre*horn*cos(12*facing+float3(0,2,4));
                     c.smoothness=lerp(c.smoothness,.8,horn);
                 }
                 c.f0=lerp(.028,.040,horn);
@@ -396,6 +397,7 @@ Shader "Heliopause/Fauna rig"
                 color+=c.albedo*c.fur*Pow4(1-surface.nv)*GroundLight()*.35*shade;
                 float mirror=c.f0+(max(1-surface.roughness,c.f0)-c.f0)*Pow4(1-surface.nv)*(1-surface.nv);
                 color+=HideMirror(reflect(-v,n),surface.roughness,bounce)*mirror*shade*lerp(1,.35,c.fur);
+                color*=saturate(UNITY_ACCESS_INSTANCED_PROP(Herd,_FaunaSky));
                 Light sun=GetMainLight(TransformWorldToShadowCoord(i.p,false),i.p,half4(1,1,1,1),true,false);
                 float open=lerp(1,ao.directAmbientOcclusion,.8)*lerp(.45,1,c.shade);
                 color+=HideLight(sun,surface,n,v)*open;

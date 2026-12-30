@@ -17,7 +17,7 @@ namespace Heliopause
         public FounderBed founders;
 
         internal bool Valid => door is >=0 and <=10 && count is >=0 and <=Full && (door!=0 || count==0) &&
-            picked is >=0 and <1024 && double.IsFinite(sunrise) && founders.Valid(door);
+            picked is >=0 and <1024 && double.IsFinite(sunrise) && founders.Valid(door) && founders.Matches(town);
         internal bool Shed(int i,double now) => now>=sunrise || (picked & (1<<i))==0;
 
         // The rolled plate and any remaining skins come back together.
@@ -48,7 +48,7 @@ namespace Heliopause
 
         internal bool Change(LifeTown home,int i,Action action,double now)
         {
-            if(founders.sealedBed && action!=Action.Gather || !home.Alive || (uint)i>=home.Mouths.Length) return false;
+            if((founders.sealedBed || founders.claim.Held) && action!=Action.Gather || !home.Alive || (uint)i>=home.Mouths.Length) return false;
             town=home.Seed;
             switch(action)
             {
@@ -89,7 +89,13 @@ namespace Heliopause
         {
             Trays.Clear();
             if(saved==null) return;
-            foreach(var tray in saved) if(tray.Valid) Trays[tray.town]=tray;
+            foreach(var entry in saved)
+            {
+                if(!entry.Valid) continue;
+                var tray=entry;
+                if(tray.founders.sealedBed && !tray.founders.claim.Held) tray.founders.Claim(tray.town);
+                Trays[tray.town]=tray;
+            }
         }
 
         RaycastHit trayHit;

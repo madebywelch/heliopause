@@ -2,6 +2,7 @@
 //!   publish new-key                          a new key and its public half, two lines
 //!   publish public            < key          the public half
 //!   publish feed OPTIONS      < keys         adds a release. The first line is the signing key, for a bucket its id and secret follow
+//!   With feed --signer PROGRAM the first line is the public key. PROGRAM reads the payload and returns one base64 signature.
 //!   publish check FOLDER PUBLIC_KEY          reads a whole feed again, as a launcher would
 //!   publish look ADDRESS PUBLIC_KEY BOOK     asks the public address for a feed, a list and a piece, as a launcher would, and
 //!                                            for the files new testers click. They have to be the ones that were published
@@ -81,19 +82,22 @@ fn cuts(data: &[u8]) -> Vec<usize> {
 
 /// Where a piece lies: the pack (or the piece, inside of one), begin, length there, length unpacked.
 type Place = (String, u64, u32, u32);
-struct Feeder<'a> { shelf: &'a Shelf, known: HashMap<String, Place>, sizes: HashMap<String, u64>, fresh: u64, names: Vec<String>, sent: HashSet<String> }
+struct Feeder<'a> { shelf: &'a Shelf, pending: Option<Vec<(String, Vec<u8>)>>, known: HashMap<String, Place>, sizes: HashMap<String, u64>, fresh: u64, names: Vec<String>, sent: HashSet<String> }
 impl Feeder<'_> {
     /// Cuts, packs and sends what is new, and writes the list of all files.
     fn release(&mut self, build: u32, root: &Path, only: Option<&str>, run: &str, notes: Vec<String>) -> Done<Release> {
         let hands = std::thread::available_parallelism().map_or(4, |n| n.get());
         let mut found = Vec::new();
-        walk(root, "", &mut found)?;
+        // The Windows launcher is a single file installed under a fixed name.
+        let single = root.is_file();
+        if single { found.push((run.to_owned(), None)); }
+        else { walk(root, "", &mut found)?; }
         found.retain(|(path, _)| only.is_none_or(|o| path == o || path.starts_with(&format!("{o}/"))) && !left_out(path));
         found.sort();
         if let Some((path, _)) = found.iter().find(|(path, _)| !safe_path(path)) { return stop(format!("{path} is a name that does not work on every system.")); }
         let files = all(hands, &found, |(path, link)| {
             if link.is_some() { return Ok((Vec::new(), Vec::new(), false)); }
-            let full = root.join(path);
+            let full = if single { root.to_owned() } else { root.join(path) };
             let data = fs::read(&full)?;
             let mut from = 0;
             let parts: Vec<(String, usize, usize)> = cuts(&data).into_iter().map(|to| { let part = (mark(&data[from..to]), from, to); from = to; part }).collect();
@@ -125,8 +129,9 @@ impl Feeder<'_> {
             for (id, at, packed, bytes) in inside { self.known.insert(id, (name.clone(), at, packed, bytes)); }
             named.push((name, data));
         }
-        all(6, &named, |(name, data)| self.shelf.put(name, data, Rule::Forever))?;
-        self.sent.extend(named.into_iter().map(|n| n.0));
+        self.sent.extend(named.iter().map(|n| n.0.clone()));
+        if let Some(pending) = &mut self.pending { pending.extend(named); }
+        else { all(6, &named, |(name, data)| self.shelf.put(name, data, Rule::Forever))?; }
 
         let mut list = List::default();
         let (mut packs, mut pieces) = (HashMap::new(), HashMap::new());
@@ -153,7 +158,8 @@ impl Feeder<'_> {
         let release = Release { build, list: format!("list-{}.zst", &hash[..32]), hash, bytes, load, run: run.into(), notes };
         read_list(&packed, &release).map_err(|t| t.detail)?;
         self.fresh += packed.len() as u64;
-        self.shelf.put(&release.list, &packed, Rule::Forever)?;
+        if let Some(pending) = &mut self.pending { pending.push((release.list.clone(), packed)); }
+        else { self.shelf.put(&release.list, &packed, Rule::Forever)?; }
         self.names.push(release.list.clone());
         self.names.extend(list.packs.into_iter().map(|p| p.name));
         Ok(release)
@@ -223,10 +229,82 @@ fn windows_number(folder: &Path) -> Done<Option<u32>> {
     Ok(numbers.into_iter().next())
 }
 
-fn ask(command: &str, words: &[&std::ffi::OsStr]) -> Done<String> {
-    let out = std::process::Command::new(command).args(words).output()?;
-    if !out.status.success() { return stop(format!("{command}: {}", String::from_utf8_lossy(&out.stderr).trim())); }
-    Ok(String::from_utf8_lossy(&out.stdout).trim().into())
+fn mac_build(app: &Path) -> Done<(u32, String)> {
+    let info = plist::Value::from_file(app.join("Contents/Info.plist"))?;
+    let field = |name: &str| info.as_dictionary().and_then(|d| d.get(name)).ok_or_else(|| format!("Missing {name} in Info.plist"));
+    let number = match field("CFBundleVersion")? {
+        plist::Value::String(s) => s.parse()?,
+        value => value.as_unsigned_integer().ok_or("Invalid CFBundleVersion")?.try_into()?,
+    };
+    let run = field("CFBundleExecutable")?.as_string().ok_or("Invalid CFBundleExecutable")?;
+    #[cfg(target_os = "macos")]
+    {
+        let out = std::process::Command::new("/usr/bin/codesign").args(["--verify", "--deep", "--strict"]).arg(app).output()?;
+        if !out.status.success() { return stop(format!("codesign: {}", String::from_utf8_lossy(&out.stderr).trim())); }
+    }
+    #[cfg(not(target_os = "macos"))]
+    eprintln!("Using the signature verification performed on the Mac that built the app.");
+    Ok((number, run.to_owned()))
+}
+
+fn mac_zip(app: &Path) -> Done<Vec<u8>> {
+    use std::{io::Cursor, os::unix::fs::PermissionsExt};
+    use zip::{write::SimpleFileOptions, ZipWriter};
+    fn add(zip: &mut ZipWriter<Cursor<Vec<u8>>>, path: &Path, root: &Path) -> Done<()> {
+        let name = path.strip_prefix(root)?.to_str().ok_or("Unreadable bundle path")?;
+        let meta = path.symlink_metadata()?;
+        let options = SimpleFileOptions::default().unix_permissions(meta.permissions().mode());
+        if meta.is_symlink() {
+            zip.add_symlink(name, fs::read_link(path)?.to_str().ok_or("Unreadable link target")?, options)?;
+        } else if meta.is_dir() {
+            zip.add_directory(name, options)?;
+            let mut entries = fs::read_dir(path)?.collect::<Result<Vec<_>, _>>()?;
+            entries.sort_by_key(|e| e.file_name());
+            for entry in entries { add(zip, &entry.path(), root)?; }
+        } else if meta.is_file() {
+            zip.start_file(name, options)?;
+            std::io::copy(&mut fs::File::open(path)?, zip)?;
+        } else { return stop(format!("Unsupported bundle entry: {name}")); }
+        Ok(())
+    }
+    let mut zip = ZipWriter::new(Cursor::new(Vec::new()));
+    add(&mut zip, app, app.parent().ok_or("Expected a launcher bundle")?)?;
+    Ok(zip.finish()?.into_inner())
+}
+
+fn external_signature(program: &Path, payload: Vec<u8>, timeout: Duration) -> Done<String> {
+    use std::{os::unix::process::CommandExt, process::{Command, Stdio}, thread};
+    let mut child = Command::new(program).process_group(0).stdin(Stdio::piped()).stdout(Stdio::piped())
+        .stderr(Stdio::null()).spawn().map_err(|e| format!("Cannot start signer: {e}"))?;
+    let mut input = child.stdin.take().unwrap();
+    let output = child.stdout.take().unwrap();
+    // The deadline includes a signer that never reads its input or leaves a pipe open.
+    let start = Instant::now();
+    let exchange = thread::spawn(move || -> std::io::Result<String> {
+        input.write_all(&payload)?;
+        drop(input);
+        let mut line = String::new();
+        output.take(91).read_to_string(&mut line)?;
+        Ok(line)
+    });
+    loop {
+        if exchange.is_finished() {
+            if let Some(status) = child.try_wait()? {
+                if !status.success() { return stop(format!("Signer failed: {status}")); }
+                let line = exchange.join().unwrap().map_err(|e| format!("Signer pipe failed: {e}"))?;
+                let signature = line.strip_suffix("\r\n").or_else(|| line.strip_suffix('\n')).unwrap_or(&line);
+                if signature.len() != 88 { return stop("Signer must return one base64 Ed25519 signature."); }
+                return Ok(signature.into());
+            }
+        }
+        if start.elapsed() >= timeout {
+            // The unreaped child owns this process group, including any helper holding the pipes.
+            unsafe { libc::killpg(child.id() as i32, libc::SIGKILL); }
+            child.wait()?;
+            return stop(format!("Signer timed out after {} seconds.", timeout.as_secs()));
+        }
+        thread::sleep(Duration::from_millis(10));
+    }
 }
 
 /// Refuses a launcher that testers could never replace again: made for tests, with another key, or without an address.
@@ -245,22 +323,30 @@ fn write(words: &[String]) -> Done<()> {
     let mut given: BTreeMap<&str, &str> = BTreeMap::new();
     for pair in words.chunks(2) {
         let [name, value] = pair else { return stop("Every option needs a value.") };
-        if !["--out", "--store", "--mac", "--windows", "--changes", "--build", "--launcher-mac", "--launcher-windows", "--needs", "--sample", "--place", "--book", "--anew", "--again"].contains(&name.as_str()) { return stop(format!("Unknown option {name}")); }
+        if !["--signer", "--out", "--store", "--mac", "--windows", "--changes", "--build", "--launcher-mac", "--launcher-windows", "--needs", "--sample", "--place", "--book", "--anew", "--again"].contains(&name.as_str()) { return stop(format!("Unknown option {name}")); }
         given.insert(name, value);
     }
     let path = |name: &str| given.get(name).map(PathBuf::from);
     let begin = Instant::now();
     let keys = keys()?;
-    let key = keys.signing()?;
-    let public = public(&key);
+    enum Signing { Local(SigningKey), External(PathBuf) }
+    let (signing, public) = match path("--signer") {
+        Some(program) => (Signing::External(program), keys.line(0).to_owned()),
+        None => { let key = keys.signing()?; let public = public(&key); (Signing::Local(key), public) }
+    };
+    let external = matches!(signing, Signing::External(_));
     let shelf = match (path("--out"), given.get("--store")) {
         (Some(out), None) => Shelf::Folder(out),
         (None, Some(address)) => Shelf::Bucket(Bucket::new(address, keys.line(1), keys.line(2))?),
         _ => return stop("Name the place with --out FOLDER or with --store ADDRESS."),
     };
 
-    let verify = open_keys(&public).map_err(|t| t.detail)?;
-    let there: HashMap<String, Thing> = shelf.list()?.into_iter().map(|t| (t.name.clone(), t)).collect();
+    let verify = open_keys(&public).ok().filter(|keys| keys.len() == 1).ok_or("Expected one base64 Ed25519 public key.")?;
+    let present = match &shelf {
+        Shelf::Folder(dir) if external && !dir.try_exists()? => Vec::new(),
+        _ => shelf.list()?,
+    };
+    let there: HashMap<String, Thing> = present.into_iter().map(|t| (t.name.clone(), t)).collect();
     let before = shelf.get(FEED)?;
     let anew = given.contains_key("--anew");
     let old = match &before {
@@ -282,7 +368,7 @@ fn write(words: &[String]) -> Done<()> {
         if !anew { known.compare(old.as_ref().map_or(0, |f| f.serial), |name| Ok(shelf.get(name)?.map(|f| f.0)))?; }
     }
 
-    let mut feeder = Feeder { shelf: &shelf, known: HashMap::new(), sizes: HashMap::new(), fresh: 0, names: vec![], sent: HashSet::new() };
+    let mut feeder = Feeder { shelf: &shelf, pending: external.then(Vec::new), known: HashMap::new(), sizes: HashMap::new(), fresh: 0, names: vec![], sent: HashSet::new() };
     let mut kept: HashMap<String, (Release, List)> = HashMap::new();
     for release in old.iter().flat_map(|f| f.games.values().chain(f.launchers.values())) {
         let Some((data, _)) = shelf.get(&release.list)? else { continue };
@@ -318,12 +404,9 @@ fn write(words: &[String]) -> Done<()> {
     let mut builds = Vec::new();
     if let Some(app) = path("--mac") {
         let app = app.canonicalize()?;
-        let plist = app.join("Contents/Info.plist");
-        let value = |name: &str| ask("/usr/bin/plutil", &["-extract".as_ref(), name.as_ref(), "raw".as_ref(), plist.as_os_str()]);
-        let number: u32 = value("CFBundleVersion")?.parse()?;
-        ask("/usr/bin/codesign", &["--verify".as_ref(), "--deep".as_ref(), "--strict".as_ref(), app.as_os_str()])?;
+        let (number, executable) = mac_build(&app)?;
         let name = app.file_name().unwrap().to_string_lossy().into_owned();
-        builds.push(("mac", number, app.parent().unwrap().to_path_buf(), Some(name.clone()), format!("{name}/Contents/MacOS/{}", value("CFBundleExecutable")?)));
+        builds.push(("mac", number, app.parent().unwrap().to_path_buf(), Some(name.clone()), format!("{name}/Contents/MacOS/{executable}")));
     }
     if let Some(folder) = path("--windows") {
         let folder = folder.canonicalize()?;
@@ -362,19 +445,11 @@ fn write(words: &[String]) -> Done<()> {
         if !sample { proven(&app.parent().unwrap().join(&run), &public)?; }
         let release = feeder.release(asked.filter(|_| sample).unwrap_or(LAUNCHER), app.parent().unwrap(), Some(&name), &run, vec![])?;
         feed.launchers.insert("mac".into(), release);
-        let zip = std::env::temp_dir().join(format!("Heliopause-Mac-{}.zip", std::process::id()));
-        ask("/usr/bin/ditto", &["-c".as_ref(), "-k".as_ref(), "--keepParent".as_ref(), app.as_os_str(), zip.as_os_str()])?;
-        doors.push(("Heliopause-Mac.zip", fs::read(&zip)?));
-        fs::remove_file(&zip)?;
+        doors.push(("Heliopause-Mac.zip", mac_zip(&app)?));
     }
     if let Some(program) = path("--launcher-windows") {
         if !sample { proven(&program, &public)?; }
-        // In a folder of its own, under the name it has on the computer of a tester.
-        let stage = std::env::temp_dir().join(format!("heliopause-stage-{}", std::process::id()));
-        fs::create_dir_all(&stage)?;
-        fs::copy(&program, stage.join("Heliopause.exe"))?;
-        let release = feeder.release(asked.filter(|_| sample).unwrap_or(LAUNCHER), &stage, None, "Heliopause.exe", vec![])?;
-        fs::remove_dir_all(&stage)?;
+        let release = feeder.release(asked.filter(|_| sample).unwrap_or(LAUNCHER), &program, None, "Heliopause.exe", vec![])?;
         feed.launchers.insert("windows".into(), release);
         doors.push(("HeliopauseSetup.exe", fs::read(&program)?));
     }
@@ -383,9 +458,19 @@ fn write(words: &[String]) -> Done<()> {
     feed.serial = now().max(feed.serial + 1);
 
     let payload = serde_json::to_vec(&feed)?;
-    let envelope = Envelope { payload: BASE64.encode(&payload), signature: BASE64.encode(key.sign(&payload).to_bytes()) };
+    let encoded = BASE64.encode(&payload);
+    let signature = match signing {
+        Signing::Local(key) => BASE64.encode(key.sign(&payload).to_bytes()),
+        Signing::External(program) => external_signature(&program, payload, Duration::from_secs(30))?,
+    };
+    let envelope = Envelope { payload: encoded, signature };
     let data = serde_json::to_vec(&envelope)?;
     if data.len() as u64 > FEED_LIMIT { return stop("The feed is too large."); }
+    if let Some(pending) = feeder.pending.take() {
+        open(&envelope, &verify).map_err(|t| format!("Signer returned an invalid signature or feed: {}", t.detail))?;
+        if let Shelf::Folder(dir) = &shelf { fs::create_dir_all(dir)?; }
+        all(6, &pending, |(name, data)| shelf.put(name, data, Rule::Forever))?;
+    }
     // Everything the new feed names has to be there before anybody can see it.
     let there = shelf.list()?;
     let mut used = feeder.names.clone();

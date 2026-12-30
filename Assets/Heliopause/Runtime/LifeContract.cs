@@ -14,7 +14,7 @@ namespace Heliopause
     {
         public const int Reedhart=0,Sailback=1,Tidecrown=2,Frostback=3,Riftstalker=4,Ledgehorn=5,Stonepip=6,Ferndiver=7,Galekite=8,Lowmane=9,Count=10;
         // Bodies only. No herd seats, ledger entries or network species yet.
-        public const int Mender=Count,Thimbleback=Count+1,Thatchcurl=Count+2,Longhand=Count+3,Hemling=Count+4,Dewneck=Count+5,Cellarer=Count+6,Pocketbill=Count+7,Stitchcase=Count+8,Foldray=Count+9,StitchcaseAdult=Count+10;
+        public const int Mender=Count,Thimbleback=Count+1,Thatchcurl=Count+2,Longhand=Count+3,Hemling=Count+4,Dewneck=Count+5,Cellarer=Count+6,Pocketbill=Count+7,Stitchcase=Count+8,Foldray=Count+9,StitchcaseAdult=Count+10,Leafturner=Count+11;
     }
 
     // Metres, degrees and shares of 0 to 1. Water is height above the waterline

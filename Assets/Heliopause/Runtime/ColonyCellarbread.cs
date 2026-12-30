@@ -306,6 +306,7 @@ namespace Heliopause
             for(int k=0;k<LoafKinds;k++)
             {
                 loaf[k]=Dough((uint)k);
+                loaf[k].UploadMeshData(true);
                 loafAt[k]=new Matrix4x4[most];
                 loafCrust[k]=new Vector4[most];
                 loafLook[k]=new MaterialPropertyBlock();
@@ -316,7 +317,7 @@ namespace Heliopause
 
         // A flat ball of knobs that press on each other, as the comb of a termite
         // garden grows. The seams between them are dark, some knobs are browner.
-        static Mesh Dough(uint kind)
+        internal static Mesh Dough(uint kind)
         {
             const int knobs=30,side=22;
             var knob=new Vector3[knobs];
@@ -373,7 +374,6 @@ namespace Heliopause
             }
             var mesh=new Mesh {name="Cellarbread",vertices=points,normals=normals,colors=colours,triangles=faces,hideFlags=HideFlags.HideAndDontSave};
             mesh.RecalculateBounds();
-            mesh.UploadMeshData(true);
             return mesh;
         }
     }

@@ -1,3 +1,10 @@
+0356
+- Claim Thimblebacks and Cellarers without putting them to sleep
+- Kept Cellarers grow up and share Cellarbread with Shift+E
+- Animals in caves now darken with their surroundings
+- Neighbouring Tidewillows now carry their leaves in different ways
+- Short sedge grows in clumps along Vesper's gravel edges
+
 0355
 - Old Foldray shutters and pearl markers return their materials
 - Sand beds tell you where to put the 30 g of Panewort skins

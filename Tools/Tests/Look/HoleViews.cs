@@ -124,7 +124,7 @@ namespace Heliopause
         {
             game.weather.DebugPanel.Set(game,WeatherPreset.Live);
             // On the ground the sky shows through the stern gate and over the bars.
-            if(game.CargoRamp!=null)
+            if(Only!="helm-valley" && game.CargoRamp!=null)
             {
                 game.ToggleCargoRamp();
                 for(int i=0;i<900 && game.CargoRamp.Progress<1;i++) yield return Frames(1);
@@ -147,6 +147,43 @@ namespace Heliopause
             yield return Frames(120);
             var (seat,look,lens)=(game.eyes.transform.position,game.eyes.transform.rotation,game.eyes.fieldOfView);
             game.enabled=false;
+            if(Only=="helm-valley")
+            {
+                const double latitude=.12259502973062683, angle=-.878787364927462, epoch=243236.64543956364;
+                const float bearing=-3.72131062f;
+                float height=Height(latitude,angle)+178;
+                var pipeline=(UniversalRenderPipelineAsset)GraphicsSettings.currentRenderPipeline;
+                RenderScale.Apply(pipeline,.88f);
+                void ValleyPose(float t)
+                {
+                    float altitude=height+45*t;
+                    var p=Along(latitude,angle,bearing,t*110);
+                    game.Local.ManualEntry(p.latitude,p.angle,altitude,Vector3.zero);
+                    game.StopTurn(Quaternion.Euler(-8,bearing*Mathf.Rad2Deg,0));
+                    Clock(t,altitude,epoch,SkyClock);
+                    game.eyes.transform.SetPositionAndRotation(seat,look);
+                    game.eyes.fieldOfView=lens;
+                }
+                // Keep the recorded storm warmup and approach.
+                for(int i=0;i<270;i++) { ValleyPose(-.6f); yield return Frames(1); }
+                while(ShaderUtil.anythingCompiling) yield return Frames(1);
+                for(int i=-36;i<=0;i++) { ValleyPose(i/60f); yield return Frames(1); }
+                // Clock barely advances the arrival fade. Hold the final pose until
+                // all six rings show this hour, then draw both scales from it.
+                int waited=0;
+                while(!game.weather.Snow.SettleMaps())
+                {
+                    if(++waited>1800) throw new TimeoutException("Valley snow maps still pending");
+                    yield return Frames(1);
+                }
+                Debug.Log($"LOOK helm-valley altitude={height:R} epoch={BinarySystem.Time:R} weather={game.weather.Airflow.Seconds:R} snow settled after {waited} frames");
+                yield return Frames(48);
+                Save("helm-valley-88");
+                RenderScale.Apply(pipeline,1);
+                yield return Frames(48);
+                Save("helm-valley-100");
+                yield break;
+            }
             float course=ShotAttitude.eulerAngles.y*Mathf.Deg2Rad;
             var inside=Scout("in-cloud",.25f,.5f,75,(a,b,c)=>Forecast(a,b,9000,f=>f.Storm is >.18f and <.50f) && game.weather.Airflow.Front(a,b).Coverage>.9f);
             float deck=game.weather.Airflow.Front(inside.Latitude,inside.Angle).CloudBase;

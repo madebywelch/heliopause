@@ -674,6 +674,41 @@ namespace Heliopause
                 (.77f,1.5f,.85f),(.8f,3.8f,1.2f),(.84f,5.2f,.7f),(.88f,2.5f,1f),(.93f,.3f,.55f),(.995f,4.6f,.45f) }
         };
 
+        // How a bough carries its leaves: where its three clusters and its drapes sit
+        // and how close they gather, how far the fronds of either side turn from the
+        // bough, and their spread, drop and arch. One even fan at every tip made each
+        // bough the same umbrella. All detail levels read the same row.
+        readonly struct Habit
+        {
+            public readonly Vector3 clusters;
+            public readonly float drapes, gather, near, far, spread, drop, arch;
+            public Habit(Vector3 clusters, float drapes, float gather, float near, float far,
+                float spread, float drop, float arch)
+            {
+                this.clusters = clusters;
+                this.drapes = drapes;
+                this.gather = gather;
+                this.near = near;
+                this.far = far;
+                this.spread = spread;
+                this.drop = drop;
+                this.arch = arch;
+            }
+        }
+
+        const int Flag = 1;
+        static readonly Habit[] WillowHabits =
+        {
+            // An open fan to both sides.
+            new(new(.37f,.64f,.92f),.855f,1,1,-1,1,1,1),
+            // A flag: everything trails to one side, the other lies bare.
+            new(new(.44f,.70f,.93f),.68f,1.1f,1.05f,.25f,1.05f,1.1f,.75f),
+            // A row of strands hanging from the whole length of the bough.
+            new(new(.30f,.56f,.86f),.60f,1.5f,.8f,-.8f,.5f,1.4f,.35f),
+            // Tight tufts with bare wood between them.
+            new(new(.27f,.66f,.97f),.95f,.35f,1.25f,-.7f,.72f,.75f,1.15f)
+        };
+
         // Exposed ridges carry a flag of growth to leeward. Sheltered trees
         // spread sideways beneath the rising leader, opening windows between forks.
         void Tidewillow(int trunkSteps)
@@ -695,12 +730,13 @@ namespace Heliopause
                 float radius = Min(.099f,.035f+(1-t)*.235f);
                 // The low boughs of LowerForks come first, so count on from them.
                 var leafy = Leafy(i+2);
-                Curtain(branch,hinge,heading,i,1,sections,radius,leafy);
+                // A lopsided leader, so that yaw turns the top of the tree as well.
+                Curtain(branch,hinge,heading,i,1,sections,radius,leafy,i == count-1 ? Flag : (i+variant)%4);
                 if (i%3 == 2 || i == count-1) continue;
                 float attach = .35f+.24f*k, b = heading + (i%2==0 ? 1.22f : -1.37f)*lineage.Curl;
                 var fork = new Shoot(branch.Join(attach,sections),Ray(b)*(.66f*reach)+up*(.37f-.97f*k),
                     up*.24f-direction*.12f);
-                Curtain(fork,hinge.Fork(attach),b,i+count,.78f,sections,radius*.43f,leafy);
+                Curtain(fork,hinge.Fork(attach),b,i+count,.78f,sections,radius*.43f,leafy,(i+variant+2)%4);
             }
             LowerForks(trunkSteps,sections);
         }
@@ -750,7 +786,7 @@ namespace Heliopause
                 // A leader leaves outwards and then turns up, a bough arches over.
                 var bow = Ray(a)*(.16f*rise)+up*(.24f-.12f*rise);
                 var bough = new Shoot(Axis.Join(t,trunkSteps),Ray(a)*(reach*lineage.Spread)+up*rise,bow);
-                Curtain(bough,new Bough(Sample(i+631)),a,i+26,size,sections,.072f+.016f*rise,Leafy(i));
+                Curtain(bough,new Bough(Sample(i+631)),a,i+26,size,sections,.072f+.016f*rise,Leafy(i),i == 0 ? 3 : Flag);
             }
 
             void Stub(int i, float t, float a, float reach)
@@ -771,7 +807,8 @@ namespace Heliopause
         // Shaded limbs die back one by one. Every other lower bough has lost the
         // leaves of its tip, of its elbow or of both, the ones between hang full.
         // The cuts fall between the clusters of buds that all detail levels share,
-        // so an opening stays where it is when the resolution changes.
+        // counted before a habit moves them, so an opening stays where it is when
+        // the resolution changes.
         (float from, float to) Leafy(int bough)
         {
             int order = bough+variant+lineage.Population;
@@ -780,8 +817,10 @@ namespace Heliopause
         }
 
         void Curtain(Shoot path, Bough branch, float a, int id, float size, int sections, float radius,
-            (float from, float to) leafy)
+            (float from, float to) leafy, int habit)
         {
+            var form = WillowHabits[habit];
+            float hand = (id&1) == 0 ? 1 : -1;
             Limb(path,branch,radius,sections);
             // Keep the same buds and fade order across detail levels. At distance
             // the end pair becomes one fan and a second hanging frond, leaving
@@ -794,11 +833,13 @@ namespace Heliopause
                 float s = i/19f, k = Sample(id*27+i);
                 float t = .32f+.35f*s+(pair>=3 ? .15f : 0)+(pair>=6 ? .16f : 0)+.02f*k;
                 if (t < leafy.from || t > leafy.to) continue;
-                float b = a+(i%2==0 ? 1 : -1)*(1.64f-1.16f*s+.57f*k);
-                float drop = .15f + .92f*k + (variant == 2 ? .63f : 0);
+                int cluster = pair < 3 ? 0 : pair < 6 ? 1 : 2;
+                t = Min(1,form.clusters[cluster] + (t-(.375f+.28f*cluster))*form.gather);
+                float b = a+hand*(i%2==0 ? form.near : form.far)*(1.64f-1.16f*s+.57f*k);
+                float drop = (.15f + .92f*k + (variant == 2 ? .63f : 0))*form.drop;
                 var frond = new Shoot(path.Join(t,sections),
-                    (Ray(b)*(.58f+.82f*k) + right*.19f - up*(drop/lineage.Stiffness))*(size*lineage.Length),
-                    (up*(.28f+.27f*s) + Ray(b+.53f)*.19f)*size);
+                    (Ray(b)*((.58f+.82f*k)*form.spread) + right*.19f - up*(drop/lineage.Stiffness))*(size*lineage.Length),
+                    (up*((.28f+.27f*s)*form.arch) + Ray(b+.53f)*.19f)*size);
                 Blade(frond,Ray(b+PI*.5f),Pick(158,196,392)*.001f*size,-.27f,1.74f*k-.91f,
                     shade,light*(.80f+.30f*k),.17f*size,Pick(9,3,2),lod==0,branch.At(t),pairs:Pick(17,8,5),bud:id*25+i);
             }
@@ -807,7 +848,8 @@ namespace Heliopause
                 float k = Sample(519+id*7+i);
                 float t = .77f+.042f*i;
                 if (t < leafy.from || t > leafy.to) continue;
-                float b = a + i*.5f - 1.13f;
+                t = form.drapes + .042f*(i-2)*form.gather;
+                float b = a + hand*(i*.5f - 1.13f);
                 float length = (.91f+.86f*k)*(variant==2 ? 1.38f : 1)*lineage.Length;
                 var root = path.Join(t,sections);
                 var drape = new Shoot(root,down*Min(length*size,root.y-.2f) + Ray(b)*(.51f*size),

@@ -114,25 +114,32 @@ namespace Heliopause
                             line="Cold sleep   /   Two Cellarers, covered starter and nuts";
                             return true;
                         }
-                        if((aim-pan).sqrMagnitude<=.21f*.21f && ReadyFounders(home,i))
+                        bool kept=tray.founders.claim.Held;
+                        if((aim-pan).sqrMagnitude<=.21f*.21f && ReadyFounders(home,i) &&
+                            WithinReach(game.transform.position,game.eyes.transform.position) &&
+                            (!kept || game.Crew is not {Active:true,IsHost:false}))
                         {
                             action=Action.Sleep;
-                            line="Hold E   Put both Cellarers and their starter into cold sleep";
+                            line=kept?"Hold E   Put both Cellarers and their starter into cold sleep":
+                                "Hold E   Claim both Cellarers";
+                            return true;
+                        }
+                        if(kept)
+                        {
+                            line="Claimed Cellarers   /   Awake at the tray";
                             return true;
                         }
                         // An early press at the pan must not pack it up beneath the pair.
                         if(tray.founders.departing && departing==tray.founders.id && departureFrame>=Time.frameCount-1)
                         {
-                            line=game.Crew is {Active:true,IsHost:false}?"Host tends founders":
-                                "Stay still within 1 m of both Cellarers and aim at the tray";
+                            line="Stay still within 1 m of both Cellarers and aim at the tray";
                             return true;
                         }
                         bool fill=tray.count<KeeperTray.Full && game.Pack.Store.Holds(Inventory.Tool.PaneSkin)>0;
                         action=fill?Action.Fill:Action.Recover;
                         string amount=tray.count==0?"Empty":tray.count==KeeperTray.Full?"Full":$"{tray.count}/3 skins";
                         line=amount+(fill?"   E   Add skin     Shift+E   Take tray":"   E   Take tray");
-                        if(game.Crew is {Active:true,IsHost:false}) line+="   /   Host tends founders";
-                        else if(tray.founders.visits==2) line+=tray.count==0?"   /   Leave a skin":"   /   Wait close and still at dusk after rain";
+                        if(tray.founders.visits==2) line+=tray.count==0?"   /   Leave a skin":"   /   Wait close and still at dusk after rain";
                         else if(tray.count>0) line+=$"   /   Stay still nearby before rain   {tray.founders.visits}/2";
                     }
                     return true;

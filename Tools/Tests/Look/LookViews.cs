@@ -88,7 +88,8 @@ namespace Heliopause
         static LookViews()
         {
             if(string.IsNullOrEmpty(Folder)) return;
-            if(Requested.StartsWith("legacy:",StringComparison.Ordinal)) ReliefMap.NewFlight=0;
+            if(Only=="helm-valley") LandingSite.DriveStart();
+            else if(Requested.StartsWith("legacy:",StringComparison.Ordinal)) ReliefMap.NewFlight=0;
             else if(Requested.StartsWith("relief:",StringComparison.Ordinal)) ReliefMap.NewFlight=ReliefMap.Current;
             else
             {
@@ -3774,7 +3775,7 @@ namespace Heliopause
                 yield break;
             }
             // Neither does this. It flies past the clouds at the size of that window.
-            if(Only.StartsWith("holes",StringComparison.Ordinal))
+            if(Only=="helm-valley" || Only.StartsWith("holes",StringComparison.Ordinal))
             {
                 yield return Holes();
                 Debug.Log(failed?"LOOK FAIL":"LOOK PASS");

@@ -195,7 +195,7 @@ namespace Heliopause
                         game.Fauna.HoldPair(frame<240 || frame>=322 && frame<350 || frame>=360,dt);
                         if(frame%30==0) notes.WriteLine($"{frame} departing {game.Trays[town.Seed].founders.departing} ready {ready} held {game.Fauna.SleepProgress}");
                         if(frame<240 && (ready || game.Fauna.SleepProgress>0) || frame==359 && (game.Fauna.SleepProgress!=0 ||
-                            game.Trays[town.Seed].founders.sealedBed)) throw new InvalidOperationException("Early seal");
+                            game.Trays[town.Seed].founders.claim.Held)) throw new InvalidOperationException("Early claim");
                         yield return Frames(1);
                         if(recording)
                         {
@@ -222,10 +222,12 @@ namespace Heliopause
                 var record=JsonUtility.ToJson(new JourneyRecord {Trays=game.SaveTrays()});
                 game.RestoreTrays(JsonUtility.FromJson<JourneyRecord>(record).Trays);
                 var restored=game.Trays[town.Seed];
-                if(!restored.founders.sealedBed || restored.founders.id!=tray.founders.id || restored.count!=0)
-                    throw new InvalidOperationException("Founder bed did not survive capture and reload");
+                if(restored.founders.sealedBed || !restored.founders.claim.Held || restored.founders.id!=tray.founders.id ||
+                    restored.count!=1 || restored.founders.claim.first!=tray.founders.Animal(town.Seed,0) ||
+                    restored.founders.claim.second!=tray.founders.Animal(town.Seed,1))
+                    throw new InvalidOperationException("Awake founders changed on reload");
                 Use(KeeperTray.Action.Recover,false);
-                notes.WriteLine("Both visits, wet departure, interrupted hold, seal and reload passed");
+                notes.WriteLine("Both visits, wet departure, interrupted hold, awake claim and reload passed");
                 game.enabled=true;
                 yield break;
             }

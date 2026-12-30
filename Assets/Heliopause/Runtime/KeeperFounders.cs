@@ -11,12 +11,13 @@ namespace Heliopause
     internal struct FounderBed
     {
         public string id;
+        public PairClaim claim;
         public int evening;
         public byte visits;
         public bool departing,sealedBed;
         // The sealed load always includes the covered starter and the nuts.
         internal bool Valid(int door) => visits<=2 && (!departing || visits==2) &&
-            (!sealedBed || departing && door!=0) && (string.IsNullOrEmpty(id)
+            (!(sealedBed || claim.Held) || departing && door!=0) && (string.IsNullOrEmpty(id)
                 ? visits==0 && !departing : Guid.TryParseExact(id,"N",out var key) && key!=Guid.Empty);
 
         // Only the presentation needs a 32-bit ID. Keep it outside the worker range.
@@ -26,7 +27,12 @@ namespace Heliopause
             return unchecked(town+CellarerCrowd.Most+pair+(uint)seat);
         }
 
-        internal const int Bytes=16+4+1+2;
+        internal bool Matches(uint town) => !claim.Held || claim.Matches(Animal(town,0),Animal(town,1));
+
+        internal void Claim(uint town,CrewSession crew=null,int peer=0) =>
+            claim=PairClaim.Take(Animal(town,0),Animal(town,1),crew,peer);
+
+        internal const int Bytes=16+4+1+2+PairClaim.Bytes;
         internal void Write(BinaryWriter w)
         {
             w.Write((string.IsNullOrEmpty(id)?Guid.Empty:Guid.ParseExact(id,"N")).ToByteArray());
@@ -34,13 +40,14 @@ namespace Heliopause
             w.Write(visits);
             w.Write(departing);
             w.Write(sealedBed);
+            claim.Write(w);
         }
 
         internal static FounderBed Read(BinaryReader r)
         {
             var key=new Guid(r.ReadBytes(16));
             return new FounderBed {id=key==Guid.Empty?null:key.ToString("N"),evening=r.ReadInt32(),
-                visits=r.ReadByte(),departing=r.ReadBoolean(),sealedBed=r.ReadBoolean()};
+                visits=r.ReadByte(),departing=r.ReadBoolean(),sealedBed=r.ReadBoolean(),claim=PairClaim.Read(r)};
         }
     }
 
@@ -55,8 +62,9 @@ namespace Heliopause
         int readyDoor;
         LifeTown forecastTown;
         WorldClimate.Day forecastDay;
+        Vector3 leftFounder,rightFounder;
         internal bool ReadyFounders(LifeTown town,int door) => readyFrame>=Time.frameCount-1 &&
-            readyTown==town && readyDoor==door && game.Crew is not {Active:true,IsHost:false};
+            readyTown==town && readyDoor==door;
 
         bool Store(KeeperTray tray)
         {
@@ -69,7 +77,7 @@ namespace Heliopause
         {
             var town=crowd.Town;
             if(!game.Trays.TryGetValue(town.Seed,out var tray) || tray.founders.sealedBed ||
-                tray.door==0 || tray.door>town.Mouths.Length || crowd.Displaced) return;
+                tray.door==0 || tray.door>town.Mouths.Length || !tray.founders.claim.Held && crowd.Displaced) return;
             int i=tray.door-1;
             var mouth=town.Mouths[i];
             var pan=TrayOffset(town,i,false);
@@ -77,26 +85,32 @@ namespace Heliopause
             var feet=game.Rotation*game.transform.position;
             double dx=game.Latitude*Radius+feet.x-x,dz=ImpactField.Wrap(Ochre,game.SurfaceAngle*Radius+feet.z-z);
             bool host=game.Crew is not {Active:true,IsHost:false};
-            if(host && (game.Lost || game.Paused || !game.Outside || dx*dx+dz*dz>4 || dt<=0 || game.Feet.Momentum.sqrMagnitude>.0025f)) return;
-            if(!host)
-            {
-                bool nearby=false;
-                foreach(var visitor in visitors)
-                    if(visitor.walks && visitor.peer==0 && RangeSquared(visitor.east-x,visitor.north-z)<=4) nearby=true;
-                if(!nearby) return;
-            }
-            if(!crowd.Open(i) || Tend(town,now).Lost(now) || !Dry(x,z,out _,out _)) return;
-
             ref var bed=ref tray.founders;
-            if(forecastTown!=town || now<forecastDay.Epoch || now-forecastDay.Epoch>=1)
+            bool kept=bed.claim.Held;
+            if(!kept)
+            {
+                bool nearby=!game.Lost && !game.Paused && game.Outside && dx*dx+dz*dz<=4 &&
+                    dt>0 && game.Feet.Momentum.sqrMagnitude<=.0025f;
+                if(!nearby)
+                {
+                    foreach(var visitor in visitors)
+                        if(visitor.walks && visitor.peer>=0 && RangeSquared(visitor.east-x,visitor.north-z)<=4 &&
+                            game.Crew.Pilot(visitor.peer) is {Heard:true,Away:false} pilot &&
+                            pilot.Frame.Walking.sqrMagnitude<=.0025f) nearby=true;
+                    if(!nearby || dt<=0 || game.Paused) return;
+                }
+                if(!crowd.Open(i) || Tend(town,now).Lost(now) || !Dry(x,z,out _,out _)) return;
+            }
+
+            if(!kept && (forecastTown!=town || now<forecastDay.Epoch || now-forecastDay.Epoch>=1))
             {
                 forecastTown=town;
                 forecastDay=WorldClimate.DayAt(Ochre,town.East/Radius,town.North/Radius,town.Height,now);
             }
             var day=forecastDay;
-            int evening=town.PaneDay(day);
+            int evening=kept?bed.evening:town.PaneDay(day);
             if(bed.visits<2 && (day.Length-day.Sunrise)/3600>=PanewortPlant.FirstHour) return;
-            if(host)
+            if(host && !kept)
             {
                 if(bed.departing && bed.evening!=evening)
                 {
@@ -125,7 +139,7 @@ namespace Heliopause
             }
             if(string.IsNullOrEmpty(bed.id) || tray.count==0 || bed.visits==2 && !bed.departing) return;
             bool both=bed.departing;
-            if(both)
+            if(both && !kept)
             {
                 // After a disturbance the pair must come out again before a new hold.
                 if(departing!=bed.id || departureFrame<Time.frameCount-1 || now<departureStart)
@@ -133,10 +147,11 @@ namespace Heliopause
                 (departing,departureFrame)=(bed.id,Time.frameCount);
             }
             bool close=true;
+            Vector3 left=default,right=default;
             for(int seat=0;seat<2;seat++)
             {
                 if(!both && seat!=bed.visits) continue;
-                var s=CellarerCrowd.Founder(pan,seat,both?(float)(now-departureStart):(float)(now%10),both);
+                var s=CellarerCrowd.Founder(pan,seat,both && !kept?(float)(now-departureStart):(float)(now%10),both && !kept);
                 if(s.Act!=FaunaAct.Lick) close=false;
                 if(s.Under) continue;
                 double e=mouth.East+s.At.x,n=mouth.North+s.At.y;
@@ -152,16 +167,19 @@ namespace Heliopause
                     Act=s.Act,ActAge=s.Age,Speed=s.Speed,Phase=s.Phase
                 };
                 models.Draw(in pose,true);
-                if((at-game.transform.position).sqrMagnitude>1 ||
-                    Physics.Linecast(game.eyes.transform.position,at+pose.Normal*.06f,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore))
-                    close=false;
+                if(seat==0) left=at;
+                else right=at;
             }
-            if(!host) return;
             if(both)
             {
-                if(close) (readyFrame,readyTown,readyDoor)=(Time.frameCount,town,i);
+                if(close && (!kept || dx*dx+dz*dz<=4))
+                {
+                    (readyFrame,readyTown,readyDoor)=(Time.frameCount,town,i);
+                    (leftFounder,rightFounder)=(left,right);
+                }
                 return;
             }
+            if(!host) return;
             // Each adult makes its own feeding stop. Only completed visits
             // survive a scare, a walk away or a save.
             if(visitFrame!=Time.frameCount-1 || visiting!=bed.id) feeding=0;
@@ -174,26 +192,37 @@ namespace Heliopause
             if(Store(tray)) feeding=0;
         }
 
-        internal bool ReachFounders(string target,out KeeperTray tray)
+        bool WithinReach(Vector3 feet,Vector3 eye)
+        {
+            bool Near(Vector3 at) => (at-feet).sqrMagnitude<=1 &&
+                !Physics.Linecast(eye,at+Quaternion.Inverse(game.Rotation)*Vector3.up*.06f,
+                    Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore);
+            return Near(leftFounder) && Near(rightFounder);
+        }
+
+        internal bool ReachFounders(Ray ray,Vector3 feet,int peer,bool beginning,out KeeperTray tray)
         {
             tray=default;
-            if(readyFrame!=Time.frameCount || !ReadyFounders(readyTown,readyDoor) ||
+            if(readyFrame<Time.frameCount-(beginning?1:0) || !WithinReach(feet,ray.origin) ||
                 !game.Trays.TryGetValue(readyTown.Seed,out tray) || tray.door!=readyDoor+1 ||
                 !tray.founders.departing || tray.founders.sealedBed || tray.count==0 ||
-                target!=null && tray.founders.id!=target) return false;
-            var eye=game.eyes.transform;
+                peer!=0 && tray.founders.claim.Held) return false;
             var m=readyTown.Mouths[readyDoor];
             var offset=TrayOffset(readyTown,readyDoor,false);
             double x=m.East+offset.x,z=m.North+offset.y;
             if(!Dry(x,z,out float y,out var up)) return false;
-            var to=Surface(x,z,y,up,game).GetPosition()-eye.position;
-            return Vector3.Dot(to,eye.forward)>0 && Vector3.Cross(to,eye.forward).sqrMagnitude<.22f*.22f;
+            var to=Surface(x,z,y,up,game).GetPosition()-ray.origin;
+            return Vector3.Dot(to,ray.direction)>0 && Vector3.Cross(to,ray.direction).sqrMagnitude<.22f*.22f;
         }
 
-        internal void SealFounders(KeeperTray tray)
+        internal void KeepFounders(KeeperTray tray,int peer)
         {
-            tray.count--;
-            tray.founders.sealedBed=true;
+            if(!tray.founders.claim.Held) tray.founders.Claim(tray.town,game.Crew,peer);
+            else
+            {
+                tray.count--;
+                tray.founders.sealedBed=true;
+            }
             if(!Store(tray)) game.CrewNotice("Tray busy, try again");
         }
 

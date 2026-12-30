@@ -117,8 +117,8 @@ namespace Heliopause
                     if(plants.Sleepers.key!=0) throw new InvalidOperationException("Old save filled the case");
                     var guest=new CrewSleep(game.Crew,game);
                     using var packet=new BinaryReader(new MemoryStream(CrewSleep.Packet(pair,7)));
-                    if(guest.Receive(0,packet)!=Verdict.Applied || !plants.CarryingPair(7) ||
-                        !CrewSuit.SedgeFor(game,7).field || plants.Sleepers.tips!=pair.tips)
+                    if(guest.Receive(0,packet)!=Verdict.Applied || plants.CarryingPair(7) ||
+                        !plants.Sleepers.awake || !plants.Sleepers.claim.Equals(pair.claim) || plants.Sleepers.tips!=pair.tips)
                         throw new InvalidOperationException("Guest lost the pair");
                     plants.Restore(JsonUtility.FromJson<JourneyRecord>(json));
                     game.Fauna.Tick(dt,false);
@@ -128,12 +128,14 @@ namespace Heliopause
                             if(p.Herd==pair.key) throw new InvalidOperationException("Donor refilled");
                     }
                     CheckDonor();
-                    if(!plants.PairInHand || plants.Sleepers.tips!=pair.tips ||
+                    if(plants.PairInHand || !plants.Sleepers.awake || !pair.claim.Held || plants.Sleepers.tips!=pair.tips ||
+                        !plants.Sleepers.claim.Equals(pair.claim) || plants.Sleepers.bedEast!=plants.Sleepers.east ||
+                        plants.Sleepers.bedNorth!=plants.Sleepers.north ||
                         plants.Sleepers.Id(0)!=LifeHash.Of(nest.key,0) || plants.Sleepers.Id(1)!=LifeHash.Of(nest.key,1))
-                        throw new InvalidOperationException("Case changed on reload");
+                        throw new InvalidOperationException("Awake pair changed on reload");
                     notes.WriteLine($"Guest replay and reload passed. Empty donor. {pair.Id(0)} {pair.Id(1)} tips {pair.tips}");
                 }
-                else notes.WriteLine("Pair did not seal");
+                else throw new InvalidOperationException("Pair was not claimed");
             }
             finally
             {

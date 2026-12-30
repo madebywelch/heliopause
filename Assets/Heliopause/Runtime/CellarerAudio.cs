@@ -44,7 +44,7 @@ namespace Heliopause
         internal void Cancel()
         {
             mouths=null;
-            voice.Stop();
+            if(voice) voice.Stop();
         }
 
         internal void Tick(Expedition game,float dt)

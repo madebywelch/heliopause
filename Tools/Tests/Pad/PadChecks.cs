@@ -63,6 +63,8 @@ namespace Heliopause
                 throw new InvalidOperationException("Use a fresh, isolated output directory.");
             EditorSceneManager.OpenScene("Assets/Scenes/Heliopause.unity");
             Application.runInBackground=true;
+            // Start from a fresh domain and scene even when the project skips both for fast iteration.
+            EditorSettings.enterPlayModeOptions=EnterPlayModeOptions.None;
             SessionState.SetBool(Key,true);
             EditorApplication.EnterPlaymode();
         }

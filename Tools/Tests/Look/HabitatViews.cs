@@ -435,7 +435,7 @@ namespace Heliopause
             site.Clock(night,0);
             Require(game.ChangeSleep(site,ref cargo)==null && !cargo.Awake && cargo.exposure==30,"sleep keeps exposure");
             Require(game.ChangeSleep(site,ref cargo)==null,"wake the same pair again");
-            if(only!="home-habitat-knocks") site.Clock(epoch,0);
+            if(only is not ("home-habitat-knocks" or "home-habitat-bread")) site.Clock(epoch,0);
             else
             {
                 // Film an established pair after the case exit and digging sequence.
@@ -452,7 +452,7 @@ namespace Heliopause
             Ledger.Provision(0,50000);
             place(new Vector3(18,0,4),0);
             HomeSite site=null;
-            bool founders=only is "home-habitat-founders" or "home-habitat-knocks";
+            bool founders=only is "home-habitat-founders" or "home-habitat-knocks" or "home-habitat-bread";
             bool trip=only=="home-habitat-trip";
             bool beds=trip || only=="home-habitat-beds", cost=only=="home-habitat-cost", warm=founders || cost || only=="home-habitat-warm", chill=only=="home-habitat-chill";
             var anchor=Find(4,2,2.2f,to:trip?43:58);
@@ -567,6 +567,17 @@ namespace Heliopause
                 if(founders)
                 {
                     CheckFounders(site);
+                    if(only=="home-habitat-bread")
+                    {
+                        game.enabled=false;
+                        CheckBread(site);
+                        var breadEye=new Vector3(5.58f,1.48f,1.21f);
+                        var breadTarget=new Vector3(5.85f,1.02f,2.49f);
+                        yield return View(only,site,breadEye,breadTarget,35,false);
+                        yield return BedKnocks(site,World(site,breadEye),World(site,breadTarget));
+                        game.FounderCases.Clear();
+                        yield break;
+                    }
                     yield return View(only,site,new Vector3(5.74f,1.54f,1.29f),new Vector3(6,.99f,2.62f),36,false);
                     if(only=="home-habitat-knocks")
                     {
@@ -903,6 +914,45 @@ namespace Heliopause
             yield return shot("home-habitat-hold",new Vector3(-.55f,1.62f,-4.6f),new Vector3(1.0f,.55f,-1.6f),62);
         }
 
+        static void CheckBread(HomeSite site)
+        {
+            var cargo=game.FounderCases.Values.Single();
+            var id=cargo.bed.id;
+            var pack=new ItemStore(ItemStore.Pack);
+            cargo.broodSeconds=FounderCargo.RationSeconds;
+            cargo.exposure=0;
+            cargo.growing=true;
+            cargo.Attend(true,1,CellarerRoom.Condition.Fine);
+            cargo.feedSeconds=FounderCargo.RationSeconds;
+            cargo.Tend(1);
+            Require(cargo.Hatched && !cargo.Grown && cargo.breadSeconds==0 && !cargo.TakeBread(pack),"no third ration");
+            cargo.broodSeconds=FounderCargo.GrownAt-FounderCargo.PortionTime;
+            cargo.youngFeedSeconds=FounderCargo.RationSeconds;
+            cargo.Tend(FounderCargo.PortionTime-1);
+            game.FounderCases[id]=cargo;
+            game.AttendFounders(null,86400);
+            var saved=JsonUtility.ToJson(new JourneyRecord {FounderCases=game.SaveCases()});
+            game.RestoreCases(JsonUtility.FromJson<JourneyRecord>(saved).FounderCases);
+            cargo=game.FounderCases[id];
+            cargo.Tend(86400);
+            Require(!cargo.Grown && !cargo.Bread,"absence before maturity and harvest");
+            cargo.growing=true;
+            cargo.Attend(true,1,CellarerRoom.Condition.Fine);
+            cargo.Tend(1);
+            pack.Open=0;
+            Require(cargo.Grown && cargo.Bread && !cargo.TakeBread(pack) && cargo.Bread,"full pack keeps surplus");
+            pack.Open=uint.MaxValue;
+            Require(cargo.TakeBread(pack) && !cargo.TakeBread(pack),"one take");
+            cargo.Tend(FounderCargo.PortionTime);
+            Require(cargo.Bread && pack.Holds(Inventory.Tool.Cellarbread)==1,"second crop");
+            using var session=new CrewSession(game);
+            game.FounderCases[id]=cargo;
+            using var guest=new CrewTrays(session,game);
+            using var packet=new BinaryReader(new MemoryStream(CrewTrays.CasePacket(cargo)));
+            Require(guest.Receive(0,packet)==Verdict.Applied && game.FounderCases[id] is {Bread:true,Grown:true},"late guest");
+            Debug.Log("LOOK Cellarbread rations, absence, save, maturity, full pack, regrowth and guest passed");
+        }
+
         static IEnumerator BedKnocks(HomeSite site,Vector3 here,Vector3 target)
         {
             game.enabled=false;
@@ -911,7 +961,8 @@ namespace Heliopause
             var eye=game.eyes.transform;
             var priorEye=(eye.position,eye.rotation,game.eyes.fieldOfView);
             eye.SetPositionAndRotation(here,Quaternion.LookRotation(target-here));
-            game.eyes.fieldOfView=40;
+            bool bread=only=="home-habitat-bread";
+            game.eyes.fieldOfView=bread?35:40;
             T Part<T>(object owner,string field) => (T)owner.GetType().GetField(field,Deep).GetValue(owner);
             var colonies=game.Fauna.Colonies;
             float prior=Time.captureDeltaTime,volume=AudioListener.volume;
@@ -929,7 +980,15 @@ namespace Heliopause
                 int lastBeat=0;
                 for(int i=0;i<300;i++)
                 {
-                    room.Celsius=i<30?28:i<220?28.1:i<255?26:34;
+                    if(bread && i==85)
+                    {
+                        Require(cargo.TakeBread(game.Pack.Store),"take second crop");
+                        game.FounderCases[cargo.bed.id]=cargo;
+                        game.SwitchSound(true);
+                        notes.WriteLine("Second crop taken");
+                    }
+                    if(bread) BinarySystem.Advance(1f/30);
+                    room.Celsius=i<(bread?120:30)?28:i<220?28.1:i<255?26:34;
                     if(i==255) eye.position=here+eye.right*25;
                     if(i==265) eye.position=here;
                     if(i>=289) room.Celsius=26;

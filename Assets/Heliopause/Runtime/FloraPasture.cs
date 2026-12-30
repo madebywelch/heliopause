@@ -166,7 +166,7 @@ namespace Heliopause
             if(y<-.03f || y<3 && Strata.Sand(0,e,n,y)>.35f+.9f*Hash01(state)) return false;
             var habitat=Habitat.Sample(e,n,y,normal);
             uint selection=state^0x9e3779b9u;
-            if(!habitat.Suitable(3) || Draw(ref selection)>habitat.Abundance(3)) return false;
+            if(!WildSite(0,3,habitat) || Draw(ref selection)>habitat.Abundance(3)) return false;
             var lodes=new List<Lode>();
             Strata.Near(0,(x+.5)*GrassSide,(z+.5)*GrassSide,GrassSide*.75f,lodes);
             float poison=Strata.Outcrop(e,n,y,lodes);

@@ -904,6 +904,12 @@ namespace Heliopause
             return math.lengthsq(p-way*along)<clearance*clearance;
         }
 
+        // Wild sedge can send runners onto damp gravel that still supports
+        // groundcover. A transplanted plug needs established turf.
+        static bool WildSite(int world,int species,in Habitat habitat) =>
+            habitat.Suitable(species) || species==3 && Highland(world) &&
+            habitat.Rock>.42f && habitat.Grass>.012f && habitat.Moisture>.60f && habitat.Suitable(2);
+
         static bool GrassPocket(int world,Vector3 point,in Habitat habitat,uint lineageSite,uint state,
             bool meadow,bool flowers,ref float scale,out bool bloom)
         {
@@ -913,6 +919,14 @@ namespace Heliopause
             // across patch seams and survive every camera or origin shift.
             float pocket=.54f*Noise(RotateBand(point)*.27f)+.46f*Noise(point*.93f)
                 +.18f*(habitat.Grass-.8f)+.20f*(habitat.Moisture-.64f);
+            // Only the denser fingers reach past the turf. Keep flowers
+            // inside the stand and taper the blades as soil runs out.
+            if(meadow && !habitat.Suitable(3))
+            {
+                if(OceanWorld.Hash(lineageSite)>=Mathf.InverseLerp(.43f,.56f,pocket)) return false;
+                scale*=Mathf.Lerp(.32f,.58f,Mathf.InverseLerp(.80f,.48f,habitat.Rock));
+                return true;
+            }
             // In wet, fertile meadow the outer tillers fill more of the gaps
             // and reach full height sooner. Keep the closed stand at .61.
             float spread=0;
@@ -946,7 +960,7 @@ namespace Heliopause
             // plants keep the same scale, yaw and family at every detail level.
             habitat=Habitat.Sample(world,e,b,y,normal);
             variant=species==4?habitat.ColonySize-1:habitat.Variety;
-            if(species==4 ? variant<0 : !habitat.Suitable(species)) return false;
+            if(species==4 ? variant<0 : !WildSite(world,species,habitat)) return false;
             if(species<4)
             {
                 uint selection=state^0x9e3779b9u;

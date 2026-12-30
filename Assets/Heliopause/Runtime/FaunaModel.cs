@@ -12,7 +12,14 @@ namespace Heliopause
         static readonly int Relief=Shader.PropertyToID("_HideRelief");
         // Reading a creature takes longer than a frame. Start them all now so
         // none is unpacked when an animal first appears.
-        readonly FaunaRig[] rigs=Array.ConvertAll(FaunaBuild.All,build=>build==null?null:new FaunaRig(build));
+        readonly FaunaRig[] rigs;
+
+        // Standalone views can draw a rig in the landscape without a FaunaField.
+        internal FaunaModels() : this(Object.FindAnyObjectByType<Expedition>()) {}
+
+        internal FaunaModels(Expedition game) =>
+            rigs=Array.ConvertAll(FaunaBuild.All,build=>build==null?null:new FaunaRig(build,game));
+
         Vector3? viewer;
         float zoom=1;
         RenderTexture relief;

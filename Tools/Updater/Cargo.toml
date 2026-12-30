@@ -24,11 +24,13 @@ required-features = ["publish"]
 default = ["launcher"]
 launcher = ["dep:ab_glyph", "dep:softbuffer", "dep:tiny-skia", "dep:winit", "dep:zune-jpeg"]
 # On Linux build just the feed tool with --no-default-features --features publish --bin publish.
-publish = ["dep:zstd", "dep:getrandom", "dep:sha2"]
+publish = ["dep:zstd", "dep:getrandom", "dep:sha2", "dep:plist", "dep:zip"]
 # For tests and pictures only: address, key and folder from the environment, and http to this machine.
 sample = []
 
 [dependencies]
+plist = { version = "1", optional = true, default-features = false }
+zip = { version = "4", optional = true, default-features = false, features = ["deflate-flate2"] }
 ab_glyph = { version = "0.2", optional = true }
 base64 = "0.22"
 blake3 = { version = "1", default-features = false, features = ["std", "pure"] }
@@ -100,3 +102,10 @@ required-features = ["publish", "sample"]
 [[test]]
 name = "real"
 required-features = ["publish", "sample"]
+
+[dev-dependencies]
+tempfile = "3"
+
+[[test]]
+name = "publish"
+required-features = ["publish"]

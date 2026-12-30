@@ -6,21 +6,86 @@ using static Heliopause.OceanWorld;
 
 namespace Heliopause
 {
+    // Seats identify the same adults before and after a journey. The host
+    // owns legacy pairs. A guest's connection number is only a live handle.
+    [Serializable]
+    internal struct PairClaim
+    {
+        public uint first,second;
+        public string owner;
+        internal bool Held => !string.IsNullOrEmpty(owner);
+        internal bool Matches(uint a,uint b) => Held
+            ? first==a && second==b && Guid.TryParseExact(owner,"N",out _)
+            : first==0 && second==0;
+
+        internal static PairClaim Take(uint a,uint b,CrewSession crew=null,int peer=0) =>
+            new() {first=a,second=b,owner=peer==0?Guid.Empty.ToString("N"):crew.KeeperId(peer)};
+
+        internal const int Bytes=25;
+        internal void Write(BinaryWriter w)
+        {
+            w.Write(Held);
+            w.Write(first);
+            w.Write(second);
+            w.Write((Held?Guid.ParseExact(owner,"N"):Guid.Empty).ToByteArray());
+        }
+
+        internal static PairClaim Read(BinaryReader r)
+        {
+            bool held=r.ReadBoolean();
+            uint a=r.ReadUInt32(),b=r.ReadUInt32();
+            var id=new Guid(r.ReadBytes(16));
+            return new PairClaim {first=a,second=b,owner=held?id.ToString("N"):null};
+        }
+    }
+
+    internal sealed partial class CrewHost
+    {
+        // Derive a public keeper label from the host's existing per-pilot
+        // identity. Never put the login identity itself in saves or packets.
+        internal string KeeperId(int peer)
+        {
+            foreach(var entry in known)
+                if(entry.Value==peer)
+                {
+                    using var hash=System.Security.Cryptography.SHA256.Create();
+                    var bytes=hash.ComputeHash(System.Text.Encoding.UTF8.GetBytes("keeper/"+entry.Key));
+                    return new Guid(bytes.AsSpan(0,16)).ToString("N");
+                }
+            return null;
+        }
+    }
+
+    public sealed partial class CrewSession
+    {
+        internal string KeeperId(int peer) => core.KeeperId(peer);
+    }
+
     // Only the live pair reserves the case. Peer numbers never persist.
     [Serializable]
     internal struct SleepingPair
     {
         public uint seed,key;
+        public PairClaim claim;
         public int tips;
         public double east,north;
         public bool awake;
         public double bedEast,bedNorth,exposure;
         public float heading;
         internal const int Limit=4*3600;
-        internal readonly bool Valid => key!=0 && tips>=0 && Place.Valid(0,east,north,12) &&
+        internal readonly bool Valid => key!=0 && claim.Matches(Id(0),Id(1)) && tips>=0 && Place.Valid(0,east,north,12) &&
             exposure is >=0 and <=Limit && float.IsFinite(heading) && Place.Valid(0,bedEast,bedNorth,12);
         internal readonly bool From(uint terrain,uint bank) => key!=0 && seed==terrain && key==bank;
         internal readonly uint Id(int seat) => LifeHash.Seeded(seed,key,(uint)seat);
+
+        internal void Claim(in ThimbleNest nest,CrewSession crew,int peer)
+        {
+            claim=PairClaim.Take(Id(0),Id(1),crew,peer);
+            awake=true;
+            bedEast=east;
+            bedNorth=north;
+            heading=Mathf.Atan2(nest.path.x,nest.path.y);
+        }
     }
 
     internal sealed class PairHistory
@@ -42,6 +107,7 @@ namespace Heliopause
                 spentBanks.Add(Donor(pair.seed,pair.key));
                 pair=default;
             }
+            if(pair.key!=0 && !pair.claim.Held) pair.claim=PairClaim.Take(pair.Id(0),pair.Id(1));
             (Sleepers,Keeper)=(pair,pair.key==0?0:peer);
         }
     }
@@ -66,8 +132,20 @@ namespace Heliopause
         internal void FillCase(KeeperCase carrier,SleepingPair pair) => carrier.Show(pair,models.Thimblebacks);
         internal FaunaRig SleepingCellarers => models.Sleeping(FaunaKinds.Cellarer);
         internal float SleepProgress { get; private set; }
-        uint holding;
-        string founderHold;
+        internal readonly struct PairReach
+        {
+            internal readonly uint key;
+            internal readonly int bank;
+            internal readonly KeeperTray tray;
+            internal PairReach(uint key,int bank) => (this.key,this.bank,tray)=(key,bank,default);
+            internal PairReach(KeeperTray tray) => (key,bank,this.tray)=(tray.town,-1,tray);
+            internal bool AtBed => bank==Kept;
+            internal bool AtTray => tray.founders.id!=null;
+            internal bool Same(PairReach other) => key==other.key && AtBed==other.AtBed &&
+                tray.founders.id==other.tray.founders.id && tray.founders.claim.Held==other.tray.founders.claim.Held;
+        }
+        PairReach heldPair;
+        uint holding => heldPair.key;
         Vector3 stopped;
         int lastHold=-1;
 
@@ -145,7 +223,7 @@ namespace Heliopause
             {
                 if(!AtLip(i,ray,game.transform.position,out bool ready)) continue;
                 hint=nests[i].brood?"Thimblebacks     Young in the nest":
-                    ready?"Hold E   Put both Thimblebacks into cold sleep":"Thimblebacks     Wait behind both until they settle";
+                    ready?"Hold E   Claim both Thimblebacks":"Thimblebacks     Wait behind both until they settle";
                 return true;
             }
             return false;
@@ -208,6 +286,22 @@ namespace Heliopause
             return false;
         }
 
+        internal bool ReachPair(uint key,Ray ray,Vector3 feet,int peer,out PairReach reach,bool beginning=false)
+        {
+            reach=default;
+            if(World==Ochre)
+            {
+                if(!Colonies.ReachFounders(ray,feet,peer,beginning,out var tray)) return false;
+                reach=new PairReach(tray);
+            }
+            else
+            {
+                if(!ReadyPair(key,ray,feet,peer,out int bank)) return false;
+                reach=new PairReach(PairKey(bank),bank);
+            }
+            return reach.key!=0 && (key==0 || key==reach.key);
+        }
+
         // Called after Gather, so a call or departure on the final frame wins.
         internal void HoldPair(bool held,float dt)
         {
@@ -215,65 +309,55 @@ namespace Heliopause
             var net=crew?.Get<CrewSleep>();
             net?.CheckGuest();
             AttendPair(dt,net);
-            if(!held) released=true;
-            if(!released) return;
-            if(!held && !cradle && holding==0 && founderHold==null) return;
+            // Losing focus between the claim and the transport prompt is
+            // not a release. Require a fresh press before putting either pair to sleep.
+            if(!released && !held && !game.Hands.Held(Act.Use) && !game.Hands.Held(Act.Click)) released=true;
+            if(!released || !held && !cradle && holding==0) return;
             bool guest=crew?.Active==true && !crew.IsHost;
             var eye=game.eyes.transform;
+            var ray=new Ray(eye.position,eye.forward);
             var feet=game.transform.position;
             int frame=Time.frameCount;
-            if((cradle || holding!=0 || founderHold!=null) && (lastHold!=frame-1 || (feet-stopped).sqrMagnitude>.0001f))
+            if((cradle || holding!=0) && (lastHold!=frame-1 || (feet-stopped).sqrMagnitude>.0001f))
                 held=false;
             lastHold=frame;
-            if(holding==0 && founderHold==null && HoldCradle(held,dt,new Ray(eye.position,eye.forward),feet)) return;
-            if(held && dt>0 && World==Ochre && !guest && holding==0 && Colonies.ReachFounders(founderHold,out var tray))
-            {
-                if(founderHold==null)
-                {
-                    stopped=feet;
-                    founderHold=tray.founders.id;
-                }
-                SleepProgress+=Mathf.Min(.1f,dt)*.5f;
-                if(SleepProgress<1) return;
-                Colonies.SealFounders(tray);
-                released=false;
-                founderHold=null;
-                SleepProgress=0;
-                return;
-            }
-            if(founderHold!=null)
-            {
-                founderHold=null;
-                SleepProgress=0;
-                return;
-            }
+            if(holding==0 && HoldCradle(held,dt,ray,feet)) return;
             if(!held || dt<=0 || game.Feet.Momentum.sqrMagnitude>.0025f ||
-                !ReadyPair(holding,new Ray(eye.position,eye.forward),feet,guest?crew.LocalPeer:0,out int bank))
+                !ReachPair(holding,ray,feet,guest?crew.LocalPeer:0,out var reach) ||
+                holding!=0 && !heldPair.Same(reach))
             {
-                if(guest && holding!=0) net?.Request(0,false);
-                holding=0;
+                if(holding!=0)
+                {
+                    if(guest) net?.Request(0,false);
+                    if(held) released=false;
+                }
+                heldPair=default;
                 SleepProgress=0;
                 return;
             }
             if(holding==0)
             {
                 stopped=feet;
-                holding=bank==Kept?flora.Sleepers.key:nests[bank].key;
-                if(guest) net?.Request(holding,false,bank);
+                heldPair=reach;
+                if(guest) net?.Request(holding,false,reach);
             }
             SleepProgress+=Mathf.Min(.1f,dt)*.5f;
             if(SleepProgress<1) return;
             if(guest) net?.Request(holding,true);
-            else Seal(bank,0);
+            else Keep(reach,0);
             released=false;
             SleepProgress=0;
-            holding=0;
+            heldPair=default;
         }
 
-        // Only the observer has loaded plants and colliders. ReadyPair checks
-        // them every frame and sends a cancellation if any check stops passing.
-        internal void WriteReach(BinaryWriter w,int bank)
+        internal void WriteReach(BinaryWriter w,PairReach reach)
         {
+            int bank=reach.bank;
+            if(reach.AtTray)
+            {
+                w.Write(Guid.ParseExact(reach.tray.founders.id,"N").ToByteArray());
+                return;
+            }
             if(bank==Kept)
             {
                 w.Write(destination.awake);
@@ -294,8 +378,14 @@ namespace Heliopause
             w.Write(missed.count);
         }
 
-        internal void Seal(int bank,int peer)
+        internal void Keep(PairReach reach,int peer)
         {
+            int bank=reach.bank;
+            if(reach.AtTray)
+            {
+                Colonies.KeepFounders(reach.tray,peer);
+                return;
+            }
             if(bank==Kept)
             {
                 destination.exposure=flora.Sleepers.exposure;
@@ -309,6 +399,7 @@ namespace Heliopause
             missedTips.TryGetValue(nest.key,out var missed);
             var pair=new SleepingPair{seed=seed,key=nest.key,east=nest.east,north=nest.north,
                 tips=nest.Reserve(LifeClock.Now,missed)};
+            pair.Claim(nest,game.Crew,peer);
             flora.SetSleepers(pair,peer);
             pairPoses[2*bank]=pairPoses[2*bank+1]=default;
             game.Crew?.Get<CrewSleep>()?.Report();
@@ -320,9 +411,11 @@ namespace Heliopause
     internal sealed class CrewSleep : CrewReplica
     {
         enum Action : byte { Begin, Latch, Suffering, Good, Coping }
-        const int Header=5, Bed=Header+17, Bank=Header+48;
+        const int Header=5, Tray=Header+16, Bed=Header+17, Bank=Header+48;
         readonly PairHistory field;
         uint target;
+        string founder;
+        bool kept;
         int keeper;
         float began;
         bool latch;
@@ -331,13 +424,13 @@ namespace Heliopause
         internal CrewSleep(CrewSession crew,Expedition game):base(crew,game) =>
             field=game?.weather.GetComponent<FloraField>().pairs??new PairHistory();
 
-        internal void Request(uint key,bool finish,int bank=-1)
+        internal void Request(uint key,bool finish,FaunaField.PairReach reach=default)
         {
             using var bytes=new MemoryStream();
             using var w=new BinaryWriter(bytes);
             w.Write(key);
             w.Write((byte)(finish?Action.Latch:Action.Begin));
-            if(bank!=-1) game.Fauna.WriteReach(w,bank);
+            if(reach.key!=0) game.Fauna.WriteReach(w,reach);
             Send(bytes.ToArray(),0);
         }
 
@@ -356,6 +449,7 @@ namespace Heliopause
             w.Write(pair.bedNorth);
             w.Write(pair.heading);
             w.Write(pair.exposure);
+            pair.claim.Write(w);
             return bytes.ToArray();
         }
 
@@ -374,6 +468,11 @@ namespace Heliopause
 
         internal override void Joined(int peer)
         {
+            if(field.Keeper==0 && field.Sleepers.awake && field.Sleepers.claim.owner==crew.KeeperId(peer))
+            {
+                field.SetSleepers(field.Sleepers,peer);
+                Report();
+            }
             foreach(var record in Snapshot()) Send(record,peer);
         }
 
@@ -534,11 +633,11 @@ namespace Heliopause
             }
         }
 
-        bool Ready(int peer,uint key,bool start,out int bank)
+        bool Ready(int peer,uint key,bool start,out FaunaField.PairReach reach)
         {
-            bank=-1;
+            reach=default;
             if(Pilot(peer) is not {} pilot || !pilot.Heard || pilot.Away ||
-                Vessel(peer) is not {} vessel || vessel.Frame.World!=0 ||
+                Vessel(peer) is not {} vessel || vessel.Frame.World!=(founder==null?0:Ochre) ||
                 vessel.Frame.Orbit || vessel.Frame.InTransfer || !pilot.Frame.Outside || pilot.Frame.Lost ||
                 pilot.Frame.Seated || pilot.Frame.Floating || pilot.Frame.Walking.sqrMagnitude>.0025f) return false;
             ref var ship=ref vessel.Frame;
@@ -550,24 +649,29 @@ namespace Heliopause
             var eye=feet+turn*ship.Rotation*body.Facing*(body.Crouched?new Vector3(0,1.06f,.175f):new Vector3(0,1.62f,.11f));
             var aim=turn*ship.Rotation*body.Facing*Quaternion.Euler(body.Pitch,0,0)*Vector3.forward;
             if(game==null) return ReadyServer(peer,new Ray(eye,aim),feet,start);
-            return game.Fauna.ReadyPair(start?0:key,new Ray(eye,aim),feet,peer,out bank) && game.Fauna.PairKey(bank)==key;
+            return game.Fauna.ReachPair(start?0:key,new Ray(eye,aim),feet,peer,out reach,start) &&
+                reach.key==key && reach.tray.founders.id==founder && reach.AtBed==kept;
         }
 
         internal void CheckGuest()
         {
             if(target==0) return;
             float elapsed=Time.time-began;
-            if(elapsed>4 || !Ready(keeper,target,false,out int bank)) target=0;
+            if(elapsed>4 || !Ready(keeper,target,false,out var reach)) target=0;
             else if(latch && elapsed>=2)
             {
                 target=0;
-                if(game!=null) game.Fauna.Seal(bank,keeper);
+                if(game!=null) game.Fauna.Keep(reach,keeper);
                 else
                 {
-                    if(nest.key!=0) next.tips=nest.Reserve(LifeClock.Now,missed);
+                    if(nest.key!=0)
+                    {
+                        next.tips=nest.Reserve(LifeClock.Now,missed);
+                        next.Claim(nest,crew,keeper);
+                    }
                     else next.exposure=field.Sleepers.exposure;
                     lastReading=Time.time;
-                    grace=0;
+                    grace=nest.key!=0?300:0;
                     field.SetSleepers(next,keeper);
                     Report();
                 }
@@ -578,7 +682,7 @@ namespace Heliopause
         {
             if(crew.IsHost)
             {
-                if(source<=0 || r.BaseStream.Length is not (Header or Bed or Bank)) return Verdict.Malformed;
+                if(source<=0 || r.BaseStream.Length is not (Header or Bed or Bank or Tray)) return Verdict.Malformed;
                 uint key=r.ReadUInt32();
                 var action=(Action)r.ReadByte();
                 if(action>Action.Coping) return Verdict.Malformed;
@@ -587,14 +691,20 @@ namespace Heliopause
                 if(action>=Action.Suffering) return Attend(source,key,action);
                 // Scene hosts measure their own bank. A rival's request must
                 // also be consumed without overwriting the active survey.
-                if(game!=null || target!=0 && keeper!=source) r.BaseStream.Position=r.BaseStream.Length;
-                if(target!=0 && keeper!=source) return Verdict.Ignored;
+                if(target!=0 && keeper!=source)
+                {
+                    r.BaseStream.Position=r.BaseStream.Length;
+                    return Verdict.Ignored;
+                }
                 if(action==Action.Begin)
                 {
                     target=0;
                     latch=false;
-                    if(key!=0 && game==null && !ReadReach(r,source,key)) return Verdict.Ignored;
-                    if(key!=0 && Ready(source,key,true,out _)) (keeper,target,began)=(source,key,Time.time);
+                    kept=r.BaseStream.Length==Bed;
+                    founder=r.BaseStream.Length==Tray?new Guid(r.ReadBytes(16)).ToString("N"):null;
+                    if(game!=null) r.BaseStream.Position=r.BaseStream.Length;
+                    else if(founder!=null || key!=0 && !ReadReach(r,source,key)) return Verdict.Ignored;
+                    if(key!=0 && crew.KeeperId(source)!=null && Ready(source,key,true,out _)) (keeper,target,began)=(source,key,Time.time);
                     return Verdict.Applied;
                 }
                 float elapsed=Time.time-began;
@@ -611,7 +721,7 @@ namespace Heliopause
                 else field.spentBanks.Add(donor);
                 return Verdict.Applied;
             }
-            if(r.BaseStream.Length!=61) return Verdict.Malformed;
+            if(r.BaseStream.Length!=61+PairClaim.Bytes) return Verdict.Malformed;
             int peer=r.ReadInt32();
             var pair=new SleepingPair{seed=r.ReadUInt32(),key=r.ReadUInt32(),tips=r.ReadInt32(),east=r.ReadDouble(),north=r.ReadDouble()};
             byte awake=r.ReadByte();
@@ -620,6 +730,7 @@ namespace Heliopause
             pair.bedNorth=r.ReadDouble();
             pair.heading=r.ReadSingle();
             pair.exposure=r.ReadDouble();
+            pair.claim=PairClaim.Read(r);
             if(peer<0 || awake>1 || (pair.key!=0 || pair.awake) && !pair.Valid) return Verdict.Malformed;
             field.SetSleepers(pair,peer);
             return Verdict.Applied;
