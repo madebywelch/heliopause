@@ -123,6 +123,7 @@ namespace Heliopause
         readonly Queue<Cut> ready=new();
         Task<List<Cut>> work;
         Task preload;
+        KestrelModel loading;
         Mesh.MeshDataArray source;
         bool sourced,dirty;
         MaterialPropertyBlock block;
@@ -192,15 +193,23 @@ namespace Heliopause
             source=data;
             sourced=true;
             preload=Task.Run(()=>Parallel.For(0,plates.Count,Share,i=>plates[i].shape=new Shape(data[i])));
+            // The model can go before the hull that borrows its plates.
+            loading=model;
+            loading.ReleasingMeshes+=Loaded;
         }
 
         internal void Loaded()
         {
-            if(!sourced || preload==null) return;
-            preload.Wait();
-            preload=null;
-            source.Dispose();
-            sourced=false;
+            if(preload==null) return;
+            try { preload.Wait(); }
+            finally
+            {
+                loading.ReleasingMeshes-=Loaded;
+                loading=null;
+                preload=null;
+                source.Dispose();
+                sourced=false;
+            }
         }
 
         // Nearest plate along a line. The swept proxy can stand off the skin.
@@ -432,6 +441,7 @@ namespace Heliopause
         // Called once a frame by whoever owns the ship on screen.
         internal void Pump(bool wait=false)
         {
+            if(preload?.IsCompleted==true) Loaded();
             fx?.Tick();
             if(fx?.Finished==true)
             {

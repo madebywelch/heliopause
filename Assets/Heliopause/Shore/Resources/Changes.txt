@@ -1,3 +1,6 @@
+0349
+- Repairs that you will not notice
+
 0348
 - Launch a satellite from your own ship in a friend's game
 
