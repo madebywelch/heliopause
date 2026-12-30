@@ -63,7 +63,7 @@ namespace Heliopause
         {
             var bed=Finder.First;
             if(!bed.Seep || world!=bed.World || !Store.SurveyReady) return default;
-            float x=(float)(bed.East-east)+4, z=(float)ImpactField.Wrap(bed.North-north)+4;
+            float x=(float)(bed.East-east)+4, z=(float)ImpactField.Wrap(world,bed.North-north)+4;
             float left=(bed.Stock-Store.Used(bed))/(float)bed.Stock;
             return new Vector4(x,z,3*Mathf.Sqrt(left),1);
         }
@@ -204,7 +204,7 @@ namespace Heliopause
             var near=new List<Lode>();
             Strata.Near(world,x,z,2,near);
             using var lodes=new NativeArray<Lode>(near.ToArray(),Allocator.Temp);
-            bool spoil=world==OceanWorld.World && GroundLedger.TryField(x,z,out var field) &&
+            bool spoil=GroundLedger.TryField(world,x,z,out var field) &&
                 field.Evaluate(x,y,z,field.At(x,z)).spoil;
             return Lode.At(x,y,z,layers.x,layers.x-layers.y,spoil,Strata.Placer(world,x,z,layers.x),
                 lodes,out _,Strata.Sand(world,x,z,layers.x));

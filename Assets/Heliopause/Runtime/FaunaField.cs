@@ -23,6 +23,7 @@ namespace Heliopause
         internal uint Partner;       // The one it nurses, courts or fights
         internal bool Exposed; // Clear of the burrow mouth
         internal float BladeAhead, BladeTurn; // Distance to fallen sedge, in metres, and radians off the nose
+        internal float CaseTravel; // Signed metres along the Cellarer release channel.
         internal float Lip;          // Height above the stance that the lips reach for, in body scales
         internal readonly bool OnFan => Act==FaunaAct.Graze && Lip>=FaunaGestures.FanLip;
 

@@ -65,6 +65,8 @@ namespace Heliopause
             w.Write(cargo.tray);
             w.Write(cargo.exposure);
             w.Write(cargo.feedSeconds);
+            w.Write(cargo.broodSeconds);
+            w.Write(cargo.youngFeedSeconds);
             w.Write((byte)cargo.state);
             Send(bytes.ToArray(),peer);
         }
@@ -150,7 +152,7 @@ namespace Heliopause
                 }
                 return Verdict.Applied;
             }
-            if(op==Op.Case && size>=29+FounderBed.Bytes && size<=29+FounderBed.Bytes+6*FounderCargo.Letters)
+            if(op==Op.Case && size>=45+FounderBed.Bytes && size<=45+FounderBed.Bytes+6*FounderCargo.Letters)
             {
                 var cargo=new FounderCargo {town=r.ReadUInt32(),bed=FounderBed.Read(r),site=r.ReadByte(),fitting=r.ReadUInt16()};
                 cargo.first=r.ReadString();
@@ -158,7 +160,11 @@ namespace Heliopause
                 cargo.tray=r.ReadUInt16();
                 cargo.exposure=r.ReadDouble();
                 cargo.feedSeconds=r.ReadDouble();
-                if(!(cargo.feedSeconds is >=0 and <=FounderCargo.RationSeconds)) return Verdict.Malformed;
+                cargo.broodSeconds=r.ReadDouble();
+                cargo.youngFeedSeconds=r.ReadDouble();
+                if(!(cargo.feedSeconds is >=0 and <=FounderCargo.RationSeconds) ||
+                   !(cargo.broodSeconds is >=0 and <=FounderCargo.RationSeconds) ||
+                   !(cargo.youngFeedSeconds is >=0 and <=FounderCargo.RationSeconds)) return Verdict.Malformed;
                 cargo.state=(CellarerRoom.Condition)r.ReadByte();
                 if(!cargo.Valid || cargo.state>CellarerRoom.Condition.Unsupported || r.BaseStream.Position!=r.BaseStream.Length ||
                     FounderCargo.Tag(cargo.first)!=cargo.first || FounderCargo.Tag(cargo.second)!=cargo.second)

@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 140">
+  <rect width="320" height="140" rx="12" fill="#152931"/>
+  <path stroke="#43565b" d="M16 70H304"/>
+  <g fill="#fff6df" font-family="system-ui,sans-serif" font-size="17">
+    <text x="16" y="42">1 h</text>
+    <text x="16" y="111">15 min</text>
+    <text x="304" y="42" text-anchor="end">Clicks</text>
+    <text x="304" y="111" text-anchor="end">Knocks</text>
+  </g>
+  <g fill="none" stroke-width="3" stroke-linejoin="round" stroke-linecap="round">
+    <path stroke="#ffd177" d="M90 35h11l3-20 4 40 3-20h7l3-20 4 40 3-20h92"/>
+    <path stroke="#ff9278" d="M90 104h8q6-40 12 0t12 0q4-11 8 0h16q6-40 12 0t12 0q4-11 8 0h16q6-40 12 0t12 0"/>
+  </g>
+</svg>

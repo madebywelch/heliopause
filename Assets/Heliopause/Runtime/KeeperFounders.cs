@@ -206,7 +206,7 @@ namespace Heliopause
                 new FounderCargo {town=tray.town,bed=tray.founders});
         }
 
-        void DrawBed(Matrix4x4 frame,in FounderCargo cargo)
+        KeeperBed DrawBed(Matrix4x4 frame,in FounderCargo cargo)
         {
             bool known=twins.TryGetValue(cargo.bed.id,out var twin) && twin;
             if(known && !twin.Whole) UnityEngine.Object.Destroy(twin.gameObject);
@@ -214,6 +214,7 @@ namespace Heliopause
                 twins[cargo.bed.id]=twin=FreightCase.BuildBed(game.weather.transform);
             twin.Place(frame);
             twin.Show(game,cargo);
+            return twin;
         }
 
         void ClearTwins()

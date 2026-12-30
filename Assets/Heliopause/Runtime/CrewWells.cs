@@ -18,6 +18,7 @@ namespace Heliopause
             internal WellState State, Sent;
             internal float Pending;
         }
+        readonly Drilling drill;
         readonly Dictionary<int,Rig> ships=new();
         readonly Dictionary<string,int> captains=new();
         // One outstanding action per guest. Replay its receipt before Ready
@@ -48,9 +49,11 @@ namespace Heliopause
         internal bool Taken {get;private set;}
         internal CrewWells(CrewSession crew,Expedition game):base(crew,game)
         {
+            drill=game==null ? new Drilling() : game.Drill;
             if(!crew.IsHost) { Interrupted(); return; }
-            game.Drill.Store.Availability+=ChangedBed;
-            if(game.Hull==ShipType.Turnstone) ships.Add(crew.LocalPeer,new Rig());
+            if(game==null) drill.Open(LandingSite.Host);
+            drill.Store.Availability+=ChangedBed;
+            if(game!=null && game.Hull==ShipType.Turnstone) ships.Add(crew.LocalPeer,new Rig());
         }
 
         // A replacement line starts from a fresh Reset, even if the last
@@ -58,16 +61,16 @@ namespace Heliopause
         internal void Interrupted()
         {
             game.Cutter.RestoreTripod(default);
-            game.Drill.Store.Survey=PoolStore.Replay.Waiting;
+            drill.Store.Survey=PoolStore.Replay.Waiting;
         }
 
         public override void Dispose()
         {
-            if(crew.IsHost) game.Drill.Store.Availability-=ChangedBed;
+            if(crew.IsHost) drill.Store.Availability-=ChangedBed;
             else
             {
                 game.Cutter.RestoreTripod(default);
-                game.Drill.Store.Survey=PoolStore.Replay.Local;
+                drill.Store.Survey=PoolStore.Replay.Local;
                 game.Pack.Store.Reserved=-1;
             }
         }
@@ -121,7 +124,6 @@ namespace Heliopause
 
         void Pillow(int to=-1)
         {
-            var drill=game.Drill;
             var kit=drill.Portable;
             if(to<0)
             {
@@ -154,7 +156,6 @@ namespace Heliopause
 
         Verdict ReadPillow(BinaryReader r)
         {
-            var drill=game.Drill;
             if(r.BaseStream.Length==1) { drill.Portable=default; return Verdict.Applied; }
             if(r.BaseStream.Length!=85) return Verdict.Malformed;
             var site=new Perch { East=r.ReadDouble(),North=r.ReadDouble(),Level=r.ReadSingle(),
@@ -178,7 +179,7 @@ namespace Heliopause
 
         internal void Operate(PumpAction action,Perch site,Vector3 mouth,int slot)
         {
-            if(crew.IsHost || !game.Drill.Store.SurveyReady || crew.Returning || crew.Pilots.Length<2 || Operating || Dipping!=0) return;
+            if(crew.IsHost || !drill.Store.SurveyReady || crew.Returning || Operating || Dipping!=0) return;
             crew.Get<CrewGear>().Tick(0,true);
             pending=++sequence;
             if(pending==0) pending=++sequence;
@@ -206,6 +207,9 @@ namespace Heliopause
             var gear=crew.Get<CrewGear>().For(source);
             string Apply()
             {
+                // The portable cable terminates at the host ship. A pilotless
+                // server must still settle the request and release the slot.
+                if(game==null) return "Portable pump needs a host ship";
                 if(Pilot(source) is not { Heard:true,Away:false } pilot || pilot.Aboard!=source ||
                     !pilot.Frame.Outside || pilot.Frame.Floating || pilot.Frame.Lost || pilot.Frame.InTransfer ||
                     !site.Locate(pilot.Frame,out var pose) || !site.Locate(game,out var local))
@@ -266,7 +270,7 @@ namespace Heliopause
             return Verdict.Applied;
         }
 
-        internal WellState See(int peer) => peer==crew.LocalPeer ? game.Drill.Own :
+        internal WellState See(int peer) => peer==crew.LocalPeer ? drill.Own :
             ships.TryGetValue(peer,out var rig) ? rig.State : default;
 
         internal bool Request(WellOrder order)
@@ -333,7 +337,7 @@ namespace Heliopause
             var f=pilot.Frame;
             if(strokes==0)
             {
-                var rig=game.Cutter.Tripod;
+                var rig=game?.Cutter.Tripod;
                 if(rig?.InPack!=true || rig.Site.East!=east || rig.Site.North!=north || rig.Site.World!=f.Spot.World ||
                     !pilot.Heard || pilot.Away || !f.Outside || !f.Grounded || f.Lost) return Word.Moved;
                 // Perch uses the visitor's flat ground grid. Undo CrewFrame.Stand on that deck.
@@ -347,15 +351,15 @@ namespace Heliopause
                 return Word.Added;
             }
             if(!pilot.Heard || pilot.Away || !f.Outside || !f.Grounded || f.Lost) return Word.Reach;
-            float x=(float)(f.Spot.East-east), z=(float)ImpactField.Wrap(f.Spot.North-north);
-            var bed=game.Drill.Finder.First;
-            if(bed.Seep && game.Drill.Store.Used(bed)>=bed.Stock) return Word.Dry;
-            if(!(x*x+z*z<=Reach*Reach) || !Drilling.Wet(game.Drill.Seep(f.Spot.World,east,north))) return Word.Reach;
+            float x=(float)(f.Spot.East-east), z=(float)ImpactField.Wrap(f.Spot.World,f.Spot.North-north);
+            var bed=drill.Finder.First;
+            if(bed.Seep && drill.Store.Used(bed)>=bed.Stock) return Word.Dry;
+            if(!(x*x+z*z<=Reach*Reach) || !Drilling.Wet(drill.Seep(f.Spot.World,east,north))) return Word.Reach;
             // No faster than a captain fills his own, whatever a guest claims to have held.
             float now=Time.unscaledTime;
             float left=pace.TryGetValue(source,out var last)?Mathf.Min(Most,last.left+(now-last.at)*10):Most;
             int due=Mathf.Min(strokes,(int)(left+.01f));
-            grams=game.Drill.Store.Fill(bed,due*Drilling.Dip,ref gear.Pack[slot]);
+            grams=drill.Store.Fill(bed,due*Drilling.Dip,ref gear.Pack[slot]);
             pace[source]=(left-(float)grams/Drilling.Dip,now);
             return Word.Fine;
         }
@@ -397,14 +401,14 @@ namespace Heliopause
             if(!crew.IsHost) return;
             // Saved beds can predate the current survey, including idle
             // drills with zero drawdown. Replay those and newly dry beds.
-            Send(Reset(game.Drill.Finder.First),peer);
+            Send(Reset(drill.Finder.First),peer);
             TellTripod(peer);
-            foreach(var bed in game.Drill.Finder.Known)
+            foreach(var bed in drill.Finder.Known)
             {
-                int used=game.Drill.Store.Used(bed);
+                int used=drill.Store.Used(bed);
                 if(used<bed.Stock) Send(BedReport(bed,used),peer);
             }
-            foreach(var row in game.Drill.Store.Capture())
+            foreach(var row in drill.Store.Capture())
                 if(row.Grams==row.Bed.Stock) Send(BedReport(row.Bed,row.Grams),peer);
             if(Pilot(peer) is { } pilot && pilot.Hull==ShipType.Turnstone && !ships.ContainsKey(peer))
             {
@@ -413,9 +417,9 @@ namespace Heliopause
                 if(!captains.TryAdd(pilot.Name,peer)) Send(new[]{(byte)Report.Taken},peer);
                 else
                 {
-                    game.Drill.Visitors.TryGetValue(pilot.Name,out var state);
+                    drill.Visitors.TryGetValue(pilot.Name,out var state);
                     if(state.Running) state.Phase=Pump.Stopped;
-                    ships.Add(peer,new Rig { Pilot=pilot.Name, State=game.Drill.Measured(state) });
+                    ships.Add(peer,new Rig { Pilot=pilot.Name, State=drill.Measured(state) });
                 }
             }
             foreach(var pair in ships) Tell(pair.Key,peer);
@@ -434,7 +438,7 @@ namespace Heliopause
             if(ships.Remove(peer,out var rig) && rig.Pilot!=null)
             {
                 captains.Remove(rig.Pilot);
-                game.Drill.Visitors[rig.Pilot]=rig.State;
+                drill.Visitors[rig.Pilot]=rig.State;
             }
         }
 
@@ -453,7 +457,7 @@ namespace Heliopause
 
         void TellTripod(int peer=-1)
         {
-            var rig=game.Cutter.Tripod;
+            var rig=game?.Cutter.Tripod;
             if(rig?.InPack!=true) rig=null;
             // Each feed or sorting step spends oil. Idle rigs send nothing.
             var next=(rig,rig?.Bore.Rods??0,rig?.Connected??false,rig?.OilMl??0,rig?.Status??default);
@@ -478,15 +482,15 @@ namespace Heliopause
                 return;
             }
             if(publish) Pillow();
-            if(publish && crew.Pilots.Length>1) TellTripod();
-            if(crew.Visiting && game.Drill.Own.Running) game.Drill.Own.Phase=Pump.Stopped;
+            if(publish && game!=null && crew.Pilots.Length>1) TellTripod();
+            if(crew.Visiting && drill.Own.Running) drill.Own.Phase=Pump.Stopped;
             foreach(var pair in ships)
             {
                 var rig=pair.Value;
                 if(pair.Key==crew.LocalPeer || !rig.State.Running || Pilot(pair.Key) is not CrewPilot pilot) continue;
                 if(pilot.Away || pilot.Aboard!=pair.Key) rig.State.Phase=Pump.Stopped;
-                else game.Drill.Run(ref rig.State,Frame(pilot),dt,ref rig.Pending,GroundTool.Clock(game));
-                if(!rig.State.Attached) game.Drill.Visitors[rig.Pilot]=rig.State;
+                else drill.Run(ref rig.State,Frame(pilot),dt,ref rig.Pending,(uint)BinarySystem.Time);
+                if(!rig.State.Attached) drill.Visitors[rig.Pilot]=rig.State;
             }
 
             // A later pump can take the last gram, or give some back.
@@ -495,8 +499,8 @@ namespace Heliopause
             {
                 int peer=pair.Key;
                 var rig=pair.Value;
-                if(peer==crew.LocalPeer) rig.State=game.Drill.Own=game.Drill.Measured(game.Drill.Own);
-                else if(rig.State.Attached) game.Drill.Visitors[rig.Pilot]=rig.State=game.Drill.Measured(rig.State);
+                if(peer==crew.LocalPeer) rig.State=drill.Own=drill.Measured(drill.Own);
+                else if(rig.State.Attached) drill.Visitors[rig.Pilot]=rig.State=drill.Measured(rig.State);
                 if(publish && Changed(rig.State,rig.Sent))
                 {
                     Tell(peer);
@@ -507,7 +511,7 @@ namespace Heliopause
 
         void Tell(int peer,int to=-1)
         {
-            Send(Encode(peer,game.Drill.Measured(See(peer))),to);
+            Send(Encode(peer,drill.Measured(See(peer))),to);
         }
 
         internal static byte[] Encode(int peer,in WellState ship)
@@ -537,8 +541,8 @@ namespace Heliopause
                 // Only the host-accepted deck pose can put a walking owner at the controls.
                 bool station=p.Frame.Seated || p.Heard && !p.Frame.Floating && !p.Frame.Lost && p.Frame.Power>0 &&
                     Drilling.AtConsole(p.Frame.Feet) && crew.Get<CrewSystems>()?.IsOn(source,"Instruments",false)==true;
-                bool done=station && !p.Frame.Outside && game.Drill.Ask(ref rig.State,Frame(p),order);
-                game.Drill.Visitors[rig.Pilot]=rig.State;
+                bool done=station && !p.Frame.Outside && drill.Ask(ref rig.State,Frame(p),order);
+                drill.Visitors[rig.Pilot]=rig.State;
                 Tell(source,source);
                 return done ? Verdict.Applied : Verdict.Ignored;
             }
@@ -555,21 +559,21 @@ namespace Heliopause
                     var first=r.BaseStream.Length==1 ? Drilling.Starter(LandingSite.Host) :
                         new Pool { Kind=Pool.Oil, Seep=true, East=r.ReadInt32(), North=r.ReadInt32() };
                     if(first.Kind!=0 && !first.Valid) return Verdict.Malformed;
-                    game.Drill.Finder.First=first;
-                    game.Drill.Store.Restore(null);
-                    game.Drill.Store.Survey=PoolStore.Replay.Receiving;
+                    drill.Finder.First=first;
+                    drill.Store.Restore(null);
+                    drill.Store.Survey=PoolStore.Replay.Receiving;
                     return Verdict.Applied;
-                case Report.Ready when r.BaseStream.Length==1 && game.Drill.Store.Survey==PoolStore.Replay.Receiving:
+                case Report.Ready when r.BaseStream.Length==1 && drill.Store.Survey==PoolStore.Replay.Receiving:
                     pending=0;
                     if(Dipping==0) game.Pack.Store.Reserved=-1;
-                    game.Drill.Store.Survey=PoolStore.Replay.Complete;
+                    drill.Store.Survey=PoolStore.Replay.Complete;
                     return Verdict.Applied;
                 case Report.Bed when r.BaseStream.Length==15:
                     var bed=ReadBed(r);
                     int used=r.ReadInt32();
                     if(!bed.Valid || used<0 || used>bed.Stock) return Verdict.Malformed;
-                    if(game.Drill.Store.Survey==PoolStore.Replay.Receiving) game.Drill.Finder.Remember(bed);
-                    game.Drill.Store.SetUsed(bed,used);
+                    if(drill.Store.Survey==PoolStore.Replay.Receiving) drill.Finder.Remember(bed);
+                    drill.Store.SetUsed(bed,used);
                     return Verdict.Applied;
                 case Report.Pouring when r.BaseStream.Length==3:
                     int pouring=r.ReadUInt16();
@@ -600,8 +604,8 @@ namespace Heliopause
             };
             if(!state.Valid || r.BaseStream.Position!=r.BaseStream.Length) return Verdict.Malformed;
             if(Pilot(owner)?.Hull!=ShipType.Turnstone) return Verdict.Ignored;
-            if(state.Attached) game.Drill.Store.SetUsed(state.Bed,state.Used);
-            if(owner==crew.LocalPeer) { waiting=0; game.Drill.Own=state; }
+            if(state.Attached) drill.Store.SetUsed(state.Bed,state.Used);
+            if(owner==crew.LocalPeer) { waiting=0; drill.Own=state; }
             else
             {
                 if(!ships.TryGetValue(owner,out var rig)) ships.Add(owner,rig=new Rig());

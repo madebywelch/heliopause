@@ -302,7 +302,7 @@ namespace Heliopause
             Require(mounts[0].childCount==1 && mounts[1].childCount==0 &&
                 Vector3.Distance(mounts[0].GetChild(0).position,(mounts[0].position+mounts[1].position)*.5f)<.001f &&
                 mounts[0].GetChild(0).TryGetComponent<KeeperBed>(out var twin) && twin.transform.localScale==Vector3.one &&
-                (twin.GetComponent<MeshFilter>().sharedMesh.bounds.size-FreightCase.BedSize).magnitude<.003f &&
+                (twin.ClosedBounds.size-FreightCase.BedSize).magnitude<.003f &&
                 rover.Frame.Body.Find("Bed straps").gameObject.activeSelf &&
                 !rover.Frame.Body.Find("Straps 1").gameObject.activeSelf && !rover.Frame.Body.Find("Straps 2").gameObject.activeSelf,
                 "the long belts alone close over one centred 460 by 360 by 560 mm case");

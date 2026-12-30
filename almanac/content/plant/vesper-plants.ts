@@ -5,7 +5,7 @@ export default {
   name: "Plants of Vesper",
   keywords: ["flora", "identify trees", "Pipereed", "Knotbloom", "Wickwing"],
   since: "0008",
-  changed: "0291",
+  changed: "0301",
   related: [
     "vesper",
     "wickwing",
@@ -38,6 +38,13 @@ export default {
   hero: {
     src: "/plants-meadow.webp",
     alt: "Orange Lantern Mat bulbs hang over long grass between ferns and drooping trees.",
+  },
+  // Runtime/KeeperCase.cs (UpdateMeter, HoldW), VesselAudio.cs (ReserveWarning).
+  drawing: {
+    src: "/case-warnings.svg",
+    alt: "Two quick clicks at one hour and three slower knocks at fifteen minutes of reserve.",
+    caption:
+      "A plant case clicks twice with 1 hour left. Three low knocks mean 15 minutes left. You can hear both warnings in vacuum.",
   },
   sections: [
     // Runtime/FloraHollowheath.cs (HollowheathSite), Hollowheath.cs (Opening), FloraHeathTread.cs (damage and scanner).
@@ -122,7 +129,7 @@ export default {
       // Runtime/FloraSpade.cs and KeeperCase.cs (AimKeeperCase).
       heading: "Carry and recharge a sealed Ribbon Sedge case",
       keywords: ["plant case", "cold sleep", "Leave room for the case", "Connect power to recover"],
-      body: "With empty hands, aim at the base of a tuft. When a white ring appears, hold E until the bar fills. Look for the tuft behind the case window. Press E to set it on a powered home floor or inside a host or guest ship. If you see Leave room for the case, find a clear spot. Check Lead for power and the time beside it for reserve. Above 20 W the reserve refills, even from empty. Press E with empty hands to pick it up.",
+      body: "With empty hands, aim at the base of a tuft. When a white ring appears, hold E until the bar fills. Look for the tuft behind the case window. Press E to set it on a powered home floor or inside a host or guest ship. If you see Leave room for the case, find a clear spot. At the first two clicks, get the case onto a powered floor. Check Lead for power and the time beside it for reserve. Above 20 W the reserve refills, even from empty. Press E with empty hands to pick it up.",
       picture: {
         src: "/sedge-case.webp",
         alt: "A gloved hand carries a white case with a dark window and two orange catches.",

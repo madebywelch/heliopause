@@ -70,7 +70,7 @@ namespace Heliopause
                 int dx=((int)(seed&255)-128)*step, dz=((int)((seed>>8)&255)-128)*step;
                 if(dx*dx+dz*dz<120*120) continue;
                 int x=seep.East+dx, z=seep.North+dz;
-                float height=OceanWorld.Height(x,z);
+                float height=GroundLedger.Top(0,x,z,OceanWorld.IntactHeight(0,x,z,0)+ImpactField.Sample(0,x,z));
                 if(height<3 || height>80 || !LandingSite.Survey(0,x,z,height,out _,out _)) continue;
                 var bed=new Pool { Kind=Pool.Oil, East=x, North=z, Deep=true };
                 if(bed.Valid && (!Near(bed.Place,out _,out var offset) || offset.sqrMagnitude>80*80)) return bed;

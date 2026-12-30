@@ -44,7 +44,26 @@ namespace Heliopause
         // One pair's 30 g delivery lasts one Ochre day of attended growth.
         internal const double RationSeconds=49.7*3600;
         public double feedSeconds;
+        // Case id plus channel identifies each member for life. Channels 0 and 1
+        // are the parents. The only dependent stays below ground in channel 2.
+        // Older saves have both the third place and its ration empty.
+        public double broodSeconds,youngFeedSeconds;
+        internal bool Young => broodSeconds==RationSeconds;
+        internal bool Reserved => broodSeconds>0 || youngFeedSeconds>0;
         [NonSerialized] internal bool growing;
+
+        // One productive Ochre day to raise the dependent. The parents keep
+        // working even when the third ration runs out or the nursery is full.
+        internal void Tend(double seconds)
+        {
+            if(!Awake || !attended || !growing || state!=Condition.Fine || !(seconds>0)) return;
+            double work=Math.Min(seconds,feedSeconds);
+            feedSeconds-=work;
+            double fed=Math.Min(work,youngFeedSeconds);
+            youngFeedSeconds-=fed;
+            broodSeconds=Math.Min(RationSeconds,broodSeconds+fed);
+        }
+
         internal bool Awake => tray!=0;
         internal const double Limit=4*3600;
         [NonSerialized] internal Condition state;
@@ -92,6 +111,8 @@ namespace Heliopause
                     restored.CleanTags();
                     if(!(cargo.spentWh is >=0 and <=FounderCargo.CapacityWh)) restored.spentWh=FounderCargo.CapacityWh;
                     if(!(cargo.feedSeconds is >=0 and <=FounderCargo.RationSeconds)) restored.feedSeconds=0;
+                    if(!(cargo.youngFeedSeconds is >=0 and <=FounderCargo.RationSeconds)) restored.youngFeedSeconds=0;
+                    if(!(cargo.broodSeconds is >=0 and <=FounderCargo.RationSeconds)) restored.broodSeconds=0;
                     restored.attended=false;
                     restored.released=null;
                     FounderCases.TryAdd(restored.bed.id,restored);
@@ -207,8 +228,8 @@ namespace Heliopause
                 id=job.Id;
             }
             if(!FounderCases.TryGetValue(id,out cargo) || !loading && cargo.fitting!=0) return null;
-            if(cargo.Awake) return "Return both to cold sleep before loading";
-            return DroverIssue(loading) ?? (loading?"Shift+E   Load sealed pair":"Shift+E   Unload sealed pair");
+            if(cargo.Awake) return "Return Cellarers to cold sleep before loading";
+            return DroverIssue(loading) ?? (loading?"Shift+E   Load sealed case":"Shift+E   Unload sealed case");
         }
 
         internal (Condition Pair,string Issue) InspectFounders(HomeSite site,FounderCargo cargo,out ushort trayId)
@@ -261,7 +282,7 @@ namespace Heliopause
             if(ChangeSleep(site,ref cargo,expectedTray) is string issue) { CrewNotice(issue); return; }
             Crew?.Get<CrewTrays>()?.PublishCase(cargo);
             Manifest.Persist(this);
-            CrewNotice(cargo.Awake?"Both Cellarers awake":"Both Cellarers back in cold sleep");
+            CrewNotice(cargo.Awake?"Cellarers awake":"Cellarers back in cold sleep");
         }
 
         internal string ChangeSleep(HomeSite site,ref FounderCargo cargo,ushort expectedTray=0)
@@ -319,9 +340,9 @@ namespace Heliopause
                 {
                     // Heat can ruin the crop even while the pair shelters.
                     // The isolated pellet survives to start a fresh ration.
-                    if(cargo.feedSeconds>0 && here.Beds.TryGetValue(cargo.tray,out var pan) && pan.Room!=null && pan.TrayC>=38)
+                    if((cargo.feedSeconds>0 || cargo.youngFeedSeconds>0) && here.Beds.TryGetValue(cargo.tray,out var pan) && pan.Room!=null && pan.TrayC>=38)
                     {
-                        cargo.feedSeconds=0;
+                        cargo.feedSeconds=cargo.youngFeedSeconds=0;
                         CrewNotice("Cellarbread overheated    Cool the tray and supply fresh skins",6);
                     }
                     var reading=InspectFounders(here,cargo,out _);
@@ -331,6 +352,8 @@ namespace Heliopause
                         growing=Home.Ledger.FeedStarter(here,ref cargo);
                         if(growing) CrewNotice($"Cellarers fed {KeeperSupply.Ration} g of skins to the starter");
                     }
+                    if(growing && cargo.youngFeedSeconds==0)
+                        Home.Ledger.FeedYoung(here,ref cargo);
                     if(!cargo.attended || reading.Pair!=cargo.state || cargo.growing && !growing)
                     {
                         if(reading.Issue!=null)
@@ -341,20 +364,22 @@ namespace Heliopause
                     cargo.state=reading.Pair;
                     cargo.sample=.5;
                 }
-                if(cargo.growing) cargo.feedSeconds=Math.Max(0,cargo.feedSeconds-step);
                 cargo.Attend(true,step,cargo.state);
+                cargo.Tend(step);
+                if(!prior.Young && cargo.Young) CrewNotice("One young Cellarer is sheltering below the sand",7);
                 if(cargo.exposure>=FounderCargo.Limit)
                 {
                     FounderCases.Remove(id);
-                    CrewNotice("Both Cellarers died of exposure",7);
+                    CrewNotice("Cellarers died of exposure",7);
                 }
                 else
                 {
                     FounderCases[id]=cargo;
                     if(prior.exposure<7200 && cargo.exposure>=7200) CrewNotice("Cellarers critical    Ctrl+E for cold sleep",7);
-                    if(prior.exposure>0 && cargo.exposure==0) CrewNotice("Both Cellarers recovered");
+                    if(prior.exposure>0 && cargo.exposure==0) CrewNotice("Cellarers recovered");
                 }
-                bool feedChanged=(int)Math.Ceiling(prior.feedSeconds/60)!=(int)Math.Ceiling(cargo.feedSeconds/60);
+                bool feedChanged=prior.Young!=cargo.Young || (prior.youngFeedSeconds>0)!=(cargo.youngFeedSeconds>0) ||
+                    (int)Math.Ceiling(prior.feedSeconds/60)!=(int)Math.Ceiling(cargo.feedSeconds/60);
                 if(feedChanged || prior.state!=cargo.state || (int)prior.exposure!=(int)cargo.exposure || prior.exposure>0 && cargo.exposure==0)
                     Crew?.Get<CrewTrays>()?.PublishCase(cargo);
                 if(feedChanged || (int)(prior.exposure/60)!=(int)(cargo.exposure/60) || prior.exposure>0 && cargo.exposure==0) Home.Touch();
@@ -370,7 +395,7 @@ namespace Heliopause
             {
                 var reading=InspectFounders(site,cargo,out _);
                 bool host=Crew is not {Active:true,IsHost:false} && Crew?.Visiting!=true;
-                if(!cargo.Awake) return "Sealed pair    "+(reading.Issue ?? (host?"Ctrl+E   Wake both":"Ready to wake"))+"    "+move+"    ";
+                if(!cargo.Awake) return (cargo.Young?"Sealed family    ":"Sealed pair    ")+(reading.Issue ?? (host?"Ctrl+E   Wake Cellarers":"Ready to wake"))+"    "+move+"    ";
                 string status=reading.Pair switch {
                     Condition.Fine=>cargo.exposure>0?"Recovering":"Settled",
                     Condition.Suffers=>cargo.exposure>=7200?"Critical":"Suffering",
@@ -381,7 +406,11 @@ namespace Heliopause
                 int minutes=(int)Math.Ceiling(cargo.feedSeconds/60);
                 string garden=reading.Issue!=null?"Starter paused    "+reading.Issue:
                     minutes>0?$"Starter fed    {minutes/60} h {minutes%60:00} min left":"Starter ready";
-                return (host?"Ctrl+E   Cold sleep    ":"")+status+"    "+garden+"    ";
+                string nursery=cargo.Young?"1 young below    Full":cargo.Reserved?
+                    $"Brood {Math.Floor(100*cargo.broodSeconds/FounderCargo.RationSeconds)}%":"Room for 1 young";
+                if(cargo.youngFeedSeconds==0 && site.Fittings.TryGetValue(cargo.tray,out var pan) &&
+                    KeeperSupply.Skins(pan)<KeeperSupply.Ration/2) nursery+="    Stock skins on second bed";
+                return (host?"Ctrl+E   Cold sleep    ":"")+status+"    "+garden+"    "+nursery+"    ";
             }
             return move+"    ";
         }
@@ -396,7 +425,7 @@ namespace Heliopause
         internal bool MoveFounders(HomeSite site,HomeFitting sand)
         {
             if(sand.Kind!=HomeKind.SandBed || FounderAction(site,sand.Id,out var cargo)==null) return false;
-            if(cargo.Awake) { CrewNotice("Return both to cold sleep before loading"); return true; }
+            if(cargo.Awake) { CrewNotice("Return Cellarers to cold sleep before loading"); return true; }
             bool loading=cargo.fitting!=0;
             if(DroverIssue(loading) is string issue) { CrewNotice(issue); return true; }
             if(Full || Home.Carried!=null || Pack.Held!=Inventory.Tool.None || Pack.Open)
@@ -424,10 +453,75 @@ namespace Heliopause
         }
     }
 
+    // Metres along the channel, including both inclines. The gasket adds
+    // 5 mm of tread above the 314 mm wall. Each ramp ends on its own ripple.
+    internal readonly struct CellarerPath
+    {
+        const float Start=.09f,Edge=.196f,Exit=.226f,Toe=.59f;
+        internal const float Stop=.76f;
+        readonly float side,crest,descent,sand;
+        internal readonly Vector3 Floor,Inner,Outer,Landing;
+        internal float Length=>sand+Stop-Toe;
+
+        internal CellarerPath(float side)
+        {
+            this.side=side;
+            float z=side*FreightCase.BedChannel;
+            Floor=new(side*Start,FreightCase.BedFloor+.5f*FreightCase.BedSize.y,z);
+            Inner=new(side*Edge,.319f,z);
+            Outer=new(side*Exit,Inner.y,z);
+            Landing=new(side*Toe,HomeSteel.BedRise(side*Toe,z,true),z);
+            crest=Start+Vector3.Distance(Floor,Inner);
+            descent=crest+Exit-Edge;
+            sand=descent+Vector3.Distance(Outer,Landing);
+        }
+
+        internal Vector3 At(float d,float across=0)
+        {
+            if(d<=Start) return new(side*d,Floor.y,Floor.z+across);
+            Vector3 p;
+            if(d<crest) p=Vector3.Lerp(Floor,Inner,(d-Start)/(crest-Start));
+            else if(d<descent) p=Vector3.Lerp(Inner,Outer,(d-crest)/(descent-crest));
+            else if(d<sand) p=Vector3.Lerp(Outer,Landing,(d-descent)/(sand-descent));
+            else
+            {
+                float x=side*(Toe+d-sand),z=Floor.z+across;
+                return new(x,HomeSteel.BedRise(x,z,true),z);
+            }
+            p.z+=across;
+            return p;
+        }
+
+        internal Vector3 Body(float d)
+        {
+            var p=At(d);
+            // At the bottom the feet straddle two grades. Carry the belly
+            // along the chord between them, clear of the inside of the bend.
+            if(d>sand-.10f)
+                p.y=Mathf.Max(p.y,.5f*(At(d-.10f).y+At(d+.10f).y));
+            if(d>sand)
+            {
+                // The belly spans more than one ripple. Take up the change gradually.
+                float high=Mathf.Max(At(d-.09f).y,At(d+.10f).y);
+                p.y=Mathf.Lerp(p.y,Mathf.Max(p.y,high),Mathf.SmoothStep(0,1,(d-sand)/.14f));
+            }
+            return p;
+        }
+
+        internal Quaternion Facing(float d)
+        {
+            // Span the break in grade with the body while each foot follows the tread.
+            float span=.07f+.03f*Mathf.SmoothStep(0,1,(.16f-Mathf.Abs(d-sand))/.06f);
+            var forward=At(d+span)-At(d-span);
+            return Quaternion.LookRotation(forward,Vector3.up);
+        }
+    }
+
     public sealed partial class FaunaField
     {
-        const float CaseDelay=.45f,SeatDelay=.85f,SandDistance=.68f,ExitSpeed=.24f;
-        internal const float BothAtSand=CaseDelay+SeatDelay+SandDistance/ExitSpeed;
+        const float CaseDelay=.9f,SeatDelay=.85f,ExitSpeed=.27f;
+        internal static readonly float BothAtSand=CaseDelay+Mathf.Max(
+            new CellarerPath(-1).Length/ExitSpeed,SeatDelay+new CellarerPath(1).Length/ExitSpeed);
 
         internal void DrawFounders(Matrix4x4 frame,FounderCargo cargo,float age,float cover)
         {
@@ -436,23 +530,18 @@ namespace Heliopause
             for(int seat=0;seat<2;seat++)
             {
                 float side=seat==0?-1:1;
+                var path=new CellarerPath(side);
                 float t=age-CaseDelay-seat*SeatDelay;
-                // Face out along the two opposing channels. Climb the lip before
-                // walking down to the sand, with one cycle per 20 cm of travel.
-                float x=Mathf.Clamp(t*ExitSpeed,0,SandDistance),z=side*.119f;
-                float ground=HomeSteel.BedRise(side*x,z,true);
-                float y=Mathf.Lerp(.246f,.32f,Mathf.SmoothStep(0,1,x/.18f));
-                y=Mathf.Lerp(y,ground,Mathf.SmoothStep(0,1,(x-.21f)/.31f));
-                float slope=x<.18f?.45f*Mathf.Sin(Mathf.PI*x/.18f):
-                    -1.1f*Mathf.Sin(Mathf.PI*Mathf.InverseLerp(.21f,.52f,x));
-                float dig=t-SandDistance/ExitSpeed;
+                float distance=Mathf.Clamp(t*ExitSpeed,0,path.Length);
+                float dig=t-path.Length/ExitSpeed;
                 bool shelter=cover>0 || age>=BothAtSand && cargo.state!=Condition.Fine;
                 var pose=new FaunaContact {
                     Species=FaunaKinds.Cellarer,Herd=cargo.town,Id=cargo.bed.Animal(cargo.town,seat),
-                    Position=frame.MultiplyPoint3x4(new Vector3(side*x,y,z)),
-                    Normal=frame.MultiplyVector(new Vector3(-side*slope,1,0).normalized),Up=frame.MultiplyVector(Vector3.up),
+                    Position=frame.MultiplyPoint3x4(path.Body(distance)),
+                    Normal=frame.MultiplyVector(path.Facing(distance)*Vector3.up),Up=frame.MultiplyVector(Vector3.up),
                     Forward=frame.MultiplyVector(Vector3.right*side),
-                    Scale=1,FullScale=1,Maturity=1,Vitality=1,Phase=x*(2*Mathf.PI/.20f),
+                    Scale=1,FullScale=1,Maturity=1,Vitality=1,Phase=distance*(2*Mathf.PI/.20f),
+                    CaseTravel=side*distance,Rest=t<-.35f?1:0,
                     Act=shelter?FaunaAct.Lie:t<=0?FaunaAct.Guard:dig<0?FaunaAct.Walk:
                         dig<2.88f?FaunaAct.Dig:seat==0?FaunaAct.Stand:FaunaAct.Guard,
                     ActAge=cover>0?cover:shelter?1:Mathf.Max(0,dig)
@@ -466,13 +555,12 @@ namespace Heliopause
 
     internal sealed partial class ColonyField
     {
-        Mesh openCase,homeRim;
-        Material[] casePaint;
+        Mesh homeRim;
         Material warmSand;
 
         static Vector3 BedMouth(float side)
         {
-            float x=.84f*side,z=.119f*side;
+            float x=(CellarerPath.Stop+.16f)*side,z=FreightCase.BedChannel*side;
             return new Vector3(x,HomeSteel.BedRise(x,z,true)+.004f,z);
         }
 
@@ -493,30 +581,6 @@ namespace Heliopause
             var centre=BedMouth(side);
             Graphics.RenderMesh(BedSand(),homeRim,0,
                 frame*Matrix4x4.TRS(centre,Quaternion.identity,Vector3.one*(.72f*Mathf.Sqrt(progress))));
-        }
-
-        void DrawOpenCase(Matrix4x4 frame)
-        {
-            if(!openCase)
-            {
-                var c=new FreightCasting();
-                var top=Quaternion.Euler(-90,0,0);
-                c.Body(FreightCase.Shell,new(0,120,0),452,528,232,28,10,top);
-                c.Body(FreightCase.Boot,new(0,12,0),456,532,24,28,6,top);
-                c.Body(FreightCase.Alloy,new(0,241,0),430,506,10,16,3,top);
-                c.Body(FreightCase.Shell,new(0,274,0),414,12,56,6,3,top);
-                for(int s=-1;s<=1;s+=2)
-                {
-                    c.Body(FreightCase.Shell,new(s*211,274,0),30,528,80,14,5,top);
-                    c.Body(FreightCase.Shell,new(0,274,s*249),440,30,80,14,5,top);
-                    c.Body(FreightCase.Lock,new(s*150,300,-266),34,48,10,6,3);
-                    c.Body(FreightCase.Shell,new(s*207,575,246),36,530,38,16,5);
-                    c.Body(FreightCase.Shell,new(0,575+s*240,246),440,50,38,16,5);
-                }
-                openCase=c.Finish("Open Cellarer case",FreightCase.Palette,out casePaint);
-            }
-            for(int i=0;i<casePaint.Length;i++)
-                Graphics.RenderMesh(new RenderParams(casePaint[i]){layer=Sightlines.Landscape},openCase,i,frame);
         }
 
         internal bool ClearOfMouths(Vector3 position)
@@ -619,14 +683,14 @@ namespace Heliopause
                     game.Home.Of(site) is not {Awake:true,Distance:<80} view || !view.Root ||
                     !site.Fittings.TryGetValue(cargo.fitting,out var f) || f.Kind!=HomeKind.SandBed) continue;
                 var frame=view.Root.localToWorldMatrix*Matrix4x4.TRS(f.Position+Vector3.up*.92f,f.Rotation,Vector3.one);
+                var twin=DrawBed(frame,in cargo);
                 if(cargo.Awake)
                 {
                     float age=cargo.released is double start?(float)(BinarySystem.Time-start):8f;
-                    DrawOpenCase(frame);
+                    twin.Open(age);
                     float cover=age>=FaunaField.BothAtSand?Shelter(site,f,cargo,frame):0;
                     field.DrawFounders(frame,cargo,age,cover);
                 }
-                else DrawBed(frame,in cargo);
             }
             for(int i=warnings.Count-1;i>=0;i--)
                 if(warnings[i].frame!=Time.frameCount)

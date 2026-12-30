@@ -117,7 +117,6 @@ namespace Heliopause
             if(trayMesh) Object.Destroy(trayMesh);
             ClearTwins();
             if(homeRim) Object.Destroy(homeRim);
-            if(openCase) Object.Destroy(openCase);
             if(warmSand) Object.Destroy(warmSand);
             if(skin) Object.Destroy(skin);
             skin=null;

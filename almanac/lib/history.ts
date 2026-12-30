@@ -17,7 +17,7 @@ const subjects: Record<string, RegExp> = {
   furnace: /\b(?:large printer|order a suit)\b/i,
   "lumen-plants": /\bThawfold\b/i,
   "vesper-plants":
-    /\b(?:Recharge plant cases|recharge cold sleep cases|Pipereed|Knotbloom|sealed sedge cases|cut sedge|sedge cuts|Spread compost|lift sedge|Ribbon Sedge|Tidewillows|meadow ferns|Hollowheath|lantern mats?)\b/i,
+    /\b(?:Cold sleep cases click|Recharge plant cases|recharge cold sleep cases|Pipereed|Knotbloom|sealed sedge cases|cut sedge|sedge cuts|Spread compost|lift sedge|Ribbon Sedge|Tidewillows|meadow ferns|Hollowheath|lantern mats?)\b/i,
   rime: /\bTidefelt\b/i,
   ochre: /\bPanewort\b/i,
   vesper:
@@ -30,7 +30,7 @@ const subjects: Record<string, RegExp> = {
   battery: /\bbatteries\b/i,
   charger: /\bchargers?\b/i,
   cellarer:
-    /\b(?:Sand beds (?:show supplies|collect rainwater)|Check sand and tray moisture|Duskflakes?)\b/i,
+    /\b(?:Cold sleep cases click|Sand beds (?:show supplies|collect rainwater)|Check sand and tray moisture|Duskflakes?)\b/i,
   trike: /\bhost's fuel cells\b/i,
   drover: /\b(?:host's fuel cells|Cellarers asleep through their case window)\b/i,
   // Match the title here too so “tripod drilling” cannot lead to Turnstone.
@@ -113,6 +113,9 @@ export function history(
       // No flight calls FoldrayFamily.JoinMate, so KeeperSleep.AtCradle cannot offer a case.
       if (current.number === "0298" && text.startsWith("A departing Foldray family"))
         text = "Wild Foldrays stay at the nest. You cannot take a family home in a Hand case.";
+      if (current.number === "0301" && text.startsWith("A Turnstone plan reserves"))
+        text =
+          "At the Dray berth, a new Turnstone plan reserves 40 hard alloy bars until cancelled";
       const ids = names
         .filter(
           ({ id, since, pattern }) =>

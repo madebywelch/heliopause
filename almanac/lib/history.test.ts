@@ -316,3 +316,19 @@ it("links the case and both uses of the berth in 0299", () => {
     ["dray", "home", "pad", "turnstone"],
   ]);
 });
+
+it("links 0301 warnings to both cases and the deposit to the shared berth", () => {
+  const [build] = history(
+    `0301
+- Cold sleep cases click twice at 1 hour and knock low at 15 min
+- Cellarers feed their starter with shed Panewort skins
+- A Turnstone plan reserves 40 hard alloy bars until cancelled`,
+    "",
+    entries,
+  );
+  expect(build.changes.map((line) => line.ids.sort())).toEqual([
+    ["cellarer", "vesper-plants"],
+    ["cellarer", "ochre"],
+    ["dray", "home", "pad", "turnstone"],
+  ]);
+});

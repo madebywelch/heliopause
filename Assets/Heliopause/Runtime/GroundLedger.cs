@@ -1089,11 +1089,14 @@ namespace Heliopause
         }
         public static float Top(double east,double north,float intact) => Top(OceanWorld.World,east,north,intact);
 
-        internal static bool TryField(double east,double north,out GroundField field)
+        internal static bool TryField(double east,double north,out GroundField field) =>
+            TryField(OceanWorld.World,east,north,out field);
+
+        internal static bool TryField(int planet,double east,double north,out GroundField field)
         {
-            var world=Current;
+            var world=For(planet);
             bool known=world!=null && world.index.Contains((Cell(east,Chunk),Cell(north,Chunk)));
-            field=known?At(OceanWorld.World,world,Cell(east,Chunk),Cell(north,Chunk)).field:default;
+            field=known?At(planet,world,Cell(east,Chunk),Cell(north,Chunk)).field:default;
             return known;
         }
 

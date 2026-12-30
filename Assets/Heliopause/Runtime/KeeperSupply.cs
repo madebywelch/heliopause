@@ -94,13 +94,28 @@ namespace Heliopause
             if(!cargo.Awake || cargo.site!=site.Id || cargo.feedSeconds!=0 ||
                !site.Fittings.TryGetValue(cargo.fitting,out var mouth) || mouth.Kind!=HomeKind.SandBed ||
                KeeperSupply.Skins(mouth)!=KeeperSupply.Ration) return false;
-            KeeperSupply.SetSkins(ref mouth,0);
-            site.Fittings[mouth.Id]=mouth;
             cargo.feedSeconds=FounderCargo.RationSeconds;
+            Mix(site,mouth,KeeperSupply.Ration);
+            return true;
+        }
+
+        internal void FeedYoung(HomeSite site,ref FounderCargo cargo)
+        {
+            const int portion=KeeperSupply.Ration/2;
+            if(!cargo.Awake || cargo.site!=site.Id || cargo.feedSeconds<=0 || cargo.youngFeedSeconds!=0 ||
+               !site.Fittings.TryGetValue(cargo.tray,out var tray) || tray.Kind!=HomeKind.SandBed ||
+               KeeperSupply.Skins(tray) is <portion or >KeeperSupply.Ration) return;
+            cargo.youngFeedSeconds=FounderCargo.RationSeconds;
+            Mix(site,tray,portion);
+        }
+
+        void Mix(HomeSite site,HomeFitting pan,int grams)
+        {
+            KeeperSupply.SetSkins(ref pan,KeeperSupply.Skins(pan)-grams);
+            site.Fittings[pan.Id]=pan;
             site.Revision++;
             Changed?.Invoke(site,new HomeChange { Action=HomeAction.SetState, Kind=HomeKind.SandBed,
-                Fitting=mouth.Id, State=mouth.State });
-            return true;
+                Fitting=pan.Id, State=pan.State });
         }
 
         internal void CollectRain(HomeSite site,float rain,float outside,float seconds,ref float runoff)

@@ -3,7 +3,7 @@
 export default {
   name: "Cellarer",
   since: "0223",
-  changed: "0299",
+  changed: "0301",
   related: ["drover", "dray", "home", "ochre", "ores", "soil-hose"],
   keywords: ["burrow", "knocking", "panewort", "lids", "Duskflakes"],
   summary: "The Cellarer is a pale, red-legged burrower that lives in towns on Ochre.",
@@ -21,7 +21,10 @@ export default {
     ["Sand moisture in both beds", "10 to 25", "%"],
     ["Covered starter temperature", "25 to 30", "°C"],
     ["Covered starter moisture", "50 to 65", "%"],
-    ["Panewort skins per reserve", "30", "g"],
+    ["Panewort skins per ration", "30", "g"],
+    // Runtime/KeeperTransport.cs (RationSeconds, AttendFounders).
+    ["Growth per ration", "49.7", "h"],
+    ["Crop lost at tray temperature", "38", "°C"],
     // Runtime/KeeperTransport.cs (FounderCargo.Attend, AttendFounders, FounderPrompt).
     ["Repair time on returning home", "5", "min"],
     ["Critical exposure", "2", "h"],
@@ -43,7 +46,7 @@ export default {
       // Runtime/HomeBoard.cs (Status), Instruments.cs (StripRow), CellarerRoom.cs (Read), KeeperNursery.cs (Preview, Measure), KeeperSupply.cs (Catch, Stock), FloraStarterTray.cs (Advance, Prompt).
       heading: "Check a pair’s sand beds at home",
       keywords: ["Habitat", "Starter moisture", "Join two sand beds", "wick", "tray moisture"],
-      body: "Stow the Builder and aim at the entrance bed. The first line shows sand and covered tray readings. The second shows rainwater, skins and the full nursery warning. For low Starter moisture, point at the tray bed and press E to restart its wick. Let the reading climb to 58%. On Vesper, rain above freezing supplies drinking water. Put Panewort skins in home lockers. Press F at the entrance bed to reserve 30 g or return them.",
+      body: "Stow the Builder and aim at the entrance bed. The first line shows sand and covered tray readings. The second shows rainwater, skins and the full nursery warning. For low Starter moisture, point at the tray bed and press E to restart its wick. Let the reading climb to 58%. On Vesper, rain above freezing supplies drinking water. Put Panewort skins in home lockers. Press F at the entrance bed to reserve 30 g or return unused skins.",
       picture: {
         src: "/home-habitat-beds.webp",
         alt: "The pale bed in front holds sand. The dark peat bed by the windows cannot serve as the second sand bed.",
@@ -99,9 +102,10 @@ export default {
     {
       // Runtime/KeeperTransport.cs (FounderCargo, MoveFounders), KeeperCase.cs (Status),
       // KeeperBed.cs (Show, Charge), VehicleBed.cs and TrikeFilling.cs. A full 320 Wh reserve supplies 40 W for eight hours.
+      // Runtime/KeeperTransport.cs (MeterBed), VesselAudio.cs (ReserveWarning).
       heading: "Recharge the sealed bed in Dray",
       keywords: ["Lead", "Reserve", "Connect power to recover"],
-      body: "Check the green bar on the case. It flashes amber with an hour left and turns red at 15 minutes. Guests see a dark gauge. Park near a hose reel in Dray’s hold. Aim at the bed and press R to connect. Check the watts beside “Lead”. The bed draws 40 W. Power above that refills the eight-hour reserve, even when the Drover’s cells are full. Press R again to disconnect. At home, park within 60 m, empty your hands and press Shift+E at a sand bed. Look down through the window on the sand bed to check both sleepers. Use Shift+E again while the pair sleeps to reload it.",
+      body: "Check the green bar on the case. Two clicks and a flashing amber bar mean 1 hour left. Three low knocks and a red bar mean 15 minutes. Guests see a dark gauge. Park near a hose reel in Dray’s hold. Aim at the bed and press R to connect. Check the watts beside “Lead”. The bed draws 40 W. Power above that refills the eight-hour reserve, even when the Drover’s cells are full. Press R again to disconnect. At home, park within 60 m, empty your hands and press Shift+E at a sand bed. Look down through the window on the sand bed to check both sleepers. Use Shift+E again while the pair sleeps to reload it.",
       picture: {
         src: "/0299-cellarer-low.webp",
         alt: "A short red bar on the case warns of low power. The orange lead runs to the Drover.",
@@ -124,6 +128,16 @@ export default {
       picture: {
         src: "/cellarer-awake.webp",
         alt: "Two pale Cellarers stand facing each other on the indoor sand bed where the white case stood.",
+      },
+    },
+    {
+      // Runtime/KeeperSupply.cs (FeedStarter), KeeperTransport.cs (AttendFounders, FounderPrompt).
+      heading: "Feed the Cellarbread starter",
+      keywords: ["Starter fed", "Starter paused", "Cellarbread overheated", "shed Panewort skins"],
+      body: "When the nursery is ready, the awake pair mixes 30 g of shed Panewort skins into the starter. Check “Starter fed” at the bed for time left. One ration lasts an Ochre day of growth. The clock stops while you’re away, the pair sleeps or the nursery needs attention. You can reserve the next ration while the first grows. At 38 °C the tray loses its crop. Cool it to 25 to 30 °C and supply fresh skins.",
+      picture: {
+        src: "/home-habitat-warm.webp",
+        alt: "A wall heater glows beside a thermometer in a sand bed room.",
       },
     },
     {

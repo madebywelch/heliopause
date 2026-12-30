@@ -21,6 +21,9 @@ namespace Heliopause
         static CellarerMotion shared;
         readonly FaunaRig.Bone[] bones;
         readonly Vector4[][] frames=new Vector4[End][];
+        readonly Matrix4x4[] pose;
+        readonly Vector4[] climb;
+        bool climbing;
         int a,b;
         float blend;
 
@@ -30,6 +33,8 @@ namespace Heliopause
         CellarerMotion(FaunaRig.Bone[] bones)
         {
             this.bones=bones;
+            pose=new Matrix4x4[bones.Length];
+            climb=new Vector4[bones.Length*3];
             for(int i=Run;i<Lick;i++) frames[i]=Pose(run:i/12f);
             for(int i=Lick;i<Guard;i++) frames[i]=Pose(lick:.5f-.5f*Cos((i-Lick)*PI/4));
             frames[Guard]=Pose();
@@ -48,6 +53,12 @@ namespace Heliopause
         public void Advance(in FaunaContact animal,float seconds)
         {
             Seconds=seconds;
+            climbing=animal.Act==FaunaAct.Walk && animal.CaseTravel!=0;
+            if(climbing)
+            {
+                Pose(run:animal.Phase/(2*PI),travel:animal.CaseTravel);
+                return;
+            }
             if(animal.Dead) { Sample(Fallen,Asleep,0); return; }
             if(animal.Rest>0) { Sample(Asleep,Dig,0); return; }
             float t=Max(0,animal.ActAge);
@@ -74,6 +85,7 @@ namespace Heliopause
 
         public void Write(Span<Vector4> rows)
         {
+            if(climbing) { climb.AsSpan().CopyTo(rows); return; }
             for(int i=0;i<rows.Length;i++) rows[i]=Vector4.LerpUnclamped(frames[a][i],frames[b][i],blend);
         }
 
@@ -85,10 +97,13 @@ namespace Heliopause
         public float Flush=>0;
         public float Dead=>0;
 
-        Vector4[] Pose(float dig=-1,float run=-1,float lick=-1,float knock=0,float slip=0,bool stand=false,bool dead=false,bool asleep=false)
+        Vector4[] Pose(float dig=-1,float run=-1,float lick=-1,float knock=0,float slip=0,bool stand=false,bool dead=false,bool asleep=false,float travel=0)
         {
-            var rows=new Vector4[bones.Length*3];
-            var pose=new Matrix4x4[bones.Length];
+            var rows=travel==0?new Vector4[bones.Length*3]:climb;
+            var path=travel==0?default:new CellarerPath(Sign(travel));
+            float distance=Abs(travel);
+            var origin=travel==0?default:path.Body(distance);
+            var toBody=travel==0?Quaternion.identity:Quaternion.Inverse(path.Facing(distance));
             void Set(int i,Vector3 at,Quaternion turn)
             {
                 pose[i]=Matrix4x4.TRS(at-turn*bones[i].Pivot,turn,Vector3.one);
@@ -143,6 +158,15 @@ namespace Heliopause
                 {
                     var folded=new Vector3(ankle.x*.48f,ankle.y+.025f,ankle.z-.028f);
                     foot=body.MultiplyPoint3x4(Vector3.Lerp(ankle,folded,Min(1,slip*3)));
+                }
+                if(travel!=0)
+                {
+                    // Stance subtracts exactly the distance the body advances.
+                    // Transform back from the fixed tread even across the hinge.
+                    var contact=path.At(distance+foot.z,-Sign(travel)*foot.x);
+                    var target=toBody*(contact-origin);
+                    if(i<Middle) foot.y=Max(foot.y,target.y+ankle.y+.008f);
+                    else foot=target+Vector3.up*foot.y;
                 }
                 // Preserve the bend plane as the whole animal tips into the shaft.
                 var rest=ankle-hip;

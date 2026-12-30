@@ -1,3 +1,8 @@
+0306
+- Both Cellarers step down ramps from their case into the sand
+- Stock both sand beds to raise one young Cellarer underground
+- Drill wells and collect seep oil on a local crew server
+
 0305
 - Your Cellarers dive and knock five times above 28 °C
 

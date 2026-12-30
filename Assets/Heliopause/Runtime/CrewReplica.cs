@@ -112,12 +112,12 @@ namespace Heliopause
             new("Foam",Flow.Log,Writer.Owner,2,(c,g)=>new CrewFoam(c,g)),
             new("Makers",Flow.State,Writer.Owner,2,(c,g)=>new CrewMakers(c,g),250),
             new("Closets",Flow.Log,Writer.Owner,1,(c,g)=>new CrewClosets(c,g)),
-            new("Wells",Flow.Log,Writer.Host,7,(c,g)=>new CrewWells(c,g),needsScene:true),
+            new("Wells",Flow.Log,Writer.Host,7,(c,g)=>new CrewWells(c,g)),
             new("Touch",Flow.Stream,Writer.Owner,1,(c,g)=>new CrewTouch(c,g),60),
             new("Dung",Flow.Log,Writer.Host,2,(c,g)=>new CrewDung(c,g),needsScene:true),
             new("Hose",Flow.Stream,Writer.Owner,3,(c,g)=>new CrewHose(c,g),80),
             new("Parked",Flow.State,Writer.Host,2,(c,g)=>new CrewParked(c,g)),
-            new("Trays",Flow.Log,Writer.Host,6,(c,g)=>new CrewTrays(c,g),needsScene:true),
+            new("Trays",Flow.Log,Writer.Host,7,(c,g)=>new CrewTrays(c,g),needsScene:true),
             new("Sleep",Flow.Log,Writer.Host,3,(c,g)=>new CrewSleep(c,g),needsScene:true),
             new("Foldray",Flow.State,Writer.Host,3,(c,g)=>new CrewFoldray(c,g))
         };

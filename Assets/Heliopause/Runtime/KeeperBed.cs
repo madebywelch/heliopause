@@ -10,7 +10,7 @@ namespace Heliopause
     {
         internal static readonly Vector3 BedSize=new(.46f,.36f,.56f);
         internal const float BedFloor=.066f, BedChannel=.119f; // Floor above the centre, middle of a channel.
-        static Stamp bed=default,charge=default;
+        static Stamp bed=default,lid=default,ramp=default,charge=default;
         static Material bedGlass,bedLiner;
         internal static Material LowReserve { get; private set; }
         internal static Material LastReserve { get; private set; }
@@ -60,12 +60,6 @@ namespace Heliopause
                 c.Body(liner,new(0,82,s*232.5f),390,4,102,2,.8f,Up);
                 c.Body(Boot,new(s*209,136,0),26,520,6,8,2,Up);
                 c.Body(Boot,new(0,136,s*234),430,58,6,8,2,Up);
-                // The lid leaves flat ends for the belts.
-                c.Body(Shell,new(s*207,157,0),34,538,38,14,9,Up);
-                c.Body(Shell,new(0,157,s*235),448,70,38,14,9,Up);
-                c.Body(Boot,new(s*190,175,0),9,406,8,3,2,Up);
-                c.Body(Boot,new(0,175,s*199),389,9,8,3,2,Up);
-
                 for(int k=-1;k<=1;k+=2)
                 {
                     c.Body(Boot,new(s*158,-170,k*146),82,222,20,19,6,Up);
@@ -81,8 +75,17 @@ namespace Heliopause
                 c.Body(Ink,new(0,76,s*268),136,28,3,5,1);
                 for(int i=0;i<=4;i++) c.Body(Steel,new(-60+i*30,67,s*270),1.6f,5,1,.6f,.3f);
             }
-            c.Body(pane,new(0,167,0),380,398,5,8,2,Up);
             bed=new Stamp("Twin cold sleep case",c,paints,readable:true);
+            for(int s=-1;s<=1;s+=2)
+            {
+                // The lid leaves flat ends for the belts.
+                c.Body(Shell,new(s*207,157,0),34,538,38,14,9,Up);
+                c.Body(Shell,new(0,157,s*235),448,70,38,14,9,Up);
+                c.Body(Boot,new(s*190,175,0),9,406,8,3,2,Up);
+                c.Body(Boot,new(0,175,s*199),389,9,8,3,2,Up);
+            }
+            c.Body(pane,new(0,167,0),380,398,5,8,2,Up);
+            lid=new Stamp("Cold sleep window",c,paints,readable:true);
             c.Body(IndicatorReady,new(60,0,0),120,11,2,3,.8f);
             charge=new Stamp("Cold sleep charge",c);
         }
@@ -100,15 +103,30 @@ namespace Heliopause
                 gauges[i].localPosition=new((2*i-1)*.060f,.079f,(2*i-1)*.270f);
             }
             var made=root.gameObject.AddComponent<KeeperBed>();
-            made.Fit(gauges);
+            made.Fit(gauges,lid.Instance(root));
             return made;
+        }
+
+        // Unit run along X. Top face through the hinge, grip bars across the tread.
+        internal static Transform BuildRamp(Transform parent)
+        {
+            if(!ramp.Mesh)
+            {
+                var c=new FreightCasting();
+                c.Body(Alloy,new(500,-7,0),1000,222,14,10,3,Up);
+                for(int i=0;i<10;i++) c.Body(Boot,new(50+i*100,0,0),22,208,4,6,1,Up);
+                ramp=new Stamp("Cellarer ramp",c);
+            }
+            return ramp.Instance(parent);
         }
 
         static void DisposeBed()
         {
             bed.Dispose();
             charge.Dispose();
-            bed=charge=default;
+            lid.Dispose();
+            ramp.Dispose();
+            bed=lid=ramp=charge=default;
             foreach(var m in new[]{bedGlass,bedLiner,LowReserve,LastReserve}) if(m) Object.Destroy(m);
             bedGlass=bedLiner=LowReserve=LastReserve=null;
         }
@@ -119,15 +137,20 @@ namespace Heliopause
         const int Always=-1;
         readonly MeshRenderer[] sleepers=new MeshRenderer[2];
         Transform[] gauges;
+        Transform lid;
+        Transform[] ramps;
+        Light lamp;
+        float opened=-1;
         FaunaRig rig;
         string shown;
         int drawn=Always;
 
-        internal void Fit(Transform[] gauges)
+        internal void Fit(Transform[] gauges,Transform lid)
         {
             this.gauges=gauges;
+            this.lid=lid;
             // From under the lid, so that the pane stays clear.
-            var lamp=new GameObject("Case inspection light").AddComponent<Light>();
+            lamp=new GameObject("Case inspection light").AddComponent<Light>();
             lamp.transform.SetParent(transform,false);
             lamp.transform.localPosition=new(0,.158f,0);
             lamp.transform.localRotation=Quaternion.Euler(90,0,0);
@@ -137,6 +160,16 @@ namespace Heliopause
             lamp.range=.34f;
             lamp.intensity=.05f;
             Charge(-1);
+        }
+
+        internal Bounds ClosedBounds
+        {
+            get
+            {
+                var bounds=GetComponent<MeshFilter>().sharedMesh.bounds;
+                bounds.Encapsulate(lid.GetComponent<MeshFilter>().sharedMesh.bounds);
+                return bounds;
+            }
         }
 
         // A new ship takes the meshes of the old hold with it.
@@ -155,12 +188,52 @@ namespace Heliopause
             if(drawn!=Always && Time.frameCount>drawn+1) gameObject.SetActive(false);
         }
 
+        internal void Open(float age)
+        {
+            age=Mathf.Clamp(age,0,.9f);
+            if(age==opened) return;
+            opened=age;
+            var hinge=new Vector3(0,.138f,.265f);
+            lid.localRotation=Quaternion.Euler(104*Mathf.SmoothStep(0,1,age/.7f),0,0);
+            lid.localPosition=hinge-lid.localRotation*hinge;
+            lamp.enabled=false;
+            ramps??=new Transform[4];
+            float reach=Mathf.SmoothStep(0,1,(age-.35f)/.55f);
+            for(int i=0;i<2;i++)
+            {
+                var path=new CellarerPath(2*i-1);
+                Extend(i*2,path.Inner,path.Floor);
+                Extend(i*2+1,path.Outer,path.Landing);
+            }
+
+            void Extend(int i,Vector3 from,Vector3 to)
+            {
+                if(!ramps[i]) ramps[i]=FreightCase.BuildRamp(transform);
+                var part=ramps[i];
+                part.gameObject.SetActive(reach>0);
+                if(reach<=0) return;
+                part.localPosition=from-Vector3.up*(FreightCase.BedSize.y*.5f);
+                var run=to-from;
+                part.localRotation=Quaternion.Euler(0,run.x<0?180:0,Mathf.Atan2(run.y,Mathf.Abs(run.x))*Mathf.Rad2Deg);
+                part.localScale=new(run.magnitude*reach,1,1);
+            }
+        }
+
         // Ballast has no founders and leaves both channels empty. Only the host
         // meters the reserve, so a guest sees a dark gauge and not a wrong one.
         internal void Show(Expedition game,FounderCargo? cargo)
         {
             Charge(cargo is {} metered && game.TendingBeds?metered.Reserve:-1);
-            var now=cargo is {} full && game.Fauna!=null?game.Fauna.SleepingCellarers:null;
+            bool awake=cargo is {Awake:true};
+            if(!awake && opened>=0)
+            {
+                opened=-1;
+                lid.localRotation=Quaternion.identity;
+                lid.localPosition=Vector3.zero;
+                lamp.enabled=true;
+                foreach(var part in ramps) part.gameObject.SetActive(false);
+            }
+            var now=!awake && cargo is {} full && game.Fauna!=null?game.Fauna.SleepingCellarers:null;
             string id=now==null?null:cargo.Value.bed.id;
             if(id==shown && now==rig) return;
             (shown,rig)=(id,now);

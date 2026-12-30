@@ -12,13 +12,15 @@ export default {
       "M0 12H22V9H31V13H33V8H43V13H52V0H58V12H65L70 7H88Q96 7 100 18L99 23 82 25V29H85V30H77V29H79V25H30V29H32V30H24V29H27V25L11 24 8 20H0Z M54 2V12H56V2Z M89 9L92 16H98L94 10Z",
   },
   since: "0092",
-  changed: "0299",
+  changed: "0301",
   summary: "Turnstone is a drilling ship with a rig under the hull and tanks aft.",
   action: "Pump light oil on Vesper or lithium brine on Ochre.",
   facts: [
     ...shipFacts("Turnstone"),
     // Runtime/HomeShipOrder.cs (Bill). Earth is ShipType.cs dry mass less all other
     // supplies, including 400 L of oil at 830 g/L (Pools.cs).
+    // Runtime/FreightBoard.cs (TurnstoneBars), HomeShipOrder.cs (TurnstoneBill, Restore).
+    ["New plan · hard alloy deposit", "40", "bars"],
     ["Plan · iron ore", "750", "kg"],
     ["Plan · graphite", "180", "kg"],
     ["Plan · wire", "60", "kg"],
@@ -27,7 +29,8 @@ export default {
     ["Plan · aluminium", "40", "kg"],
     ["Plan · circuits", "12", "kg"],
     ["Plan · oil", "400", "L"],
-    ["Plan · earth", "23,576", "kg"],
+    ["New plan · earth", "23,536", "kg"],
+    ["Plan saved before 0301 · earth", "23,576", "kg"],
   ],
   related: ["home", "pad", "dray", "freight", "wells", "drilling", "vesper", "sealing-foam"],
   hero: {
@@ -36,10 +39,10 @@ export default {
   },
   sections: [
     {
-      // Runtime/HomeBoard.cs, HomeShipOrder.cs (DrayBerth, Prompt, Give, Capture, Restore).
+      // Runtime/HomeBoard.cs, HomeLedger.cs (Bars), HomeShipOrder.cs (DrayBerth, Prompt, Give, Capture, Restore).
       heading: "Plan a Turnstone at the Dray berth",
       keywords: ["Materials stored", "Construction unavailable", "Give tray + stock"],
-      body: "With the Builder, choose Robots and place the Dray outline on a finished 18 × 36 m deck. At the beacon, press F for Turnstone. Press E to open the tray, load it, then press F to give materials and earth from stock. Check “Missing” after each delivery. Continue keeps your contributions. Even a full plan stops at “Materials stored”. You can’t build Turnstone here.",
+      body: "With the Builder, choose Robots and place the Dray outline on a finished 18 × 36 m deck. Bring 40 hard alloy bars in your pack or nearby ship. Press F at the beacon to reserve them for Turnstone. Plans saved before 0301 need no bars. Press E to open the tray, load it, then press F to give materials and earth from stock. Check “Missing” after each delivery. Continue keeps your contributions. Even a full plan stops at “Materials stored”. You can’t build Turnstone here.",
       picture: {
         src: "/home-dray-yard.webp",
         alt: "A green Dray outline marks the shared berth on a steel platform among the trees.",
@@ -48,7 +51,7 @@ export default {
     {
       // Runtime/HomeShipOrder.cs (Give, Return, ShipOrder).
       heading: "Supply the plan or take materials back",
-      body: "Bring oil in canisters. The tray takes the whole last canister even if the plan needs only part of it. Press Shift+F to cancel. Earth goes back to stock. Press E to take returns, then F to refill the tray until you’ve collected everything. Empty the tray to free the berth.",
+      body: "Bring oil in canisters. The tray takes the whole last canister even if the plan needs only part of it. Press Shift+F to cancel. Earth goes back to stock. Press E to take returns, then F to refill the tray until you’ve collected everything. The bars come back last. Empty the tray to free the berth.",
       picture: {
         src: "/oil-canister.webp",
         alt: "A pilot fills a white canister from a pool of oil. The gauge reads 8.5 L.",
