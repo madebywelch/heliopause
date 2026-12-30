@@ -18,7 +18,7 @@ namespace Heliopause
             Wire();
             Places();
             Ground();
-            Golden();
+            Golden(check);
             Snapshots();
             Requests();
             Seats();
@@ -333,7 +333,7 @@ namespace Heliopause
 
         // The wire as bytes. When a walk changes, raise the layout number next
         // to it and paste the new value. Never do only one of the two.
-        static void Golden()
+        internal static void Golden(Action<bool,string> verify)
         {
             static uint Hash(ReadOnlySpan<byte> bytes)
             {
@@ -396,7 +396,8 @@ namespace Heliopause
             // Welcome 6 carries the sign of the weather offset.
             // Frame 6 carries five automatic door closers. Request 11 adds Habit before Party.
             // Frame 7 adds mass only to orbital hull keys. These samples are parked.
-            const string golden="7:066ee86d 11:f83fdbbe 6:1b9e9742 head:251fb4aa";
+            // Request 12 adds the guest satellite throw.
+            const string golden="7:066ee86d 12:7cae99f7 6:1b9e9742 head:251fb4aa";
             verify(now==golden,$"wire layouts match their version numbers, {now}");
 
             // One record per pilot, and the way on from a whole pose.

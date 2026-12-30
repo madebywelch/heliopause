@@ -3,9 +3,22 @@ using System.Collections;
 using System.IO;
 using Unity.Mathematics;
 using UnityEngine;
+using UnityEngine.InputSystem;
 
 namespace Heliopause
 {
+    public sealed partial class CrewSession
+    {
+        internal bool CutRelease;
+        partial void BeforeReleaseAnswer(int peer,ref bool drop)
+        {
+            if(!CutRelease) return;
+            CutRelease=false;
+            drop=true;
+            link.Disconnect(core.members[peer].Socket,"Dropped satellite answer");
+        }
+    }
+
     public sealed partial class TwoPilots
     {
         static Satellite Relay(int id)
@@ -20,23 +33,27 @@ namespace Heliopause
                     First=0, Last=0, LowKWh=.25, LowCelsius=-4.5, Hall=513
                 }
             };
+            if(id==1) { s.Charge=0; s.SilentSeconds=21600; }
             return new Satellite(s);
         }
 
         IEnumerator SatellitePair()
         {
+            NetChecks.Golden(Verify);
+            const int empty=126+11, report=167+11, night=201+11;
             var bodies=game.Satellites;
             var channel=crew.Get<CrewSatellites>();
             int slot=CrewMeter.Channels+channel.Channel;
             long Bytes()=>crew.ParkedMeter is CrewMeter m?(IsHost?m.Out:m.In)[slot]:0;
             yield return Wait("satellite on late join",()=>bodies.Count==1 && Bytes()>0 && bodies[0].Path.Epoch>=2,120);
-            using(var invalid=new BinaryReader(new MemoryStream(new byte[94])))
+            using(var invalid=new BinaryReader(new MemoryStream(new byte[CrewSatellites.RecordBytes])))
                 Verify(channel.Receive(IsHost?1:0,invalid)==Verdict.Malformed && bodies.Count==1,
                     "invalid satellite refused");
             var first=bodies[0].Capture();
             var expected=Relay(1);
             expected.Advance(first.Epoch,int.MaxValue);
             Verify(first.Equals(expected.Capture()),"late join preserves orbit, battery and the full night report");
+            Verify(first.SilentSeconds==21600+first.Epoch && bodies[0].Readout==expected.Readout,"silent duration on join");
             yield return Sync("late");
             if(IsHost) bodies.Add(Relay(2));
             yield return Wait("live release",()=>bodies.Count==2 && bodies[1].Id==2 && !bodies[1].Open);
@@ -118,15 +135,63 @@ namespace Heliopause
             Verify(File.ReadAllText(record)==forecast,"same paths and ends");
             double epoch=bodies[1].Path.Epoch;
             yield return Wait("orbit advances silently",()=>bodies[1].Path.Epoch>=epoch+2);
-            Verify(Bytes()==2*180+105+3*146,$"one record per change, {Bytes()} bytes");
+            Verify(Bytes()==2*night+empty+3*report,$"one record per change, {Bytes()} bytes");
+            yield return Sync("printing");
+            if(!IsHost)
+            {
+                if(game.Seat!=Expedition.Station.Walking) Take(Expedition.Station.Walking);
+                yield return Wait("walking on own ship",()=>!game.ChangingSeat);
+                int index=Array.FindIndex(Print.Table,row=>row.Makes==Inventory.Tool.Satellite);
+                foreach(var (what,count) in Print.Table[index].Cost)
+                    for(int i=0;i<count;i++) game.Stores.Add(Stuff.Item(what));
+                Verify(game.Goods.Begin(index),"guest starts satellite print");
+                game.Goods.Tick(Print.Table[index].Seconds+1);
+                Verify(game.Goods.Take(),"guest takes own satellite");
+                typeof(Expedition).GetProperty(nameof(game.Path)).SetValue(game,new Orbit(.2,.1,OceanWorld.World));
+                typeof(Expedition).GetProperty(nameof(game.InOrbit)).SetValue(game,true);
+                Place(PastSill(game.Hull)+Off(game.Hull,8,2,0));
+                game.Walk.Begin(Vector3.zero);
+                yield return Wait("guest holds satellite on line",()=>game.RelayHands!=null);
+            }
+            else yield return Wait("host sees guest satellite freight",()=>Find(1)?.Mirror?.CarriedBy(1) is { Relay:true,Kilograms:20 });
+            var beforeRelease=crew.ParkedMeter;
+            if(IsHost) crew.CutRelease=true;
+            yield return Sync("kit");
+            if(!IsHost)
+            {
+                // Input is manual here. Advance it after the press so the
+                // swivel sees a hold, not a new reversal on every frame.
+                IEnumerator Hold(Key key,string label,Func<bool> ready)
+                {
+                    KeyState(key);
+                    yield return null;
+                    InputSystem.Update();
+                    yield return Wait(label,ready,5,()=>game.RelayHands?.Action);
+                    KeyState();
+                    yield return null;
+                }
+                yield return Hold(Key.L,"left leaf opens",()=>game.RelayHands?.Left==1);
+                yield return Hold(Key.L,"right leaf opens",()=>game.RelayHands?.Right==1);
+                yield return Hold(Key.L,"tilt",()=>game.RelayHands?.Tilt>5);
+                yield return Hold(Key.G,"guest winds up",()=>game.RelayHands?.Push>.3f);
+            }
+            yield return Wait("reconnected after lost release answer",()=>crew.ParkedMeter!=null && crew.ParkedMeter!=beforeRelease,60);
+            yield return Wait("guest release reaches both pilots",()=>bodies.Count==3 && bodies[2].Id==3 &&
+                bodies[2].Open && bodies[2].Panels.z>5 && bodies[2].Across.sqrMagnitude>.999f);
+            yield return Wait("only the guest case debited once",()=> (IsHost?Find(1).Mirror:game.Manifest).CarriedBy(1)==null &&
+                bodies.Count==3 && !crew.Releasing);
+            var panels=bodies[2].Panels;
+            var across=bodies[2].Across;
             var prior=crew.ParkedMeter;
             if(!IsHost) bodies.Clear();
             yield return Sync("cut");
             if(IsHost) crew.CutGuest();
-            yield return Wait("both satellites after reconnect",()=>crew.ParkedMeter!=prior && Bytes()==180+146 &&
-                bodies.Count==2 && bodies[0].Packet.Equals(first.Packet) && bodies[1].Packet.Received &&
-                bodies[0].Id==1 && bodies[1].Id==2 && bodies[1].Open && Struck(),60);
+            yield return Wait("all satellites after reconnect",()=>crew.ParkedMeter!=prior && Bytes()==night+report+empty &&
+                bodies.Count==3 && bodies[0].Packet.Equals(first.Packet) && bodies[1].Packet.Received &&
+                bodies[0].Id==1 && bodies[1].Id==2 && bodies[1].Open && Struck() &&
+                bodies[2].Across.Equals(across) && bodies[2].Panels.Equals(panels),60);
             Verify(Forecast(0)+Forecast(1)==forecast,"same paths and ends after reconnect");
+            Verify(bodies[0].SilentSeconds==21600+bodies[0].Path.Epoch,"silent duration after reconnect");
             yield return Sync("complete");
             finished=true;
             Debug.Log("CREW DONE "+Role);

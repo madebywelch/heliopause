@@ -253,6 +253,7 @@ namespace Heliopause
         void CrewHost.Output.Leaving(int peer)
         {
             circuits.Remove(peer);
+            releases.Remove(peer);
             Departed(peer);
         }
 
@@ -396,7 +397,7 @@ namespace Heliopause
                     if(IsHost) { Consider(pilot,request); return true; }
                     // Relayed by the host, which has already named the actor.
                     var actor=Find(request.Actor);
-                    var answer=request.Ship!=LocalPeer || request.What==CrewAsk.Party ? CrewAnswer.Unfit :
+                    var answer=request.Ship!=LocalPeer || request.What is CrewAsk.Party or CrewAsk.Satellite ? CrewAnswer.Unfit :
                         actor==null ? CrewAnswer.Gone : Perform(actor,request);
                     Post(0,new CrewReply { Actor=request.Actor,Number=request.Number,Answer=answer });
                     return true;
@@ -676,17 +677,19 @@ namespace Heliopause
             if(!core.Due(now,CrewLimits.Upload)) { PresentReplicas(dt,false); return; }
             bool cargo=Me!=null && NewFreight();
             if(IsHost) core.ExchangeRoster(cargo,SharedWeather,LandingSite.Berths);
-            else if(cargo || core.rosterDue)
-            {
-                core.rosterDue=false;
-                page.Write().Bits((byte)Kind.Cargo,8);
-                CrewSeat.Cargo(page,ref Me.FreightLanded,ref Me.Freight);
-                if(!page.Ok) throw new InvalidOperationException("Cargo outgrew its buffer.");
-                Transmit(0,page.Written);
-            }
+            else if(cargo || core.rosterDue) SendCargo();
             PublishFrames();
             PresentReplicas(dt,true);
             link?.Push();
+        }
+
+        void SendCargo()
+        {
+            core.rosterDue=false;
+            page.Write().Bits((byte)Kind.Cargo,8);
+            CrewSeat.Cargo(page,ref Me.FreightLanded,ref Me.Freight);
+            if(!page.Ok) throw new InvalidOperationException("Cargo outgrew its buffer.");
+            Transmit(0,page.Written);
         }
 
         void Fail(string reason)
@@ -740,6 +743,9 @@ namespace Heliopause
             asked.Clear();
             foreach(bool tie in straps.Values) if(tie) game.Straps.Return();
             straps.Clear();
+            releases.Clear();
+            deployed.Clear();
+            pendingRelease=null;
             circuits.Clear();
             pendingCircuit=null;
             checkingCircuit=false;

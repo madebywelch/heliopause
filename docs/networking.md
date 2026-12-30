@@ -78,7 +78,7 @@ Check shape and range the same way on every machine. Judge distance and plausibi
 | Session time, pilot numbers, landing sites | Host | Welcome, then a probe once a second |
 | Party, boarding, names, landings, test weather front | Host | Roster, one record per pilot, when that record changes |
 | Changes to the ground, felled trees, deaths | Host. Guests ask. | Log |
-| Satellites | Host | Ordered full record per satellite at join, reconnect and on changes. Only the host samples homes. A new pass sends the latest report, retained through radio silence. Per listener, 94 bytes before a pass, 135 with readings, 169 with a night record, plus 11 framing. Each machine advances orbit and battery from the shared clock at zero bytes per second. |
+| Satellites | Host | Ordered full record per satellite at join, reconnect and on changes. Only the host samples homes. A new pass sends the latest report, retained through radio silence. Including panel pose and silent duration, each listener gets 126 bytes before a pass, 167 with readings, 201 with a night record, plus 11 framing. Each machine advances orbit and battery from the shared clock at zero bytes per second. |
 | Guest satellite strikes | Host | The pilot sends loaded kilograms in full orbital hull samples (+3 bytes, typically once a second, zero extra on deltas). The host sweeps the guest hull between consecutive samples and publishes the changed satellite. Only that pilot receives the contact log entry (52 bytes plus 11 framing). |
 | Ship collisions | Host | Log |
 | Ship pose, drive, doors, air, water, reactor | Its pilot | Snapshot |
@@ -101,6 +101,16 @@ The host keeps one orbital tick of satellite history for delayed crossings. It s
 A parked list costs 12 bytes per listener for framing, replica header and count, plus 71 per hull, 35 per strike and 13 per bent frame. At most eight ships fit. The host sends no cargo or pilot records for them. Meshes, ground contact and visibility are local. At rest the list costs zero bytes per second. Run `python3 -B Tools/Tests/Crew/run.py parked` on a Studio to check both ends of a broken link.
 
 The pilot simulates, the host judges, and the host alone commits anything of shared value. The host does not fly the ships. Contact flight depends on frame rate and Unity physics, so replaying a pilot's inputs elsewhere gives a different path.
+
+### Guest satellite release
+
+The pilot owns the freight case. Unfolding and aiming stay local until release.
+On their own ship the guest sends a `CrewRequest` with the case ID and revision,
+tethered body, orbit and panel pose. A nearby throw costs 147 bytes plus 4 framing.
+The host checks the carried case and flight, chooses the home and satellite ID,
+then publishes the satellite. The guest removes that case on acceptance.
+A retry after a dropped answer uses the same request number. The seat keeps the
+decision through reconnect. A process restart loses that receipt.
 
 ## How a session runs
 

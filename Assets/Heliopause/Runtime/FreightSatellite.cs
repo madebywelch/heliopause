@@ -22,6 +22,7 @@ namespace Heliopause
         readonly SatelliteForecast forecast=new();
         internal float Left, Right, Tilt, Push, Reach;
         internal bool LeftHand { get; private set; }
+        internal Vector3 Recoil;
         internal bool Lit;
         internal string Prediction, Action, Power;
         int hinge, direction=-1;
@@ -98,32 +99,55 @@ namespace Heliopause
         void WorkSatellite(Hands k,float dt)
         {
             if(!InOrbit || Walk.State!=Spacewalk.Phase.Adrift || Walk.Line.On==Lifeline.Rail.None ||
-                Walk.Returning || Crew.Active && !Crew.IsHost || Crew.Visiting || Freight?.CarriedBy(FreightPeer) is not { Relay:true } job)
+                Walk.Returning || Crew.Visiting || Freight?.CarriedBy(FreightPeer) is not { Relay:true } job)
             {
                 RelayHands=null;
                 return;
             }
             if(RelayHands?.Job!=job) RelayHands=new SatelliteHands(job);
-            RelayHands.Tick(this,k,dt);
+            if(!Crew.Releasing) RelayHands.Tick(this,k,dt);
         }
 
         internal void ReleaseSatellite(Shipment job,byte home,Orbit release,Vector3 normal,bool open)
         {
-            if(Crew.Active && !Crew.IsHost || Crew.Visiting || !Manifest.Deploy(job,FreightPeer)) return;
-            int id=1;
-            foreach(var other in Satellites) if(other.Id>=id && other.Id<int.MaxValue) id=other.Id+1;
-            var satellite=new Satellite(id,home,release,normal,open);
+            if(Crew.Visiting || Crew.Releasing || !job.Relay || Manifest.CarriedBy(FreightPeer)!=job) return;
+            Vector3 across=default,panels=default;
             if(RelayHands is SatelliteHands hands)
             {
-                satellite.Across=Path.PlanetFrame(Rotation*eyes.transform.right);
-                satellite.Panels=new(hands.Left,hands.Right,hands.Tilt);
-                Walk.Shove(Walk.Velocity-eyes.transform.forward*(job.Kilograms/Spacewalk.Mass*hands.Speed));
+                across=Path.PlanetFrame(Rotation*eyes.transform.right);
+                panels=new(hands.Left,hands.Right,hands.Tilt);
+                // The reply can arrive after the pilot has turned or let go.
+                hands.Recoil=eyes.transform.forward*(job.Kilograms/Spacewalk.Mass*hands.Speed);
             }
+            if(Crew.Active && !Crew.IsHost)
+            {
+                Crew.RequestRelease(job,new SatelliteRecord {
+                    World=release.World, Epoch=release.Epoch, Position=release.RelativePosition,
+                    Velocity=release.RelativeVelocity, Normal=normal, Across=across, Panels=panels, Open=open
+                });
+                return;
+            }
+            if(!Manifest.Deploy(job,FreightPeer)) return;
+            var satellite=new Satellite(NextSatelliteId(),home,release,normal,open) { Across=across, Panels=panels };
             Satellites.Add(satellite);
+            FinishRelease(job);
+            Notify(satellite.Lost?"Satellite lost":satellite.Readout,2);
+        }
+
+        internal int NextSatelliteId()
+        {
+            int id=1;
+            foreach(var other in Satellites) if(other.Id>=id && other.Id<int.MaxValue) id=other.Id+1;
+            return id;
+        }
+
+        void FinishRelease(Shipment job)
+        {
+            if(RelayHands?.Job==job)
+                Walk.Shove(Walk.Velocity-RelayHands.Recoil);
             sounds?.Cargo(false);
             RelayHands=null;
             Manifest.Persist(this);
-            Notify(satellite.Lost?"Satellite lost":satellite.Readout,2);
         }
 
         // Only nearby cases need a body. PositionNow interpolates the

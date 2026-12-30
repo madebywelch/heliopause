@@ -5,7 +5,7 @@ using UnityEngine;
 
 namespace Heliopause
 {
-    internal enum CrewAsk : byte { Gate, Hatch, Bay, Cargo, Wet, Fitting, Circuit, Valve, Freight, Habit, Party }
+    internal enum CrewAsk : byte { Gate, Hatch, Bay, Cargo, Wet, Fitting, Circuit, Valve, Freight, Habit, Party, Satellite }
 
     // Every request gets exactly one of these. Pending never travels: it means
     // another machine owns the decision and will give it.
@@ -20,7 +20,7 @@ namespace Heliopause
     // on a pose or a roster having arrived first.
     internal struct CrewRequest
     {
-        internal const int Layout=11;
+        internal const int Layout=12;
         // Seconds without an answer before the player is told so.
         internal const float Patience=3;
         internal static readonly string[] Circuits={ "Forward hob","Aft hob","Reading","Galley","Washroom","Porch","Ventilation","Heater",
@@ -41,6 +41,7 @@ namespace Heliopause
         // Where a case is to stand or hang in the ship.
         internal Pose Stand;
         internal Guid Cargo;
+        internal SatelliteRecord Release;
         internal CrewAction Action;
         internal int Target;
 
@@ -52,7 +53,7 @@ namespace Heliopause
             w.Int(ref r.Actor,0,65535);
             w.Int(ref r.Ship,0,65535);
             int what=(int)r.What;
-            w.Int(ref what,0,(int)CrewAsk.Party);
+            w.Int(ref what,0,(int)CrewAsk.Satellite);
             if(!w.Ok) return;
             r.What=(CrewAsk)what;
             if(r.What==CrewAsk.Party)
@@ -64,6 +65,13 @@ namespace Heliopause
                 return;
             }
             CrewFrame.Body(w,ref r.Body);
+            if(r.What==CrewAsk.Satellite)
+            {
+                w.Id(ref r.Cargo);
+                w.Int(ref r.Revision,0,int.MaxValue);
+                CrewSatellites.Throw(w,ref r.Release);
+                return;
+            }
             if(r.What==CrewAsk.Freight)
             {
                 int handling=(int)r.Handling;
@@ -163,6 +171,7 @@ namespace Heliopause
         (uint number,int slot,bool open)? pendingCircuit;
         bool checkingCircuit;
 
+        partial void BeforeReleaseAnswer(int peer,ref bool drop);
         partial void BeforeCircuitSend(int peer,ref bool drop);
 
         void Ask(CrewRequest r)
@@ -184,6 +193,7 @@ namespace Heliopause
             PublishFrames();
             if(!Post(0,r)) { Tied(r.Number,CrewAnswer.Unfit); Told(CrewAnswer.Unfit); return; }
             asked.Add(r.Number,Time.unscaledTimeAsDouble+CrewRequest.Patience);
+            if(r.What==CrewAsk.Satellite) pendingRelease=r;
             if(circuit) pendingCircuit=(r.Number,r.Slot,r.Open);
         }
 
@@ -252,6 +262,7 @@ namespace Heliopause
             foreach(var entry in asked) if(now>entry.Value) overdue.Add(entry.Key);
             foreach(uint number in overdue)
             {
+                if(pendingRelease?.Number==number) { RetryRelease(); continue; }
                 if(pendingCircuit?.number==number) { CheckCircuit(); continue; }
                 asked.Remove(number);
                 Status="No answer from the other pilot.";
@@ -265,8 +276,16 @@ namespace Heliopause
             r.Actor=actor.Peer;
             bool circuit=r.What==CrewAsk.Circuit && r.Ship==LocalPeer;
             if(circuit && PriorCircuit(r.Actor,r.Number,r.Slot,r.Open)) return;
+            if(r.What==CrewAsk.Satellite && PriorRelease(r)) return;
             var member=core.members[actor.Peer];
             var answer=!member.Allowance.Take(Time.unscaledTimeAsDouble) ? CrewAnswer.Busy : Decide(actor,r);
+            if(r.What==CrewAsk.Satellite)
+            {
+                releases[r.Actor]=(r,answer);
+                bool drop=false;
+                BeforeReleaseAnswer(r.Actor,ref drop);
+                if(drop) return;
+            }
             if(circuit)
             {
                 circuits[r.Actor]=(r.Number,r.Slot,r.Open,answer);
@@ -280,6 +299,7 @@ namespace Heliopause
         CrewAnswer Decide(CrewPilot actor,in CrewRequest r)
         {
             if(r.What==CrewAsk.Party) return Apply(actor.Peer,r.Action,r.Target);
+            if(r.What==CrewAsk.Satellite) return DeploySatellite(actor,r);
             var captain=Find(r.Ship);
             if(!Guest(actor,captain) || r.Body.Deck!=captain.Peer) return CrewAnswer.Aboard;
             if(!Credible(actor,captain,r.Body)) return CrewAnswer.Reach;
@@ -376,6 +396,11 @@ namespace Heliopause
                 if(v.Actor!=LocalPeer) return false;
                 Tied(v.Number,v.Answer);
                 if(!asked.Remove(v.Number)) return true;
+                if(pendingRelease is { } release && release.Number==v.Number)
+                {
+                    pendingRelease=null;
+                    if(v.Answer==CrewAnswer.Done) game.AcceptRelease(release.Cargo);
+                }
                 if(pendingCircuit is { } request && request.number==v.Number)
                 {
                     pendingCircuit=null;

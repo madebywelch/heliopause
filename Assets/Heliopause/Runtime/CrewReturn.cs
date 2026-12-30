@@ -137,6 +137,7 @@ namespace Heliopause
             rosterOpen=heard=false;
             // Whatever this machine alone can tell was perhaps lost on the way.
             CheckCircuit();
+            RetryRelease();
             ResumeSettlement(0);
             facts.All(LocalPeer,packet=>Transmit(0,packet));
             core.urgent=core.rosterDue=true;

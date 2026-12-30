@@ -120,7 +120,7 @@ namespace Heliopause
             new("Trays",Flow.Log,Writer.Host,7,(c,g)=>new CrewTrays(c,g)),
             new("Sleep",Flow.Log,Writer.Host,4,(c,g)=>new CrewSleep(c,g)),
             new("Foldray",Flow.State,Writer.Host,3,(c,g)=>new CrewFoldray(c,g)),
-            new("Satellites",Flow.Log,Writer.Host,3,(c,g)=>new CrewSatellites(c,g),needsScene:true)
+            new("Satellites",Flow.Log,Writer.Host,4,(c,g)=>new CrewSatellites(c,g),needsScene:true)
         };
 
         const int Header=7;
