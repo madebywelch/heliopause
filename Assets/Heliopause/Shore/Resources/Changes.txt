@@ -1,3 +1,10 @@
+0358
+- Leafturners shred wet willow leaves and hide from your footsteps
+- Settle nearby Thimblebacks and Cellarers without cold sleep
+- Grazers can leave dung again once you clear space on dry ground
+- Approaching a cave with fallen willow leaves is smoother
+- Swift's engine sleeve has panel joints, rivets and scorched paint
+
 0357
 - Open both panels and let go. Gas jets turn the satellite to the sun
 - Smaller ridges below Vesper's snowfields stand out from orbit

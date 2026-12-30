@@ -117,7 +117,7 @@ def drive_joint(hull, aft, wall):
 def stern_cowl(hull, o, size):
     """The deep frame round the fixed drive: a skin from the shoulder of the stern to a rolled rim beyond the lip of the bell,
     a dark wall inside with two ring frames, and four pressed ribs that carry the rim back into the shoulder.
-    Depths run aft from the end plate. The baked paint of the hull ends at that plate, so the skin wears plain enamel."""
+    Depths run aft from the end plate. Skin and ribs wear the baked paint of the hull, livery.py has their joints and heat."""
     count = max(28, stations(112)); ways = np.linspace(0, tau, count, endpoint=False); end = size["end"]
     def oval(t, half, exponent=2.3):
         w, up, dn = half; c, s = abs(cos(t)), abs(sin(t)); r = ((c / w) ** exponent + (s / (up if sin(t) > 0 else dn)) ** exponent) ** (-1 / exponent)
@@ -135,8 +135,7 @@ def stern_cowl(hull, o, size):
     N = np.cross(np.roll(P, -1, 1) - np.roll(P, 1, 1), np.gradient(P, axis=0)); N /= np.linalg.norm(N, axis=2, keepdims=True)
     if N[3, 0, 0] < 0: N = -N
     i = np.arange(P.shape[0] * count).reshape(-1, count); F = np.stack([i[:-1], np.roll(i, -1, 1)[:-1], np.roll(i, -1, 1)[1:], i[1:]], -1).reshape(-1, 4)
-    for mat, side in (("cream", 1), ("teal2", -1)):
-        g = Patch(P.reshape(-1, 3), N.reshape(-1, 3), F); g.cut(lambda X, Y, Z: side * (Z - size["line"])); g.emit(mat, "Hull", "Stern bell")
+    Patch(P.reshape(-1, 3), N.reshape(-1, 3), F).emit("hull", "Hull", "Stern bell")
 
     b = Bit("Stern bell", 0)
     def hoop(profile, mat):
@@ -160,7 +159,7 @@ def stern_cowl(hull, o, size):
         for k in np.linspace(0, .97, stations(16)):
             h = .040 * min(1, .25 + k / .16, .10 + (.97 - k) / .22); w = .085 - .020 * k
             loops.append([skin(t + e * w, k, r) for e, r in ((-1, -.014), (-1, .008), (-.66, .008), (-.50, h), (.50, h), (.66, .008), (1, .008), (1, -.014))])
-        b.loft(loops, "cream" if angle < 180 else "teal2")
+        b.loft(loops, "hull")
 
 
 def silhouette(hull, arches, hoop, ends):

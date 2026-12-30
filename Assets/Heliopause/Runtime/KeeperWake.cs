@@ -1,9 +1,98 @@
 using System;
 using UnityEngine;
+using Condition=Heliopause.CellarerRoom.Condition;
 using static Heliopause.OceanWorld;
 
 namespace Heliopause
 {
+    internal readonly struct KeeperBand
+    {
+        readonly double low,high,margin;
+        internal KeeperBand(double low,double high,double margin) =>
+            (this.low,this.high,this.margin)=(low,high,margin);
+
+        // Keep the first explanation at the highest severity. Missing readings
+        // block placement and suspend exposure until the site can be sampled.
+        internal bool Check(ref KeeperReading worst,string name,double? value,bool? celsius=null,string unit="")
+        {
+            if(value>=low && value<=high) return false;
+            var state=value is not double v || !double.IsFinite(v)?Condition.Unsupported:
+                v>=low-margin && v<=high+margin?Condition.Copes:Condition.Suffers;
+            if(state<=worst.Pair) return false;
+            // A missing pan pauses the clock, but show a measured hazard first.
+            if(state==Condition.Unsupported && worst.Suffers)
+            {
+                worst=new KeeperReading(state,worst.Issue);
+                return false;
+            }
+            string issue;
+            if(celsius is bool useC) issue=CellarerRoom.TemperatureIssue(name,value,low,high,useC);
+            else
+            {
+                string actual=state==Condition.Unsupported?"unknown":$"{value:0.###}{unit}";
+                string needed=double.IsInfinity(high)?$"at least {low}":$"{low} to {high}";
+                issue=$"{name} {actual}, needs {needed}{unit}";
+            }
+            worst=new KeeperReading(state,issue);
+            return true;
+        }
+    }
+
+    internal readonly struct KeeperReading
+    {
+        internal readonly Condition Pair;
+        internal readonly string Issue;
+        internal KeeperReading(Condition pair,string issue) => (Pair,Issue)=(pair,issue);
+        internal bool Suffers => Pair==Condition.Suffers;
+        internal bool Suitable => Pair==Condition.Fine && Issue==null;
+        internal bool CanSettle(bool allowRisk=false) => Suitable || allowRisk && Pair!=Condition.Unsupported;
+
+        internal string Status(double exposure)
+        {
+            string text=Pair switch {
+                Condition.Fine=>exposure>0?"Recovering":"Settled",
+                Condition.Suffers=>exposure>=KeeperVisit.Critical?"Critical":"Suffering",
+                Condition.Copes=>"Sheltering",
+                _=>"Check shelter"
+            };
+            return Suffers?text+$"   {Math.Ceiling((KeeperVisit.Limit-exposure)/60)} min left":text;
+        }
+
+        internal string Warning(string name,string rescue,bool returning,double exposure)
+        {
+            if(Issue==null) return exposure>0?name+" recovering":null;
+            return name+"    "+Issue+"    "+(returning && Suffers?"5 min to repair":rescue);
+        }
+    }
+
+    // Live attendance only. A save retains the debt, never elapsed time away.
+    internal struct KeeperVisit
+    {
+        internal const int Limit=4*3600,Critical=Limit/2;
+        internal bool present;
+        internal Condition state;
+        double grace;
+
+        internal void Attend(ref double exposure,double dt,Condition reading)
+        {
+            if(!(dt>0) || exposure>=Limit) return;
+            if(!present) grace=300;
+            present=true;
+            state=reading;
+            double safe=Math.Min(grace,dt);
+            grace-=safe;
+            if(state==Condition.Suffers) exposure=Math.Min(Limit,exposure+(dt-safe));
+            else if(state==Condition.Fine) exposure=Math.Max(0,exposure-dt);
+        }
+
+        internal static void Notify(Expedition game,string name,string rescue,double prior,double exposure)
+        {
+            if(exposure>=Limit) game.CrewNotice(name+" died of exposure",7);
+            else if(prior<Critical && exposure>=Critical) game.CrewNotice(name+" critical    "+rescue,7);
+            else if(prior>0 && exposure==0) game.CrewNotice(name+" recovered");
+        }
+    }
+
     public sealed partial class FloraField
     {
         // A keeper can use a fern the wild settlement lottery passed over.
@@ -49,21 +138,13 @@ namespace Heliopause
     {
         const int Kept=-2;
         SleepingPair destination;
-        bool released=true,attended;
-        float grace;
+        bool released=true;
+        KeeperVisit visit;
         internal uint PairKey(int bank) => bank==Kept?flora.Sleepers.key:nests[bank].key;
 
-        readonly struct Reading
-        {
-            internal readonly string reason;
-            internal readonly bool suffers;
-            internal Reading(string reason,bool suffers=false) => (this.reason,this.suffers)=(reason,suffers);
-            internal string State => reason==null?"Good bank":(suffers?"Suffering   ":"Coping   ")+reason;
-        }
-
         // Preview, drawing and the host clock use the same sample this frame.
-        (int frame,double x,double z,Reading reading,ThimbleNest bank) sample;
-        bool ReadBank(double x,double z,out Reading reading,out ThimbleNest bank)
+        (int frame,double x,double z,KeeperReading reading,ThimbleNest bank) sample;
+        bool ReadBank(double x,double z,out KeeperReading reading,out ThimbleNest bank)
         {
             if(sample.frame==Time.frameCount && sample.x==x && sample.z==z && sample.frame!=0)
             {
@@ -75,7 +156,10 @@ namespace Heliopause
             return true;
         }
 
-        bool MeasureBank(double x,double z,out Reading reading,out ThimbleNest bank)
+        static readonly KeeperBand bankHeat=new(5,32,5),bankPressure=new(80,105,5),bankOxygen=new(15,22,2),
+            fernWater=new(.52f,1,.15f),bankMean=new(7,29,5),bankRain=new(.28f,double.PositiveInfinity,.15f);
+
+        bool MeasureBank(double x,double z,out KeeperReading reading,out ThimbleNest bank)
         {
             reading=default;
             bank=default;
@@ -86,24 +170,17 @@ namespace Heliopause
             float roof=water>0?1:0;
             float heat=WorldClimate.Felt(day.Now,day.Mean,roof,roof,day.Sun()>0);
             float mean=WorldClimate.Zone(0,x/Radius,z/Radius,y).Celsius;
-            Reading worst=default;
-            void Band(float value,float low,float high,float margin,string name)
-            {
-                float miss=Mathf.Max(low-value,value-high);
-                if(miss<=0 || worst.suffers || worst.reason!=null && miss<=margin) return;
-                worst=new Reading($"{name} {value:0.##}   needs {(value<low?">=":"<=")}{(value<low?low:high):0.##}",miss>margin);
-            }
-            Band(heat,5,32,5,"Heat C");
-            Band(air.PressureKPa,80,105,5,"Air kPa");
-            Band(air.OxygenKPa,15,22,2,"Oxygen kPa");
-            Band(water,.52f,1,.15f,"Fern water");
-            Band(mean,7,29,5,"Mean C");
-            Band(rain,.28f,float.PositiveInfinity,.15f,"Rain");
-            reading=worst.reason!=null?worst:bank.key==0?new Reading("Needs a marsh bank with Ribbon Sedge"):default;
+            bankHeat.Check(ref reading,"Heat",heat,game.Settings.celsius);
+            bankPressure.Check(ref reading,"Air",air.PressureKPa,unit:" kPa");
+            bankOxygen.Check(ref reading,"Oxygen",air.OxygenKPa,unit:" kPa");
+            fernWater.Check(ref reading,"Fern water",water);
+            bankMean.Check(ref reading,"Mean",mean,game.Settings.celsius);
+            bankRain.Check(ref reading,"Rain",rain);
+            if(reading.Suitable && bank.key==0) reading=new KeeperReading(Condition.Copes,"Needs a marsh bank with Ribbon Sedge");
             return true;
         }
 
-        bool AimKept(Ray ray,Vector3 feet,int peer,out SleepingPair next,out string hint)
+        bool AimKept(Ray ray,Vector3 feet,int peer,out SleepingPair next,out string hint,bool continuing=false)
         {
             next=default;
             hint=null;
@@ -114,20 +191,28 @@ namespace Heliopause
                 if(!TryFloor(pair.bedEast,pair.bedNorth,out float y)) return false;
                 var lip=inverse*Relative(pair.bedEast,pair.bedNorth,y+.05f);
                 float along=Vector3.Dot(lip-ray.origin,ray.direction);
-                if(along<=0 || (feet-lip).sqrMagnitude>2.25f || (ray.GetPoint(along)-lip).sqrMagnitude>.32f*.32f ||
+                if((feet-lip).sqrMagnitude>2.25f ||
                     Physics.Linecast(ray.origin,lip,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore)) return false;
-                next=pair;
-                next.awake=false;
-                string status=ReadBank(pair.bedEast,pair.bedNorth,out var bed,out _)?bed.State:"Checking bank";
-                int minutes=(int)Math.Ceiling((SleepingPair.Limit-pair.exposure)/60);
-                hint=$"Hold E   Rewrap both     {status}";
-                if(bed.suffers) hint+=(pair.exposure>=7200?"   Critical":"")+$"   {minutes} min left";
-                return true;
+                if(along>0 && (ray.GetPoint(along)-lip).sqrMagnitude<=.32f*.32f)
+                {
+                    next=pair;
+                    next.awake=false;
+                    string status=ReadBank(pair.bedEast,pair.bedNorth,out var bed,out _)?
+                        bed.Status(pair.exposure)+(bed.Issue==null?"":"    "+bed.Issue):"Checking bank";
+                    hint=$"Hold E   Rewrap both     {status}";
+                    return true;
+                }
             }
             if(!Physics.Raycast(ray,out var hit,2.45f,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore) ||
                 !GroundBed.Terrain(hit.collider) || (feet-hit.point).sqrMagnitude>2.25f || (game.Rotation*hit.normal).y<.88f) return false;
             var offset=game.Rotation*hit.point;
             double x=east+offset.x,z=north+offset.z;
+            if(continuing)
+            {
+                // A small aim wobble must not validate a different fern.
+                if(DistanceSq(destination.bedEast-x,destination.bedNorth-z)>.01f) return false;
+                (x,z)=(destination.bedEast,destination.bedNorth);
+            }
             if(!TryFloor(x,z,out float level) || level+OpenOcean.Draft<Waterline(x,z)+.1f || OverlapsRock(x,z,.2f) ||
                 !ReadBank(x,z,out var reading,out var bank)) return false;
             for(int i=0;i<banks;i++)
@@ -136,20 +221,27 @@ namespace Heliopause
                     hint="Thimblebacks already live here";
                     return true;
                 }
+            if(!reading.CanSettle(!pair.awake))
+            {
+                hint="Cannot settle here    "+reading.Issue;
+                return true;
+            }
             next=pair;
             next.awake=true;
             next.bedEast=x;
             next.bedNorth=z;
             var toward=game.Rotation*(-ray.direction);
             next.heading=Mathf.Atan2(toward.x,toward.z);
-            hint="Hold E   Wake both     "+(reading.suffers?"Danger   "+reading.reason:reading.State);
+            hint=pair.awake?"Hold E   Move both awake to this bank":
+                "Hold E   Wake both     "+(reading.Suitable?"Good bank":(reading.Suffers?"Danger   ":"Coping   ")+reading.Issue);
             return true;
         }
 
         internal static void Exposure(ref SleepingPair pair,double dt,bool suffers,bool fine)
         {
             if(!pair.awake || pair.exposure>=SleepingPair.Limit || dt<=0) return;
-            pair.exposure=Math.Clamp(pair.exposure+(suffers?dt:fine?-dt:0),0,SleepingPair.Limit);
+            var active=new KeeperVisit {present=true};
+            active.Attend(ref pair.exposure,dt,suffers?Condition.Suffers:fine?Condition.Fine:Condition.Copes);
         }
 
         void AttendPair(float dt,CrewSleep net)
@@ -161,43 +253,33 @@ namespace Heliopause
             if(!pair.awake || pair.exposure>=SleepingPair.Limit || World!=0 || world!=0 || pair.seed!=seed || game.Lost || game.InOrbit ||
                 !TryFloor(pair.bedEast,pair.bedNorth,out float y))
             {
-                attended=false;
+                visit=default;
                 return;
             }
             var bed=inverse*Relative(pair.bedEast,pair.bedNorth,y);
             if(!(guest || flora.Keeper==0 ? game.Outside && (game.transform.position-bed).sqrMagnitude<=16*16 :
                 net?.Present(flora.Keeper,bed)==true))
             {
-                attended=false;
+                visit=default;
                 return;
             }
             if(dt<=0 || !ReadBank(pair.bedEast,pair.bedNorth,out var reading,out _)) return;
             if(guest)
             {
-                net.Climate(pair.key,reading.suffers,reading.reason==null);
+                net.Climate(pair.key,reading.Suffers,reading.Suitable);
                 return;
             }
-            if(!attended)
-            {
-                grace=300;
-                if(reading.suffers && flora.Keeper==0)
-                    game.CrewNotice($"Thimblebacks   {reading.reason}   5 min before exposure resumes",6);
-            }
-            attended=true;
-            dt=Mathf.Min(.1f,dt);
-            grace=Mathf.Max(0,grace-dt);
-            if(grace>0 && reading.suffers) return;
+            const string rescue="Rewrap both";
+            if(flora.Keeper==0 && (!visit.present || visit.state!=reading.Pair) &&
+                reading.Warning("Thimblebacks",rescue,!visit.present,pair.exposure) is string warning)
+                game.CrewNotice(warning,6);
             double prior=pair.exposure;
-            Exposure(ref pair,dt,reading.suffers,reading.reason==null);
+            visit.Attend(ref pair.exposure,Mathf.Min(.1f,dt),reading.Pair);
             if(prior==pair.exposure) return;
-            if(flora.Keeper==0 && prior<7200 && pair.exposure>=7200)
-                game.CrewNotice($"Thimblebacks critical   {reading.reason}   Rewrap both",7);
+            if(flora.Keeper==0 || pair.exposure>=SleepingPair.Limit)
+                KeeperVisit.Notify(game,"Thimblebacks",rescue,prior,pair.exposure);
             flora.SetSleepers(pair,flora.Keeper);
-            if(pair.exposure>=SleepingPair.Limit)
-            {
-                game.CrewNotice("Both Thimblebacks died of exposure",7);
-                net?.ReportLoss(pair);
-            }
+            if(pair.exposure>=SleepingPair.Limit) net?.ReportLoss(pair);
             else if((int)prior!=(int)pair.exposure || pair.exposure==0) net?.Report();
         }
 
@@ -214,14 +296,14 @@ namespace Heliopause
                 float side=seat==0?.105f:-.105f;
                 double e=x+side*forward.z,n=z-side*forward.x;
                 if(!TryFloor(e,n,out float y)) continue;
-                float pulse=Mathf.Sin((float)(LifeClock.Now%60)*(reading.suffers?9:3)+seat*2);
+                float pulse=Mathf.Sin((float)(LifeClock.Now%60)*(reading.Suffers?9:3)+seat*2);
                 var pose=new FaunaContact {
                     Id=pair.Id(seat),Herd=pair.key,Seat=(byte)seat,FamilySize=2,Maturity=1,Vitality=1,
                     Species=FaunaKinds.Thimbleback,Scale=FaunaModels.Build(FaunaKinds.Thimbleback).Size,
                     East=e,North=n,Position=inverse*Relative(e,n,y),Normal=inverse*Vector3.up,Up=inverse*Vector3.up,
                     Forward=inverse*forward,Act=FaunaAct.Watch,Travel=Vector2.up,
-                    Rest=reading.suffers?.94f+.06f*pulse:reading.reason!=null?.55f:.1f,
-                    Vigilance=reading.suffers?0:.5f+.4f*pulse,Alarm=reading.suffers?.5f+.5f*pulse:0
+                    Rest=reading.Suffers?.94f+.06f*pulse:!reading.Suitable?.55f:.1f,
+                    Vigilance=reading.Suffers?0:.5f+.4f*pulse,Alarm=reading.Suffers?.5f+.5f*pulse:0
                 };
                 models.Draw(in pose,true);
             }

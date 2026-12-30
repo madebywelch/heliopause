@@ -77,24 +77,18 @@ namespace Heliopause
         }
 
         internal bool Awake => tray!=0;
-        internal const double Limit=4*3600;
-        [NonSerialized] internal Condition state;
-        [NonSerialized] internal double grace,sample;
-        [NonSerialized] internal bool attended;
+        internal const double Limit=KeeperVisit.Limit;
+        [NonSerialized] internal KeeperVisit visit;
+        [NonSerialized] internal double sample;
+        internal Condition state { get=>visit.state; set=>visit.state=value; }
+        internal bool attended => visit.present;
         // A restored colony is already settled.
         [NonSerialized] internal double? released;
 
         internal void Attend(bool present,double dt,Condition reading)
         {
-            if(!present || !Awake) { attended=false; return; }
-            if(!(dt>0)) return;
-            if(!attended) grace=300;
-            attended=true;
-            state=reading;
-            double safe=Math.Min(grace,dt);
-            grace-=safe;
-            if(state==Condition.Suffers) exposure=Math.Min(Limit,exposure+(dt-safe));
-            else if(state==Condition.Fine) exposure=Math.Max(0,exposure-dt);
+            if(!present || !Awake) { visit.present=false; return; }
+            visit.Attend(ref exposure,dt,reading);
         }
 
         internal bool Valid => bed.Valid(1) && bed.Matches(town) && bed.departing && bed.sealedBed!=Awake &&
@@ -127,7 +121,7 @@ namespace Heliopause
                     if(!(cargo.youngFeedSeconds is >=0 and <=FounderCargo.RationSeconds)) restored.youngFeedSeconds=0;
                     if(!(cargo.broodSeconds is >=0 and <=FounderCargo.GrownAt)) restored.broodSeconds=0;
                     if(!cargo.ValidBread) restored.breadSeconds=0;
-                    restored.attended=false;
+                    restored.visit=default;
                     restored.released=null;
                     FounderCases.TryAdd(restored.bed.id,restored);
                 }
@@ -246,19 +240,26 @@ namespace Heliopause
             return DroverIssue(loading) ?? (loading?"Shift+E   Load sealed case":"Shift+E   Unload sealed case");
         }
 
-        internal (Condition Pair,string Issue) InspectFounders(HomeSite site,FounderCargo cargo,out ushort trayId)
+        internal KeeperReading InspectFounders(HomeSite site,FounderCargo cargo,out ushort trayId)
         {
             trayId=0;
-            if(!cargo.Valid || cargo.site!=site.Id || !site.Fittings.TryGetValue(cargo.fitting,out var bed) ||
+            if(!cargo.Valid) return new(Condition.Unsupported,CellarerRoom.Space);
+            if(!cargo.Awake && cargo.Reserve<=0) return new(Condition.Unsupported,"Connect power to recover");
+            return InspectSand(site,cargo,out trayId);
+        }
+
+        KeeperReading InspectSand(HomeSite site,FounderCargo cargo,out ushort trayId)
+        {
+            trayId=0;
+            if(cargo.site!=site.Id || !site.Fittings.TryGetValue(cargo.fitting,out var bed) ||
                 bed.Kind!=HomeKind.SandBed || !HomeShape.Host(bed,out var mouth))
-                return (Condition.Unsupported,CellarerRoom.Space);
-            if(!cargo.Awake && cargo.Reserve<=0) return (Condition.Unsupported,"Connect power to recover");
+                return new(Condition.Unsupported,CellarerRoom.Space);
             foreach(var other in FounderCases.Values)
                 if(other.site==site.Id && other.bed.id!=cargo.bed.id &&
                     (other.fitting==bed.Id || other.tray==bed.Id))
-                    return (Condition.Unsupported,"Sand bed occupied");
+                    return new(Condition.Unsupported,"Sand bed occupied");
 
-            (Condition Pair,string Issue) result=(Condition.Unsupported,CellarerRoom.Space);
+            KeeperReading result=new(Condition.Unsupported,CellarerRoom.Space);
             foreach(var pan in site.Fittings.Values)
             {
                 if(pan.Kind!=HomeKind.SandBed || pan.Id==bed.Id || cargo.Awake && pan.Id!=cargo.tray ||
@@ -267,17 +268,26 @@ namespace Heliopause
                 var readings=KeeperNursery.Measure(site,bed,pan);
                 readings.StarterFed=cargo.feedSeconds>0;
                 var reading=KeeperNursery.Read(site,mouth,tray,readings,celsius:Settings.celsius);
-                result=(reading.Pair,reading.Issue);
-                if(reading.Issue!=null) continue;
+                result=new(reading.Pair,reading.Issue);
+                if(!result.CanSettle()) continue;
                 trayId=pan.Id;
                 break;
             }
             return result;
         }
 
-        (HomeSite site,FounderCargo cargo,ushort tray,int frame)? waking;
+        (HomeSite site,FounderCargo cargo,ushort tray,int frame,bool local)? waking;
 
-        void TendFounders(HomeSite site,FounderCargo cargo,ushort expectedTray=0)
+        bool LocalPair(HomeSite site,ushort fitting,out FounderCargo cargo)
+        {
+            cargo=default;
+            if(!TendingBeds || Home.Here!=site || World!=Ochre || Fauna==null ||
+                !Fauna.Colonies.LocalFounders(site,fitting,out var source)) return false;
+            cargo=new FounderCargo {town=source.town,bed=source.founders,site=site.Id,fitting=fitting};
+            return true;
+        }
+
+        void TendFounders(HomeSite site,FounderCargo cargo,ushort expectedTray=0,bool local=false)
         {
             if(Crew is {Active:true,IsHost:false} || Crew?.Visiting==true || Crew?.Returning==true || Home.Here!=site || !Keeping)
             {
@@ -288,36 +298,57 @@ namespace Heliopause
             {
                 // Input precedes Home.Tick. Commit after this frame's weather,
                 // power and air, and never redirect a release to another pan.
-                var preview=InspectFounders(site,cargo,out var tray);
-                if(preview.Issue!=null) CrewNotice(preview.Issue);
-                else waking=(site,cargo,tray,Time.frameCount);
+                ushort tray;
+                var preview=local?InspectSand(site,cargo,out tray):InspectFounders(site,cargo,out tray);
+                if(!preview.CanSettle()) CrewNotice(preview.Issue);
+                else waking=(site,cargo,tray,Time.frameCount,local);
                 return;
             }
-            if(ChangeSleep(site,ref cargo,expectedTray) is string issue) { CrewNotice(issue); return; }
+            if(ChangeSleep(site,ref cargo,expectedTray,local) is string issue) { CrewNotice(issue); return; }
             Crew?.Get<CrewTrays>()?.PublishCase(cargo);
             Manifest.Persist(this);
             CrewNotice(cargo.Awake?"Cellarers awake":"Cellarers back in cold sleep");
         }
 
-        internal string ChangeSleep(HomeSite site,ref FounderCargo cargo,ushort expectedTray=0)
+        internal string ChangeSleep(HomeSite site,ref FounderCargo cargo,ushort expectedTray=0,bool local=false)
         {
-            if(Crew is {Active:true,IsHost:false} || !cargo.Valid || site.Id!=cargo.site ||
-                !FounderCases.TryGetValue(cargo.bed.id,out var current) ||
-                current.site!=site.Id || current.fitting!=cargo.fitting || current.tray!=cargo.tray)
-                return "Check the Cellarer case";
-            cargo=current;
+            if(Crew is {Active:true,IsHost:false} || site.Id!=cargo.site) return "Check the Cellarer case";
+            var net=Crew?.Get<CrewTrays>();
+            if(local)
+            {
+                if(!LocalPair(site,cargo.fitting,out var nearby) || nearby.bed.id!=cargo.bed.id ||
+                    nearby.town!=cargo.town || FounderCases.ContainsKey(cargo.bed.id) || net?.Busy(cargo.town)==true)
+                    return "Check the nearby Cellarer tray";
+                cargo=nearby;
+            }
+            else
+            {
+                if(!cargo.Valid || !FounderCases.TryGetValue(cargo.bed.id,out var current) ||
+                    current.site!=site.Id || current.fitting!=cargo.fitting || current.tray!=cargo.tray)
+                    return "Check the Cellarer case";
+                cargo=current;
+            }
             if(!cargo.Awake)
             {
-                var reading=InspectFounders(site,cargo,out var tray);
-                if(reading.Issue!=null) return reading.Issue;
+                ushort tray;
+                var reading=local?InspectSand(site,cargo,out tray):InspectFounders(site,cargo,out tray);
+                if(!reading.CanSettle()) return reading.Issue;
                 if(expectedTray!=0 && expectedTray!=tray) return "Check the adjoining sand bed";
                 cargo.tray=tray;
+                if(local)
+                {
+                    // The starter goes with the pair. Leave the folded tray at the mouth.
+                    var source=Trays[cargo.town];
+                    source.count--;
+                    source.founders=default;
+                    Trays[cargo.town]=source;
+                    net?.Publish(source);
+                }
             }
             else cargo.tray=0;
             cargo.bed.sealedBed=!cargo.Awake;
             cargo.released=cargo.Awake?BinarySystem.Time:null;
-            cargo.attended=false;
-            cargo.state=Condition.Fine;
+            cargo.visit=default;
             FounderCases[cargo.bed.id]=cargo;
             return null;
         }
@@ -330,7 +361,7 @@ namespace Heliopause
             if(waking is {} request)
             {
                 waking=null;
-                if(request.frame==Time.frameCount && dt>0) TendFounders(request.site,request.cargo,request.tray);
+                if(request.frame==Time.frameCount && dt>0) TendFounders(request.site,request.cargo,request.tray,request.local);
             }
             if(Paused || !(dt>0)) return;
             awakeCases.Clear();
@@ -360,7 +391,7 @@ namespace Heliopause
                         CrewNotice("Cellarbread overheated    Cool the tray and supply fresh skins",6);
                     }
                     var reading=InspectFounders(here,cargo,out _);
-                    bool growing=reading.Pair==Condition.Fine && reading.Issue==null;
+                    bool growing=reading.Suitable;
                     if(growing && cargo.feedSeconds==0)
                     {
                         growing=Home.Ledger.FeedStarter(here,ref cargo);
@@ -368,12 +399,9 @@ namespace Heliopause
                     }
                     if(growing && cargo.youngFeedSeconds==0)
                         Home.Ledger.FeedYoung(here,ref cargo);
-                    if(!cargo.attended || reading.Pair!=cargo.state || cargo.growing && !growing)
-                    {
-                        if(reading.Issue!=null)
-                            CrewNotice(PairName(cargo)+"    "+reading.Issue+(!cargo.attended?"    5 min to repair":"    Ctrl+E for cold sleep"),6);
-                        else if(cargo.exposure>0) CrewNotice("Cellarers recovering");
-                    }
+                    if((!cargo.attended || reading.Pair!=cargo.state || cargo.growing && !growing) &&
+                        reading.Warning(PairName(cargo),"Ctrl+E for cold sleep",!cargo.attended,cargo.exposure) is string warning)
+                        CrewNotice(warning,6);
                     cargo.growing=growing;
                     cargo.state=reading.Pair;
                     cargo.sample=.5;
@@ -383,17 +411,9 @@ namespace Heliopause
                 if(!prior.Bread && cargo.Bread) CrewNotice("Cellarbread ready    Shift+E at the sand bed");
                 if(!prior.Grown && cargo.Grown) CrewNotice("The young Cellarer has grown up",7);
                 if(!prior.Hatched && cargo.Hatched) CrewNotice("One young Cellarer is sheltering below the sand",7);
-                if(cargo.exposure>=FounderCargo.Limit)
-                {
-                    FounderCases.Remove(id);
-                    CrewNotice("Cellarers died of exposure",7);
-                }
-                else
-                {
-                    FounderCases[id]=cargo;
-                    if(prior.exposure<7200 && cargo.exposure>=7200) CrewNotice("Cellarers critical    Ctrl+E for cold sleep",7);
-                    if(prior.exposure>0 && cargo.exposure==0) CrewNotice("Cellarers recovered");
-                }
+                KeeperVisit.Notify(this,"Cellarers","Ctrl+E for cold sleep",prior.exposure,cargo.exposure);
+                if(cargo.exposure>=FounderCargo.Limit) FounderCases.Remove(id);
+                else FounderCases[id]=cargo;
                 bool feedChanged=prior.Hatched!=cargo.Hatched || prior.Grown!=cargo.Grown || prior.Bread!=cargo.Bread ||
                      (prior.youngFeedSeconds>0)!=(cargo.youngFeedSeconds>0) ||
                     (int)Math.Ceiling(prior.feedSeconds/60)!=(int)Math.Ceiling(cargo.feedSeconds/60);
@@ -406,6 +426,8 @@ namespace Heliopause
         string FounderPrompt(HomeSite site,ushort fitting)
         {
             string move=FounderAction(site,fitting,out var cargo);
+            if(FoundersAt(site.Id,fitting)==null && LocalPair(site,fitting,out _))
+                return "Ctrl+E   Settle nearby Cellarers awake    "+(move==null?"":move+"    ");
             if(move==null) return "";
             if(!cargo.Awake && TendingBeds) move=cargo.Meter+"    "+move;
             if(cargo.fitting!=0)
@@ -413,13 +435,7 @@ namespace Heliopause
                 var reading=InspectFounders(site,cargo,out _);
                 bool host=Crew is not {Active:true,IsHost:false} && Crew?.Visiting!=true;
                 if(!cargo.Awake) return (cargo.Hatched?"Sealed family    ":"Sealed pair    ")+(reading.Issue ?? (host?"Ctrl+E   Wake Cellarers":"Ready to wake"))+"    "+move+"    ";
-                string status=reading.Pair switch {
-                    Condition.Fine=>cargo.exposure>0?"Recovering":"Settled",
-                    Condition.Suffers=>cargo.exposure>=7200?"Critical":"Suffering",
-                    _=>"Sheltering"
-                };
-                if(cargo.exposure>0 || reading.Pair==Condition.Suffers)
-                    status+=$"   {Math.Ceiling((FounderCargo.Limit-cargo.exposure)/60)} min left";
+                string status=reading.Status(cargo.exposure);
                 int minutes=(int)Math.Ceiling(cargo.feedSeconds/60);
                 string garden=reading.Issue!=null?"Starter paused    "+reading.Issue:
                     minutes>0?$"Starter fed    {minutes/60} h {minutes%60:00} min left":"Starter ready";
@@ -438,8 +454,10 @@ namespace Heliopause
 
         bool TendSand(HomeSite site,HomeFitting sand)
         {
-            if(!Hands.Held(Act.Crouch) || FoundersAt(site.Id,sand.Id) is not string id) return false;
-            TendFounders(site,FounderCases[id]);
+            if(!Hands.Held(Act.Crouch)) return false;
+            if(FoundersAt(site.Id,sand.Id) is string id) TendFounders(site,FounderCases[id]);
+            else if(LocalPair(site,sand.Id,out var cargo)) TendFounders(site,cargo,local:true);
+            else return false;
             return true;
         }
 

@@ -133,16 +133,18 @@ namespace Heliopause
 
     public sealed partial class FaunaField
     {
-        void Digest(ref Animal a,float chewed)
+        void Digest(ref Animal a,float chewed,float dt)
         {
             ref readonly var p=ref a.pose;
             if(chewed>0) a.forageGrams+=DungPat.Eaten(p.Species,chewed);
+            if(a.dungWait>0 && (a.dungWait-=dt)>0) return;
             if(p.Rest<.95f || p.Speed>.05f || p.Act!=FaunaAct.Lie || a.forageGrams<8*DungPat.Grams) return;
-            int units=DungPat.Portion(a.forageGrams);
-            a.forageGrams%=8*DungPat.Grams;
+            a.dungWait=5;
             var bed=new Place(0,p.East-p.Direction.x*p.Scale*.7,p.North-p.Direction.y*p.Scale*.7,0);
             if(!TryFloor(bed.East,bed.North,out float y) || Depth(bed.East,bed.North,y)>=0) return;
-            game.LeaveDung(new DungPat{east=bed.East,north=bed.North,units=units});
+            int units=DungPat.Portion(a.forageGrams);
+            if(game.LeaveDung(new DungPat{east=bed.East,north=bed.North,units=units}))
+                a.forageGrams-=units*8*DungPat.Grams;
         }
 
         internal bool WildTuft((int,int,int) site,out float size)

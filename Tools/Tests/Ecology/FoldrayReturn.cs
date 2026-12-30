@@ -35,6 +35,17 @@ namespace Heliopause
             f.Advance(this,patch,now,f.distance,true);
             Check(f.paid && f.sugar==0 && f.pearls==0,"credit before return or no debit");
             Check(LifeLedger.Load(Convert.ToBase64String(new byte[]{1,0,0,0,0})) && LifeLedger.Foldrays==null,"old save");
+            // Version 4, returning with pollen, two helpers and a growing young.
+            const string previous="BAAAAAAAAAAACQAAAJABAAACAAAAAAAAAAAAQEAAAAAAAAAyQAAAAAAAgFVAAAAAAAAAEEAAAAAAAAAQQAAAAAAAAAAAAAAAAAAAEEAAAIA+DAAAAA8AAAAHAAAAAQAAAAAAAAAAewAAAAAAAAA1AwAAAgAAAAIAAADIAAAACQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=";
+            Check(!LifeLedger.Load(previous[..^4]) && LifeLedger.Foldrays==null,"truncated v4 case");
+            Check(LifeLedger.Load(previous),"v4 save");
+            string migrated=LifeLedger.Save();
+            Check(LifeLedger.Load(migrated) && LifeLedger.Foldrays is {paid:true,age:4,distance:4,pearls:9,youngMg:400},"v4 flight");
+            var brood=LifeLedger.Foldrays;
+            brood.Night();
+            Check(brood.upkeep==268,"v4 helpers");
+            brood.Work(3600,false,0);
+            Check(brood.pearls==9 && brood.opened>0,"v4 second cup");
             LifeLedger.Foldrays=f;
             string saved=LifeLedger.Save();
             RestoreDamage(CaptureDamage());

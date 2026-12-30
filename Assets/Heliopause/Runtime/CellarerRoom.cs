@@ -18,6 +18,8 @@ namespace Heliopause
         }
 
         internal const double Ceiling=28;
+        internal static readonly KeeperBand Heat=new(22,Ceiling,5);
+        static readonly KeeperBand pressure=new(60,105,5),oxygen=new(6,22,2);
 
         internal static HomeAir.Gas Air(HomeSite site,ushort mouth,ushort tray) =>
             site.Cells.TryGetValue(mouth,out var room) && site.Cells.TryGetValue(tray,out var other) &&
@@ -51,36 +53,19 @@ namespace Heliopause
                 return (Condition.Unsupported,Fault.Space);
 
             // A seal warning must never hide a dangerous reading.
-            var state=Condition.Fine;
+            KeeperReading reading=default;
             var cause=Fault.None;
-            string problem=null;
-            void Band(Fault fault,string name,double value,double low,double high,double margin)
-            {
-                if(value>=low && value<=high) return;
-                var severity=!double.IsFinite(value)?Condition.Unsupported:value>=low-margin && value<=high+margin?Condition.Copes:Condition.Suffers;
-                if(severity<=state) return;
-                state=severity;
-                cause=fault;
-                if(fault==Fault.Temperature)
-                {
-                    problem=TemperatureIssue(name,value,low,high,celsius);
-                    return;
-                }
-                string actual=double.IsFinite(value)?$"{value:0.##} kPa":"unknown";
-                problem=$"{name} {actual}, needs {low} to {high} kPa";
-            }
-
-            Band(Fault.Pressure,"Pressure",gas.Pressure,60,105,5);
+            if(pressure.Check(ref reading,"Pressure",gas.Pressure,unit:" kPa")) cause=Fault.Pressure;
             // Filtered reserve is a percentage of sea-level oxygen, independent of room pressure.
-            Band(Fault.Oxygen,"Oxygen",gas.Oxygen*OutsideAir.SeaLevel/100,6,22,2);
-            Band(Fault.Temperature,"Room",gas.Celsius,22,Ceiling,5);
-            issue=problem;
-            if(state==Condition.Fine && (gas.Exposed || gas.Venting || gas.ThroughDoor))
+            if(oxygen.Check(ref reading,"Oxygen",gas.Oxygen*OutsideAir.SeaLevel/100,unit:" kPa")) cause=Fault.Oxygen;
+            if(Heat.Check(ref reading,"Room",gas.Celsius,celsius)) cause=Fault.Temperature;
+            issue=reading.Issue;
+            if(reading.Suitable && (gas.Exposed || gas.Venting || gas.ThroughDoor))
             {
                 issue="Close the path to outside";
                 return (Condition.Copes,Fault.Seal);
             }
-            return (state,cause);
+            return (reading.Pair,cause);
         }
     }
 }

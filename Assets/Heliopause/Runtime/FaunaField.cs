@@ -126,7 +126,7 @@ namespace Heliopause
             public Herd.Member member;
             public Hunter hunt;
             public Forage forage;
-            public float forageGrams;
+            public float forageGrams,dungWait;
             public LowmaneDung dung;
             public Trail trail;
             public Feet feet;
@@ -592,7 +592,7 @@ namespace Heliopause
                 if(feeding) chewed=a.forage.Bite(a.forage.Drawn && p.Gaze.Bow<.7f?0:dt,out seeds);
                 else if(a.crop && a.mind.act==FaunaAct.Graze) chewed=dt;
             }
-            if(world==0) Digest(ref a,chewed);
+            if(world==0) Digest(ref a,chewed,dt);
             else if(p.Species==FaunaKinds.Lowmane && feeding && chewed>0)
                 a.dung.Eat(chewed,seeds);
             if(!feeding && (p.Feeding || !a.food && a.mind.act!=FaunaAct.Graze)) a.forage.Reject();
@@ -708,6 +708,7 @@ namespace Heliopause
             Unstage();
             ClearColonies();
             ClearKites();
+            leafturners?.Clear();
             LeaveRays();
             LeavePocketbills();
             wings?.Dispose(); tubes?.Dispose();
@@ -814,6 +815,7 @@ namespace Heliopause
                 models.Look(game.eyes);
                 Hearths?.DrawThatchcurls(models,game.EcologyTime);
                 DrawStitchcases(camera);
+                if(world==0 && flora) DrawLeafturners(camera);
             }
             var pulse=new FaunaBeat(LifeClock.Now,dt);
             for(int i=0;i<Count;i++) animals[i].pose.Dependents=0;

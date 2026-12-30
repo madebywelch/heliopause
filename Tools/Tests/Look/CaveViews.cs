@@ -139,15 +139,36 @@ namespace Heliopause
             var tube=LavaTubes.Of(0,-32284,32732).tube;
             var flora=game.weather.GetComponent<FloraField>();
             bool measure=Wanted("cave-willow-cost");
-            if(measure) flora.ShowDrifts=false;
+            flora.ShowDrifts=false;
             yield return CaveArrive(tube,false);
-            flora.ShowDrifts=true;
             double x=tube.x+tube.hole.x,z=tube.z+tube.hole.z;
-            var watch=Stopwatch.StartNew();
-            if(!flora.WillowDrift(x,z,out var bed,out float radius))
-                throw new InvalidOperationException($"No willow drift at {x},{z}");
-            watch.Stop();
-            if(measure) Debug.Log(FormattableString.Invariant($"LOOK willow first query and mesh {watch.Elapsed.TotalMilliseconds:F3} ms"));
+            double3 bed;
+            float radius;
+            int frames=0,slowest=0;
+            double peak=0,total=0;
+            var watch=new Stopwatch();
+            while(true)
+            {
+                watch.Restart();
+                bool ready=flora.WillowDrift(x,z,out bed,out radius);
+                watch.Stop();
+                double ms=watch.Elapsed.TotalMilliseconds;
+                total+=ms;
+                frames++;
+                if(ms>peak) (peak,slowest)=(ms,frames);
+                if(ready) break;
+                if(frames>=120) throw new InvalidOperationException($"No willow drift at {x},{z} after {frames} frames");
+                CaveTick();
+                yield return Frames(1);
+            }
+            flora.ShowDrifts=true;
+            if(measure)
+            {
+                Debug.Log(FormattableString.Invariant($"LOOK willow first query and mesh peak {peak:F3} ms frame {slowest}/{frames}, total {total:F3} ms"));
+                // The original cave-willow picture, before spreading the work.
+                if(math.distance(bed,new double3(-32272.136,105.477,32749.420))>.002 || Math.Abs(radius-1.23f)>.005f)
+                    throw new InvalidOperationException($"Willow drift moved to {bed}, radius {radius}");
+            }
             var way=math.normalize(new double2(x,z)-bed.xz);
             var from=bed-new double3(way.x,0,way.y)*1.48;
             from.y=GroundLedger.Floor(from.x,(float)bed.y+1.3f,from.z,(float)bed.y+4)+.79;

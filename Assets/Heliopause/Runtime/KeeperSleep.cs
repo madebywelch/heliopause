@@ -72,7 +72,7 @@ namespace Heliopause
         public bool awake;
         public double bedEast,bedNorth,exposure;
         public float heading;
-        internal const int Limit=4*3600;
+        internal const int Limit=KeeperVisit.Limit;
         internal readonly bool Valid => key!=0 && claim.Matches(Id(0),Id(1)) && tips>=0 && Place.Valid(0,east,north,12) &&
             exposure is >=0 and <=Limit && float.IsFinite(heading) && Place.Valid(0,bedEast,bedNorth,12);
         internal readonly bool From(uint terrain,uint bank) => key!=0 && seed==terrain && key==bank;
@@ -123,8 +123,7 @@ namespace Heliopause
         internal static bool HasSedge(FloraHistory history,int peer) => Carrying(history,peer);
         internal bool CarryingPair(int peer) => Sleepers.key!=0 && !Sleepers.awake && Keeper==peer;
         internal bool PairInHand => CarryingPair(Gardener);
-        bool CaseBusy(int peer) => pairs.CaseBusy(peer) ||
-            peer==0 && LifeLedger.Foldrays is {Cased:true};
+        bool CaseBusy(int peer) => pairs.CaseBusy(peer);
     }
 
     public sealed partial class FaunaField
@@ -149,74 +148,10 @@ namespace Heliopause
         Vector3 stopped;
         int lastHold=-1;
 
-        int rayReturn=-1;
-        bool cradle;
-
-        bool AtCradle(Ray ray,out string hint)
-        {
-            hint=null;
-            if(LifeLedger.Foldrays is not {Gathering:true} family || !twoRations ||
-                BinarySystem.Time>=surveyRays || !FoldrayFamily.Here || !MeadowPair.Arrived ||
-                game.Crew is {Active:true,IsHost:false} || !flora || flora.Sleepers.key!=0 ||
-                flora.CarriedSedge(0,out _) || !game.Outside || !game.Keeping) return false;
-            var (_,e,n)=FoldrayFamily.Bank;
-            var lip=inverse*Relative(e,n,IntactHeight(e,n)+FoldrayNest.Lip.y);
-            float along=Vector3.Dot(lip-ray.origin,ray.direction);
-            if((game.transform.position-lip).sqrMagnitude>1.5f*1.5f || along<=0 ||
-                (ray.GetPoint(along)-lip).sqrMagnitude>.12f*.12f ||
-                Physics.Linecast(ray.origin,lip,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore)) return false;
-            hint=family.Visits<2?$"Hold E   Keep the cradle still for returning Foldrays     {family.Visits}/2 feeds":
-                family.Flying?"Foldrays     Wait for the last return":"Hold E   Put six Foldrays into cold sleep";
-            return true;
-        }
-
-        bool HoldCradle(bool held,float dt,Ray ray,Vector3 feet)
-        {
-            if(!held || dt<=0 || game.Feet.Momentum.sqrMagnitude>.0025f || !AtCradle(ray,out _))
-            {
-                if(!cradle) return false;
-                cradle=false;
-                SleepProgress=0;
-                return true;
-            }
-            var family=LifeLedger.Foldrays;
-            if(!cradle)
-            {
-                stopped=feet;
-                cradle=true;
-                SleepProgress=0;
-                return true;
-            }
-            if(family.Visits<2)
-            {
-                if(rayReturn==Time.frameCount && family.Feed())
-                {
-                    rayReturn=-1;
-                    game.Crew?.Get<CrewFoldray>()?.Share();
-                }
-                return true;
-            }
-            if(family.Flying) { SleepProgress=0; return true; }
-            SleepProgress+=Mathf.Min(.1f,dt)*.5f;
-            if(SleepProgress<1) return true;
-            // Reserve a full wild night for both groups.
-            if(family.Seal())
-            {
-                game.Crew?.Get<CrewFoldray>()?.Share();
-                game.CrewNotice($"Six Foldrays in cold sleep     {family.HandCase.pearls} pearls");
-                released=false;
-            }
-            cradle=false;
-            SleepProgress=0;
-            return true;
-        }
-
         internal bool AimPair(Ray ray,out string hint)
         {
             hint=null;
             if(world!=0 || !flora || flora.InHand(out _) || flora.CarriedSedge(0,out _)) return false;
-            if(LifeLedger.Foldrays is {Cased:true}) return false;
-            if(AtCradle(ray,out hint)) return true;
             if(flora.Sleepers.key!=0)
                 return AimKept(ray,game.transform.position,game.Crew?.Active==true?game.Crew.LocalPeer:0,out _,out hint);
             for(int i=0;i<banks;i++)
@@ -266,14 +201,13 @@ namespace Heliopause
         internal bool ReadyPair(uint key,Ray ray,Vector3 feet,int peer,out int bank)
         {
             bank=-1;
-            if(World!=0 || world!=0 || !flora || LifeLedger.Foldrays is {Cased:true} ||
+            if(World!=0 || world!=0 || !flora ||
                 flora.CarriedSedge(0,out _) || flora.CarriedSedge(peer,out _)) return false;
             if(flora.Sleepers.key!=0)
             {
-                if(key!=0 && key!=flora.Sleepers.key || !AimKept(ray,feet,peer,out var bed,out _) || bed.key==0) return false;
+                if(key!=0 && key!=flora.Sleepers.key || !AimKept(ray,feet,peer,out var bed,out _,key!=0) || bed.key==0) return false;
                 if(key==0) destination=bed;
-                if(destination.awake!=bed.awake || destination.key!=bed.key ||
-                    DistanceSq(destination.bedEast-bed.bedEast,destination.bedNorth-bed.bedNorth)>.01f) return false;
+                if(destination.awake!=bed.awake || destination.key!=bed.key) return false;
                 bank=Kept;
                 return true;
             }
@@ -312,16 +246,15 @@ namespace Heliopause
             // Losing focus between the claim and the transport prompt is
             // not a release. Require a fresh press before putting either pair to sleep.
             if(!released && !held && !game.Hands.Held(Act.Use) && !game.Hands.Held(Act.Click)) released=true;
-            if(!released || !held && !cradle && holding==0) return;
+            if(!released || !held && holding==0) return;
             bool guest=crew?.Active==true && !crew.IsHost;
             var eye=game.eyes.transform;
             var ray=new Ray(eye.position,eye.forward);
             var feet=game.transform.position;
             int frame=Time.frameCount;
-            if((cradle || holding!=0) && (lastHold!=frame-1 || (feet-stopped).sqrMagnitude>.0001f))
+            if(holding!=0 && (lastHold!=frame-1 || (feet-stopped).sqrMagnitude>.0001f))
                 held=false;
             lastHold=frame;
-            if(holding==0 && HoldCradle(held,dt,ray,feet)) return;
             if(!held || dt<=0 || game.Feet.Momentum.sqrMagnitude>.0025f ||
                 !ReachPair(holding,ray,feet,guest?crew.LocalPeer:0,out var reach) ||
                 holding!=0 && !heldPair.Same(reach))
@@ -390,8 +323,7 @@ namespace Heliopause
             {
                 destination.exposure=flora.Sleepers.exposure;
                 flora.SetSleepers(destination,peer);
-                attended=destination.awake;
-                grace=0;
+                visit=new KeeperVisit {present=destination.awake};
                 game.Crew?.Get<CrewSleep>()?.Report();
                 return;
             }
@@ -400,6 +332,7 @@ namespace Heliopause
             var pair=new SleepingPair{seed=seed,key=nest.key,east=nest.east,north=nest.north,
                 tips=nest.Reserve(LifeClock.Now,missed)};
             pair.Claim(nest,game.Crew,peer);
+            visit=default;
             flora.SetSleepers(pair,peer);
             pairPoses[2*bank]=pairPoses[2*bank+1]=default;
             game.Crew?.Get<CrewSleep>()?.Report();
@@ -516,8 +449,8 @@ namespace Heliopause
                 east=r.ReadDouble();
                 north=r.ReadDouble();
                 if(wake>1 || !Place.Valid(0,east,north,12) || field.Keeper!=peer ||
-                    !next.From(Seed(0),key) || next.awake==(wake==1) ||
-                    next.awake && (east!=next.bedEast || north!=next.bedNorth)) return false;
+                    !next.From(Seed(0),key) || !next.awake && wake==0 ||
+                    wake==0 && (east!=next.bedEast || north!=next.bedNorth)) return false;
                 next.awake=wake==1;
                 next.bedEast=east;
                 next.bedNorth=north;
@@ -551,7 +484,7 @@ namespace Heliopause
 
         bool ReadyServer(int peer,Ray ray,Vector3 feet,bool start)
         {
-            if(LifeLedger.Foldrays is {Cased:true} || FloraField.HasSedge(crew.Flora,0) ||
+            if(FloraField.HasSedge(crew.Flora,0) ||
                 FloraField.HasSedge(crew.Flora,peer)) return false;
             if(nest.key!=0)
             {
@@ -562,7 +495,7 @@ namespace Heliopause
                 Vector3 PointAt(in FaunaContact p) => new((float)(p.East-east),p.Position.y,(float)(p.North-north));
                 return FaunaField.AtLip(ray,feet,a,b,PointAt(a),PointAt(b),Quaternion.identity,false,nest.brood,out bool ready) && ready;
             }
-            if(field.Keeper!=peer || !field.Sleepers.From(next.seed,next.key) || field.Sleepers.awake==next.awake ||
+            if(field.Keeper!=peer || !field.Sleepers.From(next.seed,next.key) || !field.Sleepers.awake && !next.awake ||
                 !TryLand(0,east,north,out float deck,out var normal)) return false;
             float y=deck+LandingGear.Feet[0].y;
             var lip=Vector3.up*(y+(next.awake?0:.05f));
@@ -570,6 +503,13 @@ namespace Heliopause
             float radius=next.awake?.1f:.32f;
             if(along<=0 || (feet-lip).sqrMagnitude>2.25f || (ray.GetPoint(along)-lip).sqrMagnitude>radius*radius) return false;
             if(!next.awake) return true;
+            if(field.Sleepers.awake)
+            {
+                var pair=field.Sleepers;
+                if(!TryGround(pair.bedEast,pair.bedNorth,out float ground)) return false;
+                var from=new Vector3((float)(pair.bedEast-east),ground+.05f,(float)ImpactField.Wrap(0,pair.bedNorth-north));
+                if((feet-from).sqrMagnitude>2.25f) return false;
+            }
             if(along>2.45f || normal.y<.88f || y+OpenOcean.Draft<Waterline(east,north)+.1f ||
                 OverlapsRock(east,north,.2f)) return false;
             if(start) next.heading=Mathf.Atan2(-ray.direction.x,-ray.direction.z);
@@ -578,7 +518,8 @@ namespace Heliopause
 
         // Only the keeper can sample the loaded shelter. The listener counts
         // time between consecutive readings while that walker is at the bed.
-        float due,lastReading=float.NegativeInfinity,grace;
+        float due,lastReading=float.NegativeInfinity;
+        KeeperVisit visit;
 
         internal void Climate(uint key,bool suffers,bool fine)
         {
@@ -602,9 +543,9 @@ namespace Heliopause
                 return Verdict.Ignored;
             float dt=Time.time-lastReading;
             lastReading=Time.time;
-            if(dt>2) { grace=300; return Verdict.Applied; }
-            grace=Mathf.Max(0,grace-dt);
-            FaunaField.Exposure(ref pair,dt,climate==Action.Suffering && grace==0,climate==Action.Good);
+            if(dt>2) { visit=default; return Verdict.Applied; }
+            visit.Attend(ref pair.exposure,dt,climate==Action.Suffering?CellarerRoom.Condition.Suffers:
+                climate==Action.Good?CellarerRoom.Condition.Fine:CellarerRoom.Condition.Copes);
             if(pair.exposure==field.Sleepers.exposure) return Verdict.Applied;
             field.SetSleepers(pair,peer);
             if(pair.exposure>=SleepingPair.Limit) ReportLoss(pair);
@@ -671,7 +612,7 @@ namespace Heliopause
                     }
                     else next.exposure=field.Sleepers.exposure;
                     lastReading=Time.time;
-                    grace=nest.key!=0?300:0;
+                    visit=new KeeperVisit {present=nest.key==0 && next.awake};
                     field.SetSleepers(next,keeper);
                     Report();
                 }

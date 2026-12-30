@@ -257,18 +257,6 @@ namespace Heliopause
                 deckPower.Deliver(this,game.Power.Give(deckPower.DemandKWh),plants);
                 return;
             }
-            if(LifeLedger.Foldrays is {Cased:true} family && Attending(0,out int aboard))
-            {
-                double before=family.ReserveWh,hours=seconds/3600;
-                double demand=FoldrayFamily.HoldW*hours;
-                double supply=aboard==0?1000*game.Power.Give(System.Math.Min(KeeperCase.LeadW*hours,
-                    demand+FoldrayFamily.CapacityWh-before)/1000):0;
-                family.Power(supply-demand);
-                if(before>0 && family.ReserveWh<=0) game.CrewNotice("Foldray case sealed     Board ship to recharge");
-                else if(before>10 && family.ReserveWh<=10) game.CrewNotice("Foldray case     One hour of power left");
-                if(System.Math.Ceiling(before)!=System.Math.Ceiling(family.ReserveWh) || before==0 && family.ReserveWh>0)
-                    game.Crew?.Get<CrewFoldray>()?.Share();
-            }
             guestDecks.Clear();
             portable.Begin(seconds);
             deckPower.Begin(seconds);
@@ -323,8 +311,7 @@ namespace Heliopause
         readonly Dictionary<int,Change> parked=new();
         readonly Dictionary<int,HeldTools.SedgeModel> caseModels=new();
 
-        internal bool HasCases => game.FounderCases.Count!=0 || parked.Count!=0 || hands.Count!=0 ||
-            Sleepers.key!=0 || LifeLedger.Foldrays is {Cased:true};
+        internal bool HasCases => game.FounderCases.Count!=0 || parked.Count!=0 || hands.Count!=0 || Sleepers.key!=0;
         internal Dictionary<int,Change>.ValueCollection ParkedCases => parked.Values;
         internal Dictionary<int,(int,int,int)>.KeyCollection CaseCarriers => hands.Keys;
 

@@ -59,6 +59,8 @@ namespace Heliopause
             bed.MouthLight=daylight+HomeField.Bounce(room,lamps);
         }
 
+        static readonly KeeperBand sandWater=new(.1,.25,.15);
+
         // A bad tray stops founding. It never adds to the pair's exposure.
         internal static (Condition Pair,string Starter,string Issue) Check(HomeSite site,ushort mouth,ushort tray,in Readings bed,bool celsius=true)
         {
@@ -69,21 +71,13 @@ namespace Heliopause
                 Band("Starter",bed.StarterC,25,30,celsius) ??
                 Band("Starter moisture",bed.StarterWater,.5,.65);
 
-            var pair=room.State;
-            void Physical(string name,double? value,double low,double high,double margin,bool? temperature=null)
-            {
-                string miss=Band(name,value,low,high,temperature);
-                if(miss==null) return;
-                var state=value is not double v || !double.IsFinite(v)?Condition.Unsupported:
-                    v>=low-margin && v<=high+margin?Condition.Copes:Condition.Suffers;
-                if(state==Condition.Suffers && pair<state) issue=miss;
-                issue??=miss;
-                if(state>pair) pair=state;
-            }
-            Physical("Sand",bed.SandC,22,28,5,celsius);
-            Physical("Sand moisture",bed.SandWater,.1,.25,.15);
-            Physical("Tray sand",bed.TraySandC,22,28,5,celsius);
-            Physical("Tray sand moisture",bed.TraySandWater,.1,.25,.15);
+            var reading=new KeeperReading(room.State,issue);
+            CellarerRoom.Heat.Check(ref reading,"Sand",bed.SandC,celsius);
+            sandWater.Check(ref reading,"Sand moisture",bed.SandWater);
+            CellarerRoom.Heat.Check(ref reading,"Tray sand",bed.TraySandC,celsius);
+            sandWater.Check(ref reading,"Tray sand moisture",bed.TraySandWater);
+            var pair=reading.Pair;
+            issue=reading.Issue;
             issue??=bed.Drained==true?null:"Needs drained sand";
             string needs=bed.Day is not bool day?"Mouth light needs a day or night reading":
                 Band("Mouth light",bed.MouthLight,day?.05:0,day?.30:.05);
@@ -117,7 +111,7 @@ namespace Heliopause
                 if(other.Kind!=HomeKind.SandBed || other.Id==bed.Id || !HomeShape.Host(other,out var tray)) continue;
                 if(!CellarerRoom.Joined(site,mouth,tray)) continue;
                 var readings=Measure(site,bed,other);
-                return title+(Read(site,mouth,tray,readings,sky,celsius).Issue ?? "Needs a sealed founder case");
+                return title+(Read(site,mouth,tray,readings,sky,celsius).Issue ?? "Ready for Cellarers");
             }
             return title+CellarerRoom.Space;
         }

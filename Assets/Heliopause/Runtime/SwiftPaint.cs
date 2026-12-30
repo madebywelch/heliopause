@@ -8,8 +8,8 @@ namespace Heliopause
     static class SwiftPaint
     {
         const string Hull="Swift hull  /  Gear  /  Enamel";
-        // From the stern to the bow, and the height of the axis over her floor, as in bake.py.
-        const float Length=9, Axis=.75f;
+        // How far the picture reaches aft and in all, and the height of the axis over her floor, as in bake.py.
+        const float Aft=5, Length=9.5f, Axis=.75f;
 
         internal static void Apply(KestrelModel level)
         {
@@ -25,7 +25,7 @@ namespace Heliopause
             if(level.Finish(Hull) is not Material hull) return;
             hull.SetTexture("_BaseMap",Load("SwiftPaint"));
             hull.SetTexture("_MakeMap",Load("SwiftPaintMake"));
-            hull.SetVector("_BaseMap_ST",new(1/Length,1,.5f,Axis));
+            hull.SetVector("_BaseMap_ST",new(1/Length,1,Aft/Length,Axis));
             hull.SetFloat("_Veneer",2);
             hull.SetColor("_BaseColor",Color.white);
             hull.SetColor("_Tint",Color.white);

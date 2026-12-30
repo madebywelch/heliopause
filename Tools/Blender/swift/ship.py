@@ -67,7 +67,7 @@ TRAY = dict(x=.90, y=(-1.66, 1.36), deep=.16)                        # shallow b
 BELL = dict(y=-4.47, z=2.02, r=.445, long=.92)
 # The cowl grows out of the shoulder of the stern and ends beyond the lip of the bell, so the drive sits in a pocket.
 # Half width, height above and below the axis: of its outer face at the rim, of the pocket at the rim and at its floor.
-COWL = dict(root=(-4.385, .085), end=.585, outer=(.80, .765, .745), mouth=(.725, .69, .67), floor=(.80, .765, .745), line=1.861)
+COWL = dict(root=(-4.385, .085), end=.585, outer=(.80, .765, .745), mouth=(.725, .69, .67), floor=(.80, .765, .745))
 SOCKET = dict(y=-1.50, z=1.25)
 EYE = dict(y=3.13)
 

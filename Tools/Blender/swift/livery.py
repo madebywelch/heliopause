@@ -1,9 +1,11 @@
 """The paint of her hull as the drawing has it. It knows where her joints, her dent, the mended patch and the replaced plate are.
 bake.py turns it into SwiftPaint.jpg and SwiftPaintMake.jpg, which the game's hull shader wraps round her."""
+from math import cos, pi, radians, sin
 import bpy
 
 CREAM, TEAL = "d6cdb9", "174850"
 HOOPS, LONGS = (3.06, 1.13, -1.13, -2.42, -3.80, -4.24), (.60, 2.30)      # plate borders: across her at y, along her at an angle from the top
+COWL = dict(hoops=(-4.72,), longs=(0, 1.25, pi), heat=(-4.60, -4.98), z=2.02)      # the frame round the drive: its borders run between its four ribs
 NEWPLATE = dict(y=(-3.80, -2.42), a=(.60, 1.32))                   # starboard, behind the open door
 MEND = dict(at=(1.835, 1.25, 1.82), r=(.25, .165))
 
@@ -61,8 +63,8 @@ def ell(n, sep, at, r, wob, x=1):
     return n.math("MULTIPLY", n.ramp(d, 1.12, .92), n.math("GREATER_THAN", n.math("MULTIPLY", sep[0], x), 0.0))
 
 
-def hullpaint(name, door=False, rough=.36, what="colour"):
-    """what: `colour`, or `make`, which is roughness, height of joints and rivets, and bare metal."""
+def hullpaint(name, part="hull", rough=.36, what="colour"):
+    """part: `hull`, `cowl`, or `door` and `rib`, which are pressed in one piece and have no joints. what: `colour`, or `make`, which is roughness, height of joints and rivets, and bare metal."""
     m = bpy.data.materials.new(name); m.use_nodes = True; n = Nodes(m.node_tree); co = n("ShaderNodeTexCoord").outputs["Object"]; geo = n("ShaderNodeNewGeometry"); sep = n("ShaderNodeSeparateXYZ", {0: co}).outputs
     nz = n("ShaderNodeSeparateXYZ", {0: geo.outputs["Normal"]}).outputs[2]; pz = n("ShaderNodeSeparateXYZ", {0: geo.outputs["Position"]}).outputs[2]; M = n.math
     big, mid, fine = n.noise(co, .6, 6), n.noise(co, 3.5, 8, .7), n.noise(co, 24, 7, .72)
@@ -72,12 +74,15 @@ def hullpaint(name, door=False, rough=.36, what="colour"):
     chips = n.noise(co, 58, 6, .72); h = M("ADD", M("SUBTRACT", sep[2], M("MULTIPLY", n("ShaderNodeMapRange", {0: sep[1], 1: -2.4, 2: -4.5}, interpolation_type="SMOOTHSTEP").outputs[0], .34)), M("MULTIPLY", M("SUBTRACT", fine, .5), .003)); k = n.ramp(h, 1.5215, 1.5190)
     sun = M("MULTIPLY", n.ramp(nz, .35, .95), n.ramp(big, .25, .70)); cream = n.mix(M("MULTIPLY", sun, .75), hexc(CREAM), hexc("ece8dd")); teal = n.mix(M("MULTIPLY", n.ramp(mid, .35, .75), .35), hexc(TEAL), hexc("2b5e64"))
     c = n.mix(k, cream, teal); worn = M("MULTIPLY", n.ramp(M("ADD", M("MULTIPLY", chips, 1.0), M("ADD", M("MULTIPLY", mid, .45), M("MULTIPLY", n.ramp(M("ABSOLUTE", M("SUBTRACT", h, 1.517)), .060, .0), .22))), .985, 1.0), n.ramp(M("ABSOLUTE", M("SUBTRACT", h, 1.517)), .075, .055)); c = n.mix(worn, c, hexc("8f8a80")); r = M("ADD", M("ADD", rough - .08, M("MULTIPLY", mid, .16)), M("MULTIPLY", sun, .22)); mt = 0.0; new = 0.0; seam = 0.0; dot = 0.0
-    if not door:
-        idx = 0.0; near = 9.0; run = M("MULTIPLY", ang, 1.75)
-        for q in HOOPS: idx = M("ADD", idx, M("GREATER_THAN", y, q)); e = M("ABSOLUTE", M("SUBTRACT", y, q)); near = M("MINIMUM", near, M("ABSOLUTE", M("SUBTRACT", e, .042))); seam = M("MAXIMUM", seam, n.ramp(e, .0060, .0035))
+    if part in ("hull", "cowl"):
+        cowl = part == "cowl"; hoops, longs = (COWL["hoops"], COWL["longs"]) if cowl else (HOOPS, LONGS)
+        reach = 1.75                                                 # metres round her for one radian. The cowl is slimmer, there it is measured
+        if cowl: up = M("SUBTRACT", sep[2], 1.75); reach = M("SQRT", M("ADD", M("MULTIPLY", sep[0], sep[0]), M("MULTIPLY", up, up)))
+        idx = 0.0; near = 9.0; run = M("MULTIPLY", ang, reach)
+        for q in hoops: idx = M("ADD", idx, M("GREATER_THAN", y, q)); e = M("ABSOLUTE", M("SUBTRACT", y, q)); near = M("MINIMUM", near, M("ABSOLUTE", M("SUBTRACT", e, .042))); seam = M("MAXIMUM", seam, n.ramp(e, .0060, .0035))
         along = M("MULTIPLY", M("SUBTRACT", M("FRACT", M("DIVIDE", run, .105)), .5), .105); d = M("SQRT", M("ADD", M("MULTIPLY", near, near), M("MULTIPLY", along, along))); dot = n.ramp(d, .0085, .0058); near = 9.0
-        girdle = M("MULTIPLY", M("GREATER_THAN", y, -3.80), M("LESS_THAN", y, 3.06))
-        for q in LONGS: idx = M("ADD", idx, M("MULTIPLY", M("GREATER_THAN", ang, q), 7.0)); e = M("MULTIPLY", M("ABSOLUTE", M("SUBTRACT", ang, q)), 1.75); near = M("MINIMUM", near, M("ABSOLUTE", M("SUBTRACT", e, .042))); seam = M("MAXIMUM", seam, M("MULTIPLY", girdle, n.ramp(e, .0060, .0035)))
+        girdle = 1.0 if cowl else M("MULTIPLY", M("GREATER_THAN", y, -3.80), M("LESS_THAN", y, 3.06))
+        for q in longs: idx = M("ADD", idx, M("MULTIPLY", M("GREATER_THAN", ang, q), 7.0)); e = M("MULTIPLY", M("ABSOLUTE", M("SUBTRACT", ang, q)), reach); near = M("MINIMUM", near, M("ABSOLUTE", M("SUBTRACT", e, .042))); seam = M("MAXIMUM", seam, M("MULTIPLY", girdle, n.ramp(e, .0060, .0035)))
         along = M("MULTIPLY", M("SUBTRACT", M("FRACT", M("DIVIDE", y, .105)), .5), .105); d = M("SQRT", M("ADD", M("MULTIPLY", near, near), M("MULTIPLY", along, along))); dot = M("MAXIMUM", dot, M("MULTIPLY", girdle, n.ramp(d, .0085, .0058)))
         idx = M("ADD", idx, M("MULTIPLY", M("GREATER_THAN", sep[0], 0.0), 31.0)); tone = n("ShaderNodeTexWhiteNoise", {"W": M("ADD", idx, .37)}, noise_dimensions="1D").outputs[0]; q = M("ADD", .93, M("MULTIPLY", tone, .07)); c = n.mix(1.0, c, n("ShaderNodeCombineColor", {0: q, 1: q, 2: q}).outputs[0], "MULTIPLY")
         # The one plate that is not hers: a little greyer, cleaner, its lower corner never got the teal
@@ -98,6 +103,12 @@ def hullpaint(name, door=False, rough=.36, what="colour"):
         a = M("DIVIDE", M("ADD", y, -(yy - 1.05)), .72); b = M("DIVIDE", M("SUBTRACT", sep[2], .98), .42); blow = M("MAXIMUM", blow, n.ramp(M("SQRT", M("ADD", M("MULTIPLY", a, a), M("MULTIPLY", b, b))), 1.15, .25))
     low = M("MULTIPLY", n.ramp(sep[2], 1.30, .50), .26); du = M("MULTIPLY", M("MAXIMUM", M("MULTIPLY", blow, .85), low), n.ramp(M("ADD", M("MULTIPLY", mid, .7), M("MULTIPLY", fine, .4)), .28, .72)); top = M("MULTIPLY", M("MULTIPLY", n.ramp(nz, .55, .98), n.ramp(n.noise(co, 1.4, 7, .7), .38, .78)), .38)
     du = M("MULTIPLY", M("MAXIMUM", du, top), .85, clamp=True); c = n.mix(du, c, (.36, .26, .165, 1)); r = M("ADD", r, M("MULTIPLY", du, .35), clamp=True)
+    if part in ("cowl", "rib"):
+        # The bell bakes the enamel from the rim forward: straw, brown, then soot. The webs lead its heat into the wall behind the four ribs, so there it reaches further
+        dz = M("SUBTRACT", sep[2], COWL["z"]); far = M("SQRT", M("ADD", M("MULTIPLY", sep[0], sep[0]), M("MULTIPLY", dz, dz))); a = radians(36)
+        web = n.ramp(M("DIVIDE", M("ADD", M("MULTIPLY", M("ABSOLUTE", sep[0]), cos(a)), M("MULTIPLY", M("ABSOLUTE", dz), sin(a))), far), .955, 1.0)
+        heat = M("ADD", n.ramp(y, *COWL["heat"]), M("ADD", M("MULTIPLY", web, .16), M("MULTIPLY", M("SUBTRACT", mid, .5), .35)))
+        c = n.mix(M("MULTIPLY", n.ramp(heat, .15, .70), .65), c, hexc("d9b478"), "MULTIPLY"); c = n.mix(M("MULTIPLY", n.ramp(heat, .50, .95), .60), c, hexc("9a7358"), "MULTIPLY"); c = n.mix(M("MULTIPLY", n.ramp(heat, .78, 1.1), .60), c, hexc("37322e")); r = M("ADD", r, M("MULTIPLY", n.ramp(heat, .3, 1.0), .22), clamp=True)
     # Paint only leaves on edges and round the door
     bv = n("ShaderNodeBevel", {"Radius": .018}, samples=6).outputs[0]; e = n.ramp(n("ShaderNodeVectorMath", {0: bv, 1: geo.outputs["True Normal"]}, operation="DOT_PRODUCT").outputs["Value"], .992, .86); w = n.ramp(M("MULTIPLY", e, M("ADD", M("MULTIPLY", n.ramp(mid, .42, .62), .95), M("MULTIPLY", M("SUBTRACT", fine, .5), 1.4))), .42, .52); c = n.mix(w, c, hexc("5c5851")); mt = M("MAXIMUM", mt, M("MULTIPLY", w, .7))
     c = n.mix(M("MULTIPLY", seam, .92), c, (.016, .016, .016, 1)); c = n.mix(M("MULTIPLY", dot, .42), c, (.10, .092, .08, 1))

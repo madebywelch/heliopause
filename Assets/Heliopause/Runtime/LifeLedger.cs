@@ -14,7 +14,7 @@ namespace Heliopause
     {
         internal const int Cap=4096;
         internal const byte Nowhere=255;
-        internal const byte Version=4;
+        internal const byte Version=5;
         internal static FoldrayFamily Foldrays;
 
         internal struct Record
@@ -231,7 +231,7 @@ namespace Heliopause
             {
                 using var b=new BinaryReader(new MemoryStream(bytes,0,size,false));
                 byte version=b.ReadByte();
-                if(version is not (1 or 2 or 3 or Version)) return false;
+                if(version is not (1 or 2 or 3 or 4 or Version)) return false;
                 int n=b.ReadUInt16();
                 if(n>Cap) return false;
                 for(int i=0;i<n;i++) { if(!Read(b,out var r)) return false; records.Add(r); }

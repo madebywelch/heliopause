@@ -215,6 +215,33 @@ namespace Heliopause
             return Vector3.Dot(to,ray.direction)>0 && Vector3.Cross(to,ray.direction).sqrMagnitude<.22f*.22f;
         }
 
+        internal bool LocalFounders(HomeSite site,ushort fitting,out KeeperTray nearest)
+        {
+            nearest=default;
+            if(World!=Ochre || site.Anchor.World!=Ochre || lookedSeed!=Seed(Ochre) ||
+                !site.Fittings.TryGetValue(fitting,out var bed) || bed.Kind!=HomeKind.SandBed ||
+                !HomeShape.Host(bed,out var cell)) return false;
+            var centre=HomeShape.Centre(cell);
+            site.Plan(centre,out double east,out double north);
+            double best=16*16;
+            foreach(var town in cellars)
+            {
+                if(!town.Alive || !game.Trays.TryGetValue(town.Seed,out var tray) ||
+                    !tray.founders.claim.Held || tray.founders.sealedBed || tray.count==0 ||
+                    !tray.Valid || tray.door>town.Mouths.Length) continue;
+                int i=tray.door-1;
+                var mouth=town.Mouths[i];
+                var offset=TrayOffset(town,i,false);
+                double x=mouth.East+offset.x-east,z=ImpactField.Wrap(Ochre,mouth.North+offset.y-north);
+                double y=mouth.Height-site.Anchor.Level-centre.y;
+                double distance=x*x+y*y+z*z;
+                if(distance>best) continue;
+                best=distance;
+                nearest=tray;
+            }
+            return nearest.founders.claim.Held;
+        }
+
         internal void KeepFounders(KeeperTray tray,int peer)
         {
             if(!tray.founders.claim.Held) tray.founders.Claim(tray.town,game.Crew,peer);
