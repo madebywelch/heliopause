@@ -9,7 +9,7 @@ export default {
   name: "Lowmane",
   keywords: ["shaggy herd"],
   since: "0142",
-  changed: "0294",
+  changed: "0296",
   related: ["swift", "lumen", "lumen-plants"],
   summary: "The Lowmane is a shaggy brown grazer that lives in family herds on Lumen.",
   action:
@@ -51,7 +51,7 @@ export default {
     },
     {
       heading: "Feeding along the banks",
-      body: "If the sleeping ground is empty, look farther along the slope. Families with three or more grazing stops switch pastures, leaving some untouched for a full Lumen day. Follow a meltwater channel to find open Thawfold fans. A Lowmane bites off the outer third of each fan it eats. The tip grows back from the surviving stalk.",
+      body: "If the sleeping ground is empty, look farther along the slope. Check old feeding grounds again. A herd with one or two stops keeps its familiar route. With three or more, it rotates pastures and rests some for a full Lumen day. Follow a meltwater channel to find open Thawfold fans. A Lowmane bites off the outer third of each fan it eats. The tip grows back from the surviving stalk.",
       picture: {
         src: "/thawfold.webp",
         alt: "A row of pleated green fans with silver edges stands among red shoots in the snow.",

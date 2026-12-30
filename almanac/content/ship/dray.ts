@@ -13,7 +13,7 @@ export default {
       "M0 6H17L20 3 66 0 72 6H91L97 15 91 20H79V23H100V25H74V29H76V30H68V29H70V25H20V14H10V29H13V30H5V29H7V14H0Z M85 8H90L95 15H86Z M21 5H64V8H21Z",
   },
   since: "0067",
-  changed: "0293",
+  changed: "0296",
   summary: "Dray is a heavy hauler with an overhead crane inside the hold.",
   // Runtime/FreightBoard.cs (IronOrder).
   action:
@@ -24,6 +24,7 @@ export default {
     "lumen",
     "ores",
     "drover",
+    "cellarer",
     "kestrel",
     "home",
     "robot",
@@ -62,9 +63,9 @@ export default {
       },
     },
     {
-      // Runtime/HomeShipOrder.cs (Stations, Next), HomeBoard.cs (AimMount).
+      // Runtime/HomeShipOrder.cs (Stations, Next), HomeBoard.cs (AimMount), ShipDelivery.cs and Expedition.cs.
       heading: "Fit the engines and helm",
-      body: "After wiring, look under the aft orange ring on the port side. With free hands, aim at the mount and press E to fit the engines. Repeat on the starboard side. Climb the port steps into the cab and press E at the helm mount. Look for “Dray complete”.",
+      body: "After wiring, look under the aft orange ring on the port side. With free hands, aim at the mount and press E to fit the engines. Repeat on the starboard side. Climb the port steps into the cab and press E at the helm mount. At “Dray complete”, get everyone off the ship. Wait for “Dray ready”, then press E at the port door to board. Connect the ship cable for power.",
       picture: {
         src: "/dray-skin.webp",
         alt: "The empty orange engine rings sit behind the dark side panels of a partly built Dray.",
@@ -85,7 +86,7 @@ export default {
     {
       heading: "Use the stern ramp",
       // Runtime/DrayRamp.cs (Bed).
-      body: "Reverse the Drover down the ramp and drive it back up nose first. A loaded vehicle presses the foot of the ramp deeper into soft ground. Wind can drive rain up the open stern ramp. Clear the ramp and press E at the wall control beside it to close it.",
+      body: "Reverse the Drover down the ramp and drive it back up nose first. Park near a reel and press R to recharge a sealed Cellarer bed on the Drover. A loaded vehicle presses the foot of the ramp deeper into soft ground. Wind can drive rain up the open stern ramp. Clear the ramp and press E at the wall control beside it to close it.",
       picture: {
         src: "/dray-ramp.webp",
         alt: "The steel lip of Dray’s ramp rests in sand below the Drover and trike.",

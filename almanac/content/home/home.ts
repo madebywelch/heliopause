@@ -9,7 +9,7 @@ export default {
   name: "First home",
   keywords: ["Builder", "base building", "house", "habitat"],
   since: "0047",
-  changed: "0294",
+  changed: "0296",
   summary: "A home is a room you build from stock in your ship or pack.",
   action:
     "In Free flight, step outside Swift on Vesper and choose Build at the bottom of the multi-tool wheel.",
@@ -102,6 +102,17 @@ export default {
       picture: {
         src: "/home-dray-hill.webp",
         alt: "A green outline of Dray towers over a single room among the trees.",
+      },
+    },
+    {
+      // Runtime/ShipDelivery.cs, JourneyRecord.cs (ParkedLimit), WayIn.cs (BoardParked),
+      // HomeLedger.cs (Hose) and Expedition.cs (Use.Parked).
+      heading: "Board your finished Dray",
+      keywords: ["Parking full", "Dray complete", "home platform"],
+      body: "Step off the ship and have everyone clear the steps. If eight ships are already parked, the order waits. When “Dray ready” appears, keep both ships within 60 m of home. Stop your current ship’s engines, unplug it from home and put down any cargo. In a crew, guests must leave the current ship so the host can switch. Face Dray’s port door on the left as you look toward the nose. Press E at “Board Dray”, then connect the ship cable for power.",
+      picture: {
+        src: "/dray-ladder.webp",
+        alt: "A pilot stands in Dray’s open port doorway above the ladder beside a landing leg.",
       },
     },
   ],

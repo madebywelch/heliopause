@@ -3,8 +3,8 @@
 export default {
   name: "Cellarer",
   since: "0223",
-  changed: "0294",
-  related: ["drover", "home", "ochre", "ores", "soil-hose"],
+  changed: "0296",
+  related: ["drover", "dray", "home", "ochre", "ores", "soil-hose"],
   keywords: ["burrow", "knocking", "panewort", "lids", "Duskflakes"],
   summary: "The Cellarer is a pale, red-legged burrower that lives in towns on Ochre.",
   action: "Stop more than 25 m from the nearest hole to watch the workers cross the sand.",
@@ -88,12 +88,23 @@ export default {
     },
     {
       // Runtime/KeeperTray.cs (AimTray), KeeperTransport.cs (DroverIssue, StowFounders, MoveFounders).
-      heading: "Take the sealed pair home",
+      heading: "Load the sealed pair",
       keywords: ["Free both Drover straps", "Unload sealed pair", "cold sleep"],
-      body: "Park the empty Drover at least 25 m from every burrow opening. Walk back to the white case, staying within 60 m of the Drover. Make room in your pack for the tray and skins. Press E at the case to load both Cellarers. In a crew, the host moves the case. At home, park within 60 m, empty your hands and press Shift+E at a sand bed. The case rests on the sand in cold sleep. Use Shift+E again while the pair sleeps to reload it.",
+      body: "Park the empty Drover at least 25 m from every burrow opening. Walk back to the white case, staying within 60 m of the Drover. Make room in your pack for the tray and skins. Press E at the case to load both Cellarers. In a crew, the host moves the case.",
       picture: {
         src: "/drover.webp",
         alt: "The four-wheeled Drover stands beside a trike on the sand of Ochre.",
+      },
+    },
+    {
+      // Runtime/KeeperTransport.cs (FounderCargo, MoveFounders), KeeperCase.cs (Status),
+      // VehicleBed.cs and TrikeFilling.cs. A full 320 Wh reserve supplies 40 W for eight hours.
+      heading: "Recharge the sealed bed in Dray",
+      keywords: ["Lead", "Reserve", "Connect power to recover"],
+      body: "Park the Drover near a hose reel in Dray’s hold. Aim at the bed and press R to connect. Check the watts beside “Lead”. The bed draws 40 W. Power above that refills the eight-hour reserve, even when the Drover’s cells are full. Press R again to disconnect. At home, park within 60 m, empty your hands and press Shift+E at a sand bed. The case rests on the sand in cold sleep. Use Shift+E again while the pair sleeps to reload it.",
+      picture: {
+        src: "/dray-vehicles.webp",
+        alt: "The Drover stands in Dray’s hold with both case mounts visible behind the seat.",
       },
     },
     {

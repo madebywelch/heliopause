@@ -2,13 +2,12 @@
 export default {
   name: "Foldray",
   since: "0288",
-  changed: "0292",
+  changed: "0298",
   related: ["vesper", "vesper-plants", "wickwing", "home"],
   keywords: ["pearls", "Knotbloom", "nectar"],
   summary: "The Foldray is a low-flying pollinator with dark wings edged in pale spots.",
   action: "On Vesper, follow one back from the Knotbloom to a nest under a flat stone.",
   facts: [
-    ["Founding family", "6", "Foldrays"],
     ["Air temperature for flight", "10 to 28", "°C"],
     ["Maximum wind along the route", "2", "m/s"],
     ["Pearls per store", "10", "pearls"],
@@ -28,12 +27,14 @@ export default {
       },
     },
     {
+      // Runtime/FaunaFoldray.cs (Gathering) needs a mate. No flight calls JoinMate.
       heading: "A store for the night",
+      keywords: ["Hand case", "cold sleep"],
       picture: {
         src: "/0291-nest.webp",
         alt: "A Foldray returns to the woven nest where the family rests beneath a slab of stone.",
       },
-      body: "In calm daylight, watch for one Foldray at a time to leave the stone for an open Knotbloom. It brings nectar back to the family. Listen for a pearl rolling into a hollow as they store the surplus. When fresh sugar runs out, they open a pearl for food. With enough flowers for two families, they can fill a second store and raise young.",
+      body: "In calm daylight, watch for one Foldray at a time to leave the stone for an open Knotbloom. It brings nectar back to the family. Listen for a pearl rolling into a hollow as they store the surplus. When fresh sugar runs out, they open a pearl for food. The family stays at the wild nest. You can’t take Foldrays or their pearls home in a Hand case.",
     },
     {
       // Runtime/HomeBoard.cs (FoldrayShutter), HomePearls.cs (SplitFood).

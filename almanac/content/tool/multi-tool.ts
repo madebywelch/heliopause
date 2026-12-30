@@ -1,4 +1,4 @@
-// Runtime/HandsTools.cs, Hands.cs, Inventory.cs (LoadBelt, GripOffer), HomeWheel.cs.
+// Runtime/WayIn.cs (PrepareToolRing), HandsTools.cs, Hands.cs, Inventory.cs (LoadBelt, GripOffer), HomeWheel.cs.
 import { photos } from "../../lib/home";
 
 export default {
@@ -17,7 +17,7 @@ export default {
     "oil",
   ],
   since: "0279",
-  changed: "0290",
+  changed: "0297",
   related: ["soil-hose", "home", "furnace", "first-flight", "sealing-foam", "liquids"],
   summary:
     "The multi-tool is a claw with four working ends. You start with all four in one belt slot in New journey and Free flight.",
@@ -54,7 +54,7 @@ export default {
     },
     {
       heading: "Find and cut iron",
-      body: "Use Look for a closer view or Scan to read the grade of exposed rock. Hold the right mouse button or L2 for either. Switch to Dig and hold the left mouse button or R2 to cut the rock. Let go and press again after changing modes.",
+      body: "Use Look for a closer view or Scan to read the grade of exposed rock. Hold the right mouse button or L2 for either. Switch to Dig and hold the left mouse button or R2 to cut the rock. Let go before switching modes. The tool ring opens more smoothly after digging. Press again to use the new tip.",
       picture: {
         src: "/claw-hand-dig.webp",
         alt: "Soil flies from a fresh hole into the open claw. The screen reads DIG.",

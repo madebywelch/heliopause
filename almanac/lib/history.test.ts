@@ -276,3 +276,29 @@ it("links new controls and crew changes through 0294", () => {
     ["foldray", "home"],
   ]);
 });
+
+it("links 0295 through 0298 without promising a wild Foldray transfer", () => {
+  const builds = history(
+    `0298
+- A departing Foldray family sleeps with its pearls in a Hand case
+0297
+- The multi-tool ring opens more smoothly after digging
+0296
+- Plug the Drover into the Dray to recharge the sealed Cellarer bed
+- Board your finished Dray at the port door on your home platform
+- Lowmane herds return to their old grazing grounds on Lumen
+0295
+- Ground refreshes within four frames as you walk or turn`,
+    "",
+    entries,
+  );
+  expect(builds[0].changes[0].text).toContain("cannot take a family home");
+  expect(builds.flatMap((build) => build.changes.map((line) => line.ids.sort()))).toEqual([
+    ["foldray"],
+    ["multi-tool"],
+    ["cellarer", "dray", "drover"],
+    ["dray", "home"],
+    ["lowmane", "lumen"],
+    ["first-flight"],
+  ]);
+});

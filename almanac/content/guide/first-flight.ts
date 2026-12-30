@@ -21,7 +21,7 @@ export default {
     ...suits.map((s) => s.name),
   ],
   since: "0008",
-  changed: "0293",
+  changed: "0295",
   related: ["swift", "vesper", "sealing-foam"],
   summary: "Your first flight starts in Swift on Vesper.",
   action:
@@ -58,10 +58,21 @@ export default {
     {
       // Runtime/FaunaMind.cs, FaunaShy.cs and FaunaHunt.cs govern wild animals.
       heading: "Take a walk",
-      body: "Press F to leave the chair. Walk back from the helm and press E at the left door. The steps fold down. On Vesper’s low ground you can breathe, so your visor slides up by itself. You can watch wild animals, but you can’t tame them or keep them as pets. Red rock near the ship is iron. Hold Shift to sprint alongside walls, up steps or uphill. Press Space to jump without losing speed or changing direction. In quiet stretches you can hear each footfall clearly. Repeated steps soften until you pause or change surfaces.",
+      body: "Press F to leave the chair. Walk back from the helm and press E at the left door. The steps fold down. On Vesper’s low ground you can breathe, so your visor slides up by itself. You can watch wild animals, but you can’t tame them or keep them as pets.",
       picture: {
         src: "/start-door.webp",
         alt: "Swift stands in the grass with the side door open and two steps folded down.",
+      },
+    },
+    {
+      // Shore/BasaltFrag.hlsl starts at age zero. Shore/Resources/GroundKeep.shader
+      // rejects age three and prevents older samples from blending in.
+      heading: "Watch the ground",
+      keywords: ["terrain", "ground refresh", "footsteps"],
+      body: "Look for red rock near the ship to spot iron. As you walk or turn, ground details refresh within four frames. Hold Shift to sprint alongside walls, up steps or uphill. Press Space to jump without losing speed or changing direction. In quiet stretches you can hear each footfall clearly. Repeated steps soften until you pause or change surfaces.",
+      picture: {
+        src: "/reef.webp",
+        alt: "A rusty stripe in the grass leads to red rocks between the trees on Vesper.",
       },
     },
     {

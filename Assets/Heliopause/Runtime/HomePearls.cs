@@ -4,7 +4,7 @@ using UnityEngine;
 
 namespace Heliopause
 {
-    // Inspect the approach only. A covered route is neither a claim on a
+    // Inspect the pocket and approach. A covered route is neither a claim on a
     // shared flower nor a forecast of a loaded return.
     internal sealed class HomeRaySurvey
     {
@@ -38,7 +38,7 @@ namespace Heliopause
             lastFrame=Time.frameCount;
             if(search==null && (result==null || Time.time>=refresh))
             {
-                search=Inspect(flora,shutter);
+                search=Inspect(flora,shutter,y);
             }
             if(search!=null && !search.MoveNext())
             {
@@ -49,8 +49,53 @@ namespace Heliopause
             return result??"Checking Knotbloom routes";
         }
 
-        IEnumerator<int> Inspect(FloraField flora,HomeFitting shutter)
+        // FoldrayBanks uses a metre of uninterrupted fall as the bedding
+        // drainage test. At a home use the ground the keeper has shaped.
+        static bool Drains(double e,double n,float height)
         {
+            for(int i=0;i<16;i++)
+            {
+                double dx=.125*Math.Cos(i*Math.PI/8),dz=.125*Math.Sin(i*Math.PI/8);
+                float previous=height;
+                for(int j=1;j<=8;j++)
+                {
+                    if(!OceanWorld.TryGround(e+j*dx,n+j*dz,out float y) || !(y>0 && y<previous)) break;
+                    if(j==8) return true;
+                    previous=y;
+                }
+            }
+            return false;
+        }
+
+        static string Pocket(double e,double n,float height,double now)
+        {
+            if(!Drains(e,n,height)) return "Bedding needs 1 m of dry downhill ground";
+            var day=WorldClimate.DayAt(0,e/OceanWorld.Radius,n/OceanWorld.Radius,height,now);
+            // Sample the 128 linear climate intervals from sunrise. Check
+            // both sides of each light change under the shaded slab.
+            for(int half=0;half<2;half++)
+            {
+                bool lit=half==0;
+                int low=lit?6:4,high=lit?24:18;
+                for(int i=0;i<=64;i++)
+                {
+                    double t=day.Sunrise+(half*64+i)*day.Length/128;
+                    float heat=WorldClimate.Felt(day.At(t),day.Mean,1,1,lit);
+                    if(!(heat>=low && heat<=high))
+                        return $"{(lit?"Day":"Night")} pocket {heat:0.##} C, needs {low} to {high}";
+                }
+            }
+            return null;
+        }
+
+        IEnumerator<int> Inspect(FloraField flora,HomeFitting shutter,float height)
+        {
+            string fault=Pocket(east,north,height,BinarySystem.Time);
+            if(fault!=null)
+            {
+                result=fault;
+                yield break;
+            }
             var first=new FloraField.RaySurvey();
             using(var scan=flora.SurveyRays(east,north,BinarySystem.Time,first))
                 while(scan.MoveNext()) yield return scan.Current;
