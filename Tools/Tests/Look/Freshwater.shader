@@ -90,11 +90,15 @@ Shader "Hidden/Heliopause/Freshwater"
                 if(kind>.5)
                 {
                     // Distance along the free jet grows quadratically in flight time.
-                    float2 q=float2(p.x*8,i.data.w*7-t*6);
-                    float veil=Grain(q)+.44*Grain(q*3)+.3*Grain(q*8);
-                    float spray=saturate(veil-.42+.36*i.data.w);
-                    float edge=smoothstep(.73,1,abs(i.data.z));
-                    return half4(white*(.43+.59*spray),saturate(veil+.3-edge*.87));
+                    float flight=i.data.w;
+                    float2 q=float2(p.x*4,flight*7-t*6);
+                    float strands=Grain(q+float2(.55*Grain(q*.48),0));
+                    float veil=.54*strands+.31*Grain(q*3)+.15*Grain(q*8);
+                    float bubbles=smoothstep(.24,.86,veil+.21*flight);
+                    float edge=smoothstep(.84,1,abs(i.data.z));
+                    float3 clear=float3(.075,.19,.21);
+                    float3 sheet=lerp(clear,white*.62,.15+.81*bubbles);
+                    return half4(sheet,(.76+.22*bubbles)*(1-edge));
                 }
                 float fast=saturate(p.z+1)+saturate(-23-p.z);
                 float2 q=p.xz+float2(0,t*lerp(.08,1.48,fast));
@@ -106,7 +110,7 @@ Shader "Hidden/Heliopause/Freshwater"
                 float depth=max(0,i.data.y);
                 float3 body=lerp(float3(.079,.25,.185),float3(.013,.074,.084),saturate(depth*.44));
                 float3 c=lerp(body,sky,f)+pow(saturate(dot(ray,sun)),260)*_MainLightColor.rgb;
-                float impact=length((p.xz+float2(0,5.2))*float2(.56,1));
+                float impact=length((p.xz+float2(0,6.5))*float2(.56,1));
                 float froth=1-smoothstep(1.2,3.8,impact);
                 froth+=fast*(.16+.54*smoothstep(6,10,p.z)*(1-smoothstep(12,17,p.z))+.38*(1-saturate(depth*2)));
                 float foam=smoothstep(.86,1.34,froth*.88+.53*a+.46*b);

@@ -21,10 +21,10 @@ namespace Heliopause
         }
         // Keys and mouse buttons have characters of their own behind the pad.
         const char MouseBase='\uE1F0', KeyBase='\uE200', KeyEnd='\uE300';
-        internal const char LeftClick=MouseBase, RightClick=(char)(MouseBase+1);
+        internal const char LeftClick=MouseBase, RightClick=(char)(MouseBase+1), MouseWheel=(char)(MouseBase+2);
         internal static char Sign(Key key) => (char)(KeyBase+(int)key);
         internal static Key Cap(char c) => c>=KeyBase && c<KeyEnd ? (Key)(c-KeyBase) : Key.None;
-        internal static bool Drawn(char c) => Button(c)!=Btn.None || Cap(c)!=Key.None || c is LeftClick or RightClick;
+        internal static bool Drawn(char c) => Button(c)!=Btn.None || Cap(c)!=Key.None || c is LeftClick or RightClick or MouseWheel;
         internal static Btn Button(char c) => c>=Base && c<Base+(int)Btn.List ? (Btn)(c-Base) : Btn.None;
 
         // Sentences that speak of the mouse, or of holding a key, say it their own way.
@@ -76,6 +76,9 @@ namespace Heliopause
         Ctx saidIn;
         float saidUntil;
         readonly StringBuilder words=new();
+
+        // Only prompts painted by PadSigns can carry the private keyboard characters.
+        internal string Prompt(string text) => OnPad ? Say(text) : KeyMap.Caps(text);
 
         // The same text with keys, or with signs while the controller is in use.
         internal string Say(string text)
@@ -244,6 +247,7 @@ namespace Heliopause
             {
                 if(Button(c) is var b && b!=Btn.None) line.Append(Word(b,sony));
                 else if(Cap(c) is var key && key!=Key.None) line.Append(KeyMap.Name(key));
+                else if(c==MouseWheel) line.Append("Wheel");
                 else if(c is LeftClick or RightClick) line.Append(c==LeftClick?"Click":"Right click");
                 else line.Append(c);
             }
@@ -273,11 +277,13 @@ namespace Heliopause
 
         internal static float Width(Btn b,bool sony,float size) => Shaped(b,sony) || Round(b) ? size*Tall : size*(.78f+.56f*Cap(b,sony).Length);
 
+        static bool Arrow(Key key) => key is Key.UpArrow or Key.DownArrow or Key.LeftArrow or Key.RightArrow;
+
         static float Width(char sign,bool sony,float size)
         {
             if(Hands.Button(sign) is var b && b!=Btn.None) return Width(b,sony,size);
             var key=Hands.Cap(sign);
-            return key==Key.None ? size : size*Mathf.Max(Tall,.8f+.45f*KeyMap.Name(key).Length);
+            return key==Key.None ? size : Arrow(key) ? size*Tall : size*Mathf.Max(Tall,.8f+.45f*KeyMap.Name(key).Length);
         }
 
         static float Draw(char sign,bool sony,float x,float y,float size,Color tint,GUIStyle face)
@@ -295,7 +301,12 @@ namespace Heliopause
             // The heavier foot is the front of the cap.
             Plate(box,CabinLight.Raised,ink,new Vector4(1,1,1,Mathf.Max(2,size*.15f)),Vector4.one*(tall*.2f));
             box.height-=size*.08f;
-            Letter(box,KeyMap.Name(key),size*.85f,ink,face);
+            if(Arrow(key)) { Stamp(box,sign,ink); return width; }
+            string cap=KeyMap.Name(key);
+            // A lone accent or comma is hardly seen at the size of a letter.
+            bool mark=cap.Length==1 && !char.IsLetterOrDigit(cap[0]);
+            if(cap=="`") box.y+=size*.2f;
+            Letter(box,cap,size*(mark?1.2f:.85f),ink,face);
             return width;
         }
 
@@ -381,7 +392,15 @@ namespace Heliopause
             {
                 var p=new Vector2((2*(i%n)+1f)/n-1,(2*(i/n)+1f)/n-1);
                 float ink, back;
-                if(b==Btn.None)
+                if(Arrow(Hands.Cap(sign)))
+                {
+                    var way=Hands.Cap(sign) switch { Key.UpArrow=>Vector2.up, Key.DownArrow=>Vector2.down,
+                        Key.LeftArrow=>Vector2.left, _=>Vector2.right };
+                    var q=new Vector2(Mathf.Abs(p.x*way.y-p.y*way.x),Vector2.Dot(p,way));
+                    ink=Mathf.Min(Segment(q,new(0,-.49f),new(0,.49f)),Segment(q,new(0,.49f),new(.4f,.08f)))-.085f;
+                    back=1;
+                }
+                else if(b==Btn.None)
                 {
                     // A mouse from above, with the button that is meant filled.
                     float body=Box(p,new Vector2(.16f,.44f))-.44f;
@@ -389,6 +408,8 @@ namespace Heliopause
                     float button=Mathf.Max(body+.05f,Mathf.Max(.07f-side,.12f-p.y));
                     float seam=Mathf.Max(body,Mathf.Min(Mathf.Abs(p.y-.05f)-.035f,Mathf.Max(Mathf.Abs(p.x)-.035f,.05f-p.y)));
                     ink=Mathf.Min(Mathf.Min(Mathf.Abs(body+.04f)-.045f,button),seam);
+                    if(sign==Hands.MouseWheel)
+                        ink=Mathf.Min(Mathf.Abs(body+.04f)-.045f,Box(p-new Vector2(0,.34f),new Vector2(.08f,.21f))-.09f);
                     back=body;
                 }
                 else if(b>=Btn.Up)

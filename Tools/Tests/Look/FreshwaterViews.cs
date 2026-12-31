@@ -2,6 +2,7 @@ using System;
 using System.Collections;
 using System.Collections.Generic;
 using System.IO;
+using Unity.Collections;
 using UnityEditor;
 using UnityEditor.Media;
 using UnityEngine;
@@ -61,14 +62,35 @@ namespace Heliopause
             var rng=new System.Random(731);
             float Unit()=>(float)rng.NextDouble();
 
-            // Keep the blocks on the shoulders of the sill and in its talus.
-            void Block(float x,float y,float z,float w,float h,float r)
+            // Extend the stream over the first terrain triangle. The fractured
+            // face retreats behind this edge, leaving the jet clear as it falls.
+            float Lip(float x)=>-1.45f+.16f*Sin(1.7f*x)+.07f*Cos(3.4f*x);
+            const float halfSpill=2.5f;
+            rock.Grid(48,1,(u,v)=>{
+                float x=10*u-5;
+                return (new Vector3(x,6.46f,Lerp(Lip(x),.5f,v)),new Vector4(2,1,0,0));
+            });
+            rock.Grid(48,16,(u,v)=>{
+                float x=10*u-5;
+                float y=Lerp(-2,6.46f,v);
+                float z=Lip(x)-3.3f*(1-v)+.18f*Sin(5*x+2*v)*(1-v);
+                return (new Vector3(x,y,z),new Vector4(2,1,0,0));
+            });
+
+            // Broad fracture planes with short bevels above and below.
+            void Block(float x,float y,float z,float w,float h,float r,float throat=0)
             {
                 float phase=Unit()*6;
+                float lean=(Unit()-.5f)*.35f;
                 rock.Grid(10,5,(u,v)=>{
                     float a=u*2*PI+phase;
-                    float radius=(v==0 || v==1 ? 0 : 1-.26f*v)*(.92f+.14f*Sin(3*a+phase)+.07f*Cos(5*a+v));
-                    var p=new Vector3(x+w*Cos(a)*radius+h*.09f*v,y+h*(v-.5f+.065f*Sin(2*a)*radius),z+r*Sin(a)*radius);
+                    float radius=(v==0 || v==1 ? 0 : v<.3f || v>.7f ? .84f : 1)
+                        *(.94f+.13f*Sin(3*a+phase)+.075f*Cos(5*a+v));
+                    float dx=Cos(a)*radius,dz=Sin(a)*radius;
+                    float px=x+w*(dx+lean*(v-.5f));
+                    if(throat>0) px=Sign(x)*Max(Abs(px),throat+.12f*dz);
+                    float top=v==0 ? 0 : v==1 ? 1 : Lerp(.055f,.945f,(v-.2f)/.6f);
+                    var p=new Vector3(px,y+h*(top-.5f+.08f*dx+.035f*dz),z+r*dz);
                     float wet=Clamp01(.47f+Freshwater.Level(p.z)-p.y);
                     if(z<1) wet=Max(wet,Clamp01(1.7f-Abs(p.x)*.21f));
                     return (p,new Vector4(2,wet,0,0));
@@ -76,8 +98,20 @@ namespace Heliopause
             }
             for(int side=-1;side<=1;side+=2)
             {
-                for(int i=0;i<9;i++)
-                    Block(side*(3.8f+i*1.48f),3+Unit()*2,-1-Unit()*2,1.6f+Unit()*2,8+Unit()*3,2+Unit()*2);
+                for(int i=0;i<6;i++)
+                {
+                    float x=side*(4.35f+i*2.55f);
+                    float baseY=-2.4f;
+                    for(int layer=0;layer<4;layer++)
+                    {
+                        float h=2.25f+1.65f*Unit();
+                        if(layer==3) h=Max(h,7.6f-baseY);
+                        float z=-3.6f+layer*.94f-Unit();
+                        Block(x+side*Unit(),baseY+h*.5f,z,2.6f+Unit(),h,1.85f+Unit(),
+                            halfSpill+.38f*(3-layer)-.22f);
+                        baseY+=h-.47f;
+                    }
+                }
                 for(int i=0;i<38;i++)
                 {
                     float z=-4-Unit()*20;
@@ -98,13 +132,15 @@ namespace Heliopause
             // extinction, so a shallow bank shows through right to the shore.
             void Sheet(bool upper)
             {
-                water.Grid(upper?40:100,108,(u,v)=>{
+                water.Grid(upper?128:100,upper?54:108,(u,v)=>{
                     float z=upper?34*v:34*(v-1);
                     float x=upper?Freshwater.Centre(z)+(u-.5f)*10:(u-.5f)*34;
-                    float y=upper ? Freshwater.Level(z) : Freshwater.Level(Min(-.001f,z));
+                    if(upper) z+=Lip(x)*Clamp01(1-z/4);
+                    float y=upper ? Freshwater.Level(Max(0,z)) : Freshwater.Level(Min(-.001f,z));
                     var o=Freshwater.Origin;
                     if(!OceanWorld.TryFloor(o.x+x,o.z+z,out float ground))
                         ground=(float)o.y+Freshwater.Bed(x,z);
+                    if(upper && z<0) ground=Max(ground,(float)o.y+6.46f);
                     return (new Vector3(x,y,z),new Vector4(0,(float)o.y+y-ground,0,0));
                 });
             }
@@ -113,14 +149,15 @@ namespace Heliopause
             water.Publish(root,"Stream and pool",3000);
             fall.Grid(64,32,(u,v)=>{
                 float across=2*u-1;
-                float x=across*(2.56f+.66f*v)+v*.09f*Sin(53*u);
-                float z=-5.2f*v+v*.26f*Sin(33*u);
+                float start=across*halfSpill;
+                float x=start+v*(.48f*across+.035f*Sin(53*u));
+                float z=Lip(start)-5.2f*v+v*.10f*Sin(33*u);
                 return (new Vector3(x,7-7.4f*v*v,z),new Vector4(1,0,across,v));
             });
             fall.Publish(root,"Free jet",3001);
             for(int i=0;i<640;i++)
             {
-                var p=new Vector3(5*Unit()-2.5f,.04f,-4.9f-Unit());
+                var p=new Vector3(5*Unit()-2.5f,.04f,-6.2f-Unit());
                 float phase=Unit();
                 spray.Grid(1,1,(u,v)=>(p,new Vector4(i<48?4:3,phase,2*u-1,2*v-1)));
             }
@@ -169,7 +206,28 @@ namespace Heliopause
             }
         }
 
-        static IEnumerator FreshwaterSquare(bool timing)
+        [LookView("freshwater-sound")]
+        static IEnumerator FreshwaterSound(Vector3 spot,Vector3 light) => FreshwaterSquare(false,true);
+
+        // Only the preview owns these sources. Destroying the reach stops all three.
+        static AudioSource ReachVoice(Transform root,string label,string take,Vector3 point,float near,float gain)
+        {
+            var clip=AssetDatabase.LoadAssetAtPath<AudioClip>($"Assets/Heliopause/Audio/Freshwater/{take}.ogg");
+            if(!clip) throw new InvalidOperationException($"Missing {take}");
+            var voice=new GameObject(label).AddComponent<AudioSource>();
+            voice.transform.SetParent(root,false);
+            voice.transform.localPosition=point;
+            voice.clip=clip;
+            voice.loop=true;
+            voice.spatialBlend=1;
+            voice.dopplerLevel=0;
+            voice.rolloffMode=AudioRolloffMode.Logarithmic;
+            voice.minDistance=near;
+            voice.volume=gain;
+            return voice;
+        }
+
+        static IEnumerator FreshwaterSquare(bool timing,bool soundOnly=false)
         {
             var low=FlightSettings.Parse(game.Settings.Write());
             low.Choose("Low");
@@ -187,6 +245,8 @@ namespace Heliopause
             Freshwater.Origin=new Unity.Mathematics.double3(east,level,north);
             var root=new GameObject("Test reach");
             int capture=Time.captureFramerate;
+            float volume=AudioListener.volume;
+            bool recording=false;
             try
             {
                 // MoveSite may reuse already published tiles from the starting bay.
@@ -217,7 +277,7 @@ namespace Heliopause
                     yield return ReachCost(root.transform);
                     foreach(var draw in root.GetComponentsInChildren<MeshRenderer>()) draw.enabled=true;
                 }
-                else
+                else if(!soundOnly)
                 {
                     yield return Still("freshwater-rapids",P(-4,11.55f,16),P(1,7.6f,5),up,54);
                     yield return Still("freshwater-lip",P(6,10.1f,5),P(-1,5,-4),up,58);
@@ -226,13 +286,38 @@ namespace Heliopause
                 Time.captureFramerate=24;
                 game.eyes.fieldOfView=51;
                 using var film=new MediaEncoder(Path.Combine(Folder,"freshwater.mp4"),
-                    new VideoTrackAttributes { width=1280,height=720,frameRate=new MediaRational(24),includeAlpha=false });
+                    new VideoTrackAttributes { width=1280,height=720,frameRate=new MediaRational(24),includeAlpha=false },
+                    new AudioTrackAttributes { sampleRate=new MediaRational(AudioSettings.outputSampleRate),channelCount=2 });
+                recording=AudioRenderer.Start();
+                if(!recording) throw new InvalidOperationException("Missing audio renderer");
+                AudioListener.volume=game.Settings.volume;
+                var plunge=ReachVoice(root.transform,"Pool impact","Plunge",new Vector3(0,0,-5.2f),8,.9f);
+                var lip=ReachVoice(root.transform,"Crest","Rapids",new Vector3(0,7,0),3,.48f);
+                var brook=ReachVoice(root.transform,"Rapids","Rapids",Vector3.zero,5,.88f);
+                // A quieter wash over the lip, offset from the burble between stones.
+                lip.time=lip.clip.length*.47f;
+                lip.pitch=.87f;
+                plunge.Play();
+                lip.Play();
+                brook.Play();
                 var image=new Texture2D(1280,720,TextureFormat.RGBA32,false);
-                for(int k=0;k<96;k++)
+                for(int k=0;k<(soundOnly?192:96);k++)
                 {
                     var from=Vector3.Lerp(eye,P(-4,1.65f,-16),SmoothStep(0,1,k/95f));
+                    if(k>=96)
+                    {
+                        from=P(-4,11.55f,Lerp(16,12,SmoothStep(0,1,(k-96)/95f)));
+                        aim=P(1,7.6f,5);
+                    }
                     game.eyes.transform.SetPositionAndRotation(from,Quaternion.LookRotation(aim-from,up));
+                    // One moving source follows the reach alongside the listener.
+                    float z=Clamp(root.transform.InverseTransformPoint(from).z,6,24);
+                    brook.transform.localPosition=new Vector3(Freshwater.Centre(z),Freshwater.Level(z),z);
                     yield return Frames(1);
+                    int n=AudioRenderer.GetSampleCountForCaptureFrame();
+                    using var samples=new NativeArray<float>(2*n,Allocator.Temp);
+                    if(n==0 || !AudioRenderer.Render(samples) || !film.AddSamples(samples))
+                        throw new InvalidOperationException("Missing freshwater sound");
                     var prior=RenderTexture.active;
                     var copy=RenderTexture.GetTemporary(1280,720,0,RenderTextureFormat.ARGB32);
                     if(SystemInfo.graphicsUVStartsAtTop) Graphics.Blit(GameViewTarget(),copy,new Vector2(1,-1),Vector2.up);
@@ -247,6 +332,8 @@ namespace Heliopause
             }
             finally
             {
+                if(recording) AudioRenderer.Stop();
+                AudioListener.volume=volume;
                 Freshwater.Origin=default;
                 game.weather.RebuildTerrain(ReliefMap.Revision);
                 Time.captureFramerate=capture;

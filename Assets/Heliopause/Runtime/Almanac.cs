@@ -13,6 +13,7 @@ namespace Heliopause
 {
     internal sealed partial class Almanac
     {
+        static readonly string keyboardHint=$"{KeyMap.Arrows}   Choose       {KeyMap.Cap("Backspace")}   Erase       {KeyMap.Cap("Tab")}   Done";
         internal sealed class Picture { public string src,alt,large; }
         internal sealed class Figures { public string[] columns; public string[][] rows; }
         internal sealed class Section { public string id,heading,text; public Picture picture; public Figures table; }
@@ -493,7 +494,7 @@ namespace Heliopause
                     float w=texture.width*scale,h=texture.height*scale;
                     Graphics.DrawTexture(new Rect((Width-w)/2,24+(628-h)/2,w,h),texture);
                 }
-                Button(Exit,(k.OnPad?Sign(Btn.Circle):"Esc")+"   Back");
+                Button(Exit,(k.OnPad?Sign(Btn.Circle):KeyMap.Cap("Escape"))+"   Back");
                 Text(232,668,976,enlarged.alt,17,Porcelain,true);
                 GUI.EndGroup();
                 return;
@@ -502,10 +503,10 @@ namespace Heliopause
             if(buildNote!=null) Text(26,57,202,buildNote,14,Rain);
             Fill(new Rect(26,86,1188,1),Rule);
             Fill(new Rect(26,658,1188,1),Rule);
-            Button(Exit,(k.OnPad?"Hold "+Sign(Btn.Touch):Hands.AlmanacCloseName)+"   Close");
-            if(keys || history.Count>0) Button(Return,(k.OnPad?Sign(Btn.Circle):"Esc")+(Waiting?"   Cancel":keys?"   Done":"   Back"));
+            Button(Exit,(k.OnPad?"Hold "+Sign(Btn.Touch):Hands.AlmanacCloseCap)+"   Close");
+            if(keys || history.Count>0) Button(Return,(k.OnPad?Sign(Btn.Circle):KeyMap.Cap("Escape"))+(Waiting?"   Cancel":keys?"   Done":"   Back"));
             bool ahead=!Waiting && !keys && forward.Count>0;
-            if(ahead) Button(Ahead,(k.OnPad?Sign(Btn.L1)+"   ":"Shift Tab   ")+"Forward");
+            if(ahead) Button(Ahead,(k.OnPad?Sign(Btn.L1)+"   ":$"{KeyMap.Cap("LeftShift")} {KeyMap.Cap("Tab")}   ")+"Forward");
             if(entries.Count==0) Text(26,112,980,"Almanac unavailable.",20,Rain);
             else
             {
@@ -524,7 +525,7 @@ namespace Heliopause
                 }
                 if(Online)
                 {
-                    string shortcut=k.OnPad?Sign(Btn.Triangle):Hands.AskName;
+                    string shortcut=k.OnPad?Sign(Btn.Triangle):Hands.AskCap;
                     Button(AskBox,Waiting?"Cancel":Talking?"Ask":shortcut+"   Ask",!Waiting);
                     Text(236,65,970,"Questions without an answer are kept without your name, so that we can add what is missing.",14,Rain);
                 }
@@ -593,16 +594,16 @@ namespace Heliopause
                         Text(500,y+12,704,e.action,17,Sounding,true);
                     }
                 }
-                string hint=Browsing ? (k.OnPad?$"{Sign(Btn.Up)} {Sign(Btn.Down)} {Sign(Btn.Left)} {Sign(Btn.Right)}   Choose       {Sign(Btn.R1)}   Search":"Arrows   Choose       Type to search") :
+                string hint=Browsing ? (k.OnPad?$"{Sign(Btn.Up)} {Sign(Btn.Down)} {Sign(Btn.Left)} {Sign(Btn.Right)}   Choose       {Sign(Btn.R1)}   Search":$"{KeyMap.Arrows}   Choose       Type to search") :
                     k.OnPad ? keys ? $"{Sign(Btn.L1)}   Erase       {Sign(Btn.R1)}   Done" :
                     Page!=null ? $"{Hands.Sign(Btn.RS)}   Scroll       {Sign(Btn.Left)} {Sign(Btn.Right)}   Choose       {Sign(Btn.R1)}   Search" :
                     $"{Sign(Btn.R1)}   Keyboard"+(Online?$"       {Sign(Btn.Right)}   Ask":"") :
-                    keys?"Arrows   Choose       Backspace   Erase       Tab   Done":
-                    Page!=null?"Up / Down   Scroll       Left / Right   Choose":
-                    "Up / Down   Choose       Backspace   Erase"+(Online?"       Right   Ask":"");
+                    keys?keyboardHint:
+                    Page!=null?$"{KeyMap.VerticalArrows}   Scroll       {KeyMap.HorizontalArrows}   Choose":
+                    $"{KeyMap.VerticalArrows}   Choose       {KeyMap.Cap("Backspace")}   Erase"+(Online?$"       {KeyMap.Cap("RightArrow")}   Ask":"");
                 Label(ahead?new Rect(558,678,456,42):new Rect(378,678,634,42),hint,Rain,16);
                 if(keys || count>0 || Page!=null && links.Count>0)
-                    Button(ReadBox,(k.OnPad?Sign(Btn.Cross):"Enter")+(keys?"   Type":Browsing && shelf==null && row>=highlights.Count?"   Browse":Page!=null?"   "+ArticleAction:"   Read"),true);
+                    Button(ReadBox,(k.OnPad?Sign(Btn.Cross):KeyMap.Cap("Enter"))+(keys?"   Type":Browsing && shelf==null && row>=highlights.Count?"   Browse":Page!=null?"   "+ArticleAction:"   Read"),true);
             }
             GUI.EndGroup();
         }

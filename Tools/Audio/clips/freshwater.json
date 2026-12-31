@@ -1,0 +1,4 @@
+[
+  {"file":"Freshwater/Plunge.wav","prompt":"Field recording of the foot of a seven metre waterfall pouring into a deep small rock pool. Full low rolling churn of entrained air, irregular surges of heavy splashing water over it. Continuous natural water alone, no wind, animals, voices or music. Seamless loop.","seconds":15,"loop":true,"channels":1,"spatial":true,"lowCut":48,"highCut":6600,"loudDb":-27.1,"take":3},
+  {"file":"Freshwater/Rapids.wav","prompt":"Close field recording at the bank of a shallow fast rocky brook. Very distinct clear burbling water tumbling between cobbles, overlapping liquid glugs and bright little splashes in an irregular continuous current. Water alone, no wildlife, wind, voices or music. Seamless loop.","seconds":13,"loop":true,"channels":1,"spatial":true,"lowCut":140,"loudDb":-28}
+]

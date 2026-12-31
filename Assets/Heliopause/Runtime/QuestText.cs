@@ -9,8 +9,9 @@ namespace Heliopause
         internal readonly string Text;
         internal readonly HomeKind Machine;
         internal readonly Tool Ingredient;
-        internal QuestStep(string text,HomeKind machine=HomeKind.None,Tool ingredient=Tool.None) =>
-            (Text,Machine,Ingredient)=(text,machine,ingredient);
+        internal readonly bool Helm;
+        internal QuestStep(string text,HomeKind machine=HomeKind.None,Tool ingredient=Tool.None,bool helm=false) =>
+            (Text,Machine,Ingredient,Helm)=(text,machine,ingredient,helm);
         public static implicit operator QuestStep(string text) => new(text);
     }
 
@@ -28,6 +29,7 @@ namespace Heliopause
         internal readonly QuestCost[][] Cost;
         internal readonly string[] Steps;
         internal readonly Tool Ingredient;
+        internal readonly bool Helm;
         internal readonly HomeKind Machine;
 
         readonly int ticks;
@@ -52,6 +54,7 @@ namespace Heliopause
             Current=Steps[first];
             Machine=rows[first].step.Machine;
             Ingredient=rows[first].step.Ingredient;
+            Helm=rows[first].step.Helm;
         }
     }
 
@@ -113,7 +116,7 @@ namespace Heliopause
             string helm="Sit down at Swift’s helm.",sweepStep=pad?$"{more}   Choose More, then Scan pulse.":$"{pulse}   Scan for ore.",closer=$"Fly to a square mark. {pulse}   Scan again.";
             string Land(Matter ore) => $"Land next to the {Ore.Of(ore).Name}.";
             string outside=SideHatchOpen?"Walk out through the side door.":$"{use}   Open Swift’s side door.";
-            string FlightStep(Matter ore)
+            QuestStep FlightStep(Matter ore)
             {
                 OreSweep.Echo found=null;
                 var sweep=avionics.Minerals;
@@ -123,7 +126,7 @@ namespace Heliopause
                 // Landed beside it, the next action is to get out, not to sit down again.
                 if(found!=null && Settled && !Outside && found.Offset(this).magnitude<60)
                     return Seat==Station.Helm?$"{(pad?Sign(Ctx.Flight,Btn.Triangle):KeyMap.Cap(KeyMap.Place.Helm,"F"))}   Leave the helm.":outside;
-                if(Seat!=Station.Helm) return helm;
+                if(Seat!=Station.Helm) return new QuestStep(helm,helm:true);
                 if(!avionics.OreMode) return pad?$"{more}   Choose More, then Scanner mode.":$"{mode}   Switch the scanner to Ore.";
                 return found!=null?Land(ore):sweep.Count==0?sweepStep:closer;
             }
@@ -258,10 +261,9 @@ namespace Heliopause
                         (false,!done && away && Count(ironOre)>0?back:LoadIron(false)));
                 case Quest.Graphite:
                     bool atRock=Outside && (!room || Pack.Scanner.Name==Ore.Of(Matter.Graphite).Name);
-                    string flight=FlightStep(Matter.Graphite);
                     return new(done,"Find graphite","You need it to make steel.",new[] { new[] { new QuestCost(graphiteOre,"1 graphite",Count(graphiteOre)) } },"",
                         "You have graphite.","",
-                        (atRock,done || atRock || flight==helm?"Fly Swift to find graphite.":flight),
+                        (atRock,done || atRock?"Fly Swift to find graphite.":FlightStep(Matter.Graphite)),
                         (false,!done && atRock?Mine(Matter.Graphite):Dig(Matter.Graphite)));
                 case Quest.Power:
                     bool postUp=Has(HomeKind.PowerPost);

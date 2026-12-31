@@ -248,8 +248,8 @@ namespace Heliopause
             WheelPages(centre,wheel.Page);
             string Button(Btn b) => Hands.Sign(game.Settings.Physical(Ctx.Build,b)).ToString();
             bool pad=game.Hands.OnPad;
-            string release=pad?Button(Btn.L1):KeyMap.Now(KeyMap.Place.Foot,"Q");
-            string next=pad?Button(Btn.R1)+"  Next category":"Click or scroll for categories";
+            string release=pad?Button(Btn.L1):KeyMap.Cap(KeyMap.Place.Foot,"Q");
+            string next=pad?Button(Btn.R1)+"  Next category":$"{Hands.LeftClick} or {Hands.MouseWheel} for categories";
             Plate(new Rect(-256,328,512,34),Graphite,12);
             Text(-250,331,$"{next}    ·    Centre to cancel    ·    Release {release} to preview",14,Ivory,500,true);
             if(pinned && kind!=HomeKind.None) MachineQuest(kind,site,new Rect(-360,368,720,39));

@@ -351,7 +351,7 @@ namespace Heliopause
                 }
                 if(menu.Results.Count==0) Text(24,300,"No matches. Try a shorter name.",18,SteelText,564,true);
             }
-            if(KitButton(new Rect(24,621,142,42),"Esc   Close")) menu.Close(game);
+            if(KitButton(new Rect(24,621,142,42),game.Hands.Prompt("Esc   Close"))) menu.Close(game);
             if(menu.First>0 && KitButton(new Rect(212,621,110,42),"Previous")) menu.Page(-1);
             int last=Mathf.Min(menu.First+WeatherDebug.Rows,menu.Results.Count);
             if(last>0) Text(324,627,$"{menu.First+1}–{last} of {menu.Results.Count}",15,SteelText,148,true);

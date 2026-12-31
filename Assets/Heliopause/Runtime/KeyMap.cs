@@ -101,7 +101,7 @@ namespace Heliopause
         static Key[] bound=Normals();
         static readonly bool[] held=new bool[Size], quiet=new bool[Size], heard=new bool[Size];
         static Key[] goes;
-        static readonly Dictionary<string,string> told=new();
+        static readonly Dictionary<string,string> told=new(), caps=new();
         static Place here=Place.Off, seat=Place.Foot;
         static string saved="";
         static bool listening;
@@ -217,6 +217,7 @@ namespace Heliopause
             bound=keys;
             saved=Describe(keys);
             told.Clear();
+            caps.Clear();
             Route();
             bool listen=Changed || FlightSettings.Desktop;
             if(listen==listening) return;
@@ -246,6 +247,7 @@ namespace Heliopause
             if(place==here) return;
             here=place;
             told.Clear();
+            caps.Clear();
             if(!Changed) { Route(); return; }
             // A key held while sitting down must not become an order at the
             // helm. It stays silent until it has been let go once.
@@ -375,6 +377,10 @@ namespace Heliopause
         internal static string Cap(Place place,string key) => Hands.Sign(Under(place,Enum.Parse<Key>(key))).ToString();
         internal static string Cap(string key) => Hands.Sign(Enum.Parse<Key>(key)).ToString();
 
+        internal static readonly string VerticalArrows=Cap("UpArrow")+Cap("DownArrow");
+        internal static readonly string HorizontalArrows=Cap("LeftArrow")+Cap("RightArrow");
+        internal static readonly string Arrows=VerticalArrows+HorizontalArrows;
+
         // For the glass panels, which know their keys by name.
         internal static string Now(Place place,string key) => Changed ? Now(place,Enum.Parse<Key>(key,true)) : key;
 
@@ -386,8 +392,10 @@ namespace Heliopause
         internal const char Told='\u2060';
         // What key names need beyond the letters every screen has.
         internal const string Signs="[]\\;',.-=`/+*";
-        static readonly Regex hint=new(After+@"(?:[A-Z`]|"+Word+@")(?![\w/])|"+Before+Word+@"(?![\w])|"+
-            Before+@"(?:[B-Z](?=  | /| \]|$(?<=/ *.)| [a-z]| TO | AT | BRAKES)(?! / MAX)|A(?=  | / ))",RegexOptions.CultureInvariant);
+        static string Pattern(string words) => After+@"(?:[A-Z`]|"+words+@")(?![\w/])|"+Before+words+@"(?![\w])|"+
+            Before+@"(?:[B-Z](?=  | /| \]|$(?<=/ *.)| [a-z]| TO | AT | BRAKES)(?! / MAX)|A(?=  | / ))";
+        static readonly Regex hint=new(Pattern(Word),RegexOptions.CultureInvariant);
+        static readonly Regex drawnHint=new(Pattern("(?:"+Word+"|F5|Esc|Enter|Wheel|[Cc]lick|[Ll]eft[- ](?:click|button)|[Rr]ight[- ](?:click|button))"),RegexOptions.CultureInvariant);
         // Some hints speak of the place the player has to go to.
         static readonly Regex atHelm=new(@"(?i)\bat the helm\b",RegexOptions.CultureInvariant);
         static readonly Regex onFoot=new(@"(?i)\bside door\b|\bwalk aft\b|\bface the\b|hose|\bconnect|service|marked place|set down|pick up|any free floor|on the floor",RegexOptions.CultureInvariant);
@@ -403,8 +411,27 @@ namespace Heliopause
             return told[text]=Alt(Tell(text,here==Place.Off ? seat : here));
         }
 
-        internal static string Tell(string text,Place place) => hint.Replace(text,m =>
+        internal static string Caps(string text)
         {
+            if(string.IsNullOrEmpty(text) || text[0]==Told) return text;
+            if(caps.TryGetValue(text,out var known)) return known;
+            if(caps.Count>400) caps.Clear();
+            return caps[text]=Tell(text,here==Place.Off ? seat : here,true);
+        }
+
+        internal static string Tell(string text,Place place,bool draw=false) => (draw?drawnHint:hint).Replace(text,m =>
+        {
+            if(draw)
+            {
+                switch(m.Value.ToLowerInvariant())
+                {
+                    case "click": case "left click": case "left-click": case "left button": return Hands.LeftClick.ToString();
+                    case "right click": case "right-click": case "right button": return Hands.RightClick.ToString();
+                    case "wheel": return Hands.MouseWheel.ToString();
+                    case "esc": return Cap("Escape");
+                    case "enter": return Cap("Enter");
+                }
+            }
             int from=m.Index, to=m.Index+m.Length;
             while(from>0 && !Ends(text,from-1)) from--;
             while(to<text.Length && !Ends(text,to)) to++;
@@ -414,8 +441,9 @@ namespace Heliopause
             var key=m.Value.ToUpperInvariant() switch
             {
                 "`" => Key.Backquote, "SPACE" => Key.Space, "SHIFT" => Key.LeftShift, "CTRL" => Key.LeftCtrl, "OPTION" or "OPT" => Key.LeftAlt,
-                "TAB" => Key.Tab, "F1" => Key.F1, "F2" => Key.F2, "F4" => Key.F4, var letter => Key.A+(letter[0]-'A')
+                "TAB" => Key.Tab, "F1" => Key.F1, "F2" => Key.F2, "F4" => Key.F4, "F5" => Key.F5, var letter => Key.A+(letter[0]-'A')
             };
+            if(draw) return Hands.Sign(Under(there,key)).ToString();
             for(int i=0;i<Deeds.Length;i++)
                 if(Deeds[i].Normal==key && (Deeds[i].Place==there || Deeds[i].Place==Place.Everywhere))
                 {

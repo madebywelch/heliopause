@@ -5,6 +5,7 @@ namespace Heliopause
 {
     public sealed partial class Expedition
     {
+        internal bool PointingAtHelm => focus==Use.Chair;
         internal bool PointingAtDoor => focus==Use.Hatch;
         internal Quest QuestPin;
         internal float QuestResultUntil;
@@ -398,6 +399,84 @@ namespace Heliopause
             return true;
         }
 
+        HomeSite crateDraft,markedRoom;
+        Vector3 placementPoint;
+        float nextPlacement;
+        bool placementFound;
+
+        void PlacementMark(float w,float h,float scale)
+        {
+            if(!CanShowPin() || !Inventory.OnFoot(game) || game.InOrbit || game.Crew.Visiting ||
+                game.Map.Guidance(OceanWorld.World)!=null || game.Build.Active && game.Build.Aimed) return;
+            bool crate=visorQuest==Quest.Room;
+            if(crate && (game.Hull!=ShipType.Swift || !HomeField.Lying(game))) return;
+            var room=crate?null:visorSite;
+            if(!crate && (room==null || room.Has(HomeKind.Furnace) ||
+                game.Home.Of(room) is not { Awake:true } view || !view.Root || view.Rising.Count>0)) return;
+            if(markedRoom!=room || Time.unscaledTime>=nextPlacement)
+            {
+                markedRoom=room;
+                nextPlacement=Time.unscaledTime+.3f;
+                placementFound=crate?CrateGround(out placementPoint,out _):FurnaceFloor(room,out placementPoint);
+            }
+            if(!placementFound || game.Prompt.Length>0 && (placementPoint-game.eyes.transform.position).sqrMagnitude<9) return;
+            var mark=DrawPin(w,h,scale,placementPoint,crate?"Crate":"Furnace",Brass,top:178);
+            placeTags.Add(mark.icon);
+            placeTags.Add(mark.caption);
+        }
+
+        // Always start at the steps so turning or walking doesn't move the destination.
+        internal bool CrateGround(out Vector3 point,out HomeAnchor anchor)
+        {
+            anchor=default;
+            point=default;
+            var draft=crateDraft??=new HomeSite();
+            draft.Owner=game.FreightPeer;
+            var side=game.Hull.Side;
+            var edit=new HomeEdit { Peer=draft.Owner, Action=HomeAction.Bundle, Kind=HomeKind.FieldFloor, Key=HomeShape.Origin };
+            for(int row=0;row<4;row++)
+            for(int i=0;i<7;i++)
+            {
+                float along=(i%2==0?1:-1)*((i+1)/2)*3;
+                var offset=game.Rotation*(side.Sill+side.Out*(9+3*row)+Vector3.forward*along);
+                var way=game.Rotation*side.Out;
+                draft.Anchor=new HomeAnchor { World=OceanWorld.World, East=game.Latitude*OceanWorld.Radius+offset.x,
+                    North=System.Math.IEEERemainder(game.SurfaceAngle*OceanWorld.Radius+offset.z,2*System.Math.PI*OceanWorld.Radius),
+                    Heading=Mathf.Repeat(Mathf.Round(Mathf.Atan2(way.x,way.z)*Mathf.Rad2Deg/5)*5,360) };
+                if(!HomeLedger.Relief(draft,edit.Key,game.Home,out _,out float high)) continue;
+                draft.Anchor.Level=high+HomeShape.LowLeg+.01f;
+                if(!draft.Anchor.Valid || game.Home.Ledger.TestBundle(draft,edit,game.Home,guidance:true)!=HomeRefusal.None ||
+                    !game.Home.Ground(draft.Anchor.World,draft.Anchor.East,draft.Anchor.North,out float ground)) continue;
+                anchor=draft.Anchor;
+                game.Home.Locate(draft,out point,out var turn);
+                point+=turn*Vector3.up*(ground-draft.Anchor.Level);
+                return true;
+            }
+            return false;
+        }
+
+        bool FurnaceFloor(HomeSite room,out Vector3 point)
+        {
+            point=default;
+            var spot=new HomeFitting { Kind=HomeKind.Furnace, Mount=HomeMount.Floor };
+            foreach(ushort cell in room.Cells.Keys)
+            {
+                var centre=HomeShape.Centre(cell);
+                for(int side=0;side<4;side++)
+                {
+                    float yaw=side*90;
+                    var back=Quaternion.Euler(0,yaw,0)*Vector3.back;
+                    var p=centre+back*(HomeShape.Cell/2-HomeShape.Bulk(spot.Kind).z-.02f);
+                    spot.Set(HomeBuild.Within(room,spot.Kind,p,yaw,p+Vector3.up*.2f),yaw);
+                    if(game.Home.Ledger.TestFit(room,spot,game.FreightPeer,game.Home,guidance:true)!=HomeRefusal.None) continue;
+                    game.Home.Locate(room,out var at,out var facing);
+                    point=at+facing*spot.Position;
+                    return true;
+                }
+            }
+            return false;
+        }
+
         QuestPlan visorPlan;
         HomeSite visorSite;
         Quest visorQuest;
@@ -446,6 +525,20 @@ namespace Heliopause
             WrappedLines(new Rect(x+69,y+48,262,0),message,16,Ivory);
             if(below>0) WrappedLines(new Rect(x+69,y+48+height,262,0),detail,14,water);
             if(!done && plan.Machine==HomeKind.PowerPost) questPost=site;
+        }
+
+        // Follow owns the destination as soon as there is one. Never look up a seam here.
+        void QuestHelm(float w,float h,float scale)
+        {
+            if(questCard.width==0 || !visorPlan.Helm || game.QuestDone(visorQuest) ||
+                game.Hull!=ShipType.Swift || game.InOrbit || game.Crew.Visiting || game.PointingAtHelm ||
+                game.Seat is not (Expedition.Station.Walking or Expedition.Station.Berth) ||
+                !CanShowPin(allowBunk:true) || game.Map.Guidance(OceanWorld.World)!=null) return;
+            // Centre of the pilot seat back in SwiftPlan, relative to the deck helm.
+            var point=game.Hull.Deck.Helm+new Vector3(0,.91f,-.385f);
+            var mark=DrawPin(w,h,scale,point,"Helm",Brass);
+            placeTags.Add(mark.icon);
+            placeTags.Add(mark.caption);
         }
 
         void FirstIronMark(float w,float h,float scale)

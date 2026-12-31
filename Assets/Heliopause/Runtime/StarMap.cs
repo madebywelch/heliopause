@@ -714,7 +714,7 @@ namespace Heliopause
 
         void Button(Rect r,string text,bool enabled=true,bool primary=false,int size=16)
         {
-            if(suit && r!=close) text=owner.Hands.Say(text);
+            if(suit && r!=close) text=owner.Hands.Prompt(text);
             if(enabled)
             {
                 var ink=Instruments.KitButtonFace(owner.Hands,r,primary);
@@ -741,7 +741,7 @@ namespace Heliopause
                     FlightStatus(game);
                     if(!suit && !FreightOpen) Button(freight,"Ship");
                     Button(close,Naming && !game.Hands.OnPad?"Close":game.Hands.OnPad?
-                        Hands.Sign(Btn.Touch)+"   Close map":game.Hands.Say("M   Close map"));
+                        Hands.Sign(Btn.Touch)+"   Close map":game.Hands.Prompt("M   Close map"));
                     if(FreightOpen)
                     {
                         DrawShip(game,game.Mass);
@@ -946,10 +946,10 @@ namespace Heliopause
             char Sign(Btn b)=>Hands.Sign(game.Settings.Physical(Ctx.Map,b));
             string back=HasChoice || Inspecting || plot.CanBack?"Back":"Close";
             string guide=say!=null && Time.unscaledTime<sayUntil?say:
-                Naming?game.Hands.Say("Place name     /     Enter to save"):
-                !plot.Local && under>=0 && rows[under].Hint is string hint?game.Hands.Say(hint):
+                Naming?game.Hands.Prompt("Place name     /     Enter to save"):
+                !plot.Local && under>=0 && rows[under].Hint is string hint?game.Hands.Prompt(hint):
                 pad?$"{Sign(Btn.Circle)}  {back}       {Hands.Sign(Btn.LS)}  Point       {Hands.Sign(Btn.RS)}  Turn       {Sign(Btn.L2)} {Sign(Btn.R2)}  Zoom       {Sign(Btn.Cross)}  Choose       {Sign(Btn.Square)}  Edit"+(FocusedWorld<0?$"       Hold {Sign(Btn.Right)}  Look ahead":""):
-                game.Hands.Say($"Esc   {back}       Wheel   Zoom       Drag   Turn       Click   Choose       "+(FocusedWorld<0?"Double-click   Zoom in       Hold T   Look ahead":"Right-click   Name a place"));
+                game.Hands.Prompt($"Esc   {back}       Wheel   Zoom       Drag   Turn       Click   Choose       "+(FocusedWorld<0?$"Double-{Hands.LeftClick}   Zoom in       Hold T   Look ahead":"Right-click   Name a place"));
             Text(new Rect(Left+12,740,984-Left,40),guide,16,paper);
             string scale=FocusedWorld>=0?(plot.Zoom>40?$"{Range(plot.GroundWidth)} across":"15° grid"):
                 plot.Family>=0?"True to scale":"Worlds enlarged";
@@ -1069,7 +1069,7 @@ namespace Heliopause
                 nearby?$"Fly direct within {Transfer.DirectRange(world)*.001:0} km":
                 home && !target?(canSet?"Set course to the marked place":"Select another world"):!target?"":
                 game.damage.Integrity<=0?"Drive locked":game.pointer.Hint(game,true);
-            if(!string.IsNullOrEmpty(hint)) Text(new Rect(x+23,set.y+50,302,28),suit?game.Hands.Say(hint):hint,15,jumpable?aqua:target?gold:muted,TextAnchor.MiddleCenter);
+            if(!string.IsNullOrEmpty(hint)) Text(new Rect(x+23,set.y+50,302,28),suit?game.Hands.Prompt(hint):hint,15,jumpable?aqua:target?gold:muted,TextAnchor.MiddleCenter);
             if(FocusedWorld>=0 && !FreightOpen && !Naming)
             {
                 if(Guidance(FocusedWorld) is Landmark place)

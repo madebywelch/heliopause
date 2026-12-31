@@ -40,6 +40,8 @@ namespace Heliopause
             placeTags.Add(freight.caption);
             placeTags.Add(navigation);
             if(questCard.width>0) placeTags.Add(questCard);
+            if(questCard.width>0 && visorQuest is Quest.Room or Quest.Furnace && !game.QuestDone(visorQuest))
+                PlacementMark(w,h,scale);
             int world=OceanWorld.World,index=game.Map.GuidanceIndex(world);
             if(game.Map.Guidance(world) is Landmark place && SurfacePin(out var point))
             {
@@ -54,6 +56,7 @@ namespace Heliopause
             if(questCard.width>0 && game.QuestPin==Quest.Iron && !game.QuestDone(Quest.Iron))
                 FirstIronMark(w,h,scale);
             else if(questPost!=null) QuestPost(questPost);
+            else QuestHelm(w,h,scale);
             bool pilot=game.Seat==Expedition.Station.Helm;
             if(CanShowPin() && !game.Route.InTransitSpace && !game.InOrbit &&
                 (pilot || game.Outside && Inventory.OnFoot(game)))

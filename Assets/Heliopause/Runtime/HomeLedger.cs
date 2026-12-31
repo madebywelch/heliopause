@@ -813,10 +813,11 @@ namespace Heliopause
 
         // Everything that one face has to do with the world and with what hangs
         // there. Whether the rest carries it is asked for all of a run at once.
-        HomeRefusal Check(HomeSite site,int peer,in HomePart was,in HomePart now,IHomeWorld world,bool moving=false)
+        // Quest guidance checks a destination before the pilot walks into reach.
+        HomeRefusal Check(HomeSite site,int peer,in HomePart was,in HomePart now,IHomeWorld world,bool moving=false,bool guidance=false)
         {
             var at=HomeShape.Centre(now.Key);
-            if(!world.Reaches(peer,site,at)) return HomeRefusal.Reach;
+            if(!guidance && !world.Reaches(peer,site,at)) return HomeRefusal.Reach;
             if(was.Framed && site.Reserved(was.Key)) return HomeRefusal.Busy;
             bool had=was.Kind!=HomeKind.None, other=was.Kind!=now.Kind;
             if(now.Kind==HomeKind.None || !was.Framed && now.Framed && had)
@@ -853,7 +854,7 @@ namespace Heliopause
 
         // Check without changing anything. The preview asks this every frame
         // that its place changes, and Commit asks it again.
-        internal HomeRefusal Test(HomeSite site,in HomeEdit edit,IHomeWorld world)
+        internal HomeRefusal Test(HomeSite site,in HomeEdit edit,IHomeWorld world,bool guidance=false)
         {
             if(!HomeShape.Fits(edit.Kind,edit.Key)) return HomeRefusal.Loose;
             if(!world.MayBuild(edit.Peer,site.Owner)) return HomeRefusal.Owner;
@@ -861,7 +862,7 @@ namespace Heliopause
             if(!had && !moving && site.Parts.Count>=HomeShape.Parts) return HomeRefusal.PartsFull;
             if(moving && had) return HomeRefusal.Room;
             var now=new HomePart(edit.Key,edit.Kind,edit.State);
-            var no=Check(site,edit.Peer,old,now,world,moving);
+            var no=Check(site,edit.Peer,old,now,world,moving,guidance);
             if(no!=HomeRefusal.None || had && old.Kind==edit.Kind) return no;
             // Support with the part in place, and without the one it came from.
             site.Parts[edit.Key]=now;
@@ -1186,7 +1187,7 @@ namespace Heliopause
 
         // Amount carries the side of the door, the side the wind is on and the
         // hundredths of a kWh that are missing from the reserve in the door.
-        internal HomeRefusal TestBundle(HomeSite site,in HomeEdit edit,IHomeWorld world)
+        internal HomeRefusal TestBundle(HomeSite site,in HomeEdit edit,IHomeWorld world,bool guidance=false)
         {
             if(!HomeShape.Legal(edit.Key) || HomeShape.Slot(edit.Key)!=HomeShape.Floor || HomeShape.Storey(edit.Key)+1>=HomeShape.Storeys) return HomeRefusal.Loose;
             if(site.Parts.Count+6>HomeShape.Parts) return HomeRefusal.PartsFull;
@@ -1194,7 +1195,7 @@ namespace Heliopause
                 if(site.Parts.ContainsKey(part.Key)) return HomeRefusal.Room;
             var floor=edit;
             floor.Kind=HomeKind.FieldFloor;
-            var no=Test(site,floor,world);
+            var no=Test(site,floor,world,guidance);
             return no!=HomeRefusal.None?no:world.Blocked(site,(ushort)(edit.Key+(1<<10)),HomeKind.FieldRoof);
         }
 
@@ -1267,7 +1268,7 @@ namespace Heliopause
             return HomeRefusal.None;
         }
 
-        internal HomeRefusal TestFit(HomeSite site,in HomeFitting spot,int peer,IHomeWorld world,ushort edge=0)
+        internal HomeRefusal TestFit(HomeSite site,in HomeFitting spot,int peer,IHomeWorld world,ushort edge=0,bool guidance=false)
         {
             if(!HomeShape.Fitted(spot.Kind) || spot.Yaw>23 || spot.Mount>HomeMount.Ground) return HomeRefusal.Changed;
             if(HomeShape.Bed(spot.Kind))
@@ -1282,7 +1283,7 @@ namespace Heliopause
             if(spot.Kind is HomeKind.DrayOutline or HomeKind.Greenhouse && spot.Mount!=HomeMount.Ground) return HomeRefusal.Loose;
             if(spot.Kind is HomeKind.Heater or HomeKind.Cooler or HomeKind.Thermometer && spot.Mount!=HomeMount.Wall) return HomeRefusal.Loose;
             if(spot.Kind is HomeKind.Charger or HomeKind.Pad) return TestWork(site,spot,peer,world,null,edge);
-            if(!world.Reaches(peer,site,spot.Position)) return HomeRefusal.Reach;
+            if(!guidance && !world.Reaches(peer,site,spot.Position)) return HomeRefusal.Reach;
             if(spot.Mount==HomeMount.Ground)
             {
                 site.Plan(spot.Position,out double e,out double n);

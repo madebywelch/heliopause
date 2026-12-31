@@ -52,6 +52,79 @@ namespace Heliopause
             Debug.Log("LOOK home PASS "+what);
         }
 
+        static IEnumerator GraphiteHelm()
+        {
+            var hud=game.GetComponent<Instruments>();
+            hud.enabled=true;
+            game.Settings.hud=game.Settings.markers=true;
+            typeof(Instruments).GetProperty("ShowFps").SetValue(hud,false);
+            game.Equip(true);
+            game.BeginQuests(null);
+            game.QuestPin=Quest.Graphite;
+            yield return Settle();
+            Stand(new Vector3(-.2f,.04f,.24f));
+            face(-6,12);
+            yield return frames(32);
+            // The porch door starts shut between the camera and the chair.
+            yield return Tap(Key.E);
+            yield return frames(80);
+            Require(game.Hull==ShipType.Swift && !game.PointingAtHelm && game.QuestText((int)Quest.Graphite).Helm,"Swift helm step");
+            keepsake("swift-chair");
+            Stand(game.Hull.Deck.HelmExit);
+            yield return Aim(game.Hull.Deck.Helm+new Vector3(0,.91f,-.385f));
+            yield return frames(6);
+            Require(game.PointingAtHelm,"hand takes over");
+            yield return Tap(Key.E);
+            yield return frames(80);
+            Require(game.Seat==Expedition.Station.Helm,"seated");
+            // Stage a previously identified starter pin and use the normal Follow path.
+            int world=OceanWorld.World;
+            var ore=LandingSite.Showings(LandingSite.Current).First(p=>p.name=="Graphite");
+            game.Map.ClearSurfacePins();
+            int index=game.Map.AddPlace(world,ore.latitude,ore.longitude,ore.name,PlaceKind.Ore);
+            game.Map.Follow(game,world,index);
+            typeof(Hands).GetProperty("OnPad").SetValue(game.Hands,true);
+            yield return frames(24);
+            Require(hud.SurfacePin(out _) && game.Map.FollowedName(world)==ore.name,"followed graphite");
+            keepsake("swift-graphite");
+        }
+
+        static IEnumerator PlacementViews()
+        {
+            var hud=game.GetComponent<Instruments>();
+            hud.enabled=true;
+            game.Settings.hud=game.Settings.markers=true;
+            typeof(Instruments).GetProperty("ShowFps").SetValue(hud,false);
+            game.Equip(true);
+            game.BeginQuests(null);
+            IEnumerator Pair(string view)
+            {
+                var pad=typeof(Hands).GetProperty("OnPad");
+                foreach(bool controller in new[]{false,true})
+                {
+                    pad.SetValue(game.Hands,controller);
+                    yield return frames(18);
+                    keepsake(view+(controller?"-pad":"-mouse"));
+                }
+                pad.SetValue(game.Hands,false);
+            }
+            game.QuestPin=Quest.Room;
+            place(Yard1,90);
+            yield return Settle(70);
+            Require(hud.CrateGround(out var ground,out var anchor),"clear ground beside Swift");
+            yield return Aim(ground+Vector3.up*.75f);
+            yield return Pair("crate");
+            var edit=new HomeEdit { Action=HomeAction.Bundle, Key=HomeShape.Origin, Kind=HomeKind.FieldFloor, Anchor=anchor, Amount=2 };
+            Require(Ledger.Commit(edit,Free,out var site)==HomeRefusal.None,"shelter on the marked ground");
+            game.QuestPin=Quest.Furnace;
+            yield return frames(20);
+            while(game.Home.Of(site).Rising.Count>0) yield return frames(5);
+            Stand(World(site,new Vector3(.65f,.05f,-.88f)));
+            yield return frames(30);
+            yield return Aim(World(site,new Vector3(-.85f,.5f,.25f)));
+            yield return Pair("furnace-floor");
+        }
+
         static IEnumerator FirstIronViews()
         {
             var hud=game.GetComponent<Instruments>();
@@ -148,8 +221,10 @@ namespace Heliopause
             }
             (game,only,shot,hold,frames,press,face,place,clock,dusk)=(owner,views,Detached,still,wait,keys,look,stand,skip,low);
             cabin=game.transform.position;
+            if(only=="home-placement") { yield return PlacementViews(); yield break; }
             game.gameObject.AddComponent<Painter>();
             if(only is "home-quest" or "home-minute-15" or "home-helm-proof" || only is "home-hour-robert" or "home-hour-oil") { yield return QuarterHour(); yield break; }
+            if(only=="home-graphite-helm") { yield return GraphiteHelm(); yield break; }
             if(only=="home-first-iron") { yield return FirstIronViews(); yield break; }
             game.Equip(false); // The steel and glass of a free flight. No view comes through its start.
             if(only=="home-greenhouse") { yield return Glasshouse(); yield break; }
@@ -859,10 +934,16 @@ namespace Heliopause
             Clear();
         }
 
-        // The card and the window with each set of signs, at the smallest size we promise to read.
-        static IEnumerator QuestKeys()
+        static DualSenseGamepadHID DualSense() => (DualSenseGamepadHID)InputSystem.AddDevice(new InputDeviceDescription
         {
-            game.QuestPin=Quest.Iron;
+            interfaceName="HID", product="DualSense Wireless Controller", manufacturer="Sony Interactive Entertainment",
+            capabilities=new HID.HIDDeviceDescriptor { vendorId=0x54C, productId=0xCE6, usage=5, usagePage=HID.UsagePage.GenericDesktop, inputReportSize=64, outputReportSize=48 }.ToJson()
+        });
+
+        // The card and the window with each set of signs, at the smallest size we promise to read.
+        static IEnumerator QuestKeys(HomeSite site,ushort furnace)
+        {
+            var pads=new List<Gamepad>();
             resizeBoard(1280,800);
             yield return frames(30);
             foreach(string kind in new[]{ "keyboard","dualsense","xbox" })
@@ -870,12 +951,7 @@ namespace Heliopause
                 game.QuestPin=Quest.Iron;
                 game.OpenQuests();
                 yield return frames(4);
-                Gamepad pad=kind=="keyboard"?null:kind=="xbox"?InputSystem.AddDevice<Gamepad>():
-                    (Gamepad)InputSystem.AddDevice(new InputDeviceDescription
-                    {
-                        interfaceName="HID", product="DualSense Wireless Controller", manufacturer="Sony Interactive Entertainment",
-                        capabilities=new HID.HIDDeviceDescriptor { vendorId=0x54C, productId=0xCE6, usage=5, usagePage=HID.UsagePage.GenericDesktop, inputReportSize=64, outputReportSize=48 }.ToJson()
-                    });
+                Gamepad pad=kind=="keyboard"?null:kind=="xbox"?InputSystem.AddDevice<Gamepad>():DualSense();
                 for(float down=1;pad!=null && down>=0;down--)
                 {
                     using(StateEvent.From(pad,out var ev))
@@ -898,8 +974,21 @@ namespace Heliopause
                     keepsake($"keys-window-{kind}-{(int)quest+1}");
                 }
                 game.CloseQuests();
-                if(pad!=null) InputSystem.RemoveDevice(pad);
+                game.Pack.Unlock(game,site,furnace);
+                yield return frames(16);
+                keepsake("keys-pack-"+kind);
+                game.Pack.Close(game);
+                if(game.Book!=null)
+                {
+                    game.OpenBook();
+                    yield return frames(16);
+                    keepsake("keys-almanac-"+kind);
+                    game.Book.Close();
+                }
+                if(pad!=null) pads.Add(pad);
             }
+            // Pulling one out would open the pause menu.
+            foreach(var pad in pads) InputSystem.RemoveDevice(pad);
             resizeBoard(1920,1080);
         }
 
@@ -951,7 +1040,7 @@ namespace Heliopause
                 yield return Settle(40);
                 yield return Aim(World(site,fire.Position+new Vector3(0,.92f,-.35f)));
                 yield return frames(40);
-                if(only=="home-quest-keys") { yield return QuestKeys(); Clear(); yield break; }
+                if(only=="home-quest-keys") { yield return QuestKeys(site,fire.Id); Clear(); yield break; }
                 if(!attributes && !oil) keepsake("quests-visor");
                 yield return Tap(Key.F5);
                 yield return frames(40);
@@ -973,11 +1062,7 @@ namespace Heliopause
                 yield return frames(12);
                 if(!oil && only!="home-quests") yield return Tap(Key.DownArrow);
                 if(attributes) yield return Tap(Key.DownArrow);
-                var pad=(DualSenseGamepadHID)InputSystem.AddDevice(new InputDeviceDescription
-                {
-                    interfaceName="HID", product="DualSense Wireless Controller", manufacturer="Sony Interactive Entertainment",
-                    capabilities=new HID.HIDDeviceDescriptor { vendorId=0x54C, productId=0xCE6, usage=5, usagePage=HID.UsagePage.GenericDesktop, inputReportSize=64, outputReportSize=48 }.ToJson()
-                });
+                var pad=DualSense();
                 using(StateEvent.From(pad,out var ev))
                 {
                     pad.buttonSouth.WriteValueIntoEvent(1f,ev);
@@ -1046,11 +1131,7 @@ namespace Heliopause
                 game.Pack.Close(game);
                 Fill(site,0);
                 yield return Settle(35);
-                var pad=(DualSenseGamepadHID)InputSystem.AddDevice(new InputDeviceDescription
-                {
-                    interfaceName="HID", product="DualSense Wireless Controller", manufacturer="Sony Interactive Entertainment",
-                    capabilities=new HID.HIDDeviceDescriptor { vendorId=0x54C, productId=0xCE6, usage=5, usagePage=HID.UsagePage.GenericDesktop, inputReportSize=64, outputReportSize=48 }.ToJson()
-                });
+                var pad=DualSense();
                 void Square(float value)
                 {
                     using(StateEvent.From(pad,out var ev))

@@ -337,9 +337,9 @@ namespace Heliopause
                 var place=new Rect(40,55,RowsLeft+RowsWidth-40,42);
                 if(!gone && !Capturing)
                 {
-                    const string bookLabel="F1   Almanac";
+                    string bookLabel=game.Hands.Prompt("F1   Almanac");
                     face.fontSize=17;
-                    float bookWidth=Mathf.Max(192,Mathf.Ceil(PadSigns.Measure(game.Hands.Say(bookLabel),game.Hands.Sony,face))+24);
+                    float bookWidth=Mathf.Max(192,Mathf.Ceil(PadSigns.Measure(bookLabel,game.Hands.Sony,face))+24);
                     place.width-=bookWidth+8;
                     var book=new Rect(place.xMax+8,54,bookWidth,40);
                     if(!game.Lost && CanOpenQuests)
@@ -592,7 +592,7 @@ namespace Heliopause
             if(footDrawn>0) feet=footDrawn;
             string hint=game.Hands.OnPad ?
                 $"{Hands.Sign(Btn.L1)} {Hands.Sign(Btn.R1)}  Pages        {Hands.Sign(Btn.LS)}  Choose and change        {UseKey}  Select" :
-                "Tab   Pages        Arrows   Choose and change        Enter   Select";
+                $"{KeyMap.Cap("Tab")}   Pages        {KeyMap.Arrows}   Choose and change        {UseKey}   Select";
             Text(40,y+44,hint,13,muted,RowsLeft+RowsWidth-40);
         }
 

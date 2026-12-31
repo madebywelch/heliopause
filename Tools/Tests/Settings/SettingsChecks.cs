@@ -235,6 +235,9 @@ namespace Heliopause
             Require(KeyMap.Assign(s,Deed("foot.use"),Key.R)==null && s.keys=="foot.use=R;foot.hose=E","a taken key swaps places");
             Require(KeyMap.Cap(KeyMap.Place.Foot,"E")==Hands.Sign(Key.R).ToString() && Hands.Spell(KeyMap.Cap(KeyMap.Place.Foot,"E")+"   Open",true)=="R   Open",
                 "a drawn cap shows the key the player chose");
+            Require(KeyMap.Tell("E   Open     Wheel   Turn     Right-click   Cancel",KeyMap.Place.Foot,true)==
+                $"{Hands.Sign(Key.R)}   Open     {Hands.MouseWheel}   Turn     {Hands.RightClick}   Cancel",
+                "the prompt draws the rebound key, wheel and right button together");
             Require(KeyMap.Assign(s,Deed("ship.point"),Key.F8)==null &&
                 KeyMap.Tell("Hold Option to point",KeyMap.Place.Helm)=="Hold F8 to point" &&
                 KeyMap.Now(KeyMap.Place.Trike,Key.LeftAlt)==KeyMap.Name(Key.LeftAlt) &&

@@ -310,12 +310,12 @@ namespace Heliopause
                 Fill(new Rect(1210,106+(h-thumb)*(1-scroll/limit),4,thumb),Sounding);
             }
             if(Waiting) return;
-            string hint=keys?k.OnPad?$"{sign(Btn.L1)}   Erase       {sign(Btn.R1)}   Done":"Arrows   Choose       Backspace   Erase       Tab   Done":
+            string hint=keys?k.OnPad?$"{sign(Btn.L1)}   Erase       {sign(Btn.R1)}   Done":keyboardHint:
                 k.OnPad?$"{sign(Btn.R1)}   Keyboard       {Hands.Sign(Btn.RS)}   Scroll       {sign(Btn.Left)} {sign(Btn.Right)}   Switch":
-                "Arrows   Choose       Page Up / Down   Scroll       Tab   Keyboard";
+                $"{KeyMap.Arrows}   Choose       {KeyMap.Cap("PageUp")} {KeyMap.Cap("PageDown")}   Scroll       {KeyMap.Cap("Tab")}   Keyboard";
             label(!keys && forward.Count>0?new Rect(558,678,456,42):new Rect(378,678,634,42),hint,Rain,16);
             bool read=!talk.OnLeft && replies.Count>0 && talk.Focus<replies[^1].Cards.Length && talk.Draft.Length==0;
-            button(ReadBox,(k.OnPad?sign(Btn.Cross):"Enter")+(keys?"   Type":revealing?"   Show all":read?"   Read":"   Ask"),true,false);
+            button(ReadBox,(k.OnPad?sign(Btn.Cross):KeyMap.Cap("Enter"))+(keys?"   Type":revealing?"   Show all":read?"   Read":"   Ask"),true,false);
         }
 
         float Lines(string text,int size)

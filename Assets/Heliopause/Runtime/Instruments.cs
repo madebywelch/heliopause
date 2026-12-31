@@ -10,7 +10,7 @@ namespace Heliopause
         internal static readonly Color frost = CabinLight.Porcelain, amber = CabinLight.Cabin;
         readonly Color panel = CabinLight.Overlay;
 
-        public const string BuildNumber="0458";
+        public const string BuildNumber="0459";
         const string BuildLabel="Build "+BuildNumber;
         public bool ShowFps { get; private set; } = true;
         WhatsNew news; // Covers the same corner as the list of sounds
@@ -107,7 +107,7 @@ namespace Heliopause
         void StripRow(string text,float y,float w,float height)
         {
             face.fontSize=15;
-            text=game.Hands.Say(text);
+            text=game.Hands.Prompt(text);
             float width=(Hands.Signed(text)?PadSigns.Measure(text,game.Hands.Sony,face):face.CalcSize(new GUIContent(text)).x)+38;
             Fill((w-width)/2,y,width,height,panel);
             Plain(0,y+(height-29)*.5f,text,15,frost,w,TextAnchor.MiddleCenter);
@@ -317,20 +317,22 @@ namespace Heliopause
             _ => action
         };
 
+        void AimLine(string label,float w,float top,int size,Color ink)
+        {
+            face.fontSize=size;
+            float width=PadSigns.Measure(label,game.Hands.Sony,face)+12;
+            float scale=Mathf.Min(1,(w-2*VisorInset(w))/width);
+            var matrix=GUI.matrix;
+            GUI.matrix=matrix*Matrix4x4.TRS(new Vector3((w-width*scale)*.5f,top),Quaternion.identity,new Vector3(scale,scale,1));
+            Plate(new Rect(0,2,width,size+10),panel);
+            Plain(0,0,label,size,ink,width,TextAnchor.MiddleCenter);
+            GUI.matrix=matrix;
+        }
+
         void WalkingAction(string prompt,float w,float y)
         {
-            void Line(string action,int size,float top,Color ink)
-            {
-                string label=game.Hands.Say(HandLabel(action.Trim()));
-                face.fontSize=size;
-                float width=PadSigns.Measure(label,game.Hands.Sony,face)+12;
-                float scale=Mathf.Min(1,(w-2*VisorInset(w))/width);
-                var matrix=GUI.matrix;
-                GUI.matrix=matrix*Matrix4x4.TRS(new Vector3((w-width*scale)*.5f,top),Quaternion.identity,new Vector3(scale,scale,1));
-                Plain(1,2,label,size,Color.black,width,TextAnchor.MiddleCenter);
-                Plain(0,0,label,size,ink,width,TextAnchor.MiddleCenter);
-                GUI.matrix=matrix;
-            }
+            void Line(string action,int size,float top,Color ink) =>
+                AimLine(game.Hands.Prompt(HandLabel(action.Trim())),w,top,size,ink);
 
             var first=actionKey.Match(prompt);
             if(!first.Success)
@@ -343,9 +345,9 @@ namespace Heliopause
             if(next.Success)
             {
                 var end=next.NextMatch();
-                Line(prompt[next.Index..(end.Success?end.Index:prompt.Length)],14,y+25,frost);
+                Line(prompt[next.Index..(end.Success?end.Index:prompt.Length)],14,y+28,frost);
             }
-            else if(first.Index>0) Line(prompt[..first.Index],14,y+25,frost);
+            else if(first.Index>0) Line(prompt[..first.Index],14,y+28,frost);
         }
 
         void WalkingAim(float w,float h)
@@ -433,7 +435,7 @@ namespace Heliopause
             {
                 if(chosen.dot>0 && !game.Behind) Fill(w*.5f-2,h*.5f-2,4,4,amber);
                 // The switches stay in sight at the helm, so their name keeps small.
-                if (helm) Text(0,h*.5f+9,game.Target,13,amber,w,true);
+                if (helm) AimLine(game.Hands.Say(game.Target),w,h*.5f+9,13,amber);
                 else Strip(game.Target,h-57,w);
             }
             else if (chosen.dot==2 && !game.pointer.MapFocused && !game.Route.Active && !game.Pack.Scanner.Aiming && helm)
@@ -501,7 +503,7 @@ namespace Heliopause
 
         void MessagePlate(string text,float x,float y,float w,Color tint)
         {
-            text=game.Hands.Say(text);
+            text=game.Hands.Prompt(text);
             int size=15;
             float width;
             do

@@ -58,8 +58,8 @@ namespace Heliopause
         }
 
         static Key AskKey => AlmanacCloseKey==Key.F3?Key.F6:Key.F3;
-        internal static string AlmanacCloseName => KeyMap.Name(AlmanacCloseKey);
-        internal static string AskName => KeyMap.Name(AskKey);
+        internal static string AlmanacCloseCap => Sign(AlmanacCloseKey).ToString();
+        internal static string AskCap => Sign(AskKey).ToString();
         internal bool AskPressed => OnPad
             ? pad!=null && Control(pad,game.Settings.Physical(Ctx.Menu,Btn.Triangle))?.wasPressedThisFrame==true
             : Board?[AskKey].wasPressedThisFrame==true;
