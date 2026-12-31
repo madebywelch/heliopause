@@ -156,6 +156,7 @@ namespace Heliopause
             foreach(var list in pins) list?.Clear();
             Array.Fill(followed,-1);
             Array.Clear(temporary,0,temporary.Length);
+            spotWorld=-1;
             deleted.Clear();
             Changed();
         }
@@ -429,6 +430,8 @@ namespace Heliopause
             place.Kind=draftKind;
             place.Name=name.Length>0?name:DefaultName(world,place.Kind,index);
             pins[world][index]=place;
+            if(spotWorld==world && SameAnchor(spot,place) || followed[world]==index && temporary[world]==null)
+                ForgetSpot();
             Share(world,index,draftShared);
             Keep(game);
         }
@@ -480,6 +483,7 @@ namespace Heliopause
 
         internal void Follow(Expedition game,int world,int index)
         {
+            ForgetSpot();
             temporary[world]=null;
             followed[world]=index;
             Keep(game);
@@ -489,10 +493,11 @@ namespace Heliopause
         // Keep surface guidance after the crossing or local jump.
         void Travel(Expedition game,int world,int index,Landmark? unsaved=null)
         {
+            ForgetSpot();
             temporary[world]=unsaved;
             if(unsaved==null) followed[world]=index;
             SelectedWorld=world;
-            if(CanSet(game)) SetWaypoint(game);
+            if(AtHelm(game) && CanSet(game)) SetWaypoint(game);
             else game.SwitchSound(true);
             Keep(game);
         }
@@ -713,7 +718,7 @@ namespace Heliopause
         {
             away=0;
             if(hoverRow>=0) return hoverRow;
-            if(Inspecting && inspector.Contains(pointer) || HasChoice && followCard.Contains(pointer)) return -1;
+            if(Inspecting && (SpotVisible?spotCard:inspector).Contains(pointer) || HasChoice && followCard.Contains(pointer)) return -1;
             if(FocusedWorld<0 || !plot.Area.Contains(pointer) || placesOpen && Board.Contains(pointer)) return -1;
             if(plot.Local)
                 foreach(var tag in groundTags)
@@ -791,7 +796,12 @@ namespace Heliopause
                     var target=rows[chosen];
                     if(Active(target))
                     {
-                        if(temporary[target.World]!=null) { temporary[target.World]=null; game.SwitchSound(false); }
+                        if(temporary[target.World]!=null)
+                        {
+                            if(spotWorld==target.World && FollowingSpot) ForgetSpot();
+                            temporary[target.World]=null;
+                            game.SwitchSound(false);
+                        }
                         else Follow(game,target.World,-1);
                     }
                     else if(target.Home!=null && target.Index<0 && SurfacePinCount(target.World)>=SurfacePinLimit)
@@ -804,7 +814,7 @@ namespace Heliopause
                 }
                 return true;
             }
-            if(Inspecting && inspector.Contains(pointer) && !(FocusedWorld>=0 && click && editPin.Contains(pointer))) return false;
+            if(Inspecting && !SpotVisible && inspector.Contains(pointer) && !(FocusedWorld>=0 && click && editPin.Contains(pointer))) return false;
             int hit=RowAtPointer(out float far);
             // Your own marker wins over a sign beside it when it is clearly nearer.
             if(hit>=0 && hoverRow<0 && right && Snap(game,out _,out float near) && near+6<far) hit=-1;
@@ -820,12 +830,15 @@ namespace Heliopause
                     return true;
                 }
                 if(!plot.Local) inspecting=true;
+                if(row.Home!=null && !right)
+                {
+                    if(hoverRow>=0) Turn(row.World,row.Place);
+                    ChooseSpot(game,row.World,row.Place);
+                    return true;
+                }
                 if(row.Home!=null && row.Index<0 && SurfacePinCount(row.World)>=SurfacePinLimit)
                 {
-                    if(right) { Say("Places full. Select the home for temporary guidance."); return true; }
-                    if(hoverRow>=0) Turn(row.World,row.Place);
-                    Travel(game,row.World,-1,row.Place);
-                    Say("Places full. Guiding home temporarily. Free a place to save.");
+                    Say("Places full. Select the home for temporary guidance.");
                     return true;
                 }
                 int index=Own(row);
@@ -834,8 +847,7 @@ namespace Heliopause
                 if(hoverRow>=0) Turn(row.World,row.Place);
                 bool copy=row.Index<0;
                 if(right) { game.SwitchSound(true); Name(game,row.World,index,copy,copy:copy); }
-                else if(row.Home!=null) Travel(game,row.World,index);
-                else if(!active || hoverRow<0) Follow(game,row.World,index);
+                else if(!active || hoverRow<0 || spotWorld>=0) Follow(game,row.World,index);
                 return true;
             }
             if(placesOpen && Board.Contains(pointer)) return true;
@@ -854,14 +866,14 @@ namespace Heliopause
                 return true;
             }
             if(plot.Local && click && plot.Area.Contains(pointer)) selection=null;
-            if(click && Inspecting && editPin.Contains(pointer) && temporary[world]!=null)
+            if(click && Inspecting && !SpotVisible && editPin.Contains(pointer) && temporary[world]!=null)
             {
                 temporary[world]=null;
                 game.SwitchSound(false);
                 Say(followed[world]>=0?"Back to your saved place.":"Home guidance stopped.");
                 return true;
             }
-            if(click && Inspecting && editPin.Contains(pointer) && followed[world]>=0)
+            if(click && Inspecting && !SpotVisible && editPin.Contains(pointer) && followed[world]>=0)
             {
                 Turn(world,pins[world][followed[world]]);
                 Name(game,world,followed[world],false);
@@ -889,7 +901,7 @@ namespace Heliopause
             Survey(game);
             captions.Clear();
             if(placesOpen) captions.Add(Board);
-            if(Inspecting) captions.Add(inspector);
+            if(Inspecting) captions.Add(SpotVisible?spotCard:inspector);
             if(HasChoice) captions.Add(followCard);
             int hover=Naming?-1:RowAtPointer();
             // Places a few hundred metres apart share a pixel. One sign then

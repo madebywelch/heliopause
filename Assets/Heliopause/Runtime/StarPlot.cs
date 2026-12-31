@@ -14,24 +14,34 @@ namespace Heliopause
     sealed class StarPlot : IDisposable
     {
         const int Count=OceanWorld.WorldCount;
-        const float Eye=835, Away=2600, Outer=405, Radius=49, StarSize=27;
+        const float Away=2600, Outer=405, Radius=49, StarSize=27;
         static readonly float SystemScale=(float)(Outer/SolarSystem.MeanDistance(2));
         // Hours of the path behind a planet and behind a moon.
         const double Wake=24*3600, MoonWake=6*3600;
-        const float PairLane=56, PairZoom=5.2f, PairSeconds=.75f;
-        // The planet whose moon and ring are in the picture together.
-        public int Family {get;private set;}=-1;
-        int group=-1;       // The last family, while the camera is still on its way out
-        float near, pairScale=1;
-        float Near { get { float t=Mathf.Clamp01(near); return t*t*(3-2*t); } }
-        public bool Moving => near>0 && near<1;
-        public static int Group(int world)=>world<0?-1:OceanWorld.Host(world)>=0?OceanWorld.Host(world):OceanWorld.Moon(world)>=0?world:-1;
-        bool Grown(int world)=>near>0 && Group(world)==group;
+        // Travel is logarithmic. The pair and the whole globe are stops for
+        // clicks and Back, never gates that consume a wheel or trigger event.
+        const float PairLane=56, PairZoom=5.2f, Pair=1.65f, Globe=3.6f;
+        const double MinimumWidth=200;
+        int pivot=-1;
+        float travel,goal;
+        int group=>Group(pivot);
+        public int Family=>travel>=Pair*.5f && FocusedWorld<0?group:-1;
+        public int FocusedWorld=>travel>=Globe?pivot:-1;
+        public bool AwayFromSystem=>goal>0 || travel>0;
+        float Near=>Mathf.SmoothStep(0,1,travel/Pair);
+        float Approach=>Mathf.SmoothStep(0,1,Mathf.InverseLerp(Pair,Globe,travel));
+        static readonly int[] Moons=new int[Count];
+        static StarPlot()
+        {
+            for(int i=0;i<Count;i++) Moons[i]=OceanWorld.Moon(i);
+        }
+        public static int Group(int world)=>world<0?-1:OceanWorld.Host(world)>=0?OceanWorld.Host(world):Moons[world]>=0?world:-1;
+        bool Grown(int world)=>group>=0 && Group(world)==group;
         // Of the chart alone, where all are too large, and at their true size beside the ring.
         static float Drawn(int world)=>Mathf.Max(8,24*(float)(OceanWorld.RadiusOf(world)/2_000_000));
         static double Gap(int world)=>BinarySystem.Distance(world,OceanWorld.Host(world));
         float Size(int world)=>Grown(world)
-            ? Mathf.Lerp(Drawn(world),PairLane*(float)(OceanWorld.RadiusOf(world)/Gap(OceanWorld.Moon(group))),Near) : Drawn(world);
+            ? Mathf.Lerp(Drawn(world),PairLane*(float)(OceanWorld.RadiusOf(world)/Gap(Moons[group])),Near) : Drawn(world);
         float Lane(int world)
         {
             float wide=Drawn(world)+Drawn(OceanWorld.Host(world))+14;
@@ -44,12 +54,10 @@ namespace Heliopause
         readonly Rect[] tags=new Rect[Count];
         readonly int[] side=new int[Count];
         public Rect Area {get;private set;}
-        public int FocusedWorld {get;private set;}=-1;
         readonly float[] tails=new float[Count+1];
         readonly Vector4[] lights=new Vector4[Count], shadows=new Vector4[Count];
-        float systemZoom=1, globeZoom=1;
-        public float Zoom=>FocusedWorld>=0?globeZoom:
-            Mathf.Exp(Mathf.Lerp(Mathf.Log(systemZoom),Mathf.Log(PairZoom*pairScale),Near));
+        float GlobeScale=>Mathf.Exp(travel-Globe);
+        public float Zoom=>FocusedWorld>=0?GlobeScale:Focal/Away;
         public int Hover {get; private set;}=-1;
         public Vector2 Centre(int world)=>Project(bodies[world]);
         public Rect Tag(int world)=>tags[world];
@@ -58,9 +66,22 @@ namespace Heliopause
         Vector4 sun;
         double2 globeAngles;
         double3 globeRight,globeUp,globeNear;
-        // At the centre of Vesper, about 25 cm per chart pixel at full zoom.
-        const float GlobeLimit=32768;
-        public double GroundWidth=>OceanWorld.RadiusOf(FocusedWorld)*(Eye-Radius)*Area.width/(Focal*Radius);
+        // Match the final chart ray exactly, including its perspective at
+        // the limb. The globe uses a fixed radius in its own local units.
+        float Eye=>Away*Radius/(group<0?Drawn(pivot):PairLane*(float)(OceanWorld.RadiusOf(pivot)/Gap(Moons[group])));
+        float Disc=>Area.height*.39f;
+        public double GroundWidth=>OceanWorld.RadiusOf(pivot)*(Eye-Radius)*Area.width/(Focal*Radius);
+        float Limit=>Globe+(float)Math.Log(OceanWorld.RadiusOf(pivot)*(1-Radius/Eye)*Area.width/(Disc*MinimumWidth));
+        Vector2 OpticalAxis=>Area.center+pan;
+        float Focal=>travel<=Pair?Away*Mathf.Pow(PairZoom,travel/Pair):
+            travel<Globe?Away*PairZoom*Mathf.Pow(Disc/(PairZoom*Size(pivot)),(travel-Pair)/(Globe-Pair)):
+            GlobeScale*Eye*Disc/Radius;
+        Vector2 anchor,departPan;
+        float departAt;
+        bool anchored;
+        Vector2 flyFrom;
+        float flyStart;
+        int picked=-1;
         int walkingWorld=-1;
         internal bool Local=>FocusedWorld>=0 && FocusedWorld==walkingWorld && GroundWidth<=3000;
 
@@ -69,22 +90,10 @@ namespace Heliopause
             walkingWorld=FocusedWorld;
             // A constant ground scale keeps the same reach above and below
             // the player on wider screens. The sides reveal more land.
-            globeZoom=Mathf.Clamp((float)(GroundWidth/Area.width/.38),1,GlobeLimit);
+            travel=goal=Mathf.Clamp(Globe+(float)Math.Log(GroundWidth/Area.width/.38),Globe,Limit);
             Calculate();
         }
 
-        Vector2 OpticalAxis
-        {
-            get
-            {
-                if(FocusedWorld>=0) return Area.center;
-                if(near<=0) return Area.center+pan;
-                var host=bodies[group];
-                return Area.center+Vector2.Lerp(pan,-(Vector2)host*(Focal/host.z),Near);
-            }
-        }
-        float Focal=>FocusedWorld<0?Zoom*Away:Zoom*Eye*Area.height*.39f/Radius;
-        int picked=-1,pivot=-1;
         int beaconSide;
         bool dragging;
         Material material;
@@ -104,74 +113,116 @@ namespace Heliopause
             material=null;
         }
 
-        public void Reset(bool keepWalking=false)
+        public void Reset()
         {
-            if(!keepWalking) walkingWorld=-1;
+            walkingWorld=-1;
             angles=new(-57,24);
-            Family=group=-1;
-            near=0;
+            travel=goal=0;
+            anchored=false;
+            departPan=Vector2.zero;
+            flyFrom=Vector2.zero;
             Ahead=0;
             pan=Vector2.zero;
-            FocusedWorld=-1;
-            systemZoom=1;
             dragging=false;
             picked=Hover=pivot=-1;
             beaconSide=0;
             Array.Clear(side,0,side.Length);
         }
 
-        // The globe has its own lens. Returning to the chart preserves the
-        // original camera, including a pilot's manually zoomed orbit view.
         public void Focus(int world,double latitude=0,double longitude=0)
         {
-            FocusedWorld=world;
-            globeAngles=new(latitude,longitude);
-            globeZoom=1;
-            dragging=false;
-            picked=Hover=-1;
-            Calculate();
+            Reset();
+            if(world<0) return;
+            pivot=world;
+            travel=goal=Globe;
+            Turn(latitude,longitude);
         }
 
-        // Move the camera in until a planet, its moon and the ring fill the picture.
-        public void Enter(int planet)
+        void Fly(float destination)
         {
-            FocusedWorld=-1;
-            if(group!=planet) near=0;
-            Family=group=planet;
-            pairScale=1;
+            flyFrom=Vector2.zero;
+            goal=destination;
             dragging=false;
             picked=Hover=-1;
         }
 
-        // One step out: globe, planet with its moon, whole system.
+        public void SystemView() { zoomPoint=Area.center; Fly(0); }
+        public void GlobeView() { zoomPoint=Area.center; Fly(Globe); }
+
         public void Back()
         {
-            int from=FocusedWorld;
-            dragging=false;
-            picked=Hover=-1;
-            if(from<0) { Family=-1; return; }
-            FocusedWorld=-1;
-            Family=Group(from);
-            pairScale=1;
-            if(Family>=0) (group,near)=(Family,1);
-            Calculate();
+            if(goal>Globe+.01f) GlobeView();
+            else if(goal>Pair && group>=0) Fly(Pair);
+            else SystemView();
         }
 
-        // Nothing is left to zoom out of.
-        public bool Widest=>FocusedWorld>=0?globeZoom<=.61f:Family>=0 && pairScale<=1.01f;
-        // Nearer than the picture of the system or of the pair should come.
-        public bool Closest=>FocusedWorld<0 && (Family>=0?pairScale>=2:systemZoom>=3);
-        // The world that the wheel is on. The picture slides away under a cursor that
-        // rests, so the next notch still means the same one.
-        Vector2 notched;
-        public int Sought(Vector2 cursor)=>pivot>=0 && Family<0 && (cursor-notched).sqrMagnitude<=16?pivot:Hit(cursor);
+        // On a disc take the actual ray hit. A name outside the disc has
+        // no surface ray, so it uses the pilot's place or the insertion point.
+        void Aim(int world,Vector2 pointer,double lat,double lon,bool keep)
+        {
+            departPan=pan;
+            departAt=travel;
+            pivot=world;
+            var body=bodies[world];
+            var ray=Ray(pointer);
+            float entry=Entry(ray,body);
+            anchored=keep && !float.IsInfinity(entry);
+            if(!float.IsInfinity(entry))
+            {
+                var n=ray*entry-(Vector3)body;
+                var v=right*n.x-up*n.y-toward*n.z;
+                lat=Math.Atan2(v.x,Math.Sqrt(v.y*v.y+v.z*v.z));
+                lon=Math.Atan2(v.z,v.y);
+            }
+            globeAngles=new(lat,lon);
+            anchor=pointer-Area.center;
+        }
 
-        // The camera on its way, and the clock of the chart. It runs ahead while the
-        // key is held and falls back to the present when it is let go.
+        public void Visit(int world,Vector2 pointer,double lat,double lon)
+        {
+            if(FocusedWorld>=0)
+            {
+                if(world!=pivot) { Focus(world,lat,lon); return; }
+                if(!Surface(pointer,out lat,out lon)) return;
+                zoomPoint=pointer;
+                Fly(Mathf.Min(Limit,Mathf.Max(travel+1.6f,Limit-Mathf.Log(10))));
+                flyFrom=pointer-Area.center;
+                flyStart=travel;
+                return;
+            }
+            Aim(world,pointer,lat,lon,false);
+            Fly(group>=0 && travel<Pair-.01f?Pair:Globe);
+        }
+
+        public void Scroll(int world,Vector2 pointer,float wheel,double lat,double lon)
+        {
+            if(travel<=Pair && world>=0 && wheel>0 && (travel==0 || pivot==world || group>=0 && Group(world)==group))
+            {
+                if(pivot!=world || (anchor+Area.center-pointer).sqrMagnitude>1)
+                    Aim(world,pointer,lat,lon,true);
+            }
+            if(pivot<0) return;
+            if(flyFrom!=Vector2.zero || (goal-travel)*wheel<0) goal=travel;
+            flyFrom=Vector2.zero;
+            goal=Mathf.Clamp(goal+Mathf.Clamp(wheel,-3,3)*.34f,0,Limit);
+            zoomPoint=pointer;
+        }
+
+        Vector2 zoomPoint;
         public void Tick(float dt,bool run)
         {
-            near=Mathf.MoveTowards(near,Family>=0?1:0,dt/PairSeconds);
-            if(near<=0) group=Family;
+            if(travel!=goal)
+            {
+                float next=Mathf.MoveTowards(travel,goal,dt*Mathf.Clamp(Mathf.Abs(goal-travel)*12,2,5));
+                if(travel>=Globe && next>=Globe) ZoomGlobe(zoomPoint,next);
+                else
+                {
+                    if(travel>Globe) ZoomGlobe(zoomPoint,Globe);
+                    travel=Mathf.Min(next,Globe);
+                    if(travel==Globe) pan=anchored?anchor:Vector2.zero;
+                    if(travel==0) { pivot=-1; anchored=false; pan=Vector2.zero; }
+                }
+            }
             Ahead=run && FocusedWorld<0 ? Ahead+dt*Mathf.Lerp(5,16,(float)Ahead/120000)*3600 :
                 Ahead<60 ? 0 : Ahead*Math.Exp(-6*dt);
         }
@@ -179,6 +230,9 @@ namespace Heliopause
         // Bring a point to the centre without touching the zoom.
         public void Turn(double latitude,double longitude)
         {
+            anchored=false;
+            departPan=Vector2.zero;
+            pan=Vector2.zero;
             globeAngles=new(latitude,longitude);
             dragging=false;
             Calculate();
@@ -194,14 +248,12 @@ namespace Heliopause
         {
             float extra=StarMap.ExtraWidth;
             Area=new(-extra,80,1280+extra,640);
+            double lat=globeAngles.x,lon=globeAngles.y;
+            globeRight=new(0,-Math.Sin(lon),Math.Cos(lon));
+            globeNear=new(Math.Sin(lat),Math.Cos(lat)*Math.Cos(lon),Math.Cos(lat)*Math.Sin(lon));
+            globeUp=math.cross(globeNear,globeRight);
             if(FocusedWorld>=0)
             {
-                // In the shared planetary frame the north pole is +X. The
-                // forward ray goes through the selected surface coordinate.
-                double lat=globeAngles.x,lon=globeAngles.y;
-                globeRight=new(0,-Math.Sin(lon),Math.Cos(lon));
-                globeNear=new(Math.Sin(lat),Math.Cos(lat)*Math.Cos(lon),Math.Cos(lat)*Math.Sin(lon));
-                globeUp=math.cross(globeNear,globeRight);
                 right=V(globeRight);
                 toward=V(globeNear);
                 up=V(globeUp);
@@ -223,6 +275,14 @@ namespace Heliopause
             up=Basis(back*Vector3.up);
             toward=Basis(back*Vector3.forward);
 
+            if(Approach>0)
+            {
+                var turnTo=Quaternion.Slerp(Quaternion.LookRotation(toward,up),
+                    Quaternion.LookRotation(V(globeNear),V(globeUp)),Approach);
+                right=turnTo*Vector3.right;
+                up=turnTo*Vector3.up;
+                toward=turnTo*Vector3.forward;
+            }
             var starCentre=new Vector3(0,0,Away);
             sun=new(0,0,Away,StarSize);
             // Planets first, because their moons are placed beside them.
@@ -242,13 +302,50 @@ namespace Heliopause
                 var arm=Axis(V(math.normalize(apart)))*reach;
                 var at=from+arm;
                 bodies[i]=new(at.x,at.y,at.z,Size(i));
-                Ring(i,from,arm,Axis(V(math.normalize(math.cross(turn,apart))))*reach);
+                arms[i]=arm;
+                tangents[i]=Axis(V(math.normalize(math.cross(turn,apart))))*reach;
                 tails[i]=(float)(2*Math.PI*Math.Min(.8,(host<0?Wake:MoonWake)/period));
                 var light=-math.normalize(centres[i]);
                 lights[i]=new((float)light.x,(float)light.y,(float)light.z,1);
             }
+            pan=Vector2.zero;
+            if(pivot>=0)
+            {
+                // Translate the entire orbital frame before making the ring
+                // matrices. At the join the selected centre is (0,0,Away).
+                var shift=Vector3.Lerp(((Vector3)bodies[group<0?pivot:group]-starCentre)*Near,
+                    (Vector3)bodies[pivot]-starCentre,Approach);
+                starCentre-=shift;
+                sun=new(starCentre.x,starCentre.y,starCentre.z,StarSize);
+                for(int i=0;i<Count;i++) bodies[i]-=(Vector4)shift;
+                if(anchored)
+                {
+                    var spot=(Vector3)bodies[pivot]+Axis(V(globeNear))*Size(pivot);
+                    pan=anchor-(Vector2)spot*(Focal/spot.z);
+                    // After a drag or a new target, ease the offset out over
+                    // the last part of the return to the centred system.
+                    if(travel<Pair)
+                    {
+                        var wide=(Vector3)bodies[pivot]+shift+Axis(V(globeNear))*Drawn(pivot);
+                        int host=OceanWorld.Host(pivot);
+                        if(host>=0) wide+=arms[pivot]*((Drawn(host)+Drawn(pivot)+14)/Lane(pivot)-1);
+                        pan+=((Vector2)wide*(Away/wide.z)-anchor)*(1-Near);
+                    }
+                }
+                else if(departAt>0)
+                {
+                    float t=travel<departAt?travel/departAt:(Globe-travel)/(Globe-departAt);
+                    pan=departPan*Mathf.SmoothStep(0,1,t);
+                }
+            }
+            for(int i=0;i<Count;i++)
+            {
+                int host=OceanWorld.Host(i);
+                Ring(i,host<0?starCentre:(Vector3)bodies[host],arms[i],tangents[i]);
+            }
             PlaceTags();
         }
+        readonly Vector3[] arms=new Vector3[Count],tangents=new Vector3[Count];
         // From the star, in metres.
         readonly double3[] centres=new double3[Count];
 
@@ -306,7 +403,7 @@ namespace Heliopause
                 float reach=Extent(bodies[i])+10;
                 var half=Vector2.Max(new Vector2(48,14),tagSizes[i]*.5f);
                 tags[i]=default;
-                if(!Area.Contains(p)) continue;
+                if(!Area.Contains(p) || Approach>.6f) continue;
                 // Every world in the picture has its name. A last trial takes the
                 // place below, whatever it covers.
                 for(int trial=0;trial<9;trial++)
@@ -348,7 +445,7 @@ namespace Heliopause
         // Keep the chart in doubles until the final pixel, especially near a pole.
         bool GlobeNormal(Vector2 cursor,out double3 n)
         {
-            var offset=cursor-Area.center;
+            var offset=cursor-OpticalAxis;
             var ray=math.normalize(new double3(offset.x,-offset.y,Focal));
             double chord=Radius*Radius-Eye*Eye*math.lengthsq(ray.xy);
             n=default;
@@ -368,17 +465,18 @@ namespace Heliopause
             return true;
         }
 
-        void ZoomGlobe(Vector2 pointer,float wheel)
+        void ZoomGlobe(Vector2 pointer,float next)
         {
-            float next=Mathf.Clamp(globeZoom*Mathf.Exp(Mathf.Clamp(wheel,-1,1)*.22f),.6f,GlobeLimit);
-            // Zooming back out keeps the centre fixed as the globe shrinks.
-            if(next<=globeZoom || !Surface(pointer,out double lat,out double lon))
+            bool hit=Surface(pointer,out double lat,out double lon);
+            travel=next;
+            pan=anchored?anchor*Mathf.SmoothStep(1,0,(travel-Globe)/1.6f):Vector2.zero;
+            if(flyFrom!=Vector2.zero)
             {
-                globeZoom=next;
-                return;
+                float t=Mathf.InverseLerp(flyStart,goal,next);
+                pointer=zoomPoint=Area.center+flyFrom*Mathf.SmoothStep(1,0,t);
+                if(t>=1) flyFrom=Vector2.zero;
             }
-            globeZoom=next;
-            if(!GlobeNormal(pointer,out var n)) return;
+            if(!hit || !GlobeNormal(pointer,out var n)) return;
 
             // Undo the new ray's latitude and longitude offsets. North stays up.
             // In the meridian plane, sin(lat) = n.y*cos(tilt) + n.z*sin(tilt).
@@ -387,7 +485,6 @@ namespace Heliopause
             double tilt=Math.Atan2(Math.Sin(lat),meridian)-Math.Atan2(n.y,n.z);
             double around=Math.Atan2(n.x,meridian);
             globeAngles=new(tilt,lon-around);
-            Calculate();
         }
 
         public int Hit(Vector2 cursor)
@@ -409,50 +506,14 @@ namespace Heliopause
             return hit;
         }
 
-        public int Input(Vector2 pointer,bool press,bool held,bool released,float wheel)
+        public int Input(Vector2 pointer,bool press,bool held,bool released)
         {
-            if(FocusedWorld>=0 && Area.Contains(pointer) && wheel!=0)
-                ZoomGlobe(pointer,wheel);
-            else if(Area.Contains(pointer) && wheel!=0 && Family>=0)
-            {
-                pairScale=Mathf.Clamp(pairScale*Mathf.Exp(Mathf.Clamp(wheel,-1,1)*.17f),1,2);
-                PlaceTags();
-            }
-            else if(Area.Contains(pointer) && wheel!=0 && near<=0)
-            {
-                // Track the old lens first. Reading the focus through a new
-                // focal length makes the surface drift away on each tick.
-                float old=Zoom;
-                int hit=Sought(pointer);
-                notched=pointer;
-                if(hit>=0 && wheel>0) pivot=hit;
-                var focus=pivot>=0?Centre(pivot):pointer;
-                systemZoom=Mathf.Clamp(Zoom*Mathf.Exp(Mathf.Clamp(wheel,-1,1)*.17f),1,8);
-                if(Zoom==1)
-                {
-                    pivot=-1;
-                    pan=Vector2.zero;
-                }
-                else if(Zoom<old) pan*=(Zoom-1)/(old-1);
-                else if(pivot>=0)
-                {
-                    float weight=1-Mathf.Pow(old/Zoom,1.6f);
-                    pan+=Vector2.Lerp(focus,Area.center,weight)-Centre(pivot);
-                }
-                else
-                {
-                    var anchor=pointer-Area.center;
-                    pan=anchor+(pan-anchor)*(Zoom/old);
-                }
-                PlaceTags();
-            }
             Hover=Hit(pointer);
             if(press)
             {
                 dragging=Area.Contains(pointer);
                 start=last=pointer;
                 picked=Hover;
-                if(FocusedWorld<0 && Zoom>1 && Hover>=0) pivot=Hover;
             }
             if(dragging && (held || released) && (last!=start || (pointer-start).sqrMagnitude>16))
             {
@@ -472,6 +533,8 @@ namespace Heliopause
         {
             if(FocusedWorld>=0)
             {
+                goal=travel;
+                flyFrom=Vector2.zero;
                 delta*=Eye/(Focal*Radius);
                 globeAngles.x=Math.Clamp(globeAngles.x+delta.y,-Math.PI*.5,Math.PI*.5);
                 globeAngles.y=Math.IEEERemainder(globeAngles.y-delta.x,2*Math.PI);
@@ -479,12 +542,8 @@ namespace Heliopause
                 return;
             }
             delta*=.28f/Mathf.Sqrt(Zoom);
-            var focus=pivot>=0?Centre(pivot):default;
             angles=new(Mathf.Clamp(angles.x+delta.y,-88,88),Mathf.Repeat(angles.y+delta.x+180,360)-180);
             Calculate();
-            if(pivot<0 || near>0) return;
-            pan+=focus-Centre(pivot);
-            PlaceTags();
         }
 
         // Preserve the true surface point and local orbital altitude on the
@@ -588,7 +647,7 @@ namespace Heliopause
             double near=math.dot(normal,globeNear);
             if(near*Eye<=Radius) return false;
             double scale=(double)Focal*Radius/(Eye-near*Radius);
-            point=Area.center+new Vector2((float)(scale*math.dot(normal,globeRight)),(float)(-scale*math.dot(normal,globeUp)));
+            point=OpticalAxis+new Vector2((float)(scale*math.dot(normal,globeRight)),(float)(-scale*math.dot(normal,globeUp)));
             return !clip || Area.Contains(point);
         }
 
@@ -617,6 +676,7 @@ namespace Heliopause
             bool hidden=false;
             var tag=showShip?LocateShip(game,target,out hidden):default;
             material.SetFloat("_Globe",FocusedWorld);
+            material.SetVector("_Approach",new Vector4(pivot,Approach,0,0));
             material.SetFloat("_GroundMap",Local?1:0);
             material.SetFloat("_SeeThrough",seeThrough);
             material.SetFloat("_ShowShip",showShip?1:0);

@@ -11,6 +11,51 @@ namespace Heliopause
     // lined up, in warp and just arrived. HELIOPAUSE_LOOK_VIEWS=nav runs it.
     public static partial class LookViews
     {
+        [LookView("chosen-spot")]
+        static IEnumerator ChosenSpot(Vector3 spot,Vector3 light)
+        {
+            var hud=game.GetComponent<Instruments>();
+            hud.enabled=true;
+            typeof(Instruments).GetProperty("ShowFps").SetValue(hud,false);
+            game.enabled=true;
+            Rub(Vector2.zero,false);
+            Call(game,"SetStation",Expedition.Station.Helm);
+            Set("Exterior",false);
+            var sun=Sunlight(0);
+            double noon=Math.Atan2(sun.z,sun.y);
+            Fly(new Orbit(noon,0,0));
+            yield return Frames(60);
+            game.Map.Show(game);
+            var plot=(StarPlot)Get(game.Map,"plot");
+            plot.Focus(0,.08,noon+1.25);
+            yield return Frames(30);
+            var pixel=game.Map.WorldPixel(0)+new Vector2(166,-54);
+            var mouse=new MouseState { position=pixel };
+            foreach(var state in new[]{mouse,mouse.WithButton(MouseButton.Left),new MouseState { position=pixel }})
+            {
+                InputSystem.QueueStateEvent(Mouse.current,state);
+                InputSystem.Update();
+                yield return Frames(3);
+            }
+            yield return Frames(20);
+            if(!(bool)Get(game.Map,"SpotVisible")) throw new InvalidOperationException("No spot selected");
+            Save("chosen-spot");
+            Resize(2560,1080);
+            yield return Frames(12);
+            var pad=InputSystem.AddDevice<Gamepad>();
+            InputSystem.QueueStateEvent(pad,new GamepadState { leftStick=Vector2.right });
+            InputSystem.Update();
+            yield return Frames(3);
+            InputSystem.QueueStateEvent(pad,new GamepadState());
+            InputSystem.Update();
+            game.Hands.Put(game.Map.WaypointButton.center);
+            yield return Frames(8);
+            Save("chosen-spot-pad");
+            game.Map.Close();
+            InputSystem.RemoveDevice(pad);
+            Resize(1920,1080);
+        }
+
         // Hold the moment while the picture settles, then fly on.
         static IEnumerator Helm(string label)
         {

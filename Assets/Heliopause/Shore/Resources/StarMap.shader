@@ -29,7 +29,7 @@ Shader "Heliopause/System Chart"
             float _RingTail[STAR+1]; // Angle of the path behind each world, in radians
             float4 _PlotStar, _Selection, _Lens, _Vessel;
             float3 _PlotRight, _PlotUp, _PlotNear;
-            float2 _PlotSize, _Bearing;
+            float2 _PlotSize, _Bearing, _Approach;
             float _HiddenShip, _ShowShip, _Globe, _SeeThrough, _GroundMap;
             static const float3 Mint=float3(.13,1,.78), Gold=float3(1,.51,.15);
 
@@ -102,12 +102,13 @@ Shader "Heliopause/System Chart"
 
             float3 Surface(float3 n,float3 view,float facing,float id,float footprint)
             {
+                float closeUp=id==_Approach.x?_Approach.y:0;
                 Radius=_WorldShape[(int)id].x;
                 [branch] if(_WorldShape[(int)id].y<.5)
                 {
                     float3 bare=AirlessGlobe(n,-view,id,footprint,SolarDirection(id),Insolation(n,id));
-                    bare=pow(saturate(1.6*bare+(_Globe>=0?.030:.008)),.67);
-                    return _Globe>=0?Graticule(bare,n,facing,footprint):bare;
+                    bare=pow(saturate(1.6*bare+lerp(.008,.030,closeUp)),.67);
+                    return lerp(bare,Graticule(bare,n,facing,footprint),closeUp);
                 }
                 float3 p=(n-float3(0,1,0))*Radius;
                 float3 q=Domain(p,id);
@@ -138,15 +139,15 @@ Shader "Heliopause/System Chart"
                 float3 lit=albedo*.016+(albedo*1.08+glint)*max(0,day)*incident;
                 // Close up the chart is read for the ground, not the sky over it.
                 float4 cloud=FarClouds(n,p,view,id,footprint,footprint);
-                lit=lerp(lit,lit*cloud.a+cloud.rgb,.67*(_Globe>=0?smoothstep(250,2600,footprint):1));
+                lit=lerp(lit,lit*cloud.a+cloud.rgb,.67*lerp(1,smoothstep(250,2600,footprint),closeUp));
 
                 float3 air=lerp(float3(.11,.43,1),float3(.95,.27,.07),dust);
                 float slant=pow(saturate(1-facing),2.8);
                 float3 rim=lerp(air,float3(.89,.94,1),slant*.62);
                 // Preserve the terminator but retain chart relief on the night side.
-                lit+=albedo*(_Globe>=0?.07:.05)*(1-smoothstep(-.22,.15,day));
+                lit+=albedo*lerp(.05,.07,closeUp)*(1-smoothstep(-.22,.15,day));
                 float3 color=pow(saturate(lit),.67)+rim*slant*(.075+power*smoothstep(-.21,.42,day)*.67);
-                return _Globe>=0?Graticule(color,n,facing,footprint):color;
+                return lerp(color,Graticule(color,n,facing,footprint),closeUp);
             }
 
             float3 Photosphere(float3 n,float facing)
@@ -182,6 +183,7 @@ Shader "Heliopause/System Chart"
                 float3 ray=normalize(q);
                 float3 view=Inertial(ray);
                 float3 color=Space(view);
+                float chart=1-_Approach.y;
                 int home=(int)_Selection.z, target=(int)_Selection.w;
                 if(_Globe<0 && home!=target)
                 {
@@ -189,7 +191,7 @@ Shader "Heliopause/System Chart"
                     float t;
                     float d=Segment(p,a,b,t);
                     float along=length(a-b)*t;
-                    color+=Gold*(1-smoothstep(.15,1.36,d))*lerp(.1,.68,smoothstep(.28,.46,frac(along*.065)));
+                    color+=chart*Gold*(1-smoothstep(.15,1.36,d))*lerp(.1,.68,smoothstep(.28,.46,frac(along*.065)));
                 }
 
                 float depth=1e6, mask=0;
@@ -202,7 +204,7 @@ Shader "Heliopause/System Chart"
                     float4 body=_PlotStar;
                     if(i<STAR) body=_Bodies[i];
                     float3 tint=i==home?Mint:i==target?Gold:float3(.39,.67,.92);
-                    if(_Globe<0 && i<STAR) color+=tint*Path(q,ray,i);
+                    if(_Globe<0 && i<STAR) color+=chart*tint*Path(q,ray,i);
 
                     float distanceToCenter=dot(ray,body.xyz);
                     float3 delta=distanceToCenter*ray-body.xyz;
@@ -211,17 +213,17 @@ Shader "Heliopause/System Chart"
                     float edge=(impact-body.w)/texel;
                     if(i==STAR)
                     {
-                        color+=float3(1,.41,.13)*(.70*exp2(-.118*max(0,edge))+.29*exp2(-.033*max(0,edge)));
+                        color+=chart*float3(1,.41,.13)*(.70*exp2(-.118*max(0,edge))+.29*exp2(-.033*max(0,edge)));
                     }
                     else
                     {
                         float3 air=lerp(float3(.04,.40,1),float3(.88,.29,.07),Aerosol(i));
                         if(_WorldShape[i].y<.5) air=.12; // No air, only a faint edge
-                        color+=air*(_Globe>=0?.32*exp2(-.16*abs(edge)):.22*exp2(-.52*abs(edge)));
+                        color+=air*(chart*.22*exp2(-.52*abs(edge))+(i==_Approach.x?_Approach.y:0)*.32*exp2(-.16*abs(edge)));
                         if(_Globe<0 && (i==_Selection.x || i==_Selection.y))
                         {
                             float focus=1-smoothstep(.32,1.35,abs(edge-7));
-                            color+=tint*focus*(i==_Selection.x?.96:.52);
+                            color+=chart*tint*focus*(i==_Selection.x?.96:.52);
                         }
                     }
                     float halfChord=sqrt(max(0,body.w*body.w-dot(delta,delta)));
@@ -231,7 +233,7 @@ Shader "Heliopause/System Chart"
                         nearest=i;
                         hit=delta-ray*halfChord;
                         facing=halfChord/body.w;
-                        mask=1-smoothstep(-.86,.86,edge);
+                        mask=(i==_Approach.x?1:chart)*(1-smoothstep(-.86,.86,edge));
                         footprint=(i<STAR?_WorldShape[i].x:Radius)*texel/body.w;
                     }
                 }

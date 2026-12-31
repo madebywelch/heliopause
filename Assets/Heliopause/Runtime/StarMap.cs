@@ -64,8 +64,8 @@ namespace Heliopause
         Rect Pixels(Rect r) => new(Pixel(new Vector2(r.xMin,r.yMax)),r.size*Scale);
         public Vector2 WorldPixel(int world)=>Pixel(plot.Centre(world));
         public Rect WorldLabel(int world)=>Pixels(plot.Tag(world));
-        public Rect WaypointButton=>Pixels(set);
-        public Rect JumpButton=>Pixels(jump);
+        public Rect WaypointButton=>Pixels(SpotVisible?spotAction:set);
+        public Rect JumpButton=>Pixels(SpotVisible?spotAction:jump);
         public Rect Services=>FreightOpen?repairButton:freight;
         public Rect ServicesButton=>Pixels(Services);
         static readonly Rect restock=new(920,650,300,44);
@@ -73,10 +73,9 @@ namespace Heliopause
 
         void ReturnToSystem()
         {
-            plot.Reset(keepWalking:true);
-            plot.Calculate();
+            plot.SystemView();
             clickWorld=-1;
-            direct=inspecting=expanded=false;
+            inspecting=expanded=false;
         }
 
         public void Close()
@@ -138,12 +137,12 @@ namespace Heliopause
         void Inspect(Expedition game,int world)
         {
             // With a stick the second press on the same world is meant, however late.
-            bool chosen=game.Hands.OnPad && Inspecting && SelectedWorld==world;
+            bool chosen=game.Hands.OnPad && Inspecting && SelectedWorld==world && (FocusedWorld<0 || (pointer-clickPoint).sqrMagnitude<=100);
             Select(game,world);
             if(FreightOpen) return;
             double now=Time.unscaledTimeAsDouble;
             bool repeated=chosen || clickWorld==world && now-clickTime<=.42 && (pointer-clickPoint).sqrMagnitude<=100;
-            if(FocusedWorld<0 && !repeated)
+            if((FocusedWorld<0 || FocusedWorld==world) && !repeated)
             {
                 clickTime=now;
                 clickWorld=world;
@@ -151,16 +150,6 @@ namespace Heliopause
                 return;
             }
             clickWorld=-1;
-            if(FocusedWorld==world) return;
-            // A planet with a moon is shown together with it first, so that one
-            // sees who belongs to whom. The next press goes in.
-            int pair=StarPlot.Group(world);
-            if(FocusedWorld<0 && pair>=0 && plot.Family!=pair)
-            {
-                plot.Enter(pair);
-                game.SwitchSound(true);
-                return;
-            }
             Approach(game,world);
         }
 
@@ -168,31 +157,23 @@ namespace Heliopause
         {
             if(!TrySurfacePin(world,out double lat,out double lon))
                 ChartPosition(game,world,out lat,out lon);
-            plot.Focus(world,lat,lon);
+            plot.Visit(world,pointer,lat,lon);
+            inspecting=false;
             game.SwitchSound(true);
         }
 
-        // The wheel and the triggers go through the same steps. After a step they
-        // have to rest for a moment, or one long turn would run through all three.
-        float rested=1;
-        bool Step(Expedition game,ref float wheel)
+        void Step(Expedition game,float wheel)
         {
-            rested=wheel==0?rested+Time.unscaledDeltaTime:Mathf.Min(rested,.22f);
-            if(wheel==0 || !plot.Area.Contains(pointer)) return false;
-            if(rested<.2f || plot.Moving) { rested=0; wheel=0; return false; }
-            if(wheel<0 && plot.Widest) { rested=0; Out(game); return true; }
-            if(!(wheel>0) || !plot.Closest) return false;
-            int hit=plot.Sought(pointer), pair=StarPlot.Group(hit);
-            if(hit<0) return false;
-            rested=0;
-            Select(game,hit);
-            if(pair<0 || plot.Family==pair) Approach(game,hit);
-            else
+            if(wheel==0 || !plot.Area.Contains(pointer)) return;
+            int hit=plot.Hit(pointer);
+            double lat=0,lon=0;
+            if(hit>=0 && FocusedWorld<0 && wheel>0)
             {
-                plot.Enter(pair);
-                game.SwitchSound(true);
+                if(!TrySurfacePin(hit,out lat,out lon)) ChartPosition(game,hit,out lat,out lon);
+                SelectedWorld=hit;
+                inspecting=false;
             }
-            return true;
+            plot.Scroll(hit,pointer,wheel,lat,lon);
         }
 
         void Out(Expedition game)
@@ -252,9 +233,6 @@ namespace Heliopause
             !game.ChangingSeat && game.Crew?.Visiting!=true && game.avionics.MapMount;
 
         bool suit;
-        // Opened on this planet, not reached from the system view. Escape
-        // then puts the reader straight back into the world.
-        bool direct;
         // Over the visor everything is glass. At the helm it is a solid screen.
         Color Glass(Color c,float alpha)
         {
@@ -293,9 +271,9 @@ namespace Heliopause
             }
             selection=null;
             scroll=0;
-            if(FocusedWorld>=0 && game.Outside && Inventory.OnFoot(game) && !game.InOrbit && !game.Walk.Floating)
+            if(!articleWorld.HasValue && FocusedWorld>=0 && game.Outside && Inventory.OnFoot(game) && !game.InOrbit && !game.Walk.Floating)
                 plot.OpenGround();
-            direct=FocusedWorld>=0;
+            bool direct=FocusedWorld>=0;
             placesOpen=direct;
             inspecting=expanded=false;
             plot.Calculate();
@@ -306,6 +284,7 @@ namespace Heliopause
         public bool Handle(Expedition game,Hands k)
         {
             game.Route.Places=this;
+            CheckSpotLanding(game);
             bool toggle=k.Down(Act.Map);
             if(!Open)
             {
@@ -341,7 +320,6 @@ namespace Heliopause
             // Letters belong to a place name. A touchpad tap can still close and keep it.
             if(!(toggle && k.OnPad) && Edit(game,k,click,right)) return true;
             bool escape=k.Down(Act.Menu);
-            direct&=FocusedWorld>=0;
             if(toggle || click && close.Contains(pointer))
             {
                 Close();
@@ -366,7 +344,7 @@ namespace Heliopause
                 if(k.OnPad) k.Put(FocusedWorld>=0?Pixel(plot.Area.center):WorldPixel(SelectedWorld));
                 return true;
             }
-            if(escape && (FocusedWorld>=0 && !direct || plot.Family>=0))
+            if(escape && plot.AwayFromSystem)
             {
                 Out(game);
                 return true;
@@ -398,8 +376,7 @@ namespace Heliopause
             if(click && (FocusedWorld>=0 || plot.Family>=0) && worldPath.Contains(pointer))
             {
                 int world=FocusedWorld>=0?FocusedWorld:plot.Family;
-                if(FocusedWorld>=0 && plot.Surface(plot.Area.center,out double lat,out double lon))
-                    plot.Focus(world,lat,lon);
+                if(FocusedWorld>=0) plot.GlobeView();
                 else Approach(game,world);
                 Select(game,world);
                 return true;
@@ -410,7 +387,7 @@ namespace Heliopause
                 Select(game,FocusedWorld);
                 return true;
             }
-            bool overCard=Inspecting && inspector.Contains(pointer);
+            bool overCard=!SpotVisible && Inspecting && inspector.Contains(pointer);
             if(click && overCard)
             {
                 if(dismiss.Contains(pointer)) { inspecting=false; return true; }
@@ -419,17 +396,26 @@ namespace Heliopause
             SizeLabels(game);
             plot.Tick(Time.unscaledDeltaTime,k.Held(Act.Time));
             plot.Calculate();
-            // The camera carries the world away from under the cursor of a stick.
-            if(plot.Moving && k.OnPad && plot.Family>=0) k.Put(WorldPixel(SelectedWorld));
             if(k.Pointing)
             {
+                if(SpotInput(game,click,right)) return true;
                 if(Scale>0 && Places(game,k,click,right,ref wheel)) return true;
-                bool covered=overCard || HasChoice && followCard.Contains(pointer) || placesOpen && Board.Contains(pointer);
+                bool covered=overCard || SpotVisible && spotCard.Contains(pointer) || HasChoice && followCard.Contains(pointer) || placesOpen && Board.Contains(pointer);
                 if(covered) wheel=0;
-                if(Step(game,ref wheel)) return true;
+                Step(game,wheel);
                 if(k.Spin!=Vector2.zero) plot.Drag(k.Spin/Mathf.Max(.01f,Scale)*new Vector2(-1,1));
-                int hit=plot.Input(pointer,click && !covered,k.Held(Act.Click),k.Up(Act.Click),wheel);
-                if(hit>=0 && !covered && !plot.Local) Inspect(game,hit);
+                int hit=plot.Input(pointer,click && !covered,k.Held(Act.Click),k.Up(Act.Click));
+                if(hit>=0 && !covered && !plot.Local)
+                {
+                    if(hit==FocusedWorld && plot.Surface(pointer,out double lat,out double lon))
+                    {
+                        // Reopening the marker must not shift its coordinates or cancel a hop.
+                        bool onMark=hit==spotWorld && plot.ProjectSurface(spot.Latitude,spot.Longitude,out var mark) &&
+                            (pointer-mark).sqrMagnitude<=36;
+                        if(!onMark) ChooseSpot(game,hit,new Landmark { Name="Chosen spot",Latitude=lat,Longitude=lon });
+                    }
+                    Inspect(game,hit);
+                }
                 else if(wheel!=0 || k.Up(Act.Click) && plot.Area.Contains(pointer))
                     clickWorld=-1;
             }
@@ -454,13 +440,18 @@ namespace Heliopause
             {
                 // Mirror the windshield confirmation. Ignition and any lever
                 // adjustment remain separate deliberate steps before warp.
-                bool dropping=game.Route.Active, cancel=game.Route.Assisting;
-                game.pointer.Activate(game);
-                aligning=game.Route.Assisting;
-                if(game.Route.Active || dropping) Close();
-                else game.SwitchSound(!cancel);
+                CommandWarp(game);
             }
             return true;
+        }
+
+        void CommandWarp(Expedition game)
+        {
+            bool dropping=game.Route.Active, cancel=game.Route.Assisting;
+            game.pointer.Activate(game);
+            aligning=game.Route.Assisting;
+            if(game.Route.Active || dropping) Close();
+            else game.SwitchSound(!cancel);
         }
 
         // Sample in the same chart pixels as Surface and ProjectSurface. A chart
@@ -758,7 +749,8 @@ namespace Heliopause
                     plot.Draw(Scale,Inspecting?SelectedWorld:-1,game.Route.TargetWorld,game,suit && !plot.Local ? .42f : 0);
                     DrawLabels(game);
                     DrawPlaces(game);
-                    if(Inspecting) DrawInspector(game);
+                    if(spotWorld>=0 && spotWorld==FocusedWorld && !Naming) DrawSpot(game);
+                    if(Inspecting && !SpotVisible) DrawInspector(game);
                     // What is chosen lights up by itself.
                     if(game.Hands.OnPad && !game.Hands.Resting) DrawPointer();
                 }
@@ -949,7 +941,7 @@ namespace Heliopause
             int under=Naming || Inspecting && inspector.Contains(pointer)?-1:RowAtPointer();
             bool pad=game.Hands.OnPad;
             char Sign(Btn b)=>Hands.Sign(game.Settings.Physical(Ctx.Map,b));
-            string back=HasChoice || Inspecting || FocusedWorld>=0 && !direct || plot.Family>=0?"Back":"Close";
+            string back=HasChoice || Inspecting || plot.AwayFromSystem?"Back":"Close";
             string guide=say!=null && Time.unscaledTime<sayUntil?say:
                 Naming?game.Hands.Say("Place name     /     Enter to save"):
                 !plot.Local && under>=0 && rows[under].Hint is string hint?game.Hands.Say(hint):
