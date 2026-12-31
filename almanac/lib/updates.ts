@@ -3,10 +3,19 @@ import { entries } from "./entries";
 
 // Pick the picture of the action when the entry cover shows something else.
 const illustrations: [string, string, string?][] = [
+  ["Placement prompts", "home", "/tool-builder.webp"],
+  ["Quests guide building", "getting-started", "/home-lived-hearth.webp"],
+  ["Open Attributes", "first-flight", "/0414-attributes.webp"],
+  ["Printers show what you need", "furnace", "/large-printer.webp"],
+  ["See your flight beside Continue", "first-flight", "/0413-continue.webp"],
+  ["First iron and First steel", "getting-started", "/hose-iron.webp"],
+  ["Quests guides", "first-flight", "/0411-quests.webp"],
+  ["Open Quests", "first-flight", "/0411-quests.webp"],
+  ["Loading animals", "getting-started", "/0413-menu.webp"],
   ["Switch on terrain radar", "first-flight", "/terrain-radar.webp"],
   ["The furnace is electric", "furnace"],
   ["The flight guide explains aimed digging", "soil-hose", "/dig-tunnel.webp"],
-  ["The main menu", "getting-started", "/0407-menu.webp"],
+  ["The main menu", "getting-started", "/0413-menu.webp"],
   ["Point at a Builder part", "home", "/0406-wheel.webp"],
   ["The Builder ring", "home", "/0406-wheel.webp"],
   ["Walk out of Swift", "swift", "/start-door.webp"],

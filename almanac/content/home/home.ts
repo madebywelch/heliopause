@@ -9,7 +9,7 @@ export default {
   name: "First home",
   keywords: ["Builder", "base building", "house", "habitat"],
   since: "0047",
-  changed: "0406",
+  changed: "0416",
   summary:
     "In a journey, build a home from blocks and bars in your ship or pack. In Creative, every part is free.",
   action: "In Creative, step outside Swift on Vesper and press 8 to draw the Builder.",
@@ -33,15 +33,15 @@ export default {
       body: "After switching tools, release the button and press again to build or dismantle. Choose flat ground near the ship. Hold Q and scroll to the Shell page. Point to Room and release Q. Hold the left mouse button and move until the card reads 1 × 1 cells. Release to raise six frames. As a guest, carry your own bars. Keep the Builder in hand until the part appears. Switching away cancels a delayed placement and saves the materials. Z undoes the last placement.",
       picture: {
         src: "/tool-builder.webp",
-        alt: "A gloved hand holds the Builder. Its display shows the cost of the wall outlined ahead.",
+        alt: "The Builder reads FITS beside a wall outline. The card below offers “Click set”.",
       },
     },
     {
       // Runtime/CrewHomes.cs (Blocked, Standing), OceanWorld.cs (OverlapsRock), Groundwork.cs (GeneratedOverlap).
-      // Runtime/HomeBuild.cs (Blocked), HomeFrames.cs (Describe), HomeLedger.cs (Explain).
+      // Runtime/HomeBuild.cs (Blocked), HomeFrames.cs (Describe, Hints), HomeLedger.cs (Explain).
       heading: "When the Builder blocks placement",
-      keywords: ["blocked placement", "building card", "warning"],
-      body: "If a part won’t go down, read the Builder card. A warning shown there appears only once. On any planet, “Rock in the way” can stop you placing a ground-floor deck or a ground fitting. Move the outline clear of the rock or build the deck one storey higher.",
+      keywords: ["blocked placement", "building card", "warning", "missing prompt"],
+      body: "When a part fits, the Builder shows “Click set” for a new part or “Click set down” for one you’re moving. If the prompt is missing, check the Builder card. A warning shown there appears only once. On any planet, “Rock in the way” can block a ground-floor deck or a ground fitting. Move the outline clear of the rock or build the deck one storey higher.",
       picture: {
         src: "/ochre-fog.webp",
         alt: "A lamp lights a gap between snow-covered red rocks on Ochre.",

@@ -7,7 +7,7 @@ export default {
   name: "Furnace",
   keywords: ["smelter", "smelting", "large printer", "print suits"],
   since: "0098",
-  changed: "0408",
+  changed: "0414",
   hero: photos.furnace,
   summary: "An electric furnace melts ore into bars for building and printing.",
   action:
@@ -56,10 +56,10 @@ export default {
       picture: photos.suit,
     },
     {
-      // Runtime/MakerDisplay.cs (DrawPrinter, DrawPrint), HandsMenu.cs (On, Offer).
+      // Runtime/MakerDisplay.cs (DrawPrinter, DrawPrint), JourneyNext.cs (DrawNeeds), HandsMenu.cs (On, Offer).
       heading: "From Print to Take",
       keywords: ["controller", "ship printer"],
-      body: "At the ship printer or the large printer, select Print on your controller. Leave the selection on the progress bar. When the job ends, Take is already selected. Press again to collect the item. If you moved the selection elsewhere, return to Take first.",
+      body: "“Nothing to print yet”? Collect one of the materials in a recipe or the ore it comes from. At the ship printer or the large printer, choose a recipe and check “Have / need” for each material. For your next task, open Quests.\nOn a controller, select Print. Leave the selection on the progress bar. When the job ends, Take is already selected. Press again to collect the item. If you moved the selection elsewhere, return to Take first.",
       picture: {
         src: "/0346-print.webp",
         alt: "The highlighted Print button below the cargo strap recipe on the ship printer.",

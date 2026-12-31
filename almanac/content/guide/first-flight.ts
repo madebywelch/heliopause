@@ -46,7 +46,7 @@ export default {
     ...suits.map((s) => s.name),
   ],
   since: "0008",
-  changed: "0408",
+  changed: "0414",
   related: [
     "swift",
     "soil-press",
@@ -290,10 +290,40 @@ export default {
       },
     },
     {
-      // JourneyQuests.cs (QuestBits, CaptureQuests, CheckWorkshop).
+      // Journey.cs (Summary), SessionDisplay.cs and WhatsNew.cs (Shown).
+      heading: "Return to a saved flight",
+      keywords: ["Continue", "main menu", "What is new"],
+      body: "Check the mode, ship and location beside Continue. If you placed ships in Creative, “Placed ships” takes the place of your credit balance.\nChoose What is new at the bottom of the menu to browse the last three builds. In flight, press Y to see the changes.",
+      picture: {
+        src: "/0413-continue.webp",
+        alt: "Continue shows a Creative flight in Swift on Vesper with 1,200 credits.",
+      },
+    },
+    {
+      // KeyMap.cs, Hands.cs, QuestWindow.cs (QuestInput, PinPreview) and JourneyQuests.cs.
+      heading: "Pin a quest to your visor",
+      keywords: ["Quests", "F5", "quest costs", "hide from visor"],
+      body: "Press F5 or choose More > Quests on a controller. Select a quest to compare its cost with the numbers under Have. For example, select First steel and press Tab or R1 to see how to power the furnace.\nChoose an unfinished quest marked Later, then Pin to visor. The row changes to Current. Close Quests to see one step at a time on your visor, from digging iron to fitting a furnace. Choose Hide from visor to clear the reminder. Your journey remembers which quest you pinned and whether to show it.",
+      picture: {
+        src: "/0411-quests.webp",
+        alt: "First steel is marked Current. The right panel shows how much iron and graphite you have and asks you to load graphite.",
+      },
+    },
+    {
+      // QuestWindow.cs, AttributeWindow.cs (AttributeInput, DrawAttributes), PilotAttributes.cs (Spend, Value).
+      heading: "Spend a pilot point or keep it",
+      keywords: ["Attributes", "Strength", "Running", "Fortitude", "Breathing", "Reach"],
+      body: "In Quests, press Shift+Tab or L1 for Attributes. Select an attribute to preview the change. Each rank of Strength lets you carry another 30 kg at full pace. If you’re already walking at full speed, both bars read 100%.\nRunning speeds up outdoor sprints. Fortitude delays slowing down in heat or cold. Breathing stretches your suit air. Reach lets you handle fuel cells from farther away.\nYou can put both points into one attribute or split them. Spending is permanent. Choose Later to keep the point. For Strength, click “Add to Strength”. With the keyboard or controller, press Enter or Cross once to review and again to confirm.",
+      picture: {
+        src: "/0414-attributes.webp",
+        alt: "One point in Strength raises the full walking pace limit from 60 to 90 kg. At 51.5 kg both bars show 100%.",
+      },
+    },
+    {
+      // JourneyQuests.cs (QuestBits, CaptureQuests, CheckWorkshop), PilotAttributes.cs (PilotProgress.Earn).
       heading: "Which quests count for the crew?",
-      keywords: ["quest progress", "shared workshop"],
-      body: "Pick up iron, graphite and a lamp yourself. Your journey remembers those finds even after you empty your pack. The crew shares credit for a room, a furnace, power and the first steel bar. For the next quest, build a table and chair together or pick up a canister yourself.",
+      keywords: ["quest progress", "shared workshop", "pilot points"],
+      body: "First iron and First steel each earn your pilot one point, once per journey. Pick up iron, graphite and a lamp yourself. Your journey remembers those finds even after you empty your pack. The crew shares credit for a room, a furnace, power and the first steel bar. For the next quest, build a table and chair together or pick up a canister yourself.",
       picture: photos.hearth,
     },
     {

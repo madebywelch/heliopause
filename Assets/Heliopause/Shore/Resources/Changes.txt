@@ -1,3 +1,7 @@
+0419
+- The Almanac shows how to spend points and power a furnace
+- The Almanac shows when you can unfold a shelter or set down a part
+
 0418
 - Hold Touchpad now fits inside the Almanac button in the pause menu
 
