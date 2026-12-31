@@ -5,6 +5,7 @@ namespace Heliopause
 {
     public sealed partial class Expedition
     {
+        internal bool PointingAtDoor => focus==Use.Hatch;
         internal Quest QuestPin;
         internal bool QuestsHidden;
         internal bool QuestsOpen { get; private set; }
@@ -438,6 +439,70 @@ namespace Heliopause
             WrappedLines(new Rect(x+69,y+48,262,0),message,16,Ivory);
             if(below>0) WrappedLines(new Rect(x+69,y+48+height,262,0),detail,14,water);
             if(!done && plan.Machine==HomeKind.PowerPost) questPost=site;
+        }
+
+        void FirstIronMark(float w,float h,float scale)
+        {
+            if(game.InOrbit || game.Crew.Visiting || game.Hull!=ShipType.Swift ||
+                game.Map.Guidance(OceanWorld.World)!=null || !CanShowPin(allowBunk:true) ||
+                game.Seat is not (Expedition.Station.Berth or Expedition.Station.Walking)) return;
+            Vector3 point;
+            if(!game.Outside)
+            {
+                if(game.PointingAtDoor) return;
+                point=game.steps.HatchBounds.center;
+                if(!game.SideHatchOpen)
+                {
+                    var hatch=game.Model.Rig.Plan.Door(game.Hull.Air.Leaf(ShipAir.Control.Hatch));
+                    foreach(var panel in hatch.panels)
+                        if(panel.normal.x<0) { point=panel.position; break; }
+                }
+            }
+            else
+            {
+                if(game.Cutter.Mining is { Aimed:true, Ore:Matter.Iron } || !StarterRock(out point)) return;
+            }
+            var mark=DrawPin(w,h,scale,point,game.Outside?"Iron":"Door",Brass);
+            placeTags.Add(mark.icon);
+            placeTags.Add(mark.caption);
+        }
+
+        Collider firstRock;
+        Vector3 firstFace;
+        float nextLook;
+
+        // Look from the foot of the steps, along the same sight lines as QuestRun.Rust.
+        // Only the first visible surface counts. Never query a buried seam or another landing.
+        internal bool StarterRock(out Vector3 point)
+        {
+            point=default;
+            var site=LandingSite.Current;
+            if(!site.Valid || site.Finds.Length==0 || game.Hovering ||
+                System.Math.Abs(game.Latitude*OceanWorld.Radius-site.East)>1 ||
+                System.Math.Abs(game.SurfaceAngle*OceanWorld.Radius-site.North)>1) return false;
+            if(firstRock)
+            {
+                point=firstRock.transform.TransformPoint(firstFace);
+                return true;
+            }
+            if(Time.unscaledTime<nextLook) return false;
+            nextLook=Time.unscaledTime+1;
+            var foot=game.Hull.Side.Sill+game.Hull.Side.Out*4.1f;
+            var offset=game.Rotation*foot;
+            float ground=OceanWorld.Height(site.East+offset.x,site.North+offset.z);
+            var eye=foot+Vector3.up*(ground-game.Local.Position.y+1.6f-offset.y);
+            for(int pitch=22;pitch>=-2;pitch-=4)
+            for(int yaw=175;yaw>=5;yaw-=5)
+            {
+                var ray=Quaternion.Euler(pitch,yaw,0)*Vector3.forward;
+                if(!Physics.Raycast(eye,ray,out var hit,40,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore) ||
+                    !GroundStream.Iron(hit)) continue;
+                firstRock=hit.collider;
+                point=hit.point;
+                firstFace=firstRock.transform.InverseTransformPoint(point);
+                return true;
+            }
+            return false;
         }
 
         // A physical plug or a known socket, never a destination in the map.

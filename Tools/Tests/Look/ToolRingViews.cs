@@ -11,15 +11,13 @@ namespace Heliopause
 {
     public static partial class LookViews
     {
-        [LookView("tool-ring")]
-        static IEnumerator ToolRing(Vector3 spot,Vector3 light)
+        static IEnumerator ReadyRing(Vector3 spot,Vector3 light)
         {
             game.enabled=true;
             game.Settings=new FlightSettings { music=0, hud=true };
             yield return Home();
             game.Wear(Outfit.Field);
             game.Pack.Reset();
-            game.Pack.Store.Add(Tool.Foam,5);
             var hud=game.GetComponent<Instruments>();
             hud.enabled=true;
             typeof(Instruments).GetProperty("ShowFps").SetValue(hud,false);
@@ -27,6 +25,77 @@ namespace Heliopause
             Place(spot-Quaternion.Euler(0,yaw,0)*Vector3.forward*5,yaw);
             Face(yaw,14);
             yield return Frames(60);
+        }
+
+        [LookView("tool-modes")]
+        static IEnumerator ToolModes(Vector3 spot,Vector3 light)
+        {
+            yield return ReadyRing(spot,light);
+            yield return Tap(Key.Digit7);
+            yield return Frames(40);
+            var pad=InputSystem.AddDevice<Gamepad>();
+            try
+            {
+                foreach(bool foam in new[]{false,true})
+                {
+                    if(foam)
+                    {
+                        game.Pack.Store.Slots[5]=ItemStack.Of(Tool.Foam);
+                        game.Pack.Store.Revision++;
+                    }
+                    string belt=foam?"with-foam":"no-foam";
+                    if((game.BeltTool(Tool.Foam)>=0)!=foam) throw new InvalidOperationException(belt);
+                    Press(Key.Backquote);
+                    yield return Frames(4);
+                    Press(Key.Backquote,Key.E);
+                    yield return Frames(3);
+                    CheckRing(false,-1);
+                    Save("keyboard-"+belt);
+                    Press();
+                    yield return Frames(4);
+
+                    var down=new GamepadState().WithButton(GamepadButton.DpadDown);
+                    double deadline=Time.realtimeSinceStartupAsDouble+3;
+                    do
+                    {
+                        InputSystem.QueueStateEvent(pad,down);
+                        InputSystem.Update();
+                        yield return Frames(1);
+                    } while(!game.Hands.ToolRing && Time.realtimeSinceStartupAsDouble<deadline);
+                    down.rightStick=foam?Vector2.left:Vector2.right;
+                    InputSystem.QueueStateEvent(pad,down.WithButton(GamepadButton.West));
+                    InputSystem.Update();
+                    yield return Frames(5);
+                    CheckRing(true,foam?2:1);
+                    Save("pad-"+belt);
+                    InputSystem.QueueStateEvent(pad,new GamepadState());
+                    InputSystem.Update();
+                    yield return Frames(5);
+                }
+                InputSystem.QueueStateEvent(pad,new GamepadState().WithButton(GamepadButton.LeftShoulder));
+                InputSystem.Update();
+                yield return Frames(2);
+                InputSystem.QueueStateEvent(pad,new GamepadState());
+                InputSystem.Update();
+                yield return Frames(4);
+                if(game.Pack.Held!=Tool.Foam) throw new InvalidOperationException("L1 did not draw foam from the belt");
+            }
+            finally { InputSystem.RemoveDevice(pad); }
+
+            void CheckRing(bool controller,int choice)
+            {
+                var hands=game.Hands;
+                if(!hands.ToolRing || hands.OnPad!=controller || hands.Candidate!=choice ||
+                    hands.Held(Act.Use) || hands.Covering || game.Pack.Held!=Tool.Grip)
+                    throw new InvalidOperationException($"Ring open={hands.ToolRing} pad={hands.OnPad} choice={hands.Candidate} held={game.Pack.Held}");
+            }
+        }
+
+        [LookView("tool-ring")]
+        static IEnumerator ToolRing(Vector3 spot,Vector3 light)
+        {
+            yield return ReadyRing(spot,light);
+            game.Pack.Store.Add(Tool.Foam,5);
             yield return Tap(Key.Digit8);
             yield return Frames(30);
 
@@ -60,9 +129,10 @@ namespace Heliopause
             Check(homes.Count==before && game.Pack.Held==Tool.Builder && game.Message!="Nothing to take back","centre and no edits");
             Move(default,true,Key.Backquote,Key.E);
             yield return Frames(1);
+            Check(game.Hands.ToolRing && !game.Hands.Held(Act.Use),"E leaves the ring open");
             Move(default,true);
             yield return Frames(15);
-            Check(game.Pack.Held==Tool.Foam && !game.Hands.Held(Act.Click) && game.Foam.Level==1 && !game.Hands.Covering,"draw without spray");
+            Check(game.Pack.Held==Tool.Builder && !game.Hands.Held(Act.Place) && homes.Count==before && !game.Hands.Covering,"no draw or build");
             Move(default,false);
             yield return Frames(2);
             game.Pack.Store.Slots[1]=ItemStack.Of(Tool.Monocular);

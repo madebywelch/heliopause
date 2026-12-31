@@ -88,6 +88,7 @@ namespace Heliopause
         static LookViews()
         {
             if(string.IsNullOrEmpty(Folder)) return;
+            if(Only=="home-first-iron") Environment.SetEnvironmentVariable("HELIOPAUSE_SITE_SEED",LandingSite.First.ToString());
             if(Only=="helm-valley") LandingSite.DriveStart();
             else if(Requested.StartsWith("legacy:",StringComparison.Ordinal)) ReliefMap.NewFlight=0;
             else if(Requested.StartsWith("relief:",StringComparison.Ordinal)) ReliefMap.NewFlight=ReliefMap.Current;

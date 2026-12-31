@@ -51,7 +51,9 @@ namespace Heliopause
                     placeTags.Add(caption);
                 }
             }
-            if(questPost!=null) QuestPost(questPost);
+            if(questCard.width>0 && game.QuestPin==Quest.Iron && !game.QuestDone(Quest.Iron))
+                FirstIronMark(w,h,scale);
+            else if(questPost!=null) QuestPost(questPost);
             bool pilot=game.Seat==Expedition.Station.Helm;
             if(CanShowPin() && !game.Route.InTransitSpace && !game.InOrbit &&
                 (pilot || game.Outside && Inventory.OnFoot(game)))

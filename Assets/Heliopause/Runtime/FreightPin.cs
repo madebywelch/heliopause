@@ -22,13 +22,13 @@ namespace Heliopause
             return Vector3.Lerp(grid,delta,blend);
         }
 
-        bool CanShowPin()
+        bool CanShowPin(bool allowBunk=false)
         {
             if(game.pointer.MapFocused || game.Pack.Scoped || game.Pack.Scanner.Aiming ||
                 game.ChangingSeat || game.Route.Active || game.Route.Assisting) return false;
             if(game.Seat==Expedition.Station.Helm)
                 return game.Power.Live && game.systems.IsOn("Instruments");
-            return game.Seat==Expedition.Station.Riding || Inventory.OnFoot(game);
+            return game.Seat==Expedition.Station.Riding || Inventory.OnFoot(game) || allowBunk && game.Seat==Expedition.Station.Berth;
         }
 
         public bool SurfacePin(out Vector3 point)

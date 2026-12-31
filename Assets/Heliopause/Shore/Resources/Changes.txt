@@ -1,3 +1,7 @@
+0451
+- First iron marks Swift's side door, then the iron rock outside
+- The multi-tool ring now shows only Dig, Scan and Look
+
 0450
 - After the hand lamp, try the optional quest Oil at home
 

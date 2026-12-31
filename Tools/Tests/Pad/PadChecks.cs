@@ -1285,6 +1285,7 @@ namespace Heliopause
             Set(Btn.L2,false);
             yield return Hold(Inventory.Tool.None,Btn.L1);
             yield return Hold(Inventory.Tool.Foam,Btn.L1);
+            Require(game.Pack.Held==Inventory.Tool.Foam,"L1 draws the foam gun from the belt");
             yield return Choose(Act.FoamColour);
             yield return Tap(Btn.Cross);
             Require(game.Hands.Line<0 && reached.Contains(Act.FoamColour),"foam colour from the tool list");
@@ -1722,10 +1723,12 @@ namespace Heliopause
             Require(game.Hands.Candidate==0,"right stick points at Dig");
             right=default;
             yield return Tap(Btn.Square);
+            Require(game.Hands.ToolRing && !game.Hands.Down(Act.Use) && game.Pack.Held==Inventory.Tool.Builder,
+                "Square leaves the ring open and the Builder in hand");
             Set(Btn.Down,false);
             yield return Frames(15);
-            Require(game.Pack.Held==Inventory.Tool.Foam && !game.Hands.Covering && !game.Hands.ToolRing &&
-                !game.Hands.Held(Act.Click) && ledger.Sites.Count==sitesBefore,"Square draws foam without More, spray or a build");
+            Require(game.Pack.Held==Inventory.Tool.Builder && !game.Hands.Covering && !game.Hands.ToolRing &&
+                !game.Hands.Held(Act.Click) && ledger.Sites.Count==sitesBefore,"centre cancels without More or a build");
             Set(Btn.R2,false);
             yield return Frames(2);
             yield return Hold(Inventory.Tool.Builder,Btn.R1);

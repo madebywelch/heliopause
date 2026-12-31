@@ -52,6 +52,45 @@ namespace Heliopause
             Debug.Log("LOOK home PASS "+what);
         }
 
+        static IEnumerator FirstIronViews()
+        {
+            var hud=game.GetComponent<Instruments>();
+            hud.enabled=true;
+            game.Settings.hud=game.Settings.markers=true;
+            typeof(Instruments).GetProperty("ShowFps").SetValue(hud,false);
+            game.Equip(true);
+            game.BeginQuests(null);
+            IEnumerator Pair(string view)
+            {
+                var pad=typeof(Hands).GetProperty("OnPad");
+                foreach(bool controller in new[]{false,true})
+                {
+                    pad.SetValue(game.Hands,controller);
+                    yield return frames(14);
+                    keepsake(view+(controller?"-pad":"-mouse"));
+                }
+                pad.SetValue(game.Hands,false);
+            }
+            game.Bunk.Sleep(KestrelWalk.BerthApproach);
+            typeof(Expedition).GetProperty("Seat").SetValue(game,Expedition.Station.Berth);
+            yield return Settle(45);
+            yield return Pair("first-bunk");
+            yield return Tap(Key.E);
+            yield return frames(70);
+            Stand(new Vector3(-.2f,.04f,.24f));
+            face(126,10);
+            yield return frames(18);
+            yield return Pair("first-door");
+            yield return Aim(Hatch1);
+            yield return Tap(Key.E);
+            yield return frames(85);
+            place(Yard1,135);
+            yield return frames(45);
+            if(hud.StarterRock(out var point)) yield return Aim(point+Vector3.up*.65f);
+            else face(135,15);
+            yield return Pair("first-rock");
+        }
+
         static IEnumerator RoofSwitch()
         {
             var window=game.Skylight;
@@ -111,6 +150,7 @@ namespace Heliopause
             cabin=game.transform.position;
             game.gameObject.AddComponent<Painter>();
             if(only is "home-quest" or "home-minute-15" or "home-helm-proof" || only is "home-hour-robert" or "home-hour-oil") { yield return QuarterHour(); yield break; }
+            if(only=="home-first-iron") { yield return FirstIronViews(); yield break; }
             game.Equip(false); // The steel and glass of a free flight. No view comes through its start.
             if(only=="home-greenhouse") { yield return Glasshouse(); yield break; }
             if(only.StartsWith("home-electric")) { yield return ElectricFurnace(); yield break; }

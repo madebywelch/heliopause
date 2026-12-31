@@ -67,9 +67,9 @@ export default {
       },
     },
     {
-      // Runtime/Hands.cs and HandsTools.cs (DrawChoice, BeltTool).
+      // Runtime/FoamFiller.cs and Inventory.cs (Change).
       heading: "Fill the gun and keep it",
-      body: "With the gun in hand, aim at the lit ring of a foam socket aboard ship or at home. Hold E or Square until it’s full, then let go. For a spare, print a full can from 1 steel and 2 carbon and put it in Quick access. To draw it, hold Backquote and press E, or hold D-pad down and press Square.",
+      body: "With the gun in hand, aim at the lit ring of a foam socket aboard ship or at home. Hold E or Square until it’s full, then let go. For a spare, print a full can from 1 steel and 2 carbon and put it in Quick access.",
       picture: {
         src: "/foam-spray.webp",
         alt: "A can sprays a red jet of foam at a cabin door with lumps in red, blue and green.",

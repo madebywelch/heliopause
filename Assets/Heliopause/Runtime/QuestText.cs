@@ -197,11 +197,11 @@ namespace Heliopause
             {
                 case 0:
                     return new("First iron","Gather metal for a workshop.",new[] { new[] { new QuestCost(ironOre,$"1 Banded iron lump ({Stuff.LumpKg} kg)",Count(ironOre)) } },Count(steel.Input)>0?"":"Short 1 iron.",
-                        Seat==Station.Berth?$"{use}   Leave the bunk.":!Outside?SideHatchOpen?"Walk out through the side hatch.":$"{use}   Open Swift’s side hatch.":
+                        Seat==Station.Berth?$"{use}   Leave the bunk.":!Outside?SideHatchOpen?"Walk out through the side door.":$"{use}   Open Swift’s side door.":
                         Pack.Function is Tool.Mover or Tool.Detector?Mine(Matter.Iron):"Follow the rust uphill. "+scan,
                         "Banded iron in your pack.","Where will you work?",
-                        Seat==Station.Berth?$"{use}   Leave the bunk. Open Swift’s side hatch and walk out.":
-                        SideHatchOpen?"Walk out through the side hatch.":$"{use}   Open Swift’s side hatch and walk out.",
+                        Seat==Station.Berth?$"{use}   Leave the bunk. Open Swift’s side door and walk out.":
+                        SideHatchOpen?"Walk out through the side door.":$"{use}   Open Swift’s side door and walk out.",
                         "Follow rust uphill to bare rock. "+scan,
                         $"{aim} and aim steadily. Look for Banded iron.",
                         cut,

@@ -125,7 +125,6 @@ namespace Heliopause
             }
             bool cancel=Down(Act.Menu) || pad!=null && Control(pad,game.Settings.Physical(Context,Btn.Circle)).wasPressedThisFrame;
             bool held=Held(Act.Tools);
-            bool foam=Down(Act.Use);
             StopWork();
             ToolInput=true;
             var selector=game.Settings.Physical(Context,Btn.Down);
@@ -140,11 +139,9 @@ namespace Heliopause
             float angle=Atan2(push.x,push.y)*Rad2Deg;
             Candidate=push.magnitude<.5f || Abs(angle)>176 || Abs(Abs(angle)-60)<4 ? -1 :
                 Abs(angle)<60?0:angle>0?1:2;
-            if(held && !cancel && !foam) return;
+            if(held && !cancel) return;
             ToolRing=false;
-            if(cancel) return;
-            if(foam) Selection=Tool.Foam;
-            else if(Candidate>=0) Selection=modes[Candidate];
+            if(!cancel && Candidate>=0) Selection=modes[Candidate];
         }
     }
 
@@ -290,11 +287,7 @@ namespace Heliopause
                 var tip=middle+way*(WheelHub-20);
                 Plate(new Rect(tip.x-5,tip.y-5,10,10),Brass,5);
             }
-            if(chosen<0 || game.Creative) Text(middle.x-80,middle.y-18,chosen<0?"Cancel":ModeNames[chosen],20,Ivory,160,true);
-            int slot=game.BeltTool(Tool.Foam);
-            string use=hands.OnPad ? Hands.Sign(game.Settings.Physical(hands.Context,Btn.Square)).ToString() : KeyMap.Now(KeyMap.Place.Foot,"E");
-            string fill=slot<0 ? "" : $"   {1-game.Pack.Store.Slots[slot].Charge/Items.Can:0%}";
-            Text(middle.x-92,middle.y+12,$"{use}   Foam{fill}",15,Brass,184,true);
+            Text(middle.x-80,middle.y-17,chosen<0?"Cancel":ModeNames[chosen],20,Ivory,160,true);
             string hint=hands.OnPad ?
                 $"{Hands.Sign(Btn.RS)}   Point       Release {Hands.Sign(game.Settings.Physical(hands.Context,Btn.Down))} to select       {Hands.Sign(game.Settings.Physical(hands.Context,Btn.Circle))}   Cancel" :
                 $"Move mouse       Release {Hands.ToolsKey} to select       Esc   Cancel";
