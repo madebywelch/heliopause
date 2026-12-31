@@ -489,7 +489,7 @@ namespace Heliopause
             yield return DrawBuilder();
             yield return Down(Key.Q);
             yield return frames(20);
-            Note($"wheel '{game.Build.Wheel.Line}' wants {game.Build.Wheel.Wanted}");
+            Note($"wheel page {HomeWheel.Pages[game.Build.Wheel.Page].name}");
             Snap("first-06-wheel");
             press(Array.Empty<Key>());
             yield return frames(3);
@@ -514,7 +514,7 @@ namespace Heliopause
             yield return DrawBuilder();
             yield return Down(Key.Q);
             yield return frames(20);
-            Note($"wheel '{game.Build.Wheel.Line}' wants {game.Build.Wheel.Wanted}");
+            Note($"wheel page {HomeWheel.Pages[game.Build.Wheel.Page].name}");
             press(Array.Empty<Key>());
             yield return frames(3);
             yield return Take(HomeKind.Furnace);
@@ -536,11 +536,11 @@ namespace Heliopause
             Snap("first-09-cold");
             Note($"in front of it: '{game.Prompt}'");
 
-            // The post, as the wheel says, outside the door on the side of the ship.
+            // The post, outside the door on the side of the ship.
             yield return DrawBuilder();
             yield return Down(Key.Q);
             yield return frames(20);
-            Note($"wheel '{game.Build.Wheel.Line}' wants {game.Build.Wheel.Wanted}");
+            Note($"wheel page {HomeWheel.Pages[game.Build.Wheel.Page].name}");
             press(Array.Empty<Key>());
             yield return frames(3);
             yield return Leave();
@@ -769,10 +769,15 @@ namespace Heliopause
             Require(game.Home.Indoors,"and Square opens the door");
             for(int i=0;i<9 && game.Pack.Held!=Tool.Builder;i++) yield return Tip(next);
             Require(game.Pack.Held==Tool.Builder,"R1 draws the Builder");
-            HomeWheel.Find(HomeKind.Furnace,out _,out int place);
+            HomeWheel.Find(HomeKind.Furnace,out int page,out int place);
             float way=place*Mathf.PI*2/HomeWheel.Places;
             var push=new Vector2(Mathf.Sin(way),Mathf.Cos(way));
             yield return Thumb(default,12,default,0,UnityEngine.InputSystem.LowLevel.GamepadButton.LeftShoulder);
+            for(int i=0;i<HomeWheel.Pages.Length && game.Build.Wheel.Page!=page;i++)
+            {
+                yield return Thumb(default,2,default,0,UnityEngine.InputSystem.LowLevel.GamepadButton.LeftShoulder,next);
+                yield return Thumb(default,4,default,0,UnityEngine.InputSystem.LowLevel.GamepadButton.LeftShoulder);
+            }
             yield return Thumb(default,12,push,0,UnityEngine.InputSystem.LowLevel.GamepadButton.LeftShoulder);
             Snap("first-pad-wheel");
             yield return Thumb(default,6);

@@ -1,3 +1,6 @@
+0415
+- Quests guide building and power without switching Builder pages
+
 0414
 - Open Attributes in Quests to spend a point or keep it for later
 - Printers show what you need without suggesting errands

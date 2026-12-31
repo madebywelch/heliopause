@@ -369,7 +369,7 @@ namespace Heliopause
             return game.Crew?.Pilot(ship) is CrewPilot pilot && pilot.Frame.Landed && !pilot.Frame.Afloat && !pilot.Frame.Orbit && !pilot.Frame.Lost && pilot.Frame.Velocity.sqrMagnitude<=.09f;
         }
 
-        bool Port(HomeSite site,int ship,out Vector3 local) => CableReach(site,ship,out local)==HomeRefusal.None;
+        internal bool Port(HomeSite site,int ship,out Vector3 local) => CableReach(site,ship,out local)==HomeRefusal.None;
 
         HomeRefusal CableReach(HomeSite site,int ship,out Vector3 local)
         {

@@ -554,12 +554,12 @@ namespace Heliopause
                 if(!view.WarnedFittings && change.Fitting!=0 && site.Fittings.Count>=HomeShape.Fittings*7/8)
                 {
                     view.WarnedFittings=true;
-                    game.CrewNotice($"Room for {HomeShape.Fittings-site.Fittings.Count} more fittings. Start another home nearby.");
+                    game.CrewNotice($"Room for {HomeShape.Fittings-site.Fittings.Count} more fittings."+(game.Creative?" Start another home nearby.":""));
                 }
                 if(!view.WarnedParts && change.Fitting==0 && site.Parts.Count>=HomeShape.Parts*7/8)
                 {
                     view.WarnedParts=true;
-                    game.CrewNotice($"Room for {HomeShape.Parts-site.Parts.Count} more building parts. Start another home nearby.");
+                    game.CrewNotice($"Room for {HomeShape.Parts-site.Parts.Count} more building parts."+(game.Creative?" Start another home nearby.":""));
                 }
             }
             // A plate more of a pad, or a robot on its tracks again. The house has nothing to do with it.

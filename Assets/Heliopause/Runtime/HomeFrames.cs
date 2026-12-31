@@ -262,7 +262,7 @@ namespace Heliopause
             int n=closing.Waiting(out _);
             var lacks=Missing(closing);
             bool far=Distant(closing,lacks);
-            game.CrewNotice(lacks.Blocks>0 && !far?game.StockHint:$"{lacks.Words} missing. {n} frame{(n==1?" waits":"s wait")}{(far?". Your ship is too far away":"")}");
+            game.CrewNotice($"{lacks.Words} missing. {n} frame{(n==1?" waits":"s wait")}{(far?". Your ship is too far away":"")}");
         }
         const float Deciding=.6f;
 
@@ -570,21 +570,20 @@ namespace Heliopause
                 already && wait==0?"This one stands already":
                 (already || Drawing && !Aimed) && wait>0?Waiting(near,wait):
                 !Aimed?Drawing?"Aim at open ground or at a floor":Kit || HomeShape.Legged(Kind)?onDeck?"Aim past the edge of your deck":"Aim at open ground":HomeShape.Yard(Kind)?"Aim at the ground near your home":Kind==HomeKind.Shelf?"Aim at a wall of your home":
+                    Kind==HomeKind.Furnace && !game.Creative?"Aim at a finished floor":
                     HomeShape.Fitted(Kind)?"Aim at a floor or a wall of your home":Kind==HomeKind.Roof?"Aim over the top of a wall":"Aim at the edge of a deck":
                 Drawing && Why is HomeRefusal.Stock or HomeRefusal.Steel?Sketch():
                 Why==HomeRefusal.Far?(detail=$"Too far from the home. {site.Lead(spot.Position,out _):0} m, cable is {HomeShape.Reach:0} m"):
                 Why==HomeRefusal.Hung && Hanging(site,key) is string thing?(detail=$"Take the {thing} down first"):
-                Why==HomeRefusal.Stock?StockShort:
-                Why is HomeRefusal.Steel or HomeRefusal.Glass or HomeRefusal.Aluminium or HomeRefusal.Wire or HomeRefusal.Cells && Distant(site,Price.Beyond(new HomeCost(Stock)+Bars))?(detail="Your ship is too far away to give its stock"):
-                Why!=HomeRefusal.None?HomeLedger.Explain(Why):
+                Why!=HomeRefusal.None?RefusalText(Why):
                 Drawing && !rectangle && wait>0?Waiting(near,wait):
                 Drawing?Sketch():
                 Promise.Length>0?Promise:
                 Kind==HomeKind.Press && !Kit?$"Up to {HomePower.PressKW*HomePower.Pressing:0} kg of stock an hour from spare sun and wind":
                 Kind==HomeKind.Compost?"Mix equal weights of dung and dry cuttings on Vesper":
                 Kind==HomeKind.Printer?game.Creative?"Prints suits instantly":"Prints suits with bars from home furnaces. Up to 20 kW":
-                Kind==HomeKind.Furnace && !Kit?$"Melts ore. Needs power (up to {Furnace.KW:0} kW). Run a power post cable to your ship":
-                Kind==HomeKind.PowerPost && !Kit?"Plug its cable into your ship to power your home":
+                Kind==HomeKind.Furnace && !Kit?$"Melts ore. Needs power (up to {Furnace.KW:0} kW)"+(game.Creative?". Run a power post cable to your ship":""):
+                Kind==HomeKind.PowerPost && !Kit?game.Creative?"Plug its cable into your ship to power your home":$"Links ship and home power. Cable reaches {HomeCable.Length:0} m":
                 site==draft && draft!=null?(Ledger.Sites.Count>0?"Starts a new home.  ":"")+(Kit?game.CableShort(draft):space):
                 joining?Joined:
                 site.Parts.TryGetValue(key,out var there) && there.Kind==Kind && painted?"Changes the colour":
@@ -642,11 +641,10 @@ namespace Heliopause
         // What a room says before anybody has let go.
         string Sketch() => room.Count==0?"This one stands already. Pull past its edge":
             Price.Kg>Bars.Steel?$"Steel for {Bars.Steel/HomeShape.FrameKg+gone} of {Frames} frames{(Distant(site,Price)?". Your ship is too far away":"")}":
-            lacking>0?$"{HomeLedger.Explain(lack)}. {(lacking==1?"One piece is":$"{lacking} pieces are")} left out":
-            rectangle && grown!=HomeRefusal.None?"It ends here. "+HomeLedger.Explain(grown):
+            lacking>0?$"{RefusalText(lack)}. {(lacking==1?"One piece is":$"{lacking} pieces are")} left out":
+            rectangle && grown!=HomeRefusal.None?"It ends here. "+RefusalText(grown):
             rectangle && beyond?$"{Side} by {Side} cells in one go. Add the next one beside it":
             rectangle && gone>0?$"{gone} steel wall{(gone==1?"":"s")} inside {(gone==1?"goes":"go")} away":
-            Whole.Blocks>Stock && !Distant(site,new HomeCost(Whole.Blocks-Stock))?game.StockHint:
             Whole.Beyond(new HomeCost(Stock)+Bars) is { Kg:>0 } lacks?$"{lacks.Words} missing. {(Distant(site,lacks)?"Your ship is too far away to help":"The frame stands and waits for you")}":
             joining && !rectangle?Joined:
             game.Creative?"Stands as a frame. Hold E to close":$"Stands as a frame for {Price.Words}";

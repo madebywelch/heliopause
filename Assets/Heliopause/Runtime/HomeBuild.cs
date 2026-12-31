@@ -139,7 +139,6 @@ namespace Heliopause
             bool option=k.Held(Act.Free);
             if(!Kit)
             {
-                Wheel.Wanted=Field.Next(purse,out Wheel.Line);
                 if(Wheel.Tick(k,dt,Kind,notch,out var taken,out bool tapped))
                 {
                     if(tapped) taken=former;
@@ -364,16 +363,27 @@ namespace Heliopause
 
         internal bool ShipStockDistant(HomeSite home) => home!=null && Distant(home,new HomeCost(1));
 
-        internal string StockShort => ShipStockDistant(purse)
-            ?$"Stock = blocks. Park within {HomeLedger.Hose} m. "+game.StockOffer()+"  Helm > Map > Ship"
-            :game.StockHint;
+        string MaterialShort(HomeRefusal no)
+        {
+            var lacks=Price.Beyond(new HomeCost(Stock)+Bars);
+            // A delayed host refusal can arrive after the preview has changed.
+            if((no==HomeRefusal.Stock?lacks.Blocks==0:Price.Short(Bars)!=no) || game.Creative)
+                return HomeLedger.Explain(no);
+            return $"{lacks.Words} missing"+(purse!=null && Distant(purse,lacks)?$". Ship beyond {HomeLedger.Hose} m":"");
+        }
 
         // Describe decides whether the final card already explains this click.
         // Failures from Submit and the host still go straight through Heard.
         HomeRefusal blocked;
         void Blocked() => Last=blocked=Why;
 
-        string RefusalText(HomeRefusal no) => no==HomeRefusal.Stock?StockShort:HomeLedger.Explain(no);
+        string RefusalText(HomeRefusal no) => no switch
+        {
+            HomeRefusal.Stock or HomeRefusal.Steel or HomeRefusal.Glass or HomeRefusal.Aluminium or HomeRefusal.Wire or HomeRefusal.Cells=>MaterialShort(no),
+            HomeRefusal.PartsFull when !game.Creative=>"No room for more building parts",
+            HomeRefusal.FittingsFull when !game.Creative=>"No room for more fittings",
+            _=>HomeLedger.Explain(no)
+        };
 
         void Refuse(HomeRefusal no)
         {

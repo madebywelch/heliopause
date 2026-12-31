@@ -312,18 +312,17 @@ namespace Heliopause
             if(!Aimed) return Paving?"Aim at open ground to draw a pad":"Aim at the ground near a frame or pad";
             if(Paving)
             {
-                if(edge!=0 && !stretching) return Why==HomeRefusal.None?"Click to join this edge, or aim away to draw freely":HomeLedger.Explain(Why);
+                if(edge!=0 && !stretching) return Why==HomeRefusal.None?"Click to join this edge, or aim away to draw freely":RefusalText(Why);
                 if(!stretching) return Served(site,spot,out _,out _)?"Hold and pull the square out from this corner":"Hold and pull the square out. Robots come from a charger within 60 m";
                 if(!spread) return "Pull it out to 6 x 6 m";
                 if(Why==HomeRefusal.Steep) return "The ground is too uneven here";
-                if(Why!=HomeRefusal.None) return HomeLedger.Explain(Why);
+                if(Why!=HomeRefusal.None) return RefusalText(Why);
                 int crates=Stock/Items.KitKg;
                 return !game.Creative && crates<PadWork.Plates?$"{crates} of {PadWork.Plates} crates are here. Work can start anyway":Served(site,spot,out _,out _)?"Let go, and work begins":"No robot here yet. Let go to leave the outline";
             }
-            if(Why==HomeRefusal.Stock) return StockShort;
             if(Why==HomeRefusal.Far) return "More than 60 m from your home";
             if(Why==HomeRefusal.Steep) return "Needs a level place";
-            if(Why!=HomeRefusal.None) return HomeLedger.Explain(Why);
+            if(Why!=HomeRefusal.None) return RefusalText(Why);
             return $"Set within {HomeLedger.Hose} m of your ship or powered home. Then aim at a frame or draw a pad";
         }
     }

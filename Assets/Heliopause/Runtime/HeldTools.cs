@@ -853,7 +853,8 @@ namespace Heliopause
             }
             if(game.Creative) { p.Text(-47,-17,"CREATIVE",8,Cyan); p.Present(); return; }
             p.Text(-47,-17,"STOCK",6.4f,Cyan);
-            p.Text(-14,-18,$"{build.Stock:0} kg",9,build.Aimed && build.Cost>build.Stock?Amber:White);
+            if(!game.Settings.hud || !build.Active)
+                p.Text(-14,-18,$"{build.Stock:0} kg",9,build.Aimed && build.Cost>build.Stock?Amber:White);
             p.Bar(-47,-25,94,2,Grid);
             p.Bar(-47,-25,94*Clamp01(build.Stock/(float)HomeLedger.Issued),2,tint);
             p.Present();

@@ -290,7 +290,7 @@ namespace Heliopause
                 var tip=middle+way*(WheelHub-20);
                 Plate(new Rect(tip.x-5,tip.y-5,10,10),Brass,5);
             }
-            Text(middle.x-80,middle.y-18,chosen<0?"Cancel":ModeNames[chosen],20,Ivory,160,true);
+            if(chosen<0 || game.Creative) Text(middle.x-80,middle.y-18,chosen<0?"Cancel":ModeNames[chosen],20,Ivory,160,true);
             int slot=game.BeltTool(Tool.Foam);
             string use=hands.OnPad ? Hands.Sign(game.Settings.Physical(hands.Context,Btn.Square)).ToString() : KeyMap.Now(KeyMap.Place.Foot,"E");
             string fill=slot<0 ? "" : $"   {1-game.Pack.Store.Slots[slot].Charge/Items.Can:0%}";

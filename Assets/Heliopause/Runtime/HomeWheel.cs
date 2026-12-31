@@ -31,13 +31,7 @@ namespace Heliopause
         internal float Seen { get; private set; }
         // Where the hand pushes, at most one.
         internal Vector2 Push { get; private set; }
-        // What a journey needs next, and the line about it. The wheel opens on its page and marks it.
-        internal HomeKind Wanted;
-        internal static bool NeedsPost(HomeSite site) => site?.Standing==true && !site.Has(HomeKind.PowerPost) &&
-            !site.Has(HomeKind.Solar) && !site.Has(HomeKind.SolarArray) && !site.Has(HomeKind.Turbine) && HomeField.Cold(site);
-
         internal static HomeCost Price(HomeKind kind) => kind==HomeKind.Pad?new(PadWork.Plates*Items.KitKg):HomeCost.Of(kind);
-        internal string Line="";
         internal HomeKind Choice => Place<0?HomeKind.None:Pages[Page].parts[Place];
         float held, idle;
         Vector2 travel;
@@ -63,7 +57,7 @@ namespace Heliopause
             {
                 if(!k.Down(Act.Parts)) return false;
                 Open=true;
-                Find(Wanted!=HomeKind.None?Wanted:inHand,out int page,out _);
+                Find(inHand,out int page,out _);
                 Page=page;
                 Place=-1;
                 Seen=held=idle=0;
@@ -204,7 +198,7 @@ namespace Heliopause
                 GUI.matrix=centre*Matrix4x4.TRS(Vector3.zero,Quaternion.Euler(0,0,i*360f/HomeWheel.Places),Vector3.one*(radius/WheelRim));
                 GUI.color=empty?panel:focus?CabinLight.Selected:WheelPlate;
                 GUI.DrawTexture(box,buildSector);
-                GUI.color=focus?Brass:empty?Lip:parts[i]==wheel.Wanted?water:dim[i]?Lip:SteelText;
+                GUI.color=focus?Brass:empty?Lip:dim[i]?Lip:SteelText;
                 GUI.DrawTexture(box,buildEdge);
             }
             GUI.color=Color.white;
@@ -224,9 +218,8 @@ namespace Heliopause
             }
 
             var kind=wheel.Choice;
-            var showing=kind==HomeKind.None?wheel.Wanted:kind;
-            var site=build.WheelSite(showing);
-            WheelCentre(kind,site,Stock(showing,site));
+            var site=build.WheelSite(kind);
+            WheelCentre(kind,site,Stock(kind,site));
             if(wheel.Push.magnitude>.08f)
             {
                 var tip=new Vector2(wheel.Push.x,-wheel.Push.y).normalized*Lerp(99,102,wheel.Push.magnitude);
@@ -240,7 +233,7 @@ namespace Heliopause
             string next=pad?Button(Btn.R1)+"  Next category":"Click or scroll for categories";
             Plate(new Rect(-256,328,512,34),Graphite,12);
             Text(-250,331,$"{next}    ·    Centre to cancel    ·    Release {release} to preview",14,Ivory,500,true);
-            if(pinned && showing!=HomeKind.None) MachineQuest(showing,site,new Rect(-360,368,720,39));
+            if(pinned && kind!=HomeKind.None) MachineQuest(kind,site,new Rect(-360,368,720,39));
             GUI.matrix=plain;
         }
 

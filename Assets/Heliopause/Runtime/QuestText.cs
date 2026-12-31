@@ -70,7 +70,17 @@ namespace Heliopause
                 HomeWheel.Find(part,out int page,out _);
                 return $"Hold {parts} for {HomeWheel.Pages[page].name} > {HomeWheel.Name(part)}.";
             }
-            QuestStep BuildStep(HomeKind part) => new(Pack.Function==Tool.Builder?Choose(part):Equip(Tool.Builder),part);
+            QuestStep BuildStep(HomeKind part)
+            {
+                if(Pack.Function!=Tool.Builder) return new(Equip(Tool.Builder),part);
+                if(Build.Choosing || Build.Kind!=part) return new(Choose(part),part);
+                return new(part switch
+                {
+                    HomeKind.Furnace=>$"{place}   Fit the furnace on a finished floor.",
+                    HomeKind.PowerPost=>$"{place}   Fit the post within {HomeCable.Length:0} m of Swift’s socket.",
+                    _=>$"{place}   Fit the {HomeWheel.Name(part).ToLowerInvariant()}."
+                },part);
+            }
             string scan=$"Hold {tools}, point right for Scan and release.";
             string cut=$"Hold {tools}, point up for Dig and release.";
             string Mine(Matter ore) => Pack.Function==Tool.Mover?$"Hold {dig} on {Ore.Of(ore).Name}.":
@@ -94,8 +104,8 @@ namespace Heliopause
                 if(far>0) text+=$" {far} aboard. Park within {HomeLedger.Hose} m.";
                 if(lack.Blocks>far)
                 {
-                    string buyer=Crew?.Active==true && !Crew.IsHost?"Host buys":"Buy";
-                    text+=$" {buyer} within {CourierManifest.Reach} m of SITE. Helm > Map > Ship. {CourierManifest.StockKg} blocks for {CourierManifest.StockPrice} cr.";
+                    string buyer=Crew?.Active==true?"Host buys":"Buy";
+                    text+=$" Land on dry ground within {CourierManifest.Reach} m of SITE. {buyer} {CourierManifest.StockKg} blocks for {CourierManifest.StockPrice} cr. Helm > Map > Ship > Review purchase > Confirm purchase.";
                 }
                 return text;
             }
@@ -144,7 +154,10 @@ namespace Heliopause
                 if(!powered)
                 {
                     if(reserve) return BuildStep(HomeKind.PowerPost);
+                    if(site.Cable.Carrier==FreightPeer && !Home.Port(site,FreightPeer,out _)) return $"Stow the cable. Park Swift within {reach} of the post.";
                     if(Home.Carried==site) return new($"{use}   Plug in beside Swift’s steps.",HomeKind.PowerPost);
+                    if(site.Cable.Carrier>=0) return "A crewmate has the plug.";
+                    if(!site.Cable.Plugged && !Home.Port(site,FreightPeer,out _)) return $"Park Swift’s socket within {reach} of the post.";
                     if(!site.Cable.Plugged) return new(site.Cable.Lies?$"{use}   Pick up the loose plug.":$"{use}   Take the plug at the post.",HomeKind.PowerPost);
                     return new("Set the post to charge home from Swift.",HomeKind.PowerPost);
                 }
@@ -193,8 +206,10 @@ namespace Heliopause
                         $"{(pad?Sign(Ctx.Kit,Btn.R2):"Click")}   Unfold on clear ground. Leave the door clear.");
                 case 2:
                     int left=stock-furnace.Blocks;
-                    string balance=Has(HomeKind.Furnace) || left<0?$"{stock} blocks in reach.":$"{stock} blocks in reach. {left} left after fitting.";
-                    if(reserve && !Has(HomeKind.Furnace) && left>=post.Blocks) balance+=$" {left-post.Blocks} after the post.";
+                    string balance=$"Building stock is counted in blocks. {stock} in reach.";
+                    if(!Has(HomeKind.Furnace) && left>=0) balance+=$" {left} left after fitting.";
+                    if(reserve) balance+=$" Keep {post.Blocks} for the post.";
+                    if(reserve && !Has(HomeKind.Furnace) && left>=post.Blocks) balance+=$" {left-post.Blocks} left after both.";
                     return new("A furnace at home","Turn ore into bars.",
                         reserve?new[] { new[] { Blocks(furnace,"furnace") }, new[] { Blocks(post,"power post") } }:new[] { new[] { Blocks(furnace,"furnace") } },
                         WorkshopShort(),

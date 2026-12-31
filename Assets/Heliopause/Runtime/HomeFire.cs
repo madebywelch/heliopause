@@ -11,7 +11,7 @@ namespace Heliopause
         {
             bool visibilityChanged=false;
             var site=v.Site;
-            Hunger(v,dt);
+            if(game.Creative) Hunger(v,dt);
             // A removed fitting's number can already belong to another machine.
             cold.Clear();
             foreach(var (id,machine) in v.Stoves)

@@ -20,39 +20,11 @@ namespace Heliopause
                 FreightDepot.Attending(this)?"Buy at":$"Land within {CourierManifest.Reach} m of";
             return $"{action} SITE ({range})  {CourierManifest.StockKg} {unit} for {CourierManifest.StockPrice} cr";
         }
-
-        internal string StockHint => "Stock = building blocks. "+StockOffer()+"  Helm > Map > Ship";
     }
 
-    // In a journey the builder's wheel and the printer show the next useful thing first, and what
-    // it still needs. No list of tasks, only an answer where somebody asks the machine.
     internal sealed partial class HomeField
     {
-        // The part that is missing for a home that melts ore, and one line about it.
-        internal HomeKind Next(HomeSite site,out string line)
-        {
-            line="";
-            if(!game.Poor || game.Crew?.Active==true) return HomeKind.None;
-            if(site?.Standing!=true)
-            {
-                site=null;
-                foreach(var v in order) if(v.Site.Owner==game.FreightPeer && v.Site.Standing) { site=v.Site; break; }
-            }
-            if(site==null)
-            {
-                bool stands=false;
-                foreach(var s in Ledger.Sites) stands|=s.Standing;
-                if(!stands) line="Unfold your building crate first. A furnace needs a floor";
-                return HomeKind.None;
-            }
-            var next=!site.Has(HomeKind.Furnace)?HomeKind.Furnace:HomeWheel.NeedsPost(site)?HomeKind.PowerPost:HomeKind.None;
-            if(next==HomeKind.None) return next;
-            int lacks=HomeCost.Of(next).Blocks-BuildStock(site);
-            line=lacks>0?$"{HomeShape.Name(next)} next. {lacks} blocks missing":
-                next==HomeKind.Furnace?"A furnace melts ore into bars.":"A power post connects your home to your ship.";
-            return next;
-        }
-
+        // Creative keeps its own power hint. Journeys mark only the pinned quest target.
         // Only one plug glows at a time. Each home remembers its warning across
         // brief recoveries, but a pending warning needs a continuous shortage.
         const float Meagre=3; // kW

@@ -236,7 +236,7 @@ namespace Heliopause
             yield return JourneyBuilder();
             yield return Down(Key.Q);
             yield return frames(20);
-            Tell($"wheel before the shelter: '{game.Build.Wheel.Line}', wants {game.Build.Wheel.Wanted}");
+            Tell($"wheel before the shelter: page {HomeWheel.Pages[game.Build.Wheel.Page].name}");
             yield return hold("journey-wheel-none");
             press(Array.Empty<Key>());
             yield return frames(3);
@@ -254,7 +254,7 @@ namespace Heliopause
             yield return JourneyBuilder();
             yield return Down(Key.Q);
             yield return frames(20);
-            Tell($"wheel in the shelter: '{game.Build.Wheel.Line}', wants {game.Build.Wheel.Wanted}, page {game.Build.Wheel.Page}");
+            Tell($"wheel in the shelter: page {HomeWheel.Pages[game.Build.Wheel.Page].name}");
             yield return hold("journey-wheel-furnace");
             press(Array.Empty<Key>());
             yield return frames(3);
@@ -272,7 +272,7 @@ namespace Heliopause
             Tell($"stock left {Ledger.Stock(0)} kg");
             yield return Down(Key.Q);
             yield return frames(20);
-            Tell($"wheel after the furnace: '{game.Build.Wheel.Line}', wants {game.Build.Wheel.Wanted}");
+            Tell($"wheel after the furnace: page {HomeWheel.Pages[game.Build.Wheel.Page].name}");
             yield return hold("journey-wheel-post");
             press(Array.Empty<Key>());
             yield return frames(3);
@@ -282,11 +282,11 @@ namespace Heliopause
             void Feed(Matter ore,int n) { for(int i=0;i<n;i++) store.Add(Stuff.Lump(ore,.25f)); }
             // What the gear of the ladder asks for: 59 steel, 11 wire, 22 carbon, 1 glass, out of poor surface ore.
             Feed(Matter.Quartz,1); Feed(Matter.Copper,11);
-            for(int i=0;i<600 && !game.Message.Contains("Almost no power");i++) yield return frames(1);
+            yield return frames(180);
             Tell($"at the furnace: '{game.Message}', heat {site.Power.Now.Heat:F2} kW");
             yield return Aim(World(site,oven.Position+Vector3.up*.7f));
             yield return frames(10);
-            Require(game.Message.Contains("Almost no power"),"a hungry furnace points to the ship cable");
+            Require(!game.Message.Contains("Almost no power") && game.QuestText((int)Quest.Power,site).Machine==HomeKind.PowerPost,"the power quest points to the post without a second message");
             yield return hold("journey-no-power");
             Tell($"prompt '{game.Prompt}'");
             var port=game.Home.Into(site,game.Hull.Port.Contact);
