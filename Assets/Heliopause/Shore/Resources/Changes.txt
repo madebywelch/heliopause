@@ -1,3 +1,10 @@
+0468
+- Cruise keeps your speed, direction and boost in any direction
+- Water now flows smoothly from the wreck to Vesper's far bank
+- Soil settles as you pull a fully buried ship free
+- Rock textures no longer stretch down Vesper's steep cliffs
+- Pale gravel lines meadow hollows in Vesper's terrain preview
+
 0467
 - Your visor groups oxygen, outside temperature and suit temperature
 - Pause buttons stay put and Controls opens during graphics checks

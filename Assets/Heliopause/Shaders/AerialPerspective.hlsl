@@ -7,6 +7,7 @@
 #endif
 
 float4 _FlightRotation, _WaterPlane;
+float _SeaDistance; // Height at the ship, even where the contact plane is lowered.
 float4 _FrontRain;  // precipitation, severity, indoor extinction, fall speed
 float4 _SnowCoat;   // z: flakes in the air, the rest in Snow.hlsl
 
@@ -207,7 +208,7 @@ float3 PanFog(float3 color,float3 ray,float reach)
 float3 ExteriorAir(float3 color,float3 pos,float distanceToEye,float existingFog,float marineShare)
 {
     float3 eye = AirTangent(_WorldSpaceCameraPos);
-    float h = _WaterPlane.w+eye.y;
+    float h = _SeaDistance+eye.y;
     float3 origin = _SphereOrigin.xyz+PlanetVector(float3(eye.x,h,eye.z));
     float3 ray = AirTangent(pos-_WorldSpaceCameraPos)/max(.001,distanceToEye);
     float3 direction = PlanetVector(ray);

@@ -196,7 +196,7 @@ namespace Heliopause
             Walk.StayBehind();
             Holding=Leveling=false;
             Cruising=true;
-            cruiseSpeed=CourseSpeed+Mathf.Max(60,.02f*CourseSpeed);
+            SetCruise(Vector3.forward,CourseSpeed+Mathf.Max(60,.02f*CourseSpeed),false);
             Notify("The line is off.     Hold E   Call her back",6);
             return true;
         }

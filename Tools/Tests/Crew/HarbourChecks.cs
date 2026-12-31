@@ -9,13 +9,13 @@ namespace Heliopause
     {
         // The captain sails with a passenger standing in the aisle. The fixture
         // skips the flight to the water and back.
-        IEnumerator Harbour()
+        IEnumerator Harbour(CrewFrame berth)
         {
             const BindingFlags hidden=BindingFlags.Instance|BindingFlags.NonPublic;
-            double latitude=game.Local.Latitude,longitude=game.Local.Longitude,altitude=game.Local.Position.y;
-            var pose=game.Rotation;
+            // Return above the original landing gear marks. The drive and crash checks
+            // start in flight and can leave the ship drifting away from them.
+            double latitude=berth.Latitude,longitude=berth.Longitude;
             var station=game.Seat;
-            // Both note the berth before the captain leaves it. A slow guest used to note the open sea.
             yield return Sync("berth");
             if(!IsHost) typeof(Expedition).GetMethod("SetStation",hidden).Invoke(game,new object[]{Expedition.Station.Walking});
             else
@@ -64,14 +64,13 @@ namespace Heliopause
             if(IsHost)
             {
                 KeyState();
-                game.StopTurn(pose);
-                game.Local.ManualEntry(latitude,longitude,altitude,Vector3.zero);
+                game.StopTurn(berth.Rotation);
+                game.Local.ManualEntry(latitude,longitude,berth.Altitude+5,Vector3.zero);
             }
             else typeof(Expedition).GetMethod("SetStation",hidden).Invoke(game,new object[]{station});
-            // The ship drifts on when the two of them note where they started, each at their own moment.
             double Away() => OceanWorld.Radius*System.Math.Sqrt(System.Math.Pow(game.Local.Latitude-latitude,2)+System.Math.Pow(game.Local.Longitude-longitude,2));
-            yield return Wait("back above the berth",()=>!game.Afloat && Away()<150);
-            Debug.Log($"CREW HARBOUR {Role} is {Away():F1} m from where they noted the berth");
+            yield return Wait("back above the berth",()=>!game.Afloat && Away()<2);
+            Debug.Log($"CREW HARBOUR {Role} is {Away():F1} m from the takeoff spot");
             yield return Sync("harbour");
         }
     }

@@ -482,7 +482,7 @@ namespace Heliopause
             // Over open ground lift may outrun every other axis. Rocks are met roof first.
             if(input.y>0) height=Mathf.Min(height,25+.4f*height);
             var thrust=ProximityFlight.Thrust(level*game.Rotation,input,limit,game.Holding,level*drift,Vector3.zero,
-                height,0,dt,Vector3.zero,game.EngineSpool,mass.AccelerationScale*game.BoostGain,mass.DragScale,game.Boosting);
+                height,0,dt,Vector3.zero,game.EngineSpool,mass.AccelerationScale*game.BoostGain,mass.DragScale,game.Boosting,steady:game.Steady);
             if(lift)
                 thrust-=Vector3.ClampMagnitude(slip*2,330*mass.AccelerationScale)*DriveResponse.Pressure(game.EngineSpool);
             thrust=tilt*thrust;

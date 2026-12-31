@@ -1331,7 +1331,10 @@ namespace Heliopause
                 {
                     var attitude=AttitudeDegrees(game.Rotation,game.Bank);
                     Horizon(p,attitude);
-                    p.Text(Dial.x,-99,game.Starting?$"SPOOL  {game.EngineSpool*100:0}%":engine?game.Boosting?"BOOST":game.Steady?"CRUISE":$"LIM  {game.LimitText}":game.EngineSpool>0?"STOPPING":"ENGINE OFF",19,game.DriveReady?tint:Gold,true,132);
+                    // Keep the course visible when stopping distance takes the bottom line.
+                    string mode=game.Boosting?"BOOST":game.Cruising?"CRUISE":$"LIM  {game.LimitText}";
+                    if(game.Cruising && (approach || flying && rate< -limit || fastLevel)) mode=game.CruiseWay+mode;
+                    p.Text(Dial.x,-99,game.Starting?$"SPOOL  {game.EngineSpool*100:0}%":engine?mode:game.EngineSpool>0?"STOPPING":"ENGINE OFF",19,game.DriveReady?tint:Gold,true,132);
 
                     p.Text(3,72,"PITCH",17,Muted);
                     p.Text(125,72,"BANK",17,Muted);
@@ -1483,12 +1486,12 @@ namespace Heliopause
             }
             else if(game.ThrustCut && flying) { cue="THRUST CUT BY IMPACT"; color=Gold; }
             else if(game.UpsideDown) { cue="UPSIDE DOWN"; color=Gold; }
-            else if(game.LimitReached)
+            else if(game.LimitReached && !game.Cruising)
             {
                 cue="AT SPEED LIMIT";
                 color=Gold;
             }
-            else if(game.Boosting && !approach) { cue=$"BOOST    /    BATTERY {game.PowerPercent:0}%"; color=Gold; }
+            else if(game.Boosting && !game.Cruising && !approach) { cue=$"BOOST    /    BATTERY {game.PowerPercent:0}%"; color=Gold; }
             else if(game.Cruising && !approach) cue=$"CRUISE  {game.CruiseText}";
             else if(game.Debris.Anchored) cue="ANCHORED";
             else if(rocks) { cue=game.Holding?"MATCHING ROCKS":"IN BELT"; color=Cyan; }

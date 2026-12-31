@@ -30,7 +30,7 @@ namespace Heliopause
         // Keep generation seeds independent of this choice. They determine
         // the identities of trees, ore camps and wind, including in old saves.
         internal const int Current = 4;
-        const int DefaultTerrain = 2;
+        static int DefaultTerrain => LandingSite.Varied ? LandingSite.PreviewTerrain : 2;
         internal static int Revision { get; private set; }
 #if UNITY_EDITOR
         // Editor reload and preview changes can bypass Weather.SelectTerrain.

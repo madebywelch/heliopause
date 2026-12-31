@@ -195,7 +195,7 @@ namespace Heliopause
             // Surface relief is capped at the summit. Exclude high passes unless
             // a powered dive or a ballistic descent can reach the surface.
             var input=game.FlightInput;
-            bool dive=limit>0 && (input.y<0 || input.y==0 && (pose*input).y<0);
+            bool dive=limit>0 && (game.Steady ? (pose*input).y<0 : input.y<0 || input.y==0 && (pose*input).y<0);
             float clear=OceanWorld.Summit+70, band=OceanWorld.ContactHeight;
             if(!dive && height>clear && height+(v.y-.5f*Orbit.GravityAt(height)*horizon)*horizon>clear) return 0;
             var inverse=Quaternion.Inverse(pose);
@@ -222,7 +222,7 @@ namespace Heliopause
                 float h=Mathf.Max(0,y-(deck*(1-leave)+datum*leave));
                 spool=DriveResponse.Step(spool,game.EngineOn,step);
                 var thrust=ProximityFlight.Thrust(pose,braking?Vector3.zero:input,limit,holding,v,g,h,air,step,trim,spool,
-                    braking?mass.AccelerationScale:accelerationScale,dragScale,!braking && game.Boosting,mass.Lift,!braking && game.SoftSink);
+                    braking?mass.AccelerationScale:accelerationScale,dragScale,!braking && game.Boosting,mass.Lift,!braking && game.SoftSink,!braking && game.Steady);
                 var dv=(g+thrust+ProximityFlight.Drag(wind-v,air,pose,dragScale))*step;
                 // Altitude follows the sphere at any height.
                 dv.y+=(v.x*v.x+v.z*v.z)*step/((float)OceanWorld.Radius+y);

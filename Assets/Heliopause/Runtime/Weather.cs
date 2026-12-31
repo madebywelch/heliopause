@@ -296,11 +296,15 @@ namespace Heliopause
             // A wreck or a hole inland can lie below the datum of a distant sea.
             bool dry = game.Local.Embedded || roofed || height + observer.y < 20 && OceanWorld.DryPit(east + observer.x, north + observer.z);
             // A deep excavation can take the camera more than 100 m below the ship.
-            float surfaceLevel = dry ? height + Mathf.Min(0, observer.y) - 100 :
-                game.WaterSite && height < 9 ? game.Local.WaveHeight : OceanWorld.Waterline(east, north);
-            float seaDistance = height + OpenOcean.Draft - surfaceLevel;
-            Shader.SetGlobalVector("_WaterPlane", new Vector4(up.x, up.y, up.z, seaDistance));
-            Shader.SetGlobalVector("_SnowPlane", new Vector4(up.x, up.y, up.z, height + OpenOcean.Draft - OceanWorld.Waterline(east, north)));
+            float waterline = OceanWorld.Waterline(east, north);
+            float datum = height + OpenOcean.Draft - waterline;
+            // Lower the contact plane in dry excavations without moving the
+            // spherical sea behind the waves or changing the eye height for haze.
+            float seaDistance = !dry && game.WaterSite && height < 9 ? height + OpenOcean.Draft - game.Local.WaveHeight : datum;
+            float contact = dry ? 100 + OpenOcean.Draft - Mathf.Min(0, observer.y) : seaDistance;
+            Shader.SetGlobalVector("_WaterPlane", new Vector4(up.x, up.y, up.z, contact));
+            Shader.SetGlobalFloat("_SeaDistance", seaDistance);
+            Shader.SetGlobalVector("_SnowPlane", new Vector4(up.x, up.y, up.z, datum));
 
             LightSky(game,air,column,inverse,eyeAltitude,space,dust);
             Damp.Upload(game,air,daylight.intensity,east,north,height,eyeAltitude,roofed,dt);
@@ -590,6 +594,7 @@ namespace Heliopause
             Shader.SetGlobalVector("_MarineFog",Vector4.zero);
             Shader.SetGlobalVector("_CloudLayer",Vector4.zero);
             Shader.SetGlobalVector("_WaterPlane",Vector4.zero);
+            Shader.SetGlobalFloat("_SeaDistance",0);
             Shader.SetGlobalVector("_WaveOffset",Vector4.zero);
             Shader.SetGlobalFloat("_RainAmount",0);
             Shader.SetGlobalFloat("_HallFall",0);

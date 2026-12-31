@@ -167,6 +167,16 @@ namespace Heliopause
             atPort=false;
         }
 
+        // Reuse the fresh landing warming behind the title. A port or an
+        // already played scene belongs to a previous journey.
+        uint JourneySeed()
+        {
+            if(!LandingSite.Varied) return LandingSite.First;
+            if(uint.TryParse(Environment.GetEnvironmentVariable("HELIOPAUSE_SITE_SEED"),out uint fixedSeed)) return fixedSeed;
+            if(!atPort && !spent && siteSeed!=LandingSite.First) return siteSeed;
+            return FreshSeed();
+        }
+
         static uint FreshSeed() => unchecked((uint)Guid.NewGuid().GetHashCode());
     }
 

@@ -15,10 +15,20 @@ Slope SlopeOf(Upland u, float3 normal)
     return s;
 }
 
+// The survey gives q on the sea-level sphere. Lift the rock volume along
+// the local radius so a vertical face crosses fresh material at every height.
+// Keep climate and plant placement on the survey coordinates.
+float3 HighlandStonePoint(float3 q, float height)
+{
+    float3 radial = q-_TerrainDomain[0].xyz;
+    radial.y += _TerrainDomain[0].w*_WorldShape[0].x;
+    return q+radial*(height/_WorldShape[0].x);
+}
+
 // Dark slate, darker where water runs over it. Beds and joints break it up.
 float3 WetRock(float3 q, Slope s, float detail, float footprint)
 {
-    float grain = lerp(Field(q*.0023),.5,smoothstep(120,420,footprint));
+    float grain = lerp(Field(HighlandStonePoint(q,s.height)*.0023),.5,smoothstep(120,420,footprint));
     float3 stone = lerp(float3(.040,.045,.050),float3(.118,.112,.100),.55*detail+.45*grain);
     float bed = .5, cliff = .5;
     [branch] if (footprint<60) bed = lerp(Field(float3(q.xz*.003,s.height*.045+2.6*grain)),.5,smoothstep(14,60,footprint));
@@ -42,7 +52,7 @@ float3 OpenSlope(float3 q, Slope s, float footprint, float4 region, float2 bands
     // metres to half a kilometre.
     // Bedrock adds the ship's phase. Supply the displacement from it so
     // the mineral bands stay on the same face when the ship moves.
-    float3 offset = q-Domain(_SphereOrigin.xyz,_WorldVariant);
+    float3 offset = HighlandStonePoint(q,s.height)-Domain(_SphereOrigin.xyz,_WorldVariant);
     float3 grit = Bedrock(offset,float3(1,1,1),s.height,footprint);
     // Turf reaches up the gully floors and gives out on the ribs between them.
     // A texel of the far maps averages a face with the ground below it, so

@@ -122,7 +122,7 @@ namespace Heliopause
         // The poor start, at once. The menu goes through RequestJourney.
         internal void SettleOut()
         {
-            if(!PrepareFlight(Departure.Settle,Fleet.Starter,LandingSite.First)) return;
+            if(!PrepareFlight(Departure.Settle,Fleet.Starter,JourneySeed())) return;
             BeginSession();
             Journey.Start(this,siteSeed,true);
         }

@@ -761,21 +761,22 @@ namespace Heliopause
 
         // How much of the drive the held keys can still use, from all of it far
         // below their goal to none once the hull is there.
-        internal static float Effort(Quaternion rotation,Vector3 input,float limit,float height,bool boost,Vector3 velocity)
+        internal static float Effort(Quaternion rotation,Vector3 input,float limit,float height,bool boost,Vector3 velocity,bool steady=false)
         {
-            var goal=Goal(rotation,input,limit,height,boost,out _);
+            var goal=steady ? rotation*input*limit : Goal(rotation,input,limit,height,boost,out _);
             float Along(Vector3 axis)
             {
                 float wanted=Vector3.Dot(goal,axis);
                 return Mathf.InverseLerp(0,.15f*Mathf.Abs(wanted)+5,wanted-Vector3.Dot(velocity,axis));
             }
+            if(steady) return Along(rotation*input);
             return Mathf.Max(input.x!=0 ? Along(rotation*Vector3.right*input.x) : 0,
                 input.y!=0 ? Along(Vector3.up*input.y) : 0,input.z!=0 ? Along(rotation*Vector3.forward*input.z) : 0);
         }
 
         internal static Vector3 Thrust(Quaternion rotation,Vector3 input,float limit,bool holding,
             Vector3 velocity,Vector3 gravity,float height,float air,float dt,Vector3 correction,float spool=1,
-            float accelerationScale=1,float dragScale=1,bool boost=false,float lift=float.PositiveInfinity,bool softSink=false)
+            float accelerationScale=1,float dragScale=1,bool boost=false,float lift=float.PositiveInfinity,bool softSink=false,bool steady=false)
         {
             if(limit<=0) return Vector3.zero;
             // At neutral in vacuum the pilot gets an unforced trajectory.
@@ -785,6 +786,14 @@ namespace Heliopause
             if(assist<=0) return Vector3.zero;
 
             var target=Goal(rotation,input,limit,height,boost,out float speed);
+            // Held velocity rotates with the hull. Manual lift instead follows
+            // local gravity and a manual slide preserves orbital drift.
+            if(steady)
+            {
+                target=rotation*input*limit;
+                // Balance still-air drag within the same thrust budget.
+                correction-=Drag(-velocity,air,rotation,dragScale);
+            }
             // After an emergency stop a held descent still uses the normal
             // thrust budget. Brake drift and follow the trigger at landing speed.
             if(softSink)
@@ -812,14 +821,15 @@ namespace Heliopause
                 }
             }
             // Idle lift supports the hull without commanding a velocity.
-            var request=!holding && input==Vector3.zero ? Vector3.zero :
+            var request=steady ? Steer(target,velocity,acceleration,Mathf.Min(Response,1/dt),input.z<0)*accelerationScale :
+                !holding && input==Vector3.zero ? Vector3.zero :
                 Command(rotation,target,velocity,input,acceleration,dt,air>0)*accelerationScale;
             acceleration*=accelerationScale;
             var track=input.y==0 ? velocity : new Vector3(velocity.x,0,velocity.z);
             float ease=Ease(track.magnitude)*accelerationScale;
             // A limit below the present speed is a coast request in vacuum. Keep
             // the transverse steering and the separate curvature correction.
-            if(input.z>0 && track.sqrMagnitude>.001f)
+            if(!steady && input.z>0 && track.sqrMagnitude>.001f)
             {
                 var course=track.normalized;
                 var heading=(input.y==0 ? target : new Vector3(target.x,0,target.z)).normalized;
@@ -853,7 +863,7 @@ namespace Heliopause
             // Low over a moon or beside a rock there is ground to keep clear of,
             // air or not. Every planet still has a tenth of its air up there.
             float low=Mathf.Max(air/.1f,Mathf.InverseLerp(9000,8000,height));
-            if(!holding && input.x!=0 && input.z==0 && low<1)
+            if(!steady && !holding && input.x!=0 && input.z==0 && low<1)
             {
                 // In vacuum a slide adds speed along its own axis and leaves
                 // the rest of an orbit alone.
@@ -926,7 +936,7 @@ namespace Heliopause
 
         public static float Fly(Orbit path,Quaternion rotation,Vector3 input,float limit,bool holding,
             float dt,Vector3 wind=default,double? epoch=null,float spool=1,float accelerationScale=1,float dragScale=1,
-            bool boost=false,float lift=float.PositiveInfinity,bool minding=false,float datum=0)
+            bool boost=false,float lift=float.PositiveInfinity,bool minding=false,float datum=0,bool steady=false)
         {
             if(!(dt>0) || !float.IsFinite(dt)) return 0;
             // Centre the two impulses around the gravitational step. A single
@@ -944,7 +954,7 @@ namespace Heliopause
                     v-=(gravity+Vector3.up*(MaxAcceleration*TurnLoad(v,height)))*(dt*.5f*DriveResponse.Pressure(spool));
                 var correction=holding ? -Drag(wind,air,rotation,dragScale) : Vector3.zero;
                 var thrust=minding ? Mind(v,wind,gravity,Drag(wind-v,air,rotation,dragScale),air)*DriveResponse.Pressure(spool) :
-                    Thrust(rotation,input,limit,holding,v,gravity,Mathf.Max(0,height-datum),air,dt,correction,spool,accelerationScale,dragScale,boost,lift);
+                    Thrust(rotation,input,limit,holding,v,gravity,Mathf.Max(0,height-datum),air,dt,correction,spool,accelerationScale,dragScale,boost,lift,steady:steady);
                 path.Impulse(thrust*(dt*.5f),Drag(wind-v,air,rotation,dragScale)*(dt*.5f));
             }
             int origin=path.World;
@@ -1116,7 +1126,7 @@ namespace Heliopause
             {
                 coast??=new Orbit(this);
                 CourseChange=Fly(coast,game.Rotation,input,limit,game.Holding,dt,wind,BinarySystem.Time,
-                    game.EngineSpool,accelerationScale,dragScale,game.Boosting,mass.Lift,game.Minding,datum);
+                    game.EngineSpool,accelerationScale,dragScale,game.Boosting,mass.Lift,game.Minding,datum,game.Steady);
                 east=coast.Latitude*OceanWorld.Radius;
                 north=coast.Angle*OceanWorld.Radius;
                 altitudeMetres=coast.Altitude;
@@ -1162,7 +1172,7 @@ namespace Heliopause
             {
                 float step=Mathf.Min(left,1f/90);
                 var thrust=Thrust(game.Rotation,input,yielding ? 0 : limit,game.Holding,v,gravity,h,air,step,correction,
-                    game.EngineSpool,accelerationScale,dragScale,game.Boosting,mass.Lift,game.SoftSink);
+                    game.EngineSpool,accelerationScale,dragScale,game.Boosting,mass.Lift,game.SoftSink,game.Steady);
                 var acceleration=gravity+thrust+Drag(wind-v,air,game.Rotation,dragScale);
                 if(lifting)
                 {

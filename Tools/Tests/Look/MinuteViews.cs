@@ -428,6 +428,68 @@ namespace Heliopause
             yield return Minute("beach",60,Stroll(0));
         }
 
+        [LookView("course-hold")]
+        static IEnumerator CourseHold(Vector3 spot,Vector3 light)
+        {
+            Helmet(false);
+            game.enabled=true;
+            game.Settings.music=0;
+            yield return Home();
+            SitMinute(Expedition.Station.Helm);
+            Set("Exterior",false);
+            game.HelmAction("Engine");
+            yield return Frames(200);
+            var site=LandingSite.Current;
+            void Air(Vector3 velocity,float altitude)
+            {
+                Set("InOrbit",false);
+                game.StopTurn(Quaternion.identity);
+                game.Local.ManualEntry(site.Latitude,site.Longitude,site.Deck+altitude,velocity);
+            }
+            Air(Vector3.right*50,260);
+            if(game.GearDown) game.HelmAction("Gear");
+            game.StopTurn(Quaternion.Euler(10,0,0));
+            yield return Frames(75);
+            game.HelmAction("Cruise");
+            yield return Frames(20);
+            using(var film=File.Create(Path.Combine(Folder,"course-film.txt")))
+            {
+                yield return Minute("course",9,t=>
+                {
+                    film.Write(Jpeg());
+                    int f=Mathf.RoundToInt(30*t);
+                    if(f==115) game.HelmAction("Cruise");
+                    if(f>=115 && f<185) Press(Key.W,Key.LeftShift);
+                    else Press();
+                    if(f==184) game.HelmAction("Cruise");
+                    if(f%30==0) Log($"course {t} s {game.Cruising} {game.CruiseText} {game.PilotSpeed:F1}");
+                });
+            }
+            if(game.Cruising) game.HelmAction("Cruise");
+            var report=new StringBuilder();
+            foreach(bool orbit in new[]{false,true})
+            foreach(var d in new[]{Vector3.forward,Vector3.back,Vector3.left,Vector3.right,Vector3.up,Vector3.down})
+            {
+                Air(d*60,3000);
+                if(orbit)
+                {
+                    var path=new Orbit(0,0,0);
+                    path.Thrust(d*60-path.LocalVelocity);
+                    Set("Path",path);
+                    Set("InOrbit",true);
+                }
+                Press(Key.LeftShift);
+                game.HelmAction("Cruise");
+                yield return Frames(1);
+                Press();
+                yield return Frames(30);
+                var v=Quaternion.Inverse(game.Rotation)*game.PilotVelocity;
+                report.AppendLine($"orbit={game.InOrbit} asked={d} got={v} cruise={game.Cruising} boost={game.Boosting}");
+                if(game.Cruising) game.HelmAction("Cruise");
+            }
+            File.WriteAllText(Path.Combine(Folder,"course.txt"),report.ToString());
+        }
+
         static IEnumerator InFlight(string label="flight",float seconds=60)
         {
             yield return Home();

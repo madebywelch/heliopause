@@ -224,7 +224,7 @@ namespace Heliopause
             if(!named) seed=Application.isBatchMode?1u:FreshSeed();
             bool preview=nextSite.HasValue;
             // Without a saved flight a new journey is what most will choose, so its place is made ready.
-            if(!named && !Application.isBatchMode && !Journey.Available && Fleet.Active==ShipType.Swift) seed=LandingSite.First;
+            if(!named && !Application.isBatchMode && !Journey.Available && Fleet.Active==ShipType.Swift && !LandingSite.Varied) seed=LandingSite.First;
             seed=nextSite??seed;
             nextSite=null;
             siteSeed=seed;
@@ -1573,8 +1573,14 @@ namespace Heliopause
             {
                 if(!InOrbit && (!Hovering || Local.Sprung || Waterborne)) { RejectFlight("LIFT OFF FIRST"); return; }
                 Cruising=!Cruising;
-                Holding=urged=false;
-                cruiseSpeed=CourseSpeed;
+                Holding=false;
+                if(Cruising)
+                {
+                    var k=Hands;
+                    SetCruise(PilotSpeed<HoverSpeed ? Vector3.forward : Quaternion.Inverse(Rotation)*PilotVelocity,
+                        PilotSpeed,Boosting || k.Held(Act.Boost));
+                    initialPush=new Vector3(k.Side,k.Climb,k.Go).normalized;
+                }
                 Warp=1;
                 return;
             }
@@ -1774,7 +1780,7 @@ namespace Heliopause
             bool translating=axis!=0 || side!=0 || lift!=0;
             bool steering=stick!=Vector2.zero || roll!=0;
             if(translating) Holding=false;
-            if(axis<0 || braking || Route.Assisting || !Powered || !InOrbit && !Hovering || water) Cruising=false;
+            if(braking || Route.Assisting || !Powered || !InOrbit && !Hovering || water) Cruising=false;
             if(translating || steering || braking) Warp=1;
             if(SafeBraking) Leveling=true;
             else if(steering || !control || Route.Assisting) Leveling=false;
@@ -1835,14 +1841,16 @@ namespace Heliopause
                 Orient(Local.ContactTurn(dt)*hull);
             }
             Translation=Vector3.zero;
-            // Cruise holds W down, even after the pilot leaves the chair.
-            var input=new Vector3(side,lift,axis!=0 ? axis : Cruising && !Holding && !Local.Lifting && !Local.Sprung ? 1 : 0);
+            var input=new Vector3(side,lift,axis);
+            bool boostKey=control && interrupted==Vector3.zero && k.Held(Act.Boost);
+            bool cruise=Cruising && !Holding && (InOrbit || !Local.Lifting && !Local.Sprung);
+            if(cruise) input=CruiseInput(input,boostKey);
             FlightInput=input;
-            Boost(control && interrupted==Vector3.zero && k.Held(Act.Boost) && !Route.Assisting && !Planted(input) &&
+            Boost((boostKey || cruise && cruiseBoost) && !Route.Assisting && !Planted(input) &&
                 (input!=Vector3.zero || Holding && (PilotSpeed>1 || Local.Embedded)),
                 !SafeBraking && pilot && k.Down(Act.Boost));
-            if(Cruising) SetPace(axis>0 || Boosting);
-            ExplainBoost(control && interrupted==Vector3.zero && k.Held(Act.Boost) && !Route.Assisting && !Holding && input==Vector3.zero,dt);
+            if(!Boosting) cruiseBoost=false;
+            ExplainBoost(boostKey && !Route.Assisting && !Holding && input==Vector3.zero,dt);
             float speed=PilotSpeed, along=CourseSpeed;
             AtLimit=InOrbit && input.z>0 && along>=SpeedCap && along>.98f*speed;
             limitHeld=!InOrbit && Hovering && axis>0 && Limiter<1 && !Boosting && along>.97f*SpeedCap ? limitHeld+dt : 0;
@@ -1869,7 +1877,7 @@ namespace Heliopause
                 double since=Path.Epoch;
                 bool stationed=Debris.Station(this,input,SpeedCap,elapsed,mass,epoch,out float course);
                 if(!stationed) course=ProximityFlight.Fly(Path,Rotation,input,SpeedCap,Holding,elapsed,epoch:epoch,spool:EngineSpool,
-                    accelerationScale:mass.AccelerationScale*BoostGain,dragScale:mass.DragScale,boost:Boosting,lift:mass.Lift,minding:Minding);
+                    accelerationScale:mass.AccelerationScale*BoostGain,dragScale:mass.DragScale,boost:Boosting,lift:mass.Lift,minding:Minding,steady:Steady);
                 if(coasting!=null)
                 {
                     coasting.Propagate(elapsed,.5,epoch);
@@ -1906,9 +1914,9 @@ namespace Heliopause
             {
                 if(Hovering && DriveReady)
                 {
-                    float liftJets=lift!=0 ? .88f*lift : .5f*(1-Mathf.InverseLerp(550,9800,Altitude));
+                    float liftJets=input.y!=0 ? .88f*input.y : .5f*(1-Mathf.InverseLerp(550,9800,Altitude));
                     float free=Local.DriveShare;
-                    Translation=new(side*free,liftJets,input.z*free);
+                    Translation=new(input.x*free,liftJets,input.z*free);
                 }
                 bool active=Hovering;
                 Jack();

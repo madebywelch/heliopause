@@ -32,7 +32,7 @@ Shader "Heliopause/LifeStackIce"
             half4 Shade(Shaft i) : SV_Target
             {
                 float3 sight = i.world-_WorldSpaceCameraPos;
-                float dist = length(sight), eye = max(.03,_WaterPlane.w+AirTangent(_WorldSpaceCameraPos).y);
+                float dist = length(sight), eye = max(.03,_SeaDistance+AirTangent(_WorldSpaceCameraPos).y);
                 float3 ray = AirTangent(sight)/dist, n = SafeNormalize(i.normal);
                 // The snow and the blue folds of the near towers, merged.
                 float3 color = float3(.82,.90,.96)*(SampleSH(n)+_MainLightColor.rgb*saturate(dot(n,_MainLightPosition.xyz)));

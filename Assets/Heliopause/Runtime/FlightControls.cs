@@ -19,14 +19,23 @@ namespace Heliopause
         // wheel must still be able to leave a planet.
         public float Limiter { get; private set; }=1;
         public bool Cruising { get; private set; }
-        // Cruise keeps the speed it was switched on at, like in a car. Too slow
-        // for that to mean anything, it works up to the limit as W does.
-        internal const float SlowestCruise=20;
+        internal const float SlowestCruise=20; // speed worth suggesting cruise on leaving the helm
+        const float HoverSpeed=4;
         float cruiseSpeed;
-        bool urged;
-        public bool Steady => Cruising && !urged && cruiseSpeed>=SlowestCruise;
+        Vector3 cruiseDirection=Vector3.forward, initialPush;
+        bool urged, cruiseBoost;
+        public bool Steady => Cruising && !urged && cruiseSpeed>=HoverSpeed;
         float HeldSpeed => Steady ? cruiseSpeed : ProximityFlight.Unlimited;
-        internal string CruiseText => Steady ? SpeedText(SpeedCap) : LimitText;
+        internal string CruiseWay
+        {
+            get
+            {
+                var d=cruiseDirection;
+                return Mathf.Abs(d.y)>Mathf.Max(Mathf.Abs(d.x),Mathf.Abs(d.z)) ? d.y>0?"UP ":"DOWN " :
+                    Mathf.Abs(d.x)>Mathf.Abs(d.z) ? d.x>0?"RIGHT ":"LEFT " : d.z<0?"BACK ":"";
+            }
+        }
+        internal string CruiseText => CruiseWay+(Boosting ? $"BOOST {PowerPercent:0}%" : Steady ? SpeedText(SpeedCap) : LimitText);
         public bool Boosting { get; private set; }
         float idleBoost;
         internal float BoostGain => Boosting ? BoostThrust : 1;
@@ -36,8 +45,8 @@ namespace Heliopause
         public bool Powered => DriveReady && !ThrustCut;
         // Zero means no thrust at all, including lift. Orbital speed is above
         // most limits, so in space boost has to push whatever the wheel says.
-        public float SpeedCap => !Powered ? 0 : !Boosting ? Mathf.Min(LimitAt(Limiter),HeldSpeed) :
-            InOrbit ? ProximityFlight.Unlimited : LimitAt(Limiter)*BoostSpeed;
+        public float SpeedCap => !Powered ? 0 : Mathf.Min(HeldSpeed,
+            !Boosting ? LimitAt(Limiter) : InOrbit ? ProximityFlight.Unlimited : LimitAt(Limiter)*BoostSpeed);
         // In vacuum nothing drags on the hull, so W above the limit is a coast.
         public bool AtLimit { get; private set; }
         // In the air, say so for a few seconds once W has met the limit.
@@ -75,11 +84,26 @@ namespace Heliopause
             SetLimiter(Limiter+Mathf.Clamp(wheel,-3,3)/WheelSteps);
         }
 
-        // W or boost on top of cruise sets a new speed when it is let go.
-        void SetPace(bool faster)
+        void SetCruise(Vector3 direction,float speed,bool boost)
         {
-            urged=faster;
-            if(faster) cruiseSpeed=CourseSpeed;
+            cruiseDirection=direction==Vector3.zero ? Vector3.forward : direction.normalized;
+            cruiseSpeed=speed;
+            cruiseBoost=boost;
+            initialPush=Vector3.zero;
+            urged=false;
+        }
+
+        Vector3 CruiseInput(Vector3 push,bool boost)
+        {
+            // Releasing the controls used to engage cruise must not overwrite
+            // the captured velocity. Allow a little stick movement on release.
+            if(Vector3.Dot(initialPush,push.normalized)<.95f) initialPush=Vector3.zero;
+            bool change=push!=Vector3.zero && initialPush==Vector3.zero;
+            if(change) cruiseDirection=push.normalized;
+            bool accelerate=change || boost && !cruiseBoost && PowerPercent>BoostReserve;
+            if(urged || accelerate) cruiseSpeed=PilotSpeed;
+            urged=accelerate;
+            return change ? push : cruiseDirection;
         }
 
         internal bool LegsOutWarning { get; private set; }
@@ -185,7 +209,7 @@ namespace Heliopause
             var jets=Local.WaterJets;
             float wading=Mathf.Max(Mathf.Abs(jets.x),Mathf.Abs(jets.z));
             float effort=!flying ? 0 : Waterborne ? .25f*wading : input==Vector3.zero ? Holding ? Mathf.Clamp01(PilotSpeed/150) : 0 :
-                ProximityFlight.Effort(Rotation,input,SpeedCap,Altitude,Boosting,InOrbit?Path.LocalVelocity:Local.Velocity);
+                ProximityFlight.Effort(Rotation,input,SpeedCap,Altitude,Boosting,Steady?PilotVelocity:InOrbit?Path.LocalVelocity:Local.Velocity,Steady);
             surge=Mathf.MoveTowards(surge,Boosting?effort:0,dt*3);
             if(!flying) return 0;
             // Water carries the ship, so an idle hull costs no more than a parked one.

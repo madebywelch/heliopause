@@ -27,6 +27,8 @@ namespace Heliopause
 
         public bool Engine, Holding, Cruising, Cut, Gear;
         public float Spool, Limit, Pace;
+        public Vector3 CruiseDirection;
+        public bool CruiseBoost;
         // The chosen world, or -1.
         public int Bound;
         // On one of the great rocks.
@@ -51,7 +53,7 @@ namespace Heliopause
         internal readonly Rest Lies => (Rest)State;
 
         internal readonly bool Valid => Course.Valid && (uint)State<=(uint)Rest.Afloat && Left is >=0 and <=1e12 &&
-            float.IsFinite(Depth) && List.sqrMagnitude<100000 && Spool is >=0 and <=1 && Limit is >=0 and <=1 && float.IsFinite(Pace) &&
+            float.IsFinite(Depth) && List.sqrMagnitude<100000 && Spool is >=0 and <=1 && Limit is >=0 and <=1 && float.IsFinite(Pace) && CruiseDirection.sqrMagnitude<2 &&
             Slide is >=0 and <=1 && Steps is >=0 and <=1 && Ramp is >=0 and <=1 && float.IsFinite(Slope) && float.IsFinite(Incline) && float.IsFinite(Reach) &&
             (!Moored || Seat.sqrMagnitude<1e6f && Quaternion.Dot(Stance,Stance) is >.99f and <1.01f && Rock is >=0 and <10000) && Pilot.Valid && Cabin.Valid && !(Vehicles?.Length>16);
 
@@ -204,7 +206,7 @@ namespace Heliopause
             {
                 Present=true, Left=FlightRecord.Now, Course=VesselCourse.Capture(this),
                 Engine=EngineOn, Holding=Holding, Cruising=Cruising, Cut=ThrustCut, Gear=GearDown,
-                Spool=EngineSpool, Limit=Limiter, Pace=cruiseSpeed, Bound=Route.Selected,
+                Spool=EngineSpool, Limit=Limiter, Pace=cruiseSpeed, CruiseDirection=cruiseDirection, CruiseBoost=cruiseBoost, Bound=Route.Selected,
                 Locked=doorsLocked, Hatch=open, Closers=Closers, Stern=RampRequested, Treads=spaceSteps, Slide=slide,
                 Ramp=CargoRamp?.Progress??0, Slope=CargoRamp?.SlopeDegrees??0, Pilot=CapturePilot(), Cabin=CaptureCabin(),
                 Vehicles=Vehicles.ConvertAll(v=>v.Note()).ToArray()
@@ -382,7 +384,8 @@ namespace Heliopause
             {
                 Holding=flight.Holding && EngineOn;
                 Cruising=flight.Cruising && EngineOn && !flight.Halted;
-                cruiseSpeed=flight.Pace;
+                // Older records have no direction and held forward speed only.
+                SetCruise(flight.CruiseDirection,flight.CruiseDirection==Vector3.zero && flight.Pace<SlowestCruise ? 0 : flight.Pace,flight.CruiseBoost);
             }
             if(flight.Halted) welcome=OceanWorld.HasAir(OceanWorld.World) ? $"YOUR ORBIT WAS FALLING   /   {OceanWorld.Name(OceanWorld.World).ToUpperInvariant()} IS CLOSE   /   CLIMB"
                 : "YOUR ORBIT WAS FALLING   /   THE GROUND IS CLOSE   /   CLIMB";

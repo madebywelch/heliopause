@@ -5,7 +5,7 @@ using Tool=Heliopause.Inventory.Tool;
 
 namespace Heliopause
 {
-    // A new journey begins with little and always at the same place on Vesper.
+    // A new journey begins with little on Vesper.
     public sealed partial class Expedition
     {
         // What the ship may carry on such a journey, in kilograms of goods.
@@ -56,7 +56,7 @@ namespace Heliopause
 
     public readonly partial struct LandingSite
     {
-        // The number of the place where every new journey begins.
+        // The original fixed landing, also used for replays.
         internal const uint First=0x0F1257;
 
         // Surveyed iron in sight of the helm, then ore at the three map
@@ -114,6 +114,7 @@ namespace Heliopause
 
         static Start[] Starts=>!OceanWorld.Highland(0)?original:ReliefMap.Revision switch
         {
+            > 3 => Array.Empty<Start>(),
             2 or 3 => Strata.BaySchist?bay:spurs, // Same bay, backup clearing and ore marks on both lands.
             _ => uplands
         };

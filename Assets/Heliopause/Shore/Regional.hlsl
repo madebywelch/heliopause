@@ -581,7 +581,7 @@ half4 RegionalColor(float3 pos, float h, float2 xz)
             *(1-smoothstep(3050,5560,_TerrainFocus.z));
     // The sea has no depth out here. Land that has sunk behind the horizon is
     // hidden by the water in front of it, as in Highland.shader.
-    float eye = max(.03,_WaterPlane.w+AirTangent(_WorldSpaceCameraPos).y);
+    float eye = max(.03,_SeaDistance+AirTangent(_WorldSpaceCameraPos).y);
     float fall = AirTangent(pos-_WorldSpaceCameraPos).y/max(.001,distanceToEye);
     float slant = fall*(_SphereOrigin.w+eye), chord = slant*slant-eye*(2*_SphereOrigin.w+eye);
     float sea = chord>0 && slant<0 ? eye*(2*_SphereOrigin.w+eye)/(sqrt(chord)-slant) : 1e9;

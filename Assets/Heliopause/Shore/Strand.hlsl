@@ -217,6 +217,7 @@ float3 SeaFloor(float2 p, float depth, float3 sun, float3 incident, float3 ambie
 }
 
 float _BeachLand;
+float _BiomeLand; // The biomes of Vesper shape their own ground, from land 4 on
 struct Strand
 {
     float shoreDistance; // Signed metres inland, from the wave survey

@@ -532,6 +532,36 @@
                 beach = max(beach,heaped);
                 // Only marsh carries its sward down into the water.
                 beach *= 1-.85*smoothstep(.10,.35,i.cover.x)*(1-smoothstep(0,.25,tide.rise));
+                Upland upland = (Upland)0;
+                [branch] if (Highland(_WorldVariant))
+                    upland = ReadUpland(seaUV,float3(0,1,0),dist/max(1,_ScaledScreenParams.y));
+                float4 region = 0;
+                float3 bands = 0;
+                float shoulder = 0;
+                if (ground>0 && island>.5)
+                {
+                    float3 regionPoint = Domain(ArcPoint(seaUV),_WorldVariant);
+                    float3 climate = Climate(regionPoint,_WorldVariant);
+                    float rise = local.y;
+                    [branch] if (Highland(_WorldVariant)) rise = LifeHeight(upland.rise);
+                    region = BiomeWeights(regionPoint,rise,0,climate);
+                    bands = ThermalBands(regionPoint,local.y,_WorldVariant,climate);
+                    // Leave the damp floor and the crown under fines. Follow the
+                    // flanks of shallow cuts, broken by the local mineral grain.
+                    [branch] if (_BiomeLand>.5 && Highland(_WorldVariant))
+                    {
+                        float mild = region.y*saturate(1-bands.x-bands.y);
+                        float grade = length(upland.slope);
+                        float flank = smoothstep(.012,.055,grade)*(1-smoothstep(.18,.39,grade));
+                        float bottom = smoothstep(.25,2.5,rise)*(1-smoothstep(9,19,rise));
+                        float cut = smoothstep(-.8,-.32,upland.cut)*(1-smoothstep(-.06,.28,upland.cut));
+                        float patches = smoothstep(.38,.63,gritBand.r+.38*(block.r-.5)+.21*(split.g-.5));
+                        shoulder = mild*flank*bottom*cut*patches*smoothstep(1.8,3,local.y)
+                            *(1-saturate(beach+scar.a+cutShare+tread.packing+saturate(Raised(i.ground))));
+                        gravel = lerp(gravel,1,shoulder);
+                        turf *= 1-.94*shoulder;
+                    }
+                }
                 turf *= 1-beach;
                 soil = max(soil,beach);
                 Beach shore = (Beach)0;
@@ -678,18 +708,9 @@
                     gloss *= 1-.58*deposit;
                 }
 
-                Upland upland = (Upland)0;
-                [branch] if (Highland(_WorldVariant))
-                    upland = ReadUpland(seaUV,float3(0,1,0),dist/max(1,_ScaledScreenParams.y));
                 float woods = 0, meadow = 0;
                 if (ground>0 && island>.5)
                 {
-                    float3 regionPoint = Domain(ArcPoint(seaUV),_WorldVariant);
-                    float3 climate = Climate(regionPoint,_WorldVariant);
-                    float rise = local.y;
-                    [branch] if (Highland(_WorldVariant)) rise = LifeHeight(upland.rise);
-                    float4 region = BiomeWeights(regionPoint,rise,0,climate);
-                    float3 bands = ThermalBands(regionPoint,local.y,_WorldVariant,climate);
                     float3 hold = PlantHold(bands.z,ArcPoint(seaUV)/_SphereOrigin.w+float3(0,1,0),_WorldVariant,0);
                     woods = region.z*i.cover.x;
                     float wash = smoothstep(.1,1.3,local.y)*smoothstep(.61,.96,i.normal.y);
@@ -722,6 +743,9 @@
                         }
                     }
                 }
+                // The same shingle as Highland bars remains as individual chips recede.
+                float3 shingle = lerp(float3(.118,.112,.098),float3(.235,.212,.168),gritBand.r);
+                albedo = lerp(albedo,shingle*shade*(1-.33*_RainAmount),.7*shoulder*(1-pool));
                 // Keep mineral faces distinct from the dark, wet loam.
                 float hard = max(exposed,bank*litter.stone)*(1-pool);
                 float3 basalt = lerp(float3(.092,.099,.104),float3(.235,.198,.154),oxidation);
@@ -1055,7 +1079,7 @@
                     [branch] if (Highland(_WorldVariant))
                     {
                         float dry;
-                        float eye = max(.03,_WaterPlane.w+AirTangent(_WorldSpaceCameraPos).y);
+                        float eye = max(.03,_SeaDistance+AirTangent(_WorldSpaceCameraPos).y);
                         regionalFog = HighlandFog(eye,local.y,seaFog,dry);
                         fog = lerp(1-exp(-min(36,seaFog*seaFog*.5041)),regionalFog,blend);
                         upland.height = local.y;

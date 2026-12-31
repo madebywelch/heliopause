@@ -139,16 +139,43 @@ namespace Heliopause
 
         public static LandingSite Find(uint sessionSeed)
         {
-            var chosen = sessionSeed == First && Beginning(out var beginning) ? beginning : SurveyHome(sessionSeed);
+            var chosen = sessionSeed == First && ReliefMap.Revision <= 3 && Beginning(out var beginning) ? beginning : SurveyHome(sessionSeed);
             if (!chosen.Valid) throw new InvalidOperationException($"No safe landing on {OceanWorld.Name(OceanWorld.World)} for session {sessionSeed}.");
             Reserve(null);
             return Current = chosen;
         }
 
+        // A preview only. Saved terrain and explicit First replays keep their
+        // original paths. The index order is shuffled when the list is baked.
+        internal static bool Varied => Environment.GetEnvironmentVariable("HELIOPAUSE_VARIED_LANDINGS") == "1";
+        internal static int PreviewTerrain => PlacesRevision;
+
         static int Axis(uint n) => ((int)(n & 32767) - 16384) * OceanWorld.Spacing;
+
+        // The same safety check at bake time and at touchdown. Survey checks
+        // the gear and keel. Occupied reserves the hull and runout when streamed.
+        internal static bool Fits(int x, int z, out LandingSite site)
+        {
+            site = default;
+            if (NearEdge(x) || NearEdge(z)) return false;
+            float y = OceanWorld.Height(x,z);
+            return y >= 1 && Survey(x,z,y,out site,out _) &&
+                OceanWorld.TryLand(x+7.2,z-4.1,out float deck,out var up) &&
+                deck + LandingGear.Feet[0].y > 0 && up.y >= .965f;
+        }
 
         static LandingSite SurveyHome(uint sessionSeed)
         {
+            if (OceanWorld.World == 0 && ReliefMap.Revision == PlacesRevision && Varied &&
+                (sessionSeed != First || ReliefMap.Revision > 3))
+            {
+                int start = (int)(unchecked(sessionSeed - 1u) % (uint)places.Length);
+                for (int i = 0; i < places.Length; i++)
+                {
+                    var (x, z) = places[(start + i) % places.Length];
+                    if (Fits(x, z, out var berth)) return berth;
+                }
+            }
             if (OceanWorld.Highland(OceanWorld.World))
             {
                 var coast = SurveyCoast(sessionSeed);

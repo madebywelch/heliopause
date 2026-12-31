@@ -1784,7 +1784,11 @@ namespace Heliopause
                 $"cruise holds {kept:F1} m/s with the limit at MAX, and W on top sets {faster:F1}, held at {Ahead():F1}");
             e.SetLimiter(Expedition.LimiterAt(100));
             Fly(.1f,Key.S);
-            Check(!e.Cruising,"S ends cruise");
+            Fly(.1f);
+            Check(e.Cruising && e.FlightInput.z<0,"S sets reverse and release keeps it");
+            Fly(.1f,Key.X);
+            Check(!e.Cruising,"X ends cruise");
+            Fly(.1f,Key.W);
 
             // Measure manual descent without the emergency stop interrupting the dive.
             bool safeAutopilot=e.Settings.safeAutopilot;

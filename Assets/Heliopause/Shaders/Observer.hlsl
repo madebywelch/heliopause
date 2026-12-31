@@ -38,7 +38,7 @@ Observer Observe(float3 view)
     float3 eye = AirTangent(_WorldSpaceCameraPos);
     o.seaDepth = dot(_WaterPlane,float4(_WorldSpaceCameraPos,1));
     o.height = max(.03,dot(_WaterPlane.xyz,_WaterPlane.xyz)>.5 ?
-        o.seaDepth : _FlightPosition.y+eye.y+.13);
+        _SeaDistance+eye.y : _FlightPosition.y+eye.y+.13);
     o.origin = _SphereOrigin.xyz + PlanetVector(float3(eye.x,o.height,eye.z));
     o.rayY = o.ray.y;
     o.world = _WorldVariant;

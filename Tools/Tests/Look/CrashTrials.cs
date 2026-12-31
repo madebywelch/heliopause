@@ -907,8 +907,12 @@ namespace Heliopause
                 float rise=e.Local.Position.y-last;
                 last=e.Local.Position.y;
                 jump=Mathf.Max(jump,Mathf.Abs(rise));
-                slack=Mathf.Max(slack,speed-e.Local.Breakout);
-                speed=e.Local.Breakout;
+                // ComeFree hands motion to Velocity and clears Breakout.
+                if(e.Local.Embedded)
+                {
+                    slack=Mathf.Max(slack,speed-e.Local.Breakout);
+                    speed=e.Local.Breakout;
+                }
                 if(Time.time-start>.6f && read=="") read=e.Stuck;
                 if(!shot && e.Local.Buried<.55f*share)
                 {
@@ -937,6 +941,7 @@ namespace Heliopause
             float took=Time.time-start;
             bool free=!e.Local.Embedded;
             float released=e.Local.SurfaceRise;
+            float releaseSpeed=e.Local.Velocity.magnitude;
             yield return Wait(.6f);
             Keys();
             if(view)
@@ -955,7 +960,7 @@ namespace Heliopause
             yield return Wait(4);
             float after=Solid(e,x,z);
             Judge(free && e.Hovering && !e.Local.Embedded && Mathf.Abs(after-before)<Mathf.Max(25,.05f*whole) && jump<.45f && slack<.3f && e.damage.Integrity>=hull-1,
-                $"{label} free {free} after {took:F1} s with {key}{(cold ? " and a cold engine" : "")}, earth {before:F0} m³ before and {after:F0} after a hull of {whole:F0} m³, longest step {jump*100:F0} cm, slackens {slack:F2} m/s, hull {hull:F0}% and {e.damage.Integrity:F0}%, hovers {e.Hovering} at {e.PilotSpeed:F1} m/s, read '{read}'");
+                $"{label} free {free} after {took:F1} s with {key}{(cold ? " and a cold engine" : "")}, earth {before:F0} m³ before and {after:F0} after a hull of {whole:F0} m³, longest step {jump*100:F0} cm, pull slackens {slack:F2} m/s, last pull {speed:F2} m/s, release {releaseSpeed:F2} m/s, hull {hull:F0}% and {e.damage.Integrity:F0}%, hovers {e.Hovering} at {e.PilotSpeed:F1} m/s, read '{read}'");
             UnityEngine.Object.Destroy(redraw);
             e.Local.ManualEntry((x+45)/OceanWorld.Radius,(z+10)/OceanWorld.Radius,Mathf.Max(e.Local.Position.y,ground)+9,Vector3.zero);
             yield return Wait(1);

@@ -101,7 +101,7 @@ Shader "Heliopause/Highland"
             {
                 float3 sight = i.world-_WorldSpaceCameraPos;
                 float dist = length(sight);
-                float eye = max(.03,_WaterPlane.w+AirTangent(_WorldSpaceCameraPos).y);
+                float eye = max(.03,_SeaDistance+AirTangent(_WorldSpaceCameraPos).y);
                 clip(Coverage(i,AirTangent(sight)/dist,dist,eye,Shoreline(i,UplandHeight(i.arc.xy,Footprint(dist))))-.999);
             }
             ENDHLSL
@@ -145,7 +145,7 @@ Shader "Heliopause/Highland"
                 float dist = length(sight);
                 float3 ray = AirTangent(sight)/dist;
                 float2 arc = i.arc.xy;
-                float footprint = Footprint(dist), eye = max(.03,_WaterPlane.w+AirTangent(_WorldSpaceCameraPos).y);
+                float footprint = Footprint(dist), eye = max(.03,_SeaDistance+AirTangent(_WorldSpaceCameraPos).y);
                 float3 p = ArcPoint(arc);
                 Upland u = ReadUpland(arc,normalize(p+float3(0,_SphereOrigin.w,0)),footprint);
                 float surveyed = u.height;
@@ -166,7 +166,7 @@ Shader "Heliopause/Highland"
                     *smoothstep(35,150,u.rise)*(1-smoothstep(.67,.90,up.y))*(1-smoothstep(.15,.42,rock.g));
                 [branch] if (face>0)
                 {
-                    float3 q = Domain(p,_WorldVariant);
+                    float3 q = HighlandStonePoint(Domain(p,_WorldVariant),u.height);
                     float joint = Field(RotateBand(q)*.014)-.5;
                     float split = (Field(q*.041)-.5)*(1-smoothstep(4,12,footprint));
                     // Use the four metre survey before ReadUpland starts to

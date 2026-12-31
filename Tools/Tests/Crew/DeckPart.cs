@@ -130,7 +130,8 @@ namespace Heliopause
                 yield return Tap(Key.Digit7);
                 yield return Sync("observer");
             }
-            double prior=Find(host).Frame.Altitude;
+            var berth=Find(host).Frame;
+            double prior=berth.Altitude;
             if(IsHost)
             {
                 if(Hauls(game.Hull)) StandOutside();
@@ -152,9 +153,14 @@ namespace Heliopause
             yield return Sync("chat-helm");
             yield return CheckDrive(host);
             yield return SharedCrash();
-            yield return Harbour();
+            yield return Harbour(berth);
             if(IsHost) KeyState(Key.C);
-            yield return Wait("captain and passenger return to ground",()=>Find(host).Frame.Landed && game.Local.Position.y<prior+.5);
+            yield return Wait("captain and passenger return to ground",()=>
+            {
+                var captain=crew?.Active==true ? Find(host) : null;
+                if(captain==null) throw new InvalidOperationException("Captain disconnected during landing. "+crew?.Status);
+                return captain.Frame.Landed && game.Local.Position.y<prior+.5;
+            },details:()=>$"height above berth={game.Local.Position.y-prior:F2}, clearance={game.Local.Clearance:F2}, velocity={game.Local.Velocity:F2}, afloat={game.Afloat}, holding={game.Holding}");
             if(IsHost) KeyState();
             yield return Sync("landed");
             yield return LeftTrike("landed");

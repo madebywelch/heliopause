@@ -389,9 +389,11 @@ namespace Heliopause
             // was pressed into the pores of the soil.
             float swell=GroundStroke.Heap(rest.volume*matter.spoil,rest.width,length,reach,true);
             Wreck.Lie(east,altitudeMetres,north,game.Rotation);
+            // A fully buried hull and its entry pit share the crown. A pit at
+            // the same point replaces a press, so lay it first and keep both.
+            if(rest.peak<2) Funnel(rest,matter);
             ImpactField.Lay(OceanWorld.World,new GroundStroke(GroundStroke.Op.Press,OceanWorld.World,
                 east+centre.x,ImpactField.Wrap(north+centre.y),rest.depth,rest.width,axis,length,1,swell,reach));
-            if(rest.peak<2) Funnel(rest,matter);
             Hold(game.Rotation,rest);
             game.weather.Crash.Settle(game,rest.volume);
         }
