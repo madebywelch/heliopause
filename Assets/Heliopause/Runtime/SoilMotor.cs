@@ -56,14 +56,12 @@ namespace Heliopause
         float climb;
         // How far the boots still are from the floor under the middle of the body.
         float rest, middle;
-        // What stoops in time does not bump into the roof it stoops for.
-        float fits=10;
         bool known;
         // The highest step he takes.
         readonly float tread;
         Vector3 Up => body.up;
         float Radius => capsule.radius;
-        float Height => Mathf.Min(capsule.height,fits);
+        float Height => capsule.height;
 
         // How much the ground rises for each metre, as a vector along the level.
         internal Vector3 Grade => grade;
@@ -91,7 +89,6 @@ namespace Heliopause
             known=Slipping=false;
             grade=bank=slide=Vector3.zero;
             climb=rest=0;
-            fits=10;
         }
 
         static bool Ray(Vector3 from,Vector3 way,float length,out RaycastHit hit) =>
@@ -200,7 +197,6 @@ namespace Heliopause
             }
             Stoops=!soft && lift==0 && room<standing;
             room=Mathf.Max(least,room);
-            if(soft) fits=room;
             return room;
         }
 
@@ -346,6 +342,34 @@ namespace Heliopause
             }
             body.position=feet+Up*Skin;
             return flags;
+        }
+
+        // The eyes lead the body, especially when crouching. Check the final
+        // pose after sway and landing lag. First find headroom above the chest,
+        // then let the pilot lean forward only as far as the near plane fits.
+        internal void ClearView(Camera eyes)
+        {
+            var eye=eyes.transform;
+            float near=eyes.nearClipPlane;
+            float half=near*Mathf.Tan(eyes.fieldOfView*Mathf.Deg2Rad*.5f);
+            float radius=Mathf.Max(.13f,Mathf.Sqrt(near*near+half*half*(1+eyes.aspect*eyes.aspect)));
+            var chest=body.position+Up*.8f;
+            // A save can start against the wall. A sweep from inside misses
+            // that face, so start lower if the chest is already touching it.
+            if(Physics.CheckSphere(chest,radius,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore))
+                chest-=Up*.25f;
+            var offset=eye.position-chest;
+            float rise=Vector3.Dot(offset,Up);
+            var lean=offset-Up*rise;
+            Vector3 Reach(Vector3 from,Vector3 way,float length)
+            {
+                if(length>0 && Physics.SphereCast(from,radius,way,out var hit,length+Skin,
+                    Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore))
+                    length=Mathf.Max(0,hit.distance-Skin);
+                return from+way*length;
+            }
+            var head=Reach(chest,Up,rise);
+            eye.position=Reach(head,lean.normalized,lean.magnitude);
         }
 
         // A bank that nobody could stand on. He slides down it and can still jump

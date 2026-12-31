@@ -1,3 +1,6 @@
+0442
+- You no longer see through the rim of the first iron pit
+
 0441
 - The Almanac now lists the first iron pit fix under build 0439
 

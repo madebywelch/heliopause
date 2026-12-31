@@ -1016,6 +1016,7 @@ namespace Heliopause
             if (control) game.eyes.transform.localPosition = new Vector3(sway * (.42f + .3f * bent) * felt,
                 1.62f - (StandingHeight - motor.height) - Stooped + .006f * (1 - 2 * wave * wave) * weight * felt
                 + (old ? -.023f * compression * felt : knees.Step - (1.5f * knees.Bend + .085f * Dip) * felt), .11f + stance * .065f);
+            if(control && soft) soil.ClearView(game.eyes);
             if(control && game.Local.Embedded) game.eyes.transform.position=game.ClearBank(game.eyes.transform.position);
         }
 
