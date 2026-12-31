@@ -273,6 +273,7 @@ namespace Heliopause
             scroll=0;
             if(!articleWorld.HasValue && FocusedWorld>=0 && game.Outside && Inventory.OnFoot(game) && !game.InOrbit && !game.Walk.Floating)
                 plot.OpenGround();
+            plot.RememberOpening();
             bool direct=FocusedWorld>=0;
             placesOpen=direct;
             inspecting=expanded=false;
@@ -344,7 +345,7 @@ namespace Heliopause
                 if(k.OnPad) k.Put(FocusedWorld>=0?Pixel(plot.Area.center):WorldPixel(SelectedWorld));
                 return true;
             }
-            if(escape && plot.AwayFromSystem)
+            if(escape && plot.CanBack)
             {
                 Out(game);
                 return true;
@@ -941,7 +942,7 @@ namespace Heliopause
             int under=Naming || Inspecting && inspector.Contains(pointer)?-1:RowAtPointer();
             bool pad=game.Hands.OnPad;
             char Sign(Btn b)=>Hands.Sign(game.Settings.Physical(Ctx.Map,b));
-            string back=HasChoice || Inspecting || plot.AwayFromSystem?"Back":"Close";
+            string back=HasChoice || Inspecting || plot.CanBack?"Back":"Close";
             string guide=say!=null && Time.unscaledTime<sayUntil?say:
                 Naming?game.Hands.Say("Place name     /     Enter to save"):
                 !plot.Local && under>=0 && rows[under].Hint is string hint?game.Hands.Say(hint):

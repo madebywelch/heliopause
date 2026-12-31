@@ -10,7 +10,7 @@ namespace Heliopause
         int spotWorld=-1;
         Landmark spot;
         bool airborne;
-        bool SpotVisible => spotWorld>=0 && spotWorld==FocusedWorld && Inspecting;
+        internal bool SpotVisible => spotWorld>=0 && spotWorld==FocusedWorld && Inspecting;
         bool FollowingSpot => spotWorld>=0 && temporary[spotWorld] is Landmark mark && SameAnchor(mark,spot);
 
         void ForgetSpot()

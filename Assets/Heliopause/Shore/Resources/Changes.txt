@@ -1,3 +1,8 @@
+0403
+- On foot, Circle or Escape closes the map in one press
+- The Builder ring shows every part's picture and full cost at once
+- The field suit card now shows the correct range of −10 to 50 °C
+
 0402
 - Report notes stay beside screenshots even if delivery fails
 

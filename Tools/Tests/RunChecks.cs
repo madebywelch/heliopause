@@ -3433,18 +3433,30 @@ namespace Heliopause
                 "double click shows home and its moon without changing course");
             yield return ClickHome();
             yield return ClickHome();
+            yield return SettleChart();
             Check(e.Map.FocusedWorld==OceanWorld.World && e.Route.TargetWorld==previousTarget,
                 "double click inspects home world without changing course");
+            yield return ClickHome();
+            Check(e.Map.SpotVisible && e.Route.TargetWorld==previousTarget,
+                "a click on the globe previews a spot without changing course");
             var zoom=e.Map.Zoom;
             InputSystem.QueueStateEvent(chartMouse,new MouseState
                 {position=e.Map.WorldPixel(OceanWorld.World),scroll=new Vector2(0,120)});
             InputSystem.Update();
             yield return null;
+            // Manual input keeps the wheel delta live until the next update.
+            InputSystem.Update();
+            yield return SettleChart();
             Check(e.Map.Zoom>zoom && e.Map.FocusedWorld==OceanWorld.World,"scroll zooms the inspected globe");
             yield return Tap(Key.Escape);
-            Check(e.Map.Open && e.Map.FocusedWorld==OceanWorld.World && !e.Paused && e.Map.Zoom>zoom,
-                "Escape dismisses the world card and keeps the zoomed globe");
+            Check(e.Map.Open && !e.Map.SpotVisible && e.Map.FocusedWorld==OceanWorld.World && !e.Paused && e.Map.Zoom>zoom,
+                "Escape dismisses the spot card and keeps the zoomed globe");
             yield return Tap(Key.Escape);
+            yield return SettleChart();
+            Check(e.Map.Open && e.Map.FocusedWorld==OceanWorld.World && !e.Paused && Mathf.Approximately(e.Map.Zoom,zoom),
+                $"Escape returns to the whole globe (world {e.Map.FocusedWorld}, zoom {e.Map.Zoom} from {zoom})");
+            yield return Tap(Key.Escape);
+            yield return SettleChart();
             Check(e.Map.Open && e.Map.FocusedWorld<0 && !e.Paused && Mathf.Approximately(e.Map.Zoom,pairZoom),
                 "Escape returns to home and its moon");
             yield return Tap(Key.Escape);

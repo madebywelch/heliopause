@@ -1981,6 +1981,7 @@ namespace Heliopause
             yield return Tap(Btn.Touch);
             Require(game.Map.Open,"View opens the map on an Xbox controller");
             yield return Tap(Btn.Circle);
+            Require(!game.Map.Open && !game.Paused,"one press of B returns to walking");
             yield return Choose(Act.Picture);
             yield return Shot("20-xbox");
             yield return Tap(Btn.Cross);

@@ -163,8 +163,12 @@ it("holds the daily count across locations even when burst limits let everything
 }, 30_000); // Every request reaches SQLite, even on a busy build machine.
 
 it("reserves the last affordable call before competing calls start", async () => {
+  // Without usage metadata the full reservation stays booked. Dray 0 and Dray 1 cost the same.
+  run.mockResolvedValueOnce({ candidates: result.candidates });
   await ask(0);
-  env.sql.exec(`UPDATE ask_day SET nanos=${limits.day - 1600000}`);
+  const reservation = Number(day()?.nanos);
+  expect(reservation).toBeGreaterThan(0);
+  env.sql.exec(`UPDATE ask_day SET nanos=${limits.day - reservation}`);
   const started = Promise.withResolvers<void>();
   const answer = Promise.withResolvers<unknown>();
   run.mockImplementationOnce(() => {
@@ -172,7 +176,9 @@ it("reserves the last affordable call before competing calls start", async () =>
     return answer.promise;
   });
   const pending = ask(1);
-  await started.promise;
+  const early = await Promise.race([started.promise, pending]);
+  expect(early?.status, "Ask returned before starting the model").toBeUndefined();
+  expect(day()?.nanos).toBe(limits.day);
   await blocked(await ask(2, "192.0.2.2"), 43200);
   answer.resolve(result);
   expect((await pending).status).toBe(200);

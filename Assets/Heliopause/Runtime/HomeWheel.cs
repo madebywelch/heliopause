@@ -142,147 +142,176 @@ namespace Heliopause
 
         static Vector2 WheelWay(int place) => new(Sin(place*2*PI/HomeWheel.Places),-Cos(place*2*PI/HomeWheel.Places));
 
+        Texture2D buildSector,buildEdge;
+
         void DrawWheel(HomeWheel wheel,float w,float h)
         {
             if(!wheel.Open || wheel.Seen<=0) return;
+            if(!buildSector) buildSector=Sector(false);
+            if(!buildEdge) buildEdge=Sector(true);
             float seen=SmoothStep(0,1,wheel.Seen);
             Fill(0,0,w,h,new Color(0,0,0,.26f*seen));
             var plain=GUI.matrix;
-            GUI.matrix=plain*Matrix4x4.Translate(new Vector2(w/2,h/2))*
-                Matrix4x4.Scale(Vector3.one*Lerp(.93f,1,seen))*Matrix4x4.Translate(new Vector2(-620,-400));
-            var hands=game.Hands;
-            var kind=wheel.Choice;
-            var site=game.Build.WheelSite;
-            int stock=site==null?0:game.Build.WheelStock;
-            Plate(new Rect(0,70,1240,74),Graphite,10);
-            Text(24,89,"Builder",23,Ivory,180);
-            for(int i=0;i<HomeWheel.Pages.Length;i++)
-            {
-                float x=206+i*145;
-                Text(x,92,HomeWheel.Pages[i].name,17,i==wheel.Page?Brass:SteelText,145,true);
-                if(i==wheel.Page) Fill(x+20,140,105,3,Brass);
-            }
-            Text(1140,92,$"{wheel.Page+1} / {HomeWheel.Pages.Length}",16,SteelText,90,true);
-
-            var hub=new Vector2(330,406);
-            Plate(new Rect(130,206,400,400),Graphite,200);
-            var centre=new Rect(220,296,220,220);
-            Plate(centre,Inset,110);
-            Plate(centre,Lip,110,1);
-            Text(230,360,game.Creative?"Creative":"Building stock",15,SteelText,200,true);
-            BlockSign(new Rect(243,393,28,28));
-            Text(273,390,game.Creative?"Free":site==null?"?":$"{stock:N0} blocks",21,water,148,true);
-            if(!game.Creative) Text(230,425,site==null?"Aim at a site":"In reach",15,SteelText,200,true);
-            if(wheel.Push.magnitude>.08f)
-            {
-                var tip=hub+new Vector2(wheel.Push.x,-wheel.Push.y).normalized*Lerp(85,106,wheel.Push.magnitude);
-                Plate(new Rect(tip.x-4,tip.y-4,8,8),wheel.Place>=0?Brass:Ivory,4);
-            }
+            float scale=Min(1,h/780)*Lerp(.93f,1,seen);
+            var centre=plain*Matrix4x4.TRS(new Vector2(w/2,h/2),Quaternion.identity,Vector3.one*scale);
             var parts=HomeWheel.Pages[wheel.Page].parts;
+            const float radius=312, unit=2*WheelRim*.42f;
+            var box=new Rect(-unit/2,-WheelRim-3,unit,unit);
+            for(int i=0;i<parts.Length;i++)
+            {
+                bool empty=parts[i]==HomeKind.None, focus=!empty && i==wheel.Place;
+                GUI.matrix=centre*Matrix4x4.TRS(Vector3.zero,Quaternion.Euler(0,0,i*360f/HomeWheel.Places),Vector3.one*(radius/WheelRim));
+                GUI.color=empty?panel:focus?CabinLight.Selected:WheelPlate;
+                GUI.DrawTexture(box,buildSector);
+                GUI.color=focus?Brass:empty?Lip:parts[i]==wheel.Wanted?water:SteelText;
+                GUI.DrawTexture(box,buildEdge);
+            }
+            GUI.color=Color.white;
+            GUI.matrix=centre;
+            // Read the pack and ship once for each site used on this page.
+            var build=game.Build;
+            var ground=build.WheelSite(HomeWheel.Room);
+            var floor=build.WheelSite(HomeKind.Furnace);
+            var supplies=build.WheelStock(ground,true);
+            var fittings=floor==ground?supplies:build.WheelStock(floor,true);
+            HomeCost Stock(HomeKind part,HomeSite target) => part==HomeKind.Pad
+                ?build.WheelStock(target,false):target==ground?supplies:fittings;
+
             for(int i=0;i<parts.Length;i++)
             {
                 var part=parts[i];
                 if(part==HomeKind.None) continue;
                 bool focus=i==wheel.Place;
-                var at=hub+Vector2.Scale(WheelWay(i),new Vector2(246,193));
-                var slot=new Rect(at.x-81,at.y-36,162,72);
-                SlotPlate(slot,false,focus,part==wheel.Wanted);
-                if(!hands.OnPad) Text(slot.x+6,slot.y+4,BeltKeys[i],13,SteelText,16,true);
-                Text(slot.x+15,slot.y+5,HomeWheel.Name(part),16,focus?Brass:Ivory,143,true);
+                var way=WheelWay(i);
+                if(!game.Hands.OnPad)
+                {
+                    var key=way*133;
+                    Plate(new Rect(key.x-10,key.y-10,20,20),focus?Brass:SteelText,4,1);
+                    Text(key.x-16,key.y-14,BeltKeys[i],14,focus?Brass:Ivory,32,true);
+                }
                 var price=HomeWheel.Price(part);
-                string brief=game.Creative?"Free":part==HomeWheel.Room?"Draw to size":price.Kg==0?"Free":
-                    part==HomeKind.Lamp?"Steel, glass, wire":price.Blocks==0?"Materials":price.Kg==price.Blocks?price.Words:
-                    price.Kg==price.Blocks+price.Steel?price.Brief:$"{price.Blocks} + materials";
-                Text(slot.x,slot.y+32,brief,14,focus?Brass:SteelText,slot.width,true);
+                var target=build.WheelSite(part);
+                WheelPart(i,part,price,target==null?default:price.Beyond(Stock(part,target)),focus);
             }
 
-            WheelCard(wheel,site,stock);
-            Plate(new Rect(0,656,1240,64),Graphite,10);
+            var kind=wheel.Choice;
+            var showing=kind==HomeKind.None?wheel.Wanted:kind;
+            var site=build.WheelSite(showing);
+            var stock=Stock(showing,site);
+            var cost=HomeWheel.Price(kind);
+            int left=stock.Blocks-cost.Blocks;
+            bool preview=!game.Creative && site!=null && kind is not (HomeKind.None or HomeWheel.Room);
+            Plate(new Rect(-107,-107,214,214),Graphite,107);
+            Text(-100,-61,game.Creative?"Creative":"Building stock",16,SteelText,200,true);
+            Text(-100,-33,game.Creative?"Free":site==null?"?":$"{stock.Blocks:N0} blocks",22,water,200,true);
+            if(preview)
+            {
+                Text(-100,4,left<0?"Short by":"Left after placing",15,SteelText,200,true);
+                Text(-100,26,$"{Abs(left):N0} blocks",18,left<0?CabinLight.Flare:Ivory,200,true);
+            }
+            else Text(-100,10,game.Creative?"All parts":site==null?"Aim at a site":"In reach",15,SteelText,200,true);
+            if(wheel.Push.magnitude>.08f)
+            {
+                var tip=new Vector2(wheel.Push.x,-wheel.Push.y).normalized*Lerp(90,102,wheel.Push.magnitude);
+                Plate(new Rect(tip.x-4,tip.y-4,8,8),wheel.Place>=0?Brass:Ivory,4);
+            }
+
+            Plate(new Rect(-360,-364,720,42),Graphite,8);
+            Text(-340,-359,"Builder",18,Ivory,100);
+            for(int i=0;i<HomeWheel.Pages.Length;i++)
+            {
+                float x=-234+i*116;
+                Text(x,-358,HomeWheel.Pages[i].name,16,i==wheel.Page?Brass:SteelText,116,true);
+                if(i==wheel.Page) Fill(x+16,-325,84,3,Brass);
+            }
             string Button(Btn b) => Hands.Sign(game.Settings.Physical(Ctx.Build,b)).ToString();
-            string release=hands.OnPad?Button(Btn.L1):KeyMap.Now(KeyMap.Place.Foot,"Q");
-            Text(24,673,"Centre to cancel",15,SteelText,206);
-            Text(243,673,hands.OnPad?Button(Btn.R1)+"   Change page":"Click or scroll to change page",15,Ivory,310);
-            string action=kind==HomeKind.None?"Point to choose a part":$"Release {release} to preview {HomeWheel.Name(kind).ToLowerInvariant()}";
-            Plain(552,672,action,17,Brass,660,TextAnchor.MiddleRight);
+            bool pad=game.Hands.OnPad;
+            string release=pad?Button(Btn.L1):KeyMap.Now(KeyMap.Place.Foot,"Q");
+            Plate(new Rect(-360,322,720,64),Graphite,8);
+            Text(-354,325,pad?Button(Btn.R1)+"  Next page":"Click or scroll for pages",15,Ivory,242,true);
+            Text(-110,325,"Centre to cancel",15,SteelText,220,true);
+            Text(112,325,$"Release {release} to preview",15,Ivory,242,true);
+            Text(-350,352,WheelAdvice(wheel,site,cost.Beyond(stock),left),15,Brass,700,true);
             GUI.matrix=plain;
         }
 
-        void WheelCard(HomeWheel wheel,HomeSite site,int stock)
+        // Keep the type upright. The diagonals narrow at the corners, so stack
+        // the lower costs and give the remaining height to the sketch.
+        void WheelPart(int i,HomeKind part,HomeCost price,HomeCost missing,bool focus)
         {
-            var part=wheel.Choice;
-            if(part==HomeKind.None) part=wheel.Wanted;
-            var box=new Rect(716,210,524,392);
-            CardPlate(box,part==HomeKind.None?"Builder":HomeWheel.Name(part),Ivory);
-            Fill(732,262,492,1,Lip);
-            if(part==HomeKind.None || part==HomeWheel.Room)
+            float x=WheelWay(i).x*230;
+            var (top,bottom)=i switch
             {
-                Text(732,277,game.Creative?"All building parts are free.":part==HomeWheel.Room?"Draw a room to see its full cost.":"Point at a part to see its cost.",17,Ivory,492);
-                Text(732,311,wheel.Line,15,Brass,492);
-                Text(732,552,"Previewing costs nothing.",16,water,492);
-                return;
-            }
-            var price=HomeWheel.Price(part);
-            var bars=price-new HomeCost(price.Blocks);
-            int left=stock-price.Blocks;
-            string detail=part switch
-            {
-                HomeKind.Furnace=>"Melts iron with graphite to make steel.",
-                HomeKind.PowerPost=>"Transfers power between your ship and home.",
-                HomeKind.Pad when !game.Creative=>"Paid one plate at a time.",
-                HomeKind.DrayOutline=>"Free preview of the Dray footprint.",
-                _ when game.Creative=>"Free in Creative.",
-                _ when HomeShape.Framable(part)=>"Full cost including the frame.",
-                _=>"Previewing costs nothing."
+                0=>(-301,-151), 4=>(151,285),
+                1 or 7=>(-216,-113), 3 or 5=>(104,216),
+                _=>(-74,50)
             };
-            Text(732,273,detail,17,Ivory,492);
-            string advice="";
-            if(game.Creative) advice=part==HomeKind.Furnace?"A furnace needs a floor and power.":"";
-            else if(site==null) advice="Aim at the site to check available stock.";
-            else if(left<0)
+            var items=new List<(string text,bool shortfall)>();
+            void Add(int count,string name,int lack)
             {
-                advice=game.Build.ShipStockDistant(site)
-                    ?$"Park within {HomeLedger.Hose} m for ship stock.   Helm > Map > Ship"
-                    :"Building crates   /   Helm > Map > Ship";
-                Text(732,325,game.StockOffer("blocks"),14,Ivory,492);
+                if(count>0) items.Add(($"{count:N0} {name}",lack>0));
             }
-            else if(bars.Beyond(game.Build.WheelBars) is { Kg:>0 } missing) advice="Missing "+missing.Words;
-            else if(part==HomeKind.Furnace && !site.Standing) advice="A furnace needs a floor.";
-            else if(part==HomeKind.Furnace && HomeWheel.NeedsPost(site))
-            {
-                int post=HomeWheel.Price(HomeKind.PowerPost).Blocks;
-                advice=left<post?$"A power post would need {post-left} more blocks.":
-                    $"For ship power, Machines / Power post costs {post}, leaving {left-post:N0}.";
-            }
-            else if(part==HomeKind.PowerPost && HomeWheel.NeedsPost(site)) advice="Plug the cable into your ship to power your home.";
-            Text(732,302,advice,15,Brass,492);
-            if(part==HomeKind.Furnace)
-            {
-                KitImage(Stuff.Item(Matter.Iron),RowIcon(new Rect(760,341,78,72)));
-                Text(845,357,"+",24,SteelText,52,true);
-                KitImage(Stuff.Item(Matter.Graphite),RowIcon(new Rect(918,341,78,72)));
-                Text(1014,357,"→",24,water,52,true);
-                KitImage(Inventory.Tool.Steel,RowIcon(new Rect(1092,341,78,72)));
-            }
+            if(game.Creative || part==HomeWheel.Room || price.Kg==0)
+                items.Add((!game.Creative && part==HomeWheel.Room?"Draw to size":"Free",false));
             else
             {
-                if(game.Tools.Sketch(part) is Texture2D image)
-                    GUI.DrawTexture(RowIcon(new Rect(737,337,122,84)),image,ScaleMode.ScaleToFit);
-                if(!game.Creative && bars.Kg>0)
-                {
-                    var items=bars.Words.Split(" + ");
-                    for(int i=0;i<items.Length;i++) Text(882+i%2*170,348+i/2*30,items[i],16,SteelText,168);
-                }
+                Add(price.Blocks,"blocks",missing.Blocks);
+                Add(price.Steel,"steel",missing.Steel);
+                Add(price.Glass,"glass",missing.Glass);
+                Add(price.Aluminium,"aluminium",missing.Aluminium);
+                Add(price.Wire,"wire",missing.Wire);
+                Add(price.Cells,"cells",missing.Cells);
             }
-            Fill(732,437,492,1,Lip);
-            if(game.Creative) return;
-            Row(451,"Building stock",site==null?null:stock,Ivory);
-            Row(497,HomeWheel.Name(part)+" cost",price.Blocks,Ivory);
-            Row(543,site!=null && left<0?"Short by":"Left after placing",site==null?null:Abs(left),left<0?Brass:water);
-            void Row(float y,string label,int? count,Color tint)
+            float y=bottom-14;
+            for(int n=items.Count-1;n>=0;n--)
             {
-                Text(732,y,label,16,SteelText,285);
-                Plain(1017,y,count.HasValue?$"{count:N0} blocks":"?",16,tint,207,TextAnchor.MiddleRight);
+                var last=items[n];
+                float width=Measured(last.text,14);
+                float first=n>0?Measured(items[n-1].text,14):0;
+                if(n>0 && i is not (3 or 5) && first+12+width<=126)
+                {
+                    float start=x-(first+12+width)/2;
+                    Draw(items[--n],start+first/2);
+                    Draw(last,start+first+12+width/2);
+                }
+                else Draw(last,x);
+                y-=17;
             }
+            void Draw((string text,bool shortfall) item,float at) =>
+                Text(at-75,y,item.text,14,item.shortfall?CabinLight.Flare:SteelText,150,true);
+            Text(x-78,y-6,HomeWheel.Name(part),17,focus?Brass:Ivory,156,true);
+            if(game.Tools.Sketch(part) is Texture2D picture)
+                GUI.DrawTexture(new Rect(x-72,top,144,y-top-3),picture,ScaleMode.ScaleToFit);
+        }
+
+        string WheelAdvice(HomeWheel wheel,HomeSite site,HomeCost missing,int left)
+        {
+            var part=wheel.Choice;
+            if(part==HomeKind.None) return wheel.Line.Length>0?wheel.Line:"Point to choose a part.";
+            if(part==HomeWheel.Room) return game.Creative?"Draw a room to size.":"Draw a room to see its full cost.";
+            if(part==HomeKind.DrayOutline) return "Free preview of the Dray footprint.";
+            if(part==HomeKind.Furnace && (game.Creative || site?.Standing!=true)) return "A furnace needs a floor and power.";
+            if(!game.Creative)
+            {
+                if(site==null) return "Aim at the site to check available stock.";
+                if(left<0) return game.Build.ShipStockDistant(site)
+                    ?$"Park within {HomeLedger.Hose} m for ship stock.":game.StockOffer("blocks");
+                if(missing.Kg>0) return "Missing "+missing.Words;
+                if(part==HomeKind.Furnace && HomeWheel.NeedsPost(site))
+                {
+                    int post=HomeWheel.Price(HomeKind.PowerPost).Blocks;
+                    return left<post?$"A power post would need {post-left} more blocks.":
+                        $"For ship power, Machines / Power post costs {post}, leaving {left-post:N0}.";
+                }
+                if(part==HomeKind.Pad) return "Paid one plate at a time.";
+            }
+            return part switch
+            {
+                HomeKind.Furnace=>"Melts iron with graphite to make steel.",
+                HomeKind.PowerPost=>"Plug the cable into your ship to power your home.",
+                _ when !game.Creative && HomeShape.Framable(part)=>"Full cost including the frame.",
+                _=>"Previewing costs nothing."
+            };
         }
     }
 }

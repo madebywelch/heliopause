@@ -38,18 +38,15 @@ namespace Heliopause
         internal HomeCost Bars => Field.Bars(Active?purse:null);
         internal bool Scarce => !game.Creative && (Ready && Drawing?Whole:Price).Beyond(new HomeCost(Stock)+Bars).Kg>0;
         HomeSite fittingSite;
-        internal HomeSite WheelSite
+        // Fittings need a standing floor. A pad cannot draw blocks from the pack.
+        internal HomeSite WheelSite(HomeKind part)
         {
-            get
-            {
-                var part=Wheel.Choice==HomeKind.None?Wheel.Wanted:Wheel.Choice;
-                return HomeShape.Fitted(part) && part is not (HomeKind.Pad or HomeKind.DrayOutline or HomeKind.Greenhouse or HomeKind.Charger)
-                    ?fittingSite??(purse?.Standing==true?purse:null):purse;
-            }
+            return HomeShape.Fitted(part) && part is not (HomeKind.Pad or HomeKind.DrayOutline or HomeKind.Greenhouse or HomeKind.Charger)
+                ?fittingSite??(purse?.Standing==true?purse:null):purse;
         }
-        internal int WheelStock => Field.BuildStock(WheelSite,Wheel.Choice!=HomeKind.Pad);
-        internal HomeCost WheelBars => Field.Bars(WheelSite);
-        HomeSite purse; // The home that the stock on the card is counted for.
+        internal HomeCost WheelStock(HomeSite site,bool carry) =>
+            site==null?default:new HomeCost(Field.BuildStock(site,carry))+Field.Bars(site);
+        HomeSite purse; // The home that the stock in the wheel is counted for.
         internal float Undoing { get; private set; }
         // How many places the look could mean. The first is shown.
         internal int Offered => choices.Count;

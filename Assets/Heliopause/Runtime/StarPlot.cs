@@ -27,7 +27,11 @@ namespace Heliopause
         int group=>Group(pivot);
         public int Family=>travel>=Pair*.5f && FocusedWorld<0?group:-1;
         public int FocusedWorld=>travel>=Globe?pivot:-1;
-        public bool AwayFromSystem=>goal>0 || travel>0;
+        // Back stops at the opening level. Use the destination so a second
+        // press during flight acts on the level we are already heading to.
+        float opening;
+        public void RememberOpening() => opening=goal>Globe?float.PositiveInfinity:goal;
+        public bool CanBack=>goal>opening;
         float Near=>Mathf.SmoothStep(0,1,travel/Pair);
         float Approach=>Mathf.SmoothStep(0,1,Mathf.InverseLerp(Pair,Globe,travel));
         static readonly int[] Moons=new int[Count];
@@ -151,7 +155,7 @@ namespace Heliopause
 
         public void Back()
         {
-            if(goal>Globe+.01f) GlobeView();
+            if(goal>Globe) GlobeView();
             else if(goal>Pair && group>=0) Fly(Pair);
             else SystemView();
         }
