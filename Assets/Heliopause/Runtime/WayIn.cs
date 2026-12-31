@@ -113,7 +113,15 @@ namespace Heliopause
         // A player who looks at another window meanwhile finds the flight ready.
         readonly bool background=Application.runInBackground;
         // The session has begun behind the screen, and how long ago.
-        internal bool Left, MoveLanding;
+        internal bool Left, MoveLanding, BoardingParked;
+
+        // After the first flight Hurry also queues the full graphics survey.
+        // Leave that to the idle menu and pauses while changing parked ships.
+        internal void PrepareShaders()
+        {
+            if(!BoardingParked || !Pipelines.Ready) Pipelines.Hurry();
+        }
+
         internal float AboardAt {get;private set;}=-1;
         internal bool Aboard
         {
@@ -379,7 +387,7 @@ namespace Heliopause
             eyes.enabled=false;
             AudioListener.pause=true;
             if(view) view.Volume=Settings.volume;
-            Embark(new WayIn(flight,ship,seed,true),true);
+            Embark(new WayIn(flight,ship,seed,true){ BoardingParked=flight==Departure.Resume && !TestFlight },true);
         }
 
         // A lost ship comes back where it last stood safely.
@@ -475,7 +483,7 @@ namespace Heliopause
 
         void Travel()
         {
-            Pipelines.Hurry();
+            way.PrepareShaders();
             CountShaders();
             bool packed=way.Ship.Model==null || ShipPack.Ahead.Fetch(way.Ship,Time.realtimeSinceStartupAsDouble+.009);
             way.Count(WayIn.Step.Ship,way.Load.progress+ShipPack.Ahead.Progress,2,false);

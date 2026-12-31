@@ -1,3 +1,6 @@
+0429
+- Switching between parked ships takes less time
+
 0428
 - New journeys skip the long pause just before the hatch
 

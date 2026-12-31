@@ -99,7 +99,7 @@ namespace Heliopause
             if(!hurry && Pipelines.Cold && Time.realtimeSinceStartupAsDouble<warmAt) return;
             if(hurry)
             {
-                Pipelines.Hurry();
+                way.PrepareShaders();
                 // Return to the player loop after a slow shader submission.
                 // Once the first list is ready, always advance the site.
                 if(Application.platform==RuntimePlatform.WindowsPlayer && !Pipelines.Ready &&
