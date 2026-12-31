@@ -774,7 +774,7 @@ namespace Heliopause
 
         internal static Vector3 Thrust(Quaternion rotation,Vector3 input,float limit,bool holding,
             Vector3 velocity,Vector3 gravity,float height,float air,float dt,Vector3 correction,float spool=1,
-            float accelerationScale=1,float dragScale=1,bool boost=false,float lift=float.PositiveInfinity)
+            float accelerationScale=1,float dragScale=1,bool boost=false,float lift=float.PositiveInfinity,bool softSink=false)
         {
             if(limit<=0) return Vector3.zero;
             // At neutral in vacuum the pilot gets an unforced trajectory.
@@ -784,6 +784,14 @@ namespace Heliopause
             if(assist<=0) return Vector3.zero;
 
             var target=Goal(rotation,input,limit,height,boost,out float speed);
+            // After an emergency stop a held descent still uses the normal
+            // thrust budget. Brake drift and follow the trigger at landing speed.
+            if(softSink)
+            {
+                target=Vector3.up*(1.8f*input.y);
+                input=Vector3.zero;
+                holding=true;
+            }
             // Close to the top of the envelope, overspeed carries through.
             float open=Mathf.InverseLerp(.9f,1,limit/speed);
             float acceleration=Mathf.Min(MaxAcceleration,Maneuver+Gain*velocity.magnitude);
@@ -1088,7 +1096,7 @@ namespace Heliopause
             var wind=game.weather.Airflow.Wind;
             float air=Squall.DensityAt(height);
             var correction=Vector3.zero;
-            if(game.Holding && powered)
+            if((game.Holding || game.SoftSink) && powered)
             {
                 correction=-Drag(wind,air,game.Rotation,dragScale);
                 HoldThrust(game.Rotation,correction,Orbit.GravityAt(height));
@@ -1146,7 +1154,7 @@ namespace Heliopause
             {
                 float step=Mathf.Min(left,1f/90);
                 var thrust=Thrust(game.Rotation,input,yielding ? 0 : limit,game.Holding,v,gravity,h,air,step,correction,
-                    game.EngineSpool,accelerationScale,dragScale,game.Boosting,mass.Lift);
+                    game.EngineSpool,accelerationScale,dragScale,game.Boosting,mass.Lift,game.SoftSink);
                 var acceleration=gravity+thrust+Drag(wind-v,air,game.Rotation,dragScale);
                 if(lifting)
                 {

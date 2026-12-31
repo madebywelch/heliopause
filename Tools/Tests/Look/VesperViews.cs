@@ -9,6 +9,32 @@ namespace Heliopause
     // The first landing on Vesper, its woods and the wind in them.
     public static partial class LookViews
     {
+        [LookView("vesper-bay")]
+        static IEnumerator VesperBay(Vector3 spot,Vector3 light)
+        {
+            Helmet(false);
+            game.enabled=false;
+            typeof(Expedition).GetMethod("MoveSite",Instance).Invoke(game,new object[]{LandingSite.First});
+            var site=LandingSite.Current;
+            if(!site.Valid || site.East!=-49972 || site.North!=37708)
+                throw new InvalidOperationException("Missing western bay landing");
+            game.weather.DebugPanel.Set(game,WeatherPreset.Clear);
+            var plants=game.weather.GetComponent<FloraField>();
+            for(int i=0;i<120;i++)
+            {
+                game.weather.Simulate(game,1f/60);
+                plants.Refresh(false);
+                yield return Frames(1);
+            }
+            plants.Refresh(true);
+            Vector3 Point(float x,float y,float z) => Place(site.East+x,site.North+z,y);
+            var up=Quaternion.Inverse(game.Rotation)*Vector3.up;
+            yield return Still("bay-ledge",Point(42,OceanWorld.Height(site.East+42,site.North+32)+1.76f,32),
+                Point(94,17,110),up,47);
+            yield return Still("bay-pass",Point(476,83,-174),Point(155,13,32),up,43);
+            game.enabled=true;
+        }
+
         [LookView("vesper-landings")]
         static IEnumerator VesperLandings(Vector3 spot,Vector3 light)
         {

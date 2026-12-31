@@ -38,7 +38,7 @@ namespace Heliopause
             }
             if(game.pointer.MapFocused) Tab(0,BackTab);
             if(!CanSurvey) return;
-            if(TerrainControl && ShowRadarControls) { Tab(0,LampsTab); Tab(0,RadarTab); }
+            if(TerrainControl && ShowRadarControls) { Tab(0,LampsTab); Tab(0,RadarTab); Tab(0,SafeTab); }
             if(TerrainControl) Tab(0,TerrainTab);
             Tab(0,WorldTab);
             Tab(0,LifeTab);

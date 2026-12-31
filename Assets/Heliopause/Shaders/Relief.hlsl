@@ -441,4 +441,126 @@ Terrain Survey(Place p, float3 n, float px)
     s.floor = max(0,s.floor-Drowned);
     return s;
 }
+// Terraces (Tools/Relief/terraces.py)
+// Perpendicular and along-stream distances in metres. A resistant
+// layer makes a narrow bank above the gravel shelf on the inside bend.
+float Reach(float h, float across, float stage, float depth, float shelf, float strength)
+{
+    float d = abs(across);
+    float gravel = Ease(2, 6, d);
+    float bank = Ease(6, 19, d) + 2.7 * Ease(11, 16, d) * shelf;
+    float bed = stage - depth + (depth + .25) * gravel + bank;
+    return lerp(h, bed, strength * Ease(44, 15, d));
+}
+
+float Bench(float x, float z)
+{
+    // A gently dipping lava sheet. Two scales of jointing break
+    // the rim, without a second noise lattice per terrain sample.
+    return sin(.039 * x + .022 * z) + .48 * sin(.084 * z - .057 * x);
+}
+
+float Bay(float x, float z, float h, float rock)
+{
+    // The saddle runs northeast to submerged ground at (+1100,+400).
+    float axis = -100 + 510 * Ease(538, 1140, x);
+    float width = 95 + 33 * Ease(500, 900, x) + 8 * rock;
+    float dy = abs(z - axis);
+    float shore = max(410 - x + .004 * dy * dy + 3 * rock, dy - width);
+    float beach = max(-8, .078 * shore);
+    h = lerp(h, min(h, beach), Ease(58, 18, shore) * Ease(1270, 1100, x));
+    // Two remnants at the ends of the beach.
+    float cap = min(length(float2(x - 400, z - 24)), length(float2(x - 445, z + 222)));
+    return h + (8 + rock) * Ease(44, 21, cap + 4 * rock);
+}
+
+float Tributary(float x, float z, float h, float rock)
+{
+    // Water levels at the spring, upper bend, ford and lip.
+    float u = clamp(x, -350.0, 94.0);
+    float stage = 20 + (94 - u) / 94 + max(0, -u) * .01079
+        + max(0, -140 - u) * .07381 + max(0, -245 - u) * .13333;
+    float axis = 160 - .5 * u + max(0, -140 - u) / 6 + max(0, -245 - u) * .286
+        + 4 * sin(.055 * u) * Ease(18, 48, abs(u));
+    float across = (z - axis) * .89;
+    float reach = Ease(-384, -350, x) * Ease(132, 94, x);
+    float ford = Ease(29, 9, abs(x));
+    // Lift the backing ridge before cutting the bed. At the ford
+    // the gravel ramps climb 45 cm over ten metres.
+    float ridge = stage + 4 + 2 * rock + 3 * Ease(10, 47, across);
+    h = lerp(h, max(h, ridge), reach * Ease(92, 23, abs(across)));
+    h = Reach(h, across, stage, .62, saturate(.5 + .45 * rock), reach);
+    h = lerp(h, stage - .2 + .06 * max(0, abs(across) - 3), ford * Ease(36, 20, abs(across)));
+
+    // The break turns across the flow. Keep both shoulders high
+    // while the channel turns south and drops onto the plunge floor.
+    float lip = 106 + .13 * (x - 94) + 2 * rock;
+    float wall = Ease(lip - 4, lip + 3, z);
+    float span = Ease(72, 40, abs(x - 97)) * Ease(58, 31, abs(z - lip));
+    float toe = 13.6 + .55 * rock;
+    float face = toe + wall * (10 + 1.2 * rock);
+    h = lerp(h, face, span * Ease(132, 116, z));
+    // Keep the upstream bed open through the western shoulder.
+    float notch = Ease(11, 2, abs(across)) * Ease(43, 60, x) * Ease(101, 94, x);
+    h = min(h, lerp(h, stage - .62, notch));
+    float drop = Ease(102, 110, z);
+    float run = Ease(65, 83, z) * Ease(128, 112, z);
+    float chute = x - 94 + 1.6 * sin(.12 * (z - 110));
+    h = lerp(h, 11.9 + 7.6 * drop, run * Ease(10, 2, abs(chute)));
+
+    // Scour below the fall. Lower the western approach into the
+    // hollow so the upper bank does not hide the pool from the ramp.
+    float basin = length(float2((x - 89) / 28, (z - 54) / 32));
+    float bowl = 9.5 + 3 * Ease(.06, 1, basin) + 1.55 * max(0, basin - 1);
+    h = lerp(h, bowl, Ease(1.83, 1.05, basin) * Ease(98, 80, z));
+
+    // The outlet steepens over ribs then fans out at the tidal end.
+    float v = clamp(x, 117.0, 410.0) - 117;
+    float way = 45 - .548 * v - .041 * max(0, v - 73) + .21 * max(0, v - 168)
+        + 4 * sin(.085 * v) * Ease(0, 30, v);
+    float level = 12.5 - .048 * v - .0046 * max(0, v - 73)
+        + .0126 * max(0, v - 168) + .02 * max(0, v - 243);
+    float wet = Ease(105, 117, x) * Ease(436, 410, x);
+    return Reach(h, (z - way) * .87, level, .76, saturate(.5 - .45 * rock), wet);
+}
+
+float Clearing(float h, float x, float z, float datum)
+{
+    float edge = max(abs(x) - 14, abs(z) - 30);
+    return lerp(h, datum - .012 * x + .008 * z, Ease(28, 0, edge));
+}
+
+float Terraces(float east, float north, float px, float original, float flow)
+{
+    float x = east + 49972, z = north - 37708;
+    float extent = max(abs(x), abs(z));
+    if (extent >= 5000 || px >= 256) return original;
+
+    // First 10 km square. Differential erosion along dipping beds
+    // leaves ledges and hollows above the active floodplain.
+    float rock = Bench(x, z);
+    float layer = (original + 1.7 * rock + .014 * x) / 7;
+    float t = layer - floor(layer);
+    float cut = 5.8 * (Ease(.32, .68, t) - t);
+    float weight = Ease(5000, 4500, extent) * Ease(18, 39, original) * (1 - saturate(2 * flow));
+    weight *= Ease(66, 115, length(float2(x + 9, z - 374)));
+    weight *= Ease(90, 170, length(float2(x + 1561, z - 2146)));
+    float h = original + weight * Keep(px, 52) * (cut + 1.5 * rock);
+    if (x > 330 && x < 1270) h = Bay(x, z, h, rock);
+    if (extent < 600)
+    {
+        h = Tributary(x, z, h, rock);
+        h = Clearing(h, x + 52, z, 17);
+        h = Clearing(h, x + 104, z + 16, 18);
+        h = Clearing(h, x + 48, z + 96, 19);
+        h = Clearing(h, x, z + 104, 19);
+        // Keep the surveyed home turf and the iron walk intact.
+        h = lerp(h, original, Ease(39, 17, abs(x)) * Ease(58, 31, abs(z)));
+        h = lerp(h, original, Ease(25, 11, length(float2(x - 23, z - 55))));
+        float plot = max(abs(x - 24) - 8, abs(z + 10) - 9);
+        h = lerp(h, 16.3 - .015 * (x - 24), Ease(9, 0, plot));
+    }
+    return lerp(original, h, Ease(256, 48, px));
+}
+// End terraces
 #endif

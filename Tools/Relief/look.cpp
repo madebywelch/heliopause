@@ -29,6 +29,7 @@ template<class T> IN T lerp(T a, T b, float t) { return a + (b - a) * t; }
 IN float lerp(float a, float b, float t) { return a + (b - a) * t; }
 IN float3 lerp(float a, float3 b, float t) { return a + (b - a) * t; }
 IN float dot(float3 a, float3 b) { return a.x * b.x + a.y * b.y + a.z * b.z; }
+IN float length(float2 a) { return sqrtf(a.x*a.x + a.y*a.y); }
 IN float length(float3 a) { return sqrtf(dot(a, a)); }
 IN float3 normalize(float3 a) { return a / length(a); }
 IN float3 cross(float3 a, float3 b) { return a.yzx * b.zxy - a.zxy * b.yzx; }
@@ -190,6 +191,28 @@ int main(int n, char **v) {
     std::string out = v[1], want = std::string(",") + v[2] + ","; load(out + "/planes");
     auto on = [&](const char *s) { return want.find(std::string(",") + s + ",") != std::string::npos; };
     for (Eye e : {Eye{"valley", -17768, 2716, 165, 5, 0, 64}, Eye{"saddle", -17768, 2716, 710, 9, 2, 48}, Eye{"spur", -17768, 2716, 260, 3, -60, 60}, Eye{"crest", -17768, 5500, 260, 3, -75, 60}}) if (on(e.name)) flight(e, out);
+#ifdef RELIEF_BAY
+    if (on("bay")) {
+        // Contact lattice. Follow the northeast thalweg through the saddle
+        // to the first submerged reach of the unmodified coast.
+        for (int x = 416; x <= 1100; x += 4) {
+            int z = 4 * (int)round((-100 + 510 * Ease(538, 1140, x)) / 4);
+            auto s = at(place(-49972 + x, 37708 + z), 4);
+            float h = Terraces(-49972 + x, 37708 + z, 4, s.height, s.flow);
+            if (x % 100 == 0 || h >= 0 || x == 1100)
+                printf("inlet %d %d before %.2f after %.2f\n", x, z, s.height, h);
+            if (h >= 0 || (x == 1100 && s.height >= 0)) return 1;
+        }
+    }
+#endif
+    if (on("coast")) {
+        for (int z = 400; z >= -600; z -= 50) {
+            printf("N%4d ", z);
+            for (int x = 0; x <= 2000; x += 50)
+                printf("%4.0f", at(place(-49972 + x, 37708 + z), 4).height);
+            puts("");
+        }
+    }
     if (on("square")) square(out); if (on("globe")) globe(out);
     return atoi(v[3]) ? rivers() : 0;
 }

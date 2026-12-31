@@ -1,6 +1,7 @@
 """Looks at Vesper's ground without Unity: builds the text of Relief.hlsl for this
 Mac's processor and draws it from a bake. For shape only, the game has the last word.
   python3 Tools/Relief/look.py MAP.bytes OUT [--formula Relief.hlsl] [--views a,b] [--check]
+Use --views coast,bay with Vesper2.bytes for the old coast and revision 3 inlet.
 Pictures are PPM. --check walks every river of the 100 km square down to the sea."""
 import argparse, gzip, pathlib, re, subprocess, sys
 
@@ -16,6 +17,8 @@ text = pathlib.Path(a.formula).read_text()
 revision = 2 if pathlib.Path(a.map).name == 'Vesper2.bytes' else 1
 if revision == 2:
     text = '#define RELIEF_SPURS\n' + text
+if 'float Terraces(' in text:
+    text = '#define RELIEF_BAY\n' + text
 # Older formulas took the revision as a uniform.
 text = text.replace('int ReliefRevision;', f'int ReliefRevision = {revision};')
 text = re.sub(r'\b(?:inout|out) (\w+) (\w+)', r'\1& \2', text)

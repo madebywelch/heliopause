@@ -119,12 +119,12 @@ namespace Heliopause
     internal sealed class FoldrayFamily
     {
         internal static readonly (int id,double east,double north) Bank821=(821,7960.6219379901886,-76664.856123924255);
-        internal static (int id,double east,double north) Bank => ReliefMap.Revision==2
+        internal static (int id,double east,double north) Bank => ReliefMap.Revision>=2
             ? (72,6950.9311468338283,-76674.8454062497)
             : Bank821;
         internal static double East => Bank.east;
         internal static double North => Bank.north;
-        internal static bool Here => World==0 && ReliefMap.Revision is 1 or 2 && Seed(0)==DefaultSeed(0);
+        internal static bool Here => World==0 && ReliefMap.Revision is 1 or 2 or 3 && Seed(0)==DefaultSeed(0);
         internal static readonly (int x,int z) OldBank=(int.MinValue,0);
         internal (int x,int z) cell=OldBank;
         internal static (int x,int z) Cell(double e,double n)

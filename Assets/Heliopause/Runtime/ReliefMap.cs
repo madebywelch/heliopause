@@ -29,8 +29,8 @@ namespace Heliopause
         // Revision zero is the ground of every journey before schema 14.
         // Keep generation seeds independent of this choice. They determine
         // the identities of trees, ore camps and wind, including in old saves.
-        internal const int Current = 2;
-        const int DefaultTerrain = 2;
+        internal const int Current = 3;
+        const int DefaultTerrain = 3;
         internal static int Revision { get; private set; }
 #if UNITY_EDITOR
         // Editor reload and preview changes can bypass Weather.SelectTerrain.

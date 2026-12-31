@@ -117,7 +117,11 @@ namespace Heliopause
             new(-49972,37708,(740,-404),(-9,374),(-1561,2146)),
             new(-49608,26348,(738,994),(-244,-299),(1010,108))
         };
-        static Start[] Starts=>!OceanWorld.Highland(0)?original:ReliefMap.Revision==2?spurs:uplands;
+        static Start[] Starts=>!OceanWorld.Highland(0)?original:ReliefMap.Revision switch
+        {
+            2 or 3 => spurs, // Same bay, backup clearing and ore marks on both lands.
+            _ => uplands
+        };
         internal (string name,int east,int north)[] Finds
         {
             get

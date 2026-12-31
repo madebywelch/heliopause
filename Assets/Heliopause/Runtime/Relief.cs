@@ -54,6 +54,8 @@ namespace Heliopause
         {
             double lat = east / radius, lon = north / radius, c = cos(lat);
             var sample = Survey(double3(sin(lat), c * cos(lon), c * sin(lon)), width);
+            if (revision == 3)
+                sample.height = Terraces((float)east, (float)(north - ReliefMap.Turn * radius), width, sample.height, sample.flow);
 #if UNITY_EDITOR
             if (reach.y != 0)
             {
@@ -67,6 +69,129 @@ namespace Heliopause
         }
 
         static float Ease(float a, float b, float x) { x = saturate((x - a) / (b - a)); return x * x * (3 - 2 * x); }
+        // Terraces (Tools/Relief/terraces.py)
+        // Perpendicular and along-stream distances in metres. A resistant
+        // layer makes a narrow bank above the gravel shelf on the inside bend.
+        static float Reach(float h, float across, float stage, float depth, float shelf, float strength)
+        {
+            float d = abs(across);
+            float gravel = Ease(2, 6, d);
+            float bank = Ease(6, 19, d) + 2.7f * Ease(11, 16, d) * shelf;
+            float bed = stage - depth + (depth + .25f) * gravel + bank;
+            return lerp(h, bed, strength * Ease(44, 15, d));
+        }
+
+        static float Bench(float x, float z)
+        {
+            // A gently dipping lava sheet. Two scales of jointing break
+            // the rim, without a second noise lattice per terrain sample.
+            return sin(.039f * x + .022f * z) + .48f * sin(.084f * z - .057f * x);
+        }
+
+        static float Bay(float x, float z, float h, float rock)
+        {
+            // The saddle runs northeast to submerged ground at (+1100,+400).
+            float axis = -100 + 510 * Ease(538, 1140, x);
+            float width = 95 + 33 * Ease(500, 900, x) + 8 * rock;
+            float dy = abs(z - axis);
+            float shore = max(410 - x + .004f * dy * dy + 3 * rock, dy - width);
+            float beach = max(-8, .078f * shore);
+            h = lerp(h, min(h, beach), Ease(58, 18, shore) * Ease(1270, 1100, x));
+            // Two remnants at the ends of the beach.
+            float cap = min(length(float2(x - 400, z - 24)), length(float2(x - 445, z + 222)));
+            return h + (8 + rock) * Ease(44, 21, cap + 4 * rock);
+        }
+
+        static float Tributary(float x, float z, float h, float rock)
+        {
+            // Water levels at the spring, upper bend, ford and lip.
+            float u = clamp(x, -350.0f, 94.0f);
+            float stage = 20 + (94 - u) / 94 + max(0, -u) * .01079f
+                + max(0, -140 - u) * .07381f + max(0, -245 - u) * .13333f;
+            float axis = 160 - .5f * u + max(0, -140 - u) / 6 + max(0, -245 - u) * .286f
+                + 4 * sin(.055f * u) * Ease(18, 48, abs(u));
+            float across = (z - axis) * .89f;
+            float reach = Ease(-384, -350, x) * Ease(132, 94, x);
+            float ford = Ease(29, 9, abs(x));
+            // Lift the backing ridge before cutting the bed. At the ford
+            // the gravel ramps climb 45 cm over ten metres.
+            float ridge = stage + 4 + 2 * rock + 3 * Ease(10, 47, across);
+            h = lerp(h, max(h, ridge), reach * Ease(92, 23, abs(across)));
+            h = Reach(h, across, stage, .62f, saturate(.5f + .45f * rock), reach);
+            h = lerp(h, stage - .2f + .06f * max(0, abs(across) - 3), ford * Ease(36, 20, abs(across)));
+
+            // The break turns across the flow. Keep both shoulders high
+            // while the channel turns south and drops onto the plunge floor.
+            float lip = 106 + .13f * (x - 94) + 2 * rock;
+            float wall = Ease(lip - 4, lip + 3, z);
+            float span = Ease(72, 40, abs(x - 97)) * Ease(58, 31, abs(z - lip));
+            float toe = 13.6f + .55f * rock;
+            float face = toe + wall * (10 + 1.2f * rock);
+            h = lerp(h, face, span * Ease(132, 116, z));
+            // Keep the upstream bed open through the western shoulder.
+            float notch = Ease(11, 2, abs(across)) * Ease(43, 60, x) * Ease(101, 94, x);
+            h = min(h, lerp(h, stage - .62f, notch));
+            float drop = Ease(102, 110, z);
+            float run = Ease(65, 83, z) * Ease(128, 112, z);
+            float chute = x - 94 + 1.6f * sin(.12f * (z - 110));
+            h = lerp(h, 11.9f + 7.6f * drop, run * Ease(10, 2, abs(chute)));
+
+            // Scour below the fall. Lower the western approach into the
+            // hollow so the upper bank does not hide the pool from the ramp.
+            float basin = length(float2((x - 89) / 28, (z - 54) / 32));
+            float bowl = 9.5f + 3 * Ease(.06f, 1, basin) + 1.55f * max(0, basin - 1);
+            h = lerp(h, bowl, Ease(1.83f, 1.05f, basin) * Ease(98, 80, z));
+
+            // The outlet steepens over ribs then fans out at the tidal end.
+            float v = clamp(x, 117.0f, 410.0f) - 117;
+            float way = 45 - .548f * v - .041f * max(0, v - 73) + .21f * max(0, v - 168)
+                + 4 * sin(.085f * v) * Ease(0, 30, v);
+            float level = 12.5f - .048f * v - .0046f * max(0, v - 73)
+                + .0126f * max(0, v - 168) + .02f * max(0, v - 243);
+            float wet = Ease(105, 117, x) * Ease(436, 410, x);
+            return Reach(h, (z - way) * .87f, level, .76f, saturate(.5f - .45f * rock), wet);
+        }
+
+        static float Clearing(float h, float x, float z, float datum)
+        {
+            float edge = max(abs(x) - 14, abs(z) - 30);
+            return lerp(h, datum - .012f * x + .008f * z, Ease(28, 0, edge));
+        }
+
+        static float Terraces(float east, float north, float px, float original, float flow)
+        {
+            float x = east + 49972, z = north - 37708;
+            float extent = max(abs(x), abs(z));
+            if (extent >= 5000 || px >= 256) return original;
+
+            // First 10 km square. Differential erosion along dipping beds
+            // leaves ledges and hollows above the active floodplain.
+            float rock = Bench(x, z);
+            float layer = (original + 1.7f * rock + .014f * x) / 7;
+            float t = layer - floor(layer);
+            float cut = 5.8f * (Ease(.32f, .68f, t) - t);
+            float weight = Ease(5000, 4500, extent) * Ease(18, 39, original) * (1 - saturate(2 * flow));
+            weight *= Ease(66, 115, length(float2(x + 9, z - 374)));
+            weight *= Ease(90, 170, length(float2(x + 1561, z - 2146)));
+            float h = original + weight * Keep(px, 52) * (cut + 1.5f * rock);
+            if (x > 330 && x < 1270) h = Bay(x, z, h, rock);
+            if (extent < 600)
+            {
+                h = Tributary(x, z, h, rock);
+                h = Clearing(h, x + 52, z, 17);
+                h = Clearing(h, x + 104, z + 16, 18);
+                h = Clearing(h, x + 48, z + 96, 19);
+                h = Clearing(h, x, z + 104, 19);
+                // Keep the surveyed home turf and the iron walk intact.
+                h = lerp(h, original, Ease(39, 17, abs(x)) * Ease(58, 31, abs(z)));
+                h = lerp(h, original, Ease(25, 11, length(float2(x - 23, z - 55))));
+                float plot = max(abs(x - 24) - 8, abs(z + 10) - 9);
+                h = lerp(h, 16.3f - .015f * (x - 24), Ease(9, 0, plot));
+            }
+            return lerp(original, h, Ease(256, 48, px));
+        }
+        // End terraces
+
         static float Keep(float px, float wave) => 1 - Ease(.22f, .55f, px / wave);
         static uint Mix32(uint h) { h = (h ^ (h >> 16)) * 0x7feb352du; h = (h ^ (h >> 15)) * 0x846ca68bu; return h ^ (h >> 16); }
         static float Unit(uint h) => (Mix32(h) >> 8) * (1.0f / 16777216.0f);
@@ -275,7 +400,7 @@ namespace Heliopause
                 tilt /= sqrt(1 + 1.1f * steep * steep);
                 float y = lerp(1 - fall + .16f * x, tilt * x, sharp), dy = lerp(1.25f * root * fall + .16f, tilt, sharp) * dx / side;
                 float ch = saturate(1 - d / W), deep = z - (.06f * W + .8f) * ch * (2 - ch), over = max(0, d / span - .95f) * 1.45f;
-                float top = revision == 2 ? deep + rise * y + 14000 * over * over * over - soft * log(reach) : z + rise * y - (.06f * W + .8f) * ch * (2 - ch) + 14000 * over * over * over - soft * log(reach);
+                float top = revision >= 2 ? deep + rise * y + 14000 * over * over * over - soft * log(reach) : z + rise * y - (.06f * W + .8f) * ch * (2 - ch) + 14000 * over * over * over - soft * log(reach);
                 float3 g = e * (rise * dy / d) + ab * ((hb - ha) / l2 * 6 * u * (1 - u));
                 float wet = saturate((size * damp - 2.94f) / .93f) * Ease(3.6f, 1.15f, d / W);
                 float run = Ease(1, 0, d / (46 * size + 1)) * saturate(log2(size + 1) * (1 / 5.9f));
@@ -288,8 +413,8 @@ namespace Heliopause
             o.slope = lerp(o.slope, slope / sum, land);
             s.floor = lerp(s.floor, bed / sum, land);
             s.flow = saturate(flow) * land;
-            bank = revision == 2 ? max(low, bottom / sum) : low;
-            hold = revision == 2 ? max(saturate(wetted), 1 - Ease(0, .06f, away)) * land : saturate(wetted) * land;
+            bank = revision >= 2 ? max(low, bottom / sum) : low;
+            hold = revision >= 2 ? max(saturate(wetted), 1 - Ease(0, .06f, away)) * land : saturate(wetted) * land;
         }
 
         static float2 Comb(in Place p, int level, uint salt, float3 s, float firm)
@@ -344,7 +469,7 @@ namespace Heliopause
             float v = sqrt(n.w * n.w + .0012f + grain * grain) - .0346410f, broad = sqrt(n.w * n.w + .016f), skirt = wide * 2.5f;
             float t = saturate(1 - v / wide), k = saturate(1 - v / skirt);
             d = n.xyz * (-2 * t * n.w / (broad * wide));
-            if (revision != 2) return t * t;
+            if (revision < 2) return t * t;
             if (k <= 0) return 0;
             float low = t * t, high = k * k, spur = 0, keep = Keep(px, size * .37f);
             float3 s = cross(up, n.xyz);
@@ -368,7 +493,7 @@ namespace Heliopause
             float country = Swell(q, -5, 63).w, up = saturate((swell.w + .30f + .5f * country) / .62f), peak = up * up * (3 - 2 * up);
             g = 0;
             float tall = HillHeight * (1 + .6f * country) * (1 - .8f * relief) * open * Keep(px, 4096);
-            if (revision == 2)
+            if (revision >= 2)
             {
                 tall *= lerp(.8f, 1.2f, hard);
                 if (tall * peak <= 0) return 0;
@@ -409,7 +534,7 @@ namespace Heliopause
             float3 g = o.slope;
             Place q = Move(p, (Drift(p, -2, 80) + .5f * Drift(p, -1, 81)) * (2.0f / 3 * 720));
             float3 hill = 0;
-            float hard = revision == 2 ? Ease(-.34f, .34f, Swell(p, -3, 179).w) : .5f;
+            float hard = revision >= 2 ? Ease(-.34f, .34f, Swell(p, -3, 179).w) : .5f;
             float knoll = sea < 1 && px < 2250 ? Hills(q, n, px, relief, (1 - sea) * lerp(1, Ease(.04f, .5f, away), land), hard, out hill) : 0;
             h += knoll;
             if (sea < 1 && px < 840)

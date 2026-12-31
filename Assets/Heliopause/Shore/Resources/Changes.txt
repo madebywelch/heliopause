@@ -1,3 +1,7 @@
+0460
+- Safe autopilot brakes before a crash. Switch it off on NAV
+- New Vesper flights start above stepped banks and a tidal inlet
+
 0459
 - Prompts by your aim stay readable against bright windows and snow
 

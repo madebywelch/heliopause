@@ -23,10 +23,12 @@ namespace Heliopause
         bool habitatAir;
         public bool LifeSupport => Swift ? game.pointer.AirFocused : habitatAir;
         const int LimiterFocus=28, BackFocus=29, WorldFocus=30, SealFocus=31, AirFocus=32, ServiceFocus=33,
-            DropFocus=34, RampFocus=35, TerrainFocus=36, RadarFocus=37, LampsFocus=38, LifeFocus=39;
-        Rect TerrainTab => ShowRadarControls?new(-13,-146,game.Route.DestinationSet?169:248,34):
+            DropFocus=34, RampFocus=35, TerrainFocus=36, RadarFocus=37, LampsFocus=38, SafeFocus=39, LifeFocus=40;
+        float SafetyWidth => game.Route.DestinationSet?117:156;
+        Rect SafeTab => new(-81+SafetyWidth,-146,SafetyWidth,34);
+        Rect TerrainTab => ShowRadarControls?new(-86,-146,SafetyWidth,34):
             new(game.Route.DestinationSet?-72:18,-146,217,34);
-        static readonly Rect LampsTab=new(-235,-146,110,34), RadarTab=new(-120,-146,102,34);
+        static readonly Rect LampsTab=new(-235,-146,80,34), RadarTab=new(-150,-146,59,34);
         bool ShowRadarControls => !game.InOrbit && game.Seat==Expedition.Station.Helm && game.Crew?.Visiting!=true;
         bool radar;
         float startedRadar;
@@ -71,12 +73,23 @@ namespace Heliopause
             next=0;
         }
 
+        internal void ToggleSafe()
+        {
+            if(!ScreensOn || !TerrainControl || !ShowRadarControls) return;
+            game.Settings.safeAutopilot=!game.Settings.safeAutopilot;
+            if(!Application.isBatchMode) game.Settings.Save();
+            game.SwitchSound(game.Settings.safeAutopilot);
+            next=0;
+        }
+
         void TerrainSwitch(Panel p)
         {
             if(ShowRadarControls)
             {
                 Tab(p,LampsTab,LampsFocus,"LANDING",game.systems.IsOn("Landing"));
                 Tab(p,RadarTab,RadarFocus,"RADAR",radar);
+                bool safe=game.Settings.safeAutopilot;
+                Tab(p,SafeTab,SafeFocus,safe?"SAFE AUTOPILOT ON":"SAFE AUTOPILOT OFF",safe);
             }
             bool on=game.Warning.Enabled;
             Tab(p,TerrainTab,TerrainFocus,on?"TERRAIN ALERTS ON":"TERRAIN ALERTS OFF",on);
@@ -280,6 +293,7 @@ namespace Heliopause
                     else if(LifeTab.Contains(nav)) focus=LifeFocus;
                     else if(ShowTerrainSwitch && ShowRadarControls && RadarTab.Contains(nav)) focus=RadarFocus;
                     else if(ShowTerrainSwitch && ShowRadarControls && LampsTab.Contains(nav)) focus=LampsFocus;
+                    else if(ShowTerrainSwitch && ShowRadarControls && SafeTab.Contains(nav)) focus=SafeFocus;
                     else if(ShowTerrainSwitch && TerrainTab.Contains(nav)) focus=TerrainFocus;
                     else if(LifeMap) focus=ContactAt(nav);
                     else if(WeatherChart && !WorldSurvey && WeatherHit(nav,click,out string hint)) return hint;
@@ -362,6 +376,11 @@ namespace Heliopause
                     next=0;
                 }
                 return "Landing lights";
+            }
+            if(focus==SafeFocus)
+            {
+                if(click) ToggleSafe();
+                return game.Settings.safeAutopilot?"Alt + Shift + Backspace   Disable safe autopilot":"Alt + Shift + Backspace   Enable safe autopilot";
             }
             if(focus==TerrainFocus)
             {
@@ -1238,7 +1257,8 @@ namespace Heliopause
 
         void Flight(Panel p)
         {
-            if(Driller && wellPage) { ShowWell(p); return; }
+            bool takeover=game.SafeBraking && game.Crew?.Visiting!=true;
+            if(Driller && wellPage && !takeover) { ShowWell(p); return; }
             var mass=game.Mass;
             bool flying=game.Local.Active;
             bool space=game.InOrbit;
@@ -1267,11 +1287,18 @@ namespace Heliopause
                     game.Local.Aground?"AGROUND":game.Afloat?game.Translation.sqrMagnitude>.01f?"UNDER WAY":"AFLOAT":"LANDED";
                 if(!space && !flying && !game.WaterSite && game.Crew?.Visiting!=true && !game.steps.Laddered)
                     state=game.steps.FlightState;
-                Header(p,Driller || Swift?"":"FLIGHT",state);
+                if(takeover)
+                {
+                    // The lower row can be below the windscreen during a dive.
+                    p.Bar(-98,123,333,36,Gold);
+                    p.Text(68,115,"AUTOPILOT ENGAGED",24,CabinLight.Hull,true,320);
+                    p.Bar(-237,100,474,1.5f,Grid);
+                }
+                else Header(p,Driller || Swift?"":"FLIGHT",state);
                 if(Swift) Tab(p,SwiftAirTab,AirFocus,"AIR + H2O");
                 if(Driller) Tab(p,WellTab,WellFocus,"WELL >");
                 string gear=game.GearDown || game.GearBlocked ? $"GEAR {game.damage.LegsIntact}/4" : "GEAR UP";
-                p.Text(-16,118,gear,17,gearColor,true,150);
+                if(!takeover) p.Text(-16,118,gear,17,gearColor,true,150);
                 float limiter=game.Limiter;
                 Color tint=focus==LimiterFocus || game.Boosting?Gold:Cyan;
                 p.Circle(Dial,87,8,Grid,2*Sweep,-Sweep);
@@ -1351,6 +1378,11 @@ namespace Heliopause
             {
                 cue="DRIVE ISOLATED   /   ENGINEERING";
                 color=urgent?Red:Gold;
+            }
+            else if(takeover)
+            {
+                cue=game.pointer.AirFocused?"AUTOPILOT ENGAGED":"BRAKING";
+                color=Gold;
             }
             else if(game.Warning is { Seconds: >0 } risk)
             {

@@ -149,7 +149,7 @@ namespace Heliopause
             if (OceanWorld.Highland(OceanWorld.World))
             {
                 var coast = SurveyCoast(sessionSeed);
-                if (coast.Valid) return ReliefMap.Revision == 2 ? StarterShore(coast, sessionSeed) : coast;
+                if (coast.Valid) return ReliefMap.Revision >= 2 ? StarterShore(coast, sessionSeed) : coast;
             }
             var chosen = default(LandingSite);
             float best = float.NegativeInfinity;

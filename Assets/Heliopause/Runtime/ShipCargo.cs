@@ -580,6 +580,8 @@ namespace Heliopause
         // The case that the sight line ends on.
         internal Shipment Aim(Ray ray)
         {
+            // Focus can run before the first cargo tick binds the game and builds the cases.
+            if(items.Count==0) return null;
             if(!Physics.Raycast(ray,out var hit,game.FreightReach,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore)) return null;
             foreach(var item in items.Values)
                 if(item.Shape==hit.collider)

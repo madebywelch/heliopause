@@ -27,7 +27,7 @@ namespace Heliopause
         // their own limit upstream. Reject freezing water even in a warm zone.
         internal static bool Site(int world,int revision,bool connected,float depth,float mean,
             double coldWater,double lowFlow,double highSalt,bool breakers) =>
-            PipereedPair.Arrived && world==0 && revision==2 && connected && !breakers &&
+            PipereedPair.Arrived && world==0 && revision>=2 && connected && !breakers &&
             depth>0 && depth<=.8f && mean>1 && float.IsFinite(mean) &&
             coldWater>0 && double.IsFinite(coldWater) && lowFlow>0 && double.IsFinite(lowFlow) &&
             highSalt>=0 && highSalt<=.5;
@@ -424,7 +424,7 @@ namespace Heliopause
 
             internal IReadOnlyList<PipereedBed.Clump> Roots()
             {
-                if(!PipereedPair.Arrived || World!=0 || ReliefMap.Revision!=2 || !ReliefMap.Covers(0)) return null;
+                if(!PipereedPair.Arrived || World!=0 || ReliefMap.Revision<2 || !ReliefMap.Covers(0)) return null;
                 if(channel==null) roots=SurveyReeds(out channel,out heights);
                 return roots!=null && FlowIntact(channel,heights)?roots:null;
             }
@@ -438,7 +438,7 @@ namespace Heliopause
         {
             cases=default;
             litterMg=0;
-            if(!PipereedPair.Arrived || World!=0 || ReliefMap.Revision!=2 || !ReliefMap.Covers(0)) return null;
+            if(!PipereedPair.Arrived || World!=0 || ReliefMap.Revision<2 || !ReliefMap.Covers(0)) return null;
             if(reedChannel==null) SurveyReeds();
             if(reeds==null) return null;
             if(!FlowIntact(reedChannel,reedHeights)) return null;

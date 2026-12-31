@@ -93,7 +93,7 @@ namespace Heliopause
                 Announce();
                 return;
             }
-            if(!Enabled || game.Lost || !game.Power.Live || game.InOrbit || game.Route.Active || !flight.Active ||
+            if(!Enabled || game.SafeBraking || game.Lost || !game.Power.Live || game.InOrbit || game.Route.Active || !flight.Active ||
                 flight.Lifting || flight.Sprung || flight.HullRest || flight.Tumbling || flight.Offshore && flight.Clearance<=0 ||
                 game.Holding && game.DriveReady && flight.Velocity.sqrMagnitude<.09f)
             {
@@ -160,15 +160,30 @@ namespace Heliopause
             return float.IsFinite(first)?elapsed*first/distance:0;
         }
 
-        float Hazard(float time,Vector3 offset,bool water)
+        // Let the pilot keep the present command for a short reaction interval,
+        // then fly the actual unboosted stop. A hazard on that path means the
+        // next scan may already be too late. This never publishes a voice alert.
+        float brakeScan;
+        internal bool MustBrake(float dt)
         {
-            Water=water;
-            Contact=new(offset.x,offset.z);
-            return time;
+            if(game.Local.Velocity.sqrMagnitude<.25f) { brakeScan=0; return false; }
+            brakeScan-=dt;
+            if(brakeScan>0) return false;
+            brakeScan=.08f;
+            return Predict(10,game.Mass,true)>0;
         }
 
-        float Predict(float horizon,ShipMass mass)
+        float Predict(float horizon,ShipMass mass,bool stop=false)
         {
+            float Hazard(float time,Vector3 position,bool water)
+            {
+                if(!stop)
+                {
+                    Water=water;
+                    Contact=new(position.x,position.z);
+                }
+                return time;
+            }
             var flight=game.Local;
             var v=flight.Velocity;
             float height=flight.Position.y;
@@ -193,17 +208,20 @@ namespace Heliopause
             float last=0;
             bool synced=false;
             float deck=height-flight.Clearance;
-            const float step=.2f;
+            float step=stop?.1f:.2f;
             for(int i=1;i*step<=horizon;i++)
             {
                 float t=i*step, y=height+offset.y;
                 float air=Squall.DensityAt(Mathf.Max(0,y));
                 var g=Vector3.down*Orbit.GravityAt(y);
-                var trim=game.Holding ? -ProximityFlight.Drag(wind,air,pose,dragScale) : Vector3.zero;
+                bool braking=stop && i>3;
+                bool holding=braking || game.Holding || game.SoftSink;
+                var trim=holding ? -ProximityFlight.Drag(wind,air,pose,dragScale) : Vector3.zero;
                 float leave=Mathf.InverseLerp(.6f*band,band,y-near);
                 float h=Mathf.Max(0,y-(deck*(1-leave)+datum*leave));
                 spool=DriveResponse.Step(spool,game.EngineOn,step);
-                var thrust=ProximityFlight.Thrust(pose,input,limit,game.Holding,v,g,h,air,step,trim,spool,accelerationScale,dragScale,game.Boosting);
+                var thrust=ProximityFlight.Thrust(pose,braking?Vector3.zero:input,limit,holding,v,g,h,air,step,trim,spool,
+                    braking?mass.AccelerationScale:accelerationScale,dragScale,!braking && game.Boosting,mass.Lift,!braking && game.SoftSink);
                 var dv=(g+thrust+ProximityFlight.Drag(wind-v,air,pose,dragScale))*step;
                 // Altitude follows the sphere at any height.
                 dv.y+=(v.x*v.x+v.z*v.z)*step/((float)OceanWorld.Radius+y);
@@ -228,7 +246,11 @@ namespace Heliopause
                     last=t;
                     start=offset;
                 }
-                if(!contact) continue;
+                if(!contact)
+                {
+                    if(braking && v.sqrMagnitude<.04f && i%4==0) return 0;
+                    continue;
+                }
                 if(sea) return -v.y>HullDamage.WaterLimit?Hazard(t,offset,true):0;
                 // TAWS landing configuration (FAA AC 25-23). Match the normal
                 // and slip limits of ProximityFlight.SolidContact on bearing soil.

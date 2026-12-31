@@ -8,6 +8,7 @@
 // lattice point of its level, so a point never changes as the eye moves.
 RWTexture2DArray<float> _Heights;
 RWTexture2DArray<float4> _Covers;
+int _Terraces;
 int4 _Origin;       // whole kilometres of the level's centre
 float4 _Rest, _East, _Up, _North; // remainder, and the tangent frame there
 float4 _Frame;      // sine and cosine of its latitude, texel in metres
@@ -29,6 +30,7 @@ void Fill(uint3 id : SV_DispatchThreadID)
     p.f = _Rest.xyz;
     p = Move(p,_East.xyz*d.x+_Up.xyz*d.y+_North.xyz*d.z);
     Terrain s = Survey(p,normalize(float3(p.cell)*1024+p.f),_Frame.z);
+    if (_Terraces != 0) s.height = Terraces(lattice.x*_Frame.z, lattice.y*_Frame.z, _Frame.z, s.height, s.flow);
     uint3 texel = uint3(uint2(lattice)&uint(_Corner.w-1),_Corner.z);
     _Heights[texel] = s.height;
     // The square root gives low ground most of the eight bits.

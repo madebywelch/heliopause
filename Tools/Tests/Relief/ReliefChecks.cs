@@ -63,6 +63,16 @@ namespace Heliopause
                 Profile();
                 Landings();
                 CheckSurvey();
+                var second=CrewGround.Survey();
+                float shelf=IntactHeight(0,-49972,37708,0);
+                float bay=IntactHeight(0,-49512,37608,0);
+                ReliefMap.Use(3);
+                Check(IntactHeight(0,-49972,37708,0)==shelf && IntactHeight(0,-49512,37608,0)<0,
+                    "Revision 3 keeps the landing and opens the inlet");
+                CheckSurvey();
+                ReliefMap.Use(2);
+                Check(IntactHeight(0,-49512,37608,0)==bay && second.AsSpan().SequenceEqual(CrewGround.Survey().AsSpan()),
+                    "Revision 2 ground returns bit for bit after the inlet");
                 ReliefMap.Use(1);
                 Check(landing.Valid && Ground(east,north)==under && ReliefMap.ValleyFloor(east/32,north/32,32).Equals(floor) &&
                     System.Runtime.InteropServices.MemoryMarshal.AsBytes(raised.AsSpan()).SequenceEqual(
@@ -191,7 +201,7 @@ namespace Heliopause
                     }
                     Check(y>0 && volume>.05f,$"{kind} at the survey site yields {volume:F3} cubic metres");
                 }
-                var routes=ReliefMap.Revision==2
+                var routes=ReliefMap.Revision>=2
                     ? new[]{(-49972,37708,14,24),(-49608,26348,20,42)}
                     : new[]{(-20640,-64364,0,30),(7460,46996,-18,36),(-35940,-44488,24,18)};
                 foreach(var (east,north,xIron,zIron) in routes)

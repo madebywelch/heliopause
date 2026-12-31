@@ -120,7 +120,7 @@ namespace Heliopause
         // split can jump a dry ridge. Stop on any sink, including a flat.
         internal static List<int2> Trace()
         {
-            if (World != 0 || ReliefMap.Revision != 2 || !ReliefMap.Covers(0)) return null;
+            if (World != 0 || ReliefMap.Revision < 2 || !ReliefMap.Covers(0)) return null;
             var a = ReliefMap.Nodes[Edge];
             var b = ReliefMap.Nodes[(int)(a.next & 0xffffff)];
             if (a.height <= Relief.Drowned+6 || b.height >= 0 || !Source(a,b,out var p)) return null;

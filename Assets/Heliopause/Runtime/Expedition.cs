@@ -1454,6 +1454,7 @@ namespace Heliopause
         public void HelmAction(string action)
         {
             if (Seat!=Station.Helm || Lost) return;
+            if(SafeBraking && action is ("Cruise" or "Hover" or "Level" or "Jump" or "Warp")) return;
             if(Route.Active && action!="Ramp")
             {
                 if(action=="Jump")
@@ -1666,6 +1667,37 @@ namespace Heliopause
         }
 
         bool brakeUntilNeutral;
+        internal bool SafeBraking { get; private set; }
+        internal bool SoftSink { get; private set; }
+        Vector3 interrupted;
+
+        void ProtectFlight(float dt)
+        {
+            // Only the pilot simulates this hull. An isolated or switched-off
+            // drive stays off, just as it does for the manual brake.
+            if(!Settings.safeAutopilot || !Powered || InOrbit || !Hovering || Waterborne ||
+                Local.Lifting || Local.Sprung || Local.HullRest || Local.Tumbling ||
+                Route.Active || Route.Assisting || Lost || Seat!=Station.Helm)
+            {
+                SafeBraking=SoftSink=false;
+                interrupted=Vector3.zero;
+                return;
+            }
+            if(SafeBraking)
+            {
+                if(Local.Velocity.sqrMagnitude<.16f)
+                {
+                    SafeBraking=false;
+                    brakeUntilNeutral=false;
+                }
+                return;
+            }
+            if(!Warning.MustBrake(dt)) return;
+            SafeBraking=true;
+            // Cancelling cruise is part of this one manoeuvre, with one cue.
+            cruiseHeard=false;
+            SwitchSound(true);
+        }
 
         void Flight(Hands k, float dt)
         {
@@ -1678,13 +1710,34 @@ namespace Heliopause
             Mind();
             bool water=Waterborne;
             bool control=pilot && DriveReady && !Route.Active && !CrewOutside && (InOrbit || Hovering || water);
+            var command=control?new Vector3(k.Side,lift,k.Go):Vector3.zero;
+            bool wasBraking=SafeBraking;
+            ProtectFlight(dt);
+            // The same held key must not fly straight back into the obstacle.
+            // Releasing it or changing direction hands back thrust immediately.
+            if(SafeBraking && !wasBraking) interrupted=command.normalized;
+            if(Vector3.Dot(command.normalized,interrupted)<.98f || Cruising)
+                interrupted=Vector3.zero;
+            SoftSink=false;
+            if(SafeBraking)
+            {
+                control=false;
+                Holding=true;
+                Cruising=false;
+            }
             var before=Rotation;
             float oldHeight=Altitude;
             var stick=control?k.Steer(Settings):Vector2.zero;
             float roll=control?k.Roll:0;
             RollCommand=roll;
-            float axis=control?k.Go:0;
-            float side=control?k.Side:0;
+            float axis=control?command.z:0;
+            float side=control?command.x:0;
+            if(control && interrupted!=Vector3.zero && !SafeBraking)
+            {
+                // Only continued pressure on descent asks for touchdown.
+                SoftSink=lift<0 && axis==0 && side==0 && (WaterSite || GearDown && damage.LegsIntact>=3);
+                if(!SoftSink) axis=side=lift=0;
+            }
             if(!control || water) lift=0;
             // A held climb key at warp confirmation must not immediately cancel the turn.
             if(pilot && Route.Assisting && !k.Down(Act.Rise) && !k.Down(Act.Sink)) lift=0;
@@ -1695,6 +1748,7 @@ namespace Heliopause
             if(braking || brakeUntilNeutral)
             {
                 axis=side=lift=0;
+                SoftSink=false;
                 Holding=true;
                 ThrustCut=false;
             }
@@ -1703,7 +1757,8 @@ namespace Heliopause
             if(translating) Holding=false;
             if(axis<0 || braking || Route.Assisting || !Powered || !InOrbit && !Hovering || water) Cruising=false;
             if(translating || steering || braking) Warp=1;
-            if(steering || !control || Route.Assisting) Leveling=false;
+            if(SafeBraking) Leveling=true;
+            else if(steering || !control || Route.Assisting) Leveling=false;
             if(!control || pointer.Free || Exterior || damage.Surveying || Route.Assisting || Leveling) mouseAim=Vector2.zero;
             float response=Settings.steering;
             // Heavy hulls neither gather a turn as fast nor turn as fast.
@@ -1764,11 +1819,11 @@ namespace Heliopause
             // Cruise holds W down, even after the pilot leaves the chair.
             var input=new Vector3(side,lift,axis!=0 ? axis : Cruising && !Holding && !Local.Lifting && !Local.Sprung ? 1 : 0);
             FlightInput=input;
-            Boost(control && k.Held(Act.Boost) && !Route.Assisting && !Planted(input) &&
+            Boost(control && interrupted==Vector3.zero && k.Held(Act.Boost) && !Route.Assisting && !Planted(input) &&
                 (input!=Vector3.zero || Holding && (PilotSpeed>1 || Local.Embedded)),
-                pilot && k.Down(Act.Boost));
+                !SafeBraking && pilot && k.Down(Act.Boost));
             if(Cruising) SetPace(axis>0 || Boosting);
-            ExplainBoost(control && k.Held(Act.Boost) && !Route.Assisting && !Holding && input==Vector3.zero,dt);
+            ExplainBoost(control && interrupted==Vector3.zero && k.Held(Act.Boost) && !Route.Assisting && !Holding && input==Vector3.zero,dt);
             float speed=PilotSpeed, along=CourseSpeed;
             AtLimit=InOrbit && input.z>0 && along>=SpeedCap && along>.98f*speed;
             limitHeld=!InOrbit && Hovering && axis>0 && Limiter<1 && !Boosting && along>.97f*SpeedCap ? limitHeld+dt : 0;

@@ -71,7 +71,7 @@ namespace Heliopause
                 }
                 if(step==3)
                 {
-                    Expect(record.Terrain==2,"The new flight saved revision 2 by default");
+                    Expect(record.Terrain==3,"The new flight saved revision 3 by default");
                     ReliefMap.NewFlight=1;
                     exploration=LandingSite.Current;
                     Expect(game.Hull==ShipType.Swift && OceanWorld.Highland(0) && exploration.Valid,"Opening exploration replaced the old terrain");
@@ -81,7 +81,7 @@ namespace Heliopause
                 }
                 if(step==4)
                 {
-                    Expect(record.Terrain==2,"Continue kept revision 2 after the new flight default changed");
+                    Expect(record.Terrain==3,"Continue kept revision 3 after the new flight default changed");
                     var site=LandingSite.Current;
                     Expect(exploration.Valid && site.Valid && Math.Abs(site.East-exploration.East)<.1 &&
                         Math.Abs(site.North-exploration.North)<.1 && Mathf.Abs(site.Deck-exploration.Deck)<.15,

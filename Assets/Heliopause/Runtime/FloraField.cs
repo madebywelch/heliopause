@@ -930,7 +930,7 @@ namespace Heliopause
             // In wet, fertile meadow the outer tillers fill more of the gaps
             // and reach full height sooner. Keep the closed stand at .61.
             float spread=0;
-            if(meadow && ReliefMap.Revision==2 && habitat.Moisture>.80f && habitat.Soil>.4f &&
+            if(meadow && ReliefMap.Revision>=2 && habitat.Moisture>.80f && habitat.Soil>.4f &&
                 habitat.BiomeName=="Meadow" && habitat.Abundance(0)<.30f)
             {
                 float wet=Mathf.InverseLerp(.80f,.87f,habitat.Moisture);
