@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.Experimental.Rendering;
 using UnityEngine.Rendering;
@@ -27,6 +28,7 @@ namespace Heliopause
             internal PulseMask(Instruments owner)
             {
                 hud=owner;
+                readWindows=ReadWindows;
                 // After the scene, see RecordRenderGraph.
                 renderPassEvent=RenderPassEvent.BeforeRenderingPostProcessing;
                 RenderPipelineManager.beginCameraRendering+=Begin;
@@ -157,6 +159,89 @@ namespace Heliopause
                 pen.SetTexture("_Pane",mask.rt);
                 pen.SetVector("_PaneScale",new Vector4(1/w,1/h,.25f/mask.rt.width,.25f/mask.rt.height));
                 return pen;
+            }
+
+            // The post sits in front of continuous glass on Swift. Read the depth-tested
+            // mask, not the glazing mesh. Keep just one small transfer in flight.
+            const int Columns=256,Rows=144;
+            readonly List<Rect> frame=new();
+            readonly int[] lastStrip=new int[Columns];
+            RenderTexture pending;
+            Matrix4x4 requested,received;
+            int sampled=-100;
+            readonly System.Action<AsyncGPUReadbackRequest> readWindows;
+
+            internal void Windows(List<Rect> blocked,float w,float h)
+            {
+                if(!SystemInfo.supportsAsyncGPUReadback) return;
+                var eye=hud.game.eyes;
+                var view=eye.projectionMatrix*eye.worldToCameraMatrix;
+                if(!pending && (Time.frameCount-sampled>=12 || view!=requested))
+                {
+                    sampled=Time.frameCount;
+                    requested=view;
+                    pending=RenderTexture.GetTemporary(Columns,Rows,0,RenderTextureFormat.R8);
+                    var prior=RenderTexture.active;
+                    Graphics.Blit(mask.rt,pending);
+                    RenderTexture.active=prior;
+                    AsyncGPUReadback.Request(pending,0,readWindows);
+                }
+                if(frame.Count==0) return;
+                // The ship lives in deck space. Carry the last completed image
+                // through head turns and zoom while the next one is in flight.
+                var turn=view*received.inverse;
+                Vector2 Pixel(float x,float y)
+                {
+                    var p=turn*new Vector4(x,y,1,1);
+                    float depth=Mathf.Max(.01f,p.w);
+                    return new Vector2((1+p.x/depth)*w*.5f,(1-p.y/depth)*h*.5f);
+                }
+                foreach(var strip in frame)
+                {
+                    var a=Pixel(strip.x,strip.y);
+                    var b=Pixel(strip.xMax,strip.y);
+                    var c=Pixel(strip.x,strip.yMax);
+                    var d=Pixel(strip.xMax,strip.yMax);
+                    var lo=Vector2.Min(Vector2.Min(a,b),Vector2.Min(c,d));
+                    var hi=Vector2.Max(Vector2.Max(a,b),Vector2.Max(c,d));
+                    if(lo.y<h*.58f && hi.y>0 && hi.x>0 && lo.x<w)
+                        blocked.Add(Rect.MinMaxRect(lo.x,lo.y,hi.x,hi.y));
+                }
+            }
+
+            void ReadWindows(AsyncGPUReadbackRequest read)
+            {
+                RenderTexture.ReleaseTemporary(pending);
+                pending=null;
+                if(read.hasError) return;
+                received=requested;
+                frame.Clear();
+                var pixels=read.GetData<byte>();
+                System.Array.Fill(lastStrip,-1);
+                for(int y=0;y<Rows;y++)
+                {
+                    // Match PulseWindow's v = 1 - hudY / height. The blit copies
+                    // texture rows, unlike a screen capture on Metal.
+                    int row=y*Columns;
+                    int x=0;
+                    while(x<Columns)
+                    {
+                        if(pixels[row+x]>=224) { x++; continue; }
+                        int start=x++;
+                        while(x<Columns && pixels[row+x]<224) x++;
+                        int prior=lastStrip[start];
+                        var next=Rect.MinMaxRect(2f*start/Columns-1,2f*y/Rows-1,2f*x/Columns-1,2f*(y+1)/Rows-1);
+                        if(prior>=0 && Mathf.Approximately(frame[prior].yMax,next.y) &&
+                            Mathf.Approximately(frame[prior].xMax,next.xMax))
+                        {
+                            next.yMin=frame[prior].y;
+                            frame[prior]=next;
+                            continue;
+                        }
+                        lastStrip[start]=frame.Count;
+                        frame.Add(next);
+                    }
+                }
             }
 
             void ReleaseMask()

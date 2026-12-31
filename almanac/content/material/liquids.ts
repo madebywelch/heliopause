@@ -21,8 +21,7 @@ export default {
     "ochre",
   ],
   summary: "Light oil lies in Vesper’s basins and lithium brine beneath Ochre’s low salt flats.",
-  action:
-    "Fill a canister at the seep, pump shallow oil into a pillow tank or drill for either liquid in Turnstone.",
+  action: "Fill a canister at the seep or drill for either liquid in Turnstone.",
   facts: wells
     ? [
         ["Shallow oil", `${wells.oil.shallow} to ${wells.oil.deep}`, "m"],
@@ -91,8 +90,8 @@ export default {
     },
     {
       // Runtime/GroundPump.cs (PumpTick, Apply, Inspect), Soundscape.cs (pump strokes).
-      heading: "Tap shallow oil on Vesper",
-      body: "Drill straight down to shallow oil with the tripod. Fold it to free the ship’s power port. Hold an oil canister and press E on level ground beside the hole to set the pump and pillow tank. Press E at the hole to lower the hose, then E at the hose to plug in. Listen for steady knocks as the tank fills at up to 5 L/s. A cough means the oil lies beyond the suction limit.",
+      heading: "Use an existing oil pump on Vesper",
+      body: "If you already have a pump, drill down to shallow oil beside it with the tripod. Fold the tripod to free the ship’s power port. With a canister in hand, press E at the hole to lower the hose, then E at the hose to plug in. Listen for steady knocks as the tank fills at up to 5 L/s. A cough means the oil lies beyond the suction limit.",
       picture: {
         src: "/oil-pillow.webp",
         alt: "A black hose drops into the hole beside the pump. Orange straps cross the grey pillow tank.",
@@ -132,6 +131,6 @@ export default {
     src: "/oil-pump.svg",
     alt: "The ship powers the pump. Oil flows from the hole through the pump to the shared pillow tank.",
     caption:
-      "Either pilot can hold a canister and press E at the pillow tank to draw up to 20 L. Empty the pillow tank before packing up. At the pump, press E to unplug, again to lift the hose and once more to pack.",
+      "Either pilot can hold a canister and press E at the pillow tank to draw up to 20 L. Once you pack the pump, you can’t set it up again. Empty the pillow tank before packing up. At the pump, press E to unplug, again to lift the hose and once more to pack.",
   },
 };

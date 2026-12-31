@@ -213,10 +213,18 @@ namespace Heliopause
             foreach(var id in lost) tracks.Remove(id);
         }
 
+        Rect WeatherReading(float w)
+        {
+            if(!Overlay || game.damage.Surveying) return default;
+            float width=Width(place);
+            return new Rect(w-216-width,6,width,26);
+        }
+
         void DrawLayer(float w,float h)
         {
             SoundMarks=AnimalMarks=0;
-            if(!Overlay || game.damage.Surveying) return;
+            var weather=WeatherReading(w);
+            if(weather.width==0) return;
             captions.Clear();
             dots.Clear();
             lines.Clear();
@@ -246,9 +254,8 @@ namespace Heliopause
                 Fill(c.box.x,c.box.y,c.box.width,c.box.height,panel);
                 Text(c.box.x+6,c.box.y-4,c.label,12,c.color,c.box.width);
             }
-            float width=Width(place);
-            Fill(w-216-width,6,width,26,panel);
-            Text(w-210-width,6,place,12,frost,width);
+            Fill(weather.x,weather.y,weather.width,weather.height,panel);
+            Text(weather.x+6,weather.y,place,12,frost,weather.width);
         }
 
         Creature Read(int i,bool sea)

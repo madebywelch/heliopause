@@ -1,3 +1,10 @@
+0455
+- The Almanac shows First iron markers and the new multi-tool ring
+- Ore names stay clear of cockpit pillars as you turn
+- Getting Started now covers oil and furniture in separate quests
+- Ore names stay clear of the build number and weather readings
+- The selected ore arrow and name stay off Swift's instruments
+
 0454
 - Smoother outside view when flying low and slow over the ground
 - Swift's controls appear below your aim only within arm's reach

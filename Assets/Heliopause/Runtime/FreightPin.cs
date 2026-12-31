@@ -123,8 +123,30 @@ namespace Heliopause
             GUI.matrix=old;
         }
 
+        // Swift's two screens rise independently into view as the pilot looks down.
+        // Reserve the bezel above either screen under the full width of the label.
+        float SwiftBrow(float left,float right,float h,float scale,float bottom)
+        {
+            foreach(var screen in ShipPlan.Load(ShipType.Swift.Plan).screens)
+            {
+                float xMin=float.PositiveInfinity,xMax=float.NegativeInfinity,yMin=float.PositiveInfinity;
+                for(int i=0;i<4;i++)
+                {
+                    var corner=screen.center+screen.right*((i&1)-.5f)*screen.width+
+                        screen.up*((i>>1)-.5f)*screen.height;
+                    var p=game.eyes.WorldToScreenPoint(corner);
+                    if(p.z<=0) continue;
+                    xMin=Mathf.Min(xMin,p.x/scale);
+                    xMax=Mathf.Max(xMax,p.x/scale);
+                    yMin=Mathf.Min(yMin,h-p.y/scale);
+                }
+                if(left<xMax+16 && right>xMin-16) bottom=Mathf.Min(bottom,yMin-32);
+            }
+            return bottom;
+        }
+
         (Rect icon,Rect caption) DrawPin(float w,float h,float scale,Vector3 point,string label,Color accent,
-            (Rect icon,Rect caption) freight=default,Rect navigation=default,PlaceKind? sign=null,float top=65)
+            (Rect icon,Rect caption) freight=default,Rect navigation=default,PlaceKind? sign=null,float top=65,bool selectedOre=false)
         {
             var cam=game.eyes;
             var ray=cam.transform.InverseTransformPoint(point);
@@ -157,8 +179,29 @@ namespace Heliopause
             }
             bool Obstructed(Rect area) => area.Overlaps(freight.icon) || area.Overlaps(freight.caption) ||
                 area.Overlaps(navigation) || area.Overlaps(questCard);
-            var icon=new Rect(pin.x-14,pin.y-14,28,28);
             bool walking=Inventory.OnFoot(game);
+            string text=null;
+            float width=0;
+            if(!walking)
+            {
+                string distance=range<1000?$"{range:0} m":$"{range*.001f:N1} km";
+                if(pilot && range>=1000) distance="Direct "+distance;
+                text=label+"    "+distance;
+                face.fontSize=14;
+                width=face.CalcSize(new GUIContent(text)).x+24;
+            }
+            if(selectedOre && pilot && !game.Exterior && game.Hull==ShipType.Swift)
+            {
+                float left=Mathf.Clamp(pin.x-width*.5f,8,w-width-8);
+                bottom=SwiftBrow(left,left+width,h,scale,bottom);
+                if(pin.y>bottom)
+                {
+                    pin.y=bottom;
+                    edge=true;
+                }
+                if(bottom<top) return default;
+            }
+            var icon=new Rect(pin.x-14,pin.y-14,28,28);
             if(walking && !edge)
             {
                 ConsiderMark(pin-center,range,label,accent);
@@ -169,11 +212,6 @@ namespace Heliopause
             PinOutline(pin,direction,accent,edge,sign==null);
             if(!edge && sign.HasValue) game.Map.Signs.Draw(pin,30,sign.Value,accent);
             if(walking) return (icon,default);
-            string distance=range<1000?$"{range:0} m":$"{range*.001f:N1} km";
-            if(pilot && range>=1000) distance="Direct "+distance;
-            string text=label+"    "+distance;
-            face.fontSize=14;
-            float width=face.CalcSize(new GUIContent(text)).x+24;
             float y=pin.y+(pin.y>bottom-48?-46:17);
             float x=Mathf.Clamp(pin.x-width*.5f,8,w-width-8);
             var caption=new Rect(x,y,width,28);

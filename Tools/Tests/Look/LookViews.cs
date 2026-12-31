@@ -88,6 +88,10 @@ namespace Heliopause
         static LookViews()
         {
             if(string.IsNullOrEmpty(Folder)) return;
+            // Batch mode has no save folder. Pass this run's profile as
+            // HELIOPAUSE_SAVE_ROOT to continue the quest in the next run.
+            if(Only=="home-quest" && string.IsNullOrEmpty(Environment.GetEnvironmentVariable("HELIOPAUSE_SAVE_ROOT")))
+                Environment.SetEnvironmentVariable("HELIOPAUSE_SAVE_ROOT",Path.Combine(Folder,"profile"));
             if(Only=="home-first-iron") Environment.SetEnvironmentVariable("HELIOPAUSE_SITE_SEED",LandingSite.First.ToString());
             if(Only=="helm-valley") LandingSite.DriveStart();
             else if(Requested.StartsWith("legacy:",StringComparison.Ordinal)) ReliefMap.NewFlight=0;

@@ -7,10 +7,11 @@ import { photos } from "../../lib/home";
 export default {
   name: "Getting started",
   since: "0399",
-  changed: "0450",
+  changed: "0451",
   keywords: ["first hour", "beginner", "new player", "walkthrough"],
   summary: "Your first hour on Vesper starts aboard Swift.",
-  action: "Follow the red stones, build a shelter and fly for the last ingredient in steel.",
+  action:
+    "Follow the First iron markers, build a shelter and fly for the last ingredient in steel.",
   hero: photos.room,
   facts: [
     ["Blocks aboard Swift", "180", "blocks"],
@@ -40,22 +41,23 @@ export default {
       body: "On a Windows 10 or 11 PC, download Heliopause. Open HeliopauseSetup.exe in Downloads. Check the download size above Install, then choose Install. If Windows blocks the unsigned installer, leave protection on and use the Discord link on the download page.\nChoose Play, then New journey. On Windows your ship stays in view while the game loads. “Preparing shaders” gets the graphics ready for your first flight with Vulkan. On Mac, New journey now skips the long pause just before you see the door.\nThe game saves as you go. Next time, check your ship and location beside Continue.\nYou wake inside Swift. Press F5 or choose More > Quests on a controller. Follow First iron on your visor from the bunk to the ore.",
     },
     {
+      // PlaceMarks.cs and QuestWindow.cs (FirstIronMark, StarterRock).
       heading: "Step outside Swift",
-      keywords: ["side hatch"],
+      keywords: ["side hatch", "First iron", "Door marker"],
       picture: {
-        src: "/start-suit.webp",
-        alt: "A pilot stands in the grass outside Swift with the visor open.",
+        src: "/0451-door.webp",
+        alt: "From Swift’s bunk, a gold arrow points left to the side door, 3 m away.",
       },
-      body: "Move the mouse or right stick to look around. Use WASD or the left stick to get up and walk to the side door.\nFace the door and press E or Square. When the steps unfold, walk down into the grass. Look for a trail of rusty red stones.",
+      body: "Press E or Square to leave the bunk. Follow the “Door” arrow with the mouse or right stick. Walk to the gold diamond with WASD or the left stick.\nFace the door and press E or Square. Walk down the steps. Outside, the marker changes to “Iron”.",
     },
     {
       // QuestText.cs (Mine), SettingsTable.cs (Closer look), JourneyQuests.cs and PilotAttributes.cs (PilotProgress.Earn).
       heading: "Dig up iron",
       picture: {
-        src: "/hose-iron.webp",
-        alt: "Red and grey chips stream from a striped iron deposit into the digging tool.",
+        src: "/0451-iron.webp",
+        alt: "A gold diamond marks a rust-red rock beneath the label “Iron 8 m”.",
       },
-      body: "Follow the stones to a striped red boulder. Hold the backquote key (\u0060) or D-pad down, move the mouse or right stick right to Scan and release.\nFirst iron shows how to aim. Hold the right mouse button or L2. If Closer look is set to “Click once”, press it once instead. Keep the dot on bare rock until you see “Banded iron”.\nOpen the tool ring again, point up to Dig and release. Aim at a red band and hold the left mouse button or R2. Listen for a knock as each lump arrives. Open your pack with Tab or D-pad up. The first lump completes First iron and earns your pilot one point. Close your pack and gather four lumps (12 kg) for steel. In Quests, open Attributes to spend your point or choose Later to keep it.",
+      body: "Follow the “Iron” marker to the red rock. If you lose the marker, follow the rusty stones uphill. Hold the backquote key (\u0060) or D-pad down, move the mouse or right stick right to Scan and release.\nFirst iron shows how to aim. Hold the right mouse button or L2. If Closer look is set to “Click once”, press it once instead. Keep the dot on bare rock until you see “Banded iron”.\nOpen the tool ring again, point up to Dig and release. Aim at a red band and hold the left mouse button or R2. Listen for a knock as each lump arrives. Open your pack with Tab or D-pad up. The first lump completes First iron and earns your pilot one point. Close your pack and gather four lumps (12 kg) for steel. In Quests, open Attributes to spend your point or choose Later to keep it.",
     },
     {
       // HomeBuild.cs (Ready), HomeFrames.cs (Hints), HomeLedger.cs (Explain).
@@ -70,7 +72,7 @@ export default {
       // QuestText.cs (BuildStep, Short), HomeWheel.cs (Find), HomeLedger.cs (HomeCable.Length).
       heading: "Build a furnace",
       picture: photos.hearth,
-      body: "In Quests, select “A furnace at home” to check your blocks. The shortage warning counts only the 110 blocks for the furnace. Keep another 60 for the power post.\nInside the shelter, draw the Builder with 2 or cycle to it with R1. Hold Q or L1 for parts. The Builder opens on the page for the part in hand. Follow the visor hint and scroll or tap R1 to reach Living. Point at Furnace. When the centre shows 110 blocks, release Q or L1. Place it clear of the door with left click or R2. That leaves 70 blocks.\nStow the Builder with 2 or Circle. Press E or Square at the furnace. Shift-click iron or select it and press Triangle to send it to the upper rows. “No power” is fine for now. The iron waits in the side tray.\nAim for three steel bars. You’ll need graphite as well as iron.",
+      body: "In Quests, select “A furnace at home” to check your blocks. The shortage warning counts only the 110 blocks for the furnace. Keep another 60 for the power post.\nInside the shelter, draw the Builder with 2 or cycle to it with R1. Hold Q or L1 for parts. The Builder opens on the page for the part in hand. Follow the visor hint and scroll or tap R1 to reach Living. Point at Furnace. When the centre shows 110 blocks, release Q or L1. Place it clear of the door with left click or R2. That leaves 70 blocks.\nStow the Builder with 2 or Circle. Press E or Square at the furnace. Shift-click iron or select it and press Triangle to send it to the upper rows. “No power” is fine for now. The iron waits in the side tray.\nYou’ll need graphite as well as iron to make steel.",
     },
     {
       // QuestText.cs (MeltCost, WorkshopShort, Heat), JourneyNext.cs (Workshop).
@@ -87,22 +89,13 @@ export default {
       body: "Draw the Builder again. Under Machines, place a Power post for 60 blocks. Stow the Builder. Press E or Square to take the plug at the post and again to connect it beside Swift’s steps. If a crewmate has the plug, Quests tells you. Use E or Square at the lever until the post reads “Charges home”.\nAdd graphite beside the iron. Watch for the coil to glow around the pot and “Making Steel” to appear above it. The first bar in the tray completes First steel and earns your pilot one point. Shift-click or press Triangle to take steel from the lower rows.",
     },
     {
-      // Runtime/QuestText.cs (Mine), SettingsTable.cs (Closer look), JourneyQuests.cs, HomeShape.cs and Substance.cs (Print.Table).
-      heading: "Seat or oil canister",
-      body: "Either choice costs three steel bars. For a seat, open Living on the Builder. Place a chair for one bar and three blocks, then a table for two bars and the last seven blocks.\nTo keep all ten blocks, print a 20 L Oil canister aboard Swift and take it into your pack. The empty canister counts.",
-      picture: {
-        src: "/oil-canister.webp",
-        alt: "A white canister draws oil through a hose at a seep. Its gauge reads 8.5 L.",
-      },
-    },
-    {
       // Runtime/QuestText.cs (LightStep, Gather), Ore.cs, Substance.cs (Print.Table).
       heading: "A light to carry",
       picture: {
         src: "/0437-quartz.webp",
         alt: "The scanner finds a Quartz reef 2.7 m away beneath pebbly ground.",
       },
-      body: "Set aside one more steel bar for a Hand lamp. You’ll also need one glass and one wire. Pin “A light to carry” in Quests to find both rocks in one trip.\nPulse in Ore mode at the helm. When the visor says “Land by Quartz reef”, touch down nearby. Scan the ground with the multi-tool, then switch to Dig and collect quartz for glass.",
+      body: "“A light to carry” follows First steel. Save your first bar for the Hand lamp. You’ll also need one glass and one wire.\nPulse in Ore mode at the helm. When the visor says “Land by Quartz reef”, touch down nearby. Scan the ground with the multi-tool, then switch to Dig and collect quartz for glass.",
     },
     {
       // Runtime/QuestText.cs (Missing, InFurnace, Melt), JourneyQuests.cs (Personal).
@@ -114,14 +107,29 @@ export default {
       body: "When the visor switches to Copper ore, fly to the next deposit and dig again. The quest skips rocks in your pack or in the furnace back home, even while they melt.\nBack home, melt quartz and copper separately. Take glass and wire from Bars out. With those and the steel bar, print the Hand lamp aboard Swift and choose Take to finish the quest.",
     },
     {
-      // Runtime/QuestText.cs (OilStep), HomeShape.cs (HomeCost.Of), FreightEconomy.cs,
+      // Runtime/JourneyQuests.cs (personal progress), Substance.cs (Print.Table), QuestText.cs.
+      heading: "Oil canister",
+      body: "For the optional Oil canister quest, print a 20 L canister aboard Swift for three steel bars. Choose Take.\nAt the black seep near your first landing spot, hold the canister and aim at the wet centre. Hold left click or R2. The quest completes as soon as the gauge rises above zero.",
+      picture: {
+        src: "/oil-canister.webp",
+        alt: "A white canister draws oil through a hose at a seep. Its gauge reads 8.5 L.",
+      },
+    },
+    {
+      // Runtime/QuestText.cs (Quest.Oil), HomeShape.cs (HomeCost.Of), FreightEconomy.cs,
       // Items.cs (KitKg), CourierManifest.cs (Reach), HomeWheel.cs and HomeLedger.cs (Oil).
       heading: "Oil at home",
       picture: {
         src: "/oil-tank.webp",
         alt: "A pilot pours oil from a white canister into the red inlet on top of the tank.",
       },
-      body: "After the Hand lamp, open Quests and pin “Oil at home” if you want to store oil. Reuse your canister or print one aboard Swift for three steel bars. At the black seep near your first landing spot, aim the canister at the wet centre and hold left click or R2 until the gauge rises.\nThe tank costs 15 blocks and three steel bars. If you’re short on blocks, land on dry ground within 150 m of SITE. At the helm, open Map > Ship > Review purchase and confirm 300 blocks for 360 cr.\nBack home, choose Yard > Oil tank in the Builder. Place it on a clear patch of floor. Aim the canister at the red inlet and press E or Square to pour. Even a splash completes the quest.",
+      body: "To finish the optional Oil at home quest, bring your canister of oil back to the shelter.\nThe tank costs 15 blocks and three steel bars. If you’re short on blocks, land on dry ground within 150 m of SITE. At the helm, open Map > Ship > Review purchase and confirm 300 blocks for 360 cr.\nBack home, choose Yard > Oil tank in the Builder. Place it on a clear patch of floor. Aim the canister at the red inlet and press E or Square to pour. Even a splash completes the quest.",
+    },
+    {
+      // Runtime/JourneyQuests.cs (Workshop), HomeShape.cs (HomeCost.Of), HomeWheel.cs.
+      heading: "Table and chair",
+      picture: photos.room,
+      body: "You can do this optional quest before or after the oil quests. In the Builder, open Living. Place a table and a chair in the same building. The table costs two steel bars and seven blocks. The chair costs one steel bar and three blocks.",
     },
   ],
 };

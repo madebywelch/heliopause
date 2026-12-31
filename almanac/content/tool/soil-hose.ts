@@ -11,7 +11,7 @@ export default {
   keywords: ["shovel", "terraform", "digging"],
   since: "0081",
   // Runtime/Footing.cs calls SoilMotor.ClearView after crouch and sway.
-  changed: "0445",
+  changed: "0451",
   related: ["first-flight", "home", "ochre", "ores", "sealing-foam", "vesper-plants"],
   summary: "The soil hose digs, pours and levels the ground of each planet and moon.",
   action:
@@ -77,7 +77,7 @@ export default {
       body: "Each multi-tool mode has its own click. Scan makes the shortest sound. Look lasts the longest.",
       picture: {
         src: "/tool-ring.webp",
-        alt: "The tool wheel shows Dig, Scan and Look.",
+        alt: "Dig, Scan and Look surround Cancel on the multi-tool ring.",
       },
     },
     {

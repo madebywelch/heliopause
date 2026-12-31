@@ -10,8 +10,10 @@ namespace Heliopause
         readonly Vector2[] contour=new Vector2[PulseShape.Capacity*2];
         readonly List<(Vector2 point,Color tint)> scanFill=new(512);
 
-        readonly List<(Vector2 top,string name,float metres,Color tint)> deposits=new();
-        readonly List<(Rect tag,string text,Color tint)> depositLabels=new();
+        readonly List<(Vector2 top,string name,float metres,Color tint,OreSweep.Echo hit)> deposits=new();
+        readonly List<(Rect tag,string text,Color tint,float opacity)> depositLabels=new();
+        readonly List<Rect> windowFrame=new();
+        Dictionary<OreSweep.Echo,(Rect tag,Rect leaving,float until)> lastCaption=new(),nextCaption=new();
         readonly Vector2[] clipped=new Vector2[PulseShape.Capacity+8];
 
         void ScanMarks(float w,float h,float scale,bool helm)
@@ -43,11 +45,11 @@ namespace Heliopause
                     int group=0;
                     while(group<deposits.Count && (deposits[group].name!=name ||
                         (deposits[group].top-top).sqrMagnitude>64*64)) group++;
-                    if(group==deposits.Count) deposits.Add((top,name,distance,DepositInk(hit)));
+                    if(group==deposits.Count) deposits.Add((top,name,distance,DepositInk(hit),hit));
                     else
                     {
                         var other=deposits[group];
-                        deposits[group]=(other.top.y<top.y?other.top:top,name,Mathf.Min(distance,other.metres),other.tint);
+                        deposits[group]=(other.top.y<top.y?other.top:top,name,Mathf.Min(distance,other.metres),other.tint,other.hit);
                     }
                     continue;
                 }
@@ -56,6 +58,9 @@ namespace Heliopause
             }
             var pen=helm?pulseMask?.Pen(w,h):null;
             if(helm && !pen) { lines.Clear(); return; }
+            windowFrame.Clear();
+            if(helm && !game.Exterior && (sweep.Running || deposits.Count>0)) pulseMask.Windows(windowFrame,w,h);
+            if(deposits.Count==0 || windowFrame.Count==0) lastCaption.Clear();
             if(scanFill.Count>0)
             {
                 if(!pen) Ink();
@@ -72,10 +77,14 @@ namespace Heliopause
             Plot(w,h,pen);
             lines.Clear();
             // A second rim or leader can pass through the caption of a nearer vein.
-            foreach(var (tag,text,tint) in depositLabels)
+            foreach(var (tag,text,tint,opacity) in depositLabels)
             {
-                Fill(tag.x,tag.y,tag.width,tag.height,panel);
-                Text(tag.x,tag.y-3,text,13,tint,tag.width,true);
+                var back=panel;
+                var ink=tint;
+                back.a*=opacity;
+                ink.a*=opacity;
+                Fill(tag.x,tag.y,tag.width,tag.height,back);
+                Text(tag.x,tag.y-3,text,13,ink,tag.width,true);
             }
         }
 
@@ -243,6 +252,16 @@ namespace Heliopause
         {
             int first=placeTags.Count;
             placeTags.Add(new Rect(w*.5f-32,h*.5f-32,64,64));
+            // These panels paint after the scan. Reserve only the ones visible this frame.
+            var build=BuildReading(w);
+            if(build.width>0) placeTags.Add(build);
+            bool rate=build.width>0 && fpsLabel!=null;
+            if(rate)
+            {
+                placeTags.Add(WeatherReading(w));
+                if(game.Settings.numbers!=1) placeTags.Add(SoundList(w));
+            }
+            if(rate || game.TestFlight) placeTags.Add(CreativeHint(w));
             if(game.Model && (!helm || game.Exterior))
             {
                 var parts=game.Model.Parts;
@@ -263,17 +282,52 @@ namespace Heliopause
                 }
                 if(max.x>min.x && max.y>min.y) placeTags.Add(Rect.MinMaxRect(min.x,min.y,max.x,max.y));
             }
+            const float handoff=.14f;
             int reserved=placeTags.Count-first;
-            foreach(var (top,name,metres,tint) in deposits)
+            placeTags.AddRange(windowFrame);
+            foreach(var (top,name,metres,tint,hit) in deposits)
             {
                 face.fontSize=13;
                 string text=name+"   "+StarMap.Range(metres);
                 float width=StarMap.Measure(face,text)+16;
-                var tag=DepositSpace(top,width,w,bottom);
+                lastCaption.TryGetValue(hit,out var previous);
+                var tag=DepositSpace(top,width,w,bottom,previous.tag.center);
+                if(tag.width==0)
+                {
+                    // Looking into a bulkhead may leave no glass wide enough.
+                    // Keep the name and still respect quests and the other names.
+                    placeTags.RemoveRange(first+reserved,windowFrame.Count);
+                    tag=DepositSpace(top,width,w,bottom,Vector2.zero,true);
+                    placeTags.InsertRange(first+reserved,windowFrame);
+                }
+                if(windowFrame.Count!=0)
+                {
+                    // Hand the name across a pillar without sliding letters over metal.
+                    if(previous.tag.width>0 && !tag.Overlaps(previous.tag))
+                        previous=(tag,previous.tag,Time.unscaledTime+handoff);
+                    nextCaption[hit]=(tag,previous.leaving,previous.until);
+                }
                 placeTags.Add(tag);
                 var end=Vector2.Max(tag.min,Vector2.Min(tag.max,top));
                 lines.Add((top,end,tint.gamma,1.4f));
-                depositLabels.Add((tag,text,tint));
+                depositLabels.Add((tag,text,tint,1));
+            }
+            lastCaption.Clear();
+            if(windowFrame.Count!=0)
+            {
+                (lastCaption,nextCaption)=(nextCaption,lastCaption);
+                // A departing caption never displaces a new one or covers a moving frame.
+                for(int i=0;i<deposits.Count;i++)
+                {
+                    var (tag,leaving,until)=lastCaption[deposits[i].hit];
+                    float fade=Mathf.Clamp01((until-Time.unscaledTime)/handoff);
+                    if(fade<=0 || StarMap.Overlaps(placeTags,leaving)) continue;
+                    var label=depositLabels[i];
+                    depositLabels[i]=(tag,label.text,label.tint,1-fade);
+                    depositLabels.Add((leaving,label.text,label.tint,fade));
+                    placeTags.Add(leaving);
+                }
+                placeTags.RemoveRange(first+reserved,windowFrame.Count);
             }
             // DrawAround still needs the label boxes, but has its own rules for signs.
             placeTags.RemoveRange(first,reserved);
@@ -281,7 +335,7 @@ namespace Heliopause
 
         // Try rows above and below the preferred spot. Slide past occupied
         // intervals in both directions and keep the shortest leader.
-        Rect DepositSpace(Vector2 top,float width,float w,float bottom)
+        Rect DepositSpace(Vector2 top,float width,float w,float bottom,Vector2 previous,bool fallback=false)
         {
             float x=Mathf.Clamp(top.x-width*.5f,8,w-width-8);
             float y=Mathf.Clamp(top.y-32,10,bottom-24);
@@ -309,13 +363,17 @@ namespace Heliopause
                             // Prefer a sideways shift over flipping from above the ship
                             // to below it as a nearby outcrop passes behind the hull.
                             float score=Mathf.Abs(box.x-x)+row*(side>0?52:32);
+                            // A few pixels of motion near the middle of a post should
+                            // not swap panes. Let a long leader pull the name across.
+                            if(previous!=Vector2.zero)
+                                score+=Mathf.Min(width,Vector2.Distance(box.center,previous))*.8f;
                             if(score<cost) { best=box; cost=score; }
                             break;
                         }
                     }
                 }
             }
-            return best;
+            return !fallback && windowFrame.Count>0 && float.IsInfinity(cost)?default:best;
         }
 
         bool DepositTag(OreSweep.Echo hit,Vector3 position,float w,float h,float scale,float bottom,float distance,bool target)
@@ -324,7 +382,7 @@ namespace Heliopause
             var kind=hit.Liquid?PlaceKind.Water:PlaceKind.Ore;
             if(target && game.Map.Guidance(OceanWorld.World) is not Landmark)
             {
-                var mark=DrawPin(w,h,scale,position,hit.Name,tint,(placeTags[0],placeTags[1]),placeTags[2],kind);
+                var mark=DrawPin(w,h,scale,position,hit.Name,tint,(placeTags[0],placeTags[1]),placeTags[2],kind,selectedOre:true);
                 if(mark.icon.width==0) return false;
                 placeTags.Add(mark.icon);
                 placeTags.Add(mark.caption);

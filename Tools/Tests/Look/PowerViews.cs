@@ -599,13 +599,14 @@ namespace Heliopause
             Require(game.Prompt.Contains("m left") && game.Prompt.Contains("Ground port"),"the way to the port is shown, "+game.Prompt);
             if(game.Hull==ShipType.Kestrel)
             {
-                // Too far, and it runs back to its reel by itself.
                 place(World(site,column.Position+new Vector3(-24,0,24)),0);
                 yield return frames(4);
-                Require(site.Cable.Free && game.Home.Carried==null && game.Message=="Ship cable back on its reel",$"thirty metres are the end of it, {game.Message}");
+                Require(site.Cable.Lies && game.Home.Carried==null && game.Message=="Ship cable lies on the ground",$"the overstretched cable drops, {game.Message}");
                 place(front,0);
                 yield return Settle(20);
                 yield return Aim(World(site,column.Position+new Vector3(0,.55f,0)));
+                yield return Tap(Key.E);
+                Require(site.Cable.Free,"E winds the dropped cable back onto the reel");
                 yield return Tap(Key.E);
                 Require(game.Home.Carried==site,"and it can be taken again");
             }

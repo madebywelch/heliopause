@@ -18,11 +18,11 @@ export default {
     "oil",
   ],
   since: "0279",
-  changed: "0408",
+  changed: "0451",
   related: ["soil-hose", "home", "furnace", "first-flight", "sealing-foam", "liquids"],
   summary: "The claw digs, scans and magnifies. The Builder sits beside it on your belt.",
   action:
-    "On foot, hold backquote (`) and point with the mouse, or hold D-pad down and point with the right stick. Release to choose. Release in the centre to keep your last mode.",
+    "On foot, hold backquote (`) and point with the mouse, or hold D-pad down and point with the right stick. Release when the centre reads Dig, Scan or Look. Release on Cancel to keep your last mode.",
   hero: {
     src: "/claw-mate-scan.webp",
     alt: "A pilot holds the multi-tool in Scan mode. The claw opens around a turquoise ring.",
@@ -36,7 +36,7 @@ export default {
     {
       // Runtime/ClawCasting.cs, ClawRig.cs (ReadClaw). ClawViews.cs shows ClawMode order.
       heading: "Three modes, one grip",
-      body: "The claw opens to scoop soil in Dig, spreads around a turquoise light in Scan and frames an orange lens in Look. The screen facing you changes with the tip.",
+      body: "The claw opens to scoop soil in Dig, spreads around a turquoise light in Scan and frames an orange lens in Look. For sealing foam, draw the separate foam gun from your belt.",
       picture: {
         src: "/claw-mate-scan.webp",
         alt: "The claw spreads around a turquoise light in Scan mode.",
@@ -48,7 +48,7 @@ export default {
       body: "In a solo New journey with hints on, face exposed ore before collecting any. If you need to switch to Dig, hold backquote (`), move up and release. The hint clears when you switch. At an unidentified ore mark with Dig ready, the hint tells you to dig down. Near a shelter without a furnace, watch for the hint to draw the Builder.",
       picture: {
         src: "/tool-ring.webp",
-        alt: "The tool wheel highlights Dig at the top, with Look on the left and Scan on the right.",
+        alt: "The ring shows Dig above Cancel, Look on the left and Scan on the right.",
       },
     },
     {
@@ -81,7 +81,7 @@ export default {
     },
     {
       heading: "From shelter to furnace",
-      body: "Unfold the building crate on flat ground. With the Builder in hand, hold Q or L1 for parts. Choose Furnace on the Living page and place it on the shelter floor with the left mouse button or R2. In a journey, the furnace uses 110 blocks from nearby supplies. In Creative the parts are free. For welding, draw the separate foam gun. To collect oil, take a canister.",
+      body: "Unfold the building crate on flat ground. With the Builder in hand, hold Q or L1 for parts. Choose Furnace on the Living page and place it on the shelter floor with the left mouse button or R2. In a journey, the furnace uses 110 blocks from nearby supplies. In Creative the parts are free. To collect oil, take a canister.",
       picture: photos.furnace,
     },
     {

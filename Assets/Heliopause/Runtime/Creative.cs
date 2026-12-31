@@ -252,12 +252,15 @@ namespace Heliopause
         static readonly string[] groups={"Ships","Animals","Plants","Items","Parts and machines","Weather and time"};
         internal static Rect CreativeRow(int i) => new(24,246+i*56,564,50);
 
+        Rect CreativeHint(float w) => game.weather.DebugPanel.Browsable(game) && !game.damage.Surveying && !game.pointer.MapFocused
+            ? new Rect(w-208,36,190,28) : default;
+
         void DrawWeatherDebug(float w)
         {
-            var menu=game.weather.DebugPanel;
-            if(!menu.Browsable(game) || game.damage.Surveying || game.pointer.MapFocused) return;
-            Fill(w-208,36,190,28,panel);
-            Text(w-208,35,"F4    Creative",14,water,190,true);
+            var hint=CreativeHint(w);
+            if(hint.width==0) return;
+            Fill(hint.x,hint.y,hint.width,hint.height,panel);
+            Text(hint.x,hint.y-1,"F4    Creative",14,water,hint.width,true);
         }
 
         void CreativeImage(WeatherDebug.Entry row,Rect r)
