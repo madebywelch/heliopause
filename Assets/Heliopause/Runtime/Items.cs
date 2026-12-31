@@ -44,7 +44,7 @@ namespace Heliopause
         // What a thing holds when it is full, in seconds of breathing.
         internal static double Tank(Tool item) => item==Tool.Cartridge?Bottle:Outfits.Is(item)?Outfits.Of(Outfits.Worn(item)).Tank:0;
         // The amount in it is saved and sent.
-        internal static bool Charged(Tool item) => item is Tool.Kit or Tool.Foam or Tool.Canister or Tool.Tripod or Tool.Thread or Tool.CoatedThread or >=Tool.Ore || Tank(item)>0;
+        internal static bool Charged(Tool item) => item is Tool.Fitting or Tool.Kit or Tool.Foam or Tool.Canister or Tool.Tripod or Tool.Thread or Tool.CoatedThread or >=Tool.Ore || Tank(item)>0;
         // Materials, ores, suits and what only a printer makes have a table of their own.
         internal static bool Known(Tool item) => item>Tool.None && ((int)item<table.Length || Stuff.Known(item));
         internal static ref readonly Info Of(Tool item) => ref (int)item<table.Length?ref table[(int)item]:ref Stuff.Of(item);
@@ -150,7 +150,10 @@ namespace Heliopause
         internal const int DrillMl=100;
         internal static int OilCapacity => 20*Pool.Density(Pool.Oil);
         internal readonly float OilLevel => (float)Charge/OilCapacity;
-        internal readonly float Kg => Count*Items.Of(Item).Kg+(Item==Tool.Canister?(float)Charge*.001f:Item==Tool.Tripod?(float)Charge*Pool.Density(Pool.Oil)*1e-6f:0);
+        // The case uses the existing per-slot number on disk and on the crew wire.
+        internal static ItemStack Case(HomeKind kind) => new() { Item=Tool.Fitting, Count=1, Charge=(byte)kind };
+        internal readonly HomeKind Fitting => Item==Tool.Fitting?(HomeKind)Charge:HomeKind.None;
+        internal readonly float Kg => Item==Tool.Fitting?HomeCost.Of(Fitting).Kg:Count*Items.Of(Item).Kg+(Item==Tool.Canister?(float)Charge*.001f:Item==Tool.Tripod?(float)Charge*Pool.Density(Pool.Oil)*1e-6f:0);
         internal readonly bool Empty => Item==Tool.None;
         internal readonly bool Valid => Item==Tool.None ? Count==0 && Charge==0 && !HasGripData :
             (Item==Tool.Grip ? Mode is >=GripMode.Dig and <=GripMode.Look : !HasGripData) &&
@@ -158,6 +161,7 @@ namespace Heliopause
             (Item switch
             {
                 Tool.Thread or Tool.CoatedThread=>Charge>=0 && Charge<Stuff.ThreadLife(Item) && Charge==Math.Truncate(Charge),
+                Tool.Fitting=>Charge==(byte)HomeKind.Furnace || Charge==(byte)HomeKind.Locker,
                 Tool.Tripod=>Charge is >=0 and <=DrillMl,
                 Tool.Canister=>Charge>=0 && Charge<=OilCapacity && Charge==Math.Truncate(Charge),
                 Tool.Cartridge or Tool.CabinSuit or Tool.FieldSuit or Tool.ColdSuit=>Charge>=0 && Charge<=Items.Tank(Item),

@@ -266,7 +266,8 @@ namespace Heliopause
         // Bake the studio lighting once, independent of in-game weather.
         const int PortraitWidth=768,PortraitHeight=576;
 
-        internal Texture2D Portrait(ItemStack stack) => stack.Item==Tool.Grip?ClawPortrait((ClawMode)stack.Mode):Portrait(stack.Item);
+        internal Texture2D Portrait(ItemStack stack) => stack.Fitting!=HomeKind.None?Sketch(stack.Fitting):
+            stack.Item==Tool.Grip?ClawPortrait((ClawMode)stack.Mode):Portrait(stack.Item);
 
         public Texture2D Portrait(Tool tool)
         {
@@ -325,7 +326,7 @@ namespace Heliopause
             Tool.Cartridge=>Quaternion.Euler(-12,28,-53),
             Tool.Builder=>Quaternion.Euler(-14,118,8),
             Tool.Foam=>Quaternion.Euler(-14,122,4),
-            Tool.Kit=>Quaternion.Euler(-14,32,-8),
+            Tool.Kit or Tool.Fitting=>Quaternion.Euler(-14,32,-8),
             Tool.Box or Tool.Satellite=>Quaternion.Euler(-30,32,0),
             Tool.Mover=>Quaternion.Euler(-14,118,6),
             Tool.Lamp=>Quaternion.Euler(-14,150,6),
@@ -1056,7 +1057,7 @@ namespace Heliopause
                     case Tool.Cartridge: Flask(); break;
                     case Tool.Canister: Canister(); break;
                     case Tool.Builder: Driver(); break;
-                    case Tool.Kit: Bundle(); break;
+                    case Tool.Kit or Tool.Fitting: Bundle(); break;
                     case Tool.Foam: Sprayer(); break;
                     case Tool.Mover: Mover(); break;
                     case Tool.Lamp: Lantern(); break;

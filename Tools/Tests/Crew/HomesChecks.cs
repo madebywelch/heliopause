@@ -78,6 +78,47 @@ namespace Heliopause
             Verify(pack.Function==Tool.Builder,"the pilot holds the builder");
         }
 
+        IEnumerator SharedCase(HomeSite site)
+        {
+            var pack=game.Pack;
+            var homes=crew.Get<CrewHomes>();
+            int slot=IsHost?0:game.BeltTool(Tool.Builder);
+            var original=pack.Store.Slots[slot];
+            if(!IsHost)
+            {
+                pack.Stow();
+                pack.Store.Slots[slot]=ItemStack.Case(HomeKind.Locker);
+                pack.Store.Revision++;
+                pack.Use(game,slot);
+                Verify(pack.HeldFitting==HomeKind.Locker,"guest holds the locker");
+            }
+            yield return Wait("only the guest holds the case",()=>IsHost?
+                crew.Get<CrewGear>().For(guest).Held==Tool.Fitting && game.Pack.Held!=Tool.Fitting:pack.HeldFitting==HomeKind.Locker);
+            yield return Sync("case-ready");
+            if(!IsHost)
+            {
+                var spot=new HomeFitting { Kind=HomeKind.Locker, Mount=HomeMount.Floor };
+                game.Home.Submit(new HomeEdit { Action=HomeAction.Unpack, Kind=spot.Kind, Site=site.Id,
+                    Revision=site.Revision, Spot=spot, State=(byte)slot });
+            }
+            yield return Wait("both see the locker",()=>site.Fittings.Values.Any(f=>f.Packed) && !homes.Busy);
+            yield return Sync("case-down");
+            if(!IsHost)
+            {
+                Verify(pack.Store.Slots[slot].Empty,"guest spent the case");
+                pack.Store.Slots[slot]=original;
+                pack.Store.Revision++;
+                DrawBuilder();
+                int free=pack.Store.Free(Tool.Fitting);
+                game.Home.Submit(new HomeEdit { Action=HomeAction.Repack, Site=site.Id, Revision=site.Revision,
+                    Found=HomeKind.Locker, Fitting=site.Lockers.Keys.Single(), State=(byte)free });
+                yield return Wait("guest recovers the locker",()=>pack.Store.Slots[free].Fitting==HomeKind.Locker && !homes.Busy);
+                pack.Store.Draw(free,1);
+            }
+            yield return Wait("no locker and no stock refund",()=>!site.Has(HomeKind.Locker) && Land.Stock(guest)==HomeLedger.Issued-55);
+            yield return Sync("case-back");
+        }
+
         IEnumerator SharedCompost(HomeSite site)
         {
             if(!IsHost) game.Home.Submit(new HomeEdit { Action=HomeAction.Place, Kind=HomeKind.Compost,
@@ -166,6 +207,7 @@ namespace Heliopause
             yield return Wait("both see the captain's shelter closed",()=>Land.Sites.Count==3 && Land.Sites.Count(s=>s.Parts.Count==6 && s.Rooms.Count==1)==2);
             yield return Sync("home-shelter");
             var mine=Land.Sites.First(s=>s.Owner==guest);
+            yield return SharedCase(mine);
             yield return SharedCompost(mine);
             var turbine=HomeCost.Of(HomeKind.Turbine);
             var homes=crew.Get<CrewHomes>();

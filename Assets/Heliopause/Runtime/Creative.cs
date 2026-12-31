@@ -83,7 +83,7 @@ namespace Heliopause
                 Add(Kind.Plants,species,FloraField.PlantName(species),null,FloraField.PlantSize(species));
             for(int i=1;i<Stuff.Range;i++)
             {
-                if(!Items.Known((Tool)i)) continue;
+                if((Tool)i==Tool.Fitting || !Items.Known((Tool)i)) continue;
                 ref readonly var info=ref Items.Of((Tool)i);
                 Add(Kind.Items,i,info.Name,info.Purpose);
             }

@@ -39,7 +39,7 @@ export default {
     {
       // Runtime/HomeShipOrder.cs (Work), HomeBoard.cs, RobotCrew.cs (RobotTask.Keel), RobotPlan.cs (passes), Changes.txt 0286 (elapsed time).
       heading: "Build Dray’s hull",
-      body: "Once the Dray order is fully supplied, one free, charged robot takes the job. If the beacon says Clear the builder’s path, move obstacles out of its way. Allow about 19 minutes from keel to outer skin. Watch the ribs rise, then look for floors and tanks. The robot fits the skin in two passes. When the beacon reads “Hull complete”, take the cable by the port hatch and wire the aft socket yourself.",
+      body: "Once the Dray order is fully supplied, one free, charged robot takes the job. If the beacon says Clear the builder’s path, move obstacles out of its way. Allow about 19 minutes from keel to outer skin. Watch the ribs rise, then look for floors and tanks. The robot fits the skin in two passes. When the beacon reads “Hull complete”, take the cable by the port side door and wire the aft socket yourself.",
       picture: {
         src: "/dray-skin.webp",
         alt: "Dark plates cover part of Dray’s side. The ribs and cabin are still visible above the landing pad.",

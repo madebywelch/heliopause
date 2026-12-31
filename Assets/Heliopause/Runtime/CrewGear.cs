@@ -19,6 +19,7 @@ namespace Heliopause
             internal uint BeforeSelection;
             // Host only. Returning to Build cannot revive the same pending edit.
             internal bool BuildCancelled;
+            internal readonly bool CanUnpack => !BuildCancelled && !OnBack && Held==Tool.Fitting;
             internal readonly bool CanBuild => !BuildCancelled && !OnBack && Held==Tool.Builder;
             public byte Selected;
             public Tool Equipped,Held;
@@ -62,6 +63,7 @@ namespace Heliopause
             {
                 get
                 {
+                    if(Equipped==Tool.Fitting && (Selected>=Inventory.BeltSize || this[Selected]!=Tool.Fitting)) return false;
                     if(Selected>=Inventory.SlotCount || !Outfits.Known(Outfit) || !(Suit>=0 && Suit<=Outfits.Of(Outfit).Tank) || OnSuit && Outfit==Outfit.None || OnSuit && Refilling ||
                         !ItemStore.Valid(Pack,ItemStore.Pack) || Equipped==Tool.Cartridge || Equipped!=Tool.None && !Items.Known(Equipped) ||
                         Held!=Tool.None && Held!=Tool.Cartridge && Held!=Equipped ||
@@ -190,6 +192,14 @@ namespace Heliopause
         internal bool Sealed(int peer) => !active.TryGetValue(peer,out var gear) || gear.VisorNeeded;
         // Until a pilot has said what he wears, he wears what everybody starts in.
         internal Outfit Worn(int peer) => active.TryGetValue(peer,out var gear)?gear.Outfit:Outfit.Field;
+        internal void UsedCase(int peer,int slot)
+        {
+            var gear=active[peer];
+            if(gear.Selected!=slot) return;
+            gear.Held=gear.Equipped=Tool.None;
+            active[peer]=gear;
+        }
+
         internal State For(int peer) => active.TryGetValue(peer,out var gear)?gear:default;
 
         static byte[] Encode(Kind kind,in State state,(int order,int kg) overflow=default)
@@ -275,7 +285,7 @@ namespace Heliopause
             {
                 // Spare air refills with the suit, so only where the suit is not in use.
                 if(state.OnSuit && previous.OnSuit && state.Bottles<=previous.Bottles && state.Reserve>previous.Reserve) return Verdict.Ignored;
-                if(number!=0 && previous.Building==number) state.BuildCancelled=!previous.CanBuild;
+                if(number!=0 && previous.Building==number) state.BuildCancelled=previous.Held!=state.Held || !(previous.CanBuild || previous.CanUnpack);
             }
             if(crew.IsHost && kg>0) crew.Get<CrewHomes>()?.Overflowed(source,order,kg);
             active[source]=state;
@@ -319,7 +329,7 @@ namespace Heliopause
             Tool hand=!back && Handy(game) && !Open && !Carrying(game)?Held:Tool.None;
             return new CrewGear.State
             {
-                Pack=(ItemStack[])Store.Slots.Clone(), Selected=(byte)(equipped==Tool.Grip?GripIndex:Math.Min(Selected,SlotCount-1)), Equipped=equipped, Held=hand,
+                Pack=(ItemStack[])Store.Slots.Clone(), Selected=(byte)(equipped==Tool.Fitting?FittingSlot:equipped==Tool.Grip?GripIndex:Math.Min(Selected,SlotCount-1)), Equipped=equipped, Held=hand,
                 FirstIron=game.QuestDone(Quest.Iron), Scoped=Scoped && hand is Tool.Monocular or Tool.Grip, OnBack=back, VisorNeeded=game.Visor.Needed,
                 Outfit=game.Outfit, Suit=game.CrewSuitSeconds, OnSuit=game.OnSuit, Refilling=game.RefillingSuit
             };
@@ -332,6 +342,7 @@ namespace Heliopause
             Selected=state.Selected;
             equipped=state.Equipped;
             if(equipped==Tool.Grip) gripSlot=Selected;
+            if(equipped==Tool.Fitting) FittingSlot=Selected;
             CountStored();
         }
     }

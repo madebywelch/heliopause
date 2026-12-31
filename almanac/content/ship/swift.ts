@@ -46,11 +46,11 @@ export default {
     {
       // Footing.cs and GravityMotor.cs (AlongSwift).
       heading: "Leave Swift and climb back aboard",
-      keywords: ["boarding", "stuck on steps", "walking in place"],
-      body: "From the helm, press F to stand. Walk back to the left hatch and press E. Wait for the steps to unfold, then walk down. To reach the stern, turn along the hull. You can run past the engines.\nYou can approach the open hatch at an angle. Keep walking towards the middle of the bottom step. Your boots line up with it as you round the corner.",
+      keywords: ["side hatch", "boarding", "stuck on steps", "walking in place"],
+      body: "From the helm, press F to stand. Walk back and face the side door on your left. Press E. Wait for the steps to unfold, then walk down. To reach the stern, turn along the hull. You can run past the engines.\nYou can approach the open door at an angle. Keep walking towards the middle of the bottom step. Your boots line up with it as you round the corner.",
       picture: {
         src: "/0420-steps.webp",
-        alt: "Two orange-edged steps below Swift’s open hatch, seen from the stern.",
+        alt: "Two orange-edged steps below Swift’s open door, seen from the stern.",
       },
     },
     {
@@ -67,7 +67,7 @@ export default {
       // Runtime/Journey.cs (Save, Capture), Shore/Resources/Changes.txt 0291.
       heading: "Land for loading",
       keywords: ["lower landing gear", "deploy legs"],
-      body: "Brake with H to keep your pitch and bank. Press R to level out. Press L or D-pad up to lower or raise the landing gear at any speed. Fast airflow can tear the legs off. The legs move without rolling Swift upright. Over flat ground, tap C or squeeze L2 to descend. You keep sinking when you let go. Brake early with X or H, or Circle on a controller. A ridge between the legs can strike the keel before the feet touch down. Swift saves automatically on dry land. After a long surface trip, the pause at touchdown is shorter. Use the outside hatch plate to load the slings. Swift leans towards a heavy case as it lifts. Your pack, blocks and stores count towards the lower journey limit.",
+      body: "Brake with H to keep your pitch and bank. Press R to level out. Press L or D-pad up to lower or raise the landing gear at any speed. Fast airflow can tear the legs off. The legs move without rolling Swift upright. Over flat ground, tap C or squeeze L2 to descend. You keep sinking when you let go. Brake early with X or H, or Circle on a controller. A ridge between the legs can strike the keel before the feet touch down. Swift saves automatically on dry land. After a long surface trip, the pause at touchdown is shorter. Use the plate outside the side door to load the slings. Swift leans towards a heavy case as it lifts. Your pack, blocks and stores count towards the lower journey limit.",
       picture: {
         src: "/start-door.webp",
         alt: "Swift stands in the grass with the side door open and two steps folded down.",
@@ -87,7 +87,7 @@ export default {
       // Runtime/HullWound.cs (Crazing), HullPlating.cs (Strike), Kestrel.cs (Survey), DamageSurvey.cs.
       heading: "Cracks in the windscreen",
       keywords: ["hull damage", "structural survey", "cracked glass"],
-      body: "A light blow can leave a star of cracks and still keep the air in. Hold O to see through the hull without leaving your current view. With the hatches shut, look for “Sealed” at the top left. A hole count means air can escape, even if the panel says “No flow”.",
+      body: "A light blow can leave a star of cracks and still keep the air in. Hold O to see through the hull without leaving your current view. With the side door and skylight shut, look for “Sealed” at the top left. A hole count means air can escape, even if the panel says “No flow”.",
       picture: {
         src: "/0378-cracks.webp",
         alt: "Fine cracks spread across Swift’s windscreen against the blue sky. The glass is still in place.",
@@ -97,7 +97,7 @@ export default {
       // Runtime/Burial.cs (Touched), HullPuncture.cs (HullGash), HullSeals.cs, DamageSurvey.cs.
       heading: "Find a leak after a crash",
       keywords: ["broken window", "hull breach", "windscreen"],
-      body: "A hard crash can tear Swift’s side door or break the window in it. A slide stretches the tear along the scrape. Hold O and read the location of each hole relative to the hatch. Check the glass as well as the metal. Spray sealing foam into the gap and watch the hole count drop. Hull plates only fit torn metal.",
+      body: "A hard crash can tear Swift’s side door or break the window in it. A slide stretches the tear along the scrape. Hold O and read the location of each hole relative to the side door. Check the glass as well as the metal. Spray sealing foam into the gap and watch the hole count drop. Hull plates only fit torn metal.",
       picture: {
         src: "/0376-glass.webp",
         alt: "Cracks radiate from a jagged hole in Swift’s windscreen in front of the two orange seats.",
@@ -107,10 +107,10 @@ export default {
       // Runtime/FloraShy.cs (InsideSwift, Mouths, Opening), HandheldScanner.cs, DoorEarth.cs.
       heading: "When Swift is half buried",
       keywords: ["plant lids", "buried hatch", "Brook Lantern Mat"],
-      body: "Open the side hatch and loose earth can tumble into the cabin. Brook Lantern Mat lids stay outside on Vesper. To find a hidden plant, aim the life detector at a lid in the grass beyond the hatch.",
+      body: "Open the side door and loose earth can tumble into the cabin. Brook Lantern Mat lids stay outside on Vesper. To find a hidden plant, aim the life detector at a lid in the grass beyond the door.",
       picture: {
         src: "/0381-hatch.webp",
-        alt: "Soil fills the lower half of Swift’s open hatch. A small heap lies on the cabin floor.",
+        alt: "Soil fills the lower half of Swift’s open door. A small heap lies on the cabin floor.",
       },
     },
     {
@@ -137,7 +137,7 @@ export default {
     {
       heading: "Diving",
       keywords: ["ship float", "water landing"],
-      body: "Swift floats on water. Flying solo, close the hatch and skylight before diving. Hold C afloat to sink, even with the engines off. Release C to rise, or tap H while diving and let go of C to stay at depth. Watch the seabed below and the waves overhead. Tap H again to float up. At HULL OPEN, surface and check for leaks.",
+      body: "Swift floats on water. Flying solo, close the side door and skylight before diving. Hold C afloat to sink, even with the engines off. Release C to rise, or tap H while diving and let go of C to stay at depth. Watch the seabed below and the waves overhead. Tap H again to float up. At HULL OPEN, surface and check for leaks.",
       picture: {
         src: "/cabin.webp",
         alt: "A red suit hangs at the foot of the bunk in Swift’s aft cabin.",
@@ -174,8 +174,8 @@ export default {
   ],
   drawing: {
     src: "/deck.svg",
-    alt: "From stern to bow, the cabin and utility room lead to the porch, then the helm. The hatch opens on the right side of the ship.",
+    alt: "From stern to bow, the cabin and utility room lead to the porch, then the helm. The side door opens to your right as you face the helm.",
     caption:
-      "The porch doubles as an airlock. Shut the doors to the helm and cabin before opening the side hatch to space. Walk through the hatch to start a spacewalk.",
+      "The porch doubles as an airlock. Shut the doors to the helm and cabin before opening the side door to space. Walk through the door to start a spacewalk.",
   },
 };

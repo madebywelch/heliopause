@@ -260,7 +260,7 @@ namespace Heliopause
         internal string Destination(Burden load,float allowance=Burden.Free)
         {
             int to=Hover,n=Amount;
-            string label=$"{n} × {Items.Of(lifted.Item).Name}";
+            string label=$"{n} × {(lifted.Item==Tool.Fitting?HomeShape.Name(lifted.Fitting):Items.Of(lifted.Item).Name)}";
             if(to<0 || to==Dragging) return label+"     /     Choose a slot";
             if(!StillThere || !Resolve(Dragging,ref to,ref n,out float delta,out bool swap))
                 return label+"     /     "+(Remote!=null && (Dragging<SlotCount)!=(to<SlotCount)?

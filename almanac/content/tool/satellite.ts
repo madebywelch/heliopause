@@ -46,7 +46,7 @@ export default {
   sections: [
     {
       heading: "Take the case outside",
-      body: `At the ship printer, choose Satellite.${recipe ? ` Bring ${recipe}.` : ""} In a friend’s game, use your own ship to print, collect and launch the satellite. Empty your hands to take the case. In orbit, step through the hatch. The line clips on automatically. Drift clear of the hull and stop gripping or hauling.`,
+      body: `At the ship printer, choose Satellite.${recipe ? ` Bring ${recipe}.` : ""} In a friend’s game, use your own ship to print, collect and launch the satellite. Empty your hands to take the case. In orbit, step through the door. The line clips on automatically. Drift clear of the hull and stop gripping or hauling.`,
       picture: {
         src: "/heron-bench.webp",
         alt: "Heron’s printer sits at the right end of the wooden bench beside the helm.",
@@ -124,7 +124,7 @@ export default {
       body: "Catch a satellite if it tumbles or has used any gas. In a crew, only the host can do this. Drift clear of the hull on the safety line with empty hands. Stop gripping or hauling. Face the case and match its speed. At “Catch satellite”, press G (R3) to stop the spin. Open both panels if needed. Tap L (L3) to top up the nitrogen. Look for “Gas full”. Refilling leaves battery charge and panel damage unchanged. Check the forecast and press G (R3) to release. The home link stays the same.",
       picture: {
         src: "/0350-catch.webp",
-        alt: "A satellite tumbles a metre away beside the open hatch. The prompt offers G to catch it.",
+        alt: "A satellite tumbles a metre away beside the open door. The prompt offers G to catch it.",
       },
     },
   ],

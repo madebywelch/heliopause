@@ -2,6 +2,8 @@ import { builds } from "./builds";
 import { entries } from "./entries";
 
 const buildPictures: Record<string, [string, string]> = {
+  "0450": ["getting-started", "/oil-tank.webp"],
+  "0449": ["first-flight", "/0413-continue.webp"],
   "0448": ["power-post", "/power-port-open.webp"],
   "0447": ["soil-press", "/0447-press.webp"],
   "0445": ["soil-hose", "/0445-rim.webp"],
@@ -33,6 +35,12 @@ export function buildPicture(number: string) {
 
 // Pick the picture of the action when the entry cover shows something else.
 const illustrations: [string, string, string?][] = [
+  ["After the hand lamp", "getting-started", "/oil-tank.webp"],
+  [
+    "On Apple silicon Macs, a light circles while Continue loads",
+    "first-flight",
+    "/0413-continue.webp",
+  ],
   ["The Almanac explains pit lighting", "power-post", "/power-port-open.webp"],
   ["The Builder and Almanac show", "soil-press", "/0447-press.webp"],
   ["Your work light", "soil-hose", "/0445-rim.webp"],

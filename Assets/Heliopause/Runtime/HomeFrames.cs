@@ -555,6 +555,7 @@ namespace Heliopause
             bool light=Aimed && !Drawing && Light(Kind), solid=!light && Aimed && moveSite==null && HomeShape.Framable(Kind);
             string coat=painted?"    "+HomeShape.Colour(Colour):"";
             Card=shut>0?wait>0?"Closing":"Closed":Kit?$"Building crate    {game.Pack.Store.Holds(Tool.Kit)}":
+                CarryingCase?HomeShape.Name(Kind):
                 FromRamp?"Solar array    From Dray ramp":
                 moveSite!=null?$"Move {HomeShape.Name(Kind).ToLowerInvariant()}":
                 game.Creative && Drawing?(Aimed?$"{Size.w} x {Size.d} cells    Free":"Room")+coat:
@@ -607,7 +608,7 @@ namespace Heliopause
                 if(Roboting && Aimed && Why is HomeRefusal.Far or HomeRefusal.Steep) detail=Note;
             }
             Keys=Hints(view,struck,fixture,wait>0);
-            if(shut==0 && Orderable(view,struck,fixture,out var target))
+            if(!CarryingCase && shut==0 && Orderable(view,struck,fixture,out var target))
             {
                 var worker=view.Site.WorkingOn(struck);
                 string order=FlightSettings.Windows?"Alt + E":"Option + E";
@@ -659,6 +660,7 @@ namespace Heliopause
         // Only what makes sense at this moment. The rest is on the page with the controls.
         string Hints(HomeField.View view,ushort struck,ushort fixture,bool waiting)
         {
+            if(CarryingCase) return (Ready?"Click set     ":"")+"Wheel turn";
             if(Kit) return (Ready?"Click unfold     ":"")+"Wheel turn     Hold X fold up";
             if(moveSite!=null) return (Ready?"Click set down     ":"")+"Wheel turn     F leave it";
             if(rectangle) return "Let go to set it     Z cancel";

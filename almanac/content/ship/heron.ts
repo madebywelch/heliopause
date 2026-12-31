@@ -28,19 +28,20 @@ export default {
       // CreativePlacement.cs (Aim, DrawPlacement).
       // Runtime/DrayBoarding.cs (TickLadder), Rungs.cs.
       heading: "Place and board Heron in Creative",
-      body: "Walk outside with your hands free and press F4. Under Ships, choose Heron and select Aim to place. Aim at dry, level ground. When the outline turns green and you see “Ready to place”, click. Press Esc twice. Face the side hatch and press E. When the ladder drops, face the rungs and hold W to climb into the airlock. Walk out through the open hatch to leave. You’ll turn and climb down backwards.",
+      keywords: ["side hatch"],
+      body: "Walk outside with your hands free and press F4. Under Ships, choose Heron and select Aim to place. Aim at dry, level ground. When the outline turns green and you see “Ready to place”, click. Press Esc twice. Face the side door and press E. When the ladder drops, face the rungs and hold W to climb into the airlock. Walk out through the open door to leave. You’ll turn and climb down backwards.",
       picture: {
         src: "/heron-ladder.webp",
-        alt: "A slim ladder reaches the snow below Heron’s open side hatch.",
+        alt: "A slim ladder reaches the snow below Heron’s open side door.",
       },
     },
     {
       // Runtime/EngineeringDoor.cs, OpenDoor.cs, ShipAir.cs (HeronDoors).
       heading: "Through the airlock",
-      body: "In the panelled airlock, face either framed door and press E to open or close it. Both can stay open. In space or on Cinder, close the green inner door before opening the outer hatch to keep air in the cabin and bunk.",
+      body: "In the panelled airlock, face either framed door and press E to open or close it. Both can stay open. In space or on Cinder, close the green inner door before opening the outer door to keep air in the cabin and bunk.",
       picture: {
         src: "/heron-lock.webp",
-        alt: "From the cabin, the green inner door stands open on the left. The white outer hatch is shut.",
+        alt: "From the cabin, the green inner door stands open on the left. The white outer door is shut.",
       },
     },
     {

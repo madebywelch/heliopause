@@ -130,7 +130,7 @@ export default {
       // HomeLedger.cs (Hose) and Expedition.cs (Use.Parked).
       heading: "Board your finished Dray",
       keywords: ["Parking full", "Dray complete", "home platform"],
-      body: "Once a builder robot finishes the hull, wire it from the port hatch to the aft socket. Fit the port engines, starboard engines and helm in order. Step off the ship and have everyone clear the steps. If eight ships are already parked, the order waits. When “Dray ready” appears, keep both ships within 60 m of home. Stop your current ship’s engines, unplug it from home and put down any cargo. In a crew, guests must leave the current ship so the host can switch. Face Dray’s port door on the left as you look toward the nose. Press E at “Board Dray”, then connect the ship cable for power.",
+      body: "Once a builder robot finishes the hull, wire it from the port side door to the aft socket. Fit the port engines, starboard engines and helm in order. Step off the ship and have everyone clear the steps. If eight ships are already parked, the order waits. When “Dray ready” appears, keep both ships within 60 m of home. Stop your current ship’s engines, unplug it from home and put down any cargo. In a crew, guests must leave the current ship so the host can switch. Face Dray’s port side door on the left as you look toward the nose. Press E at “Board Dray”, then connect the ship cable for power.",
       picture: {
         src: "/dray-ladder.webp",
         alt: "A pilot stands in Dray’s open port doorway above the ladder beside a landing leg.",

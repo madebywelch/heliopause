@@ -83,6 +83,8 @@ namespace Heliopause
         bool fromRamp;
         bool ArrayChoice => Kind==HomeKind.SolarArray && !Kit && moveSite==null;
         bool FromRamp => ArrayChoice && fromRamp;
+        HomeKind carried, previousPart;
+        bool CarryingCase => carried!=HomeKind.None;
         bool Kit => game.Pack.Held==Tool.Kit;
         bool Drawing => Kind==HomeWheel.Room && !Kit && moveSite==null;
         // What is held against the lattice. A room begins with its floor.
@@ -94,11 +96,17 @@ namespace Heliopause
         bool Guest => game.Crew?.Active==true && !game.Crew.IsHost;
         bool Busy => Guest && game.Crew.Get<CrewHomes>().Busy;
 
-        internal static bool InHand(Expedition game) => game.Pack.Function is Tool.Builder or Tool.Kit && game.Outside && Inventory.OnFoot(game) &&
+        internal static bool InHand(Expedition game) => (game.Pack.Function is Tool.Builder or Tool.Kit || game.Pack.HeldFitting!=HomeKind.None) && game.Outside && Inventory.OnFoot(game) &&
             !game.Pack.Open && !game.InOrbit;
 
         internal void Drop()
         {
+            if(CarryingCase)
+            {
+                Kind=previousPart;
+                carried=HomeKind.None;
+                asked=0;
+            }
             Active=Aimed=removing=set=false;
             Card=Note="";
             Undoing=0;
@@ -117,11 +125,19 @@ namespace Heliopause
         }
 
         // Digits belong to the wheel while it is open.
-        internal bool Digits(Hands k) => InHand(game) && !Kit && k.Held(Act.Parts);
+        internal bool Digits(Hands k) => InHand(game) && !Kit && game.Pack.HeldFitting==HomeKind.None && k.Held(Act.Parts);
 
         internal void Handle(Hands k,float dt,bool free)
         {
             if(k==null || !free || !InHand(game) || Field==null) { if(Active) Drop(); return; }
+            if(carried!=game.Pack.HeldFitting)
+            {
+                Drop();
+                previousPart=Kind;
+                carried=game.Pack.HeldFitting;
+                if(CarryingCase) Kind=carried;
+                asked=0;
+            }
             Active=true;
             if(!drawn)
             {
@@ -137,7 +153,7 @@ namespace Heliopause
             spun=Abs(wheel)<.01f?MoveTowards(spun,0,dt*2):spun+Clamp(wheel,-1,1);
             if(Abs(spun)>=.9f) { notch=spun>0?1:-1; spun=0; }
             bool option=k.Held(Act.Free);
-            if(!Kit)
+            if(!Kit && !CarryingCase)
             {
                 if(Wheel.Tick(k,dt,Kind,notch,out var taken,out bool tapped))
                 {
@@ -177,8 +193,8 @@ namespace Heliopause
                 if(SurveyPad(k,ray)) return;
                 notch=0;
             }
-            Take(k,dt,view,struck,fixture);
-            if(!Kit && k.Down(Act.TakeBack)) { if(rectangle) { StopDrawing(); spent=true; } else TakeBack(); }
+            if(!CarryingCase) Take(k,dt,view,struck,fixture);
+            if(!Kit && !CarryingCase && k.Down(Act.TakeBack)) { if(rectangle) { StopDrawing(); spent=true; } else TakeBack(); }
             if(notch!=0) Spin(notch,option);
             // What the hand lets go of is the room that the last card has shown.
             bool letting=rectangle && !k.Held(Act.Place);
@@ -201,7 +217,7 @@ namespace Heliopause
             if(!letting) Judge();
             blocked=HomeRefusal.None;
             if(Paving) PressPad(k); else Press(k);
-            Closing(k,view,struck,fixture);
+            if(!CarryingCase) Closing(k,view,struck,fixture);
             Describe(view,struck,fixture);
         }
 
@@ -351,6 +367,14 @@ namespace Heliopause
                 if(game.Pack.Store.Room(Tool.Kit)<0) { Refuse(HomeRefusal.Pack); return; }
                 edit.Action=HomeAction.Fold;
             }
+            else if(fitting.Packed)
+            {
+                int slot=game.Pack.Store.Room(Tool.Fitting,Inventory.BeltSize);
+                if(slot<0) { Refuse(HomeRefusal.Pack); return; }
+                edit.Action=HomeAction.Repack;
+                edit.State=(byte)slot;
+                Forget();
+            }
             else if(fixture!=0) RememberGone(view.Site,fitting);
             else Remember(view.Site,part,new HomePart(struck,HomeKind.None),false);
             Send(edit);
@@ -412,6 +436,7 @@ namespace Heliopause
 
         internal void Settle(HomeAction action)
         {
+            if(action is HomeAction.Unpack or HomeAction.Repack) game.Pack.Recount();
             if(action==HomeAction.Bundle && !game.Creative)
             {
                 game.Pack.Store.Take(Tool.Kit);
@@ -712,6 +737,11 @@ namespace Heliopause
             if(site.Parts.TryGetValue(key,out var there)) (edit.Found,edit.FoundState)=(there.Kind,there.State);
             if(HomeShape.Fitted(edit.Kind)) edit.Spot=spot;
             if(Paving) edit.Fitting=edge;
+            if(CarryingCase)
+            {
+                edit.Action=HomeAction.Unpack;
+                edit.State=(byte)game.Pack.FittingSlot;
+            }
             if(FromRamp) edit.Action=HomeAction.DeployArray;
             if(moveSite!=null)
             {
@@ -753,7 +783,7 @@ namespace Heliopause
             if(Kit) Sides();
             var now=new HomePart(key,Panel,State(Panel));
             var state=(site,key,Panel,site.Revision,flipped,site.Anchor,spot,door|wind<<2|now.State<<4,edge);
-            Price=game.Creative || Kit || FromRamp || moveSite!=null?default:Kind==HomeKind.Pad?new(PadWork.Plates*Items.KitKg):HomeShape.Fitted(Kind)?HomeCost.Of(Kind):
+            Price=game.Creative || CarryingCase || Kit || FromRamp || moveSite!=null?default:Kind==HomeKind.Pad?new(PadWork.Plates*Items.KitKg):HomeShape.Fitted(Kind)?HomeCost.Of(Kind):
                 HomeCost.Of(now)-(site.Parts.TryGetValue(key,out var old)?HomeCost.Of(old):default);
             if(!state.Equals(tested) || Time.time>asked)
             {
@@ -866,7 +896,8 @@ namespace Heliopause
             if(Kit || moveSite!=null || HomeShape.Fitted(Kind) || site==draft)
             {
                 if(Busy) return;
-                if(moveSite!=null) RememberMove(edit);
+                if(CarryingCase) Forget();
+                else if(moveSite!=null) RememberMove(edit);
                 else if(!Kit && HomeShape.Fitted(Kind)) RememberSet(site,spot);
                 else if(!Kit) Remember(site,new HomePart(key,HomeKind.None),new HomePart(key,edit.Kind,edit.State),more);
                 if(Send(edit)!=HomeRefusal.None) return;

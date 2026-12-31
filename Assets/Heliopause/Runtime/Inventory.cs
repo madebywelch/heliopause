@@ -37,7 +37,7 @@ namespace Heliopause
         internal const float Zoomed=28;
         public const int BeltSize=8, SlotCount=BeltSize*4;
         // The numbers are saved and sent.
-        public enum Tool : byte { None, Cartridge, Monocular, Detector, Builder, Kit, Foam, Mover, CabinSuit, FieldSuit, ColdSuit, FoamCharge=11, Lamp=24, Box=25, Strap=26, Canister=27, HullPlate=28, Tripod=29, Grip=30, Satellite=31, Steel=32, Glass, Aluminium, Wire, Carbon, Cells, Circuits, Alloy, Dung=40, Cuttings=41, Compost=42, PaneSkin=43, Hay=44, Keepnut=45, Cellarbread=46, LeafturnerShell=47, Thread=48, CoatedThread=49, Ore=64 }
+        public enum Tool : byte { None, Cartridge, Monocular, Detector, Builder, Kit, Foam, Mover, CabinSuit, FieldSuit, ColdSuit, FoamCharge=11, Lamp=24, Box=25, Strap=26, Canister=27, HullPlate=28, Tripod=29, Grip=30, Satellite=31, Steel=32, Glass, Aluminium, Wire, Carbon, Cells, Circuits, Alloy, Dung=40, Cuttings=41, Compost=42, PaneSkin=43, Hay=44, Keepnut=45, Cellarbread=46, LeafturnerShell=47, Thread=48, CoatedThread=49, Fitting=50, Ore=64 }
         internal string StoredCount { get; private set; }
         internal string Weight { get; private set; }
         internal readonly ItemStore Store=new(ItemStore.Pack);
@@ -58,6 +58,8 @@ namespace Heliopause
         internal Furnace Oven { get; private set; }
         internal Crafting Printer { get; private set; }
         Tool equipped;
+        internal int FittingSlot { get; private set; }=-1;
+        internal HomeKind HeldFitting => Held==Tool.Fitting && this[FittingSlot]==Tool.Fitting?Store.Slots[FittingSlot].Fitting:HomeKind.None;
         int canisterSlot=-1;
         internal int CanisterSlot => this[canisterSlot]==Tool.Canister ? canisterSlot :
             Array.FindIndex(Store.Slots,0,BeltSize,s=>s.Item==Tool.Canister);
@@ -69,7 +71,7 @@ namespace Heliopause
         internal int GripIndex => GripSlot(Store.Slots,gripSlot);
         internal GripMode Mode => At(GripIndex).Mode;
         internal Tool Function => Held==Tool.Grip ? Hands.Function(Mode) : Held;
-        internal bool Holding(int slot) => Held==this[slot] && (Held!=Tool.Canister || slot==CanisterSlot) && (Held!=Tool.Grip || slot==GripIndex);
+        internal bool Holding(int slot) => Held==this[slot] && (Held!=Tool.Fitting || slot==FittingSlot) && (Held!=Tool.Canister || slot==CanisterSlot) && (Held!=Tool.Grip || slot==GripIndex);
         // Sitting down puts the tool away until it is asked for again.
         Expedition.Station place;
         bool resting;
@@ -202,6 +204,7 @@ namespace Heliopause
 
         bool Bound(Tool item)
         {
+            if(item==Tool.Fitting) return this[FittingSlot]==item;
             if(item==Tool.None) return true;
             for(int i=0;i<BeltSize;i++) if(Store.Slots[i].Item==item) return true;
             return false;
@@ -514,6 +517,7 @@ namespace Heliopause
             equipped=Holding(slot)?Tool.None:item;
             if(item==Tool.Canister) canisterSlot=slot;
             if(item==Tool.Grip) gripSlot=slot;
+            if(item==Tool.Fitting) FittingSlot=slot;
             resting=false;
             transferEnd=0;
             Scoped=false;
@@ -598,7 +602,7 @@ namespace Heliopause
         // Bumpers include an empty hand. The wheel wraps directly between tools.
         void Change(Expedition game,int way,bool wheel=false)
         {
-            int held=equipped==Tool.Grip?GripIndex:equipped==Tool.Canister?CanisterSlot:equipped==Tool.None?-1:Array.FindIndex(Store.Slots,0,BeltSize,s=>s.Item==equipped), at=held;
+            int held=equipped==Tool.Fitting?FittingSlot:equipped==Tool.Grip?GripIndex:equipped==Tool.Canister?CanisterSlot:equipped==Tool.None?-1:Array.FindIndex(Store.Slots,0,BeltSize,s=>s.Item==equipped), at=held;
             for(int i=0;i<BeltSize;i++)
             {
                 at=(at+1+way+BeltSize+1)%(BeltSize+1)-1;
@@ -610,7 +614,7 @@ namespace Heliopause
                 }
                 var item=this[at];
                 if(item is Tool.None or Tool.Cartridge || Stuff.Loose(item)) continue;
-                if(wheel && (item==equipped && item is not (Tool.Canister or Tool.Grip) || Outfits.Is(item) || !Store.Takes(at,item))) continue;
+                if(wheel && (item==equipped && item is not (Tool.Canister or Tool.Grip or Tool.Fitting) || Outfits.Is(item) || !Store.Takes(at,item))) continue;
                 Use(game,at);
                 return;
             }
@@ -950,7 +954,7 @@ namespace Heliopause
             float inset=VisorInset(w);
             if(held!=Inventory.Tool.None)
             {
-                string name=Items.Of(held).Name;
+                string name=held==Inventory.Tool.Fitting?HomeShape.Name(kit.HeldFitting):Items.Of(held).Name;
                 string mode=held==Inventory.Tool.Grip?kit.Mode.ToString():"";
                 if(level) mode+="   Level";
                 var r=new Rect(w-inset-263,h-100,263,64);
@@ -1013,7 +1017,7 @@ namespace Heliopause
             if(over && kit.Dragging<0)
             {
                 float kg=crated?shelf.Weight(crate,count):stack.Kg;
-                card=(r,item,count,kg,Stuff.IsOre(item)?Stuff.Word(Stuff.Grade(stack))+" grade":null);
+                card=(r,item,count,kg,item==Inventory.Tool.Fitting?HomeShape.Name(stack.Fitting):Stuff.IsOre(item)?Stuff.Word(Stuff.Grade(stack))+" grade":null);
             }
             bool part=crated && shelf.Part(crate);
             if(count>1)
@@ -1058,6 +1062,7 @@ namespace Heliopause
                 item=Print.Table[chosenPrint].Makes;
             if(item==Inventory.Tool.None && kit.Printer==null)
                 item=kit.At(kit.Hover>=0?kit.Hover:kit.Beside==null?kit.Selected:-1).Item;
+            if(item==Inventory.Tool.Fitting) return book.Machine(kit.At(kit.Hover>=0?kit.Hover:kit.Selected).Fitting);
             if(Items.Known(item)) return book.Item(item);
             if(kit.LockerSite!=null && kit.LockerSite.Fittings.TryGetValue(kit.Locker,out var machine))
                 return book.Machine(machine.Kind);
@@ -1101,12 +1106,12 @@ namespace Heliopause
             float bottom=game.Pack.Beside==null?h:(h-Inventory.Height)*.5f+649;
             float y=Mathf.Clamp(pointerY-25,gap,bottom-height-gap);
             var box=new Rect(x,y,width,height);
-            CardPlate(box,info.Name,Brass);
+            CardPlate(box,card.item==Inventory.Tool.Fitting?card.note:info.Name,Brass);
             foreach(var line in cardLines) Text(x+16,y+line.offset,line.text,line.size,line.color,inner);
             float top=y+cardHeight;
             Fill(x+16,top+6,inner,1,Lip);
             string weight=StackWeight(card.kg);
-            Text(x+16,top+10,$"× {card.count}     /     {weight}"+(card.note==null?"":"     /     "+card.note),16,SteelText,inner);
+            Text(x+16,top+10,$"× {card.count}     /     {weight}"+(card.note==null || card.item==Inventory.Tool.Fitting?"":"     /     "+card.note),16,SteelText,inner);
 
             void Wrap(string words,int size,Color color)
             {
@@ -1139,7 +1144,7 @@ namespace Heliopause
                 for(int i=1;i<Stuff.Range;i++)
                 {
                     var item=(Inventory.Tool)i;
-                    if(Items.Known(item) && item is not (Inventory.Tool.Box or Inventory.Tool.Satellite)) supplies.Add(item);
+                    if(Items.Known(item) && item is not (Inventory.Tool.Box or Inventory.Tool.Satellite or Inventory.Tool.Fitting)) supplies.Add(item);
                 }
             const int size=ItemStore.Locker;
             int pages=(supplies.Count+size-1)/size;
@@ -1308,7 +1313,7 @@ namespace Heliopause
             bool stored=kit.Selected>=Inventory.BeltSize;
             var stack=kit.At(kit.Selected);
             float kg=kit.Crated(kit.Selected,out var shelf,out int index)?shelf.Weight(index,kit.Crates(kit.Selected)):stack.Kg;
-            Text(24,467,about.Name,20,Ivory,405);
+            Text(24,467,item==Inventory.Tool.Fitting?HomeShape.Name(stack.Fitting):about.Name,20,Ivory,405);
             Text(451,470,StackWeight(kg),16,Brass,136,true);
             bool thread=item is Inventory.Tool.Thread or Inventory.Tool.CoatedThread;
             string detail=thread?$"Straps left   {Stuff.ThreadLife(item)-stack.Charge} / {Stuff.ThreadLife(item)}":

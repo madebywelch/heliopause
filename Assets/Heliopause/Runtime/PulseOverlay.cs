@@ -6,9 +6,13 @@ namespace Heliopause
     public sealed partial class Instruments
     {
         readonly List<Vector3> veinPoints=new(PulseShape.Capacity);
-        readonly Vector2[] veinPixels=new Vector2[PulseShape.Capacity+2];
+        readonly Vector2[] veinPixels=new Vector2[PulseShape.Capacity+8];
         readonly Vector2[] contour=new Vector2[PulseShape.Capacity*2];
         readonly List<(Vector2 point,Color tint)> scanFill=new(512);
+
+        readonly List<(Vector2 top,string name,float metres,Color tint)> deposits=new();
+        readonly List<(Rect tag,string text,Color tint)> depositLabels=new();
+        readonly Vector2[] clipped=new Vector2[PulseShape.Capacity+8];
 
         void ScanMarks(float w,float h,float scale,bool helm)
         {
@@ -20,6 +24,7 @@ namespace Heliopause
             deck=Quaternion.Inverse(game.Rotation);
             lines.Clear();
             scanFill.Clear();
+            deposits.Clear();
             if(sweep.Running) Wave(sweep,w,h,bottom);
             int marked=0;
             for(int i=-1;i<sweep.Count;i++)
@@ -32,7 +37,20 @@ namespace Heliopause
                 float distance=Vector3.Distance(position,game.eyes.transform.position);
                 if(distance<.5f || distance>2*sweep.Reach) continue;
                 float fade=Mathf.SmoothStep(1,0,Mathf.InverseLerp(6,OreSweep.GlowSeconds,elapsed));
-                if(fade>0 && distance<950) TraceDeposit(hit,w,h,fade*Mathf.Clamp01((950-distance)/250));
+                if(fade>0 && distance<950 && TraceDeposit(hit,w,h,fade*Mathf.Clamp01((950-distance)/250),out var top))
+                {
+                    string name=string.IsNullOrWhiteSpace(hit.Name)?Expedition.Unknown:hit.Name;
+                    int group=0;
+                    while(group<deposits.Count && (deposits[group].name!=name ||
+                        (deposits[group].top-top).sqrMagnitude>64*64)) group++;
+                    if(group==deposits.Count) deposits.Add((top,name,distance,DepositInk(hit)));
+                    else
+                    {
+                        var other=deposits[group];
+                        deposits[group]=(other.top.y<top.y?other.top:top,name,Mathf.Min(distance,other.metres),other.tint);
+                    }
+                    continue;
+                }
                 if(marked<6 && (hit.Liquid || elapsed>=OreSweep.GlowSeconds-.5f) &&
                     DepositTag(hit,position,w,h,scale,bottom,distance,i<0)) marked++;
             }
@@ -49,8 +67,16 @@ namespace Heliopause
                 GL.End();
                 GL.PopMatrix();
             }
+            depositLabels.Clear();
+            if(deposits.Count>0) LabelDeposits(w,h,bottom,helm);
             Plot(w,h,pen);
             lines.Clear();
+            // A second rim or leader can pass through the caption of a nearer vein.
+            foreach(var (tag,text,tint) in depositLabels)
+            {
+                Fill(tag.x,tag.y,tag.width,tag.height,panel);
+                Text(tag.x,tag.y-3,text,13,tint,tag.width,true);
+            }
         }
 
         // Clip at the instrument brow in the same pixels as the map tags.
@@ -107,8 +133,12 @@ namespace Heliopause
             }
         }
 
-        void TraceDeposit(OreSweep.Echo hit,float w,float h,float fade)
+        static Color DepositInk(OreSweep.Echo hit) => hit.Liquid || string.IsNullOrWhiteSpace(hit.Name)
+            ?hit.Tint:OreEye.Tint(hit.Solid.ore).linear;
+
+        bool TraceDeposit(OreSweep.Echo hit,float w,float h,float fade,out Vector2 top)
         {
+            top=default;
             var body=hit.Solid;
             int count=0;
             void Pixel(Vector4 clip) =>
@@ -144,13 +174,13 @@ namespace Heliopause
                         ceiling=y-body.y;
                     point.y=Mathf.Min(point.y,ceiling);
                     var clip=Project(deck*(centre+point));
-                    if(clip.w<.1f) return;
+                    if(clip.w<.1f) return false;
                     Pixel(clip);
                 }
             }
             int n=PulseHull.Outline(veinPixels,count,contour);
-            if(n<3) return;
-            Color ink=hit.Tint.gamma;
+            if(n<3 || !VisibleTop(n,w,h,out top)) return false;
+            Color ink=DepositInk(hit).gamma;
             var sum=Vector2.zero;
             for(int i=0;i<n;i++) sum+=contour[i];
             var middle=sum/n;
@@ -166,6 +196,126 @@ namespace Heliopause
                 scanFill.Add((a,rim));
                 scanFill.Add((b,rim));
             }
+            return true;
+        }
+
+        // Clip a copy of the convex hull. Clipping the actual glow would draw a
+        // bright artificial rim along the screen edge. Each cut adds at most one vertex.
+        bool VisibleTop(int count,float w,float h,out Vector2 top)
+        {
+            top=default;
+            System.Array.Copy(contour,clipped,count);
+            var source=clipped;
+            var dest=veinPixels;
+            for(int side=0;side<4;side++)
+            {
+                int axis=side/2;
+                float edge=side%2==0?0:axis==0?w:h;
+                int sign=side%2==0?1:-1;
+                int used=0;
+                var a=source[count-1];
+                for(int i=0;i<count;i++)
+                {
+                    var b=source[i];
+                    bool inside=sign*(b[axis]-edge)>=0;
+                    if(inside!=(sign*(a[axis]-edge)>=0))
+                        dest[used++]=Vector2.Lerp(a,b,(edge-a[axis])/(b[axis]-a[axis]));
+                    if(inside) dest[used++]=b;
+                    a=b;
+                }
+                if(used<3) return false;
+                count=used;
+                (source,dest)=(dest,source);
+            }
+            top=source[0];
+            for(int i=1;i<count;i++) if(source[i].y<top.y) top=source[i];
+            float left=top.x,right=top.x;
+            for(int i=0;i<count;i++) if(source[i].y<=top.y+2)
+            {
+                left=Mathf.Min(left,source[i].x);
+                right=Mathf.Max(right,source[i].x);
+            }
+            top.x=(left+right)*.5f;
+            return true;
+        }
+
+        void LabelDeposits(float w,float h,float bottom,bool helm)
+        {
+            int first=placeTags.Count;
+            placeTags.Add(new Rect(w*.5f-32,h*.5f-32,64,64));
+            if(game.Model && (!helm || game.Exterior))
+            {
+                var parts=game.Model.Parts;
+                Vector2 min=new(w,h),max=Vector2.zero;
+                for(int i=0;i<parts.Count;i++)
+                {
+                    var bounds=parts[i].Renderer.bounds;
+                    var lo=bounds.min;
+                    var hi=bounds.max;
+                    for(int j=0;j<8;j++)
+                    {
+                        var p=Project(new Vector3((j&1)==0?lo.x:hi.x,(j&2)==0?lo.y:hi.y,(j&4)==0?lo.z:hi.z));
+                        if(p.w<.1f) continue;
+                        Vector2 pixel=new((1+p.x/p.w)*w*.5f,(1-p.y/p.w)*h*.5f);
+                        min=Vector2.Min(min,pixel);
+                        max=Vector2.Max(max,pixel);
+                    }
+                }
+                if(max.x>min.x && max.y>min.y) placeTags.Add(Rect.MinMaxRect(min.x,min.y,max.x,max.y));
+            }
+            int reserved=placeTags.Count-first;
+            foreach(var (top,name,metres,tint) in deposits)
+            {
+                face.fontSize=13;
+                string text=name+"   "+StarMap.Range(metres);
+                float width=StarMap.Measure(face,text)+16;
+                var tag=DepositSpace(top,width,w,bottom);
+                placeTags.Add(tag);
+                var end=Vector2.Max(tag.min,Vector2.Min(tag.max,top));
+                lines.Add((top,end,tint.gamma,1.4f));
+                depositLabels.Add((tag,text,tint));
+            }
+            // DrawAround still needs the label boxes, but has its own rules for signs.
+            placeTags.RemoveRange(first,reserved);
+        }
+
+        // Try rows above and below the preferred spot. Slide past occupied
+        // intervals in both directions and keep the shortest leader.
+        Rect DepositSpace(Vector2 top,float width,float w,float bottom)
+        {
+            float x=Mathf.Clamp(top.x-width*.5f,8,w-width-8);
+            float y=Mathf.Clamp(top.y-32,10,bottom-24);
+            var best=new Rect(x,y,width,22);
+            float cost=float.PositiveInfinity;
+            for(int row=0;row*26<bottom && row*26<cost;row++)
+            {
+                for(int side=-1;side<=1;side+=2)
+                {
+                    float at=y+side*row*26;
+                    if(at<10 || at>bottom-24 || row==0 && side==1) continue;
+                    for(int dir=-1;dir<=1;dir+=2)
+                    {
+                        var box=new Rect(x,at,width,22);
+                        while(box.x>=8 && box.xMax<=w-8)
+                        {
+                            float start=box.x;
+                            foreach(var taken in placeTags)
+                            {
+                                if(taken.width<=0 || box.yMax+3<=taken.y || box.y>=taken.yMax+3 ||
+                                    box.xMax+4<=taken.x || box.x>=taken.xMax+4) continue;
+                                box.x=dir<0?taken.x-width-5:taken.xMax+5;
+                            }
+                            if(box.x!=start) continue;
+                            // Prefer a sideways shift over flipping from above the ship
+                            // to below it as a nearby outcrop passes behind the hull.
+                            float score=Mathf.Abs(box.x-x)+row*(side>0?52:32);
+                            if(score<cost) { best=box; cost=score; }
+                            break;
+                        }
+                    }
+                }
+            }
+            return best;
         }
 
         bool DepositTag(OreSweep.Echo hit,Vector3 position,float w,float h,float scale,float bottom,float distance,bool target)

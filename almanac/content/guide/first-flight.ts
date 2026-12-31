@@ -46,7 +46,7 @@ export default {
     ...suits.map((s) => s.name),
   ],
   since: "0008",
-  changed: "0438",
+  changed: "0449",
   related: [
     "swift",
     "soil-press",
@@ -146,10 +146,10 @@ export default {
       // Runtime/WreckExit.cs, HullDamage.cs (CanPatch, Patch), Avionics.cs.
       heading: "Brace a broken frame for free",
       keywords: ["drive locked", "buried", "frame broken", "stuck after a crash"],
-      body: "HULL DAMAGED tells you where to look. Hold O to see the damage. If DRIVE LOCKED warns of a failed frame, press F to stand up. Aim at the side hatch and press F when “Brace frame” appears by your hands. Once you see “Frame braced”, return to the helm. If buried, start the engines and hold Space or the right trigger to pull free.",
+      body: "HULL DAMAGED tells you where to look. Hold O to see the damage. If DRIVE LOCKED warns of a failed frame, press F to stand up. Aim at the side door and press F when “Brace frame” appears by your hands. Once you see “Frame braced”, return to the helm. If buried, start the engines and hold Space or the right trigger to pull free.",
       picture: {
         src: "/0377-hatch.webp",
-        alt: "Soil fills Swift’s hatch with the ship upright and upside down.",
+        alt: "Soil fills Swift’s door with the ship upright and upside down.",
       },
     },
     {
@@ -220,12 +220,12 @@ export default {
       picture: photos.shelter,
     },
     {
-      // LoadingView.cs, LoadingLight.cs, Shaders/Horizon.shader (Metal). Shore/BasaltFrag.hlsl starts at age zero. Shore/Resources/GroundKeep.shader
+      // Shaders/Horizon.shader (Metal). Shore/BasaltFrag.hlsl starts at age zero. Shore/Resources/GroundKeep.shader
       // rejects age three and prevents older samples from blending in.
       // Shore/BasaltFrag.hlsl and Shaders/AerialPerspective.hlsl (AIR_SAMPLE_LOOP on Metal).
       heading: "Watch the ground",
       keywords: ["terrain", "ground refresh", "footsteps", "Mac ground shader pause"],
-      body: "Look for red rock near the ship to spot iron. On an Apple silicon Mac, a light circles while New journey loads. The game may pause briefly the first time it loads the sky and ground. As you walk or turn, ground details refresh within four frames. Hold Shift to sprint alongside walls, up steps or uphill. Press Space to jump without losing speed or changing direction. In quiet stretches you can hear each footfall clearly. Repeated steps soften until you pause or change surfaces.",
+      body: "Look for red rock near the ship to spot iron. The game may pause briefly the first time it loads the sky and ground. As you walk or turn, ground details refresh within four frames. Hold Shift to sprint alongside walls, up steps or uphill. Press Space to jump without losing speed or changing direction. In quiet stretches you can hear each footfall clearly. Repeated steps soften until you pause or change surfaces.",
       picture: {
         src: "/reef.webp",
         alt: "A rusty stripe in the grass leads to red rocks between the trees on Vesper.",
@@ -300,10 +300,10 @@ export default {
       },
     },
     {
-      // Journey.cs (Summary), SessionDisplay.cs and WhatsNew.cs (Shown).
+      // Journey.cs (Summary), SessionDisplay.cs, LoadingView.cs, LoadingLight.cs and WhatsNew.cs (Shown).
       heading: "Return to a saved flight",
-      keywords: ["Continue", "main menu", "What is new"],
-      body: "Check the mode, ship and location beside Continue. If you placed ships in Creative, “Placed ships” takes the place of your credit balance.\nChoose What is new at the bottom of the menu to browse the last three builds. In flight, press Y to see the changes.",
+      keywords: ["Continue", "main menu", "What is new", "Mac loading light"],
+      body: "Check the mode, ship and location beside Continue. If you placed ships in Creative, “Placed ships” takes the place of your credit balance.\nOn an Apple silicon Mac, choose Continue and look for a light circling beside “Continuing your flight”. It keeps moving even if the loading bars pause. The same light appears beside “New journey” when you start a new flight.\nChoose What is new at the bottom of the menu to browse the last three builds. In flight, press Y to see the changes.",
       picture: {
         src: "/0413-continue.webp",
         alt: "Continue shows a Creative flight in Swift on Vesper with 1,200 credits.",
@@ -410,18 +410,18 @@ export default {
     {
       // Runtime/DoorHabits.cs (Linger, CloseBehind), VesselAudio.cs.
       // Expedition.cs (HatchAnswerInPrompt), Instruments.cs (Dangers), BoardingSteps.cs (HatchHint).
-      heading: "Close behind me",
+      heading: "Close door behind me",
       keywords: ["blocked hatch", "stand clear of ramp"],
-      body: "If the hatch won’t open, read the warning at the hatch. The prompt gives the reason once and may also offer a repair. Press F at “Close behind me” to shut the door 1.6 seconds after the last person clears it. Choose “Stay open” to turn that off. In orbit, a clear hatch or ramp closes automatically if a passenger runs low on air. Listen for the hatch as you turn. Closing a bulkhead muffles the hiss of a cabin leak.",
+      body: "If the side door won’t open, the warning tells you why and may offer a repair. To shut it now, press E at “Close side door”. For automatic closing, press F at “Close door behind me”. The door shuts 1.6 seconds after the last person clears it. Choose “Stay open” to turn that off. In orbit, a clear side door or ramp closes automatically if a passenger runs low on air. Listen for the door as you turn. Closing a bulkhead muffles the hiss of a cabin leak.",
       picture: {
         src: "/heron-lock.webp",
-        alt: "Heron’s green inner door stands open beside the closed outer hatch.",
+        alt: "Heron’s green inner door stands open beside the closed outer door.",
       },
     },
     {
       // Runtime/ShipAir.cs (Step, Condition), CabinSystems.cs (Thermostat).
       heading: "A cold cabin",
-      body: "Without power each compartment drifts toward the outside temperature. An open hatch or a hole speeds up heat loss even when the hiss stops. Shut the doors, hold O to check for holes and seal them with foam. Restore power and switch on Ventilation to bring the room back toward 21 °C. Switch on Heater to warm it faster.",
+      body: "Without power each compartment drifts toward the outside temperature. An open door or a hole speeds up heat loss even when the hiss stops. Shut the doors, hold O to check for holes and seal them with foam. Restore power and switch on Ventilation to bring the room back toward 21 °C. Switch on Heater to warm it faster.",
       picture: {
         src: "/cabin.webp",
         alt: "A red suit hangs at the foot of the bunk in Swift’s aft cabin.",

@@ -136,7 +136,7 @@ namespace Heliopause
         // 25: a greenhouse belongs to the lifting frame instead of its home.
         // 26: independently orbiting relays, including the time of loss.
         internal const int Schema=14, CrewShares=18, LargeHomes=19, FirstParked=20, CrewCharge=21,
-            ParkedShips=22, GuestCharge=23, Grips=24, RoofFreight=25, Relays=26, StoredDrills=27, LatestSchema=StoredDrills, Sized=5;
+            ParkedShips=22, GuestCharge=23, Grips=24, RoofFreight=25, Relays=26, StoredDrills=27, Cases=28, LatestSchema=Cases, Sized=5;
         internal const int ParkedLimit=8;
         public string LastDelivery;
         public ShipRecord[] Parked=Array.Empty<ShipRecord>();
@@ -552,20 +552,24 @@ namespace Heliopause
             }
             if(Parked!=null && Array.Exists(Parked,p=>p!=null && (p.ParkedDrill.Attached || p.ParkedDrill.Grams>0)))
                 schema=StoredDrills;
+            static bool Case(ItemStack[] slots) => slots!=null && Array.Exists(slots,s=>s.Item==Inventory.Tool.Fitting);
+            if(Case(Pack) || Case(Stores) || Case(Closet) ||
+                Parked!=null && Array.Exists(Parked,p=>Case(p?.Stores) || Case(p?.Closet))) schema=Cases;
             if(Homes?.Sites==null) return schema;
             var ids=new HashSet<int>();
             foreach(var s in Homes.Sites)
             {
                 if(!ids.Add(s.Id)) return -1;
-                // Ordinary home recovery skips unreadable lockers. A grip must survive intact.
-                if(s.Lockers!=null && Array.Exists(s.Lockers,l=>Grip(l.Slots)))
+                // Ordinary home recovery skips unreadable lockers. Grips and packed fittings must survive intact.
+                if(s.Lockers!=null && Array.Exists(s.Lockers,l=>Grip(l.Slots) || Case(l.Slots)))
                 {
                     if(!Homes.Present || !HomeRecord.Read(s,0,out var home,legacy:true)) return -1;
                     var seen=new HashSet<int>();
                     foreach(var locker in s.Lockers)
                     {
                         if(!seen.Add(locker.Id) || (uint)locker.Id>ushort.MaxValue) return -1;
-                        if(!Grip(locker.Slots)) continue;
+                        if(Case(locker.Slots)) schema=Cases;
+                        else if(!Grip(locker.Slots)) continue;
                         if(!home.Lockers.TryGetValue((ushort)locker.Id,out var store) ||
                             !ItemStore.Valid(locker.Slots,store.Slots.Length)) return -1;
                     }
@@ -574,7 +578,8 @@ namespace Heliopause
                 byte[] bytes;
                 try { bytes=Convert.FromBase64String(s.Works??""); }
                 catch(FormatException) { return -1; }
-                bool solo=HomeRecord.Solo(s,out bool large);
+                bool solo=HomeRecord.Solo(s,out bool large,out bool packed);
+                if(packed) schema=Cases;
                 if(large) schema=Math.Max(schema,LargeHomes);
                 if(!solo && (bytes.Length==0 || bytes[0] is 1 or 4)) continue;
                 if(!Homes.Present || Homes.Stock is <0 or >1000000 || !HomeRecord.Read(s,0,out var site,legacy:true)) return -1;
@@ -1203,8 +1208,9 @@ namespace Heliopause
         }
 
         // By the fittings and by the batteries, so that a record which has lost one of them is noticed.
-        internal static bool Solo(in SiteRecord saved,out bool large)
+        internal static bool Solo(in SiteRecord saved,out bool large,out bool packed)
         {
+            packed=false;
             // Removing earlier fittings can leave a high pad or charger ID in a small home.
             large=(saved.Panels?.Length??0)>4*((512*HomeCode.PanelBytes+2)/3);
             bool solo=false;
@@ -1217,6 +1223,7 @@ namespace Heliopause
                 if(!HomeCode.Read(bytes.AsSpan(i),out var f,legacy:true)) continue;
                 large|=f.Id>128;
                 solo|=f.Solo;
+                packed|=f.Packed;
             }
             return solo;
         }
@@ -1254,7 +1261,7 @@ namespace Heliopause
                 Convert.FromBase64String(saved.Power??"");
                 if(!RobotCode.Read(site,Convert.FromBase64String(saved.Works??""))) return false;
                 if(saved.Chargers?.Length==site.Crews.Count) foreach(var pair in saved.Chargers) pair.Restore(site);
-                if(Solo(saved,out _) && !Batteries(saved,site)) return false;
+                if(Solo(saved,out _,out _) && !Batteries(saved,site)) return false;
             }
             catch(FormatException) { return false; }
             if(saved.Lockers!=null)

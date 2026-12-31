@@ -434,7 +434,8 @@ namespace Heliopause
             }
             Require(true,"something in the game reads every active setting");
             // A shader that lost the line in a merge would leave the setting without effect.
-            Require(Regex.IsMatch(File.ReadAllText(Path.Combine(Application.dataPath,"Heliopause/Shore/Resources/CloudMarch.shader")),@"float pace = lerp\(max\(1,_CloudPace\)[^;]*;\s*o\.cloud = CloudRay\([^;]*,pace,"),
+            string cloudShader=File.ReadAllText(Path.Combine(Application.dataPath,"Heliopause/Shore/Resources/CloudMarch.shader"));
+            Require(Regex.IsMatch(Regex.Replace(cloudShader,@"//[^\r\n]*",""),@"float pace = lerp\(max\(1,_CloudPace\)[^;]*;\s*o\.cloud = CloudRay\([^;]*,pace,"),
                 "the clouds are drawn with the chosen pace");
             // The build leaves out the shader of every effect that no profile uses.
             Require(Resources.Load<VolumeProfile>("GrainShaders") is {} kept && kept.TryGet<FilmGrain>(out var grain) && grain.IsActive() &&

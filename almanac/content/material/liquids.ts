@@ -86,7 +86,7 @@ export default {
       body: "Walk up to the side ladder with the canister in hand. It swings onto your back as you climb, leaving both hands free for the rungs.",
       picture: {
         src: "/doors-canister.webp",
-        alt: "A pilot climbs towards an open hatch with a white oil canister strapped across the pack.",
+        alt: "A pilot climbs towards an open door with a white oil canister strapped across the pack.",
       },
     },
     {

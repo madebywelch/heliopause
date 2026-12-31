@@ -52,7 +52,7 @@ namespace Heliopause
                 var kit=game.Pack;
                 return Inventory.OnFoot(game) && !kit.Open && !kit.Scoped && !game.Feet.Climbing && !game.CraneInHand &&
                     game.Walk is null or { State:Spacewalk.Phase.Aboard } && !game.Cells.Grasp(out _) &&
-                    game.Freight?.CarriedBy(game.FreightPeer)==null && kit.Held is not (Tool.Builder or Tool.Kit or Tool.Mover);
+                    game.Freight?.CarriedBy(game.FreightPeer)==null && kit.Held is not (Tool.Builder or Tool.Kit or Tool.Fitting or Tool.Mover);
             }
         }
 

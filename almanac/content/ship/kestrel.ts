@@ -34,17 +34,18 @@ export default {
     {
       // Runtime/BoardingLadder.cs and Tools/Blender/Kestrel/Game/hullwork.py.
       heading: "Use the side ladder",
-      body: "Press F to stand. Press E at the side hatch. The outer panel slides forward and the ladder drops below the sill. Leave room beside the hull. A glancing blow can dent the open door. Dents and foam patches travel with the panel. Walk over the sill to climb down. Face the ladder and walk forward with a case. It swings onto your back as you climb.",
+      keywords: ["side hatch"],
+      body: "Press F to stand. Press E at the side door. The outer panel slides forward and the ladder drops below the sill. Leave room beside the hull. A glancing blow can dent the open door. Dents and foam patches travel with the panel. Walk over the sill to climb down. Face the ladder and walk forward with a case. It swings onto your back as you climb.",
       picture: {
         src: "/kestrel-ladder.webp",
-        alt: "Kestrel’s green-striped door has slid forward. A narrow ladder reaches the grass below the hatch.",
+        alt: "Kestrel’s green-striped door has slid forward. A narrow ladder reaches the grass below the door.",
       },
     },
     {
       // Runtime/FoamFiller.cs (Aim, UseHolder, Tick), ShipType.cs (Foam).
       heading: "Grab the foam gun",
       keywords: ["foam holder", "foam socket", "hull breach", "air leak"],
-      body: "Come in by the side hatch and look at the wall straight ahead. Tap E or Square to take it and hang it back the same way. It refills in the holder while the ship’s supply lasts.",
+      body: "Come in by the side door and look at the wall straight ahead. Tap E or Square to take it and hang it back the same way. It refills in the holder while the ship’s supply lasts.",
       picture: {
         src: "/0384-gun-kestrel.webp",
         alt: "The foam gun hangs over a thin orange rail on Kestrel’s white wall, left of the lockers.",
@@ -55,7 +56,7 @@ export default {
       body: "As you come back aboard, look left for the rack. Set cases down gently so their feet grip the deck. While parked, Kestrel leans towards the heavier side.",
       picture: {
         src: "/kestrel-salon.webp",
-        alt: "The aisle beside Kestrel’s lounge leads back toward the hatch.",
+        alt: "The aisle beside Kestrel’s lounge leads back toward the door.",
       },
     },
   ],
@@ -63,6 +64,6 @@ export default {
     src: "/cutter.svg",
     alt: "From the helm, walk aft past the lounge to the side ladder.",
     caption:
-      "The side hatch serves both people and freight. Leave a path from the ladder to the helm.",
+      "The side door serves both people and freight. Leave a path from the ladder to the helm.",
   },
 };

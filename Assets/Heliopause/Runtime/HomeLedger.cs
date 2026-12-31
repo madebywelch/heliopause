@@ -12,7 +12,7 @@ namespace Heliopause
         BayUneven, BayWater, BayBlocked, BayUnsupported, Carbon, Alloy, FittingsFull, YardFull, ShipOrdered, ShipSupply, ShipBerth, BedRoom, BedPit, SolarRamp, Paving, Load, BuilderUnavailable,
         PadOverlap, PadCharger, PadEquipment, PadDeck, PadHome, PadBlocked
     }
-    internal enum HomeAction : byte { Place, Remove, Move, Bundle, SetState, Name, Haul, Fold, Cable, Repair, Set, Lift, Lay, Strip, Section, Frame, Expand, Print, ShipOrder, Oil, PackArray, DeployArray, TakeBread } // Lay is never asked for.
+    internal enum HomeAction : byte { Place, Remove, Move, Bundle, SetState, Name, Haul, Fold, Cable, Repair, Set, Lift, Lay, Strip, Section, Frame, Expand, Print, ShipOrder, Oil, PackArray, DeployArray, TakeBread, Unpack, Repack } // Lay is never asked for.
     internal enum CableAsk : byte { Take, Connect, Stow, Lever }
     internal enum CableEnd : byte { None, Stretched, Left }
 
@@ -665,6 +665,12 @@ namespace Heliopause
             HomeCost? bars=!Creative && pack!=null?had:null;
             var no=edit.Action switch
             {
+                HomeAction.Unpack when edit.Site!=0 && edit.Fitting==0 && edit.Revision==site.Revision &&
+                    pack!=null && edit.State<Inventory.BeltSize && pack.Takes(edit.State,Inventory.Tool.Fitting) &&
+                    pack.Slots[edit.State].Valid && pack.Slots[edit.State].Item==Inventory.Tool.Fitting && pack.Slots[edit.State].Fitting==edit.Kind=>
+                    Fit(site,edit,world,ref change,ref left,ref bars),
+                HomeAction.Repack when edit.Revision==site.Revision && pack!=null=>
+                    Unfit(site,edit,world,ref change,ref bars,pack),
                 HomeAction.DeployArray when edit.Kind==HomeKind.SolarArray && edit.Revision==site.Revision=>
                     Fit(site,edit,world,ref change,ref left,ref bars),
                 HomeAction.PackArray when edit.Found==HomeKind.SolarArray && edit.Revision==site.Revision=>
@@ -690,6 +696,11 @@ namespace Heliopause
                 _=>HomeRefusal.Changed
             };
             if(no!=HomeRefusal.None) return no;
+            if(edit.Action==HomeAction.Unpack)
+            {
+                pack.Slots[edit.State]=default;
+                pack.Revision++;
+            }
             for(int kg=left;kg<carried;kg+=Items.KitKg) pack.Take(Inventory.Tool.Kit);
             if(bars is HomeCost now)
             {
@@ -698,7 +709,7 @@ namespace Heliopause
             }
             site.Revision++;
             if(edit.Site==0) Open(site,edit.Peer);
-            if(edit.Action is HomeAction.PackArray or HomeAction.DeployArray or HomeAction.Place or HomeAction.Strip or HomeAction.Section or HomeAction.Remove or HomeAction.Move or HomeAction.Bundle or HomeAction.Fold or HomeAction.Set)
+            if(edit.Action is HomeAction.Unpack or HomeAction.Repack or HomeAction.PackArray or HomeAction.DeployArray or HomeAction.Place or HomeAction.Strip or HomeAction.Section or HomeAction.Remove or HomeAction.Move or HomeAction.Bundle or HomeAction.Fold or HomeAction.Set)
             {
                 Settle(site);
                 CheckWorkshop(site);
@@ -1342,7 +1353,13 @@ namespace Heliopause
                 spot.State=HomeShape.Socket(0,socket);
             }
             if(no!=HomeRefusal.None) return no;
-            if(edit.Action==HomeAction.DeployArray)
+            if(edit.Action==HomeAction.Unpack)
+            {
+                spot.State=HomeFitting.FromCase;
+                change.Action=HomeAction.Place;
+                change.State=spot.State;
+            }
+            else if(edit.Action==HomeAction.DeployArray)
             {
                 // All placement checks have passed. Never fall back to buying parts.
                 if(!world.TransferArray(edit.Peer,site,spot,false)) return HomeRefusal.SolarRamp;
@@ -1442,7 +1459,7 @@ namespace Heliopause
             return HomeRefusal.None;
         }
 
-        HomeRefusal Unfit(HomeSite site,in HomeEdit edit,IHomeWorld world,ref HomeChange change,ref HomeCost? bars)
+        HomeRefusal Unfit(HomeSite site,in HomeEdit edit,IHomeWorld world,ref HomeChange change,ref HomeCost? bars,ItemStore pack=null)
         {
             if(!site.Fittings.TryGetValue(edit.Fitting,out var fitting) || fitting.Kind!=edit.Found) return HomeRefusal.Changed;
             if(!world.Reaches(edit.Peer,site,fitting.Position)) return HomeRefusal.Reach;
@@ -1457,6 +1474,14 @@ namespace Heliopause
             if(fitting.Kind==HomeKind.SandBed && KeeperSupply.Skins(fitting)>0 || fitting.OilGrams!=0 || site.Lockers.TryGetValue(edit.Fitting,out var locker) && !locker.Empty) return HomeRefusal.LockerFull;
             if(Celled(site,fitting,world)) return HomeRefusal.Cell;
             if(fitting.Kind==HomeKind.PowerPost && !site.Cable.Free) return HomeRefusal.Plugged;
+            if(fitting.Packed!=(edit.Action==HomeAction.Repack)) return HomeRefusal.Changed;
+            if(fitting.Packed)
+            {
+                if(edit.State>=pack.Slots.Length || !pack.Slots[edit.State].Empty || !pack.Takes(edit.State,Inventory.Tool.Fitting)) return HomeRefusal.Pack;
+                pack.Slots[edit.State]=ItemStack.Case(fitting.Kind);
+                pack.Revision++;
+                change.Action=HomeAction.Remove;
+            }
             if(edit.Action==HomeAction.PackArray)
             {
                 if(!fitting.Folded) return HomeRefusal.Changed;
@@ -1488,6 +1513,7 @@ namespace Heliopause
                 Unload(site,world);
             }
             change.Kind=fitting.Kind;
+            if(fitting.Packed) return HomeRefusal.None;
             var cost=HomeCost.Of(fitting)+paid;
             if(bars.HasValue) bars=bars.Value+cost;
             // Pad plates are blocks and come back as blocks.

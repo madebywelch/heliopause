@@ -38,8 +38,8 @@ export default {
     {
       // Runtime/OpenHold.cs (HoldCaution, Strain), Avionics.cs.
       heading: "Before cargo goes overboard",
-      keywords: ["door strain", "flooding", "cargo lost", "seal lost"],
-      body: "If the panel says HATCH BENDS or STERN BENDS, slow down and close the door before you reach the speed shown. BENT / SEAL LOST means the door needs patching even when shut. Underwater, HULL OPEN warns that water can enter. Before warp, shut the hatch and ramp or secure everything in the open room. CARGO LOST means it’s already gone.",
+      keywords: ["hatch bends", "door strain", "flooding", "cargo lost", "seal lost"],
+      body: "If the panel says DOOR BENDS or STERN BENDS, slow down and close the door before you reach the speed shown. BENT / SEAL LOST means the door needs patching even when shut. Underwater, HULL OPEN warns that water can enter. Before warp, shut the door and ramp or secure everything in the open room. CARGO LOST means it’s already gone.",
       picture: { src: "/dray-deck.webp", alt: "Vehicles parked inside Dray’s hold." },
     },
     {
@@ -72,7 +72,7 @@ export default {
       body: "On Dray, Turnstone, Heron or Kestrel, face the side ladder and walk forward with a case, fuel cell, oil canister or building crate. Listen for the straps tightening as the load swings onto your back and easing as you step off. Every kilogram slows the climb, including what’s in your pack. Reload mid-climb and you return to the same rung with the load still strapped on. This works on your captain’s ladder too. Clear the bottom rung and you take it back in hand at your hip.",
       picture: {
         src: "/ladder-load.webp",
-        alt: "A pilot grips the ladder below an open hatch with a rectangular load strapped to the pack.",
+        alt: "A pilot grips the ladder below an open door with a rectangular load strapped to the pack.",
       },
     },
     {
@@ -123,10 +123,10 @@ export default {
     },
     {
       heading: "Load Swift",
-      body: "With a case in hand, follow SLINGS to the loading side of the hull and press E. Use the hatch plate outside to load or unload Swift’s slings. If the helm reads INSUFFICIENT LIFT, the ship is too heavy to hover. Check the mass on the Ship page and unload before takeoff.",
+      body: "With a case in hand, follow SLINGS to the loading side of the hull and press E. Use the plate outside the side door to load or unload Swift’s slings. If the helm reads INSUFFICIENT LIFT, the ship is too heavy to hover. Check the mass on the Ship page and unload before takeoff.",
       picture: {
         src: "/swift.webp",
-        alt: "Swift parked with the side hatch accessible for loading.",
+        alt: "Swift parked with the side door accessible for loading.",
       },
     },
   ],

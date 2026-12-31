@@ -154,6 +154,7 @@ namespace Heliopause
             game.Equip(false); // The steel and glass of a free flight. No view comes through its start.
             if(only=="home-greenhouse") { yield return Glasshouse(); yield break; }
             if(only.StartsWith("home-electric")) { yield return ElectricFurnace(); yield break; }
+            if(only=="home-cases") { yield return PackedFittings(); yield break; }
             if(only=="home-oil") { yield return OilTank(); yield break; }
             if(only=="home-roof-switch") { yield return RoofSwitch(); yield break; }
             if(only.StartsWith("home-habitat")) { yield return Habitats(); yield break; }
@@ -674,6 +675,63 @@ namespace Heliopause
             Require(Read(site,0).Exposed && Read(site,0).Celsius<19 && !Read(site,1).Exposed,"cold air through the outside door");
             yield return View("home-thermometer",site,new Vector3(.75f,1.7f,-.96f),at,42,false);
             game.enabled=true;
+            Clear();
+        }
+
+        static IEnumerator PackedFittings()
+        {
+            Clear();
+            BinarySystem.Reset(0);
+            Ledger.Provision(0,50000);
+            place(new Vector3(18,0,4),0);
+            HomeSite site=null;
+            Room(ref site,Find(3,3,2.2f),0,2,0,1,new Dictionary<ushort,HomeKind> { [K(0,0,0,2)]=HomeKind.Door, [K(0,1,0,1)]=HomeKind.Window });
+            Fit(site,HomeKind.Lamp,new Vector3(1.5f,2.75f,1.5f),0,HomeMount.Ceiling);
+            Fit(site,HomeKind.Lamp,new Vector3(4.5f,2.75f,1.5f),0,HomeMount.Ceiling);
+            Fit(site,HomeKind.Battery,new Vector3(6.6f,0,-1.1f),0,HomeMount.Floor);
+            Fill(site,9);
+            yield return Settle(120);
+            Stand(World(site,new Vector3(2.75f,.05f,.25f)));
+            var pack=game.Pack.Store;
+            pack.Slots[0]=ItemStack.Case(HomeKind.Furnace);
+            pack.Slots[1]=ItemStack.Case(HomeKind.Locker);
+            pack.Revision++;
+            game.GetComponent<Instruments>().enabled=true;
+            game.Settings.hud=true;
+            typeof(Instruments).GetProperty("ShowFps").SetValue(game.GetComponent<Instruments>(),false);
+            yield return Settle(30);
+            yield return Aim(World(site,new Vector3(3.5f,0,3.5f)));
+            yield return Tap(Key.Digit1);
+            yield return Settle(35);
+            Require(game.Build.Ready && game.Build.Kind==HomeKind.Furnace,"furnace fits "+game.Build.Note);
+            keepsake("home-case-1-ready");
+            yield return Click();
+            yield return Settle(60);
+            var oven=site.Fittings.Values.Single(f=>f.Kind==HomeKind.Furnace);
+            Require(pack.Slots[0].Empty && oven.Packed,"one case became a furnace");
+            var snapshot=new JourneyRecord { Version=JourneyRecord.Schema, Homes=HomeRecord.Capture(Ledger,0) };
+            game.Pack.Capture(snapshot);
+            snapshot.Version=snapshot.SchemaForOrders();
+            var copy=JsonUtility.FromJson<JourneyRecord>(JsonUtility.ToJson(snapshot));
+            var restored=new HomeLedger();
+            HomeRecord.Restore(copy.Homes,restored,0,Free);
+            Require(copy.Version==JourneyRecord.Cases && Inventory.ValidPack(copy) && copy.Pack[1].Fitting==HomeKind.Locker &&
+                restored.Find(site.Id).Fittings[oven.Id].Packed,"reload with a packed locker and a standing furnace");
+            yield return Tap(Key.Digit2);
+            yield return Aim(World(site,oven.Position+Vector3.left*.75f));
+            yield return Settle(35);
+            Require(game.Build.Aimed && game.Build.Why==HomeRefusal.Room,"locker overlaps furnace "+game.Build.Note);
+            keepsake("home-case-2-blocked");
+            yield return Click();
+            Require(pack.Slots[1].Fitting==HomeKind.Locker && !site.Has(HomeKind.Locker),"refusal keeps locker");
+            yield return Aim(World(site,new Vector3(2,0,3.5f)));
+            yield return Settle(30);
+            Require(game.Build.Ready,"locker fits "+game.Build.Note);
+            yield return Click();
+            yield return Aim(World(site,new Vector3(2.75f,.94f,3.5f)));
+            yield return Settle(210);
+            Require(site.Has(HomeKind.Locker) && pack.Slots[1].Empty,"locker stands");
+            keepsake("home-case-3-placed");
             Clear();
         }
 

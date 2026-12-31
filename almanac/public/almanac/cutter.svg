@@ -3,4 +3,4 @@
 <path d="M110 32V60M110 89V118M242 32V60M242 89V118M142 47H212V56H142Z"/>
 <path stroke="#ffc47d" d="M290 86H59V134m-6-8 6 8 6-8M27 118H92M27 125H45M73 125H92"/>
 <g font-family="sans-serif" font-size="18" fill="#f5f3eb" text-anchor="middle" stroke="none">
-<text x="59" y="76">Hatch</text><text x="175" y="76">Lounge</text><text x="288" y="76">Helm</text><text x="59" y="155" fill="#ffc47d">Ladder</text></g></svg>
+<text x="59" y="76">Door</text><text x="175" y="76">Lounge</text><text x="288" y="76">Helm</text><text x="59" y="155" fill="#ffc47d">Ladder</text></g></svg>

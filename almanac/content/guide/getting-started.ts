@@ -7,7 +7,7 @@ import { photos } from "../../lib/home";
 export default {
   name: "Getting started",
   since: "0399",
-  changed: "0437",
+  changed: "0450",
   keywords: ["first hour", "beginner", "new player", "walkthrough"],
   summary: "Your first hour on Vesper starts aboard Swift.",
   action: "Follow the red stones, build a shelter and fly for the last ingredient in steel.",
@@ -17,7 +17,16 @@ export default {
     ["Furnace", "110", "blocks"],
     ["Power post", "60", "blocks"],
   ],
-  related: ["first-flight", "multi-tool", "shelter", "furnace", "ores", "home", "liquids"],
+  related: [
+    "first-flight",
+    "multi-tool",
+    "shelter",
+    "furnace",
+    "ores",
+    "home",
+    "liquids",
+    "oil-tank",
+  ],
   // docs/download.html, HomeField.cs (rising walls), HomeWheel.cs.
   sections: [
     {
@@ -28,15 +37,16 @@ export default {
         src: "/0413-menu.webp",
         alt: "New journey is highlighted above Creative in the menu beside Kestrel on the dunes.",
       },
-      body: "On a Windows 10 or 11 PC, download Heliopause. Open HeliopauseSetup.exe in Downloads. Check the download size above Install, then choose Install. If Windows blocks the unsigned installer, leave protection on and use the Discord link on the download page.\nChoose Play, then New journey. On Windows your ship stays in view while the game loads. “Preparing shaders” gets the graphics ready for your first flight with Vulkan. On Mac, New journey now skips the long pause just before you see the hatch.\nThe game saves as you go. Next time, check your ship and location beside Continue.\nYou wake inside Swift. Press F5 or choose More > Quests on a controller. Follow First iron on your visor from the bunk to the ore.",
+      body: "On a Windows 10 or 11 PC, download Heliopause. Open HeliopauseSetup.exe in Downloads. Check the download size above Install, then choose Install. If Windows blocks the unsigned installer, leave protection on and use the Discord link on the download page.\nChoose Play, then New journey. On Windows your ship stays in view while the game loads. “Preparing shaders” gets the graphics ready for your first flight with Vulkan. On Mac, New journey now skips the long pause just before you see the door.\nThe game saves as you go. Next time, check your ship and location beside Continue.\nYou wake inside Swift. Press F5 or choose More > Quests on a controller. Follow First iron on your visor from the bunk to the ore.",
     },
     {
       heading: "Step outside Swift",
+      keywords: ["side hatch"],
       picture: {
         src: "/start-suit.webp",
         alt: "A pilot stands in the grass outside Swift with the visor open.",
       },
-      body: "Move the mouse or right stick to look around. Use WASD or the left stick to get up and walk to the side hatch.\nFace the hatch and press E or Square. When the steps unfold, walk down into the grass. Look for a trail of rusty red stones.",
+      body: "Move the mouse or right stick to look around. Use WASD or the left stick to get up and walk to the side door.\nFace the door and press E or Square. When the steps unfold, walk down into the grass. Look for a trail of rusty red stones.",
     },
     {
       // QuestText.cs (Mine), SettingsTable.cs (Closer look), JourneyQuests.cs and PilotAttributes.cs (PilotProgress.Earn).
@@ -102,6 +112,16 @@ export default {
         alt: "The multi-tool reads Copper ore at 2.5 m beside two rocks on sandy ground.",
       },
       body: "When the visor switches to Copper ore, fly to the next deposit and dig again. The quest skips rocks in your pack or in the furnace back home, even while they melt.\nBack home, melt quartz and copper separately. Take glass and wire from Bars out. With those and the steel bar, print the Hand lamp aboard Swift and choose Take to finish the quest.",
+    },
+    {
+      // Runtime/QuestText.cs (OilStep), HomeShape.cs (HomeCost.Of), FreightEconomy.cs,
+      // Items.cs (KitKg), CourierManifest.cs (Reach), HomeWheel.cs and HomeLedger.cs (Oil).
+      heading: "Oil at home",
+      picture: {
+        src: "/oil-tank.webp",
+        alt: "A pilot pours oil from a white canister into the red inlet on top of the tank.",
+      },
+      body: "After the Hand lamp, open Quests and pin “Oil at home” if you want to store oil. Reuse your canister or print one aboard Swift for three steel bars. At the black seep near your first landing spot, aim the canister at the wet centre and hold left click or R2 until the gauge rises.\nThe tank costs 15 blocks and three steel bars. If you’re short on blocks, land on dry ground within 150 m of SITE. At the helm, open Map > Ship > Review purchase and confirm 300 blocks for 360 cr.\nBack home, choose Yard > Oil tank in the Builder. Place it on a clear patch of floor. Aim the canister at the red inlet and press E or Square to pour. Even a splash completes the quest.",
     },
   ],
 };

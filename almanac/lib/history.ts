@@ -20,7 +20,7 @@ const subjects: Record<string, RegExp> = {
   places:
     /\b(?:Ore markers and distances|Shorter hints in settings|Maps show|Map spots|Marked places|map centres the system|map pointer|Ground map labels|closes the map|Warp to closer marks|polar landing marks|Click a globe|map opens around you|Warp around a world|star map shows each satellite|track satellites|same satellites|last satellite pass|satellite home|satellite silence)\b/i,
   "getting-started":
-    /\b(?:A light to carry|First steel remembers|Power the furnace counts|First iron shows|The furnace quest|New journeys skip the long pause|The quest list now names the oil canister|Open Attributes in Quests|First iron and First steel|beside Continue|Quests guides|Placement prompts|Quests guide building|Open Quests|Loading animals uses less temporary memory|main menu|launcher shows the download|On Windows, see|Windows now prepares|download page explains|shelter door|Builder ring)\b/i,
+    /\b(?:Oil at home|A light to carry|First steel remembers|Power the furnace counts|First iron shows|The furnace quest|New journeys skip the long pause|The quest list now names the oil canister|Open Attributes in Quests|First iron and First steel|beside Continue|Quests guides|Placement prompts|Quests guide building|Open Quests|Loading animals uses less temporary memory|main menu|launcher shows the download|On Windows, see|Windows now prepares|download page explains|shelter door|Builder ring)\b/i,
   creative:
     /\b(?:another ship with F4|Place and undo a whole Galekite colony|place Vesper wildlife|Placed ships)\b/i,
   stitchcase: /\bTiny animals cast soft shadows\b/i,
@@ -54,7 +54,7 @@ const subjects: Record<string, RegExp> = {
   pad: /\b(?:robots can finish home frames|Vesper rocks now block building|Dray berth|tilted pad plates|(?:join|return) a greenhouse|Dray outlines stand on sloped pads|greenhouse on a finished pad)\b/i,
   room: /\b(?:Door and Swift roof|Wall heaters glow|home doors (?:stay open|respect Close behind me)|suit closets)\b/i,
   "air-unit": /\bhomes lose air\b/i,
-  "oil-tank": /\b(?:draw oil from a home tank|oil canister and the foam refill)\b/i,
+  "oil-tank": /\b(?:Oil at home|draw oil from a home tank|oil canister and the foam refill)\b/i,
   liquids: /\b(?:Ore ready to scan|oil|brine|Seep bubbles|The pump knocks)\b/i,
   ores: /\b(?:mining beam|belt folds away|hull plate|ore|banded iron|load of iron|reusable straps|print a satellite)\b/i,
   // A bare "builder" can also mean the hand tool or Heron's ship role.

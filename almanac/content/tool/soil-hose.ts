@@ -120,18 +120,18 @@ export default {
     },
     {
       // Runtime/DoorEarth.cs (Ajar, Spill, Bank). Swift in both views.
-      heading: "Open a buried hatch",
-      keywords: ["dirt on ceiling", "upside down", "ship overturned"],
-      body: "Press E at the side hatch. Loose earth starts falling only when the hatch slides fully clear. In an upright Swift it lands on the dark floor. If she’s upside down, it piles up on the pale ceiling.",
+      heading: "Open a buried door",
+      keywords: ["buried hatch", "dirt on ceiling", "upside down", "ship overturned"],
+      body: "Press E at the side door. Loose earth starts falling only when the door slides fully clear. In an upright Swift it lands on the dark floor. If she’s upside down, it piles up on the pale ceiling.",
       picture: {
         src: "/0377-hatch.webp",
-        alt: "Soil blocks Swift’s open hatch in both views. The orange handrail is on the right when upright and on the left when upside down.",
+        alt: "Soil blocks Swift’s open door in both views. The orange handrail is on the right when upright and on the left when upside down.",
       },
     },
     {
       heading: "Free a buried ship",
       keywords: ["stuck underground", "dig out"],
-      body: "If the frame is broken, brace it at the hatch with F first. At the helm, press I if the engine is off and hold Space to pull free. To dig out on foot, stand at the open hatch and hold the left button on the earth blocking it. Once there’s room to stand outside, walk through. To cut a ramp out, release the button, press R for Level and walk toward the wall before you hold the left button again. Soil and rock hold a roof. In Ochre’s deep dry sand the roof falls in, leaving an open trench. A parked ship does sink when you take the ground from under it.",
+      body: "If the frame is broken, brace it at the door with F first. At the helm, press I if the engine is off and hold Space to pull free. To dig out on foot, stand at the open door and hold the left button on the earth blocking it. Once there’s room to stand outside, walk through. To cut a ramp out, release the button, press R for Level and walk toward the wall before you hold the left button again. Soil and rock hold a roof. In Ochre’s deep dry sand the roof falls in, leaving an open trench. A parked ship does sink when you take the ground from under it.",
       picture: {
         src: "/dig-tunnel.webp",
         alt: "The dark mouth of a shaft opens in the ground in front of the soil hose.",

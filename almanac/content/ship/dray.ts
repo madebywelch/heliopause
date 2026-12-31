@@ -59,7 +59,7 @@ export default {
       // Runtime/HomeBoard.cs, HomeShipOrder.cs (Feed, Aft, Carrier), HomeYard.cs (Run).
       heading: "Wire the hull by hand",
       keywords: ["port hatch", "aft socket", "aft orange ring"],
-      body: "Face the nose and go to the left side. Free your hands and press E at the loose plug by the port hatch. Walk about 7 m toward the stern along the same side. Aim at the aft socket and press E. If you stray more than 10 m from the hatch or resume before connecting, pick up the plug at the hatch again.",
+      body: "Face the nose and go to the left side. Free your hands and press E at the loose plug by the port side door. Walk about 7 m toward the stern along the same side. Aim at the aft socket and press E. If you stray more than 10 m from the door or resume before connecting, pick up the plug at the door again.",
       picture: {
         src: "/0290-home-dray-wire.webp",
         alt: "A black cable runs from the open socket cover along the orange rail below Dray’s hull panels.",
@@ -68,7 +68,7 @@ export default {
     {
       // Runtime/HomeShipOrder.cs (Stations, Next), HomeBoard.cs (AimMount), ShipDelivery.cs and Expedition.cs.
       heading: "Fit the engines and helm",
-      body: "After wiring, look under the aft orange ring on the port side. With free hands, aim at the mount and press E to fit the engines. Repeat on the starboard side. Climb the port steps into the cab and press E at the helm mount. At “Dray complete”, get everyone off the ship. Wait for “Dray ready”, then press E at the port door to board. Connect the ship cable for power.",
+      body: "After wiring, look under the aft orange ring on the port side. With free hands, aim at the mount and press E to fit the engines. Repeat on the starboard side. Climb the port steps into the cab and press E at the helm mount. At “Dray complete”, get everyone off the ship. Wait for “Dray ready”, then press E at the port side door to board. Connect the ship cable for power.",
       picture: {
         src: "/dray-skin.webp",
         alt: "The empty orange engine rings sit behind the dark side panels of a partly built Dray.",
@@ -98,18 +98,19 @@ export default {
     },
     // Runtime/OpenDoor.cs, DrayBoarding.cs, BoardingLadder.cs and Rungs.cs.
     {
-      heading: "Board by the side hatch",
-      body: "Press E at the side hatch. The handrails slide out first, then the ladder drops if there’s room below the sill. Face the rungs and walk forward to climb. A case swings onto your back and returns to your hands when you stand. Close the hatch to tuck the ladder and rails back into the hull. In water you can also swim aboard at the stern with the side ladder down.",
+      heading: "Board by the side door",
+      keywords: ["side hatch"],
+      body: "Press E at the side door. The handrails slide out first, then the ladder drops if there’s room below the sill. Face the rungs and walk forward to climb. A case swings onto your back and returns to your hands when you stand. Close the door to tuck the ladder and rails back into the hull. In water you can also swim aboard at the stern with the side ladder down.",
       picture: {
         src: "/dray-ladder.webp",
-        alt: "A narrow ladder reaches down from Dray’s open side hatch beside a landing leg.",
+        alt: "A narrow ladder reaches down from Dray’s open side door beside a landing leg.",
       },
     },
     {
       // Runtime/FoamFiller.cs (Aim, UseHolder, Tick), ShipType.cs (Foam).
       heading: "Grab the foam gun",
       keywords: ["foam holder", "foam socket", "hull breach", "air leak"],
-      body: "Just inside the side hatch, look on the same wall beside the suits. The gun hangs above the foam socket. Tap E or Square to take it and hang it back the same way. It refills in the holder while the ship’s supply lasts.",
+      body: "Just inside the side door, look on the same wall beside the suits. The gun hangs above the foam socket. Tap E or Square to take it and hang it back the same way. It refills in the holder while the ship’s supply lasts.",
       picture: {
         src: "/0384-gun-dray.webp",
         alt: "The white foam gun hangs above the blue foam tube, between a hanging suit and a red and silver pipe.",

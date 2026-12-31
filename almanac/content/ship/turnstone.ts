@@ -63,7 +63,8 @@ export default {
     // Runtime/OpenDoor.cs, DrayBoarding.cs, BoardingLadder.cs and Rungs.cs.
     {
       heading: "Find the boarding ladder",
-      body: "Press E to open the side hatch. Look directly below the doorway for the ladder that drops to the ground. Face it and walk forward to climb. Walk out over the sill to climb down. Your load moves to your back for the climb and swings back into your hands when you stand. When the hatch shuts, this ladder folds away. The higher ladder beside the door stays in place.",
+      keywords: ["side hatch"],
+      body: "Press E to open the side door. Look directly below the doorway for the ladder that drops to the ground. Face it and walk forward to climb. Walk out over the sill to climb down. Your load moves to your back for the climb and swings back into your hands when you stand. When the door shuts, this ladder folds away. The higher ladder beside the door stays in place.",
       picture: {
         src: "/turnstone-ladder.webp",
         alt: "Turnstone’s boarding ladder hangs below the open door. A second ladder runs up the teal hull to the left.",
