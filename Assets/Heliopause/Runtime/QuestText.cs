@@ -49,7 +49,7 @@ namespace Heliopause
         {
             site??=Pack.LockerSite??Home.Carried??Home.NearestOwn(120);
             // Out at the seam, price the post and count ore at the workshop we left.
-            bool away=site==null && (quest==(int)Quest.Power || quest==(int)Quest.Steel);
+            bool away=site==null && (quest==(int)Quest.Power || quest==(int)Quest.Steel || quest==(int)Quest.Lamp);
             if(away) site=Workshop(OceanWorld.World);
             bool Has(HomeKind part) => site?.Has(part)==true;
             bool room=site?.Standing==true;
@@ -266,14 +266,36 @@ namespace Heliopause
                     QuestStep LightStep()
                     {
                         if(need.Kg==0) return Printer(Tool.Lamp);
+                        bool InFurnace(Matter rock) => InTray(Stuff.Item(rock))>0 || oven?.State.Recipe==Smelt.Row(rock);
+                        bool Missing(Matter rock) => Count(Stuff.Item(rock))==0 && !InFurnace(rock);
+                        QuestStep Gather(Matter rock)
+                        {
+                            string name=Ore.Of(rock).Name;
+                            if(Seat==Station.Helm)
+                            {
+                                var sweep=avionics.Minerals;
+                                if(avionics.OreMode && sweep.Active && sweep.Origin.World==OceanWorld.World)
+                                    for(int i=0;i<sweep.Count;i++)
+                                        if(sweep[i].Name==name) return $"Land by {name}. Scan and dig.";
+                                return $"Find {name}. "+FlightStep();
+                            }
+                            return Pack.ScannerEquipped && Pack.Scanner.Name==name?Mine(rock):$"Find {name} with Ore.";
+                        }
+
+                        // Finish the mining trip before sending the pilot back for either melt.
+                        bool glass=need.Glass>InTray(Tool.Glass);
+                        bool wire=need.Wire>InTray(Tool.Wire);
+                        if(need.Steel==0)
+                        {
+                            if(glass && Missing(Matter.Quartz)) return Gather(Matter.Quartz);
+                            if(wire && Missing(Matter.Copper)) return Gather(Matter.Copper);
+                        }
                         if(need.Steel>0 && InTray(Tool.Steel)>0 || need.Glass>0 && InTray(Tool.Glass)>0 || need.Wire>0 && InTray(Tool.Wire)>0)
                             return Oven("Take the bars from Bars out.");
                         if(need.Steel>0) return Heat();
-                        var ore=need.Glass>0?Matter.Quartz:Matter.Copper;
-                        var item=Stuff.Item(ore);
-                        if(InTray(item)>0 || oven?.State.Recipe==Smelt.Row(ore)) return powered?Oven("Watch Bars out."):Heat();
-                        if(Count(item)>0) return Oven($"Load {Ore.Of(ore).Name} into the furnace.",item);
-                        return Seat==Station.Helm?FlightStep():$"Find {Ore.Of(ore).Name} with Ore.";
+                        var ore=glass?Matter.Quartz:Matter.Copper;
+                        if(InFurnace(ore)) return powered?Oven("Watch Bars out."):Heat();
+                        return Oven($"Load {Ore.Of(ore).Name} into the furnace.",Stuff.Item(ore));
                     }
                     string Melt(Matter ore)
                     {

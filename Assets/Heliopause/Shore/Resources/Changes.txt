@@ -1,3 +1,6 @@
+0437
+- A light to carry guides you to both rocks before the furnace
+
 0436
 - Repairs that you will not notice
 
