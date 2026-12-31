@@ -5,10 +5,10 @@ export default {
   name: "Landing pad",
   keywords: ["landing platform", "parking"],
   since: "0111",
-  changed: "0313",
+  changed: "0355",
   hero: photos.pad,
   summary: "A landing pad gives ships and vehicles a smooth steel surface.",
-  action: "Place a robot first, then choose Robots 1 and drag a square near its charger.",
+  action: "Place a robot first, then choose Pad under Yard 1 and drag a square near its charger.",
   facts: [
     ["Standard pad", "6 × 6", "m"],
     ["Per plate", "1", "crate"],
@@ -45,7 +45,7 @@ export default {
       // Runtime/HomeWheel.cs, HomeLedger.cs (TestFit, Remove), RobotCrew.cs (Shipyard), HomeBoard.cs.
       heading: "Order a greenhouse",
       keywords: ["Habitat", "Greenhouse frame", "Place a builder at this home"],
-      body: "Reserve half a finished pad, clear of any Dray berth. With the Builder, hold Q, turn to Habitat and press 6. Release Q and click the paving. The greenhouse locks the plates beneath it in place. Keep the doorway clear for a charged robot to weld the frame. Once the windows appear, stow the Builder and press E at the door to open or close it. In solo play, Heron can lift the greenhouse and either join it to your home or return it to the same spot.",
+      body: "Reserve half a finished pad, clear of any Dray berth. With the Builder, hold Q, turn to Habitat and press 4. Release Q and click the paving. The greenhouse locks the plates beneath it in place. Keep the doorway clear for a charged robot to weld the frame. Once the windows appear, stow the Builder and press E at the door to open or close it. In solo play, Heron can lift the greenhouse and either join it to your home or return it to the same spot.",
       picture: {
         src: "/home-greenhouse.webp",
         alt: "A greenhouse occupies the left half of a steel pad. Its open door faces the short end, with two large windows along the side.",

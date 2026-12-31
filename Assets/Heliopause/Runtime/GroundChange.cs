@@ -68,6 +68,9 @@ namespace Heliopause
         }
 
         readonly bool sand;
+        // A dig used to leave the material byte empty. Air still cuts
+        // everything. Soil protects veins. An ore takes only that mineral.
+        internal Matter Filter => Kind==GroundKind.Dig ? Added : Matter.Air;
         internal bool Slides => sand || Fine && Kind==GroundKind.Dig && Form==GroundForm.Round && Girth>Low;
         public float Radius => (Girth&Low)*.01f;
         public float Crest => (Girth>>11)*.1f;
@@ -108,8 +111,8 @@ namespace Heliopause
         }
 
         // A stroke of the terrain tool.
-        internal GroundChange(GroundKind kind,GroundForm form,double3 at,float3 run,float radius,float crest,uint time,int? world=null)
-            : this(kind,at.x,at.y,at.z,run,radius,time,false,kind==GroundKind.Fill?Matter.Spoil:Matter.Air,world)
+        internal GroundChange(GroundKind kind,GroundForm form,double3 at,float3 run,float radius,float crest,uint time,int? world=null,Matter only=Matter.Air)
+            : this(kind,at.x,at.y,at.z,run,radius,time,false,kind==GroundKind.Fill?Matter.Spoil:only,world)
         {
             Fine=true;
             Form=form;
@@ -124,7 +127,7 @@ namespace Heliopause
             }
             if(sand && form==GroundForm.Round)
             {
-                crest=Runs;
+                if(only<Matter.Quartz) crest=Runs;
                 sand=false;
             }
             if(Girth>0) Girth=(ushort)(Girth|math.clamp((int)math.round(crest*10),0,31)<<11);
@@ -197,7 +200,8 @@ namespace Heliopause
             Kind<=GroundKind.Fill && !(sand && Fine && Form==GroundForm.Round) && (Girth&Low) is >=5 and <=(int)(MaxRadius*100) &&
             (Fine ? Form<=(Kind==GroundKind.Dig?GroundForm.Ramp:GroundForm.Lump) && !Level : Form==0 && Girth<=Low) && Math.Abs(Y)<=MaxHeight &&
             math.lengthsq(Run)<=MaxRun*MaxRun && Math.Abs(X)<=Math.PI*OceanWorld.Widest*.5 &&
-            Math.Abs(Z)<=Math.PI*OceanWorld.Widest+.01 && Added<=Matter.Diamond && (Kind==GroundKind.Fill)==(Added!=Matter.Air);
+            Math.Abs(Z)<=Math.PI*OceanWorld.Widest+.01 && Added<=Matter.Diamond && (Kind==GroundKind.Fill ? Added!=Matter.Air :
+                Added==Matter.Air || Fine && (Added==Matter.Soil || Added>=Matter.Quartz && Form==GroundForm.Round && !Slides));
 
         // Match the guest's preview before the host dated it and chose the wall.
         internal bool Same(in GroundChange o) => Kind==o.Kind && sand==o.sand && Level==o.Level && Fine==o.Fine && Form==o.Form && Added==o.Added && East==o.East && North==o.North &&

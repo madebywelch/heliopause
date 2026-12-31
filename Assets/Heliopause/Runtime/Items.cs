@@ -167,14 +167,14 @@ namespace Heliopause
         internal bool Bin;
         // One bit for every place that takes something. A pack has as many as the suit has pockets.
         internal uint Open=uint.MaxValue;
-        // The host is filling the canister in this place. It stays there until he answers.
+        // A canister fill or foam gun transfer is waiting for the owner to answer.
         internal int Reserved=-1;
 
         internal ItemStore(int size,int hangers=0) => (Slots,Hangers)=(new ItemStack[size],hangers);
         internal static ItemStore Closet() => new(Locker,3);
 
         // What lies in a place that is shut can still be taken out of it.
-        internal bool Takes(int slot,Tool item) => (Open>>slot&1)!=0 && (!Bin || item is Tool.Dung or Tool.Cuttings or Tool.Cellarbread or Tool.Compost) && (slot>=Hangers || Outfits.Is(item));
+        internal bool Takes(int slot,Tool item) => slot!=Reserved && (Open>>slot&1)!=0 && (!Bin || item is Tool.Dung or Tool.Cuttings or Tool.Cellarbread or Tool.Compost) && (slot>=Hangers || Outfits.Is(item));
 
         internal bool Empty => Used==0;
         internal int Used

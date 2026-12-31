@@ -16,6 +16,9 @@ export default function SiteLinks() {
       <div className="destinations">
         <a href="/almanac/">Almanac</a>
         <a href="/almanac/builds/">What’s new</a>
+        {process.env.HELIOPAUSE_ACCOUNTS === "1" && (
+          <a href="https://account.playheliopause.com/">Sign in</a>
+        )}
         <a className="button" href={download} aria-label="Download for Windows">
           Download
         </a>

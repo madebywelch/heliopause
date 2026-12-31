@@ -31,6 +31,9 @@ function erase(DB, { id, email }) {
 export function options(env, baseURL = issuer) {
   return {
     database: env.DB,
+    logger: { disabled: true },
+    telemetry: { enabled: false },
+    advanced: { ipAddress: { ipAddressHeaders: ["cf-connecting-ip"] } },
     secret: env.SECRET,
     baseURL,
     user: { deleteUser: { enabled: true, beforeDelete: user => erase(env.DB, user) } },
@@ -63,15 +66,23 @@ export function options(env, baseURL = issuer) {
       expiresIn: lifetimeMinutes * 60,
       async sendVerificationOTP({ email, otp, type }) {
         if (type !== "sign-in" && type !== "change-email") throw new Error("Unsupported mail type")
-        const response = await env.MAIL.fetch("https://capture.local/", {
-          method: "POST",
-          body: JSON.stringify({
-            from: `accounts@${host}`, to: email,
-            subject: type === "sign-in" ? "Your Heliopause sign-in code" : "Connect email to Heliopause",
-            text: `Your code is ${otp}. It expires in ${lifetimeMinutes} minutes.`,
-          }),
-        })
-        if (!response.ok) throw new Error("Local mail capture failed")
+        const message = {
+          from: "accounts@playheliopause.com", to: email,
+          subject: type === "sign-in" ? "Your Heliopause sign-in code" : "Connect email to Heliopause",
+          text: `Your code is ${otp}. It expires in ${lifetimeMinutes} minutes.`,
+        }
+        try {
+          if (!env.LOCAL) await env.MAIL.send(message)
+          else {
+            const response = await env.MAIL.fetch("https://capture.local/", {
+              method: "POST", body: JSON.stringify(message),
+            })
+            if (!response.ok) throw new Error()
+          }
+        } catch {
+          // Provider errors can include the recipient. Never pass them through.
+          throw new APIError("SERVICE_UNAVAILABLE", { message: "Mail unavailable." })
+        }
       },
     })],
     socialProviders: { discord: {

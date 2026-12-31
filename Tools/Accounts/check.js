@@ -1,6 +1,5 @@
 import assert from "node:assert/strict"
 import { chromium } from "playwright-core"
-import { issuer } from "./auth.js"
 import { start } from "./local.js"
 
 const mail = []
@@ -8,7 +7,7 @@ const { runtime, origin, DB } = await start(message => mail.push(message))
 let browser
 try {
   browser = await chromium.launch({ channel: "chrome" })
-  const page = await browser.newPage()
+  const page = await browser.newPage({ viewport: { width: 375, height: 812 } })
   page.setDefaultTimeout(5000)
   const email = "pilot@example.com"
   const button = name => page.getByRole("button", { name, exact: true }).click()
@@ -22,7 +21,7 @@ try {
     assert.equal(mail.length, 1)
     const message = mail.shift()
     assert.equal(message.to, email)
-    assert.equal(message.from, "accounts@" + new URL(issuer).host)
+    assert.equal(message.from, "accounts@playheliopause.com")
     return message.text.match(/\b\d{6}\b/)[0]
   }
 
@@ -47,6 +46,15 @@ try {
   }
 
   await page.goto(origin)
+  await page.evaluate(() => Promise.all(Array.from(document.images, img => img.decode())))
+  assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth))
+  if (process.env.SHOTS) {
+    await page.getByLabel("Email address").waitFor()
+    for (const width of [1200, 375]) {
+      await page.setViewportSize({ width, height: 812 })
+      await page.screenshot({ path: process.env.SHOTS + "/account" + width + ".png" })
+    }
+  }
   const expired = await request()
   for (const table of ["user", "account", "session"]) {
     assert.equal(await DB.prepare(`SELECT * FROM "${table}"`).first(), null)

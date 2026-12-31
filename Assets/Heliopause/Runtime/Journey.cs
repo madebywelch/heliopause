@@ -140,6 +140,7 @@ namespace Heliopause
             if(!Solo(game)) return;
             game.ClearScan();
             game.RestoreSatellites(null);
+            game.Foam.Restore(null);
             LifeLedger.Clear();
             game.Dung.Clear();
             game.Trays.Clear();

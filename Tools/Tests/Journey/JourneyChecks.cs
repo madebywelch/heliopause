@@ -294,8 +294,8 @@ namespace Heliopause
                 ledger.Commit(new HomeEdit { Action=HomeAction.Place, Kind=HomeKind.Locker, Site=site.Id, Revision=site.Revision,
                     Spot=new HomeFitting { Mount=HomeMount.Floor } },world,out _)==HomeRefusal.None,"place a locker for the grip");
             var pack=new Inventory();
-            Require(pack.Store.Used==4 && pack[0]==Tool.Cartridge && pack[4]==Tool.Kit && pack[5]==Tool.Foam &&
-                pack[6]==Tool.Grip,"free flight keeps four shortcuts");
+            Require(pack.Store.Used==3 && pack[0]==Tool.Cartridge && pack[4]==Tool.Kit && pack[5]==Tool.None &&
+                pack[6]==Tool.Grip,"free flight leaves foam on the ship");
             pack.LoadBelt(true);
             Require(pack.Store.Used==3 && pack[0]==Tool.Grip && pack[1]==Tool.Kit && pack[3]==Tool.Cartridge,
                 "a poor start leaves the third place free");
@@ -739,8 +739,8 @@ namespace Heliopause
             Require(pack[20]==Inventory.Tool.Monocular && pack.Selected==20 && pack[2]==Inventory.Tool.Detector,
                 "tool placement and selection survive");
             Require(pack[3]==Inventory.Tool.Builder && pack[4]==Inventory.Tool.Kit && pack[6]==Inventory.Tool.Mover &&
-                pack[1]==Inventory.Tool.Foam && pack.Store.Used==Items.Count-1,
-                "a 0027 pack gains the builder, kit and soil hose on their own keys and foam in the first free slot");
+                pack.Store.Holds(Inventory.Tool.Foam)==0 && pack.Store.Used==Items.Count-2,
+                "a 0027 pack gains the builder, kit and soil hose on their own keys and no duplicate foam");
             var crowded=Sample();
             (crowded.Slots[2],crowded.Slots[4])=(Inventory.Tool.None,Inventory.Tool.Detector);
             pack.Restore(crowded);

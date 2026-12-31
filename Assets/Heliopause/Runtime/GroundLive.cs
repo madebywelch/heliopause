@@ -29,6 +29,21 @@ namespace Heliopause
             return false;
         }
 
+        internal static bool BrokenRoot(int planet,double x,double z,float seat,float reach)
+        {
+            if(!TryField(planet,x,z,out var field)) return false;
+            foreach(var op in field.ops)
+            {
+                if(op.filter<Matter.Quartz || math.abs(seat-op.y)>2.5f) continue;
+                double dx=x-op.x, dz=z-op.z;
+                if(dx*dx+dz*dz<(reach+op.radius)*(reach+op.radius)) return true;
+            }
+            return false;
+        }
+
+        internal static GroundField FaceField(int planet,double x,double z) =>
+            At(planet,Make(planet),Cell(x,Chunk),Cell(z,Chunk)).field;
+
         // Loose fill can sit below the original rock surface.
         internal static bool Rock(int planet,double east,double height,double north)
         {

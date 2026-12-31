@@ -809,7 +809,7 @@ namespace Heliopause
             Uproot(!weatherInput && (k.Held(Act.Use) || k.Held(Act.Click)),dt);
             // With the builder or a kit in hand a click places. E still uses.
             Build.Handle(k,dt,!weatherInput && !Exterior && !ChangingSeat);
-            bool click=!weatherInput && (!Build.Active && !Cutter.Ready && !Foam.Ready && Pack.Held!=Inventory.Tool.Canister && k.Down(Act.Click) ||
+            bool click=!weatherInput && (!Build.Active && !Cutter.Ready && (!Foam.Ready || focus==Use.Foam && Foam.Filler.AtHolder) && Pack.Held!=Inventory.Tool.Canister && k.Down(Act.Click) ||
                 Seat==Station.Walking && k.Down(focus==Use.Vehicle?Act.Mount:Act.Use));
             Target=null;
             // The glass answers the finger, whatever the ship makes of it.
@@ -1202,6 +1202,7 @@ namespace Heliopause
                 case Use.Crane: TakeCrane(); break;
                 case Use.Home: HandleHome(); break;
                 case Use.Printer: Goods.Use(); break;
+                case Use.Foam: Foam.Filler.UseHolder(); break;
                 case Use.Hatch:
                     TouchHatch();
                     if(Crew.Visiting) { if(open || Dare(ObservedHull.Air.Entry)) Crew.Act(CrewAction.Hatch,Crew.Me.Aboard); }

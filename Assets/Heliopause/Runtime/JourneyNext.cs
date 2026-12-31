@@ -281,6 +281,7 @@ namespace Heliopause
 
         bool Owns(Tool item)
         {
+            if(item==Tool.Foam && game.Foam.Filler.HasGun) return true;
             if(item!=Tool.Box) return game.Pack.Store.Owns(item) || game.Stores.Owns(item);
             for(int i=0;i<game.Manifest.Capacity;i++) if(game.Manifest[i] is { Kind:FreightKind.Ore }) return true;
             return false;
@@ -352,7 +353,7 @@ namespace Heliopause
             if(oil>0)
             {
                 Text(624,468,$"Need {oil} g more oil. Fill a canister at the black seep.",16,Brass,500);
-                Text(624,502,"No oil? Print Sealing foam for a full can or use a home socket.",15,Ivory,500);
+                Text(624,502,game.Foam.Filler.HasGun ? "Take the foam gun by the foam socket." : "No oil? Print Sealing foam or use a home socket.",15,Ivory,500);
             }
             else FurnaceHint(home,local && !goods.Guest,collect);
             if(wantedOre.Count!=0) DrawOreLead(wantedOre);

@@ -188,7 +188,7 @@ namespace Heliopause
             Drawn.Tick(Ready || beads.Count+blobs.Count>0);
             if(clumps.Count>0 || Ready) Drawn.Sync();
             Drawn.Homes(Ready || beads.Count+blobs.Count>0);
-            bool free=Ready && !game.Pack.Open && !game.Paused && Filler.Held<=0;
+            bool free=Ready && !Filler.Waiting && !game.Pack.Open && !game.Paused && Filler.Held<=0;
             if(free && k?.Context is Ctx.Foot or Ctx.Space && k.Down(Act.FoamColour))
             {
                 selected=selected switch
@@ -200,7 +200,7 @@ namespace Heliopause
                 };
                 game.CrewNotice($"Sealing foam   {selected}",2);
             }
-            bool on=free && k?.Held(Act.Click)==true && game.Tools.Spout;
+            bool on=free && !Filler.AtHolder && k?.Held(Act.Click)==true && game.Tools.Spout;
             bool empty=on && (slot<0 || game.Pack.Store.Slots[slot].Charge>=Items.Can);
             if(empty && !told)
             {
@@ -234,7 +234,7 @@ namespace Heliopause
         }
 
         // The can in the hand. A pointer in the open pack does not change it.
-        int Slot()
+        internal int Slot()
         {
             if(game.Pack.Held!=Tool.Foam) return -1;
             var slots=game.Pack.Store.Slots;
@@ -838,7 +838,7 @@ namespace Heliopause
         // ------------------------------------------------------------------- saves
 
         // 1 had no marks in the foam and no store of it.
-        const byte Format=2;
+        const byte Format=3;
         internal string Capture()
         {
             using var bytes=new MemoryStream();
@@ -854,7 +854,7 @@ namespace Heliopause
                 coloured|=kept[i].Tint!=FoamTint.Cream;
             }
             w.Write(Filler.Reserve);
-            // Older readers stop at the reserve. Keep plain saves byte-identical.
+            w.Write(Filler.Gun);
             if(coloured) for(int i=0;i<count;i++) w.Write((byte)kept[i].Tint);
             w.Flush();
             return Convert.ToBase64String(bytes.ToArray());
@@ -864,6 +864,7 @@ namespace Heliopause
         {
             while(clumps.Count>0) Remove(clumps.Count-1);
             Filler.Reserve=FoamFiller.Full;
+            Filler.Gun=0; // Older ships always get a full gun, independently of the pack.
             // Doors and vehicles take their places first.
             waitFrames=6;
             strands.Clear();
@@ -881,7 +882,8 @@ namespace Heliopause
                     clumps.Add(c);
                 }
                 if(format>1 && r.ReadSingle() is >=0 and <=FoamFiller.Full and float left) Filler.Reserve=left;
-                if(format==2 && r.BaseStream.Length-r.BaseStream.Position==clumps.Count)
+                if(format>=3 && r.ReadDouble() is >=-1 and <=Items.Can and double gun) Filler.Gun=gun;
+                if(format>=2 && r.BaseStream.Length-r.BaseStream.Position==clumps.Count)
                     foreach(var c in clumps)
                     {
                         var tint=(FoamTint)r.ReadByte();

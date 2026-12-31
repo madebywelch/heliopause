@@ -108,6 +108,7 @@ namespace Heliopause
         internal static IEnumerator Run(Expedition expedition,string wanted)
         {
             game=expedition;
+            game.Pack.Store.Add(Inventory.Tool.Foam,5);
             if(Mouse.current==null) InputSystem.AddDevice<Mouse>().MakeCurrent();
             game.GetComponent<Instruments>().enabled=true;
             ShaderUtil.allowAsyncCompilation=false;

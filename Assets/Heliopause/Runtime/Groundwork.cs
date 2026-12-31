@@ -301,6 +301,14 @@ namespace Heliopause
                         double e = east + x + (i == 1 ? wide : i == 2 ? -wide : 0), n = north + z + (i == 3 ? wide : i == 4 ? -wide : 0);
                         if (GroundLedger.Disturbed(Planet, e, n)) fall = Mathf.Min(fall, GroundLedger.Top(Planet, e, n, seat) - seat);
                     }
+                    // The visible cap can stand above an unbroken layer of
+                    // soil. The first piece at its root breaks it free even
+                    // when the surrounding ground has not subsided.
+                    if (k >= vein.from && k < vein.to && GroundLedger.BrokenRoot(Planet, east+x, north+z, seat, reach))
+                    {
+                        Move(k, 0, true);
+                        continue;
+                    }
                     if (fall > -.05f) continue;
                     Move(k, fall, k >= vein.from && k < vein.to && fall < -Mined);
                 }

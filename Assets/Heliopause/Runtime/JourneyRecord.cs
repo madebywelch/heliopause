@@ -974,8 +974,6 @@ namespace Heliopause
                     if(Store.Slots[(int)item-1].Empty) Store.Slots[(int)item-1]=ItemStack.Of(item);
                     else Store.Add(item);
             }
-            // Journeys from before the foam get their can.
-            if(!state.Poor && string.IsNullOrEmpty(state.Foam) && Store.Holds(Tool.Foam)==0) Store.Add(Tool.Foam);
             // A tool that came with a later build is handed out once. The foam was
             // the last one before anybody counted.
             for(int i=Math.Max(state.Issued,(int)Tool.Foam)+1;i<Items.Count;i++) if(Store.Holds((Tool)i)==0) Store.Add((Tool)i);

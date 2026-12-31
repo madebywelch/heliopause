@@ -228,6 +228,7 @@ namespace Heliopause
             yield return Wait("a locker on both machines",()=>mine.Lockers.Count==1);
             ushort id=mine.Lockers.Keys.First();
             // A building crate would join the stock of the home, so a used can goes in.
+            if(!IsHost) game.Pack.Store.Add(Tool.Foam,5);
             int slot=Array.FindIndex(game.Pack.Store.Slots,s=>s.Item==Tool.Foam);
             const double used=3;
             if(!IsHost)

@@ -20,6 +20,7 @@ namespace Heliopause
         {
             internal GroundKind kind;
             internal GroundForm form;
+            internal Matter only;
             internal float radius, crest, since, pour;
             internal float foot;        // Of a mound, below its crest
             internal float lie;         // Rise over run where the hand is, of a ramp or a slope
@@ -27,8 +28,9 @@ namespace Heliopause
             internal bool on;
             readonly List<double3> path=new();
 
-            internal void Start(GroundKind kind,GroundForm form,float radius,float crest,double3 at)
+            internal void Start(GroundKind kind,GroundForm form,float radius,float crest,double3 at,Matter only=Matter.Air)
             {
+                this.only=only;
                 (this.kind,this.form,this.radius,this.crest)=(kind,form,radius,crest);
                 on=true;
                 From(at);
@@ -80,7 +82,7 @@ namespace Heliopause
                 }
                 return new(kind,form,start,run,kind==GroundKind.Fill && form!=GroundForm.Lump?foot/math.tan(GroundField.Heap):radius,
                     kind==GroundKind.Dig && (form==GroundForm.Ramp || form==GroundForm.Plane && lie!=0)?
-                        GroundField.Slanted(far>(form==GroundForm.Ramp?.5f:.1f)?run.y/far:lie):crest,time);
+                        GroundField.Slanted(far>(form==GroundForm.Ramp?.5f:.1f)?run.y/far:lie):crest,time,only:only);
             }
         }
 
@@ -134,8 +136,6 @@ namespace Heliopause
         float4 stuff=new(1,0,0,0);  // What it is, for the stream and its sound
         float push, bite;
 
-        Matter standing;            // What the block is made of that the sight line ends on, or air
-        float rich;
         bool ironFace;
 
         internal Vector3 Contact => aim;
@@ -259,10 +259,27 @@ namespace Heliopause
                 var feet=game.Rotation*game.transform.position;
                 GroundLedger.Warm(game.Latitude*OceanWorld.Radius+feet.x,game.SurfaceAngle*OceanWorld.Radius+feet.z);
             }
+            mining.Aimed=false;
+            bool heldDig=free && hands?.Held(Act.Dig)==true;
+            if(!heldDig)
+            {
+                locked=mining.Spent=mining.Active=false;
+                mining.Progress=0;
+                advance=false;
+                bends.Clear();
+                sweep=0;
+            }
             if(free)
             {
                 Settings(hands,dt);
-                Look(dt,out var tree);
+                FloraTrunk tree=null;
+                if(locked)
+                {
+                    aimed=!Levels && FollowOre(game.eyes.transform);
+                    ironFace=aimed && mining.Ore==Matter.Iron;
+                }
+                else Look(dt,out tree);
+                mining.Spent=locked && !mining.Aimed;
                 bool take=hands?.Held(Act.Dig)==true, give=!take && hands?.Held(Act.Pour)==true;
                 if(CutTree(tree,take,hands,dt)) take=false;
                 if(!take || blocked) { plane=bound=false; grading=null; }
@@ -276,12 +293,15 @@ namespace Heliopause
                     if(blocked) rowing=0;
                 }
                 else if(give) Give(dt);
+                else if(locked) Mine(dt);
                 else if(game.AtEarth && Hollow(dt)) { }
                 else if(Levels) Even(dt);
-                else if(Rowing(hands,dt)) Bore(dt);
-                else Take(dt);
-                if(Doing==Work.None && (take || give) && !aimed) Hint(blocked?"The tool is blocked":"Too far away");
+                else if(!mining.Aimed && !mining.Spent && Rowing(hands,dt)) Bore(dt);
+                else Mine(dt);
+                if(Doing==Work.None && (take || give) && !aimed && !mining.Spent) Hint(blocked?"The tool is blocked":"Too far away");
             }
+            if(Doing!=Work.Take || !mining.Aimed) mining.Active=false;
+            if(!mining.Active) mining.Progress=0;
             if(!free || hands?.Held(Act.Dig)!=true && hands?.Held(Act.Pour)!=true) GroundLog.Network?.LetGo();
             Hand();
             Lift(dt);
@@ -290,7 +310,7 @@ namespace Heliopause
             Mark(free,hands);
             Lamp(free);
             // A full canister still lets the pilot excavate, but takes no more soil.
-            flowing=blocked || Doing==Work.Take && hopper>=Full ? Work.None : Doing;
+            flowing=blocked || Doing==Work.Take && (hopper>=Full || mining.Aimed) ? Work.None : Doing;
             flowed=Time.frameCount;
             var eye=game.eyes.transform;
             var nozzle=game.Tools.Nozzle;
@@ -317,6 +337,11 @@ namespace Heliopause
 
         void Forget()
         {
+            locked=false;
+            surveyed=-1;
+            mining.Active=mining.Spent=false;
+            advance=false;
+            mining.Progress=0;
             dig.on=fill.on=false;
             bite=0;
             tail=double.MaxValue;
@@ -406,13 +431,22 @@ namespace Heliopause
             if(blocked && hit.distance<=3 && nozzle && hit.collider.TryGetComponent<FloraTrunk>(out var trunk) &&
                 trunk.field.CanCut(trunk) && ClearTo(eye.position,nozzle.position,hit.collider) && ClearTo(nozzle.position,hit.point,hit.collider))
                 tree=trunk;
-            if(hitSomething && !blocked && nozzle)
+            if(hitSomething && !blocked && !Levels)
+            {
+                var ore=Face(hit,out centre);
+                if(ore>=Matter.Quartz)
+                {
+                    if(Route(eye,hit,out var bend)) Target(hit,ore,bend);
+                    else blocked=true;
+                }
+            }
+            if(hitSomething && !blocked && !mining.Aimed && nozzle)
                 blocked=Obstacle(eye.position,nozzle.position) || Obstacle(nozzle.position,hit.point);
             aimed=hitSomething && !blocked;
             // Shards puts the visible ore in UV0. The stroke and its yield still
             // belong to the foot of the block, which can be covered in soil.
             ironFace=aimed && GroundStream.Iron(hit);
-            if(!aimed) return;
+            if(!aimed) { mining.Active=false; return; }
             var sum=hit.normal;
             float wide=Mathf.Clamp(Brush*.6f,.15f,.7f);
             for(int i=0;i<4;i++)
@@ -426,10 +460,8 @@ namespace Heliopause
             // foot: the ground under it gives the ore, and the block comes down with it.
             var within=place+(double3)(float3)(game.Rotation*eye.forward)*.2;
             float foot=GroundLedger.Floor(within.x,(float)within.y,within.z,GroundLedger.Top(within.x,within.z,IntactHeight(within.x,within.z)));
-            standing=Matter.Air;
             if(place.y-foot is >.12 and <4)
             {
-                standing=Strata.Identify(World,within.x,within.z,(float)within.y,out rich);
                 place.y=foot;
                 way=new float3(0,1,0);
             }
@@ -465,10 +497,9 @@ namespace Heliopause
             if(!dig.Is(GroundKind.Dig,GroundForm.Round,Brush) || math.distance(dig.now,start)>2*Brush+.8f)
             {
                 Close(dig);
-                dig.Start(GroundKind.Dig,GroundForm.Round,Brush,0,start);
+                dig.Start(GroundKind.Dig,GroundForm.Round,Brush,0,start,Matter.Soil);
             }
             float speed=Speed(Brush);
-            game.Goods.Chip(standing,rich,dt);
             // Press and the split into straight strokes must sample at the same
             // rate. Between samples show the partial bite from the last good point.
             const float interval=1f/30;
@@ -617,7 +648,7 @@ namespace Heliopause
                 bound=true;
                 var at=Onward(feet,way);
                 along=(float)math.dot(at-feet,way);
-                dig.Start(GroundKind.Dig,GroundForm.Ramp,Way,0,at);
+                dig.Start(GroundKind.Dig,GroundForm.Ramp,Way,0,at,Matter.Soil);
             }
             float speed=Opening, step=Mathf.Clamp(Ahead-along,0,speed*dt);
             var middle=feet+way*along;
@@ -923,7 +954,7 @@ namespace Heliopause
                 asked.Add((change,Time.time));
                 stream.Moved(t.Previous,t.now,change);
             }
-            owed.Enqueue((moved,change));
+            owed.Enqueue((moved,change,anchor));
             moved=0;
             Send();
             if(guest) return;
@@ -1010,7 +1041,7 @@ namespace Heliopause
         // shader draws it, so it lies on every bump.
         void Mark(bool free,Hands hands)
         {
-            bool on=free && (aimed || plane);
+            bool on=free && (aimed || plane) && !(mining.Aimed && Doing!=Work.Give || mining.Spent);
             shine=Mathf.MoveTowards(shine,on?Doing==Work.None?1:.55f:0,Time.deltaTime*6);
             var tint=Tint;
             Shader.SetGlobalVector(MarkTint,new Vector4(tint.r,tint.g,tint.b,shine));

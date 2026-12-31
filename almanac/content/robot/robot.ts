@@ -1,3 +1,4 @@
+// Builder slots: Runtime/HomeWheel.cs (Pages), HomeShape.cs (Name).
 // Runtime/RobotFrame.cs, RobotPlan.cs, RobotCrew.cs, HomeBoard.cs, HomeFrames.cs, HomeShape.cs.
 import { photos, work } from "../../lib/home";
 import { fitting } from "../../lib/stock";
@@ -9,7 +10,7 @@ export default {
   changed: "0313",
   hero: photos.builder,
   summary: "A builder robot hauls steel, closes frames and lays landing pads.",
-  action: "Draw the room, then place Robot from slot 2 on the Robots page near an outside wall.",
+  action: "Draw the room, then choose Robot under Yard 2 and place it near an outside wall.",
   facts: [
     fitting("Charger", "With charger"),
     ["Per trip", "30", "kg"],

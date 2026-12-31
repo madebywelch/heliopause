@@ -16,6 +16,7 @@ namespace Heliopause
         // far to the side and between these heights. Zero where rock holds.
         public float side, loose, top;
         public GroundKind kind;
+        public Matter filter;
         public half4 tint;
         public bool level;
         // Of the terrain tool, and whether the hand is still on it.
@@ -76,6 +77,7 @@ namespace Heliopause
         public const float Far=10, Crown=7;
 
         [ReadOnly] public NativeArray<GroundOp> ops;
+        [ReadOnly] public NativeArray<Lode> lodes;
         [ReadOnly] public NativeArray<int> ids;     // Strokes of each block, in order
         [ReadOnly] public NativeArray<int3> blocks; // Where that list starts, its length, and its open cells or -1
         // For each half metre cell of a crowded block: nought, or one more than the
@@ -331,6 +333,31 @@ namespace Heliopause
             return max(wall,floor);
         }
 
+        // Intersect the brush with the ore body or its complement. Clip
+        // after softening the lip so a neighbouring stroke cannot melt the
+        // other material. Spoil, placer dust and heavy sand stay loose.
+        internal static float Boundary(Matter filter,double x,float y,double z,in Column c,bool spoil,NativeArray<Lode> bodies)
+        {
+            float gap=1e3f;
+            if(!spoil) for(int i=0;i<bodies.Length;i++)
+            {
+                var body=bodies[i];
+                if(filter>=Matter.Quartz && body.ore!=filter) continue;
+                var p=float3((float)(x-body.x),y-body.y,(float)(z-body.z));
+                if(any(abs(p.xz)>body.Girth)) continue;
+                float d=body.form==Form.Blanket?max(c.height-y-2*body.half,.5f-body.Cover(p.xz)):
+                    max(y-c.head,body.Gap(p));
+                gap=min(gap,d);
+            }
+            return filter>=Matter.Quartz?gap:-gap;
+        }
+
+        internal float Limited(float3 p,in GroundOp op,double x,float y,double z,in Column c,bool spoil,ref Grain grain)
+        {
+            float cut=Cut(p,op,x,y,z,c,spoil,ref grain);
+            return op.filter==Matter.Air?cut:max(cut,Boundary(op.filter,x,y,z,c,spoil,lodes));
+        }
+
         internal static float Cut(float3 p,in GroundOp op,double east,float y,double north,in Column c,bool spoil,ref Grain grain)
         {
             if(op.fine)
@@ -513,9 +540,16 @@ namespace Heliopause
                     continue;
                 }
                 float cut=bound>.6f?bound:Cut(p,op,east,y,north,c,s.spoil,ref grain);
+                float next=AfterCut(s.distance,cut,op.fine);
+                if(op.filter!=Matter.Air && cut<.6f)
+                {
+                    float edge=Boundary(op.filter,east,y,north,c,s.spoil,lodes);
+                    next=max(s.distance,min(next,-edge));
+                    cut=max(cut,edge);
+                }
                 s.touch=min(s.touch,cut);
                 if(-cut>s.distance && cut<0) s.fill=0;
-                s.distance=AfterCut(s.distance,cut,op.fine);
+                s.distance=next;
             }
             return s;
         }
@@ -668,6 +702,7 @@ namespace Heliopause
         public void Dispose()
         {
             if(ops.IsCreated) ops.Dispose();
+            if(lodes.IsCreated) lodes.Dispose();
             if(ids.IsCreated) ids.Dispose();
             if(blocks.IsCreated) blocks.Dispose();
             if(voids.IsCreated) voids.Dispose();

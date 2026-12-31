@@ -1855,6 +1855,7 @@ namespace Heliopause
             yield return Wait(.5f);
             yield return Aim(m.Inner);
             yield return Shot("hole");
+            if(game.Pack.Store.Holds(Inventory.Tool.Foam)==0) game.Pack.Store.Add(Inventory.Tool.Foam,5);
             if(game.Pack.Held!=Inventory.Tool.Foam) yield return Tap(Key.Digit6,Btn.None);
             yield return Wait(.6f);
             Note(game.Pack.Held==Inventory.Tool.Foam,"the can is in hand");

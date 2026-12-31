@@ -140,7 +140,7 @@ namespace Heliopause
                         var p=float3((float)(east-op.x),height-op.y,(float)(north-op.z));
                         if(GroundField.Box(p,op)>0) continue;
                         var grain=new GroundField.Grain();
-                        if(GroundField.Cut(p,op,east,height,north,column,false,ref grain)>inside) continue;
+                        if(field.Limited(p,op,east,height,north,column,false,ref grain)>inside) continue;
                         wanted[n]&=(byte)~(1<<part);
                         useful=true;
                     }
@@ -273,7 +273,7 @@ namespace Heliopause
                         depth[m++]=slack;
                         if(GroundField.Box(p,op)>slack) continue;
                         float d=depth[m-1]=op.kind==GroundKind.Fill?GroundField.Pile(p,op,east,height,north):
-                            GroundField.Cut(p,op,east,height,north,column,spoil,ref grain);
+                            field.Limited(p,op,east,height,north,column,spoil,ref grain);
                         if(d<best) { best=d; widest=c; }
                         if(d>=0) continue;
                         spoil=op.kind==GroundKind.Fill && (air || spoil);
@@ -326,8 +326,8 @@ namespace Heliopause
                     var grain=new GroundField.Grain();
                     // What a stroke cuts depends on whether it finds firm or
                     // poured ground, so it has to pass for whatever lies here.
-                    float firm=GroundField.Cut(p,op,east,height,north,column,false,ref grain);
-                    float poured=heaps?GroundField.Cut(p,op,east,height,north,column,true,ref grain):firm;
+                    float firm=field.Limited(p,op,east,height,north,column,false,ref grain);
+                    float poured=heaps?field.Limited(p,op,east,height,north,column,true,ref grain):firm;
                     float least=was==Whole?firm:was==Spoil?poured:min(firm,poured), most=was==Whole?firm:was==Spoil?poured:max(firm,poured);
                     if(least>=Slack) continue;
                     now=most<=-Slack?Open:Mixed;

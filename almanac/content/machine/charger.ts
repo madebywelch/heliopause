@@ -1,3 +1,4 @@
+// Builder slots: Runtime/HomeWheel.cs (Pages), HomeShape.cs (Name).
 // Runtime/RobotCrew.cs (Supply), HomeBoard.cs, HomeLedger.cs, HomeField.cs, HomeShape.cs, HomePad.cs.
 import { photos, work } from "../../lib/home";
 import { fitting } from "../../lib/stock";
@@ -6,10 +7,11 @@ export default {
   name: "Robot charger",
   keywords: ["robot dock", "charging station"],
   since: "0111",
-  changed: "0179",
+  changed: "0244",
   hero: photos.charger,
   summary: "The charger is the parking bay and power supply that comes with a builder robot.",
-  action: "Choose Robots 2 and click level ground with a clear lane from the bay to the job.",
+  action:
+    "Choose Robot under Yard 2 and click level ground with a clear lane from the bay to the job.",
   facts: [
     fitting("Charger", "Robot and bay"),
     fitting("Charger", "Second robot and dock"),

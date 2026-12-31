@@ -8,9 +8,11 @@
   },
   "dependencies": {
     "@better-auth/oauth-provider": "1.7.32",
-    "better-auth": "1.7.32",
+    "better-auth": "1.7.32"
+  },
+  "devDependencies": {
     "esbuild": "0.28.2",
-    "miniflare": "4.20260730.0",
+    "miniflare": "5.20261217.1",
     "playwright-core": "1.66.1"
   }
 }

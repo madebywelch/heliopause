@@ -29,7 +29,7 @@ export default {
     },
     {
       heading: "Send bars to a large printer",
-      body: "Choose Robots 3 and place the large printer on a finished floor in the same home. It takes 70 kg of blocks, 5 steel, 2 glass and 3 wire. With power on, watch the weight rise beside F. Press F to open its storage.",
+      body: "Choose Large printer under Yard 3 and place it on a finished floor in the same home. It takes 70 kg of blocks, 5 steel, 2 glass and 3 wire. With power on, watch the weight rise beside F. Press F to open its storage.",
       picture: photos.printer,
     },
     {

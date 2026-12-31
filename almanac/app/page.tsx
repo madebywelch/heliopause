@@ -56,7 +56,7 @@ export default function Home() {
     <main className="front">
       <section className="scene first">
         <Clip
-          once
+          priority
           name="orbit"
           alt="The sun rises over the curved edge of Lumen, seen from orbit."
         />

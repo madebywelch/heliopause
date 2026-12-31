@@ -19,6 +19,7 @@ namespace Heliopause
             yield return Home();
             game.Wear(Outfit.Field);
             game.Pack.Reset();
+            game.Pack.Store.Add(Tool.Foam,5);
             var hud=game.GetComponent<Instruments>();
             hud.enabled=true;
             typeof(Instruments).GetProperty("ShowFps").SetValue(hud,false);

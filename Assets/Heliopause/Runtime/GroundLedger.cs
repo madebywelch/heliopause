@@ -415,7 +415,7 @@ namespace Heliopause
         static GroundOp Shape(int planet,World world,in GroundChange change,int id,bool live=false)
         {
             var op=new GroundOp { x=change.X, y=change.Y, z=change.Z, run=change.Run, radius=change.Radius,
-                kind=change.Kind, sand=change.Slides, level=change.Level, settle=1, fine=change.Fine, form=change.Form, crest=change.Crest, wall=change.Plane };
+                kind=change.Kind, filter=change.Filter, sand=change.Slides, level=change.Level, settle=1, fine=change.Fine, form=change.Form, crest=change.Crest, wall=change.Plane };
             if(change.Kind==GroundKind.Fill && change.Added!=Matter.Spoil)
             {
                 var tint=CrashPlume.CutTint(planet,change.X,change.Z,change.Added);
@@ -557,6 +557,7 @@ namespace Heliopause
             using var near=new NativeArray<float>((side-1)*(side-1),Allocator.TempJob);
             using var none=new NativeArray<int>(0,Allocator.TempJob);
             using var ops=new NativeArray<GroundOp>(0,Allocator.TempJob);
+            using var empty=new NativeArray<Lode>(0,Allocator.TempJob);
             using var blocks=new NativeArray<int3>(0,Allocator.TempJob);
             var turf=nodes;
             float bottom=float.MaxValue;
@@ -569,7 +570,7 @@ namespace Heliopause
             int row=(side-1)*Spacing+1;
             var (sunk,_)=Moves(planet,world,left*Spacing,back*Spacing,row,row);
             if(op.side<=0 && op.y+op.high.y+Lid<bottom+sunk) return;
-            var field=new GroundField { x=left, z=back, side=side, nodes=nodes, ids=none, voids=none, ops=ops, blocks=blocks };
+            var field=new GroundField { x=left, z=back, side=side, nodes=nodes, ids=none, voids=none, ops=ops, lodes=empty, blocks=blocks };
             using var scars=Scars(planet,world,left*Spacing,back*Spacing,row,Allocator.TempJob,ref field);
             new GroundField.Lids { field=field, op=op, near=near }.Run();
             for(int n=0;n<near.Length;n++)
@@ -720,6 +721,20 @@ namespace Heliopause
             planet==LifeLake.Home && LifeLake.Nearest((i+.5)*Chunk,(j+.5)*Chunk,11,out var mouth)!=null && !mouth.Tower
                 ?new RimePit(mouth):default;
 
+        [NoAutoStaticsCleanup] static readonly List<Lode> seams=new();
+        static void Seams(int planet,ref GroundField field)
+        {
+            seams.Clear();
+            foreach(var op in field.ops)
+            {
+                if(op.filter==Matter.Air) continue;
+                int radius=(field.side-1)*Spacing/2;
+                Strata.Near(planet,field.x*(double)Spacing+radius,field.z*(double)Spacing+radius,1.42f*radius+1,seams);
+                break;
+            }
+            field.lodes=new NativeArray<Lode>(seams.ToArray(),Allocator.Persistent);
+        }
+
         internal static Plot At(int planet,World world,int i,int j)
         {
             if(world.plots.TryGetValue((i,j),out var plot)) return plot;
@@ -731,6 +746,7 @@ namespace Heliopause
             plot.field.pit=Pit(planet,i,j);
             plot.field.tube=LavaTubes.Around(planet,(i+.5)*Chunk,(j+.5)*Chunk,Chunk/2+Sight+2);
             Gather(world,ref plot.field);
+            Seams(planet,ref plot.field);
             Scars(planet,world,plot.field.x*Spacing,plot.field.z*Spacing,(side-1)*Spacing+1,Allocator.Persistent,ref plot.field);
             world.plots.Add((i,j),plot);
             return plot;
@@ -915,6 +931,7 @@ namespace Heliopause
             job.field.tube=LavaTubes.Around(planet,(key.x+.5)*GroundField.Block,(key.z+.5)*GroundField.Block,GroundField.Block);
             Scars(planet,world,(key.x-1)*GroundField.Block,(key.z-1)*GroundField.Block,(side-1)*GroundField.Block+1,Allocator.Persistent,ref job.field);
             for(int i=0;i<ids.Length;i++) job.field.ops[i]=world.ops[ids[i]];
+            Seams(planet,ref job.field);
             for(int j=0;j<side;j++)
             for(int i=0;i<side;i++) job.field.nodes[j*side+i]=Node(planet,world,key.x-1+i,key.z-1+j);
             if(block.born!=null)

@@ -9,7 +9,7 @@ namespace Heliopause
     // said by the owner of the hull, with a record of the lumps that close it.
     internal sealed class CrewFoam : CrewReplica
     {
-        enum Word : byte { Drops, Lump, Gone, Scrubbed, Store, Drawn }
+        enum Word : byte { Drops, Lump, Gone, Scrubbed, Store, Drawn, Holder, Request, Answer }
         const int Batch=24;
         readonly FoamYard.Drop[] waiting=new FoamYard.Drop[Batch];
         int count, ship;
@@ -92,6 +92,22 @@ namespace Heliopause
         internal void Scrubbed() { if(!Alone) Send(Pack(w=> { w.Write((byte)Word.Scrubbed); w.Write(crew.LocalPeer); })); }
 
         // How much foam a ship has is told by her owner. A guest tells what he took.
+        readonly Dictionary<int,byte[]> holders=new();
+        byte serial;
+        internal void RequestGun(int on,double offer)
+        {
+            serial++;
+            Send(Pack(w=> { w.Write((byte)Word.Request); w.Write(on); w.Write(serial); w.Write(offer); }));
+        }
+
+        internal void PublishGun()
+        {
+            if(Alone) return;
+            var state=Pack(w=> { w.Write((byte)Word.Holder); w.Write(crew.LocalPeer); w.Write(game.Foam.Filler.Gun>=0); });
+            holders[crew.LocalPeer]=state;
+            Send(state);
+        }
+
         float told=-1, talk;
         void Amount(Word word,int on,float cans,int to=-1)
         {
@@ -105,6 +121,7 @@ namespace Heliopause
             if(!Alone && talk<=0)
             {
                 talk=.5f;
+                if(told<0) PublishGun();
                 if(told<0 && !crew.IsHost)
                     foreach(var c in game.Foam.All)
                         if(c.Ship==FoamClump.Mine) Send(Lump(c));
@@ -188,8 +205,12 @@ namespace Heliopause
 
         internal override void Joined(int peer)
         {
+            if(crew.IsHost)
+                foreach(var pair in holders)
+                    if(pair.Key!=peer && pair.Key!=crew.LocalPeer) Replay(pair.Key,pair.Value,peer);
             if(game!=null)
             {
+                PublishGun();
                 Amount(Word.Store,crew.LocalPeer,game.Foam.Filler.Reserve,peer);
                 foreach(var c in game.Foam.All) Send(Lump(c),peer);
                 return;
@@ -210,7 +231,13 @@ namespace Heliopause
 
         internal override void Left(int peer)
         {
-            if(game!=null) game.Foam.Scrub(peer);
+            holders.Remove(peer);
+            if(game!=null)
+            {
+                game.Foam.Filler.Guns.Remove(peer);
+                game.Foam.Filler.Reply(peer,false,0);
+                game.Foam.Scrub(peer);
+            }
             else
             {
                 stores.Remove(peer);
@@ -246,6 +273,36 @@ namespace Heliopause
                 }
                 int on=r.ReadInt32();
                 if(on<0 && on!=FoamClump.Planet) return Verdict.Malformed;
+                if(word==Word.Holder)
+                {
+                    bool full=r.ReadBoolean();
+                    if(on!=source) return Verdict.Ignored;
+                    if(game!=null)
+                    {
+                        var guns=game.Foam.Filler.Guns;
+                        if(full) guns.Add(on); else guns.Remove(on);
+                    }
+                    if(crew.IsHost) holders[on]=Pack(w=> { w.Write((byte)word); w.Write(on); w.Write(full); });
+                    return Verdict.Applied;
+                }
+                if(word is Word.Request or Word.Answer)
+                {
+                    byte number=r.ReadByte();
+                    bool ok=word==Word.Request || r.ReadBoolean();
+                    double charge=r.ReadDouble();
+                    if(!(charge==-1 || charge is >=0 and <=Items.Can) || r.BaseStream.Position!=r.BaseStream.Length) return Verdict.Malformed;
+                    if(game==null || on!=crew.LocalPeer || source==on) return Verdict.Ignored;
+                    var filler=game.Foam.Filler;
+                    if(word==Word.Answer)
+                    {
+                        if(number==serial) filler.Reply(source,ok,charge);
+                        return Verdict.Applied;
+                    }
+                    double given=-1;
+                    ok=Pilot(source)?.Aboard==on && filler.Exchange(charge,out given);
+                    Send(Pack(w=> { w.Write((byte)Word.Answer); w.Write(source); w.Write(number); w.Write(ok); w.Write(given); }));
+                    return Verdict.Applied;
+                }
                 if(word is Word.Gone or Word.Scrubbed)
                 {
                     var at=word==Word.Gone ? new Vector3(r.ReadSingle(),r.ReadSingle(),r.ReadSingle()) : default;
@@ -311,6 +368,11 @@ namespace Heliopause
             catch(EndOfStreamException) { return Verdict.Malformed; }
         }
 
-        public override void Dispose() { if(game?.Foam?.Wire==this) game.Foam.Wire=null; }
+        public override void Dispose()
+        {
+            if(game?.Foam?.Wire!=this) return;
+            game.Foam.Filler.LeaveCrew();
+            game.Foam.Wire=null;
+        }
     }
 }

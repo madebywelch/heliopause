@@ -43,6 +43,7 @@ namespace Heliopause
 
             Board(new(-.36f,2.50f,8.84f),270,14);
             yield return Frames(15);
+            game.Pack.Store.Add(Inventory.Tool.Foam,5);
             var slots=game.Pack.Store.Slots;
             int can=Array.FindIndex(slots,0,Inventory.BeltSize,s=>s.Item==Inventory.Tool.Foam);
             Require(can>=0,"no foam can on belt");

@@ -1,9 +1,8 @@
 # The settings of the launcher. The first is built into it, so a change needs a new launcher.
 # Where testers load from: the domain that is connected to the bucket, without a slash at the end, for example https://play.example.com
 FEED_URL=${FEED_URL:-https://dl.playheliopause.com}
-# A second address that launchers ask when the first does not answer. This one is the address of launchers 1 to 3, connected to the
-# same bucket. It has to stay up as long as any of them asks there.
-SECOND_URL=${SECOND_URL:-https://heliopause-dl.madebywelch.com}
+# Optional fallback when the primary feed does not answer.
+SECOND_URL=${SECOND_URL:-}
 # Where publish.sh puts a release: https://ACCOUNT.r2.cloudflarestorage.com/BUCKET
 STORE_URL=${STORE_URL:-}
 # Names of the keys in the login keychain. The public halves of the first and of its spare lie in release.pub. The third belongs to the bucket.

@@ -1,3 +1,4 @@
+// Builder slots: Runtime/HomeWheel.cs (Pages), HomeShape.cs (Name).
 import { shipFacts } from "../../lib/ships";
 
 // Runtime/ShipType.cs, Expedition.cs, WellState.cs, Drilling.cs and WellPanel.cs.
@@ -42,7 +43,7 @@ export default {
       // Runtime/HomeBoard.cs, HomeLedger.cs (Bars), HomeShipOrder.cs (DrayBerth, Prompt, Give, Capture, Restore).
       heading: "Plan a Turnstone at the Dray berth",
       keywords: ["Materials stored", "Construction unavailable", "Give tray + stock"],
-      body: "With the Builder, choose Robots and place the Dray outline on a finished 18 × 36 m deck. Bring 40 hard alloy bars in your pack or nearby ship. Press F at the beacon to reserve them for Turnstone. Plans saved before 0301 need no bars. Press E to open the tray, load it, then press F to give materials and earth from stock. Check “Missing” after each delivery. Continue keeps your contributions. Even a full plan stops at “Materials stored”. You can’t build Turnstone here.",
+      body: "With the Builder, choose Dray outline under Yard 4 and place it on a finished 18 × 36 m deck. Bring 40 hard alloy bars in your pack or nearby ship. Press F at the beacon to reserve them for Turnstone. Plans saved before 0301 need no bars. Press E to open the tray, load it, then press F to give materials and earth from stock. Check “Missing” after each delivery. Continue keeps your contributions. Even a full plan stops at “Materials stored”. You can’t build Turnstone here.",
       picture: {
         src: "/home-dray-yard.webp",
         alt: "A green Dray outline marks the shared berth on a steel platform among the trees.",

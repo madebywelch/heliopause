@@ -29,6 +29,15 @@ namespace Heliopause
         const float Pour=7, Restock=60, Reach=1.75f, Hold=2.1f;
 
         internal float Reserve=Full;
+        // Seconds spent, just like the inventory. -1 means an empty bracket.
+        internal double Gun;
+        internal readonly HashSet<int> Guns=new();
+        internal bool HasGun => game.ObservedHull?.Foam!=null &&
+            (Guest ? Guns.Contains(game.Crew.Me.Aboard) : Gun>=0);
+        internal bool AtHolder { get; private set; }
+        internal bool Waiting => pending>=0;
+        int pending=-1, reserved=-1;
+        bool returning;
         // What the ships of friends have, by their pilots, and what was taken there.
         internal readonly Dictionary<int,float> Others=new();
         float drawn;
@@ -105,7 +114,80 @@ namespace Heliopause
 
         // ---------------------------------------------------------------- hands
 
-        // The socket supplies foam, never the tool. Give the same directions at a breach.
+        int FreeBelt()
+        {
+            var store=game.Pack.Store;
+            for(int i=0;i<Inventory.BeltSize;i++)
+                if(store.Slots[i].Empty && store.Takes(i,Tool.Foam)) return i;
+            return -1;
+        }
+
+        internal void UseHolder()
+        {
+            if(!AtHolder || pending>=0 || Held>0) return;
+            var pack=game.Pack;
+            bool hang=pack.Held==Tool.Foam;
+            if(hang==HasGun) return;
+            if(!pack.CanDraw(game)) { game.CrewNotice("Free your hands first"); return; }
+            int slot=hang ? game.Foam.Slot() : FreeBelt();
+            if(slot<0) { game.CrewNotice("Free a Quick access slot"); return; }
+            if(pack.Store.Reserved>=0) return;
+            double offer=hang ? pack.Store.Slots[slot].Charge : -1;
+            if(Guest)
+            {
+                pending=game.Crew.Me.Aboard;
+                returning=hang;
+                reserved=pack.Store.Reserved=slot;
+                game.Foam.Wire.RequestGun(pending,offer);
+                return;
+            }
+            if(Exchange(offer,out double received)) Finish(slot,received);
+        }
+
+        // Only the owner moves a gun across this boundary, even for a visiting pilot.
+        internal bool Exchange(double offer,out double received)
+        {
+            received=Gun;
+            if((Gun>=0)==(offer>=0)) return false;
+            Gun=offer;
+            game.Foam.Wire?.PublishGun();
+            return true;
+        }
+
+        internal void LeaveCrew()
+        {
+            Guns.Clear();
+            if(Waiting) Reply(pending,false,0);
+        }
+
+        internal void Reply(int owner,bool accepted,double received)
+        {
+            if(owner!=pending || accepted && returning!=(received<0)) return;
+            pending=-1;
+            game.Pack.Store.Reserved=-1;
+            if(accepted) Finish(reserved,received);
+            reserved=-1;
+        }
+
+        void Finish(int slot,double received)
+        {
+            var pack=game.Pack;
+            if(received<0)
+            {
+                pack.Store.Slots[slot]=default;
+                pack.Stow();
+                game.SwitchSound(true);
+            }
+            else
+            {
+                var item=ItemStack.Of(Tool.Foam);
+                item.Charge=received;
+                pack.Store.Slots[slot]=item;
+                if(pack.CanDraw(game)) pack.Use(game,slot);
+            }
+            pack.Store.Revision++;
+        }
+
         internal string CanHint()
         {
             var pack=game.Pack;
@@ -119,6 +201,7 @@ namespace Heliopause
             }
             if(slot>=Inventory.BeltSize) return "Tab   Move foam to Quick access";
             if(slot>=0) return pack.Store.Slots[slot].Charge>=Items.Can ? $"Equip empty can in slot {slot+1}" : $"Equip Sealing foam in slot {slot+1}";
+            if(HasGun) return "Take the foam gun by the foam socket";
             if(game.Stores.Holds(Tool.Foam)>0) return "Get Sealing foam from your ship stores";
             if(game.Closet.Holds(Tool.Foam)>0) return game.Hull==ShipType.Swift ? "F at your suit rail to recover foam" : "F at your suit closet for foam";
             if(!MakerPlaces.Of(game.ObservedHull,out _)) return "Use a ship printer for Sealing foam";
@@ -135,6 +218,14 @@ namespace Heliopause
         internal bool Aim(Ray ray)
         {
             aimed=null;
+            AtHolder=ship!=null && ship.Root && ship.HolderHit(ray,Reach,HasGun);
+            if(AtHolder)
+            {
+                bool holding=game.Pack.Held==Tool.Foam;
+                Prompt=HasGun ? holding ? "Foam gun in holder" : "E   Take foam gun" :
+                    holding ? "E   Hang foam gun" : "Empty foam gun holder";
+                return true;
+            }
             Prompt=null;
             foreach(var socket in new Pair(ship,home))
             {
@@ -154,6 +245,13 @@ namespace Heliopause
         internal void Tick(Hands k,int slot,float dt)
         {
             Place();
+            bool filling=Gun>0 && Reserve>0;
+            if(filling)
+            {
+                double part=Math.Min(Gun,Math.Min(dt/Pour,Reserve)*Items.Can);
+                Gun-=part;
+                Reserve=Max(0,Reserve-(float)(part/Items.Can));
+            }
             // For now a ship finds foam wherever it finds supplies.
             if(game.Crew?.Visiting!=true && Reserve<Full && AtBase) Reserve=Min(Full,Reserve+dt*Full/Restock);
             dip=MoveTowards(dip,0,dt*.004f);
@@ -170,7 +268,7 @@ namespace Heliopause
                 Add(Max(0,push-.3f)/.7f-Max(0,was-.3f)/.7f);
                 if(push>=1) game.SwitchSound(false);
             }
-            bool held=slot>=0 && k?.Held(Act.Use)==true && !game.Pack.Open && !game.Paused && !game.Walk.Floating && game.Seat==Expedition.Station.Walking && !game.Exterior;
+            bool held=!Waiting && slot>=0 && k?.Held(Act.Use)==true && !game.Pack.Open && !game.Paused && !game.Walk.Floating && game.Seat==Expedition.Station.Walking && !game.Exterior;
             if(used!=null && (!used.Root || (used.Port-game.eyes.transform.position).sqrMagnitude>Hold*Hold)) held=false;
             // A tap puts it in and takes it out again. Once it hangs there it may look elsewhere.
             bool want=held && (used!=null ? Held>0 : aimed!=null && game.Foam.Level<.995f);
@@ -179,7 +277,7 @@ namespace Heliopause
             Held=used==null ? 0 : MoveTowards(Held,want?1:0,dt*(want?3.2f:4));
             if(Held>=1 && !clicked) { clicked=true; game.SwitchSound(true); used.Seat(true); }
             else if(Held<1 && clicked) { clicked=false; game.SwitchSound(false); used?.Seat(false); }
-            flowing=false;
+            flowing=filling && !Guest;
             if(Held>=1)
             {
                 ref var can=ref game.Pack.Store.Slots[slot];
@@ -199,7 +297,8 @@ namespace Heliopause
             rise=MoveTowards(rise,flowing?1:0,dt*(flowing?4:2.5f));
             Hear();
             var eye=game.eyes.transform.position;
-            ship?.Show(eye,Stock/Full,used==ship && used!=null?rise:0,Stock<.01f,dt);
+            ship?.Hang(HasGun,game.Tools);
+            ship?.Show(eye,Stock/Full,(used==ship || filling && !Guest)?rise:0,Stock<.01f,dt);
             ship?.Puck(push,game.Tools);
             home?.Show(eye,1-dip,used==home && used!=null?rise:0,false,dt);
         }
@@ -254,6 +353,7 @@ namespace Heliopause
             // The note climbs as the can fills up.
             voice.pitch=.8f+.45f*game.Foam.Level;
             if(used!=null && used.Root) voice.transform.position=used.Port;
+            else if(ship!=null) voice.transform.position=ship.Port;
             if(rise>0 && !voice.isPlaying) voice.Play();
             else if(rise<=0 && voice.isPlaying) voice.Stop();
         }
@@ -291,7 +391,7 @@ namespace Heliopause
             // Millimetres, seen from the room, with the front along -Z.
             static readonly Vector3 PortAt=new(-58,52,-26), Tube=new(100,4,-50);
             static readonly Vector3[] Way={ new(100,-168,-50), new(100,-190,-50), new(28,-190,-50), new(28,52,-50), new(-34,52,-50) };
-            static Stamp plate=default, ring=default, bar=default, charge=default;
+            static Stamp bracket=default, plate=default, ring=default, bar=default, charge=default;
             static Mesh glass, pipe;
             static Material clear,busy;
             static MaterialPropertyBlock look;
@@ -337,6 +437,32 @@ namespace Heliopause
                 pad=Root.gameObject.AddComponent<BoxCollider>();
                 (pad.center,pad.size)=(new Vector3(.018f,0,-.005f),new Vector3(.32f,.44f,.05f));
                 Stream(0);
+            }
+
+            // A second coupling leaves the original port free for a carried can.
+            static readonly Vector3 Grip=new(-.212f,-.132f,-.192f);
+            // Dray has only 38 cm between the suit closet and the door rail.
+            Vector3 Offset => Of==ShipType.Dray ? new Vector3(.212f,.434f,0) : Vector3.zero;
+            Transform gun;
+            internal void Hang(bool full,HeldTools tools)
+            {
+                if(!gun)
+                {
+                    bracket.Instance(Root).localPosition=Offset;
+                    gun=tools.Remote(Tool.Foam,Root);
+                    gun.localPosition=Grip+Offset;
+                }
+                if(gun.gameObject.activeSelf!=full) gun.gameObject.SetActive(full);
+            }
+
+            internal bool HolderHit(Ray ray,float reach,bool full)
+            {
+                var local=new Ray(Root.InverseTransformPoint(ray.origin)-Offset,Root.InverseTransformDirection(ray.direction));
+                if(local.origin.z>-.05f || local.direction.z<=.05f) return false;
+                var box=new Bounds(new(-.212f,0,-.106f),new(.144f,.42f,.212f));
+                if(full) box.Encapsulate(new Bounds(Grip+Vector3.up*.055f,new(.12f,.30f,.13f)));
+                return box.IntersectRay(local,out float distance) && distance<=reach &&
+                    (!Physics.Raycast(ray,out var hit,distance,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore) || hit.collider==pad);
             }
 
             internal Vector3 Port => Root.TransformPoint(PortAt*.001f);
@@ -510,6 +636,20 @@ namespace Heliopause
                 for(int x=-1;x<=1;x+=2)
                     for(int y=-1;y<=1;y+=2) c.Body(Steel,new(18+x*141,y*203,-20),9,9,3,4.5f,1);
                 plate=new Stamp("Foam socket",c);
+                // Backplate, self-sealing inlet and a sprung fork round the can.
+                c=new FreightCasting();
+                c.Body(Alloy,new(-210,0,-4),144,404,28,18,4);
+                c.Body(Ink,new(-212,0,-18),122,380,5,14,2);
+                c.Body(Steel,new(-212,52,-24),60,60,14,30,3);
+                c.Body(Boot,new(-212,52,-30),34,34,9,17,2);
+                c.Body(Ink,new(-212,52,-35),22,22,3,11,1);
+                c.Body(Alloy,new(-212,-22,-82),66,28,128,8,3);
+                for(int side=-1;side<=1;side+=2)
+                {
+                    c.Body(Alloy,new(-212+side*45,-22,-156),16,28,62,6,3);
+                    c.Body(Boot,new(-212+side*47,-22,-196),12,30,42,5,2);
+                }
+                bracket=new Stamp("Foam gun holder",c);
                 // A lit rim round the port, and a line behind the glass that shows the level from afar.
                 c=new FreightCasting();
                 for(int i=0;i<36;i++)
@@ -568,11 +708,12 @@ namespace Heliopause
 
             internal static void End()
             {
+                bracket.Dispose();
                 plate.Dispose();
                 ring.Dispose();
                 bar.Dispose();
                 charge.Dispose();
-                plate=ring=bar=charge=default;
+                bracket=plate=ring=bar=charge=default;
                 foreach(var o in new Object[]{ glass,pipe,clear,busy }) if(o) Object.Destroy(o);
                 glass=pipe=null;
                 clear=busy=null;

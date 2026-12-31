@@ -1,24 +1,22 @@
+import { createServer } from "node:http"
 import { randomBytes } from "node:crypto"
 import { betterAuth } from "better-auth"
 import { getMigrations } from "better-auth/db/migration"
-import { build } from "esbuild"
-import { Miniflare } from "miniflare"
+import { bundleWorker } from "./bundle.js"
+import { convertV4MiniflareOptions, Miniflare } from "miniflare"
 import { options } from "./auth.js"
 import { startDiscord } from "./local-discord.js"
 
 export async function start(capture) {
-  const bundle = await build({
-    entryPoints: ["worker.js"], bundle: true, write: false,
-    platform: "node", format: "esm", conditions: ["workerd"],
-    loader: { ".html": "text" },
-  })
+  const contents = await bundleWorker()
   const SECRET = randomBytes(32).toString("base64url")
   const discord = await startDiscord()
-  const runtime = new Miniflare({
-    host: "127.0.0.1", port: 0,
-    modules: [{ type: "ESModule", path: "worker.js", contents: bundle.outputFiles[0].text }],
+  const runtime = new Miniflare(convertV4MiniflareOptions({
+    host: "127.0.0.1", port: 0, cf: false, logRequests: false,
+    modules: [{ type: "ESModule", path: "worker.js", contents }],
     compatibilityDate: "2026-07-30", compatibilityFlags: ["nodejs_compat"],
     d1Databases: ["DB"], bindings: { SECRET, LOCAL: true, ...discord.bindings },
+    ratelimits: { ATTEMPTS: { namespace_id: "3101", simple: { limit: 10, period: 60 } } },
     outboundService: discord.api,
     serviceBindings: {
       async MAIL(request) {
@@ -26,7 +24,7 @@ export async function start(capture) {
         return new Response(null, { status: 204 })
       },
     },
-  })
+  }))
   try {
     const { origin } = await runtime.ready
     const DB = await runtime.getD1Database("DB")
@@ -56,6 +54,13 @@ export async function start(capture) {
 }
 
 if (import.meta.main) {
-  const { origin } = await start(console.log)
-  console.log(`Open ${origin}. Local mail appears here, Discord is a stand-in. Accounts reset on exit.`)
+  let last = ""
+  const { origin } = await start(message => { last = message.text })
+  const inbox = createServer((req, res) => {
+    if (req.headers.host !== `127.0.0.1:${inbox.address().port}`) return res.writeHead(403).end()
+    res.writeHead(200, { "Content-Type": "text/plain", "Cache-Control": "no-store" }).end(last)
+  })
+  inbox.listen(0, "127.0.0.1", () => {
+    console.log(`Open ${origin}. Local inbox http://127.0.0.1:${inbox.address().port}. Discord is a stand-in. Accounts reset on exit.`)
+  })
 }

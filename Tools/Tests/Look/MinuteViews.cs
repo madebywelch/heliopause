@@ -752,6 +752,7 @@ namespace Heliopause
             var at=hole ? game.damage.Mouths[0].Inner : new Vector3(3,1.2f,1);
             Stand(new Vector3(.4f,.05f,1.2f)+(game.Hull.Plan!=null ? new Vector3(0,0,-3) : Vector3.zero),0,0);
             yield return Frames(30);
+            game.Pack.Store.Add(Inventory.Tool.Foam,5);
             yield return Grip(Inventory.Tool.Foam);
             Debug.Log(FormattableString.Invariant($"LOOK minute foam holes {game.damage.LeakCount} at {at:F2}"));
             yield return Minute("foam",30,t=>

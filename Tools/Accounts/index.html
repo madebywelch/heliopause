@@ -2,20 +2,12 @@
 <html lang="en">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Heliopause | Mega server</title>
-<style>
-  body { background: #091520; color: #edfaf9; font: 17px/1.5 system-ui; margin: 12vh auto; max-width: 25rem; padding: 1rem }
-  header { color: #91ded9; letter-spacing: .15em; text-transform: uppercase; font-size: .8rem }
-  input, button { box-sizing: border-box; font: inherit; width: 100%; padding: .65rem; margin: .4rem 0; border-radius: .4rem; border: 1px solid #65949d }
-  input { background: #112431; color: inherit }
-  button { background: #91ded9; color: #091520; cursor: pointer }
-  a { color: #91ded9 }
-  button:disabled { opacity: .6 }
-  p { overflow-wrap: anywhere }
-</style>
-<header>Heliopause / Mega server</header>
+<title>Heliopause | Player account</title>
+<!-- brand -->
+<main class="signin">
 <h1>Player account</h1>
 <form hidden>
+  <p id="intro">Sign in or create an account for the future mega server. Solo, private and LAN games need no account.</p>
   <label>Email address<input type="email" required autocomplete="email"></label>
   <button>Send code</button>
   <button type="button" hidden id="cancel">Back to account</button>
@@ -23,6 +15,7 @@
 </form>
 <form hidden>
   <p id="delivery"></p>
+  <p>Codes expire in 5 minutes. If yours does not arrive, check the address and spam folder. A previous bounce may block delivery. You can also use Discord if already connected.</p>
   <label>Six-digit code<input required inputmode="numeric" pattern="[0-9]{6}" autocomplete="one-time-code"></label>
   <button>Sign in</button>
   <button type="button" id="back">Request another code</button>
@@ -50,7 +43,8 @@
   <button id="erase">Delete permanently</button>
 </section>
 <p role="status">Checking account...</p>
-<p><a href="/privacy">Privacy: what we store and how to delete it</a></p>
+<footer><a href="/privacy">Privacy and account deletion</a></footer>
+</main>
 <script type="module">
   const [send, verify, naming] = document.forms
   const [email, otp, pilot] = document.querySelectorAll("input")
@@ -80,6 +74,8 @@
         body: JSON.stringify(body),
       })
       if (response.ok) await success(await response.json())
+      else if (response.status === 503 && path.startsWith("email-otp/"))
+        status.textContent = "We could not send the code. Check the address or try again later. Mail may be blocked after a previous bounce."
       else if (response.status === 429) status.textContent = "Wait a minute and try again."
       else if ((path === "sign-in/email-otp" || path === "email-otp/change-email") && response.status === 400)
         status.textContent = "Code invalid or expired. Try again or request another code."
@@ -97,6 +93,7 @@
 
   function emailForm(link) {
     connecting = link
+    document.querySelector("#intro").hidden = link
     discord.hidden = link
     cancel.hidden = !link
     verify.querySelector("button").textContent = link ? "Verify email" : "Sign in"

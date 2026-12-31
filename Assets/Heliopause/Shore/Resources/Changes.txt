@@ -1,3 +1,7 @@
+0384
+- Every ship has a foam gun. Hang it back to refill
+- Hold the beam to mine nearby exposed ore without a pause
+
 0383
 - Terrain alerts stay on ship panels. Switch them off in NAV
 - Read speed, gear and cabin air on the ship's own panels

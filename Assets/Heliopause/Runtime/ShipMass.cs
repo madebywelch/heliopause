@@ -175,6 +175,7 @@ namespace Heliopause
                 var ledger=Home.Ledger;
                 float goods=visiting && !ledger.Provisioned(owner)?HomeLedger.Issued:System.Math.Min(HomeLedger.Issued,ledger.Stock(owner));
                 if(!visiting) goods+=Stores.Kg;
+                if(Foam?.Filler.HasGun==true) goods+=Items.Of(Inventory.Tool.Foam).Kg;
                 if(!Outside || riding && within) goods+=Pack.Store.Kg;
                 if(Crew?.Active==true) goods+=Crew.Get<CrewMakers>()?.GuestKg(owner)??0;
                 return new ShipMass(ship,systems.Water,bike,cargo,spares,goods,Trailing,moment,!visiting && Poor && ship==ShipType.Swift?PoorLoad:null,yawAdjustmentKg);

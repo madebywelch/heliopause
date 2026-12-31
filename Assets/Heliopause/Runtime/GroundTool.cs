@@ -24,7 +24,7 @@ namespace Heliopause
         // What has gone through the hose for the stroke in hand, and for those
         // that the owner of the ground has not answered yet.
         float moved;
-        readonly Queue<(float volume,GroundChange change)> owed=new();
+        readonly Queue<(float volume,GroundChange change,double3 contact)> owed=new();
         readonly List<(GroundChange change,float since)> asked=new();
         readonly List<GroundChange> shown=new();
         readonly Track dig=new(), fill=new();
@@ -91,6 +91,7 @@ namespace Heliopause
             double Length(double x,double y,double z) => Math.Sqrt(x*x+y*y+z*z);
             if(Length(near,wish.Y-eye.y,beside)>Range+Stretch+slack || Length(far,wish.Y+wish.Run.y-eye.y,away)>Range+Stretch+slack ||
                 math.length(wish.Run)>2*Stretch) return false;
+            if(wish.Filter>=Matter.Quartz) return Mathf.Abs(wish.Radius-ChipRadius)<.001f && math.lengthsq(wish.Run)==0;
             if(wish.Kind==GroundKind.Dig) return !wish.Level && wish.Radius<=Most+.01f;
             return hopper>.01f && (!wish.Fine ? GroundJudge.Volume(wish.Radius,wish.Run)<=hopper*1.05f :
                 wish.Form==GroundForm.Lump ? wish.Radius<=Most+.01f : wish.Crest<=Most+.06f && wish.Radius<=Skirt/math.tan(GroundField.Heap)+.01f);
@@ -173,6 +174,7 @@ namespace Heliopause
                 // one, nobody else will ever hear of it.
                 if(owed.Count>0 && owed.Dequeue() is var one)
                 {
+                    Piece(one.change,one.contact,got);
                     bool nothing=got.Volume+got.poured<=0;
                     if(nothing) GroundLedger.Drop(World,one.change);
                     // Strokes in one place can be alike to the centimetre. Each answer settles

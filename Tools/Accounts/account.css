@@ -1,0 +1,19 @@
+:root { color-scheme: dark; --paper: #f5f3eb; --rain: #a9bec8; --gold: #ffc47d; --rule: #30424e }
+body { margin: 0; min-height: 100vh; color: var(--paper); font: 17px/1.6 system-ui,sans-serif; background: #0a131a }
+header { width: min(90%,1160px); margin: auto; padding: 20px 0; border-bottom: 1px solid var(--rule) }
+header a { display: flex; align-items: center; gap: 10px; width: fit-content }
+main { width: min(90%,40rem); margin: clamp(2rem,6vh,5rem) auto; overflow-wrap: anywhere }
+.signin { max-width: 25rem }
+h1,h2 { line-height: 1.15; letter-spacing: -.035em }
+h1 { font-size: clamp(2.2rem,6vw,3rem); margin: 0 0 1rem }
+h2 { font-size: 1.35rem }
+p,li { color: var(--rain); margin: .75rem 0 }
+a { color: var(--gold) }
+input,button { box-sizing: border-box; font: inherit; width: 100%; padding: .65rem; margin: .4rem 0; border: 1px solid #54707e; background: #101c25; color: inherit }
+button { font-weight: 600; cursor: pointer }
+form button:not([type]),#keep { color: #0a131a; background: var(--gold); border-color: transparent }
+button:enabled:is(:hover,:focus-visible) { background: #88dbdc; color: #0a131a }
+button:disabled { opacity: .6 }
+#erase,#remove { color: #ffbda9; background: transparent }
+#rule,footer { font-size: .9rem }
+footer { margin-top: 1.5rem; padding-top: 1rem; border-top: 1px solid var(--rule) }

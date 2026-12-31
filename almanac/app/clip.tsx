@@ -1,14 +1,24 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
 
-type Props = { name: string; alt: string; once?: boolean };
+type Props = { name: string; alt: string; priority?: boolean };
 
 /** A still picture. The clip loads when it comes into view, and never for people who asked for less motion or less data. */
-export default function Clip({ name, alt, once }: Props) {
+export default function Clip({ name, alt, priority }: Props) {
+  const poster = useRef<HTMLImageElement>(null);
   const video = useRef<HTMLVideoElement>(null);
+  const [ready, setReady] = useState(!priority);
   const [allowed, setAllowed] = useState(false);
   const [playing, setPlaying] = useState(false);
   const stopped = useRef(false);
+
+  useEffect(() => {
+    if (priority)
+      poster.current
+        ?.decode()
+        .finally(() => setReady(true))
+        .catch(() => {});
+  }, [priority]);
 
   useEffect(() => {
     const still = matchMedia("(prefers-reduced-motion: reduce)");
@@ -21,7 +31,7 @@ export default function Clip({ name, alt, once }: Props) {
 
   useEffect(() => {
     const clip = video.current;
-    if (!allowed || !clip) return;
+    if (!ready || !allowed || !clip) return;
     const watch = new IntersectionObserver(
       ([seen]) => {
         if (!seen.isIntersecting) clip.pause();
@@ -31,7 +41,7 @@ export default function Clip({ name, alt, once }: Props) {
     );
     watch.observe(clip);
     return () => watch.disconnect();
-  }, [allowed]);
+  }, [ready, allowed]);
 
   function toggle() {
     const clip = video.current;
@@ -43,29 +53,36 @@ export default function Clip({ name, alt, once }: Props) {
 
   const src = `/front/${name}`;
   return (
-    <div className="clip" data-clip={`${src}.mp4`}>
+    <div
+      className="clip"
+      data-clip={`${src}.mp4`}
+      data-clip-small={priority ? `${src}-small.mp4` : undefined}
+    >
       <img
         src={`${src}.webp`}
         alt={alt}
+        ref={poster}
         width="1920"
         height="1080"
-        loading={once ? "eager" : "lazy"}
-        fetchPriority={once ? "high" : "auto"}
+        loading={priority ? "eager" : "lazy"}
+        fetchPriority={priority ? "high" : "auto"}
       />
-      {allowed && (
+      {ready && allowed && (
         <>
           <video
             ref={video}
-            src={`${src}.mp4`}
             muted
             playsInline
-            loop={!once}
+            loop
             preload="none"
             aria-hidden="true"
             tabIndex={-1}
             onPlay={() => setPlaying(true)}
             onPause={() => setPlaying(false)}
-          />
+          >
+            {priority && <source media="(max-width: 767px)" src={`${src}-small.mp4`} />}
+            <source src={`${src}.mp4`} />
+          </video>
           <button type="button" onClick={toggle} aria-label={playing ? "Pause clip" : "Play clip"}>
             <svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor" aria-hidden="true">
               <path d={playing ? "M6 4h4v16H6zM14 4h4v16h-4z" : "M7 4l13 8-13 8z"} />

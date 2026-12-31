@@ -10,6 +10,39 @@ using static Heliopause.GroundWrecks;
 
 namespace Heliopause
 {
+    public static partial class Strata
+    {
+        internal static void ChipSample(double x,double z)
+        {
+            int world=OceanWorld.World;
+            var key=(world,OceanWorld.GroundKey(world),(int)Math.Floor(x/Cell),(int)Math.Floor(z/Pitch(world)));
+            var at=new double3(x,OceanWorld.IntactHeight(x,z)-6,z);
+            var body=new Lode { x=x, y=(float)at.y, z=z, half=.55f, reach=1.15f, down=1.05f,
+                normal=new float3(1,0,0), form=Form.Sheet, ore=Matter.Iron, rich=1 };
+            Lode? prior;
+            lock(gate) { found.TryGetValue(key,out prior); found[key]=body; }
+            try
+            {
+                float old=0;
+                GroundJudge.Measure(world,new GroundChange(GroundKind.Dig,GroundForm.Round,at,default,1.5f,0,0),got=>old=got.ore);
+                int before=GroundLedger.Count, bytes=GroundLog.Capture().Length;
+                float ore=0, dirt=0;
+                for(int j=2;j>=-2;j--)
+                for(int a=-1;a<=1;a++)
+                for(int b=-2;b<=2;b++)
+                {
+                    var offset=new float3(a,j,b)*.45f;
+                    if(body.Gap(offset)>.36f) continue;
+                    var got=GroundJudge.Now(world,new GroundChange(GroundKind.Dig,GroundForm.Round,at+offset,default,.41f,0,0,only:body.ore));
+                    ore+=got.ore;
+                    dirt+=got.rock+got.soil+got.spoil;
+                }
+                Say($"CHIPCOST {body.ore} {at} reach {body.reach:F3} old {old:F3} new {ore:F3} earth {dirt:F3} records {GroundLedger.Count-before} base64 chars {GroundLog.Capture().Length-bytes}");
+            }
+            finally { lock(gate) found[key]=prior; }
+        }
+    }
+
     // What players will do to the ground sooner or later: dig under their own
     // ship, bury the ramp and the trike, crash over a tunnel with somebody in
     // it, dig on a slope, on the beach, across the corner of
@@ -1036,44 +1069,174 @@ namespace Heliopause
             Time.captureDeltaTime=pace;
         }
 
-        // Shot 0152 records the feet but not the gaze. Recover the nearest
-        // iron face along the last few steps of the walk.
-        static IEnumerator Iron()
+        internal static void OreChoice()
         {
-            yield return Land(LandingSite.Find(LandingSite.First));
-            var feet=game.Rotation*new Vector3(-5.9444f,-1.2231f,26.4766f);
-            Stand(game.transform,East+feet.x,game.Local.Position.y+feet.y+.05,North+feet.z);
+            GroundTool.Choice pick=default;
+            Require(pick.ore==Matter.Air,"no ore leaves the beam quiet");
+            Require(!pick.Offer(Matter.Soil,1) && pick.ore==Matter.Air,"earth in front hides ore");
+            var view=Vector3.forward;
+            Vector3 Turn(float degrees) => Quaternion.AngleAxis(degrees,Vector3.up)*view;
+            Require(!GroundTool.InSight(Turn(18),view,false) && GroundTool.InSight(Turn(18),view,true),
+                "a small turn keeps a hold without taking another");
+            Require(!GroundTool.InSight(Turn(30),view,true) && !GroundTool.InSight(view*7,view,true),
+                "turning away or stepping out of reach drops a hold");
+            pick.Offer(Matter.Iron,1);
+            Require(!pick.Offer(Matter.Copper,1) && pick.ore==Matter.Iron,"the first of two equal faces wins");
+            Require(pick.Offer(Matter.Quartz,.5f),"nearer bare ore wins");
+            pick=default; // Fresh first hits after another pilot removed the quartz.
+            pick.Offer(Matter.Air,.5f);
+            Require(pick.Offer(Matter.Iron,1) && pick.ore==Matter.Iron,"a missing piece gives way to the next face");
+        }
+
+        // Find today's banded iron, then clear a small patch of cover
+        // with the ordinary soil brush to leave a face beside intact earth.
+        static IEnumerator Iron(bool film=false,bool cost=false)
+        {
+            OreChoice();
+            if(!OreSurvey.Find(0,"Iron",false,out var site,true)) throw new InvalidOperationException("No iron berth");
+            yield return Land(site.berth);
+            double x=site.x,z=site.z;
+            float turf=Turf(x,z);
+            var column=GroundLedger.FaceField(0,x,z).At(x,z);
+            var at=new double3(x,column.height+.25,z);
+            GroundJudge.Now(0,new GroundChange(GroundKind.Dig,GroundForm.Round,at,new float3(0,column.head-column.height-.3f,0),1.15f,0,0,only:Matter.Soil));
             typeof(Inventory).GetField("equipped",Any).SetValue(game.Pack,Inventory.Tool.Mover);
-            yield return Frames(60);
+            yield return Frames(120);
             var eye=game.eyes.transform;
             float best=float.MaxValue, yaw=0, pitch=0;
-            for(int y=-80;y<=20;y+=2)
-            for(int p=8;p<=38;p+=2)
+            for(int turn=0;turn<8 && best==float.MaxValue;turn++)
             {
-                var way=game.Feet.Facing(y)*Quaternion.Euler(p,0,0)*Vector3.forward;
-                if(!Physics.Raycast(eye.position,way,out var hit,GroundTool.Range,Physics.DefaultRaycastLayers,
-                    QueryTriggerInteraction.Ignore) || !GroundStream.Iron(hit)) continue;
-                float score=Mathf.Abs(y+31)+Mathf.Abs(p-20)+2*hit.distance;
-                if(score<best) (best,yaw,pitch)=(score,y,p);
+                double sx=x+2.35*Math.Sin(turn*.7854), sz=z-2.35*Math.Cos(turn*.7854);
+                Stand(game.transform,sx,Surface(sx,sz)+.12,sz);
+                yield return Frames(35);
+                var middle=Here(x,turf,z);
+                for(int y=-180;y<180;y+=2)
+                for(int p=6;p<=68;p+=2)
+                {
+                    var way=game.Feet.Facing(y)*Quaternion.Euler(p,0,0)*Vector3.forward;
+                    if(!Physics.Raycast(eye.position,way,out var hit,GroundTool.Range,Physics.DefaultRaycastLayers,
+                        QueryTriggerInteraction.Ignore) || !GroundBed.Terrain(hit.collider)) continue;
+                    var offset=game.Rotation*(hit.point-hit.normal*.055f);
+                    double e=East+offset.x,n=North+offset.z;
+                    var c=GroundLedger.FaceField(0,e,n).At(e,n);
+                    float h=game.Local.Position.y+offset.y;
+                    bool block=GroundStream.Iron(hit);
+                    if(block) h=Mathf.Min(h,c.head-.055f);
+                    var body=(Lode)site.lode;
+                    if(h>c.head || !body.Holds(new float3((float)(e-body.x),h-body.y,(float)(n-body.z)),c.height-h)) continue;
+                    float score=Vector3.Distance(hit.point,middle)+Mathf.Abs(p-30)*.03f+(block?0:2);
+                    if(score<best) (best,yaw,pitch)=(score,y,p);
+                }
             }
             if(best==float.MaxValue) throw new InvalidOperationException($"No iron from {game.transform.position} at {East}, {North}");
+            Say($"CHIPS aim {yaw} {pitch} feet {game.transform.position}");
             typeof(Expedition).GetField("yaw",Any).SetValue(game,yaw);
             typeof(Expedition).GetField("pitch",Any).SetValue(game,pitch);
             float pace=Time.captureDeltaTime;
             Time.captureDeltaTime=1f/60;
-            BinarySystem.Reset(36.2);
             yield return Frames(60);
             if(Mouse.current==null) InputSystem.AddDevice<Mouse>().MakeCurrent();
+            if(cost)
+            {
+                yield return OreCost();
+                Time.captureDeltaTime=pace;
+                yield break;
+            }
+            if(film)
+            {
+                yield return OreFilm(yaw,pitch);
+                Time.captureDeltaTime=pace;
+                yield break;
+            }
             InputSystem.QueueStateEvent(Mouse.current,new MouseState().WithButton(MouseButton.Left));
             InputSystem.Update();
             yield return Frames(30);
             Say($"Iron at {East:F0}, {North:F0}, feet {game.transform.position}, yaw {yaw}, pitch {pitch}, {game.Cutter.Stream.Count} grains");
-            Require(game.Cutter.Doing==GroundTool.Work.Take && Shader.GetGlobalVector("_DigMarkWay").w>0,
-                "taking chips from banded iron with a projected brush");
+            Require(game.Cutter.Mining.Active || game.Cutter.Mining.Serial>0,
+                "taking chips from banded iron");
             Type.GetType("Heliopause.LookViews,Assembly-CSharp-Editor").GetMethod("Save",Any).Invoke(null,new object[]{"hose-iron"});
             InputSystem.QueueStateEvent(Mouse.current,new MouseState());
             InputSystem.Update();
             Time.captureDeltaTime=pace;
+        }
+
+        static IEnumerator OreCost()
+        {
+            int start=game.Pack.Store.Holds(Stuff.Item(Matter.Iron));
+            for(int pass=0;pass<2;pass++)
+            {
+                var times=new List<float>();
+                int first=-1;
+                if(pass==1)
+                {
+                    InputSystem.QueueStateEvent(Mouse.current,new MouseState().WithButton(MouseButton.Left));
+                    InputSystem.Update();
+                }
+                var timer=System.Diagnostics.Stopwatch.StartNew();
+                for(int i=1;i<=180;i++)
+                {
+                    yield return null;
+                    times.Add((float)timer.Elapsed.TotalMilliseconds);
+                    timer.Restart();
+                    if(first<0 && game.Pack.Store.Holds(Stuff.Item(Matter.Iron))>start) first=i;
+                }
+                times.Sort();
+                Say($"CHIPCOST held {pass} first {first}/60 s frames median {times[90]:F2} p95 {times[170]:F2} ms, records {GroundLedger.Count}");
+            }
+            InputSystem.QueueStateEvent(Mouse.current,new MouseState());
+            InputSystem.Update();
+            yield return Frames(30);
+            // A compact iron sheet, fully inside the old brush. The first
+            // world's natural iron sheets run to tens of metres per axis.
+            Strata.ChipSample(East+160,North+160);
+        }
+
+        static IEnumerator OreFilm(float yaw,float pitch)
+        {
+            var editor=Type.GetType("Heliopause.LookViews,Assembly-CSharp-Editor");
+            var grab=(Action<Texture2D>)editor.GetMethod("Grab",Any,null,new[]{typeof(Texture2D)},null).CreateDelegate(typeof(Action<Texture2D>));
+            var image=new Texture2D(1280,720,TextureFormat.RGB24,false);
+            using var film=System.IO.File.Create(System.IO.Path.Combine(Environment.GetEnvironmentVariable("HELIOPAUSE_LOOK"),"chips.mjpg"));
+            Time.captureDeltaTime=1f/30;
+            bool held=false;
+            int first=game.Pack.Store.Holds(Stuff.Item(Matter.Iron));
+            float found=-1;
+            var eye=game.eyes.transform;
+            float other=yaw, slope=pitch;
+            void Frame(float t)
+            {
+                if(t==4)
+                {
+                    float best=float.MaxValue;
+                    for(int y=(int)yaw-42;y<=yaw+42;y+=2)
+                    for(int p=8;p<=50;p+=2)
+                    {
+                        var way=game.Feet.Facing(y)*Quaternion.Euler(p,0,0)*Vector3.forward;
+                        if(!Physics.Raycast(eye.position,way,out var hit,GroundTool.Range,Physics.DefaultRaycastLayers,
+                            QueryTriggerInteraction.Ignore) || !GroundStream.Iron(hit)) continue;
+                        float score=Mathf.Abs(y-yaw)+Mathf.Abs(p-pitch)+hit.distance;
+                        if(score<best) (best,other,slope)=(score,y,p);
+                    }
+                }
+                float down=Mathf.SmoothStep(0,1,(t-1.6f)/.65f), back=Mathf.SmoothStep(0,1,(t-4)/.75f);
+                typeof(Expedition).GetField("yaw",Any).SetValue(game,Mathf.Lerp(yaw,other,back));
+                typeof(Expedition).GetField("pitch",Any).SetValue(game,Mathf.Lerp(pitch+down*21,slope,back));
+                bool dig=t is >=.4f and <1.5f or >=2.25f and <3.95f or >=4.8f and <6.6f;
+                if(dig!=held)
+                {
+                    held=dig;
+                    InputSystem.QueueStateEvent(Mouse.current,dig?new MouseState().WithButton(MouseButton.Left):new MouseState());
+                    InputSystem.Update();
+                }
+                var m=game.Cutter.Mining;
+                if(found<0 && game.Pack.Store.Holds(Stuff.Item(Matter.Iron))>first) found=t-.4f;
+                if(Mathf.RoundToInt(30*t)%6==0) Say($"CHIPS {t:F2} {m.Ore} aimed {m.Aimed} active {m.Active} spent {m.Spent} serial {m.Serial} radius {m.PieceRadius:F3} first {found:F2} hopper {game.Cutter.Hopper:F3}");
+                grab(image);
+                var frame=image.EncodeToJPG(90);
+                film.Write(frame,0,frame.Length);
+            }
+            yield return (IEnumerator)editor.GetMethod("Minute",Any).Invoke(null,new object[]{"chips",7.5f,(Action<float>)Frame});
+            UnityEngine.Object.Destroy(image);
         }
 
         internal static IEnumerator Visit(Expedition expedition,string wanted,CrashChecks.Camera photograph)
@@ -1082,6 +1245,8 @@ namespace Heliopause
             shot=photograph;
             failed=false;
             game.weather.DebugPanel.Set(game,WeatherPreset.Clear);
+            if(wanted=="dig-break-chipcost") yield return Iron(false,true);
+            if(wanted=="dig-break-chips") yield return Iron(true);
             if(wanted=="dig-break-iron") yield return Iron();
             foreach(var (name,run) in new (string,Func<IEnumerator>)[]{ ("park",Park), ("low",Low), ("sites",Sites), ("renew",Renew), ("ramp",Ramp), ("trike",Trike), ("tunnel",Tunnel), ("slope",Slope),
                 ("shore",Shore), ("border",Border), ("again",Again), ("ore",Reef), ("far",Far), ("sand",Sand), ("stuff",Stuffs) })

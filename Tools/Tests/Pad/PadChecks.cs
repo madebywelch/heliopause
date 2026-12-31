@@ -1192,6 +1192,7 @@ namespace Heliopause
 
         IEnumerator Pack()
         {
+            game.Pack.Store.Add(Inventory.Tool.Foam,5);
             yield return Tap(Btn.Up);
             yield return Frames(6);
             Require(game.Pack.Open && game.Hands.Context==Ctx.Pack,"up opens the inventory");

@@ -411,7 +411,7 @@ a:focus-visible,
 .site-links .button {
   padding: 9px 18px;
 }
-@media (max-width: 800px) {
+@media (max-width: 900px) {
   .site-links {
     grid-template-columns: 1fr auto;
     padding-block: 12px;
@@ -419,6 +419,7 @@ a:focus-visible,
   }
   .destinations {
     grid-area: 2 / 1 / 3 / -1;
+    flex-wrap: wrap;
     justify-content: space-between;
     gap: 4px;
   }
@@ -682,6 +683,9 @@ body:has(.front) > header {
   background: #0a131a99;
   cursor: pointer;
 }
+.first .clip::after {
+  background: linear-gradient(0deg, #0a131a 0, #0a131abf 24%, #0a131a88 49%, transparent 68%);
+}
 .first {
   min-height: 100svh;
 }
@@ -798,9 +802,6 @@ body:has(.front) > header {
   .get .clip::after,
   .clip::after {
     background: linear-gradient(0deg, #0a131a 0, transparent 45%);
-  }
-  .first .clip::after {
-    background: linear-gradient(0deg, #0a131a 0, #0a131abf 24%, transparent 58%);
   }
   .words small {
     display: block;

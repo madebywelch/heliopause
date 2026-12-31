@@ -287,7 +287,7 @@ namespace Heliopause
                 }
             }
             count.Dispose();
-            if(c.crumb || c.wish.Kind==GroundKind.Fill || c.wish.Fine && c.wish.Form!=GroundForm.Round || c.wish.Radius>1.7f || math.length(c.wish.Run)>6) { current=null; c.done(got); return; }
+            if(c.crumb || c.wish.Filter>=Matter.Quartz || c.wish.Kind==GroundKind.Fill || c.wish.Fine && c.wish.Form!=GroundForm.Round || c.wish.Radius>1.7f || math.length(c.wish.Run)>6) { current=null; c.done(got); return; }
             // Neither is a shard hanging in the air worth looking at.
             stage=2;
             var op=GroundLedger.Shape(c.world,c.wish);
@@ -310,7 +310,7 @@ namespace Heliopause
                 float4 a=sift.crumbs[2*i], b=sift.crumbs[2*i+1];
                 if(a.w<=0) continue;
                 waiting.AddFirst(new Case { world=c.world, done=c.done, samples=c.samples, crumb=true, wish=c.wish.Fine ?
-                    new GroundChange(GroundKind.Dig,GroundForm.Round,new double3(sift.x+a.x,sift.y+a.y,sift.z+a.z),b.xyz-a.xyz,a.w,0,c.wish.Time) :
+                    new GroundChange(GroundKind.Dig,GroundForm.Round,new double3(sift.x+a.x,sift.y+a.y,sift.z+a.z),b.xyz-a.xyz,a.w,0,c.wish.Time,only:c.wish.Filter) :
                     new GroundChange(GroundKind.Dig,sift.x+a.x,sift.y+a.y,sift.z+a.z,b.xyz-a.xyz,a.w,c.wish.Time) });
             }
             sift.Dispose();
@@ -395,6 +395,7 @@ namespace Heliopause
                         if(!GroundField.CanCut(math.min(firm,loose),blend)) continue;
                         var s=field.Evaluate(px,py,pz,c);
                         if(s.distance>=0 || GroundField.AfterCut(s.distance,s.spoil?loose:firm,blend)<0) continue;
+                        if(op.filter!=Matter.Air && GroundField.Boundary(op.filter,px,py,pz,c,s.spoil,lodes)>=0) continue;
                         var matter=Lode.At(px,py,pz,c.height,c.head,s.spoil,placer,lodes,out float grade,sand);
                         // Drill cuttings exclude loose gold dust, even in a mixed sample.
                         if(drill && matter==Matter.Gold && grade<=Dust) { matter=Matter.Soil; grade=0; }

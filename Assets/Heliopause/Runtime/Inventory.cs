@@ -151,11 +151,10 @@ namespace Heliopause
         {
             Store.Clear();
             Store.Open=Outfits.Pockets(outfit,0);
-            // Keep the old shortcuts for the hose (now the grip), crate, air and foam.
+            // Keep the old shortcuts for the hose (now the grip), crate and air.
             Store.Slots[poor?0:6]=ItemStack.Of(Tool.Grip);
             Store.Slots[poor?1:4]=ItemStack.Of(Tool.Kit);
             Store.Slots[poor?3:0]=ItemStack.Of(Tool.Cartridge);
-            if(!poor) Store.Slots[5]=ItemStack.Of(Tool.Foam);
             Selected=0;
             CountStored();
         }

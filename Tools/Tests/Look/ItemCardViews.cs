@@ -23,6 +23,7 @@ namespace Heliopause
             pack.Reset();
             pack.LoadBelt(true);
             var store=pack.Store;
+            int beltSlots=store.Used;
             for(int i=0;i<9;i++) store.Add(Stuff.Lump(Matter.Iron,.75f),8);
             store.Add(ItemStack.Of(Tool.Steel,2),9);
             store.Add(Tool.Glass,10);
@@ -51,7 +52,7 @@ namespace Heliopause
                 foreach(var stack in before) if(stack.Item==item) total+=stack.Count;
                 Check(restored.Store.Holds(item)==total,"count "+item);
             }
-            Check(restored.Store.Used==6 && restored[16]==Tool.Steel && restored[17]==Tool.Glass,"keep arrangement");
+            Check(restored.Store.Used==beltSlots+3 && restored[16]==Tool.Steel && restored[17]==Tool.Glass,"keep arrangement");
             Debug.Log("LOOK fixed pack preserved every item and slot");
             InputSystem.QueueStateEvent(Mouse.current,new MouseState { position=new Vector2(Screen.width*.8f,Screen.height*.5f) });
             InputSystem.Update();

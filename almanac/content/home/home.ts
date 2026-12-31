@@ -114,7 +114,7 @@ export default {
       // Runtime/HomeShipOrder.cs (DrayBerth) and HomePad.cs.
       heading: "Order a Dray or plan a Turnstone",
       // Runtime/HomeShipOrder.cs (Start, Return), FreightBoard.cs (TurnstoneBars).
-      body: "In solo play, hold Q with the Builder and choose Robots, then Dray outline. Release Q and click to place the free outline. Centre it on a finished 18 × 36 m deck with one continuous slope. At the beacon, E orders a Dray and F reserves 40 hard alloy bars for a Turnstone plan. Both save contributions. Only Dray can be built. Press E to open the tray. Load supplies, then press F to give them and earth from stock. Check “Missing” for what’s left. While the beacon offers Cancel, press Shift+F for a full refund. Earth returns to stock. Press E to take returns. If more are waiting, press F to refill the tray.",
+      body: "In solo play, hold Q with the Builder and choose Dray outline under Yard 4. Release Q and click to place the free outline. Centre it on a finished 18 × 36 m deck with one continuous slope. At the beacon, E orders a Dray and F reserves 40 hard alloy bars for a Turnstone plan. Both save contributions. Only Dray can be built. Press E to open the tray. Load supplies, then press F to give them and earth from stock. Check “Missing” for what’s left. While the beacon offers Cancel, press Shift+F for a full refund. Earth returns to stock. Press E to take returns. If more are waiting, press F to refill the tray.",
       picture: {
         src: "/home-dray-hill.webp",
         alt: "A green outline of Dray towers over a single room among the trees.",
