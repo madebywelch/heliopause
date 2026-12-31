@@ -48,7 +48,8 @@ namespace Heliopause
             int first=-1;
             for(int i=0;i<rows.Length;i++)
             {
-                Steps[i]=KeyMap.Told+rows[i].step.Text;
+                // In a seat a step may have no button in front.
+                Steps[i]=KeyMap.Told+rows[i].step.Text?.TrimStart();
                 if(done || i<rows.Length-1 && rows[i].ready) ticks|=1<<i;
                 else if(first<0) first=i;
             }
@@ -85,7 +86,7 @@ namespace Heliopause
             string Equip(Tool tool)
             {
                 int slot=BeltTool(tool);
-                string key=slot<0?Foot("Tab",Btn.Up):pad?Sign(Ctx.Foot,Btn.R1):KeyMap.Cap($"Digit{slot+1}");
+                string key=pad?BeltButton(slot):slot<0?Foot("Tab",Btn.Up):KeyMap.Cap($"Digit{slot+1}");
                 string name=tool switch
                 {
                     Tool.Kit=>"building", Tool.Grip=>"multi-tool", Tool.Canister=>"oil canister", _=>Items.Of(tool).Name
@@ -335,11 +336,23 @@ namespace Heliopause
                             if(glass && Missing(Matter.Quartz)) return Gather(Matter.Quartz);
                             if(wire && Missing(Matter.Copper)) return Gather(Matter.Copper);
                         }
-                        if(need.Steel>0 && InTray(Tool.Steel)>0 || need.Glass>0 && InTray(Tool.Glass)>0 || need.Wire>0 && InTray(Tool.Wire)>0)
-                            return Oven("Take the metal from the furnace.");
+                        string ready="";
+                        void Ready(int lack,Tool bar)
+                        {
+                            if(lack>0 && InTray(bar)>0) ready+=(ready.Length>0?" and ":"")+Items.Of(bar).Name.ToLowerInvariant();
+                        }
+                        Ready(need.Steel,Tool.Steel);
+                        Ready(need.Glass,Tool.Glass);
+                        Ready(need.Wire,Tool.Wire);
+                        if(ready.Length>0) return Oven($"Take the {ready} from the furnace.");
                         if(need.Steel>0) return Heat();
                         var ore=glass?Matter.Quartz:Matter.Copper;
-                        if(InFurnace(ore)) return powered?Oven("Wait for the metal."):Heat();
+                        if(InFurnace(ore))
+                        {
+                            // With both ores loaded either may melt first. Name the one the furnace shows.
+                            var bar=glass && !(wire && oven?.State.Recipe==Smelt.Row(Matter.Copper))?Tool.Glass:Tool.Wire;
+                            return powered?Oven($"Wait for the {Items.Of(bar).Name.ToLowerInvariant()}."):Heat();
+                        }
                         return Oven($"Put {Ore.Of(ore).Name} in the furnace.",Stuff.Item(ore));
                     }
                     return new(done,"A light to carry","Make a lamp for the dark.",new[] { new[] { new QuestCost(Tool.Steel,$"{lamp.Steel} steel",bars.Steel),

@@ -7,6 +7,7 @@ namespace Heliopause
     public sealed partial class FlightSettings
     {
         const string Key="Heliopause.preferences";
+        public float useHold=.25f;
         public float look=.26f, steering=1, volume=.86f, engine=.8f;
         public float music=.65f;
         // What the view does by itself on foot: sway, landings and the load in the hands.
@@ -149,6 +150,7 @@ namespace Heliopause
                 }
                 catch(ArgumentException) { Debug.LogWarning("Unreadable flight preferences. Using defaults."); return new(); }
             }
+            options.useHold=Bounded(options.useHold,.25f,.15f,.75f);
             options.look=Bounded(options.look,.26f,.05f,.65f);
             options.steering=Bounded(options.steering,1,.35f,1.8f);
             options.padLook=Bounded(options.padLook,1,.3f,2);

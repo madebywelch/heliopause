@@ -223,7 +223,7 @@ namespace Heliopause
                 focus=Use.Roof;
                 Prompt=Skylight.Open ? "E   Close roof window" : RoofHeld ? "Land before you open the roof window" :
                     RoofCover>.12f ? $"{RoofCover:0.0} m of {Cover} lies on the roof window" : "E   Open roof window";
-                if(plate) Prompt+=Habit(ShipAir.Control.Ramp);
+                if(plate) doorAimed=ShipAir.Control.Ramp;
                 return true;
             }
             if(!Feet.Grounded || Skylight.Aperture<1 || !above && AirRoom!=Room.Cargo || !through) return false;

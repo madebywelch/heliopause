@@ -603,25 +603,36 @@ namespace Heliopause
             return k.Down(Act.Lift) || k.Down(Act.Send) || k.Down(Act.Equip);
         }
 
+        // The belt slot one step away, or -1 where the hand stays or becomes empty.
         // Bumpers include an empty hand. The wheel wraps directly between tools.
-        void Change(Expedition game,int way,bool wheel=false)
+        internal int Neighbour(int way,bool wheel=false) => Neighbour(way,wheel,out _);
+        int Neighbour(int way,bool wheel,out int held)
         {
-            int held=equipped==Tool.Fitting?FittingSlot:equipped==Tool.Grip?GripIndex:equipped==Tool.Canister?CanisterSlot:equipped==Tool.None?-1:Array.FindIndex(Store.Slots,0,BeltSize,s=>s.Item==equipped), at=held;
+            held=equipped==Tool.Fitting?FittingSlot:equipped==Tool.Grip?GripIndex:equipped==Tool.Canister?CanisterSlot:equipped==Tool.None?-1:Array.FindIndex(Store.Slots,0,BeltSize,s=>s.Item==equipped);
+            int at=held;
             for(int i=0;i<BeltSize;i++)
             {
                 at=(at+1+way+BeltSize+1)%(BeltSize+1)-1;
                 if(at<0)
                 {
                     if(wheel) continue;
-                    Use(game,held);
-                    return;
+                    return -1;
                 }
                 var item=this[at];
                 if(item is Tool.None or Tool.Cartridge || Stuff.Loose(item)) continue;
                 if(wheel && (item==equipped && item is not (Tool.Canister or Tool.Grip or Tool.Fitting) || Outfits.Is(item) || !Store.Takes(at,item))) continue;
-                Use(game,at);
-                return;
+                return at;
             }
+            held=-1;
+            return -1;
+        }
+
+        void Change(Expedition game,int way,bool wheel=false)
+        {
+            int next=Neighbour(way,wheel,out int held);
+            // Using what is held puts it away.
+            if(next<0) next=held;
+            if(next>=0) Use(game,next);
         }
 
         float scroll, lastScroll;
@@ -1331,8 +1342,8 @@ namespace Heliopause
             int left=quote.Blocks-cost;
             KitRow(new Rect(648,463,492,76),false,false);
             BlockSign(new Rect(658,473,56,56));
-            Text(728,469,"Blocks",18,Ivory,200);
-            Text(946,483,cost==0?"Free":made?$"{cost} spent":$"{cost} of {quote.Blocks}",20,!made && left<0?CabinLight.Flare:water,182,true);
+            Text(728,469,cost==0?"Blocks":made?$"{cost} blocks spent":$"Costs {cost} blocks",18,Ivory,218);
+            Text(946,483,cost==0?"Free":$"{quote.Blocks} available",20,!made && left<0?CabinLight.Flare:water,182,true);
             if(cost>0)
             {
                 string source=quote.Home>0?$"Home {quote.Home}    ":"";

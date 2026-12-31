@@ -1272,11 +1272,17 @@ namespace Heliopause
             yield return Tap(Btn.Cross);
             Require(!game.Pack.Open && game.Pack.Held==Inventory.Tool.Grip,"Cross takes the multi-tool in hand and closes the inventory");
             var seen=new HashSet<Inventory.Tool>();
+            string next=Hands.Sign(game.Settings.Physical(Ctx.Foot,Btn.R1)).ToString(), pack=Hands.Sign(game.Settings.Physical(Ctx.Foot,Btn.Up)).ToString();
             for(int i=0;i<Inventory.BeltSize+1;i++)
             {
+                string button=game.BeltButton(game.BeltTool(Inventory.Tool.Kit));
+                bool builder=game.Hands.Context==Ctx.Build, had=game.Pack.Held==Inventory.Tool.Kit;
                 yield return StepTool(Btn.R1);
                 seen.Add(game.Pack.Held);
+                Require((button==next)==(!builder && !had && game.Pack.Held==Inventory.Tool.Kit) && (!builder || button==pack),
+                    $"the quest names R1 only when one press takes the building, now {game.Pack.Held}");
             }
+            Require(seen.Contains(Inventory.Tool.Kit),"R1 passes the building");
             Require(seen.Contains(Inventory.Tool.Builder) && seen.Contains(Inventory.Tool.None) && seen.Contains(Inventory.Tool.Grip) && !seen.Contains(Inventory.Tool.Cartridge),"R1 goes through the tools and empty hands: "+string.Join(", ",seen));
             yield return SelectMode(GripMode.Scan,Vector2.right);
             Set(Btn.L2,true);

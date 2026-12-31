@@ -34,6 +34,7 @@ namespace Heliopause
         float quietTime,crushDelay;
         public bool Offshore { get; private set; }
         readonly HullSweep hull=new();
+        internal Bounds LegBounds(int i) => hull.LegBounds(i);
         readonly SeaState sea=new();
         Vector2 heel,heelRate,incline;
         public Quaternion SeaRotation => heel.sqrMagnitude==0 ? Quaternion.identity : Quaternion.Euler(heel.x,0,heel.y);

@@ -44,7 +44,7 @@ namespace Heliopause
             {
                 Place(new(-.15f,.04f,-2.45f));
                 yield return AimControl(panel);
-                yield return Wait("guest sees roof plate",()=>Offered().Contains("Open roof window") && game.Prompt.Contains("F   Close behind me"));
+                yield return Wait("guest sees roof plate",()=>Offered().Contains("Open roof window") && game.DoorChoices);
                 typeof(Expedition).GetMethod("TurnHabit",BindingFlags.Instance|BindingFlags.NonPublic)
                     .Invoke(game,new object[]{ShipAir.Control.Ramp});
             }
@@ -52,7 +52,7 @@ namespace Heliopause
             yield return Sync("roof-setting");
             if(!IsHost)
             {
-                Verify(Offered().Contains("F   Stay open"),"guest can switch back to Stay open");
+                Verify(game.DoorChoices && game.DoorAutomatic,"guest can switch back to Stay open");
                 Hand("Interact");
             }
             yield return Wait("both see the pane move",()=>roof.Aperture>0 && roof.Aperture<1);

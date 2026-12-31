@@ -1,3 +1,11 @@
+0463
+- New journeys start on Vesper's familiar shore again
+- Tap Use for a door or hold it to choose auto-close
+- Quests name the controller button that really takes the tool
+- The lamp quest names the glass or wire your furnace makes
+- Safe autopilot brakes before landing legs hit trees or hills
+- Pack recipes show block cost and available blocks separately
+
 0462
 - Press Tab at the helm to follow the ore your pinned quest needs
 - Quests name the ore to scan for and where to plug in Swift's cable

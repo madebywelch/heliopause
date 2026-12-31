@@ -176,7 +176,7 @@ export default {
       // Runtime/Inventory.cs (DrawHotbar), Instruments.cs (WalkingAim), HomeBoard.cs.
       heading: "Where did the belt go?",
       keywords: ["belt disappeared", "hotbar", "aimed actions", "door prompts"],
-      body: "Switch tools or change multi-tool modes to see the belt for three seconds. When it folds away, your tool and mode stay at the lower right. Aim at a door at home to see your choices near your hands. Press E to open it or F at “Stay open” to stop it closing behind you.",
+      body: "Switch tools or change multi-tool modes to see the belt for three seconds. When it folds away, your tool and mode stay at the lower right. The clock beside a door prompt means holding the key gives you more choices. Tap E to open the door. Hold E, point at an action and release to choose it. Release in the centre or press Esc to cancel.",
       picture: {
         src: "/0380-door.webp",
         alt: "A white dot marks the door. E Open door and F Stay open appear below it.",
@@ -354,7 +354,7 @@ export default {
       // Runtime/CrewHomes.cs (ServerWorld, Socket), CrewServer.cs (Awake, Listen), CrewMenu.cs.
       heading: "Start a local crew server",
       keywords: ["Join a session"],
-      body: "Start the game with -batchmode -nographics -crew-server for a fresh world that lasts until you stop the server. Open a second copy on the same computer, choose Join a session and enter 127.0.0.1. Keep building outlines clear of tree trunks and nearby homes. Press F at a finished home door to set Close behind me. On this server, builder robots can finish home frames. They cannot lay pads, build greenhouses or take ship orders.",
+      body: "Start the game with -batchmode -nographics -crew-server for a fresh world that lasts until you stop the server. Open a second copy on the same computer, choose Join a session and enter 127.0.0.1. Keep building outlines clear of tree trunks and nearby homes. At a finished home door, hold E and release over “Auto-close on”. On this server, builder robots can finish home frames. They cannot lay pads, build greenhouses or take ship orders.",
       picture: photos.weld,
     },
     {
@@ -412,7 +412,7 @@ export default {
       // Expedition.cs (HatchAnswerInPrompt), Instruments.cs (Dangers), BoardingSteps.cs (HatchHint).
       heading: "Close door behind me",
       keywords: ["blocked hatch", "stand clear of ramp"],
-      body: "If the side door won’t open, the warning tells you why and may offer a repair. To shut it now, press E at “Close side door”. For automatic closing, press F at “Close door behind me”. The door shuts 1.6 seconds after the last person clears it. Choose “Stay open” to turn that off. In orbit, a clear side door or ramp closes automatically if a passenger runs low on air. Listen for the door as you turn. Closing a bulkhead muffles the hiss of a cabin leak.",
+      body: "If the side door won’t open, the warning tells you why and may offer a repair. To shut it now, tap E at “Close”. For automatic closing, hold E and release over “Auto-close on”. The door shuts 1.6 seconds after the last person clears it. Choose “Auto-close off” to turn that off. In orbit, a clear side door or ramp closes automatically if a passenger runs low on air. Listen for the door as you turn. Closing a bulkhead muffles the hiss of a cabin leak.",
       picture: {
         src: "/heron-lock.webp",
         alt: "Heron’s green inner door stands open beside the closed outer door.",

@@ -19,11 +19,48 @@ namespace Heliopause
         // The door whose plate or opening the eye rests on.
         Control? doorAimed;
 
-        string Habit(Control door)
+        bool homeDoor;
+        internal bool DoorChoices => !Build.Active && Inventory.OnFoot(this) &&
+            (doorAimed.HasValue || homeDoor && focus==Use.Home);
+        internal bool DoorAutomatic => doorAimed is Control door ? ClosesBehind(door) :
+            homeView.Site.Parts.TryGetValue(homeKey,out var part) && part.Is(HomePart.AutoClose);
+        internal string DoorVerb => doorAimed switch
         {
-            doorAimed=door;
-            return ClosesBehind(door) ? "     F   Stay open" :
-                door==Control.Hatch ? "     F   Close door behind me" : "     F   Close behind me";
+            Control.WetRoom=>joinery.WetOpen?"Close":"Open",
+            Control.Engineering=>Bay.Door.Open?"Close":"Open",
+            Control.Cargo=>Bay.CargoDoor.Open?"Close":"Open",
+            Control.Ramp when focus==Use.Roof=>Skylight.Open?"Close":"Open",
+            Control.Ramp=>ObservedRamp is SternGate ramp && ramp.Moving?"Reverse ramp":
+                (Crew.Visiting?ObservedRamp.Open:RampRequested)?"Raise ramp":"Lower ramp",
+            Control.Hatch=>open?"Close":"Open",
+            _=>homeView.Site.Parts.TryGetValue(homeKey,out var part) && part.Is(HomePart.Open)?"Close":"Open"
+        };
+
+        // A release must still address the same control, including the same home.
+        (Control? door, HomeField.View view, ushort key, Use action) heldDoor;
+        bool DoorUse(Hands keys,bool click)
+        {
+            if(!DoorChoices && !keys.ActionPending && !keys.ActionReleased) return click;
+            var target=(doorAimed,homeDoor?homeView:null,homeDoor?homeKey:(ushort)0,focus);
+            if(keys.ActionPending || keys.ActionReleased)
+            {
+                if(!DoorChoices || !heldDoor.Equals(target))
+                {
+                    keys.CancelAction();
+                    return false;
+                }
+                if(!keys.ActionReleased) return false;
+                if(keys.ActionChoice==1)
+                {
+                    if(doorAimed is Control door) TurnHabit(door);
+                    else HandleHome(HomePart.AutoClose);
+                }
+                return keys.ActionChoice==0;
+            }
+            if(!DoorChoices || !keys.Down(Act.Use) || !keys.Held(Act.Use)) return click;
+            heldDoor=target;
+            keys.BeginAction();
+            return false;
         }
 
         void TurnHabit(Control door)

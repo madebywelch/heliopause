@@ -794,7 +794,7 @@ namespace Heliopause
             else if(view.Site.Parts.TryGetValue(key,out var part) && HomeShape.Doorway(part.Kind) && !part.Framed)
             {
                 prompt=part.Is(HomePart.Open)?"E   Close door":"E   Open door";
-                if(!Build.Active) prompt+=part.Is(HomePart.AutoClose)?"     F   Stay open":"     F   Close behind me";
+                homeDoor=true;
                 if(Creative && !warnedAboutAir && view.Doors.Exists(d=>d.Key==key && (d.Inner==HomeAir.Outdoors || d.Outer==HomeAir.Outdoors)))
                 {
                     warnedAboutAir=true;
@@ -1000,11 +1000,6 @@ namespace Heliopause
             {
                 SubmitShipOrder(homeView.Site,order.Returning?HomeShipOrder.Request.Collect:
                     Hands.Held(Act.Run)?HomeShipOrder.Request.Cancel:HomeShipOrder.Request.Give);
-                return;
-            }
-            if(homeView!=null && homeFitting==0 && homeView.Site.Parts.TryGetValue(homeKey,out var door) && HomeShape.Doorway(door.Kind))
-            {
-                HandleHome(HomePart.AutoClose);
                 return;
             }
             if(homeView!=null && !Full && Home.Carried==null && homeView.Site.Fittings.TryGetValue(homeFitting,out var machine) && machine.Kind==HomeKind.Printer)

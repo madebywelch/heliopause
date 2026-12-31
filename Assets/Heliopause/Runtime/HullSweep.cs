@@ -474,6 +474,23 @@ namespace Heliopause
         readonly Renderer[][] suspension=new Renderer[4][];
         Vector3 timberNormal;
 
+        // One forecast box per leg, following the same moving parts as the
+        // contact sweep. Keep the open space between the legs clear.
+        internal Bounds LegBounds(int i)
+        {
+            Bounds bounds=default;
+            if(suspension[i]==null) return bounds;
+            foreach(var member in suspension[i])
+            {
+                if(!member.enabled || !member.gameObject.activeInHierarchy) continue;
+                var b=member.bounds;
+                if(b.min.y>=-.63f) continue;
+                if(bounds.size==Vector3.zero) bounds=b;
+                else bounds.Encapsulate(b);
+            }
+            return bounds;
+        }
+
         // Unity answers no for a collider that is switched off, even about its own
         // shape. Switch the box on for the question only, so nothing else meets it.
         internal static bool Inside(BoxCollider box,Vector3 at,Quaternion pose,Collider other,out Vector3 way,out float depth)

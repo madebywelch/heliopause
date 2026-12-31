@@ -587,6 +587,12 @@ namespace Heliopause
             // A solo flight waits for a controller that went away.
             if(k.Vanished && !AtTitle && !Lost && !Halted && Crew?.Active!=true) Halt();
             if(!k.Any) k=null;
+            if(hands.ActionWheel || hands.ActionCancelled)
+            {
+                StandStill();
+                Simulate(null,Time.deltaTime);
+                return;
+            }
             if(hands.ToolInput)
             {
                 if(Build.Active) Build.Drop();
@@ -769,7 +775,7 @@ namespace Heliopause
                 float view=ReadingPanel?normal*.78f:normal;
                 eyes.fieldOfView=Mathf.Lerp(eyes.fieldOfView,Pack.View(this,view,Zooming),1-Mathf.Exp(-16*dt));
                 // The wheel of parts takes the mouse and the stick while it is open.
-                float reach=Build.Wheel.Open?0:eyes.fieldOfView/normal;
+                float reach=Build.Wheel.Open || k.ActionReleased && k.ActionWasOpen?0:eyes.fieldOfView/normal;
                 pointer.Look=Settings.look;
                 var look=(Hands.Swing*Settings.look + k.Gaze(Settings,dt))*reach;
                 float rise=k.Glance(Settings,dt).y*reach;
@@ -866,6 +872,10 @@ namespace Heliopause
             Build.Handle(k,dt,!Exterior && !ChangingSeat);
             bool click=(!Build.Active && !Cutter.Ready && (!Foam.Ready || focus==Use.Foam && Foam.Filler.AtHolder) && Pack.Held!=Inventory.Tool.Canister && k.Down(Act.Click) ||
                 Seat==Station.Walking && k.Down(focus==Use.Vehicle?Act.Mount:Act.Use));
+            if(focus==Use.None && Seat==Station.Walking && !Outside && !Exterior && !ChangingSeat &&
+                joinery.AimWet(new Ray(eyes.transform.position,eyes.transform.forward)))
+                doorAimed=ShipAir.Control.WetRoom;
+            click=DoorUse(k,click);
             Target=null;
             // The glass answers the finger, whatever the ship makes of it.
             if(click && Seat==Station.Walking && !Exterior && !ChangingSeat && !Build.Active) TouchPlate.Press(new Ray(eyes.transform.position,eyes.transform.forward),hand:Tools.Touch);
@@ -892,8 +902,8 @@ namespace Heliopause
                 }
                 Target??=systems.Panel?.PointAt(new Ray(eyes.transform.position,eyes.transform.forward),click,false);
             }
-            if(Target!=null && Seat==Station.Walking && focus==Use.None && joinery.AimWet(new Ray(eyes.transform.position,eyes.transform.forward)))
-                Target+=Habit(ShipAir.Control.WetRoom);
+            if(doorAimed==ShipAir.Control.WetRoom && Target!=null && (Target.StartsWith("Open ") || Target.StartsWith("Close ")))
+                Target="E   "+Target;
             if (Seat==Station.Helm)
             {
                 if (k.Down(Act.Engine)) HelmAction("Engine");
@@ -943,7 +953,6 @@ namespace Heliopause
                 if(k.Down(Act.Mount)) NameHome();
                 else TendSand(k);
             }
-            else if(doorAimed is ShipAir.Control door && !Build.Active && !Exterior && !ChangingSeat && Seat==Station.Walking && k.Down(Act.Mount)) TurnHabit(door);
             Simulate(k,dt,focus==Use.Sleep && (k.Held(Act.Use) || k.Held(Act.Click)));
         }
 
@@ -1089,6 +1098,7 @@ namespace Heliopause
             Prompt = "";
             climbs=false;
             doorAimed=null;
+            homeDoor=false;
             Stowing=false;
             slinging=Slinging.None;
             reeled=null;
@@ -1143,7 +1153,7 @@ namespace Heliopause
                         DoorsLocked?"E   Open side door and unlock":
                         steps.Fallback?"E   Open side door     Check drop":"E   Open side door";
                     if(NeedsService && !Crew.Visiting) Prompt+="      F   "+damage.PatchAction;
-                    else if(!(DoorsLocked && Crew.Visiting)) Prompt+=Habit(ShipAir.Control.Hatch);
+                    else if(!(DoorsLocked && Crew.Visiting)) doorAimed=ShipAir.Control.Hatch;
                 }
                 else if(ObservedRamp is SternGate ramp && ramp.Aim(ray))
                 {
@@ -1156,18 +1166,20 @@ namespace Heliopause
                         ramp.Open ? "E   Raise and seal stern ramp" :
                         Aloft?SpacePrompt(ShipAir.Room.Cargo):
                         DoorsLocked?"E   Lower stern ramp and unlock":"E   Lower stern ramp";
-                    if(!(DoorsLocked && Crew.Visiting)) Prompt+=Habit(ShipAir.Control.Ramp);
+                    if(!(DoorsLocked && Crew.Visiting)) doorAimed=ShipAir.Control.Ramp;
                     Prompt+=WinchPrompt;
                 }
                 else if(hit && Bay.CargoDoor?.CanUse(surface)==true)
                 {
                     focus=Use.CargoDoor;
-                    Prompt=Bay.CargoDoor.Prompt+Habit(ShipAir.Control.Cargo);
+                    Prompt=Bay.CargoDoor.Prompt;
+                    doorAimed=ShipAir.Control.Cargo;
                 }
                 else if(hit && Bay.Door.CanUse(surface))
                 {
                     focus=Use.BayDoor;
-                    Prompt=Bay.Door.Prompt+Habit(ShipAir.Control.Engineering);
+                    Prompt=Bay.Door.Prompt;
+                    doorAimed=ShipAir.Control.Engineering;
                 }
                 else if(Freight?.CarriedBy(FreightPeer) is Shipment held)
                 {

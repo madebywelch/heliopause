@@ -20,13 +20,24 @@ namespace Heliopause
             if(string.Equals(Folder(root),Folder(Application.persistentDataPath),StringComparison.OrdinalIgnoreCase)) return false;
             // Unity opens the farm's player log before the scene starts.
             foreach(string entry in Directory.EnumerateFileSystemEntries(root))
+            {
+#if UNITY_STANDALONE_WIN && !UNITY_EDITOR
+                if(Journey.OwnsLease(entry)) continue;
+#endif
                 if(FilePath.GetFileName(entry)!="log.txt" || !File.Exists(entry)) return false;
-            return !Journey.HasFlight;
+            }
+            return !Journey.HasFlight && Journey.SaveError==null;
         }
 
         IEnumerator CheckSwiftJourney()
         {
-            while(AtTitle && !Boarding && (!Pictured || view.MenuAlpha<1)) yield return null;
+            // Wine captures the menu before signalling beside the empty save folder.
+            string ready=Application.platform==RuntimePlatform.WindowsPlayer
+                ? Environment.GetEnvironmentVariable("HELIOPAUSE_SAVE_ROOT")
+                    .TrimEnd(FilePath.DirectorySeparatorChar,FilePath.AltDirectorySeparatorChar)+".ready"
+                : null;
+            while(AtTitle && !Boarding && (!Pictured || view.MenuAlpha<1 || ready!=null && !File.Exists(ready)))
+                yield return null;
             if(!AtTitle || Boarding || Hull!=ShipType.Swift || view.Ship!=Hull || !StartCheckRequested()) yield break;
             RequestJourney();
             if(way?.Flight!=Departure.Settle) yield break;
@@ -80,7 +91,10 @@ namespace Heliopause
                 delta.y=0;
                 if(delta.sqrMagnitude<.04f) yield break;
                 yaw=Mathf.Atan2(delta.x,delta.z)*Mathf.Rad2Deg;
-                checkStride=Vector3.forward;
+                // At 3 fps a full deck stride can skip the entire 40 cm target.
+                checkStride=Application.platform==RuntimePlatform.WindowsPlayer
+                    ? Vector3.forward*Mathf.Clamp01(delta.magnitude*1.5f)
+                    : Vector3.forward;
                 yield return null;
             }
         }

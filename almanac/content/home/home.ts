@@ -86,7 +86,7 @@ export default {
     },
     {
       heading: "Bring the room to life",
-      body: "Stow the Builder, then E to open the door. It stays open. Face it and press F to switch to Close behind me. Inside, draw the Builder again. Hold Q and turn to Machines. Point at Air unit to check its cost in the centre. Machines and lamps count as fittings, separately from walls and decks. Furniture needs steel too. Release Q to preview the Air unit and click a clear patch of floor. Place Battery on the floor and Home panel on the wall. Choose Lamp on the Living page.",
+      body: "Stow the Builder, then E to open the door. It stays open. Face it, hold E and release over “Auto-close on”. Inside, draw the Builder again. Hold Q and turn to Machines. Point at Air unit to check its cost in the centre. Machines and lamps count as fittings, separately from walls and decks. Furniture needs steel too. Release Q to preview the Air unit and click a clear patch of floor. Place Battery on the floor and Home panel on the wall. Choose Lamp on the Living page.",
       picture: photos.inside,
     },
     {

@@ -25,6 +25,21 @@ namespace Heliopause
             return first;
         }
 
+        // The button that takes this belt slot in hand with one press, or else the one
+        // that opens the inventory. With the Builder out the bumpers do other work.
+        internal string BeltButton(int slot)
+        {
+            // No belt in a seat, and there Up moves the landing gear.
+            if(Seat!=Station.Walking) return "";
+            string Sign(Btn button) => Heliopause.Hands.Sign(Settings.Physical(Ctx.Foot,button)).ToString();
+            if(slot>=0 && (Hands.Context&(Ctx.Foot|Ctx.Kit|Ctx.Earth))!=0)
+            {
+                if(Pack.Neighbour(1)==slot) return Sign(Btn.R1);
+                if(Pack.Neighbour(-1)==slot) return Sign(Btn.L1);
+            }
+            return Sign(Btn.Up);
+        }
+
         internal void DrawChoice(Tool tool)
         {
             if(tool==Tool.None || Pack.Held==tool) return;
@@ -95,10 +110,70 @@ namespace Heliopause
         internal bool CanChooseTool => (Context&Ctx.Feet)!=0 && !Covering && !game.Writing && game.Pack.CanDraw(game) &&
             !game.Build.Choosing && !game.Stowing && !game.Feet.OnRungs;
 
+        internal bool ActionPending { get; private set; }
+        internal bool ActionWheel { get; private set; }
+        internal bool ActionReleased { get; private set; }
+        internal bool ActionWasOpen { get; private set; }
+        internal bool ActionCancelled { get; private set; }
+        internal int ActionChoice { get; private set; }
+        float actionStart;
+
+        internal void BeginAction()
+        {
+            ActionPending=true;
+            actionStart=Time.unscaledTime;
+            push=Vector2.zero;
+            centreStick=right!=Vector2.zero;
+        }
+
+        internal void CancelAction()
+        {
+            waiting[(int)Act.Use]=Pressed(Act.Use);
+            ActionPending=ActionWheel=ActionReleased=false;
+        }
+
+        void ReadAction(bool awake)
+        {
+            ActionReleased=ActionCancelled=false;
+            if(!ActionPending) return;
+            if(!awake || (Context&Ctx.Feet)==0 || !game.DoorChoices || Down(Act.Tools))
+            {
+                CancelAction();
+                return;
+            }
+            if(Down(Act.Menu) || pad!=null && Control(pad,game.Settings.Physical(Context,Btn.Circle)).wasPressedThisFrame)
+            {
+                CancelAction();
+                ActionCancelled=true;
+                return;
+            }
+            bool held=Held(Act.Use);
+            if(held && Time.unscaledTime-actionStart>=game.Settings.useHold) ActionWheel=true;
+            ActionChoice=0;
+            if(ActionWheel)
+            {
+                var thumb=Borrow();
+                if(thumb==Vector2.zero) centreStick=false;
+                if(OnPad) push=centreStick?Vector2.zero:thumb;
+                else
+                {
+                    push=Vector2.ClampMagnitude(push+Swing/90,1);
+                    float arrows=Pair(UnityEngine.InputSystem.Key.UpArrow,UnityEngine.InputSystem.Key.DownArrow);
+                    if(arrows!=0) push=Vector2.up*arrows;
+                }
+                ActionChoice=push.magnitude<.5f || Abs(push.y)<.1f ? -1 : push.y>0?0:1;
+            }
+            if(held) return;
+            ActionWasOpen=ActionWheel;
+            ActionReleased=true;
+            ActionPending=ActionWheel=false;
+        }
+
         void ChooseTool(bool awake)
         {
             ToolInput=false;
             Selection=Tool.None;
+            ReadAction(awake);
             if(!awake)
             {
                 ToolRing=false;
@@ -174,7 +249,17 @@ namespace Heliopause
             Vector2 V(float x,float y) => new(x,y);
             float dot=0;
             var at=Vector2.zero;
-            if(which==0)
+            if(which==3)
+            {
+                lines.Add(new[]{V(-.55f,-.8f),V(-.55f,.8f),V(.55f,.8f),V(.55f,-.8f),V(-.55f,-.8f)});
+                at=V(.26f,0); dot=.1f;
+            }
+            else if(which==4)
+            {
+                lines.Add(Arc(Vector2.zero,.77f,0,360));
+                lines.Add(new[]{V(0,.48f),V(0,0),V(.32f,-.22f)});
+            }
+            else if(which==0)
             {
                 // A spade.
                 lines.Add(new[]{ V(-.24f,.82f),V(.24f,.82f) });
@@ -224,7 +309,7 @@ namespace Heliopause
 
         Texture2D SignFor(int mode)
         {
-            modeSigns??=new Texture2D[ModeNames.Length];
+            modeSigns??=new Texture2D[ModeNames.Length+2];
             return modeSigns[mode]??=ModeSign(mode);
         }
 
@@ -252,6 +337,38 @@ namespace Heliopause
             if(!toolSector) toolSector=Sector(false,3);
             if(!toolEdge) toolEdge=Sector(true,3);
             for(int i=0;i<ModeNames.Length;i++) SignFor(i);
+        }
+
+        Texture2D actionSector,actionEdge;
+        void DrawActionWheel(float w,float h)
+        {
+            const float rim=157,hub=51;
+            actionSector??=Sector(false,2,rim,hub);
+            actionEdge??=Sector(true,2,rim,hub);
+            var middle=new Vector2(w*.5f,h*.5f);
+            var plain=GUI.matrix;
+            var box=new Rect(-rim-3,-rim-3,2*rim+6,2*rim+6);
+            int choice=game.Hands.ActionChoice;
+            Fill(0,0,w,h,new Color(0,0,0,.26f));
+            for(int i=0;i<2;i++)
+            {
+                bool selected=choice==i;
+                GUI.matrix=plain*Matrix4x4.TRS(middle,Quaternion.Euler(0,0,i*180),Vector3.one);
+                GUI.color=selected?Burnished:WheelPlate;
+                GUI.DrawTexture(box,actionSector);
+                GUI.color=selected?Brass:CabinLight.Alpha(SteelText,.55f);
+                GUI.DrawTexture(box,actionEdge);
+                GUI.matrix=plain*Matrix4x4.Translate(middle);
+                float y=i==0?-104:104;
+                GUI.color=selected?Brass:Ivory;
+                GUI.DrawTexture(new Rect(-21,y-37,42,42),SignFor(i+3));
+                GUI.color=Color.white;
+                string label=i==0?game.DoorVerb:game.DoorAutomatic?"Auto-close off":"Auto-close on";
+                Text(-100,y+6,label,17,selected?Color.white:Ivory,200,true);
+            }
+            Plate(new Rect(-45,-45,90,90),WheelPlate,45);
+            Text(-45,-15,choice<0?"Cancel":"Release",15,Ivory,90,true);
+            GUI.matrix=plain;
         }
 
         void DrawToolRing(float w,float h)

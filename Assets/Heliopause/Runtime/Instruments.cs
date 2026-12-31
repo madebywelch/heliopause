@@ -10,7 +10,7 @@ namespace Heliopause
         internal static readonly Color frost = CabinLight.Porcelain, amber = CabinLight.Cabin;
         readonly Color panel = CabinLight.Overlay;
 
-        public const string BuildNumber="0462";
+        public const string BuildNumber="0463";
         const string BuildLabel="Build "+BuildNumber;
         public bool ShowFps { get; private set; } = true;
         WhatsNew news; // Covers the same corner as the list of sounds
@@ -313,26 +313,38 @@ namespace Heliopause
             "E   Close hatch" => "E   Close",
             "E   Take the helm" => "E   Take helm",
             "E   Deploy ramp" => "E   Lower steps",
-            "F   Close behind me" => "F   Auto-close",
             _ => action
         };
 
-        void AimLine(string label,float w,float top,int size,Color ink)
+        void AimLine(string label,float w,float top,int size,Color ink,bool wheel=false)
         {
             face.fontSize=size;
-            float width=PadSigns.Measure(label,game.Hands.Sony,face)+12;
+            float width=PadSigns.Measure(label,game.Hands.Sony,face)+(wheel?34:12);
             float scale=Mathf.Min(1,(w-2*VisorInset(w))/width);
             var matrix=GUI.matrix;
             GUI.matrix=matrix*Matrix4x4.TRS(new Vector3((w-width*scale)*.5f,top),Quaternion.identity,new Vector3(scale,scale,1));
             Plate(new Rect(0,2,width,size+10),panel);
-            Plain(0,0,label,size,ink,width,TextAnchor.MiddleCenter);
+            if(wheel)
+            {
+                GUI.color=Brass;
+                GUI.DrawTexture(new Rect(6,7,17,17),SignFor(4));
+                GUI.color=Color.white;
+            }
+            Plain(wheel?22:0,0,label,size,ink,width-(wheel?22:0),TextAnchor.MiddleCenter);
             GUI.matrix=matrix;
         }
 
         void WalkingAction(string prompt,float w,float y)
         {
-            void Line(string action,int size,float top,Color ink) =>
-                AimLine(game.Hands.Prompt(HandLabel(action.Trim())),w,top,size,ink);
+            void Line(string action,int size,float top,Color ink)
+            {
+                string label=HandLabel(action.Trim());
+                bool wheel=game.DoorChoices && label.StartsWith("E   ");
+                // Keep the consequences of opening a seal or overriding a lock.
+                if(wheel && !label.Contains("     ") && !label.Contains("unlock") && !label.Contains("anyway"))
+                    label="E   "+game.DoorVerb;
+                AimLine(game.Hands.Prompt(label),w,top,size,ink,wheel);
+            }
 
             var first=actionKey.Match(prompt);
             if(!first.Success)
@@ -413,6 +425,11 @@ namespace Heliopause
             bool onFoot=Inventory.OnFoot(game);
             // The wheel owns the digits and the aim. At large type sizes its
             // footer meets the belt, but a low air warning still has priority.
+            if(onFoot && game.Hands.ActionWheel)
+            {
+                DrawActionWheel(w,h);
+                return;
+            }
             if(onFoot && game.Hands.ToolRing)
             {
                 DrawToolRing(w,h);

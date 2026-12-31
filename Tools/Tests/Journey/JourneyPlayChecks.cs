@@ -383,8 +383,10 @@ namespace Heliopause
             game.Power.Tick(60,0,true,1,0);
             game.damage.Contact(LandingGear.Feet[0],Vector3.up,8,2);
             var strut=game.damage.SurveySites();
-            Require(!game.damage.CanPatch && strut.Count==1 && strut[0].Label=="Strut lost" &&
-                strut[0].Point==KestrelGear.Socket(0),"the missing strut marks its socket and requires depot service");
+            Require(!game.damage.CanPatch && strut.Count==1 && strut[0].Label=="Landing leg broken" &&
+                strut[0].Critical && strut[0].Point==KestrelGear.Socket(0),"the broken landing leg marks its socket");
+            Require(Instruments.SurveyRepair(game).first=="On the map, open Ship to repair.",
+                "the survey directs the pilot to the Ship tab on the map for landing leg repair");
             game.damage.Touchdown(8,Vector3.up,false,false);
             Puncture(game.damage);
             float integrity=game.damage.Integrity;
@@ -528,11 +530,11 @@ namespace Heliopause
             var sites=hull.SurveySites();
             Require(hull.CanPatch && hull.FrameFailed && sites.Count>=3 &&
                 sites[0].Label=="Frame eroded" && sites[1].Label==hull.StrongestLeak.Fault &&
-                sites[2].Label=="Strut lost","erosion, breach and missing gear remain independently visible");
+                sites[2].Label=="Landing leg broken","erosion, breach and missing gear remain independently visible");
             SealLeaks(hull);
             hull.Patch();
             Require(hull.CanSeal && !hull.CanPatch && hull.Fault=="" && hull.Integrity==10 && hull.LegsIntact==3 &&
-                hull.SurveySites()[0].Label=="Strut lost","field patch restores minimum drive integrity only");
+                hull.SurveySites()[0].Label=="Landing leg broken","field patch restores minimum drive integrity only");
             hull.Corrode(.1f);
             Require(hull.Integrity>9.8f && !hull.CanPatch,"excess erosion does not carry onto a new brace");
             hull.Service();

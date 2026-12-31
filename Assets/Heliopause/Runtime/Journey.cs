@@ -28,6 +28,9 @@ namespace Heliopause
         // Unity can admit two installations. Hold the handle until process exit,
         // including the last autosave. A leftover file alone locks nothing.
         static FileStream lease;
+        internal static bool OwnsLease(string path) =>
+            lease!=null && string.Equals(lease.Name,Path.GetFullPath(path),StringComparison.OrdinalIgnoreCase);
+
         static string Claim(string root)
         {
             if(SaveError!=null) return null;

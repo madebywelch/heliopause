@@ -186,6 +186,8 @@ namespace Heliopause
             Choice(Camera,"behind","View in a vehicle","V or a push on the right stick switches it while you drive.",Free,new[]{"From the seat","From behind"},s=>s.behind?1:0,(s,v)=>s.behind=v==1),
             Choice(Camera,"visor","Visor effects","Breath fog and raindrops on your helmet glass.",Small,new[]{"Off","Light","Full"},s=>s.visor,(s,v)=>s.visor=v),
 
+            Slider(Controls,"useHold","Action wheel delay","How long to hold Use for more choices.",Free,.15f,.75f,.05f,
+                s=>s.useHold,(s,v)=>s.useHold=v,(s,v)=>$"{v:0.00} s"),
             Slider(Controls,"look","Look speed","Mouse sensitivity.",Free,.05f,.65f,.026f,
                 s=>s.look,(s,v)=>s.look=v,(s,v)=>$"{v/.26f:0.0}×"),
             Slider(Controls,"steering","Steering strength","Ship steering response.",Free,.35f,1.8f,.1f,

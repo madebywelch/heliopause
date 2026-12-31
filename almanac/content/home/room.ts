@@ -36,7 +36,7 @@ export default {
     {
       // Runtime/CrewHomes.cs (InDoor, Doors), HomeField.cs (DoorMotion, Linger).
       heading: "Close behind me",
-      body: "Stow the Builder and face a finished door. E opens or shuts it. The prompt names the next action. Press F at “Close behind me” to turn on automatic closing. It now reads “Stay open”. On a local crew server, the door waits for everyone. Move at least 1.5 m from the centre of the doorway. Once the last person steps clear, the door starts to shut after 1.6 seconds.",
+      body: "Stow the Builder and face a finished door. E opens or shuts it. The prompt names the next action. Hold E and point down, then release over “Auto-close on”. Repeat to turn it off. On a local crew server, the door waits for everyone. Move at least 1.5 m from the centre of the doorway. Once the last person steps clear, the door starts to shut after 1.6 seconds.",
       picture: photos.yard,
     },
     {

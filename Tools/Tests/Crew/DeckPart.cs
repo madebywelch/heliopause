@@ -286,13 +286,21 @@ namespace Heliopause
                 Place(door.feet);
                 LookAt(door.aim);
                 yield return Wait("guest can aim at engineering door",()=>game.Prompt.Contains("Open engineering"));
-                Verify(game.Prompt.Contains("F   Close behind me"),"F offers to close the engineering door behind the guest");
-                yield return Tap(Key.F);
-                yield return Wait("F now offers to leave the engineering door open",()=>game.Prompt.Contains("F   Stay open"));
+                Verify(game.DoorChoices,"engineering door offers auto-close");
+                yield return ToggleAutomatic();
             }
             yield return Wait("both pilots see the setting",()=>game.ClosesBehind(ShipAir.Control.Engineering));
             yield return Sync("habit");
-            if(!IsHost) yield return Tap(Key.F);
+            IEnumerator ToggleAutomatic()
+            {
+                KeyState(Key.E);
+                yield return Wait("door wheel opens",()=>game.Hands.ActionWheel);
+                KeyState(Key.E,Key.DownArrow);
+                yield return null;
+                KeyState();
+                yield return null;
+            }
+            if(!IsHost) yield return ToggleAutomatic();
             yield return Wait("and see it taken back",()=>!game.ClosesBehind(ShipAir.Control.Engineering));
             if(!IsHost) yield return Tap(Key.E);
             yield return Wait("both pilots see the engineering passage open",()=>game.Bay.Door.Aperture>.995f);

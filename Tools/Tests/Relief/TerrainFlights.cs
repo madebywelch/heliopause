@@ -71,21 +71,31 @@ namespace Heliopause
                 }
                 if(step==3)
                 {
-                    Expect(record.Terrain==3,"The new flight saved revision 3 by default");
-                    ReliefMap.NewFlight=1;
+                    Expect(record.Terrain==2,$"New journeys should start on Vesper revision 2, got {record.Terrain}");
+                    // Recreate a journey started on the short-lived default in builds 0460 and 0461.
+                    ReliefMap.NewFlight=3;
+                    game.OpenTitle();
+                    game.NewJourney();
+                    return;
+                }
+                if(step==4)
+                {
+                    Expect(record.Terrain==3,"The 0460 flight saved revision 3");
+                    ReliefMap.NewFlight=2;
                     exploration=LandingSite.Current;
                     Expect(game.Hull==ShipType.Swift && OceanWorld.Highland(0) && exploration.Valid,"Opening exploration replaced the old terrain");
                     game.OpenTitle();
                     game.ContinueJourney();
                     return;
                 }
-                if(step==4)
+                if(step==5)
                 {
                     Expect(record.Terrain==3,"Continue kept revision 3 after the new flight default changed");
                     var site=LandingSite.Current;
                     Expect(exploration.Valid && site.Valid && Math.Abs(site.East-exploration.East)<.1 &&
                         Math.Abs(site.North-exploration.North)<.1 && Mathf.Abs(site.Deck-exploration.Deck)<.15,
                         "The repeated exploration kept its clearing and height");
+                    ReliefMap.NewFlight=1;
                     game.OpenTitle();
                     game.SettleOut();
                     return;

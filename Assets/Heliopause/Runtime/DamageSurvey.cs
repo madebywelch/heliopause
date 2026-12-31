@@ -309,15 +309,24 @@ namespace Heliopause
     {
         readonly Rect[] labels=new Rect[6];
 
+        internal static (bool shop,string first,string second) SurveyRepair(Expedition game)
+        {
+            var hull=game.damage;
+            bool shop=hull.LegsIntact<4 || game.VesselLights?.NeedsService==true;
+            bool service=shop || !hull.CanSeal && game.avionics.MapMount && game.Manifest.CanRepair(game)==null;
+            if(!service) return default;
+            if(game.Manifest.Credits<game.Manifest.RepairCost(game))
+                return (shop,"Connect the ship to home power.",$"Ship tab, Mend the ship ({game.RepairKg} kg).");
+            return (shop,"On the map, open Ship to repair.",null);
+        }
+
         void DrawDamageSurvey(float w,float h)
         {
             var hull=game.damage;
             var critical=CabinLight.Flare;
-            bool shop=hull.LegsIntact<4 || game.VesselLights?.NeedsService==true;
+            var (shop,repair,extra)=SurveyRepair(game);
             bool leaks=!hull.CanSeal;
-            bool service=shop || leaks && game.avionics.MapMount && game.Manifest.CanRepair(game)==null;
-            bool stock=service && game.Manifest.Credits<game.Manifest.RepairCost(game);
-            int rows=(hull.CanPatch?1:0)+(leaks?1:0)+(service?1:0)+(stock?1:0);
+            int rows=(hull.CanPatch?1:0)+(leaks?1:0)+(repair!=null?1:0)+(extra!=null?1:0);
             float height=rows==0 ? 85 : 112+24*(rows-1);
             bool flowing=hull.LeakGain>0;
             var accent=hull.CanPatch || flowing ? critical : shop || leaks ? amber : water;
@@ -340,12 +349,8 @@ namespace Heliopause
                 Text(42,rowY,game.Foam.Filler.CanHint(),14,frost,285);
                 rowY+=24;
             }
-            if(stock)
-            {
-                Text(42,rowY,"Connect the ship to home power.",14,amber,285);
-                Text(42,rowY+24,$"Ship tab, Mend the ship ({game.RepairKg} kg).",14,amber,285);
-            }
-            else if(service) Text(42,rowY,"On the map, open Ship to repair.",14,amber,285);
+            if(repair!=null) Text(42,rowY,repair,14,amber,285);
+            if(extra!=null) Text(42,rowY+24,extra,14,amber,285);
             var camera=game.eyes;
             int shown=0;
             var sites=hull.SurveySites();

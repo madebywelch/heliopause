@@ -2397,7 +2397,7 @@ namespace Heliopause
             yield return Pause(5.1f);
             var door=site.Parts[K(1,0,0,2)];
             yield return Aim(World(site,new Vector3(3,1.2f,-1.5f)));
-            Require(game.Prompt=="E   Open door     F   Stay open","the door says so, "+game.Prompt);
+            Require(game.Prompt=="E   Open door" && game.DoorChoices,"the door says so, "+game.Prompt);
             yield return Tap(Key.E);
             yield return frames(30);
             var view=game.Home.Of(site);
@@ -2405,8 +2405,13 @@ namespace Heliopause
             Require(view.Doors.Count==1 && view.Doors[0].Aperture==1,"E slides it open");
             yield return frames(100);
             Require(view.Doors[0].Aperture==1 && site.Parts[door.Key].Is(HomePart.Open),"the clear doorway stays open");
-            yield return Tap(Key.F);
-            Require(site.Parts[door.Key].Is(HomePart.AutoClose),"F selects Close behind me");
+            press(new[]{Key.E});
+            yield return Pause(.4f);
+            press(new[]{Key.E,Key.DownArrow});
+            yield return frames(2);
+            press(Array.Empty<Key>());
+            yield return frames(2);
+            Require(site.Parts[door.Key].Is(HomePart.AutoClose),"the wheel selects Auto-close on");
             // Up the steps and in, on foot.
             face(game.transform.eulerAngles.y+0,2);
             Look(World(site,new Vector3(3,1.4f,3)));

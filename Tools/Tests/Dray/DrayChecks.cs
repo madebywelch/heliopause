@@ -761,9 +761,12 @@ namespace Heliopause
                 Require(vehicle.Docked && !vehicle.Crowded,$"it stands clear on the deck, {vehicle.Root.position:F2}");
                 if(push==-5)
                 {
-                    Beside();
+                    // The shove can leave the far wall's aisle beyond hand reach.
+                    var at=vehicle.Root.position;
+                    Stand(new(at.x+(at.x>0 ? -1.6f : 1.6f),.1f,at.z));
                     yield return Wait(.3f);
                     yield return Aim(vehicle.Root.position+Vector3.up*.6f);
+                    Require(game.Prompt.Contains(vehicle.Spec.Verb),$"the hand finds the {vehicle.Spec.Callsign}, '{game.Prompt}'");
                     yield return Tap(Key.F);
                     Require(vehicle.Riding,$"and takes a driver, '{game.Prompt}'");
                     yield return Tap(Key.I);

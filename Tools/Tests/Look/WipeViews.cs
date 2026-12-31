@@ -105,7 +105,12 @@ namespace Heliopause
             for(int i=0;i<30;i++)
             {
                 yield return frames(1);
-                if(i==0) { Expect(hand.Active,$"{label}: the hand starts with the key"); press(leave?new[]{Key.S}:Array.Empty<Key>()); }
+                if(i==0)
+                {
+                    press(leave?new[]{Key.S}:Array.Empty<Key>());
+                    if(game.DoorChoices) yield return frames(1);
+                    Expect(hand.Active,$"{label}: the hand starts with the tap");
+                }
                 if(leave && i==1) face(game.transform.eulerAngles.y+150,0);
                 if(answered<0 && wide()!=was) answered=i;
                 if(!hand.Active) { Debug.Log($"LOOK {label} let go at frame {i}"); break; }

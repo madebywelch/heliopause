@@ -9,7 +9,7 @@ namespace Heliopause
         readonly Expedition game;
         readonly AudioClip terrain, pullUp;
         readonly RaycastHit[] hits=new RaycastHit[64];
-        readonly Bounds[] envelope=new Bounds[3];
+        readonly Bounds[] envelope=new Bounds[7];
         public AudioSource Voice { get; }
         public float Seconds { get; private set; }
         public bool Urgent { get; private set; }
@@ -147,6 +147,7 @@ namespace Heliopause
             float first=float.PositiveInfinity;
             foreach(var bounds in envelope)
             {
+                if(bounds.size==Vector3.zero) continue;
                 int n=Physics.BoxCastNonAlloc(inverse*start+bounds.center,bounds.extents,direction,hits,
                     Quaternion.identity,distance,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore);
                 for(int j=0;j<n;j++)
@@ -240,7 +241,16 @@ namespace Heliopause
                 bool contact=y<=deck;
                 if(height-near<OceanWorld.LocalRange && (i%4==0 || contact || t+step>horizon))
                 {
-                    if(!synced) { Physics.SyncTransforms(); synced=true; }
+                    if(!synced)
+                    {
+                        Physics.SyncTransforms();
+                        // Only extend the stop forecast at speeds that can shear a leg.
+                        bool legs=stop && Vector3.ProjectOnPlane(flight.Velocity,Vector3.up).sqrMagnitude>
+                            HullDamage.ShearSpeed*HullDamage.ShearSpeed;
+                        for(int j=0;j<4;j++)
+                            envelope[3+j]=legs && game.damage.LegIntact(j) ? flight.LegBounds(j) : default;
+                        synced=true;
+                    }
                     float hit=Obstacle(start,offset-start,t-last,inverse);
                     if(hit>0) return Hazard(last+hit,Vector3.Lerp(start,offset,hit/(t-last)),false);
                     last=t;

@@ -12,6 +12,33 @@ namespace Heliopause
 {
     public static partial class LookViews
     {
+        [LookView("door-wheel")]
+        static IEnumerator DoorWheel(Vector3 spot,Vector3 light)
+        {
+            var hud=game.GetComponent<Instruments>();
+            hud.enabled=true;
+            typeof(Instruments).GetProperty("ShowFps").SetValue(hud,false);
+            Helmet(false);
+            var door=game.steps.HatchBounds;
+            Stand(new Vector3(door.min.x-1.15f,.05f,door.center.z),90,0);
+            game.Feet.Reset();
+            yield return Frames(50);
+            Look(door.center+Vector3.up*.32f);
+            yield return Frames(12);
+            Debug.Log("LOOK door wheel "+game.Prompt);
+            if(!game.DoorChoices) throw new InvalidOperationException("No door at aim");
+            Save("door-tap");
+            Press(Key.E);
+            yield return Frames(24);
+            Press(Key.E,Key.DownArrow);
+            yield return Frames(6);
+            if(!game.Hands.ActionWheel || game.Hands.ActionChoice!=1) throw new InvalidOperationException("No wheel");
+            Save("door-wheel");
+            Press();
+            yield return Frames(3);
+            if(!game.ClosesBehind(ShipAir.Control.Hatch) || game.HatchRequested) throw new InvalidOperationException("Hold also opened the door or missed auto-close");
+        }
+
         [LookView("hand-reach")]
         static IEnumerator SwiftReach(Vector3 spot,Vector3 light)
         {
