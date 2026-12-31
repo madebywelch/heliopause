@@ -486,7 +486,7 @@ namespace Heliopause
             stores.Remove(peer);
             foreach(var s in sites) if(s.Owner==peer) s.Owner=heir;
         }
-        internal void Clear() { sites.Clear(); stores.Clear(); Unread.Clear(); Visitors.Clear(); }
+        internal void Clear() { Workshop=0; sites.Clear(); stores.Clear(); Unread.Clear(); Visitors.Clear(); }
 
         internal void Adopt(HomeSite site,IHomeWorld world)
         {
@@ -697,7 +697,11 @@ namespace Heliopause
             }
             site.Revision++;
             if(edit.Site==0) Open(site,edit.Peer);
-            if(edit.Action is HomeAction.PackArray or HomeAction.DeployArray or HomeAction.Place or HomeAction.Strip or HomeAction.Section or HomeAction.Remove or HomeAction.Move or HomeAction.Bundle or HomeAction.Fold or HomeAction.Set) Settle(site);
+            if(edit.Action is HomeAction.PackArray or HomeAction.DeployArray or HomeAction.Place or HomeAction.Strip or HomeAction.Section or HomeAction.Remove or HomeAction.Move or HomeAction.Bundle or HomeAction.Fold or HomeAction.Set)
+            {
+                Settle(site);
+                CheckWorkshop(site);
+            }
             if(edit.Action==HomeAction.SetState) site.ThermalPlan();
             // A shelter opens with the charge that it was folded with.
             if(edit.Action==HomeAction.Bundle)

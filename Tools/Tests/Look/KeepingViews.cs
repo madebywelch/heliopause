@@ -401,10 +401,18 @@ namespace Heliopause
             yield return frames(3);
             var printer=At(site,HomeKind.Printer);
             ushort id=site.Fittings.Values.Single(f=>f.Kind==HomeKind.Printer).Id;
-            only+=",home-printer-work,home-printer-room,home-printer-done";
+            bool doorOnly=only=="home-printer-door";
+            if(!doorOnly) only+=",home-printer-work,home-printer-room,home-printer-done";
             game.GetComponent<Instruments>().enabled=true;
             yield return Aim(World(site,printer+Vector3.up*.9f));
-            Require(game.AtPrinter(site,id) && game.Prompt.Length==0,"the glass says so, "+game.Prompt);
+            Require(game.AtPrinter(site,id) && game.Prompt.Contains("E   Open") && game.Prompt.Contains("F   Storage"),"printer actions, "+game.Prompt);
+            if(doorOnly)
+            {
+                yield return frames(30);
+                keepsake("home-printer-door");
+                Clear();
+                yield break;
+            }
             yield return Tap(Key.F);
             Require(game.Pack.Open && game.Pack.LockerSite==site && game.Pack.Printer==null,"F opens its storage");
             game.Pack.Close(game);
@@ -429,7 +437,7 @@ namespace Heliopause
             yield return frames(150);
             yield return View("home-printer-done",site,printer+new Vector3(-.55f,1.45f,-1.55f),printer+new Vector3(.05f,.85f,0),50,false);
             yield return Aim(World(site,printer+Vector3.up*.9f));
-            Require(game.AtPrinter(site,id) && Crafting.Door(Benches.State(site,id),site,id).Act=="Take","it is ready, "+game.Prompt);
+            Require(game.AtPrinter(site,id) && game.Prompt.StartsWith("E   Take"),"it is ready, "+game.Prompt);
             yield return Tap(Key.E);
             Require(game.Pack.Store.Holds(Inventory.Tool.ColdSuit)==1 && site.Lockers[id].Empty && Benches.State(site,id).Recipe==0,"the suit is in the pack and the printer is free");
             // A closet looks for its home a few times a second only, so it goes before the home does.

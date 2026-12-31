@@ -6,6 +6,7 @@ import json
 import os
 from pathlib import Path
 import re
+import ssl
 import struct
 import subprocess
 import tempfile
@@ -62,7 +63,23 @@ def sign(path, region, account, profile):
     require(result.returncode == 0, "Jsign failed. Check Azure access, profile and timestamp service.")
 
 
-def verify(path, roots):
+def microsoft_root(folder):
+    # Microsoft PKI lists this root for both Artifact Signing and its public TSA.
+    # Pin the root only. Azure rotates the publisher certificate every few days.
+    der = subprocess.check_output([
+        "curl", "-fsS", "--max-time", "30",
+        "https://www.microsoft.com/pkiops/certs/microsoft%20identity%20verification%20"
+        "root%20certificate%20authority%202020.crt",
+    ])
+    require(hashlib.sha256(der).hexdigest() ==
+            "5367f20c7ade0e2bca790915056d086b720c33c1fa2a2661acf787e3292e1270",
+            "Unexpected Microsoft root certificate. Check the Microsoft PKI repository.")
+    root = folder / "root.pem"
+    root.write_text(ssl.DER_cert_to_PEM_cert(der))
+    return root
+
+
+def verify(path, roots, publisher):
     report = subprocess.check_output([
         "osslsigncode", "verify", "-CAfile", roots, "-TSA-CAfile", roots, "-in", path,
     ], text=True, stderr=subprocess.STDOUT)
@@ -71,8 +88,16 @@ def verify(path, roots):
             and "Timestamp Server Signature verification: ok" in lines,
             "Expected one verified signature with a verified timestamp.")
     signer = re.search(r"^Signer's certificate:\s*-+\s*Signer #0:\s*Subject: (.+)$", report, re.M)
-    require(signer and re.findall(r"/CN=([^/]+)", signer[1]) == ["Player Games"],
-            "Unexpected publisher. Expected Player Games.")
+    require(signer, "Missing signer subject.")
+    # Current osslsigncode uses RFC 2253. Older releases use /C=.../CN=...
+    subject = signer[1]
+    if subject.startswith("/"):
+        names = re.findall(r"/CN=([^/]*)", subject)
+    else:
+        fields = re.split(r"(?<!\\)[,+]", subject)
+        names = [field[3:] for field in fields if field.startswith("CN=")]
+    require(names == [publisher],
+            f"Unexpected publisher. Expected {publisher!r}, found {names or 'no CN'!r}.")
 
 
 def main():
@@ -82,20 +107,22 @@ def main():
     args = parser.parse_args()
     number = re.search(r'^version = "(\d+)\.', (HERE / "Cargo.toml").read_text(), re.M)[1]
     config = json.loads((CONFIG / "windows.json").read_text())
-    roots = CONFIG / "microsoft-roots.pem"
-    require(roots.is_file(), "Missing Microsoft signing and timestamp roots.")
+    publisher = config.get("publisher")
+    require(isinstance(publisher, str) and publisher.strip(),
+            "Set publisher to the exact validated name in windows.json.")
     destination = args.destination / SETUP
     require(not destination.exists(), "Choose a fresh destination for the signed launcher.")
     expected = input(f"Launcher {number} unsigned SHA-256 from the trusted Studio build log: ").strip()
     data = candidate(args.studio_output, number, expected)
     with tempfile.TemporaryDirectory(dir=args.destination.resolve()) as temp:
+        roots = microsoft_root(Path(temp))
         path = Path(temp) / SETUP
         path.write_bytes(data)
         sign(path, config["region"], config["account"], config["profile"])
-        verify(path, roots)
+        verify(path, roots, publisher)
         signed = hashlib.sha256(path.read_bytes()).hexdigest()
         os.link(path, destination)  # Atomic, never replace an earlier candidate.
-    print(f"Launcher {number}, Player Games, timestamp verified. Signed SHA-256:")
+    print(f"Launcher {number}, {publisher}, timestamp verified. Signed SHA-256:")
     print(f"{signed}  {destination}")
 
 

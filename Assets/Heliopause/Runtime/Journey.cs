@@ -151,7 +151,7 @@ namespace Heliopause
             game.weather.GetComponent<FloraField>()?.RestoreDamage(null);
             game.Drill.Open(LandingSite.Current);
             game.Cutter.RestoreTripod(default);
-            if(game.TestFlight || (store??=Open())==null) { game.Equip(poor); return; }
+            if(game.TestFlight || (store??=Open())==null) { game.Equip(poor); game.BeginQuests(null); return; }
             if(!store.NewerVersion) Keep();
             owner=game;
             seed=sessionSeed;
@@ -165,6 +165,7 @@ namespace Heliopause
             HomeRecord.Restore(null,game.Home.Ledger,game.FreightPeer,game.Home);
             game.Cells.Ledger.Orphan(game.Home.Seats);
             game.Equip(poor);
+            game.BeginQuests(null);
             Times.Start(poor);
             Save(game,true);
         }
@@ -202,6 +203,7 @@ namespace Heliopause
             game.Crew.SetParked(parked);
             landed=game.FreightLanded;
             elapsed=0;
+            game.BeginQuests(data);
             Times.Resume(data,back);
         }
 
@@ -346,6 +348,7 @@ namespace Heliopause
             game.Pack.Capture(state);
             state.Stores=(ItemStack[])game.Stores.Slots.Clone();
             game.Goods.Capture(state);
+            game.CaptureQuests(state);
             state.Closet=(ItemStack[])game.Closet.Slots.Clone();
             state.Worn=1+(int)game.Outfit;
             state.Poor=game.Crew?.Active==true ? !game.Creative : game.Poor;

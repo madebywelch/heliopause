@@ -85,11 +85,19 @@ export default {
       // Runtime/Avionics.cs, SessionDisplay.cs (LaunchHint), Expedition.cs (LearningLaunch), Hands.cs, KeyMap.cs.
       // Runtime/FlightControls.cs (idleBoost).
       heading: "Start and lift off",
-      keywords: ["missing launch prompt", "engine off", "ignition", "take off", "controller"],
-      body: "When Swift reads ENGINE OFF, press I or D-pad left. Watch for ENGINE RUNNING, then hold Space or the right trigger until you see LIFTING. With hints on, the controls appear near your hands for your first three takeoffs. After that, find them here or in Settings.",
+      keywords: [
+        "missing launch prompt",
+        "visor",
+        "dash",
+        "engine off",
+        "ignition",
+        "take off",
+        "controller",
+      ],
+      body: "When Swift reads ENGINE OFF, press I or D-pad left. Watch for ENGINE RUNNING, then hold Space or the right trigger until you see LIFTING. With hints on, the keys appear low on your visor for your first three takeoffs. After that, check Settings. In 0380 (pictured), the visor skipped prompts already on the dash.",
       picture: {
-        src: "/helm.webp",
-        alt: "Swift’s pilot chair faces the screens on the left under the curved windscreen.",
+        src: "/0380-launch.webp",
+        alt: "In 0380, Swift’s flight screen showed I START ENGINE in gold below ENGINE OFF.",
       },
     },
     {

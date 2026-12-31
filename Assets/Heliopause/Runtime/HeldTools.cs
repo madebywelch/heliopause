@@ -866,7 +866,7 @@ namespace Heliopause
             Reading=scan.Aiming?scan.Name:fix.Name;
             if(scan.Aiming && Reading!=null)
             {
-                Specimen(p,scan,game.Book?.Scan(scan)!=null);
+                Specimen(p,scan);
                 p.Present();
                 return;
             }
@@ -936,7 +936,7 @@ namespace Heliopause
 
         // With a positive sightline the entire glass belongs to this one
         // specimen. The rotating sweep continues independently in the background.
-        static void Specimen(Panel p,HandheldScanner scan,bool linked)
+        static void Specimen(Panel p,HandheldScanner scan)
         {
             void Title(string family,string stage,string name,Color accent)
             {
@@ -944,8 +944,7 @@ namespace Heliopause
                 p.Text(10,35,stage,8.4f,White,true,51);
                 p.Text(63,35,$"{scan.Distance:0.0} m",8.4f,White,true,38);
                 p.Bar(-82,30,164,.7f,Grid);
-                p.Text(-82,linked?17:12,name,14,White,false,164);
-                if(linked) p.Text(-82,7,"In Almanac",8,Cyan,false,164);
+                p.Text(-82,12,name,14,White,false,164);
             }
             // Far off, the lower half holds what little can be made out.
             void Faint(string seen,Color accent)

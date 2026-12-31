@@ -39,7 +39,6 @@ namespace Heliopause
                     var model=(MakerPrinter)stove.model;
                     var state=Benches.State(site,f.Id);
                     model.Receive(site.Lockers[f.Id].Kg,state,dt);
-                    if(model.Close) model.Tell(Crafting.Door(state,site,f.Id),state,game.AtPrinter(site,f.Id),game.HandsFull);
                     continue;
                 }
                 stove.root.SetLocalPositionAndRotation(f.Position,f.Rotation);
@@ -93,9 +92,10 @@ namespace Heliopause
                 ("Cold","Ore goes in above, bars come out below");
         }
 
-        internal static string Fire(HomeSite site,ushort id)
+        internal static string Fire(HomeSite site,ushort id,bool brief=false)
         {
             var (title,detail)=FireReading(site,id);
+            if(brief && Furnaces.Of(site,id).State.Running) return title;
             return title+"    "+detail;
         }
 

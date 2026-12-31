@@ -45,12 +45,18 @@ Install [Jsign](https://ebourg.github.io/jsign/) 7.7 or later, osslsigncode 2.8 
 The owner uses their existing Azure session. The short-lived access token travels
 to Jsign through standard input. Keep Azure access off build and feed machines.
 
-In `~/.config/heliopause/windows.json` set the three public identifiers together,
-for example `{"region":"weu","account":"ACCOUNT","profile":"PROFILE"}`.
-Use the region prefix of the account endpoint. Put the trusted code signing and
-timestamp root certificates in `~/.config/heliopause/microsoft-roots.pem` in PEM
-format. Obtain them from [Microsoft PKI](https://www.microsoft.com/pkiops/docs/repository.htm)
-and verify their fingerprints independently. Never trust roots from the build.
+In `~/.config/heliopause/windows.json` set the account endpoint prefix,
+account, certificate profile and exact validated publisher common name.
+There is no default publisher.
+
+```json
+{"region":"weu","account":"ACCOUNT","profile":"PROFILE","publisher":"VALIDATED NAME"}
+```
+
+The command downloads the Microsoft Identity Verification Root Certificate
+Authority 2020 from [Microsoft PKI](https://www.microsoft.com/pkiops/docs/repository.htm)
+and checks its SHA-256 before use. It verifies both chains against that root.
+No manual certificate installation is needed.
 
 From Tools/Updater run
 
@@ -66,9 +72,9 @@ supplied beside the download. The separate log protects against substitution
 in transit or staging. A compromised builder or forged build log can defeat
 this check. Stop if the source or log cannot be trusted.
 
-Only a verified Player Games signature with a verified RFC 3161 timestamp
-leaves the temporary folder. Keep the printed signed SHA-256. Return that
-exact installer to release staging as `winfeed/version-N/HeliopauseSetup.exe`.
+Only an installer with a verified signature from the configured publisher
+and a verified RFC 3161 timestamp leaves the temporary folder.
+Keep the printed signed SHA-256. Return that exact installer to release staging as `winfeed/version-N/HeliopauseSetup.exe`.
 Regenerate `sha256.txt` and `SHA256SUMS` there before freezing the release.
 Use that file for both the download and `--launcher-windows`. The feed signer
 records the BLAKE3 hash of the compressed launcher list. Compare its pending

@@ -10,7 +10,7 @@ namespace Heliopause
         internal static readonly Color frost = CabinLight.Porcelain, amber = CabinLight.Cabin;
         readonly Color panel = CabinLight.Overlay;
 
-        public const string BuildNumber="0403";
+        public const string BuildNumber="0404";
         const string BuildLabel="Build "+BuildNumber;
         public bool ShowFps { get; private set; } = true;
         WhatsNew news; // Covers the same corner as the list of sounds
@@ -291,23 +291,6 @@ namespace Heliopause
             if(rate || testing) DrawWeatherDebug(w);
         }
 
-        readonly System.Collections.Generic.HashSet<Almanac.Entry> introduced=new();
-        Almanac.Entry introducing;
-        float hintLeft;
-
-        bool Introduce(Almanac.Entry page)
-        {
-            if(page==null || TitleView.Covers || game.Danger!=null || game.Answer.Length>0) return false;
-            if(introduced.Add(page))
-            {
-                introducing=page;
-                hintLeft=6;
-            }
-            if(page!=introducing || hintLeft<=0) return false;
-            hintLeft-=Time.unscaledDeltaTime;
-            return true;
-        }
-
         // World prompts use wide spaces between choices and three between key and verb.
         static readonly System.Text.RegularExpressions.Regex actionKey=
             new(@"(?:^| {4,})(?:Hold )?(?:[A-Z]|Space|Tab|Shift|Ctrl|Option|F1|Left click|Right click) {2,}");
@@ -334,9 +317,6 @@ namespace Heliopause
         void WalkingAim(float w,float h)
         {
             string prompt=game.Target??game.Prompt;
-            bool showingPrompt=game.Target==null && prompt.Length>0;
-            if(showingPrompt && game.Settings.hints && Introduce(game.PromptPage))
-                prompt=prompt.Contains('\n')?prompt+"      F1   Almanac":"F1   Almanac\n"+prompt;
             if(game.Build?.Active!=true && (game.Settings.dot==2 || game.Settings.dot>0 && prompt.Length>0))
             {
                 Plate(new Rect(w*.5f-3,h*.5f-3,6,6),Graphite,3);
@@ -388,12 +368,7 @@ namespace Heliopause
                 return;
             }
             if(game.Pack.Scanner.Operating && !game.Exterior)
-            {
                 DrawScanner(w,h);
-                var scan=game.Pack.Scanner;
-                if(chosen.hints && scan.Aiming && scan.Name!=null && game.Book.Named(scan.Name) is {kind:"Animal"} animal && Introduce(animal))
-                    Strip(scan.Name+"      F1   Almanac",h-128,w);
-            }
             if(helm) LaunchHint(w,h);
             else if(game.Behind) RideDisplay(w,h);
             if(chosen.markers) DrawPins(w,h,scale);
@@ -477,7 +452,8 @@ namespace Heliopause
             bool onPrompt=answer && !game.Pack.Scanner.Aiming && !game.Exterior &&
                 (game.Target==game.Answer || game.Target==null && Inventory.OnFoot(game) &&
                     (game.HatchAnswerInPrompt || game.Prompt==game.Answer));
-            string text=game.ReadRow(free);
+            bool scanHint=danger==null && !game.Exterior && game.Pack.Scanner.Aiming && game.ScanAdvice();
+            string text=game.ReadRow(free || scanHint);
             if(string.IsNullOrEmpty(text) || onPrompt || text==danger) return;
             float above=action?168:128;
             if(Inventory.OnFoot(game) && !game.Walk.Floating)

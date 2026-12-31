@@ -21,7 +21,6 @@ namespace Heliopause
         readonly MeshFilter body;
         readonly MeshRenderer growing;
         readonly Material metal, hose, strip;
-        readonly MakerDoor door;
         readonly Light room, spark;
         // A canister that pays for a refill stands here, and a line leads from it into the printer.
         readonly Pose stand;
@@ -80,23 +79,11 @@ namespace Heliopause
             var tube=Shape("Printer hose",Hose);
             Draw(Node(root,"Hose"),tube,false,hose).localBounds=new(new Vector3(Cx,310,Mid)*.001f,new Vector3(520,420,380)*.001f);
 
-            if(game && game.avionics)
-            {
-                var glass=Node(root,"Printer door",new Vector3(Cx,548,417)*.001f);
-                glass.localRotation=Quaternion.Euler(0,180,0);
-                door=new MakerDoor(game,glass);
-                works.Add(glass.GetComponent<MeshRenderer>());
-            }
             room=Shine(root,"Printer light",new Vector3(Cx,455,250)*.001f,1.7f);
             spark=Shine(head,"Molten light",new Vector3(0,.035f,.085f),.8f);
 
             tip=new Vector3(Cx-130,Bed+Rest*1000,110)*.001f;
         }
-
-        internal bool Legible => door?.Legible==true;
-        internal void Tell(in DoorReading now,in MakerState state,bool aimed,bool full) => door?.Show(now,state,aimed,full);
-        internal bool Close => near;
-        protected override void Closing() => door?.Dispose();
 
         void Pour(in MakerState state,bool busy)
         {
@@ -209,8 +196,6 @@ namespace Heliopause
             for(int s=-1;s<=1;s+=2) for(int t=-1;t<=1;t+=2) c.Bolt(Steel,Pit,new(-262+s*46,667,190+t*80),11,Quaternion.Euler(-90,0,0));
             // The front of the top, where both panes go.
             c.Slab(Shell,new(Cx,548,401),new(524,192,20),16,5,.8f);
-            // The bed of the glass that says what it is at.
-            c.Slab(Dark,new(Cx,548,413),new(460,176,6),8,2);
             c.Slab(Dark,new(Cx,455,398),new(524,12,26),5,2,.9f);
             for(int s=-1;s<=1;s+=2) for(int t=-1;t<=1;t+=2) c.Bolt(Steel,Pit,new(Cx+s*238,560+t*66,411),12,Quaternion.identity);
 

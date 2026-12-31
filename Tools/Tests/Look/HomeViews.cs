@@ -157,7 +157,7 @@ namespace Heliopause
             if(only.StartsWith("home-compost")) yield return Compost();
             if(Wanted("home-order") || only=="home-furnace") yield return PrinterOrder();
             if(Wanted("home-lived")) yield return Lived();
-            if(Wanted("home-printer")) yield return LargePrinter();
+            if(Wanted("home-printer") || only=="home-printer-door") yield return LargePrinter();
             if(Wanted("home-visor")) yield return VisorStrip();
             if(Wanted("home-breathe")) yield return Breathing();
             if(only.StartsWith("power")) yield return Power();
@@ -758,6 +758,7 @@ namespace Heliopause
             yield return Settle(120);
             if(only=="home-furnace")
             {
+                game.GetComponent<Instruments>().enabled=true;
                 var door=site.Fittings.Values.Single(f=>f.Kind==HomeKind.Furnace);
                 var oven=Furnaces.Of(site,door.Id);
                 Stand(World(site,door.Position+new Vector3(.12f,.05f,-1.35f)));
@@ -767,7 +768,7 @@ namespace Heliopause
                 yield return Settle(35);
                 var target=World(site,door.Position+new Vector3(0,.86f,-.35f));
                 yield return Aim(target);
-                Require(game.AtFurnace(out _,out _) && game.Prompt.Length==0,"furnace door "+game.Prompt);
+                Require(game.AtFurnace(out _,out _) && game.Prompt.Contains("E   Open the furnace"),"furnace door "+game.Prompt);
                 keepsake("home-furnace");
                 yield return Tap(Key.E);
                 Require(game.Pack.Oven==oven,"E opens the furnace");
@@ -798,7 +799,7 @@ namespace Heliopause
                 game.Pack.Close(game);
                 yield return Aim(target);
                 yield return frames(8);
-                Require(Hands.Print("E   Open").Contains("SQUARE"),"Square on glass");
+                Require(Hands.Print(game.Prompt).Contains("SQUARE") && game.Prompt.Contains("needs power"),"furnace prompt "+game.Prompt);
                 keepsake("home-furnace-power");
                 InputSystem.RemoveDevice(pad);
                 Clear();

@@ -24,12 +24,10 @@ namespace Heliopause
         protected readonly Expedition game;
         protected readonly List<Object> owned=new();
         // Seen from anywhere, and only from close by.
-        readonly List<Renderer> shell=new();
-        protected readonly List<Renderer> works=new();
+        readonly List<Renderer> shell=new(), works=new();
         protected readonly MakerSound sound;
         protected Material[] finishes;
-        protected bool near=true;
-        bool shown=true, fresh=true;
+        bool near=true, shown=true, fresh=true;
         // No machine starts or stops at once.
         protected float work;
 
@@ -77,10 +75,8 @@ namespace Heliopause
             internal MakerModel Model;
             void OnDestroy() => Model?.Dispose();
         }
-        protected virtual void Closing() {}
         internal void Dispose()
         {
-            Closing();
             sound.Dispose();
             foreach(var thing in owned) if(thing) Object.Destroy(thing);
             owned.Clear();

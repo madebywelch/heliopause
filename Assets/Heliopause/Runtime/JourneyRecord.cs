@@ -191,6 +191,8 @@ namespace Heliopause
         // For the text beside the save: seconds played, and one bit for each first that is written down.
         public double Played;
         public int Firsts;
+        public bool HasQuestHistory;
+        public int PersonalQuests, WorkshopQuests;
         public int Clues; // One bit for each line that a new pilot has been told
         // Only in the flights of a crew, which have files of their own.
         public StayRecord Stay;
@@ -1005,6 +1007,9 @@ namespace Heliopause
         public bool Present;
         public int Stock;
         public SiteRecord[] Sites;
+        // Shared with the host's solo world. Absent on older saves.
+        public bool HasWorkshopHistory;
+        public int WorkshopQuests;
         // Stock that friends had left in their ships when they last went.
         public VisitorRecord[] Visitors;
 
@@ -1131,7 +1136,7 @@ namespace Heliopause
 
         internal static HomeRecord Capture(HomeLedger ledger,int peer,HomeField field=null)
         {
-            var record=new HomeRecord { Present=true, Stock=ledger.Stock(peer) };
+            var record=new HomeRecord { Present=true, Stock=ledger.Stock(peer), HasWorkshopHistory=true, WorkshopQuests=ledger.Workshop };
             var sites=new List<SiteRecord>();
             foreach(var site in ledger.Sites)
             {
@@ -1167,7 +1172,9 @@ namespace Heliopause
             bool known=record?.Present==true;
             ledger.Provision(peer,known && record.Stock is >=0 and <=1000000?record.Stock:HomeLedger.Issued);
             if(known && record.Visitors!=null) foreach(var v in record.Visitors) if(v.Id?.Length>0 && v.Kg is >=0 and <=1000000) ledger.Visitors[v.Id]=v.Kg;
-            if(!known || record.Sites==null) return;
+            if(!known) return;
+            ledger.Workshop=record.WorkshopQuests & QuestBits.Workshop;
+            if(record.Sites==null) return;
             foreach(var saved in record.Sites)
             {
                 if(!Read(saved,peer,out var site) || ledger.Find(site.Id)!=null)
@@ -1179,6 +1186,7 @@ namespace Heliopause
                 site.Nights=saved.Nights;
                 if(world is HomeField yard) yard.RecoverDelivery(site);
                 ledger.Adopt(site,world);
+                ledger.CheckWorkshop(site,!record.HasWorkshopHistory);
                 HomeCode.Air(site,Convert.FromBase64String(saved.Air??""));
                 HomeCode.Temperatures(site,Convert.FromBase64String(saved.Temperatures??""));
                 HomeCode.Power(site,Convert.FromBase64String(saved.Power??""),saved.Epoch,saved.Weather);

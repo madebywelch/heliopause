@@ -171,6 +171,7 @@ namespace Heliopause
             if(IsHost) core.Creative=Journey.Creative??coming?.Creative??true;
             game.Home.Ledger.Creative=core.Creative;
             StartReplicas();
+            game.BeginQuests(coming);
             ChangingHomes=null;
             if(IsHost) SetParked(coming?.Parked);
             core.Survey();

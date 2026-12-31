@@ -44,7 +44,7 @@ namespace Heliopause
     // light are worked out again on every machine.
     internal sealed partial class CrewHomes : CrewReplica
     {
-        internal enum Kind : byte { Request, Refused, Done, Site, Gone, Stock, Locker, Ask, Grant, Power, Moved, Order, Answer, Got, Bring, Fire, Robots, Build, Receipt, Waits, BedRefused }
+        internal enum Kind : byte { Request, Refused, Done, Site, Gone, Stock, Locker, Ask, Grant, Power, Moved, Order, Answer, Got, Bring, Fire, Robots, Build, Receipt, Waits, BedRefused, Workshop, WorkshopHistory }
         const float Patience=1.5f;
 
         // What the others were last told about one home.
@@ -807,6 +807,8 @@ namespace Heliopause
             HomeShipOrder.Write(w,site);
         });
 
+        int toldWorkshop;
+
         internal override void Tick(float dt,bool publish)
         {
             if(world is ServerWorld listener && crew.IsHost && dt>0)
@@ -866,6 +868,12 @@ namespace Heliopause
                 }
             }
             dirty.Clear();
+            // Unlike the live glow, completion follows every supply flight.
+            if(toldWorkshop!=Ledger.Workshop)
+            {
+                toldWorkshop=Ledger.Workshop;
+                Send(new[]{(byte)Kind.Workshop,(byte)toldWorkshop});
+            }
             Broadcast();
             gone.Clear();
             foreach(var id in told.Keys) if(Ledger.Find(id)==null) gone.Add(id);
@@ -1004,6 +1012,7 @@ namespace Heliopause
                 Ledger.Provision(peer,left);
                 if(early.Remove(peer,out var word)) Settle(peer,word.kits,word.kg);
             }
+            Send(new[]{(byte)Kind.WorkshopHistory,(byte)Ledger.Workshop},peer);
             foreach(var old in razed) if(Ledger.Find(old)==null) Send(new[]{(byte)Kind.Gone,old},peer);
             foreach(var site in Ledger.Sites)
             {
@@ -1296,6 +1305,12 @@ namespace Heliopause
             if(source!=0) return false;
             switch(kind)
             {
+                case Kind.Workshop:
+                case Kind.WorkshopHistory:
+                    int bits=r.ReadByte();
+                    if((bits & ~QuestBits.Workshop)!=0) return false;
+                    game.HearWorkshop(bits,kind==Kind.WorkshopHistory);
+                    return true;
                 case Kind.Receipt: return Receipt(r);
                 case Kind.BedRefused:
                     waiting=0;

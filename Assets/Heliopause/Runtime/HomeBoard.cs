@@ -13,8 +13,7 @@ namespace Heliopause
         readonly Expedition game;
         readonly Material ink;
         readonly Font type;
-        Panel face, furnace;
-        (string title,string detail,string action,string transfer) lastFire;
+        Panel face;
         string shown;
         HomeSite site;
         internal int Page { get; private set; }
@@ -54,7 +53,6 @@ namespace Heliopause
         {
             if(font!=type) return;
             shown=null;
-            lastFire=default;
             // The atlas moved. Every mesh using the old glyph positions is stale.
             foreach(var dial in heaters) dial.Stale=true;
         }
@@ -69,7 +67,7 @@ namespace Heliopause
         // Where the glass of each lies, a hair in front of the models in HomeSteel and home.py.
         static Vector3 Glass(HomeKind kind) => kind switch
         {
-            HomeKind.Furnace=>FurnaceGlass, HomeKind.Heater or HomeKind.Cooler=>new(0,-.242f,.2245f), HomeKind.Thermometer=>new(0,0,.0345f), _=>new(0,0,.0315f)
+            HomeKind.Heater or HomeKind.Cooler=>new(0,-.242f,.2245f), HomeKind.Thermometer=>new(0,0,.0345f), _=>new(0,0,.0315f)
         };
 
         static readonly Color Warmth=new(1,.80f,.52f), Cold=new(.60f,.84f,1);
@@ -151,8 +149,6 @@ namespace Heliopause
                 dial.Face.Dispose();
                 if(dial.Face.Mount) UnityEngine.Object.Destroy(dial.Face.Mount.gameObject);
             }
-            furnace?.Dispose();
-            if(furnace!=null && furnace.Mount) UnityEngine.Object.Destroy(furnace.Mount.gameObject);
             face?.Dispose();
             if(face!=null && face.Mount) UnityEngine.Object.Destroy(face.Mount.gameObject);
             UnityEngine.Object.Destroy(ink);
@@ -278,42 +274,12 @@ namespace Heliopause
                 if(heaters[i].Face.Mount.gameObject.activeSelf) heaters[i].Face.Mount.gameObject.SetActive(false);
         }
 
-        // One pilot can address only one door. Keep the round window below it clear.
-        internal static readonly Vector3 FurnaceGlass=new(0,1.045f,.364f);
-        void DrawFurnace()
-        {
-            if(!game.AtFurnace(out var view,out var fitting))
-            {
-                if(furnace!=null && furnace.Mount.gameObject.activeSelf) furnace.Mount.gameObject.SetActive(false);
-                return;
-            }
-            furnace??=NewFace("Furnace door");
-            Place(furnace,view,fitting);
-            var (title,detail)=HomeField.FireReading(view.Site,fitting.Id);
-            var (action,transfer)=game.FurnaceActions();
-            var key=(title,detail,open:Hands.Print(action),tip:Hands.Print(transfer));
-            if(key==lastFire) return;
-            type.RequestCharactersInTexture(title+detail+key.open+key.tip,64);
-            ink.mainTexture=type.material.mainTexture;
-            lastFire=key;
-            furnace.Bar(-412,0,824,210,Rule);
-            furnace.Bar(-406,0,812,198,CabinLight.Hull);
-            furnace.Text(-380,32,title,54,Pale,false,475);
-            if(action=="Hands full") furnace.Text(265,34,action,40,Warn,true,230);
-            else Instruments.KitButton(furnace,265,49,242,70,action);
-            furnace.Bar(-380,0,760,3,Rule);
-            furnace.Text(-380,-66,detail,45,Soft,false,transfer.Length>0?440:760);
-            if(transfer.Length>0) furnace.Text(228,-64,transfer,40,Warn,true,300);
-            furnace.Present();
-        }
-
         // One panel stands in every home, so one face serves the nearest.
         internal void Draw()
         {
             HeatWarnings();
             Heaters();
             var aimed=game.AimedPanel;
-            DrawFurnace();
             HomeField.View near=null;
             HomeFitting plate=default;
             int count=0;
@@ -818,7 +784,7 @@ namespace Heliopause
                         view.Site.DrayBerth(thing)?Creative?"E   Order a Dray    F   Plan a Turnstone (construction unavailable)":$"E   Order a Dray    F   Plan a Turnstone for {CourierManifest.TurnstoneBars} hard alloy bars (construction unavailable)":HomeLedger.Explain(HomeRefusal.ShipBerth),
                     HomeKind.Locker=>"E   Open locker",
                     // With something in his hands nobody opens it, and then it must not say so.
-                    HomeKind.Furnace=>Full || Home.Carried!=null?"Hands full":"E   Open the furnace",
+                    HomeKind.Furnace=>HandsFull?"Hands full":HomeField.Fire(view.Site,fitting,brief:true)+"\nE   Open the furnace",
                     HomeKind.Printer=>Goods.PromptAt(view,fitting),
                     HomeKind.Panel=>"",
                     HomeKind.PowerPost=>PostPrompt(view,thing,hit),
@@ -849,8 +815,7 @@ namespace Heliopause
             homeKey=key;
             homeFitting=fitting;
             focus=Use.Home;
-            if(AtFurnace(out _,out _)) prompt="";
-            else if(TipBox(out var box)) prompt+=$"     F   Tip in {box.Filled*Stuff.LumpKg:0} kg from the box";
+            if(!Build.Active && TipBox(out var box)) prompt+=$"     F   Tip in {box.Filled*Stuff.LumpKg:0} kg from the box";
             Prompt=prompt;
             return true;
         }
@@ -861,14 +826,8 @@ namespace Heliopause
             fitting=default;
             if(focus!=Use.Home || promptMachine!=HomeKind.Furnace || Pack.Open || view==null || !view.Root ||
                 !view.Site.Fittings.TryGetValue(homeFitting,out fitting) || fitting.Kind!=HomeKind.Furnace) return false;
-            // From beside or behind the machine the pilot still needs the action by hand.
-            var eye=Quaternion.Inverse(fitting.Rotation)*(view.Root.InverseTransformPoint(eyes.transform.position)-fitting.Position);
-            return eye.z-HomeBoard.FurnaceGlass.z>Abs(eye.x)*.55f;
+            return true;
         }
-
-        internal (string action,string transfer) FurnaceActions() =>
-            (Full || Home.Carried!=null?"Hands full":"E   Open",
-             !Build.Active && TipBox(out var box)?$"F   Tip in {box.Filled*Stuff.LumpKg:0} kg":"");
 
         string SandPrompt(HomeField.View view,HomeFitting fitting,FloraStarterTray bed)
         {

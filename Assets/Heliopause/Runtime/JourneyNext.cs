@@ -58,8 +58,8 @@ namespace Heliopause
         const float Meagre=3; // kW
         float hungry;
         View starved;
-        bool PowerTipOnDoor() =>
-            game.AtFurnace(out var view,out var door) && view==starved && Furnaces.Of(view.Site,door.Id).State.Starved;
+        bool PowerTipInPrompt() =>
+            !game.HandsFull && game.AtFurnace(out var view,out var door) && view==starved && Furnaces.Of(view.Site,door.Id).State.Starved;
         GameObject beacon;
         Light shine;
         Material ember;
@@ -90,7 +90,7 @@ namespace Heliopause
                 bool post=site.Find(HomeKind.PowerPost,out var at);
                 bool far=post && !Port(site,game.FreightPeer,out _);
                 game.Suggest("Almost no power. Your ship can feed the furnace"+(!post?" through a power post.":far?$" from within {HomeCable.Length:0} m.":"."),
-                    ()=>!PowerTipOnDoor() && starved==v && hungry>2 && !site.Cable.Plugged && site.Power.Now.Heat<Meagre &&
+                    ()=>!PowerTipInPrompt() && starved==v && hungry>2 && !site.Cable.Plugged && site.Power.Now.Heat<Meagre &&
                         post==site.Has(HomeKind.PowerPost) && (!post || far==!Port(site,game.FreightPeer,out _)),
                     ()=>v.WarnedFurnace=true,3);
             }
@@ -177,11 +177,20 @@ namespace Heliopause
     // that moment, once, and only while nothing else is being said.
     public sealed partial class Expedition
     {
-        enum Clue { Crate, Graphite, Printer, Stock, Full, Buried, Pit, Dig, Build }
+        enum Clue { Crate, Graphite, Printer, Stock, Full, Buried, Pit, Dig, Build, Almanac }
         internal int clues;
         float pondered, sunk;
 
         static int Bit(Clue clue) => 1<<(int)clue;
+
+        internal bool ScanAdvice()
+        {
+            const string line="Press F1 to open the Almanac entry for what you’re looking at.";
+            var scan=Pack.Scanner;
+            if((clues & Bit(Clue.Almanac))==0 && Settings.hints && scan.Name is string name && Book?.Scan(scan)!=null)
+                Suggest(line,()=>scan.Aiming && scan.Name==name,()=>clues|=Bit(Clue.Almanac),1);
+            return advice?.Text==line;
+        }
 
         bool InPit()
         {

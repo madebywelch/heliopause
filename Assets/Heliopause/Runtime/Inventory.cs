@@ -742,13 +742,6 @@ namespace Heliopause
         static void Plate(Rect r,Color color,float radius=5,float border=0) =>
             GUI.DrawTexture(r,Texture2D.whiteTexture,ScaleMode.StretchToFill,true,0,color,border,radius);
 
-        // On machine glass the primary action is operated by the printed binding.
-        internal static void KitButton(Panel panel,float x,float y,float width,float height,string label)
-        {
-            panel.Bar(x-width/2,y,width,height,Brass);
-            panel.Text(x,y-height*.21f,label,height*.59f,Graphite,true,width-24);
-        }
-
         // Glass controls use the same colours as the pack. Rectangles are in
         // millimetres from the centre of the mount, positive y upwards.
         static void KitPlate(Panel glass,Rect r,Color fill,Color edge)
@@ -1099,7 +1092,7 @@ namespace Heliopause
                 Wrap(info.Purpose,16,Ivory);
                 Wrap(Items.Detail(card.item),15,water);
             }
-            float height=cardHeight+72;
+            float height=cardHeight+46;
             float bottom=game.Pack.Beside==null?h:(h-Inventory.Height)*.5f+649;
             float y=Mathf.Clamp(pointerY-25,gap,bottom-height-gap);
             var box=new Rect(x,y,width,height);
@@ -1109,8 +1102,6 @@ namespace Heliopause
             Fill(x+16,top+6,inner,1,Lip);
             string weight=StackWeight(card.kg);
             Text(x+16,top+10,$"× {card.count}     /     {weight}"+(card.note==null?"":"     /     "+card.note),16,SteelText,inner);
-
-            Text(x+16,top+36,"F1  More about this",16,Brass,inner);
 
             void Wrap(string words,int size,Color color)
             {
@@ -1308,12 +1299,7 @@ namespace Heliopause
             bool stored=kit.Selected>=Inventory.BeltSize;
             var stack=kit.At(kit.Selected);
             float kg=kit.Crated(kit.Selected,out var shelf,out int index)?shelf.Weight(index,kit.Crates(kit.Selected)):stack.Kg;
-            if(InlineCard(kit))
-            {
-                Text(24,467,about.Name,20,Ivory,250);
-                Text(274,470,"F1  Almanac",15,Brass,176,true);
-            }
-            else Text(24,467,about.Name,20,Ivory,405);
+            Text(24,467,about.Name,20,Ivory,405);
             Text(451,470,StackWeight(kg),16,Brass,136,true);
             bool thread=item is Inventory.Tool.Thread or Inventory.Tool.CoatedThread;
             string detail=thread?$"Straps left   {Stuff.ThreadLife(item)-stack.Charge} / {Stuff.ThreadLife(item)}":

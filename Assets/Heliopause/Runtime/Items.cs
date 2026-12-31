@@ -161,7 +161,13 @@ namespace Heliopause
     {
         internal const int Pack=32, Ship=24, Locker=24;
         internal readonly ItemStack[] Slots;
-        internal int Revision;
+        int revision;
+        internal Action Changed;
+        internal int Revision
+        {
+            get => revision;
+            set { revision=value; Changed?.Invoke(); }
+        }
         // The first places of a closet are hangers.
         internal readonly int Hangers;
         internal bool Bin;

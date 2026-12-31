@@ -1,3 +1,10 @@
+0404
+- Furnace and printer status now appears by your hand
+- Maps show a darker night side and drop the zoom multiplier
+- The Almanac hint appears once per journey on your first named scan
+- Quests remember your finds and your crew's workshop progress
+- Map spots count down to sunset by day and sunrise at night
+
 0403
 - On foot, Circle or Escape closes the map in one press
 - The Builder ring shows every part's picture and full cost at once

@@ -196,6 +196,7 @@ namespace Heliopause
                     if(job.Carrier==LocalPeer && !Visiting) job.Carrier=0;
                     else job.Recall();
                 }
+            game.CaptureQuests(own);
             own.Version=JourneyRecord.CrewShares;
             own.Stay=new StayRecord { Present=true, Aboard=Visiting ? Me.Aboard : -1,
                 Account=true, Receipts=game.Manifest.CrewReceipts };
@@ -413,6 +414,7 @@ namespace Heliopause
             Stores.Clear();
             if(state.Stores?.Length>0) Stores.Load(state.Stores);
             if(Crew?.Get<CrewGear>()?.Kept is { Pack:not null } newer) Pack.RestoreGear(newer);
+            BeginQuests(state);
             Crew?.Get<CrewHomes>()?.Bring(Pack.Store.Holds(Inventory.Tool.Kit),HomeLedger.Unpack(Stores));
             suitSeconds=System.Math.Max(state.Suit,LeastWaking);
             damage.Restore(state);

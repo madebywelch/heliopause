@@ -56,6 +56,15 @@ export default {
       },
     },
     {
+      // 0388 Runtime/FaunaPlacement.cs (AnimalSite, TownSite, RemoveTown), CreativePlacement.cs (Aim).
+      heading: "Place a Stonepip colony on Vesper",
+      body: "Choose Stonepip colony and aim at dry, undisturbed ground. If two colonies are already nearby, try another area. When you see “Back away 46 m”, click to place the burrows. In daylight, stand at least 46 m from every hole and watch for noses. Press Z to undo the whole colony before placing anything else.",
+      picture: {
+        src: "/stonepip-hole.webp",
+        alt: "A Stonepip peeks over the rim of a burrow in the snow.",
+      },
+    },
+    {
       // Runtime/FaunaPlacement.cs (AnimalSite, RemoveRoost), CreativePlacement.cs (Aim).
       heading: "Place a Galekite colony on Vesper",
       body: "Aim high on a steep, open cliff. When the message says Galekites roam by day, click to place the colony. Look for the birds back on their ledges at night. Press Z to undo the entire colony if it was your last placement.",

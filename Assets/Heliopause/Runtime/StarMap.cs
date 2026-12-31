@@ -952,7 +952,7 @@ namespace Heliopause
             string scale=FocusedWorld>=0?(plot.Zoom>40?$"{Range(plot.GroundWidth)} across":"15° grid"):
                 plot.Family>=0?"True to scale":"Worlds enlarged";
             if(plot.Ahead>60) DrawAhead();
-            Text(new Rect(998,740,240,40),$"{plot.Zoom:0.0}×    /    {scale}",15,muted,TextAnchor.MiddleRight);
+            Text(new Rect(998,740,240,40),scale,15,muted,TextAnchor.MiddleRight);
         }
 
         void DrawAhead()

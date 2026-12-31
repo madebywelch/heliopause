@@ -12,7 +12,7 @@ namespace Heliopause
 {
     public static partial class LookViews
     {
-        // The ship's printer as a player uses it: E opens it, the glass counts down, Square takes the lamp.
+        // The ship's printer as a player uses it: E opens it, the prompt counts down, Square takes the lamp.
         [LookView("printer-door")]
         static IEnumerator PrinterDoor(Vector3 spot,Vector3 light)
         {
@@ -35,7 +35,7 @@ namespace Heliopause
             var middle=glass.position+glass.rotation*new Vector3(.09f,.46f,.41f);
             Look(middle);
             yield return Frames(15);
-            Require(game.AtPrinter() && game.Prompt.Length==0,"the visor is quiet before the glass");
+            Require(game.AtPrinter() && game.Prompt.Contains("E   Open the printer"),"the prompt offers Open");
             yield return Tap(Key.E);
             yield return Frames(3);
             Require(pack.Open && pack.Printer==game.Goods,"E opens the printer");

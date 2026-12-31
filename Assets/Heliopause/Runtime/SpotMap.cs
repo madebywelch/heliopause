@@ -109,8 +109,9 @@ namespace Heliopause
             Fill(new Rect(930,304,314,1),rule);
             var day=WorldClimate.DayAt(spotWorld,spot.Latitude,spot.Longitude,0,BinarySystem.Time);
             Line(314,day.Sunlit?"Day":"Night",18,aqua,true);
-            long minutes=(long)Math.Ceiling(day.Sunrise/60);
-            Text(new Rect(1000,314,244,29),$"Sunrise in {minutes/60} h {minutes%60} min",15,paper,TextAnchor.MiddleRight);
+            var (next,seconds)=day.Sunlit?("Sunset",day.Sunset):("Sunrise",day.Sunrise);
+            long minutes=(long)Math.Ceiling(seconds/60);
+            Text(new Rect(1000,314,244,29),$"{next} in {minutes/60} h {minutes%60} min",15,paper,TextAnchor.MiddleRight);
             bool helm=AtHelm(game),target=SpotTarget(game);
             bool busy=game.Route.Active || game.Route.Assisting;
             bool local=spotWorld==OceanWorld.World && !game.Route.InTransitSpace;

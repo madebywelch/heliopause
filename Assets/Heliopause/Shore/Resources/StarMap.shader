@@ -90,25 +90,29 @@ Shader "Heliopause/System Chart"
             }
 
             // Fifteen degree graticule with analytic pixel width.
-            float3 Graticule(float3 color,float3 n,float facing,float footprint)
+            float3 Graticule(float3 color,float3 n,float facing,float footprint,float daylight)
             {
                 float2 angular=float2(asin(clamp(n.x,-1,1)),atan2(n.z,n.y+1e-8));
                 float2 fraction=abs(frac(angular*(12/PI)+.5)-.5);
                 float2 pitch=float2(1,length(n.yz))*(PI/12)*Radius*facing/footprint;
                 float2 d=fraction*pitch;
                 float ink=(1-smoothstep(.13,1,min(d.x,d.y)))*smoothstep(5,22,pitch.y);
-                return lerp(color,float3(.48,.80,.86),.17*ink);
+                return lerp(color,float3(.48,.80,.86),lerp(.055,.17,daylight)*ink);
             }
 
             float3 Surface(float3 n,float3 view,float facing,float id,float footprint)
             {
                 float closeUp=id==_Approach.x?_Approach.y:0;
                 Radius=_WorldShape[(int)id].x;
+                float3 sun=SolarDirection(id);
+                float day=dot(n,sun);
+                float daylight=smoothstep(-.10,.10,day);
                 [branch] if(_WorldShape[(int)id].y<.5)
                 {
-                    float3 bare=AirlessGlobe(n,-view,id,footprint,SolarDirection(id),Insolation(n,id));
+                    float3 bare=AirlessGlobe(n,-view,id,footprint,sun,Insolation(n,id));
                     bare=pow(saturate(1.6*bare+lerp(.008,.030,closeUp)),.67);
-                    return lerp(bare,Graticule(bare,n,facing,footprint),closeUp);
+                    bare*=lerp(.22,1,daylight);
+                    return lerp(bare,Graticule(bare,n,facing,footprint,daylight),closeUp);
                 }
                 float3 p=(n-float3(0,1,0))*Radius;
                 float3 q=Domain(p,id);
@@ -130,8 +134,6 @@ Shader "Heliopause/System Chart"
 
                 // Under the contour sheet use the land colours even at night.
                 if(_GroundMap>.5) return pow(saturate(albedo*1.13),.55);
-                float3 sun=SolarDirection(id);
-                float day=dot(n,sun);
                 float power=Insolation(n,id);
                 float dust=Aerosol(id);
                 float3 incident=SolarTint(day,dust)*power;
@@ -139,15 +141,19 @@ Shader "Heliopause/System Chart"
                 float3 lit=albedo*.016+(albedo*1.08+glint)*max(0,day)*incident;
                 // Close up the chart is read for the ground, not the sky over it.
                 float4 cloud=FarClouds(n,p,view,id,footprint,footprint);
-                lit=lerp(lit,lit*cloud.a+cloud.rgb,.67*lerp(1,smoothstep(250,2600,footprint),closeUp));
+                float cover=.67*lerp(1,smoothstep(250,2600,footprint),closeUp);
+                lit=lerp(lit,lit*cloud.a+cloud.rgb,cover);
 
                 float3 air=lerp(float3(.11,.43,1),float3(.95,.27,.07),dust);
                 float slant=pow(saturate(1-facing),2.8);
                 float3 rim=lerp(air,float3(.89,.94,1),slant*.62);
-                // Preserve the terminator but retain chart relief on the night side.
-                lit+=albedo*lerp(.05,.07,closeUp)*(1-smoothstep(-.22,.15,day));
-                float3 color=pow(saturate(lit),.67)+rim*slant*(.075+power*smoothstep(-.21,.42,day)*.67);
-                return lerp(color,Graticule(color,n,facing,footprint),closeUp);
+                // At night draw the coast and cloud density in dim chart ink.
+                // Cloud radiance includes scattered light even below the horizon.
+                float3 night=float3(.002,.006,.013)+coast*float3(.006,.009,.010)+albedo*.025;
+                night=lerp(night,float3(.048,.058,.075),cover*(1-cloud.a));
+                float3 color=lerp(night,pow(saturate(lit),.67),daylight);
+                color+=rim*slant*(.045+power*daylight*.67);
+                return lerp(color,Graticule(color,n,facing,footprint,daylight),closeUp);
             }
 
             float3 Photosphere(float3 n,float facing)

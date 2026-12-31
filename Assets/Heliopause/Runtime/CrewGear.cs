@@ -299,6 +299,7 @@ namespace Heliopause
             if(Pack.Open) Pack.Close(this);
             Wear(state.Outfit);
             Pack.RestoreGear(state);
+            QuietPackQuests();
             suitSeconds=state.Suit;
         }
     }

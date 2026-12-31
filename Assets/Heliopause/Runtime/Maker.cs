@@ -162,7 +162,7 @@ namespace Heliopause
         }
 
         // Works with so much energy and gives back what it did not need.
-        internal double Run(ItemStore store,double kWh,bool thin,bool live)
+        internal double Run(ItemStore store,double kWh,bool thin,bool live,HomeLedger ledger=null)
         {
             Full=false;
             State.Starved=false;
@@ -172,6 +172,7 @@ namespace Heliopause
                 if(State.Done<1)
                 {
                     double all=Row(State).KWh, part=Math.Min((1-State.Done)*all,Math.Max(0,kWh));
+                    if(part>0 && ledger!=null) ledger.Workshop|=1<<(int)Quest.Power;
                     kWh-=part;
                     State.Done=(float)Math.Min(1,State.Done+part/all);
                     if(State.Done<1-1e-6f) { State.Running=true; State.Starved=thin; return 0; }
@@ -181,7 +182,9 @@ namespace Heliopause
                 int bars=Ready;
                 ref float melt=ref bath[(int)Row(State).Makes];
                 melt+=Row(State).Output(grade)-bars;
-                for(int i=0;i<bars;i++) store.Add(Stuff.Item(Row(State).Makes),Half);
+                for(int i=0;i<bars;i++)
+                    if(store.Add(Stuff.Item(Row(State).Makes),Half) && ledger!=null && Row(State).Makes==Substance.Steel)
+                        ledger.Workshop|=1<<(int)Quest.Steel;
                 seen=store.Revision;
                 State.Recipe=0;
                 State.Done=0;
@@ -237,6 +240,17 @@ namespace Heliopause
                 return true;
             }
             return false;
+        }
+
+        // A validated bath remainder proves a finished melt. Both steel
+        // recipes yield at least one whole bar even at the lowest grade.
+        internal int PastMelts
+        {
+            get
+            {
+                if(bath[(int)Substance.Steel]>0) return 1<<(int)Quest.Power | 1<<(int)Quest.Steel;
+                return State.Done>0 || Array.Exists(bath,x=>x>0)?1<<(int)Quest.Power:0;
+            }
         }
 
         internal MakerRecord Capture() => new() { Ore=State.Recipe==0?0:Row(State).SaveKey, Done=State.Done, Grade=grade, Bath=(float[])bath.Clone(), Left=(float[])left.Clone() };
@@ -391,7 +405,7 @@ namespace Heliopause
                 if(f.Kind!=HomeKind.Furnace || !site.Lockers.TryGetValue(f.Id,out var store)) continue;
                 var furnace=Of(site,f.Id);
                 bool works=furnace.Busy(store,live);
-                double rest=furnace.Run(store,works?kWh/busy:0,each<Furnace.Least,live);
+                double rest=furnace.Run(store,works?kWh/busy:0,each<Furnace.Least,live,site.QuestLedger);
                 furnace.State.Heat=works && furnace.State.Running?Math.Clamp(each/Furnace.KW,0,1):0;
                 if(works) { kWh-=kWh/busy-rest; busy--; }
                 furnace.Deliver(site,store,seconds);
