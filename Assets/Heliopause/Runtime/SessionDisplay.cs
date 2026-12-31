@@ -70,12 +70,31 @@ namespace Heliopause
 
         bool SessionItem(float x,float y,string title,bool primary=false,string detail=null)
         {
-            var r=new Rect(x,y,MenuWidth,44);
+            float height=string.IsNullOrEmpty(detail)?56:78;
+            var r=new Rect(x,y,MenuWidth,height);
             var hands=game.Hands;
+            hands.Offer(r,titleReturn==null?primary:titleReturn==title,title);
             bool on=hands.On(r);
-            string label=on && hands.Directional ? (hands.OnPad?Hands.Sign(Btn.Cross).ToString():"Enter")+"    "+title : title;
-            bool click=KitButton(r,label,primary,first:titleReturn==null?primary:titleReturn==title,name:title);
-            if(detail!=null) TitleDetail(x+10,y+44,detail,muted,MenuWidth-20);
+            bool marked=on || primary && !hands.Directional;
+            var tint=on?frost:primary?amber:muted;
+            if(on) Fill(x,y,r.width,height,CabinLight.Focus);
+            if(marked) Fill(x,y+13,3,height-26,amber);
+            Text(x+18,y+9,title,22,tint,r.width-52);
+            if(!string.IsNullOrEmpty(detail)) TitleDetail(x+18,y+39,detail,muted,r.width-37);
+            if(on && hands.Directional)
+                Text(r.xMax-115,y+12,hands.OnPad?Hands.Sign(Btn.Cross).ToString():"Enter",17,tint,60,true);
+            if(marked)
+            {
+                float right=r.xMax-21;
+                Fill(right-20,y+27,20,1.6f,tint);
+                var saved=GUI.matrix;
+                GUI.matrix*=Matrix4x4.TRS(new Vector3(right,y+27.8f),Quaternion.Euler(0,0,45),Vector3.one);
+                Fill(-9,-.8f,10,1.6f,tint);
+                Fill(-.8f,-1,1.6f,10,tint);
+                GUI.matrix=saved;
+            }
+            Fill(x,r.yMax-1,r.width,1,CabinLight.Alpha(muted,.30f));
+            bool click=hands.Push(r);
             if(click || on && hands.Directional && Event.current.type==EventType.Repaint) titleReturn=title;
             return click;
         }
@@ -182,20 +201,15 @@ namespace Heliopause
 
             float first=saved?top-78:top;
             string problem=string.IsNullOrEmpty(game.JourneyError) && !saved ? Journey.Summary : game.JourneyError;
-            if(string.IsNullOrEmpty(problem))
-                TitleDetail(x,first-37,"New flights get new land. Saves keep theirs.",muted,MenuWidth);
-            else TitleDetail(x,first-37,problem,CabinLight.Flare,MenuWidth);
+            TitleDetail(x,first-37,problem,CabinLight.Flare,MenuWidth);
 
             if(saved && SessionItem(x,first,"Continue",true,Journey.Summary)) { game.RequestContinue(); return; }
-            if(SessionItem(x,top,"New journey",!saved,"Begin with little and make the rest")) { RequestNew(true); return; }
-            if(SessionItem(x,top+78,"Creative",false,"Build and make anything for free")) { RequestNew(false); return; }
-            if(SessionItem(x,top+156,"Multiplayer")) { game.OpenCrew(); return; }
-            // Leave a little space between starting a flight and managing the game.
-            float manage=top+226;
-            Fill(x,manage-13,MenuWidth,1,CabinLight.Alpha(muted,.30f));
-            if(SessionItem(x,manage,"Settings")) { OpenTitleSettings(); return; }
-            if(SessionItem(x,manage+56,"F1   Almanac")) { game.OpenBook(); return; }
-            if(SessionItem(x,manage+112,"Quit")) { Quit(); return; }
+            if(SessionItem(x,top,"New journey",!saved)) { RequestNew(true); return; }
+            if(SessionItem(x,top+56,"Creative")) { RequestNew(false); return; }
+            if(SessionItem(x,top+112,"Multiplayer")) { game.OpenCrew(); return; }
+            if(SessionItem(x,top+168,"Settings")) { OpenTitleSettings(); return; }
+            if(SessionItem(x,top+224,"Almanac")) { game.OpenBook(); return; }
+            if(SessionItem(x,top+280,"Quit")) { Quit(); return; }
         }
 
         void Quit()

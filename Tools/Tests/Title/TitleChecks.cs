@@ -41,13 +41,7 @@ namespace Heliopause
                     throw new InvalidOperationException($"Cannot point at {spot.Name} at {spot.Box}");
                 if(!reached.Contains(i))
                     throw new InvalidOperationException("Cannot navigate to "+spot.Name);
-                yield return spot.Name switch
-                {
-                    "Controls & settings"=>"Settings",
-                    "F1   Almanac"=>"Almanac",
-                    null=>throw new InvalidOperationException("Unnamed title button at "+spot.Box),
-                    _=>spot.Name
-                };
+                yield return spot.Name ?? throw new InvalidOperationException("Unnamed title button at "+spot.Box);
             }
         }
     }

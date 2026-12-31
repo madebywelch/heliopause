@@ -1,3 +1,4 @@
+// Runtime/JourneyStart.cs and OreDisplay.cs (OpenOreScanner), HelmLook.cs.
 import { omitted } from "../../lib/game";
 import { wells } from "../../lib/ground";
 import { round } from "../../lib/source";
@@ -8,7 +9,7 @@ export default {
   name: "Oil and brine",
   keywords: ["fluids", "petroleum", "oil canister", "salt water", "pillow tank", "suction limit"],
   since: "0119",
-  changed: "0310",
+  changed: "0392",
   related: ["turnstone", "wells", "tripod-drill", "sealing-foam", "ores", "vesper", "ochre"],
   summary: "Light oil lies in Vesper’s basins and lithium brine beneath Ochre’s low salt flats.",
   action:
@@ -83,7 +84,7 @@ export default {
     {
       // Runtime/OreSweep.cs (Echo.Warning) and OreDisplay.cs.
       heading: "Find a bed",
-      body: "Send a pulse in Ore mode at the helm. Rings on the left screen mark liquids. NEEDS TURNSTONE means your ship can spot the bed but cannot drill it. TOO DEEP means even Turnstone’s pipe falls short. In the Turnstone, the WELL screen also names the nearest bed within 3 km while you fly below 3,000 m.",
+      body: "At the helm, press Tab to send a pulse. Use Ore mode, the starting setting for a new journey. Rings on the left screen mark liquids. NEEDS TURNSTONE means your ship can spot the bed but cannot drill it. TOO DEEP means even Turnstone’s pipe falls short. In the Turnstone, the WELL screen also names the nearest bed within 3 km while you fly below 3,000 m.",
       picture: {
         src: "/well-reservoir.webp",
         alt: "Swift hovers over a glowing blue circle that marks a bed of light oil.",

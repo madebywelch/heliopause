@@ -19,10 +19,10 @@ export default {
   ],
   since: "0080",
   changed: "0389",
-  related: ["soil-hose", "ores", "swift", "room", "ochre"],
+  related: ["swift", "kestrel", "dray", "heron", "turnstone", "soil-hose", "ores", "room", "ochre"],
   summary: "Sealing foam stops air leaks in ships, homes and shelters.",
   action:
-    "Aboard ship, hold O to find the leak. Aim at the hole and hold the left button to spray sealing foam.",
+    "Take the foam gun from its holder in your ship. Hold O to find the leak, then aim at the hole and hold the left button to spray.",
   facts: sealing
     ? [
         ["One can", String(sealing.spray), "seconds of spray"],
@@ -38,12 +38,13 @@ export default {
   },
   sections: [
     {
-      // Runtime/ShipType.cs (Foam, Printer), FoamFiller.cs (FreeBelt, UseHolder, Tick), FoamYard.cs.
-      heading: "Take the ship’s foam gun",
-      body: "Every ship starts with a full gun beside the foam socket. On Swift, look above the crates on the porch wall facing the helm. Free a Quick access slot, aim at the gun and press E. After patching the leak, hold the gun, point at the empty holder and press E at “Hang foam gun”. It refills from the ship’s reserve while it hangs there. Check the blue tube beside it for foam.",
+      // Runtime/FoamFiller.cs (Aim, UseHolder, Exchange, Tick), CrewFoam.cs, FoamYard.cs (Restore).
+      heading: "Take the gun and hang it back",
+      keywords: ["foam holder", "foam socket", "empty holder", "where is the foam gun"],
+      body: "Every ship starts with a full foam gun beside its foam socket, even in Creative and older journeys. On Swift, look above the crates on the porch wall facing the helm. Tap E or Square at the gun to take it. You need free hands and a free Quick access slot. Then it’s yours to carry, store or use on another ship. Aim the gun at the empty holder and tap E or Square at “Hang foam gun”. It refills from the ship’s supply. The blue tube shows how much is left.",
       picture: {
-        src: "/0384-holder.webp",
-        alt: "A white foam gun hangs to the left of the round socket and its blue supply tube.",
+        src: "/0384-gun-holder.webp",
+        alt: "Two views of Swift’s wall. On the left the foam gun hangs in its holder. On the right the holder is empty.",
       },
     },
     {
@@ -67,8 +68,8 @@ export default {
     },
     {
       // Runtime/Hands.cs and HandsTools.cs (DrawChoice, BeltTool).
-      heading: "Print a spare can",
-      body: "Print a full can from 1 steel and 2 carbon. Put it in Quick access. Hold Backquote and press E to draw it, or hold D-pad down and press Square. When it runs dry, equip it and hold E at a foam socket at home or aboard ship.",
+      heading: "Fill the gun and keep it",
+      body: "With the gun in hand, aim at the lit ring of a foam socket aboard ship or at home. Hold E or Square until it’s full, then let go. For a spare, print a full can from 1 steel and 2 carbon and put it in Quick access. To draw it, hold Backquote and press E, or hold D-pad down and press Square.",
       picture: {
         src: "/foam-spray.webp",
         alt: "A can sprays a red jet of foam at a cabin door with lumps in red, blue and green.",

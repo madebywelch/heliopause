@@ -3,6 +3,7 @@ using System.Linq;
 using UnityEditor;
 using UnityEditor.Build;
 using UnityEditor.Build.Reporting;
+using UnityEditor.SceneManagement;
 using UnityEngine;
 using UnityEngine.Rendering;
 
@@ -25,10 +26,15 @@ namespace Heliopause
             PlayerSettings.SetScriptingBackend(NamedBuildTarget.Standalone,ScriptingImplementation.Mono2x);
             // Two copies would write one save.
             PlayerSettings.forceSingleInstance=true;
+            // No flight assets or ship construction before the first title frame.
+            const string opening="Assets/Scenes/Opening.unity";
+            var scene=EditorSceneManager.NewScene(NewSceneSetup.EmptyScene,NewSceneMode.Single);
+            new GameObject("Opening listener").AddComponent<AudioListener>();
+            if(!EditorSceneManager.SaveScene(scene,opening)) throw new InvalidOperationException("Cannot save opening scene");
             var report=BuildPipeline.BuildPlayer(new BuildPlayerOptions {
                 extraScriptingDefines=Environment.GetEnvironmentVariable("WINDOWS_STEAM")=="1"
                     ? new[]{"HELIOPAUSE_STEAM"} : Array.Empty<string>(),
-                scenes=new[]{"Assets/Scenes/Heliopause.unity"}, locationPathName=path,
+                scenes=new[]{opening,"Assets/Scenes/Heliopause.unity"}, locationPathName=path,
                 target=BuildTarget.StandaloneWindows64, options=
                     // A release player traces nothing.
                     Environment.GetEnvironmentVariable("WINDOWS_RECORD")=="1" ? BuildOptions.Development : BuildOptions.None

@@ -3,8 +3,8 @@
 export default {
   name: "Dewneck",
   since: "0198",
-  changed: "0198",
-  related: ["ochre"],
+  changed: "0391",
+  related: ["creative", "ochre"],
   keywords: ["worm", "snake", "red sand", "dawnflush"],
   summary: "The Dewneck is a burrowing animal that grazes the red rims of salt pans on Ochre.",
   action:
@@ -35,6 +35,16 @@ export default {
       picture: {
         src: "/dewneck-garden-wave.webp",
         alt: "The nearest Dewneck has vanished and one on the right is sinking. Necks farther across the red patch still stand.",
+      },
+    },
+    {
+      // Runtime/FaunaPlacement.cs (FeedingGround, AimedFeedingSite), FloraDawnflush.cs (Survey).
+      heading: "Place a Dewneck colony in Creative",
+      keywords: ["Aim at unoccupied Dawnflush on a salt pan rim", "Colony already placed here"],
+      body: "Press F4, open Animals and choose Dewneck colony. Select Aim to place and point at a gap in the red Dawnflush between burrows. Click when the prompt gives a viewing distance. Back away 12 to 16 m and watch for necks rising as the morning warms to 5 °C. Aim at an added Dewneck and press X to remove the whole colony.",
+      picture: {
+        src: "/0391-dawnflush.webp",
+        alt: "Curved Dewneck heads rise from a patch of red Dawnflush with open ground between them.",
       },
     },
   ],

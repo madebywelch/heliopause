@@ -46,7 +46,7 @@ export default {
     ...suits.map((s) => s.name),
   ],
   since: "0008",
-  changed: "0388",
+  changed: "0402",
   related: [
     "swift",
     "soil-press",
@@ -65,7 +65,7 @@ export default {
   ],
   summary: "Your first flight starts in Swift on Vesper.",
   action:
-    "At the helm, press I or D-pad left to start the engines. Hold Space or the right trigger (R2 on PlayStation, RT on Xbox) to rise above the trees. Release to coast.",
+    "At the helm, press I or D-pad left to start the engines. Hold Space or the right trigger (R2 on PlayStation, RT on Xbox) to rise above the trees. Release to coast. Press X or H to brake and hold, or Circle on a controller.",
   facts: [
     ["Needs", "Windows 10 or 11", "(64-bit)"],
     // Runtime/FlightOptions.cs, KeyMap.cs and SettingsMenu.cs (ToggleScreen).
@@ -92,14 +92,15 @@ export default {
       heading: "Start and lift off",
       keywords: [
         "missing launch prompt",
-        "visor",
-        "dash",
         "engine off",
         "ignition",
         "take off",
         "controller",
+        "visor",
+        "Hints",
+        "dash",
       ],
-      body: "When Swift reads ENGINE OFF, press I or D-pad left. Watch for ENGINE RUNNING, then hold Space or the right trigger until you see LIFTING. With hints on, the keys appear low on your visor for your first three takeoffs. After that, check Settings. In 0380 (pictured), the visor skipped prompts already on the dash.",
+      body: "When Swift reads ENGINE OFF, press I or D-pad left. Watch for ENGINE RUNNING, then hold Space or the right trigger until you see LIFTING. With Hints on, “Start engines” and “Hold Space to lift off” appear low on your visor for your first three takeoffs. After that, check Settings. In 0380 (pictured), the visor skipped prompts already on the dash.",
       picture: {
         src: "/0380-launch.webp",
         alt: "In 0380, Swift’s flight screen showed I START ENGINE in gold below ENGINE OFF.",
@@ -175,13 +176,22 @@ export default {
       },
     },
     {
+      // Runtime/Inventory.cs (slot layout and Send stack).
+      heading: "Move a stack between pack and locker",
+      body: "Open a locker, ship storage or a furnace. Your pack stays on the left. The slots on the right match it in size. Click an item to send one across or Shift-click to send the whole stack. On a controller, select the stack and choose Send stack.",
+      picture: {
+        src: "/0392-locker.webp",
+        alt: "The pack and belt sit beside a locker holding nine steel bars and four panes of glass.",
+      },
+    },
+    {
       // Runtime/Inventory.cs (DrawCard), Items.cs (Detail), MakerDisplay.cs (CardAt).
       heading: "Read an item card",
       keywords: ["inventory", "weight", "stack", "ore grade", "gamepad"],
-      body: "Point at an item in your pack or a locker with the mouse, or select it with the D-pad. The card explains its use. Look above “More about this” for the stack count and total weight. Check ore here for its grade. At a printer, point at an ingredient to see how much one print takes.",
+      body: "Point at an item in your pack or a locker with the mouse, or select it with the D-pad. The card explains its use. The bottom line shows the stack count and total weight. Check ore here for its grade. At a printer, point at an ingredient to see how much one print takes.",
       picture: {
-        src: "/0374-steel.webp",
-        alt: "The locker card for steel shows 12 bars weighing 12 kg in total above the F1 prompt.",
+        src: "/steel-card.webp",
+        alt: "The locker card for steel shows 12 bars weighing 12 kg in total.",
       },
     },
     {
@@ -233,9 +243,9 @@ export default {
       },
     },
     {
-      // Runtime/Inventory.cs, Items.cs and HeldTools.cs.
+      // Runtime/Inventory.cs, Items.cs, HeldTools.cs and JourneyNext.cs (ScanAdvice).
       heading: "Identify a plant or animal",
-      body: "Choose Scan on the right of the multi-tool. Hold the right mouse button and keep the dot on a plant or animal to read its name. When “In Almanac” appears below the name, press F1 or hold the touchpad to open the entry. Aim at exposed ore to check its grade.",
+      body: "Choose Scan on the right of the multi-tool. Hold the right mouse button and keep the dot on a plant or animal to read its name. Aim at exposed ore to check its grade. With hints on, the first time your hand scanner names something with an Almanac entry, you’ll see the shortcut for opening it. This hint appears once per journey.",
       picture: {
         src: "/tool-scanner.webp",
         alt: "The hand detector’s wide screen reads LIFE SCAN above a green sweep.",
@@ -243,21 +253,23 @@ export default {
     },
     {
       // Runtime/SessionDisplay.cs, SettingsMenu.cs, Expedition.cs (OpenBook, UnderSight),
-      // Instruments.cs (Introduce), AlmanacBrowse.cs (Catalogue), Almanac.cs (Item, Scan, Follow, Input, Rank), Hands.cs.
+      // AlmanacBrowse.cs (Catalogue), Almanac.cs (Item, Scan, Follow, Input, Rank), Hands.cs.
       heading: "Open the Almanac",
-      keywords: ["main menu", "pause", "More about this", "building crate", "item cards"],
-      body: "Choose Almanac on the title screen or in the pause menu. Browse by subject, or type a name. Matching titles come first, then other names for the same thing, then mentions in the text. In your pack, point at a building crate. When “More about this” appears, press F1 or hold the touchpad to open Building stock. Press F1 again to return to your pack.",
-      picture: {
-        src: "/0374-crate.webp",
-        alt: "A building crate in slot 5 has a gold “F1 More about this” prompt below its weight.",
-      },
-    },
-    {
-      heading: "Look up what you see",
-      body: "Point at a ship, a folding shelter or a machine and press F1. With hints on, a brief Almanac prompt also appears when you first scan an animal with an entry. A live scan takes priority. Scan iron or copper to read about that ore. With nothing in sight, F1 opens your last matching scan.",
+      keywords: ["main menu", "pause", "building crate", "item cards", "look up what you see"],
+      body: "Point at a ship, shelter or machine and press F1 or hold the touchpad to open its entry. A live scan takes priority. With nothing in sight, the shortcut opens your last matching scan. In your pack, try it on a building crate to read Building stock. Use the shortcut again to return to your pack. To browse or search by name, choose Almanac on the title screen or in the pause menu. Matching titles come first, then other names for the same thing, then mentions in the text.",
       picture: {
         src: "/ores-field.webp",
         alt: "A ship stands on rust-stained ground over a copper field on Vesper.",
+      },
+    },
+    {
+      // Runtime/AlmanacArticle.cs (Choose, Destination), AlmanacLinks.cs, Almanac.cs (Input), StarMap.cs (CanShow).
+      heading: "Compare planets and Rime and open the map",
+      keywords: ["jump", "zoom", "enlarge", "Show on map"],
+      body: "In Solar system, choose “The three planets and Rime compared” under “On this page” to jump to the table. Read across a row to compare gravity or day length. Select a name to open its entry. Choose Enlarge on a photo and press Esc to return. During play, with your pack closed and the game running, choose “Show on map” from a planet, Rime or the Solar system.",
+      picture: {
+        src: "/0392-compare.webp",
+        alt: "The table lists Ochre, Vesper, Lumen and Rime across the top, with gravity and day length in rows below.",
       },
     },
     {
@@ -331,7 +343,7 @@ export default {
       // Runtime/WayIn.cs (BoardParked), HomeLedger.cs (Hose), Expedition.cs, CrewParked.cs, CrewSession.cs.
       heading: "Change ships at home with a crew",
       keywords: ["switch ships", "guest aboard", "rejoining crew"],
-      body: "Only the host can change ships. Park both ships within 60 m of the same home on dry ground. Stop the engines, unplug your ship from home and put down anything you’re carrying. Wait for guests to leave your ship. Walk up to the other ship’s door and press E when Board appears. Guests see “The host is changing ships. Rejoining crew.” and rejoin automatically in their own ships.",
+      body: "If the host leaves Kestrel beside Swift, nearby crewmates can see both ships. Only the host can change ships. Park both ships within 60 m of the same home on dry ground. Stop the engines, unplug your ship from home and put down anything you’re carrying. Wait for guests to leave your ship. Walk up to the other ship’s door and press E when Board appears. Guests see “The host is changing ships. Rejoining crew.” and rejoin automatically in their own ships.",
       picture: {
         src: "/swift.webp",
         alt: "Swift’s side door sits above two folding steps just behind the cockpit.",

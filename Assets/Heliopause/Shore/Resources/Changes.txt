@@ -1,3 +1,9 @@
+0407
+- The main menu is a simple list again, with larger names
+- The cabin suit card now shows 0 to 38 °C
+- On Windows, see your ship while the world loads
+- Windows now prepares Vulkan shaders before your first flight
+
 0406
 - Mine loose ore even when your earth canister is full
 - The Soil Hose digs where you aim. Press R for a graded path

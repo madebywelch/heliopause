@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using Unity.Scripting.LifecycleManagement;
 using UnityEngine;
 using UnityEngine.Rendering;
+using UnityEngine.SceneManagement;
 using UnityEngine.Rendering.RenderGraphModule;
 using UnityEngine.Rendering.Universal;
 
@@ -40,6 +41,35 @@ namespace Heliopause
         internal float Music { set => score.Gain=value; }
         internal float Volume {private get; set;}=1;
         internal bool Waiting {private get; set;}
+
+        // WindowsBuilder puts a small scene first. The same camera and plate
+        // stay up through the flight scene and the menu's normal wait for sound.
+        bool opening, lit;
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
+        static void OpenWindowsTitle()
+        {
+            if(Application.platform!=RuntimePlatform.WindowsPlayer || SceneManager.GetActiveScene().name!="Opening") return;
+            Debug.Log($"Windows opening scene at {Time.realtimeSinceStartupAsDouble:F3} s");
+            if(!Application.isBatchMode && Fleet.Active.Model!=null && Open(Fleet.Active) is TitleView title)
+                title.StartCoroutine(title.LoadFlight());
+            else SceneManager.LoadSceneAsync("Heliopause");
+        }
+
+        System.Collections.IEnumerator LoadFlight()
+        {
+            opening=lit=true;
+            Compose();
+            yield return new WaitForEndOfFrame();
+            Debug.Log($"Windows title frame submitted at {Time.realtimeSinceStartupAsDouble:F3} s");
+            yield return null;
+            // As on a change of ship, read the pack on workers and upload
+            // meshes a few at a time instead of doing it all in Awake.
+            while(!ShipPack.Ahead.Fetch(Ship,Time.realtimeSinceStartupAsDouble+.009)) yield return null;
+            Debug.Log($"Windows loading flight scene at {Time.realtimeSinceStartupAsDouble:F3} s");
+            yield return SceneManager.LoadSceneAsync("Heliopause");
+            opening=false;
+            Debug.Log($"Windows flight scene loaded at {Time.realtimeSinceStartupAsDouble:F3} s");
+        }
 
         // Null where nothing can be drawn, as in a server or a crew test.
         internal static TitleView Open(ShipType ship)
@@ -135,9 +165,13 @@ namespace Heliopause
 
         void Update()
         {
+            if(FlightSettings.Windows && Time.unscaledDeltaTime>=1)
+                Debug.Log($"Windows title frame {Time.unscaledDeltaTime:F3} s at {Time.realtimeSinceStartupAsDouble:F3} s, "+
+                    (opening ? "opening" : way?.Doing ?? "menu"));
             // A long frame must look like a short pause and never like a jump.
             float dt=Mathf.Min(Time.unscaledDeltaTime,Longest);
             clock+=dt;
+            if(opening) { Compose(); return; }
             // The first pictures build their pipelines. Begin once they are past.
             if(++drawn>3 && (!Waiting || drawn>120)) shown+=dt;
             Turn();
@@ -164,7 +198,7 @@ namespace Heliopause
             // It glides past the ship, so slowly that only the shadows seem to move.
             var move=new Vector3(.13f*Wave(clock,83),.03f*Wave(clock,61,.2f),.25f*Wave(clock,127,.1f));
             paint.SetVector(Move,new Vector4(move.x,move.y,move.z,1/TitlePlate.Berth));
-            paint.SetVector(Lens,new Vector4(tan*TitlePlate.Aspect,tan,1/TitlePlate.Nearest,Mathf.SmoothStep(0,1,shown/1.2f)));
+            paint.SetVector(Lens,new Vector4(tan*TitlePlate.Aspect,tan,1/TitlePlate.Nearest,lit ? 1 : Mathf.SmoothStep(0,1,shown/1.2f)));
             float fall=TitlePlate.Fall*Mathf.Deg2Rad;
             paint.SetVector(Ground,new Vector4(TitlePlate.Eye,Mathf.Sin(fall),Mathf.Cos(fall),TitlePlate.Berth));
             paint.SetVector(Wind,new Vector4(3.2f*clock,1.1f*(1+.25f*Wave(clock,23)),Mathf.SmoothStep(0,1,cross),0));

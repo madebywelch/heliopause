@@ -4,7 +4,7 @@ export default {
   name: "Creative",
   keywords: ["F4", "spawn", "place animals", "catalog", "free building", "unsafe habitat"],
   since: "0388",
-  changed: "0389",
+  changed: "0391",
   summary: "Creative is a flight where you can build for free and choose which animals to meet.",
   action:
     "Step outside on foot with your hands free. Press F4, choose Animals, pick a species and select Aim to place.",
@@ -14,6 +14,8 @@ export default {
     "thimbleback",
     "stitchcase",
     "galekite",
+    "leafturner",
+    "dewneck",
     "reedhart",
     "stonepip",
     "glassfin",
@@ -22,6 +24,8 @@ export default {
     "cellarer",
     "hearthkeeper",
     "thatchcurl",
+    "lowmane",
+    "tuftling",
     "mender",
     "hemling",
     "longhand",
@@ -35,6 +39,9 @@ export default {
     ["Place", "Click", "at the outline"],
     ["Undo", "Z", "last placement"],
     ["Remove", "X", "while aiming at a placement"],
+    // Runtime/FaunaPlacement.cs (FeedingGround, CheckFeedingSites).
+    ["Leafturner or Dewneck colonies", "1 per feeding site", "up to 9 nearby"],
+    ["Placed Leafturners and Dewnecks disappear", "beyond 60 m", "from the host"],
     ["Return", "Esc", "to the catalog"],
   ],
   sections: [
@@ -74,6 +81,25 @@ export default {
       },
     },
     {
+      // Runtime/FaunaPlacement.cs (FeedingGround, FeedingLimit, CheckFeedingSites).
+      heading: "Place a Leafturner colony on Vesper",
+      keywords: ["No spare wet leaves", "Aim at wet Tidewillow leaves in a cave"],
+      body: "Look below a hole in a cave roof for wet Tidewillow leaves. Aim at the fallen leaves and click when you see “Stand still and turn your light aside”. Keep the beam off the leaves and watch for pale crawlers.",
+      picture: {
+        src: "/0354-drift.webp",
+        alt: "Yellow Tidewillow leaves lie between slabs of rock on the cave floor.",
+      },
+    },
+    {
+      heading: "Place a Dewneck colony on Ochre",
+      keywords: ["Too many colonies nearby", "Colony already placed here", "unoccupied Dawnflush"],
+      body: "Aim at unused Dawnflush on a salt pan rim. Click when the prompt says to watch from 12 to 16 m away. Look for curved necks above the red ground on warm mornings.",
+      picture: {
+        src: "/0391-dawnflush.webp",
+        alt: "Curved Dewneck heads rise from a patch of red Dawnflush with open ground between them.",
+      },
+    },
+    {
       heading: "Give a Cellarer town room on Ochre",
       body: "Find deep, level sand where frost or fog settles at night. Choose undisturbed ground for the town and its Panewort bed. Stay more than 25 m from every hole for three quiet minutes to let the Cellarers come out.",
       picture: {
@@ -87,6 +113,15 @@ export default {
       picture: {
         src: "/lumen-hearth.webp",
         alt: "Worn trails meet at a steaming Hearthkeeper mound.",
+      },
+    },
+    {
+      // Runtime/FaunaPlacement.cs (AnimalName, PlacementHost, PlaceAnimal, TuftlingEyes).
+      heading: "Place a Lowmane with two Tuftlings on Lumen",
+      body: "Choose “Tuftling flock with Lowmane” or “Lowmane” and aim at firm ground. Either choice gives you one adult and two birds. Look for the lookout on the Lowmane’s back. To remove all three, aim at the Lowmane or either bird and press X.",
+      picture: {
+        src: "/0364-herd.webp",
+        alt: "A round grey Tuftling keeps watch on a Lowmane’s back in a wild herd on Lumen.",
       },
     },
     {

@@ -1,3 +1,4 @@
+// Runtime/JourneyStart.cs and OreDisplay.cs (OpenOreScanner), HelmLook.cs.
 import { shipFacts } from "../../lib/ships";
 import { terrainRadar } from "../../lib/start";
 // Runtime/ShipType.cs (dimensions, OreRange), JourneyStart.cs (load), ShipAir.cs (VanPlan).
@@ -9,7 +10,7 @@ export default {
   keywords: ["starter ship", "first ship", "beginner"],
   order: 5,
   since: "0116",
-  changed: "0382",
+  changed: "0392",
   related: [
     "vesper",
     "ochre",
@@ -42,7 +43,7 @@ export default {
   sections: [
     {
       heading: "Read the ground",
-      body: "The nose sensor spots exposed ore automatically. The ring on the right screen shows how far it can see, from 350 m when parked to 10 km as you climb. On the left screen at the helm, choose PULSE in Ore mode to mark ore and liquids within 1.5 km. If you see DESCEND TO SCAN, fly lower and send another pulse. Look for SCANNING.",
+      body: "The nose sensor spots exposed ore automatically. The ring on the right screen shows how far it can see, from 350 m when parked to 10 km as you climb. A new journey starts with Ore selected on the left screen at the helm. Choose PULSE to mark ore and liquids within 1.5 km. If you see DESCEND TO SCAN, fly lower and send another pulse. Look for SCANNING.",
       picture: {
         src: "/helm.webp",
         alt: "The pilot’s seat and instruments under Swift’s curved windscreen.",
@@ -58,6 +59,16 @@ export default {
       picture: {
         src: "/start-door.webp",
         alt: "Swift stands in the grass with the side door open and two steps folded down.",
+      },
+    },
+    {
+      // Runtime/FoamFiller.cs (Aim, UseHolder, Tick), ShipType.cs (Foam).
+      heading: "Grab the foam gun",
+      keywords: ["foam holder", "foam socket", "hull breach", "air leak"],
+      body: "On the porch, look above the crates on the wall facing the helm. Tap E or Square to take it and hang it back the same way. It refills in the holder while the ship’s supply lasts.",
+      picture: {
+        src: "/0384-gun-swift.webp",
+        alt: "The cream foam gun hangs on Swift’s tan porch wall beside a glass tube of blue foam.",
       },
     },
     {

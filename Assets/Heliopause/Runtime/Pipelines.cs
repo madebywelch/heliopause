@@ -52,7 +52,11 @@ namespace Heliopause
         // The same behind the way in, where a slower picture is worth an earlier flight.
         public static void Hurry()
         {
-            if(!Ready) Build(Time.realtimeSinceStartupAsDouble+.03,Rush);
+            // Keep the title drawing on four-thread Windows machines even
+            // during New Journey. A queue of 64 cold jobs can occupy every worker.
+            if(!Ready && Application.platform==RuntimePlatform.WindowsPlayer)
+                Build(Time.realtimeSinceStartupAsDouble+.006,Overlap);
+            else if(!Ready) Build(Time.realtimeSinceStartupAsDouble+.03,Rush);
             else if(arrived) Build(0,Overlap);
         }
 
@@ -64,6 +68,8 @@ namespace Heliopause
 
         static bool Load(string name)
         {
+            if(Application.platform==RuntimePlatform.WindowsPlayer && SystemInfo.graphicsDeviceType==GraphicsDeviceType.Vulkan)
+                name+="Vulkan";
             states=Resources.Load<GraphicsStateCollection>(name);
             if(states && states.graphicsDeviceType!=SystemInfo.graphicsDeviceType) states=null;
             total=states ? states.totalGraphicsStateCount : 0;

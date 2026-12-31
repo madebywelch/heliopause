@@ -113,7 +113,7 @@ namespace Heliopause
         // A player who looks at another window meanwhile finds the flight ready.
         readonly bool background=Application.runInBackground;
         // The session has begun behind the screen, and how long ago.
-        internal bool Aboard, Left;
+        internal bool Aboard, Left, MoveLanding;
         internal (HomeSite site,Vector3 feet)? Floor;
         internal float Settling, Resting;
         internal int Frames, Steady;
@@ -253,9 +253,14 @@ namespace Heliopause
             JourneyError=null;
             // Only another scene can hold another ship or a second session.
             bool scene=ship!=Fleet.Active || spent || TerrainFor(flight)!=ReliefMap.Revision;
+            bool move=false;
             if(flight==Departure.Settle)
             {
-                if(!scene && (atPort || siteSeed!=seed)) MoveSite(seed);
+                if(!scene && (atPort || siteSeed!=seed))
+                {
+                    if(Application.platform==RuntimePlatform.WindowsPlayer) move=true;
+                    else MoveSite(seed);
+                }
             }
             else if(flight==Departure.Solo && (atPort || seed==LandingSite.First))
             {
@@ -263,7 +268,7 @@ namespace Heliopause
                 if(!scene) MoveSite(seed);
             }
             else if(flight==Departure.Resume && !atPort && !scene) StandAtPort();
-            Embark(new WayIn(flight,ship,seed,scene),scene);
+            Embark(new WayIn(flight,ship,seed,scene){ MoveLanding=move },scene);
         }
 
         void Embark(WayIn next,bool scene)
@@ -479,6 +484,15 @@ namespace Heliopause
 
         void Prepare(float dt)
         {
+            // Let Windows present the loading list before any site work.
+            // A replacement landing gets a frame of its own.
+            if(Application.platform==RuntimePlatform.WindowsPlayer && view && !view.Listed) return;
+            if(way.MoveLanding)
+            {
+                MoveSite(way.Seed);
+                way.MoveLanding=false;
+                return;
+            }
             bool shadersWereReady=Pipelines.Ready;
             PrepareSite(dt);
             way.Count(WayIn.Step.Flight,1,1,true);

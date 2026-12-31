@@ -1,5 +1,4 @@
 using System;
-using UnityEngine.InputSystem;
 using Tool=Heliopause.Inventory.Tool;
 
 namespace Heliopause
@@ -28,17 +27,17 @@ namespace Heliopause
             bool room=site?.Standing==true;
             bool pad=Hands.OnPad;
             string Sign(Ctx context,Btn button) => Heliopause.Hands.Sign(Settings.Physical(context,button)).ToString();
-            string Foot(Key key,Btn button) => pad?Sign(Ctx.Foot,button):KeyMap.Now(KeyMap.Place.Foot,key);
-            string use=Foot(Key.E,Btn.Square),tools=Foot(Key.Backquote,Btn.Down);
-            string parts=pad?Sign(Ctx.Build,Btn.L1):KeyMap.Now(KeyMap.Place.Foot,Key.Q);
+            string Foot(string key,Btn button) => pad?Sign(Ctx.Foot,button):KeyMap.Now(KeyMap.Place.Foot,key);
+            string use=Foot("E",Btn.Square),tools=pad?Sign(Ctx.Foot,Btn.Down):Heliopause.Hands.ToolsKey;
+            string parts=pad?Sign(Ctx.Build,Btn.L1):KeyMap.Now(KeyMap.Place.Foot,"Q");
             string place=pad?Sign(Ctx.Build,Btn.R2):"Click";
             string dig=pad?Sign(Ctx.Earth,Btn.R2):"left click";
-            string mode=pad?Sign(Ctx.Flight,Btn.Down)+" More > Scanner mode":KeyMap.Now(KeyMap.Place.Helm,Key.N);
-            string pulse=pad?Sign(Ctx.Flight,Btn.Down)+" More > Scan pulse":KeyMap.Now(KeyMap.Place.Helm,Key.Tab);
+            string mode=pad?Sign(Ctx.Flight,Btn.Down)+" More > Scanner mode":KeyMap.Now(KeyMap.Place.Helm,"N");
+            string pulse=pad?Sign(Ctx.Flight,Btn.Down)+" More > Scan pulse":KeyMap.Now(KeyMap.Place.Helm,"Tab");
             string Equip(Tool tool)
             {
                 int slot=BeltTool(tool);
-                string key=slot<0?Foot(Key.Tab,Btn.Up)+" Pack":pad?Sign(Ctx.Foot,Btn.R1):(slot+1).ToString();
+                string key=slot<0?Foot("Tab",Btn.Up)+" Pack":pad?Sign(Ctx.Foot,Btn.R1):(slot+1).ToString();
                 return $"{key}   Equip the {Items.Of(tool).Name}.";
             }
             string Choose(HomeKind part)

@@ -50,6 +50,7 @@ namespace Heliopause
         static void Check()
         {
             if(Application.isEditor || Application.isBatchMode) return;
+            Debug.Log($"Windows before splash at {Time.realtimeSinceStartupAsDouble:F3} s");
             var api=SystemInfo.graphicsDeviceType;
             Debug.Log($"Windows check: {SystemInfo.operatingSystem}, {SystemInfo.processorType}, {SystemInfo.systemMemorySize} MB, "+
                 $"{SystemInfo.graphicsDeviceName}, {SystemInfo.graphicsMemorySize} MB, {SystemInfo.graphicsDeviceVersion}, {api}, "+

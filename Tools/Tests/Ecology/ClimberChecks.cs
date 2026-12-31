@@ -244,15 +244,17 @@ namespace Heliopause
             game.enabled=false;
             double latitude=game.Latitude,angle=game.SurfaceAngle,altitude=game.Altitude;
             int original=OceanWorld.World;
+            double epoch=BinarySystem.Time;
             using(var bare=new Bare())
             using(var field=new FaunaField(game))
             {
                 OceanWorld.World=world;
-                var (x,z)=Crag(world,3);
+                // This band has no atlas route. Improvise picks a new destination every
+                // 170 s, so pin both the crag and the early rut turn with a reachable bed.
+                BinarySystem.Reset(3060);
+                var (x,z)=Crag(world,2);
                 OceanWorld.TryFloor(x,z,out float ground);
                 game.Local.ManualEntry((x+70)/OceanWorld.Radius,z/OceanWorld.Radius,ground+90,Vector3.zero);
-                // Their year is in the rut, when the rams have more to do.
-                while(LifeClock.Season(21,BinarySystem.Time,out float through)!=LifeSeason.Rut || through>.3f) BinarySystem.Advance(60);
                 field.Climbers(x,z,9,21);
                 int start=field.Count,leaps=0,rests=0,clashes=0;
                 var steep=new Dictionary<(int,int),bool>();
@@ -325,6 +327,7 @@ namespace Heliopause
                     $"{start} climbers on {OceanWorld.Name(world)} make {leaps} leaps in ten minutes, never step more than {jump*100:F0} cm in a tick, sink {sink*100:F0} cm at most, stay within {farthest:F0} m of ground over 40 degrees, rest {rests/20f:F0} animal seconds and meet horn on horn {clashes} times. The field takes {cost:F2} ms a tick");
                 Check(peak>before && safest<=8,$"after a fright the band climbs {peak-before:F1} m and is within {safest:F0} m of the cliff at 25 s");
             }
+            BinarySystem.Reset(epoch);
             OceanWorld.World=original;
             game.Local.ManualEntry(latitude,angle,altitude,Vector3.zero);
             game.enabled=running;

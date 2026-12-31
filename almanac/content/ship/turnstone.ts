@@ -14,7 +14,7 @@ export default {
       "M0 12H22V9H31V13H33V8H43V13H52V0H58V12H65L70 7H88Q96 7 100 18L99 23 82 25V29H85V30H77V29H79V25H30V29H32V30H24V29H27V25L11 24 8 20H0Z M54 2V12H56V2Z M89 9L92 16H98L94 10Z",
   },
   since: "0092",
-  changed: "0301",
+  changed: "0384",
   summary: "Turnstone is a drilling ship with a rig under the hull and tanks aft.",
   action: "Pump light oil on Vesper or lithium brine on Ochre.",
   facts: [
@@ -69,6 +69,16 @@ export default {
       },
     },
     ...terrainRadar,
+    {
+      // Runtime/FoamFiller.cs (Aim, UseHolder, Tick), ShipType.cs (Foam).
+      heading: "Grab the foam gun",
+      keywords: ["foam holder", "foam socket", "hull breach", "air leak"],
+      body: "In the workshop, face the drill room. The gun hangs on the wall to the right of the orange doorway. Tap E or Square to take it and hang it back the same way. It refills in the holder while the ship’s supply lasts.",
+      picture: {
+        src: "/0384-gun-turnstone.webp",
+        alt: "The white foam gun hangs beside an orange door frame. Drill pipes stand in the room behind it.",
+      },
+    },
     {
       // Tools/Tests/Turnstone/routes.json (cab to the loft), Runtime/Footing.cs, DrillerWalls.cs, KeyMap.cs.
       heading: "Land over the bed",

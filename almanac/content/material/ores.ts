@@ -1,3 +1,4 @@
+// Runtime/JourneyStart.cs and OreDisplay.cs (OpenOreScanner), HelmLook.cs.
 import { omitted } from "../../lib/game";
 import {
   allRecipes,
@@ -16,7 +17,7 @@ import {
 export default {
   name: "Ores",
   since: "0070",
-  changed: "0386",
+  changed: "0392",
   related: [
     "cellarer",
     "soil-hose",

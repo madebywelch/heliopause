@@ -198,7 +198,8 @@ namespace Heliopause
                     yield return OreStill(name+"-near",target+(normal*.7f+light*.55f+Vector3.up*.45f).normalized*1.1f,target,44);
                     // Point the hand scanner at the same spot, as a player would.
                     Place(target+new Vector3(normal.x+light.x*.6f,0,normal.z+light.z*.6f).normalized*2.1f,0);
-                    yield return Tap(Key.Digit3);
+                    game.DrawChoice(Inventory.Tool.Detector);
+                    if(!game.Pack.ScannerEquipped) throw new InvalidOperationException($"Could not equip scanner at {name}");
                     // The head does not sit where the body turns. Correct for what it sees.
                     var aim=target;
                     for(int i=0;i<50;i++)
@@ -210,13 +211,15 @@ namespace Heliopause
                         InputSystem.Update();
                         yield return Frames(1);
                     }
-                    if(name=="vesper-copper") Save("ore-"+name+"-scan");
+                    bool checkScan="ores-"+name=="ores-vesper-copper";
+                    if(checkScan) Save("ore-"+name+"-scan");
                     var scan=game.Pack.Scanner;
                     Log($"ore scanner at {name} reads {scan.Name}, {scan.Detail}, grade {scan.Assay ?? -1:F2} at {scan.Distance:F1} m");
-                    if(name=="vesper-copper" && scan.Assay==null) Debug.LogError("The scanner does not know its ore");
+                    if(checkScan && scan.Assay==null) Debug.LogError("The scanner does not know its ore");
                     InputSystem.QueueStateEvent(Mouse.current,new MouseState());
                     InputSystem.Update();
-                    yield return Tap(Key.Digit3);
+                    game.Pack.Stow();
+                    yield return Frames(2);
                     game.transform.position=On(heart-(eye-heart).normalized*70,.05f);
                     yield return OreStill(name+"-wide",View(26+back*1.5f,7),On(heart,1),56);
                     yield return OreStill(name+"-air",heart+(face+strike*.45f).normalized*115+Vector3.up*100,heart-face*8,50);

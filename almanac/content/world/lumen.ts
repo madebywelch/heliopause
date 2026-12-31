@@ -10,13 +10,22 @@ export default {
   keywords: ["worlds", "planets", "ice planet", "snow planet"],
   order: 3,
   since: "0008",
-  changed: "0362",
+  changed: "0392",
   related: ["freight", "dray", "system", "rime", "vesper", "ochre"],
   summary: "Lumen is the largest planet and the farthest from the star.",
   action: "Fly along the edge of the snow with the Wildlife scanner on to find its herds.",
   facts: facts("lumen"),
   hero: { src: "/lumen-herd.webp", alt: "Shaggy Lowmanes graze on a snowy slope on Lumen." },
   sections: [
+    {
+      // Shaders/FarClouds.hlsl (FarForm).
+      heading: "Clouds from orbit",
+      body: "Look along the sunlit horizon. Broad banks of cloud break into smaller tufts at the edges, where the low sun picks out individual crests.",
+      picture: {
+        src: "/0392-lumen.webp",
+        alt: "Golden cloud banks stretch across Lumen beneath a thin blue rim of atmosphere.",
+      },
+    },
     {
       // Runtime/FreightBoard.cs (IronOrder, ReturnCrates, NickelLumps).
       heading: "Iron deliveries and nickel for the return trip",

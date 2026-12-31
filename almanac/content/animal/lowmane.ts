@@ -9,12 +9,14 @@ export default {
   name: "Lowmane",
   keywords: ["shaggy herd"],
   since: "0142",
-  changed: "0362",
-  related: ["swift", "lumen", "lumen-plants"],
+  changed: "0390",
+  related: ["swift", "lumen", "lumen-plants", "tuftling", "creative"],
   summary: "The Lowmane is a shaggy brown grazer that lives in family herds on Lumen.",
   action:
     "From Swift’s cockpit, scan gentle slopes in cold daylight for a row of high shoulders above the snow.",
   facts: [
+    // Runtime/FaunaPlacement.cs (PlacementHost, PlaceAnimal).
+    ["With each adult placed in Creative on Lumen", "2", "Tuftlings"],
     ["Mean habitat temperature", "−7 to 0", "°C"],
     ["Field of view", "296", "degrees"],
     ["Notices a walker", "about 55", "m"],

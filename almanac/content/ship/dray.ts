@@ -14,7 +14,7 @@ export default {
       "M0 6H17L20 3 66 0 72 6H91L97 15 91 20H79V23H100V25H74V29H76V30H68V29H70V25H20V14H10V29H13V30H5V29H7V14H0Z M85 8H90L95 15H86Z M21 5H64V8H21Z",
   },
   since: "0067",
-  changed: "0324",
+  changed: "0384",
   summary: "Dray is a heavy hauler with an overhead crane inside the hold.",
   // Runtime/FreightBoard.cs (IronOrder).
   action:
@@ -32,6 +32,7 @@ export default {
     "pad",
     "turnstone",
     "solar-panel",
+    "sealing-foam",
   ],
   hero: {
     src: "/dray.webp",
@@ -102,6 +103,16 @@ export default {
       picture: {
         src: "/dray-ladder.webp",
         alt: "A narrow ladder reaches down from Dray’s open side hatch beside a landing leg.",
+      },
+    },
+    {
+      // Runtime/FoamFiller.cs (Aim, UseHolder, Tick), ShipType.cs (Foam).
+      heading: "Grab the foam gun",
+      keywords: ["foam holder", "foam socket", "hull breach", "air leak"],
+      body: "Just inside the side hatch, look on the same wall beside the suits. The gun hangs above the foam socket. Tap E or Square to take it and hang it back the same way. It refills in the holder while the ship’s supply lasts.",
+      picture: {
+        src: "/0384-gun-dray.webp",
+        alt: "The white foam gun hangs above the blue foam tube, between a hanging suit and a red and silver pipe.",
       },
     },
     {

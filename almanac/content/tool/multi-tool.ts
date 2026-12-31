@@ -18,7 +18,7 @@ export default {
     "oil",
   ],
   since: "0279",
-  changed: "0388",
+  changed: "0390",
   related: ["soil-hose", "home", "furnace", "first-flight", "sealing-foam", "liquids"],
   summary: "The claw digs, scans and magnifies. The Builder sits beside it on your belt.",
   action:
@@ -58,6 +58,16 @@ export default {
       picture: {
         src: "/claw-hand-dig.webp",
         alt: "Soil flies from a fresh hole into the open claw. The screen reads DIG.",
+      },
+    },
+    {
+      // Runtime/CrewReplica.cs (Hose), CrewHose.cs (Receive, Show), CrewSuit.cs (Mine).
+      heading: "Watch a friend mine",
+      keywords: ["mining beam", "crew", "multiplayer"],
+      body: "Stand within 80 m of a crewmate cutting ore. Follow the blue beam from the rock to their claw. As each piece breaks free, you can see it travel back along the beam.",
+      picture: {
+        src: "/0390-mining.webp",
+        alt: "A reddish lump of ore hangs midway along the blue beam between a bright cut in the grass and a pilot’s claw.",
       },
     },
     {

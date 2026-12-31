@@ -4,6 +4,7 @@ using System.IO;
 using UnityEditor;
 using UnityEngine;
 using UnityEngine.InputSystem;
+using UnityEngine.InputSystem.LowLevel;
 using UnityEngine.Rendering.Universal;
 using Debug=UnityEngine.Debug;
 
@@ -66,6 +67,21 @@ namespace Heliopause
                     game.Crew.CloseMenu();
                 }
                 else if(part=="scale") yield return TitleScale(view);
+                else if(part=="list")
+                {
+                    hud.enabled=true;
+                    var pad=InputSystem.AddDevice<Gamepad>();
+                    yield return TitleList(view,pad,"fresh");
+                    Environment.SetEnvironmentVariable("HELIOPAUSE_SAVE_ROOT",Path.Combine(Folder,"profile"));
+                    game.RequestNew();
+                    while(game.AtTitle || TitleView.Current) yield return Frames(1);
+                    yield return Frames(20);
+                    if(!Journey.Available) throw new InvalidOperationException("No saved flight for Continue.");
+                    game.OpenTitle();
+                    yield return Wait(3);
+                    yield return TitleList(TitleView.Current,pad,"saved");
+                    InputSystem.RemoveDevice(pad);
+                }
                 else if(part=="tour") yield return Tour(view,hud);
                 else if(part=="still")
                 {
@@ -129,6 +145,24 @@ namespace Heliopause
                     Debug.Log($"LOOK start handed over after {clock.Elapsed.TotalSeconds:F2} s, title {game.AtTitle} eyes {game.eyes.enabled} ship {game.Hull}");
                     if(game.AtTitle || !game.eyes.enabled) throw new InvalidOperationException("The session did not start.");
                 }
+            }
+        }
+
+        static IEnumerator TitleList(TitleView picture,Gamepad pad,string profile)
+        {
+            foreach(int width in new[]{1920,2560})
+            {
+                Resize(width,1080);
+                yield return Frames(12);
+                InputSystem.QueueStateEvent(Mouse.current,new MouseState { position=new Vector2(10,10),delta=new Vector2(100,100) });
+                InputSystem.Update();
+                yield return Moment(picture,$"title-{profile}-{width}-mouse",40);
+                InputSystem.QueueStateEvent(pad,new GamepadState().WithButton(GamepadButton.DpadDown));
+                InputSystem.Update();
+                yield return Frames(2);
+                InputSystem.QueueStateEvent(pad,new GamepadState());
+                InputSystem.Update();
+                yield return Moment(picture,$"title-{profile}-{width}-pad",40);
             }
         }
 

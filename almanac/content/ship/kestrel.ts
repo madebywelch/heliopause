@@ -13,11 +13,11 @@ export default {
       "M0 6H9L15 2 55 0 81 2 95 8 100 15 95 20 81 23H76L79 29H81V30H73V29H75L72 23H26L23 29H25V30H17V29H19L22 22 9 20 0 21Z M78 5L89 8 96 14H81Z M45 6H64V10H45Z",
   },
   since: "0008",
-  changed: "0339",
+  changed: "0384",
   summary: "Kestrel is a survey cutter with room for two guests on the settee.",
   action: "Scan for ore and bring back cases on the cabin deck.",
   facts: shipFacts("Kestrel"),
-  related: ["swift", "dray", "freight"],
+  related: ["swift", "dray", "freight", "sealing-foam"],
   hero: { src: "/kestrel.webp", alt: "Kestrel on its landing gear in the evening light." },
   sections: [
     {
@@ -38,6 +38,16 @@ export default {
       picture: {
         src: "/kestrel-ladder.webp",
         alt: "The ladder hangs between white hull panels below Kestrel’s open side hatch.",
+      },
+    },
+    {
+      // Runtime/FoamFiller.cs (Aim, UseHolder, Tick), ShipType.cs (Foam).
+      heading: "Grab the foam gun",
+      keywords: ["foam holder", "foam socket", "hull breach", "air leak"],
+      body: "Come in by the side hatch and look at the wall straight ahead. Tap E or Square to take it and hang it back the same way. It refills in the holder while the ship’s supply lasts.",
+      picture: {
+        src: "/0384-gun-kestrel.webp",
+        alt: "The foam gun hangs over a thin orange rail on Kestrel’s white wall, left of the lockers.",
       },
     },
     {

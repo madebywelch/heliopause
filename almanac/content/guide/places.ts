@@ -3,7 +3,7 @@
 export default {
   name: "Places",
   since: "0032",
-  changed: "0388",
+  changed: "0390",
   keywords: [
     "waypoint",
     "map marker",
@@ -77,8 +77,8 @@ export default {
     {
       // Runtime/StarMap.cs (Set waypoint), Avionics.cs, KeyMap.cs and HelmPointer.cs.
       heading: "From orbit to the ramp",
-      keywords: ["another planet", "travel between planets", "warp"],
-      body: "To reach another planet, climb clear of the atmosphere. At the helm, press M to open the map, choose the planet and click Set waypoint. “Waypoint set” confirms your choice. Close the map and press J to align and warp. When Navigation reads IN WARP, press J again to stop early or let the ship finish the crossing. For a place on another planet or moon, choose Set course. You arrive in orbit with the place ahead, even at night. Navigation lists it first with a bearing and distance. On the trike, use Tab to show NAV. Press N to switch between your place and the ship’s ramp.",
+      keywords: ["polar landing", "another planet", "travel between planets", "warp"],
+      body: "To reach another planet, climb clear of the atmosphere. At the helm, press M to open the map, choose the planet and click Set waypoint. “Waypoint set” confirms your choice. Close the map and press J to align and warp. When Navigation reads IN WARP, press J again to stop early or let the ship finish the crossing. For a place on another planet or moon, choose Set course. You arrive in orbit with the marker straight ahead, even at night or near either pole. Navigation lists it first with a bearing and distance. On the trike, use Tab to show NAV. Press N to switch between your place and the ship’s ramp.",
       picture: {
         src: "/dray-deck.webp",
         alt: "A trike and a Drover parked under the crane rail in Dray’s hold.",

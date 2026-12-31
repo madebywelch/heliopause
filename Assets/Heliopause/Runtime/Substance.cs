@@ -45,7 +45,7 @@ namespace Heliopause
             // It goes into the socket of a ship and never into a can.
             Row(Tool.FoamCharge,"Foam refill","Press it into the foam socket of the ship. It gives one full can.","One can of foam",6,2+Print.RefillOil*.001f);
             // Every ship brings its own, so nobody is handed one.
-            Row(Tool.CabinSuit,"Cabin suit","Thin and light, for the hours at the helm. Its hood folds out by itself when the air goes. Takes two places.",Items.AirMinutes(Tool.CabinSuit,0)+"   /   -5 to 38 °C",1,5.5f);
+            Row(Tool.CabinSuit,"Cabin suit","Thin and light, for the hours at the helm. Its hood folds out by itself when the air goes. Takes two places.",Items.AirMinutes(Tool.CabinSuit,0)+"   /   0 to 38 °C",1,5.5f);
             Row(Tool.FieldSuit,"Field suit","For long walks where it is mild. Takes two places.",Items.AirMinutes(Tool.FieldSuit,0)+"   /   -10 to 50 °C",1,14);
             Row(Tool.ColdSuit,"Deep cold suit","For nights on ice and for open space. Heavy, slow and full of pockets. Takes two places.",Items.AirMinutes(Tool.ColdSuit,0)+"   /   -130 to 45 °C",1,31);
             Row(Tool.Lamp,"Hand lamp","Lights the way as long as you hold it.","60 m   /   Same battery as the tools",1,.7f);

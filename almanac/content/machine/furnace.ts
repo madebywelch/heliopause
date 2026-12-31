@@ -7,7 +7,7 @@ export default {
   name: "Furnace",
   keywords: ["smelter", "smelting", "large printer", "print suits"],
   since: "0098",
-  changed: "0379",
+  changed: "0392",
   hero: photos.furnace,
   summary: "A furnace melts ore into bars for printing.",
   action:
@@ -25,8 +25,17 @@ export default {
     {
       // Runtime/HomeWheel.cs (WheelCard, NeedsPost), HomeShape.cs (HomeCost), HomeFire.cs (Fire), MakerDisplay.cs.
       heading: "From ore to bars",
-      body: "Hold Q and point at the furnace. If your shelter needs ship power, check the card on the right. Allow another 60 blocks for a power post under Machines. Once built, empty your hands and press E at the round window. Put ore in the upper rows. Collect bars from the lower rows or let a large printer take them. Look for “Making” and the name of the next bar. The window glows as the ore melts. With several ores loaded, the furnace switches between them in batches.",
+      body: "Hold Q and point at the furnace. If your shelter needs ship power, check the card on the right. Allow another 60 blocks for a power post under Machines. Once built, empty your hands and press E at the round window. The window glows as the ore melts.",
       picture: photos.hearth,
+    },
+    {
+      // Runtime/Inventory.cs and MakerDisplay.cs.
+      heading: "Read the furnace beside your pack",
+      body: "Put ore in the top slots under “Ore in”. Read the strip between the rows for the bar being made or a missing ingredient. If steel lacks graphite schist, add it above. Collect finished bars from “Bars out” below or let a large printer take them. The furnace switches between ores in batches.",
+      picture: {
+        src: "/0392-furnace.webp",
+        alt: "The furnace lists graphite schist as missing for steel. Four bars wait in the lower slots.",
+      },
     },
     {
       heading: "Send bars to a large printer",

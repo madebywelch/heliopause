@@ -3,14 +3,16 @@
 export default {
   name: "Tuftling",
   since: "0359",
-  changed: "0364",
-  related: ["lumen", "lowmane"],
+  changed: "0390",
+  related: ["lumen", "lowmane", "creative"],
   keywords: ["woolly bird", "lookout", "alarm call", "herd raises heads"],
   summary: "The Tuftling is a small woolly bird that rides on Lowmanes on Lumen.",
   // Tools/Blender/fauna/tuftling.py (coat and crest).
   action: "Look high on a Lowmane’s back for a ball of fine grey curls with a wispy crest.",
   facts: [
-    ["Tuftlings per herd", "2 or 3", "birds"],
+    ["Tuftlings per wild herd", "2 or 3", "birds"],
+    // Runtime/FaunaPlacement.cs (AnimalName, PlacementHost, PlaceAnimal).
+    ["Creative flock on Lumen", "2", "birds with one adult Lowmane"],
     ["Change of lookout", "every 75", "s"],
     ["Overlap between turns", "20", "s"],
     ["Herd alarm range", "48", "m"],

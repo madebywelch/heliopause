@@ -4,8 +4,8 @@
 export default {
   name: "Leafturner",
   since: "0358",
-  changed: "0365",
-  related: ["vesper", "vesper-plants", "freight"],
+  changed: "0391",
+  related: ["creative", "vesper", "vesper-plants", "freight"],
   keywords: ["lava tube", "cave", "wet leaves", "shredding", "footsteps", "tapping", "bites"],
   summary: "The Leafturner is a pale crawler that shreds wet Tidewillow leaves in Vesper’s caves.",
   action: "Crouch beside the fallen leaves and aim your light to one side to watch it feed.",
@@ -29,8 +29,10 @@ export default {
   },
   sections: [
     {
-      heading: "Where to look",
-      body: "Look below a gap in the roof near a Tidewillow. Among the fallen slabs, watch the ribs of the wet leaves.",
+      // Runtime/FaunaPlacement.cs (FeedingGround, AimedFeedingSite), FaunaLeafturners.cs (Settle).
+      heading: "Find or place a Leafturner colony",
+      keywords: ["No spare wet leaves", "Colony already placed here"],
+      body: "Below a gap in the cave roof near a Tidewillow, watch the ribs of wet leaves among the rocks. In Creative, press F4, open Animals and choose Leafturner colony. Select Aim to place and point at the leaves. At “No spare wet leaves”, try another patch. Click when you see “Stand still and turn your light aside”. Aim at the leaves and press X to remove only the colony you added.",
       picture: {
         src: "/0354-drift.webp",
         alt: "A pool of light reveals yellow leaves scattered between dark rocks on the cave floor.",

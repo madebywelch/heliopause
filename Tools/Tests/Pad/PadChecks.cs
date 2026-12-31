@@ -562,7 +562,7 @@ namespace Heliopause
             Require(!game.TitleSettings,"Circle on the title itself does nothing");
             for(int i=0;i<12 && !game.Boarding;i++)
             {
-                if(Over("Free flight")) yield return Tap(Btn.Cross);
+                if(Over("Creative")) yield return Tap(Btn.Cross);
                 else yield return Tap(Over("New journey") ? Btn.Down : Btn.Up);
             }
             Require(game.Boarding,"Cross starts free flight");
@@ -577,14 +577,7 @@ namespace Heliopause
             yield return Frames(20);
         }
 
-        // The title draws its own words, so the check knows them by their place.
-        bool Over(string what)
-        {
-            float scale=Mathf.Min(Screen.width/1280f,Screen.height/800f), w=Screen.width/scale, h=Screen.height/scale;
-            var p=new Vector2(game.Hands.Point.x,Screen.height-game.Hands.Point.y)/scale;
-            float x=Mathf.Max(58,w*.063f);
-            return (what switch { "New journey"=>new Rect(x,h*.335f,322,78), "Free flight"=>new Rect(x,h*.335f+78,322,78), "Continue"=>new Rect(x,h*.335f-78,322,78), _=>new Rect(x+164,h-110,158,44) }).Contains(p);
-        }
+        bool Over(string what) => game.Hands.TitleTarget(what).Contains(game.Hands.Point);
 
         IEnumerator HullScan(bool picture)
         {

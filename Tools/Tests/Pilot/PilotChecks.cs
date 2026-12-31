@@ -399,8 +399,8 @@ namespace Heliopause
             }
             yield return Frames(60);
             yield return Shot("menu");
-            if(ByPad) { yield return Reach("Free flight"); yield return Tap(Key.None,Btn.Cross); }
-            else yield return ChooseTitle("Free flight");
+            if(ByPad) { yield return Reach("Creative"); yield return Tap(Key.None,Btn.Cross); }
+            else yield return ChooseTitle("Creative");
             Must(game.Boarding,"a new session starts");
             yield return Frames(20);
             yield return Shot("loading");
@@ -413,16 +413,6 @@ namespace Heliopause
         {
             if(!game) game=Object.FindAnyObjectByType<Expedition>();
             return game && game.Crew!=null && !game.AtTitle && !game.Boarding && !game.Paused;
-        }
-
-        // The title draws its own words, so the check knows them by their place.
-        static Rect Item(string what,out float height,out float scale)
-        {
-            scale=Mathf.Min(Screen.width/1280f,Screen.height/800f);
-            height=Screen.height/scale;
-            float x=Mathf.Max(58,Screen.width/scale*.063f);
-            float offset=what switch { "Free flight"=>78, "Continue"=>-78, _=>throw new ArgumentException(what) };
-            return new Rect(x,height*.335f+offset,322,78);
         }
 
         // A batch GameView receives device events, but GUI.Button needs an IMGUI mouse event.
@@ -456,10 +446,12 @@ namespace Heliopause
                 yield return Frames(3);
                 Vector2 near=Probe(300),far=Probe(500);
                 Must(far.x>near.x && far.y>near.y,"the editor takes clicks");
-                var itemRect=Item(item,out float height,out _);
-                var at=itemRect.center;
+                var target=game.Hands.TitleTarget(item);
+                Must(target.width>0,"the title offers "+item);
+                float scale=Mathf.Min(Screen.width/1280f,Screen.height/800f);
+                var at=new Vector2(target.center.x,Screen.height-target.center.y)/scale;
                 var point=Vector2.one*300+(at-near)*200/(far-near);
-                var args=new object[]{itemRect.x,height};
+                var args=new object[]{target.x/scale,Screen.height/scale};
                 window.Draw=()=>{ if(game.AtTitle && !game.Boarding) draw.Invoke(hud,args); };
                 yield return Frames(2);
                 Send(EventType.MouseDown,point);
@@ -477,8 +469,7 @@ namespace Heliopause
 
         IEnumerator Reach(string what)
         {
-            var r=Item(what,out _,out float scale);
-            var goal=new Rect(r.x*scale,Screen.height-r.yMax*scale,r.width*scale,r.height*scale);
+            var goal=game.Hands.TitleTarget(what);
             for(int i=0;i<24 && !goal.Contains(game.Hands.Point);i++)
             {
                 var way=goal.center-game.Hands.Point;

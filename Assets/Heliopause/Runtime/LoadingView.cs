@@ -124,7 +124,7 @@ namespace Heliopause
                 way.Close();
                 Expedition.CancelDeparture();
                 Back();
-                UnityEngine.SceneManagement.SceneManager.LoadScene(0);
+                UnityEngine.SceneManagement.SceneManager.LoadScene("Heliopause");
             }
         }
 

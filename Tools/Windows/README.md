@@ -11,12 +11,38 @@ The script works on a copy of the project. These files join that copy and never 
 | File | Why |
 |---|---|
 | `WindowsBuilder.cs` | Direct3D 12 first, Vulkan second, one copy of the game at a time |
-| `GraphicsCheck.cs` | Without Direct3D 12 at feature level 12.1 and without Vulkan, Unity goes on with Direct3D 11 and draws nothing. The game says so and quits. Writes system, card and driver into the log |
+| `GraphicsCheck.cs` | If Unity falls back to Direct3D 11, the game has no shaders for it. The game says so and quits. Writes system, card and driver into the log |
 | `InterfaceLight.cs` | Direct3D 12 draws every text and panel too dark without it |
-| `PipelineRecorder.cs` | Only with `WINDOWS_RECORD=1`. Records the pipelines a flight needs. Put the file it leaves here as `Pipelines.graphicsstate` and the next build prepares them |
+| `PipelineRecorder.cs` | Only with `WINDOWS_RECORD=1`. Records the pipelines a flight needs for the active graphics API |
 | `GroundProbe.cs` | Only with `WINDOWS_PROBE=1`. Writes the land in numbers. `compare.py` compares it with a Mac |
 
-`Pipelines.graphicsstate` in the project is written for Metal and stays out of the Windows player. Until there is one for Windows, new things stutter once.
+## Check both Windows graphics APIs
+
+Keep [Unity 6000.7's default D3D12 filters](https://docs.unity.com/en-us/engine/6000.7/manual/introduction-d3d12-device-filtering-asset).
+Even a discrete GPU with feature level 12.1 can get Vulkan. Unity denies
+D3D12 when the processor count is four or fewer or graphics memory is below
+3600 MB. Integrated GPUs have separate rules, including an allow override
+at feature level 12.2 or higher.
+
+Start without flags first. Read the API on the `Windows check:` line in
+`Player.log`. A denial by “user filter” can come from Unity's defaults.
+Check the menu and first journey on both APIs. Use `-force-vulkan` or
+`-force-d3d12` for a separate comparison on hardware that supports it.
+Keep cold and repeat starts separate.
+
+Keep recordings labelled by the logged API. The build drops the project's
+Metal lists and stages `Pipelines.graphicsstate` and `PipelinesFirst.graphicsstate`
+from this folder when present. Each slot holds one recording. Runtime
+`Pipelines.Load` skips a list made on another API. A Direct3D 12 recording
+leaves Vulkan to compile on first use.
+
+## Shader warnings
+
+`Hidden/Universal Render Pipeline/DBufferClear` is a global URP shader
+reference. [URP's Decal Renderer Feature](https://github.com/Unity-Technologies/Graphics/blob/6000.7/staging/Packages/com.unity.render-pipelines.universal/Runtime/RendererFeatures/DecalRendererFeature.cs)
+uses it for the DBuffer pass. None of the PC, Title or Mobile renderers in
+`Assets/SourceFiles/Settings` has that feature. The unsupported shader
+warning alone needs no action. Recheck if a renderer adds decals.
 
 `messages.sh LOG` lists all messages of a build. "Potentially uninitialized variable" is the compiler's word for a function with an early `return`. The Mac build has the same ones.
 

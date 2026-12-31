@@ -57,8 +57,6 @@ almanac/0369-pellets.webp	af45f5791d1f	e362e8727bfd	Thimbleback RibbonSedge
 almanac/0370-driver.webp	82d22d5e2a01	d3c0cbf4da36	Settings
 almanac/0370-retry.webp	dc5f7d23fae9	d3c0cbf4da36	Settings
 almanac/0372-foldray.svg	858e8746a953	701fdd3a7a0c	Diagram
-almanac/0374-crate.webp	1e1cd9c4166d	08146e455804	Pack
-almanac/0374-steel.webp	261aa026e38b	08146e455804	Pack
 almanac/0376-glass.webp	e1a596ee9c6e	700a98d28165	Swift Window
 almanac/0376-pack.webp	0ce6676ee0c5	700a98d28165	Pack
 almanac/0376-tools.webp	2c239e5fbb52	700a98d28165	Pack
@@ -68,6 +66,7 @@ almanac/0378-foam.webp	2d2773995425	3a28bba88587	Swift Foam Window
 almanac/0379-builder.webp	465b851f338a	99fb114297f2	Builder
 almanac/0379-report.webp	aea713871498	99fb114297f2	Report
 almanac/0380-door.webp	bc4c534f3b71	c7492ec44a27	Home
+almanac/0380-launch.webp	5ffd5dba0e09	c7492ec44a27	Swift Helm
 almanac/0381-hatch.webp	1f314435ef9c	12c81281ff39	Swift
 almanac/0381-lid.webp	b473b29526c1	12c81281ff39	Scanner
 almanac/0384-gun-dray.webp	a2d4d0bac2d6	b3748038a66c	Dray Dray-cabin Foam
@@ -78,6 +77,12 @@ almanac/0384-gun-swift.webp	b98b7a0e9548	b3748038a66c	Swift Foam
 almanac/0384-gun-turnstone.webp	24f4b9ac6210	b3748038a66c	Turnstone Foam
 almanac/0384-holder.webp	d10cd888f425	b3748038a66c	Swift Foam
 almanac/0388-animals.webp	3f1dfb971fdb	c7374d7fb80a	Scanner
+almanac/0390-mining.webp	36ab94911980	b5e25937af55	Tools Ore
+almanac/0391-dawnflush.webp	5cc527ce20b6	a1a3312db2d6	Dewneck Dawnflush
+almanac/0392-compare.webp	a91cdb41d6ed	5e3a9c61370d	Almanac
+almanac/0392-furnace.webp	0314c28ecaca	5e3a9c61370d	Furnace Pack
+almanac/0392-locker.webp	dac8430290b6	5e3a9c61370d	Pack
+almanac/0392-lumen.webp	30e20035919b	5e3a9c61370d	Orbit
 almanac/almanac-answer.webp	5d8d2c8da3f1	~9583a3d7a3c6	Almanac
 almanac/basin.webp	656ad4feef6d	~10738b03e9d9	Landscape
 almanac/bed.svg	24c0f9406c6e	~67a109ba1f3d	Diagram
@@ -316,6 +321,7 @@ almanac/spare-air.webp	865c3326e3e6	~bc0a50c1e6dd	Swift
 almanac/start-door.webp	6c7152461566	~c0e46011c606	Swift
 almanac/start-hover.webp	7b550470a189	~c0e46011c606	Swift
 almanac/start-suit.webp	f79bee34ce4a	~c0e46011c606	Kestrel Suit
+almanac/steel-card.webp	53920b0ef5de	08146e455804	Pack
 almanac/stellar-heat.svg	ebe71d44af68	~0c480983bf4e	Diagram
 almanac/stitchcase-climb.svg	a417293d0d86	~d3cade967149	Diagram
 almanac/stitchcase-wings.webp	88ecd6774059	~d3cade967149	StitchcaseAdult

@@ -75,7 +75,7 @@ export default {
       // Runtime/JourneyNext.cs (StockOffer), FreightEconomy.cs, FreightBoard.cs, Items.cs (KitKg), CourierManifest.Reach.
       heading: "Short of blocks",
       keywords: ["SITE distance", "building crates", "stock"],
-      body: "When the Builder card says “Short by”, look above the cost for the crate price and distance to SITE, your first landing spot. Land on dry ground within 150 m of SITE. At the helm, open Map, choose Ship and select Review purchase. Choose Confirm purchase to buy 10 crates (300 blocks) for 360 credits. In a crew, the host buys them. Park within 60 m of home to use the ship’s blocks.",
+      body: "On a journey, when the Builder card says “Short by”, look above the cost for the crate price and distance to SITE, your first landing spot. Land on dry ground within 150 m of SITE. At the helm, open Map, choose Ship and select Review purchase. Choose Confirm purchase to buy 10 crates (300 blocks) for 360 credits. In a crew, the host buys them. Park within 60 m of home to use the ship’s blocks.",
       picture: photos.shelter,
     },
     {

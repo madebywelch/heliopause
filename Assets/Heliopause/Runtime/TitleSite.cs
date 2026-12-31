@@ -97,7 +97,14 @@ namespace Heliopause
             }
             WayIn.Compile(hurry ? .012 : .002);
             if(!hurry && Pipelines.Cold && Time.realtimeSinceStartupAsDouble<warmAt) return;
-            if(hurry) Pipelines.Hurry();
+            if(hurry)
+            {
+                Pipelines.Hurry();
+                // Return to the player loop after a slow shader submission.
+                // Once the first list is ready, always advance the site.
+                if(Application.platform==RuntimePlatform.WindowsPlayer && !Pipelines.Ready &&
+                    Time.realtimeSinceStartupAsDouble>=until+.016) return;
+            }
             if(spent) { if(!hurry) Pipelines.Build(until); return; }
             // The heavy parts of the weather one by one, before it first runs.
             if(!weather.Fit(this)) return;
