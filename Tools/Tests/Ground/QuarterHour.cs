@@ -21,7 +21,10 @@ namespace Heliopause
         static IEnumerator QuarterHour()
         {
             bool resume=only is "home-hour-robert" or "home-hour-oil";
+            bool quest=only=="home-quest";
             startMinute=resume?15:0;
+            if(quest) resume=Journey.Available;
+            bool record=quest || resume;
             Require(Fleet.Active==Fleet.Starter && (resume?Journey.Available:!Journey.HasFlight),
                 resume?"Continue Swift":"fresh Swift journey");
             Page(true);
@@ -41,23 +44,32 @@ namespace Heliopause
                 yield return FlySwift();
                 yield break;
             }
-            using var film=resume?System.IO.File.Create(System.IO.Path.Combine(folder,"route.mjpeg.txt")):null;
-            var image=resume?new Texture2D(640,400,TextureFormat.RGB24,false):null;
+            using var film=record?System.IO.File.Create(System.IO.Path.Combine(folder,"route.mjpeg.txt")):null;
+            var image=record?new Texture2D(640,400,TextureFormat.RGB24,false):null;
             int nextShot=1, filmedSlow=0;
             bool filmed=false, dark=false;
             float leastAir=600;
             wallStart=Time.realtimeSinceStartupAsDouble;
             // Stop even in the middle of a long walk. No fixed game delta or clock skips.
             var steps=new Stack<IEnumerator>();
-            steps.Push(resume?RobertRoute():SampleRoute());
+            if(quest) game.QuestCompleted+=Complete;
+            steps.Push(quest?QuestRun():resume?RobertRoute():SampleRoute());
             int minute=1,total=0,slow=0;
             double previous=wallStart,peak=0;
-            while(true)
+            while(steps.Count>0)
             {
                 var step=steps.Peek();
                 if(!step.MoveNext()) { steps.Pop(); continue; }
                 if(step.Current is IEnumerator child) { steps.Push(child); continue; }
-                yield return step.Current;
+                // Manual Input System updates leave a delta active until the next event.
+                if(quest && motion is Vector2 move)
+                {
+                    Pointer(false,move);
+                    motion=null;
+                    yield return step.Current;
+                    Pointer(false);
+                }
+                else yield return step.Current;
                 double now=Time.realtimeSinceStartupAsDouble,dt=now-previous;
                 previous=now;
                 if(!game.AtTitle && !game.Boarding && game.Sun.Distance>0)
@@ -72,7 +84,7 @@ namespace Heliopause
                 }
                 total++;
                 if(dt>.050) { slow++; if(filmed) filmedSlow++; }
-                filmed=resume && now-wallStart>=nextShot;
+                filmed=record && now-wallStart>=nextShot;
                 if(filmed)
                 {
                     var prior=RenderTexture.active;
@@ -94,20 +106,21 @@ namespace Heliopause
                     total=slow=filmedSlow=0;
                     peak=0;
                     leastAir=600;
-                    if(minute++==(resume?45:15)) break;
+                    if(minute++==(quest?20:resume?45:15)) break;
                 }
             }
             press(Array.Empty<Key>());
             Pointer(false);
-            if(resume) UnityEngine.Object.Destroy(image);
-            State(resume?"minute 60":"minute 15");
-            if(!resume)
+            if(quest) game.QuestCompleted-=Complete;
+            if(record) UnityEngine.Object.Destroy(image);
+            State(quest?"checkpoint":resume?"minute 60":"minute 15");
+            if(quest || !resume)
             {
                 Journey.Save(game);
                 Require(Journey.Available,"saved "+Journey.Summary);
             }
             Times();
-            Snap(resume?"minute-60":"minute-15");
+            Snap(quest?"checkpoint":resume?"minute-60":"minute-15");
             UnityEngine.Object.Destroy(ear);
             onStopwatch=false;
         }

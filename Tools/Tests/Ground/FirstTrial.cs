@@ -269,7 +269,7 @@ namespace Heliopause
             Require(Flat(Yard1,game.transform.position)<2,$"reached the steps at {game.transform.position:F1}");
             yield return Go("the door",()=>Step,.35f,false,9,true);
             if(!game.SideHatchOpen) { yield return Aim(Hatch1); yield return frames(4); yield return Tap(Key.E); yield return frames(75); }
-            if(only=="home-hour-oil")
+            if(only is "home-hour-oil" or "home-quest")
             {
                 // At the lip, line up with the centre of the doorway and jump if walking stalls.
                 for(int i=0;i<4 && game.Outside;i++)
@@ -509,7 +509,8 @@ namespace Heliopause
             Require(Home1!=null,"the crate unfolds");
             Note($"found room for the crate in {Time.time-t:F0} s, {Flat(World(Home1,Vector3.zero),game.Hull.Port.Contact):F0} m from the port of the ship");
             yield return Wait("the shelter",()=>game.Home.Of(Home1).Rising.Count==0,20);
-            if(onStopwatch)
+            if(only=="home-quest") yield return ReadPlan(Quest.Furnace);
+            else if(onStopwatch)
             {
                 yield return TryLeg("pad",CheckPad());
                 yield return TryLeg("charger",CheckCharger());
@@ -535,12 +536,18 @@ namespace Heliopause
             Require(Home1.Has(HomeKind.Furnace),"the furnace stands");
             Note($"the furnace stands, {Ledger.Stock(0)} kg of stock left");
             yield return Stoke("first-08-furnace");
+            if(only=="home-quest") yield break;
             yield return Aim(World(Home1,Hearth.Position+Vector3.up*.7f));
             if(onStopwatch) yield return PlayFor(14,()=>game.Message.Contains("Almost no power"));
             else yield return frames(100);
             Snap("first-09-cold");
             Note($"in front of it: '{game.Prompt}'");
 
+            yield return FitPost();
+        }
+
+        static IEnumerator FitPost()
+        {
             // The post, outside the door on the side of the ship.
             yield return DrawBuilder();
             yield return Down(Key.Q);
@@ -566,6 +573,7 @@ namespace Heliopause
             yield return HandsFree();
             yield return Cable();
             Snap("first-10-plugged");
+            if(only=="home-quest") yield break;
             yield return Enter();
             yield return Aim(World(Home1,Hearth.Position+Vector3.up*.7f));
             yield return frames(60);

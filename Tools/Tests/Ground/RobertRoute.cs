@@ -228,9 +228,10 @@ namespace Heliopause
             yield return Aim(pose.position+pose.up*.33f+pose.forward*.2f);
             yield return Tap(Key.E);
             yield return PlayFor(5);
-            Note($"after glass, printer open {game.Pack.Printer!=null}");
-            Snap("after-glass");
-            if(only=="home-hour-oil")
+            string stage=only=="home-quest"?"after-steel":"after-glass";
+            Note($"{stage}, printer open {game.Pack.Printer!=null}");
+            Snap(stage);
+            if(only is "home-hour-oil" or "home-quest")
             {
                 Require(game.Pack.Printer!=null,"printer page");
                 // Click the displayed row, including the printer's reordered Next suggestion.
@@ -307,18 +308,24 @@ namespace Heliopause
             yield return PlayFor(20,()=>game.PilotVelocity.magnitude<2,Key.X);
             Note($"crossing {Distance():F0} m, clearance {game.Local.Clearance:F1}, speed {game.PilotVelocity.magnitude:F1}");
             Snap("crossing");
+            yield return TouchDown(Distance);
+            Require(!game.Hovering && !game.Lost && Distance()>30,"landed away from start");
+        }
+
+        static IEnumerator TouchDown(Func<double> distance=null)
+        {
             if(!game.GearDown) yield return Tap(Key.L);
-            for(int i=0;i<100 && game.Hovering;i++)
+            for(int i=0;i<(distance==null?350:100) && game.Hovering;i++)
             {
                 float h=game.Local.Clearance;
-                float speed=h>60?12:h>12?5:1.6f;
+                float speed=distance==null && h>180?32:h>60?12:h>12?5:1.6f;
                 if(game.VerticalSpeed < -speed) yield return PlayFor(.25f,null,Key.X);
                 else yield return PlayFor(.25f,null,Key.C);
             }
             yield return PlayFor(3);
-            Note($"arrival {Distance():F0} m, hovering {game.Hovering}, clearance {game.Local.Clearance:F1}, hull {game.damage.Integrity:F1}");
+            string far=distance==null?"":$" {distance():F0} m";
+            Note($"arrival{far}, hovering {game.Hovering}, clearance {game.Local.Clearance:F1}, hull {game.damage.Integrity:F1}");
             Snap("touchdown");
-            Require(!game.Hovering && !game.Lost && Distance()>30,"landed away from start");
         }
 
         static IEnumerator Prospect(Matter ore,Vector3 target)
