@@ -116,6 +116,16 @@ namespace Heliopause
             yield return Grip(Tool.Canister);
             Face(yaw,54);
             yield return Frames(40);
+            if(!pour)
+            {
+                Press(Key.E);
+                yield return Frames(1);
+                Press();
+                yield return Frames(3);
+                if(drill.Portable.Set || pack.Slots[0].Charge!=0 || !game.Prompt.Contains("Fill canister"))
+                    throw new InvalidOperationException("At the seep after E: "+game.Prompt);
+            }
+            Gamepad pad=null;
             Squeeze(MouseButton.Left);
             bool half=false;
             for(int i=0;i<600 && pack.Slots[0].OilLevel<1;i++)
@@ -124,7 +134,13 @@ namespace Heliopause
                 yield return Frames(1);
                 if(half || pack.Slots[0].OilLevel<.45f) continue;
                 half=true;
-                if(!pour) Save("oil-canister-filling");
+                if(!pour)
+                {
+                    Save("oil-canister-filling");
+                    Squeeze(null);
+                    pad=InputSystem.AddDevice<Gamepad>();
+                    InputSystem.QueueStateEvent(pad,new GamepadState { rightTrigger=1 });
+                }
                 var saved=new JourneyRecord();
                 game.Pack.Capture(saved);
                 var copy=JsonUtility.FromJson<JourneyRecord>(JsonUtility.ToJson(saved));
@@ -133,11 +149,22 @@ namespace Heliopause
                 if(!Inventory.ValidPack(copy) || !field.Restore(wells.Beds) ||
                     field.Used(bed)-before!=copy.Pack[0].Charge) throw new InvalidOperationException("Oil lost in snapshot");
             }
+            if(pad!=null)
+            {
+                Debug.Log($"LOOK trigger {game.Hands.OnPad} at {pack.Slots[0].Charge} g: {game.Prompt}");
+                // Return to mouse before disconnecting the active pad would pause the game.
+                InputSystem.QueueStateEvent(pad,new GamepadState());
+                Squeeze(MouseButton.Left);
+                Press();
+                yield return Frames(2);
+                InputSystem.RemoveDevice(pad);
+            }
             Squeeze(null);
             Press();
+            yield return Frames(4);
+            if(!pour) Save("oil-canister-full");
             Face(yaw,12);
             yield return Frames(40);
-            if(!pour) Save("oil-canister-full");
             int slot=ship.Room(Tool.Canister);
             if(!half || drill.Store.Used(bed)-before!=ItemStack.OilCapacity || Mathf.Abs(pack.Kg-empty-16.6f)>.001f ||
                 !Items.Move(pack,0,pack.Revision,ship,slot,ship.Revision) ||

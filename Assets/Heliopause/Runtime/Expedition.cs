@@ -841,8 +841,8 @@ namespace Heliopause
             boxAimed=lashAimed=null;
             strapAimed=null;
             Focus();
-            if(focus==Use.Return && k.Down(Act.Use) && Fall.AtDoor(out var step)) Alight(step,yaw,pitch);
-            else Call(focus==Use.Return && k.Held(Act.Use) && !Fall.AtDoor(out _),dt);
+            if(focus==Use.Return && !CallingShip && k.Down(Act.Use)) Alight(boardingDeck,yaw,pitch);
+            else Call(CallingShip && k.Held(Act.Use),dt);
             if(Prompt.Length==0 && !Feet.OnBack && Home.Carried!=null && Outside && !Exterior && Seat==Station.Walking) Prompt=Home.CarryPrompt();
             PlantCaseInput(k);
             if(Prompt.Length==0 && Seat==Station.Walking && !Exterior && !ChangingSeat && Pack.Held==Inventory.Tool.None &&
@@ -1047,15 +1047,28 @@ namespace Heliopause
         bool Astray => Afloat && Outside && Seat==Station.Walking && Feet.Water>.05f && transform.position.sqrMagnitude>Clear*Clear;
 
         // Nobody whom the ship has left behind is stuck there.
+        Vector3 boardingDeck;
+        internal float BoardingReach => ReachFor(Use.Return);
+        internal bool CallingShip { get; private set; }
+
         void OfferReturn()
         {
             focus=Use.Return;
             // Full hands have a line of their own, and it must not hide this one.
-            Prompt=(Fall.AtDoor(out _) ? "E   Climb aboard" : called>0 ? "Keep holding E   The ship is coming for you" : "Hold E   Call the ship to pick you up")+(Prompt.Length>0 ? "     "+Prompt : "");
+            CallingShip=!Fall.AtDoor(out boardingDeck);
+            Prompt=(!CallingShip ? "E   Climb aboard" : called>0 ? "Keep holding E   The ship is coming for you" : "Hold E   Call the ship to pick you up")+(Prompt.Length>0 ? "     "+Prompt : "");
         }
+
+        // A few centimetres of head movement should not drop a target at the limit.
+        // Looking away still clears it on the very next ray.
+        internal const float HandReach=2f, ReleaseSlack=.08f;
+        Use previousAim;
+        float ReachFor(Use target) => HandReach+(previousAim==target ? ReleaseSlack : 0);
 
         void Aim()
         {
+            previousAim=CallingShip ? Use.None : focus;
+            CallingShip=false;
             focus = Use.None;
             promptMachine=HomeKind.None;
             promptAnimal=null;
@@ -1086,7 +1099,7 @@ namespace Heliopause
                 if(AimRoof(ray)) return;
                 if(AimWreck(ray)) return;
                 // Full hands have prompts of their own, and in the sea they must not hide the way out.
-                if(Feet.Water>.05f && AimLadder()) return;
+                if(Feet.Water>.05f && AimLadder(ray)) return;
                 if(AimCrane(ray)) return;
                 if(Foam.Filler.Aim(ray)) { focus=Use.Foam; Prompt=Foam.Filler.Prompt; return; }
                 if(AimKeeperCase(ray)) return;
@@ -1096,20 +1109,18 @@ namespace Heliopause
                 if(AimFreight(ray)) return;
                 if(AimCloset(ray)) return;
                 if(AimHome(ray)) return;
-                if(AimLadder()) return;
-                float reach=Model ? Outside && !steps.CanOpen ? 4.25f : 3.1f : 2.45f;
-                bool contact=Physics.Raycast(ray,out var surface,reach,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore);
+                if(AimLadder(ray)) return;
+                float arm=ReachFor(Use.Hatch);
+                bool contact=Physics.Raycast(ray,out var surface,HandReach+ReleaseSlack,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore);
                 if(contact && TouchPlate.Passed(ray,surface.collider)) return;
-                // The stair of a hull with a plan keeps the ground further from its door.
-                float arm=Outside && Hull.Plan!=null ? 2.95f : 2.45f;
-                bool hit=contact && surface.distance<=arm;
+                bool hit=contact && surface.distance<=HandReach;
                 // Once retracted the door is inside its pocket. Keep the aperture
                 // addressable, but never let the use ray pass through a partition.
                 bool aperture=open && Mathf.Abs(ray.direction.x)>.35f &&
                     (Model?steps.HatchBounds:new Bounds(new(1.83f,1,-3.32f),new(.24f,2.1f,1.12f))).IntersectRay(ray,out float d)
-                    && d>0 && d<arm && (!hit || surface.distance>d);
-                bool recall=Model && steps.ReachShutter(ray,contact?surface.distance:reach);
-                if(recall || aperture || hit && (surface.collider==seal || steps.IsSwitch(surface.collider)))
+                    && d>0 && d<=arm && (!contact || surface.distance>d);
+                bool recall=Model && steps.ReachShutter(ray,contact?Mathf.Min(surface.distance,arm):arm);
+                if(recall || aperture || contact && surface.distance<=arm && (surface.collider==seal || steps.IsSwitch(surface.collider)))
                 {
                     focus=Use.Hatch;
                     Prompt=DoorsLocked && Crew.Visiting?"Locked at helm":
@@ -1179,7 +1190,7 @@ namespace Heliopause
                 else if(hit && AimShells(surface)) focus=Use.Shells;
                 else if(hit && AimDung(surface)) focus=Use.Dung;
                 else if(hit && AimSedge(surface)) focus=Use.Sedge;
-                else if(Model && contact && surface.collider.name=="Settee" && !Outside && !steps.Overturned &&
+                else if(Model && contact && surface.distance<=ReachFor(Use.Desk) && surface.collider.name=="Settee" && !Outside && !steps.Overturned &&
                     KestrelLounge.Aim(ray,out var cushion))
                 {
                     if(Crew.SeatBusy(cushion)) { Prompt="Cushion occupied"; return; }
@@ -1188,7 +1199,7 @@ namespace Heliopause
                     Prompt=Hull==ShipType.Heron ? "E   Sit at the crane" : Hull.Air.Airy && cushion==KestrelLounge.Aft ? "E   Sit at the drill window" : Hull.Plan!=null ? cushion!=KestrelLounge.Aft || float.IsFinite(KestrelLounge.Sill.x) ? "E   Sit down" : "E   Sit at the table" : "E   Sit on the settee";
                 }
                 else if(Crew.Visiting) return;
-                else if(hit && !Outside && surface.collider.name=="Helm")
+                else if(contact && surface.distance<=ReachFor(Use.Chair) && !Outside && surface.collider.name=="Helm")
                 {
                     focus=Use.Chair;
                     Prompt="E   Take the helm";
@@ -1210,12 +1221,12 @@ namespace Heliopause
                     focus=Use.Isolator;
                     Prompt=Bay.Prompt;
                 }
-                else if(hit && !steps.Overturned && Bunk.CanUse(surface))
+                else if(contact && surface.distance<=ReachFor(Use.Berth) && !steps.Overturned && Bunk.CanUse(surface))
                 {
                     focus=Use.Berth;
                     Prompt=Hull==ShipType.Heron ? "E   Climb up to the bunk" : "E   Lie down";
                 }
-                else if(steps.Laddered && steps.Overturned && !Outside)
+                else if(steps.Laddered && steps.Overturned && !Outside && AtEntry(ray,ReachFor(Use.ClimbOut)))
                 {
                     // The steps to the door lead over a man's height of ceiling now.
                     focus=Use.ClimbOut;
@@ -1336,7 +1347,7 @@ namespace Heliopause
         // Whoever looks at the door itself and not at its plate lays the hand on the door.
         void TouchHatch()
         {
-            if(!Tools.Touch.Reaching && Physics.Raycast(eyes.transform.position,eyes.transform.forward,out var hit,2.95f,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore) &&
+            if(!Tools.Touch.Reaching && Physics.Raycast(eyes.transform.position,eyes.transform.forward,out var hit,ReachFor(Use.Hatch),Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore) &&
                 hit.collider==seal) Tools.Touch.Begin(null,hit.point,hit.normal);
         }
 

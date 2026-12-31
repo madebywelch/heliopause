@@ -232,7 +232,7 @@ namespace Heliopause
                 }
                 yield return Walk(.05f,12.95f);
             }
-            else yield return Walk(0,7.3f);
+            else yield return Walk(0,7.75f);
             yield return Aim(KestrelHelm.Seat+Vector3.up*.7f);
             Require(game.Prompt.Contains("Take the helm"),"helm in reach");
             yield return Tap(Key.E);

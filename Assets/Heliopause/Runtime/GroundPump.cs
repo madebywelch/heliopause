@@ -4,8 +4,7 @@ using PumpAction=Heliopause.GroundTool.PumpAction;
 
 namespace Heliopause
 {
-    // One pump and pillow belong to the expedition. The canister is the
-    // handle for deploying the kit and taking oil away from the pillow.
+    // Existing expeditions can still run and empty their saved pump and pillow.
     [Serializable]
     internal struct GroundPump
     {
@@ -128,20 +127,7 @@ namespace Heliopause
                 game.CrewNotice(ApplyPump(action,site,mouth,ref game.Pack.Store.Slots[slot]));
                 if(action==PumpAction.Fill) game.Pack.Store.Revision++;
             }
-            if(!kit.Set)
-            {
-                if(!Physics.Raycast(eye.position,eye.forward,out var hit,3,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore)
-                    || !GroundBed.Terrain(hit.collider) || (game.Rotation*hit.normal).y<.95f) return;
-                TreePrompt="E   Set oil pump and pillow tank";
-                if(!use) return;
-                var forward=Vector3.ProjectOnPlane(game.Rotation*eye.forward,Vector3.up);
-                if(forward.sqrMagnitude<.001f) forward=Vector3.forward;
-                var site=Perch.Capture(game,hit.point,Quaternion.Inverse(game.Rotation)*Quaternion.LookRotation(forward));
-                if(!site.Valid || site.Sunk) return;
-                Operate(PumpAction.Set,site);
-                return;
-            }
-            if(!kit.Site.Locate(game,out var at)) return;
+            if(!kit.Set || !kit.Site.Locate(game,out var at)) return;
             var back=Quaternion.Inverse(at.rotation);
             var ray=new Ray(back*(eye.position-at.position),back*eye.forward);
             bool tank=new Bounds(GroundPumpView.Tank,new Vector3(1.9f,.85f,2.85f)).IntersectRay(ray,out float d) && d<3;
@@ -163,10 +149,10 @@ namespace Heliopause
                 var action=kit.Plugged?PumpAction.Unplug:kit.Laid?PumpAction.Lift:PumpAction.Pack;
                 string label=action==PumpAction.Unplug?"Unplug":action==PumpAction.Lift?"Lift hose":"Pack pump";
                 bool blocked=!kit.Laid && kit.Grams>0;
-                TreePrompt=$"{status}   {load}   "+(blocked?"Empty pillow first":"E   "+label);
+                TreePrompt=blocked?$"{load}   Empty pillow first":$"{status}   {load}   E   {label}";
                 if(use && !blocked) Operate(action,kit.Site);
             }
-            else if(!kit.Plugged && ray.direction.y<-.05f)
+            else if((TreePrompt==null || kit.Laid) && !kit.Plugged && ray.direction.y<-.05f)
             {
                 float distance=-ray.origin.y/ray.direction.y;
                 var mouth=ray.GetPoint(distance);
@@ -177,7 +163,8 @@ namespace Heliopause
             }
         }
 
-        internal enum PumpAction : byte { Set=32, Lower, Plug, Unplug, Lift, Pack, Fill }
+        // Wire value 32 was placement. Leave it unused for older guests.
+        internal enum PumpAction : byte { Lower=33, Plug, Unplug, Lift, Pack, Fill }
 
         internal string ApplyPump(PumpAction action,Perch site,Vector3 mouth,ref ItemStack can) =>
             drive.Apply(game.Drill,action,site,mouth,ref can,action==PumpAction.Plug && Cable(out var lead)?lead:null,
@@ -214,12 +201,6 @@ namespace Heliopause
         {
             ref var kit=ref drill.Portable;
             const string changed="Pump changed. Aim again";
-            if(action==PumpAction.Set && !kit.Set)
-            {
-                kit=new GroundPump { Set=true,Site=site };
-                Inspect(drill,storm);
-                return "Pump set. Aim at a hole and press E to lower the hose";
-            }
             if(!kit.Set || !kit.Site.Same(site)) return changed;
             switch(action)
             {

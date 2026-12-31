@@ -431,10 +431,10 @@ namespace Heliopause
             model.Show(State,dt);
         }
 
-        internal bool Aim(Ray ray)
+        internal bool Aim(Ray ray,float reach=Expedition.HandReach)
         {
             if(!root || game.Outside || game.Seat!=Expedition.Station.Walking) return false;
-            return model.Reach.Raycast(ray,out var hit,2.3f) &&
+            return model.Reach.Raycast(ray,out var hit,reach) &&
                 !(Physics.Raycast(ray,out var wall,hit.distance-.02f,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore) && !wall.transform.IsChildOf(root));
         }
 
@@ -492,7 +492,7 @@ namespace Heliopause
 
         bool AimPrinter(Ray ray)
         {
-            if(Cells.Held!=null || Freight?.CarriedBy(FreightPeer)!=null || !Goods.Aim(ray)) return false;
+            if(Cells.Held!=null || Freight?.CarriedBy(FreightPeer)!=null || !Goods.Aim(ray,ReachFor(Use.Printer))) return false;
             focus=Use.Printer;
             Prompt=Goods.Prompt;
             return true;

@@ -560,6 +560,7 @@ namespace Heliopause
                     var facing=game.Rotation*game.transform.forward;
                     game.Face(game.Heading+Vector3.SignedAngle(new Vector3(facing.x,0,facing.z),new Vector3(way.x,0,way.z),Vector3.up));
                     Live(game,Tick,Vector3.forward,rise:true,fast:true);
+                    if(!ladder) game.eyes.transform.LookAt(step,game.Feet.LocalUp);
                 }
                 if(ladder)
                 {

@@ -932,6 +932,28 @@ namespace Heliopause
         // Keep both corners inside the same 16:9 frame on a wide display.
         static float VisorInset(float w) => Mathf.Max(36,(w-1422)*.5f+36);
 
+        // Brief reminders beside the held tool on its first two draws this session.
+        readonly System.Collections.Generic.Dictionary<Inventory.Tool,int> toolDraws=new();
+        string toolKeys;
+        float toolUntil;
+
+        void ShowToolKeys(Inventory.Tool tool)
+        {
+            toolKeys=tool switch
+            {
+                Inventory.Tool.Mover => "Hold click   Dig",
+                Inventory.Tool.Monocular => "Hold right click   Look",
+                Inventory.Tool.Detector => "Hold right click   Scan",
+                Inventory.Tool.Foam => "Hold click   Spray",
+                _ => null
+            };
+            if(toolKeys==null || !game.Settings.hints) return;
+            toolDraws.TryGetValue(tool,out int seen);
+            if(seen>=2) { toolKeys=null; return; }
+            toolDraws[tool]=seen+1;
+            toolUntil=Time.unscaledTime+4;
+        }
+
         void DrawHotbar(float w,float h)
         {
             var kit=game.Pack;
@@ -948,6 +970,7 @@ namespace Heliopause
             var hand=(held,slot,held==Inventory.Tool.Grip?kit.Mode:default,level);
             if(visorHand!=hand)
             {
+                if(visorHand.item!=held || visorHand.mode!=hand.Item3) ShowToolKeys(kit.Function);
                 visorHand=hand;
                 beltUntil=Time.unscaledTime+3;
             }
@@ -958,6 +981,8 @@ namespace Heliopause
                 string mode=held==Inventory.Tool.Grip?kit.Mode.ToString():"";
                 if(level) mode+="   Level";
                 var r=new Rect(w-inset-263,h-100,263,64);
+                if(toolKeys!=null && Time.unscaledTime<toolUntil && game.Settings.hints)
+                    Text(r.x,r.y-30,toolKeys,14,Ivory,r.width,true);
                 Plate(r,Graphite);
                 KitImage(slot>=0?kit.At(slot):ItemStack.Of(held),new Rect(r.x+6,r.y+5,54,54));
                 Text(r.x+66,r.y+(mode.Length>0?4:17),name,16,Ivory,192);

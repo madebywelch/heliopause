@@ -38,14 +38,14 @@ namespace Heliopause
         internal bool Using => focus!=Use.None;
         internal bool CrewHatchAim(Ray ray,bool outside)
         {
-            float reach=Model ? outside && !steps.CanOpen ? 4.25f : 3.1f : 2.45f;
+            const float reach=HandReach+ReleaseSlack;
             bool hit=Physics.Raycast(ray,out var surface,reach,Physics.DefaultRaycastLayers,
                 QueryTriggerInteraction.Ignore);
             float clear=hit?surface.distance:reach;
             return Model && steps.ReachShutter(ray,clear,outside) ||
-                hit && (surface.collider==seal || steps.IsSwitch(surface.collider)) && clear<=2.45f ||
+                hit && (surface.collider==seal || steps.IsSwitch(surface.collider)) ||
                 open && Mathf.Abs(ray.direction.x)>.35f && steps.HatchBounds.IntersectRay(ray,out float d) &&
-                d>0 && d<2.45f && (!hit || clear>d);
+                d>0 && d<=reach && (!hit || clear>d);
         }
 
         internal void CrewHatch(bool requested)

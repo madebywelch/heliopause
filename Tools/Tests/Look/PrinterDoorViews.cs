@@ -12,6 +12,54 @@ namespace Heliopause
 {
     public static partial class LookViews
     {
+        [LookView("hand-reach")]
+        static IEnumerator SwiftReach(Vector3 spot,Vector3 light)
+        {
+            var hud=game.GetComponent<Instruments>();
+            hud.enabled=true;
+            typeof(Instruments).GetProperty("ShowFps").SetValue(hud,false);
+            Helmet(false);
+            Stand(new Vector3(.7f,.05f,0),90,0);
+            yield return Frames(50);
+            var door=game.steps.HatchBounds;
+            DualSenseGamepadHID pad=null;
+            foreach(string controls in new[]{"keys","pad"})
+            {
+                if(controls=="pad")
+                {
+                    pad=(DualSenseGamepadHID)InputSystem.AddDevice(new InputDeviceDescription
+                    {
+                        interfaceName="HID", product="DualSense Wireless Controller", manufacturer="Sony Interactive Entertainment",
+                        capabilities=new HID.HIDDeviceDescriptor { vendorId=0x54C, productId=0xCE6, usage=5, usagePage=HID.UsagePage.GenericDesktop, inputReportSize=64, outputReportSize=48 }.ToJson()
+                    });
+                    foreach(float value in new[]{.9f,0f})
+                    {
+                        using(StateEvent.From(pad,out var ev)) { pad.rightStick.x.WriteValueIntoEvent(value,ev); InputSystem.QueueEvent(ev); }
+                        InputSystem.Update();
+                        yield return Frames(2);
+                    }
+                }
+                foreach(bool outside in new[]{false,true})
+                foreach(int metres in new[]{1,2,3,5})
+                {
+                    // Look diagonally from the helm end for the longest cabin sightline.
+                    var at=outside ? new Vector3(door.max.x+metres,.1f,0) :
+                        metres==5 ? new Vector3(-.85f,.05f,3.45f) : new Vector3(door.min.x-metres,.05f,0);
+                    Stand(at,outside?-90:90,0);
+                    game.Feet.Reset();
+                    yield return Frames(36);
+                    var eye=game.eyes.transform.position;
+                    Look(new Vector3(door.center.x,Mathf.Clamp(eye.y,.45f,1.65f),0));
+                    yield return Frames(12);
+                    string label=$"{controls}-{(outside?"outside":"inside")}-{metres}";
+                    Debug.Log($"LOOK {label} eye {game.eyes.transform.position:F2} bounds {door} pad {game.Hands.OnPad} outside {game.Outside} prompt {game.Prompt}");
+                    if(game.Hands.OnPad!=(controls=="pad")) throw new InvalidOperationException("Input changed during "+label);
+                    Save(label);
+                }
+            }
+            InputSystem.RemoveDevice(pad);
+        }
+
         // The ship's printer as a player uses it: E opens it, the prompt counts down, Square takes the lamp.
         [LookView("printer-door")]
         static IEnumerator PrinterDoor(Vector3 spot,Vector3 light)

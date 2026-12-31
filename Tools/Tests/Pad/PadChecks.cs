@@ -678,7 +678,7 @@ namespace Heliopause
             Require(game.eyes.fieldOfView<wide*.7f,"L2 looks closely");
             Set(Btn.L2,false);
             yield return Frames(20);
-            yield return Walk(0,7.3f);
+            yield return Walk(0,7.75f);
             yield return Aim(KestrelHelm.Seat+Vector3.up*.7f);
             Require(game.Prompt=="E   Take the helm" && game.Hands.Say(game.Prompt)==Hands.Sign(Btn.Square)+"   Take the helm","the prompt shows a square");
             yield return Shot("4-chair");

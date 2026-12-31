@@ -485,7 +485,7 @@ namespace Heliopause
         static Vector2 Step1 => new(Side*(Van?.95f:1.3f),Ship.Entry.Z);
         static Vector2 Foot => new(Side*(Cutter?8.6f:Van?3.3f:Driller?5f:4.7f),Ship.Entry.Z);
         // From where the shut door is in reach: the ground, or the head of the long stair.
-        static Vector2 Call => new(Cutter?4.4f:Foot.x,Ship.Entry.Z);
+        static Vector2 Call => new(Cutter?4.4f:Van?Side*2.95f:Foot.x,Ship.Entry.Z);
         static Vector3 Leaf(bool inside) => new(Side*(Ship.Entry.Seal-.02f),inside?1.2f:1.1f,Ship.Entry.Z);
 
         IEnumerator Way(params float[] xz) { for(int i=0;i<xz.Length;i+=2) yield return Walk(xz[i],xz[i+1]); }
@@ -1465,6 +1465,7 @@ namespace Heliopause
             yield return Walk(Foot.x,Foot.y,.3f);
             if(climb)
             {
+                if(Van) yield return Walk(Call.x,Call.y,.2f);
                 yield return Use(Leaf(false),"Climb aboard");
                 yield return Wait(4);
             }
@@ -1733,6 +1734,7 @@ namespace Heliopause
             yield return Shot("slope-foot");
             if(climb)
             {
+                if(Van) yield return Walk(Call.x,Call.y,.2f);
                 yield return Use(Leaf(false),"Climb aboard");
                 yield return Wait(4);
             }

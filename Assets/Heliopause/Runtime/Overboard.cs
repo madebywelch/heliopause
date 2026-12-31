@@ -136,8 +136,17 @@ namespace Heliopause
         {
             deck=default;
             if(!Afoot && !(game.Afloat && game.Outside && game.Feet.Water>.05f)) return false;
-            bool Near(Vector3 step) => new Vector2(step.x-body.position.x,step.z-body.position.z).sqrMagnitude<2.4f*2.4f && Abs(step.y-body.position.y)<2.6f;
-            if(game.ObservedRamp is { Open:true } ramp && Near(ramp.Tip)) { deck=game.ObservedHull.Aft.Landing; return true; }
+            var ray=new Ray(eyes.position,eyes.forward);
+            bool Near(Vector3 step,bool stern=false)
+            {
+                // A swimmer can see the leading edge from below, where a
+                // downward tread test alone would miss it.
+                var edge=new Bounds(step,stern?new Vector3(1.6f,.32f,.35f):new Vector3(.35f,.32f,1.4f));
+                bool hit=Physics.Raycast(ray,out var surface,game.BoardingReach,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore);
+                if(hit && (stern ? game.ObservedRamp.IsTread(surface) : game.steps.IsTread(surface))) return true;
+                return edge.IntersectRay(ray,out float d) && d<=(hit?surface.distance:game.BoardingReach);
+            }
+            if(game.ObservedRamp is { Open:true } ramp && Near(ramp.Tip,true)) { deck=game.ObservedHull.Aft.Landing; return true; }
             // Swimmers climb the side ladder on its rungs. The stern ramp still takes E.
             if(!Afoot && game.steps.Laddered && game.HatchRequested) return false;
             if(game.HatchAperture<.9f || !game.steps.Clear || !Near(game.steps.RampTip)) return false;

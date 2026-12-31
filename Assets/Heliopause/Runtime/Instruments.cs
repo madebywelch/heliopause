@@ -10,7 +10,7 @@ namespace Heliopause
         internal static readonly Color frost = CabinLight.Porcelain, amber = CabinLight.Cabin;
         readonly Color panel = CabinLight.Overlay;
 
-        public const string BuildNumber="0453";
+        public const string BuildNumber="0454";
         const string BuildLabel="Build "+BuildNumber;
         public bool ShowFps { get; private set; } = true;
         WhatsNew news; // Covers the same corner as the list of sounds
@@ -295,25 +295,49 @@ namespace Heliopause
 
         // World prompts use wide spaces between choices and three between key and verb.
         static readonly System.Text.RegularExpressions.Regex actionKey=
-            new(@"(?:^| {4,})(?:Hold )?(?:[A-Z]|Space|Tab|Shift|Ctrl|Option|F1|Left click|Right click) {2,}");
+            new(@"(?:^|\n| {4,})(?:Hold )?(?:[A-Z]|Space|Tab|Shift|Ctrl|Option|F1|Left click|Right click) {2,}");
+
+        // Short labels are for the visor only. Keep the full action in the
+        // simulation for other readers, including the pilot checks.
+        static string HandLabel(string action) => action switch
+        {
+            "E   Open hatch" or "E   Open the printer" => "E   Open",
+            "E   Close hatch" => "E   Close",
+            "E   Take the helm" => "E   Take helm",
+            "E   Deploy ramp" => "E   Lower steps",
+            "F   Close behind me" => "F   Auto-close",
+            _ => action
+        };
 
         void WalkingAction(string prompt,float w,float y)
         {
+            void Line(string action,int size,float top,Color ink)
+            {
+                string label=game.Hands.Say(HandLabel(action.Trim()));
+                face.fontSize=size;
+                float width=PadSigns.Measure(label,game.Hands.Sony,face)+12;
+                float scale=Mathf.Min(1,(w-2*VisorInset(w))/width);
+                var matrix=GUI.matrix;
+                GUI.matrix=matrix*Matrix4x4.TRS(new Vector3((w-width*scale)*.5f,top),Quaternion.identity,new Vector3(scale,scale,1));
+                Plain(1,2,label,size,Color.black,width,TextAnchor.MiddleCenter);
+                Plain(0,0,label,size,ink,width,TextAnchor.MiddleCenter);
+                GUI.matrix=matrix;
+            }
+
             var first=actionKey.Match(prompt);
-            if(!first.Success) { Strip(prompt,y+3,w); return; }
-            var next=first.Index==0?first.NextMatch():first;
-            string left=game.Hands.Say(next.Success?prompt[..next.Index]:prompt);
-            string right=next.Success?game.Hands.Say(prompt[next.Index..].TrimStart()):null;
-            face.fontSize=17;
-            float a=PadSigns.Measure(left,game.Hands.Sony,face)+32;
-            float b=right==null?0:PadSigns.Measure(right,game.Hands.Sony,face)+32;
-            float width=a+(right==null?0:8+b);
-            float scale=Mathf.Min(1,(w-2*VisorInset(w))/width);
-            var matrix=GUI.matrix;
-            GUI.matrix=matrix*Matrix4x4.TRS(new Vector3((w-width*scale)*.5f,y+21*(1-scale)),Quaternion.identity,new Vector3(scale,scale,1));
-            KitButtonFace(new Rect(0,0,a,42),left,first.Index==0);
-            if(right!=null) KitButtonFace(new Rect(a+8,0,b,42),right,first.Index!=0);
-            GUI.matrix=matrix;
+            if(!first.Success)
+            {
+                Line(prompt,15,y,Ivory);
+                return;
+            }
+            var next=first.NextMatch();
+            Line(prompt[first.Index..(next.Success?next.Index:prompt.Length)],17,y,Ivory);
+            if(next.Success)
+            {
+                var end=next.NextMatch();
+                Line(prompt[next.Index..(end.Success?end.Index:prompt.Length)],14,y+25,frost);
+            }
+            else if(first.Index>0) Line(prompt[..first.Index],14,y+25,frost);
         }
 
         void WalkingAim(float w,float h)
@@ -324,20 +348,9 @@ namespace Heliopause
                 Plate(new Rect(w*.5f-3,h*.5f-3,6,6),Graphite,3);
                 Plate(new Rect(w*.5f-2,h*.5f-2,4,4),Ivory,2);
             }
-            // Centre at 910 on the 1080 canvas. Leave the rest of the row free for results.
-            float top=h-147;
-            if(prompt.Length>0)
-            {
-                int split=prompt.IndexOf('\n');
-                if(split<0) WalkingAction(prompt,w,top);
-                else
-                {
-                    WalkingAction(prompt[(split+1)..],w,top);
-                    top-=46;
-                    WalkingAction(prompt[..split].TrimEnd(),w,top);
-                }
-            }
-            if(game.FounderLabel() is string tags) FounderStrip(tags,top-39,w);
+            if(game.CallingShip) Strip(prompt,h-147,w);
+            else if(prompt.Length>0) WalkingAction(prompt,w,h*.5f+14);
+            if(game.FounderLabel() is string tags) FounderStrip(tags,h-186,w);
         }
 
         void DrawHud(float w,float h,float scale)

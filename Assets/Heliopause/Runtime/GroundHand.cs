@@ -177,11 +177,10 @@ namespace Heliopause
             var pack=game.Pack;
             if(pack.Held!=Inventory.Tool.Canister || game.Tools.Current!=Inventory.Tool.Canister ||
                 !game.Outside || !Inventory.OnFoot(game) || pack.Open || game.Paused || game.InOrbit ||
-                game.Exterior || game.Walk?.Floating==true || hands?.Held(Act.Click)!=true) return false;
+                game.Exterior || game.Walk?.Floating==true || hands==null) return false;
             int slot=pack.CanisterSlot;
             if(slot<0) return false;
             ref var can=ref pack.Store.Slots[slot];
-            if(can.Charge>=ItemStack.OilCapacity) return false;
             var eye=game.eyes.transform;
             if(!Physics.Raycast(eye.position,eye.forward,out var hit,2.5f,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore)
                 || !GroundBed.Terrain(hit.collider) || (game.Rotation*hit.normal).y<=.78f) return false;
@@ -191,9 +190,16 @@ namespace Heliopause
             var vent=drill.Seep(World,point.x,point.z);
             if(!Drilling.Wet(vent))
             {
-                Hint("Aim at the wet centre of the seep");
+                if(hands.Held(Act.Click) && can.Charge<ItemStack.OilCapacity) Hint("Aim at the wet centre of the seep");
                 return false;
             }
+            if(can.Charge>=ItemStack.OilCapacity)
+            {
+                TreePrompt="Canister full";
+                return false;
+            }
+            TreePrompt=hands.OnPad?"Hold Click   Fill canister":"Hold Left click   Fill canister";
+            if(!hands.Held(Act.Click)) return false;
             // Half-litre strokes keep pack revisions and crew reports off the frame clock.
             oilTime+=dt;
             var asked=game.Crew is { Active:true, IsHost:false } crew?crew.Get<CrewWells>():null;
@@ -213,13 +219,21 @@ namespace Heliopause
             oilTime=Mathf.Max(0,oilTime-strokes*.1f);
             if(drill.Store.Fill(drill.Finder.First,strokes*Drilling.Dip,ref can)==0) return false;
             pack.Store.Revision++;
-            return can.Charge<ItemStack.OilCapacity;
+            if(can.Charge<ItemStack.OilCapacity) return true;
+            TreePrompt="Canister full";
+            return false;
         }
 
         internal void Tick(Hands hands,float dt)
         {
             using var _=Cost.Auto();
+            TreePrompt=null;
             FillingOil=!(Tripod?.PourTime>0) && Dip(hands,dt);
+            if(FillingOil)
+            {
+                double litres=game.Pack.Store.Slots[game.Pack.CanisterSlot].Charge/Pool.Density(Pool.Oil);
+                TreePrompt+=$"   {litres:0.0} L";
+            }
             dipped=Time.frameCount;
             if(!FillingOil) oilTime=0;
             GroundJudge.Tick();
@@ -245,7 +259,6 @@ namespace Heliopause
                 cutting=null;
                 Forget();
             }
-            TreePrompt=null;
             PumpTick(hands,dt);
             bool free=Free && game.Tools.MouthOpen;
             if(!free) cutting=null;

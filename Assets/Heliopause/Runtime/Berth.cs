@@ -46,7 +46,7 @@ namespace Heliopause
             }
         }
 
-        public bool CanUse(RaycastHit hit) => game.Feet.Grounded && !game.Outside && hit.distance <= 2.1f &&
+        public bool CanUse(RaycastHit hit) => game.Feet.Grounded && !game.Outside &&
             (ladder ? hit.collider.name == "Ladder" : hit.collider.name is "Berth" or "Berth pillow" && hit.point.y > .452f);
 
         // Check the full walking capsule. A pulled-out drawer can block the

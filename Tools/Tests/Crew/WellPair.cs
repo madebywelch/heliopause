@@ -48,8 +48,6 @@ namespace Heliopause
                 yield return Sync(label);
             }
             yield return Ask(PumpOrder.Fill,()=>drill.Portable.Grams==0 && (IsHost || game.Pack.Store.Slots[0].Charge==17),"filled");
-            yield return Ask(PumpOrder.Pack,()=>!drill.Portable.Set,"packed");
-            yield return Ask(PumpOrder.Set,()=>drill.Portable.Set,"deployed");
             if(IsHost)
             {
                 drill.Finder.First=bed;
@@ -93,6 +91,8 @@ namespace Heliopause
             }
             if(SystemInfo.supportsInstancing) yield return Wait("Turnstone reads dry",()=>channel.See(0).Phase==Pump.Dry);
             yield return Ask(PumpOrder.Unplug,()=>!drill.Portable.Plugged,"unplugged");
+            yield return Ask(PumpOrder.Lift,()=>!drill.Portable.Laid,"lifted");
+            yield return Ask(PumpOrder.Pack,()=>drill.Portable.Set && drill.Portable.Grams==2076,"oil blocks packing");
             var prior=crew.ParkedMeter;
             yield return Sync("cut");
             if(IsHost)
@@ -104,6 +104,7 @@ namespace Heliopause
             yield return Wait("reconnected with pillow and dry ledger",()=>crew.ParkedMeter!=null && crew.ParkedMeter!=prior &&
                 drill.Store.SurveyReady && drill.Portable.Grams==0 && drill.Store.Used(bed)==bed.Stock &&
                 (IsHost || game.Pack.Store.Reserved==-1 && game.Pack.Store.Slots[0].Charge==2093),60);
+            yield return Ask(PumpOrder.Pack,()=>!drill.Portable.Set,"packed");
             yield return Sync("complete");
             finished=true;
             Debug.Log("CREW DONE "+Role);

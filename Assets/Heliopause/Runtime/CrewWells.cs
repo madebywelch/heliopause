@@ -230,9 +230,6 @@ namespace Heliopause
                 if((pose.position+pose.rotation*target-eye).sqrMagnitude>6*6) return "Move closer to the pump";
                 if(game==null)
                 {
-                    if(action==PumpAction.Set && ((site.Pose*Vector3.up-Vector3.up).sqrMagnitude>.0001f ||
-                        !OceanWorld.TryLand(0,site.East,site.North,out float deck,out var normal) || normal.y<.95f ||
-                        Mathf.Abs(deck+LandingGear.Feet[0].y-site.Level)>.4f)) return "Set the pump on level ground";
                     bool connected=drill.Portable.Plugged;
                     var result=drive.Apply(drill,action,site,mouth,ref gear.Pack[slot],
                         action==PumpAction.Plug?Port(source):null,Storm(site));
@@ -240,15 +237,7 @@ namespace Heliopause
                     if(connected && !drill.Portable.Plugged) Disconnect();
                     return result;
                 }
-                if(!site.Locate(game,out var local)) return "Stand outside beside the pump";
-                if(action==PumpAction.Set)
-                {
-                    var up=Quaternion.Inverse(game.Rotation)*Vector3.up;
-                    if((site.Pose*Vector3.up-Vector3.up).sqrMagnitude>.0001f ||
-                        !Physics.Raycast(local.position+up*.4f,-up,out var hit,.8f,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore) ||
-                        !GroundBed.Terrain(hit.collider) || Vector3.Dot(up,hit.normal)<.95f)
-                        return "Set the pump on level ground near the host";
-                }
+                if(!site.Locate(game,out _)) return "Stand outside beside the pump";
                 return game.Cutter.ApplyPump(action,site,mouth,ref gear.Pack[slot]);
             }
             double before=gear[slot]==Inventory.Tool.Canister?gear.Pack[slot].Charge:0;
@@ -630,7 +619,7 @@ namespace Heliopause
             if(crew.IsHost)
             {
                 var command=r.ReadByte();
-                if((PumpAction)command is >=PumpAction.Set and <=PumpAction.Fill) return Operate(source,(PumpAction)command,r);
+                if((PumpAction)command is >=PumpAction.Lower and <=PumpAction.Fill) return Operate(source,(PumpAction)command,r);
                 if(command==Paid) return Settle(source,r);
                 if(command==Dip) return Pour(source,r);
                 var order=(WellOrder)command;

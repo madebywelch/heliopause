@@ -7,11 +7,6 @@ namespace Heliopause
     // through, and a line covers a drop or a wall that no staircase fits.
     public sealed partial class Expedition
     {
-        // The line from the hatch ends where a climber finds footing. That is
-        // further out over a deep hole. Zero until it has been measured.
-        const float ShortLine=9;
-        float line;
-        int lineCrash, lineStrokes;
         Vector3 HatchSill => Model ? Hull.Side.Sill : new(2.45f,.05f,-3.32f);
         Vector3 HatchHead => HatchSill+Vector3.up*1.9f;
 
@@ -72,6 +67,9 @@ namespace Heliopause
             var near=transform.position-sill;
             if(near.z>.25f || near.sqrMagnitude>16 || Mathf.Abs(near.x)>gate.Portal.x+1.1f ||
                 near.y<-.3f || near.y>gate.Portal.y+.2f || (Rotation*Vector3.up).y>.82f) return false;
+            var mouth=new Bounds(sill+Vector3.up*(gate.Portal.y*.5f),new Vector3(2*gate.Portal.x,gate.Portal.y,.1f));
+            if(!mouth.IntersectRay(ray,out float distance) || distance>ReachFor(Use.ClimbIn) ||
+                Physics.Raycast(ray,distance,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore)) return false;
             var gap=sill+Vector3.up*(gate.Portal.y*.45f);
             // A post may obscure the opening at eye level. The chest still
             // needs a clear line to the opening before the pilot can duck under.
@@ -112,13 +110,12 @@ namespace Heliopause
             float cover=HatchCover;
             if(Outside)
             {
-                if(steps.Ready && !steps.Fallback || !NearHatch()) return false;
+                if(steps.Ready && !steps.Fallback || !AtEntry(ray,ReachFor(Use.ClimbIn))) return false;
                 if(cover>Passable)
                 {
                     // Back in the way he came, from the hollow that he has dug.
                     if(WayDug)
                     {
-                        if((HatchMiddle-transform.position).sqrMagnitude>5*5) return false;
                         focus=Use.ClimbIn;
                         Prompt="E   Climb aboard";
                         return true;
@@ -135,8 +132,9 @@ namespace Heliopause
             // stands in the frame when the door is open.
             var frame=steps.HatchBounds;
             frame.Expand(new Vector3(.8f,.1f,.1f));
-            if(!Physics.Raycast(ray,out var hit,2.45f,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore) ||
-                hit.collider!=seal && !(GroundBed.Terrain(hit.collider) && (seal.Raycast(ray,out _,2.45f) || frame.Contains(hit.point)))) return false;
+            float reach=ReachFor(cover<=Passable ? Use.ClimbOut : open ? Use.Hatch : Use.Earth);
+            if(!Physics.Raycast(ray,out var hit,reach,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore) ||
+                hit.collider!=seal && !(GroundBed.Terrain(hit.collider) && (seal.Raycast(ray,out _,reach) || frame.Contains(hit.point)))) return false;
             if(steps.Ready && !steps.Fallback && cover<=Passable) return false;
             bool hollow=cover>Passable && open && FindHollow(out _);
             focus=cover<=Passable || hollow ? Use.ClimbOut : open ? Use.Hatch : Use.Earth;
@@ -148,10 +146,10 @@ namespace Heliopause
 
         // The steps and the ramp are ladders while they are out. Beside a shut
         // hatch a swimmer climbs in by hand.
-        bool AimLadder()
+        bool AimLadder(Ray ray)
         {
             if(!Afloat || !Outside || Feet.OnRungs) return false;
-            if(Fall.AtDoor(out _))
+            if(Fall.AtDoor(out boardingDeck))
             {
                 focus=Use.Return;
                 Prompt="E   Climb aboard";
@@ -160,8 +158,7 @@ namespace Heliopause
             // The rungs under an open door are climbed like any others.
             if(steps.Laddered && HatchRequested && !Fall.Afoot) return false;
             if(HatchRequested && Feet.Water<=.05f) return false;
-            var gap=transform.position-HatchSill;
-            if((Model ? gap.x*Hull.Entry.Out : gap.x)<-2 || new Vector2(gap.x,gap.z).sqrMagnitude>4.5f*4.5f) return false;
+            if(!AtEntry(ray,ReachFor(steps.Laddered && !Crew.Visiting ? Use.Hatch : Use.ClimbIn))) return false;
             // A press opens the door of a ship with a ladder, which then comes down.
             focus=steps.Laddered && !Crew.Visiting ? Use.Hatch : Use.ClimbIn;
             Prompt=focus==Use.Hatch ? "E   Open hatch" : "E   Climb aboard";
@@ -177,24 +174,15 @@ namespace Heliopause
         string Cover => OceanWorld.World==3 ? "snow" : GroundMatter.Sandy(OceanWorld.World,Latitude*OceanWorld.Radius,SurfaceAngle*OceanWorld.Radius) ? "sand" : "earth";
         bool HatchCrowded => Mathf.Max(Local.SoilOver(Rotation,HatchSill),Local.SoilOver(Rotation,HatchHead))>-.3f;
 
-        // Anyone standing on the ground beside the wreck can reach the line.
-        bool NearHatch()
+        // A folded stair can be closer than the seal. Stop at the first solid,
+        // including the soil in a buried doorway.
+        bool AtEntry(Ray ray,float reach)
         {
-            var gap=Rotation*(transform.position-HatchSill);
-            float away=new Vector2(gap.x,gap.z).magnitude;
-            // Beside a ship that lies free, only from where the line hangs.
-            if(!Local.Embedded) return away<4.5f;
-            if(away<ShortLine || away>40) return away<ShortLine;
-            if(line==0 || lineStrokes!=GroundLog.Order.Count || lineCrash!=Local.Crashes) Measure(FindFooting(out var feet)?feet:HatchSill);
-            return away<line;
-        }
-
-        void Measure(Vector3 feet)
-        {
-            var run=Rotation*(feet-HatchSill);
-            line=Mathf.Max(ShortLine,new Vector2(run.x,run.z).magnitude+4);
-            lineStrokes=GroundLog.Order.Count;
-            lineCrash=Local.Crashes;
+            bool hit=Physics.Raycast(ray,out var surface,reach,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore);
+            if(hit && (surface.collider==seal || steps.IsSwitch(surface.collider) || steps.IsTread(surface))) return true;
+            float clear=hit ? surface.distance : reach;
+            return steps.ReachShutter(ray,clear) ||
+                steps.HatchBounds.IntersectRay(ray,out float d) && d>0 && d<=clear;
         }
 
         // The leaf slides into its pocket whatever leans on it. Behind it the earth
@@ -411,7 +399,6 @@ namespace Heliopause
                 Notify(CargoRamp!=null ? "No footing outside the hatch. Try the stern ramp" : "No footing outside the hatch. Pull the ship free");
                 return;
             }
-            Measure(feet);
             Squeeze(feet,false);
         }
 

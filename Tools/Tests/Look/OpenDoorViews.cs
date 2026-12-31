@@ -293,9 +293,10 @@ namespace Heliopause
         static IEnumerator StrandedStair()
         {
             var door=game.Hull.Entry;
-            Stand(game.steps.RampTip+new Vector3(door.Out,.1f,0),-90*door.Out,-10);
+            Stand(game.steps.RampTip+new Vector3(.3f*door.Out,.1f,0),-90*door.Out,-10);
             game.Feet.Reset();
             yield return Frames(40);
+            Look(game.steps.HatchBounds.center);
             Set(game.steps,"Fallback",true);
             yield return Frames(1);
             Expect(game.Outside && game.Prompt.Contains("Climb aboard"),"the line is within reach");

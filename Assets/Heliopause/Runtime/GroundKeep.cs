@@ -107,10 +107,12 @@ namespace Heliopause
             // Only the pass for the shade in corners draws the ground before the picture.
             if(!game || camera!=game.eyes || !game.Settings.keepGround || game.Settings.corners==0 ||
                 game.InOrbit || game.CraneSeen || game.Waters.Eye>0 || !OceanWorld.HasAir(OceanWorld.World)) return;
-            // The parked ship's exterior camera sees the ground while the pilot stays aboard.
+            // Keep the ground through lift-off and approach. At 30 m/s even a
+            // 30 Hz frame moves only half the two metres allowed by reprojection.
+            bool near=game.Local.Clearance<=60 && game.Local.Velocity.sqrMagnitude<=30*30;
             // Warm the outdoor terrain passes on the first covered look toward the hatch.
             bool rehearse=game.Way is { Aboard:true, Frames:1 } && TitleView.Covers;
-            if(!rehearse && !game.Outside && !(game.Exterior && !game.Hovering && !game.AtTitle)) return;
+            if(!rehearse && !game.Outside && !(game.Exterior && !game.AtTitle && (!game.Hovering || near))) return;
             var renderer=camera.GetUniversalAdditionalCameraData().scriptableRenderer;
             renderer.EnqueuePass(this);
             renderer.EnqueuePass(rest);
