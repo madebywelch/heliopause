@@ -90,6 +90,7 @@ namespace Heliopause
             new(Place.Everywhere,"all.steps","Boarding steps",Key.B),
             new(Place.Everywhere,"all.numbers","Sound names and debug layer",Key.P),
             new(Place.Everywhere,"all.almanac","Almanac",Key.F1),
+            new(Place.Everywhere,"all.quests","Quests",Key.F5),
             new(Place.Everywhere,"all.news","What is new",Key.Y),
             new(Place.Everywhere,"all.shot","Take a picture",Key.U),
             new(Place.Everywhere,"all.crew","Crew in multiplayer",Key.F2),
@@ -110,6 +111,8 @@ namespace Heliopause
         internal static Key Bound(int deed) => bound[deed];
 
         // Menus read physical keys. In flight Rewrite already routes this to F1.
+        internal static Key QuestKey => here==Place.Off && Changed
+            ? bound[Array.FindIndex(Deeds,d=>d.Normal==Key.F5)] : Key.F5;
         internal static Key AlmanacKey => here==Place.Off && Changed
             ? bound[Array.FindIndex(Deeds,d=>d.Normal==Key.F1)] : Key.F1;
 
@@ -172,7 +175,7 @@ namespace Heliopause
             var keys=Normals();
             // Came later than the list of some pilots, who may have given the key away.
             var late=new[]{ Array.FindIndex(Deeds,d=>d.Id=="ship.scanMode"),Array.FindIndex(Deeds,d=>d.Id=="foot.lash"),Array.FindIndex(Deeds,d=>d.Id=="foot.tools"),
-                Array.FindIndex(Deeds,d=>d.Id=="foot.plant"),Array.FindIndex(Deeds,d=>d.Id=="foot.pair") };
+                Array.FindIndex(Deeds,d=>d.Id=="foot.plant"),Array.FindIndex(Deeds,d=>d.Id=="foot.pair"),Array.FindIndex(Deeds,d=>d.Id=="all.quests") };
             foreach(int deed in late) keys[deed]=Key.None;
             foreach(var part in (text??"").Split(';'))
             {
@@ -180,6 +183,7 @@ namespace Heliopause
                 int deed=at<0?-1:Array.FindIndex(Deeds,d=>d.Id==part[..at]);
                 if(deed>=0 && Enum.TryParse(part[(at+1)..],out Key key) && Enum.IsDefined(typeof(Key),key) && Allowed(key)) keys[deed]=key;
             }
+            bool migrateQuests=keys[late[^1]]==Key.None;
             // Follow the displaced defaults to the key they left free.
             foreach(int mode in late)
             {
@@ -192,6 +196,11 @@ namespace Heliopause
                     keys[mode]=Deeds[taken].Normal;
                 }
             }
+            // A displaced seat key may still be occupied in another seat.
+            int quests=late[^1];
+            if(migrateQuests && Holder(keys,keys[quests],Place.Everywhere,quests)>=0)
+                for(Key spare=Key.F6;(int)spare<Size;spare++)
+                    if(Allowed(spare) && Enum.IsDefined(typeof(Key),spare) && Holder(keys,spare,Place.Everywhere,quests)<0) { keys[quests]=spare; break; }
             for(int i=0;i<keys.Length;i++) if(Holder(keys,keys[i],Deeds[i].Place,i)>=0) return Normals();
             return keys;
         }
@@ -228,7 +237,7 @@ namespace Heliopause
                 Expedition.Station.Riding => Place.Trike,
                 _ => Place.Foot
             };
-            Enter(game.Reading || game.Map.Naming || game.Board?.Typing==true || game.Chat?.Open==true || game.Paused && !game.Pack.Open && game.Crew?.MenuOpen!=true ? Place.Off :
+            Enter(game.Reading || game.QuestsOpen || game.Map.Naming || game.Board?.Typing==true || game.Chat?.Open==true || game.Paused && !game.Pack.Open && game.Crew?.MenuOpen!=true ? Place.Off :
                 game.Map.Open || game.Crew?.MenuOpen==true ? Place.Everywhere : seat);
         }
 

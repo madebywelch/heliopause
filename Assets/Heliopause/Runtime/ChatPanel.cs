@@ -180,7 +180,7 @@ namespace Heliopause
         {
             if(Snapshots.HidingText) return;
             if(KeyMap.ScreenEvent(Event.current)) { Event.current.Use(); return; }
-            if(game.Reading) return;
+            if(game.Reading || game.QuestsOpen) return;
             var e=Event.current;
             if(e.type is EventType.Used or EventType.Layout || !Open && e.type!=EventType.Repaint) return;
             float scale=Mathf.Min(Screen.width/1280f,Screen.height/800f);

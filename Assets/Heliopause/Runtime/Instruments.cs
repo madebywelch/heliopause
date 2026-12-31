@@ -10,7 +10,7 @@ namespace Heliopause
         internal static readonly Color frost = CabinLight.Porcelain, amber = CabinLight.Cabin;
         readonly Color panel = CabinLight.Overlay;
 
-        public const string BuildNumber="0410";
+        public const string BuildNumber="0411";
         const string BuildLabel="Build "+BuildNumber;
         public bool ShowFps { get; private set; } = true;
         WhatsNew news; // Covers the same corner as the list of sounds
@@ -25,6 +25,7 @@ namespace Heliopause
             shots=gameObject.AddComponent<Snapshots>();
             news=gameObject.AddComponent<WhatsNew>();
             gameObject.AddComponent<ChatPanel>();
+            game.QuestCompleted+=QuestFinished;
             game.Book=new Almanac(Resources.Load<TextAsset>("almanac")?.text);
             Debug.Log("Heliopause "+BuildLabel);
         }
@@ -236,6 +237,7 @@ namespace Heliopause
             if(KeyMap.ScreenEvent(Event.current)) { Event.current.Use(); return; }
             if(game.Reading) { game.Book.Draw(game); WindowMessages(); return; }
             Hands.Begin();
+            if(game.QuestsOpen) { DrawQuests(); WindowMessages(); return; }
             if(game.Map.Open) { game.Map.Draw(game); WindowMessages(); return; }
             bool crew=game.Crew?.MenuOpen==true;
             bool creative=game.weather.DebugPanel.Open;
@@ -371,6 +373,10 @@ namespace Heliopause
                 DrawScanner(w,h);
             if(helm) LaunchHint(w,h);
             else if(game.Behind) RideDisplay(w,h);
+            questPost=null;
+            if(chosen.hud && !game.Exterior && !game.Writing && game.Hands.Line<0 && !game.pointer.MapFocused &&
+                !game.Pack.Scanner.Aiming && !game.Pack.Scoped && !game.Walk.Floating && !game.Hands.ToolRing && !game.Build.Choosing)
+                DrawQuestPin();
             if(chosen.markers) DrawPins(w,h,scale);
             if (game.Stuck.Length>0) Strip(game.Stuck,Inventory.OnFoot(game)?h-236:h-128,w);
             if(game.Exterior) return;

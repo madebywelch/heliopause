@@ -862,7 +862,7 @@ namespace Heliopause
         readonly RaycastHit[] sights=new RaycastHit[6];
 
         // Where the plug is, in the axes of the home, and which way its cable leaves.
-        bool End(HomeSite site,out Vector3 at,out Vector3 way,out Quaternion turn)
+        internal bool End(HomeSite site,out Vector3 at,out Vector3 way,out Quaternion turn)
         {
             at=way=default;
             turn=Quaternion.identity;

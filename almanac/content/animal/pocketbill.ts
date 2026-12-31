@@ -4,8 +4,8 @@ export default {
   name: "Pocketbill",
   keywords: ["green bird", "cracked shells", "feeding stone", "buried nuts"],
   since: "0324",
-  changed: "0324",
-  related: ["vesper", "vesper-plants", "riftstalker"],
+  changed: "0396",
+  related: ["creative", "vesper", "vesper-plants", "riftstalker"],
   summary: "The Pocketbill is a green bird that cracks Keepnuts on stones in Vesper’s woods.",
   action: "In Thinning, watch the ground under a Keepnut shrub in cool daylight.",
   facts: [
@@ -16,10 +16,11 @@ export default {
     src: "/0324-pocketbill.webp",
     alt: "A green Pocketbill with white eye stripes braces a nut against a grey stone.",
   },
+  // Creative placement in Runtime/FaunaPocketbillFlock.cs (BillSite).
   sections: [
     {
       heading: "Look for split shells",
-      body: "A Pocketbill hops out with a nut in its bill. Look for a white crest and orange thighs as it bends to strike the stone. If one spots you or a predator, its call sends nearby birds back under the shrubs. Step back and wait.",
+      body: "A Pocketbill hops out with a nut in its bill. Look for a white crest and orange thighs as it bends to strike the stone. If one spots you or a predator, its call sends nearby birds back under the shrubs. In Creative, choose Pocketbill flock and aim beside a Keepnut with a feeding stone. Step back and wait for the birds to come out.",
       picture: {
         src: "/0324-shells.webp",
         alt: "Two pale shell halves lie open behind a Pocketbill on its feeding stone.",

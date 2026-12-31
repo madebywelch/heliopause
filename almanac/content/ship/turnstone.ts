@@ -14,7 +14,7 @@ export default {
       "M0 12H22V9H31V13H33V8H43V13H52V0H58V12H65L70 7H88Q96 7 100 18L99 23 82 25V29H85V30H77V29H79V25H30V29H32V30H24V29H27V25L11 24 8 20H0Z M54 2V12H56V2Z M89 9L92 16H98L94 10Z",
   },
   since: "0092",
-  changed: "0384",
+  changed: "0394",
   summary: "Turnstone is a drilling ship with a rig under the hull and tanks aft.",
   action: "Pump light oil on Vesper or lithium brine on Ochre.",
   facts: [
@@ -39,6 +39,7 @@ export default {
     src: "/turnstone-gear.webp",
     alt: "Turnstone stands on wide round shoes with its orange mast raised behind the cab.",
   },
+  // JourneyRecord.cs (ParkedDrill).
   sections: [
     {
       // Runtime/HomeBoard.cs, HomeLedger.cs (Bars), HomeShipOrder.cs (DrayBerth, Prompt, Give, Capture, Restore).
@@ -94,7 +95,7 @@ export default {
       heading: "Raise the mast",
       keywords: ["lifeline", "ship impacts", "foam"],
       // Runtime/ShipAcoustics.cs and RigSound.cs.
-      body: "Keep other ships clear of the whole arc above the tanks. Select DRILL to start. Listen for the strain of two rams lifting the mast above the tanks, then the click as it locks upright. The rig anchors and pumps automatically. Chips match the ground colour on the WELL screen. The drill rumbles steadily in soil. In rock you can hear it hammer from 8 m away. Outside, the heap keeps the colour of the deepest layer you cut. The rock stays solid when you return.",
+      body: "Keep other ships clear of the whole arc above the tanks. Select DRILL to start. Listen for the strain of two rams lifting the mast above the tanks, then the click as it locks upright. The rig anchors and pumps automatically. Chips match the ground colour on the WELL screen. The drill rumbles steadily in soil. In rock you can hear it hammer from 8 m away. Outside, the heap keeps the colour of the deepest layer you cut. The rock stays solid when you return. Switch ships and the drill load stays with the parked Turnstone.",
       picture: {
         src: "/drill-head.webp",
         alt: "Turnstone’s drill bit hangs above the open jaws in the floor.",

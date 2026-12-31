@@ -1,0 +1,444 @@
+using UnityEngine;
+using UnityEngine.InputSystem;
+using Tool=Heliopause.Inventory.Tool;
+
+namespace Heliopause
+{
+    public sealed partial class Expedition
+    {
+        internal Quest QuestPin;
+        internal bool QuestsHidden;
+        internal bool QuestsOpen { get; private set; }
+
+        internal void OpenQuests()
+        {
+            if(Halted) SetPaused(false);
+            QuestsOpen=true;
+            GetComponent<Instruments>().BrowseQuests(Build.Active?Build.WheelSite(Build.Kind):homeView?.Site);
+            if(Build.Active) Build.Drop();
+            SetPointer(true);
+        }
+
+        internal void CloseQuests()
+        {
+            QuestsOpen=false;
+            Hands.LeaveMenu();
+            SetPointer(false);
+        }
+    }
+
+    public sealed partial class Instruments
+    {
+        const int QuestCount=(int)Quest.Lamp+1;
+        readonly string[] questNames=new string[QuestCount];
+        Quest preview;
+        bool questAction;
+        int firstStep,lastStep;
+        internal bool CanOpenQuests => !Capturing && !confirmQuit && !confirmReset && before==null && !shots.Framing && !PictureOptions.Racing;
+        static string QuestShortcut => KeyMap.Now(KeyMap.Place.Everywhere,Key.F5);
+
+        HomeSite questSite;
+        readonly System.Collections.Generic.Stack<Quest> recipes=new();
+        Quest? IngredientPlan => preview switch
+        {
+            Quest.Furnace=>Quest.Room,
+            Quest.Power=>Quest.Furnace,
+            Quest.Steel=>Quest.Power,
+            Quest.SeatOrCanister or Quest.Lamp=>Quest.Steel,
+            _=>null
+        };
+
+        internal void BrowseQuests(HomeSite site)
+        {
+            questSite=site;
+            recipes.Clear();
+            preview=game.QuestPin;
+            firstStep=0;
+            questAction=false;
+            resultUntil=0;
+            for(int i=0;i<QuestCount;i++) questNames[i]??=game.QuestText(i).Name;
+        }
+
+        void PinPreview()
+        {
+            if(game.QuestDone(preview)) return;
+            refreshQuest=0;
+            game.QuestsHidden=preview==game.QuestPin && !game.QuestsHidden;
+            game.QuestPin=preview;
+            questAction=false;
+            game.SwitchSound(!game.QuestsHidden);
+        }
+
+        internal bool QuestInput(MenuStep step)
+        {
+            if(step==MenuStep.NextPage && IngredientPlan is Quest earlier)
+            {
+                recipes.Push(preview);
+                preview=earlier;
+                questAction=false;
+                firstStep=0;
+                return false;
+            }
+            if(step==MenuStep.Back && !questAction)
+            {
+                if(recipes.Count==0) return true;
+                preview=recipes.Pop();
+                firstStep=0;
+                return false;
+            }
+            if(step is MenuStep.Back or MenuStep.Less) questAction=false;
+            if(step==MenuStep.More) questAction=true;
+            if(step==MenuStep.Use)
+            {
+                if(questAction) PinPreview();
+                else questAction=true;
+            }
+            int move=step==MenuStep.Down?1:step==MenuStep.Up?-1:0;
+            if(questAction) firstStep=Mathf.Clamp(firstStep+move,0,lastStep);
+            else if(move!=0)
+            {
+                recipes.Clear();
+                preview=(Quest)(((int)preview+move+QuestCount)%QuestCount);
+                firstStep=0;
+            }
+            return false;
+        }
+
+        void QuestImage(Quest quest,Rect box,bool large=false)
+        {
+            SlotPlate(box,false,false,false,true);
+            var kind=quest switch
+            {
+                Quest.Room=>HomeWheel.Room,
+                Quest.Furnace=>HomeKind.Furnace,
+                Quest.Power=>HomeKind.PowerPost,
+                Quest.Steel when large=>HomeKind.Furnace,
+                _=>HomeKind.None
+            };
+            if(kind!=HomeKind.None)
+            {
+                var page=quest==Quest.Room?game.Book.Named("Folding shelter"):game.Book.Machine(kind);
+                if(game.Book.Texture(page?.hero) is Texture2D photo)
+                {
+                    GUI.DrawTexture(box,photo,ScaleMode.ScaleAndCrop);
+                    return;
+                }
+                if(quest!=Quest.Room && game.Tools.Sketch(kind) is Texture2D sketch)
+                {
+                    GUI.DrawTexture(RowIcon(box),sketch,ScaleMode.ScaleToFit);
+                    return;
+                }
+            }
+            KitImage(quest switch
+            {
+                Quest.Iron=>Stuff.Item(Matter.Iron), Quest.Graphite=>Stuff.Item(Matter.Graphite),
+                Quest.Room=>Tool.Kit, Quest.Steel=>Tool.Steel, Quest.SeatOrCanister=>Tool.Canister,
+                Quest.Lamp=>Tool.Lamp, _=>Tool.Builder
+            },RowIcon(box));
+        }
+
+        void QuestSign(float x,float y,bool done)
+        {
+            // Stay in the local GUI group, including inside the inventory panes.
+            if(done)
+            {
+                for(int i=-5;i<=10;i++) Fill(x-2+i,y+4-Mathf.Abs(i),2.5f,2.5f,water);
+                return;
+            }
+            for(int i=-8;i<=8;i++)
+            {
+                int d=8-Mathf.Abs(i);
+                Fill(x+i-1,y-d-1,2,2,Brass);
+                Fill(x+i-1,y+d-1,2,2,Brass);
+            }
+            Fill(x-2,y-2,4,4,Brass);
+        }
+
+        // Wrap whole words, measuring controller signs at the same size as the text.
+        float QuestLines(Rect box,string text,int size,Color ink,bool draw=true)
+        {
+            text=text.TrimStart(KeyMap.Told);
+            face.fontSize=size;
+            float y=box.y;
+            while(text.Length>0)
+            {
+                int end=text.Length;
+                while(end>0 && PadSigns.Measure(text[..end],game.Hands.Sony,face)>box.width-6)
+                {
+                    int space=text.LastIndexOf(' ',end-1);
+                    if(space<=0) break;
+                    end=space;
+                }
+                if(draw) Plain(box.x,y,text[..end],size,ink,box.width,TextAnchor.MiddleLeft);
+                y+=size+6;
+                text=text[end..].TrimStart();
+            }
+            return y-box.y;
+        }
+
+        void DrawQuests()
+        {
+            face??=new GUIStyle(GUI.skin.label);
+            presence=1;
+            float scale=Mathf.Min(Screen.width/1280f,Screen.height/800f);
+            if(scale<=0) return;
+            GUI.matrix=Matrix4x4.Scale(new Vector3(scale,scale,1));
+            float w=Screen.width/scale,h=Screen.height/scale;
+            Fill(0,0,w,h,CabinLight.Alpha(Inset,.58f));
+            GUI.BeginGroup(new Rect((w-1256)/2,(h-732)/2,1256,732));
+            KitFrame(new Rect(0,0,618,732));
+            KitFrame(new Rect(638,0,618,732));
+            Text(25,24,"Quests",25,Ivory,300);
+            int count=0;
+            for(int i=0;i<QuestCount;i++)
+            {
+                var quest=(Quest)i;
+                bool done=game.QuestDone(quest),pinned=game.QuestPin==quest,selected=quest==preview;
+                if(done) count++;
+                var row=new Rect(26,96+i*66,566,58);
+                bool hover=!game.Hands.OnPad && row.Contains(Event.current.mousePosition);
+                KitRow(row,selected,hover);
+                QuestImage(quest,new Rect(36,row.y+6,48,46));
+                Text(96,row.y+15,$"{i+1:00}",14,SteelText,36);
+                Text(137,row.y+12,questNames[i],18,selected?Brass:Ivory,322);
+                if(done || pinned && !game.QuestsHidden) QuestSign(484,row.y+29,done);
+                Plain(499,row.y+14,done?"Done":pinned?game.QuestsHidden?"Hidden":"Current":"Later",
+                    15,done?water:pinned?Brass:SteelText,77,TextAnchor.MiddleRight);
+                if(GUI.Button(row,GUIContent.none,GUIStyle.none))
+                {
+                    recipes.Clear();
+                    preview=quest;
+                    firstStep=0;
+                    questAction=false;
+                }
+            }
+            Plain(340,29,$"{count} of {QuestCount} done",17,water,252,TextAnchor.MiddleRight);
+            for(int x=26;x<=664;x+=638)
+            {
+                Fill(x,78,566,1,Lip);
+                Fill(x,654,566,1,Lip);
+            }
+            var close=new Rect(26,669,146,44);
+            if(KitButton(close,BackKey+"   "+(questAction || recipes.Count>0?"Back":"Close"),focus:game.Hands.On(close)) && QuestInput(MenuStep.Back))
+                game.CloseQuests();
+            if(!questAction && IngredientPlan.HasValue)
+                Plain(192,676,UseKey+"   Details",15,SteelText,170,TextAnchor.MiddleLeft);
+            Plain(362,676,"The world goes on",15,SteelText,230,TextAnchor.MiddleRight);
+            if(questSite!=null && game.Home.Ledger.Find(questSite.Id)!=questSite) questSite=null;
+            QuestDetails(game.QuestText((int)preview,questSite??game.Home.Carried??game.Home.Here));
+            GUI.EndGroup();
+        }
+
+        void QuestDetails(QuestPlan plan)
+        {
+            bool done=game.QuestDone(preview),pinned=preview==game.QuestPin;
+            Text(664,24,plan.Name,25,Ivory,415);
+            Plain(1080,29,done?"Done":!pinned?"Preview":game.QuestsHidden?"Hidden":"On visor",
+                16,done?water:Brass,150,TextAnchor.MiddleRight);
+            QuestImage(preview,new Rect(664,96,190,130),true);
+            float y=93;
+            y+=QuestLines(new Rect(872,y,358,0),plan.Why,18,Ivory)+7;
+            foreach(var row in plan.Cost)
+            {
+                float x=872;
+                foreach(var cost in row)
+                {
+                    var icon=new Rect(x,y+3,30,30);
+                    if(cost.Item==Tool.None) BlockSign(icon);
+                    else KitImage(cost.Item,icon);
+                    float width=Measured(cost.Label,15)+12;
+                    Plain(x+34,y-3,cost.Label,15,water,width,TextAnchor.MiddleLeft);
+                    Plain(x+34,y+15,$"Have {cost.Have}",14,SteelText,100,TextAnchor.MiddleLeft);
+                    x+=34+width;
+                }
+                y+=42;
+            }
+            y=Mathf.Max(236,y+5);
+            if(!done && plan.Ingredient!=Tool.None)
+                y+=QuestLines(new Rect(664,y,566,0),$"{Items.Of(plan.Ingredient).Name}    /    {game.Pack.Store.Holds(plan.Ingredient)} in Pack",15,water)+6;
+            if(plan.Missing.Length>0) y+=QuestLines(new Rect(664,y,566,0),plan.Missing,15,Brass)+6;
+            Text(664,y,"What it takes",18,Ivory,300);
+            y+=37;
+            int steps=plan.Steps.Length;
+            var heights=new float[steps];
+            float total=0;
+            for(int i=0;i<steps;i++)
+            {
+                heights[i]=QuestLines(new Rect(0,0,526,0),plan.Steps[i],15,Ivory,false)+11;
+                total+=heights[i];
+            }
+            lastStep=0;
+            while(total>535-y && lastStep<steps-1) total-=heights[lastStep++];
+            firstStep=Mathf.Clamp(firstStep,0,lastStep);
+            if(lastStep>0)
+            {
+                var e=Event.current;
+                if(e.type==EventType.ScrollWheel)
+                {
+                    firstStep=Mathf.Clamp(firstStep+(e.delta.y>0?1:-1),0,lastStep);
+                    e.Use();
+                }
+                if(KitButton(new Rect(1020,y-37,100,34),"Earlier",focus:false)) firstStep=Mathf.Max(0,firstStep-1);
+                if(KitButton(new Rect(1130,y-37,100,34),"Later",focus:false)) firstStep=Mathf.Min(lastStep,firstStep+1);
+                Text(920,y-34,$"{firstStep+1} / {steps}",14,SteelText,90,true);
+            }
+            for(int i=firstStep;i<steps && y+heights[i]<=536;i++)
+            {
+                Fill(664,y,566,1,Lip);
+                Text(664,y+1,$"{i+1:00}",14,water,36);
+                QuestLines(new Rect(704,y,526,0),plan.Steps[i],15,Ivory);
+                y+=heights[i];
+            }
+            KitCard(new Rect(664,544,566,98),Lip);
+            QuestSign(687,570,done);
+            float next=553+QuestLines(new Rect(710,553,505,0),done?plan.Result:plan.Current,17,done?water:Brass);
+            QuestLines(new Rect(710,next+3,505,0),plan.Next,14,SteelText);
+            if(IngredientPlan is Quest prior)
+            {
+                var recipe=new Rect(664,668,289,46);
+                string nextKey=game.Hands.OnPad?Hands.Sign(game.Settings.Physical(Ctx.Menu,Btn.R1)).ToString():"Tab";
+                if(KitButton(recipe,nextKey+"   "+questNames[(int)prior],focus:game.Hands.On(recipe)))
+                {
+                    QuestInput(MenuStep.NextPage);
+                    return;
+                }
+            }
+            else if(!questAction) Plain(664,675,UseKey+"   Details",15,SteelText,280,TextAnchor.MiddleLeft);
+            if(done) Plain(951,675,"Completed",17,water,279,TextAnchor.MiddleRight);
+            else
+            {
+                string label=!pinned?"Pin to visor":game.QuestsHidden?"Show on visor":"Hide from visor";
+                var action=new Rect(970,668,260,46);
+                if(KitButton(action,(questAction?UseKey+"   ":"")+label,true,questAction || game.Hands.On(action))) PinPreview();
+            }
+        }
+
+        float resultUntil;
+        int resultFrame=-1;
+        Quest resultQuest;
+        HomeKind resultPlace;
+
+        void QuestFinished(Quest quest)
+        {
+            if(quest!=game.QuestPin || game.QuestsHidden || !game.Settings.hud || game.Lost ||
+                game.AtTitle || game.Reading || game.QuestsOpen || game.Map.Open || game.Halted || TitleView.Covers) return;
+            // Only the display actually painted this frame can claim a result.
+            resultQuest=quest;
+            resultFrame=Time.frameCount;
+            resultUntil=0;
+        }
+
+        bool QuestVisible(HomeKind machine,out bool done)
+        {
+            done=game.QuestDone(game.QuestPin);
+            if(!game.Settings.hud || game.QuestsHidden || game.Danger!=null || TitleView.Covers) return false;
+            if(!done) return true;
+            if(resultQuest!=game.QuestPin || Event.current.type!=EventType.Repaint) return false;
+            if(resultFrame==Time.frameCount)
+            {
+                resultFrame=-1;
+                resultUntil=Time.unscaledTime+2;
+                resultPlace=machine;
+                if(game.sounds) game.sounds.QuestTap();
+            }
+            return resultPlace==machine && Time.unscaledTime<resultUntil;
+        }
+
+        bool MachineQuest(HomeKind machine,HomeSite site,Rect box)
+        {
+            if(game.QuestsHidden || !game.Settings.hud) return false;
+            var quest=game.QuestPin;
+            var plan=game.QuestText((int)quest,site);
+            bool finish=game.QuestDone(quest);
+            bool acceptsResult=machine switch
+            {
+                HomeKind.Furnace=>quest is Quest.Power or Quest.Steel,
+                HomeKind.Printer=>quest is Quest.Lamp or Quest.SeatOrCanister,
+                _=>false
+            };
+            if(finish ? !acceptsResult : plan.Machine!=machine) return false;
+            if(!QuestVisible(machine,out _)) return false;
+            KitCard(box,Lip);
+            QuestSign(box.x+22,box.center.y,finish);
+            if(box.height>60) Text(box.x+44,box.y+3,plan.Name,15,finish?water:Brass,box.width-56);
+            QuestLines(new Rect(box.x+44,box.y+(box.height>60?29:5),box.width-56,0),
+                finish?plan.Result:plan.Current,16,Ivory);
+            return true;
+        }
+
+        QuestPlan visorPlan;
+        HomeSite visorSite;
+        Quest visorQuest;
+        float refreshQuest;
+        bool visorPad;
+
+        void DrawQuestPin()
+        {
+            if(!QuestVisible(HomeKind.None,out bool done)) return;
+            var quest=game.QuestPin;
+            var site=game.Home.Carried??(game.Build.Active?game.Build.WheelSite(game.Build.Kind):null)??game.Home.Here??game.Home.NearestOwn(120);
+            bool pad=game.Hands.OnPad;
+            if(visorPlan.Name==null || quest!=visorQuest || site!=visorSite || visorPad!=pad || Time.unscaledTime>=refreshQuest)
+            {
+                visorSite=site;
+                visorQuest=quest;
+                visorPad=pad;
+                visorPlan=game.QuestText((int)quest,site);
+                refreshQuest=Time.unscaledTime+.2f;
+            }
+            var plan=visorPlan;
+            float x=36,y=game.Seat==Expedition.Station.Helm && (game.OnSuit || game.RefillingSuit)?137:36;
+            const float width=342;
+            string message=done?plan.Result:plan.Current;
+            float height=QuestLines(new Rect(0,0,262,0),message,16,Ivory,false);
+            bool loading=!done && plan.Ingredient!=Tool.None;
+            string detail=done?"":loading?$"1 lump needed    /    {game.Pack.Store.Holds(plan.Ingredient)} in Pack":plan.Missing;
+            int sentence=detail.IndexOf('.');
+            if(sentence>0) detail=detail[..sentence];
+            float below=detail.Length>0?QuestLines(new Rect(0,0,262,0),detail,14,water,false):0;
+            KitFrame(new Rect(x,y,width,Mathf.Max(110,61+height+below)));
+            QuestSign(x+22,y+22,done);
+            Plain(x+40,y+7,plan.Name,15,done?water:Brass,172,TextAnchor.MiddleLeft);
+            string key=pad?$"{Hands.Sign(game.Settings.Physical(game.Hands.Context,Btn.Down))}  More":QuestShortcut;
+            Plain(x+210,y+8,key+"   Quests",13,SteelText,120,TextAnchor.MiddleRight);
+            Fill(x+14,y+43,width-28,1,Lip);
+            var icon=new Rect(x+14,y+54,46,46);
+            if(loading)
+            {
+                SlotPlate(icon,false,false,false,true);
+                KitImage(plan.Ingredient,RowIcon(icon));
+            }
+            else QuestImage(quest,icon);
+            QuestLines(new Rect(x+69,y+48,262,0),message,16,Ivory);
+            if(below>0) QuestLines(new Rect(x+69,y+48+height,262,0),detail,14,water);
+            if(!done && plan.Machine==HomeKind.PowerPost) questPost=site;
+        }
+
+        // A physical plug or a known socket, never a destination in the map.
+        HomeSite questPost;
+        void QuestPost(HomeSite site)
+        {
+            if(site==null || !Inventory.OnFoot(game) || !CanShowPin() || game.InOrbit ||
+                game.Map.Guidance(OceanWorld.World)!=null || !site.Find(HomeKind.PowerPost,out var post) ||
+                game.Home.Of(site) is not { Awake:true } view || !view.Root) return;
+            string name="Power post";
+            Vector3 at=view.Root.TransformPoint(HomeField.Outlet(post));
+            if(game.Home.Carried==site)
+            {
+                if(game.Flying || game.Crew.Visiting) return;
+                at=game.Hull.Port.Contact;
+                name="Ship socket";
+            }
+            else if(site.Cable.Lies)
+            {
+                if(!game.Home.End(site,out var plug,out _,out _)) return;
+                at=view.Root.TransformPoint(plug);
+                name="Plug";
+            }
+            else if(site.Cable.Carrier>=0) return;
+            if(game.Prompt.Length>0 && (at-game.eyes.transform.position).sqrMagnitude<9) return;
+            float scale=GUI.matrix.m00;
+            placeTags.Add(DrawPin(Screen.width/scale,Screen.height/scale,scale,at,name,Brass,top:178).icon);
+        }
+    }
+}

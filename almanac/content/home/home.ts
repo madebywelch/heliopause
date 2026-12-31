@@ -9,7 +9,7 @@ export default {
   name: "First home",
   keywords: ["Builder", "base building", "house", "habitat"],
   since: "0047",
-  changed: "0388",
+  changed: "0406",
   summary:
     "In a journey, build a home from blocks and bars in your ship or pack. In Creative, every part is free.",
   action: "In Creative, step outside Swift on Vesper and press 8 to draw the Builder.",
@@ -62,20 +62,20 @@ export default {
       picture: photos.yard,
     },
     {
-      // Runtime/HomeWheel.cs (WheelCard), HomeShape.cs (HomeCost), HomeLedger.cs (Hose).
+      // Runtime/HomeWheel.cs (WheelPart, WheelCentre), HomeShape.cs (HomeCost), HomeLedger.cs (Hose).
       heading: "Check the cost before you build",
-      keywords: ["Builder wheel", "Left after placing", "Short by"],
-      body: "Aim the Builder at your site and hold Q. In Creative the wheel reads Free. On a journey the centre shows the blocks in reach. Point at a part and read “Left after placing” on the right. If you can’t afford it, “Short by” tells you how many more blocks you need. Check for missing materials too. Release Q to preview for free. For a room, draw the outline to see the full cost.",
+      keywords: ["Builder wheel", "building stock", "missing materials"],
+      body: "Aim the Builder at your site and hold Q. In Creative the wheel reads Free. On a journey the centre shows how many blocks are in reach. Dim parts need more materials than you have in reach. Point at a part to see the name and count of each material in the centre. Highlighted rows show how much you’re short. Release Q to preview for free. For a room, draw the outline to see the full cost.",
       picture: {
-        src: "/0379-builder.webp",
-        alt: "The furnace costs 110 of 180 blocks. That leaves 70 blocks, enough for a 60-block power post with 10 to spare.",
+        src: "/0406-wheel.webp",
+        alt: "Battery is selected under Machines. The centre of the Builder wheel reads Free in Creative.",
       },
     },
     {
       // Runtime/JourneyNext.cs (StockOffer), FreightEconomy.cs, FreightBoard.cs, Items.cs (KitKg), CourierManifest.Reach.
       heading: "Short of blocks",
       keywords: ["SITE distance", "building crates", "stock"],
-      body: "On a journey, when the Builder card says “Short by”, look above the cost for the crate price and distance to SITE, your first landing spot. Land on dry ground within 150 m of SITE. At the helm, open Map, choose Ship and select Review purchase. Choose Confirm purchase to buy 10 crates (300 blocks) for 360 credits. In a crew, the host buys them. Park within 60 m of home to use the ship’s blocks.",
+      body: "If you’re short of blocks, park within 60 m of home to use the ship’s stock. To buy more, return to SITE, your first landing spot. Land on dry ground within 150 m of SITE. At the helm, open Map, choose Ship and select Review purchase. Choose Confirm purchase to buy 10 crates (300 blocks) for 360 credits. In a crew, the host buys them.",
       picture: photos.shelter,
     },
     {
@@ -86,7 +86,7 @@ export default {
     },
     {
       heading: "Bring the room to life",
-      body: "Stow the Builder, then E to open the door. It stays open. Face it and press F to switch to Close behind me. Inside, draw the Builder again. Hold Q and turn to Machines. Check the blocks and bars beside each part. Machines and lamps count as fittings, separately from walls and decks. Furniture needs steel too. Choose Air unit, release Q and click a clear patch of floor. Place Battery on the floor and Home panel on the wall. Choose Lamp on the Living page.",
+      body: "Stow the Builder, then E to open the door. It stays open. Face it and press F to switch to Close behind me. Inside, draw the Builder again. Hold Q and turn to Machines. Point at Air unit to check its cost in the centre. Machines and lamps count as fittings, separately from walls and decks. Furniture needs steel too. Release Q to preview the Air unit and click a clear patch of floor. Place Battery on the floor and Home panel on the wall. Choose Lamp on the Living page.",
       picture: photos.inside,
     },
     {

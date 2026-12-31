@@ -8,6 +8,7 @@ namespace Heliopause
         Material plain;
         void OnDestroy()
         {
+            if(game) game.QuestCompleted-=QuestFinished;
             if(blockSign) Destroy(blockSign);
             if(shade) Destroy(shade);
             if(plain) Destroy(plain);

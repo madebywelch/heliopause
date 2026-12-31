@@ -197,8 +197,8 @@ export default {
       heading: "Can’t lift Ribbon Sedge?",
       body: "While Thimblebacks sleep in a hand case, the keeper and host can’t lift a tuft or pick up a sedge case. Wake the pair to carry plants again. Ask another guest with empty hands to lift the sedge.",
       picture: {
-        src: "/thimbleback-case.webp",
-        alt: "Two sleeping Thimblebacks lie side by side in the keeper’s case under a fern.",
+        src: "/0338-sleepers.webp",
+        alt: "Two sleeping Thimblebacks face opposite ways behind the case window in sunlight.",
       },
     },
     {

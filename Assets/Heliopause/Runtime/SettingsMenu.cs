@@ -208,7 +208,7 @@ namespace Heliopause
             if(!game.AtTitle) titleReturn=null;
             bool was=choosing;
             choosing=Choosing;
-            game.Hands.ByLine=choosing;
+            game.Hands.ByLine=choosing || game.QuestsOpen;
             if(shots.Reviewing && (!choosing || !shots.SafeReview)) CloseReview();
             if(choosing || !was) return;
             // Whoever leaves the menu has seen the picture.
@@ -341,6 +341,13 @@ namespace Heliopause
                 {
                     place.width-=200;
                     var book=new Rect(place.xMax+8,54,192,40);
+                    if(!game.Lost && CanOpenQuests)
+                    {
+                        place.width-=156;
+                        var quests=new Rect(place.xMax+8,54,148,40);
+                        string key=game.Hands.OnPad?Hands.Sign(game.Settings.Physical(Ctx.Menu,Btn.Triangle)).ToString():QuestShortcut;
+                        if(KitButton(quests,key+"   Quests",focus:game.Hands.On(quests))) game.OpenQuests();
+                    }
                     if(KitButton(book,"F1   Almanac",focus:game.Hands.On(book))) game.OpenBook();
                 }
                 string say=gone?"The controller is gone. Plug it in or switch it on, then press any button. The keyboard works too.":game.Hands.Say(FlightHint());

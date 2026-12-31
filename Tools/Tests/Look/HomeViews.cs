@@ -156,7 +156,7 @@ namespace Heliopause
             if(Wanted("home-lamps")) yield return Lamps();
             if(Wanted("home-calm")) yield return Calm();
             if(only.StartsWith("home-compost")) yield return Compost();
-            if(Wanted("home-order") || only=="home-furnace") yield return PrinterOrder();
+            if(Wanted("home-order") || only is "home-furnace" or "home-quests") yield return PrinterOrder();
             if(Wanted("home-lived")) yield return Lived();
             if(Wanted("home-printer") || only=="home-printer-door") yield return LargePrinter();
             if(Wanted("home-visor")) yield return VisorStrip();
@@ -757,6 +757,60 @@ namespace Heliopause
             Fit(site,HomeKind.Battery,new Vector3(6.6f,0,-1.1f),0,HomeMount.Floor);
             Fill(site,9);
             yield return Settle(120);
+            if(only=="home-quests")
+            {
+                var hud=game.GetComponent<Instruments>();
+                hud.enabled=true;
+                game.Settings.hud=true;
+                typeof(Instruments).GetProperty("ShowFps").SetValue(hud,false);
+                var fire=site.Fittings.Values.Single(f=>f.Kind==HomeKind.Furnace);
+                Stand(World(site,fire.Position+new Vector3(.16f,.05f,-1.63f)));
+                game.Pack.LoadBelt(true);
+                game.Pack.Store.Add(Stuff.Lump(Matter.Iron,.75f),8);
+                game.Pack.Store.Add(Stuff.Lump(Matter.Graphite,.7f),9);
+                game.BeginQuests(null);
+                game.QuestPin=Quest.Steel;
+                site.Lockers[fire.Id].Add(Stuff.Lump(Matter.Iron,.75f));
+                yield return Settle(40);
+                yield return Aim(World(site,fire.Position+new Vector3(0,.92f,-.35f)));
+                yield return frames(40);
+                keepsake("quests-visor");
+                yield return Tap(Key.F5);
+                yield return frames(40);
+                keepsake("quests");
+                resizeBoard(2560,1080);
+                yield return frames(12);
+                yield return Tap(Key.DownArrow);
+                var pad=(DualSenseGamepadHID)InputSystem.AddDevice(new InputDeviceDescription
+                {
+                    interfaceName="HID", product="DualSense Wireless Controller", manufacturer="Sony Interactive Entertainment",
+                    capabilities=new HID.HIDDeviceDescriptor { vendorId=0x54C, productId=0xCE6, usage=5, usagePage=HID.UsagePage.GenericDesktop, inputReportSize=64, outputReportSize=48 }.ToJson()
+                });
+                using(StateEvent.From(pad,out var ev))
+                {
+                    pad.buttonSouth.WriteValueIntoEvent(1f,ev);
+                    InputSystem.QueueEvent(ev);
+                }
+                InputSystem.Update();
+                yield return frames(1);
+                using(StateEvent.From(pad,out var ev))
+                {
+                    pad.buttonSouth.WriteValueIntoEvent(0f,ev);
+                    InputSystem.QueueEvent(ev);
+                }
+                InputSystem.Update();
+                yield return frames(12);
+                keepsake("quests-preview-pad");
+                game.CloseQuests();
+                game.Pack.Unlock(game,site,fire.Id);
+                yield return frames(16);
+                keepsake("quests-furnace-pad");
+                game.Pack.Close(game);
+                InputSystem.RemoveDevice(pad);
+                resizeBoard(1920,1080);
+                Clear();
+                yield break;
+            }
             if(only=="home-furnace")
             {
                 game.GetComponent<Instruments>().enabled=true;

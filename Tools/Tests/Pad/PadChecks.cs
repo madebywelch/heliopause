@@ -948,6 +948,16 @@ namespace Heliopause
             Require(game.Reading && game.Book.Page==null,"back to the index");
             yield return Tap(Btn.Circle);
             Require(!game.Reading,"close the Almanac");
+            yield return Choose(Act.Quests);
+            yield return Tap(Btn.Cross);
+            Require(game.QuestsOpen && !game.Paused,"Quests from More keeps flying");
+            var pin=game.QuestPin;
+            yield return Tap(Btn.Down);
+            yield return Tap(Btn.Cross);
+            yield return Tap(Btn.Circle);
+            Require(game.QuestsOpen && game.QuestPin==pin,"preview keeps the pin");
+            yield return Tap(Btn.Circle);
+            Require(!game.QuestsOpen && !game.Paused,"close Quests");
             yield return Choose(Act.News);
             yield return Tap(Btn.Cross);
             yield return Shot("11-news");

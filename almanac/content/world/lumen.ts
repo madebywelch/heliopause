@@ -10,7 +10,7 @@ export default {
   keywords: ["worlds", "planets", "ice planet", "snow planet"],
   order: 3,
   since: "0008",
-  changed: "0392",
+  changed: "0394",
   related: ["freight", "dray", "system", "rime", "vesper", "ochre"],
   summary: "Lumen is the largest planet and the farthest from the star.",
   action: "Fly along the edge of the snow with the Wildlife scanner on to find its herds.",

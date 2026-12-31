@@ -178,7 +178,9 @@ namespace Heliopause
             float seen=SmoothStep(0,1,wheel.Seen);
             Fill(0,0,w,h,new Color(0,0,0,.26f*seen));
             var plain=GUI.matrix;
-            float scale=Min(1,h/800)*Lerp(.93f,1,seen);
+            // Keep the wheel centred as the selection moves between matching and unrelated parts.
+            bool pinned=game.Settings.hud && !game.QuestsHidden && !game.QuestDone(game.QuestPin);
+            float scale=Min(1,h/(pinned?840:800))*Lerp(.93f,1,seen);
             var centre=plain*Matrix4x4.TRS(new Vector2(w/2,h/2),Quaternion.identity,Vector3.one*scale);
             var parts=HomeWheel.Pages[wheel.Page].parts;
             const float radius=312, unit=2*WheelRim*.42f;
@@ -238,6 +240,7 @@ namespace Heliopause
             string next=pad?Button(Btn.R1)+"  Next category":"Click or scroll for categories";
             Plate(new Rect(-256,328,512,34),Graphite,12);
             Text(-250,331,$"{next}    ·    Centre to cancel    ·    Release {release} to preview",14,Ivory,500,true);
+            if(pinned && showing!=HomeKind.None) MachineQuest(showing,site,new Rect(-360,368,720,39));
             GUI.matrix=plain;
         }
 

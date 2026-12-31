@@ -3,7 +3,16 @@ import { entries } from "./entries";
 
 // Pick the picture of the action when the entry cover shows something else.
 const illustrations: [string, string, string?][] = [
-  ["Click a globe", "places", "/left-map.webp"],
+  ["The Builder ring", "home", "/0403-ring.webp"],
+  ["See furnace progress", "furnace", "/0394-batch.webp"],
+  ["On foot, the map", "places", "/0394-ground.webp"],
+  ["Ground map labels", "places", "/0394-ground.webp"],
+  ["On foot, Circle", "places", "/0394-ground.webp"],
+  ["The map pointer", "places", "/0394-ground.webp"],
+  ["Report notes", "first-flight", "/0379-report.webp"],
+  ["Choose a controller button", "first-flight", "/terrain-radar.webp"],
+  ["The field suit card", "first-flight", "/start-suit.webp"],
+  ["Click a globe", "places", "/0393-globe.webp"],
   ["Place Foldray nests", "foldray", "/0368-family.webp"],
   ["Hear from your ship if the tripod", "tripod-drill"],
   ["See Ribbon Sedge", "vesper-plants", "/sedge-case.webp"],

@@ -4,13 +4,16 @@ export default {
   name: "Creative",
   keywords: ["F4", "spawn", "place animals", "catalog", "free building", "unsafe habitat"],
   since: "0388",
-  changed: "0391",
+  changed: "0396",
   summary: "Creative is a flight where you can build for free and choose which animals to meet.",
   action:
     "Step outside on foot with your hands free. Press F4, choose Animals, pick a species and select Aim to place.",
   related: [
     "first-flight",
     "home",
+    "foldray",
+    "pocketbill",
+    "wickwing",
     "thimbleback",
     "stitchcase",
     "galekite",
@@ -35,6 +38,8 @@ export default {
     alt: "A green outline stands in a Vesper meadow. Below it the prompt reads “Reedhart” and “Ready to place”.",
   },
   facts: [
+    // ShipPlacement.cs (CreativeParkingLimit).
+    ["Parked ships", "4", "plus your active ship"],
     ["Turn", "Mouse wheel", "before placing"],
     ["Place", "Click", "at the outline"],
     ["Undo", "Z", "last placement"],
@@ -45,6 +50,21 @@ export default {
     ["Return", "Esc", "to the catalog"],
   ],
   sections: [
+    {
+      // FaunaPlacement.cs (RaySite), FaunaPocketbillFlock.cs (BillSite), FaunaWickFlight.cs (WickSite).
+      heading: "Place a family or call a flock on Vesper",
+      body: "Choose Foldray family on level ground above the beach. Leave 40 m between nests. For a Pocketbill flock, aim beside a Keepnut with a feeding stone, then step back. For a Wickwing, aim at a patch of Knotbloom. Watch the flowers at dusk in warm, calm weather.",
+      picture: {
+        src: "/0368-family.webp",
+        alt: "Six Foldrays huddle under a stone behind a rim of golden straw.",
+      },
+    },
+    {
+      // ShipPlacement.cs, CrewMenu.cs and Journey.cs (Summary).
+      heading: "Check parking before placing a ship",
+      body: "Check how many of the four spaces are full. To free one, unload a parked ship you placed, aim at it and press X. Removing it also removes anything left inside. Placed ships stay with the flight. Look for “Placed ships” above Continue when hosting.",
+      picture: { src: "/swift-frame.webp", alt: "Swift parked on the grass beside the trees." },
+    },
     {
       heading: "Check the water on Vesper",
       body: "Aim into the sea for a Glassfin, Veilray or Ridgewhale. Read the warning before you click. A stranded swimmer can die, and a land animal can drown. Move the outline until you see “Ready to place”. In a crew, only the host can place animals. They can wander off and won’t be saved.",

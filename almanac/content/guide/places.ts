@@ -3,7 +3,7 @@
 export default {
   name: "Places",
   since: "0032",
-  changed: "0390",
+  changed: "0403",
   keywords: [
     "waypoint",
     "map marker",
@@ -28,12 +28,31 @@ export default {
   },
   sections: [
     {
-      // Runtime/PlaceMap.cs (OfferCourse, Travel, Places), Transfer.cs (CanHop, HopCourse).
-      heading: "Warp to the far side of the same planet or moon",
-      body: "Climb into orbit above the atmosphere. At the helm, press M and right-click a distant saved place in the list. Choose Set course, close the map and press J. You come out in orbit with the marker ahead, even on the night side. If the place is too close for warp, choose Guide me here and follow the marker.",
+      // StarMap.cs (Back, HerePixel), StarPlot.cs, SpotMap.cs (ChooseSpot, DrawSpot).
+      heading: "Follow a spot on foot",
+      keywords: ["ground map", "pointer", "close map", "sunrise"],
+      body: "Press M on the ground. The map opens around you. The pointer stays on your position until you move it. Pick a saved place and choose Follow, or click bare ground for a temporary marker. Look for the line from your position. Press Escape or Circle once to close the ground map and follow the marker. To keep the spot, choose Name place before closing.",
       picture: {
-        src: "/left-map.webp",
-        alt: "The list of places on Vesper includes a storm recorder and a trike.",
+        src: "/0394-ground.webp",
+        alt: "Iron lies 90 m from You. The selected place has a Follow button.",
+      },
+    },
+    {
+      // StarMap.cs (Inspect), SpotMap.cs, Transfer.cs (DirectRange), FreightRoute.cs (LeadOn).
+      heading: "Check daylight before landing",
+      body: "Choose System to see the planets and moons around the star. Click one for its details. Double-click to zoom in. Click a spot on the globe to check daylight. At night, read the countdown to sunrise. At the helm, choose Set course to aim for that spot.",
+      picture: {
+        src: "/0393-globe.webp",
+        alt: "The globe shows Swift near a bright iron marker on Vesper.",
+      },
+    },
+    {
+      // Runtime/PlaceMap.cs (OfferCourse, Travel, Places), Transfer.cs (CanHop, HopCourse).
+      heading: "Warp to a mark on the same planet or moon",
+      body: "Check the distance along the surface. Fly directly within 190 km on a planet or 64 km on a moon. For a longer trip, climb into orbit above the atmosphere. At the helm, press M and right-click a distant saved place in the list. Choose Set course, close the map and press J. You come out in orbit with the marker ahead, even on the night side. If the place is too close for warp, choose Guide me here and follow the marker.",
+      picture: {
+        src: "/0393-globe.webp",
+        alt: "Swift and an iron marker sit close together on the globe of Vesper.",
       },
     },
     {
@@ -68,10 +87,10 @@ export default {
     },
     {
       heading: "Find your way back",
-      body: "Click a place on the globe or in the list. A name and distance appear in your view. The map also lists cases and vehicles you left behind. Cargo jobs no longer add markers or take over your course.",
+      body: "Choose a place in the list and select Follow on foot. A name and distance appear in your view. The map also lists cases and vehicles you left behind. Cargo jobs no longer add markers or take over your course.",
       picture: {
-        src: "/left-map.webp",
-        alt: "The map of Vesper lists a storm recorder and a trike.",
+        src: "/0394-ground.webp",
+        alt: "Swift and Home appear near You on the ground map, with the iron marker 90 m away.",
       },
     },
     {

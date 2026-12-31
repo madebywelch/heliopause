@@ -133,8 +133,8 @@ export default {
       heading: "Among the Knotbloom",
       body: "On a calm day, watch for a Foldray with long copper-brown wings skimming the meadow. Follow it from an open flower to a flat stone. Look beneath it for a family huddled in straw. Search the next sheltered patch of Knotbloom for another nest.",
       picture: {
-        src: "/foldray-wild-0.webp",
-        alt: "A Foldray raises its wings among the grass stems, showing the pale ribs underneath.",
+        src: "/0346-flight.webp",
+        alt: "A Foldray glides past a flat stone with its long wings spread wide.",
       },
     },
     {

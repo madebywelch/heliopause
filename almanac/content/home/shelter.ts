@@ -5,7 +5,7 @@ export default {
   name: "Folding shelter",
   keywords: ["tent", "portable base", "camping"],
   since: "0047",
-  changed: "0313",
+  changed: "0399",
   hero: photos.shelter,
   summary: "A folding shelter is a portable room with a lamp and an air supply in its door.",
   action: "In Creative, press 5 outside with a building crate in your pack and click open ground.",
@@ -17,7 +17,7 @@ export default {
   sections: [
     {
       heading: "Face the entrance",
-      body: "Stand on the side where you want the door. Wait for the panels to unfold, step inside and let the door shut. The closed shell keeps out rain and snow. A crashing ship can tear a wall. If you hear a hiss, spray sealing foam at the centre of the panel from either side.",
+      body: "Stand on the side where you want the door. Wait until the last panel unfolds. Only then can you press E at the door. Step inside and let it shut. The closed shell keeps out rain and snow. A crashing ship can tear a wall. If you hear a hiss, spray sealing foam at the centre of the panel from either side.",
       picture: photos.yard,
     },
     {

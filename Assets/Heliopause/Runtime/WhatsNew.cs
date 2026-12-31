@@ -51,14 +51,14 @@ namespace Heliopause
         void Update()
         {
             if(!game.AtTitle && !Latest) page=startLine=nextLine=0;
-            if(!game.Hands.Down(Act.News) || game.Boarding || game.Writing || GetComponent<Instruments>()?.Capturing==true) return;
+            if(!game.Hands.Down(Act.News) || game.Boarding || game.QuestsOpen || game.Writing || GetComponent<Instruments>()?.Capturing==true) return;
             if(!game.AtTitle) Open=!Open;
             else if(!game.TitleSettings && game.Crew?.MenuOpen!=true && !game.Hands.TitleAsks) Next();
         }
 
         void OnGUI()
         {
-            if(game.Reading) return;
+            if(game.Reading || game.QuestsOpen) return;
             // Only the line in the menu can be pressed. The list itself is drawn and no more.
             bool paint=Event.current.type==EventType.Repaint;
             if(game.Crew?.MenuOpen==true || (game.AtTitle ? game.TitleSettings : !Open || !paint)) return;

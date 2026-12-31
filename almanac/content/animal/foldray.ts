@@ -2,8 +2,8 @@
 export default {
   name: "Foldray",
   since: "0288",
-  changed: "0372",
-  related: ["vesper", "vesper-plants", "wickwing", "thimbleback"],
+  changed: "0396",
+  related: ["creative", "vesper", "vesper-plants", "wickwing", "thimbleback"],
   keywords: ["pearls", "Knotbloom", "nectar"],
   summary: "The Foldray is a low-flying pollinator with long, pale-edged wings.",
   action: "On Vesper, follow one back from the Knotbloom to a nest under a flat stone.",
@@ -22,12 +22,13 @@ export default {
     src: "/0346-flight.webp",
     alt: "A Foldray glides past a flat stone with its long wings spread wide.",
   },
+  // Creative placement in Runtime/FaunaPlacement.cs (RaySite).
   sections: [
     {
       // Runtime/FaunaFoldray.cs (Bank, Here, SurveyRays, Rations, Grow, Return).
       // Runtime/FaunaBuildFoldray.cs (FoldrayMotion), FoldrayNest.cs.
       heading: "Find the nest",
-      body: "Search sheltered, level patches of grass among thick stands of Knotbloom across Vesper. The family comes into view within 32 m of its stone. Older flights keep their original nest.",
+      body: "Search sheltered, level patches of grass among thick stands of Knotbloom across Vesper. The family comes into view within 32 m of its stone. Older flights keep their original nest. In Creative, choose Foldray family and aim above the beach on undisturbed level ground. Leave 40 m between nests.",
       picture: {
         src: "/0368-family.webp",
         alt: "Six Foldrays huddle in three rows behind a rim of golden straw under the stone.",

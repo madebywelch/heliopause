@@ -40,14 +40,14 @@ const bindings =
 // In 0255 only test scenes assign HandsTools.cs's ChangeToolMode callback.
 export const deeds = bindings.filter((d) => d.id !== "foot.tools");
 
-// Runtime/Avionics.cs, KeyMap.cs, Hands.cs, TerrainChart.cs and Shore/Resources/ShipRadar.shader.
+// Runtime/Avionics.cs, KeyMap.cs, Hands.cs, SettingsTable.cs (padRadar), TerrainChart.cs and Shore/Resources/ShipRadar.shader.
 // Only publish the instructions in builds with the pilot's radar control.
 export const terrainRadar = deeds.some((d) => d.id === "ship.radar")
   ? [
       {
         heading: "Land in the dark with terrain radar",
         keywords: ["night landing", "can’t see the ground", "terrain radar"],
-        body: "Near the surface, aim at the bottom row of NAV and click RADAR beside LANDING. The default shortcut is the period key (.). On a controller, choose More > Terrain radar. Look through the windows as the grid spreads across the ground. Ivory lines follow gentle ground. Amber marks steep slopes. Beneath the ship it also warns when fewer than three landing feet are on dry ground. Broken teal lines mark water. Hover low and check CLEARANCE on NAV. Use the same control to switch radar off. Tab still sends a scan pulse.",
+        body: "Near the surface, aim at the bottom row of NAV and click RADAR beside LANDING. The default shortcut is the period key (.). On a controller, choose More > Terrain radar. In Settings, find “Terrain radar in flight”. Assign D-pad up, Cross or L3 to move landing gear, cruise or boost respectively into More. Look through the windows as the grid spreads across the ground. Ivory lines follow gentle ground. Amber marks steep slopes. Beneath the ship it also warns when fewer than three landing feet are on dry ground. Broken teal lines mark water. Hover low and check CLEARANCE on NAV. Use the same control to switch radar off. Tab still sends a scan pulse.",
         picture: {
           src: "/terrain-radar.webp",
           alt: "An ivory grid follows the ground beyond the windscreen at night. Amber outlines pick out trees.",

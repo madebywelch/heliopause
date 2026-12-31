@@ -50,6 +50,7 @@ namespace Heliopause
                     placeTags.Add(caption);
                 }
             }
+            if(questPost!=null) QuestPost(questPost);
             bool pilot=game.Seat==Expedition.Station.Helm;
             if(CanShowPin() && !game.Route.InTransitSpace && !game.InOrbit &&
                 (pilot || game.Outside && Inventory.OnFoot(game)))

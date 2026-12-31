@@ -3,8 +3,8 @@
 export default {
   name: "Wickwing",
   since: "0254",
-  changed: "0278",
-  related: ["vesper", "vesper-plants"],
+  changed: "0396",
+  related: ["creative", "vesper", "vesper-plants"],
   keywords: ["Knotbloom", "pollinator", "nest"],
   summary: "The Wickwing is a dusk pollinator with gold, fan-shaped wings and a striped tail.",
   action:
@@ -21,10 +21,11 @@ export default {
     src: "/wickwing.webp",
     alt: "A Wickwing spreads gold wings with dark ribs above a cluster of pink Knotbloom flowers.",
   },
+  // Creative placement in Runtime/FaunaWickFlight.cs (WickSite).
   sections: [
     {
       heading: "Two flowers on one trip",
-      body: "Stand still beside two neighbouring plants. A Wickwing needs two untouched Knotblooms. Each visit takes all the nectar from one plant until dawn. Pollen from the first plant lets the second set seed.",
+      body: "In Creative, aim at a patch of Knotbloom to place a Wickwing. Wait for a warm, calm dusk. Stand still beside two neighbouring plants. A Wickwing needs two untouched Knotblooms. Each visit takes all the nectar from one plant until dawn. Pollen from the first plant lets the second set seed.",
       picture: {
         src: "/wick-feeding.webp",
         alt: "A Wickwing leans into the petals of the second flower with its striped tail raised.",

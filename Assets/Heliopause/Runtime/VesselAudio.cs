@@ -313,6 +313,7 @@ namespace Heliopause
         // A glove or a knee in loose earth.
         internal void Scrape(float gain) => Handle((scrapes??=new Takes("Footsteps/ScuffLoose",3)).Next(),gain);
         Takes scrapes;
+        internal void QuestTap() => Handle(clamp.Next(),.32f*Answer);
         internal void Cargo(bool secured) => Handle((secured?clamp:stow).Next());
 
         internal void TripodHinge(Pose site,bool opening) =>

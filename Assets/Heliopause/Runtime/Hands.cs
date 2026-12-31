@@ -20,7 +20,7 @@ namespace Heliopause
         Reel, Still, SendOff,
         Drive, Reverse, TrikeBrake, Dismount, Power, Lamp, Page, Goal, Distance,
         Dig, Pour, Even, Wider, Narrower,
-        Grab, FoamColour, ScanMode, Lash, Almanac, Tools, PlantCase, NamePair, Radar
+        Grab, FoamColour, ScanMode, Lash, Almanac, Tools, PlantCase, NamePair, Radar, Quests
     }
 
     // Named by the place on a PlayStation controller. PadSigns.cs has the Xbox names.
@@ -226,6 +226,8 @@ namespace Heliopause
             new(Act.Crew,Ctx.Listed,Btn.List,"Crew",0,g=>g.Crew?.Active==true),
             new(Act.Chat,Ctx.Listed,Btn.List,"Chat"),
             new(Act.Picture,Ctx.Listed,Btn.List,"Take a picture",0,g=>!g.Hands.Touchpad),
+            new(Act.Quests,Ctx.Listed,Btn.List,"Quests"),
+            new(Act.Quests,Ctx.Menu,Btn.Triangle,"Quests",0,g=>g.Halted && !g.AtTitle && !g.Reading && !g.QuestsOpen),
             new(Act.News,Ctx.Listed,Btn.List,"What is new"),
             new(Act.Weather,Ctx.Listed,Btn.List,"Creative",0,g=>g.weather.DebugPanel.Browsable(g)),
             new(Act.Layer,Ctx.Listed,Btn.List,"Sound names, debug layer"),
@@ -244,7 +246,7 @@ namespace Heliopause
         internal static readonly (Act act,Key[] keys)[] Keys=
         {
             (Act.Menu,new[]{Key.Escape}), (Act.NextPage,new[]{Key.Tab}), (Act.Crew,new[]{Key.F2}), (Act.Chat,new[]{Key.Enter,Key.NumpadEnter}), (Act.Weather,new[]{Key.F4}), (Act.Layer,new[]{Key.P}),
-            (Act.Picture,new[]{Key.U}), (Act.News,new[]{Key.Y}), (Act.Almanac,new[]{Key.F1}), (Act.Map,new[]{Key.M}), (Act.Mark,new[]{Key.K}),
+            (Act.Picture,new[]{Key.U}), (Act.News,new[]{Key.Y}), (Act.Quests,new[]{Key.F5}), (Act.Almanac,new[]{Key.F1}), (Act.Map,new[]{Key.M}), (Act.Mark,new[]{Key.K}),
             (Act.MarkShip,new[]{Key.S}), (Act.Undo,new[]{Key.Z}), (Act.Pointer,new[]{Key.LeftAlt,Key.RightAlt}),
             (Act.Enter,new[]{Key.Enter,Key.NumpadEnter}), (Act.Restart,new[]{Key.Enter}), (Act.Erase,new[]{Key.Backspace}),
             (Act.CaretLeft,new[]{Key.LeftArrow}), (Act.CaretRight,new[]{Key.RightArrow}),
@@ -301,6 +303,7 @@ namespace Heliopause
             if(fired[(int)act]) return true;
             if(act==Act.Window) return Shift && Board.escapeKey.wasPressedThisFrame;
             if(MouseButton(act)?.wasPressedThisFrame==true) return true;
+            if(act==Act.Quests) return Board?[KeyMap.QuestKey].wasPressedThisFrame==true;
             if(act==Act.Almanac) return Board?[Reading?AlmanacCloseKey:KeyMap.AlmanacKey].wasPressedThisFrame==true;
             if(Board is Keyboard k && byAct[(int)act] is Key[] keys)
                 foreach(var key in keys) if(k[key].wasPressedThisFrame) return true;

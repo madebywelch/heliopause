@@ -3,16 +3,41 @@ using Tool=Heliopause.Inventory.Tool;
 
 namespace Heliopause
 {
+    // The display can match the active control without parsing translated instructions.
+    internal readonly struct QuestStep
+    {
+        internal readonly string Text;
+        internal readonly HomeKind Machine;
+        internal readonly Tool Ingredient;
+        internal QuestStep(string text,HomeKind machine=HomeKind.None,Tool ingredient=Tool.None) =>
+            (Text,Machine,Ingredient)=(text,machine,ingredient);
+        public static implicit operator QuestStep(string text) => new(text);
+    }
+
+    internal readonly struct QuestCost
+    {
+        internal readonly string Label;
+        internal readonly Tool Item;
+        internal readonly int Have;
+        internal QuestCost(Tool item,string label,int have) => (Item,Label,Have)=(item,label,have);
+    }
+
     internal readonly struct QuestPlan
     {
-        internal readonly string Name,Why,Cost,Missing,Current,Result,Next;
+        internal readonly string Name,Why,Missing,Current,Result,Next;
+        internal readonly QuestCost[][] Cost;
         internal readonly string[] Steps;
+        internal readonly Tool Ingredient;
+        internal readonly HomeKind Machine;
 
-        internal QuestPlan(string name,string why,string cost,string missing,string current,string result,string next,params string[] steps)
+        internal QuestPlan(string name,string why,QuestCost[][] cost,string missing,QuestStep current,string result,string next,params string[] steps)
         {
-            (Name,Why,Cost,Missing,Result,Next,Steps)=(name,why,cost,missing,result,next,steps);
+            (Name,Why,Missing,Result,Next,Steps)=(name,why,missing,result,next,steps);
             // A plan can mention the helm and the ground at once. The bindings are already resolved.
-            Current=KeyMap.Told+current;
+            Current=KeyMap.Told+current.Text;
+            Cost=cost;
+            Machine=current.Machine;
+            Ingredient=current.Ingredient;
             for(int i=0;i<steps.Length;i++) steps[i]=KeyMap.Told+steps[i];
         }
     }
@@ -45,7 +70,7 @@ namespace Heliopause
                 HomeWheel.Find(part,out int page,out _);
                 return $"Hold {parts} for {HomeWheel.Pages[page].name} > {HomeWheel.Name(part)}.";
             }
-            string BuildStep(HomeKind part) => Pack.Function==Tool.Builder?Choose(part):Equip(Tool.Builder);
+            QuestStep BuildStep(HomeKind part) => new(Pack.Function==Tool.Builder?Choose(part):Equip(Tool.Builder),part);
             string scan=$"Hold {tools}, point right for Scan and release.";
             string cut=$"Hold {tools}, point up for Dig and release.";
             string Mine(Matter ore) => Pack.Function==Tool.Mover?$"Hold {dig} on {Ore.Of(ore).Name}.":
@@ -111,21 +136,22 @@ namespace Heliopause
                 var bill=(Has(HomeKind.Furnace)?default:furnace)+(reserve?post:default);
                 return (Short(bill)+" "+Inputs()).Trim();
             }
-            string Heat()
+            QuestStep Oven(string text,Tool ingredient=Tool.None) => new(text,HomeKind.Furnace,ingredient);
+            QuestStep Heat()
             {
                 if(!room) return "Unfold the building crate.";
                 if(tray==null) return BuildStep(HomeKind.Furnace);
                 if(!powered)
                 {
                     if(reserve) return BuildStep(HomeKind.PowerPost);
-                    if(Home.Carried==site) return $"{use}   Plug in beside Swift’s steps.";
-                    if(!site.Cable.Plugged) return $"{use}   Take the plug at the post.";
-                    return "Set the post to charge home from Swift.";
+                    if(Home.Carried==site) return new($"{use}   Plug in beside Swift’s steps.",HomeKind.PowerPost);
+                    if(!site.Cable.Plugged) return new(site.Cable.Lies?$"{use}   Pick up the loose plug.":$"{use}   Take the plug at the post.",HomeKind.PowerPost);
+                    return new("Set the post to charge home from Swift.",HomeKind.PowerPost);
                 }
-                if(oven?.State.Starved==true) return "Check the furnace power supply.";
-                if(!melting && !iron) return Count(steel.Input)>0?"Load iron into the upper rows.":"Dig Banded iron from bare rock.";
-                if(!melting && !graphite) return Count(Stuff.Item(carbon.Ore))>0?"Load graphite into the furnace.":"Find graphite with Ore at the helm.";
-                return "Watch for steel in Bars out.";
+                if(oven?.State.Starved==true) return Oven("Check the furnace power supply.");
+                if(!melting && !iron) return Count(steel.Input)>0?Oven("Load iron into the upper rows.",steel.Input):"Dig Banded iron from bare rock.";
+                if(!melting && !graphite) return Count(Stuff.Item(carbon.Ore))>0?Oven("Load graphite into the furnace.",Stuff.Item(carbon.Ore)):"Find graphite with Ore at the helm.";
+                return Oven("Watch for steel in Bars out.");
             }
             string load="Load iron first, then graphite in the upper rows.";
             string supply=$"Use home power or park Swift within {reach} of a power post.";
@@ -135,13 +161,22 @@ namespace Heliopause
             var chair=HomeCost.Of(HomeKind.Chair);
             var bars=HomeLedger.Bars(Pack.Store,Goods.Guest?null:Stores);
             bool Printing(Tool item) => Goods.State.Recipe==Print.Row(item);
-            string Printer(Tool item) => Printing(item)?Goods.State.Finished?$"Take the {Items.Of(item).Name}.":"Keep Swift’s printer powered.":
-                $"Print the {Items.Of(item).Name} aboard Swift.";
+            QuestStep Printer(Tool item) => new(Printing(item)?Goods.State.Finished?$"Take the {Items.Of(item).Name}.":"Keep Swift’s printer powered.":
+                $"Print the {Items.Of(item).Name} aboard Swift.",HomeKind.Printer);
+
+            var ironOre=steel.Input;
+            var graphiteOre=Stuff.Item(carbon.Ore);
+            QuestCost Blocks(HomeCost price,string part) => new(Tool.None,$"{price.Blocks} blocks · {part}",stock);
+            QuestCost[] MeltCost() => new QuestCost[] {
+                new(ironOre,$"{steel.Batch} iron",Count(ironOre)+InTray(ironOre)),
+                new(graphiteOre,$"{carbon.Share:0.##} graphite",Count(graphiteOre)+InTray(graphiteOre)) };
+            QuestCost[] Furniture(HomeCost price,string part) => new QuestCost[] {
+                Blocks(price,part), new(Tool.Steel,$"{price.Steel} steel",Home.Bars(site).Steel) };
 
             switch(quest)
             {
                 case 0:
-                    return new("First iron","Gather metal for a workshop.",$"1 lump of Banded iron ({Stuff.LumpKg} kg).",Count(steel.Input)>0?"":"Short 1 iron.",
+                    return new("First iron","Gather metal for a workshop.",new[] { new[] { new QuestCost(ironOre,$"1 Banded iron lump ({Stuff.LumpKg} kg)",Count(ironOre)) } },Count(steel.Input)>0?"":"Short 1 iron.",
                         Seat==Station.Berth?$"{use}   Leave the bunk.":!Outside?SideHatchOpen?"Walk out through the side hatch.":$"{use}   Open Swift’s side hatch.":
                         Pack.Function is Tool.Mover or Tool.Detector?Mine(Matter.Iron):"Follow the rust uphill. "+scan,
                         "Banded iron in your pack.","Where will you work?",
@@ -150,10 +185,10 @@ namespace Heliopause
                         $"Hold {dig} with the soil hose until you hear the knock.");
                 case 1:
                     return new("A room of your own","Leave a lit doorway to come back to.",
-                        $"1 building crate. Keep all {PoorStock} starting blocks.",Count(Tool.Kit)==0 && !room?"Short 1 building crate.":"",
+                        new[] { new[] { new QuestCost(Tool.Kit,"1 building crate",Count(Tool.Kit)) } },Count(Tool.Kit)==0 && !room?"Short 1 building crate.":"",
                         Pack.Function==Tool.Kit?"Stand by Swift and unfold on clear ground.":Equip(Tool.Kit),
                         "Your shelter has a door and a lamp.","Fit a furnace inside.",
-                        "Stand on Swift’s side of the site. The door faces you.",
+                        $"Stand on Swift’s side of the site. The door faces you. Keep all {PoorStock} starting blocks.",
                         Equip(Tool.Kit)+" Leave the Builder on your belt.",
                         $"{(pad?Sign(Ctx.Kit,Btn.R2):"Click")}   Unfold on clear ground. Leave the door clear.");
                 case 2:
@@ -161,7 +196,7 @@ namespace Heliopause
                     string balance=Has(HomeKind.Furnace) || left<0?$"{stock} blocks in reach.":$"{stock} blocks in reach. {left} left after fitting.";
                     if(reserve && !Has(HomeKind.Furnace) && left>=post.Blocks) balance+=$" {left-post.Blocks} after the post.";
                     return new("A furnace at home","Turn ore into bars.",
-                        $"Furnace {furnace.Words}. "+(reserve?$"Keep {post.Words} for a power post.":"Use the existing supply or post."),
+                        reserve?new[] { new[] { Blocks(furnace,"furnace") }, new[] { Blocks(post,"power post") } }:new[] { new[] { Blocks(furnace,"furnace") } },
                         WorkshopShort(),
                         !room?"Unfold the building crate.":BuildStep(HomeKind.Furnace),
                         "Furnace fitted.","Load iron before flying for graphite.",
@@ -169,47 +204,48 @@ namespace Heliopause
                         $"Release and place on a finished floor clear of the door. {place} to fit.",
                         "Load iron above. Fly for graphite using Ore at Swift’s helm.",supply+" Set the post to charge home.",fuel);
                 case 3:
-                    return new("Find graphite",ratio,"Bring back 1 lump of Graphite schist.",Count(Stuff.Item(carbon.Ore))>0?"":"Short 1 graphite.",
+                    return new("Find graphite",ratio,new[] { new[] { new QuestCost(graphiteOre,"1 Graphite schist lump",Count(graphiteOre)) } },Count(Stuff.Item(carbon.Ore))>0?"":"Short 1 graphite.",
                         Outside && !room?Mine(Matter.Graphite):FlightStep(),
                         "Graphite collected.","Follow Home back to the workshop.",
                         survey,search,"Land by Graphite schist. "+scan,cut+$" Hold {dig} on the rock.");
                 case 4:
-                    return new("Power the furnace","Make the furnace window glow.",
-                        $"Power post {post.Words} or use home power. {fuel}",WorkshopShort(),
+                    return new("Power the furnace",$"Make the furnace window glow. {steel.KWh:0.##} kWh per melt.",
+                        new[] { new[] { Blocks(post,"power post or use home power") }, MeltCost() },WorkshopShort(),
                         Heat(),"Power is reaching the furnace.","Run a batch of steel.",
                         $"Fit a furnace on a finished floor ({furnace.Words}). "+supply,Equip(Tool.Builder)+" "+Choose(HomeKind.PowerPost),
                         $"Fit beside Swift, clear of the steps. {use}   Take the plug at the post.",
                         $"{use}   Connect beside the steps. Set the post to charge home from ship.","Dig iron and find graphite with Ore at the helm. "+load);
                 case 5:
-                    return new("First steel","Make metal for furniture or a canister.",fuel+" "+ratio,WorkshopShort(),
-                        InTray(Tool.Steel)>0?"Take steel from Bars out.":Heat(),
+                    return new("First steel", $"Metal for furniture or a canister. {steel.KWh:0.##} kWh per melt.",new[] { MeltCost() },WorkshopShort(),
+                        InTray(Tool.Steel)>0?Oven("Take steel from Bars out."):Heat(),
                         "Steel in Bars out.",$"Take {can.Steel} steel for the next trip.",
                         $"Fit a furnace ({furnace.Words}). "+supply+$" A post costs {post.Words}.","Dig Banded iron. Find Graphite schist with Ore at the helm.",
-                        load,"Grade changes the yield. Take steel from the lower rows marked Bars out.");
+                        load+" "+ratio,"Grade changes the yield. Take steel from the lower rows marked Bars out.");
                 case 6:
                     var furniture=(Has(HomeKind.Table)?default:table)+(Has(HomeKind.Chair)?default:chair);
                     string seat=Short(furniture),oil=Printing(Tool.Canister)?"":Need(can.Beyond(bars));
-                    return new("A seat or a canister","Sit down at home or carry oil.",
-                        $"Table {table.Words}. Chair {chair.Words}. Or a 20 L oil canister for {can.Words}.",
+                    return new("A seat or a canister","Fit a table and chair or print a canister.",
+                        new[] { Furniture(table,"table"), Furniture(chair,"chair"),
+                            new[] { new QuestCost(Tool.Steel,$"{can.Steel} steel for a 20 L oil canister",bars.Steel) } },
                         ((seat.Length>0?"Furniture • "+seat:"")+(oil.Length>0?"  Canister • "+oil:"")).Trim(),
-                        Printing(Tool.Canister)?Printer(Tool.Canister):Pack.Function==Tool.Builder?Choose(Has(HomeKind.Table)?HomeKind.Chair:HomeKind.Table):
-                        InTray(Tool.Steel)>0?"Take steel from Bars out.":oil.Length==0 && (!Outside || seat.Length>0)?Printer(Tool.Canister):seat.Length==0?Equip(Tool.Builder):Heat(),
+                        Printing(Tool.Canister)?Printer(Tool.Canister):Pack.Function==Tool.Builder?BuildStep(Has(HomeKind.Table)?HomeKind.Chair:HomeKind.Table):
+                        InTray(Tool.Steel)>0?Oven("Take steel from Bars out."):oil.Length==0 && (!Outside || seat.Length>0)?Printer(Tool.Canister):seat.Length==0?Equip(Tool.Builder):Heat(),
                         "You can sit or carry oil.",$"Make another {lamp.Steel} steel for light.",
                         "Melt iron with graphite in a powered furnace. Take steel from Bars out.",Equip(Tool.Builder)+" "+Choose(HomeKind.Table),
                         "Place the table and chair together on the floor.",
                         "Or power Swift’s printer. Print the Oil canister and choose Take.");
                 case 7:
                     var need=Printing(Tool.Lamp)?default:lamp.Beyond(bars);
-                    string LightStep()
+                    QuestStep LightStep()
                     {
                         if(need.Kg==0) return Printer(Tool.Lamp);
                         if(need.Steel>0 && InTray(Tool.Steel)>0 || need.Glass>0 && InTray(Tool.Glass)>0 || need.Wire>0 && InTray(Tool.Wire)>0)
-                            return "Take the bars from Bars out.";
+                            return Oven("Take the bars from Bars out.");
                         if(need.Steel>0) return Heat();
                         var ore=need.Glass>0?Matter.Quartz:Matter.Copper;
                         var item=Stuff.Item(ore);
-                        if(InTray(item)>0 || oven?.State.Recipe==Smelt.Row(ore)) return powered?"Watch Bars out.":Heat();
-                        if(Count(item)>0) return $"Load {Ore.Of(ore).Name} into the furnace.";
+                        if(InTray(item)>0 || oven?.State.Recipe==Smelt.Row(ore)) return powered?Oven("Watch Bars out."):Heat();
+                        if(Count(item)>0) return Oven($"Load {Ore.Of(ore).Name} into the furnace.",item);
                         return Seat==Station.Helm?FlightStep():$"Find {Ore.Of(ore).Name} with Ore.";
                     }
                     string Melt(Matter ore)
@@ -217,7 +253,8 @@ namespace Heliopause
                         var row=Smelt.Table[Smelt.Row(ore)-1];
                         return $"{Ore.Of(ore).Name} gives {Items.Of(Stuff.Item(row.Makes)).Name} ({row.KWh:0.##} kWh per melt).";
                     }
-                    return new("A light to carry","See into your next cut.",$"Hand lamp {lamp.Words}.",Need(need),
+                    return new("A light to carry","See into your next cut.",new[] { new[] { new QuestCost(Tool.Steel,$"{lamp.Steel} steel",bars.Steel),
+                            new QuestCost(Tool.Glass,$"{lamp.Glass} glass",bars.Glass),new QuestCost(Tool.Wire,$"{lamp.Wire} wire",bars.Wire) } },Need(need),
                         LightStep(),
                         "Hand lamp ready.","Equip it for light. Stow it to save charge. Choose your next trip.",
                         $"Set aside another {lamp.Steel} steel from iron and graphite.",survey,

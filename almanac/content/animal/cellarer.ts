@@ -107,7 +107,7 @@ export default {
       keywords: ["Free both Drover straps", "Unload sealed pair", "cold sleep"],
       body: "Park the empty Drover at least 25 m from every burrow opening. Walk back to the white case, staying within 60 m of the Drover. Make room in your pack for the tray and skins. Press E at the case to load both Cellarers. Look through the window behind the seat. The two sleepers face opposite ends of the case. In a crew, the host moves the case.",
       picture: {
-        src: "/0299-cellarer-window.webp",
+        src: "/0403-case-window.webp",
         alt: "Orange straps hold the case to the Drover. Two pale backs lie side by side under the glass.",
       },
     },
@@ -119,8 +119,8 @@ export default {
       keywords: ["Lead", "Reserve", "Connect power to recover"],
       body: "Check the green bar on the case. Two clicks and a flashing amber bar mean 1 hour left. Three low knocks and a red bar mean 15 minutes. Guests see a dark gauge. Park near a hose reel in Dray’s hold. Aim at the bed and press R to connect. Check the watts beside “Lead”. The bed draws 40 W. Power above that refills the eight-hour reserve, even when the Drover’s cells are full. Press R again to disconnect. At home, park within 60 m, empty your hands and press R at a sand bed. Look down through the window on the sand bed to check both sleepers. Use R again while the pair sleeps to reload it.",
       picture: {
-        src: "/0299-cellarer-low.webp",
-        alt: "A short red bar on the case warns of low power. The orange lead runs to the Drover.",
+        src: "/0403-case-low.webp",
+        alt: "A short red bar on the case warns of low power. Orange straps hold the case behind the seat.",
       },
     },
     {
@@ -128,7 +128,7 @@ export default {
       heading: "Name both Cellarers",
       body: "Inside the home, point at the sand bed holding the case. In a crew, the host does this. Press J or choose “Name Cellarers” from the controller menu. Type up to 20 characters for A and press Enter. Name B and press Enter to save both names. Esc cancels both.",
       picture: {
-        src: "/0299-home-case.webp",
+        src: "/0403-case-home.webp",
         alt: "Sunlight falls across the case on the sand bed. A pale back shows through the window above the green bar.",
       },
     },

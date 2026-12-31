@@ -41,6 +41,8 @@ namespace Heliopause
         internal void BeginQuests(JourneyRecord saved)
         {
             questsKept=false;
+            QuestPin=saved!=null && (uint)saved.PinnedQuest<=(uint)Quest.Lamp?(Quest)saved.PinnedQuest:Quest.Iron;
+            QuestsHidden=saved?.QuestsHidden==true;
             personalQuests=(saved?.PersonalQuests??0)&QuestBits.Personal;
             Home.Ledger.Workshop|=(saved?.WorkshopQuests??0)&QuestBits.Workshop;
             // Old Learned includes ore flown straight into a box. Only the
@@ -59,6 +61,8 @@ namespace Heliopause
         internal void CaptureQuests(JourneyRecord state)
         {
             state.HasQuestHistory=true;
+            state.PinnedQuest=(int)QuestPin;
+            state.QuestsHidden=QuestsHidden;
             state.PersonalQuests=personalQuests;
             state.WorkshopQuests=Home.Ledger.Workshop;
         }

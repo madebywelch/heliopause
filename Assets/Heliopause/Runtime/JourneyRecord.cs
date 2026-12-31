@@ -192,7 +192,8 @@ namespace Heliopause
         public double Played;
         public int Firsts;
         public bool HasQuestHistory;
-        public int PersonalQuests, WorkshopQuests;
+        public int PersonalQuests, WorkshopQuests, PinnedQuest;
+        public bool QuestsHidden;
         public int Clues; // One bit for each line that a new pilot has been told
         // Only in the flights of a crew, which have files of their own.
         public StayRecord Stay;

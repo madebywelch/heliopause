@@ -7,7 +7,7 @@ import { photos } from "../../lib/home";
 export default {
   name: "Getting started",
   since: "0399",
-  changed: "0399",
+  changed: "0403",
   keywords: ["first hour", "beginner", "new player", "walkthrough"],
   summary: "Your first hour on Vesper starts aboard Swift.",
   action: "Follow the red stones, build a shelter and fly for the last ingredient in steel.",
@@ -18,6 +18,7 @@ export default {
     ["Power post", "60", "blocks"],
   ],
   related: ["first-flight", "multi-tool", "shelter", "furnace", "ores", "home"],
+  // docs/download.html, HomeField.cs (rising walls), HomeWheel.cs.
   sections: [
     {
       heading: "Start a new journey",
@@ -25,7 +26,7 @@ export default {
         src: "/swift-frame.webp",
         alt: "Swift rests on her landing legs beside the trees on Vesper.",
       },
-      body: "On a Windows 10 or 11 PC, download Heliopause. Open HeliopauseSetup.exe in Downloads, choose Install and wait for Play.\nChoose Play, then New journey on the title screen. You wake inside Swift. The game saves as you go. Next time, choose Continue.",
+      body: "On a Windows 10 or 11 PC, download Heliopause. Open HeliopauseSetup.exe in Downloads, choose Install and wait for Play. If Windows blocks the unsigned installer, leave protection on and use the Discord link on the download page.\nChoose Play, then New journey on the title screen. You wake inside Swift. The game saves as you go. Next time, choose Continue.",
     },
     {
       heading: "Step outside Swift",
@@ -46,12 +47,12 @@ export default {
     {
       heading: "Unfold your shelter",
       picture: photos.shelter,
-      body: "Close your pack. Pick a flat patch near Swift’s steps so a 30 m cable can reach the ship. Stand on the side where you want the door.\nPress 3 or cycle with R1 to the building crate. Aim at clear ground and click the left mouse button or press R2. The walls unfold and a light comes on. All 180 blocks are still aboard Swift.",
+      body: "Close your pack. Pick a flat patch near Swift’s steps so a 30 m cable can reach the ship. Stand on the side where you want the door.\nPress 3 or cycle with R1 to the building crate. Aim at clear ground and click the left mouse button or press R2. Wait for the walls to unfold and the light to come on. Face the door and press E or Square to open it. All 180 blocks are still aboard Swift.",
     },
     {
       heading: "Build a furnace",
       picture: photos.furnace,
-      body: "Inside, draw the Builder with 2 or cycle to it with R1. Hold Q or L1 for parts. Scroll or tap R1 to reach Living. Point at Furnace and release. Place it clear of the door with left click or R2. That leaves 70 blocks.\nStow the Builder with 2 or Circle. Press E or Square at the round window. Shift-click iron or select it and press Triangle to send it to the upper rows. The furnace stays dark until it has power.\nWant a chair and table? You’ll need three steel bars. Steel takes iron and graphite.",
+      body: "Inside, draw the Builder with 2 or cycle to it with R1. Hold Q or L1 for parts. Scroll or tap R1 to reach Living. Point at Furnace. When the centre shows 110 blocks, release Q or L1. Place it clear of the door with left click or R2. That leaves 70 blocks.\nStow the Builder with 2 or Circle. Press E or Square at the round window. Shift-click iron or select it and press Triangle to send it to the upper rows. The furnace stays dark until it has power.\nWant a chair and table? You’ll need three steel bars. Steel takes iron and graphite.",
     },
     {
       heading: "Fly for graphite and return home",

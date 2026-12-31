@@ -191,7 +191,11 @@ namespace Heliopause
                 return;
             }
             string purpose=row.Makes==Tool.Cartridge?about.Purpose+" Comes empty.":about.Purpose;
-            Paragraph(new Rect(648,531,492,100),purpose,17,SteelText);
+
+            bool matching=!row.Home && !state.Starved && (row.Makes is Tool.Canister or Tool.Lamp) &&
+                (row.Makes==Tool.Lamp?game.QuestPin==Quest.Lamp:game.QuestPin==Quest.SeatOrCanister);
+            if(!matching || !MachineQuest(HomeKind.Printer,null,new Rect(648,531,492,100)))
+                Paragraph(new Rect(648,531,492,100),purpose,17,SteelText);
             if(!busy)
             {
                 if(goods.Guest && row.Makes is Tool.Box or Tool.Satellite)

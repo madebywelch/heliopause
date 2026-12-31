@@ -262,7 +262,7 @@ namespace Heliopause
             KeyMap.Reset(s);
 
             // Move everything, then read every hint in the game.
-            var spare=new[]{Key.F5,Key.F6,Key.F7,Key.F8,Key.F9,Key.F10,Key.F11,Key.F12,Key.Insert,Key.Home,Key.End,Key.PageUp,Key.PageDown,Key.Delete,
+            var spare=new[]{Key.F6,Key.F7,Key.F8,Key.F9,Key.F10,Key.F11,Key.F12,Key.Insert,Key.Home,Key.End,Key.PageUp,Key.PageDown,Key.Delete,
                 Key.Comma,Key.Period,Key.Slash,Key.Semicolon,Key.Quote,Key.LeftBracket,Key.RightBracket,Key.Backslash,Key.Minus,Key.Equals,Key.Backquote,Key.Backspace,
                 Key.NumpadPlus,Key.NumpadMinus,Key.NumpadDivide,Key.NumpadMultiply,Key.NumpadPeriod,Key.NumpadEquals,Key.Numpad9,Key.Numpad0,Key.RightShift,Key.RightCtrl,Key.RightAlt,
                 Key.ScrollLock,Key.Pause,Key.ContextMenu,Key.NumLock};

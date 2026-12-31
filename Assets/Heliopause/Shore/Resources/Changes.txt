@@ -1,3 +1,6 @@
+0411
+- Open Quests with F5 or More to check costs and pin your next step
+
 0410
 - Repairs that you will not notice
 

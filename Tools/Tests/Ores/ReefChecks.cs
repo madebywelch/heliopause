@@ -399,9 +399,13 @@ namespace Heliopause
                             bool rooted=false;
                             foreach(var body in here)
                             {
-                                if((int)body.ore!=block.ore) continue;
+                                // Rooted blocks keep the body's bedding even when an ore
+                                // without a smelting use is tagged as ordinary rock.
+                                if(ShoreBuilder.Geometry.Fold(((Vector3)body.Bands).normalized)!=block.bedding) continue;
+                                var mineral=Smelt.Uses(body.ore)?body.ore:Matter.Rock;
+                                if((int)mineral!=block.ore) continue;
+                                rooted=true;
                                 gap=Mathf.Min(gap,body.Gap(new float3((float)(bx-body.x),y-body.y,(float)(bz-body.z))));
-                                rooted|=ShoreBuilder.Geometry.Fold(((Vector3)body.Bands).normalized)==block.bedding;
                             }
                             // Loose stones lie anywhere down the slope, but they lie.
                             if(!rooted || block.ore==(int)Matter.Meteorite)

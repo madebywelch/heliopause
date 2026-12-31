@@ -505,6 +505,7 @@ namespace Heliopause
 
         void OnDisable()
         {
+            QuestsOpen=false;
             Book?.Close();
             if(weather) weather.DebugPanel.Close(this);
             hands.Still();
@@ -627,6 +628,17 @@ namespace Heliopause
                     Simulate(null,Time.deltaTime);
                 }
                 else { Marine.Tick(0); Fauna.Tick(0); }
+                return;
+            }
+            if(QuestsOpen && (AtTitle || Lost || Halted)) CloseQuests();
+            if(QuestsOpen || k?.Down(Act.Quests)==true && !AtTitle && !Lost && !Writing && !Pack.Open &&
+                !Map.Open && !Crew.MenuOpen && !weather.DebugPanel.Open && !weather.DebugPanel.Aiming &&
+                !Build.Choosing && GetComponent<Instruments>().CanOpenQuests)
+            {
+                if(!QuestsOpen) OpenQuests();
+                else if(k!=null && (k.Down(Act.Quests) || GetComponent<Instruments>().QuestInput(k.Step()))) CloseQuests();
+                StandStill();
+                Simulate(null,Time.deltaTime);
                 return;
             }
             // The open settings use keys and buttons first.

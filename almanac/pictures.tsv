@@ -6,9 +6,6 @@ almanac/0290-home-dray-wire.webp	d9480ea32345	ef813fe2691b	Dray
 almanac/0290-home-habitat-beds.webp	62e63606ef2b	ef813fe2691b	Home
 almanac/0291-align.webp	7e482f7df2b6	2dd5fa821fc1	Heron Home
 almanac/0291-greenhouse.webp	208a7340d3c6	2dd5fa821fc1	Heron Home
-almanac/0299-cellarer-low.webp	5fe3a9aa28b1	819a0714138a	Dray-cabin Drover Case Cellarer
-almanac/0299-cellarer-window.webp	3546f37fe819	819a0714138a	Dray-cabin Drover Case Cellarer
-almanac/0299-home-case.webp	c5e5dc4a2d06	819a0714138a	Home Case
 almanac/0306-dig.webp	243ab4ef74a9	e71ddfa15f61	Home Cellarer
 almanac/0306-ramp.webp	3c029bff700e	e71ddfa15f61	Home Cellarer
 almanac/0309-meadow.webp	0ae9d3a5b253	b6e6b99400bf	Meadow
@@ -63,7 +60,6 @@ almanac/0376-tools.webp	2c239e5fbb52	700a98d28165	Pack
 almanac/0377-hatch.webp	fa15dfeb3788	66303ab39b28	Swift
 almanac/0378-cracks.webp	2f2291a34312	3a28bba88587	Swift Window
 almanac/0378-foam.webp	2d2773995425	3a28bba88587	Swift Foam Window
-almanac/0379-builder.webp	465b851f338a	99fb114297f2	Builder
 almanac/0379-report.webp	aea713871498	99fb114297f2	Report
 almanac/0380-door.webp	bc4c534f3b71	c7492ec44a27	Home
 almanac/0380-launch.webp	5ffd5dba0e09	c7492ec44a27	Swift Helm
@@ -83,6 +79,13 @@ almanac/0392-compare.webp	a91cdb41d6ed	5e3a9c61370d	Almanac
 almanac/0392-furnace.webp	0314c28ecaca	5e3a9c61370d	Furnace Pack
 almanac/0392-locker.webp	dac8430290b6	5e3a9c61370d	Pack
 almanac/0392-lumen.webp	30e20035919b	5e3a9c61370d	Orbit
+almanac/0393-globe.webp	d088737c29f1	17158bd3d314	Map
+almanac/0394-batch.webp	eab336374b05	a63fa2ff097e	Furnace Pack
+almanac/0394-ground.webp	8c55f2ac84d9	a63fa2ff097e	Map
+almanac/0403-case-home.webp	5cc4d7a621e5	eff949d648b7	Home Case Cellarer
+almanac/0403-case-low.webp	b1aa1b3aedbd	eff949d648b7	Dray-cabin Drover Case Cellarer
+almanac/0403-case-window.webp	a8cb78658056	eff949d648b7	Dray-cabin Drover Case Cellarer
+almanac/0403-ring.webp	c50dd1cdc297	eff949d648b7	Builder Home
 almanac/almanac-answer.webp	5d8d2c8da3f1	~9583a3d7a3c6	Almanac Dray Kestrel	19fc26fbb84c
 almanac/basin.webp	656ad4feef6d	~10738b03e9d9	Landscape
 almanac/bed.svg	24c0f9406c6e	~67a109ba1f3d	Diagram
@@ -144,7 +147,6 @@ almanac/foam-glass.webp	24b85ae7568e	~67a109ba1f3d	Foam
 almanac/foam-hull.webp	be03c1771313	~67a109ba1f3d	Swift Foam	8641c2aae177
 almanac/foam-refill.webp	a4520cf40d2d	~ab2ca3579a3d	Glove Foam
 almanac/foam-spray.webp	7ba152c6ed27	~67a109ba1f3d	Swift Foam	8641c2aae177
-almanac/foldray-wild-0.webp	0424adc6e22a	~08b7d0fcb6a8	Foldray
 almanac/frost-orbit.webp	4f33d06f4143	~990125607935	Kestrel	4afabe8aeaaa
 almanac/frost-side.webp	275f0eb35b82	~990125607935	Dray Home	19fc26fbb84c
 almanac/frost-snow.webp	99bf056c31e5	~990125607935	Dray Home	19fc26fbb84c
@@ -222,7 +224,6 @@ almanac/ledgehorn-hold.webp	548944282ab0	~c0e46011c606	Ledgehorn
 almanac/ledgehorn-slope.webp	ffd438fdb60b	~c0e46011c606	Ledgehorn
 almanac/ledgehorn-turn.svg	744906e56e30	~ab2ca3579a3d	Diagram
 almanac/ledgehorn.webp	c60274a4b2a9	~c0e46011c606	Ledgehorn
-almanac/left-map.webp	1745f4bbe276	~a5bff0b69207	Map
 almanac/longhand-boot.webp	267698ab9cdf	~a5bff0b69207	Longhand
 almanac/longhand-snap.webp	83c50869d7e7	~078edf6c7d9a	Longhand
 almanac/lowmane-brow.webp	58bb208a2c83	~67a109ba1f3d	Lowmane
@@ -346,7 +347,6 @@ almanac/thawfold-day.webp	4723150e6946	~057a8e4499dc	Thawfold
 almanac/thawfold-pleats.webp	0102ecc8462a	~737cf661edf0	Thawfold
 almanac/thawfold.webp	1586e63820df	~2ee02b8944fa	Thawfold
 almanac/thimbleback-alarm.webp	e605cb409250	~c4006c266bd4	Thimbleback
-almanac/thimbleback-case.webp	c54208ecfe05	~ce565f99dfb5	Case Thimbleback
 almanac/thimbleback-day.svg	50bad8ba789f	~2ee02b8944fa	Diagram
 almanac/thimbleback-hunt.webp	c1e38d2fb851	~f3949f8b6e98	Thimbleback
 almanac/thimbleback-plug.webp	231e1ed62acf	~2ee02b8944fa	Thimbleback
@@ -361,7 +361,7 @@ almanac/tool-four.webp	033d5c77ed5f	~f987781851c6	Tools
 almanac/tool-monocular.webp	674659b030ae	19fc26fbb84c	Monocular
 almanac/tool-ring.webp	362c883cd6ff	~c7374d7fb80a	Claw
 almanac/tool-scanner.webp	e94b1803ecea	19fc26fbb84c	Scanner
-almanac/trike-case.webp	0b94cdf8da32	~d0268d4f3e9a	Trike Suit Case
+almanac/trike-case.webp	0b94cdf8da32	~d0268d4f3e9a	Trike Suit Case	eff949d648b7
 almanac/trike-ford.svg	5d8d7e6b52a6	~d0268d4f3e9a	Diagram
 almanac/trike-seat.webp	9ebd399245a5	~d0268d4f3e9a	Trike
 almanac/trike.webp	f0a9d9680dc8	~d0268d4f3e9a	Trike
@@ -410,3 +410,4 @@ front/start.webp	7977318b666d	~5e3a9c61370d	Swift
 front/vesper.webp	3627c79c410f	19fc26fbb84c	Swift Lantern
 front/waiting.mp4	bd6a8790e5b3	~5e3a9c61370d	Swift
 front/waiting.webp	1523eac13af8	~5e3a9c61370d	Swift
+almanac/0406-wheel.webp	d3a3bb8932a7	b1837b015cf9	Builder Home
