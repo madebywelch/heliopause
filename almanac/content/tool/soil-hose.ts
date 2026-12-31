@@ -10,7 +10,7 @@ export default {
   name: "Soil hose",
   keywords: ["shovel", "terraform", "digging"],
   since: "0081",
-  changed: "0377",
+  changed: "0379",
   related: ["first-flight", "home", "ochre", "ores", "sealing-foam", "vesper-plants"],
   summary: "The soil hose digs, pours and levels the ground of every world.",
   action:
@@ -105,7 +105,7 @@ export default {
       // Runtime/DoorEarth.cs (Ajar, Spill, Bank). Swift in both views.
       heading: "Open a buried hatch",
       keywords: ["dirt on ceiling", "upside down", "ship overturned"],
-      body: "Press E at the side hatch. Loose dirt falls with gravity. In the left picture Swift is upright and the dirt lands on the dark floor. On the right she’s upside down and it piles up on the pale ceiling.",
+      body: "Press E at the side hatch. Loose earth starts falling only when the hatch slides fully clear. In an upright Swift it lands on the dark floor. If she’s upside down, it piles up on the pale ceiling.",
       picture: {
         src: "/0377-hatch.webp",
         alt: "Soil blocks Swift’s open hatch in both views. The orange handrail is on the right when upright and on the left when upside down.",

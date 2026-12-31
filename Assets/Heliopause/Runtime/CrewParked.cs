@@ -16,18 +16,51 @@ namespace Heliopause
             internal Quaternion Pose;
             internal CrewDamage.Snapshot Damage;
             internal CrewShip View;
-            internal KestrelModel Source;
+            KestrelModel source;
+            KestrelDrives ports;
+            bool failed;
+
+            internal bool Prepare(Expedition game)
+            {
+                if(failed) return false;
+                if(View!=null) return true;
+                try
+                {
+                    var model=game.Model;
+                    if(Type!=model.Type)
+                    {
+                        model=source=KestrelModel.Load(model.transform.parent,Type);
+                        ports=CrewDisplay.PrepareSource(model);
+                    }
+                    View=new CrewShip(game,model);
+                    return true;
+                }
+                catch(Exception error)
+                {
+                    // Only a replacement roster should try this hull again.
+                    failed=true;
+                    Dispose();
+                    Debug.LogException(error);
+                    return false;
+                }
+            }
+
+            internal void Dispose()
+            {
+                View?.Dispose();
+                View=null;
+                ports?.Dispose();
+                ports=null;
+                if(source) UnityEngine.Object.Destroy(source.gameObject);
+                source=null;
+            }
         }
 
         readonly List<ParkedHull> parked=new();
 
         void ClearParked()
         {
-            foreach(var hull in parked)
-            {
-                hull.View?.Dispose();
-                if(hull.Source) UnityEngine.Object.Destroy(hull.Source.gameObject);
-            }
+            foreach(var hull in parked) hull.Dispose();
             parked.Clear();
         }
 
@@ -140,17 +173,7 @@ namespace Heliopause
                     hull.View?.Hide();
                     continue;
                 }
-                if(hull.View==null)
-                {
-                    var model=game.Model;
-                    if(hull.Type!=model.Type)
-                    {
-                        model=hull.Source=KestrelModel.Load(model.transform.parent,hull.Type);
-                        model.gameObject.SetActive(false);
-                        if(model.Rig!=null && !model.Works) KestrelHelm.PrepareGlass(model);
-                    }
-                    hull.View=new CrewShip(game,model);
-                }
+                if(!hull.Prepare(game)) continue;
                 hull.View.Stand(at,basis*hull.Pose,hull.Damage);
             }
         }

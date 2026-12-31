@@ -7,7 +7,7 @@ export default {
   name: "Furnace",
   keywords: ["smelter", "smelting", "large printer", "print suits"],
   since: "0098",
-  changed: "0373",
+  changed: "0379",
   hero: photos.furnace,
   summary: "A furnace melts ore into bars for printing.",
   action: "Choose Living 7 and stand it on a finished floor clear of the door.",
@@ -22,9 +22,9 @@ export default {
   ],
   sections: [
     {
-      // Runtime/HomeWheel.cs (FurnaceTip), HomeFire.cs (Fire), MakerDisplay.cs.
+      // Runtime/HomeWheel.cs (WheelCard, NeedsPost), HomeShape.cs (HomeCost), HomeFire.cs (Fire), MakerDisplay.cs.
       heading: "From ore to bars",
-      body: "Before placing the furnace, check the power advice above the Builder wheel. Once built, empty your hands and press E at the round window. Put ore in the upper rows. Collect bars from the lower rows or let a large printer take them. Look for “Making” and the name of the next bar. The window glows as the ore melts. With several ores loaded, the furnace switches between them in batches.",
+      body: "Hold Q and point at the furnace. If your shelter needs ship power, check the card on the right. Allow another 60 blocks for a power post under Machines. Once built, empty your hands and press E at the round window. Put ore in the upper rows. Collect bars from the lower rows or let a large printer take them. Look for “Making” and the name of the next bar. The window glows as the ore melts. With several ores loaded, the furnace switches between them in batches.",
       picture: photos.hearth,
     },
     {

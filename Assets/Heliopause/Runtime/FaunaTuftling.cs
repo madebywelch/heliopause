@@ -116,10 +116,12 @@ namespace Heliopause
             float quiet=99,pause=Least,calm;
             const float Least=13;
 
+            internal static int Size(uint herd) => 2+(int)(LifeHash.Of(herd,921)&1);
+
             internal TuftlingFlock(uint herd,Expedition game)
             {
                 this.herd=herd;
-                birds=new Bird[2+(int)(LifeHash.Of(herd,921)&1)];
+                birds=new Bird[Size(herd)];
                 for(int i=0;i<birds.Length;i++) birds[i]=new Bird{id=LifeHash.Of(herd,922,(uint)i),scan=.07f*i};
                 bank.transform.SetParent(game.weather.transform,false);
                 voice=new(bank.transform,"TuftlingAlarm",Heard,12);

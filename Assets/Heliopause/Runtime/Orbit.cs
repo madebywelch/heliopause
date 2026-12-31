@@ -13,6 +13,9 @@ namespace Heliopause
         internal double3 Heading => math.normalize(velocity);
         double3 North => new(0,-Math.Sin(Angle),Math.Cos(Angle));
         double3 East => math.cross(Up,North);
+        internal double Bearing => Math.Atan2(math.dot(velocity,East),math.dot(velocity,North));
+        internal void CaptureBearing(double bearing) =>
+            CaptureCourse(Math.Sin(bearing)*East+Math.Cos(bearing)*North);
         double Radius => OceanWorld.RadiusOf(World);
         double Mu => BinarySystem.Mu(World);
         double CircularSpeed => Math.Sqrt(Mu/math.length(position));

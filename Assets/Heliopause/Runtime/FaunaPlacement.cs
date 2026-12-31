@@ -14,7 +14,7 @@ namespace Heliopause
         const int Fish=100;
         static bool IsFish(int species) => species>=Fish && species<=Fish+2;
         internal const uint HearthSlot=123;
-        static readonly int[] choices={Reedhart,Frostback,Riftstalker,Ledgehorn,Ferndiver,Lowmane,Stonepip,Cellarer,Hearthkeeper,Thatchcurl,Fish,Fish+1,Fish+2,Mender,Hemling,Longhand,Thimbleback,Stitchcase,StitchcaseAdult,Galekite};
+        static readonly int[] choices={Reedhart,Frostback,Riftstalker,Ledgehorn,Ferndiver,Lowmane,Stonepip,Cellarer,Hearthkeeper,Thatchcurl,Fish,Fish+1,Fish+2,Mender,Hemling,Longhand,Thimbleback,Stitchcase,StitchcaseAdult,Galekite,Tuftling};
         internal static ReadOnlySpan<int> AnimalChoices => choices;
         internal const uint RimeSlot=122;
         internal static string AnimalName(int species) => species switch {
@@ -22,10 +22,15 @@ namespace Heliopause
             Hearthkeeper=>"Hearthkeeper family",Thatchcurl=>"Thatchcurl ring",Cellarer=>"Cellarer town",
             Galekite=>"Galekite colony",Stonepip=>"Stonepip colony",Mender=>"Mender family",Hemling=>"Hemling colony",Longhand=>"Longhand",
             Thimbleback=>"Thimbleback nest",Stitchcase=>"Stitchcase larva",StitchcaseAdult=>"Stitchcase adult",
+            Tuftling=>"Tuftling flock with Lowmane",
             _=>FaunaModels.Build(species).Name
         };
         internal static bool RimeAnimal(int species) => species is Mender or Hemling or Longhand;
         internal LifeFrost IceWildlife => frost;
+
+        // Tuftlings have no herd seats. The adult carries their shared key,
+        // and Tuftlings() raises the same flock on every crew member's field.
+        static int PlacementHost(int species) => species==Tuftling?Lowmane:species;
 
         internal static Vector3 AnimalSize(int species)
         {
@@ -41,7 +46,7 @@ namespace Heliopause
                 return species==Fish+1?new Vector3(3.5f,.48f,3.25f):
                     2*new MarineContact{Species=(MarineSpecies)(species-Fish),Scale=1}.Body;
             if(species==Thimbleback) return new Vector3(1.04f,.15f,1.04f);
-            var b=FaunaModels.Build(species);
+            var b=FaunaModels.Build(PlacementHost(species));
             return b.Size*new Vector3(2*b.Girth.x,Mathf.Max(b.Chest.y+b.Girth.y,b.Head.y+b.Cranium.y),
                 b.Head.z+b.Cranium.z-b.Chest.z+b.Girth.z);
         }
@@ -136,6 +141,9 @@ namespace Heliopause
                 if(Blocked(x,z,y,.25f)) return "Needs more room";
                 return Colonies.TownSite(x,z);
             }
+            // The flock simulation only runs on Lumen.
+            if(species==Tuftling && !LifeNiche.Native(Lowmane,world)) return "Only on Lumen";
+            species=PlacementHost(species);
             if(Count>=Capacity) return "Too many animals nearby";
             bool submerged=HasSea(world) && Depth(x,z,y)>0;
             if(!submerged && HasAir(world) && !Holds(species,x,z,out _,out _)) return "Needs firm footing";
@@ -214,6 +222,7 @@ namespace Heliopause
                 key=town;
                 return null;
             }
+            species=PlacementHost(species);
             // Surveyed herds leave slot 127 free. Give each newcomer a
             // separate unscripted band and a real seat the crew can reconstruct.
             for(int attempt=0;attempt<32;attempt++)
@@ -229,6 +238,8 @@ namespace Heliopause
                     return reason;
                 }
                 uint group=roll|PlacedSlot;
+                // A single back has just two perches when the alarm sounds.
+                if(species==Lowmane && TuftlingFlock.Size(group)>2) continue;
                 if(LifeLedger.Of(group)!=null || AlreadyPlaced(group)) continue;
                 var p=new FaunaContact{Herd=group,Species=species};
                 if(!FaunaPopulation.Profile(ref p,now) || p.Age!=FaunaAge.Adult || Live(p.Id)>=0) continue;
@@ -360,19 +371,21 @@ namespace Heliopause
         {
             if(World==LifeLake.Home) return frost?.Aimed(ray,distanceToObstruction)??0;
             uint key=game.Marine.AimRelease(ray,ref distanceToObstruction);
-            for(int i=0;i<Count;i++)
+            void Hit(in FaunaContact p)
             {
-                if(!animals[i].placed) continue;
-                ref var p=ref animals[i].pose;
+                if(p.Forward==Vector3.zero) return;
                 var b=FaunaModels.Build(p.Species);
-                if(p.Forward==Vector3.zero) continue;
                 var local=Quaternion.Inverse(Quaternion.LookRotation(p.Forward,p.Normal));
                 var aim=new Ray(local*(ray.origin-p.Position),local*ray.direction);
                 var body=new Bounds(b.Chest*p.Scale,2*p.Scale*b.Girth);
-                if(!body.IntersectRay(aim,out float d) || d>distanceToObstruction) continue;
+                if(!body.IntersectRay(aim,out float d) || d>distanceToObstruction) return;
                 distanceToObstruction=d;
                 key=p.Herd;
             }
+            for(int i=0;i<Count;i++)
+                if(animals[i].placed) Hit(in animals[i].pose);
+            foreach(var bird in TuftlingEyes)
+                if((bird.Herd&PlacedSlot)==PlacedSlot && AlreadyPlaced(bird.Herd)) Hit(in bird);
             if(kites!=null) kites.Aim(ray,ref distanceToObstruction,ref key,east,north,height,inverse);
             AimShore(ray,ref distanceToObstruction,ref key);
             uint family=Hearths?.AimedHome(ray,distanceToObstruction)??0;

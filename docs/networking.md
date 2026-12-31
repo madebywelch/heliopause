@@ -92,6 +92,7 @@ Check shape and range the same way on every machine. Judge distance and plausibi
 | Air going out before a door opens | Nobody. A passenger sees a room open to space while every door is shut. | Not sent |
 | A pilot's shared places on the map | That pilot | State, whole list, on change. Private places are never sent. |
 | A freight case, also on the bed of a vehicle | The captain who owns the box | Cargo facts, when they change |
+| A friend's mining claw | The miner shows the cut. The host judges the ore. | Hose stream within 80 m. The target, normal, optional bend, ore and progress travel with a receipt number. For 0.55 s the latest accepted piece includes its own place, ore and radius. The first number sets a baseline. Each viewer animates later pieces once and stops after 0.4 s of silence. No clock prediction or remote rumble. Up to 23 bytes for a straight beam, 42 with bend and piece, plus 11 framing. At 15 Hz that is up to 795 bytes/s per listener. |
 | A hand on its way to a plate | That pilot | Stream, once, as the hand sets out. What the plate does travels as before. |
 | Live animals and fish | One nearby pilot, the lowest number in range | Stream. Whole animals every 1.5 s, in between only the steps of those that moved. |
 | A line of chat | Host. Guests ask. | Log, only to those who may read it, about 60 bytes each |

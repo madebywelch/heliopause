@@ -397,7 +397,8 @@ namespace Heliopause
             // Frame 6 carries five automatic door closers. Request 11 adds Habit before Party.
             // Frame 7 adds mass only to orbital hull keys. These samples are parked.
             // Request 12 adds the guest satellite throw.
-            const string golden="7:066ee86d 12:7cae99f7 6:1b9e9742 head:251fb4aa";
+            // Frame 8 sends the arrival bearing during crossings. These samples are parked.
+            const string golden="8:066ee86d 12:7cae99f7 6:1b9e9742 head:251fb4aa";
             verify(now==golden,$"wire layouts match their version numbers, {now}");
 
             // One record per pilot, and the way on from a whole pose.

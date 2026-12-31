@@ -260,11 +260,18 @@ namespace Heliopause
         }
 
         // Aim an arrival at the place followed on that world.
-        internal bool Insertion(int world,out double3 radial)
+        internal bool Insertion(int world,out double3 radial) => Insertion(world,out radial,out _);
+
+        internal bool Insertion(int world,out double3 radial,out double3 tangent)
         {
-            radial=default;
-            return TrySurfacePin(world,out double lat,out double lon) &&
-                FreightRoute.Capture(world,lat*OceanWorld.RadiusOf(world),lon*OceanWorld.RadiusOf(world),out radial);
+            radial=tangent=default;
+            if(!TrySurfacePin(world,out double lat,out double lon)) return false;
+            double radius=OceanWorld.RadiusOf(world);
+            if(!FreightRoute.Capture(world,lat*radius,lon*radius,out radial)) return false;
+            // The great circle to the mark takes precedence even in a moon's belt.
+            var site=Orbit.Radial(lat,lon);
+            tangent=site-radial*math.dot(site,radial);
+            return true;
         }
 
         static void Keep(Expedition game)

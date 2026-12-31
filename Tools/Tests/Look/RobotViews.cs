@@ -1238,7 +1238,11 @@ namespace Heliopause
             }
             place(On(plot,4.5f,3.8f),0);
             yield return Settle(30);
-            yield return Tap(Key.Digit8);
+            int builder=Array.FindIndex(game.Pack.Store.Slots,0,Inventory.BeltSize,s=>s.Item==Tool.Builder);
+            Require(builder>=0,"the belt has a Builder");
+            var builderKey=Key.Digit1+builder;
+            yield return Tap(builderKey);
+            Require(game.Build.Active,"the Builder is active");
             var corner=On(plot,4.5f,9);
             yield return Draw(corner,corner);
             yield return Drop();
@@ -1306,7 +1310,7 @@ namespace Heliopause
             Require(site.Waiting(out _)==1 && site.Parts[window].Framed && site.Rooms.Count==0 && Ledger.Stock(0)==775,
                 "hand closure skips the paid window and fits the other five faces");
             hud.enabled=false;
-            yield return Tap(Key.Digit8);
+            yield return Tap(builderKey);
             yield return Hurry(18,()=>Step(RobotLeg.Sort.Move) && Unit().Held);
             Require(Unit() is { Held:true, Laden:true },"the robot stops before the pilot");
             var saved=JsonUtility.FromJson<HomeRecord>(JsonUtility.ToJson(HomeRecord.Capture(Ledger,0)));

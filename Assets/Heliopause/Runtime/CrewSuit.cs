@@ -40,6 +40,18 @@ namespace Heliopause
         MoverRig mover;
         HeldTools.ClawMotion claw;
         internal HeldTools.ClawRig Claw => held==Tool.Grip && instruments.gameObject.activeInHierarchy?claw.Rig:null;
+        HeldTools.OrePull pull;
+        internal bool Digging => claw.Digging;
+        internal void Mine(OreContact ore,bool broke,float dt)
+        {
+            if(broke || ore.Active) pull??=new HeldTools.OrePull(game,claw.Rig);
+            pull?.Tick(ore,broke,dt);
+        }
+        // A suit can be handed to a different pilot in the same frame.
+        internal void StopMining(int wearer)
+        {
+            if(peer==wearer) pull?.Stop();
+        }
         HeldTools.OilCan can;
         internal HeldTools.OilCan Can => held==Tool.Canister?can:null;
         Tool held;
@@ -648,6 +660,7 @@ namespace Heliopause
 
         public void Hide()
         {
+            pull?.Stop();
             Can?.Stow();
             back.Reset();
             line?.Unclip();
@@ -662,6 +675,8 @@ namespace Heliopause
             sedge?.Dispose();
             line?.Dispose();
             mover?.Dispose();
+            pull?.Dispose();
+            pull=null;
             claw?.Rig.Dispose();
             can?.Dispose();
             if(glove) Object.Destroy(glove);

@@ -9,7 +9,7 @@ export default {
   name: "First home",
   keywords: ["Builder", "base building", "house", "habitat"],
   since: "0047",
-  changed: "0375",
+  changed: "0379",
   summary:
     "In a journey, build a home from stock in your ship or pack. In Creative, every part is free.",
   action: "In Creative, step outside Swift on Vesper and press 8 to draw the Builder.",
@@ -62,14 +62,21 @@ export default {
       picture: photos.yard,
     },
     {
+      // Runtime/HomeWheel.cs (WheelCard), HomeShape.cs (HomeCost), HomeLedger.cs (Hose).
+      heading: "Check the cost before you build",
+      keywords: ["Builder wheel", "Left after placing", "Short by"],
+      body: "On a journey, aim the Builder at your site and hold Q. The centre shows the blocks in reach. Point at a part and read “Left after placing” on the right. If you can’t afford it, “Short by” tells you how many more blocks you need. Check for missing materials too. Release Q to preview for free. For a room, draw the outline to see the full cost.",
+      picture: {
+        src: "/0379-builder.webp",
+        alt: "The furnace costs 110 of 180 blocks. That leaves 70 blocks, enough for a 60-block power post with 10 to spare.",
+      },
+    },
+    {
       // Runtime/JourneyNext.cs (StockOffer), FreightEconomy.cs, Items.cs (KitKg), CourierManifest.Reach.
       heading: "Short of blocks",
       keywords: ["SITE distance", "building crates", "stock"],
-      body: "On a journey, read the line above the Builder wheel. It shows the distance to SITE and the price of 300 kg of blocks. Land within 150 m of SITE on dry ground. At the helm, open Map, choose Ship and buy 10 crates for 360 credits. In a crew, the host buys them. Park within 60 m of home to use the ship’s stock.",
-      picture: {
-        src: "/0373-stock.webp",
-        alt: "Above the Builder tabs, SITE is 0 m away and 300 kg of blocks cost 360 credits.",
-      },
+      body: "On a journey, when the card says “Short by”, look above the cost for the distance to SITE and the crate price. Land within 150 m of SITE on dry ground. At the helm, open Map, choose Ship and buy 10 crates for 360 credits. In a crew, the host buys them. Park within 60 m of home to use the ship’s stock.",
+      picture: photos.shelter,
     },
     {
       // Runtime/GroundLedger.cs (Retain).

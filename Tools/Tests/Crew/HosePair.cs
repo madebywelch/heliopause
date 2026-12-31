@@ -108,7 +108,7 @@ namespace Heliopause
             var hoses=Field<IDictionary>(crew.Get<CrewHose>(),"hoses");
             yield return Wait("both see the guest switch to "+mode,()=>
             {
-                var claw=IsHost ? (hoses.Contains(guest)?Field<HeldTools.ClawRig>(hoses[guest],"claw"):null) : game.Tools.InHand;
+                var claw=IsHost ? (hoses.Contains(guest)?Field<CrewSuit>(hoses[guest],"suit")?.Claw:null) : game.Tools.InHand;
                 return claw?.Mode==mode && claw.Root.gameObject.activeInHierarchy &&
                     (mode!=HeldTools.ClawMode.Dig || claw.Open>=50);
             });
@@ -161,7 +161,7 @@ namespace Heliopause
             float motor=0, sand=0, far=0, pressure=0;
             bool pictured=false;
             var rig=Field<MoverRig>(hose,"rig");
-            var claw=Field<HeldTools.ClawRig>(hose,"claw");
+            var claw=Field<CrewSuit>(hose,"suit")?.Claw;
             float Fill() => WithClaw?Field<float>(claw,"level"):Field<float>(rig,"shown");
             var lamps=WithClaw?Array.Empty<MeshRenderer>():Field<MeshRenderer[]>(rig,"lamps");
             int Lit() { int n=0; foreach(var lamp in lamps) if(lamp.sharedMaterial.name=="Lamp, lit") n++; return n; }

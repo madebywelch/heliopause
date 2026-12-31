@@ -19,6 +19,13 @@ namespace Heliopause
         internal SternGate GuestRamp {get;private set;}
         readonly List<MeshRenderer> hidden=new();
 
+        internal static KestrelDrives PrepareSource(KestrelModel model)
+        {
+            model.gameObject.SetActive(false);
+            if(model.Rig!=null && !model.Works) KestrelHelm.PrepareGlass(model);
+            return KestrelDrives.BuildPorts(model,model.transform);
+        }
+
         internal KestrelModel Vessel(ShipType type)
         {
             // The old rig has no model of its own. Others see a Kestrel.
@@ -26,9 +33,7 @@ namespace Heliopause
             if(!game.Model || game.Model.Type==type) return game.Model;
             if(others.TryGetValue(type,out var known)) return known.model;
             var model=KestrelModel.Load(game.Model.transform.parent,type);
-            model.gameObject.SetActive(false);
-            if(model.Rig!=null && !model.Works) KestrelHelm.PrepareGlass(model);
-            others[type]=(model,KestrelDrives.BuildPorts(model,model.transform));
+            others[type]=(model,PrepareSource(model));
             homeWalk=game.Model.transform.parent.Find(KestrelWalk.StructureName);
             type.Walls.Build(model.transform);
             HullLevels.Install(game,model);
@@ -406,7 +411,7 @@ namespace Heliopause
                 suit.CarryLoad(seated?null:carried,cell,!seated && (gear.OnBack || rungs!=null),gear.Equipped,plant);
                 if(suit.Can is { } can) game.Crew.Get<CrewHose>()?.Fill(Peer,can,dt);
                 if(suit.Hose is { } hose) game.Crew.Get<CrewHose>()?.Hold(Peer,hose);
-                else if(suit.Claw is { } claw) game.Crew.Get<CrewHose>()?.Hold(Peer,claw);
+                else if(suit.Claw!=null) game.Crew.Get<CrewHose>()?.Hold(Peer,suit);
             }
 
             void Return(CrewDisplay display)

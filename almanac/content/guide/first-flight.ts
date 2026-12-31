@@ -22,7 +22,7 @@ export default {
     ...suits.map((s) => s.name),
   ],
   since: "0008",
-  changed: "0378",
+  changed: "0379",
   related: [
     "swift",
     "soil-press",
@@ -120,6 +120,16 @@ export default {
       picture: {
         src: "/0376-pack.webp",
         alt: "Glass is selected in the pack. Below the numbered belt, the gold weight reads 1 kg.",
+      },
+    },
+    {
+      // Runtime/ShotReview.cs (Dismiss), ShotDelivery.cs (Send, PollDelivery), SettingsMenu.cs.
+      heading: "Reopen a saved report",
+      keywords: ["Send again", "screenshot", "no reply", "saved on this device"],
+      body: "In Report a problem, add a note and choose Close. The game keeps one draft on this device. Choose Review saved report in the pause menu to edit it and press Send. If you get no reply, the report may still have arrived. Choose Send again to retry with the same picture and note. Look for “Arrived” to confirm delivery. To remove the local report, choose Discard report and confirm. The picture stays in Shots.",
+      picture: {
+        src: "/0379-report.webp",
+        alt: "The gold Send again button is to the right of Read everything.",
       },
     },
     {

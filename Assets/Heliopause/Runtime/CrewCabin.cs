@@ -346,6 +346,7 @@ namespace Heliopause
             frame.TransferDuration=duration;
             frame.ArrivalLatitude=arrival.Latitude;
             frame.ArrivalLongitude=arrival.Angle;
+            frame.ArrivalBearing=arrival.Bearing;
         }
 
         internal void Follow(in CrewFrame frame,Orbit path)
@@ -357,7 +358,8 @@ namespace Heliopause
             if(!Active) { arrival=null; return; }
             if(arrival==null || arrival.World!=target)
             {
-                arrival=Insertion(Orbit.Radial(frame.ArrivalLatitude,frame.ArrivalLongitude),target);
+                arrival=new Orbit(frame.ArrivalLongitude,frame.ArrivalLatitude,target);
+                arrival.CaptureBearing(frame.ArrivalBearing);
                 TakeSides(path);
             }
             clock=frame.TransferTime;

@@ -5,10 +5,21 @@ using UnityEngine;
 
 namespace Heliopause
 {
-    // What another pilot's soil or oil hose is doing, said over and over while it works.
+    sealed partial class GroundTool
+    {
+        internal Place OrePlace(int world,Vector3 point)
+        {
+            var p=Planet(point);
+            return new Place(world,p.x,p.z,p.y);
+        }
+
+        internal bool Pulling => flowed==Time.frameCount && mining.Active && !game.InOrbit && !game.Paused;
+    }
+
+    // What another pilot's hose or claw is doing, sampled while it works.
     // The ground at the nozzle is not sent. Everybody has the same log, so each
-    // machine names it for itself. Only the canister has a past that a late
-    // onlooker has not seen, so a pour says what it is made of.
+    // machine names it for itself. A pour carries its mixture. Ore carries both
+    // the live target and the last accepted piece, which can differ.
     internal sealed class CrewHose : CrewReplica
     {
         internal struct Record
@@ -17,7 +28,14 @@ namespace Heliopause
             internal const float Block=4;
             internal GroundTool.Work Doing;
             internal bool Oil;
-            internal bool Active => Oil || Doing!=GroundTool.Work.None;
+            internal bool Beam,Piece,Bent;
+            internal int Serial;
+            internal Matter Ore,PieceOre;
+            internal float Progress,Radius;
+            internal Place Broken;
+            internal Vector3 Bend;
+            internal bool Mining => Beam || Piece;
+            internal bool Active => Oil || Mining || Doing!=GroundTool.Work.None;
             // Where the sight line ends, and how far below it the tool takes hold.
             internal Place At;
             internal float Drop;
@@ -28,13 +46,38 @@ namespace Heliopause
 
             internal static void Walk(CrewWire w,ref Record r)
             {
-                const int oil=(int)GroundTool.Work.Level+1;
-                int doing=r.Oil?oil:(int)r.Doing;
-                w.Int(ref doing,0,oil);
+                const int oil=(int)GroundTool.Work.Level+1,mine=oil+1;
+                int doing=r.Mining?mine:r.Oil?oil:(int)r.Doing;
+                w.Int(ref doing,0,mine);
                 r.Oil=doing==oil;
-                r.Doing=r.Oil?GroundTool.Work.None:(GroundTool.Work)doing;
+                r.Doing=doing>=oil?GroundTool.Work.None:(GroundTool.Work)doing;
                 // Also said when he lets go, since the canister stays in sight.
                 w.Fraction(ref r.Level,5);
+                if(doing==mine)
+                {
+                    w.Int(ref r.Serial,0,int.MaxValue);
+                    w.Flag(ref r.Beam);
+                    w.Flag(ref r.Piece);
+                    if(!r.Mining) { w.Refuse(); return; }
+                    if(r.Beam)
+                    {
+                        Place.Walk(w,ref r.At);
+                        w.Vector(ref r.Outward,1,1d/128);
+                        Mineral(w,ref r.Ore);
+                        w.Fraction(ref r.Progress,7);
+                        w.Flag(ref r.Bent);
+                        if(r.Bent) w.Vector(ref r.Bend,8,1d/128);
+                    }
+                    if(r.Piece)
+                    {
+                        Place.Walk(w,ref r.Broken);
+                        Mineral(w,ref r.PieceOre);
+                        w.Fraction(ref r.Radius,8);
+                        if(!r.Beam) r.At=r.Broken;
+                        else if(w.Reading && w.Ok && Place.Distance(r.At,r.Broken)>2*GroundTool.Range+4) w.Refuse();
+                    }
+                    return;
+                }
                 if(!w.Ok || !r.Active) return;
                 Place.Walk(w,ref r.At);
                 if(!r.Oil) w.Step(ref r.Drop,0,Block,1d/16);
@@ -50,9 +93,16 @@ namespace Heliopause
                 }
             }
 
+            static void Mineral(CrewWire w,ref Matter ore)
+            {
+                int value=(int)ore;
+                w.Int(ref value,(int)Matter.Quartz,(int)Matter.Diamond);
+                ore=(Matter)value;
+            }
+
             internal static byte[] Encode(Record r)
             {
-                var w=CrewWire.Writer(32).Write();
+                var w=CrewWire.Writer(64).Write();
                 Walk(w,ref r);
                 return w.Ok ? w.Written.ToArray() : null;
             }
@@ -62,7 +112,7 @@ namespace Heliopause
                 r=default;
                 var w=new CrewWire().Read(bytes);
                 Walk(w,ref r);
-                return w.Finished && (!r.Active || r.Outward.sqrMagnitude is >.9f and <1.1f &&
+                return w.Finished && (!r.Active || r.Piece && !r.Beam || r.Outward.sqrMagnitude is >.9f and <1.1f &&
                     (r.Doing!=GroundTool.Work.Give || math.csum(r.Load) is >.8f and <1.2f));
             }
         }
@@ -72,7 +122,13 @@ namespace Heliopause
             internal Record said;
             internal double since=double.NegativeInfinity;
             internal MoverRig rig;
-            internal HeldTools.ClawRig claw;
+            internal CrewSuit suit;
+            internal readonly int peer;
+            internal Hose(int peer) => this.peer=peer;
+            internal void StopMining() => suit?.StopMining(peer);
+            internal int serial=-1;
+            internal bool broke;
+            internal readonly Vector3[] bends=new Vector3[1];
             internal Vector3 mouth, way;
             internal int held=-1;
             // Between two records the brush glides on. East, up and north.
@@ -87,29 +143,33 @@ namespace Heliopause
         const double Stale=.4;
         readonly Dictionary<int,Hose> hoses=new();
         bool told;
+        int serial=-1;
+        Place broken;
+        double until;
 
         internal CrewHose(CrewSession crew,Expedition game):base(crew,game) {}
 
         Hose Of(int peer)
         {
-            if(!hoses.TryGetValue(peer,out var hose)) hoses[peer]=hose=new Hose();
+            if(!hoses.TryGetValue(peer,out var hose)) hoses[peer]=hose=new Hose(peer);
             return hose;
         }
 
         // The suit of that pilot has been drawn with a hose in its hand.
         internal void Hold(int peer,MoverRig rig) => Hold(peer,rig.Mouth,rig,null);
-        internal void Hold(int peer,HeldTools.ClawRig claw) => Hold(peer,claw.Mouth,null,claw);
+        internal void Hold(int peer,CrewSuit suit) => Hold(peer,suit.Claw.Mouth,null,suit);
 
-        void Hold(int peer,Transform mouth,MoverRig rig,HeldTools.ClawRig claw)
+        void Hold(int peer,Transform mouth,MoverRig rig,CrewSuit suit)
         {
             var hose=Of(peer);
-            (hose.rig,hose.claw,hose.mouth,hose.way,hose.held)=(rig,claw,mouth.position,mouth.forward,Time.frameCount);
+            if(hose.suit!=suit) hose.StopMining();
+            (hose.rig,hose.suit,hose.mouth,hose.way,hose.held)=(rig,suit,mouth.position,mouth.forward,Time.frameCount);
         }
 
         internal void Fill(int peer,HeldTools.OilCan can,float dt)
         {
             if(hoses.TryGetValue(peer,out var hose) && hose.said.Oil && Time.unscaledTimeAsDouble-hose.since<Stale &&
-                hose.said.At.World==OceanWorld.World && !game.InOrbit)
+                hose.said.At.World==crew.Berth.World && !game.InOrbit)
             {
                 var at=hose.said.At;
                 var sip=game.Cutter.Seen(new double3(at.East,at.Level,at.North));
@@ -127,7 +187,39 @@ namespace Heliopause
 
         void Say()
         {
-            var now=game.Cutter.Told;
+            var cutter=game.Cutter;
+            var now=cutter.Told;
+            var ore=cutter.Mining;
+            // The ground tool can predate this session. Only repeat fresh receipts.
+            if(serial!=ore.Serial)
+            {
+                if(serial>=0 && !game.InOrbit && ore.PieceOre>=Matter.Quartz)
+                {
+                    broken=cutter.OrePlace(crew.Berth.World,ore.PiecePoint);
+                    until=Time.unscaledTimeAsDouble+.55;
+                }
+                serial=ore.Serial;
+            }
+            bool dig=!game.InOrbit && game.Tools.Current==Inventory.Tool.Grip && game.Pack.Mode==GripMode.Dig;
+            if(now.Active || !dig) until=0;
+            if(dig && cutter.Pulling)
+            {
+                now.Beam=true;
+                now.At=cutter.OrePlace(crew.Berth.World,ore.Point);
+                now.Outward=game.Rotation*ore.Normal;
+                now.Ore=ore.Ore;
+                now.Progress=ore.Progress;
+                now.Bent=ore.Way is { Count:>0 };
+                if(now.Bent) now.Bend=game.Rotation*(ore.Way[0]-ore.Point);
+            }
+            now.Serial=serial;
+            if(Time.unscaledTimeAsDouble<until && broken.World==crew.Berth.World)
+            {
+                now.Piece=true;
+                now.Broken=broken;
+                now.PieceOre=ore.PieceOre;
+                now.Radius=Mathf.Clamp01(ore.PieceRadius);
+            }
             bool works=now.Active;
             if(!works && !told) return;
             var bytes=Record.Encode(now);
@@ -142,13 +234,17 @@ namespace Heliopause
             // Made when he takes the tool in hand and not with his first stroke.
             if(hose.stream==null)
             {
-                if(!seen) return;
+                if(!seen) { hose.broke=false; return; }
                 hose.stream=new GroundStream(game,game.Cutter.Stream);
                 hose.stream.Ready();
             }
             ref var said=ref hose.said;
             var source=new GroundStream.Source { Mouth=hose.mouth,Way=hose.way };
-            if(seen && (hose.claw==null || hose.claw.Mode==HeldTools.ClawMode.Dig && hose.claw.Open>=50) && said.Doing!=GroundTool.Work.None && Time.unscaledTimeAsDouble-hose.since<Stale && said.At.World==OceanWorld.World && !game.InOrbit)
+            bool fresh=seen && Time.unscaledTimeAsDouble-hose.since<Stale && !game.InOrbit && said.At.World==crew.Berth.World;
+            bool digging=fresh && hose.suit?.Digging==true;
+            if(!digging || !said.Mining) hose.StopMining();
+            if(!seen) hose.suit=null;
+            if(fresh && (hose.suit==null || digging) && said.Doing!=GroundTool.Work.None)
             {
                 var to=new double3(said.At.East,said.At.Level,said.At.North);
                 bool jump=!hose.on || math.distance(hose.at,to)>2.5;
@@ -173,12 +269,39 @@ namespace Heliopause
             }
             else hose.on=false;
             hose.stream.Tick(source,null,!seen,dt);
-            if(seen && hose.claw!=null)
+            if(seen && hose.suit?.Claw is { } claw)
             {
-                hose.claw.Flow(source.Doing,said.Level,dt);
-                if(hose.on) hose.claw.Tint(CrashPlume.Lit(CrashPlume.Tint(said.At.World,hose.at.x,hose.at.z,0)));
+                claw.Flow(source.Doing,said.Level,dt);
+                if(digging && said.Mining)
+                {
+                    var ore=new OreContact { Aimed=said.Beam,Active=said.Beam,Ore=said.Ore,Progress=said.Progress,
+                        Serial=said.Serial,PieceOre=said.PieceOre,PieceRadius=said.Radius };
+                    if(said.Beam)
+                    {
+                        ore.Point=Scene(said.At);
+                        var turn=Quaternion.Inverse(game.Rotation);
+                        ore.Normal=(turn*said.Outward).normalized;
+                        if(said.Bent)
+                        {
+                            hose.bends[0]=ore.Point+turn*said.Bend;
+                            ore.Way=hose.bends;
+                        }
+                    }
+                    if(hose.broke) ore.PiecePoint=Scene(said.Broken);
+                    hose.suit.Mine(ore,hose.broke,dt);
+                }
+                if(hose.on) claw.Tint(CrashPlume.Lit(CrashPlume.Tint(said.At.World,hose.at.x,hose.at.z,0)));
             }
             else if(seen) hose.rig.Tick(source.Doing,said.Level,GroundTool.Shade(source.Doing),dt);
+            hose.broke=false;
+        }
+
+        Vector3 Scene(Place at) => game.Cutter.Seen(new double3(at.East,at.Level,at.North));
+
+        void Forget(Hose hose)
+        {
+            hose.StopMining();
+            hose.stream?.Dispose();
         }
 
         internal override Verdict Receive(int source,BinaryReader reader)
@@ -190,19 +313,30 @@ namespace Heliopause
             // From the feet, with what he has walked since. In an open hatch he stands on a deck.
             if(said.Oil && (!pilot.Frame.Grounded || Place.Distance(pilot.Frame.Spot,said.At)>4)) return Verdict.Ignored;
             if(said.Doing!=GroundTool.Work.None && pilot.Frame.Grounded && Place.Distance(pilot.Frame.Spot,said.At)>GroundTool.Range+4) return Verdict.Ignored;
+            if(said.Mining && (!pilot.Frame.Grounded || Place.Distance(pilot.Frame.Spot,said.At)>GroundTool.Range+4 ||
+                said.Piece && Place.Distance(pilot.Frame.Spot,said.Broken)>GroundTool.Range+4)) return Verdict.Ignored;
             var hose=Of(source);
+            if(said.Mining)
+            {
+                if(said.Serial<hose.serial) return Verdict.Ignored;
+                // First sight establishes the baseline. Repeated snapshots can
+                // arrive together before Show consumes the new piece.
+                if(said.Serial!=hose.serial) hose.broke=hose.serial>=0 && said.Piece;
+                hose.serial=said.Serial;
+            }
+            if(!said.Piece) hose.broke=false;
             (hose.said,hose.since)=(said,Time.unscaledTimeAsDouble);
             return Verdict.Applied;
         }
 
         internal override void Left(int peer)
         {
-            if(hoses.Remove(peer,out var hose)) hose.stream?.Dispose();
+            if(hoses.Remove(peer,out var hose)) Forget(hose);
         }
 
         public override void Dispose()
         {
-            foreach(var hose in hoses.Values) hose.stream?.Dispose();
+            foreach(var hose in hoses.Values) Forget(hose);
             hoses.Clear();
         }
     }

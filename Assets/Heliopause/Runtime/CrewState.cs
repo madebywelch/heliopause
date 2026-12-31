@@ -28,7 +28,7 @@ namespace Heliopause
         public float ReactorKW, ReactorHeat;
         public Vector3 Translation;
         public float TransferTime, TransferDuration;
-        public double ArrivalLatitude, ArrivalLongitude;
+        public double ArrivalLatitude, ArrivalLongitude, ArrivalBearing;
 
         // The deck these feet are on, by pilot number. Outside on solid
         // ground the walker has an address of their own instead, and Feet,
@@ -51,7 +51,7 @@ namespace Heliopause
         internal const int Parts=6;
         // Bump when a walk below changes. The golden packet in the crew
         // checks fails until this does.
-        internal const int Layout=7;
+        internal const int Layout=8;
 
         internal static void Walk(Part part,CrewWire w,ref CrewFrame f)
         {
@@ -108,6 +108,8 @@ namespace Heliopause
             w.Step(ref f.TransferTime,0,120,grain);
             w.Step(ref f.ArrivalLatitude,-Math.PI*.5,Math.PI*.5,angle);
             w.Step(ref f.ArrivalLongitude,-Math.PI,Math.PI,angle);
+            if(f.TransferDuration>0) w.Step(ref f.ArrivalBearing,-Math.PI,Math.PI,angle);
+            else f.ArrivalBearing=0;
         }
 
         internal static void Body(CrewWire w,ref CrewFrame f)

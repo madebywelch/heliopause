@@ -402,10 +402,13 @@ namespace Heliopause
 
         // Select a real sunlit point on the destination, never a different
         // lighting epoch. Bias towards the incoming limb to keep the turn short.
-        bool Daylight(int origin,int world,double epoch,out double3 radial)
+        bool Daylight(int origin,int world,double epoch,out double3 radial) =>
+            Daylight(origin,world,epoch,out radial,out _);
+
+        bool Daylight(int origin,int world,double epoch,out double3 radial,out double3 tangent)
         {
-            radial=default;
-            if(Places?.Insertion(world,out radial)==true) return true;
+            radial=tangent=default;
+            if(Places?.Insertion(world,out radial,out tangent)==true) return true;
             var sun=math.normalize(SolarSystem.Centre(epoch)-BinarySystem.Centre(world,epoch));
             // Arrive in the plane of the belt and on the morning side.
             // Its planet's shadow covers a whole satellite, so waiting for a
@@ -455,15 +458,13 @@ namespace Heliopause
                 Lit(downrange,epoch+180) && Lit(downrange,epoch+250);
         }
 
-        // Planets are entered northbound. Around a satellite a ship joins the
-        // stream of the rubble, or runs south to a place off that plane. The
-        // point alone decides, since it is all that a passenger is told.
-        static Orbit Insertion(double3 radial,int world)
+        static Orbit Insertion(double3 radial,int world,double3 tangent)
         {
             var orbit=new Orbit(math.atan2(radial.z,radial.y),math.asin(math.clamp(radial.x,-1,1)),world);
-            if(OceanWorld.Parent(world)>=0)
-                orbit.CaptureCourse(math.abs(math.dot(BinarySystem.Pole,radial))<1e-5 ?
-                    math.cross(BinarySystem.Pole,radial) : orbit.Inertial(Vector3.back));
+            if(math.lengthsq(tangent)>0) orbit.CaptureCourse(tangent);
+            // Unmarked planets enter northbound, moons join the stream of rubble.
+            else if(OceanWorld.Parent(world)>=0)
+                orbit.CaptureCourse(math.cross(BinarySystem.Pole,radial));
             return orbit;
         }
 
@@ -476,13 +477,12 @@ namespace Heliopause
                 if(!HopCourse(path,out var tangent,out double arc)) return false;
                 var up=math.normalize(path.RelativePosition);
                 math.sincos(arc,out double s,out double c);
-                arrival=Insertion(up*c+tangent*s,destination);
-                arrival.CaptureCourse(tangent*c-up*s);
+                arrival=Insertion(up*c+tangent*s,destination,tangent*c-up*s);
             }
             else
             {
-                if(!Bound(path.World) || !Daylight(path.World,destination,path.Epoch,out var radial)) return false;
-                arrival=Insertion(radial,destination);
+                if(!Bound(path.World) || !Daylight(path.World,destination,path.Epoch,out var radial,out var tangent)) return false;
+                arrival=Insertion(radial,destination,tangent);
             }
             clock=initialRoll=0;
             Position(path);
@@ -697,7 +697,7 @@ namespace Heliopause
             forecast=null;
             OceanWorld.World=arrival.World;
             SetFrame(arrival);
-            Course=OrbitalHop || OceanWorld.Parent(arrival.World)>=0?arrival.LocalVelocity.normalized:Vector3.forward;
+            Course=arrival.LocalVelocity.normalized;
             Orientation=Quaternion.LookRotation(Course);
             OrbitalHop=false;
             return arrival;

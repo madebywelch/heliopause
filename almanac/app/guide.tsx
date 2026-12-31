@@ -5,7 +5,7 @@ import { deeds, keyboard, label, limits, type Place, suits } from "../lib/start"
 export const download = "https://dl.playheliopause.com/HeliopauseSetup.exe";
 // Runtime/Snapshots.cs, ShotReview.cs and SettingsMenu.cs.
 export const shotReview =
-  "Press U or Create on a PlayStation controller. Middle-click or press Create again while the shot number is visible. You can also choose Report a problem in the pause menu. If you have no picture, the game takes one. When flying with friends, close chat first. Crew pictures hide chat and instrument text. Select Read everything to see the full report, including your position and frame times. Add a note if you like. Nothing leaves your computer until you press Send. The game confirms when the report arrives. The makers store it privately and delete it after 365 days. Keep local discards your note and keeps the picture in Shots.";
+  "Press U or Create on a PlayStation controller. Middle-click or press Create again while the shot number is visible. You can also choose Report a problem in the pause menu. If you have no picture, the game takes one. When flying with friends, close chat first. Crew pictures hide chat and instrument text. Select Read everything to see the full report, including your position and frame times. Add a note if you like. Nothing leaves your computer until you press Send. The game confirms when the report arrives. The makers store it privately and delete it after 365 days. To finish later, add a note and choose Close.";
 
 // Runtime/FlightOptions.cs, SettingsTable.cs and RenderScale.cs.
 export const refresh =

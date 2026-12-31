@@ -32,12 +32,14 @@ export default function Clip({ name, alt, priority }: Props) {
   useEffect(() => {
     const clip = video.current;
     if (!ready || !allowed || !clip) return;
+    // The strip below orbit can show a third of the launch clip on tall phones.
+    const threshold = 0.5;
     const watch = new IntersectionObserver(
       ([seen]) => {
-        if (!seen.isIntersecting) clip.pause();
+        if (seen.intersectionRatio < threshold) clip.pause();
         else if (!stopped.current && !clip.ended) clip.play().catch(() => {});
       },
-      { threshold: 0.25 },
+      { threshold },
     );
     watch.observe(clip);
     return () => watch.disconnect();
