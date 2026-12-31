@@ -9,18 +9,11 @@ using System.Threading.Tasks;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
 using UnityEngine;
-using UnityEngine.InputSystem;
 using static Heliopause.CabinLight;
 using Step=Heliopause.Instruments.MenuStep;
 
 namespace Heliopause
 {
-    public sealed partial class Hands
-    {
-        internal bool AskPressed => OnPad && pad!=null &&
-            Control(pad,game.Settings.Physical(Ctx.Menu,Btn.Triangle))?.wasPressedThisFrame==true;
-    }
-
     internal sealed partial class Almanac
     {
         readonly HttpClient client;
@@ -169,9 +162,6 @@ namespace Heliopause
         Conversation talk;
         readonly List<Reply> replies=new();
         bool Talking => Page==null && talk!=null;
-        static Key AskKey => CloseKey==Key.F3?Key.F6:Key.F3;
-        static bool AskShortcut(Hands k) => k.OnPad ? k.AskPressed :
-            Keyboard.current?[AskKey].wasPressedThisFrame==true;
 
         void StartTalk()
         {
@@ -221,7 +211,7 @@ namespace Heliopause
                 return true;
             }
             if(step==Step.Back || click && Return.Contains(point)) return false;
-            if(click && AskBox.Contains(point) || !keys && AskShortcut(k))
+            if(click && AskBox.Contains(point) || !keys && k.AskPressed)
             {
                 if(!string.IsNullOrWhiteSpace(talk.Draft)) Ask(talk.Draft);
                 else if(talk.OnLeft && !keys) Ask(talk.Starters[talk.Focus]);
@@ -240,8 +230,7 @@ namespace Heliopause
             }
             if(use && !string.IsNullOrWhiteSpace(talk.Draft)) { Ask(talk.Draft); return true; }
             float delta=k.Wheel*52+k.Borrow().y*Time.unscaledDeltaTime*630;
-            if(Keyboard.current?.pageUpKey.wasPressedThisFrame==true) delta+=400;
-            if(Keyboard.current?.pageDownKey.wasPressedThisFrame==true) delta-=400;
+            delta+=k.PageScroll*400;
             scroll=Mathf.Clamp(scroll+delta,0,limit);
             if(click)
             {

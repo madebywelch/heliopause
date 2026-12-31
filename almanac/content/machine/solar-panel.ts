@@ -8,7 +8,8 @@ export default {
   changed: "0324",
   hero: photos.solar,
   summary: "A solar panel tracks the sun and turns daylight into power.",
-  action: "Select Machines 3 and compare the next 12 hours at several spots before clicking.",
+  action:
+    "With the Builder in hand, hold Q and choose Solar panel on the Machines page. Compare the next 12 hours at several spots before clicking.",
   facts: [
     fitting("Solar", "Single panel"),
     ["Glass included", "6", "kg"],
@@ -28,7 +29,7 @@ export default {
     {
       // Runtime/HomeWheel.cs, HomeBoard.cs and HomeSources.cs (Leaves).
       heading: "Twenty panels on one cable",
-      body: "Choose Solar array under Yard 7 and place it on open ground. It opens to supply as much power as twenty single panels in the same sunlight. Stow the Builder and press E at the array to fold it. Press E again to unfold it.",
+      body: "With the Builder, hold Q and choose Solar array on the Yard page. Place it on open ground. It opens to supply as much power as twenty single panels in the same sunlight. Stow the Builder and press E at the array to fold it. Press E again to unfold it.",
       picture: {
         src: "/home-array-yard.webp",
         alt: "A pilot stands beside a single panel and an open array on the snow of Rime.",
@@ -46,7 +47,7 @@ export default {
     {
       // Runtime/HomeBuild.cs (FromRamp), Hands.cs, HomeFrames.cs, HomeLedger.cs (DeployArray).
       heading: "Build from the pallet",
-      body: "Set the pallet down on the open ramp within 60 m of the new spot. Choose Solar array under Yard 7, close the wheel and press T. Look for From Dray ramp. Click to place the array without spending parts. The array opens and the pallet leaves the ramp.",
+      body: "Set the pallet down on the open ramp within 60 m of the new spot. With the Builder, hold Q and choose Solar array on the Yard page. Release Q and press T. Look for From Dray ramp. Click to place the array without spending parts. The array opens and the pallet leaves the ramp.",
       picture: {
         src: "/solar-haul.webp",
         alt: "Dray’s crane holds a stack of folded panels above the open stern ramp.",

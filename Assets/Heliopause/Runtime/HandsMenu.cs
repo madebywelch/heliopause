@@ -46,6 +46,26 @@ namespace Heliopause
                 if(fingers[(int)b].Down) fingers[(int)b].Spent=true;
         }
 
+        // KeyMap leaves the keyboard untouched while reading. Printable bindings
+        // belong to the query here, so F1 remains available as a way out.
+        static Key AlmanacCloseKey
+        {
+            get
+            {
+                var key=KeyMap.Bound(System.Array.FindIndex(KeyMap.Deeds,d=>d.Normal==Key.F1));
+                return key is >=Key.F1 and <=Key.F12?key:Key.F1;
+            }
+        }
+
+        static Key AskKey => AlmanacCloseKey==Key.F3?Key.F6:Key.F3;
+        internal static string AlmanacCloseName => KeyMap.Name(AlmanacCloseKey);
+        internal static string AskName => KeyMap.Name(AskKey);
+        internal bool AskPressed => OnPad
+            ? pad!=null && Control(pad,game.Settings.Physical(Ctx.Menu,Btn.Triangle))?.wasPressedThisFrame==true
+            : Board?[AskKey].wasPressedThisFrame==true;
+        internal int PageScroll => (Board?.pageUpKey.wasPressedThisFrame==true?1:0)
+            -(Board?.pageDownKey.wasPressedThisFrame==true?1:0);
+
         // The settings are walked by their lines and pages, with keys or buttons.
         internal bool ByLine { get; set; }
         float again;
@@ -315,6 +335,7 @@ namespace Heliopause
             if(b==Btn.Circle) list=-1;
             if(b!=Btn.Cross) return;
             var act=Rows[lines[list]].Act;
+            if(act==Act.Survey) stay=act;
             fired[(int)act]=true;
             // The limit is wound a few steps at a time.
             if(act is not (Act.LimitUp or Act.LimitDown)) list=-1;

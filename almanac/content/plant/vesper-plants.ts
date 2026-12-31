@@ -5,9 +5,10 @@ export default {
   name: "Plants of Vesper",
   keywords: ["flora", "identify trees", "Pipereed", "Keepnut", "Knotbloom", "Wickwing"],
   since: "0008",
-  changed: "0368",
+  changed: "0381",
   related: [
     "vesper",
+    "swift",
     "wickwing",
     "foldray",
     "stitchcase",
@@ -126,10 +127,20 @@ export default {
     },
     {
       heading: "Lantern Mat",
-      body: "Look along damp woodland edges for clusters of orange bulbs on thin stalks. The kind that grows in wet hollows, the Brook Lantern Mat, hides from footsteps, passing trikes and landing ships. It feels a walker from about 3 m and a runner from about 6 m. In a crew, the same plants hide on every screen. It folds up, slides into the ground and shuts a lid. Stand still for a minute and it comes back. At night it stays down.",
+      body: "Look along damp woodland edges for clusters of orange bulbs on thin stalks. The kind that grows in wet hollows, the Brook Lantern Mat, hides from footsteps, passing trikes and landing ships. It feels a walker from about 3 m and a runner from about 6 m. In a crew, the same plants hide on every screen. It folds up, slides into the ground and shuts a lid.",
       picture: {
         src: "/plants-lantern.webp",
         alt: "Two orange bulbs hang from bent stalks over broad leaves, a parked ship behind them.",
+      },
+    },
+    {
+      // Runtime/FloraShy.cs (Opening, InsideSwift, Startle), HandheldScanner.cs (flora.Opening).
+      heading: "Find a hidden Brook Lantern Mat",
+      keywords: ["plant lid", "life detector", "drawn into the ground"],
+      body: "Aim the life detector at the closed lid where the stalk vanished. Look for “Drawn into the ground”. In daylight, stand still for about a minute after your last step and watch the lid open. At night the plant stays down. If Swift is half buried, look outside the hull. Lids inside the cabin are hidden from view and from the detector.",
+      picture: {
+        src: "/0381-lid.webp",
+        alt: "The life detector reads “Brook Lantern Mat” and “Drawn into the ground” among blades of grass.",
       },
     },
     {

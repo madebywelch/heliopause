@@ -10,7 +10,8 @@ export default {
   changed: "0313",
   hero: photos.builder,
   summary: "A builder robot hauls steel, closes frames and lays landing pads.",
-  action: "Draw the room, then choose Robot under Yard 2 and place it near an outside wall.",
+  action:
+    "Draw the room. With the Builder, hold Q and choose Robot on the Yard page. Place it near an outside wall.",
   facts: [
     fitting("Charger", "With charger"),
     ["Per trip", "30", "kg"],
@@ -32,7 +33,7 @@ export default {
     },
     {
       heading: "Watch the ring",
-      body: "Amber means working, green charging and warm white resting. For red, clear the route and check power and stock. In a lava tube, builders stop short of steep walls. Keep the route along the floor. Robots keep working in storms. If a jet knocks one over, give it room to rise or press E to help.",
+      body: "Amber means working, green charging and warm white resting. For red, clear the route and check power and building materials. In a lava tube, builders stop short of steep walls. Keep the route along the floor. Robots keep working in storms. If a jet knocks one over, give it room to rise or press E to help.",
       picture: photos.yard,
     },
     {

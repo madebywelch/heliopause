@@ -43,7 +43,7 @@ case "${HELIOPAUSE_FREIGHT_TEST:-flight}/${HELIOPAUSE_SHIP:-}" in
     gear/Swift|gear/Heron|gear/Turnstone|gear/Surveyor) ships=("$HELIOPAUSE_SHIP") ;;
     exits/) ships=(Swift Kestrel Dray Turnstone) ;;
     */both|*/) ships=(Kestrel Dray) ;;
-    */Kestrel|*/Dray|helm/Surveyor|solid/Surveyor|solid/Swift|solid/Turnstone|solid/Heron|exits/Swift|exits/Turnstone|exits/Heron|exits/Surveyor)
+    */Kestrel|*/Dray|helm/Swift|helm/Surveyor|solid/Surveyor|solid/Swift|solid/Turnstone|solid/Heron|exits/Swift|exits/Turnstone|exits/Heron|exits/Surveyor)
         ships=("$HELIOPAUSE_SHIP") ;;
     *) echo "Unsupported hull for ${HELIOPAUSE_FREIGHT_TEST:-flight}: $HELIOPAUSE_SHIP" >&2; exit 2 ;;
 esac

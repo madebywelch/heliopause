@@ -8,11 +8,12 @@ export default {
   changed: "0355",
   hero: photos.pad,
   summary: "A landing pad gives ships and vehicles a smooth steel surface.",
-  action: "Place a robot first, then choose Pad under Yard 1 and drag a square near its charger.",
+  action:
+    "Place a robot first, then hold Q with the Builder and choose Pad 6 x 6 m on the Yard page. Drag a square near its charger.",
   facts: [
     ["Standard pad", "6 × 6", "m"],
     ["Per plate", "1", "crate"],
-    ["Stock", "480", "kg"],
+    ["Pad cost", "480", "blocks"],
     weight("With one robot", ["Charger"], 480),
     // Runtime/HomePad.cs (Greenhouse.Footprint, Faces), HomeShape.cs (HomeCost.Of).
     ["Greenhouse footprint", "3 × 6", "m"],
@@ -33,7 +34,7 @@ export default {
     {
       // Runtime/CrewHomes.cs (CommitRequest), HomeLedger.cs (BuilderUnavailable).
       heading: "Follow the plates",
-      body: "Local crew servers only let robots finish home frames. To lay a pad, start a solo flight. If you see “Rock in the way”, clear the whole section or move the outline. The robot brings one crate per plate and welds the seams. The plates cover small stones. If it parks short of the last row, bring more stock. Wait for it to drive clear before landing. Hold X with the Builder to recover the crates.",
+      body: "Local crew servers only let robots finish home frames. To lay a pad, start a solo flight. If you see “Rock in the way”, clear the whole section or move the outline. The robot brings one crate per plate and welds the seams. The plates cover small stones. If it parks short of the last row, bring more crates. Wait for it to drive clear before landing. Hold X with the Builder to recover the crates.",
       picture: photos.weld,
     },
     {
@@ -45,7 +46,7 @@ export default {
       // Runtime/HomeWheel.cs, HomeLedger.cs (TestFit, Remove), RobotCrew.cs (Shipyard), HomeBoard.cs.
       heading: "Order a greenhouse",
       keywords: ["Habitat", "Greenhouse frame", "Place a builder at this home"],
-      body: "Reserve half a finished pad, clear of any Dray berth. With the Builder, hold Q, turn to Habitat and press 4. Release Q and click the paving. The greenhouse locks the plates beneath it in place. Keep the doorway clear for a charged robot to weld the frame. Once the windows appear, stow the Builder and press E at the door to open or close it. In solo play, Heron can lift the greenhouse and either join it to your home or return it to the same spot.",
+      body: "Reserve half a finished pad, clear of any Dray berth. With the Builder, hold Q and choose Greenhouse on the Habitat page. Release Q and click the paving. The greenhouse locks the plates beneath it in place. Keep the doorway clear for a charged robot to weld the frame. Once the windows appear, stow the Builder and press E at the door to open or close it. In solo play, Heron can lift the greenhouse and either join it to your home or return it to the same spot.",
       picture: {
         src: "/home-greenhouse.webp",
         alt: "A greenhouse occupies the left half of a steel pad. Its open door faces the short end, with two large windows along the side.",

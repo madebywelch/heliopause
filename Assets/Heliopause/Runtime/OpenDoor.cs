@@ -153,6 +153,8 @@ namespace Heliopause
 
         // For the helm, in the words of its own displays.
         internal string OpenDoors => SideHatchOpen ? RampUnsealed ? "HATCH AND STERN OPEN" : "HATCH OPEN" : RampUnsealed ? "STERN OPEN" : null;
+        // The flight row, for as long as it is so.
+        internal string DoorCaution => OpenDoors is string doors ? doors+(Thin ? " / AIR GOES OUT" : "") : null;
 
         // Cut anything that could leave a person behind.
         void Safe()

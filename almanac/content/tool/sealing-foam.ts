@@ -18,7 +18,7 @@ export default {
     "repariere",
   ],
   since: "0080",
-  changed: "0378",
+  changed: "0389",
   related: ["soil-hose", "ores", "swift", "room", "ochre"],
   summary: "Sealing foam stops air leaks in ships, homes and shelters.",
   action:
@@ -37,6 +37,15 @@ export default {
     alt: "A can sprays green foam onto a ship’s hull beside lumps of white, red and blue foam.",
   },
   sections: [
+    {
+      // Runtime/ShipType.cs (Foam, Printer), FoamFiller.cs (FreeBelt, UseHolder, Tick), FoamYard.cs.
+      heading: "Take the ship’s foam gun",
+      body: "Every ship starts with a full gun beside the foam socket. On Swift, look above the crates on the porch wall facing the helm. Free a Quick access slot, aim at the gun and press E. After patching the leak, hold the gun, point at the empty holder and press E at “Hang foam gun”. It refills from the ship’s reserve while it hangs there. Check the blue tube beside it for foam.",
+      picture: {
+        src: "/0384-holder.webp",
+        alt: "A white foam gun hangs to the left of the round socket and its blue supply tube.",
+      },
+    },
     {
       // Runtime/Kestrel.cs (Survey), DamageSurvey.cs (DrawDamageSurvey), HullPuncture.cs (Shut).
       heading: "Check a cracked window",
@@ -58,7 +67,7 @@ export default {
     },
     {
       // Runtime/Hands.cs and HandsTools.cs (DrawChoice, BeltTool).
-      heading: "Fill and use a can",
+      heading: "Print a spare can",
       body: "Print a full can from 1 steel and 2 carbon. Put it in Quick access. Hold Backquote and press E to draw it, or hold D-pad down and press Square. When it runs dry, equip it and hold E at a foam socket at home or aboard ship.",
       picture: {
         src: "/foam-spray.webp",

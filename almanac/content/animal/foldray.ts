@@ -60,7 +60,7 @@ export default {
         src: "/0346-store.webp",
         alt: "Three Foldrays stand behind a row of white pearls in the straw.",
       },
-      body: "In calm daylight, Foldrays take turns fetching nectar. Listen for a pearl rolling into a hollow. The family opens it when fresh sugar runs out. Loading an old flight returns 3 blocks and 1 steel bar per retired shutter, 1 steel and 1 glass bar per pearl marker. Bars go to ship storage. Overflow becomes building stock.",
+      body: "In calm daylight, Foldrays take turns fetching nectar. Listen for a pearl rolling into a hollow. The family opens it when fresh sugar runs out. Loading an old flight returns 3 blocks and 1 steel bar per retired shutter, 1 steel and 1 glass bar per pearl marker. Bars go to ship storage. Overflow becomes building blocks.",
     },
   ],
   drawing: {

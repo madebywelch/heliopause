@@ -503,7 +503,7 @@ namespace Heliopause
         Rect RowAt(int shown)=>new(Left,RowTop+shown*RowHeight,ListWidth,RowHeight);
         float ListEnd=>RowTop+RowHeight*Math.Min(rows.Count,RowsShown);
         Rect Board=>new(Left-8,ListTop,ListWidth+16,ListEnd-ListTop+6);
-        readonly Rect editPin=new(1157,750,74,36);
+        Rect editPin=>new(1157,set.y+86,74,36);
         internal Rect EditPinButton=>Pixels(editPin);
         internal Rect TravelButton=>Pixels(Travels);
         internal Rect DiscardButton=>Pixels(Discards);
@@ -619,7 +619,7 @@ namespace Heliopause
             rows.Sort(byDistance??=Nearer);
             scroll=Mathf.Clamp(scroll,0,Math.Max(0,rows.Count-RowsShown));
             hoverRow=-1;
-            for(int i=0;i<Math.Min(rows.Count,RowsShown);i++) if(RowAt(i).Contains(pointer)) hoverRow=i+scroll;
+            if(placesOpen) for(int i=0;i<Math.Min(rows.Count,RowsShown);i++) if(RowAt(i).Contains(pointer)) hoverRow=i+scroll;
         }
 
         Comparison<Row> byDistance;
@@ -691,7 +691,8 @@ namespace Heliopause
         {
             away=0;
             if(hoverRow>=0) return hoverRow;
-            if(FocusedWorld<0 || !plot.Area.Contains(pointer) || Board.Contains(pointer)) return -1;
+            if(Inspecting && inspector.Contains(pointer)) return -1;
+            if(FocusedWorld<0 || !plot.Area.Contains(pointer) || placesOpen && Board.Contains(pointer)) return -1;
             int hit=-1;
             float near=13*13;
             for(int i=0;i<rows.Count;i++)
@@ -743,7 +744,7 @@ namespace Heliopause
         bool Places(Expedition game,Hands k,bool click,bool right,ref float wheel)
         {
             Survey(game);
-            if(Board.Contains(pointer) && wheel!=0)
+            if(placesOpen && Board.Contains(pointer) && wheel!=0)
             {
                 // A trigger rolls by degrees, a wheel by notches.
                 rolled+=k.OnPad?wheel:Math.Sign(wheel);
@@ -752,16 +753,18 @@ namespace Heliopause
                 rolled-=by;
                 wheel=0;
             }
-            if(k.Down(Act.Mark) || click && MarkHere.Contains(pointer)) { Mark(game,false); return true; }
-            if(k.Down(Act.MarkShip) || click && MarkShip.Contains(pointer)) { Mark(game,true); return true; }
-            if(k.Down(Act.Undo) || click && Undoes.Contains(pointer)) { Undo(game); return true; }
+            if(k.Down(Act.Mark) || click && placesOpen && MarkHere.Contains(pointer)) { Mark(game,false); return true; }
+            if(k.Down(Act.MarkShip) || click && placesOpen && MarkShip.Contains(pointer)) { Mark(game,true); return true; }
+            if(k.Down(Act.Undo) || click && placesOpen && Undoes.Contains(pointer)) { Undo(game); return true; }
             if(!click && !right) return false;
+            if(Inspecting && inspector.Contains(pointer) && !(FocusedWorld>=0 && click && editPin.Contains(pointer))) return false;
             int hit=RowAtPointer(out float far);
             // Your own marker wins over a sign beside it when it is clearly nearer.
             if(hit>=0 && hoverRow<0 && right && Snap(game,out _,out float near) && near+6<far) hit=-1;
             if(hit>=0)
             {
                 var row=rows[hit];
+                inspecting=true;
                 if(row.Home!=null && row.Index<0 && SurfacePinCount(row.World)>=SurfacePinLimit)
                 {
                     if(right) { Say("Places full. Select the home for temporary guidance."); return true; }
@@ -780,13 +783,14 @@ namespace Heliopause
                 else if(!active || hoverRow<0) Follow(game,row.World,index);
                 return true;
             }
-            if(Board.Contains(pointer)) return true;
+            if(placesOpen && Board.Contains(pointer)) return true;
             int world=FocusedWorld;
             if(world<0)
             {
                 // From the system a planet is too small to aim at. Come closer first.
                 int planet=right?plot.Hit(pointer):-1;
                 if(planet<0) return false;
+                inspecting=true;
                 SelectedWorld=planet;
                 ChartPosition(game,planet,out double a,out double b);
                 plot.Focus(planet,a,b);
@@ -794,14 +798,14 @@ namespace Heliopause
                 game.SwitchSound(true);
                 return true;
             }
-            if(click && editPin.Contains(pointer) && temporary[world]!=null)
+            if(click && Inspecting && editPin.Contains(pointer) && temporary[world]!=null)
             {
                 temporary[world]=null;
                 game.SwitchSound(false);
                 Say(followed[world]>=0?"Back to your saved place.":"Home guidance stopped.");
                 return true;
             }
-            if(click && editPin.Contains(pointer) && followed[world]>=0)
+            if(click && Inspecting && editPin.Contains(pointer) && followed[world]>=0)
             {
                 Turn(world,pins[world][followed[world]]);
                 Name(game,world,followed[world],false);
@@ -828,7 +832,8 @@ namespace Heliopause
             if(Time.unscaledTime-settled>10) { settled=Time.unscaledTime; game.Home.Settle(); }
             Survey(game);
             captions.Clear();
-            captions.Add(Board);
+            if(placesOpen) captions.Add(Board);
+            if(Inspecting) captions.Add(inspector);
             int hover=Naming?-1:RowAtPointer();
             // Places a few hundred metres apart share a pixel. One sign then
             // stands for all of them, and the list tells them apart.
@@ -847,7 +852,7 @@ namespace Heliopause
                 }
             foreach(var head in heads) captions.Add(new Rect(head.p.x-13,head.p.y-13,26,26));
             DrawHere(game);
-            if(!Naming && game.Satellites.Count>0) captions.Add(PacketBox);
+            if(placesOpen && !Naming && game.Satellites.Count>0) captions.Add(PacketBox);
             foreach(var (p,i,more) in heads)
             {
                 var row=rows[i];
@@ -878,8 +883,8 @@ namespace Heliopause
                 if(Active(row)) Ring(p,tint);
                 signs.Draw(p,local?12:lead?26:22,kind,tint);
             }
-            DrawList(game,hover);
-            if(!Naming && game.Satellites.Count>0) DrawHomePacket(game,hover);
+            if(placesOpen) DrawList(game,hover);
+            if(placesOpen && !Naming && game.Satellites.Count>0) DrawHomePacket(game,hover);
             if(Naming) DrawCard(game);
             foreach(var satellite in game.Satellites)
                 if(!satellite.Lost && satellite.Path.World==FocusedWorld) DrawSatelliteCard(satellite);
@@ -1025,7 +1030,7 @@ namespace Heliopause
 
         void DrawList(Expedition game,int hover)
         {
-            Fill(Board,Glass(panel,.86f));
+            Instruments.KitFrame(Board);
             string title=FocusedWorld>=0?$"Places on {OceanWorld.Name(FocusedWorld)}":"Your places";
             Text(new Rect(Left,ListTop,200,28),title,15,paper,bold:true);
             if(FocusedWorld>=0) Text(new Rect(Left+200,ListTop,ListWidth-200,28),$"{SurfacePinCount(FocusedWorld)} / {SurfacePinLimit}",13,muted,TextAnchor.MiddleRight);

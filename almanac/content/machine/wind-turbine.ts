@@ -8,9 +8,10 @@ export default {
   changed: "0179",
   hero: photos.wind,
   summary: "A wind turbine can power your home through the night.",
-  action: "Choose Machines 4 on open ground and leave room between towers.",
+  action:
+    "With the Builder in hand, hold Q and choose Wind turbine on the Machines page. Pick open ground with room between towers.",
   facts: [
-    fitting("Turbine", "Total stock"),
+    fitting("Turbine", "Materials"),
     ["Steel included", "12", "kg"],
     ["Wire included", "4", "kg"],
     ["Starts at", "3", "m/s"],

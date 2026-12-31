@@ -6,8 +6,8 @@ export default {
   name: "Thimbleback",
   keywords: ["marsh animal"],
   since: "0175",
-  changed: "0372",
-  related: ["vesper", "vesper-plants", "riftstalker", "compost-bin"],
+  changed: "0389",
+  related: ["vesper", "creative", "vesper-plants", "riftstalker", "compost-bin"],
   summary:
     "The Thimbleback is a hand-sized animal with a ribbed, round rump that nests under ferns on Vesper’s marsh banks.",
   action:
@@ -32,6 +32,15 @@ export default {
     alt: "Two Thimblebacks with ribbed red-brown rumps stand at the mouth of their nest among yellow leaves.",
   },
   sections: [
+    {
+      // Runtime/CreativePlacement.cs and FaunaPlacement.cs (ShoreHabitat), FaunaThimbleback.cs (ShoreFern).
+      heading: "Place a nest in Creative",
+      body: "On Vesper, press F4 and choose Animals, then Thimbleback nest. Select Aim to place and point at a wet marsh fern near Ribbon Sedge within 15 m. If another pair lives there, move farther along the bank. Click at “Ready to place”.",
+      picture: {
+        src: "/0356-sedge.webp",
+        alt: "Ribbon Sedge grows in narrow tufts along the edge of a gravel bank.",
+      },
+    },
     {
       heading: "One blade at a time",
       body: "The two take turns. One walks about a metre to a fallen blade of Ribbon Sedge, picks it up and brings it back while the other waits at the nest. They take only what has dropped, never the growing grass. If either spots you, both dive for cover. Crouch and keep still. They can hear you moving within 3 m upright or 1 m crouched.",

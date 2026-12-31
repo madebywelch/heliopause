@@ -1,25 +1,26 @@
 // Runtime/HomeShape.cs, HomePower.cs, HomeSources.cs, HomeLedger.cs.
 import { flow, photos } from "../../lib/home";
 import { fitting } from "../../lib/stock";
+// Runtime/FreightBoard.cs (Review purchase).
 export default {
   name: "Soil press",
   keywords: ["dirt", "building blocks", "stock", "soil compressor", "SITE"],
   since: "0047",
-  changed: "0179",
+  changed: "0382",
   hero: photos.press,
-  summary: "A soil press turns the ground beneath it into building stock.",
+  summary: "A soil press turns the ground beneath it into building blocks.",
   action:
-    "Short of blocks? Buy building crates at SITE first. Then choose Machines 7 and set the press on dry earth within cable reach of the deck.",
+    "With the Builder in hand, hold Q and choose Soil press on the Machines page. Set it on dry earth within cable reach of the deck.",
   facts: [
-    fitting("Press", "Stock"),
-    ["Maximum output", "300", "kg/h"],
+    fitting("Press", "Materials"),
+    ["Maximum output", "300", "blocks/h"],
     ["Full draw", "1.5", "kW"],
-    ["Stock limit", "5,000", "kg"],
+    ["Storage limit", "5,000", "blocks"],
   ],
   sections: [
     {
       heading: "Get the first blocks",
-      body: "Stock is building blocks, 1 kg each. Your ship starts at SITE. If you’ve moved, land on dry ground within 150 m of SITE. At the helm, press M, choose Ship, select +10 crates and confirm. You get 300 kg for 360 credits. Set aside 100 blocks for the press and 24 for a solar panel. You’ll also need 15 steel, 9 wire, 6 glass and 6 aluminium for the pair.",
+      body: "Buy building crates at SITE, your first landing spot. If you’ve moved, land on dry ground within 150 m of SITE. At the helm, press M, choose Ship, then Review purchase. Check the blocks and credits under After purchase, then choose Confirm purchase. You get 300 blocks for 360 credits. Set aside 100 blocks for the press and 24 for a solar panel. You’ll also need 15 steel, 9 wire, 6 glass and 6 aluminium for the pair.",
       picture: photos.yard,
     },
     {

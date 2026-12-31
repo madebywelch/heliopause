@@ -6,9 +6,10 @@ export default {
   keywords: ["shipping", "hauling", "tie down", "cargo straps"],
   order: 10,
   since: "0008",
-  changed: "0365",
+  changed: "0387",
   summary: "Ship services show your load, repair bill and building supplies.",
-  action: "At the helm, press M and choose Ship. Follow the bearing to SITE for more crates.",
+  action:
+    "At the helm, press M and choose Ship. For more crates, follow the bearing to SITE, your first landing spot.",
   related: [
     "swift",
     "kestrel",
@@ -35,6 +36,13 @@ export default {
   ],
   sections: [
     {
+      // Runtime/OpenHold.cs (HoldCaution, Strain), Avionics.cs.
+      heading: "Before cargo goes overboard",
+      keywords: ["door strain", "flooding", "cargo lost", "seal lost"],
+      body: "If the panel says HATCH BENDS or STERN BENDS, slow down and close the door before you reach the speed shown. BENT / SEAL LOST means the door needs patching even when shut. Underwater, HULL OPEN warns that water can enter. Before warp, shut the hatch and ramp or secure everything in the open room. CARGO LOST means it’s already gone.",
+      picture: { src: "/dray-deck.webp", alt: "Vehicles parked inside Dray’s hold." },
+    },
+    {
       // Runtime/FreightBoard.cs (IronOrder, DeliverIron), Substance.cs (LumpKg), Items.cs (KitKg), HomeLedger.cs (Issued).
       heading: "Trade banded iron for building crates on Lumen",
       body: "Load 340 lumps of banded iron (1,020 kg) into Dray’s stores or your ore boxes on deck. Leave at most six building crates on the racks. Land on dry ground on Lumen. At the helm, press M and choose Ship, then Deliver iron and Confirm exchange. Only the host can trade in a crew. You get 34 building crates on the racks and the ship’s mass stays the same.",
@@ -55,7 +63,7 @@ export default {
     {
       // Runtime/CourierManifest.cs (ReadBalance) and FreightEconomy.cs (legacy payments).
       heading: "Credits, repairs and supplies",
-      body: "You start with 1,200 credits and can’t earn more money on a new flight. Land on dry ground for repairs. To buy crates, land within 150 m of your original landing site, marked SITE. It doubles as a depot. Leave room for all ten crates, then select the offer and confirm the price. In a crew, only the host can buy crates.",
+      body: "You start with 1,200 credits and can’t earn more money on a new flight. Land on dry ground for repairs. To buy crates, land within 150 m of your original landing site, marked SITE. It doubles as a depot. Leave room for all ten crates, then choose Review purchase. Check how many blocks and credits you’ll have left before choosing Confirm purchase. In a crew, only the host can buy crates.",
       picture: { src: "/helm.webp", alt: "Swift’s helm under the curved windscreen." },
     },
     {
@@ -70,7 +78,7 @@ export default {
     {
       // Runtime/Items.cs (KitKg), HeldTools.cs (Bundle), Inventory.cs (NeedsStrap).
       heading: "Building crate",
-      body: "Look for orange straps around a stack of dark panels. Each crate weighs 30 kg and unfolds into a shelter. On a ladder it rides on your back.",
+      body: "Look for orange straps around a stack of dark panels. Each crate holds 30 blocks (30 kg) and unfolds into a shelter. On a ladder it rides on your back.",
       picture: {
         src: "/building-crate.webp",
         alt: "Two orange straps hold the folded panels against a pilot’s pack.",

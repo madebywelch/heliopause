@@ -8,8 +8,18 @@ export default {
   keywords: ["starter ship", "first ship", "beginner"],
   order: 5,
   since: "0116",
-  changed: "0378",
-  related: ["vesper", "ochre", "lumen", "rime", "freight", "kestrel", "sealing-foam"],
+  changed: "0382",
+  related: [
+    "vesper",
+    "ochre",
+    "lumen",
+    "rime",
+    "freight",
+    "kestrel",
+    "sealing-foam",
+    "vesper-plants",
+    "soil-hose",
+  ],
   summary:
     "Swift is the small runabout you start with on Vesper. Look for the raised frame around the round cockpit glass.",
   action: "Fly low to spot ore, then carry cargo in the slings beneath the hull.",
@@ -42,7 +52,7 @@ export default {
       // Runtime/Journey.cs (Save, Capture), Shore/Resources/Changes.txt 0291.
       heading: "Land for loading",
       keywords: ["lower landing gear", "deploy legs"],
-      body: "Brake with H to keep your pitch and bank. Press R to level out. Press L or D-pad up to lower or raise the landing gear at any speed. Fast airflow can tear the legs off. The legs move without rolling Swift upright. Over flat ground, tap C or squeeze L2 to descend. You keep sinking when you let go. Brake early with X or H, or Circle on a controller. A ridge between the legs can strike the keel before the feet touch down. Swift saves automatically on dry land. After a long surface trip, the pause at touchdown is shorter. Use the outside hatch plate to load the slings. Swift leans towards a heavy case as it lifts. Your pack, stock and stores count towards the lower journey limit.",
+      body: "Brake with H to keep your pitch and bank. Press R to level out. Press L or D-pad up to lower or raise the landing gear at any speed. Fast airflow can tear the legs off. The legs move without rolling Swift upright. Over flat ground, tap C or squeeze L2 to descend. You keep sinking when you let go. Brake early with X or H, or Circle on a controller. A ridge between the legs can strike the keel before the feet touch down. Swift saves automatically on dry land. After a long surface trip, the pause at touchdown is shorter. Use the outside hatch plate to load the slings. Swift leans towards a heavy case as it lifts. Your pack, blocks and stores count towards the lower journey limit.",
       picture: {
         src: "/start-door.webp",
         alt: "Swift stands in the grass with the side door open and two steps folded down.",
@@ -62,10 +72,20 @@ export default {
       // Runtime/Burial.cs (Touched), HullPuncture.cs (HullGash), HullSeals.cs, DamageSurvey.cs.
       heading: "Find a leak after a crash",
       keywords: ["broken window", "hull breach", "windscreen"],
-      body: "A hard crash can tear Swift open where she struck the ground. A slide stretches the tear along the scrape. Hold O and read the location of each hole relative to the hatch. Check the glass as well as the metal. Spray sealing foam into the gap and watch the hole count drop. Hull plates only fit torn metal.",
+      body: "A hard crash can tear Swift’s side door or break the window in it. A slide stretches the tear along the scrape. Hold O and read the location of each hole relative to the hatch. Check the glass as well as the metal. Spray sealing foam into the gap and watch the hole count drop. Hull plates only fit torn metal.",
       picture: {
         src: "/0376-glass.webp",
         alt: "Cracks radiate from a jagged hole in Swift’s windscreen in front of the two orange seats.",
+      },
+    },
+    {
+      // Runtime/FloraShy.cs (InsideSwift, Mouths, Opening), HandheldScanner.cs, DoorEarth.cs.
+      heading: "When Swift is half buried",
+      keywords: ["plant lids", "buried hatch", "Brook Lantern Mat"],
+      body: "Open the side hatch and loose earth can tumble into the cabin. Brook Lantern Mat lids stay outside on Vesper. To find a hidden plant, aim the life detector at a lid in the grass beyond the hatch.",
+      picture: {
+        src: "/0381-hatch.webp",
+        alt: "Soil fills the lower half of Swift’s open hatch. A small heap lies on the cabin floor.",
       },
     },
     {

@@ -8,9 +8,10 @@ export default {
   changed: "0179",
   hero: photos.battery,
   summary: "A battery stores spare power for calm weather, storms and darkness.",
-  action: "Set Machines 2 on a finished deck and check for charging at the home panel.",
+  action:
+    "With the Builder in hand, hold Q and choose Battery on the Machines page. Place it on a finished deck and check the home panel for charging.",
   facts: [
-    fitting("Battery", "Total stock"),
+    fitting("Battery", "Materials"),
     ["Steel included", "4", "kg"],
     ["Wire included", "4", "kg"],
     ["Cells included", "12", "kg"],

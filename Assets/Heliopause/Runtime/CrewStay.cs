@@ -54,13 +54,17 @@ namespace Heliopause
         // Asked by the menu in every frame, so look at the disk only once for each ship.
         ShipType looked;
         bool found;
+        internal bool HasPlacedShips { get; private set; }
         internal bool CanContinue
         {
             get
             {
                 if(looked==game.Hull) return found;
                 looked=game.Hull;
-                return found=Saved(true)!=null;
+                var saved=Saved(true);
+                HasPlacedShips=saved!=null && (!string.IsNullOrEmpty(saved.Placement) ||
+                    saved.Parked!=null && Array.Exists(saved.Parked,s=>!string.IsNullOrEmpty(s?.Placement)));
+                return found=saved!=null;
             }
         }
         internal void Continue()

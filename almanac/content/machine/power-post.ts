@@ -1,6 +1,6 @@
 // Runtime/HomeShape.cs, HomeLedger.cs, HomeCable.cs, HomePower.cs.
 import { flow, photos } from "../../lib/home";
-import { weight } from "../../lib/stock";
+import { blocks } from "../../lib/stock";
 export default {
   name: "Power post",
   keywords: ["jump start", "dead ship", "power cable"],
@@ -8,9 +8,10 @@ export default {
   changed: "0086",
   hero: photos.post,
   summary: "A power post links a parked ship to a home in either direction.",
-  action: "Set Machines 5 near the ship’s right side and leave a clear walk to the boarding steps.",
+  action:
+    "With the Builder in hand, hold Q and choose Power post on the Machines page. Set it near the ship’s right side, clear of the boarding steps.",
   facts: [
-    weight("Stock", ["PowerPost"]),
+    blocks("PowerPost"),
     ["Ship cable", "30", "m"],
     ["Transfer limit", "90", "kW"],
     ["Home bank protected", "25", "%"],

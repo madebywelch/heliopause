@@ -30,6 +30,9 @@ namespace Heliopause
         static T Private<T>(Expedition game,string name) => (T)typeof(Expedition).GetField(name,Hidden).GetValue(game);
         static string Said(Expedition game) => Private<string>(game,"notice") ?? "";
 
+        // The caution row of the ship's own panels.
+        static string Row(Expedition game) => game.HoldCaution ?? "";
+
         static void ReturnToShip(Expedition game)
         {
             if(game.Fall.AtDoor(out var step)) game.Alight(step,game.Heading,game.Gaze);
@@ -377,11 +380,11 @@ namespace Heliopause
                 for(int i=0;i<240;i++) Call(game,"SimulateAir",Tick);
                 Crossing(game,true);
                 for(int i=0;i<30;i++) { Call(game,"TickSpaceDoor",Tick); Call(game,"SimulateAir",Tick); }
-                string said=Said(game);
+                string said=Row(game);
                 Expect(ledger.Find(spare.Id).Place==CellPlace.Lost && ledger.Count(CellPlace.Dock,0)==1 && ledger.Count(CellPlace.Bay,0)==2,
                     "the loose cell is gone, the docked and the fitted ones are not");
-                Expect(game.Manifest[0]?.Stage==FreightStage.Secured && game.Manifest[1]==null && game.Manifest.Credits==500 && said.Contains("ore box"),
-                    "the case in hand is gone, \""+said+"\"");
+                Expect(game.Manifest[0]?.Stage==FreightStage.Secured && game.Manifest[1]==null && game.Manifest.Credits==500 && said==$"LOST IN WARP / FUEL CELL + {(adrift?3:1)} MORE",
+                    "the case in hand is gone and the ship says so, \""+said+"\"");
                 Expect(game.Trike.Docked && !game.Trike.Gone && game.Drover.Gone==adrift && (game.Manifest[2]==null)==adrift,
                     adrift?"the Drover that stood on the ramp is gone with the case on its bed":"both vehicles at their berths stay, with the case strapped to one");
                 Expect(!adrift || game.Drover.Outside==null && game.Drover.Root.position.y< -1000 && !game.Drover.Available,"nothing waits for a vehicle that is gone");

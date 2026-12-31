@@ -42,8 +42,12 @@ namespace Heliopause
         internal static bool Covers => Current && Current.stage is (Stage.Loading or Stage.Black);
         internal float RestAlpha => Mathf.Lerp(1,.55f,dimmed);
 
+        partial void Orbit(float x,float y,float w,float h);
+        partial void StopOrbit();
+
         internal void Present(WayIn next)
         {
+            StopOrbit();
             way=next;
             stage=Stage.Loading;
             black=held=orphaned=0;
@@ -53,6 +57,7 @@ namespace Heliopause
         internal void Back()
         {
             if(stage!=Stage.Loading) return;
+            StopOrbit();
             stage=Stage.Menu;
             way=null;
             if(!FlightSettings.Muted) AudioListener.volume=Volume;
@@ -66,6 +71,7 @@ namespace Heliopause
         internal void Cut()
         {
             if(stage!=Stage.Loading) return;
+            StopOrbit();
             (stage,black,held,steady)=(Stage.Black,0,0,0);
             // Every step is done. Let the bars say so before the light goes.
             System.Array.Fill(bars,1);
@@ -90,6 +96,7 @@ namespace Heliopause
                         bars[i]=Mathf.MoveTowards(bars[i],way.Parts[i].Progress,dt*6);
                     // The scene that should have taken over never did.
                     if(!way.Owner && (orphaned+=dt)>4) way.Fail("The ship could not be loaded.");
+                    if(way.Fault!=null) StopOrbit();
                     if(!way.Owner && way.Fault!=null && Hands.Backing) Leaving();
                     break;
                 case Stage.Black:
@@ -187,6 +194,8 @@ namespace Heliopause
             note??=new GUIStyle(GUI.skin.label){fontSize=17,wordWrap=true,alignment=TextAnchor.UpperLeft};
             float x=Mathf.Max(58,w*.063f), top=h*.335f-62;
             if(shown.Fault!=null) { Trouble(shown,x,top,alpha); return; }
+            if(stage==Stage.Loading && shown.Flight==Expedition.Departure.Settle && Event.current.type==EventType.Repaint)
+                Orbit(x+Column-12,top+18,w,h);
             Text(x,top,shown.Flight switch
             {
                 Expedition.Departure.Resume=>"Continuing your flight",

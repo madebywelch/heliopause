@@ -1,6 +1,6 @@
 // Runtime/HomeBoard.cs, HomeFrames.cs, HomeShape.cs, HomeWheel.cs, HomeLedger.cs, JourneyStart.cs.
 import { flow, photos } from "../../lib/home";
-import { weight } from "../../lib/stock";
+import { blocks, weight } from "../../lib/stock";
 
 // Runtime/Substance.cs (Bars), CrewHomes.cs.
 const shell = ["Deck", "Roof", "Wall", "Wall", "Wall", "Door"];
@@ -11,17 +11,17 @@ export default {
   since: "0047",
   changed: "0388",
   summary:
-    "In a journey, build a home from stock in your ship or pack. In Creative, every part is free.",
+    "In a journey, build a home from blocks and bars in your ship or pack. In Creative, every part is free.",
   action: "In Creative, step outside Swift on Vesper and press 8 to draw the Builder.",
   hero: photos.house,
   facts: [
     ["Building parts per home", "2,048", "parts"],
     ["Fittings per home", "1,024", "fittings"],
     ["Creative", "Free", "all parts and materials"],
-    ["New journey", "180", "kg blocks"],
+    ["New journey", "180", "blocks"],
     ["Ship supply range", "60", "m"],
     // Runtime/HomeShape.cs (Kg and HomeCost.Of share the same cost for both beds).
-    weight("Sand or peat bed", ["PeatBed"]),
+    blocks("PeatBed", "Sand or peat bed"),
     weight("One cell with a door", shell),
     weight("With air, lamp, panel and battery", powered),
     weight("With a solar panel too", [...powered, "Solar"]),
@@ -30,7 +30,7 @@ export default {
     {
       // Runtime/ToolCasting.cs and HeldTools.cs (Builder), HandsTools.cs, CrewGear.cs (CanBuild), CrewHomes.cs (Build).
       heading: "Draw one square with the Builder",
-      body: "After switching tools, release the button and press again to build or dismantle. Choose flat ground near the ship. If you have another part selected, hold Q and choose Shell 1. Hold the left mouse button and move until the card reads 1 × 1 cells. Release to raise six frames. As a guest, carry your own bars. Keep the Builder in hand until the part appears. Switching away cancels a delayed placement and saves the materials. Z undoes the last placement.",
+      body: "After switching tools, release the button and press again to build or dismantle. Choose flat ground near the ship. Hold Q and scroll to the Shell page. Point to Room and release Q. Hold the left mouse button and move until the card reads 1 × 1 cells. Release to raise six frames. As a guest, carry your own bars. Keep the Builder in hand until the part appears. Switching away cancels a delayed placement and saves the materials. Z undoes the last placement.",
       picture: {
         src: "/tool-builder.webp",
         alt: "A gloved hand holds the Builder. Its display shows the cost of the wall outlined ahead.",
@@ -65,28 +65,28 @@ export default {
       // Runtime/HomeWheel.cs (WheelCard), HomeShape.cs (HomeCost), HomeLedger.cs (Hose).
       heading: "Check the cost before you build",
       keywords: ["Builder wheel", "Left after placing", "Short by"],
-      body: "On a journey, aim the Builder at your site and hold Q. The centre shows the blocks in reach. Point at a part and read “Left after placing” on the right. If you can’t afford it, “Short by” tells you how many more blocks you need. Check for missing materials too. Release Q to preview for free. For a room, draw the outline to see the full cost.",
+      body: "Aim the Builder at your site and hold Q. In Creative the wheel reads Free. On a journey the centre shows the blocks in reach. Point at a part and read “Left after placing” on the right. If you can’t afford it, “Short by” tells you how many more blocks you need. Check for missing materials too. Release Q to preview for free. For a room, draw the outline to see the full cost.",
       picture: {
         src: "/0379-builder.webp",
         alt: "The furnace costs 110 of 180 blocks. That leaves 70 blocks, enough for a 60-block power post with 10 to spare.",
       },
     },
     {
-      // Runtime/JourneyNext.cs (StockOffer), FreightEconomy.cs, Items.cs (KitKg), CourierManifest.Reach.
+      // Runtime/JourneyNext.cs (StockOffer), FreightEconomy.cs, FreightBoard.cs, Items.cs (KitKg), CourierManifest.Reach.
       heading: "Short of blocks",
       keywords: ["SITE distance", "building crates", "stock"],
-      body: "On a journey, when the card says “Short by”, look above the cost for the distance to SITE and the crate price. Land within 150 m of SITE on dry ground. At the helm, open Map, choose Ship and buy 10 crates for 360 credits. In a crew, the host buys them. Park within 60 m of home to use the ship’s stock.",
+      body: "When the Builder card says “Short by”, look above the cost for the crate price and distance to SITE, your first landing spot. Land on dry ground within 150 m of SITE. At the helm, open Map, choose Ship and select Review purchase. Choose Confirm purchase to buy 10 crates (300 blocks) for 360 credits. In a crew, the host buys them. Park within 60 m of home to use the ship’s blocks.",
       picture: photos.shelter,
     },
     {
       // Runtime/GroundLedger.cs (Retain).
       heading: "Leave a way in",
-      body: "Hold Q. Click to change pages until you see Shell. Press 5 for Door, release Q and click a wall frame. Hold E to close the panels. If you run short, read the missing materials on the card. Bring the blocks or bars and hold E again. Once the wall is complete, you can bank soil against it with the soil hose. Keep the whole pour outside so the floor stays level.",
+      body: "Hold Q. Click to change pages until you see Shell. Choose Door, release Q and click a wall frame. Hold E to close the panels. If you run short, read the missing materials on the card. Bring the blocks or bars and hold E again. Once the wall is complete, you can bank soil against it with the soil hose. Keep the whole pour outside so the floor stays level.",
       picture: photos.builder,
     },
     {
       heading: "Bring the room to life",
-      body: "Stow the Builder, then E to open the door. It stays open. Face it and press F to switch to Close behind me. Inside, draw the Builder again. Hold Q and turn to Machines. Check the blocks and bars beside each part. Machines and lamps count as fittings, separately from walls and decks. Furniture needs steel too. Choose 1 for the air unit, release Q and click a clear patch of floor. Repeat with 2 for the battery and 8 for a home panel on the wall. Add a lamp from Living 1.",
+      body: "Stow the Builder, then E to open the door. It stays open. Face it and press F to switch to Close behind me. Inside, draw the Builder again. Hold Q and turn to Machines. Check the blocks and bars beside each part. Machines and lamps count as fittings, separately from walls and decks. Furniture needs steel too. Choose Air unit, release Q and click a clear patch of floor. Place Battery on the floor and Home panel on the wall. Choose Lamp on the Living page.",
       picture: photos.inside,
     },
     {
@@ -94,7 +94,7 @@ export default {
       // Runtime/HomeBoard.cs (NameHome, BedRefused), CrewHomes.cs (TakeBread), KeeperSupply.cs (Stock), KeeperTransport.cs (MoveFounders).
       heading: "Choose an animal bed",
       // Runtime/KeeperFounders.cs (LocalFounders), KeeperTransport.cs (FounderPrompt).
-      body: "In a closed room, hold Q with the Builder and turn to Habitat. Choose 1 for sand or 2 for peat. Release Q and click a clear deck square. Sand needs 1 m below deck. For Cellarers, join two sand beds. Stock home lockers with Panewort skins. Stow the Builder and press F at each empty bed to reserve 30 g. On Ochre, aim at a ready bed within 16 m of a claimed pair’s tray. Press N or D-pad left to settle both awake. The host holds that button to put them to sleep or wake them, and can name them with J or “Name Cellarers” on the controller menu. Guests can also take Cellarbread with R or D-pad right. If a bed refuses skins, check the message for a shortage or a full locker.",
+      body: "In a closed room, hold Q with the Builder and turn to Habitat. Choose Sand bed or Peat bed. Release Q and click a clear deck square. Sand needs 1 m below deck. For Cellarers, join two sand beds. Stock home lockers with Panewort skins. Stow the Builder and press F at each empty bed to reserve 30 g. On Ochre, aim at a ready bed within 16 m of a claimed pair’s tray. Press N or D-pad left to settle both awake. The host holds that button to put them to sleep or wake them, and can name them with J or “Name Cellarers” on the controller menu. Guests can also take Cellarbread with R or D-pad right. If a bed refuses skins, check the message for a shortage or a full locker.",
       picture: {
         src: "/home-habitat-beds.webp",
         alt: "A sunlit sand bed fills the near square of the room. Dark peat fills the square by the windows.",
@@ -111,7 +111,7 @@ export default {
     },
     {
       heading: "Check the supply",
-      body: "In daylight place Machines 3 outside in full sun. At night connect Swift through a power post (Machines 5). Stow the Builder. At the home panel, read supply on the left and demand on the right. Press E to check each source. A rising battery reading means you have power to spare.",
+      body: "With the Builder, hold Q and open the Machines page. In daylight, choose Solar panel and place it in full sun. At night, choose Power post to connect Swift. Stow the Builder. At the home panel, read supply on the left and demand on the right. Press E to check each source. A rising battery reading means you have power to spare.",
       picture: photos.board,
     },
     {
@@ -119,7 +119,7 @@ export default {
       // Runtime/HomeShipOrder.cs (DrayBerth) and HomePad.cs.
       heading: "Order a Dray or plan a Turnstone",
       // Runtime/HomeShipOrder.cs (Start, Return), FreightBoard.cs (TurnstoneBars).
-      body: "In solo play, hold Q with the Builder and choose Dray outline under Yard 4. Release Q and click to place the free outline. Centre it on a finished 18 × 36 m deck with one continuous slope. At the beacon, E orders a Dray and F reserves 40 hard alloy bars for a Turnstone plan. Both save contributions. Only Dray can be built. Press E to open the tray. Load supplies, then press F to give them and earth from stock. Check “Missing” for what’s left. While the beacon offers Cancel, press Shift+F for a full refund. Earth returns to stock. Press E to take returns. If more are waiting, press F to refill the tray.",
+      body: "In solo play, hold Q with the Builder and choose Dray outline on the Yard page. Release Q and click to place the free outline. Centre it on a finished 18 × 36 m deck with one continuous slope. At the beacon, E orders a Dray and F reserves 40 hard alloy bars for a Turnstone plan. Both save contributions. Only Dray can be built. Press E to open the tray. Load supplies, then press F to give them and earth from your blocks. Check “Missing” for what’s left. While the beacon offers Cancel, press Shift+F for a full refund. Earth returns as blocks. Press E to take returns. If more are waiting, press F to refill the tray.",
       picture: {
         src: "/home-dray-hill.webp",
         alt: "A green outline of Dray towers over a single room among the trees.",

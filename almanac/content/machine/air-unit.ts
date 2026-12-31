@@ -9,9 +9,10 @@ export default {
   changed: "0201",
   hero: photos.inside,
   summary: "An air unit fills a sealed room and replenishes your suit.",
-  action: "Choose Machines 1 and place it on the finished floor inside.",
+  action:
+    "With the Builder in hand, hold Q and choose Air unit on the Machines page. Place it on a finished floor indoors.",
   facts: [
-    fitting("AirUnit", "Stock"),
+    fitting("AirUnit", "Materials"),
     ["Filling", "0.8", "kW"],
     ["Target pressure", "101.3", "kPa"],
     ["One empty cell to breathable", "≈19", "s"],

@@ -193,6 +193,7 @@ namespace Heliopause
             if(pending) Text(182,521,joinFlight?"Connecting…":"Opening session…",17,water,294,true);
             else if(!joinFlight && crew.CanContinue)
             {
+                if(crew.HasPlacedShips) Text(334,489,"Placed ships",14,amber,142,true);
                 if(Button(new Rect(182,514,142,46),"New session"))
                 {
                     GUI.FocusControl(null);

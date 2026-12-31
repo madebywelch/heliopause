@@ -1358,7 +1358,7 @@ namespace Heliopause
             }
             else if(game.DoorOpen)
             {
-                cue=BlockedDoor ?? (game.DoorsLocked?"SEALING DOORS":Swift?"HATCH OPEN":game.OpenDoors);
+                cue=BlockedDoor ?? (game.DoorsLocked?"SEALING DOORS":game.DoorCaution);
                 color=Gold;
             }
             else if(flying && rate< -limit)

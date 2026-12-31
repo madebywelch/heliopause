@@ -9,15 +9,17 @@ const ladderCargo = /\b(?:cargo.*ladders|ladders.*cargo)\b/i;
 const subjects: Record<string, RegExp> = {
   system:
     /\b(?:star's surface|Cinder|planets on rings|planet, its moon|circles close to the sun|planets, moon and star|four planets of different size)\b/i,
-  "multi-tool": /\b(?:Digging tips|Combine four tools in your pack|tool ring)\b/i,
+  "multi-tool":
+    /\b(?:forked beam|mining beam|Hold the beam|new Builder|Digging tips|Combine four tools in your pack|tool ring)\b/i,
   "first-flight":
-    /\b(?:reopen a saved report|Warnings stay above windows|whole pack and belt|Hatch warnings|Open the Almanac from menus|Point at an item|brace a broken frame|awake Thimblebacks|builder shows SITE|Door and Swift roof|old Intel drivers|ground shaders|D-pad left seals|local crew servers?|Late arrivals see how much oil|saved tripod pour|Ground refreshes|Animal deaths are remembered|Friends who join later|New flights start with one multi-tool|Guest pilots can form a party|Mac sign-out|Steep moon rock landings|Lamp, spare air|Let go to coast|landing gear locks|landing gear at any speed|Only R levels|Stay signed in to the mega server|host changes ships at home|Guest fuel cells|fuel cell you held before reconnecting|Join mega server|(?:Rejoin|Sign out of) the mega server|Your breath hangs|Cabins lose heat|Without a suit|parked ships|host's fuel cells|idle controller|shiver in the cold|Quit stays selected|monocular|life detector and foam gun|report (?:a problem|problems)|ask the Almanac|unanswered questions|older Almanac|suit closets|ship doors stay open|sprint along walls|review a (?:saved )?shot|passenger on their last air|footsteps and earth|footsteps soften|closing a bulkhead|match the screen|ship's hatch opens|Almanac pictures|full screen reset|F1|PS5 controller light|controller vibrates only|run uphill|brief controller taps)\b/i,
+    /\b(?:Review crate purchases|Almanac search|Terrain alerts|Read speed, gear|Hold Shift alone|Power and cabin air|launcher sign-in|browse the Almanac|belt folds away|launch cues|Keys leave the dash|reopen a saved report|Warnings stay above windows|whole pack and belt|Hatch warnings|Open the Almanac from menus|Point at an item|brace a broken frame|awake Thimblebacks|builder shows SITE|Door and Swift roof|old Intel drivers|ground shaders|D-pad left seals|local crew servers?|Late arrivals see how much oil|saved tripod pour|Ground refreshes|Animal deaths are remembered|Friends who join later|New flights start with one multi-tool|Guest pilots can form a party|Mac sign-out|Steep moon rock landings|Lamp, spare air|Let go to coast|landing gear locks|landing gear at any speed|Only R levels|Stay signed in to the mega server|host changes ships at home|Guest fuel cells|fuel cell you held before reconnecting|Join mega server|(?:Rejoin|Sign out of) the mega server|Your breath hangs|Cabins lose heat|Without a suit|parked ships|host's fuel cells|idle controller|shiver in the cold|Quit stays selected|monocular|life detector and foam gun|report (?:a problem|problems)|ask the Almanac|unanswered questions|older Almanac|suit closets|ship doors stay open|sprint along walls|review a (?:saved )?shot|passenger on their last air|footsteps and earth|footsteps soften|closing a bulkhead|match the screen|ship's hatch opens|Almanac pictures|full screen reset|F1|PS5 controller light|controller vibrates only|run uphill|brief controller taps)\b/i,
   freight:
-    /\b(?:building crate and ore box|swap the ore box|oil canister rides|cargo.*ladders|ladders.*cargo|same ladder rung|bottom rung|ladder for you and your cargo|secure cargo|reusable straps|sew twice as many straps|old freight orders|trade a Dray load of iron|Lumen nickel|captain's ladder|straps pull)\b/i,
+    /\b(?:Review crate purchases|Ship panels warn|building crate and ore box|swap the ore box|oil canister rides|cargo.*ladders|ladders.*cargo|same ladder rung|bottom rung|ladder for you and your cargo|secure cargo|reusable straps|sew twice as many straps|old freight orders|trade a Dray load of iron|Lumen nickel|captain's ladder|straps pull)\b/i,
   furnace:
     /\b(?:Builder wheel shows how many blocks|machines now run on power|large printer|order a suit|Print stays selected)\b/i,
   places:
-    /\b(?:star map shows each satellite|track satellites|same satellites|last satellite pass|satellite home|satellite silence)\b/i,
+    /\b(?:Warp around a world|star map shows each satellite|track satellites|same satellites|last satellite pass|satellite home|satellite silence)\b/i,
+  creative: /\bPlace and undo a whole Galekite colony\b/i,
   stitchcase: /\bTiny animals cast soft shadows\b/i,
   thimbleback: /\b(?:choose cold sleep|cold sleep window)\b/i,
   lumen: /\bTuftlings\b/i,
@@ -32,6 +34,7 @@ const subjects: Record<string, RegExp> = {
     /\b(?:saved tripod pour|Resume tripod drilling|Power the tripod|tripod power plug|tripod unfold)\b/i,
   "compost-bin":
     /\b(?:pellets for compost|Grazers can leave dung|Pick up dung|into compost|dry (?:cuttings|Pipereed) for compost|(?:dung|bread) for compost|Spread compost|Grazer dung is a heap)\b/i,
+  "soil-press": /Review crate purchases/i,
   "solar-panel": /\bsolar arrays?\b/i,
   battery: /\bbatteries\b/i,
   charger: /\bchargers?\b/i,
@@ -44,13 +47,13 @@ const subjects: Record<string, RegExp> = {
   frost: /\b(?:hull|drive) frost\b/i,
   "home-panel": /\blast the night without ship power\b/i,
   shelter: /\b(?:Build shelters|Shelters and machines)\b/i,
-  home: /\b(?:Builder wheel shows how many blocks|Blocked placements|builder shows SITE|printer, furnace and builder wheel|choose cold sleep|Guests can take Cellarbread|Settle nearby Thimblebacks and Cellarers|Old Foldray shutters|Cellarer beds|Kept Cellarers|rocks now block building|home placement|Dray berth|case window, also at home|Board your finished Dray|at the sand bed|two Foldray families|Fit both Dray engines|Wire the Dray|Sand beds (?:show supplies|collect rainwater|tell you)|crawler builds the Dray|Leaving Build|sand bed to see|Foldray shutter|animal beds on the Habitat page|supplied Dray|Bank soil against a home|After switching tools|Order a Dray|Dray outlines?|Builder and the Soil Hose|(?:your|closed|torn|each) home|home (?:parts|frames|doors)|homes)\b/i,
+  home: /\b(?:build free in Creative|Builder wheel shows how many blocks|Blocked placements|builder shows SITE|printer, furnace and builder wheel|choose cold sleep|Guests can take Cellarbread|Settle nearby Thimblebacks and Cellarers|Old Foldray shutters|Cellarer beds|Kept Cellarers|rocks now block building|home placement|Dray berth|case window, also at home|Board your finished Dray|at the sand bed|two Foldray families|Fit both Dray engines|Wire the Dray|Sand beds (?:show supplies|collect rainwater|tell you)|crawler builds the Dray|Leaving Build|sand bed to see|Foldray shutter|animal beds on the Habitat page|supplied Dray|Bank soil against a home|After switching tools|Order a Dray|Dray outlines?|Builder and the Soil Hose|(?:your|closed|torn|each) home|home (?:parts|frames|doors)|homes)\b/i,
   pad: /\b(?:robots can finish home frames|Vesper rocks now block building|Dray berth|tilted pad plates|(?:join|return) a greenhouse|Dray outlines stand on sloped pads|greenhouse on a finished pad)\b/i,
   room: /\b(?:Door and Swift roof|Wall heaters glow|home doors (?:stay open|respect Close behind me)|suit closets)\b/i,
   "air-unit": /\bhomes lose air\b/i,
   "oil-tank": /\b(?:draw oil from a home tank|oil canister and the foam refill)\b/i,
   liquids: /\b(?:oil|brine|Seep bubbles|The pump knocks)\b/i,
-  ores: /\b(?:hull plate|ore|banded iron|load of iron|reusable straps|print a satellite)\b/i,
+  ores: /\b(?:mining beam|belt folds away|hull plate|ore|banded iron|load of iron|reusable straps|print a satellite)\b/i,
   // A bare "builder" can also mean the hand tool or Heron's ship role.
   robot:
     /\b(?:Wire the Dray|crawler builds the Dray|robots?|builders|(?:a|one|each|free|lone|second|your) builder|builder hose)\b/i,
@@ -130,6 +133,22 @@ export function history(
       // In 0378 OrePreview.Mining stays at default. Only OreBox.Knock plays on landing.
       if (current.number === "0378" && text.startsWith("Hear each piece of ore"))
         text = "Hear each lump of ore land in your pack or ore box";
+      // Only FaunaPlacementViews calls PlaceAnimal in 0380. No flight offers placement or undo.
+      if (current.number === "0380" && text.startsWith("Place a whole Stonepip colony")) continue;
+      // FloraShy.Hides selects only the Brook Lantern Mat.
+      if (current.number === "0381" && text.startsWith("Plant lids"))
+        text = text.replace("Plant lids", "Brook Lantern Mat lids");
+      // CreativePlacement.cs first connects PlaceAnimal to the catalog in 0388.
+      if (
+        current.number >= "0382" &&
+        current.number < "0388" &&
+        /^Place (sea animals|a Cellarer town|Hearthkeeper families|Menders,)/.test(text)
+      )
+        continue;
+      if (current.number === "0388" && text.startsWith("Use the new Builder"))
+        text = "Use the new Builder, browse the Almanac, place animals and build free in Creative";
+      if (current.number === "0389" && text.startsWith("The flight guide"))
+        text = "Look above the crates on Swift’s porch for the foam gun beside the socket";
       const ids = names
         .filter(
           ({ id, since, pattern }) =>

@@ -449,7 +449,7 @@ namespace Heliopause
             }
             yield return Shot(Journey.Available?"Saved":"Fresh");
             Require(game.Hands.OnPad,"controller input reached the title");
-            var expected=new HashSet<string> { "New journey","Free flight","Multiplayer","Settings","Almanac","Quit" };
+            var expected=new HashSet<string> { "New journey","Creative","Multiplayer","Settings","Almanac","Quit" };
             if(Journey.Available) expected.Add("Continue");
             if(WhatsNew.Read(WhatsNew.Source).Count>1) expected.Add("What is new");
             foreach(string name in game.Hands.TitleButtons())

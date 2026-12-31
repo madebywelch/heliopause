@@ -99,8 +99,8 @@ const flight: { name: string; keys: string[]; does: string; sign: string; draw: 
   {
     name: "Start the engines",
     keys: ["I"],
-    does: "Press once and wait a moment.",
-    sign: "The line at the bottom says Space, Lift off.",
+    does: "At ENGINE OFF, press I or D-pad left.",
+    sign: "The screen changes to ENGINE RUNNING.",
     draw: (
       <>
         <Van x={80} y={90} />
@@ -111,7 +111,7 @@ const flight: { name: string; keys: string[]; does: string; sign: string; draw: 
   {
     name: "Rise",
     keys: ["Space"],
-    does: "Hold it until you are well above the trees, then let go.",
+    does: "Hold Space or the right trigger until you clear the trees, then let go.",
     sign: "The ship keeps rising until you brake or air slows it.",
     draw: (
       <>

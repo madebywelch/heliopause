@@ -10,6 +10,11 @@ function kg(part: string) {
   return Number(value);
 }
 
+// HomeCost.Of uses one block per kg for parts with no bars or frame.
+export function blocks(part: string, label = "Cost") {
+  return readGame(part, () => [label, String(kg(part)), "blocks"]) ?? omitted;
+}
+
 export function weight(label: string, parts: string[], base = 0) {
   return (
     readGame(label, () => [

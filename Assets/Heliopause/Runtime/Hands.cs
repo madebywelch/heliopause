@@ -300,7 +300,7 @@ namespace Heliopause
             if(fired[(int)act]) return true;
             if(act==Act.Window) return Shift && Board.escapeKey.wasPressedThisFrame;
             if(MouseButton(act)?.wasPressedThisFrame==true) return true;
-            if(act==Act.Almanac) return Board?[Reading?Almanac.CloseKey:KeyMap.AlmanacKey].wasPressedThisFrame==true;
+            if(act==Act.Almanac) return Board?[Reading?AlmanacCloseKey:KeyMap.AlmanacKey].wasPressedThisFrame==true;
             if(Board is Keyboard k && byAct[(int)act] is Key[] keys)
                 foreach(var key in keys) if(k[key].wasPressedThisFrame) return true;
             return false;

@@ -124,7 +124,7 @@ namespace Heliopause
             Expect(Closed()=="",$"{ship}: {doors.Length} doors stand open ten minutes after somebody went through each, shut: {Closed()}");
 
             Call(game,"CastOff");
-            Expect(Said(game).Contains("open"),$"{ship}: liftoff says so, '{Said(game)}'");
+            Expect(game.DoorCaution?.Contains("OPEN")==true,$"{ship}: the flight row says so at liftoff, '{game.DoorCaution}'");
             Set(game,"Local",new ProximityFlight());
             Fly(game,0,0,3000,new Vector3(0,30,20));
             Idle(game,60);
@@ -132,7 +132,7 @@ namespace Heliopause
             Orbiting(game);
             game.weather.Simulate(game,Tick);
             Idle(game,.1f);
-            Expect(Said(game).Contains("The air goes out"),$"{ship}: the way into space says what it costs, '{Said(game)}'");
+            Expect(game.DoorCaution?.Contains("AIR GOES OUT")==true,$"{ship}: the flight row says in space what it costs, '{game.DoorCaution}'");
             Field(game,"notice","");
             Field(game,"suitSeconds",20d);
             Idle(game,600);

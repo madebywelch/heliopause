@@ -8,8 +8,9 @@ export default {
   changed: "0252",
   hero: photos.board,
   summary: "The home panel shows air, power and the ship connection.",
-  action: "Fit Machines 8 on a finished wall and press E to turn pages.",
-  facts: [fitting("Panel", "Stock"), ["Draw", "20", "W"], ["Limit", "1", "per home"]],
+  action:
+    "With the Builder in hand, hold Q and choose Home panel on the Machines page. Fit it on a finished wall and press E to turn pages.",
+  facts: [fitting("Panel", "Materials"), ["Draw", "20", "W"], ["Limit", "1", "per home"]],
   sections: [
     {
       heading: "Read a dark room",
@@ -18,7 +19,7 @@ export default {
     },
     {
       heading: "Find your way back",
-      body: "Press F on the first page to name your home. Pick its name on the map to return. With a ship connected, the third page offers repairs for building stock.",
+      body: "Press F on the first page to name your home. Pick its name on the map to return. With a ship connected, the third page lets you spend blocks on repairs.",
       picture: photos.post,
     },
   ],

@@ -180,7 +180,7 @@ namespace Heliopause
         public void Calculate()
         {
             float extra=StarMap.ExtraWidth;
-            Area=new(-extra,88,906+extra,588);
+            Area=new(-extra,80,1280+extra,640);
             if(FocusedWorld>=0)
             {
                 // In the shared planetary frame the north pole is +X. The
@@ -280,6 +280,9 @@ namespace Heliopause
             return true;
         }
 
+        readonly Vector2[] tagSizes=new Vector2[Count];
+        internal void TagSize(int world,float width,float height) => tagSizes[world]=new(width,height);
+
         void PlaceTags()
         {
             // Keep the last good anchor. Comparing the label against its own
@@ -287,7 +290,8 @@ namespace Heliopause
             for(int i=0;i<Count;i++)
             {
                 var p=Centre(i);
-                float reach=Extent(bodies[i])+14;
+                float reach=Extent(bodies[i])+10;
+                var half=Vector2.Max(new Vector2(48,14),tagSizes[i]*.5f);
                 tags[i]=default;
                 if(!Area.Contains(p)) continue;
                 // Every world in the picture has its name. A last trial takes the
@@ -297,16 +301,16 @@ namespace Heliopause
                     int anchor=trial==8?0:(side[i]+trial)%8;
                     var center=p+(anchor switch
                     {
-                        0=>Vector2.up*(reach+14),
-                        1=>Vector2.down*(reach+14),
-                        2=>Vector2.right*(reach+48),
-                        3=>Vector2.left*(reach+48),
-                        4=>new Vector2(44+.7f*reach,14+.7f*reach),
-                        5=>new Vector2(-44-.7f*reach,14+.7f*reach),
-                        6=>new Vector2(44+.7f*reach,-14-.7f*reach),
-                        _=>new Vector2(-44-.7f*reach,-14-.7f*reach)
+                        0=>Vector2.up*(reach+half.y),
+                        1=>Vector2.down*(reach+half.y),
+                        2=>Vector2.right*(reach+half.x),
+                        3=>Vector2.left*(reach+half.x),
+                        4=>new Vector2(half.x+.7f*reach,half.y+.7f*reach),
+                        5=>new Vector2(-half.x-.7f*reach,half.y+.7f*reach),
+                        6=>new Vector2(half.x+.7f*reach,-half.y-.7f*reach),
+                        _=>new Vector2(-half.x-.7f*reach,-half.y-.7f*reach)
                     });
-                    var rect=new Rect(Mathf.Round(center.x)-48,Mathf.Round(center.y)-14,96,28);
+                    var rect=new Rect(Mathf.Round(center.x)-half.x,Mathf.Round(center.y)-half.y,2*half.x,2*half.y);
                     if(trial<8 && !Fits(rect,i,trial==0?2:6,i)) continue;
                     tags[i]=rect;
                     side[i]=anchor;

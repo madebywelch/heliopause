@@ -205,8 +205,8 @@ namespace Heliopause
             Crossing(game,false);
             Live(game,.5f);
             Expect(game.Trike.Gone && !game.Trike.Riding && game.Seat==Expedition.Station.Walking && !game.ChangingSeat &&
-                game.transform.position.magnitude<30 && Said(game).Contains("trike"),
-                $"the trike goes, its rider does not, {game.Seat} at {game.transform.position:F1}, \"{Said(game)}\"");
+                game.transform.position.magnitude<30 && Row(game)=="LOST IN WARP / "+game.Trike.Spec.Name.ToUpperInvariant(),
+                $"the trike goes, its rider does not, {game.Seat} at {game.transform.position:F1}, \"{Row(game)}\"");
             game.Trike.Return();
             game.Walk.Release();
             Doors(game,false,false);

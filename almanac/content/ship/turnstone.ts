@@ -43,7 +43,7 @@ export default {
       // Runtime/HomeBoard.cs, HomeLedger.cs (Bars), HomeShipOrder.cs (DrayBerth, Prompt, Give, Capture, Restore).
       heading: "Plan a Turnstone at the Dray berth",
       keywords: ["Materials stored", "Construction unavailable", "Give tray + stock"],
-      body: "With the Builder, choose Dray outline under Yard 4 and place it on a finished 18 × 36 m deck. Bring 40 hard alloy bars in your pack or nearby ship. Press F at the beacon to reserve them for Turnstone. Plans saved before 0301 need no bars. Press E to open the tray, load it, then press F to give materials and earth from stock. Check “Missing” after each delivery. Continue keeps your contributions. Even a full plan stops at “Materials stored”. You can’t build Turnstone here.",
+      body: "With the Builder, hold Q and choose Dray outline on the Yard page. Place it on a finished 18 × 36 m deck. Bring 40 hard alloy bars in your pack or nearby ship. Press F at the beacon to reserve them for Turnstone. Plans saved before 0301 need no bars. Press E to open the tray, load it, then press F to give materials and earth from your blocks. Check “Missing” after each delivery. Continue keeps your contributions. Even a full plan stops at “Materials stored”. You can’t build Turnstone here.",
       picture: {
         src: "/home-dray-yard.webp",
         alt: "A green Dray outline marks the shared berth on a steel platform among the trees.",
@@ -52,7 +52,7 @@ export default {
     {
       // Runtime/HomeShipOrder.cs (Give, Return, ShipOrder).
       heading: "Supply the plan or take materials back",
-      body: "Bring oil in canisters. The tray takes the whole last canister even if the plan needs only part of it. Press Shift+F to cancel. Earth goes back to stock. Press E to take returns, then F to refill the tray until you’ve collected everything. The bars come back last. Empty the tray to free the berth.",
+      body: "Bring oil in canisters. The tray takes the whole last canister even if the plan needs only part of it. Press Shift+F to cancel. Earth returns as blocks. Press E to take returns, then F to refill the tray until you’ve collected everything. The bars come back last. Empty the tray to free the berth.",
       picture: {
         src: "/oil-canister.webp",
         alt: "A pilot fills a white canister from a pool of oil. The gauge reads 8.5 L.",

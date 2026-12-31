@@ -3,7 +3,7 @@
 export default {
   name: "Places",
   since: "0032",
-  changed: "0367",
+  changed: "0388",
   keywords: [
     "waypoint",
     "map marker",
@@ -14,7 +14,7 @@ export default {
     "job markers",
     "star map",
   ],
-  related: ["first-flight", "system", "dray", "freight", "home", "battery", "satellite"],
+  related: ["first-flight", "ores", "system", "dray", "freight", "home", "battery", "satellite"],
   summary: "Places are landmarks you can follow on foot, at the helm or on a trike.",
   action: "Press K where you stand, then open the map with M to name the spot.",
   facts: [
@@ -27,6 +27,21 @@ export default {
     alt: "A marker in the windscreen points to Home, by the big mast, 19 m ahead.",
   },
   sections: [
+    {
+      // Runtime/PlaceMap.cs (OfferCourse, Travel, Places), Transfer.cs (CanHop, HopCourse).
+      heading: "Warp to the far side of the same world",
+      body: "Climb into orbit above the atmosphere. At the helm, press M and right-click a distant saved place in the list. Choose Set course, close the map and press J. You come out in orbit with the marker ahead, even on the night side. If the place is too close for warp, choose Guide me here and follow the marker.",
+      picture: { src: "/left-map.webp", alt: "The globe of Vesper and its list of places." },
+    },
+    {
+      // Runtime/PlaceMap.cs (FindOre, oreMethod).
+      heading: "Find ore",
+      body: "Open the map with M. Under Places, choose Find ore. Scan tells you how to identify bare rock. Dig shows how to take a sample. The last tab covers the helm scanner or the well on a drilling ship.",
+      picture: {
+        src: "/ores-field.webp",
+        alt: "A ship on rust-coloured ground above a copper field on Vesper.",
+      },
+    },
     {
       // Runtime/CrewSatellites.cs (Joined, Walk, Tick), FreightPin.cs (nearby), Orbit.cs (Apsides), StarMap.cs (DrawSatelliteCard), Satellite.cs (Readout).
       // Tools/Tests/Look/RelayViews.cs (orbit-before and orbit-after).
@@ -57,10 +72,10 @@ export default {
       },
     },
     {
-      // Runtime/StarMap.cs (Set waypoint), KeyMap.cs and HelmPointer.cs.
+      // Runtime/StarMap.cs (Set waypoint), Avionics.cs, KeyMap.cs and HelmPointer.cs.
       heading: "From orbit to the ramp",
       keywords: ["another planet", "travel between worlds", "warp"],
-      body: "To reach another planet, climb clear of the atmosphere. At the helm, press M to open the map, choose the planet and click Set waypoint. Close the map and press J to align and warp. For a place on another world, choose Set course. You arrive in orbit with the place ahead, even at night. Navigation lists it first with a bearing and distance. On the trike, use Tab to show NAV. Press N to switch between your place and the ship’s ramp.",
+      body: "To reach another planet, climb clear of the atmosphere. At the helm, press M to open the map, choose the planet and click Set waypoint. “Waypoint set” confirms your choice. Close the map and press J to align and warp. When Navigation reads IN WARP, press J again to stop early or let the ship finish the crossing. For a place on another world, choose Set course. You arrive in orbit with the place ahead, even at night. Navigation lists it first with a bearing and distance. On the trike, use Tab to show NAV. Press N to switch between your place and the ship’s ramp.",
       picture: {
         src: "/dray-deck.webp",
         alt: "A trike and a Drover parked under the crane rail in Dray’s hold.",

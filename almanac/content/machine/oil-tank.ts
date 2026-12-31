@@ -22,10 +22,10 @@ export default {
     {
       // Runtime/HomeWheel.cs, HomeBoard.cs (OilPrompt), HomeLedger.cs (Oil).
       heading: "Fill the tank",
-      body: "With the Builder, hold Q and choose Yard 6. Release Q and click a clear patch of floor. Hold an oil canister and aim at the red inlet. Press E to pour. The tank shows grams and the canister shows litres.",
+      body: "With the Builder, hold Q and choose Oil tank on the Yard page. Release Q and click a clear patch of floor. Hold an oil canister and aim at the red inlet. Press E to pour. The tank shows grams and the canister shows litres.",
       picture: {
         src: "/tool-builder.webp",
-        alt: "The Builder shows how much stock is left as a pilot lines up a wall.",
+        alt: "The Builder shows how many blocks are left as a pilot lines up a wall.",
       },
     },
     {

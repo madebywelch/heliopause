@@ -5,7 +5,6 @@ using System.Linq;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
 using UnityEngine;
-using UnityEngine.InputSystem;
 using static Heliopause.CabinLight;
 using Tool=Heliopause.Inventory.Tool;
 using Step=Heliopause.Instruments.MenuStep;
@@ -257,17 +256,6 @@ namespace Heliopause
             else if(query.Length<300) Filter(query+c);
         }
 
-        // KeyMap leaves the keyboard untouched while reading. Printable bindings
-        // belong to the query here, so F1 remains available as a way out.
-        internal static Key CloseKey
-        {
-            get
-            {
-                var key=KeyMap.Bound(Array.FindIndex(KeyMap.Deeds,d=>d.Normal==Key.F1));
-                return key is >=Key.F1 and <=Key.F12?key:Key.F1;
-            }
-        }
-
         internal void Input(Hands k,Tool held=Tool.None)
         {
             if(!Open)
@@ -300,7 +288,7 @@ namespace Heliopause
                 return;
             }
             if(entries.Count==0) return;
-            if(Online && !Talking && (click && AskBox.Contains(point) || AskShortcut(k) ||
+            if(Online && !Talking && (click && AskBox.Contains(point) || k.AskPressed ||
                 searching && !keys && step==Step.More))
             {
                 StartTalk();
@@ -451,7 +439,7 @@ namespace Heliopause
             if(buildNote!=null) Text(26,57,202,buildNote,14,Rain);
             Fill(new Rect(26,86,1188,1),Rule);
             Fill(new Rect(26,658,1188,1),Rule);
-            Button(Exit,(k.OnPad?"Hold "+Sign(Btn.Touch):KeyMap.Name(CloseKey))+"   Close");
+            Button(Exit,(k.OnPad?"Hold "+Sign(Btn.Touch):Hands.AlmanacCloseName)+"   Close");
             if(keys || history.Count>0) Button(Return,(k.OnPad?Sign(Btn.Circle):"Esc")+(Waiting?"   Cancel":keys?"   Done":"   Back"));
             bool ahead=!Waiting && !keys && forward.Count>0;
             if(ahead) Button(Ahead,(k.OnPad?Sign(Btn.L1)+"   ":"Shift Tab   ")+"Forward");
@@ -473,7 +461,7 @@ namespace Heliopause
                 }
                 if(Online)
                 {
-                    string shortcut=k.OnPad?Sign(Btn.Triangle):KeyMap.Name(AskKey);
+                    string shortcut=k.OnPad?Sign(Btn.Triangle):Hands.AskName;
                     Button(AskBox,Waiting?"Cancel":Talking?"Ask":shortcut+"   Ask",!Waiting);
                     Text(236,65,970,"Questions without an answer are kept without your name, so that we can add what is missing.",14,Rain);
                 }

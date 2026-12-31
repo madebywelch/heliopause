@@ -81,6 +81,7 @@ namespace Heliopause
 
         void Restart(ShipType ship)
         {
+            StopOrbit();
             clock=shown=0;
             drawn=0;
             list=black=0;
@@ -217,6 +218,7 @@ namespace Heliopause
 
         void OnDestroy()
         {
+            StopOrbit();
             RenderPipelineManager.beginCameraRendering-=Begin;
             foreach(var ship in plates.Values) ship.Dispose();
             CoreUtils.Destroy(paint);

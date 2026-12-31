@@ -1235,7 +1235,7 @@ namespace Heliopause
             var seen=new HashSet<Inventory.Tool>();
             for(int i=0;i<Inventory.BeltSize+1;i++)
             {
-                yield return Tap(game.Pack.Held==Inventory.Tool.Builder?Btn.Circle:Btn.R1);
+                yield return Tap(Btn.R1);
                 seen.Add(game.Pack.Held);
             }
             Require(seen.Contains(Inventory.Tool.Builder) && seen.Contains(Inventory.Tool.None) && seen.Contains(Inventory.Tool.Grip) && !seen.Contains(Inventory.Tool.Cartridge),"R1 goes through the tools and empty hands: "+string.Join(", ",seen));
@@ -1280,7 +1280,7 @@ namespace Heliopause
         IEnumerator Hold(Inventory.Tool tool,Btn step)
         {
             for(int i=0;i<=Inventory.BeltSize && game.Pack.Held!=tool;i++)
-                yield return Tap(game.Pack.Held==Inventory.Tool.Builder?Btn.Circle:step);
+                yield return Tap(game.Hands.Context==Ctx.Build?Btn.Circle:step);
         }
 
         IEnumerator Trike()
@@ -1567,7 +1567,10 @@ namespace Heliopause
             Set(Btn.Circle,false);
             yield return Choose(Act.SendOff);
             yield return Tap(Btn.Cross);
-            Require(!walk.Left && (game.Message.Contains("Drives locked") || game.Message.Contains("The ship stays")),"sending the ship on answers from the list and does not leave at once, "+game.Message);
+            // With the engine off the refusal is a sound. Only a powered ship asks for confirmation.
+            Require(reached.Contains(Act.SendOff) && game.Hands.Line<0 && !walk.Left &&
+                (!game.Powered || game.Message.Contains("The ship leaves without you")),
+                "Send from the list leaves the line attached on the first press, "+game.Message);
             yield return Frames(50);
             yield return Tap(Btn.Options);
             yield return Frames(6);
@@ -1745,8 +1748,12 @@ namespace Heliopause
             // Square held closes both, without any aim.
             int framed=site.Waiting(out int due), had=ledger.Within(game.FreightPeer,site,game.Home);
             yield return Aim(game.eyes.transform.position+new Vector3(0,.6f,3));
-            yield return Keep(Btn.Square,2);
-            Require(framed==2 && site.Waiting(out _)==0 && ledger.Within(game.FreightPeer,site,game.Home)==had-due,$"holding Square closes {framed} frames for {due} kg");
+            Set(Btn.Square,true);
+            yield return Until(() => site.Waiting(out _)==0,2,$"holding Square closes {framed} frames");
+            Set(Btn.Square,false);
+            yield return Frames(2);
+            int leftKg=ledger.Within(game.FreightPeer,site,game.Home);
+            Require(framed==2 && leftKg==had-due,$"closing two frames costs {due} kg, stock went from {had} to {leftKg}");
             yield return Shot("19b-closed");
             var wall=site.Parts.Values.FirstOrDefault(p => p.Kind==HomeKind.Wall);
             Require(wall.Kind==HomeKind.Wall,"the wall is still on the deck after closing the frames");

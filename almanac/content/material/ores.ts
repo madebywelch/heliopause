@@ -12,10 +12,11 @@ import {
 } from "../../lib/ores";
 // Facts: lib/ores.ts names the file of the game behind each. Finding: OreSweep.cs, OreEye.cs,
 // HandheldScanner.cs, Strata.cs. Digging: Crafting.cs, OreBox.cs, Burden.cs. Furnace: Maker.cs.
+// Runtime/GroundOre.cs (Route), OrePull.cs and OreAudio.cs.
 export default {
   name: "Ores",
   since: "0070",
-  changed: "0378",
+  changed: "0386",
   related: [
     "cellarer",
     "soil-hose",
@@ -86,7 +87,7 @@ export default {
     // Runtime/GroundStream.cs (Iron, Jasper, Hematite), FreightBoard.cs (IronOrder).
     {
       heading: "Out of the rock",
-      body: "Hold the left button of the soil hose on the ore. On banded iron, red and grey chips stream from the stripes into the nozzle. Listen for a dull knock as each lump lands in your pack, about once a second. Keep banded iron raw if you want to trade it for building crates on Lumen aboard Dray.",
+      body: "In Dig, hold the left mouse button on exposed ore. The forked beam lights the rock and moves to the next exposed piece within reach. Watch the ore curve around the edge into the claw. Listen for a knock as each lump lands. Keep banded iron raw if you want to trade it for building crates on Lumen aboard Dray.",
       picture: {
         src: "/hose-iron.webp",
         alt: "Red and grey chips fly from the bands of an iron deposit into the soil hose.",
@@ -95,8 +96,9 @@ export default {
     {
       // Runtime/OreBox.cs (Land, Knock), Messages.cs (Collected, Notify), Instruments.cs (Present).
       heading: "How much ore did you pick up?",
+      // Runtime/Instruments.cs positions pickup messages above walking actions and the belt.
       keywords: ["ore pickups", "box full", "belt"],
-      body: "Look above the belt for the ore name and the weight you just collected. The kilograms add up while you keep sending the same ore to the same place. The message clears after three seconds. Carrying over 60 kg slows you down. Set an ore box within 10 m and watch “in Pack” change to “in box”.",
+      body: "Look near the bottom centre for the ore name and weight, even when the belt folds away. The kilograms add up while you keep sending the same ore to the same place. The message clears after three seconds. Carrying over 60 kg slows you down. Set an ore box within 10 m and watch “in Pack” change to “in box”.",
       picture: {
         src: "/tool-box-ground.webp",
         alt: "Two open ore boxes stand in the grass. Green and brown lumps fill the one on the left.",

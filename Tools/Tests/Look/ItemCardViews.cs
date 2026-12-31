@@ -170,6 +170,10 @@ namespace Heliopause
             Balanced("full");
             other.Hide();
             Debug.Log("LOOK container split, quick move, stale drag and revision, full second pack balanced");
+            // The refusal expires only while the open pack is repainted.
+            float deadline=Time.unscaledTime+6f;
+            while(game.Answer.Length>0 && Time.unscaledTime<deadline) yield return Frames(1);
+            Check(game.Answer.Length==0,"full pack notice did not expire");
             var pad=InputSystem.AddDevice<Gamepad>();
             IEnumerator Press(GamepadButton button)
             {

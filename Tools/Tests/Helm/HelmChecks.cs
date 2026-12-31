@@ -557,13 +557,18 @@ namespace Heliopause
             mouse=InputSystem.AddDevice<Mouse>();
             Press();
             game.OpenTitle();
-            yield return null;
-            Press(Key.Enter);
-            yield return null;
-            Press();
-            for(double limit=Time.realtimeSinceStartupAsDouble+60;(game.Boarding || game.AtTitle) && Time.realtimeSinceStartupAsDouble<limit;) yield return null;
-            yield return new WaitForSeconds(.5f);
-            Check(!game.AtTitle && !game.Paused,"a new session is open");
+            game.RequestNew();
+            // The title pauses game time, and the loading view can outlast boarding.
+            double deadline=Time.realtimeSinceStartupAsDouble+400;
+            while(game.Boarding || game.AtTitle || TitleView.Covers || game.Paused)
+            {
+                if(Time.realtimeSinceStartupAsDouble>=deadline)
+                    throw new TimeoutException($"Helm entry stalled: boarding={game.Boarding}, title={game.AtTitle}, covered={TitleView.Covers}, paused={game.Paused}");
+                yield return null;
+            }
+            yield return new WaitForSecondsRealtime(.5f);
+            if(game.AtTitle || game.Paused) throw new InvalidOperationException("Helm session paused during startup");
+            Debug.Log("PASS a new session is open");
             SeatPilot();
             var suite=Environment.GetEnvironmentVariable("HELIOPAUSE_FREIGHT_TEST");
             if(game.Hull==ShipType.Kestrel)

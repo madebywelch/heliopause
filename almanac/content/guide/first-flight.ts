@@ -22,7 +22,7 @@ export default {
     ...suits.map((s) => s.name),
   ],
   since: "0008",
-  changed: "0379",
+  changed: "0388",
   related: [
     "swift",
     "soil-press",
@@ -41,7 +41,7 @@ export default {
   ],
   summary: "Your first flight starts in Swift on Vesper.",
   action:
-    "To take off, press I to start the engines. When you see Lift off, hold Space to rise above the trees. Release to coast. Press X or H to brake and hold, or Circle on a controller.",
+    "At the helm, press I or D-pad left to start the engines. Hold Space or the right trigger (R2 on PlayStation, RT on Xbox) to rise above the trees. Release to coast.",
   facts: [
     ["Needs", "Windows 10 or 11", "(64-bit)"],
     // Runtime/FlightOptions.cs, KeyMap.cs and SettingsMenu.cs (ToggleScreen).
@@ -82,11 +82,29 @@ export default {
       },
     },
     {
+      // Runtime/Avionics.cs, SessionDisplay.cs (LaunchHint), Expedition.cs (LearningLaunch), Hands.cs, KeyMap.cs.
+      // Runtime/FlightControls.cs (idleBoost).
+      heading: "Start and lift off",
+      keywords: ["missing launch prompt", "engine off", "ignition", "take off", "controller"],
+      body: "When Swift reads ENGINE OFF, press I or D-pad left. Watch for ENGINE RUNNING, then hold Space or the right trigger until you see LIFTING. With hints on, the controls appear near your hands for your first three takeoffs. After that, find them here or in Settings.",
+      picture: {
+        src: "/helm.webp",
+        alt: "Swift’s pilot chair faces the screens on the left under the curved windscreen.",
+      },
+    },
+    {
+      // Runtime/Avionics.cs (TerrainSwitch, EmergencyLamps).
+      heading: "Read the ship’s panels",
+      keywords: ["terrain alerts", "gear up", "dark cockpit", "low pressure", "low air"],
+      body: "Check your speed and landing gear on the flight panel. GEAR UP means the legs are tucked away. GEAR 4/4 means all four are down and intact. Check cabin air on Habitat. Even with the screens dark, watch for POWER DEPLETED, LOW PRESSURE or LOW AIR. To turn off terrain alerts as the pilot, hold Alt or Option and click TERRAIN ALERTS ON in NAV. Click again to restore them.",
+      picture: { src: "/helm.webp", alt: "Swift’s instrument panels under the curved windscreen." },
+    },
+    {
       // Runtime/Expedition.cs (Flight, GearWarnings), ProximityFlight.cs, VesselAudio.cs.
       // Expedition.cs (HatchAnswerInPrompt), Instruments.cs (Dangers), BoardingSteps.cs (HatchHint).
       // Runtime/DebrisField.cs (Touch).
       heading: "Coast, brake and land",
-      body: "Hold W to fly forward. Let go and you coast. Over flat ground, press X or H to brake and hold position. H keeps your pitch and bank. Press R to level out. L or D-pad up raises or lowers the landing gear at any speed. Slow down before lowering it. Fast airflow can tear the legs off. Listen for a soft clunk as the legs lock. Tap C to descend. You keep sinking when you let go, so brake early and tap C again for the last few metres. On a controller, use L2 to descend and Circle to brake. On a moon rock, TOO STEEP means the ship is tilted more than 22° from the local surface. Adjust pitch and bank to match the rock and touch down below 2 m/s.",
+      body: "Hold W to fly forward. Add Shift to boost. With hints on, holding Shift alone reminds you to press W. Let go and you coast. Over flat ground, press X or H to brake and hold position. H keeps your pitch and bank. Press R to level out. L or D-pad up raises or lowers the landing gear at any speed. Slow down before lowering it. Fast airflow can tear the legs off. Listen for a soft clunk as the legs lock. Tap C to descend. You keep sinking when you let go, so brake early and tap C again for the last few metres. On a controller, use L2 to descend and Circle to brake. On a moon rock, TOO STEEP means the ship is tilted more than 22° from the local surface. Adjust pitch and bank to match the rock and touch down below 2 m/s.",
       picture: {
         src: "/swift-frame.webp",
         alt: "Swift rests on its landing legs beside a stand of trees.",
@@ -96,10 +114,10 @@ export default {
       // Runtime/WreckExit.cs, HullDamage.cs (CanPatch, Patch), Avionics.cs.
       heading: "Brace a broken frame for free",
       keywords: ["drive locked", "buried", "frame broken", "stuck after a crash"],
-      body: "If the helm says “Frame broken”, press F to stand up. Go to the side hatch on your ship and press F at “Brace frame”. Return to the helm. Look for “Frame braced” or, if you’re buried, the depth in metres. Press I if the engine is off and hold Space to lift out.",
+      body: "HULL DAMAGED tells you where to look. Hold O to see the damage. If DRIVE LOCKED warns of a failed frame, press F to stand up. Aim at the side hatch and press F when “Brace frame” appears by your hands. Once you see “Frame braced”, return to the helm. If buried, start the engines and hold Space or the right trigger to pull free.",
       picture: {
-        src: "/helm.webp",
-        alt: "Swift’s pilot seat and instruments under the curved windscreen.",
+        src: "/0377-hatch.webp",
+        alt: "Soil fills Swift’s hatch with the ship upright and upside down.",
       },
     },
     {
@@ -120,6 +138,16 @@ export default {
       picture: {
         src: "/0376-pack.webp",
         alt: "Glass is selected in the pack. Below the numbered belt, the gold weight reads 1 kg.",
+      },
+    },
+    {
+      // Runtime/Inventory.cs (DrawHotbar), Instruments.cs (WalkingAim), HomeBoard.cs.
+      heading: "Where did the belt go?",
+      keywords: ["belt disappeared", "hotbar", "aimed actions", "door prompts"],
+      body: "Switch tools or change multi-tool modes to see the belt for three seconds. When it folds away, your tool and mode stay at the lower right. Aim at a door at home to see your choices near your hands. Press E to open it or F at “Stay open” to stop it closing behind you.",
+      picture: {
+        src: "/0380-door.webp",
+        alt: "A white dot marks the door. E Open door and F Stay open appear below it.",
       },
     },
     {
@@ -144,9 +172,10 @@ export default {
     },
     {
       // Runtime/JourneyNext.cs (StockOffer), FreightEconomy.cs, Items.cs (KitKg), HomeLedger.cs.
-      heading: "Buy building stock",
+      // Runtime/FreightBoard.cs (Review purchase).
+      heading: "Buy building blocks",
       keywords: ["blocks", "building crates", "SITE", "soil press"],
-      body: "Stock is building blocks. Each block weighs 1 kg. A new journey starts at SITE with 180 kg aboard. After you unfold your shelter crate, building a furnace and a power post leaves just 10 kg. When you run short, check the Builder for the distance to SITE and the crate price. In a crew, the host buys the crates. At the helm, press M, choose Ship, select +10 crates and confirm. You get 300 kg for 360 credits. If you’ve flown away, land on dry ground within 150 m of SITE first. Park within 60 m of your home to build from the ship.",
+      body: "SITE marks your first landing spot. In New journey you start with 180 blocks aboard, each weighing 1 kg. After you unfold your shelter crate, a furnace costs 110 blocks and a power post costs 60. That leaves 10 blocks. When you run short, check the Builder for the distance to SITE and the crate price. In a crew, the host buys the crates. At the helm, press M, choose Ship, then Review purchase. Check the blocks and credits under After purchase, then choose Confirm purchase. You get 300 blocks for 360 credits. If you’ve flown away, land on dry ground within 150 m of SITE first. Park within 60 m of your home to build from the ship.",
       picture: photos.shelter,
     },
     {
@@ -192,7 +221,7 @@ export default {
     {
       // Runtime/Inventory.cs, Items.cs and HeldTools.cs.
       heading: "Identify a plant or animal",
-      body: "Choose Scan on the right of the multi-tool. Hold the right mouse button and keep the dot on a plant or animal to read its name. Aim at exposed ore to check its grade.",
+      body: "Choose Scan on the right of the multi-tool. Hold the right mouse button and keep the dot on a plant or animal to read its name. When “In Almanac” appears below the name, press F1 or hold the touchpad to open the entry. Aim at exposed ore to check its grade.",
       picture: {
         src: "/tool-scanner.webp",
         alt: "The hand detector’s wide screen reads LIFE SCAN above a green sweep.",
@@ -200,10 +229,10 @@ export default {
     },
     {
       // Runtime/SessionDisplay.cs, SettingsMenu.cs, Expedition.cs (OpenBook, UnderSight),
-      // Instruments.cs (Introduce), Almanac.cs (Item, Scan, Follow, Input), Hands.cs.
+      // Instruments.cs (Introduce), AlmanacBrowse.cs (Catalogue), Almanac.cs (Item, Scan, Follow, Input, Rank), Hands.cs.
       heading: "Open the Almanac",
       keywords: ["main menu", "pause", "More about this", "building crate", "item cards"],
-      body: "Choose Almanac on the title screen or in the pause menu. In your pack, point at a building crate. When “More about this” appears, press F1 or hold the touchpad to open Building stock. Press F1 again to return to your pack.",
+      body: "Choose Almanac on the title screen or in the pause menu. Browse by subject, or type a name. Matching titles come first, then other names for the same thing, then mentions in the text. In your pack, point at a building crate. When “More about this” appears, press F1 or hold the touchpad to open Building stock. Press F1 again to return to your pack.",
       picture: {
         src: "/0374-crate.webp",
         alt: "A building crate in slot 5 has a gold “F1 More about this” prompt below its weight.",
@@ -232,7 +261,7 @@ export default {
       // Runtime/CrewPlants.cs and CrewTread.cs (Snapshot), CrewDoor.cs (CrewWelcome.Walk).
       heading: "Join friends or sign in to the mega server",
       keywords: ["log out", "logout", "switch account", "sign out"],
-      body: "Hosting and joining friends need no sign-in. Friends can rejoin after you reload a flight saved during a tripod pour. Join a flight already in progress and you’ll see trees the crew felled and ground they trampled before you arrived. The crew remembers animal deaths even when the host is on another world. For Join mega server, sign in through your browser the first time. On Windows and Mac, a valid sign-in survives restarts and game updates. To switch accounts, choose Join mega server, then Sign out under Signed in. On Mac, if the game can’t clear your saved sign-in, check Keychain before switching accounts. Choose Sign in to open the browser again.",
+      body: "Hosting and joining friends need no sign-in. Friends can rejoin after you reload a flight saved during a tripod pour. Join a flight already in progress and you’ll see trees the crew felled and ground they trampled before you arrived. The crew remembers animal deaths even when the host is on another world. Join mega server can use your launcher sign-in. If asked, sign in through your browser. On Windows and Mac, a valid sign-in survives restarts and game updates. To switch accounts, choose Join mega server, then Sign out under Signed in. On Mac, if the game can’t clear your saved sign-in, check Keychain before switching accounts. Choose Sign in to open the browser again.",
       picture: {
         src: "/join-mega-server.webp",
         alt: "Join mega server sits below Back and Start hosting in Multiplayer.",

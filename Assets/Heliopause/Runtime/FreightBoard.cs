@@ -72,7 +72,7 @@ namespace Heliopause
 
     public sealed partial class StarMap
     {
-        readonly Rect freight=new(598,33,142,43);
+        readonly Rect freight=new(986,19,106,42);
         int? repairPrice;
         bool stocking, trading;
         readonly Rect trade=new(394,573,210,43), repairButton=new(392,400,212,43);
@@ -98,7 +98,7 @@ namespace Heliopause
         {
             ClearConfirmation();
             FreightOpen=false;
-            if(system && (FocusedWorld>=0 || plot.Family>=0)) plot.Reset();
+            if(system) ReturnToSystem();
             plot.Calculate();
             game.Hands.Put(FreightButton.center);
             game.SwitchSound(false);
@@ -180,7 +180,7 @@ namespace Heliopause
                 Text(row,value,size,ink,TextAnchor.MiddleRight);
             }
             void Weight(int y,string name,float kg)=>Pair(58,y,name,$"{kg:N1} kg",muted);
-            Pair(58,118,"Ship mass",$"{mass.Kilograms:N1} kg",aqua,21);
+            Pair(58,118,$"Ship mass    /    Payload {mass.PayloadKg:N1} kg",$"{mass.Kilograms:N1} kg",aqua,21);
             Fill(new Rect(58,162,544,1),rule);
             Weight(169,"Dry ship",mass.DryKg);
             Weight(200,"Water",mass.WaterKg);
@@ -256,22 +256,6 @@ namespace Heliopause
                 Text(restock,held,17,gold,TextAnchor.MiddleRight);
             }
             else Button(restock,stocking?$"Confirm purchase   {price} cr":"Review purchase",true,true,17);
-        }
-
-        void DrawFreightSummary(Expedition game,in ShipMass mass)
-        {
-            void Line(int y,string name,string value)
-            {
-                var r=new Rect(job.x,job.y+y,job.width,26);
-                Text(r,name,15,muted);
-                Text(r,value,16,paper,TextAnchor.MiddleRight);
-            }
-            Line(0,"Balance",$"{game.Manifest.Credits:N0} cr");
-            Line(30,"Ship mass",$"{mass.Kilograms:N1} kg");
-            Line(59,"Payload",$"{mass.PayloadKg:N1} kg");
-            Text(new Rect(job.x,job.y+96,job.width,28),DepotStatus(game),15,aqua);
-            Text(new Rect(job.x,job.y+124,job.width,28),suit?"Buy building crates at the helm":
-                $"Dry landing within {CourierManifest.Reach} m of SITE",15,muted);
         }
     }
 }

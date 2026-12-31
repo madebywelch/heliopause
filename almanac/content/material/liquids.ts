@@ -101,7 +101,7 @@ export default {
     {
       // Runtime/HomeBoard.cs (OilPrompt, ShowOil), CanSound.cs (Draw), HomeShape.cs (OilLimit), CrewWells.cs (TopUp).
       heading: "Store oil at home",
-      body: "Build a 50 L oil tank with the Builder under Yard 6. Hold a canister at the tank. Press E to pour oil in or F to draw it out. A quiet gulp tells you oil reached the canister. Both pilots can use their canisters to top up the same tripod drill. Oil also goes into foam refills and Dray orders.",
+      body: "With the Builder, hold Q and choose Oil tank on the Yard page. Place the 50 L tank on a clear floor. Hold a canister at the tank. Press E to pour oil in or F to draw it out. A quiet gulp tells you oil reached the canister. Both pilots can use their canisters to top up the same tripod drill. Oil also goes into foam refills and Dray orders.",
       picture: {
         src: "/oil-tank.webp",
         alt: "A pilot tips a white canister over the red inlet of a floor tank.",

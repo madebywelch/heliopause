@@ -146,7 +146,7 @@ namespace Heliopause
                 if(first is null) // The reload destroys it, so compare the reference.
                 {
                     first=game;
-                    Require(Journey.Available && Journey.SavedShip==ship && Journey.Summary.StartsWith(ship.Name) &&
+                    Require(Journey.Available && Journey.SavedShip==ship && Journey.Summary.StartsWith($"Creative · {ship.Name} ·") &&
                         game.Hull!=ship,$"{game.Hull} is ready and the menu offers the old {ship} flight");
                     game.OpenTitle();
                     game.ContinueJourney();

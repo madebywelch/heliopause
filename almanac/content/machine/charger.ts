@@ -11,7 +11,7 @@ export default {
   hero: photos.charger,
   summary: "The charger is the parking bay and power supply that comes with a builder robot.",
   action:
-    "Choose Robot under Yard 2 and click level ground with a clear lane from the bay to the job.",
+    "With the Builder in hand, hold Q and choose Robot on the Yard page. Click level ground with a clear lane from the bay to the job.",
   facts: [
     fitting("Charger", "Robot and bay"),
     fitting("Charger", "Second robot and dock"),
@@ -31,7 +31,7 @@ export default {
     },
     {
       heading: "Before you fly away",
-      body: "Finish grading, leave stock beside the job and charge the home batteries. Paving can continue while you are away, but the ship takes its power and supplies with it.",
+      body: "Finish grading, leave building materials beside the job and charge the home batteries. Paving can continue while you are away, but the ship takes its power and supplies with it.",
       picture: photos.battery,
     },
   ],

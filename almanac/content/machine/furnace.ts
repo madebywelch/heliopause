@@ -2,7 +2,7 @@
 // Crafting.cs (PromptAt, Begin, Take), MakerDisplay.cs, HomeLedger.cs (Print), Substance.cs (Print.Table: 3 s a bar).
 // Runtime/HomeShape.cs, Maker.cs, MakerFurnace.cs, HomeBoard.cs, HomePower.cs.
 import { photos } from "../../lib/home";
-import { weight } from "../../lib/stock";
+import { blocks } from "../../lib/stock";
 export default {
   name: "Furnace",
   keywords: ["smelter", "smelting", "large printer", "print suits"],
@@ -10,9 +10,10 @@ export default {
   changed: "0379",
   hero: photos.furnace,
   summary: "A furnace melts ore into bars for printing.",
-  action: "Choose Living 7 and stand it on a finished floor clear of the door.",
+  action:
+    "With the Builder in hand, hold Q and choose Furnace on the Living page. Release Q and click a finished floor clear of the door.",
   facts: [
-    weight("Stock", ["Furnace"]),
+    blocks("Furnace"),
     ["Maximum draw", "20", "kW"],
     ["Battery reserve", "25", "%"],
     ["Delivery per furnace", "1", "bar every 2 s"],
@@ -29,7 +30,7 @@ export default {
     },
     {
       heading: "Send bars to a large printer",
-      body: "Choose Large printer under Yard 3 and place it on a finished floor in the same home. It takes 70 kg of blocks, 5 steel, 2 glass and 3 wire. With power on, watch the weight rise beside F. Press F to open its storage.",
+      body: "With the Builder, hold Q and choose Large printer on the Yard page. Place it on a finished floor in the same home. It takes 70 blocks, 5 steel, 2 glass and 3 wire. With power on, watch the weight rise beside F. Press F to open its storage.",
       picture: photos.printer,
     },
     {

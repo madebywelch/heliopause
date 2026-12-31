@@ -18,7 +18,7 @@ export default {
     "oil",
   ],
   since: "0279",
-  changed: "0376",
+  changed: "0388",
   related: ["soil-hose", "home", "furnace", "first-flight", "sealing-foam", "liquids"],
   summary: "The claw digs, scans and magnifies. The Builder sits beside it on your belt.",
   action:
@@ -52,8 +52,9 @@ export default {
       },
     },
     {
+      // Runtime/GroundOre.cs, OrePull.cs, OreAudio.cs.
       heading: "Find and cut iron",
-      body: "Use Look for a closer view or Scan to read the grade of exposed rock. Hold the right mouse button or L2 for either. Switch to Dig and hold the left mouse button or R2 to cut the rock. Let go before switching modes. The tool ring opens more smoothly after digging. Press again to use the new tip.",
+      body: "Use Look for a closer view or Scan to read the grade of exposed rock. Hold the right mouse button or L2 for either. Switch to Dig and hold the left mouse button or R2 on exposed ore. Keep holding as the forked beam jumps to nearby pieces. The hum continues while the beam and loose ore bend around rock edges. Let go before switching modes. The tool ring opens more smoothly after digging. Press again to use the new tip.",
       picture: {
         src: "/claw-hand-dig.webp",
         alt: "Soil flies from a fresh hole into the open claw. The screen reads DIG.",
@@ -69,7 +70,7 @@ export default {
     },
     {
       heading: "From shelter to furnace",
-      body: "Unfold the building crate on flat ground. With the Builder in hand, hold Q or L1 for parts. Choose Furnace on the Living page and place it on the shelter floor with the left mouse button or R2. Building uses nearby stock. For welding, draw the separate foam gun. To collect oil, take a canister.",
+      body: "Unfold the building crate on flat ground. With the Builder in hand, hold Q or L1 for parts. Choose Furnace on the Living page and place it on the shelter floor with the left mouse button or R2. In a journey, the furnace uses 110 blocks from nearby supplies. In Creative the parts are free. For welding, draw the separate foam gun. To collect oil, take a canister.",
       picture: photos.furnace,
     },
     {

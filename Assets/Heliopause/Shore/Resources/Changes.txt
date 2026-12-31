@@ -1,3 +1,11 @@
+0393
+- The map centres the system. Choose a world to see its details
+- The Almanac shows where to place Vesper wildlife in Creative
+- The flight display warns when an open door lets the air out
+- On Apple silicon Macs, a light circles as New journey loads
+- Hull scans now end when you release left on the D-pad
+- Hosts see "Placed ships" above Continue for flights that have them
+
 0392
 - Locker, ship and furnace slots now match your pack
 - Start a new journey with Ore ready to scan at the helm

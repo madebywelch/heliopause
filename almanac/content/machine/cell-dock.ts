@@ -8,9 +8,10 @@ export default {
   changed: "0179",
   hero: photos.dock,
   summary: "A cell dock lets removable fuel cells share power with a home.",
-  action: "Place Machines 6 on a deck and use E to fit or release a cell.",
+  action:
+    "With the Builder in hand, hold Q and choose Cell dock on the Machines page. Place it on a deck and press E to fit or release a cell.",
   facts: [
-    fitting("Dock", "Total stock"),
+    fitting("Dock", "Materials"),
     ["Steel included", "4", "kg"],
     ["Wire included", "2", "kg"],
     ["Sockets", "2", "cells"],
