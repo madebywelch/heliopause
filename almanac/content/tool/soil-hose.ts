@@ -11,7 +11,7 @@ export default {
   keywords: ["shovel", "terraform", "digging"],
   since: "0081",
   // Shore/BasaltFrag.hlsl and Runtime/GroundKeep.cs (view near cut ground).
-  changed: "0432",
+  changed: "0439",
   related: ["first-flight", "home", "ochre", "ores", "sealing-foam", "vesper-plants"],
   summary: "The soil hose digs, pours and levels the ground of each planet and moon.",
   action:
@@ -42,9 +42,9 @@ export default {
   },
   sections: [
     {
-      // Footing.cs (Sunk checks the dug floor on foot).
+      // SoilMotor.cs (IntoBank stops movement into steep walls).
       heading: "Aim the cut",
-      body: `The side view on the left of the ring shows the angle and depth of the next bite. Aim down for a pit or straight ahead for a tunnel. After flying home, you can walk on the floor of your iron pit again. ${hose ? `Loose soil takes up more room than firm ground, so ${round(hose.holds / hose.swell)} m³ of hole fill the canister. ` : ""}The lamps at the nozzle show how full it is. After that you can still dig, but the soil is lost. Loose fill in a rock pit digs as fast as soil. Sweep the rounded edges of a cut to collect the last loose soil. On foot the controller stays still, even in rock. In a dune, listen for the hiss of dry sand sliding back in.`,
+      body: `The side view on the left of the ring shows the angle and depth of the next bite. Aim down for a pit or straight ahead for a tunnel. If the far wall of your iron pit is too steep to climb, back up and dig a ramp. ${hose ? `Loose soil takes up more room than firm ground, so ${round(hose.holds / hose.swell)} m³ of hole fill the canister. ` : ""}The lamps at the nozzle show how full it is. After that you can still dig, but the soil is lost. Loose fill in a rock pit digs as fast as soil. Sweep the rounded edges of a cut to collect the last loose soil. On foot the controller stays still, even in rock. In a dune, listen for the hiss of dry sand sliding back in.`,
       picture: {
         src: "/dig-pit.webp",
         alt: "The aiming ring marks the bottom of a round pit as the multi-tool pulls rock chips through the air in Dig mode.",

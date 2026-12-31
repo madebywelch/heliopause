@@ -2,11 +2,12 @@ import { builds } from "./builds";
 import { entries } from "./entries";
 
 const buildPictures: Record<string, [string, string]> = {
+  "0439": ["soil-hose", "/dig-pit.webp"],
   "0438": ["first-flight", "/0435-quests.webp"],
   "0437": ["getting-started", "/0437-copper.webp"],
   "0435": ["getting-started", "/home-lived-hearth.webp"],
   "0434": ["first-flight", "/0435-quests.webp"],
-  "0432": ["soil-hose", "/dig-pit.webp"],
+  "0432": ["getting-started", "/home-lived-hearth.webp"],
   "0431": ["ores", "/0431-ore.webp"],
   "0430": ["getting-started", "/hose-iron.webp"],
   "0429": ["first-flight", "/swift.webp"],
@@ -30,7 +31,7 @@ const illustrations: [string, string, string?][] = [
   ["A light to carry", "getting-started", "/0437-copper.webp"],
   ["First steel remembers", "first-flight", "/0435-quests.webp"],
   ["Pickup messages wait", "first-flight", "/0435-quests.webp"],
-  ["You no longer fall through the iron pit", "soil-hose", "/dig-pit.webp"],
+  ["You no longer fall through the far wall of the first iron pit", "soil-hose", "/dig-pit.webp"],
   ["Power the furnace counts", "getting-started", "/home-lived-hearth.webp"],
   ["Ore markers and distances", "ores", "/0431-ore.webp"],
   ["First iron shows", "getting-started", "/hose-iron.webp"],
