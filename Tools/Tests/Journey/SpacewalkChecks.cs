@@ -129,7 +129,7 @@ namespace Heliopause
             typeof(Expedition).GetProperty("EngineOn").SetValue(game,true);
             foreach(var name in new[]{"Cruising","Holding","Leveling"}) Set(game,name,true);
             Set(game,"Warp",30);
-            typeof(Expedition).GetMethod("Guard",Hidden).Invoke(game,new object[]{null});
+            typeof(Expedition).GetMethod("Guard",Hidden).Invoke(game,null);
             Require(game.CrewOutside && !game.Cruising && !game.Holding && !game.Leveling && game.Warp==1,
                 "cruise, hold and fast time end while somebody is outside, also with nobody at the helm");
             game.SetFastOrbit(true);

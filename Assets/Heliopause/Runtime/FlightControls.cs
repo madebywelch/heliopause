@@ -82,11 +82,25 @@ namespace Heliopause
             if(faster) cruiseSpeed=CourseSpeed;
         }
 
+        // Keep momentary refusals on Flight long enough to read after release.
+        string flightRefusal;
+        float refusalUntil;
+        internal string FlightRefusal => Time.time<refusalUntil ? flightRefusal : null;
+
+        void RejectFlight(string reason,bool sound=true)
+        {
+            flightRefusal=reason;
+            refusalUntil=Time.time+3;
+            if(sound) Refused();
+        }
+
+        internal bool TooHeavyToLift => Mass.Lift<Orbit.GravityAt(Altitude);
+
         void Boost(bool wanted,bool pressed)
         {
             if(wanted && PowerPercent<=BoostReserve)
             {
-                if(pressed) CabinNotice($"BOOST NEEDS {BoostReserve:0}% BATTERY",1.5f);
+                if(pressed) RejectFlight($"BOOST NEEDS {BoostReserve:0}% BATTERY",sound:false);
                 wanted=false;
             }
             wanted&=Powered;

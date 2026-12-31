@@ -166,27 +166,17 @@ namespace Heliopause
 
         const string DrivesLocked="DRIVES LOCKED   CREW OUTSIDE";
 
-        // In the air the helm stays free while a friend hangs on the line. It is told once.
-        bool hanging;
-        void Beware()
-        {
-            bool now=!InOrbit && Hovering && Seat==Station.Helm && Crew?.Overside==true && Squall.DensityAt(Altitude)<Spacewalk.Carries;
-            if(now && !hanging) CabinNotice("Somebody hangs on the line. A hard burn breaks it.",6);
-            hanging=now;
-        }
+        // A line in thin air warns the pilot but leaves thrust available.
+        bool LineUnderLoad => !InOrbit && Hovering && Seat==Station.Helm &&
+            Crew?.Overside==true && Squall.DensityAt(Altitude)<Spacewalk.Carries;
 
-        // Drives and time come to rest before anyone is over the sill, also while
-        // the captain reads the map or has left the chair with cruise on. Every
-        // key that would move the ship then says why it does not.
-        void Guard(Hands k)
+        internal string CrewFlightCue => CrewOutside ? DrivesLocked :
+            LineUnderLoad ? "LINE UNDER LOAD   /   HARD BURN CAN SNAP LINE" : null;
+
+        // The lock also applies while the pilot reads the map or leaves the chair.
+        void Guard()
         {
-            if(!CrewOutside) return;
-            if(Cruising || Warp!=1 || Holding || Leveling || Route.Assisting)
-            {
-                Safe();
-                CabinNotice("Drives safe. Crew outside.");
-            }
-            if(k?.Grabbed==true) CabinNotice(DrivesLocked);
+            if(CrewOutside && (Cruising || Warp!=1 || Holding || Leveling || Route.Assisting)) Safe();
         }
 
         // Nobody but the pilot themselves is out there, so it is theirs to decide.

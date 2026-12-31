@@ -72,8 +72,17 @@ float DuneNoise(DunePoint p, int scale, uint salt)
     t = t*t*(3-2*t);
     int2 c = p.cell*scale+(int2)f;
     uint h = (uint)_DuneSeed+salt*2798796415u;
+#if defined(HORIZON_COMPACT_DUNES)
+    // Only rows wrap. The next column always adds the same unsigned stride,
+    // even across zero. HashCell applies DuneHash to four corners at once.
+    uint2 left = h+uint2(DuneCell(c,scale),DuneCell(c+int2(0,1),scale));
+    float4 corners = HashCell(uint4(left,left+1597334677u));
+    float2 rows = lerp(corners.xy,corners.zw,t.x);
+    return lerp(rows.x,rows.y,t.y);
+#else
     return lerp(lerp(DuneHash(h+DuneCell(c,scale)),DuneHash(h+DuneCell(c+int2(1,0),scale)),t.x),
         lerp(DuneHash(h+DuneCell(c+int2(0,1),scale)),DuneHash(h+DuneCell(c+int2(1,1),scale)),t.x),t.y);
+#endif
 }
 
 float SandLevel(int kind, int k, float2 p)
@@ -122,6 +131,15 @@ float DuneFin(DunePoint p, int scale, uint salt, float stray, out uint id)
     return length(float2(c*a.x+s*a.y,1.6*(c*a.y-s*a.x)));
 }
 
+int2 DuneNeighbour(int k)
+{
+#if defined(HORIZON_COMPACT_DUNES)
+    return int2((uint)k%3u,(uint)k/3u)-1;
+#else
+    return int2(k%3-1,k/3-1);
+#endif
+}
+
 float BlownSand(DunePoint p, float supply, float footprint)
 {
     float2 at = p.uv+.17*(float2(DuneNoise(p,4,11),DuneNoise(p,4,13))-.5)
@@ -130,9 +148,15 @@ float BlownSand(DunePoint p, float supply, float footprint)
     float3 near[9];
     float nearest = 9;
     int k;
-    [unroll] for (k=0; k<9; ++k)
+#if defined(HORIZON_COMPACT_DUNES)
+    // Horizon inlines this search for both relief samples and distant discs.
+    [loop]
+#else
+    [unroll]
+#endif
+    for (k=0; k<9; ++k)
     {
-        int2 d = c+int2(k%3-1,k/3-1);
+        int2 d = c+DuneNeighbour(k);
         uint id = (uint)_DuneSeed+DuneCell(p.cell+d,1);
         near[k].xy = d+.25+.5*float2(DuneHash(id),DuneHash(id+1));
         near[k].z = length(at-near[k].xy);
@@ -146,7 +170,7 @@ float BlownSand(DunePoint p, float supply, float footprint)
     {
         float share = 1-(near[k].z-nearest)/.075;
         if (share<=0) continue;
-        int2 lot = p.cell+c+int2(k%3-1,k/3-1);
+        int2 lot = p.cell+c+DuneNeighbour(k);
         uint id = (uint)_DuneSeed+DuneCell(lot,1);
         share = min(1,1.35*share*share*(3-2*share));
         float s,t;

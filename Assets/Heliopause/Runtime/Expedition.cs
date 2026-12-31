@@ -1440,12 +1440,11 @@ namespace Heliopause
             }
             if((action=="Gear" || action=="Engine" && !EngineOn) && Model && Model.Works is HeronModel { Parked:false })
             {
-                Deny("Stow the lifting frame with its remote");
+                RejectFlight("STOW LIFTING FRAME");
                 return;
             }
             if(CrewOutside && action is ("Engine" or "Hover" or "Warp" or "Level" or "Jump" or "Cruise"))
             {
-                CabinNotice(DrivesLocked);
                 Refused();
                 return;
             }
@@ -1482,10 +1481,10 @@ namespace Heliopause
             }
             if(action=="Gear")
             {
-                if(DrillLocked) { Deny("WELL   /   RECOVER THE DRILL FIRST"); return; }
+                if(DrillLocked) { RejectFlight("RECOVER DRILL"); return; }
                 if(GearBlocked)
                 {
-                    Deny("NO LEG LEFT TO MOVE");
+                    RejectFlight("NO LEG LEFT TO MOVE");
                     return;
                 }
                 GearDown=!GearDown;
@@ -1496,7 +1495,7 @@ namespace Heliopause
             {
                 if(Warp==1)
                 {
-                    if(!InOrbit || !Path.OrbitSafe) { Deny("TIME   STABLE ORBIT REQUIRED"); return; }
+                    if(!InOrbit || !Path.OrbitSafe) { RejectFlight("TIME   /   STABLE ORBIT REQUIRED"); return; }
                     Holding=Cruising=false;
                 }
                 SetFastOrbit(Warp==1);
@@ -1516,7 +1515,7 @@ namespace Heliopause
             if (!EngineOn) { Refused(); return; }
             if(action=="Cruise")
             {
-                if(!InOrbit && (!Hovering || Local.Sprung || Waterborne)) { Deny("LIFT OFF FIRST"); return; }
+                if(!InOrbit && (!Hovering || Local.Sprung || Waterborne)) { RejectFlight("LIFT OFF FIRST"); return; }
                 Cruising=!Cruising;
                 Holding=urged=false;
                 cruiseSpeed=CourseSpeed;
@@ -1549,13 +1548,13 @@ namespace Heliopause
                 return;
             }
             if(action!="Jump") return;
-            if(!InOrbit) { Deny(OceanWorld.HasAir(OceanWorld.World)?"CLIMB ABOVE ATMOSPHERE":"CLIMB CLEAR OF THE GROUND"); return; }
-            if(PowerPercent<Transfer.WarpReserve) { Refused(); return; }
+            if(!InOrbit) { RejectFlight(OceanWorld.HasAir(OceanWorld.World)?"CLIMB ABOVE ATMOSPHERE":"CLIMB CLEAR OF THE GROUND"); return; }
+            if(PowerPercent<Transfer.WarpReserve) { RejectFlight("LOW WARP RESERVE"); return; }
             if(!systems.IsOn("Instruments")) { Deny("ENABLE INSTRUMENTS"); return; }
             Route.Observe(Path,Attitude,Warp);
             if(Route.WaitRequired && !Route.CanWait)
             {
-                Refused();
+                RejectFlight(Route.Eclipsed?"DESTINATION IN ECLIPSE":"ROUTE BLOCKED");
                 return;
             }
             Holding=Leveling=Cruising=false;
@@ -1568,7 +1567,7 @@ namespace Heliopause
                     sounds.Warp(true);
                 }
             }
-            else if(!Route.RequestAssist(this)) Deny("ROUTE BLOCKED");
+            else if(!Route.RequestAssist(this)) RejectFlight("ROUTE BLOCKED");
         }
 
         void EndTransfer()
@@ -1615,15 +1614,10 @@ namespace Heliopause
             if(Local.Active || Local.Settling || Crew.RampBlocked && !Insists(pressed)) return;
             if(DrillLocked)
             {
-                if(pressed) CabinNotice("WELL   /   RECOVER THE DRILL FIRST");
+                if(pressed) RejectFlight("RECOVER DRILL",sound:false);
                 return;
             }
-            if(Mass.Lift<Orbit.GravityAt(Altitude))
-            {
-                var mass=Mass;
-                CabinNotice(mass.Strain>0?$"TOO HEAVY TO LIFT   /   {mass.LoadKg/1000:0.0} T ABOARD   /   TAKES {mass.RatedKg/1000:0} T":"TOO HEAVY TO LIFT",2.5f);
-                return;
-            }
+            if(TooHeavyToLift) return;
             CastOff();
             ThrustCut=false;
             Local.Lift(toHold);
@@ -1641,9 +1635,8 @@ namespace Heliopause
             float lift=pilot?k.Climb:0;
             if((lift>0 || Local.Embedded && pilot && k.Go>0) && !InOrbit && !Hovering && DriveReady) Lift(k.Down(Act.Rise));
             if(pilot && k.Down(Act.Rise)) ThrustCut=false;
-            Guard(pilot?k:null);
+            Guard();
             Mind();
-            Beware();
             bool water=Waterborne;
             bool control=pilot && DriveReady && !Route.Active && !CrewOutside && (InOrbit || Hovering || water);
             var before=Rotation;

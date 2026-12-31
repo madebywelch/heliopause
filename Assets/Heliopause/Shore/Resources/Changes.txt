@@ -1,3 +1,7 @@
+0398
+- The Flight panel now shows why the ship refuses thrust
+- Shorter pauses on Mac when the sky loads for the first time
+
 0397
 - Click a globe to check sunrise and set course to any spot
 

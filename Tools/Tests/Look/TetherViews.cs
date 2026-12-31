@@ -700,7 +700,7 @@ namespace Heliopause
             {
                 Set(game,"notice","");
                 Press(held); yield return Frames(12);
-                Expect(game.Message.StartsWith("DRIVES LOCKED") && game.EngineOn && !game.Cruising && !game.Holding && !game.Boosting && game.Warp==1 &&
+                Expect(game.CrewFlightCue=="DRIVES LOCKED   CREW OUTSIDE" && !game.Message.StartsWith("DRIVES LOCKED") && game.EngineOn && !game.Cruising && !game.Holding && !game.Boosting && game.Warp==1 &&
                     !game.Route.Active && !game.Route.Assisting && game.FlightInput==Vector3.zero,$"{held} at the helm moves nothing and says why, {game.Message}");
                 Press(); yield return Frames(2);
             }

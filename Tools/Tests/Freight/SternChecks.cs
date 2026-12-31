@@ -137,7 +137,7 @@ namespace Heliopause
             Capture("open-launch");
             yield return Tap(Key.V);
             yield return Tap(Key.J);
-            Require(!game.Route.Active && !game.Route.Assisting && game.Message=="CLIMB ABOVE ATMOSPHERE",
+            Require(!game.Route.Active && !game.Route.Assisting && game.FlightRefusal=="CLIMB ABOVE ATMOSPHERE",
                 "in the air it is the air that keeps a warp back, not the open "+door);
             Require(game.SealDoors() && game.DoorsLocked,"helm accepts a lock and seal command");
             yield return new WaitForSeconds(.35f);

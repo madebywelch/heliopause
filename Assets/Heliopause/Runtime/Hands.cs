@@ -376,12 +376,6 @@ namespace Heliopause
 
         // A drifting suit is flown with the same stick.
         bool Flying => (Context & (Ctx.Helm|Ctx.Space))!=0;
-        // Everything that would move the ship, in the frame it is touched.
-        static readonly Key[] flightKeys={Key.W,Key.A,Key.S,Key.D,Key.Q,Key.E,Key.X,Key.Space,Key.C,Key.LeftCtrl,Key.LeftShift,
-            Key.UpArrow,Key.DownArrow,Key.LeftArrow,Key.RightArrow};
-        static readonly Act[] flightActs={Act.RollLeft,Act.RollRight,Act.Rise,Act.Sink,Act.Boost,Act.Brake};
-        internal bool Grabbed => Board is Keyboard k && Array.Exists(flightKeys,key=>k[key].wasPressedThisFrame) ||
-            (Context & Ctx.Helm)!=0 && (left.magnitude>.35f && leftWas.magnitude<=.35f || Array.Exists(flightActs,act=>fired[(int)act]));
         static float Either(float keys,float stick) => keys!=0 ? keys : stick;
         // Little by accident must not end a cruise or a warp approach.
         static float Firm(float v,bool firm) => firm && Mathf.Abs(v)<.35f ? 0 : v;

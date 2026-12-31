@@ -109,12 +109,12 @@ namespace Heliopause
                     KeyState(keys);
                     yield return null;
                     for(float t=0;t<.25f;t+=Time.deltaTime) yield return null;
-                    string told=game.Message;
+                    string told=game.CrewFlightCue;
                     bool still=!game.Boosting && !game.Cruising && !game.Holding && !game.Leveling && game.Warp==1 &&
                         !game.Route.Active && !game.Route.Assisting && game.FlightInput==Vector3.zero;
                     KeyState();
                     yield return null;
-                    Verify(still && told=="DRIVES LOCKED   CREW OUTSIDE",$"{string.Join("+",keys)} moves nothing with a passenger outside and says so, {told}");
+                    Verify(still && told=="DRIVES LOCKED   CREW OUTSIDE" && !game.Message.StartsWith("DRIVES LOCKED"),$"{string.Join("+",keys)} moves nothing with a passenger outside and says so, {told}");
                 }
                 Verify(game.CrewOutside && Quaternion.Angle(course,game.Rotation)<1 && (game.Path.LocalVelocity-pace).magnitude<20 &&
                     !game.SealDoors() && game.SideHatchOpen,"the ship only coasts and the hatch stays open for a passenger outside");
@@ -253,7 +253,7 @@ namespace Heliopause
                 Take(Expedition.Station.Helm);
                 yield return null;
                 yield return Tap(Key.W);
-                Verify(game.Message.StartsWith("DRIVES LOCKED") && game.FlightInput==Vector3.zero,"the helm is still locked, "+game.Message);
+                Verify(game.CrewFlightCue=="DRIVES LOCKED   CREW OUTSIDE" && !game.Message.StartsWith("DRIVES LOCKED") && game.FlightInput==Vector3.zero,"the helm is still locked, "+game.Message);
             }
             yield return Sync("captain-in");
             if(Helper)

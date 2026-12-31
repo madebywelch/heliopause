@@ -27,6 +27,9 @@ Shader "Heliopause/Horizon"
             }
 
             #include "TerrainNoise.hlsl"
+            #if defined(SHADER_API_METAL)
+                #define HORIZON_COMPACT_DUNES
+            #endif
             #include "Geology.hlsl"
             #include "CloudBanks.hlsl"
             #include "SnowField.hlsl"

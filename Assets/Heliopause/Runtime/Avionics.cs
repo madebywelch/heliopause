@@ -1324,12 +1324,14 @@ namespace Heliopause
                 cue=burning?"HULL OVERHEAT   /   FLY AWAY FROM STAR":"SOLAR HEAT   /   TURN AWAY FROM STAR";
                 color=burning?Red:Gold;
             }
+            else if(game.CrewFlightCue is string crewCue) { cue=crewCue; color=Gold; }
             else if(gearRisk)
             {
                 cue=game.Local.Clearance<1.8f ? "GEAR LOAD   /   REDUCE SPEED" :
                     $"GEAR LOAD {game.damage.GearLoad*100:0}%";
                 color=gearColor;
             }
+            else if(game.FlightRefusal is string refusal) { cue=refusal; color=Gold; }
             else if(game.HoldCaution is string holdAlert)
             {
                 cue=holdAlert;
@@ -1350,6 +1352,11 @@ namespace Heliopause
             }
             else if(!engine) { cue=(Prone?"ON HER BELLY    /    ":"")+"ENGINE OFF"; color=Gold; }
             else if(game.Starting) cue="ENGINE STARTING";
+            else if(engine && !space && !flying && !game.Local.Settling && game.TooHeavyToLift)
+            {
+                cue="TOO HEAVY TO LIFT";
+                color=Gold;
+            }
             else if(game.Local.Embedded) { cue=game.Local.Opening?"BREAKING FREE":"BURIED"; color=Gold; }
             else if(game.Route.Assisting)
             {
