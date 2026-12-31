@@ -1198,6 +1198,14 @@ namespace Heliopause
             foreach(var (name,lie,height) in new[]{ ("on sheared legs",Quaternion.identity,0f),("on its side",Quaternion.Euler(4,0,95),9f),("on its roof",Quaternion.Euler(3,10,178),9f),
                 ("nose first",Quaternion.Euler(34,0,0),60f) })
             {
+                // Climbing back aboard leaves the side door open for the next crash.
+                if(game.HatchRequested || game.HatchAperture>0)
+                {
+                    Aisle();
+                    yield return Wait(1);
+                    game.CrewHatch(false);
+                    yield return Until(()=>game.HatchAperture==0,6,"side door shut before landing "+name);
+                }
                 if(height>0)
                 {
                     game.damage.Service();
@@ -1210,10 +1218,14 @@ namespace Heliopause
                     if(fast) Require(game.Local.Embedded && game.damage.Integrity<60 && !game.Lost,$"dug in {game.Local.BurialDepth:F1} m, with {game.damage.Integrity:F0} percent of its frame");
                 }
                 Aisle();
+                // Overturned, EnterAisle starts behind the closed cabin bulkhead.
+                // Start on the lock ceiling for the same approach to the side door.
+                if(game.steps.Overturned) game.transform.position=new(0,2.75f,6.4f);
                 yield return Wait(3);
                 Require(!game.Outside && game.Feet.Grounded,$"aboard {name}, {Vector3.Angle(game.Rotation*Vector3.up,Vector3.up):F0} degrees over");
                 View("wreck-"+name.Replace(' ','-'),Quaternion.Inverse(game.Rotation)*new Vector3(-14,6,17),Vector3.zero);
-                // Down the steps where they are steps, to the door in the lock.
+                // Approach the leaf within hand reach, as in Stair.
+                yield return Walk(-1.4f,6.5f);
                 yield return Aim(new(-2.48f,1.2f,6.5f));
                 string way=game.Prompt;
                 if(way.Contains("Climb out") || way.Contains("Squeeze out") || way.Contains("E   Dig"))

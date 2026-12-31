@@ -97,17 +97,26 @@ namespace Heliopause
             return plant;
         }
 
-        // One shared set of hanging fans for the last few pixels of a tidewillow.
+        // One shared set of hanging fans on a stem for the last few pixels of a tidewillow.
         // Blade stores the midrib so Thin closes each fan as its coverage dies away.
         internal static Mesh DistantWillow(FloraLineage line)
         {
             var tree = new FloraGeometry(line,2) { name = "Distant willow" };
+            // Stouter than a real trunk, which is thinner than a pixel out here.
+            var stem = new Shoot(down*.5f,up*7.7f,zero);
+            tree.Stem(stem,.38f,.26f,3,2);
             for (int i = 0; i < 8; i++)
             {
                 float a = i*Turn, t = i/7f;
                 // Open the shoulders beneath the tips of the hanging fans.
                 var start = up*(6.2f+1.2f*t)+Ray(a)*(.75f-.47f*t);
                 var fan = new Shoot(start,Ray(a)*(1.7f-.65f*t)-up*(3.65f-.97f*t),Ray(a)*.65f+up*.43f);
+                // A shedding crown keeps this fan longest.
+                if (i == 0)
+                {
+                    var fork = stem.At(.74f);
+                    tree.Stem(new Shoot(fork,start-fork,zero),.24f,.2f,3,1);
+                }
                 int first = tree.crown.Count;
                 tree.Blade(fan,Ray(a+PI*.5f),1.1f,-.1f,.25f,tree.light,tree.shade,.12f,2,false);
                 // Pair adjacent fans so either narrowing order keeps equal total width.

@@ -12,26 +12,40 @@ namespace Heliopause
         [LookView("vesper-bay")]
         static IEnumerator VesperBay(Vector3 spot,Vector3 light)
         {
+            if(Only!="vesper-bay") Call(game,"MoveSite",LandingSite.First);
+            var site=LandingSite.Current;
+            Debug.Log($"LOOK Vesper bay revision {ReliefMap.Revision}, {game.Hull} at {site.East},{site.North}");
+            if(ReliefMap.Revision!=3 || game.Hull!=ShipType.Swift || !site.Valid || site.World!=0 ||
+                site.East!=-49972 || site.North!=37708)
+                throw new InvalidOperationException("Expected Swift in the western bay on terrain 3");
+            game.weather.DebugPanel.Set(game,WeatherPreset.Live);
+            game.weather.DebugPanel.Set(game,WeatherPreset.Clear);
+            Call(game,"RequestHatch",true);
+            yield return Frames(120);
             Helmet(false);
             game.enabled=false;
-            typeof(Expedition).GetMethod("MoveSite",Instance).Invoke(game,new object[]{LandingSite.First});
-            var site=LandingSite.Current;
-            if(!site.Valid || site.East!=-49972 || site.North!=37708)
-                throw new InvalidOperationException("Missing western bay landing");
-            game.weather.DebugPanel.Set(game,WeatherPreset.Clear);
-            var plants=game.weather.GetComponent<FloraField>();
-            for(int i=0;i<120;i++)
+            game.weather.GetComponent<FloraField>().Refresh(true);
+
+            // hp-cz9fu bearings are clockwise from north. The threshold is in
+            // hull space, the walk follows the contact mesh, the pass uses sea level.
+            var inverse=Quaternion.Inverse(game.Rotation);
+            Vector3 Walk(float x,float z)
             {
-                game.weather.Simulate(game,1f/60);
-                plants.Refresh(false);
-                yield return Frames(1);
+                double east=site.East+x,north=site.North+z;
+                if(!OceanWorld.TryLand(east,north,out float deck,out _))
+                    throw new InvalidOperationException($"Missing ground at {east},{north}");
+                return Place(east,north,deck+LandingGear.Feet[0].y+1.65f);
             }
-            plants.Refresh(true);
-            Vector3 Point(float x,float y,float z) => Place(site.East+x,site.North+z,y);
-            var up=Quaternion.Inverse(game.Rotation)*Vector3.up;
-            yield return Still("bay-ledge",Point(42,OceanWorld.Height(site.East+42,site.North+32)+1.76f,32),
-                Point(94,17,110),up,47);
-            yield return Still("bay-pass",Point(476,83,-174),Point(155,13,32),up,43);
+            IEnumerator View(string name,Vector3 eye,float bearing,float down,float fov)
+            {
+                var forward=inverse*(Quaternion.Euler(down,bearing,0)*Vector3.forward);
+                return Still("bay-"+name,eye,eye+forward,inverse*Vector3.up,fov);
+            }
+            yield return View("door",new Vector3(1.83f,1.65f,-3.32f),55,8,62);
+            yield return View("iron",Walk(12,14),25,7,57);
+            yield return View("building",Walk(24,-10),330,9,65);
+            yield return View("pond",Walk(62,40),25,6,58);
+            yield return View("pass",Place(site.East+495,site.North-215,60),300,13,48);
             game.enabled=true;
         }
 

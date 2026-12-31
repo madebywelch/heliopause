@@ -146,8 +146,12 @@ namespace Heliopause
                 if(distantCoverage>0 && coverage<1 && plant.ecology.LeafLoss<1)
                 {
                     float grazing=1-Blend(.06f,.32f,math.abs(delta.y)*math.rsqrt(distance));
-                    float weight=distantCoverage*(1-coverage)*grazing*(1-Blend(far,far+62,reach*far))*arrival;
-                    if(weight>0)
+                    // The fans open while the real trunk still stands. Everything else sinks
+                    // the whole tree into its root, as narrow fans alone hang in the sky.
+                    float weight=1-coverage;
+                    float size=distantCoverage*grazing*(1-Blend(far,far+62,reach*far))*arrival
+                        *Blend(0,.25f,1-plant.ecology.LeafLoss);
+                    if(size>.02f)
                     {
                         int slot=ranges.Length-1;
                         Count(slot);
@@ -157,7 +161,7 @@ namespace Heliopause
                         var lean=new Vector2((form>>8)&255,form>>24);
                         lean=(lean-Vector2.one*127.5f)*(.05f/127.5f);
                         shoots.Add(new Shoot {
-                            batch=slot,root=p,turn=turn,scale=plant.scale,brush=lean,
+                            batch=slot,root=p,turn=turn,scale=plant.scale*size,brush=lean,
                             coverage=(form&1)==0?weight:-weight,
                             life=plant.Life(species,harmed?plant.harm.Pack((int)plant.ecology.Mutation,bed.clock):(int)plant.ecology.Mutation)
                         });

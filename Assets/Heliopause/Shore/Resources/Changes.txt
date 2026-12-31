@@ -1,3 +1,7 @@
+0465
+- Lamp and graphite quests point back to Swift for distant ore
+- Distant Tidewillows stand on the ridge instead of floating above it
+
 0464
 - Your first building gets a Home marker that leads you back
 - First iron shows how to land Swift and leave the helm

@@ -123,6 +123,41 @@ namespace Heliopause
             string helm="Sit down at Swift’s helm.",sweepStep=pad?$"{more}   Choose More, then Scan pulse.":$"{pulse}   Scan for ore.";
             string Land(Matter ore) => $"Land next to the {Ore.Of(ore).Name}.";
             string outside=SideHatchOpen?"Walk out through the side door.":$"{use}   Open Swift’s side door.";
+            const int nearOre=60;
+            bool PulseFound(Matter ore,double latitude,double longitude,out bool nearby)
+            {
+                nearby=false;
+                var sweep=avionics.Minerals;
+                if(!avionics.OreMode || !sweep.Active || sweep.Origin.World!=OceanWorld.World) return false;
+                // Returns arrive in order from the pulse origin, not from where we are now.
+                bool found=false;
+                for(int i=0;i<sweep.Count;i++)
+                {
+                    var hit=sweep[i];
+                    if(hit.Name!=Ore.Of(ore).Name) continue;
+                    found=true;
+                    if(Course(this,latitude,longitude,hit.Site.Latitude,hit.Site.Longitude).magnitude>=nearOre) continue;
+                    nearby=true;
+                    break;
+                }
+                return found;
+            }
+            bool AtOre(Matter ore)
+            {
+                if(!Outside || InOrbit) return false;
+                if(Cutter.Mining is { Aimed:true } face && face.Ore==ore ||
+                    Pack.Scanner.Name==Ore.Of(ore).Name && Pack.Scanner.Distance<nearOre) return true;
+                if(!Standing(out int world,out double latitude,out double longitude)) return false;
+                PulseFound(ore,latitude,longitude,out bool nearby);
+                if(nearby) return true;
+                for(int i=0;i<Map.SurfacePinCount(world);i++)
+                {
+                    var pin=Map.Place(world,i);
+                    if(pin.Kind==PlaceKind.Ore && pin.Name==Crafting.Plain(ore) &&
+                        Course(this,latitude,longitude,pin.Latitude,pin.Longitude).magnitude<nearOre) return true;
+                }
+                return false;
+            }
             string FlightKey(string key,Btn button) => pad?Sign(Ctx.Flight,button):KeyMap.Cap(KeyMap.Place.Helm,key);
             string LeaveHelm() => $"{FlightKey("F",Btn.Triangle)}   Leave the helm.";
             QuestStep FirstIronExit()
@@ -154,17 +189,13 @@ namespace Heliopause
             QuestStep FlightStep(Matter ore)
             {
                 QuestStep Flight(string text,bool markHelm=false) => new(text,helm:markHelm,gather:ore);
-                OreSweep.Echo found=null;
-                var sweep=avionics.Minerals;
-                if(avionics.OreMode && sweep.Active && sweep.Origin.World==OceanWorld.World)
-                    for(int i=0;i<sweep.Count;i++)
-                        if(sweep[i].Name==Ore.Of(ore).Name) { found=sweep[i]; break; }
+                bool found=PulseFound(ore,Latitude,SurfaceAngle,out bool nearby);
                 // Landed beside it, the next action is to get out, not to sit down again.
-                if(found!=null && Settled && !Outside && found.Offset(this).magnitude<60)
+                if(nearby && Settled && !Outside)
                     return Flight(Seat==Station.Helm?LeaveHelm():outside);
                 if(Seat!=Station.Helm) return Flight(helm,markHelm:true);
                 if(!avionics.OreMode) return Flight(pad?$"{more}   Choose More, then Scanner mode.":$"{mode}   Switch the scanner to Ore.");
-                if(found!=null) return Flight(Land(ore));
+                if(found) return Flight(Land(ore));
                 string name=Crafting.Plain(ore);
                 return Flight(Map.FollowedName(OceanWorld.World)==name?$"Fly to {name}.":sweepStep);
             }
@@ -298,7 +329,7 @@ namespace Heliopause
                         (placed,new QuestStep(Set(HomeKind.Furnace),HomeKind.Furnace)),
                         (false,!done && away && Count(ironOre)>0?back:LoadIron(false)));
                 case Quest.Graphite:
-                    bool atRock=Outside && (!room || Pack.Scanner.Name==Ore.Of(Matter.Graphite).Name);
+                    bool atRock=AtOre(Matter.Graphite);
                     return new(done,"Find graphite","You need it to make steel.",new[] { new[] { new QuestCost(graphiteOre,"1 graphite",Count(graphiteOre)) } },"",
                         "You have graphite.","",
                         (atRock,done || atRock?"Fly Swift to find graphite.":FlightStep(Matter.Graphite)),
@@ -355,15 +386,18 @@ namespace Heliopause
                         if(need.Kg==0) return Printer(Tool.Lamp);
                         bool InFurnace(Matter rock) => InTray(Stuff.Item(rock))>0 || oven?.State.Recipe==Smelt.Row(rock);
                         bool Missing(Matter rock) => Count(Stuff.Item(rock))==0 && !InFurnace(rock);
-                        QuestStep Gather(Matter rock) => Outside && away?new QuestStep(Mine(rock),gather:rock):FlightStep(rock);
+                        QuestStep Gather(Matter rock) => new(Mine(rock),gather:rock);
 
                         // Finish the mining trip before sending the pilot back for either melt.
                         bool glass=need.Glass>InTray(Tool.Glass);
                         bool wire=need.Wire>InTray(Tool.Wire);
                         if(need.Steel==0)
                         {
-                            if(glass && Missing(Matter.Quartz)) return Gather(Matter.Quartz);
-                            if(wire && Missing(Matter.Copper)) return Gather(Matter.Copper);
+                            bool quartz=glass && Missing(Matter.Quartz);
+                            bool copper=wire && Missing(Matter.Copper);
+                            if(quartz && AtOre(Matter.Quartz)) return Gather(Matter.Quartz);
+                            if(copper && AtOre(Matter.Copper)) return Gather(Matter.Copper);
+                            if(quartz || copper) return FlightStep(quartz?Matter.Quartz:Matter.Copper);
                         }
                         string ready="";
                         void Ready(int lack,Tool bar)

@@ -64,6 +64,7 @@ namespace Heliopause
             }
             return name switch
             {
+                "vesper-bay" => 3,
                 _ when RecordedUplands(name) => 1,
                 "home-blade" or "home-blade-grass" or "home-strip-grade" or "home-edge-grade" or
                 "home-grade-pairs" or "ridge-flight" => 1,
@@ -93,7 +94,7 @@ namespace Heliopause
             // HELIOPAUSE_SAVE_ROOT to continue the quest in the next run.
             if(Only=="home-quest" && string.IsNullOrEmpty(Environment.GetEnvironmentVariable("HELIOPAUSE_SAVE_ROOT")))
                 Environment.SetEnvironmentVariable("HELIOPAUSE_SAVE_ROOT",Path.Combine(Folder,"profile"));
-            if(Only is "home-first-iron" or "home-graphite-helm") Environment.SetEnvironmentVariable("HELIOPAUSE_SITE_SEED",LandingSite.First.ToString());
+            if(Only is "home-first-iron" or "home-graphite-helm" or "vesper-bay") Environment.SetEnvironmentVariable("HELIOPAUSE_SITE_SEED",LandingSite.First.ToString());
             if(Only=="helm-valley") LandingSite.DriveStart();
             else if(Requested.StartsWith("legacy:",StringComparison.Ordinal)) ReliefMap.NewFlight=0;
             else if(Requested.StartsWith("relief:",StringComparison.Ordinal)) ReliefMap.NewFlight=ReliefMap.Current;

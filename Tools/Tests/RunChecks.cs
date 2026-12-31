@@ -1786,16 +1786,23 @@ namespace Heliopause
             Fly(.1f,Key.S);
             Check(!e.Cruising,"S ends cruise");
 
-            foreach(var boost in new[]{false,true})
+            // Measure manual descent without the emergency stop interrupting the dive.
+            bool safeAutopilot=e.Settings.safeAutopilot;
+            try
             {
-                e.StopTurn(Quaternion.identity);
-                // C no longer flares. Stop the dive above the pad before testing the climb.
-                e.Local.ManualEntry(latitude,longitude,pad+100,Vector3.zero);
-                if(boost) Press(Key.C,Key.LeftShift); else Press(Key.C);
-                for(int i=0;i<600 && e.Local.Clearance>30;i++) flight(e.Hands,1f/60);
-                Check(e.Local.Clearance is >0 and <=30 && e.VerticalSpeed < -12 && e.damage.Integrity==100,
-                    $"C {(boost?"with boost ":"")}descends without flaring at {-e.VerticalSpeed:F1} m/s, clearance {e.Local.Clearance:F1} m, integrity {e.damage.Integrity}");
+                e.Settings.safeAutopilot=false;
+                foreach(var boost in new[]{false,true})
+                {
+                    e.StopTurn(Quaternion.identity);
+                    // C no longer flares. Stop the dive above the pad before testing the climb.
+                    e.Local.ManualEntry(latitude,longitude,pad+100,Vector3.zero);
+                    if(boost) Press(Key.C,Key.LeftShift); else Press(Key.C);
+                    for(int i=0;i<600 && e.Local.Clearance>30;i++) flight(e.Hands,1f/60);
+                    Check(e.Local.Clearance is >0 and <=30 && e.VerticalSpeed < -12 && e.damage.Integrity==100,
+                        $"C {(boost?"with boost ":"")}descends without flaring at {-e.VerticalSpeed:F1} m/s, clearance {e.Local.Clearance:F1} m, integrity {e.damage.Integrity}");
+                }
             }
+            finally { e.Settings.safeAutopilot=safeAutopilot; }
             // The legs fold with frames, which the fixed steps below do not
             // give them. Stow them before the air can tear them off.
             Press();
@@ -3508,23 +3515,45 @@ namespace Heliopause
             e.StopTurn(site.Pose);
             e.SetLimiter(1);
             e.Local.ManualEntry(site.Latitude,site.Longitude,site.Deck+.85f,site.Pose*new Vector3(0,-17,21));
-            e.HelmAction("Cruise");
-            Check(e.Cruising,"cruise drives the ship into the ground");
             for(int i=0;i<36;i++) e.weather.Simulate(e,dt);
-            float skid=0;
-            int impactFrame=-1;
-            for(int i=0;i<150 && e.Hovering;i++)
+            // As in CheckEmptyAir, a previous landing may have cut thrust.
+            typeof(Expedition).GetProperty("ThrustCut").GetSetMethod(true).Invoke(e,new object[]{false});
+            Check(e.Powered && !e.InOrbit && !e.Cruising,"powered local flight before the oblique strike");
+            // ManualEntry moves the hull but leaves the previous flight's brake active.
+            // Run the safety scan without advancing the hull through the impact.
+            var protect=(Action<float>)typeof(Expedition).GetMethod("ProtectFlight",
+                System.Reflection.BindingFlags.Instance|System.Reflection.BindingFlags.NonPublic)
+                .CreateDelegate(typeof(Action<float>),e);
+            bool safeAutopilot=e.Settings.safeAutopilot;
+            try
             {
-                var last=e.Local.Position;
-                flight(null,dt);
-                e.weather.Simulate(e,dt);
-                if(impactFrame<0 && e.Local.ImpactCount>0) impactFrame=i;
-                else if(impactFrame>=0) skid+=Vector3.ProjectOnPlane(e.Local.Position-last,Vector3.up).magnitude;
-                if(impactFrame>=0 && i-impactFrame>=120) break;
+                e.Settings.safeAutopilot=false;
+                protect(dt);
+                e.Settings.safeAutopilot=true;
+                protect(.1f); // Cover the full 80 ms scan interval.
+                e.HelmAction("Cruise");
+                Check(!e.Cruising,"safe autopilot refuses cruise during an imminent oblique strike");
+
+                e.Settings.safeAutopilot=false;
+                protect(dt);
+                e.HelmAction("Cruise");
+                Check(e.Cruising,"cruise drives the ship into the ground");
+                float skid=0;
+                int impactFrame=-1;
+                for(int i=0;i<150 && e.Hovering;i++)
+                {
+                    var last=e.Local.Position;
+                    flight(null,dt);
+                    e.weather.Simulate(e,dt);
+                    if(impactFrame<0 && e.Local.ImpactCount>0) impactFrame=i;
+                    else if(impactFrame>=0) skid+=Vector3.ProjectOnPlane(e.Local.Position-last,Vector3.up).magnitude;
+                    if(impactFrame>=0 && i-impactFrame>=120) break;
+                }
+                Check(impactFrame>=0 && e.EngineOn && !e.Cruising && (e.ThrustCut || !e.Hovering) && !e.Lost && !e.damage.Debris &&
+                    e.damage.LegsIntact<4 && skid is >.25f and <18 && e.PilotSpeed<8,
+                    $"powered oblique strike cuts thrust and skids {skid:F2} m over two seconds, speed {e.PilotSpeed:F1} m/s");
             }
-            Check(impactFrame>=0 && e.EngineOn && !e.Cruising && (e.ThrustCut || !e.Hovering) && !e.Lost && !e.damage.Debris &&
-                e.damage.LegsIntact<4 && skid is >.25f and <18 && e.PilotSpeed<8,
-                $"powered oblique strike cuts thrust and skids {skid:F2} m over two seconds, speed {e.PilotSpeed:F1} m/s");
+            finally { e.Settings.safeAutopilot=safeAutopilot; }
             // A quiet frame on the drive shoulder is not the final rest
             // pose when both aft legs have gone. Keep the helm occupied.
             e.damage.Service();
