@@ -1,3 +1,6 @@
+0453
+- Your visor follows the first eight quests automatically
+
 0452
 - Ore shows its name and distance as soon as it lights up
 

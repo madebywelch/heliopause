@@ -42,6 +42,7 @@ namespace Heliopause
         internal void BeginQuests(JourneyRecord saved)
         {
             questsKept=false;
+            QuestResultUntil=0;
             QuestPin=saved!=null && (uint)saved.PinnedQuest<=(uint)Quest.Oil?(Quest)saved.PinnedQuest:Quest.Iron;
             QuestsHidden=saved?.QuestsHidden==true;
             personalQuests=(saved?.PersonalQuests??0)&QuestBits.Personal;
@@ -66,6 +67,19 @@ namespace Heliopause
                 progress=saved?.Attributes??default;
                 progress.Earn(CompletedQuests);
             }
+            AdvanceQuestPin();
+        }
+
+        // Only the first eight are guided. Later quests are chosen in the list.
+        void AdvanceQuestPin()
+        {
+            if(QuestsHidden || QuestPin>=Quest.Lamp || !QuestDone(QuestPin)) return;
+            for(var next=QuestPin+1;next<=Quest.Lamp;next++)
+                if(!QuestDone(next))
+                {
+                    QuestPin=next;
+                    return;
+                }
         }
 
         internal void QuietPackQuests() => announcedQuests|=personalQuests;
@@ -99,6 +113,10 @@ namespace Heliopause
                 if(Crew is { Active:true }) Crew.KeepLostQuests();
                 else Journey.KeepLostQuests(this);
             }
+            // Give the display one frame to claim the tick. If no card was
+            // painted, the next update can move on without waiting for it.
+            if((added & 1<<(int)QuestPin)==0 && UnityEngine.Time.unscaledTime>=QuestResultUntil)
+                AdvanceQuestPin();
             if(added==0) return;
             announcedQuests|=added;
             for(var quest=Quest.Iron;quest<=Quest.Oil;quest++)

@@ -193,6 +193,7 @@ namespace Heliopause
             yield return frames(15);
             float limit=Time.time+(want-had)*4+60, fed=Time.time;
             int had2=had;
+            bool beforeCut=only=="power-first-pin";
             while(count()<want && Time.time<limit)
             {
                 if(count()>had2) (had2,fed)=(count(),Time.time);
@@ -208,6 +209,7 @@ namespace Heliopause
                     continue;
                 }
                 yield return Aim(at);
+                if(beforeCut) { Snap("01-first-iron"); beforeCut=false; }
                 yield return Push();
                 for(int i=0;i<55 && count()<want;i++) yield return frames(1);
             }
@@ -607,7 +609,7 @@ namespace Heliopause
             game.weather.DebugPanel.Set(game,WeatherPreset.Clear);
             Note($"in the cabin after {Time.realtimeSinceStartup-real:F0} real seconds, at {game.transform.position:F1}, {Holds(game.Pack.Store)}, stock {Ledger.Stock(0)}");
             yield return frames(60);
-            Snap("first-01-cabin");
+            if(only!="power-first-pin") Snap("first-01-cabin");
             var here=LandingSite.Current;
             var near=new List<Lode>();
             Strata.Near(0,here.East,here.North,300,near);
@@ -622,8 +624,13 @@ namespace Heliopause
 
             if(only.EndsWith("-pad")) { yield return ByPad(()=>Ground(ironE,ironN)); yield break; }
             yield return LeaveShip1();
-            Snap("first-02-yard");
+            if(only!="power-first-pin") Snap("first-02-yard");
             yield return Go("the iron",()=>Ground(ironE,ironN),2.6f);
+            if(only=="power-first-pin")
+            {
+                yield return CheckQuestPin();
+                yield break;
+            }
             Snap("first-03-iron");
             yield return Dig(Matter.Iron,25);
             Snap("first-04-dug");

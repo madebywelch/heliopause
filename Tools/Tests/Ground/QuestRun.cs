@@ -13,6 +13,68 @@ namespace Heliopause
         static Vector2? motion;
         static void Complete(Quest q) => Note($"completed {q}");
 
+        // power-first-pin follows the visor with Dig still in hand.
+        static IEnumerator CheckQuestPin()
+        {
+            typeof(Instruments).GetProperty("ShowFps").SetValue(game.GetComponent<Instruments>(),false);
+            Require(game.QuestPin==Quest.Iron && !game.QuestDone(Quest.Iron),"fresh iron pin");
+            yield return Dig(Matter.Iron,1);
+            Require(game.QuestDone(Quest.Iron) && game.QuestPin==Quest.Iron &&
+                game.QuestResultUntil>Time.unscaledTime,"first lump holds the tick");
+            Snap("02-iron-collected");
+            float until=game.QuestResultUntil;
+            while(Time.unscaledTime<until) yield return frames(1);
+            yield return frames(3);
+            Snap("03-room");
+            Require(game.QuestPin==Quest.Room,$"room replaces iron, now {game.QuestPin}");
+            Require(!game.QuestsHidden,"pin remains visible");
+            Require(game.Pack.Mode==GripMode.Dig,$"still digging, mode {game.Pack.Mode}");
+
+            var saved=new JourneyRecord { PersonalQuests=1<<(int)Quest.Iron };
+            game.BeginQuests(saved);
+            Require(game.QuestPin==Quest.Room,"old completed pin advances on load");
+            int workshop=game.Home.Ledger.Workshop;
+            saved.WorkshopQuests=1<<(int)Quest.Room;
+            game.BeginQuests(saved);
+            Require(game.QuestPin==Quest.Furnace,"skip completed room");
+            saved.PinnedQuest=(int)Quest.Power;
+            game.BeginQuests(saved);
+            Require(game.QuestPin==Quest.Power,"keep manual pin");
+            saved.PinnedQuest=(int)Quest.Iron;
+            saved.QuestsHidden=true;
+            game.BeginQuests(saved);
+            Require(game.QuestsHidden && game.QuestPin==Quest.Iron,"hidden pin stays hidden");
+            saved.QuestsHidden=false;
+            saved.PinnedQuest=(int)Quest.Oil;
+            game.BeginQuests(saved);
+            Require(game.QuestPin==Quest.Oil,"keep manual oil pin");
+
+            // Resume at the first lump. Supply later receipts without touching
+            // the pin or opening the list, and wait for each painted tick.
+            game.Home.Ledger.Workshop=workshop;
+            saved.WorkshopQuests=0;
+            saved.PinnedQuest=(int)Quest.Iron;
+            game.BeginQuests(saved);
+            yield return frames(3);
+            var hud=game.GetComponent<Instruments>();
+            var shown=typeof(Instruments).GetField("visorQuest",Deep);
+            for(var q=Quest.Room;q<=Quest.Lamp;q++)
+            {
+                Require(!game.QuestsOpen && !game.QuestsHidden && game.QuestPin==q &&
+                    (Quest)shown.GetValue(hud)==q && !game.QuestDone(q),"visor follows "+q);
+                Note($"visor without F5: {q}");
+                if(q==Quest.Graphite) game.Pack.Store.Add(Stuff.Lump(Matter.Graphite,.5f),Inventory.BeltSize);
+                else if(q==Quest.Lamp) game.Pack.Store.Add(Tool.Lamp,Inventory.BeltSize);
+                else game.HearWorkshop(1<<(int)q,false);
+                yield return frames(3);
+                Require(game.QuestDone(q) && game.QuestResultUntil>Time.unscaledTime,"tick for "+q);
+                if(q==Quest.Lamp) Snap("04-lamp");
+                while(Time.unscaledTime<game.QuestResultUntil) yield return frames(1);
+                yield return frames(3);
+            }
+            Require(game.QuestPin==Quest.Lamp && !game.QuestDone(Quest.Oil),"never pin the optional ninth quest");
+        }
+
         // home-quest, Swift, 987735. Run once per checkpoint. Continue only from
         // a verified leg: TryLeg also preserves failed attempts for inspection.
         static IEnumerator QuestRun()

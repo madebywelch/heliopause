@@ -15,6 +15,10 @@ export default {
   facts: [
     blocks("Furnace"),
     ["Maximum draw", "20", "kW"],
+    // Runtime/Substance.cs (Smelt.Table, Output), Maker.cs (Furnace.Start, Run).
+    ["Steel from iron", "0.08", "kWh per melt"],
+    ["Glass from quartz", "0.06", "kWh per melt"],
+    ["Wire from copper", "0.04", "kWh per melt"],
     ["Battery reserve", "25", "%"],
     ["Delivery per furnace", "1", "bar every 2 s"],
     ["Printer feed", "20", "W"],
@@ -25,7 +29,7 @@ export default {
     {
       // Runtime/HomeWheel.cs (WheelCentre), HomeShape.cs (HomeCost), HomeFire.cs (FireReading), MakerFurnace.cs, MakerDisplay.cs.
       heading: "From ore to bars",
-      body: "Point at Furnace in the Builder to check the cost. If you need ship power, save another 60 blocks for a power post under Machines. Empty your hands and press E or Square at the furnace.\nAt “No power”, ore waits in the tray on the right. With power, it slides down a chute into the open pot. The more power the furnace gets, the brighter the copper coil glows.\nThe screen above the pot shows what’s melting, seconds left, bars ready or what’s missing. When the pot fills, molten metal pours into the mould below. The drawer slides out with the finished bars.",
+      body: "Point at Furnace in the Builder to check the cost. If you need ship power, save another 60 blocks for a power post under Machines. Empty your hands and press E or Square at the furnace.\nEach melt uses one lump of ore. For steel, add one lump of graphite for every four lumps of iron. The furnace uses a quarter of the graphite per melt and keeps the rest. Better ore yields more bars for the same energy.\nAt “No power”, ore waits in the tray on the right. With power, it slides down a chute into the open pot. The more power the furnace gets, the brighter the copper coil glows.\nThe screen above the pot shows what’s melting, seconds left, bars ready or what’s missing. When the pot fills, molten metal pours into the mould below. The drawer slides out with the finished bars.",
       picture: photos.hearth,
     },
     {

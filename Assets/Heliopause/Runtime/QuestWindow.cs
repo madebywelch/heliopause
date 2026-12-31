@@ -7,6 +7,7 @@ namespace Heliopause
     {
         internal bool PointingAtDoor => focus==Use.Hatch;
         internal Quest QuestPin;
+        internal float QuestResultUntil;
         internal bool QuestsHidden;
         internal bool QuestsOpen { get; private set; }
 
@@ -56,7 +57,7 @@ namespace Heliopause
             preview=game.QuestPin;
             firstStep=0;
             questAction=false;
-            resultUntil=0;
+            game.QuestResultUntil=0;
             for(int i=0;i<QuestCount;i++) questNames[i]??=game.QuestText(i).Name;
         }
 
@@ -338,10 +339,15 @@ namespace Heliopause
             }
         }
 
-        float resultUntil;
         int resultFrame=-1;
         Quest resultQuest;
         HomeKind resultPlace;
+
+        string QuestResult(Quest quest,QuestPlan plan)
+        {
+            return quest==Quest.Lamp && !game.QuestDone(Quest.Oil)
+                ? plan.Result+" One more quest in the list." : plan.Result;
+        }
 
         void QuestFinished(Quest quest)
         {
@@ -350,7 +356,7 @@ namespace Heliopause
             // Only the display actually painted this frame can claim a result.
             resultQuest=quest;
             resultFrame=Time.frameCount;
-            resultUntil=0;
+            game.QuestResultUntil=0;
         }
 
         bool QuestVisible(HomeKind machine,out bool done)
@@ -362,11 +368,11 @@ namespace Heliopause
             if(resultFrame==Time.frameCount)
             {
                 resultFrame=-1;
-                resultUntil=Time.unscaledTime+2;
+                game.QuestResultUntil=Time.unscaledTime+2;
                 resultPlace=machine;
                 if(game.sounds) game.sounds.QuestTap();
             }
-            return resultPlace==machine && Time.unscaledTime<resultUntil;
+            return resultPlace==machine && Time.unscaledTime<game.QuestResultUntil;
         }
 
         bool MachineQuest(HomeKind machine,HomeSite site,Rect box)
@@ -387,7 +393,7 @@ namespace Heliopause
             QuestSign(box.x+22,box.center.y,finish);
             if(box.height>60) Text(box.x+44,box.y+3,plan.Name,15,finish?water:Brass,box.width-56);
             WrappedLines(new Rect(box.x+44,box.y+(box.height>60?29:5),box.width-56,0),
-                finish?(plan.Result+" "+PointNotice(quest)).TrimEnd():plan.Current,16,Ivory);
+                finish?(QuestResult(quest,plan)+" "+PointNotice(quest)).TrimEnd():plan.Current,16,Ivory);
             return true;
         }
 
@@ -415,7 +421,7 @@ namespace Heliopause
             var plan=visorPlan;
             float x=36,y=game.Seat==Expedition.Station.Helm && (game.OnSuit || game.RefillingSuit)?137:36;
             const float width=342;
-            string message=done?plan.Result:plan.Current;
+            string message=done?QuestResult(quest,plan):plan.Current;
             float height=WrappedLines(new Rect(0,0,262,0),message,16,Ivory,false);
             bool loading=!done && plan.Ingredient!=Tool.None;
             string detail=done?PointNotice(quest):loading?$"1 lump needed    /    {game.Pack.Store.Holds(plan.Ingredient)} in Pack":plan.Missing;
