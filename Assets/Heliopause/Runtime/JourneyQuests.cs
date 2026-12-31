@@ -4,13 +4,14 @@ using Tool=Heliopause.Inventory.Tool;
 namespace Heliopause
 {
     // Bit positions in the journey and the crew's home history. Append only.
-    internal enum Quest { Iron, Room, Furnace, Graphite, Power, Steel, SeatOrCanister, Lamp }
+    internal enum Quest { Iron, Room, Furnace, Graphite, Power, Steel, SeatOrCanister, Lamp, Oil }
 
     internal static class QuestBits
     {
         internal const int Seat=1<<(int)Quest.SeatOrCanister;
         internal const int Personal=Seat | 1<<(int)Quest.Iron | 1<<(int)Quest.Graphite | 1<<(int)Quest.Lamp;
-        internal const int Workshop=Seat | 1<<(int)Quest.Room | 1<<(int)Quest.Furnace | 1<<(int)Quest.Power | 1<<(int)Quest.Steel;
+        internal const int Oil=1<<(int)Quest.Oil;
+        internal const int Workshop=Seat | Oil | 1<<(int)Quest.Room | 1<<(int)Quest.Furnace | 1<<(int)Quest.Power | 1<<(int)Quest.Steel;
 
         internal static int Acquisition(Tool item)
         {
@@ -41,7 +42,7 @@ namespace Heliopause
         internal void BeginQuests(JourneyRecord saved)
         {
             questsKept=false;
-            QuestPin=saved!=null && (uint)saved.PinnedQuest<=(uint)Quest.Lamp?(Quest)saved.PinnedQuest:Quest.Iron;
+            QuestPin=saved!=null && (uint)saved.PinnedQuest<=(uint)Quest.Oil?(Quest)saved.PinnedQuest:Quest.Iron;
             QuestsHidden=saved?.QuestsHidden==true;
             personalQuests=(saved?.PersonalQuests??0)&QuestBits.Personal;
             Home.Ledger.Workshop|=(saved?.WorkshopQuests??0)&QuestBits.Workshop;
@@ -100,7 +101,7 @@ namespace Heliopause
             }
             if(added==0) return;
             announcedQuests|=added;
-            for(var quest=Quest.Iron;quest<=Quest.Lamp;quest++)
+            for(var quest=Quest.Iron;quest<=Quest.Oil;quest++)
                 if((added & 1<<(int)quest)!=0) QuestCompleted?.Invoke(quest);
         }
     }

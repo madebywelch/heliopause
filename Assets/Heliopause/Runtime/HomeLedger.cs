@@ -1423,7 +1423,7 @@ namespace Heliopause
         }
 
         // Positive grams go into the tank. A second pilot may have changed the space left.
-        static HomeRefusal Oil(HomeSite site,in HomeEdit edit,IHomeWorld world,ItemStore pack)
+        HomeRefusal Oil(HomeSite site,in HomeEdit edit,IHomeWorld world,ItemStore pack)
         {
             if(pack==null || edit.State>=Inventory.BeltSize || !site.Fittings.TryGetValue(edit.Fitting,out var tank) ||
                 tank.Kind!=HomeKind.OilTank) return HomeRefusal.Changed;
@@ -1437,6 +1437,7 @@ namespace Heliopause
             can.Charge-=moved;
             pack.Revision++;
             tank.OilGrams+=moved;
+            if(moved>0) Workshop|=QuestBits.Oil;
             site.Fittings[tank.Id]=tank;
             return HomeRefusal.None;
         }

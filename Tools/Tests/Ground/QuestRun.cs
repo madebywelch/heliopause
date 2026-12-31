@@ -27,6 +27,26 @@ namespace Heliopause
             yield return StartAtTitle();
             yield return PlayFor(3);
             State("awake");
+            if(Environment.GetEnvironmentVariable("HELIOPAUSE_QUEST_LEG")=="oil-reload")
+            {
+                Require(game.QuestDone(Quest.Oil) && game.QuestPin==Quest.Oil,"completed oil and manual pin survive Continue");
+                face=old;
+                yield break;
+            }
+            if(Environment.GetEnvironmentVariable("HELIOPAUSE_QUEST_LEG")=="oil-home")
+            {
+                for(var q=Quest.Iron;q<=Quest.Lamp;q++) Require(game.QuestDone(q),"old save retains "+q);
+                Require(!game.QuestDone(Quest.Oil) && game.QuestPin==Quest.Lamp,"optional quest starts unpinned");
+                yield return ReadPlan(Quest.Oil);
+                yield return BuyAndBuild();
+                Require(game.QuestDone(Quest.Oil),"oil stored at home");
+                yield return Tap(Key.F5);
+                yield return frames(12);
+                Snap("oil-done");
+                yield return Tap(Key.F5);
+                face=old;
+                yield break;
+            }
             if(game.QuestDone(Quest.SeatOrCanister))
             {
                 if(game.QuestDone(Quest.Lamp)) yield return TryLeg("next trip",NextTrip());
@@ -66,6 +86,15 @@ namespace Heliopause
             for(int i=0;i<moves;i++) yield return Tap(Key.DownArrow);
             yield return PlayFor(6);
             Snap("plan-"+quest);
+            if(quest==Quest.Oil)
+            {
+                Require(game.QuestPin==Quest.Lamp,"preview leaves the lamp pinned");
+                resizeBoard(2560,1440);
+                yield return frames(12);
+                Snap("oil-wide");
+                resizeBoard(1280,800);
+                yield return frames(12);
+            }
             if(moves>0)
             {
                 yield return Tap(Key.Enter);
@@ -318,6 +347,7 @@ namespace Heliopause
                 break;
             }
             Note($"remaining {game.Pack.Store.Slots[game.Pack.CanisterSlot].Charge} g, {game.Prompt}");
+            if(Environment.GetEnvironmentVariable("HELIOPAUSE_QUEST_LEG")=="oil-home") yield break;
             yield return Tap(Key.Tab);
             yield return PlayFor(7);
             Snap("check-can");
@@ -772,7 +802,7 @@ namespace Heliopause
             yield return VisitPrinter(Tool.Lamp);
             int at=Array.FindIndex(game.Pack.Store.Slots,s=>s.Item==Tool.Lamp);
             Require(at>=0 && at<Inventory.BeltSize,"lamp on belt");
-            Require(game.QuestDone(Quest.Lamp),"all quests complete");
+            Require(game.QuestDone(Quest.Lamp),"hand lamp complete");
             yield return Tap(Key.Digit1+at);
             yield return PlayFor(3);
             Require(game.Pack.Held==Tool.Lamp,"lamp equipped");

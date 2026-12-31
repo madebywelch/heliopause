@@ -808,6 +808,8 @@ namespace Heliopause
         });
 
         internal int WorkshopQuests => Ledger.Workshop;
+        internal static byte[] WorkshopMessage(Kind kind,int bits) =>
+            Pack(w=> { w.Write((byte)kind); w.Write(bits); });
         int toldWorkshop;
 
         internal override void Tick(float dt,bool publish)
@@ -873,7 +875,7 @@ namespace Heliopause
             if(toldWorkshop!=Ledger.Workshop)
             {
                 toldWorkshop=Ledger.Workshop;
-                Send(new[]{(byte)Kind.Workshop,(byte)toldWorkshop});
+                Send(WorkshopMessage(Kind.Workshop,toldWorkshop));
                 var attributes=crew.Get<CrewAttributes>();
                 foreach(var pilot in crew.Pilots) attributes.Earn(pilot.Peer,toldWorkshop);
             }
@@ -1015,7 +1017,7 @@ namespace Heliopause
                 Ledger.Provision(peer,left);
                 if(early.Remove(peer,out var word)) Settle(peer,word.kits,word.kg);
             }
-            Send(new[]{(byte)Kind.WorkshopHistory,(byte)Ledger.Workshop},peer);
+            Send(WorkshopMessage(Kind.WorkshopHistory,Ledger.Workshop),peer);
             foreach(var old in razed) if(Ledger.Find(old)==null) Send(new[]{(byte)Kind.Gone,old},peer);
             foreach(var site in Ledger.Sites)
             {
@@ -1310,7 +1312,7 @@ namespace Heliopause
             {
                 case Kind.Workshop:
                 case Kind.WorkshopHistory:
-                    int bits=r.ReadByte();
+                    int bits=r.ReadInt32();
                     if((bits & ~QuestBits.Workshop)!=0) return false;
                     game.HearWorkshop(bits,kind==Kind.WorkshopHistory);
                     return true;

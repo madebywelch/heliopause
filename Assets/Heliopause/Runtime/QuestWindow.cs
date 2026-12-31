@@ -28,7 +28,7 @@ namespace Heliopause
 
     public sealed partial class Instruments
     {
-        const int QuestCount=(int)Quest.Lamp+1;
+        const int QuestCount=(int)Quest.Oil+1;
         readonly string[] questNames=new string[QuestCount];
         Quest preview;
         bool questAction;
@@ -124,6 +124,7 @@ namespace Heliopause
                 Quest.Room=>HomeWheel.Room,
                 Quest.Furnace=>HomeKind.Furnace,
                 Quest.Power=>HomeKind.PowerPost,
+                Quest.Oil=>HomeKind.OilTank,
                 Quest.Steel when large=>HomeKind.Furnace,
                 _=>HomeKind.None
             };
@@ -218,15 +219,15 @@ namespace Heliopause
                 var quest=(Quest)i;
                 bool done=game.QuestDone(quest),pinned=game.QuestPin==quest,selected=quest==preview;
                 if(done) count++;
-                var row=new Rect(26,96+i*66,566,58);
+                var row=new Rect(26,92+i*61,566,55);
                 bool hover=!game.Hands.OnPad && row.Contains(Event.current.mousePosition);
                 KitRow(row,selected,hover);
-                QuestImage(quest,new Rect(36,row.y+6,48,46));
-                Text(96,row.y+15,$"{i+1:00}",14,SteelText,36);
-                Text(137,row.y+12,questNames[i],18,selected?Brass:Ivory,322);
-                if(done || pinned && !game.QuestsHidden) QuestSign(484,row.y+29,done);
-                Plain(499,row.y+14,done?"Done":pinned?game.QuestsHidden?"Hidden":"Current":"Later",
-                    15,done?water:pinned?Brass:SteelText,77,TextAnchor.MiddleRight);
+                QuestImage(quest,new Rect(36,row.y+4,48,46));
+                Text(96,row.y+14,$"{i+1:00}",14,SteelText,36);
+                Text(137,row.y+11,questNames[i],18,selected?Brass:Ivory,322);
+                if(done || pinned && !game.QuestsHidden) QuestSign(484,row.y+27,done);
+                Plain(499,row.y+13,done?"Done":pinned?game.QuestsHidden?"Hidden":"Current":quest==Quest.Oil?"Optional":"Later",
+                    15,done?water:pinned || quest==Quest.Oil?Brass:SteelText,77,TextAnchor.MiddleRight);
                 if(GUI.Button(row,GUIContent.none,GUIStyle.none))
                 {
                     recipes.Clear();
@@ -256,7 +257,7 @@ namespace Heliopause
         {
             bool done=game.QuestDone(preview),pinned=preview==game.QuestPin;
             Text(664,24,plan.Name,25,Ivory,415);
-            Plain(1080,29,done?"Done":!pinned?"Preview":game.QuestsHidden?"Hidden":"On visor",
+            Plain(1080,29,done?"Done":!pinned?preview==Quest.Oil?"Optional":"Preview":game.QuestsHidden?"Hidden":"On visor",
                 16,done?water:Brass,150,TextAnchor.MiddleRight);
             QuestImage(preview,new Rect(664,96,190,130),true);
             float y=93;

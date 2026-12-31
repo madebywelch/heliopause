@@ -157,7 +157,7 @@ namespace Heliopause
             if(Wanted("home-lamps")) yield return Lamps();
             if(Wanted("home-calm")) yield return Calm();
             if(only.StartsWith("home-compost")) yield return Compost();
-            if(Wanted("home-order") || only is "home-furnace" or "home-quests" or "home-attributes") yield return PrinterOrder();
+            if(Wanted("home-order") || only is "home-furnace" or "home-quests" or "home-attributes" or "home-oil-plan") yield return PrinterOrder();
             if(Wanted("home-lived")) yield return Lived();
             if(Wanted("home-printer") || only=="home-printer-door") yield return LargePrinter();
             if(Wanted("home-visor")) yield return VisorStrip();
@@ -656,6 +656,23 @@ namespace Heliopause
             var full=ItemStack.Of(Tool.Canister);
             full.Charge=ItemStack.OilCapacity;
             var edit=new HomeEdit { Action=HomeAction.Oil, Site=site.Id, Fitting=tank.Id, Amount=(int)full.Charge };
+            // A guest's first gram counts before the lamp, even after drawing it back.
+            Require((Ledger.Workshop & QuestBits.Oil)==0,"building the tank alone earns nothing");
+            guest.Slots[0]=full;
+            guest.Slots[0].Charge=1;
+            edit.Peer=2;
+            edit.Amount=1;
+            Require(Ledger.Commit(edit,Free,out _,guest)==HomeRefusal.None &&
+                (Ledger.Workshop & QuestBits.Oil)!=0 && !game.QuestDone(Quest.Lamp),"guest partial pour before lamp");
+            edit.Amount=-ItemStack.OilCapacity;
+            Require(Ledger.Commit(edit,Free,out _,guest)==HomeRefusal.None && guest.Slots[0].Charge==1 &&
+                (Ledger.Workshop & QuestBits.Oil)!=0,"emptying tank keeps credit");
+            foreach(var kind in new[]{CrewHomes.Kind.Workshop,CrewHomes.Kind.WorkshopHistory})
+            {
+                using var message=new BinaryReader(new MemoryStream(CrewHomes.WorkshopMessage(kind,Ledger.Workshop)));
+                Require(message.ReadByte()==(byte)kind && message.ReadInt32()==Ledger.Workshop,"crew oil history");
+            }
+            edit.Amount=(int)full.Charge;
             for(int i=0;i<2;i++)
             {
                 guest.Slots[i]=full;
@@ -683,6 +700,7 @@ namespace Heliopause
             var restored=new HomeLedger();
             HomeRecord.Restore(copy.Homes,restored,0,Free);
             Require(Inventory.ValidPack(copy) && restored.Find(site.Id)!=null,"saved pack and home both load");
+            Require((restored.Workshop & QuestBits.Oil)!=0,"oil quest survives reload");
             int stored=restored.Find(site.Id).Fittings[tank.Id].OilGrams;
             Require(stored==HomeFitting.OilLimit && copy.Pack[0].Charge+stored==3*full.Charge,"reload during pour, tank "+stored+" g, pack "+copy.Pack[0].Charge+" g");
             guest.Slots[1]=full;
@@ -758,7 +776,7 @@ namespace Heliopause
             Fit(site,HomeKind.Battery,new Vector3(6.6f,0,-1.1f),0,HomeMount.Floor);
             Fill(site,9);
             yield return Settle(120);
-            if(only is "home-quests" or "home-attributes")
+            if(only is "home-quests" or "home-attributes" or "home-oil-plan")
             {
                 var hud=game.GetComponent<Instruments>();
                 hud.enabled=true;
@@ -769,14 +787,29 @@ namespace Heliopause
                 game.Pack.LoadBelt(true);
                 game.Pack.Store.Add(Stuff.Lump(Matter.Iron,.75f),8);
                 game.Pack.Store.Add(Stuff.Lump(Matter.Graphite,.7f),9);
-                game.BeginQuests(null);
-                bool attributes=only=="home-attributes";
-                game.QuestPin=attributes?Quest.Iron:Quest.Steel;
+                bool attributes=only=="home-attributes",oil=only=="home-oil-plan";
+                if(oil)
+                {
+                    // The furniture route, with the eight original receipts and no canister.
+                    game.Pack.Store.Slots[2]=ItemStack.Of(Tool.Lamp);
+                    game.Pack.Store.Put(Tool.Steel,5,10);
+                    game.Stores.Clear();
+                    Ledger.Provision(0,0);
+                    site.Stock=0;
+                    game.BeginQuests(new JourneyRecord { HasQuestHistory=true, PinnedQuest=(int)Quest.Lamp,
+                        PersonalQuests=QuestBits.Personal & ~QuestBits.Seat, WorkshopQuests=QuestBits.Workshop & 255 });
+                    Require(!game.QuestDone(Quest.Oil) && game.QuestPin==Quest.Lamp,"old save leaves oil optional");
+                }
+                else
+                {
+                    game.BeginQuests(null);
+                    game.QuestPin=attributes?Quest.Iron:Quest.Steel;
+                }
                 site.Lockers[fire.Id].Add(Stuff.Lump(Matter.Iron,.75f));
                 yield return Settle(40);
                 yield return Aim(World(site,fire.Position+new Vector3(0,.92f,-.35f)));
                 yield return frames(40);
-                if(!attributes) keepsake("quests-visor");
+                if(!attributes && !oil) keepsake("quests-visor");
                 yield return Tap(Key.F5);
                 yield return frames(40);
                 if(attributes)
@@ -786,10 +819,16 @@ namespace Heliopause
                     yield return frames(12);
                     keepsake("attributes");
                 }
+                else if(oil)
+                {
+                    yield return Tap(Key.DownArrow);
+                    yield return frames(12);
+                    keepsake("oil-at-home");
+                }
                 else keepsake("quests");
                 resizeBoard(2560,1080);
                 yield return frames(12);
-                yield return Tap(Key.DownArrow);
+                if(!oil) yield return Tap(Key.DownArrow);
                 if(attributes) yield return Tap(Key.DownArrow);
                 var pad=(DualSenseGamepadHID)InputSystem.AddDevice(new InputDeviceDescription
                 {
@@ -816,6 +855,15 @@ namespace Heliopause
                     hud.QuestInput(Instruments.MenuStep.Back);
                     yield return frames(12);
                     keepsake("first-iron-pad");
+                    game.CloseQuests();
+                    InputSystem.RemoveDevice(pad);
+                    resizeBoard(1920,1080);
+                    Clear();
+                    yield break;
+                }
+                if(oil)
+                {
+                    keepsake("oil-at-home-pad");
                     game.CloseQuests();
                     InputSystem.RemoveDevice(pad);
                     resizeBoard(1920,1080);

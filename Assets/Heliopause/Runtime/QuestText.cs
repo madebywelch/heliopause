@@ -49,7 +49,7 @@ namespace Heliopause
         {
             site??=Pack.LockerSite??Home.Carried??Home.NearestOwn(120);
             // Out at the seam, price the post and count ore at the workshop we left.
-            bool away=site==null && (quest==(int)Quest.Power || quest==(int)Quest.Steel || quest==(int)Quest.Lamp);
+            bool away=site==null && (quest==(int)Quest.Power || quest==(int)Quest.Steel || quest==(int)Quest.Lamp || quest==(int)Quest.Oil);
             if(away) site=Workshop(OceanWorld.World);
             bool Has(HomeKind part) => site?.Has(part)==true;
             bool room=site?.Standing==true;
@@ -305,11 +305,48 @@ namespace Heliopause
                     return new("A light to carry","See into your next cut.",new[] { new[] { new QuestCost(Tool.Steel,$"{lamp.Steel} steel",bars.Steel),
                             new QuestCost(Tool.Glass,$"{lamp.Glass} glass",bars.Glass),new QuestCost(Tool.Wire,$"{lamp.Wire} wire",bars.Wire) } },Need(need),
                         LightStep(),
-                        "Hand lamp ready.","Equip it for light. Stow it to save charge. Choose your next trip.",
+                        "Hand lamp ready.","Next: Oil at home (optional).",
                         $"Set aside another {lamp.Steel} steel from iron and graphite.",survey,
                         "Land, scan and dig both rocks. Melt separately in the powered furnace.",
                         Melt(Matter.Quartz),Melt(Matter.Copper),
                         "Take the bars from Bars out. Print the Hand lamp aboard powered Swift and choose Take.");
+                case 8:
+                    var tank=HomeCost.Of(HomeKind.OilTank);
+                    bool fitted=Has(HomeKind.OilTank);
+                    bool printCan=Count(Tool.Canister)==0 && Stores.Holds(Tool.Canister)==0 && !Printing(Tool.Canister);
+                    var bill=(fitted?default:tank)+(printCan?can:default);
+                    var available=Home.Bars(site);
+                    var shortfall=bill.Beyond(new HomeCost(stock)+available);
+                    string missing=Need(shortfall);
+                    bool buy=shortfall.Blocks>0;
+                    if(buy && Build.ShipStockDistant(site) && Home.Ledger.Stock(FreightPeer)>=shortfall.Blocks)
+                    {
+                        missing+=$" Park Swift within {HomeLedger.Hose} m.";
+                        buy=false;
+                    }
+                    if(buy) missing+=$" SITE sells {CourierManifest.StockKg} blocks for {CourierManifest.StockPrice} cr.";
+                    string purchase=$"Land on dry ground within {CourierManifest.Reach} m of SITE. "+(Crew?.Active==true?"Host: ":"")+
+                        "Helm > Map > Ship > Review purchase > Confirm purchase.";
+                    string fill=$"Hold {dig} with the canister at the wet centre of a black seep.";
+                    string pour=$"{use}   Pour at the red inlet.";
+                    string why=printCan && !fitted?$"Print a canister aboard Swift for {can.Steel} more steel ({bill.Steel} in all).":
+                        "Bring oil home and use your canister again.";
+                    QuestStep OilStep()
+                    {
+                        if(Printing(Tool.Canister) || printCan) return Printer(Tool.Canister);
+                        if(Count(Tool.Canister)==0) return "Take the canister from Swift’s stores.";
+                        if(!Array.Exists(Pack.Store.Slots,s=>s.Item==Tool.Canister && s.Charge>0)) return fill;
+                        if(buy) return $"Buy {CourierManifest.StockKg} blocks at SITE for {CourierManifest.StockPrice} cr.";
+                        if(away && room) return $"Follow {Map.HomeLabel(site)} home.";
+                        if(!fitted) return BuildStep(HomeKind.OilTank);
+                        return Pack.Held==Tool.Canister?pour:Equip(Tool.Canister);
+                    }
+                    return new("Oil at home",why,new[] { new[] {
+                            new QuestCost(Tool.None,$"{tank.Blocks} blocks",stock),
+                            new QuestCost(Tool.Steel,$"{tank.Steel} steel",available.Steel) } },missing,
+                        OilStep(),"Oil stored at home.",$"{Foot("F",Btn.Triangle)}   Draw oil back into your canister at the inlet.",
+                        fill,purchase,Equip(Tool.Builder)+" "+Choose(HomeKind.OilTank),
+                        $"{place}   Fit the tank on a clear patch of floor.",Equip(Tool.Canister)+" "+pour);
                 default: throw new ArgumentOutOfRangeException(nameof(quest));
             }
         }

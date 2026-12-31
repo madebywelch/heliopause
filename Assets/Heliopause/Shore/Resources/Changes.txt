@@ -1,3 +1,6 @@
+0450
+- After the hand lamp, try the optional quest Oil at home
+
 0449
 - On Apple silicon Macs, a light circles while Continue loads
 

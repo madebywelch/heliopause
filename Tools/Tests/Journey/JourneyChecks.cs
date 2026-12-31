@@ -115,7 +115,7 @@ namespace Heliopause
             var host=data.Attributes;
             Require(host.Free==0 && host.Value(strength)==60 && host.Value(running)==6 &&
                 !host.Spend(strength,0),"old pilot starts at base");
-            Require(!host.Earn(1<<(int)Quest.Lamp) && host.Earn(PilotProgress.Steel) &&
+            Require(!host.Earn(QuestBits.Oil) && !host.Earn(1<<(int)Quest.Lamp) && host.Earn(PilotProgress.Steel) &&
                 !host.Earn(PilotProgress.Steel) && host.Free==1 && host.Earn(PilotProgress.Iron) &&
                 host.Free==2,"steel first, repeated and hidden quests pay once without announcements");
             guest.Earn(PilotProgress.Iron|PilotProgress.Steel);
