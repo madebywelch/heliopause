@@ -946,7 +946,7 @@ namespace Heliopause
 
             var wall=site.Fittings[3];
             HomeRefusal Select(byte side) => Do(ledger,hill,site,HomeKind.None,0,side,HomeAction.SetState,fitting:wall.Id);
-            Check(Select(1)==HomeRefusal.Changed && back.Facing(back.Fittings[3])==back.Air.Rooms[0],"a solid wall reads only its facing room");
+            Check(back.Facing(back.Fittings[3])==back.Air.Rooms[0],"a solid wall reads only its facing room");
             Check(Do(ledger,hill,site,HomeKind.Window,K(1,0,2,HomeShape.West))==HomeRefusal.None &&
                 Do(ledger,hill,site,HomeKind.Wall,K(1,1,2,HomeShape.West))==HomeRefusal.None,"split the room with a window");
             HomeRefusal MovePlate(HomeFitting plate) => ledger.Commit(new HomeEdit { Action=HomeAction.Move, Site=site.Id,
@@ -956,7 +956,11 @@ namespace Heliopause
             Check(MovePlate(jamb)==HomeRefusal.Loose,"the plate cannot overlap the glass");
             jamb.Set(new Vector3(1.45f,1.5f,1.25f),270);
             Check(MovePlate(jamb)==HomeRefusal.None && site.Facing(site.Fittings[3])==site.Air.Of(K(0,0)),"a jamb starts on the display side");
-            Check(Select(2)==HomeRefusal.Changed && Select(1)==HomeRefusal.None &&
+            Check(!site.Power.PanelsPowered && Select(1)==HomeRefusal.Changed && site.Fittings[3].State==0 &&
+                site.Facing(site.Fittings[3])==site.Air.Of(K(0,0)),"without power the thermometer stays on the display side");
+            var load=HomePower.Idle(site);
+            site.Power.Step(1,load.Air+load.Lights,0,load);
+            Check(site.Power.PanelsPowered && Select(2)==HomeRefusal.Changed && Select(1)==HomeRefusal.None &&
                 site.Facing(site.Fittings[3])==site.Air.Of(K(1,0)),"read the room behind the glass");
             var saved=new HomeLedger();
             HomeRecord.Restore(HomeRecord.Capture(ledger,0),saved,0,hill);
@@ -964,6 +968,7 @@ namespace Heliopause
             Check(restored.Air.Of(K(0,0))!=restored.Air.Of(K(1,0)) &&
                 restored.Facing(restored.Fittings[3])==restored.Air.Of(K(1,0)),"Continue keeps the chosen room");
             Check(MovePlate(wall)==HomeRefusal.None && site.Fittings[3].State==0,"moving to a solid wall resets the reading");
+            Check(Select(1)==HomeRefusal.Changed,"a powered thermometer cannot read through a solid wall");
         }
 
         static void WideStores()

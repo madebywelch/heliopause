@@ -193,7 +193,9 @@ namespace Heliopause
             if(pending) Text(182,521,joinFlight?"Connecting…":"Opening session…",17,water,294,true);
             else if(!joinFlight && crew.CanContinue)
             {
-                if(crew.HasPlacedShips) Text(334,489,"Placed ships",14,amber,142,true);
+                string saved=crew.SavedCreative?"Creative":"Journey";
+                Text(182,489,Journey.Creative==true?"Creative":"Journey",14,muted,100);
+                Text(290,489,crew.HasPlacedShips?saved+"  /  Placed ships":saved,14,crew.HasPlacedShips?amber:muted,186,true);
                 if(Button(new Rect(182,514,142,46),"New session"))
                 {
                     GUI.FocusControl(null);
@@ -205,11 +207,15 @@ namespace Heliopause
                     crew.Continue();
                 }
             }
-            else if(Button(new Rect(182,514,294,46),joinFlight?"Join flight":"Start hosting",true) || submit)
+            else
             {
-                GUI.FocusControl(null);
-                if(joinFlight) crew.Join();
-                else crew.Host();
+                if(!joinFlight) Text(182,489,Journey.Creative==true?"Creative":"Journey",14,muted,294);
+                if(Button(new Rect(182,514,294,46),joinFlight?"Join flight":"Start hosting",true) || submit)
+                {
+                    GUI.FocusControl(null);
+                    if(joinFlight) crew.Join();
+                    else crew.Host();
+                }
             }
         }
 

@@ -64,6 +64,20 @@ namespace Heliopause
         internal int CanisterSlot => this[canisterSlot]==Tool.Canister ? canisterSlot :
             Array.FindIndex(Store.Slots,0,BeltSize,s=>s.Item==Tool.Canister);
         // Browsing the pack changes Selected without changing the tool in hand.
+        int lampSlot=-1;
+        internal int LampSlot => this[lampSlot]==Tool.Lamp ? lampSlot :
+            Array.FindIndex(Store.Slots,0,BeltSize,s=>s.Item==Tool.Lamp);
+        internal bool LampOn => Held==Tool.Lamp && At(LampSlot).LampOn;
+        internal void SwitchLamp(Expedition game)
+        {
+            int slot=LampSlot;
+            if(slot<0) return;
+            ref var lamp=ref Store.Slots[slot];
+            lamp.Charge=lamp.LampOn?1:0;
+            Store.Revision++;
+            game.sounds?.LampClick(lamp.LampOn);
+        }
+
         int gripSlot=-1;
         internal static int GripSlot(ItemStack[] slots,int selected) =>
             (uint)selected<BeltSize && slots[selected].Item==Tool.Grip ? selected :
@@ -71,7 +85,7 @@ namespace Heliopause
         internal int GripIndex => GripSlot(Store.Slots,gripSlot);
         internal GripMode Mode => At(GripIndex).Mode;
         internal Tool Function => Held==Tool.Grip ? Hands.Function(Mode) : Held;
-        internal bool Holding(int slot) => Held==this[slot] && (Held!=Tool.Fitting || slot==FittingSlot) && (Held!=Tool.Canister || slot==CanisterSlot) && (Held!=Tool.Grip || slot==GripIndex);
+        internal bool Holding(int slot) => Held==this[slot] && (Held!=Tool.Fitting || slot==FittingSlot) && (Held!=Tool.Canister || slot==CanisterSlot) && (Held!=Tool.Lamp || slot==LampSlot) && (Held!=Tool.Grip || slot==GripIndex);
         // Sitting down puts the tool away until it is asked for again.
         Expedition.Station place;
         bool resting;
@@ -517,6 +531,7 @@ namespace Heliopause
             if(OnFoot(game)) game.Hands.StopWork();
             equipped=Holding(slot)?Tool.None:item;
             if(item==Tool.Canister) canisterSlot=slot;
+            if(item==Tool.Lamp) lampSlot=slot;
             if(item==Tool.Grip) gripSlot=slot;
             if(item==Tool.Fitting) FittingSlot=slot;
             resting=false;
@@ -619,7 +634,7 @@ namespace Heliopause
         internal int Neighbour(int way,bool wheel=false) => Neighbour(way,wheel,out _);
         int Neighbour(int way,bool wheel,out int held)
         {
-            held=equipped==Tool.Fitting?FittingSlot:equipped==Tool.Grip?GripIndex:equipped==Tool.Canister?CanisterSlot:equipped==Tool.None?-1:Array.FindIndex(Store.Slots,0,BeltSize,s=>s.Item==equipped);
+            held=equipped==Tool.Fitting?FittingSlot:equipped==Tool.Grip?GripIndex:equipped==Tool.Lamp?LampSlot:equipped==Tool.Canister?CanisterSlot:equipped==Tool.None?-1:Array.FindIndex(Store.Slots,0,BeltSize,s=>s.Item==equipped);
             int at=held;
             for(int i=0;i<BeltSize;i++)
             {
@@ -631,7 +646,7 @@ namespace Heliopause
                 }
                 var item=this[at];
                 if(item is Tool.None or Tool.Cartridge || Stuff.Loose(item)) continue;
-                if(wheel && (item==equipped && item is not (Tool.Canister or Tool.Grip or Tool.Fitting) || Outfits.Is(item) || !Store.Takes(at,item))) continue;
+                if(wheel && (item==equipped && item is not (Tool.Lamp or Tool.Canister or Tool.Grip or Tool.Fitting) || Outfits.Is(item) || !Store.Takes(at,item))) continue;
                 return at;
             }
             held=-1;
@@ -1032,6 +1047,7 @@ namespace Heliopause
             {
                 string name=held==Inventory.Tool.Fitting?HomeShape.Name(kit.HeldFitting):Crafting.Plain(held);
                 string mode=held==Inventory.Tool.Grip?kit.Mode.ToString():"";
+                if(game.CanSwitchLamp) mode=game.Hands.Prompt(kit.LampOn?"E   Switch off":"E   Switch on");
                 if(level) mode+="   Level";
                 var r=new Rect(w-inset-263,h-100,263,64);
                 // Reserve the reminder row even after it fades. Leave room for hand

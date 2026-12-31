@@ -510,6 +510,8 @@ namespace Heliopause
             var state=game.Crew?.Get<CrewGear>()?.For(peer)??default;
             bool control=game.Crew?.Get<CrewCrane>()?.Holds(peer)==true;
             Hold(job==null && !working && walking.gameObject.activeInHierarchy?control?CraneRemote.Held:state.Held:Tool.None,!control && state.Scoped,state.Held==Tool.Grip?state.Mode:default);
+            if(held==Tool.Lamp && state[state.Selected]==Tool.Lamp)
+                game.Tools.SetLamp(tools[(int)held].GetComponentInChildren<Light>(),state.Pack[state.Selected].LampOn);
             if(job==null)
             {
                 if(parcel && parcel.gameObject.activeSelf) parcel.gameObject.SetActive(false);

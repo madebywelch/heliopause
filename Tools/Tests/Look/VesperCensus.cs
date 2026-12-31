@@ -19,6 +19,11 @@ public static partial class ShoreBuilder
 
 namespace Heliopause
 {
+    public readonly partial struct LandingSite
+    {
+        internal static int SurveyCount => places.Length;
+    }
+
     sealed partial class IslandStream
     {
         sealed partial class Groundwork

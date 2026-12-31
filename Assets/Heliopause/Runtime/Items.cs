@@ -44,7 +44,7 @@ namespace Heliopause
         // What a thing holds when it is full, in seconds of breathing.
         internal static double Tank(Tool item) => item==Tool.Cartridge?Bottle:Outfits.Is(item)?Outfits.Of(Outfits.Worn(item)).Tank:0;
         // The amount in it is saved and sent.
-        internal static bool Charged(Tool item) => item is Tool.Fitting or Tool.Kit or Tool.Foam or Tool.Canister or Tool.Tripod or Tool.Thread or Tool.CoatedThread or >=Tool.Ore || Tank(item)>0;
+        internal static bool Charged(Tool item) => item is Tool.Lamp or Tool.Fitting or Tool.Kit or Tool.Foam or Tool.Canister or Tool.Tripod or Tool.Thread or Tool.CoatedThread or >=Tool.Ore || Tank(item)>0;
         // Materials, ores, suits and what only a printer makes have a table of their own.
         internal static bool Known(Tool item) => item>Tool.None && ((int)item<table.Length || Stuff.Known(item));
         internal static ref readonly Info Of(Tool item) => ref (int)item<table.Length?ref table[(int)item]:ref Stuff.Of(item);
@@ -146,6 +146,9 @@ namespace Heliopause
 
         internal readonly bool HasGripData => Item==Tool.Grip || Mode!=default || Level;
 
+        // The existing per-item number stores the switch. Zero keeps old and new lamps lit.
+        internal readonly bool LampOn => Item==Tool.Lamp && Charge==0;
+
         // Canisters hold whole grams. The drill meters its reservoir in millilitres.
         internal const int DrillMl=100;
         internal static int OilCapacity => 20*Pool.Density(Pool.Oil);
@@ -162,6 +165,7 @@ namespace Heliopause
             {
                 Tool.Thread or Tool.CoatedThread=>Charge>=0 && Charge<Stuff.ThreadLife(Item) && Charge==Math.Truncate(Charge),
                 Tool.Fitting=>Charge==(byte)Fitting && HomeFitting.Packable(Fitting),
+                Tool.Lamp=>Charge is 0 or 1,
                 Tool.Tripod=>Charge is >=0 and <=DrillMl,
                 Tool.Canister=>Charge>=0 && Charge<=OilCapacity && Charge==Math.Truncate(Charge),
                 Tool.Cartridge or Tool.CabinSuit or Tool.FieldSuit or Tool.ColdSuit=>Charge>=0 && Charge<=Items.Tank(Item),

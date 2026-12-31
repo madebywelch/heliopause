@@ -220,7 +220,8 @@ namespace Heliopause
         readonly List<View> order=new();
         readonly Batch[] solid=new Batch[HomeParts.Count*HomeParts.Levels], shade=new Batch[HomeParts.Count];
         readonly Matrix4x4[] ghost=new Matrix4x4[1];
-        MaterialPropertyBlock fits, refuses;
+        readonly Vector4[] verdict=new Vector4[1];
+        MaterialPropertyBlock preview;
         const uint OwnLayer=1<<4; // Rendering layer of the parts of a home. HullFinish has the next three
         readonly Glim[] casting=new Glim[3], filling=new Glim[10], heating=new Glim[6];
         readonly List<Bulb> nearest=new(Casts), indoor=new(Fills), embers=new(Embers);
@@ -2056,15 +2057,22 @@ namespace Heliopause
             if(!SystemInfo.supportsInstancing) return;
             HomeParts.Load();
             ghost[0]=pose;
-            ref var block=ref refused?ref refuses:ref fits;
-            if(block==null)
-            {
-                block=new MaterialPropertyBlock();
-                block.SetVectorArray("_HomeRoom",new[]{new Vector4(refused?1:0,0,0,0)});
-            }
-            var look=new RenderParams(HomeParts.Ghost) { matProps=block, shadowCastingMode=ShadowCastingMode.Off, receiveShadows=false };
             // An outline round every bar of a grating would be a net and not a floor.
-            Graphics.RenderMeshInstanced(look,HomeParts.Of(part,part==Part.FrameDeck?2:1),0,ghost,1);
+            var mesh=HomeParts.Of(part,part==Part.FrameDeck?2:1);
+            float gone=0;
+            if(refused)
+            {
+                // What cannot be set here never stands between the eye and the way out.
+                // A place that fits is always shown whole.
+                var eye=game.eyes.transform.position;
+                var nearest=pose.MultiplyPoint3x4(mesh.bounds.ClosestPoint(pose.inverse.MultiplyPoint3x4(eye)));
+                gone=1.01f*InverseLerp(1,.4f,Vector3.Distance(eye,nearest));
+            }
+            verdict[0]=new Vector4(refused?1:0,gone,0,0);
+            preview??=new MaterialPropertyBlock();
+            preview.SetVectorArray("_HomeRoom",verdict);
+            var look=new RenderParams(HomeParts.Ghost) { matProps=preview, shadowCastingMode=ShadowCastingMode.Off, receiveShadows=false };
+            Graphics.RenderMeshInstanced(look,mesh,0,ghost,1);
         }
 
         struct Bulb

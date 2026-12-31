@@ -168,10 +168,15 @@ namespace Heliopause
 
         // A saved flight names the clearing of its host. The search by seed may choose
         // another one today, so it is only for a new flight.
-        internal static LandingSite ForCrew(uint seed, int slot, Mooring? saved = null)
+        internal static LandingSite ForCrew(uint seed, int slot, Mooring? saved = null, bool beginning = false)
         {
             if ((uint)slot >= FirstBerths) throw new ArgumentOutOfRangeException(nameof(slot));
             var sites = new LandingSite[FirstBerths];
+            if (beginning && CrewBeginning(seed, sites))
+            {
+                Reserve(sites);
+                return Current = sites[slot];
+            }
             bool kept = saved is { } port && Again(port, out sites[0]);
             for (int attempt = 0; attempt < 8; attempt++)
             {

@@ -1,3 +1,12 @@
+0480
+- Flying low from the helm is lighter on your graphics card
+- Vesper's rivers spill over steep drops in sheets of whitewater
+- Press Use to switch your hand lamp on or off
+- A furnace in your hands no longer hides the door in front of you
+- Friends start a new journey together and keep the homes they build
+- Vesper's rivers stay inside their banks near the sea
+- More of Vesper's riverbanks slope gently into the valley
+
 0479
 - The pickup prompt disappears when you board a hovering ship
 - Find graphite shows where to brace Swift's broken frame

@@ -3,7 +3,9 @@ Mac's processor and draws it from a bake. For shape only, the game has the last 
   python3 Tools/Relief/look.py MAP.bytes OUT [--formula Relief.hlsl] [--views a,b] [--check]
 Use --views coast,bay with Vesper2.bytes for the old coast and revision 3 inlet.
 --views river --beds draws the water of terrain 4 at a bend, a join and a mouth,
---views water --beds tests the contact triangles of 3000 reaches by dice. Pictures are PPM. --check walks every river of the 100 km square down to the sea."""
+--views water --beds tests the contact triangles of 3000 reaches by dice. Pictures are PPM. 
+--views forms measures what stands out of the ground within 40 m, FORMS="east north bearing ..." adds eye views
+of those places, --views cost times one sample. --check walks every river of the 100 km square down to the sea."""
 import argparse, gzip, pathlib, re, subprocess, sys
 
 here = pathlib.Path(__file__).resolve().parent
@@ -25,6 +27,9 @@ revision = 2 if pathlib.Path(a.map).name == 'Vesper2.bytes' else 1
 if a.beds:
     if revision != 2:
         ask.error('--beds needs Vesper2.bytes')
+    # Distinguish a sea-level clamp inside the channel from a missing bank.
+    text = text.replace('float height, floor, flow, cut, standing;', 'float height, floor, flow, cut, standing, edge;')
+    text = text.replace('if (river.sum>0)', 's.edge = river.edge; if (river.sum>0)')
     text = '#define RELIEF_BEDS\n' + text
 elif revision == 2:
     text = '#define RELIEF_SPURS\n' + text

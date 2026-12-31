@@ -12,7 +12,7 @@ namespace Heliopause
             var seen=new HashSet<(double,double)>();
             int same=0;
             var timer=new System.Diagnostics.Stopwatch();
-            for(uint seed=1;seed<=256;seed++)
+            for(uint seed=1;seed<=LandingSite.SurveyCount;seed++)
             {
                 timer.Start();
                 var at=LandingSite.Find(seed);
@@ -60,32 +60,53 @@ namespace Heliopause
             string previous=Environment.GetEnvironmentVariable(flag);
             try
             {
-                Environment.SetEnvironmentVariable(flag,"1");
+                var low=FlightSettings.Parse(game.Settings.Write());
+                low.Choose("Low");
+                low.size=1;
+                low.Revision++;
+                game.Settings=low;
+                PictureOptions.Forced=true;
+                yield return Frames(3);
+                PictureOptions.Forced=false;
+                if(FloraField.Distance!=.75f) throw new InvalidOperationException("Low was not taken");
                 game.enabled=true;
-                game.SelectTerrain(LandingSite.PreviewTerrain);
-                CheckBerths();
                 game.Pack.Stow();
-                CragRule.Trial=(0,0,100000f);
-                // Lowest scores in landings.csv, ties in seed order.
-                uint[] worst={111,86,19,94,166,188,58,26,169,250};
-                var checks=new List<uint>(worst);
-                for(uint seed=1;checks.Count<30;seed++)
-                    if(!checks.Contains(seed)) checks.Add(seed);
                 int ready=0;
-                foreach(uint seed in checks)
+                // Frame zero is the shipping start. Never skip a weak view.
+                for(uint seed=0;seed<=24;seed++)
                 {
-                    Call(game,"MoveSite",seed);
+                    if(seed==0)
+                    {
+                        Environment.SetEnvironmentVariable(flag,null);
+                        game.SelectTerrain(2);
+                    }
+                    if(seed==1)
+                    {
+                        Environment.SetEnvironmentVariable(flag,"1");
+                        game.SelectTerrain(LandingSite.PreviewTerrain);
+                        CheckBerths();
+                        CragRule.Trial=(0,0,100000f);
+                    }
+                    Call(game,"MoveSite",seed==0?LandingSite.First:seed);
+                    game.weather.DebugPanel.Set(game,WeatherPreset.Live);
                     game.weather.DebugPanel.Set(game,WeatherPreset.Clear);
                     yield return Frames(150);
                     Helmet(false);
                     var at=LandingSite.Current;
-                    if(CheckLandingQuests(seed,at) && ++ready==20) break;
-                    if(Array.IndexOf(worst,seed)<0) continue;
-                    double e=at.East+8,n=at.North+5;
-                    OceanWorld.TryLand(e,n,out float deck,out _);
+                    Debug.Log($"LOOK ramp {seed} at {at.East},{at.North}");
+                    if(seed>0 && CheckLandingQuests(seed,at)) ready++;
+                    double e=at.East+7.2,n=at.North-4.1;
+                    if(!OceanWorld.TryLand(e,n,out float deck,out _)) throw new InvalidOperationException("Missing ramp ground");
                     var eye=Place(e,n,deck+LandingGear.Feet[0].y+1.7f);
                     var local=Quaternion.Inverse(game.Rotation);
-                    yield return Still($"landing-region-{seed:000}",eye,eye+local*new Vector3(-.14f,-.08f,1),local*Vector3.up,63);
+                    game.enabled=false;
+                    var camera=game.eyes.transform;
+                    var home=(camera.localPosition,camera.localRotation,game.eyes.fieldOfView);
+                    camera.SetPositionAndRotation(eye,local*Quaternion.LookRotation(new Vector3(1,-.08f,0)));
+                    game.eyes.fieldOfView=63;
+                    yield return Settle($"landing-region-{seed:000}");
+                    (camera.localPosition,camera.localRotation,game.eyes.fieldOfView)=home;
+                    game.enabled=true;
                 }
                 Debug.Log($"LOOK quest sites ready {ready}");
             }

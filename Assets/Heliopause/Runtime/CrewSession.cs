@@ -183,12 +183,16 @@ namespace Heliopause
             else link.Join(Address,Port);
         }
 
-        void Begin(int number,int dock,double epoch,double lead,Vector2Int[] berths)
+        void Begin(int number,int dock,double epoch,double lead,Vector2Int[] berths,bool schist)
         {
+            // A first shared session is a new journey. One beside a solo flight follows
+            // that flight, even when the crew resumes.
+            if(IsHost) core.Creative=OwnHomes ? coming?.Creative==true : Journey.Creative==true;
             expectedSeed=null;
             rejoinUntil=0;
             var self=NewPilot(number,dock,Name);
-            self.Frame=game.DepartWithCrew(seed,dock,epoch,(float)(epoch+lead),berths,IsHost ? coming?.Port : null);
+            self.Frame=game.DepartWithCrew(seed,dock,epoch,(float)(epoch+lead),berths,IsHost ? coming?.Port : null,
+                schist,IsHost && coming==null && !core.Creative);
             self.Frame.Deck=number;
             self.Heard=true;
             Reclaim();
@@ -198,11 +202,11 @@ namespace Heliopause
             Me.Ship=game.Hull.Id;
             Pilots=new[]{self};
             display=new CrewDisplay(game);
-            // Shared homes follow the host's solo save, even when a crew resumes.
-            if(IsHost) core.Creative=Journey.Creative??coming?.Creative??true;
             game.Home.Ledger.Creative=core.Creative;
             StartReplicas();
-            game.BeginQuests(coming);
+            game.EquipCrew(coming==null);
+            // The solo homes come along, and so does what their pilot has done.
+            game.BeginQuests(coming??(IsHost && !OwnHomes && !core.Creative ? Journey.Shared : null));
             ChangingHomes=null;
             if(IsHost) SetParked(coming?.Parked);
             core.Survey();

@@ -288,7 +288,10 @@ namespace Heliopause
             bool nearby = (game.Fall?.Active==true ? Mathf.Min(altitude, eyeAltitude) : altitude) < OceanWorld.LocalRange && OceanWorld.HasSea(OceanWorld.World);
             if (sea.gameObject.activeSelf != nearby) sea.gameObject.SetActive(nearby);
             if (nearby)
+            {
+                sea.SetRiver(islands.River);
                 sea.Simulate(east, north, height, rotation, game.Local.Velocity, exhaust, Airflow, dt, observer);
+            }
             else if (altitude < 6500) sea.Sample(east, north, Airflow);
             var up = inverse * Vector3.up;
             // Use the hull's sampled waterplane, so the glass and rain do not

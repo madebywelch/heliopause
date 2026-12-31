@@ -47,6 +47,11 @@ namespace Heliopause
         internal string ResumingLife => IsHost ? coming?.Life : null;
         // If the solo flight is on different terrain, retain this crew's own survey.
         internal List<SurfacePinRecord> Landmarks => Journey.Keeps ? Journey.Places : coming?.SurfacePins;
+        // A session begun without a solo flight keeps its homes in its own save, even if
+        // its host starts a journey alone later.
+        bool ownHomes;
+        internal bool OwnHomes => IsHost && ownHomes;
+        internal HomeRecord HomesHere => ChangingHomes??(OwnHomes ? coming?.Homes : Journey.Homes);
         FlightRecord flight;
         JourneyStore notes;
         bool continuing,heard;
@@ -58,6 +63,7 @@ namespace Heliopause
         ShipType looked;
         bool found;
         internal bool HasPlacedShips { get; private set; }
+        internal bool SavedCreative { get; private set; }
         internal bool CanContinue
         {
             get
@@ -67,6 +73,8 @@ namespace Heliopause
                 var saved=Saved(true);
                 HasPlacedShips=saved!=null && (!string.IsNullOrEmpty(saved.Placement) ||
                     saved.Parked!=null && Array.Exists(saved.Parked,s=>!string.IsNullOrEmpty(s?.Placement)));
+                SavedCreative=saved!=null && (saved.Homes is { Present:true } || !Journey.Available || saved.Terrain!=Journey.Terrain ?
+                    saved.Creative : Journey.Creative==true);
                 return found=saved!=null;
             }
         }
@@ -90,7 +98,16 @@ namespace Heliopause
             // A new crew can share this pilot's solo homes. A returning one
             // must keep the terrain under its own landings and excavations.
             game.SelectTerrain(coming?.Terrain??Journey.Terrain);
-            if(coming==null) { notes=Notes(true); seed=FreshSeed(); Begin(0,0,0,0,null); return; }
+            ownHomes=coming?.Homes is { Present:true } || !Journey.Keeps;
+            bool schist=coming?.BaySchist??Journey.Shared?.BaySchist??true;
+            if(coming==null)
+            {
+                Journey.KeepFormerCrew(Shelf+"Host");
+                notes=Notes(true);
+                seed=FreshSeed();
+                Begin(0,0,0,0,null,schist);
+                return;
+            }
             seed=coming.Seed;
             if(!core.Restore(coming.Stay.PilotHashes,coming.Stay.Climbers))
             {
@@ -100,7 +117,7 @@ namespace Heliopause
             if(coming.Stay.WorkProof!=null) workProof.AddRange(coming.Stay.WorkProof);
             if(coming.Stay.Unpaid!=null) unpaid.AddRange(coming.Stay.Unpaid);
             flight=coming.Now.At(FlightRecord.Now);
-            Begin(0,0,Math.Max(flight.Course.Epoch,coming.Epoch),0,null);
+            Begin(0,0,Math.Max(flight.Course.Epoch,coming.Epoch),0,null,schist);
             Get<CrewCells>().Resume(coming?.Stay.GuestCells);
             // CrewCells has issued the trike cells. Include the Drover before
             // the first guest sees the ledger. Old flights have no readings.
@@ -207,6 +224,7 @@ namespace Heliopause
             Get<CrewHomes>().SavePrint(own);
             if(IsHost)
             {
+                own.Homes=OwnHomes ? Get<CrewHomes>().ForChange() : null;
                 if(!Visiting && Me.Leader==LocalPeer && game.steps.LadderReady)
                 {
                     var gear=Get<CrewGear>();

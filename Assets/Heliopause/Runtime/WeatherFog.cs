@@ -92,7 +92,7 @@ namespace Heliopause
             // The planet curves away by less than a metre within the map.
             Shader.SetGlobalVector(Slab,new Vector4(low-1,high,height));
             Shader.SetGlobalVector(Fog,new Vector4(Mathf.Clamp01((300-altitude)/120),
-                game.Outside && game.Tools?.Current==Inventory.Tool.Lamp ? 1 : 0));
+                game.Outside && game.Tools?.Current==Inventory.Tool.Lamp && game.Pack.LampOn ? 1 : 0));
         }
 
         public void Dispose()

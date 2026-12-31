@@ -709,6 +709,11 @@ namespace Heliopause
                 yield return Doorway();
                 yield break;
             }
+            if(Wants("hover"))
+            {
+                yield return Hover();
+                yield break;
+            }
             if(Wants("settle") || release)
             {
                 yield return Settle();
@@ -1179,6 +1184,12 @@ namespace Heliopause
                 yield return For(.2f,_=>Face(90,4));
             }
             game.Settings.keepGround=true;
+            yield return Price("doorstep",_=>Face(90,4));
+        }
+
+        // Takes one part after another out of the view that stands and brings it back.
+        IEnumerator Price(string place,Action<float> hold=null)
+        {
             var groups=new Dictionary<string,List<Renderer>>();
             foreach(var part in FindObjectsByType<Renderer>())
                 if(part.enabled && !part.forceRenderingOff && part.isVisible && part.sharedMaterial)
@@ -1190,24 +1201,120 @@ namespace Heliopause
             var trials=new List<(string name,Action<bool> set)>();
             foreach(var (shader,list) in groups)
                 trials.Add(($"{list.Count} of {shader}",on=>{ foreach(var part in list) if(part) part.forceRenderingOff=!on; }));
+            // Plants, animals and rocks have no renderer of their own, only a layer.
+            int mask=game.eyes.cullingMask;
+            for(int i=0;i<32;i++)
+                if((mask>>i&1)!=0 && LayerMask.LayerToName(i) is {Length:>0} layer)
+                {
+                    int bit=1<<i;
+                    trials.Add(("Layer "+layer,on=>game.eyes.cullingMask=on ? mask : mask&~bit));
+                }
             foreach(var feature in Features((UniversalRenderPipelineAsset)GraphicsSettings.currentRenderPipeline)) trials.Add((feature.name,feature.SetActive));
             trials.Add(("Ground keep",on=>game.Settings.keepGround=on));
             trials.Add(("Post processing",on=>game.eyes.GetUniversalAdditionalCameraData().renderPostProcessing=on));
             trials.Add(("Vegetation",on=>game.weather.GetComponent<FloraField>().enabled=on));
+            bool clear=false;
+            void Overcast(ScriptableRenderContext context,Camera camera) { if(clear) Shader.SetGlobalVector("_CloudSpan",Vector4.zero); }
+            RenderPipelineManager.beginCameraRendering+=Overcast;
+            trials.Add(("Clouds",on=>clear=!on));
+            if(game.avionics && game.avionics.RadarVisible) trials.Add(("Ground grid",_=>game.avionics.ToggleRadar()));
             for(int pass=0;pass<2;pass++)
                 foreach(var (name,set) in trials)
                 {
-                    Leg("doorstep | all");
-                    yield return For(.3f,_=>Face(90,4));
+                    Leg(place+" | all");
+                    yield return For(.3f,hold);
                     set(false);
-                    Leg("doorstep | settle");
-                    yield return For(.15f,_=>Face(90,4));
-                    Leg("doorstep | "+name);
-                    yield return For(.3f,_=>Face(90,4));
+                    Leg(place+" | settle");
+                    yield return For(.15f,hold);
+                    Leg(place+" | "+name);
+                    yield return For(.3f,hold);
                     set(true);
-                    Leg("doorstep | settle");
-                    yield return For(.15f,_=>Face(90,4));
+                    Leg(place+" | settle");
+                    yield return For(.15f,hold);
                 }
+            RenderPipelineManager.beginCameraRendering-=Overcast;
+        }
+
+        [Serializable]
+        struct Moment
+        {
+            public double Latitude, Longitude, Altitude;
+            public Quaternion Attitude;
+        }
+
+        // Hovers where a shot was taken, at the helm and seen from outside, on Robert's
+        // settings. The journey beside a shot is the last autosave and can lie kilometres
+        // away, so HELIOPAUSE_PERF_STATE names the .json of the shot for the place.
+        // The ground is kept, painted anew, painted and kept again.
+        IEnumerator Hover()
+        {
+            game.Settings.Choose("Low");
+            game.Settings.size=.7f;
+            game.Settings.Save();
+            Leg("loading");
+            if(!Journey.Available) throw new InvalidOperationException("No readable journey in the perf save root");
+            game.RequestContinue();
+            for(float t=0;t<300 && (!game || game.Boarding || game.AtTitle);t+=Time.unscaledDeltaTime)
+            {
+                yield return null;
+                if(!game) game=FindAnyObjectByType<Expedition>();
+            }
+            if(!game || game.Boarding || game.AtTitle) throw new InvalidOperationException("The saved flight did not open");
+            keys.MakeCurrent();
+            cap=-1;
+            QualitySettings.vSyncCount=0;
+            if(Setting("STATE","") is {Length:>0} shot)
+            {
+                var at=JsonUtility.FromJson<Moment>(File.ReadAllText(shot));
+                game.Local.ManualEntry(at.Latitude,at.Longitude,at.Altitude,Vector3.zero);
+                game.StopTurn(at.Attitude);
+            }
+            // Bakes and shaders of the arrival go on for a while.
+            Leg("arrival");
+            yield return For(12);
+            var asset=(UniversalRenderPipelineAsset)GraphicsSettings.currentRenderPipeline;
+            var outside=typeof(Expedition).GetProperty("Exterior");
+            foreach(bool exterior in new[]{false,true})
+            {
+                string place=exterior ? "outside" : "helm";
+                outside.SetValue(game,exterior);
+                yield return For(2);
+                if(!exterior && !game.avionics.RadarVisible) game.avionics.ToggleRadar();
+                yield return For(5);
+                Debug.Log(FormattableString.Invariant($"PERF hover {place} seat {game.Seat} hovering {game.Hovering} engine {game.EngineOn} altitude {game.Altitude:F2} clearance {game.Local.Clearance:F2} speed {game.Local.Velocity.magnitude:F2} grid {game.avionics.RadarVisible} eye {game.eyes.transform.position} scale {asset.renderScale} sync {QualitySettings.vSyncCount} cap {Application.targetFrameRate}"));
+                foreach(float scale in new[]{.7f,.8f})
+                {
+                    RenderScale.Apply(asset,scale);
+                    foreach(bool keep in new[]{true,false,false,true})
+                    {
+                        game.Settings.keepGround=keep;
+                        Leg("settle");
+                        yield return For(1);
+                        Leg(FormattableString.Invariant($"{place} {scale} {(keep ? "kept" : "painted")}"));
+                        yield return For(4);
+                        if(scale<.75f) Shot(place+(keep ? "-kept" : "-painted"));
+                    }
+                }
+                RenderScale.Apply(asset,.7f);
+                yield return For(1);
+                if(Setting("PRICE","1")=="1") yield return Price(place);
+                // Does the display clock take the time of the graphics card away, and does load?
+                QualitySettings.vSyncCount=1;
+                foreach(float scale in new[]{.7f,2f})
+                {
+                    RenderScale.Apply(asset,scale);
+                    Leg("settle");
+                    yield return For(1);
+                    Leg(FormattableString.Invariant($"{place} sync {scale}"));
+                    int from=timings;
+                    yield return For(3);
+                    int none=0;
+                    for(int i=from;i<timings;i++) if(samples[i].gpu==0) none++;
+                    Debug.Log($"PERF hover {place} sync {scale}: {none} of {timings-from} frames without a GPU time");
+                }
+                QualitySettings.vSyncCount=0;
+                RenderScale.Apply(asset,.7f);
+            }
         }
 
         // Short release route. Walk the last stretch with real input, then

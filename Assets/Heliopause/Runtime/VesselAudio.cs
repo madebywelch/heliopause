@@ -297,9 +297,12 @@ namespace Heliopause
         AudioLowPassFilter glove;
         readonly AudioClip[] clawModes=new AudioClip[System.Enum.GetNames(typeof(ToolMode)).Length];
 
-        internal void ToolLatch(ToolMode mode)
+        internal void ToolLatch(ToolMode mode) => GripSound(clawModes[(int)mode]);
+        internal void LampClick(bool on) => GripSound((on?relays:released).Next());
+
+        // A switch in the hand is audible outside the cabin too.
+        void GripSound(AudioClip clip)
         {
-            var clip=clawModes[(int)mode];
             if(!Listening || !clip) return;
             claw.Strike(clip,Answer*game.Settings.steps*Hearing.Glove(game,glove));
         }

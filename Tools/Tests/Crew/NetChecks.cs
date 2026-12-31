@@ -401,7 +401,8 @@ namespace Heliopause
             // Welcome 7 adds the host's Creative flag after Resumed.
             // Frame 9 uses the seat bit on the ground only for home chairs.
             // Welcome 8 uses three bits for terrain revisions 0 through 4, with 5 through 7 reserved.
-            const string golden="9:066ee86d 12:7cae99f7 8:1c62c18a head:251fb4aa";
+            // Welcome 9 adds the graphite beside the first landing after Creative.
+            const string golden="9:066ee86d 12:7cae99f7 9:e6c8e101 head:251fb4aa";
             verify(now==golden,$"wire layouts match their version numbers, {now}");
 
             // One record per pilot, and the way on from a whole pose.

@@ -48,7 +48,7 @@ namespace Heliopause
             Row(Tool.CabinSuit,"Cabin suit","Thin and light, for the hours at the helm. Its hood folds out by itself when the air goes. Takes two places.",Items.AirMinutes(Tool.CabinSuit,0)+"   /   0 to 38 °C",1,5.5f);
             Row(Tool.FieldSuit,"Field suit","For long walks where it is mild. Takes two places.",Items.AirMinutes(Tool.FieldSuit,0)+"   /   -10 to 50 °C",1,14);
             Row(Tool.ColdSuit,"Deep cold suit","For nights on ice and for open space. Heavy, slow and full of pockets. Takes two places.",Items.AirMinutes(Tool.ColdSuit,0)+"   /   -130 to 45 °C",1,31);
-            Row(Tool.Lamp,"Hand lamp","Lights the way as long as you hold it.","60 m   /   Same battery as the tools",1,.7f);
+            Row(Tool.Lamp,"Hand lamp","Switch it on or off in your hand.","60 m",1,.7f);
             Row(Tool.Satellite,"Satellite","Take it out on the safety line in orbit. Open both leaves. After release, gas jets turn the case to the sun.","20 kg   /   One hour on battery",1,20);
             Row(Tool.Fitting,"Home fitting","Select it on the belt to place it.","Turn to adjust its position",1,0);
             Row(Tool.Box,"Ore box","Set it down where you dig and the lumps go in. Beside a furnace it empties in one go.","200 kg when full   /   Carried like a case",1,5);

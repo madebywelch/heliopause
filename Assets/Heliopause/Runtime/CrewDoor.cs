@@ -44,10 +44,12 @@ namespace Heliopause
 
     internal struct CrewWelcome
     {
-        internal const int Layout=8;
+        internal const int Layout=9;
         internal int Number,Dock,Terrain;
         // The seat was kept. Go on as before.
         internal bool Resumed, Creative;
+        // The graphite beside the first landing. Both must dig in the same rock.
+        internal bool BaySchist;
         internal uint Seed;
         // The host's world time and the weather's fixed offset from it.
         internal double Epoch,Weather;
@@ -61,6 +63,7 @@ namespace Heliopause
             w.Int(ref m.Dock,1,65535);
             w.Flag(ref m.Resumed);
             w.Flag(ref m.Creative);
+            w.Flag(ref m.BaySchist);
             // Keep three bits on the wire even as more terrain revisions ship.
             w.Int(ref m.Terrain,0,7);
             if(m.Terrain>ReliefMap.Current) { w.Refuse(); return; }
@@ -199,7 +202,7 @@ namespace Heliopause
 
             if(number==0) known.Add(identity,number=++issued);
             var sites=land.Sites;
-            var welcome=new CrewWelcome { Number=number,Dock=dock,Resumed=resumes,Creative=Creative,Seed=seed,Epoch=epoch,Weather=weatherLead,
+            var welcome=new CrewWelcome { Number=number,Dock=dock,Resumed=resumes,Creative=Creative,BaySchist=Strata.BaySchist,Seed=seed,Epoch=epoch,Weather=weatherLead,
                 Terrain=land.Terrain,Berths=sites,Ground=land.Survey() };
             w=large.Write();
             w.Bits((byte)Kind.Welcome,8);
@@ -383,7 +386,7 @@ namespace Heliopause
             }
             core.Creative=welcome.Creative;
             seed=welcome.Seed;
-            Begin(welcome.Number,welcome.Dock,welcome.Epoch,welcome.Weather,welcome.Berths);
+            Begin(welcome.Number,welcome.Dock,welcome.Epoch,welcome.Weather,welcome.Berths,welcome.BaySchist);
             return true;
         }
     }

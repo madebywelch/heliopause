@@ -840,6 +840,16 @@ namespace Heliopause
             game.Settings.hud=true;
             typeof(Instruments).GetProperty("ShowFps").SetValue(game.GetComponent<Instruments>(),false);
             yield return Settle(30);
+            // Right at the door from outside, the preview must not hide the door.
+            Stand(World(site,new Vector3(0,.05f,-2.15f)));
+            yield return Aim(World(site,new Vector3(.2f,1.3f,-1.5f)));
+            yield return Tap(Key.Digit1);
+            yield return Settle(35);
+            Require(game.Build.Aimed && game.Build.Why!=HomeRefusal.None,"no furnace in front of the door "+game.Build.Note);
+            keepsake("home-case-0-door");
+            yield return Tap(Key.Digit1);
+            Stand(World(site,new Vector3(2.75f,.05f,.25f)));
+            yield return Settle(30);
             yield return Aim(World(site,new Vector3(3.5f,0,3.5f)));
             yield return Tap(Key.Digit1);
             yield return Settle(35);

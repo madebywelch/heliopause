@@ -502,9 +502,9 @@ export default {
       },
     },
     {
-      // Runtime/Substance.cs (Lamp), HeldTools.cs (Beam).
+      // Runtime/Substance.cs (Lamp), Wares.cs (Beam).
       heading: "Hand lamp",
-      body: "Look for the black handle with an orange ring. Equip the lamp to light the ground ahead. It shares the tool battery, so stow it when you’re back in daylight.",
+      body: "Look for the black handle with an orange ring. A new lamp comes on when you equip it. Aim away from doors and controls and press E to switch it off or on. Each lamp remembers its setting.",
       picture: {
         src: "/hand-lamp.webp",
         alt: "A white lamp casts a pool of light on the grass beside Swift.",

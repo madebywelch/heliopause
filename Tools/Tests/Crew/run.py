@@ -127,7 +127,7 @@ def hulls(part):
     """The ships of host and guest. Only two of one plan can board each other."""
     if part == 'wells':
         return 'Turnstone', 'Kestrel'
-    if part == 'parked':
+    if part in ('parked', 'first'):
         return 'Swift', 'Swift'
     if os.getenv('CREW_MATCHED') == '1' or part in ('hold', 'freight', 'transit', *LISTENERS):
         return 'Dray', 'Dray'

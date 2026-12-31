@@ -638,6 +638,8 @@ namespace Heliopause
             Wear(x, z, focus, altitude + observer.y);
             if (dunes.Active) FollowDesert(east, north, altitude, observer, offset, x, z, radius);
             if (dunes.Active) crests.Update(east, north, altitude, inverse, observer, new Vector2(wind.x, wind.z), rain, radius);
+            if (atlasDirty || x != riverX || z != riverZ)
+                TraceWater(x, z);
             if (atlasDirty)
             {
                 floor.SetPixelData(atlas, 0);
@@ -647,6 +649,70 @@ namespace Heliopause
                 atlasDirty = false;
             }
             if (!root.gameObject.activeSelf) root.gameObject.SetActive(true);
+        }
+
+        // A sparse copy of the contact triangles. Use the published atlas so
+        // the sheet and the bed arrive together, even during a fast approach.
+        Mesh river;
+        int riverX, riverZ;
+        readonly List<Vector3> channel = new();
+        readonly List<Vector2> slopes = new();
+        readonly List<int> waterFaces = new();
+        readonly int[] waterIndex = new int[Stride * Stride];
+        internal Mesh River => root.gameObject.activeSelf && waterFaces.Count != 0 ? river : null;
+
+        void TraceWater(int x, int z)
+        {
+            (riverX, riverZ) = (x, z);
+            channel.Clear();
+            slopes.Clear();
+            waterFaces.Clear();
+            if (!RiverArea(World, (x-RadiusInCells)*(double)Side, (z-RadiusInCells)*(double)Side, Width*Side)) return;
+            foreach (var cell in cells)
+            {
+                int dx = cell.x-x, dz = cell.z-z;
+                if (!cell.Current || dx < -RadiusInCells || dx > RadiusInCells || dz < -RadiusInCells || dz > RadiusInCells) continue;
+                double east = cell.x*(double)Side, north = cell.z*(double)Side;
+                if (!RiverArea(World, east, north, Side)) continue;
+                int start = AtlasSlot(cell.x, cell.z);
+                System.Array.Fill(waterIndex, -1);
+                for (int j=0; j<Quads; j++)
+                for (int i=0; i<Quads; i++)
+                {
+                    int n = start+j*AtlasSize+i;
+                    if (atlas[n].y <= 0 && atlas[n+1].y <= 0 &&
+                        atlas[n+AtlasSize].y <= 0 && atlas[n+AtlasSize+1].y <= 0) continue;
+                    int a = Vertex(i,j), b = Vertex(i+1,j), c = Vertex(i,j+1), d = Vertex(i+1,j+1);
+                    waterFaces.Add(a); waterFaces.Add(c); waterFaces.Add(b);
+                    waterFaces.Add(b); waterFaces.Add(c); waterFaces.Add(d);
+                }
+
+                int Vertex(int i, int j)
+                {
+                    ref int index = ref waterIndex[j*Stride+i];
+                    if (index >= 0) return index;
+                    index = channel.Count;
+                    float level = atlas[start+j*AtlasSize+i].y;
+                    channel.Add(new Vector3(dx*Side+i*Spacing, level, dz*Side+j*Spacing));
+                    // A dry neighbour is a bank, never a waterfall. Sample
+                    // across tile boundaries for a continuous lip and toe.
+                    float Stage(int u, int v)
+                    {
+                        float h = u>=0 && u<Stride && v>=0 && v<Stride
+                            ? atlas[start+v*AtlasSize+u].y : Waterline(east+u*Spacing,north+v*Spacing);
+                        return h > 0 ? h : level;
+                    }
+                    slopes.Add(level > 0 ? new Vector2(Stage(i+1,j)-Stage(i-1,j),
+                        Stage(i,j+1)-Stage(i,j-1))/(2*Spacing) : Vector2.zero);
+                    return index;
+                }
+            }
+            if (waterFaces.Count == 0) return;
+            if (!river) river = new Mesh { name = "Running water" };
+            river.Clear();
+            river.SetVertices(channel);
+            river.SetUVs(0, slopes);
+            river.SetTriangles(waterFaces, 0);
         }
 
         internal (int ready, int all) Laid
@@ -1007,6 +1073,7 @@ namespace Heliopause
             Shader.SetGlobalTexture(CoastAtlas, null);
             Shader.SetGlobalVector(FloorOrigin, Vector4.zero);
             Shader.SetGlobalFloat(Coverage, 0);
+            if (river) Object.Destroy(river);
             Object.Destroy(floor);
             Object.Destroy(shore);
             Object.Destroy(basalt);

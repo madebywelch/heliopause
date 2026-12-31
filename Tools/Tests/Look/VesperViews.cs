@@ -23,6 +23,16 @@ namespace Heliopause
             if(ReliefMap.Revision!=3 || game.Hull!=ShipType.Swift || !site.Valid || site.World!=0 ||
                 site.East!=-49972 || site.North!=37708)
                 throw new InvalidOperationException("Expected Swift in the western bay on terrain 3");
+            if(water)
+            {
+                var low=FlightSettings.Parse(game.Settings.Write());
+                low.Choose("Low");
+                low.Revision++;
+                game.Settings=low;
+                PictureOptions.Forced=true;
+                yield return Frames(4);
+                PictureOptions.Forced=false;
+            }
             game.weather.DebugPanel.Set(game,WeatherPreset.Live);
             game.weather.DebugPanel.Set(game,WeatherPreset.Clear);
             Call(game,"RequestHatch",true);
@@ -46,7 +56,8 @@ namespace Heliopause
                 Vector3 Point(float x,float y,float z) => Place(site.East+x,site.North+z,y);
                 var up=inverse*Vector3.up;
                 yield return Still("bay-water",Point(63,14.25f,44),Point(94,15,102),up,56);
-                yield return Still("bay-river",Point(164,58,-12),Point(91,13,65),up,54);
+                yield return Still("bay-lip",Point(87,21.8f,109),Point(96,16,101),up,64);
+                yield return Still("bay-river",Point(326,116,-65),Point(120,13,57),up,48);
                 game.enabled=true;
                 yield break;
             }

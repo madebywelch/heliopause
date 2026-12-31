@@ -460,7 +460,7 @@ namespace Heliopause
                  + zone.Heat * float4(1.22f, .38f, .04f, .42f);
         }
 
-        readonly float Beds(Place p, float h, float grade, float hard, float moist, Terrain s, float px)
+        readonly float Beds(Place p, float h, float grade, float hard, float moist, float rill, ref Terrain s, float px)
         {
             float keep = Keep(px, 96) * Ease(Drowned - 6, Drowned + 8, h);
             if (keep <= 0) return h;
@@ -468,6 +468,25 @@ namespace Heliopause
             float fold = Swell(p, 2, 193u).w;
             float joint = Swell(p, 4, 194u).w * Keep(px, 48);
             float grain = Swell(p, 6, 195u).w * Keep(px, 16);
+            // Half a kilometre of cut and stepped ground, then a stretch left
+            // smooth enough to land, build and drive on.
+            float worn = Ease(-.30f, .10f, Swell(p, 1, 199u).w), fine = Keep(px, 48);
+
+            // Rain runs off in gullies some 95 m apart: a floor one can walk up,
+            // steep sides and a low rim. Gullies() has already found where they run.
+            float run = rill + .45f * joint + .3f * fold;
+            float side = Ease(.12f, .72f, run);
+            float gully = worn * fine * Ease(.03f, .11f, grade) * (1 - .6f * Ease(.7f, 1.2f, grade))
+                * (.55f + .4f * bed.y) * lerp(.65f, 1, moist) * (1 - saturate(2 * s.flow));
+            h += keep * gully * (.9f * Ease(-.45f, .05f, run) * (1 - side) - 5.2f * side);
+
+            // Old flood levels: a bank wherever the fold passes one of three marks,
+            // with level ground above and below it.
+            float mark = fold + .32f * joint;
+            float bench = Ease(-.25f, -.18f, mark) + Ease(-.035f, .035f, mark) + Ease(.18f, .25f, mark) - 1.5f;
+            h += keep * fine * lerp(.55f, 1, worn) * min(1, 1.2f * bed.w) * 3.4f * bench
+                * (1 - .7f * Ease(.3f, .7f, grade)) * (1 - saturate(2 * s.flow));
+
             // Each 24 m interval may contain one resistant seam. Move its
             // centre and vary its thickness independently along the folded stack.
             float strata = h + 18 * fold + 2 * joint;
@@ -480,19 +499,23 @@ namespace Heliopause
             // Keep width and strength from reusing the hash of a neighbour.
             key <<= 3;
             float offset = strata - 24 * band - lerp(7, 17, Unit(key ^ 195u));
-            float width = lerp(1.5f, 3.5f, Unit(key ^ 196u));
+            // A wall is some 9 m wide on the ground. Measured in height alone it
+            // would smear over a gentle slope and be lost. Coarse maps widen it.
+            float width = clamp(grade * max(4.5f, 1.2f * px) * lerp(.7f, 1.4f, Unit(key ^ 196u)), .45f, 6.0f);
 
             // A stream strips cover on shallower slopes. Fractures and weak
             // layers interrupt the outcrop even where the regional rock is hard.
-            float exposure = Ease(.10f, .34f, grade * (1 + 1.8f * s.flow));
+            float exposure = Ease(.05f, .20f, grade * (1 + 1.8f * s.flow));
             float strength = Ease(.22f, .78f, Unit(key ^ 197u) + .6f * joint + .35f * fold);
             // Both ramps agree in value and slope outside the seam's shoulders,
             // so switching bands cannot leave a rim.
-            float ledge = resistant ? 6 * hard * exposure * strength
+            float ledge = resistant ? 7 * lerp(.45f, 1, hard) * exposure * strength
                 * (Ease(-width, width, offset) - Ease(-7, 7, offset)) : 0;
             float slope = Ease(.025f, .16f, grade);
             float damp = (1 - slope) * (1 - saturate(2 * s.flow)) * Ease(.15f, .75f, moist);
             float hollow = damp * Ease(-.04f, -.42f, fold + .45f * joint);
+            // Cut ground is damp and dark, and shrubs take shelter in it.
+            s.cut = min(s.cut, -keep * max(.8f * side * min(1, gully), .6f * hollow));
             return h + keep * (bed.x * ledge + bed.y * (.35f + hard) * joint + bed.z * grain - bed.w * hollow);
         }
 
@@ -518,11 +541,17 @@ namespace Heliopause
         // so no triangle of 4 m hangs from the river down to dry land, even where the
         // bend stretches the ground. Below the sea the banks sink away and the mouth
         // stays open.
-        static float Carve(River r, float h, float land)
+        static float Carve(River r, float h, float land, float coast)
         {
             float z = r.level / r.sum, e = r.edge, over = max(0, e - 32), under = max(0, Drowned - z);
             float bank = e < 0 ? .5f * e : .6f * Ease(0, 6, e) - over * (.1f + .002f * over);
+            // Where the valley falls away below a raised channel, carry the bank
+            // into the low side and return to the natural slope at the Join limit.
+            if (e > 32) bank = max(bank, lerp(h - z, .6f, Ease(240, 32, e) * Ease(0, 10, z - Drowned)));
             float roof = e < 0 ? -r.depth : e * (.3f + .02f * e) + under * Ease(0, 10, e);
+            // The chart can already be offshore while the river is above sea level.
+            // Keep the full bank through the last water triangle, then blend back.
+            land = lerp(coast, land, Ease(32, 240, e));
             return lerp(h, min(max(h, z + bank - 1.5f * under), z + roof), land * r.keep / r.sum);
         }
 
@@ -619,7 +648,7 @@ namespace Heliopause
             return float2(cs * m, sn * m);
         }
 
-        static void Gullies(in Place p, float3 n, float px, float relief, float3 hill, ref float h, ref float3 g, ref float cut)
+        static void Gullies(in Place p, float3 n, float px, float relief, float3 hill, ref float h, ref float3 g, ref float cut, ref float rill)
         {
             float s0 = length(g), gate = Ease(.012f, .36f, s0) * (1 - .25f * Ease(.8f, 1.6f, s0)), amp = 1;
             for (int o = 0; o < 7; o++)
@@ -637,6 +666,7 @@ namespace Heliopause
                 float3 s = cross(n, g) / sl;
                 float2 comb = Comb(p, o - 1, (uint)(40 + o), s, .35f);
                 float cs = comb.x, sn = comb.y;
+                if (o == 4) rill = cs;
                 float a = amp * wave * .105f * gate * Ease(.03f, .38f, sl) * keep * saturate(.35f + relief);
                 amp *= .74f;
                 float v = .65f * cs + .35f * (1 - 2 * sqrt(max(0, .5f * (1 - cs))));
@@ -721,6 +751,7 @@ namespace Heliopause
             float3 g = o.slope;
             Place q = Move(p, (Drift(p, -2, 80) + .5f * Drift(p, -1, 81)) * (2.0f / 3 * 720));
             float3 hill = 0;
+            float rill = -1;
             float hard = revision >= 2 ? Ease(-.34f, .34f, Swell(p, -3, 179).w) : .5f;
             float knoll = sea < 1 && px < 2250 ? Hills(q, n, px, relief, (1 - sea) * lerp(1, Ease(.04f, .5f, away), land), hard, out hill) : 0;
             h += knoll;
@@ -728,7 +759,7 @@ namespace Heliopause
             {
                 float hh = h, cut = 0, k = (1 - sea) * (1 - .8f * saturate(1.3f * s.flow));
                 float3 gg = g;
-                Gullies(p, n, px, saturate(relief + knoll / 180), hill, ref hh, ref gg, ref cut);
+                Gullies(p, n, px, saturate(relief + knoll / 180), hill, ref hh, ref gg, ref cut, ref rill);
                 h = lerp(h, hh, k); g = lerp(g, gg, k); s.cut = cut * k;
             }
             else g += hill;
@@ -755,12 +786,13 @@ namespace Heliopause
                 h += 95 * .7f * (1 - relief) * (1 - sea) * (1 - s.flow) * Ease(0, 160, Hs) * Keep(px, 8192)
                     * max(-.2f, Swell(p, -3, 140).w);
             if (revision == 4)
-                h = Beds(p, h, sqrt(s1), hard, o.moist, s, px);
+                h = Beds(p, h, sqrt(s1), hard, o.moist, rill, ref s, px);
             h = lerp(h, bank, hold);
             if (river.sum > 0)
             {
-                h = Carve(river, h, land);
-                if (river.edge < 16) s.standing = max(0, river.level / river.sum - Drowned + OpenOcean.Draft);
+                float coast = Ease(0, .5f, land);
+                h = Carve(river, h, land, coast);
+                if (river.edge < 16) s.standing = coast * max(0, river.level / river.sum - Drowned + OpenOcean.Draft);
             }
             s.height = h - Drowned;
             s.floor = max(0, s.floor - Drowned);

@@ -89,7 +89,7 @@ namespace Heliopause
                 // Homes live in the solo flight. Prepare before replacing the host's
                 // last receipt, so at most one delivery can need recovery.
                 order.Receipt=Guid.NewGuid().ToString("N");
-                if(Matching is JourneyRecord data && !store.Write(WithHomes(game,data)))
+                if(!crew.OwnHomes && Matching is JourneyRecord data && !store.Write(WithHomes(game,data)))
                 {
                     game.CrewNotice(store.Problem);
                     return false;

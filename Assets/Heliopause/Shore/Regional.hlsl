@@ -52,23 +52,11 @@ float3 PanewortPaint(float3 ground, float2 arc, float2 dx, float2 dy, float3 lig
     return ground;
 }
 
-float4 _TerrainFocus;
-float _GroundCoverage;
-float4 _RegionalBands; // Band edges as a multiple of their spacing, less an offset
-float _GroundRise; // Contact height above that of the planets, for the altitude fades
+#include "GroundRings.hlsl"
 
-// Only suppress the approach grid inside a fully resident circle of cells.
-// The ring can still be filling after a jump or abrupt change of course.
 float ContactRange(float2 offset, float height)
 {
-    // Match the reach of rooted foliage. Retain the 4 m physical surface
-    // under the last trees, then hand it over before the collider ring sleeps.
-    // The flight transition is tied to sea level. Applying it on the ground
-    // clips high terraces even when the camera is standing on the collider.
-    float level = _TerrainFocus.z-_GroundRise-_UplandGround.x;
-    float flight = (level-12)*smoothstep(180,580,level);
-    float vertical = max(abs(height-_TerrainFocus.z-_GroundObserver.y),flight);
-    return length(float3(offset,.59*vertical));
+    return ContactRange(offset,height,_GroundObserver.y);
 }
 
 // Keep the physical surface under the player and a deployed stern ramp

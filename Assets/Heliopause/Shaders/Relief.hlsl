@@ -248,7 +248,7 @@ float4 Country(Place p, float ground, float valley)
          + zone.y * float4(1.22, .38, .04, .42);
 }
 
-float Beds(Place p, float h, float grade, float hard, float moist, Terrain s, float px)
+float Beds(Place p, float h, float grade, float hard, float moist, float rill, inout Terrain s, float px)
 {
     float keep = Keep(px, 96) * Ease(Drowned - 6, Drowned + 8, h);
     if (keep <= 0) return h;
@@ -256,6 +256,25 @@ float Beds(Place p, float h, float grade, float hard, float moist, Terrain s, fl
     float fold = Swell(p, 2, 193u).w;
     float joint = Swell(p, 4, 194u).w * Keep(px, 48);
     float grain = Swell(p, 6, 195u).w * Keep(px, 16);
+    // Half a kilometre of cut and stepped ground, then a stretch left
+    // smooth enough to land, build and drive on.
+    float worn = Ease(-.30, .10, Swell(p, 1, 199u).w), fine = Keep(px, 48);
+
+    // Rain runs off in gullies some 95 m apart: a floor one can walk up,
+    // steep sides and a low rim. Gullies() has already found where they run.
+    float run = rill + .45 * joint + .3 * fold;
+    float side = Ease(.12, .72, run);
+    float gully = worn * fine * Ease(.03, .11, grade) * (1 - .6 * Ease(.7, 1.2, grade))
+        * (.55 + .4 * bed.y) * lerp(.65, 1, moist) * (1 - saturate(2 * s.flow));
+    h += keep * gully * (.9 * Ease(-.45, .05, run) * (1 - side) - 5.2 * side);
+
+    // Old flood levels: a bank wherever the fold passes one of three marks,
+    // with level ground above and below it.
+    float mark = fold + .32 * joint;
+    float bench = Ease(-.25, -.18, mark) + Ease(-.035, .035, mark) + Ease(.18, .25, mark) - 1.5;
+    h += keep * fine * lerp(.55, 1, worn) * min(1, 1.2 * bed.w) * 3.4 * bench
+        * (1 - .7 * Ease(.3, .7, grade)) * (1 - saturate(2 * s.flow));
+
     // Each 24 m interval may contain one resistant seam. Move its
     // centre and vary its thickness independently along the folded stack.
     float strata = h + 18 * fold + 2 * joint;
@@ -268,19 +287,23 @@ float Beds(Place p, float h, float grade, float hard, float moist, Terrain s, fl
     // Keep width and strength from reusing the hash of a neighbour.
     key <<= 3;
     float offset = strata - 24 * band - lerp(7, 17, Unit(key ^ 195u));
-    float width = lerp(1.5, 3.5, Unit(key ^ 196u));
+    // A wall is some 9 m wide on the ground. Measured in height alone it
+    // would smear over a gentle slope and be lost. Coarse maps widen it.
+    float width = clamp(grade * max(4.5, 1.2 * px) * lerp(.7, 1.4, Unit(key ^ 196u)), .45, 6.0);
 
     // A stream strips cover on shallower slopes. Fractures and weak
     // layers interrupt the outcrop even where the regional rock is hard.
-    float exposure = Ease(.10, .34, grade * (1 + 1.8 * s.flow));
+    float exposure = Ease(.05, .20, grade * (1 + 1.8 * s.flow));
     float strength = Ease(.22, .78, Unit(key ^ 197u) + .6 * joint + .35 * fold);
     // Both ramps agree in value and slope outside the seam's shoulders,
     // so switching bands cannot leave a rim.
-    float ledge = resistant ? 6 * hard * exposure * strength
+    float ledge = resistant ? 7 * lerp(.45, 1, hard) * exposure * strength
         * (Ease(-width, width, offset) - Ease(-7, 7, offset)) : 0;
     float slope = Ease(.025, .16, grade);
     float damp = (1 - slope) * (1 - saturate(2 * s.flow)) * Ease(.15, .75, moist);
     float hollow = damp * Ease(-.04, -.42, fold + .45 * joint);
+    // Cut ground is damp and dark, and shrubs take shelter in it.
+    s.cut = min(s.cut, -keep * max(.8 * side * min(1, gully), .6 * hollow));
     return h + keep * (bed.x * ledge + bed.y * (.35 + hard) * joint + bed.z * grain - bed.w * hollow);
 }
 
@@ -308,11 +331,17 @@ void Join(inout River r, float d, float W, float z, float px)
 // so no triangle of 4 m hangs from the river down to dry land, even where the
 // bend stretches the ground. Below the sea the banks sink away and the mouth
 // stays open.
-float Carve(River r, float h, float land)
+float Carve(River r, float h, float land, float coast)
 {
     float z = r.level / r.sum, e = r.edge, over = max(0, e - 32), under = max(0, Drowned - z);
     float bank = e < 0 ? .5 * e : .6 * Ease(0, 6, e) - over * (.1 + .002 * over);
+    // Where the valley falls away below a raised channel, carry the bank
+    // into the low side and return to the natural slope at the Join limit.
+    if (e > 32) bank = max(bank, lerp(h - z, .6, Ease(240, 32, e) * Ease(0, 10, z - Drowned)));
     float roof = e < 0 ? -r.depth : e * (.3 + .02 * e) + under * Ease(0, 10, e);
+    // The chart can already be offshore while the river is above sea level.
+    // Keep the full bank through the last water triangle, then blend back.
+    land = lerp(coast, land, Ease(32, 240, e));
     return lerp(h, min(max(h, z + bank - 1.5 * under), z + roof), land * r.keep / r.sum);
 }
 
@@ -426,7 +455,7 @@ float2 Comb(Place p, int level, uint salt, float3 s, float firm)
 // Waves that run down the slope, each octave steered by the ones before it. A
 // hill turns within a few hundred metres. Longer waves than that would fold
 // over its crest, so it steers only the short ones.
-void Gullies(Place p, float3 n, float px, float relief, float3 hill, inout float h, inout float3 g, inout float cut)
+void Gullies(Place p, float3 n, float px, float relief, float3 hill, inout float h, inout float3 g, inout float cut, inout float rill)
 {
     float s0 = length(g), gate = Ease(.012,.36,s0)*(1-.25*Ease(.8,1.6,s0)), amp = 1;
     for (int o=0; o<7; o++)
@@ -444,6 +473,7 @@ void Gullies(Place p, float3 n, float px, float relief, float3 hill, inout float
         float3 s = cross(n,g)/sl;
         float2 comb = Comb(p,o-1,uint(40+o),s,.35);
         float cs = comb.x, sn = comb.y;
+        if (o==4) rill = cs;
         float a = amp*wave*.105*gate*Ease(.03,.38,sl)*keep*saturate(.35+relief);
         amp *= .74;
         float v = .65*cs+.35*(1-2*sqrt(max(0,.5*(1-cs))));
@@ -536,6 +566,7 @@ Terrain Survey(Place p, float3 n, float px)
     float3 g = o.slope;
     Place q = Move(p,(Drift(p,-2,80u)+.5*Drift(p,-1,81u))*(2.0/3*720));
     float3 hill = 0;
+    float rill = -1;
     // Hills keep their distance from a river and its flood plain.
     float hard = ReliefRevision == 2 ? Ease(-.34,.34,Swell(p,-3,179u).w) : .5;
     float knoll = sea<1 && px<2250 ? Hills(q,n,px,relief,(1-sea)*lerp(1,Ease(.04,.5,away),land),hard,hill) : 0;
@@ -544,7 +575,7 @@ Terrain Survey(Place p, float3 n, float px)
     {
         float hh = h, cut = 0, k = (1-sea)*(1-.8*saturate(1.3*s.flow));
         float3 gg = g;
-        Gullies(p,n,px,saturate(relief+knoll/180),hill,hh,gg,cut);
+        Gullies(p,n,px,saturate(relief+knoll/180),hill,hh,gg,cut,rill);
         h = lerp(h,hh,k); g = lerp(g,gg,k); s.cut = cut*k;
     }
     else g += hill;
@@ -572,14 +603,15 @@ Terrain Survey(Place p, float3 n, float px)
         h += 95*.7*(1-relief)*(1-sea)*(1-s.flow)*Ease(0,160,Hs)*Keep(px,8192)
             *max(-.2,Swell(p,-3,140u).w);
     #if defined(RELIEF_BEDS)
-        h = Beds(p, h, sqrt(s1), hard, o.moist, s, px);
+        h = Beds(p, h, sqrt(s1), hard, o.moist, rill, s, px);
     #endif
     h = lerp(h,bank,hold);
     #if defined(RELIEF_BEDS)
         if (river.sum>0)
         {
-            h = Carve(river,h,land);
-            if (river.edge<16) s.standing = max(0,river.level/river.sum-Drowned+Draft);
+            float coast = Ease(0,.5,land);
+            h = Carve(river,h,land,coast);
+            if (river.edge<16) s.standing = coast * max(0,river.level/river.sum-Drowned+Draft);
         }
     #endif
     s.height = h-Drowned;

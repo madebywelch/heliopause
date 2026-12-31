@@ -737,7 +737,11 @@ namespace Heliopause
                 mount.localRotation=turn;
             }
             hand.Pose((int)Current,raised,scale,0,docked);
-            if(Current==Tool.Lamp) Dim(dt);
+            if(Current==Tool.Lamp)
+            {
+                SetLamp(beam,kit.LampOn);
+                if(beam.enabled) Dim(dt);
+            }
             if(Current is Tool.Monocular or Tool.Kit or Tool.Lamp or Tool.FoamCharge) return;
             Letters();
             if(Current==Tool.Detector) Draw(kit.Scanner);

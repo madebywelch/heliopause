@@ -114,7 +114,8 @@ namespace Heliopause
             bool rehearse=game.Way is { Aboard:true, Frames:1 } && TitleView.Covers;
             // An open door or ramp shows as much ground as the foot of the stairs, where the
             // pilot first counts as outside. Painting all of it anew took 32 ms there, not 14.
-            bool seen=(game.Exterior || game.DoorOpen) && !game.AtTitle && (!game.Hovering || near);
+            // The windows of the helm show the same.
+            bool seen=(game.Exterior || game.DoorOpen || game.Seat==Expedition.Station.Helm) && !game.AtTitle && (!game.Hovering || near);
             if(!rehearse && !game.Outside && !seen) return;
             var renderer=camera.GetUniversalAdditionalCameraData().scriptableRenderer;
             renderer.EnqueuePass(this);

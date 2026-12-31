@@ -11,7 +11,7 @@ namespace Heliopause
         // What the ship may carry on such a journey, in kilograms of goods.
         internal const float PoorLoad=1000;
         // A furnace and the post for the cable that feeds it, with 10 blocks left.
-        const int PoorStock=180;
+        internal const int PoorStock=180;
         // One of each part with a pair of builders takes 95 steel plus six frames.
         internal static int FreeBars(Tool item) => item==Tool.Steel?95+6*HomeShape.FrameKg:Stuff.Bars;
         internal static readonly Tool[] FreeGoods={Tool.Steel,Tool.Glass,Tool.Aluminium,Tool.Wire,Tool.Carbon,Tool.Cells,Tool.Circuits,Tool.Alloy};
@@ -29,14 +29,27 @@ namespace Heliopause
                 foreach(var item in FreeGoods) Stores.Put(item,FreeBars(item)-Stores.Holds(item),-1);
                 return;
             }
+            PackLight();
+            Home.Ledger.Provision(FreightPeer,PoorStock);
+        }
+
+        void PackLight()
+        {
             avionics.OpenOreScanner();
-            Pack.LoadBelt(poor);
+            Pack.LoadBelt(true);
             Pack.Stow();
             Stores.Clear();
-            Home.Ledger.Provision(FreightPeer,PoorStock);
             clues=0;
-            foreach(var (name,latitude,longitude) in LandingSite.Showings(LandingSite.Current))
+            // A guest stands beside the clearing that the marks belong to.
+            foreach(var (name,latitude,longitude) in LandingSite.Showings(LandingSite.Host))
                 Map.AddPlace(OceanWorld.World,latitude,longitude,name,PlaceKind.Ore);
+        }
+
+        // The crew's ledger already has its homes and stock. A returning pilot gets his own pack later.
+        internal void EquipCrew(bool fresh)
+        {
+            Poor=!Creative;
+            if(Poor && fresh) PackLight();
         }
 
         internal Matter PinnedOre()
@@ -154,15 +167,35 @@ namespace Heliopause
             Debug.LogWarning("No first place is fit to land on. The journey begins anywhere.");
             return false;
         }
+
+        // A new crew begins where a new journey does, with room for the first guests.
+        // Homes from the host's solo flight are not in the ledger yet, so keep well clear of them.
+        static bool CrewBeginning(uint seed,LandingSite[] sites)
+        {
+            if(OceanWorld.World!=0 || Strata.Regional(0)) return false;
+            foreach(var start in Starts)
+            {
+                if(Journey.HomeNear(0,start.East,start.North,250) || !Appraise(start.East,start.North,out sites[0],out _)) continue;
+                (range,cell,survey)=(NearRange,0,seed);
+                if(SurveyGroup(sites,1)==sites.Length) return true;
+            }
+            return false;
+        }
     }
 
     public static partial class Journey
     {
         // The flight that a new one replaces stays beside it with its date, for whoever clicked too fast.
         const string Former="Journey before ";
-        static void Keep()
+        static void Keep() => KeepFormer(Root);
+        internal static void KeepFormerCrew(string shelf)
         {
-            string root=Root, file=root==null?null:Path.Combine(root,"Journey.sav");
+            if(Root is string root) KeepFormer(Path.Combine(root,"Crew",shelf));
+        }
+
+        static void KeepFormer(string root)
+        {
+            string file=root==null?null:Path.Combine(root,"Journey.sav");
             if(file==null || !File.Exists(file)) return;
             try { File.Copy(file,Path.Combine(root,Former+DateTime.Now.ToString("yyyy-MM-dd HH.mm.ss",System.Globalization.CultureInfo.InvariantCulture)+".sav"),true); }
             catch(Exception error) when(error is IOException or UnauthorizedAccessException) { Debug.LogWarning("The former flight could not be kept. "+error.Message); }

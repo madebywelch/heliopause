@@ -2,6 +2,7 @@ Shader "Heliopause/Breakers"
 {
     Properties
     {
+        [HideInInspector] _RiverSurface ("Contact water", Float) = 0
         [HideInInspector] _HorizonBand ("Outer water", Float) = 0
         [HideInInspector] _MainTex ("Previous displacement", 2D) = "black" {}
     }
@@ -43,10 +44,12 @@ Shader "Heliopause/Breakers"
             #include "PackIce.hlsl"
             #include "Ripples.hlsl"
             #include "Lamps.hlsl"
-            float _HorizonBand, _MarineVisible, _RainAmount;
+            float _RiverSurface, _RiverActive, _HorizonBand, _MarineVisible, _RainAmount;
             #include "DeckSheet.hlsl"
             TEXTURE2D(_MarineLayer); SAMPLER(sampler_MarineLayer);
             float4 _FlightPosition, _SeaMinerals, _GroundObserver;
+
+            #include "GroundRings.hlsl"
 
             struct Vertex
             {
@@ -67,7 +70,7 @@ Shader "Heliopause/Breakers"
                 return lerp(265,163,smoothstep(30,161,_FlightPosition.y+_GroundObserver.y));
             }
 
-            Vertex Vert(float4 position : POSITION)
+            Vertex Vert(float4 position : POSITION, float2 slope : TEXCOORD0)
             {
                 Vertex o;
                 #ifdef _DECK_WATER
@@ -79,6 +82,24 @@ Shader "Heliopause/Breakers"
                 return o;
                 #endif
                 float3 p = position.xyz;
+                if (_RiverSurface>.5)
+                {
+                    p.xz -= _FloorOrigin.xy;
+                    o.seaUV = p.xz;
+                    o.crest = float2(p.y,0);
+                    o.gradient = slope;
+                    // ContactVertex rounds distant ridges. A narrow channel
+                    // rises with its banks there. Preserve the water column
+                    // by moving the drawn sheet with the bed, never the datum.
+                    float bed = SeaBed(p.xz).x;
+                    float rangeToBed = ContactRange(p.xz-_GroundObserver.xz,bed,_GroundObserver.y);
+                    float rounding = ContactWeights(Highland(_WorldVariant),rangeToBed,min(_GroundCoverage,363)).x;
+                    if (rounding>0 && UplandEdge(p.xz,0)>=4)
+                        p.y += rounding*RidgeOffset(p.xz);
+                    o.pos = TransformObjectToWorld(p);
+                    o.positionCS = TransformWorldToHClip(o.pos);
+                    return o;
+                }
                 p.xz += _GroundObserver.xz;
                 o.seaUV = p.xz;
                 // Both bands share one grid. Keep a triangle of overlap for
@@ -147,7 +168,14 @@ Shader "Heliopause/Breakers"
                 // The outer band draws after the spherical sea in the skybox.
                 // Keep the close water opaque for cockpit glass and reflections.
                 float fade = smoothstep(.48*range,range,dist);
-                clip(.5-abs(_HorizonBand-step(.48*range,dist)));
+                bool river = _RiverSurface>.5;
+                if (river)
+                {
+                    // Fade before the last complete row of contact tiles.
+                    float2 gap = abs(i.seaUV-_GroundObserver.xz);
+                    fade = max(smoothstep(310,380,max(gap.x,gap.y)),smoothstep(430,620,dist));
+                }
+                else clip(.5-abs(_HorizonBand-step(.48*range,dist)));
                 clip(.99999-fade);
                 ClipAtLens(i.pos,i.gradient);
                 #ifdef _DECK_WATER
@@ -170,6 +198,9 @@ Shader "Heliopause/Breakers"
                 clip(cover-.004);
                 float standing;
                 float3 bed = SeaBed(i.seaUV,standing);
+                #ifndef _DECK_WATER
+                if (_RiverActive>.5) clip(river ? standing-.001 : .001-standing);
+                #endif
                 float2 coast = Coast(i.seaUV);
                 float column = standing-_SurfDomain.x-bed.x;
                 float pixel = max(length(ddx(i.seaUV)),length(ddy(i.seaUV)));
@@ -185,6 +216,7 @@ Shader "Heliopause/Breakers"
                                   ShoreWave(z,standing-_SurfDomain.x-SeaBed(z).x,Coast(z)).height)-surge.height;
                     lift /= e;
                 }
+                if (river) { surge = (Surge)0; lift = 0; }
                 Stir wade = FindStir(i.seaUV);
                 float elevation = i.crest.x-i.crest.y+surge.height+wade.height-standing;
                 float fine = dist<120 ? FineBed(i.seaUV+_WaveOffset.zw,dist*1.25/max(1,_ScreenParams.y)).x : 0;
@@ -200,11 +232,35 @@ Shader "Heliopause/Breakers"
                 // Close to the hull preserve the simulation, including its wake.
                 // Farther out replace the coarse grid's interpolated slopes.
                 float analytic = smoothstep(26,64,dist)*smoothstep(.4,3,column);
-                [branch] if (analytic>0)
+                [branch] if (analytic>0 && !river)
                 {
                     float3 packets = SeaPackets(i.seaUV,pixel,column,dist,ArcPoint(i.seaUV))*sqrt(saturate(2*coast.y));
                     packets.yz += lift;
                     wave = lerp(wave,packets,analytic);
+                }
+                // Advect two overlapping lengths of broken water downhill.
+                // Restart each when invisible so a bend cannot stretch forever.
+                float bubbles = 0;
+                [branch] if (river)
+                {
+                    float grade = length(i.gradient);
+                    float2 down = -i.gradient/max(.001,grade);
+                    float fall = smoothstep(.12,.57,grade);
+                    float run = smoothstep(.002,.03,grade);
+                    float2 q = i.seaUV+_WaveOffset.zw;
+                    float2 age = frac(_Time.y*.8+float2(0,.5))-.5;
+                    float2 travel = down*run*(1.35+5*fall);
+                    float4 a = Grain(q-age.x*travel,543,.29,pixel);
+                    float4 b = Grain(q-age.y*travel,543,.29,pixel);
+                    float4 grain = lerp(a,b,abs(2*age.x));
+                    wave.yz += run*.24*(grain.ra-.5);
+                    // Long strands pass over the lip and break up at the foot.
+                    float travelY = standing*.19+_Time.y*1.15;
+                    float alongX = Grain(float2(q.y,travelY)+.14*grain.ra,1281,.45,pixel).g;
+                    float alongZ = Grain(float2(q.x,travelY)+.14*grain.ra,1281,.45,pixel).g;
+                    float veil = lerp(alongX,alongZ,down.y*down.y);
+                    bubbles = saturate(fall*(.52+.44*veil+.26*(grain.b-.5))+
+                        run*.44*smoothstep(.57,.84,grain.g)*(1-smoothstep(.2,.85,depth)));
                 }
                 wave.yz += wade.slope;
                 SeaSkin skin = WaterFacet(i.seaUV,wave,pixel,churn,coast.y);
@@ -276,6 +332,11 @@ Shader "Heliopause/Breakers"
                 suds.lace += .40*rim*(1-suds.lace);
                 Lather froth = Foam(suds,place,sun,footprint);
                 Lather foam = Over(froth,Whitecap(skin,max(wake.z*(1-.77*jets),contact)));
+                if (river)
+                {
+                    Lather air = { bubbles, .35+.62*bubbles, 1 };
+                    foam = Over(air,foam);
+                }
                 float3 loss = SeaExtinction(max(froth.cover,.4*churn));
                 float3 clear = exp(-loss*max(0,lerp(sunk/-below.y,path*saturate(v.y)*BentPath(v.y),solid)));
                 Lamplight lamps = (Lamplight)0;

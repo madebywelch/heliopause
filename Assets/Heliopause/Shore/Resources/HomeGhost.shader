@@ -22,6 +22,14 @@ Shader "Heliopause/Home preview"
             o.normal=TransformObjectToWorldNormal(v.normal);
             return o;
         }
+        // y says how far a part that does not fit has given way to the eye beside it.
+        // Its foot stays on the floor, to show what is refused.
+        void GiveWay(Varyings i)
+        {
+            float gone=UNITY_ACCESS_INSTANCED_PROP(Ghost,_HomeRoom).y;
+            float height=dot(i.world-_WorldSpaceCameraPos,normalize(TransformObjectToWorldDir(float3(0,1,0))));
+            if(gone>0 && height>-1.3) clip(frac(52.9829189*frac(dot(floor(i.clip.xy),float2(.06711056,.00583715))))-gone);
+        }
         ENDHLSL
         // Depth first, so the far side of the part does not show through.
         Pass
@@ -33,7 +41,12 @@ Shader "Heliopause/Home preview"
             #pragma vertex Vert
             #pragma fragment Frag
             #pragma multi_compile_instancing
-            half4 Frag(Varyings i) : SV_Target { return 0; }
+            half4 Frag(Varyings i) : SV_Target
+            {
+                UNITY_SETUP_INSTANCE_ID(i);
+                GiveWay(i);
+                return 0;
+            }
             ENDHLSL
         }
         Pass
@@ -49,6 +62,7 @@ Shader "Heliopause/Home preview"
             half4 Frag(Varyings i) : SV_Target
             {
                 UNITY_SETUP_INSTANCE_ID(i);
+                GiveWay(i);
                 float refused=UNITY_ACCESS_INSTANCED_PROP(Ghost,_HomeRoom).x;
                 float3 n=normalize(i.normal);
                 Light sun=GetMainLight();
@@ -86,6 +100,7 @@ Shader "Heliopause/Home preview"
             half4 Frag(Varyings i) : SV_Target
             {
                 UNITY_SETUP_INSTANCE_ID(i);
+                GiveWay(i);
                 return half4(lerp(half3(.30,.95,.72),half3(1,.42,.06),UNITY_ACCESS_INSTANCED_PROP(Ghost,_HomeRoom).x),1);
             }
             ENDHLSL

@@ -934,6 +934,7 @@ namespace Heliopause
                     Notify("Hull plate fitted");
                 }
             }
+            else if(click && CanSwitchLamp && k.Down(Act.Use)) Pack.SwitchLamp(this);
             else if(!Exterior && !ChangingSeat && (Seat==Station.Walking && Target==null && click ||
                 Seat==Station.Window && (k.Down(Act.Use) || k.Down(Act.Mount)))) Interact();
             else if(!Exterior && !ChangingSeat && Seat==Station.Walking && Lashing && k.Down(Act.Lash)) Lash();
@@ -1280,6 +1281,10 @@ namespace Heliopause
                 }
             }
         }
+
+        // A door or control under the aim gets first use of the button.
+        internal bool CanSwitchLamp => focus==Use.None && Target==null && !ActionChoices &&
+            Tools?.Current==Inventory.Tool.Lamp && Pack.Held==Inventory.Tool.Lamp && Pack.CanDraw(this);
 
         void Interact()
         {

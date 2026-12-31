@@ -219,7 +219,11 @@ namespace Heliopause
         {
             Verify(!Land.Creative,"both pilots build with Journey costs");
             var home=game.transform.position;
-            yield return Wait("both ships bring building stock",()=>Land.Stock(host)==HomeLedger.Issued && Land.Stock(guest)==HomeLedger.Issued);
+            yield return Wait("a new guest brings the blocks of a new journey",()=>Land.Stock(host)==HomeLedger.Issued && Land.Stock(guest)==Expedition.PoorStock);
+            yield return Sync("first-stock");
+            // The rest of this part builds more than that pays for.
+            if(IsHost) Land.Provision(guest,HomeLedger.Issued);
+            yield return Wait("both ships hold building stock",()=>Land.Stock(host)==HomeLedger.Issued && Land.Stock(guest)==HomeLedger.Issued);
             yield return Wait("the captain's own home stands in the shared world",()=>Land.Sites.Count==1 && Land.Sites[0] is { Name:"Far Camp" } old && old.Parts.Count==6 && old.Anchor.World==2 && old.Owner==host);
             var plot=Plot(IsHost?20:55);
             StandBy(plot,new Vector3(0,.35f,-3.4f));

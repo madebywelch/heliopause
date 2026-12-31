@@ -1,9 +1,11 @@
 // See look.py. Vector words of HLSL on clang's vectors, then the shader's own text.
+#include <chrono>
 #include <dispatch/dispatch.h>
 #include <math.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <algorithm>
 #include <string>
 #include <vector>
 typedef unsigned uint;
@@ -111,6 +113,14 @@ static void load(const std::string &file) { // as ReliefMap.Border and Expand
 #endif
     ReliefRadius = R; ReliefCell = R * M_PI / (2 * N);
 }
+#ifdef BED_CLIMATE
+static int Kind(Place p, float ground, float valley) { // the country that weighs most, as Country in Relief.hlsl mixes them
+    float3 v = float3{(float)p.cell.x, (float)p.cell.y, (float)p.cell.z} * 1024 + p.f, site = {v.x, v.y * _Turn.y + v.z * _Turn.x - ReliefRadius, v.z * _Turn.y - v.y * _Turn.x}, q = site * _BedDomain.w + F3(_BedDomain.x, _BedDomain.y, _BedDomain.z), climate = RegionalClimate(q, _BedDomain);
+    float rise = ground <= 10 ? ground : ground - valley; if (rise > 10) rise = 10 + (rise - 10) / 16;
+    float3 zone = CountryBands(q, ground, climate, _BedMean, site.x / ReliefRadius, .5f); float4 m = CountryWeights(q, rise, 0, climate, true) * (1 - zone.x - zone.y);
+    float w[] = {m.x, m.y, m.z, m.w, zone.x, zone.y}; int best = 0; for (int i = 1; i < 6; i++) if (w[i] > w[best]) best = i; return best;
+}
+#endif
 static Terrain at(d3 up, float px) {
     d3 q = up * R, w = {::floor(q.x / 1024), ::floor(q.y / 1024), ::floor(q.z / 1024)}; Place p;
     p.cell = {(int)w.x, (int)w.y, (int)w.z}; q -= w * 1024; p.f = {(float)q.x, (float)q.y, (float)q.z};
@@ -243,7 +253,7 @@ static int water(const std::string &out, bool draw) {
     if (draw) { chart(out + "/bend.ppm", (spot(77553) + spot(78064)) * .5); chart(out + "/join.ppm", spot(join));
     { int to = _ReliefNodes[mouth].next & 0xffffff; double a = _ReliefNodes[mouth].height - Drowned, b = _ReliefNodes[to].height - Drowned; chart(out + "/mouth.ppm", spot(mouth) + (spot(to) - spot(mouth)) * (a / (a - b))); } return 0; }
     const int Reaches = 3000, Side = 72; const int *rp = reach.data(); size_t many = reach.size();
-    __block int lost = 0, points = 0, dry = 0, uphill = 0, mixed = 0, hang = 0, over1 = 0, perched = 0; __block float worst = 0; float *w0 = &worst;
+    __block int lost = 0, points = 0, dry = 0, uphill = 0, mixed = 0, mouths = 0, hang = 0, over1 = 0, perched = 0; __block float worst = 0; float *w0 = &worst;
     PAR(Reaches, i) {
         int t = rp[Mix32((uint)i * 7919u + 17u) % many], to = _ReliefNodes[t].next & 0xffffff; d3 a = spot(t), l = spot(to) - a; float before = 1e9;
         for (int k = 1; k < 16; k++) {
@@ -260,13 +270,71 @@ static int water(const std::string &out, bool draw) {
             for (int q = 0; q < Side * Side; q++) g[q] = at(place(e + (q % Side - Side / 2) * 4, n + (q / Side - Side / 2) * 4), 4);
             for (int q = 0; q < Side * (Side - 1); q++) { if (q % Side == Side - 1) continue; int tri[2][3] = {{q, q + 1, q + Side}, {q + 1, q + Side, q + Side + 1}};
                 for (auto &v : tri) { int some = 0; float deep = 0; for (int x : v) if (g[x].standing > .5f) some++, deep = max(deep, g[x].standing - Draft - g[x].height); if (some == 0 || some == 3) continue; bool none = false; for (int x : v) none |= g[x].standing == 0; if (!none) continue;
-                    __sync_fetch_and_add(&mixed, 1); if (deep > 0) { __sync_fetch_and_add(&hang, 1); if (deep > 1) __sync_fetch_and_add(&over1, 1); if (deep > *w0) { *w0 = deep; if (getenv("REACH")) { printf("hang %d k %d deep %.2f W %.0f lat %.2f", t, k, deep, W, e / R); for (int x : v) printf(" (%d,%d g %.1f s %.1f)", x % Side - Side / 2, x / Side - Side / 2, g[x].height, g[x].standing); puts(""); } } } } }
+                    __sync_fetch_and_add(&mixed, 1);
+                    // A zero inside the submerged channel is continuous with the ocean.
+                    bool mouth = true;
+                    for (int x : v) if (g[x].standing == 0 && (g[x].edge >= 16 || g[x].height >= -Draft)) mouth = false;
+                    if (mouth) { __sync_fetch_and_add(&mouths, 1); continue; }
+                    if (deep > 0) { __sync_fetch_and_add(&hang, 1); if (deep > 1) __sync_fetch_and_add(&over1, 1); if (deep > *w0) { *w0 = deep; if (getenv("REACH")) { printf("hang %d k %d deep %.2f W %.0f lat %.2f", t, k, deep, W, e / R); for (int x : v) printf(" (%d,%d g %.1f s %.1f)", x % Side - Side / 2, x / Side - Side / 2, g[x].height, g[x].standing); puts(""); } } } } }
         }
     });
-    printf("water: %zu reaches above the sea, %d grow narrower. Dice: %d points on the centre line, %d dry, %d uphill, %d not found, %d with land 5 m lower beside them. %d triangles at the end of the water, %d with water in them, %d deeper than 1 m, worst %.2f m\n", many, shrink, points, dry, uphill, lost, perched, mixed, hang, over1, worst);
+    printf("water: %zu reaches above the sea, %d grow narrower. Dice: %d points on the centre line, %d dry, %d uphill, %d not found, %d with land 5 m lower beside them. %d triangles at the end of the water, %d submerged mouths, %d spilling over a bank, %d deeper than 1 m, worst %.2f m\n", many, shrink, points, dry, uphill, lost, perched, mixed, mouths, hang, over1, worst);
     return dry || hang;
 }
 #endif
+// Forms a person sees from where he stands: what is left of the 4 m contact ground inside 40 m
+// once the broad slope and its curve are taken off. FORMS holds "east north bearing" for each eye.
+struct Form { float height, slope, step; bool pad, sea; };
+static Form form(double e, double n) {
+    const int S = 10; float h[2 * S + 1][2 * S + 1]; double A[6][7] = {}; Form o = {}; double c = ::cos(e / R);
+    for (int j = -S; j <= S; j++) for (int i = -S; i <= S; i++) h[j + S][i + S] = at(place(e + i * 4, n + j * 4 / c), 4).height;
+    o.sea = h[S][S] < 1; auto in = [&](int i, int j) { return i * i + j * j <= S * S; };
+    for (int j = -S; j <= S; j++) for (int i = -S; i <= S; i++) if (in(i, j)) { double x = i / 10., y = j / 10., v[7] = {1, x, y, x * x, x * y, y * y, h[j + S][i + S] - h[S][S]}; for (int a = 0; a < 6; a++) for (int b = 0; b < 7; b++) A[a][b] += v[a] * v[b]; }
+    for (int a = 0; a < 6; a++) for (int r = 0; r < 6; r++) if (r != a) { double f = A[r][a] / A[a][a]; for (int b = a; b < 7; b++) A[r][b] -= f * A[a][b]; }
+    double q[6]; for (int a = 0; a < 6; a++) q[a] = A[a][6] / A[a][a];
+    std::vector<float> left; for (int j = -S; j <= S; j++) for (int i = -S; i <= S; i++) if (in(i, j)) { double x = i / 10., y = j / 10.; left.push_back(h[j + S][i + S] - h[S][S] - (q[0] + q[1] * x + q[2] * y + q[3] * x * x + q[4] * x * y + q[5] * y * y)); }
+    std::sort(left.begin(), left.end()); o.height = left[left.size() * 99 / 100] - left[left.size() / 100]; o.slope = ::hypot(q[1], q[2]) / 40;
+    for (int j = -S; j <= S; j++) for (int i = -S; i < S - 1; i++) o.step = max(o.step, max(fabsf(h[j + S][i + 2 + S] - h[j + S][i + S]), fabsf(h[i + 2 + S][j + S] - h[i + S][j + S])));
+    // Level ground for a hull somewhere inside, as LandingSite.Survey asks for.
+    for (int j = 3; j < 2 * S - 2 && !o.pad; j++) for (int i = 2; i < 2 * S - 1 && !o.pad; i++) { float x = (h[j][i + 1] - h[j][i - 1]) / 2, y = (h[j + 1][i] - h[j - 1][i]) / 2; bool fit = x * x + y * y < .0256f; for (int b = -2; b <= 2 && fit; b++) for (int a = -1; a <= 1; a++) fit &= fabsf(h[j + b][i + a] - h[j][i] - x * a - y * b) < .13f; o.pad = fit; }
+    return o;
+}
+static void eyes(const std::string &out, const std::vector<d3> &sites) {
+    const int W = 480, H = 270, Across = 3, Rows = (sites.size() + Across - 1) / Across; const double k = ::tan(58 * M_PI / 360), pix = 2 * k / H;
+    std::vector<uint8_t> px(W * Across * H * Rows * 3); uint8_t *im = px.data(); const d3 *site = sites.data();
+    for (size_t v = 0; v < sites.size(); v++) {
+        d3 s = site[v], U = place(s.x, s.y); double a = s.x / R, o = s.y / R + Turn, y0 = s.z * M_PI / 180; d3 E = {::cos(a), -::sin(a) * ::cos(o), -::sin(a) * ::sin(o)}, N = {0, -::sin(o), ::cos(o)}, fw = E * ::sin(y0) + N * ::cos(y0), rt = E * ::cos(y0) - N * ::sin(y0), eye = U * (R + max(at(U, 4).height, 0) + 1.76), sun = unit(rt * -.8 + fw * .25 + U * .42);
+        PAR(W * H, i) {
+            d3 r = unit(fw + rt * (((i % W) + .5 - W / 2.) * pix) + U * ((H / 2. - (i / W) - .5) * pix)), c = {.62, .68, .75}; double t = 1, last = 0; bool hit = false;
+            auto gap = [&](double q) { d3 p = eye + r * q; double m = ::sqrt(p.x * p.x + p.y * p.y + p.z * p.z); return m - R - max(at(p / m, max(4, q * pix)).height, 0); };
+            for (int q = 0; q < 500 && t < 30000; q++) { double g = gap(t); if (g < 0) { double lo = last, hi = t; for (int b = 0; b < 8; b++) { double z = (lo + hi) / 2; (gap(z) < 0 ? hi : lo) = z; } t = hi; hit = true; break; } if (g > 2500) break; last = t; t += fmax(fmax(.4, t * .012), g * .5); }
+            if (hit) {
+                d3 p = eye + r * t, n = unit(p); double w = fmax(4, t * pix); float h = at(n, w).height, he = at(unit(p + E * w), w).height, hn = at(unit(p + N * w), w).height; d3 nn = unit(n * w - E * (he - h) - N * (hn - h)); if (h < 0) nn = n; double lit = fmax(0, nn.x * sun.x + nn.y * sun.y + nn.z * sun.z);
+                if (lit > 0) for (double q = w * 1.5; q < 4000; q *= 1.4) { d3 z = p + n * .5 + sun * q; double l = ::sqrt(z.x * z.x + z.y * z.y + z.z * z.z); if (l - R < at(z / l, fmax(w, q * .05)).height) { lit = 0; break; } }
+                float3 b = tint(h, ::sqrt((he - h) * (he - h) + (hn - h) * (hn - h)) / w, lit, 0); double f = 1 - ::exp(-t / 20000); c = d3{b.x, b.y, b.z} * (1 - f) + c * f;
+            }
+            size_t to = ((v / Across * H + i / W) * W * Across + v % Across * W + i % W) * 3; for (int q = 0; q < 3; q++) im[to + q] = clamp((int)(255 * ::pow(c[q], .75)), 0, 255);
+        });
+    }
+    save(out + "/eyes.ppm", W * Across, H * Rows, px);
+}
+static void forms(const std::string &out) {
+    std::vector<d3> sites; if (const char *s = getenv("FORMS")) { d3 v; int used; double x, y, z; while (sscanf(s, "%lf %lf %lf%n", &x, &y, &z, &used) == 3) sites.push_back(d3{x, y, z}), s += used; }
+    for (size_t i = 0; i < sites.size(); i++) { Form f = form(sites[i].x, sites[i].y); printf("form %2zu height %.2f slope %.3f step over 8 m %.2f pad %d\n", i + 1, f.height, f.slope, f.step, f.pad); }
+    const int Dice = 3000; std::vector<Form> all(Dice); std::vector<int> kind(Dice); Form *to = all.data(); int *kn = kind.data();
+    PAR(Dice, i) { // uniform over the sphere, dry places only
+        for (uint k = 0; k < 40; k++) { uint s = 7000003u + (uint)i * 41u + k; double e = ::asin(2. * Unit(s) - 1) * R, n = (2. * Unit(s ^ 0x5bd1e995u) - 1) * M_PI * R; if (fabs(e) > R * 1.2 || at(place(e, n), 4).height < 1) continue; to[i] = form(e, n); int best = 0;
+#ifdef RELIEF_BEDS
+            Terrain g = at(place(e, n), 4); d3 u = place(e, n), v = u * R, w = {::floor(v.x / 1024), ::floor(v.y / 1024), ::floor(v.z / 1024)}; Place p; p.cell = {(int)w.x, (int)w.y, (int)w.z}; v -= w * 1024; p.f = {(float)v.x, (float)v.y, (float)v.z}; best = Kind(p, g.height, g.floor);
+#endif
+            kn[i] = best; return; }
+        kn[i] = -1;
+    });
+    const char *names[] = {"heath", "meadow", "woodland", "marsh", "tundra", "sun flats"};
+    for (int b = -1; b < 6; b++) { std::vector<float> h; int pads = 0, seen = 0, level = 0, flat = 0; for (int i = 0; i < Dice; i++) if (kind[i] >= 0 && (b < 0 || kind[i] == b)) { h.push_back(all[i].height); seen += all[i].height > 1.5f; pads += all[i].pad; if (all[i].slope < .06f) level++, flat += all[i].height > 1.5f; }
+        if (h.empty()) continue; std::sort(h.begin(), h.end()); size_t n = h.size(); printf("dice %-9s %4zu places: form 10/50/90 %% %.2f %.2f %.2f m, over 1.5 m %.0f %%, a pad within 40 m %.0f %%, %d places on level ground of which %.0f %% over 1.5 m\n", b < 0 ? "all" : names[b], n, h[n / 10], h[n / 2], h[n * 9 / 10], 100. * seen / n, 100. * pads / n, level, 100. * flat / (level ? level : 1)); }
+    if (!sites.empty()) eyes(out, sites);
+}
 int main(int n, char **v) {
     std::string out = v[1], want = std::string(",") + v[2] + ","; load(out + "/planes");
     auto on = [&](const char *s) { return want.find(std::string(",") + s + ",") != std::string::npos; };
@@ -296,6 +364,11 @@ int main(int n, char **v) {
 #ifdef RELIEF_BEDS
     if (on("river")) water(out, true); if (on("water") && water(out, false)) return 1;
 #endif
+    if (on("forms")) forms(out);
+    if (on("cost")) for (int turn = 0; turn < 5; turn++) { // one thread, contact spacing, places by dice
+        float sum = 0; auto t = std::chrono::steady_clock::now(); for (uint i = 0; i < 100000; i++) sum += at(place((Unit(i) - .5) * 2e6, (Unit(i ^ 0x5bd1e995u) - .5) * 6e6), 4).height;
+        printf("cost %.3f us a sample (%.0f)\n", std::chrono::duration<double, std::micro>(std::chrono::steady_clock::now() - t).count() / 100000, sum);
+    }
     if (on("square")) square(out); if (on("globe")) globe(out);
     return atoi(v[3]) ? rivers() : 0;
 }

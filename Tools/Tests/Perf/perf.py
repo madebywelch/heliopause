@@ -34,6 +34,8 @@ saves cumulative state traces between actions and invalidates timing.
 For doorway use HELIOPAUSE_SHIP=Swift HELIOPAUSE_SITE_SEED=987735 HELIOPAUSE_PERF_SIZE=3456x2168
 HELIOPAUSE_PERF_CAP=-1 HELIOPAUSE_PERF_METAL=1. It walks in and out of Swift ten times beside a shelter,
 HELIOPAUSE_PERF_DAMAGE=1 with a bent hull. HELIOPAUSE_PERF_FLOOR sets the least ms that explain names.
+For hover set HELIOPAUSE_PERF_SAVE to the .sav of a shot from the helm in the air and _STATE to its .json, with _SIZE and _METAL as for doorway.
+It prices the view from the helm and from outside. HELIOPAUSE_PERF_SHOT=1 saves both ways to paint the ground.
 For present use HELIOPAUSE_SHIP=Swift HELIOPAUSE_SITE_SEED=987735 HELIOPAUSE_PERF_WEATHER=Clear
 HELIOPAUSE_PERF_SIZE=1900x933 and leave _SYNC unset. Each view runs uncapped,
 then synced and software 60 in both orders, then uncapped again. gpu.tsv pairs
@@ -481,7 +483,7 @@ def report(out, requested=None):
         print(f"{leg:22}{len(ms):7}" + "".join(f"{v:7.1f}" for v in spread(ms)) + f"{sum(v > 25 for v in ms):7}"
               + f"{work[0]:7.1f}{work[2]:7.1f}{render_ms}{gpu_ms}")
     costs([(f["leg"], float(f["ms"])) for f in frames], "frame")
-    if any(t["leg"].startswith(("snow", "doorstep")) for t in frames):
+    if any(t["leg"].startswith(("snow", "doorstep", "helm", "outside")) for t in frames):
         costs([(t["leg"], float(t["gpu"])) for t in timing if float(t["gpu"]) > 0], "GPU")
         costs([(f["leg"], float(f["work"])) for f in frames], "script")
     if (out / "metal.tsv").exists():

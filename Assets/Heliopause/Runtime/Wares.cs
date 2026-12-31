@@ -39,6 +39,23 @@ namespace Heliopause
 
         // The lamp turns itself down in front of a wall, or it would only blind.
         Light beam;
+        internal void SetLamp(Light light,bool on)
+        {
+            if(light.enabled==on) return;
+            light.enabled=on;
+            // The lenses and rear indicator share one finish. Leave other lamps untouched.
+            var housing=light.transform.parent.GetComponent<MeshRenderer>();
+            int glass=System.Array.IndexOf(housing.sharedMaterials,finishes[Shine]);
+            MaterialPropertyBlock dark=null;
+            if(!on)
+            {
+                dark=new MaterialPropertyBlock();
+                dark.SetColor("_EmissionColor",Color.black);
+                dark.SetColor("_BaseColor",new Color(.07f,.09f,.1f));
+            }
+            housing.SetPropertyBlock(dark,glass);
+        }
+
         float reached=8;
         void Dim(float dt)
         {

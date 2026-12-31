@@ -1,5 +1,24 @@
 #ifndef HELIOPAUSE_GROUND_RINGS
 #define HELIOPAUSE_GROUND_RINGS
+float4 _TerrainFocus;
+float _GroundCoverage;
+float4 _RegionalBands; // Band edges as a multiple of their spacing, less an offset
+float _GroundRise; // Contact height above that of the planets, for the altitude fades
+
+// Only suppress the approach grid inside a fully resident circle of cells.
+// The ring can still be filling after a jump or abrupt change of course.
+float ContactRange(float2 offset, float height, float observerHeight)
+{
+    // Match the reach of rooted foliage. Retain the 4 m physical surface
+    // under the last trees, then hand it over before the collider ring sleeps.
+    // The flight transition is tied to sea level. Applying it on the ground
+    // clips high terraces even when the camera is standing on the collider.
+    float level = _TerrainFocus.z-_GroundRise-_UplandGround.x;
+    float flight = (level-12)*smoothstep(180,580,level);
+    float vertical = max(abs(height-_TerrainFocus.z-observerHeight),flight);
+    return length(float3(offset,.59*vertical));
+}
+
 static const float RingReach = 128; // cells from the eye to the rim of a ring
 
 // A vertex is a whole number of steps from the eye. It stands on its

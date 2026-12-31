@@ -155,14 +155,48 @@ public sealed class OpenOcean : MonoBehaviour
         }
     }
 
+    MeshRenderer river;
+    MeshFilter channel;
+    Material running;
+
+    internal void SetRiver(Mesh mesh)
+    {
+        Shader.SetGlobalFloat("_RiverActive",mesh ? 1 : 0);
+        if (!mesh)
+        {
+            if (river) river.enabled = false;
+            return;
+        }
+        if (!river)
+        {
+            var reach = new GameObject("River") { layer = gameObject.layer };
+            reach.transform.SetParent(transform,false);
+            channel = reach.AddComponent<MeshFilter>();
+            running = new Material(horizon) { name = "Running water" };
+            running.SetFloat("_RiverSurface",1);
+            river = reach.AddComponent<MeshRenderer>();
+            river.sharedMaterial = running;
+            river.shadowCastingMode = ShadowCastingMode.Off;
+        }
+        channel.sharedMesh = mesh;
+        // Vert subtracts the moving ship offset from the ring coordinates.
+        var bounds = mesh.bounds;
+        var offset = Shader.GetGlobalVector("_FloorOrigin");
+        bounds.center -= new Vector3(offset.x,0,offset.y);
+        river.localBounds = bounds;
+        river.enabled = true;
+    }
+
     void OnDestroy()
     {
+        if (running) Destroy(running);
         if (horizon) Destroy(horizon);
         decks?.Dispose();
     }
 
     void OnDisable()
     {
+        Shader.SetGlobalFloat("_RiverActive",0);
         decks?.Hide();
         Shader.SetGlobalTexture(Wake,Texture2D.blackTexture);
         Shader.SetGlobalVector(SeaWind,Vector4.zero);

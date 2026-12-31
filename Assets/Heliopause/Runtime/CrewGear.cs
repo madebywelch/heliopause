@@ -340,7 +340,7 @@ namespace Heliopause
             Tool hand=!back && Handy(game) && !Open && !Carrying(game)?Held:Tool.None;
             return new CrewGear.State
             {
-                Pack=(ItemStack[])Store.Slots.Clone(), Selected=(byte)(equipped==Tool.Fitting?FittingSlot:equipped==Tool.Grip?GripIndex:Math.Min(Selected,SlotCount-1)), Equipped=equipped, Held=hand,
+                Pack=(ItemStack[])Store.Slots.Clone(), Selected=(byte)(equipped==Tool.Fitting?FittingSlot:equipped==Tool.Grip?GripIndex:equipped==Tool.Lamp?LampSlot:Math.Min(Selected,SlotCount-1)), Equipped=equipped, Held=hand,
                 FirstIron=game.QuestDone(Quest.Iron), Scoped=Scoped && hand is Tool.Monocular or Tool.Grip, OnBack=back, VisorNeeded=game.Visor.Needed,
                 Outfit=game.Outfit, Suit=game.CrewSuitSeconds, OnSuit=game.OnSuit, Refilling=game.RefillingSuit
             };
@@ -353,6 +353,7 @@ namespace Heliopause
             Selected=state.Selected;
             equipped=state.Equipped;
             if(equipped==Tool.Grip) gripSlot=Selected;
+            if(equipped==Tool.Lamp) lampSlot=Selected;
             if(equipped==Tool.Fitting) FittingSlot=Selected;
             CountStored();
         }

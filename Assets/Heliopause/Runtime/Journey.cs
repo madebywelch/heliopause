@@ -241,8 +241,21 @@ namespace Heliopause
         internal static bool? Creative => Matching?.Creative;
         internal static HomeRecord Homes => Matching?.Homes;
         internal static bool Keeps => Matching!=null;
+        internal static JourneyRecord Shared => Matching;
+        internal static bool HomeNear(int world,double east,double north,double range)
+        {
+            if(Homes is { Present:true, Sites:not null } homes)
+                foreach(var site in homes.Sites)
+                    if(site.Anchor.World==world && Math.Abs(site.Anchor.East-east)<range && Math.Abs(site.Anchor.North-north)<range) return true;
+            return false;
+        }
         internal static void KeepHomes(Expedition game,bool behind)
         {
+            if(game.Crew is { OwnHomes:true } crew)
+            {
+                if(behind) crew.FreightChanged(); else crew.Keep(true);
+                return;
+            }
             if(Matching is not JourneyRecord data) return;
             var state=WithHomes(game,data);
             if(!(behind?store.Queue(state):store.Write(state))) game.CrewNotice(store.Problem);
@@ -251,7 +264,7 @@ namespace Heliopause
         // The host saves these homes into the solo flight, whose history can
         // be much larger than the crew session in front of the pilot.
         internal static JourneyRecord ForOrders(Expedition game) =>
-            game.Crew is { Active:true, IsHost:true } && Matching is JourneyRecord data
+            game.Crew is { Active:true, IsHost:true, OwnHomes:false } && Matching is JourneyRecord data
                 ? WithHomes(game,data) : Portrait(game);
 
         static JourneyRecord WithHomes(Expedition game,JourneyRecord data)

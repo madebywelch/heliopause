@@ -291,6 +291,40 @@ namespace Heliopause
         [LookView("tool-foam")]
         static IEnumerator ToolFoam(Vector3 spot,Vector3 light) => ToolSheet("tool-foam",Tool.Foam,spot);
 
+        [LookView("lamp-switch")]
+        static IEnumerator LampSwitch(Vector3 spot,Vector3 light)
+        {
+            yield return Home();
+            game.Pack.Reset();
+            game.Pack.Store.Slots[0]=ItemStack.Of(Tool.Lamp);
+            game.Pack.Store.Revision++;
+            Helmet(false);
+            game.GetComponent<Instruments>().enabled=true;
+            for(int t=0;t<400000;t+=120)
+                if(SolarSystem.Surface(OceanWorld.World,game.Latitude,game.SurfaceAngle,5,BinarySystem.Time+t).Direction.y is >-.14f and <-.09f)
+                {
+                    BinarySystem.Advance(t);
+                    break;
+                }
+            var flat=Daylight();
+            float yaw=flat.eulerAngles.y;
+            Place(spot-flat*Vector3.forward*6,yaw);
+            yield return Frames(60);
+            yield return Grip(Tool.Lamp);
+            Face(yaw,18);
+            Time.captureDeltaTime=1f/30;
+            yield return Frames(105);
+            using var film=System.IO.File.Create(System.IO.Path.Combine(Folder,"lamp.mjpeg.txt"));
+            yield return Minute("lamp",4,t=>
+            {
+                int frame=Mathf.RoundToInt(t*30);
+                if(frame is 30 or 78) Press(Key.E);
+                else Press();
+                if(frame==55) Save("lamp-off");
+                film.Write(Jpeg());
+            });
+        }
+
         [LookView("tool-lamp")]
         static IEnumerator ToolLamp(Vector3 spot,Vector3 light) => ToolSheet("tool-lamp",Tool.Lamp,spot);
 

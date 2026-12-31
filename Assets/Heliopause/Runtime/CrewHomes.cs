@@ -490,11 +490,12 @@ namespace Heliopause
                 return;
             }
             Ledger.Clear();
-            Ledger.Provision(crew.LocalPeer);
+            // Crews saved before they kept homes have no stock on record. They go on with full racks.
+            Ledger.Provision(crew.LocalPeer,crew.RestoringFlight?HomeLedger.Issued:FirstStock);
             if(!crew.IsHost) return;
             packCredit[crew.LocalPeer]=Items.KitKg;
             // Friends visit the host's own world, with the homes that stand in it.
-            if((crew.ChangingHomes??Journey.Homes) is { Present:true } saved)
+            if(crew.HomesHere is { Present:true } saved)
             {
                 HomeRecord.Restore(saved,Ledger,crew.LocalPeer,game.Home);
                 game.Home.Rebase();
@@ -502,7 +503,10 @@ namespace Heliopause
             Ledger.Changed+=Note;
         }
 
-        // With no matching solo world these homes live only in this session.
+        // What a ship brings when nobody has seen its pilot before.
+        int FirstStock => game==null || Ledger.Creative?HomeLedger.Issued:Expedition.PoorStock;
+
+        // Also the homes in the save of a session that has no solo world.
         internal HomeRecord ForChange()
         {
             game.Home.Settle();
@@ -525,12 +529,13 @@ namespace Heliopause
             if(!crew.IsHost) return;
             Ledger.Changed-=Note;
             foreach(int peer in guests.Keys) Remember(peer);
-            if(game!=null) Journey.KeepHomes(game,false);
+            // A session with homes of its own wrote them with its last save.
+            if(game!=null && !crew.OwnHomes) Journey.KeepHomes(game,false);
         }
 
         // One line for whoever picks up the builder.
         internal string Keeping => !crew.IsHost?"What you build here stays with the host's world":
-            Journey.Keeps?"Homes are kept in your solo flight":"Homes built now end with this session. Start a solo flight first to keep them";
+            crew.OwnHomes?"Homes are kept with this session":"Homes are kept in your solo flight";
 
         // What every guest had in the ship is kept with the world, or leaving and
         // coming back would load it anew.
@@ -1186,7 +1191,7 @@ namespace Heliopause
             {
                 if(!parted.Remove(peer,out int left))
                 {
-                    int balance=id?.Length>0 && Ledger.Visitors.TryGetValue(id,out int waits)?waits:HomeLedger.Issued;
+                    int balance=id?.Length>0 && Ledger.Visitors.TryGetValue(id,out int waits)?waits:FirstStock;
                     (left,packCredit[peer])=HomeRecord.VisitorStock(balance);
                 }
                 Ledger.Provision(peer,left);
