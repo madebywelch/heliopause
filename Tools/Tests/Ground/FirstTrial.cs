@@ -486,15 +486,8 @@ namespace Heliopause
             else if(game.Pack.Held!=Tool.Builder) yield return Tap(Key.Digit1+BuilderSlot());
         }
 
-        static IEnumerator FirstShelter()
+        static IEnumerator UnfoldCrate()
         {
-            yield return DrawBuilder();
-            yield return Down(Key.Q);
-            yield return frames(20);
-            Note($"wheel page {HomeWheel.Pages[game.Build.Wheel.Page].name}");
-            Snap("first-06-wheel");
-            press(Array.Empty<Key>());
-            yield return frames(3);
             int kit=Array.FindIndex(game.Pack.Store.Slots,s=>s.Item==Tool.Kit);
             yield return Tap(Key.Digit1+kit);
             float t=Time.time;
@@ -511,6 +504,18 @@ namespace Heliopause
             Require(Home1!=null,"the crate unfolds");
             Note($"found room for the crate in {Time.time-t:F0} s, {Flat(World(Home1,Vector3.zero),game.Hull.Port.Contact):F0} m from the port of the ship");
             yield return Wait("the shelter",()=>game.Home.Of(Home1).Rising.Count==0,20);
+        }
+
+        static IEnumerator FirstShelter()
+        {
+            yield return DrawBuilder();
+            yield return Down(Key.Q);
+            yield return frames(20);
+            Note($"wheel page {HomeWheel.Pages[game.Build.Wheel.Page].name}");
+            Snap("first-06-wheel");
+            press(Array.Empty<Key>());
+            yield return frames(3);
+            yield return UnfoldCrate();
             if(only=="home-quest") yield return ReadPlan(Quest.Furnace);
             else if(onStopwatch)
             {

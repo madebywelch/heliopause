@@ -922,6 +922,8 @@ namespace Heliopause
                     return;
                 }
                 if (!HasAir(Planet)) { Boulders(random); return; }
+                // CragField.cs sets its own rocks on this land.
+                if (CragRule.Grow(Planet)) return;
                 // A piece in somebody's way is cut and taken out again. The others are
                 // then the same for everybody, whoever has landed here.
                 int spent = 0;

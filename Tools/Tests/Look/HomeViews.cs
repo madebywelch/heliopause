@@ -52,6 +52,27 @@ namespace Heliopause
             Debug.Log("LOOK home PASS "+what);
         }
 
+        static IEnumerator WayBack()
+        {
+            var site=Cabin(game);
+            var hud=game.GetComponent<Instruments>();
+            hud.enabled=true;
+            game.Settings.hud=game.Settings.markers=true;
+            typeof(Instruments).GetProperty("ShowFps").SetValue(hud,false);
+            place(World(site,new Vector3(14,0,-32)),0);
+            yield return Settle(150);
+            yield return Aim(World(site,new Vector3(7,2,1)));
+            Require(game.Outside && game.SurfaceGuide?.Kind==PlaceKind.Home && game.Map.Followed(OceanWorld.World)<0,"home without a pin");
+            var pad=typeof(Hands).GetProperty("OnPad");
+            foreach(bool wide in new[]{false,true})
+            {
+                resizeBoard(wide?2560:1920,1080);
+                pad.SetValue(game.Hands,wide);
+                yield return frames(20);
+                keepsake(wide?"way-home-pad":"way-home");
+            }
+        }
+
         static IEnumerator GraphiteHelm()
         {
             var hud=game.GetComponent<Instruments>();
@@ -227,6 +248,7 @@ namespace Heliopause
             if(only=="home-graphite-helm") { yield return GraphiteHelm(); yield break; }
             if(only=="home-first-iron") { yield return FirstIronViews(); yield break; }
             game.Equip(false); // The steel and glass of a free flight. No view comes through its start.
+            if(only=="home-way-back") { yield return WayBack(); yield break; }
             if(only=="home-greenhouse") { yield return Glasshouse(); yield break; }
             if(only.StartsWith("home-electric")) { yield return ElectricFurnace(); yield break; }
             if(only=="home-cases") { yield return PackedFittings(); yield break; }

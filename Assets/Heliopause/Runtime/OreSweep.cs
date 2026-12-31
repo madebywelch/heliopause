@@ -38,10 +38,12 @@ namespace Heliopause
         internal Echo this[int i] => returns[i];
         internal int Count {get;private set;}
         internal int Target {get;private set;}
+        internal bool Returning;
         bool picked;
         internal void Select(int index)
         {
             Target=index;
+            Returning=false;
             picked=true;
         }
 
@@ -142,7 +144,7 @@ namespace Heliopause
             Active=Failed=false;
             Age=0;
             Count=Target=0;
-            picked=false;
+            Returning=picked=false;
             objective=null;
         }
 

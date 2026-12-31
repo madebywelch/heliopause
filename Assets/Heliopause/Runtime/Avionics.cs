@@ -1024,6 +1024,12 @@ namespace Heliopause
             WeatherAdvisory(p,air,surface);
         }
 
+        static void House(Panel p,Vector2 marker)
+        {
+            foreach(var stroke in Landmark.Sign(PlaceKind.Home))
+                for(int n=1;n<stroke.Length;n++) p.Line(marker+stroke[n-1]*8,marker+stroke[n]*8,2,Landmark.Tint(PlaceKind.Home));
+        }
+
         void Navigation(Panel p)
         {
             chartHeading=TerrainChart.Heading(game);
@@ -1055,8 +1061,11 @@ namespace Heliopause
             float conflict=active?risk.Seconds:
                 risk.Enabled && game.Crew?.Visiting!=true && game.Hovering && (moving || v.y<0)?chart.TerrainWarning(game,lookAhead,out water):0;
             var site=LandingSite.Current;
-            bool pinned=game.Map.TrySurfacePin(OceanWorld.World,out double pinLat,out double pinLon);
-            var pin=pinned?SiteVector(OceanWorld.World,game.Latitude,game.SurfaceAngle,pinLat,pinLon):Vector2.zero;
+            var guide=game.SurfaceGuide;
+            bool pinned=guide.HasValue;
+            bool home=guide?.Kind==PlaceKind.Home;
+            var pin=pinned?SiteVector(OceanWorld.World,game.Latitude,game.SurfaceAngle,guide.Value.Latitude,guide.Value.Longitude):Vector2.zero;
+            if(home && pin.magnitude<5) pinned=false;
             var flat=pinned?pin:site.Valid?SiteVector(OceanWorld.World,game.Latitude,game.SurfaceAngle,site.Latitude,site.Longitude):Vector2.zero;
             chart.Draw(p,c,game,Wide);
             Finds(p,c,heading);
@@ -1079,7 +1088,8 @@ namespace Heliopause
             if(flat.magnitude>.1f)
             {
                 var marker=c+Vector2.ClampMagnitude(TerrainChart.Relative(flat,heading)*(96/chart.Range),87);
-                if(pinned) DestinationMark(p,marker,Cyan);
+                if(home && pinned) House(p,marker);
+                else if(pinned) DestinationMark(p,marker,Cyan);
                 else p.Circle(marker,7,3,Gold);
             }
             PlaceMarks(p,c,heading);
@@ -1090,7 +1100,7 @@ namespace Heliopause
             if(!low && (pinned || site.Valid))
             {
                 string bearing=flat.magnitude<.1f?"HERE":$"{Bearing(flat):000}°";
-                Readout(p,55,(pinned?game.Map.ShortName(OceanWorld.World,14):"SITE")+"   /   "+bearing,Distance(flat.magnitude),pinned?Cyan:Gold);
+                Readout(p,55,(pinned?StarMap.ShortName(guide.Value.Name,14):"SITE")+"   /   "+bearing,Distance(flat.magnitude),pinned?Cyan:Gold);
             }
             else if(low)
             {

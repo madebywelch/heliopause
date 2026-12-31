@@ -227,7 +227,7 @@ namespace Heliopause
             if (material) rubble.Draw(this, tile, bounds, distance);
         }
 
-        static (List<Vector3>, int[]) Sphere(int level)
+        internal static (List<Vector3>, int[]) Sphere(int level)
         {
             float t = (1 + Mathf.Sqrt(5)) / 2;
             var points = new List<Vector3> { new(-1, t, 0), new(1, t, 0), new(-1, -t, 0), new(1, -t, 0), new(0, -1, t), new(0, 1, t),

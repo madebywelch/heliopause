@@ -1,3 +1,8 @@
+0464
+- Your first building gets a Home marker that leads you back
+- First iron shows how to land Swift and leave the helm
+- Look up from below the Dray's open door to climb back aboard
+
 0463
 - New journeys start on Vesper's familiar shore again
 - Tap Use for a door or hold it to choose auto-close

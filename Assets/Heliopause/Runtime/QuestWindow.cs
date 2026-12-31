@@ -484,6 +484,7 @@ namespace Heliopause
         Quest visorQuest;
         float refreshQuest;
         bool visorPad;
+        (Expedition.Station seat,bool flying,bool door,bool open) ironExit;
 
         Rect questCard;
         void DrawQuestPin()
@@ -492,8 +493,10 @@ namespace Heliopause
             var quest=game.QuestPin;
             var site=game.Home.Carried??(game.Build.Active?game.Build.WheelSite(game.Build.Kind):null)??game.Home.Here??game.Home.NearestOwn(120);
             bool pad=game.Hands.OnPad;
-            if(visorPlan.Name==null || quest!=visorQuest || site!=visorSite || visorPad!=pad || Time.unscaledTime>=refreshQuest)
+            var exit=(game.Seat,game.Flying,game.PointingAtDoor,game.SideHatchOpen);
+            if(quest==Quest.Iron && ironExit!=exit || visorPlan.Name==null || quest!=visorQuest || site!=visorSite || visorPad!=pad || Time.unscaledTime>=refreshQuest)
             {
+                ironExit=exit;
                 visorSite=site;
                 visorQuest=quest;
                 visorPad=pad;
@@ -545,6 +548,11 @@ namespace Heliopause
 
         void FirstIronMark(float w,float h,float scale)
         {
+            if(game.Flying && !game.Outside)
+            {
+                QuestHelm(w,h,scale);
+                return;
+            }
             if(game.InOrbit || game.Crew.Visiting || game.Hull!=ShipType.Swift ||
                 game.Map.Guidance(OceanWorld.World)!=null || !CanShowPin(allowBunk:true) ||
                 game.Seat is not (Expedition.Station.Berth or Expedition.Station.Walking)) return;

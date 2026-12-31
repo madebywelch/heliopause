@@ -45,8 +45,10 @@ namespace Heliopause
                 yield break;
             }
             using var film=record?System.IO.File.Create(System.IO.Path.Combine(folder,"route.mjpeg.txt")):null;
-            var image=record?new Texture2D(640,400,TextureFormat.RGB24,false):null;
-            int nextShot=1, filmedSlow=0;
+            bool trip=quest && Environment.GetEnvironmentVariable("HELIOPAUSE_QUEST_LEG")=="way-back";
+            var image=record?new Texture2D(trip?1024:640,trip?640:400,TextureFormat.RGB24,false):null;
+            double nextShot=1;
+            int filmedSlow=0;
             bool filmed=false, dark=false;
             float leastAir=600;
             wallStart=Time.realtimeSinceStartupAsDouble;
@@ -99,7 +101,7 @@ namespace Heliopause
                     RenderTexture.ReleaseTemporary(copy);
                     var jpg=image.EncodeToJPG(65);
                     film.Write(jpg,0,jpg.Length);
-                    nextShot=(int)(now-wallStart)+1;
+                    nextShot=trip?now-wallStart+.25:(int)(now-wallStart)+1;
                 }
                 peak=Math.Max(peak,dt);
                 if(now-wallStart>=minute*60)

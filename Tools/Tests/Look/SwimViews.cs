@@ -408,7 +408,7 @@ namespace Heliopause
             foreach(var r in UnityEngine.Object.FindObjectsByType<Renderer>())
             {
                 var shader=r.sharedMaterial ? r.sharedMaterial.shader.name : "";
-                if(r.forceRenderingOff || shader.Contains("Basalt") || shader.Contains("Regional") || shader.Contains("Flora") || shader.Contains("Dune") ||
+                if(r.forceRenderingOff || shader.Contains("Basalt") || shader.Contains("Regional") || shader.Contains("Highland") || shader.Contains("Flora") || shader.Contains("Dune") ||
                     shader.Contains("Breakers") || shader.Contains("Ocean")) continue;
                 r.forceRenderingOff=true;
                 hidden.Add(r);

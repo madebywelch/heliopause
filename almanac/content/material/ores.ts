@@ -17,7 +17,7 @@ import {
 export default {
   name: "Ores",
   since: "0070",
-  changed: "0431",
+  changed: "0452",
   related: [
     "cellarer",
     "soil-hose",
@@ -59,9 +59,18 @@ export default {
   },
   sections: [
     {
-      // Runtime/PlaceMarks.cs (DrawFollowed), FreightPin.cs (DrawPin).
+      // Runtime/OreSweep.cs (GlowSeconds), PulseOverlay.cs (ScanMarks, LabelDeposits).
       heading: "From the air",
-      body: "A new journey starts with the helm scanner set to Ore. If it reads Wildlife, press N to switch. Choose PULSE or press Tab. On a controller, open More with D-pad down and choose Scan pulse. If your pinned quest needs ore, the pulse follows the nearest matching deposit in range. If none is in range, it follows the nearest surveyed deposit of that ore. Deposits glow for ten seconds and leave a marker. Squares mark ore and rings mark liquids. Select a marker or choose NEXT, then follow STEER until it reads AHEAD.\nIf your pinned quest covers the deposit, steer towards the arrow beside the quest until the ore marker comes back into view. Direct gives the straight-line distance to the deposit.",
+      body: "A new journey starts with the helm scanner set to Ore. If it reads Wildlife, press N to switch. Choose PULSE or press Tab. On a controller, open More with D-pad down and choose Scan pulse. As soon as a deposit lights up, a line points from its name and distance to the glowing outline. If several veins of the same ore share a label, it gives the distance to the nearest one.",
+      picture: {
+        src: "/0452-ore.webp",
+        alt: "The red outline marks banded iron 537 m away. The white outline marks a quartz reef 798 m away.",
+      },
+    },
+    {
+      // Runtime/OreSweep.cs (QuestReturn, GlowSeconds), PlaceMarks.cs (DrawFollowed), FreightPin.cs (DrawPin).
+      heading: "Follow a marker",
+      body: "If your pinned quest needs ore, the pulse follows the nearest matching deposit in range. If none is in range, it follows the nearest surveyed deposit of that ore.\nThe glow fades after ten seconds, leaving a marker. Squares mark ore and rings mark liquids. Select a marker or choose NEXT, then follow STEER until it reads AHEAD.\nIf your pinned quest covers the deposit, steer towards the arrow beside the quest until the ore marker comes back into view. Direct gives the straight-line distance to the deposit.",
       picture: {
         src: "/ores-pulse.webp",
         alt: "Swift’s scanner marks a nearby liquid deposit. Look for squares for ore.",

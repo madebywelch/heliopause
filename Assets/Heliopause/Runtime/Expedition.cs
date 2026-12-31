@@ -1038,6 +1038,7 @@ namespace Heliopause
                 garden.TickCases(calm);
             }
             Home.Tick(calm);
+            Map.RememberHome(this);
             weather.Crash.FlyStones(calm);
             WorkSatellite(k,calm);
             TickFreight(calm);

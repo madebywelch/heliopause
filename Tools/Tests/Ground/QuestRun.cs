@@ -123,6 +123,12 @@ namespace Heliopause
                 face=old;
                 yield break;
             }
+            if(Environment.GetEnvironmentVariable("HELIOPAUSE_QUEST_LEG")=="way-back")
+            {
+                yield return WayBackFlight();
+                face=old;
+                yield break;
+            }
             if(Environment.GetEnvironmentVariable("HELIOPAUSE_QUEST_LEG")=="oil-reload")
             {
                 Require(game.QuestDone(Quest.Oil) && game.QuestPin==Quest.Oil,"completed oil and manual pin survive Continue");
@@ -1039,18 +1045,44 @@ namespace Heliopause
             yield return PlayFor(1);
         }
 
-        static IEnumerator FlyMarked(string destination)
+        static IEnumerator WayBackFlight()
         {
-            if(destination=="Home" || game.QuestDone(Quest.Lamp)) yield return SelectPlace(destination);
+            game.QuestPin=Quest.Room;
+            yield return LeaveShip1();
+            Require(game.Outside,"outside Swift");
+            yield return UnfoldCrate();
+            Require(game.SurfaceGuide?.Kind==PlaceKind.Home,"home on placement");
+            game.QuestPin=Quest.Graphite;
+            yield return HandsFree();
+            yield return Outbound();
+            yield return Dig(Matter.Graphite,1);
+            Require(Lumps(Matter.Graphite)>0 && game.SurfaceGuide?.Kind==PlaceKind.Home,"graphite restores home on foot");
+            yield return HandsFree();
+            yield return PlayFor(3);
+            yield return Helm1();
+            if(!game.EngineOn) yield return Tap(Key.I);
+            yield return PlayFor(10,()=>game.EngineSpool>=1);
+            yield return FlyMarked("Home",true);
+        }
+
+        static IEnumerator FlyMarked(string destination,bool automatic=false)
+        {
+            automatic|=FirstFive && destination=="Home";
+            if(!automatic && (destination=="Home" || game.QuestDone(Quest.Lamp))) yield return SelectPlace(destination);
+            else if(destination=="Home")
+            {
+                Require(!game.Map.Open && game.Map.Followed(0)<0 && game.SurfaceGuide?.Kind==PlaceKind.Home,"automatic return");
+                Snap("home-at-helm");
+            }
             var hud=game.GetComponent<Instruments>();
             Vector3 Mark()
             {
                 if(!hud.SurfacePin(out var mark)) throw new InvalidOperationException("no guidance mark");
                 return Vector3.ProjectOnPlane(mark,Quaternion.Inverse(game.Rotation)*Vector3.up);
             }
-            Note($"guidance {game.Map.FollowedName(0)}, power {game.Power.Live}, map {game.Map.Open}");
-            Note($"following {game.Map.FollowedName(0)} {Mark().magnitude:F0} m");
-            Require(game.Map.FollowedName(0)==destination,"chose destination");
+            Note($"guidance {game.SurfaceGuide?.Name}, power {game.Power.Live}, map {game.Map.Open}");
+            Note($"following {game.SurfaceGuide?.Name} {Mark().magnitude:F0} m");
+            Require(game.SurfaceGuide?.Name==destination,"chose destination");
             yield return PlayFor(40,()=>game.Hovering && game.Local.Clearance>420,Key.Space);
             Require(game.Hovering && game.Local.Clearance>10,"lifted");
             yield return PlayFor(12,()=>game.PilotVelocity.magnitude<2,Key.X);
@@ -1058,7 +1090,7 @@ namespace Heliopause
             {
                 var pin=Mark();
                 float d=pin.magnitude;
-                Note($"mark {game.Map.FollowedName(0)} {d:F0} m, clearance {game.Local.Clearance:F0} m");
+                Note($"mark {game.SurfaceGuide?.Name} {d:F0} m, clearance {game.Local.Clearance:F0} m");
                 var keys=new System.Collections.Generic.List<Key>();
                 if(Mathf.Abs(pin.x)>.3f*d) keys.Add(pin.x>0?Key.D:Key.A);
                 if(Mathf.Abs(pin.z)>.3f*d) keys.Add(pin.z>0?Key.W:Key.S);

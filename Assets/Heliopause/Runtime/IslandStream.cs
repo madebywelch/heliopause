@@ -105,6 +105,7 @@ namespace Heliopause
         readonly DuneRelief dunes = new();
         readonly CrestDrift crests = new();
         readonly DuneRocks rocks;
+        internal readonly CragField Crags;
         readonly DuneSkin skin;
         readonly DuneSkin.Lay carve;
         bool atlasDirty, recut;
@@ -141,6 +142,7 @@ namespace Heliopause
             Shader.SetGlobalTexture(FloorAtlas, floor);
             Shader.SetGlobalTexture(CoastAtlas, shore);
             root = new GameObject("Volcanic islands").transform;
+            Crags = new CragField(root, material);
             // Other threads read the wind-blown sand and cannot load it.
             _ = SandTile.Ridges;
             hand = new Groundwork(this);
@@ -265,7 +267,7 @@ namespace Heliopause
                 if (x < -margin || z < -margin || x > Side + margin || z > Side + margin) continue;
                 if (Touches(cell.footprint, x, z, radius)) return true;
             }
-            return false;
+            return Crags.Overlaps(east, north, radius);
         }
 
         // A footprint keeps landings clear of a rock and reaches 1.72 times as
@@ -286,7 +288,7 @@ namespace Heliopause
                     found[count++] = new Vector3((float)dx, (float)dz, rock.y / 1.72f);
                 }
             }
-            return count;
+            return Crags.Survey(east, north, reach, found, count);
         }
 
         // Beside a pit the tiles wait until the volume has the crater too.
@@ -468,6 +470,7 @@ namespace Heliopause
                 Shader.SetGlobalVector(FloorOrigin, new Vector4(offset.x, offset.y, 1 + Slot(x), 1 + Slot(z)));
             }
 
+            if (active) Crags.Update(east, north, observer, velocity);
             (ringX, ringZ, corner) = (x, z, offset);
             Advance();
             // Keep landing contact immediate, even on an intersection of four
@@ -698,6 +701,7 @@ namespace Heliopause
                 if (cell.rock && cell.rock.enabled) Physics.IgnoreCollision(body, cell.rock, open);
             }
             dug.Part(body, open);
+            Crags.Part(body, open);
         }
 
         // The metre lattice of every published hole, for the finer grid.
@@ -860,7 +864,9 @@ namespace Heliopause
             if (Highland(World))
             {
                 var camera = Camera.main;
-                if (camera) DrawGravel(root.InverseTransformPoint(camera.transform.position));
+                if (!camera) return;
+                DrawGravel(root.InverseTransformPoint(camera.transform.position));
+                Crags.Draw(camera);
                 return;
             }
             if (!dunes.Active) return;
@@ -950,6 +956,7 @@ namespace Heliopause
             dunes.Dispose();
             crests.Dispose();
             rocks.Dispose();
+            Crags.Dispose();
             skin.Dispose();
             dug.Dispose();
             if (FloorProbe == Probe) FloorProbe = null;

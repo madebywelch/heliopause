@@ -7,7 +7,7 @@ import { photos } from "../../lib/home";
 export default {
   name: "Getting started",
   since: "0399",
-  changed: "0451",
+  changed: "0453",
   keywords: ["first hour", "beginner", "new player", "walkthrough"],
   summary: "Your first hour on Vesper starts aboard Swift.",
   action:
@@ -31,14 +31,14 @@ export default {
   // docs/download.html, HomeField.cs (rising walls), HomeWheel.cs.
   sections: [
     {
-      // SessionDisplay.cs, LoadingView.cs, WayIn.cs, Pipelines.cs, KeyMap.cs and QuestWindow.cs.
+      // SessionDisplay.cs, LoadingView.cs, WayIn.cs, Pipelines.cs, JourneyQuests.cs (BeginQuests, AdvanceQuestPin).
       heading: "Start a new journey",
       keywords: ["Windows", "Vulkan", "Preparing shaders", "main menu", "Mac loading pause"],
       picture: {
         src: "/0413-menu.webp",
         alt: "New journey is highlighted above Creative in the menu beside Kestrel on the dunes.",
       },
-      body: "On a Windows 10 or 11 PC, download Heliopause. Open HeliopauseSetup.exe in Downloads. Check the download size above Install, then choose Install. If Windows blocks the unsigned installer, leave protection on and use the Discord link on the download page.\nChoose Play, then New journey. On Windows your ship stays in view while the game loads. “Preparing shaders” gets the graphics ready for your first flight with Vulkan. On Mac, New journey now skips the long pause just before you see the door.\nThe game saves as you go. Next time, check your ship and location beside Continue.\nYou wake inside Swift. Press F5 or choose More > Quests on a controller. Follow First iron on your visor from the bunk to the ore.",
+      body: "On a Windows 10 or 11 PC, download Heliopause. Open HeliopauseSetup.exe in Downloads. Check the download size above Install, then choose Install. If Windows blocks the unsigned installer, leave protection on and use the Discord link on the download page.\nChoose Play, then New journey. On Windows your ship stays in view while the game loads. “Preparing shaders” gets the graphics ready for your first flight with Vulkan. On Mac, New journey now skips the long pause just before you see the door.\nThe game saves as you go. Next time, check your ship and location beside Continue.\nYou wake inside Swift. Look at the top left of your visor for First iron. Your visor follows each unfinished quest automatically through “A light to carry”.",
     },
     {
       // PlaceMarks.cs and QuestWindow.cs (FirstIronMark, StarterRock).
@@ -57,7 +57,16 @@ export default {
         src: "/0451-iron.webp",
         alt: "A gold diamond marks a rust-red rock beneath the label “Iron 8 m”.",
       },
-      body: "Follow the “Iron” marker to the red rock. If you lose the marker, follow the rusty stones uphill. Hold the backquote key (\u0060) or D-pad down, move the mouse or right stick right to Scan and release.\nFirst iron shows how to aim. Hold the right mouse button or L2. If Closer look is set to “Click once”, press it once instead. Keep the dot on bare rock until you see “Banded iron”.\nOpen the tool ring again, point up to Dig and release. Aim at a red band and hold the left mouse button or R2. Listen for a knock as each lump arrives. Open your pack with Tab or D-pad up. The first lump completes First iron and earns your pilot one point. Close your pack and gather four lumps (12 kg) for steel. In Quests, open Attributes to spend your point or choose Later to keep it.",
+      body: "Follow the “Iron” marker to the red rock. If you lose the marker, follow the rusty stones uphill. Hold the backquote key (\u0060) or D-pad down, move the mouse or right stick right to Scan and release.\nFirst iron shows how to aim. Hold the right mouse button or L2. If Closer look is set to “Click once”, press it once instead. Keep the dot on bare rock until you see “Banded iron”.\nOpen the tool ring again, point up to Dig and release. Aim at a red band and hold the left mouse button or R2. Listen for a knock as each lump arrives.",
+    },
+    {
+      // JourneyQuests.cs (AdvanceQuestPin), QuestWindow.cs (QuestVisible), QuestText.cs and KeyMap.cs.
+      heading: "Watch for the next quest",
+      picture: {
+        src: "/0453-quests.webp",
+        alt: "A tick beside First iron gives way to a gold diamond beside A room of your own.",
+      },
+      body: "Your first lump earns a pilot point. Watch for the tick beside First iron. Two seconds later, “A room of your own” takes its place. You can keep digging. Gather four lumps (12 kg) in all for steel. Check your pack with Tab or D-pad up.\nPress F5 or choose More > Quests on a controller. Then open Attributes to spend your point or choose Later to keep it.",
     },
     {
       // HomeBuild.cs (Ready), HomeFrames.cs (Hints), HomeLedger.cs (Explain).
@@ -95,7 +104,7 @@ export default {
         src: "/0437-quartz.webp",
         alt: "The scanner finds a Quartz reef 2.7 m away beneath pebbly ground.",
       },
-      body: "“A light to carry” follows First steel. Save your first bar for the Hand lamp. You’ll also need one glass and one wire.\nPulse in Ore mode at the helm. When the visor says “Land by Quartz reef”, touch down nearby. Scan the ground with the multi-tool, then switch to Dig and collect quartz for glass.",
+      body: "Save one steel bar for the Hand lamp. You’ll also need one glass and one wire.\nPulse in Ore mode at the helm. When the visor says “Land by Quartz reef”, touch down nearby. Scan the ground with the multi-tool, then switch to Dig and collect quartz for glass.",
     },
     {
       // Runtime/QuestText.cs (Missing, InFurnace, Melt), JourneyQuests.cs (Personal).
@@ -109,7 +118,7 @@ export default {
     {
       // Runtime/JourneyQuests.cs (personal progress), Substance.cs (Print.Table), QuestText.cs.
       heading: "Oil canister",
-      body: "For the optional Oil canister quest, print a 20 L canister aboard Swift for three steel bars. Choose Take.\nAt the black seep near your first landing spot, hold the canister and aim at the wet centre. Hold left click or R2. The quest completes as soon as the gauge rises above zero.",
+      body: "Print a 20 L canister aboard Swift for three steel bars. Choose Take.\nAt the black seep near your first landing spot, hold the canister and aim at the wet centre. Hold left click or R2. When the gauge rises above zero, you have oil to take home.",
       picture: {
         src: "/oil-canister.webp",
         alt: "A white canister draws oil through a hose at a seep. Its gauge reads 8.5 L.",
@@ -123,13 +132,13 @@ export default {
         src: "/oil-tank.webp",
         alt: "A pilot pours oil from a white canister into the red inlet on top of the tank.",
       },
-      body: "To finish the optional Oil at home quest, bring your canister of oil back to the shelter.\nThe tank costs 15 blocks and three steel bars. If you’re short on blocks, land on dry ground within 150 m of SITE. At the helm, open Map > Ship > Review purchase and confirm 300 blocks for 360 cr.\nBack home, choose Yard > Oil tank in the Builder. Place it on a clear patch of floor. Aim the canister at the red inlet and press E or Square to pour. Even a splash completes the quest.",
+      body: "Open Quests and pin “Oil at home” to your visor. Bring your canister of oil back to the shelter.\nThe tank costs 15 blocks and three steel bars. If you’re short on blocks, land on dry ground within 150 m of SITE. At the helm, open Map > Ship > Review purchase and confirm 300 blocks for 360 cr.\nBack home, choose Yard > Oil tank in the Builder. Place it on a clear patch of floor. Aim the canister at the red inlet and press E or Square to pour. Even a splash completes the quest.",
     },
     {
       // Runtime/JourneyQuests.cs (Workshop), HomeShape.cs (HomeCost.Of), HomeWheel.cs.
       heading: "Table and chair",
       picture: photos.room,
-      body: "You can do this optional quest before or after the oil quests. In the Builder, open Living. Place a table and a chair in the same building. The table costs two steel bars and seven blocks. The chair costs one steel bar and three blocks.",
+      body: "You can furnish your shelter before or after collecting oil. In the Builder, open Living. Place a table and a chair in the same building. The table costs two steel bars and seven blocks. The chair costs one steel bar and three blocks.",
     },
   ],
 };

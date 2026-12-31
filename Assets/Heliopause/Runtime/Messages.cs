@@ -49,6 +49,7 @@ namespace Heliopause
 
         internal void Collected(Tool item,string box,bool full)
         {
+            if(Stuff.IsOre(item)) Map.Mined(this,Stuff.Ore(item));
             int count=remaining>0 && pickup==item && destination==box?lumps+1:1;
             string where=box==null?"Pack":"box";
             Notify($"{Items.Of(item).Name} +{count*Stuff.LumpKg:0} kg in {where}"+(full?". Box full.":""));

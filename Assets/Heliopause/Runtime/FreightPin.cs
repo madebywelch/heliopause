@@ -35,8 +35,8 @@ namespace Heliopause
         {
             point=default;
             if(!CanShowPin() || game.Route.InTransitSpace ||
-                !game.Map.TrySurfacePin(OceanWorld.World,out var latitude,out var longitude)) return false;
-            point=PlacePoint(latitude,longitude,game.Seat==Expedition.Station.Helm?0:2);
+                game.SurfaceGuide is not Landmark guide) return false;
+            point=PlacePoint(guide.Latitude,guide.Longitude,game.Seat==Expedition.Station.Helm?0:2);
             return true;
         }
 
@@ -113,7 +113,7 @@ namespace Heliopause
             for(int i=0;i<2 && (edge || diamond);i++)
             {
                 float t=i==0?4:2;
-                Color ink=i==0?panel:accent;
+                Color ink=i==0?CabinLight.Alpha(panel,panel.a*accent.a):accent;
                 Fill(-7,-7-t*.5f,14+t*.5f,t,ink);
                 Fill(7-t*.5f,-7,t,14,ink);
                 if(edge) continue;
@@ -186,7 +186,7 @@ namespace Heliopause
         }
 
         (Rect icon,Rect caption) DrawPin(float w,float h,float scale,Vector3 point,string label,Color accent,
-            (Rect icon,Rect caption) freight=default,Rect navigation=default,PlaceKind? sign=null,float top=65,bool selectedOre=false)
+            (Rect icon,Rect caption) freight=default,Rect navigation=default,PlaceKind? sign=null,float top=65,bool selectedOre=false,bool quiet=false)
         {
             var cam=game.eyes;
             var ray=cam.transform.InverseTransformPoint(point);
@@ -219,7 +219,15 @@ namespace Heliopause
             }
             bool Obstructed(Rect area) => area.Overlaps(freight.icon) || area.Overlaps(freight.caption) ||
                 area.Overlaps(navigation) || area.Overlaps(questCard);
-            bool walking=Inventory.OnFoot(game);
+            if(quiet)
+            {
+                var box=new Rect(pin.x-10,pin.y-10,20,20);
+                if(StarMap.Overlaps(placeTags,box) || (pin-center).sqrMagnitude<20*20) return default;
+                game.Map.Signs.Draw(pin,18,sign.Value,accent);
+                return (box,default);
+            }
+            bool returning=sign is PlaceKind.Home or PlaceKind.Ship;
+            bool walking=Inventory.OnFoot(game) && !returning;
             string text=null;
             float width=0;
             if(!walking)
@@ -252,6 +260,7 @@ namespace Heliopause
             if(Obstructed(icon)) return default;
             PinOutline(pin,direction,accent,edge,sign==null);
             if(!edge && sign.HasValue) game.Map.Signs.Draw(pin,30,sign.Value,accent);
+            else if(edge && returning) game.Map.Signs.Draw(pin-direction.normalized*12,19,sign.Value,accent);
             if(walking) return (icon,default);
             float y=pin.y+(pin.y>bottom-48?-46:17);
             float x=Mathf.Clamp(pin.x-width*.5f,8,w-width-8);
@@ -266,7 +275,7 @@ namespace Heliopause
                     (swiftOre && !ClearSwiftPost(ref caption,w,h,scale)) || Obstructed(caption))
                     return (icon,default);
             }
-            Fill(caption.x,caption.y,width,28,panel);
+            Fill(caption.x,caption.y,width,28,CabinLight.Alpha(panel,panel.a*accent.a));
             Text(caption.x,caption.y-1,text,14,accent,width,true);
             return (icon,caption);
         }

@@ -10,6 +10,8 @@ namespace Heliopause
     internal static class Freshwater
     {
         internal static double3 Origin; // east, height of pool, north
+        internal static float Lip(float x)=>-1.45f+.16f*sin(1.7f*x)+.07f*cos(3.4f*x);
+        internal const float ThrowDistance=5.2f; // metres downstream from the lip
         internal static float Centre(float z) => 2.2f*sin(.17f*z)+.7f*sin(.32f*z);
         internal static float Level(float z) => z>=0 ? 7+.09f*z+.65f*smoothstep(8,12,z) : .04f*min(0,z+23);
 

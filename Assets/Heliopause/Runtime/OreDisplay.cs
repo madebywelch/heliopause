@@ -37,7 +37,7 @@ namespace Heliopause
             get
             {
                 float span=game.ObservedHull.OreRange;
-                if(fullScope || Minerals.Count==0 || Minerals.Running) return span;
+                if(fullScope || Minerals.Returning || Minerals.Count==0 || Minerals.Running) return span;
                 float near=Minerals[Minerals.Target].Offset(game).magnitude;
                 while(span>=200 && near<span*.42f) span*=.5f;
                 return span;
@@ -105,8 +105,26 @@ namespace Heliopause
             Tab(p,ModeTab,ModeFocus,"ORE");
             p.Text(-62,-135,$"{span:0} M",16,White,false,60);
 
+            // Swift starts with the scanner open on NAV. Keep the pulse results
+            // selectable, but steer home once the sample is aboard.
+            var guide=game.SurfaceGuide;
+            var house=guide?.Kind==PlaceKind.Home?guide:game.ReturnMark;
+            bool returning=false;
+            if(house is Landmark home && home.Kind==PlaceKind.Home)
+            {
+                var offset=SiteVector(OceanWorld.World,game.Latitude,game.SurfaceAngle,home.Latitude,home.Longitude);
+                returning=guide?.Kind==PlaceKind.Home && offset.magnitude>5;
+                if(offset.magnitude>5) House(p,OnScope(offset,heading,span));
+                if(returning)
+                {
+                    Readout(p,55,StarMap.ShortName(home.Name,14)+"   /   "+$"{Bearing(offset):000}°",Distance(offset.magnitude),Landmark.Tint(home.Kind));
+                    Readout(p,-8,"SCAN REACH",$"{game.ObservedHull.OreRange:0} M",White);
+                    Readout(p,-71,"SURFACE PULSE",status,White);
+                }
+            }
             if(sweep.Count==0)
             {
+                if(returning) return;
                 Readout(p,55,"SCAN REACH",$"{game.ObservedHull.OreRange:0} M",White);
                 Readout(p,-8,"RESOURCES","ORE + LIQUIDS",Cyan);
                 Readout(p,-71,high?"DESCEND TO SCAN":"SURFACE PULSE",
@@ -118,12 +136,17 @@ namespace Heliopause
             {
                 var hit=sweep[i];
                 Vector2 point=OnScope(hit.Offset(game),heading,span);
-                bool chosen=sweep.Target==i;
+                bool chosen=!returning && sweep.Target==i;
                 bool quiet=hit.ScopeOnly(game.ObservedHull);
                 var tint=quiet?Muted:focus==PlotFocus+i?White:hit.Tint;
                 if(hit.Liquid) p.Circle(point,3.5f,2,tint);
                 else p.Bar(point.x-2.5f,point.y,5,5,tint);
                 if(chosen) p.Circle(point,8,2,quiet?Muted:White);
+            }
+            if(returning)
+            {
+                if(sweep.Count>1) Tab(p,NextTrack,NextFocus,"NEXT >");
+                return;
             }
             var fix=sweep[sweep.Target];
             p.Text(0,73,fix.Name.ToUpperInvariant(),23,fix.Tint,false,232);

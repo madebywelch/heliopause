@@ -92,6 +92,91 @@ namespace Heliopause
         internal string PinName(int world,int index) => pins[world][index].Name;
         internal int Followed(int world) => (uint)world<followed.Length ? followed[world] : -1;
 
+        // The crew ledger survives reloads and remains available beyond draw range.
+        // Keep the default separate from saved pins and orbital transfer targets.
+        readonly HomeSite[] residence=new HomeSite[OceanWorld.WorldCount];
+        readonly HomeSite[] newest=new HomeSite[OceanWorld.WorldCount];
+        HomeSite previousRoom,questHome;
+        internal HomeSite QuestHome(int world) => questHome?.Anchor.World==world?questHome:residence[world];
+        internal void RememberHome(Expedition game)
+        {
+            int world=OceanWorld.World;
+            var sites=game.Home.Ledger.Sites;
+            HomeSite last=null;
+            bool standing=false;
+            for(int i=sites.Count-1;i>=0;i--)
+            {
+                var site=sites[i];
+                if(!site.Standing || site.Anchor.World!=world) continue;
+                last??=site;
+                if(site==residence[world]) { standing=true; break; }
+            }
+            if(!standing || newest[world]!=last) residence[world]=last;
+            newest[world]=last;
+            var room=game.Home.Here;
+            if(room!=null && room!=previousRoom && room.Standing) residence[world]=room;
+            previousRoom=room;
+
+            questHome=null;
+            if(!game.Poor || game.QuestsHidden || game.QuestDone(game.QuestPin) || residence[world]==null) return;
+            var machine=game.QuestPin switch {
+                Quest.Furnace or Quest.Power or Quest.Steel or Quest.Canister or Quest.Seat or Quest.Lamp=>HomeKind.Furnace,
+                Quest.Oil=>HomeKind.OilTank,
+                _=>HomeKind.None
+            };
+            if(machine==HomeKind.None || residence[world].Has(machine)) return;
+            for(int i=sites.Count-1;i>=0;i--)
+            {
+                var site=sites[i];
+                if(!site.Standing || site.Anchor.World!=world || !site.Has(machine)) continue;
+                questHome=site;
+                break;
+            }
+        }
+
+        internal Landmark? Residence(int world)
+        {
+            if((uint)world>=residence.Length || QuestHome(world) is not { Standing:true } site) return null;
+            var home=HomePlace(site);
+            home.Name=HomeLabel(site);
+            return home;
+        }
+
+        internal void Mined(Expedition game,Matter ore)
+        {
+            int world=OceanWorld.World;
+            if(!game.Standing(out _,out double lat,out double lon)) return;
+            var sweep=game.avionics.Minerals;
+            bool nearby=false;
+            if(Guidance(world) is Landmark mark && mark.Kind==PlaceKind.Ore &&
+                Expedition.Course(game,lat,lon,mark.Latitude,mark.Longitude).sqrMagnitude<45*45)
+            {
+                if(temporary[world]!=null)
+                {
+                    if(spotWorld==world) ForgetSpot();
+                    temporary[world]=null;
+                }
+                else followed[world]=-1;
+                nearby=true;
+            }
+            if(nearby || ore==Matter.Graphite && game.QuestPin==Quest.Graphite ||
+                sweep.Count>0 && !sweep[sweep.Target].Liquid && sweep[sweep.Target].Solid.ore==ore)
+                sweep.Returning=true;
+
+            // The lamp trip has two stops. Lead to the other surveyed ore
+            // while it is still needed, then let Home take over.
+            if(!nearby || world!=0 || game.QuestPin!=Quest.Lamp || Guidance(world)!=null) return;
+            var next=game.PinnedOre();
+            if(next==ore || next is not (Matter.Quartz or Matter.Copper)) return;
+            for(int i=0;i<SurfacePinCount(world);i++)
+            {
+                var pin=pins[world][i];
+                if(pin.Kind!=PlaceKind.Ore || LandingSite.SurveyName(pin.Latitude,pin.Longitude)!=Crafting.Plain(next)) continue;
+                followed[world]=i;
+                break;
+            }
+        }
+
         internal Landmark? Guidance(int world)
         {
             if((uint)world>=pins.Length) return null;
@@ -100,6 +185,9 @@ namespace Heliopause
         }
 
         internal int GuidanceIndex(int world) => (uint)world<temporary.Length && temporary[world]==null?Followed(world):-1;
+
+        bool DefaultHome(in Row row) => row.Home!=null && QuestHome(row.World)==row.Home &&
+            Guidance(row.World)==null && owner?.Settings.markers==true;
 
         bool Active(in Row row) => temporary[row.World] is Landmark home
             ? row.Home!=null && SameAnchor(row.Place,home)
@@ -233,9 +321,10 @@ namespace Heliopause
         }
 
         // The name on the small glass of a trike or a flight panel.
-        internal string ShortName(int world,int limit)
+        internal string ShortName(int world,int limit) => ShortName(FollowedName(world),limit);
+        internal static string ShortName(string label,int limit)
         {
-            string name=FollowedName(world).ToUpperInvariant();
+            string name=label.ToUpperInvariant();
             if(name.Length<=limit) return name;
             int comma=name.IndexOf(','),cut=comma>2 && comma<=limit?comma:name.LastIndexOf(' ',limit);
             return name.Substring(0,cut>2?cut:limit).TrimEnd(' ',',','.','-','&','/',':','(');
@@ -674,7 +763,7 @@ namespace Heliopause
         }
 
         // Allow disk roundoff, but a flag one centimetre away is distinct.
-        static bool SameAnchor(in Landmark a,in Landmark b) =>
+        internal static bool SameAnchor(in Landmark a,in Landmark b) =>
             Math.Abs(a.Latitude-b.Latitude)<1e-12 && Math.Abs(a.Longitude-b.Longitude)<1e-12;
 
         // Positions are rounded on the way to a crew mate, so a kept copy of
@@ -929,7 +1018,7 @@ namespace Heliopause
                 {
                     if(placesOpen && Board.Contains(p) || HasChoice && followCard.Contains(p)) continue;
                     var ink=i==chosen?gold:lead?Color.white:aqua;
-                    if(i==chosen || Active(row)) Ring(p,ink);
+                    if(i==chosen || Active(row) || DefaultHome(row)) Ring(p,ink);
                     signs.Draw(p,22,row.Place.Kind,ink);
                     GroundTag(p,Fit(row.Place.Name,162,16,true)+"   "+Range(row.Metres),ink,row.Place);
                     continue;
@@ -957,7 +1046,7 @@ namespace Heliopause
                     Fill(box,CabinLight.Overlay);
                     Text(new Rect(box.x+7,box.y,width,22),text,13,tint);
                 }
-                if(Active(row)) Ring(p,tint);
+                if(Active(row) || DefaultHome(row)) Ring(p,tint);
                 signs.Draw(p,local?12:lead?26:22,kind,tint);
             }
             if(placesOpen)
@@ -1283,6 +1372,31 @@ namespace Heliopause
 
     public sealed partial class Expedition
     {
+        internal bool TrackingDeposit
+        {
+            get
+            {
+                if(QuestPin==Quest.Oil && !QuestsHidden && Goods.OilAvailable(true)>0) return false;
+                var scan=avionics.Minerals;
+                return avionics.OreMode && scan.Active && scan.Count>0 && !scan.Returning &&
+                    scan.Origin.World==OceanWorld.World && !scan[scan.Target].ScopeOnly(ObservedHull);
+            }
+        }
+
+        internal Landmark? ReturnMark
+        {
+            get
+            {
+                if(!Settings.markers || InOrbit || Route.InTransitSpace) return null;
+                if(Map.Residence(OceanWorld.World) is Landmark home) return home;
+                if(Outside && Inventory.OnFoot(this) && Moored(out int world,out double lat,out double lon) && world==OceanWorld.World)
+                    return new Landmark { Kind=PlaceKind.Ship, Name=Fleet.Active.Name, Latitude=lat, Longitude=lon };
+                return null;
+            }
+        }
+
+        internal Landmark? SurfaceGuide => Map.Guidance(OceanWorld.World) ?? (TrackingDeposit?null:ReturnMark);
+
         // Close to the ship the ground is laid out in metres on a flat grid,
         // so a walker's offset from the ship is their offset on the planet.
         internal bool Standing(out int world,out double latitude,out double longitude)

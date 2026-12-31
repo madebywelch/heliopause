@@ -102,6 +102,20 @@ namespace Heliopause
             Notify("No room inside the hold. Try the side door");
         }
 
+        // When the ladder cannot reach the ground, the climb out leaves a line
+        // hanging from the sill. Reach it sideways and look up at its anchor.
+        bool BelowSill(Ray ray,float reach)
+        {
+            if(!steps.Stranded || HatchAperture<.98f || !Feet.Grounded) return false;
+            var up=Feet.LocalUp;
+            var sill=HatchSill-ray.origin;
+            float rise=Vector3.Dot(sill,up);
+            if(rise<=0 || (sill-up*rise).sqrMagnitude>reach*reach) return false;
+            float along=Vector3.Dot(sill,ray.direction);
+            return along>0 && (sill-ray.direction*along).sqrMagnitude<.5f*.5f &&
+                !Physics.Raycast(ray,along,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore);
+        }
+
         bool AimWreck(Ray ray)
         {
             byRamp=false;
@@ -110,7 +124,9 @@ namespace Heliopause
             float cover=HatchCover;
             if(Outside)
             {
-                if(steps.Ready && !steps.Fallback || !AtEntry(ray,ReachFor(Use.ClimbIn))) return false;
+                if(steps.Ready && !steps.Fallback) return false;
+                float arm=ReachFor(Use.ClimbIn);
+                if(!AtEntry(ray,arm) && (cover>Passable || !BelowSill(ray,arm))) return false;
                 if(cover>Passable)
                 {
                     // Back in the way he came, from the hollow that he has dug.

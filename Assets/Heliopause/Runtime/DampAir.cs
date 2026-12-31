@@ -22,6 +22,9 @@ namespace Heliopause
             internal bool Known;
             internal int X,Z;
             internal float Wood,Still,Floor,Shown;
+#if UNITY_EDITOR
+            internal float Spray;
+#endif
         }
         readonly Site[] sites=new Site[Side*Side];
         readonly System.Diagnostics.Stopwatch watch=new();
@@ -41,10 +44,44 @@ namespace Heliopause
             return order;
         }
 
+#if UNITY_EDITOR
+        double3 reach;
+
+        // The stream is narrower than a texel. Sample the water sheet against
+        // its bed every four metres so a bend cannot slip between cell centres.
+        static bool FreshAir(double east,double north,ref Site site)
+        {
+            var o=Freshwater.Origin;
+            if(o.y==0 || Math.Abs(east-o.x)>17+Step/2 || Math.Abs(north-o.z)>34+Step/2) return false;
+            int wet=0;
+            float sum=0;
+            for(int j=2-Step/2;j<Step/2;j+=4)
+            for(int i=2-Step/2;i<Step/2;i+=4)
+            {
+                if(!Freshwater.Water(east+i,north+j,out float surface)) continue;
+                float x=(float)(east+i-o.x), z=(float)(north+j-o.z);
+                if(Freshwater.Bed(x,z)>=Freshwater.Level(z)) continue;
+                wet++;
+                sum+=surface-OpenOcean.Draft;
+            }
+            // The jet lands five metres downstream. Keep its source at pool
+            // height even when this cell also straddles the top of the sill.
+            float dx=(float)(east-o.x), dz=(float)(north-o.z)-Freshwater.Lip(0)+Freshwater.ThrowDistance;
+            site.Spray=Mathf.Clamp01(1-(dx*dx+dz*dz)/(Step*Step));
+            if(wet==0 && site.Spray==0) return false;
+            site.Floor=site.Spray>0 ? (float)o.y : sum/wet;
+            site.Still=Mathf.Clamp01(wet/8f);
+            return true;
+        }
+#endif
+
         static Site Survey(int x,int z)
         {
             double east=x*(double)Step, north=z*(double)Step;
             var site=new Site { Known=true,X=x,Z=z };
+#if UNITY_EDITOR
+            if(FreshAir(east,north,ref site)) return site;
+#endif
             const float level=-OpenOcean.Draft;
             if(!OceanWorld.TryLand(east,north,out float deck,out var up))
             {
@@ -81,6 +118,13 @@ namespace Heliopause
             }
             if((wait-=dt)<=0 || cool<0) { wait=2; cool=Chill(game,Mathf.Max(0,height)); }
             ulong key=OceanWorld.GroundKey(0);
+#if UNITY_EDITOR
+            if(!reach.Equals(Freshwater.Origin))
+            {
+                reach=Freshwater.Origin;
+                Array.Clear(sites,0,sites.Length);
+            }
+#endif
             if(key!=ground) { Array.Clear(sites,0,sites.Length); ground=key; }
             int x=(int)Math.Floor(east/Step), z=(int)Math.Floor(north/Step);
             watch.Restart();
@@ -95,29 +139,39 @@ namespace Heliopause
             if(!map) map=new Texture2D(Side,Side,TextureFormat.RGBAHalf,false,true)
                 { name="Damp air",wrapMode=TextureWrapMode.Repeat,filterMode=FilterMode.Bilinear,hideFlags=HideFlags.HideAndDontSave };
             var texels=map.GetRawTextureData<half4>();
-            float ease=1-Mathf.Exp(-dt);
-            for(int i=0;i<sites.Length;i++)
-            {
-                ref var site=ref sites[i];
-                bool about=site.Known && Math.Abs(site.X-x)<=Side/2 && Math.Abs(site.Z-z)<=Side/2;
-                site.Shown=about ? Mathf.Lerp(site.Shown,1,ease) : 0;
-                texels[i]=new(new float4(site.Wood*site.Shown,site.Still*site.Shown,site.Floor-height,0));
-            }
-            map.Apply(false);
-            const double turn=Side*(double)Step;
-            static float Wrap(double v) => (float)(v-Math.Floor(v));
-            double scale=Math.Max(.05,Math.Cos(east/OceanWorld.Radius));
             // Without sun there is nothing to see it by, so it comes with the light.
             float seen=Mathf.InverseLerp(.05f,.30f,sunlight)*Mathf.Clamp01((300-altitude)/120);
             float calm=1-Mathf.InverseLerp(11,20,air.SurfaceWind.magnitude);
             float damp=Mathf.Max(cool,Mathf.Clamp01(2*air.Rain));
             Wood=seen*Mathf.Lerp(.0035f,.0065f,damp);
             Mist=seen*calm*.035f*cool;
+            float water=Mist;
+#if UNITY_EDITOR
+            // Mix per metre here to reuse the shader's mist channel and wisps.
+            float spray=seen*.035f;
+            if(reach.y!=0) water=1;
+#endif
+            float ease=1-Mathf.Exp(-dt);
+            for(int i=0;i<sites.Length;i++)
+            {
+                ref var site=ref sites[i];
+                bool about=site.Known && Math.Abs(site.X-x)<=Side/2 && Math.Abs(site.Z-z)<=Side/2;
+                site.Shown=about ? Mathf.Lerp(site.Shown,1,ease) : 0;
+                float still=site.Still;
+#if UNITY_EDITOR
+                if(reach.y!=0) still=Mathf.Max(still*Mist,site.Spray*spray);
+#endif
+                texels[i]=new(new float4(site.Wood*site.Shown,still*site.Shown,site.Floor-height,0));
+            }
+            map.Apply(false);
+            const double turn=Side*(double)Step;
+            static float Wrap(double v) => (float)(v-Math.Floor(v));
+            double scale=Math.Max(.05,Math.Cos(east/OceanWorld.Radius));
             Shader.SetGlobalTexture(Map,map);
             Shader.SetGlobalVector(Grid,new Vector4(Wrap((east/Step+.5)/Side),Wrap((north/Step+.5)/Side),(float)(1/turn),(float)(1/(turn*scale))));
             Shader.SetGlobalVector(Lie,new Vector4(height,(float)(BinarySystem.Time%36000),0,0));
             // The air of a cabin or a room is its own.
-            Shader.SetGlobalVector(Air,new Vector4(Wood,Mist,(game.Outside || game.Exterior) && !roofed ? 0 : 6,0));
+            Shader.SetGlobalVector(Air,new Vector4(Wood,water,(game.Outside || game.Exterior) && !roofed ? 0 : 6,0));
         }
 
         public void Dispose()

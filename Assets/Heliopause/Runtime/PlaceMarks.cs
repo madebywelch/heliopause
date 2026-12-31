@@ -40,27 +40,39 @@ namespace Heliopause
             placeTags.Add(freight.caption);
             placeTags.Add(navigation);
             if(questCard.width>0) placeTags.Add(questCard);
-            if(questCard.width>0 && visorQuest is Quest.Room or Quest.Furnace && !game.QuestDone(visorQuest))
-                PlacementMark(w,h,scale);
             int world=OceanWorld.World,index=game.Map.GuidanceIndex(world);
-            if(game.Map.Guidance(world) is Landmark place && SurfacePin(out var point))
-            {
-                if(Vector3.Distance(point,game.eyes.transform.position)>Arrived)
-                {
-                    var tint=Landmark.Tint(place.Kind);
-                    var (icon,caption)=DrawPin(w,h,scale,point,place.Name,tint,freight,navigation,place.Kind);
-                    placeTags.Add(icon);
-                    placeTags.Add(caption);
-                }
-            }
+            int beforeQuest=placeTags.Count;
+            var guide=game.SurfaceGuide;
+            bool visible=SurfacePin(out var point);
+            float distance=visible?Vector3.Distance(point,game.eyes.transform.position):0;
+            bool near=distance<22 || guide?.Kind!=PlaceKind.Home;
+            if(near && questCard.width>0 && visorQuest is Quest.Room or Quest.Furnace && !game.QuestDone(visorQuest))
+                PlacementMark(w,h,scale);
             if(questCard.width>0 && game.QuestPin==Quest.Iron && !game.QuestDone(Quest.Iron))
                 FirstIronMark(w,h,scale);
-            else if(questPost!=null) QuestPost(questPost);
+            else if(questPost!=null && near) QuestPost(questPost);
             else QuestHelm(w,h,scale);
+            bool localQuest=placeTags.Count>beforeQuest;
+            if(visible && !localQuest && distance>Arrived && guide is Landmark place)
+            {
+                var tint=Landmark.Tint(place.Kind);
+                if(place.Kind is PlaceKind.Home or PlaceKind.Ship)
+                    tint.a=Mathf.InverseLerp(Arrived,16,distance);
+                var (icon,caption)=DrawPin(w,h,scale,point,place.Name,tint,freight,navigation,place.Kind);
+                placeTags.Add(icon);
+                placeTags.Add(caption);
+            }
             bool pilot=game.Seat==Expedition.Station.Helm;
             if(CanShowPin() && !game.Route.InTransitSpace && !game.InOrbit &&
                 (pilot || game.Outside && Inventory.OnFoot(game)))
                 ScanMarks(w,h,scale,pilot);
+            if(CanShowPin() && game.ReturnMark is Landmark back &&
+                (localQuest || guide is not Landmark lead || !StarMap.SameAnchor(lead,back)))
+            {
+                var target=PlacePoint(back.Latitude,back.Longitude,pilot?0:2);
+                if(Vector3.Distance(target,game.eyes.transform.position)>16)
+                    placeTags.Add(DrawPin(w,h,scale,target,back.Name,Landmark.Tint(back.Kind),freight,navigation,back.Kind,quiet:true).icon);
+            }
             if(CanShowPin() && !game.Route.InTransitSpace && !game.InOrbit &&
                 (game.Seat==Expedition.Station.Riding?game.Mounted?.Inside==false:game.Outside && Inventory.OnFoot(game)))
                 DrawAround(w,h,scale,index);

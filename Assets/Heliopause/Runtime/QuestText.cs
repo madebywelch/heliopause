@@ -70,7 +70,8 @@ namespace Heliopause
             site??=Pack.LockerSite??Home.Carried??Home.NearestOwn(120);
             // Out at the seam, price the post and count ore at the workshop we left.
             bool away=site==null && (quest==(int)Quest.Furnace || quest==(int)Quest.Canister || quest==(int)Quest.Seat || quest==(int)Quest.Power || quest==(int)Quest.Steel || quest==(int)Quest.Lamp || quest==(int)Quest.Oil);
-            if(away) site=Workshop(OceanWorld.World);
+            if(away) site=quest==(int)QuestPin && !QuestsHidden?
+                Map.QuestHome(OceanWorld.World)??Workshop(OceanWorld.World):Workshop(OceanWorld.World);
             bool Has(HomeKind part) => site?.Has(part)==true;
             bool room=site?.Standing==true;
             bool pad=Hands.OnPad;
@@ -122,6 +123,34 @@ namespace Heliopause
             string helm="Sit down at Swift’s helm.",sweepStep=pad?$"{more}   Choose More, then Scan pulse.":$"{pulse}   Scan for ore.";
             string Land(Matter ore) => $"Land next to the {Ore.Of(ore).Name}.";
             string outside=SideHatchOpen?"Walk out through the side door.":$"{use}   Open Swift’s side door.";
+            string FlightKey(string key,Btn button) => pad?Sign(Ctx.Flight,button):KeyMap.Cap(KeyMap.Place.Helm,key);
+            string LeaveHelm() => $"{FlightKey("F",Btn.Triangle)}   Leave the helm.";
+            QuestStep FirstIronExit()
+            {
+                if(Seat is Station.Berth or Station.Window)
+                {
+                    string stand=pad?Sign(Ctx.Seat,Btn.Square):use;
+                    return Seat==Station.Berth?$"{stand}   Leave the bunk.":$"{stand}   Stand up.";
+                }
+                if(Seat!=Station.Helm)
+                {
+                    if(Flying && !Outside) return new QuestStep(helm,helm:true);
+                    return SideHatchOpen || PointingAtDoor?outside:"Walk to Swift’s side door.";
+                }
+                if(Settled) return LeaveHelm();
+                if(InOrbit || WaterSite) return "Land Swift on solid ground.";
+                if(!EngineOn) return $"{FlightKey("I",Btn.Left)}   Start the engines.";
+                if(PilotSpeed>HullDamage.GearLimit)
+                    return Holding?"Wait for Swift to slow down.":$"{FlightKey("X",Btn.Circle)}   Brake before landing.";
+                if(!GearDown && !GearBlocked)
+                {
+                    var gear=Array.Find(Heliopause.Hands.Rows,r=>r.Act==Act.Gear);
+                    if(pad && Settings.Physical(Ctx.Flight,gear)==Btn.List)
+                        return $"{more}   Choose More, then Raise or lower gear.";
+                    return $"{FlightKey("L",Btn.Up)}   Lower the landing gear.";
+                }
+                return $"Tap {FlightKey("C",Btn.L2)} to descend over flat ground.";
+            }
             QuestStep FlightStep(Matter ore)
             {
                 QuestStep Flight(string text,bool markHelm=false) => new(text,helm:markHelm,gather:ore);
@@ -132,7 +161,7 @@ namespace Heliopause
                         if(sweep[i].Name==Ore.Of(ore).Name) { found=sweep[i]; break; }
                 // Landed beside it, the next action is to get out, not to sit down again.
                 if(found!=null && Settled && !Outside && found.Offset(this).magnitude<60)
-                    return Flight(Seat==Station.Helm?$"{(pad?Sign(Ctx.Flight,Btn.Triangle):KeyMap.Cap(KeyMap.Place.Helm,"F"))}   Leave the helm.":outside);
+                    return Flight(Seat==Station.Helm?LeaveHelm():outside);
                 if(Seat!=Station.Helm) return Flight(helm,markHelm:true);
                 if(!avionics.OreMode) return Flight(pad?$"{more}   Choose More, then Scanner mode.":$"{mode}   Switch the scanner to Ore.");
                 if(found!=null) return Flight(Land(ore));
@@ -251,7 +280,7 @@ namespace Heliopause
                     string draw=Pack.Held==hose && Pack.Function!=Tool.Mover?cut:Equip(hose);
                     return new(done,"First iron","Dig up your first ore.",new[] { new[] { new QuestCost(ironOre,"1 iron",Count(ironOre)) } },"",
                         "You have iron.","",
-                        (Outside,Seat==Station.Berth?$"{use}   Leave the bunk.":outside),
+                        (Outside,FirstIronExit()),
                         (Pack.Function==Tool.Mover,draw),
                         (Cutter.Mining is { Aimed:true, Ore:Matter.Iron },"Follow the red stones to the red rock."),
                         (false,$"Hold {dig} on the red rock."));
@@ -326,7 +355,7 @@ namespace Heliopause
                         if(need.Kg==0) return Printer(Tool.Lamp);
                         bool InFurnace(Matter rock) => InTray(Stuff.Item(rock))>0 || oven?.State.Recipe==Smelt.Row(rock);
                         bool Missing(Matter rock) => Count(Stuff.Item(rock))==0 && !InFurnace(rock);
-                        QuestStep Gather(Matter rock) => Outside && away?Mine(rock):FlightStep(rock);
+                        QuestStep Gather(Matter rock) => Outside && away?new QuestStep(Mine(rock),gather:rock):FlightStep(rock);
 
                         // Finish the mining trip before sending the pilot back for either melt.
                         bool glass=need.Glass>InTray(Tool.Glass);

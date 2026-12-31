@@ -64,7 +64,7 @@ namespace Heliopause
 
             // Extend the stream over the first terrain triangle. The fractured
             // face retreats behind this edge, leaving the jet clear as it falls.
-            float Lip(float x)=>-1.45f+.16f*Sin(1.7f*x)+.07f*Cos(3.4f*x);
+            float Lip(float x)=>Freshwater.Lip(x);
             const float halfSpill=2.5f;
             rock.Grid(48,1,(u,v)=>{
                 float x=10*u-5;
@@ -151,7 +151,7 @@ namespace Heliopause
                 float across=2*u-1;
                 float start=across*halfSpill;
                 float x=start+v*(.48f*across+.035f*Sin(53*u));
-                float z=Lip(start)-5.2f*v+v*.10f*Sin(33*u);
+                float z=Lip(start)-Freshwater.ThrowDistance*v+v*.10f*Sin(33*u);
                 return (new Vector3(x,7-7.4f*v*v,z),new Vector4(1,0,across,v));
             });
             fall.Publish(root,"Free jet",3001);
@@ -227,7 +227,49 @@ namespace Heliopause
             return voice;
         }
 
-        static IEnumerator FreshwaterSquare(bool timing,bool soundOnly=false)
+        [LookView("fall-air")]
+        static IEnumerator FallAir(Vector3 spot,Vector3 light) => FreshwaterSquare(false,fallAir:true);
+
+        static IEnumerator FallAirCost()
+        {
+            // In the warm afternoon only the jet supplies mist. Hold every
+            // draw, including the moving spray, while switching that channel.
+            var air=Shader.GetGlobalVector("_DampAir");
+            var dry=air;
+            dry.y=0;
+            Debug.Log($"LOOK fall air wood {air.x} water {air.y} morning {game.weather.Damp.Mist}");
+            if(air.x<=0 || air.y!=1 || game.weather.Damp.Mist!=0)
+                throw new InvalidOperationException("Expected afternoon waterfall mist alone");
+            var timing=new FrameTiming[1];
+            bool measure=Environment.GetEnvironmentVariable("HELIOPAUSE_SHARED")=="0";
+            var samples=new[]{new List<double>(),new List<double>()};
+            for(int round=0;round<(measure?8:1);round++)
+            for(int i=0;i<2;i++)
+            {
+                int on=(i+round)%2;
+                Shader.SetGlobalVector("_DampAir",on==1?air:dry);
+                if(!measure)
+                {
+                    yield return Frames(12);
+                    Save(on==1?"fall-air":"fall-air-before");
+                    continue;
+                }
+                for(int frame=-10;frame<22;frame++)
+                {
+                    FrameTimingManager.CaptureFrameTimings();
+                    yield return Frames(1);
+                    if(frame>=0 && FrameTimingManager.GetLatestTimings(1,timing)>0 && timing[0].gpuFrameTime>0)
+                        samples[on].Add(timing[0].gpuFrameTime);
+                }
+            }
+            Shader.SetGlobalVector("_DampAir",air);
+            if(!measure) yield break;
+            foreach(var list in samples) list.Sort();
+            double Median(int i)=>samples[i][samples[i].Count/2];
+            Debug.Log($"LOOK fall air Low {Screen.width}x{Screen.height} GPU median {Median(1):F3} ms without {Median(0):F3} ms n={samples[1].Count}");
+        }
+
+        static IEnumerator FreshwaterSquare(bool timing,bool soundOnly=false,bool fallAir=false)
         {
             var low=FlightSettings.Parse(game.Settings.Write());
             low.Choose("Low");
@@ -269,6 +311,15 @@ namespace Heliopause
                 Debug.Log($"LOOK freshwater Low {east},{level},{north} pool bed {OceanWorld.Height(east,north-12)-level:F2}");
                 var eye=P(-5,1.65f,-21);
                 var aim=P(0,3,-3);
+                if(fallAir)
+                {
+                    game.eyes.transform.SetPositionAndRotation(eye,Quaternion.LookRotation(aim-eye,up));
+                    game.eyes.fieldOfView=51;
+                    yield return Frames(90);
+                    while(ShaderUtil.anythingCompiling) yield return Frames(1);
+                    yield return FallAirCost();
+                    yield break;
+                }
                 if(timing)
                 {
                     var from=eye;
