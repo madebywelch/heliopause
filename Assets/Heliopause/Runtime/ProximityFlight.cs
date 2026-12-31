@@ -644,7 +644,13 @@ namespace Heliopause
             return straight+.5f*radius*(Mathf.Asin(load-gravity)+Mathf.Asin(gravity)-load);
         }
 
-        static float Ease(float speed) => 8.5f+.14f*speed;
+        const float EaseGain=.14f;
+        static float Ease(float speed) => 8.5f+EaseGain*speed;
+
+        // Integrate full forward Ease in dense air. Include a margin for
+        // panel refresh and crew updates before the mounts reach 60 kPa.
+        internal static float GearCautionSpeed(float limit,float scale) =>
+            (Ease(limit)*Mathf.Exp(-3.4f*EaseGain*scale)-Ease(0))/EaseGain;
 
         // At docking speeds the controller can arrest drift on all axes.
         // In a fast pass the pilot turns the hull first. The same transverse

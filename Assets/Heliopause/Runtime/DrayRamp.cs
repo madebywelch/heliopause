@@ -114,7 +114,7 @@ namespace Heliopause
             return carry.sqrMagnitude>1e-12f;
         }
 
-        public override bool Aim(Ray ray) => contacts && !disposed && Root.gameObject.activeInHierarchy && panel.Aim(ray,2.9f);
+        public override bool Aim(Ray ray) => contacts && !disposed && Root.gameObject.activeInHierarchy && panel.Aim(ray,Expedition.HandReach);
 
         // Solid things in the way of the leaves, or the soil itself. The hull's
         // own boxes and the crew do not count, and only ground is a mesh.

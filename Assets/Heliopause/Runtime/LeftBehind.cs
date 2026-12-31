@@ -99,7 +99,7 @@ namespace Heliopause
     // so none can trip a walker, a wheel or the ramp.
     internal sealed class LeftCases : IDisposable
     {
-        internal const float Stoop=.18f, Reach=2.6f; // The feet of a case are this far below its middle.
+        internal const float Stoop=.18f, Reach=Expedition.HandReach; // The feet of a case are this far below its middle.
         const float Sight=220;
         sealed class View { internal Transform Root; internal float Condition=-1; internal bool Used; }
         readonly Expedition game;
@@ -165,7 +165,9 @@ namespace Heliopause
         internal Shipment Aim(Ray ray)
         {
             Shipment found=null;
-            float far=Physics.Raycast(ray,out var hit,Reach,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore)?hit.distance+.1f:Reach;
+            float far=game.FreightReach;
+            if(Physics.Raycast(ray,out var hit,far,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore))
+                far=Mathf.Min(far,hit.distance+.1f);
             var manifest=game.Freight;
             for(int i=0;i<manifest.Capacity;i++)
             {
@@ -184,7 +186,7 @@ namespace Heliopause
         internal bool Floor(Ray ray,out Perch spot)
         {
             spot=default;
-            if(game.InOrbit || !Physics.Raycast(ray,out var hit,Reach,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore) ||
+            if(game.InOrbit || !Physics.Raycast(ray,out var hit,game.FreightReach,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore) ||
                 !GroundBed.Terrain(hit.collider) && hit.collider.name!="Home shell" || Vector3.Dot(hit.normal,game.transform.up)<.86f) return false;
             var facing=Vector3.ProjectOnPlane(ray.direction,hit.normal);
             if(facing.sqrMagnitude<.0001f) facing=Vector3.ProjectOnPlane(game.eyes.transform.up,hit.normal);

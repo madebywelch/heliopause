@@ -143,7 +143,7 @@ namespace Heliopause
                 Pose=Quaternion.FromToRotation(Vector3.up,normal) } }});
         }
 
-        internal ShipRecord AtParkedDoor(Ray ray)
+        internal ShipRecord AtParkedDoor(Ray ray,float limit)
         {
             foreach(var hull in parked)
             {
@@ -154,7 +154,7 @@ namespace Heliopause
                 var look=inverse*ray.direction;
                 if(eye.x*entry.Out<entry.Seal || look.x*entry.Out>=0) continue;
                 float reach=(entry.Out*entry.Seal-eye.x)/look.x;
-                if(reach>4.25f) continue;
+                if(reach>limit) continue;
                 var hit=eye+reach*look;
                 if(Mathf.Abs(hit.z-entry.Z)<=entry.Reach && hit.y is >=-.5f and <=2.4f) return hull.Record;
             }

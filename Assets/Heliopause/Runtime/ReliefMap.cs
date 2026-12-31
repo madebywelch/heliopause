@@ -90,7 +90,11 @@ namespace Heliopause
 
         static Relief Job(float width, NativeArray<double2> points, NativeArray<Relief.Terrain> ground)
         {
-            return new Relief { revision = Revision, nodes = nodes, apron = apron, columns = columns, points = points, ground = ground,
+            return new Relief {
+#if UNITY_EDITOR
+                reach = Freshwater.Origin + double3(0,0,Turn * Radius),
+#endif
+                revision = Revision, nodes = nodes, apron = apron, columns = columns, points = points, ground = ground,
                 radius = (float)Radius, cell = (float)(Radius * PI_DBL / (2 * Relief.N)), width = max(width, OceanWorld.Spacing) };
         }
 

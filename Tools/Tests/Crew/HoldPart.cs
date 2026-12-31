@@ -105,7 +105,7 @@ namespace Heliopause
                 // On a slow link the ship is still in the air here, and a walker outside is brought back in.
                 yield return Wait("the passenger sees the ship on the ground",()=>Find(host).Frame.Landed && game.FreightLanded);
                 yield return new WaitForSeconds(.5f);
-                var apron=new Vector3(3.3f,.1f,-10.4f);
+                var apron=new Vector3(3.05f,.1f,-9.95f);
                 Verify(Physics.Raycast(apron,Vector3.down,out var ground,5,Physics.DefaultRaycastLayers,
                     QueryTriggerInteraction.Ignore),"ground beneath outside stern control");
                 Place(ground.point+Vector3.up*.08f);

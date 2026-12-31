@@ -103,7 +103,7 @@ namespace Heliopause
             {
                 yield return Aim(button);
                 var eye=game.eyes.transform;
-                var hit=Physics.Raycast(eye.position,eye.forward,out var contact,2.6f,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore);
+                var hit=Physics.Raycast(eye.position,eye.forward,out var contact,Expedition.HandReach,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore);
                 Debug.Log($"LOOK switch {label} button={button:F4} feet={game.transform.position:F3} eye={eye.position:F3} altitude={game.Local.Position.y:F2} aloft={game.Aloft} open={window.Open} aperture={window.Aperture:F3} hit={contact.collider?.name} prompt={game.Prompt}");
                 Require(game.Aloft==airborne && window.Open==before && window.Aperture==(before?1:0) && hit && window.Owns(contact.collider),label+" switch reachable");
                 keepsake("home-roof-"+label);
@@ -1462,7 +1462,7 @@ namespace Heliopause
                         var boots=new Vector3(-4,0,socket.z);
                         Stand(Point(boots));
                         var eye=Point(boots+Vector3.up*1.6f);
-                        Require(game.Home.AimWire(new Ray(eye,Point(socket)-eye),2.45f,out var yard,out var id,out bool rear) &&
+                        Require(game.Home.AimWire(new Ray(eye,Point(socket)-eye),Expedition.HandReach,out var yard,out var id,out bool rear) &&
                             yard.Site==site && id==first.Id && rear==aft,"socket within reach from the platform");
                     }
                     HomeRefusal Wire(HomeShipOrder.Request request) => Ledger.Commit(new HomeEdit {
@@ -1509,7 +1509,7 @@ namespace Heliopause
                             Stand(floorHit.point+Vector3.up*.08f);
                             var eye=Point(feet+Vector3.up*1.6f);
                             var ray=new Ray(eye,Point(at)-eye);
-                            Require(game.Home.AimMount(ray,2.45f,out var yard,out var key,out int index) &&
+                            Require(game.Home.AimMount(ray,Expedition.HandReach,out var yard,out var key,out int index) &&
                                 yard.Site==site && key==first.Id && HomeShipOrder.Stations[index].request==station.request,
                                 "within reach of "+station.name);
                             yield return HomeViews.Aim(Point(at));

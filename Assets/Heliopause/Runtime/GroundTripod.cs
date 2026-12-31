@@ -358,7 +358,7 @@ namespace Heliopause
             if(!Site.Locate(game,out var pose)) return false;
             var back=Quaternion.Inverse(pose.rotation);
             var local=new Ray(back*(ray.origin-pose.position),back*ray.direction);
-            if(!new Bounds(new(0,.85f,0),new(.8f,1.7f,.8f)).IntersectRay(local,out float d) || d>3) return false;
+            if(!new Bounds(new(0,.85f,0),new(.8f,1.7f,.8f)).IntersectRay(local,out float d) || d>Expedition.HandReach) return false;
             if(Physics.Raycast(ray,d,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore)) return false;
             var horizontal=Vector3.ProjectOnPlane(local.direction,Vector3.up);
             float axis=-Vector3.Dot(local.origin,horizontal)/Mathf.Max(.0001f,horizontal.sqrMagnitude);
@@ -405,7 +405,7 @@ namespace Heliopause
                 if(Tripod.Aim(ray,out drillAction)) return Tripod.Prompt(drillAction);
                 return null;
             }
-            if(GroundLog.Guest || game.Pack.Held!=Tool.Tripod || !Physics.Raycast(ray,out var hit,3,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore) ||
+            if(GroundLog.Guest || game.Pack.Held!=Tool.Tripod || !Physics.Raycast(ray,out var hit,Expedition.HandReach,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore) ||
                 !GroundBed.Terrain(hit.collider)) return null;
             placement=Perch.Capture(game,hit.point,Quaternion.identity);
             var forward=Vector3.ProjectOnPlane(game.Rotation*ray.direction,Vector3.up);

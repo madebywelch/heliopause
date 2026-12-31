@@ -1493,7 +1493,7 @@ namespace Heliopause
             // Home by the winch.
             typeof(Expedition).GetProperty("RampRequested").SetValue(game,true);
             yield return Until(() => game.CargoRamp.Open,30,"the ramp is down");
-            Place(new Vector3(1.2f,.09f,-6.6f));
+            Place(new Vector3(1.2f,.09f,-7.15f));
             yield return Frames(10);
             var inside=game.Model.Rig.Plan.Door("Ramp").panels.OrderByDescending(p=>p.position.z).First();
             yield return Aim(inside.position);

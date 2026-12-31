@@ -346,7 +346,7 @@ namespace Heliopause
             {
                 var root=GameObject.Find("Remote Dray").transform;
                 var entry=ShipType.Dray.Entry;
-                Place(root.TransformPoint(new Vector3(entry.Out*(entry.Seal+1.3f),ShipType.Dray.Gear.Feet[0].y,entry.Z)));
+                Place(root.TransformPoint(new Vector3(entry.Out*(entry.Seal+.95f),ShipType.Dray.Gear.Feet[0].y,entry.Z)));
                 var door=root.TransformPoint(new Vector3(entry.Out*entry.Seal,1.2f,entry.Z));
                 LookAt(door);
                 yield return null;

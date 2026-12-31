@@ -202,6 +202,9 @@ namespace Heliopause
                 ground = OceanWorld.ChartHeight(east,north);
             float standing = OceanWorld.Waterline(east,north);
             depth = standing - OpenOcean.Draft - ground;
+#if UNITY_EDITOR
+            if (Freshwater.Water(east,north,out _)) return standing;
+#endif
             if (depth > 0 && OceanWorld.DryPit(east,north)) { depth = 0; return standing; }
             var coast = OceanWorld.Coast(east,north);
             float shore = ShoreWave(point,depth,coast);

@@ -70,7 +70,7 @@ namespace Heliopause
         {
             var chest=p.Position+p.Normal*((.88f-.57f*p.Rest)*p.Scale);
             float along=Vector3.Dot(chest-ray.origin,ray.direction);
-            return along>0 && (feet-p.Position).sqrMagnitude<36 && (ray.GetPoint(along)-chest).sqrMagnitude<.4f &&
+            return along>0 && along<=Expedition.HandReach && (feet-p.Position).sqrMagnitude<36 && (ray.GetPoint(along)-chest).sqrMagnitude<.4f &&
                 (!scene || !Physics.Linecast(ray.origin,chest,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore));
         }
 

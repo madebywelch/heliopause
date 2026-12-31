@@ -215,7 +215,7 @@ namespace Heliopause
         {
             if(guestHull || game.Crew.Visiting || Debris || CanSeal) return null;
             Mouth target=null;
-            float nearest=2.45f;
+            float nearest=Expedition.HandReach;
             foreach(var m in Mouths)
             {
                 var offset=(game.Outside ? m.Hole.Point : m.Inner)+m.Shift-ray.origin;

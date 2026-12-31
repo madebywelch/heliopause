@@ -8,7 +8,7 @@ namespace Heliopause
     {
         static void CheckPilotEffects()
         {
-            foreach(var (rank,threshold,seconds,reach) in new[]{(0,.35f,600,2.1f),(1,.45f,720,2.5f),(2,.55f,840,2.9f)})
+            foreach(var (rank,threshold,seconds,reach) in new[]{(0,.35f,600,2f),(1,.45f,720,2.5f),(2,.55f,840,2.9f)})
             {
                 foreach(float felt in new[]{-53.75f,93.75f})
                 {

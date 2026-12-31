@@ -744,10 +744,9 @@ namespace Heliopause
         };
 
         // The row that the sight line meets, from the ground up to the lower flank.
-        internal bool Aim(Ray ray,out int row)
+        internal bool Aim(Ray ray,out int row,float near=Expedition.HandReach)
         {
             row=-1;
-            float near=3.7f;
             var local=new Ray(root.InverseTransformPoint(ray.origin),root.InverseTransformDirection(ray.direction));
             float outer=bay.Flank+.08f, inner=.2f;
             for(int r=0;r<rows.Length;r++)
@@ -879,8 +878,8 @@ namespace Heliopause
             {
                 // The ground socket sits on this flank. Let its precise target win
                 // over the broad row unless the pilot is handing us a case.
-                if(held==null && Home!=null && Home.AimPort(ray,out _)) return false;
-                if(!slings.Aim(ray,out slingRow)) return false;
+                if(held==null && Home!=null && Home.AimPort(ray,out _,HomeReach)) return false;
+                if(!slings.Aim(ray,out slingRow,FreightReach)) return false;
                 int waiting=0;
                 if(held==null) foreach(var _ in slings.Waiting()) waiting++;
                 var outer=slings.Outer(slingRow);
@@ -900,7 +899,7 @@ namespace Heliopause
                     slinging=Slinging.TakeIn;
                     Prompt="E   Take in "+Boxes(waiting)+sum;
                 }
-                else Prompt=slings.Moving ? "The slings are at work"+sum : "Slings     Bring a box, or set boxes down here"+sum;
+                else return false;
             }
             focus=Use.Freight;
             freightSlot=-1;

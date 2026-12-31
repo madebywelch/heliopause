@@ -429,7 +429,7 @@ namespace Heliopause
             var perch=new Perch { World=2,East=1000,North=2000,Level=30,Pose=Quaternion.identity };
             Require(trike.RestoreLeft(perch,false),"the trike stands on another planet");
             yield return OpenStern();
-            Stand(new(1.2f,.09f,-6.6f));
+            Stand(new(1.2f,.09f,-7.15f));
             Set("Seat",Expedition.Station.Walking);
             yield return null;
             yield return Aim(game.Model.Rig.Plan.Door("Ramp").panels[2].position);

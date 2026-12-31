@@ -1,3 +1,8 @@
+0457
+- Hear a warning before fast airflow tears off the landing legs
+- The selected ore label stays clear of Swift's window pillar
+- Machine and cargo prompts appear within arm's reach
+
 0456
 - Quest steps tick off as you go. Load iron to finish the furnace
 - You can see crewmates sitting in chairs at home

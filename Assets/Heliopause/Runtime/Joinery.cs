@@ -375,7 +375,7 @@ namespace Heliopause
             contact=default;
             // An open leaf runs close behind the wall that carries a plate.
             if (parts==null || TouchPlate.Room(ray)) return null;
-            float best=2.35f;
+            float best=Expedition.HandReach;
             Part choice=null;
             foreach (var part in parts)
             {

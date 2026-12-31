@@ -33,6 +33,9 @@ namespace Heliopause
         [ReadOnly] internal NativeArray<float2> columns;
         [ReadOnly] internal NativeArray<double2> points; // east and north arc metres
         [WriteOnly] internal NativeArray<Terrain> ground;
+#if UNITY_EDITOR
+        internal double3 reach;
+#endif
         internal int revision;
         internal float radius, cell, width; // of the baked planet, of one map cell, of a sample
 
@@ -50,7 +53,17 @@ namespace Heliopause
         readonly Terrain Read(double east, double north)
         {
             double lat = east / radius, lon = north / radius, c = cos(lat);
-            return Survey(double3(sin(lat), c * cos(lon), c * sin(lon)), width);
+            var sample = Survey(double3(sin(lat), c * cos(lon), c * sin(lon)), width);
+#if UNITY_EDITOR
+            if (reach.y != 0)
+            {
+                float x = (float)(east - reach.x), z = (float)(north - reach.z);
+                float edge = max(abs(x), abs(z));
+                if (edge < 48)
+                    sample.height = lerp((float)reach.y + Freshwater.Bed(x,z), sample.height, smoothstep(34,48,edge));
+            }
+#endif
+            return sample;
         }
 
         static float Ease(float a, float b, float x) { x = saturate((x - a) / (b - a)); return x * x * (3 - 2 * x); }

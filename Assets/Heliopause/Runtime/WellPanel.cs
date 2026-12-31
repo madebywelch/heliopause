@@ -58,7 +58,7 @@ namespace Heliopause
             if(rigPanel==null || !rigPanel.Mount.gameObject.activeSelf || !game.AtWellConsole || !rigPanel.Hit(eye,direction,out var cursor) ||
                 Mathf.Abs(cursor.x)>240 || Mathf.Abs(cursor.y)>150) return null;
             var point=rigPanel.Mount.TransformPoint((Vector3)cursor*.001f);
-            if(Physics.Raycast(eye,direction,out var hit,(point-eye).magnitude,Physics.DefaultRaycastLayers,
+            if((point-eye).magnitude>Expedition.HandReach || Physics.Raycast(eye,direction,out var hit,(point-eye).magnitude,Physics.DefaultRaycastLayers,
                 QueryTriggerInteraction.Ignore) && hit.collider.name!="Drill console") return null;
             if(!ScreensOn || game.PowerPercent<=0) return "Well console   /   No instrument power";
             return WellCommand(cursor,click) is string action ? "E   "+action : null;

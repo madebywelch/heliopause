@@ -87,6 +87,16 @@ namespace Heliopause
                 surge.Still();
                 return Vector3.zero;
             }
+#if UNITY_EDITOR
+            if(Freshwater.Water(ship.latitude*OceanWorld.Radius+p.x,ship.angle*OceanWorld.Radius+p.z,out _))
+            {
+                surge.Still();
+                float z=(float)(ship.angle*OceanWorld.Radius+p.z-Freshwater.Origin.z);
+                if(z<0 && z>=-23) return Vector3.zero;
+                float dx=Freshwater.Centre(z-.5f)-Freshwater.Centre(z+.5f);
+                return Quaternion.Inverse(ship.turn)*new Vector3(dx,0,-1).normalized*(z>=0 ? 1.4f : .5f);
+            }
+#endif
             const float d=.4f;
             float here=sea.Surface(p,out float column);
             if(column<=0)

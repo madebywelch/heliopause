@@ -245,7 +245,7 @@ namespace Heliopause
             if((feet-left).sqrMagnitude>2.25f || (feet-right).sqrMagnitude>2.25f) return false;
             var lip=(left+right)*.5f+up*.045f;
             float along=Vector3.Dot(lip-ray.origin,ray.direction);
-            if(along<=0 || (ray.GetPoint(along)-lip).sqrMagnitude>.14f*.14f || Blocked(lip)) return false;
+            if(along<=0 || along>Expedition.HandReach || (ray.GetPoint(along)-lip).sqrMagnitude>.14f*.14f || Blocked(lip)) return false;
             ready=!brood && Settled(a,left) && Settled(b,right);
             return true;
 
@@ -626,7 +626,7 @@ namespace Heliopause
                     FoldrayFamily.Saved(next.Origin)?.Flying==true) return false;
                 var mouth=Vector3.up*(level+FoldrayNest.Lip.y);
                 float distance=Vector3.Dot(mouth-ray.origin,ray.direction);
-                return distance>0 && (feet-mouth).sqrMagnitude<=2.25f &&
+                return distance>0 && distance<=Expedition.HandReach && (feet-mouth).sqrMagnitude<=2.25f &&
                     (ray.GetPoint(distance)-mouth).sqrMagnitude<=.14f*.14f;
             }
             if(field.Keeper!=peer || !field.Sleepers.From(next.seed,next.key) || !field.Sleepers.awake && !next.awake ||
@@ -635,7 +635,7 @@ namespace Heliopause
             var lip=Vector3.up*(y+(next.awake?0:.05f));
             float along=Vector3.Dot(lip-ray.origin,ray.direction);
             float radius=next.awake?.1f:.32f;
-            if(along<=0 || (feet-lip).sqrMagnitude>2.25f || (ray.GetPoint(along)-lip).sqrMagnitude>radius*radius) return false;
+            if(along<=0 || along>Expedition.HandReach || (feet-lip).sqrMagnitude>2.25f || (ray.GetPoint(along)-lip).sqrMagnitude>radius*radius) return false;
             if(!next.awake) return true;
             if(field.Sleepers.awake)
             {
@@ -644,7 +644,7 @@ namespace Heliopause
                 var from=new Vector3((float)(pair.bedEast-east),ground+.05f,(float)ImpactField.Wrap(0,pair.bedNorth-north));
                 if((feet-from).sqrMagnitude>2.25f) return false;
             }
-            if(along>2.45f || normal.y<.88f || y+OpenOcean.Draft<Waterline(east,north)+.1f ||
+            if(normal.y<.88f || y+OpenOcean.Draft<Waterline(east,north)+.1f ||
                 OverlapsRock(east,north,.2f)) return false;
             if(start) next.heading=Mathf.Atan2(-ray.direction.x,-ray.direction.z);
             return true;

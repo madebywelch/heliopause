@@ -210,7 +210,7 @@ namespace Heliopause
                     if(!game.damage.LegIntact(i)) continue;
                     var foot=body.pose*LandingGear.Feet[i];
                     if(body.height+foot.y<soil.Top(body.east+foot.x,body.north+foot.z)-.1f)
-                        game.damage.Contact(LandingGear.Feet[i],Quaternion.Inverse(body.pose)*Vector3.up,speed,i+2);
+                        game.damage.Contact(LandingGear.Feet[i],Quaternion.Inverse(body.pose)*Vector3.up,speed,i+2,cause:"plough impact");
                 }
             var hit=soil.Worst;
             float severity=hit.speed*soil.Matter.blow;
@@ -329,7 +329,7 @@ namespace Heliopause
                 {
                     var foot=game.Rotation*LandingGear.Feet[i];
                     if(game.damage.LegIntact(i) && altitudeMetres+foot.y<soil.Top(east+foot.x,north+foot.z)-.6f)
-                        game.damage.Contact(LandingGear.Feet[i],Quaternion.Inverse(game.Rotation)*Vector3.up,HullDamage.ShearSpeed+1,i+2);
+                        game.damage.Contact(LandingGear.Feet[i],Quaternion.Inverse(game.Rotation)*Vector3.up,HullDamage.ShearSpeed+1,i+2,cause:"burial");
                 }
         }
 

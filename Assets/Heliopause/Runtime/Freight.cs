@@ -12,6 +12,7 @@ namespace Heliopause
             !AtTitle && !Lost && !Route.Active && !Route.Assisting && !Route.Waiting &&
             !InOrbit && !Hovering && !WaterSite && !Local.Tumbling && (!steps.Overturned || Local.Embedded) && PilotSpeed<1;
 
+        internal float FreightReach => ReachFor(Use.Freight);
         int freightSlot;
         FreightAction freightAction;
 

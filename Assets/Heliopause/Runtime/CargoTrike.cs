@@ -19,6 +19,8 @@ namespace Heliopause
             Garage.Add(Drover=new Drover(this));
         }
 
+        internal float VehicleReach => ReachFor(Use.Vehicle);
+
         bool AimVehicle(Ray ray)
         {
             foreach(var vehicle in Vehicles)
@@ -38,7 +40,7 @@ namespace Heliopause
         bool AimReel(Ray ray)
         {
             reeled=null;
-            if(Outside || Crew?.Visiting==true || Cells.Held!=null || Hull.Garage is not VehicleHold hold || !hold.AtReel(ray,out var reel)) return false;
+            if(Outside || Crew?.Visiting==true || Cells.Held!=null || Hull.Garage is not VehicleHold hold || !hold.AtReel(ray,out var reel,VehicleReach)) return false;
             float near=float.PositiveInfinity;
             foreach(var vehicle in Vehicles)
             {

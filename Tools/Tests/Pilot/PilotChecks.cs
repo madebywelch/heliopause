@@ -826,7 +826,7 @@ namespace Heliopause
         IEnumerator Lift()
         {
             yield return Within();
-            yield return Way(1.2f,1,1.2f,-6.6f);
+            yield return Way(1.2f,1,1.2f,-7.15f);
             yield return Use(new(2.17f,1.17f,-8.305f),"stern");
             yield return Until(() => game.CargoRamp.Open,20,"the ramp comes down");
             Must(Load.Lands(new Vector3(.2f,.3f,-10.4f),Quaternion.identity,out var spot,out _) && Load.Place(spot.position,spot.rotation),"the trike stands on the ramp");
@@ -1054,7 +1054,7 @@ namespace Heliopause
 
         IEnumerator Ramp()
         {
-            yield return Walk(1.2f,-6.6f);
+            yield return Walk(1.2f,-7.15f);
             yield return Use(new(2.17f,1.17f,-8.305f),"stern");
             yield return Until(() => game.CargoRamp.Open,20,"the ramp comes down");
             yield return Walk(0,-7);
@@ -1067,7 +1067,7 @@ namespace Heliopause
             yield return Aim(new Vector3(0,2,0));
             yield return Shot("stern");
             yield return Walk(0,-7.0f);
-            yield return Walk(1.2f,-6.4f);
+            yield return Walk(1.2f,-7.15f);
             Note(!game.Outside,"back up the ramp");
             yield return Use(new(2.17f,1.17f,-8.305f),"Raise and seal");
             yield return Until(() => game.CargoRamp.Safe,20,"the ramp shuts");
@@ -1596,7 +1596,7 @@ namespace Heliopause
                 if(!game.Bay.CargoDoor.Open) yield return Use(new(0,1.2f,4.6f),"Open cargo bulkhead");
                 yield return Until(() => game.Bay.CargoDoor.Aperture==1,6,"the hold door opens beside it");
                 yield return Walk(0,3.4f);
-                yield return Walk(1.2f,-6.6f);
+                yield return Walk(1.2f,-7.15f);
                 yield return Use(new(2.17f,1.17f,-8.305f),"stern");
                 yield return Until(() => game.CargoRamp.Open,60,"the ramp opens in the air");
                 yield return Walk(0,-6);
@@ -1671,7 +1671,7 @@ namespace Heliopause
                 yield return Walk(0,3.4f);
                 if(!game.CargoRamp.Open)
                 {
-                    yield return Walk(1.2f,-6.6f);
+                    yield return Walk(1.2f,-7.15f);
                     yield return Use(new(2.17f,1.17f,-8.305f),"stern");
                     yield return Until(() => game.CargoRamp.Open,60,"the ramp opens again");
                 }
@@ -1753,14 +1753,14 @@ namespace Heliopause
                 if(!game.Bay.CargoDoor.Open) yield return Use(new(0,1.2f,4.6f),"Open cargo bulkhead");
                 yield return Wait(2.5f);
                 yield return Walk(0,3.4f);
-                yield return Walk(1.2f,-6.6f);
+                yield return Walk(1.2f,-7.15f);
                 yield return Use(new(2.17f,1.17f,-8.305f),"stern");
                 yield return Until(() => game.CargoRamp.Open,25,"the ramp comes down on the slope");
                 yield return Walk(0,-7);
                 yield return Walk(0,game.CargoRamp.Tip.z-2.5f,.4f);
                 Note(game.Outside && game.Feet.Grounded,"down the ramp on the slope");
                 yield return Walk(0,-7);
-                yield return Walk(1.2f,-6.4f);
+                yield return Walk(1.2f,-7.15f);
                 Note(!game.Outside,"and up again");
                 yield return Use(new(2.17f,1.17f,-8.305f),"Raise and seal");
                 yield return Until(() => game.CargoRamp.Safe,25,"it shuts");
@@ -1972,13 +1972,13 @@ namespace Heliopause
                 if(!game.Bay.CargoDoor.Open) yield return Use(new(0,1.2f,4.6f),"Open cargo bulkhead");
                 yield return Wait(2.5f);
                 yield return Walk(0,3.4f);
-                yield return Walk(1.2f,-6.6f);
+                yield return Walk(1.2f,-7.15f);
                 yield return Use(new(2.17f,1.17f,-8.305f),"stern");
                 yield return Until(() => game.CargoRamp.Open,40,"the ramp opens on the sea");
                 yield return Walk(0,-6);
                 yield return Aim(new Vector3(0,0,-30));
                 yield return Shot("sea-ramp");
-                yield return Walk(1.2f,-6.4f);
+                yield return Walk(1.2f,-7.15f);
                 yield return Use(new(2.17f,1.17f,-8.305f),"Raise and seal");
                 yield return Until(() => game.CargoRamp.Safe,40,"and shuts");
             }
@@ -2326,7 +2326,7 @@ namespace Heliopause
                     yield return Use(new(0,1.2f,4.6f),"Open cargo bulkhead");
                     yield return Wait(3);
                     yield return Walk(0,3.4f);
-                    yield return Walk(1.2f,-6.6f);
+                    yield return Walk(1.2f,-7.15f);
                     yield return Use(new(2.17f,1.17f,-8.305f),"stern");
                 }
                 yield return Clock(() => game.ObservedRamp.Open,40,"both see her ramp open");
@@ -2338,7 +2338,7 @@ namespace Heliopause
                     yield return Aim(new Vector3(0,2,0));
                     yield return Shot("her-stern");
                     yield return Walk(0,-7);
-                    yield return Walk(1.2f,-6.4f);
+                    yield return Walk(1.2f,-7.15f);
                     Note(!game.Outside,"and up again");
                     yield return Use(new(2.17f,1.17f,-8.305f),"Raise and seal");
                 }

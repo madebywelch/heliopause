@@ -342,7 +342,7 @@ namespace Heliopause
             if(EngineOn || EngineSpool>0) { Notify("Stop the engines before changing ships."); return; }
             if(Full || Home.Carried!=null) { Notify("Put down what you are carrying first."); return; }
             if(Home.Fed(FreightPeer)!=null) { Notify("Unplug the ship from home first."); return; }
-            var ship=Crew.AtParkedDoor(new Ray(eyes.transform.position,eyes.transform.forward));
+            var ship=Crew.AtParkedDoor(new Ray(eyes.transform.position,eyes.transform.forward),ReachFor(Use.Parked));
             if(ship==null) { Notify("Move closer to the ship door."); return; }
             bool nearby=Journey.PlacedPair(this,ship);
             foreach(var site in Home.Ledger.Sites)

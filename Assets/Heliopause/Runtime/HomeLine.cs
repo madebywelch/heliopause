@@ -207,7 +207,7 @@ namespace Heliopause
                 if(!v.Site.Cable.Lies || !End(v.Site,out var at,out var way,out _)) continue;
                 var middle=v.Root.TransformPoint(at)-ray.origin;
                 float d=Vector3.Dot(middle,ray.direction);
-                if(d<=0 || d>reach+.25f || (middle-ray.direction*d).sqrMagnitude>.2f*.2f) continue;
+                if(d<=0 || d>reach || (middle-ray.direction*d).sqrMagnitude>.2f*.2f) continue;
                 view=v;
                 return true;
             }

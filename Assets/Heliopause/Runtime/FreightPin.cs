@@ -145,6 +145,46 @@ namespace Heliopause
             return bottom;
         }
 
+        // Centre of the 52 mm post along Swift's curved nose, in deck space.
+        // Sample the loft in Tools/Blender/swift/ship.py, halfway through the clamp.
+        static readonly Vector3[] SwiftPost={
+            new(0,-.55f,3.55f),new(0,-.14f,4.05f),new(0,.15f,4.31f),
+            new(0,.40f,4.40f),new(0,.69f,4.43f),new(0,.98f,4.40f),
+            new(0,1.24f,4.31f),new(0,1.64f,4.05f),new(0,2,3.56f),new(0,2.34f,2.75f)
+        };
+
+        bool ClearSwiftPost(ref Rect box,float w,float h,float scale)
+        {
+            float left=w,right=0;
+            // Include clamp depth and a little air on both sides of the post.
+            for(int side=-1;side<=1;side+=2)
+            {
+                Vector3 a=default;
+                foreach(var point in SwiftPost)
+                {
+                    var b=game.eyes.WorldToScreenPoint(point+Vector3.right*(side*.055f));
+                    b.x/=scale;
+                    b.y=h-b.y/scale;
+                    if(a.z>0 && b.z>0 && Mathf.Min(a.y,b.y)<=box.yMax && Mathf.Max(a.y,b.y)>=box.y)
+                    {
+                        float x0=Mathf.Lerp(a.x,b.x,Mathf.InverseLerp(a.y,b.y,box.y));
+                        float x1=Mathf.Lerp(a.x,b.x,Mathf.InverseLerp(a.y,b.y,box.yMax));
+                        left=Mathf.Min(left,Mathf.Min(x0,x1));
+                        right=Mathf.Max(right,Mathf.Max(x0,x1));
+                    }
+                    a=b;
+                }
+            }
+            if(box.x<right && box.xMax>left)
+            {
+                float port=left-box.width,starboard=right;
+                bool fitsPort=port>=8, fitsStarboard=starboard+box.width<=w-8;
+                if(!fitsPort && !fitsStarboard) return false;
+                box.x=fitsPort && (!fitsStarboard || box.x-port<starboard-box.x)?port:starboard;
+            }
+            return box.yMax<=SwiftBrow(box.x,box.xMax,h,scale,h)+16;
+        }
+
         (Rect icon,Rect caption) DrawPin(float w,float h,float scale,Vector3 point,string label,Color accent,
             (Rect icon,Rect caption) freight=default,Rect navigation=default,PlaceKind? sign=null,float top=65,bool selectedOre=false)
         {
@@ -190,7 +230,8 @@ namespace Heliopause
                 face.fontSize=14;
                 width=face.CalcSize(new GUIContent(text)).x+24;
             }
-            if(selectedOre && pilot && !game.Exterior && game.Hull==ShipType.Swift)
+            bool swiftOre=selectedOre && pilot && !game.Exterior && game.Hull==ShipType.Swift;
+            if(swiftOre)
             {
                 float left=Mathf.Clamp(pin.x-width*.5f,8,w-width-8);
                 bottom=SwiftBrow(left,left+width,h,scale,bottom);
@@ -217,10 +258,12 @@ namespace Heliopause
             var caption=new Rect(x,y,width,28);
             // Slide the caption beside the quest before trying the opposite side.
             if(questCard.Overlaps(caption)) caption.x=questCard.xMax+8;
-            if(Obstructed(caption))
+            if((swiftOre && !ClearSwiftPost(ref caption,w,h,scale)) || Obstructed(caption))
             {
+                if(swiftOre) caption.x=x;
                 caption.y=pin.y+(y>pin.y?-46:17);
-                if(caption.y<top-16 || caption.yMax>bottom+16 || Obstructed(caption))
+                if(caption.y<top-16 || caption.yMax>bottom+16 ||
+                    (swiftOre && !ClearSwiftPost(ref caption,w,h,scale)) || Obstructed(caption))
                     return (icon,default);
             }
             Fill(caption.x,caption.y,width,28,panel);

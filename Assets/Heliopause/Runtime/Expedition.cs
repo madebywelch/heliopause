@@ -992,6 +992,7 @@ namespace Heliopause
             pilotSkin?.Show(Visor.Lungs,Visor.Wetness,false,Visor.Worn);
             if(Seat==Station.Window || chairView!=null) deskSkin?.Show(Visor.Lungs,Visor.Wetness,false,Visor.Worn);
             Warning.Tick(calm);
+            GearCall(calm);
             var yoke=Rolled(turnRate,-Bank);
             if(Model) KestrelHelm.Drive(Output,-rollRate/39f,-yoke.y/25f,yoke.x/25f);
             Joints?.Tick(this,dt);
@@ -1102,7 +1103,7 @@ namespace Heliopause
             else
             {
                 var ray=new Ray(eyes.transform.position,eyes.transform.forward);
-                if(Outside && !TestFlight && Crew.AtParkedDoor(ray) is ShipRecord ship)
+                if(Outside && !TestFlight && Crew.AtParkedDoor(ray,ReachFor(Use.Parked)) is ShipRecord ship)
                 {
                     focus=Use.Parked;
                     Prompt="E   Board "+ShipType.Find(ship.Ship).Name;
@@ -1876,7 +1877,7 @@ namespace Heliopause
             if(!Route.Active) damage.SolarExposure(Sun,elapsed);
             if(damage.Integrity<=0 && EngineOn) IsolateDrive();
             var relative=InOrbit?Vector3.zero:Quaternion.Inverse(Rotation)*(Local.Velocity-weather.Airflow.Wind);
-            damage.AirLoad(InOrbit?0:Squall.DensityAt(Altitude),relative,dt);
+            damage.AirLoad(InOrbit?0:Squall.DensityAt(Altitude),relative,dt,mass.AccelerationScale*BoostGain);
             Strain(dt);
             GearWarnings();
             if(InOrbit) Route.Observe(Path,Attitude,Warp);

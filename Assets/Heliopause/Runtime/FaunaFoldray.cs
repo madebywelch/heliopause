@@ -445,7 +445,7 @@ namespace Heliopause
                     DistanceSq(f.E-eyeX,f.N-eyeZ)>9 || !TryGround(f.E,f.N,out float h)) return false;
                 var lip=inverse*Relative(f.E,f.N,h+FoldrayNest.Lip.y);
                 float along=Vector3.Dot(lip-ray.origin,ray.direction);
-                return along>0 && (feet-lip).sqrMagnitude<=2.25f && (ray.GetPoint(along)-lip).sqrMagnitude<=.14f*.14f &&
+                return along>0 && along<=Expedition.HandReach && (feet-lip).sqrMagnitude<=2.25f && (ray.GetPoint(along)-lip).sqrMagnitude<=.14f*.14f &&
                     !Physics.Linecast(ray.origin,lip,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore);
             }
             family=oldHome?.family;

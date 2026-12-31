@@ -35,6 +35,8 @@ namespace Heliopause
             public double RefreshHz;
             public FrameCost[] FrameCosts;
             public HullContacts.Touch[] Contacts;
+            public float PeakGearAirspeed;
+            public string[] LegLoss;
             public Vector3 Position, Velocity, Eye;
             public Quaternion Attitude, Look;
             // On the way between worlds everything above but the height tells of the
@@ -408,6 +410,8 @@ namespace Heliopause
                 FrameCosts=RenderScale.RecentCosts(now),
                 Speed=game.PilotSpeed, Climb=game.VerticalSpeed, Clearance=game.Local.Clearance, SpeedCap=game.SpeedCap,
                 Battery=game.PowerPercent, Hull=game.damage.Integrity,
+                PeakGearAirspeed=game.Crew?.Visiting==true ? -1 : game.damage.PeakGearAirspeed,
+                LegLoss=game.damage.LegLoss(),
                 SunHeight=RenderSettings.sun ? -RenderSettings.sun.transform.forward.y : 0,
                 Trike=game.Trike?.Root ? game.Trike.Root.position : Vector3.zero, Before=history.Before(now), Contacts=game.Local.Contacts.Latest()
             };

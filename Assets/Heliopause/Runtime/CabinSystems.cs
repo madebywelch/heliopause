@@ -468,7 +468,7 @@ namespace Heliopause
             // A dead plate has nothing to say, the starter of the reactor apart.
             if(Board?.Target(ray) is string plate) return live || plate=="Reactor" ? plate : null;
             string choice=null;
-            float distance=2.05f;
+            float distance=Expedition.HandReach;
             wet?.Test(ray,live,ref choice,ref distance);
             if(!live && choice==null) return null;
             foreach(var (bounds,circuit) in fixtures)

@@ -342,7 +342,7 @@ namespace Heliopause
         bool AimCloset(Ray ray)
         {
             // The builder takes hold of a closet as of any other part.
-            aimed=Build?.Active==true ? null : closets.Aim(this,ray,out hanger);
+            aimed=Build?.Active==true ? null : closets.Aim(this,ray,out hanger,ReachFor(Use.Closet));
             if(aimed==null) return false;
             focus=Use.Closet;
             if(Dressing) { Prompt=""; return true; }

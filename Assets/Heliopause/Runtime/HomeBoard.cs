@@ -655,7 +655,7 @@ namespace Heliopause
         bool tipped;
         internal HomeField.View AimedPanel => focus==Use.Home && !atPlug && !atWire && !tipped && portShip<0 &&
             homeView!=null && homeView.Site.Fittings.TryGetValue(homeFitting,out var f) && f.Kind==HomeKind.Panel?homeView:null;
-        const float HomeReach=2.45f;
+        float HomeReach => ReachFor(Use.Home);
 
         void StartHome()
         {
@@ -721,8 +721,8 @@ namespace Heliopause
                 atWire=true;
                 return true;
             }
-            if(Build.Small(ray,reach,ref view,ref fitting)) key=0;
-            if(Home.AimPlug(ray,reach,out var lying))
+            if(Build.Small(ray,reach,ref view,ref fitting,HomeReach)) key=0;
+            if(Home.AimPlug(ray,Mathf.Min(HomeReach,reach+.25f),out var lying))
             {
                 atPlug=true;
                 homeView=lying;
@@ -730,7 +730,7 @@ namespace Heliopause
                 Prompt=Full?"Hands full":"E   Take the ship cable";
                 return true;
             }
-            if(Home.AimPort(ray,out portShip)) { view=null; key=fitting=0; return AimShipPort(); }
+            if(Home.AimPort(ray,out portShip,HomeReach)) { view=null; key=fitting=0; return AimShipPort(); }
             // The glazed shell shares one fitting id. Only the door takes a press.
             if(fitting!=0 && view!=null && view.Site.Fittings.TryGetValue(fitting,out var load) &&
                 load.Kind==HomeKind.Greenhouse && load.State!=Greenhouse.Frame)

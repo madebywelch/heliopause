@@ -277,10 +277,10 @@ namespace Heliopause
         }
 
         // Lamps and the panel have no collider. Meet them by their size.
-        internal bool Small(Ray ray,float reach,ref HomeField.View view,ref ushort fixture)
+        internal bool Small(Ray ray,float reach,ref HomeField.View view,ref ushort fixture,float limit=float.PositiveInfinity)
         {
             bool found=false;
-            float best=reach+.12f;
+            float best=Min(limit,reach+.12f);
             foreach(var v in Field.Near)
             {
                 if(!v.Awake || !v.Root || v.Distance>60) break;

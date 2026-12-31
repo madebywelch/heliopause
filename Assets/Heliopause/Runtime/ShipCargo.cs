@@ -11,7 +11,7 @@ namespace Heliopause
     public sealed partial class ShipCargo : System.IDisposable
     {
         internal const float Feet=.18f; // Below the middle of a case.
-        internal const float Arm=2.7f;  // From the eyes to where hands put something down.
+        internal const float Arm=Expedition.HandReach;  // From the eyes to where hands put something down.
         // Closer to the floor than this a case is set down, higher up it is dropped.
         const float Touch=.04f, Level=.97f;
         // The knock at which the feet let go, in metres a second.
@@ -529,10 +529,8 @@ namespace Heliopause
             bool capsized=Vector3.Dot(game.transform.up,frame.up)<0;
             var up=capsized ? -frame.up : frame.up;
             var lift=capsized ? Vector3.down : Vector3.up;
-            Vector3 aim;
-            if(Physics.Raycast(ray,out var hit,Arm,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore))
-                aim=Vector3.Dot(hit.normal,up)>Level ? hit.point+up*.05f : hit.point+Vector3.ProjectOnPlane(hit.normal,up)*.17f;
-            else aim=ray.GetPoint(1.6f);
+            if(!Physics.Raycast(ray,out var hit,game.FreightReach,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore)) return false;
+            var aim=Vector3.Dot(hit.normal,up)>Level ? hit.point+up*.05f : hit.point+Vector3.ProjectOnPlane(hit.normal,up)*.17f;
             if(ship.Garage!=null && frame.InverseTransformPoint(aim).z<ship.Aft.Sill.z) return false;
             // On what lies under that point, seen from above so that a case can go on top of others.
             if(!Floor(aim,up,out var floor)) return false;
@@ -582,7 +580,7 @@ namespace Heliopause
         // The case that the sight line ends on.
         internal Shipment Aim(Ray ray)
         {
-            if(!Physics.Raycast(ray,out var hit,Arm,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore)) return null;
+            if(!Physics.Raycast(ray,out var hit,game.FreightReach,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore)) return null;
             foreach(var item in items.Values)
                 if(item.Shape==hit.collider)
                     for(int i=0;i<game.Freight.Capacity;i++) if(game.Freight[i]?.Id==item.Id) return game.Freight[i];

@@ -118,7 +118,7 @@ namespace Heliopause
         {
             Spot found=null;
             int field=-1;
-            float reach=slack<.01f ? 1.5f : 2.05f;
+            float reach=slack<.01f ? 1.5f : Expedition.HandReach;
             foreach(var spot in spots)
             {
                 int under=spot.Plate.Under(ray,reach,slack,out float d);

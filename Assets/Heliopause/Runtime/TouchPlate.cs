@@ -22,7 +22,7 @@ namespace Heliopause
         // the pads of doors reach out as far as that.
         const float Reach=.11f;
         internal const float Front=Reach+.02f;
-        const float Finger=2.05f, Patience=.45f, Sulk=1.1f;
+        const float Finger=Expedition.HandReach, Patience=.45f, Sulk=1.1f;
 
         [Unity.Scripting.LifecycleManagement.NoAutoStaticsCleanup]
         static readonly Mesh[] casts=new Mesh[4];

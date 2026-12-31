@@ -90,7 +90,6 @@ namespace Heliopause
         Rect RampTab { get { float w=304f/(game.Bay.CargoDoor!=null?4:3); return new Rect(-232+w,-147,w-6,43); } }
         const float CircuitTop=26, CircuitHeight=26;
         const float Sweep=132, Refresh=.10f;
-        internal const float GearCaution=.8f;
         static readonly Vector2 Dial=new(-121,-6);
         static readonly Color Red=CabinLight.Flare;
         const string Glyphs="ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789akm.,-+°:%/ <>×²";
@@ -1253,8 +1252,8 @@ namespace Heliopause
                 Mathf.Abs(rate)<game.PilotSpeed*.05f;
             // Among orbiting rocks H holds the ship against them.
             bool rocks=space && game.Debris.Traffic.HasValue;
-            bool gearRisk=game.GearDown && game.damage.GearLoad>=GearCaution;
-            var gearColor=gearRisk && game.damage.GearLoad>1?Red:
+            bool gearRisk=game.LegsOutWarning && game.FlightRefusal==null;
+            var gearColor=gearRisk && game.Crew?.Visiting!=true && game.damage.GearLoad>1?Red:
                 gearRisk || game.damage.LegsIntact<4 || !game.GearDown && approach?Gold:White;
             bool engine=game.EngineOn;
             if(game.pointer.AirFocused) Environment(p);
@@ -1385,8 +1384,7 @@ namespace Heliopause
             else if(game.CrewFlightCue is string crewCue) { cue=crewCue; color=Gold; }
             else if(gearRisk)
             {
-                cue=game.Local.Clearance<1.8f ? "GEAR LOAD   /   REDUCE SPEED" :
-                    $"GEAR LOAD {game.damage.GearLoad*100:0}%";
+                cue="LEGS OUT, SLOW DOWN";
                 color=gearColor;
             }
             else if(game.FlightRefusal is string refusal) { cue=refusal; color=Gold; }

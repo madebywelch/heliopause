@@ -8,7 +8,7 @@ namespace Heliopause
     internal sealed class VehicleBed : System.IDisposable
     {
         internal const int Receivers=2; // Numbered through a ship's vehicles, as their fuel cell bays are.
-        internal const float Reach=2.7f;
+        internal const float Reach=Expedition.HandReach;
         readonly Expedition game;
         readonly VehicleModel frame;
         readonly int serial;
@@ -113,17 +113,17 @@ namespace Heliopause
 
         // With a case in hand the nearest free receiver answers, or none when
         // the bed is full. Empty hands take the case they look at.
-        internal bool Aim(Ray ray,bool carrying,out int receiver)
+        internal bool Aim(Ray ray,bool carrying,out int receiver,float reach=Reach)
         {
             receiver=-1;
             if(!open || !frame.Spec.Straps || !frame.Root.gameObject.activeInHierarchy) return false;
-            bool solid=Physics.Raycast(ray,out var hit,Reach,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore);
+            bool solid=Physics.Raycast(ray,out var hit,reach,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore);
             bool own=solid && hit.transform==frame.Root;
-            bool over=Over(ray,solid && !own?hit.distance:Reach,out receiver);
+            bool over=Over(ray,solid && !own?hit.distance:reach,out receiver);
             if(!carrying) return over;
             if(!own && !over) return false;
             receiver=-1;
-            float near=Reach;
+            float near=reach;
             bool free=false;
             for(int i=0;i<cases.Length;i++)
             {
@@ -154,7 +154,7 @@ namespace Heliopause
             var held=Freight.CarriedBy(FreightPeer);
             foreach(var bed in Beds)
             {
-                if(bed.Ship!=ship || !bed.Aim(ray,held!=null,out int receiver)) continue;
+                if(bed.Ship!=ship || !bed.Aim(ray,held!=null,out int receiver,FreightReach)) continue;
                 var drive=guest?null:Owned(bed.Number(0)/VehicleBed.Receivers);
                 string seat=drive==null?"":"     "+(held!=null?drive.Offer:drive.MountPrompt);
                 if(receiver<0)

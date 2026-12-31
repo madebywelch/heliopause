@@ -3,7 +3,7 @@ namespace Heliopause
     internal static class PilotEffects
     {
         internal static float SlowAt(int rank) => rank switch { 1=>.45f, 2=>.55f, _=>.35f };
-        internal static float CellReach(int rank) => rank switch { 1=>2.5f, 2=>2.9f, _=>2.1f };
+        internal static float CellReach(int rank) => rank switch { 1=>2.5f, 2=>2.9f, _=>Expedition.HandReach };
         internal static int FieldSeconds(int rank) => (int)Outfits.Of(Outfit.Field).Tank+120*rank;
 
         // Charge stays in seconds at the original rate. Only breathing gets cheaper.

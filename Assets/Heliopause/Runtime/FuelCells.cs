@@ -29,7 +29,7 @@ namespace Heliopause
         // Two thirds of the trike line, shared by whatever is docked. One
         // flat cell takes two minutes and a full dock eight.
         internal const double DockPerSecond=.04;
-        float Reach => PilotEffects.CellReach(game.PilotRanks().reach);
+        float Reach => PilotEffects.CellReach(game.PilotRanks().reach)+game.CellSlack;
         readonly Expedition game;
         public CellLedger Ledger { get; }=new();
         public event Action<CellCue,Vector3> Cued;
@@ -258,7 +258,7 @@ namespace Heliopause
             aim=default;
             ready=false;
             Prompt=Guidance(held)+"     Aim at the floor to set down";
-            if(!DrawnFaces.Contact(game,ray,Reach+.2f,out var hit)) return false;
+            if(!DrawnFaces.Contact(game,ray,Reach,out var hit)) return false;
             float level=Vector3.Dot(hit.normal,game.transform.up);
             if(level<.5f) return false;
             bool No(string why) { Prompt=$"Fuel cell {held.Percent}%     {why}"; return false; }
@@ -500,6 +500,8 @@ namespace Heliopause
     public sealed partial class Expedition
     {
         public FuelCells Cells { get; private set; }
+
+        internal float CellSlack => previousAim==Use.Cell ? ReleaseSlack : 0;
 
         bool AimCell(Ray ray)
         {

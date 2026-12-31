@@ -22,7 +22,7 @@ namespace Heliopause
             var sun=SolarSystem.Surface(0,game.Latitude,game.SurfaceAngle,5,BinarySystem.Time).Direction;
             var side=new Vector2(sun.x,sun.z).normalized;
             var face=new Vector2(-side.y,side.x);
-            var from=side*4+face*.6f;
+            var from=side*1.25f-face*1.1f;
             (t.feetEast,t.feetNorth)=(t.east+from.x,t.north+from.y);
             Call(game,"SetStation",Expedition.Station.Walking);
             t.Stand(true);

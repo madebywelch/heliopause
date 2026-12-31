@@ -524,7 +524,7 @@ namespace Heliopause
             bool matches=game.Prompt=="Out of reach";
             Debug.Log($"LOOK plug approaching prompt={game.Prompt}");
             var port=game.Home.Into(site,Port.Contact);
-            Stand(World(site,new Vector3(port.x-1.6f,0,port.z)));
+            Stand(World(site,new Vector3(port.x-1.25f,0,port.z)));
             game.Feet.Reset();
             yield return frames(15);
             yield return Aim(Port.Seat);
@@ -587,7 +587,7 @@ namespace Heliopause
             var column=site.Fittings[id];
             yield return Settle(60);
             Require(site.Power.Capacity==24 && site.Power.Stored<.01 && site.Power.Dark,"a new home stands dark");
-            var front=World(site,column.Position+column.Rotation*new Vector3(0,0,1.7f));
+            var front=World(site,column.Position+column.Rotation*new Vector3(0,0,1.35f));
             place(front,0);
             yield return Settle(20);
             yield return Aim(World(site,column.Position+new Vector3(0,.55f,0)));
@@ -614,7 +614,7 @@ namespace Heliopause
             yield return Settle(20);
             yield return Aim(Port.Seat+Vector3.up*.1f);
             yield return hold("power-hand");
-            place(Before(2),0);
+            place(Before(1.35f),0);
             yield return Settle(20);
             yield return Aim(Port.Seat);
             Require(game.Prompt=="E   Connect the ship cable","the port takes it, "+game.Prompt);
@@ -635,6 +635,9 @@ namespace Heliopause
             yield return frames(30);
             Require(site.Cable.Lever==HomeLever.Off && Charge(site)<=still,"off is off");
             // Worn on the way here, and mended from the stock of the house.
+            // Creative repairs are free. Exercise the paid repair after building the yard.
+            bool creative=Ledger.Creative;
+            Ledger.Creative=false;
             game.damage.Corrode(12);
             site.Stock=300;
             int need=game.RepairKg;
@@ -648,6 +651,7 @@ namespace Heliopause
             Require(game.damage.Integrity<95 && need>0 && game.Mendable(site),"the third page offers to mend the ship");
             yield return hold("power-mend");
             yield return Tap(Key.F);
+            Ledger.Creative=creative;
             Require(game.damage.Integrity==100 && site.Stock==300-need && !game.Board.Typing,$"for {need} kg of stock the hull is whole, {site.Stock} kg left");
             place(front,0);
             yield return Settle(20);
@@ -675,7 +679,8 @@ namespace Heliopause
             press(new[]{Key.Space});
             for(int i=0;i<300 && site.Cable.Plugged;i++) yield return frames(1);
             press(Array.Empty<Key>());
-            Require(site.Cable.Free && game.Hovering,$"the cable lets go as the ship lifts, {game.Message}");
+            Require(game.Hovering,$"the ship lifts, {game.Message}");
+            Require(site.Cable.Lies && !site.Cable.Plugged && site.Cable.Carrier==-1,$"lift-off leaves the plug on the ground, {game.Message}");
             Require(game.damage.Integrity>99,"nothing is damaged");
             double left=site.Power.Held;
             yield return frames(60);

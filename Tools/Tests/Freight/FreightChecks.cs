@@ -415,8 +415,8 @@ namespace Heliopause
             var ledger=game.Freight;
             var job=ledger[slot];
             var target=placing?FloorSpot(ledger.SecuredCount):job.Rest;
-            if(game.Hull==ShipType.Dray) yield return Walk(.15f,target.z+.48f);
-            else yield return Walk(1.737f,-3.8f);
+            if(game.Hull==ShipType.Dray) yield return Walk(.42f,target.z+.36f);
+            else yield return Walk(1.55f,-4.1f);
             yield return Aim(target);
             var ray=new Ray(game.eyes.transform.position,game.eyes.transform.forward);
             if(placing)

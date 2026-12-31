@@ -71,7 +71,7 @@ namespace Heliopause
         }
 
         internal bool Owns(Collider hit) => plate?.Owns(hit)==true;
-        internal bool Aim(Ray ray) => Physics.Raycast(ray,out var hit,2.6f,Physics.DefaultRaycastLayers,
+        internal bool Aim(Ray ray) => Physics.Raycast(ray,out var hit,Expedition.HandReach+Expedition.ReleaseSlack,Physics.DefaultRaycastLayers,
             QueryTriggerInteraction.Ignore) && Owns(hit.collider);
         // After landing on the bunk the eyes may be in the opening itself.
         internal bool Through(Ray ray,out float d) => new Bounds(opening.center,new(.80f,.30f,1.15f)).IntersectRay(ray,out d);
@@ -213,10 +213,12 @@ namespace Heliopause
             var feet=transform.position;
             bool above=Outside && (feet-Skylight.Middle).sqrMagnitude<1.7f*1.7f && feet.y>Skylight.Middle.y-.5f;
             if(Outside && !above) return false;
-            bool contact=Physics.Raycast(ray,out var hit,2.6f,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore);
+            float reach=ReachFor(Use.Roof);
+            bool contact=Physics.Raycast(ray,out var hit,reach,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore);
             bool plate=contact && Skylight.Owns(hit.collider);
             if(Crew.Visiting && !plate) return false;
-            if(plate || above && !Skylight.Open && ray.direction.y<-.4f)
+            bool through=Skylight.Through(ray,out float d) && d<=reach && (!contact || hit.distance>=d-.35f);
+            if(plate || above && !Skylight.Open && ray.direction.y<-.4f && through)
             {
                 focus=Use.Roof;
                 Prompt=Skylight.Open ? "E   Close roof window" : RoofHeld ? "Land before you open the roof window" :
@@ -224,7 +226,7 @@ namespace Heliopause
                 if(plate) Prompt+=Habit(ShipAir.Control.Ramp);
                 return true;
             }
-            if(!Feet.Grounded || Skylight.Aperture<1 || !above && AirRoom!=Room.Cargo || !Skylight.Through(ray,out float d) || d>2.6f || contact && hit.distance<d-.35f) return false;
+            if(!Feet.Grounded || Skylight.Aperture<1 || !above && AirRoom!=Room.Cargo || !through) return false;
             focus=Use.Roof;
             Prompt=above ? "E   Climb in" : feet.y>.55f ? "E   Take hold of roof rim" : "E   Climb out through the roof";
             climbs=true;

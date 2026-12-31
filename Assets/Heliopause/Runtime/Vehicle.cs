@@ -218,7 +218,7 @@ namespace Heliopause
 
         internal bool Hit(Ray ray)
         {
-            const float reach=2.45f;
+            float reach=game.VehicleReach;
             if(!Available || Riding) return false;
             bool solid=Physics.Raycast(ray,out var hit,reach,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore);
             return solid && hit.collider==chassis || bed.Over(ray,solid?hit.distance:reach,out _);

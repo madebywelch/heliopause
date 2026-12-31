@@ -68,6 +68,18 @@ namespace Heliopause
         float ambient, overloadTime;
         bool venting;
         public float GearLoad { get; private set; }
+        internal float PeakGearAirspeed { get; private set; }
+        readonly string[] legLoss=new string[4];
+        internal string[] LegLoss()
+        {
+            var causes=new string[4];
+            for(int i=0;i<4;i++) causes[i]=!broken[i]?"intact":guestHull?"remote":legLoss[i]??"prior save";
+            return causes;
+        }
+
+        internal bool GearRisk { get; private set; }
+        internal bool GearLow { get; private set; }=true;
+        float resetLoad;
         internal const float WaterLimit=7, GearLimit=3, ShearSpeed=6;
         public const float SolarLimit=5*SolarSystem.ReferenceFlux;
         public static float SolarHeat(float flux) =>
@@ -242,13 +254,31 @@ namespace Heliopause
 
         // Dynamic pressure relative to a 60 kPa mounting limit. The link
         // presents less area and a shorter moment arm as it folds inboard.
-        public void AirLoad(float density,Vector3 relativeVelocity,float dt)
+        public void AirLoad(float density,Vector3 relativeVelocity,float dt,float scale=1)
         {
             if(!(dt>0) || !float.IsFinite(dt) || Integrity<=0) return;
             float speed2=relativeVelocity.sqrMagnitude;
             float extension=gear.Extension;
             GearLoad=LegsIntact>0 && density>0 && float.IsFinite(density) && float.IsFinite(speed2)
                 ? .5f*1.225f*Mathf.Clamp01(density)*speed2*extension*extension/60000 : 0;
+            if(extension>0 && LegsIntact>0 && float.IsFinite(speed2))
+                PeakGearAirspeed=Mathf.Max(PeakGearAirspeed,Mathf.Sqrt(speed2));
+
+            bool wasAtRisk=GearRisk;
+            GearRisk=false;
+            if(GearLoad>0 && game && game.GearDown)
+            {
+                float speed=Mathf.Sqrt(speed2);
+                float limit=speed/Mathf.Sqrt(GearLoad);
+                float caution=ProximityFlight.GearCautionSpeed(limit,scale);
+                GearRisk=GearLoad>=.8f || speed>=caution;
+                // Keep the low mark tied to the first call. Releasing
+                // boost changes the forecast without unloading the legs.
+                if(GearRisk && !wasAtRisk) resetLoad=Mathf.Min(.45f,.6f*GearLoad);
+            }
+            GearLow=!GearRisk && (resetLoad==0 || GearLoad<resetLoad);
+
+
             if(GearLoad<=1)
             {
                 overloadTime=Mathf.Max(0,overloadTime-dt);
@@ -265,16 +295,21 @@ namespace Heliopause
                 for(int i=0;i<broken.Length;i++)
                     if(!broken[i] && (first<0 || Vector3.Dot(relativeVelocity,LandingGear.Feet[i]-LandingGear.Feet[first])>0))
                         first=i;
+                legLoss[first]="air load";
                 BreakLeg(first,Vector3.down-relativeVelocity.normalized*3,true);
                 ImpactSound(LandingGear.Feet[first],Mathf.Sqrt(speed2),true);
             }
-            if(LegsIntact==0) GearLoad=overloadTime=0;
+            if(LegsIntact==0)
+            {
+                GearLoad=overloadTime=0;
+                GearRisk=false;
+            }
         }
 
         internal const int OuterDoor=1;
 
         // A blow of 30 m/s opens the metal and one of 13 a window, unless the caller knows better.
-        public void Contact(Vector3 point,Vector3 normal,float speed,int section,bool? tears=null)
+        public void Contact(Vector3 point,Vector3 normal,float speed,int section,bool? tears=null,string cause="impact")
         {
             if(!float.IsFinite(speed) || speed<=2 || Debris || section<0 || section>5 ||
                 !float.IsFinite(point.sqrMagnitude) || !float.IsFinite(normal.sqrMagnitude) || normal.sqrMagnitude<.0001f) return;
@@ -297,6 +332,7 @@ namespace Heliopause
             // Remaining velocity drives a separate contact if the keel hits.
             else if(speed>ShearSpeed && LegIntact(section-2))
             {
+                legLoss[section-2]=cause;
                 BreakLeg(section-2,normal);
                 ImpactSound(point,speed,true);
             }
@@ -779,7 +815,10 @@ namespace Heliopause
             FrameEroded=false;
             LossTime=0;
             SealOpenings();
-            overloadTime=GearLoad=0;
+            overloadTime=GearLoad=PeakGearAirspeed=resetLoad=0;
+            GearRisk=false;
+            GearLow=true;
+            System.Array.Clear(legLoss,0,4);
             LegsIntact=4;
             ClearGear();
             System.Array.Clear(broken,0,4);

@@ -1030,7 +1030,7 @@ namespace Heliopause
         }
 
         // The sight line on a port. Zero is this pilot's own ship.
-        internal bool AimPort(Ray ray,out int ship,float range=PowerPort.Reach+.4f)
+        internal bool AimPort(Ray ray,out int ship,float range=Expedition.HandReach)
         {
             ship=-1;
             if(game.InOrbit || !game.Outside) return false;

@@ -415,7 +415,13 @@ namespace Heliopause
 
         public static float ChartHeight(double east, double north, float footprint = 0) => Height(east, north, footprint);
 
-        public static float Waterline(double east, double north) => 0;
+        public static float Waterline(double east, double north)
+        {
+#if UNITY_EDITOR
+            if (Freshwater.Water(east,north,out float level)) return level;
+#endif
+            return 0;
+        }
 
         internal delegate bool HeightProbe(double east, double north, out float ground);
         internal static HeightProbe FloorProbe;

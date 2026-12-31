@@ -82,6 +82,65 @@ namespace Heliopause
             if(faster) cruiseSpeed=CourseSpeed;
         }
 
+        internal bool LegsOutWarning { get; private set; }
+        int gearShip=-1;
+        float gearClear;
+        bool gearCalled;
+        AudioSource gearAlarm;
+        static AudioClip gearTone;
+
+        void GearCall(float dt)
+        {
+            if(Halted || AudioListener.pause || !(dt>0)) return;
+            int aboard=Crew?.Visiting==true ? Crew.Me.Aboard : -1;
+            if(gearShip!=aboard)
+            {
+                gearShip=aboard;
+                gearCalled=false;
+                gearClear=0;
+                if(gearAlarm) gearAlarm.Stop();
+            }
+            var (risk,low)=aboard<0 ? (damage.GearRisk,damage.GearLow) :
+                Crew.Get<CrewSystems>()?.Gear(aboard)??(false,true);
+            gearClear=low ? gearClear+dt : 0;
+            if(gearClear>=3) gearCalled=false;
+            LegsOutWarning=risk && !Lost && Power.Live && Warning.Seconds<=0 && !Warning.Calling;
+            if(!LegsOutWarning)
+            {
+                if(gearAlarm && gearAlarm.isPlaying) gearAlarm.Stop();
+                return;
+            }
+            if(gearCalled) return;
+            gearCalled=true;
+            if(Settings.warnings<=0) return;
+            if(!gearAlarm)
+            {
+                gearAlarm=gameObject.AddComponent<AudioSource>();
+                gearAlarm.playOnAwake=false;
+                gearAlarm.priority=1;
+                gearAlarm.clip=GearTone();
+            }
+            gearAlarm.volume=Settings.warnings;
+            gearAlarm.Play();
+        }
+
+        // Two short falling chirps, clear of the engine rumble.
+        static AudioClip GearTone()
+        {
+            if(gearTone) return gearTone;
+            const int rate=48000;
+            var samples=new float[rate/2];
+            for(int i=0;i<samples.Length;i++)
+            {
+                float t=(i%(rate/4))/(float)rate;
+                float envelope=Mathf.Clamp01(t/.008f)*Mathf.Clamp01((.18f-t)/.035f);
+                samples[i]=.32f*envelope*Mathf.Sin(2*Mathf.PI*t*(1050-950*t));
+            }
+            gearTone=AudioClip.Create("Legs out",samples.Length,1,rate,false);
+            gearTone.SetData(samples,0);
+            return gearTone;
+        }
+
         // Keep momentary refusals on Flight long enough to read after release.
         string flightRefusal;
         float refusalUntil;

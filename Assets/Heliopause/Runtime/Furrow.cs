@@ -155,7 +155,7 @@ namespace Heliopause
                 force=brake[i];
                 if(i<4 && force>Snap*.25f*9.81f && game.damage.LegIntact(i))
                 {
-                    game.damage.Contact(feet[i],Quaternion.Inverse(pose)*Vector3.up,HullDamage.ShearSpeed+1,i+2);
+                    game.damage.Contact(feet[i],Quaternion.Inverse(pose)*Vector3.up,HullDamage.ShearSpeed+1,i+2,cause:"soil drag");
                     ImpactCount++;
                 }
                 // What the contact solve did not see of the load rubs as well.

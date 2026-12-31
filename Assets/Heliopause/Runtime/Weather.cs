@@ -87,6 +87,11 @@ namespace Heliopause
         internal void SelectTerrain(int revision)
         {
             if (islands != null && revision == ReliefMap.Revision) return;
+            RebuildTerrain(revision);
+        }
+
+        internal void RebuildTerrain(int revision)
+        {
             Minerals.Clear();
             islands?.Dispose();
             Snow?.Dispose();

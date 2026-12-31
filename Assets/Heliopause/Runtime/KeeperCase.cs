@@ -475,7 +475,7 @@ namespace Heliopause
         {
             if(Pack.Open || Pack.Held!=Inventory.Tool.None || Full || Home?.Carried!=null ||
                 !weather.TryGetComponent<FloraField>(out var field) || !field.HasCases) return false;
-            const float reach=2.6f;
+            float reach=ReachFor(Use.Keeper);
             bool hit=Physics.Raycast(ray,out var surface,reach,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore);
             if(!field.InHand(out var plug))
             {

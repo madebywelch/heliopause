@@ -201,7 +201,7 @@ namespace Heliopause
                 float along=Vector3.Dot(lip-ray.origin,ray.direction);
                 if((feet-lip).sqrMagnitude>2.25f ||
                     Physics.Linecast(ray.origin,lip,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore)) return false;
-                if(along>0 && (ray.GetPoint(along)-lip).sqrMagnitude<=.32f*.32f)
+                if(along>0 && along<=Expedition.HandReach && (ray.GetPoint(along)-lip).sqrMagnitude<=.32f*.32f)
                 {
                     if(pair.Family && FoldrayFamily.Saved(pair.Origin)?.Flying==true)
                     {
@@ -219,7 +219,7 @@ namespace Heliopause
                     return true;
                 }
             }
-            if(!Physics.Raycast(ray,out var hit,2.45f,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore) ||
+            if(!Physics.Raycast(ray,out var hit,Expedition.HandReach,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore) ||
                 !GroundBed.Terrain(hit.collider) || (feet-hit.point).sqrMagnitude>2.25f || (game.Rotation*hit.normal).y<.88f) return false;
             var offset=game.Rotation*hit.point;
             double x=east+offset.x,z=north+offset.z;

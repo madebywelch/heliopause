@@ -10,7 +10,6 @@ namespace Heliopause
     {
         internal const float Wide=1.42f, Deep=.70f, Tall=2.04f, Head=1.80f, Rail=1.735f, RailZ=.355f;
         const int Hangers=3;
-        const float Reach=2.45f;
         readonly Expedition game;
         readonly Transform root;
         readonly Transform[] pegs=new Transform[Hangers];
@@ -113,13 +112,13 @@ namespace Heliopause
         internal void Follow(ItemStore store) { if(Store!=store) { Store=store; hung=-1; } }
 
         // The hanger that this look falls on.
-        internal bool Aimed(Ray ray,out float distance,out int hanger)
+        internal bool Aimed(Ray ray,out float distance,out int hanger,float reach)
         {
             hanger=0;
             distance=0;
             if(!root || !root.gameObject.activeInHierarchy) return false;
             var local=new Ray(root.InverseTransformPoint(ray.origin),root.InverseTransformDirection(ray.direction));
-            if(!front.IntersectRay(local,out distance) || distance>Reach) return false;
+            if(!front.IntersectRay(local,out distance) || distance>reach) return false;
             // Only from the front, and only when nothing stands before it.
             var at=local.GetPoint(distance);
             if(!OpenRail && at.z<Deep-.02f || Physics.Raycast(ray,distance-.03f,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore)) return false;
@@ -342,14 +341,14 @@ namespace Heliopause
             }
         }
 
-        internal SuitCloset Aim(Expedition game,Ray ray,out int hanger)
+        internal SuitCloset Aim(Expedition game,Ray ray,out int hanger,float reach)
         {
             SuitCloset best=null;
             hanger=0;
             float near=float.PositiveInfinity;
             foreach(var closet in all)
             {
-                if(!closet.Aimed(ray,out float d,out int at) || d>=near) continue;
+                if(!closet.Aimed(ray,out float d,out int at,reach) || d>=near) continue;
                 (best,near,hanger)=(closet,d,at);
             }
             return best;

@@ -776,11 +776,11 @@ namespace Heliopause
             rover.Root.SetPositionAndRotation(rover.Root.position+Up*2,rover.Root.rotation*Quaternion.Euler(0,0,178));
             for(int i=0;i<900 && !rover.Resting;i++) rover.Settle(1/60f);
             bool over=rover.Resting;
-            string shut=Look(new(1.2f,.09f,-6.6f),button);
+            string shut=Look(new(1.2f,.09f,-7.15f),button);
             ramp.Pose(1,ramp.SlopeDegrees);
-            string one=Look(new(1.2f,.09f,-6.6f),button);
+            string one=Look(new(1.2f,.09f,-7.15f),button);
             Call(game,"Winch");
-            string two=Look(new(1.2f,.09f,-6.6f),button);
+            string two=Look(new(1.2f,.09f,-7.15f),button);
             Call(game,"Winch");
             Physics.SyncTransforms();
             Note(over && !shut.Contains("Winch") && one.Contains("R   Winch Trike home") && two.Contains("R   Winch Drover home") &&

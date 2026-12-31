@@ -66,7 +66,7 @@ namespace Heliopause
 
         static IEnumerator LowerRamp()
         {
-            yield return Walk(1.2f,-6.6f);
+            yield return Walk(1.2f,-7.15f);
             yield return Aim(Panel("Ramp",2));
             Require(game.Prompt.Contains("Lower stern ramp"),"ramp switch in reach");
             yield return OpenDoor(()=>game.RampRequested);

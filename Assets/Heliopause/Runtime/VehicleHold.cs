@@ -41,13 +41,13 @@ namespace Heliopause
         internal Vector3 Outlet(VehicleSpec spec,Vector3 socket) =>
             TrikeService.Route(Outlet(spec),socket,null)<=TrikeService.Reach ? Outlet(spec) : outlets[1-(int)spec.Kind];
         // The end of a hose, for a hand.
-        internal bool AtReel(Ray ray,out Vector3 reel)
+        internal bool AtReel(Ray ray,out Vector3 reel,float reach)
         {
             reel=default;
             foreach(var at in outlets)
             {
                 float along=Vector3.Dot(at-ray.origin,ray.direction);
-                if(along is >.1f and <2.8f && (ray.GetPoint(along)-at).sqrMagnitude<.26f*.26f) { reel=at; return true; }
+                if(along>.1f && along<=reach && (ray.GetPoint(along)-at).sqrMagnitude<.26f*.26f) { reel=at; return true; }
             }
             return false;
         }

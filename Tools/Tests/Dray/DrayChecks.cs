@@ -553,7 +553,7 @@ namespace Heliopause
             yield return Until(()=>game.Bay.CargoDoor.Aperture==0,3,"the hold door shuts");
             Require(!game.RampRequested && !game.CargoRamp.Aim(new Ray(game.eyes.transform.position,Vector3.back)),"no switch reaches across the hold");
             // Standing on the sill, inside, is safe while it opens.
-            yield return Walk(1.2f,-6.6f);
+            yield return Walk(1.2f,-7.15f);
             Capture("hold");
             yield return Use(Panel("Ramp",2),"Lower stern ramp");
             yield return Until(()=>game.RampRequested,Touch,"the ramp starts down");
@@ -578,7 +578,7 @@ namespace Heliopause
             Require(game.RampBlocked,"a pilot on the ramp keeps it down");
             yield return Walk(0,tip.z-1.4f);
             yield return Walk(3.4f,tip.z-.8f);
-            yield return Walk(3.3f,-10.4f);
+            yield return Walk(3.05f,-9.95f);
             yield return Use(Panel("Ramp",0),"Raise and seal");
             yield return Until(()=>game.CargoRamp.Safe,12,"the switch on the stern post raises it");
         }
@@ -804,7 +804,7 @@ namespace Heliopause
                 rover.Root.position==home.position,"a hard landing shifts only the unlashed trike and leaves it clear to drive");
             trike.Return();
             rover.Lashed=false;
-            yield return Walk(3.3f,-10.4f);
+            yield return Walk(3.05f,-9.95f);
             yield return Use(Panel("Ramp",0),"Lower stern ramp");
             yield return Until(()=>game.CargoRamp.Open,12,"the ramp comes down for the vehicles");
             yield return Walk(3.4f,game.CargoRamp.Tip.z-1.4f);
@@ -837,7 +837,7 @@ namespace Heliopause
             yield return Walk(0,-8.2f);
             yield return Walk(0,end-1.4f);
             yield return Walk(3.4f,end-.8f);
-            yield return Walk(3.3f,-10.4f);
+            yield return Walk(3.05f,-9.95f);
             yield return Use(Panel("Ramp",0),"Raise and seal");
             yield return Until(()=>game.CargoRamp.Safe,12,"the ramp shuts behind both of them");
         }

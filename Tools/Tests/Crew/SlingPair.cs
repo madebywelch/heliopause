@@ -112,7 +112,7 @@ namespace Heliopause
             {
                 yield return Wait("he has slings on this deck",()=>game.Cargo.Slings!=null);
                 Verify(game.Freight[1].Spot.Locate(game,out var box),"the second box is here");
-                Place(box.position+new Vector3(side*1.2f,.02f,0));
+                Place(box.position+new Vector3(side*.85f,.02f,0));
                 yield return null;
                 yield return AimControl(box.position);
                 yield return Wait("a box to pick up",()=>Offered().Contains("Pick up"),10);

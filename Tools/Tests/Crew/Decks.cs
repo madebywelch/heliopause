@@ -36,7 +36,7 @@ namespace Heliopause
             (new(0,.08f,6),new(.06f,1.3f,7.72f),new(.06f,.08f,7.72f)) :
             (new(.10f,.08f,-4.32f),new(.16f,1.32f,-5.57f),new(0,.08f,-5.57f));
         // On the hold deck beside the inner switch of the ramp.
-        static readonly Vector3 RampSwitch=new(1.2f,.06f,-6.6f);
+        static readonly Vector3 RampSwitch=new(1.2f,.06f,-7.15f);
 
         static bool Has(Transform ship,string part) => Array.Exists(ship.GetComponentsInChildren<Transform>(true),t=>t.name==part);
 
