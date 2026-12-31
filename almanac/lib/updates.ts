@@ -1,8 +1,20 @@
 import { builds } from "./builds";
 import { entries } from "./entries";
 
+const buildPictures: Record<string, [string, string]> = {
+  "0421": ["first-flight", "/swift.webp"],
+};
+
+export function buildPicture(number: string) {
+  const choice = buildPictures[number];
+  if (!choice) return;
+  const [id, src] = choice;
+  return entries[id].sections.find((section) => section.picture.src === src)?.picture;
+}
+
 // Pick the picture of the action when the entry cover shows something else.
 const illustrations: [string, string, string?][] = [
+  ["Walk into the Swift", "swift", "/0420-steps.webp"],
   ["Hold Touchpad", "first-flight", "/0418-touchpad.webp"],
   ["Paused flight hints", "first-flight", "/0417-pause.webp"],
   ['"Joining your crew"', "first-flight", "/join-mega-server.webp"],

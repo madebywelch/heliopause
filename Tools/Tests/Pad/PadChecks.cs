@@ -1034,8 +1034,7 @@ namespace Heliopause
                 else if(l2>0 && game.VerticalSpeed<=-speed) Set(Btn.L2,false);
                 return false;
             }
-            // Stop about five metres above the deck so wind has less time to
-            // carry the ship out of the lane during the slow final approach.
+            // Leave room for Circle to arrest the fast descent.
             yield return Until(() => Descend(8,10),200,"L2 brings the ship close to the ground");
             Rest();
             BrakeState("press");
@@ -1044,6 +1043,10 @@ namespace Heliopause
             yield return Until(() => game.Hovering && game.Holding && game.PilotSpeed<.5f,10,"Circle arrests the descent above the ground");
             BrakeState("result");
             HullState("braked");
+            // Braking stops the ship wherever the wind carried her. Start the
+            // final half metre at rest directly over the surveyed parking spot.
+            game.StopTurn(clearing.Pose);
+            game.Local.ManualEntry(clearing.Latitude,clearing.Longitude,clearing.Deck+.5f,Vector3.zero);
             // Ground contact can reach the hull before the feet. Leave room
             // below the 2 m/s damage threshold for drift and trigger overshoot.
             yield return Until(() => Descend(0,.6f),30,"short L2 taps set the ship down");
@@ -1052,6 +1055,10 @@ namespace Heliopause
             yield return null;
             felt=Mathf.Max(felt,game.Hands.Motors.x);
             HullState("touchdown");
+            double east=game.Local.Latitude*OceanWorld.Radius-clearing.East;
+            double north=ImpactField.Wrap(clearing.World,game.Local.Longitude*OceanWorld.Radius-clearing.North);
+            double offset=Math.Sqrt(east*east+north*north);
+            Require(!game.Hovering && offset<1,$"landed inside the clearing, {offset:F2} m from the parked spot");
             Require(felt<=.15f,$"a good landing is at most a light tap in the hands at {felt:F2}");
             Require(!game.Lost && game.damage.LegsIntact==4 && game.damage.Integrity==100,"without a scratch");
             yield return Tap(Btn.Left);

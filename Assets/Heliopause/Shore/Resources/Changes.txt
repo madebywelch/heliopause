@@ -1,3 +1,6 @@
+0422
+- Repairs that you will not notice
+
 0421
 - Switching ships no longer leaves hull mesh reads running
 

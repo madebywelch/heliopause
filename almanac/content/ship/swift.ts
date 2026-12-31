@@ -10,7 +10,7 @@ export default {
   keywords: ["starter ship", "first ship", "beginner"],
   order: 5,
   since: "0116",
-  changed: "0408",
+  changed: "0420",
   related: [
     "vesper",
     "ochre",
@@ -43,11 +43,12 @@ export default {
   sections: [
     {
       // Footing.cs and GravityMotor.cs (AlongSwift).
-      heading: "Leave Swift on foot",
-      body: "From the helm, press F to stand. Walk back to the left hatch and press E. Wait for the steps to unfold, then walk down. To reach the stern, turn along the hull. You can run past the engines.",
+      heading: "Leave Swift and climb back aboard",
+      keywords: ["boarding", "stuck on steps", "walking in place"],
+      body: "From the helm, press F to stand. Walk back to the left hatch and press E. Wait for the steps to unfold, then walk down. To reach the stern, turn along the hull. You can run past the engines.\nYou can approach the open hatch at an angle. Keep walking towards the middle of the bottom step. Your boots line up with it as you round the corner.",
       picture: {
-        src: "/start-door.webp",
-        alt: "Two steps lead down from Swift’s open hatch to the grass.",
+        src: "/0420-steps.webp",
+        alt: "Two orange-edged steps below Swift’s open hatch, seen from the stern.",
       },
     },
     {

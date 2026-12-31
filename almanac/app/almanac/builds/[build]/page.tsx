@@ -1,5 +1,6 @@
 import { builds } from "../../../../lib/builds";
 import { entries } from "../../../../lib/entries";
+import { buildPicture } from "../../../../lib/updates";
 
 type Props = { params: Promise<{ build: string }> };
 export const generateStaticParams = () => builds.map(({ number }) => ({ build: number }));
@@ -11,6 +12,7 @@ export default async function Page({ params }: Props) {
   const { build } = await params;
   const i = builds.findIndex((b) => b.number === build);
   const { date, changes } = builds[i];
+  const picture = buildPicture(build);
   const older = builds[i + 1];
   const newer = builds[i - 1];
   return (
@@ -37,6 +39,15 @@ export default async function Page({ params }: Props) {
           </li>
         ))}
       </ul>
+      {picture && (
+        <img
+          className="w-full"
+          width="1280"
+          height="720"
+          src={`/almanac${picture.src}`}
+          alt={picture.alt}
+        />
+      )}
       <div className="details flex flex-wrap gap-4 my-6">
         {Object.entries(entries)
           .filter(
