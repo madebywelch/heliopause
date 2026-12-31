@@ -31,14 +31,29 @@ namespace Heliopause
         // hull. Inside a cabin or a dug tunnel the surface can be overhead.
         internal Vector3 ClearBank(Vector3 eye)
         {
-            if(!Local.Embedded || Crew.Visiting || !Beyond(eye)) return eye;
-            float lift=Local.SoilSeen(Rotation,eye)+.10f;
-            if(lift<=0) return eye;
-            var world=Rotation*eye;
-            if(GroundLedger.Gap(Latitude*OceanWorld.Radius+world.x,Local.Position.y+world.y,
-                SurfaceAngle*OceanWorld.Radius+world.z) is >0) return eye;
-            return eye+Feet.LocalUp*lift;
+            // The door plane is no step for the eye: the lift grows and goes at its own pace.
+            // Under more earth than a stoop he stands in a doorway or a tunnel, never on top.
+            float lift=BankOver(eye);
+            bankLift=Mathf.MoveTowards(bankLift,lift<BankMost ? lift : 0,1.2f*Time.deltaTime);
+            return eye+Feet.LocalUp*bankLift;
         }
+
+        const float BankMost=.6f;
+        float bankLift;
+        float BankOver(Vector3 eye)
+        {
+            if(!Local.Embedded || Crew.Visiting || !Beyond(eye)) return 0;
+            float lift=Local.SoilSeen(Rotation,eye)+.10f;
+            if(lift<=0) return 0;
+            var world=Rotation*eye;
+            return GroundLedger.Gap(Latitude*OceanWorld.Radius+world.x,Local.Position.y+world.y,
+                SurfaceAngle*OceanWorld.Radius+world.z) is >0 ? 0 : lift;
+        }
+
+        // Swift stands low enough for the pilot's own legs: her door only opens and shuts,
+        // and he walks, climbs or drops through it himself. With the door underneath her, or
+        // on her roof, there is no such way back in yet, and E still takes him through.
+        bool OnFoot => steps.WalkedThrough && !steps.Overturned && Vector3.Dot(Feet.LocalUp,Hull.Side.Out)>-.6f;
 
         internal string Stuck
         {
@@ -123,6 +138,7 @@ namespace Heliopause
             if(!(Local.Embedded || steps.Stranded) || Hovering || Crew.Visiting) return false;
             if(ReachHold(ray)) return byRamp=true;
             float cover=HatchCover;
+            if(OnFoot) return AimBuried(ray,cover);
             if(Outside)
             {
                 if(steps.Ready && !steps.Fallback) return false;
@@ -157,6 +173,36 @@ namespace Heliopause
             focus=cover<=Passable || hollow ? Use.ClimbOut : open ? Use.Hatch : Use.Earth;
             Prompt=hollow ? "E   Climb out" : cover>Passable ? open ? $"E   Close side door{DigHint}" : $"E   Open side door     {cover:0.0} m of {Cover} behind it" :
                 HatchCrowded ? "E   Squeeze out through the gap" : "E   Climb out";
+            if(NeedsService) Prompt+="      F   "+damage.PatchAction;
+            return true;
+        }
+
+        const float BankChokes=.8f;
+
+        // Only earth over the door changes what E says. A free one opens as on any landing.
+        bool AimBuried(Ray ray,float cover)
+        {
+            // A free head above a high bank is no way out: less than a bent back is left.
+            float bank=Local.Embedded ? Local.SoilOver(Rotation,HatchSill) : 0;
+            if(cover<=Passable && bank>BankChokes) cover=bank;
+            if(cover<=Passable) return false;
+            bool dug=HatchCover>Passable ? WayDug : Hollowed(HatchSill+.45f*Vector3.up+.4f*Hull.Side.Out);
+            if(Outside)
+            {
+                if(open || !AtEntry(ray,ReachFor(Use.Hatch))) return false;
+                if(dug) return false;
+                Prompt=$"{cover:0.0} m of {Cover} over the side door{DigHint}";
+                return true;
+            }
+            var frame=steps.HatchBounds;
+            frame.Expand(new Vector3(.8f,.1f,.1f));
+            float reach=ReachFor(open ? Use.Hatch : Use.Earth);
+            // Over the top of the bank he still looks through the doorway that it fills.
+            if(!(open && AtEntry(ray,reach)) && (!Physics.Raycast(ray,out var hit,reach,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore) ||
+                hit.collider!=seal && !(GroundBed.Terrain(hit.collider) && (seal.Raycast(ray,out _,reach) || frame.Contains(hit.point))))) return false;
+            focus=open ? Use.Hatch : Use.Earth;
+            Prompt=open ? "E   Close side door"+(dug ? "" : DigHint) :
+                dug ? "E   Open side door" : $"E   Open side door     {cover:0.0} m of {Cover} behind it";
             if(NeedsService) Prompt+="      F   "+damage.PatchAction;
             return true;
         }
@@ -215,13 +261,12 @@ namespace Heliopause
             (transform.position-new Vector3(Hull.Entry.Out*Hull.Entry.Seal,0,Hull.Entry.Z)).sqrMagnitude<2.4f*2.4f;
 
         // Somebody has dug a way up to the door, under however much of a roof.
-        bool WayDug
+        bool WayDug => Hollowed(HatchMiddle+.4f*Hull.Side.Out);
+
+        bool Hollowed(Vector3 at)
         {
-            get
-            {
-                var p=Rotation*(HatchMiddle+.4f*Hull.Side.Out);
-                return GroundLedger.Gap(Latitude*OceanWorld.Radius+p.x,Local.Position.y+p.y,SurfaceAngle*OceanWorld.Radius+p.z) is >.2f;
-            }
+            var p=Rotation*at;
+            return GroundLedger.Gap(Latitude*OceanWorld.Radius+p.x,Local.Position.y+p.y,SurfaceAngle*OceanWorld.Radius+p.z) is >.2f;
         }
 
         Vector3 HatchMiddle => .5f*(HatchSill+HatchHead);
@@ -261,7 +306,7 @@ namespace Heliopause
         // caught in the frame. Whoever walks into the open doorway climbs through it.
         void StepOut(Hands k)
         {
-            if(!AtEarth || HatchCover<=Passable) return;
+            if(OnFoot || !AtEarth || HatchCover<=Passable) return;
             var door=Hull.Entry;
             if(transform.position.x*door.Out<door.Seal-.35f || Mathf.Abs(transform.position.z-door.Z)>door.Reach ||
                 transform.TransformDirection(k.Walk).x*door.Out<.3f || !FindHollow(out _)) return;

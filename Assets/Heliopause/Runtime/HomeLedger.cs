@@ -209,6 +209,28 @@ namespace Heliopause
             return Gap(p,margin)<=margin || Paved(p)<=margin || Piled(p)<=margin;
         }
 
+        // Rock that a berth held back grows once the ship has moved. It must not come
+        // up through a floor, where the builder refuses it, nor across the way to a door.
+        // Tiles ask from another thread, so a change replaces both lists whole.
+        const float Porch=3.5f, Passage=1.1f;
+        Vector2[] ground=Array.Empty<Vector2>();
+        (Vector2 sill,Vector2 way)[] porches=Array.Empty<(Vector2,Vector2)>();
+
+        internal bool KeepsClear(double east,double north,float radius)
+        {
+            var p=Local(east,north);
+            foreach(var middle in ground)
+                if((p-middle).sqrMagnitude<(HomeShape.Cell/2+radius)*(HomeShape.Cell/2+radius)) return true;
+            foreach(var (sill,way) in porches)
+            {
+                var q=p-sill;
+                float along=Vector2.Dot(q,way), aside=q.x*way.y-q.y*way.x;
+                var past=new Vector2(along-Mathf.Clamp(along,0,Porch),aside-Mathf.Clamp(aside,-Passage,Passage));
+                if(past.sqrMagnitude<radius*radius || past==Vector2.zero) return true;
+            }
+            return false;
+        }
+
         // Metres to the nearest floor in plan, as far as the margin reaches.
         // Less than zero above or under one.
         float Gap(Vector2 p,float margin)
@@ -279,7 +301,25 @@ namespace Heliopause
         internal void Survey()
         {
             Array.Clear(columns,0,columns.Length);
-            foreach(var key in Parts.Keys) if(HomeShape.Slot(key)==HomeShape.Floor) columns[HomeShape.Z(key)]|=1u<<HomeShape.X(key);
+            var floors=new List<Vector2>();
+            var doors=new List<(Vector2,Vector2)>();
+            foreach(var part in Parts.Values)
+            {
+                ushort key=part.Key;
+                var at=HomeShape.Centre(key);
+                var middle=new Vector2(at.x,at.z);
+                if(HomeShape.Slot(key)==HomeShape.Floor)
+                {
+                    columns[HomeShape.Z(key)]|=1u<<HomeShape.X(key);
+                    if(HomeShape.Storey(key)<=HomeShape.Ground) floors.Add(middle);
+                }
+                if(!HomeShape.Doorway(part.Kind)) continue;
+                var way=HomeShape.Slot(key)==HomeShape.West?Vector2.right:Vector2.up;
+                for(int side=0;side<2;side++)
+                    if(!(HomeShape.Beside(key,side,out var next) && Parts.ContainsKey(next))) doors.Add((middle,side==0?way:-way));
+            }
+            ground=floors.ToArray();
+            porches=doors.ToArray();
         }
 
         internal HomeShape.Room RoomAt(Vector3 local) =>
@@ -500,6 +540,7 @@ namespace Heliopause
             Bear(site,world);
             site.Yardwork(world);
             Settle(site);
+            Heliopause.Homes.Stand(site);
         }
         internal void Drop(HomeSite site) => sites.Remove(site);
 
@@ -717,6 +758,7 @@ namespace Heliopause
             if(edit.Action is HomeAction.Unpack or HomeAction.Repack or HomeAction.PackArray or HomeAction.DeployArray or HomeAction.Place or HomeAction.Strip or HomeAction.Section or HomeAction.Remove or HomeAction.Move or HomeAction.Bundle or HomeAction.Fold or HomeAction.Set)
             {
                 Settle(site);
+                Heliopause.Homes.Stand(site);
                 CheckWorkshop(site);
             }
             if(edit.Action==HomeAction.Cable && site.Has(HomeKind.Furnace)) CheckPower(site);

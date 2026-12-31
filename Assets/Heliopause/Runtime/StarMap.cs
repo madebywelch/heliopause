@@ -460,6 +460,7 @@ namespace Heliopause
         // Sample in the same chart pixels as Surface and ProjectSurface. A chart
         // belongs to one camera pose. Never slide old relief under a moving pin.
         const int Columns=96, Lines=54, Block=8, Stride=Columns+1;
+        readonly float[] lighting=new float[Stride*(Lines+1)];
         readonly float[] heights=new float[Stride*(Lines+1)];
         readonly float[] depths=new float[Stride*(Lines+1)];
         Texture2D contours;
@@ -477,6 +478,21 @@ namespace Heliopause
         readonly Stand[] trees=new Stand[192];
         readonly Dictionary<HomeSite,float> roofline=new();
         FloraField forest;
+
+        // Share light across cell edges. Use centred slopes inside the chart
+        // and one-sided slopes at the rim, all in metres per grid step.
+        void LightRelief()
+        {
+            for(int j=0;j<heights.Length;j++)
+            {
+                int col=j%Stride;
+                int left=col==0?j:j-1,right=col==Columns?j:j+1;
+                int top=j<Stride?j:j-Stride,bottom=j>=Lines*Stride?j:j+Stride;
+                float dx=(heights[right]-heights[left])/(right-left);
+                float dy=(heights[bottom]-heights[top])/((bottom-top)/Stride);
+                lighting[j]=(dx+dy)/(Mathf.Sqrt(dx*dx+dy*dy)+.12f);
+            }
+        }
 
         void Relief(Expedition game,Rect area)
         {
@@ -518,6 +534,7 @@ namespace Heliopause
                 }
                 while(sampled<heights.Length && (sampled%16!=0 || Time.realtimeSinceStartupAsDouble<deadline));
                 if(sampled<heights.Length) return;
+                if(plot.Local) LightRelief();
                 interval=Graduations(Mathf.Max(.5f,(high-low)/7));
             }
             const int width=Columns*Block,height=Lines*Block;
@@ -535,6 +552,8 @@ namespace Heliopause
                     for(int i=0;i<Columns;i++)
                     {
                         int j=row+i;
+                        float lightLeft=Mathf.LerpUnclamped(lighting[j],lighting[j+Stride],v);
+                        float lightRight=Mathf.LerpUnclamped(lighting[j+1],lighting[j+Stride+1],v);
                         float a=heights[j],b=heights[j+1],c=heights[j+Stride],d=heights[j+Stride+1];
                         float left=a+(c-a)*v,right=b+(d-b)*v,dx=right-left;
                         float near=Mathf.Lerp(depths[j],depths[j+Stride],v);
@@ -549,7 +568,7 @@ namespace Heliopause
                             if(local && !wet && ink==0)
                             {
                                 // A light from the upper left brings out ridges.
-                                float shade=(dx+dy)/(slope+.12f);
+                                float shade=Mathf.LerpUnclamped(lightLeft,lightRight,u);
                                 data[offset++]=shade<0?new Color32(242,222,167,(byte)(-shade*55)):
                                     new Color32(8,23,21,(byte)(shade*104));
                                 continue;

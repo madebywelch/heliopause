@@ -35,7 +35,6 @@ namespace Heliopause
         static IEnumerator LargeArray()
         {
             Clear();
-            if(only=="home-array-yard") Ledger.Provision(0,50000);
             OceanWorld.World=3;
             LandingSite ship=default;
             double epoch=0;
@@ -127,10 +126,18 @@ namespace Heliopause
                 Stand(Ground(site,eye)+Vector3.up*.05f);
                 yield return Aim(World(site,foot+Vector3.up*3.8f));
                 yield return Settle(35);
-                int before=Ledger.Stock(0)+site.Stock+site.StandingKg;
+                // Stand places without a pack, so the ledger charges the full recipe in stock.
+                bool creative=Ledger.Creative;
+                Ledger.Creative=false;
+                Ledger.Provision(0,50000);
+                int Stock() => Ledger.Stock(0)+site.Stock;
+                int before=Stock(), standing=site.StandingKg;
                 Require(Stand(site,HomeKind.SolarArray,foot,level.eulerAngles.y,out ushort id,7),"array on one cable");
                 var array=site.Fittings[id];
-                Require(site.Power.Makers.Contains(id) && before==Ledger.Stock(0)+site.Stock+site.StandingKg,"array mass and bus");
+                Require(site.Power.Makers.Contains(id),$"array {id} on the power bus");
+                int cost=HomeCost.Of(array).Kg;
+                Require(before-Stock()==cost && site.StandingKg-standing==cost,
+                    $"array costs {cost} kg, spent {before-Stock()} kg, added {site.StandingKg-standing} kg");
                 yield return ArrayFilm();
                 Pilot(person,person+ahead*3+right*4);
                 yield return Settle(30);
@@ -142,7 +149,8 @@ namespace Heliopause
                 Require(HomeCode.Read(bytes,out var folded) && folded.Folded && folded.Position==array.Position &&
                     HomeSources.Solar(game.Home.Of(site).Sky,folded,out _)==0,"folded save and crew record");
                 Require(Ledger.Commit(new HomeEdit { Action=HomeAction.Remove, Site=site.Id, Revision=site.Revision, Fitting=id, Found=array.Kind },Free,out _)==HomeRefusal.None &&
-                    before==Ledger.Stock(0)+site.Stock+site.StandingKg,"array returned by weight");
+                    before==Stock() && standing==site.StandingKg,"array returned by weight");
+                Ledger.Creative=creative;
                 yield break;
             }
             Sweeps(ground);

@@ -1,4 +1,4 @@
-// Runtime/HomeShape.cs, HomeLedger.cs, HomeCable.cs, HomePower.cs.
+// Runtime/HomeShape.cs, HomeLedger.cs, HomeCable.cs, HomePower.cs, ShipType.cs (Swift.Side and Swift.Port).
 import { flow, photos } from "../../lib/home";
 import { blocks } from "../../lib/stock";
 export default {
@@ -8,8 +8,7 @@ export default {
   changed: "0463",
   hero: photos.post,
   summary: "A power post links a parked ship to a home in either direction.",
-  action:
-    "Craft one in your backpack and set it near the ship’s right side, clear of the boarding steps.",
+  action: "Craft one in your backpack and place it on Swift’s left, opposite the steps.",
   facts: [
     blocks("PowerPost"),
     ["Ship cable", "30", "m"],
@@ -29,7 +28,7 @@ export default {
     {
       // Runtime/HomeYard.cs (Settled with an existing connection), QuestText.cs (Heat).
       heading: "Plug in",
-      body: "Wait for the ship to settle. Press E or Square at the post’s holster to take the ship cable. If Quests says a crewmate has it, they can finish the connection.\nCarry the plug to the small cover beside Swift’s steps. Press E or Square again. If the cable falls short, stow it and park Swift closer. Check Ship on the home panel. If you leave Swift plugged in, the cable stays connected while her landing gear settles on Continue.",
+      body: "Wait for the ship to settle. Press E or Square at the post’s holster to take the ship cable. If Quests says a crewmate has it, they can finish the connection.\nCarry the plug to Swift’s left side, opposite the steps. Face the socket under the small cover and press E or Square. If the cable falls short, stow it and park Swift closer. Check Ship on the home panel. If you leave Swift plugged in, the cable stays connected while her landing gear settles on Continue.",
       picture: photos.port,
     },
     {

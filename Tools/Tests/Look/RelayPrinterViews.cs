@@ -79,10 +79,14 @@ namespace Heliopause
             Require(rows.Contains(row),"satellite listed");
             // Opening with Square already focuses the first row. After E the first pad input takes focus.
             if(!sling) yield return Button(GamepadButton.DpadUp);
+            Log($"relay initial recipe cursor {game.Hands.Point}");
             for(int i=0;i<rows.IndexOf(row);i++) yield return Button(GamepadButton.DpadDown);
             yield return Button(GamepadButton.South);
-            Log($"relay cursor {game.Hands.Point}, selected {Get(hud,"chosenPrint")} wanted {row}");
-            Require((int)Get(hud,"chosenPrint")==row,"satellite selected");
+            int selected=(int)Get(hud,"shipPrint");
+            Log($"relay cursor {game.Hands.Point}, selected {selected} wanted {row}");
+            Require(selected==row,"satellite selected");
+            // A full page with more recipes has Earlier and Later above Print.
+            if(rows.Count>7) yield return Button(GamepadButton.DpadDown);
             yield return Button(GamepadButton.DpadDown);
             yield return Button(GamepadButton.South);
             Require(game.Goods.State.Recipe==row+1,"printing satellite");

@@ -89,6 +89,38 @@ namespace Heliopause
             Debug.Log("PASS home checks completed");
         }
 
+        // A ship that was parked here held the rock back. Its berth moves with the save.
+        static void DoorRock(HomeAnchor outcrop)
+        {
+            double east=0, north=0;
+            bool found=false;
+            for(int i=0;i<169 && !found;i++)
+            {
+                (east,north)=(outcrop.East+.25*(i%13-6),outcrop.North+.25*(i/13-6));
+                found=OceanWorld.OverlapsRock(0,east,north,.05f);
+            }
+            Check(found,"a rock stands on the outcrop");
+            var last=Homes.Ledger;
+            var ledger=new HomeLedger();
+            try
+            {
+                Homes.Ledger=ledger;
+                // The rock lies 2.5 m out from the wall on the south side.
+                var home=new HomeSite { Id=1, Anchor=new HomeAnchor { East=east, North=north+HomeShape.Cell/2+2.5, Level=20 } };
+                var floor=K(0,0);
+                var wall=K(0,0,HomeShape.Ground,HomeShape.South);
+                home.Parts[floor]=new HomePart(floor,HomeKind.FieldFloor);
+                home.Parts[wall]=new HomePart(wall,HomeKind.FieldWall);
+                ledger.Adopt(home,new Hill());
+                Check(!home.KeepsClear(east,north,.05f),"rock may stand outside a wall");
+                home.Parts[wall]=new HomePart(wall,HomeKind.FieldDoor);
+                HomeLedger.Settle(home);
+                Check(home.KeepsClear(east,north,.05f) && !OceanWorld.OverlapsRock(0,east,north,.05f),"no rock grows across a door");
+                Check(home.KeepsClear(home.Anchor.East,home.Anchor.North,.05f),"no rock grows through a floor");
+            }
+            finally { Homes.Ledger=last; }
+        }
+
         static void ListenerRocks()
         {
             using var crew=new CrewSession(null);
@@ -113,6 +145,7 @@ namespace Heliopause
                 site.Anchor=new HomeAnchor { East=-15125.347160339355, North=3683.2458724975586 };
                 Expect(HomeRefusal.Rock);
                 Check(world.Blocked(site,K(0,0,HomeShape.Ground+1),HomeKind.Deck)==HomeRefusal.None,"listener allows the deck above a rock");
+                DoorRock(site.Anchor);
                 site.Anchor=new HomeAnchor { East=berth.East, North=berth.North };
                 Expect(HomeRefusal.None);
 

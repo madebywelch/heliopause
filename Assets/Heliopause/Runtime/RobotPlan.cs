@@ -246,6 +246,10 @@ namespace Heliopause
         // rounded litres to everyone. Only the measured pair can edit soil.
         internal byte Litres;
         internal float Time, Charge=1;
+        // A guest ship answers one outstanding request per docked unit.
+        internal int Ticket;
+        internal double Requested, SocketSeconds;
+        internal double Demand(double seconds) => Math.Min((1-Charge)*Room,FillKW*seconds/3600);
         internal Vector2 From;           // Where the task began.
         internal float FromYaw;
         internal Vector2[] Way=Array.Empty<Vector2>();
@@ -298,6 +302,7 @@ namespace Heliopause
 
         internal void Begin(RobotTask task)
         {
+            Ticket=0; SocketSeconds=0;
             (Task,Leg,Time,Compiled,Waits,Retry,Help,Cheer)=(task,0,0,false,0,0,false,false);
             // Or it would be seen for one frame where its last task began.
             Push?.Cancel();

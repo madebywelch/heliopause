@@ -39,7 +39,15 @@ namespace Heliopause
         internal WellState Own;
         internal GroundPump Portable;
         internal float Drop;
-        internal bool Shake;
+        // One paid stroke cannot keep the hose moving if simulation stops ticking it.
+        // Guests receive changes only, so the host owns the deadline.
+        double shakeUntil;
+        internal bool Shake
+        {
+            get => shakeUntil>0 && Time.timeAsDouble<shakeUntil;
+            set => shakeUntil=!value ? 0 : Store.Survey==PoolStore.Replay.Local
+                ? Time.timeAsDouble+GroundPump.Step : double.PositiveInfinity;
+        }
         internal Vector3 Lead;
         Pool prospect;
         float remainder;

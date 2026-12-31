@@ -330,8 +330,8 @@ namespace Heliopause
             if(source!=supplier || number!=due) return Verdict.Ignored;
             due=0;
             if(paid==0 || !Port(source).HasValue) Disconnect();
-            else if(drive.Inspect(drill,Storm(drill.Portable.Site)) && !drill.Shake)
-                drill.Portable.Draw(drill.Store,1);
+            else if(drive.Inspect(drill,Storm(drill.Portable.Site)))
+                drive.PaidStroke(drill,1);
             Pillow();
             return Verdict.Applied;
         }

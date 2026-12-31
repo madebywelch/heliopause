@@ -23,6 +23,7 @@ namespace Heliopause
         internal bool Hoisted => hoist!=null;
         bool Folding => Hoisted && !Laddered;
         internal bool Laddered => ladder!=null;
+        internal bool WalkedThrough => Folding;
         internal BoardingLadder Ladder => ladder;
         // The one thing that everybody else asks: whether the way through the open door is
         // free. A stair has to be down for it. A ladder is never in it.

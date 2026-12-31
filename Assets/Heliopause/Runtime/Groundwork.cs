@@ -106,19 +106,29 @@ namespace Heliopause
             return default;
         }
 
+        // The tile as it would be generated now, or null while a change waits to be built.
+        Cell Settled(int x, int z)
+        {
+            var cell = cells[Slot(z) * Width + Slot(x)];
+            if (!cell.Matches(x, z)) cell = parked[FootSlot(x, z)];
+            return cell != null && cell.Matches(x, z) && cell.work == null && !cell.changed && !cell.shiftRock && !cell.undercut ? cell : null;
+        }
+
         // Reuse the buffers, never the result. A dig or a new reservation can
         // change the answer between two placements on the same tile.
         static Groundwork placement;
         internal static bool GeneratedOverlap(int world, double east, double north, float radius)
         {
-            placement ??= new Groundwork(null);
             double margin = radius + Overhang;
             int right = checked((int)Math.Floor((east + margin) / Side));
             int top = checked((int)Math.Floor((north + margin) / Side));
             for (int z = checked((int)Math.Ceiling((north - margin) / Side) - 1); z <= top; z++)
             for (int x = checked((int)Math.Ceiling((east - margin) / Side) - 1); x <= right; x++)
             {
-                var rocks = placement.Generate(world, x, z);
+                // Cutting a whole tile took 45 ms on the first step out of Swift. One that
+                // stands was cut by the same steps from the same ground.
+                var rocks = world == World && GroundJudge.Islands?.Settled(x, z) is { } tile ? tile.footprint :
+                    (placement ??= new Groundwork(null)).Generate(world, x, z);
                 if (Touches(rocks, east - x * (double)Side, north - z * (double)Side, radius)) return true;
             }
             return false;
@@ -870,6 +880,9 @@ namespace Heliopause
                 float edge = clearing.z + radius + 1.6f * Mathf.Sin(3 * turn + x0) + 1.1f * Mathf.Sin(7 * turn + z0);
                 return dx * dx + dz * dz < edge * edge;
             }
+
+            internal bool AtHome(float x, float z, float radius) =>
+                claims != null && claims.AtHome(x0 * (double)Side + x, z0 * (double)Side + z, radius);
 
             // Blocks stand all over a hill of ore. Leave the most level place of each
             // tile open, if it has one on which a ship can stand. It lies within the

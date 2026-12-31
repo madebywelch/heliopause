@@ -74,7 +74,7 @@ export default {
       body: "Look for daylight through torn metal. On the ground in breathable air, a hole can go quiet when cabin and outside pressure match. Hold O and check the hole count. “No flow” means the hole is still open. Climb into thinner air and the hiss can return. Use the white can with the blue gauge. Foam passes through gaps in metal and glass. Spray the torn edge and check that the count drops. For torn metal on your own ship, you can also print a Hull plate from 4 steel. Carry it in your pack, stand within 2.45 m and press F at Fit hull plate. Each tear takes one plate. Plates won’t fit windows or doors.",
       picture: {
         src: "/tool-foam.webp",
-        alt: "A gloved hand holds the foam gun with its blue gauge facing the pilot.",
+        alt: "An orange float sits on top of the blue column in the foam gun’s gauge.",
       },
     },
     {

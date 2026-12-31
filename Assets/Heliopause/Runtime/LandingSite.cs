@@ -81,8 +81,16 @@ namespace Heliopause
             internal bool schist;
             internal readonly List<HomeSite> homes = new();
 
+            internal bool AtHome(double east, double north, float radius)
+            {
+                foreach (var home in homes)
+                    if (home.KeepsClear(east, north, radius)) return true;
+                return false;
+            }
+
             internal bool Clear(double east, double north, float radius)
             {
+                if (AtHome(east, north, radius)) return true;
                 if (schist && SchistClearing(east, north, radius, rocks:true)) return true;
                 foreach (var home in homes)
                     if (home.Covers(east, north, Mathf.Min(radius, .25f))) return true;

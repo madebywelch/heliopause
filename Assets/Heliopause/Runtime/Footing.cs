@@ -123,7 +123,7 @@ namespace Heliopause
         }
 
         bool parted;
-        public bool GravityWalk => !AtWindow && (game.steps.Overturned || game.Fall?.Afoot==true ||
+        public bool GravityWalk => !AtWindow && (OverSill ? sky : game.steps.Overturned || game.Fall?.Afoot==true ||
             !game.Hovering && !game.InOrbit && !game.WaterSite && (game.steps.Steep(body.position) ||
             (game.Rotation*Vector3.up).y<.9999f && (game.Outside || AcrossSill())));
 
@@ -181,6 +181,19 @@ namespace Heliopause
             if(!placed) unsteady=0;
             free=GravityWalk;
             placed=true;
+            Sway();
+        }
+
+        void Ease(Vector3 back)
+        {
+            float s=Mathf.SmoothStep(0,1,unsteady);
+            if(s<.1f)
+            {
+                lean=roll=Quaternion.identity;
+                slip=Vector3.zero;
+                unsteady=s=1;
+            }
+            slip+=back/s;
             Sway();
         }
 
@@ -584,7 +597,7 @@ namespace Heliopause
                 slip+=stood-body.position;
                 if(unsteady>0) Sway();
             }
-            if (!own && haul<0 && !motor.enabled) motor.enabled=true;
+            if (!own && haul<0 && !OverSill && !motor.enabled) motor.enabled=true;
             OnSoil=soft && Grounded;
             if (gravityWalk && !Climbing)
             {
@@ -660,7 +673,7 @@ namespace Heliopause
             }
             if (leaping && !Climbing) jump = Wind(jumpPressed && control,ascend,supported,dt);
             else if (wound>=0 || asked>0) (wound,asked) = (-1,0);
-            bool low = Climbing || crouch;
+            bool low = Climbing || crouch || StoopsThrough(travelDirection,dt);
             float needed = StandingHeight - motor.height;
             if (!low && !old && !Swimming && needed<=Nod+.01f+(soft ? 1 : 0)) Duck(momentum,soft,speed,dt,ref speed);
             else
@@ -866,6 +879,8 @@ namespace Heliopause
                 motor.enabled=false;
                 body.position -= LocalUp*separation;
                 motor.enabled=driven;
+                // The boots are on the ground at once, the eyes come after.
+                if(game.Local.Embedded && (!supported && separation<-.05f || -separation>stepOffset)) Ease(LocalUp*separation);
                 flags |= CollisionFlags.Below;
             }
             VerticalSpeed = supported ? 0 : beaching>0 || Water>.05f ? VerticalSpeed : Mathf.Max(-42, VerticalSpeed - gravity * dt);
@@ -917,8 +932,10 @@ namespace Heliopause
             float actual = distance / dt;
             Pace = actual;
             if (leaping && outside) Mount(travelDirection,speed,supported && !jump,soft,crouch,dt);
-            float settle=game.Local.Embedded && !OnRungs ? .8f : 1.4f;
-            unsteady = Mathf.Max(0, unsteady - dt/settle - distance/3);
+            // The more she leans, the longer the head takes to come upright.
+            float far=1+Quaternion.Angle(Quaternion.identity,lean)/90;
+            float settle=game.Local.Embedded && !OnRungs ? .8f*far : 1.4f;
+            unsteady = Mathf.Max(0, unsteady - dt/settle - distance/(3*far));
             compression *= Mathf.Exp(-14 * dt);
             float climbed = Vector3.Dot(body.position-before,up);
             // Never for a jump, a fall or a lift out of the ground.

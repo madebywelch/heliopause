@@ -39,7 +39,8 @@ namespace Heliopause
                         bench.State.Done=Mathf.Min(.995f,bench.State.Done+dt*bench.State.Heat/Print.Table[bench.State.Recipe-1].Seconds);
                     var model=(MakerPrinter)stove.model;
                     var state=Benches.State(site,f.Id);
-                    model.Receive(site.Lockers[f.Id].Kg,state,dt);
+                    // The home pays for the panel of the printer with its lights.
+                    model.Receive(site.Lockers[f.Id].Kg,state,!site.Power.Dark,dt);
                     continue;
                 }
                 stove.root.SetLocalPositionAndRotation(f.Position,f.Rotation);

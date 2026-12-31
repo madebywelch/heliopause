@@ -577,9 +577,12 @@ namespace Heliopause
         // The tool in hand, the button held and W, out through the doorway and up.
         static IEnumerator Hose(Expedition e,float limit,Func<bool> done)
         {
-            int key=Array.FindIndex(e.Pack.Store.Slots,s=>s.Item==Inventory.Tool.Mover);
-            if(key<0) { Judge(false,"the tool is on the belt"); yield break; }
-            if(e.Pack.Held!=Inventory.Tool.Mover) yield return Tap(Key.Digit1+key);
+            // Digging is a mode of the multi-tool. A pilot may have it in the pack.
+            var slots=e.Pack.Store.Slots;
+            int key=Array.FindIndex(slots,0,Inventory.BeltSize,s=>s.Item==Inventory.Tool.Grip);
+            if(key<0) slots[key=6]=ItemStack.Of(Inventory.Tool.Grip);
+            slots[key].Mode=GripMode.Dig;
+            if(e.Pack.Function!=Inventory.Tool.Mover) yield return Tap(Key.Digit1+key);
             yield return Wait(.5f);
             // Held up by the hull he turns aside, first a little and then more, as anybody would.
             var stood=e.transform.position;

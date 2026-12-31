@@ -28,6 +28,19 @@ namespace Heliopause
             return false;
         }
 
+        // Raised when a home stands or its floors and doors change. The title lays the
+        // ground of a saved flight before its homes are read, so rock may be in their way.
+        internal static event Action<HomeSite> Stood;
+        internal static void Stand(HomeSite site) => Stood?.Invoke(site);
+
+        internal static bool KeepClear(int world,double east,double north,float radius)
+        {
+            if(Ledger==null) return false;
+            foreach(var site in Ledger.Sites)
+                if(site.Anchor.World==world && site.KeepsClear(east,north,radius)) return true;
+            return false;
+        }
+
         // A trunk may stand beside a wall, just as the builder allows it. A
         // broad fern needs a step more, and grass only stays from under a floor.
         // How deep a body of this size would stand in a home. Animals ask before
@@ -58,7 +71,7 @@ namespace Heliopause
     {
         // Loose colliders and lights are kept within a depot's range.
         internal const float Solid=300, Far=2000, Working=400;
-        const float Slide=.7f, Linger=1.6f, Unfold=.5f, KitTime=1.35f, KitGap=1.2f;
+        const float Slide=.7f, Linger=1.6f, Unfold=.5f;
         const int Batched=128;
 
         internal struct Piece
@@ -612,10 +625,6 @@ namespace Heliopause
                     Cue(setting.Next(),where,VesselAudio.Answer);
                     break;
                 case HomeAction.Bundle:
-                    int order=0;
-                    foreach(var part in HomeLedger.Kit(change.Key,change.State&3,change.State>>2&3)) v.Rising[part.Key]=(Time.time+KitGap*order++,KitTime);
-                    Cue(latching.Next(),where,VesselAudio.Answer);
-                    break;
                 case HomeAction.Remove: Cue(latching.Next(),where,VesselAudio.Answer); break;
                 case HomeAction.Fold: Cue(sheet,where,.7f); break;
                 case HomeAction.SetState:
@@ -1862,8 +1871,8 @@ namespace Heliopause
                 if(!v.Root) continue;
                 foreach(var (pose,beacon) in v.Outlines) HomeOutline.Draw(v.Root.localToWorldMatrix*pose,false,beacon);
             }
-            for(int i=0;i<solid.Length;i++) Emit(solid,i);
-            for(int i=0;i<shade.Length;i++) Emit(shade,i);
+            for(int i=0;i<solid.Length;i++) Emit(solid[i],i,false);
+            for(int i=0;i<shade.Length;i++) Emit(shade[i],i,true);
             Shine();
             Moving();
         }
@@ -2006,11 +2015,23 @@ namespace Heliopause
             b.Count++;
         }
 
-        void Emit(Batch[] set,int index)
+        // Exercise the actual instanced passes on separate covered frames. The
+        // placement preview uses a different shader and cannot warm these.
+        internal static void RehearseShelter(Camera eyes,bool glass)
         {
-            var b=set[index];
+            var part=glass?Part.LeafGlass:Part.FieldWall;
+            var batch=new Batch { Count=1 };
+            var eye=eyes.transform;
+            batch.Pose[0]=Matrix4x4.TRS(eye.position+eye.forward*2-eye.up,eye.rotation,Vector3.one);
+            batch.Room[0]=new Vector4(0,0,0,1);
+            Emit(batch,(int)part*HomeParts.Levels,false);
+            if(!glass) Emit(batch,(int)part,true);
+        }
+
+        static void Emit(Batch b,int index,bool shadow)
+        {
             if(b==null || b.Count==0) return;
-            if(set==shade)
+            if(shadow)
             {
                 var shadows=new RenderParams(HomeParts.Caster) { shadowCastingMode=ShadowCastingMode.ShadowsOnly, receiveShadows=false, layer=Sightlines.Landscape };
                 for(int from=0;from<b.Count;from+=Batched)

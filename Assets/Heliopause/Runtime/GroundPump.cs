@@ -82,6 +82,7 @@ namespace Heliopause
             if(kit.Set && host && kit.Plugged && !Cable(out _))
             {
                 kit.Plugged=false;
+                game.Drill.Shake=false;
                 game.CrewNotice("Pump cable pulled loose");
             }
             if(!kit.Set || !kit.Site.Locate(game,out var pose))
@@ -173,10 +174,10 @@ namespace Heliopause
         internal void PumpStep(int steps)
         {
             var drill=game.Drill;
-            if(drill.Portable.Plugged && !Cable(out drill.Lead)) return;
+            if(drill.Portable.Plugged && !Cable(out drill.Lead)) { drill.Shake=false; return; }
             if(!drive.Inspect(drill,game.weather.Airflow.PressureSeverity) || steps<=0) return;
             if(!GroundPumpDrive.Pay(game.Power,steps)) drive.Status="Low ship power";
-            else if(!drill.Shake) drill.Portable.Draw(drill.Store,steps);
+            else drive.PaidStroke(drill,steps);
         }
     }
 
@@ -255,6 +256,14 @@ namespace Heliopause
             return Status+"   E at hose to plug in";
         }
 
+        bool tooDeep;
+
+        internal void PaidStroke(Drilling drill,int steps)
+        {
+            drill.Shake=tooDeep;
+            if(!tooDeep) drill.Portable.Draw(drill.Store,steps);
+        }
+
         // True when the motor needs a paid stroke, including a stalled suction head.
         internal bool Inspect(Drilling drill,float storm)
         {
@@ -281,9 +290,9 @@ namespace Heliopause
             string head=$"Oil {lift:0.0} m   Suction limit {limit:0.0} m";
             Status=head;
             if(!kit.Plugged) return false;
-            if(lift>limit)
+            tooDeep=lift>limit;
+            if(tooDeep)
             {
-                drill.Shake=true;
                 Status=head+"   Too deep";
                 return true;
             }

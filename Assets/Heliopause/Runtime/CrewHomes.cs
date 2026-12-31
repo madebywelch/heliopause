@@ -44,7 +44,7 @@ namespace Heliopause
     // light are worked out again on every machine.
     internal sealed partial class CrewHomes : CrewReplica
     {
-        internal enum Kind : byte { Request, Refused, Done, Site, Gone, Stock, Locker, Ask, Grant, Power, Moved, Order, Answer, Got, Bring, Fire, Robots, Build, Receipt, Waits, BedRefused, Workshop, WorkshopHistory, BuyPrint, PrintReceipt }
+        internal enum Kind : byte { Request, Refused, Done, Site, Gone, Stock, Locker, Ask, Grant, Power, Moved, Order, Answer, Got, Bring, Fire, Robots, Build, Receipt, Waits, BedRefused, Workshop, WorkshopHistory, BuyPrint, PrintReceipt, ChargeRobot, RobotPaid }
         const float Patience=1.5f;
 
         // What the others were last told about one home.
@@ -1225,6 +1225,53 @@ namespace Heliopause
         // Room in a guest's pack, less what is still on its way there.
         internal double RoomOf(HomeSite site) => Of(site).Free;
 
+        // A guest owns its ship battery. Only the host fills the robot,
+        // once, on receipt of the amount that actually left that ship.
+        int nextTicket;
+        internal void RequestCharge(HomeSite site,RobotCrew bay,int i,float dt)
+        {
+            var u=bay.Units[i];
+            u.SocketSeconds+=dt;
+            if(u.SocketSeconds<Report || u.Ticket!=0 && u.SocketSeconds<Patience) return;
+            u.Ticket=++nextTicket;
+            u.Requested=u.Demand(Report);
+            u.SocketSeconds=Math.Min(Report,u.SocketSeconds-Report);
+            Send(ChargeMessage(Kind.ChargeRobot,site.Id,bay.Id,i,u.Ticket,u.Requested),bay.Source);
+        }
+
+        static byte[] ChargeMessage(Kind kind,byte site,ushort bay,int i,int ticket,double amount) => Pack(w=>
+        {
+            w.Write((byte)kind); w.Write(site); w.Write(bay); w.Write((byte)i); w.Write(ticket); w.Write(amount);
+        });
+
+        bool ChargeRobot(int source,BinaryReader r)
+        {
+            byte id=r.ReadByte();
+            ushort key=r.ReadUInt16();
+            int i=r.ReadByte(), ticket=r.ReadInt32();
+            double amount=r.ReadDouble();
+            if(!End(r) || i>=RobotCrew.Many || !(amount>=0 && amount<=RobotUnit.FillKW*Report/3600d)) return false;
+            var site=Ledger.Find(id);
+            if(site==null || !site.Crews.TryGetValue(key,out var bay) || i>=bay.Units.Length) return true;
+            var u=bay.Units[i];
+            if(crew.IsHost)
+            {
+                if(bay.Source!=source || ticket==0 || u.Ticket!=ticket) return true;
+                u.Ticket=0;
+                if(!u.Out && u.Charging) bay.Deliver(u,Math.Min(amount,u.Requested));
+                if(amount<u.Requested) bay.Asked=0;
+                return true;
+            }
+            double paid=0;
+            if(!crew.Visiting && !crew.Returning && site.Fittings.TryGetValue(key,out var charger))
+            {
+                site.Plan(charger.Position,out double east,out double north);
+                if(game.Home.ShipNear(crew.LocalPeer,site.Anchor.World,east,north)) paid=game.Power.Give(amount);
+            }
+            Send(ChargeMessage(Kind.RobotPaid,id,key,i,ticket,paid),0);
+            return true;
+        }
+
         // Runs on the ship that a guest flies, inside its own flight step.
         internal void Exchange(HomeSite site,float dt)
         {
@@ -1457,6 +1504,7 @@ namespace Heliopause
             if(crew.IsHost)
             {
                 if(kind==Kind.Ask) return Serve(source,r);
+                if(kind==Kind.RobotPaid) return ChargeRobot(source,r);
                 if(kind==Kind.Moved) return Book(source,r);
                 if(kind==Kind.Order) return Fulfil(source,r);
                 if(kind==Kind.Got) { Arrived(source,r.ReadInt32()); return true; }
@@ -1534,6 +1582,7 @@ namespace Heliopause
                     return true;
                 case Kind.Answer: return Answered(r);
                 case Kind.Locker: return Fill(r);
+                case Kind.ChargeRobot: return ChargeRobot(source,r);
                 case Kind.Power: return Hear(r);
                 case Kind.Fire: return Glow(r);
                 case Kind.Robots: return Hears(Ledger,r);

@@ -48,7 +48,10 @@ export const photos = {
     "Two piles of building blocks beside a soil press in the grass.",
   ),
   room: photo("home-lived-room", "A lit room with a bunk, a table and two chairs beneath a shelf."),
-  port: photo("power-port-open", "The power cable plugged in beside the ship’s boarding steps."),
+  port: photo(
+    "power-port-open",
+    "The power cable plugged into an orange socket under a small cover.",
+  ),
   yard: photo("home-lived-wide", "A low home with a red door in a clearing on Vesper."),
   shelter: photo("home-shelter", "An unfolded shelter with its entrance facing out."),
   inside: photo("power-inside", "Air unit and batteries along the back wall."),

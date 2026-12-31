@@ -2,6 +2,7 @@
 // is inserted into (DYLD_INSERT_LIBRARIES). perf.py does that when
 // HELIOPAUSE_PERF_METAL=1. All times are seconds of the host clock, which
 // FrameTiming.frameStartTimestamp and Metal's own GPU and presented times share.
+#import <AppKit/AppKit.h>
 #import <Foundation/Foundation.h>
 #import <Metal/Metal.h>
 #import <QuartzCore/QuartzCore.h>
@@ -66,6 +67,20 @@ static void hookDrawable(Class type) {
 }
 
 static void hook(void) {
+    // AppKit clips a window to its display. Pretend a screen that holds the size asked for.
+    for (NSString *key in @[@"frame", @"visibleFrame"]) {
+        SEL which = NSSelectorFromString(key);
+        replace([NSScreen class], which, ^id(IMP old) {
+            return ^NSRect(NSScreen *screen) {
+                NSRect r = ((NSRect (*)(id, SEL))old)(screen, which);
+                r.size = NSMakeSize(MAX(3840, r.size.width), MAX(2600, r.size.height));
+                return r;
+            };
+        });
+    }
+    replace([NSWindow class], @selector(constrainFrameRect:toScreen:), ^id(IMP old) {
+        return ^NSRect(id window, NSRect asked, id screen) { return asked; };
+    });
     id<MTLDevice> device = MTLCreateSystemDefaultDevice();
     Class buffer = [[[device newCommandQueue] commandBuffer] class];
     replace([CAMetalLayer class], @selector(nextDrawable), ^id(IMP old) {

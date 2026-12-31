@@ -334,7 +334,7 @@ namespace Heliopause
             if(only.StartsWith("home-compost")) yield return Compost();
             if(Wanted("home-order") || only is "home-furnace" or "home-workshop-mark" or "home-quests" or "home-quest-keys" or "home-attributes" or "home-oil-plan") yield return PrinterOrder();
             if(Wanted("home-lived")) yield return Lived();
-            if(Wanted("home-printer") || only=="home-printer-door") yield return LargePrinter();
+            if(Wanted("home-printer") || only is "home-printer-door" or "home-printer-dead") yield return LargePrinter();
             if(Wanted("home-visor")) yield return VisorStrip();
             if(Wanted("home-breathe")) yield return Breathing();
             if(only.StartsWith("power")) yield return Power();
@@ -748,7 +748,7 @@ namespace Heliopause
 
         static IEnumerator Settle(int n=50)
         {
-            // Panels take half a second to unfold and a shelter eight.
+            // Panels take half a second to unfold.
             game.enabled=true;
             yield return frames(n);
         }
@@ -1874,23 +1874,19 @@ namespace Heliopause
             BinarySystem.Reset(0);
             var anchor=Find(1,1,1.2f,0,25);
             var no=Ledger.Commit(new HomeEdit { Action=HomeAction.Bundle, Key=HomeShape.Origin, Kind=HomeKind.FieldFloor, Anchor=anchor, Amount=2|3<<2 },Free,out var site);
-            Require(no==HomeRefusal.None,"a kit unfolds on open ground");
+            Require(no==HomeRefusal.None,"a kit stands on open ground");
             place(World(site,new Vector3(0,0,-5.5f)),25);
             yield return frames(10);
-            // Again, now that somebody is near. Only then does it unfold.
+            // Repeat beside the player to check the first frame of local placement.
             Ledger.Drop(site);
             no=Ledger.Commit(new HomeEdit { Action=HomeAction.Bundle, Key=HomeShape.Origin, Kind=HomeKind.FieldFloor, Anchor=anchor, Amount=2|3<<2 },Free,out site);
             Require(no==HomeRefusal.None,"and again beside the player");
-            yield return frames(70);
-            bool Hung() => game.Home.Of(site).Sockets.Any(s=>s.mount.gameObject.activeInHierarchy);
-            Require(game.Home.Of(site).Sockets.Count==1 && !Hung(),$"the cell socket waits for its wall, {game.Home.Of(site).Sockets.Count} sockets, {game.Home.Of(site).Rising.Count} parts still unfolding");
-            yield return View("home-shelter-opening",site,new Vector3(-3.6f,0,-5.2f),new Vector3(0,1.1f,0),56);
-            float began=Time.time;
-            game.enabled=true;
-            while(game.Home.Of(site).Rising.Count>0 && Time.time-began<20) yield return frames(1);
-            Require(Time.time-began<10,"it stands within ten seconds");
-            yield return frames(2);
-            Require(Hung(),"and hangs on it once it stands");
+            yield return frames(1);
+            var shelter=game.Home.Of(site);
+            Require(shelter.Rising.Count==0 && shelter.Doors.Count==1 && shelter.Doors[0].Leaves.All(leaf=>leaf.enabled),
+                "the door is solid on the first frame");
+            Require(shelter.Sockets.Count==1 && shelter.Sockets[0].mount.gameObject.activeInHierarchy,
+                "the cell socket stands with its wall");
             if(only is "home-dray-yard" or "home-dray-keel" or "home-dray-wire" or "home-dray-fit")
             {
                 yield return DrayYard(site);
@@ -2442,6 +2438,9 @@ namespace Heliopause
         {
             Clear();
             BinarySystem.Reset(0);
+            // Keep the free flight supplies, but charge for the room.
+            bool creative=Ledger.Creative;
+            Ledger.Creative=false;
             Ledger.Provision(0);
             var anchor=Find(2,2,1.3f,clear:2);
             game.Pack.Reset();
@@ -2509,13 +2508,16 @@ namespace Heliopause
             // Where its power comes from is the matter of power-play.
             Fit(site,HomeKind.Battery,new Vector3(1.5f,0,4.2f),180,HomeMount.Floor);
             yield return Tap(Key.Digit8);
-            place(World(site,new Vector3(3,0,-3.4f)),0);
+            place(World(site,new Vector3(3,0,-3f)),0);
             yield return Settle(20);
+            Ledger.Creative=creative; // Only free flight gives the air warning.
             const string warning="An open door lets warmth and air out";
             yield return Aim(World(site,new Vector3(3,1.2f,-1.5f)));
             Require(game.Message==warning,"the outside door warns about air, "+game.Message);
             yield return Aim(World(site,new Vector3(0,1.2f,-1.5f)));
-            yield return Pause(5.1f);
+            // With the HUD hidden, advance the same visible time as the message row.
+            for(int i=0;i<260 && game.Message==warning;i++) { game.ReadRow(false); yield return frames(1); }
+            Require(game.Message!=warning,"the air warning clears before looking again");
             var door=site.Parts[K(1,0,0,2)];
             yield return Aim(World(site,new Vector3(3,1.2f,-1.5f)));
             Require(game.Prompt=="E   Open door" && game.DoorChoices,"the door says so, "+game.Prompt);
@@ -2523,15 +2525,11 @@ namespace Heliopause
             yield return frames(30);
             var view=game.Home.Of(site);
             Require(game.Message!=warning,"aiming again and opening do not repeat the air warning");
+            Ledger.Creative=false;
             Require(view.Doors.Count==1 && view.Doors[0].Aperture==1,"E slides it open");
             yield return frames(100);
             Require(view.Doors[0].Aperture==1 && site.Parts[door.Key].Is(HomePart.Open),"the clear doorway stays open");
-            press(new[]{Key.E});
-            yield return Pause(.4f);
-            press(new[]{Key.E,Key.DownArrow});
-            yield return frames(2);
-            press(Array.Empty<Key>());
-            yield return frames(2);
+            yield return ChooseOther();
             Require(site.Parts[door.Key].Is(HomePart.AutoClose),"the wheel selects Auto-close on");
             // Up the steps and in, on foot.
             face(game.transform.eulerAngles.y+0,2);
@@ -2541,6 +2539,9 @@ namespace Heliopause
             press(Array.Empty<Key>());
             var inside=game.Home.Into(site,game.transform.position);
             Require(inside.z>.5f && inside.y is >-.1f and <.15f,$"the player walks up the steps and through the door to {inside:F2}, {game.Feet.Jumps} jumps");
+            // Outside the 1.5 m sensor radius, still within 2 m to use E through the opening.
+            Stand(World(site,new Vector3(3,.05f,.15f)));
+            yield return Settle(10);
             Require(game.Home.Indoors && !game.OnSuit,"the room is closed in and holds the air of Vesper");
             for(int i=0;i<260 && view.Doors[0].Aperture>0;i++) yield return frames(1);
             Require(view.Doors[0].Aperture==0,"Close behind me shuts the clear doorway");
@@ -2660,8 +2661,7 @@ namespace Heliopause
             float began=Time.time;
             Require(Ledger.Sites.Count==1 && Ledger.Sites[0].Parts.Count==6 && game.Pack.Store.Holds(Tool.Kit)==0,"one click spends the kit on six panels");
             site=Ledger.Sites[0];
-            while(game.Home.Of(site).Rising.Count>0 && Time.time-began<20) yield return frames(1);
-            Require(Time.time-began is >5 and <10,$"a closed room stands after {Time.time-began:F1} s");
+            Require(game.Home.Of(site).Rising.Count==0 && site.Rooms.Count==1,"a closed room stands on the click");
             Require(site.Air.Rooms[0].Oxygen>=HomeAir.Breathable,"with Vesper's own air in it");
             site.Air.Set(site.Rooms[0].Id,94,0);
             for(int i=0;i<700 && !(site.Air.Rooms[0].Oxygen>=HomeAir.Breathable);i++) yield return frames(1);
@@ -2678,6 +2678,7 @@ namespace Heliopause
             yield return frames(3);
             Require(Ledger.Sites.Count==0,"X held folds it back into the pack");
             game.Pack.Reset();
+            Ledger.Creative=creative;
             Ledger.Provision(0,50000);
         }
 

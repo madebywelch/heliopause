@@ -600,6 +600,8 @@ namespace Heliopause
             if(!cut && way.Frames<=6 && SystemInfo.graphicsDeviceType!=UnityEngine.Rendering.GraphicsDeviceType.Null)
             {
                 if(way.Frames==3) HomeParts.Load();
+                if(way.Frames is 4 or 5 && TitleView.Covers && SystemInfo.supportsInstancing)
+                    HomeField.RehearseShelter(eyes,glass:way.Frames==5);
                 if(way.Frames==4) GetComponent<Instruments>()?.PrepareWheel();
                 if(way.Frames==5) GetComponent<Instruments>()?.PrepareToolRing();
                 // Cast the Builder portrait under cover. Only its shading runs off the main thread.

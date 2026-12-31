@@ -679,6 +679,7 @@ namespace Heliopause
                 if(!states) throw new InvalidOperationException($"PERF FAIL camera mismatch: {dimensions}");
                 Debug.Log("PERF camera mismatch, shader recording only");
             }
+            GraphicsSettings.logWhenShaderIsCompiled=Setting("RECORD","0")=="1";
             Leg("title");
             if(Wants("journey"))
             {
@@ -689,6 +690,11 @@ namespace Heliopause
             for(int i=0;i<4;i++) yield return null;
             Debug.Log(FormattableString.Invariant($"PERF title drawn at {Time.realtimeSinceStartup:F1}s"));
             yield return For(5);
+            if(Wants("doorway"))
+            {
+                yield return Doorway();
+                yield break;
+            }
             if(Wants("settle"))
             {
                 yield return Settle();
@@ -1020,6 +1026,176 @@ namespace Heliopause
                 Mathf.Sqrt(float.Parse(asked[0],CultureInfo.InvariantCulture)*float.Parse(asked[1],CultureInfo.InvariantCulture)/(Screen.width*(float)Screen.height)));
         }
 
+        // Free ground for a small shelter 24 m from the ship. The caller commits it.
+        HomeSite ShelterRoom(Open free,out HomeEdit shelter)
+        {
+            var ledger=game.Home.Ledger;
+            shelter=default;
+            for(int i=0;i<100;i++)
+            {
+                float a=i*2.399963f;
+                var anchor=new HomeAnchor { World=OceanWorld.World, East=game.Latitude*OceanWorld.Radius+24*Math.Sin(a), North=game.SurfaceAngle*OceanWorld.Radius+24*Math.Cos(a) };
+                if(!HomeLedger.Relief(new HomeSite { Anchor=anchor },HomeShape.Origin,game.Home,out float low,out float high) ||
+                    low<.4f || high-low>1.2f) continue;
+                anchor.Level=high+.18f;
+                shelter=new HomeEdit { Action=HomeAction.Bundle, Key=HomeShape.Origin, Kind=HomeKind.FieldFloor,
+                    Anchor=anchor, Amount=2|3<<2 };
+                var candidate=new HomeSite { Anchor=anchor };
+                if(ledger.TestBundle(candidate,shelter,free)==HomeRefusal.None) return candidate;
+            }
+            throw new InvalidOperationException("No room for shelter");
+        }
+
+        // A new journey as Robert plays it: Low, 0.7, a shelter beside Swift, in and out
+        // of the side door ten times. HELIOPAUSE_PERF_DAMAGE=1 bends the ship first.
+        // "outside" and "inside" hold the rate that stays between two crossings.
+        IEnumerator Doorway()
+        {
+            game.Settings.Choose("Low");
+            game.Settings.size=.7f;
+            game.Settings.Save();
+            Leg("loading");
+            game.RequestJourney();
+            for(float t=0;t<300 && (!game || game.Boarding);t+=Time.unscaledDeltaTime)
+            {
+                yield return null;
+                if(!game) game=FindAnyObjectByType<Expedition>();
+            }
+            if(!game || game.Boarding || game.AtTitle) throw new InvalidOperationException("New journey did not open");
+            keys.MakeCurrent();
+            Leg("aboard");
+            Debug.Log($"PERF doorway size {game.Settings.size} scale {((UniversalRenderPipelineAsset)GraphicsSettings.currentRenderPipeline).renderScale} sync {QualitySettings.vSyncCount} cap {Application.targetFrameRate}");
+            yield return For(3,_=>Face(90,4));
+            if(Setting("DAMAGE","0")=="1")
+            {
+                game.damage.Contact(new Vector3(-1.9f,.6f,1),Vector3.right,16,0);
+                game.damage.Contact(new Vector3(-1.9f,1.2f,-3),Vector3.right,24,0);
+                game.damage.Contact(new Vector3(0,-.4f,2),Vector3.up,20,0);
+                yield return For(4,_=>Face(90,4));
+                Debug.Log($"PERF doorway damage, integrity {game.damage.Integrity}");
+            }
+            var toggle=typeof(Expedition).GetMethod("ToggleHatch",Hidden);
+            for(int i=0;i<5 && !game.SideHatchOpen;i++)
+            {
+                toggle.Invoke(game,new object[]{false});
+                yield return For(2,_=>Face(90,4));
+            }
+            if(!game.SideHatchOpen) throw new InvalidOperationException("Side door stayed shut");
+            if(Setting("STEP","0")=="1")
+            {
+                yield return Doorstep();
+                yield break;
+            }
+            bool stepped=false;
+            IEnumerator Cross(bool outward,string leg)
+            {
+                Leg(leg);
+                float after=0;
+                for(float t=0;after<1;t+=Time.unscaledDeltaTime)
+                {
+                    if(t>12) throw new InvalidOperationException($"{leg} stuck at {game.transform.position}");
+                    if(game.Paused) game.SetPaused(false);
+                    if(game.Outside==outward) after+=Time.unscaledDeltaTime;
+                    // A deep capture lasts 60 frames, so it begins on the sill of the first way out.
+                    if(outward && !stepped && game.transform.position.x>1.2f)
+                    {
+                        stepped=true;
+                        if(Setting("DEEP","0")=="1") Capture();
+                    }
+                    // Aim at the middle of the opening so that every crossing takes one line.
+                    float aside=.1f-game.transform.position.z;
+                    Face(outward ? 90-aside*20 : 270+aside*20,4);
+                    Press(Key.W);
+                    yield return null;
+                }
+                Press();
+            }
+            if(Setting("RECORD","0")=="1")
+            {
+                states=new GraphicsStateCollection();
+                if(!states.BeginTrace()) throw new InvalidOperationException("Cannot trace the doorway");
+            }
+            for(int i=1;i<=int.Parse(Setting("LAPS","10"));i++)
+            {
+                yield return Cross(true,"out "+i);
+                if(Setting("DEEP","0")=="1") yield break;
+                Leg("outside");
+                yield return For(2,_=>Face(270,4));
+                if(i==1)
+                {
+                    Leg("shelter");
+                    var free=new Open(game.Home);
+                    game.Home.Ledger.Provision(0,20000);
+                    ShelterRoom(free,out var shelter);
+                    var no=game.Home.Ledger.Commit(shelter,free,out _);
+                    if(no!=HomeRefusal.None) throw new InvalidOperationException("Shelter placement failed "+no);
+                    yield return For(4,_=>Face(270,4));
+                }
+                yield return Cross(false,"in "+i);
+                Leg("inside");
+                yield return For(2,_=>Face(90,4));
+            }
+        }
+
+        // Stands in the open side door and prices what is in view. HELIOPAUSE_PERF_STEP=1.
+        IEnumerator Doorstep()
+        {
+            float worst=0, spot=0;
+            for(float x=.6f;x<5;x+=.3f)
+            {
+                Stand(new Vector3(x,x<1.7f ? .05f : -.9f,.1f),90);
+                yield return For(.5f,_=>Face(90,4));
+                Leg(FormattableString.Invariant($"at {x:F1}"));
+                int from=timings;
+                yield return For(1,_=>Face(90,4));
+                double sum=0;
+                for(int i=from;i<timings;i++) sum+=samples[i].gpu;
+                float mean=(float)(sum/Math.Max(1,timings-from));
+                Debug.Log(FormattableString.Invariant($"PERF doorstep {x:F1} feet {game.transform.position} eye {game.eyes.transform.position} outside {game.Outside} gpu {mean:F2}"));
+                if(mean>worst) (worst,spot)=(mean,x);
+            }
+            Stand(new Vector3(spot,spot<1.7f ? .05f : -.9f,.1f),90);
+            yield return For(1,_=>Face(90,4));
+            // SHOT=1: the same view with the kept ground and with all of it painted anew.
+            foreach(bool keep in new[]{true,false})
+            {
+                game.Settings.keepGround=keep;
+                yield return For(1,_=>Face(90,4));
+                Shot(keep ? "doorstep-kept" : "doorstep-painted");
+                yield return For(.2f,_=>Face(90,4));
+            }
+            game.Settings.keepGround=true;
+            var groups=new Dictionary<string,List<Renderer>>();
+            foreach(var part in FindObjectsByType<Renderer>())
+                if(part.enabled && !part.forceRenderingOff && part.isVisible && part.sharedMaterial)
+                {
+                    string shader=part.sharedMaterial.shader.name;
+                    if(!groups.TryGetValue(shader,out var list)) groups[shader]=list=new();
+                    list.Add(part);
+                }
+            var trials=new List<(string name,Action<bool> set)>();
+            foreach(var (shader,list) in groups)
+                trials.Add(($"{list.Count} of {shader}",on=>{ foreach(var part in list) if(part) part.forceRenderingOff=!on; }));
+            foreach(var feature in Features((UniversalRenderPipelineAsset)GraphicsSettings.currentRenderPipeline)) trials.Add((feature.name,feature.SetActive));
+            trials.Add(("Ground keep",on=>game.Settings.keepGround=on));
+            trials.Add(("Post processing",on=>game.eyes.GetUniversalAdditionalCameraData().renderPostProcessing=on));
+            trials.Add(("Vegetation",on=>game.weather.GetComponent<FloraField>().enabled=on));
+            for(int pass=0;pass<2;pass++)
+                foreach(var (name,set) in trials)
+                {
+                    Leg("doorstep | all");
+                    yield return For(.3f,_=>Face(90,4));
+                    set(false);
+                    Leg("doorstep | settle");
+                    yield return For(.15f,_=>Face(90,4));
+                    Leg("doorstep | "+name);
+                    yield return For(.3f,_=>Face(90,4));
+                    set(true);
+                    Leg("doorstep | settle");
+                    yield return For(.15f,_=>Face(90,4));
+                }
+        }
+
         // Replay first use before the background shader survey has time to finish.
         // State snapshots write to disk, so enable them only on a separate diagnostic run.
         IEnumerator Settle()
@@ -1172,21 +1348,7 @@ namespace Heliopause
             var ledger=game.Home.Ledger;
             var free=new Open(game.Home);
             ledger.Provision(0,20000);
-            HomeEdit shelter=default;
-            HomeSite site=null;
-            for(int i=0;i<100;i++)
-            {
-                float a=i*2.399963f;
-                var anchor=new HomeAnchor { World=OceanWorld.World, East=game.Latitude*OceanWorld.Radius+24*Math.Sin(a), North=game.SurfaceAngle*OceanWorld.Radius+24*Math.Cos(a) };
-                if(!HomeLedger.Relief(new HomeSite { Anchor=anchor },HomeShape.Origin,game.Home,out float low,out float high) ||
-                    low<.4f || high-low>1.2f) continue;
-                anchor.Level=high+.18f;
-                shelter=new HomeEdit { Action=HomeAction.Bundle, Key=HomeShape.Origin, Kind=HomeKind.FieldFloor,
-                    Anchor=anchor, Amount=2|3<<2 };
-                var candidate=new HomeSite { Anchor=anchor };
-                if(ledger.TestBundle(candidate,shelter,free)==HomeRefusal.None) { site=candidate; break; }
-            }
-            if(site==null) throw new InvalidOperationException("No room for shelter");
+            var site=ShelterRoom(free,out var shelter);
             game.Home.Locate(site,out var centre,out var facing);
             float yaw=facing.eulerAngles.y;
             Stand(Ground(centre+facing*new Vector3(0,0,-7))+Vector3.up*.05f,yaw);

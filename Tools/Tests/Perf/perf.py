@@ -7,6 +7,7 @@ perf.py explain CACHE OUT        name the calls inside the longest traced frames
 perf.py report OUT               print the report again
 perf.py survey APP OUT SOURCE    visit every world and weather, renew both Pipelines assets of SOURCE
 perf.py first APP OUT SOURCE     renew only PipelinesFirst, the part that the first minute needs
+perf.py add STATE SOURCE         put a recording of the doorway (HELIOPAUSE_PERF_RECORD=1) into both, after a renewal
 perf.py compare SOURCE           count both lists and name what only the first one has
 
 The route reads HELIOPAUSE_PERF_LEGS (cabin,foot,scan,trike,ships,satellites,dig,dunes,climb,sky,crash,skid,cost,snow,space,afloat,yard,woods and, only when named, flight or present), _CAP (60, or 0 for
@@ -28,6 +29,9 @@ For settle use HELIOPAUSE_SHIP=Swift HELIOPAUSE_SITE_SEED=2698193129 HELIOPAUSE_
 Legs settle,short stop after the pad, before its weld and the ore.
 Set HELIOPAUSE_PERF_SAVE to a journey file for Continue. HELIOPAUSE_PERF_RECORD=1
 saves cumulative state traces between actions and invalidates timing.
+For doorway use HELIOPAUSE_SHIP=Swift HELIOPAUSE_SITE_SEED=987735 HELIOPAUSE_PERF_SIZE=3456x2168
+HELIOPAUSE_PERF_CAP=-1 HELIOPAUSE_PERF_METAL=1. It walks in and out of Swift ten times beside a shelter,
+HELIOPAUSE_PERF_DAMAGE=1 with a bent hull. HELIOPAUSE_PERF_FLOOR sets the least ms that explain names.
 For present use HELIOPAUSE_SHIP=Swift HELIOPAUSE_SITE_SEED=987735 HELIOPAUSE_PERF_WEATHER=Clear
 HELIOPAUSE_PERF_SIZE=1900x933 and leave _SYNC unset. Each view runs uncapped,
 then synced and software 60 in both orders, then uncapped again. gpu.tsv pairs
@@ -140,7 +144,7 @@ def play(app, out, patience=0, timeout=1500):
     if env.get("HELIOPAUSE_PERF_METAL") == "1":
         tracer = out / "metaltrace.dylib"
         subprocess.run(["xcrun", "clang", "-dynamiclib", "-fobjc-arc", "-O2", "-Wno-deprecated-declarations",
-                        *(w for f in ("Foundation", "Metal", "QuartzCore", "CoreVideo") for w in ("-framework", f)),
+                        *(w for f in ("AppKit", "Foundation", "Metal", "QuartzCore", "CoreVideo") for w in ("-framework", f)),
                         str(HERE / "metaltrace.m"), "-o", str(tracer)], check=True)
         env.update(DYLD_INSERT_LIBRARIES=str(tracer), HELIOPAUSE_PERF_METAL_OUT=str(out / "metal.tsv"))
     with slot(patience):
@@ -290,6 +294,32 @@ def renew(state, asset):
         staged.replace(asset)
 
 
+def add(state, asset):
+    # Puts all that a short recorded route drew into a list without renewing it.
+    # The doorway draws in Low what the survey in High never meets, like the
+    # country in a helmet beside the door (hp-cli3r).
+    found, whole = aligned(json.loads(state.read_text())), json.loads(asset.read_text())
+    have = {e["first"]["Hash"]: e["second"]["graphicsStateInfoSet"] for e in whole["m_VariantInfoMap"]}
+    new = 0
+    for entry in found["m_VariantInfoMap"]:
+        states = entry["second"]["graphicsStateInfoSet"]
+        if not states:
+            continue
+        kept = have.get(entry["first"]["Hash"])
+        if kept is None:
+            whole["m_VariantInfoMap"].append(entry)
+            new += len(states)
+        else:
+            fresh = [s for s in states if s not in kept]
+            kept.extend(fresh)
+            new += len(fresh)
+    for name in ("m_VertexLayoutInfoMap", "m_RenderPassInfoMap", "m_RenderStateMap"):
+        known = {e["first"] for e in whole[name]}
+        whole[name].extend(e for e in found[name] if e["first"] not in known)
+    asset.write_text(json.dumps(whole, indent=4))
+    print(f"{new} states added to {asset.name}")
+
+
 def drawn(state):
     # The player builds the whole list while it records, which leaves every
     # variant in the recording. Only the drawn ones have a state.
@@ -395,7 +425,7 @@ def report(out, requested=None):
         print(f"{leg:22}{len(ms):7}" + "".join(f"{v:7.1f}" for v in spread(ms)) + f"{sum(v > 25 for v in ms):7}"
               + f"{work[0]:7.1f}{work[2]:7.1f}{render_ms}{gpu_ms}")
     costs([(f["leg"], float(f["ms"])) for f in frames], "frame")
-    if any(t["leg"].startswith("snow") for t in frames):
+    if any(t["leg"].startswith(("snow", "doorstep")) for t in frames):
         costs([(t["leg"], float(t["gpu"])) for t in timing if float(t["gpu"]) > 0], "GPU")
         costs([(f["leg"], float(f["work"])) for f in frames], "script")
     if (out / "metal.tsv").exists():
@@ -534,6 +564,9 @@ if __name__ == "__main__":
         start, _ = first(*paths[:2])
         renew(start, paths[2] / FIRST)
         compare(paths[2])
+    elif action == ["add"] and len(paths) == 2:
+        add(paths[0], paths[1] / FIRST)
+        add(paths[0], paths[1] / PIPELINES)
     elif action == ["compare"] and len(paths) == 1:
         compare(*paths)
     elif action == ["explain"] and len(paths) == 2:

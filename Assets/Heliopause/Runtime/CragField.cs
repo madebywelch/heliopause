@@ -107,6 +107,7 @@ namespace Heliopause
                 square.work = null;
                 // Berths, homes and the mouth of a cave stay open.
                 square.crags.RemoveAll(crag => LandingSite.Clear(World, crag.east, crag.north, crag.Reach) ||
+                    Homes.KeepClear(World, crag.east, crag.north, crag.Reach) ||
                     LavaTubes.Around(World, crag.east, crag.north, crag.Reach + 6).active);
             }
             Stand(observer, velocity);

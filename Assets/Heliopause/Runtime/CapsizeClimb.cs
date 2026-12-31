@@ -21,9 +21,10 @@ namespace Heliopause
         {
             // Whoever is put somewhere else has let go.
             if(leg>=0 && (body.position-pulled).sqrMagnitude>.01f) LetGoOfEdge();
-            if(!game.steps.Overturned || game.Outside || motor.enabled) { LetGoOfEdge(); return false; }
+            if(!OverSill && !InDoorway(travel,dt) && !SkyDoor(travel) && (!game.steps.Overturned || game.Outside || motor.enabled)) { LetGoOfEdge(); return false; }
             if(leg<0) Seek(travel,pressed,holding,supported,dt);
-            if(leg<0) { StayOut(); return false; }
+            if(leg<0) { if(!motor.enabled) StayOut(); return false; }
+            motor.enabled=false;
             Climbing=true;
             Grounded=sliding=driven=false;
             momentum=Vector3.zero;
@@ -44,6 +45,70 @@ namespace Heliopause
             return true;
         }
 
+        // Earth stands in the open side door of a wreck. Whoever walks against it climbs
+        // onto it, crouched under the lintel, with the deck's own down until he is there.
+        bool sill;
+        float pushed;
+        internal bool OverSill => sill && leg>=0;
+        bool InDoorway(Vector3 travel,float dt)
+        {
+            var door=game.ObservedHull.Entry;
+            sky=false;
+            sill=motor.enabled && !game.Outside && game.Local.Embedded && !game.Crew.Visiting && game.steps.WalkedThrough &&
+                !game.steps.Overturned && game.HatchAperture>.9f && body.position.x*door.Out>door.Seal-.75f && Mathf.Abs(body.position.z-door.Z)<.6f;
+            if(sill && travel.x*door.Out>.3f) leaving=Time.time;
+            pushed=sill && travel.x*door.Out>.3f && Pace<.4f ? pushed+dt : 0;
+            return sill;
+        }
+
+        // A bank in the doorway leaves less than a man's height under the lintel. Whoever
+        // walks at the gap bends down for it, and stays down until he is through.
+        float bowed;
+        bool StoopsThrough(Vector3 travel,float dt)
+        {
+            bowed=Mathf.Max(0,bowed-dt);
+            var door=game.ObservedHull.Entry;
+            float x=body.position.x*door.Out-door.Seal;
+            if(!game.Local.Embedded || game.Crew.Visiting || !game.steps.WalkedThrough || game.steps.Overturned || game.HatchAperture<.9f ||
+                x is <-.8f or >1 || Mathf.Abs(body.position.z-door.Z)>.65f) { bowed=0; return false; }
+            if(travel.sqrMagnitude<.01f) return bowed>0;
+            var from=body.position+body.up*.1f;
+            var to=from+travel.normalized*.45f;
+            float bent=StandingHeight-CrouchDrop;
+            if((!gravityMotor.Free(from,StandingHeight) || !gravityMotor.Free(from,to,StandingHeight)) &&
+                gravityMotor.Free(from,bent) && gravityMotor.Free(from,to,bent)) bowed=.4f;
+            return bowed>0;
+        }
+
+        // The side door of a wreck looks at the sky. Out of it down is back into the cabin,
+        // so whoever walks on goes hand over hand: to the middle of the opening, up out of it
+        // and over the nearest side. Down stays gravity's until he stands on the hull.
+        // Only on the way out: whoever comes back over the hull drops in.
+        bool sky;
+        float leaving=float.NegativeInfinity;
+        bool SkyDoor(Vector3 travel)
+        {
+            var door=game.ObservedHull.Entry;
+            var p=body.position;
+            var outward=Vector3.right*door.Out;
+            float x=p.x*door.Out-door.Seal;
+            if(!game.Outside || Time.time-leaving>.25f || !game.Local.Embedded || game.Crew.Visiting || !game.steps.WalkedThrough || game.HatchAperture<.9f || travel.sqrMagnitude<.01f ||
+                Vector3.Dot(outward,body.up)<.6f || x is <-.1f or >.5f || Mathf.Abs(p.z-door.Z)>.7f || p.y is <-.2f or >2.2f) return false;
+            var middle=new Vector3(p.x,1.05f,door.Z);
+            var ahead=Vector3.ProjectOnPlane(travel,body.up).normalized;
+            foreach(float turn in new[]{0,60,-60,120,-120,180f})
+            {
+                var way=Quaternion.AngleAxis(turn,body.up)*ahead;
+                if(!gravityMotor.Rim(middle,way,StandingHeight-CrouchDrop,edge.Way,out edge.Lip,out edge.Out)) continue;
+                edge.Ahead=way;
+                leg=0;
+                sky=sill=true;
+                game.sounds.Scrape(.4f);
+                return true;
+            }
+            return false;
+        }
+
         // Between a slope and a wall that leans over it a sweep can start inside the
         // wall and miss it. The body goes back to where it last had room.
         void StayOut()
@@ -56,6 +121,7 @@ namespace Heliopause
         {
             if(grip>0) rig?.Bare();
             leg=-1;
+            pushed=0;
             grip=held=looked=0;
             EdgeInReach=false;
         }
@@ -67,7 +133,7 @@ namespace Heliopause
         {
             held=holding && supported ? held+dt : 0;
             if(!supported) { EdgeInReach=false; looked=0; return; }
-            bool wanted=pressed || held>Patience;
+            bool wanted=pressed || held>Patience || sill && pushed>.12f;
             looked-=dt;
             if(!wanted && looked>0) return;
             looked=.2f;
@@ -89,7 +155,7 @@ namespace Heliopause
             while(left>0 && leg<edge.Way.Count)
             {
                 var to=Vector3.MoveTowards(body.position,edge.Way[leg],left);
-                if(!gravityMotor.Free(body.position,to,motor.height) || !gravityMotor.Free(to,motor.height))
+                if(!(sky && leg==0) && (!gravityMotor.Free(body.position,to,motor.height) || !gravityMotor.Free(to,motor.height)))
                 {
                     // Still ducking under something, or stopped for good.
                     if(stance>=1) leg=edge.Way.Count;
@@ -209,6 +275,29 @@ namespace Heliopause
             return false;
         }
 
+        // Out of an opening in the hull onto the plates beside it.
+        internal bool Rim(Vector3 from,Vector3 ahead,float height,List<Vector3> way,out Vector3 lip,out Vector3 face)
+        {
+            lip=face=default;
+            for(float far=.9f;far<2;far+=.1f)
+            {
+                if(!Physics.Raycast(from+ahead*far+Up*1.6f,-Up,out var top,1.7f,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore) ||
+                    !Hull(top.collider) || !WalkableFace(top)) continue;
+                var stand=top.point+Up*(Radius*(1/Vector3.Dot(top.normal,Up)-1)+2*Skin);
+                var over=stand+Up*.12f;
+                var high=from+Up*Mathf.Max(.12f,Vector3.Dot(over-from,Up));
+                if(!Free(stand,height) || !Free(from,high,height) || !Free(high,over,height)) continue;
+                (lip,face)=(top.point,top.normal);
+                way.Clear();
+                way.Add(from);
+                way.Add(high);
+                way.Add(over);
+                way.Add(stand);
+                return true;
+            }
+            return false;
+        }
+
         // Straight up and over, or first a step to where nothing hangs above. A sill
         // in front of a lower floor behind it takes a higher swing.
         bool Route(Vector3 feet,Vector3 stand,Vector3 into,float height,List<Vector3> way)
@@ -232,6 +321,7 @@ namespace Heliopause
                     return true;
                 }
                 way.Clear();
+                way.Add(from);
                 var straight=feet+Up*rise;
                 if(Free(from,straight,height) && Over(straight)) return true;
                 for(float back=.35f;back<1.5f;back+=.15f)
@@ -239,12 +329,15 @@ namespace Heliopause
                     var high=above-into*back;
                     if(!Free(high,height) || !Free(high,above,height)) continue;
                     // Between walls that lean, along them.
+                    way.Clear();
+                    way.Add(from);
                     if((high-from).magnitude<2.2f && Free(from,high,height)) return Over(high);
                     if(!Physics.CapsuleCast(high+Up*Radius,high+Up*(height-Radius),Radius-Slack,-Up,out var floor,rise+1.2f,
                         Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore)) continue;
                     var low=high-Up*Mathf.Max(0,floor.distance-Lift);
                     if((low-from).magnitude>1.3f || !Free(from,low,height)) continue;
                     way.Clear();
+                    way.Add(from);
                     way.Add(low);
                     return Over(high);
                 }

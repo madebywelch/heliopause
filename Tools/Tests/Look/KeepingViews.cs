@@ -377,6 +377,58 @@ namespace Heliopause
         }
 
         // The large printer as a player uses it: open, pay, watch, take the suit.
+        // Lamps and drives of both printers follow the supply. A print that waits can still say so.
+        static IEnumerator DeadPrinters(HomeSite site,ushort id,Vector3 printer)
+        {
+            Transform At(Vector3 near) => UnityEngine.Object.FindObjectsByType<MeshRenderer>(FindObjectsInactive.Include)
+                .Where(r=>r.name=="Bed" && r.transform.parent.Find("Upper pane")).OrderBy(r=>(r.transform.position-near).sqrMagnitude).First().transform;
+            float Glow(Transform bed) => bed.parent.GetComponentsInChildren<MeshRenderer>(true).SelectMany(r=>r.sharedMaterials)
+                .First(m=>m && m.name=="Printer work light").GetColor("_EmissionColor").maxColorComponent;
+            void Bank(double each)
+            {
+                Fill(site,each);
+                foreach(var small in site.Power.Reserves.ToArray()) site.Power.Set(small.Id,false,0);
+            }
+            IEnumerator Look(string name) => View(name,site,printer+new Vector3(-.55f,1.45f,-1.55f),printer+new Vector3(.05f,.85f,0),50,false);
+            only+=",home-printer-waits,home-printer-dark";
+            int suit=Heliopause.Print.Row(Tool.ColdSuit);
+            Benches.Restore(site,id,(int)Tool.ColdSuit,.55f,false);
+            var bed=At(World(site,printer));
+
+            Bank(HomePower.Battery*HomePower.Keep);
+            yield return frames(120);
+            Require(!site.Power.Dark && Benches.State(site,id).Starved && Glow(bed)>.1f,$"a waiting print shows its strip, {Glow(bed):0.00}");
+            yield return Look("home-printer-waits");
+            Bank(0);
+            yield return frames(120);
+            Require(site.Power.Dark && Benches.State(site,id).Starved && Glow(bed)==0,$"a dead home leaves a waiting print dark, {Glow(bed):0.00}");
+            yield return Look("home-printer-dark");
+
+            // Finished in the last moment before the bank ran out.
+            float shut=bed.localPosition.z;
+            Require(site.Lockers[id].Add(Heliopause.Print.Table[suit-1].Thing),"the suit lies in the tray");
+            Benches.Of(site,id).State=new MakerState { Kind=MakerState.HomePrinter, Recipe=(byte)suit, Done=1 };
+            yield return frames(240);
+            Require(Benches.State(site,id).Finished && Glow(bed)==0 && bed.localPosition.z==shut,"a dead home neither lights nor moves a finished print");
+            Fill(site,9);
+            for(int i=0;i<3000 && (site.Power.Dark || bed.localPosition.z<shut+.17f);i++) yield return frames(1);
+            Require(Glow(bed)>.1f && bed.localPosition.z>shut+.17f,"with power back the bed brings it out");
+
+            var ship=At(game.Goods.Machine.position);
+            int lamp=Heliopause.Print.Row(Tool.Lamp);
+            // In creative a ship prints at once and never waits.
+            bool free=Ledger.Creative;
+            Ledger.Creative=false;
+            Require(ship!=bed && game.Goods.Start(lamp,0),"the ship prints a lamp");
+            game.Power.Follow(new CrewFrame { Power=.5f });
+            yield return frames(120);
+            Require(game.Power.Live && game.Goods.Own.Starved && Glow(ship)>.1f,$"the last of the pack still lights the ship printer, {Glow(ship):0.00}");
+            game.Power.Follow(new CrewFrame());
+            yield return frames(120);
+            Require(!game.Power.Live && game.Goods.Own.Starved && Glow(ship)==0,$"a dead ship leaves it dark, {Glow(ship):0.00}");
+            Ledger.Creative=free;
+        }
+
         static IEnumerator LargePrinter()
         {
             Clear(); BinarySystem.Reset(0); Ledger.Provision(0,50000);
@@ -401,6 +453,7 @@ namespace Heliopause
             yield return frames(3);
             var printer=At(site,HomeKind.Printer);
             ushort id=site.Fittings.Values.Single(f=>f.Kind==HomeKind.Printer).Id;
+            if(only=="home-printer-dead") { yield return DeadPrinters(site,id,printer); Clear(); yield break; }
             bool doorOnly=only=="home-printer-door";
             if(!doorOnly) only+=",home-printer-work,home-printer-room,home-printer-done";
             game.GetComponent<Instruments>().enabled=true;
@@ -416,6 +469,9 @@ namespace Heliopause
             Require(game.Pack.Open && game.Pack.LockerSite==site && game.Pack.Printer==null,"wheel opens its storage");
             game.Pack.Close(game);
             if(doorOnly) { Clear(); yield break; }
+            // Creative printing skips both payment and the time on the bench.
+            bool creative=Ledger.Creative;
+            Ledger.Creative=false;
             yield return Aim(World(site,printer+Vector3.up*.9f));
             yield return Tap(Key.E);
             Require(game.Pack.Open && game.Goods.Yard==site,"E opens its page");
@@ -440,6 +496,7 @@ namespace Heliopause
             Require(game.AtPrinter(site,id) && game.Prompt.StartsWith("E   Take"),"it is ready, "+game.Prompt);
             yield return Tap(Key.E);
             Require(game.Pack.Store.Holds(Inventory.Tool.ColdSuit)==1 && site.Lockers[id].Empty && Benches.State(site,id).Recipe==0,"the suit is in the pack and the printer is free");
+            Ledger.Creative=creative;
             // A closet looks for its home a few times a second only, so it goes before the home does.
             ushort closet=site.Fittings.Values.Single(f=>f.Kind==HomeKind.Closet).Id;
             Require(Ledger.Commit(new HomeEdit { Action=HomeAction.Remove, Site=site.Id, Revision=site.Revision, Fitting=closet, Found=HomeKind.Closet },Free,out _)==HomeRefusal.None,"the closet comes down");

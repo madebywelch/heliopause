@@ -32,7 +32,9 @@ namespace Heliopause
         MakerThing now;
         int wanted=-1;
         bool told=true;
-        float made, open, slide, heat, white, amber, share, feed, gulp=1;
+        float made, open, slide, heat, white, amber, lit, share, feed, gulp=1;
+        // Power for its lamps and small drives. A print can wait for more while this is there.
+        bool live;
         Vector3 tip;
         protected override float Voice => .92f+.16f*Sin(share*2*PI)*Sin(share*2*PI);
 
@@ -161,12 +163,17 @@ namespace Heliopause
             return mesh;
         }
 
+        internal void Show(in MakerState state,bool live,float dt)
+        {
+            this.live=live;
+            Show(state,dt);
+        }
         float held=-1;
-        internal void Receive(float kg,in MakerState state,float dt)
+        internal void Receive(float kg,in MakerState state,bool live,float dt)
         {
             if(held>=0 && kg>held) gulp=0;
             held=kg;
-            Show(state,dt);
+            Show(state,live,dt);
         }
 
         static MakerCasting Case()
@@ -445,15 +452,21 @@ namespace Heliopause
             heat=MoveTowards(heat,busy?1:0,dt/(busy?.8f:5));
             white=MoveTowards(white,done?1:0,dt/.7f);
             amber=MoveTowards(amber,state.Running && state.Starved?1:0,dt/.7f);
+            lit=MoveTowards(lit,live?1:0,dt/.3f);
+            // Without power everything stays where it stopped. A first look finds it where it ended.
+            bool moves=live || dt>10;
             // First the light, then the glass, then the bed.
-            open=MoveTowards(open,done && white>=1 || !done && slide>0 ? 1 : 0,dt/1.1f);
-            slide=MoveTowards(slide,done && open>=1 ? 1 : 0,dt/.9f);
+            if(moves)
+            {
+                open=MoveTowards(open,done && white>=1 || !done && slide>0 ? 1 : 0,dt/1.1f);
+                slide=MoveTowards(slide,done && open>=1 ? 1 : 0,dt/.9f);
+            }
             float up=SmoothStep(0,1,open);
             upper.localPosition=Vector3.up*(.164f*up);
             lower.localPosition=Vector3.up*(.322f*up);
             bed.localPosition=Vector3.forward*(Out*.001f*SmoothStep(0,1,slide));
 
-            float lamps=Max(work,Max(white,amber));
+            float lamps=lit*Max(work,Max(white,amber));
             var tone=Color.Lerp(Color.Lerp(Work,Amber,amber),White,white);
             Burn(room,lamps*Lerp(.24f,.5f,white),tone);
             strip.SetColor(Emission,tone.linear*(lamps*Lerp(1.5f,2.8f,white)));
@@ -471,6 +484,7 @@ namespace Heliopause
                 // It comes down to the work before it follows it.
                 tip=work<1 ? Vector3.MoveTowards(tip,goal,Min(dt,.1f)*.5f) : Vector3.MoveTowards(tip,goal,Min(dt,.1f)*.9f);
             }
+            else if(!moves) goal=tip;
             else
             {
                 goal=new Vector3(Cx*.001f-.13f,Bed*.001f+(done || !any ? Rest : Min(Rest,edge+.03f)),.11f);

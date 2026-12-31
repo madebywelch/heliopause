@@ -218,12 +218,18 @@ namespace Heliopause
             if(v.Sky.Star.Distance==0) return;
             if(site.Cable.Free==false) Watch(v);
             var load=Loads(v);
+            // Chargers share the lighting circuit. Bill only this frame and
+            // credit the same docked units before any can leave the yard.
+            double seconds=Math.Min(gap,Math.Min(dt,.1f));
+            double builders=BuilderEnergy(site,seconds,false);
+            load.Lights+=builders*3600/gap;
             // Only the current attended frame, even if the home clock skipped ahead.
             if(!grass) grass=game.weather.GetComponent<FloraField>();
             var cases=grass && grass.HasCases?grass.FloorCases(site,dt):null;
             if(cases!=null) load.Cases=cases.DemandKWh*3600/gap;
             int produced=Produce(Ledger,site,v.Sky,load,gap,site.Cable.Plugged?ShipRoom(site):0,dt,ref v.Runoff);
             if(produced>0) v.Stale|=HomeParts.Heap(site.Stock)!=v.Heap;
+            if(builders>0 && !site.Power.Dark) BuilderEnergy(site,seconds,true);
             cases?.Deliver(grass,site.Power.CaseKWh);
             site.Told=site.Stock;
             site.Clock(now,Weather);
@@ -326,11 +332,34 @@ namespace Heliopause
             if(filling) load.Air+=HomePower.SuitKW;
         }
 
+        static double BuilderEnergy(HomeSite site,double seconds,bool deliver)
+        {
+            double total=0;
+            foreach(var crew in site.Crews.Values)
+            {
+                if(crew.Source!=RobotCrew.Home) continue;
+                if(!deliver && (!site.Fittings.TryGetValue(crew.Id,out var bay) || !WiredCharger(site,bay,false)))
+                {
+                    crew.Source=RobotCrew.None;
+                    crew.Asked=0;
+                    crew.Revision++;
+                    continue;
+                }
+                foreach(var u in crew.Units)
+                {
+                    if(u.Out || !u.Charging) continue;
+                    double want=u.Demand(seconds);
+                    total+=want;
+                    if(deliver) crew.Deliver(u,want);
+                }
+            }
+            return total;
+        }
+
         HomePower.Load Loads(View v)
         {
             var site=v.Site;
             var load=Loads(site,v.Awake);
-            foreach(var crew in site.Crews.Values) if(crew.Source==RobotCrew.Home) load.Lights+=crew.Drawing*RobotUnit.FillKW;
             if(Here==site) Person(ref load,Gas,game.OnSuit,game.DrinkingAir);
             if(game.Crew?.Active!=true) return load;
             var gear=game.Crew.Get<CrewGear>();

@@ -188,10 +188,7 @@ export default {
       heading: "Repair a broken landing leg",
       keywords: ["hull survey", "landing gear", "no landing legs left", "crash"],
       body: "After a crash, check the end of the ship that hit first. It takes the worst damage. A loud crash and LANDING LEG BROKEN mean a leg has torn off. With the gear down, GEAR 3/4 means three legs remain. At GEAR 0/4 the gear controls stop working. Hold O to see the broken mount and repair instructions in the hull survey.\nLand on dry ground. At the helm, press M, open Ship and choose Repair ship. Check the price and select Confirm. Each missing leg adds 110 credits to the bill.\nShort of credits? Plug the ship into your home’s power post. On the home panel, open Ship and choose Mend the ship to spend the weight of building stock shown. In a crew, the captain handles repairs.",
-      picture: {
-        src: "/power-port-open.webp",
-        alt: "The ship cable plugs in beside the boarding steps for repairs at home.",
-      },
+      picture: photos.port,
     },
     {
       // Runtime/WreckExit.cs, HullDamage.cs (CanPatch, Patch), Avionics.cs.

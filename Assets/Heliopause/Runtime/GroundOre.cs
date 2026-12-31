@@ -35,7 +35,7 @@ namespace Heliopause
         int sweep;
         bool locked;
 
-        bool surfaceBlock;
+        bool surfaceBlock, oreTooClose;
 
         Matter Face(RaycastHit hit,out double3 probe,out bool block)
         {
@@ -105,9 +105,18 @@ namespace Heliopause
 
         bool Route(Transform eye,RaycastHit hit,out Vector3? via,bool stay=false)
         {
-            via=null;
             var nozzle=game.Tools.Nozzle;
             var mouth=nozzle?nozzle.position:eye.position+eye.forward*.6f-eye.up*.25f;
+            if(ClearRoute(eye,mouth,hit,out via,stay)) return true;
+            // A failed candidate must not interrupt the search for a reachable face.
+            // Allow for the same piece clearance as ClearSpan at the claw.
+            oreTooClose|=hit.distance<=Vector3.Distance(eye.position,mouth)+.09f;
+            return false;
+        }
+
+        bool ClearRoute(Transform eye,Vector3 mouth,RaycastHit hit,out Vector3? via,bool stay)
+        {
+            via=null;
             var end=hit.point+hit.normal*.125f;
             if(!ClearSpan(end,hit.point+hit.normal*.04f,.035f)) return false;
             if(stay && bends.Count>0)

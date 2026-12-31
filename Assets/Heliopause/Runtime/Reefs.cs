@@ -272,7 +272,7 @@ namespace Heliopause
                     a*=.6f;
                 }
                 float reach=Mathf.Max(a,c);
-                taken=Taken(x,z,reach*1.2f);
+                taken=Taken(x,z,reach*1.2f) || owner.AtHome(x,z,Mathf.Max(.4f,reach));
                 float root=.35f+.35f*proud;
                 var stand=Vector3.Slerp(Vector3.Normalize(up),Vector3.up,.45f);
                 var tilt=Quaternion.Euler(Range(-11,11),Range(-17,17),Range(-13,13));
@@ -289,6 +289,7 @@ namespace Heliopause
                 var lean=Quaternion.AngleAxis(side*Range(8,26),A.normalized)*Quaternion.Euler(0,Range(-24,24),0);
                 float bx=x+C.x/c*side*(c*.9f+.18f)+A.x*Range(-.7f,.7f), bz=z+C.z/c*side*(c*.9f+.18f)+A.z*Range(-.7f,.7f);
                 if(!Inside(bx,bz) || Under(bx,bz)>1.5f) return;
+                taken|=owner.AtHome(bx,bz,reach*size);
                 float low=owner.Ground(bx,bz);
                 owner.OreSeat(new Vector3(bx,low+.5f*size*proud-.12f,bz),reach*size,mineral,grade);
                 owner.footprint.Add(new Vector3(bx,reach*size,bz));

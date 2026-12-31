@@ -1,3 +1,17 @@
+0477
+- Stepping in and out of your ship runs much smoother
+- Rocks no longer grow across your home's door when you continue
+- A light to carry shows how to lift off after scanning for ore
+- One click places the whole shelter, ready to use
+- Walk out of a tilted Swift and back in on your own feet
+- The multi-tool tells you when to step back to dig ore
+- The furnace shows your next step after you take the steel
+- Builder robots stop charging when the ship or home runs flat
+- Printers go dark and stand still when the power is gone
+- Swift's winch holds cargo until ship power returns
+- Pumps stop shaking and coughing when ship power runs low
+- Riverbanks have smoother shading on the local star map
+
 0476
 - Quest marks lead to machines and show one distance to followed ore
 - The quest points to Swift's power socket opposite the steps

@@ -400,10 +400,11 @@ namespace Heliopause
                 HomeKind.Printer=>quest is Quest.Lamp or Quest.Canister,
                 _=>false
             };
-            // After loading iron the next step can be at Swift or the power post.
+            // Loading iron or taking steel can send the player away from the furnace.
             // Keep it in the open tray without changing the target on the Builder wheel.
             bool furnaceFollowUp=machine==HomeKind.Furnace && game.Pack.Oven!=null &&
-                game.QuestDone(Quest.Furnace) && quest is Quest.Graphite or Quest.Power;
+                ((game.QuestDone(Quest.Furnace) && quest is Quest.Graphite or Quest.Power) ||
+                 (game.QuestDone(Quest.Steel) && quest==Quest.Lamp));
             if(finish ? !acceptsResult : plan.Machine!=machine && !furnaceFollowUp) return false;
             if(!QuestVisible(machine,out _)) return false;
             KitCard(box,Lip);

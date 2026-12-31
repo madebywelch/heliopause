@@ -44,7 +44,14 @@ namespace Heliopause
         }
         internal bool Fitting => Units[0].Task==RobotTask.Frame || Mate(0)?.Task==RobotTask.Frame;
         internal bool Idle => !Units[0].Out && Mate(0)?.Out!=true;
-        internal int Drawing { get { int n=0; foreach(var u in Units) if(!u.Out && u.Charging) n++; return n; } }
+        internal void Deliver(RobotUnit u,double paid)
+        {
+            if(!(paid>0)) return;
+            int before=RoundToInt(u.Charge*250);
+            u.Charge=Min(1,u.Charge+(float)(paid/RobotUnit.Room));
+            // Guests see the same steps as the charge byte in RobotUnit.Write.
+            if(RoundToInt(u.Charge*250)!=before) Revision++;
+        }
 
         // A frame owns one rack. A pad still owns the whole pair.
         // Check the same combinations on dispatch, Continue and crew updates.
@@ -519,7 +526,6 @@ namespace Heliopause
             foreach(var crew in site.Crews.Values)
             {
                 if(!site.Fittings.TryGetValue(crew.Id,out var charger)) continue;
-                if(!away) Bill(site,crew,dt);
                 crew.Left+=dt;
                 for(int i=0;i<crew.Units.Length;i++) Work(v,crew,charger,i,dt,away);
             }
@@ -583,11 +589,11 @@ namespace Heliopause
             game.CrewNotice($"{(crew.Solo?"The robot waits":"The robots wait")} for {n} more crate{(n==1?"":"s")}");
         }
 
-        // The ship that a charger hangs on pays for it on its own machine.
-        void Bill(HomeSite site,RobotCrew crew,float dt)
+        bool CanSupply(int peer,int world,double east,double north)
         {
-            if(crew.Source!=game.FreightPeer || crew.Drawing==0 || game.Crew?.Visiting==true) return;
-            game.Power.Give(crew.Drawing*RobotUnit.FillKW*dt/3600);
+            if(!ShipNear(peer,world,east,north)) return false;
+            if(peer==game.FreightPeer) return game.Crew?.Visiting!=true && game.Power.ServiceBudget>0;
+            return game.Crew?.Pilot(peer) is CrewPilot pilot && pilot.Aboard==peer && pilot.Frame.Power>1;
         }
 
         internal static bool WiredCharger(HomeSite site,in HomeFitting charger,bool away)
@@ -603,8 +609,8 @@ namespace Heliopause
             if(WiredCharger(site,charger,away)) return RobotCrew.Home;
             if(away) return RobotCrew.None;
             site.Plan(charger.Position,out double e,out double n);
-            if(ShipNear(site.Owner,site.Anchor.World,e,n)) return site.Owner;
-            if(game.Crew?.Active==true) foreach(var pilot in game.Crew.Pilots) if(ShipNear(pilot.Peer,site.Anchor.World,e,n)) return pilot.Peer;
+            if(CanSupply(site.Owner,site.Anchor.World,e,n)) return site.Owner;
+            if(game.Crew?.Active==true) foreach(var pilot in game.Crew.Pilots) if(CanSupply(pilot.Peer,site.Anchor.World,e,n)) return pilot.Peer;
             return RobotCrew.None;
         }
 
@@ -612,11 +618,16 @@ namespace Heliopause
         void Assign(View v,RobotCrew crew,in HomeFitting charger,float dt,bool away)
         {
             var site=v.Site;
-            if((crew.Asked-=dt)<=0 || away && crew.Source>=0)
+            if((crew.Asked-=dt)<=0 || away && crew.Source>=0 || crew.Source==RobotCrew.Home && site.Power.Dark)
             {
                 crew.Asked=.5f;
                 int source=Supply(site,charger,away);
-                if(source!=crew.Source) { crew.Source=source; crew.Revision++; }
+                if(source!=crew.Source)
+                {
+                    foreach(var u in crew.Units) { u.Ticket=0; u.SocketSeconds=0; }
+                    crew.Source=source;
+                    crew.Revision++;
+                }
             }
             var pad=Job(site,crew,out var spot);
             if(crew.Idle && (pad==null || pad.Full))
@@ -751,10 +762,16 @@ namespace Heliopause
             if(u.Falls>0 && (u.Down+=dt)>24) (u.Falls,u.Down)=(0,0);
             if(!u.Out)
             {
-                bool charging=crew.Source!=RobotCrew.None && u.Charge<(u.Charging?1:.985f);
-                if(Host && charging!=u.Charging) { u.Charging=charging; crew.Revision++; }
-                if(u.Charging && !away) u.Charge=Min(1,u.Charge+RobotUnit.FillKW*dt/3600/RobotUnit.Room);
                 if(!Host) return;
+                bool charging=crew.Source!=RobotCrew.None && u.Charge<(u.Charging?1:.985f);
+                if(charging!=u.Charging) { u.Charging=charging; crew.Revision++; }
+                if(charging && !away && crew.Source>=0)
+                {
+                    site.Plan(charger.Position,out double east,out double north);
+                    if(!CanSupply(crew.Source,site.Anchor.World,east,north)) crew.Asked=0;
+                    else if(crew.Source==game.FreightPeer) crew.Deliver(u,game.Power.Give(u.Demand(dt)));
+                    else game.Crew.Get<CrewHomes>().RequestCharge(site,crew,i,dt);
+                }
                 bool help=crew.Source==RobotCrew.None && u.Charge<RobotUnit.Ready;
                 if(help!=u.Help) { u.Help=help; crew.Revision++; }
                 if(pad?.Grading==true) { Grade(v,crew,charger,i,spot,pad,dt); return; }

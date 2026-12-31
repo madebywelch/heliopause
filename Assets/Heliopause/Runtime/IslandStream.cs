@@ -161,6 +161,7 @@ namespace Heliopause
             ImpactField.Changed += OnCrash;
             GroundLedger.Moved += OnImpact;
             GroundLedger.Published += OnDug;
+            Homes.Stood += OnHome;
             for (int i = 0; i < cells.Length; i++) cells[i] = new Cell();
             int k = 0;
             for (int j = 0; j < Quads; j++)
@@ -324,6 +325,31 @@ namespace Heliopause
 
         // A tool changes no tile, but stones and clods go with the ground below.
         void OnDug(int world, double east, double north, float radius) { if (!standing) Flag(world, east, north, radius, false); }
+
+        // Only the rocks of a tile are laid again, and only where one is in the way.
+        void OnHome(HomeSite site)
+        {
+            void Mark(Cell[] group)
+            {
+                foreach (var cell in group)
+                {
+                    if (cell == null || cell.world != site.Anchor.World || cell.x == int.MinValue) continue;
+                    double dx = cell.x * (double)Side - site.Anchor.East, dz = cell.z * (double)Side - site.Anchor.North;
+                    if (System.Math.Abs(dx) > 140 + Side || System.Math.Abs(ImpactField.Wrap(cell.world, dz)) > 140 + Side) continue;
+                    // It was begun before this home stood.
+                    if (cell.work != null) { cell.shiftRock = true; continue; }
+                    if (!cell.land) continue;
+                    foreach (var rock in cell.footprint)
+                    {
+                        if (!site.KeepsClear(cell.x * (double)Side + rock.x, cell.z * (double)Side + rock.z, rock.y)) continue;
+                        cell.shiftRock = true;
+                        break;
+                    }
+                }
+            }
+            Mark(cells);
+            Mark(parked);
+        }
 
         // A sweep can register several marks. Never replace its colliders
         // mid-query. Coalesce the work until the next scenery update.
@@ -961,6 +987,7 @@ namespace Heliopause
             ImpactField.Changed -= OnCrash;
             GroundLedger.Moved -= OnImpact;
             GroundLedger.Published -= OnDug;
+            Homes.Stood -= OnHome;
             ranges?.Dispose();
             region.Dispose();
             dunes.Dispose();

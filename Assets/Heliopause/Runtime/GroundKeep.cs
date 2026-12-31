@@ -112,7 +112,10 @@ namespace Heliopause
             bool near=game.Local.Clearance<=60 && game.Local.Velocity.sqrMagnitude<=30*30;
             // Warm the outdoor terrain passes on the first covered look toward the hatch.
             bool rehearse=game.Way is { Aboard:true, Frames:1 } && TitleView.Covers;
-            if(!rehearse && !game.Outside && !(game.Exterior && !game.AtTitle && (!game.Hovering || near))) return;
+            // An open door or ramp shows as much ground as the foot of the stairs, where the
+            // pilot first counts as outside. Painting all of it anew took 32 ms there, not 14.
+            bool seen=(game.Exterior || game.DoorOpen) && !game.AtTitle && (!game.Hovering || near);
+            if(!rehearse && !game.Outside && !seen) return;
             var renderer=camera.GetUniversalAdditionalCameraData().scriptableRenderer;
             renderer.EnqueuePass(this);
             renderer.EnqueuePass(rest);

@@ -445,7 +445,7 @@ namespace Heliopause
         // The machine stands in whichever ship this pilot is in or beside.
         Transform root;
         internal Transform Machine => root;
-        MakerModel model;
+        MakerPrinter model;
         ShipType fitted;
         void Present(float dt)
         {
@@ -464,7 +464,8 @@ namespace Heliopause
                 model=printer;
             }
             if(!root) return;
-            model.Show(State,dt);
+            // Prints leave the last of the pack alone, so a stalled one can still say so.
+            model.Show(State,game.Power.Live,dt);
         }
 
         internal bool Aim(Ray ray,float reach=Expedition.HandReach)

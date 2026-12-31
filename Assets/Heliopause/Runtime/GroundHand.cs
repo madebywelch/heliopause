@@ -264,7 +264,7 @@ namespace Heliopause
             if(!free) cutting=null;
             if(!free) { plane=bound=false; grading=null; Close(dig); Close(fill); }
             Doing=Work.None;
-            blocked=bare=false;
+            blocked=bare=oreTooClose=false;
             // The first sight line needs a whole plot. Spread its lattice
             // samples over the walk up to the cut, before the hose is out.
             if(free || game.Outside && Inventory.OnFoot(game) && !game.InOrbit && !game.Paused && game.Walk?.Floating!=true)
@@ -310,7 +310,11 @@ namespace Heliopause
                 else if(Levels && (bound || !plane && Passage(hands))) Bore(dt);
                 else if(Levels) Even(dt);
                 else Mine(dt);
-                if(Doing==Work.None && (take || give) && !aimed && !mining.Spent) Hint(bare?"Solid rock. Aim at the soil beside it":blocked?"The tool is blocked":"Too far away");
+                if(Doing==Work.None && (take || give) && !aimed)
+                {
+                    if(take && oreTooClose) Hint("Too close. Step back to dig");
+                    else if(!mining.Spent) Hint(bare?"Solid rock. Aim at the soil beside it":blocked?"The tool is blocked":"Too far away");
+                }
             }
             if(Doing!=Work.Take || !mining.Aimed) mining.Active=false;
             if(!mining.Active) mining.Progress=0;

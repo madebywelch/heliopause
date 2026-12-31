@@ -197,7 +197,7 @@ namespace Heliopause
                 }
                 return $"Tap {FlightKey("C",Btn.L2)} to descend over flat ground.";
             }
-            string GraphiteFlight(float distance)
+            string OreFlight(Matter ore,float distance)
             {
                 if(!EngineOn) return $"{FlightKey("I",Btn.Left)}   Start the engines.";
                 if(Settled || Local.Lifting) return $"Hold {FlightKey("Space",Btn.R2)} to lift off.";
@@ -205,19 +205,20 @@ namespace Heliopause
 
                 // Allow a second to react to the cockpit stop estimate. Leave room
                 // to walk to the rock, and let a pilot who stopped short move again.
+                string target=Crafting.Plain(ore).ToLowerInvariant();
                 var velocity=PilotVelocity;
                 float speed=MathF.Sqrt(velocity.x*velocity.x+velocity.z*velocity.z);
                 float stop=ProximityFlight.LevelBrakeDistance(speed,Altitude,Mass.AccelerationScale);
                 if(speed>1 && distance<stop+speed+25)
-                    return Holding?"Wait for Swift to slow down.":$"{FlightKey("X",Btn.Circle)}   Brake near the graphite.";
-                return $"{FlightKey("W",Btn.LS)}   Fly toward the graphite mark.";
+                    return Holding?"Wait for Swift to slow down.":$"{FlightKey("X",Btn.Circle)}   Brake near the {target}.";
+                return $"{FlightKey("W",Btn.LS)}   Fly toward the {target} mark.";
             }
             QuestStep FlightStep(Matter ore)
             {
                 QuestStep Flight(string text,bool markHelm=false) => new(text,helm:markHelm,gather:ore);
                 float distance=PulseDistance(ore,Latitude,SurfaceAngle);
-                bool graphite=quest==(int)Quest.Graphite;
-                if(graphite && Map.Guidance(OceanWorld.World) is { Kind:PlaceKind.Ore } pin && pin.Name==Crafting.Plain(ore))
+                bool guided=quest==(int)Quest.Graphite || quest==(int)Quest.Lamp;
+                if(guided && Map.Guidance(OceanWorld.World) is { Kind:PlaceKind.Ore } pin && pin.Name==Crafting.Plain(ore))
                     distance=Course(this,Latitude,SurfaceAngle,pin.Latitude,pin.Longitude).magnitude;
                 bool nearby=distance<nearOre;
                 // Landed beside it, the next action is to get out, not to sit down again.
@@ -226,7 +227,7 @@ namespace Heliopause
                 if(Seat!=Station.Helm) return Flight(helm,markHelm:true);
                 if(!avionics.OreMode) return Flight(pad?$"{more}   Choose More, then Scanner mode.":$"{mode}   Switch the scanner to Ore.");
                 if(!float.IsPositiveInfinity(distance))
-                    return Flight(graphite && !InOrbit?GraphiteFlight(distance):Land(ore));
+                    return Flight(guided && !InOrbit?OreFlight(ore,distance):Land(ore));
                 string name=Crafting.Plain(ore);
                 return Flight(Map.FollowedName(OceanWorld.World)==name?$"Fly to {name}.":sweepStep);
             }

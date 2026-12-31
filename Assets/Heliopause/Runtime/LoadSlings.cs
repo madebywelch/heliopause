@@ -73,6 +73,12 @@ namespace Heliopause
         internal int Working { get; private set; }
         internal bool Moving { get; private set; }
 
+        // One drive serves the rows. Leave the ship's essential reserve untouched.
+        const float MotorKW=6;
+        bool powered, driving;
+        double strokeKWh;
+        internal bool Powered => game && game.Power.ServiceBudget>0 && game.Power.ServiceBudget>=strokeKWh;
+
         internal LoadSlings(Transform parent,ShipPlan.Slings bay,bool own)
         {
             this.bay=bay;
@@ -188,9 +194,14 @@ namespace Heliopause
             foreach(var view in views.Values) view.Seen=false;
             for(int i=0;i<(ledger?.Capacity??0);i++)
                 if(ledger[i] is { Stage:FreightStage.Slung } job && job.Bed<bay.Count) hung.Add(job);
-            Moving=false;
+            strokeKWh=MotorKW*(double)dt/3600;
+            powered=Powered;
+            Moving=driving=false;
+            if(!powered) dt=0;
             for(int r=0;r<rows.Length;r++) Work(rows[r],r,dt,decides);
+            float before=tied;
             Tie(dt);
+            driving|=tied!=before;
             gone.Clear();
             foreach(var pair in views) if(!pair.Value.Seen) gone.Add(pair.Key);
             foreach(var id in gone)
@@ -198,7 +209,7 @@ namespace Heliopause
                 if(views[id].Root) Object.Destroy(views[id].Root.gameObject);
                 views.Remove(id);
             }
-            Hum(dt);
+            if(!decides || dt<=0) Hum(dt);
         }
 
         View Seen(Shipment job)
@@ -221,6 +232,8 @@ namespace Heliopause
         }
 
         // The case of this row that is on its way, and only one at a time. What waits stays on the ground.
+        internal bool Busy(int row) => Active(row)!=null;
+
         Shipment Active(int row)
         {
             Shipment next=null;
@@ -237,17 +250,18 @@ namespace Heliopause
         {
             var busy=Active(number);
             float z=bay.Row(number), was=row.X;
+            float drop=row.Drop, reach=row.Reach, tension=row.Tight;
             int full=0;
             if(busy!=null) row.Idle=0; else row.Idle+=dt;
             foreach(var job in hung)
             {
                 if(job.Bed/ShipPlan.Slings.Abreast!=number) continue;
                 var view=Seen(job);
-                if(decides) view.Share=job.Haul;
+                if(decides || !powered) view.Share=job.Haul;
                 else
                 {
                     // The captain's machine tells it now and then. In between it goes on here.
-                    if(job==busy) view.Share+=(job.Leaving ? -dt : dt)/Way;
+                    if(job==busy) { driving=true; view.Share+=(job.Leaving ? -dt : dt)/Way; }
                     if(view.Share<job.Haul-.12f) view.Share=MoveTowards(view.Share,job.Haul,3*dt/Way);
                     view.Share=Clamp01(Min(view.Share,job.Haul+.2f));
                 }
@@ -255,12 +269,12 @@ namespace Heliopause
             }
             if(busy!=null)
             {
-                Moving=true;
+                Moving=powered;
                 var view=views[busy.Id];
                 float s=view.Share;
                 var at=Along(bay,busy,s);
                 if(s>=1) row.X=MoveTowards(row.X,at.position.x,4*dt);
-                else if(s>Grips) row.X=MoveTowards(row.X,at.position.x,Max(9*dt,.02f));
+                else if(s>Grips) row.X=MoveTowards(row.X,at.position.x,dt>0 ? Max(9*dt,.02f) : 0);
                 else row.X=Lerp(row.X,at.position.x,1-Exp(-7*dt));
                 row.Drop=s>Lifted ? Down(s) : MoveTowards(row.Drop,1,3.2f*dt);
                 Sway(row,was,s,dt);
@@ -293,6 +307,7 @@ namespace Heliopause
             }
             float tight=busy==null && full!=0 && row.Idle>.15f ? 1 : 0;
             row.Tight=MoveTowards(row.Tight,tight,dt/.42f);
+            driving|=row.X!=was || row.Drop!=drop || row.Reach!=reach || row.Tight!=tension;
             Lay(row,number,full,z);
         }
 
@@ -476,9 +491,9 @@ namespace Heliopause
         void Hum(float dt)
         {
             if(!motor) return;
-            bool runs=Moving && dt>0;
+            bool runs=powered && driving && dt>0;
             float gain=runs && game.sounds ? .07f*game.Settings.cabin*game.sounds.Others : 0;
-            motor.volume=MoveTowards(motor.volume,gain,.25f*dt);
+            motor.volume=powered ? MoveTowards(motor.volume,gain,.25f*dt) : 0;
             motor.pitch=1.35f;
             if(motor.volume>0)
             {
@@ -508,8 +523,17 @@ namespace Heliopause
                 // Nothing is let down in the air. The winch takes it in again when she flies calmly.
                 if(flies) job.Leaving=false;
                 float pace=!flies ? 1 : speed<8 ? .6f : 0;
+                // The brake holds the load without power. Wind and impacts still act on it.
+                if(flies && !game.InOrbit && speed>70 && job.Haul<Under)
+                {
+                    Fall(job);
+                    game.CargoReport("SLING CARGO LOST / "+job.Contents);
+                    continue;
+                }
+                if(!powered || pace==0) continue;
                 if(job.Leaving ? job.Haul>=1 && (rows[r].Tight>.05f || Abs(rows[r].X-bay.Place(job.Bed).x)>.02f) : job.Haul>Grips && rows[r].Tight>.05f) continue;
                 if(!flies && Crowded(job)) continue;
+                driving=true;
                 float was=job.Haul;
                 job.Haul=Clamp01(job.Haul+(job.Leaving ? -1 : 1)*pace*dt/Way);
                 if(job.Leaving && job.Haul<=Grips) { Lower(job); game.Manifest.Persist(game); continue; }
@@ -519,16 +543,12 @@ namespace Heliopause
                     const int samples=9;
                     if((int)(was*samples)!=(int)(job.Haul*samples)) job.Revision++;
                 }
-                // A box that swings outside in a gale does not stay on two fingers.
-                if(flies && !game.InOrbit && speed>70 && job.Haul<Under)
-                {
-                    Fall(job);
-                    game.CargoReport("SLING CARGO LOST / "+job.Contents);
-                }
             }
+            if(powered && driving) game.Power.Motor(MotorKW,dt);
+            Hum(dt);
             if(hung.Count>0 && jolt>3) Burst(jolt);
             if(hung.Count>0 && !game.InOrbit && game.Local.Clearance<4) Drag(speed);
-            if(Working!=0 && (pause-=dt)<=0) Continue();
+            if(powered && Working!=0 && Powered && (pause-=dt)<=0) Continue();
         }
 
         // On the ground beside her, as an ordinary case.
@@ -697,6 +717,7 @@ namespace Heliopause
         // Out of a pair of hands. It is set down beside the row, and she takes it from there.
         internal bool Hand(Shipment job,int peer,int row)
         {
+            if(!Powered) return false;
             if(Place(row)<0) row=Free(bay.Row(row));
             if(row<0) return false;
             var at=default(Pose);
@@ -721,12 +742,14 @@ namespace Heliopause
 
         internal bool Release(Shipment job,int peer)
         {
+            if(!Powered) return false;
             return Room(job.Bed/ShipPlan.Slings.Abreast,out var at) && game.Manifest.Act(game,job.Slot,FreightAction.Unsling,peer,job.Bed,default,at);
         }
 
         // Everything in or everything out. The same again stops after the cases that are on their way.
         internal bool All(int way)
         {
+            if(!Powered) return false;
             if(Working==way) { Working=0; return true; }
             if(!game.FreightLanded) return false;
             if(way<0 ? Hung==0 : Free(0)<0 || !Any()) return false;
@@ -900,7 +923,12 @@ namespace Heliopause
                     slinging=Slinging.TakeIn;
                     Prompt="E   Take in "+Boxes(waiting)+sum;
                 }
-                else return false;
+                else if(slings.Powered || !slings.Busy(slingRow)) return false;
+            }
+            if(!slings.Powered)
+            {
+                slinging=Slinging.None;
+                Prompt=Power.Live ? "Low ship power" : "No power";
             }
             focus=Use.Freight;
             freightSlot=-1;
@@ -919,7 +947,7 @@ namespace Heliopause
 
         bool HandleSlings()
         {
-            if(slinging==Slinging.None || Cargo.Slings is not LoadSlings slings) return false;
+            if(slinging==Slinging.None || Cargo.Slings is not LoadSlings slings || !slings.Powered) return false;
             bool guest=Crew.Visiting;
             // Any line of the ledger will do to ask the captain for all of them.
             Shipment job=slinging==Slinging.Hang ? Freight.CarriedBy(FreightPeer) : slinging==Slinging.Drop ? slings.Outer(slingRow) : null;

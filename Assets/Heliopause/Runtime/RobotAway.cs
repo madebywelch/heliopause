@@ -18,11 +18,11 @@ namespace Heliopause
                 foreach(var u in crew.Units)
                 {
                     if(u.Out || !u.Charging) continue;
-                    double want=Math.Min((1-u.Charge)*RobotUnit.Room,RobotUnit.FillKW*dt/3600);
+                    double want=u.Demand(dt);
                     double paid=Drain(Batteries,Math.Min(budget,want));
                     Used+=paid;
                     budget-=paid;
-                    u.Charge=Math.Min(1,u.Charge+(float)(paid/RobotUnit.Room));
+                    crew.Deliver(u,paid);
                 }
             }
         }
@@ -62,7 +62,7 @@ namespace Heliopause
                 if(crew.Source>=0)
                 {
                     crew.Source=RobotCrew.None;
-                    foreach(var u in crew.Units) u.Charging=false;
+                    foreach(var u in crew.Units) { u.Charging=false; u.Ticket=0; u.SocketSeconds=0; }
                     crew.Revision++;
                 }
                 foreach(var u in crew.Units)

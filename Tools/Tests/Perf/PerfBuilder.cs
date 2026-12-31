@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.IO;
 using System.Text;
 using UnityEditor;
@@ -68,6 +69,8 @@ namespace Heliopause
             };
         }
 
+        static readonly float floor=float.TryParse(Environment.GetEnvironmentVariable("HELIOPAUSE_PERF_FLOOR"),NumberStyles.Float,CultureInfo.InvariantCulture,out float set)?set:3;
+
         static void Describe(StringBuilder output,int frame,float ms)
         {
             output.AppendLine(FormattableString.Invariant($"== frame {frame} {(ms>0 ? ms : 0):F1} ms"));
@@ -86,7 +89,7 @@ namespace Heliopause
                     if(open.Count>0) open.Push(open.Pop()-1);
                     open.Push(view.GetSampleChildrenCount(s));
                     float time=view.GetSampleTimeMs(s);
-                    if(time>Mathf.Max(Environment.GetEnvironmentVariable("HELIOPAUSE_PERF_DEEP")=="1"?1:3,ms*.05f)) lines.Add(new string(' ',depth)+FormattableString.Invariant($"{time:F1} {view.GetSampleName(s)}"));
+                    if(time>Mathf.Max(Environment.GetEnvironmentVariable("HELIOPAUSE_PERF_DEEP")=="1"?1:floor,floor<3?0:ms*.05f)) lines.Add(new string(' ',depth)+FormattableString.Invariant($"{time:F1} {view.GetSampleName(s)}"));
                 }
                 if(lines.Count==0) continue;
                 output.AppendLine("  ["+view.threadName+"]");
