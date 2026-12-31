@@ -1,106 +1,176 @@
+using System.Collections.Generic;
 using UnityEngine;
 using static UnityEngine.Mathf;
 using Kind=Heliopause.HullFinish.Kind;
 using Aged=Heliopause.HullFinish.Place;
+using Object=UnityEngine.Object;
 
 namespace Heliopause
 {
-    // The furnace of a home. Ore goes in under the lid, glows behind a thick
-    // round window, and runs from a spout into a mould that comes out below.
+    // The electric furnace of a home. Ore lies in the tray, slides down a chute into an open
+    // pot, and a copper coil round the pot melts it. A full pot runs out below into the
+    // drawer of bars. Castings are in millimetres. The pilot stands at +Z and sees +X on the left.
     internal sealed class MakerFurnace : MakerModel
     {
-        const int Shell=0, Dark=1, Steel=2, Rubber=3, Orange=4, Stone=5, Copper=6, Pit=7, Clear=8;
-        const float Eye=690, Out=.26f, Fall=.150f;
-        static readonly Vector3 Hinge=new(.285f,1.254f,-.215f);
+        const int Shell=0, Dark=1, Steel=2, Rubber=3, Orange=4, Stone=5, Copper=6, Pit=7, Surfaces=8;
+        // The pot, its melt when only the heel is left and when it is full, and how far the drawer comes out.
+        static readonly Vector3 Pot=new(150,0,20);
+        const float Heel=.712f, Brim=.834f, Out=.20f, Fall=.075f;
+        // The middle of the front of the head and how far it leans back. The glass lies in it.
+        static readonly Vector3 Face=new(0,1318,212);
+        static readonly Quaternion Lean=Quaternion.Euler(-18,0,0);
+        const int Lumps=9, Bars=6;
 
-        readonly Transform lid, drawer, pour;
-        readonly Material lining, melt, stream, bars, haze, plate;
-        readonly MeshRenderer ingots, air;
-        readonly Light window, below, around;
-        float fire, made, gulp=1, slide, stay, warm, clock, last, level, force;
-        int recipe, poured;
-        Substance matter=(Substance)255;
+        readonly Transform drawer, pour, bath, charge;
+        readonly Material lining, melt, coil, stream, cold, hot, ore, chunk, haze;
+        readonly MeshRenderer pool, air, laid, poured, heap, lumps;
+        readonly Light bay, front, below;
+        readonly Panel screen;
+        readonly Material ink;
+        readonly Font type;
+        float fire, force, level, slide, drop=1, tap, fresh, last, sky=-1, told;
+        bool filled;
+        int recipe, batches, bright, total, shownRevision=-1;
+        Matter fed=(Matter)255;
+        ItemStore store, shownStore;
+        // The bars that lie in the drawer, the newest at the end.
+        readonly List<Substance> row=new();
 
-        internal MakerFurnace(Transform root) : base(root,new(new(0,.66f,0),new(.92f,1.32f,.76f)),true)
+        internal MakerFurnace(Transform root) : base(root,new(new(0,.75f,0),new(.92f,1.5f,.76f)),true)
         {
             finishes=Coat();
-            for(int i=0;i<Clear;i++) owned.Add(finishes[i]);
-            finishes[Clear]=Glass("Furnace glass",new(.42f,.33f,.22f,.20f));
-
-            Mouth=new(0,1.27f,0);
+            owned.AddRange(finishes);
+            Mouth=new(-.285f,.86f,.42f);
             Tray=new(0,.25f,.16f+Out);
             Part(root,"Furnace",Body,true);
-            lid=Part(root,"Lid",Lid,true,Hinge);
-            drawer=Part(root,"Mould",Mould,true);
+            drawer=Part(root,"Furnace drawer",Drawer,true);
 
-            const float shelter=.86f;
-            lining=Hot("Furnace lining",2,1,shelter);
-            Hang("Furnace lining",Bricks,lining);
-            melt=Hot("Furnace melt",3,1,shelter);
-            Hang("Furnace melt",Pool,melt);
-            stream=Hot("Furnace stream",4,Fall,shelter);
-            pour=Node(root,"Stream",new(0,.392f,.16f));
-            var fall=Shape("Furnace stream",Stream);
-            Draw(pour,fall,false,stream).localBounds=new(Vector3.down*Fall*.5f,new(.08f,Fall,.08f));
+            coil=Hot("Furnace coil",0,1,.6f);
+            Draw(Node(root,"Coil"),Shape("Furnace coil",Winding),false,coil);
+            lining=Hot("Furnace lining",2,1,.6f);
+            Draw(Node(root,"Lining"),Shape("Furnace lining",Lining),false,lining);
+            melt=Hot("Furnace melt",3,1,.6f);
+            bath=Node(root,"Melt",new(Pot.x*.001f,Heel,Pot.z*.001f));
+            pool=Draw(bath,Shape("Furnace melt",Pool),false,melt);
+            pool.enabled=false;
+
+            stream=Hot("Furnace stream",4,Fall,.6f);
+            pour=Node(root,"Stream",new(.150f,.318f,.150f));
+            Draw(pour,Shape("Furnace stream",Stream),false,stream).localBounds=new(Vector3.down*Fall*.5f,new(.08f,Fall,.08f));
             pour.gameObject.SetActive(false);
 
-            bars=Hot("Fresh bars",0,.048f,shelter);
-            var row=Node(drawer,"Bars",new(0,.206f,.16f));
-            ingots=Draw(row,null,false,bars);
-            ingots.enabled=false;
+            ore=Hot("Ore in the tray",0,1,.6f);
+            heap=Draw(Node(root,"Ore in the tray",new(-.285f,.806f,.405f)),Own("Ore in the tray"),false,ore);
+            chunk=Hot("Ore in the pot",0,1,.6f);
+            charge=Node(root,"Ore in the pot");
+            lumps=Draw(charge,Own("Ore in the pot"),false,chunk);
+            cold=Hot("Bars",0,.048f,.6f);
+            hot=Hot("Fresh bars",0,.048f,.6f);
+            laid=Draw(Node(drawer,"Bars",new(0,.206f,.16f)),Own("Bars"),false,cold);
+            poured=Draw(Node(drawer,"Fresh bars",new(0,.206f,.16f)),Own("Fresh bars"),false,hot);
+            foreach(var thing in new[]{heap,lumps,laid,poured}) thing.enabled=false;
 
             haze=new Material(Resources.Load<Shader>("MakerHaze")){name="Furnace haze"};
             owned.Add(haze);
-            var sheet=new Mesh{name="Furnace haze",vertices=new Vector3[]{new(-.32f,0,0),new(-.32f,.95f,0),new(.32f,.95f,0),new(.32f,0,0)},triangles=new[]{0,1,2,0,2,3}};
+            var sheet=Own("Furnace haze");
+            sheet.vertices=new Vector3[]{new(-.32f,0,0),new(-.32f,.95f,0),new(.32f,.95f,0),new(.32f,0,0)};
+            sheet.triangles=new[]{0,1,2,0,2,3};
             sheet.bounds=new(new(0,.47f,0),new(.7f,1,.7f));
-            owned.Add(sheet);
-            air=Draw(Node(root,"Haze",new(0,1.27f,0)),sheet,false,haze);
+            air=Draw(Node(root,"Haze",new(.150f,.94f,.02f)),sheet,false,haze);
             air.enabled=false;
 
-            plate=Plate(new Vector3(-365,790,333)*.001f);
-            // The light falls out of the window and out of the mould, never onto the front.
-            window=Beam("Furnace light",new(0,.69f,.36f),new(0,.05f,1),5.5f,158);
-            below=Beam("Pouring light",new(0,.33f,.30f),new(0,-.45f,1),2.2f,140);
+            // No lamp casts a shadow here. So one stays inside the bay and the other only
+            // shines ahead, or the wall behind the furnace would be lit through its back.
+            bay=Shine(root,"Furnace glow",new(.150f,.98f,.05f),.62f);
+            front=Shine(root,"Furnace light",new(.150f,.95f,.10f),4.5f);
+            front.type=LightType.Spot;
+            front.spotAngle=128;
+            front.innerSpotAngle=30;
+            front.transform.localRotation=Quaternion.LookRotation(new(.05f,-.25f,1));
+            below=Shine(root,"Pouring light",new(.15f,.31f,.24f),.8f);
 
-            around=Shine(root,"Furnace bounce",new(0,.62f,1.0f),1.7f);
-
-            Light Beam(string name,Vector3 at,Vector3 way,float range,float wide)
+            if(game && game.avionics)
             {
-                var light=Shine(root,name,at,range);
-                light.type=LightType.Spot;
-                light.spotAngle=wide;
-                light.innerSpotAngle=wide*.12f;
-                light.transform.localRotation=Quaternion.LookRotation(way);
-                return light;
+                var glass=Node(root,"Furnace screen",(Face+Lean*Vector3.forward*9.5f)*.001f);
+                glass.localRotation=Lean*Quaternion.Euler(0,180,0);
+                type=game.avionics.Typeface;
+                ink=new Material(game.avionics.Graphics);
+                owned.Add(ink);
+                screen=new Panel(glass,type,ink);
+                works.Add(glass.GetComponent<MeshRenderer>());
+                Font.textureRebuilt+=Rebuilt;
             }
-            void Hang(string name,System.Func<MakerShape> make,Material m) => Draw(Node(root,name),Shape(name,make),false,m);
         }
+
+        Mesh Own(string name)
+        {
+            var mesh=new Mesh{name=name};
+            owned.Add(mesh);
+            return mesh;
+        }
+
+        void Rebuilt(Font font) { if(font==type) told=0; }
+        protected override void Closing()
+        {
+            if(screen==null) return;
+            Font.textureRebuilt-=Rebuilt;
+            screen.Dispose();
+        }
+
+        internal bool Close => near;
+
+        // What the screen says belongs to HomeField. Only somebody near can read it.
+        internal void Tell(HomeSite site,ushort id,float dt)
+        {
+            if(screen==null || (told-=dt)>0) return;
+            told=.25f;
+            HomeField.DrawFire(screen,type,ink,site,id);
+        }
+
+        // What lies in it, and how much of the sky its place shuts out, from 0 to 1.
+        internal void Hold(ItemStore store,float dim)
+        {
+            this.store=store;
+            if(sky==dim) return;
+            sky=dim;
+            float shelter=Lerp(.30f,.86f,dim/.75f);
+            foreach(var m in finishes) m.SetFloat(Shelter,shelter);
+            finishes[Pit].SetFloat(Shelter,Max(shelter,.8f));
+            foreach(var m in new[]{lining,melt,coil,stream,cold,hot,ore,chunk}) m.SetFloat(Shelter,shelter);
+        }
+        static readonly int Shelter=Shader.PropertyToID("_Shelter");
 
         static Material[] Coat()
         {
-            var coat=new Material[9];
-            coat[Shell]=Worn("Furnace enamel",Kind.Paint,Aged.Machine,0x6d7a6c,.5f,.9f,0,.93f);
-            coat[Dark]=Worn("Furnace casting",Kind.Paint,Aged.Machine,0x2b2e30,.55f,.7f,0,.93f);
-            coat[Steel]=Worn("Furnace steel",Kind.Metal,Aged.Machine,0x9ba0a0,.38f,.5f,1,.93f);
-            coat[Rubber]=Worn("Furnace cable",Kind.Rubber,Aged.Machine,0x1a1c1d,.6f,0);
-            coat[Orange]=Worn("Furnace grip",Kind.Paint,Aged.Machine,0xc65f28,.44f,1);
-            coat[Stone]=Worn("Furnace ceramic",Kind.Grit,Aged.Machine,0xb7a88f,.8f,0);
-            coat[Copper]=Worn("Furnace bus",Kind.Metal,Aged.Machine,0xb87850,.36f,.3f,1);
-            coat[Pit]=Worn("Furnace gap",Kind.Rubber,Aged.Machine,0x0a0a0a,.8f,0);
-            // A closed room has little sky for bare metal to mirror.
-            coat[Steel].SetFloat("_Metallic",.55f);
+            var coat=new Material[Surfaces];
+            coat[Shell]=Worn("Furnace enamel",Kind.Paint,Aged.Entry,0xc4bca9,.44f,.45f);
+            coat[Dark]=Worn("Furnace casting",Kind.Oxide,Aged.Entry,0x3a4145,.45f,.6f);
+            coat[Steel]=Worn("Furnace steel",Kind.Metal,Aged.Entry,0xb4b8b8,.34f,.4f,.8f);
+            coat[Rubber]=Worn("Furnace rubber",Kind.Rubber,Aged.Entry,0x1b1d1f,.6f,0);
+            coat[Orange]=Worn("Furnace grip",Kind.Paint,Aged.Entry,0xd2662a,.42f,.7f);
+            coat[Stone]=Worn("Furnace ceramic",Kind.Grit,Aged.Entry,0xb7a88f,.8f,0);
+            coat[Copper]=Worn("Furnace copper",Kind.Metal,Aged.Entry,0xc07a4c,.32f,.2f,.9f);
+            coat[Pit]=Worn("Furnace gap",Kind.Rubber,Aged.Entry,0x08090a,.8f,0);
             return coat;
         }
 
         // The whole of it in one piece with the drawer in, for the place where it is
-        // to stand and for its picture in the wheel. There the fire is lit.
+        // to stand and for its picture in the wheel. There the pot is full and hot.
         internal static Mesh Likeness(out Material[] used)
         {
-            var coat=Coat();
-            coat[Clear]=Worn("Furnace fire",Kind.Glaze,Aged.Machine,0xe0762e,.3f,0);
+            const int Fire=Surfaces;
+            var coat=new Material[Surfaces+1];
+            Coat().CopyTo(coat,0);
+            coat[Fire]=Worn("Furnace fire",Kind.Glaze,Aged.Machine,0xe0762e,.3f,0);
             var c=Body();
-            c.Add(Lid(),Hinge);
-            c.Add(Mould(),default);
+            c.Add(Drawer(),default);
+            for(int i=0;i<Turns;i++)
+            {
+                var ring=new Vector2[13];
+                for(int k=0;k<13;k++) { float t=k/12f*2*PI; ring[k]=new(Round+Wire*Sin(t),-Wire*Cos(t)); }
+                c.Turn(Copper,Pot+Vector3.up*(Low+(i+.5f)*Pitch),ring,48,default,.2f);
+            }
+            c.Turn(Fire,Pot+Vector3.up*(Brim*1000-6),new Vector2[]{new(158,0),new(0,6)},48,default,0);
             return c.Finish("Furnace",coat,out used);
         }
 
@@ -109,9 +179,9 @@ namespace Heliopause
         internal static void Ahead()
         {
             Ahead("Furnace",Body);
-            Ahead("Lid",Lid);
-            Ahead("Mould",Mould);
-            Ahead("Furnace lining",Bricks);
+            Ahead("Furnace drawer",Drawer);
+            Ahead("Furnace coil",Winding);
+            Ahead("Furnace lining",Lining);
         }
 
         static MakerCasting Body()
@@ -122,164 +192,163 @@ namespace Heliopause
                 c.Box(Rubber,new(s*360,12,t*270),110,110,24,55,5,MakerCasting.Up);
                 c.Box(Steel,new(s*360,32,t*270),64,64,20,32,4,MakerCasting.Up,.6f);
             }
+            // The foot with the place of the drawer, and the counter over it.
             c.Slab(Dark,new(0,78,-4),new(900,76,716),34,10,.9f);
-            // The mass of it, in four heavy pieces round the fire.
-            c.Slab(Shell,new(0,560,-186),new(864,900,330),46,14,.6f);
             for(int s=-1;s<=1;s+=2)
             {
-                c.Slab(Shell,new(s*365,560,155),new(130,900,356),30,12,.9f);
-                c.Slab(Shell,new(s*236,690,140),new(136,344,330),10,3);
-                c.Slab(Dark,new(s*297,300,140),new(10,268,330),6,2,.4f,.5f);
+                c.Slab(Shell,new(s*363,226,-4),new(156,220,690),24,9,.8f);
+                c.Slab(Steel,new(s*279,180,150),new(12,14,340),4,2,1);
             }
-            c.Slab(Shell,new(0,476,150),new(612,96,350),16,8,.8f);
-            c.Slab(Shell,new(0,936,150),new(612,150,350),18,8,.8f);
-            c.Slab(Dark,new(0,142,150),new(604,52,348),12,6,1);
-            c.Slab(Stone,new(0,300,-16),new(590,262,12),8,3,0,0);
-            c.Slab(Dark,new(0,426,140),new(590,8,330),4,2,0,.6f);
-            // Bands hold it together, with a bolt at every corner.
-            foreach(float y in new[]{452f,892})
+            c.Slab(Pit,new(0,226,-180),new(580,220,300),8,3,0);
+            c.Slab(Dark,new(0,354,-4),new(890,36,706),24,8,.9f);
+            // The tap under the pot.
+            c.Turn(Stone,new(150,314,150),new Vector2[]{new(0,8),new(15,8),new(15,0),new(26,0),new(40,24)},32,default,0);
+
+            // Where the cable goes in, low on the side: a collar and a rubber gland as wide as the cable (HomeField.FurnaceLead).
+            var side=Quaternion.Euler(0,-90,0);
+            var outwards=Quaternion.Euler(0,0,90);
+            c.Box(Dark,new(-446,230,-40),190,170,22,28,6,side,.6f);
+            for(int s=-1;s<=1;s+=2) for(int t=-1;t<=1;t+=2) c.Bolt(Steel,Pit,new(-457,230+t*62,-40+s*72),18,side);
+            c.Turn(Steel,new(-450,230,-40),new Vector2[]{new(62,0),new(62,38),new(57,44),new(54,44),new(50,40),new(50,8)},48,outwards,.7f);
+            c.Turn(Orange,new(-450,230,-40),new Vector2[]{new(64,14),new(66,16),new(66,28),new(64,30),new(61,30)},48,outwards,.8f);
+            c.Turn(Rubber,new(-450,230,-40),new Vector2[]{new(51,38),new(46,58),new(36,64),new(29,64),new(27.5f,60),new(27.5f,8)},48,outwards,0);
+            c.Box(Pit,new(-459,230,-40),60,60,6,30,1,side,0);
+
+            // The cabinet with the power for the coil. Ore lies in the tray before it.
+            c.Slab(Shell,new(-285,762,-4),new(300,784,690),26,10,.7f);
+            for(int i=0;i<7;i++) c.Slab(Pit,new(-285,440+i*30,341.5f),new(210,12,5),5,1,0);
+            c.Slab(Pit,new(-285,900,341.5f),new(220,190,5),14,1,0);
+            const float x=-285, y=800, back=335, ahead=480, mid=(back+ahead)*.5f, deep=ahead-back;
+            c.Slab(Steel,new(x,y,mid),new(236,12,deep),6,3,.9f);
+            for(int s=-1;s<=1;s+=2)
             {
-                c.Slab(Steel,new(0,y,336),new(876,34,10),6,2.5f,.7f);
-                for(int s=-1;s<=1;s+=2)
+                c.Slab(Steel,new(x+s*112,y+44,mid),new(12,92,deep),5,3,.9f);
+                // What carries the tray.
+                c.Slab(Dark,new(x+s*80,y-30,375),new(14,50,74),5,3,.6f);
+            }
+            c.Slab(Shell,new(x,y+44,ahead-8),new(256,108,20),12,5,.8f);
+            c.Slab(Orange,new(x,y+90,ahead+4),new(146,18,20),8,5,1);
+            for(int i=0;i<13;i++) c.Slab(Dark,new(-448,850,(i-6)*44-10),new(34,420,9),6,3,.7f);
+
+            // The bay of the pot: a back with ribs, one cheek, a post and a rail before it.
+            c.Slab(Dark,new(150,762,-318),new(570,784,44),10,4,.5f);
+            for(int i=0;i<9;i++) c.Slab(Dark,new(-50+i*50,762,-292),new(10,700,20),4,2,.5f);
+            c.Slab(Shell,new(405,762,-230),new(62,784,220),18,8,.7f);
+            c.Rod(Steel,new(408,368,212),new(408,1215,212),40,4,.6f);
+            c.Box(Dark,new(408,380,212),74,74,18,37,5,MakerCasting.Up,.7f);
+            c.Rod(Steel,new(-138,440,318),new(420,440,318),24,3,.8f);
+            c.Rod(Steel,new(408,366,318),new(408,440,318),24,3,.8f);
+
+            // The pot on its foot, what holds the coil, and the two bars that feed it.
+            c.Turn(Dark,Pot+Vector3.up*372,new Vector2[]{new(250,0),new(250,36),new(240,48),new(0,48)},64,default,.6f);
+            c.Turn(Stone,Pot+Vector3.up*418,new Vector2[]{new(188,0),new(200,14),new(200,440),new(190,456),new(170,456),new(160,444),new(160,262),new(0,260)},64,default,0);
+            for(int i=0;i<4;i++)
+            {
+                float t=(i*90+45)*Deg2Rad;
+                c.Slab(Dark,Pot+new Vector3(Cos(t)*257,618,Sin(t)*257),new(26,400,26),6,3,.5f);
+            }
+            foreach(float h in new[]{Low,Low+Turns*Pitch})
+            {
+                c.Slab(Copper,new(-108,h,20),new(66,44,24),5,3,.4f);
+                c.Bolt(Steel,Pit,new(-108,h,32),20,Quaternion.identity);
+            }
+
+            // The chute from the cabinet over the rim of the pot.
+            var slope=Quaternion.Euler(0,0,-24);
+            c.Slab(Pit,new(-134,1002,20),new(4,120,150),10,1,0);
+            c.Box(Steel,new(-76,962,20),148,8,130,3,2,slope,1);
+            for(int s=-1;s<=1;s+=2) c.Box(Steel,new Vector3(-76,962,20+s*64)+slope*Vector3.up*18,148,40,7,4,2,slope,.9f);
+
+            // The hood, whose head leans back and carries the screen.
+            Vector3 On(float a,float b,float d) => Face+Lean*new Vector3(a,b,d);
+            c.Box(Shell,On(0,0,-85),884,336,170,26,10,Lean,.7f);
+            c.Box(Dark,On(0,0,2),720,258,8,12,3,Lean,.5f);
+            c.Box(Pit,On(0,0,5),690,234,6,6,1,Lean,0);
+            for(int s=-1;s<=1;s+=2) for(int t=-1;t<=1;t+=2) c.Bolt(Steel,Pit,On(s*408,t*134,0),18,Lean);
+            c.Slab(Shell,new(0,1318,-140),new(884,336,430),30,12,.7f);
+            c.Slab(Dark,new(0,1156,-20),new(850,24,560),16,6,.6f);
+            for(int i=0;i<12;i++) c.Slab(Dark,new(-275+i*50,1490,-150),new(12,26,300),5,3,.7f);
+            return c;
+        }
+
+        static MakerCasting Drawer()
+        {
+            var c=new MakerCasting();
+            c.Slab(Dark,new(0,196,160),new(520,18,300),8,3,.6f);
+            for(int s=-1;s<=1;s+=2)
+            {
+                c.Slab(Dark,new(s*254,226,160),new(16,62,300),5,3,1);
+                c.Slab(Dark,new(0,226,160+s*142),new(520,62,16),5,3,1);
+                c.Slab(Dark,new(s*84,222,160),new(14,52,280),4,3,.9f);
+                c.Slab(Steel,new(s*267,196,160),new(10,16,290),3,2,.8f);
+            }
+            c.Slab(Dark,new(0,222,160),new(500,52,14),4,3,.9f);
+            // The runner under the tap feeds all six at once.
+            c.Slab(Stone,new(0,252,160),new(400,7,26),4,2,0);
+            c.Slab(Shell,new(0,222,316),new(556,104,18),14,5,.8f);
+            c.Slab(Orange,new(0,266,328),new(360,18,20),8,5,1);
+            return c;
+        }
+
+        // ------------------------------------------------------- what gets hot
+
+        const float Round=230, Wire=17, Low=462, Pitch=52;
+        const int Turns=6;
+
+        // One tube from the lower bar round the pot to the upper one.
+        static MakerShape Winding()
+        {
+            var s=new MakerShape();
+            var paint=HullFinish.Rgb(0xc07a4c);
+            paint.a=.9f;
+            const int sides=12, steps=48*Turns;
+            for(int k=0;k<=steps;k++)
+            {
+                float t=PI+k/48f*2*PI;
+                var way=new Vector3(Cos(t),0,Sin(t));
+                var at=(Pot+way*Round+Vector3.up*(Low+k/48f*Pitch))*.001f;
+                for(int i=0;i<sides;i++)
                 {
-                    c.Slab(Steel,new(s*437,y,-10),new(10,34,690),6,2.5f,.6f);
-                    foreach(float x in new[]{400f,322}) c.Bolt(Steel,Pit,new(s*x,y,340),22,Quaternion.identity);
-                    foreach(float z in new[]{290f,0,-290}) c.Bolt(Steel,Pit,new(s*441,y,z),22,Quaternion.Euler(0,s*90,0));
+                    float a=i*2*PI/sides;
+                    var n=way*Cos(a)+Vector3.up*Sin(a);
+                    s.Add(at+n*(Wire*.001f),n,paint,new(0,.62f,0,0));
+                    if(k==0) continue;
+                    int here=k*sides, back=here-sides, j=(i+1)%sides;
+                    s.Face(back+i,back+j,here+i);
+                    s.Face(back+j,here+j,here+i);
                 }
             }
-            // The window: a flange, twelve bolts and the ring that holds the glass.
-            var ahead=Quaternion.Euler(90,0,0);
-            c.Turn(Dark,new(0,Eye,322),new Vector2[]{new(238,0),new(238,16),new(230,24),new(176,24),new(176,0)},64,ahead,.6f,.2f);
-            for(int i=0;i<12;i++)
-            {
-                float t=(i+.5f)/12*2*PI;
-                c.Bolt(Steel,Pit,new(Cos(t)*207,Eye+Sin(t)*207,345),25,Quaternion.identity);
-            }
-            c.Turn(Steel,new(0,Eye,334),new Vector2[]{new(172,0),new(172,30),new(164,38),new(140,38),new(130,30),new(128,8),new(128,-14)},64,ahead,.9f,.62f);
-            c.Turn(Rubber,new(0,Eye,334),new Vector2[]{new(130,22),new(123,24),new(119,20),new(119,4)},64,ahead,0);
-            c.Turn(Clear,new(0,Eye,340),new Vector2[]{new(124,8),new(0,11)},64,ahead,0);
-
-            // The crown narrows to the collar of the mouth.
-            c.Slab(Dark,new(0,1022,-8),new(848,26,684),40,8,.8f);
-            c.Turn(Shell,new(0,1034,0),new Vector2[]{new(322,0),new(322,22),new(312,34),new(236,128),new(226,136)},64,default,.7f);
-            c.Turn(Steel,new(0,1166,0),new Vector2[]{new(234,0),new(238,6),new(238,40),new(232,48),new(206,48)},64,default,.9f,.5f);
-            c.Turn(Stone,new(0,1166,0),new Vector2[]{new(206,46),new(204,60),new(192,68),new(172,66),new(160,54)},64,default,0);
-            for(int i=0;i<8;i++)
-            {
-                float t=(i+.5f)/8*2*PI;
-                var way=Quaternion.Euler(0,90-t*Rad2Deg,0);
-                c.Box(Shell,new(Cos(t)*286,1088,Sin(t)*286),18,92,86,5,3,way,1);
-                c.Bolt(Steel,Pit,new(Cos(t)*322,1044,Sin(t)*322),18,way);
-            }
-            // The post that the lid turns on.
-            c.Box(Dark,new(285,1130,-215),74,74,190,37,8,MakerCasting.Up,.6f);
-            c.Box(Steel,new(285,1238,-215),56,56,28,28,4,MakerCasting.Up,.8f);
-
-            // Ribs carry the heat off one side, the current comes in on the other.
-            for(int i=0;i<11;i++) c.Slab(Dark,new(440,672,-230+i*44),new(34,360,9),6,3,.7f);
-            c.Slab(Dark,new(-438,700,-150),new(40,300,250),12,6,.7f);
-            for(int i=0;i<3;i++)
-            {
-                float z=-230+i*80;
-                c.Slab(Copper,new(-444,560,z),new(16,120,34),4,2,.5f,.25f);
-                c.Bolt(Steel,Pit,new(-452,530,z),18,Quaternion.Euler(0,-90,0));
-                c.Rod(Rubber,new(-444,490,z),new(-444,120,z),26,3);
-            }
-            for(int i=0;i<4;i++) c.Bolt(Steel,Pit,new(-458,i<2?590:810,i%2==0?-250:-50),16,Quaternion.Euler(0,-90,0));
-            // The spout.
-            c.Turn(Stone,new(0,384,160),new Vector2[]{new(0,8),new(15,8),new(15,0),new(26,0),new(46,34),new(46,44)},32,default,0);
-            c.Turn(Steel,new(0,404,160),new Vector2[]{new(52,0),new(58,4),new(58,20)},32,default,.4f,.8f);
-            // Rails of the mould.
-            for(int s=-1;s<=1;s+=2) c.Slab(Steel,new(s*276,176,150),new(24,14,340),4,2,1,.3f);
-            return c;
+            return s;
         }
 
-        // Its zero is the post beside the mouth.
-        static MakerCasting Lid()
-        {
-            var c=new MakerCasting();
-            var mid=new Vector3(-285,0,215);
-            c.Turn(Dark,mid,new Vector2[]{new(0,-2),new(150,-2),new(196,2),new(204,10),new(204,30),new(196,38),new(120,44),new(0,46)},64,default,.8f,.45f);
-            c.Turn(Steel,mid,new Vector2[]{new(208,8),new(212,12),new(212,26),new(208,30)},64,default,.8f,.5f);
-            var way=mid.normalized;
-            c.Box(Steel,mid*.5f+Vector3.up*50,54,24,mid.magnitude+40,8,5,Quaternion.LookRotation(way),.7f,.2f);
-            c.Box(Steel,new(0,30,0),80,80,58,40,6,MakerCasting.Up,.7f);
-            c.Bolt(Steel,Pit,new(0,60,0),34,Quaternion.Euler(-90,0,0));
-            for(int s=-1;s<=1;s+=2) c.Bolt(Steel,Pit,mid+new Vector3(s*70,46,s*-52),22,Quaternion.Euler(-90,0,0));
-            return c;
-        }
-
-        static MakerCasting Mould()
-        {
-            var c=new MakerCasting();
-            c.Slab(Dark,new(0,196,160),new(520,18,300),8,3,.6f,.6f);
-            for(int s=-1;s<=1;s+=2)
-            {
-                c.Slab(Dark,new(s*254,226,160),new(16,62,300),5,3,1,.5f);
-                c.Slab(Dark,new(0,226,160+s*142),new(520,62,16),5,3,1,.5f);
-                c.Slab(Dark,new(s*84,222,160),new(14,52,280),4,3,.9f,.6f);
-                c.Slab(Steel,new(s*266,196,160),new(10,16,290),3,2,.8f);
-            }
-            c.Slab(Dark,new(0,222,160),new(500,52,14),4,3,.9f,.6f);
-            // The runner under the spout feeds all six at once.
-            c.Slab(Stone,new(0,252,160),new(400,7,30),4,2,0);
-            c.Slab(Steel,new(0,222,314),new(560,92,12),12,4,.9f,.25f);
-            c.Slab(Orange,new(0,256,318),new(440,10,12),4,3,1);
-            for(int s=-1;s<=1;s+=2) for(int t=-1;t<=1;t+=2) c.Bolt(Steel,Pit,new(s*252,222+t*28,320),14,Quaternion.identity);
-            return c;
-        }
-
-        // Fire brick round the chamber, and the throat below the mouth. The
-        // third number says how near a spot lies to the fire.
-        static MakerShape Bricks()
+        // The inside of the pot over the melt. The third number says how near a spot lies to the fire.
+        static MakerShape Lining()
         {
             var s=new MakerShape();
             var stone=new Color(.42f,.31f,.22f,0);
-            float eye=Eye*.001f;
-            // Four courses of a round tunnel, each turned against the last.
-            for(int k=0;k<4;k++)
-                for(int i=0;i<14;i++)
-                {
-                    float t=(i+(k&1)*.5f)/14*2*PI, z=.055f+k*.075f, near=1-.22f*k;
-                    var d=new Vector3(Cos(t),Sin(t),0);
-                    var q=Quaternion.LookRotation(Vector3.forward,-d);
-                    s.Bar(new Vector3(0,eye,z)+d*.186f,new(.079f,.044f,.071f),.002f,.004f,stone,p=>new(1,.18f,near*(.8f+.2f*Clamp01((.19f-new Vector2(p.x,p.y-eye).magnitude)/.05f)),0),q);
-                }
-            // The back wall.
-            for(int row=-2;row<=2;row++)
-                for(int i=-2;i<=2;i++)
-                {
-                    float x=(i+(row&1)*.5f)*.092f, y=row*.062f;
-                    if(x*x+y*y>.036f) continue;
-                    s.Bar(new(x,eye+y,-.012f),new(.087f,.030f,.057f),.002f,.004f,stone,p=>new(1,.18f,1,0),Quaternion.Euler(90,0,0));
-                }
-            s.Quad(new(.2f,eye-.2f,-.017f),new(.2f,eye+.2f,-.017f),new(-.2f,eye+.2f,-.017f),new(-.2f,eye-.2f,-.017f),stone,p=>new(1,.1f,.75f,0));
-            // The throat.
-            for(int k=0;k<3;k++)
-                for(int i=0;i<16;i++)
-                {
-                    float t=(i+(k&1)*.5f)/16*2*PI, near=.55f+.2f*(2-k);
-                    var d=new Vector3(Cos(t),0,Sin(t));
-                    s.Bar(new Vector3(0,1.075f+k*.058f,0)+d*.198f,new(.072f,.040f,.054f),.002f,.004f,stone,p=>new(1,.18f,near,0),Quaternion.LookRotation(Vector3.up,-d));
-                }
-            int ring=s.Count;
-            for(int i=0;i<24;i++) { float t=i/24f*2*PI; s.Add(new(Cos(t)*.2f,1.046f,Sin(t)*.2f),Vector3.up,stone,new(1,.2f,1.15f,0)); }
-            for(int i=1;i<23;i++) s.Face(ring,ring+i+1,ring+i);
+            var heights=new[]{.680f,.74f,.80f,.862f};
+            for(int k=0;k<heights.Length;k++) for(int i=0;i<=48;i++)
+            {
+                float t=i/48f*2*PI;
+                var d=new Vector3(Cos(t),0,Sin(t));
+                s.Add(Pot*.001f+d*.1585f+Vector3.up*heights[k],-d,stone,new(1,.18f,1.1f-.18f*k,0));
+                if(k==0 || i==0) continue;
+                int a=k*49+i, b=a-49;
+                s.Face(b-1,b,a-1);
+                s.Face(b,a,a-1);
+            }
             return s;
         }
 
         static MakerShape Pool()
         {
             var s=new MakerShape();
-            float y=(Eye-62)*.001f;
-            int first=s.Count;
-            const int n=20;
-            for(int i=0;i<=n;i++) for(int j=0;j<=n;j++) s.Add(new(-.155f+.31f*i/n,y,-.01f+.33f*j/n),Vector3.up,Color.gray,new(1,.6f,1,0));
-            for(int i=0;i<n;i++) for(int j=0;j<n;j++)
+            int mid=s.Add(Vector3.zero,Vector3.up,Color.gray,new(1,.6f,1,0));
+            for(int i=0;i<=48;i++)
             {
-                int a=first+i*(n+1)+j;
-                s.Face(a,a+1,a+n+1);
-                s.Face(a+1,a+n+2,a+n+1);
+                float t=i/48f*2*PI;
+                s.Add(new Vector3(Cos(t),0,Sin(t))*.158f,Vector3.up,Color.gray,new(1,.6f,1,0));
+                if(i>0) s.Face(mid,mid+1+i,mid+i);
             }
             return s;
         }
@@ -287,7 +356,7 @@ namespace Heliopause
         static MakerShape Stream()
         {
             var s=new MakerShape();
-            const int rings=36, sides=10;
+            const int rings=20, sides=10;
             for(int k=0;k<=rings;k++) for(int i=0;i<sides;i++)
             {
                 float t=2*PI*i/sides, high=1-k/(float)rings;
@@ -301,90 +370,198 @@ namespace Heliopause
             return s;
         }
 
-        static MakerShape Row(Substance matter)
+        // ------------------------------------------------------- what lies in it
+
+        static void Rock(MakerShape s,Matter of,Vector3 at,float size,int seed)
+        {
+            List<Vector3> points=new(), normals=new();
+            List<int> faces=new();
+            Rubble.Lump(points,normals,faces,at,Quaternion.Euler(seed*47,seed*83,seed*31),new Vector3(1,.8f,.9f)*size,0,seed);
+            var (rock,mineral,metal,smooth)=Wares.Look(of);
+            // Every third shows the mineral. Charcoal is made of nuts.
+            bool rich=of!=Matter.Air && seed%3==1;
+            var paint=HullFinish.Rgb(of==Matter.Air?0x6b4a2cu:rich?mineral:rock);
+            paint.a=rich?metal*.6f:0;
+            int first=s.Count;
+            for(int i=0;i<points.Count;i++) s.Add(points[i],normals[i],paint,new(0,rich?smooth*.8f:.2f,0,0));
+            for(int i=0;i<faces.Count;i+=3) s.Face(first+faces[i],first+faces[i+1],first+faces[i+2]);
+        }
+
+        static void Fill(MeshRenderer on,MakerShape s)
+        {
+            on.enabled=s.Count>0;
+            if(s.Count>0) s.Into(on.GetComponent<MeshFilter>().sharedMesh);
+        }
+
+        // One lump for a few, a heap for many, in the colours of what really lies in the tray.
+        void Heap()
+        {
+            int sum=0;
+            foreach(var slot in store.Slots) sum+=Pieces(slot);
+            var s=new MakerShape();
+            int count=Min(sum,Lumps);
+            for(int i=0;i<count;i++)
+            {
+                int place=(int)((i+.5f)/count*sum);
+                var of=Matter.Air;
+                foreach(var slot in store.Slots)
+                {
+                    int n=Pieces(slot);
+                    if(place<n) { of=Stuff.Ore(slot.Item); break; }
+                    place-=n;
+                }
+                bool top=i>=6;
+                var at=top?new Vector3((i-7)*.055f,.066f,.004f):new Vector3((i%3-1)*.066f,.024f,i<3?-.034f:.030f);
+                Rock(s,of,at,.031f+.006f*Repeat(i*.618f,1),i+1);
+            }
+            Fill(heap,s);
+
+            static int Pieces(in ItemStack slot) => slot.Empty?0:Stuff.IsOre(slot.Item)?slot.Count:slot.Item==Inventory.Tool.Keepnut?(slot.Count+99)/100:0;
+        }
+
+        // What the store holds in bars, up to what the drawer has room for.
+        int Count(List<Substance> into=null)
+        {
+            int sum=0;
+            foreach(var slot in store.Slots)
+            {
+                if(slot.Empty || !Stuff.IsMaterial(slot.Item)) continue;
+                sum+=slot.Count;
+                for(int i=0;into!=null && i<slot.Count && into.Count<Bars;i++) into.Add(Stuff.Made(slot.Item));
+            }
+            return sum;
+        }
+
+        void Lay()
+        {
+            bright=Min(bright,row.Count);
+            Fill(laid,Row(0,row.Count-bright));
+            Fill(poured,Row(row.Count-bright,row.Count));
+        }
+        MakerShape Row(int from,int to)
         {
             var s=new MakerShape();
-            var (paint,gloss)=MakerGoods.Look(matter);
-            for(int x=-1;x<=1;x++) for(int z=-1;z<=1;z+=2)
-                s.Bar(new(x*.168f,0,z*.068f),new(.132f,.046f,.100f),-.007f,.003f,paint,p=>new(p.y/.048f,gloss,0,0));
+            for(int i=from;i<to;i++)
+            {
+                var (paint,gloss)=MakerGoods.Look(row[i]);
+                s.Bar(new((i%3-1)*.168f,0,i<3?.068f:-.068f),new(.132f,.046f,.100f),-.007f,.003f,paint,p=>new(p.y/.048f,gloss,0,0));
+            }
             return s;
         }
 
         // -------------------------------------------------------------- motion
 
-        // Seconds of melting that go into one mould.
-        const float Batch=22;
-        static readonly Color Ember=new(1,.30f,.07f), Flame=new(1,.50f,.17f);
+        // Seconds of melting that fill the pot, and seconds in which it runs out.
+        const float Batch=22, Pouring=3;
+        static readonly Color Flame=new(1,.46f,.15f);
 
         protected override void Move(in MakerState state,bool busy,float dt,bool close)
         {
             float step=Min(dt,.1f);
-            // It takes a while to come to heat, and a minute to go dark.
-            fire=MoveTowards(fire,state.Running ? .45f+.55f*Sqrt(state.Heat) : 0,dt/(state.Running ? 9 : 60));
-            force=MoveTowards(force,state.Running ? state.Heat : 0,dt/4);
+            // The coil follows the current. The melt takes a while to come to heat and a minute to go dark.
+            force=MoveTowards(force,busy ? state.Heat : 0,dt/1.5f);
+            fire=MoveTowards(fire,busy ? .45f+.55f*Sqrt(state.Heat) : 0,dt/(busy ? 9 : 60));
 
             // A charge is through when its share starts again from nothing. In a hot fire that takes
-            // seconds, so as many of them go into one mould as fill it in a good while. It
-            // comes out when it is full, when another metal follows and when the fire has no more.
-            bool full=state.Recipe!=0 && state.Done>=1, through=last>.9f && (state.Recipe==0 || state.Done<last-.5f);
+            // seconds, so as many of them go into one pot as fill it in a good while.
+            bool full=state.Finished, through=last>.9f && (state.Recipe==0 || state.Done<last-.5f);
             int fit=1;
             if(state.Recipe!=0) fit=Clamp(CeilToInt(Batch*Furnace.KW*state.Heat/(3600*Furnace.Row(state).KWh)),1,12);
-            if(through && (++poured>=fit || recipe!=state.Recipe)) { stay=fit>1 ? 4.5f : 8; poured=0; Finish(); }
-            if(state.Running && state.Recipe!=0 && poured==0 && (recipe==0 || through)) gulp=0;
-            float done=Min(1,(poured+state.Done)/fit);
-            if(state.Recipe!=0 && stay<=0) Fill(MakerGoods.Of(state.Kind,state.Recipe).Material ?? Substance.Steel);
+            if(through && (++batches>=fit || recipe!=state.Recipe)) { tap=Pouring; filled=false; batches=0; }
+            else if(state.Recipe==0) batches=0;
+            if(state.Recipe!=0 && (recipe==0 || through)) drop=0;
             (last,recipe)=(state.Recipe==0 ? 0 : state.Done,state.Recipe);
 
-            stay=MoveTowards(stay,0,dt);
-            slide=MoveTowards(slide,stay>1.5f || full ? 1 : 0,dt/1.5f);
+            // The drawer goes in to be filled and stands out while there is something in it to take.
+            Stock();
+            slide=MoveTowards(slide,tap>0 || row.Count==0 ? 0 : 1,dt/1.1f);
             drawer.localPosition=Vector3.forward*(Out*SmoothStep(0,1,slide));
-            if(stay>0 || full) level=1;
-            else if(slide<=0) level=Abs(level-done)>.3f ? done : MoveTowards(level,done,dt*Max(.03f,1.5f/Batch));
-            made=level;
-
-            gulp=MoveTowards(gulp,1,dt/3.4f);
-            lid.localRotation=Quaternion.Euler(0,-74*SmoothStep(0,1,Min(gulp,1-gulp)*4),0);
+            bool runs=tap>0 && slide<=0;
+            if(runs) tap=Max(0,tap-step);
+            // The bars have set. The drawer opens with them.
+            if(runs && tap==0) Finish();
+            float run=runs ? Clamp01((Pouring-tap)/.16f)*Clamp01(tap/.35f) : 0;
+            if(runs) level=Min(level,tap/Pouring);
+            else if(tap<=0) level=MoveTowards(level,full ? 1 : state.Recipe==0 ? 0 : Min(1,(batches+state.Done)/fit),dt/4);
+            // Once it has been used a heel of metal stays in the pot.
+            if(state.Recipe!=0) pool.enabled=true;
+            bath.localPosition=new(bath.localPosition.x,Lerp(Heel,Brim,level),bath.localPosition.z);
 
             // Slow swells with a little flicker on them. Never a strobe.
-            float swell=.86f+.14f*Sin(Time.time*.9f)*Sin(Time.time*.37f+1)+.10f*(PerlinNoise(Time.time*2.6f,7)-.5f);
+            float swell=.90f+.10f*Sin(Time.time*.9f)*Sin(Time.time*.37f+1)+.06f*(PerlinNoise(Time.time*2.6f,7)-.5f);
             float glow=fire*swell;
-            Burn(window,(1.5f+2.9f*force)*glow*glow,Color.Lerp(Ember,Flame,.4f*fire+.6f*force));
-            Burn(around,(.07f+.13f*force)*glow*glow,Flame);
+            coil.SetFloat(Warm,.62f*force);
+            lining.SetFloat(Warm,fire*(.66f+.18f*force));
+            melt.SetFloat(Warm,fire*(1+.28f*force));
+            Burn(bay,(.9f+1.3f*force)*glow*glow,Flame);
+            Burn(front,(.9f+1.7f*force)*glow*glow,Flame);
             if(air.enabled!=fire>.06f) air.enabled=fire>.06f;
             haze.SetFloat(Heat,Clamp01(fire*1.2f-.06f));
-            // White hot only with all its power.
-            lining.SetFloat(Warm,fire*(.93f+.07f*swell)*(1+.24f*force));
-            melt.SetFloat(Warm,fire*(1+.28f*force));
 
-            // Now and then a stroke runs into the mould, and with all its power hardly a pause between them.
-            bool can=busy && fire>.55f && stay<=0 && slide<=0;
-            clock=can || clock is >0 and <3.1f ? clock+step : 0;
-            if(clock>Lerp(14,3.4f,force)) clock=can ? .001f : 0;
-            float run=clock>0 && clock<3 ? Clamp01(clock/.16f)*Clamp01((3-clock)/.35f) : 0;
+            // Ore slides down the chute and sinks while it melts.
+            bool sinks=state.Recipe!=0 && state.Done<.85f && tap<=0;
+            if(tap<=0) drop=MoveTowards(drop,1,dt/.8f);
+            if(lumps.enabled!=sinks && lumps.GetComponent<MeshFilter>().sharedMesh.vertexCount>0) lumps.enabled=sinks;
+            if(sinks)
+            {
+                var of=Furnace.Row(state).Main;
+                if(of!=fed)
+                {
+                    fed=of;
+                    var s=new MakerShape();
+                    for(int i=0;i<4;i++) Rock(s,of,new Vector3(Cos(i*1.7f)*.052f,.008f*i,Sin(i*1.7f)*.052f),.036f,i+3);
+                    Fill(lumps,s);
+                }
+                float melted=SmoothStep(0,1,state.Done/.85f);
+                Vector3 chute=new(-.09f,1.0f,.02f), lip=new(.0f,.945f,.02f), rest=bath.localPosition+Vector3.up*(.012f-.055f*melted);
+                charge.localPosition=drop<.5f ? Vector3.Lerp(chute,lip,drop*2) : Vector3.Lerp(lip,rest,(drop*2-1)*(drop*2-1));
+                charge.localScale=Vector3.one*(Lerp(.62f,1,drop)*(1-.35f*melted));
+                chunk.SetFloat(Warm,fire*.9f*Clamp01(state.Done*1.8f));
+            }
+
             if(pour.gameObject.activeSelf!=run>0) pour.gameObject.SetActive(run>0);
             sound.Stream(run>0,dt,fire,slide);
-            stream.SetFloat(Cut,1-Clamp01(clock/.17f)-.001f);
-            stream.SetFloat(Heat,Clamp01((3-clock)/.35f));
-            pour.localScale=new(1+.8f*force,1,1+.8f*force);
-            Burn(below,(.8f*run*swell+.5f*warm*warm)*(1-slide),Flame);
-            plate.SetFloat(Heat,work);
-            plate.SetFloat(Warm,MoveTowards(plate.GetFloat(Warm),state.Running && state.Starved ? 1 : 0,dt));
-            plate.SetFloat(Cut,state.Done);
-
+            stream.SetFloat(Cut,1-Clamp01((Pouring-tap)/.17f)-.001f);
+            stream.SetFloat(Heat,Clamp01(tap/.35f));
             // What has just come in is bright. In the open it goes dark in some seconds.
-            bool any=made>.004f && matter!=(Substance)255;
-            if(ingots.enabled!=any) ingots.enabled=any;
-            warm=MoveTowards(warm,run>0 ? .66f : slide>.5f ? 0 : any && state.Running ? .45f : 0,dt*(run>0 ? .5f : slide>.5f ? .05f : .06f));
-            bars.SetFloat(Cut,Min(made,.9995f));
-            bars.SetFloat(Warm,warm);
-            bars.SetFloat(Heat,0);
+            fresh=runs ? .75f : MoveTowards(fresh,0,dt*.05f);
+            hot.SetFloat(Cut,tap>0 ? Clamp01(1-tap/Pouring)*.9995f : 1);
+            hot.SetFloat(Warm,fresh);
+            Burn(below,.8f*run*swell+.45f*fresh*fresh,Flame);
         }
 
-        void Fill(Substance now)
+        // Bars belong to the store as soon as they are made. Those still in the pot do not
+        // lie in the drawer yet, and what somebody takes is gone at once.
+        void Stock()
         {
-            if(now==matter) return;
-            matter=now;
-            ingots.GetComponent<MeshFilter>().sharedMesh=Shape("Bars of "+now,() => Row(now));
+            if(store==null) return;
+            bool pending=batches>0;
+            bool changed=shownStore!=store || shownRevision!=store.Revision;
+            if(changed)
+            {
+                (shownStore,shownRevision)=(store,store.Revision);
+                Heap();
+            }
+            int now=Count();
+            if(tap>0)
+            {
+                if(filled || slide>0) return;
+                filled=true;
+                // As much as has been made since, the newest at the end.
+                int more=Clamp(now-total,1,Bars);
+                total=now;
+                row.Clear();
+                Count(row);
+                bright=Min(more,row.Count);
+                Lay();
+            }
+            else if(pending ? now<row.Count : changed || now!=total)
+            {
+                if(!pending) total=now;
+                row.Clear();
+                Count(row);
+                Lay();
+            }
         }
     }
 }

@@ -177,7 +177,7 @@ namespace Heliopause
     // that moment, once, and only while nothing else is being said.
     public sealed partial class Expedition
     {
-        enum Clue { Crate, Graphite, Printer, Stock, Full, Buried, Pit, Dig, Build, Almanac }
+        enum Clue { Crate, Graphite, Printer, Stock, Full, Buried, Pit, Dig, Build, Almanac, Radar }
         internal int clues;
         float pondered, sunk;
 
@@ -191,6 +191,12 @@ namespace Heliopause
                 Suggest(line,()=>scan.Aiming && scan.Name==name,()=>clues|=Bit(Clue.Almanac),1);
             return advice?.Text==line;
         }
+
+        internal void RadarUsed() => clues|=Bit(Clue.Radar);
+
+        bool RadarApproach() => Seat==Station.Helm && !Exterior && !InOrbit && OceanWorld.World==0 &&
+            Hovering && Local.Velocity.y<-.5f && Local.Clearance<1000 && Power.Live && systems.IsOn("Instruments") &&
+            Avionics.Daylight(0,Latitude,SurfaceAngle,BinarySystem.Time).elevation<0 && Goods.Raw(Matter.Graphite)>0;
 
         bool InPit()
         {
@@ -209,6 +215,12 @@ namespace Heliopause
             bool Told(Clue what) => (clues & Bit(what))!=0;
             void Offer(int bits,string line,Func<bool> live) => Suggest(line,live,()=>clues|=bits,1);
 
+            if(!Told(Clue.Radar) && RadarApproach())
+            {
+                Offer(Bit(Clue.Radar),"Terrain radar beside the landing lights in NAV shows the slope ahead.",
+                    ()=>RadarApproach() && !avionics.RadarVisible);
+                return;
+            }
             if(sunk>5 && !Told(Clue.Pit))
             {
                 Offer(Bit(Clue.Pit),"To dig a ramp, walk against the wall and look up while digging.",InPit);

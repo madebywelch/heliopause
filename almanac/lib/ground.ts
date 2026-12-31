@@ -55,6 +55,7 @@ export const hose = readGame("hose", () => {
     wide: 2 * one(tool, /Most=([.\d]+)f/),
     swell: one(text("GroundJudge"), /Bulk=([.\d]+)f/),
     heap: (one(text("GroundField"), /Heap=([.\d]+)f/) * 180) / Math.PI,
+    digging: [open, slow],
     rockSlower: soil / rock,
     walk: [open * pace, slow * pace],
     fell: one(hand, /cutTime<([.\d]+)f/),

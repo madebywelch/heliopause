@@ -37,6 +37,9 @@ namespace Heliopause
         [LookView("dark-hill")] static IEnumerator DarkHill(Vector3 spot,Vector3 light) => DarkReturn("hill");
         [LookView("dark-return")] static IEnumerator DarkLanding(Vector3 spot,Vector3 light) => DarkReturn("film");
 
+        [LookView("radar-return")] static IEnumerator RadarLanding(Vector3 spot,Vector3 light) => DarkReturn("radar");
+        [LookView("radar-cost")] static IEnumerator RadarCost(Vector3 spot,Vector3 light) => DarkReturn("cost");
+
         static IEnumerator DarkReturn(string part)
         {
             Helmet(false);
@@ -82,6 +85,78 @@ namespace Heliopause
                 Fly(a.East-ahead.x*flat,a.North-ahead.y*flat,a.Level+1.5+slant*Mathf.Sin(slope*Mathf.Deg2Rad),slope+4,Vector3.zero);
             }
             IEnumerator Stay(int frames,Action pose) { for(int i=0;i<frames;i++) { pose(); yield return Frames(1); } }
+
+            if(part=="cost")
+            {
+                hud.enabled=true;
+                void Pose() => From(240,15);
+                var times=new[]{new List<double>(),new List<double>()};
+                var gpu=new[]{new List<double>(),new List<double>()};
+                var timing=new FrameTiming[1];
+                for(int pass=0;pass<4;pass++)
+                {
+                    int on=pass%2;
+                    if(pass>0) game.avionics.ToggleRadar();
+                    yield return Stay(100,Pose);
+                    if(game.avionics.RadarVisible!=(on==1)) throw new InvalidOperationException("Radar switch failed");
+                    for(int f=0;f<120;f++)
+                    {
+                        double before=Time.realtimeSinceStartupAsDouble;
+                        FrameTimingManager.CaptureFrameTimings();
+                        yield return Stay(1,Pose);
+                        times[on].Add(1000*(Time.realtimeSinceStartupAsDouble-before));
+                        if(FrameTimingManager.GetLatestTimings(1,timing)>0 && timing[0].gpuFrameTime>0)
+                            gpu[on].Add(timing[0].gpuFrameTime);
+                    }
+                }
+                for(int on=0;on<2;on++)
+                {
+                    var wall=times[on];
+                    var chip=gpu[on];
+                    wall.Sort();
+                    chip.Sort();
+                    Log($"radar {game.Hull.Name} {game.eyes.pixelWidth}x{game.eyes.pixelHeight} on={on} frames={wall.Count} median={wall[wall.Count/2]:F2} ms p95={wall[wall.Count*95/100]:F2} ms GPU={(chip.Count>0?chip[chip.Count/2]:-1):F2} ms");
+                }
+                yield break;
+            }
+
+            if(part=="radar")
+            {
+                hud.enabled=true;
+                HomeViews.Feed(site,9);
+                Head(true);
+                bool movie=game.Hull.Name=="Swift";
+                using var film=movie?File.Create(Path.Combine(Folder,"radar-film.txt")):null;
+                bool sent=false,free=false;
+                var past=Vector3.zero;
+                void Approach(float t)
+                {
+                    float s=Mathf.SmoothStep(0,1,t/16), sink=Mathf.Clamp01((t-16)/6);
+                    float flat=1250*(1-s), height=245*(1-s)+.5f+24*(1-sink)*(1-sink);
+                    var at=new Vector3(-ahead.x*flat,height,-ahead.y*flat);
+                    if(t<22)
+                        Fly(land.East+at.x,land.North+at.z,land.Deck+height,12*(1-s)+6*(1-sink),
+                            t==0?Vector3.zero:(at-past)*30);
+                    else if(!free) { free=true; Set(game,"EngineOn",false); }
+                    past=at;
+                    if(t>=2 && !sent)
+                    {
+                        game.avionics.ToggleRadar();
+                        sent=true;
+                        Log($"radar on={game.avionics.RadarVisible} at {flat:F0} m");
+                    }
+                }
+                yield return Stay(120,()=>Approach(0));
+                if(movie) yield return Minute("radar",24,t=> { film.Write(Jpeg()); Approach(t); });
+                else for(int f=0;f<720;f++)
+                {
+                    Approach(f/30f);
+                    yield return Frames(1);
+                    if(f==350) Save("radar-approach");
+                }
+                Log($"radar landed {game.Hull.Name} active={game.Local.Active} seated={game.Local.Seated} hull {game.damage.Integrity:F0}");
+                yield break;
+            }
 
             if(part=="lamps")
             {

@@ -196,13 +196,20 @@ namespace Heliopause
         internal Mesh Cast(string name,bool sealedUp=true)
         {
             var mesh=new Mesh{name=name,indexFormat=UnityEngine.Rendering.IndexFormat.UInt32};
+            Into(mesh);
+            if(sealedUp) mesh.UploadMeshData(false);
+            return mesh;
+        }
+
+        // In place of what the mesh held before.
+        internal void Into(Mesh mesh)
+        {
+            mesh.Clear();
             mesh.SetVertices(points);
             mesh.SetNormals(normals);
             mesh.SetColors(paints);
             mesh.SetUVs(0,made);
             mesh.SetTriangles(faces,0);
-            if(sealedUp) mesh.UploadMeshData(false);
-            return mesh;
         }
     }
 }

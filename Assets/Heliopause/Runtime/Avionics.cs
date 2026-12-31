@@ -23,8 +23,42 @@ namespace Heliopause
         bool habitatAir;
         public bool LifeSupport => Swift ? game.pointer.AirFocused : habitatAir;
         const int LimiterFocus=28, BackFocus=29, WorldFocus=30, SealFocus=31, AirFocus=32, ServiceFocus=33,
-            DropFocus=34, RampFocus=35, TerrainFocus=36, LifeFocus=37;
-        Rect TerrainTab => new(game.Route.DestinationSet?-72:18,-146,217,34);
+            DropFocus=34, RampFocus=35, TerrainFocus=36, RadarFocus=37, LampsFocus=38, LifeFocus=39;
+        Rect TerrainTab => ShowRadarControls?new(-13,-146,game.Route.DestinationSet?169:248,34):
+            new(game.Route.DestinationSet?-72:18,-146,217,34);
+        static readonly Rect LampsTab=new(-235,-146,110,34), RadarTab=new(-120,-146,102,34);
+        bool ShowRadarControls => !game.InOrbit && game.Seat==Expedition.Station.Helm && game.Crew?.Visiting!=true;
+        bool radar;
+        float startedRadar;
+        internal bool RadarVisible => radar && ScreensOn && ShowRadarControls && !game.Exterior &&
+            !game.ChangingSeat && !game.Map.Open && !game.AtTitle && !game.Lost && !game.CraneSeen;
+        internal void ToggleRadar()
+        {
+            if(!ScreensOn || !ShowRadarControls || game.Exterior) return;
+            radar=!radar;
+            game.RadarUsed();
+            startedRadar=Time.time;
+            game.SwitchSound(radar);
+            next=0;
+        }
+
+        internal void RadarReadings(Material ink)
+        {
+            double r=OceanWorld.Radius;
+            float slope=Vector3.Angle(game.Local.GroundNormal,Vector3.up);
+            ink.SetFloat("_Caution",TerrainChart.LandingCaution(slope,chart.DryPads(game))?1:0);
+            ink.SetColor("_Dry",White);
+            ink.SetColor("_Steep",Gold);
+            ink.SetColor("_Water",TerrainChart.Shore);
+            ink.SetColor("_Wave",Cyan);
+            ink.SetMatrix("_Deck",Matrix4x4.Rotate(game.Rotation));
+            // Keep the origin small enough to retain centimetres. Every pitch divides 4096.
+            ink.SetVector("_Origin",new Vector4((float)(game.Latitude*r%4096),game.Local.Position.y,
+                (float)(game.SurfaceAngle*r%4096),Mathf.Min(4000,(Time.time-startedRadar)*850)));
+            ink.SetVector("_Limits",new Vector4(Mathf.Cos(TerrainChart.MaxSlope*Mathf.Deg2Rad),
+                OceanWorld.HasSea(OceanWorld.World)?OceanWorld.Waterline(game.Latitude*r,game.SurfaceAngle*r)-OpenOcean.Draft:-1e6f,
+                game.Local.Clearance,game.WaterSite?1:0));
+        }
         bool ShowTerrainSwitch => TerrainControl && (game.pointer.Free || game.pointer.MapFocused);
         bool TerrainControl => CanSurvey && !WorldSurvey && !WeatherChart && !LifeMap;
 
@@ -39,6 +73,11 @@ namespace Heliopause
 
         void TerrainSwitch(Panel p)
         {
+            if(ShowRadarControls)
+            {
+                Tab(p,LampsTab,LampsFocus,"LANDING",game.systems.IsOn("Landing"));
+                Tab(p,RadarTab,RadarFocus,"RADAR",radar);
+            }
             bool on=game.Warning.Enabled;
             Tab(p,TerrainTab,TerrainFocus,on?"TERRAIN ALERTS ON":"TERRAIN ALERTS OFF",on);
         }
@@ -240,6 +279,8 @@ namespace Heliopause
                 {
                     if(WorldTab.Contains(nav)) focus=WorldFocus;
                     else if(LifeTab.Contains(nav)) focus=LifeFocus;
+                    else if(ShowTerrainSwitch && ShowRadarControls && RadarTab.Contains(nav)) focus=RadarFocus;
+                    else if(ShowTerrainSwitch && ShowRadarControls && LampsTab.Contains(nav)) focus=LampsFocus;
                     else if(ShowTerrainSwitch && TerrainTab.Contains(nav)) focus=TerrainFocus;
                     else if(LifeMap) focus=ContactAt(nav);
                     else if(WeatherChart && !WorldSurvey && WeatherHit(nav,click,out string hint)) return hint;
@@ -308,6 +349,21 @@ namespace Heliopause
                 return "Back to helm";
             }
             if(focus>=LifeFocus || focus==WorldFocus && LifeMap) return LifeAction(click);
+            if(focus==RadarFocus)
+            {
+                if(click) ToggleRadar();
+                return radar?"Turn off terrain radar":"Turn on terrain radar";
+            }
+            if(focus==LampsFocus)
+            {
+                if(click)
+                {
+                    game.systems.Toggle("Landing");
+                    game.SwitchSound(game.systems.IsOn("Landing"));
+                    next=0;
+                }
+                return "Landing lights";
+            }
             if(focus==TerrainFocus)
             {
                 if(click) ToggleTerrain();
@@ -794,7 +850,7 @@ namespace Heliopause
             if(!game.InOrbit && game.Local.Clearance<200 && height>=0 && !game.WaterSite)
             {
                 float slope=Vector3.Angle(game.Local.GroundNormal,Vector3.up);
-                p.Text(62,-61,$"SLOPE  {slope:0.0}°",19,slope>20?Gold:White);
+                p.Text(62,-61,$"SLOPE  {slope:0.0}°",19,slope>TerrainChart.MaxSlope?Gold:White);
             }
             else p.Text(62,-61,$"CLOUD BASE {wx.LowestCloud:0} M",17,White,false,171);
             var wind=wx.SurfaceWind;
@@ -1026,7 +1082,7 @@ namespace Heliopause
                 {
                     float slope=Vector3.Angle(game.Local.GroundNormal,Vector3.up);
                     int dry=chart.DryPads(game);
-                    Readout(p,55,"SLOPE   /   DRY PADS",$"{slope:0.0}°   /   {dry} OF 4",dry<3 || slope>20?Gold:White);
+                    Readout(p,55,"SLOPE   /   DRY PADS",$"{slope:0.0}°   /   {dry} OF 4",TerrainChart.LandingTint(slope,dry));
                 }
             }
             else
@@ -1063,7 +1119,7 @@ namespace Heliopause
             var light=SurfaceLight();
             p.Bar(-235,-111,470,1.5f,Grid);
             if(leaving) { DestinationLine(p,Gold); return; }
-            p.Text(-232,-135,$"{course}    RANGE {Distance(chart.Range)}",17,White,false,229);
+            if(!ShowTerrainSwitch || !ShowRadarControls) p.Text(-232,-135,$"{course}    RANGE {Distance(chart.Range)}",17,White,false,229);
             if(ShowTerrainSwitch) TerrainSwitch(p);
             else p.Text(12,-135,light.label,17,light.tint,false,221);
         }

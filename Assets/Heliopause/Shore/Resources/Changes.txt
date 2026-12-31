@@ -1,3 +1,8 @@
+0408
+- Switch on terrain radar in NAV to see the ground at night
+- The furnace is electric: ore melts in an open pot in a glowing coil
+- The flight guide explains aimed digging and Level passages
+
 0407
 - The main menu is a simple list again, with larger names
 - The cabin suit card now shows 0 to 38 °C

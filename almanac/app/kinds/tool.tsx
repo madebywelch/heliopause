@@ -7,7 +7,7 @@ function HoseWork() {
   const panels = [
     {
       name: "Take",
-      key: "Hold left button",
+      key: "Tap or hold left",
       note: `Reaches ${hose.reach} m`,
       draw: <path d="M0 50H34Q56 92 80 50H120V100H0Z" fill={ground} />,
     },
@@ -19,7 +19,7 @@ function HoseWork() {
     },
     {
       name: "Level",
-      key: "R, then hold left",
+      key: "R, stand still, hold left",
       note: "Cuts orange, fills blue",
       draw: (
         <>
@@ -31,7 +31,7 @@ function HoseWork() {
     },
     {
       name: "Tunnel",
-      key: "Hold left and walk",
+      key: "R, walk forward, hold left",
       note: "2 m wide, 2.5 m high",
       draw: (
         <>

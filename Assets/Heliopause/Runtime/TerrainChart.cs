@@ -87,6 +87,11 @@ namespace Heliopause
             return 0;
         }
 
+        internal const float MaxSlope=20;
+        internal static bool LandingCaution(float slope,int dry) => dry<3 || slope>MaxSlope;
+        internal static Color LandingTint(float slope,int dry) =>
+            LandingCaution(slope,dry)?CabinLight.Cabin:CabinLight.Porcelain;
+        internal static readonly Color Shore=new(.19f,.48f,.54f);
         static Color Relief(float height,float datum)
         {
             if(height<0)
@@ -124,7 +129,7 @@ namespace Heliopause
             while(span>interval*7) interval*=2;
             while(interval>.5f && span<interval*2.5f) interval*=.5f;
             var land=new Color(.038f,.105f,.084f);
-            var shore=new Color(.19f,.48f,.54f);
+            var shore=Shore;
             Vector2 Point(int i) => center+new Vector2(i%Stride-Half,i/Stride-Half)*(radius/Half);
             void Cut(int i,int j,int k,float level)
             {

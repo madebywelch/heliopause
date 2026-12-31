@@ -112,6 +112,7 @@ namespace Heliopause
             game.gameObject.AddComponent<Painter>();
             game.Equip(false); // The steel and glass of a free flight. No view comes through its start.
             if(only=="home-greenhouse") { yield return Glasshouse(); yield break; }
+            if(only.StartsWith("home-electric")) { yield return ElectricFurnace(); yield break; }
             if(only=="home-oil") { yield return OilTank(); yield break; }
             if(only=="home-roof-switch") { yield return RoofSwitch(); yield break; }
             if(only.StartsWith("home-habitat")) { yield return Habitats(); yield break; }

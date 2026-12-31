@@ -516,16 +516,16 @@ Hold **O** to locate each leak. On foot, aim at the hole and hold left click to 
 
 Take the **soil hose** with **7** and stand outside. Every pilot has one. The light on the ground shows what will go or come before you press.
 
-- **Take.** Hold the left mouse button. The ground loosens and streams into the nozzle while the surface sinks. Earth goes quickly, rock takes about three times as long and throws sparks. The best lumps of any ore go into your pack, the rest into the canister.
+- **Dig.** Aim at the ground and tap the left mouse button to take a round bite. Hold it to dig deeper along your line of sight. The cut follows your aim even as you walk. Rock cuts more slowly than soil and throws sparks. The best lumps of any ore go into your pack, the rest into the canister.
 - **Fell a tree.** Stand within 3 m and aim at the trunk. Hold the left mouse button or **R2** for a second and a half. Look away to cancel. The tree falls away from you, so leave room for the log. Wickwood on Lumen takes a ship to bring down.
 - **Give.** Hold the right mouse button. Earth grows out of the ground where you aim, with a slope at its edge that you can walk up. It sticks to walls as well. If you stand on it, it lifts you.
 - **Width.** The mouse wheel sets it from 0.4 to 3 m.
-- **Level.** Press **R**. Now the left button draws high spots down and fills low ones to the height where you started. On a slope it keeps that slope. Orange ground will go and blue ground will rise. **R** again goes back to digging.
-- **Mines.** Aim at a wall or down at the ground, hold the left button and walk forward. The tool opens a passage 2 m wide and 2.5 m high with an even floor. Look down and it leads down, look up and it climbs, never steeper than you can walk. You walk only as fast as it cuts.
+- **Level.** Press **R** to switch between Dig and Level. In Level, stand still and hold the left button to match the height and slope where you aim. You can now walk and keep that slope. The hose cuts down orange high spots and fills blue hollows.
+- **Mines.** In Level, aim at a nearby wall or down into the ground. Start walking forward **before** you press and hold the left button. The hose opens a passage 2 m wide and 2.5 m high. Look down to descend or up to climb. The floor stays gentle enough to walk on. A building survey keeps the hose on the survey plane.
 - The canister and the ring of lamps at the nozzle show how much earth you carry. It holds 40 m³. When it is full the tool still digs, and what does not fit is lost.
 - A lamp on the tool comes on in the dark.
 
-- The tool binds the walls that it leaves, so they stand. A roof does not fall on you.
+- Soil and rock hold a roof. In deep, loose sand the roof can collapse, leaving an open trench.
 - The tool works down to 100 m. It refuses the date line, and earth never lands on a ship or its open ramp.
 - A parked ship settles or falls when you take the ground from under it.
 - Pits and heaps stay in your save. In a crew the host decides every cut, so all of you stand on the same ground.
@@ -651,7 +651,7 @@ Cutting the engines leaves gravity and air resistance acting on the ship. A nose
 
 A hard ground strike cuts thrust. The engines stay on and **Space** or **H** brings the lift back. Loose soil slows a skid more quickly than exposed rock, and a glancing impact can still carry the ship a long way. A hard crash drives the ship into soil, sand or snow and leaves it there. A ship that hits a cliff falls out of it.
 
-To leave a buried ship, look at the hatch and press **E**. If earth lies against it, the door opens onto a wall of earth. Take the [digging tool](#dig-the-ground), hold the left button and walk forward until you are out, or until the ground over the door is low enough to squeeze through with **E**. The way you dug stays open. Press **E** beside the wreck to climb in again. If **DRIVE LOCKED** reports a failed frame, aim at the hatch and press **F** when **Brace frame** appears by your hands. Then start the engines and hold **Space** until the hull has pulled free and levels out. Watch for **BREAKING FREE** at the helm. She strains, heaves and sinks back, up to three times when she lies deep, until the ground lets go. Rock her with **Q** and **E** or the stick to shorten that. She swings as she comes loose, so be ready to steady her. A ship that lies shallow can also stand up by herself: press **L** and the legs push. **Shift** pulls harder. If you let go she stays where she is, and you can go on from there. Earth on her deck rides up with her and pours off, and the banks run down into the hole.
+To leave a buried ship, look at the hatch and press **E**. If earth lies against it, the door opens onto a wall of earth. Set the [soil hose](#dig-the-ground) to **Level** with **R** and aim at the earth in the hatch. Start walking forward, then press and hold the left button until you are out or have room to squeeze through with **E**. Press **E** beside the wreck to climb in again. If **DRIVE LOCKED** reports a failed frame, aim at the hatch and press **F** when **Brace frame** appears by your hands. Then start the engines and hold **Space** until the hull has pulled free and levels out. Watch for **BREAKING FREE** at the helm. She strains, heaves and sinks back, up to three times when she lies deep, until the ground lets go. Rock her with **Q** and **E** or the stick to shorten that. She swings as she comes loose, so be ready to steady her. A ship that lies shallow can also stand up by herself: press **L** and the legs push. **Shift** pulls harder. If you let go she stays where she is, and you can go on from there. Earth on her deck rides up with her and pours off, and the banks run down into the hole.
 
 You can climb all over the ship, however it lies. Boots hold on slopes up to 60 degrees, and you slide down anything steeper. Face an edge up to 2.3 m above you and press **Space** to pull yourself up.
 

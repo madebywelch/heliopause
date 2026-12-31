@@ -10,11 +10,11 @@ export default {
   name: "Soil hose",
   keywords: ["shovel", "terraform", "digging"],
   since: "0081",
-  changed: "0379",
+  changed: "0406",
   related: ["first-flight", "home", "ochre", "ores", "sealing-foam", "vesper-plants"],
   summary: "The soil hose digs, pours and levels the ground of each planet and moon.",
   action:
-    "Outside, choose Dig at the top of the multi-tool wheel. If you were holding a button while switching tools, release it first. Hold the left button to take ground away and the right one to put it back.",
+    "Outside, choose Dig at the top of the multi-tool wheel. If you were holding a button while switching tools, release it first. Tap the left mouse button for a rounded bite. Hold it to dig where you look, even as you walk. Turn the mouse wheel to set the width.",
   facts: hose
     ? [
         oreRate ? ["Continuous digging in ore", `about ${oreRate}`, "kg/min"] : omitted,
@@ -22,7 +22,9 @@ export default {
         ["Width, set with the wheel", `${hose.narrow} to ${hose.wide}`, "m"],
         ["Canister", String(hose.holds), "m³"],
         ["Deepest cut", String(hose.deepest), "m"],
-        ["Rock takes", `about ${round(hose.rockSlower)}`, "times as long as soil"],
+        ["Dig in soil", String(hose.digging[0]), "m/s"],
+        ["Dig in rock", String(hose.digging[1]), "m/s"],
+        ["Level a patch of rock", `about ${round(hose.rockSlower)}`, "times as long as soil"],
       ]
     : [omitted],
   // Runtime/ToolCasting.cs (Mover) and MoverRig.cs.
@@ -37,6 +39,24 @@ export default {
       "A quarter of a second of each sound, shown at the same peak height. Listen for the gaps between clumps or chips. Sand runs without a break.",
   },
   sections: [
+    {
+      heading: "Aim the cut",
+      body: `The side view on the left of the ring shows the angle and depth of the next bite. Aim down for a pit or straight ahead for a tunnel. ${hose ? `Loose soil takes up more room than firm ground, so ${round(hose.holds / hose.swell)} m³ of hole fill the canister. ` : ""}The lamps at the nozzle show how full it is. After that you can still dig, but the soil is lost. Loose fill in a rock pit digs as fast as soil. Sweep the rounded edges of a cut to collect the last loose soil. On foot the controller stays still, even in rock. In a dune, listen for the hiss of dry sand sliding back in.`,
+      picture: {
+        src: "/dig-pit.webp",
+        alt: "A pilot stands at the edge of a dug hole among ferns and grass.",
+      },
+    },
+    {
+      // GroundHand.cs (Passage, Even, Bore, Pace), Footing.cs (walking speed).
+      heading: "Level a patch or cut a ramp",
+      keywords: ["flatten terrain", "level ground", "graded path", "ramp", "tunnel"],
+      body: `Press R for Level. For a flat patch, stand still as you press the left button. Keep holding and sweep to cut high spots and fill low ones. Start on a slope to keep its angle. For a passage, aim down at the ground or at a nearby wall. Walk forward before you press and hold the left button. Look up to climb or down to descend. The ramp stays gentle enough to walk. ${hose ? `You can follow the cut at up to ${round(hose.walk[0], 1)} m/s in soil and ${round(hose.walk[1], 1)} m/s in rock. ` : ""}Press R again to dig freely.`,
+      picture: {
+        src: "/dig-level.webp",
+        alt: "A ship stands on the level floor of a wide pit cut into a hillside.",
+      },
+    },
     {
       // Runtime/Inventory.cs (GripOffer, MakeGrip), GroundTool.cs, Substance.cs and Items.cs.
       heading: "Free two slots in a full pack",
@@ -66,17 +86,11 @@ export default {
       },
     },
     {
-      heading: "Dig",
-      body: `${hose ? `Loose soil takes up more room than firm ground, so ${round(hose.holds / hose.swell)} m³ of hole fill the canister. ` : ""}The lamps at the nozzle show how full it is. After that you can still dig, but the soil is lost. Loose fill in a rock pit digs as fast as soil. Sweep the rounded edges of a cut to collect the last loose soil. On foot the controller stays still, even in rock. In a dune, listen for the hiss of dry sand sliding back in.`,
-      picture: {
-        src: "/dig-pit.webp",
-        alt: "A pilot stands at the edge of a dug hole among ferns and grass.",
-      },
-    },
-    {
+      // Runtime/GroundLedger.cs (Retain), CrewGear.cs (CanDig), CrewTerrain.cs.
       // Runtime/CrewHose.cs and MoverRig.cs (load and running light).
-      heading: "Digging sounds",
-      body: "Listen for soil rattling in the hose above the motor’s hum. The pitch drops when you pour it back. A thin stream of sand makes a low, steady hiss. Wet clumps of clay land with soft plops. Flat chips of rock make sharp clicks. You can see and hear another pilot dig and pour. Watch the level in their canister and the light running around the nozzle.",
+      heading: "Pour soil and listen for the flow",
+      keywords: ["bank soil", "floor lifts"],
+      body: "Hold the right mouse button to pour. If you’re a guest, a pour that reaches the host after you leave Dig costs you no soil. Pour under your own feet and the ground lifts you. To bank soil against a finished wall or window, aim at the ground outside and pour along the wall. Crossing under the deck can lift the floor. Listen for soil rattling in the hose above the motor’s hum. The pitch drops when you pour it back. A thin stream of sand makes a low, steady hiss. Wet clumps of clay land with soft plops. Flat chips of rock make sharp clicks. You can see and hear another pilot dig and pour. Watch the level in their canister and the light running around the nozzle.",
       picture: {
         src: "/dig-kinds.webp",
         alt: "Three holes side by side: a fine thread of sand, round brown lumps of clay and flat grey chips of rock fly towards the hose.",
@@ -92,16 +106,6 @@ export default {
       },
     },
     {
-      // Runtime/GroundLedger.cs (Retain), CrewGear.cs (CanDig), CrewTerrain.cs.
-      heading: "Pour and level",
-      keywords: ["flatten terrain", "level ground", "bank soil", "floor lifts"],
-      body: "If you’re a guest, a pour that reaches the host after you leave Dig costs you no soil. Pour under your own feet and the ground lifts you. To bank soil against a finished wall or window, aim at the ground outside and pour along the wall. Crossing under the deck can lift the floor. To level, press R and hold the left button. High spots come down and low ones fill to the height where you began. Start on a slope and it keeps the slope.",
-      picture: {
-        src: "/dig-level.webp",
-        alt: "A ship stands on the level floor of a wide pit cut into a hillside.",
-      },
-    },
-    {
       // Runtime/DoorEarth.cs (Ajar, Spill, Bank). Swift in both views.
       heading: "Open a buried hatch",
       keywords: ["dirt on ceiling", "upside down", "ship overturned"],
@@ -114,7 +118,7 @@ export default {
     {
       heading: "Free a buried ship",
       keywords: ["stuck underground", "dig out"],
-      body: `If the frame is broken, brace it at the hatch with F first. At the helm, press I if the engine is off and hold Space to pull free. To dig out, aim the soil hose at the earth in the open hatch, hold the left button and walk forward. You can dig back in the same way. ${hose ? `The hose opens a passage at ${round(hose.walk[0], 1)} m/s in soil and ${round(hose.walk[1], 1)} m/s in rock. ` : ""}Soil and rock hold a roof. In Ochre’s deep dry sand the roof falls in, leaving an open trench. A parked ship does sink when you take the ground from under it.`,
+      body: "If the frame is broken, brace it at the hatch with F first. At the helm, press I if the engine is off and hold Space to pull free. To dig out on foot, stand at the open hatch and hold the left button on the earth blocking it. Once there’s room to stand outside, walk through. To cut a ramp out, release the button, press R for Level and walk toward the wall before you hold the left button again. Soil and rock hold a roof. In Ochre’s deep dry sand the roof falls in, leaving an open trench. A parked ship does sink when you take the ground from under it.",
       picture: {
         src: "/dig-tunnel.webp",
         alt: "The dark mouth of a shaft opens in the ground in front of the soil hose.",

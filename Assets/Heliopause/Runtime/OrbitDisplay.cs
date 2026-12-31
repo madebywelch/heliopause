@@ -131,6 +131,12 @@ namespace Heliopause
         void DestinationLine(Panel p,Color tint)
         {
             var route=game.Route;
+            if(ShowTerrainSwitch && ShowRadarControls)
+            {
+                TerrainSwitch(p);
+                Tab(p,DropTab,DropFocus,"DROP",false);
+                return;
+            }
             DestinationMark(p,new(-226,-129),tint);
             p.Text(-212,-135,route.Destination,19,White,false,78);
             if(ShowTerrainSwitch) TerrainSwitch(p);

@@ -47,9 +47,13 @@ namespace Heliopause
                 // The host says it once a second. In between the fire burns on here.
                 if(!Host && furnace.State.Running && !furnace.State.Starved && furnace.State.Recipe!=0)
                     furnace.State.Done=Mathf.Min(.995f,furnace.State.Done+dt*Furnace.KW*furnace.State.Heat/(3600*Furnace.Row(furnace.State).KWh));
-                bool visible=existed && stove.model.ShellVisible;
-                stove.model.Show(furnace.State,dt);
-                visibilityChanged|=visible!=stove.model.ShellVisible;
+                var body=(MakerFurnace)stove.model;
+                bool inside=HomeShape.CellAt(f.Position+f.Rotation*Vector3.forward*.2f,out var cell);
+                body.Hold(site.Lockers[f.Id],Dim(site,cell,inside));
+                bool visible=existed && body.ShellVisible;
+                body.Show(furnace.State,dt);
+                visibilityChanged|=visible!=body.ShellVisible;
+                if(body.Close) body.Tell(site,f.Id,dt);
             }
             return visibilityChanged;
         }
