@@ -7,7 +7,7 @@ import { photos } from "../../lib/home";
 export default {
   name: "Getting started",
   since: "0399",
-  changed: "0432",
+  changed: "0435",
   keywords: ["first hour", "beginner", "new player", "walkthrough"],
   summary: "Your first hour on Vesper starts aboard Swift.",
   action: "Follow the red stones, build a shelter and fly for the last ingredient in steel.",
@@ -69,7 +69,7 @@ export default {
         src: "/ores-pulse.webp",
         alt: "Swift’s scanner marks a nearby liquid deposit. Look for squares for ore.",
       },
-      body: "Back in Swift, press E or Square at the pilot’s chair. Check the left screen for Ore. If it reads Wildlife, switch with N or D-pad down → Scanner mode. Send a pulse with Tab or D-pad down → Scan pulse. Look for square marks.\nStart the engines with I or D-pad left. Rise with Space or R2. Steer with the mouse or right stick and fly forward with W or the left stick. Approach an unknown mark and pulse again until you find graphite.\nBrake with X or Circle above flat ground. Check the gear is down (L or D-pad up). Tap C or L2 to descend. Brake again if you sink too fast. Touch down below 3 m/s. Stand with F or Triangle. Dig one lump of graphite for every four lumps of iron.\nWhile you mine on Vesper, “Power the furnace” counts the ore in your furnace tray and the blocks at home for the power post. Follow the Home marker back to your workshop. Land with Swift’s socket within 30 m of the planned power post.",
+      body: "Back in Swift, press E or Square at the pilot’s chair. Check the left screen for Ore. If it reads Wildlife, switch with N or D-pad down → Scanner mode. Send a pulse with Tab or D-pad down → Scan pulse. Look for square marks.\nStart the engines with I or D-pad left. Rise with Space or R2. Steer with the mouse or right stick and fly forward with W or the left stick. Approach an unknown mark and pulse again until you find graphite.\nBrake with X or Circle above flat ground. Check the gear is down (L or D-pad up). Tap C or L2 to descend. Brake again if you sink too fast. Touch down below 3 m/s. Stand with F or Triangle. Dig one lump of graphite for every four lumps of iron.\nWhile you mine on Vesper, “Power the furnace” and “First steel” count ore in your pack and the furnace tray at home. Both count blocks at home if you still need a power post. Follow the Home marker back to your workshop. Land with Swift’s socket within 30 m of the planned power post.",
     },
     {
       heading: "Make your first steel",

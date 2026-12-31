@@ -2,13 +2,14 @@ import { builds } from "./builds";
 import { entries } from "./entries";
 
 const buildPictures: Record<string, [string, string]> = {
-  "0434": ["first-flight", "/0427-quests.webp"],
+  "0435": ["getting-started", "/home-lived-hearth.webp"],
+  "0434": ["first-flight", "/0435-quests.webp"],
   "0432": ["soil-hose", "/dig-pit.webp"],
   "0431": ["ores", "/0431-ore.webp"],
   "0430": ["getting-started", "/hose-iron.webp"],
   "0429": ["first-flight", "/swift.webp"],
   "0428": ["getting-started", "/0413-menu.webp"],
-  "0427": ["first-flight", "/0427-quests.webp"],
+  "0427": ["first-flight", "/0435-quests.webp"],
   "0425": ["swift", "/0420-steps.webp"],
   "0424": ["soil-hose", "/dig-tunnel.webp"],
   "0421": ["first-flight", "/swift.webp"],
@@ -23,7 +24,8 @@ export function buildPicture(number: string) {
 
 // Pick the picture of the action when the entry cover shows something else.
 const illustrations: [string, string, string?][] = [
-  ["Pickup messages wait", "first-flight", "/0427-quests.webp"],
+  ["First steel remembers", "first-flight", "/0435-quests.webp"],
+  ["Pickup messages wait", "first-flight", "/0435-quests.webp"],
   ["You no longer fall through the iron pit", "soil-hose", "/dig-pit.webp"],
   ["Power the furnace counts", "getting-started", "/home-lived-hearth.webp"],
   ["Ore markers and distances", "ores", "/0431-ore.webp"],
@@ -46,8 +48,8 @@ const illustrations: [string, string, string?][] = [
   ["Printers show what you need", "furnace", "/large-printer.webp"],
   ["See your flight beside Continue", "first-flight", "/0413-continue.webp"],
   ["First iron and First steel", "getting-started", "/hose-iron.webp"],
-  ["Quests guides", "first-flight", "/0427-quests.webp"],
-  ["Open Quests", "first-flight", "/0427-quests.webp"],
+  ["Quests guides", "first-flight", "/0435-quests.webp"],
+  ["Open Quests", "first-flight", "/0435-quests.webp"],
   ["Loading animals", "getting-started", "/0413-menu.webp"],
   ["Switch on terrain radar", "first-flight", "/terrain-radar.webp"],
   ["The furnace is electric", "furnace"],

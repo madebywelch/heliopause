@@ -279,7 +279,7 @@ namespace Heliopause
             y=Mathf.Max(236,y+5);
             if(!done && plan.Ingredient!=Tool.None)
                 y+=WrappedLines(new Rect(664,y,566,0),$"{Items.Of(plan.Ingredient).Name}    /    {game.Pack.Store.Holds(plan.Ingredient)} in Pack",15,water)+6;
-            if(plan.Missing.Length>0) y+=WrappedLines(new Rect(664,y,566,0),plan.Missing,15,Brass)+6;
+            if(!done && plan.Missing.Length>0) y+=WrappedLines(new Rect(664,y,566,0),plan.Missing,15,Brass)+6;
             Text(664,y,"What it takes",18,Ivory,300);
             y+=37;
             int steps=plan.Steps.Length;
