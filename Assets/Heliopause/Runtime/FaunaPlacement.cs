@@ -7,18 +7,25 @@ namespace Heliopause
 {
     public sealed partial class FaunaField
     {
+        // Keepers have their own renderer and no herd species in LifeContract.
+        internal const int Hearthkeeper=103;
         const int Fish=100;
-        static readonly int[] choices={Reedhart,Frostback,Riftstalker,Ledgehorn,Ferndiver,Lowmane,Stonepip,Cellarer,Fish,Fish+1,Fish+2};
+        static bool IsFish(int species) => species>=Fish && species<=Fish+2;
+        internal const uint HearthSlot=123;
+        static readonly int[] choices={Reedhart,Frostback,Riftstalker,Ledgehorn,Ferndiver,Lowmane,Stonepip,Cellarer,Hearthkeeper,Thatchcurl,Fish,Fish+1,Fish+2};
         internal static ReadOnlySpan<int> AnimalChoices => choices;
-        internal static string AnimalName(int species) => species>=Fish?
+        internal static string AnimalName(int species) => IsFish(species)?
             new MarineContact{Species=(MarineSpecies)(species-Fish)}.Name:
+            species==Hearthkeeper?"Hearthkeeper family":species==Thatchcurl?"Thatchcurl ring":
             species==Cellarer?"Cellarer town":species==Stonepip?"Stonepip colony":FaunaModels.Build(species).Name;
 
         internal static Vector3 AnimalSize(int species)
         {
             if(species==Cellarer) return new Vector3(64,.4f,64);
+            if(species==Hearthkeeper) return new Vector3(132,2.5f,132);
+            if(species==Thatchcurl) return new Vector3(13,.1f,13);
             if(species==Stonepip) return new Vector3(114,.25f,114);
-            if(species>=Fish)
+            if(IsFish(species))
                 return species==Fish+1?new Vector3(3.5f,.48f,3.25f):
                     2*new MarineContact{Species=(MarineSpecies)(species-Fish),Scale=1}.Body;
             var b=FaunaModels.Build(species);
@@ -73,8 +80,18 @@ namespace Heliopause
             }
             double x=point.East,z=LifeLand.Nearest(point.North,eyeZ);
             if(Away(x,z)>ActShy || !TryFloor(x,z,out float y)) return "Choose nearby ground";
-            if(species>=Fish)
+            if(IsFish(species))
                 return game.Marine.Release((MarineSpecies)(species-Fish),point,heading,0,out warning);
+            if(species is Hearthkeeper or Thatchcurl)
+            {
+                if(world!=2) return "Only on Lumen";
+                if(y+OpenOcean.Draft<Waterline(x,z)) return "Choose dry ground";
+                if(Hearths==null) return "Choose nearby ground";
+                if(Hearths.PlacedCount==2) return "Two Hearthkeeper families already nearby";
+                warning=species==Thatchcurl?"Includes a Hearthkeeper family 44 m behind the ring":"Back away 27 m to let workers return";
+                if(Blocked(x,z,y,4)) return "Needs more room";
+                return HearthRange.CheckAim(species,x,z);
+            }
             if(species==Stonepip)
             {
                 if(!LifeNiche.Native(species,world)) return "Only on Vesper";
@@ -102,6 +119,22 @@ namespace Heliopause
             string why=AnimalSite(species,point,out _,heading);
             if(why!=null) return why;
             double now=LifeClock.Now;
+            if(species is Hearthkeeper or Thatchcurl)
+            {
+                uint family=(LifeHash.Of(++placementSerial,(uint)now)&~127u)|HearthSlot;
+                var aim=new LifeSite{Species=species,East=Spacing*Math.Round(point.East/Spacing),
+                    North=Spacing*Math.Round(LifeLand.Nearest(point.North,eyeZ)/Spacing),Heading=heading*Mathf.Deg2Rad};
+                var home=HearthRange.Planted(aim,family);
+                if(home==null) return "Needs level moss with room for eight trails";
+                if(!TryFloor(home.East,home.North,out float ground) || Blocked(home.East,home.North,ground,4) ||
+                    GroundLedger.Opened(2,home.East,home.North,7) || ImpactField.Intersects(2,home.East-7,home.North-7,home.East+7,home.North+7))
+                    return "Needs clear ground for the hearth";
+                if(species==Thatchcurl && home.Thatchcurls(0,Math.Floor(game.EcologyTime/60)*60)==0)
+                    return "Needs damp peat with enough litter and frost-free nights";
+                if(!Hearths.Settle(home,aim)) return "Too close to another hearth";
+                key=family;
+                return null;
+            }
             if(species==Cellarer)
             {
                 for(int attempt=0;attempt<12;attempt++)
@@ -126,7 +159,7 @@ namespace Heliopause
             for(int attempt=0;attempt<32;attempt++)
             {
                 uint roll=LifeHash.Of(++placementSerial,(uint)now);
-                if(species>=Fish)
+                if(IsFish(species))
                 {
                     // Disjoint from herd keys, including after a crew handoff.
                     uint school=(roll&~PlacedSlot)|MarineContact.ReleaseSlot;
@@ -171,6 +204,8 @@ namespace Heliopause
                 distanceToObstruction=d;
                 key=p.Herd;
             }
+            uint family=Hearths?.AimedHome(ray,distanceToObstruction)??0;
+            if(family!=0) return family;
             uint town=World==Ochre
                 ? colonies?.AimedCellar(ray,distanceToObstruction)??0
                 : colonies?.AimedTown(ray,distanceToObstruction,east,north,height,inverse)??0;
@@ -200,6 +235,7 @@ namespace Heliopause
         internal string RemoveAnimal(uint key)
         {
             if(GuestPlacing) return "Only the host can remove animals";
+            if(Hearths?.RemoveHome(key)==true) return null;
             if(colonies?.RemoveCellar(key)==true) return null;
             if(colonies?.RemoveTown(key)==true) return null;
             for(int i=0;i<Count;i++)

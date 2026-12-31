@@ -16,8 +16,8 @@ namespace Heliopause
         internal const int Bytes=48;        // For one animal
         const byte None=255, Unsaid=254;    // A companion that is nobody, or not in this packet
         internal const byte BankTag=254;
-        const byte PastureTag=253,TownTag=252,CellarTag=251;
-        bool reportingTowns;
+        const byte PastureTag=253,TownTag=252,CellarTag=251,HearthTag=249;
+        bool reportingTowns,reportingHomes;
         Sample[] incoming=new Sample[FaunaField.Capacity], current=new Sample[FaunaField.Capacity];
         int count,owner=-1,world=-1;
         float received,next,soon;
@@ -268,27 +268,35 @@ namespace Heliopause
         internal override Verdict Receive(int source,BinaryReader reader)
         {
             byte tag=reader.ReadByte();
-            if(tag==TownTag || tag==CellarTag)
+            if(tag is TownTag or CellarTag or HearthTag)
             {
                 bool cellar=tag==CellarTag;
-                int home=cellar?OceanWorld.Ochre:0;
                 if(source!=0 || crew.IsHost) return Verdict.Malformed;
                 uint planet=reader.ReadUInt32();
                 int n=reader.ReadByte();
-                if(n>ColonyField.Towns) return Verdict.Malformed;
+                bool hearth=tag==HearthTag;
+                if(n>(hearth?2:ColonyField.Towns)) return Verdict.Malformed;
                 Span<uint> keys=stackalloc uint[n];
                 Span<LifeSite> sites=stackalloc LifeSite[n];
                 for(int i=0;i<n;i++)
                 {
                     keys[i]=reader.ReadUInt32();
                     sites[i]=new LifeSite{East=reader.ReadDouble(),North=reader.ReadDouble(),Heading=reader.ReadSingle()};
-                    if((keys[i]&127)!=(cellar?124u:126u) || !double.IsFinite(sites[i].East) || !double.IsFinite(sites[i].North) ||
+                    if(hearth)
+                    {
+                        int kind=reader.ReadByte();
+                        if(kind>1 || keys[..i].IndexOf(keys[i])>=0) return Verdict.Malformed;
+                        sites[i].Species=kind==1?FaunaKinds.Thatchcurl:FaunaField.Hearthkeeper;
+                    }
+                    if((keys[i]&127)!=(hearth?FaunaField.HearthSlot:cellar?124u:126u) || !double.IsFinite(sites[i].East) || !double.IsFinite(sites[i].North) ||
                         !float.IsFinite(sites[i].Heading)) return Verdict.Malformed;
                 }
                 if(reader.BaseStream.Position!=reader.BaseStream.Length) return Verdict.Malformed;
-                if(OceanWorld.World!=home || planet!=OceanWorld.Seed(home) || game?.Fauna==null ||
+                int target=hearth?2:cellar?OceanWorld.Ochre:0;
+                if(OceanWorld.World!=target || planet!=OceanWorld.Seed(target) || game?.Fauna==null ||
                     crew.LocalPeer<0 || Authority(crew.LocalPeer,AuthorityRadius)!=source) return Verdict.Ignored;
-                if(cellar) game.Fauna.Colonies.FollowCellars(keys,sites);
+                if(hearth) game.Fauna.Hearths?.FollowHomes(keys,sites);
+                else if(cellar) game.Fauna.Colonies.FollowCellars(keys,sites);
                 else game.Fauna.FollowTowns(keys,sites);
                 return Verdict.Applied;
             }
@@ -405,6 +413,25 @@ namespace Heliopause
             }
             using var stream=new MemoryStream(2560);
             using var writer=new BinaryWriter(stream);
+            if(whole && crew.IsHost && crew.LocalPeer==0 && OceanWorld.World==2 &&
+                game.Fauna.Hearths is {} hearths && (reportingHomes || hearths.PlacedCount>0))
+            {
+                writer.Write(HearthTag);
+                writer.Write(OceanWorld.Seed(2));
+                writer.Write((byte)hearths.PlacedCount);
+                for(int i=0;i<hearths.Active;i++)
+                {
+                    if(!hearths.Placement(i,out var aim)) continue;
+                    writer.Write(hearths.Site(i).Seed);
+                    writer.Write(aim.East);
+                    writer.Write(aim.North);
+                    writer.Write(aim.Heading);
+                    writer.Write(aim.Species==FaunaKinds.Thatchcurl);
+                }
+                Send(stream.ToArray());
+                stream.SetLength(0);
+                reportingHomes=hearths.PlacedCount>0;
+            }
             if(whole && crew.IsHost && crew.LocalPeer==0 && (OceanWorld.World==0 || OceanWorld.World==OceanWorld.Ochre))
             {
                 var towns=game.Fauna.Colonies;

@@ -11,6 +11,8 @@ const paths = new Set([
   "/api/auth/oauth2/authorize",
   "/api/auth/oauth2/continue",
   "/api/auth/oauth2/token",
+  "/api/auth/oauth2/game-code",
+  "/api/auth/oauth2/game-login",
   "/api/auth/oauth2/revoke",
   "/api/auth/email-otp/send-verification-otp",
   "/api/auth/sign-in/email-otp",

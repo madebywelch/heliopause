@@ -22,7 +22,7 @@ export default {
     ...suits.map((s) => s.name),
   ],
   since: "0008",
-  changed: "0376",
+  changed: "0378",
   related: [
     "swift",
     "soil-press",
@@ -113,9 +113,10 @@ export default {
     },
     {
       // Runtime/Inventory.cs (BeltSize, DrawPackPanel, DrawItem, DrawPackFooter).
+      // Runtime/Instruments.cs (WindowMessages, Present), Messages.cs (Danger).
       heading: "Check your pack and belt",
-      keywords: ["inventory", "stack weight", "quick access", "walking pace"],
-      body: "On foot, press Tab. Your pack sits above the eight belt slots. Check your total load and walking pace at the top. Click a stack to see its weight below the belt. Drag a tool to the belt, close the pack and press the matching number key to equip it.",
+      keywords: ["low air warning", "inventory", "stack weight", "quick access", "walking pace"],
+      body: "On foot, press Tab. Your pack sits above the eight belt slots. Watch the top of the screen for warnings such as low air, even with the pack, printer, map or Almanac open. Check your total load and walking pace at the top. Click a stack to see its weight below the belt. Drag a tool to the belt, close the pack and press the matching number key to equip it.",
       picture: {
         src: "/0376-pack.webp",
         alt: "Glass is selected in the pack. Below the numbered belt, the gold weight reads 1 kg.",

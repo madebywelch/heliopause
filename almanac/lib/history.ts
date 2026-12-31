@@ -11,7 +11,7 @@ const subjects: Record<string, RegExp> = {
     /\b(?:star's surface|Cinder|planets on rings|planet, its moon|circles close to the sun|planets, moon and star|four planets of different size)\b/i,
   "multi-tool": /\b(?:Digging tips|Combine four tools in your pack|tool ring)\b/i,
   "first-flight":
-    /\b(?:whole pack and belt|Hatch warnings|Open the Almanac from menus|Point at an item|brace a broken frame|awake Thimblebacks|builder shows SITE|Door and Swift roof|old Intel drivers|ground shaders|D-pad left seals|local crew servers?|Late arrivals see how much oil|saved tripod pour|Ground refreshes|Animal deaths are remembered|Friends who join later|New flights start with one multi-tool|Guest pilots can form a party|Mac sign-out|Steep moon rock landings|Lamp, spare air|Let go to coast|landing gear locks|landing gear at any speed|Only R levels|Stay signed in to the mega server|host changes ships at home|Guest fuel cells|fuel cell you held before reconnecting|Join mega server|(?:Rejoin|Sign out of) the mega server|Your breath hangs|Cabins lose heat|Without a suit|parked ships|host's fuel cells|idle controller|shiver in the cold|Quit stays selected|monocular|life detector and foam gun|report (?:a problem|problems)|ask the Almanac|unanswered questions|older Almanac|suit closets|ship doors stay open|sprint along walls|review a (?:saved )?shot|passenger on their last air|footsteps and earth|footsteps soften|closing a bulkhead|match the screen|ship's hatch opens|Almanac pictures|full screen reset|F1|PS5 controller light|controller vibrates only|run uphill|brief controller taps)\b/i,
+    /\b(?:Warnings stay above windows|whole pack and belt|Hatch warnings|Open the Almanac from menus|Point at an item|brace a broken frame|awake Thimblebacks|builder shows SITE|Door and Swift roof|old Intel drivers|ground shaders|D-pad left seals|local crew servers?|Late arrivals see how much oil|saved tripod pour|Ground refreshes|Animal deaths are remembered|Friends who join later|New flights start with one multi-tool|Guest pilots can form a party|Mac sign-out|Steep moon rock landings|Lamp, spare air|Let go to coast|landing gear locks|landing gear at any speed|Only R levels|Stay signed in to the mega server|host changes ships at home|Guest fuel cells|fuel cell you held before reconnecting|Join mega server|(?:Rejoin|Sign out of) the mega server|Your breath hangs|Cabins lose heat|Without a suit|parked ships|host's fuel cells|idle controller|shiver in the cold|Quit stays selected|monocular|life detector and foam gun|report (?:a problem|problems)|ask the Almanac|unanswered questions|older Almanac|suit closets|ship doors stay open|sprint along walls|review a (?:saved )?shot|passenger on their last air|footsteps and earth|footsteps soften|closing a bulkhead|match the screen|ship's hatch opens|Almanac pictures|full screen reset|F1|PS5 controller light|controller vibrates only|run uphill|brief controller taps)\b/i,
   freight:
     /\b(?:building crate and ore box|swap the ore box|oil canister rides|cargo.*ladders|ladders.*cargo|same ladder rung|bottom rung|ladder for you and your cargo|secure cargo|reusable straps|sew twice as many straps|old freight orders|trade a Dray load of iron|Lumen nickel|captain's ladder|straps pull)\b/i,
   furnace: /\b(?:machines now run on power|large printer|order a suit|Print stays selected)\b/i,
@@ -53,14 +53,15 @@ const subjects: Record<string, RegExp> = {
   // A bare "builder" can also mean the hand tool or Heron's ship role.
   robot:
     /\b(?:Wire the Dray|crawler builds the Dray|robots?|builders|(?:a|one|each|free|lone|second|your) builder|builder hose)\b/i,
-  "sealing-foam": /\b(?:hull tear|puncture|foam|oil trickle into the ship printer|hull holes)\b/i,
+  "sealing-foam":
+    /\b(?:Hold O to see hull damage|windows of your Swift|hull tear|puncture|foam|oil trickle into the ship printer|hull holes)\b/i,
   "soil-hose":
     /\b(?:Dirt falls onto the ceiling|whole pack and belt|Combine four tools in your pack|switch one claw|late pour|claw mode|Bank soil against a home|After switching tools|Dig by a living Cellarer|Dig beside a Panewort|earth moving through the hose|dig outside|digging now give brief controller taps)\b/i,
   wells: /\b(?:tap oil|well screen|Turnstone's mast)\b|\bWELL\b/,
   dray: ladderCargo,
   turnstone: ladderCargo,
   swift:
-    /^(?:Step out in orbit|Only R levels|Hear clouds rush past|All five ships have|Board on folding steps or climb out through the roof|Ridges between the landing legs)/i,
+    /^(?:Hold O to see hull damage|Step out in orbit|Only R levels|Hear clouds rush past|All five ships have|Board on folding steps or climb out through the roof|Ridges between the landing legs)/i,
 };
 
 // The site is built just before the newest build is committed, so that one takes `today`.
@@ -125,6 +126,9 @@ export function history(
       if (current.number === "0301" && text.startsWith("A Turnstone plan reserves"))
         text =
           "At the Dray berth, a new Turnstone plan reserves 40 hard alloy bars until cancelled";
+      // In 0378 OrePreview.Mining stays at default. Only OreBox.Knock plays on landing.
+      if (current.number === "0378" && text.startsWith("Hear each piece of ore"))
+        text = "Hear each lump of ore land in your pack or ore box";
       const ids = names
         .filter(
           ({ id, since, pattern }) =>

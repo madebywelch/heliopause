@@ -30,7 +30,7 @@ namespace Heliopause
         internal struct Contact
         {
             internal Vector3 Position,Forward;
-            internal uint Id;
+            internal uint Id,HomeSeed;
             internal KeeperPose Pose;
             internal double East,North;
             internal float Speed;
@@ -65,6 +65,9 @@ namespace Heliopause
         sealed class Home
         {
             internal readonly HearthRange site;
+            internal bool placed;
+            internal LifeSite aim;
+            internal float expires;
             internal readonly HearthShell shell;
             internal readonly (double time,int count)[] census=new (double,int)[4];
             internal readonly Outing[] outings=new Outing[8];
@@ -192,6 +195,121 @@ namespace Heliopause
             }
         }
 
+        internal int PlacedCount
+        {
+            get
+            {
+                int n=0;
+                for(int i=0;i<Active;i++) if(homes[i].placed) n++;
+                return n;
+            }
+        }
+
+        internal bool Placement(int index,out LifeSite aim)
+        {
+            aim=homes[index].aim;
+            return homes[index].placed;
+        }
+
+        // Reserve one of the two normal survey slots. A distant wild home
+        // returns on the next survey when the placement leaves the field.
+        internal bool Settle(HearthRange site,in LifeSite aim,bool guest=false)
+        {
+            // The two visible slots need not include every nearby wild site.
+            if(!guest)
+            {
+                int cx=(int)Math.Floor(site.East/HearthRange.Step),cz=(int)Math.Floor(site.North/HearthRange.Step);
+                for(int i=cx-1;i<=cx+1;i++) for(int j=cz-1;j<=cz+1;j++)
+                {
+                    var wild=HearthRange.FamilyAt(i,j);
+                    if(wild==null || LandingSite.Clear(wild.East,wild.North,wild.Radius+.6f)) continue;
+                    double dx=wild.East-site.East,dz=wild.North-site.North;
+                    if(dx*dx+dz*dz<200*200 || wild.Seed==site.Seed) return false;
+                }
+            }
+            int far=-1;
+            for(int i=0;i<Active;i++)
+            {
+                var h=homes[i];
+                if(h.placed && h.site.Seed==site.Seed) return false;
+                double dx=h.site.East-site.East,dz=h.site.North-site.North;
+                if(!guest && h.placed && dx*dx+dz*dz<200*200) return false;
+                if(!h.placed && (far<0 || h.distance>homes[far].distance)) far=i;
+            }
+            if(Active==homes.Length)
+            {
+                if(far<0) return false;
+                homes[far].Drop();
+                homes[far]=homes[--Active];
+            }
+            homes[Active++]=new Home(site){placed=true,aim=aim,expires=guest?Time.unscaledTime+2:float.PositiveInfinity};
+            Trace();
+            return true;
+        }
+
+        internal bool RemoveHome(uint key)
+        {
+            for(int i=0;i<Active;i++)
+            {
+                var h=homes[i];
+                if(!h.placed || h.site.Seed!=key) continue;
+                h.Drop();
+                homes[i]=homes[--Active];
+                homes[Active]=null;
+                seenX=double.NaN;
+                Trace();
+                return true;
+            }
+            return false;
+        }
+
+        internal void FollowHomes(Span<uint> keys,ReadOnlySpan<LifeSite> aims)
+        {
+            for(int i=Active-1;i>=0;i--)
+            {
+                var h=homes[i];
+                if(!h.placed) continue;
+                int index=keys.IndexOf(h.site.Seed);
+                if(index<0) RemoveHome(h.site.Seed);
+                else
+                {
+                    h.expires=Time.unscaledTime+2;
+                    keys[index]=0;
+                }
+            }
+            for(int i=0;i<keys.Length;i++)
+            {
+                if(keys[i]==0) continue;
+                var site=HearthRange.Planted(aims[i],keys[i]);
+                if(site!=null) Settle(site,aims[i],true);
+            }
+        }
+
+        internal uint AimedHome(Ray ray,float limit)
+        {
+            uint key=0;
+            for(int i=0;i<Active;i++)
+            {
+                var h=homes[i];
+                if(!h.placed) continue;
+                var s=h.site;
+                void Hit(Vector3 center,Vector3 size)
+                {
+                    if(!new Bounds(center,size).IntersectRay(ray,out float d) || d>limit) return;
+                    key=s.Seed;
+                    limit=d;
+                }
+                Hit(h.root+h.inverse*Vector3.up*(s.Rise*.5f),new Vector3(2*s.Radius,s.Rise+.3f,2*s.Radius));
+                for(int slot=0;slot<5;slot++)
+                    if(s.Relic(slot,out var p))
+                        Hit(h.root+h.inverse*p,slot==4?new Vector3(4,2,4):new Vector3(13,.5f,13));
+                for(int j=0;j<ScanCount;j++)
+                    if(contacts[j].HomeSeed==s.Seed)
+                        Hit(contacts[j].Position,Vector3.one*(contacts[j].ThatchcurlActivity==null ? .45f : .2f));
+            }
+            return key;
+        }
+
         void Survey(double x,double z)
         {
             uint nextSeed=Seed(2);
@@ -200,6 +318,8 @@ namespace Heliopause
                 Clear();
                 seed=nextSeed;
             }
+            for(int i=Active-1;i>=0;i--)
+                if(homes[i].placed && Time.unscaledTime>homes[i].expires) RemoveHome(homes[i].site.Seed);
             if(Math.Abs(x-seenX)<55 && Math.Abs(z-seenZ)<55) return;
             (seenX,seenZ)=(x,z);
             int cx=(int)Math.Floor(x/HearthRange.Step),cz=(int)Math.Floor(z/HearthRange.Step);
@@ -217,7 +337,12 @@ namespace Heliopause
             for(int i=Active-1;i>=0;i--)
             {
                 var s=homes[i].site;
-                if(s==first || s==second) continue;
+                if(homes[i].placed)
+                {
+                    double dx=s.East-x,dz=s.North-z;
+                    if(dx*dx+dz*dz<610*610 || float.IsFinite(homes[i].expires)) continue;
+                }
+                else if(s==first || s==second && PlacedCount==0) continue;
                 homes[i].Drop();
                 homes[i]=homes[--Active];
                 homes[Active]=null;
@@ -225,7 +350,7 @@ namespace Heliopause
             }
             void Add(HearthRange site)
             {
-                if(site==null) return;
+                if(site==null || Active>=homes.Length) return;
                 for(int i=0;i<Active;i++) if(homes[i].site==site) return;
                 homes[Active++]=new Home(site);
                 changed=true;
@@ -609,7 +734,7 @@ namespace Heliopause
                     pose=trip.loaded?KeeperPose.Carry:KeeperPose.Sit;
                 }
                 uint id=unchecked((s.Seed*31u+(uint)member+1u)|0x80000000u);
-                contacts[Count++]=new Contact {Position=centre,Forward=turn*Vector3.forward,Id=id,Pose=pose,Name="Hearthkeeper",
+                contacts[Count++]=new Contact {Position=centre,Forward=turn*Vector3.forward,Id=id,HomeSeed=s.Seed,Pose=pose,Name="Hearthkeeper",
                     Speed=speed,East=s.East+p.x,North=s.North+p.z,Mending=mending};
                 if(draw)
                 {

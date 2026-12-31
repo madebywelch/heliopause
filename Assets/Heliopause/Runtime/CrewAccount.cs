@@ -242,6 +242,54 @@ namespace Heliopause
             return Encode(bytes);
         }
 
+        // Launcher 6 closes a private stdin pipe after one base64url code.
+        // The environment carries only a marker. Direct starts never touch stdin.
+        static string ReadCode()
+        {
+            using var input=Console.OpenStandardInput();
+            var bytes=new byte[43];
+            for(int i=0;i<bytes.Length;i++)
+            {
+                int b=input.ReadByte();
+                if(!(b>='a' && b<='z' || b>='A' && b<='Z' || b>='0' && b<='9' || b=='-' || b=='_'))
+                    return null;
+                bytes[i]=(byte)b;
+            }
+            return Encoding.ASCII.GetString(bytes);
+        }
+
+        internal async void FromLauncher()
+        {
+            const string marker="HELIOPAUSE_GAME_CODE_STDIN";
+            if(Environment.GetEnvironmentVariable(marker)!="1") return;
+            Environment.SetEnvironmentVariable(marker,null);
+            using var current=new CancellationTokenSource(TimeSpan.FromSeconds(20));
+            attempt=current;
+            Note="Checking sign-in…";
+            try
+            {
+                issuer=Issuer();
+                var read=Task.Run(ReadCode);
+                if(await Task.WhenAny(read,Task.Delay(5000,current.Token))!=read) return;
+                string code=await read;
+                current.Token.ThrowIfCancellationRequested();
+                if(code==null) return;
+                await Exchange(issuer+"/api/auth/oauth2/",new Dictionary<string,string>
+                {
+                    ["code"]=code
+                },current.Token,"game-login");
+            }
+            catch(Exception) { } // Optional. Never open a browser or print the code on failure.
+            finally
+            {
+                if(attempt==current)
+                {
+                    attempt=null;
+                    Note=Hint;
+                }
+            }
+        }
+
         internal async void Start()
         {
             if(Waiting || SignedIn) return;
@@ -300,12 +348,12 @@ namespace Heliopause
         }
 
         // RFC 9700 section 4.14.2. Only a rejected grant warrants a new browser flow.
-        async Task<bool> Exchange(string endpoint,Dictionary<string,string> fields,CancellationToken token)
+        async Task<bool> Exchange(string endpoint,Dictionary<string,string> fields,CancellationToken token,string path="token")
         {
             fields["client_id"]="heliopause";
             using var http=Client();
             using var form=new FormUrlEncodedContent(fields);
-            using var response=await http.PostAsync(endpoint+"token",form,token);
+            using var response=await http.PostAsync(endpoint+path,form,token);
             var result=JObject.Parse(await response.Content.ReadAsStringAsync());
             if(response.StatusCode==HttpStatusCode.BadRequest && fields.ContainsKey("refresh_token") &&
                 (string)result["error"]=="invalid_grant") return false;

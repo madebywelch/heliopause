@@ -1,3 +1,4 @@
+import { handoff } from "./handoff.js"
 import { oauthProvider } from "@better-auth/oauth-provider"
 import { APIError, createAuthMiddleware, getSessionFromCtx } from "better-auth/api"
 import { emailOTP } from "better-auth/plugins/email-otp"
@@ -29,6 +30,14 @@ function erase(DB, { id, email }) {
 }
 
 export function options(env, baseURL = issuer) {
+  const provider = oauthProvider({
+    customTokenResponseFields: ({ user }) => ({ pilot_name: user?.name }),
+    loginPage: "/game",
+    consentPage: "/",
+    disableJwtPlugin: true,
+    scopes: ["offline_access"],
+    postLogin: { page: "/game", shouldRedirect: async ({ user }) => !user.name },
+  })
   return {
     database: env.DB,
     logger: { disabled: true },
@@ -54,13 +63,7 @@ export function options(env, baseURL = issuer) {
       if (typeof address === "string" && address.trim().toLowerCase().endsWith("@discord.invalid"))
         throw new APIError("BAD_REQUEST", { message: "Use a real email address." })
     }) },
-    plugins: [oauthProvider({
-      loginPage: "/game",
-      consentPage: "/",
-      disableJwtPlugin: true,
-      scopes: ["offline_access"],
-      postLogin: { page: "/game", shouldRedirect: async ({ user }) => !user.name },
-    }), emailOTP({
+    plugins: [provider, handoff(env.DB, provider), emailOTP({
       changeEmail: { enabled: true },
       storeOTP: "hashed",
       expiresIn: lifetimeMinutes * 60,

@@ -15,6 +15,7 @@ namespace Heliopause
 
     internal struct OreContact
     {
+        internal IReadOnlyList<Vector3> Way;
         internal bool Aimed,Active;
         internal Vector3 Point,Normal,PiecePoint;
         internal float Progress,PieceRadius;
@@ -29,7 +30,7 @@ namespace Heliopause
             get
             {
                 var m=Mining;
-                return new OreContact { Aimed=m.Aimed,Ore=m.Ore,Active=m.Active,Point=m.Point,Normal=m.Normal,
+                return new OreContact { Way=m.Way,Aimed=m.Aimed,Ore=m.Ore,Active=m.Active,Point=m.Point,Normal=m.Normal,
                     Progress=m.Progress,Serial=m.Serial,PiecePoint=m.PiecePoint,PieceRadius=m.PieceRadius,PieceOre=m.PieceOre };
             }
         }
@@ -72,7 +73,7 @@ namespace Heliopause
             const float Travel=.39f;
             readonly Light spot;
             readonly Transform eye;
-            Vector3 start, normal, side;
+            Vector3 start, normal;
             float age=1, radius, clock;
             int seed;
             bool running;
@@ -81,6 +82,7 @@ namespace Heliopause
             internal OrePull(Expedition game,ClawRig rig)
             {
                 this.game=game;
+                pilot=game.GetComponent<CharacterController>();
                 this.rig=rig;
                 eye=game.eyes.transform;
                 root.AddComponent<MeshFilter>().sharedMesh=mesh;
@@ -158,11 +160,13 @@ namespace Heliopause
                 clock+=dt;
                 if(broke)
                 {
+                    piece.SetWay(beam.way);
                     age=0;
                     seed=ore.Serial;
-                    start=ore.PiecePoint;
-                    normal=ore.Normal.sqrMagnitude>.5f?ore.Normal:(eye.position-start).normalized;
-                    side=Vector3.Cross(normal,eye.up).normalized;
+                    // The receipt can be buried in the cut, and Mining may
+                    // already be describing the next face. Leave from the old one.
+                    start=strength>0?goal:ore.PiecePoint;
+                    normal=strength>0?face:(eye.position-start).normalized;
                     radius=Clamp(ore.PieceRadius*.18f,.032f,.055f);
                     stone.SetFloat("_Ore",(int)ore.PieceOre);
                 }
@@ -184,6 +188,7 @@ namespace Heliopause
                         from=contact;
                         leap=0;
                     }
+                    beam.SetWay(ore.Way);
                     goal=ore.Point;
                     face=ore.Normal;
                     grit.SetFloat("_Ore",(int)ore.Ore);
@@ -193,33 +198,40 @@ namespace Heliopause
                 // Bridge the short receipt gap, then let the last contact die away.
                 if(ore.Active) strength=1;
                 else if(age>.11f) strength=MoveTowards(strength,0,dt*6);
-                if(strength>0) Shine(ore,lens,air);
-                spot.enabled=strength>0;
+                bool lit=strength>0 && Clear(lens,mouth,.04f);
+                if(lit && !Route(beam,mouth,contact,face))
+                {
+                    // A lip may block the leap between two reachable faces.
+                    // Finish the leap early instead of blinking out mid-pull.
+                    lit=leap<1 && Route(beam,mouth,goal,face);
+                    if(lit) { contact=goal; leap=1; }
+                }
+                if(lit) Shine(ore,lens,air);
+                spot.enabled=lit;
                 spot.transform.position=contact+face*.16f;
                 spot.intensity=.48f*strength;
 
                 float t=Clamp01(age/Travel);
-                chips[0].enabled=t<1;
-                if(t<1)
+                chips[0].enabled=t<1 && (t>=.82f?Clear(mouth,lens,radius):Route(piece,mouth,start,normal));
+                if(chips[0].enabled)
                 {
                     float spin=seed*71;
                     var part=chips[0].transform;
                     part.rotation=Quaternion.Euler(spin+t*230,spin*2+t*95,t*130);
                     float u=Clamp01(t/.82f);
                     float swallow=InverseLerp(.82f,1,t);
-                    var bow=normal*.22f+eye.up*.17f+side*(.13f*Sin(spin));
-                    part.position=Flight(start,mouth,bow,u)+swallow*(lens-mouth);
+                    part.position=t>=.82f?Vector3.Lerp(mouth,lens,swallow):piece.Return(u);
                     part.localScale=Vector3.one*(radius*(1-SmoothStep(0,1,swallow)));
                 }
                 for(int i=1;i<chips.Length;i++)
                 {
-                    chips[i].enabled=strength>0;
-                    if(strength<=0) continue;
+                    chips[i].enabled=lit;
+                    if(!lit) continue;
                     float u=Repeat(clock*(1.85f+.13f*(i%5))+i*.618f,1);
                     var part=chips[i].transform;
                     float spin=i*137+u*420;
-                    var bow=face*.14f+eye.right*(.15f*Sin(i*5))+eye.up*(.15f*Cos(i*9));
-                    part.position=Flight(contact,mouth,bow,u);
+                    var drift=eye.right*Sin(i*5)+eye.up*Cos(i*9);
+                    part.position=beam.Return(u)+drift*(.042f*4*u*(1-u));
                     part.rotation=Quaternion.Euler(spin,spin*2,i*71);
                     part.localScale=new Vector3(1,.42f,.57f)*((.009f+.003f*(i%4))*strength);
                     Puff(part.position,.021f,new Color(.08f,.42f,.63f)*strength);
@@ -231,12 +243,99 @@ namespace Heliopause
                 mesh.SetTriangles(triangles,0);
             }
 
-            Vector3 Flight(Vector3 source,Vector3 mouth,Vector3 bow,float u)
+            // A swept tube covers the ribbon, its flicker and the largest chip.
+            // Ignore only our own capsule when the hand retracts against a wall.
+            readonly Collider[] overlaps=new Collider[8];
+            readonly Collider pilot;
+            bool Clear(Vector3 a,Vector3 b,float width)
             {
-                // Approach along the bore for the last few centimetres.
-                float v=1-u;
-                var approach=rig.Root.TransformVector(Vector3.forward*.14f);
-                return Vector3.Lerp(source,mouth,u*u*(3-2*u))+3*u*v*(v*bow+u*approach);
+                int n=Physics.OverlapCapsuleNonAlloc(a,b,width,overlaps,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore);
+                for(int i=0;i<n;i++) if(overlaps[i]!=pilot) return false;
+                return true;
+            }
+
+            sealed class Path
+            {
+                internal readonly List<Vector3> samples=new(32);
+                readonly List<float> lengths=new(32);
+
+                internal readonly List<Vector3> way=new(4);
+                internal void SetWay(IReadOnlyList<Vector3> points)
+                {
+                    way.Clear();
+                    if(points!=null) for(int i=0;i<points.Count;i++) way.Add(points[i]);
+                }
+
+                internal void Begin(Vector3 mouth)
+                {
+                    samples.Clear();
+                    lengths.Clear();
+                    samples.Add(mouth);
+                    lengths.Add(0);
+                }
+
+                internal bool Span(OrePull pull,Vector3 outward,Vector3 end,Vector3 inward)
+                {
+                    var a=samples[^1];
+                    float arm=Min(.38f,Vector3.Distance(a,end)*.33f);
+                    var b=a+outward*arm;
+                    var c=end-inward*arm;
+                    for(int i=1;i<=10;i++)
+                    {
+                        float u=i*.1f,v=1-u;
+                        var p=v*v*v*a+3*v*v*u*b+3*v*u*u*c+u*u*u*end;
+                        if(!pull.Clear(samples[^1],p,.09f)) return false;
+                        lengths.Add(lengths[^1]+Vector3.Distance(samples[^1],p));
+                        samples.Add(p);
+                    }
+                    return true;
+                }
+
+                internal Vector3 Return(float u)
+                {
+                    float d=lengths[^1]*(1-SmoothStep(0,1,u));
+                    int i=1;
+                    while(i<lengths.Count-1 && lengths[i]<d) i++;
+                    return Vector3.Lerp(samples[i-1],samples[i],InverseLerp(lengths[i-1],lengths[i],d));
+                }
+            }
+
+            readonly Path beam=new(), piece=new();
+            bool Route(Path path,Vector3 mouth,Vector3 target,Vector3 surface)
+            {
+                var end=target+surface*.125f;
+                var forward=rig.Root.forward;
+                if(!Clear(end,target+surface*.04f,.035f)) return false;
+                // A smooth span can stray outside Mining's clear straight
+                // segments. Shorten the handles near a tight corner.
+                bool Through(float handle)
+                {
+                    path.Begin(mouth);
+                    var direction=forward;
+                    var previous=mouth;
+                    for(int i=0;i<path.way.Count;i++)
+                    {
+                        var next=i+1<path.way.Count?path.way[i+1]:end;
+                        var tangent=(next-previous).normalized;
+                        if(!path.Span(this,direction*handle,path.way[i],tangent*handle)) return false;
+                        previous=path.way[i];
+                        direction=tangent;
+                    }
+                    return path.Span(this,direction*handle,end,-surface*handle);
+                }
+                if(path.way.Count>0) return Through(1) || Through(.22f) || Through(0);
+                var chord=end-mouth;
+                var middle=mouth+chord*.5f;
+                // Keep a little arch on open runs. A fragment can still be
+                // in flight when the moving hand needs a fresh detour.
+                bool Via(Vector3 bend)
+                {
+                    path.Begin(mouth);
+                    var tangent=chord.normalized;
+                    return path.Span(this,forward,bend,tangent) && path.Span(this,tangent,end,-surface);
+                }
+                return Via(middle+eye.up*.18f) || Through(.22f) || Through(0) || Via(middle+eye.up*.55f) ||
+                     Via(middle+eye.up*.95f) || Via(middle-eye.right*.55f) || Via(middle+eye.right*.55f);
             }
 
             void Shine(OreContact ore,Vector3 lens,float air)
@@ -246,24 +345,31 @@ namespace Heliopause
                 var ray=new Color(.19f,.76f,1)*strength;
                 var ember=new Color(1,.26f,.055f)*strength;
                 var across=Vector3.Cross(face,eye.up).normalized;
-                var previous=lens;
-                for(int i=1;i<=18;i++)
+                var route=beam.samples;
+                var previous=route[0];
+                Line(lens,previous,.009f,ray*3.4f);
+                for(int i=1;i<route.Count;i++)
                 {
-                    float u=i/18f;
+                    float u=(float)i/(route.Count-1);
                     float jitter=4*u*(1-u);
                     float bend=.019f*Sin(9*u+clock*7)+.011f*Sin(47*i+clock*28);
-                    var next=Vector3.Lerp(lens,at,u)+jitter*(eye.right*bend+eye.up*(.015f*Cos(23*i+clock*21)));
+                    var next=route[i]+jitter*(eye.right*bend+eye.up*(.015f*Cos(23*i+clock*21)));
                     Line(previous,next,.034f,ray*(.32f*air));
                     Line(previous,next,.009f,ray*3.4f);
-                    if(i==14 || i==16)
+                    if(i==route.Count-5 || i==route.Count-3)
                     {
-                        float sign=i==14?1:-1;
-                        var fork=next+across*(sign*.076f)+face*.035f;
-                        Line(next,fork,.005f,ray*1.4f);
-                        Line(fork,at+across*(sign*.14f),.004f,ray);
+                        float sign=i==route.Count-5?1:-1;
+                        var fork=Vector3.Lerp(next,route[^1],.55f)+across*(sign*.105f);
+                        if(Clear(next,fork,.008f) && Clear(fork,route[^1],.008f))
+                        {
+                            Line(next,fork,.005f,ray*1.4f);
+                            Line(fork,route[^1],.004f,ray);
+                        }
                     }
                     previous=next;
                 }
+                Line(previous,contact+face*.04f,.034f,ray*(.32f*air));
+                Line(previous,contact+face*.04f,.009f,ray*3.4f);
                 Puff(at,.22f,ember*.64f);
                 Puff(at,.064f,new Color(4,1.6f,.55f)*strength);
                 for(int i=0;i<6;i++)
@@ -275,6 +381,7 @@ namespace Heliopause
                         float grow=Clamp01(p*3.6f-j-i*.1f);
                         if(grow<=0) break;
                         var b=a+grow*(way*.055f+Vector3.Cross(way,face)*(.032f*Sin(7*i+4*j)));
+                        if(!Clear(a,b,.009f)) break;
                         Line(a,b,.008f-j*.0018f,ember*(1.7f-.4f*j));
                         a=b;
                     }

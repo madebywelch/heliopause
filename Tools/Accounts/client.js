@@ -8,18 +8,18 @@ import { start } from "./local.js"
 const random = () => randomBytes(32).toString("base64url")
 const mail = []
 const { runtime, origin } = await start(message => mail.push(message))
-const client_id = "heliopause"
 const endpoint = origin + "/api/auth/oauth2/"
 
-async function post(path, fields, expected = 200) {
-  const response = await fetch(endpoint + path, {
-    method: "POST", body: new URLSearchParams({ client_id, ...fields }), redirect: "error",
-  })
-  assert.equal(response.status, expected, path)
-  if (path === "token") return response.json()
-}
-
 async function signIn(browser, method) {
+  const client_id = method === "email" ? "heliopause-launcher" : "heliopause"
+  async function post(path, fields, expected = 200) {
+    const response = await fetch(endpoint + path, {
+      method: "POST", body: new URLSearchParams({ client_id, ...fields }), redirect: "error",
+    })
+    assert.equal(response.status, expected, path)
+    if (path !== "revoke") return response.json()
+  }
+
   const state = random()
   const code_verifier = random()
   let code
@@ -67,6 +67,20 @@ async function signIn(browser, method) {
     const exchange = { grant_type: "authorization_code", code, code_verifier, redirect_uri }
     const first = await post("token", exchange)
     const renew = refresh_token => ({ grant_type: "refresh_token", refresh_token })
+    if (method === "email") {
+      assert.equal(first.pilot_name, "Pilot")
+      const mint = await fetch(endpoint + "game-code", {
+        method: "POST", headers: { Authorization: "Bearer " + first.access_token },
+      })
+      assert.equal(mint.status, 200)
+      const { code } = await mint.json()
+      const fields = { client_id: "heliopause", code }
+      const game = await post("game-login", fields)
+      assert.equal(game.pilot_name, "Pilot")
+      assert.ok(game.refresh_token && game.refresh_token !== first.refresh_token)
+      await post("game-login", fields, 400)
+      await post("token", { ...renew(game.refresh_token), client_id: "heliopause" })
+    }
     const second = await post("token", renew(first.refresh_token))
     assert.ok(first.refresh_token && second.refresh_token && first.refresh_token !== second.refresh_token)
     assert.ok(first.access_token && second.access_token && first.access_token !== second.access_token)

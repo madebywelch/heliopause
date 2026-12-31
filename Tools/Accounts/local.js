@@ -5,6 +5,7 @@ import { getMigrations } from "better-auth/db/migration"
 import { bundleWorker } from "./bundle.js"
 import { convertV4MiniflareOptions, Miniflare } from "miniflare"
 import { options } from "./auth.js"
+import { handoffSchema } from "./handoff.js"
 import { startDiscord } from "./local-discord.js"
 
 export async function start(capture) {
@@ -32,14 +33,15 @@ export async function start(capture) {
     await (await getMigrations(config)).runMigrations()
     const { adapter } = await betterAuth(config).$context
     // RFC 8252 section 7.3 permits the native client to choose the loopback port.
-    await adapter.create({ model: "oauthClient", data: {
-      clientId: "heliopause", name: "Heliopause", applicationType: "native",
+    for (const clientId of ["heliopause", "heliopause-launcher"]) await adapter.create({ model: "oauthClient", data: {
+      clientId, name: "Heliopause", applicationType: "native",
       redirectUris: ["http://127.0.0.1/callback"], tokenEndpointAuthMethod: "none",
       grantTypes: ["authorization_code", "refresh_token"], responseTypes: ["code"],
       scopes: ["offline_access"], requirePKCE: true, skipConsent: true,
     } })
     // Enforce one owner per identity and one method of each kind even across concurrent callbacks.
     await DB.batch([
+      DB.prepare(handoffSchema),
       DB.prepare("CREATE UNIQUE INDEX identity_owner ON account(providerId, accountId)"),
       DB.prepare("CREATE UNIQUE INDEX user_method ON account(userId, providerId)"),
       DB.prepare(`CREATE TRIGGER keep_verified_email BEFORE UPDATE OF email ON user

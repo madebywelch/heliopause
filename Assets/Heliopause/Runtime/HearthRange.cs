@@ -96,6 +96,51 @@ namespace Heliopause
             return false;
         }
 
+        internal static string CheckAim(int species,double x,double z)
+        {
+            x=Grid*Math.Round(x/Grid);
+            z=Grid*Math.Round(z/Grid);
+            float y=OceanWorld.IntactHeight(Lumen,x,z,0);
+            double globe=OceanWorld.RadiusOf(Lumen);
+            float mean=WorldClimate.Zone(Lumen,x/globe,z/globe,y).Celsius;
+            if(mean>10 || mean<(species==FaunaKinds.Thatchcurl?6:-3))
+                return species==FaunaKinds.Thatchcurl?"Needs a mean of 6 to 10 °C":"Needs a mean of -3 to 10 °C";
+            return y>=3 && Moss(x,z,y,Vector3.up)?null:"Needs sheltered moss";
+        }
+
+        // Aim and home both lie on the contact lattice. For a ring, face
+        // from the mound towards the aim and put the mound 44 m behind it.
+        internal static HearthRange Planted(in LifeSite aim,uint key)
+        {
+            bool ring=aim.Species==FaunaKinds.Thatchcurl;
+            double x=aim.East,z=aim.North;
+            if(ring)
+            {
+                x-=Grid*Mathf.RoundToInt(44*Mathf.Sin(aim.Heading)/Grid);
+                z-=Grid*Mathf.RoundToInt(44*Mathf.Cos(aim.Heading)/Grid);
+            }
+            double globe=OceanWorld.RadiusOf(Lumen);
+            if(Math.Abs(x)>globe*(35*Math.PI/180) || Math.Abs(z)>globe*Math.PI ||
+                Mathf.Abs(WorldClimate.Slant(Lumen,OceanWorld.PointOn(Lumen,x/globe,z/globe)))>.5735764f) return null;
+            float y=OceanWorld.IntactHeight(Lumen,x,z,0);
+            float mean=WorldClimate.Zone(Lumen,x/globe,z/globe,y).Celsius;
+            if(y<3 || mean< -3 || mean>10) return null;
+            float dx=OceanWorld.IntactHeight(Lumen,x+Grid,z,0)-OceanWorld.IntactHeight(Lumen,x-Grid,z,0);
+            float dz=OceanWorld.IntactHeight(Lumen,x,z+Grid,0)-OceanWorld.IntactHeight(Lumen,x,z-Grid,0);
+            var up=new Vector3(-dx,2*Grid,-dz).normalized;
+            if(up.y<.978148f || Vector3.Dot(up,Squall.Flow(Lumen).normalized)<-.06f || !Moss(x,z,y,up)) return null;
+            var site=new HearthRange(x,z,y,mean,key);
+            if(!site.Survey(aim.Heading)) return null;
+            if(ring)
+            {
+                site.SurveyRelics(true);
+                // A late guest must still reconstruct the family after digging erased the ring.
+                var p=site.relics[0];
+                if(p==Vector3.zero || x+p.x!=aim.East || z+p.z!=aim.North) return null;
+            }
+            return site;
+        }
+
         bool Foot(int east,int north)
         {
             // Both halves of every square under the heap must drain gently
@@ -109,10 +154,11 @@ namespace Heliopause
             return true;
         }
 
-        bool Survey()
+        bool Survey(float? bearing=null)
         {
             if(!Foot(0,0)) return false;
-            float turn=Draw(1)*2*Mathf.PI;
+            // Centre the first gap on the selected old ring.
+            float turn=bearing.HasValue?bearing.Value-(1+.18f*(Draw(2)+Draw(7)))*Mathf.PI/Ways:Draw(1)*2*Mathf.PI;
             int moss=0;
             for(int i=0;i<Ways;i++)
             {
@@ -153,7 +199,7 @@ namespace Heliopause
             return true;
         }
 
-        void SurveyRelics()
+        void SurveyRelics(bool ringFirst=false)
         {
             relics=new Vector3[5];
             int wanted=Draw(300)<.5f?3:4,count=0;
@@ -162,12 +208,13 @@ namespace Heliopause
             var wind=Squall.Flow(Lumen).normalized;
             for(int i=0;i<Ways && (bud || count<wanted);i++)
             {
-                int gap=((int)(Seed>>16)+i*3)%Ways;
+                bool target=ringFirst && i==0;
+                int gap=((ringFirst?0:(int)(Seed>>16))+i*3)%Ways;
                 var left=paths[gap].forward;
                 var right=paths[(gap+1)%Ways].forward;
                 var direction=(left+right).normalized;
-                int first=(int)(Draw(302+i)*5);
-                for(int attempt=0;attempt<5;attempt++)
+                int first=target?2:(int)(Draw(302+i)*5);
+                for(int attempt=0;attempt<(target?1:5);attempt++)
                 {
                     float range=34+5*((first+attempt*3)%5);
                     int x=Mathf.RoundToInt(direction.x*range/Grid),z=Mathf.RoundToInt(direction.z*range/Grid);
@@ -183,7 +230,7 @@ namespace Heliopause
                     if(mean< -3 || mean>10) continue;
                     var up=new Vector3(Corner(x-1,z)-Corner(x+1,z),2*Grid,Corner(x,z-1)-Corner(x,z+1)).normalized;
                     if(Vector3.Dot(up,wind)<-.06f || !Moss(e,n,h,up) || !Foot(x,z)) continue;
-                    if(bud) { relics[4]=p; bud=false; }
+                    if(bud && !target) { relics[4]=p; bud=false; }
                     else relics[count++]=p;
                     break;
                 }

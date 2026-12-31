@@ -15,7 +15,7 @@ import {
 export default {
   name: "Ores",
   since: "0070",
-  changed: "0342",
+  changed: "0378",
   related: [
     "cellarer",
     "soil-hose",
@@ -86,10 +86,20 @@ export default {
     // Runtime/GroundStream.cs (Iron, Jasper, Hematite), FreightBoard.cs (IronOrder).
     {
       heading: "Out of the rock",
-      body: "Hold the left button of the soil hose on the ore. On banded iron, red and grey chips stream from the stripes into the nozzle. Lumps fly off, about one a second, into your pack. Over 60 kg you slow down, so set an ore box within 10 m and they land there instead. Keep banded iron raw if you want to trade it for building crates on Lumen aboard Dray.",
+      body: "Hold the left button of the soil hose on the ore. On banded iron, red and grey chips stream from the stripes into the nozzle. Listen for a dull knock as each lump lands in your pack, about once a second. Keep banded iron raw if you want to trade it for building crates on Lumen aboard Dray.",
       picture: {
         src: "/hose-iron.webp",
         alt: "Red and grey chips fly from the bands of an iron deposit into the soil hose.",
+      },
+    },
+    {
+      // Runtime/OreBox.cs (Land, Knock), Messages.cs (Collected, Notify), Instruments.cs (Present).
+      heading: "How much ore did you pick up?",
+      keywords: ["ore pickups", "box full", "belt"],
+      body: "Look above the belt for the ore name and the weight you just collected. The kilograms add up while you keep sending the same ore to the same place. The message clears after three seconds. Carrying over 60 kg slows you down. Set an ore box within 10 m and watch “in Pack” change to “in box”.",
+      picture: {
+        src: "/tool-box-ground.webp",
+        alt: "Two open ore boxes stand in the grass. Green and brown lumps fill the one on the left.",
       },
     },
   ],

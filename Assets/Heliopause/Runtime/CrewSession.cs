@@ -68,6 +68,7 @@ namespace Heliopause
             Flora=game?.Flora ?? new FloraHistory();
             core=new CrewHost(this);
             if(game==null) return;
+            Account.FromLauncher();
             // Earlier builds showed this to every crewmate. It proves nothing.
             PlayerPrefs.DeleteKey(Prefs+"Identity");
             Name=PlayerPrefs.GetString(Prefs+"Name","Pilot "+Guid.NewGuid().ToString("N").Substring(0,4).ToUpperInvariant());

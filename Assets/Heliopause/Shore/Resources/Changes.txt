@@ -1,3 +1,8 @@
+0386
+- The mining beam and loose ore curve around rock edges
+- The game can now use your launcher sign-in
+- Place Hearthkeeper families and Thatchcurl rings on Lumen
+
 0385
 - Keys leave the dash. Hints guide your first three takeoffs
 - Hold Shift alone to see that W moves the ship and Shift boosts

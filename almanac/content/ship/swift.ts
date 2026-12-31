@@ -8,7 +8,7 @@ export default {
   keywords: ["starter ship", "first ship", "beginner"],
   order: 5,
   since: "0116",
-  changed: "0376",
+  changed: "0378",
   related: ["vesper", "ochre", "lumen", "rime", "freight", "kestrel", "sealing-foam"],
   summary:
     "Swift is the small runabout you start with on Vesper. Look for the raised frame around the round cockpit glass.",
@@ -49,10 +49,20 @@ export default {
       },
     },
     {
+      // Runtime/HullWound.cs (Crazing), HullPlating.cs (Strike), Kestrel.cs (Survey), DamageSurvey.cs.
+      heading: "Cracks in the windscreen",
+      keywords: ["hull damage", "structural survey", "cracked glass"],
+      body: "A light blow can leave a star of cracks and still keep the air in. Hold O to see through the hull without leaving your current view. With the hatches shut, look for “Sealed” at the top left. A hole count means air can escape, even if the panel says “No flow”.",
+      picture: {
+        src: "/0378-cracks.webp",
+        alt: "Fine cracks spread across Swift’s windscreen against the blue sky. The glass is still in place.",
+      },
+    },
+    {
       // Runtime/Burial.cs (Touched), HullPuncture.cs (HullGash), HullSeals.cs, DamageSurvey.cs.
       heading: "Find a leak after a crash",
-      keywords: ["broken window", "cracked glass", "hull breach", "windscreen"],
-      body: "A hard crash can tear Swift open where she struck the ground. A slide stretches the tear along the scrape. Check the cockpit glass as well as the metal. Hold O to check for holes, even if you hear no hiss. Spray sealing foam into the gap and watch the hole count drop. Hull plates only fit torn metal.",
+      keywords: ["broken window", "hull breach", "windscreen"],
+      body: "A hard crash can tear Swift open where she struck the ground. A slide stretches the tear along the scrape. Hold O and read the location of each hole relative to the hatch. Check the glass as well as the metal. Spray sealing foam into the gap and watch the hole count drop. Hull plates only fit torn metal.",
       picture: {
         src: "/0376-glass.webp",
         alt: "Cracks radiate from a jagged hole in Swift’s windscreen in front of the two orange seats.",
