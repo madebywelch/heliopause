@@ -825,6 +825,12 @@ namespace Heliopause
             yield return Aim(World(site,column.Position+new Vector3(0,.6f,0)));
             yield return frames(8);
             Note($"at the post '{game.Prompt}'");
+            if(only=="home-quest" && game.Prompt.Contains("Wind in"))
+            {
+                yield return Tap(Key.E);
+                yield return PlayFor(1);
+                Note($"reeled in '{game.Prompt}'");
+            }
             yield return Tap(Key.E);
             yield return frames(5);
             var front=game.Hull.Port.Contact+game.Hull.Port.Facing*Vector3.forward*1.5f;

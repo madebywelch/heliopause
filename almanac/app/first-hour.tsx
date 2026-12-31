@@ -29,7 +29,7 @@ export function FirstHour({ guide }: { guide: Entry }) {
             className="w-[34%] sm:w-full"
           />
           <span className="flex items-baseline gap-2 py-2 pl-3 sm:pl-0 font-semibold group-hover:text-(--gold)">
-            <span className="label">0{i + 1}</span>
+            <span className="label">{String(i + 1).padStart(2, "0")}</span>
             {heading}
           </span>
         </a>

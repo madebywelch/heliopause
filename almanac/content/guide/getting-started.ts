@@ -7,7 +7,7 @@ import { photos } from "../../lib/home";
 export default {
   name: "Getting started",
   since: "0399",
-  changed: "0435",
+  changed: "0437",
   keywords: ["first hour", "beginner", "new player", "walkthrough"],
   summary: "Your first hour on Vesper starts aboard Swift.",
   action: "Follow the red stones, build a shelter and fly for the last ingredient in steel.",
@@ -84,6 +84,24 @@ export default {
         src: "/oil-canister.webp",
         alt: "A white canister draws oil through a hose at a seep. Its gauge reads 8.5 L.",
       },
+    },
+    {
+      // Runtime/QuestText.cs (LightStep, Gather), Ore.cs, Substance.cs (Print.Table).
+      heading: "A light to carry",
+      picture: {
+        src: "/0437-quartz.webp",
+        alt: "The scanner finds a Quartz reef 2.7 m away beneath pebbly ground.",
+      },
+      body: "Set aside one more steel bar for a Hand lamp. You’ll also need one glass and one wire. Pin “A light to carry” in Quests to find both rocks in one trip.\nPulse in Ore mode at the helm. When the visor says “Land by Quartz reef”, touch down nearby. Scan the ground with the multi-tool, then switch to Dig and collect quartz for glass.",
+    },
+    {
+      // Runtime/QuestText.cs (Missing, InFurnace, Melt), JourneyQuests.cs (Personal).
+      heading: "Gather copper for wire",
+      picture: {
+        src: "/0437-copper.webp",
+        alt: "The multi-tool reads Copper ore at 2.5 m beside two rocks on sandy ground.",
+      },
+      body: "When the visor switches to Copper ore, fly to the next deposit and dig again. The quest skips rocks in your pack or in the furnace back home, even while they melt.\nBack home, melt quartz and copper separately. Take glass and wire from Bars out. With those and the steel bar, print the Hand lamp aboard Swift and choose Take to finish the quest.",
     },
   ],
 };

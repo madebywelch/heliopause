@@ -220,7 +220,7 @@ namespace Heliopause
             yield return PlayFor(2);
         }
 
-        static IEnumerator VisitPrinter()
+        static IEnumerator VisitPrinter(Tool product=Tool.Canister)
         {
             yield return In();
             Require(MakerPlaces.Of(game.Hull,out var pose),"Swift printer");
@@ -228,7 +228,7 @@ namespace Heliopause
             yield return Aim(pose.position+pose.up*.33f+pose.forward*.2f);
             yield return Tap(Key.E);
             yield return PlayFor(5);
-            string stage=only=="home-quest"?"after-steel":"after-glass";
+            string stage=product==Tool.Lamp?"lamp-printer":only=="home-quest"?"after-steel":"after-glass";
             Note($"{stage}, printer open {game.Pack.Printer!=null}");
             Snap(stage);
             if(only is "home-hour-oil" or "home-quest")
@@ -237,22 +237,22 @@ namespace Heliopause
                 // Click the displayed row, including the printer's reordered Next suggestion.
                 var rows=(List<int>)typeof(Instruments).GetField("prints",System.Reflection.BindingFlags.Instance|
                     System.Reflection.BindingFlags.NonPublic).GetValue(game.GetComponent<Instruments>());
-                int recipe=Heliopause.Print.Row(Tool.Canister);
+                int recipe=Heliopause.Print.Row(product);
                 int index=rows.IndexOf(recipe-1);
-                Require(index>=0,"oil canister recipe visible");
+                Require(index>=0,product+" recipe visible");
                 var page=typeof(Instruments).GetField("printTop",System.Reflection.BindingFlags.Instance|
                     System.Reflection.BindingFlags.NonPublic);
                 int Top()=>(int)page.GetValue(game.GetComponent<Instruments>());
                 for(int i=0;i<rows.Count && index>=Top()+7;i+=7)
                     yield return Choose(new Vector2(795,485));
-                Require(index>=Top() && index<Top()+7,"canister on current printer page");
+                Require(index>=Top() && index<Top()+7,product+" on current printer page");
                 yield return Choose(new Vector2(745,106+(index-Top())*54));
                 yield return PlayFor(2);
-                Snap("can-recipe");
+                Snap(product+"-recipe");
                 yield return Choose(new Vector2(998,688));
-                Require(game.Goods.State.Recipe==recipe,"Print starts the can");
-                yield return Wait("canister",()=>game.Goods.State.Finished,90);
-                Require(game.Goods.State.Finished,"finished canister");
+                Require(game.Goods.State.Recipe==recipe,"Print starts "+product);
+                yield return Wait(product.ToString(),()=>game.Goods.State.Finished,90);
+                Require(game.Goods.State.Finished,"finished "+product);
                 yield return Choose(new Vector2(998,688));
                 yield return PlayFor(2);
             }

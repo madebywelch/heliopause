@@ -4,6 +4,7 @@ using System.Collections;
 using UnityEngine;
 using UnityEngine.InputSystem;
 using UnityEngine.InputSystem.LowLevel;
+using Tool=Heliopause.Inventory.Tool;
 
 namespace Heliopause
 {
@@ -28,7 +29,8 @@ namespace Heliopause
             State("awake");
             if(game.QuestDone(Quest.SeatOrCanister))
             {
-                Note($"end of canister route, next quest {game.QuestPin}");
+                if(game.QuestDone(Quest.Lamp)) yield return TryLeg("next trip",NextTrip());
+                else yield return TryLeg("lamp",LampTrip());
                 face=old;
                 yield break;
             }
@@ -77,8 +79,25 @@ namespace Heliopause
         static IEnumerator BringGraphite()
         {
             Require(game.Outside,"restored outside by the site");
+            yield return Sweep(Matter.Graphite,"Graphite schist");
+            Require(game.QuestDone(Quest.Graphite),"collected graphite");
+            yield return ReadPlan(Quest.Power);
+            yield return Helm1();
+            if(!game.EngineOn) yield return Tap(Key.I);
+            yield return PlayFor(10,()=>game.EngineSpool>=1);
+            yield return FlyMarked("Home");
+            yield return Tap(Key.F);
+            yield return PlayFor(3);
+            yield return LeaveShip1();
+            Require(game.Outside,"home again");
+            yield return Workshop();
+        }
+
+        static IEnumerator Sweep(Matter ore,string name,float heading=0)
+        {
             int index=0;
-            foreach(int angle in new[]{55,125,90,160,15,205,315,260})
+            foreach(int angle in ore==Matter.Graphite?new[]{55,125,90,160,15,205,315,260}:
+                new[]{0,25,-25,50,-50,85,-85,120,-120,150,-150,180})
             {
                 yield return Down(Key.Backquote);
                 Pointer(false,90*Vector2.right);
@@ -87,37 +106,406 @@ namespace Heliopause
                 press(Array.Empty<Key>());
                 yield return frames(4);
                 Require(game.Pack.ScannerEquipped,"Scan");
-                face(angle,40);
+                face(heading+angle,40);
                 yield return frames(10);
                 InputSystem.QueueStateEvent(Mouse.current,new MouseState().WithButton(MouseButton.Right));
                 InputSystem.Update();
                 yield return PlayFor(3);
                 var scan=game.Pack.Scanner;
                 Note($"sample {scan.Name} {scan.Distance:F1} m {scan.Detail}");
-                bool found=scan.Name=="Graphite schist";
-                Snap("sample-"+index++);
+                bool found=scan.Name==name;
+                Snap(ore+"-sample-"+index++);
                 Pointer(false);
                 yield return PlayFor(.5f);
                 if(!found) continue;
                 yield return JourneyDig();
                 yield return Push();
-                yield return PlayFor(9,()=>Lumps(Matter.Graphite)>=3);
+                yield return PlayFor(9,()=>Lumps(ore)>=3);
                 Pointer(false);
                 yield return frames(10);
-                if(Lumps(Matter.Graphite)>0) break;
+                Note($"dug {Lumps(ore)} {ore}");
+                if(Lumps(ore)>0) break;
             }
-            Require(game.QuestDone(Quest.Graphite),"collected graphite");
+            Require(Lumps(ore)>0,"collected "+name);
             yield return HandsFree();
-            yield return ReadPlan(Quest.Power);
-            yield return Helm1();
-            if(!game.EngineOn) yield return Tap(Key.I);
-            yield return PlayFor(10,()=>game.EngineSpool>=1);
-            yield return FlyMarked(1,true);
+        }
+
+        static IEnumerator AtRock(Matter ore,string name)
+        {
             yield return Tap(Key.F);
             yield return PlayFor(3);
             yield return LeaveShip1();
-            Require(game.Outside,"home again");
-            yield return Workshop();
+            Require(game.Outside,"at the steps");
+            var hud=game.GetComponent<Instruments>();
+            Vector3 Mark()
+            {
+                if(!hud.SurfacePin(out var mark)) throw new InvalidOperationException("lost mark");
+                return mark;
+            }
+            float heading=0;
+            var delta=Mark()-game.transform.position;
+            if(delta.magnitude>5)
+            {
+                heading=Mathf.Atan2(delta.x,delta.z)*Mathf.Rad2Deg;
+                yield return Go("toward "+name,Mark,5,true,40);
+            }
+            yield return Sweep(ore,name,heading);
+            State("collected "+ore);
+        }
+
+        static IEnumerator ClickMapOrBook(Vector2 point)
+        {
+            var state=new MouseState{position=point};
+            InputSystem.QueueStateEvent(Mouse.current,state);
+            InputSystem.Update();
+            yield return frames(5);
+            InputSystem.QueueStateEvent(Mouse.current,state.WithButton(MouseButton.Left));
+            InputSystem.Update();
+            yield return frames(1);
+            InputSystem.QueueStateEvent(Mouse.current,state);
+            InputSystem.Update();
+            yield return frames(4);
+        }
+
+        static IEnumerator OilGuide()
+        {
+            yield return Tap(Key.F1);
+            Require(game.Reading,"Almanac open");
+            foreach(char c in "oil")
+            {
+                InputSystem.QueueTextEvent(Keyboard.current,c);
+                InputSystem.Update();
+                yield return PlayFor(.4f);
+            }
+            yield return PlayFor(7);
+            Snap("oil-index");
+            Require(game.Book.Page==null,"oil search");
+            yield return Tap(Key.Enter);
+            for(int i=0;i<6;i++)
+            {
+                Require(game.Book.Page!=null,"selected article");
+                Note($"oil search opened {game.Book.Page.name}");
+                Snap("oil-guide-"+i);
+                yield return PlayFor(8);
+                if(i<5) yield return PlayFor(1.25f,null,Key.DownArrow);
+            }
+            yield return Tap(Key.F1);
+        }
+
+        static IEnumerator AfterOil()
+        {
+            yield return Tap(Key.Digit3);
+            yield return Tap(Key.F1);
+            Require(game.Reading,"Almanac opened");
+            yield return PlayFor(5);
+            Snap("book-open");
+            if(game.Book.Page!=null) yield return ClickMapOrBook(new Vector2(460,760));
+            if(game.Book.Page==null)
+            {
+                foreach(char c in "oil")
+                {
+                    InputSystem.QueueTextEvent(Keyboard.current,c);
+                    yield return PlayFor(.3f);
+                }
+                yield return PlayFor(5);
+                Snap("oil-results");
+                yield return Tap(Key.Enter);
+            }
+            for(int i=0;i<4;i++)
+            {
+                yield return PlayFor(9);
+                Note($"read {game.Book.Page?.name}");
+                Snap("read-"+i);
+                if(i<3) yield return PlayFor(.75f,null,Key.DownArrow);
+            }
+            if(game.Reading) yield return Tap(Key.F1);
+            yield return Tap(Key.F5);
+            yield return PlayFor(3);
+            yield return PlayFor(.12f,null,Key.LeftShift,Key.Tab);
+            for(int i=0;i<5;i++)
+            {
+                yield return PlayFor(6);
+                Snap("attribute-"+i);
+                yield return Tap(Key.DownArrow);
+            }
+            if(game.QuestsOpen) yield return Tap(Key.F5);
+        }
+
+        static IEnumerator NextTrip()
+        {
+            int can=game.Pack.CanisterSlot;
+            if(can>=0 && game.Pack.Store.Slots[can].OilLevel>=1)
+            {
+                if(Environment.GetEnvironmentVariable("HELIOPAUSE_QUEST_LEG")=="guide")
+                    yield return OilGuide();
+                else yield return AfterOil();
+                yield break;
+            }
+            if(game.Outside)
+            {
+                yield return LookForOil();
+                yield break;
+            }
+            yield return Tap(Key.F5);
+            yield return PlayFor(7);
+            Snap("finished");
+            yield return Tap(Key.F5);
+            yield return Tap(Key.F1);
+            if(game.Reading && game.Book.Page==null)
+            {
+                foreach(char c in "oil canister")
+                {
+                    InputSystem.QueueTextEvent(Keyboard.current,c);
+                    yield return PlayFor(.25f);
+                }
+                yield return PlayFor(3);
+                Snap("oil-search");
+                yield return Tap(Key.Enter);
+            }
+            yield return PlayFor(12);
+            Snap("oil-page");
+            Note($"book {game.Book?.Page?.name}");
+            if(game.Reading) yield return Tap(Key.F1);
+            if(game.Pack.Held==Tool.Lamp) yield return Tap(Key.Digit5);
+            yield return Helm1();
+            if(!game.avionics.OreMode) yield return Tap(Key.N);
+            yield return Tap(Key.Tab);
+            yield return PlayFor(9);
+            Snap("oil-pulse");
+            yield return Tap(Key.F);
+            yield return PlayFor(3);
+            yield return LeaveShip1();
+            Require(game.Outside,"on foot for oil");
+            if(game.Pack.Held!=Tool.Lamp) yield return Tap(Key.Digit5);
+            for(int i=0;i<8;i++)
+            {
+                face(45*i,12);
+                yield return PlayFor(2);
+                Snap("horizon-"+i);
+            }
+        }
+
+        static IEnumerator LookForOil()
+        {
+            int slot=game.Pack.CanisterSlot;
+            Require(slot>=0,"canister on belt");
+            if(game.transform.position.x<0)
+            {
+                // The pool was on our right under the hull, ground-6.
+                if(game.Pack.Held!=Tool.Lamp) yield return Tap(Key.Digit5);
+                face(90,35);
+                yield return PlayFor(3);
+                Snap("pool");
+                yield return PlayFor(1,null,Key.W);
+                face(90,60);
+                yield return PlayFor(2);
+                Snap("wet");
+                yield return Tap(Key.Digit1+slot);
+                yield return FillCan(slot,true);
+                if(game.Pack.Store.Slots[slot].Charge==0) yield break;
+                yield return Tap(Key.Tab);
+                yield return PlayFor(6);
+                Snap("full");
+                yield return Tap(Key.Tab);
+                yield return Tap(Key.Digit5);
+                yield return Go("back round bow",()=>new Vector3(-8,0,10),1,false,20);
+                yield return Go("toward hatch",()=>new Vector3(7,0,10),1,false,20);
+                yield return In();
+                yield return Tap(Key.Digit1+slot);
+                yield return PlayFor(3);
+                yield return Tap(Key.Tab);
+                yield return PlayFor(8);
+                Snap("oil-aboard");
+                yield break;
+            }
+            if(game.Pack.Held!=Tool.Canister) yield return Tap(Key.Digit1+slot);
+            yield return PlayFor(4);
+            yield return Tap(Key.Tab);
+            yield return PlayFor(7);
+            Snap("canister-card");
+            yield return Tap(Key.Tab);
+            yield return Tap(Key.Digit5);
+            // The panel at the end of survey read 112 degrees left, range 8 m.
+            // Round Swift's nose with the lamp and look across that patch.
+            yield return Go("past bow",()=>new Vector3(7,0,10),1,false,15);
+            yield return Go("across bow",()=>new Vector3(-8,0,10),1,false,20);
+            yield return Go("near oil",()=>new Vector3(-8,0,0),1,false,15);
+            for(int i=0;i<8;i++)
+            {
+                face(180+i*45,34);
+                yield return PlayFor(2);
+                Snap("ground-"+i);
+            }
+            yield return Tap(Key.Digit1+slot);
+            yield return FillCan(slot,false);
+        }
+
+        static IEnumerator FillCan(int slot,bool pool)
+        {
+            for(int i=0;i<6;i++)
+            {
+                if(pool) face(90+(i%3-1)*25,i<3?58:72);
+                else face(180+(i%3-1)*40,i<3?27:48);
+                yield return PlayFor(1);
+                Pointer(true);
+                yield return PlayFor(3);
+                Pointer(false);
+                yield return PlayFor(.5f);
+                Note($"canister {game.Pack.Store.Slots[slot].Charge} g, {game.Prompt}");
+                Snap("pour-"+i);
+                if(game.Pack.Store.Slots[slot].Charge>0)
+                {
+                    Pointer(true);
+                    yield return PlayFor(25,()=>game.Pack.Store.Slots[slot].OilLevel>=1);
+                    Pointer(false);
+                    Note($"filled {game.Pack.Store.Slots[slot].Charge} g");
+                    break;
+                }
+            }
+        }
+
+        static IEnumerator LampTrip()
+        {
+            if(game.Pack.Store.Holds(Tool.Glass)>0 && game.Pack.Store.Holds(Tool.Wire)>0)
+            {
+                yield return PrintLamp();
+                yield break;
+            }
+            if(game.Outside && Lumps(Matter.Copper)>0 && game.Home.Of(Home1)!=null && Flat(Door(0),game.transform.position)<60)
+            {
+                yield return FinishLamp();
+                yield break;
+            }
+            if(Lumps(Matter.Quartz)>0)
+            {
+                yield return ReadPlan(Quest.Lamp);
+                if(Lumps(Matter.Copper)==0)
+                {
+                    yield return LampFlight("Copper");
+                    yield return AtRock(Matter.Copper,"Copper ore");
+                    yield break;
+                }
+                yield return LampFlight("Home");
+                yield return Tap(Key.F);
+                yield return PlayFor(3);
+                yield return LeaveShip1();
+                Require(game.Outside,"returned with both ores");
+                yield break;
+            }
+            if(game.Seat==Expedition.Station.Helm)
+            {
+                if(game.Map.FollowedName(0)!="Quartz") yield return LampFlight("Quartz");
+                yield return AtRock(Matter.Quartz,"Quartz reef");
+                yield break;
+            }
+            yield return ReadPlan(Quest.Lamp);
+            yield return LeaveShip1();
+            Require(game.Outside,"at the steps");
+            var toward=Door(0)-Yard1;
+            toward.y=0;
+            var side=Vector3.Cross(Vector3.up,toward.normalized);
+            var via=Door(0)-toward.normalized*13+side*7;
+            yield return Go("past pit",()=>via,.7f,true,14,true);
+            yield return Go("door from right",()=>Door(1)+side*3,.8f,false,12,true);
+            yield return Empty();
+            Require(game.Pack.Store.Holds(Stuff.Item(Substance.Steel))>0,"spare steel");
+            yield return Leave();
+            yield return Go("around the iron",()=>via,.7f,true,12,true);
+            yield return LampFlight("Quartz");
+        }
+
+        static IEnumerator LampFlight(string destination)
+        {
+            if(game.Seat!=Expedition.Station.Helm) yield return Helm1();
+            if(!game.EngineOn) yield return Tap(Key.I);
+            yield return PlayFor(10,()=>game.EngineSpool>=1);
+            if(destination!="Home")
+            {
+                if(!game.avionics.OreMode) yield return Tap(Key.N);
+                yield return Tap(Key.Tab);
+                yield return PlayFor(8);
+                Snap("pulse-"+destination);
+            }
+            yield return FlyMarked(destination);
+        }
+
+        static IEnumerator MeltForLamp(Matter ore,Substance bar)
+        {
+            yield return Aim(World(Home1,Hearth.Position+Vector3.up*.7f));
+            yield return frames(6);
+            yield return Tap(Key.E);
+            yield return frames(6);
+            Require(game.Pack.Oven!=null,"furnace open");
+            yield return Shift(t=>t==Stuff.Item(ore));
+            yield return PlayFor(3);
+            Snap("melt-"+bar);
+            Note($"loaded {ore}, {Holds(Fire)}");
+            yield return Wait(bar.ToString(),()=>Bars(bar)>0,120);
+            Require(Bars(bar)>0,"made "+bar);
+            yield return Shift(t=>t==Stuff.Item(bar),false);
+            yield return PlayFor(1);
+            Require(game.Pack.Store.Holds(Stuff.Item(bar))>0,"took "+bar);
+            State("first "+bar);
+            yield return Tap(Key.Tab);
+        }
+
+        static IEnumerator FinishLamp()
+        {
+            yield return HandsFree();
+            yield return Aim(Door(0,1));
+            yield return PlayFor(2);
+            Snap("back-home");
+            var toward=Door(0)-Yard1;
+            toward.y=0;
+            var side=Vector3.Cross(Vector3.up,toward.normalized);
+            var via=Door(0)-toward.normalized*13+side*7;
+            bool close=Flat(Door(0),Yard1)<12;
+            if(!close) yield return Go("round pit",()=>via,.7f,true,15,true);
+            if(!Home1.Cable.Plugged)
+            {
+                yield return Cable();
+                if(!close) yield return Go("past pit",()=>via,.8f,true,18,true);
+            }
+            if(!close) yield return Go("door from right",()=>Door(1)+side*3,.8f,false,12,true);
+            yield return Enter();
+            yield return MeltForLamp(Matter.Quartz,Substance.Glass);
+            yield return MeltForLamp(Matter.Copper,Substance.Wire);
+            yield return ReadPlan(Quest.Lamp);
+            yield return Leave();
+            if(!close) yield return Go("back to ship",()=>via,.7f,true,12,true);
+            yield return PrintLamp();
+        }
+
+        static IEnumerator PrintLamp()
+        {
+            if(game.Outside)
+            {
+                yield return Go("in front of steps",()=>Yard1,.3f,false,10,true);
+                yield return Aim(Hatch1);
+                yield return PlayFor(1);
+                Note($"from ground {game.Prompt}");
+                Snap("stairs");
+                bool Climb()=>game.Prompt.Contains("Climb aboard") || !game.Outside;
+                if(!Climb()) yield return PlayFor(.65f,Climb,Key.W);
+                if(game.Outside && Climb()) yield return Tap(Key.E);
+                if(game.Outside)
+                {
+                    yield return Aim(Hatch1);
+                    yield return PlayFor(1.4f,Climb,Key.Space,Key.W);
+                    if(game.Outside && Climb()) yield return Tap(Key.E);
+                }
+                yield return PlayFor(2);
+                Note($"by hatch {game.Prompt} aboard {!game.Outside}");
+            }
+            yield return VisitPrinter(Tool.Lamp);
+            int at=Array.FindIndex(game.Pack.Store.Slots,s=>s.Item==Tool.Lamp);
+            Require(at>=0 && at<Inventory.BeltSize,"lamp on belt");
+            Require(game.QuestDone(Quest.Lamp),"all quests complete");
+            yield return Tap(Key.Digit1+at);
+            yield return PlayFor(3);
+            Require(game.Pack.Held==Tool.Lamp,"lamp equipped");
+            Note($"lamp in hand on key {at+1}");
+            Snap("lamp-in-hand");
         }
 
         static IEnumerator FirstCan()
@@ -169,7 +557,7 @@ namespace Heliopause
             if(!game.EngineOn) yield return Tap(Key.I);
             yield return PlayFor(10,()=>game.EngineSpool>=1);
             if(!game.avionics.OreMode) yield return Tap(Key.N);
-            yield return FlyMarked(3);
+            yield return FlyMarked("Unknown ore");
             yield return Tap(Key.F);
             yield return PlayFor(3);
             yield return LeaveShip1();
@@ -187,37 +575,40 @@ namespace Heliopause
             Snap("outcrop");
         }
 
-        static IEnumerator FlyMarked(int row,bool home=false)
+        static IEnumerator FlyMarked(string destination)
         {
             yield return Tap(Key.M);
             yield return PlayFor(4);
             Require(game.Map.Open,"surface map");
             Snap("select");
-            IEnumerator Hit(Vector2 point)
-            {
-                var state=new MouseState{position=point};
-                InputSystem.QueueStateEvent(Mouse.current,state);
-                InputSystem.Update();
-                yield return frames(5);
-                InputSystem.QueueStateEvent(Mouse.current,state.WithButton(MouseButton.Left));
-                InputSystem.Update();
-                yield return frames(1);
-                InputSystem.QueueStateEvent(Mouse.current,state);
-                InputSystem.Update();
-                yield return frames(4);
-            }
-            yield return Hit(new Vector2(602,760));
+            yield return ClickMapOrBook(new Vector2(602,760));
             yield return PlayFor(3);
             Snap("places");
-            yield return Hit(game.Map.RowPixels(row).center);
+            // Places sorts by distance each time. Read just the names painted
+            // in the visible rows and click the first matching label.
+            var map=game.Map;
+            var type=map.GetType();
+            var rows=(IList)type.GetField("rows",Deep).GetValue(map);
+            int top=(int)type.GetField("scroll",Deep).GetValue(map);
+            int count=(int)type.GetProperty("VisibleRows",Deep).GetValue(map);
+            int row=-1;
+            for(int i=0;i<count;i++)
+            {
+                var entry=rows[top+i];
+                var place=(Landmark)entry.GetType().GetField("Place",Deep).GetValue(entry);
+                Note($"Places {i+1} {place.Name}");
+                if(place.Name==destination && row<0) row=i;
+            }
+            Require(row>=0,"visible row for "+destination);
+            yield return ClickMapOrBook(game.Map.RowPixels(row).center);
             yield return PlayFor(2);
             Snap("choice");
             Note($"selected {game.Map.FollowedName(0)}");
-            if(game.Map.FollowedName(0)=="")
+            if(game.Map.FollowedName(0)!=destination)
             {
-                yield return Hit(game.Map.RowPixels(row).center);
+                yield return ClickMapOrBook(game.Map.RowPixels(row).center);
                 yield return PlayFor(1);
-                if(game.Map.FollowedName(0)=="") yield return Hit(new Vector2(1086,560));
+                if(game.Map.FollowedName(0)!=destination) yield return ClickMapOrBook(new Vector2(1086,560));
                 Snap("follow");
             }
             yield return PlayFor(2);
@@ -231,17 +622,17 @@ namespace Heliopause
             }
             Note($"guidance {game.Map.FollowedName(0)}, power {game.Power.Live}, map {game.Map.Open}");
             Note($"following {game.Map.FollowedName(0)} {Mark().magnitude:F0} m");
-            Require(game.Map.FollowedName(0)==(home?"Home":"Unknown ore"),"chose destination");
+            Require(game.Map.FollowedName(0)==destination,"chose destination");
             yield return PlayFor(40,()=>game.Hovering && game.Local.Clearance>420,Key.Space);
             Require(game.Hovering && game.Local.Clearance>10,"lifted");
             yield return PlayFor(12,()=>game.PilotVelocity.magnitude<2,Key.X);
-            bool pulse=home;
+            bool pulse=destination=="Home";
             for(int i=0;i<60 && Mark().magnitude>18;i++)
             {
                 var pin=Mark();
                 float d=pin.magnitude;
                 Note($"mark {game.Map.FollowedName(0)} {d:F0} m, clearance {game.Local.Clearance:F0} m");
-                if(!pulse && d<1150)
+                if(!pulse && d<(destination=="Unknown ore"?1150:250))
                 {
                     yield return Tap(Key.Tab);
                     yield return PlayFor(4);
