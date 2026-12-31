@@ -46,7 +46,7 @@ export default {
     ...suits.map((s) => s.name),
   ],
   since: "0008",
-  changed: "0427",
+  changed: "0430",
   related: [
     "swift",
     "soil-press",
@@ -260,9 +260,9 @@ export default {
       },
     },
     {
-      // Runtime/Inventory.cs, Items.cs, HeldTools.cs and JourneyNext.cs (ScanAdvice).
+      // Runtime/Inventory.cs, Items.cs, HeldTools.cs, JourneyNext.cs (ScanAdvice), QuestText.cs (Mine) and SettingsTable.cs.
       heading: "Identify a plant or animal",
-      body: "Choose Scan on the right of the multi-tool. Hold the right mouse button and keep the dot on a plant or animal to read its name. Aim at exposed ore to check its grade. With hints on, the first time your hand scanner names something with an Almanac entry, you’ll see the shortcut for opening it. This hint appears once per journey.",
+      body: "Choose Scan on the right of the multi-tool. Hold the right mouse button or L2 to aim, or press once if Closer look is set to “Click once”. Keep the dot on a plant or animal to read its name. Aim at exposed ore to check its grade. With hints on, the first time your hand scanner names something with an Almanac entry, you’ll see the shortcut for opening it. This hint appears once per journey.",
       picture: {
         src: "/tool-scanner.webp",
         alt: "The hand detector’s wide screen reads LIFE SCAN above a green sweep.",
@@ -396,10 +396,11 @@ export default {
       },
     },
     {
-      // Runtime/WayIn.cs (BoardParked), HomeLedger.cs (Hose), Expedition.cs, CrewParked.cs, CrewSession.cs.
-      heading: "Change ships at home with a crew",
-      keywords: ["switch ships", "guest aboard", "rejoining crew"],
-      body: "If the host leaves Kestrel beside Swift, nearby crewmates can see both ships. Only the host can change ships. Park both ships within 60 m of the same home on dry ground. Stop the engines, unplug your ship from home and put down anything you’re carrying. Wait for guests to leave your ship. Walk up to the other ship’s door and press E when Board appears. Guests see “The host is changing ships. Rejoining crew.” and rejoin automatically in their own ships.",
+      // Runtime/WayIn.cs (BoardParked, PrepareShaders), ShipPlacement.cs (PlacedPair),
+      // HomeLedger.cs (Hose), CrewParked.cs (AtParkedDoor), Expedition.cs and CrewSession.cs.
+      heading: "Switch between parked ships",
+      keywords: ["switch ships", "guest aboard", "rejoining crew", "change ships at home"],
+      body: "Park both ships on dry ground within 60 m of the same home. If you placed either ship through Creative, you can switch away from home too.\nStop the engines, unplug your ship from home and put down anything you’re carrying. Aim at the other ship’s door from within 4.25 m. Press E when you see “Board” and the ship’s name. The new cabin loads faster now.\nIn a crew, only the host can switch ships. Wait for guests to leave your ship first. They’ll see “The host is changing ships. Rejoining crew.” and rejoin automatically in their own ships.",
       picture: {
         src: "/swift.webp",
         alt: "Swift’s side door sits above two folding steps just behind the cockpit.",

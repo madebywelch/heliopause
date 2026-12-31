@@ -7,7 +7,7 @@ import { photos } from "../../lib/home";
 export default {
   name: "Getting started",
   since: "0399",
-  changed: "0427",
+  changed: "0430",
   keywords: ["first hour", "beginner", "new player", "walkthrough"],
   summary: "Your first hour on Vesper starts aboard Swift.",
   action: "Follow the red stones, build a shelter and fly for the last ingredient in steel.",
@@ -23,12 +23,12 @@ export default {
     {
       // SessionDisplay.cs, LoadingView.cs, WayIn.cs, Pipelines.cs, KeyMap.cs and QuestWindow.cs.
       heading: "Start a new journey",
-      keywords: ["Windows", "Vulkan", "Preparing shaders", "main menu"],
+      keywords: ["Windows", "Vulkan", "Preparing shaders", "main menu", "Mac loading pause"],
       picture: {
         src: "/0413-menu.webp",
         alt: "New journey is highlighted above Creative in the menu beside Kestrel on the dunes.",
       },
-      body: "On a Windows 10 or 11 PC, download Heliopause. Open HeliopauseSetup.exe in Downloads. Check the download size above Install, then choose Install. If Windows blocks the unsigned installer, leave protection on and use the Discord link on the download page.\nChoose Play, then New journey. On Windows your ship stays in view while the game loads. “Preparing shaders” gets the graphics ready for your first flight with Vulkan.\nThe game saves as you go. Next time, check your ship and location beside Continue.\nYou wake inside Swift. Press F5 or choose More > Quests on a controller. Follow First iron on your visor from the bunk to the ore.",
+      body: "On a Windows 10 or 11 PC, download Heliopause. Open HeliopauseSetup.exe in Downloads. Check the download size above Install, then choose Install. If Windows blocks the unsigned installer, leave protection on and use the Discord link on the download page.\nChoose Play, then New journey. On Windows your ship stays in view while the game loads. “Preparing shaders” gets the graphics ready for your first flight with Vulkan. On Mac, New journey now skips the long pause just before you see the hatch.\nThe game saves as you go. Next time, check your ship and location beside Continue.\nYou wake inside Swift. Press F5 or choose More > Quests on a controller. Follow First iron on your visor from the bunk to the ore.",
     },
     {
       heading: "Step outside Swift",
@@ -39,13 +39,13 @@ export default {
       body: "Move the mouse or right stick to look around. Use WASD or the left stick to get up and walk to the side hatch.\nFace the hatch and press E or Square. When the steps unfold, walk down into the grass. Look for a trail of rusty red stones.",
     },
     {
-      // QuestText.cs, JourneyQuests.cs and PilotAttributes.cs (PilotProgress.Earn).
+      // QuestText.cs (Mine), SettingsTable.cs (Closer look), JourneyQuests.cs and PilotAttributes.cs (PilotProgress.Earn).
       heading: "Dig up iron",
       picture: {
         src: "/hose-iron.webp",
         alt: "Red and grey chips stream from a striped iron deposit into the digging tool.",
       },
-      body: "Follow the stones to a striped red boulder. Hold the backquote key (\u0060) or D-pad down, point up to Dig with the mouse or right stick and release.\nAim at a red band and hold the left mouse button or R2. Listen for a knock as each lump arrives. Open your pack with Tab or D-pad up. The first lump completes First iron and earns your pilot one point. Close your pack and gather four lumps (12 kg) for steel. In Quests, open Attributes to spend your point or choose Later to keep it.",
+      body: "Follow the stones to a striped red boulder. Hold the backquote key (\u0060) or D-pad down, move the mouse or right stick right to Scan and release.\nFirst iron shows how to aim. Hold the right mouse button or L2. If Closer look is set to “Click once”, press it once instead. Keep the dot on bare rock until you see “Banded iron”.\nOpen the tool ring again, point up to Dig and release. Aim at a red band and hold the left mouse button or R2. Listen for a knock as each lump arrives. Open your pack with Tab or D-pad up. The first lump completes First iron and earns your pilot one point. Close your pack and gather four lumps (12 kg) for steel. In Quests, open Attributes to spend your point or choose Later to keep it.",
     },
     {
       // HomeBuild.cs (Ready), HomeFrames.cs (Hints), HomeLedger.cs (Explain).
@@ -57,10 +57,10 @@ export default {
       body: "Pick a flat patch near Swift’s steps so a 30 m cable can reach the ship. Stand on the side where you want the door.\nPress 3 or cycle with R1 to the building crate. Aim at clear ground. If you see “Too close to the ship”, aim farther from Swift. When the unfold prompt appears, left-click or press R2. Wait for the walls to unfold and the light to come on. Face the door and press E or Square to open it. All 180 blocks are still aboard Swift.",
     },
     {
-      // QuestText.cs (BuildStep, WorkshopShort), HomeWheel.cs (Find), HomeLedger.cs (HomeCable.Length).
+      // QuestText.cs (BuildStep, Short), HomeWheel.cs (Find), HomeLedger.cs (HomeCable.Length).
       heading: "Build a furnace",
       picture: photos.hearth,
-      body: "In Quests, select “A furnace at home” to see how many blocks will be left after the furnace and power post. Inside the shelter, draw the Builder with 2 or cycle to it with R1. Hold Q or L1 for parts. The Builder opens on the page for the part in hand. Follow the visor hint and scroll or tap R1 to reach Living. Point at Furnace. When the centre shows 110 blocks, release Q or L1. Place it clear of the door with left click or R2. That leaves 70 blocks.\nStow the Builder with 2 or Circle. Press E or Square at the furnace. Shift-click iron or select it and press Triangle to send it to the upper rows. “No power” is fine for now. The iron waits in the side tray.\nAim for three steel bars. You’ll need graphite as well as iron.",
+      body: "In Quests, select “A furnace at home” to check your blocks. The shortage warning counts only the 110 blocks for the furnace. Keep another 60 for the power post.\nInside the shelter, draw the Builder with 2 or cycle to it with R1. Hold Q or L1 for parts. The Builder opens on the page for the part in hand. Follow the visor hint and scroll or tap R1 to reach Living. Point at Furnace. When the centre shows 110 blocks, release Q or L1. Place it clear of the door with left click or R2. That leaves 70 blocks.\nStow the Builder with 2 or Circle. Press E or Square at the furnace. Shift-click iron or select it and press Triangle to send it to the upper rows. “No power” is fine for now. The iron waits in the side tray.\nAim for three steel bars. You’ll need graphite as well as iron.",
     },
     {
       heading: "Fly for graphite and return home",
@@ -76,7 +76,7 @@ export default {
       body: "Draw the Builder again. Under Machines, place a Power post for 60 blocks. Stow the Builder. Press E or Square to take the plug at the post and again to connect it beside Swift’s steps. If a crewmate has the plug, Quests tells you. Use E or Square at the lever until the post reads “Charges home”.\nAdd graphite beside the iron. Watch for the coil to glow around the pot and “Making Steel” to appear above it. The first bar in the tray completes First steel and earns your pilot one point. Shift-click or press Triangle to take steel from the lower rows.",
     },
     {
-      // Runtime/QuestText.cs, JourneyQuests.cs, HomeShape.cs and Substance.cs (Print.Table).
+      // Runtime/QuestText.cs (Mine), SettingsTable.cs (Closer look), JourneyQuests.cs, HomeShape.cs and Substance.cs (Print.Table).
       heading: "Seat or oil canister",
       body: "Either choice costs three steel bars. For a seat, open Living on the Builder. Place a chair for one bar and three blocks, then a table for two bars and the last seven blocks.\nTo keep all ten blocks, print a 20 L Oil canister aboard Swift and take it into your pack. The empty canister counts.",
       picture: {

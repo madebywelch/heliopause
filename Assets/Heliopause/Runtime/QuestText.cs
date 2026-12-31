@@ -48,6 +48,9 @@ namespace Heliopause
         internal QuestPlan QuestText(int quest,HomeSite site=null)
         {
             site??=Pack.LockerSite??Home.Carried??Home.NearestOwn(120);
+            // Out at the seam, price the post and count ore at the workshop we left.
+            bool away=site==null && quest==(int)Quest.Power;
+            if(away) site=Workshop(OceanWorld.World);
             bool Has(HomeKind part) => site?.Has(part)==true;
             bool room=site?.Standing==true;
             bool pad=Hands.OnPad;
@@ -152,6 +155,7 @@ namespace Heliopause
             QuestStep Oven(string text,Tool ingredient=Tool.None) => new(text,HomeKind.Furnace,ingredient);
             QuestStep Heat()
             {
+                if(away && room) return $"Follow {Map.HomeLabel(site)} back to the workshop.";
                 if(!room) return "Unfold the building crate.";
                 if(tray==null) return BuildStep(HomeKind.Furnace);
                 if(!powered)

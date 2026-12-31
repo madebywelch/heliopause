@@ -198,6 +198,18 @@ namespace Heliopause
                 Offer(Bit(Clue.Pit),"To dig a ramp, walk against the wall and look up while digging.",InPit);
         }
 
+        internal HomeSite Workshop(int world)
+        {
+            HomeSite home=null;
+            foreach(var site in Home.Ledger.Sites)
+                if(site.Standing && site.Anchor.World==world && site.Owner==FreightPeer)
+                {
+                    if(site.Has(HomeKind.Furnace)) return site;
+                    home=site;
+                }
+            return home;
+        }
+
         // Where the crate would stand, before it stands there. Empty if the ship can feed it.
         internal string CableShort(HomeSite draft)
         {
@@ -245,7 +257,7 @@ namespace Heliopause
             int lines=row.Cost.Length+(row.OilGrams>0?1:0);
             float y=231,step=Mathf.Min(83,275f/lines);
             bool local=game.Standing(out int world,out _,out _);
-            var home=local && !goods.Guest?Workshop(world):null;
+            var home=local && !goods.Guest?game.Workshop(world):null;
             foreach(var (what,count) in row.Cost)
             {
                 var item=Stuff.Item(what);
@@ -303,18 +315,6 @@ namespace Heliopause
             if(!shortfall) return;
             int oil=goods.MissingOil(row);
             if(oil>0) Text(648,524,$"Need {oil} g more oil.",16,Brass,492);
-        }
-
-        HomeSite Workshop(int world)
-        {
-            HomeSite home=null;
-            foreach(var site in game.Home.Ledger.Sites)
-                if(site.Standing && site.Anchor.World==world && site.Owner==game.FreightPeer)
-                {
-                    if(site.Has(HomeKind.Furnace)) return site;
-                    home=site;
-                }
-            return home;
         }
 
         // A furnace consumes its inputs as soon as it starts a batch.

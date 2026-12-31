@@ -1,3 +1,7 @@
+0432
+- You no longer fall through the iron pit after flying home
+- Power the furnace counts supplies at home while you mine graphite
+
 0431
 - Ore markers and distances stay clear of your pinned quest
 

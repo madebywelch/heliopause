@@ -851,14 +851,16 @@ namespace Heliopause
                     glides = true;
                 }
             }
-            // A downward sweep can miss a one-sided mesh after the capsule
-            // starts overlapping it. Catch only this step's crossing of the
-            // actual terrain triangle. Leave stairs, ramps and the deck alone.
-            // A crash nearby can also push the ground up over someone's head.
-            if (outside && !soft && dy<=0 && (flags & CollisionFlags.Below)==0 && game.Outside &&
+            // Both the capsule and the boot rays can miss a one-sided floor
+            // once they start inside a bank. Check this step against the dug
+            // floor, including under a roof. Only the capsule needs the extra
+            // reach for ground pushed up over someone's head by a crash.
+            if (outside && dy<=0 && (flags & CollisionFlags.Below)==0 && game.Outside &&
                 Sunk(body.position,out float separation) &&
-                -separation<=(ImpactField.Count>0 ? 12 : stepOffset+Vector3.Distance(before,body.position)))
+                -separation<=(!soft && ImpactField.Count>0 ? 12 :
+                    (soft ? SoilMotor.Step : stepOffset)+Vector3.Distance(before,body.position)))
             {
+                if (soft) soil.Forget();
                 // The controller keeps its own place and would undo a longer lift.
                 bool driven=motor.enabled;
                 motor.enabled=false;
