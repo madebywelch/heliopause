@@ -102,6 +102,10 @@ namespace Heliopause
                 {
                     hud.enabled=true;
                     var news=game.GetComponent<WhatsNew>();
+                    Press(Key.Y);
+                    yield return Frames(1);
+                    Press();
+                    yield return Settle("title-latest");
                     int step=0;
                     do
                     {
@@ -114,6 +118,10 @@ namespace Heliopause
                         if(!news.Latest) yield return Settle(step==1?"title-older":"title-older-"+step);
                     } while(!news.Latest);
                     if(step<2) throw new InvalidOperationException("No older builds appeared.");
+                    Press(Key.Escape);
+                    yield return Frames(1);
+                    Press();
+                    yield return Frames(2);
                 }
                 else if(part.StartsWith("clip"))
                 {

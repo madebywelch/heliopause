@@ -807,6 +807,7 @@ namespace Heliopause
             HomeShipOrder.Write(w,site);
         });
 
+        internal int WorkshopQuests => Ledger.Workshop;
         int toldWorkshop;
 
         internal override void Tick(float dt,bool publish)
@@ -873,6 +874,8 @@ namespace Heliopause
             {
                 toldWorkshop=Ledger.Workshop;
                 Send(new[]{(byte)Kind.Workshop,(byte)toldWorkshop});
+                var attributes=crew.Get<CrewAttributes>();
+                foreach(var pilot in crew.Pilots) attributes.Earn(pilot.Peer,toldWorkshop);
             }
             Broadcast();
             gone.Clear();

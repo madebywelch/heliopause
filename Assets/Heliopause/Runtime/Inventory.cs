@@ -1243,7 +1243,7 @@ namespace Heliopause
             Fill(24,68,563,1,Lip);
             Text(24,79,"Pack",19,Ivory,90);
             Text(92,82,kit.StoredCount,15,SteelText,100);
-            float pace=game.Load.Pace;
+            float pace=game.GroundPace();
             Text(337,80,kit.Weight,17,Ivory,110,true);
             Text(451,81,$"{100*pace:0}% pace",16,pace>.97f?SteelText:pace>.6f?Brass:CabinLight.Flare,136,true);
             Text(24,334,"Belt",19,Ivory,100);
@@ -1260,7 +1260,7 @@ namespace Heliopause
             string back=pad?$"{Sign(Btn.Circle)} Back":"Tab or Esc to return";
             if(kit.Moving)
             {
-                action=two?kit.Destination(game.Load):kit.Hover<0 || kit.Hover==kit.Dragging?"Choose a destination":
+                action=two?kit.Destination(game.Load,game.AttributeValue(PilotAttribute.Strength)):kit.Hover<0 || kit.Hover==kit.Dragging?"Choose a destination":
                     (pad?$"{Sign(Btn.Square)} Place":"Release to place")+$" {kit.Amount}   /   "+
                     (kit.Hover>=Inventory.SlotCount?kit.BesideName:kit.Hover<Inventory.BeltSize?"Belt":"Pack");
                 back=pad?$"{Sign(Btn.Circle)} Cancel":"Right click or Esc to cancel";

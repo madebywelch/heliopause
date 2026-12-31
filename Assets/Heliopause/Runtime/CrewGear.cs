@@ -23,7 +23,7 @@ namespace Heliopause
             public byte Selected;
             public Tool Equipped,Held;
             public double Suit;
-            public bool Scoped,OnSuit,Refilling,OnBack,VisorNeeded;
+            public bool FirstIron,Scoped,OnSuit,Refilling,OnBack,VisorNeeded;
             public Outfit Outfit;
             public readonly Tool this[int i] => Pack!=null && (uint)i<(uint)Pack.Length?Pack[i].Item:Tool.None;
 
@@ -74,7 +74,7 @@ namespace Heliopause
 
             public readonly bool Same(in State other,bool air=true)
             {
-                if(Pack==null || other.Pack==null || Outfit!=other.Outfit || Selected!=other.Selected || Held!=other.Held || OnBack!=other.OnBack || Scoped!=other.Scoped || Equipped!=other.Equipped ||
+                if(Pack==null || other.Pack==null || FirstIron!=other.FirstIron || Outfit!=other.Outfit || Selected!=other.Selected || Held!=other.Held || OnBack!=other.OnBack || Scoped!=other.Scoped || Equipped!=other.Equipped ||
                     VisorNeeded!=other.VisorNeeded || OnSuit!=other.OnSuit || Refilling!=other.Refilling || air && Suit!=other.Suit) return false;
                 for(int i=0;i<Pack.Length;i++)
                     if(Pack[i].Item!=other.Pack[i].Item || Pack[i].Count!=other.Pack[i].Count ||
@@ -105,7 +105,7 @@ namespace Heliopause
                 writer.Write(Selected);
                 writer.Write((byte)Equipped);
                 writer.Write((byte)Held);
-                writer.Write((byte)((Scoped?1:0)|(OnSuit?2:0)|(Refilling?4:0)|(int)Outfit<<3|(OnBack?32:0)|(VisorNeeded?64:0)));
+                writer.Write((byte)((Scoped?1:0)|(OnSuit?2:0)|(Refilling?4:0)|(int)Outfit<<3|(OnBack?32:0)|(VisorNeeded?64:0)|(FirstIron?128:0)));
                 writer.Write(Suit);
                 int filled=0;
                 foreach(var s in Pack) if(!s.Empty) filled++;
@@ -150,7 +150,7 @@ namespace Heliopause
                 state.OnSuit=(flags&2)!=0;
                 state.Refilling=(flags&4)!=0;
                 state.VisorNeeded=(flags&64)!=0;
-                if((flags&0x80)!=0) return false;
+                state.FirstIron=(flags&128)!=0;
                 state.OnBack=(flags&32)!=0;
                 state.Outfit=(Outfit)((flags>>3)&3);
                 state.Suit=reader.ReadDouble();
@@ -279,6 +279,10 @@ namespace Heliopause
             }
             if(crew.IsHost && kg>0) crew.Get<CrewHomes>()?.Overflowed(source,order,kg);
             active[source]=state;
+            // The owner records the personal quest even when the ore was
+            // used between pack updates, or before this crew save was made.
+            if(crew.IsHost && state.FirstIron)
+                crew.Get<CrewAttributes>().Earn(source,PilotProgress.Iron);
             return Verdict.Applied;
         }
 
@@ -316,7 +320,7 @@ namespace Heliopause
             return new CrewGear.State
             {
                 Pack=(ItemStack[])Store.Slots.Clone(), Selected=(byte)(equipped==Tool.Grip?GripIndex:Math.Min(Selected,SlotCount-1)), Equipped=equipped, Held=hand,
-                Scoped=Scoped && hand is Tool.Monocular or Tool.Grip, OnBack=back, VisorNeeded=game.Visor.Needed,
+                FirstIron=game.QuestDone(Quest.Iron), Scoped=Scoped && hand is Tool.Monocular or Tool.Grip, OnBack=back, VisorNeeded=game.Visor.Needed,
                 Outfit=game.Outfit, Suit=game.CrewSuitSeconds, OnSuit=game.OnSuit, Refilling=game.RefillingSuit
             };
         }

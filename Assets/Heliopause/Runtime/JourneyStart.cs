@@ -77,10 +77,7 @@ namespace Heliopause
             return false;
         }
 
-        // Said once, when he sees the cabin for the first time.
-        void Begin() => Suggest(Poor && Map.SurfacePinCount(0)>0
-            ? "The red rock ahead is iron. Use the scanner at the helm to find more ore."
-            : "Use the scanner at the helm to find ore.",()=>!Outside && !InOrbit);
+        void CreativeWelcome() => Suggest("Use the scanner at the helm to find ore.",()=>!Outside && !InOrbit);
     }
 
     public readonly partial struct LandingSite

@@ -34,7 +34,7 @@ namespace Heliopause
         const float MenuWidth=322, ChoiceWidth=(MenuWidth-6)/2;
         readonly GUIContent titleLine=new();
         // The one that waits for a yes, and whether it is a new journey or Creative.
-        bool confirmNew, journey;
+        bool confirmNew, journey, titleNews;
 
         internal void OpenTitleSettings()
         {
@@ -48,12 +48,26 @@ namespace Heliopause
         {
             if(k.Down(Act.Menu))
             {
-                if(confirmNew) confirmNew=false;
+                if(titleNews) titleNews=false;
+                else if(confirmNew) confirmNew=false;
                 else if(game.TitleSettings) game.TitleSettings=false;
                 else OpenTitleSettings();
                 return;
             }
-            if(!game.TitleSettings) k.TitleKeys();
+            if(game.TitleSettings) return;
+            if(!confirmNew && !game.Boarding && k.Down(Act.News))
+            {
+                if(titleNews) news.Next();
+                else OpenNews();
+                return;
+            }
+            k.TitleKeys();
+        }
+
+        void OpenNews()
+        {
+            titleNews=true;
+            news.FirstPage();
         }
 
         void RequestNew(bool poor)
@@ -69,42 +83,54 @@ namespace Heliopause
             else game.RequestNew();
         }
 
+        const string NewsTitle="What is new";
+        float arrowY;
+
+        // All rows share a centre line with their chevron and input sign.
         bool SessionItem(float x,float y,string title,bool primary=false,string detail=null)
         {
-            float height=string.IsNullOrEmpty(detail)?56:78;
-            var r=new Rect(x,y,MenuWidth,height);
+            bool footer=title==NewsTitle;
+            var r=new Rect(x-34,y-26.5f,MenuWidth,53);
             var hands=game.Hands;
-            hands.Offer(r,titleReturn==null?primary:titleReturn==title,title);
+            bool first=titleNews || titleReturn==null ? primary : titleReturn==title;
+            hands.Offer(r,first,title);
             bool on=hands.On(r);
-            bool marked=on || primary && !hands.Directional;
-            var tint=on?frost:primary?amber:muted;
-            if(on) Fill(x,y,r.width,height,CabinLight.Focus);
-            if(marked) Fill(x,y+13,3,height-26,amber);
-            Text(x+18,y+9,title,22,tint,r.width-52);
-            if(!string.IsNullOrEmpty(detail)) TitleDetail(x+18,y+39,detail,muted,r.width-37);
-            if(on && hands.Directional)
-                Text(r.xMax-115,y+12,hands.OnPad?Hands.Sign(Btn.Cross).ToString():"Enter",17,tint,60,true);
-            if(marked)
+            if(on || primary && arrowY==0) arrowY=y;
+            int size=footer?18:primary?32:28;
+            var tint=on || primary && !hands.Directional ? amber : footer?water:frost;
+            Text(x,y-size*.5f-7,title,size,tint,MenuWidth);
+            titleLine.text=title;
+            float end=x+face.CalcSize(titleLine).x+16;
+            if(footer)
             {
-                float right=r.xMax-21;
-                Fill(right-20,y+27,20,1.6f,tint);
-                var saved=GUI.matrix;
-                GUI.matrix*=Matrix4x4.TRS(new Vector3(right,y+27.8f),Quaternion.Euler(0,0,45),Vector3.one);
-                Fill(-9,-.8f,10,1.6f,tint);
-                Fill(-.8f,-1,1.6f,10,tint);
-                GUI.matrix=saved;
+                Text(x+128,y-15,"·   "+BuildLabel,16,muted,140);
+                end=x+260;
             }
-            Fill(x,r.yMax-1,r.width,1,CabinLight.Alpha(muted,.30f));
+            if(on && hands.Directional)
+            {
+                Text(end,y-15,UseKey,16,amber,90);
+                end+=hands.OnPad?32:76;
+            }
+            if(detail!=null) TitleDetail(end,y-13,detail,muted,x+530-end,16);
             bool click=hands.Push(r);
-            if(click || on && hands.Directional && Event.current.type==EventType.Repaint) titleReturn=title;
+            if(!titleNews && (click || on && hands.Directional && Event.current.type==EventType.Repaint)) titleReturn=title;
             return click;
         }
 
-        void TitleDetail(float x,float y,string message,Color tint,float width)
+        void Chevron(float x,float y)
+        {
+            var saved=GUI.matrix;
+            GUI.matrix*=Matrix4x4.TRS(new Vector3(x-20,y),Quaternion.Euler(0,0,45),Vector3.one);
+            Fill(-13,-1.2f,14.2f,2.4f,amber);
+            Fill(-1.2f,-1.2f,2.4f,14.2f,amber);
+            GUI.matrix=saved;
+        }
+
+        void TitleDetail(float x,float y,string message,Color tint,float width,int size=15)
         {
             if(string.IsNullOrEmpty(message)) return;
             titleLine.text=message;
-            face.fontSize=15;
+            face.fontSize=size;
             while(face.fontSize>12 && face.CalcSize(titleLine).x>width) face.fontSize--;
             Text(x,y,message,face.fontSize,tint,width);
         }
@@ -127,6 +153,8 @@ namespace Heliopause
             GUI.color=Color.white;
         }
 
+        internal static Rect TitleMark(float h) => new(83,h*.095f,69,69);
+
         void Title(float w,float h)
         {
             var picture=game.Picture;
@@ -140,23 +168,25 @@ namespace Heliopause
             if(!emblem) emblem=Insignia();
             if(!game.Boarding)
             {
-                game.Hands.TitleAsks=confirmNew;
-                game.Hands.Page(confirmNew?2:1);
+                game.Hands.TitleAsks=confirmNew || titleNews;
+                game.Hands.Page(game.Hands.TitleAsks?2:1);
             }
-            float x=Mathf.Max(58,Mathf.Min(w*.063f,92)), y=h*.082f;
-            ShadeMenu((x+MenuWidth)*2,h,presence*(picture?picture.RestAlpha:1));
+            const float x=91;
+            ShadeMenu(820,h,presence*(picture?picture.RestAlpha:1));
             bool named=picture && picture.Named;
             if(!named)
             {
                 GUI.color=new Color(1,1,1,presence);
-                Masthead(new Rect(x-5,y,78,78),emblem);
+                Masthead(TitleMark(h),emblem);
                 GUI.color=Color.white;
             }
             // Left alone, the menu steps back behind the picture. The name stays.
             if(picture) presence*=picture.RestAlpha;
             bool live=GUI.enabled;
             GUI.enabled=live && !game.Boarding;
+            arrowY=0;
             Menu(x,h);
+            if(arrowY>0) Chevron(x,arrowY);
             GUI.enabled=live;
         }
 
@@ -176,10 +206,17 @@ namespace Heliopause
         void Menu(float x,float h)
         {
             bool saved=Journey.Available;
-            float top=h*.335f;
+            float top=h*.315f;
+            if(titleNews)
+            {
+                news.TitleChanges(x,top-42,h-230,presence);
+                if(SessionItem(x,h-178,news.ActionLabel(),true)) news.Next();
+                if(SessionItem(x,h-125,BackKey+"   Back")) titleNews=false;
+                return;
+            }
             if(Journey.SaveError!=null)
             {
-                TitleDetail(x,top-37,Journey.SaveError,CabinLight.Flare,MenuWidth);
+                TitleDetail(x,top-60,Journey.SaveError,CabinLight.Flare,MenuWidth);
                 if(SessionItem(x,top,"Quit",true)) Quit();
                 return;
             }
@@ -200,17 +237,19 @@ namespace Heliopause
                 return;
             }
 
-            float first=saved?top-78:top;
             string problem=string.IsNullOrEmpty(game.JourneyError) && !saved ? Journey.Summary : game.JourneyError;
-            TitleDetail(x,first-37,problem,CabinLight.Flare,MenuWidth);
+            TitleDetail(x,top-60,problem,CabinLight.Flare,530);
 
-            if(saved && SessionItem(x,first,"Continue",true,Journey.Summary)) { game.RequestContinue(); return; }
-            if(SessionItem(x,top,"New journey",!saved)) { RequestNew(true); return; }
-            if(SessionItem(x,top+56,"Creative")) { RequestNew(false); return; }
-            if(SessionItem(x,top+112,"Multiplayer")) { game.OpenCrew(); return; }
-            if(SessionItem(x,top+168,"Settings")) { OpenTitleSettings(); return; }
-            if(SessionItem(x,top+224,"Almanac")) { game.OpenBook(); return; }
-            if(SessionItem(x,top+280,"Quit")) { Quit(); return; }
+            if(saved && SessionItem(x,top,"Continue",true,Journey.Summary)) { game.RequestContinue(); return; }
+            float start=saved?top+53:top;
+            if(SessionItem(x,start,"New journey",!saved)) { RequestNew(true); return; }
+            if(SessionItem(x,start+53,"Creative")) { RequestNew(false); return; }
+            if(SessionItem(x,start+106,"Multiplayer")) { game.OpenCrew(); return; }
+            float manage=top+(saved?234:181);
+            if(SessionItem(x,manage,"Settings")) { OpenTitleSettings(); return; }
+            if(SessionItem(x,manage+53,"Almanac")) { game.OpenBook(); return; }
+            if(SessionItem(x,manage+106,"Quit")) { Quit(); return; }
+            if(SessionItem(x,h-68,NewsTitle)) OpenNews();
         }
 
         void Quit()

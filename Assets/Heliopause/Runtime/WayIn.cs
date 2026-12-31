@@ -693,7 +693,7 @@ namespace Heliopause
             Greet();
             if(TestFlight) Notify(Hull==ShipType.Turnstone ?
                 "Test flight. Choose WELL at the helm to drill for oil." : "Test flight. Changes will not be saved.",8);
-            else if(done.Flight is Departure.Solo or Departure.Settle) Begin();
+            else if(Creative && (done.Flight is Departure.Solo or Departure.Settle)) CreativeWelcome();
             // Nobody was there to see it begin.
             if(!Application.isFocused && !Application.isEditor) SetPaused(true);
             Pipelines.Arrive();

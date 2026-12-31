@@ -78,9 +78,16 @@ namespace Heliopause
             foreach(var s in pack.Slots) if(Stuff.Loose(s.Item) && !held.Contains(s.Item)) { Tell(s.Item); return; }
         }
 
-        // Name the first use of a discovery while the pilot still has the rock in sight.
         void Tell(Tool item)
         {
+            seen=-1; // Another new thing may have come with it.
+            if(!game.Creative)
+            {
+                held.Add(item);
+                if(Stuff.IsOre(item)) game.NameFinds(Plain(Stuff.Ore(item)));
+                return;
+            }
+
             var before=new List<string>();
             void Gather(List<string> into)
             {
@@ -89,33 +96,15 @@ namespace Heliopause
             }
             Gather(before);
             held.Add(item);
-            if(Stuff.IsOre(item)) game.NameFinds(Plain(Stuff.Ore(item)));
             // Whoever holds steel needs no word about steel.
             var now=new List<string>();
             Gather(now);
             now.RemoveAll(name=>before.Contains(name) || name==Items.Of(item).Name.ToLowerInvariant());
-            seen=-1; // Another new thing may have come with it.
-            string use=game.Poor && Stuff.IsOre(item)?FirstUse(Stuff.Ore(item)):null;
-            if(now.Count==0 && use==null) return;
+            if(now.Count==0) return;
             string name=Stuff.IsOre(item)?Plain(Stuff.Ore(item)):Items.Of(item).Name;
             var at=game.transform.position;
-            game.Suggest(use??$"{name}. You can now make {List(now)}.",
+            game.Suggest($"{name}. You can now make {List(now)}.",
                 ()=>game.Pack.Store.Holds(item)>0 && (game.transform.position-at).sqrMagnitude<100,priority:2);
-        }
-
-        static string FirstUse(Matter ore)
-        {
-            int row=Smelt.Row(ore)-1;
-            if(row<0) return null;
-            var material=Smelt.Table[row].Makes;
-            foreach(var print in Print.Table)
-            {
-                if(!print.Real || !Array.Exists(print.Cost,c=>c.what==material)) continue;
-                string made=Items.Of(Stuff.Item(material)).Name.ToLowerInvariant();
-                string tool=Items.Of(print.Makes).Name.ToLowerInvariant();
-                return $"{Plain(ore)}. A furnace makes {made} for the {tool}. Check the recipe at {(print.Home?"a large printer in a home":"your ship printer")}.";
-            }
-            return null;
         }
 
         static string Plural(Tool item) => item switch

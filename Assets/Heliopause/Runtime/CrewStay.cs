@@ -21,6 +21,7 @@ namespace Heliopause
         public bool Account;
         public string Receipts;
         public string[] PilotHashes;
+        public PilotProgress[] GuestAttributes;
         public int[] Climbers;
         public GuestReading[] GuestCells;
         public CrewSession.CrewShare[] Unpaid,WorkProof;
@@ -225,7 +226,7 @@ namespace Heliopause
                     own.Cells=mounts.Snapshot();
                 }
                 own.Stay.GuestCells=Get<CrewCells>().Readings();
-                own.Stay.PilotHashes=core.PilotHashes();
+                CaptureGuestAttributes(own);
                 own.Stay.WorkProof=workProof.ToArray();
             }
             if(now ? notes.Write(own) : notes.Queue(own)) return true;

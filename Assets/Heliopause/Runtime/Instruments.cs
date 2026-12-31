@@ -10,7 +10,7 @@ namespace Heliopause
         internal static readonly Color frost = CabinLight.Porcelain, amber = CabinLight.Cabin;
         readonly Color panel = CabinLight.Overlay;
 
-        public const string BuildNumber="0412";
+        public const string BuildNumber="0413";
         const string BuildLabel="Build "+BuildNumber;
         public bool ShowFps { get; private set; } = true;
         WhatsNew news; // Covers the same corner as the list of sounds
@@ -269,16 +269,15 @@ namespace Heliopause
                 if(!game.Lost && !shots.Framing) Present(w,h,false);
             }
 
-            if(Event.current.type!=EventType.Repaint || game.TitleSettings || game.AtTitle && presence<=0) return;
-            if(!game.AtTitle && game.Paused) return;
-            bool testing=!game.AtTitle && game.TestFlight;
-            if(!game.AtTitle && (!ShowFps || !game.Settings.hud))
+            if(Event.current.type!=EventType.Repaint || game.AtTitle || game.Paused) return;
+            bool testing=game.TestFlight;
+            if(!ShowFps || !game.Settings.hud)
             {
                 if(testing) DrawWeatherDebug(w);
                 return;
             }
             // The release identifier is legible even before the first FPS sample.
-            bool rate=!game.AtTitle && fpsLabel!=null;
+            bool rate=fpsLabel!=null;
             float left=w-(rate?208:114);
             Fill(left,6,w-left-18,26,panel);
             Text(left,5,BuildLabel,14,frost,96,true);

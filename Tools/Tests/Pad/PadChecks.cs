@@ -560,6 +560,15 @@ namespace Heliopause
             yield return Shot("2-title");
             yield return Tap(Btn.Circle);
             Require(!game.TitleSettings,"Circle on the title itself does nothing");
+            for(int i=0;i<8 && !Over("What is new");i++) yield return Tap(Btn.Up);
+            Require(Over("What is new"),"the title footer is reachable");
+            yield return Tap(Btn.Cross);
+            var news=game.GetComponent<WhatsNew>();
+            Require(game.Hands.TitleAsks && news.Latest,"the footer opens on the latest changes");
+            yield return Tap(Btn.Cross);
+            Require(!news.Latest,"Cross pages through changes");
+            yield return Tap(Btn.Circle);
+            Require(!game.Hands.TitleAsks && Over("What is new"),"Circle returns to the footer");
             for(int i=0;i<12 && !game.Boarding;i++)
             {
                 if(Over("Creative")) yield return Tap(Btn.Cross);
@@ -924,6 +933,15 @@ namespace Heliopause
             Require(game.damage.Surveying,"the hull scan stays on from the list");
             yield return Tap(Btn.Circle);
             Require(!game.damage.Surveying,"until Circle");
+            Require(!game.avionics.RadarVisible,"the terrain grid starts off");
+            bool cruising=game.Cruising;
+            for(int i=0;i<2;i++)
+            {
+                yield return Choose(Act.Radar);
+                yield return Tap(Btn.Cross);
+                Require(game.avionics.RadarVisible==(i==0),i==0?"terrain radar shows the grid":"terrain radar hides the grid");
+                Require(game.Hands.Line<0 && game.Cruising==cruising,"Cross closes the radar list without changing cruise");
+            }
             // Change over and back before trying the wildlife pulse.
             for(int i=0;i<2;i++)
             {

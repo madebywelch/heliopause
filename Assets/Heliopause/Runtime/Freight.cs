@@ -124,7 +124,6 @@ namespace Heliopause
             if(!PrepareFlight(Departure.Settle,Fleet.Starter,LandingSite.First)) return;
             BeginSession();
             Journey.Start(this,siteSeed,true);
-            Begin();
         }
 
         public void ContinueJourney()

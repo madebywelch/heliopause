@@ -3,7 +3,7 @@ using UnityEngine;
 namespace Heliopause
 {
     // What the pilot carries on his back and in his hands, and what that does to him.
-    // Heavy is slow and never forbidden: up to sixty kilograms nobody feels anything,
+    // Heavy is slow and never forbidden. At base, up to sixty kilograms nobody feels anything,
     // at 240 he has half his pace, and even with everything on him he still creeps on.
     internal readonly struct Burden
     {
@@ -11,14 +11,12 @@ namespace Heliopause
         internal readonly float Kg;
         internal Burden(float kg) => Kg=kg;
 
-        // Of the pace of somebody with free hands. Also for a jump and for a climb.
-        internal float Pace
+        // Jump and climb always use the original allowance.
+        internal float Pace => PaceAt(Free);
+        internal float PaceAt(float allowance)
         {
-            get
-            {
-                float over=Mathf.Max(0,Kg-Free)/Half;
-                return Mathf.Max(Least,1/(1+over*over));
-            }
+            float over=Mathf.Max(0,Kg-allowance)/Half;
+            return Mathf.Max(Least,1/(1+over*over));
         }
         // Every kilogram rises on each rung, even below the walking allowance.
         // At Half the extra mass doubles the time for a step.
@@ -37,7 +35,7 @@ namespace Heliopause
         bool groaned;
         void Groan()
         {
-            float pace=Load.Pace;
+            float pace=GroundPace();
             if(pace>.75f) groaned=false;
             if(groaned || pace>.5f || AtTitle || Seat!=Station.Walking) return;
             groaned=true;

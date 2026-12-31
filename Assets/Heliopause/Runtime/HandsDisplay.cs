@@ -196,9 +196,9 @@ namespace Heliopause
 
         string Greeting(Ctx on) => on switch
         {
-            Ctx.Foot=>$"{Hands.Sign(game.Settings.Physical(on,Btn.Square))}  Use        {Hands.Sign(game.Settings.Physical(on,Btn.Up))}  Inventory        {Hands.Sign(Btn.Touch)}  Map        {Hands.Sign(Btn.Down)}  More",
-            Ctx.Flight=>$"{Hands.Sign(Btn.R2)}  Up        {Hands.Sign(Btn.L2)}  Down        {Hands.Sign(Btn.Square)}  Screens        {Hands.Sign(Btn.Down)}  More        Hold {Hands.Sign(Btn.Triangle)}  Leave",
-            Ctx.Aim or Ctx.Dash=>$"{Hands.Sign(Btn.RS)}  Point        {Hands.Sign(Btn.Cross)}  Press        {Hands.Sign(Btn.Circle)}  Back",
+            Ctx.Foot when game.Creative=>$"{Hands.Sign(game.Settings.Physical(on,Btn.Square))}  Use        {Hands.Sign(game.Settings.Physical(on,Btn.Up))}  Inventory        {Hands.Sign(Btn.Touch)}  Map        {Hands.Sign(Btn.Down)}  More",
+            Ctx.Flight when game.Creative=>$"{Hands.Sign(Btn.R2)}  Up        {Hands.Sign(Btn.L2)}  Down        {Hands.Sign(Btn.Square)}  Screens        {Hands.Sign(Btn.Down)}  More        Hold {Hands.Sign(Btn.Triangle)}  Leave",
+            Ctx.Aim or Ctx.Dash when game.Creative=>$"{Hands.Sign(Btn.RS)}  Point        {Hands.Sign(Btn.Cross)}  Press        {Hands.Sign(Btn.Circle)}  Back",
             Ctx.Trike=>$"{Hands.Sign(Btn.R2)}  Go        {Hands.Sign(Btn.L2)}  Back up        {Hands.Sign(Btn.Circle)}  Brake        {Hands.Sign(Btn.Triangle)}  Get off        {Hands.Sign(Btn.Down)}  More",
             // The line's own hints say how to get home and how to brake.
             Ctx.Space=>$"{Hands.Sign(Btn.R2)}  Hold on        {Hands.Sign(Btn.Cross)}  Up        {Hands.Sign(Btn.Square)}  Down        {Hands.Sign(Btn.L1)} {Hands.Sign(Btn.R1)}  Roll        {Hands.Sign(Btn.Down)}  More",

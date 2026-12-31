@@ -54,6 +54,17 @@ namespace Heliopause
             Pack.Store.Changed=CheckPack;
             CheckPack();
             announcedQuests=CompletedQuests;
+            if(Crew is { Active:true, IsHost:false })
+            {
+                // The first host reply may precede restoration of the visiting ship.
+                progress=Crew.Get<CrewAttributes>()?.Confirmed??default;
+                personalQuests|=progress.Paid&PilotProgress.Iron;
+            }
+            else
+            {
+                progress=saved?.Attributes??default;
+                progress.Earn(CompletedQuests);
+            }
         }
 
         internal void QuietPackQuests() => announcedQuests|=personalQuests;
@@ -65,6 +76,8 @@ namespace Heliopause
             state.QuestsHidden=QuestsHidden;
             state.PersonalQuests=personalQuests;
             state.WorkshopQuests=Home.Ledger.Workshop;
+            state.Attributes=progress;
+            if(Crew is not { Active:true, IsHost:false }) state.Attributes.Earn(CompletedQuests);
         }
 
         internal void HearWorkshop(int bits,bool replay)
@@ -76,6 +89,8 @@ namespace Heliopause
         // Deliver after the transaction, never from inside a store or ledger edit.
         void AnnounceQuests()
         {
+            if(Crew is not { Active:true, IsHost:false } && progress.Earn(CompletedQuests))
+                AttributesChanged?.Invoke();
             int added=CompletedQuests & ~announcedQuests;
             if(Lost && !questsKept)
             {
@@ -105,13 +120,15 @@ namespace Heliopause
             if(owner==game) KeepLostQuests(game,store,seed);
         }
 
-        // Keep the safe checkpoint intact. Only the ticks survive the loss.
+        // Keep the safe checkpoint intact. Quest receipts and permanent choices survive the loss.
         internal static void KeepLostQuests(Expedition game,JourneyStore shelf,uint session)
         {
             if(shelf?.Latest is not JourneyRecord saved || saved.Seed!=session) return;
             var next=saved.Copy();
             game.CaptureQuests(next);
-            if(next.PersonalQuests==saved.PersonalQuests && next.WorkshopQuests==saved.WorkshopQuests) return;
+            if(game.Crew is { Active:true, IsHost:true }) game.Crew.CaptureGuestAttributes(next);
+            else if(next.PersonalQuests==saved.PersonalQuests && next.WorkshopQuests==saved.WorkshopQuests &&
+                next.Attributes.Equals(saved.Attributes)) return;
             if(!shelf.Write(next)) game.CrewNotice(shelf.Problem);
         }
     }

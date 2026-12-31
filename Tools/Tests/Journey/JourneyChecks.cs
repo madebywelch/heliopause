@@ -87,6 +87,7 @@ namespace Heliopause
             try
             {
                 OldSaveChecks.Files(dir.FullName);
+                Attributes(dir.CreateSubdirectory("Attributes").FullName);
                 SounderTransfer(dir.CreateSubdirectory("Loaded").FullName);
                 ParkedShips(dir.CreateSubdirectory("Parked").FullName);
                 Grips(dir.CreateSubdirectory("Grips").FullName);
@@ -104,6 +105,43 @@ namespace Heliopause
                 writer.Write(payload);
                 writer.Write(sha.ComputeHash(payload));
             }
+        }
+
+        static void Attributes(string root)
+        {
+            const PilotAttribute strength=PilotAttribute.Strength, running=PilotAttribute.Running;
+            var data=Sample();
+            var guest=new PilotProgress();
+            var host=data.Attributes;
+            Require(host.Free==0 && host.Value(strength)==60 && host.Value(running)==6 &&
+                !host.Spend(strength,0),"old pilot starts at base");
+            Require(!host.Earn(1<<(int)Quest.Lamp) && host.Earn(PilotProgress.Steel) &&
+                !host.Earn(PilotProgress.Steel) && host.Free==1 && host.Earn(PilotProgress.Iron) &&
+                host.Free==2,"steel first, repeated and hidden quests pay once without announcements");
+            guest.Earn(PilotProgress.Iron|PilotProgress.Steel);
+            Require(host.Value(strength,true)==90 && guest.Value(running,true)==6.6f &&
+                host.Spend(strength,0) && guest.Spend(running,0) && !guest.Spend(strength,0) &&
+                !guest.Spend((PilotAttribute)255,1),"two independent choices reject stale and unknown requests");
+            data.Attributes=host;
+            data.PersonalQuests=PilotProgress.Iron;
+            data.WorkshopQuests=PilotProgress.Steel;
+            data.HasQuestHistory=true;
+            data.Version=JourneyRecord.CrewShares;
+            data.Stay=new StayRecord { Present=true, Aboard=-1, PilotHashes=new[]{"first"}, GuestAttributes=new[]{guest} };
+            Require(new JourneyStore(root).Write(data),"save crew points");
+            var saved=new JourneyStore(root).Latest;
+            host=saved.Attributes;
+            guest=saved.Stay.GuestAttributes[0];
+            Require(!host.Earn(saved.PersonalQuests|saved.WorkshopQuests) && host.Free==1 && guest.Free==1 &&
+                host.Value(strength)==90 && guest.Value(strength)==60 && guest.Value(running)==6.6f &&
+                host.Value(running)==6,"reload retains receipts, ranks and unspent points per pilot");
+            Require(host.Spend(strength,1) && guest.Spend(running,1) && !host.Spend(running,2) &&
+                host.Value(strength,true)==120 && guest.Value(running,true)==7.2f &&
+                host.Value(strength)==120 && guest.Value(running)==7.2f,"two ranks cap values and previews");
+            var load=new Burden(240);
+            Require(load.Pace==.5f && Mathf.RoundToInt(100*load.PaceAt(90))==59 &&
+                Mathf.RoundToInt(100*load.PaceAt(120))==69 && new Burden(90).PaceAt(90)==1 &&
+                new Burden(120).PaceAt(120)==1,"Strength moves the ground allowance only");
         }
 
         static void ParkedShips(string root)

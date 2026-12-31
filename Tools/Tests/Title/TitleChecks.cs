@@ -445,7 +445,7 @@ namespace Heliopause
             Require(game.Hands.OnPad,"controller input reached the title");
             var expected=new HashSet<string> { "New journey","Creative","Multiplayer","Settings","Almanac","Quit" };
             if(Journey.Available) expected.Add("Continue");
-            if(WhatsNew.Read(WhatsNew.Source).Count>1) expected.Add("What is new");
+            expected.Add("What is new");
             foreach(string name in game.Hands.TitleButtons())
                 Require(expected.Remove(name),"expected, unique title button: "+name);
             Require(expected.Count==0,"no missing title buttons: "+string.Join(", ",expected));

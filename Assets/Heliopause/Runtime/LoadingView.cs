@@ -181,11 +181,11 @@ namespace Heliopause
         {
             face??=new GUIStyle(GUI.skin.label);
             if(!emblem) emblem=Insignia();
-            float x=Mathf.Max(58,w*.063f), y=h*.082f;
+            var mark=TitleMark(h);
             GUI.color=new Color(1,1,1,alpha);
-            Masthead(new Rect(x-5,y,78,78),emblem);
+            Masthead(mark,emblem);
             GUI.color=Color.white;
-            Text(x+98,y+59,masthead,14,Faint(water,alpha),350);
+            Text(mark.x+90,mark.y+53,masthead,14,Faint(water,alpha),350);
         }
 
         void List(WayIn shown,float w,float h,float alpha)

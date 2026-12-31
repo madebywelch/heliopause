@@ -49,8 +49,10 @@ namespace Heliopause
                 throw new InvalidOperationException("Wet visor changes must travel even while breathing outside air");
             if(Read(bytes[..^1],out _) || Read(new byte[12],out _)) throw new InvalidOperationException("Gear accepted a torn packet");
             bytes[3]|=0x80;
-            if(Read(bytes,out _) || Read(new byte[27],out _) || Read(new byte[29],out _))
-                throw new InvalidOperationException("Gear accepted unknown flags or invalid size");
+            if(!Read(bytes,out restored) || !restored.FirstIron || !gear.News(restored,0))
+                throw new InvalidOperationException("First iron must travel even if the pack looks unchanged");
+            if(Read(new byte[27],out _) || Read(new byte[29],out _))
+                throw new InvalidOperationException("Gear accepted invalid size");
             var invalid=gear;
             invalid.Pack[3].Count=CrateShelf.Stack+1;
             if(invalid.Valid) throw new InvalidOperationException("Overfull stack accepted");

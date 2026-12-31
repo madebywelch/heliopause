@@ -194,6 +194,7 @@ namespace Heliopause
         public bool HasQuestHistory;
         public int PersonalQuests, WorkshopQuests, PinnedQuest;
         public bool QuestsHidden;
+        public PilotProgress Attributes;
         public int Clues; // One bit for each line that a new pilot has been told
         // Only in the flights of a crew, which have files of their own.
         public StayRecord Stay;
@@ -652,6 +653,12 @@ namespace Heliopause
             if(!Drift.Valid) Drift=default; // Nor does snow
             var hull=Hull;
             if(hull==null || Sounder || !Wells.Valid(hull) || !Tripod.Valid) return false;
+            if(!Attributes.Valid) return false;
+            if(Stay.GuestAttributes is { Length:>0 } guests)
+            {
+                if(!Stay.Present || guests.Length>(Stay.PilotHashes?.Length??0)) return false;
+                foreach(var pilot in guests) if(!pilot.Valid) return false;
+            }
             if(Stay.GuestCells is { Length:>0 } readings)
             {
                 var ids=new HashSet<int>();

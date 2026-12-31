@@ -605,7 +605,7 @@ namespace Heliopause
             bool old = Style == WalkStyle.Old;
             if (Hoist(body.TransformDirection(input),control,dt)) return;
             ref readonly var worn = ref Outfits.Of(game.Outfit);
-            float walk = (outside ? 2.65f : 1.76f) * worn.Pace, sprint = fast ? (outside ? GroundSprint : DeckSprint) * worn.Pace : walk;
+            float walk = (outside ? 2.65f : 1.76f) * worn.Pace, sprint = fast ? (outside ? game.AttributeValue(PilotAttribute.Running) : DeckSprint) * worn.Pace : walk;
             if (game.damage.Surveying) walk = sprint = Mathf.Min(walk,1.2f);
             // 24 kg on one arm still walks. It does not sprint.
             if (fast && (game.Cells?.Held != null || game.Home?.Carried != null)) sprint *= .72f;
@@ -617,9 +617,10 @@ namespace Heliopause
             sprint *= game.Vigour;
             float speed = old || input==Vector3.zero ? sprint : Legs.Pace(input,walk,sprint);
             ease = game.Load.Pace;
+            float groundPace = game.GroundPace();
             bent = Mathf.MoveTowards(bent,1-ease,dt/.8f);
-            speed *= ease;
-            walk *= ease;
+            speed *= groundPace;
+            walk *= groundPace;
             Vector3 travelDirection = body.TransformDirection(input);
             // In orbit the deck's own field reaches the treads outside the doors.
             float gravity = outside && !game.InOrbit ? Orbit.GravityAt(game.Altitude) : 9.81f;
@@ -666,7 +667,7 @@ namespace Heliopause
             {
                 if (!low && needed > 0 && Headroom(needed) < needed) low = true;
                 Resize(Mathf.MoveTowards(stance, low ? 1 : 0, dt / (Climbing ? .14f : .19f)));
-                speed = Mathf.Lerp(speed, (outside ? 1.45f : 1.02f) * worn.Pace * ease, stance);
+                speed = Mathf.Lerp(speed, (outside ? 1.45f : 1.02f) * worn.Pace * groundPace, stance);
             }
             if (soft && supported) speed *= soil.Pace(travelDirection);
             else if (outside && supported && !old && !gravityWalk) speed *= Uphill(travelDirection);
@@ -707,7 +708,7 @@ namespace Heliopause
                 bool laden = game.Cells?.Held != null || game.Home?.Carried != null || game.Freight?.CarriedBy(game.FreightPeer) != null;
                 // A strafe, a crouch or a short stick throw still asks for a walk.
                 bool sprinting=fast && !low && desired.sqrMagnitude>walk*walk;
-                var legs = Legs.For(deck,gravity,(laden ? .75f : 1)*(stagger>0 ? .6f : 1)*Mathf.Lerp(.45f,1,ease),Style,sprinting);
+                var legs = Legs.For(deck,gravity,(laden ? .75f : 1)*(stagger>0 ? .6f : 1)*Mathf.Lerp(.45f,1,groundPace),Style,sprinting);
                 bool wants = input!=Vector3.zero;
                 if (wants) hold=0;
                 else if (driven) hold=Brace(momentum);

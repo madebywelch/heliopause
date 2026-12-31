@@ -1,3 +1,8 @@
+0413
+- First iron and First steel each earn a point for your pilot
+- See your flight beside Continue and open What is new below
+- Quests guides your first dig and build without duplicate hints
+
 0412
 - Repairs that you will not notice
 

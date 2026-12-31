@@ -177,7 +177,8 @@ namespace Heliopause
     // that moment, once, and only while nothing else is being said.
     public sealed partial class Expedition
     {
-        enum Clue { Crate, Graphite, Printer, Stock, Full, Buried, Pit, Dig, Build, Almanac, Radar }
+        // Bit positions in existing saves, including gaps left by retired hints.
+        enum Clue { Pit=6, Almanac=9, Radar=10 }
         internal int clues;
         float pondered, sunk;
 
@@ -222,52 +223,7 @@ namespace Heliopause
                 return;
             }
             if(sunk>5 && !Told(Clue.Pit))
-            {
                 Offer(Bit(Clue.Pit),"To dig a ramp, walk against the wall and look up while digging.",InPit);
-                return;
-            }
-            bool CanChoose() => Outside && Hands.CanChooseTool && !Hands.ToolRing;
-            if(!CanChoose()) return;
-            if(Pack.Store.Holds(Tool.Builder)>0 && Pack.Function!=Tool.Builder && !Told(Clue.Build) && Home.NearestOwn(9) is { Standing:true } shelter && !shelter.Has(HomeKind.Furnace))
-            {
-                int slot=BeltTool(Tool.Builder);
-                string draw=slot<0?"Equip the Builder from your pack. ":
-                    Hands.OnPad?$"{Heliopause.Hands.Sign(Settings.Physical(Hands.Context,Btn.R1))}   Cycle to the Builder. ":$"{slot+1}   Draw the Builder. ";
-                string parts=Hands.OnPad?Heliopause.Hands.Sign(Settings.Physical(Ctx.Build,Btn.L1)).ToString():KeyMap.Now(KeyMap.Place.Foot,"Q");
-                Offer(Bit(Clue.Build),KeyMap.Told+$"{draw}Hold {parts} for the furnace.",
-                    ()=>CanChoose() && Pack.Store.Holds(Tool.Builder)>0 && Pack.Function!=Tool.Builder && Home.NearestOwn(9)==shelter && !shelter.Has(HomeKind.Furnace));
-                return;
-            }
-            bool CanDig() => CanChoose() && Pack.GripIndex>=0 && Settled && !Home.Indoors && Inventory.OnFoot(this) && !Walk.Floating && Pack.Function!=Tool.Mover;
-            if(!CanDig() || Told(Clue.Dig)) return;
-            foreach(var item in Goods.Held) if(Stuff.IsOre(item)) return;
-            bool unknown=AtUnknown;
-            if(unknown || FacingOre())
-                Offer(Bit(Clue.Dig) | (unknown?Bit(Clue.Buried):0),"Hold `, move the mouse up for Dig and release.",
-                    ()=>CanDig() && (unknown?AtUnknown:FacingOre()));
-        }
-
-        // The first iron outcrop has no map pin. Read the same exposed face as Scan.
-        bool FacingOre()
-        {
-            var eye=eyes.transform;
-            if(!Physics.Raycast(eye.position,eye.forward,out var hit,GroundTool.Range,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore)
-                || !GroundBed.Terrain(hit.collider)) return false;
-            var p=Rotation*hit.point;
-            return HandheldScanner.SurfaceOre(hit,Latitude*OceanWorld.Radius+p.x,SurfaceAngle*OceanWorld.Radius+p.z,
-                p.y+Local.Position.y,out _)>=Matter.Quartz;
-        }
-
-        // Beside a mark of something that he has never held.
-        bool AtUnknown
-        {
-            get
-            {
-                if(!Standing(out int world,out double lat,out double lon)) return false;
-                for(int i=0;i<Map.SurfacePinCount(world);i++)
-                    if(Map.Place(world,i) is var place && place.Kind==PlaceKind.Ore && place.Name==Unknown && Course(this,lat,lon,place.Latitude,place.Longitude).magnitude<9) return true;
-                return false;
-            }
         }
 
         // Where the crate would stand, before it stands there. Empty if the ship can feed it.

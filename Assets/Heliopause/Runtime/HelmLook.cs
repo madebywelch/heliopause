@@ -22,9 +22,9 @@ namespace Heliopause
             bool pad=Hands.OnPad;
             string look=pad?$"Hold {Hands.Sign(Btn.R3)} to look around   /   {Hands.Sign(Btn.Square)} for screens":
                 "Hold right click to look around   /   Hold Option for screens";
-            string scan=pad?$"{Hands.Sign(Btn.Down)} for Scan pulse and Scanner mode":
-                "Tab to scan   /   N to switch between Ore and Wildlife";
-            Suggest(InOrbit?look:scan+"   /   "+look,
+            string scan=!Creative || InOrbit?"":pad?$"{Hands.Sign(Btn.Down)} for Scan pulse and Scanner mode   /   ":
+                "Tab to scan   /   N to switch between Ore and Wildlife   /   ";
+            Suggest(scan+look,
                 ()=>Seat==Station.Helm && !looked && !pointer.MapFocused && Hands.OnPad==pad);
         }
 

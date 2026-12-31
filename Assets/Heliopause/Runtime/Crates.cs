@@ -257,7 +257,7 @@ namespace Heliopause
             return n>0;
         }
 
-        internal string Destination(Burden load)
+        internal string Destination(Burden load,float allowance=Burden.Free)
         {
             int to=Hover,n=Amount;
             string label=$"{n} × {Items.Of(lifted.Item).Name}";
@@ -268,7 +268,7 @@ namespace Heliopause
             string place=lifted.Item==Tool.Kit && Aft(to,out var shelf,out _)?
                 (shelf.Site==null?"Ship":"Home")+" building stock":Place(to);
             string action=swap?"Swap with":n<Amount?$"{n} fit in":"To";
-            return $"{label}     /     {action} {place}     /     {100*new Burden(load.Kg+delta).Pace:0}% pace";
+            return $"{label}     /     {action} {place}     /     {100*new Burden(load.Kg+delta).PaceAt(allowance):0}% pace";
         }
 
         // Null if crates have no part in this move.

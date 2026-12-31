@@ -68,7 +68,7 @@ namespace Heliopause
             bool walking=game.Seat==Expedition.Station.Walking;
             // With a load the same work gives less way, and every step costs more of it.
             var load=game.Load;
-            float share=walking?Clamp01(game.Feet.Pace/(Footing.GroundSprint*load.Pace)):0;
+            float share=walking?Clamp01(game.Feet.Pace/(game.SprintReference*game.GroundPace())):0;
             float legs=.95f*Pow(share,1.5f)+.5f*load.Strain*InverseLerp(0,.3f,share);
             // A case or a storm makes a walk harder. Neither is a run.
             float work=legs+(carrying?.15f:0)+.05f*game.Exposure.SuitDrain;
