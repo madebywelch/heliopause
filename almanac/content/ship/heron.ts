@@ -20,7 +20,7 @@ export default {
   related: ["creative", "first-flight", "dray", "freight", "home", "pad", "sealing-foam"],
   hero: {
     src: "/heron.webp",
-    alt: "Heron on Lumen, with a lifting frame between the landing legs and a vertical ladder below the open side hatch.",
+    alt: "Heron stands in the snow on Lumen with a lifting frame between its tall landing legs.",
   },
   sections: [
     {

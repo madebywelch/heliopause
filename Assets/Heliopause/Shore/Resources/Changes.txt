@@ -1,3 +1,6 @@
+0409
+- Loading animals uses less temporary memory at startup
+
 0408
 - Switch on terrain radar in NAV to see the ground at night
 - The furnace is electric: ore melts in an open pot in a glowing coil

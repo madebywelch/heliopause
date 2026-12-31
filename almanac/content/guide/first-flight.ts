@@ -75,7 +75,7 @@ export default {
   ],
   hero: {
     src: "/start-hover.webp",
-    alt: "Swift hovers low over the grass beside a line of trees.",
+    alt: "Swift hovers just above the grass with its landing legs folded away.",
   },
   // Runtime/HandsFeel.cs (Feel, Calm), Expedition.cs (AirWarning, RefillingSuit).
   drawing: {
@@ -122,7 +122,7 @@ export default {
       body: "Hold W to fly forward. Add Shift to boost. With hints on, holding Shift alone reminds you to press W. Let go and you coast. Over flat ground, press X or H to brake and hold position. H keeps your pitch and bank. Press R to level out. L or D-pad up raises or lowers the landing gear at any speed. Slow down before lowering it. Fast airflow can tear the legs off. Listen for a soft clunk as the legs lock. Tap C to descend. You keep sinking when you let go, so brake early and tap C again for the last few metres. On a controller, use L2 to descend and Circle to brake. On a moon rock, TOO STEEP means the ship is tilted more than 22° from the local surface. Adjust pitch and bank to match the rock and touch down below 2 m/s.",
       picture: {
         src: "/swift-frame.webp",
-        alt: "Swift rests on its landing legs beside a stand of trees.",
+        alt: "Swift rests on its landing legs with the side door open.",
       },
     },
     {
@@ -259,7 +259,7 @@ export default {
       body: "Point at a ship, shelter or machine and press F1 or hold the touchpad to open its entry. A live scan takes priority. With nothing in sight, the shortcut opens your last matching scan. In your pack, try it on a building crate to read Building stock. Use the shortcut again to return to your pack. To browse or search by name, choose Almanac on the title screen or in the pause menu. Matching titles come first, then other names for the same thing, then mentions in the text.",
       picture: {
         src: "/ores-field.webp",
-        alt: "A ship stands on rust-stained ground over a copper field on Vesper.",
+        alt: "Green copper rocks break through the rust-coloured ground on Vesper.",
       },
     },
     {

@@ -37,7 +37,7 @@ export default {
       body: "Press F to stand. Press E at the side hatch. The outer panel slides forward and the ladder drops below the sill. Leave room beside the hull. A glancing blow can dent the open door. Dents and foam patches travel with the panel. Walk over the sill to climb down. Face the ladder and walk forward with a case. It swings onto your back as you climb.",
       picture: {
         src: "/kestrel-ladder.webp",
-        alt: "The ladder hangs between white hull panels below Kestrel’s open side hatch.",
+        alt: "Kestrel’s green-striped door has slid forward. A narrow ladder reaches the grass below the hatch.",
       },
     },
     {

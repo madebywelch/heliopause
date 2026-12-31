@@ -10,6 +10,7 @@ import { dirname, join } from "node:path";
 
 const base = "https://playheliopause.com";
 const elsewhere = [
+  "mailto:privacy@playheliopause.com",
   "https://x.com/madebywelch",
   "https://github.com/madebywelch/heliopause",
   "https://dl.playheliopause.com/HeliopauseSetup.exe",
@@ -40,6 +41,7 @@ for (const file of readdirSync("out", { recursive: true }).filter((f) => f.endsW
       errors.add(`${file}: expected canonical ${url}`);
     if (
       file !== "index.html" &&
+      file !== "privacy/index.html" &&
       (!file.startsWith("almanac/") || file.startsWith("almanac/build/"))
     )
       errors.add(`${file}: unexpected page location`);

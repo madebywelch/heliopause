@@ -95,7 +95,10 @@ export default {
       keywords: ["lifeline", "ship impacts", "foam"],
       // Runtime/ShipAcoustics.cs and RigSound.cs.
       body: "Keep other ships clear of the whole arc above the tanks. Select DRILL to start. Listen for the strain of two rams lifting the mast above the tanks, then the click as it locks upright. The rig anchors and pumps automatically. Chips match the ground colour on the WELL screen. The drill rumbles steadily in soil. In rock you can hear it hammer from 8 m away. Outside, the heap keeps the colour of the deepest layer you cut. The rock stays solid when you return.",
-      picture: { src: "/drill-head.webp", alt: "The drive grips a length of drill pipe." },
+      picture: {
+        src: "/drill-head.webp",
+        alt: "Turnstone’s drill bit hangs above the open jaws in the floor.",
+      },
     },
     {
       heading: "Watch the load",
@@ -111,7 +114,7 @@ export default {
       body: "Choose RECOVER. The pumping sound fades as the glass drains. Listen for the hum as the mast lowers and a clunk as it settles over the tanks. A hood folds over the well as the mast settles flat. Watch the tip as it swings down. Ships can hit the mast partway through the turn. Lifelines bend around it and foam stuck to it rides down with it. Wait for the rig to stow before lifting off.",
       picture: {
         src: "/mast.webp",
-        alt: "A shiny ram supports Turnstone’s orange mast halfway down over the white tanks.",
+        alt: "Turnstone’s orange mast lies flat above the white tanks.",
       },
     },
   ],

@@ -30,11 +30,21 @@ Check the menu and first journey on both APIs. Use `-force-vulkan` or
 `-force-d3d12` for a separate comparison on hardware that supports it.
 Keep cold and repeat starts separate.
 
-Keep recordings labelled by the logged API. The build drops the project's
-Metal lists and stages `Pipelines.graphicsstate` and `PipelinesFirst.graphicsstate`
-from this folder when present. Each slot holds one recording. Runtime
-`Pipelines.Load` skips a list made on another API. A Direct3D 12 recording
-leaves Vulkan to compile on first use.
+## Windows pipeline recordings
+
+The build removes the Metal lists from its copy and stages each Windows
+recording from this folder. It rejects empty lists and mismatched APIs.
+On Windows, `Pipelines.Load` uses the logged API for both phases.
+
+| API in `Windows check` | First minute (optional) | Full flight |
+|---|---|---|
+| Direct3D12 | `PipelinesFirst.graphicsstate` | `Pipelines.graphicsstate` |
+| Vulkan | `PipelinesFirstVulkan.graphicsstate` | `PipelinesVulkan.graphicsstate` |
+
+1. Make a `WINDOWS_RECORD=1` build. Check both APIs on native Windows as above.
+2. Require `Recording pipelines True` for that API. Fly from the cabin through first landing, quit normally and require positive variant and state counts and `saved True`. Copy the logged file into `Tools/Windows` under its own full flight name. Keep the log before starting again.
+3. For a separate short list, quit after the first minute on a fresh run and copy the result under the matching first minute name. Each run reuses that API's full flight output path. Keep the full flight copy safe first.
+4. Build without `WINDOWS_RECORD`. On a cold native start for each API, check `Windows check`, compare `Built ... pipeline states` before `Cabin ready` with the short count (full count if alone), then check the remaining full warmup and first landing for stalls. Record the build, GPU, driver, counts and timings.
 
 ## Shader warnings
 

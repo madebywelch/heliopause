@@ -25,19 +25,29 @@ namespace Heliopause
         // Metres at a 60 degree field of view where each level hands over.
         static readonly float[] Reach={7.5f,20,52,160};
 
+        // Queue in the order OpenNext consumes the rigs. Only the current worker
+        // touches the gzip buffer, and the batch can go away after the last read.
+        internal sealed class Batch
+        {
+            internal Task tail=Task.CompletedTask;
+            internal byte[] buffer=Array.Empty<byte>();
+        }
+
         // build.py writes one little-endian FAN1 payload in a single gzip member.
         // Reading bone indices directly from gzip allocates per byte on Mono.
         internal struct Reader
         {
             readonly byte[] data;
+            readonly int size;
             int at;
 
-            public Reader(byte[] packed)
+            public Reader(byte[] packed,Batch batch)
             {
                 if(packed.Length<18) throw new InvalidDataException("Missing creature gzip header or trailer");
-                int size=BitConverter.ToInt32(packed,packed.Length-4);
+                size=BitConverter.ToInt32(packed,packed.Length-4);
                 if(size<12 || size>64*1024*1024) throw new InvalidDataException($"Invalid creature size {size}");
-                data=new byte[size];
+                if(batch.buffer.Length<size) batch.buffer=new byte[size];
+                data=batch.buffer;
                 at=0;
                 using var gzip=new GZipStream(new MemoryStream(packed,false),CompressionMode.Decompress);
                 for(int n=0;n<size;)
@@ -49,7 +59,7 @@ namespace Heliopause
                 if(gzip.Read(data,0,1)!=0) throw new InvalidDataException("Unexpected trailing creature data");
             }
 
-            public int Remaining => data.Length-at;
+            public int Remaining => size-at;
             public byte Byte() => data[at++];
             public short Short() { at+=2; return BitConverter.ToInt16(data,at-2); }
             public int Int() { at+=4; return BitConverter.ToInt32(data,at-4); }
@@ -58,7 +68,9 @@ namespace Heliopause
             public Vector4 Four() => new(Float(),Float(),Float(),Float());
             public string Name()
             {
+                if(Remaining<1) throw new EndOfStreamException("Missing creature bone");
                 int length=Byte();
+                if(Remaining<length+30) throw new EndOfStreamException("Truncated creature bone");
                 string name=Encoding.UTF8.GetString(data,at,length);
                 at+=length;
                 return name;
@@ -114,7 +126,7 @@ namespace Heliopause
         readonly Expedition game;
         readonly FaunaBuild build;
         readonly Material material;
-        readonly Task<(Bone[] bones,Skin[] skins)> reading;
+        Task<(Bone[] bones,Skin[] skins)> reading;
         readonly Dictionary<uint,IFaunaPose> minds=new();
         readonly List<uint> gone=new();
         Bone[] bones;
@@ -126,13 +138,13 @@ namespace Heliopause
         float swept;
 
         internal Bone[] Skeleton => bones;
-        internal bool Read => reading.IsCompleted;
+        internal bool Read => levels!=null || reading.IsCompleted;
         internal Mesh MeshAt(int level) => Open()[level].mesh;
         internal Bounds Rest { get; private set; }
 
         internal Material Material => material;
 
-        public FaunaRig(FaunaBuild build,Expedition game=null)
+        public FaunaRig(FaunaBuild build,Expedition game=null,Batch batch=null)
         {
             this.game=game;
             this.build=build;
@@ -142,13 +154,15 @@ namespace Heliopause
             if(!asset || !material) throw new FileNotFoundException($"Missing Resources/{name}.bytes. Run Tools/Blender/fauna/build.py");
             var packed=asset.bytes;
             Resources.UnloadAsset(asset);
-            reading=Task.Run(()=>Unpack(packed));
+            batch??=new Batch();
+            reading=batch.tail.ContinueWith(_=>Unpack(packed,batch),TaskScheduler.Default);
+            batch.tail=reading;
         }
 
         // Written by Tools/Blender/fauna/build.py.
-        static (Bone[],Skin[]) Unpack(byte[] packed)
+        static (Bone[],Skin[]) Unpack(byte[] packed,Batch batch)
         {
-            var r=new Reader(packed);
+            var r=new Reader(packed,batch);
             if(r.Int()!=Magic) throw new InvalidDataException("Expected a FAN1 creature");
             int joints=r.Int(),levels=r.Int();
             if(joints is <1 or >256 || levels<1 || levels>Reach.Length+1)
@@ -158,6 +172,7 @@ namespace Heliopause
             for(int i=0;i<bones.Length;i++) bones[i]=new Bone(ref r);
             for(int k=0;k<skins.Length;k++)
             {
+                if(r.Remaining<8) throw new EndOfStreamException("Missing creature level");
                 int n=r.Int(),indices=r.Int();
                 // Twenty floats and four bone indices per vertex, then 32-bit faces.
                 if(n<0 || indices<0 || 84L*n+4L*indices>r.Remaining)
@@ -218,6 +233,7 @@ namespace Heliopause
                 };
                 if(buffer!=null) level.render.matProps.SetBuffer(Bones,buffer);
             }
+            reading=null; // Uploaded meshes no longer need the task holding the skin arrays.
             crowdRender=levels[^1].render;
             crowdRender.shadowCastingMode=ShadowCastingMode.Off;
             crowdRender.matProps=new MaterialPropertyBlock();

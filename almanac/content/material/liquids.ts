@@ -87,7 +87,7 @@ export default {
       body: "At the helm, press Tab to send a pulse. Use Ore mode, the starting setting for a new journey. Rings on the left screen mark liquids. NEEDS TURNSTONE means your ship can spot the bed but cannot drill it. TOO DEEP means even Turnstone’s pipe falls short. In the Turnstone, the WELL screen also names the nearest bed within 3 km while you fly below 3,000 m.",
       picture: {
         src: "/well-reservoir.webp",
-        alt: "Swift hovers over a glowing blue circle that marks a bed of light oil.",
+        alt: "A blue ring marks the oil bed below Swift. The left screen shows light oil 18 m deep.",
       },
     },
     {
@@ -96,7 +96,7 @@ export default {
       body: `Land on level ground with all four feet down and press DRILL. ${wells ? `In a bed ${wells.first} m down the first oil comes after about ${round(wells.time(wells.first) / 60, 1)} minutes. ` : ""}You can hear oil rise in the sight glass before it reaches the tanks. As the bed empties, the flow slows and the pitch drops. Turnstone can pump its load back into the bed. Press RECOVER and wait for the drill to come up before you take off.`,
       picture: {
         src: "/well-room.webp",
-        alt: "Racks of drill pipe in orange frames stand around the drill, seen from its console.",
+        alt: "Turnstone’s console stands beside the drill, a tall sight glass and racks of pipe.",
       },
     },
     {

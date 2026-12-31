@@ -22,13 +22,19 @@ for part in Assets Packages ProjectSettings; do rsync -a --delete "$root/$part/"
 cp "$root/Tools/Windows/WindowsBuilder.cs" "$project/Assets/Heliopause/Editor/"
 cp "$root/Tools/Windows/"{GraphicsCheck,InterfaceLight}.cs "$project/Assets/Heliopause/Runtime/"
 # Only ship recordings made for Windows. Metal lists cannot be used here.
-for name in Pipelines.graphicsstate PipelinesFirst.graphicsstate; do
+for name in Pipelines{,First}{,Vulkan}.graphicsstate; do
     list="$project/Assets/Heliopause/Shore/Resources/$name"
     if [[ -f "$root/Tools/Windows/$name" ]]; then cp "$root/Tools/Windows/$name" "$list"
     else rm -f "$list" "$list.meta"; fi
 done
 [[ "${WINDOWS_RECORD:-}" != 1 ]] || cp "$root/Tools/Windows/PipelineRecorder.cs" "$project/Assets/Heliopause/Runtime/"
 [[ "${WINDOWS_PROBE:-}" != 1 ]] || cp "$root/Tools/Windows/GroundProbe.cs" "$project/Assets/Heliopause/Runtime/"
+# WINDOWS_ROUTE=1 isolates the automated keep or first landing player.
+if [[ "${WINDOWS_ROUTE:-}" == 1 ]]; then
+    mode=Keep
+    [[ "${WINDOWS_RECORD:-}" != 1 ]] || mode=Record
+    python3 -B "$root/Tools/Windows/route.py" "$project" "$mode"
+fi
 stage=$(mktemp -d "$(dirname "$out")/.windows.XXXXXXXX")
 trap 'rm -rf -- "$stage"' EXIT
 log=$out.log

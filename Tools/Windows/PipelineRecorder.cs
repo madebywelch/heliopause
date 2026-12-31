@@ -4,9 +4,8 @@ using UnityEngine.Rendering;
 
 namespace Heliopause
 {
-    // Only in a player that Tools/Windows/build.sh made with WINDOWS_RECORD=1. It notes every pipeline that is built while
-    // somebody plays, and leaves the list beside the save when the game is closed. Saved as Tools/Windows/Pipelines.graphicsstate,
-    // the next build prepares them behind the title, as the Mac does with its own list, and the first flight no longer stutters.
+    // Only in WINDOWS_RECORD=1 players. A fallback to Vulkan must never
+    // overwrite a Direct3D 12 flight, even when both use the same save folder.
     static class PipelineRecorder
     {
         static GraphicsStateCollection states;
@@ -15,15 +14,25 @@ namespace Heliopause
         static void Record()
         {
             if(Application.isEditor) return;
+            var api=SystemInfo.graphicsDeviceType;
+            if(api!=GraphicsDeviceType.Direct3D12 && api!=GraphicsDeviceType.Vulkan) return;
             states=new GraphicsStateCollection();
-            Debug.Log("Recording pipelines "+states.BeginTrace());
-            Application.quitting+=Save;
+            bool tracing=states.BeginTrace();
+            Debug.Log($"Recording pipelines {tracing} for {api}");
+            if(tracing) Application.quitting+=Save;
         }
 
         static void Save()
         {
             states.EndTrace();
-            string file=Path.Combine(Application.persistentDataPath,"Pipelines.graphicsstate");
+            var api=SystemInfo.graphicsDeviceType;
+            if(states.graphicsDeviceType!=api || states.variantCount==0 || states.totalGraphicsStateCount==0)
+            {
+                Debug.LogError($"Discarding empty or mismatched pipeline recording for {api}");
+                return;
+            }
+            string name=api==GraphicsDeviceType.Vulkan ? "PipelinesVulkan" : "Pipelines";
+            string file=Path.Combine(Application.persistentDataPath,name+".graphicsstate");
             Debug.Log($"Recorded {states.variantCount} variants, {states.totalGraphicsStateCount} states, saved {states.SaveToFile(file)} to {file}");
         }
     }

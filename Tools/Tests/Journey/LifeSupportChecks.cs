@@ -21,7 +21,7 @@ namespace Heliopause
                     Expect(body.Body==1 && Mathf.Approximately(body.Vigour,.45f),"same fainting point and final pace");
                 }
                 float rate=PilotEffects.AirRate(rank,0);
-                Expect((float)Outfits.Of(Outfit.Field).Tank/rate==seconds &&
+                Expect(Mathf.Approximately((float)Outfits.Of(Outfit.Field).Tank/rate,seconds) &&
                     Mathf.Approximately(PilotEffects.AirRate(rank,.75f),rate+.75f),
                     $"Breathing {rank} gives {seconds} seconds and pays full extra demand");
                 Expect(PilotEffects.CellReach(rank)==reach,$"Reach {rank} aims at cells and mounts up to {reach} m");

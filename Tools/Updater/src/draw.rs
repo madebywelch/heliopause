@@ -174,6 +174,7 @@ impl Painter {
             right = at - 30.0;
         }
         // Keep Play first in keyboard order. The account sits beneath the wordmark.
+        #[cfg(feature = "local-accounts")]
         if let Some((text, action)) = &view.account {
             let mut label = text.clone();
             while self.width(&label, 15.0, true) > 380.0 { label.pop(); }

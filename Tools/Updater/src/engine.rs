@@ -6,6 +6,7 @@ use std::{fs, sync::{atomic::{AtomicBool, Ordering::Relaxed}, mpsc::{channel, Re
 enum Job { Check, Install, StartOver, Repair, GoBack(Option<u32>), Remove }
 
 pub struct Engine {
+    #[cfg(feature = "local-accounts")]
     account: Option<crate::account::Account>,
     pub deck: Mutex<Deck>,
     download: Download,
@@ -53,6 +54,7 @@ impl Engine {
     pub fn start(store: Store, net: Net, leaving: bool, wake: impl Fn() + Send + Sync + 'static) -> Arc<Engine> {
         let (jobs, inbox) = channel();
         let engine = Arc::new(Engine {
+            #[cfg(feature = "local-accounts")]
             account: crate::account::Account::start(),
             deck: Mutex::new(Deck { leaving, ..Deck::default() }), download: Download::new(net.clone()), helper: Download::new(net.clone()), store, net, jobs, offered: Mutex::new(None),
             wake: Box::new(wake), restart: AtomicBool::new(false), heard: AtomicBool::new(false), whole: AtomicBool::new(false), agreed: AtomicBool::new(false), pace: Default::default(),
@@ -118,7 +120,10 @@ impl Engine {
     }
 
     pub fn view(&self, deck: &Deck) -> crate::view::View {
-        let mut view = crate::view::View::of(deck);
+        let view = crate::view::View::of(deck);
+        #[cfg(feature = "local-accounts")]
+        let mut view = view;
+        #[cfg(feature = "local-accounts")]
         if !deck.leaving { view.account = self.account.as_ref().map(|a| a.display()); }
         view
     }
@@ -146,6 +151,7 @@ impl Engine {
                 // The settings are open now. What helps next is another try.
                 self.set(|d| if let Some(t) = &mut d.trouble { t.asked = true; });
             }
+            #[cfg(feature = "local-accounts")]
             Action::SignIn | Action::SignOut => if let Some(account) = &self.account { account.act(action); },
             Action::Close => {}
         }
@@ -355,10 +361,14 @@ impl Engine {
             #[cfg(windows)]
             command.current_dir(program.parent().unwrap());
             command.env_remove("HELIOPAUSE_GAME_CODE_STDIN");
+            #[cfg(feature = "local-accounts")]
             if self.account.is_some() {
                 command.stdin(std::process::Stdio::piped()).env("HELIOPAUSE_GAME_CODE_STDIN", "1");
             }
-            let mut child = command.spawn().map_err(|e| Trouble::at(&program, e))?;
+            let child = command.spawn().map_err(|e| Trouble::at(&program, e))?;
+            #[cfg(feature = "local-accounts")]
+            let mut child = child;
+            #[cfg(feature = "local-accounts")]
             if let (Some(account), Some(pipe)) = (&self.account, child.stdin.take()) { account.handoff(pipe); }
             Ok((build, child))
         });

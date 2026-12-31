@@ -27,6 +27,8 @@ launcher = ["dep:getrandom", "dep:sha2", "dep:percent-encoding", "dep:ab_glyph",
 publish = ["dep:zstd", "dep:getrandom", "dep:sha2", "dep:plist", "dep:zip"]
 # For tests and pictures only: address, key and folder from the environment, and http to this machine.
 sample = []
+# The loopback account harness must never produce a REAL installer.
+local-accounts = ["sample"]
 
 [dependencies]
 percent-encoding = { version = "2", optional = true }

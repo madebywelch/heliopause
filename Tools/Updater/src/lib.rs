@@ -1,5 +1,5 @@
 //! The launcher of Heliopause: one source for Windows and Mac.
-#[cfg(feature = "launcher")] mod account;
+#[cfg(all(feature = "launcher", feature = "local-accounts"))] mod account;
 #[cfg(feature = "launcher")] pub mod download;
 #[cfg(feature = "launcher")] pub mod draw;
 #[cfg(feature = "launcher")] pub mod engine;

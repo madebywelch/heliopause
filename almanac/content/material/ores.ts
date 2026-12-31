@@ -55,7 +55,7 @@ export default {
   ],
   hero: {
     src: "/ores-field.webp",
-    alt: "A ship stands on rust-stained ground over a copper field on Vesper.",
+    alt: "Green copper rocks break through the rust-coloured ground on Vesper.",
   },
   sections: [
     {

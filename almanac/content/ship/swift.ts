@@ -38,7 +38,7 @@ export default {
   ],
   hero: {
     src: "/swift-frame.webp",
-    alt: "Swift on her landing legs by a stand of trees, a raised frame around the big cockpit glass.",
+    alt: "Low sunlight catches the raised frame around Swift’s curved windscreen.",
   },
   sections: [
     {

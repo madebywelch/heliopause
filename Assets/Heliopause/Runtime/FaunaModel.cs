@@ -17,8 +17,11 @@ namespace Heliopause
         // Standalone views can draw a rig in the landscape without a FaunaField.
         internal FaunaModels() : this(Object.FindAnyObjectByType<Expedition>()) {}
 
-        internal FaunaModels(Expedition game) =>
-            rigs=Array.ConvertAll(FaunaBuild.All,build=>build==null?null:new FaunaRig(build,game));
+        internal FaunaModels(Expedition game)
+        {
+            var batch=new FaunaRig.Batch();
+            rigs=Array.ConvertAll(FaunaBuild.All,build=>build==null?null:new FaunaRig(build,game,batch));
+        }
 
         Vector3? viewer;
         float zoom=1;

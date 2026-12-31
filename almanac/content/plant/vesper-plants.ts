@@ -130,7 +130,7 @@ export default {
       body: "Look along damp woodland edges for clusters of orange bulbs on thin stalks. The kind that grows in wet hollows, the Brook Lantern Mat, hides from footsteps, passing trikes and landing ships. It feels a walker from about 3 m and a runner from about 6 m. In a crew, the same plants hide on every screen. It folds up, slides into the ground and shuts a lid.",
       picture: {
         src: "/plants-lantern.webp",
-        alt: "Two orange bulbs hang from bent stalks over broad leaves, a parked ship behind them.",
+        alt: "Two orange bulbs hang from bent stalks above broad leaves in the grass.",
       },
     },
     {

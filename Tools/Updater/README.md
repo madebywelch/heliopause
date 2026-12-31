@@ -2,7 +2,9 @@
 
 [Install on Windows](../../docs/flight-guide.md#install-and-update) or build the launcher from this directory. The Rust client targets Windows x64 and Apple silicon. The earlier [local Mac launcher](../Launcher/README.md) uses a different feed format.
 
-## Local browser sign-in in launcher 6
+## Local browser sign-in
+
+Launcher 6 omits the account worker, controls and Play handoff. Reserve 7 or later for accounts. Build the local harness with `FEATURES=local-accounts ./build.sh ../../Build/Accounts`. This enables `sample`, so the release publisher refuses it.
 
 Run `pnpm dev` in [Tools/Accounts](../Accounts/README.md) and start the launcher with `HELIOPAUSE_ACCOUNT_ISSUER` set to the printed service origin (`http://127.0.0.1:PORT`, without a trailing slash). Use a synthetic pilot and the local inbox. The game inherits that origin. Without it the launcher makes no account requests and hides the controls.
 
