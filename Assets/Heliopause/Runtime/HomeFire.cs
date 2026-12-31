@@ -102,15 +102,15 @@ namespace Heliopause
                     (Items.Of(Stuff.Item(row.Makes)).Name,"Lights up");
                 var part=row.With[lack];
                 string product=Items.Of(Stuff.Item(row.Makes)).Name;
-                string missing=Ore.Of(part.Ore).Name+(part.Or!=Matter.Air?" or "+Ore.Of(part.Or).Name.ToLowerInvariant():"");
+                string missing=Crafting.Plain(part.Ore)+(part.Or!=Matter.Air?" or "+Crafting.Plain(part.Or).ToLowerInvariant():"");
                 return glass?("Needs "+missing.ToLowerInvariant(),product):(product+" lacks",missing);
             }
             // Ore that only goes with another one.
             foreach(var row in Smelt.Table) foreach(var part in row.With)
                 foreach(var ore in new[]{part.Ore,part.Or})
                     if(ore!=Matter.Air && store.Holds(Stuff.Item(ore))>0) return glass?
-                        ("Needs "+Ore.Of(row.Main).Name.ToLowerInvariant(),Items.Of(Stuff.Item(row.Makes)).Name):
-                        (Ore.Of(ore).Name,"Waits for "+Ore.Of(row.Main).Name.ToLowerInvariant());
+                        ("Needs "+Crafting.Plain(row.Main).ToLowerInvariant(),Items.Of(Stuff.Item(row.Makes)).Name):
+                        (Crafting.Plain(ore),"Waits for "+Crafting.Plain(row.Main).ToLowerInvariant());
             if(glass) return ("Needs ore","");
             return HomeField.Cold(site)?("Needs power",HomeField.PowerTip(site,creative)):
                 ("Cold","Ore goes in above, bars come out below");

@@ -185,7 +185,7 @@ namespace Heliopause
         internal bool TitleAsks { get; set; }
 
         // Where the player is, whatever menu lies over it.
-        Ctx Under(Expedition game) => game.Seat switch
+        internal Ctx Under(Expedition game) => game.Seat switch
         {
             Expedition.Station.Helm=>(point || game.pointer.AirFocused) && !game.Exterior ? Ctx.Aim : Ctx.Flight,
             Expedition.Station.Riding=>point && !game.Behind ? Ctx.Dash : Ctx.Trike,

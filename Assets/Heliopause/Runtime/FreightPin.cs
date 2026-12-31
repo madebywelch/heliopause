@@ -245,8 +245,20 @@ namespace Heliopause
                 pin=center-delta*Mathf.Min(right,below);
                 edge=true;
             }
+            bool returning=sign is PlaceKind.Home or PlaceKind.Ship;
+            var glass=returning?ToolGlass(h,scale):default;
+            // Keep the bearing. Stop at the near side of the lower-right display,
+            // leaving room for the arrow and the small ship or home behind it.
+            if(glass.Overlaps(new Rect(pin.x-16,pin.y-16,32,32)))
+            {
+                var delta=pin-center;
+                float left=Mathf.InverseLerp(center.x,pin.x,glass.xMin-20);
+                float above=Mathf.InverseLerp(center.y,pin.y,glass.yMin-20);
+                pin=center+delta*Mathf.Max(left,above);
+                edge=true;
+            }
             bool Obstructed(Rect area) => area.Overlaps(freight.icon) || area.Overlaps(freight.caption) ||
-                area.Overlaps(navigation) || area.Overlaps(questCard);
+                area.Overlaps(navigation) || area.Overlaps(questCard) || area.Overlaps(glass);
             if(quiet)
             {
                 var box=new Rect(pin.x-10,pin.y-10,20,20);
@@ -254,7 +266,6 @@ namespace Heliopause
                 game.Map.Signs.Draw(pin,18,sign.Value,accent);
                 return (box,default);
             }
-            bool returning=sign is PlaceKind.Home or PlaceKind.Ship;
             // Keep the name and range on the followed ore until the reticle takes over.
             bool walking=Inventory.OnFoot(game) && !returning &&
                 (sign!=PlaceKind.Ore || !edge && (pin-center).sqrMagnitude<=52*52);
@@ -295,6 +306,11 @@ namespace Heliopause
             float y=pin.y+(pin.y>bottom-48?-46:17);
             float x=Mathf.Clamp(pin.x-width*.5f,8,w-width-8);
             var caption=new Rect(x,y,width,28);
+            if(glass.Overlaps(caption))
+            {
+                if(pin.y<=glass.yMin) caption.y=pin.y-46;
+                else caption.x=pin.x<glass.center.x?glass.xMin-width:glass.xMax;
+            }
             // Slide the caption beside the quest before trying the opposite side.
             if(questCard.Overlaps(caption)) caption.x=questCard.xMax+8;
             if((swiftOre && !ClearSwiftPost(ref caption,w,h,scale)) || Obstructed(caption))

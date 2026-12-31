@@ -31,8 +31,10 @@ namespace Heliopause
         {
             // No belt in a seat, and there Up moves the landing gear.
             if(Seat!=Station.Walking) return "";
-            string Sign(Btn button) => Heliopause.Hands.Sign(Settings.Physical(Ctx.Foot,button)).ToString();
-            if(slot>=0 && (Hands.Context&(Ctx.Foot|Ctx.Kit|Ctx.Earth))!=0)
+            // The quest window shows the controls that resume when it closes.
+            Ctx play=Hands.Under(this);
+            string Sign(Btn button) => Heliopause.Hands.Sign(Settings.Physical(play,button)).ToString();
+            if(slot>=0 && (play&(Ctx.Foot|Ctx.Kit|Ctx.Earth))!=0)
             {
                 if(Pack.Neighbour(1)==slot) return Sign(Btn.R1);
                 if(Pack.Neighbour(-1)==slot) return Sign(Btn.L1);

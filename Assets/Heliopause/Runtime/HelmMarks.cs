@@ -5,6 +5,27 @@ namespace Heliopause
 {
     public sealed partial class Avionics
     {
+        internal bool OverlapsPanel(Camera eye,Rect area)
+        {
+            bool Over(Panel panel,float width,float height)
+            {
+                if(panel==null || !panel.Mount.gameObject.activeInHierarchy) return false;
+                Vector2 low=Vector2.positiveInfinity, high=Vector2.negativeInfinity;
+                for(int i=0;i<4;i++)
+                {
+                    var p=eye.WorldToScreenPoint(panel.Mount.TransformPoint(
+                        (i&1)==0?-width:width,(i&2)==0?-height:height,0));
+                    if(p.z<=0) continue;
+                    low=Vector2.Min(low,p);
+                    high=Vector2.Max(high,p);
+                }
+                return low.x<area.xMax && high.x>area.xMin && low.y<area.yMax && high.y>area.yMin;
+            }
+            for(int i=0;i<screens.Length;i++)
+                if(Over(screens[i],.25f,.16f) || Over(keys[i],.20f,.025f)) return true;
+            return false;
+        }
+
         // Where the keys and tabs of the panels stand on the screen, for a
         // pointer that is moved by a stick. The same boxes answer the click.
         internal void Marks(Camera eye,List<Vector2> into)

@@ -10,7 +10,7 @@ namespace Heliopause
         internal static readonly Color frost = CabinLight.Porcelain, amber = CabinLight.Cabin;
         readonly Color panel = CabinLight.Overlay;
 
-        public const string BuildNumber="0472";
+        public const string BuildNumber="0473";
         const string BuildLabel="Build "+BuildNumber;
         public bool ShowFps { get; private set; } = true;
         WhatsNew news; // Covers the same corner as the list of sounds
@@ -391,7 +391,7 @@ namespace Heliopause
             if(game.Pack.Scoped && !game.Exterior) DrawMonocular(w,h);
             // Somebody drifting outside always sees the line and the air that is left.
             bool bare=!chosen.hud && !game.Walk.Floating;
-            if(!bare || game.AirWarning || game.OnSuit && game.Air<25) LifeDisplay(w,h);
+            if(!bare || game.AirWarning || game.OnSuit && game.Air<25) LifeDisplay(w,h,!game.Paused && !game.Exterior);
             if(bare || game.ReadingPanel) return;
             if(game.CraneSeen)
             {

@@ -509,7 +509,7 @@ namespace Heliopause
                 refreshQuest=Time.unscaledTime+.2f;
             }
             var plan=visorPlan;
-            float x=36,y=game.Seat==Expedition.Station.Helm && (game.OnSuit || game.RefillingSuit)?137:36;
+            float x=36,y=HelmGauge?137:36;
             const float width=342;
             string message=done?QuestResult(quest,plan):plan.Current;
             float height=WrappedLines(new Rect(0,0,262,0),message,16,Ivory,false);

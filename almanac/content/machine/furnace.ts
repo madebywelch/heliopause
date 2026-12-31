@@ -2,12 +2,12 @@
 // Crafting.cs (PromptAt, Begin, Take), MakerDisplay.cs, HomeLedger.cs (Print), Substance.cs (Print.Table: 3 s a bar).
 // Runtime/HomeShape.cs, Maker.cs, MakerFurnace.cs, HomeBoard.cs, HomePower.cs.
 import { photos } from "../../lib/home";
-import { blocks } from "../../lib/stock";
+import { blocks, fitting } from "../../lib/stock";
 export default {
   name: "Furnace",
   keywords: ["smelter", "smelting", "large printer", "print suits"],
   since: "0098",
-  changed: "0463",
+  changed: "0471",
   hero: photos.furnace,
   summary: "An electric furnace melts ore into bars for building and printing.",
   action: "Craft it in your backpack and place it on a finished floor clear of the door.",
@@ -20,6 +20,7 @@ export default {
     ["Wire from copper", "0.04", "kWh per melt"],
     ["Battery reserve", "25", "%"],
     ["Delivery per furnace", "1", "bar every 2 s"],
+    fitting("Printer", "Large printer"),
     ["Printer feed", "20", "W"],
     ["Field suit at full power", "42", "s"],
     ["Deep cold suit at full power", "93", "s"],
@@ -57,8 +58,9 @@ export default {
       },
     },
     {
-      heading: "Send bars to a large printer",
-      body: "With the Builder, hold Q and choose Large printer on the Yard page. Place it on a finished floor in the same home. It takes 70 blocks, 5 steel, 2 glass and 3 wire. Watch the weight beside Storage. Hold E and release on Storage to open it.",
+      // Substance.cs (Print.Table), Crafting.cs (Begin, Take), HomeCraft.cs (Destination), HomeLedger.cs (Fit), Maker.cs (Deliver).
+      heading: "Print and place a large printer",
+      body: "At Swift’s printer, choose Large printer, then Print. In a crew, only the host can start this job. When it finishes, choose Take.\nCheck the belt slot your shelter crate left free. If the printer went into your pack, move it to the belt. Select it, aim at a finished floor in the same home as the furnace and left-click or press R2 to place it.\nWith empty hands, aim at the powered printer. The weight beside Storage rises as bars arrive. Hold E and release on Storage to open it.",
       picture: photos.printer,
     },
     {

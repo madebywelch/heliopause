@@ -1,3 +1,9 @@
+0473
+- Swift's arrow and distance stay clear of the multi-tool screen
+- The suit gauge keeps clear of the switches at the helm
+- The furnace and its prompt now call graphite just graphite
+- Quests and the visor now show the same DualSense belt button
+
 0472
 - Each ore and liquid has its own sign on scans, maps and lists
 - Swift can find natural oil seeps and ore near a new landing

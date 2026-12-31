@@ -272,9 +272,36 @@ namespace Heliopause
         internal static Color OxygenTint(Expedition game) =>
             game.AirWarning || game.Air<25 && game.OnSuit ? CabinLight.Flare : water;
 
-        void LifeDisplay(float w,float h)
+        bool HelmGauge => game.Seat==Expedition.Station.Helm && game.Outfit!=Outfit.None &&
+            (game.OnSuit || game.RefillingSuit || game.Elements.Body>.02f || Elements.Loses(game.Outfit,game.Elements.Felt));
+
+        readonly System.Collections.Generic.List<Vector2> helmSwitches=new();
+
+        // Looking down can bring even the lower row up to the top of the visor.
+        Vector2 HelmGaugePosition(float w,float h)
         {
-            if(game.Outfit==Outfit.None) return;
+            var eye=game.eyes;
+            float sx=Screen.width/w, sy=Screen.height/h;
+            helmSwitches.Clear();
+            game.systems.Panel?.Marks(eye,helmSwitches);
+            game.systems.Board?.Marks(eye,helmSwitches);
+            bool Clear(float left,float bottom)
+            {
+                var corner=new Rect(left*sx,bottom*sy,340*sx,165*sy);
+                foreach(var point in helmSwitches)
+                    if(corner.Contains(point)) return false;
+                return !game.avionics.OverlapsPanel(eye,corner);
+            }
+            if(Clear(0,h-165)) return new Vector2(36,50);
+            if(Clear(0,0)) return new Vector2(36,h-90);
+            // Leave the build and flight readouts at the far right.
+            return new Vector2(w-490,50);
+        }
+
+        void LifeDisplay(float w,float h,bool cockpit=false)
+        {
+            bool helm=game.Seat==Expedition.Station.Helm;
+            if(game.Outfit==Outfit.None || helm && !HelmGauge) return;
             var walk=game.Walk;
             var climate=game.Elements;
             var hose=game.AirLine;
@@ -282,6 +309,12 @@ namespace Heliopause
             bool linked=hose is {ShowDisplay:true};
             bool extra=lineOut || linked || game.RefillingSuit;
             float x=VisorInset(w), y=h-90;
+            if(helm && cockpit)
+            {
+                var position=HelmGaugePosition(w,h);
+                x=position.x;
+                y=position.y;
+            }
             Plate(new Rect(x,y-(extra?26:0),263,74+(extra?26:0)),Graphite);
             var air=OxygenTint(game);
             Text(x+12,y+1,"Oxygen",14,SteelText,84);
