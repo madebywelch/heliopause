@@ -1,3 +1,8 @@
+0458
+- Hear landing legs break and see how to fix them in the hull survey
+- Craft a furnace or power post in your backpack
+- Direct3D 12 prepares flight shaders before you enter the cabin
+
 0457
 - Hear a warning before fast airflow tears off the landing legs
 - The selected ore label stays clear of Swift's window pillar

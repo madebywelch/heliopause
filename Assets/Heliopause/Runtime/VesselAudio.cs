@@ -376,7 +376,9 @@ namespace Heliopause
         public void Collision(Vector3 point,float speed,bool gear)
         {
             if(!Listening || !float.IsFinite(speed) || speed<=2) return;
-            float severity=Mathf.InverseLerp(2,24,speed);
+            // Gear contacts reach here only when a mount tears free. Give the
+            // break a full crash even just above the shear threshold.
+            float severity=gear ? 1 : Mathf.InverseLerp(2,24,speed);
             if(Time.time<hitAfter && severity<=lastHit+.24f) return;
             // A hit is a hit. Only what slides along the ground scrapes.
             bool sliding=!gear && speed<=5 && game.PilotSpeed>3;

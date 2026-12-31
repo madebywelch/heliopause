@@ -146,6 +146,9 @@ namespace Heliopause
         float refusalUntil;
         internal string FlightRefusal => Time.time<refusalUntil ? flightRefusal : null;
 
+        internal const string BrokenLeg="LANDING LEG BROKEN";
+        internal void LegBroken() => RejectFlight(BrokenLeg,sound:false);
+
         void RejectFlight(string reason,bool sound=true)
         {
             flightRefusal=reason;

@@ -352,7 +352,11 @@ namespace Heliopause
             Revision++;
             broken[i]=true;
             LegsIntact--;
-            if(game && LocalHull) game.Hands.Bump(12);
+            if(game && LocalHull)
+            {
+                game.Hands.Bump(12);
+                game.LegBroken();
+            }
             var parts=gear.Parts(i);
             if(game && !game.InOrbit)
                 looseGear.Add(new ShearedGear(game,parts,normal,airborne));

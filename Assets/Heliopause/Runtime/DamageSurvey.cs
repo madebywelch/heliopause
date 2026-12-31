@@ -44,7 +44,7 @@ namespace Heliopause
             if(FrameFailed) sites.Add(new(FrameAnchor,FrameLabel,1.55f,true));
             foreach(var hole in openings) sites.Add(new(hole.Point+Carried(hole),hole.Fault,.96f,true));
             for(int i=0;i<broken.Length;i++)
-                if(broken[i]) sites.Add(new(gear.Socket(i),"Strut lost",.81f,true));
+                if(broken[i]) sites.Add(new(gear.Socket(i),"Landing leg broken",.81f,true));
             if(game && game.VesselLights is { NeedsService:true } lights)
                 for(int i=0;i<lights.Count;i++)
                     if(lights.Broken(i)) sites.Add(new(lights.Center(i),lights.Label(i),.42f,true));
@@ -315,10 +315,10 @@ namespace Heliopause
             var critical=CabinLight.Flare;
             bool shop=hull.LegsIntact<4 || game.VesselLights?.NeedsService==true;
             bool leaks=!hull.CanSeal;
-            bool service=leaks && game.avionics.MapMount && game.Manifest.CanRepair(game)==null;
-            float height=hull.CanPatch || leaks || shop ? 112 : 85;
-            if(hull.CanPatch && leaks) height+=24;
-            if(service) height+=24;
+            bool service=shop || leaks && game.avionics.MapMount && game.Manifest.CanRepair(game)==null;
+            bool stock=service && game.Manifest.Credits<game.Manifest.RepairCost(game);
+            int rows=(hull.CanPatch?1:0)+(leaks?1:0)+(service?1:0)+(stock?1:0);
+            float height=rows==0 ? 85 : 112+24*(rows-1);
             bool flowing=hull.LeakGain>0;
             var accent=hull.CanPatch || flowing ? critical : shop || leaks ? amber : water;
             Fill(25,24,310,height,panel);
@@ -329,14 +329,23 @@ namespace Heliopause
                 game.RampUnsealed ? "Stern open" : game.SideHatchOpen ? "Side door open" : "Sealed";
             if(leaks) pressure+=flowing?"   Air flowing":"   No flow";
             Text(42,77,$"{hull.Pressure:0.0} kPa      {pressure}",14,leaks?accent:muted,280);
-            if(hull.CanPatch) Text(42,102,"Frame brace    /    Side door",14,frost,285);
+            float rowY=102;
+            if(hull.CanPatch)
+            {
+                Text(42,rowY,"Frame brace    /    Side door",14,frost,285);
+                rowY+=24;
+            }
             if(leaks)
             {
-                float y=hull.CanPatch ? 126 : 102;
-                Text(42,y,game.Foam.Filler.CanHint(),14,frost,285);
-                if(service) Text(42,y+24,"Depot service    /    Ship",14,amber,285);
+                Text(42,rowY,game.Foam.Filler.CanHint(),14,frost,285);
+                rowY+=24;
             }
-            else if(shop && !hull.CanPatch) Text(42,102,"Depot service    /    Ship",14,amber,285);
+            if(stock)
+            {
+                Text(42,rowY,"Connect the ship to home power.",14,amber,285);
+                Text(42,rowY+24,$"Ship tab, Mend the ship ({game.RepairKg} kg).",14,amber,285);
+            }
+            else if(service) Text(42,rowY,"On the map, open Ship to repair.",14,amber,285);
             var camera=game.eyes;
             int shown=0;
             var sites=hull.SurveySites();

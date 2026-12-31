@@ -20,6 +20,7 @@ namespace Heliopause
             var states=AssetDatabase.LoadAssetAtPath<GraphicsStateCollection>(path);
             if(!states || states.graphicsDeviceType!=api || states.variantCount==0 || states.totalGraphicsStateCount==0)
                 throw new InvalidOperationException($"Expected a nonempty {api} recording at {path}");
+            Debug.Log($"Loaded {name} for {api}: {states.variantCount} variants, {states.totalGraphicsStateCount} states");
         }
 
         public static void Build()

@@ -1270,7 +1270,7 @@ namespace Heliopause
                 Header(p,Driller || Swift?"":"FLIGHT",state);
                 if(Swift) Tab(p,SwiftAirTab,AirFocus,"AIR + H2O");
                 if(Driller) Tab(p,WellTab,WellFocus,"WELL >");
-                string gear=game.GearDown ? $"GEAR {game.damage.LegsIntact}/4" : "GEAR UP";
+                string gear=game.GearDown || game.GearBlocked ? $"GEAR {game.damage.LegsIntact}/4" : "GEAR UP";
                 p.Text(-16,118,gear,17,gearColor,true,150);
                 float limiter=game.Limiter;
                 Color tint=focus==LimiterFocus || game.Boosting?Gold:Cyan;
@@ -1382,7 +1382,7 @@ namespace Heliopause
                 color=burning?Red:Gold;
             }
             else if(game.CrewFlightCue is string crewCue) { cue=crewCue; color=Gold; }
-            else if(gearRisk)
+            else if(gearRisk && game.FlightRefusal!=Expedition.BrokenLeg)
             {
                 cue="LEGS OUT, SLOW DOWN";
                 color=gearColor;

@@ -1523,7 +1523,7 @@ namespace Heliopause
                 if(DrillLocked) { RejectFlight("RECOVER DRILL"); return; }
                 if(GearBlocked)
                 {
-                    RejectFlight("NO LEG LEFT TO MOVE");
+                    RejectFlight("NO LANDING LEGS LEFT");
                     return;
                 }
                 GearDown=!GearDown;
