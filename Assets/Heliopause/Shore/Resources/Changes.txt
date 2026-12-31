@@ -1,3 +1,11 @@
+0405
+- Walk out of Swift and run past her engines without getting stuck
+- Keep pace longer in heat or cold, save air or reach farther
+- Marked places show sunset by day and sunrise at night
+- Hear the coil hum, steel pour and the bar ring in the drawer
+- The flight guide shows how to place another ship with F4
+- The flight guide shows how to use Creative and equip the Builder
+
 0404
 - Furnace and printer status now appears by your hand
 - Maps show a darker night side and drop the zoom multiplier

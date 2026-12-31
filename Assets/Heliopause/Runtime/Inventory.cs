@@ -253,12 +253,19 @@ namespace Heliopause
             return 2*Mathf.Rad2Deg*Mathf.Atan(Mathf.Tan(normal*Mathf.Deg2Rad*.5f)/Magnification);
         }
 
+        int displayedSpare=-1;
         void RefreshSuit(Expedition game)
         {
             // In multiplayer a breath can make a top-up possible before
             // the rounded countdown changes.
             Ready=Reserve>0 && game.Air<100;
-            int seconds=Mathf.CeilToInt(game.SuitSeconds);
+            int seconds=Mathf.CeilToInt(game.Walk.AirLeft);
+            int spare=Mathf.CeilToInt(game.AirTime(Reserve));
+            if(displayedSpare!=spare)
+            {
+                displayedSpare=spare;
+                Charge=spare>0?Avionics.TimeLeft(spare)+" remaining":"Empty. Refills with the suit";
+            }
             if(displayedSeconds==seconds) return;
             displayedSeconds=seconds;
             Supply=Avionics.TimeLeft(seconds);
@@ -267,9 +274,7 @@ namespace Heliopause
         void Inspect(Expedition game,double transferred)
         {
             RefreshSuit(game);
-            double reserve=Reserve;
-            Charge=reserve>0?Avionics.TimeLeft((float)reserve)+" remaining":"Empty. Refills with the suit";
-            transferReceipt=transferred>0?Avionics.TimeLeft((float)transferred)+" transferred to suit.":null;
+            transferReceipt=transferred>0?Avionics.TimeLeft(game.AirTime(transferred))+" transferred to suit.":null;
         }
 
         internal void Close(Expedition game)
@@ -1065,7 +1070,7 @@ namespace Heliopause
         }
 
         readonly System.Collections.Generic.List<(string text,int size,float offset,Color color)> cardLines=new();
-        (Inventory.Tool item,bool pad,bool sony,int revision) wrappedCard;
+        (Inventory.Tool item,bool pad,bool sony,int revision,int breathing) wrappedCard;
         float cardHeight;
         internal Inventory.Tool CardItem { get; private set; }
 
@@ -1083,14 +1088,14 @@ namespace Heliopause
             // Keep the product and its costs visible when inspecting a recipe.
             float x=slot.xMax+gap;
             if(x+width>w-gap || game.Pack.Printer!=null && card.slot.x>=612) x=slot.xMin-gap-width;
-            var key=(card.item,game.Hands.OnPad,game.Hands.Sony,game.Settings.Revision);
+            var key=(card.item,game.Hands.OnPad,game.Hands.Sony,game.Settings.Revision,game.PilotRanks().breathing);
             if(wrappedCard!=key)
             {
                 wrappedCard=key;
                 cardLines.Clear();
                 cardHeight=48;
                 Wrap(info.Purpose,16,Ivory);
-                Wrap(Items.Detail(card.item),15,water);
+                Wrap(Items.Detail(card.item,key.breathing),15,water);
             }
             float height=cardHeight+46;
             float bottom=game.Pack.Beside==null?h:(h-Inventory.Height)*.5f+649;
@@ -1304,13 +1309,13 @@ namespace Heliopause
             bool thread=item is Inventory.Tool.Thread or Inventory.Tool.CoatedThread;
             string detail=thread?$"Straps left   {Stuff.ThreadLife(item)-stack.Charge} / {Stuff.ThreadLife(item)}":
                 item==Inventory.Tool.Canister?$"{stack.Charge:0} g oil   /   20 L capacity":
-                oxygen?kit.Charge:Stuff.IsOre(item)?$"{Stuff.Word(Stuff.Grade(stack))} grade    {about.Spec}":about.Spec;
+                oxygen?kit.Charge:Stuff.IsOre(item)?$"{Stuff.Word(Stuff.Grade(stack))} grade    {about.Spec}":Items.Specification(item,game.PilotRanks().breathing);
             if(two && item==Inventory.Tool.Kit) detail=kit.Sum;
             if(InlineCard(kit))
             {
                 if(inlineDetail.item!=item || inlineDetail.detail!=detail)
                 {
-                    string extra=Items.Detail(item);
+                    string extra=Items.Detail(item,game.PilotRanks().breathing);
                     string line=detail+"     /     "+extra;
                     inlineDetail=(item,detail,extra!=detail && Measured(line,14)<=563?line:detail);
                 }

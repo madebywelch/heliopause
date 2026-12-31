@@ -38,7 +38,8 @@ esac
 case "${HELIOPAUSE_FREIGHT_TEST:-flight}/${HELIOPAUSE_SHIP:-}" in
     launch/|launch/Kestrel|walk/Kestrel) ships=(Kestrel) ;;
     launch/*) echo "launch requires Kestrel." >&2; exit 2 ;;
-    walk/*) echo "walk requires Kestrel." >&2; exit 2 ;;
+    walk/Swift|walk/Dray|walk/Turnstone|walk/Heron) [[ "${HELIOPAUSE_WALK_PART:-}" == Boarding ]] || exit 2; ships=("$HELIOPAUSE_SHIP") ;;
+    walk/*) echo "Unsupported walk hull." >&2; exit 2 ;;
     gear/) ships=(Swift Kestrel Dray Turnstone Heron Surveyor) ;;
     gear/Swift|gear/Heron|gear/Turnstone|gear/Surveyor) ships=("$HELIOPAUSE_SHIP") ;;
     exits/) ships=(Swift Kestrel Dray Turnstone) ;;

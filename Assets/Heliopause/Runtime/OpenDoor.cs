@@ -98,7 +98,7 @@ namespace Heliopause
             bool airless=Presses(room) && AmbientPressure<60;
             if(Airspeed>=Brisk) return $"{Airspeed:N0} m/s outside";
             if(Route.Active) return "Everything loose goes out";
-            if(airless && Crew?.Visiting!=true && !Venting && SuitSeconds<LeastAir) return $"Only {Avionics.TimeLeft(SuitSeconds)} of suit air";
+            if(airless && Crew?.Visiting!=true && !Venting && Walk.AirLeft<LeastAir) return $"Only {Avionics.TimeLeft(Walk.AirLeft)} of suit air";
             if(InOrbit && UntilAir<1.5f*Fetched) return "The air goes out. Falling into the wind";
             if(airless) return "The air goes out";
             if(Afloat) return "Open water outside";

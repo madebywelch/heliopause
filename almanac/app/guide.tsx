@@ -490,6 +490,9 @@ export function Guide({ children }: { children: ReactNode }) {
   return (
     <>
       <Install />
+      <a className="text-(--gold)" href="/almanac/launch-help/">
+        Trouble launching?
+      </a>
       <Flight />
       {children}
       <Air />

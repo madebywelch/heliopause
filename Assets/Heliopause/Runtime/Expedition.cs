@@ -2042,7 +2042,7 @@ namespace Heliopause
             DrinkingAir=RefillingSuit || filling && Pack.Room>0;
             // Water squeezes the suit, and the regulator pays for it in gas.
             // Nobody breathes behind the loading view.
-            double demand=OnSuit && !Boarding?dt*(1+SuitLoad)+Feet.TakeVented():0;
+            double demand=OnSuit && !Boarding?dt*SuitRate+Feet.TakeVented():0;
             demand=Tethered(dt,demand);
             if(OnSuit)
             {

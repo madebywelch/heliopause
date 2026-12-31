@@ -22,6 +22,7 @@ export default {
     },
     {
       heading: "Save the charge",
+      keywords: ["fold shelter", "remove fuel cell"],
       body: "Fit a charged fuel cell at the door for a longer stay. Remove it with E before folding the shelter with X held down. Unfolding it again gives you only the charge you packed away.",
       picture: photos.dock,
     },

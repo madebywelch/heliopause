@@ -34,7 +34,8 @@ namespace Heliopause
         // Air that cooling or heating costs, over the usual breath.
         internal float Drain => Mathf.Min(.9f,.45f*Strain);
         // Part of the usual pace that the legs still give.
-        internal float Vigour => Mathf.Lerp(1,.45f,Mathf.InverseLerp(.35f,1,Body));
+        internal int Fortitude;
+        internal float Vigour => Mathf.Lerp(1,.45f,Mathf.InverseLerp(PilotEffects.SlowAt(Fortitude),1,Body));
         internal float Haze => Mathf.InverseLerp(.3f,1,Body);
 
         float next, hush;
@@ -48,6 +49,7 @@ namespace Heliopause
         internal void Tick(Expedition game,float dt)
         {
             if(!(dt>0) || game.AtTitle || game.Lost) return;
+            Fortitude=game.PilotRanks().fortitude;
             if((next-=dt)<=0) { next=.5f; Look(game); }
             float push=Step(game.Outfit,Felt,dt);
             hush-=dt;

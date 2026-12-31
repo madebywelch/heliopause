@@ -366,11 +366,12 @@ namespace Heliopause
             float x=31,y=h-117;
             bool feeding=hose.Connected;
             float left=feeding?hose.Seconds:game.SuitSeconds;
-            var tint=feeding && hose.Distance<TrikeTether.Reach-2 && left>60?water:amber;
+            float time=game.AirTime(left);
+            var tint=feeding && hose.Distance<TrikeTether.Reach-2 && time>60?water:amber;
             Fill(x,y,263,87,panel);
             Fill(x,y,3,87,tint);
             Text(x+16,y+5,feeding?hose.Source+" OXYGEN":"SUIT OXYGEN",13,tint,133);
-            Text(x+151,y+3,Avionics.TimeLeft(left/(1+game.SuitLoad)),17,frost,105,true);
+            Text(x+151,y+3,Avionics.TimeLeft(time),17,frost,105,true);
             Fill(x+16,y+37,229,3,line);
             Fill(x+16,y+37,229*(feeding?left/TrikeTether.Capacity:game.Air/100),3,tint);
             if(feeding)

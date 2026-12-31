@@ -6,9 +6,32 @@ namespace Heliopause
 {
     public static partial class JourneyPlayChecks
     {
+        static void CheckPilotEffects()
+        {
+            foreach(var (rank,threshold,seconds,reach) in new[]{(0,.35f,600,2.1f),(1,.45f,720,2.5f),(2,.55f,840,2.9f)})
+            {
+                foreach(float felt in new[]{-53.75f,93.75f})
+                {
+                    var body=new Elements { Fortitude=rank };
+                    body.Step(Outfit.Field,felt,289*threshold-1);
+                    Expect(body.Vigour==1 && body.Haze>0,$"Fortitude {rank} keeps full pace at {felt} C despite haze");
+                    body.Step(Outfit.Field,felt,2);
+                    Expect(body.Vigour<1 && body.Body<1,$"Fortitude {rank} slows just past {threshold:P0}");
+                    body.Step(Outfit.Field,felt,289*(1-threshold));
+                    Expect(body.Body==1 && Mathf.Approximately(body.Vigour,.45f),"same fainting point and final pace");
+                }
+                float rate=PilotEffects.AirRate(rank,0);
+                Expect((float)Outfits.Of(Outfit.Field).Tank/rate==seconds &&
+                    Mathf.Approximately(PilotEffects.AirRate(rank,.75f),rate+.75f),
+                    $"Breathing {rank} gives {seconds} seconds and pays full extra demand");
+                Expect(PilotEffects.CellReach(rank)==reach,$"Reach {rank} aims at cells and mounts up to {reach} m");
+            }
+        }
+
         // Run after the last write. Exhausting both bottles must leave Continue's cargo and air alone.
         static void CheckLifeSupport(Expedition game,JourneyRecord initial)
         {
+            CheckPilotEffects();
             game.damage.Service();
             game.RestoreJourney(initial,initial.Now);
             Orbiting(game);

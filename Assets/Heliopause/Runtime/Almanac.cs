@@ -509,7 +509,7 @@ namespace Heliopause
                 if(live)
                 {
                     Text(26,97,260,"The world goes on",15,Rain);
-                    if(game.Outfit!=Outfit.None) Text(278,97,176,"Suit oxygen   "+Avionics.TimeLeft(Mathf.CeilToInt(game.SuitSeconds)),15,game.Air<25?CabinLight.Flare:Sounding);
+                    if(game.Outfit!=Outfit.None) Text(278,97,176,"Suit oxygen   "+Avionics.TimeLeft(game.Walk.AirLeft),15,game.Air<25?CabinLight.Flare:Sounding);
                 }
                 if(Talking)
                 {

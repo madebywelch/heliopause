@@ -87,9 +87,12 @@ namespace Heliopause
             // to know that the tank fills or drains, and its level only for a
             // pilot who loses the connection and comes back. The captain's
             // machine closes the door on a guest who runs out of it.
-            public readonly bool News(in State told,double since)
+            public readonly bool LowAir(int breathing) =>
+                Suit/PilotEffects.AirRate(breathing,0)<Spacewalk.Recall(Outfit);
+
+            public readonly bool News(in State told,double since,int breathing=0)
             {
-                if(!Same(told,false) || Suit<Spacewalk.Recall(Outfit)!=told.Suit<Spacewalk.Recall(told.Outfit)) return true;
+                if(!Same(told,false) || LowAir(breathing)!=told.LowAir(breathing)) return true;
                 bool turned=Suit>told.Suit!=told.Filling && Suit!=told.Suit;
                 return (Suit!=told.Suit || Reserve!=told.Reserve) && (turned || since>=AirEvery);
             }
@@ -219,7 +222,7 @@ namespace Heliopause
             state.BeforeSelection=changed?crew.Get<CrewTerrain>().Submitted:told.BeforeSelection;
             active[crew.LocalPeer]=state;
             double now=UnityEngine.Time.unscaledTimeAsDouble;
-            if(state.Building==told.Building && state.Dipping==told.Dipping && !state.News(told,now-toldAt)) return;
+            if(state.Building==told.Building && state.Dipping==told.Dipping && !state.News(told,now-toldAt,game.PilotRanks().breathing)) return;
             state.Filling=state.Suit>told.Suit;
             told=state;
             toldAt=now;

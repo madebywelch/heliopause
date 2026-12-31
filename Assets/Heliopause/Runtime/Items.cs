@@ -31,7 +31,7 @@ namespace Heliopause
 
         static readonly Info[] table={
             default,
-            new("Spare air","One more full suit. Opens by itself when the suit runs dry, and refills wherever the suit does.","10 minutes",1,3.2f),
+            new("Spare air","One more full suit. Opens by itself when the suit runs dry, and refills wherever the suit does.",AirMinutes(Tool.Cartridge,0),1,3.2f),
             new("Field monocular","Hold right click to zoom in.","6×   /   Optical magnification",1,.9f),
             new("Handheld life detector","Hold right click to identify plants, animals or ore. Aim at bare rock within 64 m to read its grade.","64 m   /   Automatic sweep",1,1.4f),
             new("Builder","Hold Q to build rooms, fit machines or deploy robots to lay pads.","Draws from the stock within 60 m",1,2.6f),
@@ -49,8 +49,19 @@ namespace Heliopause
         internal static bool Known(Tool item) => item>Tool.None && ((int)item<table.Length || Stuff.Known(item));
         internal static ref readonly Info Of(Tool item) => ref (int)item<table.Length?ref table[(int)item]:ref Stuff.Of(item);
 
+        // Item cards describe a full tank under ordinary demand.
+        internal static string AirMinutes(Tool item,int breathing) =>
+            $"{Tank(item)/PilotEffects.AirRate(breathing,0)/60:0.#} minutes";
+
+        internal static string Specification(Tool item,int breathing)
+        {
+            string spec=Of(item).Spec;
+            if(breathing==0 || Tank(item)<=0) return spec;
+            return spec.Replace(AirMinutes(item,0),AirMinutes(item,breathing));
+        }
+
         // Follow the same recipes as the machines, including secondary ores.
-        internal static string Detail(Tool item)
+        internal static string Detail(Tool item,int breathing=0)
         {
             if(Stuff.IsOre(item))
             {
@@ -64,7 +75,7 @@ namespace Heliopause
                 return "Makes   "+string.Join(", ",outputs);
             }
             int recipe=Print.Row(item);
-            if(recipe==0) return Of(item).Spec;
+            if(recipe==0) return Specification(item,breathing);
             ref readonly var print=ref Print.Table[recipe-1];
             var parts=new System.Collections.Generic.List<string>();
             foreach(var (what,count) in print.Cost) parts.Add($"{count} {Of(Stuff.Item(what)).Name}");

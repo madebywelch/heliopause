@@ -53,7 +53,7 @@ namespace Heliopause
             bool busy=state.Running && !state.Starved && state.Done<1;
             work=MoveTowards(work,busy?1:0,dt/1.2f);
             Move(state,busy,dt,range<Near);
-            sound.Update(work,dt,Voice);
+            sound.Update(state,work,dt,Voice);
         }
 
         // How high the voice of the drives lies just now, around 1.

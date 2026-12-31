@@ -286,7 +286,7 @@ namespace Heliopause
             if(k.OnPad) Text(174,19,$"{Hands.Sign(Btn.L1)}   {Hands.Sign(Btn.R1)}   Kinds",15,Brass,190);
             Text(370,19,"The world goes on",15,SteelText,218,true);
             Text(654,15,menu.Query.Length==0?groups[(int)menu.Tab]:"Search results",22,Ivory,370);
-            if(game.OnSuit) Text(1024,18,"Oxygen   "+Avionics.TimeLeft(game.SuitSeconds),16,game.Air<25?CabinLight.Flare:water,180,true);
+            if(game.OnSuit) Text(1024,18,"Oxygen   "+Avionics.TimeLeft(game.Walk.AirLeft),16,game.Air<25?CabinLight.Flare:water,180,true);
             for(int i=0;i<groups.Length;i++)
             {
                 var tab=new Rect(24+i%3*190,84+i/3*50,184,42);

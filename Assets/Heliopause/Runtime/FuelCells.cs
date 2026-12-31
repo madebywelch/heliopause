@@ -29,7 +29,7 @@ namespace Heliopause
         // Two thirds of the trike line, shared by whatever is docked. One
         // flat cell takes two minutes and a full dock eight.
         internal const double DockPerSecond=.04;
-        internal const float Reach=2.1f;
+        float Reach => PilotEffects.CellReach(game.PilotRanks().reach);
         readonly Expedition game;
         public CellLedger Ledger { get; }=new();
         public event Action<CellCue,Vector3> Cued;
@@ -197,7 +197,7 @@ namespace Heliopause
             CellSocket socket=null;
             FuelCell cell=null;
             float nearest=Reach;
-            bool blocked=DrawnFaces.Contact(game,ray,Reach,out var solid);
+            bool blocked=DrawnFaces.Contact(game,ray,nearest,out var solid);
             foreach(var item in Sockets)
             {
                 if(!item.Hit(ray,out float d) || d>=nearest ||

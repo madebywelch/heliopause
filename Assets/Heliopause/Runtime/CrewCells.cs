@@ -13,7 +13,8 @@ namespace Heliopause
         internal enum Kind : byte { Request, Meter, State, All, Refused }
         const int CellBytes=72, MeterBytes=16, RequestBytes=24;
         // Generous over the walker's own reach. Poses arrive 15 times a second.
-        const float Reach=FuelCells.Reach+1, MeterEvery=.2f, Patience=1.5f;
+        float Reach(int peer) => PilotEffects.CellReach(game?.PilotRanks(peer).reach??0)+1;
+        const float MeterEvery=.2f, Patience=1.5f;
         // The host knows every charge at once. The others only read a gauge.
         const float GaugeEvery=1;
         readonly Dictionary<int,(int revision,double charge)> sent=new();
@@ -310,7 +311,7 @@ namespace Heliopause
                 return Near(actor,deck,cell)?CellRefusal.None:CellRefusal.Reach;
             }
             if(q.Action==CellAction.Fit && q.Place==CellPlace.Home)
-                return crew.Get<CrewHomes>().Socket(actor.Peer,q.Slot,Reach);
+                return crew.Get<CrewHomes>().Socket(actor.Peer,q.Slot,Reach(actor.Peer));
             if(q.Action==CellAction.Fit)
             {
                 if(Pilot(q.Ship) is not CrewPilot ship || !ship.Trike) return CellRefusal.Room;
@@ -327,8 +328,9 @@ namespace Heliopause
         // Resolve everything in the deck frame the actor's feet are sent in.
         bool Near(CrewPilot actor,CrewPilot deck,FuelCell at)
         {
+            float reach=Reach(actor.Peer);
             Vector3 p;
-            if(at.Place==CellPlace.Home) return crew.Get<CrewHomes>().Socket(actor.Peer,at.Slot,Reach)==CellRefusal.None;
+            if(at.Place==CellPlace.Home) return crew.Get<CrewHomes>().Socket(actor.Peer,at.Slot,reach)==CellRefusal.None;
             if(at.Place==CellPlace.Ground)
             {
                 ref var f=ref deck.Frame;
@@ -360,7 +362,7 @@ namespace Heliopause
                 }
             }
             return Within(p);
-            bool Within(Vector3 to) => (to-actor.Frame.Feet-Vector3.up*.9f).sqrMagnitude<=Reach*Reach;
+            bool Within(Vector3 to) => (to-actor.Frame.Feet-Vector3.up*.9f).sqrMagnitude<=reach*reach;
         }
     }
 }

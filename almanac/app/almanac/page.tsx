@@ -2,6 +2,7 @@ import { entries } from "../../lib/entries";
 import { system } from "../../lib/source";
 import Community from "../discord";
 import { ReadableOrbits } from "../drawings";
+import { FirstHour } from "../first-hour";
 import Fleet from "../fleet";
 export const metadata = { alternates: { canonical: "/almanac/" } };
 const topics = Array.from(
@@ -16,24 +17,7 @@ const topics = Array.from(
 export default function Home() {
   return (
     <>
-      <section className="cover relative">
-        <img
-          src="/almanac/orbit.webp"
-          alt="Kestrel above the blue edge of Vesper."
-          width="1680"
-          height="945"
-        />
-        <div>
-          <h1>Almanac</h1>
-          <p>
-            A field guide to the planets, moons, animals, plants, materials and ships of Heliopause,
-            a first-person space exploration game.
-          </p>
-          <a className="button mt-6" href="/almanac/first-flight/">
-            Start here: first flight
-          </a>
-        </div>
-      </section>
+      <FirstHour guide={entries["getting-started"]} />
       <nav id="topics" aria-labelledby="browse" className="mb-8 scroll-mt-4">
         <h2 className="label font-sans" id="browse">
           Browse by topic

@@ -9,12 +9,12 @@ For playtest feedback, read the four-digit **Build** number at the top right of 
 Choose a start on the title screen.
 
 - **New journey** starts in Swift in the same valley on Vesper. You have 180 kg of stock for a furnace and its power post. Look for red iron rocks ahead of the ship. Pick up a piece to identify its marker on the map. Keep your total load within Swift’s 1,000 kg rating for full lift.
-- **Free flight** starts in Swift at a new landing site with a full pack and building supplies. Choose this to try the [builder robots](#give-the-builders-separate-jobs) right away.
+- **Creative** starts you in Swift. You can build and craft for free. Choose this to try the [builder robots](#give-the-builders-separate-jobs) right away.
 - **Continue** keeps your saved ship and landing site. Press **Enter** to continue an existing save.
 
-**Try another ship.** In solo play on a planet, press **F4** and click Swift, Kestrel, Dray, Heron or [Turnstone](#drill-a-well-in-turnstone). On a controller, press **Down** on the D-pad, choose **Test menu**, then use the D-pad and **Cross** (Xbox **A**) to pick a ship.
+**Try another ship.** In either a journey or a Creative flight, step outside on foot with your hands free. Press **F4** to open the Creative catalog. On a controller, tap **Down** on the D-pad and choose **Creative**. Under **Ships**, select Swift, Kestrel, Dray, [Turnstone](#drill-a-well-in-turnstone) or Heron. In a crew, only the host can place ships.
 
-The game saves your current flight before the first test. Each test starts on Vesper. While **TEST** is visible, changes are temporary. Open the test menu and choose **Return to journey** to resume your saved flight. In a stable orbit, the test menu offers only the return action. If there is no saved flight, choose **Return to title**. Switching ships, returning or quitting discards the test.
+Aim at flat, dry ground with room for the ship. Turn the outline with the **mouse wheel** or **D-pad left/right**. When you see **Ready to place**, click or press **R2** (Xbox **RT**). Press **Esc** or **Circle** (Xbox **B**) twice to leave the catalog, then walk over and board. Your original ship stays where you left it. Both ships are saved with this flight.
 
 Press **Y** for earlier build notes. The first start after an update can take longer while shaders compile. You can adjust head movement in [Controls & settings](#settings).
 
@@ -52,7 +52,7 @@ Swift carries cases in slings under the hull. Use the controls beside the hatch 
 
 ### Drill a well in Turnstone
 
-In solo play on a planet, press **F4** and choose **Turnstone**. Press **M** and select **Find liquids and ore** to see the survey. To find a pool from the air, [scan for ore and liquids](#scan-for-ore-and-liquids).
+To place a Turnstone, step outside on foot with your hands free. Press **F4** to open **Creative**, choose **Ships**, then **Turnstone** and **Aim to place**. Click on flat, dry ground when you see **Ready to place**, then press **Esc** twice to leave the catalog. In a crew, only the host can place ships. Once aboard, [scan for ore and liquids](#scan-for-ore-and-liquids) to find a pool from the air.
 
 **At the helm.** From the side hatch, go through the workshop door and up the steps. Aim at the pilot’s chair and press **E** to sit. Hold **Option** on Mac or **Alt** on Windows and click **WELL** on the centre screen.
 
@@ -64,7 +64,7 @@ In solo play on a planet, press **F4** and choose **Turnstone**. Press **M** and
 
 Both screens control the same well. You can stop at the rig and resume at the helm. In multiplayer, use your own ship. Liquid adds to the ship’s mass.
 
-**Changed your keys?** Check **Keys** for **Use, sit or lie down**, **Leave the helm**, **Pointer for the screens**, **Star map** and **Test menu**.
+**Changed your keys?** Check **Keys** for **Use, sit or lie down**, **Leave the helm**, **Pointer for the screens**, **Scanner mode**, **Scan pulse** and **Creative**.
 
 **Controller.** Press **Square** (Xbox **X**) to use a button on foot or open the helm pointer. Move the pointer with the right stick and select with **Cross** (Xbox **A**). **Triangle** (Xbox **Y**) leaves the chair.
 
@@ -134,7 +134,7 @@ Solo progress saves after cargo transactions, at dry landings, every 20 seconds 
 
 Your ship stays where you left it, and the world goes on without you. In orbit the ship flies on along its path, so you wake up farther round, under another sun and other weather. In the air it waits for you in a hover, wherever and however fast you were flying. On the ground and on the water it stays put. A crossing goes on to its destination. If your orbit would have ended in the air or on the ground, you come back about two minutes before that, with a message. Climb. Nothing aboard is used up while you are away.
 
-A ship that is lost still comes back at its last dry landing. Flights from before build 0072 continue there once as well. Choose **New journey** or **Free flight** and confirm to start over. A copy of the flight that ends stays beside your save as `Journey before`, with its date. A new journey also writes `Journey times.txt` there: when you first had ore, a shelter, a furnace, a bar and so on, how long you waited, and nothing else. It stays on your machine. LAN flights keep a separate balance.
+A ship that is lost still comes back at its last dry landing. Flights from before build 0072 continue there once as well. Choose **New journey** or **Creative** and confirm to start over. A copy of the flight that ends stays beside your save as `Journey before`, with its date. A new journey also writes `Journey times.txt` there: when you first had ore, a shelter, a furnace, a bar and so on, how long you waited, and nothing else. It stays on your machine. LAN flights keep a separate balance.
 
 ## Fly to daylight
 
@@ -367,11 +367,11 @@ If the ship lands upside down, press **F** to leave the helm and walk along the 
 
 ## Build a home
 
-Your ship carries 1,200 kg of building stock and one shelter kit. In Free flight 125 steel and 50 each of glass, aluminium, wire, carbon, cells, circuits and alloy lie in the ship stores as well. On a new journey you begin with 180 kg and melt the rest yourself: see [Make things from ore](#make-things-from-ore). Stand outside within 60 m of the ship, or of a home with stock of its own.
+In **Creative**, building is free. The material costs below apply to a journey. You start with 180 kg of building stock aboard Swift. To make bars, see [Make things from ore](#make-things-from-ore). Stand outside within 60 m of the ship or a home with stock of its own.
 
-Press **5** for the shelter kit. Look at open ground and click. Six panels unfold into a closed room in about eight seconds, with a lamp, an air unit and a door on your side. Hold **X** to fold it again.
+To unfold a shelter, equip the building crate with **3** in New journey or **5** in Creative. Look at open ground and click. Six panels unfold into a closed room in about eight seconds, with a lamp, an air unit and a door on your side. Hold **X** to fold it again.
 
-Press **4** for the builder. It comes with a whole room in the hand.
+Press **2** in New journey or **8** in Creative to equip the Builder. You can draw a whole room at once.
 
 1. **Draw the room.** Press at one corner, look to the other, let go. Up to four by four cells stand as a light steel frame, 5 steel apiece. The card tells you before you let go what the room will take and what you have. You can walk through the steel and stand on it. Drawn too small? Draw again from the same corner, right through the bars. Steel walls that end up inside go away.
 2. **Change what you like.** Hold **Q** and push the mouse towards a door or a window, let go, and click on a wall frame. One frame for another costs nothing.
@@ -424,9 +424,9 @@ Use the same build when playing together. To go back to an older build, finish o
 
 ### Lay a steel pad
 
-For your first pad, choose **Free flight** or gather **580 kg of building stock, 15 steel and 5 wire**. New journey starts with 180 kg.
+In **Creative**, the robot, charger and pad are free. For your first pad in **New journey**, gather **580 kg of building stock, 15 steel and 5 wire**. You start with 180 kg of stock.
 
-1. Step outside and equip the Builder. In Free flight, press **4**. Hold **Q**, choose **Robot** and press **2**. Release **Q** and click level ground within 60 m of Swift. One robot and its charger cost 100 kg of stock, 15 steel and 5 wire and need power from the ship or a nearby home.
+1. Step outside and equip the Builder with **2** in New journey or **8** in Creative. Hold **Q**, choose **Robot** and press **2**. Release **Q** and click level ground within 60 m of Swift. One robot and its charger cost 100 kg of stock, 15 steel and 5 wire and need power from the ship or a nearby home.
 2. Hold **Q** again, choose **Pad** and release **Q**. Drag a 6 m square nearby with the left mouse button. The robot lays 16 steel plates for another 480 kg. If you run short, it parks until you bring more stock.
 
 For a larger site, select **Pad** and tap **T** once for Kestrel or twice for Dray. Click a corner for the full footprint, or drag right and forward in 3 m steps. Release to pin the survey. The stakes cost nothing.
@@ -571,7 +571,7 @@ Aim at the drive isolator and press **E** to cut propulsion. Cabin power and dia
 | T | Sealing foam starts blue. With it in hand, cycle through blue, coral, green and cream. Hold left click to spray. All colours seal equally well. | Toggle 30× orbital time |
 | V | Exterior view from inside the ship | Toggle exterior view and keep flying |
 | P | Step from frame rate and sound names to the debug layer (sound sources, animal routes, position) to a clear screen | Step from frame rate and sound names to the debug layer (sound sources, animal routes, position) to a clear screen |
-| F4 | Test ships in solo play, change local weather, add building stock or try three ways to walk | Test ships in solo play, change local weather or add building stock |
+| F4 | Open Creative to place ships, animals and plants, add items or change the weather | Open Creative to add items or stock, or change the weather |
 | U | Take a picture and show its number | Take a picture and show its number |
 | Y | Show what is new in this build | Show what is new in this build |
 | Hold left or right button | With the soil hose: take earth, give earth. The wheel sets the width | |
@@ -613,7 +613,7 @@ With sealing foam in hand, press **down** and choose **Change foam colour**. Hol
 
 With the soil hose, **R2** takes and **L2** gives, **left** and **right** set the width, and pressing the right stick switches between digging and levelling. The outside camera, the hull scan and the charger move to the list under **down**. Everything else is as on foot.
 
-- **The list.** Down opens it, up and down choose, **Cross** does it and **Circle** closes it. It holds what has no button of its own there: the stern ramp, level the ship, speed limit, 30× time, Scanner mode, Scan pulse, hull scan, boarding steps, suit refill, marking a spot, crew, test menu, sound names and what is new. You keep flying while it is open.
+- **The list.** Down opens it, up and down choose, **Cross** does it and **Circle** closes it. It holds what has no button of its own there: the stern ramp, level the ship, speed limit, 30× time, Scanner mode, Scan pulse, hull scan, boarding steps, suit refill, marking a spot, crew, Creative, sound names and what is new. You keep flying while it is open.
 - **The screens.** **Square** at the helm brings a pointer that the right stick moves. It slows down over a key and settles on it. The directions jump from key to key. **Cross**, **Square** or **R1** presses, so you can hold **R1** and turn the speed dial. Push against the edge to turn your head. **Circle** puts the pointer away.
 - **Outside in orbit.** Hold **L2** to haul in along the line and **R2** to hold on to the hull. The left stick fires the air jets by degree, or climbs while you hold on. **Cross** pushes off or goes up, **Square** goes down, **Circle** brakes with air, **L1** and **R1** roll and **Triangle** levels with the ship. Right looks closely. Hull scan, inventory, map and list stay where they are on foot. While the air rushes out, **Circle** braces you.
 - **The wheel of parts.** Hold **L1** with the builder in hand, push the right stick towards a part and let go of **L1**. **R1** turns the page. A short **L1** goes back to the part before.
@@ -643,7 +643,7 @@ Without a wheel, scroll with two fingers on a trackpad or use **SPD-** and **SPD
 
 Cold, wet conditions coat the hull and engine jackets with frost. Running engines warm the jackets first. Heat on atmospheric entry thaws the plating.
 
-On Rime and near the poles of milder worlds the sea carries pack ice. It does not bear you. Below about 1 °C the clouds drop snow instead of rain, with sleet up to 3 °C. Broken cloud brings flurries and a squall brings a blizzard with less than 100 m of sight. Climbing a hill or flying higher can turn rain into snow. Snow gathers on the hull, the trike and your suit. In heavy snow a parked ship is patchy after two minutes and white after about five. Flight, running engines and a closed hold clear it. The ground under a parked ship stays bare. To try it, land somewhere cold, press **F4** and choose **Snow** or **Squall**.
+On Rime and near the poles of milder worlds the sea carries pack ice. It does not bear you. Below about 1 °C the clouds drop snow instead of rain, with sleet up to 3 °C. Broken cloud brings flurries and a squall brings a blizzard with less than 100 m of sight. Climbing a hill or flying higher can turn rain into snow. Snow gathers on the hull, the trike and your suit. In heavy snow a parked ship is patchy after two minutes and white after about five. Flight, running engines and a closed hold clear it. The ground under a parked ship stays bare. To try it, land somewhere cold, press **F4** and open **Weather and time** in Creative. Choose **Snow** or **Squall** and select **Apply**.
 
 Press **M** to check payload. Choose **Ship** for a breakdown of the mass. The vehicles, their tanks, every fuel cell aboard and freight add to ship mass. While parked, **Flight** shows total mass including onboard water. Heavier ships accelerate and turn more slowly and take longer to brake.
 

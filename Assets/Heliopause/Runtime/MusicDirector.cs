@@ -260,7 +260,7 @@ namespace Heliopause
         {
             bool airless=game.Outside && here.Density<=0;
             bool choking=!game.OnSuit && !game.Outside && game.Atmosphere.Oxygen(game.AirRoom)<OutsideAir.Least;
-            peril=!airless && (game.OnSuit && game.SuitSeconds<90 || choking || !game.InOrbit && here.Hazard.Tornado>.45f);
+            peril=!airless && (game.OnSuit && game.Walk.AirLeft<90 || choking || !game.InOrbit && here.Hazard.Tornado>.45f);
             if(peril && safe>300) Ask(Mood.Danger);
             safe=peril ? 0 : safe+step;
         }

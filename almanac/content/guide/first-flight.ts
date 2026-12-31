@@ -6,6 +6,30 @@ import { photos } from "../../lib/home";
 import { deeds, limits, suits, terrainRadar } from "../../lib/start";
 
 const field = suits.find((s) => s.name === "Field suit");
+// Keep these answers in the game export and search while the website shows them on Launch help.
+export const startupHelp = [
+  {
+    // Tools/Windows/GraphicsCheck.cs (Warn, Check). Tools/Updater/src/store.rs (windows_ended),
+    // view.rs and trouble.rs supply the launcher's message and report button.
+    heading: "If the game closes at startup on Windows",
+    keywords: ["Intel driver warning", "crash on launch", "won’t start", "launcher"],
+    body: "On Vulkan, Heliopause asks “Try anyway?” if it detects an Intel graphics driver at version 30.0.101.1191 or earlier. Yes starts the game despite the risk of a crash. Choose No to quit, install the latest graphics driver from Intel, then restart your PC.",
+    picture: {
+      src: "/0370-driver.webp",
+      alt: "At the Intel warning, choose No, update the driver, restart the PC and press Play.",
+    },
+  },
+  {
+    // Tools/Updater/src/store.rs (windows_ended), platform/windows.rs (active_cards).
+    heading: "The game closed three times",
+    body: "The Windows launcher shows this message after three crashes in a row on the same build, each less than two minutes after launch. It suggests a driver problem even on other brands of graphics card. Update the driver for the card it names, restart your PC and press Play. If the game still closes, choose Report a problem.",
+    picture: {
+      src: "/0370-retry.webp",
+      alt: "Three consecutive crashes before the two-minute mark lead to driver advice and Report a problem.",
+    },
+  },
+];
+
 export default {
   name: "First flight",
   keywords: [
@@ -61,26 +85,7 @@ export default {
       "When your suit runs low on air, the PS5 controller lights turn red even with rumble off. Return to the ship and shut the door. Watch the air time rise on the lower left of your screen. The lights turn blue when the warning clears or you pause.",
   },
   sections: [
-    {
-      // Tools/Windows/GraphicsCheck.cs (Warn, Check). Tools/Updater/src/store.rs (windows_ended),
-      // view.rs and trouble.rs supply the launcher's message and report button.
-      heading: "If the game closes at startup on Windows",
-      keywords: ["Intel driver warning", "crash on launch", "won’t start", "launcher"],
-      body: "On Vulkan, Heliopause asks “Try anyway?” if it detects an Intel graphics driver at version 30.0.101.1191 or earlier. Yes starts the game despite the risk of a crash. Choose No to quit, install the latest graphics driver from Intel, then restart your PC.",
-      picture: {
-        src: "/0370-driver.webp",
-        alt: "At the Intel warning, choose No, update the driver, restart the PC and press Play.",
-      },
-    },
-    {
-      // Tools/Updater/src/store.rs (windows_ended), platform/windows.rs (active_cards).
-      heading: "The game closed three times",
-      body: "The Windows launcher shows this message after three crashes in a row on the same build, each less than two minutes after launch. It suggests a driver problem even on other brands of graphics card. Update the driver for the card it names, restart your PC and press Play. If the game still closes, choose Report a problem.",
-      picture: {
-        src: "/0370-retry.webp",
-        alt: "Three consecutive crashes before the two-minute mark lead to driver advice and Report a problem.",
-      },
-    },
+    ...startupHelp,
     {
       // Runtime/Avionics.cs, SessionDisplay.cs (LaunchHint), Expedition.cs (LearningLaunch), Hands.cs, KeyMap.cs.
       // Runtime/FlightControls.cs (idleBoost).

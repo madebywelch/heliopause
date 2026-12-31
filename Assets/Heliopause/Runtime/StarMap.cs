@@ -1032,7 +1032,7 @@ namespace Heliopause
                 bool sunlit=now.Sunlit;
                 double turn=sunlit?now.Sunset:now.Sunrise;
                 if(guided && !sample)
-                    Read(452,sunlit?"Day":"Night",$"Sunrise in {Hours(now.Sunrise)}",sunlit?paper:gold);
+                    Read(452,sunlit?"Day":"Night",$"{(sunlit?"Sunset":"Sunrise")} in {Hours(turn)}",sunlit?paper:gold);
                 else Read(452,sunlit?"Sun sets":"Sun rises",$"in {Hours(turn)}",sunlit?paper:gold);
                 int moon=OceanWorld.Moon(world);
                 if(host>=0) Read(476,"Moon of",$"{OceanWorld.Name(host)}, {BinarySystem.Month(world)/3600:0} hours",aqua);

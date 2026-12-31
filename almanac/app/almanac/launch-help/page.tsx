@@ -1,5 +1,6 @@
+import { startupHelp } from "../../../content/guide/first-flight";
 import { invite } from "../../discord";
-import { WindowsWarning } from "../../guide";
+import { requirements, WindowsWarning } from "../../guide";
 
 export const metadata = {
   title: "Launch help",
@@ -74,10 +75,6 @@ const symptoms = [
         "The game closed right after it started.",
         "Choose Make a report. If you see “Try the previous build”, you can choose Play beside the earlier build number.",
       ],
-      [
-        "The game closed three times",
-        "Update the driver for the graphics card the launcher names, then restart your PC and choose Play. If the game closes again, choose Report a problem.",
-      ],
     ],
   },
 ];
@@ -87,8 +84,7 @@ export default function LaunchHelp() {
     <article className="mx-auto max-w-3xl py-8 md:py-14 [&_a]:text-(--gold) [&_a]:underline [&_a]:underline-offset-4">
       <h1 className="text-5xl md:text-7xl">Heliopause won’t start</h1>
       <p className="mt-5 mb-8">
-        Choose what happened or check the{" "}
-        <a href="/almanac/first-flight/#install">PC requirements</a>.
+        {requirements} <a href="/almanac/getting-started/#step-1">Installation steps</a>
       </p>
       <div className="divide-y divide-(--rule) border-y border-(--rule)">
         {symptoms.map(({ title, messages, advice }) => (
@@ -109,6 +105,21 @@ export default function LaunchHelp() {
                 </dl>
               )}
             </div>
+          </details>
+        ))}
+        {startupHelp.map(({ heading, body, picture }) => (
+          <details key={heading}>
+            <summary className="cursor-pointer py-4 font-semibold marker:text-(--gold) hover:text-(--gold)">
+              {heading}
+            </summary>
+            <p>{body}</p>
+            <img
+              className="my-5"
+              src={`/almanac${picture.src}`}
+              alt={picture.alt}
+              width="1440"
+              height="810"
+            />
           </details>
         ))}
       </div>

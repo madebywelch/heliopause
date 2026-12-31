@@ -1,9 +1,11 @@
 import type { Metadata } from "next";
 import type { ComponentType } from "react";
+import { startupHelp } from "../../../content/guide/first-flight";
 import { builds, latest } from "../../../lib/builds";
 import type { Entry } from "../../../lib/catalog";
 import { kinds } from "../../../lib/discovered";
 import { entries, label } from "../../../lib/entries";
+import { Walkthrough } from "../../first-hour";
 import { Guide } from "../../guide";
 
 const drawings = new Map<
@@ -35,52 +37,60 @@ export default async function Page({ params }: Props) {
   const e = entries[id];
   const changed = latest(id);
   const Drawing = drawings.get(e.kind.toLowerCase());
-  const sections = e.sections.map((s) => (
-    <section key={s.heading} className="chapter grid md:grid-cols-2 gap-6 items-center">
-      <img
-        loading="lazy"
-        src={`/almanac${s.picture.src}`}
-        alt={s.picture.alt}
-        width="1440"
-        height="810"
-      />
-      <div>
-        <h2>{s.heading}</h2>
-        <p>{s.body}</p>
-      </div>
-    </section>
-  ));
+  const sections = e.sections
+    .filter((s) => id !== "first-flight" || !startupHelp.some((help) => help.heading === s.heading))
+    .map((s) => (
+      <section key={s.heading} className="chapter grid md:grid-cols-2 gap-6 items-center">
+        <img
+          loading="lazy"
+          src={`/almanac${s.picture.src}`}
+          alt={s.picture.alt}
+          width="1440"
+          height="810"
+        />
+        <div>
+          <h2>{s.heading}</h2>
+          <p>{s.body}</p>
+        </div>
+      </section>
+    ));
   return (
     <article>
-      <div className="hero relative">
-        <img src={`/almanac${e.hero.src}`} alt={e.hero.alt} width="1440" height="810" />
-        <div>
-          <p className="label">
-            <a href="/almanac/">Almanac</a>　/　{label(id)}
-          </p>
-          <h1>{e.name}</h1>
-        </div>
-      </div>
-      <div className="intro grid md:grid-cols-2 items-start gap-8">
-        <p>
-          {e.summary} {e.action}
-        </p>
-        {e.facts.length > 0 && (
-          <table aria-label={`${e.name} facts`}>
-            <tbody>
-              {e.facts.map(([label, value, unit]) => (
-                <tr key={label}>
-                  <th scope="row">{label}</th>
-                  <td>
-                    {value} {unit}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        )}
-      </div>
-      {id === "first-flight" ? <Guide>{sections}</Guide> : sections}
+      {id === "getting-started" ? (
+        <Walkthrough guide={e} />
+      ) : (
+        <>
+          <div className="hero relative">
+            <img src={`/almanac${e.hero.src}`} alt={e.hero.alt} width="1440" height="810" />
+            <div>
+              <p className="label">
+                <a href="/almanac/">Almanac</a>　/　{label(id)}
+              </p>
+              <h1>{e.name}</h1>
+            </div>
+          </div>
+          <div className="intro grid md:grid-cols-2 items-start gap-8">
+            <p>
+              {e.summary} {e.action}
+            </p>
+            {e.facts.length > 0 && (
+              <table aria-label={`${e.name} facts`}>
+                <tbody>
+                  {e.facts.map(([label, value, unit]) => (
+                    <tr key={label}>
+                      <th scope="row">{label}</th>
+                      <td>
+                        {value} {unit}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            )}
+          </div>
+          {id === "first-flight" ? <Guide>{sections}</Guide> : sections}
+        </>
+      )}
       {Drawing && <Drawing id={id} entry={e} entries={entries} />}
       {e.drawing && (
         <figure className="system grid md:grid-cols-2 gap-6 items-center">

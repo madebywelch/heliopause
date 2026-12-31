@@ -70,8 +70,9 @@ namespace Heliopause
             }
             game.enabled=false;
             var settled=game.Rotation;
-            foreach(Action part in new Action[]{Curves,Rates,HipsAndBoots,Course,RobotContact,Walls,Slopes,Hops,Ledges,Soles,Land,Precise,Tour,Treads,Allocations})
+            foreach(Action part in new Action[]{Curves,Rates,HipsAndBoots,Course,RobotContact,Walls,Slopes,Hops,Ledges,Soles,Land,Precise,Tour,Treads,Allocations,Boarding})
             {
+                if(part.Method.Name==nameof(Boarding) && string.IsNullOrEmpty(only)) continue;
                 if(!string.IsNullOrEmpty(only) && part.Method.Name!=only) continue;
                 ran++;
                 try { part(); }

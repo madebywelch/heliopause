@@ -4,17 +4,21 @@ using static UnityEngine.Mathf;
 
 namespace Heliopause
 {
-    // One quiet voice while a machine works and one clear note when something is
-    // finished. A printer hums and sizzles close by, a furnace breathes. Drawn
-    // from filtered noise, and silent when the machine rests.
     [NoAutoStaticsCleanup] // The clips are made once and shared by every machine.
     internal sealed class MakerSound
     {
         const int Rate=22050;
-        static AudioClip servo, breath, chime, gong;
+        static AudioClip servo, chime;
         readonly Expedition game;
         readonly AudioSource work, note;
         readonly bool hot;
+        readonly AudioSource pot;
+        readonly AudioClip melt, stream, bar;
+        readonly Takes ticks;
+        readonly System.Random variation;
+        readonly AudioLowPassFilter coilWall, potWall, drawerWall;
+        bool pouring, startPour, landed, full, poured, rang;
+        float load, heating, simmer, cooling, heat;
         AudioSource feet, oil;
         Takes setDown;
         bool standing, flowing;
@@ -26,14 +30,27 @@ namespace Heliopause
             this.hot=hot;
             work=Voice(root,hot?"Furnace":"Printer",.6f,hot?7:5);
             work.loop=true;
-            note=Voice(root,hot?"Furnace done":"Printer done",1.5f,16);
+            note=Voice(root,hot?"Furnace drawer":"Printer done",1.5f,hot?10:16);
+            if(!hot) return;
+            pot=Voice(root,"Furnace melt",1,6);
+            work.transform.localPosition=new(.15f,.62f,.02f);
+            pot.transform.localPosition=new(.15f,.78f,.02f);
+            coilWall=work.gameObject.AddComponent<AudioLowPassFilter>();
+            potWall=pot.gameObject.AddComponent<AudioLowPassFilter>();
+            drawerWall=note.gameObject.AddComponent<AudioLowPassFilter>();
+            work.clip=Resources.Load<AudioClip>("Ship/FurnaceCoil");
+            melt=Resources.Load<AudioClip>("Ship/FurnaceMelt");
+            stream=Resources.Load<AudioClip>("Ship/FurnacePour");
+            bar=Resources.Load<AudioClip>("Ship/FurnaceBar");
+            variation=new System.Random();
+            ticks=new Takes("Ship/HullTick",2,shuffle:variation);
         }
 
         AudioSource Voice(Transform root,string name,float near,float far)
         {
             var source=new GameObject(name).AddComponent<AudioSource>();
             source.transform.SetParent(root,false);
-            source.transform.localPosition=new(0,hot?.8f:.3f,.3f);
+            source.transform.localPosition=new(0,.3f,.3f);
             source.playOnAwake=false;
             source.spatialBlend=1;
             source.dopplerLevel=0;
@@ -89,27 +106,101 @@ namespace Heliopause
             }
         }
 
-        internal void Update(float effort,float dt,float voice)
+        // Follow the visible stream, including the last run after power cuts.
+        internal void Stream(bool open,float dt,float fire,float slide)
         {
-            float gain=(hot ? .11f : .055f)*effort*Cabin*(flowing?.5f:1);
-            work.volume=MoveTowards(work.volume,gain,dt*.12f);
-            work.pitch=hot ? 1 : Clamp(voice,.9f,1.1f);
-            if(work.volume>0)
+            heat=fire;
+            note.transform.localPosition=open ? new(.15f,.33f,.15f) : new(0,.22f,.16f+.20f*SmoothStep(0,1,slide));
+            startPour=open && !pouring && dt<10;
+            pouring=open;
+        }
+
+        internal void Update(in MakerState state,float effort,float dt,float voice)
+        {
+            if(hot) Smelt(state,dt);
+            else
             {
-                if(!work.clip) work.clip=hot ? breath=breath ? breath : Breath() : servo=servo ? servo : Servo();
+                float gain=.055f*effort*Cabin*(flowing?.5f:1);
+                work.volume=MoveTowards(work.volume,gain,dt*.12f);
+                work.pitch=Clamp(voice,.9f,1.1f);
+                if(work.volume>0 && !work.clip) work.clip=Motor;
+            }
+            if(work.volume>0 && work.clip)
+            {
                 if(!work.isPlaying) work.Play();
             }
             else if(work.isPlaying) work.Pause();
         }
 
-        internal void Finish()
+        void Smelt(in MakerState state,float dt)
         {
-            var clip=hot ? gong=gong ? gong : Struck("Furnace done",new[]{196f,523,921},.55f,.9f) : chime=chime ? chime : Struck("Printer done",new[]{784f,1571,2890},.30f,.6f);
-            note.volume=(hot ? .10f : .13f)*(game ? game.Settings.cabin : 1);
-            if(note.volume>0) note.PlayOneShot(clip);
+            // A first view of a full drawer, or emptying it, is not a new bar.
+            bool ring=!full && (landed || state.Finished) && dt<10;
+            full=state.Finished;
+            landed=false;
+            float power=state.Running && !state.Starved ? state.Heat : 0;
+            if(power==0 && load==0 && !ring && !startPour && cooling<=0 && !note.isPlaying && !pot.isPlaying) return;
+
+            var home=game ? game.Home : null;
+            var path=Hearing.Passage.Open;
+            if(home?.Gas!=null)
+            {
+                var room=home.Here.RoomAt(home.Into(home.Here,work.transform.position));
+                if(room==null) path=home.Passage;
+                else if(room!=home.Gas.Room) path=new Hearing.Passage(true,21,0);
+            }
+            float gain=Cabin*path.Gain;
+            coilWall.cutoffFrequency=potWall.cutoffFrequency=drawerWall.cutoffFrequency=path.Cutoff;
+            note.volume=gain;
+
+            // Heat is delivered kW / 20. Spin down in a third of a second.
+            load=MoveTowards(load,power,dt*(power<load?3:1.6f));
+            if(load==0) heating=0;
+            else heating+=Min(dt,10);
+            work.pitch=.79f+.21f*load;
+            work.volume=gain*load*SmoothStep(.44f,.16f,heating/9);
+
+            // Short, irregular bubbles leave space for the stream and drawer.
+            pot.volume=gain*load*(pouring?.15f:1);
+            if(power==0 || heat<.35f) simmer=0;
+            else if((simmer-=dt)<=0)
+            {
+                if(!pouring && !ring && melt)
+                {
+                    pot.pitch=.85f+.23f*(float)variation.NextDouble();
+                    pot.PlayOneShot(melt,heating<5?.48f:.24f);
+                }
+                simmer=4+4*(float)variation.NextDouble();
+            }
+            if(startPour && stream)
+            {
+                note.PlayOneShot(stream,poured?.38f:.85f);
+                poured=true;
+            }
+            if(ring && bar)
+            {
+                note.PlayOneShot(bar,rang?.42f:.95f);
+                rang=true;
+                cooling=.8f+.55f*(float)variation.NextDouble();
+            }
+            else if(cooling>0 && (cooling-=dt)<=0 && ticks.Next() is {} tick)
+                note.PlayOneShot(tick,.23f);
         }
 
-        internal void Dispose() { if(work) work.Stop(); }
+        internal void Finish()
+        {
+            if(hot) { landed=true; return; }
+            if(!chime) chime=Struck("Printer done",new[]{784f,1571,2890},.30f,.6f);
+            note.volume=.13f*(game ? game.Settings.cabin : 1);
+            if(note.volume>0) note.PlayOneShot(chime);
+        }
+
+        internal void Dispose()
+        {
+            if(work) work.Stop();
+            if(pot) pot.Stop();
+            if(note) note.Stop();
+        }
 
         // Four seconds whose end runs into their beginning.
         static AudioClip Loop(string name,System.Func<int,float,float,float> next,float seconds,float loud)
@@ -149,20 +240,6 @@ namespace Heliopause
                 grain+=.004f*(Abs(noise)*Abs(noise)*3-grain);
                 return (soft-mid)*1.5f*stroke+high*.022f*Clamp01(grain*1.6f-.7f);
             },4,.8f);
-        }
-
-        static AudioClip Breath()
-        {
-            float a=0, b=0, c=0, slow=0;
-            return Loop("Furnace breathing",(i,t,noise) =>
-            {
-                a+=.035f*(noise-a);
-                b+=.030f*(a-b);
-                c+=.004f*(b-c);
-                slow+=.0006f*(noise-slow);
-                float swell=.62f+.38f*Sin(2*PI*t/6);
-                return (b-c)*swell*(1+6*slow);
-            },12,.8f);
         }
 
         // Metal that is touched once. Upper partials die first.

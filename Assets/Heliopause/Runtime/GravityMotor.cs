@@ -70,8 +70,27 @@ namespace Heliopause
         }
 
         // The plates of a ship, from outside. Aboard the usual limits hold.
-        internal bool Hull(Collider shape) => game.Outside && shape is BoxCollider && ship &&
+        internal bool Hull(Collider shape) => game.Outside && shape is BoxCollider && ShipPart(shape);
+
+        bool ShipPart(Collider shape) => ship &&
             (shape.transform.IsChildOf(ship) || game.Model.Rig is ShipRig rig && shape.transform.IsChildOf(rig.Root));
+
+        // The engine arms meet Swift's sides at right angles. A straight slide
+        // into that corner loses both components of the stride. Round the arm
+        // with the remaining stride, still subject to the ordinary collision sweep.
+        internal Vector3 AlongSwift(Vector3 step)
+        {
+            var p=body.position;
+            if(game.ObservedHull!=ShipType.Swift || Mathf.Abs(step.z)<=Mathf.Abs(step.x) ||
+                Mathf.Abs(p.x) is <1.8f or >3f || Mathf.Abs(p.z)>4.5f || p.y>0) return step;
+            var along=Vector3.ProjectOnPlane(Vector3.forward*Mathf.Sign(step.z),Up).normalized;
+            // Leave the floor and the wall beside the shoulder out of the probe.
+            if(!Physics.CapsuleCast(p+Up*(Radius+.1f),p+Up*(Height-Radius),Radius-.025f,along,out var hit,
+                Radius+step.magnitude,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore) ||
+                Vector3.Dot(hit.normal,along)>-.35f || !ShipPart(hit.collider)) return step;
+            var away=Vector3.ProjectOnPlane(Vector3.right*Mathf.Sign(p.x),Up).normalized;
+            return (away+along*Mathf.Clamp01(hit.distance/Radius)).normalized*step.magnitude;
+        }
 
         // How fast a suit slips down a face that is too steep to stand on.
         internal bool Slipping {get; private set;}
@@ -241,6 +260,17 @@ namespace Heliopause
         {
             var feet=body.position;
             var flags=CollisionFlags.None;
+            // The tilted capsule can touch the post at shoulder height as the
+            // upper tread lifts its toe. Keep a shoulder clear while crossing
+            // the sill, before those two contacts pinch a short stride.
+            if(stepHeight>0 && Mathf.Abs(step.x)>Mathf.Abs(step.z) && game.ObservedHull==ShipType.Swift &&
+                game.SideHatchOpen && game.steps.AtSill(feet) && Mathf.Abs(feet.z)>Radius)
+            {
+                var inward=Vector3.ProjectOnPlane(Vector3.back*Mathf.Sign(feet.z),Up).normalized;
+                float clearance=Mathf.Min(Mathf.Abs(feet.z)-Radius,.35f*Mathf.Abs(step.x));
+                float correction=clearance-Vector3.Dot(step,inward);
+                if(correction>0) step=(step+inward*correction).normalized*step.magnitude;
+            }
             for(int i=0;i<3 && step.sqrMagnitude>1e-10f;i++)
             {
                 float length=step.magnitude;

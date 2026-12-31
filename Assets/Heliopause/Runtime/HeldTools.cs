@@ -731,7 +731,7 @@ namespace Heliopause
             else
             {
                 gauge.Text(0,9,"OXYGEN",6,White,true);
-                gauge.Text(0,-1,$"{kit.Reserve:0} s",8,Cyan,true);
+                gauge.Text(0,-1,$"{Mathf.CeilToInt(game.AirTime(kit.Reserve))} s",8,Cyan,true);
                 gauge.Bar(-14,-9,28,2,Grid);
                 gauge.Bar(-14,-9,(float)(kit.Reserve/Items.Bottle*28),2,Cyan);
                 gauge.Present();

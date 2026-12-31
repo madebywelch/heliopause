@@ -42,7 +42,7 @@ namespace Heliopause
                 if(!Active || Visiting || Get<CrewGear>() is not CrewGear gear) return false;
                 foreach(var p in Pilots)
                     if(Guest(p,Me) && !p.Frame.Outside && !p.Frame.Floating && gear.For(p.Peer) is { OnSuit:true } worn &&
-                        worn.Suit<Spacewalk.Recall(worn.Outfit) && worn.Reserve<=0) return true;
+                        worn.LowAir(game?.PilotRanks(p.Peer).breathing??0) && worn.Reserve<=0) return true;
                 return false;
             }
         }

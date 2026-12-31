@@ -248,7 +248,7 @@ namespace Heliopause
             Fill(x+16,y+37,2.29f*(suit?game.Air:game.CabinOxygen),3,color);
             Text(x+16,y+48,reason,14,frost,134);
             if(suit && game.SuitLoad>.04f)
-                Text(x+143,y+48,$"O2 ×{1+game.SuitLoad:0.0}",14,amber,108,true);
+                Text(x+143,y+48,$"O2 ×{game.SuitRate:0.0}",14,amber,108,true);
             if(open && !(suit && game.SuitLoad>.04f))
                 Text(x+148,y+48,$"Suit {game.Air:0}%",14,muted,105,true);
         }

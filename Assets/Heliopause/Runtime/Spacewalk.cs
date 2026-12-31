@@ -141,7 +141,7 @@ namespace Heliopause
         float Sill => Line.Ship.Aft.Sill.z;
 
         // Seconds of suit air at the rate it is really going.
-        internal float AirLeft => game.SuitSeconds/(1+game.SuitLoad);
+        internal float AirLeft => game.AirTime(game.SuitSeconds);
 
         // Whether the crew wants this door open. One on its way shut takes no hook.
         bool Kept(Rail rail) => rail==Rail.Hatch ? game.HatchRequested :

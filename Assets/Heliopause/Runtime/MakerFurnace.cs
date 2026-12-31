@@ -362,6 +362,7 @@ namespace Heliopause
             if(clock>Lerp(14,3.4f,force)) clock=can ? .001f : 0;
             float run=clock>0 && clock<3 ? Clamp01(clock/.16f)*Clamp01((3-clock)/.35f) : 0;
             if(pour.gameObject.activeSelf!=run>0) pour.gameObject.SetActive(run>0);
+            sound.Stream(run>0,dt,fire,slide);
             stream.SetFloat(Cut,1-Clamp01(clock/.17f)-.001f);
             stream.SetFloat(Heat,Clamp01((3-clock)/.35f));
             pour.localScale=new(1+.8f*force,1,1+.8f*force);

@@ -14,6 +14,7 @@ export default function SiteLinks() {
         />
       </a>
       <div className="destinations">
+        <a href="/almanac/getting-started/">Getting started</a>
         <a href="/almanac/">Almanac</a>
         <a href="/almanac/builds/">What’s new</a>
         {process.env.HELIOPAUSE_ACCOUNTS === "1" && (

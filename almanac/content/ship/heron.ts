@@ -1,7 +1,7 @@
 import { shipFacts } from "../../lib/ships";
 import { terrainRadar } from "../../lib/start";
 
-// Runtime/WeatherDebug.cs (Choice), WayIn.cs, ShipType.cs (Heron, Layout.Builder) ShipMass.cs and ProximityFlight.cs (heronDraft).
+// Runtime/ShipType.cs (Heron, Layout.Builder), ShipMass.cs and ProximityFlight.cs (heronDraft).
 // Runtime/Expedition.cs (seat prompts), DrayScreens.cs (Frame, Payload, Jacks).
 export default {
   name: "Heron",
@@ -13,20 +13,22 @@ export default {
       "M0 8Q0 4 12 4H16L17 1H22L23 4H62L63 1H70L71 4H75Q82 4 87 8H92Q100 9 100 17L97 21H76L73 10H70V14H68V28L71 29V30H62V29L65 28V14H63V10H54V13H28V10H23V14H21V28L24 29V30H15V29L18 28V14H16V10H5Z M90 10H94Q98 11 98 17H90Z M63 1V0H70V1Z M17 1V0H22V1Z",
   },
   since: "0199",
-  changed: "0293",
+  changed: "0388",
   summary: "Heron is a base builder with a lifting frame under the long spine behind the cabin.",
   action: "Use the crane remote to lift an ore box, fly it to another site and set it down.",
   facts: shipFacts("Heron"),
-  related: ["first-flight", "dray", "freight", "home", "pad", "sealing-foam"],
+  related: ["creative", "first-flight", "dray", "freight", "home", "pad", "sealing-foam"],
   hero: {
     src: "/heron.webp",
     alt: "Heron on Lumen, with a lifting frame between the landing legs and a vertical ladder below the open side hatch.",
   },
   sections: [
     {
+      // Runtime/KeyMap.cs (F4), Creative.cs (Block, Choose, Input), ShipPlacement.cs (ShipChoice, ShipSite),
+      // CreativePlacement.cs (Aim, DrawPlacement).
       // Runtime/DrayBoarding.cs (TickLadder), Rungs.cs.
-      heading: "Board from the ground",
-      body: "Face the side hatch and press E. When the white door slides clear, a ladder drops to the ground. Face the rungs and hold W to climb into the airlock. Walk out through the open hatch to leave. You’ll turn and climb down backwards.",
+      heading: "Place and board Heron in Creative",
+      body: "Walk outside with your hands free and press F4. Under Ships, choose Heron and select Aim to place. Aim at dry, level ground. When the outline turns green and you see “Ready to place”, click. Press Esc twice. Face the side hatch and press E. When the ladder drops, face the rungs and hold W to climb into the airlock. Walk out through the open hatch to leave. You’ll turn and climb down backwards.",
       picture: {
         src: "/heron-ladder.webp",
         alt: "A slim ladder reaches the snow below Heron’s open side hatch.",
@@ -60,9 +62,19 @@ export default {
       },
     },
     {
+      // Runtime/FoamFiller.cs (Aim, UseHolder, Tick), ShipType.cs (Foam).
+      heading: "Grab the foam gun",
+      keywords: ["foam holder", "foam socket", "hull breach", "air leak"],
+      body: "Look above the wooden bench, between the bunk ladder and the printer. Tap E or Square to take it and hang it back the same way. It refills in the holder while the ship’s supply lasts.",
+      picture: {
+        src: "/0384-gun-heron.webp",
+        alt: "The white foam gun hangs on the wall just above Heron’s wooden bench, beside the blue foam tube.",
+      },
+    },
+    {
       heading: "Take the helm",
       keywords: ["ship float", "water landing"],
-      body: "In solo play on a planet, press F4 and choose Heron for a test flight on Vesper. Face the seat by the front windows and press E at Take the helm. Press F to get up. On water the forward cabin keeps Heron afloat. The heavier the load, the lower she sits.",
+      body: "Face the seat by the front windows and press E at Take the helm. Press F to get up. On water the forward cabin keeps Heron afloat. The heavier the load, the lower she sits.",
       picture: {
         src: "/heron-cabin.webp",
         alt: "The pilot’s chair sits between a worktop and a green door, facing the ice.",
