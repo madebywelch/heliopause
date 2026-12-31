@@ -3,6 +3,10 @@ import { entries } from "./entries";
 
 // Pick the picture of the action when the entry cover shows something else.
 const illustrations: [string, string, string?][] = [
+  ["Hold Touchpad", "first-flight", "/0418-touchpad.webp"],
+  ["Paused flight hints", "first-flight", "/0417-pause.webp"],
+  ['"Joining your crew"', "first-flight", "/join-mega-server.webp"],
+  ["Shorter hints in settings", "furnace", "/0417-furnace.webp"],
   ["Placement prompts", "home", "/tool-builder.webp"],
   ["Quests guide building", "getting-started", "/home-lived-hearth.webp"],
   ["Open Attributes", "first-flight", "/0414-attributes.webp"],
@@ -25,7 +29,7 @@ const illustrations: [string, string, string?][] = [
   ["Marked places", "places", "/0393-globe.webp"],
   ["The Almanac hint", "first-flight", "/tool-scanner.webp"],
   ["The cabin suit card", "first-flight", "/start-suit.webp"],
-  ["See furnace progress", "furnace", "/0394-batch.webp"],
+  ["See furnace progress", "furnace", "/0417-furnace.webp"],
   ["On foot, the map", "places", "/0394-ground.webp"],
   ["Ground map labels", "places", "/0394-ground.webp"],
   ["On foot, Circle", "places", "/0394-ground.webp"],

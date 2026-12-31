@@ -3,7 +3,7 @@
 export default {
   name: "Places",
   since: "0032",
-  changed: "0405",
+  changed: "0417",
   keywords: [
     "waypoint",
     "map marker",
@@ -40,10 +40,10 @@ export default {
     {
       // StarMap.cs (Inspect, scale and daylight), SpotMap.cs (DrawSpot).
       heading: "Check daylight before landing",
-      body: "Choose System to see the planets and moons around the star. Click one for its details. Double-click to zoom in. The shaded half shows where it’s night. Zoom in until the scale shows the distance across the map. Click a spot or select a marked place. Read how long until sunset by day or sunrise at night. At the helm, choose Set course to aim for that spot.",
+      body: "Choose System to see the planets and moons around the star. Click one for its details. Double-click to zoom in. Drag to turn the globe and use the wheel to zoom. The shaded half shows where it’s night. Zoom in until the scale shows the distance across the map. Click a spot or select a marked place. Read how long until sunset by day or sunrise at night. At the helm, choose Set course to aim for that spot.",
       picture: {
-        src: "/0393-globe.webp",
-        alt: "The globe shows Swift near a bright iron marker on Vesper.",
+        src: "/0417-map.webp",
+        alt: "Swift is above the sunlit side of Vesper. The map controls run along the bottom.",
       },
     },
     {

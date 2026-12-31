@@ -7,7 +7,7 @@ export default {
   name: "Furnace",
   keywords: ["smelter", "smelting", "large printer", "print suits"],
   since: "0098",
-  changed: "0414",
+  changed: "0417",
   hero: photos.furnace,
   summary: "An electric furnace melts ore into bars for building and printing.",
   action:
@@ -38,10 +38,10 @@ export default {
     {
       // Runtime/Inventory.cs and MakerDisplay.cs.
       heading: "Read the furnace beside your pack",
-      body: "Put ore in the top slots under “Ore in”. Check the strip between the rows. While a batch runs, it shows the bar, percentage, seconds left and power supplied out of 20 kW. If it asks for graphite schist, add it above. If it needs power, check the cable at the power post. At “Make room for bars below”, take bars from “Bars out”.",
+      body: "At “Load ore to start”, put ore in the top slots under “Ore in”. In Creative, the empty tray also shows recipe tips. Once a batch starts, the strip shows the product, ore, percentage, seconds left and power supplied out of 20 kW. If it asks for graphite schist, add it above. If it needs power, check the cable at the power post. At “Make room for bars below”, take bars from “Bars out”.",
       picture: {
-        src: "/0394-batch.webp",
-        alt: "The furnace is making glass at 20 of 20 kW. The batch is 19% complete with nine seconds left.",
+        src: "/0417-furnace.webp",
+        alt: "In Creative, the furnace asks for ore above four finished bars in Bars out.",
       },
     },
     {

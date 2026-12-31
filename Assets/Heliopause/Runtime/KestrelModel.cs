@@ -331,11 +331,8 @@ namespace Heliopause
             else DestroyImmediate(owned);
         }
 
-        internal event Action ReleasingMeshes;
-
         void OnDestroy()
         {
-            ReleasingMeshes?.Invoke();
             DrawnFaces.Halt();
             foreach(var part in parts) if(part.Mesh) Release(part.Mesh);
             foreach(var mesh in pieces) if(mesh) Release(mesh);

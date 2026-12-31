@@ -168,8 +168,7 @@ namespace Heliopause
         MeshFilter wool;
         Material padding;
         Task<Cut[]> work;
-        Mesh.MeshDataArray source;
-        bool sourced,dirty;
+        bool dirty;
         readonly Queue<Cut> ready=new();
         Transform deck;
 
@@ -213,7 +212,7 @@ namespace Heliopause
                 if(work!=null && (wait || work.IsCompleted))
                 {
                     var cuts=work.Result;
-                    Finish();
+                    work=null;
                     Pad();
                     foreach(var cut in cuts) ready.Enqueue(cut);
                 }
@@ -228,13 +227,6 @@ namespace Heliopause
                 if(dirty && work==null && ready.Count==0) Launch();
             }
             while(wait && Working);
-        }
-
-        void Finish()
-        {
-            work=null;
-            if(sourced) source.Dispose();
-            sourced=false;
         }
 
         // What moves may stand elsewhere when a blow falls. A gasket parts with its door shut.
@@ -261,17 +253,15 @@ namespace Heliopause
             if(unread.Count>0)
             {
                 foreach(var sheet in unread) sheet.layout=sheet.part.Mesh.GetVertexAttributes();
-                source=Mesh.AcquireReadOnlyMeshData(unread.ConvertAll(s=>s.part.Mesh));
-                sourced=true;
+                using var data=Mesh.AcquireReadOnlyMeshData(unread.ConvertAll(s=>s.part.Mesh));
+                for(int i=0;i<unread.Count;i++) Read(unread[i],data[i]);
             }
-            var data=source;
             var all=buckles;
             var pierced=holes;
             var padded=batting;
             work=Task.Run(()=>
             {
                 var share=new ParallelOptions { MaxDegreeOfParallelism=Math.Max(2,Environment.ProcessorCount/3) };
-                Parallel.For(0,unread.Count,share,i=>Read(unread[i],data[i]));
                 var cuts=new Cut[jobs.Count];
                 Parallel.For(0,jobs.Count,share,i=>cuts[i]=Build(jobs[i],all,pierced,padded));
                 return cuts;
@@ -522,7 +512,8 @@ namespace Heliopause
 
         public void Dispose()
         {
-            if(work!=null) { work.Wait(); Finish(); }
+            work?.Wait();
+            work=null;
             ready.Clear();
             if(deck) Object.Destroy(deck.gameObject);
             batting=null;

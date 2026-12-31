@@ -1,3 +1,6 @@
+0421
+- Switching ships no longer leaves hull mesh reads running
+
 0420
 - Walk into the Swift at an angle without stepping in place
 

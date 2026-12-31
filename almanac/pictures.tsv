@@ -55,7 +55,6 @@ almanac/0370-driver.webp	82d22d5e2a01	d3c0cbf4da36	Settings
 almanac/0370-retry.webp	dc5f7d23fae9	d3c0cbf4da36	Settings
 almanac/0372-foldray.svg	858e8746a953	701fdd3a7a0c	Diagram
 almanac/0376-glass.webp	e1a596ee9c6e	700a98d28165	Swift Window
-almanac/0376-pack.webp	0ce6676ee0c5	700a98d28165	Pack
 almanac/0376-tools.webp	2c239e5fbb52	700a98d28165	Pack
 almanac/0377-hatch.webp	fa15dfeb3788	66303ab39b28	Swift
 almanac/0378-cracks.webp	2f2291a34312	3a28bba88587	Swift Window
@@ -80,7 +79,6 @@ almanac/0392-furnace.webp	0314c28ecaca	5e3a9c61370d	Furnace Pack
 almanac/0392-locker.webp	dac8430290b6	5e3a9c61370d	Pack
 almanac/0392-lumen.webp	30e20035919b	5e3a9c61370d	Orbit
 almanac/0393-globe.webp	d088737c29f1	17158bd3d314	Map
-almanac/0394-batch.webp	eab336374b05	a63fa2ff097e	Furnace Pack
 almanac/0394-ground.webp	8c55f2ac84d9	a63fa2ff097e	Map
 almanac/0403-case-home.webp	5cc4d7a621e5	eff949d648b7	Home Case Cellarer
 almanac/0403-case-low.webp	b1aa1b3aedbd	eff949d648b7	Dray-cabin Drover Case Cellarer
@@ -417,3 +415,8 @@ front/waiting.webp	1523eac13af8	~5e3a9c61370d	Swift
 almanac/0406-wheel.webp	d3a3bb8932a7	b1837b015cf9	Builder Home
 almanac/0416-entrance.webp	2a5a88abb288	074a47e8e36d	Home
 almanac/0416-door.webp	ce8718030d5a	074a47e8e36d	Home
+almanac/0417-pack.webp	fd9a5555740d	60ce71a82723	Pack
+almanac/0417-map.webp	cec21688bbc3	60ce71a82723	Map
+almanac/0417-pause.webp	b08aa34d3a79	858100b9438a	Quests
+almanac/0417-furnace.webp	80780c61e82b	60ce71a82723	Furnace
+almanac/0418-touchpad.webp	8f31da82725a	0ac4592b6690	Quests

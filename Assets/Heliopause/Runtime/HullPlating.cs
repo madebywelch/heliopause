@@ -68,12 +68,20 @@ namespace Heliopause
                 if(data.HasVertexAttribute(VertexAttribute.TexCoord5))
                     used=data.GetVertexData<Color32>(data.GetVertexAttributeStream(VertexAttribute.TexCoord5)).ToArray();
                 faces=new int[data.subMeshCount][];
-                boxes=new Bounds[faces.Length][];
                 for(int k=0;k<faces.Length;k++)
                 {
                     using var list=new NativeArray<int>(data.GetSubMesh(k).indexCount,Allocator.Persistent);
                     data.GetIndices(list,k);
-                    var face=faces[k]=list.ToArray();
+                    faces[k]=list.ToArray();
+                }
+            }
+
+            internal void BuildBoxes()
+            {
+                boxes=new Bounds[faces.Length][];
+                for(int k=0;k<faces.Length;k++)
+                {
+                    var face=faces[k];
                     var box=boxes[k]=new Bounds[(face.Length+Batch-1)/Batch];
                     for(int i=0;i<box.Length;i++)
                     {
@@ -129,9 +137,7 @@ namespace Heliopause
         readonly Queue<Cut> ready=new();
         Task<List<Cut>> work;
         Task preload;
-        KestrelModel loading;
-        Mesh.MeshDataArray source;
-        bool sourced,dirty;
+        bool dirty;
         MaterialPropertyBlock block;
         WreckFx fx;
         Expedition game;
@@ -206,27 +212,26 @@ namespace Heliopause
             var plates=sheets.FindAll(s=>s.plate || s.pane);
             root=plates.Find(s=>s.plate).filter.transform.parent; // in ship axes, or on a body at rest
             plates.AddRange(leaves);
-            var data=Mesh.AcquireReadOnlyMeshData(plates.ConvertAll(s=>s.rest));
-            source=data;
-            sourced=true;
-            preload=Task.Run(()=>Parallel.For(0,plates.Count,Share,i=>plates[i].shape=new Shape(data[i])));
-            // The model can go before the hull that borrows its plates.
-            loading=model;
-            loading.ReleasingMeshes+=Loaded;
+            var shapes=ReadShapes(plates.ConvertAll(s=>s.rest));
+            for(int i=0;i<plates.Count;i++) plates[i].shape=shapes[i];
+            preload=Task.Run(()=>Parallel.For(0,shapes.Length,Share,i=>shapes[i].BuildBoxes()));
+        }
+
+        // Finish borrowing Unity buffers before the scene can change. Only the
+        // managed copies travel to workers, even when a cut spans two models.
+        static Shape[] ReadShapes(List<Mesh> meshes)
+        {
+            if(meshes.Count==0) return Array.Empty<Shape>();
+            using var data=Mesh.AcquireReadOnlyMeshData(meshes);
+            var shapes=new Shape[meshes.Count];
+            for(int i=0;i<shapes.Length;i++) shapes[i]=new Shape(data[i]);
+            return shapes;
         }
 
         internal void Loaded()
         {
-            if(preload==null) return;
-            try { preload.Wait(); }
-            finally
-            {
-                loading.ReleasingMeshes-=Loaded;
-                loading=null;
-                preload=null;
-                source.Dispose();
-                sourced=false;
-            }
+            preload?.Wait();
+            preload=null;
         }
 
         // Nearest plate along a line. The swept proxy can stand off the skin.
@@ -598,7 +603,6 @@ namespace Heliopause
                 {
                     var cuts=work.Result;
                     work=null;
-                    if(sourced) { source.Dispose(); sourced=false; }
                     foreach(var cut in cuts) ready.Enqueue(cut);
                 }
                 int spent=0;
@@ -661,17 +665,13 @@ namespace Heliopause
             foreach(var sheet in missing) if(!sheet.bent) sheet.rest=sheet.filter.sharedMesh;
             var meshes=missing.ConvertAll(s=>s.rest);
             foreach(int i in near) meshes.Add(linings[i].Mesh);
-            if(meshes.Count>0)
-            {
-                source=Mesh.AcquireReadOnlyMeshData(meshes);
-                sourced=true;
-            }
-            var data=source;
+            var shapes=ReadShapes(meshes);
             work=Task.Run(()=>
             {
-                Parallel.For(0,meshes.Count,Share,i=>
+                Parallel.For(0,shapes.Length,Share,i=>
                 {
-                    var shape=new Shape(data[i]);
+                    var shape=shapes[i];
+                    shape.BuildBoxes();
                     if(i<missing.Count) missing[i].shape=shape;
                     else rooms[near[i-missing.Count]]=shape;
                 });
@@ -973,12 +973,8 @@ namespace Heliopause
         public void Dispose()
         {
             Loaded();
-            if(work!=null)
-            {
-                work.Wait();
-                work=null;
-                if(sourced) { source.Dispose(); sourced=false; }
-            }
+            work?.Wait();
+            work=null;
             ready.Clear();
             bays?.Dispose();
             wounds.Clear();

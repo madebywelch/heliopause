@@ -46,7 +46,7 @@ export default {
     ...suits.map((s) => s.name),
   ],
   since: "0008",
-  changed: "0414",
+  changed: "0418",
   related: [
     "swift",
     "soil-press",
@@ -86,6 +86,16 @@ export default {
   },
   sections: [
     ...startupHelp,
+    {
+      // Runtime/Instruments.cs (FlightHint), SettingsMenu.cs and SettingsTable.cs.
+      heading: "Find a flight hint",
+      keywords: ["paused", "settings", "missing hints"],
+      body: "Press Esc during a flight. Look under Paused, to the left of Quests and Almanac. The tip changes as you move from the helm to the cabin or step outside. If it’s missing, check Hints under On screen.",
+      picture: {
+        src: "/0417-pause.webp",
+        alt: "While landed, the two-line hint explains how to use the chair, chart table or berth.",
+      },
+    },
     {
       // Runtime/Avionics.cs, SessionDisplay.cs (LaunchHint), Expedition.cs (LearningLaunch), Hands.cs, KeyMap.cs.
       // Runtime/FlightControls.cs (idleBoost).
@@ -156,10 +166,10 @@ export default {
       // Runtime/Instruments.cs (WindowMessages, Present), Messages.cs (Danger).
       heading: "Check your pack and belt",
       keywords: ["low air warning", "inventory", "stack weight", "quick access", "walking pace"],
-      body: "On foot, press Tab. Your pack sits above the eight belt slots. Watch the top of the screen for warnings such as low air, even with the pack, printer, map or Almanac open. Check your total load and walking pace at the top. Click a stack to see its weight below the belt. Drag a tool to the belt, close the pack and press the matching number key to equip it.",
+      body: "On foot, press Tab. Your pack sits above the eight belt slots. Watch the top of the screen for warnings such as low air, even with the pack, printer, map or Almanac open. Check your total load and walking pace at the top. Click a stack to see its weight below the belt. Drag a tool to the belt. Close the pack with Tab or Esc, then press the matching number key to equip it.",
       picture: {
-        src: "/0376-pack.webp",
-        alt: "Glass is selected in the pack. Below the numbered belt, the gold weight reads 1 kg.",
+        src: "/0417-pack.webp",
+        alt: "The multi-tool in belt slot 1 weighs 9.7 kg. The pack shows 100% pace.",
       },
     },
     {
@@ -263,10 +273,10 @@ export default {
       // JourneyTimes.cs (FirstHour), AlmanacBrowse.cs (Catalogue), Almanac.cs (Item, Scan, Follow, Input, Rank), Hands.cs.
       heading: "Open the Almanac",
       keywords: ["main menu", "pause", "building crate", "item cards", "look up what you see"],
-      body: "Point at a ship, shelter or machine and press F1 or hold the touchpad to open its entry. A live scan takes priority. With nothing in sight, the shortcut opens your last matching scan. In your pack, try it on a building crate to read Building stock. Use the shortcut again to return to your pack. Choose Almanac on the title screen or in the pause menu to browse. In your first hour, if you haven’t read an entry yet, browsing starts with Getting started. Matching titles come first, then other names for the same thing, then mentions in the text.",
+      body: "Point at a ship, shelter or machine and press F1 or hold the touchpad to open its entry. A live scan takes priority. With nothing in sight, the shortcut opens your last matching scan. In your pack, try it on a building crate to read Building stock. Use the shortcut again to return to your pack. To browse, choose Almanac on the title screen or beside Quests in the pause menu. In your first hour, if you haven’t read an entry yet, browsing starts with Getting started. Matching titles come first, then other names for the same thing, then mentions in the text.",
       picture: {
-        src: "/ores-field.webp",
-        alt: "Green copper rocks break through the rust-coloured ground on Vesper.",
+        src: "/0418-touchpad.webp",
+        alt: "The pause menu shows Triangle for Quests and Hold Touchpad for the Almanac.",
       },
     },
     {
@@ -330,9 +340,10 @@ export default {
       // Runtime/CrewMenu.cs, CrewSession.cs (OpenMega) and CrewAccount.cs (CrewMacRefreshStore, CrewWindowsRefreshStore, CrewMemoryRefreshStore, Exchange, SignOut).
       // Runtime/CrewPlants.cs and CrewTread.cs (Snapshot), CrewDoor.cs (CrewWelcome.Walk).
       // CrewAccount.cs and Tools/Accounts/auth.js.
+      // Runtime/LoadingView.cs and WayIn.cs (Departure.Crew).
       heading: "Join friends or sign in to the mega server",
       keywords: ["log out", "logout", "switch account", "sign out"],
-      body: "Hosting and joining friends need no sign-in. Friends can rejoin after you reload a flight saved during a tripod pour. Join a flight already in progress and you’ll see trees the crew felled and ground they trampled before you arrived. The crew remembers animal deaths even when the host is on another planet or moon. Join mega server can use your launcher sign-in. On Windows the game reads it directly from the launcher. If asked, sign in through your browser. Check your account page for the connected Discord handle. On Windows and Mac, a valid sign-in survives restarts and game updates. To switch accounts, choose Join mega server, then Sign out under Signed in. On Mac, if the game can’t clear your saved sign-in, check Keychain before switching accounts. Choose Sign in to open the browser again.",
+      body: "Hosting and joining friends need no sign-in. Look for “Joining your crew” under Multiplayer while the flight loads. Friends can rejoin after you reload a flight saved during a tripod pour. Join a flight already in progress and you’ll see trees the crew felled and ground they trampled before you arrived. The crew remembers animal deaths even when the host is on another planet or moon. Join mega server can use your launcher sign-in. On Windows the game reads it directly from the launcher. If asked, sign in through your browser. Check your account page for the connected Discord handle. On Windows and Mac, a valid sign-in survives restarts and game updates. To switch accounts, choose Join mega server, then Sign out under Signed in. On Mac, if the game can’t clear your saved sign-in, check Keychain before switching accounts. Choose Sign in to open the browser again.",
       picture: {
         src: "/join-mega-server.webp",
         alt: "Join mega server sits below Back and Start hosting in Multiplayer.",
