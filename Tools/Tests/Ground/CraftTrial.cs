@@ -30,9 +30,9 @@ namespace Heliopause
             }
         }
         // A place on the page of 1160 by 740, clicked with the mouse.
-        static IEnumerator Choose(Vector2 at)
+        static IEnumerator Choose(Vector2 at,bool title=false)
         {
-            var draw=typeof(Instruments).GetMethod("DrawPrinter",System.Reflection.BindingFlags.Instance|System.Reflection.BindingFlags.NonPublic);
+            var draw=typeof(Instruments).GetMethod(title?"Menu":"DrawPrinter",System.Reflection.BindingFlags.Instance|System.Reflection.BindingFlags.NonPublic);
             var hud=game.GetComponent<Instruments>();
             var desk=ScriptableObject.CreateInstance<Desk>();
             desk.position=new Rect(0,0,1300,860);
@@ -44,7 +44,14 @@ namespace Heliopause
             Send(EventType.MouseDown,new Vector2(500,500)); var far=Desk.Landed; Send(EventType.MouseUp,new Vector2(500,500));
             float zoom=200/(far.x-near.x);
             var point=(at-(near-Vector2.one*(300/zoom)))*zoom;
-            Desk.Page=() => { if(game.Pack.Printer!=null) draw.Invoke(hud,new object[]{(float)Inventory.Width,(float)Inventory.Height}); };
+            Desk.Page=() =>
+            {
+                if(title)
+                {
+                    if(game.AtTitle && !game.Boarding) draw.Invoke(hud,new object[]{80f,800f});
+                }
+                else if(game.Pack.Printer!=null) draw.Invoke(hud,new object[]{game.Pack.Printer});
+            };
             yield return frames(2);
             Send(EventType.MouseDown,point);
             yield return frames(2);

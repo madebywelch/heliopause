@@ -110,6 +110,7 @@ namespace Heliopause
             (game,only,shot,hold,frames,press,face,place,clock,dusk)=(owner,views,Detached,still,wait,keys,look,stand,skip,low);
             cabin=game.transform.position;
             game.gameObject.AddComponent<Painter>();
+            if(only=="home-minute-15" || only is "home-hour-robert" or "home-hour-oil") { yield return QuarterHour(); yield break; }
             game.Equip(false); // The steel and glass of a free flight. No view comes through its start.
             if(only=="home-greenhouse") { yield return Glasshouse(); yield break; }
             if(only.StartsWith("home-electric")) { yield return ElectricFurnace(); yield break; }

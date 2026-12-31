@@ -67,7 +67,10 @@ namespace Heliopause
         }
 
         // Where a body stands out of the ground nearest to the ship, ahead of it.
-        static Vector3 Reef(List<Lode> near,LandingSite here,Matter? want,out float far,out Matter ore)
+        static Vector3 Reef(List<Lode> near,LandingSite here,Matter? want,out float far,out Matter ore) =>
+            Reef(near,here.East,here.North,want,out far,out ore);
+
+        static Vector3 Reef(List<Lode> near,double east,double north,Matter? want,out float far,out Matter ore)
         {
             Vector3 found=default;
             (far,ore)=(float.PositiveInfinity,Matter.Air);
@@ -75,7 +78,7 @@ namespace Heliopause
             {
                 float d=new Vector2(x,z).magnitude;
                 if(d>=far) continue;
-                double e=here.East+x,n=here.North+z;
+                double e=east+x,n=north+z;
                 float y=OceanWorld.IntactHeight(0,e,n,0);
                 foreach(var l in near)
                 {

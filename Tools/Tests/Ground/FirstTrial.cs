@@ -18,7 +18,7 @@ namespace Heliopause
     {
         static float began, walked, dug, idle;
         static int shots;
-        static void Note(FormattableString text) => Debug.Log($"LOOK first {TimeSpan.FromSeconds(Time.time-began):h\\:mm\\:ss} {FormattableString.Invariant(text)}");
+        static void Note(FormattableString text) => Debug.Log($"LOOK first {TimeSpan.FromSeconds(onStopwatch ? Time.realtimeSinceStartupAsDouble-wallStart+startMinute*60 : Time.time-began):h\\:mm\\:ss} {FormattableString.Invariant(text)}");
 
         // What the game says, when it says it.
         sealed class Ear : MonoBehaviour
@@ -63,7 +63,7 @@ namespace Heliopause
                     continue;
                 }
                 if(Time.time-better>45) { Note($"    gives up on the way to {what} at {game.transform.position:F1}, {d:F0} m off"); break; }
-                Time.captureDeltaTime=d>30?1/15f:1/30f;
+                if(!onStopwatch) Time.captureDeltaTime=d>30?1/15f:1/30f;
                 var at=goal()-game.transform.position;
                 float straight=Mathf.Atan2(at.x,at.z)*Mathf.Rad2Deg, yaw=straight;
                 if(!quiet)
@@ -95,7 +95,7 @@ namespace Heliopause
                 (stood,mark)=(last,Time.time);
             }
             press(Array.Empty<Key>());
-            Time.captureDeltaTime=1/30f;
+            if(!onStopwatch) Time.captureDeltaTime=1/30f;
             yield return frames(4);
             walked+=Time.time-t;
             if(!quiet) Note($"to {what}: {far:F0} m in {Time.time-t:F0} s with {game.Load.Kg:F0} kg, {way:F0} m on the way, {snags} snags, now {Flat(goal(),game.transform.position):F1} m off");
@@ -122,7 +122,7 @@ namespace Heliopause
             press(Array.Empty<Key>());
             var carried=game.Manifest.CarriedBy(0);
             if(carried!=null) yield return SetBoxDown(carried,FreightStage.Ground);
-            game.Pack.Stow();
+            yield return HandsFree();
             yield return JourneyDig();
             yield return frames(10);
             Require(game.Manifest.CarriedBy(0)==null,"hands free for the earth mover");
@@ -221,9 +221,9 @@ namespace Heliopause
         static IEnumerator Wait(string what,Func<bool> done,float limit)
         {
             float t=Time.time;
-            Time.captureDeltaTime=1/12f;
+            if(!onStopwatch) Time.captureDeltaTime=1/12f;
             while(!done() && Time.time-t<limit) yield return frames(1);
-            Time.captureDeltaTime=1/30f;
+            if(!onStopwatch) Time.captureDeltaTime=1/30f;
             idle+=Time.time-t;
             Note($"waited {Time.time-t:F0} s for {what}{(done()?"":", in vain")}");
         }
@@ -269,6 +269,20 @@ namespace Heliopause
             Require(Flat(Yard1,game.transform.position)<2,$"reached the steps at {game.transform.position:F1}");
             yield return Go("the door",()=>Step,.35f,false,9,true);
             if(!game.SideHatchOpen) { yield return Aim(Hatch1); yield return frames(4); yield return Tap(Key.E); yield return frames(75); }
+            if(only=="home-hour-oil")
+            {
+                // At the lip, line up with the centre of the doorway and jump if walking stalls.
+                for(int i=0;i<4 && game.Outside;i++)
+                {
+                    yield return Aim(Hatch1);
+                    yield return PlayFor(1,()=>!game.Outside,Key.W);
+                    if(!game.Outside) break;
+                    Note($"at sill {Step:F2}, feet {game.transform.position:F2}, open {game.SideHatchOpen}");
+                    yield return PlayFor(.45f,null,Key.S);
+                    yield return Aim(Hatch1);
+                    yield return PlayFor(.9f,()=>!game.Outside,Key.W,Key.Space);
+                }
+            }
             yield return Go("the cabin",()=>Lobby,.6f,false,20,true);
             Note($"aboard {!game.Outside} at {game.transform.position:F1}");
             Require(!game.Outside,$"boarded the ship at {game.transform.position:F1}");
@@ -316,7 +330,7 @@ namespace Heliopause
         static IEnumerator Stoke(string picture=null)
         {
             yield return Enter();
-            game.Pack.Stow();
+            yield return HandsFree();
             yield return Aim(World(Home1,Hearth.Position+Vector3.up*.7f));
             yield return frames(6);
             yield return Tap(Key.E);
@@ -449,6 +463,112 @@ namespace Heliopause
             }
         }
 
+        static IEnumerator HandsFree()
+        {
+            if(!onStopwatch) game.Pack.Stow();
+            else if(game.Pack.Held==Tool.Builder) yield return Tap(Key.Digit1+BuilderSlot());
+            else if(game.Pack.Held==Tool.Grip) yield return Tap(Key.Digit1+game.Pack.GripIndex);
+        }
+
+        // A saved journey from before the separate Builder can have it in any free slot.
+        static int BuilderSlot()
+        {
+            int slot=Array.FindIndex(game.Pack.Store.Slots,0,Inventory.BeltSize,s=>s.Item==Tool.Builder);
+            Require(slot>=0,"Builder on belt");
+            return slot;
+        }
+
+        static IEnumerator DrawBuilder()
+        {
+            if(!onStopwatch) yield return JourneyBuilder();
+            else if(game.Pack.Held!=Tool.Builder) yield return Tap(Key.Digit1+BuilderSlot());
+        }
+
+        static IEnumerator FirstShelter()
+        {
+            yield return DrawBuilder();
+            yield return Down(Key.Q);
+            yield return frames(20);
+            Note($"wheel '{game.Build.Wheel.Line}' wants {game.Build.Wheel.Wanted}");
+            Snap("first-06-wheel");
+            press(Array.Empty<Key>());
+            yield return frames(3);
+            int kit=Array.FindIndex(game.Pack.Store.Slots,s=>s.Item==Tool.Kit);
+            yield return Tap(Key.Digit1+kit);
+            float t=Time.time;
+            for(int i=0,tries=0;i<48 && Ledger.Sites.Count==0;i++)
+            {
+                float a=(i*30)*Mathf.Deg2Rad, r=5+i/12*1.0f;
+                yield return Aim(game.transform.position+new Vector3(Mathf.Cos(a)*r,0,Mathf.Sin(a)*r));
+                yield return frames(8);
+                if(!game.Build.Ready) { if(tries++<4) Note($"    crate: {game.Build.Why} '{game.Build.Note}' '{game.Build.Card}'"); continue; }
+                Snap("first-07-crate");
+                yield return Click();
+                yield return frames(5);
+            }
+            Require(Home1!=null,"the crate unfolds");
+            Note($"found room for the crate in {Time.time-t:F0} s, {Flat(World(Home1,Vector3.zero),game.Hull.Port.Contact):F0} m from the port of the ship");
+            yield return Wait("the shelter",()=>game.Home.Of(Home1).Rising.Count==0,20);
+            yield return Enter();
+            Note($"in the shelter {game.Home.Indoors}");
+            yield return DrawBuilder();
+            yield return Down(Key.Q);
+            yield return frames(20);
+            Note($"wheel '{game.Build.Wheel.Line}' wants {game.Build.Wheel.Wanted}");
+            press(Array.Empty<Key>());
+            yield return frames(3);
+            yield return Take(HomeKind.Furnace);
+            var inward=game.Home.Into(Home1,Door(-1))-game.Home.Into(Home1,Door(0));
+            foreach(var at in new[]{0f,25,-25,45,-45,70,-70}.Select(a=>Quaternion.Euler(0,a,0)*inward.normalized*.85f+Vector3.up*.02f))
+            {
+                yield return Aim(World(Home1,at));
+                yield return frames(6);
+                if(game.Build.Ready) break;
+            }
+            yield return Click();
+            yield return frames(30);
+            Require(Home1.Has(HomeKind.Furnace),"the furnace stands");
+            Note($"the furnace stands, {Ledger.Stock(0)} kg of stock left");
+            yield return Stoke("first-08-furnace");
+            yield return Aim(World(Home1,Hearth.Position+Vector3.up*.7f));
+            if(onStopwatch) yield return PlayFor(14,()=>game.Message.Contains("Almost no power"));
+            else yield return frames(100);
+            Snap("first-09-cold");
+            Note($"in front of it: '{game.Prompt}'");
+
+            // The post, as the wheel says, outside the door on the side of the ship.
+            yield return DrawBuilder();
+            yield return Down(Key.Q);
+            yield return frames(20);
+            Note($"wheel '{game.Build.Wheel.Line}' wants {game.Build.Wheel.Wanted}");
+            press(Array.Empty<Key>());
+            yield return frames(3);
+            yield return Leave();
+            yield return Take(HomeKind.PowerPost);
+            var port=game.Hull.Port.Contact;
+            for(int i=0;i<40 && !Home1.Has(HomeKind.PowerPost);i++)
+            {
+                var toward=(port-game.transform.position); toward.y=0;
+                var way=Quaternion.Euler(0,(i%8)*45,0)*toward.normalized;
+                yield return Aim(game.transform.position+way*(2.6f+i/8*.6f));
+                yield return frames(6);
+                if(!game.Build.Ready) { if(i<4) Note($"    post: {game.Build.Why} '{game.Build.Note}'"); continue; }
+                yield return Click();
+                yield return frames(10);
+            }
+            Require(Home1.Has(HomeKind.PowerPost),"the post stands");
+            Note($"the post stands, {Ledger.Stock(0)} kg of stock left");
+            yield return HandsFree();
+            yield return Cable();
+            Snap("first-10-plugged");
+            yield return Enter();
+            yield return Aim(World(Home1,Hearth.Position+Vector3.up*.7f));
+            yield return frames(60);
+            Snap("first-11-hungry");
+            Note($"with power: '{game.Prompt}', {Home1.Power.Now.Heat:F1} kW of heat");
+            yield return Leave();
+        }
+
         static IEnumerator First()
         {
             if(only=="power-first-finds") { yield return Finds(); yield break; }
@@ -521,86 +641,7 @@ namespace Heliopause
             // Where he unfolds the crate: beside the ship, or right where he stands.
             bool there=only.EndsWith("-ore");
             if(!there) yield return Go("back to the ship",()=>new Vector3(17,0,-3),1.5f);
-            yield return JourneyBuilder();
-            yield return Down(Key.Q);
-            yield return frames(20);
-            Note($"wheel '{game.Build.Wheel.Line}' wants {game.Build.Wheel.Wanted}");
-            Snap("first-06-wheel");
-            press(Array.Empty<Key>());
-            yield return frames(3);
-            int kit=Array.FindIndex(game.Pack.Store.Slots,s=>s.Item==Tool.Kit);
-            yield return Tap(Key.Digit1+kit);
-            float t=Time.time;
-            for(int i=0,tries=0;i<48 && Ledger.Sites.Count==0;i++)
-            {
-                float a=(i*30)*Mathf.Deg2Rad, r=5+i/12*1.0f;
-                yield return Aim(game.transform.position+new Vector3(Mathf.Cos(a)*r,0,Mathf.Sin(a)*r));
-                yield return frames(8);
-                if(!game.Build.Ready) { if(tries++<4) Note($"    crate: {game.Build.Why} '{game.Build.Note}' '{game.Build.Card}'"); continue; }
-                Snap("first-07-crate");
-                yield return Click();
-                yield return frames(5);
-            }
-            Require(Home1!=null,"the crate unfolds");
-            Note($"found room for the crate in {Time.time-t:F0} s, {Flat(World(Home1,Vector3.zero),game.Hull.Port.Contact):F0} m from the port of the ship");
-            yield return Wait("the shelter",()=>game.Home.Of(Home1).Rising.Count==0,20);
-            yield return Enter();
-            Note($"in the shelter {game.Home.Indoors}");
-            yield return JourneyBuilder();
-            yield return Down(Key.Q);
-            yield return frames(20);
-            Note($"wheel '{game.Build.Wheel.Line}' wants {game.Build.Wheel.Wanted}");
-            press(Array.Empty<Key>());
-            yield return frames(3);
-            yield return Take(HomeKind.Furnace);
-            var inward=game.Home.Into(Home1,Door(-1))-game.Home.Into(Home1,Door(0));
-            foreach(var at in new[]{0f,25,-25,45,-45,70,-70}.Select(a=>Quaternion.Euler(0,a,0)*inward.normalized*.85f+Vector3.up*.02f))
-            {
-                yield return Aim(World(Home1,at));
-                yield return frames(6);
-                if(game.Build.Ready) break;
-            }
-            yield return Click();
-            yield return frames(30);
-            Require(Home1.Has(HomeKind.Furnace),"the furnace stands");
-            Note($"the furnace stands, {Ledger.Stock(0)} kg of stock left");
-            yield return Stoke("first-08-furnace");
-            yield return Aim(World(Home1,Hearth.Position+Vector3.up*.7f));
-            yield return frames(100);
-            Snap("first-09-cold");
-            Note($"in front of it: '{game.Prompt}'");
-
-            // The post, as the wheel says, outside the door on the side of the ship.
-            yield return JourneyBuilder();
-            yield return Down(Key.Q);
-            yield return frames(20);
-            Note($"wheel '{game.Build.Wheel.Line}' wants {game.Build.Wheel.Wanted}");
-            press(Array.Empty<Key>());
-            yield return frames(3);
-            yield return Leave();
-            yield return Take(HomeKind.PowerPost);
-            var port=game.Hull.Port.Contact;
-            for(int i=0;i<40 && !Home1.Has(HomeKind.PowerPost);i++)
-            {
-                var toward=(port-game.transform.position); toward.y=0;
-                var way=Quaternion.Euler(0,(i%8)*45,0)*toward.normalized;
-                yield return Aim(game.transform.position+way*(2.6f+i/8*.6f));
-                yield return frames(6);
-                if(!game.Build.Ready) { if(i<4) Note($"    post: {game.Build.Why} '{game.Build.Note}'"); continue; }
-                yield return Click();
-                yield return frames(10);
-            }
-            Require(Home1.Has(HomeKind.PowerPost),"the post stands");
-            Note($"the post stands, {Ledger.Stock(0)} kg of stock left");
-            game.Pack.Stow();
-            yield return Cable();
-            Snap("first-10-plugged");
-            yield return Enter();
-            yield return Aim(World(Home1,Hearth.Position+Vector3.up*.7f));
-            yield return frames(60);
-            Snap("first-11-hungry");
-            Note($"with power: '{game.Prompt}', {Home1.Power.Now.Heat:F1} kW of heat");
-            yield return Leave();
+            yield return FirstShelter();
 
             // Iron alone does nothing. Out for the rest. He cannot know which is which, so the nearest comes first.
             var left=here.Finds.ToList();

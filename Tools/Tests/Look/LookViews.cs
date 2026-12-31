@@ -3949,6 +3949,7 @@ namespace Heliopause
             if(Only.StartsWith("home",StringComparison.Ordinal) || Only.StartsWith("power",StringComparison.Ordinal))
             {
                 Helmet(false);
+                if(Only is "home-hour-robert" or "home-hour-oil") deadline+=1800;
                 HomeViews.resizeBoard=Resize;
                 HomeViews.grabBoard=Grab;
                 (HomeViews.screen,HomeViews.keepsake,HomeViews.folder)=(GameViewTarget,Save,Folder);
