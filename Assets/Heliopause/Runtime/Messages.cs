@@ -33,7 +33,7 @@ namespace Heliopause
         int lumps;
 
         internal string Answer => remaining>0 && (!cabinOnly || InCabinView)?notice:"";
-        public string Message => Answer.Length>0?Answer:AirWarning?AirText:
+        public string Message => Answer.Length>0?Answer:
             advice?.Seen==true && advice.Live()?advice.Text:"";
 
         // Older callers give wall-clock durations. Every action now gets three visible seconds.
@@ -111,29 +111,15 @@ namespace Heliopause
             return offer.Text;
         }
 
-        string AirText
-        {
-            get
-            {
-                string left=Avionics.TimeLeft(Walk.AirLeft)+" of suit air left";
-                if(Walk.Floating) return left+"     Hold F to haul in";
-                if(Walk.State==Spacewalk.Phase.Clipped) return left+"     Step back inside";
-                return !Outside && Thin && Atmosphere.Exposed(AirRoom)?"Suit air low. Close the door.    "+left:left;
-            }
-        }
-
         // Read the live cause, in urgency order. No repeating notification
         // timer. Terrain and gear retain their own onset sounds.
         internal string Danger
         {
             get
             {
-                if(Choking) return Outside && Drowning?"No air under water":"No breathable air";
                 if(Walk.Returning) return Route.Active?"Warp. The reel is bringing you in.":
-                    Walk.AirLeft<Spacewalk.Recall(Outfit)?"Suit air low. The reel is bringing you in.":
+                    Walk.AirLeft<Spacewalk.Recall(Outfit)?"The reel is bringing you in.":
                     !InOrbit?"Ground below. The reel is bringing you in.":"Air ahead. The reel is bringing you in.";
-                if(AirWarning) return AirText;
-                if(Elements.Warning!=null) return Elements.Warning;
                 if(Walk.Floating && !Walk.Left && Walk.WindPull) return "Air drag on the suit";
                 return null;
             }

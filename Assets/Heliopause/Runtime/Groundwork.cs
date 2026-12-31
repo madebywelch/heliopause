@@ -927,6 +927,8 @@ namespace Heliopause
                 // A piece in somebody's way is cut and taken out again. The others are
                 // then the same for everybody, whoever has landed here.
                 int spent = 0;
+                // Older land keeps every stone where its journeys found it.
+                bool shaped = Highland(Planet) && ReliefMap.Revision >= 4;
                 for (int i = 0; i < 120 && spent < 4500; i++)
                 {
                     float x = Side * Unit(), z = Side * Unit();
@@ -939,10 +941,15 @@ namespace Heliopause
                     if (grade > .3f || (grade < .06f && shore < .1f)) continue;
                     var p = PointOn(Planet, (x0 * Side + x) / RadiusOf(Planet), (z0 * Side + z) / RadiusOf(Planet));
                     float joint = Noise(RotateBand(p) * .023f);
-                    if (joint + .32f * shore + .45f * grade < (sediment ? .98f : .64f)) continue;
+                    float broken = joint + .32f * shore + .45f * grade - (sediment ? .98f : .64f);
+                    if (broken < (shaped ? -Bared : 0)) continue;
+                    float fan = shaped ? Exposure(x, z, h, dx, dz) : 0, bare = Mathf.Max(0, fan);
+                    if (broken + (fan > 0 ? Bared : Buried) * fan < 0) continue;
                     float yaw = Mathf.Atan2(-dx, dz) + (ejecta ? 3.1f : .35f) * (Unit() - .5f);
                     float size = .8f + (joint + .21f * shore) * (.85f + 1.66f * Unit());
                     if (sediment) size *= .47f;
+                    // Soil has crept over all but the top of what lies at a toe.
+                    size *= 1 + .4f * Mathf.Min(0, fan);
                     float edge = Mathf.Min(Mathf.Min(x, Side - x), Mathf.Min(z, Side - z));
                     size = Mathf.Min(size, .66f * (Spacing + edge));
                     float rise = size * (1.07f - .57f * geology.z) * (.6f + Unit());
@@ -961,15 +968,18 @@ namespace Heliopause
                     }
 
                     // Split the ledge into a low fan of overlapping beds, with
-                    // individually grounded fragments along its exposed toe.
+                    // individually grounded fragments along its exposed toe. A bare
+                    // heath shoulder sheds lower, broader plates farther down the hill.
+                    rise *= 1 - .45f * bare;
                     float c = Mathf.Cos(yaw), s = Mathf.Sin(yaw);
                     for (int k = 0; k < 4; k++)
                     {
                         float along = k == 0 ? 0 : size * (2.7f * Unit() - 1.35f);
-                        float down = k == 0 ? 0 : size * (.42f + Unit() * .47f);
+                        float down = k == 0 ? 0 : size * (.42f + Unit() * .47f) * (1 + .7f * bare);
+                        if (shaped) down = -down; // Older land has them on the uphill side
                         float px = x + c * along - s * down, pz = z + s * along + c * down;
                         if (px < 0 || px > Side || pz < 0 || pz > Side) continue;
-                        float radius = k == 0 ? size : size * (.17f + .41f * Unit());
+                        float radius = k == 0 ? size : size * (.17f + .41f * Mathf.Pow(Unit(), 1 - .5f * bare));
                         var before = Reach;
                         float height = rise * (k == 0 ? 1 : .2f + .34f * Unit());
                         var basePoint = new Vector3(px, Ground(px, pz) - height * .21f, pz);
@@ -982,6 +992,25 @@ namespace Heliopause
                         if (Taken(px, pz, radius * 1.72f)) Recall(before);
                     }
                 }
+            }
+
+            // How much easier rock shows on a bare heath shoulder, and how much harder
+            // at a sheltered toe.
+            const float Bared = .12f, Buried = .20f;
+
+            // From -1 at the sheltered foot of a heath slope to 1 on its bare shoulder,
+            // nought outside the heath. The place alone decides, never the tile, the
+            // weather or who has landed here.
+            float Exposure(float x, float z, float h, float dx, float dz)
+            {
+                double east = x0 * (double)Side + x, north = z0 * (double)Side + z;
+                var habitat = Habitat.Sample(Planet, east, north, h, new Vector3(-dx, 2, -dz).normalized);
+                float heath = habitat.Region.Heath * Mathf.Clamp01(1 - habitat.Zone.Frost - habitat.Zone.Heat);
+                if (heath <= 0) return 0;
+                const float reach = 16;
+                float around = (IntactHeight(Planet, east + reach, north, 0) + IntactHeight(Planet, east - reach, north, 0) +
+                    IntactHeight(Planet, east, north + reach, 0) + IntactHeight(Planet, east, north - reach, 0)) / 4;
+                return heath * Mathf.Clamp((h - around) / .8f + 1.2f * (habitat.Wind - .3f), -1, 1);
             }
 
             // Hard beds break into ledges where they come out of the wall. Below them lie

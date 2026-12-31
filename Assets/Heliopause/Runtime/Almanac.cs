@@ -234,8 +234,8 @@ namespace Heliopause
         float limit;
         GUIStyle face;
         readonly Dictionary<string,Texture2D> pictures=new();
-        static float Scale => Mathf.Min(Screen.width/1280f,Screen.height/800f);
-        static Vector2 Origin => new Vector2(Screen.width/Scale-Width,Screen.height/Scale-Height)*.5f;
+        static float Scale => Instruments.WindowScale;
+        static Vector2 Origin => new Vector2(Screen.width/Scale-Width,Instruments.WindowHeight/Scale-Height)*.5f;
         static readonly Rect AskBox=new(1088,22,126,42);
         static readonly Rect SearchBox=new(236,22,840,42);
         static readonly Rect Exit=new(26,678,184,42);
@@ -533,7 +533,7 @@ namespace Heliopause
                 if(live)
                 {
                     Text(26,97,260,"The world goes on",15,Rain);
-                    if(game.Outfit!=Outfit.None) Text(278,97,176,"Suit oxygen   "+Avionics.TimeLeft(game.Walk.AirLeft),15,game.Air<25?CabinLight.Flare:Sounding);
+
                 }
                 if(Talking)
                 {

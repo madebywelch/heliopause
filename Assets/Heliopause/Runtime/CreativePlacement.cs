@@ -153,7 +153,7 @@ namespace Heliopause
                 Plot(w,h);
             }
             Fill(w/2-2,h/2-2,4,4,Ivory);
-            LifeDisplay(w,h);
+            h=Mathf.Min(h,WindowHeight/GUI.matrix.m00);
             Plate(new Rect(w/2-400,h-134,800,108),Graphite,10);
             bool pad=game.Hands.OnPad;
             string key(Btn b) => Hands.Sign(game.Settings.Physical(Ctx.Placement,b)).ToString();

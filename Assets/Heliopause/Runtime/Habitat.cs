@@ -32,6 +32,8 @@ namespace Heliopause
         readonly float grove, barren, canopy, lichen, glade, youth, mat;
         internal float Glade => glade;
         internal float Canopy => canopy*(1-glade);
+        // Closed crowns after the cold thins the trees, with glades left open.
+        internal float StandingCanopy => Canopy*PlantLine.Hold(0,warmth);
         internal readonly float Fringe;
         // See PlantLine. The degrees that decide what can grow.
         readonly float warmth;

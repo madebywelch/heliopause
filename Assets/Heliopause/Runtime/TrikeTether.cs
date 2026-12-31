@@ -358,31 +358,4 @@ namespace Heliopause
             if(ferrule) Object.Destroy(ferrule);
         }
     }
-
-    public sealed partial class Instruments
-    {
-        void TrikeAirDisplay(float h,TrikeTether hose)
-        {
-            float x=31,y=h-117;
-            bool feeding=hose.Connected;
-            float left=feeding?hose.Seconds:game.SuitSeconds;
-            float time=game.AirTime(left);
-            var tint=feeding && hose.Distance<TrikeTether.Reach-2 && time>60?water:amber;
-            Fill(x,y,263,87,panel);
-            Fill(x,y,3,87,tint);
-            Text(x+16,y+5,feeding?hose.Source+" OXYGEN":"SUIT OXYGEN",13,tint,133);
-            Text(x+151,y+3,Avionics.TimeLeft(time),17,frost,105,true);
-            Fill(x+16,y+37,229,3,line);
-            Fill(x+16,y+37,229*(feeding?left/TrikeTether.Capacity:game.Air/100),3,tint);
-            if(feeding)
-            {
-                Text(x+16,y+48,$"Line {hose.Distance:0.0} / {TrikeTether.Reach} m",14,tint,132);
-                Text(x+148,y+48,$"Suit {game.Air:0}%",14,muted,105,true);
-            }
-            else
-                Text(x+16,y+48,hose.Seconds<=0?"R   Connect in sealed hold":
-                    hose.Distance<=TrikeTether.Couple?"Air line obstructed":
-                    $"Within {TrikeTether.Couple} m to reconnect",14,frost,232);
-        }
-    }
 }

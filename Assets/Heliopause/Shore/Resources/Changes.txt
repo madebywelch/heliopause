@@ -1,3 +1,8 @@
+0467
+- Your visor groups oxygen, outside temperature and suit temperature
+- Pause buttons stay put and Controls opens during graphics checks
+- Woodland haze fades where it's too cold for trees on Vesper
+
 0466
 - Swift's first scan finds graphite 600 to 700 m away on new journeys
 - Safe autopilot brakes on cruise even after you leave the helm

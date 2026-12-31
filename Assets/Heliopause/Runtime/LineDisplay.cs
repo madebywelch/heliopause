@@ -24,25 +24,9 @@ namespace Heliopause
         {
             var walk=game.Walk;
             if(walk.Left) return;
-            float left=walk.AirLeft;
-            bool low=game.LineAirLow;
             outside=walk.State==Spacewalk.Phase.Adrift ? outside+Time.unscaledDeltaTime : 0;
-            float x=31,y=h-105;
+            float x=31;
             bool tied=walk.Line.On!=Lifeline.Rail.None;
-            float way=walk.Line.Way;
-            var tint=low?amber:water;
-            Fill(x,y,263,75,panel);
-            Fill(x,y,3,75,tint);
-            Text(x+16,y+5,"SUIT OXYGEN",13,tint,133);
-            Text(x+151,y+3,Avionics.TimeLeft(left),17,frost,105,true);
-            Fill(x+16,y+37,229,3,line);
-            Fill(x+16,y+37,229*game.Air/100,3,tint);
-            var stretch=tied && way>Spacewalk.Reach-4?amber:frost;
-            Text(x+16,y+45,tied?$"Line {way:0.0} / {Spacewalk.Reach:0} m":"No line",14,stretch,132);
-            // Under load what counts is how much the line still has to give.
-            bool loaded=walk.Load>500;
-            Text(x+148,y+45,loaded?$"{walk.Load*.001f:0.0} / {Spacewalk.Strength*.001f:0} kN":$"{walk.Velocity.magnitude:0.0} m/s",14,
-                walk.Load>.6f*Spacewalk.Strength?amber:muted,105,true);
             if(walk.State==Spacewalk.Phase.Boarding) return;
 
             string help=walk.Returning || walk.Hauling ? null :

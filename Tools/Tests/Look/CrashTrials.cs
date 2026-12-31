@@ -406,22 +406,27 @@ namespace Heliopause
         }
 
         // A tile that was dug up and then lent to intact ground elsewhere must not
-        // keep the numbers that move its corners.
+        // keep the numbers that move its corners. ImpactPatch.Upload puts
+        // material and signed cut depth in TEXCOORD2. TEXCOORD3 drives motion
+        // in Basalt, with two signed slopes, remaining height and start time.
         static void Lent(string label)
         {
+            // Lean takes the difference of two heights at least a metre apart.
+            const float maxHeight=60, maxSlope=2*maxHeight;
             int tiles=0,ragged=0;
             float most=0;
             var late=new System.Collections.Generic.List<Vector4>();
             foreach(var shape in UnityEngine.Object.FindObjectsByType<MeshFilter>())
             {
                 var mesh=shape.sharedMesh;
-                if(shape.name!="Ocean island" || !mesh || !mesh.HasVertexAttribute(UnityEngine.Rendering.VertexAttribute.TexCoord2)) continue;
-                mesh.GetUVs(2,late);
+                if(shape.name!="Ocean island" || !mesh || !mesh.HasVertexAttribute(UnityEngine.Rendering.VertexAttribute.TexCoord3)) continue;
+                mesh.GetUVs(3,late);
                 tiles++;
                 bool bad=false;
                 foreach(var v in late)
                 {
-                    bad|=!(Mathf.Abs(v.x)<=1.01f && v.y is >=0 and <1.4f && Mathf.Abs(v.z)<60 && v.w>=0 && v.w<=Time.time+.2f);
+                    bad|=!(Mathf.Abs(v.x)<maxSlope && Mathf.Abs(v.y)<maxSlope &&
+                           Mathf.Abs(v.z)<maxHeight && v.w>=0 && v.w<=Time.time+.2f);
                     if(float.IsFinite(v.z)) most=Mathf.Max(most,Mathf.Abs(v.z));
                 }
                 if(bad) ragged++;

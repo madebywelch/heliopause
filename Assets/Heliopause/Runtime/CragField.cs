@@ -36,7 +36,8 @@ namespace Heliopause
         readonly Square[] squares = new Square[Width * Width];
         readonly Heap[] heaps = new Heap[CragShapes.Count * CragShapes.Levels];
         readonly Transform root;
-        readonly Material rock;
+        readonly Material basalt;
+        Material rock;
         readonly List<(Crag crag, MeshCollider body)> solid = new();
         readonly Stack<MeshCollider> spare = new();
         readonly List<(float gap, Crag crag)> asked = new();
@@ -52,7 +53,13 @@ namespace Heliopause
         internal CragField(Transform ground, Material basalt)
         {
             root = ground;
+            this.basalt = basalt;
             for (int i = 0; i < squares.Length; i++) squares[i] = new Square();
+        }
+
+        void LoadMaterial()
+        {
+            if (SystemInfo.graphicsDeviceType == GraphicsDeviceType.Null) return;
             var shader = Resources.Load<Shader>("Crag");
             if (!shader || !shader.isSupported) { Debug.LogError("Crag is missing or unsupported. The great rocks cannot be seen."); return; }
             rock = new Material(shader) { enableInstancing = true };
@@ -67,7 +74,11 @@ namespace Heliopause
             grown = CragRule.Grow(World);
             (this.east, this.north) = (east, north);
             if (!grown) { Clear(); return; }
-            shapes ??= new CragShapes();
+            if (shapes == null)
+            {
+                shapes = new CragShapes();
+                LoadMaterial();
+            }
             int x = (int)Math.Floor((east + observer.x) / CragRule.Side), z = (int)Math.Floor((north + observer.z) / CragRule.Side);
             // Whoever stands here needs what is around him before anything grows there.
             for (int ring = 0; ring <= Span; ring++)

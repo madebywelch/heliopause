@@ -3,6 +3,7 @@ using System.Collections;
 using System.Reflection;
 using UnityEngine;
 using UnityEngine.InputSystem;
+using UnityEngine.InputSystem.LowLevel;
 
 namespace Heliopause
 {
@@ -249,19 +250,63 @@ namespace Heliopause
             {
                 Place(new(0,.04f,-2.69f));
                 yield return AimControl(KestrelPlates.Washroom[0].position);
-                yield return Wait("guest can open the utility room",()=>game.Target?.StartsWith("Open utility room")==true);
-                yield return Tap(Key.E);
             }
-            yield return Wait("utility room open on both pilots",()=>game.joinery.WetAperture>.999f);
-            yield return Sync("wet-open");
+            var pad=IsHost?null:InputSystem.AddDevice<Gamepad>();
+            foreach(bool controller in new[]{false,true})
+            foreach(bool hold in new[]{false,true})
+            {
+                string step=(controller?"pad":"keys")+(hold?"-hold":"-tap");
+                if(!IsHost)
+                {
+                    yield return Wait("guest can open the utility room "+step,()=>game.DoorChoices &&
+                        game.Target?.Contains("Open utility room")==true);
+                    yield return OpenUtility(controller?pad:null,hold);
+                }
+                yield return Wait("utility room open on both pilots "+step,()=>game.joinery.WetAperture>.999f);
+                yield return Sync("wet-open-"+step);
+                if(!IsHost)
+                {
+                    yield return Wait("guest can shut the utility room",()=>game.Target?.Contains("Close utility room")==true);
+                    yield return Tap(Key.E);
+                }
+                yield return Wait("utility room sealed "+step,()=>game.joinery.WetAperture==0);
+                yield return Sync("wet-shut-"+step);
+            }
             if(!IsHost)
             {
-                yield return Wait("guest can shut the utility room",()=>game.Target?.StartsWith("Close utility room")==true);
-                yield return Tap(Key.E);
+                InputSystem.RemoveDevice(pad);
+                Place(aisle);
             }
-            yield return Wait("utility room sealed for the stern check",()=>game.joinery.WetAperture==0);
-            if(!IsHost) Place(aisle);
             yield return Sync("wet-closed");
+        }
+
+        IEnumerator OpenUtility(Gamepad pad,bool hold)
+        {
+            void Use(bool pressed,bool up)
+            {
+                if(pad!=null)
+                {
+                    var state=new GamepadState { rightStick=up?Vector2.up:Vector2.zero };
+                    InputSystem.QueueStateEvent(pad,pressed?state.WithButton(GamepadButton.West):state);
+                    InputSystem.Update();
+                }
+                else if(up && pressed) KeyState(Key.E,Key.UpArrow);
+                else if(up) KeyState(Key.UpArrow);
+                else if(pressed) KeyState(Key.E);
+                else KeyState();
+            }
+            Use(true,false);
+            yield return null;
+            if(hold)
+            {
+                yield return Wait("utility room wheel opens",()=>game.Hands.ActionWheel);
+                Use(true,true);
+                yield return null;
+            }
+            // Keep pointing at Open through the release of Use.
+            Use(false,hold);
+            yield return null;
+            if(hold) { Use(false,false); yield return null; }
         }
 
         IEnumerator Stern()

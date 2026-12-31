@@ -89,6 +89,7 @@ namespace Heliopause
         static LookViews()
         {
             if(string.IsNullOrEmpty(Folder)) return;
+            if(Only=="suit-gauge") Environment.SetEnvironmentVariable("HELIOPAUSE_SHIP","Dray");
             IslandStream.PreviewBeach=Only switch { "shore-sand"=>1, "shore-wrack"=>2, "shore-cove"=>3, _=>0 };
             // Batch mode has no save folder. Pass this run's profile as
             // HELIOPAUSE_SAVE_ROOT to continue the quest in the next run.

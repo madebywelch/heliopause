@@ -34,125 +34,152 @@ namespace Heliopause
                 }
             }
 
-            internal void Publish(Transform parent,string label,int queue)
+            internal Mesh Build(string label)
             {
-                var go=new GameObject(label);
-                go.transform.SetParent(parent,false);
                 var mesh=new Mesh { name=label };
                 mesh.SetVertices(points);
                 mesh.SetUVs(0,data);
                 mesh.SetTriangles(faces,0);
+                Debug.Log($"LOOK freshwater {label} {points.Count} vertices {faces.Count/3} triangles");
+                return mesh;
+            }
+
+            internal void Publish(Transform parent,string label,int queue)
+            {
+                var go=new GameObject(label);
+                go.transform.SetParent(parent,false);
+                var mesh=Build(label);
                 mesh.bounds=new Bounds(mesh.bounds.center,mesh.bounds.size+Vector3.one*9);
                 go.AddComponent<MeshFilter>().sharedMesh=mesh;
                 var mat=new Material(AssetDatabase.LoadAssetAtPath<Shader>("Assets/Heliopause/Editor/Freshwater.shader"));
                 mat.renderQueue=queue;
-                mat.SetFloat("_Write",queue<3000?1:0);
                 go.AddComponent<MeshRenderer>().sharedMaterial=mat;
-                if(queue<3000) go.AddComponent<MeshCollider>().sharedMesh=mesh;
-                Debug.Log($"LOOK freshwater {label} {points.Count} vertices {faces.Count/3} triangles");
             }
         }
 
-        static void Reach(Transform root)
+        static void Reach(Transform root,Unity.Mathematics.double3 origin,int seed,
+            CragShapes shapes,Material basalt)
         {
+            var bank=new GameObject("Sill").transform;
+            bank.SetParent(root,false);
             var rock=new ReachMesh();
             var water=new ReachMesh();
             var fall=new ReachMesh();
             var spray=new ReachMesh();
-            var rng=new System.Random(731);
+            var rng=new System.Random(seed);
             float Unit()=>(float)rng.NextDouble();
 
             // Extend the stream over the first terrain triangle. The fractured
             // face retreats behind this edge, leaving the jet clear as it falls.
             float Lip(float x)=>Freshwater.Lip(x);
             const float halfSpill=2.5f;
-            rock.Grid(48,1,(u,v)=>{
-                float x=10*u-5;
-                return (new Vector3(x,6.46f,Lerp(Lip(x),.5f,v)),new Vector4(2,1,0,0));
-            });
-            rock.Grid(48,16,(u,v)=>{
-                float x=10*u-5;
-                float y=Lerp(-2,6.46f,v);
-                float z=Lip(x)-3.3f*(1-v)+.18f*Sin(5*x+2*v)*(1-v);
-                return (new Vector3(x,y,z),new Vector4(2,1,0,0));
+            // Roll the submerged edge under the crest. Behind the broken
+            // pillars the intact sill spans the gaps all the way to the bed.
+            rock.Grid(160,48,(u,v)=>{
+                float x=24*u-12;
+                float bankRise=SmoothStep(0,1,(Abs(x)-2.15f)/1.1f);
+                float cap=6.46f+.09f*Sin(3*x)+.04f*Cos(7*x)+bankRise*(1.2f+.26f*Sin(2*x));
+                float rim=Lip(x)+.24f*Sin(2.8f*x);
+                float d=2*v-1;
+                float drop=Max(0,-d), run=Max(0,d);
+                float y=cap-9*drop*drop-1.6f*run*run;
+                float z=rim-2.8f*drop+5*run;
+                return (new Vector3(x,y,z),Vector4.zero);
             });
 
-            // Broad fracture planes with short bevels above and below.
-            void Block(float x,float y,float z,float w,float h,float r,float throat=0)
+            // Use the same metre-scale triplanar stone and worn edges as CragField.
+            var style=new MaterialPropertyBlock();
+            void Stone(Mesh mesh,Vector3 at,Quaternion turn,Vector3 scale,int form,float foot,float wet)
             {
-                float phase=Unit()*6;
-                float lean=(Unit()-.5f)*.35f;
-                rock.Grid(10,5,(u,v)=>{
-                    float a=u*2*PI+phase;
-                    float radius=(v==0 || v==1 ? 0 : v<.3f || v>.7f ? .84f : 1)
-                        *(.94f+.13f*Sin(3*a+phase)+.075f*Cos(5*a+v));
-                    float dx=Cos(a)*radius,dz=Sin(a)*radius;
-                    float px=x+w*(dx+lean*(v-.5f));
-                    if(throat>0) px=Sign(x)*Max(Abs(px),throat+.12f*dz);
-                    float top=v==0 ? 0 : v==1 ? 1 : Lerp(.055f,.945f,(v-.2f)/.6f);
-                    var p=new Vector3(px,y+h*(top-.5f+.08f*dx+.035f*dz),z+r*dz);
-                    float wet=Clamp01(.47f+Freshwater.Level(p.z)-p.y);
-                    if(z<1) wet=Max(wet,Clamp01(1.7f-Abs(p.x)*.21f));
-                    return (p,new Vector4(2,wet,0,0));
-                });
+                var go=new GameObject(mesh.name);
+                go.transform.SetParent(bank,false);
+                go.transform.SetLocalPositionAndRotation(at,turn);
+                go.transform.localScale=scale;
+                go.AddComponent<MeshFilter>().sharedMesh=mesh;
+                go.AddComponent<MeshCollider>().sharedMesh=mesh;
+                var draw=go.AddComponent<MeshRenderer>();
+                draw.sharedMaterial=basalt;
+                style.SetVector("_CragLook",new Vector4(1,Unit(),wet,form));
+                style.SetVector("_CragFoot",new Vector4(0,0,(float)origin.y+foot,scale.x));
+                draw.SetPropertyBlock(style);
+            }
+            var shelf=rock.Build("Wet ledge");
+            shelf.RecalculateNormals();
+            var colors=new Color32[shelf.vertexCount];
+            Array.Fill(colors,new Color32(195,32,0,255));
+            shelf.colors32=colors;
+            Stone(shelf,Vector3.zero,Quaternion.identity,Vector3.one,CragShapes.FirstBoulder,6.7f,1);
+
+            // Fit a whole jointed outcrop on each bank. Smaller fallen blocks
+            // close the gap under the lip without cutting a plane into the stone.
+            void Shoulder(int side,int form,float inner,float z,float bottom,float top,float width)
+            {
+                var mesh=shapes[form,0];
+                var turn=Quaternion.Euler(0,Unit()*360,0);
+                var bounds=new Bounds(Vector3.zero,Vector3.zero);
+                foreach(var p in mesh.vertices) bounds.Encapsulate(turn*p);
+                float horizontal=width/bounds.size.x;
+                float vertical=(top-bottom)/bounds.size.y;
+                var at=new Vector3(side*(inner+width*.5f)-bounds.center.x*horizontal,
+                    bottom-bounds.min.y*vertical,z-bounds.center.z*horizontal);
+                Stone(mesh,at,turn,new Vector3(horizontal,vertical,horizontal),form,Max(0,bottom),.85f);
+            }
+            void Boulder(float x,float z,float w,float lift)
+            {
+                int form=CragShapes.FirstBoulder+rng.Next(CragShapes.Boulders);
+                var o=origin;
+                float bed=OceanWorld.TryFloor(o.x+x,o.z+z,out float floor)
+                    ? floor-(float)o.y : Freshwater.Bed(x,z);
+                var turn=Quaternion.Euler(Unit()*25,Unit()*360,Unit()*25);
+                Stone(shapes[form,0],new Vector3(x,bed+lift,z),turn,Vector3.one*w,form,
+                    Max(bed,Freshwater.Level(z)),.95f);
             }
             for(int side=-1;side<=1;side+=2)
             {
-                for(int i=0;i<6;i++)
-                {
-                    float x=side*(4.35f+i*2.55f);
-                    float baseY=-2.4f;
-                    for(int layer=0;layer<4;layer++)
-                    {
-                        float h=2.25f+1.65f*Unit();
-                        if(layer==3) h=Max(h,7.6f-baseY);
-                        float z=-3.6f+layer*.94f-Unit();
-                        Block(x+side*Unit(),baseY+h*.5f,z,2.6f+Unit(),h,1.85f+Unit(),
-                            halfSpill+.38f*(3-layer)-.22f);
-                        baseY+=h-.47f;
-                    }
-                }
+                Shoulder(side,side<0?0:1,2.75f,-1,-3,side<0?10.6f:9.5f,11);
+                Shoulder(side,side<0?3:4,8,-2,-3,8.6f,10);
+                Shoulder(side,CragShapes.FirstBlock+rng.Next(CragShapes.Blocks),2.78f,-3,-2,4.9f,5);
+                Shoulder(side,CragShapes.FirstBlock+rng.Next(CragShapes.Blocks),2.19f,-.8f,3.5f,8.3f,4.7f);
+                Boulder(side*3.55f,2,1.65f,.3f);
                 for(int i=0;i<38;i++)
                 {
                     float z=-4-Unit()*20;
-                    float x=side*(4+Unit()*10);
-                    float w=.26f+1.9f*Unit();
-                    Block(x,Freshwater.Bed(x,z),z,w,w*1.9f,w*.81f);
+                    Boulder(side*(4+Unit()*10),z,.26f+1.9f*Unit(),0);
                 }
                 for(int i=0;i<26;i++)
                 {
-                    float z=2+Unit()*26,x=Freshwater.Centre(z)+side*(1.25f+Unit()*3);
-                    float w=.25f+Unit()*.83f;
-                    Block(x,Freshwater.Bed(x,z)+.16f,z,w,w*2.1f,w*.84f);
+                    float z=2+Unit()*26;
+                    Boulder(Freshwater.Centre(z)+side*(1.25f+Unit()*3),z,.25f+Unit()*.83f,.16f);
                 }
             }
-            rock.Publish(root,"Sill",2999);
 
             // The floor uses four-metre triangles. Read that same surface for
             // extinction, so a shallow bank shows through right to the shore.
             void Sheet(bool upper)
             {
-                water.Grid(upper?128:100,upper?54:108,(u,v)=>{
-                    float z=upper?34*v:34*(v-1);
-                    float x=upper?Freshwater.Centre(z)+(u-.5f)*10:(u-.5f)*34;
-                    if(upper) z+=Lip(x)*Clamp01(1-z/4);
+                water.Grid(upper?96:100,upper?120:108,(u,v)=>{
+                    float run=upper?34*v:34*(v-1);
+                    float across=2*u-1;
+                    float spread=SmoothStep(0,1,run/5);
+                    float x=upper?Freshwater.Centre(Max(0,run-1.45f*(1-spread)))*spread+across*Lerp(halfSpill,5,spread):across*17;
+                    float z=upper?run+Lip(x)*(1-spread):run;
                     float y=upper ? Freshwater.Level(Max(0,z)) : Freshwater.Level(Min(-.001f,z));
-                    var o=Freshwater.Origin;
+                    var o=origin;
                     if(!OceanWorld.TryFloor(o.x+x,o.z+z,out float ground))
                         ground=(float)o.y+Freshwater.Bed(x,z);
-                    if(upper && z<0) ground=Max(ground,(float)o.y+6.46f);
-                    return (new Vector3(x,y,z),new Vector4(0,(float)o.y+y-ground,0,0));
+                    if(upper) ground=Lerp((float)o.y+6.46f,ground,SmoothStep(0,1,run/3));
+                    return (new Vector3(x,y,z),new Vector4(upper?1:0,(float)o.y+y-ground,across,upper?-run/Freshwater.ThrowDistance:0));
                 });
             }
             Sheet(false);
             Sheet(true);
             water.Publish(root,"Stream and pool",3000);
-            fall.Grid(64,32,(u,v)=>{
+            fall.Grid(96,64,(u,v)=>{
                 float across=2*u-1;
                 float start=across*halfSpill;
                 float x=start+v*(.48f*across+.035f*Sin(53*u));
                 float z=Lip(start)-Freshwater.ThrowDistance*v+v*.10f*Sin(33*u);
-                return (new Vector3(x,7-7.4f*v*v,z),new Vector4(1,0,across,v));
+                return (new Vector3(x,7-7.4f*v*v,z),new Vector4(1,.54f,across,v));
             });
             fall.Publish(root,"Free jet",3001);
             for(int i=0;i<640;i++)
@@ -170,11 +197,12 @@ namespace Heliopause
         [LookView("freshwater-cost")]
         static IEnumerator FreshwaterCost(Vector3 spot,Vector3 light) => FreshwaterSquare(true);
 
-        // Add the four draws in order, then reverse the order of the trials.
+        // Add the four groups in order, then reverse the order of the trials.
         // This holds the land, lighting and camera still through each comparison.
         static IEnumerator ReachCost(Transform root)
         {
-            var draws=root.GetComponentsInChildren<MeshRenderer>();
+            var draws=new GameObject[root.childCount];
+            for(int k=0;k<draws.Length;k++) draws[k]=root.GetChild(k).gameObject;
             var timing=new FrameTiming[1];
             var times=new List<double>[draws.Length+1];
             for(int i=0;i<times.Length;i++) times[i]=new List<double>();
@@ -184,7 +212,7 @@ namespace Heliopause
             for(int i=0;i<times.Length;i++)
             {
                 int count=round%2==0?i:draws.Length-i;
-                for(int k=0;k<draws.Length;k++) draws[k].enabled=k<count;
+                for(int k=0;k<draws.Length;k++) draws[k].SetActive(k<count);
                 for(int frame=0;frame<32;frame++)
                 {
                     FrameTimingManager.CaptureFrameTimings();
@@ -271,6 +299,11 @@ namespace Heliopause
 
         static IEnumerator FreshwaterSquare(bool timing,bool soundOnly=false,bool fallAir=false)
         {
+            if(ReliefMap.Revision!=3) throw new InvalidOperationException("Freshwater preview requires land 3");
+            using var shapes=new CragShapes();
+            var basalt=new Material(Resources.Load<Shader>("Crag"));
+            basalt.CopyMatchingPropertiesFromMaterial(game.weather.Rock);
+            basalt.enableInstancing=true;
             var low=FlightSettings.Parse(game.Settings.Write());
             low.Choose("Low");
             low.Revision++;
@@ -305,7 +338,8 @@ namespace Heliopause
                 root.transform.SetPositionAndRotation(Place(east,north,level),Quaternion.Inverse(game.Rotation));
                 if(OceanWorld.TryFloor(east,north-12,out float floor))
                     Debug.Log($"LOOK freshwater published pool bed {floor-level:F2}");
-                Reach(root.transform);
+                shapes.Ready(true);
+                Reach(root.transform,Freshwater.Origin,731,shapes,basalt);
                 Vector3 P(float x,float y,float z)=>root.transform.TransformPoint(x,y,z);
                 var up=root.transform.up;
                 Debug.Log($"LOOK freshwater Low {east},{level},{north} pool bed {OceanWorld.Height(east,north-12)-level:F2}");
@@ -326,7 +360,7 @@ namespace Heliopause
                     game.eyes.transform.SetPositionAndRotation(from,Quaternion.LookRotation(aim-from,up));
                     game.eyes.fieldOfView=51;
                     yield return ReachCost(root.transform);
-                    foreach(var draw in root.GetComponentsInChildren<MeshRenderer>()) draw.enabled=true;
+                    foreach(Transform group in root.transform) group.gameObject.SetActive(true);
                 }
                 else if(!soundOnly)
                 {
@@ -389,6 +423,7 @@ namespace Heliopause
                 game.weather.RebuildTerrain(ReliefMap.Revision);
                 Time.captureFramerate=capture;
                 UnityEngine.Object.Destroy(root);
+                UnityEngine.Object.Destroy(basalt);
                 game.enabled=true;
             }
         }

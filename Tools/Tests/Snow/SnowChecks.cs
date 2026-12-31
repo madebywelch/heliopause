@@ -39,6 +39,7 @@ namespace Heliopause
             (game,only,frames,save)=(owner,views,wait,keep);
             game.GetComponent<CharacterController>().enabled=false;
             game.enabled=false;
+            if(only=="snow-visor-gauge") { yield return Gauge(); yield break; }
             if(only=="snow-bank") { yield return Bank(); yield break; }
             if(only=="snow-race") { yield return FrontChange(); yield break; }
             if(Wanted("snow-checks")) yield return Checks();

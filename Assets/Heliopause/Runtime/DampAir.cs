@@ -94,7 +94,7 @@ namespace Heliopause
             float height=deck+LandingGear.Feet[0].y;
             var h=Habitat.Sample(east,north,height,up);
             site.Floor=Mathf.Max(level,height);
-            site.Wood=h.Canopy*Mathf.InverseLerp(.35f,.6f,h.Moisture);
+            site.Wood=h.StandingCanopy*Mathf.InverseLerp(.35f,.6f,h.Moisture);
             site.Still=Mathf.SmoothStep(0,1,Mathf.InverseLerp(.3f,.8f,h.Wetland));
             return site;
         }

@@ -36,7 +36,8 @@ namespace Heliopause
         Quest preview;
         bool questAction;
         int firstStep,lastStep;
-        internal bool CanOpenQuests => !Capturing && !confirmQuit && !confirmReset && before==null && !shots.Framing && !PictureOptions.Racing;
+        bool ShowQuestsButton => !Capturing && !confirmQuit && !confirmReset && before==null && !shots.Framing;
+        internal bool CanOpenQuests => ShowQuestsButton && !PictureOptions.Racing;
         static string QuestShortcut => KeyMap.Cap(KeyMap.Place.Everywhere,"F5");
 
         HomeSite questSite;
@@ -198,12 +199,12 @@ namespace Heliopause
         {
             face??=new GUIStyle(GUI.skin.label);
             presence=1;
-            float scale=Mathf.Min(Screen.width/1280f,Screen.height/800f);
+            float scale=WindowScale;
             if(scale<=0) return;
             GUI.matrix=Matrix4x4.Scale(new Vector3(scale,scale,1));
             float w=Screen.width/scale,h=Screen.height/scale;
             Fill(0,0,w,h,CabinLight.Alpha(Inset,.58f));
-            GUI.BeginGroup(new Rect((w-1256)/2,(h-732)/2,1256,732));
+            GUI.BeginGroup(new Rect((w-1256)/2,(WindowHeight/scale-732)/2,1256,732));
             KitFrame(new Rect(0,0,618,732));
             KitFrame(new Rect(638,0,618,732));
             if(attributesOpen)

@@ -10,7 +10,7 @@ namespace Heliopause
         internal static readonly Color frost = CabinLight.Porcelain, amber = CabinLight.Cabin;
         readonly Color panel = CabinLight.Overlay;
 
-        public const string BuildNumber="0466";
+        public const string BuildNumber="0467";
         const string BuildLabel="Build "+BuildNumber;
         public bool ShowFps { get; private set; } = true;
         WhatsNew news; // Covers the same corner as the list of sounds
@@ -139,8 +139,7 @@ namespace Heliopause
             if(game.Walk?.Left==true) return "The ship has gone on without you. Hold E and she comes back to pick you up.";
             if(game.Fall?.Active==true) return "You have left the ship and she waits for you. Hold E to be picked up, or press E at the steps or the ramp to climb aboard.";
             if(game.Walk?.Floating==true) return "Hold F to haul yourself back to the doorway. The reel brings you in when the air runs low. In fast air the line can break at 22 kN.";
-            if(game.Outside) return game.OnSuit && game.Air<25 ? "Suit oxygen is low. Return to the side door now." :
-                "Aim at the side door and press E to board. Hold Shift to run or Ctrl to crouch.";
+            if(game.Outside) return "Aim at the side door and press E to board. Hold Shift to run or Ctrl to crouch.";
             if(game.Exterior) return "Move the mouse to orbit the ship. Press V to return to first person.";
             if(game.Seat is Expedition.Station.Window or Expedition.Station.Berth)
                 return "Move the mouse to look around. Hold right click to zoom. Press E or F to stand.";
@@ -251,7 +250,7 @@ namespace Heliopause
             bool creative=game.weather.DebugPanel.Open;
             if (!creative && Event.current.type!=EventType.Repaint && (!game.Paused || shots.Framing) && !crew) return;
             face ??= new GUIStyle(GUI.skin.label);
-            float scale=game.Pack.Open && !crew?game.Pack.PageScale:Mathf.Min(Screen.width/1280f,Screen.height/800f);
+            float scale=(game.Pack.Open || creative) && !crew?WindowScale:Mathf.Min(Screen.width/1280f,Screen.height/800f);
             // The title and the crew menu need the whole height.
             if(!creative && !crew && !game.Pack.Open && (!game.AtTitle || game.TitleSettings)) scale*=game.Settings.Text;
             if(scale<=0) return;
@@ -396,7 +395,7 @@ namespace Heliopause
             if(game.Pack.Scoped && !game.Exterior) DrawMonocular(w,h);
             // Somebody drifting outside always sees the line and the air that is left.
             bool bare=!chosen.hud && !game.Walk.Floating;
-            if(!bare || (game.OnSuit?game.Air:game.CabinOxygen)<25) LifeDisplay(w,h);
+            if(!bare || game.AirWarning || game.OnSuit && game.Air<25) LifeDisplay(w,h);
             if(bare || game.ReadingPanel) return;
             if(game.CraneSeen)
             {
@@ -467,6 +466,7 @@ namespace Heliopause
             face??=new GUIStyle(GUI.skin.label);
             presence=1;
             GUI.matrix=Matrix4x4.Scale(new Vector3(scale,scale,1));
+            LifeDisplay(Screen.width/scale,Screen.height/scale);
             Present(Screen.width/scale,Screen.height/scale,true);
         }
 

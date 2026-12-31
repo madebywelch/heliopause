@@ -50,12 +50,12 @@ namespace Heliopause
         public int SelectedWorld { get; private set; }
         public float Zoom => plot.Zoom;
         public int FocusedWorld => plot.FocusedWorld;
-        static float Scale => Mathf.Min(Screen.width/1280f,Screen.height/800f);
+        static float Scale => Mathf.Min(Screen.width/1280f,Instruments.WindowHeight/800f);
         internal static float ExtraWidth => Scale>0?Mathf.Max(0,Screen.width/Scale-1280):0;
         // Extend the chart and both bars to the left on wider displays.
         // Ship services retain their centred columns.
         float Left=>FreightOpen?28:28-ExtraWidth;
-        Vector2 Origin => new((Screen.width-1280*Scale)*(FreightOpen?.5f:1),(Screen.height-800*Scale)*.5f);
+        Vector2 Origin => new((Screen.width-1280*Scale)*(FreightOpen?.5f:1),(Instruments.WindowHeight-800*Scale)*.5f);
         Vector2 Pixel(Vector2 point)
         {
             var p=Origin+point*Scale;
@@ -800,9 +800,7 @@ namespace Heliopause
                 OceanWorld.Name(OceanWorld.World)+(game.InOrbit?" orbit":"");
             var location=new Rect(682,14,290,28);
             Text(location,mode+"   /   "+where,16,aqua,TextAnchor.MiddleRight,true);
-            bool lowAir=suit && game.OnSuit && game.Air<25;
-            Text(new Rect(682,40,290,22),lowAir?$"Suit air low   {game.Air:0}%":suit && game.OnSuit?
-                $"Suit air {game.Air:0}%    {Avionics.TimeLeft(game.Walk.AirLeft)}":"The world goes on",14,lowAir?warning:muted,TextAnchor.MiddleRight);
+            Text(new Rect(682,40,290,22),"The world goes on",14,muted,TextAnchor.MiddleRight);
         }
 
         void SatelliteMark(Vector2 p,Color ink)

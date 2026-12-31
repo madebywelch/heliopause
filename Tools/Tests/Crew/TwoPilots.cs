@@ -624,7 +624,11 @@ namespace Heliopause
             if(Part=="wells") { yield return SharedPump(); yield break; }
             pairChecks=PairChecks();
             if(Part is "" or "homes") PacketChecks();
+            // run.py launches the guest only after the host announces its listener.
+            // Keep guest startup and packet checks outside the host's roster timeout.
+            if(pairChecks!=null && !IsHost) yield return Sync("ready-to-join");
             yield return Connect();
+            if(pairChecks!=null && IsHost) yield return Sync("ready-to-join");
             if(ServerRun || Part=="server2")
             {
                 yield return ServerGuest();

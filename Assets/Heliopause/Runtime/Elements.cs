@@ -38,9 +38,11 @@ namespace Heliopause
         internal float Vigour => Mathf.Lerp(1,.45f,Mathf.InverseLerp(PilotEffects.SlowAt(Fortitude),1,Body));
         internal float Haze => Mathf.InverseLerp(.3f,1,Body);
 
-        float next, hush;
-        bool yard;
-        internal string Warning { get; private set; }
+        float next;
+
+        // The suit has no separate air simulation. Indicate body heat relative
+        // to a comfortable cabin, with one heater range either way at fainting.
+        internal float SuitCelsius => ShipAir.Comfort+Warmth*Heater;
 
         internal static float Work(Outfit worn,float celsius) => Mathf.Min(3,Mathf.Abs(Outfits.Beyond(worn,celsius))/Heater);
         // The suit cannot go on like this.
@@ -51,16 +53,7 @@ namespace Heliopause
             if(!(dt>0) || game.AtTitle || game.Lost) return;
             Fortitude=game.PilotRanks().fortitude;
             if((next-=dt)<=0) { next=.5f; Look(game); }
-            float push=Step(game.Outfit,Felt,dt);
-            hush-=dt;
-            bool bare=game.Outfit==Outfit.None;
-            if(push<=0) Warning=null;
-            else if(hush<=0 && Warning==null && (!bare || Body>.1f))
-            {
-                bool hot=Felt>Outfits.Of(game.Outfit).High;
-                if(!game.Forewarned) Warning=bare ? hot?"You are getting too hot without a suit":"You are getting cold without a suit" :
-                    (hot?"The heat":"The cold")+" is more than the suit can take. "+(!game.Outside && !yard ? "Shut the ship" : hot?"Find shade or go inside":"Find shelter or go inside");
-            }
+            Step(game.Outfit,Felt,dt);
             if(Body>=1) game.Faint(Hot?"The heat was too much.":"The cold was too much.");
         }
 
@@ -80,9 +73,6 @@ namespace Heliopause
         {
             Warmth=Mathf.Clamp(Warmth,-.5f,.5f);
             next=0;
-            // First he reads what happened.
-            hush=6;
-            Warning=null;
         }
 
         void Look(Expedition game)
@@ -104,7 +94,7 @@ namespace Heliopause
                 HullOutside=airy ? air : 12+(air-12)*Thin;
             }
             // The drill room of the Turnstone has a roof and no floor. It is as hot as the shade.
-            yard=!game.Outside && game.ObservedHull.Air.Airy && game.AirRoom==ShipAir.Room.Cargo;
+            bool yard=!game.Outside && game.ObservedHull.Air.Airy && game.AirRoom==ShipAir.Room.Cargo;
             float mean=airy ? WorldClimate.Zone(world,east/radius,north/radius,ground).Celsius : 0;
             if(yard) Felt=airy ? WorldClimate.Felt(Open,mean,1,0) : Outdoors;
             else if(!game.Outside) Felt=game.Atmosphere.Pressure(game.AirRoom)<2 ? Space : game.Atmosphere.Celsius(game.AirRoom);

@@ -41,6 +41,7 @@ namespace Heliopause
         int fit;
         float nextBeat, nextCatch=3, nextSwallow=7;
         float nextShiver, nextCough, bareGain;
+        bool thermalAlert, airAlert;
 
         internal float Breath => Mathf.Max(Level(0),Level(1));
         internal float Regulator => valve.isPlaying ? valve.volume : 0;
@@ -294,11 +295,16 @@ namespace Heliopause
             bool worn=!bare && present && Time.frameCount-frame<=1;
             if(bare) volume=-1;
             Exposure(bare && present,dt);
+            bool exposure=!bare && Elements.Loses(game.Outfit,game.Elements.Felt);
+            bool low=!bare && game.AirWarning;
+            if((exposure && !thermalAlert) || (low && !airAlert)) owner.ReserveWarning(false);
+            thermalAlert=exposure;
+            airAlert=low;
             var settings=game.Settings;
             // Four quiet breaths, each softer than the last. Space keeps half of them, and a
             // walk is no effort yet.
             bool adrift=game.InOrbit && game.Outside;
-            said=effort>.58f || Starved>0 || alarm>.2f ? 1 : Mathf.Max(adrift ? .5f : 0,Mathf.Clamp01((5-breaths)/4f));
+            said=exposure || effort>.58f || Starved>0 || alarm>.2f ? 1 : Mathf.Max(adrift ? .5f : 0,Mathf.Clamp01((5-breaths)/4f));
             told=Mathf.MoveTowards(told,said*Mathf.Lerp(owner.Others,1,Mathf.Max(Starved,Mathf.Max(fright,adrift ? 1 : 0))),dt/1.2f);
             float near=worn?Near*settings.breath*told:0;
             if(game.weather.StormSound is StormAudio storm)

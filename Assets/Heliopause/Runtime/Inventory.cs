@@ -76,7 +76,7 @@ namespace Heliopause
         Expedition.Station place;
         bool resting;
         float transferEnd;
-        int displayedSeconds=-1, counted=-1;
+        int counted=-1;
         string transferReceipt;
         public bool Open { get; private set; }
         public int Selected { get; private set; }
@@ -92,7 +92,6 @@ namespace Heliopause
         public bool ScannerEquipped => Function==Tool.Detector;
         public HandheldScanner Scanner { get; }=new();
         public bool Scoped { get; private set; }
-        internal string Supply { get; private set; }
         internal string Charge { get; private set; }
         internal string Delivery => transferReceipt!=null && Time.time<transferEnd?transferReceipt:null;
         internal bool Ready { get; private set; }
@@ -266,16 +265,12 @@ namespace Heliopause
             // In multiplayer a breath can make a top-up possible before
             // the rounded countdown changes.
             Ready=Reserve>0 && game.Air<100;
-            int seconds=Mathf.CeilToInt(game.Walk.AirLeft);
             int spare=Mathf.CeilToInt(game.AirTime(Reserve));
             if(displayedSpare!=spare)
             {
                 displayedSpare=spare;
                 Charge=spare>0?Avionics.TimeLeft(spare)+" remaining":"Empty. Refills with the suit";
             }
-            if(displayedSeconds==seconds) return;
-            displayedSeconds=seconds;
-            Supply=Avionics.TimeLeft(seconds);
         }
 
         void Inspect(Expedition game,double transferred)
@@ -535,7 +530,7 @@ namespace Heliopause
         internal const int Width=1160,Height=740;
         const int ContainerWidth=1222;
         internal int PageWidth => Beside==null?Width:ContainerWidth;
-        internal float PageScale => Mathf.Min(Screen.width/1280f,Screen.height/800f);
+        internal float PageScale => Instruments.WindowScale;
 
         public static Rect SlotRect(int slot,float w,float h) => SlotRect(slot,w,h,false,slot<SlotCount?Width:ContainerWidth);
         internal static Rect SlotRect(int slot,float w,float h,bool oven,int width)
@@ -555,7 +550,7 @@ namespace Heliopause
 
         internal Rect ScreenSlot(int slot) => ScreenSlot(slot,PageScale);
         Rect ScreenSlot(int slot,float scale) =>
-            SlotRect(slot,Screen.width/scale,Screen.height/scale,Oven!=null,PageWidth);
+            SlotRect(slot,Screen.width/scale,Instruments.WindowHeight/scale,Oven!=null,PageWidth);
 
         void ReadPointer(Expedition game,Hands k)
         {
@@ -1154,7 +1149,7 @@ namespace Heliopause
             const float width=374, inner=width-32, gap=10;
             var slot=card.slot;
             slot.position+=new Vector2(w-game.Pack.PageWidth,h-Inventory.Height)*.5f;
-            float pointerY=game.Hands.OnPad?slot.center.y:h-game.Hands.Point.y/GUI.matrix.m00;
+            float pointerY=game.Hands.OnPad?slot.center.y:(Screen.height-game.Hands.Point.y)/GUI.matrix.m00;
             // Keep the product and its costs visible when inspecting a recipe.
             float x=slot.xMax+gap;
             if(x+width>w-gap || game.Pack.Printer!=null && card.slot.x>=612) x=slot.xMin-gap-width;
@@ -1236,6 +1231,7 @@ namespace Heliopause
             card=default;
             game.Hands.Page(kit.Printer!=null?5:4);
             Fill(0,0,w,h,CabinLight.Alpha(Inset,.68f));
+            h=WindowHeight/kit.PageScale;
             GUI.BeginGroup(new Rect((w-kit.PageWidth)*.5f,(h-Inventory.Height)*.5f,kit.PageWidth,Inventory.Height));
             bool two=kit.Beside!=null;
             DrawPackPanel(kit);
@@ -1402,14 +1398,6 @@ namespace Heliopause
             if(game.Creative && kit.Printer==null && kit.Beside==null &&
                 KitButton(new Rect(210,12,154,42),kit.ChoosingItems?"Craft":"Creative items"))
                 kit.ToggleItems(game);
-            if(game.Outfit!=Outfit.None)
-            {
-                var air=game.Air<25?CabinLight.Flare:water;
-                Text(379,13,"Suit oxygen",15,SteelText,130);
-                Text(518,11,kit.Supply,17,air,70,true);
-                Fill(379,47,208,3,Lip);
-                Fill(379,47,2.08f*game.Air,3,air);
-            }
             Fill(24,68,563,1,Lip);
             Text(24,79,"Pack",19,Ivory,90);
             Text(92,82,kit.StoredCount,15,SteelText,100);

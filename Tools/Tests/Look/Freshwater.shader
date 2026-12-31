@@ -1,13 +1,12 @@
 Shader "Hidden/Heliopause/Freshwater"
 {
-    Properties { _Write ("Depth write", Float) = 0 }
     SubShader
     {
         Tags { "RenderPipeline"="UniversalPipeline" "Queue"="Transparent" }
         Pass
         {
             Cull Off
-            ZWrite [_Write]
+            ZWrite Off
             Blend SrcAlpha OneMinusSrcAlpha
             HLSLPROGRAM
             #pragma target 3.5
@@ -52,7 +51,7 @@ Shader "Hidden/Heliopause/Freshwater"
                 }
                 else
                 {
-                    if(data.x<.5)
+                    if(data.x<1.5)
                         p.y+=.018*sin(6*p.z+7*t+sin(p.x*4))*saturate(p.z);
                     o.clip=TransformObjectToHClip(p);
                 }
@@ -72,38 +71,14 @@ Shader "Hidden/Heliopause/Freshwater"
                     float r=saturate(1-dot(i.data.zw,i.data.zw));
                     return half4(white,r*r*i.data.y*(kind>3.5?.095:.95));
                 }
-                if(kind>1.5) // Fractured sill and the blocks broken from it.
-                {
-                    float3 n=normalize(cross(ddy(p),ddx(p)));
-                    if(dot(n,v)<0) n=-n;
-                    float2 q=p.xz+p.y*float2(.39,1.37);
-                    float grit=.48*Grain(q*3)+.32*Grain(q*17)+.2*Grain(q*93);
-                    float seam=Grain(float2(q.x,p.y*9+grit));
-                    float wet=saturate(i.data.y+grit*.4);
-                    float3 rock=lerp(float3(.18,.141,.11),float3(.036,.044,.047),wet);
-                    rock*=.22+grit*(.83+seam);
-                    float moss=smoothstep(.43,.72,grit)*saturate(n.y*2-.45)*(1-wet);
-                    rock=lerp(rock,float3(.14,.19,.049),moss);
-                    float shine=pow(saturate(dot(reflect(-v,n),sun)),38)*wet*grit;
-                    return half4(rock*(.32+saturate(dot(sun,n))*_MainLightColor.rgb)+shine*.5,1);
-                }
-                if(kind>.5)
-                {
-                    // Distance along the free jet grows quadratically in flight time.
-                    float flight=i.data.w;
-                    float2 q=float2(p.x*4,flight*7-t*6);
-                    float strands=Grain(q+float2(.55*Grain(q*.48),0));
-                    float veil=.54*strands+.31*Grain(q*3)+.15*Grain(q*8);
-                    float bubbles=smoothstep(.24,.86,veil+.21*flight);
-                    float edge=smoothstep(.84,1,abs(i.data.z));
-                    float3 clear=float3(.075,.19,.21);
-                    float3 sheet=lerp(clear,white*.62,.15+.81*bubbles);
-                    return half4(sheet,(.76+.22*bubbles)*(1-edge));
-                }
-                float fast=saturate(p.z+1)+saturate(-23-p.z);
+                // Signed travel time crosses zero at the brink. Both meshes
+                // use the same ripples, slope and entrained air at that seam.
+                float flight=kind>.5 ? i.data.w : -10;
+                float fast=kind>.5 ? 1 : saturate(-23-p.z);
                 float2 q=p.xz+float2(0,t*lerp(.08,1.48,fast));
                 float a=Grain(q*4), b=Grain((q+float2(.32*t,0))*11);
-                float3 n=normalize(float3(a-.5,lerp(8,2.8,fast),b-.5));
+                float slope=2*7.4/5.2*max(0,flight);
+                float3 n=normalize(float3(a-.5,lerp(8,2.8,fast),b-.5)+float3(0,0,-2.8*slope));
                 float3 ray=reflect(-v,n);
                 float f=.04+.87*pow(1-saturate(dot(n,v)),4);
                 float3 sky=lerp(float3(.046,.09,.061),float3(.4,.64,.83),smoothstep(.13,.48,ray.y+.18*a));
@@ -114,7 +89,24 @@ Shader "Hidden/Heliopause/Freshwater"
                 float froth=1-smoothstep(1.2,3.8,impact);
                 froth+=fast*(.16+.54*smoothstep(6,10,p.z)*(1-smoothstep(12,17,p.z))+.38*(1-saturate(depth*2)));
                 float foam=smoothstep(.86,1.34,froth*.88+.53*a+.46*b);
-                return half4(lerp(c,white,foam),saturate(.09+depth*.25+f+foam));
+                c=lerp(c,white,foam);
+                float alpha=saturate(.09+depth*.25+f+foam);
+                if(flight>-.35)
+                {
+                    float2 flow=float2(p.x*4,flight*7-t*6);
+                    float strands=Grain(flow+float2(.55*Grain(flow*.48),0));
+                    float veil=.54*strands+.31*Grain(flow*3)+.15*Grain(flow*8);
+                    float bubbles=smoothstep(.24,.86,veil+.21*flight);
+                    float aeration=smoothstep(-.31,.23,flight+.32*(veil-.5)*smoothstep(-.35,-.12,flight));
+                    // The disturbed shallows scatter the view of the ledge
+                    // before the water separates into white strands.
+                    alpha=lerp(alpha,.76,smoothstep(-.35,0,flight));
+                    float3 sheet=lerp(float3(.075,.19,.21),white*.62,.15+.81*bubbles);
+                    c=lerp(c,sheet,aeration);
+                    alpha=lerp(alpha,.76+.22*bubbles,aeration);
+                    alpha*=1-smoothstep(.88,1,abs(i.data.z))*smoothstep(-.35,0,flight);
+                }
+                return half4(c,alpha);
             }
             ENDHLSL
         }

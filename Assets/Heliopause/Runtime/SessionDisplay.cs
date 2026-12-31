@@ -263,49 +263,71 @@ namespace Heliopause
             #endif
         }
 
-        // Distinguish the source of the next breath from the cabin fill level.
+        // Keep a clear strip under live windows for the visor, including its
+        // connection row. Pointer and drawing coordinates use the same space.
+        internal static float VisorScale => Mathf.Min(Screen.width/1280f,Screen.height/800f);
+        internal static float WindowHeight => Screen.height-122*VisorScale;
+        internal static float WindowScale => Mathf.Min(VisorScale,WindowHeight/760f);
+
         void LifeDisplay(float w,float h)
         {
-            // Good air outside needs no gauge. Say so once, when the visor has opened.
-            bool open=game.OpenAir;
-            // The gauge is part of the suit.
             if(game.Outfit==Outfit.None) return;
-            if(!game.OnSuit && !game.RefillingSuit && (open?Time.time>game.Visor.Opened+7:game.CabinOxygen>=85) || game.Walk.Floating && !game.Walk.Left) return;
-            if(game.AirLine is {ShowDisplay:true} hose) { TrikeAirDisplay(h,hose); return; }
-            bool suit=game.OnSuit;
-            bool outside=game.Outside;
-            if(!outside || suit && Inventory.OnFoot(game) && !game.Walk.Floating && game.SuitLoad<=.04f && !game.Home.Indoors)
+            var walk=game.Walk;
+            var climate=game.Elements;
+            var hose=game.AirLine;
+            bool lineOut=!walk.Left && (walk.Floating || walk.State==Spacewalk.Phase.Clipped);
+            bool linked=hose is {ShowDisplay:true};
+            bool extra=lineOut || linked || game.RefillingSuit;
+            float x=VisorInset(w), y=h-90;
+            Plate(new Rect(x,y-(extra?26:0),263,74+(extra?26:0)),Graphite);
+            bool low=game.AirWarning || game.Air<25 && game.OnSuit;
+            var air=low?CabinLight.Flare:water;
+            Text(x+12,y+1,"Oxygen",14,SteelText,84);
+            Text(x+12,y+22,Avionics.TimeLeft(walk.AirLeft),19,air,86);
+            Fill(x+14,y+58,76,4,Lip);
+            Fill(x+14,y+58,.76f*game.Air,4,air);
+
+            bool losing=Elements.Loses(game.Outfit,climate.Felt);
+            var danger=CabinLight.Flare;
+            string Heat(float c) => game.Settings.Heat(c*1.8f+32);
+            Text(x+98,y+1,"Outside",14,SteelText,80,true);
+            Text(x+98,y+24,Heat(climate.Felt),17,losing?danger:Ivory,80,true);
+            Text(x+180,y+1,"In suit",14,SteelText,74,true);
+            Text(x+180,y+24,Heat(climate.SuitCelsius),17,climate.Body>.02f?danger:Ivory,74,true);
+            // A moving marker shows both the direction and extent of exposure.
+            Fill(x+188,y+59,58,2,Lip);
+            float shift=27*climate.Warmth;
+            Fill(x+217+Mathf.Min(0,shift),y+58,Mathf.Abs(shift),4,danger);
+            Fill(x+215+shift,y+56,4,8,climate.Body>.02f?danger:SteelText);
+
+            if(!extra) return;
+            Fill(x+14,y,235,1,Lip);
+            void Row(string label,string value,Color tint)
             {
-                if(!suit && !game.RefillingSuit) return;
-                float left=Inventory.OnFoot(game)?VisorInset(w):31;
-                float top=game.Seat==Expedition.Station.Helm && !game.Exterior?51:h-100;
-                var tint=game.Air<25?CabinLight.Flare:water;
-                Plate(new Rect(left,top,250,64),Graphite);
-                Text(left+16,top+9,suit?"Suit oxygen":"Refilling suit",15,SteelText,126);
-                Text(left+144,top+8,Avionics.TimeLeft(game.Walk.AirLeft),17,tint,90,true);
-                Fill(left+16,top+44,218,4,Lip);
-                Fill(left+16,top+44,2.18f*game.Air,4,tint);
-                return;
+                Text(x+12,y-27,label,14,tint,143);
+                Plain(x+153,y-27,value,14,tint,98,TextAnchor.MiddleRight);
             }
-            string reason=open?game.RefillingSuit?"Refilling suit":"Breathable":game.Home.Indoors?(game.Home.Here?.Name is {Length:>0} home?home:"Inside"):game.InOrbit?"Outside":"Outside "+game.Settings.Heat((OceanWorld.HasAir(OceanWorld.World)?game.Elements.Felt:game.Elements.Open)*1.8f+32);
-            var color=suit?game.Air<25?CabinLight.Flare:amber:water;
-            float x=31,y=game.Seat==Expedition.Station.Helm && !game.Exterior?51:h-117;
-            if(Inventory.OnFoot(game) && !game.Walk.Floating)
+            if(lineOut)
             {
-                x=VisorInset(w);
-                y=h-123;
+                bool tied=walk.Line.On!=Lifeline.Rail.None;
+                float way=walk.Line.Way;
+                Row(tied?$"Line {way:0.0} / {Spacewalk.Reach:0} m":"No line",
+                    walk.Load>500?$"{walk.Load*.001f:0.0} / {Spacewalk.Strength*.001f:0} kN":$"{walk.Velocity.magnitude:0.0} m/s",
+                    !tied || way>Spacewalk.Reach-4 || walk.Load>.6f*Spacewalk.Strength?amber:water);
             }
-            Fill(x,y,263,87,panel);
-            Fill(x,y,3,87,color);
-            Text(x+16,y+5,suit?"SUIT OXYGEN":open?"OUTSIDE AIR":"LOCAL AIR",13,color,133);
-            Text(x+141,y+3,suit?Avionics.TimeLeft(game.Walk.AirLeft):open?$"{game.OpenOxygen:0.0} kPa O2":$"{game.CabinOxygen:0}%",17,frost,115,true);
-            Fill(x+16,y+37,229,3,line);
-            Fill(x+16,y+37,2.29f*(suit?game.Air:game.CabinOxygen),3,color);
-            Text(x+16,y+48,reason,14,frost,134);
-            if(suit && game.SuitLoad>.04f)
-                Text(x+143,y+48,$"O2 ×{game.SuitRate:0.0}",14,amber,108,true);
-            if(open && !(suit && game.SuitLoad>.04f))
-                Text(x+148,y+48,$"Suit {game.Air:0}%",14,muted,105,true);
+            else if(linked)
+            {
+                if(!hose.Connected)
+                    Text(x+12,y-27,hose.Seconds<=0?"R   Connect in sealed hold":
+                        hose.Distance<=TrikeTether.Couple?"Air line obstructed":$"Within {TrikeTether.Couple} m to reconnect",14,amber,239);
+                else
+                {
+                    float time=game.AirTime(hose.Seconds);
+                    Row($"{hose.Source}  {hose.Distance:0.0} / {TrikeTether.Reach} m",Avionics.TimeLeft(time),
+                        hose.Distance<TrikeTether.Reach-2 && time>60?water:amber);
+                }
+            }
+            else Row("Refilling suit",$"{game.Air:0}%",water);
         }
 
         void LaunchHint(float w,float h)

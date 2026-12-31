@@ -228,7 +228,8 @@ namespace Heliopause
         {
             if(!Choosing) return false;
             List();
-            if(PictureOptions.Racing) return step!=MenuStep.Back;
+            // Page navigation is safe while the graphics trial owns the settings.
+            if(PictureOptions.Racing && step==MenuStep.Use && foot<0) return true;
             if((confirmReset || confirmQuit) && step is MenuStep.Up or MenuStep.Down or MenuStep.NextPage or MenuStep.LastPage)
                 return true;
             switch(step)
@@ -314,6 +315,11 @@ namespace Heliopause
         {
             if(shots.Framing) return;
             if(shots.Reviewing) { DrawReview(w,h); return; }
+            if(!game.AtTitle)
+            {
+                LifeDisplay(w,h);
+                h-=122;
+            }
             game.Hands.Page(3);
             List();
             var e=Event.current;
@@ -328,7 +334,6 @@ namespace Heliopause
             Text(40,17,heading,25,game.AtTitle || stopped?Ivory:Brass,280);
             string status=game.Route.Active?"In warp":game.InOrbit?game.Path.OrbitSafe?"In orbit":"In space":
                 game.Afloat?"Afloat":game.Hovering?"In flight":"Landed";
-            if(!game.AtTitle && game.OnSuit && game.Walk!=null) status+="    Suit O2  "+Avionics.TimeLeft(game.Walk.AirLeft);
             Plain(324,23,game.AtTitle?BuildLabel:status,15,water,480,TextAnchor.MiddleRight);
             rowsTop=112;
             bool gone=game.Hands.Unplugged;
@@ -342,7 +347,7 @@ namespace Heliopause
                     float bookWidth=Mathf.Max(192,Mathf.Ceil(PadSigns.Measure(bookLabel,game.Hands.Sony,face))+24);
                     place.width-=bookWidth+8;
                     var book=new Rect(place.xMax+8,54,bookWidth,40);
-                    if(!game.Lost && CanOpenQuests)
+                    if(!game.Lost && ShowQuestsButton)
                     {
                         string key=game.Hands.OnPad?Hands.Sign(game.Settings.Physical(Ctx.Menu,Btn.Triangle)).ToString():QuestShortcut;
                         string questLabel=key+"   Quests";
@@ -350,7 +355,10 @@ namespace Heliopause
                         float questWidth=Mathf.Max(340-bookWidth,Mathf.Ceil(PadSigns.Measure(questLabel,game.Hands.Sony,face))+24);
                         place.width-=questWidth+8;
                         var quests=new Rect(place.xMax+8,54,questWidth,40);
-                        if(KitButton(quests,questLabel,focus:game.Hands.On(quests))) game.OpenQuests();
+                        bool active=GUI.enabled;
+                        GUI.enabled=active && CanOpenQuests;
+                        if(KitButton(quests,questLabel,focus:GUI.enabled && game.Hands.On(quests))) game.OpenQuests();
+                        GUI.enabled=active;
                     }
                     if(KitButton(book,bookLabel,focus:game.Hands.On(book))) game.OpenBook();
                 }
@@ -365,8 +373,8 @@ namespace Heliopause
             Fill(40,rowsTop-12,RowsLeft+RowsWidth-40,1,rail);
 
             bool enabled=GUI.enabled;
-            GUI.enabled=enabled && !PictureOptions.Racing && !confirmReset && !confirmQuit;
-            rowsBottom=h-(PictureOptions.Racing?146:94);
+            GUI.enabled=enabled && !confirmReset && !confirmQuit;
+            rowsBottom=h-94;
             // Large words leave less height. The names move closer together.
             float gap=Mathf.Min(52,(rowsBottom-rowsTop)/SettingsTable.Pages.Length);
             for(int i=0;i<SettingsTable.Pages.Length;i++) PageItem(SettingsTable.Pages[i],rowsTop+i*gap,gap-5);
@@ -376,11 +384,7 @@ namespace Heliopause
 
             Fill(40,h-86,RowsLeft+RowsWidth-40,1,rail);
             if(before!=null) KeepBar(h-76);
-            else
-            {
-                if(PictureOptions.Racing) MeasureBar(h-138);
-                Foot(h-76);
-            }
+            else Foot(h-76);
             GUI.EndGroup();
         }
 
@@ -419,6 +423,8 @@ namespace Heliopause
             // Only a moving mouse takes the mark away from the keyboard.
             bool moved=!game.Hands.OnPad && e.type==EventType.Repaint && (e.mousePosition-lastMouse).sqrMagnitude>.5f;
             if(e.type==EventType.Repaint) lastMouse=e.mousePosition;
+            bool enabled=GUI.enabled;
+            GUI.enabled=enabled && !PictureOptions.Racing;
             GUI.BeginGroup(area);
             float y=-scroll;
             for(int i=0;i<rows.Count;i++)
@@ -442,6 +448,7 @@ namespace Heliopause
             if(page==SettingsTable.Crew) PilotName(y+8);
             if(page==SettingsTable.Pad) PadPage(y+6);
             GUI.EndGroup();
+            GUI.enabled=enabled;
             if(total<=area.height) return;
             float share=area.height/total;
             Fill(area.xMax-7,area.y,2,area.height,line);
@@ -565,7 +572,7 @@ namespace Heliopause
             float done=game.GetComponent<PictureOptions>()?.Judge?.Progress??0;
             Fill(40,y,RowsLeft+RowsWidth-40,2,line);
             Fill(40,y,(RowsLeft+RowsWidth-40)*done,2,water);
-            Text(40,y+8,$"Measuring this {FlightSettings.Machine}. The picture will jump for a few seconds.",15,water,640);
+            Text(40,y,$"Measuring this {FlightSettings.Machine}. The picture will jump for a few seconds.",13,water,640);
         }
 
         void SettingsRow(Rect r,bool selected,bool focus)
@@ -575,14 +582,17 @@ namespace Heliopause
             if(focus) KitFocus(r);
         }
 
-        bool FootButton(Rect r,string label,bool primary=false,bool warn=false)
+        bool FootButton(Rect r,string label,bool primary=false,bool warn=false,bool available=true)
         {
             bool on=foot==footDrawn++;
             bool hover=!game.Hands.OnPad && r.Contains(Event.current.mousePosition);
+            bool enabled=GUI.enabled;
+            GUI.enabled=enabled && available;
             bool hit=KitButton(r,label,primary,on || hover,warn);
+            GUI.enabled=enabled;
             if(!on || !footHit || Event.current.type!=EventType.Layout) return hit;
             footHit=false;
-            return true;
+            return available;
         }
 
         void Foot(float y)
@@ -590,6 +600,7 @@ namespace Heliopause
             footDrawn=0;
             FootButtons(y);
             if(footDrawn>0) feet=footDrawn;
+            if(PictureOptions.Racing) { MeasureBar(y+44); return; }
             string hint=game.Hands.OnPad ?
                 $"{Hands.Sign(Btn.L1)} {Hands.Sign(Btn.R1)}  Pages        {Hands.Sign(Btn.LS)}  Choose and change        {UseKey}  Select" :
                 $"{KeyMap.Cap("Tab")}   Pages        {KeyMap.Arrows}   Choose and change        {UseKey}   Select";
@@ -614,7 +625,7 @@ namespace Heliopause
                     game.TestFlight?"Discard this test flight?":game.Crew.Active?"Leave this crew flight?":"Continue puts you back right here.";
                 Text(RowsLeft,y+6,question,16,amber,360);
                 if(FootButton(new Rect(40,y,148,42),BackKey+"   Cancel")) { CancelQuestion(); return; }
-                if(FootButton(new Rect(right-212,y,212,42),confirmReset?"Reset":"End flight and quit",true,true))
+                if(FootButton(new Rect(right-212,y,212,42),confirmReset?"Reset":"End flight and quit",true,true,available:!confirmReset || !PictureOptions.Racing))
                 {
                     if(confirmReset) { ResetPage(); foot=returnFoot; }
                     else Quit();
@@ -622,16 +633,16 @@ namespace Heliopause
                 return;
             }
             if(FootButton(new Rect(40,y,148,42),BackKey+"   "+exit)) { LeaveSettings(); return; }
-            if(FootButton(new Rect(RowsLeft,y,130,42),"Reset page"))
+            if(FootButton(new Rect(RowsLeft,y,130,42),"Reset page",available:!PictureOptions.Racing))
             {
                 returnFoot=foot=1;
                 confirmReset=true;
                 return;
             }
             if(keyNote!=null && !confirmReset && !confirmQuit) Line(RowsLeft+146,y+6,keyNote,amber,280);
-            if(!confirmReset && !confirmQuit && keyNote==null && !Capturing && before==null && !PictureOptions.Racing &&
+            if(!confirmReset && !confirmQuit && keyNote==null && !Capturing && before==null &&
                 (shots.CanReview || shots.CanFrame) &&
-                FootButton(new Rect(RowsLeft+146,y,259,42),shots.Pending?(shots.Unreadable?"Discard unreadable report?":"Review saved report"):shots.CanReview?$"Report a problem   /   Shot {shots.Number}":"Report a problem"))
+                FootButton(new Rect(RowsLeft+146,y,259,42),shots.Pending?(shots.Unreadable?"Discard unreadable report?":"Review saved report"):shots.CanReview?$"Report a problem   /   Shot {shots.Number}":"Report a problem",available:!PictureOptions.Racing))
             {
                 if(shots.Unreadable) shots.DiscardUnreadable();
                 else if(!shots.CanReview) shots.Frame();

@@ -96,6 +96,50 @@ namespace Heliopause
             game.Wear(Outfit.Field);
         }
 
+        static IEnumerator Gauge()
+        {
+            yield return Park(RimeSite(1,20));
+            yield return Sun(20);
+            yield return Live();
+            float yaw=Toward(out _)+36;
+            Stand(On(18,-21,.05f),yaw,5);
+            yield return frames(120);
+            // Advance the glass and wearer together, leaving the camera live.
+            for(int i=0;i<45;i++)
+            {
+                Pass(2);
+                game.Elements.Step(game.Outfit,game.Elements.Felt,2);
+                yield return frames(1);
+            }
+            Tell2($"field suit {game.Elements.Felt:F1} C warmth {game.Warmth:F2}");
+            save("03-rime");
+            typeof(Expedition).GetField("suitSeconds",Hidden).SetValue(game,46d);
+            Face(yaw+32,4);
+            yield return frames(32);
+            save("04-low-air");
+            typeof(Expedition).GetField("suitSeconds",Hidden).SetValue(game,400d);
+            var bike=game.Trike;
+            if(bike==null) yield break;
+            if(bike.Servicing) bike.ToggleService();
+            bike.Tether.Restore(TrikeTether.Capacity);
+            for(int i=0;i<12;i++)
+                if(bike.Park(On(14+i%4*3,-15-i/4*3,.4f),0)) break;
+            foreach(float side in new[]{1.35f,-1.35f})
+            {
+                Stand(bike.Root.TransformPoint(side,.12f,-.4f),side>0?-90:90,23);
+                yield return frames(15);
+                if(bike.Connected) break;
+            }
+            if(bike.Connected)
+            {
+                Stand(bike.Root.TransformPoint(3,.12f,-1),-72,16);
+                yield return frames(35);
+            }
+            Log($"trike connected {bike.Connected} distance {bike.Tether.Distance}");
+            save("05-trike");
+            bike.Return();
+        }
+
         static IEnumerator Visors()
         {
             if(!only.Contains("snow-visor")) yield break;
