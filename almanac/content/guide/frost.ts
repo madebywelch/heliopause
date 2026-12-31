@@ -36,7 +36,7 @@ export default {
     },
     {
       heading: "Frost comes from the air",
-      body: "In cloud, rain or damp air near the ground, a thin grey bloom grows on cold metal. Running engines clear only the skin around them, within seconds. Warm air or the heat of entry clears the rest. In orbit sunlight melts it, but in the shadow of a world it stays.",
+      body: "In cloud, rain or damp air near the ground, a thin grey bloom grows on cold metal. Running engines clear only the skin around them, within seconds. Warm air or the heat of entry clears the rest. In orbit sunlight melts it, but in the shadow of a planet or moon it stays.",
       picture: {
         src: "/frost-orbit.webp",
         alt: "The same hull in orbit twice. On the left frost turns its dark panels grey. On the right sunlight has cleared them to black.",

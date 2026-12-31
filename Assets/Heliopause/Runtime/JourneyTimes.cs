@@ -8,6 +8,7 @@ namespace Heliopause
 {
     public static partial class Journey
     {
+        internal static bool FirstHour(Expedition game) => owner==game && Times.FirstHour;
         internal static void NoteLoss(Expedition game) => Times.Lost(game);
 
         // When a new journey came to each thing for the first time, in plain words in a small
@@ -22,6 +23,7 @@ namespace Heliopause
 
             static bool on, dead;
             static double played;
+            internal static bool FirstHour => on && played<3600;
             static int firsts, stir;
             static float look;
             // Since when nothing has moved, and where that was.

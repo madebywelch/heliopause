@@ -247,7 +247,7 @@ export function Compare() {
   return (
     <section className="chart" id="compare">
       <h2>Side by side</h2>
-      <table className="compare" aria-label="The four worlds compared">
+      <table className="compare" aria-label="The three planets and Rime compared">
         <thead>
           <tr>
             <td />
@@ -290,8 +290,9 @@ export function System() {
         <figcaption>
           <h2>In order</h2>
           <p>
-            The globes are true to one another in size. The distances are squeezed. No world spins:
-            a planet’s day is one turn around the star, and a moon has the day of its planet.
+            The globes are true to one another in size. The distances are squeezed. No planet or
+            moon spins: a planet’s day is one turn around the star, and a moon has the day of its
+            planet.
           </p>
         </figcaption>
       </figure>
@@ -301,8 +302,8 @@ export function System() {
           <figcaption>
             <h2>In true proportion</h2>
             <p>
-              The dots are the real size of the worlds and the star. From Vesper to Lumen there is
-              room for{" "}
+              The dots are the real size of the planets, moons and star. From Vesper to Lumen there
+              is room for{" "}
               {round(
                 (world("lumen").distance - world("vesper").distance) / world("lumen").diameter,
               )}{" "}

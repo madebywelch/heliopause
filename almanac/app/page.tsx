@@ -1,12 +1,12 @@
 import type { Metadata } from "next";
-import { builds } from "../lib/builds";
 import { entries } from "../lib/entries";
+import { updates } from "../lib/updates";
 import Clip from "./clip";
 import { download, Maker, WindowsWarning } from "./guide";
 
 const title = "Heliopause: see it from orbit, walk on it";
 const description =
-  "A first-person space game. Fly a small ship down to four worlds, meet what lives there and build a home. Download for Windows.";
+  "A first-person space game. Fly a small ship down to three planets and their moons, meet what lives there and build a home. Download for Windows.";
 const card = {
   url: "/front/card.jpg",
   width: 1200,
@@ -48,9 +48,10 @@ function Get({ children = "Download for Windows" }: { children?: string }) {
   );
 }
 
+const latest = updates[0];
+const headlines = latest?.picks.slice(0, 2).map((c) => c.text.replace(/([^.!?])$/, "$1.")) ?? [];
+
 function Features() {
-  const latest = builds.find((b) => b.changes.length) ?? builds[0];
-  const change = latest.changes[0]?.text;
   const columns = [
     [
       {
@@ -127,7 +128,7 @@ function Features() {
         src: "/almanac/reedhart.webp",
         alt: "A six-legged Reedhart on the plain.",
         title: "Open the Almanac",
-        line: "Look up a ship, a world or an animal you’ve seen.",
+        line: "Look up a ship, a planet or an animal you’ve seen.",
         height: 0.69,
       },
     ],
@@ -149,13 +150,18 @@ function Features() {
         height: 0.61,
       },
       {
-        href: `/almanac/builds/${latest.number}/`,
+        href: "/almanac/builds/",
         src: "/front/news.webp",
         alt: "The valley seen over Swift’s instrument panel.",
-        title: "New in the game",
-        line: change
-          ? change.replace(/([^.!?])$/, "$1.")
-          : `See what changed in build ${latest.number}.`,
+        title: "Latest update",
+        line: (
+          <>
+            <time className="label block" dateTime={latest?.date}>
+              {latest?.title}
+            </time>
+            {headlines.join(" ")}
+          </>
+        ),
         height: 0.74,
       },
     ],
@@ -170,7 +176,10 @@ function Features() {
                 src={tile.src}
                 alt={tile.alt}
                 loading="lazy"
-                style={{ aspectRatio: `1 / ${tile.height}`, objectPosition: tile.objectPosition }}
+                style={{
+                  aspectRatio: `1 / ${tile.height}`,
+                  objectPosition: "objectPosition" in tile ? tile.objectPosition : undefined,
+                }}
               />
               <h2>{tile.title}</h2>
               <p>{tile.line}</p>
@@ -184,7 +193,7 @@ function Features() {
 
 function PhoneFeatures() {
   const kinds = Object.values(entries).filter((e) => e.kind === "Animal").length;
-  const news = builds.filter((b) => b.changes.length).slice(0, 3);
+
   return (
     <div className="phone-features">
       <section className="scene low">
@@ -199,7 +208,7 @@ function PhoneFeatures() {
       </section>
 
       <section className="wrap part">
-        <h2>Four worlds. Set down where you like.</h2>
+        <h2>Three planets and their moons. Set down where you like.</h2>
         <p>
           The one above is <a href="/almanac/ochre/">Ochre</a>, the hot one. Land after sunset.
         </p>
@@ -277,8 +286,8 @@ function PhoneFeatures() {
         <div>
           <h2>Look anything up.</h2>
           <p>
-            The Almanac covers every world, ship, animal and machine, with pictures and numbers from
-            the game.
+            The Almanac covers every planet, moon, ship, animal and machine, with pictures and
+            numbers from the game.
           </p>
           <p>
             <a href="/almanac/">Open the Almanac</a>
@@ -287,21 +296,19 @@ function PhoneFeatures() {
       </section>
 
       <section className="wrap part">
-        <h2>New in the game</h2>
-        <ol className="news">
-          {news.map((b) => (
-            <li key={b.number}>
-              <a href={`/almanac/builds/${b.number}/`}>Build {b.number}</a>
-              <ul>
-                {b.changes.slice(0, 3).map((c) => (
-                  <li key={c.text}>{c.text}</li>
-                ))}
-              </ul>
-            </li>
+        <h2>
+          <a href="/almanac/builds/">Latest update</a>
+        </h2>
+        <time className="label block mt-4" dateTime={latest?.date}>
+          {latest?.title}
+        </time>
+        <ul className="news">
+          {headlines.map((text) => (
+            <li key={text}>{text}</li>
           ))}
-        </ol>
+        </ul>
         <p>
-          <a href="/almanac/builds/">Every build so far</a>
+          <a href="/almanac/builds/">See what’s new ↗</a>
         </p>
       </section>
     </div>
@@ -322,7 +329,8 @@ export default function Home() {
             See it from orbit. <span>Walk on it.</span>
           </h1>
           <p>
-            A first-person space game with four worlds, a small ship and a home you build yourself.
+            A first-person space game with three planets and their moons, a small ship and a home
+            you build yourself.
           </p>
           <Get />
           <small>64-bit Windows 10 or 11</small>

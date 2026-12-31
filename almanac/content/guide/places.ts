@@ -18,7 +18,7 @@ export default {
   summary: "Places are landmarks you can follow on foot, at the helm or on a trike.",
   action: "Press K where you stand, then open the map with M to name the spot.",
   facts: [
-    ["Saved places", "24", "per world"],
+    ["Saved places", "24", "per planet or moon"],
     // Runtime/Satellite.cs (Advance, Receive).
     ["Minimum time between reports per satellite above the home’s horizon", "60", "s"],
   ],
@@ -29,9 +29,12 @@ export default {
   sections: [
     {
       // Runtime/PlaceMap.cs (OfferCourse, Travel, Places), Transfer.cs (CanHop, HopCourse).
-      heading: "Warp to the far side of the same world",
+      heading: "Warp to the far side of the same planet or moon",
       body: "Climb into orbit above the atmosphere. At the helm, press M and right-click a distant saved place in the list. Choose Set course, close the map and press J. You come out in orbit with the marker ahead, even on the night side. If the place is too close for warp, choose Guide me here and follow the marker.",
-      picture: { src: "/left-map.webp", alt: "The globe of Vesper and its list of places." },
+      picture: {
+        src: "/left-map.webp",
+        alt: "The list of places on Vesper includes a storm recorder and a trike.",
+      },
     },
     {
       // Runtime/PlaceMap.cs (FindOre, oreMethod).
@@ -47,7 +50,7 @@ export default {
       // Tools/Tests/Look/RelayViews.cs (orbit-before and orbit-after).
       heading: "Track a satellite with friends",
       keywords: ["satellites", "orbit", "join late", "Silent for", "nearby relays"],
-      body: "Press M and select the world the satellites orbit. Follow the dotted paths to their numbered cards. Low and High show the lowest and highest altitudes in kilometres. Compare the cards pictured before and after a bump. The satellite is still at 145 km, but its orbit now takes it higher. “Escape” replaces High when the path leads away for good. “Silent for” replaces the charge when the radio runs out of power. Within 10 km, look for the satellite’s marker in your view.",
+      body: "Press M and select the planet or moon the satellites orbit. Follow the dotted paths to their numbered cards. Low and High show the lowest and highest altitudes in kilometres. Compare the cards pictured before and after a bump. The satellite is still at 145 km, but its orbit now takes it higher. “Escape” replaces High when the path leads away for good. “Silent for” replaces the charge when the radio runs out of power. Within 10 km, look for the satellite’s marker in your view.",
       picture: {
         src: "/0367-orbit.webp",
         alt: "Satellite 1 before and after a bump. Low drops from 144.9 to 144.8 km. High rises from 145.0 to 146.6 km.",
@@ -74,8 +77,8 @@ export default {
     {
       // Runtime/StarMap.cs (Set waypoint), Avionics.cs, KeyMap.cs and HelmPointer.cs.
       heading: "From orbit to the ramp",
-      keywords: ["another planet", "travel between worlds", "warp"],
-      body: "To reach another planet, climb clear of the atmosphere. At the helm, press M to open the map, choose the planet and click Set waypoint. “Waypoint set” confirms your choice. Close the map and press J to align and warp. When Navigation reads IN WARP, press J again to stop early or let the ship finish the crossing. For a place on another world, choose Set course. You arrive in orbit with the place ahead, even at night. Navigation lists it first with a bearing and distance. On the trike, use Tab to show NAV. Press N to switch between your place and the ship’s ramp.",
+      keywords: ["another planet", "travel between planets", "warp"],
+      body: "To reach another planet, climb clear of the atmosphere. At the helm, press M to open the map, choose the planet and click Set waypoint. “Waypoint set” confirms your choice. Close the map and press J to align and warp. When Navigation reads IN WARP, press J again to stop early or let the ship finish the crossing. For a place on another planet or moon, choose Set course. You arrive in orbit with the place ahead, even at night. Navigation lists it first with a bearing and distance. On the trike, use Tab to show NAV. Press N to switch between your place and the ship’s ramp.",
       picture: {
         src: "/dray-deck.webp",
         alt: "A trike and a Drover parked under the crane rail in Dray’s hold.",

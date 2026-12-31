@@ -38,7 +38,7 @@ export default {
     ...prints.map((p) => p.name),
   ],
   facts: [
-    ores.length ? ["Kinds of ore", String(ores.length), "on four worlds"] : omitted,
+    ores.length ? ["Kinds of ore", String(ores.length), "on three planets and Rime"] : omitted,
     ores.length && allRecipes
       ? ["Useful in the furnace", String(ores.filter((o) => o.makes.length).length), "of them"]
       : omitted,

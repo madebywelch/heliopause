@@ -18,7 +18,7 @@ const subjects: Record<string, RegExp> = {
   furnace:
     /\b(?:Builder wheel shows how many blocks|machines now run on power|large printer|order a suit|Print stays selected)\b/i,
   places:
-    /\b(?:Warp around a world|star map shows each satellite|track satellites|same satellites|last satellite pass|satellite home|satellite silence)\b/i,
+    /\b(?:Click a globe|map opens around you|Warp around a world|star map shows each satellite|track satellites|same satellites|last satellite pass|satellite home|satellite silence)\b/i,
   creative: /\bPlace and undo a whole Galekite colony\b/i,
   stitchcase: /\bTiny animals cast soft shadows\b/i,
   thimbleback: /\b(?:choose cold sleep|cold sleep window)\b/i,
@@ -159,6 +159,14 @@ export function history(
               subjects[id]?.test(text)),
         )
         .map(({ id }) => id);
+      text = text
+        .replace("Choose a world", "Choose a planet or moon")
+        .replace("Warp around a world", "Warp around a planet or moon")
+        .replace("Change worlds", "Switch planets or moons")
+        .replace("worlds start empty", "planets and moons start empty")
+        .replace("on a world", "on a planet or moon")
+        .replace("Four planets of", "Three planets and a moon of")
+        .replace("on all four planets", "on three planets and Rime");
       current.changes.push({ text, ids });
     } else throw new SourceError(`Unexpected change list line: ${line}`);
   }

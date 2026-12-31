@@ -18,7 +18,7 @@ namespace Heliopause
 
         readonly List<Shelf> shelves=new();
         Shelf shelf;
-        Entry context,lastRead;
+        Entry context,lastRead,gettingStarted;
         bool searching;
         bool Browsing => Page==null && !Talking && !searching && !keys && query.Length==0 && Answer==null && !Waiting;
         readonly List<(Entry book,string caption)> highlights=new();
@@ -32,7 +32,7 @@ namespace Heliopause
                 if(books.Length==0) return;
                 shelves.Add(new Shelf {Name=title,Books=books,Cover=Named(cover)?.hero??books[0].hero});
             }
-            Add("Worlds","Vesper","World","System");
+            Add("Planets","Vesper","World","System");
             Add("Ships","Swift","Ship","Vehicle");
             Add("Animals","Pocketbill","Animal");
             Add("Plants","Plants of Lumen","Plant");
@@ -40,6 +40,7 @@ namespace Heliopause
             Add("Materials","Ores","Material");
             Add("Tools","Multi-tool","Tool");
             Add("Guides","First home","Guide","Home");
+            gettingStarted=entries.FirstOrDefault(e=>e.id=="getting-started");
             Highlights();
             foreach(var tile in highlights) Texture(tile.book.hero);
         }
@@ -52,7 +53,7 @@ namespace Heliopause
                 if(e!=null && highlights.Count<3 && !highlights.Any(t=>t.book==e)) highlights.Add((e,caption));
             }
             Add(context,"In focus");
-            Add(Named("First flight"),"First steps");
+            Add(gettingStarted??Named("First flight"),"First steps");
             Add(lastRead,"Last read");
             Add(Named("First home"),"First steps");
             Add(Named("Furnace"),"First steps");
@@ -247,7 +248,7 @@ namespace Heliopause
                 if(shelf!=null)
                 {
                     var e=shelf.Books[i];
-                    Card(box,e.hero??shelf.Cover,e.name,e.kind,i==row,Height);
+                    Card(box,e.hero??shelf.Cover,e.name,e.Label,i==row,Height);
                 }
                 else if(i<highlights.Count)
                 {

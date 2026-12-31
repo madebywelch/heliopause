@@ -8,7 +8,7 @@ import { facts } from "../../lib/source";
 // ground by 4 °C, so a pan fogs only in air below about 4 °C. AerialPerspective.hlsl, PanColumn: 5 m. WeatherFog.cs: lamp.
 export default {
   name: "Ochre",
-  keywords: ["sand planet", "hottest world", "Panewort", "Cellarer chimney"],
+  keywords: ["worlds", "planets", "sand planet", "hottest planet", "Panewort", "Cellarer chimney"],
   order: 1,
   since: "0008",
   changed: "0313",

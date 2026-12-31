@@ -361,9 +361,9 @@ namespace Heliopause
             yield return Rest(12);
             Shot("return");
             Leg("continue");
-            Press(Key.Enter);
-            yield return null;
-            Press();
+            if(!Journey.Available) throw new InvalidOperationException("No readable flight to continue after returning to title");
+            game.RequestContinue();
+            if(!game.Boarding) throw new InvalidOperationException("Continue did not start boarding");
             yield return Aboard("aboard again");
         }
 
@@ -397,9 +397,13 @@ namespace Heliopause
                 yield return null;
                 if(!game) game=FindAnyObjectByType<Expedition>();
             }
+            if(!game || game.Boarding) throw new InvalidOperationException($"Timed out waiting for {leg}");
+            bool aboard=!game.AtTitle && game.JourneyError==null;
+            Debug.Log($"PERF {leg} {aboard} ship {game.Hull}");
+            if(!aboard)
+                throw new InvalidOperationException($"Failed to get {leg}: {game.JourneyError ?? "still at title"}");
             keys.MakeCurrent();
             Leg(leg);
-            Debug.Log($"PERF {leg} {game && !game.AtTitle && !game.Boarding} ship {game.Hull}");
             yield return For(8,t=>Face(Mathf.Min(360,t*50),5));
             Leg(leg+" outside");
             Stand(Ground(new Vector3(15,0,-4))+Vector3.up*.05f,90);

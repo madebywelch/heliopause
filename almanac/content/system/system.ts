@@ -15,14 +15,23 @@ const range = (label: string, i: number) =>
   paths ? [label, `${near(paths.near[i])} to ${near(paths.far[i])}`, "km"] : omitted;
 export default {
   name: "Solar system",
-  keywords: ["orbits", "planets", "moons", "gravity", "sun", "ship overheating", "wreckage"],
+  keywords: [
+    "worlds",
+    "orbits",
+    "planets",
+    "moons",
+    "gravity",
+    "sun",
+    "ship overheating",
+    "wreckage",
+  ],
   order: 0,
   since: "0071",
   changed: "0275",
   related: ["ochre", "vesper", "lumen", "rime"],
   summary:
     "One star, three planets and two moons move by gravity alone, and each pulls on all the others.",
-  action: "Hold T on the map to run them ahead and see where a world will be.",
+  action: "Hold T on the map to run them ahead and see where a planet or moon will be.",
   facts: system
     ? [
         ["Width of the star", round(system.starRadius * 2), "km"],
@@ -59,8 +68,8 @@ export default {
     {
       heading: "Shadows are real",
       body: system
-        ? `When one world passes in front of the star, the ground below goes dark. On a new journey Cinder covers the star over your first valley after a little more than an hour, for ten minutes. Lumen fills nearly ${round((2 * Math.asin(system.world("lumen").diameter / 2 / 16000) * 180) / Math.PI)} degrees of the sky of Rime and can hide the star for an hour and a half. ${frost}`
-        : `When one world passes in front of the star, the ground below goes dark. ${frost}`,
+        ? `When a planet or moon passes in front of the star, the ground below goes dark. On a new journey Cinder covers the star over your first valley after a little more than an hour, for ten minutes. Lumen fills nearly ${round((2 * Math.asin(system.world("lumen").diameter / 2 / 16000) * 180) / Math.PI)} degrees of the sky of Rime and can hide the star for an hour and a half. ${frost}`
+        : `When a planet or moon passes in front of the star, the ground below goes dark. ${frost}`,
       picture: { src: "/rime-dusk.webp", alt: "Lumen stands huge over the snow of Rime at dusk." },
     },
   ],

@@ -1,0 +1,100 @@
+# Subject and space-separated art paths under Assets/Heliopause. A dash marks procedural art or UI with no separate asset.
+Kestrel	Models/Resources/Kestrel*.bytes Materials/Hull*.mat
+Swift	Models/Resources/Swift*.bytes Models/Resources/SwiftPaint*.jpg Materials/Hull*.mat
+Heron	Models/Resources/Heron*.bytes Materials/Hull*.mat
+Turnstone	Models/Resources/Turnstone*.bytes Materials/Hull*.mat
+Dray	Models/Resources/Dray.bytes Models/Resources/DrayNear.bytes Models/Resources/DrayWear.bytes Models/Resources/DrayNearWear.bytes Models/Resources/DrayFar.bytes Models/Resources/DrayVeryFar.bytes Materials/Hull*.mat
+Dray-cabin	Models/Resources/DrayInside*.bytes Materials/Hull*.mat
+Dray-yard	Models/Resources/DraySlip*.bytes Materials/Hull*.mat
+Trike	Models/Resources/Trike.bytes
+Drover	Models/Resources/Drover.bytes
+Robot	Models/Resources/Robot.bytes
+Glove	Models/Resources/Glove.bytes
+FuelCell	Models/Resources/FuelCell.bytes
+Suit	Models/Resources/Suits.bytes Materials/Suit*.mat Models/Resources/Man.bytes Models/Resources/Man*.png
+Home	Models/Resources/Home.bytes Shore/Resources/HomeGlazing.mat Shore/Resources/HomeGratingSteel.mat Shore/Resources/HomeSurface.mat
+Case	Shore/Resources/KeeperWindow.mat
+Cellarer	Models/Resources/Cellarer.bytes Models/Fauna/CellarerForm.png Models/Fauna/CellarerHide.png Shore/Resources/CellarerSkin.mat
+Pocketbill	Models/Resources/Pocketbill.bytes Models/Fauna/PocketbillForm.png Models/Fauna/PocketbillHide.png Shore/Resources/PocketbillSkin.mat
+Thimbleback	Models/Resources/Thimbleback.bytes Models/Fauna/ThimblebackForm.png Models/Fauna/ThimblebackHide.png Shore/Resources/ThimblebackSkin.mat
+Foldray	Models/Resources/Foldray.bytes Models/Fauna/FoldrayForm.png Models/Fauna/FoldrayHide.png Shore/Resources/FoldraySkin.mat
+Stitchcase	Models/Resources/Stitchcase.bytes Models/Fauna/StitchcaseForm.png Models/Fauna/StitchcaseHide.png Shore/Resources/StitchcaseSkin.mat
+StitchcaseAdult	Models/Resources/StitchcaseAdult.bytes Models/Fauna/StitchcaseAdultForm.png Models/Fauna/StitchcaseAdultHide.png Shore/Resources/StitchcaseAdultSkin.mat
+Leafturner	Models/Resources/Leafturner.bytes Models/Fauna/LeafturnerForm.png Models/Fauna/LeafturnerHide.png Shore/Resources/LeafturnerSkin.mat
+Tuftling	Models/Resources/Tuftling.bytes Models/Fauna/TuftlingForm.png Models/Fauna/TuftlingHide.png Shore/Resources/TuftlingSkin.mat
+Lowmane	Models/Resources/Lowmane.bytes Models/Fauna/LowmaneForm.png Models/Fauna/LowmaneHide.png Shore/Resources/LowmaneSkin.mat
+Dewneck	Models/Resources/Dewneck.bytes Models/Fauna/DewneckForm.png Models/Fauna/DewneckHide.png Shore/Resources/DewneckSkin.mat
+Ferndiver	Models/Resources/Ferndiver.bytes Models/Fauna/FerndiverForm.png Models/Fauna/FerndiverHide.png Shore/Resources/FerndiverSkin.mat
+Frostback	Models/Resources/Frostback.bytes Models/Fauna/FrostbackForm.png Models/Fauna/FrostbackHide.png Shore/Resources/FrostbackSkin.mat
+Galekite	Models/Resources/Galekite.bytes Models/Fauna/GalekiteForm.png Models/Fauna/GalekiteHide.png Shore/Resources/GalekiteSkin.mat
+Hemling	Models/Resources/Hemling.bytes Models/Fauna/HemlingForm.png Models/Fauna/HemlingHide.png Shore/Resources/HemlingSkin.mat
+Ledgehorn	Models/Resources/Ledgehorn.bytes Models/Fauna/LedgehornForm.png Models/Fauna/LedgehornHide.png Shore/Resources/LedgehornSkin.mat
+Longhand	Models/Resources/Longhand.bytes Models/Fauna/LonghandForm.png Models/Fauna/LonghandHide.png Shore/Resources/LonghandSkin.mat
+Mender	Models/Resources/Mender.bytes Models/Fauna/MenderForm.png Models/Fauna/MenderHide.png Shore/Resources/MenderSkin.mat
+Reedhart	Models/Resources/Reedhart.bytes Models/Fauna/ReedhartForm.png Models/Fauna/ReedhartHide.png Shore/Resources/ReedhartSkin.mat
+Riftstalker	Models/Resources/Riftstalker.bytes Models/Fauna/RiftstalkerForm.png Models/Fauna/RiftstalkerHide.png Shore/Resources/RiftstalkerSkin.mat
+Stonepip	Models/Resources/Stonepip.bytes Models/Fauna/StonepipForm.png Models/Fauna/StonepipHide.png Shore/Resources/StonepipSkin.mat
+Thatchcurl	Models/Resources/Thatchcurl.bytes Models/Fauna/ThatchcurlForm.png Models/Fauna/ThatchcurlHide.png Shore/Resources/ThatchcurlSkin.mat
+Glassfin	Shore/Resources/ShoalSkin.mat
+Ridgewhale	Shore/Resources/ShoalSkin.mat
+Veilray	Shore/Resources/ShoalSkin.mat
+Keepnut	Materials/Flora.mat
+RibbonSedge	Materials/Flora.mat
+Tidewillow	Materials/Flora.mat
+Dawnflush	Materials/Flora.mat
+Hoarbroom	Materials/Flora.mat
+Hollowheath	Materials/Flora.mat
+Knotbloom	Materials/Flora.mat
+Wickwood	Materials/Flora.mat
+Panewort	Materials/Flora.mat
+Pipereed	Materials/Flora.mat
+Backsilver	Materials/Flora.mat
+Duskmantle	Materials/Flora.mat
+Lantern	Materials/Flora.mat
+Moss	Materials/Flora.mat
+Rainfern	Materials/Flora.mat
+Raintripe	Materials/Flora.mat
+Stovecushion	Materials/Flora.mat
+Redwick	Materials/Flora.mat
+Tidefelt	Materials/Flora.mat
+Thawfold	Materials/Flora.mat
+Helm	Materials/Instrument.mat Materials/Phosphor.mat
+Satellite	-
+Settings	-
+Pack	-
+Builder	-
+Report	-
+Scanner	-
+Almanac	-
+Compost	-
+Craft	-
+Claw	-
+Foam	-
+Hearthkeeper	-
+Crane	-
+Furnace	-
+Press	-
+Panel	-
+Printer	-
+Trade	-
+Join	-
+Map	-
+Pump	-
+Pasture	-
+Solar	-
+Tripod	-
+Wickwing	-
+Diagram	-
+Landscape	Shore/Basalt.mat Shore/*rock*.jpg
+Tuftling-nest	-
+Crate	-
+Duskflakes	-
+Lowmane-dung	-
+Oil-canister	-
+Ore	-
+Meadow	Materials/Flora.mat
+Tools	-
+Monocular	-
+Orbit	Shore/Resources/Vesper*.bytes
+Window	Materials/HullGlass.mat
+Solar-array	Models/Resources/Home.bytes

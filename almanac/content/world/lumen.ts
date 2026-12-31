@@ -7,12 +7,12 @@ import { facts } from "../../lib/source";
 // Visor: OutsideAir.cs and docs/flight-guide.md. Snow: SnowClimate.cs.
 export default {
   name: "Lumen",
-  keywords: ["ice planet", "snow planet"],
+  keywords: ["worlds", "planets", "ice planet", "snow planet"],
   order: 3,
   since: "0008",
   changed: "0362",
   related: ["freight", "dray", "system", "rime", "vesper", "ochre"],
-  summary: "Lumen is the largest planet, a cold world far from the star.",
+  summary: "Lumen is the largest planet and the farthest from the star.",
   action: "Fly along the edge of the snow with the Wildlife scanner on to find its herds.",
   facts: facts("lumen"),
   hero: { src: "/lumen-herd.webp", alt: "Shaggy Lowmanes graze on a snowy slope on Lumen." },

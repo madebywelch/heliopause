@@ -23,6 +23,7 @@ namespace Heliopause
             public string[] names=Array.Empty<string>(),links=Array.Empty<string>();
             public string[][] facts=Array.Empty<string[]>();
             public Section[] sections=Array.Empty<Section>();
+            internal string Label => kind=="World" ? (id=="rime" ? "Moon" : "Planet") : kind;
             internal string Search;
             internal Entry[] Related;
         }
@@ -59,7 +60,7 @@ namespace Heliopause
                         e.links.Any(x=>x==null) || e.facts==null || e.facts.Any(f=>f==null || f.Length<2) ||
                         e.sections==null || e.sections.Any(s=>s?.heading==null || s.text==null)) return;
                     index.Add(e.id,e);
-                    e.Search=string.Join(" ",new[]{e.name,e.kind,e.summary,e.action}.Concat(e.names)
+                    e.Search=string.Join(" ",new[]{e.name,e.kind,e.Label,e.summary,e.action}.Concat(e.names)
                         .Concat(e.facts.SelectMany(f=>f)).Concat(e.sections.Select(s=>s.heading)));
                 }
                 // The field guide covers printing within Furnace. Give it its own
@@ -256,12 +257,14 @@ namespace Heliopause
             else if(query.Length<300) Filter(query+c);
         }
 
-        internal void Input(Hands k,Tool held=Tool.None)
+        internal void Input(Hands k,Tool held=Tool.None,bool firstHour=false)
         {
             if(!Open)
             {
                 if(context==null && held!=Tool.None) context=Item(held);
                 Highlights();
+                if(firstHour && gettingStarted!=null && lastRead==null && Browsing && shelf==null)
+                    Visit(gettingStarted,highlights.FindIndex(t=>t.book==gettingStarted));
                 clickHeld=false;
                 Open=true;
                 lastPointer=k.Point;
@@ -544,7 +547,7 @@ namespace Heliopause
                             var icon=new Rect(box.x+12,box.y+6,38,38);
                             if(Texture(e.hero)) Photo(e.hero,icon,Height);
                             Text(box.x+62,box.y+12,254,e.name,17,i==row && linkFocus<0?Cabin:Porcelain);
-                            Text(box.x+320,box.y+14,102,e.kind,15,Rain);
+                            Text(box.x+320,box.y+14,102,e.Label,15,Rain);
                         }
                     }
                     if(Page!=null)

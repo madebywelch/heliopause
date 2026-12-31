@@ -3,7 +3,7 @@ import type { ComponentType } from "react";
 import { builds, latest } from "../../../lib/builds";
 import type { Entry } from "../../../lib/catalog";
 import { kinds } from "../../../lib/discovered";
-import { entries } from "../../../lib/entries";
+import { entries, label } from "../../../lib/entries";
 import { Guide } from "../../guide";
 
 const drawings = new Map<
@@ -56,7 +56,7 @@ export default async function Page({ params }: Props) {
         <img src={`/almanac${e.hero.src}`} alt={e.hero.alt} width="1440" height="810" />
         <div>
           <p className="label">
-            <a href="/almanac/">Almanac</a>　/　{e.kind}
+            <a href="/almanac/">Almanac</a>　/　{label(id)}
           </p>
           <h1>{e.name}</h1>
         </div>

@@ -7,12 +7,12 @@ import { facts } from "../../lib/source";
 // Tidefelt: FloraTidefelt.cs (only mouths without a tower), Tidefelt.shader (colours by height), WorldRime.cs (RimePit, PoolLevel).
 export default {
   name: "Rime",
-  keywords: ["ice moon", "frozen satellite"],
+  keywords: ["worlds", "moons", "ice moon", "frozen satellite"],
   order: 4,
   since: "0008",
   changed: "0198",
   related: ["system", "lumen", "vesper", "ochre", "mender", "hemling"],
-  summary: "Rime is the frozen moon of Lumen, the smallest world with air.",
+  summary: "Rime is Lumen’s frozen moon and has an atmosphere.",
   action: "Put on the deep cold suit, then look for hollow ice towers. They mark a buried lake.",
   facts: facts("rime"),
   hero: {

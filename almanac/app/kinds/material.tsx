@@ -19,8 +19,8 @@ function OreTable() {
     <section className="chart" id="all-ores">
       <h2>All {ores.length} ores</h2>
       <p className="mb-6">
-        A filled mark means small finds are scattered over that world. An open one means you have to
-        search for a deposit.
+        A filled mark means small finds are scattered across that planet or moon. An open one means
+        you have to search for a deposit.
       </p>
       <div className="ores">
         {ores.map((o) => (

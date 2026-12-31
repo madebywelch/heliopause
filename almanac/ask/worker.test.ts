@@ -18,7 +18,8 @@ const dray = {
 const book = { format: 1, entries: [dray] };
 const worker = createWorker(book);
 const unknown = "The Almanac does not know that yet.";
-const other = "I only know Heliopause. Ask me about ships, worlds, animals, ore or building.";
+const other =
+  "I only know Heliopause. Ask me about ships, planets, moons, animals, ore or building.";
 const suggestions = ["What can Dray carry?", "How fast is Dray?"];
 const answer = {
   suggestions,

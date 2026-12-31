@@ -1,3 +1,7 @@
+0401
+- Browse planets and moons and see daily highlights on the website
+- The Almanac opens to Getting started in your first hour
+
 0400
 - Ground map labels leave your marker and its line clear
 - Flight shows boarding steps and progress pulling free

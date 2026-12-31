@@ -64,7 +64,7 @@ export default {
       // Runtime/FreightSatellite.cs (ReleaseHome, Tick), CrewSatellites.cs, SatelliteForecast.cs.
       heading: "Check the home link",
       keywords: ["guest", "standing home"],
-      body: "Even as a guest, you link to the lowest-numbered home you own that’s still standing on this world. Check its name beside “Over” or “Misses”. The forecast looks up to two orbits ahead. If you see “Misses”, “Enters air”, “Hits ground” or “Leaves this world”, change your drift and check again.",
+      body: "Even as a guest, you link to the lowest-numbered home you own that’s still standing on this planet or moon. Check its name beside “Over” or “Misses”. The forecast looks up to two orbits ahead. If you see “Misses”, “Enters air”, “Hits ground” or a warning that the satellite will leave orbit, change your drift and check again.",
       picture: {
         src: "/0352-pass.webp",
         alt: "The forecast shows a 14.4-minute pass over Ridge Camp and 44.3 minutes of darkness. The panels supply 35 W against a 12 W draw.",
@@ -84,7 +84,7 @@ export default {
       // Runtime/SatelliteModel.cs (Make, farCells), StarMap.cs (DrawSatelliteCard), Orbit.cs (Apsides).
       heading: "Follow the glint",
       keywords: ["solar leaves", "flicker"],
-      body: "Look back as you fly away. In sunlight the grid of cells on each panel fades into a steadier glint. If you lose sight of it, press M and select the world to trace the dotted orbit. After a bump, compare Low and High on its card. Even if the line barely moves, these heights in kilometres can change. “Escape” means the satellite won’t circle back.",
+      body: "Look back as you fly away. In sunlight the grid of cells on each panel fades into a steadier glint. If you lose sight of it, press M and select the planet or moon to trace the dotted orbit. After a bump, compare Low and High on its card. Even if the line barely moves, these heights in kilometres can change. “Escape” means the satellite won’t circle back.",
       picture: {
         src: "/0362-glint.webp",
         alt: "Above the same curved horizon, two bright panels flank the case up close. Farther away the satellite is a sliver of light.",
@@ -93,7 +93,7 @@ export default {
     {
       // Runtime/PlaceMap.cs (DrawHomePacket), Satellite.cs (SilentSeconds, Transmitting).
       heading: "Check the first report",
-      body: "Point to your home in Places. “Last pass” tells you how old the report is. “Satellite silent for” counts from the moment the last linked radio went quiet. You can still read the last report. “No home on this world” at launch means the satellite has no home link.",
+      body: "Point to your home in Places. “Last pass” tells you how old the report is. “Satellite silent for” counts from the moment the last linked radio went quiet. You can still read the last report. If the launch warning says there’s no home on this planet or moon, the satellite has no home link.",
       picture: {
         src: "/0343-silent.webp",
         alt: "North Ridge has been silent for 7 minutes. Its last report came 18 minutes ago and shows 6.4 kWh left.",

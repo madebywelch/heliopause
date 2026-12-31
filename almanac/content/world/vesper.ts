@@ -8,7 +8,7 @@ import { facts } from "../../lib/source";
 // Shore/Regional.hlsl (WindCrust), Runtime/SnowField.cs, FloraBacksilver.cs, Backsilver.cs.
 export default {
   name: "Vesper",
-  keywords: ["starting planet", "first world", "cave"],
+  keywords: ["worlds", "planets", "starting planet", "first planet", "cave"],
   order: 2,
   since: "0008",
   changed: "0368",

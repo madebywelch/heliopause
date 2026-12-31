@@ -8,7 +8,7 @@ const topics = Array.from(
   Map.groupBy(Object.entries(entries), ([, entry]) => entry.kind),
   ([kind, cards]) => ({
     id: `topic-${kind.toLowerCase()}`,
-    title: kind === "System" ? "Solar system" : `${kind}s`,
+    title: kind === "System" ? "Solar system" : kind === "World" ? "Planets" : `${kind}s`,
     cards,
   }),
 ).sort((a, b) => a.title.localeCompare(b.title));
@@ -26,8 +26,8 @@ export default function Home() {
         <div>
           <h1>Almanac</h1>
           <p>
-            A field guide to the worlds, animals, plants, materials and ships of Heliopause, a
-            first-person space exploration game.
+            A field guide to the planets, moons, animals, plants, materials and ships of Heliopause,
+            a first-person space exploration game.
           </p>
           <a className="button mt-6" href="/almanac/first-flight/">
             Start here: first flight
@@ -84,7 +84,7 @@ export default function Home() {
               the snowfields of Lumen and its frozen moon, Rime.
             </p>
             <p className="details mt-4">
-              <a href="/almanac/system/#compare">Compare the four worlds ↗</a>
+              <a href="/almanac/system/#compare">Compare the three planets and Rime ↗</a>
             </p>
           </figcaption>
           <ReadableOrbits />

@@ -16,7 +16,8 @@ import type { Book } from "./search";
 const unknown = "The Almanac does not know that yet.";
 const nothing = "Nothing is written about that yet. These pages come closest.";
 const start = "first-flight";
-const other = "I only know Heliopause. Ask me about ships, worlds, animals, ore or building.";
+const other =
+  "I only know Heliopause. Ask me about ships, planets, moons, animals, ore or building.";
 const closest = "I could not find the words for that just now. These pages should help.";
 
 /** Whoever tries to direct the model. A pilot who forgot a key or looks for instructions is none of them. */

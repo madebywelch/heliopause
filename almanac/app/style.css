@@ -724,8 +724,7 @@ body:has(.front) > header {
   max-width: 18ch;
   font-size: clamp(38px, 5.2vw, 84px);
 }
-.front p a,
-.news a {
+.front p a {
   color: var(--gold);
   text-decoration: underline;
   text-underline-offset: 4px;
@@ -770,8 +769,6 @@ body:has(.front) > header {
   border-bottom: 1px solid var(--rule);
 }
 .news > li {
-  display: grid;
-  grid-template-columns: 140px 1fr;
   padding-block: 18px;
   border-top: 1px solid var(--rule);
 }
@@ -820,8 +817,7 @@ body:has(.front) > header {
     scroll-snap-align: start;
   }
   .trio.wide,
-  .pair,
-  .news > li {
+  .pair {
     grid-template-columns: 1fr;
   }
   .clip button {

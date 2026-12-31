@@ -539,7 +539,7 @@ namespace Heliopause
             }
             else if(!AtTitle && !Paused && !Lost && !Writing && !Exterior && Lookout!=null)
                 Book.Follow(UnderSight());
-            Book.Input(hands,Pack.Held);
+            Book.Input(hands,Pack.Held,Journey.FirstHour(this));
             SetPointer(true);
         }
 

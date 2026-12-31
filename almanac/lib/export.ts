@@ -156,7 +156,7 @@ function tables(id: string) {
   if (id === "system")
     grid(
       "compare",
-      "The four worlds compared",
+      "The three planets and Rime compared",
       ["Measure", ...worldNames],
       worldRows().map((r) => [r.label, ...r.values]),
       (cells) => labelled(cells, worldNames),

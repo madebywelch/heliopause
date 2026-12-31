@@ -2,6 +2,7 @@
 import { useEffect, useRef, useState } from "react";
 import { requestBody, turnLength, turns } from "../ask/conversation";
 import { searchBook } from "../ask/search";
+import { news, topic } from "./topics";
 
 type Page = { id: string; name: string; kind: string; words: string };
 type Result = { suggestions?: string[]; message: string; pages: Pick<Page, "id" | "name">[] };
@@ -37,6 +38,14 @@ export default function Ask({ index }: { index: Page[] }) {
 
   async function ask(question: string) {
     if (!question || active.current) return;
+    const match = topic(question);
+    if (match) {
+      const pages = match.ids.flatMap((id) =>
+        id === news.id ? [news] : index.filter((page) => page.id === id),
+      );
+      history.current = [...history.current, `${question}\n${match.message}`].slice(-turns);
+      return setResult({ message: match.message, pages });
+    }
     const request = new AbortController();
     active.current = request;
     if (index.length) search.current ??= localSearch(index);

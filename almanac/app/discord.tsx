@@ -17,8 +17,8 @@ export default function Community() {
         <p className="label">Community</p>
         <h2>Fly with us</h2>
         <p>
-          Hear about every new build, see fresh pictures from the worlds, ask for help and tell us
-          what broke.
+          Hear about every new build, see fresh pictures from the planets and moons, ask for help
+          and tell us what broke.
         </p>
       </div>
       <a className="join" href={invite}>

@@ -66,7 +66,7 @@ namespace Heliopause
                 var box=new Rect(i%2*348,y+i/2*154,338,144);
                 if(measuring) links.Add((new Rect(box.x,box.y+scroll,box.width,box.height),target,true,null));
                 if(box.yMax>0 && box.y<ReadingArea.height)
-                    Card(box,target.hero,target.name,target.kind,linkFocus>=0 && linkFocus<links.Count &&
+                    Card(box,target.hero,target.name,target.Label,linkFocus>=0 && linkFocus<links.Count &&
                         links[linkFocus].card && links[linkFocus].target==target,ReadingArea.height);
             }
             y+=(e.Related.Length+1)/2*154;

@@ -12,7 +12,7 @@ export default {
   since: "0081",
   changed: "0379",
   related: ["first-flight", "home", "ochre", "ores", "sealing-foam", "vesper-plants"],
-  summary: "The soil hose digs, pours and levels the ground of every world.",
+  summary: "The soil hose digs, pours and levels the ground of each planet and moon.",
   action:
     "Outside, choose Dig at the top of the multi-tool wheel. If you were holding a button while switching tools, release it first. Hold the left button to take ground away and the right one to put it back.",
   facts: hose
