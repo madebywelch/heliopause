@@ -3361,13 +3361,26 @@ namespace Heliopause
             Press(Key.O);
             yield return null;
             yield return null;
-            Check(e.damage.Surveying && e.Exterior,"holding O reveals the external damage survey");
-            Check(visor.shadowCastingMode==ShadowCastingMode.On,"exterior camera restores the pilot helmet");
+            Check(e.damage.Surveying && !e.Exterior && Vector3.Distance(eye,e.eyes.transform.position)<.01f &&
+                visor.shadowCastingMode==ShadowCastingMode.ShadowsOnly,"holding O keeps the damage survey in first person");
             Press();
             yield return null;
             yield return null;
             Check(!e.damage.Surveying && !e.Exterior && Vector3.Distance(eye,e.eyes.transform.position)<.01f,
-                "releasing O returns to the same eye without moving the pilot");
+                "releasing O closes the survey at the same helm eye");
+            yield return Tap(Key.V);
+            Check(e.Exterior && visor.shadowCastingMode==ShadowCastingMode.On,"exterior camera restores the pilot helmet");
+            Press(Key.O);
+            yield return null;
+            yield return null;
+            Check(e.damage.Surveying && e.Exterior && visor.shadowCastingMode==ShadowCastingMode.On,
+                "holding O keeps the damage survey outside in exterior view");
+            Press();
+            yield return null;
+            yield return null;
+            Check(!e.damage.Surveying && e.Exterior,"releasing O closes the survey and stays outside");
+            yield return Tap(Key.V);
+            Check(!e.Exterior && Vector3.Distance(eye,e.eyes.transform.position)<.01f,"V returns to the helm eye");
             yield return Tap(Key.M);
             Check(e.Map.Open && e.Map.SelectedWorld==OceanWorld.World && !e.Paused,"M opens a live system map");
             var localTag=e.Map.WorldLabel(OceanWorld.World);

@@ -113,6 +113,15 @@ namespace Heliopause
         internal int Openings { get; private set; }
         internal int Closed { get; private set; }
 
+        // The collar and hinged lid use the burrow material, so they miss the
+        // hull clip on the leaves. Keep the whole ring out of Swift's cabin.
+        bool InsideSwift(Vector3 aboard,float scale)
+        {
+            if(!game.Local.InGround || game.Hull!=ShipType.Swift || aboard.sqrMagnitude>100) return false;
+            float radius=.14f*scale; // .125 m rim, including roughness and growth
+            return (aboard-game.Hull.Walls.Inside(aboard)).sqrMagnitude<=radius*radius;
+        }
+
         void Mouths(Vector3 camera,Quaternion inverse,double now)
         {
             Openings=Closed=0;
@@ -135,10 +144,12 @@ namespace Heliopause
                     var delta=p-camera;
                     float square=delta.sqrMagnitude;
                     if(square>=Doors*Doors || view.cone!=Vector3.zero && !view.Visible(delta,square,.3f,4)) continue;
+                    var aboard=inverse*p;
+                    if(InsideSwift(aboard,plant.adultScale)) continue;
                     // The last metres of the ring grow out of the ground instead of popping.
                     float size=plant.adultScale*1.05f*(1-Blend(.8f,1,Mathf.Sqrt(square)/Doors));
                     float closed=Shy.Lid(Shy.Hidden(in plant,in sun,now));
-                    var stand=Matrix4x4.TRS(inverse*p,inverse*plant.rotation,Vector3.one*size);
+                    var stand=Matrix4x4.TRS(aboard,inverse*plant.rotation,Vector3.one*size);
                     collars[Openings]=stand;
                     valves[Openings++]=stand*Matrix4x4.TRS(new Vector3(0,.017f,-.047f),Quaternion.AngleAxis(-112*(1-closed),Vector3.right),Vector3.one)*hinge;
                     if(closed>.5f) Closed++;
@@ -174,6 +185,8 @@ namespace Heliopause
             foreach(ref readonly var plant in patch.plants[..patch.count])
             {
                 if(!plant.shy || (plant.root.x-u)*(plant.root.x-u)+(plant.root.z-v)*(plant.root.z-v)>.13f*.13f) continue;
+                var p=new Vector3((float)(e-east)+plant.root.x-u,plant.ground-height,(float)(n-north)+plant.root.z-v);
+                if(InsideSwift(Quaternion.Inverse(game.Rotation)*p,plant.adultScale)) continue;
                 name=lines[plant.line].Name;
                 closed=Shy.Hidden(in plant,in sun,game.EcologyTime)>.6f;
                 return true;

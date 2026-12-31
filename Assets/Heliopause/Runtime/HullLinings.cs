@@ -233,11 +233,18 @@ namespace Heliopause
         static bool Goes(HullPuncture h,Sheet s) => !h.Shut && !s.lens && (h.Gasket || !s.leaf || s.part.Parent=="") && h.Near(s.rest);
         static bool Cuts(Sheet s,HullPuncture[] all) => Array.Exists(all,h=>Goes(h,s));
 
+        static bool AnyNear(HullBuckle[] all,in Bounds box)
+        {
+            foreach(var one in all)
+                if(one.Near(box)) return true;
+            return false;
+        }
+
         void Launch()
         {
             dirty=false;
             Pave();
-            var jobs=sheets.FindAll(s=>s.filter && (s.moved || !s.leaf && Array.Exists(buckles,b=>b.Near(s.rest)) || Cuts(s,holes)));
+            var jobs=sheets.FindAll(s=>s.filter && (s.moved || !s.leaf && AnyNear(buckles,s.rest) || Cuts(s,holes)));
             batting=new();
             if(jobs.Count==0) { Pad(); return; }
             var unread=jobs.FindAll(s=>s.corners==null);
@@ -366,7 +373,7 @@ namespace Heliopause
                 var box=new Bounds(corners[a].p,Vector3.zero);
                 box.Encapsulate(corners[b].p);
                 box.Encapsulate(corners[c].p);
-                if(Array.Exists(near,w=>w.Near(box))) { Refine(a,b,c); hot++; }
+                if(AnyNear(near,box)) { Refine(a,b,c); hot++; }
                 else { faces.Add(a); faces.Add(b); faces.Add(c); }
             }
             if(!sheet.lens && hot==0 && open.Length==0) return cut;

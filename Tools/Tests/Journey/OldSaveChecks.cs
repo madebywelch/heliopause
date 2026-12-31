@@ -32,8 +32,10 @@ namespace Heliopause
             return Encoding.UTF8.GetString(bytes,0,bytes.Length-32);
         }
 
-        // Fuel cells have a Ship field of their own.
-        static string Number(int ship) => $"\"Ship\":{ship},\"Sounder\":";
+        // Fuel cells have a Ship field of their own. Read the hull by name and
+        // check that the legacy flag was written, since a missing bool defaults to false.
+        static bool Numbered(string json,int ship) =>
+            JsonUtility.FromJson<JourneyRecord>(json).Ship==ship && json.Contains("\"Sounder\":false");
 
         internal static void Files(string root)
         {
@@ -52,12 +54,12 @@ namespace Heliopause
                     $"old {ship} save keeps its trike and cells");
                 if(ship==ShipType.Dray)
                 {
-                    string numbered=before.Replace("\"Sounder\":true",Number(2)+"true");
+                    string numbered=before.Replace("\"Sounder\":true","\"Ship\":2,\"Sounder\":true");
                     JourneyChecks.FileRecord(file,numbered);
                     Require(new JourneyStore(folder).Latest is { Ship:3, Sounder:false } && Json(file)==numbered,
                         "numbered Sounder opens in Dray without changing the primary");
                     File.Copy(file,file+".bak");
-                    JourneyChecks.FileRecord(file,numbered.Replace(Number(2)+"true",Number(2)+"false"));
+                    JourneyChecks.FileRecord(file,numbered.Replace("\"Sounder\":true","\"Sounder\":false"));
                     var recovered=new JourneyStore(folder);
                     Require(recovered.Recovered && recovered.Latest is { Ship:3, Sounder:false },
                         "a mismatched number recovers the numbered Sounder backup in Dray");
@@ -75,7 +77,7 @@ namespace Heliopause
                 Require(store.Write(old),$"{ship} saved with its number");
                 string after=Json(file);
                 Require(after.Contains($"\"Version\":{JourneyRecord.Schema},") &&
-                    after.Contains(Number(ship.Id)+"false"),
+                    Numbered(after,ship.Id),
                     $"the numbered {ship} save carries the current version and the flag that older builds read");
                 Require(new JourneyStore(folder).Latest?.Hull==ship,$"numbered {ship} save opens again");
 
@@ -85,15 +87,17 @@ namespace Heliopause
                 while(later==2 || ShipType.Find(later)!=null) later++;
                 foreach(var (number,version,why) in new[]{(99,1,"unknown"),(later,2,"later"),(-1,1,"negative")})
                 {
-                    JourneyChecks.FileRecord(file,after.Replace(Number(ship.Id),Number(number))
-                        .Replace($"\"Version\":{JourneyRecord.Schema},",$"\"Version\":{version},"));
+                    var invalid=JsonUtility.FromJson<JourneyRecord>(after);
+                    invalid.Ship=number;
+                    invalid.Version=version;
+                    JourneyChecks.FileRecord(file,JsonUtility.ToJson(invalid));
                     var bytes=File.ReadAllBytes(file);
                     var strange=new JourneyStore(folder);
                     Require(strange.Latest==null && strange.Problem=="Update to resume this flight." &&
                         File.ReadAllBytes(file).AsSpan().SequenceEqual(bytes),
                         $"a save from a ship with {why} number is refused and the {ship} backup does not replace it");
                 }
-                JourneyChecks.FileRecord(file,after.Replace(Number(ship.Id)+"false",Number(ship.Id)+"true"));
+                JourneyChecks.FileRecord(file,after.Replace("\"Sounder\":false","\"Sounder\":true"));
                 var mixed=new JourneyStore(folder);
                 Require(mixed.Recovered && mixed.Latest.Hull==ship,$"a number and flag that disagree fall back to the {ship} backup");
 
@@ -162,7 +166,7 @@ namespace Heliopause
                     $"{ship} ramp, vehicles, cells and weight");
                 Journey.Save(game);
                 string json=Json(Path.Combine(Root,"Journey.sav"));
-                Require(json.Contains(Number(ship.Id)+"false") &&
+                Require(Numbered(json,ship.Id) &&
                     json.Contains($"\"Version\":{JourneyRecord.Schema},"),$"the next save numbers the {ship}");
                 var written=new JourneyStore(Root);
                 Require(!written.Recovered && written.Latest is { } saved && saved.Hull==ship &&
