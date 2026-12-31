@@ -1,3 +1,6 @@
+0435
+- First steel remembers your furnace and its ore while you're away
+
 0434
 - Pickup messages wait until you close Quests or Attributes
 

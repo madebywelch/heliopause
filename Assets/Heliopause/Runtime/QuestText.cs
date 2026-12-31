@@ -49,7 +49,7 @@ namespace Heliopause
         {
             site??=Pack.LockerSite??Home.Carried??Home.NearestOwn(120);
             // Out at the seam, price the post and count ore at the workshop we left.
-            bool away=site==null && quest==(int)Quest.Power;
+            bool away=site==null && (quest==(int)Quest.Power || quest==(int)Quest.Steel);
             if(away) site=Workshop(OceanWorld.World);
             bool Has(HomeKind part) => site?.Has(part)==true;
             bool room=site?.Standing==true;
@@ -241,10 +241,12 @@ namespace Heliopause
                         $"Fit beside Swift, clear of the steps. {use}   Take the plug at the post.",
                         $"{use}   Connect beside the steps. Set the post to charge home from ship.","Dig iron and find graphite with Ore at the helm. "+load);
                 case 5:
+                    string setup=Has(HomeKind.Furnace)?supply:$"Fit a furnace ({furnace.Words}). "+supply;
+                    if(reserve) setup+=$" A post costs {post.Words}.";
                     return new("First steel", $"Metal for furniture or a canister. {steel.KWh:0.##} kWh per melt.",new[] { MeltCost() },WorkshopShort(),
-                        InTray(Tool.Steel)>0?Oven("Take steel from Bars out."):Heat(),
+                        !away && InTray(Tool.Steel)>0?Oven("Take steel from Bars out."):Heat(),
                         "Steel in Bars out.",$"Take {can.Steel} steel for the next trip.",
-                        $"Fit a furnace ({furnace.Words}). "+supply+$" A post costs {post.Words}.","Dig Banded iron. Find Graphite schist with Ore at the helm.",
+                        setup,"Dig Banded iron. Find Graphite schist with Ore at the helm.",
                         load+" "+ratio,"Grade changes the yield. Take steel from the lower rows marked Bars out.");
                 case 6:
                     var furniture=(Has(HomeKind.Table)?default:table)+(Has(HomeKind.Chair)?default:chair);
