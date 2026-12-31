@@ -83,7 +83,9 @@ namespace Heliopause
         float readUntil,nextRead;
         internal int Number => number;
         internal bool Reviewing => Preview;
-        internal bool CanReview => source!=null && crewShot==WithCrew && !Reviewing && !Sensitive;
+        internal bool CanReview => !Reviewing && !Sensitive && (source!=null && crewShot==WithCrew || !Busy && !waitingForFile && Pending);
+        internal bool Unreadable { get; private set; }
+        internal void DiscardUnreadable() { if(Unreadable && RemovePending()) Unreadable=false; }
         internal Texture2D Preview { get; private set; }
         internal ShotReport Report { get; private set; }
         internal ReadOnlyMemory<byte> Image { get; private set; }
@@ -123,8 +125,11 @@ namespace Heliopause
             GetComponent<Instruments>().OpenReport();
         }
 
-        internal void Dismiss()
+        internal bool Dismiss(bool discard=false,bool allowStay=false)
         {
+            // A draft stays editable. Clearing a reopened draft's note also updates the file.
+            if(!discard && Reviewing && !Frozen && (Note!="" || Pending) && Problem(Note)=="" &&
+                !Keep(Report.Write(Note,Image.Span),false) && allowStay) return false;
             ForgetDelivery();
             waitingForFile=false;
             source=null;
@@ -135,6 +140,7 @@ namespace Heliopause
             Note="";
             if(Preview) Destroy(Preview);
             Preview=null;
+            return true;
         }
 
         void Saved(byte[] png)
@@ -197,6 +203,15 @@ namespace Heliopause
         internal bool OpenReview()
         {
             if(!CanReview) return false;
+            if(Pending)
+            {
+                if(Unreadable) return false;
+                try { if(Restore()) return true; }
+                catch(Exception error) when(error is IOException or UnauthorizedAccessException or UnityException or
+                    ArgumentException or Newtonsoft.Json.JsonException or OverflowException) { }
+                Unreadable=true;
+                return false;
+            }
             Texture2D picture=null;
             try
             {
@@ -265,7 +280,7 @@ namespace Heliopause
         Snapshots shots;
         GUIStyle noteStyle;
         int returnFocus;
-        bool focusNote;
+        bool focusNote,confirmDiscard;
         float openedAt;
         (string name,string value)[] summary;
         string[] everything;
@@ -273,7 +288,7 @@ namespace Heliopause
         GUIStyle reportStyle;
 
         internal bool NoticeAvailable => !Choosing && !game.Pack.Open && !confirmNew && !game.Hands.Covering &&
-            !PictureOptions.Racing && !game.weather.DebugPanel.Open && shots.CanReview;
+            !PictureOptions.Racing && !game.weather.DebugPanel.Open && shots.CanReview && !shots.Pending;
 
         internal void ReviewNotice()
         {
@@ -291,7 +306,8 @@ namespace Heliopause
         void BeginReview(int focus)
         {
             returnFocus=focus;
-            focusNote=true;
+            confirmDiscard=false;
+            focusNote=!shots.Frozen;
             openedAt=Time.unscaledTime;
         }
 
@@ -304,9 +320,17 @@ namespace Heliopause
             else CloseReview();
         }
 
-        void CloseReview()
+        void DiscardReview()
         {
-            shots.Dismiss();
+            if(shots.Sending || shots.Arrived) return;
+            if(!confirmDiscard) { confirmDiscard=true; return; }
+            confirmDiscard=false;
+            if(shots.RemovePending()) CloseReview(true);
+        }
+
+        void CloseReview(bool discard=false)
+        {
+            if(!shots.Dismiss(discard,Choosing && shots.SafeReview)) return;
             summary=null;
             everything=null;
             caughtAt=Time.frameCount;
@@ -321,12 +345,13 @@ namespace Heliopause
             var step=hands?.OnPad==true ? hands.Step() : MenuStep.None;
             if(!Choosing || !shots.SafeReview) CloseReview();
             else if(hands?.Down(Act.Menu)==true) LeaveReview();
+            else if(step==MenuStep.LastPage) DiscardReview();
             else if(step==MenuStep.Use)
             {
                 if(shots.Arrived || shots.Refused) CloseReview();
                 else if(Settled) shots.Send();
             }
-            else if(step is MenuStep.NextPage or MenuStep.LastPage) ReadEverything();
+            else if(step==MenuStep.NextPage) ReadEverything();
             else if(step is MenuStep.Up or MenuStep.Down) firstLine+=step==MenuStep.Down?PageLines/2:-PageLines/2;
             return true;
         }
@@ -362,9 +387,9 @@ namespace Heliopause
         {
             GUI.depth=-12;
             Fill(0,0,w,h,CabinLight.Hull);
-            GUI.BeginGroup(new Rect((w-932)/2,(h-598)/2,932,598));
+            GUI.BeginGroup(new Rect((w-932)/2,(h-676)/2,932,676));
             Text(0,0,$"Report a problem   /   Shot {shots.Number}",26,frost);
-            Plain(500,8,shots.Arrived?"Arrived":shots.Sending?"Sending":shots.Frozen?"Not confirmed":"Nothing is sent yet",16,water,432,TextAnchor.MiddleRight);
+            Plain(500,8,shots.Arrived?"Arrived":shots.Sending?"Sending":shots.Frozen?"Saved on this device":"Nothing is sent yet",16,water,432,TextAnchor.MiddleRight);
             Fill(0,52,932,1,rail);
             Fill(0,72,608,342,CabinLight.Recess);
             if(everything!=null) DrawEverything();
@@ -398,20 +423,24 @@ namespace Heliopause
             GUI.enabled=enabled;
             if(focusNote) { GUI.FocusControl("Shot note"); focusNote=false; }
             string issue=Snapshots.Problem(shots.Note);
-            string say=shots.Said ?? (issue==""?"Closing this discards your note. The screenshot stays in Shots.":issue);
-            Plain(0,541,say,14,shots.Arrived || shots.Sending?water:shots.Said!=null || issue!=""?amber:muted,608,TextAnchor.MiddleLeft);
-            Plain(0,563,"Goes to the makers, is stored privately and deleted after 365 days. Nobody answers.",14,frost,608,TextAnchor.MiddleLeft);
+            string say=shots.Said ?? (issue==""?"Closing keeps one report with a note on this device.":issue);
+            if(confirmDiscard) say="Discard this report? The screenshot stays in Shots.";
+            Plain(0,542,say,16,confirmDiscard?CabinLight.Flare:shots.Arrived || shots.Sending?water:shots.Said!=null || issue!=""?amber:muted,932,TextAnchor.MiddleLeft);
+            if(shots.Frozen && !shots.Arrived && !shots.Sending && !shots.Refused && !confirmDiscard)
+                Plain(0,568,"Report kept on this device. Press Send again to retry.",15,frost,932,TextAnchor.MiddleLeft);
+            else Plain(0,568,"Goes to the makers, is stored privately and deleted after 365 days. Nobody answers.",14,frost,932,TextAnchor.MiddleLeft);
+            Fill(0,608,932,1,rail);
             bool pad=game.Hands.OnPad, over=shots.Arrived || shots.Refused;
             string Signed(Btn button,string label) => pad?$"{Hands.Sign(button)}  {label}":label;
-            GUI.enabled=enabled && shots.CanSend;
-            bool send=Button(new Rect(636,458,296,36),shots.Arrived?"Arrived":shots.Refused?"Not accepted":shots.Sending?"Sending":
-                Signed(Btn.Cross,shots.Frozen?"Send again":"Send"),!over);
-            GUI.enabled=enabled;
-            bool close=Button(new Rect(636,500,296,36),over?Signed(Btn.Cross,"Close"):Signed(Btn.Circle,shots.Sending?"Stop":shots.Frozen?"Close":"Keep local"),over);
-            if(Button(new Rect(636,542,296,36),Signed(Btn.R1,everything!=null?"Show the picture":"Read everything"))) ReadEverything();
+            bool close=KitButton(new Rect(0,626,176,42),Signed(over?Btn.Cross:Btn.Circle,shots.Sending?"Stop":"Close"),over);
+            bool discard=!shots.Arrived && !shots.Sending && KitButton(new Rect(190,626,200,42),
+                Signed(Btn.L1,confirmDiscard?"Confirm discard":"Discard report"));
+            if(KitButton(new Rect(404,626,240,42),Signed(Btn.R1,everything!=null?"Show the picture":"Read everything"))) ReadEverything();
+            bool send=shots.CanSend && KitButton(new Rect(658,626,274,42),Signed(Btn.Cross,shots.Frozen?"Send again":"Send"),true);
             GUI.EndGroup();
-            if(send && Settled) shots.Send();
+            if(send && Settled) { confirmDiscard=false; shots.Send(); }
             else if(close) LeaveReview();
+            else if(discard) DiscardReview();
         }
     }
 }

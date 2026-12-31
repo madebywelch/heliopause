@@ -1063,7 +1063,7 @@ namespace Heliopause
             // A room says on one line what it takes and what there is.
             bool sized=build.Ready && build.Kind==HomeWheel.Room, scarce=build.Scarce;
             Text(left+16,y-17,build.Card,17,sized && scarce?Brass:Ivory,sized?wide-32:wide-190);
-            if(!sized) Text(left+wide-166,y-15,build.Cost>0 && !scarce && !build.Shutting?$"{build.Stock-build.Cost:N0} kg left":$"{build.Stock:N0} kg stock",15,scarce?Brass:SteelText,150,true);
+            if(!sized) Text(left+wide-166,y-15,build.Cost>0 && !scarce && !build.Shutting?$"{build.Stock-build.Cost:N0} blocks left":$"{build.Stock:N0} blocks",15,scarce?Brass:SteelText,150,true);
             Text(left+16,y+7,build.Note,14,no || sized && scarce?Brass:Ivory,wide-32);
             Text(left+16,y+28,build.Keys,13,SteelText,wide-32);
         }

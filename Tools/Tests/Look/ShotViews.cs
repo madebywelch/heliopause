@@ -29,7 +29,7 @@ namespace Heliopause
             protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request,CancellationToken token)
             {
                 var body=await request.Content.ReadAsByteArrayAsync();
-                if(request.Method!=HttpMethod.Post || request.RequestUri.AbsoluteUri!="https://heliopause-reports.madebywelch.com/report" ||
+                if(request.Method!=HttpMethod.Post || request.RequestUri.AbsoluteUri!="https://reports.playheliopause.com/report" ||
                     request.Headers.Any() || request.Content.Headers.ContentType.ToString()!="application/vnd.heliopause.report") Fault="a wrong request";
                 Bodies.Add(body);
                 if(Next!=null) return Next();
@@ -48,6 +48,73 @@ namespace Heliopause
                 if(Event.current.type==EventType.MouseDown) Landed=Event.current.mousePosition;
                 Draw?.Invoke();
             }
+        }
+
+        [LookView("report-delivery")]
+        static IEnumerator ReportDelivery(Vector3 spot,Vector3 light)
+        {
+            string root=Environment.GetEnvironmentVariable("HELIOPAUSE_SAVE_ROOT");
+            string profile=Path.Combine(Application.temporaryCachePath,Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(profile);
+            Environment.SetEnvironmentVariable("HELIOPAUSE_SAVE_ROOT",profile);
+            var ui=game.GetComponent<Instruments>();
+            ui.enabled=true;
+            game.Settings.numbers=0;
+            var shots=game.GetComponent<Snapshots>();
+            var mail=new Mailbox();
+            using var http=new HttpClient(mail);
+            shots.Client=http;
+            yield return Frames(6);
+            game.SetPaused(true);
+            yield return Frames(4);
+            shots.Frame();
+            for(int i=0;i<600 && !shots.Reviewing;i++) yield return null;
+            if(!shots.Reviewing) throw new InvalidOperationException("No review");
+            shots.Note="The view shook when I landed.";
+            yield return Frames(4);
+            HttpResponseMessage Limited()
+            {
+                var answer=new HttpResponseMessage((HttpStatusCode)429);
+                answer.Headers.RetryAfter=new System.Net.Http.Headers.RetryConditionHeaderValue(TimeSpan.FromMinutes(5));
+                return answer;
+            }
+            HttpResponseMessage Receipt()
+            {
+                using var hash=SHA256.Create();
+                string digest=string.Concat(hash.ComputeHash(mail.Bodies[0]).Select(x=>x.ToString("x2")));
+                return new HttpResponseMessage((HttpStatusCode)201){ Content=new StringContent("{\"receipt\":\""+digest+"\"}") };
+            }
+            foreach(var (label,reply,message) in new (string,Func<HttpResponseMessage>,string)[]
+            {
+                ("no-host",()=>throw new HttpRequestException("No host",new WebException("DNS",WebExceptionStatus.NameResolutionFailure)),"No connection"),
+                ("closed",()=>new HttpResponseMessage((HttpStatusCode)503),"Reports are closed"),
+                ("limit",Limited,"Too many reports. Try again in 5 min."),
+                ("timeout",null,"No reply after a minute"),
+                ("arrived",Receipt,"It arrived")
+            })
+            {
+                mail.Next=reply;
+                if(!shots.Send()) throw new InvalidOperationException("Cannot send "+label+" "+shots.Said);
+                yield return Frames(6);
+                if(reply==null) typeof(Snapshots).GetField("giveUp",Instance).SetValue(shots,0d);
+                for(int i=0;i<300 && shots.Sending;i++) yield return null;
+                yield return Frames(4);
+                if(mail.Fault!="" || !shots.Said.StartsWith(message) || shots.Pending==shots.Arrived ||
+                    !mail.Bodies[^1].SequenceEqual(mail.Bodies[0])) throw new InvalidOperationException(label+" "+shots.Said+" "+mail.Fault);
+                Save("report-"+label);
+                if(label=="no-host")
+                {
+                    typeof(Instruments).GetMethod("CloseReview",Instance).Invoke(ui,new object[]{false});
+                    yield return Frames(4);
+                    ui.OpenReport();
+                    yield return Frames(4);
+                    if(!shots.CanSend || !shots.Frozen || shots.Note!="The view shook when I landed.")
+                        throw new InvalidOperationException("Report did not reopen");
+                }
+            }
+            shots.Client=null;
+            Environment.SetEnvironmentVariable("HELIOPAUSE_SAVE_ROOT",root);
+            Directory.Delete(profile,true);
         }
 
         [LookView("shot-review")]
@@ -257,8 +324,8 @@ namespace Heliopause
                 ("a receipt for something else",()=>Say(201,"{\"receipt\":\""+new string('0',64)+"\"}"),ShotDelivery.Unconfirmed),
                 ("no receipt",()=>Say(201,"thanks"),ShotDelivery.Unconfirmed),
                 ("a redirect",()=>Say(302),ShotDelivery.Unconfirmed),
-                ("a closed service",()=>Say(503),"Reports cannot be taken right now. Try again later."),
-                ("a limit",()=>Say(429),"Too many reports for now. Try again later.")
+                ("a closed service",()=>Say(503),"Reports are closed for now. Try again later."),
+                ("a limit",()=>Say(429),"Too many reports. Try again in 1 min.")
             })
             {
                 mail.Next=next;
@@ -284,7 +351,7 @@ namespace Heliopause
             {
                 var lost=Task.Run(()=>ShotDelivery.Send(ShotDelivery.Service,mail.Bodies[0],new CancellationTokenSource(20000).Token,nowhere));
                 while(!lost.IsCompleted) yield return null;
-                Require(lost.Result==(ShotDelivery.Outcome.Again,"No connection to the report service. Nothing was sent."),nowhere+" says that nothing was sent, "+lost.Result);
+                Require(lost.Result==(ShotDelivery.Outcome.Again,"No connection to the report service."),nowhere+" says that nothing was sent, "+lost.Result);
             }
 
             // From the pause menu without a shot: the game takes one without the menu.
@@ -316,8 +383,8 @@ namespace Heliopause
             var shift=desk.Landed-Vector2.one*20;
             for(int i=0;i<2;i++)
             {
-                Mouse_(EventType.MouseDown,new Vector2(958,577)-shift);
-                Mouse_(EventType.MouseUp,new Vector2(958,577)-shift);
+                Mouse_(EventType.MouseDown,new Vector2(968,709)-shift);
+                Mouse_(EventType.MouseUp,new Vector2(968,709)-shift);
             }
             yield return Answered();
             Require(mail.Bodies.Count==sent+2 && shots.Refused && !shots.Send(),"two quick clicks send once, and a refusal ends it");

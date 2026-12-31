@@ -480,7 +480,13 @@ namespace Heliopause
 
         // ------------------------------------------------- what comes in over the sill
 
-        static bool Ajar(Expedition game,Mouth m) => m.way.z!=0 ? game.ObservedRamp?.Aperture>.12f : game.HatchAperture>.12f;
+        static bool Ajar(Expedition game,Mouth m)
+        {
+            // The burst spans the whole frame. Wait for the leaf to clear it,
+            // then leave the loose earth in place until the door nearly shuts.
+            float aperture=m.way.z!=0 ? game.ObservedRamp?.Aperture ?? 0 : game.HatchAperture;
+            return m.fallen ? aperture>.12f : aperture>=1;
+        }
 
         void Spill(Expedition game,Mouth m,float dt,bool holds)
         {

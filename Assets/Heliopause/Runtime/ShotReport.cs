@@ -21,7 +21,7 @@ namespace Heliopause
         internal string Id => (string)facts["Id"];
         internal JObject Facts => (JObject)facts.DeepClone();
 
-        ShotReport(JObject facts,JObject schema) => (this.facts,this.schema)=(facts,schema);
+        internal ShotReport(JObject facts,JObject schema) => (this.facts,this.schema)=(facts,schema);
 
         internal static JObject Schema() => JObject.Parse(Resources.Load<TextAsset>("ShotReport").text);
 

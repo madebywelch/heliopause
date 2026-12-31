@@ -558,7 +558,7 @@ namespace Heliopause
                 moveSite!=null?$"Move {HomeShape.Name(Kind).ToLowerInvariant()}":
                 Drawing?!Aimed || Why is not (HomeRefusal.None or HomeRefusal.Stock or HomeRefusal.Steel)?"Room"+coat:$"{Size.w} x {Size.d} cells    {first.Words} per frame    {Whole.Words} total":
                 HomeShape.Framable(Kind) && !solid?$"{HomeShape.Name(Kind)} frame    {first.Words} now    {(whole-first).Words} to close{coat}":
-                HomeShape.Fitted(Kind) && whole.Blocks==whole.Kg?$"{HomeShape.Name(Kind)}    {whole.Kg} kg":$"{HomeShape.Name(Kind)}    {whole.Words}{coat}";
+                $"{HomeShape.Name(Kind)}    {whole.Words}{coat}";
             string space=counted<25?"":around==0?"Room for no more decks":$"Room for {around} more deck{(around==1?"":"s")}";
             string detail=null;
             Note=shut>0 && wait>0?$"{wait} frame{(wait==1?"":"s")} left":
@@ -668,13 +668,14 @@ namespace Heliopause
             if(Paving) Add("T survey");
             if(waiting) Add("Hold E close");
             Add(Drawing?"Hold Q parts and robots":"Hold Q parts");
+            if(HomeShape.Painted(Kind) || Drawing) Add(game.Hands.OnPad?
+                $"Tap {Hands.Sign(game.Settings.Physical(Ctx.Build,Btn.Down))} More / Colour":"R colour");
             if(past!=null) Add("Z take back");
             if(choices.Count>1 && !Drawing) Add("T next place");
             // Few enough to be read. What is looked at has keys of its own.
             if(view!=null && (fixture!=0 || view.Site.Parts.ContainsKey(struck))) { Add("C copy"); if(!Pads(view,fixture)) Add("F move"); Add(Pads(view,fixture)?"Hold X take up":"Hold X take down"); }
             else
             {
-                if(HomeShape.Painted(Kind) || Drawing) Add("R colour");
                 if(HomeShape.Upright(Kind) || HomeShape.Fitted(Kind) || site==draft && draft!=null) Add("Wheel turn");
             }
             return line.ToString();

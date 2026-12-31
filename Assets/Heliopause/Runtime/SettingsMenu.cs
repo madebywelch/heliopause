@@ -556,9 +556,10 @@ namespace Heliopause
             if(keyNote!=null && !confirmReset && !confirmQuit) Line(RowsLeft+146,y+6,keyNote,amber,280);
             if(!confirmReset && !confirmQuit && keyNote==null && !Capturing && before==null && !PictureOptions.Racing &&
                 (shots.CanReview || shots.CanFrame) &&
-                FootButton(new Rect(RowsLeft+146,y,259,42),shots.CanReview?$"Report a problem   /   Shot {shots.Number}":"Report a problem"))
+                FootButton(new Rect(RowsLeft+146,y,259,42),shots.Pending?(shots.Unreadable?"Discard unreadable report?":"Review saved report"):shots.CanReview?$"Report a problem   /   Shot {shots.Number}":"Report a problem"))
             {
-                if(!shots.CanReview) shots.Frame();
+                if(shots.Unreadable) shots.DiscardUnreadable();
+                else if(!shots.CanReview) shots.Frame();
                 else if(shots.OpenReview()) BeginReview(GUIUtility.keyboardControl);
                 else foot=0;
                 return;

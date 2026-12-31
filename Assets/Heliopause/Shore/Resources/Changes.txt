@@ -1,3 +1,8 @@
+0379
+- The Builder wheel shows how many blocks each part will leave
+- You can reopen a saved report and send it again
+- Loose earth falls in once the hatch slides clear
+
 0378
 - Warnings stay above windows and ore pickups add up above the belt
 - Hold O to see hull damage without switching views

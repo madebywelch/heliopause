@@ -11,8 +11,7 @@ namespace Heliopause
 
         void OnDestroy()
         {
-            if(sector) Destroy(sector);
-            if(sectorEdge) Destroy(sectorEdge);
+            if(blockSign) Destroy(blockSign);
             if(shade) Destroy(shade);
             if(plain) Destroy(plain);
             if(aperture) Destroy(aperture);
@@ -81,7 +80,7 @@ namespace Heliopause
         {
             float height=string.IsNullOrEmpty(detail)?56:78;
             var r=new Rect(x,y,MenuWidth,height);
-            game.Hands.Offer(r,primary);
+            game.Hands.Offer(r,primary,title);
             bool hover=game.Hands.On(r);
             var tint=hover?frost:primary?amber:muted;
             if(hover) Fill(x,y,r.width,height,CabinLight.Focus);

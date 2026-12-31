@@ -10,7 +10,7 @@ namespace Heliopause
     public sealed partial class Expedition
     {
         // SITE serves the ship. Walking there with the pack does not move the racks.
-        internal string StockOffer()
+        internal string StockOffer(string unit="kg")
         {
             var site=LandingSite.Current;
             string range=site.Valid?StarMap.Range(FreightRoute.Offset(this,site.East,site.North).magnitude):
@@ -18,7 +18,7 @@ namespace Heliopause
             string action=Crew?.Active==true && !Crew.IsHost?"Host buys at":
                 Manifest.Credits<CourierManifest.StockPrice?$"Only {Manifest.Credits} cr.":
                 FreightDepot.Attending(this)?"Buy at":$"Land within {CourierManifest.Reach} m of";
-            return $"{action} SITE ({range})  {CourierManifest.StockKg} kg for {CourierManifest.StockPrice} cr";
+            return $"{action} SITE ({range})  {CourierManifest.StockKg} {unit} for {CourierManifest.StockPrice} cr";
         }
 
         internal string StockHint => "Stock = building blocks. "+StockOffer()+"  Helm > Map > Ship";
@@ -29,12 +29,15 @@ namespace Heliopause
     internal sealed partial class HomeField
     {
         // The part that is missing for a home that melts ore, and one line about it.
-        internal HomeKind Next(out string line)
+        internal HomeKind Next(HomeSite site,out string line)
         {
             line="";
             if(!game.Poor || game.Crew?.Active==true) return HomeKind.None;
-            HomeSite site=null;
-            foreach(var v in order) if(v.Site.Owner==game.FreightPeer && v.Site.Standing) { site=v.Site; break; }
+            if(site?.Standing!=true)
+            {
+                site=null;
+                foreach(var v in order) if(v.Site.Owner==game.FreightPeer && v.Site.Standing) { site=v.Site; break; }
+            }
             if(site==null)
             {
                 bool stands=false;
@@ -42,12 +45,11 @@ namespace Heliopause
                 if(!stands) line="Unfold your building crate first. A furnace needs a floor";
                 return HomeKind.None;
             }
-            var next=!site.Has(HomeKind.Furnace)?HomeKind.Furnace:
-                !site.Has(HomeKind.PowerPost) && Cold(site)?HomeKind.PowerPost:HomeKind.None;
+            var next=!site.Has(HomeKind.Furnace)?HomeKind.Furnace:HomeWheel.NeedsPost(site)?HomeKind.PowerPost:HomeKind.None;
             if(next==HomeKind.None) return next;
             int lacks=HomeCost.Of(next).Blocks-BuildStock(site);
-            line=lacks>0?$"{HomeShape.Name(next)} short {lacks} kg. "+game.StockHint:
-                next==HomeKind.Furnace?HomeWheel.FurnaceTip:HomeWheel.PostTip;
+            line=lacks>0?$"{HomeShape.Name(next)} next. {lacks} blocks missing":
+                next==HomeKind.Furnace?"A furnace melts ore into bars.":"A power post connects your home to your ship.";
             return next;
         }
 

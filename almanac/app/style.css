@@ -635,3 +635,207 @@ kbd {
   padding: 0;
   list-style: none;
 }
+/* The main page. One way down: orbit, sand, snow, home. */
+body:has(.front) > header {
+  position: absolute;
+  inset-inline: 0;
+  z-index: 2;
+  border: 0;
+}
+.scene {
+  position: relative;
+  isolation: isolate;
+  display: flex;
+  align-items: flex-end;
+  min-height: min(100svh, 62vw);
+  overflow: hidden;
+}
+.scene .clip {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+}
+.clip img,
+.clip video {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.clip::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(0deg, #0a131a 0, #0a131abf 24%, transparent 58%);
+}
+.clip button {
+  position: absolute;
+  right: 5%;
+  bottom: 24px;
+  z-index: 1;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  background: #0a131a99;
+  cursor: pointer;
+}
+.first {
+  min-height: 100svh;
+}
+.words {
+  padding-block: 120px clamp(40px, 6vw, 88px);
+  pointer-events: none;
+}
+.words > * {
+  pointer-events: auto;
+}
+.words p {
+  max-width: 46ch;
+  margin-bottom: 20px;
+  color: var(--paper);
+  font-size: clamp(17px, 1.3vw, 21px);
+  text-wrap: pretty;
+}
+.words small {
+  margin-left: 16px;
+  color: var(--rain);
+  font-size: 15px;
+}
+.front h1,
+.front h2 {
+  text-wrap: balance;
+}
+.front h1 {
+  margin-bottom: 20px;
+  font-size: clamp(50px, 8.4vw, 148px);
+}
+.front h1 span {
+  display: block;
+  color: var(--gold);
+}
+.front h2 {
+  max-width: 18ch;
+  font-size: clamp(38px, 5.2vw, 84px);
+}
+.front p a,
+.news a {
+  color: var(--gold);
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+.part {
+  padding-block: clamp(64px, 9vw, 140px);
+}
+.trio {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: clamp(12px, 2vw, 28px);
+  margin-top: 36px;
+}
+.trio img {
+  width: 100%;
+  aspect-ratio: 4 / 5;
+  object-fit: cover;
+}
+.trio.wide {
+  margin-block: 0 clamp(64px, 9vw, 140px);
+}
+.trio.wide img {
+  aspect-ratio: 16 / 10;
+}
+.trio h3 {
+  margin-top: 14px;
+  font:
+    26px / 1.2 Georgia,
+    serif;
+}
+.pair {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 48px clamp(32px, 6vw, 96px);
+}
+.pair p {
+  max-width: 44ch;
+  margin-bottom: 14px;
+}
+.news {
+  margin-block: 28px;
+  border-bottom: 1px solid var(--rule);
+}
+.news > li {
+  display: grid;
+  grid-template-columns: 140px 1fr;
+  padding-block: 18px;
+  border-top: 1px solid var(--rule);
+}
+.get .words p {
+  max-width: 62ch;
+  margin-top: 24px;
+  font-size: 16px;
+}
+.get .clip::after {
+  background: linear-gradient(0deg, #0a131a 0, #0a131ad9 38%, transparent 64%);
+}
+@media (max-width: 767px) {
+  .first {
+    min-height: 88svh;
+  }
+  .low {
+    display: block;
+    min-height: 0;
+  }
+  .low .clip {
+    position: relative;
+    aspect-ratio: 5 / 4;
+  }
+  .low .words {
+    margin-top: -32px;
+    padding-top: 0;
+  }
+  .get .clip::after,
+  .clip::after {
+    background: linear-gradient(0deg, #0a131a 0, transparent 45%);
+  }
+  .first .clip::after {
+    background: linear-gradient(0deg, #0a131a 0, #0a131abf 24%, transparent 58%);
+  }
+  .words small {
+    display: block;
+    margin: 12px 0 0;
+  }
+  .trio:not(.wide) {
+    /* The page margin, 5% of the page seen from inside 90% of it. vw would count the scrollbar too. */
+    margin-inline: calc(-100% / 18);
+    padding-inline: calc(100% / 18);
+    grid-template-columns: repeat(3, 68vw);
+    overflow-x: auto;
+    scroll-snap-type: x proximity;
+    scroll-padding-inline: 5vw;
+  }
+  .trio a {
+    scroll-snap-align: start;
+  }
+  .trio.wide,
+  .pair,
+  .news > li {
+    grid-template-columns: 1fr;
+  }
+  .clip button {
+    top: 16px;
+    bottom: auto;
+  }
+  .first button {
+    top: 130px;
+  }
+}
+.part + .part {
+  padding-top: 0;
+}
+@media (min-width: 768px) {
+  .get .words {
+    padding-top: 36vw;
+  }
+}

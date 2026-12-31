@@ -87,7 +87,7 @@ namespace Heliopause
             // A remapped shortcut can take the width of "Right Option".
             float button=KeyMap.Changed?228:156;
             var r=new Rect(right-button,40,button,36);
-            game.Hands.Offer(r);
+            game.Hands.Offer(r,name:"What is new");
             if(paint)
             {
                 bool hover=game.Hands.On(r);

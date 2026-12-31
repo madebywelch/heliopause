@@ -1,6 +1,7 @@
 #if UNITY_EDITOR
 using System;
 using System.Collections;
+using System.Collections.Generic;
 using System.IO;
 using System.Reflection;
 using UnityEditor;
@@ -12,6 +13,45 @@ using Object=UnityEngine.Object;
 
 namespace Heliopause
 {
+    public sealed partial class Hands
+    {
+        // Walk the same focus graph as Steps without pressing Quit or starting a flight.
+        internal IEnumerable<string> TitleButtons()
+        {
+            int first=spots.FindIndex(s=>s.First);
+            if(first<0) throw new InvalidOperationException("No initial title focus");
+            var reached=new HashSet<int> { first };
+            var pending=new Queue<int>();
+            pending.Enqueue(first);
+            var directions=new[]{Vector2Int.up,Vector2Int.down,Vector2Int.left,Vector2Int.right};
+            while(pending.Count>0)
+            {
+                int at=pending.Dequeue();
+                foreach(var direction in directions)
+                {
+                    int next=Beyond(spots[at].Box,direction,at);
+                    if(reached.Add(next)) pending.Enqueue(next);
+                }
+            }
+            var screen=new Rect(0,0,Screen.width,Screen.height);
+            for(int i=0;i<spots.Count;i++)
+            {
+                var spot=spots[i];
+                if(!screen.Contains(spot.Box.center) || Under(spot.Box.center)!=i)
+                    throw new InvalidOperationException($"Cannot point at {spot.Name} at {spot.Box}");
+                if(!reached.Contains(i))
+                    throw new InvalidOperationException("Cannot navigate to "+spot.Name);
+                yield return spot.Name switch
+                {
+                    "Controls & settings"=>"Settings",
+                    "F1   Almanac"=>"Almanac",
+                    null=>throw new InvalidOperationException("Unnamed title button at "+spot.Box),
+                    _=>spot.Name
+                };
+            }
+        }
+    }
+
     // Follow the same pilot through replacement, cancellation and saved-flight scene changes.
     public sealed class TitleChecks : MonoBehaviour
     {
@@ -408,11 +448,13 @@ namespace Heliopause
                 Unchanged();
             }
             yield return Shot(Journey.Available?"Saved":"Fresh");
-            // The controller uses the same clickable rectangles as the mouse.
-            var buttons=(ICollection)typeof(Hands).GetField("spots",Instance).GetValue(game.Hands);
-            int expected=5+(Journey.Available?1:0)+(WhatsNew.Read(WhatsNew.Source).Count>1?1:0);
-            Require(game.Hands.OnPad && buttons.Count==expected,
-                $"no ship controls among {buttons.Count} title buttons, expected {expected}, controller active {game.Hands.OnPad}");
+            Require(game.Hands.OnPad,"controller input reached the title");
+            var expected=new HashSet<string> { "New journey","Free flight","Multiplayer","Settings","Almanac","Quit" };
+            if(Journey.Available) expected.Add("Continue");
+            if(WhatsNew.Read(WhatsNew.Source).Count>1) expected.Add("What is new");
+            foreach(string name in game.Hands.TitleButtons())
+                Require(expected.Remove(name),"expected, unique title button: "+name);
+            Require(expected.Count==0,"no missing title buttons: "+string.Join(", ",expected));
             foreach(var arrow in new[]{UnityEngine.InputSystem.Key.LeftArrow,UnityEngine.InputSystem.Key.RightArrow})
             {
                 Tap(arrow);

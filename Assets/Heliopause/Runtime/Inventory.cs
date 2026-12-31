@@ -670,6 +670,50 @@ namespace Heliopause
         static void Plate(Rect r,Color color,float radius=5,float border=0) =>
             GUI.DrawTexture(r,Texture2D.whiteTexture,ScaleMode.StretchToFill,true,0,color,border,radius);
 
+        static void SlotPlate(Rect r,bool over,bool selected,bool held=false,bool empty=false)
+        {
+            Plate(r,over?Burnished:selected?CabinLight.Selected:empty?Inset:CabinLight.Raised);
+            Plate(r,over?Ivory:selected?Brass:held?SteelText:Lip,5,over||selected?2:1);
+        }
+
+        void CardPlate(Rect box,string title,Color accent)
+        {
+            Plate(box,Inset,8);
+            Plate(box,accent,8,1);
+            Text(box.x+16,box.y+7,title,21,accent,box.width-32);
+        }
+
+        // A single block of building stock, shared with the Ship page.
+        Texture2D blockSign;
+        void BlockSign(Rect box)
+        {
+            PrepareWheel();
+            GUI.DrawTexture(box,blockSign,ScaleMode.ScaleToFit);
+        }
+
+        internal void PrepareWheel()
+        {
+            if(!blockSign)
+            {
+                const int size=64;
+                blockSign=new Texture2D(size,size,TextureFormat.RGBA32,true) { name="Building stock", wrapMode=TextureWrapMode.Clamp };
+                var pixels=new Color32[size*size];
+                for(int i=0;i<pixels.Length;i++)
+                {
+                    float x=i%size-31.5f,y=i/size-31.5f, slope=Mathf.Abs(x)*.5f;
+                    if(Mathf.Abs(x)>29 || Mathf.Abs(y)>31-slope) continue;
+                    if(y>slope+1) pixels[i]=water;
+                    else if(y<slope-1 && Mathf.Abs(x)>1)
+                    {
+                        float shade=x<0?.67f:.44f;
+                        pixels[i]=new Color(water.r*shade,water.g*shade,water.b*shade);
+                    }
+                }
+                blockSign.SetPixels32(pixels);
+                blockSign.Apply(true,true);
+            }
+        }
+
         bool KitButton(Rect r,string label,bool primary=false)
         {
             game.Hands.Offer(r,primary);
@@ -757,8 +801,7 @@ namespace Heliopause
             bool belt=i<Inventory.BeltSize;
             bool held=!empty && belt && kit.Holding(i);
             float x=r.x,y=r.y,size=r.width/84;
-            Plate(r,over?Burnished:selected?CabinLight.Selected:empty||ghost?Inset:CabinLight.Raised);
-            Plate(r,over?Ivory:selected?Brass:held?SteelText:Lip,5,over||selected?2:1);
+            SlotPlate(r,over,selected,held,empty||ghost);
             if(belt) Text(x+1,y-4,BeltKeys[i],13,selected||held?Brass:SteelText,16,true);
             if(empty || ghost)
             {
@@ -851,9 +894,7 @@ namespace Heliopause
             float height=cardHeight+72;
             float y=Mathf.Clamp(pointerY-25,gap,h-height-gap);
             var box=new Rect(x,y,width,height);
-            Plate(box,Inset,8);
-            Plate(box,Brass,8,1);
-            Text(x+16,y+7,info.Name,21,Brass,inner);
+            CardPlate(box,info.Name,Brass);
             foreach(var line in cardLines) Text(x+16,y+line.offset,line.text,line.size,line.color,inner);
             float top=y+cardHeight;
             Fill(x+16,top+6,inner,1,Lip);

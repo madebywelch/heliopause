@@ -1,4 +1,5 @@
 using System;
+using System.IO;
 using System.Net;
 using System.Net.Http;
 using System.Net.Http.Headers;
@@ -16,11 +17,11 @@ namespace Heliopause
     // receipt. The service may be closed: then it says so, and no build changes.
     internal static class ShotDelivery
     {
-        const string Endpoint="https://heliopause-reports.madebywelch.com/report";
+        const string Endpoint="https://reports.playheliopause.com/report";
         // The service refuses more than this for data and picture together.
         internal const int MaxBody=1500000;
         internal enum Outcome { Arrived, Again, Refused }
-        internal const string Unconfirmed="Delivery unconfirmed. It may have arrived. Sending it again is safe.";
+        internal const string Unconfirmed="No receipt. It may have arrived. Retrying is safe.";
         static readonly Lazy<HttpClient> service=new(()=>
         {
             var http=new HttpClient(new HttpClientHandler { AllowAutoRedirect=false,UseCookies=false }) { MaxResponseContentBufferSize=16384 };
@@ -45,14 +46,19 @@ namespace Heliopause
                         // The digest covers the Id as well, it is part of the bytes.
                         return reply["receipt"] is JValue { Type:JTokenType.String } receipt && (string)receipt==digest
                             ? (Outcome.Arrived,"It arrived. Thank you.") : (Outcome.Again,Unconfirmed);
-                    case 429: return (Outcome.Again,"Too many reports for now. Try again later.");
-                    case 503: return (Outcome.Again,"Reports cannot be taken right now. Try again later.");
+                    case 429:
+                        var retry=response.Headers.RetryAfter;
+                        var wait=retry?.Delta ?? (retry?.Date-DateTimeOffset.UtcNow) ?? TimeSpan.FromMinutes(1);
+                        double seconds=Math.Max(1,Math.Ceiling(wait.TotalSeconds));
+                        string delay=seconds<60 ? $"{seconds} s" : $"{Math.Ceiling(seconds/60)} min";
+                        return (Outcome.Again,$"Too many reports. Try again in {delay}.");
+                    case 503: return (Outcome.Again,"Reports are closed for now. Try again later.");
                     case 507: return (Outcome.Again,"There is no room for more reports right now. Try again another day.");
                     case 400 or 409 or 413 or 415: return (Outcome.Refused,"The service did not accept this report. The screenshot stays in Shots.");
                     default: return (Outcome.Again,Unconfirmed);
                 }
             }
-            catch(HttpRequestException error) { return (Outcome.Again,Unreached(error) ? "No connection to the report service. Nothing was sent." : Unconfirmed); }
+            catch(HttpRequestException error) { return (Outcome.Again,Unreached(error) ? "No connection to the report service." : Unconfirmed); }
             catch(Exception error) when(error is OperationCanceledException or JsonException) { return (Outcome.Again,Unconfirmed); }
         }
 
@@ -88,8 +94,12 @@ namespace Heliopause
         internal bool Send()
         {
             if(!CanSend) return false;
-            frozen??=Report.Write(Note,Image.Span);
-            if(frozen==null) return false;
+            if(frozen==null)
+            {
+                var bytes=Report.Write(Note,Image.Span);
+                if(!Keep(bytes,true)) return false;
+                frozen=bytes;
+            }
             Said="Sending. If you stop now, it may arrive all the same.";
             giveUp=Time.realtimeSinceStartupAsDouble+SendPatience;
             stop=new CancellationTokenSource();
@@ -118,7 +128,11 @@ namespace Heliopause
             if(!Sending) return;
             if(!delivery.IsCompleted)
             {
-                if(Time.realtimeSinceStartupAsDouble>=giveUp) StopSending();
+                if(Time.realtimeSinceStartupAsDouble>=giveUp)
+                {
+                    StopSending();
+                    Said="No reply after a minute. It may have arrived.";
+                }
                 return;
             }
             var (how,said)=delivery.IsCompletedSuccessfully ? delivery.Result : (ShotDelivery.Outcome.Again,ShotDelivery.Unconfirmed);
@@ -127,8 +141,87 @@ namespace Heliopause
             Arrived=how==ShotDelivery.Outcome.Arrived;
             Refused=how==ShotDelivery.Outcome.Refused;
             if(!Arrived) return;
+            if(!RemovePending()) Said="It arrived. Could not delete the local copy.";
             frozen=null;
             Note="";
+        }
+
+        // One slot per local profile, separate from journey saves and numbered shots.
+        // Write before posting so even a quit during the request leaves the exact retry.
+        static string PendingPath => Path.Combine(Path.GetDirectoryName(Folder),"Pending.report");
+        internal bool Pending => File.Exists(PendingPath);
+
+        bool Keep(byte[] bytes,bool sent)
+        {
+            string path=PendingPath;
+            try
+            {
+                if(bytes==null || bytes.Length>ShotDelivery.MaxBody) throw new IOException();
+                Directory.CreateDirectory(Path.GetDirectoryName(path));
+                using(var writer=new BinaryWriter(File.Create(path+".tmp")))
+                {
+                    writer.Write(number);
+                    writer.Write(sent);
+                    writer.Write(bytes);
+                }
+                if(File.Exists(path)) File.Replace(path+".tmp",path,null);
+                else File.Move(path+".tmp",path);
+                return true;
+            }
+            catch(Exception error) when(error is IOException or UnauthorizedAccessException)
+            {
+                try { File.Delete(path+".tmp"); }
+                catch(Exception cleanup) when(cleanup is IOException or UnauthorizedAccessException) { }
+                Said="Could not save the report. Check disk space and try again.";
+                return false;
+            }
+        }
+
+        internal bool RemovePending()
+        {
+            try { File.Delete(PendingPath); return true; }
+            catch(Exception error) when(error is IOException or UnauthorizedAccessException)
+            {
+                Said="Could not delete the local report.";
+                return false;
+            }
+        }
+
+        bool Restore()
+        {
+            using var reader=new BinaryReader(File.OpenRead(PendingPath));
+            int shot=reader.ReadInt32();
+            bool sent=reader.ReadBoolean();
+            byte[] body=reader.ReadBytes(ShotDelivery.MaxBody+1);
+            int split=Array.IndexOf(body,(byte)'\n');
+            if(body.Length>ShotDelivery.MaxBody || split is <=0 or >ShotReport.MaxText) return false;
+            using var json=new JsonTextReader(new StringReader(Strict.GetString(body,0,split))) { DateParseHandling=DateParseHandling.None };
+            var facts=JObject.Load(json);
+            var schema=ShotReport.Schema();
+            if(json.Read() || !ShotReport.Fits(facts,schema,schema)) return false;
+            string note=(string)facts["Note"];
+            if(Problem(note)!="") return false;
+            var jpeg=body.AsSpan(split+1).ToArray();
+            var info=facts["Picture"];
+            using var hash=SHA256.Create();
+            if(jpeg.Length!=(int)info["Bytes"] || ShotReport.Hex(hash.ComputeHash(jpeg))!=(string)info["Sha256"]) return false;
+            var picture=new Texture2D(2,2,TextureFormat.RGB24,false);
+            try
+            {
+                if(!picture.LoadImage(jpeg,true) || picture.width!=(int)info["Width"] || picture.height!=(int)info["Height"]) return false;
+                facts.Remove("Note");
+                Report=new ShotReport(facts,schema);
+                number=shot;
+                Note=note;
+                Image=jpeg;
+                frozen=sent?body:null;
+                Said=sent?"No receipt yet. Retrying is safe.":null;
+                Preview=picture;
+                source=null;
+                until=0;
+                return true;
+            }
+            finally { if(!Reviewing) Destroy(picture); }
         }
 
         void ForgetDelivery()

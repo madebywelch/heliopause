@@ -13,6 +13,7 @@ namespace Heliopause
         {
             internal Rect Box; // In pixels, from the lower left like the mouse.
             internal bool First;
+            internal string Name;
         }
         readonly List<Spot> spots=new();
         int painted=-9,page;
@@ -216,12 +217,12 @@ namespace Heliopause
             spots.Clear();
         }
 
-        internal void Offer(Rect r,bool first=false)
+        internal void Offer(Rect r,bool first=false,string name=null)
         {
             if(!OnPad || ByLine || Event.current.type!=EventType.Repaint || !GUI.enabled) return;
             if(painted!=Time.frameCount) { painted=Time.frameCount; spots.Clear(); }
             var box=Pixels(r);
-            spots.Add(new Spot { Box=box, First=first });
+            spots.Add(new Spot { Box=box, First=first, Name=name });
             if(arriving && first) { cursor=box.center; arriving=false; }
         }
 

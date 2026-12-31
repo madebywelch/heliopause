@@ -36,7 +36,7 @@ function Install() {
             In your Downloads folder, double-click <b>HeliopauseSetup.exe</b>.
           </p>
         </li>
-        <li>
+        <li id="windows-warning">
           <h3>If a blue window appears</h3>
           <p>
             Windows does not know the game yet. Click <b>More info</b>, check that it says{" "}

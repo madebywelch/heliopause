@@ -37,7 +37,7 @@ for (const file of readdirSync("out", { recursive: true }).filter((f) => f.endsW
       errors.add(`${file}: unexpected page location`);
     pages.push(url);
   }
-  for (const [, ref] of html.matchAll(/\s(?:src|href)="([^"]+)"/g)) {
+  for (const [, ref] of html.matchAll(/\s(?:src|href|data-clip)="([^"]+)"/g)) {
     if (elsewhere.includes(ref)) continue;
     const url = new URL(ref, `${base}/${file}`);
     const target = join(

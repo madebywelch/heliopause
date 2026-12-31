@@ -37,6 +37,18 @@ namespace Heliopause
         internal HomeCost Price { get; private set; }
         internal HomeCost Bars => Field.Bars(Active?purse:null);
         internal bool Scarce => (Ready && Drawing?Whole:Price).Beyond(new HomeCost(Stock)+Bars).Kg>0;
+        HomeSite fittingSite;
+        internal HomeSite WheelSite
+        {
+            get
+            {
+                var part=Wheel.Choice==HomeKind.None?Wheel.Wanted:Wheel.Choice;
+                return HomeShape.Fitted(part) && part is not (HomeKind.Pad or HomeKind.DrayOutline or HomeKind.Greenhouse or HomeKind.Charger)
+                    ?fittingSite??(purse?.Standing==true?purse:null):purse;
+            }
+        }
+        internal int WheelStock => Field.BuildStock(WheelSite,Wheel.Choice!=HomeKind.Pad);
+        internal HomeCost WheelBars => Field.Bars(WheelSite);
         HomeSite purse; // The home that the stock on the card is counted for.
         internal float Undoing { get; private set; }
         // How many places the look could mean. The first is shown.
@@ -94,6 +106,7 @@ namespace Heliopause
             Card=Note="";
             Undoing=0;
             Wheel.Close();
+            fittingSite=purse=null;
             dragging=false;
             survey=Grade;
             stretching=spread=false;
@@ -129,7 +142,7 @@ namespace Heliopause
             bool option=k.Held(Act.Free);
             if(!Kit)
             {
-                Wheel.Wanted=Field.Next(out Wheel.Line);
+                Wheel.Wanted=Field.Next(purse,out Wheel.Line);
                 if(Wheel.Tick(k,dt,Kind,notch,out var taken,out bool tapped))
                 {
                     if(tapped) taken=former;
@@ -160,6 +173,7 @@ namespace Heliopause
             // Frames of walls are open to a boot and still something to look at.
             Framed(ray,false,ref stop,ref view,ref struck,ref fixture);
             Small(ray,Min(Reach,stop),ref view,ref fixture);
+            if(Wheel.Open) fittingSite=hit && solid.distance<=Reach?FittingSite(solid,GroundBed.Terrain(solid.collider)):null;
             Answer();
             if(Paving && !stretching && (survey!=null || k.Down(Act.NextPlace)))
             {
@@ -351,7 +365,9 @@ namespace Heliopause
             HomeKind.FieldFloor=>HomeKind.Deck, HomeKind.FieldWall=>HomeKind.Wall, HomeKind.FieldRoof=>HomeKind.Roof, HomeKind.FieldDoor=>HomeKind.Door, _=>kind
         };
 
-        internal string StockShort => purse!=null && Distant(purse,new HomeCost(1))
+        internal bool ShipStockDistant(HomeSite home) => home!=null && Distant(home,new HomeCost(1));
+
+        internal string StockShort => ShipStockDistant(purse)
             ?$"Stock = blocks. Park within {HomeLedger.Hose} m. "+game.StockOffer()+"  Helm > Map > Ship"
             :game.StockHint;
 
@@ -571,25 +587,28 @@ namespace Heliopause
             return (HomeShape.Slot(face)==HomeShape.West?p.x:p.z)<0;
         }
 
+        // A fitting on open ground belongs to the home with the shortest cable.
+        HomeSite FittingSite(RaycastHit solid,bool ground)
+        {
+            if(!ground) return Field.Struck(solid,out var view,out _,out var on) && on==0?view.Site:null;
+            HomeSite home=null;
+            float shortest=95;
+            foreach(var v in Field.Near)
+            {
+                if(!v.Awake || !v.Root || !Field.MayBuild(game.FreightPeer,v.Site.Owner)) continue;
+                float d=v.Site.Lead(v.Root.InverseTransformPoint(solid.point),out _);
+                if(d<shortest) (shortest,home)=(d,v.Site);
+            }
+            return home;
+        }
+
         void Fit(Ray ray,bool hit,RaycastHit solid,bool option)
         {
             if(!hit || solid.distance>Reach) return;
-            HomeSite home=null;
+            bool ground=GroundBed.Terrain(solid.collider);
+            var home=FittingSite(solid,ground);
             Vector3 p=default, n=default;
             var facing=Quaternion.identity;
-            bool ground=GroundBed.Terrain(solid.collider);
-            if(!ground && Field.Struck(solid,out var struckView,out _,out var on)) { if(on!=0) return; home=struckView.Site; }
-            else if(ground)
-            {
-                // The home that the shortest cable would reach.
-                float shortest=95;
-                foreach(var v in Field.Near)
-                {
-                    if(!v.Awake || !v.Root || !Field.MayBuild(game.FreightPeer,v.Site.Owner)) continue;
-                    float d=v.Site.Lead(v.Root.InverseTransformPoint(solid.point),out _);
-                    if(d<shortest) (shortest,home)=(d,v.Site);
-                }
-            }
             if(home==null || moveSite!=null && home!=moveSite) return;
             Field.Locate(home,out var at,out facing);
             p=Quaternion.Inverse(facing)*(solid.point-at);
