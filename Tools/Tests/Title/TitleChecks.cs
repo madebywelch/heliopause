@@ -481,8 +481,10 @@ namespace Heliopause
             var mass=game.Mass;
             Require(ship.DryKg==mass.DryKg && game.Vehicles.Count==(ship.Trike ? 2 : 0),
                 $"live ship has the expected dry weight and vehicles, {mass.DryKg:F0} kg, {game.Vehicles.Count} vehicles");
-            Require(!game.Poor && Mathf.Abs(mass.StoreKg-HomeLedger.Issued-game.Pack.Store.Kg-game.Stores.Kg)<.1f,
-                $"free flight weighs stock, stores and pack exactly once: poor={game.Poor}, outside={game.Outside}, kg={mass.StoreKg}, stock={HomeLedger.Issued}, stores={game.Stores.Kg}, pack={game.Pack.Store.Kg}");
+            float socketKg=game.Foam?.Filler.HasGun==true ? Items.Of(Inventory.Tool.Foam).Kg : 0;
+            float provisions=HomeLedger.Issued+game.Pack.Store.Kg+game.Stores.Kg+socketKg;
+            Require(!game.Poor && Mathf.Abs(mass.StoreKg-provisions)<.1f,
+                $"free flight weighs stock, stores, pack and any mounted foam gun exactly once: poor={game.Poor}, outside={game.Outside}, kg={mass.StoreKg}, stock={HomeLedger.Issued}, stores={game.Stores.Kg}, pack={game.Pack.Store.Kg}, socket={socketKg}");
             // A rated load includes provisions. Otherwise weigh the full free flight kit.
             float full=ship.DryKg+WaterState.FreshCapacity;
             float space=0;

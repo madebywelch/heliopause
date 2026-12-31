@@ -72,8 +72,9 @@ namespace Heliopause
                 Debug.Log($"CREW LINK J press outside={game.CrewOutside} "+string.Join("; ",Array.ConvertAll(crew.Pilots,
                     p=>$"{p.Peer} aboard={p.Aboard} seated={p.Frame.Seated} outside={p.Frame.Outside} floating={p.Frame.Floating} rail={p.Frame.Rail} feet={p.Frame.Feet}")));
                 yield return Tap(Key.J);
-                Verify(game.Route.Assisting && game.Message=="HATCH OPEN" && game.SideHatchOpen,
-                    "J says once that the hatch is open and turns to the course, "+game.Message);
+                Verify(game.Route.Assisting && game.SideHatchOpen &&
+                    game.HoldCaution=="HATCH OPEN / WARP TAKES LOOSE CARGO",
+                    "J turns to the course with the open hatch warning on the panel, "+game.HoldCaution);
                 yield return Tap(Key.J);
                 Verify(!game.Route.Assisting && !game.Route.Active,"J again cancels the turn");
             }

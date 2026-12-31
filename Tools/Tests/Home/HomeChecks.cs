@@ -859,11 +859,15 @@ namespace Heliopause
                 !new ItemStack { Item=Tool.Monocular, Count=1, Charge=1 }.Valid && default(ItemStack).Valid,"impossible stacks are invalid");
             var own=new Inventory();
             Check(own[0]==Tool.Cartridge && own[4]==Tool.Kit && own[5]==Tool.None && own[6]==Tool.Grip &&
-                own.Store.Used==3 && own.Store.Owns(Tool.Builder) && own.Reserve==600,
-                "a new pack has a multi-tool for building, a crate and ten minutes of spare air");
+                own[7]==Tool.Builder && own.Store.Used==4 && own.Reserve==600,
+                "the default pack has a claw, a Builder, a crate and ten minutes of spare air");
             Check(own.Draw(250)==250 && own.Reserve==350 && own.Draw(900)==350 && own.Reserve==0,"spare air gives what it holds and no more");
             own.Fill(90);
             Check(own.Reserve==90 && own.Room==510,"and fills again");
+            own.LoadBelt(poor:true);
+            Check(own[0]==Tool.Grip && own[1]==Tool.Builder && own[2]==Tool.Kit && own[3]==Tool.Cartridge &&
+                own.Store.Used==4 && own.Reserve==600,
+                "a new journey starts with a claw, a Builder, a crate and ten minutes of spare air");
         }
 
         static void Records()

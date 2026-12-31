@@ -115,7 +115,6 @@ namespace Heliopause
             {
                 if(!freight.Contains(pointer)) return false;
                 FreightOpen=true;
-                oreHelp=false;
                 plot.ReleaseFrame();
                 game.Hands.Put(StockButton.center);
                 game.SwitchSound(true);

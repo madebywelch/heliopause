@@ -15,7 +15,8 @@ namespace Heliopause
     internal sealed partial class Almanac
     {
         internal sealed class Picture { public string src,alt; }
-        internal sealed class Section { public string heading,text; public Picture picture; }
+        internal sealed class Figures { public string[] columns; public string[][] rows; }
+        internal sealed class Section { public string id,heading,text; public Picture picture; public Figures table; }
         internal sealed class Entry
         {
             public string id,kind,name,summary,action;
@@ -230,6 +231,7 @@ namespace Heliopause
         {
             if(Open) Hands.Ignore(Type);
             StopAsk();
+            enlarged=null;
             Open=keys=false;
             turns.Clear();
             context=null;
@@ -246,7 +248,7 @@ namespace Heliopause
 
         void Type(char c)
         {
-            if(char.IsControl(c) || Hands.Command) return;
+            if(enlarged!=null || char.IsControl(c) || Hands.Command) return;
             StartSearch();
             if(Talking)
             {
@@ -284,6 +286,11 @@ namespace Heliopause
             // Never carry a press through to the card underneath on the next page.
             bool click=!k.OnPad && !clickHeld && k.Down(Act.Click);
             clickHeld=!k.OnPad && k.Held(Act.Click);
+            if(enlarged!=null)
+            {
+                if(click || step is Step.Back or Step.Use) enlarged=null;
+                return;
+            }
             if(click && Exit.Contains(point)) { Close(); return; }
             if(Talking && InputTalk(k,step,point,click)) return;
             if(step==Step.Back || click && Return.Contains(point) && (keys || history.Count>0))
@@ -320,7 +327,7 @@ namespace Heliopause
                 }
                 if(Talking) return;
             }
-            int count=Page?.Related.Length??Count;
+            int count=Page!=null?ArticleCount:Count;
             int move=step==Step.Down?1:step==Step.Up?-1:0;
             if(Page!=null)
             {
@@ -341,10 +348,10 @@ namespace Heliopause
                     if(Row(i).Contains(point)) { row=first+i; linkFocus=-1; break; }
             lastPointer=k.Point;
             first=Mathf.Clamp(first,Math.Max(0,row-Visible+1),row);
-            if(step==Step.Use) Visit(row);
+            if(step==Step.Use) Choose(row);
             else if(click)
                 for(int i=0;i<Visible && first+i<count;i++)
-                    if(Row(i).Contains(point)) { Visit(first+i); break; }
+                    if(Row(i).Contains(point)) { Choose(first+i); break; }
         }
 
         static void Fill(Rect r,Color color)
@@ -426,6 +433,20 @@ namespace Heliopause
                 Label(box,label,ink);
             }
 
+            if(enlarged!=null)
+            {
+                var texture=Texture(enlarged);
+                if(texture)
+                {
+                    float scale=Mathf.Min(1188f/texture.width,628f/texture.height);
+                    float w=texture.width*scale,h=texture.height*scale;
+                    Graphics.DrawTexture(new Rect((Width-w)/2,24+(628-h)/2,w,h),texture);
+                }
+                Button(Exit,(k.OnPad?Sign(Btn.Circle):"Esc")+"   Back");
+                Text(232,668,976,enlarged.alt,17,Porcelain,true);
+                GUI.EndGroup();
+                return;
+            }
             Text(26,19,205,"Almanac",29,Porcelain);
             if(buildNote!=null) Text(26,57,202,buildNote,14,Rain);
             Fill(new Rect(26,86,1188,1),Rule);
@@ -470,12 +491,12 @@ namespace Heliopause
                 }
                 if(!keys && Answer==null) Trail(live?474:26);
                 else crumbs.Clear();
-                int count=Browsing?BrowseCount:Page?.Related.Length??Count;
+                int count=Browsing?BrowseCount:Page!=null?ArticleCount:Count;
                 if(Browsing) Browse();
                 else
                 {
                     Fill(new Rect(474,138,1,498),Rule);
-                    Text(26,136,290,keys?"Keyboard":Page==null?"Entries":"Related entries",20,Porcelain);
+                    Text(26,136,290,keys?"Keyboard":Page==null?"Entries":"On this page",20,Porcelain);
                     if(!keys) Label(new Rect(326,133,128,32),count==0?"0":$"{row+1} / {count}",Sounding,16);
                     if(keys)
                     {
@@ -487,7 +508,12 @@ namespace Heliopause
                         first=Mathf.Clamp(first,Math.Max(0,row-Visible+1),Math.Min(row,Math.Max(0,count-Visible)));
                         for(int i=first;i<Math.Min(count,first+Visible);i++)
                         {
-                            var e=Page==null?results[i]:Page.Related[i];
+                            if(Page!=null && i<ContentsCount)
+                            {
+                                ContentsRow(i);
+                                continue;
+                            }
+                            var e=Page==null?results[i]:Page.Related[i-ContentsCount];
                             var box=Row(i-first);
                             Instruments.KitRow(box,i==row && linkFocus<0,i==row && linkFocus<0);
                             var icon=new Rect(box.x+12,box.y+6,38,38);
@@ -517,14 +543,14 @@ namespace Heliopause
                 }
                 string hint=Browsing ? (k.OnPad?$"{Sign(Btn.Up)} {Sign(Btn.Down)} {Sign(Btn.Left)} {Sign(Btn.Right)}   Choose       {Sign(Btn.R1)}   Search":"Arrows   Choose       Type to search") :
                     k.OnPad ? keys ? $"{Sign(Btn.L1)}   Erase       {Sign(Btn.R1)}   Done" :
-                    Page!=null ? $"{Hands.Sign(Btn.RS)}   Scroll       {Sign(Btn.Left)} {Sign(Btn.Right)}   Links       {Sign(Btn.R1)}   Search" :
+                    Page!=null ? $"{Hands.Sign(Btn.RS)}   Scroll       {Sign(Btn.Left)} {Sign(Btn.Right)}   Choose       {Sign(Btn.R1)}   Search" :
                     $"{Sign(Btn.R1)}   Keyboard"+(Online?$"       {Sign(Btn.Right)}   Ask":"") :
                     keys?"Arrows   Choose       Backspace   Erase       Tab   Done":
-                    Page!=null?"Up / Down   Scroll       Left / Right   Links":
+                    Page!=null?"Up / Down   Scroll       Left / Right   Choose":
                     "Up / Down   Choose       Backspace   Erase"+(Online?"       Right   Ask":"");
                 Label(ahead?new Rect(558,678,456,42):new Rect(378,678,634,42),hint,Rain,16);
                 if(keys || count>0 || Page!=null && links.Count>0)
-                    Button(ReadBox,(k.OnPad?Sign(Btn.Cross):"Enter")+(keys?"   Type":Browsing && shelf==null && row>=highlights.Count?"   Browse":"   Read"),true);
+                    Button(ReadBox,(k.OnPad?Sign(Btn.Cross):"Enter")+(keys?"   Type":Browsing && shelf==null && row>=highlights.Count?"   Browse":Page!=null?"   "+ArticleAction:"   Read"),true);
             }
             GUI.EndGroup();
         }
@@ -537,6 +563,7 @@ namespace Heliopause
             void Show(Picture p)
             {
                 if(p==null) return;
+                if(measuring) links.Add((new Rect(0,y+scroll,width,300),null,false,p));
                 if(y<height && y+300>0) Photo(p,new Rect(0,y,width,300),height);
                 y+=320;
             }
@@ -544,16 +571,15 @@ namespace Heliopause
             Show(e.hero);
             y=LinkedText(0,y,width,e.summary,21,Porcelain,true)+12;
             y=LinkedText(0,y,width,e.action,18,Sounding,true)+22;
-            foreach(var f in e.facts)
+            if(measuring) LayoutTables(e);
+            y=Table(facts,y);
+            for(int i=0;i<e.sections.Length;i++)
             {
-                Fill(new Rect(0,y,width,1),Rule);
-                y=Mathf.Max(LinkedText(0,y+7,310,f[0],16,Rain,true),
-                    LinkedText(330,y+7,320,string.Join(" ",f,1,f.Length-1),16,Porcelain,true))+7;
-            }
-            foreach(var s in e.sections)
-            {
-                y=LinkedText(0,y+26,width,s.heading,24,Sounding,true)+10;
-                y=LinkedText(0,y,width,s.text,18,Porcelain,true)+18;
+                var s=e.sections[i];
+                y+=26;
+                if(measuring) anchors[i]=y+scroll;
+                y=LinkedText(0,y,width,s.heading,24,Sounding,true)+10;
+                y=(tables[i]!=null?Table(tables[i],y):LinkedText(0,y,width,s.text,18,Porcelain,true))+18;
                 Show(s.picture);
             }
             RelatedCards(e,ref y);

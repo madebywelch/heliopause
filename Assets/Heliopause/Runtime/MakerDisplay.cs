@@ -9,8 +9,8 @@ namespace Heliopause
 
         void DrawOven(Inventory kit)
         {
-            const float x=648, y=328, wide=539, high=80;
-            Text(x,409,"Bars out",15,Brass,wide);
+            const float x=648, y=300, wide=539, high=80;
+            Text(x,y+high+1,"Bars out",15,Brass,wide);
             var state=kit.Oven.State;
             Plate(new Rect(x,y,wide,high),state.Running?Burnished:Inset,7);
             Plate(new Rect(x,y,wide,high),state.Running?Burnished:Lip,7,1);

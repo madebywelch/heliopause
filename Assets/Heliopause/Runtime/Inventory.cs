@@ -529,13 +529,14 @@ namespace Heliopause
         {
             if(slot<0 || slot>=Total) return default;
             float x=(w-width)*.5f, y=(h-Height)*.5f;
-            if(slot>=StripStart) return new Rect(x+921+91*(slot-StripStart),y+548,84,84);
+            const float pitch=96/1.35f, side=88/1.35f;
+            const float gridLeft=925-(5*pitch+side)/2;
+            if(slot>=StripStart) return new Rect(x+gridLeft+pitch*(3+slot-StripStart),y+555,side,side);
             if(slot>=SlotCount)
             {
                 int index=slot-SlotCount;
-                return new Rect(x+648+91*(index%6),y+145+91*(index/6)+(oven && index>=Furnace.Half?115:0),84,84);
+                return new Rect(x+gridLeft+pitch*(index%6),y+145+pitch*(index/6)+(oven && index>=Furnace.Half?138:0),side,side);
             }
-            const float pitch=96/1.35f, side=88/1.35f;
             return new Rect(x+24+pitch*(slot%BeltSize),y+(slot<BeltSize?374:122+pitch*(slot/BeltSize-1)),side,side);
         }
 
@@ -995,7 +996,7 @@ namespace Heliopause
             if(empty || ghost)
             {
                 if(i>=Inventory.SlotCount && i-Inventory.SlotCount<kit.Beside.Hangers && !over && !ghost)
-                    Text(x+10,y+29,"Hanger",15,SteelText,70);
+                    Text(x,y+(r.height-29)*.5f,"Hanger",15,SteelText,r.width,true);
                 if(over || ghost)
                 {
                     Fill(x+34*size,y+41*size,16,2,over?Brass:SteelText);

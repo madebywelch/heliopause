@@ -73,7 +73,6 @@ REVIEWS = {
     'OpenDoor:146': 'Keep cancellation while available. Can outlive venting.',
     'HomeBoard:746': 'Use fitting variants above. Keep action before status.',
     'RoofWindow:251': 'When shut, repeats Prompt at top. Keep at window only.',
-    'JourneyStart:77': 'Keep iron landmark. Move map controls into map. Hints off ignored.',
     'JourneyNext:65': 'Wrong after recovery. Recheck busy, distance and heat before showing. hp-v45hw',
     'HomeBoard:729': 'Cut. Looking at an outside door alone says nothing about actual heat loss.',
     'HomeBoard:203': 'Keep actual fault and deadline. Merge repeated heater panel text.',
@@ -134,7 +133,6 @@ TRIGGERS = {
     'HomeFrames:264': 'Insufficient materials to finish frames',
     'Inventory:893': 'Thread transfer failed in pack',
     'JourneyNext:65': 'Busy unplugged furnace within 60 m under 3 kW for over 2 s, deferred behind pack or message',
-    'JourneyStart:77': 'First cabin on new journey',
     'OpenDoor:92': 'First risky opening at speed',
     'OpenDoor:130': 'Open again during venting',
     'OpenDoor:146': 'Normal vent starts',
@@ -221,11 +219,10 @@ Inventory 847 847 Pack Combine marked tools | Recheck four after Builder split.
 Inventory 853 860 Pack Hover or drag | Keep current operation and exit. Drop second drag lesson while moving.
 Inventory 885 890 Pack Coating and thread | Keep costs on selected recipe.
 Inventory 932 932 Pack Restricted storage | Keep destination on blocked move.
-PlaceMap 980 981 Map Ore guide controls | Keep scan binding here.
-PlaceMap 1008 1043 Map Find ore open | Keep sample and tracking. Use Scan and Dig for Grip. STEER and NEXT need matching helm labels.
-OreDisplay 97 109 Helm Ore scan state | Keep range and pulse availability.
-OreDisplay 132 150 Helm Selected fix | Keep bearing or obstruction. Explain mineral vein as ore.
-Instruments 372 374 Look First helm until looked | Remove scan lesson repeated on map. Keep look action while idle.
+OreDisplay 103 115 Helm Ore scan state | Keep range and pulse availability.
+OreDisplay 138 156 Helm Selected fix | Keep bearing or obstruction. Explain mineral vein as ore.
+JourneyStart 81 83 Look First cabin on new journey | Keep iron first and point to the scanner at the helm.
+HelmLook 23 28 Look First helm until looked | Keep pulse and mode controls with the look hint.
 Instruments 409 417 Danger Solar, damage, outage, message, cabin in order | Move low oxygen before ordinary answers. Suppress duplicate hatch repair controls.
 SessionDisplay 244 262 Life Suit or low cabin, good outside for 7 s | Keep source and recovery. Avoid second refill line.
 HandsDisplay 200 202 Pad Context changes, first 14 greetings | Repeat risk on seat changes. Once per unfamiliar context with hints enabled.

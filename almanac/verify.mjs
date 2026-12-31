@@ -17,6 +17,14 @@ const elsewhere = [
 ];
 const errors = new Set();
 const pages = [];
+// Article drawings use SVG on the site, so the HTML checks miss the game's WebP files.
+const book = JSON.parse(readFileSync("out/almanac/almanac.json", "utf8"));
+for (const entry of book.entries) {
+  for (const { picture } of entry.sections) {
+    if (picture && !statSync(join("out/almanac", picture.src), { throwIfNoEntry: false })?.size)
+      errors.add(`${entry.id}: missing exported picture ${picture.src}`);
+  }
+}
 // Next exports the error page under several names. Keep them all out of the sitemap.
 const errors404 = new Set(["404.html", "404/index.html", "_not-found/index.html"]);
 for (const file of errors404) {

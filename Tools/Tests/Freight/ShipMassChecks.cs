@@ -18,8 +18,10 @@ namespace Heliopause
             var manifest=game.Freight;
             Check(manifest.Count==0 && !game.Outside && start.CargoKg==0,"empty ledger at spawn");
             Check(start.CellKg==(game.Hull==ShipType.Dray?2*FuelCell.Kilograms:0),"two spare cells aboard a new freighter");
-            float pack=game.Pack.Store.Kg+game.Stores.Kg;
-            Check(Mathf.Abs(start.StoreKg-HomeLedger.Issued-pack)<.1f,"provisions include pack and stores");
+            float socketKg=game.Foam?.Filler.HasGun==true ? Items.Of(Inventory.Tool.Foam).Kg : 0;
+            float provisions=HomeLedger.Issued+game.Pack.Store.Kg+game.Stores.Kg+socketKg;
+            Check(Mathf.Abs(start.StoreKg-provisions)<.1f,
+                $"stock, pack, stores and any mounted foam gun weigh {provisions} kg, got {start.StoreKg} kg");
             Check(game.Hull==ShipType.Dray ? start.TrikeKg==game.Trike.Kilograms+game.Drover.Kilograms && start.AccelerationScale<1 :
                 start.TrikeKg==0 && Mathf.Abs(start.AccelerationScale-ShipType.Kestrel.ParkedKg/(start.DryKg+start.WaterKg+start.StoreKg))<.00001f,
                 "correct hull and vehicle at spawn");

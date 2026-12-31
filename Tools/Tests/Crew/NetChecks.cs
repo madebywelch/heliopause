@@ -398,7 +398,8 @@ namespace Heliopause
             // Frame 7 adds mass only to orbital hull keys. These samples are parked.
             // Request 12 adds the guest satellite throw.
             // Frame 8 sends the arrival bearing during crossings. These samples are parked.
-            const string golden="8:066ee86d 12:7cae99f7 6:1b9e9742 head:251fb4aa";
+            // Welcome 7 adds the host's Creative flag after Resumed.
+            const string golden="8:066ee86d 12:7cae99f7 7:83834d59 head:251fb4aa";
             verify(now==golden,$"wire layouts match their version numbers, {now}");
 
             // One record per pilot, and the way on from a whole pose.

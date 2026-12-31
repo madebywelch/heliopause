@@ -83,7 +83,7 @@ export default {
     {
       // Runtime/OreSweep.cs (Echo.Warning) and OreDisplay.cs.
       heading: "Find a bed",
-      body: "Press N for Ore and Tab for a pulse. Rings on the left screen mark liquids. NEEDS TURNSTONE means your ship can spot the bed but cannot drill it. TOO DEEP means even Turnstone’s pipe falls short. In the Turnstone, the WELL screen also names the nearest bed within 3 km while you fly below 3,000 m.",
+      body: "Send a pulse in Ore mode at the helm. Rings on the left screen mark liquids. NEEDS TURNSTONE means your ship can spot the bed but cannot drill it. TOO DEEP means even Turnstone’s pipe falls short. In the Turnstone, the WELL screen also names the nearest bed within 3 km while you fly below 3,000 m.",
       picture: {
         src: "/well-reservoir.webp",
         alt: "Swift hovers over a glowing blue circle that marks a bed of light oil.",

@@ -835,8 +835,93 @@ body:has(.front) > header {
 .part + .part {
   padding-top: 0;
 }
+
+@media (max-width: 767px) {
+  .wall,
+  .desktop-ending {
+    display: none;
+  }
+}
 @media (min-width: 768px) {
+  .phone-features,
+  .phone-ending {
+    display: none;
+  }
+
+  body:has(.front) > header {
+    position: fixed;
+    top: 0;
+    background: #0a131af5;
+    box-shadow: 0 0 0 50vw #0a131af5;
+    clip-path: inset(0 -50vw);
+  }
+  body:has(.front) > header.wrap,
+  body:has(.front) > footer.wrap,
   .get .words {
-    padding-top: 36vw;
+    width: 94%;
+  }
+  body:has(.front) > footer .button {
+    display: none;
+  }
+  .wall {
+    width: 94%;
+    margin: 1.5vw auto 2.4vw;
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 1.2vw;
+  }
+  .wall a {
+    display: block;
+    scroll-margin-top: 90px;
+  }
+  .wall a + a {
+    margin-top: 1.35vw;
+  }
+  .wall img {
+    width: 100%;
+    object-fit: cover;
+  }
+  .wall h2 {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    max-width: none;
+    margin: 0.65vw 0 0.22vw;
+    font-size: clamp(25px, 1.94vw, 46px);
+  }
+  .wall h2:after {
+    content: "→";
+    font: 0.72em system-ui;
+    color: var(--gold);
+  }
+  .wall p {
+    text-wrap: pretty;
+    font-size: clamp(15px, 1.02vw, 20px);
+    line-height: 1.4;
+    min-height: 2.8em;
+  }
+  .get {
+    min-height: 30vw;
+    align-items: center;
+  }
+  .get .words {
+    padding-block: 48px;
+  }
+  .get .clip :is(img, video) {
+    object-position: right 43%;
+  }
+  .get .clip::after {
+    background: linear-gradient(90deg, #07121baf 0%, #07121b95 40%, transparent 68%);
+  }
+  .get .words p {
+    max-width: min(43vw, 65ch);
+  }
+  .get h2 {
+    font-size: clamp(42px, 3.8vw, 68px);
+  }
+}
+@media (min-width: 768px) and (max-width: 1050px) {
+  .wall {
+    grid-template-columns: repeat(2, 1fr);
   }
 }

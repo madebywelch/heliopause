@@ -76,11 +76,16 @@ FarHeap FarForm(FarAir a, float3 air, float see, float coarse)
     // Swells of ten kilometres with a little of the heads on them, and whole decks
     // the farther out one is.
     float4 broad = CloudShape(air.yzx,41300,see);
-    // Another tile of another size takes turns with it, or both would show as a weave.
+    // Let broad fronts mix the two scales. Switching on individual round
+    // cells and bending the second tile around them outlined each cell in shade.
     float4 wide = CloudShape(air.zxy,163000,see);
-    float other = smoothstep(.42,.58,wide.a)*smoothstep(330,700,coarse);
-    [branch] if (other>0) broad = lerp(broad,CloudShape(air+(wide.gbr-.5)*20000,67000,see),other);
-    float4 shape = lerp(CloudShape(air,11800,see),broad,.85);
+    float other = smoothstep(330,700,coarse)*smoothstep(.28,.72,wide.b);
+    [branch] if (other>0) broad = lerp(broad,CloudShape(air,67000,see),other);
+    // Break up the round heads with smaller, irregular tufts. The blue
+    // channel holds gradient noise without the creases between lobes.
+    float4 tuft = CloudShape(air,11800,see);
+    float4 shape = lerp(tuft,broad,lerp(.85,.65,smoothstep(330,560,coarse)));
+    shape.g = lerp(shape.g,tuft.b,.55*smoothstep(330,560,coarse));
     shape = lerp(shape,wide,.75*smoothstep(700,3200,coarse));
     // A whole world is seen in its weather. Heaps only leave a grain on that.
     shape = lerp(shape,.5,.6*smoothstep(1200,6000,coarse));

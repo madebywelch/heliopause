@@ -104,6 +104,7 @@ namespace Heliopause
                 Verify(game.Manifest.Restore(new[]{Box(0,FreightStage.Secured),carried},credits),"one case racked and one in the passenger's hands");
             }
             yield return Wait("both see the case in hand",()=>game.Freight.Count==2 && game.Freight[1]?.Carrier==Handler);
+            string caseName=game.Freight[1].Contents.ToUpperInvariant();
             if(Helper) Place(new Vector3(.9f,.06f,-5.4f));
             else { yield return Tap(Key.G); Verify(game.Venting || game.RampRequested,"G lets the hold's air out, "+game.Message); }
             yield return Wait("the stern is open",()=>game.ObservedRamp?.Open==true,40);
@@ -120,7 +121,7 @@ namespace Heliopause
             yield return Wait("warp seen aboard",()=>game.Route.Active);
             yield return Wait("the loose cell is lost for both",()=>ledger.Find(loose)?.Place==CellPlace.Lost);
             yield return Wait("the case in hand is lost for both and the racked one is not",()=>game.Freight.Count==1 && game.Freight[0]?.Stage==FreightStage.Secured);
-            yield return Wait("whoever held the case is told where it went",()=>!Helper || game.Message.StartsWith("Out of your hands"),5);
+            if(Helper) yield return Wait("the ship panel names the lost case",()=>game.HoldCaution=="LOST IN WARP / "+caseName,5);
             yield return Wait("the passenger is held at the sill",()=>Find(Handler).Frame.Rail==(int)Lifeline.Rail.Stern && Find(Handler).Frame.Feet.z<sill-.1f,8);
             for(float t=0;t<4;t+=Time.deltaTime) yield return null;
             var body=Find(Handler).Frame;

@@ -19,10 +19,12 @@ namespace Heliopause
         void OfferLook()
         {
             if(looked) return;
-            const string look="Hold right click to look around   /   Hold Option for screens";
             bool pad=Hands.OnPad;
-            Suggest(InOrbit?look:pad?look+"   /   D-pad down for Scanner mode and Scan pulse":
-                look+"   /   N for Wildlife or Ore   /   Tab to scan",
+            string look=pad?$"Hold {Hands.Sign(Btn.R3)} to look around   /   {Hands.Sign(Btn.Square)} for screens":
+                "Hold right click to look around   /   Hold Option for screens";
+            string scan=pad?$"{Hands.Sign(Btn.Down)} for Scan pulse and Scanner mode":
+                "Tab to scan   /   N to switch between Ore and Wildlife";
+            Suggest(InOrbit?look:scan+"   /   "+look,
                 ()=>Seat==Station.Helm && !looked && !pointer.MapFocused && Hands.OnPad==pad);
         }
 

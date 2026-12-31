@@ -1,3 +1,9 @@
+0392
+- Locker, ship and furnace slots now match your pack
+- Start a new journey with Ore ready to scan at the helm
+- Jump, zoom photos, compare figures and open maps in the Almanac
+- Lumen's sunlit clouds look less repetitive from orbit
+
 0391
 - Place Leafturner and Dewneck colonies where they feed in Creative
 

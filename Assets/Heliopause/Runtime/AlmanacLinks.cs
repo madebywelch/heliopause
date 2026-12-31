@@ -11,7 +11,7 @@ namespace Heliopause
     internal sealed partial class Almanac
     {
         static readonly Rect ReadingArea=new(500,148,686,488);
-        readonly List<(Rect box,Entry target,bool card)> links=new();
+        readonly List<(Rect box,Entry target,bool card,Picture photo)> links=new();
         int linkFocus=-1;
         Entry laidOut;
         bool measuring;
@@ -48,10 +48,10 @@ namespace Heliopause
                     int split=last-1;
                     while(split>match.Index && face.GetCursorPixelPosition(rect,content,split).y>start.y+1) split--;
                     float w=face.CalcSize(new GUIContent(text.Substring(match.Index,split-match.Index+1).TrimEnd())).x;
-                    links.Add((new Rect(start.x,start.y,w,face.lineHeight),target,false));
+                    links.Add((new Rect(start.x,start.y,w,face.lineHeight),target,false,null));
                     start=face.GetCursorPixelPosition(rect,content,split+1);
                 }
-                if(finish.x>start.x) links.Add((new Rect(start.x,start.y,finish.x-start.x,face.lineHeight),target,false));
+                if(finish.x>start.x) links.Add((new Rect(start.x,start.y,finish.x-start.x,face.lineHeight),target,false,null));
             }
             return end;
         }
@@ -64,7 +64,7 @@ namespace Heliopause
             {
                 var target=e.Related[i];
                 var box=new Rect(i%2*348,y+i/2*154,338,144);
-                if(measuring) links.Add((new Rect(box.x,box.y+scroll,box.width,box.height),target,true));
+                if(measuring) links.Add((new Rect(box.x,box.y+scroll,box.width,box.height),target,true,null));
                 if(box.yMax>0 && box.y<ReadingArea.height)
                     Card(box,target.hero,target.name,target.kind,linkFocus>=0 && linkFocus<links.Count &&
                         links[linkFocus].card && links[linkFocus].target==target,ReadingArea.height);
@@ -76,14 +76,28 @@ namespace Heliopause
         {
             for(int i=0;i<links.Count;i++)
             {
-                var (box,_,card)=links[i];
+                var (box,_,card,photo)=links[i];
                 if(card) continue;
                 box.y-=scroll;
                 if(box.yMax<0 || box.y>ReadingArea.height) continue;
                 bool focus=i==linkFocus || box.Contains(Event.current.mousePosition);
+                if(photo!=null)
+                {
+                    var badge=new Rect(box.xMax-118,box.yMax-48,106,36);
+                    var ink=Instruments.KitButtonFace(badge,focus,false);
+                    Text(badge.x+23,badge.y+7,86,"Enlarge",16,ink);
+                    continue;
+                }
                 if(focus) Fill(box,Alpha(Cabin,.18f));
                 Fill(new Rect(box.x,box.yMax-1,box.width,focus?2:1),focus?Cabin:Sounding);
             }
+        }
+
+        void OpenLink()
+        {
+            var link=links[linkFocus];
+            if(link.photo!=null) enlarged=link.photo;
+            else Visit(link.target,row);
         }
 
         bool ArticleInput(Hands k,Step step,Vector2 point,bool click)
@@ -96,11 +110,11 @@ namespace Heliopause
                     if(links[i].box.Contains(local))
                     {
                         linkFocus=i;
-                        if(click) { Visit(links[i].target,row); return true; }
+                        if(click) { OpenLink(); return true; }
                         break;
                     }
             }
-            int n=Page.Related.Length;
+            int n=ArticleCount;
             int count=n+links.Count;
             if(count==0) return false;
             if(step is Step.More or Step.Less)
@@ -119,7 +133,7 @@ namespace Heliopause
             }
             if(step==Step.Use && linkFocus>=0 && linkFocus<links.Count)
             {
-                Visit(links[linkFocus].target,row);
+                OpenLink();
                 return true;
             }
             return false;

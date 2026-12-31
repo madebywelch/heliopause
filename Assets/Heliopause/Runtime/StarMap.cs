@@ -76,7 +76,6 @@ namespace Heliopause
             }
             owner=null;
             FreightOpen=false;
-            oreHelp=false;
             ClearConfirmation();
             aligning=false;
             clickWorld=-1;
@@ -248,7 +247,9 @@ namespace Heliopause
             return c;
         }
 
-        internal void Show(Expedition game)
+        internal void Show(Expedition game) => OpenChart(game,null);
+
+        internal void OpenChart(Expedition game,int? articleWorld)
         {
             if(Open || !CanShow(game)) return;
             owner=game;
@@ -258,7 +259,18 @@ namespace Heliopause
             plot.Reset();
             plot.Calculate();
             // On foot the question is what lies around here.
-            if(!AtHelm(game) && game.Standing(out int world,out double lat,out double lon))
+            if(articleWorld is int destination)
+            {
+                // The system article requests the whole chart. A world article
+                // only moves the camera, leaving the pilot's course alone.
+                if(destination>=0)
+                {
+                    SelectedWorld=destination;
+                    ChartPosition(game,destination,out double latitude,out double longitude);
+                    plot.Focus(destination,latitude,longitude);
+                }
+            }
+            else if(!AtHelm(game) && game.Standing(out int world,out double lat,out double lon))
             {
                 SelectedWorld=world;
                 plot.Focus(world,lat,lon);
@@ -320,7 +332,6 @@ namespace Heliopause
                 else LeaveShip(game,false);
                 return true;
             }
-            if(escape && oreHelp) { oreHelp=false; game.SwitchSound(false); return true; }
             if(escape && (FocusedWorld>=0 && !direct || plot.Family>=0) ||
                 click && !FreightOpen && (FocusedWorld>=0 || plot.Family>=0) && reset.Contains(pointer))
             {

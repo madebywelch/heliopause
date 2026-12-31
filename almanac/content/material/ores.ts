@@ -58,7 +58,7 @@ export default {
   sections: [
     {
       heading: "From the air",
-      body: "At the helm, press N to switch the scanner from Wildlife to Ore, then Tab to send a pulse. Deposits glow for ten seconds and leave a marker. A square is solid ore, a ring is oil or brine. Pick one and follow STEER.",
+      body: "A new journey starts with the helm scanner set to Ore. If it reads Wildlife, press N to switch. Choose PULSE or press Tab. On a controller, open More with D-pad down and choose Scan pulse. Deposits glow for ten seconds and leave a marker. Squares mark ore and rings mark liquids. Select a marker or choose NEXT, then follow STEER until it reads AHEAD.",
       picture: {
         src: "/ores-pulse.webp",
         alt: "A label over the grass outside Swift’s window says light oil, 15 m.",

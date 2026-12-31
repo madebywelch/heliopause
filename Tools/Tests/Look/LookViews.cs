@@ -1792,6 +1792,8 @@ namespace Heliopause
                 yield return Frames(4);
                 Save($"almanac-scroll-{w}x{h}");
                 var target=book.Page.Related[0].id;
+                // Step past Overview and Dray's sections to the first related entry.
+                for(int i=0;i<=book.Page.sections.Length;i++) yield return Tap(Key.RightArrow);
                 yield return Tap(Key.Enter);
                 Require(book.Page?.id==target,"follow link");
                 yield return Tap(Key.Escape);

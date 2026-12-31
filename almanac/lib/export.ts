@@ -26,7 +26,22 @@ const text = z
 const key = z.string().regex(/^[a-z0-9-]+$/);
 const build = z.string().regex(/^\d{4}$/);
 const picture = z.object({ src: z.string().regex(/^[a-z0-9-]+\.webp$/), alt: text });
-const section = z.object({ id: key, heading: text, text, picture: picture.optional() });
+const table = z
+  .object({
+    columns: z.array(text).min(2),
+    rows: z.array(z.array(text.or(z.literal("")))).min(1),
+  })
+  .refine(
+    ({ columns, rows }) => rows.every((row) => row.length === columns.length),
+    "Missing table cells",
+  );
+const section = z.object({
+  id: key,
+  heading: text,
+  text,
+  picture: picture.optional(),
+  table: table.optional(),
+});
 export const format = z.object({
   format: z.literal(1),
   build,
@@ -85,7 +100,16 @@ export function almanac() {
         picture: image(picture),
       })),
       ...tables(id),
-      ...(e.drawing ? [{ id: "drawing", heading: e.drawing.alt, text: e.drawing.caption }] : []),
+      ...(e.drawing
+        ? [
+            {
+              id: "drawing",
+              heading: e.drawing.alt,
+              text: e.drawing.caption,
+              picture: { src: `drawing-${e.drawing.src.slice(1, -4)}.webp`, alt: e.drawing.alt },
+            },
+          ]
+        : []),
     ],
     links: e.related,
     since: e.since,
@@ -104,29 +128,46 @@ function tables(id: string) {
   function add(id: string, heading: string, rows: string[]) {
     if (rows.length) result.push({ id, heading, text: rows.join("\n") });
   }
-  function row(name: string, labels: string[], values: (string | undefined)[]) {
+  // Keep the original lines for search and readers that only know section.text.
+  function grid(
+    id: string,
+    heading: string,
+    columns: string[],
+    rows: string[][],
+    line: (cells: string[]) => string = ([name, value]) => `${name}: ${value}`,
+  ) {
+    if (rows.length)
+      result.push({ id, heading, text: rows.map(line).join("\n"), table: { columns, rows } });
+  }
+  function labelled([name, ...values]: string[], labels: readonly string[]) {
     return [name, ...values.flatMap((value, i) => (value ? [`${labels[i]} ${value}`] : []))].join(
       " · ",
     );
   }
   // The same comparison appears on every ship. Index it once on the starting ship.
   if (id === "swift")
-    add(
+    grid(
       "ships",
       "Ship comparison",
-      comparison(entries).map((s) => row(s.name, columns, s.cells)),
+      ["Ship", ...columns],
+      comparison(entries).map((s) => [s.name, ...s.cells.map((cell) => cell ?? "")]),
+      (cells) => labelled(cells, columns),
     );
   if (id === "system")
-    add(
+    grid(
       "compare",
       "The four worlds compared",
-      worldRows().map((r) => row(r.label, worldNames, r.values)),
+      ["Measure", ...worldNames],
+      worldRows().map((r) => [r.label, ...r.values]),
+      (cells) => labelled(cells, worldNames),
     );
   if (entries[id].kind === "World")
-    add(
+    grid(
       "temperature",
       "Sea level temperature",
-      temperatures(id).map((r) => row(r.place, hours, r.values)),
+      ["Place", ...hours],
+      temperatures(id).map((r) => [r.place, ...r.values]),
+      (cells) => labelled(cells, hours),
     );
   if (id === "first-flight") {
     add("review", "Take a picture", [shotReview]);
@@ -134,49 +175,71 @@ function tables(id: string) {
     add("install", "Windows and Mac requirements", [requirements]);
     add("replace-save", "Replace a saved flight", [replaceSave]);
     add("friends", "Play with friends", [friends.network, friends.host, friends.join]);
-    add("air", "Breathing without a visor", [
-      ...breathing.map((w) => `${w.name}: ${w.answer}`),
-      "Space: No",
-    ]);
-    add(
+    grid(
+      "air",
+      "Breathing without a visor",
+      ["Place", "Can you breathe?"],
+      [...breathing.map((w) => [w.name, w.answer]), ["Space", "No"]],
+    );
+    grid(
       "suits",
       "Suits",
-      suitRows.map((s) => `${s.name}: ${s.range}`),
+      ["Suit", "Air and temperature range"],
+      suitRows.map((s) => [s.name, s.range]),
     );
-    add(
+    grid(
       "dangers",
       "What goes wrong, and what helps",
-      dangers.map((d) => d.join(" ")),
+      ["Danger", "What happens", "What helps"],
+      dangers,
+      (cells) => cells.join(" "),
     );
     for (const [place, title] of groups)
-      add(
+      grid(
         `keys-${place.toLowerCase()}`,
         `Keys: ${title}`,
-        deeds.filter((d) => d.place === place).map((d) => `${label(d.key)}: ${d.title}`),
+        ["Key", "Action"],
+        deeds.filter((d) => d.place === place).map((d) => [label(d.key), d.title]),
       );
   }
   if (id === "ores") {
-    add(
+    grid(
       "all-ores",
       "Ore locations and uses",
-      ores.map((o) =>
-        [row(o.name, [...planets], o.worlds), o.mark, ...o.makes].filter(Boolean).join(" · "),
-      ),
+      ["Ore", ...planets, "Mark", "Makes"],
+      ores.map((o) => [
+        o.name,
+        ...planets.map((_, i) => o.worlds[i] ?? ""),
+        o.mark ?? "",
+        o.makes.join(" · "),
+      ]),
+      ([name, ...cells]) =>
+        [
+          labelled([name, ...cells.slice(0, planets.length)], planets),
+          cells[planets.length],
+          cells[planets.length + 1],
+        ]
+          .filter(Boolean)
+          .join(" · "),
     );
     const weight = lumpKg;
     if (weight)
-      add(
+      grid(
         "recipes",
         `Furnace recipes for a ${weight} kg lump of good ore`,
-        recipes.map(
-          (r) =>
-            `${materials[r.makes]}: ${[`1 lump ${oreName(r.main)}`, ...parts(weight, r)].join(" + ")} → ${r.bars} bars`,
-        ),
+        ["Material", "Ingredients", "Yield"],
+        recipes.map((r) => [
+          materials[r.makes],
+          [`1 lump ${oreName(r.main)}`, ...parts(weight, r)].join(" + "),
+          `${r.bars} bars`,
+        ]),
+        ([name, inputs, yieldText]) => `${name}: ${inputs} → ${yieldText}`,
       );
-    add(
+    grid(
       "printer",
       "Printer costs",
-      printerCosts.map((p) => `${p.name}: ${p.cost}`),
+      ["Item", "Cost"],
+      printerCosts.map((p) => [p.name, p.cost]),
     );
   }
   return result;

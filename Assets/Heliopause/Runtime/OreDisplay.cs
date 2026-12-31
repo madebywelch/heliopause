@@ -15,6 +15,12 @@ namespace Heliopause
             next=0;
         }
 
+        internal void OpenOreScanner()
+        {
+            OreMode=LifeMap=true;
+            next=0;
+        }
+
         internal void SwitchScan()
         {
             if(!CanPulse || OreMode && Detector==null) return;

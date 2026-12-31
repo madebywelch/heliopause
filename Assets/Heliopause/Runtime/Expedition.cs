@@ -617,7 +617,7 @@ namespace Heliopause
                 else
                 {
                     Book.Input(hands);
-                    SetPointer(Reading || pointerBeforeBook);
+                    SetPointer(Reading || Map.Open || pointerBeforeBook);
                 }
                 if(AtTitle) PrepareSite(Time.unscaledDeltaTime);
                 else if(!Lost && (!Halted || Crew.Active))

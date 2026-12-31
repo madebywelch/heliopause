@@ -49,29 +49,145 @@ function Get({ children = "Download for Windows" }: { children?: string }) {
   );
 }
 
-export default function Home() {
+function Features() {
+  const latest = builds.find((b) => b.changes.length) ?? builds[0];
+  const change = latest.changes[0]?.text;
+  const columns = [
+    [
+      {
+        href: "/almanac/swift/",
+        src: "/front/flight.webp",
+        alt: "Swift parked in tall grass.",
+        title: "Fly Swift",
+        line: "Hold Space to lift off from the valley floor.",
+        height: 0.66,
+      },
+      {
+        href: "/almanac/veilray/",
+        src: "/almanac/veilray.webp",
+        alt: "A Veilray glides above the seabed.",
+        title: "Dive with Veilrays",
+        line: "Swim down to the sand in Vesper’s sea.",
+        height: 0.91,
+      },
+      {
+        href: "/almanac/first-flight/#friends",
+        src: "/front/crew.webp",
+        alt: "Two pilots with a case in the meadow.",
+        title: "Fly with friends",
+        line: "Host a flight on your home network or VPN.",
+        height: 0.62,
+      },
+    ],
+    [
+      {
+        href: "/almanac/vesper/",
+        src: "/front/start.webp",
+        alt: "A green valley stretches out behind Swift.",
+        title: "Start on Vesper",
+        line: "Follow the red stones across the valley to find iron.",
+        height: 1.06,
+      },
+      {
+        href: "/almanac/trike/",
+        src: "/almanac/trike.webp",
+        alt: "A three-wheeled carrier on orange sand.",
+        title: "Ride the cargo trike",
+        line: "Bring a case back up Dray’s ramp.",
+        height: 0.57,
+      },
+      {
+        href: "/almanac/thimbleback/",
+        src: "/almanac/thimbleback.webp",
+        alt: "Two round shells under broad leaves.",
+        title: "Find a Thimbleback",
+        line: "Check under the ferns in Vesper’s marshes.",
+        height: 0.56,
+      },
+    ],
+    [
+      {
+        href: "/almanac/tuftling/",
+        src: "/almanac/0364-herd.webp",
+        alt: "A Tuftling rides a shaggy Lowmane through snow.",
+        title: "Follow the herd",
+        line: "On Lumen, look for a Tuftling riding on a Lowmane.",
+        height: 0.56,
+      },
+      {
+        href: "/almanac/robot/",
+        src: "/almanac/home-robots-weld.webp",
+        alt: "A tracked robot welds a steel panel.",
+        title: "Draw a room",
+        line: "Builder robots haul the steel and weld the panels.",
+        height: 0.94,
+        objectPosition: "76% center",
+      },
+      {
+        href: "/almanac/",
+        src: "/almanac/reedhart.webp",
+        alt: "A six-legged Reedhart on the plain.",
+        title: "Open the Almanac",
+        line: "Look up a ship, a world or an animal you’ve seen.",
+        height: 0.69,
+      },
+    ],
+    [
+      {
+        href: "/almanac/rime/",
+        src: "/front/moon.webp",
+        alt: "Lumen rises above the ice on Rime.",
+        title: "Land on Rime",
+        line: "Look for ice towers above a buried lake.",
+        height: 0.84,
+      },
+      {
+        href: "/almanac/tripod-drill/",
+        src: "/front/ore.webp",
+        alt: "A pilot stands by a tripod drill near Swift.",
+        title: "Drill for ore",
+        line: "Run a tripod drill on power from your ship.",
+        height: 0.61,
+      },
+      {
+        href: `/almanac/builds/${latest.number}/`,
+        src: "/front/news.webp",
+        alt: "The valley seen over Swift’s instrument panel.",
+        title: "New in the game",
+        line: change
+          ? change.replace(/([^.!?])$/, "$1.")
+          : `See what changed in build ${latest.number}.`,
+        height: 0.74,
+      },
+    ],
+  ];
+  return (
+    <section className="wall" aria-label="Explore Heliopause">
+      {columns.map((column) => (
+        <div key={column[0].href}>
+          {column.map((tile) => (
+            <a key={tile.href} href={tile.href}>
+              <img
+                src={tile.src}
+                alt={tile.alt}
+                loading="lazy"
+                style={{ aspectRatio: `1 / ${tile.height}`, objectPosition: tile.objectPosition }}
+              />
+              <h2>{tile.title}</h2>
+              <p>{tile.line}</p>
+            </a>
+          ))}
+        </div>
+      ))}
+    </section>
+  );
+}
+
+function PhoneFeatures() {
   const kinds = Object.values(entries).filter((e) => e.kind === "Animal").length;
   const news = builds.filter((b) => b.changes.length).slice(0, 3);
   return (
-    <main className="front">
-      <section className="scene first">
-        <Clip
-          priority
-          name="orbit"
-          alt="The sun rises over the curved edge of Lumen, seen from orbit."
-        />
-        <div className="wrap words">
-          <h1>
-            See it from orbit. <span>Walk on it.</span>
-          </h1>
-          <p>
-            A first-person space game with four worlds, a small ship and a home you build yourself.
-          </p>
-          <Get />
-          <small>64-bit Windows 10 or 11</small>
-        </div>
-      </section>
-
+    <div className="phone-features">
       <section className="scene low">
         <Clip name="ochre" alt="Swift lifts off from rippled orange sand below a banded cliff." />
         <div className="wrap words">
@@ -189,9 +305,41 @@ export default function Home() {
           <a href="/almanac/builds/">Every build so far</a>
         </p>
       </section>
+    </div>
+  );
+}
+
+export default function Home() {
+  return (
+    <main className="front">
+      <section className="scene first">
+        <Clip
+          priority
+          name="orbit"
+          alt="The sun rises over the curved edge of Lumen, seen from orbit."
+        />
+        <div className="wrap words">
+          <h1>
+            See it from orbit. <span>Walk on it.</span>
+          </h1>
+          <p>
+            A first-person space game with four worlds, a small ship and a home you build yourself.
+          </p>
+          <Get />
+          <small>64-bit Windows 10 or 11</small>
+        </div>
+      </section>
+
+      <Features />
+      <PhoneFeatures />
 
       <section className="scene low get" id="download">
-        <Clip name="dusk" alt="Swift lifts off from a Vesper meadow at dusk, its cabin lit." />
+        <div className="desktop-ending">
+          <Clip name="waiting" alt="Swift in a Vesper meadow at dusk." />
+        </div>
+        <div className="phone-ending">
+          <Clip name="dusk" alt="Swift lifts off from a Vesper meadow at dusk, its cabin lit." />
+        </div>
         <div className="wrap words">
           <h2>Your ship is waiting.</h2>
           <Get />

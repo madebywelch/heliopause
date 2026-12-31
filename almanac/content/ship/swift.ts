@@ -31,7 +31,7 @@ export default {
   sections: [
     {
       heading: "Read the ground",
-      body: "The nose sensor spots exposed ore automatically. The ring on the right screen shows how far it can see, from 350 m when parked to 10 km as you climb. At the helm, press N to select Ore on the left screen, then Tab to send a pulse. It marks ore and liquids within a 1.5 km radius. If you see OUT OF RANGE, descend to within 1.5 km of the ground and press Tab again. Look for SCANNING.",
+      body: "The nose sensor spots exposed ore automatically. The ring on the right screen shows how far it can see, from 350 m when parked to 10 km as you climb. On the left screen at the helm, choose PULSE in Ore mode to mark ore and liquids within 1.5 km. If you see DESCEND TO SCAN, fly lower and send another pulse. Look for SCANNING.",
       picture: {
         src: "/helm.webp",
         alt: "The pilot’s seat and instruments under Swift’s curved windscreen.",
