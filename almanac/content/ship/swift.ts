@@ -10,7 +10,8 @@ export default {
   keywords: ["starter ship", "first ship", "beginner"],
   order: 5,
   since: "0116",
-  changed: "0420",
+  // Runtime/Pipelines.cs and Shore/Resources/PipelinesFirst.graphicsstate (first exit on Mac).
+  changed: "0425",
   related: [
     "vesper",
     "ochre",

@@ -221,18 +221,11 @@ namespace Heliopause
     {
         WayIn way;
         RobotModel rehearsal, retiredRobot;
-        RenderTexture robotTarget;
         CameraResponse iris;
         HelmetMirror dome;
 
         void EndRobotRehearsal()
         {
-            if(robotTarget)
-            {
-                if(eyes && eyes.targetTexture==robotTarget) eyes.targetTexture=null;
-                RenderTexture.ReleaseTemporary(robotTarget);
-                robotTarget=null;
-            }
             if(rehearsal==null) return;
             // A mirror can still submit the resident drawer's previous batches
             // in LateUpdate. Hide the robot for a frame before freeing its
@@ -626,19 +619,14 @@ namespace Heliopause
             Simulate(null,Time.deltaTime);
             if(!held && Seat==Station.Walking && way.Floor is { } floor) StandAtHome(floor.site,floor.feet);
             if(held && turning) eyes.transform.rotation*=Quaternion.Euler(0,90*way.Frames,0);
-            // Give Metal one covered frame in each camera format. The
-            // offscreen sRGB pass compiles separately from the display.
+            // Warm the robot on the display for two covered frames. Redirecting
+            // the whole scene to an sRGB texture stalls Metal for seconds.
             if(turning && TitleView.Covers && way.Frames==2)
             {
                 rehearsal=RobotModel.Build(eyes.transform);
                 rehearsal.Rehearse();
             }
-            else if(turning && TitleView.Covers && way.Frames==3 && rehearsal!=null && !eyes.targetTexture)
-            {
-                robotTarget=RenderTexture.GetTemporary(1280,800,24,RenderTextureFormat.ARGB32);
-                eyes.targetTexture=robotTarget;
-            }
-            else if(rehearsal!=null) EndRobotRehearsal();
+            else if(!turning || !TitleView.Covers || way.Frames!=3) EndRobotRehearsal();
             // Metal needs the instanced burrow in the display camera's depth and colour passes.
             if(turning && way.Frames==turn && TitleView.Covers && SystemInfo.supportsInstancing)
                 Fauna.Colonies.RehearseMound(eyes);

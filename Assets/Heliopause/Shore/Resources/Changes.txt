@@ -1,3 +1,6 @@
+0428
+- New journeys skip the long pause just before the hatch
+
 0427
 - Blocked landing pads tell you what to move the outline clear of
 - The quest list now names the oil canister

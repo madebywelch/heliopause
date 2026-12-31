@@ -2,6 +2,7 @@ import { builds } from "./builds";
 import { entries } from "./entries";
 
 const buildPictures: Record<string, [string, string]> = {
+  "0425": ["swift", "/0420-steps.webp"],
   "0424": ["soil-hose", "/dig-tunnel.webp"],
   "0421": ["first-flight", "/swift.webp"],
 };
@@ -15,6 +16,7 @@ export function buildPicture(number: string) {
 
 // Pick the picture of the action when the entry cover shows something else.
 const illustrations: [string, string, string?][] = [
+  ["Stepping out of the Swift", "swift", "/0420-steps.webp"],
   ["Looking around in trenches", "soil-hose", "/dig-tunnel.webp"],
   ["Walk into the Swift", "swift", "/0420-steps.webp"],
   ["Hold Touchpad", "first-flight", "/0418-touchpad.webp"],
