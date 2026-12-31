@@ -1,3 +1,6 @@
+0425
+- Stepping out of the Swift for the first time is smoother on Mac
+
 0424
 - Looking around in trenches and beside dug ground feels smoother
 
