@@ -232,8 +232,9 @@
                     !(broken.y>.5 && local.y<-_SurfDomain.x);
                 bool rock = i.weather.a<.9;
                 #ifdef GROUND_PAINT
-                // Cut ground, clods and blocks of ore.
-                if (lump || cutShare>0 || i.ore.y>3.5) MARK
+                // A cut keeps its material like the surface above it. The tube
+                // needs the current view through the roof for its reflections.
+                if (lump || (cutShare>0 && _TubeOpening.w>0) || i.ore.y>3.5) MARK
                 [branch] if (strand)
                 {
                     // Foam and silt gather on rocks.
@@ -396,7 +397,8 @@
                     pit ? 0 : known ? broken.x : -1,lump || pit,pit ? 1 : dune.share*dune.cover);
                 if (island>.5) scar.a *= (pit ? cutShare : known ? 1 : ground)*step(-.5,broken.x);
                 #ifdef GROUND_PAINT
-                if (island>.5 && (dune.share>0 || scar.a>0)) MARK
+                // A full cut replaces the scar in both the regional blend and snow drift.
+                if (island>.5 && (dune.share>0 || (scar.a>0 && cutShare<1))) MARK
                 #endif
                 [branch] if (island>.5 && dune.share>0)
                 {
@@ -755,6 +757,11 @@
                 float spread = scar.a*(1-cutShare);
                 albedo = lerp(albedo,heap,spread);
                 gloss = lerp(gloss,lerp(.13+.35*_RainAmount,.30,still),spread);
+                #ifdef GROUND_PAINT
+                // Exposed ore glints. A stain alone is baked into the material
+                // until the regional blend needs its weight from 9 m onward.
+                if (vein.bare>0 || (vein.marked>0 && dist>=8 && cutShare<1)) MARK
+                #endif
                 [branch] if (vein.bare>.01)
                 {
                     crystal = OreFace(Look(vein.ore),local,vein.axis,n,vein.broad,vein.grade,(1-.25*saturate(n.y)*step(ground,0)*(1-cutShare))*(1-.8*vein.fresh),
@@ -779,8 +786,7 @@
                 // Waves only sorted the top of a beach. A bank is that sand mixed with the rest.
                 grains *= smoothstep(1.2+2*grains,.8+2*grains,-raised)*(1-.6*smoothstep(.05,.30,raised));
                 #ifdef GROUND_PAINT
-                // Ore glints, and its colour stays in the far blend.
-                if (regionalSand>0 || vein.bare>0 || vein.marked>0) MARK
+                if (regionalSand>0) MARK
                 float darkSand = 0;
                 #endif
                 [branch] if (grains>0)
@@ -888,7 +894,7 @@
                 meadow *= 1-oil;
                 float wetRock = 0, hall = 0, pooled = 0;
                 #ifndef GROUND_KEPT
-                // Only cut ground knows the tube, and that is marked.
+                // Cuts in the tube are marked.
                 float3 vault = stroke-_TubeOpening.xyz;
                 [branch] if (_TubeOpening.w>0 && cutShare>0 && i.ground.w<1)
                 {

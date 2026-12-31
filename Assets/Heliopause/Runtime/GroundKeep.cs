@@ -12,7 +12,7 @@ namespace Heliopause
     // like, which hardly changes. That look is kept on the screen and moved along with
     // the eye. Each frame works out one share of the tiles and what came into view, and
     // a short shader lights the rest. A beach is kept dry, and the shader
-    // lays the water of the moment over it. Prints in it, ore and cut ground are only
+    // lays the water of the moment over it. Prints in it, exposed ore and tube walls are only
     // marked, and the plain shader draws them afterwards as it always did.
     // Nehab et al. 2007, Accelerating Real-Time Shading with Reverse Reprojection Caching.
     sealed class GroundKeep : ScriptableRenderPass, IDisposable
