@@ -5,7 +5,7 @@ export default {
   name: "Landing pad",
   keywords: ["landing platform", "parking"],
   since: "0111",
-  changed: "0355",
+  changed: "0427",
   hero: photos.pad,
   summary: "A landing pad gives ships and vehicles a smooth steel surface.",
   action:
@@ -32,9 +32,14 @@ export default {
   ],
   sections: [
     {
-      // Runtime/CrewHomes.cs (CommitRequest), HomeLedger.cs (BuilderUnavailable).
+      // Runtime/RobotPlan.cs, RobotWay.cs, HomeLedger.cs and CrewHomes.cs.
+      heading: "Blocked landing pad",
+      body: "On a local crew server, robots can only finish home frames. Start a solo flight to lay a pad.\nIf the warning names the charger, another pad, equipment, a deck or a home, move the whole outline clear of it. If you see “Rock in the way”, clear the whole section or move the outline.",
+      picture: photos.charger,
+    },
+    {
       heading: "Follow the plates",
-      body: "Local crew servers only let robots finish home frames. To lay a pad, start a solo flight. If you see “Rock in the way”, clear the whole section or move the outline. The robot brings one crate per plate and welds the seams. The plates cover small stones. If it parks short of the last row, bring more crates. Wait for it to drive clear before landing. Hold X with the Builder to recover the crates.",
+      body: "The robot brings one crate per plate and welds the seams. The plates cover small stones. If it parks short of the last row, bring more crates. Wait for it to drive clear before landing. Hold X with the Builder to recover the crates.",
       picture: photos.weld,
     },
     {

@@ -2,6 +2,7 @@ import { builds } from "./builds";
 import { entries } from "./entries";
 
 const buildPictures: Record<string, [string, string]> = {
+  "0427": ["first-flight", "/0427-quests.webp"],
   "0425": ["swift", "/0420-steps.webp"],
   "0424": ["soil-hose", "/dig-tunnel.webp"],
   "0421": ["first-flight", "/swift.webp"],
@@ -16,6 +17,8 @@ export function buildPicture(number: string) {
 
 // Pick the picture of the action when the entry cover shows something else.
 const illustrations: [string, string, string?][] = [
+  ["Blocked landing pads", "pad", "/home-robots-charging.webp"],
+  ["The quest list now names", "getting-started", "/oil-canister.webp"],
   ["Stepping out of the Swift", "swift", "/0420-steps.webp"],
   ["Looking around in trenches", "soil-hose", "/dig-tunnel.webp"],
   ["Walk into the Swift", "swift", "/0420-steps.webp"],
@@ -29,8 +32,8 @@ const illustrations: [string, string, string?][] = [
   ["Printers show what you need", "furnace", "/large-printer.webp"],
   ["See your flight beside Continue", "first-flight", "/0413-continue.webp"],
   ["First iron and First steel", "getting-started", "/hose-iron.webp"],
-  ["Quests guides", "first-flight", "/0411-quests.webp"],
-  ["Open Quests", "first-flight", "/0411-quests.webp"],
+  ["Quests guides", "first-flight", "/0427-quests.webp"],
+  ["Open Quests", "first-flight", "/0427-quests.webp"],
   ["Loading animals", "getting-started", "/0413-menu.webp"],
   ["Switch on terrain radar", "first-flight", "/terrain-radar.webp"],
   ["The furnace is electric", "furnace"],

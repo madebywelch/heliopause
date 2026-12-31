@@ -7,7 +7,7 @@ import { photos } from "../../lib/home";
 export default {
   name: "Getting started",
   since: "0399",
-  changed: "0416",
+  changed: "0427",
   keywords: ["first hour", "beginner", "new player", "walkthrough"],
   summary: "Your first hour on Vesper starts aboard Swift.",
   action: "Follow the red stones, build a shelter and fly for the last ingredient in steel.",
@@ -17,7 +17,7 @@ export default {
     ["Furnace", "110", "blocks"],
     ["Power post", "60", "blocks"],
   ],
-  related: ["first-flight", "multi-tool", "shelter", "furnace", "ores", "home"],
+  related: ["first-flight", "multi-tool", "shelter", "furnace", "ores", "home", "liquids"],
   // docs/download.html, HomeField.cs (rising walls), HomeWheel.cs.
   sections: [
     {
@@ -60,7 +60,7 @@ export default {
       // QuestText.cs (BuildStep, WorkshopShort), HomeWheel.cs (Find), HomeLedger.cs (HomeCable.Length).
       heading: "Build a furnace",
       picture: photos.hearth,
-      body: "In Quests, select “A furnace at home” to see how many blocks will be left after the furnace and power post. Inside the shelter, draw the Builder with 2 or cycle to it with R1. Hold Q or L1 for parts. The Builder opens on the page for the part in hand. Follow the visor hint and scroll or tap R1 to reach Living. Point at Furnace. When the centre shows 110 blocks, release Q or L1. Place it clear of the door with left click or R2. That leaves 70 blocks.\nStow the Builder with 2 or Circle. Press E or Square at the furnace. Shift-click iron or select it and press Triangle to send it to the upper rows. “No power” is fine for now. The iron waits in the side tray.\nWant a chair and table? You’ll need three steel bars. Steel takes iron and graphite.",
+      body: "In Quests, select “A furnace at home” to see how many blocks will be left after the furnace and power post. Inside the shelter, draw the Builder with 2 or cycle to it with R1. Hold Q or L1 for parts. The Builder opens on the page for the part in hand. Follow the visor hint and scroll or tap R1 to reach Living. Point at Furnace. When the centre shows 110 blocks, release Q or L1. Place it clear of the door with left click or R2. That leaves 70 blocks.\nStow the Builder with 2 or Circle. Press E or Square at the furnace. Shift-click iron or select it and press Triangle to send it to the upper rows. “No power” is fine for now. The iron waits in the side tray.\nAim for three steel bars. You’ll need graphite as well as iron.",
     },
     {
       heading: "Fly for graphite and return home",
@@ -73,7 +73,16 @@ export default {
     {
       heading: "Make your first steel",
       picture: photos.furnace,
-      body: "Draw the Builder again. Under Machines, place a Power post for 60 blocks. Stow the Builder. Press E or Square to take the plug at the post and again to connect it beside Swift’s steps. If a crewmate has the plug, Quests tells you. Use E or Square at the lever until the post reads “Charges home”.\nAdd graphite beside the iron. Watch for the coil to glow around the pot and “Making Steel” to appear above it. The first bar in the tray completes First steel and earns your pilot one point. Shift-click or press Triangle to take steel from the lower rows. On the Builder’s Living page, a chair costs one bar and three blocks. Two more bars and the last seven blocks buy a table. Place the chair where you like the view.",
+      body: "Draw the Builder again. Under Machines, place a Power post for 60 blocks. Stow the Builder. Press E or Square to take the plug at the post and again to connect it beside Swift’s steps. If a crewmate has the plug, Quests tells you. Use E or Square at the lever until the post reads “Charges home”.\nAdd graphite beside the iron. Watch for the coil to glow around the pot and “Making Steel” to appear above it. The first bar in the tray completes First steel and earns your pilot one point. Shift-click or press Triangle to take steel from the lower rows.",
+    },
+    {
+      // Runtime/QuestText.cs, JourneyQuests.cs, HomeShape.cs and Substance.cs (Print.Table).
+      heading: "Seat or oil canister",
+      body: "Either choice costs three steel bars. For a seat, open Living on the Builder. Place a chair for one bar and three blocks, then a table for two bars and the last seven blocks.\nTo keep all ten blocks, print a 20 L Oil canister aboard Swift and take it into your pack. The empty canister counts.",
+      picture: {
+        src: "/oil-canister.webp",
+        alt: "A white canister draws oil through a hose at a seep. Its gauge reads 8.5 L.",
+      },
     },
   ],
 };

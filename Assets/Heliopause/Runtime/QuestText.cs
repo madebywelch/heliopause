@@ -82,9 +82,12 @@ namespace Heliopause
                 },part);
             }
             string scan=$"Hold {tools}, point right for Scan and release.";
+            string aimButton=pad?Sign(Ctx.Foot,Btn.L2):"the right mouse button";
+            string aim=Settings.zoomToggle?$"Press {aimButton} once":$"Hold {aimButton}";
             string cut=$"Hold {tools}, point up for Dig and release.";
             string Mine(Matter ore) => Pack.Function==Tool.Mover?$"Hold {dig} on {Ore.Of(ore).Name}.":
-                Pack.ScannerEquipped?Pack.Scanner.Name==Ore.Of(ore).Name?cut:"Hold Scan steady on bare rock.":scan;
+                !Pack.ScannerEquipped?scan:Pack.Scanner.Name==Ore.Of(ore).Name?cut:
+                Pack.Scanner.Aiming?"Keep your aim steady on bare rock.":$"{aim} and aim steadily at bare rock.";
             string FlightStep() => Seat!=Station.Helm?"Take the helm of Swift.":
                 !avionics.OreMode?$"{mode}   Switch to Ore.":
                 avionics.Minerals.Count>0?$"Fly closer and pulse again with {pulse}.":$"{pulse}   Pulse in Ore.";
@@ -193,8 +196,11 @@ namespace Heliopause
                         Seat==Station.Berth?$"{use}   Leave the bunk.":!Outside?SideHatchOpen?"Walk out through the side hatch.":$"{use}   Open Swift’s side hatch.":
                         Pack.Function is Tool.Mover or Tool.Detector?Mine(Matter.Iron):"Follow the rust uphill. "+scan,
                         "Banded iron in your pack.","Where will you work?",
-                        $"{use}   Leave the bunk. Open Swift’s side hatch and walk out.",
-                        "Follow rust uphill to bare rock. "+scan,"Hold still for Banded iron. "+cut,
+                        Seat==Station.Berth?$"{use}   Leave the bunk. Open Swift’s side hatch and walk out.":
+                        SideHatchOpen?"Walk out through the side hatch.":$"{use}   Open Swift’s side hatch and walk out.",
+                        "Follow rust uphill to bare rock. "+scan,
+                        $"{aim} and aim steadily. Look for Banded iron.",
+                        cut,
                         $"Hold {dig} with the soil hose until you hear the knock.");
                 case 1:
                     return new("A room of your own","Leave a lit doorway to come back to.",
@@ -212,7 +218,7 @@ namespace Heliopause
                     if(reserve && !Has(HomeKind.Furnace) && left>=post.Blocks) balance+=$" {left-post.Blocks} left after both.";
                     return new("A furnace at home","Turn ore into bars.",
                         reserve?new[] { new[] { Blocks(furnace,"furnace") }, new[] { Blocks(post,"power post") } }:new[] { new[] { Blocks(furnace,"furnace") } },
-                        WorkshopShort(),
+                        Has(HomeKind.Furnace)?"":Short(furnace),
                         !room?"Unfold the building crate.":BuildStep(HomeKind.Furnace),
                         "Furnace fitted.","Load iron before flying for graphite.",
                         balance,Equip(Tool.Builder)+" "+Choose(HomeKind.Furnace),

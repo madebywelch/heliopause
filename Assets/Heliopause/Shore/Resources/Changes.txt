@@ -1,3 +1,7 @@
+0430
+- First iron shows which button to hold or press once to aim Scan
+- The furnace quest only flags missing blocks needed to fit it
+
 0429
 - Switching between parked ships takes less time
 

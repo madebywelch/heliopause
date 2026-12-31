@@ -46,7 +46,7 @@ export default {
     ...suits.map((s) => s.name),
   ],
   since: "0008",
-  changed: "0418",
+  changed: "0427",
   related: [
     "swift",
     "soil-press",
@@ -315,8 +315,8 @@ export default {
       keywords: ["Quests", "F5", "quest costs", "hide from visor"],
       body: "Press F5 or choose More > Quests on a controller. Select a quest to compare its cost with the numbers under Have. For example, select First steel and press Tab or R1 to see how to power the furnace.\nChoose an unfinished quest marked Later, then Pin to visor. The row changes to Current. Close Quests to see one step at a time on your visor, from digging iron to fitting a furnace. Choose Hide from visor to clear the reminder. Your journey remembers which quest you pinned and whether to show it.",
       picture: {
-        src: "/0411-quests.webp",
-        alt: "First steel is marked Current. The right panel shows how much iron and graphite you have and asks you to load graphite.",
+        src: "/0427-quests.webp",
+        alt: "First steel is marked Current. Seat or oil canister is next in the quest list.",
       },
     },
     {
@@ -333,7 +333,7 @@ export default {
       // JourneyQuests.cs (QuestBits, CaptureQuests, CheckWorkshop), PilotAttributes.cs (PilotProgress.Earn).
       heading: "Which quests count for the crew?",
       keywords: ["quest progress", "shared workshop", "pilot points"],
-      body: "First iron and First steel each earn your pilot one point, once per journey. Pick up iron, graphite and a lamp yourself. Your journey remembers those finds even after you empty your pack. The crew shares credit for a room, a furnace, power and the first steel bar. For the next quest, build a table and chair together or pick up a canister yourself.",
+      body: "First iron and First steel each earn your pilot one point, once per journey. Pick up iron, graphite and a lamp yourself. Your journey remembers those finds even after you empty your pack. The crew shares credit for a room, a furnace, power and the first steel bar. For “Seat or oil canister”, a table and chair count for the whole crew. Picking up an oil canister counts only for you.",
       picture: photos.hearth,
     },
     {
