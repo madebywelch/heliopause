@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { installerWarning } from "../lib/installer";
+import { installerWarning } from "../ask/installer";
 import { system } from "../lib/source";
 import { deeds, keyboard, label, limits, type Place, suits } from "../lib/start";
 import { invite } from "./discord";

@@ -70,7 +70,9 @@ namespace Heliopause
             shots.Frame();
             for(int i=0;i<600 && !shots.Reviewing;i++) yield return null;
             if(!shots.Reviewing) throw new InvalidOperationException("No review");
-            shots.Note="The view shook when I landed.";
+            const string words="  The view shook when I landed.\nCafé  ";
+            string note=Path.Combine(profile,"Shots","0001.txt");
+            shots.Note=words;
             yield return Frames(4);
             HttpResponseMessage Limited()
             {
@@ -101,14 +103,17 @@ namespace Heliopause
                 yield return Frames(4);
                 if(mail.Fault!="" || !shots.Said.StartsWith(message) || shots.Pending==shots.Arrived ||
                     !mail.Bodies[^1].SequenceEqual(mail.Bodies[0])) throw new InvalidOperationException(label+" "+shots.Said+" "+mail.Fault);
+                if(!File.ReadAllBytes(note).SequenceEqual(System.Text.Encoding.UTF8.GetBytes(words)))
+                    throw new InvalidOperationException(label+" changed the local note");
                 Save("report-"+label);
                 if(label=="no-host")
                 {
                     typeof(Instruments).GetMethod("CloseReview",Instance).Invoke(ui,new object[]{false});
                     yield return Frames(4);
+                    File.Delete(note); // Simulate a pending report from before local notes.
                     ui.OpenReport();
                     yield return Frames(4);
-                    if(!shots.CanSend || !shots.Frozen || shots.Note!="The view shook when I landed.")
+                    if(!shots.CanSend || !shots.Frozen || shots.Note!=words)
                         throw new InvalidOperationException("Report did not reopen");
                 }
             }
@@ -305,6 +310,8 @@ namespace Heliopause
                 yield return Frames(2);
             }
             yield return Settle();
+            string root=Environment.GetEnvironmentVariable("HELIOPAUSE_SAVE_ROOT"), profile=Path.Combine(Application.temporaryCachePath,Guid.NewGuid().ToString("N"));
+            Environment.SetEnvironmentVariable("HELIOPAUSE_SAVE_ROOT",profile);
             mail.Next=null;
             yield return Tapped();
             Require(shots.Sending,"Cross sends");
@@ -342,6 +349,7 @@ namespace Heliopause
             yield return Frames(2);
             Require(shots.Arrived && !shots.Send() && mail.Bodies.Count==sent+1 && mail.Bodies[^1].AsSpan().SequenceEqual(mail.Bodies[0]) && mail.Fault=="",
                 "the right receipt says that it arrived"+mail.Fault);
+            Require(!File.Exists(Path.Combine(profile,"Shots","0012.txt")),"a wordless send and retries leave no note");
             Save("shot-arrived");
             yield return Tapped();
             Require(!shots.Reviewing && game.Paused,"Cross closes what has arrived");
@@ -355,8 +363,6 @@ namespace Heliopause
             }
 
             // From the pause menu without a shot: the game takes one without the menu.
-            string root=Environment.GetEnvironmentVariable("HELIOPAUSE_SAVE_ROOT"), profile=Path.Combine(Application.temporaryCachePath,Guid.NewGuid().ToString("N"));
-            Environment.SetEnvironmentVariable("HELIOPAUSE_SAVE_ROOT",profile);
             Save("pause-report");
             Require(!shots.CanReview && shots.CanFrame,"the pause menu offers a report without a shot");
             shots.Frame();
@@ -370,6 +376,8 @@ namespace Heliopause
             // A click with the mouse, and a refusal that no further press can change.
             shots.Note="It shook.";
             yield return Settle();
+            string note=Path.ChangeExtension(taken,".txt");
+            Require(!File.Exists(note),"an unsent note stays out of Shots");
             mail.Next=()=>Say(409);
             var desk=ScriptableObject.CreateInstance<ReviewDesk>();
             var draw=typeof(Instruments).GetMethod("DrawReview",Instance);
@@ -391,6 +399,8 @@ namespace Heliopause
             Require(System.Text.Encoding.UTF8.GetString(mail.Bodies[^1]).Contains("\"Note\":\"It shook.\"}\n"),"the note goes along");
             desk.Close();
             Require(File.Exists(taken),"the screenshot stays in Shots");
+            Require(File.ReadAllBytes(note).SequenceEqual(System.Text.Encoding.UTF8.GetBytes("It shook.")),
+                "the exact note stays beside the refused shot");
             Press(Key.Escape);
             yield return null;
             Press();

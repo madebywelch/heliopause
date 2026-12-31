@@ -128,6 +128,8 @@ namespace Heliopause
         static string Folder => Path.Combine(Environment.GetEnvironmentVariable("HELIOPAUSE_SAVE_ROOT") is { Length:>0 } root
             ? root : Application.persistentDataPath,"Shots");
 
+        string ShotPath => Path.Combine(Folder,number.ToString("0000",CultureInfo.InvariantCulture));
+
         // Numbers never repeat, also after pictures were thrown away in between.
         public static int Next(string folder)
         {
@@ -355,7 +357,7 @@ namespace Heliopause
                 Dismiss();
                 Directory.CreateDirectory(Folder);
                 number=Next(Folder);
-                string name=Path.Combine(Folder,number.ToString("0000",CultureInfo.InvariantCulture));
+                string name=ShotPath;
                 var shot=Describe();
                 if(!Sensitive) Hold(shot);
                 string record=JsonUtility.ToJson(shot,true);

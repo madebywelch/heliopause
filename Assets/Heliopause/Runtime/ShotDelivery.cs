@@ -100,6 +100,9 @@ namespace Heliopause
                 if(!Keep(bytes,true)) return false;
                 frozen=bytes;
             }
+            // A restored pending send may predate local notes.
+            if(!string.IsNullOrWhiteSpace(Note) && !Publish(ShotPath+".txt",writer=>writer.Write(Strict.GetBytes(Note))))
+                return false;
             Said="Sending. If you stop now, it may arrive all the same.";
             giveUp=Time.realtimeSinceStartupAsDouble+SendPatience;
             stop=new CancellationTokenSource();
@@ -153,17 +156,21 @@ namespace Heliopause
 
         bool Keep(byte[] bytes,bool sent)
         {
-            string path=PendingPath;
-            try
+            return Publish(PendingPath,writer=>
             {
                 if(bytes==null || bytes.Length>ShotDelivery.MaxBody) throw new IOException();
+                writer.Write(number);
+                writer.Write(sent);
+                writer.Write(bytes);
+            });
+        }
+
+        bool Publish(string path,Action<BinaryWriter> write)
+        {
+            try
+            {
                 Directory.CreateDirectory(Path.GetDirectoryName(path));
-                using(var writer=new BinaryWriter(File.Create(path+".tmp")))
-                {
-                    writer.Write(number);
-                    writer.Write(sent);
-                    writer.Write(bytes);
-                }
+                using(var writer=new BinaryWriter(File.Create(path+".tmp"))) write(writer);
                 if(File.Exists(path)) File.Replace(path+".tmp",path,null);
                 else File.Move(path+".tmp",path);
                 return true;

@@ -1,3 +1,6 @@
+0402
+- Report notes stay beside screenshots even if delivery fails
+
 0401
 - Browse planets and moons and see daily highlights on the website
 - The Almanac opens to Getting started in your first hour

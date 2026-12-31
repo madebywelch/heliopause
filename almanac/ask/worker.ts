@@ -1,5 +1,5 @@
-import { installerWarning } from "../lib/installer";
 import { turnLength, turns } from "./conversation";
+import { installerWarning } from "./installer";
 import {
   bookCall,
   keepMissing,

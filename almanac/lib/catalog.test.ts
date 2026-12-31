@@ -27,6 +27,7 @@ it("discovers a new kind, page, backlink and search result from one file", async
   const root = mkdtempSync(resolve(".proof/site-"));
   try {
     for (const dir of ["app", "content", "lib"]) cpSync(dir, join(root, dir), { recursive: true });
+    cpSync("ask/installer.ts", join(root, "ask/installer.ts"));
     mkdirSync(join(root, "content/animal"), { recursive: true });
     writeFileSync(
       join(root, "content/animal/tern.ts"),
