@@ -8,7 +8,7 @@ using Tool=Heliopause.Inventory.Tool;
 namespace Heliopause
 {
     // The electric furnace in each of its states: in a closed room, in the open and at night.
-    // HELIOPAUSE_LOOK_VIEWS=home-electric-room, -full, -open and -night. None needs another, so run them side by side.
+    // HELIOPAUSE_LOOK_VIEWS=home-electric-room, -full, -open, -screen and -night. None needs another, so run them side by side.
     public static partial class HomeViews
     {
         static IEnumerator ElectricFurnace()
@@ -46,6 +46,7 @@ namespace Heliopause
                 Require(there(),what+$" done={oven.State.Done} running={oven.State.Running} starved={oven.State.Starved} heat={oven.State.Heat} full={oven.Full}");
             }
 
+            if(only=="home-electric-screen") { yield return Screen(); yield break; }
             if(night || only=="home-electric-open") { yield return InTheOpen(); yield break; }
             if(only=="home-electric-full") { yield return Overfull(); yield break; }
 
@@ -78,6 +79,54 @@ namespace Heliopause
                 yield return Settle(200);
                 yield return shot("E5-full",World(site,eye),World(site,aim),62);
                 Clear();
+            }
+
+            // Eye height stays fixed. Measure both distances from the centre of the glass.
+            IEnumerator Screen()
+            {
+                Stand(World(site,new Vector3(0,.05f,-.7f)));
+                face(180,0);
+                oven=Furnaces.Of(site,outside.Id);
+                store=site.Lockers[outside.Id];
+                IEnumerator Pair(string label)
+                {
+                    Vector3 glass=new(6,1.321f,.629f);
+                    const float rise=1.64f-1.321f;
+                    for(int metres=1;metres<=2;metres++)
+                    {
+                        var from=glass+new Vector3(0,rise,-Mathf.Sqrt(metres*metres-rise*rise));
+                        yield return shot($"{label}-{metres}m",World(site,from),World(site,glass),58);
+                    }
+                }
+
+                store.Put(Stuff.Item(Matter.Iron),12,0);
+                yield return Settle(100);
+                yield return Pair("01-no-power");
+                Fill(site,9);
+                yield return Settle(100);
+                yield return Pair("02-graphite");
+                store.Put(Stuff.Item(Matter.Graphite),3,1);
+                yield return Until(()=>oven.State.Running && oven.State.Heat>0 && oven.State.Done>.35f,2400,"steel melting");
+                yield return Pair("03-melting");
+
+                // Stage the output without waiting for the remaining batches.
+                oven.Run(store,2,false,false);
+                System.Array.Clear(store.Slots,0,store.Slots.Length);
+                store.Slots[Furnace.Half]=ItemStack.Of(Tool.Steel,2);
+                store.Revision++;
+                yield return Settle(160);
+                yield return Pair("04-ready");
+
+                store.Slots[Furnace.Half]=ItemStack.Of(Tool.Steel,Stuff.Bars);
+                store.Put(Stuff.Item(Matter.Iron),12,0);
+                store.Put(Stuff.Item(Matter.Graphite),4,1);
+                for(int i=0;i<store.Slots.Length;i++)
+                    if(store.Slots[i].Empty) store.Slots[i]=ItemStack.Of(Tool.Wire,Stuff.Bars);
+                store.Revision++;
+                oven.Run(store,2,false,false);
+                yield return Settle(160);
+                Require(oven.Full,"full drawer");
+                yield return Pair("05-full");
             }
 
             // The other one, in the open.
