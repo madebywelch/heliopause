@@ -267,7 +267,9 @@ namespace Heliopause
                 if(other.transform==game.transform || GroundBed.Terrain(other) || Robotic(other,out _,out _)) continue;
                 if(other.TryGetComponent<FloraTrunk>(out _)) return HomeRefusal.Tree;
                 if(other.name=="Fractured basalt") return HomeRefusal.Rock;
-                return other.transform.IsChildOf(game.weather.transform)?HomeRefusal.Ship:HomeRefusal.Room;
+                if(other.transform.IsChildOf(game.weather.transform)) return HomeRefusal.Ship;
+                if(root && other.transform.IsChildOf(root)) return HomeRefusal.PadHome;
+                return HomeRefusal.PadBlocked;
             }
             return HomeRefusal.None;
         }

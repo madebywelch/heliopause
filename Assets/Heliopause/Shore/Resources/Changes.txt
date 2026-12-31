@@ -1,3 +1,7 @@
+0427
+- Blocked landing pads tell you what to move the outline clear of
+- The quest list now names the oil canister
+
 0426
 - Repairs that you will not notice
 

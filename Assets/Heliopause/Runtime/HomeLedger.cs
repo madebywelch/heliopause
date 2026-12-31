@@ -9,7 +9,8 @@ namespace Heliopause
     {
         None, Stock, Reach, Steep, Water, GroundHigh, Tree, Rock, Ship, Loose, Bearing, Occupied, Owner, LockerFull, Changed,
         Room, PartsFull, Homes, Pack, Far, Sky, Cell, Single, Sockets, Cable, Port, Plugged, Doorway, Absent, Hung, Framed, Busy, Lane, Power, Unsettled, ShortCable, Steel, Glass, Aluminium, Wire, Cells,
-        BayUneven, BayWater, BayBlocked, BayUnsupported, Carbon, Alloy, FittingsFull, YardFull, ShipOrdered, ShipSupply, ShipBerth, BedRoom, BedPit, SolarRamp, Paving, Load, BuilderUnavailable
+        BayUneven, BayWater, BayBlocked, BayUnsupported, Carbon, Alloy, FittingsFull, YardFull, ShipOrdered, ShipSupply, ShipBerth, BedRoom, BedPit, SolarRamp, Paving, Load, BuilderUnavailable,
+        PadOverlap, PadCharger, PadEquipment, PadDeck, PadHome, PadBlocked
     }
     internal enum HomeAction : byte { Place, Remove, Move, Bundle, SetState, Name, Haul, Fold, Cable, Repair, Set, Lift, Lay, Strip, Section, Frame, Expand, Print, ShipOrder, Oil, PackArray, DeployArray, TakeBread } // Lay is never asked for.
     internal enum CableAsk : byte { Take, Connect, Stow, Lever }
@@ -1800,6 +1801,12 @@ namespace Heliopause
             HomeRefusal.BayUneven=>"Uneven ground on the right. Set the charger on level ground",
             HomeRefusal.BayWater=>"Water too close on the right. Set the charger on higher ground",
             HomeRefusal.BayBlocked=>"Second dock blocked. Clear the right side of the charger",
+            HomeRefusal.PadOverlap=>"Move the outline clear of the other pad",
+            HomeRefusal.PadCharger=>"Move the outline clear of the charger",
+            HomeRefusal.PadEquipment=>"Move the outline clear of the equipment",
+            HomeRefusal.PadDeck=>"Move the outline clear of the deck",
+            HomeRefusal.PadHome=>"Move the outline clear of the home",
+            HomeRefusal.PadBlocked=>"Move the whole outline onto clear ground",
             HomeRefusal.BuilderUnavailable=>"On this server robots can only finish home frames",
             HomeRefusal.Busy=>"Wait until every robot is back", _=>""
         };

@@ -76,7 +76,7 @@ namespace Heliopause
             Check(ledger.Commit(edit,hill,out _)==HomeRefusal.None,"adjacent ordinary pad");
             float step=site.Pads[2].Face(site.Fittings[2],new(3,0))-site.Pads[1].Face(site.Fittings[1],new(3,0));
             Check(Mathf.Abs(step)<.001f,$"the second face meets the first across an 8 cm drop, step {step:F4} m");
-            Check(ledger.Commit(edit,hill,out _)==HomeRefusal.Room,"two people cannot claim one edge");
+            Check(ledger.Commit(edit,hill,out _)==HomeRefusal.PadOverlap,"two people cannot claim one edge");
 
             var survey=new PadSurvey { Width=15, Length=30, Valid=true };
             survey.Site.Anchor=site.Anchor;

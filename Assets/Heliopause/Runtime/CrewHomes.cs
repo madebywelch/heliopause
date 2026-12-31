@@ -654,7 +654,7 @@ namespace Heliopause
             var delta=new HomeCost(0,r.ReadInt32(),r.ReadInt32(),r.ReadInt32(),r.ReadInt32(),r.ReadInt32(),r.ReadInt32(),r.ReadInt32());
             int spilled=r.ReadInt32();
             int oil=action==HomeAction.Oil && no==HomeRefusal.None?r.ReadInt32():0;
-            if(!End(r) || number==0 || no>HomeRefusal.BuilderUnavailable || left>HomeRefusal.SolarRamp) return false;
+            if(!End(r) || number==0 || no>HomeRefusal.PadBlocked || left>HomeRefusal.SolarRamp) return false;
             if(number!=Building) return true;
             const int limit=ItemStore.Pack*byte.MaxValue;
             if(delta.Steel is <-limit or >limit || delta.Glass is <-limit or >limit || delta.Aluminium is <-limit or >limit ||

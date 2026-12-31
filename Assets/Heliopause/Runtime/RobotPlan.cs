@@ -938,7 +938,7 @@ namespace Heliopause
             bool pad=spot.Kind==HomeKind.Pad;
             if(pad)
             {
-                if(Overlapping(site,spot,stage is { Shape:PadWork.Edge,Grading:true })) return HomeRefusal.Room;
+                if(Overlapping(site,spot,stage is { Shape:PadWork.Edge,Grading:true })) return HomeRefusal.PadOverlap;
                 if(stage!=null) surveyed=stage;
                 else if(PadWork.Survey(site,spot,world,out surveyed,edge) is var no && no!=HomeRefusal.None) return no;
             }
@@ -953,13 +953,26 @@ namespace Heliopause
                 if(world.Standing(site,spot) is var stands && stands!=HomeRefusal.None) return stands;
             }
             foreach(var other in site.Fittings.Values)
-                if(other.Id!=spot.Id && HomeShape.Meets(spot,other)) return HomeRefusal.Room;
+                if(other.Id!=spot.Id && HomeShape.Meets(spot,other))
+                {
+                    if(!pad) return HomeRefusal.Room;
+                    return other.Kind switch
+                    {
+                        HomeKind.Pad=>HomeRefusal.PadOverlap,
+                        HomeKind.Charger=>HomeRefusal.PadCharger,
+                        _=>HomeRefusal.PadEquipment
+                    };
+                }
             var bulk=HomeShape.Bulk(spot);
             foreach(var part in site.Parts.Values)
             {
                 if(HomeShape.Slot(part.Key)!=HomeShape.Floor) continue;
                 var at=HomeShape.Centre(part.Key);
-                if(at.y-spot.Position.y<bulk.y+.35f && HomeShape.Crossed(new(spot.Position.x,spot.Position.z),spot.Yaw*HomeFitting.Turn,new(bulk.x,bulk.z),new(at.x,at.z),0,Vector2.one*1.5f)) return HomeRefusal.Room;
+                if(at.y-spot.Position.y<bulk.y+.35f && HomeShape.Crossed(new(spot.Position.x,spot.Position.z),spot.Yaw*HomeFitting.Turn,new(bulk.x,bulk.z),new(at.x,at.z),0,Vector2.one*1.5f))
+                {
+                    if(!pad) return HomeRefusal.Room;
+                    return part.Kind==HomeKind.Deck?HomeRefusal.PadDeck:HomeRefusal.PadHome;
+                }
             }
             return pad?world.Paves(site,spot,surveyed):world.Trodden(site,spot)?HomeRefusal.Occupied:HomeRefusal.None;
         }

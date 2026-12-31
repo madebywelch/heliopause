@@ -239,7 +239,7 @@ namespace Heliopause
                 case 6:
                     var furniture=(Has(HomeKind.Table)?default:table)+(Has(HomeKind.Chair)?default:chair);
                     string seat=Short(furniture),oil=Printing(Tool.Canister)?"":Need(can.Beyond(bars));
-                    return new("A seat or a canister","Fit a table and chair or print a canister.",
+                    return new("Seat or oil canister","Fit a table and chair or print a canister.",
                         new[] { Furniture(table,"table"), Furniture(chair,"chair"),
                             new[] { new QuestCost(Tool.Steel,$"{can.Steel} steel for a 20 L oil canister",bars.Steel) } },
                         ((seat.Length>0?"Furniture • "+seat:"")+(oil.Length>0?"  Canister • "+oil:"")).Trim(),
