@@ -10,7 +10,7 @@ export default {
   keywords: ["starter ship", "first ship", "beginner"],
   order: 5,
   since: "0116",
-  changed: "0392",
+  changed: "0405",
   related: [
     "vesper",
     "ochre",
@@ -41,6 +41,15 @@ export default {
     alt: "Low sunlight catches the raised frame around Swift’s curved windscreen.",
   },
   sections: [
+    {
+      // Footing.cs and GravityMotor.cs (AlongSwift).
+      heading: "Leave Swift on foot",
+      body: "From the helm, press F to stand. Walk back to the left hatch and press E. Wait for the steps to unfold, then walk down. To reach the stern, turn along the hull. You can run past the engines.",
+      picture: {
+        src: "/start-door.webp",
+        alt: "Two steps lead down from Swift’s open hatch to the grass.",
+      },
+    },
     {
       heading: "Read the ground",
       body: "The nose sensor spots exposed ore automatically. The ring on the right screen shows how far it can see, from 350 m when parked to 10 km as you climb. A new journey starts with Ore selected on the left screen at the helm. Choose PULSE to mark ore and liquids within 1.5 km. If you see DESCEND TO SCAN, fly lower and send another pulse. Look for SCANNING.",

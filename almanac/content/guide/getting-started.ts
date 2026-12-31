@@ -7,7 +7,7 @@ import { photos } from "../../lib/home";
 export default {
   name: "Getting started",
   since: "0399",
-  changed: "0403",
+  changed: "0408",
   keywords: ["first hour", "beginner", "new player", "walkthrough"],
   summary: "Your first hour on Vesper starts aboard Swift.",
   action: "Follow the red stones, build a shelter and fly for the last ingredient in steel.",
@@ -21,12 +21,14 @@ export default {
   // docs/download.html, HomeField.cs (rising walls), HomeWheel.cs.
   sections: [
     {
+      // SessionDisplay.cs, LoadingView.cs, WayIn.cs and Pipelines.cs.
       heading: "Start a new journey",
+      keywords: ["Windows", "Vulkan", "Preparing shaders", "main menu"],
       picture: {
-        src: "/swift-frame.webp",
-        alt: "Swift rests on her landing legs beside the trees on Vesper.",
+        src: "/0407-menu.webp",
+        alt: "New journey is highlighted above Creative in the menu beside Kestrel on the dunes.",
       },
-      body: "On a Windows 10 or 11 PC, download Heliopause. Open HeliopauseSetup.exe in Downloads, choose Install and wait for Play. If Windows blocks the unsigned installer, leave protection on and use the Discord link on the download page.\nChoose Play, then New journey on the title screen. You wake inside Swift. The game saves as you go. Next time, choose Continue.",
+      body: "On a Windows 10 or 11 PC, download Heliopause. Open HeliopauseSetup.exe in Downloads. Check the download size above Install, then choose Install. If Windows blocks the unsigned installer, leave protection on and use the Discord link on the download page.\nChoose Play, then New journey. On Windows your ship stays in view while the game loads. “Preparing shaders” gets the graphics ready for your first flight with Vulkan.\nYou wake inside Swift. The game saves as you go. Choose Continue next time.",
     },
     {
       heading: "Step outside Swift",
@@ -51,8 +53,8 @@ export default {
     },
     {
       heading: "Build a furnace",
-      picture: photos.furnace,
-      body: "Inside, draw the Builder with 2 or cycle to it with R1. Hold Q or L1 for parts. Scroll or tap R1 to reach Living. Point at Furnace. When the centre shows 110 blocks, release Q or L1. Place it clear of the door with left click or R2. That leaves 70 blocks.\nStow the Builder with 2 or Circle. Press E or Square at the round window. Shift-click iron or select it and press Triangle to send it to the upper rows. The furnace stays dark until it has power.\nWant a chair and table? You’ll need three steel bars. Steel takes iron and graphite.",
+      picture: photos.hearth,
+      body: "Inside, draw the Builder with 2 or cycle to it with R1. Hold Q or L1 for parts. Scroll or tap R1 to reach Living. Point at Furnace. When the centre shows 110 blocks, release Q or L1. Place it clear of the door with left click or R2. That leaves 70 blocks.\nStow the Builder with 2 or Circle. Press E or Square at the furnace. Shift-click iron or select it and press Triangle to send it to the upper rows. “No power” is fine for now. The iron waits in the side tray.\nWant a chair and table? You’ll need three steel bars. Steel takes iron and graphite.",
     },
     {
       heading: "Fly for graphite and return home",
@@ -64,8 +66,8 @@ export default {
     },
     {
       heading: "Make your first steel",
-      picture: photos.room,
-      body: "Draw the Builder again. Under Machines, place a Power post for 60 blocks. Stow the Builder. Press E or Square to take the cable at the post and again to connect it beside Swift’s steps. Use E or Square at the lever until the post reads “Charges home”.\nAdd graphite beside the iron. When the window glows, the furnace is working. Shift-click or press Triangle to take steel from the lower rows. On the Builder’s Living page, a chair costs one bar and three blocks. Two more bars and the last seven blocks buy a table. Place the chair where you like the view.",
+      picture: photos.furnace,
+      body: "Draw the Builder again. Under Machines, place a Power post for 60 blocks. Stow the Builder. Press E or Square to take the cable at the post and again to connect it beside Swift’s steps. Use E or Square at the lever until the post reads “Charges home”.\nAdd graphite beside the iron. Watch for the coil to glow around the pot and “Making Steel” to appear above it. Shift-click or press Triangle to take steel from the lower rows. On the Builder’s Living page, a chair costs one bar and three blocks. Two more bars and the last seven blocks buy a table. Place the chair where you like the view.",
     },
   ],
 };

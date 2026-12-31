@@ -10,17 +10,19 @@ const subjects: Record<string, RegExp> = {
   system:
     /\b(?:Browse planets and moons|map centres the system|star's surface|Cinder|planets on rings|planet, its moon|circles close to the sun|planets, moon and star|four planets of different size)\b/i,
   "multi-tool":
-    /\b(?:Builder ring|forked beam|mining beam|Hold the beam|new Builder|Digging tips|Combine four tools in your pack|tool ring)\b/i,
+    /\b(?:Mine loose ore|Builder ring|forked beam|mining beam|Hold the beam|new Builder|Digging tips|Combine four tools in your pack|tool ring)\b/i,
   "first-flight":
-    /\b(?:flight display warns|Apple silicon Macs|Windows now reads|Enlarge an Almanac photo|Flight panel now shows|sky loads|account page shows|Flight shows boarding steps|Almanac opens to Getting started|Report notes stay|field suit card|Locker, ship and furnace slots|Jump, zoom photos|parked Kestrel|Review crate purchases|Almanac search|Terrain alerts|Read speed, gear|Hold Shift alone|Power and cabin air|launcher sign-in|browse the Almanac|belt folds away|launch cues|Keys leave the dash|reopen a saved report|Warnings stay above windows|whole pack and belt|Hatch warnings|Open the Almanac from menus|Point at an item|brace a broken frame|awake Thimblebacks|builder shows SITE|Door and Swift roof|old Intel drivers|ground shaders|D-pad left seals|local crew servers?|Late arrivals see how much oil|saved tripod pour|Ground refreshes|Animal deaths are remembered|Friends who join later|New flights start with one multi-tool|Guest pilots can form a party|Mac sign-out|Steep moon rock landings|Lamp, spare air|Let go to coast|landing gear locks|landing gear at any speed|Only R levels|Stay signed in to the mega server|host changes ships at home|Guest fuel cells|fuel cell you held before reconnecting|Join mega server|(?:Rejoin|Sign out of) the mega server|Your breath hangs|Cabins lose heat|Without a suit|parked ships|host's fuel cells|idle controller|shiver in the cold|Quit stays selected|monocular|life detector and foam gun|report (?:a problem|problems)|ask the Almanac|unanswered questions|older Almanac|suit closets|ship doors stay open|sprint along walls|review a (?:saved )?shot|passenger on their last air|footsteps and earth|footsteps soften|closing a bulkhead|match the screen|ship's hatch opens|Almanac pictures|full screen reset|F1|PS5 controller light|controller vibrates only|run uphill|brief controller taps)\b/i,
+    /\b(?:Quests remember|cabin suit card|Almanac hint|flight display warns|Apple silicon Macs|Windows now reads|Enlarge an Almanac photo|Flight panel now shows|sky loads|account page shows|Flight shows boarding steps|Almanac opens to Getting started|Report notes stay|field suit card|Locker, ship and furnace slots|Jump, zoom photos|parked Kestrel|Review crate purchases|Almanac search|Terrain alerts|Read speed, gear|Hold Shift alone|Power and cabin air|launcher sign-in|browse the Almanac|belt folds away|launch cues|Keys leave the dash|reopen a saved report|Warnings stay above windows|whole pack and belt|Hatch warnings|Open the Almanac from menus|Point at an item|brace a broken frame|awake Thimblebacks|builder shows SITE|Door and Swift roof|old Intel drivers|ground shaders|D-pad left seals|local crew servers?|Late arrivals see how much oil|saved tripod pour|Ground refreshes|Animal deaths are remembered|Friends who join later|New flights start with one multi-tool|Guest pilots can form a party|Mac sign-out|Steep moon rock landings|Lamp, spare air|Let go to coast|landing gear locks|landing gear at any speed|Only R levels|Stay signed in to the mega server|host changes ships at home|Guest fuel cells|fuel cell you held before reconnecting|Join mega server|(?:Rejoin|Sign out of) the mega server|Your breath hangs|Cabins lose heat|Without a suit|parked ships|host's fuel cells|idle controller|shiver in the cold|Quit stays selected|monocular|life detector and foam gun|report (?:a problem|problems)|ask the Almanac|unanswered questions|older Almanac|suit closets|ship doors stay open|sprint along walls|review a (?:saved )?shot|passenger on their last air|footsteps and earth|footsteps soften|closing a bulkhead|match the screen|ship's hatch opens|Almanac pictures|full screen reset|F1|PS5 controller light|controller vibrates only|run uphill|brief controller taps)\b/i,
   freight:
     /\b(?:Review crate purchases|Ship panels warn|building crate and ore box|swap the ore box|oil canister rides|cargo.*ladders|ladders.*cargo|same ladder rung|bottom rung|ladder for you and your cargo|secure cargo|reusable straps|sew twice as many straps|old freight orders|trade a Dray load of iron|Lumen nickel|captain's ladder|straps pull)\b/i,
   furnace:
-    /\b(?:Builder wheel shows how many blocks|machines now run on power|large printer|order a suit|Print stays selected)\b/i,
+    /\b(?:coil hum|powered furnaces|Builder wheel shows how many blocks|machines now run on power|large printer|order a suit|Print stays selected)\b/i,
   places:
-    /\b(?:map centres the system|map pointer|Ground map labels|closes the map|Warp to closer marks|polar landing marks|Click a globe|map opens around you|Warp around a world|star map shows each satellite|track satellites|same satellites|last satellite pass|satellite home|satellite silence)\b/i,
-  "getting-started": /\b(?:download page explains|shelter door|Builder ring)\b/i,
-  creative: /\b(?:Place and undo a whole Galekite colony|place Vesper wildlife|Placed ships)\b/i,
+    /\b(?:Maps show|Map spots|Marked places|map centres the system|map pointer|Ground map labels|closes the map|Warp to closer marks|polar landing marks|Click a globe|map opens around you|Warp around a world|star map shows each satellite|track satellites|same satellites|last satellite pass|satellite home|satellite silence)\b/i,
+  "getting-started":
+    /\b(?:main menu|launcher shows the download|On Windows, see|Windows now prepares|download page explains|shelter door|Builder ring)\b/i,
+  creative:
+    /\b(?:another ship with F4|Place and undo a whole Galekite colony|place Vesper wildlife|Placed ships)\b/i,
   stitchcase: /\bTiny animals cast soft shadows\b/i,
   thimbleback: /\b(?:choose cold sleep|cold sleep window)\b/i,
   lumen: /\bTuftlings\b/i,
@@ -48,7 +50,7 @@ const subjects: Record<string, RegExp> = {
   frost: /\b(?:hull|drive) frost\b/i,
   "home-panel": /\blast the night without ship power\b/i,
   shelter: /\b(?:shelter door|Build shelters|Shelters and machines)\b/i,
-  home: /\b(?:Builder ring|build free in Creative|Builder wheel shows how many blocks|Blocked placements|builder shows SITE|printer, furnace and builder wheel|choose cold sleep|Guests can take Cellarbread|Settle nearby Thimblebacks and Cellarers|Old Foldray shutters|Cellarer beds|Kept Cellarers|rocks now block building|home placement|Dray berth|case window, also at home|Board your finished Dray|at the sand bed|two Foldray families|Fit both Dray engines|Wire the Dray|Sand beds (?:show supplies|collect rainwater|tell you)|crawler builds the Dray|Leaving Build|sand bed to see|Foldray shutter|animal beds on the Habitat page|supplied Dray|Bank soil against a home|After switching tools|Order a Dray|Dray outlines?|Builder and the Soil Hose|(?:your|closed|torn|each) home|home (?:parts|frames|doors)|homes)\b/i,
+  home: /\b(?:Point at a Builder part|Builder ring|build free in Creative|Builder wheel shows how many blocks|Blocked placements|builder shows SITE|printer, furnace and builder wheel|choose cold sleep|Guests can take Cellarbread|Settle nearby Thimblebacks and Cellarers|Old Foldray shutters|Cellarer beds|Kept Cellarers|rocks now block building|home placement|Dray berth|case window, also at home|Board your finished Dray|at the sand bed|two Foldray families|Fit both Dray engines|Wire the Dray|Sand beds (?:show supplies|collect rainwater|tell you)|crawler builds the Dray|Leaving Build|sand bed to see|Foldray shutter|animal beds on the Habitat page|supplied Dray|Bank soil against a home|After switching tools|Order a Dray|Dray outlines?|Builder and the Soil Hose|(?:your|closed|torn|each) home|home (?:parts|frames|doors)|homes)\b/i,
   pad: /\b(?:robots can finish home frames|Vesper rocks now block building|Dray berth|tilted pad plates|(?:join|return) a greenhouse|Dray outlines stand on sloped pads|greenhouse on a finished pad)\b/i,
   room: /\b(?:Door and Swift roof|Wall heaters glow|home doors (?:stay open|respect Close behind me)|suit closets)\b/i,
   "air-unit": /\bhomes lose air\b/i,
@@ -57,7 +59,7 @@ const subjects: Record<string, RegExp> = {
   ores: /\b(?:mining beam|belt folds away|hull plate|ore|banded iron|load of iron|reusable straps|print a satellite)\b/i,
   // A bare "builder" can also mean the hand tool or Heron's ship role.
   robot:
-    /\b(?:Wire the Dray|crawler builds the Dray|robots?|builders|(?:a|one|each|free|lone|second|your) builder|builder hose)\b/i,
+    /\b(?:Wire the Dray|crawler builds the Dray|robots?|builders|(?:a|one|each|free|lone|second|your) builder(?! part)|builder hose)\b/i,
   "sealing-foam":
     /\b(?:Hull scans now end|Hold O to see hull damage|windows of your Swift|hull tear|puncture|foam|oil trickle into the ship printer|hull holes)\b/i,
   "soil-hose":
@@ -153,6 +155,11 @@ export function history(
         text = "Use the new Builder, browse the Almanac, place animals and build free in Creative";
       if (current.number === "0389" && text.startsWith("The flight guide"))
         text = "Look above the crates on Swift’s porch for the foam gun beside the socket";
+      // PilotEffects.cs has no implementation of ReadPilotRanks in 0405. All ranks stay at zero.
+      if (current.number === "0405" && text.startsWith("Keep pace longer")) continue;
+      // HomeFire.DrawFire has no caller in 0406. Time and output are visible in MakerDisplay.
+      if (current.number === "0406" && text.startsWith("The furnace shows"))
+        text = "Open the furnace to check missing ore, batch time and finished bars";
       const ids = names
         .filter(
           ({ id, since, pattern, helm }) =>

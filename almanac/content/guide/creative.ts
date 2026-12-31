@@ -4,7 +4,7 @@ export default {
   name: "Creative",
   keywords: ["F4", "spawn", "place animals", "catalog", "free building", "unsafe habitat"],
   since: "0388",
-  changed: "0396",
+  changed: "0405",
   summary: "Creative is a flight where you can build for free and choose which animals to meet.",
   action:
     "Step outside on foot with your hands free. Press F4, choose Animals, pick a species and select Aim to place.",
@@ -50,6 +50,22 @@ export default {
     ["Return", "Esc", "to the catalog"],
   ],
   sections: [
+    {
+      // SessionDisplay.cs (RequestNew), Creative.cs (Block), CreativePlacement.cs and ShipPlacement.cs.
+      heading: "Place a ship in your current journey",
+      keywords: ["F4", "another ship", "Creative catalog"],
+      body: "Step outside with empty hands. Press F4 or tap D-pad down and choose Creative. Under Ships, pick a ship and choose Aim to place. Point at flat, dry ground and click when you see “Ready to place”. Only the host can do this in a crew.",
+      picture: { src: "/swift-frame.webp", alt: "Swift on level ground beside trees on Vesper." },
+    },
+    {
+      // JourneyStart.cs, HomeWheel.cs (WheelCentre).
+      heading: "Build for free",
+      body: "Choose Creative from the main menu to start a free building flight. Confirming Replace & start ends your current flight and keeps a backup. Step outside Swift, press 8 for the Builder and hold Q. Point at a part to see “Free”. In New journey, press 2 for the Builder and check the material cost instead.",
+      picture: {
+        src: "/0406-wheel.webp",
+        alt: "The Builder wheel shows Battery for free in Creative.",
+      },
+    },
     {
       // FaunaPlacement.cs (RaySite), FaunaPocketbillFlock.cs (BillSite), FaunaWickFlight.cs (WickSite).
       heading: "Place a family or call a flock on Vesper",

@@ -58,10 +58,24 @@ namespace Heliopause
             return visibilityChanged;
         }
 
-        internal static string PowerTip(HomeSite site) => !site.Has(HomeKind.PowerPost)?
-            "Fit a power post to draw from your ship":!site.Cable.Plugged?
-            "Plug the power post cable into your ship":site.Cable.Lever!=HomeLever.FromShip?
-            "Set the power post to charge your home":"Check your ship's power";
+        internal static string PowerTip(HomeSite site,bool creative)
+        {
+            if(!creative)
+            {
+                if(!site.Has(HomeKind.PowerPost)) return "No power post";
+                if(!site.Cable.Plugged) return "Ship cable disconnected";
+                return site.Cable.Lever switch
+                {
+                    HomeLever.Off=>"Power post switched off",
+                    HomeLever.ToShip=>"Power post set to charge the ship",
+                    _=>"Power supply too low"
+                };
+            }
+            return !site.Has(HomeKind.PowerPost)?
+                "Fit a power post to draw from your ship":!site.Cable.Plugged?
+                "Plug the power post cable into your ship":site.Cable.Lever!=HomeLever.FromShip?
+                "Set the power post to charge your home":"Check your ship's power";
+        }
 
         // An idle furnace draws nothing even on a live grid. Only the main bank
         // above its reserve can feed a melt without generation or the ship.
@@ -75,7 +89,7 @@ namespace Heliopause
             return true;
         }
 
-        internal static (string,string) Waits(HomeSite site,Furnace oven,ItemStore store,bool glass=false)
+        internal static (string,string) Waits(HomeSite site,Furnace oven,ItemStore store,bool glass=false,bool creative=false)
         {
             for(int i=0;i<Smelt.Table.Length;i++)
             {
@@ -84,7 +98,7 @@ namespace Heliopause
                 if(count==0) continue;
                 if(count<row.Batch) return glass?($"Needs {row.Batch-count} Keepnuts","Keepnut charcoal"):("Keepnut charcoal",$"Needs {row.Batch-count} more Keepnuts");
                 int lack=oven.Lacks(store,i);
-                if(lack<0) return HomeField.Cold(site)?("Needs power",HomeField.PowerTip(site)):
+                if(lack<0) return HomeField.Cold(site)?("Needs power",HomeField.PowerTip(site,creative)):
                     (Items.Of(Stuff.Item(row.Makes)).Name,"Lights up");
                 var part=row.With[lack];
                 string product=Items.Of(Stuff.Item(row.Makes)).Name;
@@ -98,13 +112,13 @@ namespace Heliopause
                         ("Needs "+Ore.Of(row.Main).Name.ToLowerInvariant(),Items.Of(Stuff.Item(row.Makes)).Name):
                         (Ore.Of(ore).Name,"Waits for "+Ore.Of(row.Main).Name.ToLowerInvariant());
             if(glass) return ("Needs ore","");
-            return HomeField.Cold(site)?("Needs power",HomeField.PowerTip(site)):
+            return HomeField.Cold(site)?("Needs power",HomeField.PowerTip(site,creative)):
                 ("Cold","Ore goes in above, bars come out below");
         }
 
-        internal static string Fire(HomeSite site,ushort id,bool brief=false)
+        internal static string Fire(HomeSite site,ushort id,bool brief=false,bool creative=false)
         {
-            var (title,detail)=FireReading(site,id);
+            var (title,detail)=FireReading(site,id,creative);
             if(brief && Furnaces.Of(site,id).State.Running) return title;
             return title+"    "+detail;
         }
@@ -112,10 +126,10 @@ namespace Heliopause
         internal static int BatchSeconds(in MakerState state) =>
             Mathf.CeilToInt((1-state.Done)*Furnace.Row(state).KWh*3600/(state.Heat*Furnace.KW));
 
-        internal static (string title,string detail) FireReading(HomeSite site,ushort id) =>
-            FireReading(site,id,false,out _,out _,out _);
+        internal static (string title,string detail) FireReading(HomeSite site,ushort id,bool creative=false) =>
+            FireReading(site,id,false,creative,out _,out _,out _);
 
-        static (string title,string detail) FireReading(HomeSite site,ushort id,bool glass,
+        static (string title,string detail) FireReading(HomeSite site,ushort id,bool glass,bool creative,
             out int bars,out bool dark,out bool warn)
         {
             var furnace=Furnaces.Of(site,id);
@@ -135,7 +149,7 @@ namespace Heliopause
             if(state.Running)
             {
                 string name=Items.Of(Stuff.Item(Furnace.Row(state).Makes)).Name;
-                if(state.Starved) return (name+" needs power",PowerTip(site));
+                if(state.Starved) return (name+" needs power",PowerTip(site,creative));
                 return ("Making "+name,state.Heat>0?$"{BatchSeconds(state)} s left":"Heating up");
             }
             if(state.Finished || furnace.Full)
@@ -146,7 +160,7 @@ namespace Heliopause
             int next=furnace.Next(store);
             if(next>0)
             {
-                if(dark) return ("Needs power",PowerTip(site));
+                if(dark) return ("Needs power",PowerTip(site,creative));
                 return ("Next batch",Items.Of(Stuff.Item(Smelt.Table[next-1].Makes)).Name);
             }
             if(first!=null)
@@ -157,13 +171,13 @@ namespace Heliopause
                 if(!loaded) return (first+" ready",glass?"":"Take bars from the lower rows");
             }
             warn=true;
-            return Waits(site,furnace,store,glass);
+            return Waits(site,furnace,store,glass,creative);
         }
 
         // The 680 x 224 mm glass in the tilted head. The model owns the atlas and redraw schedule.
         internal static void DrawFire(Panel panel,Font type,Material ink,HomeSite site,ushort id)
         {
-            var (title,detail)=FireReading(site,id,true,out int bars,out bool dark,out bool warn);
+            var (title,detail)=FireReading(site,id,true,false,out int bars,out bool dark,out bool warn);
             var state=Furnaces.Of(site,id).State;
             string ready=bars==0?"":bars==1?"1 bar ready":$"{bars} bars ready";
             type.RequestCharactersInTexture(title+detail+ready,64);

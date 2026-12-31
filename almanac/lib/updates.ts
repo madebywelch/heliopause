@@ -3,7 +3,16 @@ import { entries } from "./entries";
 
 // Pick the picture of the action when the entry cover shows something else.
 const illustrations: [string, string, string?][] = [
-  ["The Builder ring", "home", "/0403-ring.webp"],
+  ["The main menu", "getting-started", "/0407-menu.webp"],
+  ["Point at a Builder part", "home", "/0406-wheel.webp"],
+  ["The Builder ring", "home", "/0406-wheel.webp"],
+  ["Walk out of Swift", "swift", "/start-door.webp"],
+  ["Mine loose ore", "multi-tool", "/claw-hand-dig.webp"],
+  ["Maps show", "places", "/0393-globe.webp"],
+  ["Map spots", "places", "/0394-ground.webp"],
+  ["Marked places", "places", "/0393-globe.webp"],
+  ["The Almanac hint", "first-flight", "/tool-scanner.webp"],
+  ["The cabin suit card", "first-flight", "/start-suit.webp"],
   ["See furnace progress", "furnace", "/0394-batch.webp"],
   ["On foot, the map", "places", "/0394-ground.webp"],
   ["Ground map labels", "places", "/0394-ground.webp"],

@@ -7,9 +7,9 @@ export default {
   name: "Furnace",
   keywords: ["smelter", "smelting", "large printer", "print suits"],
   since: "0098",
-  changed: "0394",
+  changed: "0408",
   hero: photos.furnace,
-  summary: "A furnace melts ore into bars for printing.",
+  summary: "An electric furnace melts ore into bars for building and printing.",
   action:
     "With the Builder in hand, hold Q and choose Furnace on the Living page. Release Q and click a finished floor clear of the door.",
   facts: [
@@ -23,10 +23,17 @@ export default {
   ],
   sections: [
     {
-      // Runtime/HomeWheel.cs (WheelAdvice, NeedsPost), HomeShape.cs (HomeCost), HomeFire.cs (Fire), MakerDisplay.cs.
+      // Runtime/HomeWheel.cs (WheelCentre), HomeShape.cs (HomeCost), HomeFire.cs (FireReading), MakerFurnace.cs, MakerDisplay.cs.
       heading: "From ore to bars",
-      body: "Hold Q and point at the furnace. If your shelter needs ship power, read the advice below the ring. Allow another 60 blocks for a power post under Machines. Once built, empty your hands and press E at the round window. The window glows as the ore melts.",
+      body: "Point at Furnace in the Builder to check the cost. If you need ship power, save another 60 blocks for a power post under Machines. Empty your hands and press E or Square at the furnace.\nAt “No power”, ore waits in the tray on the right. With power, it slides down a chute into the open pot. The more power the furnace gets, the brighter the copper coil glows.\nThe screen above the pot shows what’s melting, seconds left, bars ready or what’s missing. When the pot fills, molten metal pours into the mould below. The drawer slides out with the finished bars.",
       picture: photos.hearth,
+    },
+    {
+      // HomeBoard.cs (prompt), HomeFire.cs (FireReading), Crafting.cs (PrinterPrompt), HomeYard.cs (Supply), MakerSound.cs.
+      heading: "Check progress with empty hands",
+      keywords: ["hand prompt", "cable", "drawer", "missing ore"],
+      body: "Aim at the furnace to see what’s melting or what it needs. A powered furnace has a cable to the post for ship power or into the floor for home power. Listen for the hum, the pour and the ring of a bar landing in the drawer.\nAim at a printer to check the time left or see what’s missing. When the prompt changes to Take, press E.",
+      picture: photos.printer,
     },
     {
       // Runtime/Inventory.cs and MakerDisplay.cs.

@@ -9,6 +9,7 @@ namespace Heliopause
         void OnDestroy()
         {
             if(game) game.QuestCompleted-=QuestFinished;
+            if(game) game.AttributesChanged-=AttributeReply;
             if(blockSign) Destroy(blockSign);
             if(shade) Destroy(shade);
             if(plain) Destroy(plain);

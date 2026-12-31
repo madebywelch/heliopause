@@ -233,7 +233,7 @@ namespace Heliopause
                         "You can sit or carry oil.",$"Make another {lamp.Steel} steel for light.",
                         "Melt iron with graphite in a powered furnace. Take steel from Bars out.",Equip(Tool.Builder)+" "+Choose(HomeKind.Table),
                         "Place the table and chair together on the floor.",
-                        "Or power Swift’s printer. Print the Oil canister and choose Take.");
+                        "Or power Swift’s printer. Print the Oil canister and choose Take. You can fill it at a black seep.");
                 case 7:
                     var need=Printing(Tool.Lamp)?default:lamp.Beyond(bars);
                     QuestStep LightStep()

@@ -23,15 +23,15 @@ namespace Heliopause
             Plate(panel,Lip,7,1);
             if(recipe==0)
             {
-                string title="Load ore to start", detail="Quartz makes glass. Iron needs graphite to make steel.";
+                string title="Load ore to start", detail=game.Creative?"Quartz makes glass. Iron needs graphite to make steel.":"";
                 foreach(var stack in store.Slots)
                     if(Stuff.IsOre(stack.Item) || stack.Item==Tool.Keepnut)
                     {
-                        (title,detail)=HomeField.Waits(kit.LockerSite,oven,store);
+                        (title,detail)=HomeField.Waits(kit.LockerSite,oven,store,creative:game.Creative);
                         break;
                     }
                 Text(x+16,y+12,title,19,Ivory,wide-32);
-                Text(x+16,y+49,detail,15,SteelText,wide-32);
+                if(detail.Length>0) Text(x+16,y+49,detail,15,SteelText,wide-32);
                 return;
             }
 
@@ -47,7 +47,7 @@ namespace Heliopause
             string name=Items.Of(made).Name;
             string heading=full?name+" ready":shortfall?name+" needs power":
                 state.Running?"Making "+name:"Next batch   "+name;
-            string detailLine=full?"Make room for bars below":shortfall?HomeField.PowerTip(kit.LockerSite):
+            string detailLine=full?"Make room for bars below":shortfall?HomeField.PowerTip(kit.LockerSite,game.Creative):
                 !state.Running || kw<=0?"Starts automatically after loading":
                 $"{Items.Of(row.Input).Name}    {HomeField.BatchSeconds(state)} s left in batch";
             const float left=x+high, span=wide-high-14;
@@ -73,8 +73,8 @@ namespace Heliopause
             Fill(648,68,492,1,Lip);
             Fill(648,644,492,1,Lip);
             var state=goods.Shown;
-            int next=Prints(goods),busy=state.Recipe-1;
-            if(game.Creative) next=-1;
+            Prints(goods);
+            int busy=state.Recipe-1;
             if(busy>=0 && !prints.Contains(busy)) prints.Insert(0,busy);
             if(prints.Count==0)
             {
@@ -82,12 +82,8 @@ namespace Heliopause
                 var tool=game.Pack.Store.Owns(Tool.Grip)?Tool.Grip:Tool.Mover;
                 CardAt(picture,tool);
                 KitImage(tool,picture);
-                string dig=tool==Tool.Grip?"Choose Dig on the multi-tool":"Use the soil hose";
                 Text(648,338,"Nothing to print yet",22,Ivory,492,true);
-                Paragraph(new Rect(671,397,446,115),game.Poor?
-                    dig+" at an unknown ore mark. Pick up a piece to identify it on the map and discover recipes.":
-                    dig+" to dig up ore. Recipes appear here.",17,SteelText);
-                if(game.Poor) DrawOreLead(null);
+                Paragraph(new Rect(671,397,446,115),"Recipes appear when you collect one of their materials or the ore it comes from.",17,SteelText);
                 return;
             }
             ref int chosen=ref (home?ref suitPrint:ref shipPrint);
@@ -127,8 +123,7 @@ namespace Heliopause
                 if(on) Fill(r.x+2,r.y+7,3,34,Brass);
                 KitImage(item,RowIcon(new Rect(r.x+5,r.y,50,48)));
                 string name=Items.Of(item).Name;
-                Text(r.x+56,r.y+(i==next?1:9),name,Measured(name,15)>133?13:15,Ivory,134);
-                if(i==next) Text(r.x+56,r.y+20,"Next",13,Brass,120);
+                Text(r.x+56,r.y+9,name,Measured(name,15)>133?13:15,Ivory,134);
                 if(hands.Push(r) && busy<0) { chosen=i; game.SwitchSound(true); }
             }
             DrawPrint(goods,chosen,state);

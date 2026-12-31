@@ -1,5 +1,4 @@
 using UnityEngine;
-using UnityEngine.InputSystem;
 using Tool=Heliopause.Inventory.Tool;
 
 namespace Heliopause
@@ -35,7 +34,7 @@ namespace Heliopause
         bool questAction;
         int firstStep,lastStep;
         internal bool CanOpenQuests => !Capturing && !confirmQuit && !confirmReset && before==null && !shots.Framing && !PictureOptions.Racing;
-        static string QuestShortcut => KeyMap.Now(KeyMap.Place.Everywhere,Key.F5);
+        static string QuestShortcut => KeyMap.Now(KeyMap.Place.Everywhere,"F5");
 
         HomeSite questSite;
         readonly System.Collections.Generic.Stack<Quest> recipes=new();
@@ -50,6 +49,7 @@ namespace Heliopause
 
         internal void BrowseQuests(HomeSite site)
         {
+            attributesOpen=false;
             questSite=site;
             recipes.Clear();
             preview=game.QuestPin;
@@ -71,6 +71,18 @@ namespace Heliopause
 
         internal bool QuestInput(MenuStep step)
         {
+            if(attributesOpen)
+            {
+                AttributeInput(step);
+                return false;
+            }
+            if(step==MenuStep.LastPage)
+            {
+                attributesOpen=true;
+                attribute=PilotAttribute.Strength;
+                spendFocus=false;
+                return false;
+            }
             if(step==MenuStep.NextPage && IngredientPlan is Quest earlier)
             {
                 recipes.Push(preview);
@@ -188,7 +200,18 @@ namespace Heliopause
             GUI.BeginGroup(new Rect((w-1256)/2,(h-732)/2,1256,732));
             KitFrame(new Rect(0,0,618,732));
             KitFrame(new Rect(638,0,618,732));
-            Text(25,24,"Quests",25,Ivory,300);
+            if(attributesOpen)
+            {
+                DrawAttributes();
+                GUI.EndGroup();
+                return;
+            }
+            Text(25,24,"Quests",25,Ivory,150);
+            var attributes=new Rect(280,16,312,48);
+            string key=game.Hands.OnPad?Hands.Sign(game.Settings.Physical(Ctx.Menu,Btn.L1)).ToString():"Shift+Tab";
+            string points=game.FreePoints>0?$"  (+{game.FreePoints})":"";
+            if(KitButton(attributes,key+"   Attributes"+points,game.FreePoints>0 && !game.Hands.OnPad,game.Hands.On(attributes)))
+                QuestInput(MenuStep.LastPage);
             int count=0;
             for(int i=0;i<QuestCount;i++)
             {
@@ -212,7 +235,7 @@ namespace Heliopause
                     questAction=false;
                 }
             }
-            Plain(340,29,$"{count} of {QuestCount} done",17,water,252,TextAnchor.MiddleRight);
+            Plain(143,29,$"{count} of {QuestCount} done",15,water,120,TextAnchor.MiddleRight);
             for(int x=26;x<=664;x+=638)
             {
                 Fill(x,78,566,1,Lip);
@@ -292,7 +315,7 @@ namespace Heliopause
             KitCard(new Rect(664,544,566,98),Lip);
             QuestSign(687,570,done);
             float next=553+QuestLines(new Rect(710,553,505,0),done?plan.Result:plan.Current,17,done?water:Brass);
-            QuestLines(new Rect(710,next+3,505,0),plan.Next,14,SteelText);
+            QuestLines(new Rect(710,next+3,505,0),done && PointNotice(preview)!=""?PointNotice(preview)+"   "+plan.Next:plan.Next,14,SteelText);
             if(IngredientPlan is Quest prior)
             {
                 var recipe=new Rect(664,668,289,46);
@@ -362,7 +385,7 @@ namespace Heliopause
             QuestSign(box.x+22,box.center.y,finish);
             if(box.height>60) Text(box.x+44,box.y+3,plan.Name,15,finish?water:Brass,box.width-56);
             QuestLines(new Rect(box.x+44,box.y+(box.height>60?29:5),box.width-56,0),
-                finish?plan.Result:plan.Current,16,Ivory);
+                finish?(plan.Result+" "+PointNotice(quest)).TrimEnd():plan.Current,16,Ivory);
             return true;
         }
 
@@ -392,7 +415,7 @@ namespace Heliopause
             string message=done?plan.Result:plan.Current;
             float height=QuestLines(new Rect(0,0,262,0),message,16,Ivory,false);
             bool loading=!done && plan.Ingredient!=Tool.None;
-            string detail=done?"":loading?$"1 lump needed    /    {game.Pack.Store.Holds(plan.Ingredient)} in Pack":plan.Missing;
+            string detail=done?PointNotice(quest):loading?$"1 lump needed    /    {game.Pack.Store.Holds(plan.Ingredient)} in Pack":plan.Missing;
             int sentence=detail.IndexOf('.');
             if(sentence>0) detail=detail[..sentence];
             float below=detail.Length>0?QuestLines(new Rect(0,0,262,0),detail,14,water,false):0;

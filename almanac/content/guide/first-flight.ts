@@ -46,7 +46,7 @@ export default {
     ...suits.map((s) => s.name),
   ],
   since: "0008",
-  changed: "0403",
+  changed: "0407",
   related: [
     "swift",
     "soil-press",
@@ -290,6 +290,13 @@ export default {
       },
     },
     {
+      // JourneyQuests.cs (QuestBits, CaptureQuests, CheckWorkshop).
+      heading: "Which quests count for the crew?",
+      keywords: ["quest progress", "shared workshop"],
+      body: "Pick up iron, graphite and a lamp yourself. Your journey remembers those finds even after you empty your pack. The crew shares credit for a room, a furnace, power and the first steel bar. For the next quest, build a table and chair together or pick up a canister yourself.",
+      picture: photos.hearth,
+    },
+    {
       // Runtime/CrewMenu.cs, CrewSession.cs (OpenMega) and CrewAccount.cs (CrewMacRefreshStore, CrewWindowsRefreshStore, CrewMemoryRefreshStore, Exchange, SignOut).
       // Runtime/CrewPlants.cs and CrewTread.cs (Snapshot), CrewDoor.cs (CrewWelcome.Walk).
       // CrewAccount.cs and Tools/Accounts/auth.js.
@@ -378,10 +385,10 @@ export default {
       },
     },
     {
-      // Runtime/SuitVoice.cs (Exposure).
+      // Runtime/SuitVoice.cs (Exposure), Substance.cs (CabinSuit), Outfit.cs.
       heading: "Your suit",
       keywords: ["refill suit air", "recharge oxygen"],
-      body: "In cold air your breath hangs behind you. Without a suit you shiver and your teeth chatter. You pant in thin air, cough on Ochre and gasp in a vacuum. If your pulse fades or your vision turns grey at the edges, get back to breathable air. With a suit on, check the lower left panel for remaining air. Return inside and shut the door to refill. Press E to swap suits at the rail by Swift’s bunk. Suit closets on ships and in homes stay open. There’s no hunger or thirst, so you never need to eat or drink.",
+      body: "In cold air your breath hangs behind you. Without a suit you shiver and your teeth chatter. You pant in thin air, cough on Ochre and gasp in a vacuum. If your pulse fades or your vision turns grey at the edges, get back to breathable air. With a suit on, check the lower left panel for remaining air. Return inside and shut the door to refill. Press E to swap suits at the rail by Swift’s bunk. Check the temperature range on the cabin suit card before heading outside. Suit closets on ships and in homes stay open. There’s no hunger or thirst, so you never need to eat or drink.",
       picture: {
         src: "/start-suit.webp",
         alt: "A pilot in a field suit stands in the grass with the clear visor open.",

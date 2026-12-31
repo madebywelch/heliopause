@@ -157,7 +157,7 @@ namespace Heliopause
             if(Wanted("home-lamps")) yield return Lamps();
             if(Wanted("home-calm")) yield return Calm();
             if(only.StartsWith("home-compost")) yield return Compost();
-            if(Wanted("home-order") || only is "home-furnace" or "home-quests") yield return PrinterOrder();
+            if(Wanted("home-order") || only is "home-furnace" or "home-quests" or "home-attributes") yield return PrinterOrder();
             if(Wanted("home-lived")) yield return Lived();
             if(Wanted("home-printer") || only=="home-printer-door") yield return LargePrinter();
             if(Wanted("home-visor")) yield return VisorStrip();
@@ -758,7 +758,7 @@ namespace Heliopause
             Fit(site,HomeKind.Battery,new Vector3(6.6f,0,-1.1f),0,HomeMount.Floor);
             Fill(site,9);
             yield return Settle(120);
-            if(only=="home-quests")
+            if(only is "home-quests" or "home-attributes")
             {
                 var hud=game.GetComponent<Instruments>();
                 hud.enabled=true;
@@ -770,18 +770,27 @@ namespace Heliopause
                 game.Pack.Store.Add(Stuff.Lump(Matter.Iron,.75f),8);
                 game.Pack.Store.Add(Stuff.Lump(Matter.Graphite,.7f),9);
                 game.BeginQuests(null);
-                game.QuestPin=Quest.Steel;
+                bool attributes=only=="home-attributes";
+                game.QuestPin=attributes?Quest.Iron:Quest.Steel;
                 site.Lockers[fire.Id].Add(Stuff.Lump(Matter.Iron,.75f));
                 yield return Settle(40);
                 yield return Aim(World(site,fire.Position+new Vector3(0,.92f,-.35f)));
                 yield return frames(40);
-                keepsake("quests-visor");
+                if(!attributes) keepsake("quests-visor");
                 yield return Tap(Key.F5);
                 yield return frames(40);
-                keepsake("quests");
+                if(attributes)
+                {
+                    keepsake("first-iron");
+                    hud.QuestInput(Instruments.MenuStep.LastPage);
+                    yield return frames(12);
+                    keepsake("attributes");
+                }
+                else keepsake("quests");
                 resizeBoard(2560,1080);
                 yield return frames(12);
                 yield return Tap(Key.DownArrow);
+                if(attributes) yield return Tap(Key.DownArrow);
                 var pad=(DualSenseGamepadHID)InputSystem.AddDevice(new InputDeviceDescription
                 {
                     interfaceName="HID", product="DualSense Wireless Controller", manufacturer="Sony Interactive Entertainment",
@@ -801,6 +810,18 @@ namespace Heliopause
                 }
                 InputSystem.Update();
                 yield return frames(12);
+                if(attributes)
+                {
+                    keepsake("attributes-pad");
+                    hud.QuestInput(Instruments.MenuStep.Back);
+                    yield return frames(12);
+                    keepsake("first-iron-pad");
+                    game.CloseQuests();
+                    InputSystem.RemoveDevice(pad);
+                    resizeBoard(1920,1080);
+                    Clear();
+                    yield break;
+                }
                 keepsake("quests-preview-pad");
                 game.CloseQuests();
                 game.Pack.Unlock(game,site,fire.Id);

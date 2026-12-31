@@ -3,7 +3,7 @@
 export default {
   name: "Places",
   since: "0032",
-  changed: "0403",
+  changed: "0405",
   keywords: [
     "waypoint",
     "map marker",
@@ -30,7 +30,7 @@ export default {
     {
       // StarMap.cs (Back, HerePixel), StarPlot.cs, SpotMap.cs (ChooseSpot, DrawSpot).
       heading: "Follow a spot on foot",
-      keywords: ["ground map", "pointer", "close map", "sunrise"],
+      keywords: ["ground map", "pointer", "close map", "sunrise", "sunset"],
       body: "Press M on the ground. The map opens around you. The pointer stays on your position until you move it. Pick a saved place and choose Follow, or click bare ground for a temporary marker. Look for the line from your position. Press Escape or Circle once to close the ground map and follow the marker. To keep the spot, choose Name place before closing.",
       picture: {
         src: "/0394-ground.webp",
@@ -38,9 +38,9 @@ export default {
       },
     },
     {
-      // StarMap.cs (Inspect), SpotMap.cs, Transfer.cs (DirectRange), FreightRoute.cs (LeadOn).
+      // StarMap.cs (Inspect, scale and daylight), SpotMap.cs (DrawSpot).
       heading: "Check daylight before landing",
-      body: "Choose System to see the planets and moons around the star. Click one for its details. Double-click to zoom in. Click a spot on the globe to check daylight. At night, read the countdown to sunrise. At the helm, choose Set course to aim for that spot.",
+      body: "Choose System to see the planets and moons around the star. Click one for its details. Double-click to zoom in. The shaded half shows where it’s night. Zoom in until the scale shows the distance across the map. Click a spot or select a marked place. Read how long until sunset by day or sunrise at night. At the helm, choose Set course to aim for that spot.",
       picture: {
         src: "/0393-globe.webp",
         alt: "The globe shows Swift near a bright iron marker on Vesper.",

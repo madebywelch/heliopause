@@ -21,11 +21,11 @@ export const photos = {
   ),
   furnace: photo(
     "home-lived-furnace",
-    "A boxy furnace with a lid on top and a round window in front stands on a finished floor.",
+    "A coil glows around the open pot. The furnace screen reads “Making Steel” and five bars sit in the drawer below.",
   ),
   hearth: photo(
     "home-lived-hearth",
-    "The cold furnace has a dark round window above the bar tray.",
+    "Ore sits in the side tray beside the empty pot. The furnace screen reads “No power”.",
   ),
   printer: photo(
     "large-printer",

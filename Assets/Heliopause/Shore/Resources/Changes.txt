@@ -1,3 +1,7 @@
+0414
+- Open Attributes in Quests to spend a point or keep it for later
+- Printers show what you need without suggesting errands
+
 0413
 - First iron and First steel each earn a point for your pilot
 - See your flight beside Continue and open What is new below

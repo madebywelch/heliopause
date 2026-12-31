@@ -457,7 +457,7 @@ namespace Heliopause
             double supplied=batch.Running?batch.Heat*Furnace.KW:0;
             string machine=count>1?$"Furnace {id}":"Furnace";
             string supply=count==0?"None fitted":Watts(supplied);
-            string cause=batch.Running && (batch.Starved || batch.Heat<=0)?HomeField.PowerTip(site):null;
+            string cause=batch.Running && (batch.Starved || batch.Heat<=0)?HomeField.PowerTip(site,game.Creative):null;
             double other=Math.Max(0,flow.Heat-supplied)+flow.Press;
             if(Page==0)
             {
@@ -471,7 +471,7 @@ namespace Heliopause
             Row(0,batch.Running?$"{machine}   {batch.Heat*100:0}% of {Furnace.KW:0} kW":machine+" supplied",supply);
             Row(1,"Other machines",Watts(other));
             Row(2,"Air, heat and lights",Watts(flow.Air+flow.Lights));
-            string status=count==0?"No furnace fitted":HomeField.Fire(site,id);
+            string status=count==0?"No furnace fitted":HomeField.Fire(site,id,creative:game.Creative);
             if(batch.Running && batch.Recipe!=0)
             {
                 var recipe=Furnace.Row(batch);
@@ -784,7 +784,7 @@ namespace Heliopause
                         view.Site.DrayBerth(thing)?Creative?"E   Order a Dray    F   Plan a Turnstone (construction unavailable)":$"E   Order a Dray    F   Plan a Turnstone for {CourierManifest.TurnstoneBars} hard alloy bars (construction unavailable)":HomeLedger.Explain(HomeRefusal.ShipBerth),
                     HomeKind.Locker=>"E   Open locker",
                     // With something in his hands nobody opens it, and then it must not say so.
-                    HomeKind.Furnace=>HandsFull?"Hands full":HomeField.Fire(view.Site,fitting,brief:true)+"\nE   Open the furnace",
+                    HomeKind.Furnace=>HandsFull?"Hands full":HomeField.Fire(view.Site,fitting,brief:true,creative:Creative)+"\nE   Open the furnace",
                     HomeKind.Printer=>Goods.PromptAt(view,fitting),
                     HomeKind.Panel=>"",
                     HomeKind.PowerPost=>PostPrompt(view,thing,hit),
@@ -794,7 +794,7 @@ namespace Heliopause
             {
                 prompt=part.Is(HomePart.Open)?"E   Close door":"E   Open door";
                 if(!Build.Active) prompt+=part.Is(HomePart.AutoClose)?"     F   Stay open":"     F   Close behind me";
-                if(!warnedAboutAir && view.Doors.Exists(d=>d.Key==key && (d.Inner==HomeAir.Outdoors || d.Outer==HomeAir.Outdoors)))
+                if(Creative && !warnedAboutAir && view.Doors.Exists(d=>d.Key==key && (d.Inner==HomeAir.Outdoors || d.Outer==HomeAir.Outdoors)))
                 {
                     warnedAboutAir=true;
                     Notify("An open door lets warmth and air out",5);

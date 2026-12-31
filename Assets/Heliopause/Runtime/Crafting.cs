@@ -248,18 +248,18 @@ namespace Heliopause
             return true;
         }
 
-        static string PrinterPrompt(in MakerState state,HomeSite site=null,ushort machine=0)
+        string PrinterPrompt(in MakerState state,HomeSite site=null,ushort machine=0)
         {
             string storage=site==null?"":$"     F   Storage   {site.Lockers[machine].Kg:0} kg";
             string open=site==null?"E   Open the printer":"E   Open the large printer"+storage;
             bool dark=site?.Power.Dark==true;
-            if(state.Recipe==0) return dark?"Needs power. "+HomeField.PowerTip(site)+"\n"+open:open;
+            if(state.Recipe==0) return dark?"Needs power. "+HomeField.PowerTip(site,game.Creative)+"\n"+open:open;
             ref readonly var row=ref Print.Table[state.Recipe-1];
             string name=Items.Of(row.Makes).Name;
             if(state.Finished) return "E   Take the "+name.ToLowerInvariant()+storage;
             if(state.Waiting) return name+"    "+Benches.Missing(site.Lockers[machine],state)+"\n"+open;
             if(state.Starved || dark)
-                return name+(site==null?" needs ship power":" needs power. "+HomeField.PowerTip(site))+"\n"+open;
+                return name+(site==null?" needs ship power":" needs power. "+HomeField.PowerTip(site,game.Creative))+"\n"+open;
             int left=Mathf.CeilToInt(Left(row,state));
             return $"Printing {name}    {left/60}:{left%60:00} left\n"+open;
         }
