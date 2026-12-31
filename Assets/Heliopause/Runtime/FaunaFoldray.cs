@@ -282,8 +282,13 @@ namespace Heliopause
             return true;
         }
 
-        internal void Draw(Vector3 lip,Quaternion turn,FoldrayNest stone,FaunaModels models,FoldrayAudio rays,Camera eyes,float seconds)
+        internal Vector3? flierPosition;
+
+        internal void Draw(Vector3 lip,Quaternion turn,FoldrayNest stone,FaunaModels models,FoldrayAudio rays,Camera eyes,float seconds,float heading=0)
         {
+            flierPosition=null;
+            var frame=turn;
+            turn*=Quaternion.Euler(0,heading,0);
             var home=Matrix4x4.TRS(lip-turn*FoldrayNest.Lip,turn,Vector3.one);
             stone.Draw(home,pearls);
             float scale=FaunaModels.Build(FaunaKinds.Foldray).Size;
@@ -298,7 +303,7 @@ namespace Heliopause
                 {
                     bool back=age>=distance;
                     float left=(float)Math.Max(0,back?2*distance-age:age);
-                    var way=turn*new Vector3((float)dx,0,(float)dz).normalized;
+                    var way=frame*new Vector3((float)dx,0,(float)dz).normalized;
                     a.Rest=0;
                     a.Throat=paid?1:0;
                     FoldrayFlight.Home(ref a,lip,way,up,left,0);
@@ -314,6 +319,7 @@ namespace Heliopause
                         a.Rest=settle;
                     }
                 }
+                if(i==flier && Flying) flierPosition=a.Position;
                 if(!FoldrayMotion.Seen(a.Position,eyes)) continue;
                 models.Draw(in a,true,seconds);
                 rays.Hear(in a,seconds);
@@ -416,6 +422,8 @@ namespace Heliopause
         sealed class RayHome
         {
             internal (int x,int z) cell;
+            internal uint key;
+            internal float report,heading;
             internal FoldrayFamily family;
             internal FloraField.RaySurvey survey,pending;
             internal IEnumerator<int> search;
@@ -452,6 +460,7 @@ namespace Heliopause
         {
             bool Near(FoldrayFamily f) => f!=null && f.cell!=flora.Sleepers.Origin &&
                 DistanceSq(f.E-x,f.N-z)<.36f;
+            foreach(var home in placedRays) if(DistanceSq(home.family.E-x,home.family.N-z)<.36f) return true;
             if(Near(oldHome?.family)) return true;
             foreach(var home in rayHomes) if(Near(home?.family)) return true;
             return false;
@@ -463,6 +472,9 @@ namespace Heliopause
 
         void LeaveRays()
         {
+            foreach(var home in placedRays) home.search?.Dispose();
+            placedRays.Clear();
+            wildSites.Clear();
             foreach(var home in rayHomes) home?.search?.Dispose();
             Array.Clear(rayHomes,0,rayHomes.Length);
             oldHome?.search?.Dispose();
@@ -534,6 +546,16 @@ namespace Heliopause
                 if(saved!=null) home.family=saved;
                 if(home.family!=null) Attend(home,dt,draw);
             }
+            for(int i=placedRays.Count-1;i>=0;i--)
+            {
+                var home=placedRays[i];
+                if(Time.unscaledTime-home.report>2)
+                {
+                    home.search?.Dispose();
+                    placedRays.RemoveAt(i);
+                }
+                else if(DistanceSq(eyeX-home.family.E,eyeZ-home.family.N)<=32*32) Attend(home,dt,draw);
+            }
             if(draw) rays?.Tick(game,dt);
         }
 
@@ -575,8 +597,8 @@ namespace Heliopause
                         changed=family.Launch(flora,home.survey.routes,rayPatch,now);
                 }
                 changed|=family.Advance(flora,rayPatch,now,dt,home.day,home.survey?.Rations>=2 && now<home.nextSurvey);
-                if(old<family.pearls) rays?.Drop(inverse*Relative(e,n,h+FoldrayNest.Lip.y)+inverse*(FoldrayNest.Hollow(family.pearls-1)-FoldrayNest.Lip));
-                if(changed || loaded!=family.paid || old!=family.pearls)
+                if(old<family.pearls) rays?.Drop(inverse*Relative(e,n,h+FoldrayNest.Lip.y)+inverse*Quaternion.Euler(0,home.heading,0)*(FoldrayNest.Hollow(family.pearls-1)-FoldrayNest.Lip));
+                if(home.key==0 && (changed || loaded!=family.paid || old!=family.pearls))
                 {
                     LifeLedger.Remember(family);
                     game.Crew?.Get<CrewFoldray>()?.Share(family);
@@ -590,7 +612,7 @@ namespace Heliopause
                 rays=new FoldrayAudio(raySounds.transform);
             }
             var lip=inverse*Relative(e,n,h+FoldrayNest.Lip.y);
-            family.Draw(lip,inverse,stone,models,rays,game.eyes,(float)(now%4096));
+            family.Draw(lip,inverse,stone,models,rays,game.eyes,(float)(now%4096),home.heading);
         }
     }
 }

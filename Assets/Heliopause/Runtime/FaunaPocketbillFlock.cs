@@ -13,6 +13,43 @@ namespace Heliopause
 
         internal readonly List<FaunaContact> PocketbillEyes=new();
 
+        // A call borrows a gap in the wild timetable. Only the invitation
+        // belongs to the player, never a bird, a stone or a nut.
+        internal struct BillCall
+        {
+            internal uint key;
+            internal RootSite root;
+            internal double start;
+            internal const double Duration=6;
+        }
+
+        string BillSite(double x,double z,out PocketbillFlock flock,out RootSite root)
+        {
+            flock=null;
+            root=default;
+            double best=2*2;
+            foreach(var candidate in pocketbills.Values)
+                candidate.NearestShrub(x,z,ref best,ref flock,ref root);
+            if(flock==null) return "Aim beside a Keepnut with a feeding stone";
+            return flock.Available(root,LifeClock.Now);
+        }
+
+        internal int BillCalls(Span<BillCall> calls)
+        {
+            int count=0;
+            foreach(var flock in pocketbills.Values)
+                if(flock.call.key!=0) calls[count++]=flock.call;
+            return count;
+        }
+
+        internal void FollowBills(ReadOnlySpan<BillCall> calls)
+        {
+            foreach(var flock in pocketbills.Values) flock.call=default;
+            foreach(var call in calls)
+                if(pocketbills.TryGetValue((call.root.Item1,call.root.Item2),out var flock))
+                    flock.Follow(call);
+        }
+
         void LeavePocketbills()
         {
             foreach(var flock in pocketbills.Values) flock.Dispose();
@@ -99,7 +136,7 @@ namespace Heliopause
             {
                 internal FaunaContact pose;
                 internal float ground;
-                internal bool crack,tamp;
+                internal bool crack,tamp,called;
                 internal Vector3 soil;
                 internal int visit;
                 internal double leave,arrive,resume=double.NegativeInfinity;
@@ -108,6 +145,52 @@ namespace Heliopause
                 internal Vector2 cover;
             }
             readonly BirdState[] birds;
+            internal BillCall call;
+            internal void Follow(BillCall report)
+            {
+                if(shrubs.Contains(report.root)) call=report;
+            }
+
+            internal void NearestShrub(double x,double z,ref double best,ref PocketbillFlock flock,ref RootSite root)
+            {
+                foreach(var site in shrubs)
+                {
+                    FloraField.NutPoint(site,out double e,out double n);
+                    double d=(e-x)*(e-x)+(n-z)*(n-z);
+                    if(d>=best || !Stone(site,out _,out _,out _,out _)) continue;
+                    best=d;
+                    root=site;
+                    flock=this;
+                }
+            }
+
+            internal string Available(RootSite root,double now)
+            {
+                if(call.key!=0) return "Flock already called";
+                FloraField.NutPoint(root,out double x,out double z);
+                if(Hiding(x,z,now)) return "Flock sheltering from a hunt";
+                for(int i=0;i<birds.Length;i++)
+                {
+                    if(now<birds[i].resume) return "Flock under cover";
+                    if(!Free(routes[i],now)) return "Wait for the flock to finish its trip";
+                }
+                return null;
+            }
+
+            internal void Aim(Ray ray,ref float limit,ref uint key)
+            {
+                if(call.key==0) return;
+                foreach(var b in birds)
+                {
+                    ref var a=ref b.pose;
+                    if(!b.called || a.Scale==0 || LifeClock.Now<b.resume && LifeClock.Now>=b.arrive) continue;
+                    var body=new Bounds(a.Position+a.Up*.065f,new Vector3(.18f,.14f,.18f));
+                    if(!body.IntersectRay(ray,out float d) || d>limit) continue;
+                    limit=d;
+                    key=call.key;
+                }
+            }
+
             double previous=double.NaN;
             uint hunter;
             LifeEvent hunt;
@@ -241,6 +324,7 @@ namespace Heliopause
 
             internal void Sample(FaunaField field,double now)
             {
+                if(call.key!=0 && (now>=call.start+BillCall.Duration || now<call.start-1)) call=default;
                 foreach(var root in shrubs)
                 {
                     if(!Stone(root,out double x,out double z,out float y,out var normal)) continue;
@@ -255,6 +339,7 @@ namespace Heliopause
                     b.crack=b.tamp=false;
                     if(now<previous || now-previous>=.25) b.resume=double.NegativeInfinity;
                     if(now<b.resume) continue;
+                    b.called=false;
                     b.pose=default;
                     Bird(field,i,now);
                     if(b.pose.Scale>0) PocketbillMotion.Look(ref b.pose,(float)(now%4096));
@@ -279,7 +364,7 @@ namespace Heliopause
                 {
                     var b=birds[i];
                     var route=routes[i];
-                    if(now<b.resume || b.visit==route.Count) continue;
+                    if(now<b.resume || b.visit==route.Count && !b.called) continue;
                     ref var a=ref b.pose;
                     if(a.Scale==0)
                     {
@@ -306,7 +391,7 @@ namespace Heliopause
                     b.north=a.North;
                     b.leave=now+.18+distance*.025;
                     b.arrive=b.leave+Crossing(cover.magnitude);
-                    b.resume=NextDeparture(route,b.visit,b.arrive+6);
+                    b.resume=b.visit==route.Count?b.arrive+6:NextDeparture(route,b.visit,b.arrive+6);
                     a.Alarm=1;
                     a.Act=FaunaAct.Watch;
                     a.Speed=0;
@@ -356,9 +441,8 @@ namespace Heliopause
                 previous=now;
             }
 
-            void Bird(FaunaField field,int bird,double now)
+            static int NextVisit(List<Visit> route,double now)
             {
-                var route=routes[bird];
                 int lo=0,hi=route.Count;
                 while(lo<hi)
                 {
@@ -366,10 +450,27 @@ namespace Heliopause
                     if(route[mid].end<=now) lo=mid+1;
                     else hi=mid;
                 }
+                return lo;
+            }
+
+            static bool Free(List<Visit> route,double start)
+            {
+                int i=NextVisit(route,start);
+                if(i==route.Count) return true;
+                var next=route[i];
+                double lead=(i==0 || route[i-1].root==next.root) ? .9 : Crossing(Distance(route[i-1].root,next.root));
+                return start+BillCall.Duration<=next.start-lead;
+            }
+
+            void Bird(FaunaField field,int bird,double now)
+            {
+                var route=routes[bird];
+                int lo=NextVisit(route,now);
                 var state=birds[bird];
                 state.visit=lo;
-                if(lo==route.Count) return;
-                var visit=route[lo];
+                bool called=call.key!=0 && now>=call.start && Free(route,call.start);
+                if(!called && lo==route.Count) return;
+                var visit=called?new Visit(call.root,call.root,call.start,false):route[lo];
                 FloraField.NutPoint(visit.root,out double x,out double z);
                 double age=now-visit.start;
                 double toX,toZ,duration=visit.leg;
@@ -390,7 +491,15 @@ namespace Heliopause
                 else if(visit.store) FloraField.NutPoint(visit.target,out toX,out toZ);
                 else if(!Stone(visit.root,out toX,out toZ,out _,out _)) return;
 
-                double work=visit.store?Handling:PocketbillMotion.Period;
+                // Fan out from the same shrub. Only the first bird lands
+                // on the stone. All return empty-billed before the next trip.
+                if(called && bird!=0)
+                {
+                    double angle=Math.Atan2(toZ-z,toX-x)+2*Math.PI*bird/birds.Length;
+                    toX=x+StoneDistance*Math.Cos(angle);
+                    toZ=z+StoneDistance*Math.Sin(angle);
+                }
+                double work=called?BillCall.Duration-2*duration:visit.store?Handling:PocketbillMotion.Period;
                 double handling=age-duration;
                 bool back=!between && handling>=work;
                 double moving=back?handling-work:age;
@@ -398,7 +507,7 @@ namespace Heliopause
                 if(back) t=1-t;
                 double e=x+(toX-x)*t,n=z+(toZ-z)*t;
                 if(!Floor(e,n,out float y,out var normal) || Hiding(e,n,now)) return;
-                state.lift=!between && !visit.store?FeedingStone.Top*(float)t:0;
+                state.lift=!between && !visit.store && (!called || bird==0)?FeedingStone.Top*(float)t:0;
                 y+=state.lift;
                 state.ground=y;
                 var at=field.inverse*field.Relative(e,n,y);
@@ -433,8 +542,9 @@ namespace Heliopause
                 {
                     a.Speed=(float)(distance/duration);
                     a.Phase=2*Mathf.PI*(float)(moving/PocketbillMotion.Period);
-                    a.Nut=!between && (back==visit.recover);
+                    a.Nut=!called && !between && (back==visit.recover);
                 }
+                else if(called) a.Act=FaunaAct.Watch;
                 else if(!visit.store)
                 {
                     a.Act=FaunaAct.Tamp;
@@ -454,6 +564,7 @@ namespace Heliopause
                     a.Act=FaunaAct.Tamp;
                     a.ActAge=(float)(handling-dig);
                 }
+                state.called=called;
                 state.pose=a;
             }
         }

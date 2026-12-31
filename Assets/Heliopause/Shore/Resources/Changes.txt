@@ -1,3 +1,6 @@
+0396
+- Place Foldray nests and Wickwings or call Pocketbills in Creative
+
 0395
 - Creative parking shows how many of four spaces are full
 - Enlarge an Almanac photo to see more detail

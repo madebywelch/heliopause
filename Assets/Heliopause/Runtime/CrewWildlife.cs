@@ -16,9 +16,11 @@ namespace Heliopause
         internal const int Bytes=48;        // For one animal
         const byte None=255, Unsaid=254;    // A companion that is nobody, or not in this packet
         internal const byte BankTag=254;
-        const byte PastureTag=253,TownTag=252,CellarTag=251,HearthTag=249,RimeTag=244,RoostTag=248,FeedingTag=245;
+        const byte PastureTag=253,TownTag=252,CellarTag=251,HearthTag=249,RimeTag=244,RoostTag=248,FeedingTag=245,
+            RayTag=243,BillTag=241,WickTag=207;
         internal const byte ShoreTag=247;
-        bool reportingTowns,reportingShore,reportingHomes,reportingIce,reportingRoosts,reportingFeeding;
+        bool reportingTowns,reportingShore,reportingHomes,reportingIce,reportingRoosts,reportingFeeding,
+            reportingRays,reportingBills,reportingWicks;
         Sample[] incoming=new Sample[FaunaField.Capacity], current=new Sample[FaunaField.Capacity];
         int count,owner=-1,world=-1;
         float received,next,soon;
@@ -269,6 +271,64 @@ namespace Heliopause
         internal override Verdict Receive(int source,BinaryReader reader)
         {
             byte tag=reader.ReadByte();
+            if(tag==RayTag)
+            {
+                if(source!=0 || crew.IsHost) return Verdict.Malformed;
+                uint planet=reader.ReadUInt32();
+                if(OceanWorld.World!=0 || planet!=OceanWorld.Seed(0) || game?.Fauna==null ||
+                    crew.LocalPeer<0 || Authority(crew.LocalPeer,AuthorityRadius)!=source) return Verdict.Ignored;
+                return game.Fauna.FollowPlacedRays(reader)?Verdict.Applied:Verdict.Malformed;
+            }
+            if(tag==BillTag)
+            {
+                if(source!=0 || crew.IsHost) return Verdict.Malformed;
+                uint planet=reader.ReadUInt32();
+                int n=reader.ReadByte();
+                if(n>9) return Verdict.Malformed;
+                Span<FaunaField.BillCall> calls=stackalloc FaunaField.BillCall[n];
+                foreach(ref var call in calls)
+                {
+                    call.key=reader.ReadUInt32();
+                    call.root=(reader.ReadInt32(),reader.ReadInt32(),reader.ReadInt32());
+                    call.start=reader.ReadDouble();
+                    if((call.key&127)!=117 || !double.IsFinite(call.start)) return Verdict.Malformed;
+                }
+                if(reader.BaseStream.Position!=reader.BaseStream.Length) return Verdict.Malformed;
+                if(OceanWorld.World!=0 || planet!=OceanWorld.Seed(0) || game?.Fauna==null ||
+                    crew.LocalPeer<0 || Authority(crew.LocalPeer,AuthorityRadius)!=source) return Verdict.Ignored;
+                game.Fauna.FollowBills(calls);
+                return Verdict.Applied;
+            }
+            if(tag==WickTag)
+            {
+                if(source!=0 || crew.IsHost) return Verdict.Malformed;
+                uint planet=reader.ReadUInt32();
+                int n=reader.ReadByte();
+                if(n>FaunaField.MaxWickNests || reader.BaseStream.Length-reader.BaseStream.Position!=21*n)
+                    return Verdict.Malformed;
+                if(OceanWorld.World!=0 || planet!=OceanWorld.Seed(0) || game?.Fauna==null ||
+                    crew.LocalPeer<0 || Authority(crew.LocalPeer,AuthorityRadius)!=source) return Verdict.Ignored;
+                var nests=game.Fauna.wickNests;
+                for(int i=0;i<n;i++)
+                {
+                    if(i==nests.Count) nests.Add(new());
+                    var nest=nests[i];
+                    nest.key=reader.ReadUInt32();
+                    nest.x=reader.ReadInt32();
+                    nest.z=reader.ReadInt32();
+                    nest.a=reader.ReadInt32();
+                    nest.b=reader.ReadInt32();
+                    nest.slot=reader.ReadByte();
+                    if((nest.key&127)!=107 || nest.a==nest.b || nest.slot>=WickFlight.Slots)
+                    {
+                        nests.Clear();
+                        return Verdict.Malformed;
+                    }
+                }
+                nests.RemoveRange(n,nests.Count-n);
+                game.Fauna.wickReport=Time.unscaledTime;
+                return Verdict.Applied;
+            }
             if(tag==FeedingTag)
             {
                 if(source!=0 || crew.IsHost) return Verdict.Malformed;
@@ -559,6 +619,54 @@ namespace Heliopause
             }
             if(whole && crew.IsHost && crew.LocalPeer==0 && OceanWorld.World==0)
             {
+                if(game.Fauna.PlacedRayCount>0 || reportingRays)
+                {
+                    writer.Write(RayTag);
+                    writer.Write(OceanWorld.Seed(0));
+                    game.Fauna.WritePlacedRays(writer);
+                    Send(stream.ToArray());
+                    stream.SetLength(0);
+                    reportingRays=game.Fauna.PlacedRayCount>0;
+                }
+                // One invitation per loaded shrub patch in the 3 by 3 ring.
+                Span<FaunaField.BillCall> calls=stackalloc FaunaField.BillCall[9];
+                int countBills=game.Fauna.BillCalls(calls);
+                if(countBills>0 || reportingBills)
+                {
+                    writer.Write(BillTag);
+                    writer.Write(OceanWorld.Seed(0));
+                    writer.Write((byte)countBills);
+                    foreach(var call in calls[..countBills])
+                    {
+                        writer.Write(call.key);
+                        writer.Write(call.root.Item1);
+                        writer.Write(call.root.Item2);
+                        writer.Write(call.root.Item3);
+                        writer.Write(call.start);
+                    }
+                    Send(stream.ToArray());
+                    stream.SetLength(0);
+                    reportingBills=countBills>0;
+                }
+                var nests=game.Fauna.wickNests;
+                if(nests.Count>0 || reportingWicks)
+                {
+                    writer.Write(WickTag);
+                    writer.Write(OceanWorld.Seed(0));
+                    writer.Write((byte)nests.Count);
+                    foreach(var nest in nests)
+                    {
+                        writer.Write(nest.key);
+                        writer.Write(nest.x);
+                        writer.Write(nest.z);
+                        writer.Write(nest.a);
+                        writer.Write(nest.b);
+                        writer.Write((byte)nest.slot);
+                    }
+                    Send(stream.ToArray());
+                    stream.SetLength(0);
+                    reportingWicks=nests.Count>0;
+                }
                 Span<uint> keys=stackalloc uint[KiteField.Colonies];
                 Span<LifeSite> sites=stackalloc LifeSite[KiteField.Colonies];
                 int n=game.Fauna.Kites.PlacedRoosts(keys,sites);

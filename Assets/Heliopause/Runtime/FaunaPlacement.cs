@@ -14,7 +14,8 @@ namespace Heliopause
         const int Fish=100;
         static bool IsFish(int species) => species>=Fish && species<=Fish+2;
         internal const uint HearthSlot=123;
-        static readonly int[] choices={Reedhart,Frostback,Riftstalker,Ledgehorn,Ferndiver,Lowmane,Stonepip,Cellarer,Hearthkeeper,Thatchcurl,Fish,Fish+1,Fish+2,Mender,Hemling,Longhand,Thimbleback,Stitchcase,StitchcaseAdult,Galekite,Tuftling,Leafturner,FaunaKinds.Dewneck};
+        const int Wickwing=207; // Placement choice only, outside the herd table.
+        static readonly int[] choices={Reedhart,Frostback,Riftstalker,Ledgehorn,Ferndiver,Lowmane,Stonepip,Cellarer,Hearthkeeper,Thatchcurl,Fish,Fish+1,Fish+2,Mender,Hemling,Longhand,Thimbleback,Stitchcase,StitchcaseAdult,Galekite,Tuftling,Leafturner,FaunaKinds.Dewneck,Foldray,Pocketbill,Wickwing};
         internal static ReadOnlySpan<int> AnimalChoices => choices;
         internal const uint RimeSlot=122;
         internal static string AnimalName(int species) => species switch {
@@ -24,6 +25,7 @@ namespace Heliopause
             Thimbleback=>"Thimbleback nest",Stitchcase=>"Stitchcase larva",StitchcaseAdult=>"Stitchcase adult",
             Tuftling=>"Tuftling flock with Lowmane",
             Leafturner=>"Leafturner colony",FaunaKinds.Dewneck=>"Dewneck colony",
+            Foldray=>"Foldray family",Pocketbill=>"Pocketbill flock",Wickwing=>"Wickwing",
             _=>FaunaModels.Build(species).Name
         };
         internal static bool RimeAnimal(int species) => species is Mender or Hemling or Longhand;
@@ -35,6 +37,8 @@ namespace Heliopause
 
         internal static Vector3 AnimalSize(int species)
         {
+            if(species==Foldray) return new Vector3(.38f,.12f,.32f);
+            if(species==Wickwing) return new Vector3(.06f,.06f,.06f);
             if(species==Cellarer) return new Vector3(64,.4f,64);
             if(species==Hearthkeeper) return new Vector3(132,2.5f,132);
             if(species==Thatchcurl) return new Vector3(13,.1f,13);
@@ -85,10 +89,11 @@ namespace Heliopause
         }
 
         internal string AnimalSite(int species,Place point,out string warning,float heading=0) =>
-            AnimalSite(species,point,out warning,heading,out _,out _,out _);
+            AnimalSite(species,point,out warning,heading,out _,out _,out _,out _);
 
-        string AnimalSite(int species,Place point,out string warning,float heading,out ShoreSite site,out LifeSite cliff,out FeedingSite bed)
+        string AnimalSite(int species,Place point,out string warning,float heading,out ShoreSite site,out LifeSite cliff,out FeedingSite bed,out WickNest nest)
         {
+            nest=null;
             bed=default;
             cliff=default;
             site=default;
@@ -115,6 +120,19 @@ namespace Heliopause
             }
             double x=point.East,z=LifeLand.Nearest(point.North,eyeZ);
             if(Away(x,z)>ActShy || !TryFloor(x,z,out float y)) return "Choose nearby ground";
+            if(species is Foldray or Pocketbill or Wickwing)
+            {
+                if(world!=0) return "Only on Vesper";
+                if(y+OpenOcean.Draft<Waterline(x,z)) return "Choose dry ground";
+                if(species==Foldray) return RaySite(x,z,y,out warning);
+                if(species==Pocketbill)
+                {
+                    warning="Step back to let the flock come out";
+                    return BillSite(x,z,out _,out _);
+                }
+                warning="Flies at dusk in calm, warm weather";
+                return WickSite(x,z,out nest);
+            }
             if(species==Galekite)
             {
                 if(!LifeNiche.Native(species,world)) return "Only on Vesper";
@@ -166,9 +184,32 @@ namespace Heliopause
         internal string PlaceAnimal(int species,Place point,float heading,out uint key)
         {
             key=0;
-            string why=AnimalSite(species,point,out _,heading,out var shoreSite,out var cliff,out var bed);
+            string why=AnimalSite(species,point,out _,heading,out var shoreSite,out var cliff,out var bed,out var nest);
             if(why!=null) return why;
             double now=LifeClock.Now;
+            if(species==Foldray)
+            {
+                do key=(LifeHash.Of(++placementSerial,(uint)now)&~127u)|116u;
+                while(PlacedRay(key)!=null);
+                var family=new FoldrayFamily {cell=((int)(key>>16),(int)(key&65535)),
+                    bed=(point.East,LifeLand.Nearest(point.North,eyeZ))};
+                placedRays.Add(new RayHome {key=key,family=family,heading=heading,report=float.PositiveInfinity});
+                return null;
+            }
+            if(species==Pocketbill)
+            {
+                why=BillSite(point.East,LifeLand.Nearest(point.North,eyeZ),out var flock,out var root);
+                if(why!=null) return why;
+                key=(LifeHash.Of(++placementSerial,(uint)now)&~127u)|117u;
+                flock.call=new BillCall{key=key,root=root,start=now};
+                return null;
+            }
+            if(species==Wickwing)
+            {
+                key=nest.key=(LifeHash.Of(++placementSerial,(uint)now)&~127u)|107u;
+                wickNests.Add(nest);
+                return null;
+            }
             if(species is Leafturner or FaunaKinds.Dewneck)
             {
                 bed.key=key=(LifeHash.Of(++placementSerial,(uint)now)&~127u)|118u;
@@ -397,6 +438,42 @@ namespace Heliopause
                 distanceToObstruction=d;
                 key=p.Herd;
             }
+            foreach(var home in placedRays)
+            {
+                var f=home.family;
+                if(DistanceSq(eyeX-f.E,eyeZ-f.N)>32*32 || !TryGround(f.E,f.N,out float h)) continue;
+                var lip=inverse*Relative(f.E,f.N,h+FoldrayNest.Lip.y);
+                var local=Quaternion.Inverse(inverse*Quaternion.Euler(0,home.heading,0));
+                var aim=new Ray(local*(ray.origin-lip)+FoldrayNest.Lip,local*ray.direction);
+                var nest=new Bounds(new Vector3(0,.05f,-.06f),AnimalSize(Foldray));
+                if(nest.IntersectRay(aim,out float d) && d<=distanceToObstruction)
+                {
+                    distanceToObstruction=d;
+                    key=home.key;
+                }
+                if(f.Flying && f.flierPosition is Vector3 at &&
+                    new Bounds(at,Vector3.one*.09f).IntersectRay(ray,out d) && d<=distanceToObstruction)
+                {
+                    distanceToObstruction=d;
+                    key=home.key;
+                }
+            }
+            foreach(var flock in pocketbills.Values)
+                flock.Aim(ray,ref distanceToObstruction,ref key);
+            foreach(var nest in wickNests)
+            {
+                if(!nest.visible) continue;
+                if(new Bounds(nest.body,Vector3.one*.06f).IntersectRay(ray,out float d) && d<=distanceToObstruction)
+                {
+                    distanceToObstruction=d;
+                    key=nest.key;
+                }
+                if(new Bounds(nest.tube,Vector3.one*.08f).IntersectRay(ray,out d) && d<=distanceToObstruction)
+                {
+                    distanceToObstruction=d;
+                    key=nest.key;
+                }
+            }
             uint bed=AimedFeedingSite(ray,ref distanceToObstruction);
             if(bed!=0) key=bed;
             for(int i=0;i<Count;i++)
@@ -566,9 +643,111 @@ namespace Heliopause
             return key;
         }
 
+        // A full report includes the current flights, including for a late guest.
+        const int RayLimit=6;
+        readonly List<RayHome> placedRays=new();
+        readonly Dictionary<(int,int),bool> wildSites=new();
+
+        RayHome PlacedRay(uint key)
+        {
+            foreach(var home in placedRays) if(home.key==key) return home;
+            return null;
+        }
+
+        string RaySite(double x,double z,float y,out string warning)
+        {
+            warning=null;
+            if(!MeadowPair.Arrived || flora==null || DistanceSq(x-eyeX,z-eyeZ)>32*32) return "Choose closer ground";
+            if(placedRays.Count>=RayLimit) return "Six Foldray families already placed";
+            if(y<3 || !Support(x,z,out _,out var up) || up.y<.98f || GroundLedger.Disturbed(x,z))
+                return "Needs level ground above the beach";
+            if(Blocked(x,z,y,.2f)) return "Needs more room";
+            const int side=FloraField.RaySide;
+            bool Near(double e,double n) => DistanceSq(x-e,z-n)<side*side;
+            const string crowded="Leave 40 m between Foldray nests";
+            var pair=flora.Sleepers;
+            if(pair.Family && pair.awake && pair.seed==seed && Near(pair.bedEast,pair.bedNorth)) return crowded;
+            foreach(var home in placedRays) if(Near(home.family.E,home.family.N)) return crowded;
+            var old=FoldrayFamily.Here?LifeLedger.Foldrays:null;
+            bool Vacant((int,int) cell) => pair.Family && pair.Origin==cell || flora.pairs.Spent(seed,FoldrayFamily.Key(cell));
+            if(old!=null && !Vacant(old.cell) && Near(old.E,old.N)) return crowded;
+            // The feeding disc can reach beyond the 32 m visible family cache.
+            int a=(int)Math.Floor(x/side),b=(int)Math.Floor(z/side);
+            for(int i=a-1;i<=a+1;i++)
+            for(int j=b-1;j<=b+1;j++)
+            {
+                double e=(i+.5)*side,n=(j+.5)*side;
+                if(!Near(e,n) || Vacant((i,j))) continue;
+                if(old!=null && DistanceSq(FoldrayFamily.East-e,FoldrayFamily.North-n)<side*side) continue;
+                if(LifeLedger.Meadows.ContainsKey((i,j))) return crowded;
+                if(!wildSites.TryGetValue((i,j),out bool wild))
+                    wildSites[(i,j)]=wild=FloraField.FoldrayMeadow(i,j).size>0;
+                if(wild) return crowded;
+            }
+            warning="Flights need open Knotbloom and calm, warm daylight";
+            return null;
+        }
+
+        internal int PlacedRayCount => placedRays.Count;
+
+        internal void WritePlacedRays(BinaryWriter writer)
+        {
+            writer.Write((byte)placedRays.Count);
+            foreach(var home in placedRays)
+            {
+                writer.Write(home.key);
+                writer.Write(home.family.E);
+                writer.Write(home.family.N);
+                writer.Write(home.heading);
+                home.family.Write(writer);
+            }
+        }
+
+        internal bool FollowPlacedRays(BinaryReader reader)
+        {
+            int count=reader.ReadByte();
+            if(count>RayLimit) return false;
+            var incoming=new List<RayHome>(count);
+            for(int i=0;i<count;i++)
+            {
+                uint key=reader.ReadUInt32();
+                double x=reader.ReadDouble(),z=reader.ReadDouble();
+                float heading=reader.ReadSingle();
+                var family=FoldrayFamily.Read(reader);
+                if((key&127)!=116 || !double.IsFinite(x) || !double.IsFinite(z) ||
+                    !float.IsFinite(heading) || family==null) return false;
+                family.bed=(x,LifeLand.Nearest(z,eyeZ));
+                incoming.Add(new RayHome {key=key,family=family,heading=heading,report=Time.unscaledTime});
+            }
+            if(reader.BaseStream.Position!=reader.BaseStream.Length) return false;
+            foreach(var home in placedRays) home.search?.Dispose();
+            placedRays.Clear();
+            placedRays.AddRange(incoming);
+            return true;
+        }
+
         internal string RemoveAnimal(uint key)
         {
             if(GuestPlacing) return "Only the host can remove animals";
+            var home=PlacedRay(key);
+            if(home!=null)
+            {
+                home.search?.Dispose();
+                placedRays.Remove(home);
+                return null;
+            }
+            foreach(var flock in pocketbills.Values)
+                if(key!=0 && flock.call.key==key)
+                {
+                    flock.call=default;
+                    return null;
+                }
+            for(int i=0;i<wickNests.Count;i++)
+                if(wickNests[i].key==key)
+                {
+                    wickNests.RemoveAt(i);
+                    return null;
+                }
             for(int i=0;i<feeding.Count;i++)
                 if(feeding[i].key==key)
                 {

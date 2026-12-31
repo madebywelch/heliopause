@@ -731,6 +731,8 @@ namespace Heliopause
             wings?.Dispose(); tubes?.Dispose();
             wings=tubes=null;
             WickEyes.Clear();
+            wickNests.Clear();
+            wickReport=float.PositiveInfinity;
             calls=cueCount=bandCount=sighted=senseTurn=0;
             Array.Clear(cries,0,cries.Length);
             sunCheck=0;

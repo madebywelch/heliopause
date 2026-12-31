@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using UnityEngine;
 using static UnityEngine.Mathf;
 using static Heliopause.OceanWorld;
@@ -19,9 +20,12 @@ namespace Heliopause
             for(int i=0;i<centres.Length;i++) centres[i]=Knotbloom.Heads(i)[0].centre;
         }
 
+        internal static int SlotOf(Knotbloom.Patch patch,int pair,int count) =>
+            (pair*Slots+(int)(patch.Key%Slots))/count;
+
         internal static double Start(Knotbloom.Patch patch,int pair,int count) =>
             patch.Round*(double)Knotbloom.Patch.Seconds+
-            (pair*Slots+(int)(patch.Key%Slots))/count*Slot;
+            SlotOf(patch,pair,count)*Slot;
 
         // A paid return stays in its tube until dawn, including at night
         // when no past weather or landings should be simulated.
@@ -125,14 +129,15 @@ namespace Heliopause
         }
 
         internal static Pose Trip(Knotbloom.Patch patch,int index,double now,double start,
-            Vector3 home,Vector3 a,Vector3 b,Vector3 wind,bool clear,out Load load)
+            Vector3 home,Vector3 a,Vector3 b,Vector3 wind,bool clear,out Load load,int other=-1)
         {
+            if(other<0) other=index+1;
             float t=(float)(now-start);
             uint dust=0;
-            bool first=patch.Wick(index,out double atA),second=patch.Wick(index+1,out double atB);
+            bool first=patch.Wick(index,out double atA),second=patch.Wick(other,out double atB);
             bool replay=first && atA==start+3;
             if(!replay && (t>Last || !clear || !patch.Blooming(start+3) || patch.Opening<.5f ||
-                patch.Sips(index)<FoldrayFlight.SipsPerRoot || patch.Sips(index+1)<FoldrayFlight.SipsPerRoot)) t=-1;
+                patch.Sips(index)<FoldrayFlight.SipsPerRoot || patch.Sips(other)<FoldrayFlight.SipsPerRoot)) t=-1;
             if(t>=3)
             {
                 if(replay) dust=patch.Flowers[index].family;
@@ -141,8 +146,8 @@ namespace Heliopause
             }
             if(t>=8)
             {
-                if(second && atB==start+8) dust=patch.Flowers[index+1].family;
-                else if(t<=Last && patch.Visit(index+1,start+8,ref dust)) { second=true; atB=start+8; }
+                if(second && atB==start+8) dust=patch.Flowers[other].family;
+                else if(t<=Last && patch.Visit(other,start+8,ref dust)) { second=true; atB=start+8; }
             }
             int returned=(first && now>=atA+Last-3?1:0)+(second && now>=atB+Last-8?1:0);
             load=new Load(50*returned,10*returned);
@@ -158,9 +163,89 @@ namespace Heliopause
         readonly int[] wickPairs=new int[WickFlight.Slots];
         internal readonly System.Collections.Generic.List<Pose> WickEyes=new();
 
+        internal sealed class WickNest
+        {
+            internal uint key;
+            internal int x,z,a,b,slot;
+            internal bool visible;
+            internal Vector3 tube,body;
+        }
+
+        internal const int MaxWickNests=16;
+        internal readonly List<WickNest> wickNests=new();
+        internal float wickReport=float.PositiveInfinity;
+        readonly HashSet<int> wickBusy=new();
+
+        // Keep wild pair indices and their times intact. Unpaired neighbours
+        // need not be consecutive in the flower list sorted by plant site.
+        int WildSlots(int count)
+        {
+            wickBusy.Clear();
+            int slots=0;
+            for(int j=0;j<count;j++)
+            {
+                int i=wickPairs[j];
+                wickBusy.Add(flowers.Flowers[i].site);
+                wickBusy.Add(flowers.Flowers[i+1].site);
+                slots|=1<<WickFlight.SlotOf(flowers,j,count);
+            }
+            return slots;
+        }
+
+        string WickSite(double x,double z,out WickNest nest)
+        {
+            nest=null;
+            if(flora==null || !MeadowPair.Arrived) return "Needs Knotbloom";
+            if(wickNests.Count>=MaxWickNests) return "Too many Wickwings";
+            flowers??=new Knotbloom.Patch();
+            const int side=FloraField.GrassSide;
+            double best=2*2,now=BinarySystem.Time;
+            int next=(int)Math.Ceiling(now%Knotbloom.Patch.Seconds/WickFlight.Slot);
+            for(int u=(int)Math.Floor((x-2)/side);u<=(int)Math.Floor((x+2)/side);u++)
+            for(int v=(int)Math.Floor((z-2)/side);v<=(int)Math.Floor((z+2)/side);v++)
+            {
+                flora.Flowers(u,v,now,flowers);
+                var list=flowers.Flowers;
+                if(list.Count<2) continue;
+                int slots=WildSlots(WickFlight.Pairs(flowers,wickPairs));
+                foreach(var old in wickNests)
+                    if(old.x==u && old.z==v)
+                    {
+                        wickBusy.Add(old.a);
+                        wickBusy.Add(old.b);
+                        slots|=1<<old.slot;
+                    }
+                int slot=next%WickFlight.Slots;
+                if(slots==(1<<WickFlight.Slots)-1) continue;
+                while((slots&(1<<slot))!=0) slot=(slot+1)%WickFlight.Slots;
+                for(int i=0;i<list.Count;i++)
+                {
+                    var a=list[i];
+                    double dx=a.east-x,dz=a.north-z,d=dx*dx+dz*dz;
+                    if(d>best || wickBusy.Contains(a.site) || flowers.Sips(i)<FoldrayFlight.SipsPerRoot) continue;
+                    for(int j=0;j<list.Count;j++)
+                    {
+                        var b=list[j];
+                        if(i==j || wickBusy.Contains(b.site) || !WickFlight.Neighbours(a,b) ||
+                            flowers.Sips(j)<FoldrayFlight.SipsPerRoot) continue;
+                        best=d;
+                        nest=new WickNest{x=u,z=v,a=a.site,b=b.site,slot=slot};
+                        break;
+                    }
+                }
+            }
+            return nest==null?"Needs two free neighbouring Knotblooms":null;
+        }
+
         void Wickwings(bool draw)
         {
             WickEyes.Clear();
+            if(Time.unscaledTime-wickReport>2 || (!GuestPlacing && float.IsFinite(wickReport)))
+            {
+                wickNests.Clear();
+                wickReport=float.PositiveInfinity;
+            }
+            foreach(var nest in wickNests) nest.visible=false;
             if(!draw || world!=0 || !MeadowPair.Arrived || flora==null) return;
             wings??=new WickwingModels();
             tubes??=new WickwingModels(true);
@@ -173,7 +258,7 @@ namespace Heliopause
             {
                 flora.Flowers(x,z,now,flowers);
                 int count=WickFlight.Pairs(flowers,wickPairs);
-                if(count==0) continue;
+                if(count==0 && (wickNests.Count==0 || flowers.Flowers.Count<2)) continue;
                 double lat=(x+.5)*side/Radius,lon=(z+.5)*side/Radius;
                 var day=WorldClimate.DayAt(WorldClimate.Way(0,now),0,lat,lon,flowers.Flowers[0].height);
                 float remaining=1;
@@ -184,11 +269,28 @@ namespace Heliopause
                     remaining=Clamp01((float)(2*day.Sunrise/day.Length));
                 }
                 for(int pair=0;pair<count;pair++)
+                    DrawPair(wickPairs[pair],wickPairs[pair]+1,WickFlight.Start(flowers,pair,count),null);
+                if(wickNests.Count==0) continue;
+                int slots=WildSlots(count);
+                foreach(var nest in wickNests)
                 {
-                    int i=wickPairs[pair];
+                    if(nest.x!=x || nest.z!=z || (slots&(1<<nest.slot))!=0 ||
+                        wickBusy.Contains(nest.a) || wickBusy.Contains(nest.b)) continue;
+                    int first=-1,second=-1;
+                    for(int j=0;j<flowers.Flowers.Count;j++)
+                    {
+                        int site=flowers.Flowers[j].site;
+                        if(site==nest.a) first=j;
+                        if(site==nest.b) second=j;
+                    }
+                    if(first<0 || second<0 || !WickFlight.Neighbours(flowers.Flowers[first],flowers.Flowers[second])) continue;
+                    DrawPair(first,second,WickFlight.Start(flowers,nest.slot,WickFlight.Slots),nest);
+                }
+
+                void DrawPair(int i,int other,double start,WickNest nest)
+                {
                     var a=flowers.Flowers[i];
-                    var b=flowers.Flowers[i+1];
-                    double start=WickFlight.Start(flowers,pair,count);
+                    var b=flowers.Flowers[other];
                     var root=WickFlight.Root(a,east,north,height);
                     var home=root+a.rotation*new Vector3(.032f,Knotbloom.Soil*a.scale+.044f,0);
                     var first=WickFlight.Head(a,root);
@@ -196,7 +298,7 @@ namespace Heliopause
                     Vector3 wind=default;
                     bool clear=!night && WickFlight.Clear(game.weather.Airflow,lat,lon,day,start-now,
                         flowers.Opening,out wind);
-                    var p=WickFlight.Trip(flowers,i,now,start,home,first,second,wind,clear,out var load);
+                    var p=WickFlight.Trip(flowers,i,now,start,home,first,second,wind,clear,out var load,other);
                     tubes.Draw(load.Tube(inverse*home,inverse*a.rotation,night,remaining),game.eyes);
                     if(p.stroke>0)
                     {
@@ -208,6 +310,12 @@ namespace Heliopause
                     p.at=inverse*p.at;
                     p.turn=inverse*p.turn;
                     if(p.stroke>0) WickEyes.Add(p);
+                    if(nest!=null)
+                    {
+                        nest.visible=true;
+                        nest.body=p.at;
+                        nest.tube=inverse*(home-a.rotation*Vector3.up*.025f);
+                    }
                     wings.Draw(p,game.eyes);
                 }
             }
