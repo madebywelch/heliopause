@@ -194,7 +194,8 @@ namespace Heliopause
             note??=new GUIStyle(GUI.skin.label){fontSize=17,wordWrap=true,alignment=TextAnchor.UpperLeft};
             float x=Mathf.Max(58,w*.063f), top=h*.335f-62;
             if(shown.Fault!=null) { Trouble(shown,x,top,alpha); return; }
-            if(stage==Stage.Loading && shown.Flight==Expedition.Departure.Settle && Event.current.type==EventType.Repaint)
+            if(stage==Stage.Loading && Event.current.type==EventType.Repaint &&
+                shown.Flight is Expedition.Departure.Settle or Expedition.Departure.Resume)
                 Orbit(x+Column-12,top+18,w,h);
             Text(x,top,shown.Flight switch
             {

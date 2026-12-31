@@ -1,3 +1,6 @@
+0449
+- On Apple silicon Macs, a light circles while Continue loads
+
 0448
 - The Almanac explains pit lighting and Swift's power cable
 
