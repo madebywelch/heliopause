@@ -5,7 +5,7 @@ export default {
   name: "Power post",
   keywords: ["jump start", "dead ship", "power cable"],
   since: "0047",
-  changed: "0086",
+  changed: "0445",
   hero: photos.post,
   summary: "A power post links a parked ship to a home in either direction.",
   action:
@@ -18,8 +18,9 @@ export default {
   ],
   sections: [
     {
+      // Runtime/HomeYard.cs (Settled with an existing connection).
       heading: "Plug in",
-      body: "Wait for the ship to settle. Press E at the post’s holster. Carry the plug to the small cover beside the steps and press E again. Check Ship on the home panel.",
+      body: "Wait for the ship to settle. Press E at the post’s holster. Carry the plug to the small cover beside the steps and press E again. Check Ship on the home panel. If you leave Swift plugged in, the cable stays connected while her landing gear settles on Continue.",
       picture: photos.port,
     },
     {

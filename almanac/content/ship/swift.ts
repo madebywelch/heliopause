@@ -11,12 +11,13 @@ export default {
   order: 5,
   since: "0116",
   // Runtime/Pipelines.cs and Shore/Resources/PipelinesFirst.graphicsstate (first exit on Mac).
-  changed: "0425",
+  changed: "0445",
   related: [
     "vesper",
     "ochre",
     "lumen",
     "rime",
+    "power-post",
     "freight",
     "kestrel",
     "sealing-foam",

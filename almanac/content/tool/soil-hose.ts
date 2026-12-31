@@ -11,7 +11,7 @@ export default {
   keywords: ["shovel", "terraform", "digging"],
   since: "0081",
   // Runtime/Footing.cs calls SoilMotor.ClearView after crouch and sway.
-  changed: "0442",
+  changed: "0445",
   related: ["first-flight", "home", "ochre", "ores", "sealing-foam", "vesper-plants"],
   summary: "The soil hose digs, pours and levels the ground of each planet and moon.",
   action:
@@ -99,13 +99,23 @@ export default {
         alt: "Three holes side by side: a fine thread of sand, round brown lumps of clay and flat grey chips of rock fly towards the hose.",
       },
     },
+    {
+      // Runtime/GroundHand.cs (belowLip, daylight limit on the walking beam).
+      heading: "Work light in a pit",
+      body: "Step into a pit. Once your feet are more than 60 cm below the original ground level, your work light comes on automatically. With the tool put away in daylight, the beam stays dim at the rim and brightens as your eyes drop below it.",
+      picture: {
+        src: "/0445-rim.webp",
+        alt: "Light grazes the edge of the pit. Small stones stand out against the soil below a red and grey iron outcrop.",
+      },
+    },
+    // Shore/BasaltFrag.hlsl (bankBounce and lamp attenuation on cut rock).
     // Runtime/GroundHand.cs (ironFace), GroundStream.cs (Iron, Jasper, Hematite).
     {
       heading: "Banded iron",
-      body: "Aim the circle at the striped rock and hold the left button. Watch for red jasper and grey hematite chips flying into the nozzle.",
+      body: "Follow the red and grey bands along the pit wall. Your work light keeps them visible even at arm’s length. Aim the circle at a red band and hold the left mouse button. Watch for red jasper and grey hematite chips flying into the nozzle.",
       picture: {
-        src: "/hose-iron.webp",
-        alt: "A stream of red and grey chips runs from a striped boulder to the soil hose in a grassy clearing.",
+        src: "/0444-iron.webp",
+        alt: "The work light picks out curved red and grey bands beneath the rim of an iron pit.",
       },
     },
     {

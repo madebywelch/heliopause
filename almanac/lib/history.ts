@@ -62,8 +62,9 @@ const subjects: Record<string, RegExp> = {
     /\b(?:Wire the Dray|crawler builds the Dray|robots?|builders|(?:a|one|each|free|lone|second|your) builder(?! part)|builder hose)\b/i,
   "sealing-foam":
     /\b(?:Hull scans now end|Hold O to see hull damage|windows of your Swift|hull tear|puncture|foam|oil trickle into the ship printer|hull holes)\b/i,
+  "power-post": /\bSwift stays plugged in\b/i,
   "soil-hose":
-    /\b(?:(?:fall through the far wall|see through the rim) of the first iron pit|Looking around in trenches|aimed digging|Loose earth falls in|Dirt falls onto the ceiling|whole pack and belt|Combine four tools in your pack|switch one claw|late pour|claw mode|Bank soil against a home|After switching tools|Dig by a living Cellarer|Dig beside a Panewort|earth moving through the hose|dig outside|digging now give brief controller taps)\b/i,
+    /\b(?:Your work light|Iron bands stay visible|(?:fall through the far wall|see through the rim) of the first iron pit|Looking around in trenches|aimed digging|Loose earth falls in|Dirt falls onto the ceiling|whole pack and belt|Combine four tools in your pack|switch one claw|late pour|claw mode|Bank soil against a home|After switching tools|Dig by a living Cellarer|Dig beside a Panewort|earth moving through the hose|dig outside|digging now give brief controller taps)\b/i,
   wells: /\b(?:tap oil|well screen|Turnstone's mast)\b|\bWELL\b/,
   dray: heavyShip,
   turnstone: heavyShip,
