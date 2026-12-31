@@ -7,7 +7,7 @@ import { photos } from "../../lib/home";
 export default {
   name: "Getting started",
   since: "0399",
-  changed: "0472",
+  changed: "0475",
   keywords: ["first hour", "beginner", "new player", "walkthrough"],
   summary: "Your first hour on Vesper starts aboard Swift.",
   action:
@@ -61,14 +61,15 @@ export default {
       body: "Press E or Square to leave the bunk. Follow the “Door” arrow with the mouse or right stick. Walk to the gold diamond with WASD or the left stick.\nFace the door and press E or Square. Walk down the steps. Outside, the marker changes to “Iron”.\nAlready at the helm? If you’re airborne, brake with X or Circle over flat ground. Lower the gear with L or D-pad up and tap C or L2 to descend. Once Swift settles, press F or Triangle to stand.",
     },
     {
+      // Landmark.cs (DepositSigns), HandheldScanner.cs (ReadOre), OreDisplay.cs.
       // QuestText.cs (Quest.Iron), HandsTools.cs (BeltButton), JourneyQuests.cs.
       heading: "First iron",
       keywords: ["Dig up iron", "Banded iron"],
       picture: {
-        src: "/0451-iron.webp",
-        alt: "A gold diamond marks a rust-red rock beneath the label “Iron 8 m”.",
+        src: "/0472-iron.webp",
+        alt: "Three gold stripes mark a dark rock above “Iron 8 m”.",
       },
-      body: "Select the multi-tool with 1 or the button shown on your visor. Hold the backquote key (\u0060) or D-pad down. Move the mouse or right stick up to Dig and release.\nFollow the “Iron” marker and the red stones to the red rock. Aim at a red band and hold the left mouse button or R2. Listen for a knock as each lump arrives.",
+      body: "Select the multi-tool with 1 or the button shown on your visor. Hold the backquote key (\u0060) or D-pad down. Move the mouse or right stick up to Dig and release.\nFollow the three diagonal stripes marked “Iron” to the dark red rock. Aim at a red band and hold the left mouse button or R2. Listen for a knock as each lump arrives.",
     },
     {
       // JourneyQuests.cs (AdvanceQuestPin), QuestWindow.cs (QuestVisible), QuestText.cs and KeyMap.cs.
@@ -86,7 +87,7 @@ export default {
         src: "/0416-entrance.webp",
         alt: "A shelter on flat grass on Vesper with the light on above the door.",
       },
-      body: "Pick a flat patch near Swift’s steps so a 30 m cable can reach the ship. Stand on the side where you want the door.\nThe building in your inventory is called Building crate. Press 3 or use the button shown on your visor to select it. Aim at clear ground. If you see “Too close to the ship”, aim farther from Swift. To place it, left-click or press R2. Wait for the walls to unfold and the light to come on. Face the door and press E or Square to open it. Look for the Home marker when you head back from a trip.",
+      body: "Pick a flat patch on Swift’s left, opposite the steps, within reach of the 30 m power cable. Stand on the side where you want the door.\nThe building in your inventory is called Building crate. Press 3 or use the button shown on your visor to select it. Aim at clear ground. If you see “Too close to the ship”, aim farther from Swift. To place it, left-click or press R2. Wait for the walls to unfold and the light to come on. Face the door and press E or Square to open it. Look for the Home marker when you head back from a trip.",
     },
     {
       // Runtime/Inventory.cs (DrawPackCraft), HomeCraft.cs (Destination), HomeBuild.cs (CarryingCase).
@@ -96,7 +97,7 @@ export default {
         src: "/0458-craft.webp",
         alt: "Furnace is highlighted in Craft. A copper coil wraps around the pot beside the power post’s cable reel.",
       },
-      body: "Inside the shelter, select the Builder with 2 or the button on your visor. Hold Q or L1. Turn to Living, point to Furnace and release. Aim at the floor clear of the door. Left-click or press R2 to place it. That spends 110 blocks and leaves 70.\nAlready made a furnace in Craft? Equip it from your belt and place it directly.\nStow your tool. Press E or Square at the furnace. Shift-click iron or select it and press Triangle to send it to the upper rows. One lump in the side tray completes “A furnace at home”, even if the screen says “No power”.\nYou’ll need four lumps of iron and one of graphite to make steel.",
+      body: "Inside the shelter, select the Builder with 2 or the button on your visor. Hold Q or L1. Turn to Living, point to Furnace and release. Aim at the floor clear of the door. Left-click or press R2 to place it. That spends 110 blocks and leaves 70.\nAlready made a furnace in Craft? Equip it from your belt and place it directly.\nStow your tool. Press E or Square at the furnace. Shift-click iron or select it and press Triangle to send it to the upper rows. One lump in the side tray completes “A furnace at home”, even if the furnace screen is dark.\nYou’ll need four lumps of iron and one of graphite to make steel.",
     },
     {
       // QuestText.cs (MeltCost, WorkshopShort, Heat), JourneyNext.cs (Workshop).
@@ -106,14 +107,14 @@ export default {
         src: "/drawing-0466-survey.webp",
         alt: "At the main landing site, quartz lies north of Swift, graphite farther north and copper southeast.",
       },
-      body: "When “Find graphite” appears on your visor, return to Swift. Press E or Square to sit at the helm. Check the left screen for Ore. If it reads Wildlife, switch with N or D-pad down → More → Scanner mode. Scan for ore with Tab or D-pad down → More → Scan pulse. Look for the Graphite arrow. On journeys started from build 0466 it points about 600 to 700 m from your landing site. Older saves can put graphite farther away.\nStart the engines with I or D-pad left. Hold Space or R2 to lift off. Steer with the mouse or right stick and fly forward with W or the left stick. Watch the distance to the Graphite marker.\nWhen the visor says to brake, press X or Circle. Wait for Swift to slow down. Lower the gear with L or D-pad up if needed. Tap C or L2 to descend over flat ground. Touch down below 3 m/s.\nPress F or Triangle to leave the helm. Walk out through the side door. Follow the marker to the Graphite schist. Select the multi-tool and use Dig to collect one lump.\nWhen “Power the furnace” appears, fly back to the Home marker. Land with Swift’s socket within 30 m of the planned power post.",
+      body: "When “Find graphite” appears on your visor, return to Swift. Press E or Square to sit at the helm. Check the left screen for Ore. If it reads Wildlife, switch with N or D-pad down → More → Scanner mode. Scan for ore with Tab or D-pad down → More → Scan pulse. Look for two stacked layers beside “Graphite” on the left screen. Follow the Graphite arrow. On journeys started from build 0466 it points about 600 to 700 m from your landing site. Older saves can put graphite farther away.\nStart the engines with I or D-pad left. Hold Space or R2 to lift off. Steer with the mouse or right stick and fly forward with W or the left stick. Watch the distance to the Graphite marker.\nWhen the visor says to brake, press X or Circle. Wait for Swift to slow down. Lower the gear with L or D-pad up if needed. Tap C or L2 to descend over flat ground. Touch down below 3 m/s.\nPress F or Triangle to leave the helm. Walk out through the side door. Follow the stacked layers to the dark rock called Graphite schist. Select the multi-tool and use Dig to collect one lump.\nWhen “Power the furnace” appears, fly back to the Home marker. Land with Swift’s left side facing the planned power post, within 30 m.",
     },
     {
-      // QuestText.cs (Heat, Quest.Power, Quest.Steel), HomeWheel.cs, HomeBoard.cs (Lever).
+      // ShipType.cs (Swift.Side and Swift.Port), QuestText.cs (Heat, Quest.Power, Quest.Steel), HomeWheel.cs, HomeBoard.cs (Lever).
       // MakerDisplay.cs and Crates.cs name the furnace output rows.
       heading: "Power the furnace",
       picture: photos.post,
-      body: "Select the Builder. Hold Q or L1 and choose Machines, then Power post. If you already crafted one, equip it from your belt instead. Place it on clear ground beside the shelter within 30 m of Swift’s socket. That leaves 10 blocks.\nWith empty hands, press E or Square to take the cable at the post. If a crewmate has it, Quests tells you. Carry it to the small cover beside Swift’s steps and press the same button to plug it in. Return to the post. Press E or Square at the lever until it reads “Charges home”.",
+      body: "Select the Builder. Hold Q or L1 and choose Machines, then Power post. If you already crafted one, equip it from your belt instead. Place it on clear ground beside the shelter within 30 m of Swift’s socket. That leaves 10 blocks.\nWith empty hands, press E or Square to take the cable at the post. If a crewmate has it, Quests tells you. Carry the cable to Swift’s left side, opposite the steps. Face the socket under the small cover and press E or Square to plug in. Return to the post. Press E or Square at the lever until it reads “Charges home”.",
     },
     {
       heading: "First steel",
@@ -149,13 +150,13 @@ export default {
     },
     {
       // Runtime/QuestText.cs (Quest.Oil), HomeShape.cs (HomeCost.Of), FreightEconomy.cs,
-      // Items.cs (KitKg), CourierManifest.cs (Reach), HomeWheel.cs and HomeLedger.cs (Oil).
+      // Items.cs (KitKg), CourierManifest.cs (Reach), HomeWheel.cs and HomeLedger.cs (Oil, Hose), QuestWindow.cs (plan.Missing).
       heading: "Oil at home",
       picture: {
         src: "/oil-tank.webp",
         alt: "A pilot pours oil from a white canister into the red inlet on top of the tank.",
       },
-      body: "Open Quests and pin “Oil at home” to your visor. Bring your canister of oil back to the shelter.\nThe tank costs 15 blocks and three steel bars. If you’re short on blocks, land on dry ground within 150 m of SITE. At the helm, open Map > Ship > Review purchase and confirm 300 blocks for 360 cr.\nBack home, choose Yard > Oil tank in the Builder. Place it on a clear patch of floor. Aim the canister at the red inlet and press E or Square to pour. Even a splash completes the quest.",
+      body: "Open Quests and pin “Oil at home” to your visor. Bring your canister of oil back to the shelter.\nThe tank costs 15 blocks and three steel bars. Short of blocks? Read the next line on your visor. If Swift has enough, park within 60 m of home. Otherwise, land on dry ground within 150 m of SITE. At the helm, open Map > Ship > Review purchase and confirm 300 blocks for 360 cr. In a crew, the host buys them.\nBack home, choose Yard > Oil tank in the Builder. Place it on a clear patch of floor. Aim the canister at the red inlet and press E or Square to pour. Even a splash completes the quest.",
     },
     {
       // HomeBoard.cs (SitAtHome), CrewDisplay.cs (ChairPose), HomeShape.cs (HomeCost.Of).

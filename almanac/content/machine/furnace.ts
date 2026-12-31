@@ -7,7 +7,7 @@ export default {
   name: "Furnace",
   keywords: ["smelter", "smelting", "large printer", "print suits"],
   since: "0098",
-  changed: "0471",
+  changed: "0475",
   hero: photos.furnace,
   summary: "An electric furnace melts ore into bars for building and printing.",
   action: "Craft it in your backpack and place it on a finished floor clear of the door.",
@@ -38,7 +38,8 @@ export default {
     {
       // Runtime/HomeWheel.cs (WheelCentre), HomeShape.cs (HomeCost), HomeFire.cs (FireReading), MakerFurnace.cs, MakerDisplay.cs.
       heading: "From ore to bars",
-      body: "Empty your hands and press E or Square at the furnace.\nEach melt uses one lump of ore. For steel, add one lump of graphite for every four lumps of iron. The furnace uses a quarter of the graphite per melt and keeps the rest. Better ore yields more bars for the same energy.\nAt “No power”, ore waits in the tray on the right. With power, it slides down a chute into the open pot. The more power the furnace gets, the brighter the copper coil glows.\nThe screen above the pot shows what’s melting, seconds left, bars ready or what’s missing. When the pot fills, molten metal pours into the mould below. The drawer slides out with the finished bars.",
+      // Runtime/QuestWindow.cs (furnaceFollowUp).
+      body: "Empty your hands and press E or Square at the furnace.\nAfter you load iron for “A furnace at home”, keep the tray open to see the next quest, Find graphite or Power the furnace.\nEach melt uses one lump of ore. For steel, add one lump of graphite for every four lumps of iron. The furnace uses a quarter of the graphite per melt and keeps the rest. Better ore yields more bars for the same energy.\nWithout power, the screen goes dark and the drawer stops. Ore waits in the tray on the right. With power, it slides down a chute into the open pot. The more power the furnace gets, the brighter the copper coil glows.\nThe screen above the pot shows what’s melting, seconds left, bars ready or what’s missing. When the pot fills, molten metal pours into the mould below. The drawer slides out with the finished bars.",
       picture: photos.hearth,
     },
     {
@@ -49,19 +50,31 @@ export default {
       picture: photos.printer,
     },
     {
-      // Runtime/Inventory.cs and MakerDisplay.cs.
+      // Runtime/OreBox.cs (Tipping, HandleBox), HomeBoard.cs (TipBox), DoorHabits.cs (ReadUse).
+      heading: "Tip in an ore box",
+      body: "Stow the Builder. Carry a loaded box to the furnace and tap E or Square to tip it in.\nIf the box is standing within 2.6 m of the furnace, aim at the furnace with empty hands. Tap to open it or hold E or Square, point down to “Tip in” and release. Only the host can tip a box in a crew. Ore that won’t fit stays in the box.",
+      picture: {
+        src: "/tool-box-ground.webp",
+        alt: "A heap of ore rises above the rim of the box on the left.",
+      },
+    },
+    {
+      // Runtime/Inventory.cs, MakerDisplay.cs, HomeFire.cs and MakerFurnace.cs.
       heading: "Read the furnace beside your pack",
-      body: "At “Load ore to start”, put ore in the top slots under “Ore in”. In Creative, the empty tray also shows recipe tips. Once a batch starts, the strip shows the product, ore, percentage, seconds left and power supplied out of 20 kW. If it asks for graphite schist, add it above. If it needs power, check the cable at the power post. At “Make room for bars below”, take bars from “Bars out”.",
+      body: "At “Load ore to start”, put ore in the top slots under “Ore in”. In Creative, the empty tray also shows recipe tips. Once a batch starts, the strip shows the product, ore, percentage, seconds left and power supplied out of 20 kW. When the furnace screen says “Needs graphite”, add graphite under “Ore in”. If it needs power, check the cable at the power post. At “Make room for bars below”, take bars from “Bars out”.",
       picture: {
         src: "/0417-furnace.webp",
         alt: "In Creative, the furnace asks for ore above four finished bars in Bars out.",
       },
     },
     {
-      // Substance.cs (Print.Table), Crafting.cs (Begin, Take), HomeCraft.cs (Destination), HomeLedger.cs (Fit), Maker.cs (Deliver).
+      // Substance.cs (Print.Table), Crafting.cs (Begin, Take), HomeCraft.cs (Destination), HomeLedger.cs (Fit), Maker.cs (Deliver), HomeBoard.cs, HandsTools.cs.
       heading: "Print and place a large printer",
-      body: "At Swift’s printer, choose Large printer, then Print. In a crew, only the host can start this job. When it finishes, choose Take.\nCheck the belt slot your shelter crate left free. If the printer went into your pack, move it to the belt. Select it, aim at a finished floor in the same home as the furnace and left-click or press R2 to place it.\nWith empty hands, aim at the powered printer. The weight beside Storage rises as bars arrive. Hold E and release on Storage to open it.",
-      picture: photos.printer,
+      body: "At Swift’s printer, choose Large printer, then Print. In a crew, each captain can start the job aboard their own ship. When it finishes, anyone aboard can choose Take.\nCheck the belt slot your shelter crate left free. If the printer went into your pack, move it to the belt. Select it, aim at a finished floor in the same home as the furnace and left-click or press R2 to place it.\nWith empty hands, aim at the powered printer. The weight beside Storage rises as bars arrive. Tap E or Square to open the printer or take a finished print. To reach the bars, hold E or Square, move the mouse or right stick down to Storage and release.",
+      picture: {
+        src: "/0471-wheel.webp",
+        alt: "The lower half of the wheel highlights Storage, 0 kg, below Open printer.",
+      },
     },
     {
       heading: "Print a suit",
@@ -93,5 +106,5 @@ export default {
     caption:
       "Printers with an order waiting for that bar get priority. Otherwise the bar goes to a printer without a pending order. In either group, the lightest load wins. Printers skip deliveries while printing or when out of room.",
   },
-  related: ["shelter", "ores", "home", "power-post", "battery", "room"],
+  related: ["shelter", "ores", "freight", "home", "power-post", "battery", "room"],
 };

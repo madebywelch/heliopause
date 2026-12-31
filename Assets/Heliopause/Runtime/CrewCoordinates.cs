@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using UnityEngine;
 
 namespace Heliopause
@@ -168,11 +169,29 @@ namespace Heliopause
 
         // A saved flight names the clearing of its host. The search by seed may choose
         // another one today, so it is only for a new flight.
-        internal static LandingSite ForCrew(uint seed, int slot, Mooring? saved = null, bool beginning = false)
+        internal static LandingSite ForCrew(uint seed, int slot, Mooring? saved = null, bool beginning = false, HomeRecord homes = null)
         {
             if ((uint)slot >= FirstBerths) throw new ArgumentOutOfRangeException(nameof(slot));
             var sites = new LandingSite[FirstBerths];
-            if (beginning && CrewBeginning(seed, sites))
+            // The host chooses before CrewHomes restores the ledger. Use the
+            // same footprints (including old planet radii) for all four ships.
+            var buildings = new List<HomeSite>();
+            if (homes is { Present: true, Sites: not null })
+                foreach (var record in homes.Sites)
+                    if (record.Anchor.World == 0 && HomeRecord.Read(record, 0, out var home) && home.Kept)
+                    {
+                        home.Survey();
+                        buildings.Add(home);
+                    }
+            foreach (var site in BesideHomes(buildings))
+            {
+                sites[0] = site;
+                (range, cell, survey) = (NearRange, 0, seed);
+                if (SurveyGroup(sites, 1, buildings) != sites.Length) continue;
+                Reserve(sites);
+                return Current = sites[slot];
+            }
+            if (beginning && CrewBeginning(seed, sites, buildings))
             {
                 Reserve(sites);
                 return Current = sites[slot];
@@ -182,13 +201,50 @@ namespace Heliopause
             {
                 uint key = attempt == 0 ? seed : OceanWorld.SiteSeed(OceanWorld.World, unchecked((int)seed), -attempt);
                 if (!kept) sites[0] = SurveyHome(key);
-                if (!sites[0].Valid) continue;
+                if (!sites[0].Valid || BlockedByHome(buildings, sites[0].East, sites[0].North)) continue;
                 (range, cell, survey) = (NearRange, 0, key);
-                if (SurveyGroup(sites, 1) != sites.Length) continue;
+                if (SurveyGroup(sites, 1, buildings) != sites.Length) continue;
                 Reserve(sites);
                 return Current = sites[slot];
             }
             throw new InvalidOperationException($"No safe crew landing on {OceanWorld.Name(OceanWorld.World)} for session {seed}.");
+        }
+
+        static bool BlockedByHome(List<HomeSite> buildings, double x, double z)
+        {
+            if (buildings != null)
+                foreach (var home in buildings)
+                    if (home.Covers(x, z, 28)) return true;
+            return false;
+        }
+
+        // Search outwards from the workshop first. Limit full group surveys
+        // on isolated ground where one ship fits but three friends cannot.
+        static IEnumerable<LandingSite> BesideHomes(List<HomeSite> buildings)
+        {
+            if (buildings.Count == 0) yield break;
+            const int step = OceanWorld.Spacing, extent = NearRange / step * step;
+            var offsets = new List<Vector2Int>();
+            for (int x = -extent; x <= extent; x += step)
+            for (int z = -extent; z <= extent; z += step)
+                if (x*x + z*z <= NearRange*NearRange) offsets.Add(new Vector2Int(x, z));
+            offsets.Sort((a, b) => a.sqrMagnitude.CompareTo(b.sqrMagnitude));
+
+            foreach (bool workshop in new[] { true, false })
+            foreach (var home in buildings)
+            {
+                if (home.Has(HomeKind.Furnace) != workshop) continue;
+                int east = (int)Math.Round(home.Anchor.East / step) * step;
+                int north = (int)Math.Round(home.Anchor.North / step) * step;
+                int tried = 0;
+                foreach (var offset in offsets)
+                {
+                    int x = east + offset.x, z = north + offset.y;
+                    if (!Place.Valid(0, x, z) || BlockedByHome(buildings, x, z) || !Fits(x, z, out var site)) continue;
+                    yield return site;
+                    if (++tried == 8) break;
+                }
+            }
         }
 
         static bool Again(in Mooring port, out LandingSite site)
@@ -235,7 +291,7 @@ namespace Heliopause
         const int NearRange = 159, FarRange = 1500;
 
         // Fills the list from the current ring on and returns how many it has.
-        static int SurveyGroup(LandingSite[] sites, int occupied)
+        static int SurveyGroup(LandingSite[] sites, int occupied, List<HomeSite> buildings = null)
         {
             // Allow a metre for elevation and longitude convergence when
             // testing the grid before taking the more expensive ground survey.
@@ -265,7 +321,7 @@ namespace Heliopause
                     double d2 = a * a + b * b;
                     if (d2 < separation * separation || d2 > boarding * boarding) { fits = false; break; }
                 }
-                if (!fits) continue;
+                if (!fits || BlockedByHome(buildings, x, z)) continue;
                 float h = Ground(x, z);
                 if (h < 2 || !Survey(world, x, z, h, out var site, out _)) continue;
                 if (Mathf.Abs(site.Deck - sites[0].Deck) > 10) continue;

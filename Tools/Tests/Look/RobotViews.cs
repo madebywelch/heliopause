@@ -369,9 +369,9 @@ namespace Heliopause
             var wheel=game.Build.Wheel;
             Require(wheel.Open && wheel.Page==0,"Q opens the first page");
             yield return hold("home-robots-find");
-            for(int i=1;i<HomeWheel.Pages.Length && HomeWheel.Pages[wheel.Page].name!="Robots";i++)
+            for(int i=1;i<HomeWheel.Pages.Length && HomeWheel.Pages[wheel.Page].name!="Yard";i++)
                 yield return Click();
-            Require(HomeWheel.Pages[wheel.Page].name=="Robots" && Ledger.Sites.Count==0,"clicking reaches Robots without building");
+            Require(HomeWheel.Pages[wheel.Page].name=="Yard" && Ledger.Sites.Count==0,"clicking reaches Yard without building");
             press(new[]{Key.Q,Key.Digit2});
             yield return frames(1);
             press(new[]{Key.Q});

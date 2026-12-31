@@ -9,7 +9,7 @@ export default {
   name: "First home",
   keywords: ["Builder", "base building", "house", "habitat"],
   since: "0047",
-  changed: "0463",
+  changed: "0471",
   summary:
     "In a journey, build a home from blocks and bars in your ship or pack. In Creative, every part is free.",
   action: "In Creative, step outside Swift on Vesper and press 8 to draw the Builder.",
@@ -65,18 +65,22 @@ export default {
       // Runtime/HomeWheel.cs (WheelPart, WheelCentre), HomeShape.cs (HomeCost), HomeLedger.cs (Hose).
       heading: "Check the cost before you build",
       keywords: ["Builder wheel", "building stock", "missing materials"],
-      body: "Aim the Builder at your site and hold Q. In Creative the wheel reads Free. On a journey the centre shows how many blocks are in reach. Dim parts need more materials than you have in reach. Point at a part to see the name and count of each material in the centre. Highlighted rows show how much you’re short. Release Q to preview for free. For a room, draw the outline to see the full cost.",
+      body: "Aim the Builder at your site and hold Q. In Creative the wheel reads Free. On a journey the centre shows how many blocks are in reach. Dim parts need more materials than you have in reach. Point at a part to see the name and count of each material in the centre. Highlighted rows show how much you’re short. Check the highlighted part before you release Q to preview it for free. Move back to the centre before releasing to cancel. For a room, draw the outline to see the full cost.",
       picture: {
         src: "/0406-wheel.webp",
         alt: "Battery is selected under Machines. The centre of the Builder wheel reads Free in Creative.",
       },
     },
     {
+      // Runtime/QuestWindow.cs (plan.Missing), QuestText.cs (Short), HomeLedger.cs (Hose).
       // Runtime/JourneyNext.cs (StockOffer), FreightEconomy.cs, FreightBoard.cs, Items.cs (KitKg), CourierManifest.Reach.
       heading: "Short of blocks",
       keywords: ["SITE distance", "building crates", "stock"],
-      body: "If you’re short of blocks, park within 60 m of home to use the ship’s stock. To buy more, return to SITE, your first landing spot. Land on dry ground within 150 m of SITE. At the helm, open Map, choose Ship and select Review purchase. Choose Confirm purchase to buy 10 crates (300 blocks) for 360 credits. In a crew, the host buys them.",
-      picture: photos.shelter,
+      body: "Read the line below the missing blocks on your visor. If it says “Bring Swift closer”, park within 60 m of home to use the blocks aboard.\nIf the quest sends you to SITE, land on dry ground within 150 m of your first landing spot. In a crew, ask the host to buy the blocks. At the helm, open the map, choose Ship, then Review purchase. Select Confirm purchase to buy 10 crates (300 blocks) for 360 credits.",
+      picture: {
+        src: "/drawing-0471-blocks.webp",
+        alt: "Park within 60 m of home to use blocks aboard Swift or within 150 m of SITE to buy more.",
+      },
     },
     {
       // Runtime/GroundLedger.cs (Retain).

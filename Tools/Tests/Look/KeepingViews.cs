@@ -134,8 +134,7 @@ namespace Heliopause
                 if(!Physics.Raycast(World(site,new Vector3(1.5f,1.4f,1.5f)),World(site,way)-World(site,Vector3.zero),out var skin,12) || skin.collider.transform.parent!=game.Home.Of(site).Root) { holes++; where+=$" side {i*.5f:F1},{i%3*18-12}"; }
             }
             Require(holes==0,$"the room is solid all round, {holes} holes{(where.Length>400?where[..400]:where)}");
-            yield return Tap(Key.Digit8);
-            yield return Choose(7);
+            yield return HoldCase(HomeKind.Locker);
             face(0,86);
             yield return frames(8);
             Require(game.Build.Aimed && game.Build.Why==HomeRefusal.Occupied,$"no locker on my own boots, {game.Build.Why}");
@@ -549,6 +548,22 @@ namespace Heliopause
             for(int i=0;i<600;i++) site.Air.Step(.25,94,Array.Empty<HomeAir.Door>(),1);
             place(World(site,new Vector3(3,0,-7.5f)),0);
             yield return Settle(150);
+            if(only=="home-chair")
+            {
+                Stand(World(site,new Vector3(4.6f,.05f,2.3f)));
+                yield return Settle(30);
+                game.GetComponent<Instruments>().enabled=true;
+                yield return Aim(World(site,new Vector3(4.4f,.4f,3.6f)));
+                Require(game.Prompt.Contains("Sit down"),"chair in reach: "+game.Prompt);
+                var before=game.eyes.transform.position;
+                yield return Tap(Key.E);
+                Require(game.Prompt.Contains("Stand"),"sit at the table");
+                yield return hold("home-chair");
+                yield return Tap(Key.E);
+                Require(Vector3.Distance(before,game.eyes.transform.position)<.15f,"stand beside the chair");
+                Clear();
+                yield break;
+            }
             only+=site.Power.Now.Press>0?"":",still";
             Debug.Log(F($"LOOK home-lived press {site.Power.Now.Press:F2} kW, sun {site.Power.Now.Sun:F2}, wind {site.Power.Now.Wind:F2}, stock {site.Stock}, dark {site.Power.Dark}"));
             foreach(string name in new[]{"dusk","corner","wide","roof","room","bed","press","night","night-room"}) only+=",home-lived-"+name;

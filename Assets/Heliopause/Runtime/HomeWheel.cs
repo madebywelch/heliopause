@@ -5,7 +5,7 @@ using static UnityEngine.Mathf;
 
 namespace Heliopause
 {
-    // Every part of a home on pages of eight. A part never changes its
+    // Building parts on pages of eight. A part never changes its
     // place, so a hand learns it: hold, push towards the part, let go. A flick that is
     // faster than the picture works as well.
     internal sealed class HomeWheel
@@ -16,11 +16,9 @@ namespace Heliopause
         // From the top, then clockwise. What comes later takes the free places first.
         internal static readonly (string name,HomeKind[] parts)[] Pages=
         {
-            ("Shell",new[]{ Room, HomeKind.Deck, HomeKind.Wall, HomeKind.Window, HomeKind.Door, HomeKind.Roof, HomeKind.Steps, HomeKind.Heater }),
-            ("Machines",new[]{ HomeKind.AirUnit, HomeKind.Battery, HomeKind.Solar, HomeKind.Turbine, HomeKind.PowerPost, HomeKind.Dock, HomeKind.Press, HomeKind.Panel }),
-            ("Living",new[]{ HomeKind.Lamp, HomeKind.Locker, HomeKind.Bunk, HomeKind.Table, HomeKind.Chair, HomeKind.Shelf, HomeKind.Furnace, HomeKind.Closet }),
-            ("Yard",new[]{ HomeKind.Pad, HomeKind.Charger, HomeKind.Printer, HomeKind.DrayOutline, HomeKind.Compost, HomeKind.OilTank, HomeKind.SolarArray, HomeKind.Thermometer }),
-            ("Habitat",new[]{ HomeKind.SandBed, HomeKind.PeatBed, HomeKind.Cooler, HomeKind.Greenhouse, HomeKind.None, HomeKind.None, HomeKind.None, HomeKind.None })
+            ("Shell",new[]{ Room, HomeKind.Deck, HomeKind.Wall, HomeKind.Window, HomeKind.Door, HomeKind.Roof, HomeKind.Steps, HomeKind.None }),
+            ("Yard",new[]{ HomeKind.Pad, HomeKind.Charger, HomeKind.None, HomeKind.DrayOutline, HomeKind.None, HomeKind.None, HomeKind.SolarArray, HomeKind.None }),
+            ("Habitat",new[]{ HomeKind.SandBed, HomeKind.PeatBed, HomeKind.None, HomeKind.Greenhouse, HomeKind.None, HomeKind.None, HomeKind.None, HomeKind.None })
         };
 
         const float Show=.09f, Far=90, Least=42, Settled=.28f;
@@ -156,7 +154,7 @@ namespace Heliopause
         static Vector2 WheelWay(int place) => new(Sin(place*2*PI/HomeWheel.Places),-Cos(place*2*PI/HomeWheel.Places));
 
         Texture2D buildSector,buildEdge,pageSector,pageEdge;
-        static readonly HomeKind[] PageSigns={HomeWheel.Room,HomeKind.Turbine,HomeKind.Bunk,HomeKind.SolarArray,HomeKind.PeatBed};
+        static readonly HomeKind[] PageSigns={HomeWheel.Room,HomeKind.SolarArray,HomeKind.PeatBed};
 
         void WheelPages(Matrix4x4 centre,int page)
         {
@@ -167,7 +165,7 @@ namespace Heliopause
             var box=new Rect(-span/2,-rim-3,span,span);
             for(int i=0;i<HomeWheel.Pages.Length;i++)
             {
-                float angle=(i-2)*360f/divisions;
+                float angle=(i-(HomeWheel.Pages.Length-1)*.5f)*360f/divisions;
                 var turn=Quaternion.Euler(0,0,angle);
                 GUI.matrix=centre*Matrix4x4.Rotate(turn);
                 GUI.color=i==page?CabinLight.Selected:WheelPlate;
@@ -191,9 +189,7 @@ namespace Heliopause
             float seen=SmoothStep(0,1,wheel.Seen);
             Fill(0,0,w,h,new Color(0,0,0,.26f*seen));
             var plain=GUI.matrix;
-            // Keep the wheel centred as the selection moves between matching and unrelated parts.
-            bool pinned=game.Settings.hud && !game.QuestsHidden && !game.QuestDone(game.QuestPin);
-            float scale=Min(1,h/(pinned?840:800))*Lerp(.93f,1,seen);
+            float scale=Min(1,h/800)*Lerp(.93f,1,seen);
             var centre=plain*Matrix4x4.TRS(new Vector2(w/2,h/2),Quaternion.identity,Vector3.one*scale);
             var parts=HomeWheel.Pages[wheel.Page].parts;
             const float radius=312, unit=2*WheelRim*.42f;
@@ -253,7 +249,6 @@ namespace Heliopause
             Plate(new Rect(-256,328,512,34),Graphite,12);
             string action=kind==HomeKind.None?"Point at a part":$"Centre to cancel    ·    Release {release} to preview";
             Text(-250,331,$"{next}    ·    {action}",14,Ivory,500,true);
-            if(pinned && kind!=HomeKind.None) MachineQuest(kind,site,new Rect(-360,368,720,39));
             GUI.matrix=plain;
         }
 

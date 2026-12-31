@@ -13,7 +13,7 @@ export default {
       "M0 8Q0 4 12 4H16L17 1H22L23 4H62L63 1H70L71 4H75Q82 4 87 8H92Q100 9 100 17L97 21H76L73 10H70V14H68V28L71 29V30H62V29L65 28V14H63V10H54V13H28V10H23V14H21V28L24 29V30H15V29L18 28V14H16V10H5Z M90 10H94Q98 11 98 17H90Z M63 1V0H70V1Z M17 1V0H22V1Z",
   },
   since: "0199",
-  changed: "0408",
+  changed: "0470",
   summary: "Heron is a base builder with a lifting frame under the long spine behind the cabin.",
   action: "Use the crane remote to lift an ore box, fly it to another site and set it down.",
   facts: shipFacts("Heron"),
@@ -38,7 +38,7 @@ export default {
     {
       // Runtime/EngineeringDoor.cs, OpenDoor.cs, ShipAir.cs (HeronDoors).
       heading: "Through the airlock",
-      body: "In the panelled airlock, face either framed door and press E to open or close it. Both can stay open. In space or on Cinder, close the green inner door before opening the outer door to keep air in the cabin and bunk.",
+      body: "In the panelled airlock, face either framed door and press E to open or close it. Both can stay open. In space or on Cinder, close the inner door before opening the outer door to keep air in the cabin and bunk.",
       picture: {
         src: "/heron-lock.webp",
         alt: "From the cabin, the green inner door stands open on the left. The white outer door is shut.",
@@ -79,6 +79,16 @@ export default {
       picture: {
         src: "/heron-cabin.webp",
         alt: "The pilot’s chair sits between a worktop and a green door, facing the ice.",
+      },
+    },
+    {
+      // Runtime/Avionics.cs (AirOnFlight), AirPlan.cs (AirFault), OpenHold.cs (DoorLoad).
+      heading: "Find a door leak",
+      keywords: ["airlock", "seal lost", "door bent"],
+      body: "At the helm, hold Alt or Option and click AIR + H2O on the flight screen. Look for a red ring on the plan. If LOCK reads LEAK, close the inner door to keep air in the cabin. Seal the tear with foam and check the plan for a blue ring. Choose FLIGHT to return.",
+      picture: {
+        src: "/0470-leak.webp",
+        alt: "Heron’s air panel marks a bent door in red. The lock leaks while the cabin and store read OK.",
       },
     },
     ...terrainRadar,

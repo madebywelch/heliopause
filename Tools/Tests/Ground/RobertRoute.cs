@@ -86,7 +86,6 @@ namespace Heliopause
                 Note($"Almanac open {game.Reading}, page '{game.Book?.Page?.name}'");
                 Snap("almanac");
                 if(game.Reading) yield return Tap(Key.F1);
-                yield return TryLeg("stock",CheckPress());
             }
             yield return TryLeg("printer",VisitPrinter());
             if(oil)
@@ -122,16 +121,6 @@ namespace Heliopause
                 Note($"trip {trip+1}, {mark.name} at {target:F1}");
                 yield return TryLeg(mark.name,Prospect(Enum.Parse<Matter>(mark.name),target));
             }
-        }
-
-        static IEnumerator CheckPress()
-        {
-            yield return DrawBuilder();
-            yield return Take(HomeKind.Press);
-            yield return Aim(game.transform.position+game.transform.forward*4);
-            yield return PlayFor(4);
-            Note($"press {game.Build.Ready} '{game.Build.Card}' '{game.Build.Note}' '{game.Build.Keys}'");
-            Snap("press-stock");
         }
 
         static IEnumerator MoreIron()
@@ -237,7 +226,8 @@ namespace Heliopause
                 // Click the displayed row, including the printer's reordered Next suggestion.
                 var rows=(List<int>)typeof(Instruments).GetField("prints",System.Reflection.BindingFlags.Instance|
                     System.Reflection.BindingFlags.NonPublic).GetValue(game.GetComponent<Instruments>());
-                int recipe=Heliopause.Print.Row(product);
+                int recipe=product==Tool.Fitting?Array.FindIndex(Heliopause.Print.Table,r=>r.Fitting==HomeKind.Press)+1:
+                    Heliopause.Print.Row(product);
                 int index=rows.IndexOf(recipe-1);
                 Require(index>=0,product+" recipe visible");
                 var page=typeof(Instruments).GetField("printTop",System.Reflection.BindingFlags.Instance|
@@ -253,13 +243,14 @@ namespace Heliopause
                 Require(game.Goods.State.Recipe==recipe,"Print starts "+product);
                 yield return Wait(product.ToString(),()=>game.Goods.State.Finished,90);
                 Require(game.Goods.State.Finished,"finished "+product);
-                if(only=="home-quest")
+                if(only=="home-quest" && product==Tool.Lamp)
                 {
-                    var quest=product==Tool.Lamp?Quest.Lamp:Quest.Canister;
+                    var quest=Quest.Lamp;
                     var plan=game.QuestText((int)quest);
                     Require(!game.QuestDone(quest) && plan.Checked(1) && !plan.Checked(2) &&
                         plan.Current==plan.Steps[2],"printer waits for Take "+product);
                 }
+                if(only=="home-quest" && product==Tool.Canister) CheckFinish(Quest.Canister);
                 yield return Choose(new Vector2(998,688));
                 yield return PlayFor(2);
             }

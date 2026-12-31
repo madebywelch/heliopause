@@ -724,7 +724,7 @@ namespace Heliopause
                     site.Stock=10; // Reachable even when the ship is far from the room.
                     while(game.Pack.Store.Take(Tool.Kit)) { }
                 }
-                if(!habitat) only+=$",home-steel-{name}-day,home-steel-{name}-low,home-steel-{name}-night,home-steel-{name}-close,home-steel-{name}-in,home-steel-{name}-wheel,home-steel-{name}-wheel-night,home-steel-{name}-half,home-steel-{name}-machines,home-steel-{name}-robots";
+                if(!habitat) only+=$",home-steel-{name}-day,home-steel-{name}-low,home-steel-{name}-night,home-steel-{name}-close,home-steel-{name}-in,home-steel-{name}-wheel,home-steel-{name}-wheel-night,home-steel-{name}-half,home-steel-{name}-robots";
                 yield return View($"home-steel-{name}-low",site,new Vector3(-5.6f,0,-6),new Vector3(3,1.2f,1),50);
                 yield return View($"home-steel-{name}-in",site,new Vector3(-.6f,1.62f,-.7f),new Vector3(5.2f,1.2f,3.2f),68,false);
                 yield return View($"home-steel-{name}-close",site,new Vector3(1.6f,1.5f,-3.4f),new Vector3(3.6f,1.35f,-1),46,false);
@@ -769,12 +769,12 @@ namespace Heliopause
                 }
                 if(habitat)
                 {
-                    yield return Ring(only,stock?1:4,stock?6:2);
+                    yield return Ring(only,stock?1:2,stock?6:3);
                     showFps.SetValue(hud,numbers);
                     yield break;
                 }
                 yield return Ring($"home-steel-{name}-wheel",0,2);
-                if(world==0) { yield return Ring("home-steel-vesper-machines",1,2); yield return Ring("home-steel-vesper-robots",3,1); }
+                if(world==0) { yield return Ring("home-steel-vesper-robots",1,1); }
                 BinarySystem.Reset(Dark());
                 yield return Settle(60);
                 yield return Ring($"home-steel-{name}-wheel-night",world==0?2:0,world==0?0:2);

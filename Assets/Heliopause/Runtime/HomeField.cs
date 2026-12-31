@@ -106,9 +106,9 @@ namespace Heliopause
 
             internal float Radius(bool open,bool automatic) => open?(automatic?1.5f:0):Aperture>0?.62f:0;
 
-            internal bool Step(bool open,bool automatic,bool occupied,float dt)
+            internal bool Step(bool open,bool automatic,bool occupied,bool powered,float dt)
             {
-                if(open || !occupied) Aperture=MoveTowards(Aperture,open?1:0,dt/Slide);
+                if(open || !occupied) Aperture=MoveTowards(Aperture,open?1:0,dt/(powered?Slide:2*Slide));
                 return ShouldClose(open && automatic,occupied,dt);
             }
         }
@@ -1021,11 +1021,11 @@ namespace Heliopause
                 if(open!=d.Open)
                 {
                     d.Open=open;
-                    Cue((open?opening:closing).Next(),v.Root.TransformPoint(d.Pose.MultiplyPoint3x4(Vector3.up)),VesselAudio.Answer);
+                    if(v.Site.Power.Live) Cue((open?opening:closing).Next(),v.Root.TransformPoint(d.Pose.MultiplyPoint3x4(Vector3.up)),VesselAudio.Answer);
                 }
-                bool automatic=d.Fitting==0 && Host && part.Is(HomePart.AutoClose);
+                bool automatic=d.Fitting==0 && Host && v.Site.Power.Closes(part);
                 float radius=d.Radius(open,automatic), before=d.Aperture;
-                bool close=d.Step(open,automatic,radius>0 && Standing(v,d,radius),dt);
+                bool close=d.Step(open,automatic,radius>0 && Standing(v,d,radius),v.Site.Power.Live,dt);
                 if(d.Aperture!=before)
                 {
                     if(d.Fitting==0) v.Hearing.Swing(d.Key,d.Aperture);

@@ -582,8 +582,10 @@ namespace Heliopause
                 Promise.Length>0?Promise:
                 Kind==HomeKind.Press && !Kit?$"Up to {HomePower.PressKW*HomePower.Pressing:0} kg of stock an hour from spare sun and wind":
                 Kind==HomeKind.Compost?"Mix equal weights of dung and dry cuttings on Vesper":
-                Kind==HomeKind.Printer?game.Creative?"Prints suits instantly":"Prints suits with bars from home furnaces. Up to 20 kW":
+                Kind==HomeKind.Printer?game.Creative?"Prints suits and equipment instantly":"Prints suits and equipment with power and local materials":
                 Kind==HomeKind.Furnace && !Kit?$"Melts ore. Needs power (up to {Furnace.KW:0} kW)"+(game.Creative?". Run a power post cable to your ship":""):
+                CarryingCase && Kind==HomeKind.PowerPost && Field.CableReach(site,game.FreightPeer,spot,out _)==HomeRefusal.ShortCable?
+                    $"Too far to plug in. Place within {HomeCable.Length:0} m of the ship socket":
                 Kind==HomeKind.PowerPost && !Kit?game.Creative?"Plug its cable into your ship to power your home":$"Links ship and home power. Cable reaches {HomeCable.Length:0} m":
                 site==draft && draft!=null?(Ledger.Sites.Count>0?"Starts a new home.  ":"")+(Kit?game.CableShort(draft):space):
                 joining?Joined:
@@ -676,7 +678,12 @@ namespace Heliopause
             if(past!=null) Add("Z take back");
             if(choices.Count>1 && !Drawing) Add("T next place");
             // Few enough to be read. What is looked at has keys of its own.
-            if(view!=null && (fixture!=0 || view.Site.Parts.ContainsKey(struck))) { Add("C copy"); if(!Pads(view,fixture)) Add("F move"); Add(Pads(view,fixture)?"Hold X take up":"Hold X take down"); }
+            if(view!=null && (fixture!=0 || view.Site.Parts.ContainsKey(struck)))
+            {
+                if(fixture==0 || view.Site.Fittings.TryGetValue(fixture,out var fitting) && HomeWheel.Find(fitting.Kind,out _,out _)) Add("C copy");
+                if(!Pads(view,fixture)) Add("F move");
+                Add(Pads(view,fixture)?"Hold X take up":"Hold X take down");
+            }
             else
             {
                 if(HomeShape.Upright(Kind) || HomeShape.Fitted(Kind) || site==draft && draft!=null) Add("Wheel turn");

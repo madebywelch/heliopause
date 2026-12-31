@@ -552,7 +552,7 @@
                 float4 region = 0;
                 float3 bands = 0;
                 float2 sorted = 0; // Pavement and fines of the sun flats
-                float shoulder = 0;
+                float shoulder = 0, bankEarth = 0;
                 if (ground>0 && island>.5)
                 {
                     float3 regionPoint = Domain(ArcPoint(seaUV),_WorldVariant);
@@ -578,10 +578,18 @@
                         float bottom = smoothstep(.25,2.5,rise)*(1-smoothstep(9,19,rise));
                         float cut = smoothstep(-.8,-.32,upland.cut)*(1-smoothstep(-.06,.28,upland.cut));
                         float patches = smoothstep(.38,.63,gritBand.r+.38*(block.r-.5)+.21*(split.g-.5));
-                        shoulder = mild*flank*bottom*cut*patches*smoothstep(1.8,3,local.y)
-                            *(1-saturate(beach+scar.a+cutShare+tread.packing+saturate(Raised(i.ground))));
-                        gravel = lerp(gravel,1,shoulder);
-                        turf *= 1-.94*shoulder;
+                        float intact = 1-saturate(beach+scar.a+cutShare+tread.packing+saturate(Raised(i.ground)));
+                        shoulder = mild*flank*bottom*cut*patches*smoothstep(1.8,3,local.y)*intact;
+
+                        // A bank loses turf on its face. Carry dark soil and loose
+                        // gravel onto the concave foot, leaving the crown green.
+                        float lip = clamp(2.4*upland.hollow,-.12,.12);
+                        float worn = smoothstep(.055,.23,grade+lip+.09*(patches-.5));
+                        bankEarth = intact*worn*(1-smoothstep(.32,.58,grade))
+                            *(.68+.32*patches)*(1-shoulder);
+                        float bareBank = shoulder+bankEarth;
+                        gravel = lerp(gravel,1,bareBank);
+                        turf *= 1-.94*bareBank;
                     }
                 }
                 turf *= 1-beach;
@@ -791,6 +799,8 @@
                         }
                     }
                 }
+                float3 bankLoam = float3(.081,.043,.022)*(.55+.9*strata)*(.55+.9*cavities);
+                albedo = lerp(albedo,bankLoam*shade*(1-.42*_RainAmount),bankEarth*(1-pool));
                 // The same shingle as Highland bars remains as individual chips recede.
                 float3 shingle = lerp(float3(.118,.112,.098),float3(.235,.212,.168),gritBand.r);
                 albedo = lerp(albedo,shingle*shade*(1-.33*_RainAmount),.7*shoulder*(1-pool));
@@ -917,6 +927,12 @@
                 // Bubbles ride on the water and not down in the print below it.
                 Lather foam = Foam(tide.foam,local.xz-tread.slide*tide.film,sunward,footprint);
                 float3 lamps = 0;
+                // Read the bank across two 4 m cells, underneath the grain.
+                // Keep water, disturbed ground and steep rock on their own normals.
+                float bankLight = 0;
+                [branch] if (_BiomeLand>.5 && Highland(_WorldVariant) && island>.5 && ground>0 && !lump)
+                    bankLight = ground*(1-saturate(dug+saturate(raised)+beach+pool+glaze+sunk+vein.marked))
+                        *(1-smoothstep(.12,.32,length(upland.slope)));
                 float snow = 0, lying = 0;
                 [branch] if (SnowAbout(seaUV))
                 {
@@ -951,6 +967,11 @@
                         float ribs;
                         WindCrust(seaUV,width,length(normalize(i.normal).xz),ribs);
                         float scour = WindScour(normalize(i.normal),seaUV,width)*ground*(1-cutShare);
+                        // Below the rock scour threshold a windward lip loses
+                        // some of its white cover. Leave the lee filled in.
+                        float windward = dot(upland.slope,_CloudTrade.xz);
+                        float swept = smoothstep(.018,.085,windward+.024*(ribs-.5));
+                        scour = max(scour,.46*bankLight*swept*(1-smoothstep(0,.025,upland.hollow)));
                         albedo = lerp(albedo,basalt*shade*(.70+.57*cavities)*lerp(1,litter.tone,shatter*litter.stone),scour*skin.cover);
                         skin.cover *= 1-scour;
                         crust = lerp(crust,ribs,smoothstep(2,30,dist));
@@ -973,6 +994,15 @@
                     litter.shade = lerp(litter.shade,1,snow);
                 }
 
+                // As on the distant hills, strengthen the tilt in sunlight and
+                // take skylight out of hollows. Cache both after snow settles.
+                [branch] if (bankLight>0)
+                {
+                    float gain = 3*rsqrt(1+225*dot(upland.slope,upland.slope));
+                    n.xz -= upland.slope*(gain*bankLight);
+                    n = normalize(n);
+                    tread.sky *= 1-.48*bankLight*smoothstep(.002,.035,upland.hollow);
+                }
                 [branch] if (_PaneBedCount>0 && _WorldVariant==1 && island>.5 && !lump)
                     albedo = PanewortPaint(albedo,seaUV,arcX,arcY,1);
                 #endif

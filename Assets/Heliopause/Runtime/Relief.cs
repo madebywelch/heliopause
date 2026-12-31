@@ -20,7 +20,7 @@ namespace Heliopause
         // Standing is the water of a river here, zero where only the sea can stand.
         // It counts like OceanWorld.Waterline, so the surface lies Draft below it.
         internal struct Terrain { public float height, floor, flow, cut, standing; }
-        struct River { public float level, keep, sum, edge, depth; }
+        struct River { public float level, keep, sum, edge, depth, floodplain; }
         struct Chart { public float height, local, moist; public float3 slope; }
 
         internal const int N = 512, G = 6, M = N + 2 * G;
@@ -527,7 +527,9 @@ namespace Heliopause
         {
             float t = saturate((W - 22) * .125f);
             float w = W * t, edge = d - w + 60 * (1 - saturate(4 * t));
-            if (t <= 0 || edge >= 240) return;
+            if (t <= 0 || edge >= 480) return;
+            r.floodplain = max(r.floodplain, t * Ease(480, 160, edge) * Ease(0, 10, z - Drowned));
+            if (edge >= 240) return;
             float k = exp(edge * (-1.0f / 16));
             r.level += k * z;
             r.keep += k * Keep(px, 4 * W);
@@ -615,6 +617,10 @@ namespace Heliopause
                 else { k = exp((low - top) / soft); sum += k; slope += g * k; bed += z * k; bottom += deep * k; flow += run * k; wetted += wet * k; }
             }
             low -= soft * log(sum);
+            // The soft minimum can sink below every bed where valleys overlap.
+            // Restore their weighted floor before adding hills and gullies.
+            if (revision == 4)
+                low += river.floodplain * max(0, bottom / sum - low);
             o.height = lerp(o.height, low, land);
             o.slope = lerp(o.slope, slope / sum, land);
             s.floor = lerp(s.floor, bed / sum, land);

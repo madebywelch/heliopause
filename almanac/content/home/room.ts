@@ -7,7 +7,7 @@ export default {
   name: "Room",
   keywords: ["walls", "floor", "ceiling", "construction", "room cooling", "heater warning"],
   since: "0067",
-  changed: "0463",
+  changed: "0476",
   hero: photos.room,
   summary: "A room starts as a grid of steel frames up to four cells on a side.",
   action: "Hold Q with the Builder and choose Room on the Shell page to draw another room.",

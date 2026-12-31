@@ -326,7 +326,7 @@ namespace Heliopause
             HomeFitting fitting=default;
             bool some=view!=null && (fixture!=0 ? view.Site.Fittings.TryGetValue(fixture,out fitting) : view.Site.Parts.TryGetValue(struck,out part));
             if(moveSite!=null && (Ledger.Find(moveSite.Id)!=moveSite || (moveFitting!=0?!moveSite.Fittings.ContainsKey(moveFitting):!moveSite.Parts.ContainsKey(moveKey)))) SetDown();
-            if(!Kit && some && k.Down(Act.Copy))
+            if(!Kit && some && k.Down(Act.Copy) && (fixture==0 || HomeWheel.Find(fitting.Kind,out _,out _)))
             {
                 var copied=fixture!=0?fitting.Kind:Hard(part.Kind);
                 Pick(copied);

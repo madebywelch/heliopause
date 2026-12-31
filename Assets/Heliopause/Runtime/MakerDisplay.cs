@@ -95,6 +95,9 @@ namespace Heliopause
             printTop=Mathf.Clamp(printTop,Mathf.Max(0,at-VisiblePrints+1),Mathf.Min(at,last));
             bool enabled=GUI.enabled;
             GUI.enabled=enabled && game.Pack.Dragging<0;
+            int target=packPlan.Machine==HomeKind.Printer && !home?
+                Print.Row(game.QuestPin==Quest.Lamp?Tool.Lamp:Tool.Canister)-1:-1;
+            int goal=prints.IndexOf(target);
             if(last>0 && busy<0)
             {
                 int move=0;
@@ -104,8 +107,12 @@ namespace Heliopause
                     move=e.delta.y>0?1:-1;
                     e.Use();
                 }
-                if(KitButton(new Rect(648,464,92,42),"Earlier")) move=-VisiblePrints;
-                if(KitButton(new Rect(748,464,94,42),"Later")) move=VisiblePrints;
+                var earlier=new Rect(648,464,92,42);
+                var later=new Rect(748,464,94,42);
+                if(KitButton(earlier,"Earlier")) move=-VisiblePrints;
+                if(KitButton(later,"Later")) move=VisiblePrints;
+                if(goal>=0 && goal<printTop) MarkQuestControl(earlier);
+                if(goal>=printTop+VisiblePrints) MarkQuestControl(later);
                 printTop=Mathf.Clamp(printTop+move,0,last);
                 if(move!=0) chosen=prints[Mathf.Clamp(at,printTop,printTop+VisiblePrints-1)];
             }
@@ -124,9 +131,12 @@ namespace Heliopause
                 KitImage(recipe.Thing,RowIcon(new Rect(r.x+5,r.y,50,48)));
                 string name=recipe.Name;
                 Text(r.x+56,r.y+9,name,Measured(name,15)>133?13:15,Ivory,134);
+                if(i==target && !on && busy<0) MarkQuestControl(r);
                 if(hands.Push(r) && busy<0) { chosen=i; game.SwitchSound(true); }
             }
             DrawPrint(goods,chosen,state);
+            if(chosen==target && (state.Finished || busy<0 && goods.Affords(Print.Table[chosen])))
+                MarkQuestControl(new Rect(856,666,284,44));
             GUI.enabled=enabled;
         }
 
@@ -182,10 +192,12 @@ namespace Heliopause
             }
             if(shortfall)
             {
-                if(row.Home)
+                if(goods.Yard!=null && row.Fitting==HomeKind.None)
                 {
                     if(KitButton(button,"Order from furnace",true)) goods.Begin(index);
                 }
+                else if(goods.Yard!=null)
+                    Text(648,671,goods.Blocks<row.Blocks?"Bring building blocks to this home.":"Bring the missing bars to this printer.",16,SteelText,492);
                 else Text(648,671,goods.Guest?"Only materials in your pack can pay for a print.":"Materials come from your pack, then ship stores.",16,SteelText,492);
                 return;
             }
@@ -196,10 +208,14 @@ namespace Heliopause
                 if(KitButton(button,"Cancel order")) goods.CancelOrder(state.Recipe);
                 return;
             }
-            string purpose=row.Fitting==HomeKind.Printer?"Place on a finished floor. Needs power to print suits.":row.Makes==Tool.Cartridge?about.Purpose+" Comes empty.":about.Purpose;
+            string purpose=row.Fitting==HomeKind.Press?"Place on dry ground within cable reach of the deck. Uses spare solar or wind power to make blocks.":
+                row.Fitting==HomeKind.Panel?"Mount on a finished wall to check air, power and the ship connection.":
+                row.Fitting==HomeKind.Thermometer?"Mount on a wall or window. On a window you can read either side.":
+                row.Fitting==HomeKind.Lamp?"Lights a room using home power. Select it on the belt to place it.":
+                row.Fitting==HomeKind.Printer?"Place on a finished floor. Needs power to print suits and equipment.":row.Makes==Tool.Cartridge?about.Purpose+" Comes empty.":about.Purpose;
 
-            bool matching=!row.Home && !state.Starved && (row.Makes is Tool.Canister or Tool.Lamp) &&
-                (row.Makes==Tool.Lamp?game.QuestPin==Quest.Lamp:game.QuestPin==Quest.Canister);
+            bool matching=goods.Yard==null && !state.Starved && (row.Makes is Tool.Canister or Tool.Lamp) &&
+                (row.Makes==Tool.Lamp?game.QuestPin==Quest.Lamp:game.QuestPin is Quest.Canister or Quest.Oil);
             if(!matching || !MachineQuest(HomeKind.Printer,null,new Rect(648,531,492,100)))
                 Paragraph(new Rect(648,531,492,100),purpose,17,SteelText);
             if(!busy)
@@ -218,7 +234,7 @@ namespace Heliopause
             Plate(fill,Burnished);
             Plate(button,Lip,5,1);
             int left=Mathf.CeilToInt(Crafting.Left(row,state));
-            Text(button.x,button.y+6,state.Starved?row.Home?"Waits for power":"Waits for ship power":$"Printing   {100*state.Done:0}%    {left/60}:{left%60:00}",17,state.Starved?Brass:Ivory,button.width,true);
+            Text(button.x,button.y+6,state.Starved?goods.Yard!=null?"Waits for power":"Waits for ship power":$"Printing   {100*state.Done:0}%    {left/60}:{left%60:00}",17,state.Starved?Brass:Ivory,button.width,true);
         }
     }
 }

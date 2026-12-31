@@ -2,6 +2,11 @@ import { builds } from "./builds";
 import { entries } from "./entries";
 
 const buildPictures: Record<string, [string, string]> = {
+  "0473": ["first-flight", "/drawing-0473-belt.webp"],
+  "0472": ["ores", "/0472-scope.webp"],
+  "0471": ["furnace", "/0471-wheel.webp"],
+  "0470": ["heron", "/0470-leak.webp"],
+  "0469": ["first-flight", "/0469-air.webp"],
   "0468": ["swift", "/drawing-0468-cruise.webp"],
   "0467": ["first-flight", "/start-suit.webp"],
   "0466": ["ores", "/drawing-0466-survey.webp"],
@@ -45,6 +50,18 @@ const buildPictures: Record<string, [string, string]> = {
 
 // Keep earlier screenshots in the archive when the live guides change.
 function illustration(id: string, src?: string) {
+  if (src === "/0451-iron.webp")
+    return { src, alt: "A gold diamond marks a rust-red rock beneath the label “Iron 8 m”." };
+  if (src === "/0452-ore.webp")
+    return {
+      src,
+      alt: "The red outline marks banded iron 537 m away. The white outline marks a quartz reef 798 m away.",
+    };
+  if (src === "/0455-quartz.webp")
+    return {
+      src,
+      alt: "A line joins “Quartz reef 245 m” to a white outline left of Swift’s window pillar.",
+    };
   if (src === "/0462-graphite.webp")
     return { src, alt: "In build 0462 the quest arrow points to Graphite, 2.7 km away." };
   if (src === "/0459-door.webp")
@@ -72,6 +89,13 @@ export function buildPicture(number: string) {
 
 // Pick the picture of the action when the entry cover shows something else.
 const illustrations: [string, string, string?][] = [
+  ["Quests and the visor", "first-flight", "/drawing-0473-belt.webp"],
+  ["The furnace and its prompt", "furnace", "/0417-furnace.webp"],
+  ["Swift's arrow and distance", "places", "/0394-ground.webp"],
+  ["The suit gauge", "first-flight", "/helm.webp"],
+  ["Each ore and liquid", "ores", "/0472-scope.webp"],
+  ["Short of blocks", "home", "/drawing-0471-blocks.webp"],
+  ["Hold Use at home machines", "furnace", "/0471-wheel.webp"],
   ["Cruise keeps your speed", "swift", "/drawing-0468-cruise.webp"],
   ["Soil settles as you pull", "first-flight", "/drawing-0468-recovery.webp"],
   ["Your visor groups", "first-flight", "/start-suit.webp"],

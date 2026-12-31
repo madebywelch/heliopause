@@ -188,8 +188,17 @@ namespace Heliopause
         internal static double Lighting(HomeSite site)
         {
             double lights=0;
-            foreach(var f in site.Fittings.Values) lights+=f.Kind==HomeKind.Lamp && (f.State&HomeFitting.On)!=0?LampKW:f.Kind is HomeKind.Panel or HomeKind.Printer or HomeKind.Furnace or HomeKind.Thermometer?PanelKW:0;
-            foreach(var p in site.Parts.Values) if(p.Kind==HomeKind.FieldDoor) lights+=LampKW;
+            foreach(var f in site.Fittings.Values)
+            {
+                if(f.Kind==HomeKind.Lamp && (f.State&HomeFitting.On)!=0) lights+=LampKW;
+                else if(f.Kind is HomeKind.Panel or HomeKind.Printer or HomeKind.Furnace or HomeKind.Thermometer
+                    or HomeKind.Heater or HomeKind.Cooler) lights+=PanelKW;
+            }
+            foreach(var p in site.Parts.Values)
+            {
+                if(p.Kind==HomeKind.FieldDoor) lights+=LampKW;
+                if(HomeShape.Doorway(p.Kind) && !p.Framed && p.Is(HomePart.AutoClose)) lights+=DoorKW;
+            }
             return lights;
         }
 

@@ -12,7 +12,9 @@ namespace Heliopause
             GroundLog.Reset();
             Strata.BaySchist=schist;
             OceanWorld.World=0;
-            var site=berths==null ? LandingSite.ForCrew(seed,dock,saved,beginning) : LandingSite.ForCrew(berths,dock);
+            var site=berths==null
+                ? LandingSite.ForCrew(seed,dock,saved,beginning,saved==null ? Journey.Homes : null)
+                : LandingSite.ForCrew(berths,dock);
             BinarySystem.Reset(epoch);
             Local.Park(site);
             StopTurn(site.Pose);

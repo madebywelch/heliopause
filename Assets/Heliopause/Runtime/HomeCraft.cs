@@ -8,11 +8,18 @@ namespace Heliopause
     {
         internal readonly HomeKind Kind;
         internal readonly HomeCost Cost;
-        internal readonly int Home, Ship, Carried, Slot;
+        internal readonly int Home, Ship, Carried, Steel, Slot;
         internal int Blocks => Home+Ship+Carried;
-        internal static bool Known(HomeKind kind) => kind is HomeKind.Furnace or HomeKind.PowerPost;
+        internal static readonly HomeKind[] Choices={
+            HomeKind.Furnace, HomeKind.PowerPost,
+            HomeKind.Locker, HomeKind.Bunk,
+            HomeKind.Shelf, HomeKind.Closet,
+            HomeKind.Table, HomeKind.Chair,
+            HomeKind.OilTank, HomeKind.Compost,
+        };
+        internal static bool Known(HomeKind kind) => System.Array.IndexOf(Choices,kind)>=0;
         internal HomeRefusal Why => !Known(Kind)?HomeRefusal.Changed:Slot<0?HomeRefusal.Pack:
-            Blocks<Cost.Blocks?HomeRefusal.Stock:HomeRefusal.None;
+            Blocks<Cost.Blocks?HomeRefusal.Stock:Steel<Cost.Steel?HomeRefusal.Steel:HomeRefusal.None;
 
         internal HomeRecipe(HomeKind kind,bool free,int home,int ship,ItemStore pack,int belt)
         {
@@ -21,6 +28,7 @@ namespace Heliopause
             Home=home;
             Ship=ship;
             Carried=HomeLedger.Carried(pack);
+            Steel=pack.Holds(Tool.Steel);
             Slot=Destination(pack,belt);
         }
 
@@ -82,6 +90,7 @@ namespace Heliopause
                 var no=Spend(home,edit.Peer,recipe.Cost.Blocks,recipe.Home,recipe.Ship,ref left);
                 if(no!=HomeRefusal.None) return no;
                 for(int kg=left;kg<recipe.Carried;kg+=Items.KitKg) pack.Take(Tool.Kit);
+                for(int i=0;i<recipe.Cost.Steel;i++) pack.Take(Tool.Steel);
             }
             pack.Slots[recipe.Slot]=ItemStack.Case(edit.Kind);
             pack.Revision++;

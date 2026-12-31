@@ -22,6 +22,7 @@ namespace Heliopause
         {
             if(item==Stuff.Item(Matter.Iron)) return 1<<(int)Quest.Iron;
             if(item==Stuff.Item(Matter.Graphite)) return 1<<(int)Quest.Graphite;
+            if(item==Tool.Canister) return Canister;
             if(item==Tool.Lamp) return 1<<(int)Quest.Lamp;
             return 0;
         }
@@ -48,7 +49,6 @@ namespace Heliopause
             {
                 if(slot.Empty) continue;
                 personalQuests|=QuestBits.Acquisition(slot.Item);
-                if(slot.Item==Tool.Canister && slot.Charge>0) personalQuests|=QuestBits.Canister;
             }
         }
 
@@ -127,6 +127,8 @@ namespace Heliopause
         // Deliver after the transaction, never from inside a store or ledger edit.
         void AnnounceQuests()
         {
+            if(Goods.Own.Finished && Goods.Own.Recipe==Print.Row(Tool.Canister))
+                personalQuests|=QuestBits.Canister;
             if(Crew is not { Active:true, IsHost:false } && progress.Earn(CompletedQuests))
                 AttributesChanged?.Invoke();
             int added=CompletedQuests & ~announcedQuests;
@@ -202,25 +204,14 @@ namespace Heliopause
                 if(fitting.Kind==HomeKind.Table) table=true;
                 if(fitting.Kind==HomeKind.Chair) chair=true;
                 if(fitting.Kind!=HomeKind.Furnace) continue;
-                if(!site.Lockers.TryGetValue(fitting.Id,out var tray)) continue;
-                // Observe the accepted store, including crew transfers, before
-                // a hot furnace has a chance to consume its first load.
-                if(tray.Changed==null)
-                {
-                    void CheckIron()
-                    {
-                        if(tray.Holds(Stuff.Item(Matter.Iron))>0) Workshop|=1<<(int)Quest.Furnace;
-                    }
-                    tray.Changed=CheckIron;
-                    CheckIron();
-                }
+                Workshop|=1<<(int)Quest.Furnace;
                 CheckPower(site);
-                if(!restoring || !site.Furnaces.TryGetValue(fitting.Id,out var fire)) continue;
+                if(!restoring || !site.Furnaces.TryGetValue(fitting.Id,out var fire) ||
+                    !site.Lockers.TryGetValue(fitting.Id,out var tray)) continue;
                 Workshop|=fire.PastMelts;
-                if(fire.State.Recipe==Smelt.Row(Matter.Iron)) Workshop|=1<<(int)Quest.Furnace;
                 for(int i=Furnace.Half;i<tray.Slots.Length;i++)
                     if(tray.Slots[i].Item==Tool.Steel && !tray.Slots[i].Empty)
-                        Workshop|=1<<(int)Quest.Furnace | 1<<(int)Quest.Power | 1<<(int)Quest.Steel;
+                        Workshop|=1<<(int)Quest.Power | 1<<(int)Quest.Steel;
             }
             if(table && chair) Workshop|=QuestBits.Seat;
         }

@@ -135,8 +135,9 @@ namespace Heliopause
         // 24: a multi-tool with its mode and Level setting.
         // 25: a greenhouse belongs to the lifting frame instead of its home.
         // 26: independently orbiting relays, including the time of loss.
+        // 32: additional furniture and printer cases, paid yard jobs and crew print receipts.
         internal const int Schema=14, CrewShares=18, LargeHomes=19, FirstParked=20, CrewCharge=21,
-            ParkedShips=22, GuestCharge=23, Grips=24, RoofFreight=25, Relays=26, StoredDrills=27, Cases=28, PostCases=29, PrintedCases=30, LatestSchema=PrintedCases, Sized=5;
+            ParkedShips=22, GuestCharge=23, Grips=24, RoofFreight=25, Relays=26, StoredDrills=27, Cases=28, PostCases=29, PrintedCases=30, PackCases=31, YardCases=32, LatestSchema=YardCases, Sized=5;
         internal const int ParkedLimit=8;
         public string LastDelivery;
         public ShipRecord[] Parked=Array.Empty<ShipRecord>();
@@ -532,9 +533,11 @@ namespace Heliopause
 
         internal static int FittingSchema(HomeKind kind) => kind switch
         {
-            HomeKind.Printer=>PrintedCases,
+            HomeKind.Furnace or HomeKind.Locker=>Cases,
             HomeKind.PowerPost=>PostCases,
-            _=>Cases
+            HomeKind.Printer=>PrintedCases,
+            HomeKind.Table or HomeKind.Chair or HomeKind.OilTank or HomeKind.Compost=>PackCases,
+            _=>YardCases
         };
 
         internal int SchemaForOrders()
@@ -569,8 +572,16 @@ namespace Heliopause
                     if(slot.Item==Inventory.Tool.Fitting) version=Math.Max(version,FittingSchema(slot.Fitting));
                 return version;
             }
-            static int ShipCases(ShipRecord ship) => ship?.Printing>=256?PrintedCases:
-                Math.Max(CaseSchema(ship?.Stores),CaseSchema(ship?.Closet));
+            static int ShipCases(ShipRecord ship)
+            {
+                if(ship==null) return 0;
+                int stored=Math.Max(CaseSchema(ship.Stores),CaseSchema(ship.Closet));
+                if(ship.Printing<256) return stored;
+                int row=Print.SavedRow(ship.Printing);
+                return Math.Max(stored,row>0?FittingSchema(Print.Table[row-1].Fitting):PrintedCases);
+            }
+            if(Stay.PaidPrint!=0 || Homes?.Visitors!=null && Array.Exists(Homes.Visitors,v=>v.PrintNumber!=0))
+                schema=Math.Max(schema,YardCases);
             schema=Math.Max(schema,CaseSchema(Pack));
             schema=Math.Max(schema,ShipCases(this));
             if(Parked!=null) foreach(var ship in Parked) schema=Math.Max(schema,ShipCases(ship));
@@ -579,6 +590,8 @@ namespace Heliopause
             foreach(var s in Homes.Sites)
             {
                 if(!ids.Add(s.Id)) return -1;
+                // Older home printers would silently discard a paid fitting job.
+                if(s.Prints!=null && Array.Exists(s.Prints,p=>p.Makes>=256)) schema=Math.Max(schema,YardCases);
                 // Ordinary home recovery skips unreadable lockers. Grips and packed fittings must survive intact.
                 if(s.Lockers!=null && Array.Exists(s.Lockers,l=>Grip(l.Slots) || CaseSchema(l.Slots)>0))
                 {
@@ -1111,7 +1124,7 @@ namespace Heliopause
             public int Id, Grams;
         }
 
-        // What a large printer is at, as a number of Tool, and how far.
+        // The same product ID as the ship printer, and how far the job has progressed.
         // On its own, so that a locker in a save stays what it was.
         [Serializable]
         internal struct PrintRecord
@@ -1124,7 +1137,7 @@ namespace Heliopause
                 var prints=new List<PrintRecord>();
                 foreach(var id in site.Printers.Keys)
                     if(Benches.State(site,id) is { Recipe:>0 } state)
-                        prints.Add(new PrintRecord { Id=id, Makes=(int)Print.Table[state.Recipe-1].Makes, Done=state.Done, Waiting=state.Waiting });
+                        prints.Add(new PrintRecord { Id=id, Makes=Print.Table[state.Recipe-1].ProductId, Done=state.Done, Waiting=state.Waiting });
                 return prints.Count==0?null:prints.ToArray();
             }
 
@@ -1379,6 +1392,9 @@ namespace Heliopause
             return bytes;
         }
 
+        // A compost batch needs the whole state byte. Use a spare mount bit
+        // for the bin's origin in both saved homes and crew snapshots.
+        const byte BinCase=128;
         internal static void Write(Span<byte> to,in HomeFitting f)
         {
             BinaryPrimitives.WriteUInt16LittleEndian(to,f.Id);
@@ -1389,6 +1405,7 @@ namespace Heliopause
             BinaryPrimitives.WriteInt16LittleEndian(to[8..],f.Z);
             to[10]=f.Yaw;
             to[11]=(byte)f.Mount;
+            if(f.Kind==HomeKind.Compost && f.PackedBin) to[11]|=BinCase;
         }
 
         internal static bool Read(ReadOnlySpan<byte> from,out HomeFitting f,bool legacy=false)
@@ -1398,6 +1415,11 @@ namespace Heliopause
             f=new HomeFitting { Id=BinaryPrimitives.ReadUInt16LittleEndian(from), Kind=(HomeKind)from[2], State=from[3],
                 X=BinaryPrimitives.ReadInt16LittleEndian(from[4..]), Y=BinaryPrimitives.ReadInt16LittleEndian(from[6..]),
                 Z=BinaryPrimitives.ReadInt16LittleEndian(from[8..]), Yaw=from[10], Mount=(HomeMount)from[11] };
+            if(f.Kind==HomeKind.Compost && (from[11]&BinCase)!=0)
+            {
+                f.PackedBin=true;
+                f.Mount=(HomeMount)(from[11]&~BinCase);
+            }
             return (HomeShape.Fitted(f.Kind) || legacy && (byte)f.Kind is 63 or 64) && f.Yaw<24 && f.Mount<=HomeMount.Ground && (f.Kind!=HomeKind.Pad || f.State<=PadWork.Corner);
         }
 

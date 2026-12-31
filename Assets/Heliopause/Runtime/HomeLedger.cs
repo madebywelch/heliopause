@@ -350,7 +350,7 @@ namespace Heliopause
         // State zero keeps the original reading on the side facing the display.
         internal HomeAir.Gas Facing(in HomeFitting f)
         {
-            bool through=f.Kind==HomeKind.Thermometer && f.State==HomeFitting.On;
+            bool through=f.Kind==HomeKind.Thermometer && (f.State&HomeFitting.On)!=0;
             return Air.At(RoomAt(f.Position+f.Rotation*Vector3.forward*(through?-.3f:.3f)));
         }
 
@@ -376,7 +376,7 @@ namespace Heliopause
                 g.Heater=f.Id;
                 g.Cooling=f.Kind==HomeKind.Cooler;
                 g.Blocked=g.Cooling && OutletBlocked(f);
-                g.Target=Math.Min((int)f.State,HomeAir.MaxTarget);
+                g.Target=Math.Min((int)f.Target,HomeAir.MaxTarget);
             }
             foreach(var g in Air.Rooms)
                 if(g.Cooling) g.Loss=.01*g.Cells;
@@ -699,7 +699,7 @@ namespace Heliopause
                 State=edit.Action==HomeAction.Bundle?(byte)(edit.Amount&15):edit.State };
             // A run can roll back if the last affordable face leaves a roof unsupported.
             // Reserve whole crates here and open them only once the work stands.
-            int carried=carry && edit.Action is HomeAction.Place or HomeAction.Set or HomeAction.Frame or HomeAction.Expand?Carried(pack):0, left=carried;
+            int carried=carry && edit.Action is HomeAction.Place or HomeAction.Set or HomeAction.Frame or HomeAction.Expand or HomeAction.Print?Carried(pack):0, left=carried;
             // Bars are only counted until then as well, so a run that rolls back has moved none.
             if(ship!=null)
             {
@@ -736,7 +736,7 @@ namespace Heliopause
                 HomeAction.Expand=>Expand(site,edit,world,ref left,ref bars),
                 HomeAction.Oil=>Oil(site,edit,world,pack),
                 HomeAction.ShipOrder=>ShipOrder(site,edit,world,ref bars),
-                HomeAction.Print=>Print(site,edit,world,ref bars),
+                HomeAction.Print=>Print(site,edit,world,ref left,ref bars),
                 HomeAction.Frame=>Order(site,edit,world,ref left,ref bars),
                 HomeAction.Strip or HomeAction.Section=>Strip(site,edit,world,ref change),
                 _=>HomeRefusal.Changed
@@ -1191,8 +1191,9 @@ namespace Heliopause
                 if(fitting.Kind==HomeKind.Pad || site.Crews.TryGetValue(edit.Fitting,out var crew) && !crew.Idle) return HomeRefusal.Busy;
                 var spot=edit.Spot;
                 (spot.Id,spot.Kind,spot.State)=(fitting.Id,fitting.Kind,fitting.State);
-                if(spot.Kind==HomeKind.Thermometer && !site.OnWindow(spot)) spot.State=0;
+                if(spot.Kind==HomeKind.Thermometer && !site.OnWindow(spot)) spot.State&=HomeFitting.FromCase;
                 spot.OilGrams=fitting.OilGrams;
+                spot.PackedBin=fitting.PackedBin;
                 var bad=TestFit(site,spot,edit.Peer,world);
                 if(bad!=HomeRefusal.None) return bad;
                 site.Fittings[edit.Fitting]=spot;
@@ -1315,6 +1316,7 @@ namespace Heliopause
         internal HomeRefusal TestFit(HomeSite site,in HomeFitting spot,int peer,IHomeWorld world,ushort edge=0,bool guidance=false)
         {
             if(!HomeShape.Fitted(spot.Kind) || spot.Yaw>23 || spot.Mount>HomeMount.Ground) return HomeRefusal.Changed;
+            if(spot.Kind is HomeKind.Compost or HomeKind.OilTank && spot.Mount!=HomeMount.Floor) return HomeRefusal.Loose;
             if(HomeShape.Bed(spot.Kind))
             {
                 // The floor address survives a split or merge. Only placement needs a closed room.
@@ -1325,7 +1327,8 @@ namespace Heliopause
                     site.Anchor.Level+HomeShape.Low(spot)<high)) return HomeRefusal.BedPit;
             }
             if(spot.Kind is HomeKind.DrayOutline or HomeKind.Greenhouse && spot.Mount!=HomeMount.Ground) return HomeRefusal.Loose;
-            if(spot.Kind is HomeKind.Heater or HomeKind.Cooler or HomeKind.Thermometer && spot.Mount!=HomeMount.Wall) return HomeRefusal.Loose;
+            if(spot.Kind is HomeKind.Locker or HomeKind.Bunk or HomeKind.Closet && spot.Mount!=HomeMount.Floor) return HomeRefusal.Loose;
+            if(spot.Kind is HomeKind.Panel or HomeKind.Heater or HomeKind.Cooler or HomeKind.Thermometer or HomeKind.Shelf && spot.Mount!=HomeMount.Wall) return HomeRefusal.Loose;
             if(spot.Kind is HomeKind.Charger or HomeKind.Pad) return TestWork(site,spot,peer,world,null,edge);
             if(!guidance && !world.Reaches(peer,site,spot.Position)) return HomeRefusal.Reach;
             if(spot.Mount==HomeMount.Ground)
@@ -1398,6 +1401,7 @@ namespace Heliopause
             var spot=edit.Spot;
             spot.Kind=edit.Kind;
             spot.OilGrams=0;
+            spot.PackedBin=false;
             spot.State=edit.Kind switch { HomeKind.Lamp or HomeKind.SolarArray=>HomeFitting.On, HomeKind.Heater=>26, HomeKind.Cooler=>8, HomeKind.Charger=>HomeFitting.OneBay, _=>(byte)0 };
             ushort id=1;
             while(site.Fittings.ContainsKey(id)) id++;
@@ -1414,7 +1418,8 @@ namespace Heliopause
             if(no!=HomeRefusal.None) return no;
             if(edit.Action==HomeAction.Unpack)
             {
-                spot.State=HomeFitting.FromCase;
+                if(edit.Kind==HomeKind.Compost) spot.PackedBin=true;
+                else spot.State|=spot.CaseFlag;
                 change.Action=HomeAction.Place;
                 change.State=spot.State;
             }
@@ -1443,7 +1448,7 @@ namespace Heliopause
         }
 
         // Anyone may print, as with every other machine. An incomplete order takes nothing.
-        HomeRefusal Print(HomeSite site,in HomeEdit edit,IHomeWorld world,ref HomeCost? bars)
+        HomeRefusal Print(HomeSite site,in HomeEdit edit,IHomeWorld world,ref int carried,ref HomeCost? bars)
         {
             if(!site.Fittings.TryGetValue(edit.Fitting,out var fitting) || fitting.Kind!=HomeKind.Printer ||
                 !site.Lockers.TryGetValue(fitting.Id,out var tray) || !Creative && !bars.HasValue) return HomeRefusal.Changed;
@@ -1467,9 +1472,18 @@ namespace Heliopause
             var have=bars.Value;
             var cost=row.Price;
             var rest=cost.Beyond(Bars(tray,null));
-            bool paid=rest.Short(have)==HomeRefusal.None;
+            var missing=rest.Short(have);
+            // Furnace orders can wait for bars. A fitting needs its whole price now,
+            // while the pilot and any ship supplying stock are still in reach.
+            if(row.Fitting!=HomeKind.None && missing!=HomeRefusal.None) return missing;
+            bool paid=missing==HomeRefusal.None;
             if(paid)
             {
+                if(cost.Blocks>0)
+                {
+                    var no=Pay(site,edit.Peer,cost.Blocks,world,ref carried);
+                    if(no!=HomeRefusal.None) return no;
+                }
                 Shift(tray,null,rest-cost);
                 bars=have-rest;
             }
@@ -1697,7 +1711,12 @@ namespace Heliopause
                     _=>false
                 })) return HomeRefusal.Changed;
                 if(!world.Reaches(edit.Peer,site,fitting.Position)) return HomeRefusal.Reach;
-                fitting.State=change.State=fitting.Kind is HomeKind.SolarArray or HomeKind.SandBed?(byte)(fitting.State&~HomeFitting.On|edit.State):edit.State;
+                fitting.State=change.State=fitting.Kind switch
+                {
+                    HomeKind.SolarArray or HomeKind.SandBed or HomeKind.Lamp or HomeKind.Thermometer=>(byte)(fitting.State&~HomeFitting.On|edit.State),
+                    HomeKind.Heater or HomeKind.Cooler when fitting.Packed=>(byte)(fitting.CaseFlag|edit.State),
+                    _=>edit.State
+                };
                 site.Fittings[edit.Fitting]=fitting;
                 return HomeRefusal.None;
             }

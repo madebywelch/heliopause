@@ -261,11 +261,10 @@ almanac/oil-pump.svg	d48ac89c2305	~9d499e50a82c	Diagram
 almanac/oil-pump.webp	7cdc39b1ed50	~9d499e50a82c	Pump
 almanac/oil-seep.webp	3064a33eb21f	~26d0125087cd	Swift	19fc26fbb84c
 almanac/oil-tank.webp	fd310f6e5be1	~f84e4e2c4dc2	Home
-almanac/oil-transfer.svg	65f908aa53ad	~f84e4e2c4dc2	Diagram
+almanac/oil-transfer.svg	5eaef23ae5f5	af269ee3613b	Diagram
 almanac/orbit.webp	6fdd71352c18	78aab29374b3	Kestrel
 almanac/ores-field.webp	c85d40738159	19fc26fbb84c	Ore
 almanac/ores-line.webp	d958b0f1fe0d	~67a109ba1f3d	Ore
-almanac/ores-pulse.webp	c850d06d4378	~67a109ba1f3d	Swift Helm Window	8641c2aae177
 almanac/panewort-flower.webp	c1d23c60746f	~77cc5b449130	Panewort
 almanac/panewort-frost-low.webp	40075b63507b	~26d0125087cd	Panewort
 almanac/panewort-lamp.webp	5ae6beb463b9	~b759efcfd2fa	Panewort
@@ -391,7 +390,6 @@ almanac/vesper-ridges.webp	c5fd4aef9c5c	~9583a3d7a3c6	Landscape
 almanac/vesper-sea.svg	0f6146b4a5ed	~c0e46011c606	Diagram
 almanac/vesper-size.svg	489b19f8e7c6	~c0e46011c606	Diagram
 almanac/vesper-storm.webp	ee972a2c23ba	~26d0125087cd	Kestrel Helm Window	4afabe8aeaaa
-almanac/well-reservoir.webp	9b557e73b67c	19fc26fbb84c	Swift Helm Window
 almanac/well-room.webp	d80387926c31	19fc26fbb84c	Turnstone
 almanac/well-screen.webp	b0a7206db1e1	~67a109ba1f3d	Turnstone Panel	19fc26fbb84c
 almanac/wick-feeding.webp	b30f0a3929e7	~4466d648af5a	Wickwing
@@ -452,3 +450,13 @@ almanac/0468-cruise.svg	bf110325447d	7681911676b1	Diagram
 almanac/0468-recovery.svg	ce3511c44f90	7681911676b1	Diagram
 almanac/0469-air.webp	f9a88cfbe306	7681911676b1	Swift Panel
 almanac/0469-leak.webp	6815767a1c2f	7681911676b1	Swift Panel
+almanac/0470-door.webp	8c1635607471	73562eb22731	Swift Panel
+almanac/0470-leak.webp	90cc9e90765d	73562eb22731	Heron Panel
+almanac/0470-lift.webp	717d7ee2dcd0	73562eb22731	Swift Vesper
+almanac/0471-blocks.svg	8c36b7e7064d	af269ee3613b	Diagram
+almanac/0471-wheel.webp	218d86f5e0b7	af269ee3613b	Home Panel
+almanac/0472-iron.webp	d34830130153	e9f0b5d4eb02	Ore Landscape
+almanac/0472-scope.webp	71d70481e3e9	e9f0b5d4eb02	Swift Helm Window
+almanac/ores-pulse.webp	0859b0dda75c	3b570e90f33f	Ore Landscape
+almanac/well-reservoir.webp	8b5ae0d0fa26	e9f0b5d4eb02	Swift Helm Window
+almanac/0473-belt.svg	6840230303b1	f8e74d6f338b	Diagram

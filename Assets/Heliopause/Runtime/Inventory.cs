@@ -1062,7 +1062,7 @@ namespace Heliopause
                 Text(r.x+66,r.y+(mode.Length>0?4:17),name,16,Ivory,192);
                 if(mode.Length>0) Text(r.x+66,r.y+31,mode,15,Brass,150);
             }
-            if(Time.unscaledTime>=beltUntil) return;
+            if(Time.unscaledTime>=beltUntil && !(questCard.width>0 && visorPlan.Stage==QuestStage.Select)) return;
             const float span=91*(Inventory.BeltSize-1)+84;
             float scale=Mathf.Min(65f/84,(w-2*(inset+273))/span);
             if(scale<=0) return;
@@ -1109,6 +1109,11 @@ namespace Heliopause
             float top=belt?10:4;
             KitImage(stack,kit.Oven!=null && i>=Inventory.SlotCount && i<Inventory.StripStart?RowIcon(r):
                 new Rect(x+4,y+top,r.width-8,r.height-top-(count>1?16:6)));
+            var plan=visor?visorPlan:packPlan;
+            if((!visor || questCard.width>0) && plan.Stage is QuestStage.Belt or QuestStage.Select &&
+                plan.Slot==i && stack.Fitting==plan.Machine && !kit.Moving &&
+                (visor || kit.Selected!=i || kit.Beside!=null))
+                MarkQuestControl(r);
             // No pocket any more. It can only be taken out.
             if(shut) Plate(r,CabinLight.Alpha(Inset,.55f));
             if(held) Fill(r.center.x-11,y+2,22,3,Brass);
@@ -1297,6 +1302,7 @@ namespace Heliopause
             h=WindowHeight/kit.PageScale;
             GUI.BeginGroup(new Rect((w-kit.PageWidth)*.5f,(h-Inventory.Height)*.5f,kit.PageWidth,Inventory.Height));
             bool two=kit.Beside!=null;
+            UpdatePackQuest(kit);
             DrawPackPanel(kit);
             if(kit.Printer!=null) DrawPrinter(kit.Printer);
             if(two)
@@ -1335,8 +1341,12 @@ namespace Heliopause
                     kit.MakeGrip(shown);
             }
             DrawPackFooter(kit,two);
-            if(kit.Racks!=null && kit.Dragging<0 && KitButton(new Rect(648,14,156,44),"Craft"))
-                kit.SwitchStock(game);
+            if(kit.Racks!=null && kit.Dragging<0)
+            {
+                var craft=new Rect(648,14,156,44);
+                if(KitButton(craft,"Craft")) kit.SwitchStock(game);
+                if(packPlan.Stage==QuestStage.Craft) MarkQuestControl(craft);
+            }
             else if(!two && !kit.ChoosingItems && kit.Printer==null && game.Build!=null)
                 DrawPackCraft(kit);
             GUI.EndGroup();
@@ -1367,16 +1377,23 @@ namespace Heliopause
             else Text(958,19,"The world goes on",15,SteelText,182,true);
             Fill(648,68,492,1,Lip);
 
-            void Choice(HomeKind kind,float x)
+            var choices=HomeRecipe.Choices;
+            int columns=choices.Length<=5?choices.Length:(choices.Length+1)/2;
+            float pitch=500f/columns;
+            float height=choices.Length<=5?238:115;
+            void Choice(HomeKind kind,int index)
             {
-                var tile=new Rect(x,86,240,238);
+                float x=648+index%columns*pitch, y=86+index/columns*(height+8);
+                var tile=new Rect(x,y,pitch-8,height);
                 bool selected=kit.RecipeKind==kind;
                 bool over=kit.Dragging<0 && game.Hands.On(tile);
                 game.Hands.Offer(tile,false);
                 KitRow(tile,selected,over);
                 if(over && game.Hands.OnPad) KitFocus(tile);
-                KitImage(ItemStack.Case(kind),new Rect(x+18,94,204,180));
-                Text(x,277,HomeShape.Name(kind),19,selected?Brass:Ivory,240,true);
+                KitImage(ItemStack.Case(kind),new Rect(x+5,y+5,tile.width-10,height-36));
+                Text(x,tile.yMax-28,HomeShape.Name(kind),columns==5?14:16,selected?Brass:Ivory,tile.width,true);
+                if(packPlan.Stage==QuestStage.Craft && packPlan.Machine==kind && (!selected || game.Build.Recipe(kind).Why!=HomeRefusal.None))
+                    MarkQuestControl(tile);
                 if(kit.Dragging<0 && game.Hands.Push(tile) && !selected)
                 {
                     kit.RecipeKind=kind;
@@ -1384,8 +1401,7 @@ namespace Heliopause
                     kit.CraftSlot=-1;
                 }
             }
-            Choice(HomeKind.Furnace,648);
-            Choice(HomeKind.PowerPost,900);
+            for(int i=0;i<choices.Length;i++) Choice(choices[i],i);
             var kind=kit.RecipeKind;
             var quote=game.Build.Recipe(kind);
             bool furnace=kind==HomeKind.Furnace;
@@ -1393,7 +1409,14 @@ namespace Heliopause
             Fill(648,350,492,1,Lip);
             Text(648,370,name,22,Brass,320);
             Text(1020,373,StackWeight(HomeShape.Kg(kind)),17,Ivory,120,true);
-            Text(648,408,furnace?"Melts ore into bars.":"Connects a parked ship to home power.",16,SteelText,492);
+            string detail=kind switch
+            {
+                HomeKind.Furnace=>"Melts ore into bars.",
+                HomeKind.PowerPost=>"Connects a parked ship to home power.",
+                HomeKind.Shelf=>"Fits on a wall.",
+                _=>"Fits on a floor."
+            };
+            Text(648,408,detail,16,SteelText,492);
 
             bool pending=kit.Store.Reserved>=0;
             bool made=kit.CraftSlot>=0 && kit.At(kit.CraftSlot).Fitting==kind;
@@ -1414,6 +1437,12 @@ namespace Heliopause
                 string balance=remaining<0?$"Need {-remaining} more blocks":$"{remaining} blocks left";
                 if(furnace) balance+=$". A power post costs {post}.";
                 Text(648,554,balance,16,remaining<(furnace?post:0)?Brass:SteelText,492);
+                if(quote.Cost.Steel>0)
+                {
+                    int bars=quote.Cost.Steel;
+                    string steel=made?$"{bars} steel spent":$"Steel in pack   {quote.Steel} / {bars}";
+                    Text(896,554,steel,16,!made && quote.Steel<bars?CabinLight.Flare:SteelText,244,true);
+                }
             }
 
             int slot=made?kit.CraftSlot:quote.Slot;
@@ -1422,7 +1451,8 @@ namespace Heliopause
             else if(pending) destination="Waiting for crew";
             else if(quote.Why==HomeRefusal.Stock)
                 destination=quote.Ship==0?$"Ship stock needs a parked ship within {HomeLedger.Hose} m.":"";
-            if(kit.Dragging<0 && slot>=0 && (made || quote.Why==HomeRefusal.None && !pending))
+            if(kit.Dragging<0 && slot>=0 && packPlan.Stage is not (QuestStage.Select or QuestStage.Belt) &&
+                (made || quote.Why==HomeRefusal.None && !pending))
             {
                 var r=Inventory.SlotRect(slot,kit.PageWidth,Inventory.Height);
                 if(!made && slot<Inventory.BeltSize)
@@ -1446,6 +1476,7 @@ namespace Heliopause
                 kit.CraftSlot=no==HomeRefusal.None?quote.Slot:-1;
                 kit.CraftError=no==HomeRefusal.None?null:HomeLedger.Explain(no);
             }
+            if(enabled && packPlan.Stage==QuestStage.Craft && packPlan.Machine==kind) MarkQuestControl(button);
         }
 
         static string StackWeight(float kg) => kg>0 && kg<.001f?$"{kg*1000000:0} mg":
@@ -1554,7 +1585,13 @@ namespace Heliopause
             if(Stuff.Loose(item)) return;
             if(kit.Dragging>=0 || !stored && oxygen && !kit.Ready)
                 Text(314,589,action,17,SteelText,300,true);
-            else if(KitButton(new Rect(314,582,273,42),action,kit.Printer==null)) kit.Use(game,kit.Selected);
+            else
+            {
+                var button=new Rect(314,582,273,42);
+                if(KitButton(button,action,kit.Printer==null)) kit.Use(game,kit.Selected);
+                if(packPlan.Stage is QuestStage.Belt or QuestStage.Select && packPlan.Slot==kit.Selected &&
+                    stack.Fitting==packPlan.Machine) MarkQuestControl(button);
+            }
         }
 
         void DrawBeside(Inventory kit)

@@ -11,7 +11,7 @@ export default {
   keywords: ["worlds", "planets", "starting planet", "first planet", "cave"],
   order: 2,
   since: "0008",
-  changed: "0468",
+  changed: "0470",
   related: ["liquids", "system", "ochre", "lumen", "rime"],
   summary: "Vesper is the green planet where a new journey begins.",
   action: "Follow the red stones across the valley to find iron for your first steel.",
@@ -114,7 +114,7 @@ export default {
     {
       // Shaders/FarLand.hlsl (FarGround), Shore/Highland.hlsl (HighlandGround).
       heading: "Snow from orbit",
-      body: "Look through a gap in the clouds over Vesper’s ridges. Snow fills the gullies, forking around steep faces of bare rock. Look straight down to pick out smaller mountain spurs. Trace each sunlit face along the dark hollow beside it. Near the horizon the edges soften.",
+      body: "Look through a gap in the clouds over Vesper’s ridges. Snow fills the gullies, forking around steep faces of bare rock. Look straight down to pick out smaller mountain spurs. Trace each sunlit face along the dark hollow beside it. Near the horizon the smaller spurs blend into a continuous ridge.",
       picture: {
         src: "/0331-ridges.webp",
         alt: "Dark fingers of rock divide the white slopes below Vesper’s curved blue horizon.",

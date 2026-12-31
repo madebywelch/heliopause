@@ -493,8 +493,7 @@ namespace Heliopause
             hud.enabled=true;
             place(World(home,new Vector3(-7,0,-3)),0);
             yield return Settle(60);
-            yield return Tap(Key.Digit8);
-            yield return Take(HomeKind.Solar);
+            yield return HoldCase(HomeKind.Solar);
             for(int i=0;i<40 && !game.Build.Ready;i++)
             {
                 float a=i*2.4f, r=1+i*.09f;

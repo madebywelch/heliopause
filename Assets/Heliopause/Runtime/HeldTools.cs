@@ -540,6 +540,7 @@ namespace Heliopause
                 relay.SetLeaves(0,0,0);
                 FreightCase.Grip(cargo,0);
             }
+            if(job?.Kind==FreightKind.Ore) game.Goods.Flight.Tip(job,cargo,ref grip,ref attitude);
             Retract(eye,grip,attitude,(job?.CaseSize??FreightCase.Size)*.5f,FreightCase.Handle,scale,dt);
             grip*=clearance;
             MeetHandle(ref grip,ref attitude);

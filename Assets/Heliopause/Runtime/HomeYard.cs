@@ -403,10 +403,29 @@ namespace Heliopause
 
         internal bool Port(HomeSite site,int ship,out Vector3 local) => CableReach(site,ship,out local)==HomeRefusal.None;
 
+        // Choose a socket before the carrier walks up to it. AtPort also checks hand reach.
+        internal bool CableTarget(HomeSite site,out Vector3 local)
+        {
+            bool Available(int ship) => Settled(ship) && Fed(ship)==null;
+            int own=game.FreightPeer;
+            if(Available(own) && Port(site,own,out local)) return true;
+            if(game.Crew?.Active==true)
+                foreach(var pilot in game.Crew.Pilots)
+                    if(pilot.Peer!=own && Available(pilot.Peer) && Port(site,pilot.Peer,out local)) return true;
+            local=default;
+            return false;
+        }
+
         HomeRefusal CableReach(HomeSite site,int ship,out Vector3 local)
         {
             local=default;
-            if(!Ported(ship) || !site.Find(HomeKind.PowerPost,out var post) || !Aboard(ship,site,Socket(ship).Contact,out local)) return HomeRefusal.Reach;
+            return site.Find(HomeKind.PowerPost,out var post)?CableReach(site,ship,post,out local):HomeRefusal.Reach;
+        }
+
+        internal HomeRefusal CableReach(HomeSite site,int ship,in HomeFitting post,out Vector3 local)
+        {
+            local=default;
+            if(!Ported(ship) || !Aboard(ship,site,Socket(ship).Contact,out local)) return HomeRefusal.Reach;
             return (local-Outlet(post)).magnitude<=HomeCable.Length?HomeRefusal.None:HomeRefusal.ShortCable;
         }
         internal static Vector3 Outlet(in HomeFitting post) => post.Position+post.Rotation*new Vector3(0,.505f,.09f);
@@ -1238,7 +1257,9 @@ namespace Heliopause
             Drawn(site,Into(site,game.transform.position),out float length,out _);
             float left=HomeCable.Length-length;
             string text=left<.35f?"Cable is at its end     E at the post winds it in":$"Ship cable    {Max(1,left):0} m left";
-            return game.Model && Lying(game) && game.Crew?.Visiting!=true?text+"    "+game.Bearing("Ground port",game.Hull.Port.Seat):text;
+            if(!CableTarget(site,out var port)) return text;
+            Locate(site,out var at,out var facing);
+            return text+"    "+game.Bearing("Ground port",at+facing*port);
         }
 
         // The turbine

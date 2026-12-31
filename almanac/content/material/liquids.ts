@@ -9,7 +9,7 @@ export default {
   name: "Oil and brine",
   keywords: ["fluids", "petroleum", "oil canister", "salt water", "pillow tank", "suction limit"],
   since: "0119",
-  changed: "0454",
+  changed: "0472",
   related: [
     "turnstone",
     "wells",
@@ -109,11 +109,12 @@ export default {
     },
     {
       // Runtime/OreSweep.cs (Echo.Warning) and OreDisplay.cs.
+      // Runtime/Landmark.cs (DepositSigns), OreDisplay.cs (OnScope).
       heading: "Find a bed",
-      body: "At the helm, press Tab to send a pulse. Use Ore mode, the starting setting for a new journey. Rings on the left screen mark liquids. NEEDS TURNSTONE means your ship can spot the bed but cannot drill it. TOO DEEP means even Turnstone’s pipe falls short. In the Turnstone, the WELL screen also names the nearest bed within 3 km while you fly below 3,000 m.",
+      body: "At the helm, press Tab to send a pulse. Use Ore mode, the starting setting for a new journey. Select a ring on the left screen. Beside the name, a drop means oil. A drop above a wavy line means brine. NEEDS TURNSTONE means your ship can spot the bed but cannot drill it. TOO DEEP means even Turnstone’s pipe falls short. In the Turnstone, the WELL screen also names the nearest bed within 3 km while you fly below 3,000 m.",
       picture: {
         src: "/well-reservoir.webp",
-        alt: "A blue ring marks the oil bed below Swift. The left screen shows light oil 18 m deep.",
+        alt: "A blue drop beside LIGHT OIL identifies a bed 18 m deep directly beneath Swift.",
       },
     },
     {

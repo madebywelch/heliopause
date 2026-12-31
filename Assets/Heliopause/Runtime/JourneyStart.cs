@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using UnityEngine;
 using Tool=Heliopause.Inventory.Tool;
@@ -170,14 +171,15 @@ namespace Heliopause
 
         // A new crew begins where a new journey does, with room for the first guests.
         // Homes from the host's solo flight are not in the ledger yet, so keep well clear of them.
-        static bool CrewBeginning(uint seed,LandingSite[] sites)
+        static bool CrewBeginning(uint seed,LandingSite[] sites,List<HomeSite> buildings)
         {
             if(OceanWorld.World!=0 || Strata.Regional(0)) return false;
             foreach(var start in Starts)
             {
-                if(Journey.HomeNear(0,start.East,start.North,250) || !Appraise(start.East,start.North,out sites[0],out _)) continue;
+                if(Journey.HomeNear(0,start.East,start.North,250) || BlockedByHome(buildings,start.East,start.North)) continue;
+                if(!Appraise(start.East,start.North,out sites[0],out _)) continue;
                 (range,cell,survey)=(NearRange,0,seed);
-                if(SurveyGroup(sites,1)==sites.Length) return true;
+                if(SurveyGroup(sites,1,buildings)==sites.Length) return true;
             }
             return false;
         }

@@ -17,7 +17,7 @@ import {
 export default {
   name: "Ores",
   since: "0070",
-  changed: "0466",
+  changed: "0472",
   related: [
     "cellarer",
     "soil-hose",
@@ -61,30 +61,39 @@ export default {
     {
       // Runtime/OreSweep.cs (QuestReturn, Tick), PulseOverlay.cs (ScanMarks, LabelDeposits).
       heading: "From the air",
-      body: "A new journey starts with the helm scanner set to Ore. If it reads Wildlife, press N to switch. Choose PULSE or press Tab. On a controller, open More with D-pad down and choose Scan pulse.\nIf your pinned quest needs ore, the pulse follows the nearest matching deposit in range. On Vesper, if no match is in range, the scanner can still point to the nearest surveyed deposit of graphite, quartz or copper matching your quest. As soon as a deposit lights up, a line points from its name and distance to the glowing outline. If several veins of the same ore share a label, it gives the distance to the nearest one.",
+      body: "A new journey starts with the helm scanner set to Ore. If it reads Wildlife, press N to switch. Choose PULSE or press Tab. On a controller, open More with D-pad down and choose Scan pulse.\nIf your pinned quest needs ore, the pulse follows the nearest matching deposit in range. On Vesper, if no match is in range, the scanner can still point to the nearest surveyed deposit of graphite, quartz or copper matching your quest.\nThe left screen shows the selected deposit’s sign and name. Look for three stripes beside IRON. When a deposit lights up, a line points from its name and distance to the glowing outline. If several veins of the same ore share a label, it gives the distance to the nearest one.",
       picture: {
-        src: "/0452-ore.webp",
-        alt: "The red outline marks banded iron 537 m away. The white outline marks a quartz reef 798 m away.",
+        src: "/0472-scope.webp",
+        alt: "Swift’s left screen shows three stripes beside IRON and a turn of 30° to the right.",
       },
     },
     {
       // Runtime/PulseOverlay.cs (LabelDeposits), PulseMask.cs (Windows).
-      heading: "Read a scan as you turn",
-      keywords: ["cockpit pillars", "ore names", "weather readings"],
-      body: "Watch the line from the glowing rock. As you turn, its label can move to the next window to clear a pillar. The name and distance also leave room for the build number and weather readings.",
+      heading: "Read the signs",
+      keywords: ["cockpit pillars", "ore names", "ore signs"],
+      body: "As you turn, the label on a glowing rock can move to the next window to clear a pillar.\nOn your visor, three diagonal stripes mean Iron. On foot, the multi-tool’s Scan mode calls the same rock Banded iron.",
       picture: {
-        src: "/0455-quartz.webp",
-        alt: "A line joins “Quartz reef 245 m” to a white outline left of Swift’s window pillar.",
+        src: "/ores-pulse.webp",
+        alt: "Three diagonal stripes sit below “Iron 1.0 km”. A six-sided crystal marks quartz to the left and a blue drop marks oil to the right.",
       },
     },
     {
       // Runtime/OreSweep.cs (GlowSeconds), PlaceMarks.cs (DrawFollowed), FreightPin.cs (DrawPin, ClearSwiftPost).
       // Runtime/JourneyStart.cs (bay), Journey.cs (BaySchist).
       heading: "Follow a marker",
-      body: "On new journeys from build 0466, the first graphite deposit is about 600 to 700 m from Swift’s starting site. Pin Find graphite before you pulse.\nThe glow fades after ten seconds, leaving a marker. Squares mark ore and rings mark liquids. Select a marker or choose NEXT, then follow STEER until it reads AHEAD. In Swift, the selected label slides clear of the centre pillar as you turn.\nIf your pinned quest covers the deposit, steer towards the arrow beside the quest until the ore marker comes back into view. Direct gives the straight-line distance to the deposit.",
+      body: "On new journeys from build 0466, the first graphite deposit is about 600 to 700 m from Swift’s starting site. Pin Find graphite before you pulse.\nThe glow fades after ten seconds. On the left screen, squares mark ore and rings mark liquids. Select a square or choose NEXT. Match the sign beside the name to your visor. Follow STEER until it reads AHEAD. In Swift, the selected label slides clear of the centre pillar as you turn.\nIf your pinned quest covers the deposit, steer towards the arrow beside the quest until the ore marker comes back into view. Direct gives the straight-line distance to the deposit.",
       picture: {
         src: "/drawing-0466-survey.webp",
         alt: "At the main landing site, quartz lies north of Swift, graphite farther north and copper southeast.",
+      },
+    },
+    {
+      // Runtime/QuestText.cs (GraphiteFlight, LandingStep), PlaceMarks.cs, PulseOverlay.cs.
+      heading: "Fly to the graphite",
+      body: "With Find graphite pinned, watch the top left of the windscreen. Start the engines with I and hold Space to lift off. Steer towards the arrow and press W to fly. When the quest calls for brakes, hold X until Swift slows. Lower the gear with L if needed and tap C to descend over flat ground.\nOlder journeys can put graphite farther away. On foot, walk towards the marker and watch the distance shrink. Select Dig and aim at the patch of ground under the marker.",
+      picture: {
+        src: "/0470-lift.webp",
+        alt: "Find graphite prompts the pilot to hold Space. In this flight the arrow points to graphite 2.7 km away.",
       },
     },
     {

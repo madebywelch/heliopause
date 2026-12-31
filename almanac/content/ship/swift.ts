@@ -11,13 +11,14 @@ export default {
   order: 5,
   since: "0116",
   // Runtime/DoorHabits.cs, Hands.cs and HandsTools.cs (tap or hold Use).
-  changed: "0468",
+  changed: "0476",
   related: [
     "vesper",
     "ochre",
     "lumen",
     "rime",
     "power-post",
+    "furnace",
     "freight",
     "kestrel",
     "sealing-foam",
@@ -47,7 +48,7 @@ export default {
       // Runtime/Expedition.cs (HandReach, ReachFor), Crafting.cs, Instruments.cs (HandLabel, WalkingAction, AimLine).
       heading: "Find the door controls",
       keywords: ["no prompt", "arm’s reach", "auto-close"],
-      body: "Walk within 2 m of the side door and aim at it. When “Open” appears below the dot, tap E or Square to open the door. To have it close behind you, hold E or Square, move down to “Auto-close on” and release. The printer and helm seat also show their controls within 2 m.",
+      body: "Walk within 2 m of the side door and aim at it. Tap E or Square for Open or Close. To have the door close behind you, hold the same button for options, point at “Auto-close on” and release. The printer and helm seat also show their controls within 2 m.",
       picture: {
         src: "/0463-door.webp",
         alt: "Swift’s door wheel shows “Open” above “Release” and “Auto-close on” highlighted below.",
@@ -185,7 +186,7 @@ export default {
       // Runtime/Expedition.cs (SetCruise call), FlightControls.cs (HoverSpeed, CruiseInput), Avionics.cs.
       heading: "Cruise in any direction",
       keywords: ["reverse", "fly backwards", "cruise control", "boost"],
-      body: "In flight, press Z and release the controls. Swift keeps your speed and direction relative to her nose as you turn. If you were boosting, boost stays on while power lasts. Below 4 m/s, Swift accelerates straight ahead instead.\nTo reverse, hold S until you’re moving backwards, then release it. Look for BACK on the flight panel. Press Z again to coast or X to brake.",
+      body: "In flight, press Z and release the controls. Swift keeps your speed and direction relative to her nose as you turn. If you were boosting, boost stays on while power lasts. Below 4 m/s, Swift accelerates straight ahead instead.\nTo reverse, hold S until you’re moving backwards, then release it. Look for CRUISE BACK on the flight panel. Press Z again to coast or X to brake.",
       picture: {
         src: "/drawing-0468-cruise.webp",
         alt: "Z engages cruise. S sends Swift backwards without turning her nose. X brakes.",

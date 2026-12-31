@@ -108,7 +108,7 @@ namespace Heliopause
 
         static string Plural(Tool item) => item switch
         {
-            Tool.Tripod=>"tripod drills", Tool.Canister=>"oil canisters", Tool.Lamp=>"lamps", Tool.Box=>"ore boxes", Tool.Satellite=>"satellites", Tool.Mover=>"soil hoses", Tool.Cartridge=>"spare air", Tool.Monocular=>"monoculars", Tool.Detector=>"life detectors", Tool.FoamCharge=>"foam refills", Tool.Strap=>"cargo straps",
+            Tool.Tripod=>"tripod drills", Tool.Canister=>"oil canisters", Tool.Lamp=>"hand lamps", Tool.Box=>"ore boxes", Tool.Satellite=>"satellites", Tool.Mover=>"soil hoses", Tool.Cartridge=>"spare air", Tool.Monocular=>"monoculars", Tool.Detector=>"life detectors", Tool.FoamCharge=>"foam refills", Tool.Strap=>"cargo straps",
             Tool.HullPlate=>"hull plates", Tool.FieldSuit=>"field suits", Tool.ColdSuit=>"deep cold suits",
             _=>Items.Of(item).Name.ToLowerInvariant()
         };
@@ -198,8 +198,18 @@ namespace Heliopause
         internal int MissingOil(in Print row) => row.OilGrams==0?0:Math.Max(0,row.OilGrams-CanisterOil());
 
         // The host owns the ship racks. Anyone aboard can collect a finished case.
-        internal bool CanSpendBlocks => game.Creative || !Guest;
-        internal int Blocks => game.Home.Ledger.Stock(game.FreightPeer)+HomeLedger.Carried(game.Pack.Store);
+        internal bool CanSpendBlocks => Yard!=null || game.Creative || !Guest;
+        internal int Blocks => Yard!=null?game.Home.BuildStock(Yard):game.Home.Ledger.Stock(game.FreightPeer)+HomeLedger.Carried(game.Pack.Store);
+
+        internal string BlockSource(int need)
+        {
+            var site=Yard;
+            int home=site?.Stock??0, stock=game.Home.BuildStock(site,false);
+            string source=home>0?"Home":"";
+            if(home<need && stock>home) source+=home>0?" + ship":"Ship";
+            if(stock<need && Blocks>stock) source+=source==""?"Carried crates":" + carried crates";
+            return source;
+        }
 
         void SpendBlocks(int count)
         {
@@ -225,7 +235,7 @@ namespace Heliopause
         {
             ref readonly var row=ref Print.Table[index];
             if(Yard is HomeSite site) return Begin(site,index);
-            if(row.Home) return false;
+            if(!row.Ship) return false;
             if(Guest && row.Makes is Tool.Box or Tool.Satellite) { game.CrewNotice("Only the captain can print a box"); return false; }
             if(game.Crew?.Get<CrewHomes>() is { Building: not 0 }) return false;
             if(State.Recipe!=0 || !row.Real || !Affords(row) || Guest && (Remote==null || Remote.Asking)) return false;
@@ -288,7 +298,7 @@ namespace Heliopause
         }
 
         // Seconds. A home may give less than it wants, and then it takes longer.
-        internal static float Left(in Print row,in MakerState state) => (1-state.Done)*row.Seconds/(row.Home?Mathf.Max(.05f,state.Heat):1);
+        internal static float Left(in Print row,in MakerState state) => (1-state.Done)*row.Seconds/(state.Kind==MakerState.HomePrinter?Mathf.Max(.05f,state.Heat):1);
 
         internal string PromptAt(HomeField.View view,ushort machine) =>
             game.HandsFull?"Hands full":PrinterPrompt(Benches.State(view.Site,machine),view.Site,machine);
@@ -305,19 +315,24 @@ namespace Heliopause
             if(!site.Lockers.TryGetValue(machine,out var tray)) return;
             var state=Benches.State(site,machine);
             if(!state.Finished) return;
-            var suit=Print.Table[state.Recipe-1].Makes;
-            int slot=Array.FindIndex(tray.Slots,s=>s.Item==suit);
+            ref readonly var row=ref Print.Table[state.Recipe-1];
+            int slot=row.OutputSlot(tray);
             if(slot<0) return;
             var pack=game.Pack.Store;
             var item=tray.Slots[slot].Item;
-            int free=0, own=pack.Free(item,Inventory.BeltSize);
-            for(int i=0;i<pack.Slots.Length;i++) if(pack.Slots[i].Empty && pack.Takes(i,item)) free++;
-            if(free<(Outfits.Is(item)?2:1)) { game.CrewNotice("No room in the pack. A suit takes two places"); return; }
+            int own=item==Tool.Fitting?CaseSlot:pack.Free(item,Inventory.BeltSize);
+            if(own<0) { game.CrewNotice("No room in the pack"); return; }
+            if(Outfits.Is(item))
+            {
+                int free=0;
+                for(int i=0;i<pack.Slots.Length;i++) if(pack.Slots[i].Empty && pack.Takes(i,item)) free++;
+                if(free<2) { game.CrewNotice("No room in the pack. A suit takes two places"); return; }
+            }
             if(game.Crew?.Active==true && !game.Crew.IsHost) { if(game.Crew.Get<CrewHomes>().Fetch(site,machine,slot,own)) game.SwitchSound(true); return; }
             if(!Items.Move(tray,slot,tray.Revision,pack,own,pack.Revision)) return;
             game.Pack.Recount();
             game.Home.Touch();
-            game.CrewNotice(Items.Of(item).Name+" taken",2);
+            game.CrewNotice(row.Name+" taken",2);
             game.SwitchSound(true);
         }
 
@@ -363,6 +378,8 @@ namespace Heliopause
             return true;
         }
 
+        int CaseSlot => game.Build?.CaseSlot??HomeRecipe.Destination(game.Pack.Store,-1);
+
         internal bool Take()
         {
             var state=State;
@@ -370,7 +387,7 @@ namespace Heliopause
             var makes=Print.Table[state.Recipe-1].Makes;
             if(makes is Tool.Box or Tool.Satellite) return TakeBox(makes);
             var thing=Print.Table[state.Recipe-1].Thing;
-            int slot=thing.Item==Tool.Fitting?(game.Build?.CaseSlot??HomeRecipe.Destination(game.Pack.Store,-1)):game.Pack.Store.Room(thing.Item);
+            int slot=thing.Item==Tool.Fitting?CaseSlot:game.Pack.Store.Room(thing.Item);
             if(slot<0) { game.CrewNotice("No room in the pack"); return false; }
             if(Guest)
             {

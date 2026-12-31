@@ -55,8 +55,16 @@ namespace Heliopause
         internal const byte On=1, Shade=2, Stopped=4, Socketed=8;
         // A charger with one robot, as they are sold now. Every charger from before has state zero and two.
         internal const byte OneBay=16, FromCase=32;
-        internal static bool Packable(HomeKind kind) => kind is HomeKind.Furnace or HomeKind.Locker or HomeKind.PowerPost or HomeKind.Printer;
-        internal readonly bool Packed => Packable(Kind) && (State&FromCase)!=0;
+        internal bool PackedBin;
+        internal static bool Packable(HomeKind kind) => HomeRecipe.Known(kind) || kind is HomeKind.Printer or HomeKind.Press
+            or HomeKind.Panel or HomeKind.Thermometer or HomeKind.Lamp or HomeKind.Heater or HomeKind.Cooler
+            or HomeKind.Battery or HomeKind.Dock or HomeKind.AirUnit or HomeKind.Solar or HomeKind.Turbine;
+        // Legacy thermostats use all six low bits for targets up to 40 °C.
+        const byte ClimateCase=64;
+        // A dock uses bits 4 through 7 for its first socket, including the usual FromCase bit.
+        internal readonly byte CaseFlag => Kind==HomeKind.Dock?(byte)1:Kind is HomeKind.Heater or HomeKind.Cooler?ClimateCase:FromCase;
+        internal readonly byte Target => (byte)(State&~ClimateCase);
+        internal readonly bool Packed => Kind==HomeKind.Compost?PackedBin:Packable(Kind) && (State&CaseFlag)!=0;
         internal readonly bool Folded => Kind==HomeKind.SolarArray && (State&On)==0;
         internal int OilGrams;
         internal static int OilLimit => 50*Pool.Density(Pool.Oil);
@@ -170,7 +178,7 @@ namespace Heliopause
         {
             HomeKind.Deck=>"Deck", HomeKind.Wall=>"Wall", HomeKind.Window=>"Window", HomeKind.Door=>"Door", HomeKind.Roof=>"Roof",
             HomeKind.Steps=>"Steps", HomeKind.FieldFloor=>"Shelter floor", HomeKind.FieldWall=>"Shelter wall",
-            HomeKind.FieldRoof=>"Shelter roof", HomeKind.FieldDoor=>"Shelter door", HomeKind.Lamp=>"Lamp",
+            HomeKind.FieldRoof=>"Shelter roof", HomeKind.FieldDoor=>"Shelter door", HomeKind.Lamp=>"Room lamp",
             HomeKind.Compost=>"Compost bin", HomeKind.Locker=>"Locker", HomeKind.AirUnit=>"Air unit", HomeKind.Panel=>"Home panel", HomeKind.Heater=>"Wall heater", HomeKind.Cooler=>"Wall cooler", HomeKind.Thermometer=>"Thermometer",
             HomeKind.SolarArray=>"Solar array", HomeKind.Solar=>"Solar panel", HomeKind.Turbine=>"Wind turbine", HomeKind.Battery=>"Battery",
             HomeKind.PowerPost=>"Power post", HomeKind.Dock=>"Cell dock",

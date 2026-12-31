@@ -24,7 +24,8 @@ namespace Heliopause
             Note($"completed {q}");
         }
 
-        static bool FirstFive => Environment.GetEnvironmentVariable("HELIOPAUSE_QUEST_LEG")=="first-five";
+        static bool PowerAtHome => Environment.GetEnvironmentVariable("HELIOPAUSE_QUEST_LEG")=="power-at-home";
+        static bool FirstFive => PowerAtHome || Environment.GetEnvironmentVariable("HELIOPAUSE_QUEST_LEG")=="first-five";
 
         // power-first-pin follows the visor with Dig still in hand.
         static IEnumerator CheckQuestPin()
@@ -179,6 +180,15 @@ namespace Heliopause
             if(FirstFive)
             {
                 yield return Rust();
+                if(PowerAtHome)
+                {
+                    // A player can connect the furnace before flying for graphite.
+                    yield return ReadPlan(Quest.Power);
+                    yield return FitPost();
+                    CheckFinish(Quest.Power);
+                    face=old;
+                    yield break;
+                }
                 yield return Outbound();
                 yield return BringGraphite();
                 for(var q=Quest.Iron;q<=Quest.Power;q++) CheckFinish(q);
@@ -189,7 +199,7 @@ namespace Heliopause
 
         static IEnumerator ReadPlan(Quest quest)
         {
-            if(FirstFive)
+            if(FirstFive && !(PowerAtHome && quest==Quest.Power))
             {
                 yield return PlayFor(4,()=>game.QuestPin==quest);
                 Require(game.QuestPin==quest && !game.QuestDone(quest),"automatic pin "+quest);
@@ -434,8 +444,7 @@ namespace Heliopause
 
         static IEnumerator FitTank()
         {
-            yield return DrawBuilder();
-            yield return Take(HomeKind.OilTank);
+            yield return CraftAndHold(HomeKind.OilTank);
             var inward=(game.Home.Into(Home1,Door(-1))-game.Home.Into(Home1,Door(0))).normalized;
             foreach(float angle in new[]{90,-90,135,-135,60,-60,180,30,-30})
             {
@@ -574,8 +583,9 @@ namespace Heliopause
             yield return Tap(Key.Tab);
             State("press supplies");
             yield return Leave();
-            yield return DrawBuilder();
-            yield return Take(HomeKind.Press);
+            yield return VisitPrinter(Tool.Fitting);
+            yield return LeaveShip1();
+            yield return CraftAndHold(HomeKind.Press);
             for(int i=0;i<16;i++)
             {
                 face(i*22.5f,22);
@@ -940,7 +950,7 @@ namespace Heliopause
             var via=Door(0)-toward.normalized*13+side*7;
             yield return Go("around the iron",()=>via,.7f,true,12,true);
             yield return VisitPrinter();
-            Require(game.Pack.Store.Holds(Tool.Canister)>0 && !game.QuestDone(Quest.Canister),"empty canister waits for oil");
+            Require(game.Pack.Store.Holds(Tool.Canister)>0 && game.QuestDone(Quest.Canister),"printed canister completes its quest");
             yield return ReadPlan(Quest.Lamp);
         }
 
@@ -1134,6 +1144,7 @@ namespace Heliopause
             yield return FirstShelter();
             yield return Leave();
             yield return ReadPlan(Quest.Graphite);
+            if(PowerAtHome) yield break;
             yield return Helm1();
             if(!game.EngineOn) yield return Tap(Key.I);
             yield return PlayFor(10,()=>game.EngineSpool>=1);

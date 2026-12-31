@@ -14,7 +14,7 @@
     <text x="58" y="137">Canister</text>
     <text x="262" y="76">50 L</text>
     <text x="262" y="137">Tank</text>
-    <text x="155" y="38" fill="#ffca78">E  Pour</text>
-    <text x="155" y="80" fill="#81ddd8">F  Draw</text>
+    <text x="155" y="38" fill="#ffca78">Pour</text>
+    <text x="155" y="80" fill="#81ddd8">Draw</text>
   </g>
 </svg>

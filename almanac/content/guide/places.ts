@@ -3,7 +3,7 @@
 export default {
   name: "Places",
   since: "0032",
-  changed: "0431",
+  changed: "0473",
   keywords: [
     "waypoint",
     "map marker",
@@ -88,7 +88,7 @@ export default {
     {
       // Runtime/PlaceMarks.cs (DrawFollowed), FreightPin.cs (DrawPin, ConsiderMark).
       heading: "Find your way back",
-      body: "Choose a place in the list and select Follow. If the marker falls behind your pinned quest, turn towards the arrow beside it. On foot, centre the marker in your view to read the name and distance. The map also lists cases and vehicles you left behind. Cargo jobs no longer add markers or take over your course.",
+      body: "Choose a place in the list and select Follow. If the marker falls behind your pinned quest, turn towards the arrow beside it. With the multi-tool out, look just above or beside its screen for the arrow back to Swift or Home. On foot, centre the marker in your view to read the name and distance. The map also lists cases and vehicles you left behind. Cargo jobs no longer add markers or take over your course.",
       picture: {
         src: "/0394-ground.webp",
         alt: "Swift and Home appear near You on the ground map, with the iron marker 90 m away.",

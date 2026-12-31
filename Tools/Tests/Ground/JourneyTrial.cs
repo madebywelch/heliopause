@@ -251,14 +251,7 @@ namespace Heliopause
             var site=Ledger.Sites[0];
             Stand(World(site,new Vector3(.8f,.05f,-.7f)));
             yield return Settle(20);
-            yield return JourneyBuilder();
-            yield return Down(Key.Q);
-            yield return frames(20);
-            Tell($"wheel in the shelter: page {HomeWheel.Pages[game.Build.Wheel.Page].name}");
-            yield return hold("journey-wheel-furnace");
-            press(Array.Empty<Key>());
-            yield return frames(3);
-            yield return Take(HomeKind.Furnace);
+            yield return CraftAndHold(HomeKind.Furnace);
             foreach(var at in new[]{new Vector3(-.75f,.02f,.75f),new Vector3(-.6f,.02f,.6f),new Vector3(0,.02f,.8f),new Vector3(-.8f,.02f,0)})
             {
                 yield return Aim(World(site,at));
@@ -270,12 +263,6 @@ namespace Heliopause
             yield return Settle(60);
             Require(site.Has(HomeKind.Furnace),"the furnace stands in the shelter");
             Tell($"stock left {Ledger.Stock(0)} kg");
-            yield return Down(Key.Q);
-            yield return frames(20);
-            Tell($"wheel after the furnace: page {HomeWheel.Pages[game.Build.Wheel.Page].name}");
-            yield return hold("journey-wheel-post");
-            press(Array.Empty<Key>());
-            yield return frames(3);
             game.Pack.Stow();
             var oven=site.Fittings.Values.First(f=>f.Kind==HomeKind.Furnace);
             var store=site.Lockers[oven.Id];

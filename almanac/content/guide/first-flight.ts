@@ -46,7 +46,7 @@ export default {
     ...suits.map((s) => s.name),
   ],
   since: "0008",
-  changed: "0470",
+  changed: "0476",
   related: [
     "swift",
     "soil-press",
@@ -131,17 +131,17 @@ export default {
       },
     },
     {
-      // Runtime/Avionics.cs (TerrainSwitch, EmergencyLamps).
+      // Runtime/Avionics.cs (TerrainSwitch, EmergencyLamps), SessionDisplay.cs (HelmGaugePosition).
       heading: "Read the ship’s panels",
       keywords: ["terrain alerts", "gear up", "dark cockpit", "low pressure", "low air"],
-      body: "Check your speed and landing gear on the flight panel. GEAR UP means the legs are tucked away. GEAR 4/4 means all four are down and intact. In thin air, AIR GOES OUT tells you to shut the open door. Even with the screens dark, watch for POWER DEPLETED, LOW PRESSURE or LOW AIR. To turn off terrain alerts as the pilot, hold Alt or Option and click TERRAIN ALERTS ON in NAV. Click again to restore them.",
+      body: "Check your speed and landing gear on the flight panel. As you look down at the switches, the suit gauge can move from the top left to the bottom left or across the top. GEAR UP means the legs are tucked away. GEAR 4/4 means all four are down and intact. In thin air, AIR GOES OUT tells you to shut the open door. If DOOR BENDS AT appears beside LEGS OUT, SLOW DOWN, brake and close the door. DOOR BENT / SEAL LOST means it already leaks. Even with the screens dark, watch for POWER DEPLETED, LOW PRESSURE or LOW AIR. To turn off terrain alerts as the pilot, hold Alt or Option and click TERRAIN ALERTS ON in NAV. Click again to restore them.",
       picture: { src: "/helm.webp", alt: "Swift’s instrument panels under the curved windscreen." },
     },
     {
       // Runtime/Avionics.cs (Flight, Environment), HelmPointer.cs, AirPlan.cs (Rooms, RoomState, AirFault).
       heading: "Check the air in each room",
       keywords: ["air page", "cabin pressure", "oxygen", "not pumped"],
-      body: "At the helm, hold Alt or Option and click AIR + H2O on Swift’s flight panel or on Habitat in other ships. Match each room on the plan to its pressure in kPa, oxygen level and temperature. Gold marks open doors, blue marks closed ones. For OPEN, shut the door or window named below the plan. For NOT PUMPED, check power and Ventilation. As a sealed room refills, FILLING changes to OK.",
+      body: "At the helm, hold Alt or Option and click AIR + H2O on the flight panel in Swift or Heron. On ships with a Habitat screen, look there instead. Match each room on the plan to its pressure in kPa, oxygen level and temperature. Gold marks open doors, blue marks closed ones. For OPEN, shut the door or window named below the plan. For NOT PUMPED, check power and Ventilation. As a sealed room refills, FILLING changes to OK.",
       picture: {
         src: "/0469-air.webp",
         alt: "Swift’s air panel shows the room plan beside pressure, oxygen and temperature readings.",
@@ -218,6 +218,16 @@ export default {
       picture: {
         src: "/0417-pack.webp",
         alt: "The multi-tool in belt slot 1 weighs 9.7 kg. The pack shows 100% pace.",
+      },
+    },
+    {
+      // Runtime/HandsTools.cs (BeltButton), Inventory.cs (Neighbour), QuestText.cs (Equip).
+      heading: "Choose a tool on DualSense",
+      keywords: ["belt button", "D-pad up", "L1", "R1"],
+      body: "On foot, check the button beside the tool in Quests. Close Quests and press the same button on your visor. With the default controls, L1 or R1 selects the previous or next item on your belt. If you see D-pad up, open your pack and select the tool there. With the Builder out, the shoulder buttons have other jobs.",
+      picture: {
+        src: "/drawing-0473-belt.webp",
+        alt: "L1 moves back along the belt, R1 moves forward and D-pad up opens the pack.",
       },
     },
     {
@@ -475,16 +485,25 @@ export default {
       // Expedition.cs (HatchAnswerInPrompt), Instruments.cs (Dangers), BoardingSteps.cs (HatchHint).
       heading: "Close door behind me",
       keywords: ["blocked hatch", "stand clear of ramp"],
-      body: "If the side door won’t open, the warning tells you why and may offer a repair. To shut it now, tap E at “Close”. For automatic closing, hold E and release over “Auto-close on”. The door shuts 1.6 seconds after the last person clears it. Choose “Auto-close off” to turn that off. In orbit, a clear side door or ramp closes automatically if a passenger runs low on air. Listen for the door as you turn. Closing a bulkhead muffles the hiss of a cabin leak.",
+      body: "Even a damaged side door says Open or Close. Tap E or Square to open or close it. To have it close behind you, hold the same button for options and release over “Auto-close on”. The door shuts 1.6 seconds after the last person clears it. Choose “Auto-close off” to turn that off. In orbit, a clear side door or ramp closes automatically if a passenger runs low on air. Listen for the door as you turn. Closing a bulkhead muffles the hiss of a cabin leak.",
       picture: {
         src: "/heron-lock.webp",
         alt: "Heron’s green inner door stands open beside the closed outer door.",
       },
     },
     {
+      // Runtime/TouchPlate.cs (ShowAir), ShipAir.cs (RoomNeedsSuit).
+      heading: "Check the air beyond an inner door",
+      body: "Look at the light on the door control. Green means you can breathe on the other side. Red means you need a suit. Check before crossing back too. The two sides can show different colours.",
+      picture: {
+        src: "/0470-door.webp",
+        alt: "A green light shines above the door symbol on Swift’s black control panel.",
+      },
+    },
+    {
       // Runtime/ShipAir.cs (Step, Condition), CabinSystems.cs (Thermostat).
       heading: "A cold cabin",
-      body: "Heater keeps closed rooms at 21 °C and cools them on a hot world. Ventilation brings air and pressure. Each works without the other. With Heater off or the power out, a closed cabin slowly takes on the outside temperature. On Rime it can be freezing in a quarter of an hour. An open door or a hole makes it much faster, even when the hiss stops. Shut the doors, hold O to check for holes and seal them with foam.",
+      body: "Heater keeps closed rooms at 21 °C and cools them on a hot world. Ventilation brings air and pressure. If AIR + H2O says HEATING OFF, switch Heater back on. Even with Ventilation running, a sealed cabin drifts towards the outside temperature without heat. On Rime it can be freezing in a quarter of an hour. An open door or a hole makes it much faster, even when the hiss stops. Shut the doors, hold O to check for holes and seal them with foam.",
       picture: {
         src: "/cabin.webp",
         alt: "A red suit hangs at the foot of the bunk in Swift’s aft cabin.",

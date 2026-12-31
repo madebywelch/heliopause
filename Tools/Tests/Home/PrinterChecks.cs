@@ -12,7 +12,16 @@ namespace Heliopause
         static void Printers()
         {
             byte field=(byte)Print.Row(Tool.FieldSuit), cold=(byte)Print.Row(Tool.ColdSuit), lamp=(byte)Print.Row(Tool.Lamp);
-            Check(Print.AtHome(field) && Print.AtHome(cold) && Print.Table.Count(row=>row.Home)==2 && Print.Row(Tool.CabinSuit)==0,"two suits need the home, and nobody prints a cabin suit");
+            Check(Print.AtHome(field) && Print.AtHome(cold) && Print.Table.Count(row=>row.Home && !row.Ship)==2 && Print.Row(Tool.CabinSuit)==0,"two suits need the home, and nobody prints a cabin suit");
+            foreach(var kind in new[]{HomeKind.Panel,HomeKind.Thermometer,HomeKind.Lamp})
+            {
+                int recipe=Print.SavedRow(256+(byte)kind);
+                Check(recipe!=lamp && Print.AtHome(recipe) && Print.Aboard(recipe) && Print.Table[recipe-1].Thing.Valid &&
+                    Print.Table[recipe-1].Thing.Fitting==kind,$"both printers make a placeable {kind}");
+            }
+            int press=Print.SavedRow(256+(byte)HomeKind.Press);
+            Check(Print.AtHome(press) && Print.Aboard(press) && Print.Table[press-1].Thing is { Valid:true, Fitting:HomeKind.Press, Kg:120 },
+                "both printers make the same folded soil press");
             foreach(byte row in new[]{field,cold})
                 Check(Print.Table[row-1].Price.Kg==Items.Of(Print.Table[row-1].Makes).Kg && Print.Table[row-1].Price.Kg==Print.Table[row-1].Cost.Sum(c=>c.count),
                     $"{Print.Table[row-1].Makes} weighs what its bars weigh");

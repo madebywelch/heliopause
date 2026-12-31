@@ -1755,10 +1755,10 @@ namespace Heliopause
             if(ledger.Sites.Count==0) yield break;
             var site=ledger.Sites[0];
             Require(site.Parts.Values.First().Framed && site.StandingKg==HomeShape.FrameKg,"as a frame of 5 kg");
-            yield return Wheel(HomeKind.Lamp,true);
+            yield return Wheel(HomeKind.Charger,true);
             yield return Wheel(HomeKind.Wall,false);
             yield return Tap(Btn.L1);
-            Require(game.Build.Kind==HomeKind.Lamp,"a short L1 goes back to the part before");
+            Require(game.Build.Kind==HomeKind.Charger,"a short L1 goes back to the part before");
             yield return Tap(Btn.L1);
             Require(game.Build.Kind==HomeKind.Wall,"and forth again");
             Set(Btn.L1,true);

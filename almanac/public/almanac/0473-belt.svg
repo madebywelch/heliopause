@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 188">
+  <title>Default DualSense controls for selecting a tool on foot</title>
+  <rect width="360" height="188" rx="12" fill="#10212b"/>
+  <g fill="#203d49" stroke="#81ddd8" stroke-width="2">
+    <rect x="20" y="22" width="72" height="48" rx="14"/>
+    <rect x="268" y="22" width="72" height="48" rx="14"/>
+    <path d="M39 126L56 112L73 126V158H39Z"/>
+  </g>
+  <path fill="none" stroke="#81ddd8" stroke-width="2" d="M149 46H105L114 37M105 46L114 55M211 46H255L246 37M255 46L246 55"/>
+  <g font-family="sans-serif" text-anchor="middle" fill="#effaf8" font-size="16">
+    <g font-size="21" font-weight="bold"><text x="56" y="53">L1</text><text x="304" y="53">R1</text></g>
+    <text x="180" y="51" fill="#ffca78">Held</text>
+    <text x="56" y="94">Previous</text><text x="304" y="94">Next</text>
+    <text x="56" y="145">Up</text>
+    <text x="103" y="132" text-anchor="start">Open your pack</text>
+    <text x="103" y="155" text-anchor="start" fill="#a6c9ce">Choose another tool</text>
+  </g>
+</svg>

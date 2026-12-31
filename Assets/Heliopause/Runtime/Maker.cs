@@ -290,7 +290,7 @@ namespace Heliopause
 
         // Once the tray is empty the work is over, whoever took it out.
         internal static MakerState State(HomeSite site,ushort id) =>
-            site.Printers.TryGetValue(id,out var bench) && !(bench.State.Finished && site.Lockers.TryGetValue(id,out var tray) && tray.Holds(Print.Table[bench.State.Recipe-1].Makes)==0)?
+            site.Printers.TryGetValue(id,out var bench) && !(bench.State.Finished && site.Lockers.TryGetValue(id,out var tray) && Print.Table[bench.State.Recipe-1].OutputSlot(tray)<0)?
                 bench.State:new MakerState { Kind=MakerState.HomePrinter };
 
         // The bars in a thing that is not ready.
@@ -314,7 +314,7 @@ namespace Heliopause
                 if(!state.Waiting) continue;
                 var tray=site.Lockers[pair.Key];
                 ref readonly var row=ref Print.Table[state.Recipe-1];
-                if(row.Price.Short(HomeLedger.Bars(tray,null))!=HomeRefusal.None || tray.Free(row.Makes)<0) continue;
+                if(row.Fitting!=HomeKind.None || row.Price.Short(HomeLedger.Bars(tray,null))!=HomeRefusal.None || tray.Free(row.Makes)<0) continue;
                 HomeLedger.Shift(tray,null,default(HomeCost)-row.Price);
                 state.Running=true;
             }
@@ -357,7 +357,7 @@ namespace Heliopause
 
         internal static void Restore(HomeSite site,ushort id,int makes,float done,bool waiting)
         {
-            int row=makes is >0 and <Stuff.Range?Print.Row((Inventory.Tool)makes):0;
+            int row=Print.SavedRow(makes);
             if(!Print.AtHome(row) || !(done is >=0 and <=1)) return;
             Of(site,id).State=new MakerState { Kind=MakerState.HomePrinter, Recipe=(byte)row, Done=done, Running=done<1 && !(waiting && done==0) };
         }

@@ -1,6 +1,13 @@
 // Short topic queries can be answered directly, even when the answer service is offline.
 export function topic(query: string) {
   switch (query.toLowerCase().replace(/\?$/, "")) {
+    case "iron":
+    case "banded iron":
+      return {
+        message:
+          "Three diagonal stripes mark Iron on your visor. The hand scanner calls it Banded iron.",
+        ids: ["ores", "getting-started"],
+      };
     case "worlds":
     case "planets":
       return {

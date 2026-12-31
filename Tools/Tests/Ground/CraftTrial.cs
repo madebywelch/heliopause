@@ -32,7 +32,8 @@ namespace Heliopause
         // A place on the page of 1160 by 740, clicked with the mouse.
         static IEnumerator Choose(Vector2 at,bool title=false)
         {
-            var draw=typeof(Instruments).GetMethod(title?"Menu":"DrawPrinter",System.Reflection.BindingFlags.Instance|System.Reflection.BindingFlags.NonPublic);
+            bool craft=!title && game.Pack.Printer==null;
+            var draw=typeof(Instruments).GetMethod(title?"Menu":craft?"DrawPackCraft":"DrawPrinter",System.Reflection.BindingFlags.Instance|System.Reflection.BindingFlags.NonPublic);
             var hud=game.GetComponent<Instruments>();
             var desk=ScriptableObject.CreateInstance<Desk>();
             desk.position=new Rect(0,0,1300,860);
@@ -50,6 +51,7 @@ namespace Heliopause
                 {
                     if(game.AtTitle && !game.Boarding) draw.Invoke(hud,new object[]{80f,800f});
                 }
+                else if(craft && game.Pack.Open) draw.Invoke(hud,new object[]{game.Pack});
                 else if(game.Pack.Printer!=null) draw.Invoke(hud,new object[]{game.Pack.Printer});
             };
             yield return frames(2);
@@ -227,20 +229,10 @@ namespace Heliopause
             Stand(site,HomeKind.Solar,new Vector3(-7.5f,0,-1.5f),0,out _);
             Fill(site,9);
             yield return Settle(60);
-            // Set down with the builder's own look at the floor.
+            // Aim the held furnace at the floor.
             Stand(World(site,new Vector3(.9f,.05f,.4f)));
             yield return frames(20);
-            // The builder, its wheel, the furnace, one click.
-            yield return Tap(Key.Digit4);
-            HomeWheel.Find(HomeKind.Furnace,out int wheel,out _);
-            press(new[]{Key.Q});
-            yield return frames(1);
-            for(int i=0;i<HomeWheel.Pages.Length && game.Build.Wheel.Page!=wheel;i++) yield return Click();
-            yield return frames(25);
-            yield return hold("craft-wheel");
-            press(Array.Empty<Key>());
-            yield return frames(3);
-            yield return Take(HomeKind.Furnace);
+            yield return CraftAndHold(HomeKind.Furnace);
             var floor=World(site,new Vector3(-.6f,.02f,1.6f));
             yield return Aim(floor);
             yield return frames(6);

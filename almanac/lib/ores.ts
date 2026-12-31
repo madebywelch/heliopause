@@ -2,10 +2,9 @@ import { changed, find, number, readGame, SourceError, text } from "./game";
 import { fittingCost, fittingName } from "./stock";
 
 // Ore.cs: names, minerals and worlds. Substance.cs: what the furnace and the printer make.
-// Wares.cs: the two colours of a lump. ShipType.cs: how far each ship's ore pulse goes.
+// ShipType.cs: how far each ship's ore pulse goes.
 const ore = readGame("Ore", () => text("Ore")) ?? "";
 const substance = readGame("Substance", () => text("Substance")) ?? "";
-const wares = readGame("Wares", () => text("Wares")) ?? "";
 const ships = readGame("ShipType", () => text("ShipType")) ?? "";
 
 // How to know it in the field, and where. Colours: Shore/Lodes.hlsl. Places: Ore.Drive,
@@ -213,9 +212,22 @@ function complete(kind: string, rows: string, count: number) {
 export const allPrints = complete("Print", printer, prints.length);
 export const allRecipes = complete("Smelt", smelts, recipes.length);
 
+// Landmark.cs: DepositSigns.Names assigns shapes in Ore.Table order, then oil and brine.
+// The game draws upwards from the centre. Flip the vertical axis in the SVG.
+const signs = readGame("ore signs", () => {
+  const [table] = find(text("Landmark"), /class DepositSigns[\s\S]*?shapes\s*=\s*\{([\s\S]*?)\};/);
+  const shapes = [...table.matchAll(/new\[\]\s*\{([^}]+)\}/g)];
+  if (shapes.length !== rows.length + 2) throw new SourceError("Deposit sign count changed");
+  return new Map(
+    rows.map(({ id }, i) => {
+      const strokes = [...shapes[i][1].matchAll(/Line\(([^)]+)\)/g)];
+      if (!strokes.length) throw new SourceError(`Missing sign for ${id}`);
+      return [id, strokes.map(([, points]) => `M${points}`).join("")];
+    }),
+  );
+});
+
 export const ores = rows.map((row) => {
-  const [rock, mineral] =
-    wares.match(new RegExp(`Matter\\.${row.id}=>\\(0x(\\w{6}),0x(\\w{6})`))?.slice(1) ?? [];
   const uses = recipes.filter(
     (r) => r.main === row.id || r.parts.some((p) => p.ore === row.id || p.or === row.id),
   );
@@ -233,7 +245,7 @@ export const ores = rows.map((row) => {
     mark: marks[row.id],
     worlds: worlds ?? [],
     makes: [...new Set(uses.map((r) => materials[r.makes]))],
-    colours: uses.length && rock ? [`#${rock}`, `#${mineral}`] : undefined,
+    sign: signs?.get(row.id),
   };
 });
 

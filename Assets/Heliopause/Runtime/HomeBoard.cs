@@ -192,7 +192,7 @@ namespace Heliopause
                 double? outside=null;
                 foreach(var f in home.Fittings.Values)
                 {
-                    if(f.Kind!=HomeKind.Heater || f.State==0) continue;
+                    if(f.Kind!=HomeKind.Heater || f.Target==0) continue;
                     var room=home.Facing(f);
                     if(room!=null && room.Heater!=f.Id) continue;
                     outside??=HomePower.Outside(home,BinarySystem.Time);
@@ -219,6 +219,7 @@ namespace Heliopause
             foreach(var v in game.Home.Near)
             {
                 if(!v.Awake || v.Distance>70) break;
+                if(!v.Site.Power.PanelsPowered) continue;
                 foreach(var f in v.Site.Fittings.Values)
                 {
                     if(f.Kind is not (HomeKind.Heater or HomeKind.Cooler)) continue;
@@ -251,7 +252,7 @@ namespace Heliopause
                     string fault=active?room.HeatFault(ambient,power.HeaterShare):null;
                     string state=room==null?"Close the room":room.Heater!=f.Id?"Second unit idle":
                         room.Target==0?"Off":fault??dial.Trend;
-                    bool warn=fault!=null || room==null && f.State!=0;
+                    bool warn=fault!=null || room==null && f.Target!=0;
                     var accent=cooling?Cold:Warmth;
                     Digits(panel,-255,0,room==null?"OPEN":Heat(room.Celsius),56,176,accent);
                     panel.Line(new(-150,-36),new(-150,36),2,Rule);
@@ -788,14 +789,15 @@ namespace Heliopause
                     HomeKind.Charger when thing.Solo && view.Site.Crews.TryGetValue(fitting,out var builders) && builders.Pad==0=>
                         $"E   Add second robot and dock    {(Creative?"Free":HomeCost.Of(thing).Words)}    {Home.About(view,thing)}",
                     HomeKind.SolarArray=>thing.Folded?"E   Unfold solar array     F   Pack onto Dray ramp":"E   Fold solar array    "+Status(view,thing),
+                    HomeKind.Heater or HomeKind.Cooler when !view.Site.Power.PanelsPowered=>"Needs power. "+HomeField.PowerTip(view.Site,Creative),
                     HomeKind.Heater or HomeKind.Cooler when view.Site.Facing(thing) is HomeAir.Gas g && g.Heater!=thing.Id=>"Use the first thermostat",
                     HomeKind.Cooler when view.Site.Facing(thing) is { Blocked:true } blocked=>
                         (blocked.Target==0?"Outlet blocked. ":"")+"Clear the grille or move to an outside wall.",
                     // The room face already shows the setting. The exhaust and an open room do not.
                     HomeKind.Heater or HomeKind.Cooler when view.Site.Facing(thing)!=null && !HomeBoard.AtOutlet(view,thing,eyes.transform.position)=>
                         Thermostat(thing),
-                    HomeKind.Heater or HomeKind.Cooler=>Thermostat(thing)+"     "+(thing.State==0?"Off":Settings.Heat(thing.State*1.8f+32)),
-                    HomeKind.Thermometer when view.Site.Power.PanelsPowered && view.Site.OnWindow(thing)=>thing.State==HomeFitting.On?
+                    HomeKind.Heater or HomeKind.Cooler=>Thermostat(thing)+"     "+(thing.Target==0?"Off":Settings.Heat(thing.Target*1.8f+32)),
+                    HomeKind.Thermometer when view.Site.Power.PanelsPowered && view.Site.OnWindow(thing)=>(thing.State&HomeFitting.On)!=0?
                         "Reading through the glass     E   Read this side":"Reading this side     E   Read through the glass",
                     HomeKind.Lamp=>(thing.State&HomeFitting.On)!=0?"E   Switch off":"E   Switch on",
                     HomeKind.SandBed when view.Site.Beds.TryGetValue(fitting,out var bed)=>
@@ -817,6 +819,7 @@ namespace Heliopause
             else if(view.Site.Parts.TryGetValue(key,out var part) && HomeShape.Doorway(part.Kind) && !part.Framed)
             {
                 prompt=part.Is(HomePart.Open)?"E   Close door":"E   Open door";
+                if(part.Is(HomePart.Open) && part.Is(HomePart.AutoClose) && !view.Site.Power.Live) prompt+="    Auto-close needs power";
                 homeDoor=true;
                 if(Creative && !warnedAboutAir && view.Doors.Exists(d=>d.Key==key && (d.Inner==HomeAir.Outdoors || d.Outer==HomeAir.Outdoors)))
                 {
@@ -904,7 +907,7 @@ namespace Heliopause
         {
             var cable=view.Site.Cable;
             if(cable.Carrier==FreightPeer) return "E   Stow the ship cable";
-            if(cable.Carrier>=0) return "A crewmate has the ship cable";
+            if(cable.Carrier>=0) return (Crew?.Pilot(cable.Carrier)?.Name??"A crewmate")+" has the cable";
             if(cable.Lies) return "E   Wind in the ship cable";
             if(!cable.Plugged) return Full?"Hands full":"E   Take the ship cable";
             atLever=view.Root.InverseTransformPoint(hit.point).y-post.Position.y>.8f;
@@ -955,8 +958,8 @@ namespace Heliopause
 
         string Thermostat(in HomeFitting dial)
         {
-            if(dial.State==HomeAir.MaxTarget) return "E   Cooler";
-            if(dial.State>0) OfferAction(Alternative.Cooler,"Warmer",label:"Cooler");
+            if(dial.Target==HomeAir.MaxTarget) return "E   Cooler";
+            if(dial.Target>0) OfferAction(Alternative.Cooler,"Warmer",label:"Cooler");
             return "E   Warmer";
         }
 
@@ -1122,11 +1125,12 @@ namespace Heliopause
                 }
                 if(thing.Kind is HomeKind.Heater or HomeKind.Cooler)
                 {
+                    if(!site.Power.PanelsPowered) return;
                     if(site.Facing(thing) is HomeAir.Gas g && g.Heater!=thing.Id) return;
                     if(thing.Kind==HomeKind.Cooler && site.Facing(thing) is { Blocked:true }) return;
-                    if(thing.State==HomeAir.MaxTarget) cooler=true;
-                    edit.State=(byte)Math.Clamp(thing.State+(cooler?-1:1),0,HomeAir.MaxTarget);
-                    if(edit.State==thing.State) return;
+                    if(thing.Target==HomeAir.MaxTarget) cooler=true;
+                    edit.State=(byte)Math.Clamp(thing.Target+(cooler?-1:1),0,HomeAir.MaxTarget);
+                    if(edit.State==thing.Target) return;
                 }
                 else if(thing.Kind==HomeKind.Greenhouse)
                 {

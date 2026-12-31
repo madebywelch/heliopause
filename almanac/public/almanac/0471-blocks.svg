@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 236">
+  <title>Where to park Swift for building blocks</title>
+  <rect width="360" height="236" rx="12" fill="#10212b"/>
+  <path stroke="#39505a" d="M180 16V220"/>
+  <g fill="none" stroke-width="2" stroke-dasharray="5 4">
+    <ellipse cx="90" cy="108" rx="76" ry="34" stroke="#81ddd8"/>
+    <ellipse cx="270" cy="108" rx="76" ry="34" stroke="#ffca78"/>
+  </g>
+  <path d="M58 114V81L70 69H110L122 81V114Z" fill="#dbe9e8"/>
+  <path d="M58 81L70 69H110L122 81Z" fill="#529a9a"/>
+  <path d="M79 114V87H101V114M64 90H73V100H64M107 90H116V100H107" fill="#23525b"/>
+  <path d="M270 117L243 84L270 51L297 84Z" stroke="#ffca78" stroke-width="4" fill="#553f29"/>
+  <circle cx="270" cy="84" r="8" fill="#ffca78"/>
+  <g font-family="sans-serif" font-size="19" font-weight="bold" text-anchor="middle" fill="#edf7f7">
+    <text x="90" y="33">Use stock</text><text x="270" y="33">Buy blocks</text>
+    <text x="90" y="176" fill="#81ddd8">Within 60 m</text><text x="90" y="203">of home</text>
+    <text x="270" y="176" fill="#ffca78">Within 150 m</text><text x="270" y="203">of SITE</text>
+  </g>
+</svg>

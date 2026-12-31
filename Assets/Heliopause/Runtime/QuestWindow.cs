@@ -388,6 +388,35 @@ namespace Heliopause
             return resultPlace==machine && Time.unscaledTime<game.QuestResultUntil;
         }
 
+        QuestPlan packPlan;
+        Quest packQuest;
+        int packRevision;
+        float refreshPack;
+
+        void UpdatePackQuest(Inventory kit)
+        {
+            refreshQuest=0; // Recheck the held item when the pack closes.
+            var quest=game.QuestPin;
+            if(!game.Settings.hud || game.QuestsHidden || game.QuestDone(quest) ||
+                quest is Quest.Room or Quest.Iron or Quest.Graphite)
+            {
+                packPlan=default;
+                return;
+            }
+            if(packPlan.Name!=null && packQuest==quest && packRevision==kit.Store.Revision && Time.unscaledTime<refreshPack) return;
+            packQuest=quest;
+            packRevision=kit.Store.Revision;
+            refreshPack=Time.unscaledTime+.2f;
+            packPlan=game.QuestText((int)quest);
+        }
+
+        void MarkQuestControl(Rect r)
+        {
+            Plate(r,Brass,5,2);
+            Plate(new Rect(r.xMax-24,r.y+2,22,22),Graphite,6);
+            QuestSign(r.xMax-13,r.y+13,false);
+        }
+
         bool MachineQuest(HomeKind machine,HomeSite site,Rect box)
         {
             if(game.QuestsHidden || !game.Settings.hud) return false;
@@ -401,7 +430,7 @@ namespace Heliopause
                 _=>false
             };
             // Loading iron or taking steel can send the player away from the furnace.
-            // Keep it in the open tray without changing the target on the Builder wheel.
+            // Keep the next step visible in the open tray.
             bool furnaceFollowUp=machine==HomeKind.Furnace && game.Pack.Oven!=null &&
                 ((game.QuestDone(Quest.Furnace) && quest is Quest.Graphite or Quest.Power) ||
                  (game.QuestDone(Quest.Steel) && quest==Quest.Lamp));
@@ -423,7 +452,7 @@ namespace Heliopause
         void PlacementMark(float w,float h,float scale)
         {
             if(!CanShowPin() || !Inventory.OnFoot(game) || game.InOrbit || game.Crew.Visiting ||
-                game.Map.Guidance(OceanWorld.World)!=null || game.Build.Active && game.Build.Aimed) return;
+                game.Map.Guidance(OceanWorld.World)!=null || game.Build.Active && game.Build.Ready) return;
             bool crate=visorQuest==Quest.Room;
             if(crate && (game.Hull!=ShipType.Swift || !HomeField.Lying(game))) return;
             var room=crate?null:visorSite;
@@ -498,7 +527,7 @@ namespace Heliopause
         Quest visorQuest;
         float refreshQuest;
         bool visorPad;
-        (Expedition.Station seat,bool flying,bool door,bool open) ironExit;
+        (Expedition.Station seat,bool flying,bool door,bool open,bool outside) questExit;
 
         Rect questCard;
         void DrawQuestPin()
@@ -507,15 +536,15 @@ namespace Heliopause
             var quest=game.QuestPin;
             var site=game.Home.Carried??(game.Build.Active?game.Build.WheelSite(game.Build.Kind):null)??game.Home.Here??game.Home.NearestOwn(120);
             bool pad=game.Hands.OnPad;
-            var exit=(game.Seat,game.Flying,game.PointingAtDoor,game.SideHatchOpen);
-            if(quest==Quest.Iron && ironExit!=exit || visorPlan.Name==null || quest!=visorQuest || site!=visorSite || visorPad!=pad || Time.unscaledTime>=refreshQuest)
+            var exit=(game.Seat,game.Flying,game.PointingAtDoor,game.SideHatchOpen,game.Outside);
+            if(questExit!=exit || visorPlan.Name==null || quest!=visorQuest || site!=visorSite || visorPad!=pad || Time.unscaledTime>=refreshQuest)
             {
-                ironExit=exit;
+                questExit=exit;
                 visorSite=site;
                 visorQuest=quest;
                 visorPad=pad;
                 visorPlan=game.QuestText((int)quest,site);
-                furniturePoint=visorPlan.Machine is HomeKind.Table or HomeKind.Chair && site!=null
+                furniturePoint=visorPlan.Stage==QuestStage.Place && visorPlan.Machine is HomeKind.Table or HomeKind.Chair or HomeKind.OilTank && site!=null
                     ?FurniturePoint(site,visorPlan.Machine):null;
                 refreshQuest=Time.unscaledTime+.2f;
             }
@@ -542,10 +571,14 @@ namespace Heliopause
                 KitImage(plan.Ingredient,RowIcon(icon));
             }
             else if(!done && plan.Gather!=Matter.Air) KitImage(Stuff.Item(plan.Gather),RowIcon(icon));
+            else if(!done && plan.Stage is QuestStage.Craft or QuestStage.Belt or QuestStage.Select or QuestStage.Place)
+                KitImage(ItemStack.Case(plan.Machine),RowIcon(icon));
+            else if(!done && plan.Machine==HomeKind.Printer)
+                KitImage(quest==Quest.Lamp?Tool.Lamp:Tool.Canister,RowIcon(icon));
             else QuestImage(quest,icon);
             WrappedLines(new Rect(x+69,y+48,262,0),message,16,Ivory);
             if(below>0) WrappedLines(new Rect(x+69,y+48+height,262,0),detail,14,water);
-            if(!done && (plan.Machine==HomeKind.PowerPost || plan.OvenId!=0)) questWorkshop=site;
+            if(!done && (plan.Machine==HomeKind.PowerPost && plan.Stage is QuestStage.Place or QuestStage.Connect || plan.OvenId!=0)) questWorkshop=site;
         }
 
         // Follow owns the destination as soon as there is one. Never look up a seam here.
@@ -562,9 +595,21 @@ namespace Heliopause
             placeTags.Add(mark.caption);
         }
 
+        // While the hand prompt owns the door, keep the distant bearing hidden too.
+        bool QuestDoor(float w,float h,float scale)
+        {
+            bool bunk=visorQuest==Quest.Iron && game.Seat==Expedition.Station.Berth && !game.Flying &&
+                game.Map.Guidance(OceanWorld.World)==null;
+            if(questCard.width==0 || !(visorPlan.Door || bunk) || game.QuestDone(visorQuest) || game.Outside ||
+                game.InOrbit || game.Crew.Visiting || game.Hull!=ShipType.Swift ||
+                (!bunk && game.Seat!=Expedition.Station.Walking) || !CanShowPin(allowBunk:true)) return false;
+            if(!game.PointingAtDoor) DoorMark(w,h,scale);
+            return true;
+        }
+
         Vector3? furniturePoint;
 
-        // Suggest a finished floor until the builder shows the actual placement.
+        // Suggest a finished floor until the held item has a valid preview.
         Vector3? FurniturePoint(HomeSite site,HomeKind kind)
         {
             bool Clear(Vector3 point)
@@ -602,7 +647,7 @@ namespace Heliopause
             else
             {
                 if(game.InOrbit || !furniturePoint.HasValue ||
-                    game.Build.Active && game.Build.Kind==kind && game.Build.Aimed ||
+                    game.Build.Active && game.Build.Kind==kind && game.Build.Ready ||
                     game.Home.Of(visorSite) is not { Awake:true } view || !view.Root) return;
                 point=view.Root.TransformPoint(furniturePoint.Value);
             }
@@ -625,22 +670,17 @@ namespace Heliopause
             placeTags.Add(mark.caption);
         }
 
-        void FirstIronMark(float w,float h,float scale)
+        void ExitOrIronMark(float w,float h,float scale)
         {
-            if(game.Flying && !game.Outside)
+            if(!game.Outside)
             {
                 QuestHelm(w,h,scale);
                 return;
             }
             if(game.InOrbit || game.Crew.Visiting || game.Hull!=ShipType.Swift ||
-                game.Map.Guidance(OceanWorld.World)!=null || !CanShowPin(allowBunk:true) ||
-                game.Seat is not (Expedition.Station.Berth or Expedition.Station.Walking)) return;
-            if(!game.Outside)
-            {
-                if(!game.PointingAtDoor) DoorMark(w,h,scale);
-                return;
-            }
-            if(game.Cutter.Mining is { Aimed:true, Ore:Matter.Iron } || !StarterRock(out var point)) return;
+                game.Map.Guidance(OceanWorld.World)!=null || !CanShowPin() ||
+                game.Seat!=Expedition.Station.Walking ||
+                game.Cutter.Mining is { Aimed:true, Ore:Matter.Iron } || !StarterRock(out var point)) return;
             var mark=DrawPin(w,h,scale,point,"Iron",Brass,sign:PlaceKind.Ore);
             placeTags.Add(mark.icon);
             placeTags.Add(mark.caption);
@@ -769,7 +809,7 @@ namespace Heliopause
         float nextGround;
         HomeSite groundSite;
 
-        // Suggest open ground out from the socket until the Builder has a valid preview.
+        // Suggest open ground out from the socket until the post has a valid preview.
         Vector3? PostPlace(HomeField.View view)
         {
             if(game.Flying || game.Crew.Visiting || !game.Model) return null;
@@ -826,17 +866,16 @@ namespace Heliopause
                 if(!HomeField.Cold(site) || game.PointingAtCable(site,post.Id)) return;
                 if(game.Home.Carried==site)
                 {
-                    if(game.Flying || game.Crew.Visiting) return;
-                    at=game.Hull.Port.Contact;
+                    if(!game.Home.CableTarget(site,out var port)) return;
+                    at=view.Root.TransformPoint(port);
                     name="Ship socket";
                 }
-                else if(site.Cable.Lies)
+                else if(site.Cable.Lies || site.Cable.Carrier>=0)
                 {
                     if(!game.Home.End(site,out var plug,out _,out _)) return;
                     at=view.Root.TransformPoint(plug);
-                    name="Plug";
+                    name=site.Cable.Lies?"Plug":game.Crew?.Pilot(site.Cable.Carrier)?.Name??"Crewmate";
                 }
-                else if(site.Cable.Carrier>=0) return;
                 else if(site.Cable.Plugged)
                 {
                     at=view.Root.TransformPoint(post.Position+post.Rotation*new Vector3(0,.98f,.055f));

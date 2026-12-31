@@ -506,6 +506,44 @@ namespace Heliopause
             yield return Wait("the shelter",()=>game.Home.Of(Home1).Rising.Count==0,20);
         }
 
+        static IEnumerator CraftAndHold(HomeKind kind)
+        {
+            var pack=game.Pack;
+            int Slot() => Array.FindIndex(pack.Store.Slots,s=>s.Fitting==kind);
+            void Step(QuestStage stage)
+            {
+                if(!FirstFive) return;
+                var plan=game.QuestText((int)game.QuestPin);
+                Note($"{game.QuestPin} {Hands.Spell(plan.Current,true)}");
+                Require(plan.Machine==kind && plan.Stage==stage && plan.Slot==Slot(),"quest follows "+kind+" at "+stage);
+            }
+            yield return Tap(Key.Tab);
+            Require(pack.Open,"open the pack");
+            if(pack.Racks!=null) pack.SwitchStock(game);
+            if(Slot()<0)
+            {
+                Require(HomeRecipe.Known(kind),"craftable in pack: "+kind);
+                Step(QuestStage.Craft);
+                int index=Array.IndexOf(HomeRecipe.Choices,kind);
+                if(pack.RecipeKind!=kind) yield return Choose(new Vector2(694+index%5*100,143+index/5*123));
+                Require(pack.RecipeKind==kind,"select "+kind);
+                yield return Choose(new Vector2(998,688));
+                Require(Slot()>=0,"craft "+kind+" in pack, "+game.Build.Recipe(kind).Why);
+            }
+            if(Slot()>=Inventory.BeltSize)
+            {
+                Step(QuestStage.Belt);
+                pack.Use(game,Slot());
+                yield return frames(3);
+            }
+            Require(Slot()>=0 && Slot()<Inventory.BeltSize,kind+" on belt");
+            yield return Tap(Key.Tab);
+            Step(QuestStage.Select);
+            yield return Tap(Key.Digit1+Slot());
+            Require(pack.HeldFitting==kind,"holding "+kind);
+            Step(QuestStage.Place);
+        }
+
         static IEnumerator FirstShelter()
         {
             yield return DrawBuilder();
@@ -524,13 +562,7 @@ namespace Heliopause
             }
             yield return Enter();
             Note($"in the shelter {game.Home.Indoors}");
-            yield return DrawBuilder();
-            yield return Down(Key.Q);
-            yield return frames(20);
-            Note($"wheel page {HomeWheel.Pages[game.Build.Wheel.Page].name}");
-            press(Array.Empty<Key>());
-            yield return frames(3);
-            yield return Take(HomeKind.Furnace);
+            yield return CraftAndHold(HomeKind.Furnace);
             var inward=game.Home.Into(Home1,Door(-1))-game.Home.Into(Home1,Door(0));
             foreach(var at in new[]{0f,25,-25,45,-45,70,-70}.Select(a=>Quaternion.Euler(0,a,0)*inward.normalized*.85f+Vector3.up*.02f))
             {
@@ -545,12 +577,9 @@ namespace Heliopause
             if(only=="home-quest")
             {
                 CheckFinish(Quest.Room);
-                var plan=game.QuestText((int)Quest.Furnace,Home1);
-                Require(!game.QuestDone(Quest.Furnace) && plan.Checked(2) && !plan.Checked(3) &&
-                    plan.Current==plan.Steps[3] && plan.Ingredient==Stuff.Item(Matter.Iron),"placed furnace waits for iron");
+                CheckFinish(Quest.Furnace);
             }
             yield return Stoke("first-08-furnace");
-            if(only=="home-quest") CheckFinish(Quest.Furnace);
             if(only=="home-quest") yield break;
             yield return Aim(World(Home1,Hearth.Position+Vector3.up*.7f));
             if(onStopwatch) yield return PlayFor(14,()=>game.Message.Contains("Almost no power"));
@@ -564,14 +593,8 @@ namespace Heliopause
         static IEnumerator FitPost()
         {
             // The post, outside the door on the side of the ship.
-            yield return DrawBuilder();
-            yield return Down(Key.Q);
-            yield return frames(20);
-            Note($"wheel page {HomeWheel.Pages[game.Build.Wheel.Page].name}");
-            press(Array.Empty<Key>());
-            yield return frames(3);
             yield return Leave();
-            yield return Take(HomeKind.PowerPost);
+            yield return CraftAndHold(HomeKind.PowerPost);
             var port=game.Hull.Port.Contact;
             for(int i=0;i<40 && !Home1.Has(HomeKind.PowerPost);i++)
             {
@@ -780,7 +803,11 @@ namespace Heliopause
             Require(Lumps(Matter.Iron)>3,"R2 digs ore");
             Note($"{Lumps(Matter.Iron)} lumps, says '{game.Message}'");
             Snap("first-pad-ore");
-            for(int i=0;i<9 && game.Pack.Held!=Tool.Kit;i++) yield return Tip(next);
+            // L1 from Dig passes empty hands and reaches the crate without drawing the Builder.
+            const UnityEngine.InputSystem.LowLevel.GamepadButton previous=UnityEngine.InputSystem.LowLevel.GamepadButton.LeftShoulder;
+            yield return Tip(previous);
+            yield return Tip(previous);
+            Require(game.Pack.Held==Tool.Kit,"L1 selects the shelter");
             yield return Roll(()=>new Vector3(17,0,-1),1.5f,60);
             for(int i=0;i<24 && Ledger.Sites.Count==0;i++)
             {
@@ -800,21 +827,9 @@ namespace Heliopause
             yield return frames(25);
             yield return Roll(()=>Door(-1.1f),.35f,8);
             Require(game.Home.Indoors,"and Square opens the door");
-            for(int i=0;i<9 && game.Pack.Held!=Tool.Builder;i++) yield return Tip(next);
-            Require(game.Pack.Held==Tool.Builder,"R1 draws the Builder");
-            HomeWheel.Find(HomeKind.Furnace,out int page,out int place);
-            float way=place*Mathf.PI*2/HomeWheel.Places;
-            var push=new Vector2(Mathf.Sin(way),Mathf.Cos(way));
-            yield return Thumb(default,12,default,0,UnityEngine.InputSystem.LowLevel.GamepadButton.LeftShoulder);
-            for(int i=0;i<HomeWheel.Pages.Length && game.Build.Wheel.Page!=page;i++)
-            {
-                yield return Thumb(default,2,default,0,UnityEngine.InputSystem.LowLevel.GamepadButton.LeftShoulder,next);
-                yield return Thumb(default,4,default,0,UnityEngine.InputSystem.LowLevel.GamepadButton.LeftShoulder);
-            }
-            yield return Thumb(default,12,push,0,UnityEngine.InputSystem.LowLevel.GamepadButton.LeftShoulder);
-            Snap("first-pad-wheel");
-            yield return Thumb(default,6);
-            Require(game.Build.Kind==HomeKind.Furnace,"the wheel gives the furnace to a thumb, "+game.Build.Kind);
+            Require(game.Build.Craft(HomeKind.Furnace)==HomeRefusal.None,"assemble the furnace from pack stock");
+            yield return Tip(previous);
+            Require(game.Pack.HeldFitting==HomeKind.Furnace,"L1 selects the crafted furnace");
             var inward=(game.Home.Into(Home1,Door(-1))-game.Home.Into(Home1,Door(0))).normalized;
             foreach(int turn in new[]{0,25,-25,45,-45,70,-70})
             {

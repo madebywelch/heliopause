@@ -19,17 +19,24 @@ function OreTable() {
     <section className="chart" id="all-ores">
       <h2>All {ores.length} ores</h2>
       <p className="mb-6">
-        A filled mark means small finds are scattered across that planet or moon. An open one means
-        you have to search for a deposit.
+        Match the sign beside each rock to your visor. A filled dot beside a planet or moon means
+        small finds are scattered there. An open dot means you have to search for a deposit.
       </p>
       <div className="ores">
         {ores.map((o) => (
           <div key={o.id} id={o.id.toLowerCase()} className="ore">
             <h3>
-              {o.colours && (
-                <svg viewBox="0 0 24 20" width="24" height="20" aria-hidden="true">
-                  <path d="M2 12L7 2L18 1L23 10L17 19L5 18Z" fill={o.colours[0]} />
-                  <path d="M8 6L14 4L18 9L13 13L8 11Z" fill={o.colours[1]} />
+              {o.sign && (
+                <svg viewBox="-14 -14 28 28" width="28" height="28" aria-hidden="true">
+                  <path
+                    d={o.sign}
+                    transform="scale(1 -1)"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="3"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                  />
                 </svg>
               )}
               {o.name}

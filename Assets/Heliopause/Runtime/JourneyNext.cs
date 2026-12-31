@@ -228,7 +228,7 @@ namespace Heliopause
         {
             prints.Clear();
             for(int i=0;i<Print.Table.Length;i++)
-                if(Print.Table[i].Home==(goods.Yard!=null) && goods.Knows(Print.Table[i])) prints.Add(i);
+                if((goods.Yard!=null?Print.Table[i].Home:Print.Table[i].Ship) && goods.Knows(Print.Table[i])) prints.Add(i);
         }
 
         // Show only stores that would contribute, in the same order as
@@ -262,7 +262,7 @@ namespace Heliopause
                 KitImage(Inventory.Tool.Kit,RowIcon(new Rect(856,y,40,42)));
                 Text(899,y-2,"Blocks",15,Ivory,133);
                 Text(1032,y-2,paid?row.Blocks.ToString():$"{have} / {row.Blocks}",16,have<row.Blocks?Brass:water,108,true);
-                if(!paid) Text(899,y+19,game.Home.Ledger.Stock(game.FreightPeer)>=row.Blocks?"Ship":"Ship + carried crates",14,SteelText,241);
+                if(!paid) Text(899,y+19,goods.BlockSource(row.Blocks),14,SteelText,241);
                 y+=step;
                 Fill(856,y-1,284,1,Lip);
             }

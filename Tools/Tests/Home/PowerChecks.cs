@@ -209,6 +209,22 @@ namespace Heliopause
                 "a joining guest sees the setting and the open door");
             Check(!slide.ShouldClose(true,false,1) && !slide.ShouldClose(true,true,600) && !slide.ShouldClose(true,false,1) &&
                 slide.ShouldClose(true,false,1),"a pilot or builder in the doorway restarts the delay");
+            var powered=tent.Power;
+            var closer=tent.Parts[door.Key];
+            powered.Set(door.Key,false,HomePower.Reserve);
+            Check(Close(HomePower.Lighting(tent),HomePower.LampKW+HomePower.DoorKW,1e-9),"an automatic door draws power");
+            powered.Step(1,0,0,new HomePower.Load { Lights=HomePower.Lighting(tent) });
+            Check(powered.Closes(closer) && !powered.Closes(open),"with power only the door set to it closes by itself");
+            powered.Set(door.Key,false,0);
+            powered.Step(1,0,0,new HomePower.Load { Lights=HomePower.Lighting(tent) });
+            Check(!powered.Closes(closer) && tent.Parts[door.Key].Is(HomePart.AutoClose),"without power it does not, and keeps its setting");
+            slide.Step(true,false,false,powered.Live,.7f);
+            Check(slide.Aperture>0 && slide.Aperture<1,"by hand the door takes longer to open");
+            slide.Step(true,false,false,powered.Live,2);
+            slide.Step(false,false,true,powered.Live,2);
+            Check(slide.Aperture==1,"a person still holds the unpowered door open");
+            slide.Step(false,false,false,powered.Live,2);
+            Check(slide.Aperture==0,"by hand the clear door closes without power");
             tents.CloseBehind(tent,door.Key);
             Check(tent.Parts[door.Key].State==((open.State&~HomePart.Open)|HomePart.AutoClose),
                 "the host closes the clear door and keeps its setting");

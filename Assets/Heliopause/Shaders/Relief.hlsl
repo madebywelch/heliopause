@@ -35,7 +35,7 @@ static const float HillHeight = 340;
 
 struct Place { int3 cell; float3 f; };
 struct Terrain { float height, floor, flow, cut, standing; };
-struct River { float level, keep, sum, edge, depth; };
+struct River { float level, keep, sum, edge, depth, floodplain; };
 
 float Ease(float a, float b, float x) { x = saturate((x-a)/(b-a)); return x*x*(3-2*x); }
 float Keep(float px, float wave) { return 1-Ease(.22,.55,px/wave); }
@@ -317,7 +317,11 @@ void Join(inout River r, float d, float W, float z, float px)
 {
     float t = saturate((W - 22) * .125);
     float w = W * t, edge = d - w + 60 * (1 - saturate(4 * t));
-    if (t <= 0 || edge >= 240) return;
+    if (t <= 0 || edge >= 480) return;
+    // The warp can squeeze over two channel metres into one on the ground.
+    // Fade the floodplain separately, leaving the water blend unchanged.
+    r.floodplain = max(r.floodplain, t * Ease(480, 160, edge) * Ease(0, 10, z - Drowned));
+    if (edge >= 240) return;
     float k = exp(edge * (-1.0 / 16));
     r.level += k * z;
     r.keep += k * Keep(px, 4 * W);
@@ -410,6 +414,11 @@ void Valleys(Place p, float3 n, float px, float land, inout Chart o, inout Terra
         else { k = exp((low-top)/soft); sum+=k; slope+=g*k; bed+=z*k; bottom+=deep*k; flow+=run*k; wetted+=wet*k; }
     }
     low -= soft*log(sum);
+    #if defined(RELIEF_BEDS)
+        // The soft minimum can sink below every bed where valleys overlap.
+        // Restore their weighted floor before adding hills and gullies.
+        low += river.floodplain * max(0, bottom / sum - low);
+    #endif
     o.height = lerp(o.height,low,land);
     o.slope = lerp(o.slope,slope/sum,land);
     s.floor = lerp(s.floor,bed/sum,land);

@@ -399,9 +399,9 @@ namespace Heliopause
                         finished.Add(key);
                         continue;
                     }
-                    bool open=part.Is(HomePart.Open), automatic=part.Is(HomePart.AutoClose);
+                    bool open=part.Is(HomePart.Open), automatic=site.Power.Closes(part);
                     float radius=door.Radius(open,automatic);
-                    if(door.Step(open,automatic,radius>0 && InDoor(site,key,radius),dt)) ledger.CloseBehind(site,key);
+                    if(door.Step(open,automatic,radius>0 && InDoor(site,key,radius),site.Power.Live,dt)) ledger.CloseBehind(site,key);
                     if(door.Aperture>0)
                         openings.Add(new HomeAir.Door { A=site.Side(key,0), B=site.Side(key,1), Aperture=door.Aperture });
                     else finished.Add(key);

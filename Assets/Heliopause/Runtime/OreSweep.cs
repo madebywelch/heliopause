@@ -187,7 +187,8 @@ namespace Heliopause
         }
 
         static bool WantsSeep(Expedition game) => Strata.Regional(OceanWorld.World) && !game.Creative &&
-            !game.QuestsHidden && game.QuestPin==Quest.Canister && !game.QuestDone(Quest.Canister);
+            !game.QuestsHidden && game.QuestPin==Quest.Oil && !game.QuestDone(Quest.Oil) &&
+            game.Pack.Store.Holds(Inventory.Tool.Canister)>0 && !game.CarryingOil;
 
         void QuestReturn(Expedition game)
         {

@@ -170,7 +170,17 @@ namespace Heliopause
             yield return Settle(70);
             Require(hud.CrateGround(out var ground,out var anchor),"clear ground beside Swift");
             yield return Aim(ground+Vector3.up*.75f);
-            yield return Pair("crate");
+            if(only=="home-placement") yield return Pair("crate");
+            else
+            {
+                yield return Tap(Key.Digit1+BuilderSlot());
+                yield return Down(Key.Q);
+                yield return frames(40);
+                keepsake("builder-shell");
+                press(Array.Empty<Key>());
+                yield return frames(4);
+                yield return HandsFree();
+            }
             var edit=new HomeEdit { Action=HomeAction.Bundle, Key=HomeShape.Origin, Kind=HomeKind.FieldFloor, Anchor=anchor, Amount=2 };
             Require(Ledger.Commit(edit,Free,out var site)==HomeRefusal.None,"shelter on the marked ground");
             game.QuestPin=Quest.Furnace;
@@ -179,7 +189,36 @@ namespace Heliopause
             Stand(World(site,new Vector3(.65f,.05f,-.88f)));
             yield return frames(30);
             yield return Aim(World(site,new Vector3(-.85f,.5f,.25f)));
-            yield return Pair("furnace-floor");
+            var pack=game.Pack;
+            int slot=Array.FindIndex(pack.Store.Slots,s=>s.Item==Tool.Kit);
+            Require(slot>=0 && slot<Inventory.BeltSize,"shelter slot on belt");
+            game.Build.Settle(HomeAction.Bundle);
+            if(only=="home-crafting")
+            {
+                yield return Tap(Key.Tab);
+                if(pack.Racks!=null) pack.SwitchStock(game);
+                yield return frames(40);
+                keepsake("craft-furnace");
+                yield return Tap(Key.Tab);
+            }
+            Require(game.Build.Craft(HomeKind.Furnace)==HomeRefusal.None && pack.At(slot).Fitting==HomeKind.Furnace,
+                "furnace takes the shelter slot");
+            if(only=="home-crafting")
+            {
+                resizeBoard(2560,1080);
+                typeof(Hands).GetProperty("OnPad").SetValue(game.Hands,true);
+                yield return frames(24);
+                keepsake("furnace-belt");
+                typeof(Hands).GetProperty("OnPad").SetValue(game.Hands,false);
+            }
+            yield return Tap(Key.Digit1+slot);
+            if(only=="home-crafting")
+            {
+                yield return Aim(World(site,new Vector3(-.85f,.02f,.25f)));
+                yield return frames(36);
+                keepsake("furnace-preview");
+            }
+            else yield return Pair("furnace-floor");
         }
 
         static IEnumerator FirstIronViews()
@@ -278,7 +317,7 @@ namespace Heliopause
             }
             (game,only,shot,hold,frames,press,face,place,clock,dusk)=(owner,views,Detached,still,wait,keys,look,stand,skip,low);
             cabin=game.transform.position;
-            if(only=="home-placement") { yield return PlacementViews(); yield break; }
+            if(only is "home-placement" or "home-crafting") { yield return PlacementViews(); yield break; }
             if(only=="home-short") { yield return ShortBlocks(); yield break; }
             game.gameObject.AddComponent<Painter>();
             if(only is "home-quest" or "home-minute-15" or "home-helm-proof" || only is "home-hour-robert" or "home-hour-oil") { yield return QuarterHour(); yield break; }
@@ -338,7 +377,7 @@ namespace Heliopause
             if(Wanted("home-calm")) yield return Calm();
             if(only.StartsWith("home-compost")) yield return Compost();
             if(Wanted("home-order") || only is "home-furnace" or "home-workshop-mark" or "home-quests" or "home-quest-keys" or "home-attributes" or "home-oil-plan") yield return PrinterOrder();
-            if(Wanted("home-lived")) yield return Lived();
+            if(Wanted("home-lived") || only=="home-chair") yield return Lived();
             if(Wanted("home-printer") || only is "home-printer-door" or "home-printer-dead") yield return LargePrinter();
             if(Wanted("home-visor")) yield return VisorStrip();
             if(Wanted("home-breathe")) yield return Breathing();
@@ -1166,7 +1205,7 @@ namespace Heliopause
                     game.Pack.Store.Slots[2]=ItemStack.Of(Tool.Canister);
                     game.BeginQuests(new JourneyRecord { HasQuestHistory=true, SplitQuests=true, PinnedQuest=(int)Quest.Steel,
                         WorkshopQuests=QuestBits.Workshop & 63 });
-                    Require(game.QuestPin==Quest.Lamp && !game.QuestDone(Quest.Canister),"steel leads to lamp, empty canister waits");
+                    Require(game.QuestPin==Quest.Lamp && game.QuestDone(Quest.Canister),"steel leads to lamp, printed canister counts");
                     game.Pack.Store.Slots[2].Charge=1;
                     game.Pack.Store.Revision++;
                     Require(game.QuestDone(Quest.Canister) && !game.QuestDone(Quest.Seat) && !game.QuestDone(Quest.Oil),"first oil is personal");
@@ -1252,8 +1291,6 @@ namespace Heliopause
                 game.Pack.Unlock(game,site,fire.Id);
                 yield return frames(16);
                 keepsake("quests-furnace-pad");
-                Require(!game.QuestDone(Quest.Furnace),"empty furnace waits for iron");
-                site.Lockers[fire.Id].Add(Stuff.Lump(Matter.Iron,.75f));
                 CheckFinish(Quest.Furnace);
                 game.Pack.Close(game);
                 InputSystem.RemoveDevice(pad);
@@ -2173,7 +2210,20 @@ namespace Heliopause
 
         // The parts in the order in which these views name them.
         static readonly HomeKind[] Shelf={ HomeKind.Deck, HomeKind.Wall, HomeKind.Window, HomeKind.Door, HomeKind.Roof,
-            HomeKind.Steps, HomeKind.Lamp, HomeKind.Locker, HomeKind.AirUnit, HomeKind.Panel };
+            HomeKind.Steps };
+
+        // These views start after crafting or printing. Draw a paid case from a free belt slot.
+        static IEnumerator HoldCase(HomeKind kind)
+        {
+            var store=game.Pack.Store;
+            int slot=Array.FindIndex(store.Slots,0,Inventory.BeltSize,s=>s.Empty);
+            Require(slot>=0,"free belt slot for "+kind);
+            store.Slots[slot]=ItemStack.Case(kind);
+            store.Revision++;
+            yield return Tap(Key.Digit1+slot);
+            Require(game.Pack.HeldFitting==kind,"holding "+kind);
+        }
+
         static IEnumerator Choose(int slot,params Key[] with)
         {
             yield return Take(Shelf[slot],with);
@@ -2538,8 +2588,8 @@ namespace Heliopause
             yield return Aim(World(site,new Vector3(3,1.2f,-1.5f)));
             Require(game.Prompt=="E   Open door" && game.DoorChoices,"the door says so, "+game.Prompt);
             yield return Tap(Key.E);
-            yield return frames(30);
             var view=game.Home.Of(site);
+            for(int i=0;i<260 && view.Doors.Count==1 && view.Doors[0].Aperture<1;i++) yield return frames(1);
             Require(game.Message!=warning,"aiming again and opening do not repeat the air warning");
             Ledger.Creative=false;
             Require(view.Doors.Count==1 && view.Doors[0].Aperture==1,"E slides it open");
@@ -2559,22 +2609,25 @@ namespace Heliopause
             Stand(World(site,new Vector3(3,.05f,.15f)));
             yield return Settle(10);
             Require(game.Home.Indoors && !game.OnSuit,"the room is closed in and holds the air of Vesper");
+            yield return frames(260);
+            Require(view.Doors[0].Aperture==1,"without power the door stays open behind him");
+            yield return Aim(World(site,new Vector3(3,1.2f,-1.5f)));
+            Require(game.Prompt=="E   Close door    Auto-close needs power","and says why, "+game.Prompt);
+            yield return Tap(Key.E);
             for(int i=0;i<260 && view.Doors[0].Aperture>0;i++) yield return frames(1);
-            Require(view.Doors[0].Aperture==0,"Close behind me shuts the clear doorway");
+            Require(view.Doors[0].Aperture==0,"E shuts it by hand");
             // The air unit.
-            yield return Tap(Key.Digit8);
-            yield return Choose(8);
+            yield return HoldCase(HomeKind.AirUnit);
             yield return Aim(World(site,new Vector3(0,.05f,3.2f)));
             yield return frames(3);
             Require(game.Build.Ready,$"an air unit fits by the wall, {game.Build.Why} {game.Build.Note}");
             yield return Click();
-            yield return Choose(6);
+            yield return HoldCase(HomeKind.Lamp);
             yield return Aim(World(site,new Vector3(-1.45f,2.1f,1)));
             yield return frames(3);
             Require(game.Build.Ready,$"a lamp fits on the wall, {game.Build.Why} {game.Build.Note}");
             yield return Click();
             Require(site.Fittings.Count==3,"both are set");
-            yield return Tap(Key.Digit8);
             var unit=At(site,HomeKind.AirUnit);
             yield return Walk(site,unit+Vector3.up*1.5f,1.8f);
             yield return Aim(World(site,unit+Vector3.up*.8f));
@@ -2616,12 +2669,11 @@ namespace Heliopause
             yield return Aim(World(site,new Vector3(4.5f,1.2f,3)));
             yield return Tap(Key.C);
             Require(game.Build.Kind==HomeKind.Wall,"C copies the wall");
-            yield return Choose(9);
+            yield return HoldCase(HomeKind.Panel);
             yield return Aim(World(site,new Vector3(4.45f,1.7f,3)));
             yield return frames(3);
             Require(game.Build.Ready,$"the home panel fits, {game.Build.Why} {game.Build.Note}");
             yield return Click();
-            yield return Tap(Key.Digit8);
             yield return Walk(site,new Vector3(3,1.6f,3),1.2f);
             yield return Aim(World(site,new Vector3(4.45f,1.7f,3)));
             Require(game.AimedPanel?.Site==site,"the wall panel is in reach");

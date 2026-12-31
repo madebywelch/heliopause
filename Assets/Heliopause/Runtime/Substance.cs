@@ -175,7 +175,14 @@ namespace Heliopause
         internal int ProductId => Fitting==HomeKind.None?(int)Makes:256+(byte)Fitting;
         internal static int SavedRow(int id) => id<=0?0:Array.FindIndex(Table,row=>row.ProductId==id)+1;
         internal readonly float Seconds, KWh;
-        internal readonly bool Home;
+        internal bool Home => Fitting!=HomeKind.None || Outfits.Is(Makes);
+        internal bool Ship => !Outfits.Is(Makes);
+        internal int OutputSlot(ItemStore tray)
+        {
+            for(int i=0;i<tray.Slots.Length;i++)
+                if(tray.Slots[i].Item==Makes && tray.Slots[i].Fitting==Fitting) return i;
+            return -1;
+        }
         internal readonly (Substance what,int count)[] Cost;
         internal static int RefillOil => Pool.Density(Pool.Oil); // One litre per refill, in grams.
         internal int OilGrams => Makes==Tool.FoamCharge?RefillOil:0;
@@ -184,7 +191,6 @@ namespace Heliopause
         {
             (Makes,KWh,Cost,Seconds)=(makes,kWh,cost,0);
             Fitting=HomeKind.None;
-            Home=Outfits.Is(makes);
             foreach(var (_,count) in cost) Seconds+=Bar*count;
         }
 
@@ -223,7 +229,18 @@ namespace Heliopause
             new(Tool.Tripod,.5f,(Substance.Steel,15),(Substance.Circuits,2),(Substance.Wire,1)),
             new(Tool.HullPlate,.10f,(Substance.Steel,4)),
             new(Tool.Satellite,.75f,(Substance.Aluminium,8),(Substance.Glass,4),(Substance.Cells,4),(Substance.Circuits,2),(Substance.Wire,2)),
-            new(HomeKind.Printer,.30f)
+            new(HomeKind.Printer,.30f),
+            new(HomeKind.Panel,.05f),
+            new(HomeKind.Thermometer,.05f),
+            new(HomeKind.Lamp,.05f),
+            new(HomeKind.Heater,.15f),
+            new(HomeKind.Cooler,.15f),
+            new(HomeKind.Battery,.60f),
+            new(HomeKind.Dock,.18f),
+            new(HomeKind.AirUnit,.24f),
+            new(HomeKind.Solar,.40f),
+            new(HomeKind.Turbine,.40f),
+            new(HomeKind.Press,.30f)
         };
         static Tool Named(string name) => Enum.TryParse(name,out Tool tool)?tool:Tool.None;
         // Saves know a row by what it makes, so the list can change.
@@ -231,7 +248,7 @@ namespace Heliopause
         internal bool Real => Items.Known(Makes);
         // Rows as machines count them, from one.
         internal static bool AtHome(int recipe) => recipe>0 && recipe<=Table.Length && Table[recipe-1].Home;
-        internal static bool Aboard(int recipe) => recipe>0 && recipe<=Table.Length && !Table[recipe-1].Home;
+        internal static bool Aboard(int recipe) => recipe>0 && recipe<=Table.Length && Table[recipe-1].Ship;
         // In kW, while it has all it wants.
         internal double KW => KWh*3600/Seconds;
         int Count(Substance s) { foreach(var (what,count) in Cost) if(what==s) return count; return 0; }

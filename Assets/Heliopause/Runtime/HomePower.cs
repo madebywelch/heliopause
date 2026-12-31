@@ -14,7 +14,7 @@ namespace Heliopause
         // on a battery or on a ship, so it leaves nobody in the dark, and a
         // home that has it is worth its panels.
         internal const double PressKW=1.5, Pressing=200; // kg of stock for each kWh.
-        internal const double UnitKW=.10, CellKW=.03, FillKW=.80, BreathKW=.36, SuitKW=3.6, LampKW=.015, PanelKW=.02;
+        internal const double UnitKW=.10, CellKW=.03, FillKW=.80, BreathKW=.36, SuitKW=3.6, LampKW=.015, PanelKW=.02, DoorKW=.005;
         const double Rest=10, Wake=.05; // Seconds of a thin surplus, or kWh in store, before the lamps come back.
 
         internal struct Store { internal ushort Id; internal double Charge; }
@@ -347,6 +347,11 @@ namespace Heliopause
             Dark=dark;
             trend=slope;
         }
+
+        // What hangs on the lamp circuit can run. A home without a load is never Dark.
+        internal bool Live => !Dark && (Now.Lights>0 || Stored>0 || Now.Sun+Now.Wind+Now.Ship>0);
+        // Hands move a door without power. Its sensor and closer need the grid.
+        internal bool Closes(in HomePart door) => door.Is(HomePart.AutoClose) && Live;
 
         // Rounded as a person would say it.
         internal static string About(double hours)

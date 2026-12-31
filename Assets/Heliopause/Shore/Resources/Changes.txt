@@ -1,3 +1,14 @@
+0482
+- Quests guide you from crafting a furnace to plugging in power
+- The arrow guides you to Swift's side door, then to the ore
+- Heater and cooler screens and controls now need power
+- Home doors need power to auto-close. E still works by hand
+- Dark soil and gravel help low banks stand out on Vesper
+- New crews land near your solo home when there's room for four ships
+- Low banks stand out better in soil and snow on Vesper
+- Fewer deep trenches run beside Vesper's snowy rivers
+- You tip the ore box and pour the ore into the furnace tray
+
 0481
 - Young Tidewillows grow under taller trees on preview Vesper
 - Away from Swift, the ore box points you to ground near your feet

@@ -41,25 +41,27 @@ namespace Heliopause
             placeTags.Add(freight.caption);
             placeTags.Add(navigation);
             if(questCard.width>0) placeTags.Add(questCard);
+            if(QuestDoor(w,h,scale)) return;
             int world=OceanWorld.World,index=game.Map.GuidanceIndex(world);
             int beforeQuest=placeTags.Count;
             var guide=game.SurfaceGuide;
             bool visible=SurfacePin(out var point);
             float distance=visible?Vector3.Distance(point,game.eyes.transform.position):0;
             bool near=distance<22 || guide?.Kind!=PlaceKind.Home;
-            if(near && questCard.width>0 && visorQuest is Quest.Room or Quest.Furnace && !game.QuestDone(visorQuest))
+            if(near && questCard.width>0 && (visorQuest==Quest.Room || visorPlan.Machine==HomeKind.Furnace && visorPlan.Stage==QuestStage.Place) && !game.QuestDone(visorQuest))
                 PlacementMark(w,h,scale);
             if(questCard.width>0 && visorPlan.Brace && game.damage.CanPatch && game.Hull==ShipType.Swift && !game.Outside &&
                 game.Seat==Expedition.Station.Walking && CanShowPin() && !game.QuestDone(visorQuest))
             {
                 if(!game.AimingToBrace) DoorMark(w,h,scale);
             }
-            else if(questCard.width>0 && game.QuestPin==Quest.Iron && !game.QuestDone(Quest.Iron))
-                FirstIronMark(w,h,scale);
+            else if(questCard.width>0 && !game.QuestDone(visorQuest) && (visorQuest==Quest.Iron ||
+                !game.Outside && visorSite!=null && visorQuest is Quest.Power or Quest.Furnace))
+                ExitOrIronMark(w,h,scale);
             else if(questCard.width>0 && visorPlan.Oil!=OilTarget.None && !game.QuestDone(visorQuest))
                 OilMark(w,h,scale);
             else if(questWorkshop!=null && near) WorkshopMark(questWorkshop,w,h,scale);
-            else if(questCard.width>0 && visorPlan.Machine is HomeKind.Printer or HomeKind.Table or HomeKind.Chair &&
+            else if(questCard.width>0 && visorPlan.Machine is HomeKind.Printer or HomeKind.Table or HomeKind.Chair or HomeKind.OilTank &&
                 !game.QuestDone(visorQuest)) PrinterOrFurnitureMark(w,h,scale);
             else QuestHelm(w,h,scale);
             bool localQuest=placeTags.Count>beforeQuest;

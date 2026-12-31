@@ -123,12 +123,16 @@ namespace Heliopause
             internal string Box;
             internal Vector3? Fixed;
             internal float Age, Span, Spin;
-            internal bool Caught;
+            internal bool Caught, Tipped;
         }
         readonly Expedition game;
         readonly Queue<(ItemStack,bool)> coming=new();
         readonly List<Lump> flying=new();
         float beat, crowded;
+        const float Lift=.32f, Return=.34f;
+        Shipment tipping;
+        Transform caseInHand;
+        float elapsed, lower;
         AudioSource voice;
         AudioClip[] knocks;
 
@@ -182,6 +186,15 @@ namespace Heliopause
         internal void Tick(float dt)
         {
             if(!(dt>0)) return;
+            if(tipping!=null)
+            {
+                elapsed+=dt;
+                if(elapsed>=lower+Return || game.Freight?.CarriedBy(game.FreightPeer)!=tipping)
+                {
+                    tipping=null;
+                    caseInHand=null;
+                }
+            }
             beat=Mathf.Max(0,beat-dt);
             if(coming.Count>0 && beat<=0)
             {
@@ -199,6 +212,9 @@ namespace Heliopause
             for(int i=flying.Count-1;i>=0;i--)
             {
                 var f=flying[i];
+                // Sample the moving rim once, as each piece breaks free.
+                if(f.Age<0 && f.Age+dt>=0 && caseInHand && caseInHand.gameObject.activeInHierarchy)
+                    f.From=caseInHand.TransformPoint(new Vector3(-.22f,.10f,.065f*f.Spin));
                 f.Age+=dt;
                 flying[i]=f;
                 if(f.Age<f.Span) continue;
@@ -217,11 +233,36 @@ namespace Heliopause
         void Throw(Vector3 from,in ItemStack what,string box,Vector3? to,float span,bool caught=false) =>
             flying.Add(new Lump { Caught=caught, From=from, What=what, Box=box, Fixed=to, Span=span, Spin=UnityEngine.Random.Range(-1f,1f) });
 
-        // Out of a box into something beside it. Only a picture, the ore is there already.
-        internal void Pour(Vector3 from,Vector3 to,Shipment box)
+        // Carry supplies the same handle pose for the glove and the box, before wall clearance.
+        internal void Tip(Shipment job,Transform cargo,ref Vector3 grip,ref Quaternion attitude)
+        {
+            if(job!=tipping) return;
+            caseInHand=cargo;
+            float t=Mathf.SmoothStep(0,1,Mathf.Min(elapsed/Lift,(lower+Return-elapsed)/Return));
+            grip=Vector3.Lerp(grip,new Vector3(.065f,.20f,.64f),t);
+            attitude=Quaternion.Slerp(attitude,Quaternion.Euler(0,32,82),t);
+        }
+
+        // The store already accepted these lumps. Only a carried box rolls in the hand.
+        internal void Pour(Vector3 from,Vector3 to,Shipment box,int accepted)
         {
             var what=new ItemStack { Item=Stuff.Item(box.Mostly), Count=1 };
-            for(int i=0,n=Mathf.Clamp(box.Filled/4,3,12);i<n;i++) Throw(from+UnityEngine.Random.insideUnitSphere*.1f,what,null,to+UnityEngine.Random.insideUnitSphere*.08f,.3f+.09f*i);
+            int count=Mathf.Min(accepted,12);
+            bool held=box.Stage==FreightStage.Carried;
+            if(held)
+            {
+                tipping=box;
+                caseInHand=null;
+                elapsed=0;
+                lower=Lift+.06f*count;
+            }
+            for(int i=0;i<count;i++)
+            {
+                var end=to+UnityEngine.Random.insideUnitSphere*.026f;
+                if(!held) { Throw(from,what,null,end,.3f+.09f*i); continue; }
+                flying.Add(new Lump { From=from, What=what, Fixed=end, Age=-Lift-.06f*i,
+                    Span=.31f, Spin=UnityEngine.Random.Range(-1f,1f), Tipped=true });
+            }
         }
 
         Shipment Find(string id)
@@ -256,14 +297,16 @@ namespace Heliopause
             foreach(var f in flying)
             {
                 // The claw already showed this trip. Keep the timed credit and box throws.
-                if(f.Caught && f.Box==null) continue;
+                if(f.Age<0 || (f.Caught && f.Box==null)) continue;
                 var (mesh,finish)=game.Tools.Real(f.What);
                 if(!mesh) continue;
                 float t=f.Age/f.Span;
                 var up=game.transform.up;
                 var end=End(f);
-                var at=Vector3.Lerp(f.From,end,t)+up*(4*t*(1-t)*(.25f+.12f*(end-f.From).magnitude));
-                var pose=Matrix4x4.TRS(at,Quaternion.Euler(360*f.Spin*t+90*f.Spin,500*t*f.Spin,200*t),Vector3.one*(.7f+.15f*f.Spin));
+                var arc=f.Tipped ? Mathf.Clamp(Vector3.Dot(f.From-end,up),0,.45f)*t*(1-t) :
+                    4*t*(1-t)*(.25f+.12f*(end-f.From).magnitude);
+                var at=Vector3.Lerp(f.From,end,t)+up*arc;
+                var pose=Matrix4x4.TRS(at,Quaternion.Euler(360*f.Spin*t+90*f.Spin,500*t*f.Spin,200*t),Vector3.one*((f.Tipped ? .38f : .7f)+.15f*f.Spin));
                 for(int i=0;i<finish.Length;i++) Graphics.RenderMesh(new RenderParams(finish[i]) { shadowCastingMode=UnityEngine.Rendering.ShadowCastingMode.On, receiveShadows=true },mesh,i,pose);
             }
         }
@@ -303,7 +346,7 @@ namespace Heliopause
             voice.PlayOneShot(knocks[UnityEngine.Random.Range(0,knocks.Length)],(pack?.22f:.4f)*game.Settings.cues);
         }
 
-        internal void Forget() { coming.Clear(); flying.Clear(); beat=0; }
+        internal void Forget() { coming.Clear(); flying.Clear(); tipping=null; caseInHand=null; beat=0; }
         public void Dispose()
         {
             Forget();
@@ -356,9 +399,6 @@ namespace Heliopause
             {
                 // The host keeps the books of this home, and has no word for it yet.
                 if(Crew?.Active==true && !Crew.IsHost) { Notify("Only the host can tip a box in here"); return; }
-                var from=BoxPlace(box);
-                var to=homeView.Root.TransformPoint(homeView.Site.Fittings[homeFitting].Position+Vector3.up*1.05f);
-                Goods.Flight.Pour(from,to,box);
                 var rest=new List<ItemStack>();
                 int n=0;
                 foreach(var stack in box.Lumps)
@@ -382,6 +422,10 @@ namespace Heliopause
                     if(s.Count>0) rest.Add(s);
                 }
                 if(n==0) { Notify("The furnace is full"); return; }
+                // Centre of the input tray in MakerFurnace, just above its floor.
+                var fitting=homeView.Site.Fittings[homeFitting];
+                var tray=homeView.Root.TransformPoint(fitting.Position+fitting.Rotation*new Vector3(-.285f,.84f,.405f));
+                Goods.Flight.Pour(BoxPlace(box),tray,box,n);
                 store.Revision++;
                 box.Hold(rest);
                 Home.Touch();
