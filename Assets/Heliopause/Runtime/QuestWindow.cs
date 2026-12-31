@@ -6,7 +6,15 @@ namespace Heliopause
     public sealed partial class Expedition
     {
         internal bool PointingAtHelm => focus==Use.Chair;
+        internal bool PointingAtTank => focus==Use.Home && promptMachine==HomeKind.OilTank;
         internal bool PointingAtDoor => focus==Use.Hatch;
+        internal bool PointingAtCable(HomeSite site,ushort post)
+        {
+            if(focus!=Use.Home || homeView?.Site!=site || Prompt.Length==0) return false;
+            if(Home.Carried==site) return portShip==FreightPeer;
+            if(site.Cable.Lies) return atPlug;
+            return homeFitting==post && (!site.Cable.Plugged || atLever);
+        }
         internal Quest QuestPin;
         internal float QuestResultUntil;
         internal bool QuestsHidden;
@@ -232,7 +240,7 @@ namespace Heliopause
                 Text(96,row.y+14,$"{i+1:00}",14,SteelText,36);
                 Text(137,row.y+11,questNames[(int)quest],18,selected?Brass:Ivory,322);
                 if(done || pinned && !game.QuestsHidden) QuestSign(484,row.y+27,done);
-                Plain(499,row.y+13,done?"Done":pinned?game.QuestsHidden?"Hidden":"Current":QuestBits.Optional(quest)?"Optional":"Later",
+                Plain(499,row.y+13,done?game.QuestTick(quest):pinned?game.QuestsHidden?"Hidden":"Current":QuestBits.Optional(quest)?"Optional":"Later",
                     15,done?water:pinned || QuestBits.Optional(quest)?Brass:SteelText,77,TextAnchor.MiddleRight);
                 if(GUI.Button(row,GUIContent.none,GUIStyle.none))
                 {
@@ -263,7 +271,7 @@ namespace Heliopause
         {
             bool done=game.QuestDone(preview),pinned=preview==game.QuestPin;
             Text(664,24,plan.Name,25,Ivory,415);
-            Plain(1080,29,done?"Done":!pinned?QuestBits.Optional(preview)?"Optional":"Preview":game.QuestsHidden?"Hidden":"On visor",
+            Plain(1080,29,done?game.QuestTick(preview):!pinned?QuestBits.Optional(preview)?"Optional":"Preview":game.QuestsHidden?"Hidden":"On visor",
                 16,done?water:Brass,150,TextAnchor.MiddleRight);
             QuestImage(preview,new Rect(664,96,190,130),true);
             float y=93;
@@ -322,7 +330,7 @@ namespace Heliopause
             }
             KitCard(new Rect(664,544,566,98),Lip);
             QuestSign(687,570,done);
-            float next=553+WrappedLines(new Rect(710,553,505,0),done?plan.Result:plan.Current,17,done?water:Brass);
+            float next=553+WrappedLines(new Rect(710,553,505,0),done?game.CrewQuest(preview)?"Your crew has done this.":plan.Result:plan.Current,17,done?water:Brass);
             WrappedLines(new Rect(710,next+3,505,0),done && PointNotice(preview)!=""?PointNotice(preview)+"   "+plan.Next:plan.Next,14,SteelText);
             if(IngredientPlan is Quest prior)
             {
@@ -506,6 +514,8 @@ namespace Heliopause
                 visorQuest=quest;
                 visorPad=pad;
                 visorPlan=game.QuestText((int)quest,site);
+                furniturePoint=visorPlan.Machine is HomeKind.Table or HomeKind.Chair && site!=null
+                    ?FurniturePoint(site,visorPlan.Machine):null;
                 refreshQuest=Time.unscaledTime+.2f;
             }
             var plan=visorPlan;
@@ -514,14 +524,15 @@ namespace Heliopause
             string message=done?QuestResult(quest,plan):plan.Current;
             float height=WrappedLines(new Rect(0,0,262,0),message,16,Ivory,false);
             bool loading=!done && plan.Ingredient!=Tool.None;
-            string detail=done?PointNotice(quest):loading?$"1 lump needed    /    {game.Pack.Store.Holds(plan.Ingredient)} in Pack":plan.Missing;
+            string key=pad?$"{Hands.Sign(game.Settings.Physical(game.Hands.Context,Btn.Down))}  More":QuestShortcut;
+            string route=key+(pad?" > Quests":"   Quests");
+            string detail=done?PointNotice(quest,route):loading?$"1 lump needed    /    {game.Pack.Store.Holds(plan.Ingredient)} in Pack":plan.Missing;
             float below=detail.Length>0?WrappedLines(new Rect(0,0,262,0),detail,14,water,false):0;
             questCard=new Rect(x,y,width,Mathf.Max(110,61+height+below));
             KitFrame(questCard);
             QuestSign(x+22,y+22,done);
             Plain(x+40,y+7,plan.Name,15,done?water:Brass,172,TextAnchor.MiddleLeft);
-            string key=pad?$"{Hands.Sign(game.Settings.Physical(game.Hands.Context,Btn.Down))}  More":QuestShortcut;
-            Plain(x+210,y+8,key+"   Quests",13,SteelText,120,TextAnchor.MiddleRight);
+            Plain(x+210,y+8,route,13,SteelText,120,TextAnchor.MiddleRight);
             Fill(x+14,y+43,width-28,1,Lip);
             var icon=new Rect(x+14,y+54,46,46);
             if(loading)
@@ -533,7 +544,7 @@ namespace Heliopause
             else QuestImage(quest,icon);
             WrappedLines(new Rect(x+69,y+48,262,0),message,16,Ivory);
             if(below>0) WrappedLines(new Rect(x+69,y+48+height,262,0),detail,14,water);
-            if(!done && plan.Machine==HomeKind.PowerPost) questPost=site;
+            if(!done && (plan.Machine==HomeKind.PowerPost || plan.OvenId!=0)) questWorkshop=site;
         }
 
         // Follow owns the destination as soon as there is one. Never look up a seam here.
@@ -546,6 +557,55 @@ namespace Heliopause
             // Centre of the pilot seat back in SwiftPlan, relative to the deck helm.
             var point=game.Hull.Deck.Helm+new Vector3(0,.91f,-.385f);
             var mark=DrawPin(w,h,scale,point,"Helm",Brass);
+            placeTags.Add(mark.icon);
+            placeTags.Add(mark.caption);
+        }
+
+        Vector3? furniturePoint;
+
+        // Suggest a finished floor until the builder shows the actual placement.
+        Vector3? FurniturePoint(HomeSite site,HomeKind kind)
+        {
+            bool Clear(Vector3 point)
+            {
+                var spot=new HomeFitting { Kind=kind, Mount=HomeMount.Floor };
+                spot.Set(point,0);
+                return game.Home.Ledger.TestFit(site,spot,game.FreightPeer,game.Home,guidance:true)==HomeRefusal.None;
+            }
+            if(kind==HomeKind.Chair && site.Find(HomeKind.Table,out var table))
+            {
+                var side=table.Rotation*Vector3.forward;
+                if(Clear(table.Position+side)) return table.Position+side;
+                if(Clear(table.Position-side)) return table.Position-side;
+            }
+            foreach(var floor in site.Parts.Values)
+            {
+                if(floor.Framed || !HomeShape.Legged(floor.Kind)) continue;
+                var point=HomeShape.Centre(floor.Key);
+                if(Clear(point)) return point;
+            }
+            return null;
+        }
+
+        void PrinterOrFurnitureMark(float w,float h,float scale)
+        {
+            if(!CanShowPin() || !Inventory.OnFoot(game) || game.Map.Guidance(OceanWorld.World)!=null) return;
+            var kind=visorPlan.Machine;
+            Vector3 point;
+            if(kind==HomeKind.Printer)
+            {
+                if(game.Crew.Visiting || game.Hull!=ShipType.Swift || game.AtPrinter() ||
+                    !MakerPlaces.Of(game.Hull,out var pose)) return;
+                point=pose.position+pose.rotation*new Vector3(.09f,.28f,.4f);
+            }
+            else
+            {
+                if(game.InOrbit || !furniturePoint.HasValue ||
+                    game.Build.Active && game.Build.Kind==kind && game.Build.Aimed ||
+                    game.Home.Of(visorSite) is not { Awake:true } view || !view.Root) return;
+                point=view.Root.TransformPoint(furniturePoint.Value);
+            }
+            var mark=DrawPin(w,h,scale,point,kind==HomeKind.Printer?"Printer":HomeShape.Name(kind),Brass);
             placeTags.Add(mark.icon);
             placeTags.Add(mark.caption);
         }
@@ -579,6 +639,59 @@ namespace Heliopause
             var mark=DrawPin(w,h,scale,point,game.Outside?"Iron":"Door",Brass,sign:game.Outside?PlaceKind.Ore:null);
             placeTags.Add(mark.icon);
             placeTags.Add(mark.caption);
+        }
+
+        Pool seenSeep;
+
+        void OilMark(float w,float h,float scale)
+        {
+            if(visorPlan.Oil==OilTarget.None || !Inventory.OnFoot(game) || !CanShowPin() || game.InOrbit ||
+                game.Crew.Visiting || game.Map.Guidance(OceanWorld.World)!=null) return;
+            Vector3 point;
+            string label;
+            if(visorPlan.Oil==OilTarget.Seep)
+            {
+                if(!game.Outside || game.Cutter.FillingOil || !KnownSeep(out point)) return;
+                label="Seep";
+            }
+            else
+            {
+                if(game.PointingAtTank || visorSite==null || !visorSite.Find(HomeKind.OilTank,out var tank) ||
+                    game.Home.Of(visorSite) is not { Awake:true } view || !view.Root) return;
+                point=view.Root.TransformPoint(tank.Inlet);
+                label="Inlet";
+            }
+            var mark=DrawPin(w,h,scale,point,label,Brass);
+            placeTags.Add(mark.icon);
+            placeTags.Add(mark.caption);
+        }
+
+        // A bed can exist before the pilot has seen it. Remember only a returned
+        // scan or a clear view of the wet surface, without adding a map destination.
+        bool KnownSeep(out Vector3 point)
+        {
+            point=default;
+            var observer=game.weather.GroundObserver;
+            var bed=game.Drill.Vent(OceanWorld.World,game.Latitude*OceanWorld.Radius+observer.x,
+                game.SurfaceAngle*OceanWorld.Radius+observer.y);
+            if(!bed.Seep) return false;
+            var vent=game.Drill.Seep(OceanWorld.World,bed.East,bed.North);
+            if(vent.z<=0) return false;
+            double east=bed.East+vent.x,north=bed.North+vent.y;
+            if(!OceanWorld.TryFloor(east,north,out float ground)) return false;
+            point=Quaternion.Inverse(game.Rotation)*SurfaceOffset(game,east,north,ground);
+            if(seenSeep.Key==bed.Key) return true;
+            var sweep=game.avionics.Minerals;
+            if(sweep.Active)
+                for(int i=0;i<sweep.Count;i++)
+                    if(sweep[i].Pool.Key==bed.Key) { seenSeep=bed; return true; }
+            var eye=game.eyes.transform.position;
+            var screen=game.eyes.WorldToViewportPoint(point);
+            if(screen.z<=0 || screen.x<0 || screen.x>1 || screen.y<0 || screen.y>1 ||
+                (point-eye).sqrMagnitude>40*40 ||
+                Physics.Linecast(eye,point+Vector3.up*.05f,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore)) return false;
+            seenSeep=bed;
+            return true;
         }
 
         (double east,double north,ulong terrain) ironSite;
@@ -634,31 +747,93 @@ namespace Heliopause
             return false;
         }
 
-        // A physical plug or a known socket, never a destination in the map.
-        HomeSite questPost;
-        void QuestPost(HomeSite site)
+        HomeSite questWorkshop;
+        Vector3? postGround;
+        float nextGround;
+        HomeSite groundSite;
+
+        // Suggest open ground out from the socket until the Builder has a valid preview.
+        Vector3? PostPlace(HomeField.View view)
         {
-            if(site==null || !Inventory.OnFoot(game) || !CanShowPin() || game.InOrbit ||
-                game.Map.Guidance(OceanWorld.World)!=null || !site.Find(HomeKind.PowerPost,out var post) ||
+            if(game.Flying || game.Crew.Visiting || !game.Model) return null;
+            var port=game.Hull.Port;
+            var build=game.Build;
+            if(build.Active && build.Kind==HomeKind.PowerPost && build.Ready && build.WheelSite(build.Kind)==view.Site)
+            {
+                var preview=view.Root.TransformPoint(build.Spot.Position);
+                return Vector3.Distance(view.Root.TransformPoint(HomeField.Outlet(build.Spot)),port.Contact)<=HomeCable.Length?preview:null;
+            }
+            if(groundSite==view.Site && Time.unscaledTime<nextGround) return postGround;
+            groundSite=view.Site;
+            nextGround=Time.unscaledTime+.5f;
+            postGround=null;
+            var spot=new HomeFitting { Kind=HomeKind.PowerPost, Mount=HomeMount.Ground };
+            for(int d=4;d<=12;d+=2)
+            {
+                var p=view.Root.InverseTransformPoint(port.Contact+port.Facing*Vector3.forward*d);
+                view.Site.Plan(p,out double east,out double north);
+                if(!game.Home.Ground(OceanWorld.World,east,north,out float height) || height<.25f) continue;
+                p.y=height-view.Site.Anchor.Level;
+                spot.Set(p,0);
+                if(view.Site.Lead(spot.Position,out _)>HomeShape.Reach ||
+                    game.Home.Standing(view.Site,spot)!=HomeRefusal.None) continue;
+                postGround=view.Root.TransformPoint(spot.Position);
+                break;
+            }
+            return postGround;
+        }
+
+        void WorkshopMark(HomeSite site,float w,float h,float scale)
+        {
+            if(!Inventory.OnFoot(game) || !CanShowPin() || game.InOrbit ||
+                game.Map.Guidance(OceanWorld.World)!=null ||
                 game.Home.Of(site) is not { Awake:true } view || !view.Root) return;
-            string name="Power post";
-            Vector3 at=view.Root.TransformPoint(HomeField.Outlet(post));
-            if(game.Home.Carried==site)
+            Vector3 at;
+            string name;
+            if(visorPlan.OvenId!=0)
             {
-                if(game.Flying || game.Crew.Visiting) return;
-                at=game.Hull.Port.Contact;
-                name="Ship socket";
+                ushort id=visorPlan.OvenId;
+                if(!view.Stoves.TryGetValue(id,out var stove) || !stove.root || stove.model is not MakerFurnace ||
+                    game.AtFurnace(out var aimed,out var fit) && aimed==view && fit.Id==id) return;
+                at=stove.root.TransformPoint(visorPlan.Output?stove.model.Tray:stove.model.Mouth);
+                name=visorPlan.Output?"Bars out":"Furnace";
             }
-            else if(site.Cable.Lies)
+            else if(!site.Find(HomeKind.PowerPost,out var post))
             {
-                if(!game.Home.End(site,out var plug,out _,out _)) return;
-                at=view.Root.TransformPoint(plug);
-                name="Plug";
+                if(PostPlace(view) is not Vector3 ground) return;
+                at=ground;
+                name="Power post";
             }
-            else if(site.Cable.Carrier>=0) return;
-            if(game.Prompt.Length>0 && (at-game.eyes.transform.position).sqrMagnitude<9) return;
-            float scale=GUI.matrix.m00;
-            placeTags.Add(DrawPin(Screen.width/scale,Screen.height/scale,scale,at,name,Brass,top:178).icon);
+            else
+            {
+                if(!HomeField.Cold(site) || game.PointingAtCable(site,post.Id)) return;
+                if(game.Home.Carried==site)
+                {
+                    if(game.Flying || game.Crew.Visiting) return;
+                    at=game.Hull.Port.Contact;
+                    name="Ship socket";
+                }
+                else if(site.Cable.Lies)
+                {
+                    if(!game.Home.End(site,out var plug,out _,out _)) return;
+                    at=view.Root.TransformPoint(plug);
+                    name="Plug";
+                }
+                else if(site.Cable.Carrier>=0) return;
+                else if(site.Cable.Plugged)
+                {
+                    at=view.Root.TransformPoint(post.Position+post.Rotation*new Vector3(0,.98f,.055f));
+                    name="Charge";
+                }
+                else
+                {
+                    at=view.Root.TransformPoint(HomeField.Outlet(post));
+                    name="Power post";
+                }
+            }
+            var mark=DrawPin(w,h,scale,at,name,Brass,top:178);
+            placeTags.Add(mark.icon);
+            placeTags.Add(mark.caption);
         }
     }
 }

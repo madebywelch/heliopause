@@ -168,7 +168,7 @@ namespace Heliopause
             if(EngineOn && !engines.isPlaying) engines.Play();
             MixEngine(Time.deltaTime);
 
-            if(open!=frame.HatchOpen && !changed) sounds.Hatch(frame.HatchOpen);
+            if(open!=frame.HatchOpen && !changed && !ManualDoors) sounds.Hatch(frame.HatchOpen);
             open=frame.HatchOpen;
             Closers=frame.Closers;
             // The wire carries the visible aperture. Invert the easing once

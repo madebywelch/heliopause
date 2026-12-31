@@ -892,6 +892,7 @@ namespace Heliopause
                 else if(outer!=null)
                 {
                     slinging=Slinging.Drop;
+                    if(waiting>0) OfferAction(Alternative.TakeIn,"Let down box",outer,slingRow);
                     Prompt="E   Let down "+outer.Contents+(waiting>0 ? $"     F   Take in {Boxes(waiting)}" : "")+sum;
                 }
                 else if(waiting>0 && count<most)

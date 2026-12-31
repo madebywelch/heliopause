@@ -61,13 +61,30 @@ OreSkin OreFace(OreLook o, float3 p, float3 axis, float3 n, float4 broad, float 
     float3 rock = lerp(o.pale.rgb,o.dark.rgb,saturate(lerp(.75*patches,band,o.dark.a)));
     s.bump = 0;
 
+    float3 plate = .5;
+    float sheet = 0;
     // The rock breaks into flat faces of every size.
     float chunk = 1-smoothstep(.02,.065,footprint), lathed = max(0,o.habit.x);
     [branch] if (chunk>.02)
     {
         float edge;
         float3 lath = float3(dot(p,float3(.71,.12,.69)),dot(p,float3(-.18,.98,.02)),dot(p,float3(-.68,-.14,.72)));
-        float4 facet = Grain(lath*lerp(float3(4.6,3.3,5.0),float3(8.5,1.7,10),lathed)+(.5*mid.rar+(.05+.28*lathed)*fine.rab)*(1-.5*lathed),1.1,edge);
+        float3 cells = lath*lerp(float3(4.6,3.3,5.0),float3(8.5,1.7,10),lathed)+(.5*mid.rar+(.05+.28*lathed)*fine.rab)*(1-.5*lathed);
+        // Flatten the same fractures along the schist's cleavage. Let the
+        // sheets bend together, with a little relief along each broken lip.
+        if (o.graphite)
+        {
+            float3 along, dip;
+            LodeAxes(axis,along,dip);
+            cells = float3(dot(p,along)*3,warp*18,dot(p,dip)*5);
+        }
+        float4 facet = Grain(cells,1.1,edge);
+        if (o.graphite)
+        {
+            plate = facet.xyz;
+            float lip = 1-smoothstep(.015,.09+footprint*5,edge);
+            sheet = lerp(.32+.68*plate.x,1,lip)*chunk;
+        }
         // Pockets in a pegmatite hold single crystals as long as an arm: spodumene,
         // feldspar, smoky quartz, tourmaline. The rest is sugar of the same, and
         // most crystals differ little from it, or they would look like painted fields.
@@ -115,6 +132,25 @@ OreSkin OreFace(OreLook o, float3 p, float3 axis, float3 n, float4 broad, float 
     rock = lerp(rock,crust,saturate(bloom*1.2)*lerp(.78+.22*smoothstep(.3,.6,fine.g),1,blue));
     s.bump += (fine.gar-.5)*.7*saturate(bloom);
 
+    s.bump += (float3(mid.r,fine.r,mid.a)-.5)*.42*(1-smoothstep(.004,.03,footprint));
+    float gloss = .7*o.pale.a*(1-.65*rust)*(1-.8*pores)*(1-.6*saturate(bloom));
+    float relief = (.80+.22*fine.r+.16*mid.r)*lerp(texel,1,.35);
+    if (o.graphite)
+    {
+        // A packet reflects as one face. Average the flashes into the broad
+        // sheen before the sheets fall below a pixel.
+        float visible = 1-smoothstep(.009,.033,footprint);
+        float flake = lerp(.42,sheet,visible);
+        s.facet = normalize(n+.68*visible*(plate-.5));
+        s.metal = o.metal.rgb;
+        s.shine = o.build.x*(.16+.84*flake)*(1-.6*rust);
+        s.resolved = .28*visible;
+        s.fire = 0;
+        s.gloss = gloss+.18*flake;
+        s.albedo = rock*relief*(.68+1.35*flake*flake);
+        return s;
+    }
+
     // Grains of the ore itself, from dust to a fingertip, crowded along the
     // cracks that brought them and in a few knots.
     float size = o.build.y, close = 1-smoothstep(.22,.85,footprint/size), split;
@@ -141,9 +177,8 @@ OreSkin OreFace(OreLook o, float3 p, float3 axis, float3 n, float4 broad, float 
     s.fire = gem*ore;
     s.resolved = close;
     s.facet = normalize(n+1.15*close*(id.yxz-.5)*2);
-    s.gloss = lerp(.7*o.pale.a*(1-.65*rust)*(1-.8*pores)*(1-.6*saturate(bloom)),.6,ore*close);
-    s.albedo = rock*(.80+.22*fine.r+.16*mid.r)*lerp(texel,1,.35);
-    s.bump += (float3(mid.r,fine.r,mid.a)-.5)*.42*(1-smoothstep(.004,.03,footprint));
+    s.gloss = lerp(gloss,.6,ore*close);
+    s.albedo = rock*relief;
     return s;
 }
 

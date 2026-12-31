@@ -127,18 +127,20 @@ namespace Heliopause
         internal bool Aim(Ray ray) => Physics.Raycast(ray,out var hit,1.75f,
             Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore) && Contact(hit);
 
+        bool byHand;
         public void Toggle()
         {
             if (Open && Occupied) return;
             Open = !Open;
-            Play();
+            byHand=game.ManualDoors;
+            if(!byHand) Play();
         }
 
         internal void Follow(bool open,float stroke,bool boarding)
         {
             bool changed=Open!=open;
             Open=open;
-            if(changed && !boarding) Play();
+            if(changed && !boarding && !game.ManualDoors) Play();
             if(progress==stroke) return;
             progress=stroke;
             Pose();
@@ -169,8 +171,9 @@ namespace Heliopause
         public void Tick(float dt)
         {
             if (game.Crew?.Visiting==true) return;
+            if(game.Power.Live) byHand=false;
             if (!Open && progress > 0 && Occupied) Toggle();
-            float next = Mathf.MoveTowards(progress, Open ? 1 : 0, dt / duration);
+            float next = game.DoorTravel(progress,Open?1:0,dt,duration,byHand);
             if (next == progress) return;
             progress = next;
             Pose();

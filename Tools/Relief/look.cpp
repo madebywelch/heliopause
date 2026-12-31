@@ -39,6 +39,25 @@ IN float3 floor(float3 a) { return {floorf(a.x), floorf(a.y), floorf(a.z)}; }
 #define float3(...) F3(__VA_ARGS__)
 #define float4(...) F4(__VA_ARGS__)
 #define int3(...) I3(__VA_ARGS__)
+// TerrainNoise.hlsl, using scalar hashes on clang.
+IN float smoothstep(float a, float b, float x) {
+    float t = saturate((x-a)/(b-a));
+    return t*t*(3-2*t);
+}
+IN float3 RotateBand(float3 p) {
+    return {.36f*p.x+.48f*p.y-.80f*p.z, -.80f*p.x+.60f*p.y, .48f*p.x+.64f*p.y+.60f*p.z};
+}
+uint Mix32(uint);
+IN float Field(float3 p) {
+    float3 low = floor(p), w = p-low;
+    w = w*w*(3-2*w);
+    int3 c = int3(low);
+    const uint X = 1597334677u, Y = 3812015801u, Z = 2798796415u;
+    uint i = uint(c.x)*X+uint(c.y)*Y+uint(c.z)*Z;
+    auto row = [&](uint k) { return lerp(float(Mix32(k)),float(Mix32(k+X)),w.x); };
+    auto plane = [&](uint k) { return lerp(row(k),row(k+Y),w.y); };
+    return lerp(plane(i),plane(i+Z),w.z)*(1.f/4294967296.f);
+}
 #include "formula.inc"
 #undef float2
 #undef float3
@@ -83,6 +102,13 @@ static void load(const std::string &file) { // as ReliefMap.Border and Expand
         _ReliefNodes[t] = {(float)::round(q.x) / 8, (float)::round(q.y) / 8, (float)::round(q.z) / 8, H, word(1, t) | word(2, t) << 16,
             (uint)clamp((hi - max(H, 0) + .3f * (hi - lo)) * 8, 0.f, 65535.f) << 16 | (uint)clamp((hi - lo) * 8, 0.f, 65535.f), next | (uint)p[6 * (size_t)C + t] << 24};
     });
+#ifdef BED_CLIMATE
+    // OceanWorld.Crust for the shipped Vesper seed and WorldClimate.Base(0).
+    auto offset = [](uint axis) { return float(int(Mix32(0x486579ddu + 1597334677u*axis)>>12)-524288); };
+    _BedDomain = {offset(1),offset(2),offset(3),1};
+    _BedMean = (278.6f*powf(.70f,.25f)+30.517f-273.15f+35)/80;
+    _Turn = {float(sin(Turn)),float(cos(Turn)),0,0};
+#endif
     ReliefRadius = R; ReliefCell = R * M_PI / (2 * N);
 }
 static Terrain at(d3 up, float px) {

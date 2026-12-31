@@ -517,8 +517,6 @@ Shader "Heliopause/Suit"
                     float open=smoothstep(.92,1.24,length((i.rest.xz+float2(0,.029))/float2(.170,.139)));
                     s.occlusion*=lerp(1,lerp(.30,1,open),smoothstep(1.285,1.325,i.rest.y));
                 }
-                // The neck ring lamps come up as the daylight goes.
-                if(_Kind>5.5) s.emission=half3(5.2,4.7,3.9)*(1-smoothstep(.10,.55,dot(GroundLight(),.333)));
 
                 #ifdef _CROWD_FAR
                     // Lenses of a vehicle, lit by its own switches.

@@ -590,9 +590,17 @@
                     bank *= smoothstep(.32,.66,run+.45*proud);
                 }
                 float exposed = bank*smoothstep(.012,.19,proud+.12*(gravel-.5)+.20*(split.a-.5));
+                // Where wind keeps cold rock bare its rubble lies open. The snow
+                // is laid over it below, so a drift in the lee stays whole.
+                float shatter = 0;
+                [branch] if (_BiomeLand>.5 && _WorldVariant==0 && bands.x>0 && dist<26)
+                    shatter = bands.x*(1-beach)*(1-saturate(scar.a+cutShare))*smoothstep(.18,.62,
+                        i.cover.y+.45*WindScour(normalize(i.normal),seaUV,dist/max(1,_ScaledScreenParams.y))+.30*(gritBand.r-.5));
                 // Whatever trod here drove the loose pieces under.
                 if (ground>0 && (cutShare<=0 || n.y>.8))
-                    litter = FindLitter(local.xz,turf,soil,gravel,sunward,dist,saturate(max(tread.packing,-22*tread.height)),beach);
+                    litter = FindLitter(local.xz,turf,soil,gravel,sunward,dist,saturate(max(tread.packing,-22*tread.height)),beach,shatter);
+                // Freshly split faces are dark slate, not yet stained by the soil.
+                litter.tone *= lerp(1,float3(.58,.64,.72),shatter*litter.stone);
 
                 // Keep the mineral coordinates fixed. Scaling a position by
                 // the changing slope stretches its grain across every ledge.
@@ -771,7 +779,7 @@
                 float3 shingle = lerp(float3(.118,.112,.098),float3(.235,.212,.168),gritBand.r);
                 albedo = lerp(albedo,shingle*shade*(1-.33*_RainAmount),.7*shoulder*(1-pool));
                 // Keep mineral faces distinct from the dark, wet loam.
-                float hard = max(exposed,bank*litter.stone)*(1-pool);
+                float hard = max(exposed,max(bank,shatter)*litter.stone)*(1-pool);
                 float3 basalt = lerp(float3(.092,.099,.104),float3(.235,.198,.154),oxidation);
                 albedo = lerp(albedo*(1-.38*bank*smoothstep(.015,.14,-proud)),basalt*shade*(.70+.57*cavities),hard);
                 gloss = lerp(gloss,.26,hard);
@@ -927,7 +935,7 @@
                         float ribs;
                         WindCrust(seaUV,width,length(normalize(i.normal).xz),ribs);
                         float scour = WindScour(normalize(i.normal),seaUV,width)*ground*(1-cutShare);
-                        albedo = lerp(albedo,basalt*shade*(.70+.57*cavities),scour*skin.cover);
+                        albedo = lerp(albedo,basalt*shade*(.70+.57*cavities)*lerp(1,litter.tone,shatter*litter.stone),scour*skin.cover);
                         skin.cover *= 1-scour;
                         crust = lerp(crust,ribs,smoothstep(2,30,dist));
                     }

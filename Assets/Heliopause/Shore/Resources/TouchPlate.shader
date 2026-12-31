@@ -184,7 +184,7 @@ Shader "Heliopause/Touch plate"
 
                     // The light answers under the finger and runs out in a third of a second.
                     float age=_TouchPress.w;
-                    if(age>=0)
+                    if(state!=0 && age>=0)
                     {
                         float r=length(i.p-_TouchPress.xyz)*1000;
                         float fade=1-smoothstep(.04,.36,age);

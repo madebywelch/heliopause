@@ -52,12 +52,12 @@ namespace Heliopause
         readonly Expedition game;
         Socket ship, home;
         Socket aimed, used;
-        bool clicked, flowing;
+        bool clicked;
         // A refill on its way into the glass, from 0 to 1.
         float push=1;
         const float Press=1.5f;
         bool Refills => game.Pack.Held!=Tool.Foam && aimed==ship && game.Crew?.Visiting!=true && push>=1 && game.Pack.Store.Holds(Tool.FoamCharge)>0;
-        float dip, rise;
+        float dip;
         AudioSource voice;
 
         internal FoamFiller(Expedition game) => this.game=game;
@@ -100,8 +100,12 @@ namespace Heliopause
                 }
             }
             if(home!=null && (near==null || home.Unit!=unit.Id || home.Root==null || home.Root.parent!=near.Root)) { home.Dispose(); home=null; }
-            if(near!=null && home==null) home=new Socket(near.Root,Beside(near,unit)) { Unit=unit.Id };
+            if(near!=null && home==null) home=new Socket(near.Root,Beside(near,unit)) { Unit=unit.Id, Grid=near.Site.Power };
         }
+
+        // Power follows the observed ship while visiting another pilot.
+        bool Powered(Socket socket) => socket==ship ? game.Power.Live :
+            socket.Grid is { Dark:false } grid && grid.Now.Air>0;
 
         // On a side of the air unit that nothing stands against.
         static Pose Beside(HomeField.View view,in HomeFitting unit)
@@ -234,6 +238,7 @@ namespace Heliopause
                 bool can=game.Pack.Held==Tool.Foam;
                 float left=socket==home ? Full : Stock;
                 if(Refills) Prompt=Room>=.95f ? "E   Press a refill into the ship's foam" : $"The ship is full of foam     {CanHint()}";
+                else if(!Powered(socket)) Prompt="Foam socket   No power";
                 else if(!can) Prompt=left>=.05f ? $"Foam for {Max(1,RoundToInt(left))} cans     {CanHint()}" : "No foam left. It fills at a home or a port";
                 else Prompt=game.Foam.Level>.995f ? "Can is full" : left<.01f ? "No foam left. It fills at a home or a port" :
                     Held>0 ? "Let go when it is enough" : "Hold E   Fill the can";
@@ -245,7 +250,7 @@ namespace Heliopause
         internal void Tick(Hands k,int slot,float dt)
         {
             Place();
-            bool filling=Gun>0 && Reserve>0;
+            bool filling=!Guest && game.Power.Live && Gun>0 && Reserve>0;
             if(filling)
             {
                 double part=Math.Min(Gun,Math.Min(dt/Pour,Reserve)*Items.Can);
@@ -253,7 +258,7 @@ namespace Heliopause
                 Reserve=Max(0,Reserve-(float)(part/Items.Can));
             }
             // For now a ship finds foam wherever it finds supplies.
-            if(game.Crew?.Visiting!=true && Reserve<Full && AtBase) Reserve=Min(Full,Reserve+dt*Full/Restock);
+            if(!Guest && game.Power.Live && Reserve<Full && AtBase) Reserve=Min(Full,Reserve+dt*Full/Restock);
             dip=MoveTowards(dip,0,dt*.004f);
             if(aimed!=null && Refills && Room>=.95f && k?.Down(Act.Use)==true && !game.Pack.Open && !game.Paused && game.Pack.Store.Take(Tool.FoamCharge))
             {
@@ -271,14 +276,14 @@ namespace Heliopause
             bool held=!Waiting && slot>=0 && k?.Held(Act.Use)==true && !game.Pack.Open && !game.Paused && !game.Walk.Floating && game.Seat==Expedition.Station.Walking && !game.Exterior;
             if(used!=null && (!used.Root || (used.Port-game.eyes.transform.position).sqrMagnitude>Hold*Hold)) held=false;
             // A tap puts it in and takes it out again. Once it hangs there it may look elsewhere.
-            bool want=held && (used!=null ? Held>0 : aimed!=null && game.Foam.Level<.995f);
+            bool want=held && (used!=null ? Held>0 : aimed!=null && Powered(aimed) && game.Foam.Level<.995f);
             if(want && used==null) used=aimed;
             if(used!=null && !used.Root) { used=null; Held=0; }
             Held=used==null ? 0 : MoveTowards(Held,want?1:0,dt*(want?3.2f:4));
-            if(Held>=1 && !clicked) { clicked=true; game.SwitchSound(true); used.Seat(true); }
-            else if(Held<1 && clicked) { clicked=false; game.SwitchSound(false); used?.Seat(false); }
-            flowing=filling && !Guest;
-            if(Held>=1)
+            if(Held>=1 && !clicked) { clicked=true; game.SwitchSound(true); }
+            else if(Held<1 && clicked) { clicked=false; game.SwitchSound(false); }
+            bool pouring=false;
+            if(Held>=1 && Powered(used))
             {
                 ref var can=ref game.Pack.Store.Slots[slot];
                 bool own=used==ship;
@@ -290,17 +295,16 @@ namespace Heliopause
                     if(!own) dip=Min(.4f,dip+pour/Full);
                     else if(!Guest) Reserve=Max(0,Reserve-pour);
                     else { Others[game.Crew.Me.Aboard]=Max(0,Stock-pour); drawn+=pour; }
-                    flowing=true;
+                    pouring=true;
                 }
             }
             if(Held<=0) used=null;
-            rise=MoveTowards(rise,flowing?1:0,dt*(flowing?4:2.5f));
-            Hear();
             var eye=game.eyes.transform.position;
             ship?.Hang(HasGun,game.Tools);
-            ship?.Show(eye,Stock/Full,(used==ship || filling && !Guest)?rise:0,Stock<.01f,dt);
+            ship?.Show(eye,Stock/Full,Powered(ship),filling || pouring && used==ship,Stock<.01f,dt);
             ship?.Puck(push,game.Tools);
-            home?.Show(eye,1-dip,used==home && used!=null?rise:0,false,dt);
+            home?.Show(eye,1-dip,Powered(home),pouring && used==home,false,dt);
+            Hear(home?.Rate>0 ? home : ship);
         }
 
         bool AtBase
@@ -309,7 +313,12 @@ namespace Heliopause
             {
                 if(!game.FreightLanded) return false;
                 if(FreightDepot.Attending(game)) return true;
-                foreach(var view in game.Home.Near) if(view.Root && view.Root.position.sqrMagnitude<80*80) return true;
+                foreach(var view in game.Home.Near)
+                {
+                    if(!view.Root || view.Root.position.sqrMagnitude>=80*80) continue;
+                    var grid=view.Site.Power;
+                    if(!grid.Dark && (grid.Now.Air>0 || grid.Now.Lights>0 || grid.Stored>0 || grid.Now.Sun+grid.Now.Wind+grid.Now.Ship>0)) return true;
+                }
                 return false;
             }
         }
@@ -322,14 +331,16 @@ namespace Heliopause
             if(used==null || !used.Root || Held<=0) return false;
             pose=used.Can;
             // It trembles as the foam runs in.
+            float rise=used.Rate;
             if(rise>0) pose.position+=used.Root.right*(.0007f*rise*Sin(Time.time*71))+used.Root.up*(.0005f*rise*Sin(Time.time*57));
             // It comes from in front and is pushed home over the last bit.
             pose.position-=pose.rotation*Vector3.forward*(.09f*(1-SmoothStep(.55f,1,Held)));
             return true;
         }
 
-        void Hear()
+        void Hear(Socket source)
         {
+            float rise=source?.Rate??0;
             if(!voice)
             {
                 if(rise<=0) return;
@@ -352,8 +363,7 @@ namespace Heliopause
             voice.volume=.13f*rise*game.Settings.cues;
             // The note climbs as the can fills up.
             voice.pitch=.8f+.45f*game.Foam.Level;
-            if(used!=null && used.Root) voice.transform.position=used.Port;
-            else if(ship!=null) voice.transform.position=ship.Port;
+            if(source!=null) voice.transform.position=source.Port;
             if(rise>0 && !voice.isPlaying) voice.Play();
             else if(rise<=0 && voice.isPlaying) voice.Stop();
         }
@@ -399,13 +409,15 @@ namespace Heliopause
             internal readonly Transform Root;
             internal ShipType Of;
             internal ushort Unit;
+            internal HomePower Grid;
+            internal float Rate { get; private set; }
             readonly Mesh column, flow;
             readonly MeshRenderer mouth, sign, foam, stream;
             readonly BoxCollider pad;
             readonly List<Vector3> v=new(), n=new();
             readonly List<int> t=new();
             Material lamp,tone;
-            float drawn=-1, run, wet;
+            float drawn=-1, run;
 
             internal Socket(Transform parent,Pose pose)
             {
@@ -494,20 +506,20 @@ namespace Heliopause
                 puck.SetLocalPositionAndRotation(new Vector3(Tube.x*.001f,Lerp(.252f,.120f,t),Tube.z*.001f),Quaternion.Euler(90,0,0));
             }
 
-            internal void Seat(bool there) => wet=there?1:wet;
-
-            internal void Show(Vector3 eye,float level,float rate,bool empty,float dt)
+            internal void Show(Vector3 eye,float level,bool powered,bool flowing,bool empty,float dt)
             {
+                bool wet=Rate>0;
+                float rate=Rate=powered ? MoveTowards(Rate,flowing?1:0,dt*(flowing?4:2.5f)) : 0;
+                if(wet && rate==0) Stream(0);
                 bool near=(Root.position-eye).sqrMagnitude<12*12;
                 if(Root.gameObject.activeSelf!=near) Root.gameObject.SetActive(near);
                 if(!near) return;
-                var now=rate>0 ? busy : Palette[empty ? SealFault : IndicatorReady];
-                var bright=Palette[level<.2f ? SealFault : IndicatorReady];
+                var now=!powered ? Palette[Ink] : rate>0 ? busy : Palette[empty ? SealFault : IndicatorReady];
+                var bright=!powered ? Palette[Ink] : Palette[level<.2f ? SealFault : IndicatorReady];
                 if(now!=lamp) mouth.sharedMaterial=lamp=now;
                 if(bright!=tone) sign.sharedMaterial=tone=bright;
                 if(Abs(level-drawn)>.0015f || drawn<0 || rate>0) Fill(drawn=level,rate);
                 if(rate>0) { run+=dt*rate; Stream(rate); }
-                else if(wet>0) { wet=0; Stream(0); }
                 look??=new MaterialPropertyBlock();
                 look.SetFloat("_Room",.45f);
                 FoamYard.Colour(look,FoamYard.Usual);

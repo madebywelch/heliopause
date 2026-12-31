@@ -51,9 +51,14 @@ namespace Heliopause
                 PlacementMark(w,h,scale);
             if(questCard.width>0 && game.QuestPin==Quest.Iron && !game.QuestDone(Quest.Iron))
                 FirstIronMark(w,h,scale);
-            else if(questPost!=null && near) QuestPost(questPost);
+            else if(questCard.width>0 && visorPlan.Oil!=OilTarget.None && !game.QuestDone(visorQuest))
+                OilMark(w,h,scale);
+            else if(questWorkshop!=null && near) WorkshopMark(questWorkshop,w,h,scale);
+            else if(questCard.width>0 && visorPlan.Machine is HomeKind.Printer or HomeKind.Table or HomeKind.Chair &&
+                !game.QuestDone(visorQuest)) PrinterOrFurnitureMark(w,h,scale);
             else QuestHelm(w,h,scale);
             bool localQuest=placeTags.Count>beforeQuest;
+            Landmark? labeledOre=null;
             // Reaching a vein still leaves the walker looking for the exact patch to dig.
             bool digging=guide?.Kind==PlaceKind.Ore && Inventory.OnFoot(game);
             if(visible && !localQuest && (digging || distance>Arrived) && guide is Landmark place)
@@ -64,11 +69,12 @@ namespace Heliopause
                 var (icon,caption)=DrawPin(w,h,scale,point,place.Label,tint,freight,navigation,place.Kind);
                 placeTags.Add(icon);
                 placeTags.Add(caption);
+                if(place.Kind==PlaceKind.Ore && caption.width>0) labeledOre=place;
             }
             bool pilot=game.Seat==Expedition.Station.Helm;
             if(CanShowPin() && !game.Route.InTransitSpace && !game.InOrbit &&
                 (pilot || game.Outside && Inventory.OnFoot(game)))
-                ScanMarks(w,h,scale,pilot);
+                ScanMarks(w,h,scale,pilot,labeledOre);
             if(CanShowPin() && game.ReturnMark is Landmark back &&
                 (localQuest || guide is not Landmark lead || !StarMap.SameAnchor(lead,back)))
             {

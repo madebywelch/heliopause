@@ -430,7 +430,8 @@ namespace Heliopause
                 Fill(site,0);
                 yield return Settle(80);
                 Debug.Log($"LOOK power empty \"{game.Board.Line}\" share {site.Power.Share:F2} dark {site.Power.Dark}");
-                Require(site.Power.Dark && site.Power.Share<.01f && game.Board.Line=="No power. Closed air holds","an empty home says so");
+                Require(site.Power.Dark && site.Power.Share<.01f && game.Board.Line=="" && HomeBoard.PanelPrompt(site).StartsWith("No power"),
+                    "the panel goes blank and the hand explains why");
                 float held=(float)site.Air.Rooms[0].Oxygen;
                 yield return frames(60);
                 Require(site.Air.Rooms[0].Oxygen>=held-.01f,"its closed air holds");

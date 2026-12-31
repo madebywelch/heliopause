@@ -14,6 +14,7 @@ namespace Heliopause
         readonly ShipRig rig;
         readonly ShipPlan.Opening opening;
         readonly TouchPlate plate;
+        internal TouchPlate Panel => plate;
         readonly AudioSource motor;
         float progress;
         internal float Progress => progress;

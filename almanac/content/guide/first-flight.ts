@@ -197,7 +197,7 @@ export default {
       // Runtime/WreckExit.cs, HullDamage.cs (CanPatch, Patch), Avionics.cs.
       heading: "Brace a broken frame for free",
       keywords: ["drive locked", "buried", "frame broken", "stuck after a crash"],
-      body: "HULL DAMAGED tells you where to look. Hold O to see the damage. If DRIVE LOCKED warns of a failed frame, press F to stand up. Aim at the side door and press F when “Brace frame” appears by your hands. Once you see “Frame braced”, return to the helm. If buried, start the engines and hold Space or the right trigger to pull free.",
+      body: "HULL DAMAGED tells you where to look. Hold O to see the damage. If DRIVE LOCKED warns of a failed frame, press F to stand up. Aim at the side door. Hold E and release over “Brace frame”, or press F to brace it directly. Once you see “Frame braced”, return to the helm. If buried, start the engines and hold Space or the right trigger to pull free.",
       picture: {
         src: "/0377-hatch.webp",
         alt: "Soil fills Swift’s door with the ship upright and upside down.",
@@ -234,7 +234,7 @@ export default {
         "snow",
         "door prompts",
       ],
-      body: "Switch tools or change multi-tool modes to see the belt for three seconds. When it folds away, your tool and mode stay at the lower right.\nLook just below your aim for the key or button to use. Each action has a dark background so you can read it against snow or a bright window. The clock beside a door prompt means holding the key gives you more choices. Tap E to open the door. Hold E, point at an action and release to choose it. Release in the centre or press Esc to cancel.",
+      body: "Switch tools or change multi-tool modes to see the belt for three seconds. When it folds away, your tool and mode stay at the lower right.\nLook just below your aim for the key or button to use. Each action has a dark background so you can read it against snow or a bright window. Look for the clock beside “Tap” when you have more choices. At a door, tap E to open it. Hold E, point at an action and release to choose it. Release in the centre or press Esc to cancel.",
       picture: {
         src: "/0459-snow.webp",
         alt: "Against the snow, a dark strip below the aiming dot reads “Hold R2 Dig”.",
@@ -498,7 +498,7 @@ export default {
       // Runtime/SessionDisplay.cs (LifeDisplay).
       heading: "Your suit",
       keywords: ["refill suit air", "recharge oxygen"],
-      body: "In cold air your breath hangs behind you. Without a suit you shiver and your teeth chatter. You pant in thin air, cough on Ochre and gasp in a vacuum. If your pulse fades or your vision turns grey at the edges, get back to breathable air. With a suit on, look at the lower left of your visor. Oxygen shows your remaining air time. Compare Outside with In suit to see how well your suit protects you. Return inside and shut the door to refill. Press E to swap suits at the rail by Swift’s bunk. Check the temperature range on the cabin suit card before heading outside. Suit closets on ships and in homes stay open. There’s no hunger or thirst, so you never need to eat or drink.",
+      body: "In cold air your breath hangs behind you. Without a suit you shiver and your teeth chatter. You pant in thin air, cough on Ochre and gasp in a vacuum. If your pulse fades or your vision turns grey at the edges, get back to breathable air. With a suit on, look at the lower left of your visor. Oxygen shows your remaining air time. Compare Outside with In suit to see how well your suit protects you. Return inside and shut the door to refill. Tap E to swap suits at the rail by Swift’s bunk. If gear from an older journey is still there, hold E and choose Recover gear. Check the temperature range on the cabin suit card before heading outside. Suit closets on ships and in homes stay open. There’s no hunger or thirst, so you never need to eat or drink.",
       picture: {
         src: "/start-suit.webp",
         alt: "A pilot in a field suit stands in the grass with the clear visor open.",

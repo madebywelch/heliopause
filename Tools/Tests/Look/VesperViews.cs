@@ -9,10 +9,15 @@ namespace Heliopause
     // The first landing on Vesper, its woods and the wind in them.
     public static partial class LookViews
     {
+        [LookView("vesper-water")]
+        static IEnumerator VesperWater(Vector3 spot,Vector3 light) => BayViews(true);
+
         [LookView("vesper-bay")]
-        static IEnumerator VesperBay(Vector3 spot,Vector3 light)
+        static IEnumerator VesperBay(Vector3 spot,Vector3 light) => BayViews(false);
+
+        static IEnumerator BayViews(bool water)
         {
-            if(Only!="vesper-bay") Call(game,"MoveSite",LandingSite.First);
+            if(Only is not ("vesper-bay" or "vesper-water")) Call(game,"MoveSite",LandingSite.First);
             var site=LandingSite.Current;
             Debug.Log($"LOOK Vesper bay revision {ReliefMap.Revision}, {game.Hull} at {site.East},{site.North}");
             if(ReliefMap.Revision!=3 || game.Hull!=ShipType.Swift || !site.Valid || site.World!=0 ||
@@ -36,6 +41,15 @@ namespace Heliopause
                     throw new InvalidOperationException($"Missing ground at {east},{north}");
                 return Place(east,north,deck+LandingGear.Feet[0].y+1.65f);
             }
+            if(water)
+            {
+                Vector3 Point(float x,float y,float z) => Place(site.East+x,site.North+z,y);
+                var up=inverse*Vector3.up;
+                yield return Still("bay-water",Point(63,14.25f,44),Point(94,15,102),up,56);
+                yield return Still("bay-river",Point(164,58,-12),Point(91,13,65),up,54);
+                game.enabled=true;
+                yield break;
+            }
             IEnumerator View(string name,Vector3 eye,float bearing,float down,float fov)
             {
                 var forward=inverse*(Quaternion.Euler(down,bearing,0)*Vector3.forward);
@@ -45,7 +59,28 @@ namespace Heliopause
             yield return View("iron",Walk(12,14),25,7,57);
             yield return View("building",Walk(24,-10),330,9,65);
             yield return View("pond",Walk(62,40),25,6,58);
-            yield return View("pass",Place(site.East+495,site.North-215,60),300,13,48);
+
+            // Stream the bay along Swift's approach. Keep the lens just ahead
+            // of the bow so the pass uses the same unobstructed sightline.
+            Call(game,"SetStation",Expedition.Station.Helm);
+            var course=Quaternion.Euler(0,300,0);
+            game.StopTurn(course);
+            var forward=course*Vector3.forward;
+            var camera=game.eyes;
+            var home=(camera.transform.localPosition,camera.transform.localRotation,camera.fieldOfView);
+            const float bow=12;
+            camera.transform.SetPositionAndRotation(Vector3.forward*bow,Quaternion.Euler(13,0,0));
+            camera.fieldOfView=48;
+            for(int frame=-180;frame<=0;frame++)
+            {
+                var offset=forward*(frame*.5f-bow);
+                game.Local.ManualEntry((site.East+495+offset.x)/OceanWorld.Radius,
+                    (site.North-215+offset.z)/OceanWorld.Radius,60,forward*30);
+                game.weather.Simulate(game,1f/60);
+                yield return Frames(1);
+            }
+            Save("bay-pass");
+            (camera.transform.localPosition,camera.transform.localRotation,camera.fieldOfView)=home;
             game.enabled=true;
         }
 

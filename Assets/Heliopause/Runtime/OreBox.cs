@@ -336,7 +336,7 @@ namespace Heliopause
         {
             if(job.Kind!=FreightKind.Ore || Crew?.Visiting==true || job.Filled>=Shipment.Most || !PackHasOre) return;
             boxAimed=job;
-            offer=(Extra.Deposit,"Pick up box","Put your ore in",job);
+            OfferAction(Alternative.Fill,"Pick up box",job);
         }
 
         void HandleBox()

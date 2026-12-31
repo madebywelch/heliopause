@@ -289,7 +289,7 @@ namespace Heliopause
             if(only=="home-greenhouse") { yield return Glasshouse(); yield break; }
             if(only.StartsWith("home-electric")) { yield return ElectricFurnace(); yield break; }
             if(only=="home-cases") { yield return PackedFittings(); yield break; }
-            if(only=="home-oil") { yield return OilTank(); yield break; }
+            if(only is "home-oil" or "home-oil-marks") { yield return OilTank(); yield break; }
             if(only=="home-roof-switch") { yield return RoofSwitch(); yield break; }
             if(only.StartsWith("home-habitat")) { yield return Habitats(); yield break; }
             if(only=="home-array-trip") { yield return ArrayTrip(); yield break; }
@@ -332,7 +332,7 @@ namespace Heliopause
             if(Wanted("home-lamps")) yield return Lamps();
             if(Wanted("home-calm")) yield return Calm();
             if(only.StartsWith("home-compost")) yield return Compost();
-            if(Wanted("home-order") || only is "home-furnace" or "home-quests" or "home-quest-keys" or "home-attributes" or "home-oil-plan") yield return PrinterOrder();
+            if(Wanted("home-order") || only is "home-furnace" or "home-workshop-mark" or "home-quests" or "home-quest-keys" or "home-attributes" or "home-oil-plan") yield return PrinterOrder();
             if(Wanted("home-lived")) yield return Lived();
             if(Wanted("home-printer") || only=="home-printer-door") yield return LargePrinter();
             if(Wanted("home-visor")) yield return VisorStrip();
@@ -887,6 +887,36 @@ namespace Heliopause
             var guest=new ItemStore(ItemStore.Pack);
             var full=ItemStack.Of(Tool.Canister);
             full.Charge=ItemStack.OilCapacity;
+            if(only=="home-oil-marks")
+            {
+                var hud=game.GetComponent<Instruments>();
+                hud.enabled=true;
+                game.Settings.hud=game.Settings.markers=true;
+                typeof(Instruments).GetProperty("ShowFps").SetValue(hud,false);
+                game.Pack.Store.Clear();
+                game.Pack.Store.Slots[0]=ItemStack.Of(Tool.Canister);
+                game.Pack.Store.Revision++;
+                game.BeginQuests(new JourneyRecord { HasQuestHistory=true, PinnedQuest=(int)Quest.Oil,
+                    PersonalQuests=QuestBits.Personal, WorkshopQuests=QuestBits.Workshop & ~QuestBits.Oil });
+                var bed=game.Drill.Finder.First;
+                var vent=game.Drill.Seep(OceanWorld.World,bed.East,bed.North);
+                double east=bed.East+vent.x,north=bed.North+vent.y;
+                var wet=Quaternion.Inverse(game.Rotation)*Instruments.SurfaceOffset(game,east,north,OceanWorld.Height(east,north));
+                place(wet+new Vector3(3,0,-5),0);
+                yield return Settle(30);
+                yield return Tap(Key.Digit1);
+                yield return Aim(wet+Vector3.up*.85f);
+                yield return frames(40);
+                keepsake("oil-seep");
+                game.Pack.Store.Slots[0]=full;
+                game.Pack.Store.Revision++;
+                Stand(World(site,new Vector3(1.15f,.05f,.65f)));
+                yield return Settle(30);
+                yield return Aim(World(site,tank.Inlet+Vector3.left*.65f));
+                yield return frames(35);
+                keepsake("oil-inlet");
+                yield break;
+            }
             var edit=new HomeEdit { Action=HomeAction.Oil, Site=site.Id, Fitting=tank.Id, Amount=(int)full.Charge };
             // A guest's first gram counts before the lamp, even after drawing it back.
             Require((Ledger.Workshop & QuestBits.Oil)==0,"building the tank alone earns nothing");
@@ -1066,7 +1096,7 @@ namespace Heliopause
             Fit(site,HomeKind.Battery,new Vector3(6.6f,0,-1.1f),0,HomeMount.Floor);
             Fill(site,9);
             yield return Settle(120);
-            if(only is "home-quests" or "home-quest-keys" or "home-attributes" or "home-oil-plan")
+            if(only is "home-workshop-mark" or "home-quests" or "home-quest-keys" or "home-attributes" or "home-oil-plan")
             {
                 var hud=game.GetComponent<Instruments>();
                 hud.enabled=true;
@@ -1077,6 +1107,26 @@ namespace Heliopause
                 game.Pack.LoadBelt(true);
                 game.Pack.Store.Add(Stuff.Lump(Matter.Iron,.75f),8);
                 game.Pack.Store.Add(Stuff.Lump(Matter.Graphite,.7f),9);
+                if(only=="home-workshop-mark")
+                {
+                    game.Settings.markers=true;
+                    Stand(World(site,fire.Position+new Vector3(-1,.05f,-3.45f)));
+                    game.BeginQuests(null);
+                    game.QuestPin=Quest.Steel;
+                    yield return Settle(45);
+                    yield return Aim(World(site,fire.Position+new Vector3(-.68f,.82f,-.35f)));
+                    yield return frames(24);
+                    keepsake("furnace-mouse");
+                    site.Lockers[fire.Id].Add(Tool.Steel,Furnace.Half);
+                    game.QuestPin=Quest.Canister;
+                    var device=typeof(Hands).GetProperty("OnPad");
+                    device.SetValue(game.Hands,true);
+                    yield return frames(22);
+                    keepsake("bars-out-pad");
+                    device.SetValue(game.Hands,false);
+                    Clear();
+                    yield break;
+                }
                 bool attributes=only=="home-attributes",oil=only=="home-oil-plan";
                 if(oil)
                 {
@@ -2072,7 +2122,7 @@ namespace Heliopause
         {
             press(new[]{Key.E});
             yield return Pause(game.Settings.useHold+.15f);
-            press(new[]{Key.E,Key.DownArrow});
+            press(new[]{Key.E,game.ActionCount==3?Key.RightArrow:Key.DownArrow});
             yield return frames(3);
             Require(game.Hands.ActionWheel && game.Hands.ActionChoice==1,"second action on the wheel");
             if(picture!=null) keepsake(picture);

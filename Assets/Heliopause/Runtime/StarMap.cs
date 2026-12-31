@@ -461,11 +461,12 @@ namespace Heliopause
         // belongs to one camera pose. Never slide old relief under a moving pin.
         const int Columns=96, Lines=54, Block=8, Stride=Columns+1;
         readonly float[] heights=new float[Stride*(Lines+1)];
+        readonly float[] depths=new float[Stride*(Lines+1)];
         Texture2D contours;
         int sampled,painted;
         float low,high,interval;
         double moved;
-        (int world,double lat,double lon,double width,int cuts,int impacts,int felled) view;
+        (int world,uint seed,int terrain,double lat,double lon,double width,int cuts,int impacts,int felled) view;
 
         static float Graduations(float span)
         {
@@ -481,7 +482,8 @@ namespace Heliopause
         {
             if(FocusedWorld!=OceanWorld.World || !plot.Surface(area.center,out double lat,out double lon)) return;
             if(!forest && game.weather) forest=game.weather.GetComponent<FloraField>();
-            var next=(FocusedWorld,lat,lon,plot.GroundWidth,GroundLedger.Count,ImpactField.Version,forest?forest.Felled:0);
+            var next=(FocusedWorld,OceanWorld.Seed(FocusedWorld),ReliefMap.Revision,lat,lon,plot.GroundWidth,
+                GroundLedger.Count,ImpactField.Version,forest?forest.Felled:0);
             if(view!=next)
             {
                 view=next;
@@ -496,6 +498,7 @@ namespace Heliopause
             // complete, a stationary chart takes a single textured rectangle.
             if(sampled<heights.Length)
             {
+                bool rivers=view.terrain==4 && ReliefMap.Covers(FocusedWorld);
                 double radius=OceanWorld.Radius;
                 float step=(float)(view.width/Columns);
                 double deadline=Time.realtimeSinceStartupAsDouble+.0008;
@@ -505,6 +508,10 @@ namespace Heliopause
                     if(!plot.Surface(point,out double a,out double b,false)) return;
                     double x=a*radius,z=b*radius;
                     float y=step<=OceanWorld.Spacing && OceanWorld.TryFloor(x,z,out float floor)?floor:OceanWorld.ChartHeight(x,z,step);
+                    // Keep contours on the true floor. Interpolate signed depth
+                    // across banks, retaining the zero shoreline on older terrain.
+                    float depth=rivers?OceanWorld.Waterline(x,z)-OpenOcean.Draft-y:-y;
+                    depths[sampled]=rivers && depth>0 && OceanWorld.DryPit(x,z)?0:depth;
                     heights[sampled++]=y;
                     low=Mathf.Min(low,y);
                     high=Mathf.Max(high,y);
@@ -530,13 +537,16 @@ namespace Heliopause
                         int j=row+i;
                         float a=heights[j],b=heights[j+1],c=heights[j+Stride],d=heights[j+Stride+1];
                         float left=a+(c-a)*v,right=b+(d-b)*v,dx=right-left;
+                        float near=Mathf.Lerp(depths[j],depths[j+Stride],v);
+                        float far=Mathf.Lerp(depths[j+1],depths[j+Stride+1],v);
                         for(int x=0;x<Block;x++)
                         {
                             float u=(x+.5f)/Block,y=left+dx*u,dy=(c-a)*(1-u)+(d-b)*u;
                             float slope=Mathf.Max(.001f,Mathf.Sqrt(dx*dx+dy*dy));
                             float edge=Mathf.Abs(y-interval*Mathf.Round(y/interval))*Block/slope;
                             byte ink=slope<=.001f?(byte)0:(byte)(Mathf.Clamp01(.96f-edge)*91);
-                            if(local && !(sea && y<0) && ink==0)
+                            bool wet=sea && near+(far-near)*u>0;
+                            if(local && !wet && ink==0)
                             {
                                 // A light from the upper left brings out ridges.
                                 float shade=(dx+dy)/(slope+.12f);
@@ -544,7 +554,7 @@ namespace Heliopause
                                     new Color32(8,23,21,(byte)(shade*104));
                                 continue;
                             }
-                            data[offset++]=sea && y<0?new Color32(31,101,123,119):
+                            data[offset++]=wet?new Color32(31,101,123,119):
                                 ink>0?new Color32(179,212,181,ink):
                                 new Color32(8,23,21,(byte)Mathf.Clamp(55+36*(dx+dy)/slope,0,110));
                         }

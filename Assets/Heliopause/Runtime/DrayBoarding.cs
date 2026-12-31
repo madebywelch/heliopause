@@ -15,6 +15,7 @@ namespace Heliopause
         BoardingLadder ladder;
         BoxCollider plugLeaf;
         TouchPlate panel;
+        internal TouchPlate DoorPanel => panel;
         float depth, struck;
         int sensed=-1;
         string Door => game.Hull.Air.Leaf(ShipAir.Control.Hatch);

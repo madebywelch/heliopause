@@ -876,7 +876,7 @@ namespace Heliopause
             if(focus==Use.None && Seat==Station.Walking && !Outside && !Exterior && !ChangingSeat &&
                 joinery.AimWet(new Ray(eyes.transform.position,eyes.transform.forward)))
                 doorAimed=ShipAir.Control.WetRoom;
-            click=ReadUse(k,click);
+            click=ActionUse(k,click);
             Target=null;
             // The glass answers the finger, whatever the ship makes of it.
             if(click && Seat==Station.Walking && !Exterior && !ChangingSeat && !Build.Active) TouchPlate.Press(new Ray(eyes.transform.position,eyes.transform.forward),hand:Tools.Touch);
@@ -904,7 +904,7 @@ namespace Heliopause
                 Target??=systems.Panel?.PointAt(new Ray(eyes.transform.position,eyes.transform.forward),click,false);
             }
             if(doorAimed==ShipAir.Control.WetRoom && Target!=null && (Target.StartsWith("Open ") || Target.StartsWith("Close ")))
-                Target="E   "+Target;
+                Target="E   "+Target+(ManualDoors ? " by hand" : "");
             if (Seat==Station.Helm)
             {
                 if (k.Down(Act.Engine)) HelmAction("Engine");
@@ -921,11 +921,7 @@ namespace Heliopause
                 if (k.Down(Act.Warp)) HelmAction("Jump");
             }
             if (!Crew.Visiting && !Exterior && Target==null && focus is (Use.Hatch or Use.Earth or Use.ClimbOut) && NeedsService && k.Down(Act.Mount))
-            {
-                damage.Patch();
-                Journey.Save(this);
-                Notify(damage.CanSeal?"Frame braced. Full service under Ship on the map.":"Frame braced. The holes are still open: foam them by hand.");
-            }
+                BraceFrame();
             OfferCrane();
             if(!Exterior && !ChangingSeat && Seat==Station.Walking && !Build.Active &&
                 focus==Use.None && Target==null && damage.PlateTarget(new Ray(eyes.transform.position,eyes.transform.forward)) is HullDamage.Mouth tear)
@@ -975,10 +971,11 @@ namespace Heliopause
             {
                 // Reversing direction during the closing stroke must leave an exit.
                 if(!open && slide>0 && HatchBlocked) RequestHatch(true);
-                if(open && doorsLocked && !HatchBlocked) RequestHatch(false);
+                if(open && doorsLocked && !ManualDoors && !HatchBlocked) RequestHatch(false);
                 CloseBehind(dt);
                 TickSpaceDoor(calm);
-                slide = Mathf.MoveTowards(slide,open ? 1 : 0,dt*.85f);
+                if(Power.Live) handHatch=false;
+                slide=DoorTravel(slide,open ? 1 : 0,dt,1/.85f,handHatch);
                 MoveHatch();
                 CargoRamp?.Tick(this,dt,RampRequested);
                 TickTrike(k,calm);
@@ -1053,6 +1050,13 @@ namespace Heliopause
 
         public static Vector3 HatchTravel(float t) => Vector3.back * (1.146f * Mathf.SmoothStep(0,1,t));
 
+        void BraceFrame()
+        {
+            damage.Patch();
+            Journey.Save(this);
+            Notify(damage.CanSeal?"Frame braced. Full service under Ship on the map.":"Frame braced. The holes are still open: foam them by hand.");
+        }
+
         bool NeedsService => damage.CanPatch;
         public bool InHatch(Vector3 feet) => Model
             ? ObservedHull.Entry.Blocked(feet) || steps.OnPorch(feet) || steps.OnLadder(feet)
@@ -1061,6 +1065,12 @@ namespace Heliopause
         void Focus()
         {
             Aim();
+            if(ManualDoors && focus is (Use.Hatch or Use.BayDoor or Use.CargoDoor) &&
+                (Prompt.StartsWith("E   Open ") || Prompt.StartsWith("E   Close ")))
+            {
+                int warning=Prompt.IndexOf("     ",System.StringComparison.Ordinal);
+                Prompt=Prompt.Insert(warning<0 ? Prompt.Length : warning," by hand");
+            }
             if(Feet.EdgeInReach && Seat==Station.Walking && !ChangingSeat && !Exterior) Prompt="Space   Climb"+(Prompt.Length>0 ? "      "+Prompt : "");
             if(Feet.RungsAhead && Seat==Station.Walking && !ChangingSeat && !Exterior) Prompt="W   Climb"+(Prompt.Length>0 ? "      "+Prompt : "");
             if(!ChangingSeat && !Exterior && (Walk.Left || Fall.Loose || (Fall.Afoot || Astray) && focus==Use.None)) OfferReturn();
@@ -1098,9 +1108,11 @@ namespace Heliopause
             promptAnimal=null;
             Prompt = "";
             climbs=false;
+            second=third=Alternative.None;
+            actionTarget=null;
+            actionSlot=0;
             doorAimed=null;
             homeDoor=false;
-            offer=default;
             Stowing=false;
             slinging=Slinging.None;
             reeled=null;
@@ -1155,7 +1167,7 @@ namespace Heliopause
                         DoorsLocked?"E   Open side door and unlock":
                         steps.Fallback?"E   Open side door     Check drop":"E   Open side door";
                     if(NeedsService && !Crew.Visiting) Prompt+="      F   "+damage.PatchAction;
-                    else if(!(DoorsLocked && Crew.Visiting)) doorAimed=ShipAir.Control.Hatch;
+                    if(!(DoorsLocked && Crew.Visiting)) doorAimed=ShipAir.Control.Hatch;
                 }
                 else if(ObservedRamp is SternGate ramp && ramp.Aim(ray))
                 {
@@ -1333,7 +1345,7 @@ namespace Heliopause
 
         public bool SealDoors()
         {
-            if(Crew.Visiting || Seat!=Station.Helm || Lost ||
+            if(Crew.Visiting || Seat!=Station.Helm || Lost || ManualDoors ||
                 SideHatchOpen && HatchBlocked || RampUnsealed && RampBlocked) return false;
             if(Bay.Door.Open) Bay.Door.Toggle();
             if(Bay.CargoDoor?.Open==true) Bay.CargoDoor.Toggle();
@@ -1406,7 +1418,8 @@ namespace Heliopause
         {
             if(open==value) return;
             open=value;
-            sounds.Hatch(open);
+            handHatch=ManualDoors;
+            if(!handHatch) sounds.Hatch(open);
         }
 
         void SetStation(Station next)
@@ -1971,7 +1984,7 @@ namespace Heliopause
             // circuits on recovery, leaving propulsion for the pilot to restart.
             bool live=Power.Live;
             Home.Exchange(dt);
-            float services=systems.LoadKW+Fauna.Detector.LoadKW+(Route.Active && !Boarding?6400:0)+BoostKW*surge;
+            float services=DoorServices(elapsed)+systems.LoadKW+Fauna.Detector.LoadKW+(Route.Active && !Boarding?6400:0)+BoostKW*surge;
             if(Hull==ShipType.Turnstone) services+=Drill.Power(this,dt);
             Power.Tick(elapsed,services,EngineOn,DriveReady?Output:0,
                 Translation.magnitude+Torque.magnitude+Mathf.Abs(roll));

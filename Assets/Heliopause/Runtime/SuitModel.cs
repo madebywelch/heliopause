@@ -141,7 +141,6 @@ namespace Heliopause
             };
             m=HullFinish.Create("Closet "+layer,kind,HullFinish.Place.Cabin,HullFinish.Rgb(hex),HullFinish.Rgb(hex),metal,rough,0);
             m.hideFlags=HideFlags.HideAndDontSave;
-            if(layer=="SuitLamp") m.SetColor("_EmissionColor",new Color(1,.81f,.58f)*5);
             owned.Add(m);
             return paints[layer]=m;
         }

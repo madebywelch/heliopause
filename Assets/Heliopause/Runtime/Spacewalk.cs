@@ -46,8 +46,6 @@ namespace Heliopause
         readonly Transform body, eyes;
         readonly HullShape hull=new();
         internal readonly Lifeline Line;
-        readonly Light lamps;
-        static readonly int GroundLight=Shader.PropertyToID("_GroundLight");
         readonly HullHands gloves=new();
         internal readonly LineHands Rope=new();
         readonly SpaceVoices voices;
@@ -97,27 +95,11 @@ namespace Heliopause
             eyes=game.eyes.transform;
             Line=new Lifeline(null);
             voices=new SpaceVoices(game);
-            // What the lamps in the neck ring give to hands, rope and plating at arm's length.
-            lamps=new GameObject("Neck ring light").AddComponent<Light>();
-            lamps.transform.SetParent(body,false);
-            lamps.transform.SetLocalPositionAndRotation(new Vector3(0,Waist+.40f,.25f),Quaternion.Euler(8,0,0));
-            lamps.type=LightType.Spot;
-            lamps.spotAngle=150;
-            lamps.innerSpotAngle=60;
-            lamps.range=1.6f;
-            lamps.shadows=LightShadows.None;
-            lamps.color=new Color(1,.95f,.86f);
-            lamps.enabled=false;
         }
 
-        // They come up as the daylight goes, like the lenses in SuitSurface. By day the
-        // hands get light from the suit itself. Without it the side away from the sun is
-        // a black hole in front of a bright planet, which no spacewalk ever shows.
-        void Shine()
+        // Sunlight reflected from the suit onto the hands and line.
+        void ReflectSunlight()
         {
-            float day=Vector4.Dot(Shader.GetGlobalVector(GroundLight),new Vector4(1,1,1,0))/3;
-            lamps.intensity=.04f*(1-SmoothStep(0,1,InverseLerp(.10f,.55f,day)));
-            lamps.enabled=Floating && lamps.intensity>0;
             var sun=game.weather.daylight;
             // Gone by the time the doorway has the pilot.
             float outside=State==Phase.Adrift ? 1 : State==Phase.Boarding ? 1-Clamp01(2*clock/(first+second)) : 0;
@@ -164,7 +146,7 @@ namespace Heliopause
         {
             if(!(dt>0) || !float.IsFinite(dt)) return;
             voices.Tick(dt);
-            Shine();
+            ReflectSunlight();
             aboard=Max(0,aboard-dt);
             if(stub?.Tick(game.eyes,dt)==false) { stub.Dispose(); stub=null; }
             // Warp takes whoever is outside on the line along, and nobody else.
@@ -974,7 +956,6 @@ namespace Heliopause
             Line.Dispose();
             stub?.Dispose();
             voices.Dispose();
-            if(lamps) UnityEngine.Object.Destroy(lamps.gameObject);
             Shader.SetGlobalColor(Lifeline.SuitBounce,Color.clear);
         }
     }

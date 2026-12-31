@@ -22,10 +22,11 @@ float3 SeaBed(float2 p, out float standing)
     float2 t = frac(grid);
     bool upper = t.x+t.y >= 1;
     float2 apex = LOAD_TEXTURE2D(_FloorAtlas,texel+(upper ? int2(1,1) : int2(0,0))).rg;
-    float right = LOAD_TEXTURE2D(_FloorAtlas,texel+int2(1,0)).r;
-    float top = LOAD_TEXTURE2D(_FloorAtlas,texel+int2(0,1)).r;
-    float2 slope = upper ? apex.r-float2(top,right) : float2(right,top)-apex.r;
-    standing = apex.g;
+    float2 right = LOAD_TEXTURE2D(_FloorAtlas,texel+int2(1,0)).rg;
+    float2 top = LOAD_TEXTURE2D(_FloorAtlas,texel+int2(0,1)).rg;
+    float2 slope = upper ? apex.r-float2(top.r,right.r) : float2(right.r,top.r)-apex.r;
+    float2 waterSlope = upper ? apex.g-float2(top.g,right.g) : float2(right.g,top.g)-apex.g;
+    standing = apex.g + dot(waterSlope,upper ? t-1 : t);
     return float3(apex.r + dot(slope,upper ? t-1 : t),slope/_SurfDomain.z);
 }
 float3 SeaBed(float2 p)
@@ -155,6 +156,12 @@ float3 SeaSurface(float2 p, out float depth, out Surge surge)
     float3 floor = SeaBed(p,standing);
     float2 coast = Coast(p);
     depth = standing-_SurfDomain.x-floor.x;
+    if (standing > 0)
+    {
+        surge = (Surge)0;
+        surge.level = standing;
+        return float3(standing,0,0);
+    }
     surge = ShoreWave(p,depth,coast);
     float shore = surge.height;
     surge.level = standing+shore;

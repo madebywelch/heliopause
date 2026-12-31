@@ -195,11 +195,10 @@ namespace Heliopause
             int count=FuelCellKit.Whole(cell);
             bool part=level*FuelCellKit.Segments>count+.02f;
             var glow=level<=.05f?FuelCellKit.Glow.Flat:level<=.2f?FuelCellKit.Glow.Low:FuelCellKit.Glow.Ready;
-            // An empty cell blinks its last segment. A charging one pulses
-            // the segment it is filling.
-            float beat=Mathf.Repeat(Time.time,1.1f);
-            if(count==0) count=beat<.18f?1:0;
-            else if(charging && count<FuelCellKit.Segments && beat<.55f) { count++; part=false; }
+            // The cell feeds its own window, so an empty one stays dark until
+            // the contacts have put charge in. The hand prompt still says 0%.
+            // A charging one pulses the segment it is filling.
+            if(charging && count is >0 and <FuelCellKit.Segments && Mathf.Repeat(Time.time,1.1f)<.55f) { count++; part=false; }
             float sweep=(Time.time-seated)*9;
             if(sweep<count) { count=Mathf.FloorToInt(sweep); part=false; }
             var next=FuelCellKit.Window(count,glow,part);
@@ -208,8 +207,11 @@ namespace Heliopause
             percent=cell.Percent;
             atlas=owner.Atlas;
             var tint=glow==FuelCellKit.Glow.Ready?Teal:glow==FuelCellKit.Glow.Low?Amber:Red;
-            readout.Text(-1.5f,-2,percent.ToString(),19,tint,true,30);
-            readout.Text(0,-10.5f,"%",7,tint,true);
+            if(percent>0)
+            {
+                readout.Text(-1.5f,-2,percent.ToString(),19,tint,true,30);
+                readout.Text(0,-10.5f,"%",7,tint,true);
+            }
             readout.Present();
         }
 

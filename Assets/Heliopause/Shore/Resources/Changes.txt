@@ -1,3 +1,25 @@
+0476
+- Quest marks lead to machines and show one distance to followed ore
+- The quest points to Swift's power socket opposite the steps
+- A stream feeds the pond by your first landing on Vesper
+- Point rewards show the way to Attributes through Quests
+- Hold Use for more choices at damaged doors, suit closets and cargo
+- Vesper's terrain preview has softer meadows and rougher tundra
+- Vesper's snowy preview cliffs have fewer even rows of dark rock
+- Dark stones show between snowdrifts in Vesper's terrain preview
+- Aim at a dark home panel to see how to restore power
+- Vesper's inland rivers now show on the local star map
+- Dark graphite layers flash silver against the soil
+- Suit closets no longer light up when you walk near them
+- Solar panels and arrays stop tracking when power runs out
+- Builder robots go dark and stop welding when power runs out
+- Empty fuel cells go dark until they are charged again
+- Ore box and freight case grip marks no longer glow in the dark
+- Suit lamps stay dark without power, even on spacewalks
+- Foam sockets go dark and stop filling cans when power cuts out
+- With no power, open Swift's doors and lower the steps by hand
+- Swift's door symbols and air lamps go dark when the pack runs out
+
 0475
 - See shortcuts beside items to move one, half, a stack or more
 - Herds on Vesper find drinking spots at the river's edge

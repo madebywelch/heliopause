@@ -40,6 +40,8 @@ namespace Heliopause
         internal double3 reach;
 #endif
         internal int revision;
+        internal float4 domain;
+        internal float mean;
         internal float radius, cell, width; // of the baked planet, of one map cell, of a sample
 
         public void Execute(int i)
@@ -105,14 +107,31 @@ namespace Heliopause
             return h + (8 + rock) * Ease(44, 21, cap + 4 * rock);
         }
 
-        static float Tributary(float x, float z, float h, float rock)
+        // The bed and the standing water atlas use the same two long profiles.
+        static float2 Headwater(float x)
         {
-            // Water levels at the spring, upper bend, ford and lip.
             float u = clamp(x, -350.0f, 94.0f);
             float stage = 20 + (94 - u) / 94 + max(0, -u) * .01079f
                 + max(0, -140 - u) * .07381f + max(0, -245 - u) * .13333f;
             float axis = 160 - .5f * u + max(0, -140 - u) / 6 + max(0, -245 - u) * .286f
                 + 4 * sin(.055f * u) * Ease(18, 48, abs(u));
+            return float2(stage, axis);
+        }
+
+        static float2 Outlet(float x)
+        {
+            float v = clamp(x, 117.0f, 410.0f) - 117;
+            float way = 45 - .548f * v - .041f * max(0, v - 73) + .21f * max(0, v - 168)
+                + 4 * sin(.085f * v) * Ease(0, 30, v);
+            float level = 12.5f - .048f * v - .0046f * max(0, v - 73)
+                + .0126f * max(0, v - 168) + .02f * max(0, v - 243);
+            return float2(level, way);
+        }
+
+        static float Tributary(float x, float z, float h, float rock)
+        {
+            float2 headwaterProfile = Headwater(x);
+            float stage = headwaterProfile.x, axis = headwaterProfile.y;
             float across = (z - axis) * .89f;
             float reach = Ease(-384, -350, x) * Ease(132, 94, x);
             float ford = Ease(29, 9, abs(x));
@@ -146,11 +165,8 @@ namespace Heliopause
             h = lerp(h, bowl, Ease(1.83f, 1.05f, basin) * Ease(98, 80, z));
 
             // The outlet steepens over ribs then fans out at the tidal end.
-            float v = clamp(x, 117.0f, 410.0f) - 117;
-            float way = 45 - .548f * v - .041f * max(0, v - 73) + .21f * max(0, v - 168)
-                + 4 * sin(.085f * v) * Ease(0, 30, v);
-            float level = 12.5f - .048f * v - .0046f * max(0, v - 73)
-                + .0126f * max(0, v - 168) + .02f * max(0, v - 243);
+            float2 outletProfile = Outlet(x);
+            float level = outletProfile.x, way = outletProfile.y;
             float wet = Ease(105, 117, x) * Ease(436, 410, x);
             return Reach(h, (z - way) * .87f, level, .76f, saturate(.5f - .45f * rock), wet);
         }
@@ -194,6 +210,46 @@ namespace Heliopause
             return lerp(original, h, Ease(256, 48, px));
         }
         // End terraces
+
+        // At a contact vertex, in the same coordinates as Tributary. Carry
+        // the surface a triangle past the wet edge so the bed clips the bank.
+        // Zero is open ocean, whose rendered surface already includes draft.
+        internal static float RiverVertex(float x, float z)
+        {
+            if (z >= 96 && x >= -356 && x <= 100)
+            {
+                float2 upper = Headwater(x);
+                if (z >= 112 && abs(z - upper.y) <= 10 + 4 * Ease(29, 9, abs(x)))
+                    return upper.x + OpenOcean.Draft;
+                if (abs(x - 94) <= 8 && z <= 112)
+                    return 13 + 7 * Ease(102, 110, z) + OpenOcean.Draft;
+            }
+            if (z >= 80 && z <= 100 && abs(x - 94) <= 8)
+                return 12.5f + .5f * Ease(80, 100, z) + OpenOcean.Draft;
+            if (x >= 116 && x < 412)
+            {
+                float2 lower = Outlet(x);
+                if (abs(z - lower.y) <= 10)
+                    return max(0, lower.x + OpenOcean.Draft) * Ease(412, 404, x);
+            }
+            if (length(float2((x - 89) / 28, (z - 54) / 32)) <= 1.23f)
+                return 12.5f + OpenOcean.Draft;
+            return 0;
+        }
+
+        // Tangents on either side of the pond. The western shelf is still.
+        internal static float2 RiverFlow(float x, float z)
+        {
+            if (z >= 112 && x < 92)
+            {
+                float a = Headwater(x - .5f).y, b = Headwater(x + .5f).y;
+                return normalize(float2(1, b - a)) * lerp(.4f, 1.4f, Ease(10, 80, abs(x)));
+            }
+            if (z > 80) return float2(0, -1.4f * Ease(80, 102, z));
+            if (x < 117) return float2(.5f, -.24f) * Ease(94, 117, x);
+            float left = Outlet(x - .5f).y, right = Outlet(x + .5f).y;
+            return normalize(float2(1, right - left)) * lerp(.55f, 1.1f, Ease(117, 150, x)) * Ease(412, 360, x);
+        }
 
         static float Keep(float px, float wave) => 1 - Ease(.22f, .55f, px / wave);
         static uint Mix32(uint h) { h = (h ^ (h >> 16)) * 0x7feb352du; h = (h ^ (h >> 15)) * 0x846ca68bu; return h ^ (h >> 16); }
@@ -382,34 +438,62 @@ namespace Heliopause
             inlet = max(inlet, tide * strength * Ease(span * 2, 0, edge));
         }
 
-        // Resistant beds dip with the long wave. The step is continuous even
-        // across a layer boundary. Weakly drained flats collect shallow hollows.
-        static float Beds(Place p, float h, float grade, float hard, float moist, float flow, float px)
+        // Undo the bake's turn before entering Habitat's seeded sphere.
+        // Use this sample's valley floor, never the cached finished terrain.
+        readonly float4 Country(Place p, float ground, float valley)
+        {
+            float3 v = float3(p.cell) * 1024 + p.f;
+            float sn = (float)sin(ReliefMap.Turn), cs = (float)cos(ReliefMap.Turn);
+            float3 site = float3(v.x, v.y * cs + v.z * sn - radius, v.z * cs - v.y * sn);
+            float3 q = site * domain.w + domain.xyz;
+            var r = OceanWorld.RotateBand(q);
+            float rise = ground <= 10 ? ground : OceanWorld.Life(ground - valley);
+            var b = Habitat.Country(site, q, r, rise, true, out var climate, out _);
+            var zone = new ThermalZone(mean, site.x / radius, WorldClimate.Field(q, r, climate), ground);
+            float4 mix = float4(b.Heath, b.Meadow, b.Woodland, b.Marsh) * (1 - zone.Frost - zone.Heat);
+            // Resistance, joint relief at 64 m, hummocks at 16 m, hollow depth.
+            return mix.x * float4(1.18f, 1.30f, .23f, 1.20f)  // heath
+                 + mix.y * float4(.46f, .48f, .08f, .85f)    // meadow
+                 + mix.z * float4(.80f, .95f, .48f, 1.55f)   // woodland
+                 + mix.w * float4(.18f, .34f, .34f, 2.65f)   // marsh
+                 + zone.Frost * float4(1.04f, .72f, .65f, 1.90f)
+                 + zone.Heat * float4(1.22f, .38f, .04f, .42f);
+        }
+
+        readonly float Beds(Place p, float h, float grade, float hard, float moist, Terrain s, float px)
         {
             float keep = Keep(px, 96) * Ease(Drowned - 6, Drowned + 8, h);
             if (keep <= 0) return h;
+            float4 bed = Country(p, h - Drowned, max(0, s.floor - Drowned));
             float fold = Swell(p, 2, 193u).w;
             float joint = Swell(p, 4, 194u).w * Keep(px, 48);
+            float grain = Swell(p, 6, 195u).w * Keep(px, 16);
             // Each 24 m interval may contain one resistant seam. Move its
             // centre and vary its thickness independently along the folded stack.
             float strata = h + 18 * fold + 2 * joint;
             float band = floor(strata / 24);
             uint key = unchecked((uint)(int)band);
+            // Leave a soft bed in each group of three. Shifting it by one
+            // slot allows at most three adjacent ledges, even on bare cliffs.
+            uint soft = 1u + (Mix32((key / 3u) ^ 198u) & 1u);
+            bool resistant = key % 3u != soft;
+            // Keep width and strength from reusing the hash of a neighbour.
+            key <<= 3;
             float offset = strata - 24 * band - lerp(7, 17, Unit(key ^ 195u));
             float width = lerp(1.5f, 3.5f, Unit(key ^ 196u));
 
             // A stream strips cover on shallower slopes. Fractures and weak
             // layers interrupt the outcrop even where the regional rock is hard.
-            float exposure = Ease(.10f, .34f, grade * (1 + 1.8f * flow));
+            float exposure = Ease(.10f, .34f, grade * (1 + 1.8f * s.flow));
             float strength = Ease(.22f, .78f, Unit(key ^ 197u) + .6f * joint + .35f * fold);
             // Both ramps agree in value and slope outside the seam's shoulders,
             // so switching bands cannot leave a rim.
-            float ledge = 6 * hard * exposure * strength
-                * (Ease(-width, width, offset) - Ease(-7, 7, offset));
+            float ledge = resistant ? 6 * hard * exposure * strength
+                * (Ease(-width, width, offset) - Ease(-7, 7, offset)) : 0;
             float slope = Ease(.025f, .16f, grade);
-            float damp = (1 - slope) * (1 - saturate(2 * flow)) * Ease(.15f, .75f, moist);
+            float damp = (1 - slope) * (1 - saturate(2 * s.flow)) * Ease(.15f, .75f, moist);
             float hollow = damp * Ease(-.04f, -.42f, fold + .45f * joint);
-            return h + keep * (ledge + (.35f + hard) * joint - 1.8f * hollow);
+            return h + keep * (bed.x * ledge + bed.y * (.35f + hard) * joint + bed.z * grain - bed.w * hollow);
         }
 
         // Open water. Every wide reach near a place adds to one level, one distance
@@ -671,7 +755,7 @@ namespace Heliopause
                 h += 95 * .7f * (1 - relief) * (1 - sea) * (1 - s.flow) * Ease(0, 160, Hs) * Keep(px, 8192)
                     * max(-.2f, Swell(p, -3, 140).w);
             if (revision == 4)
-                h = Beds(p, h, sqrt(s1), hard, o.moist, s.flow, px);
+                h = Beds(p, h, sqrt(s1), hard, o.moist, s, px);
             h = lerp(h, bank, hold);
             if (river.sum > 0)
             {

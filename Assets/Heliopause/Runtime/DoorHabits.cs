@@ -21,7 +21,7 @@ namespace Heliopause
 
         bool homeDoor;
         internal bool DoorChoices => !Build.Active && Inventory.OnFoot(this) &&
-            (doorAimed.HasValue || homeDoor && focus==Use.Home);
+            (doorAimed.HasValue && !ManualDoors || homeDoor && focus==Use.Home);
         internal bool DoorAutomatic => doorAimed is Control door ? ClosesBehind(door) :
             homeView.Site.Parts.TryGetValue(homeKey,out var part) && part.Is(HomePart.AutoClose);
         internal string DoorVerb => doorAimed switch
@@ -32,53 +32,90 @@ namespace Heliopause
             Control.Ramp when focus==Use.Roof=>Skylight.Open?"Close":"Open",
             Control.Ramp=>ObservedRamp is SternGate ramp && ramp.Moving?"Reverse ramp":
                 (Crew.Visiting?ObservedRamp.Open:RampRequested)?"Raise ramp":"Lower ramp",
-            Control.Hatch=>open?"Close":"Open",
+            Control.Hatch=>open?"Close":!Aloft && !steps.CanOpen?"Lower steps":"Open",
             _=>homeView.Site.Parts.TryGetValue(homeKey,out var part) && part.Is(HomePart.Open)?"Close":"Open"
         };
 
-        // Resolve the same offer again at release. A different box, fitting or
-        // operation (for example a print finishing) cancels the gesture.
-        enum Extra { None, Cooler, Storage, Draw, Deposit, Tip }
-        (Extra action,string usual,string other,Shipment box) offer;
-        internal bool ActionChoices => DoorChoices || offer.action!=Extra.None && !Build.Active &&
-            Inventory.OnFoot(this) && focus is Use.Home or Use.Freight;
-        internal string ActionLabel(int index) => DoorChoices ?
-            index==0?DoorVerb:DoorAutomatic?"Auto-close off":"Auto-close on" :
-            index==0?offer.usual:offer.other;
-
-        (Control? door, HomeField.View view, ushort key, Use action, Extra extra, string usual, Shipment box) heldTarget;
-        bool ReadUse(Hands keys,bool click)
+        enum Alternative { None, Automatic, Brace, Winch, Shelf, Recover, Fill, Lash, Unlash, TakeIn, Cooler, Storage, Draw, Tip }
+        Alternative second,third;
+        object actionTarget;
+        int actionSlot;
+        string usual,otherLabel;
+        internal bool ActionChoices => !Build.Active && Inventory.OnFoot(this) && focus!=Use.Return && second!=Alternative.None;
+        internal int ActionCount => third==Alternative.None?2:3;
+        internal bool RepairOffered => second==Alternative.Brace || third==Alternative.Brace;
+        internal int ActionSign(int index) =>
+            ActionCount==2 && (focus==Use.Home && !homeDoor || second==Alternative.Fill) ? 7+index :
+            index==0 ? DoorChoices?3:5 :
+            (index==1?second:third) switch { Alternative.Automatic=>4, Alternative.Brace=>6, _=>5 };
+        internal string ActionLabel(int index) => index==0 ? usual : (index==1?second:third) switch
         {
+            Alternative.Automatic=>DoorAutomatic?"Auto-close off":"Auto-close on",
+            Alternative.Brace=>"Brace frame",
+            Alternative.Winch when actionTarget is Vehicle v=>(v.Here?"Winch ":"Recover ")+v.Spec.Callsign,
+            Alternative.Shelf=>"Open shelf",
+            Alternative.Recover=>"Recover gear",
+            Alternative.Fill=>"Put your ore in",
+            Alternative.Lash=>"Lash down",
+            Alternative.Unlash=>"Undo strap",
+            Alternative.TakeIn=>"Take in boxes",
+            _=>otherLabel
+        };
+
+        void OfferAction(Alternative option,string verb,object target=null,int slot=0,string label=null)
+        {
+            if(second==Alternative.None) second=option;
+            else third=option;
+            usual=verb;
+            otherLabel=label;
+            actionTarget=target;
+            actionSlot=slot;
+        }
+
+        // Keep the same object, hanger or sling row and the same choices until release.
+        (Control?, HomeField.View, ushort, Use, object, int, Alternative, Alternative, string) heldAction;
+        bool ActionUse(Hands keys,bool click)
+        {
+            if(DoorChoices) OfferAction(Alternative.Automatic,DoorVerb);
+            if(focus is (Use.Hatch or Use.Earth or Use.ClimbOut) && !Crew.Visiting && NeedsService && Prompt.Contains("E   "))
+                OfferAction(Alternative.Brace,doorAimed.HasValue?DoorVerb:focus==Use.ClimbOut?"Climb out":open?"Close":"Open");
+            if(focus==Use.Stern && doorAimed.HasValue && Winched is Vehicle stray && Prompt.Contains("E   "))
+                OfferAction(Alternative.Winch,DoorVerb,stray);
             if(!ActionChoices && !keys.ActionPending && !keys.ActionReleased) return click;
             ushort key=focus!=Use.Home?(ushort)0:homeDoor?homeKey:homeFitting;
-            var target=(doorAimed,focus==Use.Home?homeView:null,key,focus,offer.action,offer.usual,offer.box);
+            var target=(doorAimed,focus==Use.Home?homeView:null,key,focus,actionTarget,actionSlot,second,third,usual);
             if(keys.ActionPending || keys.ActionReleased)
             {
-                if(!ActionChoices || !heldTarget.Equals(target))
+                if(!ActionChoices || !heldAction.Equals(target))
                 {
                     keys.CancelAction();
                     return false;
                 }
                 if(!keys.ActionReleased) return false;
-                if(keys.ActionChoice==1)
+                if(keys.ActionChoice<=0) return keys.ActionChoice==0;
+                switch(keys.ActionChoice==1?second:third)
                 {
-                    switch(offer.action)
-                    {
-                        case Extra.Cooler: HandleHome(cooler:true); break;
-                        case Extra.Storage: OpenLocker(homeView.Site,homeFitting); break;
-                        case Extra.Draw: TransferOil(homeView.Site.Fittings[homeFitting],true); break;
-                        case Extra.Deposit:
-                        case Extra.Tip: HandleBox(); break;
-                        default:
-                            if(doorAimed is Control door) TurnHabit(door);
-                            else HandleHome(HomePart.AutoClose);
-                            break;
-                    }
+                    case Alternative.Automatic:
+                        if(doorAimed is Control door) TurnHabit(door);
+                        else HandleHome(HomePart.AutoClose);
+                        break;
+                    case Alternative.Brace: BraceFrame(); break;
+                    case Alternative.Winch: Winch(); break;
+                    case Alternative.Recover:
+                    case Alternative.Shelf: OpenShelf(); break;
+                    case Alternative.Cooler: HandleHome(cooler:true); break;
+                    case Alternative.Storage: OpenLocker(homeView.Site,homeFitting); break;
+                    case Alternative.Draw: TransferOil(homeView.Site.Fittings[homeFitting],true); break;
+                    case Alternative.Tip:
+                    case Alternative.Fill: HandleBox(); break;
+                    case Alternative.Lash:
+                    case Alternative.Unlash: Lash(); break;
+                    case Alternative.TakeIn: SlingAll(); break;
                 }
-                return keys.ActionChoice==0;
+                return false;
             }
-            if(!keys.Down(Act.Use) || !keys.Held(Act.Use)) return click;
-            heldTarget=target;
+            if(!ActionChoices || !keys.Down(Act.Use) || !keys.Held(Act.Use)) return click;
+            heldAction=target;
             keys.BeginAction();
             return false;
         }
@@ -98,14 +135,50 @@ namespace Heliopause
             used&=~bit;
         }
 
+        internal bool ManualDoors => ObservedHull==ShipType.Swift && !Power.Live;
+        bool handHatch;
+        float doorKJ;
+
+        // A power cut stops a motor mid-stroke. A fresh pull on the door
+        // disengages it for one slow stroke, including an emergency release.
+        internal float DoorTravel(float at,float goal,float dt,float duration,bool hand)
+        {
+            if(at==goal) return at;
+            float remaining=Mathf.Abs(goal-at)*duration;
+            float seconds=DoorSeconds(dt,hand,remaining);
+            return seconds>=remaining ? goal : Mathf.MoveTowards(at,goal,seconds/duration);
+        }
+
+        internal float DoorSeconds(float dt,bool hand,float remaining=float.PositiveInfinity)
+        {
+            if(ManualDoors) return hand ? dt/3 : 0;
+            if(Hull==ShipType.Swift) doorKJ+=.35f*Mathf.Min(dt,remaining);
+            return dt;
+        }
+
+        // Steps and leaves run on frame time, while the pack can tick in warp.
+        float DoorServices(float elapsed)
+        {
+            if(Hull!=ShipType.Swift || elapsed<=0) return 0;
+            float load=doorKJ/elapsed;
+            doorKJ=0;
+            return Power.Live ? load+(Closers!=0 ? .005f : 0) : 0;
+        }
+
         void CloseBehind(float dt)
         {
             // A passenger on their last air cannot wait for someone to notice.
-            if(InOrbit && (open || RampRequested) && Crew.PassengerLowOnAir)
+            if(InOrbit && (SideHatchOpen || RampRequested) && Crew.PassengerLowOnAir)
             {
-                if(open && !Occupied(Control.Hatch)) Close(Control.Hatch);
+                if(SideHatchOpen && !Occupied(Control.Hatch))
+                {
+                    Close(Control.Hatch);
+                    if(ManualDoors) handHatch=true;
+                }
                 if(RampRequested && !Occupied(Control.Ramp)) Close(Control.Ramp);
             }
+            // Keep the passenger emergency release above, forget stale passages.
+            if(ManualDoors) { used=0; return; }
             for(int i=0;i<Doors;i++)
             {
                 var door=(Control)i;

@@ -206,6 +206,7 @@ namespace Heliopause
             if (Freshwater.Water(east,north,out _)) return standing;
 #endif
             if (depth > 0 && OceanWorld.DryPit(east,north)) { depth = 0; return standing; }
+            if (standing > 0) return standing;
             var coast = OceanWorld.Coast(east,north);
             float shore = ShoreWave(point,depth,coast);
             // Over dry sand this is the level of the sheet that washes it.

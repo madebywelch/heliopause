@@ -32,6 +32,7 @@ namespace Heliopause
         internal const int Current = 4;
         static int DefaultTerrain => LandingSite.Varied ? LandingSite.PreviewTerrain : 2;
         internal static int Revision { get; private set; }
+        internal static float Mean { get; private set; }
 #if UNITY_EDITOR
         // Editor reload and preview changes can bypass Weather.SelectTerrain.
         internal static event Action<int> BeforeChange;
@@ -48,6 +49,7 @@ namespace Heliopause
             // Read the asset on the main thread before any worker can sample it.
             if (revision != 0) Load(revision);
             else Release();
+            Mean = revision == 4 ? WorldClimate.Base(0) : 0;
             Revision = revision;
             LandingSite.ForgetTerrain();
             LifeAtlas.Forget();
@@ -94,6 +96,7 @@ namespace Heliopause
 #if UNITY_EDITOR
                 reach = Freshwater.Origin + double3(0,0,Turn * Radius),
 #endif
+                domain = Revision == 4 ? (float4)OceanWorld.Domain(0) : default, mean = Mean,
                 revision = Revision, nodes = nodes, apron = apron, columns = columns, points = points, ground = ground,
                 radius = (float)Radius, cell = (float)(Radius * PI_DBL / (2 * Relief.N)), width = max(width, OceanWorld.Spacing) };
         }

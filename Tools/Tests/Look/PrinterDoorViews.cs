@@ -12,6 +12,34 @@ namespace Heliopause
 {
     public static partial class LookViews
     {
+        [LookView("repair-wheel")]
+        static IEnumerator RepairWheel(Vector3 spot,Vector3 light)
+        {
+            var hud=game.GetComponent<Instruments>();
+            hud.enabled=true;
+            typeof(Instruments).GetProperty("ShowFps").SetValue(hud,false);
+            Helmet(false);
+            var door=game.steps.HatchBounds;
+            Stand(new Vector3(door.min.x-1.15f,.05f,door.center.z),90,0);
+            game.Feet.Reset();
+            yield return Frames(50);
+            typeof(HullDamage).GetProperty("Integrity").SetValue(game.damage,0f);
+            Look(door.center+Vector3.up*.32f);
+            yield return Frames(12);
+            if(!game.RepairOffered || game.ActionCount!=3) throw new InvalidOperationException(game.Prompt);
+            Save("repair-door");
+            Press(Key.E);
+            yield return Frames(24);
+            Press(Key.E,Key.LeftArrow);
+            yield return Frames(6);
+            if(!game.Hands.ActionWheel || game.Hands.ActionChoice!=2) throw new InvalidOperationException("No repair choice");
+            Save("repair-wheel");
+            Press();
+            yield return Frames(3);
+            if(game.damage.FrameFailed || game.HatchRequested || game.ClosesBehind(ShipAir.Control.Hatch))
+                throw new InvalidOperationException("Repair missed or changed the door");
+        }
+
         [LookView("door-wheel")]
         static IEnumerator DoorWheel(Vector3 spot,Vector3 light)
         {

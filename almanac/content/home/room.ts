@@ -97,7 +97,7 @@ export default {
     },
     {
       heading: "Fit out the floor",
-      body: "On the Living page, choose Locker for supplies or Suit closet for suits. The closet stays open. Aim at a suit and press E to trade it for yours. Keep furniture clear of the doorway. Turn with the wheel, lift with F, copy with C or hold X to recover materials.",
+      body: "On the Living page, choose Locker for supplies or Suit closet for suits. The closet stays open. Aim at a suit and tap E to trade it for yours. Hold E and choose Open shelf to reach the gear behind it. Keep furniture clear of the doorway. Turn with the wheel, lift with F, copy with C or hold X to recover materials.",
       picture: photos.inside,
     },
   ],

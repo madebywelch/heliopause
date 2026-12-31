@@ -567,15 +567,18 @@ namespace Heliopause
                 RobotRing.Resting=>new Color(1,.74f,.46f)*1.5f, _=>Color.black
             };
             if(s.Ring==RobotRing.Help) want*=.62f+.38f*Sin(clock*2*PI*.55f);
-            var next=fresh?want:Color.Lerp(light,want,1-Exp(-7*dt));
-            if(next!=light || fresh)
+            // Cut power immediately, even if the robot stopped halfway through a job.
+            bool dark=s.Ring==RobotRing.Dark;
+            var next=fresh || dark?want:Color.Lerp(light,want,1-Exp(-7*dt));
+            if(next!=light || fresh || s.Ring!=was.Ring)
             {
                 light=next;
                 ring.SetColor("_EmissionColor",light);
                 float most=Max(light.r,Max(light.g,light.b));
-                ring.SetColor("_BaseColor",most>.05f?Color.Lerp(new Color(.30f,.29f,.27f),light/most,.55f):new Color(.12f,.12f,.12f));
+                // The red band remains visible in sunlight or a pilot's lamp.
+                ring.SetColor("_BaseColor",dark?new Color(.92f,.055f,.018f):most>.05f?Color.Lerp(new Color(.30f,.29f,.27f),light/most,.55f):new Color(.12f,.12f,.12f));
             }
-            float lit=fresh?(s.Lamp?1:0):MoveTowards(glowing,s.Lamp?1:0,dt*4);
+            float lit=dark?0:fresh?(s.Lamp?1:0):MoveTowards(glowing,s.Lamp?1:0,dt*4);
             if(lit!=glowing || fresh)
             {
                 glowing=lit;
@@ -597,7 +600,7 @@ namespace Heliopause
         void Work(in RobotState s,float moved,float turned,float away,float dt)
         {
             float u=s.Share;
-            bool burning=s.Job==RobotJob.Weld && u>=Strike && u<Quench && away<120;
+            bool burning=s.Ring!=RobotRing.Dark && s.Job==RobotJob.Weld && u>=Strike && u<Quench && away<120;
             float pace=dt>0 && was.Job==RobotJob.Weld?Max(.05f,(u-was.Share)/dt/(Quench-Strike)):.33f;
             fire.Weld(burning,s.Panel,s.Target,s.End,InverseLerp(Strike,Quench,u),pace,dt);
             if(!game || !(dt>0)) return;

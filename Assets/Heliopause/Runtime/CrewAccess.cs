@@ -207,6 +207,7 @@ namespace Heliopause
                     game.joinery.SetWet(r.Open);
                     return Now(game.joinery.WetOpen==r.Open);
                 case CrewAsk.Habit:
+                    if(game.ManualDoors) return CrewAnswer.Blocked;
                     var door=(ShipAir.Control)r.Slot;
                     if(!(door switch
                     {

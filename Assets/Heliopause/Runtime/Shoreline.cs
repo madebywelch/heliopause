@@ -38,6 +38,9 @@ namespace Heliopause
         {
             double east = x * (double)IslandStream.Side, north = z * (double)IslandStream.Side;
             const int Skip = Step / Spacing;
+            // A single tile can contain both high dry banks and a perched
+            // stream. Its southwest corner need not be near any water.
+            bool river = RiverArea(World, east, north, IslandStream.Side);
             // Waves only feel a shore that is shallow or barely dry.
             float level = Waterline(east, north) - OpenOcean.Draft;
             bool near = false, wet = false;
@@ -46,7 +49,7 @@ namespace Heliopause
                 near |= level - h is > -3 and < 12;
                 wet |= h < level;
             }
-            if (!near)
+            if (!near && !river)
             {
                 for (int k = 0; k < open.Length; k++)
                     open[k] = wet ? Fetch(east + k % Sites * SiteSpacing, north + k / Sites * SiteSpacing) : 1;
@@ -109,6 +112,11 @@ namespace Heliopause
             for (int i = 0; i < side; i++)
                 coast[j * side + i] = new Vector2(Blend(metres, Lattice, i / (float)Skip + Pad, j / (float)Skip + Pad),
                     Blend(calm, Inner + 1, i / (float)Skip, j / (float)Skip));
+            if (river)
+                for (int j = 0; j < side; j++)
+                for (int i = 0; i < side; i++)
+                    if (Waterline(east + i * Spacing, north + j * Spacing) > 0)
+                        coast[j * side + i].y = 0;
             return true;
         }
 

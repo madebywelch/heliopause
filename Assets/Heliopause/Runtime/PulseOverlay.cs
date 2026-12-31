@@ -16,7 +16,7 @@ namespace Heliopause
         Dictionary<OreSweep.Echo,(Rect tag,Rect leaving,float until)> lastCaption=new(),nextCaption=new();
         readonly Vector2[] clipped=new Vector2[PulseShape.Capacity+8];
 
-        void ScanMarks(float w,float h,float scale,bool helm)
+        void ScanMarks(float w,float h,float scale,bool helm,Landmark? labeledOre)
         {
             var sweep=game.avionics.Minerals;
             if(!game.avionics.OreMode || !sweep.Active || Event.current.type!=EventType.Repaint || TitleView.Covers ||
@@ -41,7 +41,12 @@ namespace Heliopause
                 float distance=Vector3.Distance(position,game.eyes.transform.position);
                 if(distance<.5f || distance>2*sweep.Reach) continue;
                 float fade=Mathf.SmoothStep(1,0,Mathf.InverseLerp(6,OreSweep.GlowSeconds,elapsed));
-                if(fade>0 && distance<950 && TraceDeposit(hit,w,h,fade*Mathf.Clamp01((950-distance)/250),out var top))
+                Vector2 top=default;
+                bool glowing=fade>0 && distance<950 && TraceDeposit(hit,w,h,fade*Mathf.Clamp01((950-distance)/250),out top);
+                // Guidance already names this outcrop. Keep its glow without a second range.
+                if(!hit.Liquid && labeledOre is Landmark pin &&
+                    pin.Latitude==hit.Site.Latitude && pin.Longitude==hit.Site.Longitude) continue;
+                if(glowing)
                 {
                     string name=DepositSigns.Label(hit.Name);
                     int group=0;

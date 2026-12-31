@@ -350,7 +350,11 @@ namespace Heliopause
             Prompt=there!=Outfit.None ? $"E   Put on the {Outfits.Of(there).Name}" : outfit!=Outfit.None ? $"E   Hang up the {Outfits.Of(outfit).Name}" : "";
             // What lies on the shelf of a friend is his.
             if(aimed.Ship<0 && (!aimed.OpenRail || RailGear))
+            {
+                if(Prompt.Length>0)
+                    OfferAction(aimed.OpenRail?Alternative.Recover:Alternative.Shelf,there!=Outfit.None?"Put on suit":"Hang up suit",aimed,hanger);
                 Prompt+=(Prompt.Length>0?"      ":"")+(aimed.OpenRail?"F   Recover gear":"F   Shelf");
+            }
             return true;
         }
 

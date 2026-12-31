@@ -87,7 +87,7 @@ export default {
     {
       // Runtime/FreightCase.cs and LeftBehind.cs.
       heading: "Carry an ore box",
-      body: "The open box has a black grip across the top. Anyone in the crew can carry it. Press E to pick it up and E again to set it down on clear deck or dry ground. At a tripod drill, look for Set under chute.",
+      body: "The open box has a black grip across the top. Anyone in the crew can carry it. Press E to pick it up and E again to set it down on clear deck or dry ground. On your ship or on the ground, hold E at the box and choose Put your ore in to move ore from your pack. At a tripod drill, look for Set under chute.",
       picture: {
         src: "/tool-box-ground.webp",
         alt: "Two open ore boxes in the grass. Green and brown lumps fill the one on the left.",
@@ -105,7 +105,7 @@ export default {
     // Runtime/Substance.cs (Print.Table, Bar), ShipCargo.cs (Offer), CrewRequest.cs and LashStraps.cs.
     {
       heading: "Print a cargo strap",
-      body: "At the ship printer, choose Cargo strap. Each takes 1 steel, 1 carbon and 6 seconds. Put one in your pack for each case or vehicle on Dray’s deck. Aim at the load and press L. Guests can secure cases with their own straps. Only the host can secure vehicles.",
+      body: "At the ship printer, choose Cargo strap. Each takes 1 steel, 1 carbon and 6 seconds. Put one in your pack for each case or vehicle on Dray’s deck. Aim at the load and press L. At a case you can also hold E and choose Lash down or Undo strap. Guests can secure cases with their own straps. Only the host can secure vehicles.",
       picture: {
         src: "/craft-strap.webp",
         alt: "The ship printer shows a rolled orange cargo strap with a silver ratchet and the Print button below.",
@@ -124,7 +124,7 @@ export default {
     {
       // Runtime/Expedition.cs (HandReach), Freight.cs (FreightReach), LoadSlings.cs (Aim).
       heading: "Load Swift",
-      body: "With a case in hand, follow SLINGS to the loading side of the hull. Move within 2 m and aim at the sling. When you see “Hang it in the slings”, press E. Use the plate outside the side door to load or unload Swift’s slings. If the helm reads INSUFFICIENT LIFT, the ship is too heavy to hover. Check the mass on the Ship page and unload before takeoff.",
+      body: "With a case in hand, follow SLINGS to the loading side of the hull. Move within 2 m and aim at the sling. When you see “Hang it in the slings”, press E. Aim at a hanging box and tap E to let it down. If other boxes are waiting below, hold E and choose Take in boxes. The plate outside the side door loads or unloads the whole set. If the helm reads INSUFFICIENT LIFT, the ship is too heavy to hover. Check the mass on the Ship page and unload before takeoff.",
       picture: {
         src: "/swift.webp",
         alt: "Swift parked with the side door accessible for loading.",

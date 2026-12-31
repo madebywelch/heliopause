@@ -15,9 +15,10 @@ namespace Heliopause
         internal static readonly Vector3 Handle=new(0,.162f,0);
         internal static readonly Quaternion Glove=Quaternion.Euler(0,0,90);
         internal const int Boot=0,Alloy=1,Shell=2,Lock=3,Steel=4,Ink=5,IndicatorReady=6,SealFault=7;
+        const int GreenMark=8,RedMark=9;
         static readonly Quaternion Up=Quaternion.Euler(-90,0,0),Across=Quaternion.Euler(0,90,0);
         static Material[] finishes;
-        static Stamp body=default,meter=default,abrasion=default,lamp=default,outline=default,crate=default;
+        static Stamp body=default,meter=default,abrasion=default,flag=default,outline=default,crate=default;
 
         internal static bool IsCase(Mesh mesh) => mesh==body.Mesh || mesh==crate.Mesh || mesh==bed.Mesh;
 
@@ -74,7 +75,8 @@ namespace Heliopause
                 Surface("Drop shoes",Kind.Rubber,0x23282b,.6f),Surface("Oxide titanium",Kind.Metal,0x59646a,.42f),
                 Surface("Ivory enamel",Kind.Paint,0xd6ccb8,.42f,.12f),Surface("Latch enamel",Kind.Paint,0xe07230,.36f,.2f),
                 Surface("Brushed collar",Kind.Metal,0xbac3c5,.32f),Lens("Indicator recess",0x101b20,.39f,0),
-                Lens("Survey",0x55ebc3,.4f,1.42f),Lens("Seal fault",0xff592d,.4f,1.68f)
+                Lens("Survey",0x55ebc3,.4f,1.42f),Lens("Seal fault",0xff592d,.4f,1.68f),
+                Surface("Green witness",Kind.Paint,0x55ebc3,.55f),Surface("Red witness",Kind.Paint,0xff592d,.55f)
             };
         }
 
@@ -136,7 +138,7 @@ namespace Heliopause
             var c=new FreightCasting();
             CastBody(c);
             body=new Stamp("Transit case",c,readable:true);
-            c.Body(IndicatorReady,new(54,0,0),108,10,2,3,.85f);
+            c.Body(GreenMark,new(54,0,0),108,10,2,3,.85f);
             meter=new Stamp("Shock witness",c);
             for(int i=0;i<4;i++)
             {
@@ -145,8 +147,8 @@ namespace Heliopause
                 c.Body(Steel,new(-190,18+5*i,-129.5f),13+i*2,1.6f,.8f,.7f,.28f,q);
             }
             abrasion=new Stamp("Scored corner pads",c);
-            c.Body(IndicatorReady,new(0,0,0),34,9,4,4,1);
-            lamp=new Stamp("Grip lamp",c);
+            c.Body(Ink,new(0,0,0),34,9,4,4,1);
+            flag=new Stamp("Grip indicator",c);
             // One plain shape for the place where a case is about to stand.
             c.Body(Shell,new(0,-41,0),440,254,240,30,10);
             Posts(c,Shell);
@@ -233,9 +235,7 @@ namespace Heliopause
             var root=body.Instance(parent);
             meter.Instance(root).localPosition=new(-.054f,-.062f,-.125f);
             abrasion.Instance(root).gameObject.SetActive(false);
-            var light=lamp.Instance(root);
-            light.localPosition=new(0,.050f,-.118f);
-            Grip(root,0);
+            flag.Instance(root).localPosition=new(0,.050f,-.118f);
             return root;
         }
 
@@ -277,19 +277,24 @@ namespace Heliopause
             if(Boxed(root,level,kind==FreightKind.Ore,ore)) return;
             var gauge=root.GetChild(0);
             gauge.localScale=new(Max(.025f,level),1,1);
-            var light=gauge.GetComponent<MeshRenderer>();
-            int index=level<1 ? SealFault : IndicatorReady;
-            if(light.sharedMaterial!=Palette[index]) light.sharedMaterial=Palette[index];
+            var bar=gauge.GetComponent<MeshRenderer>();
+            int index=level<1 ? RedMark : GreenMark;
+            if(bar.sharedMaterial!=Palette[index]) bar.sharedMaterial=Palette[index];
             var scuffed=root.GetChild(1).gameObject;
             if(scuffed.activeSelf!=(level<1)) scuffed.SetActive(level<1);
         }
 
-        // The lamp of the feet: dark in a hand, lit where they hold, red where they do not.
-        internal static void Grip(Transform root,int state)
+        // Only the satellite uses this window as a powered signal.
+        internal static void Grip(Transform root,int state) =>
+            SetGrip(root,state==1 ? IndicatorReady : state==2 ? SealFault : Ink);
+
+        internal static void DeckGrip(Transform root,int state) =>
+            SetGrip(root,state==1 ? GreenMark : state==2 ? RedMark : Ink);
+
+        static void SetGrip(Transform root,int finish)
         {
-            var light=root.GetChild(2).GetComponent<MeshRenderer>();
-            var glass=Palette[state==1 ? IndicatorReady : state==2 ? SealFault : Ink];
-            if(light.sharedMaterial!=glass) light.sharedMaterial=glass;
+            var indicator=root.GetChild(2).GetComponent<MeshRenderer>();
+            if(indicator.sharedMaterial!=Palette[finish]) indicator.sharedMaterial=Palette[finish];
         }
 
         // The hold owns these assets. Unity skips OnDestroy on inactive cases.
@@ -302,11 +307,11 @@ namespace Heliopause
             CraneRemote.Dispose();
             GroundGear.Dispose();
             SatelliteModel.Dispose();
-            lamp.Dispose();
+            flag.Dispose();
             outline.Dispose();
             crate.Dispose();
             DisposeBed();
-            body=meter=abrasion=lamp=outline=crate=default;
+            body=meter=abrasion=flag=outline=crate=default;
             if(heap) Object.Destroy(heap);
             heap=null;
             foreach(var pair in ores.Values) foreach(var m in pair) if(m) Object.Destroy(m);

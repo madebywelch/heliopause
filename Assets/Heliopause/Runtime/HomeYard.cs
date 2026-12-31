@@ -706,6 +706,9 @@ namespace Heliopause
             // Up is the lattice's own up. North of the planet is turned into it.
             var heading=Quaternion.Euler(0,-site.Anchor.Heading,0);
             var sun=heading*v.Sky.Star.Direction;
+            // Gather sees daylight even with the drives stopped and an empty bank.
+            var flow=site.Power.Now;
+            bool powered=flow.Sun>0 || flow.Wind>0 || flow.Ship>0 || site.Power.Held>0;
             foreach(var m in v.Movers)
             {
                 if(!site.Fittings.TryGetValue(m.Id,out var f)) continue;
@@ -713,12 +716,18 @@ namespace Heliopause
                 {
                     bool flat=v.Sky.Speed>HomeSources.Stow;
                     float yaw=Atan2(sun.x,sun.z)*Rad2Deg, tilt=flat?90:Clamp(Asin(Clamp(sun.y,-1,1))*Rad2Deg,12,88);
-                    if(!m.Seen) { m.Angle=yaw; m.Tilt=tilt; m.Seen=true; }
-                    m.Angle=MoveTowardsAngle(m.Angle,yaw,dt*5);
-                    m.Tilt=MoveTowards(m.Tilt,tilt,dt*7);
+                    if(!m.Seen)
+                    {
+                        m.Angle=powered?yaw:f.Yaw*HomeFitting.Turn;
+                        m.Tilt=powered?tilt:90;
+                        m.Seen=true;
+                    }
+                    if(powered) m.Angle=MoveTowardsAngle(m.Angle,yaw,dt*5);
+                    // Wind stow and folding remain possible with a dead bus.
+                    if(powered || flat) m.Tilt=MoveTowards(m.Tilt,tilt,dt*7);
                     if(m.Part==Part.ArrayBase)
                     {
-                        m.Open=MoveTowards(m.Open,f.Folded?0:1,dt/6);
+                        if(powered || f.Folded) m.Open=MoveTowards(m.Open,f.Folded?0:1,dt/6);
                         HomeArray.Pose(m.Open,m.Angle-f.Yaw*HomeFitting.Turn,m.Tilt,m.Ground,m.ArrayParts);
                     }
                     Firm(v,m);

@@ -39,7 +39,6 @@ void Fill(uint3 id : SV_DispatchThreadID)
 
 // The whole planet at 2.6 km, for discs, charts and the far side of an orbit.
 RWTexture2DArray<float2> _Planet;
-float4 _Turn; // sine and cosine of the map's turn, faces a side
 
 [numthreads(8,8,1)]
 void Globe(uint3 id : SV_DispatchThreadID)

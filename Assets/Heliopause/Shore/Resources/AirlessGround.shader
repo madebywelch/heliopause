@@ -214,7 +214,7 @@ Shader "Heliopause/Airless Ground"
                     Pits(slope,small,tone,grain,1.25,l,pixel);
                     Pits(slope,small,tone,grain,.32,l,pixel);
                     float loose = saturate(1-1.5*length(g.slope));
-                    Litter litter = FindLitter(grain,0,0,.05+.66*saturate(g.bright+.7*(1-loose)),l,dist,tread.packing,0);
+                    Litter litter = FindLitter(grain,0,0,.05+.66*saturate(g.bright+.7*(1-loose)),l,dist,tread.packing,0,0);
                     float calm = close*(1-.9*tread.packing);
                     // Powder finer than sand, in soft swells and close grain.
                     float4 swell = FieldSlope(float3(grain/.85,2)), fines = FieldSlope(float3(grain/.052,7)), dusting = FieldSlope(float3(grain/.017,11));

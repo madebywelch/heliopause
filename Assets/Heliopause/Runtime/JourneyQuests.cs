@@ -35,6 +35,10 @@ namespace Heliopause
         bool questsKept;
         int CompletedQuests => personalQuests | (Home?.Ledger.Workshop??0);
         internal bool QuestDone(Quest quest) => (CompletedQuests & 1<<(int)quest)!=0;
+        // One receipt covers the whole crew. Nobody records whose hands did it.
+        internal bool CrewQuest(Quest quest) => InCrew && QuestDone(quest) && (personalQuests & 1<<(int)quest)==0;
+        bool InCrew => Crew is { Active:true } && (!Crew.IsHost || Crew.Pilots.Length>1);
+        internal string QuestTick(Quest quest) => !InCrew?"Done":CrewQuest(quest)?"Crew":"You";
         internal event Action<Quest> QuestCompleted;
 
         void CheckPack()

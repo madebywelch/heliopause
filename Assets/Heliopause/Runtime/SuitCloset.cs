@@ -8,7 +8,7 @@ namespace Heliopause
     // Three suits hang on an open rail or in a steel closet with a shelf behind them.
     internal sealed class SuitCloset
     {
-        internal const float Wide=1.42f, Deep=.70f, Tall=2.04f, Head=1.80f, Rail=1.735f, RailZ=.355f;
+        internal const float Wide=1.42f, Deep=.70f, Tall=2.04f, Rail=1.735f, RailZ=.355f;
         const int Hangers=3;
         readonly Expedition game;
         readonly Transform root;
@@ -16,7 +16,6 @@ namespace Heliopause
         readonly Transform[] figures=new Transform[Hangers];
         readonly Outfit[] drawn=new Outfit[Hangers];
         readonly SuitSkin[] skins=new SuitSkin[Hangers];
-        readonly Light lamp;
         readonly Bounds front;
         readonly float span;
         internal bool OpenRail => span>0;
@@ -60,16 +59,6 @@ namespace Heliopause
                 body.size=new Vector3(Wide,Tall,Deep);
             }
             Part("Frame",root);
-            lamp=new GameObject("Closet lamp").AddComponent<Light>();
-            lamp.transform.SetParent(root,false);
-            lamp.transform.localPosition=new Vector3(0,Head-.03f,Deep-.13f);
-            lamp.transform.localRotation=Quaternion.LookRotation(new Vector3(0,-1,-.28f));
-            lamp.type=LightType.Spot;
-            (lamp.range,lamp.spotAngle,lamp.innerSpotAngle)=(2.6f,150,60);
-            lamp.color=new Color(1,.86f,.68f);
-            lamp.shadows=LightShadows.None;
-            lamp.intensity=4.6f;
-            lamp.enabled=false;
         }
 
         // The high open rail takes a longer hook, leaving the helmet clear underneath.
@@ -145,9 +134,6 @@ namespace Heliopause
         internal void Tick()
         {
             if(hung!=Store.Revision) Hang();
-            if(OpenRail) return;
-            bool near=root.gameObject.activeInHierarchy && (game.transform.position-root.TransformPoint(0,0,Deep)).sqrMagnitude<9;
-            if(lamp.enabled!=near) lamp.enabled=near;
         }
 
         internal void Hang()

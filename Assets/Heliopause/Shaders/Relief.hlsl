@@ -24,6 +24,7 @@ static const int ReliefRevision = 2;
 #else
 static const int ReliefRevision = 1;
 #endif
+float4 _Turn; // sine and cosine of the map turn, faces a side
 float ReliefRadius, ReliefCell; // of the baked planet, in metres
 // Sea level stands this far above the datum of the bake. It floods the valleys.
 static const float Drowned = 100;
@@ -221,35 +222,69 @@ void RiverMargin(float3 e, float3 wander, float d, float W, float level, float z
     inlet = max(inlet, tide * strength * Ease(span * 2, 0, edge));
 }
 
-// Resistant beds dip with the long wave. The step is continuous even
-// across a layer boundary. Weakly drained flats collect shallow hollows.
-float Beds(Place p, float h, float grade, float hard, float moist, float flow, float px)
+#if defined(RELIEF_BEDS)
+#include "TerrainNoise.hlsl"
+#include "Country.hlsl"
+float4 _BedDomain;
+float _BedMean;
+
+float4 Country(Place p, float ground, float valley)
+{
+    float3 v = float3(p.cell) * 1024 + p.f;
+    float sn = _Turn.x, cs = _Turn.y;
+    float3 site = float3(v.x, v.y * cs + v.z * sn - ReliefRadius, v.z * cs - v.y * sn);
+    float3 q = site * _BedDomain.w + _BedDomain.xyz;
+    float3 climate = RegionalClimate(q, _BedDomain);
+    float rise = ground <= 10 ? ground : ground - valley;
+    if (rise > 10) rise = 10 + (rise - 10) / 16;
+    float3 zone = CountryBands(q, ground, climate, _BedMean, site.x / ReliefRadius, .50);
+    float4 mix = CountryWeights(q, rise, 0, climate, true) * (1 - zone.x - zone.y);
+    // Resistance, joint relief at 64 m, hummocks at 16 m, hollow depth.
+    return mix.x * float4(1.18, 1.30, .23, 1.20)  // heath
+         + mix.y * float4(.46, .48, .08, .85)    // meadow
+         + mix.z * float4(.80, .95, .48, 1.55)   // woodland
+         + mix.w * float4(.18, .34, .34, 2.65)   // marsh
+         + zone.x * float4(1.04, .72, .65, 1.90)
+         + zone.y * float4(1.22, .38, .04, .42);
+}
+
+float Beds(Place p, float h, float grade, float hard, float moist, Terrain s, float px)
 {
     float keep = Keep(px, 96) * Ease(Drowned - 6, Drowned + 8, h);
     if (keep <= 0) return h;
+    float4 bed = Country(p, h - Drowned, max(0, s.floor - Drowned));
     float fold = Swell(p, 2, 193u).w;
     float joint = Swell(p, 4, 194u).w * Keep(px, 48);
+    float grain = Swell(p, 6, 195u).w * Keep(px, 16);
     // Each 24 m interval may contain one resistant seam. Move its
     // centre and vary its thickness independently along the folded stack.
     float strata = h + 18 * fold + 2 * joint;
     float band = floor(strata / 24);
     uint key = (uint)(int)band;
+    // Leave a soft bed in each group of three. Shifting it by one
+    // slot allows at most three adjacent ledges, even on bare cliffs.
+    uint soft = 1u + (Mix32((key / 3u) ^ 198u) & 1u);
+    bool resistant = key % 3u != soft;
+    // Keep width and strength from reusing the hash of a neighbour.
+    key <<= 3;
     float offset = strata - 24 * band - lerp(7, 17, Unit(key ^ 195u));
     float width = lerp(1.5, 3.5, Unit(key ^ 196u));
 
     // A stream strips cover on shallower slopes. Fractures and weak
     // layers interrupt the outcrop even where the regional rock is hard.
-    float exposure = Ease(.10, .34, grade * (1 + 1.8 * flow));
+    float exposure = Ease(.10, .34, grade * (1 + 1.8 * s.flow));
     float strength = Ease(.22, .78, Unit(key ^ 197u) + .6 * joint + .35 * fold);
     // Both ramps agree in value and slope outside the seam's shoulders,
     // so switching bands cannot leave a rim.
-    float ledge = 6 * hard * exposure * strength
-        * (Ease(-width, width, offset) - Ease(-7, 7, offset));
+    float ledge = resistant ? 6 * hard * exposure * strength
+        * (Ease(-width, width, offset) - Ease(-7, 7, offset)) : 0;
     float slope = Ease(.025, .16, grade);
-    float damp = (1 - slope) * (1 - saturate(2 * flow)) * Ease(.15, .75, moist);
+    float damp = (1 - slope) * (1 - saturate(2 * s.flow)) * Ease(.15, .75, moist);
     float hollow = damp * Ease(-.04, -.42, fold + .45 * joint);
-    return h + keep * (ledge + (.35 + hard) * joint - 1.8 * hollow);
+    return h + keep * (bed.x * ledge + bed.y * (.35 + hard) * joint + bed.z * grain - bed.w * hollow);
 }
+
+#endif
 
 // Open water. Every wide reach near a place adds to one level, one distance
 // to the bank and one bed, so the ground and the water that stands on it are
@@ -537,7 +572,7 @@ Terrain Survey(Place p, float3 n, float px)
         h += 95*.7*(1-relief)*(1-sea)*(1-s.flow)*Ease(0,160,Hs)*Keep(px,8192)
             *max(-.2,Swell(p,-3,140u).w);
     #if defined(RELIEF_BEDS)
-        h = Beds(p, h, sqrt(s1), hard, o.moist, s.flow, px);
+        h = Beds(p, h, sqrt(s1), hard, o.moist, s, px);
     #endif
     h = lerp(h,bank,hold);
     #if defined(RELIEF_BEDS)
@@ -584,14 +619,31 @@ float Bay(float x, float z, float h, float rock)
     return h + (8 + rock) * Ease(44, 21, cap + 4 * rock);
 }
 
-float Tributary(float x, float z, float h, float rock)
+// The bed and the standing water atlas use the same two long profiles.
+float2 Headwater(float x)
 {
-    // Water levels at the spring, upper bend, ford and lip.
     float u = clamp(x, -350.0, 94.0);
     float stage = 20 + (94 - u) / 94 + max(0, -u) * .01079
         + max(0, -140 - u) * .07381 + max(0, -245 - u) * .13333;
     float axis = 160 - .5 * u + max(0, -140 - u) / 6 + max(0, -245 - u) * .286
         + 4 * sin(.055 * u) * Ease(18, 48, abs(u));
+    return float2(stage, axis);
+}
+
+float2 Outlet(float x)
+{
+    float v = clamp(x, 117.0, 410.0) - 117;
+    float way = 45 - .548 * v - .041 * max(0, v - 73) + .21 * max(0, v - 168)
+        + 4 * sin(.085 * v) * Ease(0, 30, v);
+    float level = 12.5 - .048 * v - .0046 * max(0, v - 73)
+        + .0126 * max(0, v - 168) + .02 * max(0, v - 243);
+    return float2(level, way);
+}
+
+float Tributary(float x, float z, float h, float rock)
+{
+    float2 headwaterProfile = Headwater(x);
+    float stage = headwaterProfile.x, axis = headwaterProfile.y;
     float across = (z - axis) * .89;
     float reach = Ease(-384, -350, x) * Ease(132, 94, x);
     float ford = Ease(29, 9, abs(x));
@@ -625,11 +677,8 @@ float Tributary(float x, float z, float h, float rock)
     h = lerp(h, bowl, Ease(1.83, 1.05, basin) * Ease(98, 80, z));
 
     // The outlet steepens over ribs then fans out at the tidal end.
-    float v = clamp(x, 117.0, 410.0) - 117;
-    float way = 45 - .548 * v - .041 * max(0, v - 73) + .21 * max(0, v - 168)
-        + 4 * sin(.085 * v) * Ease(0, 30, v);
-    float level = 12.5 - .048 * v - .0046 * max(0, v - 73)
-        + .0126 * max(0, v - 168) + .02 * max(0, v - 243);
+    float2 outletProfile = Outlet(x);
+    float level = outletProfile.x, way = outletProfile.y;
     float wet = Ease(105, 117, x) * Ease(436, 410, x);
     return Reach(h, (z - way) * .87, level, .76, saturate(.5 - .45 * rock), wet);
 }

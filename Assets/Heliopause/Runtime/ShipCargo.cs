@@ -27,7 +27,7 @@ namespace Heliopause
             internal float Condition=-1, Still, Told;
             internal bool Loose, Seen, Hung, Tied, Fresh=true;
             internal Vector3 Slip;
-            internal int Lamp=-1;
+            internal int GripState=-1;
             // Which way was down when it took hold, in ship axes.
             internal Vector3 Down;
             internal FreightKind Kind;
@@ -204,11 +204,11 @@ namespace Heliopause
                     item.Slip*=Exp(-9*dt);
                     item.Root.SetLocalPositionAndRotation(on.position+item.Slip,on.rotation);
                     if(Decides) (job.Rest,job.Turn)=(on.position,on.rotation);
-                    Lamp(item,0);
+                    ShowGrip(item,0);
                     continue;
                 }
                 item.Hung=false;
-                Lamp(item,hung ? 0 : item.Loose ? 2 : 1);
+                ShowGrip(item,hung ? 0 : item.Loose ? 2 : 1);
                 if(item.Loose) continue;
                 var at=item.Root.localPosition;
                 var turn=item.Root.localRotation;
@@ -288,11 +288,11 @@ namespace Heliopause
         }
 
         // 0 nothing to hold, 1 it holds, 2 it does not.
-        static void Lamp(Item item,int state)
+        static void ShowGrip(Item item,int state)
         {
-            if(item.Lamp==state) return;
-            item.Lamp=state;
-            FreightCase.Grip(item.Root,state);
+            if(item.GripState==state) return;
+            item.GripState=state;
+            FreightCase.DeckGrip(item.Root,state);
         }
 
         // --- What holds and what gives ---
@@ -811,6 +811,8 @@ namespace Heliopause
         {
             if(!FreeToLash || !Cargo.Lashable(job)) return;
             lashAimed=job;
+            if(job.Lashed || Pack.Store.Holds(Inventory.Tool.Strap)>0)
+                OfferAction(job.Lashed?Alternative.Unlash:Alternative.Lash,"Pick up case",job);
             Prompt+=Offer(job.Lashed);
         }
 

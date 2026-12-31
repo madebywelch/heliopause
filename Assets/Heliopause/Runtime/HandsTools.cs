@@ -161,9 +161,17 @@ namespace Heliopause
                 {
                     push=Vector2.ClampMagnitude(push+Swing/90,1);
                     float arrows=Pair(UnityEngine.InputSystem.Key.UpArrow,UnityEngine.InputSystem.Key.DownArrow);
-                    if(arrows!=0) push=Vector2.up*arrows;
+                    float across=game.ActionCount==3?Pair(UnityEngine.InputSystem.Key.RightArrow,UnityEngine.InputSystem.Key.LeftArrow):0;
+                    if(across!=0) push=new Vector2(across,-.5f);
+                    else if(arrows!=0) push=Vector2.up*arrows;
                 }
-                ActionChoice=push.magnitude<.5f || Abs(push.y)<.1f ? -1 : push.y>0?0:1;
+                if(game.ActionCount==3)
+                {
+                    float angle=Atan2(push.x,push.y)*Rad2Deg;
+                    ActionChoice=push.magnitude<.5f || Abs(angle)>176 || Abs(Abs(angle)-60)<4 ? -1 :
+                        Abs(angle)<60?0:angle>0?1:2;
+                }
+                else ActionChoice=push.magnitude<.5f || Abs(push.y)<.1f ? -1 : push.y>0?0:1;
             }
             if(held) return;
             ActionWasOpen=ActionWheel;
@@ -261,9 +269,21 @@ namespace Heliopause
                 lines.Add(Arc(Vector2.zero,.77f,0,360));
                 lines.Add(new[]{V(0,.48f),V(0,0),V(.32f,-.22f)});
             }
-            else if(which==5 || which==6)
+            else if(which==5)
             {
-                float up=which==5?1:-1;
+                // A case with a handle.
+                lines.Add(new[]{V(-.8f,-.56f),V(.8f,-.56f),V(.8f,.38f),V(-.8f,.38f),V(-.8f,-.56f)});
+                lines.Add(new[]{V(-.32f,.38f),V(-.32f,.72f),V(.32f,.72f),V(.32f,.38f)});
+                lines.Add(new[]{V(-.8f,0),V(.8f,0)});
+            }
+            else if(which==6)
+            {
+                lines.Add(new[]{V(-.7f,0),V(.7f,0)});
+                lines.Add(new[]{V(0,-.7f),V(0,.7f)});
+            }
+            else if(which==7 || which==8)
+            {
+                float up=which==7?1:-1;
                 lines.Add(new[]{V(-.62f,-.3f*up),V(0,.32f*up),V(.62f,-.3f*up)});
             }
             else if(which==0)
@@ -316,7 +336,7 @@ namespace Heliopause
 
         Texture2D SignFor(int mode)
         {
-            modeSigns??=new Texture2D[ModeNames.Length+4];
+            modeSigns??=new Texture2D[ModeNames.Length+6];
             return modeSigns[mode]??=ModeSign(mode);
         }
 
@@ -346,32 +366,33 @@ namespace Heliopause
             for(int i=0;i<ModeNames.Length;i++) SignFor(i);
         }
 
-        Texture2D actionSector,actionEdge;
+        readonly Texture2D[] actionSector=new Texture2D[2],actionEdge=new Texture2D[2];
         void DrawActionWheel(float w,float h)
         {
-            const float rim=157,hub=51;
-            actionSector??=Sector(false,2,rim,hub);
-            actionEdge??=Sector(true,2,rim,hub);
+            int count=game.ActionCount,slot=count-2;
+            float rim=count==2?157:208;
+            actionSector[slot]??=Sector(false,count,rim,51);
+            actionEdge[slot]??=Sector(true,count,rim,51);
             var middle=new Vector2(w*.5f,h*.5f);
             var plain=GUI.matrix;
             var box=new Rect(-rim-3,-rim-3,2*rim+6,2*rim+6);
             int choice=game.Hands.ActionChoice;
             Fill(0,0,w,h,new Color(0,0,0,.26f));
-            for(int i=0;i<2;i++)
+            for(int i=0;i<count;i++)
             {
                 bool selected=choice==i;
-                GUI.matrix=plain*Matrix4x4.TRS(middle,Quaternion.Euler(0,0,i*180),Vector3.one);
+                GUI.matrix=plain*Matrix4x4.TRS(middle,Quaternion.Euler(0,0,i*360f/count),Vector3.one);
                 GUI.color=selected?Burnished:WheelPlate;
-                GUI.DrawTexture(box,actionSector);
+                GUI.DrawTexture(box,actionSector[slot]);
                 GUI.color=selected?Brass:CabinLight.Alpha(SteelText,.55f);
-                GUI.DrawTexture(box,actionEdge);
+                GUI.DrawTexture(box,actionEdge[slot]);
                 GUI.matrix=plain*Matrix4x4.Translate(middle);
-                float y=i==0?-104:104;
+                float angle=i*360f/count*Deg2Rad;
+                float x=count==2?0:119*Sin(angle), y=count==2?(i==0?-104:104):-138*Cos(angle);
                 GUI.color=selected?Brass:Ivory;
-                GUI.DrawTexture(new Rect(-21,y-37,42,42),SignFor(i+(game.DoorChoices?3:5)));
+                GUI.DrawTexture(new Rect(x-21,y-37,42,42),SignFor(game.ActionSign(i)));
                 GUI.color=Color.white;
-                string label=game.ActionLabel(i);
-                Text(-100,y+6,label,17,selected?Color.white:Ivory,200,true);
+                Text(x-100,y+6,game.ActionLabel(i),17,selected?Color.white:Ivory,200,true);
             }
             Plate(new Rect(-45,-45,90,90),WheelPlate,45);
             Text(-45,-15,choice<0?"Cancel":"Release",15,Ivory,90,true);

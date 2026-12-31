@@ -74,6 +74,11 @@ namespace Heliopause
             shade = fill.FindKernel("Shade");
             fill.SetKeyword(new LocalKeyword(fill, "RELIEF_SPURS"), ReliefMap.Revision is 2 or 3);
             fill.SetKeyword(new LocalKeyword(fill, "RELIEF_BEDS"), ReliefMap.Revision == 4);
+            if (ReliefMap.Revision == 4)
+            {
+                fill.SetVector("_BedDomain", OceanWorld.Domain(0));
+                fill.SetFloat("_BedMean", ReliefMap.Mean);
+            }
             fill.SetInt("_Terraces", ReliefMap.Revision == 3 ? 1 : 0);
             fill.SetFloat("ReliefRadius", (float)ReliefMap.Radius);
             fill.SetFloat("ReliefCell", (float)(ReliefMap.Radius * Math.PI / (2 * Relief.N)));

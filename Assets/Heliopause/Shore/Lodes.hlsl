@@ -51,6 +51,7 @@ float SeepFilm(float2 at, float up, float printDepth, float packing,
 static const int OreRows = 20;
 struct OreLook
 {
+    bool graphite;
     float4 pale;    // Rock, and its gloss
     float4 dark;    // The other rock in its bands, and how banded it is
     float4 metal;   // Ore mineral, and its share of the rock
@@ -81,8 +82,8 @@ static const float4 OreTable[OreRows*8] = {
     float4(.030,.027,.037,.45), float4(.30,.25,.18,.5), float4(.10,.09,.13,.30), float4(.05,.04,.045,.2),
     float4(.5,.002,40,0), float4(0,0,0,0), float4(0,.5,0,0), float4(.05,.045,.06,1),
     // Graphite schist
-    float4(.082,.086,.095,.56), float4(.034,.035,.039,.75), float4(.20,.205,.22,.40), float4(.125,.115,.110,.62),
-    float4(.55,.009,24,.02), float4(.27,.14,.05,.14), float4(0,.35,0,.55), float4(.115,.112,.112,.85),
+    float4(.046,.054,.066,.72), float4(.012,.016,.023,.88), float4(.31,.34,.38,.40), float4(.071,.079,.089,.34),
+    float4(.78,.009,18,.02), float4(.19,.18,.16,.04), float4(0,.35,0,.55), float4(.086,.091,.100,.85),
     // Zinc and lead under a gossan
     float4(.185,.076,.032,.16), float4(.080,.029,.021,.25), float4(.34,.33,.35,.09), float4(.300,.170,.070,.55),
     float4(.85,.005,3,1), float4(.46,.26,.055,.38), float4(0,.08,0,.6), float4(.115,.045,.026,.6),
@@ -129,6 +130,7 @@ OreLook Look(float ore)
     int row = clamp((int)(ore-3.5),0,OreRows-2);
     if (row==16 && _WorldVariant>2.5) row = OreRows-1;
     OreLook o;
+    o.graphite = row==6;
     row *= 8;
     o.pale = OreTable[row]; o.dark = OreTable[row+1]; o.metal = OreTable[row+2]; o.stain = OreTable[row+3];
     o.build = OreTable[row+4]; o.bloom = OreTable[row+5]; o.habit = OreTable[row+6]; o.roof = OreTable[row+7];

@@ -564,15 +564,17 @@ namespace Heliopause
             }
             v.Yard.Seen[(crew.Id,i)]=(at,last.lag);
             at+=last.lag;
-            var s=new RobotState { Position=new Vector3(at.x,Floor(site,at,charger.Position.y),at.y), Heading=crew.Yaw[i], Laden=u.Laden, Fallen=u.Fallen, Lamp=game.Sun.Direction.y<.08f && (u.Out || !u.Stands) };
-            s.Ring=u.Help || !u.Stands && !u.Rising?RobotRing.Help:!u.Out?u.Charging?RobotRing.Charging:RobotRing.Resting:RobotRing.Working;
+            bool charging=u.Charging && crew.Source!=RobotCrew.None && !u.Out && u.Stands && !u.Displaced;
+            bool powered=u.Charge>0 || charging;
+            var s=new RobotState { Position=new Vector3(at.x,Floor(site,at,charger.Position.y),at.y), Heading=crew.Yaw[i], Laden=u.Laden, Fallen=u.Fallen, Lamp=powered && game.Sun.Direction.y<.08f && (u.Out || !u.Stands) };
+            s.Ring=!powered?RobotRing.Dark:u.Help || !u.Stands && !u.Rising?RobotRing.Help:!u.Out?charging?RobotRing.Charging:RobotRing.Resting:RobotRing.Working;
             if(!u.Stands)
             {
                 if(!u.Rising) s.Fallen*=Over(u.Down);
                 if(u.Rising) (s.Job,s.Share)=(RobotJob.Rise,Clamp01(u.Down/RobotCrew.Rise(u)));
                 return s;
             }
-            if(u.Displaced) { if(!u.Help) s.Ring=RobotRing.Working; return s; }
+            if(u.Displaced) { if(powered && !u.Help) s.Ring=RobotRing.Working; return s; }
             if(!u.Out) return s;
             var lies=spot;
             Vector3 Upon(Vector2 p) => new(p.x,pad!=null?pad.Face(lies,p):s.Position.y,p.y);

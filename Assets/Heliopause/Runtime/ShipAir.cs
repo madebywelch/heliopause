@@ -540,15 +540,19 @@ namespace Heliopause
             var layout=ObservedHull.Air;
             foreach(var door in layout.Doors)
             {
-                if(door.B is not ShipAir.Room other) continue;
                 var plate=door.Control switch
                 {
+                    ShipAir.Control.Hatch => steps?.DoorPanel,
+                    ShipAir.Control.Ramp => Skylight?.Panel,
                     ShipAir.Control.Engineering => Bay.Door.Panel,
                     ShipAir.Control.Cargo => Bay.CargoDoor?.Panel,
                     ShipAir.Control.WetRoom => joinery.WetPanel,
                     _ => null
                 };
-                plate?.ShowAir(layout,door.A,!RoomNeedsSuit(door.A,bare),!RoomNeedsSuit(other,bare));
+                if(plate==null) continue;
+                plate.PowerDoor(Power.Live);
+                if(Power.Live && door.B is ShipAir.Room other)
+                    plate.ShowAir(layout,door.A,!RoomNeedsSuit(door.A,bare),!RoomNeedsSuit(other,bare));
             }
         }
 

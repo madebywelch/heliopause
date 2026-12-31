@@ -110,6 +110,18 @@ namespace Heliopause
             return Mathf.Clamp01(water-.28f*Mathf.Abs(point.x)/(float)RadiusOf(world));
         }
 
+        // Also sampled by Burst on the valley surface before beds reshape it.
+        internal static BiomeBlend Country(Vector3 p,Vector3 q,Vector3 region,float height,bool highland,
+            out Vector3 climate,out float lee)
+        {
+            climate=WorldClimate.Region(p,q,region);
+            float rain=.5f+(.68f*Noise(region*.00145f)+.32f*Noise(q*.0067f)-.5f)*(1-.5f*climate.z)+.95f*climate.y;
+            lee=Noise(region*.011f);
+            float shelter=.62f*Noise(q*.0027f)+.38f*lee;
+            if(highland) { rain+=.06f; shelter+=.13f; }
+            return new BiomeBlend(rain,shelter,height);
+        }
+
         public static Habitat Sample(double east,double north,float height,Vector3 normal) =>
             new(OceanWorld.World,east,north,height,normal);
 
@@ -149,13 +161,8 @@ namespace Heliopause
             var domain=Domain(World);
             var q=p*domain.w+(Vector3)domain;
             var region=RotateBand(q);
-            var climate=WorldClimate.Region(p,q,region);
-            float rain=.5f+(.68f*Noise(region*.00145f)+.32f*Noise(q*.0067f)-.5f)*(1-.5f*climate.z)+.95f*climate.y;
-            float lee=Noise(region*.011f);
-            float shelter=.62f*Noise(q*.0027f)+.38f*lee;
             bool highland=Highland(World);
-            if(highland) { rain+=.06f; shelter+=.13f; }
-            Region=new BiomeBlend(rain,shelter,height);
+            Region=Country(p,q,region,height,highland,out var climate,out float lee);
             foothold=Clearance+.45f*Ramp(.26f,.60f,Region.Marsh);
             Zone=new ThermalZone(World,WorldClimate.Slant(World,p),WorldClimate.Field(q,region,climate),Ground);
             float high=Ramp(14,83,height);

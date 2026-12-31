@@ -21,7 +21,7 @@ namespace Heliopause
         Quaternion bind, lastRotation;
         Vector3 lastPosition;
         float pitch, extension=Stroke;
-        bool sampled, manualStow, pathBlocked;
+        bool sampled, manualStow, pathBlocked, handSteps;
         float retry;
 
         public float Deployment { get; private set; } = 1;
@@ -49,6 +49,7 @@ namespace Heliopause
             game.SideHatchOpen ? "Seal side door before moving ramp" : pathBlocked ? "Ramp path obstructed" :
             Folding && game.Outside && !CanOpen && InStairSweep ? "Stand clear of stairs" :
             Occupied && Ready ? "Stand clear of ramp" :
+            game.ManualDoors && !CanOpen ? handSteps ? "Lowering steps by hand" : "E   Lower steps by hand" :
             !Requested ? Stowed ? "E   Deploy ramp" : "Retracting ramp" :
             !Ready ? "Deploying ramp" : Fallback ? "Check drop at ramp" : "Ramp deployed";
 
@@ -126,13 +127,14 @@ namespace Heliopause
                 Set(open,Deployment,0);
                 return;
             }
+            handSteps=false;
             (Deployment,manualStow,pitch,extension)=(deployment,stowed,incline,reach);
             Pose();
         }
 
         public bool Toggle()
         {
-            if(Laddered || !Grounded || Overturned || game.Lost || game.SideHatchOpen || game.Outside || pathBlocked ||
+            if(Laddered || game.ManualDoors || !Grounded || Overturned || game.Lost || game.SideHatchOpen || game.Outside || pathBlocked ||
                 !manualStow && Occupied) return false;
             manualStow=!manualStow;
             return true;
@@ -142,6 +144,7 @@ namespace Heliopause
         {
             if(Laddered || !Grounded || game.Lost || game.SideHatchOpen || game.Outside && (!Folding || InStairSweep)) return;
             manualStow=false;
+            handSteps=game.ManualDoors;
         }
 
         // Query the whole panel and handrail envelope. A sparse line of rays
@@ -215,10 +218,15 @@ namespace Heliopause
         void LateUpdate()
         {
             if(Laddered) { TickLadder(Time.deltaTime); return; }
+            // Only someone at the door can lower a dead Swift's steps.
+            // In flight the same request also opens the pressure valve.
+            if(handSteps && (!game.ManualDoors || CanOpen || !Grounded)) handSteps=false;
+            bool manual=handSteps || game.SpaceSteps;
+            if(game.ManualDoors && !manual) return;
             // What the steps stood on is behind them once she lifts. At the next touchdown
             // they find the ground again, open hatch or not, until the struts are at rest.
             if(!Grounded) { sampled=false; flight.Stow(); }
-            else if(!flight.Latched && Requested) flight.Slide(true,Time.deltaTime);
+            else if(!flight.Latched && Requested) flight.Slide(true,StepTime());
             if(Time.deltaTime<=0 || game.Lost || game.SideHatchOpen && (!Grounded || sampled && game.Local.Settled)) return;
             if(game.Outside && (!Folding || !Requested || Deployment==1 && game.Local.Settled || InStairSweep)) return;
             bool landed=Grounded;
@@ -253,14 +261,14 @@ namespace Heliopause
             if(goal==0 && Occupied) return;
             if(goal==0 && flight.Visible)
             {
-                flight.Slide(false,Time.deltaTime);
+                flight.Slide(false,StepTime());
                 // Measure again on the next deployment, even on an unmoved hull.
                 if(!flight.Visible) sampled=false;
                 return;
             }
             if(Deployment==goal && !moved) return;
             float duration=Folding ? 3.2f : Duration;
-            Deployment=Mathf.MoveTowards(Deployment,goal,Time.deltaTime/duration);
+            Deployment=game.DoorTravel(Deployment,goal,Time.deltaTime,duration,manual);
             Pose();
             FitDrop();
         }
@@ -280,6 +288,8 @@ namespace Heliopause
         bool OnDrop(Vector3 feet) => flight.Surface is { enabled:true } drop && drop.gameObject.activeInHierarchy &&
             (drop.ClosestPoint(feet)-feet).sqrMagnitude<.65f*.65f;
 
+        float StepTime() => game.DoorSeconds(Time.deltaTime,handSteps || game.SpaceSteps);
+
         void FitDrop()
         {
             if(!Grounded || Deployment!=1 || !Requested || pathBlocked || Parked || !Fallback || game.Local.Embedded)
@@ -289,7 +299,7 @@ namespace Heliopause
             }
             flight.Fit(deck.transform.parent,Shoe(Folding ? deck : toe),Quaternion.identity,Folding);
             if(flight.Count==0) return;
-            flight.Slide(true,Time.deltaTime);
+            flight.Slide(true,StepTime());
             Fallback=false;
         }
 

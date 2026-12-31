@@ -168,6 +168,8 @@ namespace Heliopause
                 Open(ShipAir.Control.Engineering,frame.BayProgress);
                 if(Leaf(ShipAir.Control.Cargo)!=null) Open(ShipAir.Control.Cargo,frame.CargoDoorProgress);
                 Open(ShipAir.Control.WetRoom,frame.WetProgress);
+                // The outside door only gets a new stroke when it moves.
+                foreach(var plate in controls.Values) plate?.PowerDoor(frame.Power>0);
                 if(storeSlot<0 || owner.game.Crew.Get<CrewSystems>() is not { } systems ||
                     !systems.TryStroke(peer,storeSlot,out float progress) || progress==lastDrawer) return;
                 lastDrawer=progress;

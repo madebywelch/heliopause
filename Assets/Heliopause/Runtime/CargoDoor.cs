@@ -69,18 +69,20 @@ namespace Heliopause
         internal bool Aim(Ray ray) => Physics.Raycast(ray,out var hit,Reach,
             Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore) && Contact(hit);
 
+        bool byHand;
         public void Toggle()
         {
             if(Open && Occupied) return;
             // Only the lock is emptied. The crew keeps its air.
             if(!Open && Spills && game.Bay.Door.Open) game.Bay.Door.Toggle();
             Open=!Open;
-            EngineeringDoor.Play(game,drive,Open,.97f);
+            byHand=game.ManualDoors;
+            if(!byHand) EngineeringDoor.Play(game,drive,Open,.97f);
         }
 
         internal void Follow(bool open,float stroke,bool boarding)
         {
-            if(open!=Open && !boarding) EngineeringDoor.Play(game,drive,open,.97f);
+            if(open!=Open && !boarding && !game.ManualDoors) EngineeringDoor.Play(game,drive,open,.97f);
             Open=open;
             Progress=stroke;
             rig.Pose(stroke);
@@ -89,8 +91,9 @@ namespace Heliopause
         internal void Tick(float dt)
         {
             if(game.Crew?.Visiting==true || Progress==(Open?1:0)) return;
+            if(game.Power.Live) byHand=false;
             if(!Open && Occupied) Toggle();
-            Progress=Mathf.MoveTowards(Progress,Open?1:0,dt/Duration);
+            Progress=game.DoorTravel(Progress,Open?1:0,dt,Duration,byHand);
             rig.Pose(Progress);
         }
 

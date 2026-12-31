@@ -16,6 +16,11 @@ ask.add_argument('--check', action='store_true')
 a = ask.parse_args()
 out = pathlib.Path(a.out).resolve(); out.mkdir(parents=True, exist_ok=True)
 text = pathlib.Path(a.formula).read_text()
+# Use the same biome and thermal curves as the ground compute shader.
+if '#include "Country.hlsl"' in text:
+    country = pathlib.Path(a.formula).with_name('Country.hlsl').read_text()
+    text = text.replace('#include "Country.hlsl"', country.replace('[branch] ', ''))
+    text = text.replace('#include "TerrainNoise.hlsl"', '#define BED_CLIMATE')
 revision = 2 if pathlib.Path(a.map).name == 'Vesper2.bytes' else 1
 if a.beds:
     if revision != 2:

@@ -426,7 +426,7 @@ namespace Heliopause
             // even when the hull itself is clear of the soil.
             if(!Local.Embedded && !steps.Stranded)
             {
-                sounds.Hatch(true);
+                if(!ManualDoors) sounds.Hatch(true);
                 EnterAisle(default,Crew.Visiting);
                 Recovery=.8f;
                 return;

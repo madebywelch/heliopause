@@ -108,6 +108,13 @@ namespace Heliopause
                 float standing=OceanWorld.Waterline(ship.latitude*OceanWorld.Radius+p.x,ship.angle*OceanWorld.Radius+p.z);
                 return column+here-standing>0 ? Quaternion.Inverse(ship.turn)*sea.Sheet(p) : Vector3.zero;
             }
+            double east=ship.latitude*OceanWorld.Radius+p.x, north=ship.angle*OceanWorld.Radius+p.z;
+            if(OceanWorld.Waterline(east,north)>0)
+            {
+                surge.Still();
+                var drift=Relief.RiverFlow((float)(east-OceanWorld.RiverEast),(float)(north-OceanWorld.RiverNorth));
+                return Quaternion.Inverse(ship.turn)*new Vector3(drift.x,0,drift.y);
+            }
             var slope=new Vector3(sea.Surface(p+Vector3.right*d)-here,0,sea.Surface(p+Vector3.forward*d)-here)/d;
             surge.Step(slope,Gravity,dt);
             // A current is slowed by the bed long before the waves are, and the

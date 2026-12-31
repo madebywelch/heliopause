@@ -420,7 +420,30 @@ namespace Heliopause
 #if UNITY_EDITOR
             if (Freshwater.Water(east,north,out float level)) return level;
 #endif
-            return 0;
+            return RiverLevel(World, east, north);
+        }
+
+        internal const int RiverEast = -49972, RiverNorth = 37708;
+        internal static bool RiverArea(int world, double east, double north, int side = 0) =>
+            ReliefMap.Revision == 3 && world == 0 &&
+            east + side >= RiverEast - 360 && east <= RiverEast + 416 &&
+            north + side >= RiverNorth - 120 && north <= RiverNorth + 420 && ReliefMap.Covers(world);
+
+        static float RiverLevel(int world, double east, double north)
+        {
+            // Groundwork uploads these same vertices to SeaBed. Interpolate
+            // across the collision diagonal, including on the steep chute.
+            if (!RiverArea(world, east, north)) return 0;
+            double x = east - RiverEast, z = north - RiverNorth;
+            float i = (float)(Math.Floor(x / Spacing) * Spacing);
+            float j = (float)(Math.Floor(z / Spacing) * Spacing);
+            float u = (float)(x - i) / Spacing, v = (float)(z - j) / Spacing;
+            if (u == 0 && v == 0) return Heliopause.Relief.RiverVertex(i, j);
+            float right = Heliopause.Relief.RiverVertex(i + Spacing, j);
+            float top = Heliopause.Relief.RiverVertex(i, j + Spacing);
+            return u + v < 1
+                ? Heliopause.Relief.RiverVertex(i, j) * (1 - u - v) + right * u + top * v
+                : Heliopause.Relief.RiverVertex(i + Spacing, j + Spacing) * (u + v - 1) + right * (1 - v) + top * (1 - u);
         }
 
         internal delegate bool HeightProbe(double east, double north, out float ground);
@@ -464,7 +487,7 @@ namespace Heliopause
                 if (!TryLand(east, north, out float deck, out _)) return false;
                 elevation = deck + LandingGear.Feet[0].y;
             }
-            return elevation >= -OpenOcean.Draft || DryPit(east, north);
+            return elevation >= RiverLevel(World, east, north) - OpenOcean.Draft || DryPit(east, north);
         }
 
         // The seabed and a gallery beneath it share a column. Only a cut
@@ -520,7 +543,7 @@ namespace Heliopause
             // however deep it is.
             float intact = y;
             y += ImpactField.Contact(world, east, north, ref dx, ref dz);
-            if (Math.Max(y, intact) < -OpenOcean.Draft) return false;
+            if (Math.Max(y, intact) < RiverLevel(world, east, north) - OpenOcean.Draft) return false;
             if (GroundLedger.Open(world, east, north))
             {
                 const float Reach = .4f;

@@ -127,6 +127,16 @@ namespace Heliopause
 
         internal State Shown(int field) => states[field];
 
+        // Keep tracking the leaf by hand while the glass is dark.
+        bool powered=true;
+        internal void PowerDoor(bool live)
+        {
+            if(powered==live) return;
+            powered=live;
+            if(!live && lamps!=null) Array.Clear(lamps,0,lamps.Length);
+            Paint();
+        }
+
         // The control of an opening, from 0, shut, to 1, open.
         internal void Show(float stroke,bool busy=false) =>
             Set(0,busy || stroke is >0 and <1 ? State.Moving : stroke<=0 ? State.Off : State.On);
@@ -154,7 +164,8 @@ namespace Heliopause
         void Paint()
         {
             uint next=symbols;
-            for(int i=0;i<states.Length;i++) next|=(uint)(sulks[i] ? State.Refused : states[i])<<20+3*i;
+            if(powered)
+                for(int i=0;i<states.Length;i++) next|=(uint)(sulks[i] ? State.Refused : states[i])<<20+3*i;
             if(next==shown) return;
             shown=next;
             for(int i=0;i<faces.Length;i++)

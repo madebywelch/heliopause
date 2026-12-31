@@ -274,6 +274,19 @@ namespace Heliopause
                 if(heaters[i].Face.Mount.gameObject.activeSelf) heaters[i].Face.Mount.gameObject.SetActive(false);
         }
 
+        // The whole lighting circuit is shed together. Before the first power
+        // step (or crew update), Dark alone cannot tell us it has a supply.
+        internal static bool Powered(HomeSite home) => !home.Power.Dark && home.Power.Now.Lights>0;
+
+        internal static string PanelPrompt(HomeSite home)
+        {
+            if(Powered(home)) return "";
+            if(!home.Has(HomeKind.PowerPost)) return "No power. Place a power post";
+            if(!home.Cable.Plugged) return "No power. Connect the power post to the ship";
+            if(home.Cable.Lever!=HomeLever.FromShip) return $"No power. Set the post to “{Lever(HomeLever.FromShip)}”";
+            return "No power. Check the ship’s power";
+        }
+
         // One panel stands in every home, so one face serves the nearest.
         internal void Draw()
         {
@@ -291,7 +304,7 @@ namespace Heliopause
                     if(f.Kind is not (HomeKind.Panel or HomeKind.Thermometer)) continue;
                     if((v.Root.TransformPoint(f.Position)-game.eyes.transform.position).sqrMagnitude>=14*14) continue;
                     if(f.Kind==HomeKind.Thermometer) Read(count++,v,f);
-                    else if(near==null || v==aimed) { near=v; plate=f; }
+                    else if((near==null || v==aimed) && Powered(v.Site)) { near=v; plate=f; }
                 }
             }
             for(int i=count;i<meters.Count;i++)
@@ -302,7 +315,14 @@ namespace Heliopause
                 meter.Room=null;
                 meter.Trend=meter.Reading=null;
             }
-            if(near==null) { forecast=null; if(face!=null && face.Mount.gameObject.activeSelf) face.Mount.gameObject.SetActive(false); return; }
+            if(near==null)
+            {
+                forecast=null;
+                site=null;
+                Line="";
+                if(face!=null && face.Mount.gameObject.activeSelf) face.Mount.gameObject.SetActive(false);
+                return;
+            }
             face??=NewFace("Home panel text");
             Place(face,near,plate);
             if(Page==3)
@@ -395,7 +415,7 @@ namespace Heliopause
 
         internal void Press(HomeSite home)
         {
-            if(face==null || site!=home) return;
+            if(face==null || site!=home || !Powered(home)) return;
             int button=Target(out var point);
             if(button<0) return;
             if((game.eyes.transform.position-face.Mount.position).sqrMagnitude<1.35f*1.35f)
@@ -403,7 +423,7 @@ namespace Heliopause
             game.Tools.Touch.Then(()=>
             {
                 if(game.AimedPanel?.Site!=home || site!=home) return;
-                if(button==Name) StartTyping(home);
+                if(button==Name) StartTyping(home,fromPanel:true);
                 else if(button==Mend)
                 {
                     if(game.Mendable(home)) game.MendHome(home);
@@ -568,9 +588,11 @@ namespace Heliopause
         internal bool Typing => typing!=null;
         internal string Text => text;
 
-        internal void StartTyping(HomeSite home)
+        bool namingAtPanel;
+        internal void StartTyping(HomeSite home,bool fromPanel=false)
         {
             StopTyping();
+            namingAtPanel=fromPanel;
             typing=home;
             text=home.Name;
             // A controller cannot type, so there is a name to keep.
@@ -613,7 +635,7 @@ namespace Heliopause
         internal bool Handle(Hands k)
         {
             if(typing==null) return false;
-            if(k==null || game.Lost || game.Home.Ledger.Find(typing.Id)!=typing) { StopTyping(); return false; }
+            if(k==null || game.Lost || game.Home.Ledger.Find(typing.Id)!=typing || namingAtPanel && !Powered(typing)) { StopTyping(); return false; }
             if(k.Down(Act.Erase) && text.Length>0) text=text[..^1];
             if(k.Down(Act.Menu)) StopTyping();
             else if(k.Down(Act.Enter))
@@ -654,7 +676,7 @@ namespace Heliopause
         (ushort charger,int robot) robot; // The one that the eye rests on, and whether it lies on its side.
         bool tipped;
         internal HomeField.View AimedPanel => focus==Use.Home && !atPlug && !atWire && !tipped && portShip<0 &&
-            homeView!=null && homeView.Site.Fittings.TryGetValue(homeFitting,out var f) && f.Kind==HomeKind.Panel?homeView:null;
+            homeView!=null && homeView.Site.Fittings.TryGetValue(homeFitting,out var f) && f.Kind==HomeKind.Panel && HomeBoard.Powered(homeView.Site)?homeView:null;
         float HomeReach => ReachFor(Use.Home);
 
         void StartHome()
@@ -787,7 +809,7 @@ namespace Heliopause
                     // With something in his hands nobody opens it, and then it must not say so.
                     HomeKind.Furnace=>HandsFull?"Hands full":HomeField.Fire(view.Site,fitting,brief:true,creative:Creative)+"\nE   Open the furnace",
                     HomeKind.Printer=>Goods.PromptAt(view,fitting),
-                    HomeKind.Panel=>"",
+                    HomeKind.Panel=>HomeBoard.PanelPrompt(view.Site),
                     HomeKind.PowerPost=>PostPrompt(view,thing,hit),
                     _=>null
                 };
@@ -819,13 +841,13 @@ namespace Heliopause
             if(promptMachine==HomeKind.Printer && !HandsFull)
             {
                 var printer=Benches.State(view.Site,fitting);
-                offer=(Extra.Storage,printer.Finished?"Take print":"Open printer",$"Storage   {view.Site.Lockers[fitting].Kg:0} kg",null);
+                OfferAction(Alternative.Storage,printer.Finished?"Take print":"Open printer",label:$"Storage   {view.Site.Lockers[fitting].Kg:0} kg");
             }
             if(!Build.Active && TipBox(out var box))
             {
                 string tip=$"Tip in {box.Filled*Stuff.LumpKg:0} kg";
                 if(HandsFull) prompt="E   "+tip+" from the box";
-                else offer=(Extra.Tip,"Open furnace",tip,box);
+                else OfferAction(Alternative.Tip,"Open furnace",box,label:tip);
             }
             Prompt=prompt;
             return true;
@@ -932,7 +954,7 @@ namespace Heliopause
         string Thermostat(in HomeFitting dial)
         {
             if(dial.State==HomeAir.MaxTarget) return "E   Cooler";
-            if(dial.State>0) offer=(Extra.Cooler,"Warmer","Cooler",null);
+            if(dial.State>0) OfferAction(Alternative.Cooler,"Warmer",label:"Cooler");
             return "E   Warmer";
         }
 
@@ -945,7 +967,7 @@ namespace Heliopause
             int give=Mathf.Min(grams,HomeFitting.OilLimit-tank.OilGrams);
             int take=Mathf.Min(ItemStack.OilCapacity-grams,tank.OilGrams);
             if(Tools.OilTime>0) return label;
-            if(give>0 && take>0) offer=(Extra.Draw,$"Pour {give} g",$"Draw {take} g",null);
+            if(give>0 && take>0) OfferAction(Alternative.Draw,$"Pour {give} g",label:$"Draw {take} g");
             if(give>0) return $"E   Pour {give} g    "+label;
             if(take>0) return $"E   Draw {take} g    "+label;
             return label+(grams==0?"    Tank empty":"    Tank full");

@@ -406,18 +406,20 @@ namespace Heliopause
         // A visitor can operate the door even when the captain is seated.
         internal bool AimWet(Ray ray) => Aim(ray)?.bathroom==true;
 
+        bool handPartition;
         internal void SetWet(bool open)
         {
             if (panels==null || WetOpen==open) return;
             SetOpen(panels[0],open);
             obstructionUntil=0;
-            if (game.sounds) game.sounds.Partition(open);
+            handPartition=game.ManualDoors;
+            if (!handPartition && game.sounds) game.sounds.Partition(open);
         }
 
         internal void FollowWet(bool open,float progress,bool boarding)
         {
             if (panels==null) return;
-            if (!boarding && WetOpen!=open && game.sounds) game.sounds.Partition(open);
+            if (!boarding && !game.ManualDoors && WetOpen!=open && game.sounds) game.sounds.Partition(open);
             if (WetOpen!=open) SetOpen(panels[0],open);
             if (WetProgress!=progress)
                 foreach (var panel in panels) Move(panel,progress);
@@ -517,7 +519,10 @@ namespace Heliopause
                 float desired=part.open ? 1 : 0;
                 if (part.progress==desired) continue;
                 float duration=(part.bathroom ? partitionTime : part.angle!=0 ? .57f : .43f)/Drag(part);
-                float next=Mathf.MoveTowards(part.progress,desired,Time.deltaTime/duration);
+                if(game.Power.Live) handPartition=false;
+                float next=part.bathroom ? game.DoorTravel(part.progress,desired,Time.deltaTime,duration,handPartition)
+                    : Mathf.MoveTowards(part.progress,desired,Time.deltaTime/duration);
+                if(next==part.progress) continue;
                 bool walking=game.Seat==Expedition.Station.Walking;
                 bool blocked=part.bathroom
                     ? walking && BlocksWet(game.transform.position,next) || game.Crew?.WetDoorBlocked(next)==true
