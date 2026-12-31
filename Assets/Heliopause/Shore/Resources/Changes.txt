@@ -1,3 +1,8 @@
+0474
+- Visiting captains can print a large printer aboard their own ship
+- Rejoin your crew to resume a ship print or get a refund
+- The last four spikes on Vesper's valley ridge are gone
+
 0473
 - Swift's arrow and distance stay clear of the multi-tool screen
 - The suit gauge keeps clear of the switches at the helm

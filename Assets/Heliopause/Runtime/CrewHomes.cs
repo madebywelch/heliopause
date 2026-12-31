@@ -44,7 +44,7 @@ namespace Heliopause
     // light are worked out again on every machine.
     internal sealed partial class CrewHomes : CrewReplica
     {
-        internal enum Kind : byte { Request, Refused, Done, Site, Gone, Stock, Locker, Ask, Grant, Power, Moved, Order, Answer, Got, Bring, Fire, Robots, Build, Receipt, Waits, BedRefused, Workshop, WorkshopHistory }
+        internal enum Kind : byte { Request, Refused, Done, Site, Gone, Stock, Locker, Ask, Grant, Power, Moved, Order, Answer, Got, Bring, Fire, Robots, Build, Receipt, Waits, BedRefused, Workshop, WorkshopHistory, BuyPrint, PrintReceipt }
         const float Patience=1.5f;
 
         // What the others were last told about one home.
@@ -514,6 +514,7 @@ namespace Heliopause
 
         public override void Dispose()
         {
+            if(BuyingPrint) ReturnBars();
             if(Building!=0 && requested.Action is HomeAction.Repack or HomeAction.Craft) game.Pack.Store.Reserved=-1;
             if(game==null && Homes.Ledger==Ledger) Homes.Ledger=null;
             if(!crew.IsHost) return;
@@ -532,7 +533,8 @@ namespace Heliopause
         readonly Dictionary<int,int> parted=new();
         void Remember(int peer)
         {
-            if(guests.TryGetValue(peer,out var guest) && guest.id?.Length>0 && Ledger.Provisioned(peer)) Ledger.Visitors[guest.id]=HomeRecord.VisitorBalance(Ledger.Stock(peer),guest.kits);
+            if(guests.TryGetValue(peer,out var guest) && guest.id?.Length>0 && Ledger.Provisioned(peer) && !Ledger.PrintDebits.ContainsKey(guest.id))
+                Ledger.Visitors[guest.id]=HomeRecord.VisitorBalance(Ledger.Stock(peer),guest.kits);
         }
         const float Keep=60;
         float kept;
@@ -618,6 +620,133 @@ namespace Heliopause
             return Ledger.Commit(edit,world,out _,pack,carry:false);
         }
 
+        // The captain runs the printer and holds its bars. Building keeps this
+        // pack and the printer free of competing orders until the host answers.
+        int printing;
+        HomeCost heldPack, heldShip;
+        internal bool BuyingPrint => printing!=0;
+
+        internal int PaidPrint;
+
+        // Keep runs before Dispose, and also during a retry. Return the reserved
+        // bars only in the snapshot. The live pack still owes them to this order.
+        internal void SavePrint(JourneyRecord state)
+        {
+            state.Stay.PaidPrint=PaidPrint;
+            if(!BuyingPrint) return;
+            var pack=new ItemStore(ItemStore.Pack);
+            var ship=new ItemStore(ItemStore.Ship);
+            if(!pack.Load(state.Pack) || !ship.Load(state.Stores)) return;
+            HomeLedger.Shift(pack,ship,heldPack);
+            HomeLedger.Shift(ship,pack,heldShip);
+            state.Pack=pack.Slots;
+            state.Stores=ship.Slots;
+        }
+
+        // A live retry keeps its receipt. After a permanent departure the first
+        // restored pack tells us whether the captain actually started the job.
+        internal void ConfirmPrint(int peer,int paid,ItemStack[] pack)
+        {
+            if(!guests.TryGetValue(peer,out var guest) || string.IsNullOrEmpty(guest.id) ||
+                !Ledger.PrintDebits.TryGetValue(guest.id,out var debit)) return;
+            bool live=Settled(peer,debit.number);
+            if(live && paid!=debit.number) return;
+            if(!live && paid==debit.number) Ledger.Provision(peer,debit.paid);
+            Ledger.PrintDebits.Remove(guest.id);
+            guests[peer]=(guest.id,HomeRecord.Kits(pack));
+            Remember(peer);
+        }
+
+        internal bool BuyPrint(int recipe)
+        {
+            if(crew.IsHost || crew.Visiting || Busy || order.open || crew.Returning ||
+                crew.Get<CrewMakers>().Asking || crew.Get<CrewWells>().Dipping!=0) return false;
+            printing=recipe;
+            requested=default;
+            do Building=++orders; while(Building==0 || Building==PaidPrint);
+            var price=Print.Table[recipe-1].Price;
+            var bars=price-new HomeCost(price.Blocks);
+            heldShip=bars.Beyond(HomeLedger.Bars(game.Pack.Store,null));
+            heldPack=bars-heldShip;
+            HomeLedger.Shift(game.Pack.Store,game.Stores,default(HomeCost)-bars);
+            pending=Pack(w=> { w.Write((byte)Kind.BuyPrint); w.Write(Building); w.Write((byte)recipe); });
+            crew.Get<CrewGear>().Tick(0,true);
+            SendBuild();
+            game.SwitchSound(true);
+            return true;
+        }
+
+        void ReturnBars()
+        {
+            int spilled=HomeLedger.Shift(game.Pack.Store,game.Stores,heldPack);
+            spilled+=HomeLedger.Shift(game.Stores,game.Pack.Store,heldShip);
+            Overflow=(Building,spilled);
+            printing=0;
+        }
+
+        // There is no ship id or price in the request. Only the sender's own
+        // racks can pay, with whole crates covering any shortfall.
+        bool ChargePrint(int source,BinaryReader r)
+        {
+            int number=r.ReadInt32(), recipe=r.ReadByte();
+            if(number==0 || !End(r) || !Print.Aboard(recipe) || Print.Table[recipe-1].Blocks<=0) return false;
+            if(Settled(source,number)) { Send(receipts[source].reply,source); return true; }
+            var gear=crew.Get<CrewGear>().For(source);
+            if(!gear.BuyingPrint || gear.Building!=number || gear.Pack==null) return true;
+            int left=Ledger.Stock(source)-Print.Table[recipe-1].Blocks;
+            int kits=left<0?(-left+Items.KitKg-1)/Items.KitKg:0;
+            var no=HomeRefusal.None;
+            if(Pilot(source) is not { Away:false } pilot || pilot.Aboard!=source || pilot.Frame.Outside)
+                no=HomeRefusal.Reach;
+            else if(!Ledger.Provisioned(source) || HomeRecord.Kits(gear.Pack)<kits) no=HomeRefusal.Stock;
+            else
+            {
+                int paid=left+kits*Items.KitKg;
+                if(guests.TryGetValue(source,out var guest) && guest.id?.Length>0)
+                {
+                    Ledger.Visitors[guest.id]=HomeRecord.VisitorBalance(Ledger.Stock(source),HomeRecord.Kits(gear.Pack));
+                    Ledger.PrintDebits[guest.id]=(number,paid);
+                }
+                if(kits>0) Alter(source,-kits);
+                Ledger.Provision(source,paid);
+            }
+            var reply=Pack(w=>
+            {
+                w.Write((byte)Kind.PrintReceipt); w.Write(number); w.Write((byte)no);
+                w.Write((byte)kits); w.Write(Ledger.Stock(source));
+            });
+            var price=Print.Table[recipe-1].Price;
+            receipts[source]=(number,reply,no==HomeRefusal.None?0:price.Kg-price.Blocks);
+            Send(reply,source);
+            return true;
+        }
+
+        bool PrintReceipt(BinaryReader r)
+        {
+            int number=r.ReadInt32();
+            var no=(HomeRefusal)r.ReadByte();
+            int kits=r.ReadByte(), stock=r.ReadInt32();
+            if(!End(r) || number==0 || no>HomeRefusal.PadBlocked || stock is <0 or >1000000) return false;
+            if(number!=Building || !BuyingPrint) return true;
+            int recipe=printing;
+            if(kits*Items.KitKg>=Print.Table[recipe-1].Blocks+Items.KitKg ||
+                no==HomeRefusal.None && kits>game.Pack.Store.Holds(Inventory.Tool.Kit)) return false;
+            if(no!=HomeRefusal.None) ReturnBars();
+            printing=0;
+            Building=0;
+            pending=null;
+            Ledger.Provision(crew.LocalPeer,stock);
+            if(no!=HomeRefusal.None) game.Build.Heard(no);
+            else
+            {
+                for(int i=0;i<kits;i++) game.Pack.Store.Take(Inventory.Tool.Kit);
+                game.Goods.Start(recipe);
+                PaidPrint=number;
+            }
+            game.Pack.Recount();
+            return true;
+        }
+
         void SendBuild()
         {
             retry=Time.unscaledTime+Patience;
@@ -672,7 +801,7 @@ namespace Heliopause
             int crates=action==HomeAction.Craft && no==HomeRefusal.None?r.ReadInt32():0;
             int oil=action==HomeAction.Oil && no==HomeRefusal.None?r.ReadInt32():0;
             if(!End(r) || number==0 || no>HomeRefusal.PadBlocked || left>HomeRefusal.SolarRamp) return false;
-            if(number!=Building) return true;
+            if(number!=Building || BuyingPrint) return true;
             const int limit=ItemStore.Pack*byte.MaxValue;
             if(delta.Steel is <-limit or >limit || delta.Glass is <-limit or >limit || delta.Aluminium is <-limit or >limit ||
                 delta.Wire is <-limit or >limit || delta.Cells is <-limit or >limit ||
@@ -1076,7 +1205,11 @@ namespace Heliopause
             packCredit.Remove(peer);
             early.Remove(peer);
             Remember(peer);
-            if(Ledger.Provisioned(peer)) parted[peer]=Ledger.Stock(peer);
+            // The tentative gear will be skipped. Rejoin with the captain's
+            // saved pack and settle its crates as on a new host session.
+            if(guests.TryGetValue(peer,out var guest) && guest.id?.Length>0 && Ledger.PrintDebits.ContainsKey(guest.id))
+                receipts.Remove(peer);
+            else if(Ledger.Provisioned(peer)) parted[peer]=Ledger.Stock(peer);
             guests.Remove(peer);
             // A listener has no captain. Keep the returning builder's peer number.
             Ledger.Depart(peer,game==null?peer:crew.LocalPeer);
@@ -1334,6 +1467,7 @@ namespace Heliopause
                     Settle(source,kits,kg);
                     return true;
                 }
+                if(kind==Kind.BuyPrint) return ChargePrint(source,r);
                 if(kind==Kind.Build) return Build(source,r);
                 if(kind!=Kind.Request || !Decode(r,out var edit) || Numbered(edit)) return false;
                 edit.Peer=source;
@@ -1355,6 +1489,7 @@ namespace Heliopause
                     if((bits & ~QuestBits.Workshop)!=0) return false;
                     game.HearWorkshop(bits,kind==Kind.WorkshopHistory);
                     return true;
+                case Kind.PrintReceipt: return PrintReceipt(r);
                 case Kind.Receipt: return Receipt(r);
                 case Kind.BedRefused:
                     waiting=0;

@@ -20,6 +20,7 @@ namespace Heliopause
         // Earlier flights used the LAN wallet and saved no cases or receipts.
         public bool Account;
         public string Receipts;
+        public int PaidPrint;
         public string[] PilotHashes;
         public PilotProgress[] GuestAttributes;
         public int[] Climbers;
@@ -37,6 +38,7 @@ namespace Heliopause
         JourneyRecord own;
         // The flight to go on with as soon as the crew is there.
         JourneyRecord coming;
+        internal bool RestoringFlight => coming!=null;
         // CrewMortality must set the local ledger aside before loading this one.
         internal FounderCargo[] ResumingCases => IsHost ? coming?.FounderCases : null;
         internal KeeperTray[] ResumingTrays => IsHost ? coming?.Trays : null;
@@ -202,6 +204,7 @@ namespace Heliopause
             own.Stay=new StayRecord { Present=true, Aboard=Visiting ? Me.Aboard : -1,
                 Account=true, Receipts=game.Manifest.CrewReceipts };
             own.Stay.Unpaid=unpaid.ToArray();
+            Get<CrewHomes>().SavePrint(own);
             if(IsHost)
             {
                 if(!Visiting && Me.Leader==LocalPeer && game.steps.LadderReady)
@@ -415,6 +418,8 @@ namespace Heliopause
             Stores.Clear();
             if(state.Stores?.Length>0) Stores.Load(state.Stores);
             if(Crew?.Get<CrewGear>()?.Kept is { Pack:not null } newer) Pack.RestoreGear(newer);
+            Goods.Restore(state);
+            Crew.Get<CrewHomes>().PaidPrint=state.Stay.PaidPrint;
             BeginQuests(state);
             Crew?.Get<CrewHomes>()?.Bring(Pack.Store.Holds(Inventory.Tool.Kit),HomeLedger.Unpack(Stores));
             suitSeconds=System.Math.Max(state.Suit,LeastWaking);

@@ -14,7 +14,8 @@ namespace Heliopause
         {
             public ItemStack[] Pack;
             // The orders that the host has still to settle in this pack, or zero.
-            internal int Building, Dipping;
+            internal int Building, Dipping, PaidPrint;
+            internal bool BuyingPrint;
             // Last terrain request made before this selection, even if he switched back to Dig.
             internal uint BeforeSelection;
             // Host only. Returning to Build cannot revive the same pending edit.
@@ -210,6 +211,8 @@ namespace Heliopause
             {
                 writer.Write(state.BeforeSelection);
                 writer.Write(state.Building);
+                writer.Write(state.BuyingPrint);
+                writer.Write(state.PaidPrint);
                 writer.Write(state.Dipping);
                 writer.Write((ushort)overflow.kg);
                 if(overflow.kg>0) writer.Write(overflow.order);
@@ -220,18 +223,20 @@ namespace Heliopause
 
         internal override void Tick(float dt,bool publish)
         {
-            if(!ready || !publish) return;
+            if(!ready || !publish || crew.RestoringFlight) return;
             var state=game.Pack.CaptureGear(game);
             if(!state.Valid) return;
             var homes=crew.Get<CrewHomes>();
             state.Building=homes.Building;
+            state.BuyingPrint=homes.BuyingPrint;
+            state.PaidPrint=homes.PaidPrint;
             state.Dipping=crew.Get<CrewWells>().Dipping;
             bool changed=state.Held!=told.Held || state.Held==Tool.Grip &&
                 (state.Selected!=told.Selected || state.Mode!=told.Mode);
             state.BeforeSelection=changed?crew.Get<CrewTerrain>().Submitted:told.BeforeSelection;
             active[crew.LocalPeer]=state;
             double now=UnityEngine.Time.unscaledTimeAsDouble;
-            if(state.Building==told.Building && state.Dipping==told.Dipping && !state.News(told,now-toldAt,game.PilotRanks().breathing)) return;
+            if(state.Building==told.Building && state.PaidPrint==told.PaidPrint && state.Dipping==told.Dipping && !state.News(told,now-toldAt,game.PilotRanks().breathing)) return;
             state.Filling=state.Suit>told.Suit;
             told=state;
             toldAt=now;
@@ -243,7 +248,9 @@ namespace Heliopause
             if(Pilot(peer)==null) return;
             // Clients wait for this targeted answer before publishing. Their
             // freshly created belt cannot overwrite a returning pilot's pack.
-            if(departed.TryGetValue(peer,out var saved))
+            // An unanswered print has a temporary pack. The captain's save
+            // contains either the refunded bars or the completed payment.
+            if(departed.TryGetValue(peer,out var saved) && !saved.BuyingPrint)
             {
                 active[peer]=saved;
                 crew.Publish(this,crew.Endpoint,Encode(Kind.Resume,saved),peer);
@@ -269,7 +276,9 @@ namespace Heliopause
             }
             if(kind!=Kind.Update || source==crew.LocalPeer || Pilot(source)==null) return Verdict.Malformed;
             uint before=reader.ReadUInt32();
-            int number=reader.ReadInt32(), dip=reader.ReadInt32(), kg=reader.ReadUInt16();
+            int number=reader.ReadInt32();
+            bool buying=reader.ReadBoolean();
+            int paid=reader.ReadInt32(), dip=reader.ReadInt32(), kg=reader.ReadUInt16();
             int order=kg>0?reader.ReadInt32():0;
             if(!State.Read(reader,out var state)) return Verdict.Malformed;
             // A reconnect can replay the pack from before the receipt reached its pilot.
@@ -277,6 +286,8 @@ namespace Heliopause
             if(crew.IsHost && dip!=0 && crew.Get<CrewWells>()?.Settled(source,dip)!=false) return Verdict.Ignored;
             state.BeforeSelection=before;
             state.Building=number;
+            state.BuyingPrint=buying;
+            state.PaidPrint=paid;
             state.Dipping=dip;
             var pilot=Pilot(source);
             if(pilot==null) return Verdict.Ignored;
@@ -288,6 +299,7 @@ namespace Heliopause
             }
             if(crew.IsHost && kg>0) crew.Get<CrewHomes>()?.Overflowed(source,order,kg);
             active[source]=state;
+            if(crew.IsHost) crew.Get<CrewHomes>()?.ConfirmPrint(source,paid,state.Pack);
             // The owner records the personal quest even when the ore was
             // used between pack updates, or before this crew save was made.
             if(crew.IsHost && state.FirstIron)

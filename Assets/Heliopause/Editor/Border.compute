@@ -46,7 +46,12 @@ void Scan(uint3 id : SV_DispatchThreadID)
         float parent = upper ? apex*(t.x+t.y-1)+north*(1-t.x)+east*(1-t.y)
             : apex*(1-t.x-t.y)+east*t.x+north*t.y;
         float contact = h+weights.x*RidgeOffset(arc)+(parent>-96 ? weights.y*(parent-.12-h) : 0);
-        gap = abs(contact-RingPoint(offset,0,(centre-_UplandPhase[0].xy)*4).z);
+        // Keep the same lattice vertex, but put the observer halfway
+        // inside its cell. At the boundary, rounding the reconstructed
+        // focus down on Metal can shift the whole ring by one cell.
+        float2 observer = (centre+.5-_UplandPhase[0].xy)*4;
+        float3 ring = RingPoint(offset,0,observer);
+        gap = any(abs(ring.xy-arc)>.01) ? asfloat(0x7fc00000u) : abs(contact-ring.z);
     }
     _Steps[id.z*8704+id.y*1024+id.x] = gap;
 }

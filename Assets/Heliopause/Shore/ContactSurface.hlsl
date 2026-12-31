@@ -36,6 +36,22 @@ float GroundLag(float since)
 
 #include "GroundRings.hlsl"
 
+// A cave or excavation replaces whole squares, including uncut slopes.
+// Its finer vertices follow the same diagonal as GroundField. Interpolate
+// the displacement on that triangle so the border stays on the tile edge
+// and the floor and roof move together.
+float ContourRidgeOffset(float2 arc)
+{
+    float2 t = frac(_UplandPhase[0].xy+arc*.25);
+    float2 origin = arc-4*t;
+    bool upper = t.x+t.y>1;
+    float apex = RidgeOffset(origin+(upper ? 4 : 0));
+    float east = RidgeOffset(origin+float2(4,0));
+    float north = RidgeOffset(origin+float2(0,4));
+    return upper ? apex*(t.x+t.y-1)+north*(1-t.x)+east*(1-t.y)
+        : apex*(1-t.x-t.y)+east*t.x+north*t.y;
+}
+
 // The colour, depth and normal passes must place every vertex and clip every
 // pixel alike, or occlusion flickers wherever the two surfaces disagree.
 float4 ContactVertex(float3 position, float4 weather, float4 ground)
@@ -51,9 +67,9 @@ float4 ContactVertex(float3 position, float4 weather, float4 ground)
         float edge = min(_GroundCoverage,363);
         float2 weights = ContactWeights(Highland(_WorldVariant),range,edge);
         float2 xz = delta.xz+_GroundObserver.xz;
-        if (weights.x>0 && UplandEdge(xz,0)>=4 && !Dug(ground))
+        if (weights.x>0 && UplandEdge(xz,0)>=(Dug(ground) ? 8 : 4))
         {
-            position.y += weights.x*RidgeOffset(xz);
+            position.y += weights.x*(Dug(ground) ? ContourRidgeOffset(xz) : RidgeOffset(xz));
             world = TransformObjectToWorld(position);
         }
         else if (weights.y>0)

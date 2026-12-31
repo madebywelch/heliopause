@@ -198,7 +198,7 @@ namespace Heliopause
         internal int MissingOil(in Print row) => row.OilGrams==0?0:Math.Max(0,row.OilGrams-CanisterOil());
 
         // The host owns the ship racks. Anyone aboard can collect a finished case.
-        internal bool CanSpendBlocks => game.Creative || !Guest && game.Crew is not { Active:true, IsHost:false };
+        internal bool CanSpendBlocks => game.Creative || !Guest;
         internal int Blocks => game.Home.Ledger.Stock(game.FreightPeer)+HomeLedger.Carried(game.Pack.Store);
 
         void SpendBlocks(int count)
@@ -229,7 +229,12 @@ namespace Heliopause
             if(Guest && row.Makes is Tool.Box or Tool.Satellite) { game.CrewNotice("Only the captain can print a box"); return false; }
             if(game.Crew?.Get<CrewHomes>() is { Building: not 0 }) return false;
             if(State.Recipe!=0 || !row.Real || !Affords(row) || Guest && (Remote==null || Remote.Asking)) return false;
-            if(!game.Creative && row.Blocks>0) SpendBlocks(row.Blocks);
+            if(!game.Creative && row.Blocks>0)
+            {
+                if(game.Crew is { Active:true, IsHost:false } crew)
+                    return crew.Get<CrewHomes>().BuyPrint(index+1);
+                SpendBlocks(row.Blocks);
+            }
             drained=0;
             if(!game.Creative && row.OilGrams>0)
             {
@@ -352,7 +357,7 @@ namespace Heliopause
         bool lent;
         internal bool Start(int recipe,ushort can=0)
         {
-            if(own.Recipe!=0 || recipe<1 || !Print.Aboard(recipe) || !Print.Table[recipe-1].Real) return false;
+            if(game.Crew?.Get<CrewHomes>()?.BuyingPrint==true || own.Recipe!=0 || recipe<1 || !Print.Aboard(recipe) || !Print.Table[recipe-1].Real) return false;
             own=new MakerState { Kind=MakerState.Printer, Recipe=(byte)recipe, Running=true, Can=can };
             lent=false;
             return true;

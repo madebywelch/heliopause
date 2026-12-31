@@ -177,7 +177,7 @@ namespace Heliopause
             var button=new Rect(856,666,284,44);
             if(shortfall && row.Blocks>0 && !goods.CanSpendBlocks)
             {
-                Text(648,671,"Only the host can start this print on their ship.",16,SteelText,492);
+                Text(648,671,"Only the captain can start this print on their ship.",16,SteelText,492);
                 return;
             }
             if(shortfall)

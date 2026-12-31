@@ -1056,6 +1056,7 @@ namespace Heliopause
         {
             public string Id;
             public int Kg;
+            public int PrintNumber, PaidRacks;
         }
 
         internal static int Kits(ItemStack[] slots)
@@ -1205,7 +1206,11 @@ namespace Heliopause
             sites.AddRange(ledger.Unread);
             record.Sites=sites.ToArray();
             var visitors=new List<VisitorRecord>();
-            foreach(var v in ledger.Visitors) if(visitors.Count<64) visitors.Add(new VisitorRecord { Id=v.Key, Kg=v.Value });
+            foreach(var v in ledger.Visitors) if(visitors.Count<64)
+            {
+                ledger.PrintDebits.TryGetValue(v.Key,out var debit);
+                visitors.Add(new VisitorRecord { Id=v.Key, Kg=v.Value, PrintNumber=debit.number, PaidRacks=debit.paid });
+            }
             record.Visitors=visitors.ToArray();
             return record;
         }
@@ -1215,7 +1220,11 @@ namespace Heliopause
             ledger.Clear();
             bool known=record?.Present==true;
             ledger.Provision(peer,known && record.Stock is >=0 and <=1000000?record.Stock:HomeLedger.Issued);
-            if(known && record.Visitors!=null) foreach(var v in record.Visitors) if(v.Id?.Length>0 && v.Kg>=-Items.KitKg && v.Kg<=1000000) ledger.Visitors[v.Id]=v.Kg;
+            if(known && record.Visitors!=null) foreach(var v in record.Visitors) if(v.Id?.Length>0 && v.Kg>=-Items.KitKg && v.Kg<=1000000)
+            {
+                ledger.Visitors[v.Id]=v.Kg;
+                if(v.PrintNumber!=0 && v.PaidRacks is >=0 and <=1000000) ledger.PrintDebits[v.Id]=(v.PrintNumber,v.PaidRacks);
+            }
             if(!known) return;
             ledger.Workshop=record.WorkshopQuests & QuestBits.Workshop;
             if(record.Sites==null) return;
