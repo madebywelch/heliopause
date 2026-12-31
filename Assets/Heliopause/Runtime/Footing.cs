@@ -773,7 +773,7 @@ namespace Heliopause
                 if (left<=.04f && Vector3.ProjectOnPlane(over,up).sqrMagnitude<.0025f) beaching = 0;
             }
             if(outside && supported && !soft && !Climbing && !jump && input!=Vector3.zero)
-                step=gravityMotor.AlongSwift(step);
+                step=gravityMotor.AlongSwift(step,desired);
             // A probe can veto a footstep over a ledge. Once the boots leave
             // the ramp, only a collision can stop the jump.
             // Off the ground the edge of the treads is where walking ends and floating or falling starts.

@@ -78,10 +78,18 @@ namespace Heliopause
         // The engine arms meet Swift's sides at right angles. A straight slide
         // into that corner loses both components of the stride. Round the arm
         // with the remaining stride, still subject to the ordinary collision sweep.
-        internal Vector3 AlongSwift(Vector3 step)
+        internal Vector3 AlongSwift(Vector3 step,Vector3 desired)
         {
             var p=body.position;
-            if(game.ObservedHull!=ShipType.Swift || Mathf.Abs(step.z)<=Mathf.Abs(step.x) ||
+            if(game.ObservedHull!=ShipType.Swift) return step;
+            // At the outer corner of the bottom tread, alternating between
+            // rounding an engine arm and pressing into the stair walks in place.
+            // Take the crosswise part of an approach until both boots line up.
+            if(game.SideHatchOpen && desired.x<0 && desired.z*p.z<0 && Mathf.Abs(desired.z)>-.35f*desired.x &&
+                Mathf.Abs(p.z) is >.5f and <1f && p.x>game.steps.RampTip.x+.14f &&
+                game.steps.Steep(new Vector3(p.x,p.y,0)))
+                return Vector3.ProjectOnPlane(Vector3.forward*step.z,Up);
+            if(Mathf.Abs(step.z)<=Mathf.Abs(step.x) ||
                 Mathf.Abs(p.x) is <1.8f or >3f || Mathf.Abs(p.z)>4.5f || p.y>0) return step;
             var along=Vector3.ProjectOnPlane(Vector3.forward*Mathf.Sign(step.z),Up).normalized;
             // Leave the floor and the wall beside the shoulder out of the probe.

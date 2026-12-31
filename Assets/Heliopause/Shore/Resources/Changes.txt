@@ -1,3 +1,6 @@
+0420
+- Walk into the Swift at an angle without stepping in place
+
 0419
 - The Almanac shows how to spend points and power a furnace
 - The Almanac shows when you can unfold a shelter or set down a part
