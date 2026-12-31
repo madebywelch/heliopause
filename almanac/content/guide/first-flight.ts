@@ -46,7 +46,7 @@ export default {
     ...suits.map((s) => s.name),
   ],
   since: "0008",
-  changed: "0430",
+  changed: "0434",
   related: [
     "swift",
     "soil-press",
@@ -310,10 +310,10 @@ export default {
       },
     },
     {
-      // KeyMap.cs, Hands.cs, QuestWindow.cs (QuestInput, PinPreview) and JourneyQuests.cs.
+      // KeyMap.cs, Hands.cs, QuestWindow.cs (QuestInput, PinPreview), JourneyQuests.cs and Messages.cs (Collected, ReadRow).
       heading: "Pin a quest to your visor",
-      keywords: ["Quests", "F5", "quest costs", "hide from visor"],
-      body: "Press F5 or choose More > Quests on a controller. Select a quest to compare its cost with the numbers under Have. For example, select First steel and press Tab or R1 to see how to power the furnace.\nChoose an unfinished quest marked Later, then Pin to visor. The row changes to Current. Close Quests to see one step at a time on your visor, from digging iron to fitting a furnace. Choose Hide from visor to clear the reminder. Your journey remembers which quest you pinned and whether to show it.",
+      keywords: ["Quests", "F5", "quest costs", "hide from visor", "pickup messages"],
+      body: "Press F5 or choose More > Quests on a controller. Select a quest to compare its cost with the numbers under Have. For example, select First steel and press Tab or R1 to see how to power the furnace.\nChoose an unfinished quest marked Later, then Pin to visor. The row changes to Current. Close Quests to see one step at a time on your visor, from digging iron to fitting a furnace. Choose Hide from visor to clear the reminder. Your journey remembers which quest you pinned and whether to show it.\nIf you pick up ore while Quests or Attributes is open, close the window to see how much went into your pack or a box.",
       picture: {
         src: "/0427-quests.webp",
         alt: "First steel is marked Current. Seat or oil canister is next in the quest list.",

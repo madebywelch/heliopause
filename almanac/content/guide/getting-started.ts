@@ -7,7 +7,7 @@ import { photos } from "../../lib/home";
 export default {
   name: "Getting started",
   since: "0399",
-  changed: "0430",
+  changed: "0432",
   keywords: ["first hour", "beginner", "new player", "walkthrough"],
   summary: "Your first hour on Vesper starts aboard Swift.",
   action: "Follow the red stones, build a shelter and fly for the last ingredient in steel.",
@@ -63,12 +63,13 @@ export default {
       body: "In Quests, select “A furnace at home” to check your blocks. The shortage warning counts only the 110 blocks for the furnace. Keep another 60 for the power post.\nInside the shelter, draw the Builder with 2 or cycle to it with R1. Hold Q or L1 for parts. The Builder opens on the page for the part in hand. Follow the visor hint and scroll or tap R1 to reach Living. Point at Furnace. When the centre shows 110 blocks, release Q or L1. Place it clear of the door with left click or R2. That leaves 70 blocks.\nStow the Builder with 2 or Circle. Press E or Square at the furnace. Shift-click iron or select it and press Triangle to send it to the upper rows. “No power” is fine for now. The iron waits in the side tray.\nAim for three steel bars. You’ll need graphite as well as iron.",
     },
     {
+      // QuestText.cs (MeltCost, WorkshopShort, Heat), JourneyNext.cs (Workshop).
       heading: "Fly for graphite and return home",
       picture: {
         src: "/ores-pulse.webp",
         alt: "Swift’s scanner marks a nearby liquid deposit. Look for squares for ore.",
       },
-      body: "Back in Swift, press E or Square at the pilot’s chair. Check the left screen for Ore. If it reads Wildlife, switch with N or D-pad down → Scanner mode. Send a pulse with Tab or D-pad down → Scan pulse. Look for square marks.\nStart the engines with I or D-pad left. Rise with Space or R2. Steer with the mouse or right stick and fly forward with W or the left stick. Approach an unknown mark and pulse again until you find graphite.\nBrake with X or Circle above flat ground. Check the gear is down (L or D-pad up). Tap C or L2 to descend. Brake again if you sink too fast. Touch down below 3 m/s. Stand with F or Triangle. Dig one lump of graphite for every four lumps of iron.\nFly back towards Home. Land with Swift’s socket within 30 m of the planned power post.",
+      body: "Back in Swift, press E or Square at the pilot’s chair. Check the left screen for Ore. If it reads Wildlife, switch with N or D-pad down → Scanner mode. Send a pulse with Tab or D-pad down → Scan pulse. Look for square marks.\nStart the engines with I or D-pad left. Rise with Space or R2. Steer with the mouse or right stick and fly forward with W or the left stick. Approach an unknown mark and pulse again until you find graphite.\nBrake with X or Circle above flat ground. Check the gear is down (L or D-pad up). Tap C or L2 to descend. Brake again if you sink too fast. Touch down below 3 m/s. Stand with F or Triangle. Dig one lump of graphite for every four lumps of iron.\nWhile you mine on Vesper, “Power the furnace” counts the ore in your furnace tray and the blocks at home for the power post. Follow the Home marker back to your workshop. Land with Swift’s socket within 30 m of the planned power post.",
     },
     {
       heading: "Make your first steel",
