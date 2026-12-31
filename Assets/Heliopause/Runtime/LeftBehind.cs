@@ -234,9 +234,7 @@ namespace Heliopause
             for(int i=0;i<Manifest.Capacity;i++)
                 if(Manifest[i] is { Stage:FreightStage.Carried } held && Bearer(held.Carrier,out var feet,out var facing)) Manifest.Drop(held,Spot(feet,facing));
             string left=LeftNearby();
-            string ajar=RampUnsealed && InCabinView ? "Loose things can fall out of the stern." : "";
-            if(left.Length>0) Notify("Left behind: "+left+"     M   Map"+(ajar.Length>0 ? "     "+ajar : ""),5);
-            else if(ajar.Length>0) CabinNotice(ajar,5);
+            if(left.Length>0) CargoReport("LEFT BEHIND / "+left);
         }
 
         // Whoever has a case in hand and stands on the ground. A rider of the ramp comes along.
@@ -270,7 +268,7 @@ namespace Heliopause
             foreach(var vehicle in Vehicles) if(vehicle.Left is Perch spot) Add(vehicle.Spec.Callsign,spot);
             for(int i=0;i<Manifest.Capacity;i++) if(Manifest[i] is { Stage:FreightStage.Ground } job) Add(job.Contents.ToLowerInvariant(),job.Spot);
             if(Cells.LeftOutside() is >0 and int n) names.Add(n==1?"1 fuel cell":n+" fuel cells");
-            return string.Join(", ",names);
+            return names.Count>1 ? $"{names[0]} + {names.Count-1} MORE" : names.Count==1 ? names[0] : "";
         }
 
         // Everything of ours that the ship has gone without, for the map and the visor.

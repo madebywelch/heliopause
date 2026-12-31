@@ -60,7 +60,9 @@ namespace Heliopause
             float turn=2*PI*(float)((now/(900+200*Roll(i,1))+Roll(i,3))%1);
             // Neighbours never share a row.
             float row=(float)((i*.61803399+Roll(0,4))%1);
-            var at=new Vector2((from+(to-from)*(i+.5f)/Count)*RimePit.Radius,
+            // Additional grazers sit between the wild columns.
+            float column=i<Count?i+.5f:i-Count+1f;
+            var at=new Vector2((from+(to-from)*column/Count)*RimePit.Radius,
                 water+Lerp(-.12f-Band*(1-row),.07f+Band*row,above));
             facing=new Vector2(-Sin(turn)*sense,Cos(turn)*.6f).normalized;
             return at+new Vector2(.09f*Cos(turn)*sense,.05f*Sin(turn));
@@ -76,6 +78,8 @@ namespace Heliopause
         {
             internal Hemlings herd;
             internal readonly Longhand hand=new();
+            internal Longhand other;
+            internal uint band,bore;
             internal Vector2[] at;            // where each one sits now
             internal float[] shut,stride,wall;
             internal Vector3[] normal;        // east, up, north
@@ -92,6 +96,7 @@ namespace Heliopause
         void Hemline(LifeLake lake,in LifeLake.Mouth m,in LifeLake.Breath tide,Vector3 root,Vector3 eye)
         {
             double now=BinarySystem.Time;
+            uint band=AtMouth(m.Seed,FaunaKinds.Hemling);
             if(hem==null || hem.herd.Mouth.Seed!=m.Seed)
             {
                 var herd=new Hemlings(m,new Tidefelt(lake,m));
@@ -99,7 +104,22 @@ namespace Heliopause
                 hem=new Hem { herd=herd,at=new Vector2[n],shut=new float[n],stride=new float[n],wall=new float[n],normal=new Vector3[n],wake=new double[n] };
             }
             var h=hem;
-            int count=h.herd.Count;
+            uint bore=AtMouth(m.Seed,FaunaKinds.Longhand);
+            bool newBand=band!=h.band,newBore=bore!=h.bore;
+            if(newBore) h.other=bore==0?null:new Longhand();
+            h.band=band;
+            h.bore=bore;
+            int wild=h.herd.Count,count=band==0?wild:2*wild;
+            if(newBand)
+            {
+                Array.Resize(ref h.at,count);
+                Array.Resize(ref h.shut,count);
+                Array.Resize(ref h.stride,count);
+                Array.Resize(ref h.wall,count);
+                Array.Resize(ref h.normal,count);
+                Array.Resize(ref h.wake,count);
+                h.next=0;
+            }
             float water=lake.PoolLevel(m,now),above=Hemlings.Above(tide,m.Set),dt=(float)(now-h.then);
             // Just arrived, or the clock has jumped: take the places of the timetable.
             bool fresh=!(dt>=0 && dt<30);
@@ -110,15 +130,18 @@ namespace Heliopause
                 if(beat.Time>now || now-beat.Time>110) continue;
                 var step=new Vector2((float)(beat.East-m.East),(float)ImpactField.Wrap(LifeLake.Home,beat.North-m.North));
                 if(step.magnitude>Hemlings.Reach) continue;
-                Footfall(h.hand,m,step,beat,root,now);
+                Footfall(h.hand,m,step,beat,root,now,BoreAngle);
+                if(h.other!=null) Footfall(h.other,m,step,beat,root,now,PI-BoreAngle);
                 for(int i=0;i<count;i++)
                     h.wake[i]=Math.Max(h.wake[i],beat.Time+h.herd.Wait(i,(Hemlings.Out(m,h.at[i].x/RimePit.Radius,RimePit.Radius)-step).magnitude));
             }
-            Hunt(h,lake,m,tide,root,water,above,now,dt,fresh);
+            Hunt(h,lake,m,tide,root,water,above,now,dt,fresh,h.hand,BoreAngle,0,0);
+            if(h.other!=null)
+                Hunt(h,lake,m,tide,root,water,above,now,dt,fresh || newBore,h.other,PI-BoreAngle,wild-1,bore);
             var heard=Vector3.zero;
             float loud=0;
             // Four walls a frame keep up with animals this slow.
-            int probes=fresh?count:Min(4,count),probe=h.next;
+            int probes=fresh || newBand?count:Min(4,count),probe=newBand?0:h.next;
             if(count>0) h.next=(h.next+probes)%count;
             for(int i=0;i<count;i++)
             {
@@ -126,9 +149,10 @@ namespace Heliopause
                 bool closed=now<h.wake[i];
                 h.shut[i]=MoveTowards(h.shut[i],closed?1:0,dt*(closed?4:.3f));
                 var from=h.at[i];
-                if(fresh) h.at[i]=goal;
+                bool arriving=fresh || (newBand && i>=wild);
+                if(arriving) h.at[i]=goal;
                 else if(h.shut[i]<=0) h.at[i]=Vector2.MoveTowards(from,goal,Pace*dt);
-                float moved=fresh?0:(h.at[i]-from).magnitude;
+                float moved=arriving?0:(h.at[i]-from).magnitude;
                 h.stride[i]=(h.stride[i]+moved*2*PI/.008f)%(2*PI);
 
                 float angle=h.at[i].x/RimePit.Radius,y=h.at[i].y;
@@ -137,6 +161,7 @@ namespace Heliopause
                 var axis=root+turn*new Vector3(0,y-m.Height,0);
                 if((i-probe+count)%count<probes) h.wall[i]=Wall(axis,way,out h.normal[i]);
                 if(i==0 && now<h.hand.gone) continue;
+                if(i==wild-1 && h.other!=null && now<h.other.gone) continue;
                 if(h.wall[i]<=0) continue; // Somebody has dug its wall away.
                 var up=turn*h.normal[i];
                 var along=turn*new Vector3(-way.z,0,way.x);
@@ -144,6 +169,7 @@ namespace Heliopause
                 var ahead=facing.x*along+facing.y*(turn*Vector3.up);
                 // On the skin of felt, not on the rock under it.
                 var place=axis+turn*way*h.wall[i]+up*.016f;
+                if(i>=wild) Target(band,place,.16f);
                 float awake=1-h.shut[i];
                 models.Draw(new FaunaContact {
                     Species=FaunaKinds.Hemling,Herd=m.Seed,Id=1+(uint)i,Scale=.8f+.3f*h.herd.Roll(i,6),Maturity=1,Vitality=1,

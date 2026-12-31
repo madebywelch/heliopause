@@ -21,3 +21,15 @@ From Tools/Accounts install with `pnpm install --frozen-lockfile`. Use the ES mo
 Run `pnpm test` with Chrome. Only synthetic identities, temporary D1, captured mail and simulated Discord are used. For manual use, `pnpm dev` prints two loopback URLs. Refresh the inbox in a separate tab for the latest message. Nothing is delivered.
 
 On 2026-12-30 both Better Auth packages were at the stable release 1.7.32. Check [upstream advisories](https://github.com/better-auth/better-auth/security/advisories) again before opening, especially email OTP attempt limits and OAuth email verification, and run `pnpm audit`.
+
+## Privacy checks before opening
+
+Before the first code goes out, turn off [Email preview](https://developers.cloudflare.com/email-service/observability/logs/#message-preview) for playheliopause.com. New domains default to keeping the full message for about seven days. Check the setting without opening any mail. Confirm Workers Logs, invocation logs and traces are off on the deployed Worker. Compare /privacy with the deployed configuration, including the Paid plan, sender and forwarding rule. Cloudflare still records [mail events](https://developers.cloudflare.com/email-service/observability/metrics-analytics/) and [suppressions](https://developers.cloudflare.com/email-service/concepts/suppressions/). The dashboard date selector is not a retention guarantee.
+
+## Restoring accounts without undoing deletions
+
+[D1 Time Travel](https://developers.cloudflare.com/d1/reference/time-travel/) is automatic for 30 days on Workers Paid and 7 on Free. Never serve a historical snapshot directly.
+
+1. Take the account service offline and drain writes. Preserve the current bookmark. Before rolling back, have the owner preserve the complete set of current user IDs in private temporary storage. Keep all records out of tools used by agents, logs and tickets. If the current set is incomplete or unavailable, stop and recover an authoritative list first.
+2. While offline, remove every restored user whose ID is absent from the current set, with foreign key cascades enabled. Match only by account ID, even when someone registered again with the same address. Clear pending verifications, sessions and launcher tokens so old credentials cannot resume. Reconcile later changes to linked sign-in methods before allowing sign-in.
+3. Verify the count of restored users absent from the current set is zero and foreign key checks pass. If either check fails, stay offline. Discard the temporary ID set securely after reconciliation.

@@ -16,8 +16,8 @@ namespace Heliopause
         internal const int Bytes=48;        // For one animal
         const byte None=255, Unsaid=254;    // A companion that is nobody, or not in this packet
         internal const byte BankTag=254;
-        const byte PastureTag=253,TownTag=252,CellarTag=251,HearthTag=249;
-        bool reportingTowns,reportingHomes;
+        const byte PastureTag=253,TownTag=252,CellarTag=251,HearthTag=249,RimeTag=244;
+        bool reportingTowns,reportingHomes,reportingIce;
         Sample[] incoming=new Sample[FaunaField.Capacity], current=new Sample[FaunaField.Capacity];
         int count,owner=-1,world=-1;
         float received,next,soon;
@@ -268,6 +268,27 @@ namespace Heliopause
         internal override Verdict Receive(int source,BinaryReader reader)
         {
             byte tag=reader.ReadByte();
+            if(tag==RimeTag)
+            {
+                if(source!=0 || crew.IsHost) return Verdict.Malformed;
+                uint planet=reader.ReadUInt32();
+                int n=reader.ReadByte();
+                if(n>LifeFrost.Limit) return Verdict.Malformed;
+                Span<LifeFrost.Addition> sites=stackalloc LifeFrost.Addition[n];
+                for(int i=0;i<n;i++)
+                {
+                    uint key=reader.ReadUInt32(),mouth=reader.ReadUInt32();
+                    int species=reader.ReadByte();
+                    if((key&127)!=FaunaField.RimeSlot || !FaunaField.RimeAnimal(species)) return Verdict.Malformed;
+                    sites[i]=new LifeFrost.Addition(key,mouth,species);
+                }
+                if(reader.BaseStream.Position!=reader.BaseStream.Length) return Verdict.Malformed;
+                if(OceanWorld.World!=LifeLake.Home || planet!=OceanWorld.Seed(LifeLake.Home) ||
+                    crew.LocalPeer<0 || Authority(crew.LocalPeer,AuthorityRadius)!=source ||
+                    game?.Fauna?.IceWildlife is not LifeFrost ice) return Verdict.Ignored;
+                ice.FollowSites(sites);
+                return Verdict.Applied;
+            }
             if(tag is TownTag or CellarTag or HearthTag)
             {
                 bool cellar=tag==CellarTag;
@@ -413,6 +434,16 @@ namespace Heliopause
             }
             using var stream=new MemoryStream(2560);
             using var writer=new BinaryWriter(stream);
+            if(whole && crew.IsHost && crew.LocalPeer==0 && OceanWorld.World==LifeLake.Home &&
+                game.Fauna.IceWildlife is LifeFrost ice && (ice.PlacedCount>0 || reportingIce))
+            {
+                writer.Write(RimeTag);
+                writer.Write(OceanWorld.Seed(LifeLake.Home));
+                ice.WriteSites(writer);
+                Send(stream.ToArray());
+                stream.SetLength(0);
+                reportingIce=ice.PlacedCount>0;
+            }
             if(whole && crew.IsHost && crew.LocalPeer==0 && OceanWorld.World==2 &&
                 game.Fauna.Hearths is {} hearths && (reportingHomes || hearths.PlacedCount>0))
             {

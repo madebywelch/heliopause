@@ -6,7 +6,7 @@
 <!-- brand -->
 <main>
 <h1>Privacy</h1>
-<p>This page covers player accounts for the mega server. Solo, private and LAN games need no account.</p>
+<p>Robert (Made by Welch) runs this site for Heliopause mega server accounts. For privacy questions, email Robert at <a href="mailto:privacy@playheliopause.com">privacy@playheliopause.com</a>. Solo, private and LAN games need no account.</p>
 
 <h2>What we store and why</h2>
 <ul>
@@ -16,22 +16,27 @@
   <li><b>Discord ID</b>, if you use Discord. We recognise you by it. In place of an email address we store a made-up one containing that ID, until you connect a real one.</li>
   <li><b>Discord access token</b>, encrypted, with its expiry date and permission. It lets us read your Discord profile while you sign in. We keep your ID from that profile, and not your Discord name, email address or picture.</li>
   <li><b>Sign-ins</b>: a random key for each browser you sign in with, and its dates. They keep you signed in.</li>
+  <li><b>Game sign-ins</b>, including scrambled copies of the keys that let the launcher access your account and renew its sign-in, and when they expire.</li>
   <li><b>Codes and connection attempts</b>: a scrambled form of each code with the address it was sent to, and for Discord a random key with your account ID, account email address and encrypted sign-in key if you are connecting it. They prove that the address or Discord account is yours.</li>
 </ul>
-<p>We do not save your IP address or browser type in the account database. The server may count recent requests from an IP address in its memory to stop code guessing.</p>
-<p>The site uses cookies only to sign you in. The database is hosted by Cloudflare.</p>
+<p>We do not save your IP address or browser type in the account database. Cloudflare counts recent requests by IP address to limit code guessing and repeated emails.</p>
+<p>The site uses cookies only to sign you in. Cloudflare hosts the site and its database. We keep request logs and traces off for the Cloudflare Worker that runs the site.</p>
 
-<h2>How long we keep it</h2>
+<h2>What happens to email</h2>
+<p>Cloudflare Email Sending delivers your codes. Cloudflare Email Routing forwards privacy questions to Robert. Cloudflare records the sender, recipient, subject, message ID, times and delivery results, including errors. When email previews are enabled, Cloudflare also keeps a copy of each outgoing message, including the code, for about seven days.</p>
+<p>If mail bounces or is reported as spam, Cloudflare can keep the address on a list to block further mail. Some entries expire after a day or a week. Others have no expiry date. Deleting your account does not clear these lists, email activity logs or messages already delivered.</p>
+
+<h2>How long we keep account data</h2>
 <ul>
   <li>Your account, name and connected methods stay until you delete the account.</li>
-  <li>A sign-in ends after 7 days without use, or when you sign out. Signing out deletes its record. A record that ran out is deleted when that browser returns, or with the account.</li>
+  <li>A browser sign-in ends after 7 days without use, or when you sign out. Signing out deletes its record. A record that ran out is deleted when that browser returns, or with the account.</li>
+  <li>A game access key lasts an hour. Its renewal key lasts up to 30 days. Expired key records can stay until you delete your account.</li>
   <li>A code works for 5 minutes and a Discord attempt for 10. Used ones are deleted at once. Unused ones are cleared after they run out, when the site next checks a code or a Discord sign-in.</li>
 </ul>
 
 <h2>How to delete it</h2>
 <p><a href="/">Sign in</a>, choose Delete account and confirm. Your account, pilot name, email address, Discord ID and token, every sign-in and any open code or connection attempt are deleted from the database at once. If you signed in more than a day ago, sign in again first.</p>
-<p>Cloudflare keeps a recovery history of the database for up to 30 days. Deleted records remain in that history until it runs out.</p>
-<p>Signing in again later starts a new, empty account. Emails already sent stay in your mailbox. Discord may still list Heliopause under Authorized Apps, where you can remove it.</p>
-<p>Cloudflare Email Service delivers codes and may block further mail to addresses that bounce. Privacy questions go to <a href="mailto:privacy@playheliopause.com">privacy@playheliopause.com</a>.</p>
+<p>Cloudflare keeps a recovery history of the database for up to 30 days. Deleted records can remain in that history until it runs out. If we restore an older copy, we delete any accounts removed since that copy was made before reopening the site.</p>
+<p>Signing in again later starts a new, empty account. Discord may still list Heliopause under Authorized Apps, where you can remove it.</p>
 </main>
 </html>

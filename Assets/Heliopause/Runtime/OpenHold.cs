@@ -17,20 +17,53 @@ namespace Heliopause
         float Trailing => InOrbit || !Aloft ? 0 : (DoorOpen ? .9f*(ObservedRamp?.Aperture??0)+.25f*HatchAperture : 0)+.02f*(Cargo.Slings?.Hung??0);
 
         float strain;
-        bool strained;
+
+        // A loss is an event. The other cautions follow the actual opening,
+        // wind and seal, so closing a door or patching it clears the right row.
+        string cargoReport;
+        float cargoUntil;
+        internal void CargoReport(string text)
+        {
+            cargoReport=text.ToUpperInvariant();
+            cargoUntil=Time.time+7;
+        }
+
+        internal bool Bent(float z)
+        {
+            foreach(var hole in damage.Leaks) if(hole.Hatch && Mathf.Abs(hole.Point.z-z)<1.5f) return true;
+            return false;
+        }
+
+        internal string HoldCaution
+        {
+            get
+            {
+                if(Local.Diving && (HatchAperture>0 || Skylight?.Aperture>0 || !damage.CanSeal))
+                    return "HULL OPEN / WATER CAN GET IN";
+                bool stern=ObservedRamp!=null && Bent(ObservedHull.Aft.Sill.z);
+                bool hatch=Bent(ObservedHull.Entry.Z);
+                if(DoorOpen && Ram>.72f && (RampUnsealed && !stern || SideHatchOpen && !hatch))
+                {
+                    string door=RampUnsealed && !stern ? "STERN" : "HATCH";
+                    return $"{door} BENDS AT {Tearing/Mathf.Sqrt(Squall.DensityAt(Altitude)):0} M/S";
+                }
+                if(Time.time<cargoUntil) return cargoReport;
+                if(DoorOpen && (Route.Assisting || Route.Active))
+                    return OpenDoors+" / WARP TAKES LOOSE CARGO";
+                if(stern || hatch) return (stern?"STERN":"HATCH")+" BENT / SEAL LOST";
+                if(RampUnsealed && Hovering && !InOrbit) return "STERN OPEN / LOOSE CARGO CAN FALL OUT";
+                return null;
+            }
+        }
+
         Vector3 SternRim => new(1.96f,1.30f,Hull.Aft.Sill.z-.1f);
 
         // A leaf held out into too much wind bends on its hinges and takes the seal
         // with it. It still moves, but the room behind it leaks until it is patched.
         void Strain(float dt)
         {
-            if(InOrbit || !DoorOpen || !Aloft) { strain=0; strained=false; return; }
+            if(InOrbit || !DoorOpen || !Aloft) { strain=0; return; }
             float ram=Ram;
-            if(ram>.72f && !strained)
-            {
-                strained=true;
-                CabinNotice(OpenDoors+$"   BENDS AT {Tearing/Mathf.Sqrt(Squall.DensityAt(Altitude)):0} M/S",4);
-            }
             strain=ram>1 ? strain+dt*(ram-1)*3 : Mathf.Max(0,strain-dt);
             if(strain<.6f) return;
             strain=0;
@@ -38,13 +71,6 @@ namespace Heliopause
             if(!stern && !(SideHatchOpen && !Bent(Hull.Entry.Z))) return;
             if(stern) damage.Wrench(SternRim,Vector3.forward);
             else damage.RackHatch();
-            CabinNotice((stern ? "STERN RAMP" : "HATCH")+" BENT   ITS SEAL IS GONE",5);
-
-            bool Bent(float z)
-            {
-                foreach(var hole in damage.Leaks) if(hole.Hatch && Mathf.Abs(hole.Point.z-z)<1.5f) return true;
-                return false;
-            }
         }
 
         // Seconds that a warp field still drags at a room it has just reached, and the
@@ -90,7 +116,7 @@ namespace Heliopause
                 for(int i=0;i<Freight.Capacity;i++) listed|=Freight[i]?.Id==grasped.Id;
                 if(!listed) { lost.Add(grasped.Contents); Fling(null,transform.position+Vector3.up); }
             }
-            if(lost!=null) Mourn("Out of your hands: ",lost);
+            if(lost!=null) Mourn("LOST IN WARP",lost);
             gripped=Cells.Held?.Id??0;
             grasped=Freight.CarriedBy(FreightPeer);
         }
@@ -133,7 +159,7 @@ namespace Heliopause
                 }
             foreach(var vehicle in Vehicles)
                 if(!vehicle.Gone && !vehicle.Docked && !vehicle.Hung && Among(rooms,vehicle.Root.position)) Cast(vehicle,lost);
-            Mourn("Out of the open door: ",lost);
+            Mourn("LOST IN WARP",lost);
         }
 
         void Forfeit(Shipment job,List<string> lost)
@@ -154,7 +180,7 @@ namespace Heliopause
         void Mourn(string how,List<string> lost)
         {
             if(lost.Count==0) return;
-            CabinNotice(how+string.Join(", ",lost),7);
+            CargoReport(how+" / "+(lost.Count==1 ? lost[0] : $"{lost[0]} + {lost.Count-1} MORE"));
         }
 
         readonly List<Castoff> castoffs=new();
@@ -250,7 +276,7 @@ namespace Heliopause
                     var spot=Falling.From(this,cell.Position,v).Land(this,cell);
                     fallen[cell.Id]=cell.Revision;
                     Cells.Spill(cell,spot);
-                    CabinNotice(spot.Place==CellPlace.Ground ? "A fuel cell fell out of the stern" : "A fuel cell fell into the sea",4);
+                    CargoReport(spot.Place==CellPlace.Ground ? "FUEL CELL OVER THE STERN" : "FUEL CELL LOST AT SEA");
                 }
                 // Tell everybody where it came to rest.
                 else if(moving && v==Vector3.zero) Cells.Spill(cell,cell);
@@ -276,7 +302,7 @@ namespace Heliopause
                 }
                 var lost=new List<string>();
                 Cast(vehicle,lost);
-                Mourn("Fell out of the stern: ",lost);
+                Mourn("OVER THE STERN",lost);
             }
         }
     }

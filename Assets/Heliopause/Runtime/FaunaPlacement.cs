@@ -1,4 +1,6 @@
 using System;
+using System.Collections.Generic;
+using System.IO;
 using UnityEngine;
 using static Heliopause.FaunaKinds;
 using static Heliopause.OceanWorld;
@@ -12,12 +14,17 @@ namespace Heliopause
         const int Fish=100;
         static bool IsFish(int species) => species>=Fish && species<=Fish+2;
         internal const uint HearthSlot=123;
-        static readonly int[] choices={Reedhart,Frostback,Riftstalker,Ledgehorn,Ferndiver,Lowmane,Stonepip,Cellarer,Hearthkeeper,Thatchcurl,Fish,Fish+1,Fish+2};
+        static readonly int[] choices={Reedhart,Frostback,Riftstalker,Ledgehorn,Ferndiver,Lowmane,Stonepip,Cellarer,Hearthkeeper,Thatchcurl,Fish,Fish+1,Fish+2,Mender,Hemling,Longhand};
         internal static ReadOnlySpan<int> AnimalChoices => choices;
-        internal static string AnimalName(int species) => IsFish(species)?
-            new MarineContact{Species=(MarineSpecies)(species-Fish)}.Name:
-            species==Hearthkeeper?"Hearthkeeper family":species==Thatchcurl?"Thatchcurl ring":
-            species==Cellarer?"Cellarer town":species==Stonepip?"Stonepip colony":FaunaModels.Build(species).Name;
+        internal const uint RimeSlot=122;
+        internal static string AnimalName(int species) => species switch {
+            int fish when IsFish(fish)=>new MarineContact{Species=(MarineSpecies)(fish-Fish)}.Name,
+            Hearthkeeper=>"Hearthkeeper family",Thatchcurl=>"Thatchcurl ring",Cellarer=>"Cellarer town",
+            Stonepip=>"Stonepip colony",Mender=>"Mender family",Hemling=>"Hemling colony",Longhand=>"Longhand",
+            _=>FaunaModels.Build(species).Name
+        };
+        internal static bool RimeAnimal(int species) => species is Mender or Hemling or Longhand;
+        internal LifeFrost IceWildlife => frost;
 
         internal static Vector3 AnimalSize(int species)
         {
@@ -25,6 +32,9 @@ namespace Heliopause
             if(species==Hearthkeeper) return new Vector3(132,2.5f,132);
             if(species==Thatchcurl) return new Vector3(13,.1f,13);
             if(species==Stonepip) return new Vector3(114,.25f,114);
+            if(species==Mender) return new Vector3(20,2,20);
+            if(species==Hemling) return new Vector3(10,1,10);
+            if(species==Longhand) return new Vector3(.1f,.1f,2.5f);
             if(IsFish(species))
                 return species==Fish+1?new Vector3(3.5f,.48f,3.25f):
                     2*new MarineContact{Species=(MarineSpecies)(species-Fish),Scale=1}.Body;
@@ -68,10 +78,16 @@ namespace Heliopause
             warning=null;
             if(GuestPlacing) return "Only the host can place animals";
             if(Array.IndexOf(choices,species)<0) return "Animal unavailable";
-            if((species!=Cellarer && world!=World) || point.World!=World || game.InOrbit || game.Route.Active || game.Lost)
+            if((species!=Cellarer && !RimeAnimal(species) && world!=World) || point.World!=World || game.InOrbit || game.Route.Active || game.Lost)
                 return "Choose nearby ground";
             if(!float.IsFinite(heading)) return "Choose a direction";
             if(frameSeconds>1f/30) return "Below 30 frames per second. Wait or remove an animal";
+            if(RimeAnimal(species))
+            {
+                if(World!=LifeLake.Home) return "Only on Rime";
+                if(frost==null) return "Choose a nearby lake mouth";
+                return frost.Site(species,point,out _,out warning);
+            }
             if(species==Cellarer)
             {
                 if(World!=Ochre) return "Only on Ochre";
@@ -119,6 +135,13 @@ namespace Heliopause
             string why=AnimalSite(species,point,out _,heading);
             if(why!=null) return why;
             double now=LifeClock.Now;
+            if(RimeAnimal(species))
+            {
+                uint id;
+                do id=(LifeHash.Of(++placementSerial,(uint)now)&~127u)|RimeSlot;
+                while(frost.HasKey(id));
+                return frost.Add(species,point,id,out key);
+            }
             if(species is Hearthkeeper or Thatchcurl)
             {
                 uint family=(LifeHash.Of(++placementSerial,(uint)now)&~127u)|HearthSlot;
@@ -190,6 +213,7 @@ namespace Heliopause
 
         internal uint PlacedAnimalAt(Ray ray,float distanceToObstruction)
         {
+            if(World==LifeLake.Home) return frost?.Aimed(ray,distanceToObstruction)??0;
             uint key=game.Marine.AimRelease(ray,ref distanceToObstruction);
             for(int i=0;i<Count;i++)
             {
@@ -235,6 +259,7 @@ namespace Heliopause
         internal string RemoveAnimal(uint key)
         {
             if(GuestPlacing) return "Only the host can remove animals";
+            if(frost?.Undo(key)==true) return null;
             if(Hearths?.RemoveHome(key)==true) return null;
             if(colonies?.RemoveCellar(key)==true) return null;
             if(colonies?.RemoveTown(key)==true) return null;
@@ -339,6 +364,120 @@ namespace Heliopause
                     return true;
                 }
             return false;
+        }
+    }
+
+    // A mouth already has wild residents. Reserve one additional family,
+    // grazing band or bore there, leaving the original inhabitants in place.
+    internal sealed partial class LifeFrost
+    {
+        internal const int Limit=16;
+        internal readonly struct Addition
+        {
+            internal readonly uint Key,Mouth;
+            internal readonly int Species;
+            internal Addition(uint key,uint mouth,int species) => (Key,Mouth,Species)=(key,mouth,species);
+        }
+        readonly List<Addition> additions=new();
+        readonly List<(uint key,Bounds body)> targets=new();
+        float expires=float.PositiveInfinity;
+
+        uint AtMouth(uint mouth,int species)
+        {
+            foreach(var a in additions) if(a.Mouth==mouth && a.Species==species) return a.Key;
+            return 0;
+        }
+
+        internal bool HasKey(uint key)
+        {
+            foreach(var a in additions) if(a.Key==key) return true;
+            return false;
+        }
+
+        internal string Site(int species,Place point,out uint mouth,out string warning)
+        {
+            mouth=0;
+            warning=null;
+            if(additions.Count>=Limit) return "Too many Rime animals nearby";
+            bool family=species==FaunaKinds.Mender;
+            var lake=LifeLake.Nearest(point.East,point.North,6,out var m);
+            if(lake==null || m.Tower!=family || (Root(m.East,m.North,m.Height)-game.eyes.transform.position).sqrMagnitude>50*50)
+                return family?"Aim at the foot of an ice tower":"Aim inside a tidal hall";
+            if(AtMouth(m.Seed,species)!=0) return "Already placed here";
+            var tide=lake.Tide(BinarySystem.Time);
+            if(family)
+            {
+                if(Math.Abs(point.Level-m.Height)>3 || !collars.TryGetValue(m.Seed,out var c) || c.count==0 ||
+                    Homes.Inside(LifeLake.Home,m.East,m.North,2)>0) return "Needs a frosted tower base";
+                warning="Workers emerge in mild, calm daylight on an outward tide";
+            }
+            else
+            {
+                double level=point.Level-m.Height+LifeLake.Hall;
+                if(level<RimePit.Bed-.5 || level>RimePit.Roof+.5 || hem==null || hem.herd.Mouth.Seed!=m.Seed ||
+                    hem.herd.Count<2 || Array.FindIndex(hem.wall,r=>r>0)<0) return "Enter a tidal hall with Tidefelt";
+                if(species==FaunaKinds.Longhand)
+                {
+                    var axis=Root(m.East,m.North,m.Height+BoreHeight-LifeLake.Hall);
+                    if(Wall(axis,WallPoint(m,Mathf.PI-BoreAngle,1,0),out _)<=0) return "Needs an intact ledge wall";
+                    warning=tide.Out(m.Set) && BinarySystem.Time-tide.Start<7200?
+                        "Watch the opposite ledge":"Hunts in the first two hours of outward flow";
+                }
+                else warning=tide.Out(m.Set)?"Keep still to hear them rasp":"Underwater while the hall draws air in";
+            }
+            mouth=m.Seed;
+            return null;
+        }
+
+        internal string Add(int species,Place point,uint id,out uint key)
+        {
+            key=0;
+            string why=Site(species,point,out uint mouth,out _);
+            if(why!=null) return why;
+            expires=float.PositiveInfinity;
+            additions.Add(new Addition(id,mouth,species));
+            key=id;
+            return null;
+        }
+
+        internal bool Undo(uint key)
+        {
+            for(int i=0;i<additions.Count;i++)
+                if(additions[i].Key==key) { additions.RemoveAt(i); return true; }
+            return false;
+        }
+
+        void Target(uint key,Vector3 center,float size)
+        {
+            if(key!=0) targets.Add((key,new Bounds(center,Vector3.one*size)));
+        }
+
+        internal uint Aimed(Ray ray,float limit)
+        {
+            uint key=0;
+            foreach(var t in targets)
+                if(t.body.IntersectRay(ray,out float d) && d<=limit && HasKey(t.key))
+                    (key,limit)=(t.key,d);
+            return key;
+        }
+
+        internal int PlacedCount=>additions.Count;
+        internal void WriteSites(BinaryWriter writer)
+        {
+            writer.Write((byte)additions.Count);
+            foreach(var a in additions)
+            {
+                writer.Write(a.Key);
+                writer.Write(a.Mouth);
+                writer.Write((byte)a.Species);
+            }
+        }
+
+        internal void FollowSites(ReadOnlySpan<Addition> sites)
+        {
+            additions.Clear();
+            foreach(var a in sites) additions.Add(a);
+            expires=Time.unscaledTime+2;
         }
     }
 

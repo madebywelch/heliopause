@@ -126,7 +126,9 @@ namespace Heliopause
             double x=east+level.x,z=north+level.z;
             LifeLake.Around(x,z,Horizon+500,lakes);
             Stacks(eye,draw);
+            if(Time.unscaledTime>expires) additions.Clear();
             if(!draw) return;
+            targets.Clear();
             LifeLake.Around(x,z,Seen+500,lakes);
             NightFog();
             Trace(eye);

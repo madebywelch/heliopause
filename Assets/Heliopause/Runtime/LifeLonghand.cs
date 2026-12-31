@@ -25,11 +25,11 @@ namespace Heliopause
             return new Vector3(p.x,level,p.y);
         }
 
-        void Footfall(Longhand hand,LifeLake.Mouth m,Vector2 step,Tremor.Beat beat,Vector3 root,double now)
+        void Footfall(Longhand hand,LifeLake.Mouth m,Vector2 step,Tremor.Beat beat,Vector3 root,double now,float angle)
         {
             if(now-beat.Time>1) return;
             var at=new Vector3(step.x,0,step.y);
-            float distance=(at-WallPoint(m,BoreAngle,RimePit.Radius,0)).magnitude;
+            float distance=(at-WallPoint(m,angle,RimePit.Radius,0)).magnitude;
             if(distance>beat.Reach) return;
             if(beat.Reach>=Tremor.Run || beat.Digging)
             {
@@ -53,7 +53,7 @@ namespace Heliopause
                 if(wallHits[i].collider is MeshCollider c && c.sharedMesh && c.sharedMesh.name=="Dug ground")
                     floor=Max(floor,RimePit.Roof-.25f-wallHits[i].distance);
             at.y=floor+.16f;
-            if((at-WallPoint(m,BoreAngle,RimePit.Radius,BoreHeight)).magnitude>2.35f) return;
+            if((at-WallPoint(m,angle,RimePit.Radius,BoreHeight)).magnitude>2.35f) return;
             hand.boot=at;
             hand.shuffle=beat.Time;
         }
@@ -86,15 +86,17 @@ namespace Heliopause
             return length;
         }
 
-        void Hunt(Hem h,LifeLake lake,LifeLake.Mouth m,LifeLake.Breath tide,Vector3 root,float water,float above,double now,float dt,bool fresh)
+        void Hunt(Hem h,LifeLake lake,LifeLake.Mouth m,LifeLake.Breath tide,Vector3 root,float water,float above,double now,float dt,bool fresh,
+            Longhand hand,float angle,int prey,uint key)
         {
-            var hand=h.hand;
-            var way=WallPoint(m,BoreAngle,1,0);
+            var way=WallPoint(m,angle,1,0);
             var axis=root+turn*Vector3.up*(BoreHeight-LifeLake.Hall);
             float radius=Wall(axis,way,out var normal);
             if(radius<=0 || h.herd.Count==0) return;
             var bore=way*radius+Vector3.up*BoreHeight;
             var hole=axis+turn*(way*radius);
+            Target(key,hole,.18f);
+            uint identity=key==0?m.Seed:key;
             float age=(float)(now-tide.Start);
             hand.closed=!tide.Out(m.Set) && tide.Draught>=.28f;
             var face=Quaternion.FromToRotation(Vector3.up,turn*normal);
@@ -109,7 +111,7 @@ namespace Heliopause
                 hand.reach=-.16f;
                 hand.grip=0;
                 // First outgoing tide after this bore's weekly feeding time.
-                double due=tide.Start-(tide.Start+m.Seed%(int)Week)%Week;
+                double due=tide.Start-(tide.Start+identity%(int)Week)%Week;
                 hand.meal=false;
                 if(due>=0 && tide.Out(m.Set) && tide.Start-due<20*3600)
                 {
@@ -146,7 +148,7 @@ namespace Heliopause
                 if(hand.chasing) hand.aim=Vector3.MoveTowards(hand.aim,hand.boot,.08f*dt);
                 else
                 {
-                    var seat=h.herd.Seat(0,now,water,above,out _);
+                    var seat=h.herd.Seat(prey,now,water,above,out _);
                     hand.aim=WallPoint(m,seat.x/RimePit.Radius,RimePit.Radius,seat.y-m.Height+LifeLake.Hall);
                 }
             }
@@ -187,8 +189,18 @@ namespace Heliopause
                 }
             }
             if(hand.reach<=0) return;
+            if(key!=0)
+                for(int i=1;i<hand.path.Length;i++)
+                {
+                    Vector4 a=hand.path[i-1],b=hand.path[i];
+                    if(a.w>=hand.reach) break;
+                    float end=InverseLerp(a.w,b.w,hand.reach);
+                    int steps=Max(1,CeilToInt((b.w-a.w)*end/.06f));
+                    for(int j=1;j<=steps;j++)
+                        Target(key,hole+turn*(pose*Vector3.Lerp(a,b,end*j/steps)),.11f);
+                }
             models.Draw(new FaunaContact {
-                Species=FaunaKinds.Longhand,Herd=m.Seed,Id=m.Seed,Scale=1,Maturity=1,Vitality=1,
+                Species=FaunaKinds.Longhand,Herd=identity,Id=identity,Scale=1,Maturity=1,Vitality=1,
                 Position=hole,Normal=turn*-way,Up=turn*-way,Forward=turn*along,Travel=Vector2.up,
                 Phase=hand.reach,Graze=hand.grip,ActAge=age,Arm=hand.path
             },true);

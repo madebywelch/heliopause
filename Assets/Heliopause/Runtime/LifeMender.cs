@@ -13,7 +13,7 @@ namespace Heliopause
         // Ten loads in a twenty minute watch. One lane changes hands every
         // fifteen seconds at the start of a watch, with twenty family members
         // taking the eight lanes in turn. No local timer or saved colony.
-        internal static int Watch(LifeLake lake,LifeLake.Mouth m,double now,double air,Span<FaunaContact> party)
+        internal static int Watch(LifeLake lake,LifeLake.Mouth m,double now,double air,Span<FaunaContact> party,uint family=0)
         {
             var tide=lake.Tide(now);
             if(!tide.Out(m.Set) || tide.Turn<=now) return 0;
@@ -24,7 +24,8 @@ namespace Heliopause
             var point=OceanWorld.Point(lat,lon);
             int count=0;
             const float speed=.32f;
-            double first=Math.Ceiling(tide.Start)+m.Seed%15;
+            uint seed=family==0?m.Seed:family;
+            double first=Math.Ceiling(tide.Start)+m.Seed%15+(family!=0?7.5:0);
             for(int i=0;i<8;i++)
             {
                 double start=first+15*i;
@@ -41,8 +42,8 @@ namespace Heliopause
                 if(sun.Visibility<1 || sun.Direction.y<=0 ||
                     WorldClimate.Celsius(LifeLake.Home,lat,lon,m.Height,m.Height,leave)<=-30) continue;
 
-                uint id=1+(uint)((m.Seed%20+i+8*(load/10))%20);
-                float roll=OceanWorld.Hash(m.Seed^id*2654435761u);
+                uint id=1+(uint)((seed%20+i+8*(load/10))%20);
+                float roll=OceanWorld.Hash(seed^id*2654435761u);
                 float reach=4+5*roll,walk=reach/speed;
                 float back=116-walk;
                 if(tide.Dying)
@@ -55,6 +56,9 @@ namespace Heliopause
                 float travelled=Min(age*speed,reach)-Max(0,age-back)*speed;
                 if(travelled<=0) continue;
                 float angle=(i-3.5f)*.32f;
+                // Share the single doorway half a lane interval apart.
+                // Beyond the sill the second family fans out to either side.
+                if(family!=0) angle=(i<4?-1:1)*(1.34f+.16f*(i%4));
                 var path=new Vector3(Sin(angle),0,Cos(angle));
                 float fan=Max(0,travelled-1.5f);
                 var at=Vector3.forward*(1+Min(1.5f,travelled))+path*fan;
@@ -62,7 +66,7 @@ namespace Heliopause
                 float pivot=SmoothStep(0,1,age-back+1);
                 bool scrape=age>=walk && age<back-1;
                 party[count++]=new FaunaContact {
-                    Species=FaunaKinds.Mender,Herd=m.Seed,Id=id,Scale=.95f+.08f*roll,Maturity=1,Vitality=1,
+                    Species=FaunaKinds.Mender,Herd=seed,Id=id,Scale=.95f+.08f*roll,Maturity=1,Vitality=1,
                     Position=at,Forward=Quaternion.Euler(0,yaw*Rad2Deg+180*pivot,0)*Vector3.forward,
                     Travel=Vector2.up,Speed=scrape?0:speed,Feeding=scrape,CarryingFrost=pivot>0,
                     Rest=1-SmoothStep(0,1,InverseLerp(.8f,1.5f,travelled)),
@@ -72,7 +76,7 @@ namespace Heliopause
             return count;
         }
 
-        readonly FaunaContact[] party=new FaunaContact[8];
+        readonly FaunaContact[] party=new FaunaContact[8],second=new FaunaContact[8];
 
         static float Snow(double e,double n) => OceanWorld.TryFloor(e,n,out float y)?y:LifeLake.Floor(e,n);
 
@@ -91,6 +95,13 @@ namespace Heliopause
                 Graphics.RenderMesh(look,slush,0,Matrix4x4.TRS(p,q,scale));
             }
             int outside=Watch(lake,m,BinarySystem.Time,game.weather.Airflow.SeaTime,party);
+            uint key=AtMouth(m.Seed,FaunaKinds.Mender);
+            int extra=0;
+            if(key!=0)
+            {
+                extra=Watch(lake,m,BinarySystem.Time,game.weather.Airflow.SeaTime,second,key);
+                Target(key,root+pose*new Vector3(0,.36f,1.65f),1.2f);
+            }
             if(distance<25)
             {
                 // A deep fluted plug above the passage. The draught runs
@@ -102,7 +113,7 @@ namespace Heliopause
                 }
                 Lump(crystal,root+pose*new Vector3(0,1.9f,0),pose,new(.36f,1.18f,.36f));
                 // The sill can lie below the centre of the shaft on a slope.
-                if(outside==0)
+                if(outside+extra==0)
                 {
                     var sill=facing*new Vector3(0,0,1.55f);
                     float bottom=Min(0,Snow(m.East+sill.x,m.North+sill.z)-m.Height)-.28f;
@@ -117,9 +128,9 @@ namespace Heliopause
                     Lump(j%3==0?rust:crystal,root+pose*bank,pose,new(.19f,.14f+.07f*Sin(j),.22f));
                 }
             }
-            for(int i=0;i<outside;i++)
+            for(int i=0;i<outside+extra;i++)
             {
-                ref var a=ref party[i];
+                ref var a=ref (i<outside?ref party[i]:ref second[i-outside]);
                 var local=facing*a.Position;
                 double e=m.East+local.x,n=m.North+local.z;
                 float y=Snow(e,n);
@@ -128,6 +139,7 @@ namespace Heliopause
                 a.Normal=turn*normal;
                 a.Up=turn*Vector3.up;
                 a.Forward=pose*a.Forward;
+                if(i>=outside) Target(key,a.Position+a.Up*.14f,.75f);
                 models.Draw(in a,true);
                 workers++;
                 if(distance>28 || !(a.Feeding || a.CarryingFrost)) continue;

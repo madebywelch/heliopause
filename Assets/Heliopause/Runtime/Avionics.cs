@@ -1270,6 +1270,7 @@ namespace Heliopause
                 // The field keeps the heat of the star off. Whoever leaves it here burns.
                 if(game.Sun.Flux>HullDamage.SolarLimit)
                     p.Text(0,-135,"PASSING THE STAR   /   STAY IN WARP",18,Gold,true,465);
+                else if(game.HoldCaution is string transferAlert) p.Text(0,-135,transferAlert,18,Gold,true,465);
                 else p.Text(0,-135,"IN WARP   /   AUTO CAPTURE",18,White,true,465);
                 return;
             }
@@ -1328,6 +1329,11 @@ namespace Heliopause
                 cue=game.Local.Clearance<1.8f ? "GEAR LOAD   /   REDUCE SPEED" :
                     $"GEAR LOAD {game.damage.GearLoad*100:0}%";
                 color=gearColor;
+            }
+            else if(game.HoldCaution is string holdAlert)
+            {
+                cue=holdAlert;
+                color=Gold;
             }
             else if(!game.damage.CanSeal)
             {
@@ -1460,16 +1466,16 @@ namespace Heliopause
             var cargo=game.Bay.CargoDoor;
             float width=304f/(2+(stern?1:0)+(cargo!=null?1:0));
             float x=-232+width*.5f;
-            void Status(string label,bool open,bool closing,bool blocked,bool secured=false)
+            void Status(string label,bool open,bool closing,bool blocked,bool secured=false,bool bent=false)
             {
                 var state=!open?secured?"SECURE":"CLOSED":blocked?"BLOCKED":closing?"CLOSING":"OPEN";
-                p.Text(x,-120,label,15,Muted,true,width-6);
+                p.Text(x,-120,bent?label+" BENT":label,15,bent?Red:Muted,true,width-6);
                 p.Text(x,-140,state,17,!open?Cyan:blocked?Red:Gold,true,width-6);
                 x+=width;
             }
             // A lock request latches before the moving leaves reach their stops.
             bool secure=game.DoorsLocked && !game.DoorOpen;
-            Status("HATCH",game.SideHatchOpen,!game.HatchRequested,game.HatchBlocked,secure);
+            Status("HATCH",game.SideHatchOpen,!game.HatchRequested,game.HatchBlocked,secure,game.Bent(game.ObservedHull.Entry.Z));
             if(stern)
             {
                 if(game.CargoRamp!=null && !game.Crew.Visiting)
@@ -1477,7 +1483,7 @@ namespace Heliopause
                     var tab=RampTab;
                     p.Bar(tab.x,tab.y+1,tab.width,2.5f,focus==RampFocus?Gold:Cyan);
                 }
-                Status("STERN",game.RampUnsealed,!RampRequested,game.RampBlocked,secure);
+                Status("STERN",game.RampUnsealed,!RampRequested,game.RampBlocked,secure,game.Bent(game.ObservedHull.Aft.Sill.z));
             }
             var door=game.Bay.Door;
             Status(Airy?"SHOP":Swift?"HELM":game.ObservedHull.Plan!=null?"LOCK":"ENG BAY",door.Open || door.Progress>0,!door.Open,door.Occupied);
@@ -1523,7 +1529,9 @@ namespace Heliopause
             Zone(7,game.ObservedHull.Plan!=null?"LOCK":"ENGINE",ShipAir.Room.Engineering);
             Zone(-27,game.ObservedHull==ShipType.Heron?"STORE":game.ObservedHull.UtilityRoom?"UTILITY":"WASH",ShipAir.Room.WetRoom);
             if(game.ObservedRamp!=null || Airy || Swift) Zone(-61,Airy?"DRILL":Swift?"CABIN":"CARGO",ShipAir.Room.Cargo);
-            if(Swift)
+            if(game.HoldCaution is string caution)
+                p.Text(-115,-93,caution,15,Gold,true,218);
+            else if(Swift)
             {
                 report??=game.systems.IsOn("Ventilation")?"AIR NORMAL":"VENTILATION OFF";
                 p.Text(-115,-93,report,15,reportColor,true,218);

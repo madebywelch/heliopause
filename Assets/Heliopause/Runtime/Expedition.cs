@@ -1539,19 +1539,9 @@ namespace Heliopause
                 {
                     StopTurn(Rotation);
                     sounds.Warp(true);
-                    WarnOpen();
                 }
             }
             else if(!Route.RequestAssist(this)) Deny("ROUTE BLOCKED");
-            else WarnOpen();
-        }
-
-        // Once for every warp that is asked for. The turn to its course is part of it.
-        bool warned;
-        void WarnOpen()
-        {
-            if((Route.Assisting || !warned) && OpenDoors is string open) CabinNotice(open,4);
-            warned=Route.Assisting;
         }
 
         void EndTransfer()
@@ -1615,7 +1605,7 @@ namespace Heliopause
             sounds.Lift();
         }
 
-        bool diveWarned,brakeUntilNeutral;
+        bool brakeUntilNeutral;
 
         void Flight(Hands k, float dt)
         {
@@ -1797,12 +1787,6 @@ namespace Heliopause
                 // it takes 1.4 s and 2 ms of every frame.
                 bool sinking=TitleView.Covers && !active && Local.Sprung && !Local.Seated;
                 Local.Tick(this,input,sinking ? Mathf.Max(dt,.2f) : dt,before,mass);
-                if(!Local.Diving) diveWarned=false;
-                else if(!diveWarned && (HatchAperture>0 || Skylight?.Aperture>0 || !damage.CanSeal))
-                {
-                    CabinNotice("HULL OPEN   /   WATER CAN GET IN",4);
-                    diveWarned=true;
-                }
                 if(Hovering) FollowCourse(Local.CourseChange);
                 if(Local.TakeRelease()) sounds.Freed();
                 if(Waterborne) Translation=Local.WaterJets;
@@ -1837,7 +1821,6 @@ namespace Heliopause
             damage.AirLoad(InOrbit?0:Squall.DensityAt(Altitude),relative,dt);
             Strain(dt);
             GearWarnings();
-            warned&=Route.Assisting;
             if(InOrbit) Route.Observe(Path,Attitude,Warp);
             else if(Altitude>2400) Route.Track(Latitude,SurfaceAngle,Altitude);
             float spooled=DriveResponse.Pressure(EngineSpool);
