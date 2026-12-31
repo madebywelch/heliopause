@@ -33,7 +33,7 @@ impl App {
         }
         let size = window.inner_size();
         let (Some(w), Some(h)) = (NonZeroU32::new(size.width), NonZeroU32::new(size.height)) else { return };
-        let state = (View::of(&deck), self.hand, (size.width, size.height));
+        let state = (self.engine.view(&deck), self.hand, (size.width, size.height));
         if self.shown.as_ref() == Some(&state) { return; }
         let (map, spots) = self.painter.paint(&state.0, self.hand, size.width, size.height);
         self.spots = spots;

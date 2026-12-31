@@ -743,6 +743,7 @@ namespace Heliopause
         {
             draw&=SystemInfo.supportsInstancing;
             if(disposed) return;
+            CheckFeedingSites();
             if(dt>0) MeasureFrame();
             colonies?.ExpireCellars();
             Tend(dt,draw);

@@ -97,7 +97,7 @@ namespace Heliopause
     {
         internal sealed class Rim
         {
-            internal Dewneck[] garden;
+            internal Dewneck[] garden,spare;
             internal int felt;
             internal int x=int.MinValue,z;
             internal Mesh mesh;
@@ -157,7 +157,7 @@ namespace Heliopause
         void GrowRim(Rim rim,int x,int z)
         {
             (rim.x,rim.z)=(x,z);
-            rim.garden=null;
+            rim.garden=rim.spare=null;
             rim.felt=0;
             if(rim.mesh) rim.mesh.Clear();
             rimSurvey??=new Dawnflush.Survey();
@@ -189,6 +189,16 @@ namespace Heliopause
             }
             if(faces.Count==0) return;
             rim.garden=Dewneck.Grow(x,z,rimSurvey);
+            // Survey scratch is reused after this tile. Reserve only food
+            // that no wild burrow uses, after the mesh has read the cover.
+            if(rim.garden!=null)
+                foreach(var neck in rim.garden)
+                {
+                    int k=(neck.north-z-1)/2*row+(neck.east-x-1)/2;
+                    var c=rimSurvey.cover;
+                    c[k]=c[k+1]=c[k+row]=c[k+row+1]=0;
+                }
+            rim.spare=Dewneck.Grow(x,z,rimSurvey,true);
             if(!rim.mesh) rim.mesh=new Mesh { name="Dawnflush" };
             rim.mesh.vertices=rimSurvey.points;
             rim.mesh.SetUVs(0,uv);

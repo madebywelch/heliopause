@@ -1,5 +1,5 @@
 use crate::trouble::{Kind, Trouble};
-use std::{ffi::CString, fs, io, os::unix::{ffi::{OsStrExt, OsStringExt}, fs::PermissionsExt}, path::{Path, PathBuf}, process::{Child, Command}};
+use std::{ffi::CString, fs, io, os::unix::{ffi::{OsStrExt, OsStringExt}, fs::PermissionsExt}, path::{Path, PathBuf}, process::Command};
 
 const BUNDLE: &str = "Heliopause Launcher.app";
 
@@ -36,12 +36,8 @@ fn program_of(id: i32) -> Option<PathBuf> {
 }
 fn bundle(program: &Path) -> Option<&Path> { program.ancestors().find(|p| p.extension().is_some_and(|e| e == "app")) }
 
-/// Wait on the game itself so the trial sees its exit status, not that of open -W.
-pub fn start(program: &Path) -> io::Result<Child> {
-    Command::new(program).spawn()
-}
 pub fn show(_id: u32, program: Option<&Path>) { if let Some(app) = program.and_then(bundle) { open(app); } }
-fn open(what: impl AsRef<std::ffi::OsStr>) { let _ = Command::new("/usr/bin/open").arg(what).status(); }
+pub(crate) fn open(what: impl AsRef<std::ffi::OsStr>) { let _ = Command::new("/usr/bin/open").arg(what).status(); }
 pub fn reveal(path: &Path) { let _ = Command::new("/usr/bin/open").arg("-R").arg(path).status(); }
 pub fn set_clock() { open("x-apple.systempreferences:com.apple.Date-Time-Settings.extension"); }
 /// The page a Mac asks for itself to find out whether a network wants a login. Over http, so that the network can answer.

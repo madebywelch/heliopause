@@ -4,7 +4,7 @@ use crate::trouble::{size, Help, Trouble};
 pub const TITLE: &str = "Heliopause Launcher";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Action { Install, Play, Show, Help(Help), Report, GoBack, PlayPrevious(u32), Pause, GoOn, StartOver, Remove, Close }
+pub enum Action { SignIn, SignOut, Install, Play, Show, Help(Help), Report, GoBack, PlayPrevious(u32), Pause, GoOn, StartOver, Remove, Close }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Phase { Idle, Checking, Looking(f32), Loading { done: u64, total: u64, speed: u64, left: Option<u64> }, Paused { done: u64, total: u64 }, Finishing, Starting, Returning, Removing }
@@ -36,6 +36,7 @@ impl Default for Deck {
 
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct View {
+    pub account: Option<(String, Option<Action>)>,
     pub heading: String,
     pub line: String,
     pub worry: bool,

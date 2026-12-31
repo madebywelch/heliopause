@@ -343,6 +343,21 @@ namespace Heliopause
             return line.ToString();
         }
 
+        static Key RobotBuilderKey()
+        {
+            int builder=Array.FindIndex(game.Pack.Store.Slots,0,Inventory.BeltSize,s=>s.Item==Tool.Builder);
+            Require(builder>=0,"the belt has a Builder");
+            return Key.Digit1+builder;
+        }
+
+        static IEnumerator DrawRobotDigTool()
+        {
+            int slot=game.Pack.GripIndex;
+            Require(slot>=0,"the belt has a multi-tool");
+            yield return Tap(Key.Digit1+slot);
+            Require(game.Pack.Holding(slot) && game.Pack.Mode==GripMode.Dig,"the multi-tool is in Dig mode");
+        }
+
         // The tool opens on Shell. Use only the labels and shortcuts that a
         // new player sees. Nothing should be placed by turning a page.
         static IEnumerator FindRobots()
@@ -517,7 +532,7 @@ namespace Heliopause
             Stand(At(3,-2)+Vector3.up*.04f);
             yield return Settle(24);
             yield return Aim(At(3,0));
-            yield return Tap(Key.Digit8);
+            yield return Tap(RobotBuilderKey());
             yield return Take(HomeKind.Charger);
             yield return Aim(At(3,-5));
             Require(game.Build.Ready,$"room for the paid pair, {game.Build.Why}");
@@ -562,7 +577,7 @@ namespace Heliopause
             Require(b.Last==HomeRefusal.None && Yard.Pads.Count==1 && Yard.Pads.Values.First().Grading,
                 $"Shift and click reserves one section without starting steel work, {b.Last}, {Tell(Yard)}");
             yield return Tap(Key.T);
-            yield return Tap(Key.Digit8);
+            yield return Tap(RobotBuilderKey());
             var outside=At(-4,-1);
             Stand(outside+Vector3.up*.04f);
             yield return Settle(12);
@@ -756,7 +771,7 @@ namespace Heliopause
             }
             Stand(At(0,-3)+Vector3.up*.04f);
             yield return Settle(24);
-            yield return Tap(Key.Digit8);
+            yield return Tap(RobotBuilderKey());
             yield return Take(HomeKind.Pad);
             yield return Aim(At(0,0));
             yield return Tap(Key.T);
@@ -784,7 +799,7 @@ namespace Heliopause
             yield return frames(8);
             Require(grade.Revision==measured,"holding the survey steady reuses its terrain samples");
             int strokes=GroundLedger.Count;
-            yield return Tap(Key.Digit7);
+            yield return DrawRobotDigTool();
             yield return Tap(Key.R);
             for(int i=0;i<7;i++) yield return Tap(Key.RightBracket);
             Require(game.Cutter.Free && game.Cutter.Levels && b.Grade==grade && grade.Selected,"the earth mover keeps the same section and cut marks");
@@ -811,7 +826,7 @@ namespace Heliopause
             Require(Ledger.Stock(0)==steel && Ledger.Sites.Count==0,"grading alone neither spends steel nor preorders the pad");
             Stand(At(0,-3)+Vector3.up*.04f);
             yield return Settle(20);
-            yield return Tap(Key.Digit8);
+            yield return Tap(RobotBuilderKey());
             yield return Aim(At(2,2));
             yield return frames(8);
             Require(b.Grade==grade && grade.Selected && b.Keys.Contains("Click to order"),"the same section can be ordered once corrected");
@@ -830,7 +845,7 @@ namespace Heliopause
             Twin(Yard);
             Require(Yard.Crews.Count==1 && Ledger.Stock(0)+Yard.Stock==steel-TwinKg,"a paid pair starts with the real remaining steel");
             Stand(At(-4,0)+Vector3.up*.04f);
-            yield return Tap(Key.Digit8);
+            yield return Tap(RobotBuilderKey());
             yield return Settle(15);
             int Laid() => Yard.Pads.Values.Sum(p=>p.Count);
             yield return Hurry(800,()=>Laid()==32 && Yard.Crews.Values.All(c=>c.Idle));
@@ -860,7 +875,7 @@ namespace Heliopause
             int steel=Ledger.Stock(0);
             place(World(draft,new Vector3(0,0,-4)),0);
             yield return Settle(30);
-            yield return Tap(Key.Digit8);
+            yield return Tap(RobotBuilderKey());
             yield return Take(HomeKind.Pad);
             yield return Aim(World(draft,Vector3.zero));
             var b=game.Build;
@@ -883,7 +898,7 @@ namespace Heliopause
             yield return hold("home-survey-stakes");
             hud.enabled=false;
             yield return View("home-survey",site,new Vector3(36,28,4),new Vector3(9,0,20),49,false);
-            yield return Tap(Key.Digit7);
+            yield return DrawRobotDigTool();
             yield return Tap(Key.R);
             Require(game.Cutter.Ready && game.Cutter.Levels && b.Grade==grade,"the earth mover inherits the stakes");
             float level=grade.Level;
@@ -905,7 +920,7 @@ namespace Heliopause
             Pointer(false);
             yield return frames(25);
             Require(GroundLedger.Count>strokes && grade.Level==level,"grading enters the terrain ledger without chasing the new average");
-            yield return Tap(Key.Digit8);
+            yield return Tap(RobotBuilderKey());
             yield return Tap(Key.T);
             Require(!b.DrawingSurvey && b.Grade==null && b.Card.StartsWith("Pad 6"),"T removes the grade and restores regular construction");
             place(World(draft,new Vector3(0,0,-4)),0);
@@ -979,7 +994,7 @@ namespace Heliopause
             }
             place(On(0,-3),0);
             yield return Settle(30);
-            yield return Tap(Key.Digit8);
+            yield return Tap(RobotBuilderKey());
             yield return Take(HomeKind.Charger);
             yield return Aim(On(4.5f,-4));
             Require(game.Build.Ready,$"charger alongside the site, {game.Build.Why}");
@@ -1034,7 +1049,7 @@ namespace Heliopause
             request.Spot.State=99;
             Require(Ledger.Commit(request,Free,out _)==HomeRefusal.Changed && site.Pads.Count==4,"invalid section rejected before any debit");
             yield return Tap(Key.T);
-            yield return Tap(Key.Digit8);
+            yield return Tap(RobotBuilderKey());
             place(On(-5,3),70);
             yield return frames(5);
             RobotCrew Pair() => site.Crews.Values.First();
@@ -1238,9 +1253,7 @@ namespace Heliopause
             }
             place(On(plot,4.5f,3.8f),0);
             yield return Settle(30);
-            int builder=Array.FindIndex(game.Pack.Store.Slots,0,Inventory.BeltSize,s=>s.Item==Tool.Builder);
-            Require(builder>=0,"the belt has a Builder");
-            var builderKey=Key.Digit1+builder;
+            var builderKey=RobotBuilderKey();
             yield return Tap(builderKey);
             Require(game.Build.Active,"the Builder is active");
             var corner=On(plot,4.5f,9);
@@ -1423,7 +1436,7 @@ namespace Heliopause
             Stand(At(-3,2)+Vector3.up*.04f);
             yield return Settle(20);
             yield return Aim(At(-3,5));
-            yield return Tap(Key.Digit8);
+            yield return Tap(RobotBuilderKey());
             yield return Take(HomeKind.Pad);
             yield return Aim(At(-3,5));
             yield return Tap(Key.T);
@@ -1475,7 +1488,7 @@ namespace Heliopause
             yield return Aim(At(0,7));
             yield return Order(6);
             yield return Tap(Key.T);
-            yield return Tap(Key.Digit8);
+            yield return Tap(RobotBuilderKey());
             Stand(At(6,13)+Vector3.up*.04f);
             yield return Settle(12);
             yield return Hurry(230,()=>Yard.Pads.Values.Count(p=>p.Grading)==2 && Yard.Crews.Values.All(c=>c.Idle));
@@ -1582,7 +1595,7 @@ namespace Heliopause
             Stand(At(3,-2)+Vector3.up*.04f);
             yield return Settle(24);
             yield return Aim(At(3,0));
-            yield return Tap(Key.Digit8);
+            yield return Tap(RobotBuilderKey());
             yield return Take(HomeKind.Charger);
             yield return Aim(At(3,-5));
             Require(game.Build.Ready,$"room for the paid pair, {game.Build.Why}");
@@ -1675,7 +1688,7 @@ namespace Heliopause
             var a=Yard.Pads.Keys.Min();
             var z=Yard.Pads.Keys.Max();
             yield return Tap(Key.T);
-            yield return Tap(Key.Digit8);
+            yield return Tap(RobotBuilderKey());
             var outside=At(-3,0);
             Stand(outside+Vector3.up*.04f);
             yield return Settle(12);
@@ -1789,7 +1802,7 @@ namespace Heliopause
             }
             place(On(0,-3),0);
             yield return Settle(30);
-            yield return Tap(Key.Digit8);
+            yield return Tap(RobotBuilderKey());
             yield return Take(HomeKind.Charger);
             yield return Aim(On(4.5f,-4));
             Require(game.Build.Ready,$"ship powers a charger near the survey, {game.Build.Why}");
@@ -1853,7 +1866,7 @@ namespace Heliopause
             Require(reservation.ForCrew(other,16)==1,"the carried plate is not charged twice");
             earlier.Pad=0;
             Require(reservation.Available(other,second),"the next stage opens after the first crew parks");
-            yield return Tap(Key.Digit8);
+            yield return Tap(RobotBuilderKey());
             place(On(-5,3),70);
             yield return frames(5);
             RobotCrew Pair() => site.Crews.Values.First();
@@ -1937,12 +1950,12 @@ namespace Heliopause
                 string requested=Environment.GetEnvironmentVariable("HELIOPAUSE_SHIP");
                 Require(string.IsNullOrEmpty(requested) || ShipType.Named(requested)==Fleet.Active,$"asked for {requested}, playing {Fleet.Active.Name}");
                 Require(Ledger.Stock(0)==HomeLedger.Issued,$"the starter ship arrived with {Ledger.Stock(0)} kg");
-                yield return Tap(Key.Digit8);
+                yield return Tap(RobotBuilderKey());
                 yield return frames(18);
                 Require(!game.Outside && game.Pack.Held==Tool.Builder,"the builder is available before leaving the cabin");
                 yield return hold("home-robots-aboard");
                 Require(game.Build.Stock==Ledger.Stock(0),$"the builder shows ship stock aboard, {game.Build.Stock} kg");
-                yield return Tap(Key.Digit8);
+                yield return Tap(RobotBuilderKey());
             }
             else Ledger.Provision(0,HomeLedger.Issued);
             var anchor=Find(4,4,.6f,0,0,24,50);
@@ -1951,8 +1964,8 @@ namespace Heliopause
             place(World(draft,middle+new Vector3(0,0,-11)),0);
             if(only!="home-robots") game.Pack.Reset();
             yield return Settle(30);
-            yield return Tap(Key.Digit8);
-            Require(game.Pack.Held==Tool.Builder,"8 takes the builder");
+            yield return Tap(RobotBuilderKey());
+            Require(game.Pack.Held==Tool.Builder,"the belt shortcut draws the Builder");
             if(only=="home-robots") yield return FindRobots(); else yield return Take(HomeKind.Charger);
             Vector3 On(Vector3 local)
             {
@@ -2009,7 +2022,7 @@ namespace Heliopause
             var id=site.Pads.Keys.First();
             var spot=site.Fittings[id];
             PadWork pad() => site.Pads[id];
-            yield return Tap(Key.Digit8);
+            yield return Tap(RobotBuilderKey());
             place(World(site,spot.Position+new Vector3(-7.5f,0,-2)),70);
             yield return frames(5);
             float began=0, last=-1;
@@ -2421,7 +2434,7 @@ namespace Heliopause
             game.Pack.Reset();
             place(At(1,24),180);
             yield return Settle(30);
-            yield return Tap(Key.Digit8);
+            yield return Tap(RobotBuilderKey());
             yield return Settle(20);
             press(new[]{Key.Q});
             yield return frames(1);

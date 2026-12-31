@@ -32,6 +32,7 @@ namespace Heliopause
             if((eye-centre).sqrMagnitude>25) return;
             leafturners??=new Leafturners(game);
             leafturners.Settle(litter,bed,radius);
+            leafturners.IncludePlaced(FeedingKey(bed.x,bed.z)!=0);
             bool danger=walking && (leafturners.Step(pilot-centre,known[0].reach,game.Feet.Crouched) ||
                 game.Cutter.Lit && leafturners.Beam(eye-centre,game.Rotation*game.eyes.transform.forward));
             for(int i=0;i<visitors && !danger;i++)
@@ -69,7 +70,17 @@ namespace Heliopause
             internal LeafturnerAudio.Motion motion;
         }
 
-        internal readonly Place[] sites=new Place[20];
+        internal readonly Place[] sites=new Place[40];
+        int wild,total;
+        internal bool Room => total>wild;
+        internal void IncludePlaced(bool placed)
+        {
+            int count=placed?total:wild;
+            if(count==Count) return;
+            Count=count;
+            if(scraps!=null) UnityEngine.Object.Destroy(scraps.mesh);
+            scraps=null;
+        }
         internal int Count {get;private set;}
         internal const float Period=24;
         readonly LeafturnerAudio audio;
@@ -87,7 +98,7 @@ namespace Heliopause
             if(scraps!=null) UnityEngine.Object.Destroy(scraps.mesh);
             scraps=null;
             source=null;
-            Count=0;
+            Count=wild=total=0;
             hiding=0;
             last=alarm=double.NegativeInfinity;
         }
@@ -103,28 +114,37 @@ namespace Heliopause
             // along the grain. Prefer the uppermost of overlapping leaves.
             var p=leaves.vertices;
             var uv=leaves.uv;
-            for(int i=1;i+3<p.Length;i++)
+            // A second cohort can settle only on blades clear of wild sites.
+            for(int pass=0;pass<2;pass++)
             {
-                // Blade emits left, rib, right across five segments.
-                if(uv[i].x!=0 || uv[i].y!=.4f || uv[i+3].y!=.6f) continue;
-                var front=p[i+3]-p[i];
-                var up=Vector3.Cross(front,p[i-1]-p[i+1]).normalized;
-                if(up.y<0) up=-up;
-                if(up.y<.6f) continue;
-                var at=(p[i]+p[i+3])*.5f;
-                int slot=Count,lowest=0;
-                for(int j=0;j<Count;j++)
+                int start=Count;
+                for(int i=1;i+3<p.Length;i++)
                 {
-                    if((sites[j].at-at).sqrMagnitude<.075f*.075f) { slot=j; break; }
-                    if(sites[j].at.y<sites[lowest].at.y) lowest=j;
+                    // Blade emits left, rib, right across five segments.
+                    if(uv[i].x!=0 || uv[i].y!=.4f || uv[i+3].y!=.6f) continue;
+                    var front=p[i+3]-p[i];
+                    var up=Vector3.Cross(front,p[i-1]-p[i+1]).normalized;
+                    if(up.y<0) up=-up;
+                    if(up.y<.6f) continue;
+                    var at=(p[i]+p[i+3])*.5f;
+                    int slot=Count,lowest=start;
+                    for(int j=0;j<Count;j++)
+                    {
+                        if((sites[j].at-at).sqrMagnitude<.075f*.075f) { slot=j; break; }
+                        if(j>=start && sites[j].at.y<sites[lowest].at.y) lowest=j;
+                    }
+                    if(slot<start) continue;
+                    if(slot==start+wanted) slot=lowest;
+                    if(slot<Count && sites[slot].at.y>=at.y) continue;
+                    if(slot==Count) Count++;
+                    sites[slot]=new Place{at=at,turn=Quaternion.LookRotation(front,up),id=LifeHash.Of(key,(uint)i)};
                 }
-                if(slot==wanted) slot=lowest;
-                if(slot<Count && sites[slot].at.y>=at.y) continue;
-                if(slot==Count) Count++;
-                sites[slot]=new Place{at=at,turn=Quaternion.LookRotation(front,up),id=LifeHash.Of(key,(uint)i)};
+                for(int i=start;i<Count;i++)
+                    sites[i].offset=Period*(i-start+.6f*LifeHash.Unit(key,(uint)i))/(Count-start);
+                if(pass==0) wild=Count;
             }
-            for(int i=0;i<Count;i++)
-                sites[i].offset=Period*(i+.6f*LifeHash.Unit(key,(uint)i))/Count;
+            total=Count;
+            Count=wild;
             drift=LifeLedger.Drift(bed.x,bed.z);
         }
 

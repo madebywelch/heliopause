@@ -6,6 +6,7 @@ use std::{fs, sync::{atomic::{AtomicBool, Ordering::Relaxed}, mpsc::{channel, Re
 enum Job { Check, Install, StartOver, Repair, GoBack(Option<u32>), Remove }
 
 pub struct Engine {
+    account: Option<crate::account::Account>,
     pub deck: Mutex<Deck>,
     download: Download,
     /// Brings the next launcher.
@@ -52,6 +53,7 @@ impl Engine {
     pub fn start(store: Store, net: Net, leaving: bool, wake: impl Fn() + Send + Sync + 'static) -> Arc<Engine> {
         let (jobs, inbox) = channel();
         let engine = Arc::new(Engine {
+            account: crate::account::Account::start(),
             deck: Mutex::new(Deck { leaving, ..Deck::default() }), download: Download::new(net.clone()), helper: Download::new(net.clone()), store, net, jobs, offered: Mutex::new(None),
             wake: Box::new(wake), restart: AtomicBool::new(false), heard: AtomicBool::new(false), whole: AtomicBool::new(false), agreed: AtomicBool::new(false), pace: Default::default(),
         });
@@ -115,6 +117,12 @@ impl Engine {
         deck
     }
 
+    pub fn view(&self, deck: &Deck) -> crate::view::View {
+        let mut view = crate::view::View::of(deck);
+        if !deck.leaving { view.account = self.account.as_ref().map(|a| a.display()); }
+        view
+    }
+
     pub fn act(self: &Arc<Self>, action: Action) {
         let send = |job| { let _ = self.jobs.send(job); };
         match action {
@@ -138,6 +146,7 @@ impl Engine {
                 // The settings are open now. What helps next is another try.
                 self.set(|d| if let Some(t) = &mut d.trouble { t.asked = true; });
             }
+            Action::SignIn | Action::SignOut => if let Some(account) = &self.account { account.act(action); },
             Action::Close => {}
         }
     }
@@ -338,7 +347,17 @@ impl Engine {
         let result = self.store.current().ok_or_else(|| Trouble::new(Kind::Damaged, "no build")).and_then(|build| {
             if !platform::games(&self.store.builds()).is_empty() { return Err(Trouble::new(Kind::Running, "")); }
             let program = self.store.ready(&build)?;
-            platform::start(&program).map(|child| (build, child)).map_err(|e| Trouble::at(&program, e))
+            // Spawn Unity directly so the trial sees its exit and only this child gets the reader.
+            let mut command = std::process::Command::new(&program);
+            #[cfg(windows)]
+            command.current_dir(program.parent().unwrap());
+            command.env_remove("HELIOPAUSE_GAME_CODE_STDIN");
+            if self.account.is_some() {
+                command.stdin(std::process::Stdio::piped()).env("HELIOPAUSE_GAME_CODE_STDIN", "1");
+            }
+            let mut child = command.spawn().map_err(|e| Trouble::at(&program, e))?;
+            if let (Some(account), Some(pipe)) = (&self.account, child.stdin.take()) { account.handoff(pipe); }
+            Ok((build, child))
         });
         let idle = |d: &mut Deck| if d.phase == Phase::Starting { d.phase = Phase::Idle };
         match result {

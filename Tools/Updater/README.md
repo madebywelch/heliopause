@@ -2,6 +2,12 @@
 
 [Install on Windows](../../docs/flight-guide.md#install-and-update) or build the launcher from this directory. The Rust client targets Windows x64 and Apple silicon. The earlier [local Mac launcher](../Launcher/README.md) uses a different feed format.
 
+## Local browser sign-in in launcher 6
+
+Run `pnpm dev` in [Tools/Accounts](../Accounts/README.md) and start the launcher with `HELIOPAUSE_ACCOUNT_ISSUER` set to the printed service origin (`http://127.0.0.1:PORT`, without a trailing slash). Use a synthetic pilot and the local inbox. The game inherits that origin. Without it the launcher makes no account requests and hides the controls.
+
+The launcher uses an external browser with loopback and S256 (RFC 8252). Its rotating refresh token has a separate vault entry per origin. Play starts the game first, then sends a single-use code through the child's stdin. A missing service, a closed pipe or a game that ignores the code leaves Play available. Sign out clears the launcher item and attempts RFC 7009 revocation even if the vault fails.
+
 ## Build from an Apple silicon Mac
 
 Install the Xcode command line tools. The helper below installs Rust and llvm-mingw into a directory you choose. Run these commands from `Tools/Updater`.

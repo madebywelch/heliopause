@@ -23,12 +23,15 @@ namespace Heliopause
         internal static bool Fed(int samples,float cellar) =>
             cellar is >=16 and <=28 && Min(15,4*samples)*.25f>=Lerp(2.6f,3.7f,(cellar-24)/4);
 
-        internal static Dewneck[] Grow(int x,int z,Dawnflush.Survey bed)
+        internal static Dewneck[] Grow(int x,int z,Dawnflush.Survey bed,bool spare=false)
         {
             const int row=Dawnflush.Row;
             System.Collections.Generic.List<Dewneck> holes=null;
-            for(int j=0;j<row-1;j+=2)
-            for(int i=0;i<row-1;i+=2)
+            // Wild holes claim their four samples first. A placed garden
+            // can use gaps between those squares, never the same crop.
+            int step=spare?1:2,limit=spare?row-2:row-1;
+            for(int j=0;j<limit;j+=step)
+            for(int i=0;i<limit;i+=step)
             {
                 int k=j*row+i;
                 var c=bed.cover;
@@ -48,6 +51,7 @@ namespace Heliopause
                     target=k+(a&1)+(a>>1)*row;
                     if(c[target]>0 && pick--==0) break;
                 }
+                if(spare) c[k]=c[k+1]=c[k+row]=c[k+row+1]=0;
                 (holes??=new()).Add(new Dewneck {
                     east=e,north=n,ground=y,normal=up,id=seed,
                     forward=bed.points[target]-new Vector3(e-x,y,n-z)
@@ -111,15 +115,19 @@ namespace Heliopause
             bool shown=false;
             foreach(var rim in flora.rims)
             {
-                if(rim?.garden==null) continue;
+                if(rim==null) continue;
+                var extra=rim.spare!=null && FeedingKey(rim.x,rim.z)!=0?rim.spare:null;
+                if(rim.garden==null && extra==null) continue;
                 while(Tremor.Next(ref rim.felt,out var beat))
                 {
                     if(beat.Time>now || now-beat.Time>270) continue;
-                    foreach(ref var neck in rim.garden.AsSpan())
+                    for(int group=0;group<2;group++)
+                    foreach(ref var neck in (group==0?rim.garden:extra).AsSpan())
                         neck.Step(beat.Time,Sqrt(DistanceSq(beat.East-neck.east,ImpactField.Wrap(World,beat.North-neck.north))));
                 }
                 if(!Dewneck.Morning(rim.x+8,rim.z+8,rim.ground,now)) continue;
-                foreach(ref var neck in rim.garden.AsSpan())
+                for(int group=0;group<2;group++)
+                foreach(ref var neck in (group==0?rim.garden:extra).AsSpan())
                 {
                     var at=turn*new Vector3((float)(neck.east-x),neck.ground-game.Local.Position.y,
                         (float)ImpactField.Wrap(World,neck.north-z));

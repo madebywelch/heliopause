@@ -16,9 +16,9 @@ namespace Heliopause
         internal const int Bytes=48;        // For one animal
         const byte None=255, Unsaid=254;    // A companion that is nobody, or not in this packet
         internal const byte BankTag=254;
-        const byte PastureTag=253,TownTag=252,CellarTag=251,HearthTag=249,RimeTag=244,RoostTag=248;
+        const byte PastureTag=253,TownTag=252,CellarTag=251,HearthTag=249,RimeTag=244,RoostTag=248,FeedingTag=245;
         internal const byte ShoreTag=247;
-        bool reportingTowns,reportingShore,reportingHomes,reportingIce,reportingRoosts;
+        bool reportingTowns,reportingShore,reportingHomes,reportingIce,reportingRoosts,reportingFeeding;
         Sample[] incoming=new Sample[FaunaField.Capacity], current=new Sample[FaunaField.Capacity];
         int count,owner=-1,world=-1;
         float received,next,soon;
@@ -269,6 +269,28 @@ namespace Heliopause
         internal override Verdict Receive(int source,BinaryReader reader)
         {
             byte tag=reader.ReadByte();
+            if(tag==FeedingTag)
+            {
+                if(source!=0 || crew.IsHost) return Verdict.Malformed;
+                int feedingPlanet=reader.ReadByte();
+                uint planet=reader.ReadUInt32();
+                int n=reader.ReadByte();
+                if((feedingPlanet!=0 && feedingPlanet!=OceanWorld.Ochre) || n>FaunaField.FeedingLimit) return Verdict.Malformed;
+                Span<FaunaField.FeedingSite> beds=stackalloc FaunaField.FeedingSite[n];
+                for(int i=0;i<n;i++)
+                {
+                    ref var bed=ref beds[i];
+                    bed.key=reader.ReadUInt32();
+                    bed.x=reader.ReadDouble();
+                    bed.z=reader.ReadDouble();
+                    if((bed.key&127)!=118 || !double.IsFinite(bed.x) || !double.IsFinite(bed.z)) return Verdict.Malformed;
+                }
+                if(reader.BaseStream.Position!=reader.BaseStream.Length) return Verdict.Malformed;
+                if(OceanWorld.World!=feedingPlanet || planet!=OceanWorld.Seed(feedingPlanet) || game?.Fauna==null ||
+                    crew.LocalPeer<0 || Authority(crew.LocalPeer,AuthorityRadius)!=source) return Verdict.Ignored;
+                game.Fauna.FollowFeedingSites(beds);
+                return Verdict.Applied;
+            }
             if(tag==ShoreTag)
             {
                 if(source!=0 || crew.IsHost) return Verdict.Malformed;
@@ -449,6 +471,26 @@ namespace Heliopause
             }
             using var stream=new MemoryStream(2560);
             using var writer=new BinaryWriter(stream);
+            if(whole && crew.IsHost && crew.LocalPeer==0 && (OceanWorld.World==0 || OceanWorld.World==OceanWorld.Ochre))
+            {
+                var beds=game.Fauna.feeding;
+                if(beds.Count>0 || reportingFeeding)
+                {
+                    writer.Write(FeedingTag);
+                    writer.Write((byte)OceanWorld.World);
+                    writer.Write(OceanWorld.Seed(OceanWorld.World));
+                    writer.Write((byte)beds.Count);
+                    foreach(var bed in beds)
+                    {
+                        writer.Write(bed.key);
+                        writer.Write(bed.x);
+                        writer.Write(bed.z);
+                    }
+                    Send(stream.ToArray());
+                    stream.SetLength(0);
+                    reportingFeeding=beds.Count>0;
+                }
+            }
             if(whole && crew.IsHost && crew.LocalPeer==0 && OceanWorld.World==LifeLake.Home &&
                 game.Fauna.IceWildlife is LifeFrost ice && (ice.PlacedCount>0 || reportingIce))
             {

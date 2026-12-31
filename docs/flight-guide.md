@@ -749,6 +749,8 @@ The launcher installs for your account and adds Heliopause to the Start menu and
 
 Reopen Heliopause to check for updates. **What is new** lists changes for the displayed build. The launcher downloads changed pieces and waits for you to close the game before finishing an update. **Pause** suspends the transfer and **Go on** resumes it. You can play an installed build offline.
 
+If your launcher shows **Sign in**, you can choose it to open your browser and create an account or sign in. When your pilot name appears, **Play** signs you into the game too. You can skip this for solo play or flights with friends. **Sign out** in the launcher leaves the game signed in. To switch pilots, sign out in both places before signing in again.
+
 If an update causes trouble, **Back to build** restores the previous game when one is available. **Something is wrong** saves a diagnostic ZIP on your desktop. Review it before sharing. The launcher does not send it automatically.
 
 Uninstall Heliopause through Windows Settings under Apps. Saved games stay on the computer. See the [updater source](../Tools/Updater/README.md) for implementation and build details.

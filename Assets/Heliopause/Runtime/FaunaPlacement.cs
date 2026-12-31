@@ -14,7 +14,7 @@ namespace Heliopause
         const int Fish=100;
         static bool IsFish(int species) => species>=Fish && species<=Fish+2;
         internal const uint HearthSlot=123;
-        static readonly int[] choices={Reedhart,Frostback,Riftstalker,Ledgehorn,Ferndiver,Lowmane,Stonepip,Cellarer,Hearthkeeper,Thatchcurl,Fish,Fish+1,Fish+2,Mender,Hemling,Longhand,Thimbleback,Stitchcase,StitchcaseAdult,Galekite,Tuftling};
+        static readonly int[] choices={Reedhart,Frostback,Riftstalker,Ledgehorn,Ferndiver,Lowmane,Stonepip,Cellarer,Hearthkeeper,Thatchcurl,Fish,Fish+1,Fish+2,Mender,Hemling,Longhand,Thimbleback,Stitchcase,StitchcaseAdult,Galekite,Tuftling,Leafturner,FaunaKinds.Dewneck};
         internal static ReadOnlySpan<int> AnimalChoices => choices;
         internal const uint RimeSlot=122;
         internal static string AnimalName(int species) => species switch {
@@ -23,6 +23,7 @@ namespace Heliopause
             Galekite=>"Galekite colony",Stonepip=>"Stonepip colony",Mender=>"Mender family",Hemling=>"Hemling colony",Longhand=>"Longhand",
             Thimbleback=>"Thimbleback nest",Stitchcase=>"Stitchcase larva",StitchcaseAdult=>"Stitchcase adult",
             Tuftling=>"Tuftling flock with Lowmane",
+            Leafturner=>"Leafturner colony",FaunaKinds.Dewneck=>"Dewneck colony",
             _=>FaunaModels.Build(species).Name
         };
         internal static bool RimeAnimal(int species) => species is Mender or Hemling or Longhand;
@@ -39,6 +40,8 @@ namespace Heliopause
             if(species==Thatchcurl) return new Vector3(13,.1f,13);
             if(species==Galekite) return new Vector3(260,1,48);
             if(species==Stonepip) return new Vector3(114,.25f,114);
+            if(species==Leafturner) return new Vector3(2.8f,.04f,2.8f);
+            if(species==FaunaKinds.Dewneck) return new Vector3(16,.9f,16);
             if(species==Mender) return new Vector3(20,2,20);
             if(species==Hemling) return new Vector3(10,1,10);
             if(species==Longhand) return new Vector3(.1f,.1f,2.5f);
@@ -82,19 +85,22 @@ namespace Heliopause
         }
 
         internal string AnimalSite(int species,Place point,out string warning,float heading=0) =>
-            AnimalSite(species,point,out warning,heading,out _,out _);
+            AnimalSite(species,point,out warning,heading,out _,out _,out _);
 
-        string AnimalSite(int species,Place point,out string warning,float heading,out ShoreSite site,out LifeSite cliff)
+        string AnimalSite(int species,Place point,out string warning,float heading,out ShoreSite site,out LifeSite cliff,out FeedingSite bed)
         {
+            bed=default;
             cliff=default;
             site=default;
             warning=null;
             if(GuestPlacing) return "Only the host can place animals";
             if(Array.IndexOf(choices,species)<0) return "Animal unavailable";
-            if((species!=Cellarer && !RimeAnimal(species) && world!=World) || point.World!=World || game.InOrbit || game.Route.Active || game.Lost)
+            bool feedingAnimal=species is Leafturner or FaunaKinds.Dewneck;
+            if((!feedingAnimal && species!=Cellarer && !RimeAnimal(species) && world!=World) || point.World!=World || game.InOrbit || game.Route.Active || game.Lost)
                 return "Choose nearby ground";
             if(!float.IsFinite(heading)) return "Choose a direction";
             if(frameSeconds>1f/30) return "Below 30 frames per second. Wait or remove an animal";
+            if(feedingAnimal) return FeedingGround(species,point,out warning,out bed);
             if(RimeAnimal(species))
             {
                 if(World!=LifeLake.Home) return "Only on Rime";
@@ -160,9 +166,18 @@ namespace Heliopause
         internal string PlaceAnimal(int species,Place point,float heading,out uint key)
         {
             key=0;
-            string why=AnimalSite(species,point,out _,heading,out var shoreSite,out var cliff);
+            string why=AnimalSite(species,point,out _,heading,out var shoreSite,out var cliff,out var bed);
             if(why!=null) return why;
             double now=LifeClock.Now;
+            if(species is Leafturner or FaunaKinds.Dewneck)
+            {
+                bed.key=key=(LifeHash.Of(++placementSerial,(uint)now)&~127u)|118u;
+                feedingWorld=World;
+                feedingSeed=Seed(World);
+                feedingGuest=false;
+                feeding.Add(bed);
+                return null;
+            }
             if(species==Galekite)
             {
                 uint roost=(LifeHash.Of(++placementSerial,(uint)now)&~127u)|KiteField.RoostSlot;
@@ -382,6 +397,8 @@ namespace Heliopause
                 distanceToObstruction=d;
                 key=p.Herd;
             }
+            uint bed=AimedFeedingSite(ray,ref distanceToObstruction);
+            if(bed!=0) key=bed;
             for(int i=0;i<Count;i++)
                 if(animals[i].placed) Hit(in animals[i].pose);
             foreach(var bird in TuftlingEyes)
@@ -416,9 +433,148 @@ namespace Heliopause
             }
         }
 
+        // The drift and the rim supply the orientation, food and population.
+        // Only their addresses travel. No extra herd seats or saved animals.
+        internal struct FeedingSite
+        {
+            internal uint key;
+            internal double x,z;
+        }
+        internal const int FeedingLimit=9;
+        internal readonly System.Collections.Generic.List<FeedingSite> feeding=new(FeedingLimit);
+        int feedingWorld;
+        uint feedingSeed;
+        float feedingReport;
+        bool feedingGuest;
+
+        void CheckFeedingSites()
+        {
+            if(feeding.Count==0) return;
+            if(World!=feedingWorld || Seed(World)!=feedingSeed || GuestPlacing!=feedingGuest ||
+                game.InOrbit || game.Route.Active || game.Lost || game.OverGround>60 ||
+                feedingGuest && Time.unscaledTime-feedingReport>2)
+            {
+                feeding.Clear();
+                return;
+            }
+            if(feedingGuest) return;
+            for(int i=feeding.Count-1;i>=0;i--)
+            {
+                var site=feeding[i];
+                if(DistanceSq(site.x-game.Latitude*Radius,ImpactField.Wrap(World,site.z-game.SurfaceAngle*Radius))>60*60)
+                    feeding.RemoveAt(i);
+            }
+        }
+
+        internal void FollowFeedingSites(ReadOnlySpan<FeedingSite> sites)
+        {
+            feeding.Clear();
+            feedingWorld=World;
+            feedingSeed=Seed(World);
+            feedingReport=Time.unscaledTime;
+            feedingGuest=true;
+            foreach(var site in sites) feeding.Add(site);
+        }
+
+        uint FeedingKey(double x,double z)
+        {
+            foreach(var site in feeding)
+                if(Math.Abs(site.x-x)<.1 && Math.Abs(ImpactField.Wrap(World,site.z-z))<.1) return site.key;
+            return 0;
+        }
+
+        string FeedingGround(int species,Place point,out string warning,out FeedingSite site)
+        {
+            warning=null;
+            site=default;
+            bool leaves=species==Leafturner;
+            if(World!=(leaves?0:Ochre)) return leaves?"Only on Vesper":"Only on Ochre";
+            if(!flora || game.OverGround>60) return "Choose nearby ground";
+            if(feeding.Count>=FeedingLimit) return "Too many colonies nearby";
+            if(leaves)
+            {
+                var litter=flora.Litter(out var bed,out float radius);
+                double dz=ImpactField.Wrap(World,point.North-bed.z);
+                if(!litter || Math.Abs(point.Level-bed.y)>.45 || DistanceSq(point.East-bed.x,dz)>radius*radius)
+                    return "Aim at wet Tidewillow leaves in a cave";
+                leafturners??=new Leafturners(game);
+                leafturners.Settle(litter,bed,radius);
+                if(!leafturners.Room) return "No spare wet leaves";
+                site=new FeedingSite{x=bed.x,z=bed.z};
+                warning="Stand still and turn your light aside";
+            }
+            else
+            {
+                float best=2.85f*2.85f;
+                bool found=false;
+                foreach(var rim in flora.rims)
+                {
+                    if(rim?.spare==null) continue;
+                    foreach(var neck in rim.spare)
+                    {
+                        float d=DistanceSq(point.East-neck.east,ImpactField.Wrap(World,point.North-neck.north));
+                        if(d>=best || Math.Abs(point.Level-neck.ground)>1) continue;
+                        best=d;
+                        found=true;
+                        site=new FeedingSite{x=rim.x,z=rim.z};
+                    }
+                }
+                if(!found) return "Aim at unoccupied Dawnflush on a salt pan rim";
+                warning="Watch from 12 to 16 m as mornings warm to 5 °C";
+            }
+            return FeedingKey(site.x,site.z)==0?null:"Colony already placed here";
+        }
+
+        uint AimedFeedingSite(Ray ray,ref float distance)
+        {
+            if(feeding.Count==0 || !flora) return 0;
+            var turn=game.Rotation;
+            var aim=new Ray(turn*ray.origin,turn*ray.direction);
+            Vector3 Local(double x,double z,float y) => new((float)(x-game.Latitude*Radius),
+                y-game.Local.Position.y,(float)ImpactField.Wrap(World,z-game.SurfaceAngle*Radius));
+            if(World==0)
+            {
+                if(!flora.Litter(out var bed,out float radius)) return 0;
+                uint placed=FeedingKey(bed.x,bed.z);
+                if(placed==0) return 0;
+                var centre=Local(bed.x,bed.z,(float)bed.y);
+                if(!new Bounds(centre,new Vector3(2*radius,.3f,2*radius)).IntersectRay(aim,out float hit) ||
+                    hit>distance) return 0;
+                var delta=aim.GetPoint(hit)-centre;
+                if(delta.x*delta.x+delta.z*delta.z>radius*radius) return 0;
+                distance=hit;
+                return placed;
+            }
+            uint key=0;
+            foreach(var rim in flora.rims)
+            {
+                if(rim?.spare==null) continue;
+                uint placed=FeedingKey(rim.x,rim.z);
+                if(placed==0) continue;
+                foreach(var neck in rim.spare)
+                {
+                    var basePoint=Local(neck.east,neck.north,neck.ground);
+                    var along=neck.forward.normalized;
+                    var local=Quaternion.Inverse(Quaternion.LookRotation(along,neck.normal));
+                    var test=new Ray(local*(aim.origin-basePoint),local*aim.direction);
+                    var bounds=FaunaModels.Build(FaunaKinds.Dewneck).MotionBounds.Value;
+                    if(!bounds.IntersectRay(test,out float hit) || hit>distance) continue;
+                    distance=hit;
+                    key=placed;
+                }
+            }
+            return key;
+        }
+
         internal string RemoveAnimal(uint key)
         {
             if(GuestPlacing) return "Only the host can remove animals";
+            for(int i=0;i<feeding.Count;i++)
+                if(feeding[i].key==key)
+                {
+                    feeding.RemoveAt(i);
+                    return null;
+                }
             if(kites?.RemoveRoost(key)==true) return null;
             if(frost?.Undo(key)==true) return null;
             if(Hearths?.RemoveHome(key)==true) return null;

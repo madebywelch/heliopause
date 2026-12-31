@@ -1,5 +1,5 @@
 use crate::trouble::{Kind, Trouble};
-use std::{fs, io, os::windows::{fs::OpenOptionsExt, process::CommandExt}, path::{Path, PathBuf}, process::{Child, Command}};
+use std::{fs, io, os::windows::{fs::OpenOptionsExt, process::CommandExt}, path::{Path, PathBuf}, process::Command};
 use windows::{core::{w, Interface, BOOL, GUID, HSTRING, PCWSTR, PWSTR}, Win32::{
     Foundation::*, Graphics::Gdi::{EnumDisplayDevicesW, DISPLAY_DEVICEW, DISPLAY_DEVICE_ACTIVE}, Storage::FileSystem::GetDiskFreeSpaceExW,
     System::{Com::*, Diagnostics::ToolHelp::*, Registry::*, SystemInformation::*, Threading::*},
@@ -59,8 +59,6 @@ pub fn games(builds: &Path) -> Vec<u32> {
     found
 }
 
-pub fn start(program: &Path) -> io::Result<Child> { Command::new(program).current_dir(program.parent().unwrap()).spawn() }
-
 unsafe extern "system" fn raise(window: HWND, id: LPARAM) -> BOOL {
     let mut owner = 0;
     GetWindowThreadProcessId(window, Some(&mut owner));
@@ -71,7 +69,7 @@ unsafe extern "system" fn raise(window: HWND, id: LPARAM) -> BOOL {
 }
 pub fn show(id: u32, _program: Option<&Path>) { unsafe { let _ = EnumWindows(Some(raise), LPARAM(id as isize)); } }
 
-fn open(what: &str) { unsafe { ShellExecuteW(None, w!("open"), &HSTRING::from(what), None, None, SW_SHOWNORMAL); } }
+pub(crate) fn open(what: &str) { unsafe { ShellExecuteW(None, w!("open"), &HSTRING::from(what), None, None, SW_SHOWNORMAL); } }
 pub fn reveal(path: &Path) { let _ = Command::new("explorer.exe").raw_arg(format!("/select,\"{}\"", path.display())).spawn(); }
 pub fn set_clock() { open("ms-settings:dateandtime"); }
 pub fn log_in() { open("http://www.msftconnecttest.com/redirect"); }
