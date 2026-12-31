@@ -31,6 +31,7 @@ namespace Heliopause
         public readonly float Richness, Wetland;
         readonly float grove, barren, canopy, lichen, glade, youth, mat;
         internal float Glade => glade;
+        internal float Canopy => canopy*(1-glade);
         internal readonly float Fringe;
         // See PlantLine. The degrees that decide what can grow.
         readonly float warmth;

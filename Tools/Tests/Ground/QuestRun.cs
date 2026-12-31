@@ -73,6 +73,7 @@ namespace Heliopause
             var shown=typeof(Instruments).GetField("visorQuest",Deep);
             for(var q=Quest.Room;q<=Quest.Lamp;q++)
             {
+                if(QuestBits.Optional(q)) continue;
                 Require(!game.QuestsOpen && !game.QuestsHidden && game.QuestPin==q &&
                     (Quest)shown.GetValue(hud)==q && !game.QuestDone(q),"visor follows "+q);
                 Note($"visor without F5: {q}");
@@ -85,7 +86,7 @@ namespace Heliopause
                 while(Time.unscaledTime<game.QuestResultUntil) yield return frames(1);
                 yield return frames(3);
             }
-            Require(game.QuestPin==Quest.Lamp && !game.QuestDone(Quest.Oil),"never pin the optional ninth quest");
+            Require(game.QuestPin==Quest.Lamp && !game.QuestDone(Quest.Oil),"stop at lamp");
         }
 
         // home-quest, Swift, 987735. Run once per checkpoint. Continue only from
@@ -102,6 +103,26 @@ namespace Heliopause
             yield return StartAtTitle();
             yield return PlayFor(3);
             State("awake");
+            if(Environment.GetEnvironmentVariable("HELIOPAUSE_FIRST_GRAPHITE")=="1")
+            {
+                var saved=new JourneyRecord();
+                game.Map.CapturePins(saved);
+                Require(saved.SurfacePins.Count==3,"three surveyed ores");
+                var legacy=saved.SurfacePins.ConvertAll(pin=>{
+                    pin.Followed=pin.Name=="Graphite";
+                    pin.Name="Unknown ore";
+                    return pin;
+                });
+                game.Map.RestorePins(legacy);
+                Require(game.Map.FollowedName(0)=="Graphite","restored old graphite guidance");
+                game.Map.RestorePins(saved.SurfacePins);
+                Note($"restored {legacy.Count} legacy marks and fresh survey");
+                if(game.Seat==Expedition.Station.Berth) { yield return Tap(Key.E); yield return PlayFor(2); }
+                yield return ReadPlan(Quest.Graphite);
+                yield return TryLeg("outbound",Outbound());
+                face=old;
+                yield break;
+            }
             if(Environment.GetEnvironmentVariable("HELIOPAUSE_QUEST_LEG")=="oil-reload")
             {
                 Require(game.QuestDone(Quest.Oil) && game.QuestPin==Quest.Oil,"completed oil and manual pin survive Continue");
@@ -122,7 +143,7 @@ namespace Heliopause
                 face=old;
                 yield break;
             }
-            if(game.QuestDone(Quest.SeatOrCanister))
+            if(game.QuestDone(Quest.Canister) || game.Pack.Store.Holds(Tool.Canister)>0)
             {
                 if(game.QuestDone(Quest.Lamp)) yield return TryLeg("next trip",NextTrip());
                 else yield return TryLeg("lamp",LampTrip());
@@ -170,7 +191,8 @@ namespace Heliopause
             }
             yield return Tap(Key.F5);
             Require(game.QuestsOpen,"quests open");
-            int moves=(int)quest-(int)game.QuestPin;
+            int moves=Array.IndexOf(QuestBits.Order,quest)-Array.IndexOf(QuestBits.Order,game.QuestPin);
+            if(moves<0) moves+=QuestBits.Order.Length;
             for(int i=0;i<moves;i++) yield return Tap(Key.DownArrow);
             yield return PlayFor(6);
             Snap("plan-"+quest);
@@ -901,7 +923,7 @@ namespace Heliopause
 
         static IEnumerator FirstCan()
         {
-            yield return ReadPlan(Quest.SeatOrCanister);
+            yield return ReadPlan(Quest.Canister);
             yield return Aim(World(Home1,Hearth.Position+Vector3.up*.7f));
             yield return Wait("two more steel",()=>Bars(Substance.Steel)>=2,70);
             yield return Empty();
@@ -912,7 +934,7 @@ namespace Heliopause
             var via=Door(0)-toward.normalized*13+side*7;
             yield return Go("around the iron",()=>via,.7f,true,12,true);
             yield return VisitPrinter();
-            Require(game.QuestDone(Quest.SeatOrCanister),"collected oil canister");
+            Require(game.Pack.Store.Holds(Tool.Canister)>0 && !game.QuestDone(Quest.Canister),"empty canister waits for oil");
             yield return ReadPlan(Quest.Lamp);
         }
 
@@ -953,7 +975,10 @@ namespace Heliopause
             if(!game.EngineOn) yield return Tap(Key.I);
             yield return PlayFor(10,()=>game.EngineSpool>=1);
             if(!game.avionics.OreMode) yield return Tap(Key.N);
-            yield return FlyMarked("Unknown ore");
+            yield return Tap(Key.Tab);
+            yield return PlayFor(5);
+            Snap("graphite-pulse");
+            yield return FlyMarked("Graphite");
             yield return Tap(Key.F);
             yield return PlayFor(3);
             yield return LeaveShip1();
@@ -1016,7 +1041,7 @@ namespace Heliopause
 
         static IEnumerator FlyMarked(string destination)
         {
-            yield return SelectPlace(destination);
+            if(destination=="Home" || game.QuestDone(Quest.Lamp)) yield return SelectPlace(destination);
             var hud=game.GetComponent<Instruments>();
             Vector3 Mark()
             {
@@ -1029,20 +1054,11 @@ namespace Heliopause
             yield return PlayFor(40,()=>game.Hovering && game.Local.Clearance>420,Key.Space);
             Require(game.Hovering && game.Local.Clearance>10,"lifted");
             yield return PlayFor(12,()=>game.PilotVelocity.magnitude<2,Key.X);
-            bool pulse=destination=="Home";
             for(int i=0;i<60 && Mark().magnitude>18;i++)
             {
                 var pin=Mark();
                 float d=pin.magnitude;
                 Note($"mark {game.Map.FollowedName(0)} {d:F0} m, clearance {game.Local.Clearance:F0} m");
-                if(!pulse && d<(destination=="Unknown ore"?1150:250))
-                {
-                    yield return Tap(Key.Tab);
-                    yield return PlayFor(4);
-                    Snap("second-pulse");
-                    pulse=true;
-                    continue;
-                }
                 var keys=new System.Collections.Generic.List<Key>();
                 if(Mathf.Abs(pin.x)>.3f*d) keys.Add(pin.x>0?Key.D:Key.A);
                 if(Mathf.Abs(pin.z)>.3f*d) keys.Add(pin.z>0?Key.W:Key.S);
@@ -1055,7 +1071,7 @@ namespace Heliopause
                 yield return PlayFor(Mathf.Min(5,Mathf.Sqrt((d-12)/25)),()=>Mark().magnitude<18 || game.Local.Clearance<65 || game.PilotVelocity.magnitude>110,keys.ToArray());
                 yield return PlayFor(15,()=>game.PilotVelocity.magnitude<2,Key.X);
             }
-            Require(pulse && Mark().magnitude<30,"near the mark");
+            Require(Mark().magnitude<30,"near the mark");
             yield return TouchDown();
             Require(!game.Hovering && !game.Lost,"landed at the mark");
         }
@@ -1111,10 +1127,7 @@ namespace Heliopause
             yield return PlayFor(8);
             Snap("pulse");
             State("pulse");
-            yield return Tap(Key.M);
-            yield return PlayFor(4);
-            Snap("marks");
-            yield return Tap(Key.M);
+            yield return FlyMarked("Graphite");
         }
     }
 }

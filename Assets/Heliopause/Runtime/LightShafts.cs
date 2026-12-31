@@ -9,6 +9,7 @@ namespace Heliopause
 {
     // Sunlight scattered by mist between the eye and the first
     // surface, cut by the same cascades that shade the ground.
+    // Damp air near the ground, from DampAir, also hides what is behind it.
     sealed class LightShafts : ScriptableRenderPass, IDisposable
     {
         static readonly int Air=Shader.PropertyToID("_ShaftAir");
@@ -40,9 +41,14 @@ namespace Heliopause
             if(!game || camera!=game.eyes || !game.Settings.haze || game.Waters.Eye>0 || game.CraneSeen) return;
             var sun=game.weather.daylight;
             var air=game.weather.LocalAir;
-            float haze=game.weather.Airflow.Density*(.0009f+.009f*Mathf.Clamp01(air.Rain+air.Coverage*air.Storm));
+            // On Vesper DampAir says where the clear air holds water. A veil over
+            // all of it only bleached the clouds beside the sun.
+            float dry=OceanWorld.World==0 ? .0002f : .0009f;
+            float haze=game.weather.Airflow.Density*(dry+.009f*Mathf.Clamp01(air.Rain+air.Coverage*air.Storm));
             if(sun.intensity<.05f || sun.shadows==LightShadows.None || haze<.00005f) return;
-            material.SetVector(Air,new Vector4(haze,100,0,0));
+            // Look farther only where there is something to see.
+            bool damp=game.weather.Damp.Wood>.002f;
+            material.SetVector(Air,new Vector4(haze,damp?220:100,0,0));
             eyes.scriptableRenderer.EnqueuePass(this);
         }
 
@@ -60,7 +66,7 @@ namespace Heliopause
             var screen=graph.GetTextureDesc(resources.activeColorTexture);
             var half=graph.CreateTexture(new TextureDesc((screen.width+1)/2,(screen.height+1)/2)
             {
-                format=GraphicsFormat.R16G16_SFloat, filterMode=FilterMode.Point, name="Shaft march"
+                format=GraphicsFormat.R16G16B16A16_SFloat, filterMode=FilterMode.Point, name="Shaft march"
             });
             using(var builder=graph.AddRasterRenderPass<Data>("Light shaft march",out var data))
             {

@@ -85,10 +85,69 @@ namespace Heliopause
             return best;
         }
 
+        // Walk along the existing waterline to a view back at a promontory.
+        // The survey uses the same bed in the old and new flight.
+        static void Bay(ref Strand shore)
+        {
+            const int side=IslandStream.Side;
+            int x0=(int)Math.Floor(shore.East/side), z0=(int)Math.Floor(shore.North/side);
+            float best=float.NegativeInfinity;
+            int candidates=0;
+            for(int j=-6;j<=6;j++)
+            for(int i=-6;i<=6;i++)
+            {
+                var at=IslandStream.SurveyHeadland(x0+i,z0+j);
+                if(at==default) continue;
+                candidates++;
+                double x=(x0+i)*side+at.x, z=(z0+j)*side+at.y;
+                var sea=Fall(x,z,8).normalized;
+                var along=new Vector2(sea.y,-sea.x);
+                for(int d=32;d<=60;d+=7)
+                {
+                    double a=x-d*along.x,b=z-d*along.y;
+                    float offset=-16;
+                    while(offset<16 && SeaFloor(a+offset*sea.x,b+offset*sea.y)>0) offset+=.5f;
+                    if(offset>=16 || offset<=-16) continue;
+                    a+=offset*sea.x;
+                    b+=offset*sea.y;
+                    var fall=Fall(a,b,6);
+                    float slope=fall.magnitude;
+                    if(slope<.015f || slope>.17f || Vector2.Dot(sea,fall.normalized)<.83f) continue;
+                    var n=fall.normalized;
+                    if(SeaFloor(a+20*n.x,b+20*n.y)>-.32f || SeaFloor(a-7*n.x,b-7*n.y)<.14f) continue;
+                    float score=-Mathf.Abs(slope-.081f)*8-Mathf.Abs(offset+4)*.022f-d*.008f;
+                    for(int k=5;k<d-9;k+=5)
+                        score-=Mathf.Max(0,SeaFloor(a+(x-a)*k/d,b+(z-b)*k/d)-.42f);
+                    if(score<=best) continue;
+                    best=score;
+                    shore=new Strand { East=a,North=b,Out=n };
+                }
+            }
+            Debug.Log($"LOOK bay score {best} among {candidates} headlands");
+        }
+
         static IEnumerator Shores()
         {
-            var parts=(Only+"////").Split('/');
+            string shore=Only switch
+            {
+                "shore-cove" or "shore-sand" or "shore-wrack" => "shore/0/cove/bay.wrack/day",
+                "shore-before" => "shore/0/oldbay/bay.wrack/day",
+                _ => Only
+            };
+            var parts=(shore+"////").Split('/');
             string[] Pick(string asked,params string[] all) => asked.Length==0 ? all : asked.Split('.');
+            if(parts[2] is "cove" or "oldbay")
+            {
+                var low=FlightSettings.Parse(game.Settings.Write());
+                low.Choose("Low");
+                low.Revision++;
+                game.Settings=low;
+                PictureOptions.Forced=true;
+                yield return Frames(3);
+                PictureOptions.Forced=false;
+                var pipeline=(UnityEngine.Rendering.Universal.UniversalRenderPipelineAsset)UnityEngine.Rendering.GraphicsSettings.currentRenderPipeline;
+                Debug.Log($"LOOK beach {low.preset} shadows {pipeline.shadowDistance} m plants {FloraField.Distance} scale {pipeline.renderScale} preview {IslandStream.PreviewBeach}");
+            }
             game.enabled=false;
             game.GetComponent<CharacterController>().enabled=false;
             Helmet(false);
@@ -112,6 +171,7 @@ namespace Heliopause
                         "reeds" => (x,z)=>Fall(x,z,6).magnitude<.09f && Habitat.Sample(x,z,-.2f,Vector3.up).Grass>.4f,
                         _ => (x,z)=>Fall(x,z,8).magnitude<.16f && !Enclosed(x,z)
                     },place is "pond" or "reeds" ? 9000 : 6000,out var strand);
+                    if(found && (place is "cove" or "oldbay")) Bay(ref strand);
                     double away=Math.Sqrt(Math.Pow(strand.East-home.East,2)+Math.Pow(strand.North-home.North,2));
                     Debug.Log(FormattableString.Invariant($"LOOK shore {OceanWorld.Name(OceanWorld.World)} {place} found {found} {away:F0} m from the landing at {strand.East:F1},{strand.North:F1} facing {strand.Out} fall {Fall(strand.East,strand.North,5).magnitude:F3} in {clock.ElapsedMilliseconds} ms"));
                     if(!found) continue;
@@ -182,6 +242,8 @@ namespace Heliopause
                 // faces across and along the shore, its pitch and lens.
                 var (back,aside,up,across,along,pitch,fov)=view switch
                 {
+                    "bay" => (5.6f,0f,1.68f,.13f,1f,-8f,54f),
+                    "wrack" => (4.2f,0f,1.38f,.66f,1f,-34f,57f),
                     "feet" => (1.1f,0f,1.68f,1f,.25f,-52f,60f),
                     "near" => (.9f,0f,.62f,1f,.7f,-22f,50f),
                     // Nearly in it, out in it looking back, and from a ledge above.
@@ -231,19 +293,28 @@ namespace Heliopause
                 for(int k=0;k<shots;k++)
                 {
                     if(k>0) for(int i=0;i<45;i++) { game.weather.Simulate(game,1f/30); yield return Frames(1); }
-                    Save(shots>1 ? label+k : label);
+                    if((place!="0-cove" && place!="0-oldbay") || Environment.GetEnvironmentVariable("HELIOPAUSE_SHARED")!="0")
+                        Save(shots>1 ? label+k : label);
                 }
                 Agree(s,label);
                 // The least of many frames is the cost with the fewest neighbours.
                 var timing=new FrameTiming[1];
                 double gpu=double.MaxValue;
+                var samples=new System.Collections.Generic.List<double>(160);
                 for(int i=0;i<160;i++)
                 {
                     game.weather.Simulate(game,1f/30);
                     FrameTimingManager.CaptureFrameTimings();
                     yield return Frames(1);
-                    if(FrameTimingManager.GetLatestTimings(1,timing)>0 && timing[0].gpuFrameTime>0) gpu=Math.Min(gpu,timing[0].gpuFrameTime);
+                    if(FrameTimingManager.GetLatestTimings(1,timing)>0 && timing[0].gpuFrameTime>0)
+                    {
+                        gpu=Math.Min(gpu,timing[0].gpuFrameTime);
+                        if(i>=20) samples.Add(timing[0].gpuFrameTime);
+                    }
                 }
+                samples.Sort();
+                if(samples.Count>0 && (place is "0-cove" or "0-oldbay"))
+                    Debug.Log(FormattableString.Invariant($"LOOK {Only} {view} GPU median {samples[samples.Count/2]:F3} ms over {samples.Count} frames at {game.eyes.pixelWidth}x{game.eyes.pixelHeight}"));
                 var air=game.weather.Airflow;
                 Debug.Log(FormattableString.Invariant($"LOOK {label} gpu={gpu:F3} outside {game.Outside} eye {eye.y+game.Local.Position.y:F2} m wind {air.Wind.magnitude:F1} storm {air.Storm:F2} rain {air.Rain:F2} sun {SolarSystem.Observe(game).Direction}"));
             }

@@ -90,8 +90,8 @@ namespace Heliopause
             void Consider(in Landmark place,string owner)
             {
                 float metres=Expedition.Course(game,lat,lon,place.Latitude,place.Longitude).magnitude;
-                // What nobody has found yet is marked to the very spot, for it may lie under grass or snow.
-                if(metres<QuietReach && metres>(place.Name==Expedition.Unknown?1.2f:Arrived)) around.Add((metres,place,owner));
+                // An outcrop is marked to the very spot, for it may lie under grass or snow.
+                if(metres<QuietReach && metres>(place.Kind==PlaceKind.Ore?1.2f:Arrived)) around.Add((metres,place,owner));
             }
             foreach(var (on,place,_) in game.Strays())
             {

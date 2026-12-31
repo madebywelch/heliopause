@@ -255,7 +255,7 @@ namespace Heliopause
                 Require(game.Goods.State.Finished,"finished "+product);
                 if(only=="home-quest")
                 {
-                    var quest=product==Tool.Lamp?Quest.Lamp:Quest.SeatOrCanister;
+                    var quest=product==Tool.Lamp?Quest.Lamp:Quest.Canister;
                     var plan=game.QuestText((int)quest);
                     Require(!game.QuestDone(quest) && plan.Checked(1) && !plan.Checked(2) &&
                         plan.Current==plan.Steps[2],"printer waits for Take "+product);

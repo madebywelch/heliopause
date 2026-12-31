@@ -167,19 +167,17 @@ namespace Heliopause
         public int AddPlace(int world,double latitude,double longitude,string name,PlaceKind kind) =>
             AddPlace(world,new Landmark { Latitude=latitude,Longitude=longitude,Name=name,Kind=kind });
 
-        // A pilot may have renamed the outcrop or replaced it with a flag.
-        internal bool NameOre(double latitude,double longitude,string name)
+        internal void FollowOre(int world,double latitude,double longitude,string name)
         {
-            int index=Occupied(0,new Landmark { Latitude=latitude,Longitude=longitude });
-            if(index<0 || pins[0][index].Kind!=PlaceKind.Ore) return false;
-            var place=pins[0][index];
-            if(place.Name==Expedition.Unknown)
+            var mark=new Landmark { Latitude=latitude,Longitude=longitude,Kind=PlaceKind.Ore,Name=name };
+            int index=Occupied(world,mark);
+            ForgetSpot();
+            if(index>=0 && pins[world][index].Kind==PlaceKind.Ore)
             {
-                place.Name=name;
-                pins[0][index]=place;
-                Changed();
+                temporary[world]=null;
+                followed[world]=index;
             }
-            return true;
+            else temporary[world]=mark;
         }
 
         internal int AddPlace(int world,Landmark place)

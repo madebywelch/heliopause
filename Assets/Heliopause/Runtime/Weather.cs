@@ -14,6 +14,7 @@ namespace Heliopause
         public Squall Airflow { get; } = new();
         public WeatherDebug DebugPanel { get; } = new();
         readonly WeatherFog fogBank=new();
+        internal readonly DampAir Damp=new();
         readonly Squall walkingAir = new();
         readonly StormFront fronts=new();
         const float Shower=19, Span=40;
@@ -302,6 +303,7 @@ namespace Heliopause
             Shader.SetGlobalVector("_SnowPlane", new Vector4(up.x, up.y, up.z, height + OpenOcean.Draft - OceanWorld.Waterline(east, north)));
 
             LightSky(game,air,column,inverse,eyeAltitude,space,dust);
+            Damp.Upload(game,air,daylight.intensity,east,north,height,eyeAltitude,roofed,dt);
             fronts.Render(game,Airflow);
             for (int i=0; i<cabin.Length; ++i) cabin[i].intensity = intensities[i] * (1-.5f*space) * (game.VesselLights?.Share(i)??1);
 
@@ -557,6 +559,7 @@ namespace Heliopause
             Snow?.Dispose();
             if (quitting) ReliefMap.Release();
             fogBank.Dispose();
+            Damp.Dispose();
         }
 
         void OnDisable()

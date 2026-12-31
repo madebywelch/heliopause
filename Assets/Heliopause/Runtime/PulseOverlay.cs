@@ -41,7 +41,7 @@ namespace Heliopause
                 float fade=Mathf.SmoothStep(1,0,Mathf.InverseLerp(6,OreSweep.GlowSeconds,elapsed));
                 if(fade>0 && distance<950 && TraceDeposit(hit,w,h,fade*Mathf.Clamp01((950-distance)/250),out var top))
                 {
-                    string name=string.IsNullOrWhiteSpace(hit.Name)?Expedition.Unknown:hit.Name;
+                    string name=hit.Name;
                     int group=0;
                     while(group<deposits.Count && (deposits[group].name!=name ||
                         (deposits[group].top-top).sqrMagnitude>64*64)) group++;

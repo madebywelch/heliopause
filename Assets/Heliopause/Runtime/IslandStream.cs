@@ -120,6 +120,7 @@ namespace Heliopause
         {
             // A stock lit depth prepass would draw the unmodified mesh past
             // the regional handover. The contact pass writes its own depth.
+            Shader.SetGlobalFloat("_BeachLand", BeachLand(1) ? 1 : 0);
             basalt = new Material(material) { name = "Streamed basalt" };
             basalt.SetShaderPassEnabled("DepthOnly", false);
             region = new RegionalTerrain(material);
@@ -207,6 +208,7 @@ namespace Heliopause
             cell.coast ??= new Vector2[Stride * Stride];
             cell.surveyed = Shoreline.Survey(cell.x, cell.z, cell.heights, Padded, cell.coast, Stride);
             if (!cell.surveyed || cell.reserve) return;
+            if (BeachLand(2)) cell.gravelCentre = null;
             int slot = AtlasSlot(cell.x, cell.z);
             for (int j = 0; j < Stride; j++)
             for (int i = 0; i < Stride; i++)
@@ -788,6 +790,8 @@ namespace Heliopause
             for (int i = Mathf.Max(0, centre.x - GravelRange); i <= Mathf.Min(Quads - 1, centre.x + GravelRange); i++)
             {
                 uint seed = SiteSeed(World, cell.x * Quads + i, cell.z * Quads + j);
+                if (BeachLand(2) && cell.surveyed && Mathf.Abs(cell.coast[j * Stride + i].x) < 16)
+                    Wrack(cell, i, j, seed ^ 92813u, east, north);
                 float Unit() => Hash(unchecked(++seed));
                 int k = j * Stride + i, n = (j + 1) * Padded + i + 1;
                 for (int heap = 0; heap < 5; heap++)

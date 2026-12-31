@@ -31,7 +31,7 @@ namespace Heliopause
 
     public sealed partial class Instruments
     {
-        const int QuestCount=(int)Quest.Oil+1;
+        static int QuestCount => QuestBits.Order.Length;
         readonly string[] questNames=new string[QuestCount];
         Quest preview;
         bool questAction;
@@ -46,7 +46,8 @@ namespace Heliopause
             Quest.Furnace=>Quest.Room,
             Quest.Power=>Quest.Furnace,
             Quest.Steel=>Quest.Power,
-            Quest.SeatOrCanister or Quest.Lamp=>Quest.Steel,
+            Quest.Seat or Quest.Canister or Quest.Lamp=>Quest.Steel,
+            Quest.Oil=>Quest.Canister,
             _=>null
         };
 
@@ -113,7 +114,7 @@ namespace Heliopause
             else if(move!=0)
             {
                 recipes.Clear();
-                preview=(Quest)(((int)preview+move+QuestCount)%QuestCount);
+                preview=QuestBits.Order[(System.Array.IndexOf(QuestBits.Order,preview)+move+QuestCount)%QuestCount];
                 firstStep=0;
             }
             return false;
@@ -128,6 +129,7 @@ namespace Heliopause
                 Quest.Furnace=>HomeKind.Furnace,
                 Quest.Power=>HomeKind.PowerPost,
                 Quest.Oil=>HomeKind.OilTank,
+                Quest.Seat=>HomeKind.Chair,
                 Quest.Steel when large=>HomeKind.Furnace,
                 _=>HomeKind.None
             };
@@ -148,7 +150,7 @@ namespace Heliopause
             KitImage(quest switch
             {
                 Quest.Iron=>Stuff.Item(Matter.Iron), Quest.Graphite=>Stuff.Item(Matter.Graphite),
-                Quest.Room=>Tool.Kit, Quest.Steel=>Tool.Steel, Quest.SeatOrCanister=>Tool.Canister,
+                Quest.Room=>Tool.Kit, Quest.Steel=>Tool.Steel, Quest.Canister=>Tool.Canister,
                 Quest.Lamp=>Tool.Lamp, _=>Tool.Builder
             },RowIcon(box));
         }
@@ -219,18 +221,18 @@ namespace Heliopause
             int count=0;
             for(int i=0;i<QuestCount;i++)
             {
-                var quest=(Quest)i;
+                var quest=QuestBits.Order[i];
                 bool done=game.QuestDone(quest),pinned=game.QuestPin==quest,selected=quest==preview;
                 if(done) count++;
-                var row=new Rect(26,92+i*61,566,55);
+                var row=new Rect(26,88+i*56,566,53);
                 bool hover=!game.Hands.OnPad && row.Contains(Event.current.mousePosition);
                 KitRow(row,selected,hover);
                 QuestImage(quest,new Rect(36,row.y+4,48,46));
                 Text(96,row.y+14,$"{i+1:00}",14,SteelText,36);
-                Text(137,row.y+11,questNames[i],18,selected?Brass:Ivory,322);
+                Text(137,row.y+11,questNames[(int)quest],18,selected?Brass:Ivory,322);
                 if(done || pinned && !game.QuestsHidden) QuestSign(484,row.y+27,done);
-                Plain(499,row.y+13,done?"Done":pinned?game.QuestsHidden?"Hidden":"Current":quest==Quest.Oil?"Optional":"Later",
-                    15,done?water:pinned || quest==Quest.Oil?Brass:SteelText,77,TextAnchor.MiddleRight);
+                Plain(499,row.y+13,done?"Done":pinned?game.QuestsHidden?"Hidden":"Current":QuestBits.Optional(quest)?"Optional":"Later",
+                    15,done?water:pinned || QuestBits.Optional(quest)?Brass:SteelText,77,TextAnchor.MiddleRight);
                 if(GUI.Button(row,GUIContent.none,GUIStyle.none))
                 {
                     recipes.Clear();
@@ -260,7 +262,7 @@ namespace Heliopause
         {
             bool done=game.QuestDone(preview),pinned=preview==game.QuestPin;
             Text(664,24,plan.Name,25,Ivory,415);
-            Plain(1080,29,done?"Done":!pinned?preview==Quest.Oil?"Optional":"Preview":game.QuestsHidden?"Hidden":"On visor",
+            Plain(1080,29,done?"Done":!pinned?QuestBits.Optional(preview)?"Optional":"Preview":game.QuestsHidden?"Hidden":"On visor",
                 16,done?water:Brass,150,TextAnchor.MiddleRight);
             QuestImage(preview,new Rect(664,96,190,130),true);
             float y=93;
@@ -347,8 +349,8 @@ namespace Heliopause
 
         string QuestResult(Quest quest,QuestPlan plan)
         {
-            return quest==Quest.Lamp && !game.QuestDone(Quest.Oil)
-                ? plan.Result+" One more quest in the list." : plan.Result;
+            return quest==Quest.Lamp && System.Array.Exists(QuestBits.Order,q=>QuestBits.Optional(q) && !game.QuestDone(q))
+                ? plan.Result+" More in the quest list." : plan.Result;
         }
 
         void QuestFinished(Quest quest)
@@ -386,7 +388,7 @@ namespace Heliopause
             bool acceptsResult=machine switch
             {
                 HomeKind.Furnace=>quest is Quest.Furnace or Quest.Power or Quest.Steel,
-                HomeKind.Printer=>quest is Quest.Lamp or Quest.SeatOrCanister,
+                HomeKind.Printer=>quest is Quest.Lamp or Quest.Canister,
                 _=>false
             };
             if(finish ? !acceptsResult : plan.Machine!=machine) return false;

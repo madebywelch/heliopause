@@ -517,6 +517,18 @@
                 // Waves throw up sand and shingle, and nothing grows in their reach.
                 float shelf = tide.rise-1.1*tide.reach+.20*(gritBand.r-.5)+.16*(split.g-.5);
                 float beach = strand ? ground*(1-smoothstep(.10,.75,shelf)) : 0;
+                // The upper beach dries between storms. Stop at a steep bank
+                // or a marsh, even on a terrace only centimetres above water.
+                float strandSand = 0;
+                [branch] if (_BeachLand > .5 && _WorldVariant == 0 && strand && ground > 0)
+                {
+                    strandSand = ground * smoothstep(.94,.99,i.normal.y)
+                        * (1-smoothstep(10,17,tide.shoreDistance))
+                        * (1-smoothstep(.2,.55,i.cover.x))
+                        * (1-smoothstep(.94,1.62,tide.rise+.32*(gritBand.r-.5)))
+                        * smoothstep(-.34,.04,tide.rise);
+                    beach = max(beach,strandSand);
+                }
                 beach = max(beach,heaped);
                 // Only marsh carries its sward down into the water.
                 beach *= 1-.85*smoothstep(.10,.35,i.cover.x)*(1-smoothstep(0,.25,tide.rise));
@@ -587,6 +599,17 @@
                 perturb.xz = lerp(perturb.xz,facets,chip);
                 perturb.xz -= (tread.slope+litter.slope*w.y*(1-.80*chip))/(.80-.48*distant);
                 perturb.xz -= tide.fine.yz;
+                [branch] if (strandSand > 0)
+                {
+                    // Ripples run across the wash. Warp and break the crests with
+                    // the grain already sampled and fade before they alias.
+                    float ribs = strandSand*(1-smoothstep(.018,.072,footprint))
+                        * (1-litter.stone)*(1-tread.packing)*smoothstep(.38,.66,block.g);
+                    float phase = 22*tide.shoreDistance + 46*tide.fine.x + 5*block.r + 1.4*split.g;
+                    float wave = sin(phase) + .32*sin(2*phase+.6);
+                    perturb.xz += .135*ribs*wave*n.xz/max(.05,length(n.xz));
+                    shore.sand *= lerp(1,float3(2.52,2.12,1.52)*(1+.055*ribs*wave),strandSand);
+                }
                 n = normalize(lerp(n + perturb*(.80-.48*distant),float3(water.x,1,water.y),pool));
                 // A sheet of water fills the grain it runs over. It creeps over
                 // the ribs of the sand, which break the sun in it to pieces.
@@ -781,6 +804,7 @@
                 // The depth offset separates the meshes. Storm layers follow the unbiased parent bed.
                 strandline += i.pos.w*sandBlend;
                 float grains = ground>0 && !lump ? BlackSand(Domain(ArcPoint(seaUV),_WorldVariant),strandline) : 0;
+                grains *= 1-strandSand;
                 float regionalSand = grains*MeanSandCover*sandBlend;
                 grains *= lerp(smoothstep(.86,.97,i.normal.y)*(1-.15*turf),1,dug);
                 // Waves only sorted the top of a beach. A bank is that sand mixed with the rest.

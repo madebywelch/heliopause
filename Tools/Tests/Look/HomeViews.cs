@@ -963,7 +963,7 @@ namespace Heliopause
                     yield return frames(2);
                 }
                 yield return frames(12);
-                for(var quest=Quest.Iron;quest<=Quest.Oil;quest++)
+                foreach(var quest in QuestBits.Order)
                 {
                     game.CloseQuests();
                     game.QuestPin=quest;
@@ -1021,15 +1021,32 @@ namespace Heliopause
                 bool attributes=only=="home-attributes",oil=only=="home-oil-plan";
                 if(oil)
                 {
-                    // The furniture route, with the eight original receipts and no canister.
+                    // Both old routes grant both ticks, without sharing a personal receipt.
+                    // Clear() drops buildings but leaves the ledger's past receipts.
+                    Ledger.Workshop=0;
+                    game.BeginQuests(new JourneyRecord { HasQuestHistory=true, PinnedQuest=6, PersonalQuests=QuestBits.Seat });
+                    Require(game.QuestDone(Quest.Canister),"legacy canister retained");
+                    Require(game.QuestDone(Quest.Seat),"legacy canister also grants furniture");
+                    Require((Ledger.Workshop&QuestBits.Seat)==0,"legacy personal credit stays personal");
+                    Require(game.QuestPin==Quest.Lamp,"completed legacy pin advances");
                     game.Pack.Store.Slots[2]=ItemStack.Of(Tool.Lamp);
                     game.Pack.Store.Put(Tool.Steel,5,10);
                     game.Stores.Clear();
                     Ledger.Provision(0,0);
                     site.Stock=0;
                     game.BeginQuests(new JourneyRecord { HasQuestHistory=true, PinnedQuest=(int)Quest.Lamp,
-                        PersonalQuests=QuestBits.Personal & ~QuestBits.Seat, WorkshopQuests=QuestBits.Workshop & 255 });
-                    Require(!game.QuestDone(Quest.Oil) && game.QuestPin==Quest.Lamp,"old save leaves oil optional");
+                        PersonalQuests=QuestBits.Personal & 255, WorkshopQuests=QuestBits.Workshop & 255 });
+                    Require(game.QuestDone(Quest.Canister) && game.QuestDone(Quest.Seat) && !game.QuestDone(Quest.Oil) && game.QuestPin==Quest.Lamp,"old save leaves oil optional");
+                    Ledger.Workshop=0;
+                    game.Pack.Store.Slots[2]=ItemStack.Of(Tool.Canister);
+                    game.BeginQuests(new JourneyRecord { HasQuestHistory=true, SplitQuests=true, PinnedQuest=(int)Quest.Steel,
+                        WorkshopQuests=QuestBits.Workshop & 63 });
+                    Require(game.QuestPin==Quest.Lamp && !game.QuestDone(Quest.Canister),"steel leads to lamp, empty canister waits");
+                    game.Pack.Store.Slots[2].Charge=1;
+                    game.Pack.Store.Revision++;
+                    Require(game.QuestDone(Quest.Canister) && !game.QuestDone(Quest.Seat) && !game.QuestDone(Quest.Oil),"first oil is personal");
+                    game.Pack.Store.Slots[2]=ItemStack.Of(Tool.Lamp);
+                    game.BeginQuests(new JourneyRecord { SplitQuests=true, PinnedQuest=(int)Quest.Lamp });
                 }
                 else
                 {
@@ -1053,6 +1070,9 @@ namespace Heliopause
                 }
                 else if(oil)
                 {
+                    yield return Tap(Key.DownArrow);
+                    yield return frames(12);
+                    keepsake("oil-canister");
                     yield return Tap(Key.DownArrow);
                     yield return frames(12);
                     keepsake("oil-at-home");
@@ -1092,6 +1112,10 @@ namespace Heliopause
                 if(oil)
                 {
                     keepsake("oil-at-home-pad");
+                    hud.QuestInput(Instruments.MenuStep.Less);
+                    hud.QuestInput(Instruments.MenuStep.Down);
+                    yield return frames(12);
+                    keepsake("table-and-chair-pad");
                     game.CloseQuests();
                     InputSystem.RemoveDevice(pad);
                     resizeBoard(1920,1080);

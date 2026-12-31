@@ -30,6 +30,10 @@ namespace Heliopause
         internal readonly PulseGround Land=new();
         readonly List<Lode> veins=new();
         readonly List<Pool> beds=new();
+        readonly List<Lode> surveyed=new();
+        Matter wanted;
+        Place? known;
+        Echo objective;
         readonly List<Echo> returns=new();
         internal Echo this[int i] => returns[i];
         internal int Count {get;private set;}
@@ -79,6 +83,31 @@ namespace Heliopause
             Descent=Mathf.Clamp((float)(Origin.Level-Ground)/1200,.16f,1);
             Travel=1.3f+Reach/1800;
             game.Drill.Finder.Scan(Origin,Reach,game.Drill.Store,beds);
+            wanted=game.PinnedOre();
+            known=null;
+            if(Origin.World==0 && wanted is Matter.Graphite or Matter.Quartz or Matter.Copper)
+            {
+                // A new guest has no private pins yet. The host's landing survey
+                // still describes the same ground for everyone.
+                string ore=Crafting.Plain(wanted);
+                float best=float.PositiveInfinity;
+                void Consider(double lat,double lon)
+                {
+                    float distance=Expedition.Course(game,Origin.Latitude,Origin.Longitude,lat,lon).sqrMagnitude;
+                    if(distance>=best) return;
+                    best=distance;
+                    known=new Place(0,Math.Round(lat*OceanWorld.Radius),Math.Round(lon*OceanWorld.Radius),0);
+                }
+                for(int i=0;i<game.Map.SurfacePinCount(0);i++)
+                {
+                    var pin=game.Map.Place(0,i);
+                    if(pin.Kind==PlaceKind.Ore && LandingSite.SurveyName(pin.Latitude,pin.Longitude)==ore)
+                        Consider(pin.Latitude,pin.Longitude);
+                }
+                if(game.Crew is { Active:true })
+                    foreach(var (name,lat,lon) in LandingSite.Showings(LandingSite.Host))
+                        if(name==ore) Consider(lat,lon);
+            }
             worker=Task.Run(Find);
             return true;
         }
@@ -88,6 +117,8 @@ namespace Heliopause
         void Find()
         {
             PulseVeins.Search(Origin.World,Origin.East,Origin.North,Reach,veins);
+            surveyed.Clear();
+            if(known is Place mark) Strata.Near(0,mark.East,mark.North,2,surveyed);
             Land.Prepare(Origin,Reach);
         }
 
@@ -112,6 +143,7 @@ namespace Heliopause
             Age=0;
             Count=Target=0;
             picked=false;
+            objective=null;
         }
 
         void Add(Expedition game,Echo echo)
@@ -133,7 +165,37 @@ namespace Heliopause
                 if(Expedition.Course(game,Origin.Latitude,Origin.Longitude,strike.Latitude,strike.Longitude).sqrMagnitude<=Reach*Reach)
                     at=strike;
             }
+            if(body.ore==wanted && known is Place mark && Under(body,mark)) at=mark;
             Add(game,new Echo { Name=Ore.Of(body.ore).Name, Solid=body, Site=at });
+        }
+
+        // Match a dipping sheet to the shallow column the pilot can dig.
+        static bool Under(in Lode body,in Place mark)
+        {
+            double x=mark.East-body.x,z=mark.North-body.z;
+            if(Math.Abs(x)>body.Girth || Math.Abs(z)>body.Girth || body.show<=0 || body.rich<=0) return false;
+            float top=OceanWorld.IntactHeight(mark.World,mark.East,mark.North,0)-body.y;
+            for(float depth=.25f;depth<=6;depth+=.25f)
+                if(body.Holds(new((float)x,top-depth,(float)z),depth)) return true;
+            return false;
+        }
+
+        void QuestReturn(Expedition game)
+        {
+            if(wanted==Matter.Air) return;
+            foreach(var hit in returns)
+            {
+                if(hit.Solid.ore!=wanted) continue;
+                if(objective==null || hit.Distance<objective.Distance) objective=hit;
+            }
+            if(objective!=null || known is not Place mark) return;
+            foreach(var body in surveyed)
+            {
+                if(body.ore!=wanted || !Under(body,mark) || PulseVeins.Depleted(0,body)) continue;
+                objective=new Echo { Name=Ore.Of(wanted).Name,Solid=body,Site=mark };
+                Add(game,objective);
+                break;
+            }
         }
 
         internal void Tick(Expedition game)
@@ -152,6 +214,7 @@ namespace Heliopause
             {
                 if(!worker.IsCompleted || !Collect()) return;
                 foreach(var body in veins) Solid(game,body);
+                QuestReturn(game);
                 foreach(var pool in beds)
                     Add(game,new Echo { Name=Pool.Name(pool.Kind), Pool=pool, Site=pool.Place });
                 returns.Sort((a,b)=>a.Distance.CompareTo(b.Distance));
@@ -162,10 +225,10 @@ namespace Heliopause
             {
                 var hit=returns[Count++];
                 if(Prefer(returns[Target],hit,hull,picked)) Target=Count-1;
-                if(!hit.Liquid && game.RevealOre(hit.Solid,Origin,Reach,out double x,out double z))
+                if(hit==objective && !picked && AtHelm(game) && game.avionics.OreMode && game.PinnedOre()==wanted)
                 {
-                    hit.Site=new Place(Origin.World,x,z,0);
-                    hit.Ground=OceanWorld.Height(x,z);
+                    Select(Count-1);
+                    game.Map.FollowOre(Origin.World,hit.Site.Latitude,hit.Site.Longitude,Crafting.Plain(wanted));
                 }
             }
             for(int i=Count-1;i>=0;i--)

@@ -179,9 +179,9 @@ namespace Heliopause
                 double e=lat*OceanWorld.Radius,n=lon*OceanWorld.Radius;
                 float least=float.PositiveInfinity;
                 string mark=game.Map.Place(0,i).Name;
-                Require(mark==Expedition.Unknown,"the next ore is unnamed before discovery");
                 var showing=LandingSite.Showings(here).OrderBy(s=>Math.Abs(s.latitude-lat)+Math.Abs(s.longitude-lon)).First();
                 Require((Math.Abs(showing.latitude-lat)+Math.Abs(showing.longitude-lon))*OceanWorld.Radius<1,"the ore mark is in place");
+                Require(mark==showing.name,"the surveyed ore has its name");
                 var ore=Enum.Parse<Matter>(showing.name);
                 for(int x=-24;x<=24;x+=1) for(int z=-24;z<=24;z+=1)
                 {

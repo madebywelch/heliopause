@@ -1,0 +1,129 @@
+using System;
+using Unity.Mathematics;
+using UnityEngine;
+
+namespace Heliopause
+{
+    // Where the air near the ground of Vesper is damp: under crowns, and over still
+    // shallow water and marsh. A small map fixed to the ground, read along each
+    // sightline by LightShafts.shader. How much hangs there follows the hour: most
+    // when the ground is coldest, at sunrise. By day it leaves the water, and only
+    // damp ground under closed crowns keeps some. A flight begins in the afternoon.
+    sealed class DampAir : IDisposable
+    {
+        const int Side=32, Step=16;
+        const double Budget=.3; // milliseconds a frame
+        static readonly int Air=Shader.PropertyToID("_DampAir"), Grid=Shader.PropertyToID("_DampGrid"),
+            Lie=Shader.PropertyToID("_DampLie"), Map=Shader.PropertyToID("_DampMap");
+        static readonly Vector2Int[] Nearest=Order();
+
+        struct Site
+        {
+            internal bool Known;
+            internal int X,Z;
+            internal float Wood,Still,Floor,Shown;
+        }
+        readonly Site[] sites=new Site[Side*Side];
+        readonly System.Diagnostics.Stopwatch watch=new();
+        Texture2D map;
+        ulong ground;
+        float cool=-1, wait;
+
+        // Extinction per metre at the floor, under crowns and over still water.
+        internal float Wood { get; private set; }
+        internal float Mist { get; private set; }
+
+        static Vector2Int[] Order()
+        {
+            var order=new Vector2Int[Side*Side];
+            for(int i=0;i<order.Length;i++) order[i]=new(i%Side-Side/2+1,i/Side-Side/2+1);
+            Array.Sort(order,(a,b)=>a.sqrMagnitude.CompareTo(b.sqrMagnitude));
+            return order;
+        }
+
+        static Site Survey(int x,int z)
+        {
+            double east=x*(double)Step, north=z*(double)Step;
+            var site=new Site { Known=true,X=x,Z=z };
+            const float level=-OpenOcean.Draft;
+            if(!OceanWorld.TryLand(east,north,out float deck,out var up))
+            {
+                float bed=OceanWorld.IntactHeight(east,north);
+                site.Floor=Mathf.Max(level,bed);
+                // Deep water is open water, where the wind keeps the air mixed.
+                site.Still=bed<level ? .7f*(1-Mathf.InverseLerp(3,10,level-bed)) : 0;
+                return site;
+            }
+            float height=deck+LandingGear.Feet[0].y;
+            var h=Habitat.Sample(east,north,height,up);
+            site.Floor=Mathf.Max(level,height);
+            site.Wood=h.Canopy*Mathf.InverseLerp(.35f,.6f,h.Moisture);
+            site.Still=Mathf.SmoothStep(0,1,Mathf.InverseLerp(.3f,.8f,h.Wetland));
+            return site;
+        }
+
+        // Share of the daily fall in temperature that is still in the ground. The
+        // warmest hour comes after noon, so morning is damp and late day is not.
+        static float Chill(Expedition game,float height)
+        {
+            var day=WorldClimate.DayAt(OceanWorld.World,game.Latitude,game.SurfaceAngle,height,BinarySystem.Time);
+            return day.High-day.Low<.5f ? 0 : Mathf.SmoothStep(0,1,Mathf.InverseLerp(.30f,.85f,(day.High-day.Now)/(day.High-day.Low)));
+        }
+
+        // East and north are map metres of the scenery's origin, height its datum.
+        internal void Upload(Expedition game,Squall air,float sunlight,double east,double north,float height,float altitude,bool roofed,float dt)
+        {
+            Wood=Mist=0;
+            if(OceanWorld.World!=0 || altitude>=300 || !game.Settings.haze)
+            {
+                Shader.SetGlobalVector(Air,Vector4.zero);
+                return;
+            }
+            if((wait-=dt)<=0 || cool<0) { wait=2; cool=Chill(game,Mathf.Max(0,height)); }
+            ulong key=OceanWorld.GroundKey(0);
+            if(key!=ground) { Array.Clear(sites,0,sites.Length); ground=key; }
+            int x=(int)Math.Floor(east/Step), z=(int)Math.Floor(north/Step);
+            watch.Restart();
+            foreach(var offset in Nearest)
+            {
+                int sx=x+offset.x, sz=z+offset.y;
+                ref var site=ref sites[(sx&Side-1)+Side*(sz&Side-1)];
+                if(site.Known && site.X==sx && site.Z==sz) continue;
+                site=Survey(sx,sz);
+                if(watch.Elapsed.TotalMilliseconds>Budget) break;
+            }
+            if(!map) map=new Texture2D(Side,Side,TextureFormat.RGBAHalf,false,true)
+                { name="Damp air",wrapMode=TextureWrapMode.Repeat,filterMode=FilterMode.Bilinear,hideFlags=HideFlags.HideAndDontSave };
+            var texels=map.GetRawTextureData<half4>();
+            float ease=1-Mathf.Exp(-dt);
+            for(int i=0;i<sites.Length;i++)
+            {
+                ref var site=ref sites[i];
+                bool about=site.Known && Math.Abs(site.X-x)<=Side/2 && Math.Abs(site.Z-z)<=Side/2;
+                site.Shown=about ? Mathf.Lerp(site.Shown,1,ease) : 0;
+                texels[i]=new(new float4(site.Wood*site.Shown,site.Still*site.Shown,site.Floor-height,0));
+            }
+            map.Apply(false);
+            const double turn=Side*(double)Step;
+            static float Wrap(double v) => (float)(v-Math.Floor(v));
+            double scale=Math.Max(.05,Math.Cos(east/OceanWorld.Radius));
+            // Without sun there is nothing to see it by, so it comes with the light.
+            float seen=Mathf.InverseLerp(.05f,.30f,sunlight)*Mathf.Clamp01((300-altitude)/120);
+            float calm=1-Mathf.InverseLerp(11,20,air.SurfaceWind.magnitude);
+            float damp=Mathf.Max(cool,Mathf.Clamp01(2*air.Rain));
+            Wood=seen*Mathf.Lerp(.0035f,.0065f,damp);
+            Mist=seen*calm*.035f*cool;
+            Shader.SetGlobalTexture(Map,map);
+            Shader.SetGlobalVector(Grid,new Vector4(Wrap((east/Step+.5)/Side),Wrap((north/Step+.5)/Side),(float)(1/turn),(float)(1/(turn*scale))));
+            Shader.SetGlobalVector(Lie,new Vector4(height,(float)(BinarySystem.Time%36000),0,0));
+            // The air of a cabin or a room is its own.
+            Shader.SetGlobalVector(Air,new Vector4(Wood,Mist,(game.Outside || game.Exterior) && !roofed ? 0 : 6,0));
+        }
+
+        public void Dispose()
+        {
+            if(map) UnityEngine.Object.Destroy(map);
+            map=null;
+        }
+    }
+}

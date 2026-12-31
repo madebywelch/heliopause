@@ -35,46 +35,20 @@ namespace Heliopause
             Stores.Clear();
             Home.Ledger.Provision(FreightPeer,PoorStock);
             clues=0;
-            // What the ship saw as she came down. From the ground nobody would know which way to turn.
-            // What it is he learns when he holds a piece of it.
-            foreach(var (_,latitude,longitude) in LandingSite.Showings(LandingSite.Current))
-                Map.AddPlace(OceanWorld.World,latitude,longitude,Unknown,PlaceKind.Ore);
-        }
-        internal const string Unknown="Unknown ore";
-        internal void NameFinds(string ore)
-        {
-            if(!Poor) return;
-            foreach(var (name,latitude,longitude) in LandingSite.Showings(null)) if(name==ore) Map.NameOre(latitude,longitude,ore);
+            foreach(var (name,latitude,longitude) in LandingSite.Showings(LandingSite.Current))
+                Map.AddPlace(OceanWorld.World,latitude,longitude,name,PlaceKind.Ore);
         }
 
-        // Aim at the surveyed outcrop only if the scanned body passes through
-        // that column. The centre of a dipping sheet can be tens of metres away.
-        internal bool RevealOre(in Lode body,in Place origin,float radius,out double east,out double north)
+        internal Matter PinnedOre()
         {
-            east=body.x;
-            north=body.z;
-            if(!Poor || origin.World!=0 || !float.IsFinite(radius) || radius<=0 ||
-                body.ore is not (Matter.Copper or Matter.Quartz or Matter.Graphite) || !(body.show>0 && body.rich>0)) return false;
-            bool InRange(double x,double z) => x*x+z*z<=(double)radius*radius;
-            if(!InRange(east-origin.East,north-origin.North)) return false;
-            string ore=Crafting.Plain(body.ore);
-            double size=OceanWorld.RadiusOf(0);
-            foreach(var (name,latitude,longitude) in LandingSite.Showings(null))
+            if(Creative || QuestsHidden || QuestDone(QuestPin)) return Matter.Air;
+            return QuestPin switch
             {
-                if(name!=ore) continue;
-                double x=Math.Round(latitude*size), z=Math.Round(longitude*size);
-                if(!InRange(x-origin.East,z-origin.North) || Math.Abs(x-east)>body.Girth || Math.Abs(z-north)>body.Girth) continue;
-                float top=OceanWorld.IntactHeight(0,x,z,0)-body.y;
-                for(float depth=.5f;depth<=6;depth+=.5f)
-                {
-                    if(!body.Holds(new((float)(x-east),top-depth,(float)(z-north)),depth)) continue;
-                    if(!Map.NameOre(latitude,longitude,name)) return false;
-                    east=x;
-                    north=z;
-                    return true;
-                }
-            }
-            return false;
+                Quest.Iron=>Matter.Iron,
+                Quest.Graphite=>Matter.Graphite,
+                Quest.Lamp=>QuestText((int)QuestPin).Gather,
+                _=>Matter.Air
+            };
         }
 
         void CreativeWelcome() => Suggest("Use the scanner at the helm to find ore.",()=>!Outside && !InOrbit);
@@ -139,6 +113,15 @@ namespace Heliopause
                 if(at is { } here && (here.World!=0 || site.East!=here.East || here.North!=site.North)) continue;
                 foreach(var (name,east,north) in site.Marks) yield return (name,(site.East+east)/OceanWorld.RadiusOf(0),(site.North+north)/OceanWorld.RadiusOf(0));
             }
+        }
+
+        // Old saves may have rescaled their angles when the planets grew.
+        internal static string SurveyName(double latitude,double longitude)
+        {
+            double radius=OceanWorld.RadiusOf(0);
+            foreach(var (name,lat,lon) in Showings(null))
+                if(Math.Abs(latitude-lat)*radius<.01 && Math.Abs(longitude-lon)*radius<.01) return name;
+            return null;
         }
 
         static bool Beginning(out LandingSite site)

@@ -4,12 +4,17 @@ using Tool=Heliopause.Inventory.Tool;
 namespace Heliopause
 {
     // Bit positions in the journey and the crew's home history. Append only.
-    internal enum Quest { Iron, Room, Furnace, Graphite, Power, Steel, SeatOrCanister, Lamp, Oil }
+    internal enum Quest { Iron, Room, Furnace, Graphite, Power, Steel, Seat, Lamp, Oil, Canister }
 
     internal static class QuestBits
     {
-        internal const int Seat=1<<(int)Quest.SeatOrCanister;
-        internal const int Personal=Seat | 1<<(int)Quest.Iron | 1<<(int)Quest.Graphite | 1<<(int)Quest.Lamp;
+        // The list follows the route, independently of saved bit positions.
+        internal static readonly Quest[] Order={ Quest.Iron, Quest.Room, Quest.Furnace, Quest.Graphite,
+            Quest.Power, Quest.Steel, Quest.Lamp, Quest.Canister, Quest.Oil, Quest.Seat };
+        internal static bool Optional(Quest q) => q is Quest.Seat or Quest.Canister or Quest.Oil;
+        internal const int Canister=1<<(int)Quest.Canister;
+        internal const int Seat=1<<(int)Quest.Seat;
+        internal const int Personal=Canister | 1<<(int)Quest.Iron | 1<<(int)Quest.Graphite | 1<<(int)Quest.Lamp;
         internal const int Oil=1<<(int)Quest.Oil;
         internal const int Workshop=Seat | Oil | 1<<(int)Quest.Room | 1<<(int)Quest.Furnace | 1<<(int)Quest.Power | 1<<(int)Quest.Steel;
 
@@ -18,7 +23,7 @@ namespace Heliopause
             if(item==Stuff.Item(Matter.Iron)) return 1<<(int)Quest.Iron;
             if(item==Stuff.Item(Matter.Graphite)) return 1<<(int)Quest.Graphite;
             if(item==Tool.Lamp) return 1<<(int)Quest.Lamp;
-            return item==Tool.Canister?Seat:0;
+            return 0;
         }
     }
 
@@ -34,25 +39,37 @@ namespace Heliopause
 
         void CheckPack()
         {
-            if(personalQuests==QuestBits.Personal) return;
+            if((personalQuests & QuestBits.Personal)==QuestBits.Personal) return;
             foreach(var slot in Pack.Store.Slots)
-                if(!slot.Empty) personalQuests|=QuestBits.Acquisition(slot.Item);
+            {
+                if(slot.Empty) continue;
+                personalQuests|=QuestBits.Acquisition(slot.Item);
+                if(slot.Item==Tool.Canister && slot.Charge>0) personalQuests|=QuestBits.Canister;
+            }
         }
 
         internal void BeginQuests(JourneyRecord saved)
         {
             questsKept=false;
+            QuestPin=saved!=null && (uint)saved.PinnedQuest<(uint)QuestBits.Order.Length?(Quest)saved.PinnedQuest:Quest.Iron;
             QuestResultUntil=0;
-            QuestPin=saved!=null && (uint)saved.PinnedQuest<=(uint)Quest.Oil?(Quest)saved.PinnedQuest:Quest.Iron;
             QuestsHidden=saved?.QuestsHidden==true;
-            personalQuests=(saved?.PersonalQuests??0)&QuestBits.Personal;
+            personalQuests=(saved?.PersonalQuests??0)&(QuestBits.Personal|QuestBits.Seat);
             Home.Ledger.Workshop|=(saved?.WorkshopQuests??0)&QuestBits.Workshop;
-            // Old Learned includes ore flown straight into a box. Only the
-            // printer's collected tools prove a past acquisition on their own.
+            // Old Learned includes ore flown straight into a box. Only collected
+            // printer tools prove acquisition without a quest history.
             if(saved is { HasQuestHistory:false, Learned:not null })
-                foreach(int item in saved.Learned)
-                    if(item==(int)Tool.Lamp || item==(int)Tool.Canister)
-                        personalQuests|=QuestBits.Acquisition((Tool)item);
+            {
+                if(Array.IndexOf(saved.Learned,(int)Tool.Lamp)>=0) personalQuests|=1<<(int)Quest.Lamp;
+                if(Array.IndexOf(saved.Learned,(int)Tool.Canister)>=0) personalQuests|=QuestBits.Seat;
+            }
+            // Preserve both ticks for the returning pilot without sharing an
+            // old personal canister with guests as a completed dining set.
+            if(saved is { SplitQuests:false } && ((personalQuests|saved.WorkshopQuests)&QuestBits.Seat)!=0)
+            {
+                personalQuests|=QuestBits.Seat|QuestBits.Canister;
+                if(!QuestsHidden && QuestPin==Quest.Seat && !QuestDone(Quest.Lamp)) QuestPin=Quest.Lamp;
+            }
             Pack.Store.Changed=CheckPack;
             CheckPack();
             announcedQuests=CompletedQuests;
@@ -70,16 +87,17 @@ namespace Heliopause
             AdvanceQuestPin();
         }
 
-        // Only the first eight are guided. Later quests are chosen in the list.
         void AdvanceQuestPin()
         {
-            if(QuestsHidden || QuestPin>=Quest.Lamp || !QuestDone(QuestPin)) return;
-            for(var next=QuestPin+1;next<=Quest.Lamp;next++)
-                if(!QuestDone(next))
-                {
-                    QuestPin=next;
-                    return;
-                }
+            if(QuestsHidden || QuestBits.Optional(QuestPin) || !QuestDone(QuestPin)) return;
+            for(int i=Array.IndexOf(QuestBits.Order,QuestPin)+1;i<QuestBits.Order.Length;i++)
+            {
+                var next=QuestBits.Order[i];
+                if(QuestBits.Optional(next)) break;
+                if(QuestDone(next)) continue;
+                QuestPin=next;
+                return;
+            }
         }
 
         internal void QuietPackQuests() => announcedQuests|=personalQuests;
@@ -87,6 +105,7 @@ namespace Heliopause
         internal void CaptureQuests(JourneyRecord state)
         {
             state.HasQuestHistory=true;
+            state.SplitQuests=true;
             state.PinnedQuest=(int)QuestPin;
             state.QuestsHidden=QuestsHidden;
             state.PersonalQuests=personalQuests;
@@ -119,7 +138,7 @@ namespace Heliopause
                 AdvanceQuestPin();
             if(added==0) return;
             announcedQuests|=added;
-            for(var quest=Quest.Iron;quest<=Quest.Oil;quest++)
+            foreach(var quest in QuestBits.Order)
                 if((added & 1<<(int)quest)!=0) QuestCompleted?.Invoke(quest);
         }
     }

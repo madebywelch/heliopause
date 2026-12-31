@@ -191,7 +191,7 @@ namespace Heliopause
         // For the text beside the save: seconds played, and one bit for each first that is written down.
         public double Played;
         public int Firsts;
-        public bool HasQuestHistory;
+        public bool HasQuestHistory, SplitQuests;
         public int PersonalQuests, WorkshopQuests, PinnedQuest;
         public bool QuestsHidden;
         public PilotProgress Attributes;
@@ -795,8 +795,11 @@ namespace Heliopause
             if(pins==null) return;
             foreach(var pin in pins)
             {
+                string name=pin.Name;
+                if(pin.World==0 && pin.Kind==(int)PlaceKind.Ore && name=="Unknown ore")
+                    name=LandingSite.SurveyName(pin.Latitude,pin.Longitude)??"Ore";
                 int index=AddPlace(pin.World,new Landmark {Latitude=pin.Latitude,Longitude=pin.Longitude,
-                    Name=pin.Name,Kind=Landmark.ValidKind(pin.Kind)?(PlaceKind)pin.Kind:PlaceKind.Flag});
+                    Name=name,Kind=Landmark.ValidKind(pin.Kind)?(PlaceKind)pin.Kind:PlaceKind.Flag});
                 // Older saves listed the followed pin of each world last.
                 if(index>=0 && (pin.Followed || string.IsNullOrEmpty(pin.Name))) followed[pin.World]=index;
             }

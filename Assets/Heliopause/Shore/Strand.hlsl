@@ -216,8 +216,10 @@ float3 SeaFloor(float2 p, float depth, float3 sun, float3 incident, float3 ambie
     return albedo*(ambient*float3(.36,.46,.60)+incident*light+lamps*pieces.shade)*exp(-loss*max(0,depth));
 }
 
+float _BeachLand;
 struct Strand
 {
+    float shoreDistance; // Signed metres inland, from the wave survey
     float3 fine;     // relief below the mesh, and its slope
     float2 slope;    // of the water
     float thickness; // metres of water over the ground, negative when dry
@@ -239,6 +241,7 @@ Strand StrandBed(float2 p, float y, float relief, float footprint, out float2 co
     float standing;
     float3 bed = SeaBed(p,standing);
     coast = Coast(p);
+    o.shoreDistance = -coast.x;
     float still = standing-_SurfDomain.x, depth = still-bed.x;
     float seen = relief*(1-smoothstep(.10,.6,footprint));
     if (seen>0) o.fine = FineBed(p+_WaveOffset.zw,footprint)*seen;

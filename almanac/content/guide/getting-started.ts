@@ -81,7 +81,7 @@ export default {
         src: "/ores-pulse.webp",
         alt: "Swift’s scanner marks a nearby liquid deposit. Look for squares for ore.",
       },
-      body: "Back in Swift, press E or Square at the pilot’s chair. Check the left screen for Ore. If it reads Wildlife, switch with N or D-pad down → Scanner mode. Send a pulse with Tab or D-pad down → Scan pulse. Look for square marks.\nStart the engines with I or D-pad left. Rise with Space or R2. Steer with the mouse or right stick and fly forward with W or the left stick. Approach an unknown mark and pulse again until you find graphite.\nBrake with X or Circle above flat ground. Check the gear is down (L or D-pad up). Tap C or L2 to descend. Brake again if you sink too fast. Touch down below 3 m/s. Stand with F or Triangle. Dig one lump of graphite for every four lumps of iron.\nWhile you mine on Vesper, “Power the furnace” and “First steel” count ore in your pack and the furnace tray at home. Both count blocks at home if you still need a power post. Follow the Home marker back to your workshop. Land with Swift’s socket within 30 m of the planned power post.",
+      body: "Pin “Find graphite” in Quests. Back in Swift, press E or Square at the pilot’s chair. Check the left screen for Ore. If it reads Wildlife, switch with N or D-pad down → Scanner mode. Send a pulse with Tab or D-pad down → Scan pulse. Look for square marks.\nStart the engines with I or D-pad left. Rise with Space or R2. Steer with the mouse or right stick and fly forward with W or the left stick. Follow the Graphite marker.\nBrake with X or Circle above flat ground. Check the gear is down (L or D-pad up). Tap C or L2 to descend. Brake again if you sink too fast. Touch down below 3 m/s. Stand with F or Triangle. Dig one lump of graphite for every four lumps of iron.\nWhile you mine on Vesper, “Power the furnace” and “First steel” count ore in your pack and the furnace tray at home. Both count blocks at home if you still need a power post. Follow the Home marker back to your workshop. Land with Swift’s socket within 30 m of the planned power post.",
     },
     {
       heading: "Make your first steel",
@@ -104,7 +104,7 @@ export default {
         src: "/0437-copper.webp",
         alt: "The multi-tool reads Copper ore at 2.5 m beside two rocks on sandy ground.",
       },
-      body: "When the visor switches to Copper ore, fly to the next deposit and dig again. The quest skips rocks in your pack or in the furnace back home, even while they melt.\nBack home, melt quartz and copper separately. Take glass and wire from Bars out. With those and the steel bar, print the Hand lamp aboard Swift and choose Take to finish the quest.",
+      body: "When the visor switches to Copper ore, pulse again at the helm. Follow the Copper marker and dig again. The quest skips rocks in your pack or in the furnace back home, even while they melt.\nBack home, melt quartz and copper separately. Take glass and wire from Bars out. With those and the steel bar, print the Hand lamp aboard Swift and choose Take to finish the quest.",
     },
     {
       // Runtime/JourneyQuests.cs (personal progress), Substance.cs (Print.Table), QuestText.cs.

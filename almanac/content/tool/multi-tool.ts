@@ -45,7 +45,7 @@ export default {
     {
       // Runtime/JourneyNext.cs (Ponder, FacingOre), JourneyRecord.cs (clues).
       heading: "First ore and first shelter",
-      body: "In a solo New journey with hints on, face exposed ore before collecting any. If you need to switch to Dig, hold backquote (`), move up and release. The hint clears when you switch. At an unidentified ore mark with Dig ready, the hint tells you to dig down. Near a shelter without a furnace, watch for the hint to draw the Builder.",
+      body: "In a solo New journey with hints on, face exposed ore before collecting any. If you need to switch to Dig, hold backquote (`), move up and release. The hint clears when you switch. At an ore mark with Dig ready, the hint tells you to dig down. Near a shelter without a furnace, watch for the hint to draw the Builder.",
       picture: {
         src: "/tool-ring.webp",
         alt: "The ring shows Dig above Cancel, Look on the left and Scan on the right.",

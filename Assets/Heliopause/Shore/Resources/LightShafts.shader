@@ -34,6 +34,28 @@ Shader "Heliopause/LightShafts"
             #pragma fragment Frag
             #pragma multi_compile_fragment _ _MAIN_LIGHT_SHADOWS _MAIN_LIGHT_SHADOWS_CASCADE
             float4 _ShaftAir; // scattering per metre, reach
+            // From DampAir.cs.
+            TEXTURE2D(_DampMap); // under crowns, over still water, floor over the origin
+            float4 _DampAir;     // extinction per metre of both, metres of cabin air
+            float4 _DampGrid;    // place of the scenery's origin in the map, map turns a metre
+            float4 _DampLie;     // height of the origin, seconds
+
+            // Extinction under crowns and over still water. The map ends out of sight.
+            float2 Damp(float3 q,float t,out float wood)
+            {
+                float3 s=SAMPLE_TEXTURE2D_LOD(_DampMap,sampler_WeatherVolume,_DampGrid.xy+q.xz*_DampGrid.zw,0).rgb;
+                float h=max(0,q.y-s.z);
+                wood=s.x;
+                float2 air=s.xy*_DampAir.xy*exp(-h/float2(8,2.2))*(1-smoothstep(170,225,t))*step(_DampAir.z,t);
+                [branch] if(air.y>.0004)
+                {
+                    // Wisps fixed to the ground, slowly turning over.
+                    float3 p=_SphereOrigin.xyz+PlanetVector(q+float3(0,_DampLie.x+.12*_DampLie.y,0));
+                    float billow=SAMPLE_TEXTURE3D_LOD(_WeatherVolume,sampler_WeatherVolume,p/55,log2(max(1,t/60))).r;
+                    air.y*=.25+1.5*smoothstep(.3,.75,billow);
+                }
+                return air;
+            }
 
             float4 Frag(Varyings i) : SV_Target
             {
@@ -44,21 +66,37 @@ Shader "Heliopause/LightShafts"
                 float reach=min(depth*slant,_ShaftAir.y);
                 // Spend half of the samples on the first quarter of the ray.
                 float jitter=InterleavedGradientNoise(i.positionCS.xy,0);
-                float seen=0, beam=0, last=0;
-                const int Steps=16;
+                float seen=0, beam=0, last=0, hidden=0, sky=0;
+                float3 eye=AirTangent(_WorldSpaceCameraPos), way=AirTangent(ray);
+                bool damp=_DampAir.x>0;
+                int steps=damp ? 10 : 16;
                 [loop]
-                for(int k=0;k<Steps;k++)
+                for(int k=0;k<steps;k++)
                 {
-                    float t=(k+1)/float(Steps), end=reach*t*t, stride=end-last;
-                    float3 p=_WorldSpaceCameraPos+ray*(last+jitter*stride);
+                    float t=(k+1)/float(steps), end=reach*t*t, stride=end-last;
+                    float at=last+jitter*stride;
+                    float3 p=_WorldSpaceCameraPos+ray*at;
                     last=end;
-                    float density=dot(_WaterPlane,float4(p,1))<0 ? 0 : _ShaftAir.x;
+                    bool under=dot(_WaterPlane,float4(p,1))<0;
+                    float density=under || at>100 ? 0 : _ShaftAir.x;
                     float lit=SampleMainLightRealtimeShadow(TransformWorldToShadowCoord(p,true),true);
+                    [branch] if(damp && !under)
+                    {
+                        float wood;
+                        float2 air=Damp(eye+way*at,at,wood);
+                        // Past the last cascade the crowns still keep most of the sun out.
+                        lit=lerp(lit,1-.8*wood,GetMainLightShadowFade(p));
+                        float local=air.x+air.y;
+                        // Under crowns less of the sky reaches the air.
+                        sky+=exp(-hidden)*(.45*air.x+air.y)*stride;
+                        hidden+=local*stride;
+                        density+=local;
+                    }
                     float scatter=exp(-seen)*density*stride;
                     seen+=density*stride;
                     beam+=scatter*lit;
                 }
-                return float4(beam,depth,0,0);
+                return float4(beam,depth,sky,1-exp(-hidden));
             }
             ENDHLSL
         }
@@ -66,7 +104,7 @@ Shader "Heliopause/LightShafts"
         Pass
         {
             Name "Composite"
-            Blend One One
+            Blend One OneMinusSrcAlpha, Zero One
             HLSLPROGRAM
             #pragma vertex Vert
             #pragma fragment Frag
@@ -79,17 +117,22 @@ Shader "Heliopause/LightShafts"
             {
                 float depth=LinearEyeDepth(SampleSceneDepth(i.uv),_ZBufferParams);
                 int2 corner=int2(floor(i.uv*_ShaftMarch_TexelSize.zw-1.5)), last=int2(_ShaftMarch_TexelSize.zw)-1;
-                float sum=0, weight=1e-4;
+                float3 sum=0;
+                float weight=1e-4;
                 [unroll] for(int y=0;y<4;y++)
                 [unroll] for(int x=0;x<4;x++)
                 {
-                    float2 tap=LOAD_TEXTURE2D(_ShaftMarch,clamp(corner+int2(x,y),0,last)).rg;
+                    float4 tap=LOAD_TEXTURE2D(_ShaftMarch,clamp(corner+int2(x,y),0,last));
                     float w=rcp(.02+abs(tap.g-depth)/depth);
-                    sum+=tap.r*w;
+                    sum+=tap.rba*w;
                     weight+=w;
                 }
-                float cosine=dot(normalize(Sight(i.uv)),_MainLightPosition.xyz);
-                return half4(_MainLightColor.rgb*(.25*SunPhase(cosine)*sum/weight),0);
+                sum/=weight;
+                float phase=SunPhase(dot(normalize(Sight(i.uv)),_MainLightPosition.xyz));
+                // Drops in a wood have scattered the light more than once, which
+                // widens the glow. The narrow peak would bleach the clouds behind.
+                phase=lerp(phase,min(phase,3),saturate(8*sum.z));
+                return half4(_MainLightColor.rgb*(.25*phase*sum.x)+_MarineFog.rgb*sum.y,sum.z);
             }
             ENDHLSL
         }

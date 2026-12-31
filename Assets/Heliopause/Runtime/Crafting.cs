@@ -84,7 +84,6 @@ namespace Heliopause
             if(!game.Creative)
             {
                 held.Add(item);
-                if(Stuff.IsOre(item)) game.NameFinds(Plain(Stuff.Ore(item)));
                 return;
             }
 

@@ -420,10 +420,10 @@ public static partial class ShoreBuilder
                 }
         }
 
-        public void Stack(System.Random random, Vector3 origin, float radius, float height, float yaw)
+        public void Stack(System.Random random, Vector3 origin, float radius, float height, float yaw, float tone = 1)
         {
             float Sample() => (float)random.NextDouble();
-            Rock(random, origin, radius * .72f, radius * .68f, height, yaw, 12);
+            Rock(random, origin, radius * .72f, radius * .68f, height, yaw, 12, tone);
             float slope = Sample() * 2 * PI;
             for (int ring = 1; ring <= 2; ring++)
             {
@@ -435,17 +435,17 @@ public static partial class ShoreBuilder
                     var point = origin + new Vector3(Cos(a) * r, 0, Sin(a) * r * .82f);
                     float width = radius * Lerp(.24f, .37f, Sample());
                     float crown = (ring == 1 ? .79f : .40f) + .16f * Sin(a + slope) - Sample() * .14f;
-                    Rock(random, point, width, width * .91f, height * crown, yaw, 6);
+                    Rock(random, point, width, width * .91f, height * crown, yaw, 6, tone);
                 }
             }
         }
 
-        public void Rock(System.Random random, Vector3 origin, float rx, float rz, float h, float yaw, int count)
+        public void Rock(System.Random random, Vector3 origin, float rx, float rz, float h, float yaw, int count, float tone = 1)
         {
             float Range(float low, float high) => Lerp(low, high, (float)random.NextDouble());
             int first = vertices.Count;
             float c = Cos(yaw), s = Sin(yaw);
-            float baseShade = Range(.80f, 1);
+            float baseShade = tone * Range(.80f, 1);
             float slope = Range(-.35f, .35f);
             float column = InverseLerp(.47f, 2.6f, h / rx);
             for (int i = 0; i < count; i++)

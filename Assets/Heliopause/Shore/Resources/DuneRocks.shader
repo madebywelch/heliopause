@@ -50,6 +50,10 @@ Shader "Heliopause/Dune rocks"
             float s,t;
             // Tilt about its own length first, then turn.
             sincos(o.piece.lean,s,t);
+            // Negative offsets on loose shore pieces distinguish shell and wood.
+            // Narrow each valve towards the hinge, in both colour and shadow.
+            if (o.piece.shift == -1 && Highland(_WorldVariant))
+                c.p.z *= .77+.36*c.p.x;
             float3 p = c.p*o.piece.size, n = normalize(c.n/o.piece.size);
             p.yz = float2(t*p.y-s*p.z,s*p.y+t*p.z);
             n.yz = float2(t*n.y-s*n.z,s*n.y+t*n.z);
@@ -90,6 +94,7 @@ Shader "Heliopause/Dune rocks"
                 float3 p : TEXCOORD0;
                 float3 local : TEXCOORD1;
                 float3 normal : TEXCOORD2;
+                float2 detail : TEXCOORD5;
                 float2 state : TEXCOORD3; // Shade of its own hollows, metres above the ground
                 nointerpolation float4 piece : TEXCOORD4; // Bed offset, sand, height, tone
             };
@@ -99,6 +104,7 @@ Shader "Heliopause/Dune rocks"
                 Placed at = Place(vertex,instance);
                 Vertex o;
                 o.local = at.local;
+                o.detail = _Corners[(uint)_PieceRange.z+(uint)at.piece.shape*(uint)_PieceRange.y+vertex].p.xz;
                 o.p = mul(_DuneFrame,float4(at.local,1)).xyz;
                 o.clip = TransformWorldToHClip(o.p);
                 o.normal = at.normal;
@@ -145,6 +151,19 @@ Shader "Heliopause/Dune rocks"
                     // Centre the contrast on the same linear rock tone as Sand.hlsl.
                     float3 mineral = clamp(grain/.052,.35,1.8);
                     float3 basalt = float3(.15,.16,.18)*(.48+.79*i.piece.x)*.60*mineral;
+                    if (i.piece.x == -1)
+                    {
+                        float fan = 36*i.detail.y/(1.65+i.detail.x);
+                        float flutes = .78+.22*cos(fan);
+                        float band = smoothstep(.64,.94,length(i.detail));
+                        basalt = lerp(float3(.88,.70,.47),float3(.54,.19,.094),band*i.piece.w)
+                            * flutes*(.83+.17*mineral);
+                    }
+                    else if (i.piece.x == -2)
+                    {
+                        float grainLine = sin(18*i.detail.y+1.5*i.detail.x+mineral.r);
+                        basalt = float3(.31,.17,.078)*(.8+.2*grainLine)*mineral;
+                    }
                     float2 nx = SAMPLE_TEXTURE2D(_Micro,sampler_Micro,q.zy).rg*2-1;
                     float2 ny = SAMPLE_TEXTURE2D(_Micro,sampler_Micro,q.xz).rg*2-1;
                     float2 nz = SAMPLE_TEXTURE2D(_Micro,sampler_Micro,q.xy).rg*2-1;

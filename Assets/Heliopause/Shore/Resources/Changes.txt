@@ -1,3 +1,8 @@
+0462
+- Press Tab at the helm to follow the ore your pinned quest needs
+- Quests name the ore to scan for and where to plug in Swift's cable
+- Morning mist hugs Vesper's water and sunbeams cross the woods
+
 0461
 - Repairs that you will not notice
 

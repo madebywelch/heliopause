@@ -375,6 +375,7 @@ namespace Heliopause
                 ore = reefs.Find(desert);
                 if (fresh && stream != null) Turn();
                 if (ore && reefs.Hill()) clearing = Clearing();
+                SeaStack();
                 Outcrops();
                 vein.from = seats.Count;
                 if (ore) reefs.Raise();

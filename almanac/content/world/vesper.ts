@@ -34,7 +34,7 @@ export default {
     },
     {
       heading: "The iron trail",
-      body: "In the western bay, look across the landing clearing for a herd within walking distance. Check ahead of Swift for rust-red iron rocks. Pick up a piece and the unknown deposits of the same ore get a name on your map. Your starting 180 kg of supplies will cover a furnace and the post that feeds it power.",
+      body: "In the western bay, look across the landing clearing for a herd within walking distance. Check ahead of Swift for rust-red iron rocks. Swift’s map already names the graphite, quartz and copper deposits. Your starting 180 kg of supplies will cover a furnace and the post that feeds it power.",
       picture: {
         src: "/reef.webp",
         alt: "Red rock breaks through the soil in a line between the trees.",
