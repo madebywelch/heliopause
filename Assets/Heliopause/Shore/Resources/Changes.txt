@@ -1,3 +1,6 @@
+0444
+- Iron bands stay visible up close under your work light
+
 0443
 - The oil canister card now tells you where to use and store oil
 

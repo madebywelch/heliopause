@@ -938,6 +938,10 @@
                              * (.38 + shade*.62) * (1-.88*covered)*shelter;
                 color += wake*float3(.065,.14,.31)*(.34+.66*pool)*(cavities+.23);
                 color *= open;
+                // In a shallow cut, daylight still reaches the underside of the lip
+                // via the opposite bank. Only the diffuse rock picks up that light.
+                float bankBounce = cutShare*(1-open)*(1-smoothstep(2,5,CutDepth(i.ground)));
+                color += albedo*daylight*float3(.075,.078,.084)*bankBounce;
                 #ifndef GROUND_KEPT
                 [branch] if (hall*wetRock>0)
                 {
@@ -986,6 +990,10 @@
                     uint lightCount = GetAdditionalLightsCount();
                     LIGHT_LOOP_BEGIN(lightCount)
                         Light lamp = GetAdditionalLight(lightIndex,p,half4(1,1,1,1),true);
+                        // At arm's length a point lamp can overwhelm even dark ore.
+                        // Soften incident light before the BRDF so facets keep their contrast.
+                        float peak = max(lamp.color.r,max(lamp.color.g,lamp.color.b))*lamp.distanceAttenuation;
+                        lamp.distanceAttenuation /= 1 + cutShare*max(0,peak-1)*.5;
                         color += SurfaceLight(lamp,surface,worldNormal,view,lampAlbedo,0)*ao.directAmbientOcclusion;
                         lamps += lamp.color*(lamp.distanceAttenuation*lamp.shadowAttenuation*(.25+.75*saturate(dot(worldNormal,lamp.direction))));
                         if (crystal.shine>.002) color += OreGlint(crystal,lamp,worldNormal,facet,view);

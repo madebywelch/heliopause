@@ -215,7 +215,7 @@ export default {
       // Runtime/JourneyNext.cs (StockOffer), FreightEconomy.cs, Items.cs (KitKg), HomeLedger.cs.
       // Runtime/FreightBoard.cs (Review purchase).
       heading: "Buy building blocks",
-      keywords: ["blocks", "building crates", "SITE", "soil press"],
+      keywords: ["building crates", "SITE", "soil press"],
       body: "SITE marks your first landing spot. In New journey you start with 180 blocks aboard, each weighing 1 kg. After you unfold your shelter crate, a furnace costs 110 blocks and a power post costs 60. That leaves 10 blocks. When you run short, check the Builder for the distance to SITE and the crate price. In a crew, the host buys the crates. At the helm, press M, choose Ship, then Review purchase. Check the blocks and credits under After purchase, then choose Confirm purchase. You get 300 blocks for 360 credits. If you’ve flown away, land on dry ground within 150 m of SITE first. Park within 60 m of your home to build from the ship.",
       picture: photos.shelter,
     },
