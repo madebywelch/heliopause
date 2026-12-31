@@ -9,8 +9,17 @@ export default {
   name: "Oil and brine",
   keywords: ["fluids", "petroleum", "oil canister", "salt water", "pillow tank", "suction limit"],
   since: "0119",
-  changed: "0392",
-  related: ["turnstone", "wells", "tripod-drill", "sealing-foam", "ores", "vesper", "ochre"],
+  changed: "0443",
+  related: [
+    "turnstone",
+    "wells",
+    "tripod-drill",
+    "oil-tank",
+    "sealing-foam",
+    "ores",
+    "vesper",
+    "ochre",
+  ],
   summary: "Light oil lies in Vesper’s basins and lithium brine beneath Ochre’s low salt flats.",
   action:
     "Fill a canister at the seep, pump shallow oil into a pillow tank or drill for either liquid in Turnstone.",
@@ -51,6 +60,24 @@ export default {
       picture: {
         src: "/oil-canister.webp",
         alt: "A white canister held over black oil shows 8.5 L above a partly filled amber bar.",
+      },
+    },
+    {
+      // Runtime/Substance.cs (canister card), GroundTripod.cs (Prompt, Accept), Items.cs (DrillMl).
+      heading: "Top up the tripod drill",
+      body: "Hold the canister and aim at the tripod’s oil inlet. When Add shows how many grams will fit, press E. The drill holds just 100 mL. Store the rest in an Oil tank at home to free the canister.",
+      picture: {
+        src: "/tripod-oil.webp",
+        alt: "A pilot tips a white canister beside the upright rod of a tripod drill.",
+      },
+    },
+    {
+      // Runtime/HomeBoard.cs (OilPrompt, ShowOil), CanSound.cs (Draw), HomeShape.cs (OilLimit), CrewWells.cs (TopUp).
+      heading: "Store oil at home",
+      body: "With the Builder, hold Q and choose Oil tank on the Yard page. Place the 50 L tank on a clear floor. Aim your canister at the red inlet. Press E to pour oil in or F to draw it out. A quiet gulp tells you oil reached the canister. Oil also goes into foam refills and Dray orders.",
+      picture: {
+        src: "/oil-tank.webp",
+        alt: "A pilot tips a white canister over the red inlet of a floor tank.",
       },
     },
     {
@@ -97,15 +124,6 @@ export default {
       picture: {
         src: "/well-room.webp",
         alt: "Turnstone’s console stands beside the drill, a tall sight glass and racks of pipe.",
-      },
-    },
-    {
-      // Runtime/HomeBoard.cs (OilPrompt, ShowOil), CanSound.cs (Draw), HomeShape.cs (OilLimit), CrewWells.cs (TopUp).
-      heading: "Store oil at home",
-      body: "With the Builder, hold Q and choose Oil tank on the Yard page. Place the 50 L tank on a clear floor. Hold a canister at the tank. Press E to pour oil in or F to draw it out. A quiet gulp tells you oil reached the canister. Both pilots can use their canisters to top up the same tripod drill. Oil also goes into foam refills and Dray orders.",
-      picture: {
-        src: "/oil-tank.webp",
-        alt: "A pilot tips a white canister over the red inlet of a floor tank.",
       },
     },
   ],

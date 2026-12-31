@@ -55,6 +55,8 @@ namespace Heliopause
             if(quest) game.QuestCompleted+=Complete;
             steps.Push(quest?QuestRun():resume?RobertRoute():SampleRoute());
             int minute=1,total=0,slow=0;
+            int limit=quest && int.TryParse(Environment.GetEnvironmentVariable("HELIOPAUSE_QUEST_SECONDS"),out int seconds)
+                && seconds>0 ? Math.Min(seconds,1200) : 1200;
             double previous=wallStart,peak=0;
             while(steps.Count>0)
             {
@@ -108,6 +110,7 @@ namespace Heliopause
                     leastAir=600;
                     if(minute++==(quest?20:resume?45:15)) break;
                 }
+                if(quest && now-wallStart>=limit) break;
             }
             press(Array.Empty<Key>());
             Pointer(false);
