@@ -103,7 +103,10 @@ namespace Heliopause
                 var data=Latest;
                 if(data==null) return SaveError??store?.Problem??"";
                 string vessel=store.Recovered?"Recovered":data.Hull.Name;
-                return $"{(data.Creative?"Creative":"Journey")} · {vessel} · {OceanWorld.Name(data.Now.Present ? data.Now.Course.World : data.Port.World)} · {data.Credits:N0} cr";
+                bool placed=!string.IsNullOrEmpty(data.Placement) ||
+                    data.Parked!=null && Array.Exists(data.Parked,s=>!string.IsNullOrEmpty(s.Placement));
+                string detail=placed ? "Placed ships" : $"{data.Credits:N0} cr";
+                return $"{(data.Creative?"Creative":"Journey")} · {vessel} · {OceanWorld.Name(data.Now.Present ? data.Now.Course.World : data.Port.World)} · {detail}";
             }
         }
 

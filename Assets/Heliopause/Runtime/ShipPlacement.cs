@@ -106,7 +106,7 @@ namespace Heliopause
             // A ship that has flown may have loose belongings or work in progress.
             if(!confirmed && (ship.Now.Present || ship.Cargo?.Length>0 || ship.Stores?.Length>0 ||
                 ship.Closet?.Length>0 || ship.Cells?.Length>0 || ship.Trike.Present || ship.Drover.Present ||
-                ship.Vessel.Present || ship.Printing!=0))
+                ship.ParkedDrill.Attached || ship.ParkedDrill.Grams>0 || ship.Vessel.Present || ship.Printing!=0))
             {
                 ask=true;
                 return "Remove this ship and everything in it?";

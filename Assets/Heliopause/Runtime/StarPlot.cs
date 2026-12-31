@@ -61,6 +61,18 @@ namespace Heliopause
         // At the centre of Vesper, about 25 cm per chart pixel at full zoom.
         const float GlobeLimit=32768;
         public double GroundWidth=>OceanWorld.RadiusOf(FocusedWorld)*(Eye-Radius)*Area.width/(Focal*Radius);
+        int walkingWorld=-1;
+        internal bool Local=>FocusedWorld>=0 && FocusedWorld==walkingWorld && GroundWidth<=3000;
+
+        internal void OpenGround()
+        {
+            walkingWorld=FocusedWorld;
+            // A constant ground scale keeps the same reach above and below
+            // the player on wider screens. The sides reveal more land.
+            globeZoom=Mathf.Clamp((float)(GroundWidth/Area.width/.38),1,GlobeLimit);
+            Calculate();
+        }
+
         Vector2 OpticalAxis
         {
             get
@@ -92,8 +104,9 @@ namespace Heliopause
             material=null;
         }
 
-        public void Reset()
+        public void Reset(bool keepWalking=false)
         {
+            if(!keepWalking) walkingWorld=-1;
             angles=new(-57,24);
             Family=group=-1;
             near=0;
@@ -599,11 +612,12 @@ namespace Heliopause
                     { name="System chart" };
             }
             var axis=OpticalAxis-Area.position;
-            bool showShip=FocusedWorld<0 || FocusedWorld==OceanWorld.World &&
-                !game.Route.InTransitSpace && (!game.Route.Active || game.Route.OrbitalHop);
+            bool showShip=!Local && (FocusedWorld<0 || FocusedWorld==OceanWorld.World &&
+                !game.Route.InTransitSpace && (!game.Route.Active || game.Route.OrbitalHop));
             bool hidden=false;
             var tag=showShip?LocateShip(game,target,out hidden):default;
             material.SetFloat("_Globe",FocusedWorld);
+            material.SetFloat("_GroundMap",Local?1:0);
             material.SetFloat("_SeeThrough",seeThrough);
             material.SetFloat("_ShowShip",showShip?1:0);
             material.SetVector("_PlotSize",Area.size);

@@ -790,7 +790,7 @@ namespace Heliopause
             Plate(pane,Lip,12,1);
         }
 
-        static void KitCard(Rect box,Color edge)
+        internal static void KitCard(Rect box,Color edge)
         {
             Plate(box,Inset,8);
             Plate(box,edge,8,1);

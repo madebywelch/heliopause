@@ -1,3 +1,11 @@
+0394
+- On foot, the map opens around you. Pick a place to follow
+- See furnace progress, power and what's holding up the batch
+- Warp to closer marks beyond 190 km on planets or 64 km on moons
+- Your Turnstone keeps its drill load when you change ships
+- Lumen's sunlit cloud tops look less striped from orbit
+- Windows now reads your sign-in directly from the launcher
+
 0393
 - The map centres the system. Choose a world to see its details
 - The Almanac shows where to place Vesper wildlife in Creative

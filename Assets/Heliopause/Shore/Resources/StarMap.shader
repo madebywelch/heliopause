@@ -30,7 +30,7 @@ Shader "Heliopause/System Chart"
             float4 _PlotStar, _Selection, _Lens, _Vessel;
             float3 _PlotRight, _PlotUp, _PlotNear;
             float2 _PlotSize, _Bearing;
-            float _HiddenShip, _ShowShip, _Globe, _SeeThrough;
+            float _HiddenShip, _ShowShip, _Globe, _SeeThrough, _GroundMap;
             static const float3 Mint=float3(.13,1,.78), Gold=float3(1,.51,.15);
 
             struct Output { float4 pos:SV_POSITION; float2 uv:TEXCOORD0; };
@@ -127,6 +127,8 @@ Shader "Heliopause/System Chart"
                 float coast=smoothstep(-beach,beach,h);
                 float3 albedo=lerp(sea,land,coast);
 
+                // Under the contour sheet use the land colours even at night.
+                if(_GroundMap>.5) return pow(saturate(albedo*1.13),.55);
                 float3 sun=SolarDirection(id);
                 float day=dot(n,sun);
                 float power=Insolation(n,id);

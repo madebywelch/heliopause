@@ -29,7 +29,7 @@ namespace Heliopause
         Rect worldPath=>new(Left+136,19,122,42);
         Rect groundPath=>new(Left+286,19,192,42);
         bool inspecting,placesOpen,expanded;
-        bool Inspecting=>inspecting && !Naming;
+        bool Inspecting=>inspecting && !Naming && !plot.Local;
         // Leave a selected world on the right visible beside its card.
         float cardLeft=>FocusedWorld<0 && !placesOpen && plot.Tag(SelectedWorld).xMax>894?Left:906;
         Rect inspector=>new(cardLeft,144,348,set.y-144+(FocusedWorld>=0?138:94));
@@ -73,7 +73,7 @@ namespace Heliopause
 
         void ReturnToSystem()
         {
-            plot.Reset();
+            plot.Reset(keepWalking:true);
             plot.Calculate();
             clickWorld=-1;
             direct=inspecting=expanded=false;
@@ -291,6 +291,10 @@ namespace Heliopause
                 SelectedWorld=world;
                 plot.Focus(world,lat,lon);
             }
+            selection=null;
+            scroll=0;
+            if(FocusedWorld>=0 && game.Outside && Inventory.OnFoot(game) && !game.InOrbit && !game.Walk.Floating)
+                plot.OpenGround();
             direct=FocusedWorld>=0;
             placesOpen=direct;
             inspecting=expanded=false;
@@ -344,13 +348,19 @@ namespace Heliopause
                 game.SwitchSound(false);
                 return true;
             }
+            if(escape && plot.Local && selection.HasValue)
+            {
+                selection=null;
+                game.SwitchSound(false);
+                return true;
+            }
             if(escape && FreightOpen)
             {
                 if(stocking || trading || repairPrice.HasValue) ClearConfirmation();
                 else LeaveShip(game,false);
                 return true;
             }
-            if(escape && inspecting)
+            if(escape && Inspecting)
             {
                 inspecting=false;
                 if(k.OnPad) k.Put(FocusedWorld>=0?Pixel(plot.Area.center):WorldPixel(SelectedWorld));
@@ -396,6 +406,7 @@ namespace Heliopause
             }
             if(click && GroundPathVisible && groundPath.Contains(pointer))
             {
+                if(plot.Local) { selection=null; return true; }
                 Select(game,FocusedWorld);
                 return true;
             }
@@ -413,12 +424,12 @@ namespace Heliopause
             if(k.Pointing)
             {
                 if(Scale>0 && Places(game,k,click,right,ref wheel)) return true;
-                bool covered=overCard || placesOpen && Board.Contains(pointer);
+                bool covered=overCard || HasChoice && followCard.Contains(pointer) || placesOpen && Board.Contains(pointer);
                 if(covered) wheel=0;
                 if(Step(game,ref wheel)) return true;
                 if(k.Spin!=Vector2.zero) plot.Drag(k.Spin/Mathf.Max(.01f,Scale)*new Vector2(-1,1));
                 int hit=plot.Input(pointer,click && !covered,k.Held(Act.Click),k.Up(Act.Click),wheel);
-                if(hit>=0 && !covered) Inspect(game,hit);
+                if(hit>=0 && !covered && !plot.Local) Inspect(game,hit);
                 else if(wheel!=0 || k.Up(Act.Click) && plot.Area.Contains(pointer))
                     clickWorld=-1;
             }
@@ -514,7 +525,7 @@ namespace Heliopause
             if(painted<height)
             {
                 var data=contours.GetRawTextureData<Color32>();
-                bool sea=OceanWorld.HasSea(FocusedWorld);
+                bool sea=OceanWorld.HasSea(FocusedWorld), local=plot.Local;
                 double deadline=Time.realtimeSinceStartupAsDouble+.0008;
                 do
                 {
@@ -531,6 +542,14 @@ namespace Heliopause
                             float slope=Mathf.Max(.001f,Mathf.Sqrt(dx*dx+dy*dy));
                             float edge=Mathf.Abs(y-interval*Mathf.Round(y/interval))*Block/slope;
                             byte ink=slope<=.001f?(byte)0:(byte)(Mathf.Clamp01(.96f-edge)*91);
+                            if(local && !(sea && y<0) && ink==0)
+                            {
+                                // A light from the upper left brings out ridges.
+                                float shade=(dx+dy)/(slope+.12f);
+                                data[offset++]=shade<0?new Color32(242,222,167,(byte)(-shade*55)):
+                                    new Color32(8,23,21,(byte)(shade*104));
+                                continue;
+                            }
                             data[offset++]=sea && y<0?new Color32(31,101,123,119):
                                 ink>0?new Color32(179,212,181,ink):
                                 new Color32(8,23,21,(byte)Mathf.Clamp(55+36*(dx+dy)/slope,0,110));
@@ -736,7 +755,7 @@ namespace Heliopause
                         return;
                     }
                     Button(placesButton,placesOpen?"Hide places":"Places",primary:placesOpen);
-                    plot.Draw(Scale,Inspecting?SelectedWorld:-1,game.Route.TargetWorld,game,suit?.42f:0);
+                    plot.Draw(Scale,Inspecting?SelectedWorld:-1,game.Route.TargetWorld,game,suit && !plot.Local ? .42f : 0);
                     DrawLabels(game);
                     DrawPlaces(game);
                     if(Inspecting) DrawInspector(game);
@@ -930,10 +949,10 @@ namespace Heliopause
             int under=Naming || Inspecting && inspector.Contains(pointer)?-1:RowAtPointer();
             bool pad=game.Hands.OnPad;
             char Sign(Btn b)=>Hands.Sign(game.Settings.Physical(Ctx.Map,b));
-            string back=Inspecting || FocusedWorld>=0 && !direct || plot.Family>=0?"Back":"Close";
+            string back=HasChoice || Inspecting || FocusedWorld>=0 && !direct || plot.Family>=0?"Back":"Close";
             string guide=say!=null && Time.unscaledTime<sayUntil?say:
                 Naming?game.Hands.Say("Place name     /     Enter to save"):
-                under>=0 && rows[under].Hint is string hint?game.Hands.Say(hint):
+                !plot.Local && under>=0 && rows[under].Hint is string hint?game.Hands.Say(hint):
                 pad?$"{Sign(Btn.Circle)}  {back}       {Hands.Sign(Btn.LS)}  Point       {Hands.Sign(Btn.RS)}  Turn       {Sign(Btn.L2)} {Sign(Btn.R2)}  Zoom       {Sign(Btn.Cross)}  Choose       {Sign(Btn.Square)}  Edit"+(FocusedWorld<0?$"       Hold {Sign(Btn.Right)}  Look ahead":""):
                 game.Hands.Say($"Esc   {back}       Wheel   Zoom       Drag   Turn       Click   Choose       "+(FocusedWorld<0?"Double-click   Zoom in       Hold T   Look ahead":"Right-click   Name a place"));
             Text(new Rect(Left+12,740,984-Left,40),guide,16,paper);
@@ -1052,7 +1071,7 @@ namespace Heliopause
             string hint=suit && target?"Take the helm to warp":route.Active?"In warp":route.Assisting?"Guidance active":
                 game.Manifest.Unsecured?"A case is still in hand":
                 homeHint!=null?homeHint:
-                nearby?$"Flying is quicker within {Transfer.DirectRange(world)*.001:0.#} km":
+                nearby?$"Fly direct within {Transfer.DirectRange(world)*.001:0} km":
                 home && !target?(canSet?"Set course to the marked place":"Select another world"):!target?"Set this world as your waypoint":
                 game.damage.Integrity<=0?"Drive locked":game.pointer.Hint(game,true);
             Text(new Rect(x+23,set.y+50,302,28),suit?game.Hands.Say(hint):hint,15,jumpable?aqua:target?gold:muted,TextAnchor.MiddleCenter);

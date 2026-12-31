@@ -64,6 +64,7 @@ struct FarHeap
 {
     float4 thick, open, tall; // optical depth, light from the sky and height of each slice
     float top, tip;           // height that the eye meets, how far the heads stand out
+    float reach;              // distance to sample towards the sun
     float tower;              // share that is covered by towers
 };
 
@@ -116,12 +117,20 @@ FarHeap FarForm(FarAir a, float3 air, float see, float coarse)
     float4 met = 1-exp(-2*h.thick);
     h.top = h.tall.x+.27*depth*dot(met.yzw,float3(1,1,1));
     h.tip = dot(shape.rga,Mix)-.492;
+    // A fixed offset stamps the same silhouette twice in grazing light.
+    // Vary the distance smoothly across a bank, keeping the sun direction
+    // and the same path length for slope, beam height and ground shade.
+    h.reach = max(2600+(broad.b-.5)*4800,coarse*1.5);
     // A tower is steep and shows its crest and its flanks. Find how high it is
     // filled here instead of cutting it into slices.
     h.tower = 0;
     [branch] if (a.vigour>.05)
     {
-        float crest = dot(CloudShape(air.zxy,9700,see).rga,Mix);
+        // Shift the small repeating crests with the bank. The gradient
+        // channel breaks the creases where round heads meet.
+        float3 bend = float3(broad.b,wide.b,wide.r)-.5;
+        float4 peak = CloudShape(air.zxy+bend*4100,9700,see);
+        float crest = dot(peak.rgb,float3(.52,.12,.36));
         float inside = saturate(lerp(dot(shape.rga,Mix),crest,.45)/.58-.345)+.92*saturate(1+(broad.g-.5)*.30)-1;
         h.tower = smoothstep(.05,.36,a.vigour)*smoothstep(-.22,.34,inside)*lerp(1,.25,smoothstep(320,1300,coarse));
         h.tip = lerp(h.tip,.85*(crest-.492),h.tower);
@@ -161,8 +170,9 @@ float4 FarClouds(float3 n, float3 surface, float3 direction, float world, float 
     float3 toward = (sun-n*up)/level, place = layer+drift;
     // The column and the one that stands before it towards the sun, whose shade
     // falls on the ground below as well.
-    float reach = max(2600,coarse*1.5);
-    FarHeap here = FarForm(air,place,see,coarse), lee = FarForm(air,place+toward*reach,see,coarse);
+    FarHeap here = FarForm(air,place,see,coarse);
+    float reach = here.reach;
+    FarHeap lee = FarForm(air,place+toward*reach,see,coarse);
 
     float lit = saturate(Insolation(n,world)), cosine = dot(direction,sun);
     float3 lobes = float3(CloudPhase(cosine,1),.5*CloudPhase(cosine,.5),.25*CloudPhase(cosine,.25));

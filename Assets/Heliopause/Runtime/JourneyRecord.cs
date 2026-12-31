@@ -14,6 +14,8 @@ namespace Heliopause
         public int Ship;
         // Only a hull placed through F4 can be removed there. Older ships have no key.
         public string Placement;
+        // The active drill lives in Wells.Own in existing saves. Only parked hulls use this field.
+        public WellState ParkedDrill;
         public bool Sounder;
         public Shipment[] Cargo;
         public Mooring Port;
@@ -134,7 +136,7 @@ namespace Heliopause
         // 25: a greenhouse belongs to the lifting frame instead of its home.
         // 26: independently orbiting relays, including the time of loss.
         internal const int Schema=14, CrewShares=18, LargeHomes=19, FirstParked=20, CrewCharge=21,
-            ParkedShips=22, GuestCharge=23, Grips=24, RoofFreight=25, Relays=26, LatestSchema=Relays, Sized=5;
+            ParkedShips=22, GuestCharge=23, Grips=24, RoofFreight=25, Relays=26, StoredDrills=27, LatestSchema=StoredDrills, Sized=5;
         internal const int ParkedLimit=8;
         public string LastDelivery;
         public ShipRecord[] Parked=Array.Empty<ShipRecord>();
@@ -544,6 +546,8 @@ namespace Heliopause
                     if(!s.Valid || s.Epoch>Epoch || !relays.Add(s.Id)) return -1;
                 schema=Relays;
             }
+            if(Parked!=null && Array.Exists(Parked,p=>p!=null && (p.ParkedDrill.Attached || p.ParkedDrill.Grams>0)))
+                schema=StoredDrills;
             if(Homes?.Sites==null) return schema;
             var ids=new HashSet<int>();
             foreach(var s in Homes.Sites)
@@ -586,6 +590,9 @@ namespace Heliopause
             var left=new ShipRecord();
             CopyShipTo(left);
             left.Now.Pilot=default;
+            // Bed depletion, portable pumps and guest rigs stay with the world.
+            left.ParkedDrill=Wells.Own;
+            next.Wells.Own=Parked[index].ParkedDrill;
             Parked[index].CopyShipTo(next);
             next.Parked[index]=left;
             // Socketed cells stay in the house. The garage goes with its hull.
@@ -622,7 +629,9 @@ namespace Heliopause
             foreach(var ship in Parked)
             {
                 // A missing hull definition only rules out checks against its deck plan.
-                if(ship==null || ship.Ship<=0 || !ship.Tanks.Valid || !ship.Drift.Valid ||
+                if(ship==null || ship.Ship<=0 || !ship.ParkedDrill.Valid ||
+                    ship.Ship!=ShipType.Turnstone.Id && (ship.ParkedDrill.Attached || ship.ParkedDrill.Grams>0) ||
+                    !ship.Tanks.Valid || !ship.Drift.Valid ||
                     ship.Now.Present && (!ship.Now.Valid || ship.Now.Engine || ship.Now.Lies is not (FlightRecord.Rest.Landed or FlightRecord.Rest.Buried or FlightRecord.Rest.Wreck)) ||
                     ship.Stores?.Length>0 && !ItemStore.Valid(ship.Stores,ItemStore.Ship) ||
                     ship.Closet?.Length>0 && !ItemStore.Valid(ship.Closet,ItemStore.Locker) ||

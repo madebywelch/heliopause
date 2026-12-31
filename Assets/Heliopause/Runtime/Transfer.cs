@@ -354,7 +354,11 @@ namespace Heliopause
             return math.normalize(n);
         }
 
-        internal static double DirectRange(int world)=>FreightRoute.LeadOn(world)*12/7;
+        // An aligned hop takes at least four seconds and leaves the capture
+        // lead still to fly. At parking height the measured ground speeds
+        // at 3900 / 1200 m/s cover about 15 / 4 km in those four seconds.
+        internal static double DirectRange(int world) =>
+            FreightRoute.LeadOn(world)+(OceanWorld.Parent(world)<0 ? 15000 : 4000);
 
         static double SiteAngle(Orbit path,double3 site) =>
             math.acos(math.clamp(math.dot(math.normalize(path.RelativePosition),site),-1,1));

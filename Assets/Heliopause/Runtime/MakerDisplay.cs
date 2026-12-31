@@ -9,43 +9,54 @@ namespace Heliopause
 
         void DrawOven(Inventory kit)
         {
-            const float x=648, y=300, wide=539, high=80;
-            Text(x,y+high+1,"Bars out",15,Brass,wide);
-            var state=kit.Oven.State;
-            Plate(new Rect(x,y,wide,high),state.Running?Burnished:Inset,7);
-            Plate(new Rect(x,y,wide,high),state.Running?Burnished:Lip,7,1);
-            // It says what it makes, or what it waits for.
-            string name="", note="";
-            var made=Tool.None;
-            if(state.Recipe!=0)
+            const float x=648, y=292, wide=539, high=94;
+            Text(896,y+high,"Bars out",15,Brass,194);
+            var oven=kit.Oven;
+            var state=oven.State;
+            var store=kit.Beside;
+            bool active=state.Recipe!=0;
+            // During the loading pause use the same choice as Start. An incomplete
+            // recipe earlier in the table need not hold up the next batch.
+            int recipe=active?state.Recipe:oven.Next(store);
+            var panel=new Rect(x,y,wide,high);
+            Plate(panel,state.Running?Burnished:Inset,7);
+            Plate(panel,Lip,7,1);
+            if(recipe==0)
             {
-                made=Stuff.Item(Furnace.Row(state).Makes);
-                name=Items.Of(made).Name;
-                if(state.Running && !state.Starved) name="Making "+name;
-                note=kit.Oven.Full?"No room for more bars":!state.Running?"No power":
-                    $"{state.Heat*Furnace.KW:0} kW.  All of it: {HomeField.Wait(kit.Oven.Left(kit.Beside))}";
-            }
-            else (name,note)=HomeField.Waits(kit.LockerSite,kit.Oven,kit.Beside);
-            if(state.Starved)
-            {
-                Text(x+12,y+9,name+" needs power",17,Brass,wide-24);
-                Text(x+12,y+40,HomeField.PowerTip(kit.LockerSite),13,Ivory,wide-24);
+                string title="Load ore to start", detail="Quartz makes glass. Iron needs graphite to make steel.";
+                foreach(var stack in store.Slots)
+                    if(Stuff.IsOre(stack.Item) || stack.Item==Tool.Keepnut)
+                    {
+                        (title,detail)=HomeField.Waits(kit.LockerSite,oven,store);
+                        break;
+                    }
+                Text(x+16,y+12,title,19,Ivory,wide-32);
+                Text(x+16,y+49,detail,15,SteelText,wide-32);
                 return;
             }
-            if(made!=Tool.None)
-            {
-                var icon=RowIcon(new Rect(x,y,94,high));
-                CardAt(icon,made,1,"Per bar");
-                KitImage(made,icon);
-                Text(x+98,y+10,name,19,Ivory,360);
-                Text(x+wide-76,y+12,$"{100*state.Done:0}%",17,state.Running?water:SteelText,64,true);
-                Fill(x+98,y+44,wide-110,6,Lip);
-                Fill(x+98,y+44,(wide-110)*state.Done,6,state.Running?Color.Lerp(water,Ivory,Mathf.PingPong(Time.unscaledTime,1)):SteelText);
-                Text(x+98,y+54,note,13,Brass,wide-110);
-                return;
-            }
-            Text(x+16,y+12,name,17,Ivory,wide-32);
-            Text(x+16,y+42,note,14,SteelText,wide-32);
+
+            ref readonly var row=ref Smelt.Table[recipe-1];
+            var made=Stuff.Item(row.Makes);
+            var icon=RowIcon(new Rect(x,y,high,high));
+            CardAt(icon,made,1,"Per bar");
+            KitImage(made,icon);
+            // Finished travels to guests with MakerState. Full is local to the host.
+            bool full=state.Finished;
+            float kw=state.Running?state.Heat*Furnace.KW:0;
+            bool shortfall=!full && (active?state.Starved:HomeField.Cold(kit.LockerSite));
+            string name=Items.Of(made).Name;
+            string heading=full?name+" ready":shortfall?name+" needs power":
+                state.Running?"Making "+name:"Next batch   "+name;
+            string detailLine=full?"Make room for bars below":shortfall?HomeField.PowerTip(kit.LockerSite):
+                !state.Running || kw<=0?"Starts automatically after loading":
+                $"{Items.Of(row.Input).Name}    {Mathf.CeilToInt((1-state.Done)*row.KWh*3600/kw)} s left in batch";
+            const float left=x+high, span=wide-high-14;
+            Text(left,y+4,heading,18,Ivory,span-64);
+            Text(left+span-64,y+4,$"{Mathf.FloorToInt(100*state.Done)}%",17,water,64,true);
+            Fill(left,y+40,span,6,Lip);
+            Fill(left,y+40,span*state.Done,6,water);
+            Text(left,y+52,detailLine,14,shortfall || full?Brass:SteelText,span-113);
+            Text(left+span-110,y+52,$"{kw:0.#} / {Furnace.KW:0} kW",14,water,110,true);
         }
 
         // Keep the two selections independent, including across a trip to the furnace.

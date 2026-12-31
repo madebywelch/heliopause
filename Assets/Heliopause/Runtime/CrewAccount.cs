@@ -179,7 +179,10 @@ namespace Heliopause
             old?.Cancel();
         }
 
-        static HttpClient Client() => new HttpClient(new HttpClientHandler { AllowAutoRedirect=false,UseCookies=false })
+        static HttpClient Client(string endpoint) => new HttpClient(new HttpClientHandler
+            {
+                AllowAutoRedirect=false,UseCookies=false,UseProxy=!new Uri(endpoint).IsLoopback
+            })
             { MaxResponseContentBufferSize=16384,Timeout=TimeSpan.FromSeconds(15) };
 
         internal void SignOut()
@@ -212,7 +215,7 @@ namespace Heliopause
         {
             try
             {
-                using var http=Client();
+                using var http=Client(endpoint);
                 using var form=new FormUrlEncodedContent(new Dictionary<string,string>
                 {
                     ["client_id"]="heliopause",["token"]=token,["token_type_hint"]="refresh_token"
@@ -244,17 +247,49 @@ namespace Heliopause
 
         // Launcher 6 closes a private stdin pipe after one base64url code.
         // The environment carries only a marker. Direct starts never touch stdin.
+#if UNITY_STANDALONE_WIN && !UNITY_EDITOR
+        [DllImport("kernel32.dll",ExactSpelling=true)]
+        static extern IntPtr GetStdHandle(int kind);
+        [DllImport("kernel32.dll",ExactSpelling=true)]
+        static extern uint GetFileType(IntPtr handle);
+        [DllImport("kernel32.dll",ExactSpelling=true)]
+        static extern bool PeekNamedPipe(IntPtr pipe,IntPtr buffer,uint size,IntPtr read,out uint available,IntPtr left);
+        [DllImport("kernel32.dll",ExactSpelling=true)]
+        static extern bool ReadFile(IntPtr file,[Out] byte[] buffer,uint size,out uint read,IntPtr overlapped);
+#endif
+
         static string ReadCode()
         {
-            using var input=Console.OpenStandardInput();
             var bytes=new byte[43];
+#if UNITY_STANDALONE_WIN && !UNITY_EDITOR
+            // A GUI player has no console. Borrow the redirected process handle directly.
+            const int StdInput=-10;
+            const uint Pipe=3;
+            var input=GetStdHandle(StdInput);
+            if(GetFileType(input)!=Pipe) return null;
+            // The launcher writes all 43 bytes at once. Never leave a blocked reader
+            // behind if the writer stays open after the handoff deadline.
+            var timer=System.Diagnostics.Stopwatch.StartNew();
+            while(true)
+            {
+                if(!PeekNamedPipe(input,IntPtr.Zero,0,IntPtr.Zero,out uint available,IntPtr.Zero)) return null;
+                if(available>=bytes.Length) break;
+                if(timer.ElapsedMilliseconds>=5000) return null;
+                Thread.Sleep(20);
+            }
+            if(!ReadFile(input,bytes,(uint)bytes.Length,out uint count,IntPtr.Zero) || count!=bytes.Length) return null;
+#else
+            using var input=Console.OpenStandardInput();
             for(int i=0;i<bytes.Length;i++)
             {
-                int b=input.ReadByte();
+                int value=input.ReadByte();
+                if(value<0) return null;
+                bytes[i]=(byte)value;
+            }
+#endif
+            foreach(byte b in bytes)
                 if(!(b>='a' && b<='z' || b>='A' && b<='Z' || b>='0' && b<='9' || b=='-' || b=='_'))
                     return null;
-                bytes[i]=(byte)b;
-            }
             return Encoding.ASCII.GetString(bytes);
         }
 
@@ -269,15 +304,19 @@ namespace Heliopause
             try
             {
                 issuer=Issuer();
+                bool local=issuer.StartsWith("http://127.0.0.1:",StringComparison.Ordinal);
+                if(local) Debug.Log("Launcher sign-in: waiting for pipe.");
                 var read=Task.Run(ReadCode);
                 if(await Task.WhenAny(read,Task.Delay(5000,current.Token))!=read) return;
                 string code=await read;
                 current.Token.ThrowIfCancellationRequested();
                 if(code==null) return;
+                if(local) Debug.Log("Launcher sign-in: starting exchange.");
                 await Exchange(issuer+"/api/auth/oauth2/",new Dictionary<string,string>
                 {
                     ["code"]=code
                 },current.Token,"game-login");
+                if(local) Debug.Log("Launcher sign-in: exchange complete.");
             }
             catch(Exception) { } // Optional. Never open a browser or print the code on failure.
             finally
@@ -351,7 +390,7 @@ namespace Heliopause
         async Task<bool> Exchange(string endpoint,Dictionary<string,string> fields,CancellationToken token,string path="token")
         {
             fields["client_id"]="heliopause";
-            using var http=Client();
+            using var http=Client(endpoint);
             using var form=new FormUrlEncodedContent(fields);
             using var response=await http.PostAsync(endpoint+path,form,token);
             var result=JObject.Parse(await response.Content.ReadAsStringAsync());
