@@ -17,7 +17,7 @@ import {
 export default {
   name: "Ores",
   since: "0070",
-  changed: "0392",
+  changed: "0431",
   related: [
     "cellarer",
     "soil-hose",
@@ -59,11 +59,12 @@ export default {
   },
   sections: [
     {
+      // Runtime/PlaceMarks.cs (DrawFollowed), FreightPin.cs (DrawPin).
       heading: "From the air",
-      body: "A new journey starts with the helm scanner set to Ore. If it reads Wildlife, press N to switch. Choose PULSE or press Tab. On a controller, open More with D-pad down and choose Scan pulse. Deposits glow for ten seconds and leave a marker. Squares mark ore and rings mark liquids. Select a marker or choose NEXT, then follow STEER until it reads AHEAD.",
+      body: "A new journey starts with the helm scanner set to Ore. If it reads Wildlife, press N to switch. Choose PULSE or press Tab. On a controller, open More with D-pad down and choose Scan pulse. Deposits glow for ten seconds and leave a marker. Squares mark ore and rings mark liquids. Select a marker or choose NEXT, then follow STEER until it reads AHEAD.\nIf your pinned quest covers the deposit, steer towards the arrow beside the quest until the ore marker comes back into view. Direct gives the straight-line distance to the deposit.",
       picture: {
-        src: "/ores-pulse.webp",
-        alt: "A label over the grass outside Swift’s window says light oil, 15 m.",
+        src: "/0431-ore.webp",
+        alt: "An arrow below Find graphite points up and left. Unknown ore is 2.0 km away in a straight line.",
       },
     },
     {

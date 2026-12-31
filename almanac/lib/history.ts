@@ -18,7 +18,7 @@ const subjects: Record<string, RegExp> = {
   furnace:
     /\b(?:Printers show what you need|coil hum|powered furnaces|Builder wheel shows how many blocks|machines now run on power|large printer|order a suit|Print stays selected)\b/i,
   places:
-    /\b(?:Shorter hints in settings|Maps show|Map spots|Marked places|map centres the system|map pointer|Ground map labels|closes the map|Warp to closer marks|polar landing marks|Click a globe|map opens around you|Warp around a world|star map shows each satellite|track satellites|same satellites|last satellite pass|satellite home|satellite silence)\b/i,
+    /\b(?:Ore markers and distances|Shorter hints in settings|Maps show|Map spots|Marked places|map centres the system|map pointer|Ground map labels|closes the map|Warp to closer marks|polar landing marks|Click a globe|map opens around you|Warp around a world|star map shows each satellite|track satellites|same satellites|last satellite pass|satellite home|satellite silence)\b/i,
   "getting-started":
     /\b(?:First iron shows|The furnace quest|New journeys skip the long pause|The quest list now names the oil canister|Open Attributes in Quests|First iron and First steel|beside Continue|Quests guides|Placement prompts|Quests guide building|Open Quests|Loading animals uses less temporary memory|main menu|launcher shows the download|On Windows, see|Windows now prepares|download page explains|shelter door|Builder ring)\b/i,
   creative:

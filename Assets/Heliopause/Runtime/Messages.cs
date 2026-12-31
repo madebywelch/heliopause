@@ -8,8 +8,8 @@ namespace Heliopause
     {
         // A result belongs to the surface where the action happened. Opening a
         // window suspends a world result. Leaving a window retires its answer.
-        internal enum Surface { World, Pack, Printer, Map, Book }
-        internal Surface ScreenNow => Reading?Surface.Book:Map.Open?Surface.Map:
+        internal enum Surface { World, Pack, Printer, Map, Book, Quests }
+        internal Surface ScreenNow => Reading?Surface.Book:QuestsOpen?Surface.Quests:Map.Open?Surface.Map:
             !Pack.Open?Surface.World:Pack.Printer!=null?Surface.Printer:Surface.Pack;
         internal Surface AnswerAt { get; private set; }
         internal Vector2 AnswerPoint { get; private set; }
@@ -52,6 +52,8 @@ namespace Heliopause
             int count=remaining>0 && pickup==item && destination==box?lumps+1:1;
             string where=box==null?"Pack":"box";
             Notify($"{Items.Of(item).Name} +{count*Stuff.LumpKg:0} kg in {where}"+(full?". Box full.":""));
+            // A lump can land after the pilot has opened a window.
+            AnswerAt=Surface.World;
             pickup=item;
             destination=box;
             lumps=count;

@@ -237,7 +237,7 @@ namespace Heliopause
                     return new("Power the furnace",$"Make the furnace window glow. {steel.KWh:0.##} kWh per melt.",
                         new[] { new[] { Blocks(post,"power post or use home power") }, MeltCost() },WorkshopShort(),
                         Heat(),"Power is reaching the furnace.","Run a batch of steel.",
-                        $"Fit a furnace on a finished floor ({furnace.Words}). "+supply,Equip(Tool.Builder)+" "+Choose(HomeKind.PowerPost),
+                        Has(HomeKind.Furnace)?supply:$"Fit a furnace on a finished floor ({furnace.Words}). "+supply,Equip(Tool.Builder)+" "+Choose(HomeKind.PowerPost),
                         $"Fit beside Swift, clear of the steps. {use}   Take the plug at the post.",
                         $"{use}   Connect beside the steps. Set the post to charge home from ship.","Dig iron and find graphite with Ore at the helm. "+load);
                 case 5:

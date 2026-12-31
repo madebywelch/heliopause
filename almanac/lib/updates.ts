@@ -2,6 +2,7 @@ import { builds } from "./builds";
 import { entries } from "./entries";
 
 const buildPictures: Record<string, [string, string]> = {
+  "0431": ["ores", "/0431-ore.webp"],
   "0430": ["getting-started", "/hose-iron.webp"],
   "0429": ["first-flight", "/swift.webp"],
   "0428": ["getting-started", "/0413-menu.webp"],
@@ -20,6 +21,7 @@ export function buildPicture(number: string) {
 
 // Pick the picture of the action when the entry cover shows something else.
 const illustrations: [string, string, string?][] = [
+  ["Ore markers and distances", "ores", "/0431-ore.webp"],
   ["First iron shows", "getting-started", "/hose-iron.webp"],
   ["The furnace quest", "getting-started", "/home-lived-hearth.webp"],
   ["Switching between parked ships", "first-flight", "/swift.webp"],
