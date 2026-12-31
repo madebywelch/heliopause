@@ -713,6 +713,7 @@ namespace Heliopause
         void Clear()
         {
             hart=default;
+            shoreCount=0; shoreReport=0;
             banks=0; surveyAt=0; lastBankReport=-1; warnings.Clear(); taken.Clear(); missedTips.Clear();
             while(Count>0) Remove(Count-1);
             herd.Reset();

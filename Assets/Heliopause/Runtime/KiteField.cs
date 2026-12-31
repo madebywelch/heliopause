@@ -86,11 +86,12 @@ namespace Heliopause
     // follow from the seed, the place and the clock. Nothing is stored. Only at a
     // carcass do they answer to whoever comes near, and there they come and go by
     // a timetable that every player reads alike.
-    internal sealed class KiteField
+    internal sealed partial class KiteField
     {
         internal struct Phase { public float back,rise,speed,sink,rate; public Vector4 air; public bool down; }
 
-        const int Birds=160,Drawn=40,Tables=3,Guests=12,Colonies=4,Slices=128;
+        const int Birds=160,Drawn=40,Tables=3,Guests=12,Slices=128;
+        internal const int Colonies=4;
         const double Slot=260;           // Seconds from one lift to the next
         const float Slice=14,Hungry=13;   // A turn at the food, and how many turns fill a bird
         const float Span=5000,Sight=1500,Tau=2*PI;
@@ -118,7 +119,7 @@ namespace Heliopause
             public float met;           // 0 until it has joined the sky unseen, 1 from then on
         }
 
-        struct Colony { public LifeSite site; public uint key; public int birds; }
+        struct Colony { public LifeSite site; public uint key; public int birds; public bool placed; public float report; }
 
         struct Guest
         {
@@ -168,7 +169,7 @@ namespace Heliopause
 
         internal void Clear()
         {
-            Count=Shown=colonyCount=deathCount=scan=refresh=0;
+            targets=Count=Shown=colonyCount=deathCount=scan=refresh=0;
             foreach(var t in tables) t.id=0;
             Array.Clear(weather,0,weather.Length);
             world=-1;
@@ -414,20 +415,21 @@ namespace Heliopause
             return p;
         }
 
-        internal void Found(in LifeSite site)
+        internal void Found(in LifeSite site) => Found(site,SiteSeed(World,(int)(site.East/16),(int)(site.North/16)),false);
+
+        void Found(in LifeSite site,uint key,bool placed)
         {
-            uint key=SiteSeed(World,(int)(site.East/16),(int)(site.North/16));
             for(int i=0;i<colonyCount;i++) if(colonies[i].key==key) return;
             if(colonyCount==Colonies) return;
             int size=Min(6+(int)(34*Unit(key,1)*(.45f+.55f*Clamp01(site.Score))),Birds-Count);
-            colonies[colonyCount]=new Colony{site=site,key=key,birds=size};
+            colonies[colonyCount]=new Colony{site=site,key=key,birds=size,placed=placed,report=float.PositiveInfinity};
             for(int i=0;i<size;i++)
             {
                 uint id=Hash(key,(uint)i);
                 // One in five has not yet grown its full wing.
                 float age=.6f+21*Pow(Unit(id,2),1.4f);
                 birds[Count++]=new Bird{id=id==0?1:id,colony=colonyCount,seat=i,age=age,side=Unit(key,3)<.5f==Unit(id,4)<.85f?1:-1,
-                    scale=(.90f+.16f*Unit(id,5))*Lerp(.84f,1,Clamp01(age/3)),offset=(float)Slot*Unit(id,6),shown=-9};
+                    scale=(.90f+.16f*Unit(id,5))*Lerp(.84f,1,Clamp01(age/3)),offset=(float)Slot*Unit(id,6),shown=-9,met=placed?1:0};
             }
             colonyCount++;
         }
@@ -440,12 +442,9 @@ namespace Heliopause
             for(int i=colonyCount-1;i>=0;i--)
             {
                 if(Far(colonies[i].site.East-east,colonies[i].site.North-north)<Span+4500) continue;
-                // Its birds leave the list with it, and the last colony takes its number.
-                for(int k=Count-1;k>=0;k--)
-                    if(birds[k].colony==i && birds[k].table==0) Drop(k);
-                    else if(birds[k].colony==i) return;
-                colonies[i]=colonies[--colonyCount];
-                for(int k=0;k<Count;k++) if(birds[k].colony==colonyCount) birds[k].colony=i;
+                bool feeding=false;
+                for(int k=0;k<Count;k++) if(birds[k].colony==i && birds[k].table!=0) feeding=true;
+                if(!feeding) Disband(i);
             }
             const int side=5;
             int j=scan++%(side*side);
@@ -761,6 +760,9 @@ namespace Heliopause
             if(FaunaBuild.All[FaunaKinds.Galekite]==null) return;
             if(world!=World || seed!=Seed(World) || terrain!=ReliefMap.Revision) { Clear(); world=World; seed=Seed(World); terrain=ReliefMap.Revision; }
             double now=LifeClock.Now;
+            for(int i=colonyCount-1;i>=0;i--)
+                if(colonies[i].placed && Time.unscaledTime-colonies[i].report>2) Disband(i);
+            if(draw) targets=0;
             if(dt>0) Survey(eyeX,eyeZ);
             if(dt>0) Lookout(field,now,dt);
             // New birds join over a few frames, because reading the land for them takes time.
@@ -1008,6 +1010,8 @@ namespace Heliopause
             float every=near<140?0:near<320?1/20f:near<650?1/10f:1/6f,clock=Time.time;
             if(every>0 && clock-b.shown<every && clock>=b.shown) clock=b.shown;
             else b.shown=clock;
+            if(colonies[b.colony].placed)
+                target[targets++]=(colonies[b.colony].key,p.Position+upright*(p.Leap>0?0:.32f*p.Scale),p.Scale);
             models.Draw(in p,near<60 && Shown<14,clock);
             Shown++;
         }

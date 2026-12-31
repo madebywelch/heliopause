@@ -34,6 +34,7 @@ namespace Heliopause
                 float rain=Moisture(e,n)*fern.adultScale;
                 if(!ThimbleNest.Provision(e,n,fern.ground,tips,rain,out nest)) continue;
                 nest.key=fern.lineageSite;
+                nest.cell=new Vector2Int(i,j);
                 float best=float.MaxValue;
                 for(int s=0;s<sedge.count;s++)
                 {
@@ -64,6 +65,7 @@ namespace Heliopause
         internal const float SettledAge=Walk+Pivot+3;
         internal double east,north;
         internal uint key;
+        internal Vector2Int cell;
         internal Vector2 path;
         internal bool brood;
         internal int interval;
@@ -353,6 +355,7 @@ namespace Heliopause
         // Survey before decisions, even with the nest behind the camera.
         void Gather(double x,double z,bool poseOnly)
         {
+            UpdateShore();
             if(World!=0 || !flora || !flora.Foraging) { banks=0; return; }
             double now=LifeClock.Now;
             if(now>=surveyAt || now<surveyAt-3)
@@ -362,7 +365,11 @@ namespace Heliopause
                 int i=(int)Math.Floor(x/FloraField.GrassSide),j=(int)Math.Floor(z/FloraField.GrassSide);
                 for(int u=i-2;u<=i+2;u++)
                 for(int v=j-2;v<=j+2;v++)
-                    if(flora.Bank(u,v,out nests[banks])) banks++;
+                {
+                    uint chosen=ShoreFern(u,v);
+                    if(flora.Bank(u,v,out nests[banks],chosen) ||
+                        chosen!=0 && flora.Bank(u,v,out nests[banks])) banks++;
+                }
             }
             for(int k=0;k<banks;k++)
             {

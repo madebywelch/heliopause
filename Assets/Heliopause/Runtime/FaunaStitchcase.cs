@@ -76,15 +76,15 @@ namespace Heliopause
 
         // Walk a ring just outside the stems in bursts of six whole pulls.
         // Reduce the double clock before converting to float, even after years.
-        internal static Vector2 Crawl(int slot,int stem,float scale,float turn,double now,out FaunaContact a)
+        internal static Vector2 Crawl(int slot,int stem,float scale,float turn,double now,out FaunaContact a,uint placed=0)
         {
             const float beat=StitchcaseMotion.Period,pace=StitchcaseMotion.Pace;
             const float walk=6*beat,cycle=walk+StitchcaseMotion.Sewing+12;
-            uint id=CaseId(slot,stem);
-            double time=now+id%97;
+            uint id=placed==0?CaseId(slot,stem):placed;
+            double time=now+(placed==0?id%97:0);
             double rounds=Math.Floor(time/cycle);
             float t=(float)(time-rounds*cycle);
-            float radius=.43f*scale;
+            float radius=(placed==0?.43f:.55f)*scale;
             double distance=(rounds*walk+Math.Min(t,walk))*pace;
             float angle=turn*Mathf.Deg2Rad+2*Mathf.PI*stem/CasesPerRoot+
                 (float)(distance/radius%(2*Math.PI));
@@ -117,7 +117,7 @@ namespace Heliopause
 
         // Pin the case while the larva hides. Resume from the same foothold,
         // catching up during the next rest. Discard the interruption on re-entry.
-        readonly (double seen,double pose,bool held,bool resting)[] caseTimes=new (double,double,bool,bool)[4*CasesPerRoot];
+        readonly (double seen,double pose,bool held,bool resting)[] caseTimes=new (double,double,bool,bool)[4*(CasesPerRoot+1)];
 
         Mesh clutch;
         Material eggSkin;
@@ -149,7 +149,7 @@ namespace Heliopause
         }
 
         internal static bool OnReed(in PipereedBed.Clump root,int stem,Vector3 centre,Quaternion upright,
-            uint id,out StitchcaseEmergence life)
+            uint id,out StitchcaseEmergence life,float around=0)
         {
             life=default;
             var yaw=Quaternion.Euler(0,root.Turn,0);
@@ -157,8 +157,73 @@ namespace Heliopause
             double x=FloraField.ReedEast+(double)root.At.x+foot.x,z=FloraField.ReedNorth+(double)root.At.z+foot.z;
             if(!TryFloor(x,z,out float floor)) return false;
             var reed=new StitchcaseStem(root.Form,stem,centre,upright*yaw,root.Scale,floor-root.At.y);
-            life=new StitchcaseEmergence(reed,Waterline(x,z)-OpenOcean.Draft-floor,0,id);
+            life=new StitchcaseEmergence(reed,Waterline(x,z)-OpenOcean.Draft-floor,around,id);
             return true;
+        }
+
+        readonly (uint key,int frame,Vector3 shell,bool alive,Vector3 adult)[] caseTargets=
+            new (uint,int,Vector3,bool,Vector3)[FloraField.ReedSlots];
+
+        ShoreSite ExtraCase(int slot)
+        {
+            for(int i=0;i<shoreCount;i++) if(shore[i].slot==slot) return shore[i];
+            return default;
+        }
+
+        // Only the downstream feeding stations support cases. Represent one
+        // more member of the surveyed cohort without changing its litter budget.
+        string ReedSite(double x,double z,bool adult,out ShoreSite site)
+        {
+            site=default;
+            const string need="Choose submerged Pipereed at the stream mouth";
+            double e=x-FloraField.ReedEast,n=z-FloraField.ReedNorth;
+            if(DistanceSq(e,n)>32*32 || Away(x,z)>8) return need;
+            var roots=flora.ReedRoots(out _,out _);
+            if(roots==null) return need;
+            float best=.85f*.85f;
+            for(byte slot=2;slot<roots.Count;slot++)
+            {
+                var at=roots[slot].At;
+                float d=DistanceSq(e-at.x,n-at.z);
+                if(d>=best) continue;
+                best=d;
+                site.slot=slot;
+            }
+            if(site.slot==0) return need;
+            if(ExtraCase(site.slot).key!=0) return "Choose another Pipereed clump";
+            var root=roots[site.slot];
+            var yaw=Quaternion.Euler(0,root.Turn,0);
+            best=float.PositiveInfinity;
+            for(byte stem=0;stem<CasesPerRoot;stem++)
+            {
+                var foot=root.At+yaw*(Pipereed.Stalks(root.Form)[stem].Foot*root.Scale);
+                float d=DistanceSq(e-foot.x,n-foot.z);
+                if(d>=best) continue;
+                double sx=FloraField.ReedEast+(double)foot.x,sz=FloraField.ReedNorth+(double)foot.z;
+                if(!TryFloor(sx,sz,out float y)) continue;
+                float depth=Waterline(sx,sz)-OpenOcean.Draft-y;
+                if(depth is <.10f or >.8f || !OnReed(root,stem,root.At,Quaternion.identity,1,out var life) ||
+                    life.Perch<=depth) continue;
+                best=d;
+                site.stem=stem;
+            }
+            if(!float.IsFinite(best)) return "Needs a submerged stem reaching above water";
+            if(!adult)
+            {
+                // Rotate the crawl to start on the wet side the player aimed at.
+                var offset=Crawl(site.slot,site.stem,root.Scale,root.Turn,LifeClock.Now,out _,1);
+                var aim=new Vector2((float)e-root.At.x,(float)n-root.At.z);
+                site.turn=Vector2.SignedAngle(aim,offset);
+                var start=Quaternion.Euler(0,site.turn,0)*new Vector3(offset.x,0,offset.y);
+                double sx=FloraField.ReedEast+(double)root.At.x+start.x;
+                double sz=FloraField.ReedNorth+(double)root.At.z+start.z;
+                if(!TryFloor(sx,sz,out float bed) || Waterline(sx,sz)-OpenOcean.Draft-bed<.03f)
+                    return "Choose deeper water beside the reeds";
+            }
+            double until=.75-flora.ReedPhase;
+            if(until<=0) until++;
+            site.emerge=LifeClock.Now+(adult?-StitchcaseEmergence.ClearTime:until*ReliefOutlet.Year);
+            return null;
         }
 
         void DrawStitchcases(Vector3 camera)
@@ -177,23 +242,29 @@ namespace Heliopause
             {
                 var root=roots[slot];
                 if((anchor+root.At-eye).sqrMagnitude>9*9) continue;
-                for(int stem=0;stem<CasesPerRoot;stem++)
+                var extra=ExtraCase(slot);
+                for(int index=0;index<CasesPerRoot+(extra.key==0?0:1);index++)
                 {
-                    if(seconds>=0)
+                    bool placed=index==CasesPerRoot;
+                    int stem=placed?extra.stem:index;
+                    double elapsed=placed?LifeClock.Now-extra.emerge:seconds;
+                    if(elapsed>=0)
                     {
-                        if(!OnReed(root,stem,inverse*(anchor+root.At),inverse,CaseId(slot,stem),out var life)) continue;
-                        float age=StitchcaseBed.Age(seconds,CaseRank(slot,stem,count),count);
+                        if(!OnReed(root,stem,inverse*(anchor+root.At),inverse,placed?extra.key:CaseId(slot,stem),
+                            out var life,placed?120:0)) continue;
+                        float age=placed?(float)elapsed:StitchcaseBed.Age(seconds,CaseRank(slot,stem,count),count);
                         bool alive=life.Pose(age,out var shell,out var adult);
+                        if(placed) caseTargets[slot]=(extra.key,Time.frameCount,shell.Position,alive,adult.Position);
                         models.Draw(in shell,true);
                         if(alive) models.Draw(in adult,true);
                         continue;
                     }
-                    ref var clock=ref caseTimes[(slot-2)*CasesPerRoot+stem];
+                    ref var clock=ref caseTimes[(slot-2)*(CasesPerRoot+1)+index];
                     double now=BinarySystem.Time,dt=now-clock.seen;
                     if(dt<0 || dt>.5) clock.pose=now;
                     else if(!clock.held) clock.pose=Math.Min(now,clock.pose+dt*(clock.resting?2:1));
                     clock.seen=now;
-                    var offset=Crawl(slot,stem,root.Scale,root.Turn,clock.pose,out var a);
+                    var offset=Crawl(slot,stem,root.Scale,root.Turn+(placed?extra.turn:0),clock.pose,out var a,placed?extra.key:0);
                     double x=FloraField.ReedEast+(double)root.At.x+offset.x;
                     double z=FloraField.ReedNorth+(double)root.At.z+offset.y;
                     if(!TryFloor(x,z,out float bed) || Waterline(x,z)-OpenOcean.Draft-bed<.03f ||
@@ -210,6 +281,7 @@ namespace Heliopause
                         a.Act=FaunaAct.Freeze;
                         a.Speed=a.Graze=0;
                     }
+                    if(placed) caseTargets[slot]=(extra.key,Time.frameCount,a.Position,false,default);
                     models.Draw(in a,true);
                 }
             }

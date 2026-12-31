@@ -1,3 +1,8 @@
+0389
+- Place Thimbleback nests and Stitchcases on Vesper in Creative
+- Place and undo a whole Galekite colony on a Vesper cliff
+- The flight guide shows where every ship keeps its foam gun
+
 0388
 - Use the new Builder, browse the Almanac and build free in Creative
 - Warp around a world to a marked place, even at night

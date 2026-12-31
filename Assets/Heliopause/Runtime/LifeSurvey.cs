@@ -953,16 +953,23 @@ namespace Heliopause
                     }
                     yield return 0;
                 }
-                if(steep<45) continue;
-                float dx=IntactHeight(e+4,n)-IntactHeight(e-4,n),dz=IntactHeight(e,n+4)-IntactHeight(e,n-4),grade=Mathf.Sqrt(dx*dx+dz*dz);
-                float high=IntactHeight(e+14*dx/grade,n+14*dz/grade)-IntactHeight(e-14*dx/grade,n-14*dz/grade);
-                float worth=steep+high*(steep>55 && high>20?2:1);
-                if(high<14 || worth<=best.Score) continue;
-                LifeLand.Sample(e,n,out var g);
-                best=new LifeSite{East=e,North=n,Height=g.Height,Score=worth,Heading=Mathf.Atan2(-dx,-dz),Room=high,Kind=LifeStation.Refuge,Species=Galekite};
+                if(!Cliff(e,n,steep,ref best)) continue;
                 yield return 0;
             }
             if(best.Score>0) d.cliffs.Add(best);
+        }
+
+        internal static bool Cliff(double e,double n,float steep,ref LifeSite best)
+        {
+            if(steep<45) return false;
+            float dx=IntactHeight(e+4,n)-IntactHeight(e-4,n),dz=IntactHeight(e,n+4)-IntactHeight(e,n-4),grade=Mathf.Sqrt(dx*dx+dz*dz);
+            if(grade<=0) return false;
+            float high=IntactHeight(e+14*dx/grade,n+14*dz/grade)-IntactHeight(e-14*dx/grade,n-14*dz/grade);
+            float worth=steep+high*(steep>55 && high>20?2:1);
+            if(high<14 || worth<=best.Score) return false;
+            LifeLand.Sample(e,n,out var g);
+            best=new LifeSite{East=e,North=n,Height=g.Height,Score=worth,Heading=Mathf.Atan2(-dx,-dz),Room=high,Kind=LifeStation.Refuge,Species=Galekite};
+            return true;
         }
     }
 }

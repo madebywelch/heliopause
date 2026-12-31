@@ -503,11 +503,12 @@ The printer makes a hand lamp, spare air, sealing foam, foam refills, cargo stra
 
 ### Seal a hull breach
 
-Hold **O** to locate each leak and see where to find a can. On foot, equip **Sealing foam** and hold left click over the hole until the hiss stops. Sweep along a torn hatch seal.
+Every ship starts with a full foam gun in the holder beside the foam socket. On Swift, look above the crates on the porch wall facing the helm. Leave a **Quick access** slot free and press **E** at the holder to take the gun.
 
-- **Free flight** starts with the can on **6**. On foot, press **Tab** to check the pack and drag the can to a numbered slot. Releasing it outside the grid cancels the move. Check ship stores and the suit closet if you changed gear.
-- **New journey** starts without a can. Pick up iron or graphite to reveal **Sealing foam** at the printer. A full can costs **1 steel and 2 carbon**. On Swift, press **E** at the porch bench to open the printer and **E** again when the can is ready.
-- **An empty can** stays in its slot. Equip it and hold **E** at the foam socket. On Swift, look above the crates on the porch wall facing the helm. A **Foam refill** tops up the ship's supply. Stow the can and press **E** at the socket to insert the refill.
+Hold **O** to locate each leak. On foot, aim at the hole and hold left click to spray. Sweep along a torn hatch seal. Hold **O** again to check that the hole count drops.
+
+- **Refill the can.** With the foam gun in hand, hold **Use** (**E**) at the foam socket. To top up the ship's supply, stow the gun and press **E** at the socket to insert a **Foam refill**.
+- **Print a spare.** Pick up iron or graphite to reveal **Sealing foam** at the printer. A full can costs **1 steel and 2 carbon**. On Swift, press **E** at the porch bench to open the printer and **E** again when the can is ready.
 
 ### Dig the ground
 

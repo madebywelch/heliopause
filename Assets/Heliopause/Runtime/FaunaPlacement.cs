@@ -14,13 +14,14 @@ namespace Heliopause
         const int Fish=100;
         static bool IsFish(int species) => species>=Fish && species<=Fish+2;
         internal const uint HearthSlot=123;
-        static readonly int[] choices={Reedhart,Frostback,Riftstalker,Ledgehorn,Ferndiver,Lowmane,Stonepip,Cellarer,Hearthkeeper,Thatchcurl,Fish,Fish+1,Fish+2,Mender,Hemling,Longhand};
+        static readonly int[] choices={Reedhart,Frostback,Riftstalker,Ledgehorn,Ferndiver,Lowmane,Stonepip,Cellarer,Hearthkeeper,Thatchcurl,Fish,Fish+1,Fish+2,Mender,Hemling,Longhand,Thimbleback,Stitchcase,StitchcaseAdult,Galekite};
         internal static ReadOnlySpan<int> AnimalChoices => choices;
         internal const uint RimeSlot=122;
         internal static string AnimalName(int species) => species switch {
             int fish when IsFish(fish)=>new MarineContact{Species=(MarineSpecies)(fish-Fish)}.Name,
             Hearthkeeper=>"Hearthkeeper family",Thatchcurl=>"Thatchcurl ring",Cellarer=>"Cellarer town",
-            Stonepip=>"Stonepip colony",Mender=>"Mender family",Hemling=>"Hemling colony",Longhand=>"Longhand",
+            Galekite=>"Galekite colony",Stonepip=>"Stonepip colony",Mender=>"Mender family",Hemling=>"Hemling colony",Longhand=>"Longhand",
+            Thimbleback=>"Thimbleback nest",Stitchcase=>"Stitchcase larva",StitchcaseAdult=>"Stitchcase adult",
             _=>FaunaModels.Build(species).Name
         };
         internal static bool RimeAnimal(int species) => species is Mender or Hemling or Longhand;
@@ -31,6 +32,7 @@ namespace Heliopause
             if(species==Cellarer) return new Vector3(64,.4f,64);
             if(species==Hearthkeeper) return new Vector3(132,2.5f,132);
             if(species==Thatchcurl) return new Vector3(13,.1f,13);
+            if(species==Galekite) return new Vector3(260,1,48);
             if(species==Stonepip) return new Vector3(114,.25f,114);
             if(species==Mender) return new Vector3(20,2,20);
             if(species==Hemling) return new Vector3(10,1,10);
@@ -38,6 +40,7 @@ namespace Heliopause
             if(IsFish(species))
                 return species==Fish+1?new Vector3(3.5f,.48f,3.25f):
                     2*new MarineContact{Species=(MarineSpecies)(species-Fish),Scale=1}.Body;
+            if(species==Thimbleback) return new Vector3(1.04f,.15f,1.04f);
             var b=FaunaModels.Build(species);
             return b.Size*new Vector3(2*b.Girth.x,Mathf.Max(b.Chest.y+b.Girth.y,b.Head.y+b.Cranium.y),
                 b.Head.z+b.Cranium.z-b.Chest.z+b.Girth.z);
@@ -73,8 +76,13 @@ namespace Heliopause
             if(a.exposure>=1) Collapse(index,default,default,dt,hardship:true);
         }
 
-        internal string AnimalSite(int species,Place point,out string warning,float heading=0)
+        internal string AnimalSite(int species,Place point,out string warning,float heading=0) =>
+            AnimalSite(species,point,out warning,heading,out _,out _);
+
+        string AnimalSite(int species,Place point,out string warning,float heading,out ShoreSite site,out LifeSite cliff)
         {
+            cliff=default;
+            site=default;
             warning=null;
             if(GuestPlacing) return "Only the host can place animals";
             if(Array.IndexOf(choices,species)<0) return "Animal unavailable";
@@ -96,6 +104,18 @@ namespace Heliopause
             }
             double x=point.East,z=LifeLand.Nearest(point.North,eyeZ);
             if(Away(x,z)>ActShy || !TryFloor(x,z,out float y)) return "Choose nearby ground";
+            if(species==Galekite)
+            {
+                if(!LifeNiche.Native(species,world)) return "Only on Vesper";
+                if(y+OpenOcean.Draft<Waterline(x,z)) return "Choose dry ground";
+                if(!LifeAtlas.Cliff(x,z,LifeLand.Slope(x,z),ref cliff) || cliff.Height+OpenOcean.Draft-Waterline(x,z)<8)
+                    return "Choose a steep cliff high above the water";
+                if(Blocked(x,z,y,1) || GroundLedger.Disturbed(x,z)) return "Needs an open cliff face";
+                warning="Galekites roam for kilometres by day and roost here at night";
+                return Kites.RoostSite(x,z);
+            }
+            if(species is Thimbleback or Stitchcase or StitchcaseAdult)
+                return world==0?ShoreHabitat(species,x,z,out site):"Only on Vesper";
             if(IsFish(species))
                 return game.Marine.Release((MarineSpecies)(species-Fish),point,heading,0,out warning);
             if(species is Hearthkeeper or Thatchcurl)
@@ -132,9 +152,16 @@ namespace Heliopause
         internal string PlaceAnimal(int species,Place point,float heading,out uint key)
         {
             key=0;
-            string why=AnimalSite(species,point,out _,heading);
+            string why=AnimalSite(species,point,out _,heading,out var shoreSite,out var cliff);
             if(why!=null) return why;
             double now=LifeClock.Now;
+            if(species==Galekite)
+            {
+                uint roost=(LifeHash.Of(++placementSerial,(uint)now)&~127u)|KiteField.RoostSlot;
+                if(!Kites.SettleRoost(cliff,roost)) return "Choose another cliff";
+                key=roost;
+                return null;
+            }
             if(RimeAnimal(species))
             {
                 uint id;
@@ -168,6 +195,16 @@ namespace Heliopause
                     return null;
                 }
                 return "Needs a wider stretch of undisturbed sand";
+            }
+            if(shoreSite.fern!=0 || shoreSite.slot!=0)
+            {
+                do key=(LifeHash.Of(++placementSerial,(uint)now)&~127u)|ShoreSlot;
+                while(ShoreIndex(key)>=0);
+                shoreReport=0;
+                shoreSite.key=key;
+                shore[shoreCount++]=shoreSite;
+                surveyAt=0;
+                return null;
             }
             if(species==Stonepip)
             {
@@ -205,6 +242,114 @@ namespace Heliopause
             return "No adult available";
         }
 
+        // Keep the fern identity for hunts and claims. Only the placement
+        // handle belongs to Creative. One nest per sedge catchment as in Gather.
+        const uint ShoreSlot=119;
+        const int ShoreLimit=12;
+        struct ShoreSite
+        {
+            internal uint key,fern;
+            internal Vector2Int cell;
+            internal byte slot,stem;
+            internal float turn;
+            internal double emerge;
+        }
+        readonly ShoreSite[] shore=new ShoreSite[ShoreLimit];
+        int shoreCount;
+        float shoreReport;
+
+        int ShoreIndex(uint key)
+        {
+            for(int i=0;i<shoreCount;i++) if(shore[i].key==key) return i;
+            return -1;
+        }
+
+        uint ShoreFern(int x,int z)
+        {
+            for(int i=0;i<shoreCount;i++)
+                if(shore[i].fern!=0 && shore[i].cell.x==x && shore[i].cell.y==z) return shore[i].fern;
+            return 0;
+        }
+
+        string ShoreHabitat(int species,double x,double z,out ShoreSite site)
+        {
+            site=default;
+            if(shoreCount>=ShoreLimit) return "Too many shore animals nearby";
+            if(!flora || !flora.Foraging) return "Choose nearby ground";
+            if(species!=Thimbleback) return ReedSite(x,z,species==StitchcaseAdult,out site);
+            if(Away(x,z)>15 || !flora.PairShelter(x,z,out _,out _,out var nest) || nest.key==0 ||
+                flora.EmptyBank(seed,nest.key)) return "Choose a wet marsh fern near Ribbon Sedge";
+            var cell=nest.cell;
+            var pair=flora.Sleepers;
+            if(ShoreFern(cell.x,cell.y)!=0 || flora.Bank(cell.x,cell.y,out _) ||
+                pair.awake && DistanceSq(pair.bedEast-nest.east,pair.bedNorth-nest.north)<.36f)
+                return "Thimblebacks already live here";
+            if(Blocked(nest.east,nest.north,nest.ground,.18f)) return "Needs more room";
+            site.fern=nest.key;
+            site.cell=cell;
+            return null;
+        }
+
+        void DropShore(int index)
+        {
+            shore[index]=shore[--shoreCount];
+            surveyAt=0;
+        }
+
+        void UpdateShore()
+        {
+            if(shoreCount==0) return;
+            if(shoreReport>0 && (!GuestPlacing || Time.unscaledTime>shoreReport))
+            {
+                shoreCount=0;
+                shoreReport=0;
+                surveyAt=0;
+                return;
+            }
+            if(GuestPlacing) return;
+            for(int i=shoreCount-1;i>=0;i--)
+            {
+                ref var s=ref shore[i];
+                if(s.fern!=0 ? flora && flora.EmptyBank(seed,s.fern) :
+                    LifeClock.Now-s.emerge>=.375*ReliefOutlet.Year) DropShore(i);
+            }
+        }
+
+        void AimShore(Ray ray,ref float limit,ref uint key)
+        {
+            float nearest=limit;
+            uint hit=key;
+            void Test(uint handle,Vector3 at,float size)
+            {
+                if(!new Bounds(at,Vector3.one*size).IntersectRay(ray,out float d) || d>nearest) return;
+                nearest=d;
+                hit=handle;
+            }
+            for(int i=0;i<shoreCount;i++)
+            {
+                var s=shore[i];
+                if(s.slot!=0)
+                {
+                    ref var target=ref caseTargets[s.slot];
+                    if(target.key!=s.key || Time.frameCount-target.frame>1) continue;
+                    Test(s.key,target.shell,.09f);
+                    if(target.alive) Test(s.key,target.adult,.09f);
+                    continue;
+                }
+                for(int j=0;j<banks;j++)
+                {
+                    ref var nest=ref nests[j];
+                    if(nest.key!=s.fern || flora.EmptyBank(seed,nest.key)) continue;
+                    if(TryFloor(nest.east,nest.north,out float y))
+                        Test(s.key,inverse*Relative(nest.east,nest.north,y),.58f);
+                    for(int k=2*j;k<2*j+2;k++)
+                        if(pairPoses[k].Id!=0) Test(s.key,BankPosition(pairPoses[k]),.21f);
+                }
+            }
+            limit=nearest;
+            key=hit;
+        }
+
         bool AlreadyPlaced(uint key)
         {
             for(int i=0;i<Count;i++) if(animals[i].pose.Herd==key) return true;
@@ -228,6 +373,8 @@ namespace Heliopause
                 distanceToObstruction=d;
                 key=p.Herd;
             }
+            if(kites!=null) kites.Aim(ray,ref distanceToObstruction,ref key,east,north,height,inverse);
+            AimShore(ray,ref distanceToObstruction,ref key);
             uint family=Hearths?.AimedHome(ray,distanceToObstruction)??0;
             if(family!=0) return family;
             uint town=World==Ochre
@@ -259,9 +406,16 @@ namespace Heliopause
         internal string RemoveAnimal(uint key)
         {
             if(GuestPlacing) return "Only the host can remove animals";
+            if(kites?.RemoveRoost(key)==true) return null;
             if(frost?.Undo(key)==true) return null;
             if(Hearths?.RemoveHome(key)==true) return null;
             if(colonies?.RemoveCellar(key)==true) return null;
+            int index=ShoreIndex(key);
+            if(index>=0)
+            {
+                DropShore(index);
+                return null;
+            }
             if(colonies?.RemoveTown(key)==true) return null;
             for(int i=0;i<Count;i++)
                 if(animals[i].placed && animals[i].pose.Herd==key)
@@ -478,6 +632,124 @@ namespace Heliopause
             additions.Clear();
             foreach(var a in sites) additions.Add(a);
             expires=Time.unscaledTime+2;
+        }
+    }
+
+    internal sealed partial class KiteField
+    {
+        internal const uint RoostSlot=121;
+        readonly (uint key,Vector3 center,float scale)[] target=new (uint,Vector3,float)[Drawn];
+        int targets;
+
+        internal string RoostSite(double x,double z)
+        {
+            if(colonyCount>=Colonies) return "Four Galekite colonies already nearby";
+            for(int i=0;i<colonyCount;i++)
+                if(Far(colonies[i].site.East-x,colonies[i].site.North-z)<260) return "Too close to another Galekite colony";
+            return null;
+        }
+
+        internal bool SettleRoost(in LifeSite site,uint key)
+        {
+            int before=colonyCount;
+            Found(site,key,true);
+            return colonyCount>before;
+        }
+
+        internal void Aim(Ray ray,ref float limit,ref uint key,double east,double north,float height,Quaternion inverse)
+        {
+            for(int i=0;i<colonyCount;i++)
+            {
+                ref var c=ref colonies[i];
+                if(!c.placed) continue;
+                var center=inverse*new Vector3((float)(c.site.East-east),c.site.Height-height,(float)(c.site.North-north));
+                if(!new Bounds(center,Vector3.one*3).IntersectRay(ray,out float d) || d>limit) continue;
+                limit=d;
+                key=c.key;
+            }
+            for(int i=0;i<targets;i++)
+            {
+                var t=target[i];
+                if(!new Bounds(t.center,Vector3.one*t.scale).IntersectRay(ray,out float d) || d>limit) continue;
+                limit=d;
+                key=t.key;
+            }
+        }
+
+        internal bool RemoveRoost(uint key)
+        {
+            for(int i=0;i<colonyCount;i++)
+                if(colonies[i].placed && colonies[i].key==key) { Disband(i); return true; }
+            return false;
+        }
+
+        void Disband(int index)
+        {
+            // Carcasses can be shared. Remove just these guests and shift
+            // their seats out of every feeding turn before moving bird indices.
+            foreach(var t in tables)
+            {
+                if(t.id==0) continue;
+                for(int j=t.count-1;j>=0;j--)
+                {
+                    if(birds[t.guests[j].bird].colony!=index) continue;
+                    Array.Copy(t.guests,j+1,t.guests,j,t.count-j-1);
+                    t.count--;
+                    int lower=(1<<j)-1;
+                    for(int s=0;s<Slices;s++)
+                    {
+                        int seats=t.turns[s];
+                        t.turns[s]=(ushort)((seats&lower)|((seats>>1)&~lower));
+                    }
+                    if(t.count==0) t.id=0;
+                }
+            }
+            for(int k=Count-1;k>=0;k--) if(birds[k].colony==index) Drop(k);
+            for(int i=targets-1;i>=0;i--) if(target[i].key==colonies[index].key) target[i]=target[--targets];
+            colonies[index]=colonies[--colonyCount];
+            for(int k=0;k<Count;k++) if(birds[k].colony==colonyCount) birds[k].colony=index;
+        }
+
+        internal int PlacedRoosts(Span<uint> keys,Span<LifeSite> sites)
+        {
+            int n=0;
+            for(int i=0;i<colonyCount;i++)
+                if(colonies[i].placed)
+                {
+                    keys[n]=colonies[i].key;
+                    sites[n++]=colonies[i].site;
+                }
+            return n;
+        }
+
+        internal void FollowRoosts(ReadOnlySpan<uint> keys,Span<LifeSite> sites,double x,double z)
+        {
+            for(int i=colonyCount-1;i>=0;i--)
+                if(colonies[i].placed && keys.IndexOf(colonies[i].key)<0) Disband(i);
+            for(int j=0;j<keys.Length;j++)
+            {
+                int existing=-1,farthest=-1;
+                float distance=-1;
+                for(int i=0;i<colonyCount;i++)
+                {
+                    ref var c=ref colonies[i];
+                    if(c.key==keys[j]) { existing=i; break; }
+                    float d=Far(c.site.East-x,c.site.North-z);
+                    if(!c.placed && d>distance) { farthest=i; distance=d; }
+                }
+                if(existing<0)
+                {
+                    if(colonyCount==Colonies && farthest>=0) Disband(farthest);
+                    ref var site=ref sites[j];
+                    site.North=LifeLand.Nearest(site.North,z);
+                    site.Score=1; // Every qualifying cliff saturates the colony size rule.
+                    site.Species=FaunaKinds.Galekite;
+                    site.Kind=LifeStation.Refuge;
+                    if(!SettleRoost(site,keys[j])) continue;
+                    existing=colonyCount-1;
+                }
+                colonies[existing].report=Time.unscaledTime;
+            }
         }
     }
 

@@ -16,8 +16,9 @@ namespace Heliopause
         internal const int Bytes=48;        // For one animal
         const byte None=255, Unsaid=254;    // A companion that is nobody, or not in this packet
         internal const byte BankTag=254;
-        const byte PastureTag=253,TownTag=252,CellarTag=251,HearthTag=249,RimeTag=244;
-        bool reportingTowns,reportingHomes,reportingIce;
+        const byte PastureTag=253,TownTag=252,CellarTag=251,HearthTag=249,RimeTag=244,RoostTag=248;
+        internal const byte ShoreTag=247;
+        bool reportingTowns,reportingShore,reportingHomes,reportingIce,reportingRoosts;
         Sample[] incoming=new Sample[FaunaField.Capacity], current=new Sample[FaunaField.Capacity];
         int count,owner=-1,world=-1;
         float received,next,soon;
@@ -268,6 +269,13 @@ namespace Heliopause
         internal override Verdict Receive(int source,BinaryReader reader)
         {
             byte tag=reader.ReadByte();
+            if(tag==ShoreTag)
+            {
+                if(source!=0 || crew.IsHost) return Verdict.Malformed;
+                bool local=OceanWorld.World==0 && game?.Fauna!=null && crew.LocalPeer>=0 &&
+                    Authority(crew.LocalPeer,AuthorityRadius)==source;
+                return FaunaField.ReadShore(reader,local?game.Fauna:null);
+            }
             if(tag==RimeTag)
             {
                 if(source!=0 || crew.IsHost) return Verdict.Malformed;
@@ -289,27 +297,33 @@ namespace Heliopause
                 ice.FollowSites(sites);
                 return Verdict.Applied;
             }
-            if(tag is TownTag or CellarTag or HearthTag)
+            if(tag is TownTag or CellarTag or HearthTag or RoostTag)
             {
+                bool roost=tag==RoostTag;
                 bool cellar=tag==CellarTag;
                 if(source!=0 || crew.IsHost) return Verdict.Malformed;
                 uint planet=reader.ReadUInt32();
                 int n=reader.ReadByte();
                 bool hearth=tag==HearthTag;
-                if(n>(hearth?2:ColonyField.Towns)) return Verdict.Malformed;
+                if(n>(roost?KiteField.Colonies:hearth?2:ColonyField.Towns)) return Verdict.Malformed;
                 Span<uint> keys=stackalloc uint[n];
                 Span<LifeSite> sites=stackalloc LifeSite[n];
                 for(int i=0;i<n;i++)
                 {
                     keys[i]=reader.ReadUInt32();
                     sites[i]=new LifeSite{East=reader.ReadDouble(),North=reader.ReadDouble(),Heading=reader.ReadSingle()};
+                    if(roost)
+                    {
+                        sites[i].Height=reader.ReadSingle();
+                        if(!float.IsFinite(sites[i].Height) || keys[..i].IndexOf(keys[i])>=0) return Verdict.Malformed;
+                    }
                     if(hearth)
                     {
                         int kind=reader.ReadByte();
                         if(kind>1 || keys[..i].IndexOf(keys[i])>=0) return Verdict.Malformed;
                         sites[i].Species=kind==1?FaunaKinds.Thatchcurl:FaunaField.Hearthkeeper;
                     }
-                    if((keys[i]&127)!=(hearth?FaunaField.HearthSlot:cellar?124u:126u) || !double.IsFinite(sites[i].East) || !double.IsFinite(sites[i].North) ||
+                    if((keys[i]&127)!=(roost?KiteField.RoostSlot:hearth?FaunaField.HearthSlot:cellar?124u:126u) || !double.IsFinite(sites[i].East) || !double.IsFinite(sites[i].North) ||
                         !float.IsFinite(sites[i].Heading)) return Verdict.Malformed;
                 }
                 if(reader.BaseStream.Position!=reader.BaseStream.Length) return Verdict.Malformed;
@@ -318,6 +332,7 @@ namespace Heliopause
                     crew.LocalPeer<0 || Authority(crew.LocalPeer,AuthorityRadius)!=source) return Verdict.Ignored;
                 if(hearth) game.Fauna.Hearths?.FollowHomes(keys,sites);
                 else if(cellar) game.Fauna.Colonies.FollowCellars(keys,sites);
+                else if(roost) game.Fauna.Kites.FollowRoosts(keys,sites,game.Fauna.EyeEast,game.Fauna.EyeNorth);
                 else game.Fauna.FollowTowns(keys,sites);
                 return Verdict.Applied;
             }
@@ -465,6 +480,11 @@ namespace Heliopause
             }
             if(whole && crew.IsHost && crew.LocalPeer==0 && (OceanWorld.World==0 || OceanWorld.World==OceanWorld.Ochre))
             {
+                if(OceanWorld.World==0 && game.Fauna.WriteShore(writer,ref reportingShore))
+                {
+                    Send(stream.ToArray());
+                    stream.SetLength(0);
+                }
                 var towns=game.Fauna.Colonies;
                 bool cellar=OceanWorld.World==OceanWorld.Ochre;
                 int n=cellar?LifeTown.Placed.Count:0;
@@ -495,6 +515,29 @@ namespace Heliopause
                     reportingTowns=n>0;
                 }
             }
+            if(whole && crew.IsHost && crew.LocalPeer==0 && OceanWorld.World==0)
+            {
+                Span<uint> keys=stackalloc uint[KiteField.Colonies];
+                Span<LifeSite> sites=stackalloc LifeSite[KiteField.Colonies];
+                int n=game.Fauna.Kites.PlacedRoosts(keys,sites);
+                if(n>0 || reportingRoosts)
+                {
+                    writer.Write(RoostTag);
+                    writer.Write(OceanWorld.Seed(0));
+                    writer.Write((byte)n);
+                    for(int i=0;i<n;i++)
+                    {
+                        writer.Write(keys[i]);
+                        writer.Write(sites[i].East);
+                        writer.Write(sites[i].North);
+                        writer.Write(sites[i].Heading);
+                        writer.Write(sites[i].Height);
+                    }
+                    Send(stream.ToArray());
+                    stream.SetLength(0);
+                    reportingRoosts=n>0;
+                }
+            }
             if(OceanWorld.World==0 && game.Fauna.WriteBanks(writer,whole,LifeClock.Now))
             {
                 Send(stream.ToArray());
@@ -522,6 +565,79 @@ namespace Heliopause
 
     public sealed partial class FaunaField
     {
+        // The guest surveys its own plants. A fern cell or a downstream
+        // reed slot plus the emergence time is enough to replay the animal.
+        internal bool WriteShore(BinaryWriter writer,ref bool reporting)
+        {
+            if(shoreCount==0 && !reporting) return false;
+            reporting=shoreCount>0;
+            writer.Write(CrewWildlife.ShoreTag);
+            writer.Write(seed);
+            writer.Write((byte)shoreCount);
+            for(int i=0;i<shoreCount;i++)
+            {
+                ref var s=ref shore[i];
+                writer.Write(s.key);
+                writer.Write(s.fern);
+                if(s.fern!=0)
+                {
+                    writer.Write(s.cell.x);
+                    writer.Write(s.cell.y);
+                }
+                else
+                {
+                    writer.Write(s.slot);
+                    writer.Write(s.stem);
+                    writer.Write(s.turn);
+                    writer.Write(s.emerge);
+                }
+            }
+            return true;
+        }
+
+        internal static Verdict ReadShore(BinaryReader reader,FaunaField field)
+        {
+            uint planet=reader.ReadUInt32();
+            int count=reader.ReadByte();
+            if(count>ShoreLimit) return Verdict.Malformed;
+            Span<ShoreSite> sites=stackalloc ShoreSite[count];
+            sites.Clear();
+            for(int i=0;i<count;i++)
+            {
+                ref var s=ref sites[i];
+                s.key=reader.ReadUInt32();
+                if((s.key&127)!=ShoreSlot) return Verdict.Malformed;
+                s.fern=reader.ReadUInt32();
+                if(s.fern!=0)
+                {
+                    s.cell=new Vector2Int(reader.ReadInt32(),reader.ReadInt32());
+                    if(!Heliopause.Place.Valid(0,(double)s.cell.x*FloraField.GrassSide,
+                        (double)s.cell.y*FloraField.GrassSide,400)) return Verdict.Malformed;
+                }
+                else
+                {
+                    s.slot=reader.ReadByte();
+                    s.stem=reader.ReadByte();
+                    s.turn=reader.ReadSingle();
+                    s.emerge=reader.ReadDouble();
+                    if(s.slot<2 || s.slot>=FloraField.ReedSlots || s.stem>=CasesPerRoot ||
+                        !float.IsFinite(s.turn) || !double.IsFinite(s.emerge)) return Verdict.Malformed;
+                }
+                for(int j=0;j<i;j++)
+                    if(s.key==sites[j].key || (s.fern==0?s.slot==sites[j].slot:
+                        sites[j].fern!=0 && sites[j].cell==s.cell)) return Verdict.Malformed;
+            }
+            if(reader.BaseStream.Position!=reader.BaseStream.Length) return Verdict.Malformed;
+            if(field==null || field.world!=0 || field.seed!=planet) return Verdict.Ignored;
+            if(field.shoreCount!=count) field.surveyAt=0;
+            for(int i=0;i<count;i++)
+                if(field.shore[i].key!=sites[i].key) field.surveyAt=0;
+            sites.CopyTo(field.shore);
+            field.shoreCount=count;
+            field.shoreReport=Time.unscaledTime+2;
+            return Verdict.Applied;
+        }
+
         double lastBankReport=-1;
         const byte NoSeat=2;
 
