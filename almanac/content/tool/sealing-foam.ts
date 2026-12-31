@@ -18,7 +18,7 @@ export default {
     "repariere",
   ],
   since: "0080",
-  changed: "0393",
+  changed: "0466",
   related: ["swift", "kestrel", "dray", "heron", "turnstone", "soil-hose", "ores", "room", "ochre"],
   summary: "Sealing foam stops air leaks in ships, homes and shelters.",
   action:
@@ -51,7 +51,7 @@ export default {
       // Runtime/Kestrel.cs (Survey), DamageSurvey.cs (DrawDamageSurvey), HullPuncture.cs (Shut).
       heading: "Check a cracked window",
       keywords: ["structural survey", "hull damage", "broken glass"],
-      body: "Hold O at the helm or on foot. On foot or during a spacewalk, hold D-pad left to scan and release to stop. At the helm, open More with D-pad down and choose Hull scan. Press Circle to close it. The hull turns transparent in your current view. Follow the arrows at the edge of the screen to damage behind you. If a window has a hole, spray the gap and check that the hole count drops. Cracks can still show around the foam.",
+      body: "Hold O at the helm or on foot. On foot or during a spacewalk, hold D-pad left to scan and release to stop. At the helm, open More with D-pad down and choose Hull scan. Press Circle to close it. The hull turns transparent in your current view. Follow the arrows at the edge of the screen to damage behind you. If a window has a hole, spray along the edge and check that the hole count drops. Cracks can still show around the foam.",
       picture: {
         src: "/0378-foam.webp",
         alt: "A patch of pale foam fills a gap in Swift’s windscreen. Fine cracks still run across the glass.",
@@ -59,8 +59,9 @@ export default {
     },
     {
       // Runtime/HullPuncture.cs, HullDamage.cs (UpdateVent), DamageSurvey.cs, FieldCasting.cs and HeldTools.cs.
+      // Runtime/FoamYard.cs, FoamBond.cs (contact with the cut hull).
       heading: "A silent hole in the hull",
-      body: "Look for daylight through torn metal. On Vesper a hole goes quiet when cabin and outside pressure match. Hold O and check the hole count. “No flow” means the hole is still open. Climb into thinner air and the hiss can return. Use the white can with the blue gauge. Spray the hole and check that the count drops. For torn metal on your own ship, you can also print a Hull plate from 4 steel. Carry it in your pack, stand within 2.45 m and press F at Fit hull plate. Each tear takes one plate. Plates won’t fit windows or doors.",
+      body: "Look for daylight through torn metal. On Vesper a hole goes quiet when cabin and outside pressure match. Hold O and check the hole count. “No flow” means the hole is still open. Climb into thinner air and the hiss can return. Use the white can with the blue gauge. Foam passes through gaps in metal and glass. Spray the torn edge and check that the count drops. For torn metal on your own ship, you can also print a Hull plate from 4 steel. Carry it in your pack, stand within 2.45 m and press F at Fit hull plate. Each tear takes one plate. Plates won’t fit windows or doors.",
       picture: {
         src: "/tool-foam.webp",
         alt: "A gloved hand holds the foam gun with its blue gauge facing the pilot.",

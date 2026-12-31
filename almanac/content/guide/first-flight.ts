@@ -46,7 +46,7 @@ export default {
     ...suits.map((s) => s.name),
   ],
   since: "0008",
-  changed: "0453",
+  changed: "0467",
   related: [
     "swift",
     "soil-press",
@@ -55,6 +55,9 @@ export default {
     "shelter",
     "robot",
     "furnace",
+    "power-post",
+    "home-panel",
+    "freight",
     "liquids",
     "vesper-plants",
     "cellarer",
@@ -88,9 +91,10 @@ export default {
     ...startupHelp,
     {
       // Runtime/Instruments.cs (FlightHint), SettingsMenu.cs and SettingsTable.cs.
+      // Runtime/SettingsMenu.cs (pause during graphics checks).
       heading: "Find a flight hint",
       keywords: ["paused", "settings", "missing hints"],
-      body: "Press Esc during a flight. Look under Paused, to the left of Quests and Almanac. The tip changes as you move from the helm to the cabin or step outside. If it’s missing, check Hints under On screen.",
+      body: "Press Esc during a flight. Look under Paused, to the left of Quests and Almanac. The tip changes as you move from the helm to the cabin or step outside. If it’s missing, check Hints under On screen. You can open Controls even while the game checks your graphics.",
       picture: {
         src: "/0417-pause.webp",
         alt: "While landed, the two-line hint explains how to use the chair, chart table or berth.",
@@ -117,6 +121,16 @@ export default {
       },
     },
     {
+      // Runtime/KeyMap.cs (all.outside), Expedition.cs (Act.View), GroundKeep.cs (near).
+      heading: "Watch lift-off from outside",
+      keywords: ["outside view", "third person", "camera"],
+      body: "At the helm, press V to see the ship from outside. The ground moves more smoothly during lift-off and approach when you’re within 60 m of the ground and flying at 30 m/s or less. After a crash, the camera glides back to the ship. Press V again to return to the cockpit.",
+      picture: {
+        src: "/swift-fans.webp",
+        alt: "Swift hovers over grass with two green fan pods beside the hull.",
+      },
+    },
+    {
       // Runtime/Avionics.cs (TerrainSwitch, EmergencyLamps).
       heading: "Read the ship’s panels",
       keywords: ["terrain alerts", "gear up", "dark cockpit", "low pressure", "low air"],
@@ -130,16 +144,40 @@ export default {
       body: "Read Flight before trying again. TOO HEAVY TO LIFT means you need to unload cargo. RECOVER DRILL means the rig is still down. On the ground, watch for STEPS DOWN or STEPS BLOCKED as the boarding steps unfold. If the legs are buried, BURIED shows how deep. Watch BREAKING FREE climb as the ship works loose.",
       picture: { src: "/helm.webp", alt: "The flight instruments in front of Swift’s pilot seat." },
     },
+    {
+      // Runtime/FlightOptions.cs, Avionics.cs (TerrainSwitch), HelmPointer.cs (ToggleSafe).
+      // Expedition.cs (ProtectFlight, SoftSink), TerrainWarning.cs (Predict), ProximityFlight.cs (Thrust).
+      heading: "When safe autopilot brakes",
+      keywords: ["ship stops", "automatic braking", "autopilot engaged", "crash"],
+      body: "Safe autopilot is on by default. If a crash is imminent during powered flight near the surface, the ship cancels cruise, levels out and brakes. It also brakes on cruise after you leave the helm. Look for AUTOPILOT ENGAGED on the flight panel.\nTo fly on after the stop, release the controls and steer clear. To land instead, keep holding only C or L2 through the stop. With the gear down and at least three legs intact, the ship eases down toward 1.8 m/s at full input.\nTo switch it off, hold Alt or Option at the helm and click SAFE AUTOPILOT ON at the bottom of NAV. Click again to restore it. The shortcut is Alt + Left Shift + Backspace. Muting terrain alerts alone keeps automatic braking on.",
+      picture: {
+        src: "/0460-autopilot.webp",
+        alt: "The flight panel shows AUTOPILOT ENGAGED above the speed readout and BRAKING below it.",
+      },
+    },
     ...terrainRadar,
     {
       // Runtime/Expedition.cs (Flight, GearWarnings), ProximityFlight.cs, VesselAudio.cs.
       // Expedition.cs (HatchAnswerInPrompt), Instruments.cs (Dangers), BoardingSteps.cs (HatchHint).
       // Runtime/DebrisField.cs (Touch).
+      // Runtime/FlightControls.cs (GearCall, GearTone), HullDamage.cs (AirLoad), Avionics.cs.
       heading: "Coast, brake and land",
-      body: "Hold W to fly forward. Add Shift to boost. With hints on, holding Shift alone reminds you to press W. Let go and you coast. Over flat ground, press X or H to brake and hold position. H keeps your pitch and bank. Press R to level out. L or D-pad up raises or lowers the landing gear at any speed. Slow down before lowering it. Fast airflow can tear the legs off. Listen for a soft clunk as the legs lock. Tap C to descend. You keep sinking when you let go, so brake early and tap C again for the last few metres. On a controller, use L2 to descend and Circle to brake. On a moon rock, TOO STEEP means the ship is tilted more than 22° from the local surface. Adjust pitch and bank to match the rock and touch down below 2 m/s.",
+      body: "Hold W to fly forward. Add Shift to boost. With hints on, holding Shift alone reminds you to press W. Let go and you coast. Over flat ground, press X or H to brake and hold position. H keeps your pitch and bank. Press R to level out. L or D-pad up raises or lowers the landing gear at any speed. Slow down before lowering it. A soft clunk means the legs have locked. Two short falling chirps mean fast airflow could tear them off. If you see LEGS OUT, SLOW DOWN, brake or raise the legs. Tap C to descend. You keep sinking when you let go, so brake early and tap C again for the last few metres. On a controller, use L2 to descend and Circle to brake. On a moon rock, TOO STEEP means the ship is tilted more than 22° from the local surface. Adjust pitch and bank to match the rock and touch down below 2 m/s.",
       picture: {
-        src: "/swift-frame.webp",
-        alt: "Swift rests on its landing legs with the side door open.",
+        src: "/0457-legs.webp",
+        alt: "LEGS OUT, SLOW DOWN appears in amber below the flight instruments.",
+      },
+    },
+    {
+      // Runtime/HullDamage.cs (BreakLeg), VesselAudio.cs, FlightControls.cs, Avionics.cs.
+      // DamageSurvey.cs, CourierManifest.cs (Docked), FreightEconomy.cs, FreightBoard.cs, HomeBoard.cs.
+      // Runtime/Burial.cs (ImpactLoad).
+      heading: "Repair a broken landing leg",
+      keywords: ["hull survey", "landing gear", "no landing legs left", "crash"],
+      body: "After a crash, check the end of the ship that hit first. It takes the worst damage. A loud crash and LANDING LEG BROKEN mean a leg has torn off. With the gear down, GEAR 3/4 means three legs remain. At GEAR 0/4 the gear controls stop working. Hold O to see the broken mount and repair instructions in the hull survey.\nLand on dry ground. At the helm, press M, open Ship and choose Repair ship. Check the price and select Confirm. Each missing leg adds 110 credits to the bill.\nShort of credits? Plug the ship into your home’s power post. On the home panel, open Ship and choose Mend the ship to spend the weight of building stock shown. In a crew, the captain handles repairs.",
+      picture: {
+        src: "/power-port-open.webp",
+        alt: "The ship cable plugs in beside the boarding steps for repairs at home.",
       },
     },
     {
@@ -173,13 +211,20 @@ export default {
       },
     },
     {
-      // Runtime/Inventory.cs (DrawHotbar), Instruments.cs (WalkingAim), HomeBoard.cs.
+      // Runtime/Inventory.cs (DrawHotbar), Instruments.cs (WalkingAim, WalkingAction, AimLine), HomeBoard.cs.
       heading: "Where did the belt go?",
-      keywords: ["belt disappeared", "hotbar", "aimed actions", "door prompts"],
-      body: "Switch tools or change multi-tool modes to see the belt for three seconds. When it folds away, your tool and mode stay at the lower right. The clock beside a door prompt means holding the key gives you more choices. Tap E to open the door. Hold E, point at an action and release to choose it. Release in the centre or press Esc to cancel.",
+      keywords: [
+        "belt disappeared",
+        "hotbar",
+        "aim prompts",
+        "aimed actions",
+        "snow",
+        "door prompts",
+      ],
+      body: "Switch tools or change multi-tool modes to see the belt for three seconds. When it folds away, your tool and mode stay at the lower right.\nLook just below your aim for the key or button to use. Each action has a dark background so you can read it against snow or a bright window. The clock beside a door prompt means holding the key gives you more choices. Tap E to open the door. Hold E, point at an action and release to choose it. Release in the centre or press Esc to cancel.",
       picture: {
-        src: "/0380-door.webp",
-        alt: "A white dot marks the door. E Open door and F Stay open appear below it.",
+        src: "/0459-snow.webp",
+        alt: "Against the snow, a dark strip below the aiming dot reads “Hold R2 Dig”.",
       },
     },
     {
@@ -193,9 +238,9 @@ export default {
       },
     },
     {
-      // Runtime/Inventory.cs (slot layout and Send stack).
+      // Runtime/Inventory.cs (slot layout and Send stack), Expedition.cs (HandReach), HomeBoard.cs (HomeReach), ShipCargo.cs (Aim).
       heading: "Move a stack between pack and locker",
-      body: "Open a locker, ship storage or a furnace. Your pack stays on the left. The slots on the right match it in size. Click an item to send one across or Shift-click to send the whole stack. On a controller, select the stack and choose Send stack.",
+      body: "No prompt at a machine or cargo case? Step within 2 m and aim at it.\nOpen a locker, ship storage or a furnace. Your pack stays on the left. The slots on the right match it in size. Click an item to send one across or Shift-click to send the whole stack. On a controller, select the stack and choose Send stack.",
       picture: {
         src: "/0392-locker.webp",
         alt: "The pack and belt sit beside a locker holding nine steel bars and four panes of glass.",
@@ -213,10 +258,10 @@ export default {
     },
     {
       // Runtime/JourneyNext.cs (StockOffer), FreightEconomy.cs, Items.cs (KitKg), HomeLedger.cs.
-      // Runtime/FreightBoard.cs (Review purchase).
+      // FreightBoard.cs (Review purchase), CrewHomes.cs (Remember), JourneyRecord.cs (VisitorBalance).
       heading: "Buy building blocks",
       keywords: ["building crates", "SITE", "soil press"],
-      body: "SITE marks your first landing spot. In New journey you start with 180 blocks aboard, each weighing 1 kg. After you unfold your shelter crate, a furnace costs 110 blocks and a power post costs 60. That leaves 10 blocks. When you run short, check the Builder for the distance to SITE and the crate price. In a crew, the host buys the crates. At the helm, press M, choose Ship, then Review purchase. Check the blocks and credits under After purchase, then choose Confirm purchase. You get 300 blocks for 360 credits. If you’ve flown away, land on dry ground within 150 m of SITE first. Park within 60 m of your home to build from the ship.",
+      body: "SITE marks your first landing spot. In New journey you start with 180 blocks aboard, each weighing 1 kg. After you unfold your shelter crate, a furnace costs 110 blocks and a power post costs 60. That leaves 10 blocks. When you run short, check the Builder for the distance to SITE and the crate price. In a crew, the host buys the crates. If you’re a guest, you keep your leftover blocks when the host reloads, even if you have less than one crate (30 kg). At the helm, press M, choose Ship, then Review purchase. Check the blocks and credits under After purchase, then choose Confirm purchase. You get 300 blocks for 360 credits. If you’ve flown away, land on dry ground within 150 m of SITE first. Park within 60 m of your home to build from the ship.",
       picture: photos.shelter,
     },
     {
@@ -314,10 +359,10 @@ export default {
       // QuestText.cs (MeltCost, WorkshopShort, Heat), JourneyNext.cs (Workshop).
       heading: "Pin a quest to your visor",
       keywords: ["Quests", "F5", "quest costs", "hide from visor", "pickup messages"],
-      body: "From First iron through A light to carry, your visor moves to the next unfinished quest in the list. The hint stays in view while you aim the scanner. “Oil at home” is optional.\nPress F5 or choose More > Quests on a controller. Select First steel and compare its cost with the numbers under Have. While you’re away on the same planet, Have includes ore in your furnace at home. If you’ve already built the furnace, the quest points you back to the workshop. Press Tab or R1 for power instructions.\nSelect a quest marked Later or Optional, then choose Pin to visor. The row changes to Current. Close Quests to see one step at a time on your visor, from digging iron to fitting a furnace. Choose Hide from visor to pause automatic tracking. Your journey remembers which quest you pinned and whether to show it.\nSelect a quest marked Done to review the steps under “What it takes”. You can still see the costs and Have counts, but there’s no shortage warning for materials you’ve used.\nIf you pick up ore while Quests or Attributes is open, close the window to see how much went into your pack or a box.",
+      body: "From First iron through A light to carry, your visor moves to the next unfinished quest in the list. The hint stays in view while you aim the scanner. “Oil at home” is optional.\nPress F5 or choose More > Quests on a controller. Under “What it takes”, a tick marks each finished step. Your visor shows the first unchecked step.\nSelect First steel and compare its cost with the numbers under Have. While you’re away on the same planet, Have includes ore in your furnace at home. If you’ve already built the furnace, the quest points you back to the workshop. Press Tab or R1 for power instructions.\nSelect a quest marked Later or Optional, then choose Pin to visor. The row changes to Current. Close Quests to see one step at a time on your visor, from digging iron to fitting a furnace. Choose Hide from visor to pause automatic tracking. Your journey remembers which quest you pinned and whether to show it.\nSelect a quest marked Done to review the steps under “What it takes”. You can still see the costs and Have counts, but there’s no shortage warning for materials you’ve used.\nIf you pick up ore while Quests or Attributes is open, close the window to see how much went into your pack or a box.",
       picture: {
-        src: "/0435-quests.webp",
-        alt: "First steel is marked Current. Seat or oil canister is next in the quest list.",
+        src: "/0456-steps.webp",
+        alt: "Three ticks show the furnace is in place. Step four remains open until you put iron in it.",
       },
     },
     {
@@ -334,7 +379,7 @@ export default {
       // JourneyQuests.cs (QuestBits, CaptureQuests, CheckWorkshop), PilotAttributes.cs (PilotProgress.Earn).
       heading: "Which quests count for the crew?",
       keywords: ["quest progress", "shared workshop", "pilot points"],
-      body: "First iron and First steel each earn your pilot one point, once per journey. Pick up iron, graphite and a lamp yourself. Your journey remembers those finds even after you empty your pack. The crew shares credit for a room, a furnace, power and the first steel bar. For “Seat or oil canister”, a table and chair count for the whole crew. Picking up an oil canister counts only for you.",
+      body: "First iron and First steel each earn your pilot one point, once per journey. Pick up iron, graphite and a lamp yourself. Your journey remembers those finds even after you empty your pack. The crew shares credit for a building, loading iron into a furnace, power and the first steel bar. For “Seat or oil canister”, a table and chair count for the whole crew. Picking up an oil canister counts only for you.",
       picture: photos.hearth,
     },
     {
@@ -429,9 +474,10 @@ export default {
     },
     {
       // Runtime/SuitVoice.cs (Exposure), Substance.cs (CabinSuit), Outfit.cs.
+      // Runtime/SessionDisplay.cs (LifeDisplay).
       heading: "Your suit",
       keywords: ["refill suit air", "recharge oxygen"],
-      body: "In cold air your breath hangs behind you. Without a suit you shiver and your teeth chatter. You pant in thin air, cough on Ochre and gasp in a vacuum. If your pulse fades or your vision turns grey at the edges, get back to breathable air. With a suit on, check the lower left panel for remaining air. Return inside and shut the door to refill. Press E to swap suits at the rail by Swift’s bunk. Check the temperature range on the cabin suit card before heading outside. Suit closets on ships and in homes stay open. There’s no hunger or thirst, so you never need to eat or drink.",
+      body: "In cold air your breath hangs behind you. Without a suit you shiver and your teeth chatter. You pant in thin air, cough on Ochre and gasp in a vacuum. If your pulse fades or your vision turns grey at the edges, get back to breathable air. With a suit on, look at the lower left of your visor. Oxygen shows your remaining air time. Compare Outside with In suit to see how well your suit protects you. Return inside and shut the door to refill. Press E to swap suits at the rail by Swift’s bunk. Check the temperature range on the cabin suit card before heading outside. Suit closets on ships and in homes stay open. There’s no hunger or thirst, so you never need to eat or drink.",
       picture: {
         src: "/start-suit.webp",
         alt: "A pilot in a field suit stands in the grass with the clear visor open.",

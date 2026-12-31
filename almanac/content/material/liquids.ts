@@ -9,7 +9,7 @@ export default {
   name: "Oil and brine",
   keywords: ["fluids", "petroleum", "oil canister", "salt water", "pillow tank", "suction limit"],
   since: "0119",
-  changed: "0443",
+  changed: "0454",
   related: [
     "turnstone",
     "wells",
@@ -55,7 +55,7 @@ export default {
     {
       // Runtime/Substance.cs (Print.Table), Items.cs (OilCapacity), GroundHand.cs (Dip), HeldTools.cs, CarryCasting.cs, OilCan.cs, CrewHose.cs, CanSound.cs, Soundscape.cs.
       heading: "Fill an oil canister",
-      body: "As captain, print an Oil canister from 3 steel aboard ship. Guests can fill canisters here too. Hold yours at the seep. Aim at the wet centre within 2.5 m and hold the left mouse button. Watch oil climb the clear hose on your canister or a crewmate’s. The bubbles go quiet and the canister gulps. Watch the amber gauge rise to 20 L in about 4 seconds. The oil comes from the same bed as the drill.",
+      body: "As captain, print an Oil canister from 3 steel aboard ship. Guests can fill canisters here too. On foot, aim the canister at the wet centre of the seep from within 2.5 m. When “Fill canister” appears, hold the left mouse button or R2. Watch the oil climb your clear hose or a crewmate’s. The bubbles go quiet, the canister gulps and the prompt counts up in litres. After about 4 seconds you’ll see “Canister full” at 20 L. The oil comes from the same bed as the drill.",
       picture: {
         src: "/oil-canister.webp",
         alt: "A white canister held over black oil shows 8.5 L above a partly filled amber bar.",
@@ -91,7 +91,7 @@ export default {
     {
       // Runtime/GroundPump.cs (PumpTick, Apply, Inspect), Soundscape.cs (pump strokes).
       heading: "Use an existing oil pump on Vesper",
-      body: "If you already have a pump, drill down to shallow oil beside it with the tripod. Fold the tripod to free the ship’s power port. With a canister in hand, press E at the hole to lower the hose, then E at the hose to plug in. Listen for steady knocks as the tank fills at up to 5 L/s. A cough means the oil lies beyond the suction limit.",
+      body: "A canister can no longer set up a pump. If you have one in a saved journey, drill down to shallow oil beside it with the tripod. Fold the tripod to free the ship’s power port. With a canister in hand, press E at the hole to lower the hose, then E at the hose to plug in. Listen for steady knocks as the tank fills at up to 5 L/s. A cough means the oil lies beyond the suction limit.",
       picture: {
         src: "/oil-pillow.webp",
         alt: "A black hose drops into the hole beside the pump. Orange straps cross the grey pillow tank.",

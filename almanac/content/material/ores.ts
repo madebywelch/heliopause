@@ -17,7 +17,7 @@ import {
 export default {
   name: "Ores",
   since: "0070",
-  changed: "0452",
+  changed: "0466",
   related: [
     "cellarer",
     "soil-hose",
@@ -59,21 +59,41 @@ export default {
   },
   sections: [
     {
-      // Runtime/OreSweep.cs (GlowSeconds), PulseOverlay.cs (ScanMarks, LabelDeposits).
+      // Runtime/OreSweep.cs (QuestReturn, Tick), PulseOverlay.cs (ScanMarks, LabelDeposits).
       heading: "From the air",
-      body: "A new journey starts with the helm scanner set to Ore. If it reads Wildlife, press N to switch. Choose PULSE or press Tab. On a controller, open More with D-pad down and choose Scan pulse. As soon as a deposit lights up, a line points from its name and distance to the glowing outline. If several veins of the same ore share a label, it gives the distance to the nearest one.",
+      body: "A new journey starts with the helm scanner set to Ore. If it reads Wildlife, press N to switch. Choose PULSE or press Tab. On a controller, open More with D-pad down and choose Scan pulse.\nIf your pinned quest needs ore, the pulse follows the nearest matching deposit in range. On Vesper, if no match is in range, the scanner can still point to the nearest surveyed deposit of graphite, quartz or copper matching your quest. As soon as a deposit lights up, a line points from its name and distance to the glowing outline. If several veins of the same ore share a label, it gives the distance to the nearest one.",
       picture: {
         src: "/0452-ore.webp",
         alt: "The red outline marks banded iron 537 m away. The white outline marks a quartz reef 798 m away.",
       },
     },
     {
-      // Runtime/OreSweep.cs (QuestReturn, GlowSeconds), PlaceMarks.cs (DrawFollowed), FreightPin.cs (DrawPin).
-      heading: "Follow a marker",
-      body: "If your pinned quest needs ore, the pulse follows the nearest matching deposit in range. If none is in range, it follows the nearest surveyed deposit of that ore.\nThe glow fades after ten seconds, leaving a marker. Squares mark ore and rings mark liquids. Select a marker or choose NEXT, then follow STEER until it reads AHEAD.\nIf your pinned quest covers the deposit, steer towards the arrow beside the quest until the ore marker comes back into view. Direct gives the straight-line distance to the deposit.",
+      // Runtime/PulseOverlay.cs (LabelDeposits), PulseMask.cs (Windows).
+      heading: "Read a scan as you turn",
+      keywords: ["cockpit pillars", "ore names", "weather readings"],
+      body: "Watch the line from the glowing rock. As you turn, its label can move to the next window to clear a pillar. The name and distance also leave room for the build number and weather readings.",
       picture: {
-        src: "/ores-pulse.webp",
-        alt: "Swift’s scanner marks a nearby liquid deposit. Look for squares for ore.",
+        src: "/0455-quartz.webp",
+        alt: "A line joins “Quartz reef 245 m” to a white outline left of Swift’s window pillar.",
+      },
+    },
+    {
+      // Runtime/OreSweep.cs (GlowSeconds), PlaceMarks.cs (DrawFollowed), FreightPin.cs (DrawPin, ClearSwiftPost).
+      // Runtime/JourneyStart.cs (bay), Journey.cs (BaySchist).
+      heading: "Follow a marker",
+      body: "On new journeys from build 0466, the first graphite deposit is about 600 to 700 m from Swift’s starting site. Pin Find graphite before you pulse.\nThe glow fades after ten seconds, leaving a marker. Squares mark ore and rings mark liquids. Select a marker or choose NEXT, then follow STEER until it reads AHEAD. In Swift, the selected label slides clear of the centre pillar as you turn.\nIf your pinned quest covers the deposit, steer towards the arrow beside the quest until the ore marker comes back into view. Direct gives the straight-line distance to the deposit.",
+      picture: {
+        src: "/drawing-0466-survey.webp",
+        alt: "At the main landing site, quartz lies north of Swift, graphite farther north and copper southeast.",
+      },
+    },
+    {
+      // Runtime/PulseOverlay.cs (DepositTag), FreightPin.cs (SwiftBrow, DrawPin).
+      heading: "When the deposit is below Swift",
+      body: "If the selected deposit drops behind an instrument screen, look just above the screen for its name and arrow. The arrow points towards the deposit. The same guide works for liquids.",
+      picture: {
+        src: "/0455-arrow.webp",
+        alt: "A blue arrow under “Light oil 46 m” points down just above Swift’s scanner.",
       },
     },
     {

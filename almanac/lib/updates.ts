@@ -2,6 +2,19 @@ import { builds } from "./builds";
 import { entries } from "./entries";
 
 const buildPictures: Record<string, [string, string]> = {
+  "0467": ["first-flight", "/start-suit.webp"],
+  "0466": ["ores", "/drawing-0466-survey.webp"],
+  "0465": ["getting-started", "/0437-quartz.webp"],
+  "0464": ["dray", "/dray-ladder.webp"],
+  "0463": ["swift", "/0463-door.webp"],
+  "0462": ["ores", "/0462-graphite.webp"],
+  "0460": ["first-flight", "/0460-autopilot.webp"],
+  "0459": ["swift", "/0459-door.webp"],
+  "0458": ["getting-started", "/0458-craft.webp"],
+  "0457": ["first-flight", "/0457-legs.webp"],
+  "0456": ["first-flight", "/0456-steps.webp"],
+  "0455": ["ores", "/0455-quartz.webp"],
+  "0454": ["swift", "/0454-door.webp"],
   "0453": ["getting-started", "/0453-quests.webp"],
   "0452": ["ores", "/0452-ore.webp"],
   "0451": ["getting-started", "/0451-iron.webp"],
@@ -29,15 +42,63 @@ const buildPictures: Record<string, [string, string]> = {
   "0421": ["first-flight", "/swift.webp"],
 };
 
+// Keep earlier screenshots in the archive when the live guides change.
+function illustration(id: string, src?: string) {
+  if (src === "/0462-graphite.webp")
+    return { src, alt: "In build 0462 the quest arrow points to Graphite, 2.7 km away." };
+  if (src === "/0459-door.webp")
+    return { src, alt: "In build 0459, Swift’s window shows E for Open and F for Auto-close." };
+  if (src === "/0431-ore.webp")
+    return { src, alt: "An arrow below Find graphite points towards Unknown ore in 0431." };
+  if (src === "/0454-door.webp")
+    return { src, alt: "Open and Auto-close appear below the aiming dot on Swift’s door window." };
+  if (src === "/0453-quests.webp")
+    return { src, alt: "First iron gives way to A room of your own on the visor in 0453." };
+  if (src === "/0435-quests.webp")
+    return {
+      src,
+      alt: "First steel is marked Current. Seat or oil canister is next in the quest list.",
+    };
+  return entries[id]?.sections.find((section) => section.picture.src === src)?.picture;
+}
+
 export function buildPicture(number: string) {
   const choice = buildPictures[number];
   if (!choice) return;
   const [id, src] = choice;
-  return entries[id].sections.find((section) => section.picture.src === src)?.picture;
+  return illustration(id, src);
 }
 
 // Pick the picture of the action when the entry cover shows something else.
 const illustrations: [string, string, string?][] = [
+  ["Your visor groups", "first-flight", "/start-suit.webp"],
+  ["Woodland haze", "vesper", "/0462-mist.webp"],
+  ["Swift's first scan", "ores", "/drawing-0466-survey.webp"],
+  ["Lamp and graphite", "getting-started", "/0437-quartz.webp"],
+  ["Your first building gets", "getting-started", "/0416-entrance.webp"],
+  ["Look up from below", "dray", "/dray-ladder.webp"],
+  ["Tap Use for a door", "swift", "/0463-door.webp"],
+  ["Pack recipes", "furnace", "/0458-craft.webp"],
+  ["Press Tab at the helm", "ores", "/0462-graphite.webp"],
+  ["Quests name the ore", "power-post", "/power-port-open.webp"],
+  ["Morning mist", "vesper", "/0462-mist.webp"],
+  ["Safe autopilot brakes", "first-flight", "/0460-autopilot.webp"],
+  ["New Vesper flights", "vesper", "/drawing-0460-inlet.webp"],
+  ["Prompts by your aim", "swift", "/0459-door.webp"],
+  ["Hear landing legs break", "first-flight", "/power-port-open.webp"],
+  ["Craft a furnace", "furnace", "/0458-craft.webp"],
+  ["Direct3D 12 prepares", "getting-started", "/0413-menu.webp"],
+  ["Hear a warning before fast airflow", "first-flight", "/0457-legs.webp"],
+  ["The selected ore label", "swift", "/0457-pillar.webp"],
+  ["Machine and cargo prompts", "freight", "/swift.webp"],
+  ["Quest steps tick off", "first-flight", "/0456-steps.webp"],
+  ["You can see crewmates sitting", "getting-started", "/home-lived-room.webp"],
+  ["Guests keep their last few kilos", "first-flight", "/home-shelter.webp"],
+  ["Ore names stay clear", "ores", "/0455-quartz.webp"],
+  ["The selected ore arrow", "ores", "/0455-arrow.webp"],
+  ["Smoother outside view", "first-flight", "/swift-fans.webp"],
+  ["Swift's controls appear", "swift", "/0454-door.webp"],
+  ["Oil canisters show", "liquids", "/oil-canister.webp"],
   ["Your visor follows", "getting-started", "/0453-quests.webp"],
   ["Ore shows its name", "ores", "/0452-ore.webp"],
   ["First iron marks", "getting-started", "/0451-iron.webp"],
@@ -127,10 +188,9 @@ export const updates = Array.from(days, ([date, group]) => {
         const choice = illustrations.find(([start]) => text.startsWith(start));
         const id = choice?.[1] ?? ids[0];
         const entry = entries[id];
-        const picture =
-          entry?.sections.find((s) => s.picture.src === choice?.[2])?.picture ?? entry?.hero;
+        const picture = illustration(id, choice?.[2]) ?? entry?.hero;
         const action =
-          /^(Click|Place|Fly|Build|Grow|Plant|Meet|Watch|Explore|Warp|Make|Ride|Drive|Use|Take|Feed|Land|Dig|See|Hear|Call|Print|Climb|Scan|Start|Carry|Follow|Open)\b/.test(
+          /^(Click|Place|Fly|Build|Craft|Grow|Plant|Meet|Watch|Explore|Warp|Make|Ride|Drive|Use|Take|Feed|Land|Dig|See|Hear|Call|Print|Climb|Scan|Start|Carry|Follow|Open)\b/.test(
             text,
           );
         return { number, text, id, picture, score: Number(action) * 2 + Number(!!picture) };

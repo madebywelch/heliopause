@@ -1612,51 +1612,8 @@ namespace Heliopause
 
         void AirAndWater(Panel p)
         {
-            p.Text(-226,74,"ZONE",16,Muted);
-            p.Text(-137,74,"kPa",15,Muted,true);
-            p.Text(-82,74,"AIR",15,Muted,true);
-            p.Text(-30,74,game.Settings.celsius?"°C":"°F",15,Muted,true);
+            Rooms(p);
             p.Bar(0,-1,1.5f,194,Grid);
-            string report=null;
-            Color reportColor=Muted;
-            int priority=0;
-            void Zone(float y,string label,ShipAir.Room room)
-            {
-                float pressure=game.Atmosphere.Pressure(room);
-                float oxygen=game.Atmosphere.Oxygen(room);
-                bool leak=game.Atmosphere.Leaking(room), open=game.Atmosphere.Exposed(room);
-                bool filling=game.Atmosphere.Pumping(room) && oxygen<99.95f;
-                Color tint=leak?Red:open?Gold:filling?Cyan:White;
-                int rank=leak?5:open?4:pressure<80?3:oxygen<85?2:filling?1:0;
-                if(Swift && rank>priority)
-                {
-                    priority=rank;
-                    reportColor=leak?Red:rank==1?Cyan:Gold;
-                    report=label+"   /   "+(leak?"LEAK":open?"OPEN":pressure<80?"LOW PRESSURE":oxygen<85?"LOW AIR":"PUMPING");
-                }
-                p.Text(-226,y,label,15,tint,false,61);
-                p.Text(-137,y,$"{pressure:0.0}",16,pressure<80?Gold:White,true,53);
-                p.Text(-82,y,$"{oxygen:0}%",16,oxygen<85?Gold:White,true,48);
-                float c=game.Atmosphere.Celsius(room);
-                p.Text(-30,y,$"{(game.Settings.celsius?c:c*1.8f+32):0}",16,c is <5 or >35?Gold:White,true,48);
-            }
-            Zone(41,Swift?"HELM":"CABIN",ShipAir.Room.Cabin);
-            Zone(7,game.ObservedHull.Plan!=null?"LOCK":"ENGINE",ShipAir.Room.Engineering);
-            Zone(-27,game.ObservedHull==ShipType.Heron?"STORE":game.ObservedHull.UtilityRoom?"UTILITY":"WASH",ShipAir.Room.WetRoom);
-            if(game.ObservedRamp!=null || Airy || Swift) Zone(-61,Airy?"DRILL":Swift?"CABIN":"CARGO",ShipAir.Room.Cargo);
-            if(game.HoldCaution is string caution)
-                p.Text(-115,-93,caution,15,Gold,true,218);
-            else if(Swift)
-            {
-                report??=game.systems.IsOn("Ventilation")?"AIR NORMAL":"VENTILATION OFF";
-                p.Text(-115,-93,report,15,reportColor,true,218);
-            }
-            else
-            {
-                p.Text(-226,-93,"OPEN",14,Gold);
-                p.Text(-159,-93,"LEAK",14,Red);
-                p.Text(-97,-93,"PUMPING",14,Cyan);
-            }
 
             var water=game.systems.Water;
             bool utility=game.ObservedHull.UtilityRoom;

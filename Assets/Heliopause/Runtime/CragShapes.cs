@@ -94,6 +94,8 @@ namespace Heliopause
                 mesh.SetVertices(cut.points);
                 mesh.SetNormals(cut.normals);
                 mesh.SetColors(cut.tint);
+                // Tools and scanners read grade and ore of a rock here. It bears none.
+                mesh.SetUVs(0, new Vector2[cut.points.Count]);
                 mesh.SetTriangles(cut.faces, 0);
                 mesh.UploadMeshData(false);
                 meshes[form, level] = mesh;
@@ -216,6 +218,17 @@ namespace Heliopause
             // The skyline of the rim falls and rises along it.
             float Crest(float x) => high * (.78f + .22f * sin(.43f * x + 3 * bay));
 
+            // Neighbouring blocks share the dip of the flow. At three metres
+            // between centres even a modest change in dip can leave a waist-high
+            // step. Keep the breaks small and carry the last row into the soil.
+            const float dip = .76f;
+            float Back(float z) => .78f * high + dip * z;
+            void Slab(float2[] rim, float2 p, float offset)
+            {
+                drums.Add(new Drum { rim = rim, middle = p, low = -4.5f,
+                    high = Back(p.y) + offset, lean = float2(0, dip), wear = .09f, seam = .03f });
+            }
+
             var sites = Lattice(ref random, float2(half, 2.4f), 1.3f, .22f);
             var beds = Beds(ref random, cap, 2.4f, 5);
             for (int k = 0; k < sites.Count; k++)
@@ -226,7 +239,9 @@ namespace Heliopause
                 // Those at the face have lost their upper drums, one here and two there.
                 float top = cap;
                 if (random.NextFloat() < .5f * saturate(1.2f - back)) top *= random.NextFloat(.12f, .9f);
-                if (Cell(sites, k, .022f, 1.5f) is { } rim) Stack(drums, ref random, rim, p, top, beds, .07f, .02f, default, .10f, .03f);
+                if (Cell(sites, k, .022f, 1.5f) is not { } rim) continue;
+                if (top > Back(p.y)) Slab(rim, p, 0);
+                else Stack(drums, ref random, rim, p, top, beds, .07f, .02f, default, .10f, .03f);
             }
 
             float deep = 1.25f * high + 1;
@@ -236,12 +251,16 @@ namespace Heliopause
             {
                 float2 p = sites[k];
                 float back = Front(p.x) - p.y;
-                if (abs(p.x) > half || back < 1 || back > deep) continue;
-                float run = max(0, back - 3), top = Crest(p.x) * random.NextFloat(.9f, 1) - .62f * run * random.NextFloat(.85f, 1.15f);
-                if (top < .3f || Cell(sites, k, .05f, 3.4f) is not { } rim) continue;
+                if (abs(p.x) > half || Back(p.y) < -1 || (p.y > 0 && back < 1)) continue;
+                if (Cell(sites, k, .05f, 3.4f) is not { } rim) continue;
+                if (p.y <= 0)
+                {
+                    Slab(rim, p, random.NextFloat(-.07f, .07f));
+                    continue;
+                }
+                float top = Crest(p.x) * random.NextFloat(.9f, 1);
                 int first = drums.Count;
-                Stack(drums, ref random, rim, p, top, beds, .22f, .05f, float2(0, .42f * saturate(run)), .16f, .06f);
-                if (back > 3.4f) continue;
+                Stack(drums, ref random, rim, p, top, beds, .22f, .05f, default, .16f, .06f);
                 // It rests on the columns and shows its underside where it hangs over.
                 for (int i = drums.Count - 1; i >= first; i--)
                 {

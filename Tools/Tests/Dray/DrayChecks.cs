@@ -1195,8 +1195,13 @@ namespace Heliopause
         static IEnumerator Wreck()
         {
             var home=LandingSite.Current;
-            foreach(var (name,lie,height) in new[]{ ("on sheared legs",Quaternion.identity,0f),("on its side",Quaternion.Euler(4,0,95),9f),("on its roof",Quaternion.Euler(3,10,178),9f),
-                ("nose first",Quaternion.Euler(34,0,0),60f) })
+            foreach(var (name,lie,height,side) in new[]{
+                ("on sheared legs",Quaternion.identity,0f,false),
+                ("at 90",Quaternion.Euler(3,0,90),9f,true),
+                ("at 96",Quaternion.Euler(3,0,96),9f,true),
+                ("at 108",Quaternion.Euler(3,0,108),9f,true),
+                ("on its roof",Quaternion.Euler(3,10,178),9f,false),
+                ("nose first",Quaternion.Euler(34,0,0),60f,false) })
             {
                 // Climbing back aboard leaves the side door open for the next crash.
                 if(game.HatchRequested || game.HatchAperture>0)
@@ -1215,6 +1220,7 @@ namespace Heliopause
                     game.Local.ManualEntry(home.Latitude+(fast?600/OceanWorld.Radius:0),home.Longitude,home.Deck+height,fast?new Vector3(0,-75,110):Vector3.zero);
                     yield return Wait(12);
                     yield return Until(()=>!game.Hovering,60,"the ship comes to rest "+name);
+                    if(side) game.StopTurn(lie);
                     if(fast) Require(game.Local.Embedded && game.damage.Integrity<60 && !game.Lost,$"dug in {game.Local.BurialDepth:F1} m, with {game.damage.Integrity:F0} percent of its frame");
                 }
                 Aisle();
@@ -1234,9 +1240,13 @@ namespace Heliopause
                     Require(game.Outside,$"'{way}' leads out {name}");
                     yield return Wait(2);
                     Require(game.Feet.Grounded,"onto firm ground");
+                    if(side)
+                    {
+                        game.CrewHatch(false);
+                        yield return Until(()=>game.HatchAperture==0,6,"door shut "+name);
+                    }
                     yield return Aim(Ship.Side.Sill+Vector3.up*.8f);
-                    // The line was let down for as far as it had to be.
-                    Require(Aboard() || !game.Local.Embedded && (game.transform.position-Ship.Side.Sill).magnitude>4,"the door takes the pilot back in");
+
                     if(!Aboard())
                     {
                         // Walk from the landing spot to within hand reach of the hanging line.
@@ -1250,11 +1260,12 @@ namespace Heliopause
                         yield return Wait(1);
                         yield return Aim(Ship.Side.Sill);
                     }
-                    Require(Aboard(),"from below the door");
+                    Require(Aboard() && (!side || Mathf.Abs(game.Bank-lie.eulerAngles.z)<.1f),
+                        $"from below the door {name}, roll {game.Bank:F2}, hatch {game.HatchAperture:F2}");
                     for(int i=0;i<4 && game.Outside;i++) { yield return Tap(Key.E); yield return Wait(2.5f); }
                     Require(!game.Outside && !game.Lost,"and back in");
                 }
-                else Require(way.Contains("Open side door") || way.Contains("Deploying") || way.Contains("Lower"),$"the door itself opens {name}");
+                else Require(!side && (way.Contains("Open side door") || way.Contains("Deploying") || way.Contains("Lower")),$"the door itself opens {name}");
                 yield return Wait(1);
             }
             game.damage.Service();

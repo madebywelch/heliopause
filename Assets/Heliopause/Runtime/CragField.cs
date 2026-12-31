@@ -67,6 +67,13 @@ namespace Heliopause
             rock.enableInstancing = true;
         }
 
+        // No rock may show beyond the squares around the observer, or a high one
+        // jumps up whole when its square is laid.
+        static float Far(float high) => Mathf.Min(60 + 85 * high, Span * CragRule.Side);
+        // It goes under while it is a few pixels high.
+        internal static float Sunk(float high, float metres) =>
+            Mathf.SmoothStep(0, 1, Mathf.InverseLerp(.86f * Far(high), Far(high), metres));
+
         static int Slot(int x, int z) => ((z % Width + Width) % Width) * Width + (x % Width + Width) % Width;
 
         internal void Update(double east, double north, Vector3 observer, Vector3 velocity)
@@ -208,6 +215,12 @@ namespace Heliopause
             return count;
         }
 
+        internal bool Owns(Collider body)
+        {
+            foreach (var (_, stone) in solid) if (stone == body) return true;
+            return false;
+        }
+
         internal void Part(Collider body, bool open)
         {
             foreach (var (_, stone) in solid) if (stone.enabled) Physics.IgnoreCollision(body, stone, open);
@@ -246,13 +259,12 @@ namespace Heliopause
                 {
                     var at = new Vector3((float)(crag.east - east), crag.height, (float)(crag.north - north));
                     var delta = at - eye;
-                    float high = crag.High, far = 60 + 85 * high, away = delta.sqrMagnitude;
+                    float high = crag.High, far = Far(high), away = delta.sqrMagnitude;
                     if (away > far * far) continue;
                     // With a low sun the shade of a rock behind the eye falls into the view.
                     if (away > 70 * 70 && !view.Visible(delta + Vector3.up * (.5f * high), away, high + crag.Reach, casting * casting)) continue;
                     float metres = Mathf.Sqrt(away), near = (12 + 4.5f * high) * FloraField.Shape, mid = (30 + 16 * high) * FloraField.Shape;
-                    // It goes under while it is a few pixels high.
-                    float sink = Mathf.SmoothStep(0, 1, Mathf.InverseLerp(.86f * far, far, metres)) * high;
+                    float sink = Sunk(high, metres) * high;
                     var pose = Matrix4x4.TRS(at + Vector3.down * sink, crag.turn, Vector3.one * crag.size);
                     var foot = new Vector4(crag.grade.x, crag.grade.y, at.y, crag.size);
                     float limit = metres < 1.1f * near ? near : mid;

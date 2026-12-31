@@ -400,7 +400,8 @@ namespace Heliopause
             // Frame 8 sends the arrival bearing during crossings. These samples are parked.
             // Welcome 7 adds the host's Creative flag after Resumed.
             // Frame 9 uses the seat bit on the ground only for home chairs.
-            const string golden="9:066ee86d 12:7cae99f7 7:83834d59 head:251fb4aa";
+            // Welcome 8 uses three bits for terrain revisions 0 through 4, with 5 through 7 reserved.
+            const string golden="9:066ee86d 12:7cae99f7 8:1c62c18a head:251fb4aa";
             verify(now==golden,$"wire layouts match their version numbers, {now}");
 
             // One record per pilot, and the way on from a whole pose.

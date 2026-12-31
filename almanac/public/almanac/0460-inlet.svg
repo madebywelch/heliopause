@@ -1,0 +1,34 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 260">
+<title>From Swift to the inlet on Vesper</title>
+<!-- North up, Swift (67,126), 0.6 px per metre. Relief.cs Tributary and Bay. -->
+<defs>
+  <path id="stream" d="M-15 -11 Q20 20 67 30 Q118 41 123 61 C125 79 108 97 137 99 S164 117 193 123 S215 140 241 142 S283 164 321 176"/>
+  <path id="shore" d="M410 120 Q339 122 329 146 Q306 174 316 200 Q325 249 410 244"/>
+</defs>
+<rect width="400" height="260" fill="#173637"/>
+<g stroke="#335451" stroke-width="1" fill="none">
+  <path d="M7 0v260M67 0v260M127 0v260M187 0v260M247 0v260M307 0v260M367 0v260M0 6h400M0 66h400M0 126h400M0 186h400M0 246h400"/>
+</g>
+<g fill="none" stroke-linejoin="round">
+  <use href="#stream" stroke="#416659" stroke-width="29"/>
+  <use href="#stream" stroke="#89ab80" stroke-width="14"/>
+  <use href="#stream" stroke="#67d6df" stroke-width="7"/>
+  <ellipse cx="121" cy="94" rx="15" ry="12" fill="#67d6df"/>
+  <use href="#shore" stroke="#dfc28a" stroke-width="12"/>
+  <use href="#shore" fill="#287589" stroke="#67d6df" stroke-width="3"/>
+  <path stroke="white" stroke-width="3" d="M116 60l15 2m-16 4 15 2m-17 4 15 2"/>
+  <path stroke="#ffcd80" stroke-width="2" stroke-dasharray="4 4" d="M72 120l36-30"/>
+</g>
+<g font-family="sans-serif" font-size="19" font-weight="600" fill="#f1faf6">
+  <path fill="#ffcd80" d="M67 112l10 22-10-4-10 4z"/>
+  <text x="42" y="157" fill="#ffcd80">Swift</text>
+  <text x="145" y="69">Waterfall</text>
+  <text x="134" y="198">Stepped banks</text>
+  <text x="358" y="181" text-anchor="middle">Tidal</text>
+  <text x="358" y="203" text-anchor="middle">inlet</text>
+  <path d="M364 37l8 24-8-6-8 6z"/>
+  <text x="364" y="83" text-anchor="middle">N</text>
+  <path d="M37 206v7h60v-7" fill="none" stroke="#f1faf6" stroke-width="2"/>
+  <text x="67" y="198" text-anchor="middle">100 m</text>
+</g>
+</svg>

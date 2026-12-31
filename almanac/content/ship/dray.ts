@@ -14,7 +14,7 @@ export default {
       "M0 6H17L20 3 66 0 72 6H91L97 15 91 20H79V23H100V25H74V29H76V30H68V29H70V25H20V14H10V29H13V30H5V29H7V14H0Z M85 8H90L95 15H86Z M21 5H64V8H21Z",
   },
   since: "0067",
-  changed: "0408",
+  changed: "0464",
   summary: "Dray is a heavy hauler with an overhead crane inside the hold.",
   // Runtime/FreightBoard.cs (IronOrder).
   action:
@@ -98,9 +98,10 @@ export default {
     },
     // Runtime/OpenDoor.cs, DrayBoarding.cs, BoardingLadder.cs and Rungs.cs.
     {
+      // Runtime/WreckExit.cs (BelowSill).
       heading: "Board by the side door",
       keywords: ["side hatch"],
-      body: "Press E at the side door. The handrails slide out first, then the ladder drops if there’s room below the sill. Face the rungs and walk forward to climb. A case swings onto your back and returns to your hands when you stand. Close the door to tuck the ladder and rails back into the hull. In water you can also swim aboard at the stern with the side ladder down.",
+      body: "Press E at the side door. The handrails slide out first, then the ladder drops if there’s room below the sill. Face the rungs and walk forward to climb. If the ladder falls short, stand under the open door. Look up at the sill and press E at “Climb aboard”. A case swings onto your back and returns to your hands when you stand. Close the door to tuck the ladder and rails back into the hull. In water you can also swim aboard at the stern with the side ladder down.",
       picture: {
         src: "/dray-ladder.webp",
         alt: "A narrow ladder reaches down from Dray’s open side door beside a landing leg.",

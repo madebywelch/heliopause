@@ -134,7 +134,7 @@ namespace Heliopause
                 HullDamage.Hole(new Vector3(2.749f,1,-4.1f),Vector3.left,HullDamage.Pane.None,true).Fault=="Door gasket ruptured",
                 "stern and side hatch hints name their own pressure boundary");
             var air=new ShipAir();
-            air.Step(3,0,true,ShipType.Dray.Air,holes:aft.Holes);
+            air.Step(4,0,true,ShipType.Dray.Air,holes:aft.Holes);
             Expect(air.Leaking(Room.Cargo) && !air.Pumping(Room.Cargo) && air.Pressure(Room.Cargo)<80 &&
                 air.Pressure(Room.Engineering)>101 && air.Pumping(Room.Engineering) &&
                 air.Pressure(Room.Cabin)>101 && air.Pressure(Room.WetRoom)>101,"isolated hold breach");

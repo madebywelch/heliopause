@@ -123,7 +123,7 @@ namespace Heliopause
         // Where the last passage ended and how its floor lay there.
         double3 tail=double.MaxValue;
         float lay;
-        bool aimed, bound, plane, fillRefused, blocked;
+        bool aimed, bound, plane, fillRefused, blocked, bare;
         PadSurvey grading;
         double3? flag;
         Vector3 aim;                // Where the sight line meets the ground, in the scene
@@ -264,7 +264,7 @@ namespace Heliopause
             if(!free) cutting=null;
             if(!free) { plane=bound=false; grading=null; Close(dig); Close(fill); }
             Doing=Work.None;
-            blocked=false;
+            blocked=bare=false;
             // The first sight line needs a whole plot. Spread its lattice
             // samples over the walk up to the cut, before the hose is out.
             if(free || game.Outside && Inventory.OnFoot(game) && !game.InOrbit && !game.Paused && game.Walk?.Floating!=true)
@@ -310,7 +310,7 @@ namespace Heliopause
                 else if(Levels && (bound || !plane && Passage(hands))) Bore(dt);
                 else if(Levels) Even(dt);
                 else Mine(dt);
-                if(Doing==Work.None && (take || give) && !aimed && !mining.Spent) Hint(blocked?"The tool is blocked":"Too far away");
+                if(Doing==Work.None && (take || give) && !aimed && !mining.Spent) Hint(bare?"Solid rock. Aim at the soil beside it":blocked?"The tool is blocked":"Too far away");
             }
             if(Doing!=Work.Take || !mining.Aimed) mining.Active=false;
             if(!mining.Active) mining.Progress=0;
@@ -462,6 +462,10 @@ namespace Heliopause
             }
             if(hitSomething && !blocked && !mining.Aimed && nozzle)
                 blocked=Obstacle(eye.position,nozzle.position) || Obstacle(nozzle.position,hit.point);
+            // A great rock is no part of the ground: nothing comes out of it, and the
+            // ledger that keeps poured earth knows only air there.
+            bare=hitSomething && !blocked && !mining.Aimed && game.weather.Islands.Crags.Owns(hit.collider);
+            blocked|=bare;
             aimed=hitSomething && !blocked;
             // Shards puts the visible ore in UV0. The stroke and its yield still
             // belong to the foot of the block, which can be covered in soil.

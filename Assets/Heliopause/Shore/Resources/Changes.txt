@@ -1,3 +1,8 @@
+0469
+- The air page draws your rooms and leaks, and a leak keeps hissing
+- Joining a friend warns you if your terrain formats differ
+- Climb back aboard a toppled Dray even with the side door shut
+
 0468
 - Cruise keeps your speed, direction and boost in any direction
 - Water now flows smoothly from the wreck to Vesper's far bank

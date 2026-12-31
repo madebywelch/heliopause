@@ -225,6 +225,13 @@ namespace Heliopause
         public bool Exposed(Room r) => (exposed&Bit(r))!=0;
         public bool Leaking(Room r) => (leaks&Bit(r))!=0;
 
+        internal enum Cause { None, Switch, Door, Leak, Power, Pump }
+
+        // Why a room is not pumped, the first that holds. Without power nobody can tell how the switch stands.
+        internal Cause Why(Room room,bool power,bool fan,bool sound) =>
+            power && !fan ? Cause.Switch : Exposed(room) ? Cause.Door : Leaking(room) ? Cause.Leak :
+            !power ? Cause.Power : !sound ? Cause.Pump : Cause.None;
+
         [Serializable]
         public struct State
         {
@@ -325,6 +332,10 @@ namespace Heliopause
             second.Oxygen-=air*va;
         }
 
+        // Share of the flow of a hole that the pump sends after it. Every hole then keeps
+        // about 6 kPa over the outside, which nobody can breathe but everybody can hear.
+        const double Trickle=.25;
+
         // Fresh is the oxygen that comes in through an opening, 0 where nobody
         // can breathe the air outside.
         public void Step(float dt,float ambient,bool ventilation,Layout layout,
@@ -384,6 +395,9 @@ namespace Heliopause
                             stir=Math.Max(stir,40*h);
                         }
                         air.Pressure+=Math.Clamp(delta,-rate*h,rate*h);
+                        // In good air on the ground a hole stays silent.
+                        if(ventilation && !Exposed(room) && !(landed && fresh>0))
+                            air.Pressure+=Math.Clamp(Standard-air.Pressure,0,Trickle*air.Leak*h);
                         air.Oxygen+=Math.Clamp(fresh-air.Oxygen,-stir,stir);
                     }
                     else if(Pumping(room))

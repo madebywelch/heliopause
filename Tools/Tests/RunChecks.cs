@@ -95,6 +95,35 @@ namespace Heliopause
             air.Step(3,98,false,plan,ramp:1,cargo:1);
             Check(air.Pressure(bay)==98 && air.Oxygen(wet)==92 && !air.Exposed(bay),
                 "legacy saves seed all rooms and hulls without a cargo ramp ignore its state");
+
+            // The Swift in orbit with a torn gasket, whose lock ran empty and fell silent.
+            var van=ShipType.Swift.Air;
+            var torn=new List<HullDamage.Opening>{ HullDamage.Hole(new(1.9f,1,.6f),Vector3.left,HullDamage.Pane.None,true) };
+            foreach(float outside in new[]{0f,72.9f})
+            {
+                air.Reset(101.3f,100);
+                air.Step(60,outside,true,van,holes:torn);
+                float kept=air.Pressure(bay);
+                air.Step(60,outside,true,van,holes:torn);
+                Check(air.Leaking(bay) && !air.Pumping(bay) && Math.Abs(air.Pressure(bay)-kept)<.2f && kept-outside is >4 and <9 &&
+                    air.Oxygen(bay)<10 && HullDamage.Gain(torn[0],kept-outside)>.15f && air.Pressure(cabin)>101,
+                    $"a pumped hole blows steadily at {kept-outside:0.0} kPa over {outside} and never fills the lock");
+            }
+            var state=air.Capture();
+            Check(state.Valid && air.Restore(state),"a leaking room that is fed still saves");
+            air.Step(60,0,false,van,holes:torn);
+            Check(air.Pressure(bay)==0,"without the pump the hole falls silent");
+            air.Reset(101.3f,100);
+            air.Step(10,95,true,van,holes:torn,fresh:95,landed:true);
+            Check(Math.Abs(air.Pressure(bay)-95)<.05f,"a hole stays silent on the ground in good air");
+
+            air.Reset(101.3f,100);
+            air.Step(1,0,true,van,hatch:1,holes:torn);
+            Check(air.Why(bay,true,false,false)==ShipAir.Cause.Switch && air.Why(bay,true,true,false)==ShipAir.Cause.Door &&
+                air.Why(cabin,true,true,true)==ShipAir.Cause.None,"the switch is named first, then the open door");
+            air.Step(1,0,true,van,holes:torn);
+            Check(air.Why(bay,false,false,false)==ShipAir.Cause.Leak && air.Why(cabin,false,false,false)==ShipAir.Cause.Power &&
+                air.Why(cabin,true,true,false)==ShipAir.Cause.Pump,"then the leak, the power and the pump");
         }
 
         // Walk from a vented compartment into a fresh one while the pumps run.

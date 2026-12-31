@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 300">
+<title>Ore near the main landing site on Vesper</title>
+<!-- JourneyStart.cs, bay[0]. North up, 0.22 pixels per metre. -->
+<defs><pattern id="grid" width="44" height="44" patternUnits="userSpaceOnUse" x="108" y="170">
+<path d="M44 0H0V44" fill="none" stroke="#42605d" stroke-width="2"/>
+</pattern></defs>
+<rect width="400" height="300" fill="#143238"/>
+<rect width="400" height="300" fill="url(#grid)"/>
+<g stroke="#8cb8b6" fill="none" stroke-width="2" stroke-dasharray="5 5">
+<path d="M108 170L132.42 40.2M108 170L106.02 87.72M108 170L270.8 258.88"/>
+</g>
+<g font-family="sans-serif" font-size="20" font-weight="bold" fill="#ebf8f7">
+<path fill="#a4def8" d="M125 33h15v15h-15z"/>
+<text x="152" y="47">Graphite</text>
+<path d="M99 81h14v14H99z"/>
+<text x="142" y="95">Quartz</text>
+<path fill="#ffc66c" d="M108 154l12 25-12-5-12 5z"/>
+<text x="132" y="175" fill="#ffc66c">Swift</text>
+<path fill="#f3976e" d="M264 252h14v14h-14z"/>
+<text x="288" y="266">Copper</text>
+<path d="M355 23l9 26-9-5-9 5z"/>
+<text x="355" y="72" text-anchor="middle">N</text>
+<path d="M44 254v8h44v-8" fill="none" stroke="#ebf8f7" stroke-width="2"/>
+<text x="66" y="244" text-anchor="middle">200 m</text>
+</g></svg>

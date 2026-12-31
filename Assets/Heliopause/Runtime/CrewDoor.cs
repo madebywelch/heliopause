@@ -44,7 +44,7 @@ namespace Heliopause
 
     internal struct CrewWelcome
     {
-        internal const int Layout=7;
+        internal const int Layout=8;
         internal int Number,Dock,Terrain;
         // The seat was kept. Go on as before.
         internal bool Resumed, Creative;
@@ -61,7 +61,9 @@ namespace Heliopause
             w.Int(ref m.Dock,1,65535);
             w.Flag(ref m.Resumed);
             w.Flag(ref m.Creative);
-            w.Int(ref m.Terrain,0,ReliefMap.Current);
+            // Keep three bits on the wire even as more terrain revisions ship.
+            w.Int(ref m.Terrain,0,7);
+            if(m.Terrain>ReliefMap.Current) { w.Refuse(); return; }
             w.Number(ref m.Seed);
             const double grain=1d/(1<<20);
             w.Step(ref m.Epoch,0,1e10,grain);

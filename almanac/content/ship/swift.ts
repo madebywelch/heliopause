@@ -10,8 +10,8 @@ export default {
   keywords: ["starter ship", "first ship", "beginner"],
   order: 5,
   since: "0116",
-  // Runtime/Pipelines.cs and Shore/Resources/PipelinesFirst.graphicsstate (first exit on Mac).
-  changed: "0445",
+  // Runtime/DoorHabits.cs, Hands.cs and HandsTools.cs (tap or hold Use).
+  changed: "0463",
   related: [
     "vesper",
     "ochre",
@@ -44,6 +44,16 @@ export default {
   },
   sections: [
     {
+      // Runtime/Expedition.cs (HandReach, ReachFor), Crafting.cs, Instruments.cs (HandLabel, WalkingAction, AimLine).
+      heading: "Find the door controls",
+      keywords: ["no prompt", "arm’s reach", "auto-close"],
+      body: "Walk within 2 m of the side door and aim at it. When “Open” appears below the dot, tap E or Square to open the door. To have it close behind you, hold E or Square, move down to “Auto-close on” and release. The printer and helm seat also show their controls within 2 m.",
+      picture: {
+        src: "/0463-door.webp",
+        alt: "Swift’s door wheel shows “Open” above “Release” and “Auto-close on” highlighted below.",
+      },
+    },
+    {
       // Footing.cs and GravityMotor.cs (AlongSwift).
       heading: "Leave Swift and climb back aboard",
       keywords: ["side hatch", "boarding", "stuck on steps", "walking in place"],
@@ -61,13 +71,23 @@ export default {
         alt: "The pilot’s seat and instruments under Swift’s curved windscreen.",
       },
     },
+    {
+      // Runtime/PulseOverlay.cs (selectedOre), FreightPin.cs (ClearSwiftPost).
+      heading: "Keep a deposit in sight",
+      body: "Select an ore or liquid deposit. As you turn, its name and distance shift to either side of Swift’s centre pillar. Follow the arrow back to the deposit.",
+      picture: {
+        src: "/0457-pillar.webp",
+        alt: "Light oil 45 m sits just right of Swift’s window pillar, above a blue arrow.",
+      },
+    },
     ...terrainRadar,
     {
       // Runtime/Expedition.cs (HelmAction), KeyMap.cs, HullSweep.cs (FindCrest).
       // Runtime/Journey.cs (Save, Capture), Shore/Resources/Changes.txt 0291.
+      // Runtime/FlightControls.cs (GearCall), Avionics.cs (gearRisk).
       heading: "Land for loading",
       keywords: ["lower landing gear", "deploy legs"],
-      body: "Brake with H to keep your pitch and bank. Press R to level out. Press L or D-pad up to lower or raise the landing gear at any speed. Fast airflow can tear the legs off. The legs move without rolling Swift upright. Over flat ground, tap C or squeeze L2 to descend. You keep sinking when you let go. Brake early with X or H, or Circle on a controller. A ridge between the legs can strike the keel before the feet touch down. Swift saves automatically on dry land. After a long surface trip, the pause at touchdown is shorter. Use the plate outside the side door to load the slings. Swift leans towards a heavy case as it lifts. Your pack, blocks and stores count towards the lower journey limit.",
+      body: "Brake with H to keep your pitch and bank. Press R to level out. Press L or D-pad up to lower or raise the landing gear at any speed. If you hear two chirps or see LEGS OUT, SLOW DOWN, brake or raise the legs before the airflow tears them off. The legs move without rolling Swift upright. Over flat ground, tap C or squeeze L2 to descend. You keep sinking when you let go. Brake early with X or H, or Circle on a controller. A ridge between the legs can strike the keel before the feet touch down. Swift saves automatically on dry land. After a long surface trip, the pause at touchdown is shorter. Use the plate outside the side door to load the slings. Swift leans towards a heavy case as it lifts. Your pack, blocks and stores count towards the lower journey limit.",
       picture: {
         src: "/start-door.webp",
         alt: "Swift stands in the grass with the side door open and two steps folded down.",
@@ -125,7 +145,7 @@ export default {
       },
     },
     {
-      // Runtime/RoofWindow.cs (AimRoof, ClimbWindow), DoorHabits.cs (Habit, Linger).
+      // Runtime/RoofWindow.cs (AimRoof, ClimbWindow), DoorHabits.cs (DoorUse, Linger).
       heading: "Open the roof window",
       keywords: ["skylight", "stuck hatch", "guest"],
       body: "Once Swift has landed, look up beside the bunk. Aim at the small plate on the window frame and press E to open the window. Guests can do this too. Hold E and release over “Auto-close on”. The window closes once everyone is clear. Repeat to turn it off.",

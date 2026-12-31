@@ -104,9 +104,10 @@ namespace Heliopause
 
         // When the ladder cannot reach the ground, the climb out leaves a line
         // hanging from the sill. Reach it sideways and look up at its anchor.
+        // The line hangs outside the seal. Squeeze opens the door before entry.
         bool BelowSill(Ray ray,float reach)
         {
-            if(!steps.Stranded || HatchAperture<.98f || !Feet.Grounded) return false;
+            if(!steps.Stranded || !Feet.Grounded) return false;
             var up=Feet.LocalUp;
             var sill=HatchSill-ray.origin;
             float rise=Vector3.Dot(sill,up);

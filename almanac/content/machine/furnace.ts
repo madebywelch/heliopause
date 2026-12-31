@@ -7,11 +7,10 @@ export default {
   name: "Furnace",
   keywords: ["smelter", "smelting", "large printer", "print suits"],
   since: "0098",
-  changed: "0417",
+  changed: "0463",
   hero: photos.furnace,
   summary: "An electric furnace melts ore into bars for building and printing.",
-  action:
-    "With the Builder in hand, hold Q and choose Furnace on the Living page. Release Q and click a finished floor clear of the door.",
+  action: "Craft it in your backpack and place it on a finished floor clear of the door.",
   facts: [
     blocks("Furnace"),
     ["Maximum draw", "20", "kW"],
@@ -27,9 +26,18 @@ export default {
   ],
   sections: [
     {
+      // Runtime/Inventory.cs (DrawPackCraft), HomeCraft.cs, HomeLedger.cs (Fit), HomeBuild.cs.
+      heading: "Craft from nearby supplies",
+      body: "On foot, press Tab or D-pad up. Choose Craft if you see storage. Select Furnace. The recipe shows the cost separately from available blocks. These include supplies in your pack, at home and aboard a nearby parked ship. Keep 60 blocks for a power post.\nChoose Craft furnace. If the belt slot left by your shelter crate is free, look there first. Otherwise move the furnace from your pack to the belt. Equip it, aim at the floor and left-click or press R2. Placing it costs no more blocks.\nYou can also build one directly with the Builder under Living.",
+      picture: {
+        src: "/0458-craft.webp",
+        alt: "Furnace is highlighted in Craft. A copper coil wraps around the pot beside the power post’s cable reel.",
+      },
+    },
+    {
       // Runtime/HomeWheel.cs (WheelCentre), HomeShape.cs (HomeCost), HomeFire.cs (FireReading), MakerFurnace.cs, MakerDisplay.cs.
       heading: "From ore to bars",
-      body: "Point at Furnace in the Builder to check the cost. If you need ship power, save another 60 blocks for a power post under Machines. Empty your hands and press E or Square at the furnace.\nEach melt uses one lump of ore. For steel, add one lump of graphite for every four lumps of iron. The furnace uses a quarter of the graphite per melt and keeps the rest. Better ore yields more bars for the same energy.\nAt “No power”, ore waits in the tray on the right. With power, it slides down a chute into the open pot. The more power the furnace gets, the brighter the copper coil glows.\nThe screen above the pot shows what’s melting, seconds left, bars ready or what’s missing. When the pot fills, molten metal pours into the mould below. The drawer slides out with the finished bars.",
+      body: "Empty your hands and press E or Square at the furnace.\nEach melt uses one lump of ore. For steel, add one lump of graphite for every four lumps of iron. The furnace uses a quarter of the graphite per melt and keeps the rest. Better ore yields more bars for the same energy.\nAt “No power”, ore waits in the tray on the right. With power, it slides down a chute into the open pot. The more power the furnace gets, the brighter the copper coil glows.\nThe screen above the pot shows what’s melting, seconds left, bars ready or what’s missing. When the pot fills, molten metal pours into the mould below. The drawer slides out with the finished bars.",
       picture: photos.hearth,
     },
     {

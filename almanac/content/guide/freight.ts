@@ -6,7 +6,7 @@ export default {
   keywords: ["shipping", "hauling", "tie down", "cargo straps"],
   order: 10,
   since: "0008",
-  changed: "0387",
+  changed: "0457",
   summary: "Ship services show your load, repair bill and building supplies.",
   action:
     "At the helm, press M and choose Ship. For more crates, follow the bearing to SITE, your first landing spot.",
@@ -122,8 +122,9 @@ export default {
       },
     },
     {
+      // Runtime/Expedition.cs (HandReach), Freight.cs (FreightReach), LoadSlings.cs (Aim).
       heading: "Load Swift",
-      body: "With a case in hand, follow SLINGS to the loading side of the hull and press E. Use the plate outside the side door to load or unload Swift’s slings. If the helm reads INSUFFICIENT LIFT, the ship is too heavy to hover. Check the mass on the Ship page and unload before takeoff.",
+      body: "With a case in hand, follow SLINGS to the loading side of the hull. Move within 2 m and aim at the sling. When you see “Hang it in the slings”, press E. Use the plate outside the side door to load or unload Swift’s slings. If the helm reads INSUFFICIENT LIFT, the ship is too heavy to hover. Check the mass on the Ship page and unload before takeoff.",
       picture: {
         src: "/swift.webp",
         alt: "Swift parked with the side door accessible for loading.",

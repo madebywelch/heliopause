@@ -60,6 +60,9 @@ namespace Heliopause
             public Panel[] panels;
         }
 
+        // Boxes that together fill a room with air. ShipAir knows which of its rooms each one lies in.
+        [Serializable] public sealed class Space { public string name; public Solid[] boxes; }
+
         [Serializable] public sealed class Fold { public float t,inner,outer,bridge; }
         [Serializable] public sealed class Gate { public Vector3 hinge,toe; public float slope,width; public Fold[] schedule; }
         [Serializable] public sealed class Flight
@@ -160,6 +163,7 @@ namespace Heliopause
         public Leg[] legs;
         public Outlet[] main,lift,jets;
         public Opening[] openings;
+        public Space[] rooms;
         public Gate ramp;
         public Flight stair;
         internal bool FoldingSteps => stair?.body=="Steps";
