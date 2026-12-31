@@ -1,4 +1,5 @@
 import { shipFacts } from "../../lib/ships";
+import { terrainRadar } from "../../lib/start";
 // Runtime/ShipType.cs (dimensions, OreRange), JourneyStart.cs (load), ShipAir.cs (VanPlan).
 // OreEye.Reach and AvionicsOre.cs (passive sensor), OreSweep.Start and OreDisplay.cs (pulse radius and clearance).
 // lib/ships.ts reads the figures. LoadSlings.cs, LandingStruts.cs, Expedition.cs (steadySeconds, 45 to 60 s).
@@ -47,6 +48,7 @@ export default {
         alt: "The pilot’s seat and instruments under Swift’s curved windscreen.",
       },
     },
+    ...terrainRadar,
     {
       // Runtime/Expedition.cs (HelmAction), KeyMap.cs, HullSweep.cs (FindCrest).
       // Runtime/Journey.cs (Save, Capture), Shore/Resources/Changes.txt 0291.

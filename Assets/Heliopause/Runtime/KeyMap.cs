@@ -84,7 +84,7 @@ namespace Heliopause
             new(Place.Trike,"trike.point","Pointer for the display",Key.LeftAlt),
             new(Place.Everywhere,"all.map","Star map",Key.M),
             new(Place.Everywhere,"all.mark","Mark this spot",Key.K),
-            new(Place.Everywhere,"all.scan","Hull scan",Key.O),
+            new(Place.Everywhere,"all.scan","Hold to scan hull",Key.O),
             new(Place.Everywhere,"all.outside","Outside view",Key.V),
             new(Place.Everywhere,"all.steps","Boarding steps",Key.B),
             new(Place.Everywhere,"all.numbers","Sound names and debug layer",Key.P),

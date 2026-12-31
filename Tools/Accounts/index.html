@@ -4,6 +4,9 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Heliopause | Player account</title>
 <!-- brand -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <path id="discord-mark" fill="currentColor" d="M20.3 4.4a19.8 19.8 0 0 0-4.9-1.5l-.6 1.2a18.4 18.4 0 0 0-5.6 0l-.6-1.2a19.8 19.8 0 0 0-4.9 1.5C.6 9 0 13.5.3 18a20 20 0 0 0 6 3l1.2-2a12 12 0 0 1-1.9-.9l.5-.4a14 14 0 0 0 11.8 0l.5.4a12 12 0 0 1-1.9.9l1.2 2a20 20 0 0 0 6-3c.4-5.2-.9-9.9-3.4-13.6ZM8.1 15.3a2.1 2.4 0 1 1 0-4.8 2.1 2.4 0 1 1 0 4.8Zm7.8 0a2.1 2.4 0 1 1 0-4.8 2.1 2.4 0 1 1 0 4.8Z" fill-rule="evenodd"/>
+</svg>
 <main class="signin">
 <h1>Player account</h1>
 <form hidden>
@@ -11,7 +14,7 @@
   <label>Email address<input type="email" required autocomplete="email"></label>
   <button>Send code</button>
   <button type="button" hidden id="cancel">Back to account</button>
-  <button type="button" id="discord">Sign in with Discord</button>
+  <button type="button" id="discord"><svg aria-hidden="true" viewBox="0 0 24 24"><use href="#discord-mark"/></svg>Sign in with Discord</button>
 </form>
 <form hidden>
   <p id="delivery"></p>
@@ -22,10 +25,13 @@
 </form>
 <section hidden>
   <h2>Connected sign-in methods</h2>
-  <p id="identity"></p>
-  <p id="linked"></p>
+  <p class="method" hidden>
+    <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="5" width="20" height="14" rx="2"/><path d="m3 6 9 7 9-7"/></svg>
+    <span id="identity"></span>
+  </p>
+  <p class="method" hidden><svg aria-hidden="true" viewBox="0 0 24 24"><use href="#discord-mark"/></svg><span id="linked"></span></p>
   <button id="addEmail">Connect email</button>
-  <button id="addDiscord">Connect Discord</button>
+  <button id="addDiscord"><svg aria-hidden="true" viewBox="0 0 24 24"><use href="#discord-mark"/></svg>Connect Discord</button>
   <p id="pilot"></p>
   <form>
     <label>Choose a pilot name<input autocomplete="nickname" aria-describedby="rule"></label>
@@ -102,6 +108,11 @@
   }
 
   const pending = location.pathname === "/game" ? location.search.slice(1) : ""
+  function method(selector, value) {
+    const label = document.querySelector(selector)
+    label.textContent = value
+    label.parentElement.hidden = !value
+  }
   function session(data) {
     if (!data) return emailForm(false)
     const { user } = data
@@ -111,8 +122,9 @@
     }
     return auth("list-accounts", undefined, methods => {
       const linked = methods.some(method => method.providerId === "discord" && method.userId === user.id)
-      document.querySelector("#identity").textContent = user.emailVerified ? user.email : ""
-      document.querySelector("#linked").textContent = linked ? "Discord" : ""
+      method("#identity", user.emailVerified ? user.email : "")
+      const handle = user.image?.startsWith("@") ? user.image : "Discord"
+      method("#linked", linked ? handle : "")
       addDiscord.hidden = linked
       addEmail.hidden = user.emailVerified
       account.querySelector("code").textContent = user.id
@@ -155,9 +167,9 @@
   document.querySelector("#back").onclick = () => show(send)
   function signedOut() {
     account.querySelector("code").textContent = ""
-    document.querySelector("#identity").textContent = ""
+    method("#identity", "")
     document.querySelector("#pilot").textContent = ""
-    document.querySelector("#linked").textContent = ""
+    method("#linked", "")
     emailForm(false)
   }
   document.querySelector("#leave").onclick = () => auth("sign-out", {}, signedOut)

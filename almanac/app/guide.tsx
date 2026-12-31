@@ -1,6 +1,8 @@
 import type { ReactNode } from "react";
+import { installerWarning } from "../lib/installer";
 import { system } from "../lib/source";
 import { deeds, keyboard, label, limits, type Place, suits } from "../lib/start";
+import { invite } from "./discord";
 
 export const download = "https://dl.playheliopause.com/HeliopauseSetup.exe";
 // Runtime/Snapshots.cs, ShotReview.cs and SettingsMenu.cs.
@@ -21,6 +23,29 @@ export const requirements =
 export const replaceSave =
   "You can’t delete a save in the game, but choosing New journey or Creative and then Replace & start keeps a backup and starts a new flight.";
 
+export function Maker() {
+  return (
+    <>
+      Robert at Made by Welch makes Heliopause.{" "}
+      <a className="underline" href="https://github.com/madebywelch/heliopause">
+        Source on GitHub
+      </a>
+    </>
+  );
+}
+
+export function WindowsWarning() {
+  return (
+    <>
+      {installerWarning}{" "}
+      <a className="underline" href={invite}>
+        Ask us on Discord
+      </a>
+      .
+    </>
+  );
+}
+
 function Install() {
   return (
     <section className="chart" id="install">
@@ -29,22 +54,17 @@ function Install() {
       <a className="button" href={download}>
         Download for Windows
       </a>
-      <ol className="steps grid md:grid-cols-3 gap-8">
+      <p className="mt-4">
+        <Maker />
+      </p>
+      <p className="mt-4" id="windows-warning">
+        <WindowsWarning />
+      </p>
+      <ol className="steps grid md:grid-cols-2 gap-8">
         <li>
           <h3>Open the file</h3>
           <p>
             In your Downloads folder, double-click <b>HeliopauseSetup.exe</b>.
-          </p>
-        </li>
-        <li id="windows-warning">
-          <h3>If a blue window appears</h3>
-          <p>
-            Windows does not know the game yet. Click <b>More info</b>, check that it says{" "}
-            <b>HeliopauseSetup.exe</b>, then click <b>Run anyway</b>.
-          </p>
-          <p className="mt-4">
-            No <b>Run anyway</b>? Then Smart App Control is on and this PC can’t run the game yet.
-            Leave your protection on.
           </p>
         </li>
         <li>

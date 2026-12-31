@@ -1268,6 +1268,8 @@ namespace Heliopause
                         door.Leaves[i]=leaf.AddComponent<BoxCollider>();
                         door.Leaves[i].size=new Vector3(.57f,2.1f,.05f);
                     }
+                    // The same collider stops the pilot and gives E its target.
+                    door.Leaves[i].enabled=id!=0 || !v.Rising.ContainsKey(part.Key);
                     door.Leaves[i].transform.SetLocalPositionAndRotation(at,turn);
                     door.Pieces[i]=v.Pieces.Count;
                     Add(fabric?Part.FieldLeaf:Part.Leaf,at,turn,Vector3.one,leafRoom,part.Key,id,false,warm,cold);
@@ -1666,6 +1668,9 @@ namespace Heliopause
                 if(risen.Count>0)
                 {
                     foreach(ushort key in risen) { v.Rising.Remove(key); v.Closing.Remove(key); }
+                    foreach(var door in v.Doors)
+                        if(door.Fitting==0 && risen.Contains(door.Key))
+                            foreach(var leaf in door.Leaves) leaf.enabled=true;
                     v.Hardening=true;
                     edition++;
                     if(v.Rising.Count==0 && v==covered) covered=null;
@@ -1707,11 +1712,22 @@ namespace Heliopause
         {
             if(!game.Outside) return false;
             var p=Quaternion.Inverse(v.Root.rotation)*(game.transform.position-v.Root.position);
+            static bool Overlaps(Vector3 gap,Vector3 half) =>
+                Abs(gap.x)<half.x+.31f && Abs(gap.y)<half.y+.86f && Abs(gap.z)<half.z+.31f;
+            // The shell blocks cover only the jambs. Let a pilot in the opening
+            // step clear before the sliding leaves turn solid too.
+            foreach(var door in v.Doors)
+            {
+                if(door.Fitting!=0 || door.Key!=key) continue;
+                var local=door.Pose.inverse.MultiplyPoint3x4(p+Vector3.up*.9f);
+                foreach(var leaf in door.Leaves)
+                    if(Overlaps(local-leaf.center,leaf.size*.5f)) return true;
+            }
             foreach(var b in v.Blocks)
             {
                 if(b.Key!=key) continue;
                 var q=Quaternion.Inverse(b.Turn)*(p+Vector3.up*.9f-b.Centre);
-                if(Abs(q.x)<b.Half.x+.31f && Abs(q.y)<b.Half.y+.86f && Abs(q.z)<b.Half.z+.31f) return true;
+                if(Overlaps(q,b.Half)) return true;
             }
             return false;
         }

@@ -2,8 +2,7 @@ import type { Metadata } from "next";
 import { builds } from "../lib/builds";
 import { entries } from "../lib/entries";
 import Clip from "./clip";
-import { invite, Mark } from "./discord";
-import { download } from "./guide";
+import { download, Maker, WindowsWarning } from "./guide";
 
 const title = "Heliopause: see it from orbit, walk on it";
 const description =
@@ -344,18 +343,15 @@ export default function Home() {
           <h2>Your ship is waiting.</h2>
           <Get />
           <p>
-            <b>Windows will probably warn you.</b> The game is new and the installer is not signed.
-            In the blue window click <b>More info</b>, check that it says <b>HeliopauseSetup.exe</b>
-            , then click <b>Run anyway</b>. No such button? Then Smart App Control is on and this PC
-            can’t run the game yet. Leave your protection on.
+            <Maker />
+          </p>
+          <p>
+            <WindowsWarning />
           </p>
           <p>
             You need 64-bit Windows 10 or 11, a graphics card with Direct3D 12 (level 12.1) or
             Vulkan and an up-to-date driver, and internet for the first download.
           </p>
-          <a className="join" href={invite}>
-            <Mark size={20} /> Join our Discord
-          </a>
         </div>
       </section>
     </main>

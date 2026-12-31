@@ -20,7 +20,10 @@ export CARGO_TARGET_X86_64_PC_WINDOWS_GNULLVM_LINKER=x86_64-w64-mingw32-clang CA
 number=$(sed -nE 's/^version = "([0-9]+)\..*/\1/p' Cargo.toml | head -1)
 # FEATURES=sample makes launchers for tests. publish.sh refuses them.
 cargo build --release --locked --bin Heliopause --features "${FEATURES:-}" --target x86_64-pc-windows-gnullvm --target aarch64-apple-darwin
-cp target/x86_64-pc-windows-gnullvm/release/Heliopause.exe "$out/HeliopauseSetup.exe"
+windows=target/x86_64-pc-windows-gnullvm/release/Heliopause.exe
+echo "Launcher $number unsigned SHA-256 from Studio build"
+shasum -a 256 "$windows"
+cp "$windows" "$out/HeliopauseSetup.exe"
 
 stage=$(mktemp -d "$out/.launcher.XXXXXX")
 trap 'rm -rf "$stage"' EXIT

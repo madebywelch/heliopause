@@ -1,4 +1,5 @@
 import { shipFacts } from "../../lib/ships";
+import { terrainRadar } from "../../lib/start";
 
 // Runtime/WeatherDebug.cs (Choice), WayIn.cs, ShipType.cs (Heron, Layout.Builder) ShipMass.cs and ProximityFlight.cs (heronDraft).
 // Runtime/Expedition.cs (seat prompts), DrayScreens.cs (Frame, Payload, Jacks).
@@ -67,6 +68,7 @@ export default {
         alt: "The pilot’s chair sits between a worktop and a green door, facing the ice.",
       },
     },
+    ...terrainRadar,
     {
       // Runtime/HeronModel.cs (Jog), HeronCrane.cs and CraneFreight.cs.
       heading: "Take the crane remote",

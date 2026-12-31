@@ -1,5 +1,6 @@
 import { photos } from "../../lib/home";
 import { shipFacts } from "../../lib/ships";
+import { terrainRadar } from "../../lib/start";
 
 // Runtime/ShipType.cs, ShipMass.cs, Expedition.cs, CraneFreight.cs and LandingStruts.cs. EngineDray.ogg.
 // Runtime/CrewCrane.cs, CraneVehicle.cs, ShipCargo.cs (OfferLash), CaseLash.cs, DriveVoices.cs.
@@ -72,6 +73,7 @@ export default {
         alt: "The empty orange engine rings sit behind the dark side panels of a partly built Dray.",
       },
     },
+    ...terrainRadar,
     {
       heading: "Choose a long clearing",
       body: "Listen for the deep electric drone from the cab near the nose. Press V to check the ground under the stern. Brake with H and level with R. If the gear is up, press L to lower it. Tap C to descend. A loaded Dray takes longer to stop. Brake early with X or H and watch for LANDED. Check for GEAR 4/4. Press L to fold the legs before a fast descent. Wind can tear them off.",

@@ -1,5 +1,6 @@
 // Builder slots: Runtime/HomeWheel.cs (Pages), HomeShape.cs (Name).
 import { shipFacts } from "../../lib/ships";
+import { terrainRadar } from "../../lib/start";
 
 // Runtime/ShipType.cs, Expedition.cs, WellState.cs, Drilling.cs and WellPanel.cs.
 // Runtime/DriveVoices.cs, RigSound.cs, FreightBoard.cs, LandingStruts.cs, WellMotion.cs, WellSpoil.cs, GroundContour.cs, Strata.cs.
@@ -67,6 +68,7 @@ export default {
         alt: "Turnstone’s boarding ladder hangs below the open door. A second ladder runs up the teal hull to the left.",
       },
     },
+    ...terrainRadar,
     {
       // Tools/Tests/Turnstone/routes.json (cab to the loft), Runtime/Footing.cs, DrillerWalls.cs, KeyMap.cs.
       heading: "Land over the bed",

@@ -18,6 +18,8 @@ From Tools/Accounts install with `pnpm install --frozen-lockfile`. Use the ES mo
 
 ## Local checks
 
+Discord’s [identify scope](https://discord.com/developers/docs/topics/oauth2#shared-resources-oauth2-scopes) provides the [username](https://discord.com/developers/docs/resources/user#user-object) alongside the stable ID. Only the ID identifies the account. To show the signed-in player which account is connected, we store the latest `@username` as text in the unused `user.image` column on connection and each Discord sign-in. Reserve this column for the handle until a migration moves it. It never supplies a pilot name or an image URL. Older connections show Discord until sign-in. Deleting the user row removes the handle.
+
 Run `pnpm test` with Chrome. Only synthetic identities, temporary D1, captured mail and simulated Discord are used. For manual use, `pnpm dev` prints two loopback URLs. Refresh the inbox in a separate tab for the latest message. Nothing is delivered.
 
 On 2026-12-30 both Better Auth packages were at the stable release 1.7.32. Check [upstream advisories](https://github.com/better-auth/better-auth/security/advisories) again before opening, especially email OTP attempt limits and OAuth email verification, and run `pnpm audit`.

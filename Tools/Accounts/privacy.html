@@ -14,7 +14,8 @@
   <li><b>Pilot name</b>, once you choose one. It is your name on the mega server.</li>
   <li><b>Email address</b>, if you sign in with a code or connect email. We send codes to it and recognise you by it.</li>
   <li><b>Discord ID</b>, if you use Discord. We recognise you by it. In place of an email address we store a made-up one containing that ID, until you connect a real one.</li>
-  <li><b>Discord access token</b>, encrypted, with its expiry date and permission. It lets us read your Discord profile while you sign in. We keep your ID from that profile, and not your Discord name, email address or picture.</li>
+  <li><b>Discord handle</b>, so you can see which Discord account is connected. We refresh it each time you sign in with Discord. Only you see it here. Your pilot name stays separate.</li>
+  <li><b>Discord access token</b>, encrypted, with its expiry date and permission. It lets us read your Discord profile while you sign in. We keep your ID and handle from that profile. We do not keep your Discord display name, email address or picture.</li>
   <li><b>Sign-ins</b>: a random key for each browser you sign in with, and its dates. They keep you signed in.</li>
   <li><b>Game sign-ins</b>, including scrambled copies of the keys that let the launcher access your account and renew its sign-in, and when they expire.</li>
   <li><b>Codes and connection attempts</b>: a scrambled form of each code with the address it was sent to, and for Discord a random key with your account ID, account email address and encrypted sign-in key if you are connecting it. They prove that the address or Discord account is yours.</li>
@@ -35,7 +36,7 @@
 </ul>
 
 <h2>How to delete it</h2>
-<p><a href="/">Sign in</a>, choose Delete account and confirm. Your account, pilot name, email address, Discord ID and token, every sign-in and any open code or connection attempt are deleted from the database at once. If you signed in more than a day ago, sign in again first.</p>
+<p><a href="/">Sign in</a>, choose Delete account and confirm. Your account, pilot name, email address, Discord ID, handle and token, every sign-in and any open code or connection attempt are deleted from the database at once. If you signed in more than a day ago, sign in again first.</p>
 <p>Cloudflare keeps a recovery history of the database for up to 30 days. Deleted records can remain in that history until it runs out. If we restore an older copy, we delete any accounts removed since that copy was made before reopening the site.</p>
 <p>Signing in again later starts a new, empty account. Discord may still list Heliopause under Authorized Apps, where you can remove it.</p>
 </main>

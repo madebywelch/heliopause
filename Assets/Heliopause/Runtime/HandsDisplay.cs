@@ -26,6 +26,8 @@ namespace Heliopause
         static readonly Dictionary<(Ctx,Btn),string> layoutLines=new();
         string Does(Ctx on,Btn b)
         {
+            if(on==Ctx.Flight && FlightSettings.RadarRow.Btn==Btn.List && b==game.Settings.radarButton)
+                return FlightSettings.RadarRow.Label;
             b=game.Settings.Logical(on,b);
             if(layoutLines.TryGetValue((on,b),out string line)) return line;
             var said=new List<string>();

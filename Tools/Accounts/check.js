@@ -55,6 +55,7 @@ try {
       await page.screenshot({ path: process.env.SHOTS + "/account" + width + ".png" })
     }
   }
+  await page.locator("#discord svg").waitFor()
   const expired = await request()
   for (const table of ["user", "account", "session"]) {
     assert.equal(await DB.prepare(`SELECT * FROM "${table}"`).first(), null)
@@ -65,6 +66,9 @@ try {
   const first = await request()
   await reject(first === "000000" ? "111111" : "000000")
   const id = await login(first)
+  await page.locator("#addDiscord svg").waitFor()
+  assert.equal(await page.locator(".method:visible svg").count(), 1)
+  assert.equal(await page.locator("#identity").innerText(), email)
   const post = (path, data) => page.request.post(origin + "/api/auth/" + path, { data, headers: { Origin: origin } })
   const pilot = page.getByLabel("Choose a pilot name")
   for (const name of ["", "   ", " Ada", "Ada ", "A".repeat(21), "Ada_1", "Ada\t1", "Ada\u00a01", "\u{1d49c}", "\u00bd", 7, null]) {

@@ -30,6 +30,14 @@ function erase(DB, { id, email }) {
 }
 
 export function options(env, baseURL = issuer) {
+  // worker.js builds options per request. Only persist the profile after Better Auth
+  // writes the matching connection. We use the unused image column for plain @handles.
+  let discordProfile
+  async function rememberHandle(method) {
+    if (method.providerId !== "discord" || method.accountId !== discordProfile?.id || !discordProfile.username) return
+    await env.DB.prepare('UPDATE "user" SET image = ? WHERE id = ?')
+      .bind("@" + discordProfile.username, method.userId).run()
+  }
   const provider = oauthProvider({
     customTokenResponseFields: ({ user }) => ({ pilot_name: user?.name }),
     loginPage: "/game",
@@ -50,11 +58,16 @@ export function options(env, baseURL = issuer) {
       // A new account has an empty name until the player chooses one.
       create: { async before(user) { if (user.name !== "") requirePilotName(user.name) } },
       update: { async before(user) { if (user.name !== undefined) requirePilotName(user.name) } },
+    }, account: {
+      create: { after: rememberHandle },
+      update: { after: rememberHandle },
     }, session: {
       // Nothing reads these, so they are not kept. privacy.html says so.
       create: { async before() { return { data: { ipAddress: null, userAgent: null } } } },
     } },
     hooks: { before: createAuthMiddleware(async ctx => {
+      if (ctx.body?.image !== undefined && (ctx.path === "/update-user" || ctx.path === "/sign-in/email-otp"))
+        throw new APIError("BAD_REQUEST", { message: "Profile pictures are not supported." })
       const adding = ctx.path === "/email-otp/request-email-change" || ctx.path === "/email-otp/change-email"
       if (adding && (await getSessionFromCtx(ctx))?.user.emailVerified)
         throw new APIError("BAD_REQUEST", { message: "Email already connected." })
@@ -96,7 +109,10 @@ export function options(env, baseURL = issuer) {
       scope: ["identify"],
       // Better Auth finds accounts by email too. An address nobody can receive mail at keeps
       // Discord and email-code accounts apart in both directions.
-      mapProfileToUser: ({ id }) => ({ name: "", email: `${id}@discord.invalid`, emailVerified: false, image: null }),
+      mapProfileToUser({ id, username }) {
+        discordProfile = { id, username }
+        return { name: "", email: `${id}@discord.invalid`, emailVerified: false, image: null }
+      },
     } },
     account: { encryptOAuthTokens: true, accountLinking: {
       // Trust Discord only for its ID. Only a code can verify a mailbox.

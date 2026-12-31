@@ -1,3 +1,4 @@
+import { installerWarning } from "../lib/installer";
 import { turnLength, turns } from "./conversation";
 import {
   bookCall,
@@ -40,6 +41,14 @@ function reply(
   retry?: number,
   suggestions?: string[],
 ) {
+  // Cover generated replies and older answers repeated from conversation history.
+  if (
+    /\brun\s+anyway\b/i.test(answer) ||
+    (/\bmore\s+info\b/i.test(answer) &&
+      /\b(?:click|select|choose|press|windows|installer|warning|smartscreen)\b/i.test(answer))
+  ) {
+    answer = `${installerWarning} Ask us on Discord.`;
+  }
   return Response.json(
     { answer, entries, suggestions },
     {
@@ -144,6 +153,19 @@ export function createWorker(book: Book, guide: Part[] = []) {
       if (steering(question) || history.some(steering)) {
         const pages = almanac.pages(question);
         return reply(pages.length ? other : unknown, pages);
+      }
+      // A warning can appear before the launcher opens. Even without a model,
+      // give the same advice as the download page instead of quoting a crash fix.
+      if (
+        /\b(?:smart\s*screen|smart app control|windows protected your pc|unrecognized app)\b/i.test(
+          question,
+        ) ||
+        (/\b(?:windows|installer|heliopausesetup)\b/i.test(question) &&
+          /\b(?:warn(?:s|ed|ing)?|block(?:s|ed|ing)?|unsigned|not signed|unknown publisher)\b/i.test(
+            question,
+          ))
+      ) {
+        return reply(`${installerWarning} Ask us on Discord.`, known.has(start) ? [start] : []);
       }
       const prompt = history.length ? JSON.stringify({ history, question }) : question;
       const matches = almanac.pages(question, 4, history);

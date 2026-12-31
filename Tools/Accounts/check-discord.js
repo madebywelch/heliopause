@@ -49,13 +49,14 @@ try {
     assert.equal(new URL(page.url()).searchParams.get("redirect_uri"), origin + callback)
   }
 
-  async function discord(id, address, verified) {
+  async function discord(id, address, verified, username = "orbit_pilot") {
     await openDiscord()
     await page.getByLabel("Discord ID").fill(id)
+    await page.getByLabel("Username").fill(username)
     await page.getByLabel("Email", { exact: true }).fill(address)
     await page.getByLabel("Email verified").setChecked(verified)
     await button("Authorize")
-    await page.getByText("Discord", { exact: true }).waitFor()
+    await page.getByText("@" + username, { exact: true }).waitFor()
     assert.equal(page.url(), origin + "/")
     const { user } = await session()
     assert.equal(user.name, "")
@@ -77,6 +78,10 @@ try {
 
   // Discord first: the owner of the address must not land in the Discord account.
   const first = await discord("101", email, false)
+  await DB.prepare('UPDATE "user" SET image = NULL WHERE id = ?').bind(first).run()
+  await page.reload()
+  await page.getByText("Discord", { exact: true }).waitFor()
+  await page.locator(".method svg").last().waitFor()
   await signOut()
   const mailed = await emailCode()
   assert.notEqual(mailed, first)
@@ -90,7 +95,7 @@ try {
   assert.equal(new Set([first, mailed, unverified, verified]).size, 4)
 
   // The Discord ID alone decides who returns, whatever address comes with it.
-  assert.equal(await discord("101", "moved@example.com", true), first)
+  assert.equal(await discord("101", "moved@example.com", true, "renamed_pilot"), first)
   await signOut()
   assert.equal(await emailCode(), mailed)
   assert.equal(await count("user"), 4)
@@ -104,7 +109,7 @@ try {
   }
 
   async function both(id, address) {
-    await page.getByText("Discord", { exact: true }).waitFor()
+    await page.getByText("@orbit_pilot", { exact: true }).waitFor()
     await page.getByText(address, { exact: true }).waitFor()
     assert.equal(await page.locator("code").innerText(), id)
     assert.equal((await session()).user.id, id)
@@ -119,8 +124,12 @@ try {
   await page.getByText("That Discord account already belongs to another Heliopause account.").waitFor()
   assert.equal((await session()).user.id, mailed)
   assert.equal(await count("account"), 3)
+  await page.setViewportSize({ width: 375, height: 812 })
   await connectDiscord("104")
   await both(mailed, email)
+  assert.equal(await page.locator(".method:visible svg").count(), 2)
+  assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth))
+  if (process.env.SHOTS) await page.screenshot({ path: process.env.SHOTS + "/connected.png" })
   await signOut()
   await discord("104", "", false)
   await both(mailed, email)

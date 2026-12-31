@@ -97,8 +97,9 @@ namespace Heliopause
         static IEnumerator CheckSlots()
         {
             var bag=game.Pack;
-            Require(bag.Store.Used==3 && bag[0]==Tool.Cartridge && bag[4]==Tool.Kit && bag[5]==Tool.None &&
-                bag[6]==Tool.Grip && bag.Mode==GripMode.Dig,"free flight starts with air, crate and the multi-tool on key 7");
+            Require(bag.Store.Used==4 && bag[0]==Tool.Cartridge && bag[4]==Tool.Kit && bag[5]==Tool.None &&
+                bag[6]==Tool.Grip && bag.Mode==GripMode.Dig && bag[7]==Tool.Builder,
+                "free flight starts with air, crate, multi-tool on 7 and Builder on 8");
             yield return Tap(Key.Digit7);
             yield return new WaitForSeconds(.25f);
             Require(bag.Held==Tool.Grip && game.Tools.Current==Tool.Grip,"7 draws the multi-tool");
@@ -109,7 +110,8 @@ namespace Heliopause
             bag.Capture(old);
             old.Pack[1]=ItemStack.Of(Tool.Monocular);
             old.Pack[2]=ItemStack.Of(Tool.Detector);
-            old.Pack[3]=ItemStack.Of(Tool.Builder);
+            old.Pack[3]=old.Pack[7];
+            old.Pack[7]=default;
             old.Pack[5]=ItemStack.Of(Tool.Foam);
             old.Pack[6]=ItemStack.Of(Tool.Mover);
             bag.Restore(old);

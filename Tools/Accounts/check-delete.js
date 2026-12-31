@@ -31,7 +31,7 @@ try {
     await button("Connect Discord")
     await page.getByLabel("Discord ID").fill("10987654321")
     await button("Authorize")
-    await page.getByText("Discord", { exact: true }).waitFor()
+    await page.getByText("@orbit_pilot", { exact: true }).waitFor()
   }
 
   // Signed-out readers reach the privacy page from sign-in.
@@ -39,6 +39,7 @@ try {
   await page.getByLabel("Email address").waitFor()
   await page.getByRole("link", { name: /^Privacy/ }).click()
   await page.getByRole("heading", { name: "What we store and why" }).waitFor()
+  await page.getByText(/Discord handle/).first().waitFor()
   assert.equal(await session(), null)
 
   // Somebody else, with a sign-in and an open code of their own, must come through untouched.
@@ -65,8 +66,7 @@ try {
 
   const before = await records()
   assert.deepEqual(Object.values(before).map(rows => rows.length), [2, 1, 3, 5])
-  // What privacy.html says is not kept.
-  assert.ok(before.user.every(row => row.image === null))
+  assert.equal(before.user.find(row => row.id === user.id).image, "@orbit_pilot")
   assert.ok(before.session.every(row => row.ipAddress === null && row.userAgent === null))
 
   await page.reload()
@@ -106,7 +106,7 @@ try {
   await button("Sign in with Discord")
   await page.getByLabel("Discord ID").fill("10987654321")
   await button("Authorize")
-  await page.getByText("Discord", { exact: true }).waitFor()
+  await page.getByText("@orbit_pilot", { exact: true }).waitFor()
   const viaDiscord = (await session()).user
   assert.ok(![user.id, fresh.id].includes(viaDiscord.id))
   assert.equal(viaDiscord.name, "")

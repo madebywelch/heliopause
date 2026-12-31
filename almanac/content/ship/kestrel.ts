@@ -1,4 +1,5 @@
 import { shipFacts } from "../../lib/ships";
+import { terrainRadar } from "../../lib/start";
 
 // Runtime/ShipType.cs, ShipMass.cs, Expedition.cs, ShipCargo.cs and LandingStruts.cs, KestrelBoarding.cs and Rungs.cs.
 // First public Kestrel playtest in git history, 645d2317.
@@ -29,6 +30,7 @@ export default {
         alt: "The view over Kestrel’s instruments from the pilot’s chair.",
       },
     },
+    ...terrainRadar,
     {
       // Runtime/BoardingLadder.cs and Tools/Blender/Kestrel/Game/hullwork.py.
       heading: "Use the side ladder",

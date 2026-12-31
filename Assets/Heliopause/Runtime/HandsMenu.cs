@@ -225,6 +225,8 @@ namespace Heliopause
                 if(at>=0) cursor=spots[at].Box.center;
                 return;
             }
+            // Nearby place labels can pull a resting pointer off the player's marker.
+            if(Context==Ctx.Map && left==Vector2.zero) return;
             Vector2? pull=null;
             float reach=.05f*Screen.height;
             for(int i=0;i<spots.Count;i++)
@@ -321,7 +323,7 @@ namespace Heliopause
         {
             lines.Clear();
             for(int i=0;i<Rows.Length;i++)
-                if(Rows[i].Btn==Btn.List && (Rows[i].On & Context)!=0 && Rows[i].When?.Invoke(game)!=false) lines.Add(i);
+                if((Rows[i].On & Context)!=0 && game.Settings.Physical(Context,Rows[i])==Btn.List && Rows[i].When?.Invoke(game)!=false) lines.Add(i);
             list=lines.Count>0?0:-1;
         }
 

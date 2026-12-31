@@ -2165,15 +2165,24 @@ namespace Heliopause
             Check(e.Map.Open && !e.Route.Aligned && e.Route.Clear &&
                 e.Map.SelectedWorld==e.Route.TargetWorld,"system map starts with a clear off-axis target");
             var chartMouse=InputSystem.AddDevice<Mouse>();
-            var chartCommand=new MouseState {position=e.Map.JumpButton.center};
-            InputSystem.QueueStateEvent(chartMouse,chartCommand.WithButton(MouseButton.Left));
-            InputSystem.Update();
-            yield return null;
-            InputSystem.QueueStateEvent(chartMouse,chartCommand);
-            InputSystem.Update();
-            yield return null;
+            IEnumerator ClickChart(Vector2 point)
+            {
+                var state=new MouseState {position=point};
+                InputSystem.QueueStateEvent(chartMouse,state.WithButton(MouseButton.Left));
+                InputSystem.Update();
+                yield return null;
+                InputSystem.QueueStateEvent(chartMouse,state.WithButton(MouseButton.Left,false));
+                InputSystem.Update();
+                yield return null;
+            }
+            // Opening the chart remembers the destination but leaves its card closed.
+            var tag=e.Map.WorldLabel(e.Route.TargetWorld);
+            yield return ClickChart(tag.width>0?tag.center:e.Map.WorldPixel(e.Route.TargetWorld));
+            yield return ClickChart(e.Map.JumpButton.center);
             Check(e.Map.Open && e.Route.Assisting && !e.Route.Active,
                 "system map keeps alignment engaged while it owns the pointer");
+            yield return Tap(Key.Escape);
+            Check(e.Map.Open && e.Route.Assisting,"dismissing the world card keeps warp guidance");
             yield return Tap(Key.Escape);
             Check(!e.Map.Open && e.Route.Assisting,"closing chart keeps warp guidance");
             yield return Tap(Key.J);

@@ -37,6 +37,50 @@ If several identities match, use the full certificate name in `SIGN_AS`. The app
 
 The default client reads the Windows feed at `https://dl.playheliopause.com`. The published feed names no `place`, so each launcher loads from the address it asked. The two public verification keys in [release.pub](release.pub) are compiled into the client. The launcher checks the release signature and verifies downloaded pieces before assembling a new build beside the installed one. The launcher can return to the previous build if it is still on disk. The bootstrap program also keeps two slots for updates to the launcher itself. See [starter.rs](src/starter.rs) for the fallback behavior.
 
+## Sign the Windows launcher on the owner’s Mac
+
+Sign once per launcher version, before release trials, manifests or feed admission.
+Use a trusted checkout of the matching release and a private destination folder.
+Install [Jsign](https://ebourg.github.io/jsign/) 7.7 or later, osslsigncode 2.8 or later and Azure CLI.
+The owner uses their existing Azure session. The short-lived access token travels
+to Jsign through standard input. Keep Azure access off build and feed machines.
+
+In `~/.config/heliopause/windows.json` set the three public identifiers together,
+for example `{"region":"weu","account":"ACCOUNT","profile":"PROFILE"}`.
+Use the region prefix of the account endpoint. Put the trusted code signing and
+timestamp root certificates in `~/.config/heliopause/microsoft-roots.pem` in PEM
+format. Obtain them from [Microsoft PKI](https://www.microsoft.com/pkiops/docs/repository.htm)
+and verify their fingerprints independently. Never trust roots from the build.
+
+From Tools/Updater run
+
+```sh
+python3 -I sign-windows.py /path/to/returned/studio/output /path/to/private/signed
+```
+
+Read the unsigned SHA-256 directly from the authenticated build log for the
+reviewed release commit. Enter it at the prompt. The command fetches
+`HeliopauseSetup.exe` from the returned folder and checks that snapshot against
+the hash of Cargo’s original binary before contacting Azure. Ignore checksums
+supplied beside the download. The separate log protects against substitution
+in transit or staging. A compromised builder or forged build log can defeat
+this check. Stop if the source or log cannot be trusted.
+
+Only a verified Player Games signature with a verified RFC 3161 timestamp
+leaves the temporary folder. Keep the printed signed SHA-256. Return that
+exact installer to release staging as `winfeed/version-N/HeliopauseSetup.exe`.
+Regenerate `sha256.txt` and `SHA256SUMS` there before freezing the release.
+Use that file for both the download and `--launcher-windows`. The feed signer
+records the BLAKE3 hash of the compressed launcher list. Compare its pending
+entry with the list from the checked signed release before admitting the number.
+Never sign again after generating the list.
+
+On Windows verify the publisher and timestamp with `Get-AuthenticodeSignature`.
+Check a fresh install and desktop start, then upgrade from the previous launcher,
+compare the installed slot’s SHA-256 with the signed installer, fetch the next
+game and exercise trial rollback from the original icon. Keep test certificates
+and test feeds isolated from public releases.
+
 ## Build the Windows feed publisher on Linux
 
 From `Tools/Updater`, with Rust, a C compiler, pkg-config and OpenSSL development headers installed, run

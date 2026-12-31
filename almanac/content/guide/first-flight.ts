@@ -3,7 +3,7 @@
 // Rumble.cs, HandsFeel.cs, TrikeAudio.cs and SettingsTable.cs (Comfort). Pictures: Snapshots.cs, HandsPad.cs, ShotReview.cs.
 import { omitted } from "../../lib/game";
 import { photos } from "../../lib/home";
-import { deeds, limits, suits } from "../../lib/start";
+import { deeds, limits, suits, terrainRadar } from "../../lib/start";
 
 const field = suits.find((s) => s.name === "Field suit");
 export default {
@@ -99,6 +99,7 @@ export default {
       body: "Check your speed and landing gear on the flight panel. GEAR UP means the legs are tucked away. GEAR 4/4 means all four are down and intact. Check cabin air on Habitat. Even with the screens dark, watch for POWER DEPLETED, LOW PRESSURE or LOW AIR. To turn off terrain alerts as the pilot, hold Alt or Option and click TERRAIN ALERTS ON in NAV. Click again to restore them.",
       picture: { src: "/helm.webp", alt: "Swift’s instrument panels under the curved windscreen." },
     },
+    ...terrainRadar,
     {
       // Runtime/Expedition.cs (Flight, GearWarnings), ProximityFlight.cs, VesselAudio.cs.
       // Expedition.cs (HatchAnswerInPrompt), Instruments.cs (Dangers), BoardingSteps.cs (HatchHint).

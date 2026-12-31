@@ -1,4 +1,5 @@
 import { invite } from "../../discord";
+import { WindowsWarning } from "../../guide";
 
 export const metadata = {
   title: "Launch help",
@@ -14,9 +15,7 @@ const symptoms = [
     title: "Windows blocks the installer",
     advice: (
       <p>
-        If a blue window appears when you open the official download, follow the{" "}
-        <a href="/almanac/first-flight/#windows-warning">Windows warning instructions</a>. If
-        there’s no <b>Run anyway</b> option, leave your protection on and ask for help below.
+        <WindowsWarning />
       </p>
     ),
   },

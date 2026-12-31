@@ -50,7 +50,7 @@ export default {
       // Runtime/Kestrel.cs (Survey), DamageSurvey.cs (DrawDamageSurvey), HullPuncture.cs (Shut).
       heading: "Check a cracked window",
       keywords: ["structural survey", "hull damage", "broken glass"],
-      body: "Hold O at the helm or on foot. The hull turns transparent in your current view. Follow the arrows at the edge of the screen to damage behind you. If a window has a hole, spray the gap and check that the hole count drops. Cracks can still show around the foam.",
+      body: "Hold O at the helm or on foot. On foot or during a spacewalk, hold D-pad left to scan and release to stop. At the helm, open More with D-pad down and choose Hull scan. Press Circle to close it. The hull turns transparent in your current view. Follow the arrows at the edge of the screen to damage behind you. If a window has a hole, spray the gap and check that the hole count drops. Cracks can still show around the foam.",
       picture: {
         src: "/0378-foam.webp",
         alt: "A patch of pale foam fills a gap in Swift’s windscreen. Fine cracks still run across the glass.",

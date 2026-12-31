@@ -11,6 +11,7 @@ const page = `<!doctype html>
 <h1>Local Discord stand-in</h1>
 <form>
   <p><label>Discord ID <input name="id" value="80351110224678912" required></label></p>
+  <p><label>Username <input name="username" value="orbit_pilot"></label></p>
   <p><label>Email <input name="email" value="pilot@example.com"></label></p>
   <p><label><input name="verified" type="checkbox"> Email verified</label></p>
   <button value="yes">Authorize</button>
@@ -25,7 +26,7 @@ const page = `<!doctype html>
     back.searchParams.set("state", query.get("state"))
     if (event.submitter.value === "no") back.searchParams.set("error", "access_denied")
     else back.searchParams.set("code", btoa(JSON.stringify({
-      id: form.elements.id.value, username: "cool_guy!", global_name: "Cool Guy!!", discriminator: "0", avatar: null,
+      id: form.elements.id.value, username: form.elements.username.value, global_name: "Cool Guy!!", discriminator: "0", avatar: null,
       email: form.elements.email.value, verified: form.elements.verified.checked,
     })))
     location.assign(back)

@@ -88,6 +88,7 @@ export function history(
   const names = Object.entries(entries).map(([id, entry]) => ({
     id,
     since: entry.since,
+    helm: id === "first-flight" || !!entry.ship,
     pattern:
       id === "room"
         ? /(?<!drill |more )\brooms?\b/i
@@ -151,9 +152,11 @@ export function history(
         text = "Look above the crates on Swift’s porch for the foam gun beside the socket";
       const ids = names
         .filter(
-          ({ id, since, pattern }) =>
+          ({ id, since, pattern, helm }) =>
             since <= current.number &&
-            ((id !== "drilling" && pattern.test(text)) || subjects[id]?.test(text)),
+            ((helm && /\b(?:terrain|ship) radar\b/i.test(text)) ||
+              (id !== "drilling" && pattern.test(text)) ||
+              subjects[id]?.test(text)),
         )
         .map(({ id }) => id);
       current.changes.push({ text, ids });

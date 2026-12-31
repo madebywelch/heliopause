@@ -588,11 +588,13 @@ namespace Heliopause
 
         IEnumerator HullScan(bool picture)
         {
-            yield return Tap(Btn.Left);
-            Require(game.damage.Surveying && game.Hands.Staying,"left keeps the hull scan open after release");
+            Set(Btn.Left,true);
+            yield return Frames(4);
+            Require(game.damage.Surveying && !game.Hands.Staying,"holding left scans the hull");
             if(picture) yield return Shot("3-hull-scan");
-            yield return Tap(Btn.Circle);
-            Require(!game.damage.Surveying && !game.Hands.Staying,"Circle closes the hull scan");
+            Set(Btn.Left,false);
+            yield return Frames(3);
+            Require(!game.damage.Surveying && !game.Hands.Staying,"releasing left closes the hull scan");
         }
 
         IEnumerator OnFoot()
@@ -681,7 +683,8 @@ namespace Heliopause
             yield return Tap(Btn.Options);
             var menu=game.GetComponent<Instruments>();
             menu.OpenPage(SettingsTable.Pad);
-            for(int i=0;i<5;i++) yield return Tap(Btn.Down);
+            int options=Array.FindAll(SettingsTable.All,o=>o.Page==SettingsTable.Pad).Length;
+            for(int i=0;i<options+1;i++) yield return Tap(Btn.Down);
             yield return Tap(Btn.Cross);
             yield return Tap(Btn.Right);
             yield return Tap(Btn.Right);
@@ -2121,7 +2124,8 @@ namespace Heliopause
             yield return Tap(Btn.Left);
             yield return Tap(Btn.Left);
             Require(Mathf.Abs(game.Settings.padLook-look)<.01f,"left moves it back");
-            for(int i=0;i<6;i++) yield return Tap(Btn.Down);
+            int options=Array.FindAll(SettingsTable.All,o=>o.Page==SettingsTable.Pad).Length;
+            for(int i=0;i<options+2;i++) yield return Tap(Btn.Down);
             var shown=new HashSet<Ctx>();
             for(int i=0;i<7;i++)
             {

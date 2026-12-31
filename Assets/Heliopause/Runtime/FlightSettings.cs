@@ -21,6 +21,23 @@ namespace Heliopause
             Btn.L1, Btn.R1, Btn.L2, Btn.R2, Btn.Up, Btn.Left, Btn.Right };
         [SerializeField] Btn[] footButtons=(Btn[])FootButtons.Clone();
 
+        // Only single presses that also work from More can trade places with radar.
+        internal static readonly Btn[] RadarButtons={ Btn.List, Btn.Up, Btn.Cross, Btn.L3 };
+        [SerializeField] internal Btn radarButton=Btn.List;
+        // The ship supplies the action and its list entry together.
+        internal static readonly Hands.Row RadarRow=Array.Find(Hands.Rows,
+            r=>r.On==Ctx.Flight && r.Btn==Btn.List && r.Act.ToString()=="Radar");
+
+        internal Btn Physical(Ctx on,Hands.Row row)
+        {
+            if(on==Ctx.Flight && RadarRow.Btn==Btn.List)
+            {
+                if(row.Act==RadarRow.Act) return radarButton;
+                if(row.Btn==radarButton) return Btn.List;
+            }
+            return Physical(on,row.Btn);
+        }
+
         internal Btn Physical(Ctx on,Btn button)
         {
             int slot=on==Ctx.Foot?Array.IndexOf(FootButtons,button):-1;
@@ -141,6 +158,7 @@ namespace Heliopause
             options.music=Bounded(options.music,.65f);
             if(options.footButtons?.Length!=FootButtons.Length ||
                 Array.Exists(FootButtons,b=>Array.IndexOf(options.footButtons,b)<0)) options.ResetButtons();
+            if(Array.IndexOf(RadarButtons,options.radarButton)<0) options.radarButton=Btn.List;
             options.Mend();
             return options;
         }

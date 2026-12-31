@@ -119,7 +119,7 @@ namespace Heliopause
             new(Act.TurnLeft,Ctx.Foot,Btn.Left,"Turn the case",0,g=>g.Stowing),
             new(Act.TurnRight,Ctx.Foot,Btn.Right,"Turn the case",0,g=>g.Stowing),
             new(Act.PlantCase,Ctx.Foot|Ctx.Space,Btn.Left,"Cold sleep, wake or open plant case",0,g=>!g.Stowing && (g.PlantInGlove || g.AtPairBed)),
-            new(Act.Survey,Ctx.Foot|Ctx.Space,Btn.Left,"Hull scan",0,g=>!g.Stowing && !g.PlantInGlove && !g.AtPairBed),
+            new(Act.Survey,Ctx.Foot|Ctx.Space,Btn.Left,"Hold to scan hull",0,g=>!g.Stowing && !g.PlantInGlove && !g.AtPairBed),
             // Where a strap is offered the button has two meanings. A short press still finds the hose.
             new(Act.Lash,Ctx.Foot,Btn.Right,"Lash down, undo the strap",.4f,g=>g.Lashing),
             new(Act.Service,Ctx.Foot,Btn.Right,"Charger and air",Tap,g=>g.Lashing),

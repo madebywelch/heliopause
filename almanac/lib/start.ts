@@ -40,6 +40,22 @@ const bindings =
 // In 0255 only test scenes assign HandsTools.cs's ChangeToolMode callback.
 export const deeds = bindings.filter((d) => d.id !== "foot.tools");
 
+// Runtime/Avionics.cs, KeyMap.cs, Hands.cs, TerrainChart.cs and Shore/Resources/ShipRadar.shader.
+// Only publish the instructions in builds with the pilot's radar control.
+export const terrainRadar = deeds.some((d) => d.id === "ship.radar")
+  ? [
+      {
+        heading: "Land in the dark with terrain radar",
+        keywords: ["night landing", "can’t see the ground", "terrain radar"],
+        body: "Near the surface, aim at the bottom row of NAV and click RADAR beside LANDING. The default shortcut is the period key (.). On a controller, choose More > Terrain radar. Look through the windows as the grid spreads across the ground. Ivory lines follow gentle ground. Amber marks steep slopes. Beneath the ship it also warns when fewer than three landing feet are on dry ground. Broken teal lines mark water. Hover low and check CLEARANCE on NAV. Use the same control to switch radar off. Tab still sends a scan pulse.",
+        picture: {
+          src: "/terrain-radar.webp",
+          alt: "An ivory grid follows the ground beyond the windscreen at night. Amber outlines pick out trees.",
+        },
+      },
+    ]
+  : [];
+
 // What fits on a key cap.
 const short: Record<string, string> = {
   "foot.ahead": "Walk",
@@ -80,6 +96,7 @@ const short: Record<string, string> = {
   "ship.warp": "Warp",
   "ship.time": "Time",
   "ship.stand": "Stand",
+  "ship.radar": "Radar",
   "ship.pulse": "Scan",
   "ship.scanMode": "Life, ore",
   "ship.point": "Pointer",
@@ -100,6 +117,7 @@ const cap = (d: (typeof deeds)[number]) => {
   return { place: d.place, word: short[d.id] ?? d.title };
 };
 const printed: Record<string, string> = {
+  Period: ".",
   Backquote: "`",
   LeftShift: "Shift",
   LeftCtrl: "Ctrl",
@@ -120,7 +138,7 @@ const rows: (string | [string, number])[][] = [
   ["Backquote", ..."1234567890-=", ["Back", 8]],
   [["Tab", 6], ..."QWERTYUIOP[]", ["\\", 6]],
   [["Caps", 7], ..."ASDFGHJKL;'", ["Enter", 9]],
-  [["LeftShift", 9], ..."ZXCVBNM,./", ["Shift ", 11]],
+  [["LeftShift", 9], ..."ZXCVBNM,", "Period", "/", ["Shift ", 11]],
   [
     ["LeftCtrl", 7],
     ["LeftAlt", 7],
