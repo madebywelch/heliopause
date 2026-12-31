@@ -70,6 +70,8 @@ namespace Heliopause
                 Check(IntactHeight(0,-49972,37708,0)==shelf && IntactHeight(0,-49512,37608,0)<0,
                     "Revision 3 keeps the landing and opens the inlet");
                 CheckSurvey();
+                ReliefMap.Use(4);
+                Profile();
                 ReliefMap.Use(2);
                 Check(IntactHeight(0,-49512,37608,0)==bay && second.AsSpan().SequenceEqual(CrewGround.Survey().AsSpan()),
                     "Revision 2 ground returns bit for bit after the inlet");

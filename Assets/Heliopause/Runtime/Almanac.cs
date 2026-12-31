@@ -26,6 +26,7 @@ namespace Heliopause
             public Section[] sections=Array.Empty<Section>();
             internal string Label => kind=="World" ? (id=="rime" ? "Moon" : "Planet") : kind;
             internal string Search,buildLine;
+            internal Matter ore;
             internal Entry[] Related;
         }
 
@@ -193,7 +194,7 @@ namespace Heliopause
                 var related=stock ? new[]{"Soil press","Folding shelter","First home"} :
                     ore || Stuff.IsMaterial(item) ? new[]{"Furnace","Ores","Printer"} : new[]{"Printer","Multi-tool"};
                 page=new Entry {
-                    id="item-"+(int)item,name=name,kind=ore || stock || Stuff.IsMaterial(item)?"Material":"Item",
+                    id="item-"+(int)item,name=ore?Crafting.Plain(Stuff.Ore(item)):name,ore=Stuff.Ore(item),kind=ore || stock || Stuff.IsMaterial(item)?"Material":"Item",
                     summary=info.Purpose,action=Items.Detail(item),
                     facts=new[]{new[]{"Unit weight",info.Kg>=1?$"{info.Kg:0.##} kg":$"{info.Kg*1000:0.##} g"}},
                     Related=related.Select(Named).Where(e=>e!=null).ToArray()
@@ -633,7 +634,7 @@ namespace Heliopause
                 y+=26;
                 if(measuring) anchors[i]=y+scroll;
                 y=LinkedText(0,y,width,s.heading,24,Sounding,true)+10;
-                y=(tables[i]!=null?Table(tables[i],y):LinkedText(0,y,width,s.text,18,Porcelain,true))+18;
+                y=(tables[i]!=null?Table(tables[i],y,s.id=="all-ores"):LinkedText(0,y,width,s.text,18,Porcelain,true))+18;
                 Show(s.picture);
             }
             RelatedCards(e,ref y);

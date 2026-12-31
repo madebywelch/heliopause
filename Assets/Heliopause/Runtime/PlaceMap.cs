@@ -1019,13 +1019,13 @@ namespace Heliopause
                     if(placesOpen && Board.Contains(p) || HasChoice && followCard.Contains(p)) continue;
                     var ink=i==chosen?gold:lead?Color.white:aqua;
                     if(i==chosen || Active(row) || DefaultHome(row)) Ring(p,ink);
-                    signs.Draw(p,22,row.Place.Kind,ink);
-                    GroundTag(p,Fit(row.Place.Name,162,16,true)+"   "+Range(row.Metres),ink,row.Place);
+                    signs.Draw(p,22,row.Place.Kind,ink,row.Place.Name);
+                    GroundTag(p,Fit(row.Place.Label,162,16,true)+"   "+Range(row.Metres),ink,row.Place);
                     continue;
                 }
                 var kind=named?draftKind:row.Place.Kind;
                 var tint=lead?Color.white:row.Home!=null?gold:Landmark.Tint(kind);
-                string text=more>0?$"{row.Place.Name}   +{more}":row.Place.Name;
+                string text=more>0?$"{row.Place.Label}   +{more}":row.Place.Label;
                 if(row.Home?.Power.Capacity>0) text+=$"    {row.Home.Power.Percent}%";
                 label.fontSize=13;
                 label.fontStyle=FontStyle.Normal;
@@ -1047,7 +1047,7 @@ namespace Heliopause
                     Text(new Rect(box.x+7,box.y,width,22),text,13,tint);
                 }
                 if(Active(row) || DefaultHome(row)) Ring(p,tint);
-                signs.Draw(p,local?12:lead?26:22,kind,tint);
+                signs.Draw(p,local?12:lead?26:22,kind,tint,named?Draft:row.Place.Name);
             }
             if(placesOpen)
             {
@@ -1193,7 +1193,7 @@ namespace Heliopause
             label.fontSize=14;
             label.fontStyle=FontStyle.Normal;
             float nameWidth=484-Measure(label,status);
-            Text(new Rect(Left,box.y+3,nameWidth,22),Fit(row.Place.Name,nameWidth,15,true),15,aqua,bold:true);
+            Text(new Rect(Left,box.y+3,nameWidth,22),Fit(row.Place.Label,nameWidth,15,true),15,aqua,bold:true);
             Text(new Rect(Left,box.y+3,494,22),status,14,live?muted:gold,TextAnchor.MiddleRight);
             Line(first,25,15);
             if(second.Length>0) Line(second,47,14);
@@ -1255,9 +1255,9 @@ namespace Heliopause
                 bool selected=i==chosen || Editing(row);
                 Instruments.KitRow(r,selected,i==hover);
                 var ink=selected?gold:aqua;
-                signs.Draw(new Vector2(r.x+21,r.center.y),21,row.Place.Kind,ink);
+                signs.Draw(new Vector2(r.x+21,r.center.y),21,row.Place.Kind,ink,row.Place.Name);
                 if(Active(row)) Fill(new Rect(r.x+2,r.y+6,4,r.height-12),aqua);
-                Text(new Rect(r.x+42,r.y,166,r.height),Fit(row.Place.Name,166,16,true),16,selected?gold:paper,bold:true);
+                Text(new Rect(r.x+42,r.y,166,r.height),Fit(row.Place.Label,166,16,true),16,selected?gold:paper,bold:true);
                 Text(new Rect(r.x+208,r.y,86,r.height),Range(row.Metres),15,ink,TextAnchor.MiddleRight);
             }
             if(rows.Count>RowsShown)
@@ -1273,8 +1273,8 @@ namespace Heliopause
             var target=rows[chosen];
             bool active=Active(target);
             Instruments.KitCard(followCard,rule);
-            signs.Draw(new Vector2(950,144),24,target.Place.Kind,gold);
-            Text(new Rect(974,122,166,44),Fit(target.Place.Name,166,20,true),20,paper,bold:true);
+            signs.Draw(new Vector2(950,144),24,target.Place.Kind,gold,target.Place.Name);
+            Text(new Rect(974,122,166,44),Fit(target.Place.Label,166,20,true),20,paper,bold:true);
             Text(new Rect(1140,122,96,44),Range(target.Metres),16,aqua,TextAnchor.MiddleRight);
             Text(new Rect(936,163,300,42),active?"Following on foot":target.Owner??"Show the way on foot.",16,muted);
             Button(followAction,active?"Stop following":"Follow",primary:true,size:18);
@@ -1303,9 +1303,9 @@ namespace Heliopause
                 bool editing=Editing(row);
                 if(i==hover || editing) Fill(r,rule);
                 if(active) Fill(new Rect(r.x-8,r.y,3,r.height),aqua);
-                signs.Draw(new Vector2(r.x+11,r.center.y),18,editing?draftKind:row.Place.Kind,Landmark.Tint(editing?draftKind:row.Place.Kind));
+                signs.Draw(new Vector2(r.x+11,r.center.y),18,editing?draftKind:row.Place.Kind,Landmark.Tint(editing?draftKind:row.Place.Kind),editing?Draft:row.Place.Name);
                 string far=row.Owner??(row.Metres<0?OceanWorld.Name(row.World):Range(row.Metres));
-                Text(new Rect(r.x+27,r.y,190,r.height),Fit(editing?Draft:row.Place.Name,184,14,active),14,active?aqua:paper,bold:active);
+                Text(new Rect(r.x+27,r.y,190,r.height),Fit(editing?Draft:row.Place.Label,184,14,active),14,active?aqua:paper,bold:active);
                 Text(new Rect(r.x+214,r.y,ListWidth-218,r.height),far,13,muted,TextAnchor.MiddleRight);
                 if(row.Place.Shared && row.Index>=0) Fill(new Rect(r.x+24,r.center.y-7,3,3),gold);
             }

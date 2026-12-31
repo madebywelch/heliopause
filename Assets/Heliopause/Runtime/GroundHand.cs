@@ -217,7 +217,7 @@ namespace Heliopause
                 return asked.Dipping!=0;
             }
             oilTime=Mathf.Max(0,oilTime-strokes*.1f);
-            if(drill.Store.Fill(drill.Finder.First,strokes*Drilling.Dip,ref can)==0) return false;
+            if(drill.Store.Fill(drill.Vent(World,point.x,point.z),strokes*Drilling.Dip,ref can)==0) return false;
             pack.Store.Revision++;
             if(can.Charge<ItemStack.OilCapacity) return true;
             TreePrompt="Canister full";

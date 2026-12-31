@@ -54,14 +54,17 @@ namespace Heliopause
             return well;
         }
 
-        internal static Pool Starter(in LandingSite landing) => landing.World==0 ?
+        internal static Pool Starter(in LandingSite landing) => landing.World==0 && !Strata.Regional(0) ?
             new Pool { Kind=Pool.Oil, East=(int)Math.Round(landing.East), North=(int)Math.Round(landing.North), Seep=true } : default;
+
+        internal Pool Vent(int world,double east,double north) =>
+            Strata.Regional(world)?Pools.Vent(east,north):Finder.First;
 
         // The vent breaks through on the forward starboard side of the
         // six metre lens. Keep the drill axis and saved bed where they are.
-        internal Vector4 Seep(int world,double east,double north)
+        internal Vector4 Seep(int world,double east,double north,Vector3 observer=default)
         {
-            var bed=Finder.First;
+            var bed=Vent(world,east+observer.x,north+observer.z);
             if(!bed.Seep || world!=bed.World || !Store.SurveyReady) return default;
             float x=(float)(bed.East-east)+4, z=(float)ImpactField.Wrap(world,bed.North-north)+4;
             float left=(bed.Stock-Store.Used(bed))/(float)bed.Stock;

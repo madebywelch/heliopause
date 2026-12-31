@@ -49,18 +49,18 @@ namespace Heliopause
                 game.SlingPoint(out point);
         }
 
-        (float range,string name,Color tint) aimedMark;
+        (float range,string name,Color tint,Vector2 pin) aimedMark;
 
         // All types of ground mark compete for one caption inside the aim circle.
-        void ConsiderMark(Vector2 offset,float range,string name,Color tint)
+        void ConsiderMark(Vector2 pin,Vector2 center,float range,string name,Color tint)
         {
-            if(offset.sqrMagnitude<=52*52 && range<aimedMark.range)
-                aimedMark=(range,name,tint);
+            if((pin-center).sqrMagnitude<=52*52 && range<aimedMark.range)
+                aimedMark=(range,name,tint,pin);
         }
 
         void DrawPins(float w,float h,float scale)
         {
-            aimedMark=(float.PositiveInfinity,null,default);
+            aimedMark=(float.PositiveInfinity,null,default,default);
             Rect navigation=default;
             var card=game.pointer.Card;
             if(game.Seat==Expedition.Station.Helm && !game.Exterior && card.width>0)
@@ -91,8 +91,17 @@ namespace Heliopause
                 string label=aimedMark.name+"    "+StarMap.Range(aimedMark.range);
                 face.fontSize=15;
                 float width=StarMap.Measure(face,label)+28;
-                Plate(new Rect((w-width)*.5f,h*.5f-92,width,32),Graphite);
-                Text(0,h*.5f-91,label,15,aimedMark.tint,w,true,literal:true);
+                // Keep the caption next to its own sign, on the side away from the reticle.
+                var pin=aimedMark.pin;
+                var box=new Rect(pin.x-width*.5f,pin.y+(pin.y<=h*.5f?-50:18),width,32);
+                if(StarMap.Overlaps(placeTags,box))
+                {
+                    box.x=pin.x+(pin.x<=w*.5f?-width-18:18);
+                    box.y=pin.y-16;
+                    if(StarMap.Overlaps(placeTags,box)) return;
+                }
+                Plate(box,Graphite);
+                Text(box.x,box.y+1,label,15,aimedMark.tint,width,true,literal:true);
             }
         }
 
@@ -272,15 +281,15 @@ namespace Heliopause
                 if(bottom<top) return default;
             }
             var icon=new Rect(pin.x-14,pin.y-14,28,28);
+            if(Obstructed(icon) || !edge && sign.HasValue && RepeatDeposit(pin,sign.Value,label)) return default;
             if(walking && !edge)
             {
-                ConsiderMark(pin-center,range,label,accent);
+                ConsiderMark(pin,center,range,label,accent);
                 if((pin-center).sqrMagnitude<18*18) return (icon,default);
                 accent.a*=.65f;
             }
-            if(Obstructed(icon)) return default;
             PinOutline(pin,direction,accent,edge,sign==null);
-            if(!edge && sign.HasValue) game.Map.Signs.Draw(pin,30,sign.Value,accent);
+            if(!edge && sign.HasValue) game.Map.Signs.Draw(pin,30,sign.Value,accent,label);
             else if(edge && returning) game.Map.Signs.Draw(pin-direction.normalized*12,19,sign.Value,accent);
             if(walking) return (icon,default);
             float y=pin.y+(pin.y>bottom-48?-46:17);

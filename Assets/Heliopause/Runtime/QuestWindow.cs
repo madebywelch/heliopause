@@ -285,7 +285,7 @@ namespace Heliopause
             }
             y=Mathf.Max(236,y+5);
             if(!done && plan.Ingredient!=Tool.None)
-                y+=WrappedLines(new Rect(664,y,566,0),$"{Items.Of(plan.Ingredient).Name}    /    {game.Pack.Store.Holds(plan.Ingredient)} in Pack",15,water)+6;
+                y+=WrappedLines(new Rect(664,y,566,0),$"{Crafting.Plain(plan.Ingredient)}    /    {game.Pack.Store.Holds(plan.Ingredient)} in Pack",15,water)+6;
             if(!done && plan.Missing.Length>0) y+=WrappedLines(new Rect(664,y,566,0),plan.Missing,15,Brass)+6;
             Text(664,y,"What it takes",18,Ivory,300);
             y+=37;
@@ -529,6 +529,7 @@ namespace Heliopause
                 SlotPlate(icon,false,false,false,true);
                 KitImage(plan.Ingredient,RowIcon(icon));
             }
+            else if(!done && plan.Gather!=Matter.Air) KitImage(Stuff.Item(plan.Gather),RowIcon(icon));
             else QuestImage(quest,icon);
             WrappedLines(new Rect(x+69,y+48,262,0),message,16,Ivory);
             if(below>0) WrappedLines(new Rect(x+69,y+48+height,262,0),detail,14,water);
@@ -575,11 +576,13 @@ namespace Heliopause
             {
                 if(game.Cutter.Mining is { Aimed:true, Ore:Matter.Iron } || !StarterRock(out point)) return;
             }
-            var mark=DrawPin(w,h,scale,point,game.Outside?"Iron":"Door",Brass);
+            var mark=DrawPin(w,h,scale,point,game.Outside?"Iron":"Door",Brass,sign:game.Outside?PlaceKind.Ore:null);
             placeTags.Add(mark.icon);
             placeTags.Add(mark.caption);
         }
 
+        (double east,double north,ulong terrain) ironSite;
+        Strata.LandingOres nearby;
         Collider firstRock;
         Vector3 firstFace;
         float nextLook;
@@ -590,9 +593,22 @@ namespace Heliopause
         {
             point=default;
             var site=LandingSite.Current;
-            if(!site.Valid || site.Finds.Length==0 || game.Hovering ||
+            if(!site.Valid || game.Hovering ||
                 System.Math.Abs(game.Latitude*OceanWorld.Radius-site.East)>1 ||
                 System.Math.Abs(game.SurfaceAngle*OceanWorld.Radius-site.North)>1) return false;
+            if(Strata.Regional(site.World))
+            {
+                var key=(site.East,site.North,OceanWorld.GroundKey(site.World));
+                if(ironSite!=key)
+                {
+                    ironSite=key;
+                    nearby=Strata.AroundLanding(site.East,site.North,true);
+                }
+                if(nearby.Iron>150) return false;
+                point=PlacePoint(nearby.Rust.Latitude,nearby.Rust.Longitude,1);
+                return true;
+            }
+            if(site.Finds.Length==0) return false;
             if(firstRock)
             {
                 point=firstRock.transform.TransformPoint(firstFace);

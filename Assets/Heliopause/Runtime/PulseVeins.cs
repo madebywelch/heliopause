@@ -40,6 +40,25 @@ namespace Heliopause
                 !Place.Valid(world,east,Math.IEEERemainder(north,2*Math.PI*RadiusOf(world))) ||
                 body.ore is <Matter.Quartz or >Matter.Diamond || !Shallow(world,body,out var p)) return false;
 
+            // On new land point at the actual surface intersection, not
+            // the buried centre of a dipping bed three metres below it.
+            if(Strata.Regional(world) && body.ore is Matter.Iron or Matter.Graphite or Matter.Copper or Matter.Quartz)
+            {
+                for(int i=0;i<8;i++)
+                {
+                    east=body.x+p.x;
+                    north=body.z+p.z;
+                    float h=IntactHeight(world,east,north,0);
+                    if(h<1 || Strata.Sanded(world,east,north)) return false;
+                    p.y=h-.1f-body.y;
+                    if(body.Holds(p,.1f) && Exposed(world,body,east,north)) return true;
+                    if(body.form!=Form.Sheet) return false;
+                    var n=body.normal;
+                    p-=n*(body.Across(p,out _)/(n.x*n.x+n.z*n.z));
+                }
+                return false;
+            }
+
             // A thin vein can end in the soil here. Try its immediate neighbours.
             for(int i=0;i<5;i++)
             {

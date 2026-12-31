@@ -1,3 +1,9 @@
+0472
+- Each ore and liquid has its own sign on scans, maps and lists
+- Swift can find natural oil seeps and ore near a new landing
+- River beds on Vesper's next land run downhill to the sea
+- Broken rock ledges now follow Vesper's steep preview slopes
+
 0471
 - Short of blocks? The quest on your visor says how to get more
 - Hold Use at home machines and ore boxes for more choices

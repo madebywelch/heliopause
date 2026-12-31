@@ -36,6 +36,7 @@ namespace Heliopause
         void DrawFollowed(float w,float h,float scale,(Rect icon,Rect caption) freight,Rect navigation)
         {
             placeTags.Clear();
+            depositsDrawn.Clear();
             placeTags.Add(freight.icon);
             placeTags.Add(freight.caption);
             placeTags.Add(navigation);
@@ -60,7 +61,7 @@ namespace Heliopause
                 var tint=Landmark.Tint(place.Kind);
                 if(place.Kind is PlaceKind.Home or PlaceKind.Ship)
                     tint.a=Mathf.InverseLerp(Arrived,16,distance);
-                var (icon,caption)=DrawPin(w,h,scale,point,place.Name,tint,freight,navigation,place.Kind);
+                var (icon,caption)=DrawPin(w,h,scale,point,place.Label,tint,freight,navigation,place.Kind);
                 placeTags.Add(icon);
                 placeTags.Add(caption);
             }
@@ -81,16 +82,29 @@ namespace Heliopause
             else if(game.Seat==Expedition.Station.Helm && !game.Exterior && !game.InOrbit && CanShowPin()) DrawAround(w,h,scale,index,true);
         }
 
+        // Followed and selected marks get first choice, then the nearest.
+        // Group only equal signs, in screen space like the glowing scan labels.
+        readonly List<(int sign,Vector2 at)> depositsDrawn=new();
+        bool RepeatDeposit(Vector2 pin,PlaceKind kind,string name)
+        {
+            int sign=DepositSigns.Column(kind,name);
+            if(sign<Landmark.Kinds) return false;
+            foreach(var other in depositsDrawn)
+                if(other.sign==sign && (other.at-pin).sqrMagnitude<96*96) return true;
+            depositsDrawn.Add((sign,pin));
+            return false;
+        }
+
         bool QuietMark(Vector2 pin,float w,float h,float metres,string name,PlaceKind kind,Color tint)
         {
-            var offset=pin-new Vector2(w*.5f,h*.5f);
-            ConsiderMark(offset,metres,name,tint);
-            if(offset.sqrMagnitude<18*18) return true;
             var sign=new Rect(pin.x-10,pin.y-10,20,20);
-            if(StarMap.Overlaps(placeTags,sign)) return false;
+            if(StarMap.Overlaps(placeTags,sign) || RepeatDeposit(pin,kind,name)) return false;
+            var center=new Vector2(w*.5f,h*.5f);
+            ConsiderMark(pin,center,metres,name,tint);
+            if((pin-center).sqrMagnitude<18*18) return true;
             placeTags.Add(sign);
             tint.a=.55f;
-            game.Map.Signs.Draw(pin,17,kind,tint);
+            game.Map.Signs.Draw(pin,17,kind,tint,name);
             return true;
         }
 
@@ -140,17 +154,17 @@ namespace Heliopause
                 var sign=new Rect(pin.x-11,pin.y-11,22,22);
                 if(Inventory.OnFoot(game))
                 {
-                    QuietMark(pin,w,h,metres,place.Name,place.Kind,tint);
+                    QuietMark(pin,w,h,metres,place.Label,place.Kind,tint);
                     continue;
                 }
-                if(StarMap.Overlaps(placeTags,sign)) continue;
-                game.Map.Signs.Draw(pin,21,place.Kind,tint);
+                if(StarMap.Overlaps(placeTags,sign) || RepeatDeposit(pin,place.Kind,place.Label)) continue;
+                game.Map.Signs.Draw(pin,21,place.Kind,tint,place.Label);
                 placeTags.Add(sign);
                 // Name, owner and distance are drawn apart, so that a changing
                 // distance does not join a new line of text every frame.
                 string range=StarMap.Range(metres);
                 face.fontSize=13;
-                float name=StarMap.Measure(face,place.Name)+14,by=owner==null?0:StarMap.Measure(face,owner)+14;
+                float name=StarMap.Measure(face,place.Label)+14,by=owner==null?0:StarMap.Measure(face,owner)+14;
                 float width=name+by+StarMap.Measure(face,range)+18;
                 var tag=new Rect(Mathf.Clamp(pin.x-width*.5f,8,w-width-8),pin.y+14,width,23);
                 if(StarMap.Overlaps(placeTags,tag)) continue;
@@ -158,7 +172,7 @@ namespace Heliopause
                 var back=panel;
                 back.a*=.85f*tint.a;
                 Fill(tag.x,tag.y,tag.width,tag.height,back);
-                Text(tag.x+9,tag.y-3,place.Name,13,tint,width);
+                Text(tag.x+9,tag.y-3,place.Label,13,tint,width);
                 if(owner!=null) Text(tag.x+9+name,tag.y-3,owner,13,frost,width);
                 Text(tag.x+9+name+by,tag.y-3,range,13,tint,width);
             }
@@ -191,9 +205,8 @@ namespace Heliopause
                 if(i==game.Map.GuidanceIndex(world) || at.sqrMagnitude>88*88) continue;
                 var place=game.Map.Place(world,i);
                 var tint=Landmark.Tint(place.Kind);
-                foreach(var stroke in Landmark.Sign(place.Kind))
-                    for(int n=1;n<stroke.Length;n++) p.Line(centre+at+stroke[n-1]*5.5f,centre+at+stroke[n]*5.5f,1.8f,tint);
-                if(i==nearest) p.Text(centre.x+at.x,centre.y+at.y-19,place.Name.ToUpperInvariant(),12,tint,true,74);
+                DepositSigns.Plot(p,centre+at,5.5f,1.8f,tint,place.Kind,place.Name);
+                if(i==nearest) p.Text(centre.x+at.x,centre.y+at.y-19,place.Label.ToUpperInvariant(),12,tint,true,74);
             }
         }
     }

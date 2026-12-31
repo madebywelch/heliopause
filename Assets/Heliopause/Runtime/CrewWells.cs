@@ -77,7 +77,11 @@ namespace Heliopause
             }
         }
 
-        void ChangedBed(Pool bed,int used) => Send(BedReport(bed,used));
+        void ChangedBed(Pool bed,int used)
+        {
+            if(bed.Seep && Strata.Regional(bed.World)) drill.Finder.Remember(bed);
+            Send(BedReport(bed,used));
+        }
 
         // The expedition keeps its first seep even if the berth was surveyed
         // elsewhere on reload. Usually both sides already know the address.
@@ -435,7 +439,7 @@ namespace Heliopause
             }
             if(!pilot.Heard || pilot.Away || !f.Outside || !f.Grounded || f.Lost) return Word.Reach;
             float x=(float)(f.Spot.East-east), z=(float)ImpactField.Wrap(f.Spot.World,f.Spot.North-north);
-            var bed=drill.Finder.First;
+            var bed=drill.Vent(f.Spot.World,east,north);
             if(bed.Seep && drill.Store.Used(bed)>=bed.Stock) return Word.Dry;
             if(!(x*x+z*z<=Reach*Reach) || !Drilling.Wet(drill.Seep(f.Spot.World,east,north))) return Word.Reach;
             // No faster than a captain fills his own, whatever a guest claims to have held.

@@ -149,7 +149,8 @@ namespace Heliopause
                 return;
             }
             var fix=sweep[sweep.Target];
-            p.Text(0,73,fix.Name.ToUpperInvariant(),23,fix.Tint,false,232);
+            DepositSigns.Plot(p,new Vector2(10,73),8,2.4f,fix.Tint,fix.Liquid?PlaceKind.Water:PlaceKind.Ore,fix.Name);
+            p.Text(25,73,DepositSigns.Label(fix.Name).ToUpperInvariant(),23,fix.Tint,false,207);
             p.Text(0,46,fix.Liquid?$"LIQUID  /  {fix.Pool.Depth:0} M DEEP":"MINERAL VEIN",17,White,false,232);
             string warning=fix.Warning(game.ObservedHull);
             p.Bar(0,26,232,1.5f,Grid);

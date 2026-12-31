@@ -149,7 +149,7 @@ namespace Heliopause
         static bool Beginning(out LandingSite site)
         {
             site=default;
-            if(OceanWorld.World!=0) return false;
+            if(OceanWorld.World!=0 || Strata.Regional(0)) return false;
             foreach(var start in Starts) if(Appraise(start.East,start.North,out site,out _)) return true;
             Debug.LogWarning("No first place is fit to land on. The journey begins anywhere.");
             return false;

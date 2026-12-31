@@ -137,7 +137,7 @@ namespace Heliopause
 
         static bool ServerOil(double e,double n)
         {
-            var bed=Drilling.Starter(LandingSite.Host);
+            var bed=Strata.Regional(0)?Pools.Vent(e,n):Drilling.Starter(LandingSite.Host);
             if(!bed.Seep) return false;
             var q=new Vector2((float)(e-bed.East)-4,(float)-ImpactField.Wrap(bed.North-n)-4);
             return q.sqrMagnitude<36 && Drilling.Film(q)<Drilling.Apron;

@@ -958,6 +958,8 @@ namespace Heliopause
             GUI.DrawTexture(shadow,image,ScaleMode.ScaleToFit);
             GUI.color=Color.white;
             GUI.DrawTexture(r,image,ScaleMode.ScaleToFit);
+            if(Stuff.IsOre(stack.Item))
+                game.Map.Signs.Draw(new Vector2(r.x+8,r.y+8),19,PlaceKind.Ore,Ivory,Crafting.Plain(Stuff.Ore(stack.Item)));
         }
 
         readonly Inventory.Tool[] visorBelt=new Inventory.Tool[Inventory.BeltSize];
@@ -1012,7 +1014,7 @@ namespace Heliopause
             float inset=VisorInset(w);
             if(held!=Inventory.Tool.None)
             {
-                string name=held==Inventory.Tool.Fitting?HomeShape.Name(kit.HeldFitting):Items.Of(held).Name;
+                string name=held==Inventory.Tool.Fitting?HomeShape.Name(kit.HeldFitting):Crafting.Plain(held);
                 string mode=held==Inventory.Tool.Grip?kit.Mode.ToString():"";
                 if(level) mode+="   Level";
                 var r=new Rect(w-inset-263,h-100,263,64);
@@ -1171,7 +1173,7 @@ namespace Heliopause
             float bottom=game.Pack.Beside==null?h:(h-Inventory.Height)*.5f+649;
             float y=Mathf.Clamp(pointerY-25,gap,bottom-height-gap);
             var box=new Rect(x,y,width,height);
-            CardPlate(box,card.item==Inventory.Tool.Fitting?card.note:info.Name,Brass);
+            CardPlate(box,card.item==Inventory.Tool.Fitting?card.note:Crafting.Plain(card.item),Brass);
             foreach(var line in cardLines) Text(x+16,y+line.offset,line.text,line.size,line.color,inner);
             float top=y+cardHeight;
             Fill(x+16,top+6,inner,1,Lip);
@@ -1471,7 +1473,7 @@ namespace Heliopause
             bool stored=kit.Selected>=Inventory.BeltSize;
             var stack=kit.At(kit.Selected);
             float kg=kit.Crated(kit.Selected,out var shelf,out int index)?shelf.Weight(index,kit.Crates(kit.Selected)):stack.Kg;
-            Text(24,467,item==Inventory.Tool.Fitting?HomeShape.Name(stack.Fitting):about.Name,20,Ivory,405);
+            Text(24,467,item==Inventory.Tool.Fitting?HomeShape.Name(stack.Fitting):Crafting.Plain(item),20,Ivory,405);
             Text(451,470,StackWeight(kg),16,Brass,136,true);
             bool thread=item is Inventory.Tool.Thread or Inventory.Tool.CoatedThread;
             string detail=thread?$"Straps left   {Stuff.ThreadLife(item)-stack.Charge} / {Stuff.ThreadLife(item)}":

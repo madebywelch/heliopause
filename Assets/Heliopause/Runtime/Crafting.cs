@@ -100,7 +100,7 @@ namespace Heliopause
             Gather(now);
             now.RemoveAll(name=>before.Contains(name) || name==Items.Of(item).Name.ToLowerInvariant());
             if(now.Count==0) return;
-            string name=Stuff.IsOre(item)?Plain(Stuff.Ore(item)):Items.Of(item).Name;
+            string name=Plain(item);
             var at=game.transform.position;
             game.Suggest($"{name}. You can now make {List(now)}.",
                 ()=>game.Pack.Store.Holds(item)>0 && (game.transform.position-at).sqrMagnitude<100,priority:2);
@@ -112,6 +112,7 @@ namespace Heliopause
             Tool.HullPlate=>"hull plates", Tool.FieldSuit=>"field suits", Tool.ColdSuit=>"deep cold suits",
             _=>Items.Of(item).Name.ToLowerInvariant()
         };
+        internal static string Plain(Tool item) => Stuff.IsOre(item)?Plain(Stuff.Ore(item)):Items.Of(item).Name;
         internal static string Plain(Matter ore) => ore switch
         {
             Matter.Copper=>"Copper", Matter.Iron=>"Iron", Matter.Quartz=>"Quartz", Matter.Gold=>"Gold", Matter.Graphite=>"Graphite", Matter.Nickel=>"Nickel",

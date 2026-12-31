@@ -114,14 +114,14 @@ namespace Heliopause
             };
             string scan=$"Hold {tools}. Choose Scan.";
             string aimButton=pad?Sign(Ctx.Foot,Btn.L2):Heliopause.Hands.RightClick.ToString();
-            string Aim(Matter ore) => Settings.zoomToggle?$"Press {aimButton}. Point at rocks until you find {Ore.Of(ore).Name}.":$"Hold {aimButton} on rocks until you find {Ore.Of(ore).Name}.";
+            string Aim(Matter ore) => Settings.zoomToggle?$"Press {aimButton}. Point at rocks until you find {Crafting.Plain(ore)}.":$"Hold {aimButton} on rocks until you find {Crafting.Plain(ore)}.";
             string cut=$"Hold {tools}. Choose Dig.";
-            string Dig(Matter ore) => $"Hold {dig} on the {Ore.Of(ore).Name}.";
+            string Dig(Matter ore) => $"Hold {dig} on the {Crafting.Plain(ore)}.";
             string Mine(Matter ore) => Pack.Function==Tool.Mover?Dig(ore):
                 !Pack.ScannerEquipped?scan:Pack.Scanner.Name==Ore.Of(ore).Name?cut:
                 Pack.Scanner.Aiming?"Keep pointing at bare rock.":Aim(ore);
             string helm="Sit down at Swift’s helm.",sweepStep=pad?$"{more}   Choose More, then Scan pulse.":$"{pulse}   Scan for ore.";
-            string Land(Matter ore) => $"Land next to the {Ore.Of(ore).Name}.";
+            string Land(Matter ore) => $"Land next to the {Crafting.Plain(ore)}.";
             string outside=SideHatchOpen?"Walk out through the side door.":$"{use}   Open Swift’s side door.";
             const int nearOre=60;
             float PulseDistance(Matter ore,double latitude,double longitude)
@@ -271,7 +271,7 @@ namespace Heliopause
                 return (Short(bill)+" "+Inputs()).Trim();
             }
             QuestStep Oven(string text,Tool ingredient=Tool.None) => new(text,HomeKind.Furnace,ingredient);
-            string digIron="Dig one lump of Banded iron.",iron1="Put iron in the furnace.",graphite1="Put graphite in the furnace.",wait="Wait for the steel.";
+            string digIron="Dig one lump of iron.",iron1="Put iron in the furnace.",graphite1="Put graphite in the furnace.",wait="Wait for the steel.";
             string takeCable=$"{use}   Take the cable at the power post.",plugIn=$"{use}   Connect the cable beside Swift’s steps.";
             string takeSteel="Take the steel from the furnace.";
             QuestStep Building() => Pack.Function==Tool.Kit?unfold:Equip(Tool.Kit);
@@ -378,13 +378,27 @@ namespace Heliopause
                     bool stored=Stores.Holds(Tool.Canister)>0;
                     bool made=carried || stored || Printed(Tool.Canister);
                     string oil=made || Printing(Tool.Canister)?"":Need(can.Beyond(bars));
+                    QuestStep Seep()
+                    {
+                        if(!done && carried && Strata.Regional(OceanWorld.World))
+                        {
+                            var vent=Drill.Seep(0,Latitude*OceanWorld.Radius+weather.GroundObserver.x,
+                                SurfaceAngle*OceanWorld.Radius+weather.GroundObserver.y);
+                            if(vent.z>0 && vent.x*vent.x+vent.y*vent.y<64)
+                                return Pack.Held==Tool.Canister?$"Hold {dig} on the black oil.":Equip(Tool.Canister);
+                            if(Map.FollowedName(0)=="Oil" || vent.z>0) return "Go to the black seep.";
+                            if(Seat!=Station.Helm) return new QuestStep(helm,helm:true);
+                            return avionics.OreMode?sweepStep:$"{mode}   Switch the scanner to Ore.";
+                        }
+                        return done || !carried || Pack.Held==Tool.Canister?$"Hold {dig} on the black oil.":Equip(Tool.Canister);
+                    }
                     return new(done,"Oil canister","Fill a canister at a black seep.",
                         new[] { new[] { new QuestCost(Tool.Steel,$"{can.Steel} steel for a 20 L oil canister",bars.Steel) } },oil,
                         "You have oil.","",
                         (oil.Length==0,Materials(oil.Length==0)),
                         (made,made?PrintIt(Tool.Canister):PrintStep(Tool.Canister)),
                         (carried,stored?"Take the oil canister from Swift’s stores.":new QuestStep("Take the oil canister.",HomeKind.Printer)),
-                        (false,done || !carried || Pack.Held==Tool.Canister?$"Hold {dig} on the black oil.":Equip(Tool.Canister)));
+                        (false,Seep()));
                 case Quest.Seat:
                     var furniture=(Has(HomeKind.Table)?default:table)+(Has(HomeKind.Chair)?default:chair);
                     string seat=Short(furniture);
@@ -435,7 +449,7 @@ namespace Heliopause
                             var bar=glass && !(wire && oven?.State.Recipe==Smelt.Row(Matter.Copper))?Tool.Glass:Tool.Wire;
                             return powered?Oven($"Wait for the {Items.Of(bar).Name.ToLowerInvariant()}."):Heat();
                         }
-                        return Oven($"Put {Ore.Of(ore).Name} in the furnace.",Stuff.Item(ore));
+                        return Oven($"Put {Crafting.Plain(ore)} in the furnace.",Stuff.Item(ore));
                     }
                     return new(done,"A light to carry","Make a lamp for the dark.",new[] { new[] { new QuestCost(Tool.Steel,$"{lamp.Steel} steel",bars.Steel),
                             new QuestCost(Tool.Glass,$"{lamp.Glass} glass",bars.Glass),new QuestCost(Tool.Wire,$"{lamp.Wire} wire",bars.Wire) } },Need(need),

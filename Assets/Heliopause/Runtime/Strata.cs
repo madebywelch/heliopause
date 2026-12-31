@@ -132,6 +132,8 @@ namespace Heliopause
             uint state=Hash(seed,(uint)ore);
             var lode=new Lode { x=x, z=z, ore=ore, form=main?row.Main:row.Small, wave=row.Wave, rise=row.Rise,
                 seed=Draw(ref state), show=1, rich=Assay(ore,seed) };
+            // Resistant ribs of schist stand above the softer host rock.
+            if(ore==Matter.Graphite && Regional(world)) lode.rise=1.1f;
             lode.half=Between(main?row.MainHalf:row.Half,ref state);
             lode.reach=Between(main?row.MainReach:row.Length,ref state);
             lode.down=main?Between(row.MainDown,ref state):lode.reach*(.9f+1.1f*Draw(ref state));
@@ -280,6 +282,26 @@ namespace Heliopause
             return Ore.Recipe(world,zone)>0?zone:Matter.Copper;
         }
 
+        internal static bool Regional(int world) => world==0 && ReliefMap.Revision>=4 && Highland(world);
+
+        // Small beds between the great camps. Iron bands and carbon-rich
+        // schists follow the folded basement. Rifting and volcanic heat
+        // favour copper stringers. Silica fills fractures in either rock.
+        // Rates per square kilometre of exposed country, before erosion.
+        static Matter Stringer(in Cause land,float pick)
+        {
+            float basement=max(land.Shield,land.Fold);
+            float heat=max(land.Rift,land.Volcanic);
+            if((pick-=10*basement)<0) return Matter.Iron;
+            // Contact metamorphism can also cook carbonaceous basin
+            // sediments along a hot rift, away from the fold belt.
+            float schist=max(land.Fold,land.Basin*land.Rift);
+            if((pick-=3*schist)<0) return Matter.Graphite;
+            if((pick-=3*heat)<0) return Matter.Copper;
+            if(pick<2*max(basement,heat)) return Matter.Quartz;
+            return Matter.Air;
+        }
+
         // At most one small body in each 128 m square. Those that reach the
         // surface get as many buried ones beside them, and reefs twice as many.
         static Lode? Find(int world,int i,int j)
@@ -319,6 +341,15 @@ namespace Heliopause
                 }
                 else if(pick<sum+reef+stray) ore=Ore.Common(world,draw);
                 if(Ore.Recipe(world,ore)<=0) ore=Matter.Air;
+            }
+            if(ore==Matter.Air && Regional(world))
+            {
+                float rate=Draw(ref state)/area;
+                if(rate<18 && IntactHeight(world,x,z,0)>1 && !Sanded(world,x,z))
+                {
+                    ore=Stringer(Causes(world,x,z),rate);
+                    shown=true;
+                }
             }
             // Weathered ground lies at the surface or nowhere.
             if(ore!=Matter.Air && Ore.Of(ore).Small==Form.Blanket && (!shown || SandAt(world,x,z).share>0)) ore=Matter.Air;

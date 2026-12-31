@@ -147,6 +147,17 @@ static void globe(const std::string &out) { // over the ship of FarOwner
 }
 // Every river that starts in the square, followed to the sea on the map, and once more on the drawn
 // ground: the lowest point across the channel may never climb much above what the water has passed.
+// The ground bends the map, so look for the place that the bend carries onto the channel.
+static double locate(d3 to, d3 &best) {
+    d3 x = to; best = to; double miss = 1e9;
+    for (int it = 0; it < 60; it++) {
+        d3 u = unit(x), f = u * R, w = {::floor(f.x / 1024), ::floor(f.y / 1024), ::floor(f.z / 1024)}; Place o; o.cell = {(int)w.x, (int)w.y, (int)w.z}; f -= w * 1024; o.f = {(float)f.x, (float)f.y, (float)f.z};
+        v3 bend = Coastline(o, 1); Place m = Move(o, bend); v3 n = {(float)u.x, (float)u.y, (float)u.z}, wan = ((Drift(m, -3, 20u) + .5f * Drift(m, -2, 21u)) * (1 / 1.75f) + Drift(m, -1, 22u) * (.25f / 1.75f)) * (ReliefCell * 2.2f * Meander);
+        wan -= n * dot(wan, n); bend += wan; d3 e = to - (u * R + d3{bend.x, bend.y, bend.z}); e -= u * (e.x * u.x + e.y * u.y + e.z * u.z); double r = ::sqrt(e.x * e.x + e.y * e.y + e.z * e.z);
+        if (r < miss) miss = r, best = u; if (r < 2) break; x = u * R + e * (it < 20 ? .7 : .35);
+    }
+    return miss;
+}
 static int rivers() {
     int starts = 0, sunk = 0, up = 0, longest = 0, wide = 0; std::vector<int> seg; std::vector<char> seen(C);
     for (int t = 0; t < C; t++) {
@@ -161,14 +172,7 @@ static int rivers() {
     PAR(seg.size(), i) {
         const ReliefNode &a = _ReliefNodes[sg[i]], &b = _ReliefNodes[a.next & 0xffffff]; d3 p = {a.x, a.y, a.z}, q = {b.x, b.y, b.z}, l = q - p; float low = 1e9;
         for (int k = 0; k <= 48; k++) {
-            // The ground bends the map, so look for the place that the bend carries onto the channel.
-            d3 to = p + l * (k / 48.), x = to, best = to; double miss = 1e9;
-            for (int it = 0; it < 60; it++) {
-                d3 u = unit(x), f = u * R, w = {::floor(f.x / 1024), ::floor(f.y / 1024), ::floor(f.z / 1024)}; Place o; o.cell = {(int)w.x, (int)w.y, (int)w.z}; f -= w * 1024; o.f = {(float)f.x, (float)f.y, (float)f.z};
-                v3 bend = Coastline(o, 1); Place m = Move(o, bend); v3 n = {(float)u.x, (float)u.y, (float)u.z}, wan = ((Drift(m, -3, 20u) + .5f * Drift(m, -2, 21u)) * (1 / 1.75f) + Drift(m, -1, 22u) * (.25f / 1.75f)) * (ReliefCell * 2.2f * Meander);
-                wan -= n * dot(wan, n); bend += wan; d3 e = to - (u * R + d3{bend.x, bend.y, bend.z}); e -= u * (e.x * u.x + e.y * u.y + e.z * u.z); double r = ::sqrt(e.x * e.x + e.y * e.y + e.z * e.z);
-                if (r < miss) miss = r, best = u; if (r < 2) break; x = u * R + e * (it < 20 ? .7 : .35);
-            }
+            d3 best; double miss = locate(p + l * (k / 48.), best);
             if (miss > 20) { __sync_fetch_and_add(&lost, 1); continue; }
             float bed = max(at(best, 1).height, 0); low = min(low, bed); cl[i] = max(cl[i], bed - low);
             if (getenv("REACH")) { Terrain g = at(best, 1); if (bed - low > 1) printf("reach %d k %d bed %.1f low %.1f floor %.1f flow %.2f ends %.1f %.1f size %.1f\n", (int)i, k, bed, low, g.floor, g.flow, a.height - 100, b.height - 100, (a.width & 65535) / 32.); }
@@ -187,6 +191,56 @@ static int rivers() {
     printf("slopes of the square: %.2f %% of land over 45 degrees, %d of %d places over 72 degrees\n", 100. * cliff / dry, tear, dry);
     return sunk == starts && !up && !wide ? 0 : 1;
 }
+#ifdef RELIEF_BEDS
+static double half(int t) { return RiverWidth * (_ReliefNodes[t].width & 65535u) / 32.; }
+static d3 spot(int t) { return {_ReliefNodes[t].x, _ReliefNodes[t].y, _ReliefNodes[t].z}; }
+static void chart(const std::string &file, d3 middle) { // plan with north up, one contact vertex to a pixel
+    const int W = 1100, H = 760; std::vector<uint8_t> px(W * H * 3); uint8_t *im = px.data(); d3 at0; locate(middle, at0);
+    double e0 = ::asin(at0.x) * R, n0 = (::atan2(at0.z, at0.y) - Turn) * R, c0 = ::cos(e0 / R); printf("%s at %.0f %.0f\n", file.c_str(), e0, n0);
+    PAR(W * H, i) {
+        double e = e0 + ((int)(i % W) - W / 2) * 4., n = n0 + (H / 2 - (int)(i / W)) * 4. / c0; Terrain s = at(place(e, n), 4);
+        float a = at(place(e + 4, n), 4).height - s.height, b = at(place(e, n + 4 / c0), 4).height - s.height, wet = max(s.standing, 0) - Draft - s.height;
+        float3 c = tint(max(s.height, 7), ::sqrt(a * a + b * b) / 4, max(0, dot(normalize(float3{-a, 4, -b}), normalize(float3{-.7f, .5f, .5f}))), 0);
+        if (wet > 0) c = lerp(s.standing > 0 ? float3{.25f, .55f, .70f} : float3{.16f, .30f, .45f}, float3{.02f, .08f, .20f}, saturate(wet / 7));
+        for (int q = 0; q < 3; q++) im[3 * i + q] = clamp((int)(255 * ::pow(c[q], .75)), 0, 255);
+    }); save(file, W, H, px);
+}
+static int water(const std::string &out, bool draw) {
+    std::vector<int> reach; std::vector<int> in(C), last(C, -1); int shrink = 0;
+    for (int t = 0; t < C; t++) { int to = _ReliefNodes[t].next & 0xffffff; if (to == t || half(t) <= 22) continue; shrink += half(to) < half(t) && _ReliefNodes[t].height > Drowned; in[to]++; last[to] = t; if (_ReliefNodes[t].height > Drowned) reach.push_back(t); }
+    int join = -1, mouth = -1;
+    for (int k = 0, seed = 0; k < 200000 && (join < 0 || mouth < 0); k++) {
+        int t = reach[Mix32(900001u + k) % reach.size()], to = _ReliefNodes[t].next & 0xffffff;
+        if (join < 0 && in[to] >= 2 && half(t) > 34 && _ReliefNodes[to].height > Drowned + 20) join = to;
+        if (mouth < 0 && half(t) > 45 && _ReliefNodes[t].height > Drowned + 8 && _ReliefNodes[to].height < Drowned - 4) mouth = t;
+    }
+    if (draw) { chart(out + "/bend.ppm", (spot(77553) + spot(78064)) * .5); chart(out + "/join.ppm", spot(join));
+    { int to = _ReliefNodes[mouth].next & 0xffffff; double a = _ReliefNodes[mouth].height - Drowned, b = _ReliefNodes[to].height - Drowned; chart(out + "/mouth.ppm", spot(mouth) + (spot(to) - spot(mouth)) * (a / (a - b))); } return 0; }
+    const int Reaches = 3000, Side = 72; const int *rp = reach.data(); size_t many = reach.size();
+    __block int lost = 0, points = 0, dry = 0, uphill = 0, mixed = 0, hang = 0, over1 = 0, perched = 0; __block float worst = 0; float *w0 = &worst;
+    PAR(Reaches, i) {
+        int t = rp[Mix32((uint)i * 7919u + 17u) % many], to = _ReliefNodes[t].next & 0xffffff; d3 a = spot(t), l = spot(to) - a; float before = 1e9;
+        for (int k = 1; k < 16; k++) {
+            d3 best; double W = half(t) + (half(to) - half(t)) * k / 16.; if (W < 25) continue;
+            if (locate(a + l * (k / 16.), best) > 3) { __sync_fetch_and_add(&lost, 1); continue; }
+            Terrain c = at(best, 4); if (c.standing <= Draft) continue; __sync_fetch_and_add(&points, 1);
+            if (c.standing - Draft <= c.height) __sync_fetch_and_add(&dry, 1);
+            if (c.standing > before + .05f) __sync_fetch_and_add(&uphill, 1); before = min(before, c.standing);
+            double e = ::floor(::asin(best.x) * R / 4) * 4, n = ::floor((::atan2(best.z, best.y) - Turn) * R / 4) * 4;
+            // Square to the flow, 40 m past either edge: a river that runs along a dam shows here.
+            d3 way; locate(a + l * ((k + .05) / 16.), way); way = unit(way - best); d3 side = {best.y * way.z - best.z * way.y, best.z * way.x - best.x * way.z, best.x * way.y - best.y * way.x};
+            float low = min(at(unit(best + side * ((W + 40) / R)), 4).height, at(unit(best - side * ((W + 40) / R)), 4).height); if (low < c.standing - 5) __sync_fetch_and_add(&perched, 1);
+            if (k % 5) continue; std::vector<Terrain> g(Side * Side);
+            for (int q = 0; q < Side * Side; q++) g[q] = at(place(e + (q % Side - Side / 2) * 4, n + (q / Side - Side / 2) * 4), 4);
+            for (int q = 0; q < Side * (Side - 1); q++) { if (q % Side == Side - 1) continue; int tri[2][3] = {{q, q + 1, q + Side}, {q + 1, q + Side, q + Side + 1}};
+                for (auto &v : tri) { int some = 0; float deep = 0; for (int x : v) if (g[x].standing > .5f) some++, deep = max(deep, g[x].standing - Draft - g[x].height); if (some == 0 || some == 3) continue; bool none = false; for (int x : v) none |= g[x].standing == 0; if (!none) continue;
+                    __sync_fetch_and_add(&mixed, 1); if (deep > 0) { __sync_fetch_and_add(&hang, 1); if (deep > 1) __sync_fetch_and_add(&over1, 1); if (deep > *w0) { *w0 = deep; if (getenv("REACH")) { printf("hang %d k %d deep %.2f W %.0f lat %.2f", t, k, deep, W, e / R); for (int x : v) printf(" (%d,%d g %.1f s %.1f)", x % Side - Side / 2, x / Side - Side / 2, g[x].height, g[x].standing); puts(""); } } } } }
+        }
+    });
+    printf("water: %zu reaches above the sea, %d grow narrower. Dice: %d points on the centre line, %d dry, %d uphill, %d not found, %d with land 5 m lower beside them. %d triangles at the end of the water, %d with water in them, %d deeper than 1 m, worst %.2f m\n", many, shrink, points, dry, uphill, lost, perched, mixed, hang, over1, worst);
+    return dry || hang;
+}
+#endif
 int main(int n, char **v) {
     std::string out = v[1], want = std::string(",") + v[2] + ","; load(out + "/planes");
     auto on = [&](const char *s) { return want.find(std::string(",") + s + ",") != std::string::npos; };
@@ -213,6 +267,9 @@ int main(int n, char **v) {
             puts("");
         }
     }
+#ifdef RELIEF_BEDS
+    if (on("river")) water(out, true); if (on("water") && water(out, false)) return 1;
+#endif
     if (on("square")) square(out); if (on("globe")) globe(out);
     return atoi(v[3]) ? rivers() : 0;
 }

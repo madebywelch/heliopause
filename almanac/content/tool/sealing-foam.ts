@@ -18,7 +18,7 @@ export default {
     "repariere",
   ],
   since: "0080",
-  changed: "0466",
+  changed: "0469",
   related: ["swift", "kestrel", "dray", "heron", "turnstone", "soil-hose", "ores", "room", "ochre"],
   summary: "Sealing foam stops air leaks in ships, homes and shelters.",
   action:
@@ -58,10 +58,20 @@ export default {
       },
     },
     {
+      // Runtime/AirPlan.cs (Rooms, RoomState), ShipAir.cs (Step, SimulateAir).
+      heading: "Follow a hiss to a leak",
+      keywords: ["air page", "AIR + H2O", "hissing", "hull breach"],
+      body: "Open AIR + H2O at the helm. A red ring marks the hole. Look for LEAK beside the room name. With the outside doors and windows shut, Ventilation keeps enough air flowing through the hole to hear it in space. Follow the hiss and spray the torn edge. Back at the helm, a blue ring marks the foam seal.",
+      picture: {
+        src: "/0469-leak.webp",
+        alt: "A red ring on Swift’s room plan marks a leak at the side door.",
+      },
+    },
+    {
       // Runtime/HullPuncture.cs, HullDamage.cs (UpdateVent), DamageSurvey.cs, FieldCasting.cs and HeldTools.cs.
       // Runtime/FoamYard.cs, FoamBond.cs (contact with the cut hull).
       heading: "A silent hole in the hull",
-      body: "Look for daylight through torn metal. On Vesper a hole goes quiet when cabin and outside pressure match. Hold O and check the hole count. “No flow” means the hole is still open. Climb into thinner air and the hiss can return. Use the white can with the blue gauge. Foam passes through gaps in metal and glass. Spray the torn edge and check that the count drops. For torn metal on your own ship, you can also print a Hull plate from 4 steel. Carry it in your pack, stand within 2.45 m and press F at Fit hull plate. Each tear takes one plate. Plates won’t fit windows or doors.",
+      body: "Look for daylight through torn metal. On the ground in breathable air, a hole can go quiet when cabin and outside pressure match. Hold O and check the hole count. “No flow” means the hole is still open. Climb into thinner air and the hiss can return. Use the white can with the blue gauge. Foam passes through gaps in metal and glass. Spray the torn edge and check that the count drops. For torn metal on your own ship, you can also print a Hull plate from 4 steel. Carry it in your pack, stand within 2.45 m and press F at Fit hull plate. Each tear takes one plate. Plates won’t fit windows or doors.",
       picture: {
         src: "/tool-foam.webp",
         alt: "A gloved hand holds the foam gun with its blue gauge facing the pilot.",

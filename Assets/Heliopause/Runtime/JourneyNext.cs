@@ -285,13 +285,22 @@ namespace Heliopause
                 Text(899,y-2,Items.Of(item).Name,15,Ivory,133);
                 Text(1032,y-2,paid?count.ToString():$"{have} / {count}",16,need>0?Brass:water,108,true);
                 string detail=source;
+                float left=899;
                 var recipe=goods.Melt(what);
                 if(shortfall && need>0 && recipe.Main!=Matter.Air)
                 {
+                    // Keep the input signs in recipe order beside the same list of names.
+                    void InputSign(Matter ore)
+                    {
+                        game.Map.Signs.Draw(new Vector2(left+8,y+33),17,PlaceKind.Ore,SteelText,Crafting.Plain(ore));
+                        left+=17;
+                    }
+                    InputSign(recipe.Main);
                     string input=Crafting.Plain(recipe.Main);
                     foreach(var part in recipe.With)
                     {
                         var ore=part.Or!=Matter.Air && goods.Raw(part.Ore)==0 && goods.Raw(part.Or)>0?part.Or:part.Ore;
+                        InputSign(ore);
                         input+=" + "+Crafting.Plain(ore).ToLowerInvariant();
                     }
                     string note="";
@@ -308,17 +317,26 @@ namespace Heliopause
                             note=$"{raw} {Crafting.Plain(ore).ToLowerInvariant()} in {where}";
                         }
                     }
-                    detail=(source==""?"":source+"   /   ")+input;
+                    detail=input+(source==""?"":"   /   "+source);
+                    if(Measured(detail,12)>1140-left)
+                    {
+                        // Leave the full ingredient list on its own line in a tight row.
+                        detail=input;
+                        if(source!="" && step>=70) note=source+(note==""?"":"   /   "+note);
+                    }
                     if(note!="") Text(899,y+43,note,13,water,241);
                 }
-                Text(899,y+19,detail,Measured(detail,14)>241?12:14,SteelText,241);
+                int size=14;
+                while(size>10 && Measured(detail,size)>1140-left) size--;
+                Text(left,y+19,detail,size,SteelText,1140-left);
                 y+=step;
                 Fill(856,y-1,284,1,Lip);
             }
             if(row.OilGrams>0)
             {
                 int have=paid?row.OilGrams:goods.OilAvailable();
-                Text(856,y,"Oil (g)",15,Ivory,92);
+                game.Map.Signs.Draw(new Vector2(865,y+14),18,PlaceKind.Water,Ivory,Pool.Name(Pool.Oil));
+                Text(879,y,"Oil (g)",15,Ivory,69);
                 Text(949,y,paid?have.ToString():$"{have} / {row.OilGrams}",15,have<row.OilGrams?Brass:water,191,true);
                 Text(856,y+24,paid?"":PrintSource(have,row.OilGrams,0,goods.OilAvailable(true)),14,SteelText,284);
             }

@@ -1,5 +1,7 @@
 using System;
 using System.Collections;
+using System.Collections.Generic;
+using System.Linq;
 using UnityEngine;
 using UnityEngine.InputSystem;
 using UnityEngine.InputSystem.LowLevel;
@@ -68,6 +70,23 @@ namespace Heliopause
             bool course=game.Route.DestinationSet;
             var freight=game.Manifest.Count;
             PlaceNames();
+            var shapes=new HashSet<string>();
+            void CheckSign(PlaceKind kind,string name)
+            {
+                int column=DepositSigns.Column(kind,name);
+                Require(column>=Landmark.Kinds && column<DepositSigns.Count,name+" has a deposit sign");
+                var lines=DepositSigns.Strokes(column);
+                Require(lines.Length>0 && lines.All(line=>line.Length>1) &&
+                    shapes.Add(string.Join("/",lines.Select(line=>string.Join(",",line)))),name+" has distinct strokes");
+            }
+            foreach(var ore in Ore.Table)
+            {
+                CheckSign(PlaceKind.Ore,ore.Name);
+                Require(DepositSigns.Column(PlaceKind.Ore,ore.Name)==DepositSigns.Column(PlaceKind.Ore,Crafting.Plain(ore.Matter)),
+                    ore.Name+" has the same sign on survey pins and scans");
+            }
+            CheckSign(PlaceKind.Water,Pool.Name(Pool.Oil));
+            CheckSign(PlaceKind.Water,Pool.Name(Pool.Brine));
             IEnumerator DoubleClickWorld()
             {
                 for(int i=0;i<2;i++)

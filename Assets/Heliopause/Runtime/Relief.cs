@@ -17,7 +17,10 @@ namespace Heliopause
     struct Relief : IJobParallelFor
     {
         internal struct Place { public int3 cell; public float3 f; }
-        internal struct Terrain { public float height, floor, flow, cut; }
+        // Standing is the water of a river here, zero where only the sea can stand.
+        // It counts like OceanWorld.Waterline, so the surface lies Draft below it.
+        internal struct Terrain { public float height, floor, flow, cut, standing; }
+        struct River { public float level, keep, sum, edge, depth; }
         struct Chart { public float height, local, moist; public float3 slope; }
 
         internal const int N = 512, G = 6, M = N + 2 * G;
@@ -387,16 +390,59 @@ namespace Heliopause
             if (keep <= 0) return h;
             float fold = Swell(p, 2, 193u).w;
             float joint = Swell(p, 4, 194u).w * Keep(px, 48);
-            float layer = (h + 5 * fold + 1.2f * joint) * .125f;
-            float t = layer - floor(layer);
+            // Each 24 m interval may contain one resistant seam. Move its
+            // centre and vary its thickness independently along the folded stack.
+            float strata = h + 18 * fold + 2 * joint;
+            float band = floor(strata / 24);
+            uint key = unchecked((uint)(int)band);
+            float offset = strata - 24 * band - lerp(7, 17, Unit(key ^ 195u));
+            float width = lerp(1.5f, 3.5f, Unit(key ^ 196u));
+
+            // A stream strips cover on shallower slopes. Fractures and weak
+            // layers interrupt the outcrop even where the regional rock is hard.
+            float exposure = Ease(.10f, .34f, grade * (1 + 1.8f * flow));
+            float strength = Ease(.22f, .78f, Unit(key ^ 197u) + .6f * joint + .35f * fold);
+            // Both ramps agree in value and slope outside the seam's shoulders,
+            // so switching bands cannot leave a rim.
+            float ledge = 6 * hard * exposure * strength
+                * (Ease(-width, width, offset) - Ease(-7, 7, offset));
             float slope = Ease(.025f, .16f, grade);
-            float ledge = 6.4f * (Ease(.34f, .66f, t) - t) * slope * hard;
             float damp = (1 - slope) * (1 - saturate(2 * flow)) * Ease(.15f, .75f, moist);
             float hollow = damp * Ease(-.04f, -.42f, fold + .45f * joint);
             return h + keep * (ledge + (.35f + hard) * joint - 1.8f * hollow);
         }
 
-        readonly void Valleys(Place p, float3 n, float px, float land, ref Chart o, ref Terrain s, out float bank, out float hold, out float away)
+        // Open water. Every wide reach near a place adds to one level, one distance
+        // to the bank and one bed, so the ground and the water that stands on it are
+        // cut from the same numbers and a join has no seam. A river rises from
+        // nothing where its channel is 22 m to either side and is full at 30 m.
+        static void Join(ref River r, float d, float W, float z, float px)
+        {
+            float t = saturate((W - 22) * .125f);
+            float w = W * t, edge = d - w + 60 * (1 - saturate(4 * t));
+            if (t <= 0 || edge >= 240) return;
+            float k = exp(edge * (-1.0f / 16));
+            r.level += k * z;
+            r.keep += k * Keep(px, 4 * W);
+            r.sum += k;
+            r.edge = min(r.edge, edge);
+            if (d < w) r.depth = max(r.depth, t * (.06f * w + .8f) * (1 - d * d / (w * w)));
+        }
+
+        // Nothing in the bed rises above it, and nothing beside it lies lower than the
+        // water for the first 32 m. The water ends 16 m past the edge, under the bank,
+        // so no triangle of 4 m hangs from the river down to dry land, even where the
+        // bend stretches the ground. Below the sea the banks sink away and the mouth
+        // stays open.
+        static float Carve(River r, float h, float land)
+        {
+            float z = r.level / r.sum, e = r.edge, over = max(0, e - 32), under = max(0, Drowned - z);
+            float bank = e < 0 ? .5f * e : .6f * Ease(0, 6, e) - over * (.1f + .002f * over);
+            float roof = e < 0 ? -r.depth : e * (.3f + .02f * e) + under * Ease(0, 10, e);
+            return lerp(h, min(max(h, z + bank - 1.5f * under), z + roof), land * r.keep / r.sum);
+        }
+
+        readonly void Valleys(Place p, float3 n, float px, float land, ref Chart o, ref Terrain s, ref River river, out float bank, out float hold, out float away)
         {
             p = Channel(p, n, px, cell, out float3 wander);
             float3 whole = float3(p.cell) * 1024, m = normalize(whole + p.f);
@@ -432,7 +478,10 @@ namespace Heliopause
                 float plain = lerp((float)(A.width >> 16), (float)(B.width >> 16), u * (1.6f - .6f * u)) * (1.0f / 128);
                 float W = RiverWidth * size, level = 1.1f * W + 22 * plain * saturate(90 / (rise + 25));
                 if (revision == 4)
+                {
                     RiverMargin(e, wander, d, W, level, z, px, ref rim, ref inlet, ref clear);
+                    Join(ref river, d, W, z, px);
+                }
                 float r = max(0, d - level) / side, rq = sqrt(r * r + .012f), x = max(0, rq - .10954451f), dx = r / rq;
                 away = min(away, r);
                 float root = sqrt(sqrt(x)), fall = exp(-x * root);
@@ -581,7 +630,9 @@ namespace Heliopause
             Chart o = ReadChart(Move(p, bend));
             float Hs = o.height, amp = o.local, land = Ease(-60, 15, Hs) * (1 - Ease(1150, 2300, px)), bank = 0, hold = 0, away = 4;
             s.floor = max(Hs, 0);
-            if (land > 0) Valleys(Move(p, bend), n, px, land, ref o, ref s, out bank, out hold, out away);
+            River river = default;
+            river.edge = 1e6f;
+            if (land > 0) Valleys(Move(p, bend), n, px, land, ref o, ref s, ref river, out bank, out hold, out away);
             float h = o.height, relief = saturate(amp / 900), sea = Ease(20, -80, Hs);
             float3 g = o.slope;
             Place q = Move(p, (Drift(p, -2, 80) + .5f * Drift(p, -1, 81)) * (2.0f / 3 * 720));
@@ -621,7 +672,13 @@ namespace Heliopause
                     * max(-.2f, Swell(p, -3, 140).w);
             if (revision == 4)
                 h = Beds(p, h, sqrt(s1), hard, o.moist, s.flow, px);
-            s.height = lerp(h, bank, hold) - Drowned;
+            h = lerp(h, bank, hold);
+            if (river.sum > 0)
+            {
+                h = Carve(river, h, land);
+                if (river.edge < 16) s.standing = max(0, river.level / river.sum - Drowned + OpenOcean.Draft);
+            }
+            s.height = h - Drowned;
             s.floor = max(0, s.floor - Drowned);
             return s;
         }

@@ -53,7 +53,9 @@ namespace Heliopause
             bool map=i==1 && index<0;
             string title=i==0?"Overview":map?"Show on map":Page.sections[index].heading;
             if(index>=0 && Page.sections[index].id=="drawing") title=Page.sections[index].picture!=null?"Illustration":"Notes";
-            Text(box.x+12,box.y+13,40,map?"›":i==0?"↑":(index+1).ToString("00"),16,Sounding);
+            if(i==0 && Page.ore!=Matter.Air)
+                reader.Map.Signs.Draw(new Vector2(box.x+26,box.y+25),28,PlaceKind.Ore,Sounding,Page.name);
+            else Text(box.x+12,box.y+13,40,map?"›":i==0?"↑":(index+1).ToString("00"),16,Sounding);
             face.fontSize=17;
             face.wordWrap=true;
             float height=face.CalcHeight(new GUIContent(title),358);
@@ -133,7 +135,7 @@ namespace Heliopause
             return null;
         }
 
-        float Table(Grid grid,float y)
+        float Table(Grid grid,float y,bool ores=false)
         {
             if(!measuring && (y>ReadingArea.height || y+grid.height<0)) return y+grid.height;
             float top=y;
@@ -148,7 +150,10 @@ namespace Heliopause
                 {
                     float width=j==0?label:(686-label)/(cells.Length-1);
                     var ink=heading?Sounding:j==0 && cells.Length>1?Rain:Porcelain;
-                    end=Mathf.Max(end,LinkedText(x+6,y+7,width-12,cells[j],16,ink,true));
+                    bool sign=ores && !heading && j==0 && DepositSigns.Column(PlaceKind.Ore,cells[j])>=Landmark.Kinds;
+                    if(sign) reader.Map.Signs.Draw(new Vector2(x+14,y+17),21,PlaceKind.Ore,ink,cells[j]);
+                    float inset=sign?24:0;
+                    end=Mathf.Max(end,LinkedText(x+6+inset,y+7,width-12-inset,sign?DepositSigns.Label(cells[j]):cells[j],16,ink,true));
                     x+=width;
                 }
                 y=end+7;

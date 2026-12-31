@@ -112,23 +112,84 @@ namespace Heliopause
             return land.Basin*(.55f+.45f*flank);
         }
 
+        static (int east,int north) ProspectAt(int world,int i,int j,bool corner)
+        {
+            uint seed=OceanWorld.SiteSeed(world,i^(corner?0x48a3:0x2570),j);
+            return corner ? (i*Spacing+384+(int)(seed&255),j*Spacing+384+(int)((seed>>8)&255))
+                : (i*Spacing+(int)(seed&511)-256,j*Spacing+(int)((seed>>9)&511)-256);
+        }
+
+        // Oil leaks where a low sedimentary basin meets broken rock. Keep
+        // the vent on dry, walkable ground even at the edge of a marsh.
+        static Pool Leak(int east,int north)
+        {
+            float height=OceanWorld.IntactHeight(0,east,north,4);
+            if(height is <3 or >80) return default;
+            var land=OceanWorld.Causes(0,east,north);
+            float trap=Math.Max(Chance(0,land),(.45f+.35f*land.Fold)*(1-land.Volcanic)*Math.Clamp((50-height)/30,0,1));
+            if((OceanWorld.SiteSeed(0,east,north)>>8)>=trap*16777216f) return default;
+            float h=OceanWorld.IntactHeight(0,east+4,north+4,0);
+            if(h<2 || Math.Abs(h-height)>2 ||
+                Math.Abs(OceanWorld.IntactHeight(0,east+8,north+4,0)-h)>1 ||
+                Math.Abs(OceanWorld.IntactHeight(0,east+4,north+8,0)-h)>1) return default;
+            return new Pool { Kind=Pool.Oil, East=east, North=north, Seep=true };
+        }
+
+        // Both lattices keep their prospects well inside their own cell.
+        // One shader vent suffices near the feet. Never scan a whole field
+        // for each plant, footstep or canister stroke.
+        [ThreadStatic] static (ulong key,int x,int z,Pool bed) last;
+        internal static Pool Vent(double east,double north)
+        {
+            for(int k=0;k<2;k++)
+            {
+                int i=(int)Math.Round(east/Spacing-.5*k), j=(int)Math.Round(north/Spacing-.5*k);
+                var (x,z)=ProspectAt(0,i,j,k!=0);
+                if(Math.Abs(east-x)>100 || Math.Abs(north-z)>100) continue;
+                ulong key=OceanWorld.GroundKey(0);
+                if(last.key!=key || last.x!=x || last.z!=z) last=(key,x,z,Leak(x,z));
+                return last.bed;
+            }
+            return default;
+        }
+
+        internal static Pool NearestVent(double east,double north,float radius)
+        {
+            int x=(int)Math.Round(east/Spacing), z=(int)Math.Round(north/Spacing);
+            Pool best=default;
+            double limit=radius*radius;
+            for(int i=x-2;i<=x+2;i++)
+            for(int j=z-2;j<=z+2;j++)
+            for(int k=0;k<2;k++)
+            {
+                var (e,n)=ProspectAt(0,i,j,k!=0);
+                double d=(e-east)*(e-east)+(n-north)*(n-north);
+                if(d>limit || Leak(e,n) is not { Seep:true } bed) continue;
+                best=bed;
+                limit=d;
+            }
+            return best;
+        }
+
         void Collect(int world,int x,int z,int span,List<Pool> found)
         {
             for(int i=x-span;i<=x+span;i++)
                 for(int j=z-span;j<=z+span;j++)
                 {
-                    uint seed=OceanWorld.SiteSeed(world,i^0x2570,j);
-                    TryBed(i*Spacing+(int)(seed&511)-256,j*Spacing+(int)((seed>>9)&511)-256);
-                    // A second prospect around the corner lets productive
-                    // districts cluster without overlapping old bore sites.
-                    seed=OceanWorld.SiteSeed(world,i^0x48a3,j);
-                    TryBed(i*Spacing+384+(int)(seed&255),j*Spacing+384+(int)((seed>>8)&255));
+                    TryBed(ProspectAt(world,i,j,false));
+                    TryBed(ProspectAt(world,i,j,true));
                 }
 
-            void TryBed(int east,int north)
+            void TryBed((int east,int north) at)
             {
+                var (east,north)=at;
                 var bed=new Pool { Kind=world==0 ? Pool.Oil : Pool.Brine, East=east, North=north };
                 if(!bed.Valid || known.ContainsKey(bed.Key)) return;
+                if(Strata.Regional(world) && Leak(east,north) is { Seep:true } vent)
+                {
+                    found.Add(vent);
+                    return;
+                }
                 bool proven=false;
                 if(world==0 && seep.Kind!=0)
                 {

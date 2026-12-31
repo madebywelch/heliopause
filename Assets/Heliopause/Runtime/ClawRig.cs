@@ -73,6 +73,14 @@ namespace Heliopause
                 p.Text(28,20,$"{HandheldScanner.Range:0} m",10,Cyan,true,38);
                 var c=new Vector2(-24,-9);
                 static Vector2 Axis(float angle) => new(Sin(angle*Deg2Rad),Cos(angle*Deg2Rad));
+                if(scan.Aiming && scan.Assay.HasValue && scan.Notice==null)
+                {
+                    DepositSigns.Plot(p,c,15,4,Amber,PlaceKind.Ore,Reading);
+                    p.Text(1,-2,DepositSigns.Label(Reading),10,Amber,false,46);
+                    p.Text(1,-18,$"{distance:0.0} m",10,White,false,46);
+                    p.Present();
+                    return;
+                }
                 p.Circle(c,19,.8f,Grid);
                 p.Circle(c,10,.6f,Grid);
                 p.Line(c,c+Axis(scan.Bearing)*19,.9f,Cyan);

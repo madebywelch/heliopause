@@ -27,12 +27,14 @@ static const int ReliefRevision = 1;
 float ReliefRadius, ReliefCell; // of the baked planet, in metres
 // Sea level stands this far above the datum of the bake. It floods the valleys.
 static const float Drowned = 100;
+static const float Draft = .13; // OpenOcean.Draft
 static const float ValleyWidth = .30, ValleyCrest = .75, ValleyRise = .70, LeastRise = 60;
 static const float RiverWidth = 3.2, Meander = .16;
 static const float HillHeight = 340;
 
 struct Place { int3 cell; float3 f; };
-struct Terrain { float height, floor, flow, cut; };
+struct Terrain { float height, floor, flow, cut, standing; };
+struct River { float level, keep, sum, edge, depth; };
 
 float Ease(float a, float b, float x) { x = saturate((x-a)/(b-a)); return x*x*(3-2*x); }
 float Keep(float px, float wave) { return 1-Ease(.22,.55,px/wave); }
@@ -227,16 +229,59 @@ float Beds(Place p, float h, float grade, float hard, float moist, float flow, f
     if (keep <= 0) return h;
     float fold = Swell(p, 2, 193u).w;
     float joint = Swell(p, 4, 194u).w * Keep(px, 48);
-    float layer = (h + 5 * fold + 1.2 * joint) * .125;
-    float t = layer - floor(layer);
+    // Each 24 m interval may contain one resistant seam. Move its
+    // centre and vary its thickness independently along the folded stack.
+    float strata = h + 18 * fold + 2 * joint;
+    float band = floor(strata / 24);
+    uint key = (uint)(int)band;
+    float offset = strata - 24 * band - lerp(7, 17, Unit(key ^ 195u));
+    float width = lerp(1.5, 3.5, Unit(key ^ 196u));
+
+    // A stream strips cover on shallower slopes. Fractures and weak
+    // layers interrupt the outcrop even where the regional rock is hard.
+    float exposure = Ease(.10, .34, grade * (1 + 1.8 * flow));
+    float strength = Ease(.22, .78, Unit(key ^ 197u) + .6 * joint + .35 * fold);
+    // Both ramps agree in value and slope outside the seam's shoulders,
+    // so switching bands cannot leave a rim.
+    float ledge = 6 * hard * exposure * strength
+        * (Ease(-width, width, offset) - Ease(-7, 7, offset));
     float slope = Ease(.025, .16, grade);
-    float ledge = 6.4 * (Ease(.34, .66, t) - t) * slope * hard;
     float damp = (1 - slope) * (1 - saturate(2 * flow)) * Ease(.15, .75, moist);
     float hollow = damp * Ease(-.04, -.42, fold + .45 * joint);
     return h + keep * (ledge + (.35 + hard) * joint - 1.8 * hollow);
 }
 
-void Valleys(Place p, float3 n, float px, float land, inout Chart o, inout Terrain s, out float bank, out float hold, out float away)
+// Open water. Every wide reach near a place adds to one level, one distance
+// to the bank and one bed, so the ground and the water that stands on it are
+// cut from the same numbers and a join has no seam. A river rises from
+// nothing where its channel is 22 m to either side and is full at 30 m.
+void Join(inout River r, float d, float W, float z, float px)
+{
+    float t = saturate((W - 22) * .125);
+    float w = W * t, edge = d - w + 60 * (1 - saturate(4 * t));
+    if (t <= 0 || edge >= 240) return;
+    float k = exp(edge * (-1.0 / 16));
+    r.level += k * z;
+    r.keep += k * Keep(px, 4 * W);
+    r.sum += k;
+    r.edge = min(r.edge, edge);
+    if (d < w) r.depth = max(r.depth, t * (.06 * w + .8) * (1 - d * d / (w * w)));
+}
+
+// Nothing in the bed rises above it, and nothing beside it lies lower than the
+// water for the first 32 m. The water ends 16 m past the edge, under the bank,
+// so no triangle of 4 m hangs from the river down to dry land, even where the
+// bend stretches the ground. Below the sea the banks sink away and the mouth
+// stays open.
+float Carve(River r, float h, float land)
+{
+    float z = r.level / r.sum, e = r.edge, over = max(0, e - 32), under = max(0, Drowned - z);
+    float bank = e < 0 ? .5 * e : .6 * Ease(0, 6, e) - over * (.1 + .002 * over);
+    float roof = e < 0 ? -r.depth : e * (.3 + .02 * e) + under * Ease(0, 10, e);
+    return lerp(h, min(max(h, z + bank - 1.5 * under), z + roof), land * r.keep / r.sum);
+}
+
+void Valleys(Place p, float3 n, float px, float land, inout Chart o, inout Terrain s, inout River river, out float bank, out float hold, out float away)
 {
     float3 wander = (Drift(p,-3,20u)+.5*Drift(p,-2,21u))*(1.0/1.75);
     if (px<900) wander += Drift(p,-1,22u)*(.25/1.75)*Keep(px,2048);
@@ -280,6 +325,7 @@ void Valleys(Place p, float3 n, float px, float land, inout Chart o, inout Terra
         float W = RiverWidth*size, level = 1.1*W+22*plain*saturate(90/(rise+25));
         #if defined(RELIEF_BEDS)
             RiverMargin(e, wander, d, W, level, z, px, rim, inlet, clear);
+            Join(river, d, W, z, px);
         #endif
         float r = max(0,d-level)/side, rq = sqrt(r*r+.012), x = max(0,rq-.10954451), dx = r/rq;
         away = min(away,r);
@@ -448,7 +494,9 @@ Terrain Survey(Place p, float3 n, float px)
     Chart o = ReadChart(Move(p,bend));
     float Hs = o.height, amp = o.local, land = Ease(-60,15,Hs)*(1-Ease(1150,2300,px)), bank = 0, hold = 0, away = 4;
     s.floor = max(Hs,0);
-    if (land>0) Valleys(Move(p,bend),n,px,land,o,s,bank,hold,away);
+    River river = (River)0;
+    river.edge = 1e6;
+    if (land>0) Valleys(Move(p,bend),n,px,land,o,s,river,bank,hold,away);
     float h = o.height, relief = saturate(amp/900), sea = Ease(20,-80,Hs);
     float3 g = o.slope;
     Place q = Move(p,(Drift(p,-2,80u)+.5*Drift(p,-1,81u))*(2.0/3*720));
@@ -491,7 +539,15 @@ Terrain Survey(Place p, float3 n, float px)
     #if defined(RELIEF_BEDS)
         h = Beds(p, h, sqrt(s1), hard, o.moist, s.flow, px);
     #endif
-    s.height = lerp(h,bank,hold)-Drowned;
+    h = lerp(h,bank,hold);
+    #if defined(RELIEF_BEDS)
+        if (river.sum>0)
+        {
+            h = Carve(river,h,land);
+            if (river.edge<16) s.standing = max(0,river.level/river.sum-Drowned+Draft);
+        }
+    #endif
+    s.height = h-Drowned;
     s.floor = max(0,s.floor-Drowned);
     return s;
 }

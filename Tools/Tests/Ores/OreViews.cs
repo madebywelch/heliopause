@@ -136,7 +136,7 @@ namespace Heliopause
             }
             if(Only.Contains("ore-land")) yield return OreLandings();
             bool Asked(string prefix,string label) => Array.IndexOf(Only.Split(','),prefix)>=0 && !label.Contains("any") || Array.IndexOf(Only.Split(','),prefix+"-any")>=0 && label.Contains("any") || Array.IndexOf(Only.Split(','),prefix+"-"+label)>=0;
-            foreach(var (world,ore,main) in Showpieces)
+            foreach(var (world,ore,main) in Only=="ores-vesper-graphite"?new[]{(0,"Graphite",false)}:Showpieces)
             {
                 string name=OceanWorld.Name(world).ToLowerInvariant()+"-"+ore.ToLowerInvariant()+(main?"-main":"");
                 bool shoot=Asked("ores",name), cut=Asked("ore-cut",name);
@@ -194,6 +194,7 @@ namespace Heliopause
                     var eye=View(8.5f+back,1.68f);
                     game.transform.position=On(heart-(eye-heart).normalized*70,.05f);
                     yield return OreStill(name+"-eye",eye,On(heart,.35f),58);
+                    if(Only=="ores-vesper-graphite") yield break;
                     var target=Nearest(heart,light,back,out var normal);
                     yield return OreStill(name+"-near",target+(normal*.7f+light*.55f+Vector3.up*.45f).normalized*1.1f,target,44);
                     // Point the hand scanner at the same spot, as a player would.

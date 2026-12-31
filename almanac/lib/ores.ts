@@ -1,4 +1,5 @@
 import { changed, find, number, readGame, SourceError, text } from "./game";
+import { fittingCost, fittingName } from "./stock";
 
 // Ore.cs: names, minerals and worlds. Substance.cs: what the furnace and the printer make.
 // Wares.cs: the two colours of a lump. ShipType.cs: how far each ship's ore pulse goes.
@@ -164,7 +165,7 @@ export const recipes = [
 const printRows = [
   ...printer.matchAll(/new\((Tool\.\w+|Named\("\w+"\)),[\d.]+f((?:,\(Substance\.\w+,\d+\))+)\)/g),
 ];
-export const prints = printRows.flatMap(
+const toolPrints = printRows.flatMap(
   ([, id, cost]) =>
     readGame(`printer recipe ${id}`, () => {
       let name = things[id];
@@ -175,6 +176,7 @@ export const prints = printRows.flatMap(
       return [
         {
           name,
+          blocks: 0,
           oilGrams:
             id === 'Named("FoamCharge")' ? number(find(text("Pools"), /kind==Oil \? (\d+)/)[0]) : 0,
           cost: [...cost.matchAll(/Substance\.(\w+),(\d+)/g)].map(
@@ -187,6 +189,21 @@ export const prints = printRows.flatMap(
       ];
     }) ?? [],
 );
+
+// Substance.cs: Print(HomeKind, float) takes its blocks and bars from HomeCost.Of.
+const fittingPrints = [...printer.matchAll(/new\(HomeKind\.(\w+),[\d.]+f\)/g)].flatMap(
+  ([, part]) =>
+    readGame(`printer recipe ${part}`, () => {
+      const { blocks, bars } = fittingCost(part);
+      const cost = bars.map(([what, count]): [string, number] => {
+        const id = what[0].toUpperCase() + what.slice(1);
+        material(id);
+        return [id, count];
+      });
+      return [{ name: fittingName(part), blocks, cost, oilGrams: 0 }];
+    }) ?? [],
+);
+export const prints = [...toolPrints, ...fittingPrints];
 
 function complete(kind: string, rows: string, count: number) {
   if (count && count === rows.match(/\bnew\(/g)?.length) return true;

@@ -23,6 +23,7 @@ def run():
     files, digest = verify.snapshot(verify.ROOT, verify.revision(verify.ROOT))
     del files[verify.INJECT]
     files[Path("Assets/Heliopause/Runtime/LifeTour.cs")] = (HERE / "LifeTour.cs").read_bytes()
+    files[Path("Assets/Heliopause/Runtime/LandingSurvey.cs")] = (HERE.parent / "Ores/LandingSurvey.cs").read_bytes()
     session = Path("Assets/Heliopause/Runtime/CrewSession.cs")
     with socket.socket() as free:
         free.bind(("127.0.0.1", 0))

@@ -946,7 +946,12 @@ namespace Heliopause
                 p.Text(10,35,stage,8.4f,White,true,51);
                 p.Text(63,35,$"{scan.Distance:0.0} m",8.4f,White,true,38);
                 p.Bar(-82,30,164,.7f,Grid);
-                p.Text(-82,12,name,14,White,false,164);
+                if(scan.Assay.HasValue)
+                {
+                    DepositSigns.Plot(p,new Vector2(-74,12),7,2,accent,PlaceKind.Ore,name);
+                    p.Text(-62,12,DepositSigns.Label(name),14,White,false,144);
+                }
+                else p.Text(-82,12,name,14,White,false,164);
             }
             // Far off, the lower half holds what little can be made out.
             void Faint(string seen,Color accent)

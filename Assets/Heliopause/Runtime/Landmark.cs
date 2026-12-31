@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Globalization;
 using System.Text;
 using UnityEngine;
@@ -18,6 +19,7 @@ namespace Heliopause
         public string Name;
         public PlaceKind Kind;
         public bool Shared;
+        internal readonly string Label => Kind==PlaceKind.Ore?DepositSigns.Label(Name):Name;
 
         internal static bool ValidKind(int kind) => (uint)kind<Kinds;
 
@@ -97,6 +99,76 @@ namespace Heliopause
         };
     }
 
+    // Atlas columns after the saved place kinds are display-only. Old survey
+    // pins carry the short name, while scans carry the geological name.
+    internal static class DepositSigns
+    {
+        static Vector2[] Line(params int[] xy)
+        {
+            var points=new Vector2[xy.Length/2];
+            for(int i=0;i<points.Length;i++) points[i]=new Vector2(xy[2*i],xy[2*i+1])*.1f;
+            return points;
+        }
+
+        static readonly Vector2[][][] shapes=
+        {
+            new[]{Line(0,10,7,5,7,-6,0,-10,-7,-6,-7,5,0,10),Line(0,10,0,-4)}, // Quartz
+            new[]{Line(-9,-7,-7,4,4,9,10,2,7,-7,-9,-7),Line(-8,0,-2,-1,3,3,9,2)}, // Copper
+            new[]{Line(-10,-4,4,10),Line(-6,-9,9,6),Line(2,-9,10,-1)}, // Iron
+            new[]{Line(-6,-9,-10,4,-4,1,-2,10,3,8,4,0,10,5,7,-9,-6,-9)}, // Gold
+            new[]{Line(-10,5,-3,9,3,4,10,6,7,-6,0,-9,-3,-3,-9,-4,-10,5)}, // Aluminium
+            new[]{Line(-10,-3,-5,1,4,-3,10,1),Line(-10,-9,-5,-5,4,-9,10,-5),Line(-4,7,-4,8),Line(5,6,5,7)}, // Titanium
+            new[]{Line(-10,4,0,9,10,4,0,-1,-10,4),Line(-10,-4,0,-9,10,-4)}, // Graphite
+            new[]{Line(-10,1,-5,8,5,8,10,1,5,-8,-5,-8,-10,1),Line(-4,2,-4,3),Line(3,-3,3,-2)}, // Zinc
+            new[]{Line(-7,-10,-1,-2,-4,4,-1,10),Line(-1,-2,6,2,9,8),Line(-4,4,-9,6)}, // Nickel
+            new[]{Line(-9,7,-2,7,9,-6,3,-9,-9,7),Line(5,9,9,5)}, // Tin
+            new[]{Line(-8,-9,-8,6,-3,9,1,6,1,-9,-8,-9),Line(1,0,8,4,8,-9,1,-9)}, // Lithium
+            new[]{Line(0,10,3,3,10,0,3,-3,0,-10,-3,-3,-10,0,-3,3,0,10)}, // Silver
+            new[]{Line(-9,-8,-5,0,5,0,9,-8),Line(-9,4,-6,7),Line(0,6,0,10),Line(6,7,9,4)}, // Uranium
+            new[]{Line(-10,-7,-6,7,10,7,6,-7,-10,-7),Line(-8,0,8,0)}, // Chromite
+            new[]{Line(-9,0,-7,5,0,9,7,5,9,0,7,-6,0,-9,-7,-6,-9,0),Line(-3,1,0,4)}, // Opal
+            new[]{Line(-9,-4,-7,2,-1,3,3,-1,2,-7,-4,-9,-9,-4),Line(-7,2,2,10),Line(2,-7,10,2)}, // Meteorite
+            new[]{Line(-8,9,8,9,3,1,2,-9,-2,-9,-3,1,-8,9)}, // RareEarth
+            new[]{Line(-10,2,10,7,5,-5,-10,2)}, // Platinum
+            new[]{Line(0,10,10,0,0,-10,-10,0,0,10),Line(-10,0,10,0)}, // Diamond
+            new[]{Line(0,10,7,-1,6,-6,0,-10,-6,-6,-7,-1,0,10)}, // Oil
+            new[]{Line(0,10,6,0,4,-3,-4,-3,-6,0,0,10),Line(-10,-7,-5,-9,4,-6,10,-8)}, // Brine
+        };
+
+        internal static int Count => Landmark.Kinds+shapes.Length;
+        internal static Vector2[][] Strokes(int column) => column<Landmark.Kinds?
+            Landmark.Sign((PlaceKind)column):shapes[column-Landmark.Kinds];
+
+        [Unity.Scripting.LifecycleManagement.NoAutoStaticsCleanup]
+        static readonly Dictionary<string,int> names=Names();
+        static Dictionary<string,int> Names()
+        {
+            var result=new Dictionary<string,int>(StringComparer.OrdinalIgnoreCase);
+            int column=Landmark.Kinds;
+            foreach(var ore in Ore.Table)
+                result[ore.Name]=result[Crafting.Plain(ore.Matter)]=column++;
+            result[Pool.Name(Pool.Oil)]=result["Oil"]=column++;
+            result[Pool.Name(Pool.Brine)]=result["Brine"]=column;
+            return result;
+        }
+
+        internal static int Column(PlaceKind kind,string name) =>
+            kind is PlaceKind.Ore or PlaceKind.Water && name!=null && names.TryGetValue(name,out int column)?column:(int)kind;
+
+        internal static string Label(string name)
+        {
+            int index=Column(PlaceKind.Ore,name)-Landmark.Kinds;
+            return (uint)index<Ore.Table.Length?Crafting.Plain(Ore.Table[index].Matter):name;
+        }
+
+        internal static void Plot(Panel panel,Vector2 at,float radius,float width,Color ink,PlaceKind kind,string name)
+        {
+            foreach(var stroke in Strokes(Column(kind,name)))
+                for(int i=1;i<stroke.Length;i++)
+                    panel.Line(at+stroke[i-1]*radius,at+stroke[i]*radius,width,ink);
+        }
+    }
+
     // The signs as one small sheet for IMGUI: the strokes above, and under
     // them a dark outline that keeps a sign readable against bright sky.
     internal sealed class PlaceSigns : IDisposable
@@ -106,12 +178,12 @@ namespace Heliopause
 
         void Build()
         {
-            sheet=new Texture2D(Cell*Landmark.Kinds,Cell*2,TextureFormat.RGBA32,true)
+            sheet=new Texture2D(Cell*DepositSigns.Count,Cell*2,TextureFormat.RGBA32,true)
                 { name="Place signs",wrapMode=TextureWrapMode.Clamp,filterMode=FilterMode.Trilinear };
             var pixels=new Color32[sheet.width*sheet.height];
-            for(int kind=0;kind<Landmark.Kinds;kind++)
+            for(int kind=0;kind<DepositSigns.Count;kind++)
             {
-                var strokes=Landmark.Sign((PlaceKind)kind);
+                var strokes=DepositSigns.Strokes(kind);
                 for(int y=0;y<Cell;y++)
                 for(int x=0;x<Cell;x++)
                 {
@@ -133,16 +205,16 @@ namespace Heliopause
             sheet.Apply(true,true);
         }
 
-        internal void Draw(Vector2 center,float size,PlaceKind kind,Color tint)
+        internal void Draw(Vector2 center,float size,PlaceKind kind,Color tint,string name=null)
         {
             if(!sheet) Build();
             var box=new Rect(center.x-size*.5f,center.y-size*.5f,size,size);
-            float u=(int)kind/(float)Landmark.Kinds;
+            float u=DepositSigns.Column(kind,name)/(float)DepositSigns.Count;
             var old=GUI.color;
             GUI.color=CabinLight.Alpha(CabinLight.Recess,.8f*tint.a);
-            GUI.DrawTextureWithTexCoords(box,sheet,new Rect(u,0,1f/Landmark.Kinds,.5f));
+            GUI.DrawTextureWithTexCoords(box,sheet,new Rect(u,0,1f/DepositSigns.Count,.5f));
             GUI.color=tint;
-            GUI.DrawTextureWithTexCoords(box,sheet,new Rect(u,.5f,1f/Landmark.Kinds,.5f));
+            GUI.DrawTextureWithTexCoords(box,sheet,new Rect(u,.5f,1f/DepositSigns.Count,.5f));
             GUI.color=old;
         }
 

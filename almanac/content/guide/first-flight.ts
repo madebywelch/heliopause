@@ -46,7 +46,7 @@ export default {
     ...suits.map((s) => s.name),
   ],
   since: "0008",
-  changed: "0467",
+  changed: "0469",
   related: [
     "swift",
     "soil-press",
@@ -134,8 +134,18 @@ export default {
       // Runtime/Avionics.cs (TerrainSwitch, EmergencyLamps).
       heading: "Read the ship’s panels",
       keywords: ["terrain alerts", "gear up", "dark cockpit", "low pressure", "low air"],
-      body: "Check your speed and landing gear on the flight panel. GEAR UP means the legs are tucked away. GEAR 4/4 means all four are down and intact. Check cabin air on Habitat. In thin air, AIR GOES OUT tells you to shut the open door. Even with the screens dark, watch for POWER DEPLETED, LOW PRESSURE or LOW AIR. To turn off terrain alerts as the pilot, hold Alt or Option and click TERRAIN ALERTS ON in NAV. Click again to restore them.",
+      body: "Check your speed and landing gear on the flight panel. GEAR UP means the legs are tucked away. GEAR 4/4 means all four are down and intact. In thin air, AIR GOES OUT tells you to shut the open door. Even with the screens dark, watch for POWER DEPLETED, LOW PRESSURE or LOW AIR. To turn off terrain alerts as the pilot, hold Alt or Option and click TERRAIN ALERTS ON in NAV. Click again to restore them.",
       picture: { src: "/helm.webp", alt: "Swift’s instrument panels under the curved windscreen." },
+    },
+    {
+      // Runtime/Avionics.cs (Flight, Environment), HelmPointer.cs, AirPlan.cs (Rooms, RoomState, AirFault).
+      heading: "Check the air in each room",
+      keywords: ["air page", "cabin pressure", "oxygen", "not pumped"],
+      body: "At the helm, hold Alt or Option and click AIR + H2O on Swift’s flight panel or on Habitat in other ships. Match each room on the plan to its pressure in kPa, oxygen level and temperature. Gold marks open doors, blue marks closed ones. For OPEN, shut the door or window named below the plan. For NOT PUMPED, check power and Ventilation. As a sealed room refills, FILLING changes to OK.",
+      picture: {
+        src: "/0469-air.webp",
+        alt: "Swift’s air panel shows the room plan beside pressure, oxygen and temperature readings.",
+      },
     },
     {
       // Avionics.cs, BoardingSteps.cs (FlightState), Expedition.cs (RejectFlight).
@@ -384,12 +394,20 @@ export default {
     },
     {
       // Runtime/CrewMenu.cs, CrewSession.cs (OpenMega) and CrewAccount.cs (CrewMacRefreshStore, CrewWindowsRefreshStore, CrewMemoryRefreshStore, Exchange, SignOut).
-      // Runtime/CrewPlants.cs and CrewTread.cs (Snapshot), CrewDoor.cs (CrewWelcome.Walk).
+      // Runtime/CrewPlants.cs and CrewTread.cs (Snapshot), CrewDoor.cs (CrewWelcome.Walk, Protocol, CrewRefusal), CrewSession.cs (CrewTransport.Declined).
       // CrewAccount.cs and Tools/Accounts/auth.js.
       // Runtime/LoadingView.cs and WayIn.cs (Departure.Crew).
       heading: "Join friends or sign in to the mega server",
-      keywords: ["log out", "logout", "switch account", "sign out"],
-      body: "Hosting and joining friends need no sign-in. Look for “Joining your crew” under Multiplayer while the flight loads. Friends can rejoin after you reload a flight saved during a tripod pour. Join a flight already in progress and you’ll see trees the crew felled and ground they trampled before you arrived. The crew remembers animal deaths even when the host is on another planet or moon. Join mega server can use your launcher sign-in. On Windows the game reads it directly from the launcher. If asked, sign in through your browser. Check your account page for the connected Discord handle. On Windows and Mac, a valid sign-in survives restarts and game updates. To switch accounts, choose Join mega server, then Sign out under Signed in. On Mac, if the game can’t clear your saved sign-in, check Keychain before switching accounts. Choose Sign in to open the browser again.",
+      keywords: [
+        "terrain formats",
+        "different build",
+        "multiplayer",
+        "log out",
+        "logout",
+        "switch account",
+        "sign out",
+      ],
+      body: "Hosting and joining friends need no sign-in. Look for “Joining your crew” under Multiplayer while the flight loads. Different terrain formats can block a join even when the build numbers match. If the warning lists different builds or says “their networking differs”, both pilots should install the same download and try again. Friends can rejoin after you reload a flight saved during a tripod pour. Join a flight already in progress and you’ll see trees the crew felled and ground they trampled before you arrived. The crew remembers animal deaths even when the host is on another planet or moon.\nJoin mega server can use your launcher sign-in. On Windows the game reads it directly from the launcher. If asked, sign in through your browser. Check your account page for the connected Discord handle. On Windows and Mac, a valid sign-in survives restarts and game updates. To switch accounts, choose Join mega server, then Sign out under Signed in. On Mac, if the game can’t clear your saved sign-in, check Keychain before switching accounts. Choose Sign in to open the browser again.",
       picture: {
         src: "/join-mega-server.webp",
         alt: "Join mega server sits below Back and Start hosting in Multiplayer.",

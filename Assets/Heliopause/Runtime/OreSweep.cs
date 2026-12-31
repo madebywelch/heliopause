@@ -17,7 +17,7 @@ namespace Heliopause
             internal Pool Pool;
             internal Lode Solid;
             internal bool Liquid => Pool.Kind!=0;
-            internal bool ScopeOnly(ShipType ship) => Liquid && ship!=ShipType.Turnstone &&
+            internal bool ScopeOnly(ShipType ship) => Liquid && !(Pool.Seep && Strata.Regional(Pool.World)) && ship!=ShipType.Turnstone &&
                 (Pool.Kind!=Heliopause.Pool.Oil || Pool.Depth>GroundPump.Limit(Ground,0));
             internal string Warning(ShipType ship) => Liquid && Pool.Depth>WellState.Reach?"TOO DEEP":
                 ScopeOnly(ship)?"NEEDS TURNSTONE":null;
@@ -160,13 +160,17 @@ namespace Heliopause
         void Solid(Expedition game,in Lode body)
         {
             if(PulseVeins.Depleted(Origin.World,body)) return;
+            bool surface=Strata.Regional(Origin.World) && body.ore is Matter.Iron or Matter.Copper or Matter.Quartz or Matter.Graphite;
             var at=new Place(Origin.World,body.x,body.z,0);
             if(PulseVeins.Outcrop(Origin.World,body,out double x,out double z))
             {
                 var strike=new Place(Origin.World,x,z,0);
                 if(Expedition.Course(game,Origin.Latitude,Origin.Longitude,strike.Latitude,strike.Longitude).sqrMagnitude<=Reach*Reach)
                     at=strike;
+                else if(surface) return;
             }
+            else if(surface)
+                return;
             if(body.ore==wanted && known is Place mark && Under(body,mark)) at=mark;
             Add(game,new Echo { Name=Ore.Of(body.ore).Name, Solid=body, Site=at });
         }
@@ -181,6 +185,9 @@ namespace Heliopause
                 if(body.Holds(new((float)x,top-depth,(float)z),depth)) return true;
             return false;
         }
+
+        static bool WantsSeep(Expedition game) => Strata.Regional(OceanWorld.World) && !game.Creative &&
+            !game.QuestsHidden && game.QuestPin==Quest.Canister && !game.QuestDone(Quest.Canister);
 
         void QuestReturn(Expedition game)
         {
@@ -220,6 +227,7 @@ namespace Heliopause
                 foreach(var pool in beds)
                     Add(game,new Echo { Name=Pool.Name(pool.Kind), Pool=pool, Site=pool.Place });
                 returns.Sort((a,b)=>a.Distance.CompareTo(b.Distance));
+                if(WantsSeep(game)) objective=returns.Find(hit=>hit.Pool.Seep);
                 Active=true;
             }
             Age=Mathf.Min(Age+Time.deltaTime,Descent+Travel+GlowSeconds+1);
@@ -227,10 +235,12 @@ namespace Heliopause
             {
                 var hit=returns[Count++];
                 if(Prefer(returns[Target],hit,hull,picked)) Target=Count-1;
-                if(hit==objective && !picked && AtHelm(game) && game.avionics.OreMode && game.PinnedOre()==wanted)
+                if(hit==objective && !picked && AtHelm(game) && game.avionics.OreMode && (hit.Liquid?WantsSeep(game):game.PinnedOre()==wanted))
                 {
                     Select(Count-1);
-                    game.Map.FollowOre(Origin.World,hit.Site.Latitude,hit.Site.Longitude,Crafting.Plain(wanted));
+                    // The pulse describes the lens. Bring a canister to the wet edge.
+                    var goal=hit.Liquid?new Place(0,hit.Pool.East+4,hit.Pool.North+4,0):hit.Site;
+                    game.Map.FollowOre(Origin.World,goal.Latitude,goal.Longitude,hit.Liquid?"Oil":Crafting.Plain(wanted));
                 }
             }
             for(int i=Count-1;i>=0;i--)

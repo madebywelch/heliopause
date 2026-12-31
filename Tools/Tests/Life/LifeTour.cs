@@ -81,6 +81,13 @@ namespace Heliopause
                 EditorApplication.Exit(0);
                 return;
             }
+            if(Part=="ore-landings")
+            {
+                LandingSite.OreLandings();
+                Debug.Log("PASS completed ore landings");
+                EditorApplication.Exit(0);
+                return;
+            }
             if(Part=="landings")
             {
                 Landings();

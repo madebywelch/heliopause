@@ -124,7 +124,7 @@ namespace Heliopause
             : Bank821;
         internal static double East => Bank.east;
         internal static double North => Bank.north;
-        internal static bool Here => World==0 && ReliefMap.Revision is 1 or 2 or 3 && Seed(0)==DefaultSeed(0);
+        internal static bool Here => World==0 && ReliefMap.Revision >= 1 && Seed(0)==DefaultSeed(0);
         internal static readonly (int x,int z) OldBank=(int.MinValue,0);
         internal (int x,int z) cell=OldBank;
         internal static (int x,int z) Cell(double e,double n)

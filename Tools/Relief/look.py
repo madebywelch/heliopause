@@ -2,7 +2,8 @@
 Mac's processor and draws it from a bake. For shape only, the game has the last word.
   python3 Tools/Relief/look.py MAP.bytes OUT [--formula Relief.hlsl] [--views a,b] [--check]
 Use --views coast,bay with Vesper2.bytes for the old coast and revision 3 inlet.
-Pictures are PPM. --check walks every river of the 100 km square down to the sea."""
+--views river --beds draws the water of terrain 4 at a bend, a join and a mouth,
+--views water --beds tests the contact triangles of 3000 reaches by dice. Pictures are PPM. --check walks every river of the 100 km square down to the sea."""
 import argparse, gzip, pathlib, re, subprocess, sys
 
 here = pathlib.Path(__file__).resolve().parent
@@ -28,7 +29,7 @@ if 'float Terraces(' in text:
 text = text.replace('int ReliefRevision;', f'int ReliefRevision = {revision};')
 text = re.sub(r'\b(?:inout|out) (\w+) (\w+)', r'\1& \2', text)
 text = re.sub(r'StructuredBuffer<(\w+)> (\w+);', r'static \1* \2;', text)
-text = text.replace('precise ', '').replace('(Chart)0', '{}').replace('(Terrain)0', '{}')
+text = text.replace('precise ', '').replace('(Chart)0', '{}').replace('(Terrain)0', '{}').replace('(River)0', '{}')
 text = re.sub(r'(?<![\w.])(\d+\.\d*|\.\d+)(?![\w.])', r'\1f', text)
 (out / 'formula.inc').write_text(text)
 data = pathlib.Path(a.map).read_bytes()

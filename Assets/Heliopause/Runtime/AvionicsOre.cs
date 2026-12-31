@@ -24,7 +24,7 @@ namespace Heliopause
                 if(way.magnitude-find.Wide>reach || way.magnitude*scale>94) continue;
                 var at=c+TerrainChart.Relative(way,heading)*scale;
                 float r=Mathf.Clamp(find.Wide*scale,4.5f,13);
-                p.Circle(at,r*.5f,r,OreEye.Tint(find.Ore));
+                DepositSigns.Plot(p,at,r,r*.3f,OreEye.Tint(find.Ore),PlaceKind.Ore,Crafting.Plain(find.Ore));
             }
         }
 
@@ -42,7 +42,7 @@ namespace Heliopause
                 if(away<best && away<=reach) (nearest,best)=(find,away);
             }
             if(nearest is not OreEye.Find it) Readout(p,y,reach<=0 ? "ORE EYE   /   TOO HIGH" : "ORE EYE   /   NOTHING WITHIN",reach<=0 ? "0 M" : Distance(reach),White);
-            else Readout(p,y,$"{Heliopause.Ore.Of(it.Ore).Name.ToUpperInvariant()}   /   {Bearing(OreEye.From(it,east,north)):000}°",best<1 ? "HERE" : Distance(best),OreEye.Tint(it.Ore));
+            else Readout(p,y,$"{Crafting.Plain(it.Ore).ToUpperInvariant()}   /   {Bearing(OreEye.From(it,east,north)):000}°",best<1 ? "HERE" : Distance(best),OreEye.Tint(it.Ore));
             return true;
         }
     }

@@ -25,25 +25,37 @@ export function weight(label: string, parts: string[], base = 0) {
   );
 }
 // HomeCost.Of assigns bars first. The rest of a fitting's mass is blocks.
+export function fittingCost(part: string) {
+  const recipe = shape?.match(
+    new RegExp(
+      `^\\s*(?:HomeKind\\.\\w+ or )*HomeKind\\.${part}(?: or HomeKind\\.\\w+)*\\s*=>\\s*new\\(0,([^)]*)\\)`,
+      "m",
+    ),
+  )?.[1];
+  if (!recipe) throw new SourceError(`Missing bar cost for ${part} in HomeCost.Of`);
+  const total = kg(part);
+  let blocks = total;
+  const bars = recipe.split(",").map((item): [string, number] => {
+    const match = item.trim().match(/^(\w+):\s*(\d+)$/);
+    if (!match) throw new SourceError(`Unknown material cost for ${part}: ${item}`);
+    blocks -= Number(match[2]);
+    return [match[1], Number(match[2])];
+  });
+  if (blocks < 0) throw new SourceError(`Bars exceed weight of ${part}`);
+  return { total, blocks, bars };
+}
+
+export function fittingName(part: string) {
+  const name = shape?.match(new RegExp(`HomeKind\\.${part}\\s*=>\\s*"([^"]+)"`))?.[1];
+  if (!name) throw new SourceError(`Missing name for ${part} in HomeShape.Name`);
+  return name;
+}
+
 export function fitting(part: string, label: string) {
   return (
     readGame(part, () => {
-      const recipe = shape?.match(
-        new RegExp(
-          `^\\s*(?:HomeKind\\.\\w+ or )*HomeKind\\.${part}(?: or HomeKind\\.\\w+)*\\s*=>\\s*new\\(0,([^)]*)\\)`,
-          "m",
-        ),
-      )?.[1];
-      if (!recipe) throw new SourceError(`Missing bar cost for ${part} in HomeCost.Of`);
-      const total = kg(part);
-      let blocks = total;
-      const materials = recipe.split(",").map((item) => {
-        const match = item.trim().match(/^(\w+):\s*(\d+)$/);
-        if (!match) throw new SourceError(`Unknown material cost for ${part}: ${item}`);
-        blocks -= Number(match[2]);
-        return `${match[2]} ${match[1]}`;
-      });
-      if (blocks < 0) throw new SourceError(`Bars exceed weight of ${part}`);
+      const { total, blocks, bars } = fittingCost(part);
+      const materials = bars.map(([what, count]) => `${count} ${what}`);
       if (blocks) materials.unshift(`${blocks} blocks`);
       return [label, materials.join(" + "), `(${total} kg)`];
     }) ?? omitted

@@ -925,7 +925,7 @@ namespace Heliopause
                     }
                     if(here) Note("You are here",aqua);
                     if(homes[i]>0) Note(homes[i]==1?"Home":$"{homes[i]} homes",aqua);
-                    if(Guidance(i) is Landmark place) Note("Following "+Fit(place.Name,94,14,false),gold);
+                    if(Guidance(i) is Landmark place) Note("Following "+Fit(place.Label,94,14,false),gold);
                 }
                 foreach(var satellite in game.Satellites)
                 {
@@ -1072,9 +1072,9 @@ namespace Heliopause
             {
                 if(Guidance(FocusedWorld) is Landmark place)
                 {
-                    signs.Draw(new Vector2(x+32,editPin.center.y),20,place.Kind,Landmark.Tint(place.Kind));
+                    signs.Draw(new Vector2(x+32,editPin.center.y),20,place.Kind,Landmark.Tint(place.Kind),place.Name);
                     string far=home && !route.Active?Range(Away(game,place.Latitude,place.Longitude)):"";
-                    Text(new Rect(x+49,editPin.y,124,36),Fit(place.Name,122,14,false),14,aqua);
+                    Text(new Rect(x+49,editPin.y,124,36),Fit(place.Label,122,14,false),14,aqua);
                     Text(new Rect(x+174,editPin.y,69,36),far,13,muted,TextAnchor.MiddleRight);
                     Button(editPin,temporary[FocusedWorld]!=null?"Stop":"Edit");
                 }
