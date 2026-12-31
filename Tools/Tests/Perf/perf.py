@@ -3,8 +3,10 @@
 
 perf.py build SOURCE CACHE APP   make a development player with the route inside
 perf.py play APP OUT             run it alone on this Mac and print the report
+perf.py four APP OUT             measure a crew host with three local snapshot clients and reload each save
 perf.py machines APP OUT         time a fixed deck with 0, 5, 20, 60 active furnaces and Continue
 perf.py homes APP OUT            time empty ground and 50, 200, 800 panels before and after Continue
+perf.py digging APP OUT          measure excavations and revisit each after Continue
 perf.py explain CACHE OUT        name the calls inside the longest traced frames
 perf.py report OUT               print the report again
 perf.py survey APP OUT SOURCE    visit every world and weather, renew both Pipelines assets of SOURCE
@@ -96,6 +98,10 @@ def build(source, cache, app):
         subprocess.run(["rsync", "-a", "--delete", f"{source / part}/", f"{cache / part}/"], check=True)
     shutil.copy(HERE / "PerfBuilder.cs", cache / "Assets/Heliopause/Editor/")
     shutil.copy(HERE / "PerfRoute.cs", cache / "Assets/Heliopause/Runtime/")
+    shutil.copy(HERE / "PerfCrew.cs", cache / "Assets/Heliopause/Runtime/")
+    session = cache / "Assets/Heliopause/Runtime/CrewSession.cs"
+    session.write_text(session.read_text().replace("static uint FreshSeed() =>",
+                                                   "static uint FreshSeed() => PerfRoute.CrewSeed ??"))
     verify.player_terrain(cache / "Assets/Heliopause/Runtime", "PerfRoute.Terrain(DefaultTerrain)")
     # The skid leg has to be able to leave the ruts out.
     furrow = cache / "Assets/Heliopause/Runtime/Furrow.cs"
@@ -154,6 +160,23 @@ def run_with_memory(command, env, timeout, out):
                 player.kill()
 
 
+def four(app, out):
+    if os.environ.get("HELIOPAUSE_SHARED") != "0":
+        sys.exit("Set HELIOPAUSE_SHARED=0 for exclusive timing.")
+    os.environ.update(HELIOPAUSE_PERF_LEGS="four", HELIOPAUSE_PERF_CAP="-1",
+                      HELIOPAUSE_PERF_WARM="1", HELIOPAUSE_SHIP="Swift")
+    os.environ.pop("HELIOPAUSE_PERF_SAVE", None)
+    for state in ("together", "apart"):
+        os.environ["HELIOPAUSE_PERF_CREW"] = state
+        fresh = out / state
+        for folder in (fresh, out / (state + "-continued")):
+            os.environ["HELIOPAUSE_PERF_RESUME_CREW"] = str(fresh / "host.sav") if folder != fresh else ""
+            play(app, folder, patience=1800)
+            log = (folder / "player.log").read_text(errors="replace")
+            if "PERF PASS" not in log or not table(folder / "memory.tsv"):
+                sys.exit(f"Incomplete run in {folder}")
+
+
 def homes(app, out, route):
     if os.environ.get("HELIOPAUSE_SHARED") != "0":
         sys.exit("Set HELIOPAUSE_SHARED=0 for exclusive timing.")
@@ -179,6 +202,10 @@ def play(app, out, patience=0, timeout=1500, library=None):
     if any(out.iterdir()):
         sys.exit("Choose an empty output directory.")
     env = dict(os.environ, HELIOPAUSE_PERF=str(out), HELIOPAUSE_SAVE_ROOT=str(out / "save"))
+    if crew := env.get("HELIOPAUSE_PERF_RESUME_CREW"):
+        root = Path(env["HELIOPAUSE_SAVE_ROOT"]) / "Crew" / "Host"
+        root.mkdir(parents=True)
+        shutil.copyfile(crew, root / "Journey.sav")
     if save := env.get("HELIOPAUSE_PERF_SAVE"):
         root = Path(env["HELIOPAUSE_SAVE_ROOT"])
         root.mkdir()
@@ -204,11 +231,45 @@ def play(app, out, patience=0, timeout=1500, library=None):
     if env.get("HELIOPAUSE_PERF_DEEP") == "1":
         command.append("-deepprofiling")
     with slot(patience):
-        if env.get("HELIOPAUSE_PERF_LEGS") in ("homes", "machines"):
+        if env.get("HELIOPAUSE_PERF_LEGS") in ("four", "homes", "machines", "digging"):
             run_with_memory(command, env, timeout, out)
         else:
             subprocess.run(command, env=env, timeout=timeout, check=True)
     report(out, f"{width}x{height}")
+
+
+def digging(app, out):
+    if os.environ.get("HELIOPAUSE_SHARED") != "0":
+        sys.exit("Set HELIOPAUSE_SHARED=0 for exclusive timing.")
+    os.environ.update(HELIOPAUSE_PERF_LEGS="digging", HELIOPAUSE_PERF_CAP="-1",
+                      HELIOPAUSE_PERF_WARM="1", HELIOPAUSE_SHIP="Swift")
+    failed = []
+    for minutes in (0, 15, 30, 60):
+        os.environ["HELIOPAUSE_PERF_MINUTES"] = str(minutes)
+        fresh = out / str(minutes)
+        os.environ.pop("HELIOPAUSE_PERF_SAVE", None)
+        for folder in (fresh, out / f"{minutes}-continued"):
+            if folder != fresh:
+                os.environ["HELIOPAUSE_PERF_SAVE"] = str(fresh / "digging.sav")
+            play(app, folder, patience=1800)
+            log = (folder / "player.log").read_text(errors="replace")
+            memory = table(folder / "memory.tsv")
+            frames = table(folder / "frames.tsv")
+            if "PERF PASS" not in log or not memory:
+                failed.append(folder)
+                break
+            for leg in ("excavation", "overhead 0", "overhead 1", "overhead 2"):
+                # ps starts just before launch. Use the middle ten seconds to
+                # stay clear of the transition and the startup clock offset.
+                times = [float(f["at"]) for f in frames if f["leg"] == leg]
+                rss = [int(m["rss_kib"]) for m in memory
+                       if times and times[-1] - 12 <= float(m["seconds"]) <= times[-1] - 2]
+                if not rss:
+                    failed.append(folder)
+                    break
+                print(f"{folder.name} {leg} median RSS {statistics.median(rss)/1024:.1f} MiB")
+    if failed:
+        sys.exit(f"Incomplete digging runs: {failed}")
 
 
 def record(app, out, ship, legs):
@@ -613,8 +674,12 @@ if __name__ == "__main__":
     action, paths = sys.argv[1:2], [Path(a).resolve() for a in sys.argv[2:]]
     if action == ["build"] and len(paths) == 3:
         sys.exit(build(*paths))
+    elif action == ["four"] and len(paths) == 2:
+        four(*paths)
     elif action in (["homes"], ["machines"]) and len(paths) == 2:
         homes(*paths, action[0])
+    elif action == ["digging"] and len(paths) == 2:
+        digging(*paths)
     elif action == ["play"] and len(paths) == 2:
         play(*paths)
     elif action == ["survey"] and len(paths) == 3:

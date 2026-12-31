@@ -311,6 +311,7 @@ namespace Heliopause
             freightBed=chute?1:0;
             bool under=Cargo.Controller is HeronCrane frame && freightSpot.Locate(this,out var at) &&
                 frame.InReach(at.position) && (at.rotation*Vector3.up).y>=FrameLevel;
+            if(ObservedHull==ShipType.Swift && held.Kind==FreightKind.Ore) Prompt=held.Contents;
             Prompt+=chute?"     E   Set under chute":under?"     E   Set down under frame":"     E   Set down";
         }
     }

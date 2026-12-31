@@ -115,8 +115,8 @@ namespace Heliopause
 
             internal (int,uint,int,int) Key => (planet,seed,x,z);
 
-            internal static double SpacingFor(int kind) =>
-                kind<=1?TreeSide/(double)TreeRows:kind is Cushion or Nuts?ShrubSide:kind==2?BedSide:GrassSide;
+            internal static double SpacingFor(int kind,int world=-1) =>
+                kind<=1?TreeSide/(double)RowsForTrees(world):kind is Cushion or Nuts?ShrubSide:kind==2?BedSide:GrassSide;
 
             internal bool Valid()
             {
@@ -124,7 +124,7 @@ namespace Heliopause
                 if(kind==Reed) return planet==0 && (uint)site<ReedSlots && carrier>=-2 &&
                     x is >=-400 and <=400 && z is >=-400 and <=400 &&
                     revision is >=0 and <int.MaxValue && cutYear>=0 && runnerYear>=0;
-                double spacing=Shrub?ShrubSide:SpacingFor(kind);
+                double spacing=Shrub?ShrubSide:SpacingFor(kind,planet);
                 if(Placed)
                 {
                     if(site!=(Shrub?PlacedTag+ShrubTag:PlacedTag) || x==0 || (uint)z>=360 || caseId<=0) return false;
@@ -184,7 +184,7 @@ namespace Heliopause
             {
                 if(vessel.World!=planet || vessel.Orbit || vessel.InTransfer || pilot.Lost) return false;
                 var feet=pilot.Outside ? vessel.Rotation*pilot.Feet : Vector3.zero;
-                double spacing=SpacingFor(kind),size=RadiusOf(planet);
+                double spacing=SpacingFor(kind,planet),size=RadiusOf(planet);
                 double de=(x+.5)*spacing-vessel.Latitude*size-feet.x;
                 double dn=Math.IEEERemainder((z+.5)*spacing-vessel.Longitude*size-feet.z,2*Math.PI*size);
                 // Includes the 52 m contact ring, one pose interval and a
@@ -917,10 +917,11 @@ namespace Heliopause
         {
             if(c.planet!=world || c.seed!=seed || !forest) return;
             if(c.kind!=1 && driftCave!=null) ClearDrift();
-            int i=(int)Math.Floor(c.x/(double)TreeRows),j=(int)Math.Floor(c.z/(double)TreeRows);
+            int rows=layers[0].rows;
+            int i=(int)Math.Floor(c.x/(double)rows),j=(int)Math.Floor(c.z/(double)rows);
             var patch=layers[0].At(i,j);
             if(patch.x!=i || patch.z!=j) return;
-            int site=c.x-i*TreeRows+(c.z-j*TreeRows)*TreeRows;
+            int site=c.x-i*rows+(c.z-j*rows)*rows;
             for(int n=0;n<patch.count;n++)
             {
                 ref var tree=ref patch.plants[n];

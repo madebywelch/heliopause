@@ -47,7 +47,7 @@ namespace Heliopause
                     double dx=i*(double)TreeSide+tree.root.x-x,dz=j*(double)TreeSide+tree.root.z-z;
                     double square=dx*dx+dz*dz;
                     if(square>nearest || game.Flora.confirmed.ContainsKey((world,seed,
-                        i*TreeRows+tree.site%TreeRows,j*TreeRows+tree.site/TreeRows))) continue;
+                        i*layer.rows+tree.site%layer.rows,j*layer.rows+tree.site/layer.rows))) continue;
                     nearest=square;
                     line=tree.line;
                 }

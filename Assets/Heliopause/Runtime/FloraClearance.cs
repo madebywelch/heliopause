@@ -54,20 +54,22 @@ namespace Heliopause
             var reserved=world==2?new HearthRange[4]:null;
             uint seed=Seed(world);
             double globe=RadiusOf(world);
+            int rows=RowsForTrees(world);
             for(int j=south;j<=top;j++)
             for(int i=west;i<=right;i++)
             {
                 double x=i*(double)TreeSide,z=j*(double)TreeSide;
                 Strata.Near(world,x+TreeSide*.5,z+TreeSide*.5,TreeSide*.75f,deposits);
                 if(world==2) HearthRange.Protect(world,x,z,reserved);
-                for(int a=0;a<TreeRows*TreeRows;a++)
+                for(int a=0;a<rows*rows;a++)
                 {
-                    uint site=RootOffset(world,0,i,j,a,TreeRows,TreeSide/(float)TreeRows,
+                    uint site=RootOffset(world,0,i,j,a,rows,TreeSide/(float)rows,
                         out uint state,out float u,out float v);
                     double e=x+u,b=z+v,dx=e-east,dz=b-north;
                     double square=dx*dx+dz*dz;
                     if(square>margin*margin || history.confirmed.ContainsKey((world,seed,
-                        i*TreeRows+a%TreeRows,j*TreeRows+a/TreeRows))) continue;
+                        i*rows+a%rows,j*rows+a/rows))) continue;
+                    if(rows!=TreeRows && !InGrove(e,b,site)) continue;
                     float growth=Habitat.Regrowth(world,e,b,0);
                     if(growth<=.09f || GroundLedger.Disturbed(world,e,b) || Struck(world,e,b) ||
                         !RootBed(e,b,0,false,world,out float y,out var normal) ||
@@ -83,7 +85,7 @@ namespace Heliopause
                     if(family!=0) line=FloraLineage.For(world,0,variant,family);
                     // Age and mutation are deterministic. Bound the effect of
                     // local weather and litter by using full resource supply.
-                    scale*=FloraEcology.At(in line,site,1,1,1,LifeClock.Now).Scale;
+                    scale*=FloraEcology.At(in line,site,1,1,1,LifeClock.Now,mixedAges:rows!=TreeRows).Scale;
                     if(world==2) scale=Mathf.Max(Wickwood.Minimum,scale);
                     float root=y-TreeBurial*scale;
                     var stem=FloraGeometry.GrowTrunk(line);

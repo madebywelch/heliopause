@@ -1,3 +1,7 @@
+0481
+- Young Tidewillows grow under taller trees on preview Vesper
+- Away from Swift, the ore box points you to ground near your feet
+
 0480
 - Flying low from the helm is lighter on your graphics card
 - Vesper's rivers spill over steep drops in sheets of whitewater

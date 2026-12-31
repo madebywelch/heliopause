@@ -19,7 +19,19 @@ namespace Heliopause
         static Func<int,IEnumerator> frames;
         static Action<string> save;
 
-        static bool Wanted(string label) => Array.IndexOf(only.Split(','),label)>=0 || label is not ("snow-checks" or "snow-coat" or "snow-road" or "snow-road-fast" or "snow-survey" or "snow-belt" or "snow-front" or "snow-peak" or "snow-orbit" or "snow-cost" or "snow-edge") && !label.StartsWith("snow-live") && !label.StartsWith("snow-visor") && !label.StartsWith("snow-sides") && Array.IndexOf(only.Split(','),"snow-all")>=0;
+        static HashSet<string> requested;
+        static bool matched;
+
+        static bool Wanted(string label)
+        {
+            bool wanted=requested.Contains(label) ||
+                requested.Contains("snow-all") &&
+                label is not ("snow-checks" or "snow-coat" or "snow-road" or "snow-road-fast" or "snow-survey" or
+                    "snow-belt" or "snow-front" or "snow-peak" or "snow-orbit" or "snow-cost" or "snow-edge") &&
+                !label.StartsWith("snow-live") && !label.StartsWith("snow-visor") && !label.StartsWith("snow-sides");
+            matched|=wanted;
+            return wanted;
+        }
         static double East => game.Latitude*OceanWorld.Radius;
         static double North => game.SurfaceAngle*OceanWorld.Radius;
         static Quaternion Level => Quaternion.Inverse(game.Rotation);
@@ -37,6 +49,8 @@ namespace Heliopause
         public static IEnumerator Run(Expedition owner,string views,Func<int,IEnumerator> wait,Action<string> keep)
         {
             (game,only,frames,save)=(owner,views,wait,keep);
+            requested=new HashSet<string>(views.Split(','));
+            matched=false;
             game.GetComponent<CharacterController>().enabled=false;
             game.enabled=false;
             if(only=="snow-visor-gauge") { yield return Gauge(); yield break; }
@@ -52,6 +66,7 @@ namespace Heliopause
             yield return Hulls();
             yield return Films();
             yield return Pictures();
+            if(!matched) Debug.LogError($"LOOK FAILED no snow view answers to '{views}' aboard {Fleet.Active}");
         }
 
         static IEnumerator FrontChange()

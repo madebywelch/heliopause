@@ -49,7 +49,20 @@ namespace Heliopause
 
         string CarryingPrompt(Shipment job)
         {
-            if(SlingPoint(out _)) return $"{job.Contents}    Aim low on the side opposite the door";
+            bool showSlings=SlingPoint(out _);
+            if(Outside && FreightLanded && ObservedHull==ShipType.Swift && job.Kind==FreightKind.Ore)
+            {
+                // Match CrewFreight's loading area around the tray, including the door side.
+                if(showSlings)
+                {
+                    var feet=transform.position;
+                    var centre=Cargo.Slings.Bay.tray.center;
+                    centre.y=feet.y;
+                    showSlings=(centre-feet).sqrMagnitude<6*6;
+                }
+                if(!showSlings) return $"{job.Contents}    Aim at flat ground near your feet";
+            }
+            if(showSlings) return $"{job.Contents}    Aim low on the side opposite the door";
             return Outside ? $"{job.Contents}    {(ObservedRamp!=null ? "Ship, stern ramp" : "Ship")}" : job.Contents+"    Set it down on any free floor";
         }
 

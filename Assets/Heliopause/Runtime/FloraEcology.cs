@@ -20,14 +20,14 @@ namespace Heliopause
         public readonly float Age, LifetimeSeconds, Growth, Scale, Forage, Regrowth, Litter, LeafLoss;
 
         public static FloraEcology At(in FloraLineage line,uint site,float sunlight,float moisture,
-            float detritus,double seconds=0,float spread=1)
+            float detritus,double seconds=0,float spread=1,bool mixedAges=false)
         {
             if(line.Stiffness<=0) throw new ArgumentException("Uninitialized plant lineage.",nameof(line));
             var role=(line.World,line.Species) switch {
                 (2,1)=>FloraRole.Cushion, (2,2)=>FloraRole.GrazerFood, (2,3)=>FloraRole.PeatFormer, _=>(FloraRole)line.Species
             };
             return new(role,line.World,line.Seed,site,line.Width,line.Stiffness,
-                sunlight,moisture,detritus,seconds,spread,line.Thawfold);
+                sunlight,moisture,detritus,seconds,spread,line.Thawfold,mixedAges);
         }
 
         public static FloraEcology Fungus(int world,uint site,float sunlight,float moisture,
@@ -79,7 +79,7 @@ namespace Heliopause
         }
 
         FloraEcology(FloraRole role,int world,uint seed,uint site,float width,float stiffness,
-            float sunlight,float moisture,float detritus,double seconds,float spread=1,bool fan=false)
+            float sunlight,float moisture,float detritus,double seconds,float spread=1,bool fan=false,bool mixedAges=false)
         {
             Role=role;
             // Each rare form occupies one of 128 slots. Separate bits phase
@@ -115,7 +115,11 @@ namespace Heliopause
             WaterNeed=Unit(water+climate+.45f*breadth-.42f*(stiffness-1)-(dwarf ? .12f : 0));
             NutrientNeed=Unit(food+.23f*breadth-(dwarf ? .09f : 0));
             LifetimeSeconds=lifetime*stiffness;
-            double phase=(individual>>8)*(1d/16777216)+(double.IsFinite(seconds)?seconds/LifetimeSeconds:0);
+            double start=(individual>>8)*(1d/16777216);
+            // In a new grove a third of stems are still rising under older
+            // neighbours. Only the initial ages differ, all age at full speed.
+            if(mixedAges) start=start<.33 ? .045+.31*start : .24+.58*start;
+            double phase=start+(double.IsFinite(seconds)?seconds/LifetimeSeconds:0);
             Age=Math.Min(.99999994f,(float)(phase-Math.Floor(phase)));
             bool willow=world==0 && role==FloraRole.Canopy;
             float decline=willow?.83f:SenescentAt;

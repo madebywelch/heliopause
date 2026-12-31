@@ -261,6 +261,20 @@ namespace Heliopause
         }
 
         internal const int TreeSide=64,TreeRows=7,ShrubSide=32,ShrubRows=8,BedSide=16,BedRows=11,GrassSide=8,GrassRows=22;
+        internal static int RowsForTrees(int planet) =>
+            planet==0 && ReliefMap.Revision==4 ? 2*TreeRows : TreeRows;
+
+        // Four possible roots per old cell. A continuous field across patch
+        // seams leaves half on average, from sunlit gaps to full thickets.
+        // Cull before ground and ore probes, including in the landing survey.
+        static bool InGrove(double east,double north,uint site)
+        {
+            double radius=RadiusOf(0);
+            var point=PointOn(0,east/radius,north/radius);
+            float cover=Noise(point*.043f+new Vector3(31,17,53));
+            return OceanWorld.Hash(site^0x87bc129du)<Mathf.InverseLerp(.31f,.69f,cover);
+        }
+
         // Give each sedge its own horizon. E[r²] over 19..41 m matches the
         // previous 27.2..34 m, keeping the average number of drawn roots.
         // The existing 13 x 13 patch window reaches at least 48 m on each side.
@@ -394,6 +408,12 @@ namespace Heliopause
         void Initialise()
         {
             forest=new GameObject("Vegetation contacts").transform;
+            InitialiseCanopy();
+            InitialisePlants();
+        }
+
+        void InitialiseCanopy()
+        {
             span=layers[0].width*layers[0].rows;
             crowns=new byte[span*span];
             canopy=new Texture2D(span,span,TextureFormat.R8,false,true) {
@@ -401,6 +421,10 @@ namespace Heliopause
             };
             InitialiseLee();
             changed=true;
+        }
+
+        void InitialisePlants()
+        {
             nearParams=new RenderParams(leaves){shadowCastingMode=ShadowCastingMode.On,receiveShadows=true,
                 lightProbeUsage=LightProbeUsage.Off,layer=Scenery};
             farParams=nearParams;
@@ -447,6 +471,17 @@ namespace Heliopause
             ClearReeds();
             silverEast=double.NaN;
             ClearHeath();
+            int rows=RowsForTrees(World);
+            if(layers[0].rows!=rows)
+            {
+                // Release the old contacts above before replacing their storage.
+                DisposeLee();
+                Destroy(canopy);
+                soils[0].Dispose();
+                var trees=layers[0]=new Layer(0,TreeSide,rows,35,100);
+                trees.soil=soils[0]=new Soil(0,trees.patches.Length,rows*rows,LinesPerSpecies);
+                InitialiseCanopy();
+            }
             world=World;
             seed=Seed(world);
             terrain=ReliefMap.Revision;
@@ -877,17 +912,20 @@ namespace Heliopause
         // patches load in different orders on a guest. Neither moves a shrub.
         internal static bool KeepnutClearOfTrees(double east,double north)
         {
-            const float spacing=TreeSide/(float)TreeRows;
+            int rows=RowsForTrees(0);
+            float spacing=TreeSide/(float)rows;
             const double radius=4.5;
-            static int Cell(double metres) => (int)Math.Floor(metres*TreeRows/TreeSide);
+            int Cell(double metres) => (int)Math.Floor(metres*rows/TreeSide);
             int right=Cell(east+radius),top=Cell(north+radius);
             for(int z=Cell(north-radius);z<=top;z++)
             for(int x=Cell(east-radius);x<=right;x++)
             {
-                int i=(int)Math.Floor(x/(double)TreeRows),j=(int)Math.Floor(z/(double)TreeRows);
-                int site=(z-j*TreeRows)*TreeRows+x-i*TreeRows;
-                RootOffset(0,0,i,j,site,TreeRows,spacing,out _,out float u,out float v);
-                double dx=i*(double)TreeSide+u-east,dz=j*(double)TreeSide+v-north;
+                int i=(int)Math.Floor(x/(double)rows),j=(int)Math.Floor(z/(double)rows);
+                int site=(z-j*rows)*rows+x-i*rows;
+                uint family=RootOffset(0,0,i,j,site,rows,spacing,out _,out float u,out float v);
+                double e=i*(double)TreeSide+u,b=j*(double)TreeSide+v;
+                if(rows!=TreeRows && !InGrove(e,b,family)) continue;
+                double dx=e-east,dz=b-north;
                 if(dx*dx+dz*dz<radius*radius) return false;
             }
             return true;
@@ -964,7 +1002,11 @@ namespace Heliopause
             if(species<4)
             {
                 uint selection=state^0x9e3779b9u;
-                vacant=Draw(ref selection)>habitat.Abundance(species);
+                float chance=habitat.Abundance(species);
+                // Keep the meadow open away from the sheltered wood edge.
+                if(species==0 && RowsForTrees(world)!=TreeRows)
+                    chance*=Mathf.Lerp(.5f,1,Mathf.InverseLerp(.12f,.43f,habitat.Wooded));
+                vacant=Draw(ref selection)>chance;
                 if(vacant && !nuts) return false;
             }
             return true;
@@ -1012,6 +1054,7 @@ namespace Heliopause
                 int row=a/n,col=a%n;
                 uint lineageSite=RootOffset(world,species,i,j,a,n,spacing,out uint state,out float u,out float v);
                 double e=x+u,b=z+v;
+                if(species==0 && n!=TreeRows && !InGrove(e,b,lineageSite)) continue;
                 if(world==0 && species==1 && shrubBeds.Count!=0)
                 {
                     var site=(i,j,a+CrewPlants.Change.ShrubTag);

@@ -3479,6 +3479,13 @@ namespace Heliopause
             yield return Frames(150);
         }
 
+        static bool HasRegisteredView(string names)
+        {
+            var requested=names.Split(',');
+            return typeof(LookViews).GetMethods(Static).Any(method=>
+                method.GetCustomAttribute<LookViewAttribute>() is { } view && requested.Contains(view.Name));
+        }
+
         static IEnumerator Added(Vector3 spot,Vector3 light)
         {
             foreach(var method in typeof(LookViews).GetMethods(Static))
@@ -3879,7 +3886,7 @@ namespace Heliopause
             }
 
             // Snow goes to the cold end of Rime, so it runs alone.
-            if(Only.StartsWith("snow",StringComparison.Ordinal))
+            if(Only.StartsWith("snow",StringComparison.Ordinal) && !HasRegisteredView(Only))
             {
                 Helmet(false);
                 yield return SnowChecks.Run(game,Only,Frames,Save);

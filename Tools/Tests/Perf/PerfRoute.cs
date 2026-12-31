@@ -30,7 +30,7 @@ namespace Heliopause
     // run.py copies it beside the runtime for a measured build only.
     // HELIOPAUSE_PERF names the output folder, HELIOPAUSE_PERF_LEGS limits it.
     [DefaultExecutionOrder(-32000)]
-    sealed class PerfRoute : MonoBehaviour
+    sealed partial class PerfRoute : MonoBehaviour
     {
         const BindingFlags Hidden=BindingFlags.Instance|BindingFlags.Public|BindingFlags.NonPublic;
         const int Limit=60000;
@@ -699,6 +699,11 @@ namespace Heliopause
             for(int i=0;i<4;i++) yield return null;
             Debug.Log(FormattableString.Invariant($"PERF title drawn at {Time.realtimeSinceStartup:F1}s"));
             yield return For(5);
+            if(Wants("four"))
+            {
+                yield return FourPlayers();
+                yield break;
+            }
             if(Wants("homes") || Wants("machines"))
             {
                 yield return StressHome();
@@ -719,6 +724,11 @@ namespace Heliopause
                 yield return Settle();
                 Leg("drain");
                 for(int i=0;i<BoundaryFrames;i++) yield return null;
+                yield break;
+            }
+            if(Wants("digging"))
+            {
+                yield return Digging();
                 yield break;
             }
             if(Wants("start"))
@@ -1827,6 +1837,15 @@ namespace Heliopause
             }
             if(game.AtTitle || game.InOrbit || game.JourneyError!=null)
                 throw new InvalidOperationException("Home needs a surface flight "+game.JourneyError);
+            double refresh=Screen.currentResolution.refreshRateRatio.value;
+            bool synced=machines<0 && Setting("SYNC","")=="1";
+            int beats=PictureOptions.Beats(60,refresh);
+            if(synced)
+            {
+                if(beats==0) throw new InvalidOperationException("Display cannot sync to 60");
+                QualitySettings.vSyncCount=beats;
+            }
+            Debug.Log($"PERF home refresh {refresh} Hz");
             Debug.Log(FormattableString.Invariant($"PERF home {parts} resume {resume} boarding_ms {clock.Elapsed.TotalMilliseconds:F1} sync {QualitySettings.vSyncCount} cap {cap}"));
             Leg("prepare");
             keys.MakeCurrent();
@@ -1869,13 +1888,39 @@ namespace Heliopause
             float yaw=Mathf.Atan2(toward.x,toward.z)*Mathf.Rad2Deg;
             Stand(feet,yaw);
             yield return For(10,_=>Face(yaw,0));
-            if(machines>=0) yield return Smelting(site,machines,yaw);
+            if(machines>=0)
+            {
+                yield return Smelting(site,machines,yaw);
+                Leg("check");
+            }
             else
             {
+                // Keep reflection faces on the same clock as frames.tsv. Write only
+                // after the sweep, since a file write can itself miss a refresh.
+                var faces=new List<(double at,int mask,int width)>(512);
+                void FaceDraw(ScriptableRenderContext context,Camera camera)
+                {
+                    if(camera.cameraType==CameraType.Reflection)
+                        faces.Add((Time.realtimeSinceStartupAsDouble,camera.cullingMask,camera.pixelWidth));
+                }
+                int sync=QualitySettings.vSyncCount;
+                if(synced && sync!=beats) throw new InvalidOperationException("Lost display sync");
                 Leg("home "+parts);
-                yield return For(30,t=>Face(yaw+35*Mathf.Sin(t*Mathf.PI/5),0));
+                RenderPipelineManager.beginCameraRendering+=FaceDraw;
+                try
+                {
+                    yield return For(30,t=>Face(yaw+35*Mathf.Sin(t*Mathf.PI/5),0));
+                }
+                finally { RenderPipelineManager.beginCameraRendering-=FaceDraw; }
+                Leg("check");
+                if(QualitySettings.vSyncCount!=sync) throw new InvalidOperationException("Home sync changed");
+                using(var trace=new StreamWriter(Path.Combine(Folder,"reflections.tsv")))
+                {
+                    trace.WriteLine("at\tmask\twidth");
+                    foreach(var face in faces)
+                        trace.WriteLine(FormattableString.Invariant($"{face.at:F6}\t{face.mask}\t{face.width}"));
+                }
             }
-            Leg("check");
             Check();
             if(resume) yield break;
             var file=new FileInfo(Path.Combine(Folder,"save","Journey.sav"));
@@ -1971,6 +2016,129 @@ namespace Heliopause
                 yield return For(6,t=>Face(along+t*60,3));
             }
             Debug.Log(FormattableString.Invariant($"PERF yard after {Tell()}, {(game.transform.position-from).magnitude:F1} m from the start"));
+        }
+
+        // GroundLog budgets 32768 records for roughly four hours of continuous
+        // work. Replay two strokes per second, one cut and one pour, settled as
+        // on load. This measures the resulting ground, not the moving brush.
+        IEnumerator Digging()
+        {
+            int minutes=int.Parse(Setting("MINUTES","60"));
+            string save=Setting("SAVE","");
+            bool resume=save.Length>0;
+            Leg(resume?"continue":"new");
+            var clock=Stopwatch.StartNew();
+            if(!resume) game.RequestNew();
+            else if(Journey.Available) game.RequestContinue();
+            else throw new InvalidOperationException("Unreadable excavation checkpoint");
+            yield return null;
+            while(!game || game.Boarding || TitleView.Covers)
+            {
+                if(clock.Elapsed.TotalSeconds>300) throw new TimeoutException("Digging boarding");
+                if(!game) game=FindAnyObjectByType<Expedition>();
+                yield return null;
+            }
+            if(game.AtTitle || game.InOrbit || game.JourneyError!=null)
+                throw new InvalidOperationException("Expected surface flight "+game.JourneyError);
+            Debug.Log(FormattableString.Invariant($"PERF digging minutes {minutes} resume {resume} boarding_ms {clock.Elapsed.TotalMilliseconds:F1}"));
+            Leg("prepare");
+            keys.MakeCurrent();
+            Sit(Expedition.Station.Walking);
+            yield return For(4);
+            double east=game.Latitude*OceanWorld.Radius,north=game.SurfaceAngle*OceanWorld.Radius;
+            var back=Quaternion.Inverse(game.Rotation);
+            Vector3 Local(float x,float z) => back*new Vector3(x,OceanWorld.IntactHeight(east+x,north+z)-game.Local.Position.y,z);
+            if(!resume)
+            {
+                for(int site=0;site<minutes;site++)
+                {
+                    // Ten rows of six strokes per bank. Leave a clear approach
+                    // at the west end of the first trench for the pilot.
+                    for(int i=0;i<60;i++)
+                    for(int bank=0;bank<2;bank++)
+                    {
+                        double x=east+24+8*(site/10)+.42*(i/10);
+                        double z=north+8*((site+1)/2)*(site%2==0?-1:1)+4*bank+.36*(i%10)-1.62;
+                        float y=OceanWorld.IntactHeight(x,z)+(bank==0?-.18f:.2f);
+                        var change=new GroundChange(bank==0?GroundKind.Dig:GroundKind.Fill,GroundForm.Round,
+                            new Unity.Mathematics.double3(x,y,z),default,.45f,0,(uint)BinarySystem.Time);
+                        if(!change.On(OceanWorld.World) || GroundLog.Full) throw new InvalidOperationException("Invalid excavation");
+                        GroundLog.Take(new GroundRecord(OceanWorld.World,change),true);
+                    }
+                    yield return null;
+                }
+            }
+            var forward=back*Vector3.right;
+            float yaw=Mathf.Atan2(forward.x,forward.z)*Mathf.Rad2Deg;
+            Stand(Ground(Local(18,0))+Vector3.up*.05f,yaw);
+            yield return For(8,_=>Face(yaw,18));
+            // Unsealed foam goes away after ten mild minutes. Only the recent
+            // spray remains, up to the yard's 90 clumps.
+            int drops=minutes>0?90:0;
+            if(!resume)
+                for(int i=0;i<drops;i++)
+                    game.Foam.Take(FoamClump.Planet,new FoamYard.Drop {
+                        At=Ground(Local(19.5f+.4f*(i/15),.4f*(i%15-7))), Normal=back*Vector3.up,
+                        Seconds=.06f, Outer=true, Tint=(FoamTint)(i%4) });
+            yield return For(5);
+            Leg("excavation");
+            yield return For(20,t=>Face(yaw+45*Mathf.Sin(t*Mathf.PI/5),18));
+            Leg("checkpoint");
+            var file=new FileInfo(Path.Combine(Folder,"save","Journey.sav"));
+            if(!resume)
+            {
+                var before=file.LastWriteTimeUtc;
+                clock.Restart();
+                Journey.Save(game);
+                clock.Stop();
+                file.Refresh();
+                if(!file.Exists || file.LastWriteTimeUtc==before) throw new IOException("Missing digging save");
+                Debug.Log(FormattableString.Invariant($"PERF digging save_ms {clock.Elapsed.TotalMilliseconds:F2} bytes {file.Length}"));
+                save=Path.Combine(Folder,"digging.sav");
+                file.CopyTo(save);
+            }
+            // Compare every ground record and each surviving foam address.
+            // Age keeps ticking while the pilot boards.
+            var state=new StringBuilder(GroundLog.Capture());
+            int foam=0;
+            foreach(var c in game.Foam.All)
+                if(c.Ship==FoamClump.Planet && c.Foamy)
+                {
+                    foam++;
+                    state.AppendLine(FormattableString.Invariant($" {c.Tint} {c.Spot.World} {c.Spot.East:F3} {c.Spot.North:F3} {c.Spot.Level:F3}"));
+                }
+            float Relief(double z) => OceanWorld.Height(east+25,north+z)-OceanWorld.IntactHeight(east+25,north+z);
+            Debug.Log(FormattableString.Invariant($"PERF digging east {east:F2} north {north:F2} pit_m {Relief(0):F3} heap_m {Relief(4):F3}"));
+            Debug.Log($"PERF digging records {GroundLog.Order.Count} foam {foam} feet {game.transform.position}");
+            if(foam!=drops || GroundLog.Order.Count<120*minutes) throw new InvalidOperationException("Incomplete excavation");
+            if(!resume) File.WriteAllText(save+".txt",state.ToString());
+            else if(File.ReadAllText(save+".txt")!=state.ToString()) throw new InvalidOperationException("Excavation changed on Continue");
+
+            // Same low pass before and after two trips outside DugGround's
+            // 440 m range. Keep transitions separate from the settled views.
+            Sit(Expedition.Station.Helm);
+            if(!game.EngineOn) game.HelmAction("Engine");
+            yield return For(DriveResponse.StartSeconds+1);
+            void Fly(float offset)
+            {
+                game.Local.ManualEntry((east+offset)/OceanWorld.Radius,north/OceanWorld.Radius,
+                    Math.Max(0,OceanWorld.IntactHeight(east+offset,north))+35,Vector3.zero);
+                game.StopTurn(Quaternion.Euler(42,90,0));
+            }
+            for(int visit=0;visit<3;visit++)
+            {
+                if(visit>0)
+                {
+                    Leg("away "+visit);
+                    yield return For(12,_=>Fly(-900));
+                }
+                Leg("approach "+visit);
+                yield return For(10,_=>Fly(0));
+                Leg("overhead "+visit);
+                yield return For(15,_=>Fly(0));
+            }
+            Leg("drain");
+            for(int i=0;i<BoundaryFrames;i++) yield return null;
         }
 
         // Low over the trees round the landing site, the same three straight lines in every build.

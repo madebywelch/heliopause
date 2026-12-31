@@ -71,16 +71,17 @@ namespace Heliopause
             // shade community returns over a full understory generation.
             float recovery=species switch { 3=>120, 2=>720, _=>2400 };
             double x=patch.x*(double)side,z=patch.z*(double)side;
-            const double spacing=TreeSide/(double)TreeRows;
+            int rows=layers[0].rows;
+            double spacing=TreeSide/(double)rows;
             for(int j=(int)Math.Floor((z-GapRadius)/spacing);j<=(z+side+GapRadius)/spacing;j++)
             for(int i=(int)Math.Floor((x-GapRadius)/spacing);i<=(x+side+GapRadius)/spacing;i++)
             {
                 if(!fallen.TryGetValue((world,seed,i,j),out var log) || log.FellAt==0) continue;
                 float age=(float)(now-log.FellAt);
                 if(age<0 || age>=recovery) continue;
-                int col=(int)Math.Floor(i/(double)TreeRows),row=(int)Math.Floor(j/(double)TreeRows);
-                int site=i-col*TreeRows+(j-row*TreeRows)*TreeRows;
-                RootOffset(world,0,col,row,site,TreeRows,(float)spacing,out _,out float u,out float v);
+                int col=(int)Math.Floor(i/(double)rows),row=(int)Math.Floor(j/(double)rows);
+                int site=i-col*rows+(j-row*rows)*rows;
+                RootOffset(world,0,col,row,site,rows,(float)spacing,out _,out float u,out float v);
                 float change=.60f*(1-Mathf.SmoothStep(0,1,age/recovery));
                 gaps.Add(((float)(col*(double)TreeSide-x)+u,(float)(row*(double)TreeSide-z)+v,change));
             }
@@ -238,7 +239,7 @@ namespace Heliopause
                 FloraEcology Live(in Specimen shoot,double when) => species==4
                     ? FloraEcology.Fungus(world,shoot.lineageSite,exposure,water,nutrients,when)
                     : FloraEcology.At(in lines[shoot.line],shoot.lineageSite,exposure,water,nutrients,when,
-                        gaps.Count==0 ? 1 : Spread(shoot.root));
+                        gaps.Count==0 ? 1 : Spread(shoot.root),species==0 && layers[0].rows!=TreeRows);
                 if(lichen)
                 {
                     exposure=Mathf.Max(0,Vector3.Dot(beam,plant.rotation*Vector3.up));
