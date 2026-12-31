@@ -395,6 +395,7 @@ namespace Heliopause
         float refreshQuest;
         bool visorPad;
 
+        Rect questCard;
         void DrawQuestPin()
         {
             if(!QuestVisible(HomeKind.None,out bool done)) return;
@@ -419,7 +420,8 @@ namespace Heliopause
             int sentence=detail.IndexOf('.');
             if(sentence>0) detail=detail[..sentence];
             float below=detail.Length>0?WrappedLines(new Rect(0,0,262,0),detail,14,water,false):0;
-            KitFrame(new Rect(x,y,width,Mathf.Max(110,61+height+below)));
+            questCard=new Rect(x,y,width,Mathf.Max(110,61+height+below));
+            KitFrame(questCard);
             QuestSign(x+22,y+22,done);
             Plain(x+40,y+7,plan.Name,15,done?water:Brass,172,TextAnchor.MiddleLeft);
             string key=pad?$"{Hands.Sign(game.Settings.Physical(game.Hands.Context,Btn.Down))}  More":QuestShortcut;

@@ -39,6 +39,7 @@ namespace Heliopause
             placeTags.Add(freight.icon);
             placeTags.Add(freight.caption);
             placeTags.Add(navigation);
+            if(questCard.width>0) placeTags.Add(questCard);
             int world=OceanWorld.World,index=game.Map.GuidanceIndex(world);
             if(game.Map.Guidance(world) is Landmark place && SurfacePin(out var point))
             {

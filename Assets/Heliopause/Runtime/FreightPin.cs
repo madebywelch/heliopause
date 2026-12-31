@@ -145,8 +145,18 @@ namespace Heliopause
                     Mathf.Abs(direction.y)/(direction.y<0?center.y-top:bottom-center.y));
                 pin=center+direction/span;
             }
+            // A target behind the top-left quest card gets a bearing arrow
+            // where the sight line first meets the card from the reticle.
+            if(questCard.Overlaps(new Rect(pin.x-16,pin.y-16,32,32)))
+            {
+                var delta=center-pin;
+                float right=(center.x-questCard.xMax-20)/delta.x;
+                float below=(center.y-questCard.yMax-20)/delta.y;
+                pin=center-delta*Mathf.Min(right,below);
+                edge=true;
+            }
             bool Obstructed(Rect area) => area.Overlaps(freight.icon) || area.Overlaps(freight.caption) ||
-                area.Overlaps(navigation);
+                area.Overlaps(navigation) || area.Overlaps(questCard);
             var icon=new Rect(pin.x-14,pin.y-14,28,28);
             bool walking=Inventory.OnFoot(game);
             if(walking && !edge)
@@ -167,16 +177,16 @@ namespace Heliopause
             float y=pin.y+(pin.y>bottom-48?-46:17);
             float x=Mathf.Clamp(pin.x-width*.5f,8,w-width-8);
             var caption=new Rect(x,y,width,28);
-            // Keep the bearing fixed. Flip only the secondary caption when it
-            // would obscure another marker or warp control.
+            // Slide the caption beside the quest before trying the opposite side.
+            if(questCard.Overlaps(caption)) caption.x=questCard.xMax+8;
             if(Obstructed(caption))
             {
                 caption.y=pin.y+(y>pin.y?-46:17);
                 if(caption.y<top-16 || caption.yMax>bottom+16 || Obstructed(caption))
                     return (icon,default);
             }
-            Fill(x,caption.y,width,28,panel);
-            Text(x,caption.y-1,text,14,accent,width,true);
+            Fill(caption.x,caption.y,width,28,panel);
+            Text(caption.x,caption.y-1,text,14,accent,width,true);
             return (icon,caption);
         }
     }

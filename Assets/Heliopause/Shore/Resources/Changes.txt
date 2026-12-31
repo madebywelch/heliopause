@@ -1,3 +1,6 @@
+0431
+- Ore markers and distances stay clear of your pinned quest
+
 0430
 - First iron shows which button to hold or press once to aim Scan
 - The furnace quest only flags missing blocks needed to fit it
