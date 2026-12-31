@@ -569,6 +569,14 @@ namespace Heliopause
             if(Dragging>=0 && !StillThere) { CancelDrag(); return; }
             if(k.OnPad && ReadPad(game,k)) return;
             if(k.Down(Act.Inspect)) { CancelDrag(); return; }
+            if(!k.OnPad && Dragging<0 && Beside!=null && !At(Hover).Empty && (k.Down(Act.Send) || k.Down(Act.SendKind)))
+            {
+                Selected=Hover;
+                bool shift=k.Held(Act.Across);
+                TransferAcross(Hover,k.Down(Act.SendKind)?shift?Transfer.All:Transfer.Kind:
+                    k.Held(Act.Crouch)?Transfer.One:shift?Transfer.Half:Transfer.Stack);
+                return;
+            }
             if(k.Down(Act.Click))
             {
                 if(k.Held(Act.Across) && Dragging<0 && Hover>=0) { Selected=Hover; SendAcross(Hover); return; }
@@ -593,7 +601,13 @@ namespace Heliopause
                 if(Dragging>=0) Drop(Hover);
                 else Moving=BeginDrag(Hover);
             }
-            else if(k.Down(Act.Send) && Dragging<0) SendAcross(Hover);
+            else if(Dragging<0 && Beside!=null && (k.Down(Act.Send) || k.Down(Act.NextTool) ||
+                k.Down(Act.PrevTool) || k.Down(Act.SendKind) || k.Down(Act.SendAll)))
+            {
+                TransferAcross(Hover,k.Down(Act.Send)?Transfer.Stack:k.Down(Act.PrevTool)?Transfer.One:
+                    k.Down(Act.NextTool)?Transfer.Half:k.Down(Act.SendKind)?Transfer.Kind:Transfer.All);
+                return true;
+            }
             else if(k.Down(Act.Equip)) Use(game,Hover);
             return k.Down(Act.Lift) || k.Down(Act.Send) || k.Down(Act.Equip);
         }
@@ -1151,7 +1165,7 @@ namespace Heliopause
             if(Event.current.type!=EventType.Repaint) return;
             CardItem=game.Pack.Dragging<0?card.item:Inventory.Tool.None;
             // ReadPad selects the focused stack. Its details already have a place below the belt.
-            if(CardItem==Inventory.Tool.None || InlineCard(game.Pack)) return;
+            if(CardItem==Inventory.Tool.None || game.Pack.Beside==null && InlineCard(game.Pack)) return;
             ref readonly var info=ref Items.Of(card.item);
             const float width=374, inner=width-32, gap=10;
             var slot=card.slot;
@@ -1169,7 +1183,9 @@ namespace Heliopause
                 Wrap(info.Purpose,16,Ivory);
                 Wrap(Items.Detail(card.item,key.breathing),15,water);
             }
-            float height=cardHeight+46;
+            var moves=game.Pack.Transfers(game.Pack.Hover);
+            int rows=(moves.stack?1:0)+(moves.split?2:0)+(moves.kind?1:0)+(moves.all?1:0);
+            float height=cardHeight+46+rows*29;
             float bottom=game.Pack.Beside==null?h:(h-Inventory.Height)*.5f+649;
             float y=Mathf.Clamp(pointerY-25,gap,bottom-height-gap);
             var box=new Rect(x,y,width,height);
@@ -1179,6 +1195,28 @@ namespace Heliopause
             Fill(x+16,top+6,inner,1,Lip);
             string weight=StackWeight(card.kg);
             Text(x+16,top+10,$"× {card.count}     /     {weight}"+(card.note==null || card.item==Inventory.Tool.Fitting?"":"     /     "+card.note),16,SteelText,inner);
+
+            if(moves.stack)
+            {
+                string Cap(string name) => KeyMap.Cap(KeyMap.Place.Foot,name);
+                string shift=Cap("LeftShift")+"+", stack=Cap("T"), kind=Cap("G");
+                top+=40;
+                void Hint(Btn button,string keys,string label)
+                {
+                    string sign=game.Hands.OnPad?Hands.Sign(game.Settings.Physical(Ctx.Pack,button)).ToString():keys;
+                    Text(x+16,top,sign,15,Brass,120);
+                    Text(x+142,top,label,15,Ivory,inner-126);
+                    top+=29;
+                }
+                if(moves.split)
+                {
+                    Hint(Btn.L1,Cap("LeftCtrl")+"+"+stack,"Send one");
+                    Hint(Btn.R1,shift+stack,$"Send half   × {card.count/2}");
+                }
+                Hint(Btn.Triangle,stack,card.count==1?"Send item":"Send stack");
+                if(moves.kind) Hint(Btn.L2,kind,"Send all of this kind");
+                if(moves.all) Hint(Btn.R2,shift+kind,"Send everything");
+            }
 
             void Wrap(string words,int size,Color color)
             {
@@ -1421,7 +1459,7 @@ namespace Heliopause
             char Sign(Btn button) => Hands.Sign(game.Settings.Physical(Ctx.Pack,button));
             bool pad=game.Hands.OnPad;
             string action=pad?$"{Sign(Btn.Square)} Lift    {Sign(Btn.Cross)} Use"+(two?$"    {Sign(Btn.Triangle)} Send stack":""):
-                two?$"{Hands.LeftClick}   Send one    {KeyMap.Cap(KeyMap.Place.Foot,"LeftShift")}+{Hands.LeftClick}   Send stack":$"{Hands.LeftClick}   Inspect    Drag   Move or swap";
+                two?$"Drag   Move or swap    {Hands.MouseWheel}   Adjust amount":$"{Hands.LeftClick}   Inspect    Drag   Move or swap";
             string back=pad?$"{Sign(Btn.Circle)} Back":$"{KeyMap.Cap(KeyMap.Place.Foot,"Tab")} or {BackKey}   Close";
             if(kit.Moving)
             {

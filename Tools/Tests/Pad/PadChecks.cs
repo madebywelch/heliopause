@@ -1256,6 +1256,8 @@ namespace Heliopause
             yield return Tap(Btn.Triangle);
             yield return Tap(Btn.Square);
             if(game.Pack.Dragging>=0) yield return Tap(Btn.Circle);
+            yield return Tap(Btn.L2);
+            yield return Tap(Btn.R2);
             Require(game.Pack.Open && game.Pack.Dragging<0,"Circle puts back what is in hand first");
             yield return Tap(Btn.Circle);
             Require(!game.Pack.Open && !game.Paused,"then it closes the inventory");

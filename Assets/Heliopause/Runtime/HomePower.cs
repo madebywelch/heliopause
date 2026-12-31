@@ -29,6 +29,7 @@ namespace Heliopause
         internal double Line { get; private set; }
         internal double Out { get; private set; }
         internal bool Dark { get; private set; }
+        internal bool PanelsPowered => !Dark && Now.Lights>0;
         // Part of its load that the air gets, from 0 to 1.
         internal float Share { get; private set; }=1;
         internal float HeaterShare=1;

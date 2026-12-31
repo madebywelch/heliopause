@@ -32,7 +32,7 @@ namespace Heliopause
             var h=Habitat.Sample(east,north,height,new Vector3(-x,1,-z)/Mathf.Sqrt(1+grade*grade));
             g.Height=height;
             g.Life=h.Elevation;
-            g.Water=height+OpenOcean.Draft-Waterline(east,north);
+            g.Water=AboveWater(east,north,height);
             g.Slope=Mathf.Atan(grade)*Mathf.Rad2Deg;
             g.Bedrock=h.Bedrock;
             g.Soil=h.Soil;
@@ -56,6 +56,29 @@ namespace Heliopause
             g.Trail=Trail(east,north);
             g.Stream=g.Steep=999;
             return true;
+        }
+
+        // Positive on dry land. Keep the original arithmetic for older journeys.
+        internal static float AboveWater(double east,double north,float? height=null)
+        {
+            if(ReliefMap.Revision!=4 || !Highland(World))
+                return (height??IntactHeight(east,north))+OpenOcean.Draft-Waterline(east,north);
+
+            // IslandStream.Probe and Triangle, before impacts and digging. Round
+            // within the tile as the streamed floor does, even near its far edge.
+            const int side=IslandStream.Side,last=side/Spacing-1;
+            double x=Math.Floor(east/side)*side,z=Math.Floor(north/side)*side;
+            float u=(float)((east-x)/Spacing),v=(float)((north-z)/Spacing);
+            int i=Math.Min((int)u,last),j=Math.Min((int)v,last);
+            x+=i*Spacing;
+            z+=j*Spacing;
+            u-=i;
+            v-=j;
+            float right=IntactHeight(x+Spacing,z),top=IntactHeight(x,z+Spacing);
+            float floor=u+v<=1
+                ? IntactHeight(x,z)*(1-u-v)+u*right+v*top
+                : IntactHeight(x+Spacing,z+Spacing)*(u+v-1)+(1-u)*top+(1-v)*right;
+            return -(Waterline(east,north)-floor-OpenOcean.Draft);
         }
 
         // Slope alone, for searching out a crag.

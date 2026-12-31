@@ -1,3 +1,11 @@
+0475
+- See shortcuts beside items to move one, half, a stack or more
+- Herds on Vesper find drinking spots at the river's edge
+- The chase camera shows the underwater view in Vesper's rivers
+- Aboard ship, you can hear when you dip below a river's surface
+- Without power, the furnace screen goes dark and the drawer stops
+- The foam gun needs no battery, a float shows how much is left
+
 0474
 - Visiting captains can print a large printer aboard their own ship
 - Rejoin your crew to resume a ship print or get a refund

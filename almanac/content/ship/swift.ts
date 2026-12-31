@@ -11,7 +11,7 @@ export default {
   order: 5,
   since: "0116",
   // Runtime/DoorHabits.cs, Hands.cs and HandsTools.cs (tap or hold Use).
-  changed: "0463",
+  changed: "0468",
   related: [
     "vesper",
     "ochre",
@@ -182,10 +182,20 @@ export default {
       },
     },
     {
+      // Runtime/Expedition.cs (SetCruise call), FlightControls.cs (HoverSpeed, CruiseInput), Avionics.cs.
+      heading: "Cruise in any direction",
+      keywords: ["reverse", "fly backwards", "cruise control", "boost"],
+      body: "In flight, press Z and release the controls. Swift keeps your speed and direction relative to her nose as you turn. If you were boosting, boost stays on while power lasts. Below 4 m/s, Swift accelerates straight ahead instead.\nTo reverse, hold S until you’re moving backwards, then release it. Look for BACK on the flight panel. Press Z again to coast or X to brake.",
+      picture: {
+        src: "/drawing-0468-cruise.webp",
+        alt: "Z engages cruise. S sends Swift backwards without turning her nose. X brakes.",
+      },
+    },
+    {
       heading: "Speed and engine sound",
       // Runtime/ProximityFlight.cs (Goal, PlanetCruise, Traverse), FlightControls.cs (LimitAt).
       keywords: ["fly fast", "flight speed", "cruise speed"],
-      body: "Hold W with the limiter at MAX to aim for cruise speed low over Vesper. All five ships share that target and can fly faster in level flight high in the atmosphere. Press Z to keep your speed, direction and boost as you turn. From a hover, cruise builds speed straight ahead. Push in a new direction to keep it, including S for reverse. Press Z again to coast or X to brake. Two frames above the cabin carry four fans. At steady power the cabin quiets after 45 seconds. By a minute, engine sound can fall to a quarter. Change power or boost to hear it return.",
+      body: "Hold W with the limiter at MAX to aim for cruise speed low over Vesper. All five ships share that target and can fly faster in level flight high in the atmosphere. Two frames above the cabin carry four fans. At steady power the cabin quiets after 45 seconds. By a minute, engine sound can fall to a quarter. Change power or boost to hear it return.",
       picture: {
         src: "/swift-fans.webp",
         alt: "Swift hovers over the grass. Two of the green fan pods hang beside the hull.",

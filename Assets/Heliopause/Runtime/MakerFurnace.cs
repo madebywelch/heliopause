@@ -29,7 +29,7 @@ namespace Heliopause
         readonly Material ink;
         readonly Font type;
         float fire, force, level, slide, drop=1, tap, fresh, last, sky=-1, told;
-        bool filled;
+        bool filled, powered;
         int recipe, batches, bright, total, shownRevision=-1;
         Matter fed=(Matter)255;
         ItemStore store, shownStore;
@@ -122,14 +122,20 @@ namespace Heliopause
         // What the screen says belongs to HomeField. Only somebody near can read it.
         internal void Tell(HomeSite site,ushort id,float dt)
         {
-            if(screen==null || (told-=dt)>0) return;
+            if(!powered || screen==null || (told-=dt)>0) return;
             told=.25f;
             HomeField.DrawFire(screen,type,ink,site,id);
         }
 
         // What lies in it, and how much of the sky its place shuts out, from 0 to 1.
-        internal void Hold(ItemStore store,float dim)
+        internal void Hold(ItemStore store,float dim,bool supplied)
         {
+            powered=supplied;
+            if(screen!=null && screen.Mount.gameObject.activeSelf!=powered)
+            {
+                screen.Mount.gameObject.SetActive(powered);
+                told=0;
+            }
             this.store=store;
             if(sky==dim) return;
             sky=dim;
@@ -459,7 +465,7 @@ namespace Heliopause
         {
             float step=Min(dt,.1f);
             // The coil follows the current. The melt takes a while to come to heat and a minute to go dark.
-            force=MoveTowards(force,busy ? state.Heat : 0,dt/1.5f);
+            force=busy ? MoveTowards(force,state.Heat,dt/1.5f) : 0;
             fire=MoveTowards(fire,busy ? .45f+.55f*Sqrt(state.Heat) : 0,dt/(busy ? 9 : 60));
 
             // A charge is through when its share starts again from nothing. In a hot fire that takes
@@ -474,7 +480,7 @@ namespace Heliopause
 
             // The drawer goes in to be filled and stands out while there is something in it to take.
             Stock();
-            slide=MoveTowards(slide,tap>0 || row.Count==0 ? 0 : 1,dt/1.1f);
+            if(powered) slide=MoveTowards(slide,tap>0 || row.Count==0 ? 0 : 1,dt/1.1f);
             drawer.localPosition=Vector3.forward*(Out*SmoothStep(0,1,slide));
             bool runs=tap>0 && slide<=0;
             if(runs) tap=Max(0,tap-step);
@@ -500,7 +506,7 @@ namespace Heliopause
 
             // Ore slides down the chute and sinks while it melts.
             bool sinks=state.Recipe!=0 && state.Done<.85f && tap<=0;
-            if(tap<=0) drop=MoveTowards(drop,1,dt/.8f);
+            if(busy && tap<=0) drop=MoveTowards(drop,1,dt/.8f);
             if(lumps.enabled!=sinks && lumps.GetComponent<MeshFilter>().sharedMesh.vertexCount>0) lumps.enabled=sinks;
             if(sinks)
             {

@@ -44,14 +44,17 @@ namespace Heliopause
                 }
                 stove.root.SetLocalPositionAndRotation(f.Position,f.Rotation);
                 var furnace=Furnaces.Of(site,f.Id);
+                bool powered=site.Power.PanelsPowered;
                 // The host says it once a second. In between the fire burns on here.
-                if(!Host && furnace.State.Running && !furnace.State.Starved && furnace.State.Recipe!=0)
+                if(!Host && powered && furnace.State.Running && !furnace.State.Starved && furnace.State.Recipe!=0)
                     furnace.State.Done=Mathf.Min(.995f,furnace.State.Done+dt*Furnace.KW*furnace.State.Heat/(3600*Furnace.Row(furnace.State).KWh));
                 var body=(MakerFurnace)stove.model;
                 bool inside=HomeShape.CellAt(f.Position+f.Rotation*Vector3.forward*.2f,out var cell);
-                body.Hold(site.Lockers[f.Id],Dim(site,cell,inside));
+                body.Hold(site.Lockers[f.Id],Dim(site,cell,inside),powered);
                 bool visible=existed && body.ShellVisible;
-                body.Show(furnace.State,dt);
+                var shownState=furnace.State;
+                if(!powered && shownState.Running) shownState.Starved=true;
+                body.Show(shownState,dt);
                 visibilityChanged|=visible!=body.ShellVisible;
                 if(body.Close) body.Tell(site,f.Id,dt);
             }
@@ -77,7 +80,7 @@ namespace Heliopause
                 "Set the power post to charge your home":"Check your ship's power";
         }
 
-        // An idle furnace draws nothing even on a live grid. Only the main bank
+        // The panel can run on the lighting circuit. Only the main bank
         // above its reserve can feed a melt without generation or the ship.
         internal static bool Cold(HomeSite site)
         {
@@ -118,8 +121,8 @@ namespace Heliopause
 
         internal static string Fire(HomeSite site,ushort id,bool brief=false,bool creative=false)
         {
-            var (title,detail)=FireReading(site,id,creative);
-            if(brief && Furnaces.Of(site,id).State.Running) return title;
+            var (title,detail)=FireReading(site,id,false,creative,out _,out bool dark,out _);
+            if(brief && !dark && Furnaces.Of(site,id).State.Running) return title;
             return title+"    "+detail;
         }
 
@@ -135,7 +138,7 @@ namespace Heliopause
             var furnace=Furnaces.Of(site,id);
             var state=furnace.State;
             var store=site.Lockers[id];
-            dark=state.Starved || !state.Running && Cold(site);
+            dark=!site.Power.PanelsPowered || state.Starved || !state.Running && Cold(site);
             warn=false;
             bars=0;
             if(glass && dark) return ("No power","");
@@ -149,7 +152,7 @@ namespace Heliopause
             if(state.Running)
             {
                 string name=Items.Of(Stuff.Item(Furnace.Row(state).Makes)).Name;
-                if(state.Starved) return (name+" needs power",PowerTip(site,creative));
+                if(dark) return (name+" needs power",PowerTip(site,creative));
                 return ("Making "+name,state.Heat>0?$"{BatchSeconds(state)} s left":"Heating up");
             }
             if(state.Finished || furnace.Full)
@@ -171,6 +174,7 @@ namespace Heliopause
                 if(!loaded) return (first+" ready",glass?"":"Take bars from the lower rows");
             }
             warn=true;
+            if(dark && first==null) return ("Needs power",PowerTip(site,creative));
             return Waits(site,furnace,store,glass,creative);
         }
 

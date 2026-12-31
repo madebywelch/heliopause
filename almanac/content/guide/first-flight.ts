@@ -46,7 +46,7 @@ export default {
     ...suits.map((s) => s.name),
   ],
   since: "0008",
-  changed: "0469",
+  changed: "0470",
   related: [
     "swift",
     "soil-press",
@@ -148,11 +148,14 @@ export default {
       },
     },
     {
-      // Avionics.cs, BoardingSteps.cs (FlightState), Expedition.cs (RejectFlight).
+      // Burial.cs (Loosen, Slump), Avionics.cs, BoardingSteps.cs (FlightState), Expedition.cs (RejectFlight).
       heading: "When the ship won’t lift",
       keywords: ["thrust", "buried", "steps blocked", "too heavy"],
-      body: "Read Flight before trying again. TOO HEAVY TO LIFT means you need to unload cargo. RECOVER DRILL means the rig is still down. On the ground, watch for STEPS DOWN or STEPS BLOCKED as the boarding steps unfold. If the legs are buried, BURIED shows how deep. Watch BREAKING FREE climb as the ship works loose.",
-      picture: { src: "/helm.webp", alt: "The flight instruments in front of Swift’s pilot seat." },
+      body: "Read Flight before trying again. TOO HEAVY TO LIFT means you need to unload cargo. RECOVER DRILL means the rig is still down. On the ground, watch for STEPS DOWN or STEPS BLOCKED as the boarding steps unfold. BURIED shows how much of the ship is underground. With the engines running, hold Space or the right trigger. Watch the BREAKING FREE percentage rise as soil settles beneath the ship.",
+      picture: {
+        src: "/drawing-0468-recovery.webp",
+        alt: "Hold Space with the engines running. As BURIED changes to BREAKING FREE, soil settles beneath the rising hull.",
+      },
     },
     {
       // Runtime/FlightOptions.cs, Avionics.cs (TerrainSwitch), HelmPointer.cs (ToggleSafe).
@@ -271,7 +274,7 @@ export default {
       // FreightBoard.cs (Review purchase), CrewHomes.cs (Remember), JourneyRecord.cs (VisitorBalance).
       heading: "Buy building blocks",
       keywords: ["building crates", "SITE", "soil press"],
-      body: "SITE marks your first landing spot. In New journey you start with 180 blocks aboard, each weighing 1 kg. After you unfold your shelter crate, a furnace costs 110 blocks and a power post costs 60. That leaves 10 blocks. When you run short, check the Builder for the distance to SITE and the crate price. In a crew, the host buys the crates. If you’re a guest, you keep your leftover blocks when the host reloads, even if you have less than one crate (30 kg). At the helm, press M, choose Ship, then Review purchase. Check the blocks and credits under After purchase, then choose Confirm purchase. You get 300 blocks for 360 credits. If you’ve flown away, land on dry ground within 150 m of SITE first. Park within 60 m of your home to build from the ship.",
+      body: "SITE marks your first landing spot. In New journey you start with 180 blocks aboard, each weighing 1 kg. In “Your first building”, placing the Building crate leaves all 180 blocks aboard. A furnace costs 110 blocks and a power post costs 60. That leaves 10 blocks. When you run short, check the Builder for the distance to SITE and the crate price. In a crew, the host buys the crates. If you’re a guest, you keep your leftover blocks when the host reloads, even if you have less than one crate (30 kg). At the helm, press M, choose Ship, then Review purchase. Check the blocks and credits under After purchase, then choose Confirm purchase. You get 300 blocks for 360 credits. If you’ve flown away, land on dry ground within 150 m of SITE first. Park within 60 m of your home to build from the ship.",
       picture: photos.shelter,
     },
     {
@@ -369,7 +372,7 @@ export default {
       // QuestText.cs (MeltCost, WorkshopShort, Heat), JourneyNext.cs (Workshop).
       heading: "Pin a quest to your visor",
       keywords: ["Quests", "F5", "quest costs", "hide from visor", "pickup messages"],
-      body: "From First iron through A light to carry, your visor moves to the next unfinished quest in the list. The hint stays in view while you aim the scanner. “Oil at home” is optional.\nPress F5 or choose More > Quests on a controller. Under “What it takes”, a tick marks each finished step. Your visor shows the first unchecked step.\nSelect First steel and compare its cost with the numbers under Have. While you’re away on the same planet, Have includes ore in your furnace at home. If you’ve already built the furnace, the quest points you back to the workshop. Press Tab or R1 for power instructions.\nSelect a quest marked Later or Optional, then choose Pin to visor. The row changes to Current. Close Quests to see one step at a time on your visor, from digging iron to fitting a furnace. Choose Hide from visor to pause automatic tracking. Your journey remembers which quest you pinned and whether to show it.\nSelect a quest marked Done to review the steps under “What it takes”. You can still see the costs and Have counts, but there’s no shortage warning for materials you’ve used.\nIf you pick up ore while Quests or Attributes is open, close the window to see how much went into your pack or a box.",
+      body: "From First iron through A light to carry, your visor moves to the next unfinished quest in the list. The hint stays in view while you aim the scanner. “Oil canister”, “Oil at home” and “Table and chair” are optional.\nPress F5 or choose More > Quests on a controller. Under “What it takes”, a tick marks each finished step. Your visor shows the first unchecked step.\nSelect First steel and compare its cost with the numbers under Have. While you’re away on the same planet, Have includes ore in your furnace at home. If you’ve already built the furnace, the quest points you back to the workshop. Press Tab or R1 to open “Power the furnace”.\nSelect a quest marked Later or Optional, then choose Pin to visor. The row changes to Current. Close Quests to see one step at a time on your visor, from digging iron to putting it in the furnace. Choose Hide from visor to pause automatic tracking. Your journey remembers which quest you pinned and whether to show it.\nSelect a quest marked Done to review the steps under “What it takes”. You can still see the costs and Have counts, but there’s no shortage warning for materials you’ve used.\nIf you pick up ore while Quests or Attributes is open, close the window to see how much went into your pack or a box.",
       picture: {
         src: "/0456-steps.webp",
         alt: "Three ticks show the furnace is in place. Step four remains open until you put iron in it.",
@@ -389,7 +392,7 @@ export default {
       // JourneyQuests.cs (QuestBits, CaptureQuests, CheckWorkshop), PilotAttributes.cs (PilotProgress.Earn).
       heading: "Which quests count for the crew?",
       keywords: ["quest progress", "shared workshop", "pilot points"],
-      body: "First iron and First steel each earn your pilot one point, once per journey. Pick up iron, graphite and a lamp yourself. Your journey remembers those finds even after you empty your pack. The crew shares credit for a building, loading iron into a furnace, power and the first steel bar. For “Seat or oil canister”, a table and chair count for the whole crew. Picking up an oil canister counts only for you.",
+      body: "First iron and First steel each earn your pilot one point, once per journey. Collect iron, graphite and the Hand lamp yourself. For “Oil canister”, fill your own canister at a black seep. The gauge must rise above zero.\nThe crew shares “Your first building”, “A furnace at home”, “Power the furnace” and “First steel”. One pilot can also complete “Oil at home” for everyone by pouring oil into the tank. For “Table and chair”, place both in the same building.",
       picture: photos.hearth,
     },
     {

@@ -398,7 +398,7 @@ namespace Heliopause
             foreach(var f in site.Fittings.Values)
                 if(f.Kind==HomeKind.Printer) feed=true;
                 else if(f.Kind==HomeKind.Furnace && site.Lockers.TryGetValue(f.Id,out var store) && Of(site,f.Id).Busy(store,live)) busy++;
-            if(!feed || site.Power.Dark || site.Power.Now.Lights<=0) seconds=0;
+            if(!feed || !site.Power.PanelsPowered) seconds=0;
             float each=busy>0?(float)(flow/busy):0;
             foreach(var f in site.Fittings.Values)
             {

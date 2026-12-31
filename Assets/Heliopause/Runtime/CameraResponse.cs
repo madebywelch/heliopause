@@ -109,11 +109,23 @@ namespace Heliopause
             }
             Images++;
             bool ocean=sea && sea.isActiveAndEnabled && !game.InOrbit;
-            bool chase=ocean && game.Exterior && game.Local.Position.y<28;
+            bool chase=ocean && game.Exterior;
+            bool nearSea=false;
+            if(chase)
+            {
+                // The pilot can be over a dry bank while the lens dips into a river.
+                // Use the water under the lens for both height limits.
+                bool rivers=ReliefMap.Revision==4 && ReliefMap.Covers(OceanWorld.World);
+                var ship=rivers ? game.Underfoot : game.Stance;
+                var lens=ship.turn*transform.position;
+                float standing=rivers ? OceanWorld.Waterline(ship.latitude*OceanWorld.Radius+lens.x,
+                    ship.angle*OceanWorld.Radius+lens.z) : 0;
+                chase=ship.height<standing+28;
+                nearSea=chase && ship.height+lens.y<standing+9;
+            }
             if(sea && sea.Separate(camera) is {} surface) cameraData.scriptableRenderer.EnqueuePass(surface);
             // The chase lens can cross the surface while the pilot stays dry.
             // Sample it at render time so the bed and wave ceiling agree.
-            bool nearSea=chase && game.Local.Position.y+(game.Rotation*transform.position).y<9;
             bool inWater=ocean && !game.AtTitle && (chase
                 ? nearSea && game.Waters.Under(transform.position)>-.7f
                 : game.Waters.Eye>-.7f);

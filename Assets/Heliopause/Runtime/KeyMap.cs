@@ -32,8 +32,8 @@ namespace Heliopause
             new(Place.Foot,"foot.back","Walk back",Key.S),
             new(Place.Foot,"foot.left","Step left",Key.A),
             new(Place.Foot,"foot.right","Step right",Key.D),
-            new(Place.Foot,"foot.run","Run",Key.LeftShift),
-            new(Place.Foot,"foot.crouch","Crouch or sink",Key.LeftCtrl),
+            new(Place.Foot,"foot.run","Run, transfer half or everything modifier",Key.LeftShift),
+            new(Place.Foot,"foot.crouch","Crouch or sink, transfer one modifier",Key.LeftCtrl),
             new(Place.Foot,"foot.jump","Jump, climb or swim up",Key.Space),
             new(Place.Foot,"foot.use","Use, sit or lie down",Key.E),
             new(Place.Foot,"foot.mount","Ride a vehicle, repair at the side door",Key.F),
@@ -44,7 +44,8 @@ namespace Heliopause
             new(Place.Foot,"foot.pack","Inventory",Key.Tab),
             new(Place.Foot,"foot.tools","Hold to choose a multi-tool mode",Key.Backquote),
             new(Place.Foot,"foot.parts","Builder: all parts",Key.Q),
-            new(Place.Foot,"foot.next","Builder: next place, foam: change colour",Key.T),
+            new(Place.Foot,"foot.next","Next place, foam colour, transfer stack",Key.T),
+            new(Place.Foot,"foot.kind","Transfer all of a kind",Key.G),
             new(Place.Foot,"foot.takeBack","Builder: take back, send the ship on",Key.Z),
             new(Place.Foot,"foot.undo","Builder: take down",Key.X),
             new(Place.Foot,"foot.copy","Builder: copy",Key.C),
@@ -175,7 +176,7 @@ namespace Heliopause
             var keys=Normals();
             // Came later than the list of some pilots, who may have given the key away.
             var late=new[]{ Array.FindIndex(Deeds,d=>d.Id=="ship.scanMode"),Array.FindIndex(Deeds,d=>d.Id=="foot.lash"),Array.FindIndex(Deeds,d=>d.Id=="foot.tools"),
-                Array.FindIndex(Deeds,d=>d.Id=="foot.plant"),Array.FindIndex(Deeds,d=>d.Id=="foot.pair"),Array.FindIndex(Deeds,d=>d.Id=="all.quests") };
+                Array.FindIndex(Deeds,d=>d.Id=="foot.plant"),Array.FindIndex(Deeds,d=>d.Id=="foot.pair"),Array.FindIndex(Deeds,d=>d.Id=="foot.kind"),Array.FindIndex(Deeds,d=>d.Id=="all.quests") };
             foreach(int deed in late) keys[deed]=Key.None;
             foreach(var part in (text??"").Split(';'))
             {

@@ -323,10 +323,15 @@ namespace Heliopause
             double east=game.Latitude*Radius+eye.x, north=game.SurfaceAngle*Radius+eye.z;
             float height=game.Local.Position.y+eye.y;
             float floor=Floor(east,north);
-            bool wet=floor<-OpenOcean.Draft && !OceanWorld.DryPit(east,north);
+            float standing=OceanWorld.Waterline(east,north);
+            float surface=standing-OpenOcean.Draft;
+            bool wet=floor<surface && !OceanWorld.DryPit(east,north);
+            // Coast compares every probe to sea level. A river bed above
+            // sea level must not look like a beach in every direction.
+            bool atSea=wet && floor<-OpenOcean.Draft;
             bool jumped=Math.Abs(east-lastEast)+Math.Abs(north-lastNorth)>25;
             for(int i=0;i<(jumped?Plots:1);i++) Survey(plot=(plot+1)%Plots,east,north);
-            for(int i=0;i<(jumped?Bearings:1);i++) Coast(bearing=(bearing+1)%Bearings,east,north,wet);
+            for(int i=0;i<(jumped?Bearings:1);i++) Coast(bearing=(bearing+1)%Bearings,east,north,atSea);
             // A summit or a ridge has lower ground around it. A slope has as much above.
             for(int i=0;i<(jumped?Bearings:1);i++)
             {
@@ -349,12 +354,12 @@ namespace Heliopause
             here.Exposure=game.weather.StormSound.Exposure*Sky;
             here.Helmet=walking?game.Visor.Worn:0;
             here.Land=wet?0:1;
-            here.Height=Mathf.Max(0,height-Mathf.Max(floor,-OpenOcean.Draft));
+            here.Height=Mathf.Max(0,height-Mathf.Max(floor,surface));
             here.Bare=Ease(10,38,drop)*(1-Ease(5,38,here.Height));
             // On foot a passing crest can cover the dome for a moment.
-            here.Submerged=walking ? Rise(-.03f,.08f,game.Waters.Eye) : wet && height<-OpenOcean.Draft ? 1 : 0;
+            here.Submerged=walking ? Rise(-.03f,.08f,game.Waters.Eye) : wet && height<surface ? 1 : 0;
             here.Wading=walking ? game.Waters.Depth(game.transform.position) : 0;
-            here.Fathoms=Mathf.Max(0,-OpenOcean.Draft-height);
+            here.Fathoms=Mathf.Max(0,surface-height);
             here.HullWater=game.Afloat ? game.Passage.Gain/(1+.0025f*ear.sqrMagnitude) : 0;
             here.Snow=here.Loose=0;
             foreach(var p in plots)
@@ -388,6 +393,7 @@ namespace Heliopause
             Crowns(ear,air,speed);
             Stir(banks.At(east,north,air.Drift),air,dt);
             Waterline(ear,inverse,east,north,height,air);
+            if(standing>0) here.Swell=0;
         }
 
         // Hold each tree in its own slot while it remains one of the nearest.

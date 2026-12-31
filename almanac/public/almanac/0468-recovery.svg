@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 300">
+<title>Earth settles under a rising ship</title>
+<defs>
+  <g id="hull" stroke="#10212b" stroke-width="3">
+    <path d="M-38-20H17L45-6 52 10 32 19H-40L-51 0Z" fill="#ebf8f7"/>
+    <path d="M9-15H17L39-4H12Z" fill="#20616b"/>
+    <path d="M-48-11H-4L7 10H-48Z" fill="#73ada5"/>
+    <path d="M-28 19V29H-36M26 19V29H34" fill="none" stroke="#ebf8f7" stroke-width="4"/>
+  </g>
+  <path id="fall" d="M0 0V32M-9 23L0 32 9 23" stroke="#ffc66c" stroke-linejoin="round" fill="none" stroke-width="5"/>
+</defs>
+<rect width="400" height="300" fill="#143238"/>
+<path d="M0 125L50 119 104 130 145 118 225 123 253 114 274 121 313 134 350 117 400 122V300H0Z" fill="#976144"/>
+<path d="M0 153Q48 144 66 159T152 152L230 150Q300 183 361 148L400 151V300H0Z" fill="#674937"/>
+<path d="M0 229Q75 252 166 234T303 246L400 232V300H0Z" fill="#473633"/>
+<path d="M200 18V283" stroke="#10212b" stroke-width="3"/>
+<use href="#hull" x="100" y="193"/><use href="#hull" x="300" y="88"/>
+<use href="#fall" x="263" y="145"/><use href="#fall" x="300" y="157"/><use href="#fall" x="337" y="145"/>
+<g font-family="sans-serif" font-size="20" font-weight="bold" text-anchor="middle" fill="#ebf8f7">
+  <text x="100" y="41">BURIED</text><text x="300" y="41">BREAKING FREE</text>
+  <text x="100" y="276">Hold Space</text><text x="300" y="276">Soil settles</text>
+</g></svg>

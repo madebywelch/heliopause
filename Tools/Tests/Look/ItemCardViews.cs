@@ -123,6 +123,7 @@ namespace Heliopause
             locker.Add(ItemStack.Of(Tool.Steel,12));
             locker.Add(Tool.Lamp);
             locker.Add(ItemStack.Of(Tool.Glass,4));
+            locker.Slots[3]=ItemStack.Of(Tool.Steel,6);
             fire.Add(Stuff.Lump(Matter.Iron,.75f));
             fire.Add(Stuff.Lump(Matter.Copper,.8f));
             fire.Add(ItemStack.Of(Tool.Steel,4),Furnace.Half);
@@ -209,6 +210,7 @@ namespace Heliopause
                     }
                     if(pass==0 && kind=="locker")
                     {
+                        Save("locker-transfers");
                         Check(pack.BeginDrag(first),"lift steel");
                         float scale=pack.PageScale;
                         var point=pack.ScreenSlot(14).center*scale;
@@ -224,6 +226,17 @@ namespace Heliopause
             }
             InputSystem.RemoveDevice(pad);
             Balanced("controller");
+            pack.Unlock(game,site,1);
+            pack.TransferAcross(first,Inventory.Transfer.Half);
+            Check(locker.Slots[0].Count==5,"half of nine leaves five");
+            pack.TransferAcross(first,Inventory.Transfer.One);
+            Check(locker.Slots[0].Count==4,"one");
+            pack.TransferAcross(first,Inventory.Transfer.Kind);
+            Check(locker.Holds(Tool.Steel)==0 && locker.Holds(Tool.Glass)==4,"only steel");
+            pack.TransferAcross(first+2,Inventory.Transfer.All);
+            Check(locker.Empty,"empty locker");
+            Balanced("bulk");
+            pack.Close(game);
         }
 
         [LookView("item-cards")]

@@ -363,29 +363,103 @@ namespace Heliopause
             if(Beside==null) return -1;
             int limit=Items.Of(item).Limit;
             // The host of another home hands over whole stacks and never tops one up.
-            if(Remote==null) for(int i=0;i<Beside.Slots.Length;i++) if(Beside.Slots[i].Item==item && Beside.Slots[i].Count<limit) return SlotCount+i;
+            if(Remote==null) for(int i=0;i<Beside.Slots.Length;i++) if(Beside.Slots[i].Item==item && Beside.Slots[i].Count<limit && Beside.Takes(i,item)) return SlotCount+i;
             for(int i=0;i<Beside.Slots.Length;i++) if(Beside.Slots[i].Empty && Beside.Takes(i,item) && (Racks==null || Racks.Count[i]==0)) return SlotCount+i;
             return -1;
         }
 
-        // Straight to the other side: the pack, or what lies open beside it.
-        internal bool SendAcross(int slot,int n=int.MaxValue)
+        // The extra strip is a separate store. Never empty it along with the locker.
+        internal enum Transfer { One, Half, Stack, Kind, All }
+
+        int AcrossTarget(int slot)
         {
-            if(Beside==null || At(slot).Empty) return false;
             var item=At(slot).Item;
             if(slot>=SlotCount)
             {
-                int free=Remote!=null && item!=Tool.Kit?Store.Free(item,BeltSize):Store.Room(item,BeltSize);
-                if(free<0) { user?.CrewNotice(HomeLedger.Explain(HomeRefusal.Pack)); return false; }
-                return Shift(slot,free,n);
+                if(Remote==null || item==Tool.Kit)
+                    for(int i=0;i<SlotCount;i++)
+                        if(Store.Slots[i].Item==item && Store.Slots[i].Count<Items.Of(item).Limit && Store.Takes(i,item)) return i;
+                return Store.Free(item,BeltSize);
             }
-            if(item!=Tool.Kit || Beside.Hangers>0) return BesideRoom(item) is int at && at>=0 && Shift(slot,at,n);
+            if(item!=Tool.Kit || Beside.Hangers>0) return BesideRoom(item);
             var shelf=Racks??Yard;
-            if(shelf==null) return false;
+            if(shelf==null) return -1;
             int j=Array.FindIndex(shelf.Count,c=>c is >0 and <CrateShelf.Stack);
             if(j<0) j=shelf==Racks?Array.FindIndex(shelf.Count,c=>c>0):0;
             if(j<0) j=Math.Max(0,BesideRoom(item)-SlotCount);
-            return Shift(slot,(shelf==Racks?SlotCount:StripStart)+j,n);
+            return (shelf==Racks?SlotCount:StripStart)+j;
+        }
+
+        bool CanSend(int slot)
+        {
+            if(Beside==null || At(slot).Empty || slot==Store.Reserved ||
+                user?.Crew?.Get<CrewHomes>() is { Building: not 0 } ||
+                Remote!=null && user.Crew.Get<CrewHomes>().Busy) return false;
+            int to=AcrossTarget(slot), count=Crates(slot);
+            return to>=0 && Resolve(slot,ref to,ref count,out _,out bool swap) && !swap;
+        }
+
+        static bool SameKind(ItemStack a,ItemStack b) => a.Item==b.Item && a.Fitting==b.Fitting;
+
+        internal (bool stack,bool split,bool kind,bool all) Transfers(int slot)
+        {
+            if(!CanSend(slot)) return default;
+            bool kind=false,all=false;
+            if(Remote==null)
+            {
+                int start=slot<SlotCount?0:slot<StripStart?SlotCount:StripStart;
+                int end=slot<SlotCount?SlotCount:slot<StripStart?StripStart:Total;
+                for(int i=start;i<end;i++)
+                    if(i!=slot && CanSend(i))
+                    {
+                        if(SameKind(At(slot),At(i))) kind=true;
+                        else all=true;
+                    }
+            }
+            return (true,Single(slot) && Crates(slot)>1,kind,all);
+        }
+
+        internal void TransferAcross(int slot,Transfer action)
+        {
+            if(Beside==null || At(slot).Empty) return;
+            if(action is Transfer.One or Transfer.Half)
+            {
+                if(Single(slot) || Crates(slot)==1) SendAcross(slot,action==Transfer.One?1:Math.Max(1,Crates(slot)/2));
+                return;
+            }
+            if(action==Transfer.Stack) { SendAcross(slot); return; }
+            if(Remote!=null || !CanSend(slot)) return;
+            var source=At(slot);
+            int start=slot<SlotCount?0:slot<StripStart?SlotCount:StripStart;
+            int end=slot<SlotCount?SlotCount:slot<StripStart?StripStart:Total;
+            SendAcross(slot);
+            for(int i=start;i<end && Beside!=null;i++)
+                if(i!=slot && (action==Transfer.All || SameKind(source,At(i))) && CanSend(i)) SendAcross(i);
+        }
+
+        // Fill started stacks first, then continue in a vacant slot. A host
+        // request or a ledger order owns the whole move once submitted.
+        internal bool SendAcross(int slot,int n=int.MaxValue)
+        {
+            if(Beside==null || At(slot).Empty || slot==Store.Reserved) return false;
+            int left=Math.Min(n,Crates(slot));
+            bool moved=false;
+            while(left>0 && Beside!=null)
+            {
+                int to=AcrossTarget(slot);
+                if(to<0)
+                {
+                    if(!moved && slot>=SlotCount) user?.CrewNotice(HomeLedger.Explain(HomeRefusal.Pack));
+                    break;
+                }
+                int before=Crates(slot);
+                bool ledger=Crated(slot,out _,out _) || slot<SlotCount && At(slot).Item==Tool.Kit && Beside.Hangers==0;
+                if(!Shift(slot,to,left)) break;
+                moved=true;
+                if(ledger || Remote!=null || Crates(slot)>=before) break;
+                left-=before-Crates(slot);
+            }
+            return moved;
         }
 
         // A click on a stack without moving it sends one of it across.

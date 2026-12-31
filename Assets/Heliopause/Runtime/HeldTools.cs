@@ -30,7 +30,7 @@ namespace Heliopause
         readonly System.Collections.Generic.Dictionary<HomeKind,Texture2D> sketches=new();
         readonly System.Collections.Generic.Dictionary<HomeKind,Task<Color32[]>> sketching=new();
         int sketched=-1;
-        readonly Panel display,gauge,card,sight,oil;
+        readonly Panel display,gauge,card,oil;
         readonly OilCan can;
         readonly AudioSource glug;
         LineRenderer oilStream;
@@ -212,7 +212,20 @@ namespace Heliopause
             glug.loop=true;
             gauge=Face(Tool.Cartridge,new(0,.138f,-.0455f),"Remaining oxygen");
             card=Face(Tool.Builder,new(0,.136f,-.0565f),"Part in hand");
-            sight=Face(Tool.Foam,new(0,.118f,-.0485f),"Foam left");
+            Transform Behind(string name,Mesh mesh,Material[] paints)
+            {
+                var t=Child(items[(int)Tool.Foam],name);
+                t.gameObject.AddComponent<MeshFilter>().sharedMesh=mesh;
+                var r=t.gameObject.AddComponent<MeshRenderer>();
+                r.sharedMaterials=paints;
+                r.shadowCastingMode=ShadowCastingMode.Off;
+                return t;
+            }
+            column=new Casting().Column(finishes,out var blue);
+            cork=new Casting().Float(finishes,out var orange);
+            fill=Behind("Foam left",column,blue);
+            fill.localPosition=SightFoot;
+            buoy=Behind("Foam float",cork,orange);
             spout=Child(items[(int)Tool.Foam],"Nozzle");
             spout.localPosition=new(0,.184f,.176f);
             stains=Stain(items[(int)Tool.Foam]);
@@ -251,7 +264,8 @@ namespace Heliopause
             oil.Dispose();
             can.Dispose();
             card.Dispose();
-            sight.Dispose();
+            if(column) Object.Destroy(column);
+            if(cork) Object.Destroy(cork);
             if(stains) Object.Destroy(stains);
             Object.Destroy(ink);
             foreach(var m in finishes) Object.Destroy(m);
@@ -765,13 +779,14 @@ namespace Heliopause
             return level => { Letters(); Fill(glass,level); };
         }
 
-        // A window in the can. One mark for each hole that is still in it.
+        // A window in the can. The foam stands behind it and a float rides on top, no light in it.
+        static readonly Vector3 SightFoot=new(0,.094f,-.0485f);
+        readonly Mesh column,cork;
+        readonly Transform fill,buoy;
         void Sight(float level)
         {
-            sight.Bar(-4,0,8,48,Grid);
-            if(level>.01f) sight.Bar(-4,-24+24*level,8,48*level,level<.17f?Amber:Cyan);
-            for(int i=1;i<6;i++) sight.Bar(-4,-24+8*i,3,.6f,CabinLight.Hull);
-            sight.Present();
+            fill.localScale=new(1,Max(.001f,level),1);
+            buoy.localPosition=SightFoot+Vector3.up*Clamp(.048f*level,.001f,.047f);
         }
 
         // Old foam that nobody wipes off.

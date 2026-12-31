@@ -12,7 +12,7 @@ namespace Heliopause
 {
     public readonly partial struct LandingSite
     {
-        internal static IEnumerable<LandingSite> Candidates()
+        internal static IEnumerable<(LandingSite site, Strata.LandingOres ore)> Candidates()
         {
             var used = new HashSet<(int,int)>();
             for (int batch = 0; batch < 128; batch++)
@@ -33,7 +33,16 @@ namespace Heliopause
                     int x = Axis(h), z = Axis(h >> 16);
                     if (used.Contains((x >> 8, z >> 8)) || !Fits(x, z, out var site)) continue;
                     used.Add((x >> 8, z >> 8));
-                    yield return site;
+                    if (!Strata.IronNear(x,z)) continue;
+                    var ore = Strata.AroundLanding(x,z);
+                    if (!ore.Ready) continue;
+                    var sites = new LandingSite[FirstBerths];
+                    sites[0] = site;
+                    (range, cell, survey) = (NearRange, 0, h);
+                    if (SurveyGroup(sites, 1) != sites.Length) continue;
+                    Reserve(null);
+                    Current = site;
+                    yield return (site, ore);
                 }
                 Debug.Log($"RELIEF batch {batch} legal {used.Count}");
             }
@@ -43,20 +52,51 @@ namespace Heliopause
     public static class LandingBake
     {
         const int Count = 256;
-        static readonly Matter[] minerals = { Matter.Iron, Matter.Copper, Matter.Quartz, Matter.Graphite };
-        static readonly List<Lode> bodies = new();
+        static readonly FloraHistory woods = new();
 
-        // Distances are radial samples. A six metre face over eight metres
-        // stands in for a high crag, productive tree habitat for a wood.
-        static (float score, string row) Rate(LandingSite site)
+        static (float score, string row) Rate(LandingSite site, Strata.LandingOres ore)
         {
             int x = (int)site.East, z = (int)site.North;
             float y = Height(x,z), back = 0;
-            int open = 0, rock = 0, wood = 0, water = 0;
+            int open = 0, water = 0;
+            double Distance(double e,double n) => Math.Sqrt((e-x)*(e-x)+(n-z)*(n-z));
+            var rocks = new List<Crag>();
+            int Tile(int m) => (int)Math.Floor((double)m/CragRule.Side);
+            for (int j = Tile(z-330); j <= Tile(z+330); j++)
+            for (int i = Tile(x-330); i <= Tile(x+330); i++)
+                CragRule.Lay(i,j,rocks);
+            rocks.RemoveAll(c => LandingSite.Clear(c.east,c.north,c.Reach) ||
+                LavaTubes.Around(0,c.east,c.north,c.Reach+6).active);
+            double rock = rocks.Where(c => Distance(c.east,c.north) <= 200 &&
+                    c.height+c.High >= Math.Max(0,IntactHeight(c.east,c.north))+6)
+                .Select(c => Distance(c.east,c.north)).DefaultIfEmpty().Min();
+
+            bool Blocked(int world,double e,double n,float radius)
+            {
+                foreach (var c in rocks)
+                {
+                    double dx = e-c.east, dz = n-c.north, r = radius+c.Reach;
+                    if (dx*dx+dz*dz < r*r) return true;
+                }
+                return false;
+            }
+            // Count a wood at the third standing trunk. Expand only for sparse sites.
+            var trees = new List<FloraField.StandingTrunk>();
+            double wood = 0;
+            foreach (int radius in new[]{80,160,300})
+            {
+                FloraField.SolidTrunks(0,x,z,radius,woods,Blocked,trees);
+                trees.RemoveAll(t => LandingSite.Clear(t.East,t.North,t.Radius));
+                wood = trees.Select(t => Distance(t.East,t.North)).Where(d => d <= radius)
+                    .OrderBy(d => d).Skip(2).FirstOrDefault();
+                if (wood > 0) break;
+            }
             for (int n = 24; n <= 64; n += 8)
             for (int e = -12; e <= 12; e += 6)
                 if (TryLand(x+e,z+n,out float deck,out var up) && up.y > .96f &&
-                    deck + LandingGear.Feet[0].y > 0 && Math.Abs(deck-site.Deck) < 3) open++;
+                    deck + LandingGear.Feet[0].y > 0 && Math.Abs(deck-site.Deck) < 3 &&
+                    !Blocked(0,x+e,z+n,2) && !trees.Any(t =>
+                        Math.Pow(t.East-x-e,2)+Math.Pow(t.North-z-n,2) < Math.Pow(t.Radius+2,2))) open++;
 
             foreach (int r in new[]{40,80,120,160,200,250,300,400,500,600})
             for (int b = 0; b < 24; b++)
@@ -66,30 +106,11 @@ namespace Heliopause
                 float h = IntactHeight(e,n);
                 if (water == 0 && h < -1) water = r;
                 if (dz < -.5) back = Math.Max(back,h-y);
-                if (r <= 200 && rock == 0 && h > 0 &&
-                    h - IntactHeight(e-8*dx,n-8*dz) >= 6 && IntactHeight(e-8*dx,n-8*dz) >= 0) rock = r;
-                if (r <= 300 && wood == 0 && h > 0 && TryLand(e,n,out float bedDeck,out var bedUp))
-                {
-                    var bed = Habitat.Sample(e,n,bedDeck + LandingGear.Feet[0].y,bedUp);
-                    if (bed.Suitable(0) && bed.Abundance(0) > .5f) wood = r;
-                }
             }
 
-            var ore = new double[minerals.Length];
-            Array.Fill(ore,double.PositiveInfinity);
-            PulseVeins.Search(0,x,z,1500,bodies);
-            foreach (var body in bodies)
-            {
-                int k = Array.IndexOf(minerals,body.ore);
-                if (k < 0 || !PulseVeins.Outcrop(0,body,out double e,out double n) || IntactHeight(e,n) <= 0) continue;
-                double distance = Math.Sqrt((e-x)*(e-x)+(n-z)*(n-z));
-                if (distance <= 1500) ore[k] = Math.Min(ore[k],distance);
-            }
             float score = open/15f + Mathf.Clamp01(back/40) + (rock > 0 ? 2 : 0)
-                + (wood > 0 ? 2 : 0) + (water > 0 ? 2 : 0)
-                + (ore[0] <= 150 ? 5 : 0) + ore.Count(double.IsFinite);
-            string distances = string.Join(",",ore.Select(d => double.IsFinite(d) ? d.ToString("F0") : ""));
-            return (score,FormattableString.Invariant($"{x},{z},{y:F2},{Vector3.Angle(site.Normal,Vector3.up):F2},{open},{rock},{water},{wood},{back:F1},{distances},{score:F2}"));
+                + (wood > 0 ? 2 : 0) + (water > 0 ? 2 : 0);
+            return (score,FormattableString.Invariant($"{x},{z},{y:F2},{Vector3.Angle(site.Normal,Vector3.up):F2},{open},{rock:F1},{water},{wood:F1},{back:F1},{ore.Iron:F1},{ore.Copper:F1},{ore.Quartz:F1},{ore.Graphite:F1},{ore.Oil:F1},{score:F3}"));
         }
 
         public static void Run()
@@ -98,16 +119,16 @@ namespace Heliopause
             {
                 World = 0;
                 Fleet.Select(ShipType.Swift);
-                ReliefMap.Use(3);
+                ReliefMap.Use(4);
                 var watch = System.Diagnostics.Stopwatch.StartNew();
-                var pool = LandingSite.Candidates().Take(Count*4).Select(site => (site, rating:Rate(site))).ToList();
+                var pool = LandingSite.Candidates().Take(Count+64).Select(p => (p.site, rating:Rate(p.site,p.ore))).ToList();
                 if (pool.Count < Count) throw new Exception($"Only {pool.Count} legal berths");
                 var picks = pool.OrderByDescending(p => p.rating.score).Take(Count)
                     .OrderBy(p => SiteSeed(0,(int)p.site.East,(int)p.site.North)).ToList();
                 string folder = Environment.GetEnvironmentVariable("OUT") ?? ".";
                 using var csv = File.CreateText(Path.Combine(folder,"landings.csv"));
                 using var code = File.CreateText(Path.Combine(folder,"LandingPlaces.cs"));
-                csv.WriteLine("seed,east,north,height,slopeDeg,openOf30,faceM,waterM,treeHabitatM,riseBehind,iron,copper,quartz,graphite,score");
+                csv.WriteLine("seed,east,north,height,slopeDeg,openOf30,cragM,waterM,thirdTrunkM,riseBehind,iron,copper,quartz,graphite,oil,score");
                 code.WriteLine("// Generated by Tools/Tests/Relief/run.py --landings\nnamespace Heliopause\n{\n    public readonly partial struct LandingSite\n    {");
                 code.WriteLine($"        const int PlacesRevision = {ReliefMap.Revision};");
                 code.WriteLine("        static readonly (int x, int z)[] places =\n        {");

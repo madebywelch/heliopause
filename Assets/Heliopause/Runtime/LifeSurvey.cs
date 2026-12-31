@@ -125,7 +125,7 @@ namespace Heliopause
                     for(int i=0;i<6;i++)
                     {
                         double t=.5*(low+high),x=side==0?t*cell:0,z=side==0?0:t*cell;
-                        if(IntactHeight(e+x,n+z)+OpenOcean.Draft-Waterline(e+x,n+z)>0==land[k].Water>0) low=t;
+                        if(LifeLand.AboveWater(e+x,n+z)>0==land[k].Water>0) low=t;
                         else high=t;
                     }
                     shore.Add((e+(side==0?low*cell:0),n+(side==0?0:low*cell)));
@@ -429,7 +429,9 @@ namespace Heliopause
         {
             for(int i=0;i<5;i++)
             {
-                float y=IntactHeight(east,north)+OpenOcean.Draft-Waterline(east,north)-level;
+                // Only Tidecrown wades here. A river bank is no tidal flat.
+                if(ReliefMap.Revision==4 && Highland(World) && Waterline(east,north)!=0) return false;
+                float y=LifeLand.AboveWater(east,north)-level;
                 if(Math.Abs(y)<.12f) return true;
                 float x=(IntactHeight(east+4,north)-IntactHeight(east-4,north))/8,z=(IntactHeight(east,north+4)-IntactHeight(east,north-4))/8,grade=x*x+z*z;
                 if(grade<1e-5f) return false;

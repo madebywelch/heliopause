@@ -144,16 +144,15 @@ namespace Heliopause
                 for(int s=-1;s<=1;s+=2) for(int h=-1;h<=1;h+=2) Screw(c+new Vector3(56+s*12.2f,h*18.2f,38.4f),Ahead,4.4f);
             }
 
-            // A can of foam under a pump. After the pistol guns of window fitters, flow screw
-            // behind and a nozzle that is thrown away when it clogs, and battery sprayers that
-            // carry their cup in a frame.
+            // A can of foam under its own gas, so nothing in it is electric. After the pistol
+            // guns of window fitters: the trigger opens a valve, a flow screw sits behind it,
+            // and the nozzle is thrown away when it clogs.
             void Sprayer()
             {
-                Battery();
                 Trigger(false);
                 Neck(8,68);
 
-                // The can stands in a cup, its neck is drawn into the pump.
+                // The can stands in a cup, its neck is drawn into the valve.
                 Turned(Alloy,default,Vertical,new(20,62),new(36,63.4f,3),new(45,69,4),new(45,79,1.2f),new(42,79));
                 Turned(Pale,default,Vertical,new(42.4f,76),new(42.4f,149));
                 Turned(AmberSeal,default,Vertical,new(42,80),new(43.6f,80,.6f),new(43.6f,83.4f,.6f),new(42,83.4f));
@@ -161,7 +160,7 @@ namespace Heliopause
                 Turned(Pale,default,Vertical,new(42,150),new(41.6f,152.4f,1),new(35,162,12),new(25,166,4),new(22,168));
                 Knurl(Alloy,default,Vertical,16,26,1.6f,new(-3,163),new(0,164,.8f),new(0,170,.8f),new(-2,171));
 
-                // One casting from the cup to the pump. It carries the push of the nozzle.
+                // One casting from the cup to the valve. It carries the push of the nozzle.
                 Loft(Alloy,default,Side,Round(outline,true,new Vector3[]{new(28,64,2),new(46,64,8),new(56,78,14),new(56,160,14),new(48,175,4),new(30,175,2),new(30,170,2),new(46,154,14),new(46,82,12),new(38,72,6),new(28,72,2)}),true,
                     new(-1.6f,-8),new(0,-8,1.6f),new(0,8,1.6f),new(-1.6f,8));
                 for(int s=-1;s<=1;s+=2)
@@ -171,18 +170,16 @@ namespace Heliopause
                     foreach(var (z,y) in new[]{(50f,79f),(50f,158f)}) Screw(new(s*8,y,z),Quaternion.Euler(0,s*90,0),6);
                 }
 
-                // The pump in its two shells.
+                // The valve in its two shells.
                 Shells(new Vector3[]{new(-28,169,11),new(48,169,11),new(48,194,10),new(36,204,10),new(-28,204,14)},18,5);
                 for(int s=-1;s<=1;s+=2) foreach(var (z,y) in new[]{(-17f,193f),(37f,194f),(37f,179f)}) Sunk(new(s*17.8f,y,z),Quaternion.Euler(0,s*90,0));
-                // The motor sheds its heat through the back of the pump.
-                for(int i=0;i<5;i++) Body(Rubber,new(0,204,-8+i*8),20,1.2f,3.6f,.5f,.4f);
 
                 // How much runs, set by a screw at the back.
                 Turned(Steel,new(0,188,0),Back,new(5,26),new(5,33));
                 Knurl(Rubber,new(0,188,0),Back,10,10.6f,1.5f,new(-2.5f,31),new(0,32.4f,1),new(0,42,1.4f),new(-2.5f,43.4f));
                 Turned(AmberSeal,new(0,188,0),Back,new(6,43),new(6,44.2f,.5f),new(0,44.2f));
 
-                // Air from the blower in the cup drives the foam out.
+                // The gas on top presses the foam from the bottom of the can up this line.
                 var low=new Vector3(-43,74,-10); var high=new Vector3(-17,184,-4);
                 var left=Quaternion.Euler(0,-90,0);
                 Bent(Rubber,4.6f,20,low,low+Vector3.right*-9,new(-52,124,-14),new(-50,184,-6),high+Vector3.right*-6);
@@ -215,6 +212,22 @@ namespace Heliopause
                 Loft(Alloy,level,Back,Round(outline,true,Plan(6.2f,25.4f,3)),true,new(3,44),new(3,48,1.2f),new(2,49.8f,.6f),new(1,49.8f,.5f),new(0,47.4f));
                 Loft(Glass,level,Back,Round(outline,true,Plan(6.2f,25.4f,3)),true,new(.4f,46),new(.4f,48.2f));
                 for(int s=-1;s<=1;s+=2) for(int h=-1;h<=1;h+=2) Screw(level+new Vector3(s*8.2f,h*29.6f,-45),Back,3.8f);
+                // One mark for each hole that is still in it, the last in orange.
+                for(int i=1;i<6;i++) Body(i==1?AmberSeal:Pale,level+new Vector3(4.6f,8*i-24,-48.4f),1.8f,.8f,.6f,.2f,.1f);
+            }
+
+            // The foam behind that window, full. Origin at its foot.
+            internal Mesh Column(Material[] finishes,out Material[] used)
+            {
+                Body(FoamBlue,new(-1.2f,24,0),7.6f,48,1.2f,.5f,.3f);
+                return Finish("Foam left",finishes,out used);
+            }
+
+            // The float that rides on it.
+            internal Mesh Float(Material[] finishes,out Material[] used)
+            {
+                Body(AmberSeal,new(-1.2f,0,0),8.4f,2,1.6f,.6f,.3f);
+                return Finish("Foam float",finishes,out used);
             }
         }
     }

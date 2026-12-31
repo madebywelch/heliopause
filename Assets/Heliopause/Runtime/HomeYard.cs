@@ -547,7 +547,8 @@ namespace Heliopause
 
         internal enum FurnaceFeed { None, Cold, Floor, Post }
 
-        static FurnaceFeed Supply(HomeSite site) => Cold(site)?FurnaceFeed.Cold:
+        // The floor can still feed the controls below the melting reserve.
+        static FurnaceFeed Supply(HomeSite site) => !site.Power.PanelsPowered && Cold(site)?FurnaceFeed.Cold:
             site.Cable.Plugged && site.Cable.Lever==HomeLever.FromShip?FurnaceFeed.Post:FurnaceFeed.Floor;
 
         // One mesh with the other fixed leads. Re-sample when the home,
