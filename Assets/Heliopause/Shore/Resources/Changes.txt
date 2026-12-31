@@ -1,3 +1,10 @@
+0466
+- Swift's first scan finds graphite 600 to 700 m away on new journeys
+- Safe autopilot brakes on cruise even after you leave the helm
+- The outside camera glides back to your ship after a crash
+- Foam passes through holes in glass and metal without hanging in air
+- The end of your ship that hits first takes the worst damage
+
 0465
 - Lamp and graphite quests point back to Swift for distant ore
 - Distant Tidewillows stand on the ridge instead of floating above it

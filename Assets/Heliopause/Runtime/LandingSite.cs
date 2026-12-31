@@ -61,6 +61,7 @@ namespace Heliopause
 
         internal static bool Clear(int world, double east, double north, float radius)
         {
+            if (world == 0 && Strata.BaySchist && SchistClearing(east, north, radius)) return true;
             // What stood beside a home when it was built still stands on return.
             if (Homes.Occupied(world, east, north, Mathf.Min(radius, .25f))) return true;
             // A listener reserves the crew berths without choosing a local pilot.
@@ -77,10 +78,12 @@ namespace Heliopause
         internal sealed class Claims
         {
             internal LandingSite[] berths;
+            internal bool schist;
             internal readonly List<HomeSite> homes = new();
 
             internal bool Clear(double east, double north, float radius)
             {
+                if (schist && SchistClearing(east, north, radius, rocks:true)) return true;
                 foreach (var home in homes)
                     if (home.Covers(east, north, Mathf.Min(radius, .25f))) return true;
                 foreach (var berth in berths)
@@ -97,7 +100,7 @@ namespace Heliopause
                 foreach (var site in Homes.Ledger.Sites)
                     if (Around(world, site, east, north, range)) (homes ??= new()).Add(site);
             if (homes == null && !Clear(world, east, north, range)) return null;
-            var claims = new Claims { berths = !Host.ValidFor(world) ? Array.Empty<LandingSite>() : crew ?? new[] { Current } };
+            var claims = new Claims { schist = world == 0 && Strata.BaySchist, berths = !Host.ValidFor(world) ? Array.Empty<LandingSite>() : crew ?? new[] { Current } };
             if (homes != null) claims.homes.AddRange(homes);
             return claims;
         }

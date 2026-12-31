@@ -49,6 +49,46 @@ namespace Heliopause
             game.enabled=true;
         }
 
+        // Draw a landing once on the shipped map. Keep the camera over
+        // that same patch even if a later survey chooses another landing.
+        [LookView("vesper-beds")]
+        static IEnumerator VesperBeds(Vector3 spot,Vector3 light)
+        {
+            Helmet(false);
+            game.enabled=false;
+            game.SelectTerrain(2);
+            Call(game,"MoveSite",198210u);
+            double east=LandingSite.Current.East,north=LandingSite.Current.North;
+            var plants=game.weather.GetComponent<FloraField>();
+            foreach(int revision in new[]{2,4})
+            {
+                game.SelectTerrain(revision);
+                game.weather.DebugPanel.Set(game,WeatherPreset.Clear);
+                for(int i=0;i<120;i++)
+                {
+                    game.weather.Simulate(game,1f/60);
+                    plants.Refresh(false);
+                    yield return Frames(1);
+                }
+                plants.Refresh(true);
+                float high=float.MinValue,low=float.MaxValue;
+                var watch=System.Diagnostics.Stopwatch.StartNew();
+                for(int i=0;i<4096;i++)
+                {
+                    float h=ReliefMap.Sample(east+4*(i%64-32),north+4*(i/64-32),4).height;
+                    high=Mathf.Max(high,h);
+                    low=Mathf.Min(low,h);
+                }
+                watch.Stop();
+                Debug.Log($"LOOK beds {revision} at {east},{north} range {low:F2} to {high:F2} m, 4096 single samples {watch.Elapsed.TotalMilliseconds:F2} ms");
+                var up=Quaternion.Inverse(game.Rotation)*Vector3.up;
+                float y=OceanWorld.Height(east,north);
+                yield return Still($"beds-{revision}",Place(east-30,north-72,y+39),
+                    Place(east+24,north+105,y+4),up,54);
+            }
+            game.enabled=true;
+        }
+
         [LookView("vesper-landings")]
         static IEnumerator VesperLandings(Vector3 spot,Vector3 light)
         {

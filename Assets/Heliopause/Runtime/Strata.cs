@@ -331,6 +331,22 @@ namespace Heliopause
             return lode;
         }
 
+        // Two surveyed windows into carbon-rich beds metamorphosed in Vesper's
+        // fold belt. Use the normal small-sheet recipe and assay. Publish both
+        // together so terrain workers see the same rock as the pulse and tool.
+        static volatile Lode[] bay;
+        internal static bool BaySchist
+        {
+            get => bay!=null;
+            set
+            {
+                static Lode Schist(int x,int z) => Set(0,x,z,Matter.Graphite,false,true,SiteSeed(0,x,z));
+                bay=value && ReliefMap.Revision is 2 or 3
+                    ? new[]{Schist(-49972+112,37708+592),Schist(-49608-120,26348+680)}
+                    : null;
+            }
+        }
+
         public static void Near(int world,double x,double z,float range,List<Lode> results)
         {
             results.Clear();
@@ -341,6 +357,8 @@ namespace Heliopause
                 double dx=lode.x-x, dz=lode.z-z, reach=range+lode.Girth;
                 if(dx*dx+dz*dz<reach*reach) results.Add(lode);
             }
+            if(world==0 && bay is {} beds)
+                foreach(var bed in beds) Offer(bed);
             int n=(int)Math.Ceiling((range+Widest)/Cell);
             int i=(int)Math.Floor(x/Cell), j=(int)Math.Floor(z/Pitch(world));
             for(int a=i-n;a<=i+n;a++)

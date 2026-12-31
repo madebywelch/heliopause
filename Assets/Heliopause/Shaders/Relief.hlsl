@@ -19,7 +19,7 @@ StructuredBuffer<float2> _ReliefColumns;
 #define RELIEF_G 6
 #define RELIEF_M 524
 // A runtime revision branch produces non-finite valley heights on Metal.
-#if defined(RELIEF_SPURS)
+#if defined(RELIEF_SPURS) || defined(RELIEF_BEDS)
 static const int ReliefRevision = 2;
 #else
 static const int ReliefRevision = 1;
@@ -199,6 +199,43 @@ Chart ReadChart(Place p)
 
 // Rivers. The ground is the soft minimum, over nearby channels, of the bed
 // plus a valley side that rises with distance from it.
+// The bend moves the sample toward the straight reach, so the river
+// bulges the other way. Spread gravel on the inside and cut a short,
+// high bank on the outside. Keep a low shelf beyond both banks.
+void RiverMargin(float3 e, float3 wander, float d, float W, float level, float z, float px,
+    inout float rim, inout float inlet, inout float clear)
+{
+    float edge = d - W;
+    clear = min(clear, Ease(0, 5, edge));
+    float span = 24 + min(96, level);
+    if (edge >= span * 2) return;
+    float outside = Ease(-180, 180, -dot(e, wander) / d);
+    float strength = Ease(2, 14, W) * Keep(px, span);
+    float shelf = Ease(0, lerp(22, 6, outside), edge) * (.35 + 1.9 * outside);
+    rim = max(rim, strength * shelf * Ease(span * 2, span, edge));
+    // Widen only the submerged part of a valley, tapering to zero
+    // at its tidal head. The channel itself keeps its baked depth.
+    float tide = Ease(Drowned, Drowned - 9, z) * Ease(Drowned - 36, Drowned - 12, z);
+    inlet = max(inlet, tide * strength * Ease(span * 2, 0, edge));
+}
+
+// Resistant beds dip with the long wave. The step is continuous even
+// across a layer boundary. Weakly drained flats collect shallow hollows.
+float Beds(Place p, float h, float grade, float hard, float moist, float flow, float px)
+{
+    float keep = Keep(px, 96) * Ease(Drowned - 6, Drowned + 8, h);
+    if (keep <= 0) return h;
+    float fold = Swell(p, 2, 193u).w;
+    float joint = Swell(p, 4, 194u).w * Keep(px, 48);
+    float layer = (h + 5 * fold + 1.2 * joint) * .125;
+    float t = layer - floor(layer);
+    float slope = Ease(.025, .16, grade);
+    float ledge = 6.4 * (Ease(.34, .66, t) - t) * slope * hard;
+    float damp = (1 - slope) * (1 - saturate(2 * flow)) * Ease(.15, .75, moist);
+    float hollow = damp * Ease(-.04, -.42, fold + .45 * joint);
+    return h + keep * (ledge + (.35 + hard) * joint - 1.8 * hollow);
+}
+
 void Valleys(Place p, float3 n, float px, float land, inout Chart o, inout Terrain s, out float bank, out float hold, out float away)
 {
     float3 wander = (Drift(p,-3,20u)+.5*Drift(p,-2,21u))*(1.0/1.75);
@@ -217,6 +254,7 @@ void Valleys(Place p, float3 n, float px, float land, inout Chart o, inout Terra
     float low = max(o.height,0)+(LeastRise+(1.15+.75*ValleyCrest)*ValleyRise*amp)*Ease(-20,240,o.height)+2;
     float sum = 1, bed = max(o.height,0), bottom = bed, flow = 0, wetted = 0;
     away = 4;
+    float rim = 0, inlet = 0, clear = 1, channelBed = 1e9;
     float3 slope = o.slope;
     for (int b=-2; b<=2; b++) for (int a=-2; a<=2; a++)
     {
@@ -240,6 +278,9 @@ void Valleys(Place p, float3 n, float px, float land, inout Chart o, inout Terra
         float size = lerp(float(A.width&65535u),float(B.width&65535u),u)*(1.0/32);
         float plain = lerp(float(A.width>>16),float(B.width>>16),u*(1.6-.6*u))*(1.0/128);
         float W = RiverWidth*size, level = 1.1*W+22*plain*saturate(90/(rise+25));
+        #if defined(RELIEF_BEDS)
+            RiverMargin(e, wander, d, W, level, z, px, rim, inlet, clear);
+        #endif
         float r = max(0,d-level)/side, rq = sqrt(r*r+.012), x = max(0,rq-.10954451), dx = r/rq;
         away = min(away,r);
         float root = sqrt(sqrt(x)), fall = exp(-x*root);
@@ -247,6 +288,9 @@ void Valleys(Place p, float3 n, float px, float land, inout Chart o, inout Terra
         tilt /= sqrt(1+1.1*steep*steep);
         float y = lerp(1-fall+.16*x,tilt*x,sharp), dy = lerp(1.25*root*fall+.16,tilt,sharp)*dx/side;
         float ch = saturate(1-d/W), deep = z-(.06*W+.8)*ch*(2-ch), over = max(0,d/cell-.95)*1.45;
+        #if defined(RELIEF_BEDS)
+            if (ch > 0) channelBed = min(channelBed, deep + 4 * (1 - ch) * (1 - ch) / ch);
+        #endif
         float top = ReliefRevision == 2 ? deep+rise*y+14000*over*over*over-soft*log(reach) : z+rise*y-(.06*W+.8)*ch*(2-ch)+14000*over*over*over-soft*log(reach);
         float3 g = e*(rise*dy/d)+ab*((hb-ha)/l2*6*u*(1-u));
         float wet = saturate((size*damp-2.94)/.93)*Ease(3.6,1.15,d/W);
@@ -267,6 +311,13 @@ void Valleys(Place p, float3 n, float px, float land, inout Chart o, inout Terra
     bank = ReliefRevision == 2 ? max(low,bottom/sum) : low;
     // No hill or gully may close even a brook that is too small to draw.
     hold = ReliefRevision == 2 ? max(saturate(wetted),1-Ease(0,.06,away))*land : saturate(wetted)*land;
+    #if defined(RELIEF_BEDS)
+        bank = min(bank, channelBed) + clear * rim * (1 - inlet);
+        // Carry the drowned floor out beneath the valley sides.
+        float flood = clear * inlet * land;
+        bank = lerp(bank, min(bank, Drowned - 3), flood);
+        hold = max(hold, flood);
+    #endif
 }
 
 // Waves across the direction s, interpolated from a phase per lattice corner:
@@ -437,6 +488,9 @@ Terrain Survey(Place p, float3 n, float px)
     if (px<3000)
         h += 95*.7*(1-relief)*(1-sea)*(1-s.flow)*Ease(0,160,Hs)*Keep(px,8192)
             *max(-.2,Swell(p,-3,140u).w);
+    #if defined(RELIEF_BEDS)
+        h = Beds(p, h, sqrt(s1), hard, o.moist, s.flow, px);
+    #endif
     s.height = lerp(h,bank,hold)-Drowned;
     s.floor = max(0,s.floor-Drowned);
     return s;

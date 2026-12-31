@@ -340,9 +340,9 @@ namespace Heliopause
             return o;
         }
 
-        static Place Channel(Place p, float3 n, float px, float cell)
+        static Place Channel(Place p, float3 n, float px, float cell, out float3 wander)
         {
-            float3 wander = (Drift(p, -3, 20) + .5f * Drift(p, -2, 21)) * (1.0f / 1.75f);
+            wander = (Drift(p, -3, 20) + .5f * Drift(p, -2, 21)) * (1.0f / 1.75f);
             if (px < 900) wander += Drift(p, -1, 22) * (.25f / 1.75f) * Keep(px, 2048);
             wander *= cell * 2.2f * Meander;
             wander -= n * dot(wander, n);
@@ -355,13 +355,50 @@ namespace Heliopause
             double3 q = up * radius, whole = floor(q / 1024);
             Place p = new Place { cell = int3(whole), f = float3(q - whole * 1024) };
             p = Channel(Move(p, Coastline(p, OceanWorld.Spacing)), float3(up), OceanWorld.Spacing,
-                (float)(radius * PI_DBL / (2 * N)));
+                (float)(radius * PI_DBL / (2 * N)), out _);
             return double3(p.cell) * 1024 + p.f;
+        }
+
+        // The bend moves the sample toward the straight reach, so the river
+        // bulges the other way. Spread gravel on the inside and cut a short,
+        // high bank on the outside. Keep a low shelf beyond both banks.
+        static void RiverMargin(float3 e, float3 wander, float d, float W, float level, float z, float px,
+            ref float rim, ref float inlet, ref float clear)
+        {
+            float edge = d - W;
+            clear = min(clear, Ease(0, 5, edge));
+            float span = 24 + min(96, level);
+            if (edge >= span * 2) return;
+            float outside = Ease(-180, 180, -dot(e, wander) / d);
+            float strength = Ease(2, 14, W) * Keep(px, span);
+            float shelf = Ease(0, lerp(22, 6, outside), edge) * (.35f + 1.9f * outside);
+            rim = max(rim, strength * shelf * Ease(span * 2, span, edge));
+            // Widen only the submerged part of a valley, tapering to zero
+            // at its tidal head. The channel itself keeps its baked depth.
+            float tide = Ease(Drowned, Drowned - 9, z) * Ease(Drowned - 36, Drowned - 12, z);
+            inlet = max(inlet, tide * strength * Ease(span * 2, 0, edge));
+        }
+
+        // Resistant beds dip with the long wave. The step is continuous even
+        // across a layer boundary. Weakly drained flats collect shallow hollows.
+        static float Beds(Place p, float h, float grade, float hard, float moist, float flow, float px)
+        {
+            float keep = Keep(px, 96) * Ease(Drowned - 6, Drowned + 8, h);
+            if (keep <= 0) return h;
+            float fold = Swell(p, 2, 193u).w;
+            float joint = Swell(p, 4, 194u).w * Keep(px, 48);
+            float layer = (h + 5 * fold + 1.2f * joint) * .125f;
+            float t = layer - floor(layer);
+            float slope = Ease(.025f, .16f, grade);
+            float ledge = 6.4f * (Ease(.34f, .66f, t) - t) * slope * hard;
+            float damp = (1 - slope) * (1 - saturate(2 * flow)) * Ease(.15f, .75f, moist);
+            float hollow = damp * Ease(-.04f, -.42f, fold + .45f * joint);
+            return h + keep * (ledge + (.35f + hard) * joint - 1.8f * hollow);
         }
 
         readonly void Valleys(Place p, float3 n, float px, float land, ref Chart o, ref Terrain s, out float bank, out float hold, out float away)
         {
-            p = Channel(p, n, px, cell);
+            p = Channel(p, n, px, cell, out float3 wander);
             float3 whole = float3(p.cell) * 1024, m = normalize(whole + p.f);
             int face = CubeFace(m);
             float3 q = CubeUV(face, m);
@@ -372,6 +409,7 @@ namespace Heliopause
             float low = max(o.height, 0) + (LeastRise + (1.15f + .75f * ValleyCrest) * ValleyRise * amp) * Ease(-20, 240, o.height) + 2;
             float sum = 1, bed = max(o.height, 0), bottom = bed, flow = 0, wetted = 0;
             away = 4;
+            float rim = 0, inlet = 0, clear = 1, channelBed = 1e9f;
             float3 slope = o.slope;
             for (int b = -2; b <= 2; b++)
             for (int a = -2; a <= 2; a++)
@@ -393,6 +431,8 @@ namespace Heliopause
                 float size = lerp((float)(A.width & 65535u), (float)(B.width & 65535u), u) * (1.0f / 32);
                 float plain = lerp((float)(A.width >> 16), (float)(B.width >> 16), u * (1.6f - .6f * u)) * (1.0f / 128);
                 float W = RiverWidth * size, level = 1.1f * W + 22 * plain * saturate(90 / (rise + 25));
+                if (revision == 4)
+                    RiverMargin(e, wander, d, W, level, z, px, ref rim, ref inlet, ref clear);
                 float r = max(0, d - level) / side, rq = sqrt(r * r + .012f), x = max(0, rq - .10954451f), dx = r / rq;
                 away = min(away, r);
                 float root = sqrt(sqrt(x)), fall = exp(-x * root);
@@ -400,6 +440,10 @@ namespace Heliopause
                 tilt /= sqrt(1 + 1.1f * steep * steep);
                 float y = lerp(1 - fall + .16f * x, tilt * x, sharp), dy = lerp(1.25f * root * fall + .16f, tilt, sharp) * dx / side;
                 float ch = saturate(1 - d / W), deep = z - (.06f * W + .8f) * ch * (2 - ch), over = max(0, d / span - .95f) * 1.45f;
+                // At confluences an adjacent shelf can lift the weighted bed
+                // above the channel. Pin its centre and ease off toward the rim.
+                if (revision == 4 && ch > 0)
+                    channelBed = min(channelBed, deep + 4 * (1 - ch) * (1 - ch) / ch);
                 float top = revision >= 2 ? deep + rise * y + 14000 * over * over * over - soft * log(reach) : z + rise * y - (.06f * W + .8f) * ch * (2 - ch) + 14000 * over * over * over - soft * log(reach);
                 float3 g = e * (rise * dy / d) + ab * ((hb - ha) / l2 * 6 * u * (1 - u));
                 float wet = saturate((size * damp - 2.94f) / .93f) * Ease(3.6f, 1.15f, d / W);
@@ -415,6 +459,14 @@ namespace Heliopause
             s.flow = saturate(flow) * land;
             bank = revision >= 2 ? max(low, bottom / sum) : low;
             hold = revision >= 2 ? max(saturate(wetted), 1 - Ease(0, .06f, away)) * land : saturate(wetted) * land;
+            if (revision == 4)
+            {
+                bank = min(bank, channelBed) + clear * rim * (1 - inlet);
+                // Carry the drowned floor out beneath the valley sides.
+                float flood = clear * inlet * land;
+                bank = lerp(bank, min(bank, Drowned - 3), flood);
+                hold = max(hold, flood);
+            }
         }
 
         static float2 Comb(in Place p, int level, uint salt, float3 s, float firm)
@@ -567,6 +619,8 @@ namespace Heliopause
             if (px < 3000)
                 h += 95 * .7f * (1 - relief) * (1 - sea) * (1 - s.flow) * Ease(0, 160, Hs) * Keep(px, 8192)
                     * max(-.2f, Swell(p, -3, 140).w);
+            if (revision == 4)
+                h = Beds(p, h, sqrt(s1), hard, o.moist, s.flow, px);
             s.height = lerp(h, bank, hold) - Drowned;
             s.floor = max(0, s.floor - Drowned);
             return s;

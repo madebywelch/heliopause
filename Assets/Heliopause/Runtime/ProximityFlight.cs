@@ -964,6 +964,13 @@ namespace Heliopause
             CourseChange=0;
             Impact=Mathf.MoveTowards(Impact,0,dt*2);
             if(dt<=0) return;
+            // Extract stops sampling the crater at release. Ease the remaining
+            // camera lift back to the hull even when flying from the chair.
+            if(!Embedded && SurfaceRise>0)
+            {
+                SurfaceRise*=Mathf.Exp(-3*dt);
+                if(SurfaceRise<.001f) SurfaceRise=0;
+            }
             // Home.Tick publishes the first shell after this flight step.
             if(awaitingDeck)
             {

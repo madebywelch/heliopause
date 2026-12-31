@@ -1239,10 +1239,14 @@ namespace Heliopause
                     Require(Aboard() || !game.Local.Embedded && (game.transform.position-Ship.Side.Sill).magnitude>4,"the door takes the pilot back in");
                     if(!Aboard())
                     {
-                        var motor=game.GetComponent<CharacterController>();
-                        var up=Quaternion.Inverse(game.Rotation)*Vector3.up;
-                        motor.enabled=false;
-                        game.transform.position=Ship.Side.Sill+Vector3.ProjectOnPlane(Vector3.left*2.6f,up)-up*Vector3.Dot(Ship.Side.Sill-game.transform.position,up);
+                        // Walk from the landing spot to within hand reach of the hanging line.
+                        var up=game.Feet.LocalUp;
+                        Vector3 ToLine()=>Vector3.ProjectOnPlane(Ship.Side.Sill-game.transform.position,up);
+                        for(float t=0;t<10 && ToLine().magnitude>1.7f;t+=Frame)
+                        {
+                            Input(Turn(ToLine()),Key.W);
+                            yield return null;
+                        }
                         yield return Wait(1);
                         yield return Aim(Ship.Side.Sill);
                     }

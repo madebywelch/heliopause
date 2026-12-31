@@ -270,7 +270,8 @@ namespace Heliopause
             for(int i=0;i<n;i++)
             {
                 var c=touching[i];
-                if(c==player || c==self || aboard && Drawn.Covers(c)) continue;
+                // A saved cabin clump can wake while the pilot is outside.
+                if(c==player || c==self || aboard && (Drawn.WalkingOnly(c) || Drawn.Covers(c))) continue;
                 float far=c is MeshCollider { convex:false } ? .0004f : (c.ClosestPoint(at)-at).sqrMagnitude+1e-7f*c.bounds.size.magnitude;
                 if(far>=near) continue;
                 near=far;

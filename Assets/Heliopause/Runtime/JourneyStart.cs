@@ -91,9 +91,30 @@ namespace Heliopause
             new(-49972,37708,(740,-404),(-9,374),(-1561,2146)),
             new(-49608,26348,(738,994),(-244,-299),(1010,108))
         };
+        // Rounded pulse outcrops of Strata.BaySchist, measured on both lands.
+        [Unity.Scripting.LifecycleManagement.NoAutoStaticsCleanup]
+        static readonly Start[] bay={
+            new(-49972,37708,(740,-404),(-9,374),(111,590)),
+            new(-49608,26348,(738,994),(-244,-299),(-119,682))
+        };
+        // Leave room beside the exposed sheet for Swift and her ramp.
+        static bool SchistClearing(double east,double north,float radius,bool rocks=false)
+        {
+            foreach(var site in bay)
+            {
+                var mark=site.Marks[2];
+                double x=east-site.East-mark.east, z=north-site.North-mark.north;
+                // Keep the vein's exposed flakes at the mark. Trees stay out of
+                // the whole clearing, including the rock the player scans.
+                double distance=x*x+z*z;
+                if(distance<(24+radius)*(24+radius) && (!rocks || distance>=5*5)) return true;
+            }
+            return false;
+        }
+
         static Start[] Starts=>!OceanWorld.Highland(0)?original:ReliefMap.Revision switch
         {
-            2 or 3 => spurs, // Same bay, backup clearing and ore marks on both lands.
+            2 or 3 => Strata.BaySchist?bay:spurs, // Same bay, backup clearing and ore marks on both lands.
             _ => uplands
         };
         internal (string name,int east,int north)[] Finds

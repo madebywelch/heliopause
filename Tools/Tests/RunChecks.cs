@@ -1829,6 +1829,25 @@ namespace Heliopause
                 cost=before-e.PowerPercent;
                 return e.InOrbit ? seconds : float.PositiveInfinity;
             }
+            // Same Vesper face as the Swift cruise checks, here on Kestrel.
+            bool safe=e.Settings.safeAutopilot;
+            e.Settings.safeAutopilot=true;
+            var approach=Quaternion.Euler(0,75,0);
+            var heading=approach*Vector3.forward;
+            e.StopTurn(approach);
+            e.SetLimiter(1);
+            e.Local.ManualEntry((28692.56-2433*heading.x)/OceanWorld.Radius,
+                (72197.38-2433*heading.z)/OceanWorld.Radius,933,heading*811);
+            e.HelmAction("Cruise");
+            Station(e,Expedition.Station.Walking);
+            Check(e.Cruising,"cruise carries on after leaving the helm");
+            Fly(10);
+            Check(!e.Cruising && e.Holding && e.PilotSpeed<.4f && e.Local.ImpactCount==0 &&
+                e.Local.Clearance>0 && e.damage.Integrity==100,"safe autopilot stops unattended cruise before the mountain");
+            Station(e,Expedition.Station.Helm);
+            e.Settings.safeAutopilot=safe;
+            Put("Holding",false);
+
             float rise=Leave(1,0,out float cheap,Key.Space);
             Check(rise<100,$"Space reaches space in {rise:F0} s for {cheap:F1}% of the battery");
             float limited=Leave(Expedition.LimiterAt(100),0,out _,Key.Space);

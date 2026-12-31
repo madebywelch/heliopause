@@ -213,6 +213,7 @@ namespace Heliopause
         {
             OceanWorld.World=0;
             GroundLog.Reset();
+            Strata.BaySchist=false;
             TestFlight=nextDeparture==Departure.Test;
             if(TestFlight) LifeLedger.Clear();
             BinarySystem.Reset();
@@ -1690,9 +1691,12 @@ namespace Heliopause
         {
             // Only the pilot simulates this hull. An isolated or switched-off
             // drive stays off, just as it does for the manual brake.
+            // Cruise flies with an empty chair. Keep the stop engaged after
+            // it cancels cruise, until the ship has settled into a hover.
+            bool guarded=Seat==Station.Helm || Cruising || SafeBraking;
             if(!Settings.safeAutopilot || !Powered || InOrbit || !Hovering || Waterborne ||
                 Local.Lifting || Local.Sprung || Local.HullRest || Local.Tumbling ||
-                Route.Active || Route.Assisting || Lost || Seat!=Station.Helm)
+                Route.Active || Route.Assisting || Lost || !guarded)
             {
                 SafeBraking=SoftSink=false;
                 interrupted=Vector3.zero;

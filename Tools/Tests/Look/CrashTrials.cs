@@ -873,7 +873,7 @@ namespace Heliopause
         }
 
         // I, then Space or W, held until she hovers.
-        static IEnumerator Free(Expedition e,Camera shoot,string label,Key key,bool cold,bool save,bool quiet)
+        static IEnumerator Free(Expedition e,Camera shoot,string label,Key key,bool cold,bool save,bool quiet,bool view)
         {
             double x=e.Latitude*OceanWorld.Radius,z=e.SurfaceAngle*OceanWorld.Radius;
             Call(e,"SetStation",Expedition.Station.Helm);
@@ -883,6 +883,13 @@ namespace Heliopause
             if(!e.EngineOn) yield return Tap(Key.I);
             if(!e.EngineOn) { Judge(false,$"{label} the engine starts with I, hull {e.damage.Integrity:F0}%, power {e.Power.Live}, seat {e.Seat}, says '{e.Message}'"); yield break; }
             if(!cold) while(e.EngineSpool<1) yield return null;
+            // crash-trial-stay-log-view-110. Project onto camera up so terrain
+            // shortening the boom and the impact horizon cannot change the reading.
+            var eye=e.eyes.transform;
+            var chair=eye.localPosition;
+            float Height() => Vector3.Dot(eye.position,eye.up)/Mathf.Cos(24*Mathf.Deg2Rad);
+            if(view) yield return Tap(Key.V);
+            float buriedHeight=Height();
             float start=Time.time,last=e.Local.Position.y,jump=0,slack=0,speed=0,hull=e.damage.Integrity;
             var redraw=e.gameObject.AddComponent<Redraw>();
             redraw.game=e;
@@ -924,8 +931,22 @@ namespace Heliopause
             }
             float took=Time.time-start;
             bool free=!e.Local.Embedded;
+            float released=e.Local.SurfaceRise;
             yield return Wait(.6f);
             Keys();
+            if(view)
+            {
+                yield return Wait(1.4f);
+                float clearHeight=Height();
+                Judge(free && e.Exterior && buriedHeight>1.1f && Mathf.Abs(clearHeight-1)<.05f &&
+                    e.Local.SurfaceRise<=Mathf.Max(.001f,released*.01f),
+                    $"{label} outside target {buriedHeight:F3} m buried, {clearHeight:F3} m clear, SurfaceRise {released:F3} m at release and {e.Local.SurfaceRise:F3} m two seconds later");
+                yield return Tap(Key.V);
+                Judge(!e.Exterior && Vector3.Distance(eye.localPosition,chair)<.01f,
+                    $"{label} chair before {chair:F3}, after {eye.localPosition:F3}");
+                UnityEngine.Object.Destroy(redraw);
+                yield break;
+            }
             yield return Wait(4);
             float after=Solid(e,x,z);
             Judge(free && e.Hovering && !e.Local.Embedded && Mathf.Abs(after-before)<Mathf.Max(25,.05f*whole) && jump<.45f && slack<.3f && e.damage.Integrity>=hull-1,
@@ -1004,9 +1025,36 @@ namespace Heliopause
             UnityEngine.Object.Destroy(store);
         }
 
+        // Count the sites the repair survey shows, including breaches (which replace
+        // the ordinary mark at the contact). A gasket is neither glass nor plate.
+        static void Thirds(Expedition e,string name)
+        {
+            float fore=float.MinValue,aft=float.MaxValue;
+            foreach(var face in HullForm.Current.skin)
+            {
+                fore=Mathf.Max(fore,face.point.z);
+                aft=Mathf.Min(aft,face.point.z);
+            }
+            int Third(float z) => Mathf.Clamp((int)(3*(fore-z)/(fore-aft)),0,2);
+            int[] dents=new int[3],tears=new int[3],glass=new int[3];
+            foreach(var site in e.damage.SurveySites())
+            {
+                int i=Third(site.Point.z);
+                switch(site.Label)
+                {
+                    case "Door dented": case "Plate dented": case "Plates buckled": case "Plates dished": dents[i]++; break;
+                    case "Plates torn": tears[i]++; break;
+                    case "Glass fracture": glass[i]++; break;
+                }
+            }
+            foreach(var hole in e.damage.Leaks)
+                if(!hole.Hatch) (hole.Pane==HullDamage.Pane.None ? tears : glass)[Third(hole.Point.z)]++;
+            Debug.Log($"LOOK thirds {name} front/mid/stern dents {string.Join("/",dents)} tears {string.Join("/",tears)} glass {string.Join("/",glass)}");
+        }
+
         static IEnumerator Trial(Expedition e,Camera shoot,Predicate<string> has,string label,float speed)
         {
-            var (way,pitch,path,roll)=has("flat") ? ("flat",4f,20f,0f) : has("belly") ? ("belly",0,84,0) : has("tail") ? ("tail",-70,80,0) : has("roll") ? ("roll",12,40,has("lee") ? -115 : 115) : ("nose",70,72,0);
+            var (way,pitch,path,roll)=has("flat") ? ("flat",4f,20f,0f) : has("belly") ? ("belly",0,84,0) : has("side") ? ("side",0,90,90) : has("tail") ? ("tail",-70,80,0) : has("roll") ? ("roll",12,40,has("lee") ? -115 : 115) : ("nose",70,72,0);
             double x,z;
             string ground=has("slope") ? "slope" : has("coast") ? "coast" : has("sand") ? "sand" : has("dune") ? "dune" : has("snow") ? "snow" : has("rock") ? "rock" : "soil";
             ImpactField.Reset();
@@ -1028,6 +1076,20 @@ namespace Heliopause
                 string name=round==0 ? label : label+"-again";
                 yield return Drop(e,x,z,speed,pitch,path,roll);
                 Tell(e,name);
+                if(has("thirds"))
+                {
+                    Thirds(e,name);
+                    if(!quiet)
+                    {
+                        // Lift the wreck clear of the pit to show both ends in daylight.
+                        e.Local.ManualEntry(x/OceanWorld.Radius,z/OceanWorld.Radius,OceanWorld.Height(x,z)+45,Vector3.zero);
+                        e.StopTurn(Quaternion.identity);
+                        yield return Wait(.4f);
+                        yield return shoot(name+"-front",new Vector3(8,5,10),Vector3.up,Vector3.up,49);
+                        yield return shoot(name+"-back",new Vector3(8,5,-11),Vector3.up,Vector3.up,49);
+                    }
+                    yield break;
+                }
                 Judge(float.IsFinite(e.Local.Position.y) && !e.Lost && (e.Local.Embedded || !e.Local.Active),name+" came to rest");
                 int soiled=Soiled(e,out string where);
                 Judge(soiled<4,$"{name} no ground stands in the cabin, {soiled} corners{where}, wreck {Wreck.Active}");
@@ -1059,8 +1121,10 @@ namespace Heliopause
                     if(e.CargoRamp!=null) yield return Stroll(e,shoot,name,quiet);
                     if(e.Local.Embedded) yield return Through(e,shoot,name,quiet);
                 }
-                if(e.Local.Embedded) yield return Free(e,shoot,name,round==0 ? Key.Space : Key.W,has("cold")!=(round==1),has("save"),quiet);
+                if(e.Local.Embedded) yield return Free(e,shoot,name,round==0 ? Key.Space : Key.W,has("cold")!=(round==1),has("save"),quiet,has("view"));
+                else if(has("view")) Judge(false,name+" needs a buried ship");
                 else Debug.Log($"LOOK {name} lies free, nothing holds her");
+                if(has("view")) yield break;
             }
             for(int k=1;k<=3;k++)
             {

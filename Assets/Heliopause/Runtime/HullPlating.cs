@@ -899,7 +899,7 @@ namespace Heliopause
                 start+=cut.faces[k].Count;
             }
             mesh.bounds=cut.bounds;
-            mesh.UploadMeshData(true); // nothing reads it back
+            mesh.UploadMeshData(!sheet.shell && !sheet.leaf); // Foam follows the cut pressure shell.
             sheet.filter.sharedMesh=mesh;
             if(prior) Object.Destroy(prior);
         }

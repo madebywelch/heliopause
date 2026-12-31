@@ -8,6 +8,8 @@ namespace Heliopause
 {
     // HELIOPAUSE_FREIGHT_TEST=clumsy bash Tools/Tests/Freight/freight-tests.sh
     // HELIOPAUSE_SHIP=Swift HELIOPAUSE_FLIGHT=boost selects a single approach.
+    // HELIOPAUSE_SHIP=Swift HELIOPAUSE_FLIGHT=ridge flies the 60 cruise approaches.
+    // HELIOPAUSE_FLIGHT=landings checks just the twenty ordinary arrivals per hull.
     public static partial class HelmChecks
     {
         static void LayPad(double x,double z,float level)
@@ -33,7 +35,10 @@ namespace Heliopause
                 throw new InvalidOperationException("Expected the first journey at seed 987735");
             var selected=Environment.GetEnvironmentVariable("HELIOPAUSE_FLIGHT");
             bool storm=Environment.GetEnvironmentVariable("HELIOPAUSE_STORM")=="1";
-            bool Want(string name) => string.IsNullOrEmpty(selected) || selected==name;
+            bool ridge=selected=="ridge",landings=selected=="landings";
+            string mode="";
+            bool Want(string name) => string.IsNullOrEmpty(selected) || selected==name ||
+                landings && (name.StartsWith("pad") || name.StartsWith("slope") || name.StartsWith("open") || name.StartsWith("water"));
             // Also compile on the baseline, before the autopilot exists.
             var braking=Array.Find(typeof(Expedition).GetProperties(Hidden),p=>p.Name=="SafeBraking");
             var safe=Environment.GetEnvironmentVariable("HELIOPAUSE_SAFE");
@@ -56,7 +61,9 @@ namespace Heliopause
 
             void FlyIn(string name,double x,double z,float y,Quaternion pose,Vector3 v,params Key[] held)
             {
-                if(!Want(name)) return;
+                if(!ridge && !Want(name)) return;
+                bool walking=mode is "walking" or "walking-map";
+                bool chart=mode is "map" or "walking-map";
                 GroundLog.Reset();
                 BinarySystem.Reset();
                 var f=new ProximityFlight();
@@ -68,7 +75,21 @@ namespace Heliopause
                 if(name=="off") game.HelmAction("Engine");
                 game.weather.Airflow.StartAt(storm,game.Latitude,game.SurfaceAngle);
                 for(int i=0;i<4;i++) Scenery();
+                if(ridge)
+                {
+                    Put(game,"FlightInput",Vector3.forward);
+                    game.HelmAction("Cruise");
+                    if(walking)
+                    {
+                        typeof(Expedition).GetMethod("SetStation",Hidden).Invoke(game,new object[]{Expedition.Station.Walking});
+                        // Fixed flight steps skip the camera animation that unlocks the chart.
+                        Put(game,"standing",0f);
+                    }
+                    if(chart) game.Map.Show(game);
+                    Check(game.Cruising && game.Map.Open==chart,"cruise and chart set for "+name);
+                }
                 Press(held);
+                bool boosted=false;
                 int pull=-1,hit=-1;
                 float speed=0;
                 string what="air";
@@ -79,10 +100,13 @@ namespace Heliopause
                 {
                     if(name=="launch" && step==61) Press(Key.W);
                     if(name=="release" && step==31) Press();
-                    flight(game.Hands,Dt);
+                    flight(chart?null:game.Hands,Dt);
+                    boosted|=game.Boosting;
                     tookOver|=braking?.GetValue(game) is true;
                     Scenery();
                     game.Warning.Tick(Dt);
+                    if(ridge && (f.Contacts.Count>0 || f.HardLanding || game.Lost ||
+                        tookOver && !game.SafeBraking && game.PilotSpeed<.4f)) break;
                     if(!armed)
                     {
                         armed=f.Active && !f.Lifting && !f.Sprung;
@@ -108,6 +132,16 @@ namespace Heliopause
                     if(hit<0 && pull<0 && game.Warning.Urgent) pull=step;
                     crash|=f.HardLanding || game.damage.Integrity<100 || game.damage.LegsIntact<4;
                 }
+                if(ridge)
+                {
+                    bool stopped=boosted==(mode=="boost") && tookOver && !game.Cruising && game.Holding && game.PilotSpeed<.4f &&
+                        f.Contacts.Count==0 && !f.HardLanding && !crash && !game.Lost && f.Clearance>0;
+                    Check(stopped,$"{name} boost={boosted} brake={tookOver} speed={game.PilotSpeed:F1} gap={f.Clearance:F1} touches={f.Contacts.Count}");
+                    if(chart) game.Map.Close();
+                    if(walking) SeatPilot();
+                    flown++;
+                    return;
+                }
                 if(!armed) throw new InvalidOperationException("Did not lift off");
                 flown++;
                 if(crash) crashes++;
@@ -116,6 +150,26 @@ namespace Heliopause
                 // legs, PULL UP lead seconds, object, contact tick, takeover.
                 string lead=pull>=0 && hit>=0 ? ((hit-pull)*Dt).ToString("F2",System.Globalization.CultureInfo.InvariantCulture) : "-";
                 Debug.Log(FormattableString.Invariant($"HELM row {game.Hull.Name} {name} {(crash?1:0)} {speed:F2} {game.damage.Integrity:F1} {game.damage.LegsIntact} {lead} {what} {hit} {(tookOver?1:0)}"));
+            }
+
+            if(ridge)
+            {
+                Put(game,"GearDown",false);
+                game.damage.skin.GetComponent<LandingGear>().Restore(false);
+                // Three seconds back along clear approaches to the recorded
+                // face. Gear stowed to isolate terrain from air load damage.
+                foreach(int bearing in new[]{30,75,135})
+                foreach(int speed in new[]{200,500,811,900})
+                foreach(string controls in new[]{"helm","boost","map","walking","walking-map"})
+                {
+                    mode=controls;
+                    var pose=Quaternion.Euler(0,bearing,0);
+                    var direction=pose*Vector3.forward;
+                    FlyIn($"ridge-{bearing}-{speed}-{mode}",28692.56-speed*3*direction.x,72197.38-speed*3*direction.z,
+                        933,pose,direction*speed,mode=="boost"?new[]{Key.LeftShift}:Array.Empty<Key>());
+                }
+                Check(flown==60,"60 cruise approaches");
+                yield break;
             }
 
             double east=site.East,north=site.North;
@@ -146,14 +200,15 @@ namespace Heliopause
             Land("slope",-17160,1640,OceanWorld.Height(-17160,1640)-sole,bank);
             Land("water",-13320,6920,0,level);
             FlyIn("splash",-13320,6920,100,level,down*16,Key.C);
-            if(Want("fast") || selected.StartsWith("pad",StringComparison.Ordinal))
+            if(landings || Want("fast") || selected.StartsWith("pad",StringComparison.Ordinal))
             {
                 float floor=OceanWorld.Height(east,north);
                 LayPad(east,north,floor);
                 Land("pad",east,north,floor+.5f-sole,level);
                 FlyIn("fast",east,north,floor+.5f-sole+35,level,down*15,Key.C);
             }
-            Check(flown==(string.IsNullOrEmpty(selected)?29:1),$"{game.Hull.Name} crashed {crashes}/{flown}, autopilot intervened {interventions}");
+            if(landings) Check(flown==20 && crashes==0 && interventions==0,$"{game.Hull.Name} ordinary landings {flown}, crashes {crashes}, interventions {interventions}");
+            else Check(flown==(string.IsNullOrEmpty(selected)?29:1),$"{game.Hull.Name} crashed {crashes}/{flown}, autopilot intervened {interventions}");
             yield break;
         }
     }

@@ -80,11 +80,37 @@ namespace Heliopause
         // From the first hard contact until the wreck lies still, every touch
         // digs in again. Between two touches the ship flies as it always does.
         bool crashing;
-        float hardest;
+        float hardest,foldSpeed;
         bool opened; // this crash has torn a hole in the hull
         // The hull comes to rest on the ground out of a shallow dent.
         bool toppling;
         float blowDelay;
+        Quaternion impactPose;
+        float energyLeft, leadingEnd, trailingEnd;
+        bool endOn;
+
+        // Per unit mass, twice the energy available to crush the hull. The
+        // solver already brakes the ship, so this only limits repeated strikes.
+        void ImpactLoad(Quaternion pose,Vector3 velocity)
+        {
+            impactPose=pose;
+            energyLeft=velocity.sqrMagnitude;
+            float axial=(Quaternion.Inverse(pose)*velocity.normalized).z;
+            endOn=Mathf.Abs(axial)>.7f;
+            if(!endOn) return;
+            float fore=float.MinValue,aft=float.MaxValue;
+            foreach(var face in HullForm.Current.skin)
+            {
+                fore=Mathf.Max(fore,face.point.z);
+                aft=Mathf.Min(aft,face.point.z);
+            }
+            (leadingEnd,trailingEnd)=axial>0 ? (fore,aft) : (aft,fore);
+        }
+
+        // Outside the crush zone only a scrape remains, below glass crazing.
+        float Crush(float z) => !endOn ? 1 :
+            1-Mathf.SmoothStep(0,1,Mathf.InverseLerp(.16f,.33f,Mathf.InverseLerp(leadingEnd,trailingEnd,z)));
+
         // The pull has broken the soil loose, and the hole has slumped.
         bool loosened;
         Vector3 wayOut;
@@ -118,7 +144,7 @@ namespace Heliopause
                 toppling=false;
                 blows=0;
                 blowDelay=0;
-                if(!crashing) { hardest=0; opened=false; }
+                if(!crashing) { hardest=foldSpeed=0; opened=false; }
             }
             var body=new GroundPlough.Body { east=east,height=altitudeMetres,north=north,
                 pose=prior,velocity=v,spin=AngularVelocity };
@@ -128,7 +154,11 @@ namespace Heliopause
             // Still in the air. Let ordinary flight move the ship, which keeps
             // the controls live until the moment of contact.
             if(!soil.Started) return false;
-            if(!wasStarted) Struck(game,body);
+            if(!wasStarted)
+            {
+                ImpactLoad(game.Rotation,v);
+                Struck(game,body);
+            }
             east=body.east;
             altitudeMetres=body.height;
             north=body.north;
@@ -180,13 +210,7 @@ namespace Heliopause
                 game.Hands.Crash();
             }
             crashing=true;
-            if(soil.EntrySpeed>hardest)
-            {
-                hardest=soil.EntrySpeed;
-                folded=0;
-                folds=(int)Mathf.Clamp((hardest-18)/9,0,8);
-                foldDelay=.05f;
-            }
+            hardest=Mathf.Max(hardest,soil.EntrySpeed);
             HardLanding=true;
             ContactSpeed=soil.EntrySpeed;
             ImpactCount++;
@@ -213,15 +237,33 @@ namespace Heliopause
                         game.damage.Contact(LandingGear.Feet[i],Quaternion.Inverse(body.pose)*Vector3.up,speed,i+2,cause:"plough impact");
                 }
             var hit=soil.Worst;
-            float severity=hit.speed*soil.Matter.blow;
+            // Rolling onto another face loads it with the motion still left.
+            if(Quaternion.Angle(impactPose,body.pose)>55) ImpactLoad(body.pose,body.velocity);
+            float raw=hit.speed*soil.Matter.blow;
+            float available=Mathf.Min(raw,Mathf.Sqrt(energyLeft));
+            float severity=Mathf.Lerp(Mathf.Min(available,4),available,Crush(hit.point.z));
             if(blowDelay>0 || blows>=14 || severity<=2.5f || blows>0 && (hit.point-struck).sqrMagnitude<6) return;
             // A crash that is hard enough opens the hull once, where it touched. What follows
             // in the same crash has to be hard enough by itself.
             int holes=game.damage.LeakCount;
-            bool tears=!opened && hardest>25;
+            bool tears=!opened && hit.speed>22.5f && severity>4;
             var inward=hit.inward;
             var at=Touched(game,body,hit.point,ref inward,tears);
-            game.damage.Contact(at,inward,severity,0,tears ? true : null);
+            if(severity<=4) game.damage.Scrape(at,inward,severity);
+            else
+            {
+                // Delayed folds come from the closing blow, never from the
+                // speed along the wall of the furrow.
+                if(hit.speed>foldSpeed)
+                {
+                    foldSpeed=hit.speed;
+                    folded=0;
+                    folds=(int)Mathf.Clamp((foldSpeed-18)/9,0,8);
+                    foldDelay=.05f;
+                }
+                game.damage.Contact(at,inward,severity,0,tears ? true : null);
+                energyLeft=Mathf.Max(0,energyLeft-severity*severity);
+            }
             opened|=game.damage.LeakCount>holes;
             struck=hit.point;
             blowDelay=.05f;
@@ -283,13 +325,15 @@ namespace Heliopause
             var skin=HullForm.Current.skin;
             int site=unchecked((int)Math.Floor(soil.Entry.east)*7+(int)Math.Floor(soil.Entry.north));
             // Some only dent and some tear off their ribs.
-            float speed=Mathf.Clamp(.34f*hardest,6,29)*Mathf.Lerp(.4f,1,Rubble.Chance(OceanWorld.World,site,1000+folded));
+            float speed=Mathf.Clamp(.34f*foldSpeed,6,29)*Mathf.Lerp(.4f,1,Rubble.Chance(OceanWorld.World,site,1000+folded));
             for(int k=0;k<24;k++)
             {
                 var s=skin[(int)(Rubble.Chance(OceanWorld.World,site,24*folded+k)*skin.Length)%skin.Length];
+                float load=Crush(s.point.z);
+                if(load*speed<=2) continue;
                 var p=game.Rotation*s.point;
                 if((game.Rotation*s.normal).y<-.2f || altitudeMetres+p.y<soil.Top(east+p.x,north+p.z)+.3f) continue;
-                game.damage.Contact(s.point,-s.normal,speed,0,false);
+                game.damage.Contact(s.point,-s.normal,speed*load,0,false);
                 break;
             }
             folded++;
@@ -477,7 +521,7 @@ namespace Heliopause
                 if(loose<.25f || loose<4 && (!DugGround.Idle || ImpactField.TryPress(OceanWorld.World,held.x,held.z,held.reach,out _))) return;
                 loose=-1;
                 Embedded=HullRest=loosened=false;
-                Buried=BurialDepth=SurfaceRise=0;
+                Buried=BurialDepth=0;
                 Active=toppling=Tumbling=true;
                 Velocity=AngularVelocity=Vector3.zero;
                 Clearance=0;

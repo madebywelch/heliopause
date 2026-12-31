@@ -10,6 +10,7 @@ namespace Heliopause
         internal CrewFrame DepartWithCrew(uint seed,int dock,double epoch,float weatherTime,Vector2Int[] berths,Mooring? saved)
         {
             GroundLog.Reset();
+            Strata.BaySchist=false;
             OceanWorld.World=0;
             var site=berths==null ? LandingSite.ForCrew(seed,dock,saved) : LandingSite.ForCrew(berths,dock);
             BinarySystem.Reset(epoch);

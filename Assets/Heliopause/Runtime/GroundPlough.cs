@@ -217,7 +217,8 @@ namespace Heliopause
                         pressure = hold + ground.inertia * into * into;
                         normal = pressure * s.area / (into + Creep);
                         // Skin buckles under the blow and is only scoured by the slide.
-                        float blow = .75f * into + .15f * size;
+                        bool grazing = into < .25f * size;
+                        float blow = grazing ? Mathf.Min(3.6f, .15f * size) : .9f * into;
                         if (blow > Worst.speed && size > 2) Worst = new Blow { point = s.point, inward = -s.normal, speed = blow };
                     }
                     float rub = broken ? Mathf.Max(ground.friction, Rough) : ground.friction;

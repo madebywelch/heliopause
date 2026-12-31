@@ -10,12 +10,17 @@ ask = argparse.ArgumentParser()
 ask.add_argument('map'); ask.add_argument('out')
 ask.add_argument('--formula', default=here / '../../Assets/Heliopause/Shaders/Relief.hlsl')
 ask.add_argument('--views', default='valley,spur,crest,saddle,square,globe')
+ask.add_argument('--beds', action='store_true', help='revision 4 on Vesper2.bytes')
 ask.add_argument('--check', action='store_true')
 a = ask.parse_args()
 out = pathlib.Path(a.out).resolve(); out.mkdir(parents=True, exist_ok=True)
 text = pathlib.Path(a.formula).read_text()
 revision = 2 if pathlib.Path(a.map).name == 'Vesper2.bytes' else 1
-if revision == 2:
+if a.beds:
+    if revision != 2:
+        ask.error('--beds needs Vesper2.bytes')
+    text = '#define RELIEF_BEDS\n' + text
+elif revision == 2:
     text = '#define RELIEF_SPURS\n' + text
 if 'float Terraces(' in text:
     text = '#define RELIEF_BAY\n' + text

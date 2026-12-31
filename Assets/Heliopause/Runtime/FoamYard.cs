@@ -173,8 +173,9 @@ namespace Heliopause
                 }
                 return best;
             }
+            if(GroundBed.Terrain(what)) return FoamClump.Planet;
             if(game.InOrbit || !game.Outside) return Deck;
-            bool hull=Abs(at.x)<9 && Abs(at.z)<23 && at.y is >-5 and <8 && !GroundBed.Terrain(what) && root.name!="Homes";
+            bool hull=Abs(at.x)<9 && Abs(at.z)<23 && at.y is >-5 and <8 && root.name!="Homes";
             return hull ? Deck : FoamClump.Planet;
         }
 
@@ -294,7 +295,7 @@ namespace Heliopause
             hit=drawn;
             int n=Physics.RaycastNonAlloc(from,way,hits,far,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore), best=-1;
             for(int i=0;i<n;i++)
-                if(hits[i].collider!=player && hits[i].collider!=self && (best<0 || hits[i].distance<hits[best].distance) && !Drawn.Encloses(hits[i]) &&
+                if(hits[i].collider!=player && hits[i].collider!=self && (best<0 || hits[i].distance<hits[best].distance) && !Drawn.WalkingOnly(hits[i].collider) && !Drawn.Encloses(hits[i]) &&
                     !(seen && game.steps && hits[i].collider.transform==game.steps.OuterLeaf) &&
                     !(seen && drawn.distance<hits[i].distance+behind && Drawn.Covers(hits[i].collider))) best=i;
             if(seen && drawn.distance<=far && (best<0 || drawn.distance<hits[best].distance)) return true;
@@ -343,9 +344,8 @@ namespace Heliopause
         Vector3 Skin(RaycastHit hit,Vector3 way)
         {
             var at=hit.point;
-            if(!game.Outside || !game.damage.LocalHull) return at;
-            // Keep hits on a moving fitting off the fixed skin behind it.
-            if(Drawn.Of(hit.collider,out var hold) && MovingOutside(hold.Body)) return at;
+            if(!game.Outside || !game.damage.LocalHull || GroundBed.Terrain(hit.collider) ||
+                Drawn.Aboard(hit.collider) || FoamClump.Shells.Contains(hit.collider.GetEntityId())) return at;
             return game.damage.skin.Surface(at-way*1.2f,way,out var seen) && (seen-at).sqrMagnitude<1.2f*1.2f ? seen : at;
         }
 
@@ -361,7 +361,9 @@ namespace Heliopause
             }
             var drop=new Drop { Tint=tint, At=at, Normal=normal, Seconds=seconds, Outer=!inside, Cold=!inside && Vacuum };
             var mouth=damage.Draw(at,way,inside,out int cell);
-            if(mouth!=null)
+            // A leaking gasket draws foam behind the door post. At a tear
+            // keep the actual contact, never seed a lump in the empty opening.
+            if(mouth!=null && mouth.Hole.Hatch)
             {
                 // Sucked in, and piled up a little beside the place it goes to.
                 var spot=(inside?mouth.Inner:mouth.Hole.Point)+mouth.Shift+mouth.Cells[cell];

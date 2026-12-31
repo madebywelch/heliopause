@@ -16,6 +16,8 @@ namespace Heliopause
         readonly Dictionary<string,(Transform at,ShipPlan.Body body)> bodies=new();
         // The walking colliders that hang on the hull itself.
         internal Transform Structure {get;private set;}
+        readonly HashSet<Transform> guards=new();
+        internal bool Guard(Transform part) => guards.Contains(part);
 
         // The channels that drive the bodies of a hull whose parts have to wait for
         // each other. Null where every script moves its own.
@@ -265,6 +267,7 @@ namespace Heliopause
                 var part=new GameObject(Named(solid.name)).transform;
                 part.SetParent(solid.body=="" ? Structure : Body(solid.body),false);
                 part.SetLocalPositionAndRotation(solid.center,solid.rotation);
+                if(solid.use=="guard") guards.Add(part);
                 if(solid.shape=="capsule")
                 {
                     var capsule=part.gameObject.AddComponent<CapsuleCollider>();

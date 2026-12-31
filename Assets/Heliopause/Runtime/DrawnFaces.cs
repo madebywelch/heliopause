@@ -35,7 +35,9 @@ namespace Heliopause
         readonly List<Node> nodes=new();
         readonly Dictionary<Transform,Node> twins=new(), sources=new();
         // Found so far, and those that become shapes.
-        List<(Node node,Mesh mesh)> gathered=new(), coming=new();
+        readonly List<(MeshFilter filter,MeshCollider shape,Mesh original)> breakable=new();
+        int openings;
+        List<(Node node,Mesh mesh,MeshFilter filter)> gathered=new(), coming=new();
         IEnumerator<bool> gathering;
         RaycastHit[] hits=new RaycastHit[24];
         Scene scene;
@@ -71,7 +73,7 @@ namespace Heliopause
             Halt();
             Ready=false;
             foreach(var node in nodes) if(node.Twin) Object.Destroy(node.Twin.gameObject);
-            nodes.Clear(); twins.Clear(); sources.Clear(); coming.Clear(); gathered.Clear(); things.Clear(); bare.Clear(); thing=null; Moved.Clear();
+            breakable.Clear(); nodes.Clear(); twins.Clear(); sources.Clear(); coming.Clear(); gathered.Clear(); things.Clear(); bare.Clear(); thing=null; Moved.Clear();
             next=Faces=Shapes=0;
             gathering=null;
             model=null;
@@ -114,11 +116,12 @@ namespace Heliopause
             for(;next<coming.Count;next++)
             {
                 if(Time.realtimeSinceStartupAsDouble>until) return;
-                var (node,mesh)=coming[next];
+                var (node,mesh,filter)=coming[next];
                 if(!mesh || !node.Source) continue;
                 var shape=node.Twin.gameObject.AddComponent<MeshCollider>();
                 shape.cookingOptions=Cooking;
                 shape.sharedMesh=mesh;
+                if(filter) breakable.Add((filter,shape,mesh));
                 node.Shapes.Add(shape);
                 Faces+=(int)mesh.GetIndexCount(0)/3;
                 Shapes++;
@@ -150,7 +153,7 @@ namespace Heliopause
         void Bake()
         {
             var meshes=new HashSet<EntityId>();
-            foreach(var (_,mesh) in coming) if(mesh) meshes.Add(mesh.GetEntityId());
+            foreach(var (_,mesh,_) in coming) if(mesh) meshes.Add(mesh.GetEntityId());
             halt=false;
             baking=Task.Run(() => { foreach(var id in meshes) { if(halt) return; Physics.BakeMesh(id,false,Cooking); } });
         }
@@ -167,7 +170,7 @@ namespace Heliopause
                 if(!body || !body.gameObject.activeInHierarchy || sources.ContainsKey(body) || nearby && (body.position-eye).sqrMagnitude>=36) return;
                 var node=Twin(body,new FoamHold(body,cargo:true));
                 node.Thing=true;
-                gathered.Add((node,body.GetComponent<MeshFilter>().sharedMesh));
+                gathered.Add((node,body.GetComponent<MeshFilter>().sharedMesh,null));
             }
             foreach(var bed in game.Beds) foreach(var body in bed.Cases) Case(body);
             foreach(var body in game.Cases.Bodies) Case(body);
@@ -255,11 +258,13 @@ namespace Heliopause
                 foreach(var part in level.Parts)
                 {
                     drawn.Add(part.Transform);
-                    if(level!=model || !FoamSurface(model,part)) { if(model.Rig!=null && level==model) foreach(var piece in model.Rig.Pieces(part)) drawn.Add(piece.Transform); continue; }
+                    var skin=model.Type.Skin;
+                    bool hull=skin.Glass(part) || skin.Shell(part) || skin.Leaf(part);
+                    if(level!=model || !hull && !FoamSurface(model,part)) { if(model.Rig!=null && level==model) foreach(var piece in model.Rig.Pieces(part)) drawn.Add(piece.Transform); continue; }
                     bool split=false;
                     // A gathered mesh stays behind when one of its bodies moves.
                     if(model.Rig!=null) foreach(var piece in model.Rig.Pieces(part)) { split=true; drawn.Add(piece.Transform); Add(piece.Transform,piece.Mesh); }
-                    if(!split) Add(part.Transform,part.Mesh);
+                    if(!split) Add(part.Transform,part.Mesh,filter:hull || skin.Indoors(part) || skin.Lining(part) ? part.Transform.GetComponent<MeshFilter>() : null);
                     yield return true;
                 }
             // Basins, screens and seats that scripts of their own have built.
@@ -282,7 +287,7 @@ namespace Heliopause
             Loads();
         }
 
-        void Add(Transform part,Mesh mesh,bool thing=false)
+        void Add(Transform part,Mesh mesh,bool thing=false,MeshFilter filter=null)
         {
             if(!mesh || !mesh.isReadable || mesh.vertexCount<3 || !Faced(mesh) || part.GetComponentInParent<RollerBlind>(true)) return;
             // Cases outside the hold are gathered separately from their vehicles.
@@ -297,7 +302,7 @@ namespace Heliopause
                 node=Twin(body,hull ? default : game.hatch && body.IsChildOf(game.hatch) ? new FoamHold(game.hatch) : new FoamHold(body));
                 node.Thing=thing;
             }
-            gathered.Add((node,mesh));
+            gathered.Add((node,mesh,filter));
         }
 
         Node Twin(Transform source,in FoamHold hold)
@@ -321,6 +326,19 @@ namespace Heliopause
             bool late=frame<Time.frameCount-1, any=false;
             frame=Time.frameCount;
             Moved.Clear();
+            // Bake the original during loading. A blow or repair replaces the
+            // rendered mesh, sometimes while that first bake is still running.
+            // PressurePane also cuts subsequent holes into the same mesh.
+            int leaks=game.damage ? game.damage.LeakCount : 0;
+            foreach(var (filter,shape,original) in breakable)
+            {
+                if(!filter || !shape) continue;
+                var mesh=filter.sharedMesh==original ? original : ShipDetail.PhysicalMesh(filter);
+                if(shape.sharedMesh==mesh && (leaks==openings || mesh==original)) continue;
+                shape.sharedMesh=mesh;
+                any=true;
+            }
+            openings=leaks;
             for(int i=nodes.Count-1;i>=0;i--)
             {
                 var node=nodes[i];
@@ -513,6 +531,11 @@ namespace Heliopause
             if(things.Count>0 && what) for(var t=what.transform;t;t=t.parent) if(things.Contains(t)) return true;
             return false;
         }
+
+        // A guard stops feet even where there is no wall. Once the ship is
+        // baked, a miss on its actual faces means the spray went through.
+        internal bool WalkingOnly(Collider what) => model &&
+            (model.Rig?.Guard(what.transform)==true || Ready && walls && what.transform.IsChildOf(walls));
 
         // A box of the hull or of a part that is drawn here as well.
         internal bool Covers(Collider what)

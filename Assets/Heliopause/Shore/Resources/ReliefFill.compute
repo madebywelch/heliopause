@@ -1,7 +1,7 @@
 #pragma kernel Fill
 #pragma kernel Globe
 #pragma kernel Shade
-#pragma multi_compile_local _ RELIEF_SPURS
+#pragma multi_compile_local _ RELIEF_SPURS RELIEF_BEDS
 #include "../../Shaders/Relief.hlsl"
 
 // Fills the nested maps that every view of Vesper reads. One texel is one
