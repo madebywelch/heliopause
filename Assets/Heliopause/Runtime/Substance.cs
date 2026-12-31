@@ -51,7 +51,7 @@ namespace Heliopause
             Row(Tool.Lamp,"Hand lamp","Lights the way as long as you hold it.","60 m   /   Same battery as the tools",1,.7f);
             Row(Tool.Satellite,"Satellite","Take it out on the safety line in orbit. Open both leaves. After release, gas jets turn the case to the sun.","20 kg   /   One hour on battery",1,20);
             Row(Tool.Box,"Ore box","Set it down where you dig and the lumps go in. Beside a furnace it empties in one go.","200 kg when full   /   Carried like a case",1,5);
-            Row(Tool.Canister,"Oil canister","Aim at the wet centre of an oil seep and hold left click to fill. Carry it back to your ship.","20 L   /   Light oil",1,3);
+            Row(Tool.Canister,"Oil canister","Aim at the wet centre of an oil seep and hold left click to fill. Keep oil for the tripod drill, or pour it into an Oil tank at home to free the canister.","20 L   /   Light oil",1,3);
             Row(Tool.Tripod,"Tripod drill","E on ground to unfold. Fit rods at the head. Stand an ore box under the chute. Aim at the base to fold.","40 × 1 m rods   /   Needs 31 kW and oil",1,18);
             Row(Tool.Grip,"Multi-tool","Change modes to dig, scan or look into the distance.","Three modes",1,
                 Items.Of(Tool.Mover).Kg+Items.Of(Tool.Detector).Kg+Items.Of(Tool.Monocular).Kg);

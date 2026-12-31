@@ -1,3 +1,6 @@
+0443
+- The oil canister card now tells you where to use and store oil
+
 0442
 - You no longer see through the rim of the first iron pit
 
