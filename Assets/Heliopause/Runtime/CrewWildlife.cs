@@ -40,7 +40,7 @@ namespace Heliopause
         {
             internal FaunaContact pose;
             internal Vector2 course;
-            internal float ground;
+            internal float ground,exposure;
             internal Vector3 slope;
             internal byte guardian,quarry,partner; // Places in the packet
             internal float restPhase,lane,escape,recovery,returnDelay,age,cooldown,left;
@@ -106,6 +106,7 @@ namespace Heliopause
                 else if(p.FeedingOn!=null)
                     for(byte i=1;i<3+FaunaKinds.Count;i++) if(Meal(world,i)==p.FeedingOn) { food=i; break; }
                 w.Write(food);
+                if(FaunaKinds.Released(p.Herd,p.Species,p.Seat)) w.Write(Unit(exposure));
                 if(p.Species==FaunaKinds.Lowmane)
                 {
                     w.Write(dung.grams);
@@ -131,7 +132,7 @@ namespace Heliopause
                 p.Herd=frame.Herds[herd]; p.Species=r.ReadByte();
                 byte seat=p.Seat=r.ReadByte(); byte rank=r.ReadByte();
                 ushort generation=r.ReadUInt16();
-                if(p.Species>=FaunaKinds.Count || !LifeNiche.Native(p.Species,world) || seat>=FaunaPopulation.Seats(p.Species) || rank>=FaunaPopulation.MaxFamily) return false;
+                if(p.Species>=FaunaKinds.Count || (!LifeNiche.Native(p.Species,world) && !FaunaKinds.Released(p.Herd,p.Species,seat)) || seat>=FaunaPopulation.Seats(p.Species) || rank>=FaunaPopulation.MaxFamily) return false;
                 bool other=!FaunaPopulation.Profile(world,ref p,age) || p.Generation!=generation;
                 strange|=other;
                 p.Rank=rank;
@@ -178,6 +179,7 @@ namespace Heliopause
                     !other && p.Sentinel && (p.Predator || p.Age is FaunaAge.Juvenile or FaunaAge.Adolescent)) return false;
                 if(p.Feeding) (p.Plant,p.Focus)=(p.Focus,Vector2.zero);
                 p.FeedingOn=Meal(world,food);
+                if(FaunaKinds.Released(p.Herd,p.Species,seat)) exposure=r.ReadByte()/255f;
                 if(p.Species==FaunaKinds.Lowmane)
                 {
                     dung.grams=r.ReadSingle();
@@ -632,7 +634,7 @@ namespace Heliopause
                 ref var a=ref animals[i];
                 ref var p=ref a.pose;
                 new CrewWildlife.Sample {
-                    pose=p,dung=a.dung,ground=a.ground,slope=a.slope,course=p.Predator?a.hunt.escape:a.member.Course,
+                    pose=p,dung=a.dung,exposure=a.exposure,ground=a.ground,slope=a.slope,course=p.Predator?a.hunt.escape:a.member.Course,
                     guardian=Place(a.member.Guardian),quarry=Place(p.Quarry),partner=Place(p.Partner),
                     restPhase=a.member.restPhase,lane=a.member.lane,
                     escape=p.Predator?a.hunt.fear:a.member.escape,recovery=a.member.recovery,
@@ -704,6 +706,7 @@ namespace Heliopause
                 a.slope=Vector3.Lerp(a.slope,sample.slope,blend).normalized;
                 a.pose=p;
                 a.dung=sample.dung;
+                a.exposure=sample.exposure;
 
                 // Preserve course, appetite, family bonds and velocity on
                 // takeover. The new owner replans terrain paths locally.

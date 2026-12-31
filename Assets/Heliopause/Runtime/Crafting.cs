@@ -19,6 +19,7 @@ namespace Heliopause
         internal IReadOnlyCollection<Tool> Held => held;
         int seen=-1;
         float broken;
+        int lastReceipt;
 
         internal Crafting(Expedition game) => this.game=game;
 
@@ -33,12 +34,15 @@ namespace Heliopause
         {
             // Gold dust in the soil is a trace on the way to a vein. A handful of dirt is no ore.
             if(!Smelt.Uses(got.best) || GroundJudge.Dusty(got)) return false;
-            Break(got.best,got.grade,got.ore/Face);
+            // GroundTool records a claw catch before it credits this bite.
+            var receipt=game.Cutter.ClawContact;
+            Break(got.best,got.grade,got.ore/Face,receipt.Serial!=lastReceipt && receipt.PieceOre==got.best);
+            lastReceipt=receipt.Serial;
             return true;
         }
-        void Break(Matter ore,float grade,float lumps)
+        void Break(Matter ore,float grade,float lumps,bool caught=false)
         {
-            for(broken+=lumps;broken>=1;broken--) Flight.Offer(Stuff.Lump(ore,grade));
+            for(broken+=lumps;broken>=1;broken--) Flight.Offer(Stuff.Lump(ore,grade),caught);
         }
 
         // A block that stands in the open is ore itself, also where its vein is a thin one. It

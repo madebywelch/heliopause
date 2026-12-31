@@ -13,6 +13,13 @@ namespace Heliopause
     internal static class FaunaKinds
     {
         public const int Reedhart=0,Sailback=1,Tidecrown=2,Frostback=3,Riftstalker=4,Ledgehorn=5,Stonepip=6,Ferndiver=7,Galekite=8,Lowmane=9,Count=10;
+        // Slot 127 is outside surveyed herds. Only single adult releases use
+        // it, always in the first seat, even when far from their home world.
+        internal const uint PlacedSlot=127;
+        internal static bool Released(uint herd,int species,int seat) =>
+            (herd&PlacedSlot)==PlacedSlot && seat==0 &&
+            species is Reedhart or Frostback or Riftstalker or Ledgehorn or Ferndiver or Lowmane;
+
         // Bodies only. No herd seats, ledger entries or network species yet.
         public const int Mender=Count,Thimbleback=Count+1,Thatchcurl=Count+2,Longhand=Count+3,Hemling=Count+4,Dewneck=Count+5,Cellarer=Count+6,Pocketbill=Count+7,Stitchcase=Count+8,Foldray=Count+9,StitchcaseAdult=Count+10,Leafturner=Count+11,Tuftling=Count+12;
     }

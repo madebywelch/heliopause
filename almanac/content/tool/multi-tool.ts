@@ -18,7 +18,7 @@ export default {
     "oil",
   ],
   since: "0279",
-  changed: "0326",
+  changed: "0376",
   related: ["soil-hose", "home", "furnace", "first-flight", "sealing-foam", "liquids"],
   summary:
     "The multi-tool is a claw with four working ends. You start with all four in one belt slot in New journey and Free flight.",
@@ -47,7 +47,7 @@ export default {
     {
       // Runtime/JourneyNext.cs (Ponder, FacingOre), JourneyRecord.cs (clues).
       heading: "First ore and first shelter",
-      body: "In a solo New journey, face exposed ore before collecting any, or stand over an unfamiliar ore mark. Watch for the Dig hint. Hold backquote (`), move up and release. Near your first shelter, before you fit a furnace, a second hint points down to Build. Each hint appears once.",
+      body: "In a solo New journey with hints on, face exposed ore before collecting any. If you need to switch to Dig, hold backquote (`), move up and release. The hint clears when you switch. At an unidentified ore mark with Dig ready, the hint tells you to dig down. Near a shelter without a furnace, watch for the hint to switch to Build.",
       picture: {
         src: "/tool-ring.webp",
         alt: "The tool wheel highlights Dig at the top, opposite Build at the bottom.",
@@ -77,9 +77,9 @@ export default {
     },
     {
       heading: "Combine loose tools",
-      body: "Loose tools still work separately. To combine all four, open your pack away from storage, select the soil hose or Builder and choose Make multi-tool. The new grip takes the hose’s place. Put it in Quick access to choose modes on foot.",
+      body: "Loose tools still work separately. To combine all four, open your pack away from storage, select the soil hose or Builder and choose “Combine four tools”. The new grip takes the hose’s place. Put it on your belt to choose modes on foot.",
       picture: {
-        src: "/tool-pack.webp",
+        src: "/0376-tools.webp",
         alt: "The pack marks three slots Free and the soil hose slot Multi-tool.",
       },
     },

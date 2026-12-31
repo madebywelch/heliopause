@@ -18,6 +18,7 @@ namespace Heliopause
             internal bool Told;
             internal bool Front;            // Furniture stands before it, and the air comes round that
             internal WallProbe Probe;
+            internal Vector3 Shift;         // The side door has taken it along this far
             // From the middle of the hole to what is still open of it.
             internal Vector3 Leaking
             {
@@ -77,6 +78,7 @@ namespace Heliopause
                     mouths.RemoveAt(i);
                 }
                 foreach(var hole in openings) if(!mouths.Exists(m=>Same(m.Hole,hole))) mouths.Add(Open(hole));
+                foreach(var m in mouths) m.Shift=Carried(m.Hole);
                 return mouths;
             }
         }
@@ -165,7 +167,7 @@ namespace Heliopause
                 for(int i=0;i<m.Cells.Length;i++)
                 {
                     if(m.Fill[i]>=m.Need) continue;
-                    var off=at-(inside?m.Inner:m.Hole.Point)-m.Cells[i];
+                    var off=at-m.Shift-(inside?m.Inner:m.Hole.Point)-m.Cells[i];
                     // What stops foam and boots can stand well before what is seen.
                     off+=way*Mathf.Clamp(-Vector3.Dot(off,way),0,.9f);
                     // Frames and posts stand out from the wall that the hole is in.
@@ -188,7 +190,8 @@ namespace Heliopause
             foreach(var m in Mouths)
                 for(int i=0;i<m.Cells.Length;i++)
                 {
-                    float d=Mathf.Min((at-m.Inner-m.Cells[i]).magnitude,(at-m.Hole.Point-m.Cells[i]).magnitude)+(m.Fill[i]>=m.Need?.08f:0);
+                    var spot=at-m.Shift-m.Cells[i];
+                    float d=Mathf.Min((spot-m.Inner).magnitude,(spot-m.Hole.Point).magnitude)+(m.Fill[i]>=m.Need?.08f:0);
                     if(d>=nearest) continue;
                     nearest=d;
                     hit=m;
@@ -215,7 +218,7 @@ namespace Heliopause
             float nearest=2.45f;
             foreach(var m in Mouths)
             {
-                var offset=(game.Outside ? m.Hole.Point : m.Inner)-ray.origin;
+                var offset=(game.Outside ? m.Hole.Point : m.Inner)+m.Shift-ray.origin;
                 float d=Vector3.Dot(offset,ray.direction);
                 if(d<=0 || d>nearest || (offset-ray.direction*d).magnitude>m.Wide+.08f) continue;
                 // The walking shell can stand well ahead of a crushed plate, as for foam.

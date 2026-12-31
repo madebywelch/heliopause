@@ -123,9 +123,10 @@ namespace Heliopause
             internal string Box;
             internal Vector3? Fixed;
             internal float Age, Span, Spin;
+            internal bool Caught;
         }
         readonly Expedition game;
-        readonly Queue<ItemStack> coming=new();
+        readonly Queue<(ItemStack,bool)> coming=new();
         readonly List<Lump> flying=new();
         float beat, crowded;
         AudioSource voice;
@@ -137,10 +138,10 @@ namespace Heliopause
         internal bool Behind => game.Poor && coming.Count>=2;
         internal Action<Tool> Landed;
 
-        internal bool Offer(in ItemStack lump)
+        internal bool Offer(in ItemStack lump,bool caught=false)
         {
             if(coming.Count>=Waiting) return false;
-            coming.Enqueue(lump);
+            coming.Enqueue((lump,caught));
             return true;
         }
 
@@ -184,7 +185,7 @@ namespace Heliopause
             if(coming.Count>0 && beat<=0)
             {
                 beat+=Beat;
-                var what=coming.Dequeue();
+                var (what,caught)=coming.Dequeue();
                 var from=game.Cutter.Contact;
                 var box=Near(from,job=>job.Filled+Bound(job.Id)<Shipment.Most);
                 if(box==null && game.Pack.Store.Fits(what.Item)-Bound(null)<=0)
@@ -192,7 +193,7 @@ namespace Heliopause
                     coming.Clear();
                     NoRoom();
                 }
-                else Throw(from,what,box?.Id,null,Span);
+                else Throw(from,what,box?.Id,null,Span,caught);
             }
             for(int i=flying.Count-1;i>=0;i--)
             {
@@ -212,8 +213,8 @@ namespace Heliopause
             return n;
         }
 
-        void Throw(Vector3 from,in ItemStack what,string box,Vector3? to,float span) =>
-            flying.Add(new Lump { From=from, What=what, Box=box, Fixed=to, Span=span, Spin=UnityEngine.Random.Range(-1f,1f) });
+        void Throw(Vector3 from,in ItemStack what,string box,Vector3? to,float span,bool caught=false) =>
+            flying.Add(new Lump { Caught=caught, From=from, What=what, Box=box, Fixed=to, Span=span, Spin=UnityEngine.Random.Range(-1f,1f) });
 
         // Out of a box into something beside it. Only a picture, the ore is there already.
         internal void Pour(Vector3 from,Vector3 to,Shipment box)
@@ -253,6 +254,8 @@ namespace Heliopause
         {
             foreach(var f in flying)
             {
+                // The claw already showed this trip. Keep the timed credit and box throws.
+                if(f.Caught && f.Box==null) continue;
                 var (mesh,finish)=game.Tools.Real(f.What);
                 if(!mesh) continue;
                 float t=f.Age/f.Span;

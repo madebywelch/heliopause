@@ -241,6 +241,7 @@ namespace Heliopause
             wipe.Dispose();
             mover.Dispose();
             clawPanel?.Dispose();
+            pull?.Dispose();
             nose?.Rig.Dispose();
             claw?.Dispose();
             hand.Dispose();
@@ -583,6 +584,11 @@ namespace Heliopause
                 if(wipe.Side>0) desired=Current;
             }
             if(Touch.Side>0 && (desired!=Tool.None || laden || job!=null)) Touch.End();
+            if(desired!=Tool.Grip)
+            {
+                pull?.Stop();
+                lastPiece=game.Cutter.ClawContact.Serial;
+            }
             if(desired!=Tool.Mover && Current==Tool.Mover) cells.Left().Lent=false;
             if(job!=null && cargo && job.Relay!=(relay!=null))
             {
@@ -644,6 +650,7 @@ namespace Heliopause
                 var at=game.Cutter.Place;
                 rig.Tint(CrashPlume.Lit(CrashPlume.Tint(OceanWorld.World,at.x,at.y,0)));
                 HoldClaw(raised,dt);
+                Mine(rig,game.Paused?0:dt);
                 Letters();
                 ReadClaw(clawPanel,mode);
                 return;

@@ -7,7 +7,7 @@ namespace Heliopause
     // member GroundTool.Mining takes precedence over this imported default.
     static class OrePreview
     {
-        internal static (bool Active,float Progress,int Serial,Vector3 PiecePoint,float PieceRadius,Matter PieceOre) Mining => default;
+        internal static (bool Active,bool Aimed,bool Spent,float Progress,int Serial,Vector3 PiecePoint,float PieceRadius,Matter PieceOre) Mining => default;
     }
 
     sealed partial class GroundTool
@@ -15,22 +15,24 @@ namespace Heliopause
         internal void SoundOre(OreAudio sound)
         {
             var state=Mining;
-            sound.Tick(state.Active,state.Progress,state.Serial,state.PiecePoint,state.PieceRadius,state.PieceOre);
+            sound.Tick(state.Active,state.Aimed,state.Spent,state.Progress,state.Serial,state.PiecePoint,state.PieceRadius,state.PieceOre);
         }
     }
 
     // Only the fracture and its short ring travel from the seam through air.
-    // The pulse and gulp come up the grip. The last knock is inside the pack.
+    // The beam and gulp come up the grip. The last knock is inside the pack.
     sealed class OreAudio
     {
         readonly Expedition game;
         readonly AudioClip pulse=Resources.Load<AudioClip>("Suit/OrePulse");
         readonly Takes breaks=new("Outdoors/OreBreak",3), rings=new("Outdoors/OreRing",3),
             pulls=new("Suit/OrePull",2), knocks=new("Suit/OrePack",3);
-        readonly AudioSource beam, pull, pack, crack, ring;
+        readonly AudioSource beam, leap, pull, pack, crack, ring;
         readonly AudioLowPassFilter glove, air;
         readonly System.Random random=new();
-        int serial, stage=-1, streak;
+        int serial, streak;
+        bool holding, fading;
+        float level, progress, contact;
         float last=-10;
 
         internal OreAudio(Expedition game,Transform parent)
@@ -45,6 +47,10 @@ namespace Heliopause
             var grip=Group("Ore in the claw");
             var face=Group("Ore breaking free");
             beam=Voice(grip);
+            beam.clip=Resources.Load<AudioClip>("Suit/OreBeam");
+            beam.loop=true;
+            beam.volume=0;
+            leap=Voice(grip);
             pull=Voice(grip);
             pack=Voice(Group("Ore in the pack"));
             crack=Voice(face,true);
@@ -77,17 +83,33 @@ namespace Heliopause
 
         float Variation() => .95f+.1f*(float)random.NextDouble();
 
-        internal void Tick(bool active,float progress,int receipt,Vector3 point,float radius,Matter ore)
+        internal void Tick(bool active,bool aimed,bool spent,float next,int receipt,Vector3 point,float radius,Matter ore)
         {
-            // A slow frame can skip a pulse. Never replay missed pulses in a burst.
-            int next=!active?-1:progress<.46f?0:progress<.78f?1:2;
-            bool beat=next>=0 && next!=stage;
-            stage=next;
-            if(!beat && serial==receipt) return;
+            if(!active && !holding && level==0 && serial==receipt) return;
             if(Time.time-last>1.5f) streak=0;
             float gain=game.Settings.cues*(game.sounds?game.sounds.Others:1)*Mathf.Lerp(1,.70f,streak/12f);
             float grip=gain*Hearing.Glove(game,glove);
-            if(beat) Play(beam,pulse,grip*(.62f+.09f*stage),(.98f+.21f*stage)*Variation());
+
+            // Bridge the old rule's 100 ms gap only while still pulling on ore.
+            // A fresh pull under the same hold marks the leap, even for a guest
+            // whose receipt for the last piece hasn't arrived yet.
+            if(active) contact=Time.time;
+            bool live=!spent && (active || holding && aimed && Time.time-contact<.16f && game.Hands.Held(Act.Dig));
+            if(live && holding && active && next<progress)
+                Play(leap,pulse,grip*.48f,1.36f*Variation());
+            if(active) progress=next;
+            if(holding && !live) fading=spent;
+            holding=live;
+
+            // Release clips the current quickly. A spent seam winds down in pitch
+            // and level, even if Spent was only true for a single frame.
+            float duration=live?.055f:fading?.42f:.045f;
+            level=Mathf.MoveTowards(level,live?1:0,Time.unscaledDeltaTime/duration);
+            beam.pitch=!live && fading?Mathf.Lerp(.57f,1,level):1;
+            beam.volume=grip*.74f*level;
+            if(level>0 && beam.clip && !beam.isPlaying) beam.Play();
+            if(level==0 && beam.isPlaying) beam.Stop();
+
             // A guest can receive the result after letting go or changing aim.
             if(serial==receipt) return;
             serial=receipt;

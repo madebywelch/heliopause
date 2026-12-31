@@ -14,6 +14,10 @@ namespace Heliopause
         public Vector3 Position, Forward, Up;
         public float Speed, Depth, Scale, Phase, Alarm, Hurt, Rest;
         public bool Feeding, Caring, Juvenile;
+        // Wild school members always have a nonzero offset from their group.
+        internal const uint ReleaseSlot=125;
+        internal bool Placed => Id==Group && (Group&127)==ReleaseSlot;
+        internal bool Stranded;
         internal Vector2 course;
         public string Name => Species switch
         {
@@ -21,7 +25,7 @@ namespace Heliopause
             MarineSpecies.Veilray=>"VEILRAY",
             _=>"RIDGEWHALE"
         };
-        public string Activity => Hurt>.4f?"INJURED":Alarm>.4f?"FLEEING":
+        public string Activity => Stranded?"STRANDED":Hurt>.4f?"INJURED":Alarm>.4f?"FLEEING":
             Caring?"ESCORTING":Feeding?"FILTER FEEDING":Rest>.65f?"DRIFTING":
             Species==MarineSpecies.Glassfin?"SCHOOLING":"CRUISING";
 
@@ -44,7 +48,7 @@ namespace Heliopause
             public MarineContact contact;
             public double homeX,homeZ;
             public Vector2 heading;
-            public float y,offset,bank,climb,turn,avoid;
+            public float exposure,y,offset,bank,climb,turn,avoid;
         }
 
         readonly Expedition game;
@@ -295,7 +299,7 @@ namespace Heliopause
         {
             draw&=SystemInfo.supportsInstancing;
             if(disposed) return;
-            if(game.InOrbit || game.Route.Active || game.Altitude>270 || game.Lost || !HasSea(World) || !HasSeaLife(World))
+            if(game.InOrbit || game.Route.Active || game.OverGround>270 || game.Lost)
             {
                 Count=Rendered=search=0;
                 world=-1;
@@ -317,16 +321,36 @@ namespace Heliopause
             if(dt>0 && float.IsFinite(dt) && game.Crew?.Get<CrewMarine>()?.Follow(this,dt)!=true)
             {
                 dt=Mathf.Min(dt,.1f);
-                waves.Sample(east,north,game.weather.Airflow,game.weather.Airflow.SeaTime);
-                current=OceanCurrent.Sample(world,game.Latitude,game.SurfaceAngle,game.weather.Airflow.SeaTime);
+                bool wild=HasSeaLife(world);
+                if(HasSea(world) && (wild || Count>0))
+                {
+                    waves.Sample(east,north,game.weather.Airflow,game.weather.Airflow.SeaTime);
+                    current=OceanCurrent.Sample(world,game.Latitude,game.SurfaceAngle,game.weather.Airflow.SeaTime);
+                }
                 for(int i=Count-1;i>=0;i--)
                 {
-                    var p=animals[i].contact;
-                    if(Square(p.East-x,p.North-z)>Reach*Reach || !Bed(p.East,p.North,out var floor) || floor>-.85f)
-                        animals[i]=animals[--Count];
+                    ref var a=ref animals[i];
+                    ref var p=ref a.contact;
+                    if(Square(p.East-x,p.North-z)>Reach*Reach || !Bed(p.East,p.North,out var floor) ||
+                        (!p.Placed && (!wild || floor>-.85f)))
+                    {
+                        a=animals[--Count];
+                        continue;
+                    }
+                    if(!p.Placed || (!p.Stranded && wild)) continue;
+                    a.exposure+=dt/(!HasAir(world)?15f:p.Stranded?60f:300f);
+                    if(a.exposure>=1) { a=animals[--Count]; continue; }
+                    if(p.Stranded)
+                    {
+                        p.Phase=(p.Phase+dt*6*(1-a.exposure))%Tau;
+                        a.bank=12*Mathf.Sin(p.Phase)*(1-a.exposure);
+                        a.y=floor+p.Body.y;
+                    }
+                    p.Hurt=.5f+.5f*a.exposure;
                 }
-                for(int j=0;j<2;j++) { Populate(search);search=(search+1)%49; }
-                for(int i=0;i<Count;i++) Move(i,dt);
+                if(wild)
+                    for(int j=0;j<2;j++) { Populate(search);search=(search+1)%49; }
+                for(int i=0;i<Count;i++) if(!animals[i].contact.Stranded) Move(i,dt);
             }
             Rendered=0;
             if(draw) GeometryUtility.CalculateFrustumPlanes(game.eyes,planes);

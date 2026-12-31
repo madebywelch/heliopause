@@ -94,6 +94,7 @@ namespace Heliopause
             internal Shape shape;
             internal bool plate,shell,door;
             internal bool pane;     // a window: it never bends, but it breaks
+            internal bool leaf;     // on a side door that can tear, where the hull's own wounds do not reach
             internal bool girder;   // holds until a blow wrecks what it carries
             internal Bounds reach;  // wounds that touch this box bend the sheet
             internal Vector3? core; // middle of a drive, which is stiffer than skin
@@ -114,12 +115,14 @@ namespace Heliopause
         }
 
         readonly List<Sheet> sheets=new();
+        // The painted outside of such a door, only to find where it was hit. HullLinings cuts it.
+        readonly List<Sheet> leaves=new();
         readonly List<MeshRenderer> weathered=new();
         readonly List<HullWound> wounds=new(),doorBlows=new();
         HullWound[] shown=Array.Empty<HullWound>();
         readonly List<HullDamage.Opening> gaskets=new();
         int pierced;
-        HullPuncture[] holes=Array.Empty<HullPuncture>();
+        HullPuncture[] holes=Array.Empty<HullPuncture>(), leafHoles=Array.Empty<HullPuncture>();
         readonly Dictionary<Material,Material> crumpled=new();
         readonly HullWalls walls;
         readonly Transform root;
@@ -174,11 +177,19 @@ namespace Heliopause
                 bool door=skin==HullSkin.Cutter && part.Parent=="Side door";
                 if(skin.Rends && skin.Glass(part))
                     sheets.Add(new Sheet { filter=renderer.GetComponent<MeshFilter>(),renderer=renderer,rest=part.Mesh,pane=true });
+                if(skin.Leaf(part))
+                {
+                    var own=new Sheet { filter=renderer.GetComponent<MeshFilter>(),renderer=renderer,rest=part.Mesh,leaf=true,pane=HullSkin.Clear(part) };
+                    if(own.pane) sheets.Add(own);
+                    else if(skin.Weathers(part)) leaves.Add(own);
+                    continue;
+                }
                 if(!door && !skin.Fixed(part)) continue;
                 bool plate=!door && skin.Plate(part);
                 sheets.Add(new Sheet { filter=renderer.GetComponent<MeshFilter>(), renderer=renderer, rest=part.Mesh,
                     door=door, plate=plate, shell=plate && skin.Shell(part), girder=skin.Girder(part) });
             }
+            if(copies!=null && leaves.Count>0) bays=new(model,copies);
             // The control jets are bolted to the skin and go where it goes.
             if(ports) sheets.Add(new Sheet { filter=ports.GetComponent<MeshFilter>(), renderer=ports, rest=ports.GetComponent<MeshFilter>().sharedMesh });
             foreach(var sheet in sheets) sheet.reach=sheet.rest.bounds;
@@ -194,6 +205,7 @@ namespace Heliopause
             // The first contact has to find the skin at once.
             var plates=sheets.FindAll(s=>s.plate || s.pane);
             root=plates.Find(s=>s.plate).filter.transform.parent; // in ship axes, or on a body at rest
+            plates.AddRange(leaves);
             var data=Mesh.AcquireReadOnlyMeshData(plates.ConvertAll(s=>s.rest));
             source=data;
             sourced=true;
@@ -218,13 +230,13 @@ namespace Heliopause
         }
 
         // Nearest plate along a line. The swept proxy can stand off the skin.
-        bool Trace(Vector3 from,Vector3 way,float reach,bool shellOnly,out Vector3 contact,bool panes=false)
+        bool Trace(Vector3 from,Vector3 way,float reach,bool shellOnly,out Vector3 contact,bool panes=false,bool leaf=false)
         {
             float best=reach;
             var ray=new Ray(from,way);
-            foreach(var sheet in sheets)
+            foreach(var sheet in leaf && !panes ? leaves : sheets)
             {
-                if(panes ? !sheet.pane : !sheet.plate || shellOnly && !sheet.shell) continue;
+                if(panes ? !sheet.pane || sheet.leaf!=leaf : !leaf && (!sheet.plate || shellOnly && !sheet.shell)) continue;
                 var shape=sheet.shape;
                 for(int k=0;k<shape.faces.Length;k++)
                 for(int i=0;i<shape.boxes[k].Length;i++)
@@ -307,6 +319,63 @@ namespace Heliopause
                 (beside-walls.Inside(beside)).sqrMagnitude>.14f*.14f ? beside : at;
         }
 
+        internal bool Leafed => leaves.Count>0;
+        // How far the side door stands from its place in the frame.
+        internal Vector3 LeafShift
+        {
+            get
+            {
+                if(leaves.Count==0 || !root || !leaves[0].filter) return Vector3.zero;
+                var shift=root.InverseTransformPoint(leaves[0].filter.transform.position);
+                return shift.sqrMagnitude<1e-6f ? Vector3.zero : shift;
+            }
+        }
+
+        // Whether a blow lands on the leaf of the side door, wherever that stands. The place on
+        // its skin comes in the pose of the shut door.
+        internal bool OnLeaf(Vector3 point,Vector3 inward,float reach,out Vector3 rest,out bool glass)
+        {
+            (rest,glass)=(point,false);
+            if(leaves.Count==0) return false;
+            Loaded();
+            var shift=LeafShift;
+            if(!LeafAt(point-shift,inward,reach,out rest,out glass) || !walls.OnLeaf(rest)) return false;
+            return !(Trace(point-inward*reach,inward,2*reach,false,out var hull) && Vector3.Dot(hull-rest-shift,inward)<0);
+        }
+        bool LeafAt(Vector3 rest,Vector3 inward,float reach,out Vector3 contact,out bool glass)
+        {
+            var from=rest-inward*reach;
+            bool metal=Trace(from,inward,2*reach,false,out contact,false,true);
+            glass=Trace(from,inward,2*reach,false,out var pane,true,true) && !(metal && Vector3.Dot(contact-pane,inward)<0);
+            if(glass) contact=pane;
+            return metal || glass;
+        }
+
+        // Kept in the pose of the shut door, so that the hole travels with the leaf. The frame
+        // round it takes the load as well, and bends as it would beside any other blow.
+        bool StrikeLeaf(in HullDamage.StrikeRecord hit,bool rupture,out Vector3 contact,out bool opened,out bool pane)
+        {
+            var frame=hit;
+            frame.OuterDoor=frame.Torn=false;
+            Strike(frame,false,out _,out _,out _);
+            var inward=hit.Normal.normalized;
+            opened=pane=false;
+            if(!LeafAt(hit.Point,inward,.42f,out contact,out bool glass)) return false;
+            opened=rupture;
+            pane=glass && (opened || hit.Speed>=HullWound.Crazing);
+            if(!opened && !pane) return true;
+            if(doorBlows.Count>=Limit)
+            {
+                int weakest=0;
+                for(int i=1;i<doorBlows.Count;i++) if(doorBlows[i].speed<doorBlows[weakest].speed) weakest=i;
+                doorBlows.RemoveAt(weakest);
+            }
+            doorBlows.Add(HullWound.Blow(contact,inward,hit.Slide,hit.Speed,hit.Ground,opened,hit.Patched,
+                opened ? HullGash.Of(hit) : HullGash.Star(inward,contact),pane));
+            Changed();
+            return true;
+        }
+
         // Whether a blow lands on a window and not on the metal before it.
         internal bool Glazed(Vector3 point,Vector3 inward,out Vector3 contact)
         {
@@ -341,6 +410,7 @@ namespace Heliopause
         internal bool Strike(in HullDamage.StrikeRecord hit,bool rupture,out Vector3 contact,out bool opened,out bool pane)
         {
             Loaded();
+            if(hit.OuterDoor && leaves.Count>0) return StrikeLeaf(hit,rupture,out contact,out opened,out pane);
             opened=pane=false;
             var point=hit.Point;
             var inward=hit.Normal.normalized;
@@ -451,7 +521,12 @@ namespace Heliopause
             shown=wounds.ToArray();
             var felt=Felt();
             holes=HullPuncture.Of(felt,gaskets,walls);
-            bays?.Set(felt,holes);
+            leafHoles=leaves.Count>0 ? HullPuncture.OfLeaf(doorBlows,walls) : Array.Empty<HullPuncture>();
+            var all=new HullPuncture[holes.Length+leafHoles.Length];
+            holes.CopyTo(all,0);
+            leafHoles.CopyTo(all,holes.Length);
+            // Without a cabin only the side door is drawn there, and that never bends.
+            bays?.Set(cabin ? felt : Array.Empty<HullWound>(),all);
         }
 
         // Doors leak at the rim without a blow on any plate.
@@ -496,7 +571,7 @@ namespace Heliopause
             int hash=0;
             if(sheet.pane)
             {
-                foreach(var hole in holes) if(hole.Pane && hole.Near(sheet.reach)) hash=HashCode.Combine(hash,hole.State);
+                foreach(var hole in sheet.leaf ? leafHoles : holes) if(hole.Pane && hole.Near(sheet.reach)) hash=HashCode.Combine(hash,hole.State);
                 return hash;
             }
             foreach(var w in sheet.door ? doorBlows : wounds)
@@ -556,6 +631,7 @@ namespace Heliopause
             var injuries=shown;
             var door=doorBlows.ToArray();
             var through=holes;
+            var leaf=leafHoles;
             int cut=0;
             foreach(var hole in through) cut=HashCode.Combine(cut,hole.State);
             bool other=cut!=pierced;
@@ -606,7 +682,7 @@ namespace Heliopause
                 {
                     var own=new HullPuncture.Sleeve();
                     var sheet=jobs[i];
-                    cuts[i]=sheet.pane ? Glaze(sheet,states[i],through) : new Forge(sheet,sheet.door ? door : injuries,plan,walls)
+                    cuts[i]=sheet.pane ? Glaze(sheet,states[i],sheet.leaf ? leaf : through) : new Forge(sheet,sheet.door ? door : injuries,plan,walls)
                         .Build(states[i],sheet.door ? Array.Empty<HullPuncture>() : through,own);
                     wool[i]=own;
                 });

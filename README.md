@@ -2,7 +2,7 @@
 
 A first-person space exploration and survival game built in Unity. **Work in progress.**
 
-**[Download for Windows x64](https://heliopause-dl.madebywelch.com/HeliopauseSetup.exe)** · [Installation guide](docs/flight-guide.md#install-and-update) · [GitHub Releases](https://github.com/madebywelch/heliopause/releases)
+**[Download for Windows x64](https://dl.playheliopause.com/HeliopauseSetup.exe)** · [Installation guide](docs/flight-guide.md#install-and-update) · [GitHub Releases](https://github.com/madebywelch/heliopause/releases)
 
 Open **HeliopauseSetup.exe**, choose **Install**, then **Play**. The launcher downloads the game and checks for updates each time you open it. Updates reuse the parts of the game you already have.
 

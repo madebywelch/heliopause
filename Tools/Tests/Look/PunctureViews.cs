@@ -143,6 +143,66 @@ namespace Heliopause
             }
         }
 
+        // The leaf of the Swift's side door and its window: torn, open, foamed and open again.
+        [LookView("gash-door")]
+        static IEnumerator GashDoor(Vector3 spot,Vector3 light)
+        {
+            deadline+=900;
+            yield return Frames(60);
+            Helmet(false);
+            var damage=game.damage;
+            var door=game.Model.Rig.Body("Door");
+            var strike=typeof(HullDamage).GetMethod("Strike",Instance);
+            // The way the switch does it, for the game sets the leaf anew in every frame.
+            IEnumerator Slide(bool open)
+            {
+                typeof(Expedition).GetMethod("RequestHatch",Instance).Invoke(game,new object[]{ open });
+                for(int i=0;i<600 && game.HatchAperture!=(open ? 1 : 0);i++) yield return Frames(1);
+                yield return Frames(5);
+                Expect(open==door.localPosition.magnitude>1,open ? "the door opens" : "the door shuts");
+            }
+            IEnumerator Settle()
+            {
+                while(!(bool)typeof(DentableHull).GetProperty("Settled",Instance).GetValue(damage.skin)) yield return Frames(1);
+                yield return Frames(30);
+            }
+            foreach(var (label,from,speed,slide) in new[]{ ("metal",new Vector3(2,.55f,-.05f),40f,new Vector3(0,6,40)), ("window",new Vector3(2,1.45f,.05f),18f,new Vector3(0,0,14)) })
+            {
+                damage.Service();
+                if(!damage.skin.Plating.OnLeaf(from,Vector3.left,.42f,out var at,out bool glass)) throw new InvalidOperationException("No leaf to strike for "+label);
+                Expect(glass==(label=="window"),label+" is what it says");
+                strike.Invoke(damage,new object[]{ new HullDamage.StrikeRecord { Point=at,Normal=Vector3.left,Speed=speed,Slide=slide,Direct=true,Torn=true,OuterDoor=true },true });
+                yield return Settle();
+                Expect(damage.LeakCount==1,"one tear in the "+label);
+                var m=damage.Mouths[0];
+                Debug.Log(FormattableString.Invariant($"LOOK door {label} at {m.Hole.Point:F3} long {200*m.Hole.Gash.Along.magnitude:F0} cm wide {200*m.Hole.Gash.Wide:F0} cm cells {m.Cells.Length}"));
+                yield return Hole("door-"+label,m);
+                yield return Slide(true);
+                yield return Settle();
+                var shift=door.localPosition;
+                Expect(shift.magnitude>1 && (damage.Mouths[0].Shift-shift).magnitude<.001f,"the hole goes with the door");
+                Expect(damage.VentFlow(damage.Leaks[0],out _)==0,"an open door loses nothing through its hole");
+                yield return Still("door-"+label+"-open",m.Hole.Point+shift+new Vector3(2.6f,.5f,1.3f),m.Hole.Point+shift,55);
+                yield return Slide(false);
+                yield return Settle();
+                yield return Plug(damage.Mouths[0]);
+                yield return Hole("door-"+label+"-foam",m);
+                yield return Slide(true);
+                yield return Settle();
+                yield return Still("door-"+label+"-foam-open",m.Hole.Point+shift+new Vector3(2.6f,.5f,1.3f),m.Hole.Point+shift,55);
+                yield return Slide(false);
+            }
+            // As a crash does it, and a blow at the open door finds the leaf where it stands.
+            damage.Service();
+            yield return Slide(true);
+            yield return Settle();
+            damage.Contact(new Vector3(2,.55f,0)+door.localPosition,Vector3.left,40,0);
+            yield return Settle();
+            Expect(damage.LeakCount==1 && Mathf.Abs(damage.Leaks[0].Point.z)<.1f && damage.Carried(damage.Leaks[0])!=Vector3.zero,"a blow at the open leaf is kept in the pose of the shut one");
+            yield return Slide(false);
+            damage.Service();
+        }
+
         // The rim of the side door, with the leaf shut.
         [LookView("puncture-gasket")]
         static IEnumerator PunctureGasket(Vector3 spot,Vector3 light)

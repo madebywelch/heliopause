@@ -35,6 +35,7 @@ namespace Heliopause
             float half=Tan(cam.fieldOfView*Deg2Rad*.5f), span=Min(half/.5f,half*cam.aspect/.86f), scale=.92f*Min(1,.82f*span+.1f);
             float sway=SmoothStep(0,1,game.Feet.Gait), phase=game.Feet.StridePhase*PI, breath=game.Visor.Lungs.Swell-.5f, give=game.Settings.Motion;
             var grip=new Vector3(Min(.225f,.2f*span),half*(-.41f-.75f*(1-raised)+.011f*breath+.014f*sway*Sin(2*phase)),.42f);
+            grip.z-=.014f*give*(pull?.Kick??0);
             var heave=game.Feet.Heave;
             grip+=(Vector3)game.Tremor*.009f+new Vector3(heave.x-.5f*game.Feet.Trail,-.4f*heave.magnitude,.8f*heave.z)*(.04f*give);
             var turn=Quaternion.Euler(-8+34*(1-raised)+6*give*heave.z,-27-5*give*game.Feet.Trail,2*sway*Cos(phase)-6*give*heave.x);
@@ -252,23 +253,29 @@ namespace Heliopause
             }
 
             // Reach is in millimetres: the lens comes out up to 56, the driver up to 40.
-            internal void Turn(ClawMode mode,float open,float reach)
+            internal void Turn(ClawMode mode,float open,float reach,bool extracting=false)
             {
                 Mode=mode;
                 Open=Clamp(open,0,88);
                 Set(collar,Casting.CollarAt(Open));
                 for(int i=0;i<6;i++) { Set(blades[i],Casting.BladeAt(i,Open)); Set(rods[i],Casting.RodAt(i,Open)); }
-                bool glass=mode is ClawMode.Scan or ClawMode.Look;
-                grate.enabled=mode==ClawMode.Dig;
+                bool glass=extracting || mode is ClawMode.Scan or ClawMode.Look;
+                grate.enabled=mode==ClawMode.Dig && !extracting;
                 lamps.sharedMaterial=mode==ClawMode.Dig?stock.Lit:stock.Dark;
                 eye.gameObject.SetActive(glass);
                 // Blades that are not open yet hold the lens back.
                 if(glass) Set(eye,Casting.EyeAt(Min(reach,Lerp(22,56,InverseLerp(10,30,Open)))));
-                glow.color=mode==ClawMode.Scan?new Color(.16f,.9f,.8f):new Color(1,.42f,.08f);
+                glow.color=extracting || mode==ClawMode.Scan?new Color(.16f,.9f,.8f):new Color(1,.42f,.08f);
                 glow.intensity=.025f*Clamp01(reach/22);
-                halo.sharedMaterial=mode==ClawMode.Scan?stock.Search:stock.Rim;
+                halo.sharedMaterial=extracting || mode==ClawMode.Scan?stock.Search:stock.Rim;
                 driver.gameObject.SetActive(mode==ClawMode.Build);
                 Set(driver,Casting.DriverAt(reach));
+            }
+
+            internal Vector3 Extract(float catchPiece)
+            {
+                Turn(ClawMode.Dig,50-21*catchPiece,46-18*catchPiece,true);
+                return eye.TransformPoint(Vector3.forward*.007f);
             }
 
             // How full it is, behind the window. The top of the earth lies level in the tool.

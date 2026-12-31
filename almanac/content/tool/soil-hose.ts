@@ -10,7 +10,7 @@ export default {
   name: "Soil hose",
   keywords: ["shovel", "terraform", "digging"],
   since: "0081",
-  changed: "0279",
+  changed: "0376",
   related: ["first-flight", "home", "ochre", "ores", "sealing-foam", "vesper-plants"],
   summary: "The soil hose digs, pours and levels the ground of every world.",
   action:
@@ -41,10 +41,10 @@ export default {
       // Runtime/Inventory.cs (GripOffer, MakeGrip), GroundTool.cs, Substance.cs and Items.cs.
       heading: "Free three slots in a full pack",
       keywords: ["combine four tools", "missing button", "old save", "pack full"],
-      body: "Carry a soil hose, Builder, life detector and field monocular. Step away from storage, press Tab and select the hose or Builder. Check the three slots marked Free, then click Make multi-tool. The new tool starts in Dig where the hose was. You keep your soil and Level setting. The four tools weigh 12.3 kg either way.",
+      body: "Carry a soil hose, Builder, life detector and field monocular. Step away from storage, press Tab and select the hose or Builder. Check the three slots marked Free, then click “Combine four tools”. The new tool starts in Dig where the hose was. You keep your soil and Level setting. The four tools weigh 12.3 kg either way.",
       picture: {
-        src: "/tool-pack.webp",
-        alt: "The monocular, detector and Builder are marked Free. The hose is marked Multi-tool. Make multi-tool sits above Equip.",
+        src: "/0376-tools.webp",
+        alt: "The monocular, detector and Builder are marked Free. The hose is marked Multi-tool.",
       },
     },
     {

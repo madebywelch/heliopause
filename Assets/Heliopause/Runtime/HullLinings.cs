@@ -173,11 +173,19 @@ namespace Heliopause
         readonly Queue<Cut> ready=new();
         Transform deck;
 
-        internal HullLinings(KestrelModel cabin)
+        // With copies it is a friend's ship seen from outside, and only her side door is cut.
+        internal HullLinings(KestrelModel cabin,Dictionary<KestrelModel.Part,MeshRenderer> copies=null)
         {
             this.cabin=cabin;
             walls=cabin.Type.Walls;
             string glass=cabin.Type.Name+" lamp / ";
+            if(copies!=null)
+            {
+                foreach(var (part,copy) in copies)
+                    if(cabin.Type.Skin.Leaf(part) && !HullSkin.Clear(part))
+                        sheets.Add(new Sheet { part=part,filter=copy.GetComponent<MeshFilter>(),rest=part.Bounds,leaf=true });
+                return;
+            }
             foreach(var part in cabin.Parts)
                 if(!part.Gathered && !cabin.Type.Skin.Fixed(part) && !cabin.Type.Skin.Indoors(part) && !cabin.Type.Skin.Glass(part) && !HullSkin.Clear(part) &&
                     part.Mesh.subMeshCount==1 && !part.Material.StartsWith(glass,StringComparison.Ordinal))
@@ -230,8 +238,10 @@ namespace Heliopause
         }
 
         // What moves may stand elsewhere when a blow falls. A gasket parts with its door shut.
-        static bool Goes(HullPuncture h,Sheet s) => !h.Shut && !s.lens && (h.Gasket || !s.leaf || s.part.Parent=="") && h.Near(s.rest);
-        static bool Cuts(Sheet s,HullPuncture[] all) => Array.Exists(all,h=>Goes(h,s));
+        // A hole in the leaf goes with it, and through nothing else.
+        bool Goes(HullPuncture h,Sheet s) => !h.Shut && !s.lens && h.Near(s.rest) &&
+            (h.Leaf ? cabin.Type.Skin.Leaf(s.part) : h.Gasket || !s.leaf || s.part.Parent=="");
+        bool Cuts(Sheet s,HullPuncture[] all) => Array.Exists(all,h=>Goes(h,s));
 
         static bool AnyNear(HullBuckle[] all,in Bounds box)
         {

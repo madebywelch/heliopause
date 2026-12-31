@@ -92,8 +92,18 @@ namespace Heliopause
             query=input;
             results.Clear();
             var words=input.Split(' ',StringSplitOptions.RemoveEmptyEntries);
-            foreach(var e in entries)
-                if(words.All(w=>e.Search.IndexOf(w,StringComparison.OrdinalIgnoreCase)>=0)) results.Add(e);
+            bool Matches(string text) => words.All(w=>text.Contains(w,StringComparison.OrdinalIgnoreCase));
+
+            int Rank(Entry e)
+            {
+                if(Matches(e.name)) return 0;
+                if(e.names.Any(alias=>alias!=null && Matches(alias))) return 1;
+                return 2;
+            }
+
+            // Stable ordering keeps kind and name order within each group.
+            if(words.Length==0) results.AddRange(entries);
+            else results.AddRange(entries.Where(e=>Matches(e.Search)).OrderBy(Rank));
             row=0;
             scroll=0;
         }

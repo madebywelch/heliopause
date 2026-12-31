@@ -374,7 +374,8 @@ namespace Heliopause
                     if(Glass(left) || Glass(right)) continue;
                     if(walls!=null && walls.Seal(p,n,hit.Speed,true,out _)) continue;
                 }
-                bool rupture=hullHit && hit.Rends &&
+                // Only a side door that can tear is ever torn.
+                bool rupture=(hullHit || hit.Direct && hit.Torn) && hit.Rends &&
                     (walls!=null?walls.Loads(p,n):LoadsLiner(p,n));
                 shell.Dent(hit,rupture,out _);
                 if(hit.Direct) Jar(hit,left,right);
@@ -398,7 +399,7 @@ namespace Heliopause
 
         void BindDamage(KestrelModel.Part part,MeshRenderer renderer,HullSkin skin)
         {
-            if(skin.Fixed(part) || HullSkin.Clear(part))
+            if(skin.Fixed(part) || HullSkin.Clear(part) || skin.Leaf(part))
                 damageParts.Add(part,renderer);
         }
 

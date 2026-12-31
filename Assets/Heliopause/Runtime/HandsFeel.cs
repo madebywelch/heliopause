@@ -22,6 +22,12 @@ namespace Heliopause
 
         internal void Bump(float speed,bool scrape=false) => rumble.Blow(speed,scrape);
 
+        // A single light motor tap per receipt. Even a burst of delayed
+        // receipts cannot keep the motor running.
+        bool chip;
+        float chipWait;
+        internal void Chip() => chip=true;
+
         internal void Ignition() => rumble.Ignite();
         internal void Crash() => rumble.Crash();
 
@@ -44,13 +50,18 @@ namespace Heliopause
 
             bool live=playing && OnPad && game.Settings.rumble && !game.Reading &&
                 !Covering && (Context & Ctx.World)!=0 && (!game.Outside || game.Seat==Expedition.Station.Riding);
+            chipWait=Mathf.Max(0,chipWait-dt);
+            bool tap=chip && chipWait==0;
+            chip=false;
             if(!live) { rumble.Clear(dt); Stop(); return; }
             var want=rumble.Tick(dt);
+            if(tap) chipWait=.4f;
+            if(chipWait>.365f) want.y=Mathf.Max(want.y,.094f);
             want=new(Mathf.Round(want.x*64)/64,Mathf.Round(want.y*64)/64);
             if(want!=Motors) Drive(want);
         }
 
-        internal void Still() { rumble.Clear(); Stop(); Calm(); }
+        internal void Still() { chip=false; chipWait=0; rumble.Clear(); Stop(); Calm(); }
 
         void Calm()
         {

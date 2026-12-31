@@ -42,7 +42,7 @@ namespace Heliopause
         {
             sites.Clear();
             if(FrameFailed) sites.Add(new(FrameAnchor,FrameLabel,1.55f,true));
-            foreach(var hole in openings) sites.Add(new(hole.Point,hole.Fault,.96f,true));
+            foreach(var hole in openings) sites.Add(new(hole.Point+Carried(hole),hole.Fault,.96f,true));
             for(int i=0;i<broken.Length;i++)
                 if(broken[i]) sites.Add(new(gear.Socket(i),"Strut lost",.81f,true));
             if(game && game.VesselLights is { NeedsService:true } lights)
@@ -53,7 +53,8 @@ namespace Heliopause
             if(game && game.steps && game.steps.OuterPlate is { } plate)
                 foreach(var hit in strikes)
                     if(hit.OuterDoor) sites.Add(new(hit.Point+plate.transform.localPosition,"Door dented",.48f,false));
-            for(int i=marks.Count-1;i>=0;i--) sites.Add(marks[i]);
+            for(int i=marks.Count-1;i>=0;i--)
+                sites.Add(new(marks[i].Point+Carried(marks[i].Point),marks[i].Label,marks[i].Radius,marks[i].Critical));
             return sites;
         }
 

@@ -113,6 +113,7 @@ namespace Heliopause
             if(reason!=null) return reason;
             if(game.Crew?.Active==true && !game.Crew.IsHost) return "Host only";
             if(!FreightDepot.Attending(game)) return "Land near SITE";
+            if(!game.Home.Ledger.Provisioned(game.FreightPeer)) return "Racks unavailable";
             if(game.Home.Ledger.Stock(game.FreightPeer)>HomeLedger.Issued-StockKg) return "Racks are full";
             return StockPrice>Credits?"Insufficient credits":null;
         }

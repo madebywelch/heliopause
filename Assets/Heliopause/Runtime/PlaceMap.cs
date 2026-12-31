@@ -46,9 +46,11 @@ namespace Heliopause
         float rolled;
         string say;
         float sayUntil;
-        const float ListTop=98, RowTop=ListTop+102, RowHeight=23, ListWidth=306;
+        const float ListTop=98, RowHeight=23, ListWidth=306;
+        float RowTop=>ListTop+130+(oreHelp?194:0);
+        int oreMethod;
         bool oreHelp;
-        int RowsShown=>oreHelp?7:owner?.Satellites.Count>0?17:20;
+        int RowsShown=>oreHelp?10:owner?.Satellites.Count>0?15:19;
         // How near a right-click has to be to mean the ship or yourself. One
         // pixel of the whole globe is several kilometres of ground.
         const float SnapReach=14;
@@ -487,13 +489,14 @@ namespace Heliopause
         Rect Travels=>new(card.x+16,card.yMax-78,card.width-32,32);
         Rect Keeps=>new(card.x+16,card.yMax-40,138,30);
         Rect Discards=>new(card.xMax-154,card.yMax-40,138,30);
-        Rect MarkHere=>new(Left,ListTop+28,98,30);
-        Rect MarkShip=>new(Left+104,ListTop+28,98,30);
-        Rect Undoes=>new(Left+208,ListTop+28,98,30);
+        Rect FindOre=>new(Left,ListTop+30,ListWidth,42);
+        Rect Method(int i)=>new(Left+i*104,ListTop+80,98,42);
+        Rect MarkHere=>new(Left,RowTop-50,86,42);
+        Rect MarkShip=>new(Left+92,RowTop-50,126,42);
+        Rect Undoes=>new(Left+224,RowTop-50,82,42);
         Rect RowAt(int shown)=>new(Left,RowTop+shown*RowHeight,ListWidth,RowHeight);
-        Rect FindOre=>new(Left,ListTop+64,ListWidth,30);
         float ListEnd=>RowTop+RowHeight*Math.Min(rows.Count,RowsShown);
-        Rect Board=>new(Left-8,ListTop,ListWidth+16,ListEnd-ListTop+6+(oreHelp?299:0));
+        Rect Board=>new(Left-8,ListTop,ListWidth+16,ListEnd-ListTop+6);
         readonly Rect editPin=new(1157,750,74,36);
         internal Rect EditPinButton=>Pixels(editPin);
         internal Rect TravelButton=>Pixels(Travels);
@@ -748,6 +751,14 @@ namespace Heliopause
                 game.SwitchSound(oreHelp);
                 return true;
             }
+            if(click && oreHelp)
+                for(int i=0;i<3;i++)
+                    if(Method(i).Contains(pointer))
+                    {
+                        oreMethod=i;
+                        game.SwitchSound(true);
+                        return true;
+                    }
             if(k.Down(Act.Mark) || click && MarkHere.Contains(pointer)) { Mark(game,false); return true; }
             if(k.Down(Act.MarkShip) || click && MarkShip.Contains(pointer)) { Mark(game,true); return true; }
             if(k.Down(Act.Undo) || click && Undoes.Contains(pointer)) { Undo(game); return true; }
@@ -952,14 +963,15 @@ namespace Heliopause
         void DrawOreHelp(Expedition game)
         {
             bool wells=WellGuide(game);
-            float y=ListEnd+5, height=wells?18:20;
+            Button(Method(0),"Scan",primary:oreMethod==0);
+            Button(Method(1),"Dig",primary:oreMethod==1);
+            Button(Method(2),wells?"Well":"Helm",primary:oreMethod==2);
+            float y=ListTop+127, height=22;
             bool pad=game.Hands.OnPad;
-            string use=pad?Hands.Sign(game.Settings.Physical(Ctx.Foot,Btn.Square)).ToString():KeyMap.Now(KeyMap.Place.Foot,"E");
             string pack=pad?Hands.Sign(game.Settings.Physical(Ctx.Foot,Btn.Up)).ToString():KeyMap.Now(KeyMap.Place.Foot,"Tab");
             void Line(string text,bool heading=false)
             {
-                if(heading) y+=5;
-                Text(new Rect(Left,y,ListWidth,height),text,14,heading?gold:paper,bold:heading);
+                Text(new Rect(Left,y,ListWidth,height),text,15,heading?gold:paper,bold:heading);
                 y+=height;
             }
             string Equip(Inventory.Tool tool)
@@ -972,14 +984,44 @@ namespace Heliopause
                     string key=pad?Hands.Sign(game.Settings.Physical(Ctx.Foot,Btn.Down)).ToString():Hands.ToolsKey;
                     return $"Hold {key} and choose {(GripMode)mode}";
                 }
-                if(game.Pack.Store.Owns(tool)) return $"Press {pack} to set a quick slot";
+                if(game.Pack.Store.Owns(tool)) return $"Press {pack} to put it on the belt";
                 if(game.Stores.Owns(tool)) return "Get it from ship stores";
                 return null;
             }
 
-            string scan=pad?$"{Hands.Sign(Btn.Down)}  Scanner mode  /  Scan pulse":
-                $"{KeyMap.Now(KeyMap.Place.Helm,"N")} for Ore  /  {KeyMap.Now(KeyMap.Place.Helm,"Tab")} to scan";
-            bool marked=rows.Exists(r=>r.World==OceanWorld.World && r.Index>=0 && r.Place.Kind==PlaceKind.Ore && r.Place.Name==Expedition.Unknown);
+            if(oreMethod==0)
+            {
+                if(Equip(Inventory.Tool.Detector) is string detector)
+                {
+                    Line(detector,true);
+                    Line($"Aim at bare rock within {HandheldScanner.Range:0} m.");
+                    string hold=pad?Hands.Sign(game.Settings.Physical(Ctx.Foot,Btn.L2)).ToString():"right click";
+                    Line($"Hold {hold} to scan.");
+                }
+                else
+                {
+                    Line("No life detector",true);
+                    Line("Dig a sample to identify the ore.");
+                    Line("Quartz helps make a detector.");
+                }
+                return;
+            }
+            if(oreMethod==1)
+            {
+                if(Equip(Inventory.Tool.Mover) is string mover)
+                {
+                    Line(mover,true);
+                    string hold=pad?Hands.Sign(game.Settings.Physical(Ctx.Earth,Btn.R2)).ToString():"left click";
+                    Line($"Hold {hold} on the rock.");
+                    Line("Dig until a lump lands in your pack.");
+                }
+                else
+                {
+                    Line("Look for your soil hose",true);
+                    Line("Check lockers and your suit closet.");
+                }
+                return;
+            }
             if(wells)
             {
                 var frame=game.WellFrame;
@@ -1001,45 +1043,17 @@ namespace Heliopause
                 var (cue,step)=Avionics.WellCue(game,frame,bed,above);
                 Line(cue);
                 if(step!=null) Line(step);
-                Line(scan,true);
             }
             else
             {
                 Line("At the helm   /   Ore and liquids",true);
-                Line(scan);
+                Line(pad?$"{Hands.Sign(Btn.Down)}  Scanner mode  /  Scan pulse":
+                    $"{KeyMap.Now(KeyMap.Place.Helm,"N")} for Ore  /  {KeyMap.Now(KeyMap.Place.Helm,"Tab")} to scan");
                 Line("Outlines fade to markers after 10 s.");
                 Line("On the left, choose a dot or NEXT.");
                 Line("Follow STEER until it reads AHEAD.");
-                Line(marked?"Track Unknown ore above to find it.":"Land near the marker to dig for ore.");
+                Line("Land near a marker to dig for ore.");
             }
-
-            if(Equip(Inventory.Tool.Detector) is string detector)
-            {
-                Line("Life detector on foot",true);
-                Line(detector+".");
-                Line($"Aim at rock within {HandheldScanner.Range:0} m. Hold "+(pad?Hands.Sign(game.Settings.Physical(Ctx.Foot,Btn.L2)).ToString():"right click")+".");
-            }
-            else
-            {
-                Line("No detector needed",true);
-                Line("A sample identifies the ore.");
-                Line("Find quartz to print a detector later.");
-            }
-
-            Line("Soil hose on foot",true);
-            if(Equip(Inventory.Tool.Mover) is string mover)
-            {
-                Line(mover+".");
-                Line("Hold "+(pad?Hands.Sign(Btn.R2).ToString():"left click")+" on the rock to dig.");
-                Line("Dig until a lump lands in your pack.");
-            }
-            else
-            {
-                Line("Retrieve your soil hose first.");
-                Line("Check your lockers and suit closet.");
-                Line("Dig into the rock for a sample.");
-            }
-            Line($"{use} at the ship printer shows costs.");
         }
 
         Rect PacketBox=>new(Left-8,Board.yMax+4,510,74);
@@ -1120,13 +1134,11 @@ namespace Heliopause
             string title=FocusedWorld>=0?$"Places on {OceanWorld.Name(FocusedWorld)}":"Your places";
             Text(new Rect(Left,ListTop,200,28),title,15,paper,bold:true);
             if(FocusedWorld>=0) Text(new Rect(Left+200,ListTop,ListWidth-200,28),$"{SurfacePinCount(FocusedWorld)} / {SurfacePinLimit}",13,muted,TextAnchor.MiddleRight);
-            Button(MarkHere,"K   Here",game.Standing(out _,out _,out _),size:14);
-            Button(MarkShip,"S   Ship",game.Moored(out _,out _,out _),size:14);
-            Button(Undoes,"Z   Undo",deleted.Count>0,size:14);
-            string help=WellGuide(game) ? oreHelp?"Hide liquids and ore":"Find liquids and ore" :
-                oreHelp?"Hide ore guide":"Find ore";
-            Button(FindOre,help,primary:oreHelp,size:15);
+            Button(FindOre,oreHelp?"Find ore    /    Hide":"Find ore",size:17);
             if(oreHelp) DrawOreHelp(game);
+            Button(MarkHere,"K   Here",game.Standing(out _,out _,out _),size:14);
+            Button(MarkShip,"S   Mark ship",game.Moored(out _,out _,out _),size:14);
+            Button(Undoes,"Z   Undo",deleted.Count>0,size:14);
             for(int shown=0;shown<Math.Min(rows.Count,RowsShown);shown++)
             {
                 int i=shown+scroll;

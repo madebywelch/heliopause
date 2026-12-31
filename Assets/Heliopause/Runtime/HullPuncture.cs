@@ -24,7 +24,10 @@ namespace Heliopause
             float run=slide.magnitude, flat=run/(run+1.2f*hit.Speed);
             float wide=Mathf.Lerp(.010f,.095f,1-Mathf.Exp(-hit.Speed/38));
             float half=1.35f*wide+.62f*flat*(1-Mathf.Exp(-run/32));
-            return new((run>.05f ? slide/run : Course(inward,hit.Point))*half,wide);
+            var course=run>.05f ? slide/run : Course(inward,hit.Point);
+            // The leaf of a door ends the tear at its own rim.
+            if(hit.OuterDoor) half=Mathf.Min(half,VanWalls.LeafRoom(hit.Point,course));
+            return new(course*half,wide);
         }
         internal static HullGash Round(Vector3 inward,float size,Vector3 at)
         {
@@ -60,15 +63,18 @@ namespace Heliopause
         readonly HullGash gash;
         // At the rim of a door, where the leaf is cut together with its frame.
         internal readonly bool Gasket;
+        // Through the leaf of a side door and nothing else, in the pose of the shut door.
+        internal readonly bool Leaf;
         // Through a window. Shut, foam holds the shards or it never broke, and only the cracks show.
         internal readonly bool Pane,Shut;
         readonly float star; // how badly it cracked without a hole, 0 for one that has or had one
         internal bool Whole => star>0;
         internal int State => HashCode.Combine(at,axis,length,gash.Along,gash.Wide,Shut,star);
 
-        HullPuncture(Vector3 at,Vector3 inner,Vector3 inward,in HullGash gash,float seed,bool gasket,bool pane=false,bool shut=false,float star=0)
+        HullPuncture(Vector3 at,Vector3 inner,Vector3 inward,in HullGash gash,float seed,bool gasket,bool pane=false,bool shut=false,float star=0,bool leaf=false)
         {
             this.star=star;
+            Leaf=leaf;
             this.at=at;
             this.seed=seed;
             this.gash=gash;
@@ -127,9 +133,7 @@ namespace Heliopause
                 // The leak was measured when the blow fell, before any later one.
                 var outer=w.pane ? w.point : w.point+HullWound.Move(w.point,wounds.AsSpan(0,i+1),walls,out _);
                 var inner=walls.Inside(outer);
-                found.Add(new(outer,inner+HullBuckle.Move(inner,buckles,walls),w.inward,w.gash,w.seed,false,w.pane,w.mended,
-                    // Where a window begins to break, its cracks are those of the smallest hole.
-                    w.torn ? 0 : Mathf.Lerp(.2f,.55f,Mathf.InverseLerp(HullWound.Crazing,13,w.speed))));
+                found.Add(new(outer,inner+HullBuckle.Move(inner,buckles,walls),w.inward,w.gash,w.seed,false,w.pane,w.mended,Cracks(w)));
             }
             foreach(var hole in gaskets)
             {
@@ -138,6 +142,16 @@ namespace Heliopause
             }
             return found.ToArray();
         }
+        // The leaf never bends, so its holes stay where the blows fell.
+        internal static HullPuncture[] OfLeaf(List<HullWound> blows,HullWalls walls)
+        {
+            var found=new List<HullPuncture>();
+            foreach(var w in blows)
+                if(Shows(w)) found.Add(new(w.point,walls.LeafInside(w.point),w.inward,w.gash,w.seed,false,w.pane,w.mended,Cracks(w),true));
+            return found.ToArray();
+        }
+        // Where a window begins to break, its cracks are those of the smallest hole.
+        static float Cracks(in HullWound w) => w.torn ? 0 : Mathf.Lerp(.2f,.55f,Mathf.InverseLerp(HullWound.Crazing,13,w.speed));
         static bool Shows(HullWound w) => w.kind==HullWound.Kind.Blow && (w.pane || w.torn && !w.mended);
 
         internal bool Near(in Bounds b)
@@ -207,7 +221,7 @@ namespace Heliopause
             if(Shut) return;
             if(Pane) sleeve=null;
             // Nothing stands behind a window but the helm, which stays whole.
-            float low=-.30f, high=length+(Pane ? .06f : Gasket ? .30f : lining ? .10f : .35f);
+            float low=-.30f, high=length+(Pane ? .06f : Gasket ? .30f : Leaf ? .15f : lining ? .10f : .35f);
             var fresh=new List<int>();
             var kept=new List<List<Vector3>>();
             var spare=new List<List<Vector3>>();
@@ -254,7 +268,7 @@ namespace Heliopause
                         for(int i=2;i<hole.Count;i++) area+=Vector3.Cross(At(hole[i-1])-At(hole[0]),At(hole[i])-At(hole[0])).magnitude;
                         if(hole.Count<3 || area<1e-9f || depth<low || depth>high) { spare.Add(whole); continue; }
                         spare.AddRange(offs);
-                        pieces.Add((hole,k,Gasket ? depth>.5f*length : lining));
+                        pieces.Add((hole,k,Gasket || Leaf ? depth>.5f*length : lining));
                     }
                     (kept,spare)=(spare,kept);
                 }

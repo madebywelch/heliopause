@@ -731,14 +731,14 @@ Rejoin a running session from the same installation and host address to get your
 
 ### Windows
 
-[Download for Windows](https://heliopause-dl.madebywelch.com/HeliopauseSetup.exe)
+[Download for Windows](https://dl.playheliopause.com/HeliopauseSetup.exe)
 
 You need 64-bit Windows 10 or 11, a graphics card that supports Direct3D 12 feature level 12.1 or Vulkan with an up-to-date driver, and internet access for the first download.
 
 1. **Open the file**. In Downloads, double-click **HeliopauseSetup.exe**.
 2. **Check the blue window**. You may see **Windows protected your PC**. This is expected because Heliopause is new and the installer is unsigned.
 
-   Only continue if you downloaded the file from **heliopause-dl.madebywelch.com**. Click **More info**, check that the app is **HeliopauseSetup.exe**, then click **Run anyway**.
+   Only continue if you downloaded the file from **dl.playheliopause.com**. Click **More info**, check that the app is **HeliopauseSetup.exe**, then click **Run anyway**.
 
    If **Smart App Control** blocks the file, there is no **Run anyway** button. This PC can’t run Heliopause yet. Leave your protection on.
 

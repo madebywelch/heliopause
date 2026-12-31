@@ -31,6 +31,8 @@ namespace Heliopause
             part.Parent is "Side door" or "Ladder lid" && KestrelLiner.Plating(part);
         internal virtual bool Engine(KestrelModel.Part part) => part.Path=="Kestrel/Drives/Engine cowls";
         internal virtual bool Glass(KestrelModel.Part part) => part.Path=="Kestrel/Observation glazing";
+        // What hangs on a side door that a blow can tear. It holds its shape and slides as one.
+        internal virtual bool Leaf(KestrelModel.Part part) => false;
         // Wall and ceiling linings of the rooms that spring loose in a wreck.
         internal virtual bool Lining(KestrelModel.Part part) => (Is(part,"Kestrel/Interior") || Is(part,"Kestrel/Engineering")) &&
             !part.Name.StartsWith("Kestrel moving",StringComparison.Ordinal) && part.Bounds.max.y>1.2f;
@@ -158,6 +160,7 @@ namespace Heliopause
         internal override bool Outer(KestrelModel.Part part) => Weathers(part);
         internal override bool Engine(KestrelModel.Part part) => part.Path=="Swift/Engines" && part.Material.EndsWith("Enamel",StringComparison.Ordinal);
         internal override bool Glass(KestrelModel.Part part) => Clear(part) && part.Path=="Swift/Glass";
+        internal override bool Leaf(KestrelModel.Part part) => part.Parent=="Door";
         internal override bool Lining(KestrelModel.Part part) => false;
         internal override bool Within(KestrelModel.Part part) => Sheltered(part.Path);
         internal override bool Indoors(KestrelModel.Part part) => Within(part) && part.Parent=="" && !Clear(part);

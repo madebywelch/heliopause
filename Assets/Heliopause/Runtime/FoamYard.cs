@@ -364,7 +364,7 @@ namespace Heliopause
             if(mouth!=null)
             {
                 // Sucked in, and piled up a little beside the place it goes to.
-                var spot=(inside?mouth.Inner:mouth.Hole.Point)+mouth.Cells[cell];
+                var spot=(inside?mouth.Inner:mouth.Hole.Point)+mouth.Shift+mouth.Cells[cell];
                 var out_=inside?mouth.Into:-mouth.Hole.Normal;
                 var aside=Vector3.ProjectOnPlane(Ball(),out_)*(.05f+.05f*mouth.Hole.Size);
                 drop.At=spot+aside+out_*(.012f+.03f*mouth.Fill[cell]/mouth.Need);
@@ -373,7 +373,7 @@ namespace Heliopause
                 if(inside && mouth.Fill[cell]>.3f*mouth.Need && random.Next(3)==0)
                 {
                     float far=.02f+.09f*mouth.Choke*(float)random.NextDouble();
-                    Leave(ship,new Drop { Tint=tint, At=mouth.Hole.Point+mouth.Cells[cell]*.7f-mouth.Hole.Normal*far+.03f*Ball(),
+                    Leave(ship,new Drop { Tint=tint, At=mouth.Hole.Point+mouth.Shift+mouth.Cells[cell]*.7f-mouth.Hole.Normal*far+.03f*Ball(),
                         Normal=-mouth.Hole.Normal, Seconds=seconds*.8f, Outer=true, Cold=Vacuum });
                 }
             }
@@ -478,6 +478,8 @@ namespace Heliopause
         {
             Wire?.Flush();
             var tint=selected;
+            // From now on it lies in the pose of the shut door, and Age moves it with the leaf.
+            var shift=game.damage.Carried(seal.Hole);
             foreach(bool outer in new[]{ false,true })
             {
                 var at=outer?seal.Hole.Point:seal.Inner;
@@ -492,12 +494,13 @@ namespace Heliopause
                 float near=.45f;
                 foreach(var c in clumps)
                 {
-                    float far=(c.At-at).magnitude;
+                    float far=(c.At-shift-at).magnitude;
                     if(c.Ship!=FoamClump.Mine || c.Outer!=outer || c.Seal.Any || c.Age>120 || far>=near) continue;
                     near=far;
                     best=c;
                 }
-                if(best==null) Keep(best=new FoamClump { Tint=tint, At=at, Outer=outer, Cold=outer && Vacuum });
+                if(best!=null) best.At-=shift;
+                else Keep(best=new FoamClump { Tint=tint, At=at, Outer=outer, Cold=outer && Vacuum });
                 tint=best.Tint;
                 best.Seal=seal;
                 Wire?.Tell(best);
@@ -589,7 +592,7 @@ namespace Heliopause
                 else
                 {
                     seen=Frame(c.Ship,out at,out turn);
-                    at+=turn*c.At;
+                    at+=turn*(c.Seal.Any && c.Ship==Deck ? c.At+game.damage.Carried(c.Seal.Hole) : c.At);
                     turn*=c.Lean;
                 }
                 if(seen) Bond(c,ref at,ref turn,dt);

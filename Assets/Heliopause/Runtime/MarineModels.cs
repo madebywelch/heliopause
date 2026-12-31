@@ -20,7 +20,7 @@ namespace Heliopause
 
         static readonly int Layer=Shader.PropertyToID("_MarineLayer");
         static readonly int Live=Shader.PropertyToID("_MarineVisible");
-        readonly Batch[] species=new Batch[3];
+        readonly Batch[] species=new Batch[6];
         Material skin;
         RenderTexture layer;
         CommandBuffer pass;
@@ -28,7 +28,7 @@ namespace Heliopause
 
         public void Draw(in MarineContact animal)
         {
-            var group=species[(int)animal.Species]??=new Batch(animal.Species);
+            var group=species[(int)animal.Species+(animal.Stranded?3:0)]??=new Batch(animal.Species);
             int slot=group.count++;
             group.pose[slot]=Matrix4x4.TRS(animal.Position,Quaternion.LookRotation(animal.Forward,animal.Up),
                 Vector3.one*animal.Scale);
@@ -64,9 +64,10 @@ namespace Heliopause
             skin.SetVector("_SeaUp",pose*Vector3.up);
             var observer=game.Rotation*eye;
             float altitude=game.Local.Position.y+observer.y;
-            bool underwater=altitude<5 && altitude<waves.Surface(observer)-OpenOcean.Draft;
+            bool underwater=OceanWorld.HasSea(OceanWorld.World) && altitude<5 && altitude<waves.Surface(observer)-OpenOcean.Draft;
             skin.SetFloat("_Immersed",underwater?1:0);
-            if(!underwater)
+            bool layerNeeded=!underwater && (species[0]?.count>0 || species[1]?.count>0 || species[2]?.count>0);
+            if(layerNeeded)
             {
                 // Keep the depth buffer separate from the cockpit's opaque
                 // capture. The surface shader attenuates the measured distance
@@ -85,11 +86,14 @@ namespace Heliopause
                 pass.SetRenderTarget(layer);
                 pass.ClearRenderTarget(true,true,Color.clear);
             }
-            foreach(var group in species)
+            for(int i=0;i<species.Length;i++)
             {
+                var group=species[i];
                 if(group==null || group.count==0) continue;
                 group.props.SetVectorArray("_Swim",group.swim);
-                if(underwater)
+                // Beaches have no water pass to composite the swimmer.
+                if(i>=3) group.props.SetFloat("_Immersed",2);
+                if(underwater || i>=3)
                 {
                     var options=new RenderParams(skin){matProps=group.props,shadowCastingMode=ShadowCastingMode.Off,
                         lightProbeUsage=LightProbeUsage.Off};
@@ -98,12 +102,12 @@ namespace Heliopause
                 else pass.DrawMeshInstanced(group.mesh,0,skin,0,group.pose,group.count,group.props);
                 group.count=0;
             }
-            if(!underwater)
+            if(layerNeeded)
             {
                 Graphics.ExecuteCommandBuffer(pass);
                 Shader.SetGlobalTexture(Layer,layer);
             }
-            Shader.SetGlobalFloat(Live,underwater?0:1);
+            Shader.SetGlobalFloat(Live,layerNeeded?1:0);
             total=0;
         }
 

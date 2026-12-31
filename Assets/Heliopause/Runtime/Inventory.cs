@@ -685,13 +685,17 @@ namespace Heliopause
 
         // A single block of building stock, shared with the Ship page.
         Texture2D blockSign;
-        void BlockSign(Rect box)
+        void BlockSign(Rect box) => StockSign(box,ref blockSign);
+
+        internal void PrepareWheel() => PrepareBlock(ref blockSign);
+
+        internal static void StockSign(Rect box,ref Texture2D sign)
         {
-            PrepareWheel();
-            GUI.DrawTexture(box,blockSign,ScaleMode.ScaleToFit);
+            PrepareBlock(ref sign);
+            GUI.DrawTexture(box,sign,ScaleMode.ScaleToFit);
         }
 
-        internal void PrepareWheel()
+        static void PrepareBlock(ref Texture2D blockSign)
         {
             if(!blockSign)
             {
@@ -714,6 +718,28 @@ namespace Heliopause
             }
         }
 
+        // Map handles clicks in Update, while inventory consumes IMGUI presses.
+        // Both offer the same face to directional navigation.
+        internal static Color KitButtonFace(Hands hands,Rect r,bool primary,bool first=false)
+        {
+            hands.Offer(r,first);
+            return PaintKitButton(r,primary,hands.On(r));
+        }
+
+        static Color PaintKitButton(Rect r,bool primary,bool hover)
+        {
+            var accent=hover?Ivory:Brass;
+            Plate(r,primary?accent:hover?Burnished:Graphite);
+            if(!primary) Plate(r,hover?Brass:SteelText,5,1);
+            return primary?Graphite:Ivory;
+        }
+
+        internal static void KitRow(Rect r)
+        {
+            Plate(r,CabinLight.Raised);
+            Plate(r,Lip,5,1);
+        }
+
         bool KitButton(Rect r,string label,bool primary=false)
         {
             game.Hands.Offer(r,primary);
@@ -724,10 +750,8 @@ namespace Heliopause
         // A prompt represents a bound action without taking pointer or pad focus.
         void KitButtonFace(Rect r,string translated,bool primary,bool hover=false)
         {
-            var accent=hover?Ivory:Brass;
-            Plate(r,primary?accent:hover?Burnished:Graphite);
-            if(!primary) Plate(r,hover?Brass:SteelText,5,1);
-            Plain(r.x,r.y+(r.height-31)*.5f,translated,17,primary?Graphite:Ivory,r.width,TextAnchor.MiddleCenter);
+            var ink=PaintKitButton(r,primary,hover);
+            Plain(r.x,r.y+(r.height-31)*.5f,translated,17,ink,r.width,TextAnchor.MiddleCenter);
         }
 
         // Leave a tenth of the shorter side clear, including room for the portrait shadow.

@@ -22,7 +22,7 @@ export default {
     ...suits.map((s) => s.name),
   ],
   since: "0008",
-  changed: "0374",
+  changed: "0376",
   related: [
     "swift",
     "soil-press",
@@ -83,6 +83,7 @@ export default {
     },
     {
       // Runtime/Expedition.cs (Flight, GearWarnings), ProximityFlight.cs, VesselAudio.cs.
+      // Expedition.cs (HatchAnswerInPrompt), Instruments.cs (Dangers), BoardingSteps.cs (HatchHint).
       // Runtime/DebrisField.cs (Touch).
       heading: "Coast, brake and land",
       body: "Hold W to fly forward. Let go and you coast. Over flat ground, press X or H to brake and hold position. H keeps your pitch and bank. Press R to level out. L or D-pad up raises or lowers the landing gear at any speed. Slow down before lowering it. Fast airflow can tear the legs off. Listen for a soft clunk as the legs lock. Tap C to descend. You keep sinking when you let go, so brake early and tap C again for the last few metres. On a controller, use L2 to descend and Circle to brake. On a moon rock, TOO STEEP means the ship is tilted more than 22° from the local surface. Adjust pitch and bank to match the rock and touch down below 2 m/s.",
@@ -108,6 +109,16 @@ export default {
       picture: {
         src: "/start-door.webp",
         alt: "Swift stands in the grass with the side door open and two steps folded down.",
+      },
+    },
+    {
+      // Runtime/Inventory.cs (BeltSize, DrawPackPanel, DrawItem, DrawPackFooter).
+      heading: "Check your pack and belt",
+      keywords: ["inventory", "stack weight", "quick access", "walking pace"],
+      body: "On foot, press Tab. Your pack sits above the eight belt slots. Check your total load and walking pace at the top. Click a stack to see its weight below the belt. Drag a tool to the belt, close the pack and press the matching number key to equip it.",
+      picture: {
+        src: "/0376-pack.webp",
+        alt: "Glass is selected in the pack. Below the numbered belt, the gold weight reads 1 kg.",
       },
     },
     {
@@ -274,8 +285,10 @@ export default {
     },
     {
       // Runtime/DoorHabits.cs (Linger, CloseBehind), VesselAudio.cs.
+      // Expedition.cs (HatchAnswerInPrompt), Instruments.cs (Dangers), BoardingSteps.cs (HatchHint).
       heading: "Close behind me",
-      body: "The F prompt shows what pressing it will do. Choose “Close behind me” to shut the door 1.6 seconds after the last person clears it. Choose “Stay open” to turn that off. In orbit, a clear hatch or ramp closes automatically if a passenger runs low on air. Listen for the hatch as you turn. Closing a bulkhead muffles the hiss of a cabin leak.",
+      keywords: ["blocked hatch", "stand clear of ramp"],
+      body: "If the hatch won’t open, read the warning at the hatch. The prompt gives the reason once and may also offer a repair. Press F at “Close behind me” to shut the door 1.6 seconds after the last person clears it. Choose “Stay open” to turn that off. In orbit, a clear hatch or ramp closes automatically if a passenger runs low on air. Listen for the hatch as you turn. Closing a bulkhead muffles the hiss of a cabin leak.",
       picture: {
         src: "/heron-lock.webp",
         alt: "Heron’s green inner door stands open beside the closed outer hatch.",

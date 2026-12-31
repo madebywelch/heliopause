@@ -67,7 +67,7 @@ namespace Heliopause
             new(Act.Menu,Ctx.Map|Ctx.Card|Ctx.Typing|Ctx.Pack|Ctx.Menu|Ctx.Entry|Ctx.Panel,Btn.Circle,"Back"),
             new(Act.Menu,Ctx.Aim|Ctx.Dash,Btn.Circle,"Back",0,g=>g.pointer.MapFocused),
             new(Act.Menu,Ctx.Any,Btn.Options,"Pause"),
-            new(Act.Map,Ctx.World|Ctx.Map,Btn.Touch,"Map",Tap),
+            new(Act.Map,Ctx.World|Ctx.Map|Ctx.Card,Btn.Touch,"Map",Tap),
             new(Act.Almanac,Ctx.Any,Btn.Touch,"Almanac",Quick),
             new(Act.Picture,Ctx.Any&~(Ctx.Card|Ctx.Typing),Btn.Create,"Take a picture"),
             new(Act.More,Ctx.Listed&~Ctx.Feet,Btn.Down,"More"),

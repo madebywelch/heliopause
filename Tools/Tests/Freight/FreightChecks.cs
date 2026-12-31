@@ -314,10 +314,12 @@ namespace Heliopause
             Require(map.Open && map.SelectedWorld==destination,"select destination on live chart");
             if(!game.Route.DestinationSet || game.Route.TargetWorld!=destination)
                 yield return Click(map.WaypointButton.center);
-            yield return Click(map.ServicesButton.center);
+            yield return Click(map.FreightButton.center);
             Require(map.FreightOpen && game.Route.DestinationSet && game.Route.TargetWorld==destination &&
                 ledger.Count==0 && ledger.Credits==wallet,"ship services preserve the waypoint and empty hold");
             yield return Tap(Key.Escape);
+            Require(map.Open && !map.FreightOpen,"Back returns to the chart");
+            yield return Tap(Key.M);
             Require(!map.Open && game.Route.DestinationSet && game.Route.TargetWorld==destination,
                 "cargo leaves the chosen waypoint alone");
             yield return ServiceWater();

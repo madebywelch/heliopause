@@ -75,10 +75,12 @@ namespace Heliopause
         readonly Rect freight=new(598,33,142,43);
         int? repairPrice;
         bool stocking, trading;
-        readonly Rect trade=new(632,588,228,44);
+        readonly Rect trade=new(394,573,210,43), repairButton=new(392,400,212,43);
+        readonly Rect systemMap=new(58,650,175,44), back=new(244,650,155,44);
+        Texture2D stockSign;
 
         public bool FreightOpen {get;private set;}
-        public Rect FreightButton=>Pixels(freight);
+        public Rect FreightButton=>Pixels(FreightOpen?systemMap:freight);
 
         void ClearConfirmation()
         {
@@ -92,6 +94,16 @@ namespace Heliopause
             else game.Refused();
         }
 
+        void LeaveShip(Expedition game,bool system)
+        {
+            ClearConfirmation();
+            FreightOpen=false;
+            if(system && (FocusedWorld>=0 || plot.Family>=0)) plot.Reset();
+            plot.Calculate();
+            game.Hands.Put(FreightButton.center);
+            game.SwitchSound(false);
+        }
+
         bool FreightInput(Expedition game)
         {
             if(suit) return false;
@@ -99,14 +111,22 @@ namespace Heliopause
             bool stock=stocking, confirmTrade=trading;
             ClearConfirmation();
             var manifest=game.Manifest;
-            if(freight.Contains(pointer) || !FreightOpen && Services.Contains(pointer))
+            if(!FreightOpen)
             {
-                FreightOpen=!FreightOpen;
-                if(FreightOpen) plot.ReleaseFrame();
-                game.SwitchSound(FreightOpen);
+                if(!freight.Contains(pointer)) return false;
+                FreightOpen=true;
+                oreHelp=false;
+                plot.ReleaseFrame();
+                game.Hands.Put(StockButton.center);
+                game.SwitchSound(true);
                 return true;
             }
-            if(!FreightOpen) return false;
+            if(systemMap.Contains(pointer)) { LeaveShip(game,true); return true; }
+            if(back.Contains(pointer))
+            {
+                if(!stock && !confirmTrade && !repair.HasValue) LeaveShip(game,false);
+                return true;
+            }
             if(game.Hull==ShipType.Dray && trade.Contains(pointer))
             {
                 if(confirmTrade) Answer(game,manifest.DeliverIron(game));
@@ -139,102 +159,120 @@ namespace Heliopause
 
         static string DepotStatus(Expedition game)
         {
-            if(FreightDepot.Attending(game)) return "Depot services available";
             var site=LandingSite.Current;
-            if(site.Normal.y<=0) return "";
-            string where=OceanWorld.Name(site.World);
-            if(site.Valid)
-            {
-                var offset=FreightRoute.Offset(game,site.East,site.North);
-                where=offset.magnitude<1?"Below":$"{Range(offset.magnitude)}    {Bearing(offset):000}°";
-            }
-            return $"Depot    /    Land within {CourierManifest.Reach} m of SITE    /    {where}";
+            if(site.Normal.y<=0) return "SITE unavailable";
+            if(!site.Valid) return $"SITE depot   /   {OceanWorld.Name(site.World)}";
+            var offset=FreightRoute.Offset(game,site.East,site.North);
+            // Rounding just outside the boundary must not promise a valid landing.
+            string distance=offset.magnitude>CourierManifest.Reach && offset.magnitude<CourierManifest.Reach+1
+                ?$">{CourierManifest.Reach} m":Range(offset.magnitude);
+            return $"SITE depot   /   {distance}"+(offset.magnitude>=1?$"   {Bearing(offset):000}°":"");
         }
 
         void DrawShip(Expedition game,in ShipMass mass)
         {
-            Fill(new Rect(28,100,852,365),panel);
-            Text(new Rect(48,115,194,36),"Ship mass",23,paper,bold:true);
-            Text(new Rect(242,115,618,36),DepotStatus(game),16,aqua,TextAnchor.MiddleRight);
-            void Weight(int y,string name,float kg,bool total=false)
-            {
-                Fill(new Rect(48,y,812,1),rule);
-                Text(new Rect(48,y,528,36),name,17,total?aqua:paper,bold:total);
-                Text(new Rect(584,y,276,36),$"{kg:N1} kg",17,total?aqua:paper,TextAnchor.MiddleRight,total);
-            }
-            Weight(160,"Dry ship",mass.DryKg);
-            Weight(196,"Water",mass.WaterKg);
-            Weight(232,"Vehicles",mass.TrikeKg);
-            Weight(268,"Cargo",mass.CargoKg);
-            Weight(304,"Fuel cells",mass.CellKg);
-            Weight(340,"Stores",mass.StoreKg);
-            Weight(game.Hull==ShipType.Dray?376:392,"Total",mass.Kilograms,true);
-            if(game.Hull!=ShipType.Dray) return;
-
             var manifest=game.Manifest;
-            int nickel=manifest.OreAboard(game,Matter.Nickel);
-            Text(new Rect(48,418,560,36),$"Turnstone    /    Lumen nickel for {CourierManifest.TurnstoneBars} hard alloy bars",17,paper);
-            Text(new Rect(608,418,252,36),$"{nickel*Stuff.LumpKg:N0} / {CourierManifest.NickelLumps*Stuff.LumpKg:N0} kg aboard",17,
-                nickel>=CourierManifest.NickelLumps?aqua:paper,TextAnchor.MiddleRight);
-            int count=manifest.OreAboard(game,Matter.Iron);
-            string reason=manifest.IronOrder(game,count);
-            Fill(new Rect(28,479,852,180),panel);
-            Text(new Rect(48,494,812,36),"Lumen    /    Banded iron",23,paper,bold:true);
-            Text(new Rect(48,536,812,36),$"Bring {CourierManifest.ReturnKg:N0} kg of ore for {CourierManifest.ReturnCrates} building crates",18,paper);
-            Text(new Rect(48,536,812,36),$"{count*Stuff.LumpKg:N0} kg aboard",17,aqua,TextAnchor.MiddleRight);
-            Fill(new Rect(48,577,812,1),rule);
-            Text(new Rect(48,588,576,44),reason??"Take the building stock home",16,reason==null?aqua:muted);
-            Button(trade,trading?"Confirm exchange":"Deliver iron",reason==null,true);
+            Fill(new Rect(28,100,602,620),field);
+            Fill(new Rect(650,100,602,620),field);
+            void Pair(int x,int y,string name,string value,Color ink,int size=16)
+            {
+                var row=new Rect(x,y,x==694?516:544,34);
+                Text(row,name,size,paper);
+                Text(row,value,size,ink,TextAnchor.MiddleRight);
+            }
+            void Weight(int y,string name,float kg)=>Pair(58,y,name,$"{kg:N1} kg",muted);
+            Pair(58,118,"Ship mass",$"{mass.Kilograms:N1} kg",aqua,21);
+            Fill(new Rect(58,162,544,1),rule);
+            Weight(169,"Dry ship",mass.DryKg);
+            Weight(200,"Water",mass.WaterKg);
+            Weight(231,"Vehicles",mass.TrikeKg);
+            Weight(262,"Cargo",mass.CargoKg);
+            Weight(293,"Fuel cells",mass.CellKg);
+            Weight(324,"Stores",mass.StoreKg);
+            Fill(new Rect(58,363,544,1),rule);
+            var damage=game.damage;
+            string lights=game.VesselLights==null?"":game.VesselLights.NeedsService?"Lights damaged":"Lights intact";
+            Pair(58,366,$"Hull   {damage.Integrity:0}%      Gear   {damage.LegsIntact} / 4      Leaks   {damage.LeakCount}",lights,muted);
+            int cost=manifest.RepairCost(game);
+            string repair=manifest.CanRepair(game);
+            if(cost==0) repair="No repairs needed";
+            if(repair==null)
+                Button(repairButton,(repairPrice==cost?"Confirm":"Repair ship")+$"   {cost:N0} cr");
+            else Pair(58,402,repair,cost>0?$"{cost:N0} cr":"",gold);
+
+            if(game.Hull==ShipType.Dray)
+            {
+                Fill(new Rect(58,452,544,1),rule);
+                int nickel=manifest.OreAboard(game,Matter.Nickel);
+                Pair(58,457,$"Turnstone   /   Nickel for {CourierManifest.TurnstoneBars} hard alloy bars",
+                    $"{nickel*Stuff.LumpKg:N0} / {CourierManifest.NickelLumps*Stuff.LumpKg:N0} kg",aqua,15);
+                int count=manifest.OreAboard(game,Matter.Iron);
+                Pair(58,494,$"Lumen   /   Banded iron for {CourierManifest.ReturnCrates} crates",
+                    $"{count*Stuff.LumpKg:N0} / {CourierManifest.ReturnKg:N0} kg",aqua,15);
+                string reason=manifest.IronOrder(game,count);
+                if(reason!=null) Text(new Rect(58,537,544,42),reason,16,muted);
+                else Button(trade,trading?"Confirm exchange":"Deliver iron");
+            }
+            Fill(new Rect(58,633,544,1),rule);
+            Button(systemMap,"System map");
+            Button(back,"Esc   Back");
+            Text(new Rect(406,650,196,44),"The world goes on",15,muted,TextAnchor.MiddleRight);
+
+            int blocks=game.Home.Ledger.Stock(game.FreightPeer);
+            const int delivery=CourierManifest.StockKg, crates=delivery/Items.KitKg, price=CourierManifest.StockPrice;
+            int after=blocks+delivery, balance=manifest.Credits-price;
+            Pair(680,118,"Building stock",$"{blocks:N0} blocks aboard",aqua,21);
+            Fill(new Rect(680,162,544,1),rule);
+            Fill(new Rect(680,182,544,132),CabinLight.Recess);
+            Instruments.StockSign(new Rect(714,213,36,36),ref stockSign);
+            Text(new Rect(758,202,92,58),$"{blocks:N0}",24,aqua);
+            Text(new Rect(841,202,38,58),"+",22,muted);
+            var crate=game.Tools.Portrait(Inventory.Tool.Kit);
+            if(crate) GUI.DrawTexture(new Rect(879,195,72,72),crate,ScaleMode.ScaleToFit);
+            Text(new Rect(958,202,104,58),$"× {crates}    =",21,paper);
+            Instruments.StockSign(new Rect(1068,213,36,36),ref stockSign);
+            Text(new Rect(1112,202,102,58),$"{after:N0}",24,aqua);
+            Text(new Rect(680,266,544,34),$"Each crate holds {Items.KitKg} blocks",16,muted,TextAnchor.MiddleCenter);
+            Pair(680,330,DepotStatus(game),$"{manifest.Credits:N0} cr available",aqua,17);
+            Text(new Rect(680,366,544,28),$"Land on dry ground within {CourierManifest.Reach} m of SITE.",15,muted);
+            Instruments.KitRow(new Rect(680,412,544,50));
+            Instruments.KitRow(new Rect(680,468,544,50));
+            Pair(694,420,$"{crates} building crates",$"{delivery} blocks",aqua);
+            Pair(694,476,"Price",$"{price} cr",aqua);
+            string held=manifest.CanRestock(game);
+            if(after>HomeLedger.Issued && balance<0)
+                Pair(680,533,"Shortfall",$"{after-HomeLedger.Issued:N0} blocks of space    /    {-balance:N0} cr",warning);
+            else if(after>HomeLedger.Issued)
+                Pair(680,533,"Rack space",$"Make room for {after-HomeLedger.Issued:N0} more blocks",warning);
+            else if(balance<0)
+                Pair(680,533,"Credit shortfall",$"{-balance:N0} cr",warning);
+            else Pair(680,533,"After purchase",$"{after:N0} blocks aboard    /    {balance:N0} cr left",aqua);
+            if(!string.IsNullOrEmpty(manifest.Message))
+                Text(new Rect(680,580,544,34),manifest.Message,16,gold);
+            Fill(new Rect(680,633,544,1),rule);
+            if(held!=null)
+            {
+                game.Hands.Offer(restock);
+                if(game.Hands.On(restock)) Fill(restock,CabinLight.Focus);
+                Text(restock,held,17,gold,TextAnchor.MiddleRight);
+            }
+            else Button(restock,stocking?$"Confirm purchase   {price} cr":"Review purchase",true,true,17);
         }
 
         void DrawFreightSummary(Expedition game,in ShipMass mass)
         {
-            var manifest=game.Manifest;
-            void Line(int y,string text,int size,Color tint,bool right=false)=>
-                Text(new Rect(job.x,job.y+y,job.width,26),text,size,tint,right?TextAnchor.MiddleRight:TextAnchor.MiddleLeft);
-            Line(0,"BALANCE",14,aqua);
-            Line(0,$"{manifest.Credits:N0} cr",16,paper,true);
-            if(FreightOpen)
+            void Line(int y,string name,string value)
             {
-                int cost=manifest.RepairCost(game);
-                string reason=manifest.CanRepair(game);
-                var damage=game.damage;
-                Line(26,$"Hull    {damage.Integrity:0}%",16,damage.Integrity<99.9f?gold:paper);
-                Line(26,$"Gear    {damage.LegsIntact} / 4",16,damage.LegsIntact<4?gold:paper,true);
-                Line(52,$"Leaks    {damage.LeakCount}",16,damage.CanSeal?paper:gold);
-                if(game.VesselLights!=null)
-                {
-                    bool broken=game.VesselLights.NeedsService;
-                    Line(52,broken?"Lights damaged":"Lights intact",16,broken?gold:paper,true);
-                }
-                Line(78,"Ship mass",16,muted);
-                Line(78,$"{mass.Kilograms:N1} kg",16,paper,true);
-                if(reason!=null)
-                {
-                    Line(116,cost>0?reason:"No repairs needed",15,muted);
-                    if(cost>0) Line(116,$"{cost:N0} cr",16,gold,true);
-                }
-                else Button(Services,(repairPrice==cost?"Confirm":"Repair ship")+$"    {cost:N0} cr",true,true);
-                Line(153,$"Building crates  {game.Home.Ledger.Stock(game.FreightPeer)/Items.KitKg:N0}",15,muted);
-                string held=manifest.CanRestock(game);
-                if(held!=null) Text(restock,held,14,muted,TextAnchor.MiddleRight);
-                else Button(restock,stocking?$"Confirm   {CourierManifest.StockPrice} cr":$"+{CourierManifest.StockKg/Items.KitKg} crates   {CourierManifest.StockPrice} cr",true,stocking);
-                return;
+                var r=new Rect(job.x,job.y+y,job.width,26);
+                Text(r,name,15,muted);
+                Text(r,value,16,paper,TextAnchor.MiddleRight);
             }
-            Line(30,"Ship mass",16,muted);
-            Line(30,$"{mass.Kilograms:N1} kg",16,paper,true);
-            Line(59,"Payload",16,muted);
-            Line(59,$"{mass.PayloadKg:N1} kg",16,paper,true);
-            Button(Services,suit?"Ship services at the helm":"Ship services",!suit,true);
-        }
-
-        void DrawFreightHint(Expedition game)
-        {
-            var manifest=game.Manifest;
-            string hint=manifest.Message;
-            if(repairPrice.HasValue) hint="Confirm full service or click elsewhere to keep flying.";
-            if(stocking) hint=$"Pay {CourierManifest.StockPrice} cr for {CourierManifest.StockKg/Items.KitKg} building crates?";
-            if(!string.IsNullOrEmpty(hint)) Text(new Rect(28,749,852,40),hint,16,gold);
+            Line(0,"Balance",$"{game.Manifest.Credits:N0} cr");
+            Line(30,"Ship mass",$"{mass.Kilograms:N1} kg");
+            Line(59,"Payload",$"{mass.PayloadKg:N1} kg");
+            Text(new Rect(job.x,job.y+96,job.width,28),DepotStatus(game),15,aqua);
+            Text(new Rect(job.x,job.y+124,job.width,28),suit?"Buy building crates at the helm":
+                $"Dry landing within {CourierManifest.Reach} m of SITE",15,muted);
         }
     }
 }

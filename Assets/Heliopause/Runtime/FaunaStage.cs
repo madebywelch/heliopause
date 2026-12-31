@@ -104,8 +104,13 @@ namespace Heliopause
                 ref var a=ref animals[i];
                 if(!a.placed) { if(seat) Remove(i); continue; }
                 if(Away(a.pose.East,a.pose.North)>Range || Fallen(in a.pose)) Remove(i);
-                else FaunaPopulation.Grow(ref a.pose,now);
+                else
+                {
+                    FaunaPopulation.Grow(ref a.pose,now);
+                    Exposure(i,dt);
+                }
             }
+            if(!HasHerds(World)) return;
             if(seat)
             {
                 foreach(var b in troupes) { Array.Clear(b.shift,0,b.shift.Length); Array.Clear(b.firm,0,b.firm.Length); b.fright=b.slip=0; b.acts=b.known=b.hidden=false; }
@@ -613,7 +618,7 @@ namespace Heliopause
             p.Scuffs=feet.offsets;
             animals[Count++]=new Animal {
                 // Crew handoffs reconstruct a placement from the same herd key.
-                placed=(p.Herd&PlacedSlot)==PlacedSlot,
+                placed=FaunaKinds.Released(p.Herd,p.Species,p.Seat),
                 pose=p,homeX=x,homeZ=z,ground=y,slope=up,heading=heading,
                 member=member,trail=trail,feet=feet
             };

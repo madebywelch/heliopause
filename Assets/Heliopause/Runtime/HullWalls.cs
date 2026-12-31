@@ -39,6 +39,10 @@ namespace Heliopause
         internal abstract bool Floor(float x,float z,out float y);
         // Doorways inside and out. The walls round them never bend.
         internal abstract Bounds[] Doors { get; }
+        // Whether a point of the skin is on a side door that can tear, with the door shut,
+        // and the inner face of the door behind it.
+        internal virtual bool OnLeaf(Vector3 p) => false;
+        internal Vector3 LeafInside(Vector3 p) => p+(Inside(p)-p).normalized*.10f;
         // Whether a broken frame leaves a ridge in the lining. Kestrel's splits.
         internal virtual bool Ridges => false;
         // From the floor to the ceiling of the room behind a spot on its lining.

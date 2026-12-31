@@ -8,8 +8,8 @@ export default {
   keywords: ["starter ship", "first ship", "beginner"],
   order: 5,
   since: "0116",
-  changed: "0373",
-  related: ["vesper", "ochre", "lumen", "rime", "freight", "kestrel"],
+  changed: "0376",
+  related: ["vesper", "ochre", "lumen", "rime", "freight", "kestrel", "sealing-foam"],
   summary:
     "Swift is the small runabout you start with on Vesper. Look for the raised frame around the round cockpit glass.",
   action: "Fly low to spot ore, then carry cargo in the slings beneath the hull.",
@@ -46,6 +46,16 @@ export default {
       picture: {
         src: "/start-door.webp",
         alt: "Swift stands in the grass with the side door open and two steps folded down.",
+      },
+    },
+    {
+      // Runtime/Burial.cs (Touched), HullPuncture.cs (HullGash), HullSeals.cs, DamageSurvey.cs.
+      heading: "Find a leak after a crash",
+      keywords: ["broken window", "cracked glass", "hull breach", "windscreen"],
+      body: "A hard crash can tear Swift open where she struck the ground. A slide stretches the tear along the scrape. Check the cockpit glass as well as the metal. Hold O to check for holes, even if you hear no hiss. Spray sealing foam into the gap and watch the hole count drop. Hull plates only fit torn metal.",
+      picture: {
+        src: "/0376-glass.webp",
+        alt: "Cracks radiate from a jagged hole in Swift’s windscreen in front of the two orange seats.",
       },
     },
     {

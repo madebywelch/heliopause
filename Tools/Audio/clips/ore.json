@@ -1,5 +1,18 @@
 [
   {
+    "file": "Resources/Suit/OreBeam.wav",
+    "prompt": "Continuous low warm electrical hum of a handheld arc welder under load, threaded with fine irregular tiny sparks crackling softly. Steady pitched magnetic buzz through a rubber grip with delicate dry electric fizz on top. Close isolated seamless sustained texture. No pulses, sweeps, impacts, reverb or background.",
+    "seconds": 4.8,
+    "channels": 1,
+    "loop": true,
+    "lowCut": 80,
+    "highCut": 1800,
+    "loudDb": -30,
+    "take": [
+      0
+    ]
+  },
+  {
     "file": "Resources/Suit/OrePulse.wav",
     "prompt": "Single short warm magnetic laser pulse felt through a hand grip. Tight rounded resonant electronic thwup bending upward very quickly. Low midrange with a soft electric edge. Immediate dry isolated one shot, no echo or alarm.",
     "seconds": 0.11,

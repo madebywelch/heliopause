@@ -25,7 +25,7 @@ namespace Heliopause
                 string expected=n==7 ? "{\"question\":\""+Next+"\",\"history\":[\""+Question+"\\n"+Crane+"\"]}" :
                     "{\"question\":\""+Question+"\",\"history\":[]}";
                 if(request.Headers.Contains("Origin") || request.Method!=HttpMethod.Post ||
-                    request.RequestUri.AbsoluteUri!="https://heliopause-almanac.madebywelch.com/ask" ||
+                    request.RequestUri.AbsoluteUri!="https://playheliopause.com/almanac/ask" ||
                     await request.Content.ReadAsStringAsync()!=expected) wrongRequest=true;
                 if(n==1) throw new HttpRequestException();
                 if(n==2) await Task.Delay(30000,token);

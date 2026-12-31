@@ -30,7 +30,7 @@ namespace Heliopause
         void PollAnswer() { }
 #else
         static bool Online => true;
-        const string Endpoint="https://heliopause-almanac.madebywelch.com/ask";
+        const string Endpoint="https://playheliopause.com/almanac/ask";
         const string Offline="Cannot reach the Almanac. Search still works.";
         const string Limited="Answer limit reached. Try these entries.";
         static readonly Lazy<HttpClient> service=new(()=>new HttpClient(new HttpClientHandler

@@ -54,10 +54,10 @@ namespace Heliopause
         // A natural end that was put off changes no body, only the roster.
         internal void Share(in LifeLedger.Record grace) => shared.Add(grace);
 
-        internal void Report(int world,uint seed,in Body body)
+        internal void Report(int world,uint seed,in Body body,LifeCause cause)
         {
             if(pending.Count>=Retain) return;
-            var record=new Record{world=world,seed=seed,body=body,stamp=LifeClock.Now,cause=body.hunter!=0?LifeCause.Hunter:LifeCause.People,site=LifeLedger.Nowhere};
+            var record=new Record{world=world,seed=seed,body=body,stamp=LifeClock.Now,cause=cause,site=LifeLedger.Nowhere};
             if(!Date(ref record)) return;
             if(LifeScript.Where(body.pose.Herd,record.stamp,out var plan)) record.site=(byte)plan.Site;
             if(!crew.IsHost)
@@ -343,8 +343,10 @@ namespace Heliopause
             b.meat=reader.ReadSingle(); b.hunter=reader.ReadUInt32();
 
             p.Scuffs=Array.Empty<Vector2>();
+            bool placed=FaunaKinds.Released(p.Herd,p.Species,p.Seat);
             return Valid(r.Id) && update<=1 && r.stamp is >=0 and <=1e10 &&
-                p.Species<FaunaKinds.Count && LifeNiche.Native(p.Species,r.world) && p.Rank<FaunaPopulation.MaxFamily && LifeLedger.Valid(r.Line) && (ushort)r.born==p.Generation && r.cause is LifeCause.Hunter or LifeCause.People &&
+                p.Species<FaunaKinds.Count && (placed || LifeNiche.Native(p.Species,r.world)) && p.Rank<FaunaPopulation.MaxFamily && LifeLedger.Valid(r.Line) && (ushort)r.born==p.Generation &&
+                (r.cause is LifeCause.Hunter or LifeCause.People || placed && r.cause==LifeCause.Hardship) &&
                 Place.Valid(r.world,p.East,p.North,101000) &&
                 p.Scale is >=.1f and <=2 && p.AgeYears is >=0 and <=100 &&
                 p.LifespanYears is >=1 and <=100 && p.Maturity is >=0 and <=1 &&

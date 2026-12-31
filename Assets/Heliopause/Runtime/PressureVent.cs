@@ -39,6 +39,8 @@ namespace Heliopause
             for (int i=0; i<damage.LeakCount; i++)
             {
                 var leak = damage.Leaks[i];
+                // Outside there is on both faces of an open door.
+                if (damage.Carried(leak) != Vector3.zero) continue;
                 float gain = damage.VentFlow(leak,out float delta);
                 float flow = Mathf.Sign(delta), rime = Rime(delta,damage.Outside);
                 bool glass = leak.Pane != HullDamage.Pane.None;
@@ -78,6 +80,7 @@ namespace Heliopause
             // A blow bends the lining of the room inward, and the leak moves with it.
             if(ship.Walls is HullWalls walls)
             {
+                if(!hatch && walls.OnLeaf(point)) return walls.LeafInside(point);
                 var at=walls.Inside(point,hatch);
                 return at+(plating?.Buckled(at) ?? Vector3.zero);
             }

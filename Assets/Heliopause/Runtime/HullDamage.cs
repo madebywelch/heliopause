@@ -160,8 +160,14 @@ namespace Heliopause
             return earth;
         }
 
+        // How far the side door has taken a hole in its leaf along.
+        internal Vector3 Carried(in Opening hole) => hole.Hatch ? Vector3.zero : Carried(hole.Point);
+        internal Vector3 Carried(Vector3 rest) => skin.Plating is { Leafed:true } hull && ObservedHull.Walls.OnLeaf(rest) ? hull.LeafShift : Vector3.zero;
+
         internal float VentFlow(Opening hole,out float delta)
         {
+            delta=0;
+            if(Carried(hole)!=Vector3.zero) return 0;
             delta=game ? game.Atmosphere.Pressure(ObservedHull.Air.At(hole.Point))-ambient
                 : PressureDelta;
             return Gain(hole,delta);
@@ -278,8 +284,15 @@ namespace Heliopause
                 if(!game || !game.steps || !game.steps.OuterPlate) return;
                 Strike(new StrikeRecord { Point=point,Normal=normal,Speed=speed,Direct=true,OuterDoor=true });
             }
-            else if(section==0) Strike(new StrikeRecord { Point=point,Normal=normal,Speed=speed,Direct=true,Torn=Fleet.Active.Skin.Rends &&
-                (tears ?? (speed>=30 || speed>=13 && skin.Plating?.Glazed(point,normal,out _)==true)) });
+            else if(section==0)
+            {
+                bool glass=false, leaf=false;
+                if(!HatchSeal(point,normal,speed,out _) && skin.Plating is { Leafed:true } hull && hull.OnLeaf(point,normal,.42f,out var rest,out glass))
+                    (leaf,point)=(true,rest);
+                if(!leaf) glass=skin.Plating?.Glazed(point,normal,out _)==true;
+                Strike(new StrikeRecord { Point=point,Normal=normal,Speed=speed,Direct=true,OuterDoor=leaf,
+                    Torn=Fleet.Active.Skin.Rends && (tears ?? (speed>=30 || speed>=13 && glass)) });
+            }
             // The strut shears before its shoe can load the pressure liner.
             // Remaining velocity drives a separate contact if the keel hits.
             else if(speed>ShearSpeed && LegIntact(section-2))
@@ -436,6 +449,11 @@ namespace Heliopause
         internal bool Tears(Vector3 near,Vector3 inward,out Vector3? at)
         {
             at=null;
+            if(skin.Plating?.OnLeaf(near,inward,1.2f,out var rest,out _)==true)
+            {
+                at=rest+skin.Plating.LeafShift;
+                return LoadsLiner(rest,inward);
+            }
             if(skin.Plating?.Touch(near,inward,1.2f,out var found)!=true) return false;
             at=found;
             return LoadsLiner(found,inward) && skin.Plating.Opens(found,inward,true,out _,out _);
@@ -447,7 +465,9 @@ namespace Heliopause
             var normal=hit.Normal;
             float speed=hit.Speed;
             bool direct=hit.Direct,patched=hit.Patched;
-            if(!restoring && !hit.OuterDoor) Loosen(hit);
+            // A side door that can tear keeps the blow in its own pose. Kestrel's cover only dents.
+            bool cover=hit.OuterDoor && skin.Plating?.Leafed!=true;
+            if(!restoring && !cover) Loosen(hit);
             if(!restoring && game && !hit.Slap)
             {
                 // Metal is dragged and scored the way the hull was sliding, and
@@ -474,7 +494,7 @@ namespace Heliopause
             float force=HullWound.Dent(speed);
             var bearing=point;
             var zone=Window(point,normal,.025f,out var contact,out var glazing);
-            if(hit.OuterDoor)
+            if(cover)
             {
                 // Only the cover was hit. Never project through it to the jamb
                 // or to the pressure shell behind its open position.
@@ -492,7 +512,7 @@ namespace Heliopause
                     if(opened) Breach(Hole(hole,normal,zone,false,Mathf.InverseLerp(13,45,speed),point));
                 }
             }
-            else if(direct && HatchSeal(point,normal,speed,out var seal))
+            else if(direct && !hit.OuterDoor && HatchSeal(point,normal,speed,out var seal))
             {
                 bearing=seal;
                 if(patched) Mark(seal,"Gasket patch",.72f);

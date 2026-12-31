@@ -197,7 +197,7 @@ namespace Heliopause
             }
         }
 
-        void Collapse(int index,Vector2 away,Contact hit,float dt,uint hunter=0)
+        void Collapse(int index,Vector2 away,Contact hit,float dt,uint hunter=0,bool hardship=false)
         {
             ref var animal=ref animals[index];
             var p=animal.pose;
@@ -221,7 +221,8 @@ namespace Heliopause
                 body.hunter=hunter;
                 body.meat=.64f+.34f*p.Scale;
             }
-            network?.Report(world,seed,in body);
+            var cause=hardship?LifeCause.Hardship:hunter!=0?LifeCause.Hunter:LifeCause.People;
+            network?.Report(world,seed,in body,cause);
             // A guest can cross a streaming boundary while this is in flight.
             // Keep the animal live until the host commits its identity.
             if(crew is {Active:true,IsHost:false}) return;
@@ -232,7 +233,7 @@ namespace Heliopause
             {
                 // The host writes the ledger for a crew.
                 int year=(int)Math.Floor(LifeClock.Year(p.Herd,LifeClock.Now));
-                LifeLedger.Add(LifeLedger.Compose(p.Herd,p.Species,p.Seat,year-(ushort)(year-p.Generation),LifeClock.Now,hunter!=0?LifeCause.Hunter:LifeCause.People));
+                LifeLedger.Add(LifeLedger.Compose(p.Herd,p.Species,p.Seat,year-(ushort)(year-p.Generation),LifeClock.Now,cause));
             }
             Detector.Forget(p.Id);
             game.Pack.Scanner.Forget(p.Id);

@@ -217,7 +217,7 @@ namespace Heliopause
         }
 
         internal static bool Valid(in Record r) => (uint)r.world<OceanWorld.WorldCount && r.seed==OceanWorld.Seed(r.world) &&
-            r.species<FaunaKinds.Count && (r.species!=FaunaKinds.Lowmane || r.world==2) && r.seat<FaunaPopulation.Seats(r.species) && r.time is >=0 and <=1e10 && r.cause<=LifeCause.People &&
+            r.species<FaunaKinds.Count && (r.species!=FaunaKinds.Lowmane || r.world==2 || FaunaKinds.Released(r.herd,r.species,r.seat)) && r.seat<FaunaPopulation.Seats(r.species) && r.time is >=0 and <=1e10 && r.cause<=LifeCause.People &&
             r.born is >=0 and <2000000 && r.next>r.born;
 
         // About twenty bytes for each animal lost. Null when nothing happened.

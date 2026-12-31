@@ -218,12 +218,12 @@ Shader "Heliopause/MarineSkin"
                 float glint=sheen*pow(saturate(dot(n,normalize(view+_SeaLight.xyz))),kind>1.5 && kind<3.5?190:46);
                 // Daylight arrives from the surface. The belly sees dark water.
                 float dome=lerp(.30,1,.5+.5*dot(n,_SeaUp.xyz));
-                float caustic=1+.53*pow(saturate(sin(i.p.z*5+_Time.y*1.7+cloud)+sin(i.p.x*4-_Time.y)),3);
+                float caustic=_Immersed>1.5?1:1+.53*pow(saturate(sin(i.p.z*5+_Time.y*1.7+cloud)+sin(i.p.x*4-_Time.y)),3);
                 float3 attenuation=exp(-float3(.135,.054,.029)*max(.1,i.swim.y));
                 float3 colour=skin*(.045*dome+day*(.44*dome+.92*light*caustic))*attenuation;
                 colour+=float3(.54,.81,.87)*glint*(.10+day*.62)*attenuation;
                 colour+=skin*float3(.05,.16,.18)*pow(1-nv,3);
-                if(_Immersed>.5)
+                if(_Immersed>.5 && _Immersed<1.5)
                 {
                     float fog=1-exp(-.047*distanceToEye);
                     colour=lerp(colour,float3(.007,.052,.074)*(.29+.71*day),fog);

@@ -7,19 +7,24 @@ namespace Heliopause
 {
     public sealed partial class FaunaField
     {
-        static readonly int[] choices={Reedhart,Frostback,Riftstalker,Ledgehorn,Ferndiver,Lowmane,Stonepip};
+        const int Fish=100;
+        static readonly int[] choices={Reedhart,Frostback,Riftstalker,Ledgehorn,Ferndiver,Lowmane,Stonepip,Fish,Fish+1,Fish+2};
         internal static ReadOnlySpan<int> AnimalChoices => choices;
-        internal static string AnimalName(int species) => species==Stonepip?"Stonepip colony":FaunaModels.Build(species).Name;
+        internal static string AnimalName(int species) => species>=Fish?
+            new MarineContact{Species=(MarineSpecies)(species-Fish)}.Name:
+            species==Stonepip?"Stonepip colony":FaunaModels.Build(species).Name;
 
         internal static Vector3 AnimalSize(int species)
         {
             if(species==Stonepip) return new Vector3(114,.25f,114);
+            if(species>=Fish)
+                return species==Fish+1?new Vector3(3.5f,.48f,3.25f):
+                    2*new MarineContact{Species=(MarineSpecies)(species-Fish),Scale=1}.Body;
             var b=FaunaModels.Build(species);
             return b.Size*new Vector3(2*b.Girth.x,Mathf.Max(b.Chest.y+b.Girth.y,b.Head.y+b.Cranium.y),
                 b.Head.z+b.Cranium.z-b.Chest.z+b.Girth.z);
         }
 
-        const uint PlacedSlot=127;
         uint placementSerial;
         float frameSeconds;
         int measuredFrame=-1;
@@ -35,29 +40,51 @@ namespace Heliopause
 
         bool GuestPlacing => game.Crew is {Active:true,IsHost:false};
 
-        internal string AnimalSite(int species,Place point,out string warning)
+        static bool Drowning(int species,double x,double z,float floor) =>
+            HasSea(World) && !DryPit(x,z) && Depth(x,z,floor)>FaunaModels.Build(species).Head.y*FaunaModels.Build(species).Size;
+
+        // Use attended simulation time, never elapsed journey time. A wader
+        // that gets its head back above water can recover on the bank.
+        void Exposure(int index,float dt)
+        {
+            ref var a=ref animals[index];
+            ref var p=ref a.pose;
+            float limit=!HasAir(world)?15:Drowning(p.Species,p.East,p.North,a.ground)?60:
+                !LifeNiche.Native(p.Species,world)?300:0;
+            a.exposure=Mathf.Clamp01(a.exposure+(limit>0?dt/limit:-dt/30));
+            if(a.exposure>=1) Collapse(index,default,default,dt,hardship:true);
+        }
+
+        internal string AnimalSite(int species,Place point,out string warning,float heading=0)
         {
             warning=null;
             if(GuestPlacing) return "Only the host can place animals";
             if(Array.IndexOf(choices,species)<0) return "Animal unavailable";
             if(world!=World || point.World!=World || game.InOrbit || game.Route.Active || game.Lost)
                 return "Choose nearby ground";
-            if(!LifeNiche.Native(species,world)) return species==Lowmane?"Only on Lumen":"Only on Vesper";
-            if(species!=Stonepip && Count>=Capacity) return "Too many animals nearby";
+            if(!float.IsFinite(heading)) return "Choose a direction";
             if(frameSeconds>1f/30) return "Below 30 frames per second. Wait or remove an animal";
             double x=point.East,z=LifeLand.Nearest(point.North,eyeZ);
             if(Away(x,z)>ActShy || !TryFloor(x,z,out float y)) return "Choose nearby ground";
-            if(y+OpenOcean.Draft<Waterline(x,z)) return "Choose dry ground";
+            if(species>=Fish)
+                return game.Marine.Release((MarineSpecies)(species-Fish),point,heading,0,out warning);
             if(species==Stonepip)
             {
+                if(!LifeNiche.Native(species,world)) return "Only on Vesper";
+                if(y+OpenOcean.Draft<Waterline(x,z)) return "Choose dry ground";
                 warning="Back away 46 m from the burrows to see them emerge by day";
                 if(Blocked(x,z,y,.25f)) return "Needs more room";
                 return Colonies.TownSite(x,z);
             }
-            if(!Holds(species,x,z,out _,out _)) return "Needs firm footing";
+            if(Count>=Capacity) return "Too many animals nearby";
+            bool submerged=HasSea(world) && Depth(x,z,y)>0;
+            if(!submerged && HasAir(world) && !Holds(species,x,z,out _,out _)) return "Needs firm footing";
             float size=FaunaModels.Build(species).Size;
             if(Occupied(x,z,0,1.4f*size) || Blocked(x,z,y,size)) return "Needs more room";
-            if(LifeLand.Sample(x,z,out var ground) && !LifeNiche.Allowed(species,world,in ground))
+            if(!HasAir(world)) warning="Vacuum will kill it";
+            else if(Drowning(species,x,z,y)) warning="It can drown here";
+            else if(!LifeNiche.Native(species,world)) warning="Cannot survive this climate";
+            else if(LifeLand.Sample(x,z,out var ground) && !LifeNiche.Allowed(species,world,in ground))
                 warning="Outside its usual habitat";
             return null;
         }
@@ -65,9 +92,8 @@ namespace Heliopause
         internal string PlaceAnimal(int species,Place point,float heading,out uint key)
         {
             key=0;
-            string why=AnimalSite(species,point,out _);
+            string why=AnimalSite(species,point,out _,heading);
             if(why!=null) return why;
-            if(!float.IsFinite(heading)) return "Choose a direction";
             double now=LifeClock.Now;
             if(species==Stonepip)
             {
@@ -81,7 +107,17 @@ namespace Heliopause
             // separate unscripted band and a real seat the crew can reconstruct.
             for(int attempt=0;attempt<32;attempt++)
             {
-                uint group=LifeHash.Of(++placementSerial,(uint)now)|PlacedSlot;
+                uint roll=LifeHash.Of(++placementSerial,(uint)now);
+                if(species>=Fish)
+                {
+                    // Disjoint from herd keys, including after a crew handoff.
+                    uint school=(roll&~PlacedSlot)|MarineContact.ReleaseSlot;
+                    if(game.Marine.HasGroup(school)) continue;
+                    string reason=game.Marine.Release((MarineSpecies)(species-Fish),point,heading,school,out _);
+                    if(reason==null) key=school;
+                    return reason;
+                }
+                uint group=roll|PlacedSlot;
                 if(LifeLedger.Of(group)!=null || AlreadyPlaced(group)) continue;
                 var p=new FaunaContact{Herd=group,Species=species};
                 if(!FaunaPopulation.Profile(ref p,now) || p.Age!=FaunaAge.Adult || Live(p.Id)>=0) continue;
@@ -103,7 +139,7 @@ namespace Heliopause
 
         internal uint PlacedAnimalAt(Ray ray,float distanceToObstruction)
         {
-            uint key=0;
+            uint key=game.Marine.AimRelease(ray,ref distanceToObstruction);
             for(int i=0;i<Count;i++)
             {
                 if(!animals[i].placed) continue;
@@ -152,7 +188,100 @@ namespace Heliopause
                     Remove(i);
                     return null;
                 }
-            return "Animal no longer here";
+            return game.Marine.RemoveRelease(key)?null:"Animal no longer here";
+        }
+    }
+
+    public sealed partial class MarineField
+    {
+        internal bool HasGroup(uint key)
+        {
+            for(int i=0;i<Count;i++) if(animals[i].contact.Group==key) return true;
+            return false;
+        }
+
+        // A zero key previews exactly the same stroke and clearance as release.
+        internal string Release(MarineSpecies kind,Place point,float heading,uint key,out string warning)
+        {
+            warning=null;
+            if(world!=World) return "Choose nearby ground";
+            // A full reef can have schools far beyond the 100 m draw range.
+            // Reuse a hidden wild slot without evicting a player's release.
+            int slot=Count;
+            if(slot==Capacity)
+            {
+                float far=100*100;
+                for(int i=0;i<Count;i++)
+                {
+                    ref var q=ref animals[i].contact;
+                    float distance=Square(q.East-eyeX,q.North-eyeZ);
+                    if(q.Placed || distance<=far) continue;
+                    far=distance;
+                    slot=i;
+                }
+                if(slot==Capacity) return "Too many swimmers nearby";
+            }
+            double x=point.East,z=LifeLand.Nearest(point.North,eyeZ);
+            if(Square(x-eyeX,z-eyeZ)>100*100 || !Bed(x,z,out float floor)) return "Choose nearby ground";
+            var dir=Direction(heading*Mathf.Deg2Rad);
+            var p=new MarineContact{Id=key,Group=key,Species=kind,Scale=1,East=x,North=z,Phase=Tau*Unit(key>>16)};
+            var body=p.Body;
+            float radius=Mathf.Max(body.x,body.z);
+            float y=floor+body.y;
+            if(HasSea(world) && !HasSeaLife(world) && Count==0)
+                waves.Sample(east,north,game.weather.Airflow,game.weather.Airflow.SeaTime);
+            if(HasSea(world) && !DryPit(x,z) && WaterColumn(p,dir,x,z,out float bottom,out float top))
+            {
+                y=Mathf.Clamp((float)point.Level,bottom,top);
+                if(!HasSeaLife(world)) warning="Cannot survive in this sea";
+            }
+            else
+            {
+                p.Stranded=true;
+                warning=!HasAir(world)?"Vacuum will kill it":"Stranded here, it will die";
+            }
+            if(OverlapsRock(x,z,radius)) return "Needs more room";
+            for(int i=0;i<Count;i++)
+            {
+                ref var a=ref animals[i];
+                var other=a.contact.Body;
+                float gap=radius+Mathf.Max(other.x,other.z);
+                if(Mathf.Abs(y-a.y)<body.y+other.y &&
+                    Square(x-a.contact.East,z-a.contact.North)<gap*gap) return "Needs more room";
+            }
+            if(key!=0)
+            {
+                animals[slot]=new Swimmer{contact=p,heading=dir,homeX=x,homeZ=z,y=y,turn=1,offset=p.Phase};
+                if(slot==Count) Count++;
+            }
+            return null;
+        }
+
+        internal uint AimRelease(Ray ray,ref float distance)
+        {
+            uint key=0;
+            for(int i=0;i<Count;i++)
+            {
+                ref var p=ref animals[i].contact;
+                if(!p.Placed || p.Forward==Vector3.zero) continue;
+                var local=Quaternion.Inverse(Quaternion.LookRotation(p.Forward,p.Up));
+                var aim=new Ray(local*(ray.origin-p.Position),local*ray.direction);
+                if(!new Bounds(Vector3.zero,2*p.Body).IntersectRay(aim,out float d) || d>distance) continue;
+                distance=d;
+                key=p.Group;
+            }
+            return key;
+        }
+
+        internal bool RemoveRelease(uint key)
+        {
+            for(int i=0;i<Count;i++)
+                if(animals[i].contact.Placed && animals[i].contact.Group==key)
+                {
+                    animals[i]=animals[--Count];
+                    return true;
+                }
+            return false;
         }
     }
 

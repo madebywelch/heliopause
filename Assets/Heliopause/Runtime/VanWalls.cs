@@ -126,6 +126,23 @@ namespace Heliopause
         };
         internal override Bounds[] Doors => doors;
 
+        // The leaf without its rim, which belongs to the gasket.
+        internal override bool OnLeaf(Vector3 p) => p.x>1.45f && Mathf.Abs(p.z)<=.60f && p.y is >=.05f and <=2.12f;
+        // How far a tear in the leaf can run both ways before it meets the rim, or the frame
+        // between the metal and the window.
+        internal static float LeafRoom(Vector3 at,Vector3 way)
+        {
+            const float Rim=.60f, Pane=.43f, Frame=.46f, Low=.05f, Sill=1.02f, Head=1.86f, High=2.12f;
+            float left=-Rim,right=Rim,bottom=Low,top=High;
+            if(at.y<Sill) top=Sill;
+            else if(at.y>Head) bottom=Head;
+            else if(Mathf.Abs(at.z)<=Frame) (left,right,bottom,top)=(-Pane,Pane,1.06f,1.82f);
+            else if(at.z>0) left=Frame;
+            else right=-Frame;
+            float Run(float room,float share) => Mathf.Abs(share)<1e-4f ? float.PositiveInfinity : room/Mathf.Abs(share);
+            return Mathf.Max(.04f,Mathf.Min(Run(Mathf.Min(at.z-left,right-at.z),way.z),Run(Mathf.Min(at.y-bottom,top-at.y),way.y)));
+        }
+
         internal override Vector3 Middle(bool above) => above ? new(0,2.55f,0) : new(0,-.46f,-.2f);
         internal override Bounds[] Drift => ShipPlan.Load("SwiftPlan").Hull;
 

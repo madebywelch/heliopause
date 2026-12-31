@@ -9,7 +9,12 @@ namespace Heliopause
     public static partial class LookViews
     {
         [LookView("placed-wildlife")]
-        static IEnumerator PlacedWildlife(Vector3 spot,Vector3 light)
+        static IEnumerator PlacedWildlife(Vector3 spot,Vector3 light) => ReleaseFilm(false);
+
+        [LookView("placed-away")]
+        static IEnumerator PlacedAway(Vector3 spot,Vector3 light) => ReleaseFilm(true);
+
+        static IEnumerator ReleaseFilm(bool away)
         {
             deadline+=480;
             Helmet(false);
@@ -22,7 +27,7 @@ namespace Heliopause
             var front=new Vector2(sun.x,sun.z).normalized;
             var right=new Vector2(-front.y,front.x);
             (t.feetEast,t.feetNorth)=(t.east+front.x*7,t.north+front.y*7);
-            var kinds=new[]{FaunaKinds.Reedhart,FaunaKinds.Frostback,FaunaKinds.Riftstalker};
+            var kinds=away?new[]{FaunaKinds.Lowmane,101,FaunaKinds.Reedhart}:new[]{FaunaKinds.Reedhart,FaunaKinds.Frostback,FaunaKinds.Riftstalker};
             var field=t.plants;
             using var notes=new StreamWriter(Path.Combine(Folder,"wildlife.txt")){AutoFlush=true};
             notes.WriteLine($"audio {AudioSettings.outputSampleRate}");
@@ -41,9 +46,9 @@ namespace Heliopause
                 {
                     float step=i<0?.0001f:dt;
                     BinarySystem.Advance(step);
-                    t.Stand(true);
+                    t.Stand(!away);
                     float pan=Mathf.SmoothStep(-2,0,(i-27)/25f)+Mathf.SmoothStep(0,2,(i-78)/25f);
-                    var target=t.At(t.east+pan*right.x,t.north+pan*right.y,.8f);
+                    var target=t.At(t.east+pan*right.x,t.north+pan*right.y,away?.5f:.8f);
                     game.eyes.transform.rotation=Quaternion.LookRotation(target-game.eyes.transform.position,Quaternion.Inverse(game.Rotation)*Vector3.up);
                     game.eyes.fieldOfView=37;
                     game.weather.Simulate(game,step);
@@ -53,11 +58,13 @@ namespace Heliopause
                         int slot=(i-12)/48;
                         var offset=right*((slot-1)*3);
                         var face=right*(slot==2?-1:1)+front*.25f;
+                        if(away && slot==1) face=front+.3f*right;
                         var site=new Heliopause.Place(0,t.east+offset.x,t.north+offset.y,0);
                         string why=game.Fauna.PlaceAnimal(kinds[slot],site,Mathf.Atan2(face.x,face.y)*Mathf.Rad2Deg,out uint key);
                         notes.WriteLine($"{i} {FaunaField.AnimalName(kinds[slot])} {key} {why}");
                         if(why!=null) throw new InvalidOperationException(why);
                     }
+                    if(away) game.Marine.Tick(step);
                     game.Fauna.Tick(step);
                     if(i>=0) voices.Tick(dt);
                     yield return Frames(1);

@@ -118,6 +118,7 @@ namespace Heliopause
             public Vector2 plant,shove;
             public bool food,crop,down,wet; // At a plant, at the turf, wants to lie, stands in the shallows
             public bool gathered,shipward,placed;
+            public float exposure;
             public int band;
             public Will mind;
             public FaunaAct shown;          // What it can be seen to do on the way to what it is about
@@ -518,6 +519,19 @@ namespace Heliopause
             ref var a=ref animals[index];
             ref var p=ref a.pose;
             ref var state=ref a.member;
+            if(a.exposure>0)
+            {
+                p.Alarm=1;
+                if(a.exposure>.6f)
+                {
+                    p.Speed=p.Graze=0;
+                    p.Feeding=p.Running=false;
+                    p.Rest=Mathf.InverseLerp(.6f,.85f,a.exposure);
+                    p.Act=FaunaAct.Lie;
+                    p.Breathe(dt);
+                    return;
+                }
+            }
             bool aloft=false;
             Leap(index,dt,ref aloft);
             if(aloft) { p.AdvanceStride(dt); return; }
@@ -737,7 +751,7 @@ namespace Heliopause
                 Cellars(dt);
                 Colonies.Duskflakes();
             }
-            if(game.InOrbit || game.Route.Active || game.OverGround>Ceiling || game.Lost || !HasHerds(World))
+            if(game.InOrbit || game.Route.Active || game.OverGround>Ceiling || game.Lost)
             {
                 if(world!=-1) Clear();
                 if(dt>0) Detector.Tick(game,this,dt);
@@ -755,7 +769,8 @@ namespace Heliopause
             }
             eyeX=x;
             eyeZ=z;
-            if(dt>0)
+            bool native=HasHerds(world);
+            if(native && dt>0)
             {
                 // A guest can start moving before the landing survey is warm.
                 bool landing=arriving && World==0 && KeepnutPair.Arrived;
@@ -782,6 +797,12 @@ namespace Heliopause
                 flora?.AdvanceForage(dt);
             }
             bool followed=dt>0 && game.Crew?.Get<CrewWildlife>()?.Follow(this,dt)==true;
+            if(!native && Count==0 && CarcassCount==0)
+            {
+                Rendered=0;
+                if(dt>0) Detector.Tick(game,this,dt);
+                return;
+            }
             if(dt>0) { ObserveCrew(); Listen(dt); for(int i=0;i<cries.Length;i++) cries[i].age+=dt; }
             Gather(x,z,followed || dt<=0);
             if(dt>0 && !followed)
@@ -856,7 +877,7 @@ namespace Heliopause
                 if(dt>0) Call(ref animal);
                 if(dt>0) PlantFeet(ref animal,up,forward,dt);
                 p.Lip=Lips(ref animal);
-                if(p.Species==FaunaKinds.Lowmane)
+                if(world==2 && p.Species==FaunaKinds.Lowmane)
                     LowmaneFloor(ref animal,followed?0:dt,draw);
                 if(!draw) continue;
                 float distance=(p.Position-camera).sqrMagnitude;
@@ -871,6 +892,12 @@ namespace Heliopause
             ShowCarcasses(draw,camera,ref detailed);
             if(dt>0) flora?.Brush(this,dt);
             if(draw) DrawBanks();
+            if(!native)
+            {
+                if(draw) models.Flush();
+                if(dt>0) Detector.Tick(game,this,dt);
+                return;
+            }
             TickColonies(dt,draw);
             TickKites(dt,draw);
             Foldrays(dt,draw);

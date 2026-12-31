@@ -1,3 +1,12 @@
+0382
+- Review crate purchases in Ship and find ore under Places
+- Almanac search shows matching titles and aliases first
+- Place sea animals and see warnings about unsafe habitats
+- A hard crash can tear the Swift's side door or break its window
+- The Windows guides now point to dl.playheliopause.com
+- A steady forked beam lights the ore as the claw pulls it free
+- The mining beam keeps humming as it leaps from piece to piece
+
 0381
 - Plant lids no longer float inside a half-buried Swift
 - Avoided a rare crash when a hull impact buckles the cabin lining

@@ -23,6 +23,11 @@ namespace Heliopause
         {
             ref var p=ref a.contact;
             w.Number(ref p.Id); w.Number(ref p.Group);
+            if(p.Placed)
+            {
+                w.Flag(ref p.Stranded);
+                w.Fraction(ref a.exposure);
+            }
             int species=(int)p.Species;
             w.Int(ref species,0,(int)MarineSpecies.Ridgewhale);
             p.Species=(MarineSpecies)species;
@@ -84,7 +89,7 @@ namespace Heliopause
                 if(!w.Ok || !(p.course.sqrMagnitude<1.1f)) return false;
                 for(int j=0;j<i;j++)
                     if(group[j].contact.Id==p.Id && group[j].contact.Group==p.Group) return false;
-                p.Scale=(p.Juvenile?.66f:1f)*Mathf.Lerp(.91f,1.07f,(p.Id&65535)/65535f);
+                p.Scale=p.Placed?1:(p.Juvenile?.66f:1f)*Mathf.Lerp(.91f,1.07f,(p.Id&65535)/65535f);
                 a.offset=2*Mathf.PI*((p.Id>>16)/65535f);
             }
             return w.Finished;
@@ -111,7 +116,7 @@ namespace Heliopause
         internal override void Tick(float dt,bool publish)
         {
             if(!publish || crew.Pilots.Length<2 || game.Marine==null || game.InOrbit || game.Route.Active ||
-                game.Lost || game.Altitude>270 || Time.unscaledTime<next) return;
+                game.Lost || game.OverGround>270 || Time.unscaledTime<next) return;
             next=Time.unscaledTime+1/7.5f;
             foreach(var pilot in crew.Pilots)
             {
