@@ -63,7 +63,7 @@ const subjects: Record<string, RegExp> = {
   "sealing-foam":
     /\b(?:Hull scans now end|Hold O to see hull damage|windows of your Swift|hull tear|puncture|foam|oil trickle into the ship printer|hull holes)\b/i,
   "soil-hose":
-    /\b(?:Loose earth falls in|Dirt falls onto the ceiling|whole pack and belt|Combine four tools in your pack|switch one claw|late pour|claw mode|Bank soil against a home|After switching tools|Dig by a living Cellarer|Dig beside a Panewort|earth moving through the hose|dig outside|digging now give brief controller taps)\b/i,
+    /\b(?:aimed digging|Loose earth falls in|Dirt falls onto the ceiling|whole pack and belt|Combine four tools in your pack|switch one claw|late pour|claw mode|Bank soil against a home|After switching tools|Dig by a living Cellarer|Dig beside a Panewort|earth moving through the hose|dig outside|digging now give brief controller taps)\b/i,
   wells: /\b(?:tap oil|well screen|Turnstone's mast)\b|\bWELL\b/,
   dray: heavyShip,
   turnstone: heavyShip,

@@ -1066,9 +1066,9 @@ namespace Heliopause
                 game.Manifest.Unsecured?"A case is still in hand":
                 homeHint!=null?homeHint:
                 nearby?$"Fly direct within {Transfer.DirectRange(world)*.001:0} km":
-                home && !target?(canSet?"Set course to the marked place":"Select another world"):!target?"Set this world as your waypoint":
+                home && !target?(canSet?"Set course to the marked place":"Select another world"):!target?"":
                 game.damage.Integrity<=0?"Drive locked":game.pointer.Hint(game,true);
-            Text(new Rect(x+23,set.y+50,302,28),suit?game.Hands.Say(hint):hint,15,jumpable?aqua:target?gold:muted,TextAnchor.MiddleCenter);
+            if(!string.IsNullOrEmpty(hint)) Text(new Rect(x+23,set.y+50,302,28),suit?game.Hands.Say(hint):hint,15,jumpable?aqua:target?gold:muted,TextAnchor.MiddleCenter);
             if(FocusedWorld>=0 && !FreightOpen && !Naming)
             {
                 if(Guidance(FocusedWorld) is Landmark place)

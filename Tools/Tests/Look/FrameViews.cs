@@ -718,8 +718,10 @@ namespace Heliopause
                 bool habitat=only=="home-steel-vesper-habitat" || stock;
                 if(stock)
                 {
-                    Ledger.Provision(0,10);
-                    game.Pack.Store.Take(Tool.Kit);
+                    Ledger.Creative=false;
+                    Ledger.Provision(0,0);
+                    site.Stock=10; // Reachable even when the ship is far from the room.
+                    while(game.Pack.Store.Take(Tool.Kit)) { }
                 }
                 if(!habitat) only+=$",home-steel-{name}-day,home-steel-{name}-low,home-steel-{name}-night,home-steel-{name}-close,home-steel-{name}-in,home-steel-{name}-wheel,home-steel-{name}-wheel-night,home-steel-{name}-half,home-steel-{name}-machines,home-steel-{name}-robots";
                 yield return View($"home-steel-{name}-low",site,new Vector3(-5.6f,0,-6),new Vector3(3,1.2f,1),50);

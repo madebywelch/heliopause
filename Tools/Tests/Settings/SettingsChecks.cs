@@ -146,10 +146,10 @@ namespace Heliopause
             }
             Require(true,$"all {SettingsTable.All.Length} settings come back from the file as they were, each on its own");
             foreach(var option in SettingsTable.All)
-                if(string.IsNullOrEmpty(option.Line) || option.Line.Length>100 || !option.Line.EndsWith(".") || !option.Cost.EndsWith(" cost") ||
+                if(option.Line==null || option.Line.Length>100 || option.Line.Length>0 && !option.Line.EndsWith(".") || !option.Cost.EndsWith(" cost") ||
                     option.Line.IndexOf('\u2014')>=0 || Array.FindAll(SettingsTable.All,o=>o.Id==option.Id).Length!=1)
-                    throw new InvalidOperationException($"{option.Id} needs one short sentence, a cost and a name of its own");
-            Require(true,"every setting says in one short line what it does, and what it costs");
+                    throw new InvalidOperationException($"{option.Id} needs a unique name, a cost and at most one short line of help");
+            Require(true,"every setting has a unique name, a cost and optional short help");
 
             var old=FlightSettings.Parse("{\"look\":0.3,\"volume\":0.5,\"engine\":0.4,\"ambience\":0.6,\"cues\":0.2,\"music\":0.1,\"steer\":false,\"inverted\":true}");
             Require(old.look==.3f && old.volume==.5f && old.engine==.4f && old.music==.1f && !old.steer && old.inverted && old.weather==.6f &&
@@ -596,8 +596,11 @@ namespace Heliopause
             Require(landed.x-near.x>1,$"two clicks arrive, at {near} and {landed}");
             zoom=200/(landed.x-near.x);
             shift=near-Vector2.one*(300/zoom);
-            const float right=804-12-13, left=804-12-214+13;
-            float Line(int row) => 122+52*row+14;
+            // SettingsPanel at 1280 by 800 puts its 844 by 740 frame at (28,30).
+            const float x=28, top=30+112, footer=30+740-76+21;
+            const float controlEnd=x+212+592-2-12, controlStart=controlEnd-214;
+            const float right=controlEnd-13, left=controlStart+13;
+            float Line(int row) => top+56*row+16;
             yield return Click(right,Line(1));
             Require(game.Settings.frames==90 && !hud.Pending,$"the right arrow is a button, {game.Settings.frames}");
             yield return Click(left,Line(1));
@@ -608,17 +611,16 @@ namespace Heliopause
             yield return Click(right,Line(0));
             yield return Click(right,Line(0));
             Require(game.Settings.preset=="Low" && hud.Pending,"clicking on through the qualities is one question");
-            const float bottom=800;
-            yield return Click(804-60,bottom-138+25);
+            yield return Click(x+116,footer);
             Require(game.Settings.preset=="High" && !hud.Pending,"Put back returns to the picture before the first click");
             yield return Click(right,Line(0));
-            yield return Click(804-190,bottom-138+25);
+            yield return Click(x+728,footer);
             Require(game.Settings.preset=="Ultra" && !hud.Pending,"Keep keeps it");
-            yield return Click(100,122+42*Array.IndexOf(SettingsTable.Pages,SettingsTable.Sound)+18);
+            yield return Click(x+114,top+52*Array.IndexOf(SettingsTable.Pages,SettingsTable.Sound)+23);
             Require(hud.SettingsPage==SettingsTable.Sound,"the names on the left open their pages");
             // The game view draws the same menu under a mouse of its own.
             hud.enabled=false;
-            float from=804-12-214+6, wide=214-70;
+            float from=controlStart+6, wide=214-70;
             // Read at once. With the next picture the window looks at its real mouse.
             Mouse_(EventType.MouseDown,from+wide*.5f,Line(1));
             Require(Mathf.Abs(game.Settings.music-.5f)<.03f,$"a click in the middle of a slider sets the middle, {game.Settings.music}");
@@ -635,13 +637,14 @@ namespace Heliopause
             // A key, by mouse: click the line, press the key.
             hud.OpenPage(SettingsTable.Keys);
             yield return Frames(2);
-            yield return Click(700,122+38+30*7+14);
+            float use=top+38+38*Deed("foot.use")+19;
+            yield return Click(x+710,use);
             Require(hud.Capturing,"a click on a key waits for the new one");
             bool numbers=hud.ShowFps;
             yield return Tap(Key.P);
             yield return Frames(2);
             Require(hud.ShowFps==numbers && game.Settings.keys=="" ,"a key for everywhere is refused here and does nothing else");
-            yield return Click(700,122+38+30*7+14);
+            yield return Click(x+710,use);
             yield return Tap(Key.F);
             Require(game.Settings.keys=="foot.use=F;foot.mount=E" && (string)typeof(Instruments).GetField("keyNote",Hidden).GetValue(hud)=="E is now Ride a vehicle, repair at the hatch.",
                 "a swap says which action moved: "+typeof(Instruments).GetField("keyNote",Hidden).GetValue(hud));
@@ -789,12 +792,16 @@ namespace Heliopause
             yield return Part(CheckAutomatic());
             if(Environment.GetEnvironmentVariable("HELIOPAUSE_SETTINGS_PICTURES")!="0") yield return Part(Pictures());
             // What the last player chose must not stay in the project's files.
+            game.Settings=new FlightSettings();
             game.Settings.Choose("Low");
+            game.Settings.size=1.25f;
+            game.Settings.corners=0;
             yield return Frames(3);
+            Require(asset.renderScale==1.25f && !Occlusion(asset).isActive,"the last picture changes scale and occlusion");
             Destroy(game.GetComponent<PictureOptions>());
             yield return Frames(2);
             var left=(asset.mainLightShadowmapResolution,asset.shadowDistance,asset.shadowCascadeCount,asset.additionalLightsShadowmapResolution,asset.renderScale,asset.fsrSharpness);
-            Require(before.Equals(left) && Occlusion(asset).isActive,"the pipeline is put back at the end");
+            Require(before.Equals(left) && Occlusion(asset).isActive,$"the pipeline is put back at the end, {before} and {left}, occlusion {Occlusion(asset).isActive}");
             if(!broken) Debug.Log("PASS settings checks completed");
             EditorApplication.Exit(broken?1:0);
         }

@@ -14,7 +14,7 @@ export default {
       "M0 12H22V9H31V13H33V8H43V13H52V0H58V12H65L70 7H88Q96 7 100 18L99 23 82 25V29H85V30H77V29H79V25H30V29H32V30H24V29H27V25L11 24 8 20H0Z M54 2V12H56V2Z M89 9L92 16H98L94 10Z",
   },
   since: "0092",
-  changed: "0394",
+  changed: "0408",
   summary: "Turnstone is a drilling ship with a rig under the hull and tanks aft.",
   action: "Pump light oil on Vesper or lithium brine on Ochre.",
   facts: [

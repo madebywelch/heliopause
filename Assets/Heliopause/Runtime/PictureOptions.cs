@@ -21,7 +21,7 @@ namespace Heliopause
         int revision=-1;
         RefreshRate beat;
         Shade normal;
-        float crisp;
+        float crisp, originalScale;
         ScriptableRendererFeature corners;
         VolumeProfile film;
         Bloom glow;
@@ -76,6 +76,7 @@ namespace Heliopause
             eyes=game.eyes.GetUniversalAdditionalCameraData();
             normal=new Shade(asset);
             crisp=asset.fsrSharpness;
+            originalScale=asset.renderScale;
             foreach(var data in asset.rendererDataList)
                 foreach(var feature in data.rendererFeatures)
                     if(feature && feature.name.Contains("Occlusion")) corners=feature;
@@ -326,6 +327,7 @@ namespace Heliopause
             if(!film) return;
             normal.Apply(asset);
             asset.fsrSharpness=crisp;
+            asset.renderScale=originalScale;
             if(corners) corners.SetActive(true);
             foreach(var part in film.components) CoreUtils.Destroy(part);
             CoreUtils.Destroy(film);

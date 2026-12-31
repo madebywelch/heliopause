@@ -48,8 +48,8 @@ namespace Heliopause
             string heading=full?name+" ready":shortfall?name+" needs power":
                 state.Running?"Making "+name:"Next batch   "+name;
             string detailLine=full?"Make room for bars below":shortfall?HomeField.PowerTip(kit.LockerSite,game.Creative):
-                !state.Running || kw<=0?"Starts automatically after loading":
-                $"{Items.Of(row.Input).Name}    {HomeField.BatchSeconds(state)} s left in batch";
+                !state.Running || kw<=0?"Starts when loaded":
+                $"{Items.Of(row.Input).Name}    {HomeField.BatchSeconds(state)} s left";
             const float left=x+high, span=wide-high-14;
             Text(left,y+4,heading,18,Ivory,span-64);
             Text(left+span-64,y+4,$"{Mathf.FloorToInt(100*state.Done)}%",17,water,64,true);

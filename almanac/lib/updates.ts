@@ -3,6 +3,9 @@ import { entries } from "./entries";
 
 // Pick the picture of the action when the entry cover shows something else.
 const illustrations: [string, string, string?][] = [
+  ["Switch on terrain radar", "first-flight", "/terrain-radar.webp"],
+  ["The furnace is electric", "furnace"],
+  ["The flight guide explains aimed digging", "soil-hose", "/dig-tunnel.webp"],
   ["The main menu", "getting-started", "/0407-menu.webp"],
   ["Point at a Builder part", "home", "/0406-wheel.webp"],
   ["The Builder ring", "home", "/0406-wheel.webp"],

@@ -47,7 +47,7 @@ export const terrainRadar = deeds.some((d) => d.id === "ship.radar")
       {
         heading: "Land in the dark with terrain radar",
         keywords: ["night landing", "can’t see the ground", "terrain radar"],
-        body: "Near the surface, aim at the bottom row of NAV and click RADAR beside LANDING. The default shortcut is the period key (.). On a controller, choose More > Terrain radar. In Settings, find “Terrain radar in flight”. Assign D-pad up, Cross or L3 to move landing gear, cruise or boost respectively into More. Look through the windows as the grid spreads across the ground. Ivory lines follow gentle ground. Amber marks steep slopes. Beneath the ship it also warns when fewer than three landing feet are on dry ground. Broken teal lines mark water. Hover low and check CLEARANCE on NAV. Use the same control to switch radar off. Tab still sends a scan pulse.",
+        body: "At the helm near the surface, hold Alt or Option and click RADAR beside LANDING at the bottom of NAV. The default shortcut is the period key (.). On a controller, choose More > Terrain radar. In Settings, find “Terrain radar in flight”. Assign D-pad up, Cross or L3 to move landing gear, cruise or boost respectively into More. \nLook through the cockpit windows for an ivory grid on gentle ground. Amber marks slopes over 20° and outlines obstacles. Broken teal lines mark water. Hover below 80 m over land and check DRY PADS on NAV. Aim for 4 OF 4. Use the same control to switch radar off. Tab still sends a scan pulse.",
         picture: {
           src: "/terrain-radar.webp",
           alt: "An ivory grid follows the ground beyond the windscreen at night. Amber outlines pick out trees.",

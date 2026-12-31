@@ -47,7 +47,10 @@ export const hose = readGame("hose", () => {
   );
   const [open, slow] = find(hand, /Opening => Mathf\.Lerp\(([.\d]+)f,([.\d]+)f/).map(number);
   const pace = one(hand, /Opening\*([.\d]+)f/);
+  const radius = one(hand, /Way=([.\d]+)/);
   const hose = {
+    passageWidth: 2 * radius,
+    passageHeight: radius * one(text("GroundField"), /Tall=([.\d]+)f/),
     reach: one(tool, /Range=(\d+)/),
     holds: one(tool, /Full=(\d+)/),
     deepest: one(tool, /Deepest=(\d+)/),

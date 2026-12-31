@@ -199,7 +199,7 @@ namespace Heliopause
             Text(x,top,shown.Flight switch
             {
                 Expedition.Departure.Resume=>"Continuing your flight",
-                Expedition.Departure.Crew=>"Joining your crew",
+                Expedition.Departure.Crew=>"Multiplayer",
                 Expedition.Departure.Settle=>"New journey",
                 Expedition.Departure.Test=>"Test flight in "+shown.Ship.Name,
                 _=>"New flight"

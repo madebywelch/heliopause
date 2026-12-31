@@ -153,8 +153,8 @@ namespace Heliopause
             }
             float left=suit==Outfit.None?664:842;
             var lines=context.Split('\n');
-            QuestLines(new Rect(left,193,1230-left,0),lines[0],16,Ivory);
-            QuestLines(new Rect(left,243,1230-left,0),lines[1],16,SteelText);
+            WrappedLines(new Rect(left,193,1230-left,0),lines[0],16,Ivory);
+            WrappedLines(new Rect(left,243,1230-left,0),lines[1],16,SteelText);
             Text(664,320,measure,18,Ivory,566);
             Fill(664,365,566,1,Lip);
             string Value(float v) => unit=="%"?$"{100*v:0.#}%":$"{v:0.#}"+unit;

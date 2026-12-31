@@ -18,7 +18,7 @@ export default {
     "oil",
   ],
   since: "0279",
-  changed: "0406",
+  changed: "0408",
   related: ["soil-hose", "home", "furnace", "first-flight", "sealing-foam", "liquids"],
   summary: "The claw digs, scans and magnifies. The Builder sits beside it on your belt.",
   action:

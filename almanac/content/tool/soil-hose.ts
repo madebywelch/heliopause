@@ -10,7 +10,7 @@ export default {
   name: "Soil hose",
   keywords: ["shovel", "terraform", "digging"],
   since: "0081",
-  changed: "0406",
+  changed: "0408",
   related: ["first-flight", "home", "ochre", "ores", "sealing-foam", "vesper-plants"],
   summary: "The soil hose digs, pours and levels the ground of each planet and moon.",
   action:
@@ -20,6 +20,7 @@ export default {
         oreRate ? ["Continuous digging in ore", `about ${oreRate}`, "kg/min"] : omitted,
         ["Reach", String(hose.reach), "m"],
         ["Width, set with the wheel", `${hose.narrow} to ${hose.wide}`, "m"],
+        ["Level passage", `${hose.passageWidth} wide × ${hose.passageHeight} high`, "m"],
         ["Canister", String(hose.holds), "m³"],
         ["Deepest cut", String(hose.deepest), "m"],
         ["Dig in soil", String(hose.digging[0]), "m/s"],
@@ -51,7 +52,7 @@ export default {
       // GroundHand.cs (Passage, Even, Bore, Pace), Footing.cs (walking speed).
       heading: "Level a patch or cut a ramp",
       keywords: ["flatten terrain", "level ground", "graded path", "ramp", "tunnel"],
-      body: `Press R for Level. For a flat patch, stand still as you press the left button. Keep holding and sweep to cut high spots and fill low ones. Start on a slope to keep its angle. For a passage, aim down at the ground or at a nearby wall. Walk forward before you press and hold the left button. Look up to climb or down to descend. The ramp stays gentle enough to walk. ${hose ? `You can follow the cut at up to ${round(hose.walk[0], 1)} m/s in soil and ${round(hose.walk[1], 1)} m/s in rock. ` : ""}Press R again to dig freely.`,
+      body: `Press R for Level. For a flat patch, stand still as you press the left button. Keep holding and sweep to cut high spots and fill low ones. Start on a slope to keep its angle. For a passage, aim down at the ground or at a nearby wall. Walk forward before you press and hold the left button. Look up to climb or down to descend. The ramp stays gentle enough to walk. If a building survey is active, Level follows the survey plane instead. ${hose ? `You can follow the cut at up to ${round(hose.walk[0], 1)} m/s in soil and ${round(hose.walk[1], 1)} m/s in rock. ` : ""}Press R again to dig freely.`,
       picture: {
         src: "/dig-level.webp",
         alt: "A ship stands on the level floor of a wide pit cut into a hillside.",

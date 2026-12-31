@@ -10,7 +10,7 @@ export default {
   keywords: ["starter ship", "first ship", "beginner"],
   order: 5,
   since: "0116",
-  changed: "0405",
+  changed: "0408",
   related: [
     "vesper",
     "ochre",

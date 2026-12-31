@@ -9,7 +9,7 @@ namespace Heliopause
     // through the same few steps.
     public sealed partial class Instruments
     {
-        const float SettingsWidth=844, RowsLeft=212, RowsWidth=592, RowsTop=112, RowHeight=56, KeyRow=38, ControlWidth=214;
+        const float SettingsWidth=844, RowsLeft=212, RowsWidth=592, RowHeight=56, KeyRow=38, ControlWidth=214;
         const float KeepSeconds=12;
         static readonly Color backdrop=CabinLight.Alpha(CabinLight.Hull,.975f), rail=CabinLight.Rule, chosenRow=CabinLight.Focus;
 
@@ -19,11 +19,10 @@ namespace Heliopause
         readonly List<Row> rows=new();
         string page=SettingsTable.Display, listed;
         int row, dragging=-1, waiting=-1, caughtAt=-1;
-        float scroll, rowsBottom;
+        float scroll, rowsTop=112, rowsBottom;
         bool typingName, confirmReset;
         Vector2 lastMouse;
         string keyNote;
-        GUIStyle wrapped;
         // The settings and the window as they were before the picture changed.
         string before;
         Option asked;
@@ -121,7 +120,7 @@ namespace Heliopause
             // The heading above the first key and the lines after the last one
             // come into view as well, and only then the foot.
             if(way>0 && scroll>=farthest-1) foot=0;
-            scroll=way<0?0:Mathf.Min(farthest,scroll+Mathf.Max(KeyRow,rowsBottom-RowsTop-KeyRow));
+            scroll=way<0?0:Mathf.Min(farthest,scroll+Mathf.Max(KeyRow,rowsBottom-rowsTop-KeyRow));
         }
 
         float farthest;
@@ -129,10 +128,10 @@ namespace Heliopause
         void Reveal()
         {
             // The picture of the controller stands below its line.
-            if(rows[row].layout && rowsBottom-RowsTop>=LayoutHeight+RowHeight) { scroll=farthest; return; }
+            if(rows[row].layout && rowsBottom-rowsTop>=LayoutHeight+RowHeight) { scroll=farthest; return; }
             float top=0;
             for(int i=0;i<row;i++) top+=rows[i].height;
-            float view=rowsBottom-RowsTop;
+            float view=rowsBottom-rowsTop;
             if(view<=0) return;
             if(top<scroll) scroll=top;
             else if(top+rows[row].height>scroll+view)
@@ -301,7 +300,7 @@ namespace Heliopause
         void Await(int deed)
         {
             waiting=deed;
-            keyNote="Press the new key. Esc leaves it as it is.";
+            keyNote="Esc   Cancel";
         }
 
         void LeaveSettings()
@@ -331,8 +330,7 @@ namespace Heliopause
                 game.Afloat?"Afloat":game.Hovering?"In flight":"Landed";
             if(!game.AtTitle && game.OnSuit && game.Walk!=null) status+="    Suit O2  "+Avionics.TimeLeft(game.Walk.AirLeft);
             Plain(324,23,game.AtTitle?BuildLabel:status,15,water,480,TextAnchor.MiddleRight);
-            wrapped??=new GUIStyle(face){wordWrap=true,alignment=TextAnchor.UpperLeft,fontSize=14,clipping=TextClipping.Clip};
-            wrapped.normal.textColor=wrapped.hover.textColor=muted;
+            rowsTop=112;
             bool gone=game.Hands.Unplugged;
             if(gone || !game.AtTitle)
             {
@@ -351,20 +349,21 @@ namespace Heliopause
                     if(KitButton(book,"F1   Almanac",focus:game.Hands.On(book))) game.OpenBook();
                 }
                 string say=gone?"The controller is gone. Plug it in or switch it on, then press any button. The keyboard works too.":game.Hands.Say(FlightHint());
-                if(gone) wrapped.normal.textColor=wrapped.hover.textColor=amber;
-                if(Hands.Signed(say)) PadSigns.Write(place,say,game.Hands.Sony,muted,wrapped);
-                else GUI.Label(place,say,wrapped);
+                // Leave room for both shortcut buttons and let long warnings grow down.
+                place.y-=4;
+                float hintHeight=WrappedLines(place,say,14,gone?amber:muted);
+                rowsTop+=Mathf.Max(0,hintHeight-40);
             }
             else Text(40,58,page,19,water,700);
             if(!game.AtTitle) Text(324,23,"Settings",16,muted,116);
-            Fill(40,100,RowsLeft+RowsWidth-40,1,rail);
+            Fill(40,rowsTop-12,RowsLeft+RowsWidth-40,1,rail);
 
             bool enabled=GUI.enabled;
             GUI.enabled=enabled && !PictureOptions.Racing && !confirmReset && !confirmQuit;
             rowsBottom=h-(PictureOptions.Racing?146:94);
             // Large words leave less height. The names move closer together.
-            float gap=Mathf.Min(52,(rowsBottom-RowsTop)/SettingsTable.Pages.Length);
-            for(int i=0;i<SettingsTable.Pages.Length;i++) PageItem(SettingsTable.Pages[i],RowsTop+i*gap,gap-5);
+            float gap=Mathf.Min(52,(rowsBottom-rowsTop)/SettingsTable.Pages.Length);
+            for(int i=0;i<SettingsTable.Pages.Length;i++) PageItem(SettingsTable.Pages[i],rowsTop+i*gap,gap-5);
             Rows(e);
             GUI.enabled=enabled;
             game.Settings.ApplyVolume();
@@ -390,7 +389,7 @@ namespace Heliopause
 
         void Rows(Event e)
         {
-            var area=new Rect(RowsLeft,RowsTop,RowsWidth+20,rowsBottom-RowsTop);
+            var area=new Rect(RowsLeft,rowsTop,RowsWidth+20,rowsBottom-rowsTop);
             float total=page==SettingsTable.Crew?86:page==SettingsTable.Pad?LayoutHeight:0;
             foreach(var r in rows) total+=r.height;
             farthest=Mathf.Max(0,total-area.height);
@@ -534,7 +533,7 @@ namespace Heliopause
             if(crew==null) return;
             CrewStyles();
             Text(12,y,"Pilot name",16,crew.Active?muted:frost,200);
-            Line(12,y+25,crew.Active?"Cannot change during a session":"What your crew calls you, up to 20 letters.",crew.Active?amber:muted,300);
+            Line(12,y+25,crew.Active?"Cannot change during a session":"Up to 20 letters.",crew.Active?amber:muted,300);
             bool enabled=GUI.enabled;
             GUI.enabled=enabled && !crew.Active;
             string name=CrewField(new Rect(RowsWidth-252,y+2,240,40),PilotInput,crew.Name,20);

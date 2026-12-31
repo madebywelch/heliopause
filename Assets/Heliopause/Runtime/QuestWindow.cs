@@ -167,7 +167,7 @@ namespace Heliopause
         }
 
         // Wrap whole words, measuring controller signs at the same size as the text.
-        float QuestLines(Rect box,string text,int size,Color ink,bool draw=true)
+        float WrappedLines(Rect box,string text,int size,Color ink,bool draw=true)
         {
             text=text.TrimStart(KeyMap.Told);
             face.fontSize=size;
@@ -260,7 +260,7 @@ namespace Heliopause
                 16,done?water:Brass,150,TextAnchor.MiddleRight);
             QuestImage(preview,new Rect(664,96,190,130),true);
             float y=93;
-            y+=QuestLines(new Rect(872,y,358,0),plan.Why,18,Ivory)+7;
+            y+=WrappedLines(new Rect(872,y,358,0),plan.Why,18,Ivory)+7;
             foreach(var row in plan.Cost)
             {
                 float x=872;
@@ -278,8 +278,8 @@ namespace Heliopause
             }
             y=Mathf.Max(236,y+5);
             if(!done && plan.Ingredient!=Tool.None)
-                y+=QuestLines(new Rect(664,y,566,0),$"{Items.Of(plan.Ingredient).Name}    /    {game.Pack.Store.Holds(plan.Ingredient)} in Pack",15,water)+6;
-            if(plan.Missing.Length>0) y+=QuestLines(new Rect(664,y,566,0),plan.Missing,15,Brass)+6;
+                y+=WrappedLines(new Rect(664,y,566,0),$"{Items.Of(plan.Ingredient).Name}    /    {game.Pack.Store.Holds(plan.Ingredient)} in Pack",15,water)+6;
+            if(plan.Missing.Length>0) y+=WrappedLines(new Rect(664,y,566,0),plan.Missing,15,Brass)+6;
             Text(664,y,"What it takes",18,Ivory,300);
             y+=37;
             int steps=plan.Steps.Length;
@@ -287,7 +287,7 @@ namespace Heliopause
             float total=0;
             for(int i=0;i<steps;i++)
             {
-                heights[i]=QuestLines(new Rect(0,0,526,0),plan.Steps[i],15,Ivory,false)+11;
+                heights[i]=WrappedLines(new Rect(0,0,526,0),plan.Steps[i],15,Ivory,false)+11;
                 total+=heights[i];
             }
             lastStep=0;
@@ -309,13 +309,13 @@ namespace Heliopause
             {
                 Fill(664,y,566,1,Lip);
                 Text(664,y+1,$"{i+1:00}",14,water,36);
-                QuestLines(new Rect(704,y,526,0),plan.Steps[i],15,Ivory);
+                WrappedLines(new Rect(704,y,526,0),plan.Steps[i],15,Ivory);
                 y+=heights[i];
             }
             KitCard(new Rect(664,544,566,98),Lip);
             QuestSign(687,570,done);
-            float next=553+QuestLines(new Rect(710,553,505,0),done?plan.Result:plan.Current,17,done?water:Brass);
-            QuestLines(new Rect(710,next+3,505,0),done && PointNotice(preview)!=""?PointNotice(preview)+"   "+plan.Next:plan.Next,14,SteelText);
+            float next=553+WrappedLines(new Rect(710,553,505,0),done?plan.Result:plan.Current,17,done?water:Brass);
+            WrappedLines(new Rect(710,next+3,505,0),done && PointNotice(preview)!=""?PointNotice(preview)+"   "+plan.Next:plan.Next,14,SteelText);
             if(IngredientPlan is Quest prior)
             {
                 var recipe=new Rect(664,668,289,46);
@@ -384,7 +384,7 @@ namespace Heliopause
             KitCard(box,Lip);
             QuestSign(box.x+22,box.center.y,finish);
             if(box.height>60) Text(box.x+44,box.y+3,plan.Name,15,finish?water:Brass,box.width-56);
-            QuestLines(new Rect(box.x+44,box.y+(box.height>60?29:5),box.width-56,0),
+            WrappedLines(new Rect(box.x+44,box.y+(box.height>60?29:5),box.width-56,0),
                 finish?(plan.Result+" "+PointNotice(quest)).TrimEnd():plan.Current,16,Ivory);
             return true;
         }
@@ -413,12 +413,12 @@ namespace Heliopause
             float x=36,y=game.Seat==Expedition.Station.Helm && (game.OnSuit || game.RefillingSuit)?137:36;
             const float width=342;
             string message=done?plan.Result:plan.Current;
-            float height=QuestLines(new Rect(0,0,262,0),message,16,Ivory,false);
+            float height=WrappedLines(new Rect(0,0,262,0),message,16,Ivory,false);
             bool loading=!done && plan.Ingredient!=Tool.None;
             string detail=done?PointNotice(quest):loading?$"1 lump needed    /    {game.Pack.Store.Holds(plan.Ingredient)} in Pack":plan.Missing;
             int sentence=detail.IndexOf('.');
             if(sentence>0) detail=detail[..sentence];
-            float below=detail.Length>0?QuestLines(new Rect(0,0,262,0),detail,14,water,false):0;
+            float below=detail.Length>0?WrappedLines(new Rect(0,0,262,0),detail,14,water,false):0;
             KitFrame(new Rect(x,y,width,Mathf.Max(110,61+height+below)));
             QuestSign(x+22,y+22,done);
             Plain(x+40,y+7,plan.Name,15,done?water:Brass,172,TextAnchor.MiddleLeft);
@@ -432,8 +432,8 @@ namespace Heliopause
                 KitImage(plan.Ingredient,RowIcon(icon));
             }
             else QuestImage(quest,icon);
-            QuestLines(new Rect(x+69,y+48,262,0),message,16,Ivory);
-            if(below>0) QuestLines(new Rect(x+69,y+48+height,262,0),detail,14,water);
+            WrappedLines(new Rect(x+69,y+48,262,0),message,16,Ivory);
+            if(below>0) WrappedLines(new Rect(x+69,y+48+height,262,0),detail,14,water);
             if(!done && plan.Machine==HomeKind.PowerPost) questPost=site;
         }
 

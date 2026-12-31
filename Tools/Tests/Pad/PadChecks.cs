@@ -1044,7 +1044,9 @@ namespace Heliopause
             yield return Until(() => game.Hovering && game.Holding && game.PilotSpeed<.5f,10,"Circle arrests the descent above the ground");
             BrakeState("result");
             HullState("braked");
-            yield return Until(() => Descend(0,1.2f),30,"short L2 taps set the ship down");
+            // Ground contact can reach the hull before the feet. Leave room
+            // below the 2 m/s damage threshold for drift and trigger overshoot.
+            yield return Until(() => Descend(0,.6f),30,"short L2 taps set the ship down");
             Rest();
             // Solid contact can end hover in the same frame. LateUpdate sends that frame's knock.
             yield return null;

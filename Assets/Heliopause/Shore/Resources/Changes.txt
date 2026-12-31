@@ -1,3 +1,9 @@
+0417
+- The Almanac shows night landings, Level passages and first steel
+- Paused flight hints wrap clear of Quests and Almanac
+- "Joining your crew" now appears just once while loading multiplayer
+- Shorter hints in settings, your pack, the furnace and the map
+
 0416
 - Placement prompts appear only where shelters and parts fit
 

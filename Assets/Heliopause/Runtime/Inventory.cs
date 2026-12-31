@@ -1256,16 +1256,16 @@ namespace Heliopause
             char Sign(Btn button) => Hands.Sign(game.Settings.Physical(Ctx.Pack,button));
             bool pad=game.Hands.OnPad;
             string action=pad?$"{Sign(Btn.Square)} Lift    {Sign(Btn.Cross)} Use"+(two?$"    {Sign(Btn.Triangle)} Send stack":""):
-                two?"Click sends one. Shift-click sends a stack.":"Click to inspect. Drag to move or swap.";
-            string back=pad?$"{Sign(Btn.Circle)} Back":"Tab or Esc to return";
+                two?"Click   Send one    Shift-click   Send stack":"Click   Inspect    Drag   Move or swap";
+            string back=pad?$"{Sign(Btn.Circle)} Back":"Tab or Esc   Close";
             if(kit.Moving)
             {
                 action=two?kit.Destination(game.Load,game.AttributeValue(PilotAttribute.Strength)):kit.Hover<0 || kit.Hover==kit.Dragging?"Choose a destination":
                     (pad?$"{Sign(Btn.Square)} Place":"Release to place")+$" {kit.Amount}   /   "+
                     (kit.Hover>=Inventory.SlotCount?kit.BesideName:kit.Hover<Inventory.BeltSize?"Belt":"Pack");
-                back=pad?$"{Sign(Btn.Circle)} Cancel":"Right click or Esc to cancel";
+                back=pad?$"{Sign(Btn.Circle)} Cancel":"Right-click or Esc   Cancel";
                 if(kit.Crates(kit.Dragging)>1)
-                    back=(pad?$"{Sign(Btn.L1)} {Sign(Btn.R1)} Adjust":"Wheel adjusts amount")+"    "+back;
+                    back=(pad?$"{Sign(Btn.L1)} {Sign(Btn.R1)} Adjust":"Wheel   Adjust amount")+"    "+back;
             }
             Fill(24,644,563,1,Lip);
             Text(24,656,action,15,kit.Moving?Brass:Ivory,433);

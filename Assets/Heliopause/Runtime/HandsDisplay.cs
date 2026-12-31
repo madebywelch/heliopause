@@ -87,7 +87,7 @@ namespace Heliopause
             bool picking=firstButton==Btn.None;
             string label=picking?"Swap buttons on foot":$"Swap  {Hands.Sign(firstButton)}  with";
             Plain(12,r.y,label,16,frost,238,TextAnchor.MiddleLeft);
-            Line(12,r.y+25,picking?"Choose two buttons in turn.":"Choose the same button to cancel.",muted,238);
+            Line(12,r.y+25,picking?"Choose two buttons.":"Choose the same button to cancel.",muted,238);
             float x=252;
             if(Chevron(new Rect(x,r.y+10,26,28),-1)) StepButton(-1);
             if(Chevron(new Rect(r.xMax-38,r.y+10,26,28),1)) StepButton(1);
@@ -113,8 +113,7 @@ namespace Heliopause
                 Expedition.Station.Helm=>Ctx.Flight, Expedition.Station.Riding=>Ctx.Trike,
                 _=>game.Walk?.Floating==true?Ctx.Space:game.Pack.Function switch { Inventory.Tool.Builder=>Ctx.Build, Inventory.Tool.Mover=>Ctx.Earth, _=>Ctx.Foot }
             };
-            Text(12,r.y,"What the buttons do",16,frost,330);
-            Line(12,r.y+25,"They change with what you are doing.",muted,330);
+            Text(12,r.y,"Button layout",16,frost,330);
             var box=new Rect(r.xMax-ControlWidth-12,r.y+2,ControlWidth,24);
             if(Chevron(new Rect(box.x,box.y,26,box.height),-1)) StepLayout(-1);
             if(Chevron(new Rect(box.xMax-26,box.y,26,box.height),1)) StepLayout(1);
@@ -139,7 +138,7 @@ namespace Heliopause
                 }
             }
             face.fontSize=14;
-            Text(12,top+400,Hands.Sign(Btn.Down)+"  opens a list with everything else. Where it says hold, keep the button down until its bar is full.",13,muted,RowsWidth-20);
+            Text(12,top+400,Hands.Sign(Btn.Down)+"  More actions. For Hold, wait for the bar to fill.",13,muted,RowsWidth-20);
         }
 
         // A plain outline with the signs where the fingers find them.

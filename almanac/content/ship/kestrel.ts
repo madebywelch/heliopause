@@ -13,7 +13,7 @@ export default {
       "M0 6H9L15 2 55 0 81 2 95 8 100 15 95 20 81 23H76L79 29H81V30H73V29H75L72 23H26L23 29H25V30H17V29H19L22 22 9 20 0 21Z M78 5L89 8 96 14H81Z M45 6H64V10H45Z",
   },
   since: "0008",
-  changed: "0384",
+  changed: "0408",
   summary: "Kestrel is a survey cutter with room for two guests on the settee.",
   action: "Scan for ore and bring back cases on the cabin deck.",
   facts: shipFacts("Kestrel"),
