@@ -50,19 +50,13 @@ namespace Heliopause
         {
             get
             {
-                if(Seat!=Station.Helm || Lost || Crew.Visiting || InOrbit) return "";
+                if(Seat!=Station.Helm || Lost || Crew.Visiting || InOrbit || Exterior) return "";
                 if(damage.CanPatch && (Local.Embedded || !Local.Active))
-                    return (Local.Embedded ? "Buried, frame broken" : "Frame broken")+
-                        "    /    F   Stand up    /    F at the side hatch to brace the frame for free";
-                if(!Local.Embedded)
-                {
-                    if(!Local.Active && damage.Frames.Count>0 && damage.Frames[0].Braced && Power.Live && !Bay.Isolated)
-                        return EngineOn ? "Frame braced    /    Hold Space to lift" : "Frame braced    /    I   Start the engine    /    Hold Space to lift";
-                    return "";
-                }
-                if(Jacking && Local.Jacked) return $"The legs push her up    /    The ground gives way {100*Local.Given:0}%";
+                    return Settings.hints ? "F   Stand up    /    F at the side hatch to brace the frame" : "";
+                if(!Local.Embedded) return "";
+                if(Jacking && Local.Jacked) return $"The ground gives way {100*Local.Given:0}%";
                 if(!DriveReady) return $"Buried {100*Local.Buried:0}%    /    I   Start the engine    /    then hold Space to pull free";
-                if(EngineSpool<.6f && Local.Given<=0) return "The engine is coming up    /    Hold Space to pull free";
+                if(EngineSpool<.6f && Local.Given<=0) return "Hold Space to pull free";
                 string rock=Local.Given is >0 and <1 ? "    /    Rock her with Q and E" : "";
                 string harder=Boosting ? "" : PowerPercent<BoostReserve ? "" : Mass.AccelerationScale<.8f ? "    /    Heavy ship. Shift pulls harder, less cargo helps" : "    /    Shift pulls harder";
                 if(Local.Breakout<=0 && Local.Given<=0) return $"Buried {100*Local.Buried:0}%    /    Hold Space to pull free{harder}";

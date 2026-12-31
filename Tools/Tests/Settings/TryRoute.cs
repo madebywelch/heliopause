@@ -721,7 +721,7 @@ namespace Heliopause
             foreach(var (name,volume) in new[]{("captions",.85f),("captions-muted",0f)})
             {
                 game.Settings=Fresh();
-                game.Settings.captions=true;
+                game.Settings.terrainAlerts=true;
                 game.Settings.warnings=volume;
                 game.Local.ManualEntry(game.Latitude,game.SurfaceAngle,420,Vector3.zero);
                 yield return For(4);
@@ -971,7 +971,7 @@ namespace Heliopause
                 game.eyes.targetTexture=picture;
                 foreach(var option in SettingsTable.All)
                 {
-                    if(option.Page is not (SettingsTable.Graphics or SettingsTable.Comfort) && option.Id is not ("brightness" or "visor") || option.Id is "floor" or "calm" or "text" or "flashes" or "captions" or "motionBlur") continue;
+                    if(option.Page is not (SettingsTable.Graphics or SettingsTable.Comfort) && option.Id is not ("brightness" or "visor") || option.Id is "floor" or "calm" or "text" or "flashes" or "motionBlur") continue;
                     if(place=="orbit" && option.Id!="clouds") continue;
                     var times=new[]{new List<double>(),new List<double>()};
                     // Other programs share the chip and only ever add time. Swap often and

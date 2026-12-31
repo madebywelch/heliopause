@@ -36,7 +36,7 @@ namespace Heliopause
         public float weather=.85f, nature=.85f, cabin=.85f, breath=.85f, steps=.85f, warnings=.85f;
         public bool mono;
         public int dot=2, numbers=2;
-        public bool speedStrip, markers=true, hints=true, celsius, captions, network;
+        public bool speedStrip, markers=true, hints=true, celsius, terrainAlerts=true, network;
         public int flashes=1, text, sight;
         public bool rumble=true;
         // For taking pictures. Nobody should start a flight without a display.

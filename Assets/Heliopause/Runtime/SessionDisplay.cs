@@ -6,9 +6,6 @@ namespace Heliopause
     {
         Texture2D emblem, still, shade;
         Material plain;
-        float lastLimiter, revealDriveUntil;
-        Expedition.Station lastStation;
-
         void OnDestroy()
         {
             if(blockSign) Destroy(blockSign);
@@ -240,27 +237,26 @@ namespace Heliopause
             if(game.AirLine is {ShowDisplay:true} hose) { TrikeAirDisplay(h,hose); return; }
             bool suit=game.OnSuit;
             bool outside=game.Outside;
-            var room=game.AirRoom;
-            string reason=open?game.RefillingSuit?"Refilling suit":"Breathable":outside?game.Home.Indoors?(game.Home.Here?.Name is {Length:>0} home?home:"Inside"):game.InOrbit?"Outside":"Outside "+game.Settings.Heat((OceanWorld.HasAir(OceanWorld.World)?game.Elements.Felt:game.Elements.Open)*1.8f+32):game.Bleeding?"Letting air out":room==ShipAir.Room.Cargo && game.ObservedHull.Air.Airy?"Open to the outside":game.Atmosphere.Exposed(room) ?
-                game.RampUnsealed && (room==ShipAir.Room.Cargo || !game.SideHatchOpen)?"Stern ramp open":"Hatch open":
-                game.Atmosphere.Leaking(room)?"Pressure leak":game.damage.Integrity<=0?"Hull failure":
-                !game.Pumping?"Ventilation off":suit?"Repressurizing":game.RefillingSuit?"Refilling suit":"Restoring air";
+            if(!outside || suit && Inventory.OnFoot(game) && !game.Walk.Floating && game.SuitLoad<=.04f && !game.Home.Indoors)
+            {
+                if(!suit && !game.RefillingSuit) return;
+                float left=Inventory.OnFoot(game)?VisorInset(w):31;
+                float top=game.Seat==Expedition.Station.Helm && !game.Exterior?51:h-100;
+                var tint=game.Air<25?CabinLight.Flare:water;
+                Plate(new Rect(left,top,250,64),Graphite);
+                Text(left+16,top+9,suit?"Suit oxygen":"Refilling suit",15,SteelText,126);
+                Text(left+144,top+8,Avionics.TimeLeft(game.Walk.AirLeft),17,tint,90,true);
+                Fill(left+16,top+44,218,4,Lip);
+                Fill(left+16,top+44,2.18f*game.Air,4,tint);
+                return;
+            }
+            string reason=open?game.RefillingSuit?"Refilling suit":"Breathable":game.Home.Indoors?(game.Home.Here?.Name is {Length:>0} home?home:"Inside"):game.InOrbit?"Outside":"Outside "+game.Settings.Heat((OceanWorld.HasAir(OceanWorld.World)?game.Elements.Felt:game.Elements.Open)*1.8f+32);
             var color=suit?game.Air<25?CabinLight.Flare:amber:water;
             float x=31,y=game.Seat==Expedition.Station.Helm && !game.Exterior?51:h-117;
             if(Inventory.OnFoot(game) && !game.Walk.Floating)
             {
                 x=VisorInset(w);
                 y=h-123;
-                if(suit && outside && !open && game.SuitLoad<=.04f && !game.Home.Indoors)
-                {
-                    var tint=game.Air<25?CabinLight.Flare:water;
-                    Plate(new Rect(x,h-100,250,64),Graphite);
-                    Text(x+16,h-91,"Suit oxygen",15,SteelText,126);
-                    Text(x+144,h-92,Avionics.TimeLeft(game.Walk.AirLeft),17,tint,90,true);
-                    Fill(x+16,h-56,218,4,Lip);
-                    Fill(x+16,h-56,2.18f*game.Air,4,tint);
-                    return;
-                }
             }
             Fill(x,y,263,87,panel);
             Fill(x,y,3,87,color);
@@ -271,69 +267,19 @@ namespace Heliopause
             Text(x+16,y+48,reason,14,frost,134);
             if(suit && game.SuitLoad>.04f)
                 Text(x+143,y+48,$"O2 ×{1+game.SuitLoad:0.0}",14,amber,108,true);
-            if((!outside || open) && !(suit && game.SuitLoad>.04f))
-            {
-                string reserve=suit?$"Local {game.CabinOxygen:0}%":$"Suit {game.Air:0}%";
-                Text(x+148,y+48,reserve,14,muted,105,true);
-            }
+            if(open && !(suit && game.SuitLoad>.04f))
+                Text(x+148,y+48,$"Suit {game.Air:0}%",14,muted,105,true);
         }
 
-        void DriveDisplay(float w,float h)
+        void LaunchHint(float w,float h)
         {
-            // With its screens dark a hull with a plan has no other speed and height, and
-            // neither has one whose screens lie below the view.
-            // On the ground the line says what to do next.
-            bool hauler=game.ObservedHull.Plan!=null, still=!(game.InOrbit || game.Hovering || game.Afloat);
-            bool blind=hauler && (still || ShipPlan.Load(game.ObservedHull.Plan).Binnacle==null || game.Exterior || !game.Power.Live || !game.systems.IsOn("Instruments"));
-            if(game.Route.Active || game.pointer.Free || (!blind && !game.Exterior && !game.Starting && !game.Boosting && !game.Cruising &&
-                !game.ThrustCut && !game.LimitReached && !game.CrewOutside && !game.Settings.speedStrip && Time.unscaledTime>=revealDriveUntil)) return;
-            const float width=216;
-            // Her screens fill both lower corners, so it stands between them.
-            float x=hauler && !game.Exterior ? (w-width)*.5f : w-width-40, y=h-91;
-            float speed=game.PilotSpeed;
-            bool engine=game.EngineOn, flying=game.InOrbit || game.Hovering || game.Afloat;
-            var accent=!engine ? muted : game.Boosting || game.ThrustCut || game.CrewOutside ? amber : water;
-            string status;
-            if(game.Starting) status=$"Spool  {game.EngineSpool*100:0}%";
-            else if(!flying)
-            {
-                if(!game.Power.Live) status="No power";
-                else if(game.Bay.Isolated) status="Drive isolated";
-                else if(game.damage.Integrity<=0) status="Drive locked";
-                else if(engine && game.RampUnsealed) status=game.RampRequested && game.Crew?.Visiting!=true?"[ G ]   Close stern ramp":"Stern ramp closing";
-                else if(engine && game.DoorOpen) status="Close hatch";
-                else if(engine && !game.damage.CanSeal) status="Seal the leak";
-                else
-                {
-                    var command=engine?Avionics.LaunchCue.Lift:Avionics.LaunchCue.Start;
-                    if(!game.Settings.speedStrip && game.avionics && game.avionics.ShowsLaunch(command)) return;
-                    status=engine?"Space   Lift off":"[ I ]   Start engines";
-                }
-            }
-            else if(game.CrewOutside) status="Locked   Crew outside";
-            else if(game.ThrustCut) status="Thrust cut   Space";
-            else if(game.UpsideDown) status="Upside down   R";
-            else if(game.Local.Aground) status="Aground   S   Space";
-            else if(!game.InOrbit && !game.GearDown && !game.WaterSite && game.Local.Clearance<60) status="Legs up   L";
-            else if(game.FacingBow && game.FlightInput!=Vector3.zero) status="Keys follow the nose";
-            else status=(game.Boosting?"Boost   ":game.Cruising?"Cruise   ":"")+
-                (speed>=1000?$"{speed*.001f:0.00} km/s":$"{speed:0.0} m/s");
-            string height=!blind || !flying ? "" : game.Altitude>=10000?$"{game.Altitude*.001:0} km":$"{game.Altitude:0} m";
-
-            GUI.DrawTexture(new Rect(x-14,y,width+28,68),Texture2D.whiteTexture,
-                ScaleMode.StretchToFill,true,0,panel,0,8);
-            Text(x,y+1,game.Steady?"CRUISE SPEED":"SPEED LIMIT",12,accent,120);
-            Text(x,y+18,status,15,frost,216);
-            Text(x+126,y+18,height,15,frost,90,true);
-            Text(x+126,y,game.CruiseText,17,water,90,true);
-
-            // Speed fills the same logarithmic scale that the wheel moves the
-            // limit along, so the gap left to the marker is the speed in hand.
-            Fill(x,y+50,width,4,line);
-            if(engine && flying) Fill(x,y+50,width*Expedition.LimiterAt(speed),4,accent);
-            for(int i=1;i<10;i++)
-                Fill(x+width*i*.1f-.5f,y+50,1,i==5?8:4,ink);
-            Fill(x+width*(game.Boosting?Expedition.LimiterAt(game.SpeedCap):game.Limiter)-1.5f,y+46,3,12,frost);
+            if(!game.Settings.hints || game.Exterior || game.pointer.Free || game.Route.Active ||
+                game.InOrbit || game.Hovering || game.Afloat || game.Local.Embedded || game.Starting || !game.Power.Live ||
+                game.Bay.Isolated || game.damage.Integrity<=0 || game.CrewOutside) return;
+            if(game.EngineOn && (game.RampUnsealed || game.DoorOpen || !game.damage.CanSeal)) return;
+            var command=game.EngineOn?Avionics.LaunchCue.Lift:Avionics.LaunchCue.Start;
+            if(game.avionics && game.avionics.ShowsLaunch(command)) return;
+            Strip(game.EngineOn?"Space   Lift off":"[ I ]   Start engines",h-57,w);
         }
     }
 }

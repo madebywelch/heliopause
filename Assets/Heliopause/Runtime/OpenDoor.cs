@@ -68,12 +68,11 @@ namespace Heliopause
             if(!Unmanned || minding) return;
             minding=true;
             if(Route.Assisting) Route.CancelAssist(this);
-            bool under=Cruising;
             Cruising=Leveling=false;
             // The full brake would tear the line. Thick air slows her well enough.
             if(PilotSpeed>30) Holding=false;
             Warp=1;
-            if(under && !CrewOutside) Notify(DriveReady ? "Nobody at the helm. She holds her height and slows down." : "Nobody at the helm, and the engines are off.",6);
+
         }
 
         internal void LineBroke(float load) => Notify($"The line broke. {load*.001f:0} kN pulled on it, and it holds {Spacewalk.Strength*.001f:0}.",7);
@@ -170,7 +169,7 @@ namespace Heliopause
         void Beware()
         {
             bool now=!InOrbit && Hovering && Seat==Station.Helm && Crew?.Overside==true && Squall.DensityAt(Altitude)<Spacewalk.Carries;
-            if(now && !hanging) Notify("Somebody hangs on the line. A hard burn breaks it.",6);
+            if(now && !hanging) CabinNotice("Somebody hangs on the line. A hard burn breaks it.",6);
             hanging=now;
         }
 
@@ -183,9 +182,9 @@ namespace Heliopause
             if(Cruising || Warp!=1 || Holding || Leveling || Route.Assisting)
             {
                 Safe();
-                Notify("Drives safe. Crew outside.");
+                CabinNotice("Drives safe. Crew outside.");
             }
-            if(k?.Grabbed==true) Notify(DrivesLocked);
+            if(k?.Grabbed==true) CabinNotice(DrivesLocked);
         }
 
         // Nobody but the pilot themselves is out there, so it is theirs to decide.
@@ -194,12 +193,11 @@ namespace Heliopause
         internal bool SendOn()
         {
             if(!InOrbit || Route.Active || !Outside || Seat!=Station.Walking || Walk.Left || Crew?.Visiting==true) return false;
-            if(Crew?.Overside==true) { Notify(DrivesLocked); return false; }
-            if(!Powered) { Notify("The engines are off. The ship stays."); return false; }
+            if(Crew?.Overside==true || !Powered) { Refused(); return false; }
             if(Time.time>sentOff)
             {
                 sentOff=Time.time+6;
-                Notify("Drives locked while you are outside.     Z again   The ship leaves without you",6);
+                Notify("Z again   The ship leaves without you",6);
                 return false;
             }
             sentOff=float.NegativeInfinity;
@@ -207,7 +205,7 @@ namespace Heliopause
             Holding=Leveling=false;
             Cruising=true;
             cruiseSpeed=CourseSpeed+Mathf.Max(60,.02f*CourseSpeed);
-            Notify("The line is off. The ship flies on.     Hold E   Call her back",6);
+            Notify("The line is off.     Hold E   Call her back",6);
             return true;
         }
 
@@ -221,8 +219,7 @@ namespace Heliopause
             Release(Hull.Air.Entry);
             Release(Room.Cargo);
             if(spaceSteps && !SideHatchOpen && !Outside && !Vents(Hull.Air.Entry)) spaceSteps=false;
-            if(CrewOutside && UntilAir<Fetched) Notify("Falling fast into the air. The line brings everyone in.",1);
-            Spill();
+            if(CrewOutside && UntilAir<Fetched) CabinNotice("Falling fast into the air. The line brings everyone in.",1);
             Blow(dt);
             Slide(dt);
 
@@ -245,7 +242,6 @@ namespace Heliopause
                 {
                     venting&=~bit;
                     doorsLocked=false;
-                    spilled=true;
                     if(aft) RampRequested=true;
                     else RequestHatch(true);
                 }
@@ -326,7 +322,7 @@ namespace Heliopause
             Feet.Reset();
             motor.enabled=true;
             RefreshAir();
-            if(Thin && DoorOpen && !Outside) Notify(DoorsStand+". Close up and the air comes back.",6);
+
         }
 
         internal void Face(float heading) => yaw=Mathf.DeltaAngle(0,heading);
@@ -341,8 +337,7 @@ namespace Heliopause
             // may be standing where the visitor would normally wake up.
             var captain=visiting ? Crew.Pilot(Crew.Me.Aboard) : null;
             EnterAisle(captain?.Frame.Feet??default,visiting);
-            string draught=Thin && DoorOpen ? " "+DoorsStand+"." : "";
-            Notify((why==null ? "" : why+" ")+(aboard ? "You woke up aboard." : "The ship picked you up.")+draught,6);
+            Notify((why==null ? "" : why+" ")+(aboard ? "You woke up aboard." : "The ship picked you up."),6);
         }
 
         // The ship comes when E is held, never for a tap. It gets dark first.

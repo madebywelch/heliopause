@@ -742,12 +742,8 @@ namespace Heliopause
             }
             Text(new Rect(Left+221,21,340,28),mode,17,route.Active || route.Assisting?gold:aqua);
             Text(new Rect(Left+221,49,340,24),detail,15,muted);
-            var alert=game.Warning;
             if(suit && game.OnSuit && game.Air<25)
                 Text(new Rect(891,32,216,43),"Suit air low",18,game.Air<10?warning:gold,TextAnchor.MiddleCenter,true);
-            else if(alert?.Seconds>0)
-                Text(new Rect(891,32,216,43),$"{alert.Text}   {alert.Seconds:0.0} s",18,
-                    alert.Urgent?warning:gold,TextAnchor.MiddleCenter,true);
         }
 
         void SatelliteMark(Vector2 p,Color ink)

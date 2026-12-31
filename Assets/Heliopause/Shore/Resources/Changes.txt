@@ -1,3 +1,7 @@
+0383
+- Terrain alerts stay on ship panels. Switch them off in NAV
+- Read speed, gear and cabin air on the ship's own panels
+
 0382
 - Review crate purchases in Ship and find ore under Places
 - Almanac search shows matching titles and aliases first

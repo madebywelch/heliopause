@@ -340,8 +340,6 @@ namespace Heliopause
             content.text=composer.Text.Length==0?" ":composer.Text;
             float box=Mathf.Min(field.CalcHeight(content,inside),FieldRows*field.lineHeight+1)+18;
             float input=bottom-Foot-box, words=input-27, tabs=words-36;
-            string warning=game.Warning.Text;
-            float head=warning.Length!=0?26:0;
             // The oxygen display stands above the helm screens while it is shown.
             bool air=game.OnSuit || game.RefillingSuit || game.CabinOxygen<85;
             float top=full?(helm && !air?60:Top):Mathf.Max(Top,tabs-(helm?150:190));
@@ -349,11 +347,6 @@ namespace Heliopause
             Fill(Left,top,Width,2,Rule);
             Fill(Left,top,96,2,tint);
             float from=top+8;
-            if(head>0)
-            {
-                Text(Left+Pad,from,Inner,warning+"    Esc to fly",16,Amber);
-                from+=head;
-            }
             if(full) { Header(from,channel); from+=Head-6; }
             var list=new Rect(Left,from,Width,tabs-6-from);
             if(people) Closed(list);

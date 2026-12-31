@@ -14,19 +14,32 @@ namespace Heliopause
         internal Surface AnswerAt { get; private set; }
         internal Vector2 AnswerPoint { get; private set; }
         string notice="";
+        bool cabinOnly;
+        bool InCabinView => !Outside && !Exterior;
+
+        // Until the ship has a dedicated indicator, keep the only warning
+        // aboard. Discard it on leaving, even partway through a message.
+        internal void CabinNotice(string text,float duration=3)
+        {
+            if(!InCabinView) return;
+            Notify(text,duration);
+            cabinOnly=true;
+        }
+
         float remaining;
         int lastPaint=-1;
         Tool pickup;
         string destination;
         int lumps;
 
-        internal string Answer => remaining>0?notice:"";
+        internal string Answer => remaining>0 && (!cabinOnly || InCabinView)?notice:"";
         public string Message => Answer.Length>0?Answer:AirWarning?AirText:
             advice?.Seen==true && advice.Live()?advice.Text:"";
 
         // Older callers give wall-clock durations. Every action now gets three visible seconds.
         void Notify(string text,float duration=3)
         {
+            cabinOnly=false;
             notice=text??"";
             remaining=3;
             pickup=Tool.None;
@@ -73,6 +86,7 @@ namespace Heliopause
         internal string ReadRow(bool allowAdvice)
         {
             var here=ScreenNow;
+            if(cabinOnly && !InCabinView) remaining=0;
             if(AnswerAt!=Surface.World && AnswerAt!=here) remaining=0;
             if(advice!=null && (!Settings.hints || !Settings.hud || here!=Surface.World || !advice.Live())) advice=null;
             float elapsed=lastPaint==Time.frameCount?0:Time.unscaledDeltaTime;
@@ -111,28 +125,15 @@ namespace Heliopause
         {
             get
             {
-                if(Warning.Urgent) return Warning.Text;
                 if(Choking) return Outside && Drowning?"No air under water":"No breathable air";
                 if(Walk.Returning) return Route.Active?"Warp. The reel is bringing you in.":
                     Walk.AirLeft<Spacewalk.Recall(Outfit)?"Suit air low. The reel is bringing you in.":
                     !InOrbit?"Ground below. The reel is bringing you in.":"Air ahead. The reel is bringing you in.";
                 if(AirWarning) return AirText;
-                if(Warning.Seconds>0) return Warning.Text;
                 if(Elements.Warning!=null) return Elements.Warning;
-                if(!Route.Active && Sun.Flux>HullDamage.SolarLimit) return Seat==Station.Helm?
-                    "Stellar heat is damaging the hull. Fly away from the star.":"Stellar heat is damaging the hull. Return to the helm.";
-                if(GearApproach) return GearUp;
-                if(GearDown && damage.GearLoad>=Avionics.GearCaution) return GearStrain;
-                if(damage.CanPatch) return $"{damage.Fault}    /    F at hatch    {damage.PatchAction}    /    Hold O for repair options";
-                if(!damage.CanSeal && !damage.Debris && !Outside) return $"{damage.StrongestLeak.Fault}    /    Hold O for repair options";
-                if(!Power.Live) return "Power depleted";
-                if(!Outside && !OpenAir && !systems.IsOn("Ventilation") && CabinOxygen<85) return "Cabin oxygen low    /    Turn on ventilation";
-                if(Walk.Floating && !Walk.Left)
-                {
-                    if(Walk.ShipBraking) return Walk.WindPull?"Ship braking in thin air":"Ship braking";
-                    if(Walk.WindPull) return "Air drag on the suit";
-                    if(Walk.DrivePull) return "Ship holding altitude against gravity";
-                }
+                // The unpowered ship cannot show a power failure on her screens.
+                if(InCabinView && !Power.Live) return "Power depleted";
+                if(Walk.Floating && !Walk.Left && Walk.WindPull) return "Air drag on the suit";
                 return null;
             }
         }

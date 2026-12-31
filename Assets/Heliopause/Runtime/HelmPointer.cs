@@ -512,6 +512,7 @@ namespace Heliopause
                 else FramePanel(panel);
             }
             bool option=Option(k);
+            if(option && !AirFocused && k.Down(Act.Erase)) game.avionics.ToggleTerrain();
             bool dismiss=!k.Pointing || k.Down(Act.Warp) || k.Down(Act.Inspect);
             if(!option || dismiss) firstTap=float.NegativeInfinity;
             if(dismiss) Selected=false;

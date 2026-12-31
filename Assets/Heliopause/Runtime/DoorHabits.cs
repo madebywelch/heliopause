@@ -95,19 +95,6 @@ namespace Heliopause
 
         // Too little outside to hold the air in the ship.
         internal bool Thin => AmbientPressure<60;
-        string DoorsStand => SideHatchOpen ? RampUnsealed ? "Hatch and stern open" : "Hatch open" : "Stern open";
-
-        // Said once for each time the doors stand open, on the ground or on the way up.
-        bool spilled;
-        void Spill()
-        {
-            if(!DoorOpen) spilled=false;
-            else if(!spilled && Thin)
-            {
-                spilled=true;
-                Notify(DoorsStand+". The air goes out.",6);
-            }
-        }
 
         // An inner door with an open ship behind it.
         internal string Leeway(Control control)

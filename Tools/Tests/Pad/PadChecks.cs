@@ -1492,8 +1492,9 @@ namespace Heliopause
             var sill=game.Hull.Side.Sill;
             yield return Walk(sill.x,sill.z);
             Require(walk.State==Spacewalk.Phase.Clipped && walk.Holds(Lifeline.Rail.Hatch) && game.CrewOutside,"the line is on and the pilot outside");
-            // The welcome of each place stops after a while. This one is wanted in the picture.
-            typeof(Instruments).GetField("greetings",Any).SetValue(game.GetComponent<Instruments>(),0);
+            // Show the spacewalk greeting again for the picture.
+            var greetings=(HashSet<Ctx>)typeof(Instruments).GetField("greetings",Any).GetValue(game.GetComponent<Instruments>());
+            greetings.Remove(Ctx.Space);
             yield return Aim(game.eyes.transform.position+new Vector3(1,.35f,.2f));
             yield return Tap(Btn.Cross);
             yield return Until(() => walk.State==Spacewalk.Phase.Adrift,5,"Cross pushes off");
@@ -1710,8 +1711,9 @@ namespace Heliopause
             yield return Frames(2);
             Require(game.Build.Kind==HomeKind.Wall && !game.Build.Choosing,"in the middle of the wheel nothing changes");
             int colour=game.Build.Colour;
-            yield return Tap(Btn.Up);
-            Require(game.Build.Colour!=colour,"up changes the colour");
+            yield return Choose(Act.Colour);
+            yield return Tap(Btn.Cross);
+            Require(game.Build.Colour!=colour,"Colour in More changes the paint");
             game.Home.Locate(site,out var at,out var turn);
             foreach(var side in new[]{new Vector3(0,.3f,1.5f),new(1.5f,.3f,0),new(0,.3f,-1.5f),new(-1.5f,.3f,0)})
             {
@@ -1744,7 +1746,10 @@ namespace Heliopause
             yield return Keep(Btn.Square,2);
             Require(framed==2 && site.Waiting(out _)==0 && ledger.Within(game.FreightPeer,site,game.Home)==had-due,$"holding Square closes {framed} frames for {due} kg");
             yield return Shot("19b-closed");
-            yield return Aim(at+turn*(HomeMiddle(site.Parts.Values.First(p => p.Kind==HomeKind.Wall).Key)+Vector3.up*1.2f));
+            var wall=site.Parts.Values.FirstOrDefault(p => p.Kind==HomeKind.Wall);
+            Require(wall.Kind==HomeKind.Wall,"the wall is still on the deck after closing the frames");
+            if(wall.Kind!=HomeKind.Wall) yield break;
+            yield return Aim(at+turn*(HomeMiddle(wall.Key)+Vector3.up*1.2f));
             yield return Frames(20);
             // The deck again: copy it, lift it, put it back, take it down.
             yield return Aim(at+turn*new Vector3(0,.02f,0));
@@ -1760,8 +1765,10 @@ namespace Heliopause
             // A tap is counted in real seconds, and frames are short here.
             yield return Keep(Btn.Circle);
             Require(game.Pack.Function==Inventory.Tool.Builder,"and keeps the tool");
-            var walls=site.Parts.Values.First(p => p.Kind==HomeKind.Wall);
-            yield return Aim(at+turn*(HomeMiddle(walls.Key)+Vector3.up*1.2f));
+            wall=site.Parts.Values.FirstOrDefault(p => p.Kind==HomeKind.Wall);
+            Require(wall.Kind==HomeKind.Wall,"the wall is still on the deck after moving a part");
+            if(wall.Kind!=HomeKind.Wall) yield break;
+            yield return Aim(at+turn*(HomeMiddle(wall.Key)+Vector3.up*1.2f));
             int parts=site.Parts.Count;
             // Keep the same wall in sight through both choices.
             yield return SelectMode(GripMode.Dig,Vector2.up);
@@ -1769,7 +1776,7 @@ namespace Heliopause
             yield return Keep(Btn.L2,1.6f);
             Set(Btn.R2,false);
             yield return Frames(4);
-            Require(site.Parts.Count==parts && site.Parts.ContainsKey(walls.Key) && game.Build.Undoing==0,
+            Require(site.Parts.Count==parts && site.Parts.ContainsKey(wall.Key) && game.Build.Undoing==0,
                 "held triggers neither build nor remove the wall on switch or release");
             yield return Keep(Btn.L2,1.6f);
             yield return Frames(4);
@@ -1779,10 +1786,9 @@ namespace Heliopause
             Require(game.Board.Typing && game.Board.Text=="Home","a home has a name to keep");
             yield return Tap(Btn.Cross);
             Require(!game.Board.Typing && site.Name=="Home","Cross keeps it");
-            yield return Choose(Act.Pack);
-            yield return Tap(Btn.Cross);
+            yield return Tap(Btn.Up);
             yield return Frames(3);
-            Require(game.Pack.Open,"the inventory is in the list of the builder");
+            Require(game.Pack.Open,"Up opens inventory while building");
             yield return Tap(Btn.Circle);
             yield return Tap(Btn.Circle);
             Require(game.Pack.Held==Inventory.Tool.None && !game.Build.Active,"a short Circle puts the builder away");

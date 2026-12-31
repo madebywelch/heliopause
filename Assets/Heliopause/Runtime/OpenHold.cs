@@ -29,7 +29,7 @@ namespace Heliopause
             if(ram>.72f && !strained)
             {
                 strained=true;
-                Notify(OpenDoors+$"   BENDS AT {Tearing/Mathf.Sqrt(Squall.DensityAt(Altitude)):0} M/S",4);
+                CabinNotice(OpenDoors+$"   BENDS AT {Tearing/Mathf.Sqrt(Squall.DensityAt(Altitude)):0} M/S",4);
             }
             strain=ram>1 ? strain+dt*(ram-1)*3 : Mathf.Max(0,strain-dt);
             if(strain<.6f) return;
@@ -38,7 +38,7 @@ namespace Heliopause
             if(!stern && !(SideHatchOpen && !Bent(Hull.Entry.Z))) return;
             if(stern) damage.Wrench(SternRim,Vector3.forward);
             else damage.RackHatch();
-            Notify((stern ? "STERN RAMP" : "HATCH")+" BENT   ITS SEAL IS GONE",5);
+            CabinNotice((stern ? "STERN RAMP" : "HATCH")+" BENT   ITS SEAL IS GONE",5);
 
             bool Bent(float z)
             {
@@ -154,7 +154,7 @@ namespace Heliopause
         void Mourn(string how,List<string> lost)
         {
             if(lost.Count==0) return;
-            Notify(how+string.Join(", ",lost),7);
+            CabinNotice(how+string.Join(", ",lost),7);
         }
 
         readonly List<Castoff> castoffs=new();
@@ -250,7 +250,7 @@ namespace Heliopause
                     var spot=Falling.From(this,cell.Position,v).Land(this,cell);
                     fallen[cell.Id]=cell.Revision;
                     Cells.Spill(cell,spot);
-                    Notify(spot.Place==CellPlace.Ground ? "A fuel cell fell out of the stern" : "A fuel cell fell into the sea",4);
+                    CabinNotice(spot.Place==CellPlace.Ground ? "A fuel cell fell out of the stern" : "A fuel cell fell into the sea",4);
                 }
                 // Tell everybody where it came to rest.
                 else if(moving && v==Vector3.zero) Cells.Spill(cell,cell);

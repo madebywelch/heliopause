@@ -84,6 +84,8 @@ namespace Heliopause
 
         void Hear(AudioClip clip,AudioSource voice,float gain,float now)
         {
+            // The sound list otherwise repeats the ship's warning on the visor.
+            if(voice==game.Warning?.Voice) return;
             float level=voice.mute ? 0 : gain*voice.volume*Falloff(voice);
             if(level<Audible) return;
             if(!soundNames.TryGetValue(clip,out var known))

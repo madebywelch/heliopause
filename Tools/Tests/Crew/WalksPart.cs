@@ -188,8 +188,9 @@ namespace Heliopause
             if(Helper)
             {
                 LastAir();
-                yield return Wait("passenger warned about the open door",()=>game.Message.Contains("Suit air low"),5);
-                Debug.Log($"CREW PASS {Role} {game.Message} ({game.SuitSeconds:F1} s)");
+                yield return Wait("passenger warned about the open door",
+                    ()=>game.Danger?.StartsWith("Suit air low. Close the door.")==true,5,()=>$"danger={game.Danger}");
+                Debug.Log($"CREW PASS {Role} {game.Danger} ({game.SuitSeconds:F1} s)");
             }
             yield return Wait("the ship shuts itself for a passenger out of air",()=>!game.SideHatchOpen);
             yield return Wait("the passenger breathes cabin air again",()=>!game.OnSuit,60);

@@ -234,9 +234,9 @@ namespace Heliopause
             for(int i=0;i<Manifest.Capacity;i++)
                 if(Manifest[i] is { Stage:FreightStage.Carried } held && Bearer(held.Carrier,out var feet,out var facing)) Manifest.Drop(held,Spot(feet,facing));
             string left=LeftNearby();
-            string ajar=!DoorOpen ? "" : DoorsStand+(RampUnsealed ? ". Loose things can fall out." : ".");
+            string ajar=RampUnsealed && InCabinView ? "Loose things can fall out of the stern." : "";
             if(left.Length>0) Notify("Left behind: "+left+"     M   Map"+(ajar.Length>0 ? "     "+ajar : ""),5);
-            else if(ajar.Length>0) Notify(ajar,5);
+            else if(ajar.Length>0) CabinNotice(ajar,5);
         }
 
         // Whoever has a case in hand and stands on the ground. A rider of the ramp comes along.

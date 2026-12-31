@@ -49,11 +49,11 @@ namespace Heliopause
             yield return Tap(Key.V);
             Input(default,Key.O);
             yield return null;
-            Require(game.damage.Surveying && game.Exterior,"damage inspection switches to exterior");
+            Require(game.damage.Surveying && !game.Exterior,"holding O inspects damage in pilot view");
             Capture("inspection");
             Input();
             yield return null;
-            Require(!game.damage.Surveying && !game.Exterior,"return to pilot view after checking the hull");
+            Require(!game.damage.Surveying && !game.Exterior,"releasing O ends inspection in pilot view");
         }
     }
 }

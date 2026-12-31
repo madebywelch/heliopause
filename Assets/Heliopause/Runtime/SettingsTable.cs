@@ -208,11 +208,10 @@ namespace Heliopause
             Volume("cabin","Ship and rooms","Doors, switches, water, the fan under its grille and air leaks.",s=>s.cabin,(s,v)=>s.cabin=v),
             Volume("breath","Breathing","Your own breath and the air valve inside the helmet.",s=>s.breath,(s,v)=>s.breath=v),
             Volume("steps","Steps and handling","Footsteps, cloth, tools and cargo.",s=>s.steps,(s,v)=>s.steps=v),
-            Volume("warnings","Warnings","The voice that calls out terrain ahead.",s=>s.warnings,(s,v)=>s.warnings=v),
+            Volume("warnings","Warnings","Warning volume. Switch terrain alerts on or off on the navigation panel.",s=>s.warnings,(s,v)=>s.warnings=v),
             Switch(Sound,"mono","One ear","Plays the same sound in both ears. Starts with the next launch.",Free,s=>s.mono,(s,v)=>s.mono=v),
 
             Choice(Hud,"dot","Aim dot","The small dot in the middle.",Free,new[]{"Off","Only on things","Always"},s=>s.dot,(s,v)=>s.dot=v),
-            Choice(Hud,"speed","Speed strip","Speed and speed limit at the lower right.",Free,new[]{"When it changes","Always"},s=>s.speedStrip?1:0,(s,v)=>s.speedStrip=v==1),
             Switch(Hud,"markers","Markers","Signs that point to cargo, places and your next world.",Free,s=>s.markers,(s,v)=>s.markers=v),
             Switch(Hud,"hud","Everything on screen","Off clears the view for pictures until the next start. Danger still shows.",Free,s=>s.hud,(s,v)=>s.hud=v).With(o=>o.Unsaved=true),
             Choice(Hud,"numbers","Build and frame rate","Small numbers at the upper right.",Free,new[]{"Off","Numbers","And sound names"},s=>s.numbers,(s,v)=>s.numbers=v),
@@ -225,7 +224,6 @@ namespace Heliopause
             Choice(Comfort,"text","Text size","Larger words on screen and in these settings.",Free,new[]{"Normal","Large","Largest"},s=>s.text,(s,v)=>s.text=v),
             Choice(Comfort,"sight","Color vision","Shifts colors that are easy to mix up.",Free,new[]{"Off","Red and green","Blue and yellow"},s=>s.sight,(s,v)=>s.sight=v),
             Switch(Comfort,"rumble","Controller vibration","Brief taps at ignition, touchdown, impacts and tool contact.",Free,s=>s.rumble,(s,v)=>s.rumble=v),
-            Switch(Comfort,"captions","Captions for warnings","Writes out what the warning voice says.",Free,s=>s.captions,(s,v)=>s.captions=v),
 
             Switch(Crew,"network","Connection numbers","Delay and data for each crew member, at the upper right.",Free,s=>s.network,(s,v)=>s.network=v)
         };

@@ -86,7 +86,7 @@ namespace Heliopause
         {
             if(wanted && PowerPercent<=BoostReserve)
             {
-                if(pressed) Notify($"BOOST NEEDS {BoostReserve:0}% BATTERY",1.5f);
+                if(pressed) CabinNotice($"BOOST NEEDS {BoostReserve:0}% BATTERY",1.5f);
                 wanted=false;
             }
             wanted&=Powered;

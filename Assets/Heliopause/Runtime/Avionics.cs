@@ -14,6 +14,7 @@ namespace Heliopause
         float next,nextAttitude,chartHeading;
         int focus=-1;
         string lastWarning;
+        bool showedTerrainSwitch;
         bool wide,dragging,wasFocused,wasWarping;
         public bool WeatherChart {get;private set;}
         public bool WorldSurvey {get;private set;}
@@ -22,7 +23,26 @@ namespace Heliopause
         bool habitatAir;
         public bool LifeSupport => Swift ? game.pointer.AirFocused : habitatAir;
         const int LimiterFocus=28, BackFocus=29, WorldFocus=30, SealFocus=31, AirFocus=32, ServiceFocus=33,
-            DropFocus=34, RampFocus=35, LifeFocus=36;
+            DropFocus=34, RampFocus=35, TerrainFocus=36, LifeFocus=37;
+        Rect TerrainTab => new(game.Route.DestinationSet?-72:18,-146,217,34);
+        bool ShowTerrainSwitch => TerrainControl && (game.pointer.Free || game.pointer.MapFocused);
+        bool TerrainControl => CanSurvey && !WorldSurvey && !WeatherChart && !LifeMap;
+
+        internal void ToggleTerrain()
+        {
+            if(!ScreensOn || !TerrainControl || game.Crew?.Visiting==true) return;
+            game.Settings.terrainAlerts=!game.Settings.terrainAlerts;
+            if(!Application.isBatchMode) game.Settings.Save();
+            game.SwitchSound(game.Settings.terrainAlerts);
+            next=0;
+        }
+
+        void TerrainSwitch(Panel p)
+        {
+            bool on=game.Warning.Enabled;
+            Tab(p,TerrainTab,TerrainFocus,on?"TERRAIN ALERTS ON":"TERRAIN ALERTS OFF",on);
+        }
+
         static readonly Rect BackTab=new(-237,104,76,38), WorldTab=new(-86,104,102,38), LifeTab=new(24,104,80,38);
         static readonly Rect SealTab=new(78,-145,157,39);
         static readonly Rect SwiftAirTab=new(-237,104,126,38);
@@ -220,6 +240,7 @@ namespace Heliopause
                 {
                     if(WorldTab.Contains(nav)) focus=WorldFocus;
                     else if(LifeTab.Contains(nav)) focus=LifeFocus;
+                    else if(ShowTerrainSwitch && TerrainTab.Contains(nav)) focus=TerrainFocus;
                     else if(LifeMap) focus=ContactAt(nav);
                     else if(WeatherChart && !WorldSurvey && WeatherHit(nav,click,out string hint)) return hint;
                     else if(game.Route.DestinationSet && !WorldSurvey && !WeatherChart && DropTab.Contains(nav)) focus=DropFocus;
@@ -287,6 +308,11 @@ namespace Heliopause
                 return "Back to helm";
             }
             if(focus>=LifeFocus || focus==WorldFocus && LifeMap) return LifeAction(click);
+            if(focus==TerrainFocus)
+            {
+                if(click) ToggleTerrain();
+                return game.Settings.terrainAlerts?"Alt + Backspace   Disable terrain alerts":"Alt + Backspace   Enable terrain alerts";
+            }
             if(focus==DropFocus)
             {
                 string bound=game.Route.Destination;
@@ -421,8 +447,9 @@ namespace Heliopause
             // Paint the same frame as the spoken cue, including when alerts
             // are muted or the pilot has zoomed in on another navigation tab.
             string warning=game.Warning?.Text;
-            if(wasFocused!=game.pointer.MapFocused || lastWarning!=warning || wasWarping!=game.Route.Active)
+            if(showedTerrainSwitch!=ShowTerrainSwitch || wasFocused!=game.pointer.MapFocused || lastWarning!=warning || wasWarping!=game.Route.Active)
             {
+                showedTerrainSwitch=ShowTerrainSwitch;
                 lastWarning=warning;
                 wasFocused=game.pointer.MapFocused;
                 wasWarping=game.Route.Active;
@@ -926,7 +953,7 @@ namespace Heliopause
             bool active=risk is { Seconds: >0 };
             bool water=active && risk.Water;
             float conflict=active?risk.Seconds:
-                game.Hovering && (moving || v.y<0)?chart.TerrainWarning(game,lookAhead,out water):0;
+                risk.Enabled && game.Crew?.Visiting!=true && game.Hovering && (moving || v.y<0)?chart.TerrainWarning(game,lookAhead,out water):0;
             var site=LandingSite.Current;
             bool pinned=game.Map.TrySurfacePin(OceanWorld.World,out double pinLat,out double pinLon);
             var pin=pinned?SiteVector(OceanWorld.World,game.Latitude,game.SurfaceAngle,pinLat,pinLon):Vector2.zero;
@@ -1011,7 +1038,8 @@ namespace Heliopause
             p.Bar(-235,-111,470,1.5f,Grid);
             if(leaving) { DestinationLine(p,Gold); return; }
             p.Text(-232,-135,$"{course}    RANGE {Distance(chart.Range)}",17,White,false,229);
-            p.Text(12,-135,light.label,17,light.tint,false,221);
+            if(ShowTerrainSwitch) TerrainSwitch(p);
+            else p.Text(12,-135,light.label,17,light.tint,false,221);
         }
 
         // Ground velocity in the ship's horizontal frame, independent of bank.
@@ -1246,7 +1274,7 @@ namespace Heliopause
                     thrustScale*game.BoostGain,mass.Lift,mass.DragScale,game.EngineSpool) : 0;
             bool insufficient=float.IsPositiveInfinity(drop);
             float clearance=space?game.Altitude:game.Local.Clearance;
-            bool urgent=(space || flying) && rate< -limit && clearance<=drop-rate*3;
+            bool urgent=game.Warning.Enabled && (space || flying) && rate< -limit && clearance<=drop-rate*3;
             string cue;
             Color color=White;
             if(game.damage.Integrity<=0)

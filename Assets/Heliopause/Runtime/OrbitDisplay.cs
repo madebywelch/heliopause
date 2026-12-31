@@ -133,7 +133,8 @@ namespace Heliopause
             var route=game.Route;
             DestinationMark(p,new(-226,-129),tint);
             p.Text(-212,-135,route.Destination,19,White,false,78);
-            if(!game.InOrbit)
+            if(ShowTerrainSwitch) TerrainSwitch(p);
+            else if(!game.InOrbit)
                 p.Text(-126,-135,$"CLIMB TO {Squall.AtmosphereTop*.001f:0} KM TO WARP",17,Muted,false,272);
             else
             {
@@ -394,7 +395,12 @@ namespace Heliopause
             p.Bar(-235,-114,470,1.5f,Grid);
             if(bound) { DestinationLine(p,route.Clear && route.Aligned?Cyan:Gold); return; }
             var advice=ComeDown(falling,deep);
-            p.Text(0,-135,advice.text,18,advice.tint,true,466);
+            if(ShowTerrainSwitch)
+            {
+                TerrainSwitch(p);
+                p.Text(-232,-135,advice.text,18,advice.tint,false,242);
+            }
+            else p.Text(0,-135,advice.text,18,advice.tint,true,466);
         }
     }
 }

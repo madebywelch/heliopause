@@ -440,7 +440,7 @@ namespace Heliopause
             if(!game.Aloft)
             {
                 game.Manifest.Drop(job,game.Ashore(at));
-                game.Tell(job.Contents+" fell out of the ship");
+                game.CabinNotice(job.Contents+" fell out of the ship");
                 return;
             }
             game.Spill(job,at.position,item.Body.linearVelocity);

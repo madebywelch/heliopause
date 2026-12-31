@@ -523,7 +523,7 @@ namespace Heliopause
                 if(flies && !game.InOrbit && speed>70 && job.Haul<Under)
                 {
                     Fall(job);
-                    game.Tell("Torn free: "+job.Contents);
+                    game.CabinNotice("Torn free: "+job.Contents);
                 }
             }
             if(hung.Count>0 && jolt>3) Burst(jolt);
@@ -544,8 +544,8 @@ namespace Heliopause
             float kg=0;
             bool half=false;
             foreach(var job in hung) { if(Borne(job)) kg+=job.Kilograms; half|=job.Haul>Grips && job.Haul<1; }
-            if(half) game.Tell("Cargo still hangs outside     Fly slowly until it is in");
-            else if(kg>Rated && !told) { told=true; game.Tell($"{kg:N0} kg in the slings, made for {Rated:N0}     She will be heavy"); }
+            if(half) game.CabinNotice("Cargo still hangs outside     Fly slowly until it is in");
+            else if(kg>Rated && !told) { told=true; game.CabinNotice($"{kg:N0} kg in the slings, made for {Rated:N0}     She will be heavy"); }
         }
 
         // Somebody stands in the way of the case, so it waits.
@@ -786,7 +786,7 @@ namespace Heliopause
             // One line for all of them, also when they go one after the other.
             ripped=Time.time-ripping<3 ? ripped+torn : torn;
             ripping=Time.time;
-            game.Tell(ripped==1 ? "Torn off below: "+name : ripped+" boxes were torn off below");
+            game.CabinNotice(ripped==1 ? "Torn off below: "+name : ripped+" boxes were torn off below");
             game.Clamp(false);
         }
         int ripped;
@@ -810,7 +810,7 @@ namespace Heliopause
                     Fall(job);
                     n++;
                 }
-                game.Tell(n==1 ? "A sling broke     A box is gone" : $"A sling broke     {n} boxes fell");
+                game.CabinNotice(n==1 ? "A sling broke     A box is gone" : $"A sling broke     {n} boxes fell");
             }
         }
 

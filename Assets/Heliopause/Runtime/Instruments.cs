@@ -10,7 +10,7 @@ namespace Heliopause
         internal static readonly Color frost = CabinLight.Porcelain, amber = CabinLight.Cabin;
         readonly Color panel = CabinLight.Overlay;
 
-        public const string BuildNumber="0382";
+        public const string BuildNumber="0383";
         const string BuildLabel="Build "+BuildNumber;
         public bool ShowFps { get; private set; } = true;
         WhatsNew news; // Covers the same corner as the list of sounds
@@ -38,12 +38,6 @@ namespace Heliopause
         void Update()
         {
             SettingsClock();
-            if(game.Seat!=lastStation || game.Limiter!=lastLimiter)
-            {
-                lastStation=game.Seat;
-                lastLimiter=game.Limiter;
-                revealDriveUntil=Time.unscaledTime+4;
-            }
             if(!Capturing && !game.AtTitle && !game.Pack.Open && !game.Writing && game.Hands.Down(Act.Layer)) ToggleLayer();
 
             Listen();
@@ -145,24 +139,10 @@ namespace Heliopause
             if(game.Walk?.Floating==true) return "Hold F to haul yourself back to the doorway. The reel brings you in when the air runs low. In fast air the line can break at 22 kN.";
             if(game.Outside) return game.OnSuit && game.Air<25 ? "Suit oxygen is low. Return to the hatch now." :
                 "Aim at the hatch and press E to board. Hold Shift to run or Ctrl to crouch.";
-            if(game.Route.Active && game.Sun.Flux>HullDamage.SolarLimit)
-                return "The warp field keeps the heat of the star off the hull. Stay in warp until you are past it.";
-            if(game.Sun.Flux>HullDamage.SolarLimit) return "Stellar heat is damaging the hull. Fly away from the star now.";
-            if(HullDamage.SolarHeat(game.Sun.Flux)>0) return "High solar flux. Steer away from the star before the hull overheats.";
-            if(game.GearDown && game.damage.GearLoad>=Avionics.GearCaution)
-                return game.Local.Clearance<1.8f ? "Landing gear under load. Slow down and climb clear of the ground." :
-                    "Airflow is straining the legs. Slow down or press L to retract them.";
             if(game.Exterior) return "Move the mouse to orbit the ship. Press V to return to first person.";
-            if(game.damage.CanPatch) return $"{game.damage.Fault}. Hold O to inspect. At the hatch press F to {game.damage.PatchAction.ToLowerInvariant()}."+(game.damage.CanSeal?"":" Seal the leaks by hand with foam.");
-            if(!game.damage.CanSeal && !game.damage.Debris) return $"{game.damage.Fault}. Hold O to locate the breach. {game.Foam.Filler.CanHint()}.";
-            if(game.OnSuit && game.Power.Live && !game.systems.IsOn("Ventilation"))
-                return "Running on suit oxygen. Turn on ventilation at the helm or at a cabin vent.";
             if(game.Seat is Expedition.Station.Window or Expedition.Station.Berth)
                 return "Move the mouse to look around. Hold right click to zoom. Press E or F to stand.";
-            if(game.Bay?.Isolated==true)
-                return game.Seat==Expedition.Station.Helm ?
-                    "Propulsion is isolated. Press F to leave the helm, walk aft and press E at the drive isolator." :
-                    "Propulsion is isolated. Aim at the drive isolator in engineering and press E to reset it.";
+            if(game.Bay?.Isolated==true || game.damage.Integrity<=0 || !game.Power.Live) return "";
             if(game.Seat==Expedition.Station.Walking)
             {
                 if(game.InOrbit && !game.DoorOpen) return "Press E at the hatch to let the air out and open it. A line clips on by itself before you step outside.";
@@ -182,21 +162,21 @@ namespace Heliopause
                 return "Coasting in stable orbit. Press T for 30× time or I to restart the engines.";
             if(!game.InOrbit && game.Sun.Direction.y<0 && !game.DoorOpen && !game.Hovering)
                 return "Hold Option at the helm to switch the porch and cabin lights. Navigation shows the bearing to daylight.";
-            if(!game.EngineOn) return "Press I to start the engines. The ship is ready to lift off as soon as they catch.";
+            if(!game.EngineOn) return "Press I to start the engines.";
             if(game.InOrbit)
             {
-                if(game.CrewOutside) return "Somebody is outside. The drives stay locked until they are back in. Move the mouse to look for them.";
+                if(game.CrewOutside) return "Move the mouse to look for crew outside.";
                 if(!game.Path.OrbitSafe && game.VerticalSpeed<0)
                     return "Descending in vacuum. H brakes and holds position. R levels pitch and bank.";
                 if(!game.systems.IsOn("Instruments")) return "Switch on INST at the helm to enable warp navigation.";
-                if(game.PowerPercent<Transfer.WarpReserve) return $"Warp requires {Transfer.WarpReserve:0}% battery. Check power on the habitat display.";
+                if(game.PowerPercent<Transfer.WarpReserve) return "Check power before warp.";
                 if(!game.Route.DestinationSet)
                     return $"In orbit around {game.Route.Origin}. Nose down or hold C to descend. To travel, hold Option and click a world, or press M.";
                 if(game.Route.Eclipsed && !game.Route.CanWait) return "Destination in eclipse. Hold a stable orbit until sunlight returns.";
                 if(game.Route.Detour) return $"{OceanWorld.Name(game.Route.Obstacle)} stands before {game.Route.Destination}. Warp there first, or select another world.";
                 if(game.Route.WaitRequired && !game.Route.CanWait) return "The planet obstructs the route. Climb until the path clears.";
                 if(game.Route.WaitRequired) return "Press J to wait in orbit until the route clears.";
-                if(game.AtLimit) return "Already at the speed limit. Roll the mouse wheel up to go faster.";
+                if(game.AtLimit) return "Roll the mouse wheel up to go faster.";
                 if(game.Path.OrbitSafe && !game.Holding && !game.Cruising)
                     return "Stable orbit. Let go and the ship coasts. T runs time at 30×. J aligns for warp.";
                 if(game.DoorOpen) return "Press J to warp. Everything loose in the open room goes out as it starts.";
@@ -208,7 +188,7 @@ namespace Heliopause
             {
                 if(game.UpsideDown) return "The ship is upside down. Press R to level it. Space still climbs and C still descends.";
                 if(game.GearApproach) return "Press L to lower the legs. Brake with X or H before touchdown.";
-                if(game.LimitReached) return "At the speed limit. Roll the mouse wheel up to go faster.";
+                if(game.LimitReached) return "Roll the mouse wheel up to go faster.";
                 if(game.GearDown) return "Tap C to descend. You keep sinking when you let go. X or H brakes and holds.";
                 if(game.Sun.Direction.y<0)
                     return "Follow TO DAY on navigation for daylight. Hold Option to adjust cabin and porch lights at the helm.";
@@ -411,7 +391,7 @@ namespace Heliopause
                 if(chosen.hints && scan.Aiming && scan.Name!=null && game.Book.Named(scan.Name) is {kind:"Animal"} animal && Introduce(animal))
                     Strip(scan.Name+"      F1   Almanac",h-128,w);
             }
-            if(helm) DriveDisplay(w,h);
+            if(helm) LaunchHint(w,h);
             else if(game.Behind) RideDisplay(w,h);
             if(chosen.markers) DrawPins(w,h,scale);
             if (game.Stuck.Length>0) Strip(game.Stuck,Inventory.OnFoot(game)?h-236:h-128,w);
@@ -470,8 +450,6 @@ namespace Heliopause
             if(Event.current.type!=EventType.Repaint || TitleView.Covers) return;
             string danger=game.Danger;
             if(danger!=null) MessagePlate(danger,w*.5f,window?5:35,w,CabinLight.Flare);
-            if(game.Settings.captions && game.Warning.Text.Length>0 && danger!=game.Warning.Text)
-                Strip(game.Warning.Text,window?43:112,w);
             if(window)
             {
                 string result=game.ReadRow(false);

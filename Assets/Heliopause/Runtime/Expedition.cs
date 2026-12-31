@@ -78,8 +78,6 @@ namespace Heliopause
         public float PowerPercent => Power.Percent;
         public float PowerDraw => Power.Draw;
         public bool GearDown {get;private set;}=true;
-        const string GearStrain="Airflow can tear off the legs. Slow down or press L to retract them.";
-        const string GearUp="Gear up. Press L to lower the legs.";
         bool gearApproachWarned;
         internal bool GearApproach => !GearDown && !GearBlocked && !InOrbit && Hovering && !WaterSite &&
             !Local.Lifting && !Local.HullRest && !Local.Tumbling && Local.Clearance<40 && VerticalSpeed<0;
@@ -708,7 +706,7 @@ namespace Heliopause
             if(!Crew.Visiting && !Outside && !ChangingSeat && (Seat is Station.Walking or Station.Helm) && !steps.Laddered && k.Down(Act.Steps))
             {
                 bool accepted=steps.Toggle();
-                Notify(accepted ? steps.Requested?"Deploying ramp":"Retracting ramp" : steps.HatchHint,1.5f);
+                if(!accepted) Notify(steps.HatchHint,1.5f);
             }
             if(!Outside && Seat!=Station.Berth && !ChangingSeat && !Craning && !damage.Surveying && k.Down(Act.View))
             {
@@ -981,7 +979,6 @@ namespace Heliopause
             Pack.Tick(this,dt);
             Goods.Tick(calm);
             Groan();
-            Weigh(dt);
             Ponder(dt);
             Cutter.Tick(k,calm);
             if(Prompt.Length==0 && Cutter.TreePrompt!=null) Prompt=Cutter.TreePrompt;
@@ -1368,7 +1365,7 @@ namespace Heliopause
             eyes.fieldOfView = ViewAngle;
             motor.enabled = walking && !Feet.GravityWalk;
             if (suit) suit.gameObject.SetActive(walking && !ChangingSeat);
-            if(slowing) Suggest("THE SHIP IS NOT CRUISING. PRESS Z AT THE HELM TO KEEP GOING",()=>!Cruising && PilotSpeed>SlowestCruise);
+            if(slowing) Suggest("PRESS Z AT THE HELM TO KEEP GOING",()=>!Cruising && PilotSpeed>SlowestCruise);
             Focus();
         }
 
@@ -1406,7 +1403,6 @@ namespace Heliopause
                 // In orbit the first press only lets the air out, and says so itself.
                 if(ToggleCargoRamp() && was!=RampRequested)
                 {
-                    if(!RampRequested || CargoRamp.Footed) Notify(RampRequested?"Opening the stern ramp":"Closing the stern ramp",2);
                     SwitchSound(RampRequested);
                 }
                 return;
@@ -1418,7 +1414,8 @@ namespace Heliopause
             }
             if(CrewOutside && action is ("Engine" or "Hover" or "Warp" or "Level" or "Jump" or "Cruise"))
             {
-                Deny(DrivesLocked);
+                CabinNotice(DrivesLocked);
+                Refused();
                 return;
             }
             if(action=="Jump" && !Route.DestinationSet && !Route.OrbitalHop)
@@ -1438,14 +1435,9 @@ namespace Heliopause
                     IsolateDrive();
                     return;
                 }
-                if(damage.Integrity<=0)
+                if(damage.Integrity<=0 || Bay.Isolated)
                 {
-                    Deny("Drive locked    /    Repair hull at hatch");
-                    return;
-                }
-                if(Bay.Isolated)
-                {
-                    Deny("Reset the drive isolator in engineering");
+                    Refused();
                     return;
                 }
                 Leveling=Holding=false;
@@ -1490,7 +1482,7 @@ namespace Heliopause
                 Local.ToggleDepthHold();
                 return;
             }
-            if (!EngineOn) { Deny("IGNITION REQUIRED"); return; }
+            if (!EngineOn) { Refused(); return; }
             if(action=="Cruise")
             {
                 if(!InOrbit && (!Hovering || Local.Sprung || Waterborne)) { Deny("LIFT OFF FIRST"); return; }
@@ -1498,7 +1490,6 @@ namespace Heliopause
                 Holding=urged=false;
                 cruiseSpeed=CourseSpeed;
                 Warp=1;
-                if(Cruising) Notify($"CRUISE {CruiseText}. YOU CAN LEAVE THE HELM",4);
                 return;
             }
             if(action=="Level")
@@ -1528,12 +1519,12 @@ namespace Heliopause
             }
             if(action!="Jump") return;
             if(!InOrbit) { Deny(OceanWorld.HasAir(OceanWorld.World)?"CLIMB ABOVE ATMOSPHERE":"CLIMB CLEAR OF THE GROUND"); return; }
-            if(PowerPercent<Transfer.WarpReserve) { Deny("LOW WARP RESERVE"); return; }
+            if(PowerPercent<Transfer.WarpReserve) { Refused(); return; }
             if(!systems.IsOn("Instruments")) { Deny("ENABLE INSTRUMENTS"); return; }
             Route.Observe(Path,Attitude,Warp);
             if(Route.WaitRequired && !Route.CanWait)
             {
-                Deny(Route.Eclipsed?"DESTINATION IN ECLIPSE":"ROUTE BLOCKED");
+                Refused();
                 return;
             }
             Holding=Leveling=Cruising=false;
@@ -1555,7 +1546,7 @@ namespace Heliopause
         bool warned;
         void WarnOpen()
         {
-            if((Route.Assisting || !warned) && OpenDoors is string open) Notify(open,4);
+            if((Route.Assisting || !warned) && OpenDoors is string open) CabinNotice(open,4);
             warned=Route.Assisting;
         }
 
@@ -1600,13 +1591,13 @@ namespace Heliopause
             if(Local.Active || Local.Settling || Crew.RampBlocked && !Insists(pressed)) return;
             if(DrillLocked)
             {
-                if(pressed) Notify("WELL   /   RECOVER THE DRILL FIRST");
+                if(pressed) CabinNotice("WELL   /   RECOVER THE DRILL FIRST");
                 return;
             }
             if(Mass.Lift<Orbit.GravityAt(Altitude))
             {
                 var mass=Mass;
-                Notify(mass.Strain>0?$"TOO HEAVY TO LIFT   /   {mass.LoadKg/1000:0.0} T ABOARD   /   TAKES {mass.RatedKg/1000:0} T":"TOO HEAVY TO LIFT",2.5f);
+                CabinNotice(mass.Strain>0?$"TOO HEAVY TO LIFT   /   {mass.LoadKg/1000:0.0} T ABOARD   /   TAKES {mass.RatedKg/1000:0} T":"TOO HEAVY TO LIFT",2.5f);
                 return;
             }
             CastOff();
@@ -1800,15 +1791,11 @@ namespace Heliopause
                 if(!Local.Diving) diveWarned=false;
                 else if(!diveWarned && (HatchAperture>0 || Skylight?.Aperture>0 || !damage.CanSeal))
                 {
-                    Notify("HULL OPEN   /   WATER CAN GET IN",4);
+                    CabinNotice("HULL OPEN   /   WATER CAN GET IN",4);
                     diveWarned=true;
                 }
                 if(Hovering) FollowCourse(Local.CourseChange);
-                if(Local.TakeRelease())
-                {
-                    sounds.Freed();
-                    Notify("CLEAR OF THE GROUND",2);
-                }
+                if(Local.TakeRelease()) sounds.Freed();
                 if(Waterborne) Translation=Local.WaterJets;
                 else if(Hovering && Holding) Translation+=Local.HoldJets;
                 // Idle on a hard landing before the flight controller can

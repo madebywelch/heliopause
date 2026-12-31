@@ -38,6 +38,7 @@ namespace Heliopause
             }
             if(game.pointer.MapFocused) Tab(0,BackTab);
             if(!CanSurvey) return;
+            if(TerrainControl) Tab(0,TerrainTab);
             Tab(0,WorldTab);
             Tab(0,LifeTab);
             if(game.Route.DestinationSet && !WorldSurvey && !WeatherChart && !LifeMap) Tab(0,DropTab);

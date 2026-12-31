@@ -181,23 +181,6 @@ namespace Heliopause
             }
         }
 
-        // Said when it happens, and again only after she was light once more.
-        bool laboured;
-        float weighed;
-        void Weigh(float dt)
-        {
-            weighed-=dt;
-            if(weighed>0 || AtTitle || Crew?.Visiting==true) return;
-            weighed=.5f;
-            var mass=Mass;
-            if(mass.LoadKg<.9f*mass.RatedKg) laboured=false;
-            if(laboured || mass.Strain<=.02f) return;
-            // It would wipe out the line that says how far this journey goes.
-            if(Poor && Message.Length>0) return;
-            laboured=true;
-            Notify($"{mass.LoadKg/1000:0.0} t aboard. The {Hull.Name} takes {mass.RatedKg/1000:0} t. "+(mass.Strain<1?"She will climb slowly":"She will not lift off like this"),6);
-        }
-
         bool Berthed(int owner,int serial) => Crew?.Visiting==true ?
             Crew.Get<CrewTrikes>()?.TryPose(owner,serial,out var pose)==true && (pose.Hung || Crew.Pilot(owner)?.Hull.Garage?.Holds(VehicleSpec.Of(pose.Kind),pose.Position,pose.Rotation)==true) :
             Owned(serial) is { Aboard:true };

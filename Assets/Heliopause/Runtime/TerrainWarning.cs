@@ -16,6 +16,9 @@ namespace Heliopause
         public bool Water { get; private set; }
         public Vector2 Contact { get; private set; }
         public string Text => Urgent ? "PULL UP" : Seconds>0 ? "TERRAIN" : "";
+        internal bool Enabled => game.Crew?.Visiting==true ? visitingEnabled : game.Settings.terrainAlerts;
+        bool visitingEnabled;
+        int ship=-1;
         float scan, clearTime;
         bool cautioned, escalated;
         public int Calls { get; private set; }
@@ -55,6 +58,15 @@ namespace Heliopause
         public void Tick(float dt)
         {
             if(game.Halted || AudioListener.pause || !(dt>0) || !float.IsFinite(dt)) return;
+            var crew=game.Crew;
+            int aboard=crew?.Visiting==true ? crew.Me.Aboard : -1;
+            if(ship!=aboard)
+            {
+                ship=aboard;
+                Clear();
+                scan=clearTime=0;
+                cautioned=escalated=false;
+            }
             // One terrain call per approach. A brief break between forecast
             // chords, or easing off the stick for a frame, is not a new risk.
             if(Seconds<=0)
@@ -63,7 +75,25 @@ namespace Heliopause
                 if(clearTime>=3) cautioned=escalated=false;
             }
             var flight=game.Local;
-            if(game.Lost || game.Crew?.Visiting==true || !game.Power.Live || game.InOrbit || game.Route.Active || !flight.Active ||
+            if(ship>=0)
+            {
+                // Follow the pilot's forecast, never the guest's parked hull or preferences.
+                var systems=crew.Get<CrewSystems>();
+                if(systems==null || !systems.Terrain(ship,out visitingEnabled,out float seconds,
+                    out bool urgent,out bool water,out Vector2 contact) || !visitingEnabled || seconds<=0)
+                {
+                    Clear();
+                    return;
+                }
+                Seconds=seconds;
+                Urgent=urgent;
+                Water=water;
+                Contact=contact;
+                clearTime=0;
+                Announce();
+                return;
+            }
+            if(!Enabled || game.Lost || !game.Power.Live || game.InOrbit || game.Route.Active || !flight.Active ||
                 flight.Lifting || flight.Sprung || flight.HullRest || flight.Tumbling || flight.Offshore && flight.Clearance<=0 ||
                 game.Holding && game.DriveReady && flight.Velocity.sqrMagnitude<.09f)
             {
@@ -84,6 +114,11 @@ namespace Heliopause
                 Urgent=Seconds<=1.6f+brake+(Urgent?.45f:0);
             }
 
+            Announce();
+        }
+
+        void Announce()
+        {
             Voice.volume=game.Settings.warnings;
             if(Seconds<=0 || Voice.volume<=0 || escalated || cautioned && !Urgent) return;
             // A new pull-up can interrupt a caution but never stack two calls.
@@ -195,7 +230,13 @@ namespace Heliopause
                 }
                 if(!contact) continue;
                 if(sea) return -v.y>HullDamage.WaterLimit?Hazard(t,offset,true):0;
-                if(onGear && -v.y<=HullDamage.GearLimit && v.x*v.x+v.z*v.z<1) return 0;
+                // TAWS landing configuration (FAA AC 25-23). Match the normal
+                // and slip limits of ProximityFlight.SolidContact on bearing soil.
+                if(onGear && OceanWorld.TryLand(x,z,out _,out var normal) && normal.y>.88f &&
+                    Vector3.Dot(pose*Vector3.up,normal)>.82f &&
+                    -Vector3.Dot(v,normal)<=HullDamage.GearLimit &&
+                    Vector3.ProjectOnPlane(v,normal).sqrMagnitude<HullDamage.ShearSpeed*HullDamage.ShearSpeed)
+                    return 0;
                 return Hazard(t,offset,false);
             }
             return 0;
