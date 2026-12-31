@@ -162,7 +162,8 @@ namespace Heliopause
         // What the way in counts and hurries along.
         internal (int ready,int all) Ground => islands.Laid;
         internal void LayGround(double until) => islands.Lay(until);
-        internal (int ready,int all) Voices => Surroundings?.Loaded ?? (0,1);
+        internal (int ready,int all,int failed,int refused,int loading,bool disabled) Voices =>
+            Surroundings?.Loaded ?? (0,1,0,0,0,false);
         // Frames of cloud on this view, and a reflection of the sky as it is now.
         internal (int ready,int all) Sky
         {

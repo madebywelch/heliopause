@@ -113,7 +113,15 @@ namespace Heliopause
         // A player who looks at another window meanwhile finds the flight ready.
         readonly bool background=Application.runInBackground;
         // The session has begun behind the screen, and how long ago.
-        internal bool Aboard, Left, MoveLanding;
+        internal bool Left, MoveLanding;
+        internal float AboardAt {get;private set;}=-1;
+        internal bool Aboard
+        {
+            get => AboardAt>=0;
+            set => AboardAt=value ? Now : -1;
+        }
+        internal (bool aboard,int built,bool missing,(int,int,int,int,int,bool) voices)? LastSounds;
+        internal float PendingSince=-1;
         internal (HomeSite site,Vector3 feet)? Floor;
         internal float Settling, Resting;
         internal int Frames, Steady;
@@ -531,10 +539,24 @@ namespace Heliopause
         // The recordings outside are chosen by the world once the session is live.
         void CountSounds()
         {
+            double start=Time.realtimeSinceStartupAsDouble;
             var voices=weather.Voices;
+            double ms=(Time.realtimeSinceStartupAsDouble-start)*1000;
             int built=sounds ? sounds.Built : VesselAudio.Groups;
-            way.Count(WayIn.Step.Sounds,built+voices.ready,VesselAudio.Groups+voices.all,
-                way.Aboard && built==VesselAudio.Groups && voices.ready==voices.all);
+            bool complete=way.Aboard && built==VesselAudio.Groups && voices.ready==voices.all;
+            way.Count(WayIn.Step.Sounds,built+voices.ready,VesselAudio.Groups+voices.all,complete);
+            // The first poll aboard may itself be a long frame. Only count
+            // time from an observed pending request, never from the click.
+            var state=(way.Aboard,built,missing:weather.Surroundings==null,voices);
+            if(way.LastSounds==state && ms<10) return;
+            way.LastSounds=state;
+            float now=way.Now;
+            if(way.Aboard && !state.missing && voices.ready<voices.all && way.PendingSince<0) way.PendingSince=now;
+            float pending=way.PendingSince<0 ? 0 : now-way.PendingSince;
+            if(voices.ready==voices.all) way.PendingSince=-1;
+            int loaded=voices.ready-voices.failed-voices.refused;
+            int unloaded=voices.all-voices.ready-voices.loading;
+            Debug.Log(FormattableString.Invariant($"Audio poll at {start:F3} s took {ms:F2} ms, {now:F3} s after click, aboard at {way.AboardAt:F3}, groups {built}, missing soundscape {state.missing}, slots {voices.all}, loaded {loaded}, failed {voices.failed}, refused {voices.refused}, loading {voices.loading}, unloaded {unloaded}, disabled {voices.disabled}, pending aboard {pending:F3} s"));
         }
 
         public string Waiting => way==null ? "nothing" : way.Open()+$", ground {ground}, plants {Plants.Raised}, growing {Plants.Growing}, quiet {quiet}, patches {patches}, sky {weather.Sky}";

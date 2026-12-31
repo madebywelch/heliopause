@@ -743,10 +743,15 @@ namespace Heliopause
         internal bool Prepared => fauna!=null;
         void Prepare()
         {
-            if(Rooms==null) Rooms=new ShipAcoustics(game,this);
-            else if(Drive==null) Drive=new DriveVoices(game,this);
-            else if(cells==null) cells=new CellVoices(game,this);
-            else fauna??=new FaunaVoices(game);
+            if(Built==Groups) return;
+            double start=Time.realtimeSinceStartupAsDouble;
+            string group;
+            if(Rooms==null) { group="rooms"; Rooms=new ShipAcoustics(game,this); }
+            else if(Drive==null) { group="drive"; Drive=new DriveVoices(game,this); }
+            else if(cells==null) { group="cells"; cells=new CellVoices(game,this); }
+            else { group="fauna"; fauna=new FaunaVoices(game); }
+            double ms=(Time.realtimeSinceStartupAsDouble-start)*1000;
+            Debug.Log(System.FormattableString.Invariant($"Audio prepare {group} at {start:F3} s took {ms:F2} ms"));
         }
 
         void LateUpdate()

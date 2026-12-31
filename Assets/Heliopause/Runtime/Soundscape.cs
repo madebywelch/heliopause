@@ -215,22 +215,28 @@ namespace Heliopause
             for(int i=0;i<ice.Length;i++) ice[i]=Load("Ice"+(i+1));
         }
 
-        // Recordings of this world that can start at once. Asking fetches the rest.
-        internal (int ready,int all) Loaded
+        // Count voice slots, including shared canopy clips. Failed and refused
+        // requests release the loading screen but cannot play.
+        internal (int ready,int all,int failed,int refused,int loading,bool disabled) Loaded
         {
             get
             {
-                if(audioDisabled) return (0,0);
-                int ready=0, all=0;
+                if(audioDisabled) return (0,0,0,0,0,true);
+                int loaded=0, all=0, failed=0, refused=0, loading=0;
                 foreach(var group in new[]{clips,ice})
                 foreach(var clip in group)
                 {
                     if(!clip) continue;
                     all++;
-                    bool refused=clip.loadState==AudioDataLoadState.Unloaded && !clip.LoadAudioData();
-                    if(refused || clip.loadState is AudioDataLoadState.Loaded or AudioDataLoadState.Failed) ready++;
+                    if(clip.loadState==AudioDataLoadState.Unloaded && !clip.LoadAudioData()) refused++;
+                    else switch(clip.loadState)
+                    {
+                        case AudioDataLoadState.Loaded: loaded++; break;
+                        case AudioDataLoadState.Failed: failed++; break;
+                        case AudioDataLoadState.Loading: loading++; break;
+                    }
                 }
-                return (ready,all);
+                return (loaded+failed+refused,all,failed,refused,loading,false);
             }
         }
 
