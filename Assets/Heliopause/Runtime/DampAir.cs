@@ -19,7 +19,7 @@ namespace Heliopause
 
         struct Site
         {
-            internal bool Known;
+            internal bool Known,Marsh;
             internal int X,Z;
             internal float Wood,Pool,Still,Floor,Shown,Spray;
         }
@@ -139,6 +139,7 @@ namespace Heliopause
             site.Wood=h.StandingCanopy*Mathf.InverseLerp(.35f,.6f,h.Moisture);
             site.Pool=ReliefMap.Revision<4 || site.Wood==0 ? 1 : Pooling(h,Hollow(east,north,height));
             site.Still=Mathf.SmoothStep(0,1,Mathf.InverseLerp(.3f,.8f,h.Wetland));
+            site.Marsh=site.Still>0;
             return site;
         }
 
@@ -212,18 +213,28 @@ namespace Heliopause
             // here so they share the shader's mist channel and wisps.
             float spray=seen*.035f;
             float ease=1-Mathf.Exp(-dt);
+            float frozen=.8f*(1-SnowReading.Rise(-3,1,game.weather.Snow.Air.Celsius));
+            var eye=game.Rotation*game.eyes.transform.position;
+            double scale=Math.Max(.05,Math.Cos(east/OceanWorld.Radius));
             for(int i=0;i<sites.Length;i++)
             {
                 ref var site=ref sites[i];
                 bool about=site.Known && Math.Abs(site.X-x)<=Side/2 && Math.Abs(site.Z-z)<=Side/2;
                 site.Shown=about ? Mathf.Lerp(site.Shown,1,ease) : 0;
                 float still=Mathf.Max(site.Still*Mist,site.Spray*spray);
+                // Frozen marsh gives off less moisture nearby. Keep the distant
+                // bank of mist and leave spray and open water at full strength.
+                if(site.Marsh && still>0 && frozen>0 && about)
+                {
+                    float dx=(float)(site.X*Step-east)-eye.x;
+                    float dz=(float)((site.Z*Step-north)*scale)-eye.z;
+                    still*=1-frozen*(1-SnowReading.Rise(24,72,Mathf.Sqrt(dx*dx+dz*dz)));
+                }
                 texels[i]=new(new float4(site.Wood*site.Shown,still*site.Shown,site.Floor-height,site.Wood*Mathf.Lerp(site.Pool,1,damp)*site.Shown));
             }
             map.Apply(false);
             const double turn=Side*(double)Step;
             static float Wrap(double v) => (float)(v-Math.Floor(v));
-            double scale=Math.Max(.05,Math.Cos(east/OceanWorld.Radius));
             Shader.SetGlobalTexture(Map,map);
             Shader.SetGlobalVector(Grid,new Vector4(Wrap((east/Step+.5)/Side),Wrap((north/Step+.5)/Side),(float)(1/turn),(float)(1/(turn*scale))));
             Shader.SetGlobalVector(Lie,new Vector4(height,(float)(BinarySystem.Time%36000),0,0));

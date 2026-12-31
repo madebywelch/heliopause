@@ -83,6 +83,7 @@ namespace Heliopause
         sealed class Patch
         {
             public int x=int.MinValue,z,count,nutYear;
+            public List<PipereedBed.Clump> margin;
             public bool recovering,disturbed,submitted,cut,trodden,shy,refill,covering,nursing,flowers,paintFlowers;
             public float born,cover,litter,low,high;
             public Vector2 dirtyMin,dirtyMax;
@@ -1006,6 +1007,8 @@ namespace Heliopause
                 // Keep the meadow open away from the sheltered wood edge.
                 if(species==0 && RowsForTrees(world)!=TreeRows)
                     chance*=Mathf.Lerp(.5f,1,Mathf.InverseLerp(.12f,.43f,habitat.Wooded));
+                else if(world==0 && ReliefMap.Revision==4 && species>0)
+                    chance=BankCover(e,b,species,habitat,chance);
                 vacant=Draw(ref selection)>chance;
                 if(vacant && !nuts) return false;
             }
@@ -1031,6 +1034,7 @@ namespace Heliopause
             bool fern=species==1 && Highland(world);
             bool nuts=fern && world==0 && KeepnutPair.Arrived;
             patch.nutYear=nuts?NutYear:0;
+            patch.margin?.Clear();
             var stand=nuts && census==null?Nuts(i,j,patch.nutYear):null;
             int n=layer.rows;
             float spacing=layer.side/(float)n;
@@ -1067,7 +1071,12 @@ namespace Heliopause
                 if(growth<=.09f || Scoured(e,b)) continue;
                 if(census!=null ? !NutGround(e,b,out var y,out var normal) : !Ground(e,b,species,out y,out normal)) continue;
                 if(!Recruit(world,species,e,b,y,normal,state,lodes,nuts,out var habitat,out int variant,
-                    out float poison,out bool vacant)) continue;
+                    out float poison,out bool vacant))
+                {
+                    if(species==2 && world==0 && ReliefMap.Revision==4 && habitat.Clearance<0)
+                        BankReed(patch,e,b,u,v,habitat,state);
+                    continue;
+                }
                 if(species==0 && !VisibleRoot(e,b)) continue;
                 // The two millimetre sheet needs one unbroken rock face.
                 // Across a crease, a tangent plane could hang in midair.
@@ -1700,7 +1709,7 @@ namespace Heliopause
                     if((patch.refill || renew) && Deferred(i,j)) continue;
                     // A dig can undermine a wide skirt without touching its
                     // centre. Recheck the same rim as a newly arrived visitor.
-                    if(patch.refill || patch.disturbed && world==2 && species==1)
+                    if(patch.refill || patch.disturbed && (world==2 && species==1 || patch.margin?.Count>0))
                         Grow(patch,i,j,species,layer);
                     else if(renew)
                     {

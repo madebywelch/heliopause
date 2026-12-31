@@ -156,7 +156,16 @@ namespace Heliopause
         Texture2D buildSector,buildEdge,pageSector,pageEdge;
         static readonly HomeKind[] PageSigns={HomeWheel.Room,HomeKind.SolarArray,HomeKind.PeatBed};
 
-        void WheelPages(Matrix4x4 centre,int page)
+        void WheelQuest(Vector2 at)
+        {
+            var before=GUI.matrix;
+            GUI.matrix=before*Matrix4x4.TRS(at,Quaternion.identity,Vector3.one*1.5f);
+            Plate(new Rect(-12,-12,24,24),Graphite,12);
+            QuestSign(0,0,false);
+            GUI.matrix=before;
+        }
+
+        void WheelPages(Matrix4x4 centre,int page,int wanted)
         {
             const int divisions=19;
             const float rim=380, hub=320, span=136;
@@ -178,6 +187,7 @@ namespace Heliopause
                 if(game.Tools.Sketch(PageSigns[i]) is Texture2D sign)
                     GUI.DrawTexture(new Rect(at.x-16,at.y-21,32,24),sign,ScaleMode.ScaleToFit);
                 Text(at.x-50,at.y-6,HomeWheel.Pages[i].name,13,i==page?Brass:Ivory,100,true);
+                if(i==wanted && i!=page) WheelQuest(turn*new Vector3(0,-rim-9));
             }
         }
 
@@ -189,8 +199,6 @@ namespace Heliopause
             float seen=SmoothStep(0,1,wheel.Seen);
             Fill(0,0,w,h,new Color(0,0,0,.26f*seen));
             var plain=GUI.matrix;
-            float scale=Min(1,h/800)*Lerp(.93f,1,seen);
-            var centre=plain*Matrix4x4.TRS(new Vector2(w/2,h/2),Quaternion.identity,Vector3.one*scale);
             var parts=HomeWheel.Pages[wheel.Page].parts;
             const float radius=312, unit=2*WheelRim*.42f;
             var box=new Rect(-unit/2,-WheelRim-3,unit,unit);
@@ -198,6 +206,18 @@ namespace Heliopause
             var build=game.Build;
             var ground=build.WheelSite(HomeWheel.Room);
             var floor=build.WheelSite(HomeKind.Furnace);
+            bool pinned=game.Settings.hud && !game.QuestsHidden && !game.QuestDone(game.QuestPin);
+            // Keep the quest on the same site while the pointer crosses other parts.
+            var plan=pinned?game.QuestText((int)game.QuestPin,floor??ground):default;
+            int category=-1,slot=-1;
+            if(plan.Stage==QuestStage.None && plan.Machine!=HomeKind.None &&
+                HomeWheel.Find(plan.Machine,out int page,out int place))
+            {
+                category=page;
+                slot=place;
+            }
+            float scale=Min(1,h/(category>=0?840:800))*Lerp(.93f,1,seen);
+            var centre=plain*Matrix4x4.TRS(new Vector2(w/2,h/2),Quaternion.identity,Vector3.one*scale);
             var supplies=build.WheelStock(ground,true);
             var fittings=floor==ground?supplies:build.WheelStock(floor,true);
             HomeCost Stock(HomeKind part,HomeSite target) => part==HomeKind.Pad
@@ -241,14 +261,26 @@ namespace Heliopause
                 Plate(new Rect(tip.x-4,tip.y-4,8,8),wheel.Place>=0?Brass:Ivory,4);
             }
 
-            WheelPages(centre,wheel.Page);
+            WheelPages(centre,wheel.Page,category);
+            // The bottom part has its name along the outer edge.
+            if(category==wheel.Page && slot!=wheel.Place)
+                WheelQuest(WheelWay(slot)*(slot==4?radius-2:radius-11));
             string Button(Btn b) => Hands.Sign(game.Settings.Physical(Ctx.Build,b)).ToString();
             bool pad=game.Hands.OnPad;
             string release=pad?Button(Btn.L1):KeyMap.Cap(KeyMap.Place.Foot,"Q");
             string next=pad?Button(Btn.R1)+"  Next category":$"{Hands.LeftClick} or {Hands.MouseWheel} for categories";
             Plate(new Rect(-256,328,512,34),Graphite,12);
-            string action=kind==HomeKind.None?"Point at a part":$"Centre to cancel    ·    Release {release} to preview";
-            Text(-250,331,$"{next}    ·    {action}",14,Ivory,500,true);
+            if(category==wheel.Page && slot==wheel.Place)
+            {
+                Text(-250,331,$"{next}    ·    Centre to cancel",14,Ivory,300,true);
+                WheelQuest(new Vector2(66,345));
+                Text(88,331,$"Release {release} to preview",14,Brass,164);
+            }
+            else
+            {
+                string action=kind==HomeKind.None?"Point at a part":$"Centre to cancel    ·    Release {release} to preview";
+                Text(-250,331,$"{next}    ·    {action}",14,Ivory,500,true);
+            }
             GUI.matrix=plain;
         }
 
