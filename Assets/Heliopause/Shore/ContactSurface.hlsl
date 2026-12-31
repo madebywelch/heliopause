@@ -34,6 +34,8 @@ float GroundLag(float since)
     return saturate(1-(_GroundClock.x-since)*_GroundClock.y);
 }
 
+#include "GroundRings.hlsl"
+
 // The colour, depth and normal passes must place every vertex and clip every
 // pixel alike, or occlusion flickers wherever the two surfaces disagree.
 float4 ContactVertex(float3 position, float4 weather, float4 ground)
@@ -47,11 +49,16 @@ float4 ContactVertex(float3 position, float4 weather, float4 ground)
         float3 delta = TransformWorldToObjectDir(world,false)-_GroundObserver.xyz;
         float range = ContactRange(delta.xz,position.y);
         float edge = min(_GroundCoverage,363);
-        float start = max(ContactCore(edge),edge-146);
-        if (range>start && range<edge && edge>54)
+        float2 weights = ContactWeights(Highland(_WorldVariant),range,edge);
+        float2 xz = delta.xz+_GroundObserver.xz;
+        if (weights.x>0 && UplandEdge(xz,0)>=4 && !Dug(ground))
         {
-            float2 xz = delta.xz+_GroundObserver.xz;
-            float morph = smoothstep(start,max(start+8,edge-39),range);
+            position.y += weights.x*RidgeOffset(xz);
+            world = TransformObjectToWorld(position);
+        }
+        else if (weights.y>0)
+        {
+            float morph = weights.y;
             float parent = ParentBed(xz,8);
             float extent = max(abs(delta.x),abs(delta.z));
             if (extent>180) parent = lerp(parent,ParentBed(xz,16),smoothstep(180,254,extent));

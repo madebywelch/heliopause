@@ -91,6 +91,16 @@
                 return max(gloss,.80*glaze+.15*tide.film)*(1-tide.sunk);
             }
 
+            // How much a tidal marsh shines. Water stands in the hollows of the mud and
+            // drains from its crowns, from a slope and with height above the sea.
+            // Rise and relief are in metres, up is that of the mesh.
+            float MudShine(float rise, float relief, float up)
+            {
+                float dry = saturate(rise/1.2);
+                return (1-smoothstep(-.09,.07,relief+lerp(-.02,.12,dry)))
+                    *(1-smoothstep(.5,1.5,rise))*smoothstep(.94,.99,up);
+            }
+
             float2 Ripple(float2 wave, float3 local, float3 p, float dist, float wake, float across)
             {
                 float2 splash = 0;
@@ -280,6 +290,7 @@
                     #endif
                 }
                 #endif
+                float seep = 0;
                 #ifdef GROUND_KEPT
                 float shelter = 1, sunk = tide.sunk, glaze = 0, meadow = kept.light.a, distantSand = 0, regionalSand = 0;
                 float snow = kept.snow.r, lying = kept.snow.g;
@@ -310,6 +321,8 @@
                 float2 rippleX = ddx(local.xz)*.43, rippleY = ddy(local.xz)*.43;
                 [branch] if (strand)
                 {
+                    // Marsh mud was kept dark already. Whatever else stands on a beach is marked.
+                    float steeped = _BiomeLand>.5 ? .8*saturate(pool/.72) : 0;
                     pool *= 1-sunk;
                     float spots = Spots(tide,local.xz,footprint);
                     glaze = Glaze(tide,0,blanket,spots,n.y);
@@ -321,7 +334,8 @@
                     }
                     float mottle = 0;
                     [branch] if (tide.damp>0) mottle = Mottle(local,footprint);
-                    albedo *= 1-lerp(.36,.56,blanket)*Soaked(tide,mottle,0,spots);
+                    float porous = lerp(.36,.56,blanket);
+                    albedo *= (1-porous*max(steeped,Soaked(tide,mottle,0,spots)))/(1-porous*steeped);
                     gloss = WetGloss(gloss,tide,blanket,glaze);
                     foam = Foam(tide.foam,local.xz,sunward,footprint);
                     pool = max(pool,glaze);
@@ -722,7 +736,17 @@
                     float3 bedHue = lerp(float3(1.30,.95,.60),float3(1.42,.89,.50),Biome(_WorldVariant));
                     tint = lerp(tint,lerp(tint,bedTone*bedHue,(.78-.24*turf)*lerp(.45,1,_WorldLiving[(int)_WorldVariant]))*lerp(.80,.56,_WorldLiving[(int)_WorldVariant]),bare*(1-.8*bands.x));
                     albedo = lerp(albedo,tint*earth,wash*(.48+.35*blanket)*(1-.62*turned));
-                    gloss = lerp(gloss,.52,wash*region.w*soil*.72);
+                    [branch] if (_BiomeLand>.5 && _WorldVariant==0)
+                    {
+                        // Only the sea is known to stand anywhere. Mud out of its reach stays dull.
+                        [branch] if (strand && region.w>0)
+                        {
+                            float relief = tide.fine.x+.55*(strata-.46)+.25*(cavities-.46);
+                            seep = region.w*soil*(1-.6*turf)*(1-strandSand)*MudShine(tide.rise,relief,i.normal.y);
+                            gloss = max(gloss,.72*seep);
+                        }
+                    }
+                    else gloss = lerp(gloss,.52,wash*region.w*soil*.72);
                     // As individual ribbon sedges recede, the daylight catches
                     // their tips. Groundwork carries their actual habitat weight.
                     // These two fields already resolve tillers and tussocks at
@@ -804,6 +828,7 @@
                 float spread = scar.a*(1-cutShare);
                 albedo = lerp(albedo,heap,spread);
                 gloss = lerp(gloss,lerp(.13+.35*_RainAmount,.30,still),spread);
+                seep *= (1-hard)*(1-still)*(1-spread);
                 #ifdef GROUND_PAINT
                 // Exposed ore glints. A stain alone is baked into the material
                 // until the regional blend needs its weight from 9 m onward.
@@ -855,11 +880,12 @@
                     vein.marked = max(vein.marked,lamina*(1-max(sandBlend,distant)));
                     vein.bare = max(vein.bare,lamina);
                     gloss = lerp(gloss,.08,lamina*(1-pool));
+                    seep *= 1-lamina;
                     SandMirrors(crystal,lamina,pool,speck,near,n);
                 }
 
                 // Water in the pores darkens sand by half and rock by less.
-                float soaked = Soaked(tide,block.r,puddle,spots);
+                float soaked = max(Soaked(tide,block.r,puddle,spots),.8*seep);
                 float porous = lerp(.36,.56,soil)*(1-.8*silt);
                 albedo *= 1-porous*soaked;
                 albedo = lerp(albedo,albedo*float3(.70,.86,.62),(1-ground)*soaked*smoothstep(.42,.70,mineral.g)*.8*_WorldLiving[(int)_WorldVariant]);
@@ -918,6 +944,7 @@
                     albedo = lerp(albedo,SnowTint*lerp(float3(.80,.85,.91),1.06,crust)*lerp(1,float3(.80,.87,.95),.7*tread.packing),snow);
                     gloss *= 1-snow;
                     pool *= 1-snow;
+                    seep *= 1-snow;
                     shade = lerp(shade,1,.7*snow);
                     litter.shade = lerp(litter.shade,1,snow);
                 }
@@ -929,7 +956,7 @@
                 Kept kept;
                 kept.colour = half4(sqrt(saturate(albedo)),gloss);
                 kept.normal = PackNormalOctQuadEncode(n);
-                kept.wear = half4(.5*shade,blanket,max(pool,glaze),cavities);
+                kept.wear = half4(.5*shade,blanket,max(max(pool,glaze),.72*seep),cavities);
                 kept.light = half4(tread.sun*litter.shade,litter.shade,tread.sky*shelter,meadow);
                 // Melt and prints refresh with the tile. Glints and wind use the current eye and weather.
                 kept.snow = half4(snow,saturate(lying),darkSand,grains);
@@ -982,7 +1009,7 @@
                 // Light scatters off suspended salt spray at grazing angles.
                 float sheen = smoothstep(.05,.20,reflection.y) * (1-smoothstep(.35,.80,reflection.y));
                 skyColor += daylight*float3(.18,.24,.31)*sheen*(.32+.76*cavities);
-                float3 color = (skyColor*fresnel*(1-hall*wetRock)*(.48+.44*gloss)*(1-.65*blanket*(1-max(pool,glaze))) + albedo*daylight*float3(.36,.46,.62))
+                float3 color = (skyColor*fresnel*(1-hall*wetRock)*(.48+.44*gloss)*(1-.65*blanket*(1-max(max(pool,glaze),.72*seep))) + albedo*daylight*float3(.36,.46,.62))
                              * (.38 + shade*.62) * (1-.88*covered)*shelter;
                 color += wake*float3(.065,.14,.31)*(.34+.66*pool)*(cavities+.23);
                 color *= open;

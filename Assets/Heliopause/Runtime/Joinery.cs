@@ -180,6 +180,7 @@ namespace Heliopause
         ShipRig toilet;
         string leaf;
         TouchPlate panel;
+        internal TouchPlate WetPanel => panel;
         internal ShipRig Rig => toilet;
         // The front that covers a point, or its blind, for foam that sticks to it.
         internal Transform Under(Vector3 at)

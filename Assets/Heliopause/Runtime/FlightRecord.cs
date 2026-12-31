@@ -112,6 +112,8 @@ namespace Heliopause
         public bool Present, Isolated, Overdrive, Wet, Cell, Hold;
         public float WetAt, CellAt, HoldAt;
         public bool HasTemperatures;
+        // Missing in saves from before the heater counted alone.
+        public bool HeaterChosen;
         public ShipAir.Temperatures Temperatures;
         public int Switches, Plumbing;
         public string Fittings;
@@ -252,7 +254,7 @@ namespace Heliopause
             {
                 Present=true, Isolated=Bay.Isolated, Overdrive=Power.Reactor?.Overdrive==true, Wet=joinery.WetOpen, WetAt=joinery.WetProgress,
                 Cell=Bay.Door.Open, CellAt=Bay.Door.Progress, Hold=Bay.CargoDoor?.Open==true, HoldAt=Bay.CargoDoor?.Progress??0,
-                HasTemperatures=true, Temperatures=Atmosphere.TemperaturesNow, Switches=(int)systems.SwitchState, Plumbing=systems.Plumbing
+                HasTemperatures=true, HeaterChosen=true, Temperatures=Atmosphere.TemperaturesNow, Switches=(int)systems.SwitchState, Plumbing=systems.Plumbing
             };
             if(Hull.Plan!=null) return cabin;
             var fittings=new byte[joinery.FittingCount];
@@ -267,7 +269,7 @@ namespace Heliopause
             if(cabin.Present && cabin.HasTemperatures) Atmosphere.FollowHeat(cabin.Temperatures);
             else Atmosphere.WarmStart();
             if(!cabin.Present) return;
-            systems.FollowSwitches((uint)cabin.Switches,true);
+            systems.FollowSwitches((uint)CabinSystems.SavedSwitches(cabin.Switches,cabin.HeaterChosen),true);
             systems.FollowWater(systems.Water,(byte)cabin.Plumbing,1);
             if(Bay.Isolated!=cabin.Isolated) Bay.Isolate();
             Bay.FollowIsolator(cabin.Isolated,true);

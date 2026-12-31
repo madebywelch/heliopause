@@ -217,7 +217,7 @@ namespace Heliopause
                 GUI.matrix=centre*Matrix4x4.TRS(Vector3.zero,Quaternion.Euler(0,0,i*360f/HomeWheel.Places),Vector3.one*(radius/WheelRim));
                 GUI.color=empty?panel:focus?CabinLight.Selected:WheelPlate;
                 GUI.DrawTexture(box,buildSector);
-                GUI.color=focus?Brass:empty?Lip:dim[i]?Lip:SteelText;
+                GUI.color=focus?Brass:Lip;
                 GUI.DrawTexture(box,buildEdge);
             }
             GUI.color=Color.white;
@@ -251,7 +251,8 @@ namespace Heliopause
             string release=pad?Button(Btn.L1):KeyMap.Cap(KeyMap.Place.Foot,"Q");
             string next=pad?Button(Btn.R1)+"  Next category":$"{Hands.LeftClick} or {Hands.MouseWheel} for categories";
             Plate(new Rect(-256,328,512,34),Graphite,12);
-            Text(-250,331,$"{next}    ·    Centre to cancel    ·    Release {release} to preview",14,Ivory,500,true);
+            string action=kind==HomeKind.None?"Point at a part":$"Centre to cancel    ·    Release {release} to preview";
+            Text(-250,331,$"{next}    ·    {action}",14,Ivory,500,true);
             if(pinned && kind!=HomeKind.None) MachineQuest(kind,site,new Rect(-360,368,720,39));
             GUI.matrix=plain;
         }

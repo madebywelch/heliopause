@@ -172,6 +172,16 @@ Shader "Heliopause/Touch plate"
                     else { shade=Amber; lit=.95; under=Amber*.8; }
                     glow=shade*lit*(ink+.055*halo*(1-ink))+under*bar;
 
+                    // On a door the unused second symbol holds the far room's air.
+                    uint lamp=(bits>>5)&3;
+                    if(count==1 && lamp!=0)
+                    {
+                        float radius=length(at-float2(27,27));
+                        float lens=1-smoothstep(6-px*.5,6+px*.5,radius);
+                        half3 lightColor=lamp==1 ? half3(.025,1,.16) : half3(1,.022,.008);
+                        glow+=lightColor*(1.8*lens+.14*exp(-max(0,radius-6)*.42));
+                    }
+
                     // The light answers under the finger and runs out in a third of a second.
                     float age=_TouchPress.w;
                     if(age>=0)

@@ -44,7 +44,8 @@ namespace Heliopause
     internal static class MakerGoods
     {
         internal static MakerProduct Of(byte kind,byte recipe) => recipe==0 ? default :
-            kind==MakerState.Furnace ? new(Smelt.Table[recipe-1].Makes) : new(Print.Table[recipe-1].Makes);
+            kind==MakerState.Furnace ? new(Smelt.Table[recipe-1].Makes) :
+            Print.Table[recipe-1].Fitting==HomeKind.None ? new(Print.Table[recipe-1].Makes) : new(Print.Table[recipe-1].Fitting);
 
         // Finish in linear light, how much of it is metal, and its gloss.
         internal static (Color paint,float gloss) Look(Substance matter) => matter switch

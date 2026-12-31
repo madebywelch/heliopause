@@ -114,15 +114,15 @@ namespace Heliopause
             for(int n=printTop;n<end;n++)
             {
                 int i=prints[n];
-                var item=Print.Table[i].Makes;
+                ref readonly var recipe=ref Print.Table[i];
                 var r=new Rect(648,82+(n-printTop)*54,194,48);
                 bool on=i==chosen,over=hands.On(r);
                 hands.Offer(r,on);
-                CardAt(r,item);
+                PrintCard(r,recipe);
                 KitRow(r,on,over);
                 if(on) Fill(r.x+2,r.y+7,3,34,Brass);
-                KitImage(item,RowIcon(new Rect(r.x+5,r.y,50,48)));
-                string name=Items.Of(item).Name;
+                KitImage(recipe.Thing,RowIcon(new Rect(r.x+5,r.y,50,48)));
+                string name=recipe.Name;
                 Text(r.x+56,r.y+9,name,Measured(name,15)>133?13:15,Ivory,134);
                 if(hands.Push(r) && busy<0) { chosen=i; game.SwitchSound(true); }
             }
@@ -136,6 +136,12 @@ namespace Heliopause
             return face.CalcSize(new GUIContent(text)).x;
         }
 
+        void PrintCard(Rect r,in Print row)
+        {
+            if(row.Fitting==HomeKind.None) CardAt(r,row.Makes);
+            else if(game.Hands.On(r)) card=(r,row.Makes,1,row.Thing.Kg,row.Name);
+        }
+
         void DrawPrint(Crafting goods,int index,in MakerState state)
         {
             ref readonly var row=ref Print.Table[index];
@@ -143,18 +149,18 @@ namespace Heliopause
             bool busy=state.Recipe!=0,paid=busy && !state.Waiting;
             var picture=new Rect(856,82,284,112);
             Plate(picture,CabinLight.Raised,7);
-            CardAt(picture,row.Makes);
+            PrintCard(picture,row);
             var icon=new Rect(860,87,132,100);
             if(paid && !state.Finished)
             {
                 // Reveal the fitted portrait from the foot up as the machine builds it.
                 var was=GUI.color;
                 GUI.color=new Color(1,1,1,.16f);
-                var image=game.Tools.Portrait(row.Makes);
-                GUI.DrawTexture(icon,image,ScaleMode.ScaleToFit);
+                var image=game.Tools.Portrait(row.Thing);
+                if(image) GUI.DrawTexture(icon,image,ScaleMode.ScaleToFit);
                 GUI.color=was;
                 float height=icon.height*state.Done;
-                if(height>0)
+                if(image && height>0)
                 {
                     GUI.BeginGroup(new Rect(icon.x,icon.yMax-height,icon.width,height));
                     GUI.DrawTexture(new Rect(0,height-icon.height,icon.width,icon.height),image,ScaleMode.ScaleToFit);
@@ -162,13 +168,18 @@ namespace Heliopause
                 }
                 Fill(icon.x,icon.yMax-height,icon.width,2,state.Starved?Brass:water);
             }
-            else KitImage(row.Makes,icon);
-            Text(995,96,about.Name,Measured(about.Name,17)>143?14:17,Ivory,144);
+            else KitImage(row.Thing,icon);
+            Text(995,96,row.Name,Measured(row.Name,17)>143?14:17,Ivory,144);
             Text(995,130,game.Creative?"Instant":$"{row.Seconds:0} s",15,SteelText,139);
             Text(995,153,game.Creative?"Free":$"{row.KWh:0.##} kWh",15,water,139);
             bool shortfall=!busy && !goods.Affords(row);
             if(!game.Creative || state.Waiting) DrawNeeds(goods,row,paid,shortfall);
             var button=new Rect(856,666,284,44);
+            if(shortfall && row.Blocks>0 && !goods.CanSpendBlocks)
+            {
+                Text(648,671,"Only the host can start this print on their ship.",16,SteelText,492);
+                return;
+            }
             if(shortfall)
             {
                 if(row.Home)
@@ -185,7 +196,7 @@ namespace Heliopause
                 if(KitButton(button,"Cancel order")) goods.CancelOrder(state.Recipe);
                 return;
             }
-            string purpose=row.Makes==Tool.Cartridge?about.Purpose+" Comes empty.":about.Purpose;
+            string purpose=row.Fitting==HomeKind.Printer?"Place on a finished floor. Needs power to print suits.":row.Makes==Tool.Cartridge?about.Purpose+" Comes empty.":about.Purpose;
 
             bool matching=!row.Home && !state.Starved && (row.Makes is Tool.Canister or Tool.Lamp) &&
                 (row.Makes==Tool.Lamp?game.QuestPin==Quest.Lamp:game.QuestPin==Quest.Canister);

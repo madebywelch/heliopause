@@ -35,7 +35,7 @@ Shader "Heliopause/LightShafts"
             #pragma multi_compile_fragment _ _MAIN_LIGHT_SHADOWS _MAIN_LIGHT_SHADOWS_CASCADE
             float4 _ShaftAir; // scattering per metre, reach
             // From DampAir.cs.
-            TEXTURE2D(_DampMap); // under crowns, over still water, floor over the origin
+            TEXTURE2D(_DampMap); // crowns, still water, floor over the origin, damp air under the crowns
             float4 _DampAir;     // extinction per metre of both, metres of cabin air
             float4 _DampGrid;    // place of the scenery's origin in the map, map turns a metre
             float4 _DampLie;     // height of the origin, seconds
@@ -43,10 +43,10 @@ Shader "Heliopause/LightShafts"
             // Extinction under crowns and over still water. The map ends out of sight.
             float2 Damp(float3 q,float t,out float wood)
             {
-                float3 s=SAMPLE_TEXTURE2D_LOD(_DampMap,sampler_WeatherVolume,_DampGrid.xy+q.xz*_DampGrid.zw,0).rgb;
+                float4 s=SAMPLE_TEXTURE2D_LOD(_DampMap,sampler_WeatherVolume,_DampGrid.xy+q.xz*_DampGrid.zw,0);
                 float h=max(0,q.y-s.z);
                 wood=s.x;
-                float2 air=s.xy*_DampAir.xy*exp(-h/float2(8,2.2))*(1-smoothstep(170,225,t))*step(_DampAir.z,t);
+                float2 air=s.wy*_DampAir.xy*exp(-h/float2(8,2.2))*(1-smoothstep(170,225,t))*step(_DampAir.z,t);
                 [branch] if(air.y>.0004)
                 {
                     // Wisps fixed to the ground, slowly turning over.

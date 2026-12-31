@@ -57,6 +57,8 @@ def run(only="", ship=""):
         steps.append(("JourneyPlayChecks.SwapShips", "Swift", "ships swapped", project / "Build/Swap"))
         if only == "ModeCheckFiles":
             steps = [("JourneyChecks.ModeCheckFiles", "Kestrel", "journey storage checks completed", journey)]
+        if only == "HeatCheckFiles":
+            steps = [("JourneyChecks.HeatCheckFiles", "Swift", "ship heat checked", journey)]
         if only == "Drift":
             steps = [("JourneyPlayChecks.Drift", "Swift", "drift checked", project / "Build/Drift")]
         for method, vessel, expected, saves in steps:

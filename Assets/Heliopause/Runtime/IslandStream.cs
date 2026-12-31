@@ -211,6 +211,15 @@ namespace Heliopause
             cell.coast ??= new Vector2[Stride * Stride];
             cell.surveyed = Shoreline.Survey(cell.x, cell.z, cell.heights, Padded, cell.coast, Stride);
             if (!cell.surveyed || cell.reserve) return;
+#if UNITY_EDITOR
+            // SeaSurface uses this fetch for both breakers and swell. Match
+            // SeaState.Surface in the test pool, including the underwater pass.
+            if (Freshwater.Origin.y != 0)
+                for (int j = 0; j < Stride; j++)
+                for (int i = 0; i < Stride; i++)
+                    if (Freshwater.Water(cell.x * (double)Side + i * Spacing, cell.z * (double)Side + j * Spacing, out _))
+                        cell.coast[j * Stride + i].y = 0;
+#endif
             if (BeachLand(2)) cell.gravelCentre = null;
             int slot = AtlasSlot(cell.x, cell.z);
             for (int j = 0; j < Stride; j++)

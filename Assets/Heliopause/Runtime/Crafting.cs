@@ -65,7 +65,7 @@ namespace Heliopause
         internal bool Knows(in Print row)
         {
             if(!row.Real) return false;
-            if(game.Creative || held.Contains(row.Makes)) return true;
+            if(game.Creative || row.Fitting==HomeKind.None && held.Contains(row.Makes)) return true;
             foreach(var (what,_) in row.Cost) if(Knows(what)) return true;
             return false;
         }
@@ -91,7 +91,7 @@ namespace Heliopause
             void Gather(List<string> into)
             {
                 for(var s=Substance.Steel;s<=Substance.Alloy;s++) if(Knows(s)) into.Add(Items.Of(Stuff.Item(s)).Name.ToLowerInvariant());
-                foreach(var row in Print.Table) if(row.Real && Array.TrueForAll(row.Cost,c=>Knows(c.what))) into.Add(Plural(row.Makes));
+                foreach(var row in Print.Table) if(row.Real && Array.TrueForAll(row.Cost,c=>Knows(c.what))) into.Add(row.Fitting==HomeKind.None?Plural(row.Makes):row.Name.ToLowerInvariant());
             }
             Gather(before);
             held.Add(item);
@@ -196,9 +196,26 @@ namespace Heliopause
         ushort drained;
         internal int MissingOil(in Print row) => row.OilGrams==0?0:Math.Max(0,row.OilGrams-CanisterOil());
 
+        // The host owns the ship racks. Anyone aboard can collect a finished case.
+        internal bool CanSpendBlocks => game.Creative || !Guest && game.Crew is not { Active:true, IsHost:false };
+        internal int Blocks => game.Home.Ledger.Stock(game.FreightPeer)+HomeLedger.Carried(game.Pack.Store);
+
+        void SpendBlocks(int count)
+        {
+            var ledger=game.Home.Ledger;
+            int left=ledger.Stock(game.FreightPeer)-count;
+            while(left<0)
+            {
+                game.Pack.Store.Take(Tool.Kit);
+                left+=Items.KitKg;
+            }
+            ledger.Provision(game.FreightPeer,left);
+        }
+
         internal bool Affords(in Print row)
         {
             if(game.Creative) return true;
+            if(row.Blocks>0 && (!CanSpendBlocks || Blocks<row.Blocks)) return false;
             foreach(var (what,count) in row.Cost) if(Has(what)<count) return false;
             return MissingOil(row)==0;
         }
@@ -211,6 +228,7 @@ namespace Heliopause
             if(Guest && row.Makes is Tool.Box or Tool.Satellite) { game.CrewNotice("Only the captain can print a box"); return false; }
             if(game.Crew?.Get<CrewHomes>() is { Building: not 0 }) return false;
             if(State.Recipe!=0 || !row.Real || !Affords(row) || Guest && (Remote==null || Remote.Asking)) return false;
+            if(!game.Creative && row.Blocks>0) SpendBlocks(row.Blocks);
             drained=0;
             if(!game.Creative && row.OilGrams>0)
             {
@@ -254,7 +272,7 @@ namespace Heliopause
             bool dark=site?.Power.Dark==true;
             if(state.Recipe==0) return dark?"Needs power. "+HomeField.PowerTip(site,game.Creative)+"\n"+open:open;
             ref readonly var row=ref Print.Table[state.Recipe-1];
-            string name=Items.Of(row.Makes).Name;
+            string name=row.Name;
             if(state.Finished) return "E   Take the "+name.ToLowerInvariant()+storage;
             if(state.Waiting) return name+"    "+Benches.Missing(site.Lockers[machine],state)+"\n"+open;
             if(state.Starved || dark)
@@ -346,9 +364,16 @@ namespace Heliopause
             var makes=Print.Table[state.Recipe-1].Makes;
             if(makes is Tool.Box or Tool.Satellite) return TakeBox(makes);
             var thing=Print.Table[state.Recipe-1].Thing;
-            if(game.Pack.Store.Room(thing.Item)<0) { game.CrewNotice("No room in the pack"); return false; }
-            if(Guest) { if(Remote==null || Remote.Asking) return false; Remote.Ask(CrewMakers.Fetch); return true; }
-            Hand(state.Recipe);
+            int slot=thing.Item==Tool.Fitting?(game.Build?.CaseSlot??HomeRecipe.Destination(game.Pack.Store,-1)):game.Pack.Store.Room(thing.Item);
+            if(slot<0) { game.CrewNotice("No room in the pack"); return false; }
+            if(Guest)
+            {
+                if(Remote==null || Remote.Asking) return false;
+                if(thing.Item==Tool.Fitting && game.Pack.Store.Reserved>=0) return false;
+                Remote.Ask(CrewMakers.Fetch,caseSlot:thing.Item==Tool.Fitting?slot:-1);
+                return true;
+            }
+            Hand(state.Recipe,slot);
             own=new MakerState { Kind=MakerState.Printer };
             return true;
         }
@@ -372,13 +397,19 @@ namespace Heliopause
             own=new MakerState { Kind=MakerState.Printer };
             return true;
         }
-        internal void Hand(int recipe)
+        internal void Hand(int recipe,int slot)
         {
             var thing=Print.Table[recipe-1].Thing;
-            // A new tool goes to a free place under the keys.
-            game.Pack.Store.Add(thing,Stuff.Loose(thing.Item)?Inventory.BeltSize:0);
+            var pack=game.Pack.Store;
+            if(thing.Item==Tool.Fitting)
+            {
+                // A guest kept this exact place free while the captain answered.
+                pack.Slots[slot]=thing;
+                pack.Revision++;
+            }
+            else pack.Add(thing,Stuff.Loose(thing.Item)?Inventory.BeltSize:0);
             held.Add(thing.Item);
-            game.CrewNotice(Items.Of(thing.Item).Name+" taken",2);
+            game.CrewNotice(Print.Table[recipe-1].Name+" taken",2);
             game.SwitchSound(true);
         }
 
@@ -398,7 +429,7 @@ namespace Heliopause
                 {
                     own.Done=1;
                     own.Running=own.Starved=false;
-                    if(!Guest && !game.AtPrinter()) game.CrewNotice(Items.Of(row.Makes).Name+" is ready in the printer",5);
+                    if(!Guest && !game.AtPrinter()) game.CrewNotice(row.Name+" is ready in the printer",5);
                 }
             }
             Present(dt);
@@ -454,7 +485,7 @@ namespace Heliopause
             state.Learned=new int[held.Count+1];
             int i=1;
             foreach(var item in held) state.Learned[i++]=(int)item;
-            state.Printing=own.Recipe==0?0:(int)Print.Table[own.Recipe-1].Makes;
+            state.Printing=own.Recipe==0?0:Print.Table[own.Recipe-1].ProductId;
             state.Printed=own.Done;
         }
 
@@ -468,7 +499,7 @@ namespace Heliopause
             // A journey from before the printer knows what it already owned.
             else foreach(var store in new[]{game.Pack.Store,game.Stores}) foreach(var s in store.Slots) if(!s.Empty) held.Add(s.Item);
             own=new MakerState { Kind=MakerState.Printer };
-            int row=state.Printing is >0 and <Stuff.Range?Print.Row((Tool)state.Printing):0;
+            int row=Print.SavedRow(state.Printing);
             if(!Print.Aboard(row) || !Print.Table[row-1].Real || !(state.Printed is >=0 and <=1)) return;
             own.Recipe=(byte)row;
             own.Done=state.Printed;

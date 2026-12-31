@@ -20,8 +20,9 @@ namespace Heliopause
         public bool WorldSurvey {get;private set;}
         TerrainChart chart;
         public float ChartRange => chart?.Range ?? 0;
+        internal bool AirOnFlight => game.ObservedHull.Displays is { } displays && displays[2]==null;
         bool habitatAir;
-        public bool LifeSupport => Swift ? game.pointer.AirFocused : habitatAir;
+        public bool LifeSupport => AirOnFlight ? game.pointer.AirFocused : habitatAir;
         const int LimiterFocus=28, BackFocus=29, WorldFocus=30, SealFocus=31, AirFocus=32, ServiceFocus=33,
             DropFocus=34, RampFocus=35, TerrainFocus=36, RadarFocus=37, LampsFocus=38, SafeFocus=39, LifeFocus=40;
         float SafetyWidth => game.Route.DestinationSet?117:156;
@@ -97,7 +98,7 @@ namespace Heliopause
 
         static readonly Rect BackTab=new(-237,104,76,38), WorldTab=new(-86,104,102,38), LifeTab=new(24,104,80,38);
         static readonly Rect SealTab=new(78,-145,157,39);
-        static readonly Rect SwiftAirTab=new(-237,104,126,38);
+        static readonly Rect FlightAirTab=new(-237,104,126,38);
         static readonly Rect AirTab=new(-113,104,179,38), ServiceTab=new(16,-101,216,35);
         // The second of the door fields. Without a stern ramp nobody sees it.
         Rect RampTab { get { float w=304f/(game.Bay.CargoDoor!=null?4:3); return new Rect(-232+w,-147,w-6,43); } }
@@ -225,12 +226,12 @@ namespace Heliopause
             bool dial=power && !air && !game.Route.Active && !game.Route.Assisting;
             if(!held || click || !dial) dragging=false;
 
-            // Swift shares the flight face. In close-up no ray should reach the
+            // On two-screen helms air shares the flight face. In close-up no ray should reach the
             // limiter, switches or navigation underneath or beside this page.
-            if(Swift && power && !dragging && (!game.pointer.MapFocused || air) &&
+            if(AirOnFlight && power && !dragging && (!game.pointer.MapFocused || air) &&
                 screens[1].Hit(origin,direction,out var flight))
             {
-                if(SwiftAirTab.Contains(flight)) focus=AirFocus;
+                if(FlightAirTab.Contains(flight)) focus=AirFocus;
                 else if(air && ServiceTab.Contains(flight) && ServiceAvailable) focus=ServiceFocus;
             }
 
@@ -263,14 +264,14 @@ namespace Heliopause
                 }
             }
             if(dragging) return "Speed limit";
-            for(int i=0;!Swift && i<keys.Length;i++)
+            for(int i=0;!AirOnFlight && i<keys.Length;i++)
             {
                 if(!keys[i].Hit(origin,direction,out var k) || Mathf.Abs(k.y)>21 || Mathf.Abs(k.x)>=192) continue;
                 int index=i*6+(int)((k.x+192)/64);
                 if(Enabled(index,power)) focus=index;
                 break;
             }
-            if(!Swift && focus<0 && power && screens[2].Hit(origin,direction,out var p))
+            if(!AirOnFlight && focus<0 && power && screens[2].Hit(origin,direction,out var p))
             {
                 int col=p.x>=0 ? 1 : 0;
                 float x=p.x-(col==1 ? 12 : -224);
@@ -311,7 +312,7 @@ namespace Heliopause
             {
                 if(click)
                 {
-                    if(Swift)
+                    if(AirOnFlight)
                     {
                         if(air) { game.pointer.CloseMap(); game.SwitchSound(false); }
                         else game.pointer.Inspect(game,true);
@@ -324,7 +325,7 @@ namespace Heliopause
                     next=0;
                 }
                 if(!LifeSupport) return "Compartment air and water tanks";
-                return Swift?"Back to flight":"Back to habitat controls";
+                return AirOnFlight?"Back to flight":"Back to habitat controls";
             }
             if(focus==ServiceFocus)
             {
@@ -560,7 +561,7 @@ namespace Heliopause
             {
                 Navigation(screens[0]);
                 Flight(screens[1]);
-                if(!Swift) Environment(screens[2]);
+                if(!AirOnFlight) Environment(screens[2]);
             }
             else EmergencyLamps(screens[1]);
             if(rigPanel!=null && rigPanel.Mount.gameObject.activeSelf)
@@ -1304,8 +1305,8 @@ namespace Heliopause
                     p.Text(68,115,"AUTOPILOT ENGAGED",24,CabinLight.Hull,true,320);
                     p.Bar(-237,100,474,1.5f,Grid);
                 }
-                else Header(p,Driller || Swift?"":"FLIGHT",state);
-                if(Swift) Tab(p,SwiftAirTab,AirFocus,"AIR + H2O");
+                else Header(p,Driller || AirOnFlight?"":"FLIGHT",state);
+                if(AirOnFlight) Tab(p,FlightAirTab,AirFocus,"AIR + H2O");
                 if(Driller) Tab(p,WellTab,WellFocus,"WELL >");
                 string gear=game.GearDown || game.GearBlocked ? $"GEAR {game.damage.LegsIntact}/4" : "GEAR UP";
                 if(!takeover) p.Text(-16,118,gear,17,gearColor,true,150);
@@ -1429,7 +1430,8 @@ namespace Heliopause
             else if(game.CrewFlightCue is string crewCue) { cue=crewCue; color=Gold; }
             else if(gearRisk && game.FlightRefusal!=Expedition.BrokenLeg)
             {
-                cue="LEGS OUT, SLOW DOWN";
+                string door=game.DoorLoad(out var bent) ?? bent;
+                cue=door==null ? "LEGS OUT, SLOW DOWN" : door+" / LEGS OUT, SLOW DOWN";
                 color=gearColor;
             }
             else if(game.FlightRefusal is string refusal) { cue=refusal; color=Gold; }
@@ -1532,7 +1534,10 @@ namespace Heliopause
                     ? $"BREAKING FREE {100*game.Local.Given:0}%" : $"BURIED {100*game.Local.Buried:0}%";
                 cue=cue.Length==0 ? progress : progress+"   /   "+cue;
             }
-            p.Text(0,-135,cue,18,color,true,465);
+            // Keep the footer to the right of the Heron desk in the air close-up.
+            if(game.pointer.AirFocused && game.ObservedHull==ShipType.Heron)
+                p.Text(68,-135,cue,18,color,true,328);
+            else p.Text(0,-135,cue,18,color,true,465);
         }
 
         bool Prone => !game.InOrbit && !game.Hovering && !game.Afloat && game.Local.Prone;
@@ -1657,10 +1662,10 @@ namespace Heliopause
             else if(pressure<80 || cabinAir<85) state=pressure<80?"LOW PRESSURE":Swift?"LOW HELM O2":"LOW CABIN O2";
             else if(game.DoorsLocked) state="SECURE";
             bool warn=state!="SEALED" && state!="SECURE";
-            if(Swift)
+            if(AirOnFlight)
             {
                 Header(p,"",warn?state:"HULL "+state,warn);
-                Tab(p,SwiftAirTab,AirFocus,"< FLIGHT");
+                Tab(p,FlightAirTab,AirFocus,"< FLIGHT");
                 p.Text(-16,118,"AIR + H2O",18,White,true,148);
                 AirAndWater(p);
                 return;

@@ -5,7 +5,7 @@ namespace Heliopause
 {
     public sealed class CabinSystems : MonoBehaviour
     {
-        const float HeaterKW=1.6f, HobKW=1.4f;
+        const float HeaterKW=1.6f, HobKW=1.4f, FanKW=.12f, ScreensKW=.064f;
         bool heating;
         public float Fahrenheit => game.Atmosphere.Celsius(ShipAir.Room.Cabin)*1.8f+32;
         public GameObject stream;
@@ -24,7 +24,7 @@ namespace Heliopause
         [SerializeField] Renderer[] rings;
         Material effects;
         GameObject basin;
-        readonly HashSet<string> disabled=new() { "Heater","Tap","Basin tap","Basin heater","Forward hob","Aft hob","Dark" };
+        readonly HashSet<string> disabled=new() { "Tap","Basin tap","Basin heater","Forward hob","Aft hob","Dark" };
         // Wire order. Capture the physical switches even when the bus is dead.
         static readonly string[] Switches={"Cabin","Galley","Reading","Chart","Heater","Ventilation",
             "Deck","Washroom","Porch","Landing","Instruments","Forward hob","Aft hob",
@@ -37,12 +37,16 @@ namespace Heliopause
         // Three of them belong to hulls with a plan. No other ship sends those.
         internal static int SwitchMask(ShipType ship) => (1<<(ship?.Plan!=null ? Every : Rooms))-1 | 1<<Every;
         internal static int SwitchIndex(string name) => System.Array.IndexOf(Switches,name);
+        // Before the heater alone decided about warmth it was off unless somebody
+        // switched it on. Such a save starts with it on, once.
+        internal static int SavedSwitches(int bits,bool chosen) => chosen ? bits : bits|1<<SwitchIndex("Heater");
         internal bool Heating => heating;
-        internal float HobHeat
+        // What the machines in the cabin give off, in kW.
+        internal float WasteHeat
         {
             get
             {
-                float heat=0;
+                float heat=(IsOn("Ventilation")?FanKW:0)+(IsOn("Instruments")?ScreensKW:0);
                 foreach(var hob in hotplates) if(hob.enabled) heat+=.22f*HobKW;
                 return heat;
             }
@@ -206,8 +210,8 @@ namespace Heliopause
                     foreach(var lamp in lights)
                         if(lamp.Key.enabled && lamp.Value is not ("Landing" or "Porch")) total+=.002f;
                 }
-                if(IsOn("Ventilation")) total+=.12f;
-                if(IsOn("Instruments")) total+=.064f;
+                if(IsOn("Ventilation")) total+=FanKW;
+                if(IsOn("Instruments")) total+=ScreensKW;
                 total+=.016f; // Engineering diagnostics stay live with the helm dark.
                 if(IsOn("Night")) total+=.012f;
                 if(IsOn("Tap")) total+=.09f;
@@ -409,16 +413,16 @@ namespace Heliopause
             if(game.Seat!=Expedition.Station.Helm && game.sounds) game.sounds.Panel(on);
         }
 
-        // The optional booster speeds up the fan's return to comfort.
+        // Draws power only while a room it can reach is off comfort, with or without the fan.
         void Thermostat()
         {
-            float threshold=ShipAir.Comfort-(heating?.05f:.5f);
+            float threshold=heating?.05f:.5f;
             heating=false;
-            if(!IsOn("Heater") || !IsOn("Ventilation")) return;
+            if(!IsOn("Heater")) return;
             for(int i=0;i<4;i++)
             {
                 var room=(ShipAir.Room)i;
-                if(game.Atmosphere.Pumping(room) && game.Atmosphere.Celsius(room)<threshold)
+                if(game.Atmosphere.Holds(room) && Mathf.Abs(game.Atmosphere.Celsius(room)-ShipAir.Comfort)>threshold)
                     heating=true;
             }
         }

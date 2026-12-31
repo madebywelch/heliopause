@@ -35,7 +35,9 @@ namespace Heliopause
                 var hit=sweep[i<0?sweep.Target:i];
                 if(hit.ScopeOnly(game.ObservedHull)) continue;
                 float elapsed=sweep.Age-hit.Arrives;
-                var position=deck*SurfaceOffset(game,hit.Site.East,hit.Site.North,hit.Ground+1.5f);
+                // Keep the scan and the followed pin together on the same patch of ground.
+                float lift=helm || hit.Liquid?1.5f:0;
+                var position=deck*SurfaceOffset(game,hit.Site.East,hit.Site.North,hit.Ground+lift);
                 float distance=Vector3.Distance(position,game.eyes.transform.position);
                 if(distance<.5f || distance>2*sweep.Reach) continue;
                 float fade=Mathf.SmoothStep(1,0,Mathf.InverseLerp(6,OreSweep.GlowSeconds,elapsed));

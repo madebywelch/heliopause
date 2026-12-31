@@ -36,7 +36,8 @@ namespace Heliopause
             point=default;
             if(!CanShowPin() || game.Route.InTransitSpace ||
                 game.SurfaceGuide is not Landmark guide) return false;
-            point=PlacePoint(guide.Latitude,guide.Longitude,game.Seat==Expedition.Station.Helm?0:2);
+            bool ground=game.Seat==Expedition.Station.Helm || guide.Kind==PlaceKind.Ore && Inventory.OnFoot(game);
+            point=PlacePoint(guide.Latitude,guide.Longitude,ground?0:2);
             return true;
         }
 
@@ -145,6 +146,24 @@ namespace Heliopause
             return bottom;
         }
 
+        // Project the 104 x 64 mm face from ToolCasting.Readout with the moving hand.
+        Rect ToolGlass(float h,float scale)
+        {
+            if(game.Exterior || game.Tools?.Current!=Inventory.Tool.Grip) return default;
+            var screen=game.Tools.InHand.Screen;
+            Vector2 low=Vector2.positiveInfinity,high=Vector2.negativeInfinity;
+            for(int i=0;i<4;i++)
+            {
+                var corner=new Vector3((i&1)==0?-.052f:.052f,i<2?-.032f:.032f,0);
+                var p=game.eyes.WorldToScreenPoint(screen.TransformPoint(corner));
+                if(p.z<=0) return default;
+                var at=new Vector2(p.x/scale,h-p.y/scale);
+                low=Vector2.Min(low,at);
+                high=Vector2.Max(high,at);
+            }
+            return Rect.MinMaxRect(low.x-8,low.y-8,high.x+8,high.y+8);
+        }
+
         // Centre of the 52 mm post along Swift's curved nose, in deck space.
         // Sample the loft in Tools/Blender/swift/ship.py, halfway through the clamp.
         static readonly Vector3[] SwiftPost={
@@ -227,7 +246,9 @@ namespace Heliopause
                 return (box,default);
             }
             bool returning=sign is PlaceKind.Home or PlaceKind.Ship;
-            bool walking=Inventory.OnFoot(game) && !returning;
+            // Keep the name and range on the followed ore until the reticle takes over.
+            bool walking=Inventory.OnFoot(game) && !returning &&
+                (sign!=PlaceKind.Ore || !edge && (pin-center).sqrMagnitude<=52*52);
             string text=null;
             float width=0;
             if(!walking)

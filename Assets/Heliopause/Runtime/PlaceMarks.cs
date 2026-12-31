@@ -53,7 +53,9 @@ namespace Heliopause
             else if(questPost!=null && near) QuestPost(questPost);
             else QuestHelm(w,h,scale);
             bool localQuest=placeTags.Count>beforeQuest;
-            if(visible && !localQuest && distance>Arrived && guide is Landmark place)
+            // Reaching a vein still leaves the walker looking for the exact patch to dig.
+            bool digging=guide?.Kind==PlaceKind.Ore && Inventory.OnFoot(game);
+            if(visible && !localQuest && (digging || distance>Arrived) && guide is Landmark place)
             {
                 var tint=Landmark.Tint(place.Kind);
                 if(place.Kind is PlaceKind.Home or PlaceKind.Ship)

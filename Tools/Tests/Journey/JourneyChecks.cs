@@ -80,12 +80,47 @@ namespace Heliopause
             finally { dir.Delete(true); }
         }
 
+        // Air and heat are two switches. Prints the cabin of the Swift over an hour.
+        public static void HeatCheckFiles()
+        {
+            var layout=ShipType.Swift.Air;
+            var gains=new double[4];
+            HullDamage.Opening[] torn={ new(new Vector3(0,1,2),Vector3.up,"Check",20,HullDamage.Pane.None,false) };
+            float After(float outside,int seconds,bool fan,bool heater,bool hole=false,float door=0,float ambient=101.3f,float start=21)
+            {
+                var air=new ShipAir();
+                air.FollowHeat(new ShipAir.Temperatures { Cabin=start,Engineering=start,Cargo=start,Wet=start });
+                for(int i=0;i<seconds;i++)
+                {
+                    air.Step(1,ambient,fan,layout,hatch:door,engineering:door,holes:hole?torn:null);
+                    air.Condition(1,layout,outside,ambient<2,heater,gains);
+                }
+                return air.Celsius(ShipAir.Room.Cabin);
+            }
+            foreach(var (name,outside,hole,door) in new[]{("Rime, hull whole",-39f,false,0f),("Rime, one hole",-39f,true,0f),("Rime, door open",-39f,false,1f),("Vesper, hull whole",12f,false,0f)})
+                Debug.Log(FormattableString.Invariant($"HEAT {name}: {After(outside,300,true,false,hole,door):F1} C after 5 min, {After(outside,900,true,false,hole,door):F1} after 15, {After(outside,3600,true,false,hole,door):F1} after 60"));
+            float cold=After(-39,900,true,false);
+            Require(cold is >-6 and <4 && After(-39,60,true,false)>18,"with the heater off on Rime the cabin freezes in about a quarter of an hour, not at once");
+            Require(cold==After(-39,900,false,false),"the fan makes no heat");
+            Require(After(-39,900,true,false,true)<cold-10 && After(-39,900,true,false,door:1)<cold-10,"a hole or an open door makes it colder sooner");
+            Require(After(12,3600,true,false) is >12 and <16,"on Vesper an hour without heating is only cool");
+            foreach(bool fan in new[]{false,true})
+                Require(Mathf.Abs(After(-39,600,fan,true,start:-3)-21)<.1f && Mathf.Abs(After(60,1200,fan,true,start:50)-21)<.1f,$"the heater alone brings comfort from cold and heat, fan {fan}");
+            Require(After(-39,900,true,true,true) is >0 and <20,"a hole works against the heater");
+            Require(After(-39,900,true,true,door:1)<-35,"nobody heats the open country");
+            int heater=1<<CabinSystems.SwitchIndex("Heater");
+            Require(CabinSystems.SavedSwitches(0,false)==heater && CabinSystems.SavedSwitches(0,true)==0,"an old save starts with the heater on, a new one keeps the switch");
+            Require(!JsonUtility.FromJson<VesselRecord>("{\"Switches\":0}").HeaterChosen && !JsonUtility.FromJson<CabinRecord>("{\"Switches\":0}").HeaterChosen,"old saves are known by the missing field");
+            Debug.Log("PASS ship heat checked");
+        }
+
         public static void CheckFiles()
         {
             if(!Application.isBatchMode) throw new InvalidOperationException("Run in batch mode");
             var dir=Directory.CreateDirectory(Path.Combine(Application.temporaryCachePath,Guid.NewGuid().ToString("N")));
             try
             {
+                HeatCheckFiles();
                 OldSaveChecks.Files(dir.FullName);
                 Attributes(dir.CreateSubdirectory("Attributes").FullName);
                 SounderTransfer(dir.CreateSubdirectory("Loaded").FullName);

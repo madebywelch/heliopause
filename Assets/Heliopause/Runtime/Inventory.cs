@@ -989,7 +989,7 @@ namespace Heliopause
             toolUntil=Time.unscaledTime+4;
         }
 
-        void DrawHotbar(float w,float h)
+        void DrawHotbar(float w,float h,float hudScale)
         {
             var kit=game.Pack;
             var held=kit.Held;
@@ -1016,6 +1016,11 @@ namespace Heliopause
                 string mode=held==Inventory.Tool.Grip?kit.Mode.ToString():"";
                 if(level) mode+="   Level";
                 var r=new Rect(w-inset-263,h-100,263,64);
+                // Reserve the reminder row even after it fades. Leave room for hand
+                // motion so the card stays still through ordinary digging strokes.
+                var glass=ToolGlass(h,hudScale);
+                if(glass.Overlaps(new Rect(r.x,r.y-30,r.width,r.height+30)))
+                    r.y=Mathf.Min(h*.68f,glass.yMin)-r.height;
                 if(toolKeys!=null && Time.unscaledTime<toolUntil && game.Settings.hints)
                     Text(r.x,r.y-30,toolKeys,14,Ivory,r.width,true);
                 Plate(r,Graphite);

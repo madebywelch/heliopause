@@ -105,6 +105,8 @@ Shader "Hidden/Heliopause/Freshwater"
                     c=lerp(c,sheet,aeration);
                     alpha=lerp(alpha,.76+.22*bubbles,aeration);
                     alpha*=1-smoothstep(.88,1,abs(i.data.z))*smoothstep(-.35,0,flight);
+                    // Hide the jet's 40 cm overlap below the pool surface.
+                    alpha*=smoothstep(0,.12,p.y);
                 }
                 return half4(c,alpha);
             }

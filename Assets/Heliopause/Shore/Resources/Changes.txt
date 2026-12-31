@@ -1,3 +1,23 @@
+0470
+- A damaged ship's side door now just says Open or Close
+- Turn off heating and the cabin cools even with ventilation on
+- Find graphite shows how to lift off, fly, brake and land
+- The graphite marker stays on the spot to dig and shows distance
+- Print a large printer aboard Swift and place it on a floor
+- Distant ridges on Vesper no longer look like rows of spikes
+- The flight panel shows door damage even with the legs out
+- Door prompts now say to tap to open and hold for options
+- The Builder wheel shows which part you'll preview on release
+- The furnace shows your next quest after you load iron
+- Afternoon haze gathers in woodland hollows on Vesper's preview land
+- Preview terrain shows wet hollows shining between dull marsh ridges
+- Open AIR + H2O on the Heron's flight screen to spot leaks
+- Heron's helm no longer hides door leak warnings in close-up
+- Inner doors show green for breathable air beyond, red for danger
+- Both download guides now say PlayerGames LLC signs the installer
+- The flight guide now explains how to reverse in cruise with S
+- The dig prompt and tool card leave the fill bar visible
+
 0469
 - The air page draws your rooms and leaks, and a leak keeps hissing
 - Joining a friend warns you if your terrain formats differ

@@ -34,23 +34,29 @@ namespace Heliopause
             return false;
         }
 
+        // The flight panel has one warning row. Keep both airspeed hazards
+        // visible there even while the legs are still intact.
+        internal string DoorLoad(out string bent)
+        {
+            bool stern=ObservedRamp!=null && Bent(ObservedHull.Aft.Sill.z);
+            bool hatch=Bent(ObservedHull.Entry.Z);
+            bent=stern ? "STERN BENT / SEAL LOST" : hatch ? "DOOR BENT / SEAL LOST" : null;
+            if(!DoorOpen || Ram<=.72f) return null;
+            string door=RampUnsealed && !stern ? "STERN" : SideHatchOpen && !hatch ? "DOOR" : null;
+            return door==null ? null : $"{door} BENDS AT {Tearing/Mathf.Sqrt(Squall.DensityAt(Altitude)):0} M/S";
+        }
+
         internal string HoldCaution
         {
             get
             {
                 if(Local.Diving && (HatchAperture>0 || Skylight?.Aperture>0 || !damage.CanSeal))
                     return "HULL OPEN / WATER CAN GET IN";
-                bool stern=ObservedRamp!=null && Bent(ObservedHull.Aft.Sill.z);
-                bool hatch=Bent(ObservedHull.Entry.Z);
-                if(DoorOpen && Ram>.72f && (RampUnsealed && !stern || SideHatchOpen && !hatch))
-                {
-                    string door=RampUnsealed && !stern ? "STERN" : "DOOR";
-                    return $"{door} BENDS AT {Tearing/Mathf.Sqrt(Squall.DensityAt(Altitude)):0} M/S";
-                }
+                if(DoorLoad(out var bent) is string load) return load;
                 if(Time.time<cargoUntil) return cargoReport;
                 if(DoorOpen && (Route.Assisting || Route.Active))
                     return OpenDoors+" / WARP TAKES LOOSE CARGO";
-                if(stern || hatch) return (stern?"STERN":"DOOR")+" BENT / SEAL LOST";
+                if(bent!=null) return bent;
                 if(RampUnsealed && Hovering && !InOrbit) return "STERN OPEN / LOOSE CARGO CAN FALL OUT";
                 return null;
             }

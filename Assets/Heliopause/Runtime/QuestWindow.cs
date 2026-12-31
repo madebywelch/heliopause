@@ -392,7 +392,11 @@ namespace Heliopause
                 HomeKind.Printer=>quest is Quest.Lamp or Quest.Canister,
                 _=>false
             };
-            if(finish ? !acceptsResult : plan.Machine!=machine) return false;
+            // After loading iron the next step can be at Swift or the power post.
+            // Keep it in the open tray without changing the target on the Builder wheel.
+            bool furnaceFollowUp=machine==HomeKind.Furnace && game.Pack.Oven!=null &&
+                game.QuestDone(Quest.Furnace) && quest is Quest.Graphite or Quest.Power;
+            if(finish ? !acceptsResult : plan.Machine!=machine && !furnaceFollowUp) return false;
             if(!QuestVisible(machine,out _)) return false;
             KitCard(box,Lip);
             QuestSign(box.x+22,box.center.y,finish);

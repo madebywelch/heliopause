@@ -131,13 +131,34 @@ namespace Heliopause
         internal void Show(float stroke,bool busy=false) =>
             Set(0,busy || stroke is >0 and <1 ? State.Moving : stroke<=0 ? State.Off : State.On);
 
+        // Single-field doors can use the second symbol's bits for a lamp.
+        // Keep it per face even when a press repaints the shared door symbol.
+        uint[] lamps;
+
+        internal void ShowAir(ShipAir.Layout layout,ShipAir.Room a,bool goodA,bool goodB)
+        {
+            lamps??=new uint[faces.Length];
+            for(int i=0;i<faces.Length;i++)
+            {
+                // Sample on the viewer's side, clear of the jamb. Some plates
+                // sit around a corner, so their normals need not be opposed.
+                var place=places[i];
+                bool facingA=layout.At(place.position+place.normal*Front)==a;
+                uint lamp=(facingA ? goodB : goodA) ? 1u<<5 : 2u<<5;
+                if(lamps[i]==lamp) continue;
+                lamps[i]=lamp;
+                if(faces[i]) faces[i].SetShaderUserValue(shown|lamp);
+            }
+        }
+
         void Paint()
         {
             uint next=symbols;
             for(int i=0;i<states.Length;i++) next|=(uint)(sulks[i] ? State.Refused : states[i])<<20+3*i;
             if(next==shown) return;
             shown=next;
-            foreach(var face in faces) if(face) face.SetShaderUserValue(next);
+            for(int i=0;i<faces.Length;i++)
+                if(faces[i]) faces[i].SetShaderUserValue(next|(lamps?[i]??0u));
         }
 
         // ----------------------------------------------------------------- hand

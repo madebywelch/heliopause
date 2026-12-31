@@ -17,10 +17,10 @@ namespace Heliopause
                 if(p.z>0 && eye.pixelRect.Contains(p)) into.Add(p);
             }
             void Tab(int screen,Rect box) => Add(screens[screen],box.center.x,box.center.y);
-            if(Swift)
+            if(AirOnFlight)
             {
                 if(!power) return;
-                if(!game.pointer.MapFocused || LifeSupport) Tab(1,SwiftAirTab);
+                if(!game.pointer.MapFocused || LifeSupport) Tab(1,FlightAirTab);
                 if(LifeSupport)
                 {
                     if(ServiceAvailable) Tab(1,ServiceTab);

@@ -234,8 +234,91 @@ namespace Heliopause
             }
         }
 
+        [LookView("freshwater-live")]
+        static IEnumerator FreshwaterLive(Vector3 spot,Vector3 light) => FreshwaterSquare(false,live:true);
+
+        // Send the real suit over the body channel. The other pilot uses a
+        // different origin and heading, and samples water from that deck.
+        static void ReachObserver(string label)
+        {
+            var deck=game.CaptureShip();
+            var body=deck;
+            body.Stand(deck,false);
+            var packet=CrewWire.Writer(256);
+            CrewFrame.Body(packet.Write(),ref body);
+            var reader=new CrewWire();
+            CrewFrame received=default;
+            CrewFrame.Body(reader.Read(packet.Written.ToArray()),ref received);
+            if(!reader.Ok || !received.Grounded) throw new InvalidOperationException("No crew position at "+label);
+            var other=deck;
+            var o=Freshwater.Origin;
+            other.Latitude=(o.x+25)/OceanWorld.Radius;
+            other.Longitude=(o.z-8)/OceanWorld.Radius;
+            other.Altitude=o.y+3;
+            other.Rotation=Quaternion.Euler(0,73,0);
+            received.Settle(other);
+            var p=other.Rotation*received.Feet;
+            var water=new SeaState();
+            var air=game.weather.Airflow;
+            water.Sample(other.Latitude*OceanWorld.Radius,other.Longitude*OceanWorld.Radius,air,air.SeaTime);
+            float surface=water.Surface(p,out float column)-OpenOcean.Draft;
+            float seen=Max(0,Min(column,surface-(float)other.Altitude-p.y));
+            float here=game.Waters.Depth(game.transform.position);
+            Debug.Log($"LOOK freshwater {label} feet {here:F3} guest {seen:F3} {Feet()}");
+            if(Abs(here-seen)>.01f) throw new InvalidOperationException("Crew depth differs at "+label);
+        }
+
+        static IEnumerator ReachLanding(Transform root)
+        {
+            var o=Freshwater.Origin;
+            Call(game,"SetStation",Expedition.Station.Helm);
+            groundEast=o.x;
+            groundNorth=o.z-26;
+            Drop(1.5f,.5f,Quaternion.identity,false);
+            game.enabled=true;
+            for(int i=0;i<300;i++)
+            {
+                root.SetPositionAndRotation(Place(o.x,o.z,(float)o.y),Quaternion.Inverse(game.Rotation));
+                yield return Frames(1);
+                if(game.Local.Seated) break;
+            }
+            float wet=0;
+            for(int i=0;i<4;i++)
+                if(Legs.Sole(i,out var shoe)) wet=Max(wet,game.Waters.Depth(shoe));
+            Debug.Log($"LOOK freshwater Swift seated {game.Local.Seated} load {game.Local.StrutLoad:F2} deepest shoe {wet:F2} speed {game.Local.ContactSpeed:F2}");
+            Call(game,"SetStation",Expedition.Station.Walking);
+            game.Wear(Outfit.Field);
+            Helmet(false);
+            Vector3 P(float x,float y,float z)=>root.TransformPoint(x,y,z);
+            var surge=new Surge();
+            float Flow(float x,float z)=>game.Waters.Flow(P(x,Freshwater.Level(z),z),ref surge,1f/30).magnitude;
+            float pool=Flow(0,-12),outlet=Flow(0,-24),bank=Flow(15,-24);
+            float fetch=OceanWorld.Coast(o.x,o.z-12).y;
+            Debug.Log($"LOOK freshwater current pool {pool:F2} outlet {outlet:F2} bank {bank:F2} pool fetch {fetch:F3}");
+            if(pool>0 || outlet<.49f || bank>0 || fetch>0) throw new InvalidOperationException("Freshwater flow or swell");
+            Board(P(0,-.55f,-21),0,0);
+            yield return Frames(35);
+            ReachObserver("wading");
+            bool wading=game.Feet.Water>.05f && !game.Feet.Swimming;
+            Board(P(0,-2.55f,-12),0,-4);
+            using var friend=new CrewSuit(game,1);
+            var at=P(.76f,-2.32f,-9);
+            var facing=root.rotation*Quaternion.Euler(0,205,0);
+            for(int i=0;i<12;i++)
+            {
+                friend.Show(at,facing,0,Vector3.zero,false,false,1f/30,outside:true);
+                yield return Frames(1);
+            }
+            ReachObserver("swimming");
+            bool swimming=game.Feet.Swimming && game.Waters.Eye>0 && Shader.GetGlobalVector("_DiveOptics").w>0;
+            if(!game.Local.Seated || wet<=0 || !wading || !swimming)
+                throw new InvalidOperationException($"Freshwater landing, wading or swimming failed, dive {Shader.GetGlobalVector("_DiveOptics")}");
+            yield return new WaitForEndOfFrame();
+            Save("freshwater-dive");
+        }
+
         [LookView("freshwater-sound")]
-        static IEnumerator FreshwaterSound(Vector3 spot,Vector3 light) => FreshwaterSquare(false,true);
+        static IEnumerator FreshwaterSound(Vector3 spot,Vector3 light) => FreshwaterSquare(false,soundOnly:true);
 
         // Only the preview owns these sources. Destroying the reach stops all three.
         static AudioSource ReachVoice(Transform root,string label,string take,Vector3 point,float near,float gain)
@@ -297,7 +380,7 @@ namespace Heliopause
             Debug.Log($"LOOK fall air Low {Screen.width}x{Screen.height} GPU median {Median(1):F3} ms without {Median(0):F3} ms n={samples[1].Count}");
         }
 
-        static IEnumerator FreshwaterSquare(bool timing,bool soundOnly=false,bool fallAir=false)
+        static IEnumerator FreshwaterSquare(bool timing,bool soundOnly=false,bool fallAir=false,bool live=false)
         {
             if(ReliefMap.Revision!=3) throw new InvalidOperationException("Freshwater preview requires land 3");
             using var shapes=new CragShapes();
@@ -343,6 +426,7 @@ namespace Heliopause
                 Vector3 P(float x,float y,float z)=>root.transform.TransformPoint(x,y,z);
                 var up=root.transform.up;
                 Debug.Log($"LOOK freshwater Low {east},{level},{north} pool bed {OceanWorld.Height(east,north-12)-level:F2}");
+                if(live) { yield return ReachLanding(root.transform); yield break; }
                 var eye=P(-5,1.65f,-21);
                 var aim=P(0,3,-3);
                 if(fallAir)

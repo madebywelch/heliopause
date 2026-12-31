@@ -20,6 +20,7 @@ namespace Heliopause
         readonly ShipRig rig;
         readonly string door;
         readonly TouchPlate panel;
+        internal TouchPlate Panel => panel;
         readonly BoxCollider[] leaves = new BoxCollider[2];
         readonly CharacterController player;
         readonly Mesh casing, leaf;

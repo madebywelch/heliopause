@@ -154,6 +154,13 @@ namespace Heliopause
             Expect(water.Valid && water.Grey>0 && water.Black==0,"Swift sink draws from fresh into grey");
             Save("swift-air-sink");
             game.systems.Toggle("Basin tap");
+            Expect(game.systems.IsOn("Heater"),"a new journey starts with the heater on");
+            game.systems.Toggle("Heater");
+            // Ten minutes on Rime.
+            game.Atmosphere.FollowHeat(new ShipAir.Temperatures { Cabin=4.8f,Engineering=4.1f,Cargo=3.3f,Wet=-4.6f });
+            yield return Frames(45);
+            Save("swift-air-cold");
+            game.systems.Toggle("Heater");
             yield return Select();
             Expect(!game.avionics.LifeSupport && !game.pointer.MapFocused && camera.transform.localPosition==eye &&
                 Quaternion.Angle(camera.transform.localRotation,look)<.1f && Mathf.Abs(camera.fieldOfView-fov)<.1f,

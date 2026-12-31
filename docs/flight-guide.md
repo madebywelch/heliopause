@@ -23,7 +23,9 @@ With hints on, start and lift controls appear by your hands for the first three 
 1. Aim at the helm chair and press **E**. Guests can sit on the lounge settee. At **ENGINE OFF**, press **I** or **D-pad left** to start the engines. In the engine room the shield vibrates more at high speed or high reactor temperature. The ship is ready at once. There is no throttle to set: engine power follows what you ask for. A cold engine builds thrust over 2.2 seconds. Restarting while the turbines are still spinning shortens the run-up.
 2. When you see **ENGINE RUNNING**, hold **Space** or the right trigger (**R2** on PlayStation, **RT** on Xbox) to lift off. The lift jets build thrust over the first few seconds. Once clear, press **L** to stow the gear. Keep holding **Space** to climb. It takes about a minute to reach space. The gear retracts automatically at 90 m/s. Slow below 70 m/s to deploy it again. Extended legs can still tear away under sustained airflow. Watch for the gear warning as you accelerate.
 3. Hold **W** to fly where the nose points. The ship gathers speed for as long as you hold it. Let go and it coasts. Air drag slows it. Press **X** or **H** to brake and hold. Roll the **mouse wheel** down to set a **speed limit**, from **MAX** to 10 m/s. The ship then holds that speed. The limit covers **W**, **S**, **A** and **D**. **Space** climbs gently near the ground. **C** keeps pushing down all the way to contact. Hold **Shift** to boost: harder acceleration, a faster climb and twice the limit. In space it pushes past the limit altogether. A full push costs about 1% of the battery every three seconds and holding a speed costs very little. Boost stops at 10% charge. At speed, compare your heading with your ground track. Turning the nose or firing the lift jets takes time to bend your flight path.
-4. Use the mouse or arrow keys to steer. **Q** and **E** roll the ship. **R** levels the nose and wings. Steering follows the picture ahead of you, so mouse right swings the nose to your right even when a crash has rolled the ship over. Flight says **UPSIDE DOWN** then. **Space** and **C** always mean up and down for the planet. In the exterior view the keys still belong to the ship. Hold **X** to brake hard, even with **W** down. The ship then holds its position, leans into crosswinds and steers its jets to oppose drift until you move. **H** does the same with one press, lifts off from the ground and releases the hold when pressed again. Press **Z** to cruise: the ship flies on as if you held **W**, even after you leave the chair. **Z**, **S**, **X** or **H** ends it.
+4. Use the mouse or arrow keys to steer. **Q** and **E** roll the ship. **R** levels the nose and wings. Steering follows the picture ahead of you, so mouse right swings the nose to your right even when a crash has rolled the ship over. Flight says **UPSIDE DOWN** then. **Space** and **C** always mean up and down for the planet. In the exterior view the keys still belong to the ship. Hold **X** to brake hard, even with **W** down. The ship then holds its position, leans into crosswinds and steers its jets to oppose drift until you move. **H** does the same with one press, lifts off from the ground and releases the hold when pressed again.
+
+   Press **Z** to cruise. The ship keeps your speed, direction and boost as you steer, even if you were sliding sideways or backing up. From a hover, she accelerates straight ahead. Press **S** to reverse. Flight shows **CRUISE BACK** and the ship keeps backing up when you release **S**. Press **Z** again to coast, **X** to brake or **H** to hold position.
 5. Press **V** for an exterior view. The speed gauge stays visible outside and appears in the cockpit when you change the limit, reach it, boost or cruise. Its bar is your speed and its marker is the limit, on the same scale. Press **F** to stand up. Both front seats return you to the center aisle. **Esc** opens settings and the control list.
 
 ### Flight controls in a minute
@@ -36,7 +38,7 @@ With hints on, start and lift controls appear by your hands for the first three 
 | **Mouse wheel** | Speed limit, starts at **MAX** |
 | **Shift** | Hold together with **W** to boost, costs battery |
 | **X** | Hold to brake to a stop |
-| **Z** | Cruise: keep the present speed and heading, also away from the helm |
+| **Z** | Start cruise. The ship keeps your speed, direction and boost even after you leave the helm. Press again to coast |
 | **H** | Hover and hold position, or lift off |
 | **Mouse**, **Q** / **E**, **R** | Steer, roll, level |
 
@@ -139,7 +141,7 @@ A ship that is lost still comes back at its last dry landing. Flights from befor
 ## Fly to daylight
 
 1. Once airborne on the night side, read **TO DAY** on Navigation. It gives the bearing and surface distance to sunrise. Turn until **HDG** matches that bearing. If the weather chart is open, click **NAV** first.
-2. With the gear stowed, hold **Space** to climb above the atmosphere, at most 75 km. Release **Space**, press **R** to level and keep the speed limit at **MAX**. Hold **W**, or press **Z** to cruise at the speed you have. The ship keeps flying while you walk around.
+2. With the gear stowed, hold **Space** to climb above the atmosphere, at most 75 km. Release **Space**, press **R** to level and keep the speed limit at **MAX**. Hold **W** to fly forward. Once you reach the speed you want, press **Z** and release **W**. The ship keeps flying while you walk around.
 3. Flight shows **TRAVERSE** as the ship accelerates toward 20 km/s along the planet’s curve. The tighter curves of Ochre and Rime hold it to 18.8 and 16.1 km/s. Check **TO DAY** as you fly. When it changes to **SUN**, press **H** to brake over the sunlit side. **EST STOP** shows how much farther you’ll travel over the ground. Allow hundreds of kilometers at full speed.
 
 Navigation reports light at the surface. You can see the star from the cockpit while the ground below is still dark. **ECLIPSE** means another world is blocking the sun.
@@ -561,7 +563,7 @@ Aim at the drive isolator and press **E** to cut propulsion. Cabin power and dia
 | Mouse wheel | | Raise or lower the speed limit |
 | Left Shift | Move faster | Hold to boost |
 | X | | Hold to brake to a stop and hold position |
-| Z | | Cruise at the present speed. W or Shift on top sets a new one, S or X ends it |
+| Z | | Toggle cruise. Push in a new direction to keep it, including S for reverse. Z again to coast, X to brake |
 | H | | Lift off or toggle braking and hold |
 | Arrow keys | | Fine yaw and pitch |
 | L | On the Dray: lash down a case or a parked vehicle, or undo the strap | Stow or deploy gear. At 90 m/s it folds by itself and comes down again before a landing. On her belly the legs push the ship up, folded under her they let her down |
@@ -738,7 +740,7 @@ Rejoin a running session from the same installation and host address to get your
 
 Robert at Made by Welch makes Heliopause. [Source on GitHub](https://github.com/madebywelch/heliopause)
 
-The installer is not signed yet. Windows may show a warning or block the installer. Leave your protection on and [ask us on Discord](https://discord.gg/VMpyR253W8).
+The Windows installer is signed by PlayerGames LLC. If Windows warns you or blocks the installer, keep protection on and [ask us on Discord](https://discord.gg/VMpyR253W8).
 
 You need 64-bit Windows 10 or 11, a graphics card that supports Direct3D 12 feature level 12.1 or Vulkan with an up-to-date driver, and internet access for the first download.
 

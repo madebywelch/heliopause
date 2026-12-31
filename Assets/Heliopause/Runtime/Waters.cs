@@ -93,6 +93,8 @@ namespace Heliopause
                 surge.Still();
                 float z=(float)(ship.angle*OceanWorld.Radius+p.z-Freshwater.Origin.z);
                 if(z<0 && z>=-23) return Vector3.zero;
+                sea.Surface(p,out float freshDepth);
+                if(freshDepth<=0) return Vector3.zero;
                 float dx=Freshwater.Centre(z-.5f)-Freshwater.Centre(z+.5f);
                 return Quaternion.Inverse(ship.turn)*new Vector3(dx,0,-1).normalized*(z>=0 ? 1.4f : .5f);
             }

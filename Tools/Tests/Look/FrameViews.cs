@@ -714,7 +714,8 @@ namespace Heliopause
                 Require(Ledger.Commit(new HomeEdit { Action=HomeAction.Set, Anchor=anchor, Run=run.ToArray() },Free,out site)==HomeRefusal.None,"a room for the pictures");
                 place(World(site,new Vector3(3,0,-5.4f)),0);
                 yield return Settle(60);
-                bool stock=only=="home-steel-stock";
+                bool neutral=only=="home-steel-choose";
+                bool stock=only=="home-steel-stock" || neutral;
                 bool habitat=only=="home-steel-vesper-habitat" || stock;
                 if(stock)
                 {
@@ -744,6 +745,17 @@ namespace Heliopause
                     yield return frames(2);
                     for(int i=0;i<HomeWheel.Pages.Length && game.Build.Wheel.Page!=page;i++) yield return Click();
                     Require(game.Build.Choosing && game.Build.Wheel.Page==page,"the chosen build page opens");
+                    if(neutral)
+                    {
+                        yield return frames(60);
+                        Require(game.Build.Wheel.Choice==HomeKind.None,"changing categories alone selects no part");
+                        yield return hold(label);
+                        press(Array.Empty<Key>());
+                        yield return frames(2);
+                        Require(game.Build.Kind==HomeWheel.Room,"release without a selection keeps Room");
+                        yield return Take(HomeKind.Wall);
+                        yield break;
+                    }
                     float way=part*Mathf.PI*2/HomeWheel.Places;
                     for(int i=0;i<4;i++) { Pointer(false,new Vector2(Mathf.Sin(way),Mathf.Cos(way))*24); yield return frames(1); }
                     Pointer(false);

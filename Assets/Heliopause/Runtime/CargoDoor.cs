@@ -15,6 +15,7 @@ namespace Heliopause
         readonly AudioSource drive;
         readonly Collider[] contacts=new Collider[8];
         internal Transform Root => rig.Root;
+        internal TouchPlate Panel => rig.panel;
         public bool Open {get;private set;}
         internal float Progress {get;private set;}
         public float Aperture => Mathf.SmoothStep(0,1,Progress);
@@ -104,7 +105,7 @@ namespace Heliopause
         {
             readonly ShipRig hull;
             readonly BoxCollider leaf;
-            readonly TouchPlate panel;
+            internal readonly TouchPlate panel;
             internal readonly float Half,Level,Tall;
             readonly string door;
             public Transform Root {get;}

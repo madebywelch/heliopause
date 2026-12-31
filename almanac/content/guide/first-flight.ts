@@ -466,7 +466,7 @@ export default {
     {
       // Runtime/ShipAir.cs (Step, Condition), CabinSystems.cs (Thermostat).
       heading: "A cold cabin",
-      body: "Without power each compartment drifts toward the outside temperature. An open door or a hole speeds up heat loss even when the hiss stops. Shut the doors, hold O to check for holes and seal them with foam. Restore power and switch on Ventilation to bring the room back toward 21 °C. Switch on Heater to warm it faster.",
+      body: "Heater keeps closed rooms at 21 °C and cools them on a hot world. Ventilation brings air and pressure. Each works without the other. With Heater off or the power out, a closed cabin slowly takes on the outside temperature. On Rime it can be freezing in a quarter of an hour. An open door or a hole makes it much faster, even when the hiss stops. Shut the doors, hold O to check for holes and seal them with foam.",
       picture: {
         src: "/cabin.webp",
         alt: "A red suit hangs at the foot of the bunk in Swift’s aft cabin.",

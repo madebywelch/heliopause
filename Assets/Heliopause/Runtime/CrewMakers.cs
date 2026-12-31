@@ -30,7 +30,7 @@ namespace Heliopause
         readonly Dictionary<int,byte> served=new();
         Record mine=new() { Peer=-1, Ship=-1 }, sent=new() { Peer=-2, Ship=-1 };
         int hoped; // The row that is paid for and not answered yet, or Fetch.
-        int taking;
+        int taking, pocket=-1;
         internal bool Asking => hoped!=0;
 
         internal CrewMakers(CrewSession crew,Expedition game):base(crew,game) {}
@@ -49,9 +49,11 @@ namespace Heliopause
             return kg;
         }
 
-        internal void Ask(int wish,ushort can=0)
+        internal void Ask(int wish,ushort can=0,int caseSlot=-1)
         {
             hoped=wish;
+            pocket=caseSlot;
+            if(pocket>=0) game.Pack.Store.Reserved=pocket;
             taking=Seen(crew.Me.Aboard)?.Recipe??0;
             mine.Ship=crew.Me.Aboard;
             mine.Wish=(byte)wish;
@@ -111,7 +113,7 @@ namespace Heliopause
             mine.Answered=r.Number;
             int recipe=r.Wish==Fetch?game.Goods.Own.Recipe:r.Wish;
             mine.Granted=aboard && (r.Wish!=Fetch || r.Tray==recipe) && recipe!=Print.Row(Inventory.Tool.Box) && recipe!=Print.Row(Inventory.Tool.Satellite) &&
-                (r.Wish==Fetch?game.Goods.Clear(out _):game.Goods.Start(r.Wish,r.Can));
+                (r.Wish==Fetch?game.Goods.Clear(out _):(game.Creative || Print.Table[r.Wish-1].Blocks==0) && game.Goods.Start(r.Wish,r.Can));
         }
 
         // There is always an answer, however late a slow machine reads it. Giving the
@@ -120,7 +122,12 @@ namespace Heliopause
         {
             int wish=hoped;
             hoped=0;
-            if(wish==Fetch) { if(granted && taking!=0) game.Goods.Hand(taking); }
+            if(wish==Fetch)
+            {
+                if(pocket>=0 && game.Pack.Store.Reserved==pocket) game.Pack.Store.Reserved=-1;
+                if(granted && taking!=0) game.Goods.Hand(taking,pocket);
+                pocket=-1;
+            }
             else game.Goods.Settle(wish,granted);
         }
 

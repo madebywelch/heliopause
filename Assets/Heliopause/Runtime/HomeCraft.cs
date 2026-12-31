@@ -24,7 +24,7 @@ namespace Heliopause
             Slot=Destination(pack,belt);
         }
 
-        static int Destination(ItemStore pack,int belt)
+        internal static int Destination(ItemStore pack,int belt)
         {
             bool Free(int i) => pack.Slots[i].Empty && pack.Takes(i,Tool.Fitting);
             if((uint)belt<Inventory.BeltSize && Free(belt)) return belt;
@@ -37,6 +37,7 @@ namespace Heliopause
     internal sealed partial class HomeBuild
     {
         int shelterSlot=-1;
+        internal int CaseSlot => HomeRecipe.Destination(game.Pack.Store,shelterSlot);
 
         internal HomeRecipe Recipe(HomeKind kind) =>
             Ledger.Recipe(game.FreightPeer,kind,Field,game.Pack.Store,shelterSlot,out _);

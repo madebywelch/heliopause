@@ -355,6 +355,7 @@ namespace Heliopause
             Require(part is "" or "ramp" or "aboard" or "trike" or "drover" or "flight" or "blows" or "wreck" or "saves" or "space",$"part '{part}' is known");
             bool Runs(string name) => part=="" || part==name;
             yield return Standing();
+            if(OceanWorld.Highland(OceanWorld.World)) CheckVesperBorders();
             if(Runs("aboard"))
             {
                 yield return Shifting();
@@ -391,6 +392,37 @@ namespace Heliopause
             Debug.Log("PASS completed");
             SessionState.SetBool(Running,false);
             EditorApplication.Exit(0);
+        }
+
+        static void CheckVesperBorders()
+        {
+            var timer=System.Diagnostics.Stopwatch.StartNew();
+            var scan=AssetDatabase.LoadAssetAtPath<ComputeShader>("Assets/Heliopause/Editor/Border.compute");
+            int kernel=scan.FindKernel("Scan");
+            const int sites=81, perSite=8*1024+512;
+            using var steps=new ComputeBuffer(sites*perSite,sizeof(float));
+            scan.SetTexture(kernel,"_UplandHeight",Shader.GetGlobalTexture("_UplandHeight"));
+            scan.SetVectorArray("_UplandPhase",Shader.GetGlobalVectorArray("_UplandPhase"));
+            var rects=Shader.GetGlobalVectorArray("_UplandRect");
+            if(rects==null || rects[0].z<=rects[0].x)
+                throw new System.InvalidOperationException("Vesper height maps are not ready for the border scan");
+            scan.SetVectorArray("_UplandRect",rects);
+            scan.SetBuffer(kernel,"_Steps",steps);
+            scan.Dispatch(kernel,16,9,sites);
+            var gaps=new float[steps.count];
+            steps.GetData(gaps);
+            int contact=0,rings=0;
+            float worst=0;
+            for(int i=0;i<gaps.Length;i++)
+            {
+                if(float.IsFinite(gaps[i]) && gaps[i]<=1) continue;
+                if(i%perSite<8192) rings++;
+                else contact++;
+                worst=Mathf.Max(worst,gaps[i]);
+            }
+            string result=$"Vesper borders over 1 m in {gaps.Length} samples: contact {contact}, rings {rings}, worst fault {worst:F2} m, {timer.ElapsedMilliseconds} ms";
+            if(contact+rings>0) throw new System.InvalidOperationException(result);
+            Debug.Log("PASS "+result);
         }
 
         static IEnumerator Standing()

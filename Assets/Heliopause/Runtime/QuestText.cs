@@ -124,23 +124,19 @@ namespace Heliopause
             string Land(Matter ore) => $"Land next to the {Ore.Of(ore).Name}.";
             string outside=SideHatchOpen?"Walk out through the side door.":$"{use}   Open Swift’s side door.";
             const int nearOre=60;
-            bool PulseFound(Matter ore,double latitude,double longitude,out bool nearby)
+            float PulseDistance(Matter ore,double latitude,double longitude)
             {
-                nearby=false;
+                float nearest=float.PositiveInfinity;
                 var sweep=avionics.Minerals;
-                if(!avionics.OreMode || !sweep.Active || sweep.Origin.World!=OceanWorld.World) return false;
+                if(!avionics.OreMode || !sweep.Active || sweep.Origin.World!=OceanWorld.World) return nearest;
                 // Returns arrive in order from the pulse origin, not from where we are now.
-                bool found=false;
                 for(int i=0;i<sweep.Count;i++)
                 {
                     var hit=sweep[i];
                     if(hit.Name!=Ore.Of(ore).Name) continue;
-                    found=true;
-                    if(Course(this,latitude,longitude,hit.Site.Latitude,hit.Site.Longitude).magnitude>=nearOre) continue;
-                    nearby=true;
-                    break;
+                    nearest=Math.Min(nearest,Course(this,latitude,longitude,hit.Site.Latitude,hit.Site.Longitude).magnitude);
                 }
-                return found;
+                return nearest;
             }
             bool AtOre(Matter ore)
             {
@@ -148,8 +144,7 @@ namespace Heliopause
                 if(Cutter.Mining is { Aimed:true } face && face.Ore==ore ||
                     Pack.Scanner.Name==Ore.Of(ore).Name && Pack.Scanner.Distance<nearOre) return true;
                 if(!Standing(out int world,out double latitude,out double longitude)) return false;
-                PulseFound(ore,latitude,longitude,out bool nearby);
-                if(nearby) return true;
+                if(PulseDistance(ore,latitude,longitude)<nearOre) return true;
                 for(int i=0;i<Map.SurfacePinCount(world);i++)
                 {
                     var pin=Map.Place(world,i);
@@ -175,6 +170,10 @@ namespace Heliopause
                 if(Settled) return LeaveHelm();
                 if(InOrbit || WaterSite) return "Land Swift on solid ground.";
                 if(!EngineOn) return $"{FlightKey("I",Btn.Left)}   Start the engines.";
+                return LandingStep();
+            }
+            string LandingStep()
+            {
                 if(PilotSpeed>HullDamage.GearLimit)
                     return Holding?"Wait for Swift to slow down.":$"{FlightKey("X",Btn.Circle)}   Brake before landing.";
                 if(!GearDown && !GearBlocked)
@@ -186,16 +185,36 @@ namespace Heliopause
                 }
                 return $"Tap {FlightKey("C",Btn.L2)} to descend over flat ground.";
             }
+            string GraphiteFlight(float distance)
+            {
+                if(!EngineOn) return $"{FlightKey("I",Btn.Left)}   Start the engines.";
+                if(Settled || Local.Lifting) return $"Hold {FlightKey("Space",Btn.R2)} to lift off.";
+                if(distance<nearOre) return LandingStep();
+
+                // Allow a second to react to the cockpit stop estimate. Leave room
+                // to walk to the rock, and let a pilot who stopped short move again.
+                var velocity=PilotVelocity;
+                float speed=MathF.Sqrt(velocity.x*velocity.x+velocity.z*velocity.z);
+                float stop=ProximityFlight.LevelBrakeDistance(speed,Altitude,Mass.AccelerationScale);
+                if(speed>1 && distance<stop+speed+25)
+                    return Holding?"Wait for Swift to slow down.":$"{FlightKey("X",Btn.Circle)}   Brake near the graphite.";
+                return $"{FlightKey("W",Btn.LS)}   Fly toward the graphite mark.";
+            }
             QuestStep FlightStep(Matter ore)
             {
                 QuestStep Flight(string text,bool markHelm=false) => new(text,helm:markHelm,gather:ore);
-                bool found=PulseFound(ore,Latitude,SurfaceAngle,out bool nearby);
+                float distance=PulseDistance(ore,Latitude,SurfaceAngle);
+                bool graphite=quest==(int)Quest.Graphite;
+                if(graphite && Map.Guidance(OceanWorld.World) is { Kind:PlaceKind.Ore } pin && pin.Name==Crafting.Plain(ore))
+                    distance=Course(this,Latitude,SurfaceAngle,pin.Latitude,pin.Longitude).magnitude;
+                bool nearby=distance<nearOre;
                 // Landed beside it, the next action is to get out, not to sit down again.
                 if(nearby && Settled && !Outside)
                     return Flight(Seat==Station.Helm?LeaveHelm():outside);
                 if(Seat!=Station.Helm) return Flight(helm,markHelm:true);
                 if(!avionics.OreMode) return Flight(pad?$"{more}   Choose More, then Scanner mode.":$"{mode}   Switch the scanner to Ore.");
-                if(found) return Flight(Land(ore));
+                if(!float.IsPositiveInfinity(distance))
+                    return Flight(graphite && !InOrbit?GraphiteFlight(distance):Land(ore));
                 string name=Crafting.Plain(ore);
                 return Flight(Map.FollowedName(OceanWorld.World)==name?$"Fly to {name}.":sweepStep);
             }

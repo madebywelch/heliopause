@@ -488,13 +488,38 @@ namespace Heliopause
             if(IsHost)
             {
                 KeyState();
+                // Cruise captures the last flight update's boost as well as the key.
+                yield return Wait("Shift released before cruise",()=>!game.Boosting);
                 game.HelmAction("Cruise");
             }
             yield return Wait("boost ends at the limit",()=>Mathf.Abs(Speed()-40)<2 && Mathf.Abs(game.PilotSpeed-40)<3);
             yield return new WaitForSecondsRealtime(2);
             Verify(Mathf.Abs(game.PilotSpeed-40)<3 && game.Cruising==IsHost,$"cruise carries both on at {game.PilotSpeed:F1} m/s with no key held");
             yield return Sync("cruised");
-            if(IsHost) KeyState(Key.X);
+
+            if(IsHost)
+            {
+                game.HelmAction("Cruise");
+                KeyState(Key.W,Key.LeftShift);
+            }
+            bool AtBoostLimit() => Mathf.Abs(Speed()-80)<2 && Mathf.Abs(game.PilotSpeed-80)<3;
+            yield return Wait("both pilots reach the boosted 80 m/s limit",AtBoostLimit);
+            yield return Sync("boost-limit");
+            if(IsHost)
+            {
+                game.HelmAction("Cruise");
+                KeyState();
+            }
+            yield return new WaitForSecondsRealtime(2);
+            Verify(AtBoostLimit() && game.Cruising==IsHost && game.Boosting==IsHost,
+                $"cruise keeps boost after Shift release at {game.PilotSpeed:F1} m/s");
+            yield return Sync("boost-cruised");
+            if(IsHost)
+            {
+                game.HelmAction("Cruise");
+                yield return Wait("ending cruise releases boost",()=>!game.Cruising && !game.Boosting);
+                KeyState(Key.X);
+            }
             yield return Wait("X stops the ship for both",()=>Speed()<1 && game.PilotSpeed<1 && Find(host).Frame.Holding);
             yield return StepOutAloft(host);
             if(IsHost)

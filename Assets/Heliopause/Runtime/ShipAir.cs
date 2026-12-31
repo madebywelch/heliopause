@@ -411,10 +411,16 @@ namespace Heliopause
             }
         }
 
+        // The heater needs air to warm, and a room open to the outside only wastes it.
+        internal bool Holds(Room room) => !Exposed(room) && Pressure(room)>=2;
+
         // Like HomeAir.Condition, one thermal mass per room. For equal insulation
         // volume / surface scales with length. A sealed 15 m³ room loses 63% of
         // its temperature difference in 30 minutes, six times slower in vacuum.
-        internal void Condition(double dt,Layout layout,float outside,bool vacuum,bool heater,float hobKW)
+        // Pumps play no part in this. The heater is a heat pump and also cools,
+        // so one switch decides about temperature. Gains are kW from people and
+        // machines in each room.
+        internal void Condition(double dt,Layout layout,float outside,bool vacuum,bool heater,ReadOnlySpan<double> gains)
         {
             if(!float.IsFinite(outside)) return;
             for(int i=0;i<heat.Length;i++)
@@ -422,20 +428,19 @@ namespace Heliopause
                 var room=(Room)i;
                 double volume=layout.Volume(room);
                 if(volume<=0) continue;
-                double scale=layout.ThermalScale(room);
-                bool active=Pumping(room);
-                double rate;
-                if(active)
-                    rate=1/((heater && heat[i]<Comfort ? 45 : 120)*scale);
-                else
+                double scale=layout.ThermalScale(room), thin=vacuum?6:1;
+                double hull=1/(1800*scale*thin);
+                // A standard puncture rates 25 kPa/s. Even at equal pressure
+                // an opening conducts heat. No continuing blast into vacuum.
+                double gap=(gas[i].Opening/30+gas[i].Leak/7500)*15/volume/thin;
+                double rate=hull+gap, target=outside+2*gains[i]*hull/rate;
+                if(heater && Holds(room))
                 {
-                    // A standard puncture rates 25 kPa/s. Even at equal pressure
-                    // an opening conducts heat. No continuing blast into vacuum.
-                    double gap=gas[i].Opening/30+gas[i].Leak/7500;
-                    rate=(1/(1800*scale)+gap*15/volume)/(vacuum?6:1);
+                    // It makes up for an intact hull. A hole works against it.
+                    double work=1/((heat[i]<Comfort ? 45 : 120)*scale);
+                    rate=work+gap;
+                    target=(Comfort*work+outside*gap)/rate;
                 }
-                double target=active ? Comfort : outside;
-                if(room==Room.Cabin) target+=hobKW*2;
                 heat[i]+=(target-heat[i])*(1-Math.Exp(-dt*rate));
             }
         }
@@ -469,6 +474,7 @@ namespace Heliopause
     public sealed partial class Expedition
     {
         internal const double BreathDemand=(100-MinimumAir)/CabinEndurance;
+        const double BodyKW=.1;
         public ShipAir Atmosphere { get; }=new();
         public ShipAir.Room AirRoom => ObservedHull.Air.At(transform.position);
         // Around the hull and around the player's own head. They can be a
@@ -494,13 +500,20 @@ namespace Heliopause
                 ramp:layout.Airy?1:Mathf.Max(Skylight?.Aperture??SternDraught,Bleeds(ShipAir.Room.Cargo)?Bleed:0),engineering:Bay.Door.Aperture,
                 cargo:Bay.CargoDoor?.Aperture??0,wet:joinery.WetAperture,holes:damage.Leaks,fresh:hullAir.Fresh,
                 landed:!InOrbit && !Hovering && !WaterSite);
-            Atmosphere.Condition(dt,layout,Elements.HullOutside,InOrbit || ambient<2,systems.Heating,systems.HobHeat);
             double demand=BreathDemand*dt;
-            if(!Outside) Atmosphere.Breathe(layout.At(transform.position),layout,demand,MinimumAir);
-            if(Crew?.Active!=true) return;
-            foreach(var p in Crew.Pilots)
-                if(p.Peer!=Crew.LocalPeer && p.Aboard==Crew.LocalPeer && !p.Frame.Outside)
-                    Atmosphere.Breathe(layout.At(p.Frame.Feet),layout,demand,MinimumAir);
+            Span<double> gains=stackalloc double[4];
+            gains[(int)ShipAir.Room.Cabin]=systems.WasteHeat;
+            void Live(Vector3 at,Span<double> warm)
+            {
+                var room=layout.At(at);
+                warm[(int)room]+=BodyKW;
+                Atmosphere.Breathe(room,layout,demand,MinimumAir);
+            }
+            if(!Outside) Live(transform.position,gains);
+            if(Crew?.Active==true)
+                foreach(var p in Crew.Pilots)
+                    if(p.Peer!=Crew.LocalPeer && p.Aboard==Crew.LocalPeer && !p.Frame.Outside) Live(p.Frame.Feet,gains);
+            Atmosphere.Condition(dt,layout,Elements.HullOutside,InOrbit || ambient<2,systems.Heating,gains);
         }
 
         public void RestoreAir(ShipAir.State state)
@@ -512,6 +525,32 @@ namespace Heliopause
             exposed || !OutsideAir.Breathable(breath,pressure,bare);
 
         internal float AmbientPressure => WorldAtmosphere.Pressure(OceanWorld.World,Altitude,weather.Airflow.PressureSeverity);
+
+        // Judge the air after open rooms mix, so the visor and the lamps
+        // agree even while crossing a sill.
+        bool RoomNeedsSuit(ShipAir.Room room,bool bare)
+        {
+            float breath=Atmosphere.Settled(room,ObservedHull.Air,Bay.Door.Aperture,
+                Bay.CargoDoor?.Aperture??0,joinery.WetAperture);
+            return NeedsSuit(Atmosphere.Exposed(room) && !hullAir.Good,breath,Atmosphere.Pressure(room),bare);
+        }
+
+        void DoorLamps(bool bare)
+        {
+            var layout=ObservedHull.Air;
+            foreach(var door in layout.Doors)
+            {
+                if(door.B is not ShipAir.Room other) continue;
+                var plate=door.Control switch
+                {
+                    ShipAir.Control.Engineering => Bay.Door.Panel,
+                    ShipAir.Control.Cargo => Bay.CargoDoor?.Panel,
+                    ShipAir.Control.WetRoom => joinery.WetPanel,
+                    _ => null
+                };
+                plate?.ShowAir(layout,door.A,!RoomNeedsSuit(door.A,bare),!RoomNeedsSuit(other,bare));
+            }
+        }
 
         internal void RefreshAir()
         {
@@ -533,15 +572,8 @@ namespace Heliopause
                 if(headAir.Good) cabinOxygen=headAir.Fresh;
                 OnSuit=!headAir.Good;
             }
-            else
-            {
-                // Doors mix a fresh room with a vented one, and pumps then lift both
-                // through the limit again. Judge the settled air, or the visor lifts
-                // and drops as its wearer walks through.
-                float breath=Atmosphere.Settled(room,ObservedHull.Air,Bay.Door.Aperture,
-                    Bay.CargoDoor?.Aperture??0,joinery.WetAperture);
-                OnSuit=NeedsSuit(Atmosphere.Exposed(room) && !hullAir.Good,breath,pressure,bare);
-            }
+            else OnSuit=RoomNeedsSuit(room,bare);
+            DoorLamps(bare);
             Breathe();
             damage.ReadPressure(pressure,AmbientPressure);
         }

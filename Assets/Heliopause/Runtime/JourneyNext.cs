@@ -254,8 +254,18 @@ namespace Heliopause
             Text(856,198,"Material",14,SteelText,130);
             Text(1032,198,paid?"Paid":"Have / need",14,SteelText,108,true);
             Fill(856,228,284,1,Lip);
-            int lines=row.Cost.Length+(row.OilGrams>0?1:0);
+            int lines=row.Cost.Length+(row.OilGrams>0?1:0)+(row.Blocks>0?1:0);
             float y=231,step=Mathf.Min(83,275f/lines);
+            if(row.Blocks>0 && (paid || goods.CanSpendBlocks))
+            {
+                int have=paid?row.Blocks:goods.Blocks;
+                KitImage(Inventory.Tool.Kit,RowIcon(new Rect(856,y,40,42)));
+                Text(899,y-2,"Blocks",15,Ivory,133);
+                Text(1032,y-2,paid?row.Blocks.ToString():$"{have} / {row.Blocks}",16,have<row.Blocks?Brass:water,108,true);
+                if(!paid) Text(899,y+19,game.Home.Ledger.Stock(game.FreightPeer)>=row.Blocks?"Ship":"Ship + carried crates",14,SteelText,241);
+                y+=step;
+                Fill(856,y-1,284,1,Lip);
+            }
             bool local=game.Standing(out int world,out _,out _);
             var home=local && !goods.Guest?game.Workshop(world):null;
             foreach(var (what,count) in row.Cost)

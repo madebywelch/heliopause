@@ -49,6 +49,28 @@ namespace Heliopause
                 if(!on) cabin.Toggle(name);
             }
 
+            // Air and heat, each by its own switch.
+            void Switch(string name,bool on) { if(cabin.IsOn(name)!=on) cabin.Toggle(name); }
+            var chill=new ShipAir.Temperatures { Cabin=-3,Engineering=-3,Cargo=-3,Wet=-3 };
+            game.Atmosphere.Reset(101.3f,100);
+            game.Atmosphere.FollowHeat(chill);
+            Switch("Ventilation",false);
+            Switch("Heater",false);
+            float idle=cabin.LoadKW;
+            Switch("Heater",true);
+            game.LifeSupport(1);
+            Expect(cabin.Heating && Mathf.Abs(cabin.LoadKW-idle-1.6f)<.0001f && game.Atmosphere.Celsius(ShipAir.Room.Cabin)>-2.9f,
+                "the heater warms a cold cabin with the fan off and draws 1.6 kW");
+            Switch("Ventilation",true);
+            Switch("Heater",false);
+            game.Atmosphere.FollowHeat(chill);
+            game.LifeSupport(60);
+            Expect(!cabin.Heating && game.Atmosphere.Celsius(ShipAir.Room.Cabin)<-2.5f,"the fan alone leaves the cabin cold");
+            Switch("Heater",true);
+            game.Atmosphere.WarmStart();
+            game.LifeSupport(1);
+            cabin.Apply();
+
             float lit=cabin.LoadKW;
             cabin.Toggle("Reading");
             Expect(!game.weather.readingLight.enabled && cabin.LoadKW<lit,"switching off the reading lamp cuts its draw");
@@ -72,7 +94,8 @@ namespace Heliopause
             game.Atmosphere.Reset(101.3f,100);
             Puncture(hull);
             game.LifeSupport(.1f);
-            typeof(VesselAudio).GetMethod("LateUpdate",Hidden).Invoke(game.sounds,null);
+            void UpdateAudio() => typeof(VesselAudio).GetMethod("LateUpdate",Hidden).Invoke(game.sounds,null);
+            UpdateAudio();
             Expect(hull.Pressure<101.3f && hull.LeakGain>.1f && hull.vent.spatialBlend==1 &&
                 Vector3.Distance(hull.vent.transform.position,hull.LeakPoint)<.01f &&
                 Mathf.Abs(hull.vent.volume-hull.LeakGain*game.Settings.cabin)<.05f,
@@ -81,8 +104,12 @@ namespace Heliopause
             float bottle=game.SuitSeconds;
             Expect(game.OnSuit && bottle>598 && !game.Lost,"the suit takes over as the cabin vents");
             for(int i=0;i<600;i++) game.LifeSupport(.1f);
-            Expect(game.OnSuit && Mathf.Abs(bottle-game.SuitSeconds-60)<.01f && hull.LeakGain==0 && !hull.CanSeal,
-                $"a minute costs {bottle-game.SuitSeconds:F2} seconds of suit air, the open pane falls silent at {hull.Pressure:F2} kPa");
+            UpdateAudio();
+            Expect(game.OnSuit && Mathf.Abs(bottle-game.SuitSeconds-60)<.01f,
+                $"a minute costs {bottle-game.SuitSeconds:F2} seconds of suit air");
+            Expect(cabin.IsOn("Ventilation") && !hull.CanSeal && hull.Pressure is >5 and <7 &&
+                hull.LeakGain>0 && hull.vent.volume>0,
+                $"the fan keeps the open pane hissing at {hull.Pressure:F2} kPa, volume {hull.vent.volume:F3}");
             var pack=game.Pack;
             double total=pack.Reserve+game.SuitSeconds;
             int slot=Array.FindIndex(pack.Store.Slots,0,Inventory.BeltSize,s=>s.Item==Inventory.Tool.Cartridge);
@@ -91,7 +118,9 @@ namespace Heliopause
             pack.Use(game,slot);
             Expect(game.SuitSeconds==600 && pack.Reserve is >0 and <600 && Math.Abs(pack.Reserve+600-total)<.001,
                 $"topping up takes only the missing air from the spare, {total:F3} s becomes {game.SuitSeconds:F3} + {pack.Reserve:F3} s");
-            game.LifeSupport(10);
+            cabin.Toggle("Ventilation");
+            CheckSilentLeak(game,"with the fan off");
+            cabin.Toggle("Ventilation");
             hull.Service();
             float low=game.SuitSeconds;
             game.LifeSupport(.1f);
@@ -107,6 +136,16 @@ namespace Heliopause
                 !Audible("Compressor",true) && Audible("Sealed",false),"the valve seats and both bottles refill to capacity");
             CheckBlackout(game);
             Require(wrong.Count==0,"life support "+string.Join(", ",wrong));
+        }
+
+        static void CheckSilentLeak(Expedition game,string condition)
+        {
+            var hull=game.damage;
+            for(int i=0;i<600;i++) game.LifeSupport(.1f);
+            typeof(VesselAudio).GetMethod("LateUpdate",Hidden).Invoke(game.sounds,null);
+            Expect(!game.systems.IsOn("Ventilation") && !hull.CanSeal && hull.Pressure<.01f &&
+                hull.LeakGain==0 && hull.vent.volume==0,
+                $"the open pane falls silent {condition} at {hull.Pressure:F2} kPa, volume {hull.vent.volume:F3}");
         }
 
         static void CheckBlackout(Expedition game)
@@ -162,6 +201,9 @@ namespace Heliopause
             Expect(game.Paused && !game.Lost,"the recovered pilot can pause");
             game.SetPaused(false);
             Expect(!game.Paused && !game.Lost,"the recovered pilot can resume");
+            Puncture(game.damage);
+            Expect(!power.Live && game.damage.Pressure>0,"the cabin still holds pressure without power");
+            CheckSilentLeak(game,"without power");
         }
     }
 }

@@ -8,6 +8,7 @@ namespace Heliopause
         public DentableHull skin;
         public AudioSource impact,vent;
         public AudioClip buckle;
+        AudioSource doorBuckle;
         public Wreckage Debris { get; private set; }
         public float LossTime { get; private set; }
         public Vector3 LossPoint {get;private set;}
@@ -326,7 +327,7 @@ namespace Heliopause
                     (leaf,point)=(true,rest);
                 if(!leaf) glass=skin.Plating?.Glazed(point,normal,out _)==true;
                 Strike(new StrikeRecord { Point=point,Normal=normal,Speed=speed,Direct=true,OuterDoor=leaf,
-                    Torn=Fleet.Active.Skin.Rends && (tears ?? (speed>=30 || speed>=13 && glass)) });
+                    Torn=Fleet.Active.Skin.Rends && (tears ?? (speed>=30 || speed>=13 && glass)) },wind:cause=="wind");
             }
             // The strut shears before its shoe can load the pressure liner.
             // Remaining velocity drives a separate contact if the keel hits.
@@ -456,10 +457,10 @@ namespace Heliopause
                 var door=ShipPlan.Load(plan).Door(Fleet.Active.Air.Leaf(ShipAir.Control.Hatch));
                 float side=Mathf.Sign(door.center.x);
                 float height=Fleet.Active==ShipType.Heron ? door.center.y : 1.06f;
-                Contact(new(door.center.x+.19f*side,height,door.center.z+.5f*door.size.z),Vector3.left*side,18,0);
+                Contact(new(door.center.x+.19f*side,height,door.center.z+.5f*door.size.z),Vector3.left*side,18,0,cause:"wind");
                 return;
             }
-            Contact(Kestrel.Active ? new(2.9f,1.0215f,-3.183f) : new(2.1f,1.03f,-2.758f),Vector3.left,18,0);
+            Contact(Kestrel.Active ? new(2.9f,1.0215f,-3.183f) : new(2.1f,1.03f,-2.758f),Vector3.left,18,0,cause:"wind");
         }
 
         // Too much wind on an open ramp, where nothing has struck it. The rim that the
@@ -468,9 +469,9 @@ namespace Heliopause
         internal void Wrench(Vector3 rim,Vector3 inward)
         {
             wrenched=true;
-            Contact(rim,inward,18,0);
+            Contact(rim,inward,18,0,cause:"wind");
             wrenched=false;
-            Contact(new Vector3(0,3.4f,rim.z+.8f),Vector3.down,12,0);
+            Contact(new Vector3(0,3.4f,rim.z+.8f),Vector3.down,12,0,cause:"wind");
         }
 
         static bool LoadsLiner(Vector3 point,Vector3 inward)
@@ -499,7 +500,7 @@ namespace Heliopause
             return LoadsLiner(found,inward) && skin.Plating.Opens(found,inward,true,out _,out _);
         }
 
-        void Strike(StrikeRecord hit,bool restoring=false)
+        void Strike(StrikeRecord hit,bool restoring=false,bool wind=false)
         {
             var point=hit.Point;
             var normal=hit.Normal;
@@ -554,6 +555,14 @@ namespace Heliopause
             }
             else if(direct && !hit.OuterDoor && HatchSeal(point,normal,speed,out var seal))
             {
+                // Wind loads the rim and sometimes the hood too. Only the seal
+                // gives the audible buckle, with no collision or impact rumble.
+                if(wind && buckle && (!game || !game.sounds || game.sounds.Listening))
+                {
+                    // A one-shot on impact also lists its default clip as audible.
+                    if(!doorBuckle) doorBuckle=gameObject.AddComponent<AudioSource>();
+                    doorBuckle.Strike(buckle,.34f);
+                }
                 bearing=seal;
                 if(patched) Mark(seal,"Gasket patch",.72f);
                 else Breach(Hole(seal,Fleet.Active.Walls?.Stern(seal)==true?Vector3.forward:Vector3.left*Mathf.Sign(seal.x),Pane.None,true,1,point));
@@ -590,7 +599,7 @@ namespace Heliopause
             Integrity=Mathf.Max(0,Integrity-loss);
             Revision++;
             RecordStrike(hit);
-            ImpactSound(point,speed,false);
+            if(!wind) ImpactSound(point,speed,false);
             if(carryingLoad && Integrity<=0)
             {
                 // Loss of load-bearing strength disables propulsion, even

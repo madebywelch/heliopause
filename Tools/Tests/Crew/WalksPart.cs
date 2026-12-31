@@ -188,10 +188,16 @@ namespace Heliopause
             yield return Sync("space-open");
             if(Helper)
             {
+                // The host can start closing the door as soon as it hears about the low tank.
+                yield return Wait("passenger can close the open door",()=>game.Prompt.Contains("Close side door"),5);
+                var tones=Field<AudioSource[]>(game.sounds,"reserve");
+                double previous=Field<double>(game.sounds,"reserveUntil");
                 LastAir();
-                yield return Wait("passenger warned about the open door",
-                    ()=>game.Danger?.StartsWith("Suit air low. Close the door.")==true,5,()=>$"danger={game.Danger}");
-                Debug.Log($"CREW PASS {Role} {game.Danger} ({game.SuitSeconds:F1} s)");
+                yield return Wait("passenger sees red oxygen time and gets the double tone",
+                    ()=>game.AirWarning && Instruments.OxygenTint(game)==CabinLight.Flare &&
+                        Field<double>(game.sounds,"reserveUntil")>previous && !Field<bool>(game.sounds,"reserveCritical") &&
+                        tones[0].clip && tones[1].clip && tones[0].volume>0 && tones[1].volume>0,
+                    5,()=>$"air={game.Air:F1}% warning={game.AirWarning} tones={tones[0].clip}, {tones[1].clip}");
             }
             yield return Wait("the ship shuts itself for a passenger out of air",()=>!game.SideHatchOpen);
             yield return Wait("the passenger breathes cabin air again",()=>!game.OnSuit,60);

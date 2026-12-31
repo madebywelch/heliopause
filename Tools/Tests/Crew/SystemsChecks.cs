@@ -40,9 +40,9 @@ namespace Heliopause
                 Breaker();
             }
             yield return Wait("passenger sees dimmed cabin, heater and isolated drive",()=>
-                !game.systems.IsOn("Cabin") && game.systems.IsOn("Heater") && game.Bay.Isolated &&
-                !replica.IsOn(host,"Cabin",true) && replica.IsOn(host,"Heater",false));
-            Verify(replica.IsOn(guest,"Cabin",false) && !replica.IsOn(guest,"Heater",true),
+                !game.systems.IsOn("Cabin") && !game.systems.IsOn("Heater") && game.Bay.Isolated &&
+                !replica.IsOn(host,"Cabin",true) && !replica.IsOn(host,"Heater",true));
+            Verify(replica.IsOn(guest,"Cabin",false) && replica.IsOn(guest,"Heater",false),
                 "parked ship keeps independent cabin switches");
             yield return Sync("isolated");
             if(IsHost)
@@ -53,7 +53,7 @@ namespace Heliopause
                 game.systems.Toggle("Cabin");
             }
             yield return Wait("owner restores circuits",()=>game.systems.IsOn("Cabin") &&
-                !game.systems.IsOn("Heater") && !game.Bay.Isolated);
+                game.systems.IsOn("Heater") && !game.Bay.Isolated);
             // The galley drawer is a cutter's.
             if(Hauls(game.ObservedHull)) { yield return Sync("circuits-restored"); yield break; }
             var aisle=game.transform.position;

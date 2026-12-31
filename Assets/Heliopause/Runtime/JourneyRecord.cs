@@ -136,7 +136,7 @@ namespace Heliopause
         // 25: a greenhouse belongs to the lifting frame instead of its home.
         // 26: independently orbiting relays, including the time of loss.
         internal const int Schema=14, CrewShares=18, LargeHomes=19, FirstParked=20, CrewCharge=21,
-            ParkedShips=22, GuestCharge=23, Grips=24, RoofFreight=25, Relays=26, StoredDrills=27, Cases=28, PostCases=29, LatestSchema=PostCases, Sized=5;
+            ParkedShips=22, GuestCharge=23, Grips=24, RoofFreight=25, Relays=26, StoredDrills=27, Cases=28, PostCases=29, PrintedCases=30, LatestSchema=PrintedCases, Sized=5;
         internal const int ParkedLimit=8;
         public string LastDelivery;
         public ShipRecord[] Parked=Array.Empty<ShipRecord>();
@@ -530,6 +530,13 @@ namespace Heliopause
             return epoch<0?epoch+SolarSystem.DayOf(world):epoch;
         }
 
+        internal static int FittingSchema(HomeKind kind) => kind switch
+        {
+            HomeKind.Printer=>PrintedCases,
+            HomeKind.PowerPost=>PostCases,
+            _=>Cases
+        };
+
         internal int SchemaForOrders()
         {
             if(Version>LatestSchema || Version<1) return -1;
@@ -554,22 +561,19 @@ namespace Heliopause
             }
             if(Parked!=null && Array.Exists(Parked,p=>p!=null && (p.ParkedDrill.Attached || p.ParkedDrill.Grams>0)))
                 schema=StoredDrills;
-            // Earlier readers know the fitting slot but refuse a Power post in it.
+            // Earlier readers know the fitting slot but refuse newer kinds in it.
             static int CaseSchema(ItemStack[] slots)
             {
                 int version=0;
                 if(slots!=null) foreach(var slot in slots)
-                {
-                    if(slot.Fitting==HomeKind.PowerPost) return PostCases;
-                    if(slot.Item==Inventory.Tool.Fitting) version=Cases;
-                }
+                    if(slot.Item==Inventory.Tool.Fitting) version=Math.Max(version,FittingSchema(slot.Fitting));
                 return version;
             }
+            static int ShipCases(ShipRecord ship) => ship?.Printing>=256?PrintedCases:
+                Math.Max(CaseSchema(ship?.Stores),CaseSchema(ship?.Closet));
             schema=Math.Max(schema,CaseSchema(Pack));
-            schema=Math.Max(schema,CaseSchema(Stores));
-            schema=Math.Max(schema,CaseSchema(Closet));
-            if(Parked!=null) foreach(var ship in Parked)
-                schema=Math.Max(schema,Math.Max(CaseSchema(ship?.Stores),CaseSchema(ship?.Closet)));
+            schema=Math.Max(schema,ShipCases(this));
+            if(Parked!=null) foreach(var ship in Parked) schema=Math.Max(schema,ShipCases(ship));
             if(Homes?.Sites==null) return schema;
             var ids=new HashSet<int>();
             foreach(var s in Homes.Sites)
@@ -710,6 +714,8 @@ namespace Heliopause
     {
         public bool Present, Ramp, Wipers, HoldDoor, CellDoor, Drive;
         public int Switches;
+        // As in CabinRecord.
+        public bool HeaterChosen;
         // Where the crane was left. A case may hang on her.
         public bool Crane;
         // Her control was in his hand.
@@ -735,7 +741,7 @@ namespace Heliopause
                 // The ramp only stays down where the ship stands.
                 Present=true, Ramp=game.RampRequested && game.FreightLanded, Wipers=game.systems.Panel?.Wipers==true,
                 HoldDoor=game.Bay.CargoDoor?.Open==true, CellDoor=game.Bay.Door.Open, Drive=game.Bay.Isolated,
-                Switches=(int)game.systems.SwitchState, Crane=game.Cargo.Controller!=null, Control=game.Craning,
+                Switches=(int)game.systems.SwitchState, HeaterChosen=true, Crane=game.Cargo.Controller!=null, Control=game.Craning,
                 Solar=game.Cargo.Solar, Greenhouse=game.Cargo.House,
                 Hook=new Vector3(hook.At.x,hook.Drop,hook.At.y), HookTurn=hook.Turn, Fittings=Convert.ToBase64String(fittings), Roof=game.Skylight?.Open==true
             };
@@ -744,7 +750,7 @@ namespace Heliopause
         internal readonly void Restore(Expedition game)
         {
             if(!Present || game.Hull.Plan==null) return;
-            game.systems.FollowSwitches((uint)(Switches&CabinSystems.SwitchMask(game.Hull)),true);
+            game.systems.FollowSwitches((uint)(CabinSystems.SavedSwitches(Switches,HeaterChosen)&CabinSystems.SwitchMask(game.Hull)),true);
             game.systems.Panel?.Restore(Wipers);
             game.Skylight?.Settle(Roof);
             var hook=new CranePose { At=new(Hook.x,Hook.z),Drop=Hook.y,Turn=HookTurn };
@@ -1248,7 +1254,7 @@ namespace Heliopause
                 if(!HomeCode.Read(bytes.AsSpan(i),out var f,legacy:true)) continue;
                 large|=f.Id>128;
                 solo|=f.Solo;
-                if(f.Packed) packed=Math.Max(packed,f.Kind==HomeKind.PowerPost?JourneyRecord.PostCases:JourneyRecord.Cases);
+                if(f.Packed) packed=Math.Max(packed,JourneyRecord.FittingSchema(f.Kind));
             }
             return solo;
         }

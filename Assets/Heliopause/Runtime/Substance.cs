@@ -168,6 +168,12 @@ namespace Heliopause
     internal readonly struct Print
     {
         internal readonly Tool Makes;
+        internal readonly HomeKind Fitting;
+        internal string Name => Fitting==HomeKind.None?Items.Of(Makes).Name:HomeShape.Name(Fitting);
+        internal int Blocks => Fitting==HomeKind.None?0:HomeCost.Of(Fitting).Blocks;
+        // Tools keep their byte IDs. Folded items also identify the saved HomeKind.
+        internal int ProductId => Fitting==HomeKind.None?(int)Makes:256+(byte)Fitting;
+        internal static int SavedRow(int id) => id<=0?0:Array.FindIndex(Table,row=>row.ProductId==id)+1;
         internal readonly float Seconds, KWh;
         internal readonly bool Home;
         internal readonly (Substance what,int count)[] Cost;
@@ -177,8 +183,23 @@ namespace Heliopause
         Print(Tool makes,float kWh,params (Substance,int)[] cost)
         {
             (Makes,KWh,Cost,Seconds)=(makes,kWh,cost,0);
+            Fitting=HomeKind.None;
             Home=Outfits.Is(makes);
             foreach(var (_,count) in cost) Seconds+=Bar*count;
+        }
+
+        Print(HomeKind kind,float kWh) : this(Tool.Fitting,kWh,Bars(HomeCost.Of(kind))) => Fitting=kind;
+
+        static (Substance,int)[] Bars(HomeCost cost)
+        {
+            var bars=new List<(Substance,int)>();
+            void Add(Substance what,int count) { if(count>0) bars.Add((what,count)); }
+            Add(Substance.Steel,cost.Steel);
+            Add(Substance.Glass,cost.Glass);
+            Add(Substance.Aluminium,cost.Aluminium);
+            Add(Substance.Wire,cost.Wire);
+            Add(Substance.Cells,cost.Cells);
+            return bars.ToArray();
         }
 
         [Unity.Scripting.LifecycleManagement.NoAutoStaticsCleanup]
@@ -201,11 +222,12 @@ namespace Heliopause
             new(Tool.Canister,.10f,(Substance.Steel,3)),
             new(Tool.Tripod,.5f,(Substance.Steel,15),(Substance.Circuits,2),(Substance.Wire,1)),
             new(Tool.HullPlate,.10f,(Substance.Steel,4)),
-            new(Tool.Satellite,.75f,(Substance.Aluminium,8),(Substance.Glass,4),(Substance.Cells,4),(Substance.Circuits,2),(Substance.Wire,2))
+            new(Tool.Satellite,.75f,(Substance.Aluminium,8),(Substance.Glass,4),(Substance.Cells,4),(Substance.Circuits,2),(Substance.Wire,2)),
+            new(HomeKind.Printer,.30f)
         };
         static Tool Named(string name) => Enum.TryParse(name,out Tool tool)?tool:Tool.None;
         // Saves know a row by what it makes, so the list can change.
-        internal static int Row(Tool makes) => makes==Tool.None?0:Array.FindIndex(Table,row => row.Makes==makes)+1;
+        internal static int Row(Tool makes) => SavedRow((int)makes);
         internal bool Real => Items.Known(Makes);
         // Rows as machines count them, from one.
         internal static bool AtHome(int recipe) => recipe>0 && recipe<=Table.Length && Table[recipe-1].Home;
@@ -213,11 +235,11 @@ namespace Heliopause
         // In kW, while it has all it wants.
         internal double KW => KWh*3600/Seconds;
         int Count(Substance s) { foreach(var (what,count) in Cost) if(what==s) return count; return 0; }
-        internal HomeCost Price => new(0,Count(Substance.Steel),Count(Substance.Glass),Count(Substance.Aluminium),Count(Substance.Wire),
+        internal HomeCost Price => new(Blocks,Count(Substance.Steel),Count(Substance.Glass),Count(Substance.Aluminium),Count(Substance.Wire),
             Count(Substance.Cells),Count(Substance.Carbon),Count(Substance.Alloy));
         internal bool Needs(Substance s) { foreach(var (what,_) in Cost) if(what==s) return true; return false; }
 
         // A new bottle is empty. It fills wherever the suit does.
-        internal ItemStack Thing => Makes==Tool.Cartridge?new ItemStack { Item=Makes, Count=1 }:ItemStack.Of(Makes);
+        internal ItemStack Thing => Fitting!=HomeKind.None?ItemStack.Case(Fitting):Makes==Tool.Cartridge?new ItemStack { Item=Makes, Count=1 }:ItemStack.Of(Makes);
     }
 }

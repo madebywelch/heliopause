@@ -269,6 +269,9 @@ namespace Heliopause
         internal static float WindowHeight => Screen.height-122*VisorScale;
         internal static float WindowScale => Mathf.Min(VisorScale,WindowHeight/760f);
 
+        internal static Color OxygenTint(Expedition game) =>
+            game.AirWarning || game.Air<25 && game.OnSuit ? CabinLight.Flare : water;
+
         void LifeDisplay(float w,float h)
         {
             if(game.Outfit==Outfit.None) return;
@@ -280,8 +283,7 @@ namespace Heliopause
             bool extra=lineOut || linked || game.RefillingSuit;
             float x=VisorInset(w), y=h-90;
             Plate(new Rect(x,y-(extra?26:0),263,74+(extra?26:0)),Graphite);
-            bool low=game.AirWarning || game.Air<25 && game.OnSuit;
-            var air=low?CabinLight.Flare:water;
+            var air=OxygenTint(game);
             Text(x+12,y+1,"Oxygen",14,SteelText,84);
             Text(x+12,y+22,Avionics.TimeLeft(walk.AirLeft),19,air,86);
             Fill(x+14,y+58,76,4,Lip);

@@ -30,11 +30,11 @@ namespace Heliopause
         float next;
         bool sunlit;
 
-        // The air around the helmet in Celsius. Open is that outdoors.
+        // The air around the helmet in Celsius. Open is what reaches the suit, aboard too.
         static float Around(Expedition game,float open)
         {
-            if(!game.Outside) return Room;
-            return open;
+            // Without air aboard the glass keeps its warmth.
+            return game.Outside || game.Atmosphere.Pressure(game.AirRoom)>=2 ? open : Room;
         }
 
         static bool InSun(Expedition game)

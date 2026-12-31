@@ -1,0 +1,52 @@
+// Run only in the editor, over a settled Vesper height clipmap.
+#pragma kernel Scan
+#include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
+float4 _SphereNorth, _SphereEast, _WorldShape[1];
+#include "../Shaders/Upland.hlsl"
+#include "../Shore/GroundRings.hlsl"
+
+RWStructuredBuffer<float> _Steps;
+
+[numthreads(64,1,1)]
+void Scan(uint3 id : SV_DispatchThreadID)
+{
+    // Move the observer over a 2.4 km square. All of these joins still
+    // fit in the resident maps. Test all four sides, including odd vertices.
+    float2 eye = (float2(id.z%9,id.z/9)-4)*301;
+    float2 k = float2(int(id.x%256)-128,id.x<512 ? -128 : 128);
+    if ((id.x&256)!=0) k=k.yx;
+    int level = id.y;
+    float gap;
+    if (level<8)
+    {
+        float s = 4*float(1u<<uint(level));
+        float2 centre = floor(_UplandPhase[level].xy+eye/s);
+        float2 parent = floor((centre+k)*.5)-floor(centre*.5);
+        float3 fine = RingPoint(k,level,eye);
+        float3 coarse = RingPoint(parent,level+1,eye);
+        gap = abs(fine.z-coarse.z);
+    }
+    else
+    {
+        // Last contact vertices just inside the 363 metre clip. The floor
+        // atlas and the first ring share these intact four metre samples.
+        if (id.x>=512) return;
+        float x = int(id.x%128)-64;
+        float2 offset = float2(x,round(sqrt(90*90-x*x))*(id.x<256 ? -1 : 1));
+        if ((id.x&128)!=0) offset=offset.yx;
+        float2 centre = round(_UplandPhase[0].xy+eye*.25);
+        float2 at = centre+offset;
+        float2 arc = (at-_UplandPhase[0].xy)*4;
+        float2 weights = ContactWeights(true,length(offset)*4,363);
+        float h = UplandStand(arc,0);
+        float2 t = frac(at*.25), base = arc-t*16;
+        bool upper = t.x+t.y>1;
+        float apex = UplandStand(base+(upper ? 16 : 0),0);
+        float east = UplandStand(base+float2(16,0),0), north = UplandStand(base+float2(0,16),0);
+        float parent = upper ? apex*(t.x+t.y-1)+north*(1-t.x)+east*(1-t.y)
+            : apex*(1-t.x-t.y)+east*t.x+north*t.y;
+        float contact = h+weights.x*RidgeOffset(arc)+(parent>-96 ? weights.y*(parent-.12-h) : 0);
+        gap = abs(contact-RingPoint(offset,0,(centre-_UplandPhase[0].xy)*4).z);
+    }
+    _Steps[id.z*8704+id.y*1024+id.x] = gap;
+}

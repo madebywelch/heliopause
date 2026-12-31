@@ -16,7 +16,6 @@ namespace Heliopause
         static readonly Rect[] surveyorRooms={ new(-1.62f,-4.4f,3.24f,7.8f), new(-1.62f,-3.9f,.85f,1.6f), new(-.95f,-5.8f,1.9f,1.3f) };
 
         // Where the drawing stands on the page, in its millimetres.
-        static readonly Rect planField=new(-232,-80,76,164);
         const float RowTop=55, RowStep=38;
 
         ShipType drawn;
@@ -87,7 +86,7 @@ namespace Heliopause
                 if(Airy && room==Room.Cargo) continue;
                 switch(air.Why(room,game.Power.Live,game.systems.IsOn("Ventilation"),game.damage.Integrity>0))
                 {
-                    case Lack.Switch: return "VENTILATION IS OFF";
+                    case Lack.Switch: return game.systems.IsOn("Heater") ? "VENTILATION OFF" : "FAN + HEATING OFF";
                     case Lack.Door: return OpenWay;
                     case Lack.Leak:
                         tint=Red;
@@ -128,6 +127,9 @@ namespace Heliopause
         void Rooms(Panel p)
         {
             Survey(game.ObservedHull);
+            // The Heron desk crosses the glass below y=-80 on the left.
+            bool heron=drawn==ShipType.Heron;
+            Rect planField=heron ? new(-232,-48,76,132) : new(-232,-80,76,164);
             float scale=Mathf.Min(planField.width/hull.width,planField.height/hull.height);
             Vector2 On(float x,float z) => planField.center+(new Vector2(x,z)-hull.center)*scale;
             void Box(Rect r,float grow,Color tint)
@@ -184,8 +186,9 @@ namespace Heliopause
             }
             string line=AirFault(out var color);
             if(line==null && game.HoldCaution is string caution) line=caution;
+            if(line==null && !game.systems.IsOn("Heater")) line="HEATING OFF";
             if(line==null && foamed) (line,color)=("HOLE SEALED WITH FOAM",Cyan);
-            if(line!=null) p.Text(-117,-96,line,16,color,true,224);
+            if(line!=null) p.Text(-117,heron?-70:-96,line,16,color,true,224);
         }
     }
 }

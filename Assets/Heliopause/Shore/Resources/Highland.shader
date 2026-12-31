@@ -21,24 +21,14 @@ Shader "Heliopause/Highland"
             float3 arc : TEXCOORD1; // metres east and north of the ship, height
         };
 
-        static const float Reach = 128; // cells from the eye to the rim of a ring
+        #include "../GroundRings.hlsl"
 
-        // A vertex is a whole number of steps from the eye. It stands on its
-        // ring's own lattice, slides onto the next one near the rim, and so
-        // meets the coarser ring there without a crack.
         Varyings Vert(float3 k : POSITION)
         {
             Varyings o;
-            int level = int(k.y+.5);
-            float s = 4*float(1u<<uint(level));
-            float2 focus = _UplandPhase[level].xy*s+_GroundObserver.xz;
-            float2 at = k.xz*s-(focus-floor(focus/s)*s);
-            float2 odd = abs(fmod(round((at+focus)/s),2));
-            float slide = level<8 ? smoothstep(.76*Reach*s,.96*Reach*s,max(abs(at.x),abs(at.y))) : 0;
-            at -= odd*s*slide;
-            float2 arc = at+_GroundObserver.xz;
-            float h = UplandStand(arc,level);
-            if (slide>0) h = lerp(h,UplandStand(arc,level+1),slide);
+            float3 vertex = RingPoint(k.xz,int(k.y+.5),_GroundObserver.xz);
+            float2 arc = vertex.xy, at = arc-_GroundObserver.xz;
+            float h = vertex.z;
             float extent = max(abs(at.x),abs(at.y));
             if (_FloorOrigin.z>.5 && extent<min(373,_GroundCoverage-5)) h = SeaBed(arc).x;
             else if (extent<4000) h += FindExcavation(arc).delta;
@@ -73,7 +63,7 @@ Shader "Heliopause/Highland"
             return saturate(1.5-(dist-sea)/max(4,.004*dist))
                 *saturate(.5+(height+_SurfDomain.x)/max(.05,fwidth(height)))
                 *RegionalBlend(ContactRange(at,i.arc.z))
-                *(1-smoothstep(.80,.98,length(at)/(Reach*1024)))
+                *(1-smoothstep(.80,.98,length(at)/(RingReach*1024)))
                 *(1-smoothstep(36000,58000,_TerrainFocus.z-_UplandGround.x));
         }
 

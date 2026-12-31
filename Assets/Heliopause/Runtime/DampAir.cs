@@ -21,7 +21,7 @@ namespace Heliopause
         {
             internal bool Known;
             internal int X,Z;
-            internal float Wood,Still,Floor,Shown;
+            internal float Wood,Pool,Still,Floor,Shown;
 #if UNITY_EDITOR
             internal float Spray;
 #endif
@@ -95,8 +95,27 @@ namespace Heliopause
             var h=Habitat.Sample(east,north,height,up);
             site.Floor=Mathf.Max(level,height);
             site.Wood=h.StandingCanopy*Mathf.InverseLerp(.35f,.6f,h.Moisture);
+            site.Pool=ReliefMap.Revision<4 || site.Wood==0 ? 1 : Pooling(h,Hollow(east,north,height));
             site.Still=Mathf.SmoothStep(0,1,Mathf.InverseLerp(.3f,.8f,h.Wetland));
             return site;
+        }
+
+        // How far the ground lies below its surroundings, in metres. The valley floor of the
+        // bake is no measure here: most woods stand a hundred metres above it.
+        static float Hollow(double east,double north,float height)
+        {
+            const int reach=64;
+            return .25f*(OceanWorld.IntactHeight(east-reach,north)+OceanWorld.IntactHeight(east+reach,north)+
+                OceanWorld.IntactHeight(east,north-reach)+OceanWorld.IntactHeight(east,north+reach))-height;
+        }
+
+        // By day a wood keeps its damp air in sheltered wet hollows, and the same stand
+        // stays airy on its high gaps. One is even air.
+        static float Pooling(in Habitat h,float hollow)
+        {
+            float low=Mathf.SmoothStep(0,1,Mathf.InverseLerp(-1.5f,1.5f,hollow));
+            float wet=Mathf.SmoothStep(0,1,Mathf.InverseLerp(.6f,.8f,h.Moisture));
+            return Mathf.Lerp(1,Mathf.Lerp(.25f,2.4f,low*wet),h.Region.Woodland);
         }
 
         // Share of the daily fall in temperature that is still in the ground. The
@@ -111,6 +130,8 @@ namespace Heliopause
         internal void Upload(Expedition game,Squall air,float sunlight,double east,double north,float height,float altitude,bool roofed,float dt)
         {
             Wood=Mist=0;
+            // Woods grow far above the sea. Fade with height over their own ground.
+            if(OceanWorld.World==0 && ReliefMap.Revision>=4) altitude-=Mathf.Max(0,OceanWorld.IntactHeight(east,north));
             if(OceanWorld.World!=0 || altitude>=300 || !game.Settings.haze)
             {
                 Shader.SetGlobalVector(Air,Vector4.zero);
@@ -161,7 +182,7 @@ namespace Heliopause
 #if UNITY_EDITOR
                 if(reach.y!=0) still=Mathf.Max(still*Mist,site.Spray*spray);
 #endif
-                texels[i]=new(new float4(site.Wood*site.Shown,still*site.Shown,site.Floor-height,0));
+                texels[i]=new(new float4(site.Wood*site.Shown,still*site.Shown,site.Floor-height,site.Wood*Mathf.Lerp(site.Pool,1,damp)*site.Shown));
             }
             map.Apply(false);
             const double turn=Side*(double)Step;

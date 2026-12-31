@@ -10,7 +10,7 @@ namespace Heliopause
         internal static readonly Color frost = CabinLight.Porcelain, amber = CabinLight.Cabin;
         readonly Color panel = CabinLight.Overlay;
 
-        public const string BuildNumber="0469";
+        public const string BuildNumber="0470";
         const string BuildLabel="Build "+BuildNumber;
         public bool ShowFps { get; private set; } = true;
         WhatsNew news; // Covers the same corner as the list of sounds
@@ -308,28 +308,22 @@ namespace Heliopause
         // simulation for other readers, including the pilot checks.
         static string HandLabel(string action) => action switch
         {
-            "E   Open hatch" or "E   Open the printer" => "E   Open",
-            "E   Close hatch" => "E   Close",
+            "E   Open side door" or "E   Open the printer" => "E   Open",
+            "E   Close side door" => "E   Close",
             "E   Take the helm" => "E   Take helm",
             "E   Deploy ramp" => "E   Lower steps",
             _ => action
         };
 
-        void AimLine(string label,float w,float top,int size,Color ink,bool wheel=false)
+        void AimLine(string label,float w,float top,int size,Color ink)
         {
             face.fontSize=size;
-            float width=PadSigns.Measure(label,game.Hands.Sony,face)+(wheel?34:12);
+            float width=PadSigns.Measure(label,game.Hands.Sony,face)+12;
             float scale=Mathf.Min(1,(w-2*VisorInset(w))/width);
             var matrix=GUI.matrix;
             GUI.matrix=matrix*Matrix4x4.TRS(new Vector3((w-width*scale)*.5f,top),Quaternion.identity,new Vector3(scale,scale,1));
             Plate(new Rect(0,2,width,size+10),panel);
-            if(wheel)
-            {
-                GUI.color=Brass;
-                GUI.DrawTexture(new Rect(6,7,17,17),SignFor(4));
-                GUI.color=Color.white;
-            }
-            Plain(wheel?22:0,0,label,size,ink,width-(wheel?22:0),TextAnchor.MiddleCenter);
+            Plain(0,0,label,size,ink,width,TextAnchor.MiddleCenter);
             GUI.matrix=matrix;
         }
 
@@ -342,7 +336,9 @@ namespace Heliopause
                 // Keep the consequences of opening a seal or overriding a lock.
                 if(wheel && !label.Contains("     ") && !label.Contains("unlock") && !label.Contains("anyway"))
                     label="E   "+game.DoorVerb;
-                AimLine(game.Hands.Prompt(label),w,top,size,ink,wheel);
+                label=game.Hands.Prompt(label);
+                if(wheel) label="Tap "+label+"   ·   Hold for options";
+                AimLine(label,w,top,size,ink);
             }
 
             var first=actionKey.Match(prompt);
@@ -405,13 +401,13 @@ namespace Heliopause
             }
             if(game.Pack.Scanner.Operating && !game.Exterior)
                 DrawScanner(w,h);
-            if(helm) LaunchHint(w,h);
-            else if(game.Behind) RideDisplay(w,h);
+            if(!helm && game.Behind) RideDisplay(w,h);
             questPost=null;
             questCard=default;
             if(chosen.hud && !game.Exterior && !game.Writing && game.Hands.Line<0 && !game.pointer.MapFocused &&
                 !game.Walk.Floating && !game.Hands.ToolRing && !game.Build.Choosing)
                 DrawQuestPin();
+            if(helm && (questCard.width==0 || game.QuestPin!=Quest.Graphite)) LaunchHint(w,h);
             if(chosen.markers) DrawPins(w,h,scale);
             if (game.Stuck.Length>0) Strip(game.Stuck,Inventory.OnFoot(game)?h-236:h-128,w);
             if(game.Exterior) return;
@@ -440,7 +436,7 @@ namespace Heliopause
                 return;
             }
             if(onFoot && (game.Hands.Line>=0 || game.Writing)) return;
-            if(onFoot) DrawHotbar(w,h);
+            if(onFoot) DrawHotbar(w,h,scale);
             if(onFoot) DrawBuild(w,h);
             if(onFoot) HoldBar(w*.5f,h,Mathf.Max(game.Uprooting,game.Fauna.SleepProgress));
             if(onFoot && game.Walk.State==Spacewalk.Phase.Clipped) LineClipped(w,h,game.Target==null && game.Prompt.Length==0);

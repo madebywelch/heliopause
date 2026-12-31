@@ -1489,6 +1489,7 @@ namespace Heliopause
             if(fitting.Kind==HomeKind.SandBed && KeeperSupply.Skins(fitting)>0 || fitting.OilGrams!=0 || site.Lockers.TryGetValue(edit.Fitting,out var locker) && !locker.Empty) return HomeRefusal.LockerFull;
             if(Celled(site,fitting,world)) return HomeRefusal.Cell;
             if(fitting.Kind==HomeKind.PowerPost && !site.Cable.Free) return HomeRefusal.Plugged;
+            if(fitting.Packed && fitting.Kind==HomeKind.Printer && Benches.State(site,fitting.Id).Recipe!=0) return HomeRefusal.LockerFull;
             if(fitting.Packed!=(edit.Action==HomeAction.Repack)) return HomeRefusal.Changed;
             if(fitting.Packed)
             {
