@@ -254,7 +254,10 @@ impl Engine {
         self.build(&envelope, &release)?;
         *self.offered.lock().unwrap() = None;
         self.log(format!("build {:04} is here", release.build));
-        self.set(|d| { d.offered = None; d.said = Some(if !placed { "Everything is here, but no icon could be made. Keep the file you just opened.".into() } else if first { "Everything is here.".into() } else { format!("Build {:04} is here.", release.build) }); });
+        self.set(|d| {
+            d.offered = None;
+            d.said = (!placed).then(|| "Could not create a shortcut. Keep the file you opened.".into());
+        });
         Ok(())
     }
 
@@ -286,14 +289,14 @@ impl Engine {
         *self.pace.lock().unwrap() = Pace::default();
         self.set(|d| d.phase = Phase::Looking(0.0));
         self.download.verify(&build.release, &build.folder)?;
-        self.set(|d| d.said = Some("The game is whole again.".into()));
+        self.set(|d| d.said = Some("Repair complete.".into()));
         Ok(())
     }
 
     fn go_back(&self) -> Result<(), Trouble> {
         let build = self.store.go_back()?;
         self.log(format!("back to build {:04}", build.release.build));
-        self.set(|d| d.said = Some(format!("You play build {:04} until a newer one comes.", build.release.build)));
+        self.set(|d| d.said = Some(format!("Using build {:04} until the next update.", build.release.build)));
         Ok(())
     }
 
@@ -389,7 +392,7 @@ impl Engine {
         self.set(|d| {
             d.reporting = false;
             match &made {
-                Ok(_) => { d.trouble = None; d.said = Some("The report lies on your desktop. Send it to the person who gave you the game.".into()); }
+                Ok(_) => { d.trouble = None; d.said = Some("Report saved to your desktop. Send it to the person who gave you the game.".into()); }
                 Err(t) => d.trouble = Some(t.clone()),
             }
         });

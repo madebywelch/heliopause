@@ -22,6 +22,8 @@ Use foot,dig,keep to include prints and a pit. Ignore timings with keep enabled.
 It dyes the cache magenta and reads it back after each frame. PERF ground logs
 count intact magenta pixels, a lower bound after filtering. Expect zero by frame
 four at rest. The moving probe shifts the origin half a metre per frame.
+For journey use HELIOPAUSE_SHIP=Swift HELIOPAUSE_SITE_SEED=987735 and a fresh output folder.
+It presses Enter five seconds after the menu appears and tries a step when the cabin opens.
 For settle use HELIOPAUSE_SHIP=Swift HELIOPAUSE_SITE_SEED=2698193129 HELIOPAUSE_PERF_SYNC=0.
 Legs settle,short stop after the pad, before its weld and the ore.
 Set HELIOPAUSE_PERF_SAVE to a journey file for Continue. HELIOPAUSE_PERF_RECORD=1

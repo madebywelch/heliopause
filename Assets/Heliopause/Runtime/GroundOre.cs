@@ -35,9 +35,25 @@ namespace Heliopause
         int sweep;
         bool locked;
 
-        // A separate outcrop mesh marks the top of the vein. Like the old
-        // stroke it draws from its root. A cut wall pays at the face itself.
-        Matter Face(RaycastHit hit,out double3 probe)
+        bool surfaceBlock;
+
+        Matter Face(RaycastHit hit,out double3 probe,out bool block)
+        {
+            block=false;
+            if(hit.collider.name=="Fractured basalt" && game.weather.Islands.Block(hit,out var rock))
+            {
+                probe=default;
+                if(rock.Gone) return Matter.Air;
+                if(rock.rooted && Seam(hit,out probe)==rock.ore) return rock.ore;
+                // A fallen stone carries its own ore away from the seam.
+                block=true;
+                probe=new double3(rock.east*.01,rock.centre.y,rock.north*.01);
+                return rock.ore;
+            }
+            return Seam(hit,out probe);
+        }
+
+        Matter Seam(RaycastHit hit,out double3 probe)
         {
             probe=default;
             var point=Planet(hit.point);
@@ -156,11 +172,12 @@ namespace Heliopause
                     !GroundBed.Terrain(hit.collider)) return;
                 float d=(hit.point-old).sqrMagnitude;
                 if(stay && d>.14f*.14f || choice.ore!=Matter.Air && d>=choice.squared) return;
-                var ore=Face(hit,out var probe);
+                var ore=Face(hit,out var probe,out var block);
                 if(ore<Matter.Quartz || stay && ore!=mining.Ore || !Route(eye,hit,out var via,stay)) return;
                 if(!choice.Offer(ore,d)) return;
                 best=hit;
                 centre=probe;
+                surfaceBlock=block;
                 bend=via;
             }
 
@@ -174,6 +191,8 @@ namespace Heliopause
                 advance=false;
                 Try(offset);
                 Try(eye.forward);
+                if(game.weather.Islands.NearBlock(eye.position,eye.forward,out var near))
+                    Try(near.point-eye.position);
                 // Sample the rim of the fresh cut first, then the whole cone.
                 // Rotate the search on empty retries to pick up smaller slivers.
                 for(int i=0;i<32;i++)
@@ -229,8 +248,8 @@ namespace Heliopause
             up=game.Rotation*mining.Normal;
             spotAt=anchor;
             mining.Progress=Mathf.Min(1,mining.Progress+dt/Beat);
-            if(mining.Progress<1) return;
-            dig.Start(GroundKind.Dig,GroundForm.Round,ChipRadius,0,centre,mining.Ore);
+            if(mining.Progress<1 || surfaceBlock && !game.Goods.Flight.RoomForBlock) return;
+            dig.Start(GroundKind.Dig,GroundForm.Round,ChipRadius,surfaceBlock?GroundChange.BlockMark:0,centre,mining.Ore);
             Hand(dig);
             advance=true;
             mining.Progress=0;

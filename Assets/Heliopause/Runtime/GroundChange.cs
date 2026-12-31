@@ -71,7 +71,11 @@ namespace Heliopause
         // A dig used to leave the material byte empty. Air still cuts
         // everything. Soil protects veins. An ore takes only that mineral.
         internal Matter Filter => Kind==GroundKind.Dig ? Added : Matter.Air;
-        internal bool Slides => sand || Fine && Kind==GroundKind.Dig && Form==GroundForm.Round && Girth>Low;
+        // A filtered round cut never slides. Reserve its unused crest for
+        // a collected surface block, keyed by the original seat in centimetres.
+        internal const float BlockMark=3.1f;
+        internal bool Block => Filter>=Matter.Quartz && Girth>>11==31;
+        internal bool Slides => sand || !Block && Fine && Kind==GroundKind.Dig && Form==GroundForm.Round && Girth>Low;
         public float Radius => (Girth&Low)*.01f;
         public float Crest => (Girth>>11)*.1f;
         public double X => East*.01;

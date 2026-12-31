@@ -1,4 +1,3 @@
-using System;
 using System.Collections.Generic;
 using UnityEngine;
 
@@ -8,8 +7,9 @@ namespace Heliopause
     internal sealed partial class HomeField
     {
         readonly List<ushort> cold=new();
-        void Stoke(View v,float dt)
+        bool Stoke(View v,float dt)
         {
+            bool visibilityChanged=false;
             var site=v.Site;
             Hunger(v,dt);
             // A removed fitting's number can already belong to another machine.
@@ -22,7 +22,8 @@ namespace Heliopause
             {
                 if(f.Kind is not (HomeKind.Furnace or HomeKind.Printer)) continue;
                 bool printer=f.Kind==HomeKind.Printer;
-                if(!v.Stoves.TryGetValue(f.Id,out var stove))
+                bool existed=v.Stoves.TryGetValue(f.Id,out var stove);
+                if(!existed)
                 {
                     var root=new GameObject(HomeShape.Name(f.Kind)).transform;
                     root.SetParent(v.Root,false);
@@ -46,12 +47,12 @@ namespace Heliopause
                 // The host says it once a second. In between the fire burns on here.
                 if(!Host && furnace.State.Running && !furnace.State.Starved && furnace.State.Recipe!=0)
                     furnace.State.Done=Mathf.Min(.995f,furnace.State.Done+dt*Furnace.KW*furnace.State.Heat/(3600*Furnace.Row(furnace.State).KWh));
+                bool visible=existed && stove.model.ShellVisible;
                 stove.model.Show(furnace.State,dt);
+                visibilityChanged|=visible!=stove.model.ShellVisible;
             }
+            return visibilityChanged;
         }
-
-        // How long the fire still has to do, as one would say it.
-        internal static string Wait(double seconds) => seconds<=0?"":seconds<55?"less than a minute":$"{Math.Ceiling(seconds/60):0} min";
 
         internal static string PowerTip(HomeSite site) => !site.Has(HomeKind.PowerPost)?
             "Fit a power post to draw from your ship":!site.Cable.Plugged?
@@ -70,24 +71,29 @@ namespace Heliopause
             return true;
         }
 
-        internal static (string,string) Waits(HomeSite site,Furnace oven,ItemStore store)
+        internal static (string,string) Waits(HomeSite site,Furnace oven,ItemStore store,bool glass=false)
         {
             for(int i=0;i<Smelt.Table.Length;i++)
             {
                 ref readonly var row=ref Smelt.Table[i];
                 int count=store.Holds(row.Input);
                 if(count==0) continue;
-                if(count<row.Batch) return ("Keepnut charcoal",$"Needs {row.Batch-count} more Keepnuts");
+                if(count<row.Batch) return glass?($"Needs {row.Batch-count} Keepnuts","Keepnut charcoal"):("Keepnut charcoal",$"Needs {row.Batch-count} more Keepnuts");
                 int lack=oven.Lacks(store,i);
                 if(lack<0) return HomeField.Cold(site)?("Needs power",HomeField.PowerTip(site)):
                     (Items.Of(Stuff.Item(row.Makes)).Name,"Lights up");
                 var part=row.With[lack];
-                return (Items.Of(Stuff.Item(row.Makes)).Name+" lacks",Ore.Of(part.Ore).Name+(part.Or!=Matter.Air?" or "+Ore.Of(part.Or).Name.ToLowerInvariant():""));
+                string product=Items.Of(Stuff.Item(row.Makes)).Name;
+                string missing=Ore.Of(part.Ore).Name+(part.Or!=Matter.Air?" or "+Ore.Of(part.Or).Name.ToLowerInvariant():"");
+                return glass?("Needs "+missing.ToLowerInvariant(),product):(product+" lacks",missing);
             }
             // Ore that only goes with another one.
             foreach(var row in Smelt.Table) foreach(var part in row.With)
                 foreach(var ore in new[]{part.Ore,part.Or})
-                    if(ore!=Matter.Air && store.Holds(Stuff.Item(ore))>0) return (Ore.Of(ore).Name,"Waits for "+Ore.Of(row.Main).Name.ToLowerInvariant());
+                    if(ore!=Matter.Air && store.Holds(Stuff.Item(ore))>0) return glass?
+                        ("Needs "+Ore.Of(row.Main).Name.ToLowerInvariant(),Items.Of(Stuff.Item(row.Makes)).Name):
+                        (Ore.Of(ore).Name,"Waits for "+Ore.Of(row.Main).Name.ToLowerInvariant());
+            if(glass) return ("Needs ore","");
             return HomeField.Cold(site)?("Needs power",HomeField.PowerTip(site)):
                 ("Cold","Ore goes in above, bars come out below");
         }
@@ -99,22 +105,78 @@ namespace Heliopause
             return title+"    "+detail;
         }
 
-        internal static (string title,string detail) FireReading(HomeSite site,ushort id)
+        internal static int BatchSeconds(in MakerState state) =>
+            Mathf.CeilToInt((1-state.Done)*Furnace.Row(state).KWh*3600/(state.Heat*Furnace.KW));
+
+        internal static (string title,string detail) FireReading(HomeSite site,ushort id) =>
+            FireReading(site,id,false,out _,out _,out _);
+
+        static (string title,string detail) FireReading(HomeSite site,ushort id,bool glass,
+            out int bars,out bool dark,out bool warn)
         {
             var furnace=Furnaces.Of(site,id);
             var state=furnace.State;
             var store=site.Lockers[id];
+            dark=state.Starved || !state.Running && Cold(site);
+            warn=false;
+            bars=0;
+            if(glass && dark) return ("No power","");
+            string first=null;
+            foreach(var stack in store.Slots)
+                if(Stuff.IsMaterial(stack.Item))
+                {
+                    first??=Items.Of(stack.Item).Name;
+                    bars+=stack.Count;
+                }
             if(state.Running)
             {
                 string name=Items.Of(Stuff.Item(Furnace.Row(state).Makes)).Name;
                 if(state.Starved) return (name+" needs power",PowerTip(site));
-                double seconds=furnace.Left(store);
-                return ("Making "+name,seconds>0?"Batch    "+Wait(seconds):"Heating up");
+                return ("Making "+name,state.Heat>0?$"{BatchSeconds(state)} s left":"Heating up");
             }
-            if(furnace.Full) return ("Furnace full","Take bars from the lower rows");
-            foreach(var stack in store.Slots)
-                if(Stuff.IsMaterial(stack.Item)) return (Items.Of(stack.Item).Name+" ready","Take bars from the lower rows");
-            return Waits(site,furnace,store);
+            if(state.Finished || furnace.Full)
+            {
+                warn=true;
+                return glass?("Drawer full",""):("Furnace full","Take bars from the lower rows");
+            }
+            int next=furnace.Next(store);
+            if(next>0)
+            {
+                if(dark) return ("Needs power",PowerTip(site));
+                return ("Next batch",Items.Of(Stuff.Item(Smelt.Table[next-1].Makes)).Name);
+            }
+            if(first!=null)
+            {
+                bool loaded=false;
+                foreach(var stack in store.Slots)
+                    if(Stuff.IsOre(stack.Item) || stack.Item==Inventory.Tool.Keepnut) { loaded=true; break; }
+                if(!loaded) return (first+" ready",glass?"":"Take bars from the lower rows");
+            }
+            warn=true;
+            return Waits(site,furnace,store,glass);
+        }
+
+        // The 680 x 224 mm glass in the tilted head. The model owns the atlas and redraw schedule.
+        internal static void DrawFire(Panel panel,Font type,Material ink,HomeSite site,ushort id)
+        {
+            var (title,detail)=FireReading(site,id,true,out int bars,out bool dark,out bool warn);
+            var state=Furnaces.Of(site,id).State;
+            string ready=bars==0?"":bars==1?"1 bar ready":$"{bars} bars ready";
+            type.RequestCharactersInTexture(title+detail+ready,64);
+            ink.mainTexture=type.material.mainTexture;
+            Instruments.KitPane(panel,new Rect(-340,-112,680,224));
+            if(dark)
+                panel.Text(0,-26,title,76,CabinLight.Cabin,true,624);
+            else
+            {
+                bool melting=state.Running;
+                panel.Text(-312,detail.Length==0 && bars==0?-26:25,title,70,warn?CabinLight.Cabin:CabinLight.Porcelain,false,624);
+                if(detail.Length>0 || bars>0) panel.Bar(-312,-3,624,12,CabinLight.Recess);
+                if(melting && state.Done>0) panel.Bar(-312,-3,624*state.Done,12,CabinLight.Sounding);
+                if(detail.Length>0) panel.Text(-312,-78,detail,52,melting?CabinLight.Sounding:CabinLight.Rain,false,bars>0?300:624);
+                panel.Text(detail.Length>0?164:-312,-78,ready,46,CabinLight.Rain,detail.Length>0,detail.Length>0?296:624);
+            }
+            panel.Present();
         }
     }
 }

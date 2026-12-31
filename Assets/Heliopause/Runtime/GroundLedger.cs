@@ -63,6 +63,8 @@ namespace Heliopause
         internal sealed class World
         {
             internal readonly List<GroundChange> log=new();
+            internal readonly HashSet<(int east,int north)> collected=new();
+            internal readonly HashSet<(int x,int z)> pickedTiles=new();
             internal readonly List<GroundOp> ops=new();
             // What hands are working on right now, at the end of the list and in
             // no log. Everybody else hears of it when it is done.
@@ -197,6 +199,13 @@ namespace Heliopause
         internal static void Apply(int planet,in GroundChange change,bool settled=false)
         {
             var world=Make(planet);
+            if(change.Block)
+            {
+                world.collected.Add((change.East,change.North));
+                world.pickedTiles.Add((Cell(change.X,IslandStream.Side),Cell(change.Z,IslandStream.Side)));
+                if(planet==OceanWorld.World) GroundJudge.Islands?.Picked(change.X,change.Z);
+                return;
+            }
             if(world.live.Count==0) { Enter(planet,world,change,settled); return; }
             // A stroke that this pilot can see already has only to be written down.
             for(int i=0;i<world.live.Count;i++)

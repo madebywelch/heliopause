@@ -22,6 +22,7 @@ namespace Heliopause
             readonly List<(float x,float z,float thick,float proud,float grade)> feet=new();
             Lode lode;
             Habit habit;
+            Matter mineral;
             bool dunes;
             float ox, oz;
             uint state;
@@ -146,6 +147,9 @@ namespace Heliopause
                 {
                     Open(body);
                     habit=Habit.Of(lode.ore);
+                    // Preserve every stone and the random sequence of the tile.
+                    // Only give ore bands to material the pack can hold.
+                    mineral=Smelt.Uses(lode.ore)?lode.ore:Matter.Rock;
                     if(lode.ore==Matter.Meteorite) Fallen();
                     else if(lode.form==Form.Sheet) Reef();
                     else Crags();
@@ -275,8 +279,8 @@ namespace Heliopause
                 Vector3 A=tilt*((along+Vector3.up*uphill).normalized*a), B=tilt*(stand*(.5f*(proud+root)));
                 var C=Vector3.Cross(A,B).normalized*c;
                 var centre=new Vector3(x,ground+.5f*(proud-root),z);
-                owner.Seat(x,z,reach);
-                if(!owner.fractures.Shard(ref state,centre,A,B,C,habit.Cuts,habit.Wear,Range(.82f,1),grade,(int)lode.ore,lode.Bands,
+                owner.OreSeat(centre,reach,mineral,grade);
+                if(!owner.fractures.Shard(ref state,centre,A,B,C,habit.Cuts,habit.Wear,Range(.82f,1),grade,(int)mineral,lode.Bands,
                     owner.veneer,habit.Swell,rooted:true)) return;
                 owner.footprint.Add(new Vector3(x,Mathf.Max(.4f,reach),z));
                 if(proud<.25f || Draw()>.7f) return;
@@ -286,10 +290,10 @@ namespace Heliopause
                 float bx=x+C.x/c*side*(c*.9f+.18f)+A.x*Range(-.7f,.7f), bz=z+C.z/c*side*(c*.9f+.18f)+A.z*Range(-.7f,.7f);
                 if(!Inside(bx,bz) || Under(bx,bz)>1.5f) return;
                 float low=owner.Ground(bx,bz);
-                owner.Seat(bx,bz,reach*size);
+                owner.OreSeat(new Vector3(bx,low+.5f*size*proud-.12f,bz),reach*size,mineral,grade);
                 owner.footprint.Add(new Vector3(bx,reach*size,bz));
                 owner.fractures.Shard(ref state,new Vector3(bx,low+.5f*size*proud-.12f,bz),lean*A*size,lean*B*size,
-                    lean*C*Range(.5f,.8f),habit.Cuts,habit.Wear+.05f,Range(.78f,.98f),grade,(int)lode.ore,lean*(Vector3)lode.Bands,
+                    lean*C*Range(.5f,.8f),habit.Cuts,habit.Wear+.05f,Range(.78f,.98f),grade,(int)mineral,lean*(Vector3)lode.Bands,
                     owner.veneer,habit.Swell,rooted:true);
             }
 
@@ -330,10 +334,11 @@ namespace Heliopause
                 // Schist falls apart in flakes. One piece of potch in twenty has fire.
                 float flat=lode.ore==Matter.Graphite?.35f:1;
                 if(lode.ore==Matter.Opal) grade=Draw()<.05f?Range(.7f,1):.3f*grade;
-                owner.Seat(x,z,0);
-                owner.fractures.Shard(ref state,new Vector3(x,ground+flat*size*Range(-.05f,.28f),z),turn*new Vector3(size*Range(.8f,1.3f),0,0),
+                var centre=new Vector3(x,ground+flat*size*Range(-.05f,.28f),z);
+                owner.OreSeat(centre,0,mineral,grade,size);
+                owner.fractures.Shard(ref state,centre,turn*new Vector3(size*Range(.8f,1.3f),0,0),
                     turn*new Vector3(0,flat*size*Range(.45f,.75f),0),turn*new Vector3(0,0,size*Range(.6f,1)),5,.42f,Range(.8f,1),
-                    grade,(int)lode.ore,turn*Vector3.up,null);
+                    grade,(int)mineral,turn*Vector3.up,null);
                 if(size>.2f) owner.footprint.Add(new Vector3(x,size,z));
             }
 
@@ -381,9 +386,9 @@ namespace Heliopause
                 if(Inside(ox,oz) && !Taken(ox,oz,lode.reach*1.3f))
                 {
                     var turn=Quaternion.Euler(Range(-20,20),360*Draw(),Range(-20,20));
-                    owner.Seat(ox,oz,lode.reach);
+                    owner.OreSeat(new Vector3(ox,lode.y,oz),lode.reach,mineral,lode.Grade(default,.5f));
                     owner.fractures.Shard(ref state,new Vector3(ox,lode.y,oz),turn*Vector3.right*lode.reach,turn*Vector3.up*lode.half,
-                        turn*Vector3.forward*(lode.reach*Range(.62f,.85f)),52,.42f,.95f,lode.Grade(default,.5f),(int)lode.ore,Vector3.up,owner.veneer,.05f,thumbed:true);
+                        turn*Vector3.forward*(lode.reach*Range(.62f,.85f)),52,.42f,.95f,lode.Grade(default,.5f),(int)mineral,Vector3.up,owner.veneer,.05f,thumbed:true);
                     owner.footprint.Add(new Vector3(ox,lode.reach,oz));
                 }
                 Seed(6,9);

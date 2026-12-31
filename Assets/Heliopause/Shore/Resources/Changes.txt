@@ -1,3 +1,11 @@
+0406
+- Mine loose ore even when your earth canister is full
+- The Soil Hose digs where you aim. Press R for a graded path
+- Point at a Builder part to see its cost and what you lack
+- The furnace shows what's missing, time left and bars ready
+- Powered furnaces show a cable to the power post or floor
+- The launcher shows the download size above Install
+
 0405
 - Walk out of Swift and run past her engines without getting stuck
 - Keep pace longer in heat or cold, save air or reach farther

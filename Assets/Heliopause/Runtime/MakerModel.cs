@@ -28,6 +28,7 @@ namespace Heliopause
         protected readonly MakerSound sound;
         protected Material[] finishes;
         bool near=true, shown=true, fresh=true;
+        internal bool ShellVisible => shown;
         // No machine starts or stops at once.
         protected float work;
 

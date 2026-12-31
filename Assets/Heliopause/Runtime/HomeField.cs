@@ -155,6 +155,7 @@ namespace Heliopause
             internal readonly List<(CellSocket socket,Transform mount,ushort wall)> Sockets=new();
             internal readonly Dictionary<ushort,(Transform root,MakerModel model)> Stoves=new();
             internal HomeCord Cords, Cord;
+            internal FurnaceFeed Feed;
             internal (Vector3 from,Vector3 to,bool plugged,int floor) Laid;
             // The way of the ship cable, whether it is at its end, and when the reel took it in.
             internal readonly HomeWay Way=new();

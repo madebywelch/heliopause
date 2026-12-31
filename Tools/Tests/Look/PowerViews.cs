@@ -249,6 +249,36 @@ namespace Heliopause
             yield return View("power-cooler",site,new Vector3(-.31f,1.54f,.03f),new Vector3(-1.02f,1.51f,-1.28f),51,false);
         }
 
+        static IEnumerator FurnaceCable()
+        {
+            var site=Powered(0);
+            Fit(site,HomeKind.Furnace,new Vector3(.15f,0,1.95f),180,HomeMount.Floor);
+            Fit(site,HomeKind.PowerPost,new Vector3(2,0,2.35f),180,HomeMount.Floor);
+            place(new Vector3(9,0,9),0);
+            yield return Settle(90);
+            // The detached camera freezes the pilot's distance culling.
+            Stand(World(site,new Vector3(3.65f,.05f,.45f)));
+            yield return Settle(30);
+            var view=game.Home.Of(site);
+            Require(view.Feed==HomeField.FurnaceFeed.Cold,"no furnace lead on an empty bank");
+            Fill(site,9);
+            site.Find(HomeKind.Furnace,out var oven);
+            Require(view.Stoves[oven.Id].model.ShellVisible,"furnace in sight before detaching");
+            site.Lockers[oven.Id].Put(Stuff.Item(Matter.Quartz),12,0);
+            yield return Settle(120);
+            Require(view.Feed==HomeField.FurnaceFeed.Floor,"the bank feeds through the deck");
+            yield return shot("power-furnace-floor",World(site,new Vector3(1.48f,1.46f,.34f)),World(site,new Vector3(.36f,.60f,1.88f)),51);
+
+            site.Cable=new HomeCable { Carrier=-1, Ship=0, Lever=HomeLever.FromShip, Count=1 };
+            view.Stale=true;
+            yield return Settle(60);
+            Require(view.Feed==HomeField.FurnaceFeed.Post,"the ship feeds through the post");
+            double start=Time.realtimeSinceStartupAsDouble;
+            yield return frames(60);
+            Debug.Log($"LOOK furnace cable shared editor frame {(Time.realtimeSinceStartupAsDouble-start)*1000/60:F2} ms over 60 frames");
+            yield return shot("power-furnace-cable",World(site,new Vector3(1.45f,1.56f,-.36f)),World(site,new Vector3(1.02f,.61f,2.1f)),49);
+        }
+
         static IEnumerator Power()
         {
             BinarySystem.Reset(0);
@@ -256,6 +286,7 @@ namespace Heliopause
             place(new Vector3(18,0,4),0);
             yield return frames(20);
             // It ends in the air, so it runs alone.
+            if(only=="power-furnace-cable") { yield return FurnaceCable(); yield break; }
             if(only=="power-cooler") { yield return Cooler(); yield break; }
             if(only=="power-heater") { yield return Heater(); yield break; }
             if(only=="power-play") { yield return PlugIn(); yield break; }

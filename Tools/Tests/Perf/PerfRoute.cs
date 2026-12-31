@@ -600,6 +600,58 @@ namespace Heliopause
             }
         }
 
+        // The regular start leg selects a free flight. Here use Enter on a
+        // fresh title and keep timing until the black cover releases input.
+        IEnumerator NewJourney()
+        {
+            if(Journey.HasFlight) throw new InvalidOperationException("New journey needs an empty save folder");
+            double Now()=>Time.realtimeSinceStartupAsDouble;
+            double deadline=Now()+300;
+            while(TitleView.Current && TitleView.Current.MenuAlpha<1 && Now()<deadline) yield return null;
+            if(Now()>=deadline) throw new TimeoutException("Title did not appear");
+            Leg("menu");
+            double menu=Now();
+            Debug.Log($"PERF menu unix ms {DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()} sync {QualitySettings.vSyncCount} cap {Application.targetFrameRate}");
+            while(Now()-menu<5) yield return null;
+            Leg("loading");
+            keys.MakeCurrent();
+            double enter=Now();
+            Press(Key.Enter);
+            yield return null;
+            Press();
+            // OnGUI can accept Enter after this frame's coroutine update.
+            if(game && !game.Boarding) yield return new WaitForEndOfFrame();
+            if(!game || game.Way?.Flight!=Expedition.Departure.Settle)
+                throw new InvalidOperationException("Enter did not start New journey");
+            while(!game || game.Boarding || TitleView.Covers)
+            {
+                if(Now()-enter>300) throw new TimeoutException(game ? game.Waiting : "Changing scene");
+                if(!game) game=FindAnyObjectByType<Expedition>();
+                if(game)
+                {
+                    string phase=TitleView.Current && TitleView.Current.Cutting ? "blackout" :
+                        game.Way is { Aboard:true } ? "settling" :
+                        game.eyes && game.eyes.enabled ? "covered" : "loading";
+                    if(legs[^1]!=phase) Leg(phase);
+                }
+                yield return null;
+            }
+            if(game.AtTitle) throw new InvalidOperationException("Returned to title");
+            double open=Now();
+            Leg("aboard");
+            Debug.Log(FormattableString.Invariant($"PERF menu {menu:F3} enter {enter:F3} open {open:F3} wait {open-enter:F3} ship {game.Hull} seat {game.Seat} paused {game.Paused}"));
+            var start=game.transform.position;
+            keys.MakeCurrent();
+            Press(Key.W);
+            yield return null;
+            while(Now()-open<2 && Vector3.Distance(game.transform.position,start)<.05f) yield return null;
+            Press();
+            float travel=Vector3.Distance(game.transform.position,start);
+            Debug.Log(FormattableString.Invariant($"PERF travel {travel:F3} m at {Now()-enter:F3} s after Enter"));
+            if(travel<.05f) throw new TimeoutException("Could not take a step after New journey");
+            yield return For(8,t=>Face(Mathf.Min(360,t*50),5));
+        }
+
         IEnumerator Route()
         {
             keys=InputSystem.AddDevice<Keyboard>();
@@ -628,6 +680,11 @@ namespace Heliopause
                 Debug.Log("PERF camera mismatch, shader recording only");
             }
             Leg("title");
+            if(Wants("journey"))
+            {
+                yield return NewJourney();
+                yield break;
+            }
             // As long as a player takes to read the menu once it is drawn.
             for(int i=0;i<4;i++) yield return null;
             Debug.Log(FormattableString.Invariant($"PERF title drawn at {Time.realtimeSinceStartup:F1}s"));

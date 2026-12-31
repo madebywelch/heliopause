@@ -135,6 +135,7 @@ namespace Heliopause
         internal OreFlight(Expedition game) => this.game=game;
         internal bool Busy => coming.Count>0 || flying.Count>0;
         // More has broken off than can fly. On a new journey the tool waits for it instead of digging on for spoil.
+        internal bool RoomForBlock => coming.Count<=Waiting-2;
         internal bool Behind => game.Poor && coming.Count>=2;
         internal Action<Tool> Landed;
 

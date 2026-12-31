@@ -511,15 +511,7 @@ namespace Heliopause
             var site=v.Site;
             v.Movers.RemoveAll(m=>!site.Fittings.ContainsKey(m.Id) && Thin(m));
             v.Checked=0;
-            v.Cords??=new HomeCord("Home yard cables",v.Root);
-            v.Cords.Clear();
-            foreach(var f in site.Fittings.Values)
-            {
-                if(f.Mount!=HomeMount.Ground || !HomeShape.Wired(f.Kind)) continue;
-                Lead(site,f.Position,f.Kind,path);
-                v.Cords.Add(path,.014f);
-            }
-            v.Cords.Present();
+            YardCords(v,site.Has(HomeKind.Furnace)?Supply(site):FurnaceFeed.None);
             v.Laid=default;
             var kept=new HashSet<int>();
             void Socket(int number,ushort wall=0)
@@ -548,6 +540,119 @@ namespace Heliopause
                 Object.Destroy(v.Sockets[i].mount.gameObject);
                 v.Sockets.RemoveAt(i);
             }
+        }
+
+        internal enum FurnaceFeed { None, Cold, Floor, Post }
+
+        static FurnaceFeed Supply(HomeSite site) => Cold(site)?FurnaceFeed.Cold:
+            site.Cable.Plugged && site.Cable.Lever==HomeLever.FromShip?FurnaceFeed.Post:FurnaceFeed.Floor;
+
+        // One mesh with the other fixed leads. Re-sample when the home,
+        // supply or set of visible furnaces changes.
+        void YardCords(View v,FurnaceFeed feed)
+        {
+            var site=v.Site;
+            v.Feed=feed;
+            HomeFitting post=default;
+            bool direct=feed==FurnaceFeed.Post && site.Find(HomeKind.PowerPost,out post);
+            v.Cords??=new HomeCord("Home yard cables",v.Root);
+            v.Cords.Clear();
+            foreach(var f in site.Fittings.Values)
+            {
+                if(f.Kind==HomeKind.Furnace && feed is FurnaceFeed.Post or FurnaceFeed.Floor)
+                {
+                    if(v.Stoves.TryGetValue(f.Id,out var stove) && stove.model.ShellVisible) FurnaceLead(v,f,post,direct);
+                    continue;
+                }
+                if(f.Mount!=HomeMount.Ground || !HomeShape.Wired(f.Kind)) continue;
+                Lead(site,f.Position,f.Kind,path);
+                v.Cords.Add(path,.014f);
+            }
+            v.Cords.Present();
+        }
+
+        // The ship cord keeps v.Line for winding in, even when power switches off.
+        readonly List<Vector3> furnaceWay=new();
+        const float Jacket=.027f;
+        void FurnaceLead(View v,HomeFitting oven,HomeFitting post,bool direct)
+        {
+            var socket=oven.Position+oven.Rotation*new Vector3(-.45f,.23f,-.04f);
+            var outwards=oven.Rotation*Vector3.left;
+            var forward=oven.Rotation*Vector3.forward;
+            var foot=post.Position;
+            // On another storey the frame itself brings the power up.
+            if(direct && Abs(foot.y-oven.Position.y)<HomeShape.Pitch*.75f)
+            {
+                var way=furnaceWay;
+                way.Clear();
+                way.Add(socket);
+                var bend=socket+outwards*.34f;
+                way.Add(bend);
+                // Go round the casing if the post is on the far side.
+                if(Vector3.Dot(foot-bend,outwards)<0)
+                {
+                    float side=Vector3.Dot(foot-oven.Position,forward)>=0?1:-1;
+                    way.Add(bend+forward*(side*.66f));
+                    if(Vector3.Dot(foot-oven.Position,outwards)<0)
+                        way.Add(oven.Position-outwards*.7f+forward*(side*.66f));
+                }
+                var toward=Vector3.ProjectOnPlane(way[^1]-foot,Vector3.up).normalized;
+                way.Add(foot+toward*.21f+Vector3.up*.024f);
+                HomeCord.Haul(path,way,outwards,toward,Jacket,.07f,0,0,
+                    p=>Rest(v.Site,new Vector3(p.x,oven.Position.y+.1f,p.z)));
+                path.Insert(0,socket-outwards*.05f);
+                OverSteel(v.Site);
+                if(!ThroughWall(v.Site))
+                {
+                    v.Cords.Add(path,Jacket);
+                    return;
+                }
+            }
+
+            // The same socket feeds down into the deck. Tuck the bend
+            // alongside the casing when the socket faces a wall.
+            for(float span=.38f;span>.02f;span*=.5f)
+            {
+                var end=socket+outwards*span;
+                // At an open deck edge, curl back under the foot.
+                bool edge=oven.Mount==HomeMount.Floor &&
+                    (!HomeShape.CellAt(end,out var cell) || !v.Site.Parts.ContainsKey(cell));
+                path.Clear();
+                path.Add(socket-outwards*.05f);
+                for(int i=0;i<=12;i++)
+                {
+                    float t=i/12f;
+                    var p=socket+outwards*(span*t*(2-t))-Vector3.up*(.27f*t*t);
+                    if(edge) p+=Vector3.ProjectOnPlane(oven.Position-end,Vector3.up)*(t*t*t*t);
+                    path.Add(p);
+                }
+                if(ThroughWall(v.Site)) continue;
+                v.Cords.Add(path,Jacket);
+                return;
+            }
+        }
+
+        // Check the swept jacket, including slack. Count doors as walls
+        // so a lead never gets caught in a closing leaf.
+        bool ThroughWall(HomeSite site)
+        {
+            var extent=new UnityEngine.Bounds(path[0],Vector3.zero);
+            foreach(var point in path) extent.Encapsulate(point);
+            foreach(var part in site.Parts.Values)
+            {
+                int slot=HomeShape.Slot(part.Key);
+                if(slot==HomeShape.Floor || part.Kind==HomeKind.Steps) continue;
+                var size=slot==HomeShape.West?new Vector3(.12f,3,3.12f):new Vector3(3.12f,3,.12f);
+                var wall=new UnityEngine.Bounds(HomeShape.Centre(part.Key)+Vector3.up*1.5f,size+Vector3.one*(2*Jacket));
+                if(!extent.Intersects(wall)) continue;
+                for(int i=1;i<path.Count;i++)
+                {
+                    var a=path[i-1];
+                    var leg=path[i]-a;
+                    if(wall.Contains(a) || wall.IntersectRay(new Ray(a,leg),out float d) && d<=leg.magnitude) return true;
+                }
+            }
+            return false;
         }
 
         // Ground, or a deck that lies no higher than the cable comes from.
@@ -588,7 +693,12 @@ namespace Heliopause
                 if(mount.gameObject.activeSelf!=shown) mount.gameObject.SetActive(shown);
                 if(shown) socket.Tick(dt);
             }
-            Stoke(v,dt);
+            bool visibilityChanged=Stoke(v,dt);
+            if(v.Feed!=FurnaceFeed.None)
+            {
+                var feed=Supply(site);
+                if(feed!=v.Feed || visibilityChanged && feed!=FurnaceFeed.Cold) YardCords(v,feed);
+            }
             // Up is the lattice's own up. North of the planet is turned into it.
             var heading=Quaternion.Euler(0,-site.Anchor.Heading,0);
             var sun=heading*v.Sky.Star.Direction;

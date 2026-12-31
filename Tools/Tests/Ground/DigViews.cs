@@ -91,6 +91,44 @@ namespace Heliopause
             return best;
         }
 
+        static IEnumerator Choose(Action<(Lode lode,double x,double z,float2 way)> ready)
+        {
+            var site=Site();
+            foreach(string mineral in new[]{"Copper","Quartz"})
+            {
+                if(site.lode.half>0) break;
+                if(!OreSurvey.Find(OceanWorld.World,mineral,false,out var reef,forDig:true)) continue;
+                GroundWrecks.game=game;
+                yield return GroundBreaks.Land(reef.berth);
+                site=Site();
+            }
+            Require(site.lode.half>0,"a vein lies within reach of the ship");
+            ready(site);
+        }
+
+        public static IEnumerator Approach(Expedition expedition,Action<Vector3,float> ready)
+        {
+            game=expedition;
+            (Lode lode,double x,double z,float2 way) site=default;
+            yield return Choose(found=>site=found);
+            var (lode,x,z,w)=site;
+            float height=Surface(x,z)-4.5f;
+            // Leave the final metres to the hand. The open end meets the
+            // turf at the same angle that the camera follows down to the vein.
+            double3 Point(float d) => new(x-w.x*d,height+.4f*d,z-w.y*d);
+            for(int i=18;i>4;i-=2)
+            {
+                var at=Point(i);
+                GroundJudge.Now(OceanWorld.World,new GroundChange(GroundKind.Dig,GroundForm.Round,
+                    at,(float3)(Point(i-2)-at),1.45f,0,0,only:Matter.Soil));
+            }
+            yield return Settle();
+            var start=Point(17);
+            var forward=Quaternion.Inverse(game.Rotation)*new Vector3(w.x,0,w.y);
+            Say($"film approach to {lode.ore} at {x:F1}, {z:F1}, depth 4.5 m");
+            ready(World(start.x,Surface(start.x,start.z),start.z),Quaternion.LookRotation(forward).eulerAngles.y);
+        }
+
         static double spent, peak, longest, total;
         static int frames;
         static IEnumerator Measure(string label,Func<bool> more)
@@ -122,16 +160,8 @@ namespace Heliopause
                 yield return GroundTrials.Run(expedition,wanted,photograph,stand);
                 yield break;
             }
-            var site=Site();
-            foreach(string mineral in new[]{"Copper","Quartz"})
-            {
-                if(site.lode.half>0) break;
-                if(!OreSurvey.Find(OceanWorld.World,mineral,false,out var reef,forDig:true)) continue;
-                GroundWrecks.game=game;
-                yield return GroundBreaks.Land(reef.berth);
-                site=Site();
-            }
-            Require(site.lode.half>0,"a vein lies within reach of the ship");
+            (Lode lode,double x,double z,float2 way) site=default;
+            yield return Choose(found=>site=found);
             var (lode,vx,vz,way)=site;
             float level=Surface(vx,vz);
             Say($"vein of {lode.ore} at {vx:F1}, {vz:F1}, {level:F1} m above datum, {Math.Sqrt((vx-East)*(vx-East)+(vz-North)*(vz-North)):F0} m from the ship, half thickness {lode.half:F2} m");

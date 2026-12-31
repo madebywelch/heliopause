@@ -36,6 +36,7 @@ namespace Heliopause
             public Vector2Int? gravelCentre;
             public int gravelPaving;
             public List<Vector3> footprint = new();
+            public List<OreBlock> blocks = new();
             public readonly List<Vector2> lumps = new();    // Where each clod lies, in the order of their mesh
             public bool land, ready, reserve, changed, shiftRock, desert, ore, worn;
             public bool sunk, waded; // Under deep water, and somebody has gone in there
@@ -151,6 +152,7 @@ namespace Heliopause
             RockProbe = Overlaps;
             LateProbe = Lagging;
             RockSurvey = Rocks;
+            GroundJudge.Islands = this;
             CoastProbe = Coastline;
             ImpactField.Changed += OnCrash;
             GroundLedger.Moved += OnImpact;
@@ -949,6 +951,7 @@ namespace Heliopause
             if (FloorProbe == Probe) FloorProbe = null;
             if (RockProbe == Overlaps) RockProbe = null;
             if (LateProbe == Lagging) LateProbe = null;
+            if (GroundJudge.Islands == this) GroundJudge.Islands = null;
             if (RockSurvey == Rocks) RockSurvey = null;
             if (CoastProbe == Coastline) CoastProbe = null;
             Shader.SetGlobalTexture(FloorAtlas, null);

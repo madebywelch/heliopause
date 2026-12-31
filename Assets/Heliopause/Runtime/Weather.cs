@@ -35,6 +35,7 @@ namespace Heliopause
         readonly Vector4[] banks=new Vector4[OceanWorld.WorldCount];
         readonly Vector4[] gyres=new Vector4[OceanWorld.WorldCount];
         IslandStream islands;
+        internal IslandStream Islands => islands;
         internal Material Rock { get; private set; } // of the ground, with its scanned grain
         internal bool TerrainReady => isActiveAndEnabled && islands!=null && !quitting;
         internal readonly OreSweep Minerals=new();

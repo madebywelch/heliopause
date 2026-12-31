@@ -8,8 +8,8 @@ float4 _DigHead;    // Where the stroke has got to, and its half width
 float4 _DigStep;    // Way back to where it was, shrinking to nought
 float4 _DigKind;    // One for a fill, form
 float4 _DigMark;    // Where the brush lies, and its half width
-float4 _DigMarkUp;  // Away from the planet, and 0 brush, 1 passage, 2 level
-float4 _DigMarkWay; // Ahead along a passage, or out of the plane. w is the projection distance on rock
+float4 _DigMarkUp;  // Away from the planet, negative hit distance for brush, 1 passage, 2 level
+float4 _DigMarkWay; // Ahead along a passage, or out of the plane. w is the projection distance on rock or negative stroke length
 float4 _DigMarkTint;
 
 float3 DigStep(float3 world)
@@ -48,6 +48,7 @@ float3 DigLight(float3 lit, float3 world, float dist)
     float3 q = world-_DigMark.xyz, up = _DigMarkUp.xyz;
     float reach = _DigMark.w, high = dot(q,up), edge, inside = 1;
     float3 tint = _DigMarkTint.rgb;
+    float guide = 0;
     if (_DigMarkUp.w>1.5)
     {
         edge = length(q-up*high)-reach;
@@ -70,11 +71,40 @@ float3 DigLight(float3 lit, float3 world, float dist)
         float depth = _DigMarkWay.w, along = dot(q,_DigMarkWay.xyz);
         edge = length(q-along*_DigMarkWay.xyz)*depth/max(.001,depth+along)-reach;
     }
+    else if (_DigMarkWay.w<0)
+    {
+        // The footprint is the intersection with the actual swept ball.
+        float3 axis = _DigMarkWay.xyz;
+        float lead = -_DigMarkWay.w, along = dot(q,axis);
+        edge = length(q-axis*clamp(along,0,lead))-reach;
+
+        // The cut itself is end-on. Draw its side view from the left rim
+        // at a fixed angular scale, with local level and metre marks.
+        float eye = -_DigMarkUp.w;
+        float2 p = mul((float3x3)UNITY_MATRIX_V,q).xy/max(.01,eye+along);
+        p.x += clamp(reach/max(.01,eye),.14,.32);
+        p *= 20;
+        if (max(abs(p.x),abs(p.y))<2.3)
+        {
+            float rise = clamp(dot(axis,up),-1,1);
+            float2 slope = float2(sqrt(saturate(1-rise*rise)),rise);
+            float depth = reach+lead;
+            float run = dot(p,slope);
+            float stroke = length(p-slope*clamp(run,0,depth));
+            float ends = min(length(p),length(p-slope*depth));
+            float tick = clamp(round(run),1,2);
+            float across = dot(p,float2(-slope.y,slope.x));
+            float mark = tick<=depth ? max(abs(run-tick),abs(across)-.09) : 1;
+            float level = max(abs(p.y),abs(p.x-.9)-1.2);
+            guide = .36*(1-smoothstep(.018,.043,level))
+                  + 1-smoothstep(.025,.055,min(min(stroke,ends-.05),mark));
+        }
+    }
     else edge = length(q)-reach;
     float thin = .009+.0011*dist;
     float rim = 1-smoothstep(thin,2.2*thin,abs(edge));
     float glow = edge<0 ? .10*inside*(.35+.65*exp(edge*7/max(.3,reach))) : .10*exp(-edge*26);
     float bright = dot(lit,float3(.25,.6,.15));
-    return lit+tint*((bright*1.7+.035)*(rim+glow)*_DigMarkTint.a);
+    return lit+tint*((bright*1.7+.035)*(rim+glow+guide)*_DigMarkTint.a);
 }
 #endif

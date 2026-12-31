@@ -39,29 +39,29 @@ impl Trouble {
     pub fn sentence(&self, installed: bool) -> String {
         let play = if installed { " You can still play." } else { "" };
         match self.kind {
-            Kind::Offline => format!("There is no internet connection right now.{play}"),
-            Kind::NoAnswer => format!("The place where the game lies does not answer right now.{play}"),
-            Kind::Login => format!("This network does not let the launcher through. It may want you to log in first.{play}"),
-            Kind::Gone => format!("This build made room for a newer one. The launcher looks for it now.{play}"),
-            Kind::Clock => format!("The date or time of this computer is wrong, so no safe connection is possible.{play}"),
-            Kind::DiskFull if self.missing > 0 => format!("There is not enough room on the disk. {} more is needed.{play}", size(self.missing)),
-            Kind::DiskFull => format!("There is not enough room on the disk.{play}"),
-            Kind::Held => format!("Another program, often the virus scanner, is holding a file of the game.{play}"),
-            Kind::NoWrite => format!("The computer does not let the launcher write to its own folder.{play}"),
-            Kind::Damaged => "Some files of the game are damaged.".into(),
-            Kind::Spoiled => format!("Part of the download arrived damaged and was thrown away.{play}"),
-            Kind::Unsigned => format!("The update does not carry our signature, so it was not used.{play}"),
+            Kind::Offline => format!("No internet connection.{play}"),
+            Kind::NoAnswer => format!("The download server is not responding.{play}"),
+            Kind::Login => format!("This network may require sign-in.{play}"),
+            Kind::Gone => format!("Build unavailable. Checking for updates.{play}"),
+            Kind::Clock => format!("Incorrect date or time prevents a secure connection.{play}"),
+            Kind::DiskFull if self.missing > 0 => format!("Free up another {} on disk.{play}", size(self.missing)),
+            Kind::DiskFull => format!("Not enough disk space.{play}"),
+            Kind::Held => format!("Another program, possibly your antivirus, is using a game file.{play}"),
+            Kind::NoWrite => format!("The launcher cannot write to its folder.{play}"),
+            Kind::Damaged => "Some game files are damaged.".into(),
+            Kind::Spoiled => format!("Part of the download was damaged and discarded.{play}"),
+            Kind::Unsigned => format!("Update rejected. Signature could not be verified.{play}"),
             Kind::Running => "Heliopause is already open.".into(),
-            Kind::Blocked => "The virus scanner of this computer blocked the game.".into(),
-            Kind::Refused => "Windows does not let the game start, because it does not know it yet.".into(),
+            Kind::Blocked => "Your antivirus blocked the game.".into(),
+            Kind::Refused => "Windows blocked the game because it is unrecognized.".into(),
             Kind::TrialClosed(build) => format!("Build {build:04} closed."),
             Kind::Graphics(_) => {
                 let card = if self.card.is_empty() { "your graphics card" } else { &self.card };
-                format!("The graphics driver is the likely cause. Update the driver for {card}, then restart your PC.")
+                format!("Try updating the driver for {card}, then restart your PC.")
             }
-            Kind::Closed => "The game closed right after it started.".into(),
-            Kind::NoGame => "There is no game for this kind of computer yet.".into(),
-            Kind::Stopped => format!("The download was stopped.{play}"),
+            Kind::Closed => "The game closed on startup.".into(),
+            Kind::NoGame => "Heliopause is not yet available for this computer.".into(),
+            Kind::Stopped => format!("Download stopped.{play}"),
             Kind::Other => format!("Something went wrong.{play}"),
         }
     }
@@ -127,6 +127,6 @@ mod tests {
             assert!(trouble.sentence(true).ends_with('.') && trouble.sentence(true).len() < 130 && !trouble.help().1.is_empty());
             assert!(!trouble.sentence(false).contains("still play"));
         }
-        assert!(Trouble::room(2_340_000_000).sentence(false).contains("2.3 GB more is needed"));
+        assert!(Trouble::room(2_340_000_000).sentence(false).contains("Free up another 2.3 GB on disk"));
     }
 }

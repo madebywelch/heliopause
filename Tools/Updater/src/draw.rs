@@ -98,7 +98,7 @@ impl Painter {
             let more = lines.len() - wrapped.len();
             if more > 0 { high += 26.0; }
             slab(&mut map, s, x, y, wide, high, 8.0, HULL, 237);
-            self.text(&mut map, s, "What is new", x + 18.0, y + 29.0, 13.0, true, RAIN, 255);
+            self.text(&mut map, s, "What's new", x + 18.0, y + 29.0, 13.0, true, RAIN, 255);
             self.text(&mut map, s, title, x + 18.0, y + 53.0, 16.0, true, SOUNDING, 255);
             let mut line = y + 80.0;
             for note in &wrapped {
@@ -129,7 +129,7 @@ impl Painter {
                 clip.fill_path(&PathBuilder::from_rect(Rect::from_xywh(x * s, y * s, (wide * f).max(1.0) * s, high * s).unwrap()), FillRule::Winding, true, Transform::identity());
                 fill(&mut map, &round(x * s, y * s, wide * s, high * s, 8.0 * s), SOUNDING, 255, Some(&clip));
             }
-            let text = format!("{} percent", (f * 100.0).floor() as u32);
+            let text = format!("{}%", (f * 100.0).floor() as u32);
             let at = x + (wide - self.width(&text, 24.0, true)) / 2.0;
             // Dark on the filled part, light on the rest.
             self.split(&mut map, s, &text, at, y + 42.0, 24.0, x + wide * f);

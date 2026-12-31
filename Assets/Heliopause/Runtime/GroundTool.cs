@@ -157,7 +157,7 @@ namespace Heliopause
 
         // Firm ground takes up more room once it is broken. Spoil already does.
         internal static float Bank(ref float hopper,in GroundJudge.Yield got) =>
-            hopper=Mathf.Clamp(hopper+(got.soil+got.rock+got.ore)*GroundJudge.Bulk+got.spoil-got.poured,0,Full);
+            hopper=Mathf.Clamp(hopper+(got.soil+got.rock)*GroundJudge.Bulk+got.spoil-got.poured,0,Full);
 
         // The host has judged a stroke of this pilot and says what it gave.
         internal void Receipt(in GroundJudge.Yield got,float held,GroundKind kind)
@@ -168,12 +168,14 @@ namespace Heliopause
 
         void Answer(in GroundJudge.Yield got,GroundKind kind)
         {
+            bool block=false;
             if(!got.crumb)
             {
                 // Answers come in the order of the questions. When nothing came of
                 // one, nobody else will ever hear of it.
                 if(owed.Count>0 && owed.Dequeue() is var one)
                 {
+                    block=one.change.Block;
                     Piece(one.change,one.contact,got);
                     bool nothing=got.Volume+got.poured<=0;
                     if(nothing) GroundLedger.Drop(World,one.change);
@@ -192,8 +194,16 @@ namespace Heliopause
                 if(kind==GroundKind.Fill) fillRefused=true;
                 Hint(got.refusal);
             }
+            else if(block && got.ore>0)
+            {
+                // A whole stone never goes into the fractional seam tally,
+                // even for poor gold that would count as dust in a soil cut.
+                var lump=Heliopause.Stuff.Lump(got.best,got.grade);
+                game.Goods.Flight.Offer(lump,true);
+                if(got.ore>1.5f*IslandStream.OreBlock.Lump) game.Goods.Flight.Offer(lump,true);
+            }
             else if(got.ore>.01f && !game.Goods.Found(got) && !GroundJudge.Dusty(got)) Said?.Invoke(FormattableString.Invariant($"{Ore.Of(got.best).Name}, {got.ore:0.00} m3 at {100*got.grade:0}% grade"));
-            if(kind==GroundKind.Dig && got.Volume>0 && hopper>=Full) Hint("Canister full. Extra earth is lost");
+            if(kind==GroundKind.Dig && got.soil+got.rock+got.spoil>0 && hopper>=Full) Hint("Canister full. Extra earth is lost");
         }
 
         void Hint(string text)

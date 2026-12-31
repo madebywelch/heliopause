@@ -55,6 +55,12 @@ namespace Heliopause
             Require(true,"4000 random names clean to a form that stays clean");
         }
 
+        // StarPlot.Tick flies between levels in unscaled time, even in batch capture.
+        static IEnumerator SettleChart(float seconds=1)
+        {
+            for(float elapsed=0;elapsed<seconds;elapsed+=Time.unscaledDeltaTime) yield return null;
+        }
+
         static IEnumerator SurfacePins(int destination)
         {
             var map=game.Map;
@@ -62,13 +68,23 @@ namespace Heliopause
             bool course=game.Route.DestinationSet;
             var freight=game.Manifest.Count;
             PlaceNames();
-            IEnumerator Focus()
+            IEnumerator DoubleClickWorld()
             {
-                yield return Tap(Key.M);
                 for(int i=0;i<2;i++)
                 {
                     var label=map.WorldLabel(destination);
                     yield return Click(label.width>0?label.center:map.WorldPixel(destination));
+                }
+                yield return SettleChart();
+            }
+            IEnumerator Focus()
+            {
+                yield return Tap(Key.M);
+                yield return DoubleClickWorld();
+                if(StarPlot.Group(destination)>=0)
+                {
+                    Require(map.FocusedWorld<0 && map.Zoom>1,"double-click shows the planet and moon");
+                    yield return DoubleClickWorld();
                 }
                 Require(map.FocusedWorld==destination,"double-click opens planet view");
             }
@@ -131,7 +147,15 @@ namespace Heliopause
             map.ClearSurfacePins();
             if(!course) game.Route.ClearDestination();
             yield return Tap(Key.Escape);
-            Require(map.Open && map.FocusedWorld<0,"back to the system");
+            Require(map.Open && map.FocusedWorld==destination,"Escape dismisses the place inspector on the globe");
+            yield return Tap(Key.Escape);
+            yield return SettleChart();
+            if(StarPlot.Group(destination)>=0)
+            {
+                yield return Tap(Key.Escape);
+                yield return SettleChart();
+            }
+            Require(map.Open && map.FocusedWorld<0 && Mathf.Approximately(map.Zoom,1),"back to the system");
             yield return RightClick(map.WorldPixel(destination));
             Require(map.FocusedWorld==destination && !map.Naming && map.SurfacePinCount(destination)==0,
                 "right-click a planet in the system view to come close enough to name a spot");
@@ -157,11 +181,13 @@ namespace Heliopause
             yield return Write("Below us");
             yield return Tap(Key.Enter);
             yield return Tap(Key.Escape);
+            yield return SettleChart();
             Require(map.Open && map.FocusedWorld<0,"Escape leaves the globe");
             if(StarPlot.Group(world)>=0)
             {
                 yield return Tap(Key.Escape);
-                Require(map.Open && map.FocusedWorld<0,"Escape leaves the planet and moon for the system");
+                yield return SettleChart();
+                Require(map.Open && map.FocusedWorld<0 && Mathf.Approximately(map.Zoom,1),"Escape leaves the planet and moon for the system");
             }
             yield return Tap(Key.Escape);
             Require(!map.Open && game.InOrbit && !game.Route.Assisting && map.Place(world,0).Name=="Below us","and then to the windscreen");
@@ -218,6 +244,12 @@ namespace Heliopause
             Require(map.SurfacePinCount(world)==1 && map.Place(world,0).Name=="New name","and the newer name is not lost");
             map.ClearSurfacePins();
 
+            // On foot the chart opens at ground level. Take the planet path and dismiss its card.
+            yield return Click(map.WorldPathButton.center);
+            yield return SettleChart(3);
+            yield return Tap(Key.Escape);
+            Require(map.Open && map.FocusedWorld==world && Mathf.Approximately(map.Zoom,1),"planet path returns to the whole globe");
+
             // A pixel of the whole globe is kilometres of ground.
             float unit=Mathf.Min(Screen.width/1280f,Screen.height/800f);
             for(int pass=0;pass<2;pass++)
@@ -234,12 +266,16 @@ namespace Heliopause
                 Require(map.Naming && map.TrySurfacePin(world,out var far,out var off) &&
                     Expedition.Course(game,game.Latitude,game.SurfaceAngle,far,off).magnitude>1000,"a click well away means the place it points at");
                 yield return Tap(Key.Escape);
-                for(int i=0;i<20 && pass==0;i++)
+                if(pass!=0) break;
+                // Twelve notches give about 59x, where 60 pixels still span over a kilometre.
+                for(int i=0;i<12;i++)
                 {
                     InputSystem.QueueStateEvent(mouse,new MouseState {position=map.HerePixel(game),scroll=new Vector2(0,120)});
                     InputSystem.Update();
                     yield return null;
                 }
+                InputSystem.Update(); // Clear the last wheel delta during manual input.
+                yield return SettleChart(2);
             }
             Require(map.Zoom>39 && map.Open && map.SurfacePinCount(world)==0,"checked on the whole globe and close up");
 

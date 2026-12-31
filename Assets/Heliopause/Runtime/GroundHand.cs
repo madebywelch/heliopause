@@ -123,13 +123,13 @@ namespace Heliopause
         // Where the last passage ended and how its floor lay there.
         double3 tail=double.MaxValue;
         float lay;
-        bool aimed, bound, plane, forced, fillRefused, blocked;
+        bool aimed, bound, plane, fillRefused, blocked;
         PadSurvey grading;
         double3? flag;
         Vector3 aim;                // Where the sight line meets the ground, in the scene
         double3 spotAt;             // The same place on the planet
         float3 up;                  // The way out of the ground there
-        float distance, rowing, grade, wanted, rest;
+        float distance, grade, rest;
         double3 level;              // A point of the plane that is being drawn
         float3 tilt;                // and its normal
         float hard;                 // Share of rock under the nozzle
@@ -249,7 +249,7 @@ namespace Heliopause
             PumpTick(hands,dt);
             bool free=Free && game.Tools.MouthOpen;
             if(!free) cutting=null;
-            if(!free) { if(grading!=null) plane=false; grading=null; Close(dig); Close(fill); }
+            if(!free) { plane=bound=false; grading=null; Close(dig); Close(fill); }
             Doing=Work.None;
             blocked=false;
             // The first sight line needs a whole plot. Spread its lattice
@@ -278,7 +278,7 @@ namespace Heliopause
                     aimed=!Levels && FollowOre(game.eyes.transform);
                     ironFace=aimed && mining.Ore==Matter.Iron;
                 }
-                else Look(dt,out tree);
+                else Look(dt,hands?.Held(Act.Pour)==true && !heldDig,out tree);
                 mining.Spent=locked && !mining.Aimed;
                 bool take=hands?.Held(Act.Dig)==true, give=!take && hands?.Held(Act.Pour)==true;
                 if(CutTree(tree,take,hands,dt)) take=false;
@@ -290,13 +290,12 @@ namespace Heliopause
                     Close(fill);
                     // The host answers a guest only when it judges the stroke, so he cannot wait for it.
                     if(!take && !give && (GroundLog.Guest || owed.Count==0)) fillRefused=false;
-                    if(blocked) rowing=0;
                 }
                 else if(give) Give(dt);
                 else if(locked) Mine(dt);
                 else if(game.AtEarth && Hollow(dt)) { }
+                else if(Levels && (bound || !plane && Passage(hands))) Bore(dt);
                 else if(Levels) Even(dt);
-                else if(!mining.Aimed && !mining.Spent && Rowing(hands,dt)) Bore(dt);
                 else Mine(dt);
                 if(Doing==Work.None && (take || give) && !aimed && !mining.Spent) Hint(blocked?"The tool is blocked":"Too far away");
             }
@@ -361,6 +360,8 @@ namespace Heliopause
             if(step!=0) Brush=Mathf.Round(Mathf.Clamp(Brush+.1f*step,Least,Most)*10)*.1f;
             if(!hands.Down(Act.Even)) return;
             Levels=!Levels;
+            plane=bound=false;
+            grading=null;
             Close(dig);
             Close(fill);
             game.SwitchSound(Levels);
@@ -419,7 +420,7 @@ namespace Heliopause
             !Physics.Linecast(from,to,out var hit,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore) || hit.collider==tree;
 
         // Five lines instead of one, or a single facet would turn the nozzle.
-        void Look(float dt,out FloraTrunk tree)
+        void Look(float dt,bool handsPour,out FloraTrunk tree)
         {
             tree=null;
             var eye=game.eyes.transform;
@@ -431,9 +432,15 @@ namespace Heliopause
             if(blocked && hit.distance<=3 && nozzle && hit.collider.TryGetComponent<FloraTrunk>(out var trunk) &&
                 trunk.field.CanCut(trunk) && ClearTo(eye.position,nozzle.position,hit.collider) && ClearTo(nozzle.position,hit.point,hit.collider))
                 tree=trunk;
-            if(hitSomething && !blocked && !Levels)
+            if(!blocked && !Levels)
             {
-                var ore=Face(hit,out centre);
+                var ore=hitSomething?Face(hit,out centre,out surfaceBlock):Matter.Air;
+                if(ore<Matter.Quartz && game.weather.Islands.NearBlock(eye.position,eye.forward,out var near))
+                {
+                    hitSomething=true;
+                    hit=near;
+                    ore=Face(hit,out centre,out surfaceBlock);
+                }
                 if(ore>=Matter.Quartz)
                 {
                     if(Route(eye,hit,out var bend)) Target(hit,ore,bend);
@@ -458,12 +465,15 @@ namespace Heliopause
             var place=Planet(hit.point);
             // A block that stands out of the ground is the tip of a vein, and the tool takes it from the
             // foot: the ground under it gives the ore, and the block comes down with it.
-            var within=place+(double3)(float3)(game.Rotation*eye.forward)*.2;
-            float foot=GroundLedger.Floor(within.x,(float)within.y,within.z,GroundLedger.Top(within.x,within.z,IntactHeight(within.x,within.z)));
-            if(place.y-foot is >.12 and <4)
+            if(mining.Aimed || ironFace || Levels || handsPour)
             {
-                place.y=foot;
-                way=new float3(0,1,0);
+                var within=place+(double3)(float3)(game.Rotation*eye.forward)*.2;
+                float foot=GroundLedger.Floor(within.x,(float)within.y,within.z,GroundLedger.Top(within.x,within.z,IntactHeight(within.x,within.z)));
+                if(place.y-foot is >.12 and <4)
+                {
+                    place.y=foot;
+                    way=new float3(0,1,0);
+                }
             }
             up=math.normalizesafe(math.distance(place,spotAt)>Brush+.6f?way:math.lerp(up,way,1-Mathf.Exp(-11*dt)),new float3(0,1,0));
             spotAt=place;
@@ -493,14 +503,21 @@ namespace Heliopause
             Close(fill);
             if(!aimed) { Close(dig); return; }
             Doing=Work.Take;
-            var start=spotAt+up*Brush;
-            if(!dig.Is(GroundKind.Dig,GroundForm.Round,Brush) || math.distance(dig.now,start)>2*Brush+.8f)
+            var way=(float3)(game.Rotation*game.eyes.transform.forward);
+            var contact=Planet(aim);
+            // A tap sweeps a round cutter from the visible face. A held cut
+            // continues from its centre, even while the collider catches up.
+            var offset=(float3)(contact-dig.now);
+            if(!dig.Is(GroundKind.Dig,GroundForm.Round,Brush) || dig.only!=Matter.Soil ||
+                math.length(offset)>1.5f*Brush+.3f)
             {
                 Close(dig);
-                dig.Start(GroundKind.Dig,GroundForm.Round,Brush,0,start,Matter.Soil);
+                dig.Start(GroundKind.Dig,GroundForm.Round,Brush,0,contact,Matter.Soil);
+                dig.now=dig.good=contact+way*Lead;
+                moved+=math.PI*Brush*Brush*(2*Brush/3+Lead)*GroundJudge.Bulk;
             }
-            float speed=Speed(Brush);
-            // Press and the split into straight strokes must sample at the same
+            float speed=Opening*(game.Goods.Flight.Behind?.3f:1);
+            // Steering and the split into straight strokes must sample at the same
             // rate. Between samples show the partial bite from the last good point.
             const float interval=1f/30;
             while(dt>1e-7f)
@@ -509,8 +526,13 @@ namespace Heliopause
                 moved+=2.2f*Brush*Brush*speed*step*GroundJudge.Bulk;
                 bite+=step;
                 dt-=step;
-                dig.now=dig.good;
-                Press(ref dig.now,spotAt,up,Brush,speed,.45f*Brush+.12f,Brush,bite);
+                var delta=(float3)(contact-dig.good);
+                float along=math.dot(delta,way);
+                var sideways=delta-way*along;
+                // Keep the centre on the sight line. Never run through a face
+                // that has yet to be exposed, or snap back to an old mesh.
+                float advance=math.clamp(speed*bite,0,math.max(0,along+Lead));
+                dig.now=dig.good+way*advance+sideways*(1-Mathf.Exp(-22*bite));
                 if(bite<interval-1e-7f) break;
                 Follow(dig,.03f+.05f*Brush);
                 bite=0;
@@ -608,21 +630,12 @@ namespace Heliopause
 
         // ---------------------------------------------------------- a passage
 
-        // Somebody who walks at a wall, or down into the ground, wants to go on.
-        bool Rowing(Hands hands,float dt)
-        {
-            bool ahead=hands.Walk.z>.35f;
-            float down=-Mathf.Asin(Mathf.Clamp((game.Rotation*game.eyes.transform.forward).y,-1,1))*Mathf.Rad2Deg;
-            bool wall=aimed && up.y<.55f && distance<4.6f, slope=aimed && down>13;
-            rowing=ahead && (wall || slope || bound)?.7f:rowing-dt;
-            // Level as long as he looks about level, and never steeper than he can walk.
-            wanted=Mathf.Tan(Mathf.Sign(down)*Mathf.Clamp(Mathf.Abs(down)-13,0,29)*Mathf.Deg2Rad);
-            if(rowing>0 && (bound || wall || slope)) return true;
-            // Whoever stops with the button held does not dig a hole into his own floor.
-            if(bound && !wall) return true;
-            bound=false;
-            return false;
-        }
+        float Lead => .35f*Brush;
+
+        // Choose once per Level pull. A survey or an existing plane keeps
+        // its mark even when the pilot starts walking.
+        bool Passage(Hands hands) => aimed && hands?.Walk.z>.35f && game.Build?.Grade==null &&
+            (up.y<.55f && distance<4.6f || (game.Rotation*game.eyes.transform.forward).y<-Mathf.Sin(13*Mathf.Deg2Rad));
 
         float3 Heading()
         {
@@ -658,12 +671,14 @@ namespace Heliopause
             dig.now+=way*step-aside*(1-Mathf.Exp(-3*dt*(step>0?1:0)));
             // The floor bends by so much with every metre, however fast he nods. Over
             // floor that is open already it comes down to it and leaves no hump.
+            float down=-Mathf.Asin(Mathf.Clamp((game.Rotation*game.eyes.transform.forward).y,-1,1))*Mathf.Rad2Deg;
+            float wanted=Mathf.Tan(Mathf.Sign(down)*Mathf.Clamp(Mathf.Abs(down)-13,0,29)*Mathf.Deg2Rad);
             grade=Mathf.MoveTowards(grade,wanted,Bend*step);
             dig.now.y-=grade*step;
             if(step>0 && Bed(dig.now,.3f,.6f,out double y) && dig.now.y-y>.04) dig.now.y-=math.min(dig.now.y-y-.02,.35*step);
             dig.lie=-grade;
             (tail,lay)=(dig.now,grade);
-            if(step<=0 && rowing<.5f) Doing=Work.None;
+            if(step<=0) Doing=Work.None;
             moved+=4.4f*step*(aimed && distance<5?1:0)*GroundJudge.Bulk;
             Follow(dig,.035f);
         }
@@ -949,7 +964,7 @@ namespace Heliopause
                 Send(); // Remove the unfinished preview but keep earlier requests.
                 return;
             }
-            if(t.Preview)
+            if(t.Preview && !change.Block)
             {
                 asked.Add((change,Time.time));
                 stream.Moved(t.Previous,t.now,change);
@@ -1047,11 +1062,10 @@ namespace Heliopause
             Shader.SetGlobalVector(MarkTint,new Vector4(tint.r,tint.g,tint.b,shine));
             if(!on) return;
             var above=Quaternion.Inverse(game.Rotation)*Vector3.up;
-            bool wall=up.y<.55f && distance<4.6f;
-            bool passage=!Levels && (bound || hands?.Walk.z>.35f && wall);
-            var way=Quaternion.Inverse(game.Rotation)*(Vector3)Heading();
+            bool passage=Levels && (bound || !plane && Passage(hands));
             if(passage)
             {
+                var way=Quaternion.Inverse(game.Rotation)*(Vector3)Heading();
                 var feet=game.transform.position;
                 if(bound) feet+=above*(float)(dig.now.y-Planet(feet).y);
                 Shader.SetGlobalVector(MarkAt,new Vector4(feet.x,feet.y,feet.z,Way));
@@ -1061,9 +1075,11 @@ namespace Heliopause
             {
                 Shader.SetGlobalVector(MarkAt,new Vector4(aim.x,aim.y,aim.z,Brush));
                 var normal=plane?Quaternion.Inverse(game.Rotation)*(Vector3)tilt:game.eyes.transform.forward;
-                Shader.SetGlobalVector(MarkWay,new Vector4(normal.x,normal.y,normal.z,!plane && ironFace?distance:0));
+                bool round=!Levels && Doing!=Work.Give && !ironFace;
+                float projection=round?-Lead:!plane && ironFace?distance:0;
+                Shader.SetGlobalVector(MarkWay,new Vector4(normal.x,normal.y,normal.z,projection));
             }
-            Shader.SetGlobalVector(MarkUp,new Vector4(above.x,above.y,above.z,passage?1:Levels?2:0));
+            Shader.SetGlobalVector(MarkUp,new Vector4(above.x,above.y,above.z,passage?1:Levels?2:-distance));
         }
 
         float dark, asking, adapted;

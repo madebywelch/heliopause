@@ -66,6 +66,8 @@ namespace Heliopause
         // knows where ships, pilots and depots are.
         [NoAutoStaticsCleanup] internal static Func<int,GroundChange,string> Veto;
 
+        [NoAutoStaticsCleanup] internal static IslandStream Islands;
+
         internal static bool Idle => current==null && waiting.Count==0;
 
         internal static void Ask(int world,in GroundChange wish,Action<Yield> done,Func<float> available=null,Sample[] samples=null)
@@ -203,6 +205,13 @@ namespace Heliopause
             {
                 current=null;
                 if(!c.crumb) c.done(new Yield { refusal=reason });
+                return;
+            }
+            if(c.wish.Block)
+            {
+                var block=Islands?.Collect(c.world,c.wish)??default;
+                current=null;
+                c.done(block.ore>0 && (c.measure || GroundLedger.Commit(c.world,c.wish))?block:default);
                 return;
             }
             if(!c.measure) c.wish=GroundLedger.Retain(c.world,c.wish);

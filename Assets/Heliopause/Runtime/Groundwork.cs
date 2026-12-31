@@ -8,6 +8,104 @@ namespace Heliopause
 {
     sealed partial class IslandStream
     {
+        // Triangle numbers survive a fall. Keep the original seat for replay,
+        // and the settled centre for aiming at the piece on the screen.
+        internal struct OreBlock
+        {
+            // Use the normal ore face allowance for one lump. Small stones
+            // come in whole, a larger block breaks into two.
+            internal const float Lump=.14f;
+            internal int first, east, north;
+            internal Vector3 centre;
+            internal float size, grade;
+            internal Matter ore;
+            internal bool rooted;
+            internal bool Collected(int planet) => GroundLedger.For(planet)?.collected.Contains((east,north))==true;
+            internal bool Gone => ore<Matter.Quartz || Collected(World);
+        }
+
+        internal bool Block(RaycastHit hit,out OreBlock block)
+        {
+            block=default;
+            foreach(var tile in cells)
+            {
+                if(tile.rock!=hit.collider) continue;
+                for(int i=tile.blocks.Count-1;i>=0;i--)
+                {
+                    var rock=tile.blocks[i];
+                    if(rock.first>hit.triangleIndex) continue;
+                    block=rock;
+                    return true;
+                }
+                break;
+            }
+            return false;
+        }
+
+        internal bool NearBlock(Vector3 eye,Vector3 forward,out RaycastHit best)
+        {
+            best=default;
+            float closest=.24f*.24f;
+            foreach(var tile in cells)
+            {
+                if(!tile.ready || tile.blocks.Count==0 || !tile.rock || !tile.rock.gameObject.activeInHierarchy ||
+                    tile.rock.bounds.SqrDistance(eye)>GroundTool.Range*GroundTool.Range) continue;
+                var frame=tile.rock.transform;
+                var origin=frame.InverseTransformPoint(eye);
+                var direction=frame.InverseTransformDirection(forward);
+                foreach(var rock in tile.blocks)
+                {
+                    if(rock.ore<Matter.Quartz) continue;
+                    var offset=rock.centre-origin;
+                    float along=Vector3.Dot(offset,direction);
+                    if(along<=0 || along>GroundTool.Range) continue;
+                    float miss=(offset-direction*along).sqrMagnitude;
+                    if(miss>=closest || !GroundTool.InSight(offset,direction,false) || rock.Gone) continue;
+                    // A sunk centre can be below the bank. Try its crown too.
+                    for(int i=0;i<2;i++)
+                    {
+                        var ray=frame.TransformDirection(offset+Vector3.up*(i*.35f*Mathf.Min(.6f,rock.size)));
+                        if(!Physics.Raycast(eye,ray,out var hit,GroundTool.Range,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore) ||
+                            hit.collider!=tile.rock || !Block(hit,out var face) || face.first!=rock.first) continue;
+                        closest=miss;
+                        best=hit;
+                        break;
+                    }
+                }
+            }
+            return best.collider!=null;
+        }
+
+        internal void Picked(double east,double north)
+        {
+            int x=(int)Math.Floor(east/Side), z=(int)Math.Floor(north/Side);
+            void Refresh(Cell cell)
+            {
+                if(cell!=null && cell.Holds(x,z)) cell.shiftRock=true;
+            }
+            Refresh(cells[Slot(z)*Width+Slot(x)]);
+            Refresh(parked[FootSlot(x,z)]);
+        }
+
+        // The host checks the generated rock, including for a distant guest
+        // whose tile is outside the host's resident grid.
+        internal GroundJudge.Yield Collect(int world,GroundChange wish)
+        {
+            var tile=Find(wish.X,wish.Z,out int x,out int z);
+            if(tile==null)
+            {
+                placement??=new Groundwork(null);
+                placement.Generate(world,x,z);
+            }
+            foreach(var rock in tile?.blocks??placement.blocks)
+            {
+                if(rock.east!=wish.East || rock.north!=wish.North || rock.ore!=wish.Filter || rock.Gone ||
+                    Mathf.Abs(rock.centre.y-wish.Y)>.1f) continue;
+                return new GroundJudge.Yield { best=rock.ore, grade=rock.grade, ore=OreBlock.Lump*(rock.size>.41f?2:1) };
+            }
+            return default;
+        }
+
         // Reuse the buffers, never the result. A dig or a new reservation can
         // change the answer between two placements on the same tile.
         static Groundwork placement;
@@ -47,6 +145,14 @@ namespace Heliopause
             readonly List<(int rock, int face, int foot, float x, float z, float reach)> seats = new();
             // Which of them are the blocks of a vein. The miner has taken those that lost their ground.
             (int from, int to) vein;
+            internal List<OreBlock> blocks=new();
+            internal void OreSeat(Vector3 centre,float reach,Matter ore,float grade,float size=0)
+            {
+                Seat(centre.x,centre.z,reach);
+                int Coord(int tile,float local) => tile*Side*100+Mathf.Clamp((int)Math.Round(local*100.0),0,Side*100-1);
+                blocks.Add(new OreBlock { first=fractures.Corners/3, east=Coord(x0,centre.x), north=Coord(z0,centre.z),
+                    centre=centre, rooted=reach>0, size=size>0?size:reach, ore=ore, grade=grade });
+            }
             const float Mined = .6f;
             readonly List<GroundStroke> strokes = new();
             readonly ImpactPatch.Memory past = new();
@@ -163,7 +269,7 @@ namespace Heliopause
                     if (holes > 0) pierced = squares;
                 }
                 // A stone may stand over the edge by half a metre.
-                undermined = GroundLedger.Opened(tile.world, east + Side * .5, north + Side * .5, Side * .5f + Spacing);
+                undermined = GroundLedger.For(tile.world)?.pickedTiles.Contains((x0,z0)) == true || GroundLedger.Opened(tile.world, east + Side * .5, north + Side * .5, Side * .5f + Spacing);
             }
 
             // Squares that the volume draws are left out of the terrain mesh. Such
@@ -253,6 +359,7 @@ namespace Heliopause
                 fractures.Clear();
                 veneer.Clear();
                 seats.Clear();
+                blocks.Clear();
                 clearing = default;
                 if (!land) return;
                 if (fresh)
@@ -304,7 +411,8 @@ namespace Heliopause
                     // The visible cap can stand above an unbroken layer of
                     // soil. The first piece at its root breaks it free even
                     // when the surrounding ground has not subsided.
-                    if (k >= vein.from && k < vein.to && GroundLedger.BrokenRoot(Planet, east+x, north+z, seat, reach))
+                    if (k >= vein.from && k < vein.to && (blocks[k-vein.from].Collected(Planet) ||
+                        reach > 0 && GroundLedger.BrokenRoot(Planet, east+x, north+z, seat, reach)))
                     {
                         Move(k, 0, true);
                         continue;
@@ -626,6 +734,7 @@ namespace Heliopause
                     if (land) Tread();
                     else cell.changed = cell.shiftRock = false;
                 }
+                (cell.blocks, blocks) = (blocks, cell.blocks);
                 (cell.footprint, footprint) = (Footprints(), cell.footprint);
                 if (cell.rock)
                 {
@@ -683,15 +792,16 @@ namespace Heliopause
             // How much there is so far, and the way back to it.
             internal readonly struct Extent
             {
-                internal readonly int Rock, RockFaces, Face, FaceFaces, Seats, Feet;
-                internal Extent(Groundwork tile) => (Rock, RockFaces, Face, FaceFaces, Seats, Feet) =
-                    (tile.fractures.Count, tile.fractures.Corners, tile.veneer.Count, tile.veneer.Corners, tile.seats.Count, tile.footprint.Count);
+                internal readonly int Rock, RockFaces, Face, FaceFaces, Seats, Feet, Blocks;
+                internal Extent(Groundwork tile) => (Rock, RockFaces, Face, FaceFaces, Seats, Feet, Blocks) =
+                    (tile.fractures.Count, tile.fractures.Corners, tile.veneer.Count, tile.veneer.Corners, tile.seats.Count, tile.footprint.Count, tile.blocks.Count);
             }
             internal Extent Reach => new(this);
             internal void Recall(in Extent to)
             {
                 fractures.Trim(to.Rock, to.RockFaces);
                 veneer.Trim(to.Face, to.FaceFaces);
+                blocks.RemoveRange(to.Blocks, blocks.Count - to.Blocks);
                 seats.RemoveRange(to.Seats, seats.Count - to.Seats);
                 footprint.RemoveRange(to.Feet, footprint.Count - to.Feet);
             }
@@ -702,6 +812,13 @@ namespace Heliopause
             // through both settlement and mining, then discard removed pieces.
             void Move(int k, float shift, bool gone)
             {
+                if (k >= vein.from && k < vein.to)
+                {
+                    var block = blocks[k-vein.from];
+                    block.centre.y += shift;
+                    if (gone) block.ore = Matter.Air;
+                    blocks[k-vein.from] = block;
+                }
                 var seat = seats[k];
                 bool last = k + 1 == seats.Count;
                 fractures.Move(seat.rock, last ? fractures.Count : seats[k + 1].rock, shift, gone);

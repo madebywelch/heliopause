@@ -69,10 +69,10 @@ fn share(done: u64, total: u64) -> String {
 /// The work that goes on, as a share and as words.
 fn work(phase: Phase) -> Option<(f32, String)> {
     match phase {
-        Phase::Looking(f) => Some((f, format!("Looking at what is already here: {} percent", (f * 100.0) as u32))),
+        Phase::Looking(f) => Some((f, "Checking files".into())),
         Phase::Loading { done, total, speed, left } => {
             let f = if total == 0 { 0.0 } else { (done as f64 / total as f64).min(1.0) as f32 };
-            let speed = if speed < 50_000 { String::new() } else { format!(", {:.1} MB a second", speed as f64 / 1e6) };
+            let speed = if speed < 50_000 { String::new() } else { format!(", {:.1} MB/s", speed as f64 / 1e6) };
             Some((f, format!("{}{speed}{}", share(done, total), minutes(left))))
         }
         Phase::Paused { done, total } => {
@@ -92,18 +92,19 @@ impl View {
         match (deck.installed, deck.running) {
             (_, true) => {
                 view.heading = "Heliopause is open".into();
-                if work(deck.phase).is_some() { view.line = "The update goes on when you close the game.".into(); }
+                if work(deck.phase).is_some() { view.line = "Update resumes when you close the game.".into(); }
                 view.main = Some(("Show the game".into(), Action::Show));
             }
             (Some(_), _) => {
                 view.heading = "Ready to play".into();
                 view.main = Some((if deck.phase == Phase::Starting { "Starting" } else { "Play" }.into(), Action::Play));
                 view.small = work(deck.phase).map(|(f, text)| (f, match deck.phase {
-                    Phase::Loading { .. } => format!("Update: {} percent, {text}", (f * 100.0) as u32),
+                    Phase::Looking(_) => format!("{text} {}%", (f * 100.0) as u32),
+                    Phase::Loading { .. } => format!("Update {}%, {text}", (f * 100.0) as u32),
                     _ => text,
                 }));
-                if deck.phase == Phase::Checking { view.line = "Looking for a new build".into(); }
-                if deck.phase == Phase::Returning { view.line = "One moment".into(); }
+                if deck.phase == Phase::Checking { view.line = "Checking for updates".into(); }
+                if deck.phase == Phase::Returning { view.heading = "Switching builds".into(); }
             }
             (None, _) => {
                 view.heading = "Heliopause".into();
@@ -112,18 +113,17 @@ impl View {
                     view.large = Some(f);
                     view.line = text;
                 } else if let Some((_, load)) = deck.offered.filter(|_| wrong.is_none() && deck.phase == Phase::Idle) {
-                    view.line = format!("One click, then it installs by itself. {} to load.", size(load));
+                    view.line = format!("{} download", size(load));
                     view.main = Some(("Install".into(), Action::Install));
-                } else if wrong.is_none() { view.line = "One moment".into(); }
+                } else if wrong.is_none() { view.heading = "Checking for updates".into(); }
             }
         }
-        let report = |label: &str| (if deck.reporting { "Collecting the report" } else { label }.into(), Action::Report);
-        let mut report_label = "Something is wrong";
+        let report = |label: &str| (if deck.reporting { "Preparing report" } else { label }.into(), Action::Report);
+        let mut report_label = "Make a report";
         if let Some(trouble) = wrong {
             let (help, label) = trouble.help();
             view.line = trouble.sentence(deck.installed.is_some());
             view.worry = true;
-            if trouble.passes() && matches!(deck.phase, Phase::Loading { .. }) { view.line += " It goes on by itself."; }
             if matches!(trouble.kind, crate::trouble::Kind::Graphics(_)) {
                 view.heading = "The game closed three times".into();
                 report_label = label;
@@ -132,8 +132,9 @@ impl View {
                     return view;
                 }
             }
-            if help == Help::Repair { view.heading = "Heliopause needs a repair".into(); }
-            let button = Some((label.to_string(), Action::Help(help)));
+            if help == Help::Repair { view.heading = "Repair needed".into(); }
+            let text = if help == Help::Report { report(label).0 } else { label.into() };
+            let button = Some((text, Action::Help(help)));
             // A damaged or blocked game cannot be played, so there the help is the large button.
             if view.main.is_none() && view.large.is_none() || matches!(help, Help::Repair) && view.small.is_none() { view.main = button; }
             else if view.large.is_none() && view.small.is_none() { view.second = button; }
@@ -145,31 +146,33 @@ impl View {
                 view.links.push((format!("Try build {now:04} again"), Action::Play));
                 return view;
             }
-            view.links.push((if old < now { format!("Back to build {old:04}") } else { format!("Take build {old:04} again") }, Action::GoBack));
+            view.links.push((if old < now { format!("Back to build {old:04}") } else { format!("Restore build {old:04}") }, Action::GoBack));
         }
         match deck.phase {
             _ if deck.running => {}
-            Phase::Paused { .. } => { view.links.push(("Go on".into(), Action::GoOn)); view.links.push(("Start over".into(), Action::StartOver)); }
+            Phase::Paused { .. } => { view.links.push(("Resume".into(), Action::GoOn)); view.links.push(("Start over".into(), Action::StartOver)); }
             Phase::Loading { .. } => view.links.push(("Pause".into(), Action::Pause)),
             _ => {}
         }
-        view.links.push(report(report_label));
+        if !view.main.iter().chain(&view.second).any(|(_, action)| *action == Action::Help(Help::Report)) {
+            view.links.push(report(report_label));
+        }
         view
     }
 
     fn leave(mut self, deck: &Deck) -> View {
         self.notes = None;
         if deck.gone {
-            self.heading = "Heliopause is removed".into();
-            self.line = "Your saved games are still here, in case you come back.".into();
+            self.heading = "Heliopause removed".into();
+            self.line = "Your saved games are safe.".into();
             self.main = Some(("Close".into(), Action::Close));
         } else {
             self.heading = "Remove Heliopause?".into();
             self.line = if let Some(t) = &deck.trouble { t.sentence(false) }
                 else if deck.running { "Close the game first.".into() }
-                else { "The game and this launcher go. Your saved games stay.".into() };
+                else { "The launcher will also be removed. Your saved games stay.".into() };
             self.worry = deck.trouble.is_some() || deck.running;
-            self.main = Some(("Keep it".into(), Action::Close));
+            self.main = Some(("Keep".into(), Action::Close));
             self.second = Some((if deck.phase == Phase::Removing { "Removing" } else { "Remove" }.into(), Action::Remove));
         }
         self
@@ -192,7 +195,7 @@ mod tests {
     #[test]
     fn progress_is_honest() {
         let words = |done, total, speed, left| work(Phase::Loading { done, total, speed, left }).unwrap();
-        assert_eq!(words(812_400_000, 1_959_300_000, 3_140_000, Some(370)).1, "812 of 1,960 MB, 3.1 MB a second, about 6 minutes left");
+        assert_eq!(words(812_400_000, 1_959_300_000, 3_140_000, Some(370)).1, "812 of 1,960 MB, 3.1 MB/s, about 6 minutes left");
         assert_eq!(words(5, 0, 0, None).0, 0.0);
         assert_eq!(words(1_250_000, 1_960_000, 0, None).1, "1.2 of 2.0 MB");
         assert!(words(1, 10, 0, Some(20)).1.ends_with("less than a minute left"));
