@@ -701,8 +701,8 @@ namespace Heliopause
             // Nine hundred metres away, so that the mark lies ahead.
             game.Local.ManualEntry(game.Latitude,game.SurfaceAngle-900/OceanWorld.Radius,300,Vector3.zero);
             yield return For(5);
-            foreach(var (name,set) in new (string,Action<FlightSettings>)[]{("helm",s=>{}),("helm-speed",s=>s.speedStrip=true),("helm-dot-0",s=>s.dot=0),("helm-markers-0",s=>s.markers=false),
-                ("helm-celsius",s=>s.celsius=true),("helm-off",s=>s.hud=false),("helm-largest",s=>{ s.text=2; s.speedStrip=true; }),("helm-sight-1",s=>s.sight=1)}) yield return Set(name,set);
+            foreach(var (name,set) in new (string,Action<FlightSettings>)[]{("helm",s=>{}),("helm-dot-0",s=>s.dot=0),("helm-markers-0",s=>s.markers=false),
+                ("helm-celsius",s=>s.celsius=true),("helm-off",s=>s.hud=false),("helm-largest",s=>s.text=2),("helm-sight-1",s=>s.sight=1)}) yield return Set(name,set);
             // The hint to somebody who only boosts.
             foreach(bool hints in new[]{true,false})
             {

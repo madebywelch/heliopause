@@ -116,6 +116,9 @@ namespace Heliopause
         {
             var plain=new FlightSettings();
             Require(plain.Write()==FlightSettings.Parse("").Write() && plain.Write()==FlightSettings.Parse(plain.Write()).Write(),"an empty file and the defaults are the same settings");
+            var legacy=FlightSettings.Parse("{\"version\":4,\"speedStrip\":true,\"markers\":false}");
+            var restored=FlightSettings.Parse(legacy.Write());
+            Require(restored.speedStrip && !restored.markers,"older preferences keep the retired speed strip value and current marker setting");
             var high=new FlightSettings();
             high.Take(FlightSettings.Named("High"));
             Require(high.Write()==plain.Write(),"High is exactly the picture the game always drew");
@@ -424,10 +427,12 @@ namespace Heliopause
             foreach(var field in typeof(FlightSettings).GetFields(BindingFlags.Public|BindingFlags.Instance))
             {
                 if(field.Name is "version" or "preset" or "level" or "measured") continue;
+                // The visor speed strip is gone. CheckFiles covers its saved preference.
+                if(field.Name==nameof(FlightSettings.speedStrip)) continue;
                 string called=field.Name switch { "text"=>"Text", "flashes"=>"Flash", "celsius"=>"Heat(", "bob"=>"Motion", _=>field.Name };
                 if(!Regex.IsMatch(all,@"(?i:settings|chosen|\bs|shown)\."+Regex.Escape(called))) throw new InvalidOperationException($"Nobody reads {field.Name}");
             }
-            Require(true,"something in the game reads every stored value");
+            Require(true,"something in the game reads every active setting");
             // A shader that lost the line in a merge would leave the setting without effect.
             Require(Regex.IsMatch(File.ReadAllText(Path.Combine(Application.dataPath,"Heliopause/Shore/Resources/CloudMarch.shader")),@"float pace = lerp\(max\(1,_CloudPace\)[^;]*;\s*o\.cloud = CloudRay\([^;]*,pace,"),
                 "the clouds are drawn with the chosen pace");

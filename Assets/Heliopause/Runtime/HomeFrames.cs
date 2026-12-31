@@ -659,11 +659,11 @@ namespace Heliopause
         // Only what makes sense at this moment. The rest is on the page with the controls.
         string Hints(HomeField.View view,ushort struck,ushort fixture,bool waiting)
         {
-            if(Kit) return (Aimed?"Click unfold     ":"")+"Wheel turn     Hold X fold up";
-            if(moveSite!=null) return (Aimed?"Click set down     ":"")+"Wheel turn     F leave it";
+            if(Kit) return (Ready?"Click unfold     ":"")+"Wheel turn     Hold X fold up";
+            if(moveSite!=null) return (Ready?"Click set down     ":"")+"Wheel turn     F leave it";
             if(rectangle) return "Let go to set it     Z cancel";
             if(stretching) return spread?"Let go to set it":"Pull on";
-            var line=new System.Text.StringBuilder(!Aimed?"":Drawing || Paving?"Hold click to draw":"Click set");
+            var line=new System.Text.StringBuilder(!Aimed?"":Drawing || Paving?"Hold click to draw":Ready?"Click set":"");
             void Add(string hint) => line.Append(line.Length>0?"     ":"").Append(hint);
             if(ArrayChoice) Add(FromRamp?"T use parts":"T use Dray pallet");
             if(Paving) Add("T survey");
