@@ -35,6 +35,8 @@ namespace Heliopause
             if(ledger.Commit(ask,new Flat(),out var site)!=HomeRefusal.None) throw new InvalidOperationException("No home for the solo flight");
             site.Name="Far Camp";
             var data=new JourneyRecord { Version=JourneyRecord.Schema, Terrain=terrain, Seed=7, Ship=ShipType.Dray.Id, Credits=640, Target=1, Epoch=5000, Weather=6000, Charge=900, Integrity=88, Pressure=94, Suit=600, Oxygen=90,
+                // Both runs of World check building costs. Creative leaves stock and bars untouched.
+                Poor=Part is "homes" or "",
                 Port=new Mooring { World=1, East=40, North=-90, Deck=6, Pose=Quaternion.identity }, Cargo=Array.Empty<Shipment>(), Strikes=Array.Empty<HullDamage.StrikeRecord>(),
                 Pack=(ItemStack[])new Inventory().Store.Slots.Clone(), Homes=HomeRecord.Capture(ledger,0) };
             var store=new JourneyStore(Saves);
@@ -122,6 +124,7 @@ namespace Heliopause
         // both see the same walls, stock, names and lockers.
         IEnumerator SharedHome()
         {
+            Verify(!Land.Creative,"both pilots build with Journey costs");
             var home=game.transform.position;
             yield return Wait("both ships bring building stock",()=>Land.Stock(host)==HomeLedger.Issued && Land.Stock(guest)==HomeLedger.Issued);
             yield return Wait("the captain's own home stands in the shared world",()=>Land.Sites.Count==1 && Land.Sites[0] is { Name:"Far Camp" } old && old.Parts.Count==6 && old.Anchor.World==2 && old.Owner==host);
@@ -156,8 +159,8 @@ namespace Heliopause
                 pack.Store.Revision++;
                 DrawBuilder();
             }
-            yield return Wait("the guest's deck stands on both machines",()=>Land.Sites.Count==2 && Land.Sites.Any(s=>s.Parts.Count==1 && s.Owner==guest) &&
-                Land.Stock(guest)==HomeLedger.Issued-55 && Land.Stock(host)==HomeLedger.Issued);
+            yield return Wait("the guest's deck stands on both machines",()=>Land.Sites.Count==2 && Land.Sites.Any(s=>s.Parts.Count==1 && s.Owner==guest));
+            yield return Wait("only the guest pays for the deck",()=>Land.Stock(guest)==HomeLedger.Issued-55 && Land.Stock(host)==HomeLedger.Issued);
             yield return Sync("home-first");
             if(IsHost) Verify(game.Home.Submit(new HomeEdit { Action=HomeAction.Bundle, Kind=HomeKind.FieldFloor, Key=HomeShape.Origin, Anchor=plot, Amount=2 })==HomeRefusal.None,"the captain unfolds a shelter");
             yield return Wait("both see the captain's shelter closed",()=>Land.Sites.Count==3 && Land.Sites.Count(s=>s.Parts.Count==6 && s.Rooms.Count==1)==2);

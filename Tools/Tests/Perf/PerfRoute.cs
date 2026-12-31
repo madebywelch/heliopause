@@ -751,6 +751,7 @@ namespace Heliopause
             }
             if(Wants("trike")) yield return Ride();
             if(Wants("ships")) yield return Ships();
+            if(Wants("parked")) yield return Parked();
             if(Wants("dig"))
             {
                 // Beside whole ground first, then a pit with a rim, as a pilot digs it.
@@ -1591,6 +1592,66 @@ namespace Heliopause
             yield return For(.5f);
             foreach(var group in groups) Destroy(group.gameObject);
             game.enabled=true;
+        }
+
+        // Solo Swift or Kestrel, looking down a row of different hulls. Keep the eye and
+        // active ship fixed so each step includes the cost of rebuilding the row.
+        IEnumerator Parked()
+        {
+            var other=game.Hull==ShipType.Kestrel ? ShipType.Swift : ShipType.Kestrel;
+            var types=new[]{other,ShipType.Dray,ShipType.Turnstone,ShipType.Heron};
+            var fleet=new List<ShipRecord>();
+            var berth=game.Berth;
+            for(int i=0;i<types.Length;i++)
+            {
+                var type=types[i];
+                float x=(i%2==0?1:-1)*18*(1+i/2);
+                var deck=Ground(new Vector3(x,0,0))-Vector3.up*type.Gear.Feet[0].y;
+                var place=Place.Of(berth).Tread(berth.Rotation*deck);
+                fleet.Add(new ShipRecord { Ship=type.Id,Port=new Mooring {
+                    World=place.World,East=place.East,North=place.North,Deck=(float)place.Level,Pose=berth.Rotation } });
+            }
+            Leg("park approach");
+            Stand(Ground(new Vector3(0,0,-55))+Vector3.up*.05f,0);
+            Face(0,-2);
+            yield return For(5);
+            for(int n=1;n<=5;n++)
+            {
+                var records=fleet.GetRange(0,n-1).ToArray();
+                Leg($"place {n}");
+                var watch=Stopwatch.StartNew();
+                game.Crew.SetParked(records);
+                // Expedition.LateUpdate presents the new list later this frame.
+                double set=watch.Elapsed.TotalMilliseconds;
+                yield return null;
+                double first=watch.Elapsed.TotalMilliseconds;
+                // A failed constructor can reload a whole hull every LateUpdate.
+                if(n>1 && !GameObject.Find("Remote "+types[n-2].Name))
+                {
+                    game.Crew.SetParked(null);
+                    throw new InvalidOperationException($"Missing parked {types[n-2].Name} after placement");
+                }
+                yield return For(2);
+                Debug.Log($"PERF parked {n} set={set:F2} firstFrame={first:F2} ms");
+                Leg($"park settle {n}");
+                yield return For(5);
+                Leg($"parked {n}");
+                yield return For(10);
+                Leg($"park check {n}");
+                Debug.Log($"PERF parked {n} UnityMiB={Profiler.GetTotalAllocatedMemoryLong()/1048576f:F1} managedMiB={GC.GetTotalMemory(false)/1048576f:F1}");
+                for(int i=0;i<n;i++)
+                {
+                    var root=i==0?game.Model.gameObject:GameObject.Find("Remote "+types[i-1].Name);
+                    if(!root) throw new InvalidOperationException($"Missing ship {i}");
+                    var p=game.eyes.WorldToViewportPoint(root.transform.position+Vector3.up);
+                    int visible=0;
+                    foreach(var renderer in root.GetComponentsInChildren<Renderer>())
+                        if(renderer.isVisible) visible++;
+                    Debug.Log($"PERF parked {n} {root.name} viewport {p:F3} visible={visible}");
+                }
+                yield return For(1);
+            }
+            game.Crew.SetParked(null);
         }
 
         // The places from which a big hull costs most, each with a picture that

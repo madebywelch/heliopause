@@ -52,6 +52,10 @@ export const photos = {
   yard: photo("home-lived-wide", "A low home with a red door in a clearing on Vesper."),
   shelter: photo("home-shelter", "An unfolded shelter with its entrance facing out."),
   inside: photo("power-inside", "Air unit and batteries along the back wall."),
+  panel: photo(
+    "home-panel-close",
+    "Sources lights up gold with a Square prompt. Power shows 20.9 kW total demand and 20.0 kW supplied to the furnace.",
+  ),
   board: photo("power-board", "Home panel showing supply, demand and stored energy."),
   post: photo("power-post", "The cable and lever on a power post."),
   solar: photo("power-solar-dusk", "A tilted solar panel in low light."),

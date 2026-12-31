@@ -3433,6 +3433,9 @@ namespace Heliopause
             yield return null;
             Check(e.Map.Zoom>zoom && e.Map.FocusedWorld==OceanWorld.World,"scroll zooms the inspected globe");
             yield return Tap(Key.Escape);
+            Check(e.Map.Open && e.Map.FocusedWorld==OceanWorld.World && !e.Paused && e.Map.Zoom>zoom,
+                "Escape dismisses the world card and keeps the zoomed globe");
+            yield return Tap(Key.Escape);
             Check(e.Map.Open && e.Map.FocusedWorld<0 && !e.Paused && Mathf.Approximately(e.Map.Zoom,pairZoom),
                 "Escape returns to home and its moon");
             yield return Tap(Key.Escape);

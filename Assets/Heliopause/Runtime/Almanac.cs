@@ -13,7 +13,7 @@ namespace Heliopause
 {
     internal sealed partial class Almanac
     {
-        internal sealed class Picture { public string src,alt; }
+        internal sealed class Picture { public string src,alt,large; }
         internal sealed class Figures { public string[] columns; public string[][] rows; }
         internal sealed class Section { public string id,heading,text; public Picture picture; public Figures table; }
         internal sealed class Entry
@@ -230,7 +230,7 @@ namespace Heliopause
         {
             if(Open) Hands.Ignore(Type);
             StopAsk();
-            enlarged=null;
+            ClosePicture();
             Open=keys=false;
             turns.Clear();
             context=null;
@@ -276,7 +276,7 @@ namespace Heliopause
             clickHeld=!k.OnPad && k.Held(Act.Click);
             if(enlarged!=null)
             {
-                if(click || step is Step.Back or Step.Use) enlarged=null;
+                if(click || step is Step.Back or Step.Use) ClosePicture();
                 return;
             }
             if(click && Exit.Contains(point)) { Close(); return; }
@@ -378,6 +378,43 @@ namespace Heliopause
             return texture;
         }
 
+        Texture2D largeTexture;
+        bool largePending,largeTried;
+
+        void ClosePicture()
+        {
+            enlarged=null;
+            largeTried=false;
+            if(largeTexture) Resources.UnloadAsset(largeTexture);
+            largeTexture=null;
+        }
+
+        Texture2D EnlargedTexture()
+        {
+            if(largeTexture) return largeTexture;
+            var photo=enlarged;
+            var preview=Texture(photo);
+            // Let a previous request finish before starting another, even after a quick reopen.
+            if(largePending || largeTried || loading>=3) return preview;
+            largeTried=true;
+            if(string.IsNullOrEmpty(photo.large) || photo.large.Contains('\0')) return preview;
+            string name=Path.GetFileNameWithoutExtension(photo.large);
+            if(string.IsNullOrEmpty(name) || string.Equals(name,Path.GetFileNameWithoutExtension(photo.src),
+                StringComparison.OrdinalIgnoreCase)) return preview;
+
+            largePending=true;
+            loading++;
+            var request=Resources.LoadAsync<Texture2D>("AlmanacPictures/"+name);
+            request.completed+=_=>{
+                loading--;
+                largePending=false;
+                var texture=request.asset as Texture2D;
+                if(enlarged==photo) largeTexture=texture;
+                else if(texture) Resources.UnloadAsset(texture);
+            };
+            return preview;
+        }
+
         // Graphics.DrawTexture ignores the GUI group's edges, so the crop also cuts at top 0 and at this height.
         void Photo(Picture p,Rect box,float height)
         {
@@ -423,7 +460,7 @@ namespace Heliopause
 
             if(enlarged!=null)
             {
-                var texture=Texture(enlarged);
+                var texture=EnlargedTexture();
                 if(texture)
                 {
                     float scale=Mathf.Min(1188f/texture.width,628f/texture.height);

@@ -273,7 +273,8 @@ namespace Heliopause
             for(int i=0;i<900 && (game.OnSuit || game.CabinOxygen<80);i++) yield return null;
         }
 
-        // More building stock from the test menu, with real clicks.
+        // Batch Game View does not forward queued MouseState to IMGUI buttons.
+        // Enter uses the same Creative action as clicking the selected row.
         static IEnumerator Supplies()
         {
             var ledger=game.Home.Ledger;
@@ -283,22 +284,22 @@ namespace Heliopause
             yield return Tap(Key.F4);
             Require(menu.Open,"F4 opens Creative");
             menu.Select(WeatherDebug.Kind.Weather);
-            float unit=Mathf.Min(Screen.width/1280f,Screen.height/800f);
-            var offset=new Vector2((Screen.width-1242*unit)/2,(Screen.height-680*unit)/2);
-            var button=offset+Instruments.CreativeRow(0).center*unit;
-            button.y=Screen.height-button.y;
-            for(int i=0;i<2;i++) yield return Click(button);
-            Require(menu.Open && ledger.Stock(game.FreightPeer)==racks+2*WeatherDebug.SupplyKg,"each click adds ten tons of building stock");
+            for(int i=1;i<=2;i++)
+            {
+                yield return Tap(Key.Enter);
+                Require(menu.Open && ledger.Stock(game.FreightPeer)==racks+i*WeatherDebug.SupplyKg,
+                    $"Creative adds ten tons of building stock on press {i}");
+            }
             Require(game.Mass.Kilograms-kg<=HomeLedger.Issued-racks+.5f,"stock beyond full racks weighs nothing");
             for(int i=0;i<12;i++) WeatherDebug.Deliver(game);
             Require(ledger.Stock(game.FreightPeer)==WeatherDebug.MostKg,"the supply ends at 100 t");
             ledger.Provision(game.FreightPeer,racks);
             foreach(var style in new[]{WalkStyle.Old,WalkStyle.Heavy,WalkStyle.New})
             {
-                button=offset+Instruments.CreativeRow(1+(int)style).center*unit;
-                button.y=Screen.height-button.y;
-                yield return Click(button);
-                Require(menu.Open && game.Feet.Style==style,"a click changes the walk to "+style);
+                int steps=1+(int)style-menu.Index;
+                for(int i=0;i<Math.Abs(steps);i++) yield return Tap(steps>0?Key.DownArrow:Key.UpArrow);
+                yield return Tap(Key.Enter);
+                Require(menu.Open && game.Feet.Style==style,"Creative changes the walk to "+style);
             }
             yield return Tap(Key.F4);
             Require(!menu.Open && !game.Paused,"F4 closes it again");

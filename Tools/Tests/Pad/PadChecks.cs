@@ -586,6 +586,15 @@ namespace Heliopause
             return (what switch { "New journey"=>new Rect(x,h*.335f,322,78), "Free flight"=>new Rect(x,h*.335f+78,322,78), "Continue"=>new Rect(x,h*.335f-78,322,78), _=>new Rect(x+164,h-110,158,44) }).Contains(p);
         }
 
+        IEnumerator HullScan(bool picture)
+        {
+            yield return Tap(Btn.Left);
+            Require(game.damage.Surveying && game.Hands.Staying,"left keeps the hull scan open after release");
+            if(picture) yield return Shot("3-hull-scan");
+            yield return Tap(Btn.Circle);
+            Require(!game.damage.Surveying && !game.Hands.Staying,"Circle closes the hull scan");
+        }
+
         IEnumerator OnFoot()
         {
             Words();
@@ -632,13 +641,7 @@ namespace Heliopause
             yield return Frames(20);
             Require(Vector3.Angle(look,game.eyes.transform.forward)<.01f && (game.transform.position-stood).magnitude<.01f,"a worn stick neither turns nor walks");
             Rest();
-            Set(Btn.Left,true);
-            yield return Frames(4);
-            Require(game.damage.Surveying,"holding left scans the hull");
-            yield return Shot("3-hull-scan");
-            Set(Btn.Left,false);
-            yield return Frames(3);
-            Require(!game.damage.Surveying,"until it is let go of");
+            yield return HullScan(true);
 
             var plants=game.weather.GetComponent<FloraField>();
             var before=plants.CaptureDamage();
@@ -1137,7 +1140,10 @@ namespace Heliopause
             yield return Tap(Btn.Cross);
             Require(game.Route.DestinationSet,"Cross sets the waypoint");
             yield return Tap(Btn.Circle);
-            Require(!game.Map.Open,"Circle closes the map at the helm");
+            Require(game.Map.Open && game.Route.DestinationSet && game.Route.TargetWorld==game.Map.SelectedWorld,
+                "Circle dismisses the world card and keeps the waypoint");
+            yield return Tap(Btn.Circle);
+            Require(!game.Map.Open && game.Hands.Context==Ctx.Flight,"Circle returns to flight controls at the helm");
             yield return Tap(Btn.Right);
             Require(!game.Route.Assisting && !game.Route.Active,"a short press does not warp");
             // Looking the other way, so that aligning takes a while. With the
@@ -1235,7 +1241,7 @@ namespace Heliopause
             var seen=new HashSet<Inventory.Tool>();
             for(int i=0;i<Inventory.BeltSize+1;i++)
             {
-                yield return Tap(Btn.R1);
+                yield return StepTool(Btn.R1);
                 seen.Add(game.Pack.Held);
             }
             Require(seen.Contains(Inventory.Tool.Builder) && seen.Contains(Inventory.Tool.None) && seen.Contains(Inventory.Tool.Grip) && !seen.Contains(Inventory.Tool.Cartridge),"R1 goes through the tools and empty hands: "+string.Join(", ",seen));
@@ -1277,10 +1283,13 @@ namespace Heliopause
             Require(game.Pack.Held==Inventory.Tool.Grip && game.Pack.Mode==mode,"multi-tool in "+mode);
         }
 
+        // Only build mode borrows the bumpers. Aboard ship Circle crouches even with the Builder held.
+        IEnumerator StepTool(Btn step) => Tap(game.Hands.Context==Ctx.Build?Btn.Circle:step);
+
         IEnumerator Hold(Inventory.Tool tool,Btn step)
         {
             for(int i=0;i<=Inventory.BeltSize && game.Pack.Held!=tool;i++)
-                yield return Tap(game.Hands.Context==Ctx.Build?Btn.Circle:step);
+                yield return StepTool(step);
         }
 
         IEnumerator Trike()
@@ -1552,10 +1561,7 @@ namespace Heliopause
             yield return Frames(20);
             yield return Tap(Btn.Triangle);
             yield return Until(() => walk.Level,20,"Triangle levels with the ship");
-            Set(Btn.Left,true);
-            yield return Frames(4);
-            Require(game.damage.Surveying,"left scans the hull here too");
-            Set(Btn.Left,false);
+            yield return HullScan(false);
             float wide=game.eyes.fieldOfView;
             Set(Btn.Right,true);
             yield return Frames(20);
@@ -1566,6 +1572,7 @@ namespace Heliopause
             yield return Until(() => walk.Velocity.magnitude<.06f,20,"at rest again");
             Set(Btn.Circle,false);
             yield return Choose(Act.SendOff);
+            reached.Remove(Act.SendOff);
             yield return Tap(Btn.Cross);
             // With the engine off the refusal is a sound. Only a powered ship asks for confirmation.
             Require(reached.Contains(Act.SendOff) && game.Hands.Line<0 && !walk.Left &&
@@ -1746,14 +1753,15 @@ namespace Heliopause
             yield return Until(() => site.Parts.Count==2,5,"and R2 sets it again");
             yield return Frames(20);
             // Square held closes both, without any aim.
-            int framed=site.Waiting(out int due), had=ledger.Within(game.FreightPeer,site,game.Home);
+            int framed=site.Waiting(out int due), standing=site.StandingKg, had=game.Home.BuildStock(site);
             yield return Aim(game.eyes.transform.position+new Vector3(0,.6f,3));
             Set(Btn.Square,true);
             yield return Until(() => site.Waiting(out _)==0,2,$"holding Square closes {framed} frames");
             Set(Btn.Square,false);
             yield return Frames(2);
-            int leftKg=ledger.Within(game.FreightPeer,site,game.Home);
-            Require(framed==2 && leftKg==had-due,$"closing two frames costs {due} kg, stock went from {had} to {leftKg}");
+            Require(framed==2 && site.Waiting(out _)==0 && site.StandingKg==standing+due,
+                $"holding Square closes both frames and adds {due} kg to the structure");
+            Require(game.Creative && game.Home.BuildStock(site)==had,"closing frames in Creative leaves building stock unchanged");
             yield return Shot("19b-closed");
             var wall=site.Parts.Values.FirstOrDefault(p => p.Kind==HomeKind.Wall);
             Require(wall.Kind==HomeKind.Wall,"the wall is still on the deck after closing the frames");

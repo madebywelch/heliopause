@@ -111,8 +111,8 @@ export default {
     },
     {
       heading: "Check the supply",
-      body: "With the Builder, hold Q and open the Machines page. In daylight, choose Solar panel and place it in full sun. At night, choose Power post to connect Swift. Stow the Builder. At the home panel, read supply on the left and demand on the right. Press E to check each source. A rising battery reading means you have power to spare.",
-      picture: photos.board,
+      body: "With the Builder, hold Q and open Machines. Place a Solar panel in full sun. At night, connect Swift through a Power post. Stow the Builder. Aim at Sources on the home panel and press E or Square to check generation. Choose Forecast to see if the battery will last the night without Swift.",
+      picture: photos.panel,
     },
     {
       // Runtime/HomeWheel.cs, HomeFrames.cs and HomeOutline.cs.

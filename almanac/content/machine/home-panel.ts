@@ -1,28 +1,38 @@
-// Runtime/HomeShape.cs, HomeBoard.cs, HomeLedger.cs, HomePower.cs.
+// Runtime/HomeShape.cs, HomeBoard.cs, HomeLedger.cs, HomePower.cs, HomeForecast.cs.
 import { flow, photos } from "../../lib/home";
 import { fitting } from "../../lib/stock";
 export default {
   name: "Home panel",
   keywords: ["status display", "power meter", "last the night without ship"],
   since: "0047",
-  changed: "0252",
-  hero: photos.board,
+  changed: "0388",
+  hero: { ...photos.panel, src: "/home-panel-tabs.webp" },
   summary: "The home panel shows air, power and the ship connection.",
   action:
-    "With the Builder in hand, hold Q and choose Home panel on the Machines page. Fit it on a finished wall and press E to turn pages.",
+    "Hold Q with the Builder, choose Home panel under Machines and fit it on a finished wall. Stow the Builder. Aim at a tab or Next on the wall. When it lights up, press E or Square.",
   facts: [fitting("Panel", "Materials"), ["Draw", "20", "W"], ["Limit", "1", "per home"]],
   sections: [
     {
-      heading: "Read a dark room",
-      body: "Compare Sun, Wind and Ship with Air and Lights. Lamps cut out first when supply and stored charge fall short. If air slows too, close doors and connect the ship. The air readout counts down the seconds until your visor opens. Press E until you reach WITHOUT SHIP. Check the estimated low charge over one local day and night with the workshop idle. If you see Short in, read how long you have and what runs out first.",
-      picture: photos.inside,
+      heading: "Power and Furnace",
+      body: "On Power, compare “Total demand” for the whole home with “Furnace supplied” and “Other loads supplied”. If a batch is slow, open Furnace. Check the batch, its share of full power and how much goes to other machines, air, heat and lights.",
+      picture: photos.furnace,
     },
     {
-      heading: "Find your way back",
-      body: "Press F on the first page to name your home. Pick its name on the map to return. With a ship connected, the third page lets you spend blocks on repairs.",
+      heading: "Sources and Forecast",
+      body: "Check Sources for solar and wind output and what limits it. Before unplugging the ship, check Forecast. It estimates the lowest battery charge over one local day and night without the ship, with the workshop idle. “Short in” tells you when trouble starts and what runs out first.",
+      picture: photos.solar,
+    },
+    {
+      heading: "Ship and repairs",
+      body: "Connect your ship at the power post. Open Ship to check the cable, battery, reactor and hull. If the hull is damaged, aim at Mend the ship. Press E or Square to spend the shown amount of building stock. F does the same while that button is visible.",
       picture: photos.post,
+    },
+    {
+      heading: "Name your home",
+      body: "Aim at Name and press E or Square. Type a name and press Enter to save it. Pick that name on the map to return. You can also press F when the panel says “F Name”.",
+      picture: photos.house,
     },
   ],
   drawing: flow,
-  related: ["home", "air-unit", "battery", "power-post", "soil-press", "room"],
+  related: ["home", "air-unit", "battery", "power-post", "furnace", "soil-press", "room"],
 };

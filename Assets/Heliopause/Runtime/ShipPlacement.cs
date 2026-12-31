@@ -117,6 +117,10 @@ namespace Heliopause
             return SaveFleet(game,next)?null:"Could not save the change. Ship kept.";
         }
 
+        // Four parked plus the active ship held 7.7 ms at p95 on apm2, but rebuilding
+        // the row already took 0.83 s (hp-ievxm). Keep larger saved fleets intact.
+        const int CreativeParkingLimit=4;
+
         // Heading in degrees from north. Preview and commit use the same ground and clearance checks.
         internal static string ShipSite(Expedition game,ShipType type,Place point,float heading,out Mooring port) =>
             ShipSite(game,type,point,heading,out port,out _);
@@ -126,7 +130,8 @@ namespace Heliopause
             port=default;
             var reason=EditableFleet(game,out fleet);
             if(reason!=null) return reason;
-            if(fleet.Length>=JourneyRecord.ParkedLimit) return $"Parking full. You have {fleet.Length} ships parked.";
+            if(fleet.Length>=CreativeParkingLimit)
+                return $"Flight parking full. {fleet.Length} ships parked. Creative limit is {CreativeParkingLimit}.";
             if(type?.Gear==null || !float.IsFinite(heading)) return "Choose a ship and a direction.";
             var here=game.Berth;
             if(here.Orbit || here.InTransfer || point.World!=here.World ||

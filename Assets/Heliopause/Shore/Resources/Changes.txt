@@ -1,3 +1,7 @@
+0395
+- Creative parking shows how many of four spaces are full
+- Enlarge an Almanac photo to see more detail
+
 0394
 - On foot, the map opens around you. Pick a place to follow
 - See furnace progress, power and what's holding up the batch
