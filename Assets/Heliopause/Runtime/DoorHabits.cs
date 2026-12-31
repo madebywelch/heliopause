@@ -36,15 +36,25 @@ namespace Heliopause
             _=>homeView.Site.Parts.TryGetValue(homeKey,out var part) && part.Is(HomePart.Open)?"Close":"Open"
         };
 
-        // A release must still address the same control, including the same home.
-        (Control? door, HomeField.View view, ushort key, Use action) heldDoor;
-        bool DoorUse(Hands keys,bool click)
+        // Resolve the same offer again at release. A different box, fitting or
+        // operation (for example a print finishing) cancels the gesture.
+        enum Extra { None, Cooler, Storage, Draw, Deposit, Tip }
+        (Extra action,string usual,string other,Shipment box) offer;
+        internal bool ActionChoices => DoorChoices || offer.action!=Extra.None && !Build.Active &&
+            Inventory.OnFoot(this) && focus is Use.Home or Use.Freight;
+        internal string ActionLabel(int index) => DoorChoices ?
+            index==0?DoorVerb:DoorAutomatic?"Auto-close off":"Auto-close on" :
+            index==0?offer.usual:offer.other;
+
+        (Control? door, HomeField.View view, ushort key, Use action, Extra extra, string usual, Shipment box) heldTarget;
+        bool ReadUse(Hands keys,bool click)
         {
-            if(!DoorChoices && !keys.ActionPending && !keys.ActionReleased) return click;
-            var target=(doorAimed,homeDoor?homeView:null,homeDoor?homeKey:(ushort)0,focus);
+            if(!ActionChoices && !keys.ActionPending && !keys.ActionReleased) return click;
+            ushort key=focus!=Use.Home?(ushort)0:homeDoor?homeKey:homeFitting;
+            var target=(doorAimed,focus==Use.Home?homeView:null,key,focus,offer.action,offer.usual,offer.box);
             if(keys.ActionPending || keys.ActionReleased)
             {
-                if(!DoorChoices || !heldDoor.Equals(target))
+                if(!ActionChoices || !heldTarget.Equals(target))
                 {
                     keys.CancelAction();
                     return false;
@@ -52,13 +62,23 @@ namespace Heliopause
                 if(!keys.ActionReleased) return false;
                 if(keys.ActionChoice==1)
                 {
-                    if(doorAimed is Control door) TurnHabit(door);
-                    else HandleHome(HomePart.AutoClose);
+                    switch(offer.action)
+                    {
+                        case Extra.Cooler: HandleHome(cooler:true); break;
+                        case Extra.Storage: OpenLocker(homeView.Site,homeFitting); break;
+                        case Extra.Draw: TransferOil(homeView.Site.Fittings[homeFitting],true); break;
+                        case Extra.Deposit:
+                        case Extra.Tip: HandleBox(); break;
+                        default:
+                            if(doorAimed is Control door) TurnHabit(door);
+                            else HandleHome(HomePart.AutoClose);
+                            break;
+                    }
                 }
                 return keys.ActionChoice==0;
             }
-            if(!DoorChoices || !keys.Down(Act.Use) || !keys.Held(Act.Use)) return click;
-            heldDoor=target;
+            if(!keys.Down(Act.Use) || !keys.Held(Act.Use)) return click;
+            heldTarget=target;
             keys.BeginAction();
             return false;
         }

@@ -876,7 +876,7 @@ namespace Heliopause
             if(focus==Use.None && Seat==Station.Walking && !Outside && !Exterior && !ChangingSeat &&
                 joinery.AimWet(new Ray(eyes.transform.position,eyes.transform.forward)))
                 doorAimed=ShipAir.Control.WetRoom;
-            click=DoorUse(k,click);
+            click=ReadUse(k,click);
             Target=null;
             // The glass answers the finger, whatever the ship makes of it.
             if(click && Seat==Station.Walking && !Exterior && !ChangingSeat && !Build.Active) TouchPlate.Press(new Ray(eyes.transform.position,eyes.transform.forward),hand:Tools.Touch);
@@ -940,8 +940,7 @@ namespace Heliopause
             else if(!Exterior && !ChangingSeat && (Seat==Station.Walking && Target==null && click ||
                 Seat==Station.Window && (k.Down(Act.Use) || k.Down(Act.Mount)))) Interact();
             else if(!Exterior && !ChangingSeat && Seat==Station.Walking && Lashing && k.Down(Act.Lash)) Lash();
-            else if(!Build.Active && !Exterior && !ChangingSeat && Seat==Station.Walking && k.Down(Act.Mount) && HandleBox()) { }
-            else if(focus is Use.Cell or Use.Freight && k.Down(Act.Mount)) { if(!SlingAll()) UseVehicle(); }
+            else if(focus is Use.Cell or Use.Freight && boxAimed==null && k.Down(Act.Mount)) { if(!SlingAll()) UseVehicle(); }
             else if(focus==Use.Closet && k.Down(Act.Mount)) OpenShelf();
             else if(focus==Use.Sedge && !Build.Active && k.Down(Act.Mount)) CutSedge();
             else if(focus==Use.Tray && trayAction==KeeperTray.Action.Fill && k.Down(Act.Mount))
@@ -951,7 +950,7 @@ namespace Heliopause
             }
             else if(focus==Use.Home && !Build.Active)
             {
-                if(k.Down(Act.Mount)) NameHome();
+                if(k.Down(Act.Mount)) OtherHomeAction();
                 else TendSand(k);
             }
             Simulate(k,dt,focus==Use.Sleep && (k.Held(Act.Use) || k.Held(Act.Click)));
@@ -1101,6 +1100,7 @@ namespace Heliopause
             climbs=false;
             doorAimed=null;
             homeDoor=false;
+            offer=default;
             Stowing=false;
             slinging=Slinging.None;
             reeled=null;

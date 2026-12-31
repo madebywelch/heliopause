@@ -650,7 +650,9 @@ namespace Heliopause
             yield return frames(4);
             Require(game.damage.Integrity<95 && need>0 && game.Mendable(site),"the third page offers to mend the ship");
             yield return hold("power-mend");
-            yield return Tap(Key.F);
+            yield return Aim(World(site,plate.Position+plate.Rotation*new Vector3(0,-.087f,.0315f)));
+            yield return Tap(Key.E);
+            yield return frames(15);
             Ledger.Creative=creative;
             Require(game.damage.Integrity==100 && site.Stock==300-need && !game.Board.Typing,$"for {need} kg of stock the hull is whole, {site.Stock} kg left");
             place(front,0);

@@ -38,7 +38,7 @@ export default {
     },
     {
       heading: "Use the pile",
-      body: "The press keeps working while you are away until the yard fills. Spend the blocks on more rooms or connect the ship and press F on the panel’s third page to repair it.",
+      body: "The press keeps working while you are away until the yard fills. Spend the blocks on more rooms or connect the ship and press E on Mend the ship on the panel’s Ship page to repair it.",
       picture: photos.board,
     },
   ],

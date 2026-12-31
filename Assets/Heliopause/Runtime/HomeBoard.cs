@@ -360,8 +360,8 @@ namespace Heliopause
                     string label=i switch
                     {
                         NextButton=>"Next",
-                        Name=>mend || hot==Name?"Name":"F   Name",
-                        Mend=>(hot==Mend?"":"F   ")+$"Mend the ship   {game.RepairKg} kg",
+                        Name=>"Name",
+                        Mend=>$"Mend the ship   {game.RepairKg} kg",
                         _=>Titles[i]
                     };
                     Instruments.KitButton(face,buttons[i],label,i==hot,i==Page);
@@ -406,7 +406,7 @@ namespace Heliopause
                 if(button==Name) StartTyping(home);
                 else if(button==Mend)
                 {
-                    if(game.Mendable(home)) game.NameHome();
+                    if(game.Mendable(home)) game.MendHome(home);
                 }
                 else
                 {
@@ -770,8 +770,8 @@ namespace Heliopause
                         (blocked.Target==0?"Outlet blocked. ":"")+"Clear the grille or move to an outside wall.",
                     // The room face already shows the setting. The exhaust and an open room do not.
                     HomeKind.Heater or HomeKind.Cooler when view.Site.Facing(thing)!=null && !HomeBoard.AtOutlet(view,thing,eyes.transform.position)=>
-                        "E   Warmer     F   Cooler",
-                    HomeKind.Heater or HomeKind.Cooler=>"E   Warmer     F   Cooler     "+(thing.State==0?"Off":Settings.Heat(thing.State*1.8f+32)),
+                        Thermostat(thing),
+                    HomeKind.Heater or HomeKind.Cooler=>Thermostat(thing)+"     "+(thing.State==0?"Off":Settings.Heat(thing.State*1.8f+32)),
                     HomeKind.Thermometer when view.Site.OnWindow(thing)=>thing.State==HomeFitting.On?
                         "Reading through the glass     E   Read this side":"Reading this side     E   Read through the glass",
                     HomeKind.Lamp=>(thing.State&HomeFitting.On)!=0?"E   Switch off":"E   Switch on",
@@ -816,7 +816,17 @@ namespace Heliopause
             homeKey=key;
             homeFitting=fitting;
             focus=Use.Home;
-            if(!Build.Active && TipBox(out var box)) prompt+=$"     F   Tip in {box.Filled*Stuff.LumpKg:0} kg from the box";
+            if(promptMachine==HomeKind.Printer && !HandsFull)
+            {
+                var printer=Benches.State(view.Site,fitting);
+                offer=(Extra.Storage,printer.Finished?"Take print":"Open printer",$"Storage   {view.Site.Lockers[fitting].Kg:0} kg",null);
+            }
+            if(!Build.Active && TipBox(out var box))
+            {
+                string tip=$"Tip in {box.Filled*Stuff.LumpKg:0} kg";
+                if(HandsFull) prompt="E   "+tip+" from the box";
+                else offer=(Extra.Tip,"Open furnace",tip,box);
+            }
             Prompt=prompt;
             return true;
         }
@@ -919,6 +929,13 @@ namespace Heliopause
         bool AtTank(HomeField.View view,in HomeFitting tank) =>
             Vector3.Distance(eyes.transform.position,view.Root.TransformPoint(tank.Inlet))<=HeldTools.TankReach;
 
+        string Thermostat(in HomeFitting dial)
+        {
+            if(dial.State==HomeAir.MaxTarget) return "E   Cooler";
+            if(dial.State>0) offer=(Extra.Cooler,"Warmer","Cooler",null);
+            return "E   Warmer";
+        }
+
         string OilPrompt(HomeField.View view,in HomeFitting tank)
         {
             string label=$"Oil tank    {tank.OilGrams} / {HomeFitting.OilLimit} g";
@@ -927,9 +944,11 @@ namespace Heliopause
             int grams=(int)Pack.Store.Slots[Pack.CanisterSlot].Charge;
             int give=Mathf.Min(grams,HomeFitting.OilLimit-tank.OilGrams);
             int take=Mathf.Min(ItemStack.OilCapacity-grams,tank.OilGrams);
-            if(give>0) label+=$"    E   Pour {give} g";
-            if(take>0) label+=$"    F   Draw {take} g";
-            return label;
+            if(Tools.OilTime>0) return label;
+            if(give>0 && take>0) offer=(Extra.Draw,$"Pour {give} g",$"Draw {take} g",null);
+            if(give>0) return $"E   Pour {give} g    "+label;
+            if(take>0) return $"E   Draw {take} g    "+label;
+            return label+(grams==0?"    Tank empty":"    Tank full");
         }
 
         void TransferOil(in HomeFitting tank,bool draw)
@@ -965,7 +984,7 @@ namespace Heliopause
             if(no!=HomeRefusal.None) Notify(HomeLedger.Explain(no),1.8f);
         }
 
-        internal void NameHome()
+        void OtherHomeAction()
         {
             if(atWire) return;
             if(homeView!=null && homeView.Site.Fittings.TryGetValue(homeFitting,out var fitting))
@@ -993,8 +1012,6 @@ namespace Heliopause
                     if(no!=HomeRefusal.None) Notify(HomeLedger.Explain(no),1.8f);
                     return;
                 }
-                if(fitting.Kind is HomeKind.Heater or HomeKind.Cooler) { HandleHome(cooler:true); return; }
-                if(fitting.Kind==HomeKind.OilTank) { TransferOil(fitting,true); return; }
             }
             if(homeView!=null && homeView.Site.Ships.TryGetValue(homeFitting,out var order))
             {
@@ -1002,20 +1019,13 @@ namespace Heliopause
                     Hands.Held(Act.Run)?HomeShipOrder.Request.Cancel:HomeShipOrder.Request.Give);
                 return;
             }
-            if(homeView!=null && !Full && Home.Carried==null && homeView.Site.Fittings.TryGetValue(homeFitting,out var machine) && machine.Kind==HomeKind.Printer)
-            {
-                OpenLocker(homeView.Site,homeFitting);
-                return;
-            }
-            if(homeView!=null && homeFitting!=0 && homeView.Site.Fittings.TryGetValue(homeFitting,out var panel) && panel.Kind==HomeKind.Panel && Mendable(homeView.Site))
-            {
-                var home=homeView.Site;
-                var no=Home.Submit(new HomeEdit { Action=HomeAction.Repair, Site=home.Id, Revision=home.Revision, Amount=RepairKg });
-                if(no!=HomeRefusal.None) Notify(HomeLedger.Explain(no),1.8f);
-                else if(Crew?.Active!=true || Crew.IsHost) Mended();
-                return;
-            }
-            if(homeView!=null && homeFitting!=0 && homeView.Site.Fittings.TryGetValue(homeFitting,out var thing) && thing.Kind==HomeKind.Panel) Board.StartTyping(homeView.Site);
+        }
+
+        internal void MendHome(HomeSite home)
+        {
+            var no=Home.Submit(new HomeEdit { Action=HomeAction.Repair, Site=home.Id, Revision=home.Revision, Amount=RepairKg });
+            if(no!=HomeRefusal.None) Notify(HomeLedger.Explain(no),1.8f);
+            else if(Crew?.Active!=true || Crew.IsHost) Mended();
         }
 
         void HandlePost(HomeSite site)
@@ -1063,7 +1073,13 @@ namespace Heliopause
                     if(!HandsFull) SitAtHome(homeView,thing);
                     return;
                 }
-                if(thing.Kind==HomeKind.OilTank) { TransferOil(thing,false); return; }
+                if(thing.Kind==HomeKind.Furnace && HandsFull) { if(!Build.Active) HandleBox(); return; }
+                if(thing.Kind==HomeKind.OilTank)
+                {
+                    int slot=Pack.CanisterSlot;
+                    TransferOil(thing,thing.OilGrams==HomeFitting.OilLimit || slot>=0 && Pack.Store.Slots[slot].Charge==0);
+                    return;
+                }
                 if(thing.Kind==HomeKind.DrayOutline)
                 {
                     if(!site.Ships.ContainsKey(homeFitting) && site.Lockers[homeFitting].Empty)
@@ -1083,6 +1099,8 @@ namespace Heliopause
                 if(thing.Kind is HomeKind.Heater or HomeKind.Cooler)
                 {
                     if(site.Facing(thing) is HomeAir.Gas g && g.Heater!=thing.Id) return;
+                    if(thing.Kind==HomeKind.Cooler && site.Facing(thing) is { Blocked:true }) return;
+                    if(thing.State==HomeAir.MaxTarget) cooler=true;
                     edit.State=(byte)Math.Clamp(thing.State+(cooler?-1:1),0,HomeAir.MaxTarget);
                     if(edit.State==thing.State) return;
                 }

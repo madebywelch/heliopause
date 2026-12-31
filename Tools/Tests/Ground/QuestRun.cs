@@ -1110,38 +1110,21 @@ namespace Heliopause
 
         static IEnumerator Rust()
         {
-            yield return Down(Key.Backquote);
-            Pointer(false,90*Vector2.right);
-            yield return frames(1);
-            Pointer(false);
-            press(Array.Empty<Key>());
-            yield return frames(4);
-            Require(game.Pack.ScannerEquipped,"Scan");
-            int i=0;
-            foreach(int angle in new[]{135,120,150,105})
+            var hud=game.GetComponent<Instruments>();
+            Vector3 rock=default;
+            yield return PlayFor(3,()=>hud.StarterRock(out rock));
+            Require(hud.StarterRock(out rock),"visible iron mark outside Swift");
+            Note($"iron mark {rock:F2} from {game.eyes.transform.position:F2}");
+            yield return JourneyDig();
+            yield return Aim(rock);
+            if(Vector3.Distance(game.eyes.transform.position,rock)>GroundTool.Range-1)
             {
-                face(angle,22);
-                yield return frames(8);
-                InputSystem.QueueStateEvent(Mouse.current,new MouseState().WithButton(MouseButton.Right));
-                InputSystem.Update();
-                yield return PlayFor(3);
-                var scan=game.Pack.Scanner;
-                Note($"scan {angle} {scan.Aiming} {scan.Name} {scan.Detail} {scan.Notice}");
-                if(i<2 || scan.Name!=null) Snap("rust-"+i);
-                i++;
-                bool iron=scan.Name=="Banded iron";
-                Pointer(false);
-                yield return frames(15);
-                if(!iron) continue;
-                yield return PlayFor(.48f,null,Key.W);
-                face(angle,39);
-                yield return frames(8);
-                yield return JourneyDig();
-                yield return Push();
-                yield return PlayFor(12,()=>Lumps(Matter.Iron)>=6);
-                Pointer(false);
-                if(Lumps(Matter.Iron)>0) break;
+                yield return Go("marked iron",()=>rock,3,false,15,true);
+                yield return Aim(rock);
             }
+            yield return Push();
+            yield return PlayFor(12,()=>Lumps(Matter.Iron)>=6);
+            Pointer(false);
             Require(game.QuestDone(Quest.Iron),"iron collected");
             yield return HandsFree();
             yield return ReadPlan(Quest.Room);

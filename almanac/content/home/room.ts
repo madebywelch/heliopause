@@ -47,7 +47,7 @@ export default {
     {
       // Runtime/HomeWheel.cs, HomeBoard.cs, HomeAir.cs (Night) and HomePower.cs.
       heading: "Heat one room",
-      body: "Choose Wall heater on the Shell page and mount it inside a closed room. Stow the Builder. Face the dial and press E for warmer or F for cooler, down to Off. The left number shows room temperature. The target is on the right. Below, read current power in kW and the estimated energy in kWh to hold that temperature from sunset to sunrise. Allow extra for warming up. A second heater in the same room stays idle.",
+      body: "Choose Wall heater on the Shell page and mount it inside a closed room. Stow the Builder. Face the dial and tap E for Warmer. Hold E and release on Cooler to lower the target, down to Off. The left number shows room temperature. The target is on the right. Below, read current power in kW and the estimated energy in kWh to hold that temperature from sunset to sunrise. Allow extra for warming up. A second heater in the same room stays idle.",
       picture: {
         src: "/power-heater.webp",
         alt: "The wall heater reads Steady with both temperatures at 79 °F and a night estimate of 6.3 kWh.",
@@ -57,7 +57,7 @@ export default {
       // Runtime/HomeWheel.cs, HomeBoard.cs, HomeAir.cs (Gas), HomeField.cs (Frosted).
       heading: "Cool a room through an outside wall",
       keywords: ["wall cooler", "frost", "Outlet blocked", "Second unit idle"],
-      body: "Choose Wall cooler on the Habitat page. Mount it inside an outside wall and leave the grille clear outdoors. Only the first heater or cooler in a room runs. Stow the Builder. Press F to lower the target or E to raise it. Heat out shows how much heat goes outside. When the target and room both reach 10 °C (50 °F) or less, frost forms on windows centred within 2.6 m of the cooler.",
+      body: "Choose Wall cooler on the Habitat page. Mount it inside an outside wall and leave the grille clear outdoors. Only the first heater or cooler in a room runs. Stow the Builder. Tap E for Warmer. Hold E and release on Cooler to lower the target. At either limit, tap E for the direction shown. Heat out shows how much heat goes outside. When the target and room both reach 10 °C (50 °F) or less, frost forms on windows centred within 2.6 m of the cooler.",
       picture: {
         src: "/power-cooler.webp",
         alt: "The cooler holds 41 °F. Frost spreads from the window frame beside it.",

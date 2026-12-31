@@ -1,3 +1,7 @@
+0471
+- Short of blocks? The quest on your visor says how to get more
+- Hold Use at home machines and ore boxes for more choices
+
 0470
 - A damaged ship's side door now just says Open or Close
 - Turn off heating and the cabin cools even with ventilation on

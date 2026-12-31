@@ -931,7 +931,7 @@ namespace Heliopause
                     Note($"box {box.Slot} at {p.position:F2}, eye {game.eyes.transform.position:F2}, prompt '{game.Prompt}'");
                     continue;
                 }
-                if(game.Prompt.Contains("Put your ore in")) { yield return Tap(Key.F); yield return frames(10); }
+                if(game.ActionChoices && game.ActionLabel(1)=="Put your ore in") { yield return ChooseOther(); yield return frames(10); }
                 yield return Tap(Key.E);
                 yield return frames(6);
             }

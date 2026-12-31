@@ -58,7 +58,7 @@ export default {
     },
     {
       heading: "Send bars to a large printer",
-      body: "With the Builder, hold Q and choose Large printer on the Yard page. Place it on a finished floor in the same home. It takes 70 blocks, 5 steel, 2 glass and 3 wire. With power on, watch the weight rise beside F. Press F to open its storage.",
+      body: "With the Builder, hold Q and choose Large printer on the Yard page. Place it on a finished floor in the same home. It takes 70 blocks, 5 steel, 2 glass and 3 wire. Watch the weight beside Storage. Hold E and release on Storage to open it.",
       picture: photos.printer,
     },
     {

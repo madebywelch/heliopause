@@ -110,6 +110,42 @@ namespace Heliopause
             keepsake("swift-graphite");
         }
 
+        // The visor carries the whole advice when blocks are short, not only the count.
+        static IEnumerator ShortBlocks()
+        {
+            var hud=game.GetComponent<Instruments>();
+            hud.enabled=true;
+            game.Settings.hud=true;
+            typeof(Instruments).GetProperty("ShowFps").SetValue(hud,false);
+            game.Equip(true);
+            game.BeginQuests(null);
+            game.QuestPin=Quest.Furnace;
+            var slots=game.Pack.Store.Slots;
+            for(int i=0;i<slots.Length;i++) if(slots[i].Item==Tool.Kit) slots[i]=default;
+            // Out of the ship's reach, still the home the quest means.
+            Ledger.Provision(0,50000);
+            HomeSite site=null;
+            Room(ref site,Find(2,2,2.2f,from:75,to:110),0,1,0,1,new Dictionary<ushort,HomeKind> { [K(0,0,0,2)]=HomeKind.Door, [K(0,1,0,1)]=HomeKind.Window });
+            site.Stock=0;
+            Stand(World(site,new Vector3(4.2f,.05f,1.6f)));
+            yield return Settle(120);
+            yield return Aim(World(site,new Vector3(1.5f,1.5f,5.9f)));
+            string Missing() => game.QuestText((int)Quest.Furnace,site).Missing;
+            yield return frames(20);
+            Require(Missing().StartsWith("Short ") && Missing().Contains("Swift closer"),"ship stock out of reach: "+Missing());
+            keepsake("short-distant");
+            Ledger.Provision(0,0);
+            yield return frames(20);
+            Require(Missing().StartsWith("Short ") && Missing().Contains("Review purchase"),"no blocks anywhere: "+Missing());
+            keepsake("short-buy");
+            typeof(Hands).GetProperty("OnPad").SetValue(game.Hands,true);
+            resizeBoard(2560,1080);
+            yield return frames(20);
+            keepsake("short-buy-pad");
+            typeof(Hands).GetProperty("OnPad").SetValue(game.Hands,false);
+            resizeBoard(1920,1080);
+        }
+
         static IEnumerator PlacementViews()
         {
             var hud=game.GetComponent<Instruments>();
@@ -243,6 +279,7 @@ namespace Heliopause
             (game,only,shot,hold,frames,press,face,place,clock,dusk)=(owner,views,Detached,still,wait,keys,look,stand,skip,low);
             cabin=game.transform.position;
             if(only=="home-placement") { yield return PlacementViews(); yield break; }
+            if(only=="home-short") { yield return ShortBlocks(); yield break; }
             game.gameObject.AddComponent<Painter>();
             if(only is "home-quest" or "home-minute-15" or "home-helm-proof" || only is "home-hour-robert" or "home-hour-oil") { yield return QuarterHour(); yield break; }
             if(only=="home-graphite-helm") { yield return GraphiteHelm(); yield break; }
@@ -2031,6 +2068,18 @@ namespace Heliopause
             yield return frames(8);
         }
 
+        static IEnumerator ChooseOther(string picture=null)
+        {
+            press(new[]{Key.E});
+            yield return Pause(game.Settings.useHold+.15f);
+            press(new[]{Key.E,Key.DownArrow});
+            yield return frames(3);
+            Require(game.Hands.ActionWheel && game.Hands.ActionChoice==1,"second action on the wheel");
+            if(picture!=null) keepsake(picture);
+            press(Array.Empty<Key>());
+            yield return frames(3);
+        }
+
         static IEnumerator Tap(Key key)
         {
             // Input is stepped by hand, so a key counts as new until the next step.
@@ -2509,7 +2558,10 @@ namespace Heliopause
             yield return Walk(site,new Vector3(3,1.6f,3),1.2f);
             yield return Aim(World(site,new Vector3(4.45f,1.7f,3)));
             Require(game.AimedPanel?.Site==site,"the wall panel is in reach");
-            yield return Tap(Key.F);
+            var namePanel=site.Fittings.Values.Single(f=>f.Kind==HomeKind.Panel);
+            yield return Aim(World(site,namePanel.Position+namePanel.Rotation*new Vector3(.124f,-.087f,.0315f)));
+            yield return Tap(Key.E);
+            yield return frames(15);
             foreach(char c in "Low Harbour?") InputSystem.QueueTextEvent(Keyboard.current,c);
             InputSystem.Update();
             yield return frames(2);

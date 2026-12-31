@@ -136,7 +136,7 @@ namespace Heliopause
         {
             ActionReleased=ActionCancelled=false;
             if(!ActionPending) return;
-            if(!awake || (Context&Ctx.Feet)==0 || !game.DoorChoices || Down(Act.Tools))
+            if(!awake || (Context&Ctx.Feet)==0 || !game.ActionChoices || Down(Act.Tools))
             {
                 CancelAction();
                 return;
@@ -259,6 +259,11 @@ namespace Heliopause
                 lines.Add(Arc(Vector2.zero,.77f,0,360));
                 lines.Add(new[]{V(0,.48f),V(0,0),V(.32f,-.22f)});
             }
+            else if(which==5 || which==6)
+            {
+                float up=which==5?1:-1;
+                lines.Add(new[]{V(-.62f,-.3f*up),V(0,.32f*up),V(.62f,-.3f*up)});
+            }
             else if(which==0)
             {
                 // A spade.
@@ -309,7 +314,7 @@ namespace Heliopause
 
         Texture2D SignFor(int mode)
         {
-            modeSigns??=new Texture2D[ModeNames.Length+2];
+            modeSigns??=new Texture2D[ModeNames.Length+4];
             return modeSigns[mode]??=ModeSign(mode);
         }
 
@@ -361,9 +366,9 @@ namespace Heliopause
                 GUI.matrix=plain*Matrix4x4.Translate(middle);
                 float y=i==0?-104:104;
                 GUI.color=selected?Brass:Ivory;
-                GUI.DrawTexture(new Rect(-21,y-37,42,42),SignFor(i+3));
+                GUI.DrawTexture(new Rect(-21,y-37,42,42),SignFor(i+(game.DoorChoices?3:5)));
                 GUI.color=Color.white;
-                string label=i==0?game.DoorVerb:game.DoorAutomatic?"Auto-close off":"Auto-close on";
+                string label=game.ActionLabel(i);
                 Text(-100,y+6,label,17,selected?Color.white:Ivory,200,true);
             }
             Plate(new Rect(-45,-45,90,90),WheelPlate,45);

@@ -405,17 +405,17 @@ namespace Heliopause
             if(!doorOnly) only+=",home-printer-work,home-printer-room,home-printer-done";
             game.GetComponent<Instruments>().enabled=true;
             yield return Aim(World(site,printer+Vector3.up*.9f));
-            Require(game.AtPrinter(site,id) && game.Prompt.Contains("E   Open") && game.Prompt.Contains("F   Storage"),"printer actions, "+game.Prompt);
+            Require(game.AtPrinter(site,id) && game.Prompt.Contains("E   Open") && game.ActionChoices &&
+                game.ActionLabel(1).StartsWith("Storage"),"printer actions, "+game.Prompt);
             if(doorOnly)
             {
                 yield return frames(30);
                 keepsake("home-printer-door");
-                Clear();
-                yield break;
             }
-            yield return Tap(Key.F);
-            Require(game.Pack.Open && game.Pack.LockerSite==site && game.Pack.Printer==null,"F opens its storage");
+            yield return ChooseOther(doorOnly?"home-printer-wheel":null);
+            Require(game.Pack.Open && game.Pack.LockerSite==site && game.Pack.Printer==null,"wheel opens its storage");
             game.Pack.Close(game);
+            if(doorOnly) { Clear(); yield break; }
             yield return Aim(World(site,printer+Vector3.up*.9f));
             yield return Tap(Key.E);
             Require(game.Pack.Open && game.Goods.Yard==site,"E opens its page");

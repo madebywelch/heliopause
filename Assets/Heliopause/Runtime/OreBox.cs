@@ -331,16 +331,15 @@ namespace Heliopause
             }
         }
 
-        // After the prompt for hands. F puts in what the pack has.
+        // Keep pickup on tap, offer the ore in the pack on hold.
         void OfferOre(Shipment job)
         {
             if(job.Kind!=FreightKind.Ore || Crew?.Visiting==true || job.Filled>=Shipment.Most || !PackHasOre) return;
             boxAimed=job;
-            Prompt+="     F   Put your ore in";
+            offer=(Extra.Deposit,"Pick up box","Put your ore in",job);
         }
 
-        // True when F was for a box.
-        bool HandleBox()
+        void HandleBox()
         {
             if(focus==Use.Freight && boxAimed!=null)
             {
@@ -351,12 +350,12 @@ namespace Heliopause
                     if(Stuff.IsOre(s.Item) && boxAimed.Take(s) is >0 and int went) { Pack.Store.Draw(i,went); n+=went; }
                 }
                 if(n>0) { if(sounds) sounds.Cargo(true); Notify($"{n*Stuff.LumpKg:0} kg into the box",2); }
-                return true;
+                return;
             }
             if(focus==Use.Home && TipBox(out var box) && homeView.Site.Lockers.TryGetValue(homeFitting,out var store))
             {
                 // The host keeps the books of this home, and has no word for it yet.
-                if(Crew?.Active==true && !Crew.IsHost) { Notify("Only the host can tip a box in here"); return true; }
+                if(Crew?.Active==true && !Crew.IsHost) { Notify("Only the host can tip a box in here"); return; }
                 var from=BoxPlace(box);
                 var to=homeView.Root.TransformPoint(homeView.Site.Fittings[homeFitting].Position+Vector3.up*1.05f);
                 Goods.Flight.Pour(from,to,box);
@@ -382,15 +381,13 @@ namespace Heliopause
                         }
                     if(s.Count>0) rest.Add(s);
                 }
-                if(n==0) { Notify("The furnace is full"); return true; }
+                if(n==0) { Notify("The furnace is full"); return; }
                 store.Revision++;
                 box.Hold(rest);
                 Home.Touch();
                 if(sounds) sounds.Cargo(false);
                 Notify($"{n*Stuff.LumpKg:0} kg into the furnace"+(rest.Count>0?". It is full now":""),2.5f);
-                return true;
             }
-            return false;
         }
 
         // The box in hand, or one that stands beside the furnace that is looked at.

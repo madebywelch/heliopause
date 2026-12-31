@@ -267,7 +267,7 @@ namespace Heliopause
 
         string PrinterPrompt(in MakerState state,HomeSite site=null,ushort machine=0)
         {
-            string storage=site==null?"":$"     F   Storage   {site.Lockers[machine].Kg:0} kg";
+            string storage=site==null?"":$"     Storage   {site.Lockers[machine].Kg:0} kg";
             string open=site==null?"E   Open the printer":"E   Open the large printer"+storage;
             bool dark=site?.Power.Dark==true;
             if(state.Recipe==0) return dark?"Needs power. "+HomeField.PowerTip(site,game.Creative)+"\n"+open:open;

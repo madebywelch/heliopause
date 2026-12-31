@@ -10,7 +10,7 @@ namespace Heliopause
         internal static readonly Color frost = CabinLight.Porcelain, amber = CabinLight.Cabin;
         readonly Color panel = CabinLight.Overlay;
 
-        public const string BuildNumber="0470";
+        public const string BuildNumber="0471";
         const string BuildLabel="Build "+BuildNumber;
         public bool ShowFps { get; private set; } = true;
         WhatsNew news; // Covers the same corner as the list of sounds
@@ -332,9 +332,9 @@ namespace Heliopause
             void Line(string action,int size,float top,Color ink)
             {
                 string label=HandLabel(action.Trim());
-                bool wheel=game.DoorChoices && label.StartsWith("E   ");
+                bool wheel=game.ActionChoices && label.StartsWith("E   ");
                 // Keep the consequences of opening a seal or overriding a lock.
-                if(wheel && !label.Contains("     ") && !label.Contains("unlock") && !label.Contains("anyway"))
+                if(wheel && game.DoorChoices && !label.Contains("     ") && !label.Contains("unlock") && !label.Contains("anyway"))
                     label="E   "+game.DoorVerb;
                 label=game.Hands.Prompt(label);
                 if(wheel) label="Tap "+label+"   ·   Hold for options";

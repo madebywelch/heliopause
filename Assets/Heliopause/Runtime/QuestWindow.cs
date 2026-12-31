@@ -515,8 +515,6 @@ namespace Heliopause
             float height=WrappedLines(new Rect(0,0,262,0),message,16,Ivory,false);
             bool loading=!done && plan.Ingredient!=Tool.None;
             string detail=done?PointNotice(quest):loading?$"1 lump needed    /    {game.Pack.Store.Holds(plan.Ingredient)} in Pack":plan.Missing;
-            int sentence=detail.IndexOf('.');
-            if(sentence>0) detail=detail[..sentence];
             float below=detail.Length>0?WrappedLines(new Rect(0,0,262,0),detail,14,water,false):0;
             questCard=new Rect(x,y,width,Mathf.Max(110,61+height+below));
             KitFrame(questCard);
@@ -586,7 +584,7 @@ namespace Heliopause
         Vector3 firstFace;
         float nextLook;
 
-        // Look from the foot of the steps, along the same sight lines as QuestRun.Rust.
+        // Look from the foot of the steps. QuestRun.Rust follows this same mark.
         // Only the first visible surface counts. Never query a buried seam or another landing.
         internal bool StarterRock(out Vector3 point)
         {

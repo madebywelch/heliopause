@@ -31,7 +31,7 @@ export default {
     {
       // Runtime/HomeBoard.cs (TransferOil, ShowOil), CanSound.cs (Draw), HomeLedger.cs, Items.cs (OilCapacity).
       heading: "Refill the canister",
-      body: "Aim at the red inlet with room in your canister. When Draw appears, press F. Listen for a quiet gulp and check the amber gauge. The canister holds up to 20 L. Empty the tank before taking it apart.",
+      body: "Aim at the red inlet with room in your canister. Tap E when Draw appears. If Pour appears, hold E and release on Draw. Listen for a quiet gulp and check the amber gauge. The canister holds up to 20 L. Empty the tank before taking it apart.",
       picture: {
         src: "/oil-canister.webp",
         alt: "Above the white steel canister, the gauge shows 8.5 L above an amber bar.",
@@ -40,7 +40,7 @@ export default {
   ],
   drawing: {
     src: "/oil-transfer.svg",
-    alt: "E pours from the 20 L canister into the 50 L tank. F draws oil back into the canister.",
+    alt: "E pours from the 20 L canister into the 50 L tank. Draw brings oil back into the canister.",
     caption:
       "Two full canisters put 40 L in an empty tank. Pour a third and 10 L stay in the canister.",
   },

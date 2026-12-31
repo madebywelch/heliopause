@@ -24,12 +24,12 @@ export default {
     },
     {
       heading: "Ship and repairs",
-      body: "Connect your ship at the power post. Open Ship to check the cable, battery, reactor and hull. If the hull is damaged, aim at Mend the ship. Press E or Square to spend the shown amount of building stock. F does the same while that button is visible.",
+      body: "Connect your ship at the power post. Open Ship to check the cable, battery, reactor and hull. If the hull is damaged, aim at Mend the ship. Press E or Square to spend the shown amount of building stock.",
       picture: photos.post,
     },
     {
       heading: "Name your home",
-      body: "Aim at Name and press E or Square. Type a name and press Enter to save it. Pick that name on the map to return. You can also press F when the panel says “F Name”.",
+      body: "Aim at Name and press E or Square. Type a name and press Enter to save it. Pick that name on the map to return.",
       picture: photos.house,
     },
   ],
