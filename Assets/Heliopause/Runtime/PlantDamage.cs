@@ -201,7 +201,7 @@ namespace Heliopause
                 // Reject the wrong variant before reading its variable tail.
                 if(bytes[stream.Position]!=(i<trees?0:i<trees+roots?1:i<trees+roots+plugs?Change.Sedge:i<trees+roots+plugs+picked?Change.Nuts:i<entries.Length-reedsCount?Change.Bloom:Change.Reed)) return false;
                 var entry=Change.Read(reader,format);
-                if(!entry.Valid()) return false;
+                if(entry.removed || !entry.Valid()) return false;
                 if(entry.kind==Change.Bloom)
                 {
                     if(!crowns.Add(entry.Crown)) return false;
@@ -221,7 +221,7 @@ namespace Heliopause
                 else if(entry.kind==Change.Sedge)
                 {
                     if(format<4) entry.caseId=i-trees-roots+1;
-                    if(entry.loose && entry.carrier!=0 || entry.caseId<=0 || entry.caseId>plugs || !cases.Add(entry.caseId) ||
+                    if(entry.loose && entry.carrier!=0 || entry.caseId<=0 || entry.caseId>MaxSedges || !cases.Add(entry.caseId) ||
                         entry.carrier==Change.Parked && entry.spot.deck>0) return false;
                     if(!donors.Add(entry.Donor) || !beds.Add(entry.Bed) || entry.carrier>0 ||
                         entry.carrier==0 && carrying) return false;

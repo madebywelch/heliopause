@@ -454,6 +454,7 @@ namespace Heliopause
             typeface.RequestCharactersInTexture(game.Map.Letters,64);
             ink.mainTexture=typeface.material.mainTexture;
             bool power=game.systems.IsOn("Instruments");
+            launchCue=LaunchCue.None;
             if(power && game.PowerPercent>0)
             {
                 Navigation(screens[0]);
@@ -1126,8 +1127,28 @@ namespace Heliopause
             return drop+VerticalBrakeDistance(velocity.magnitude,velocity.y,scale);
         }
 
+        internal enum LaunchCue { None, Start, Lift }
+        LaunchCue launchCue;
+
+        // The mesh refreshes less often than the camera moves. Check the last
+        // painted cue against the current view, including both ends of the row.
+        internal bool ShowsLaunch(LaunchCue command)
+        {
+            if(command!=launchCue || command==LaunchCue.None || !ScreensOn || game.PowerPercent<=0 || game.Exterior) return false;
+            var face=screens[1].Mount;
+            var camera=game.eyes;
+            if(!face.gameObject.activeInHierarchy || Vector3.Dot(face.position-camera.transform.position,face.forward)<=0) return false;
+            bool Visible(float x,float y)
+            {
+                var point=camera.WorldToViewportPoint(face.TransformPoint(x,y,0));
+                return point.z>camera.nearClipPlane && point.x>=0 && point.x<=1 && point.y>=0 && point.y<=1;
+            }
+            return Visible(-.233f,-.14f) && Visible(.233f,-.14f) && Visible(-.233f,-.117f) && Visible(.233f,-.117f);
+        }
+
         void Flight(Panel p)
         {
+            launchCue=LaunchCue.None;
             if(Driller && wellPage) { ShowWell(p); return; }
             var mass=game.Mass;
             bool flying=game.Local.Active;
@@ -1289,7 +1310,7 @@ namespace Heliopause
                 cue=game.Hands.Say(danger);
                 color=Red;
             }
-            else if(!engine) { cue=(Prone?"ON HER BELLY    /    ":"")+"I   START ENGINE"; color=Gold; }
+            else if(!engine) { launchCue=LaunchCue.Start; cue=(Prone?"ON HER BELLY    /    ":"")+"I   START ENGINE"; color=Gold; }
             else if(game.Local.Embedded) { cue=game.Local.Opening?"BREAKING FREE":"BURIED    /    HOLD SPACE TO PULL FREE"; color=Gold; }
             else if(game.Route.Assisting)
             {
@@ -1339,8 +1360,12 @@ namespace Heliopause
             else if(space) { cue="J   WARP    /    W   GO    /    X   BRAKE"; color=Cyan; }
             else if(game.Local.Aground) { cue="AGROUND    /    S   BACK OFF    /    SPACE   LIFT"; color=Gold; }
             else if(game.Afloat) cue=game.Holding?"HOLDING POSITION    /    SPACE   LIFT":"W A S D   MOVE    /    X   HOLD    /    SPACE   LIFT";
-            else if(!flying) cue=game.Jacking ? game.GearDown ? "LEGS RUNNING OUT" : "LEGS FOLDING" :
-                (Prone?"ON HER BELLY    /    ":"")+(game.GearDown ? "SPACE   LIFT    /    H   HOVER" : "SPACE   LIFT    /    L   STAND UP");
+            else if(!flying && game.Jacking) cue=game.GearDown ? "LEGS RUNNING OUT" : "LEGS FOLDING";
+            else if(!flying)
+            {
+                launchCue=LaunchCue.Lift;
+                cue=(Prone?"ON HER BELLY    /    ":"")+(game.GearDown ? "SPACE   LIFT    /    H   HOVER" : "SPACE   LIFT    /    L   STAND UP");
+            }
             else if(flying && game.Local.Sprung && !game.Local.Lifting) cue=game.Holding?"GEAR LOADED    /    HOLD C TO SET DOWN":"SETTING DOWN    /    SPACE   LIFT";
             else if(approach && contact>limit)
             {

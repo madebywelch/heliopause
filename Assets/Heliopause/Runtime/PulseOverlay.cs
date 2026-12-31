@@ -183,6 +183,7 @@ namespace Heliopause
             Vector3 screen=game.eyes.WorldToScreenPoint(position);
             var point=new Vector2(screen.x/scale,h-screen.y/scale);
             if(screen.z<=0 || point.y<66 || point.y>bottom-34 || point.x<28 || point.x>w-28) return false;
+            if(Inventory.OnFoot(game)) return QuietMark(point,w,h,distance,hit.Name,kind,tint);
             face.fontSize=13;
             string text=hit.Name+"   "+StarMap.Range(distance);
             float width=StarMap.Measure(face,text)+16;

@@ -39,7 +39,7 @@ namespace Heliopause
             ShrubScale(life)*size*Keepnut.Height(Keepnut.Grown)<=Keepnut.Height(0);
 
         bool Liftable(Change plug,double clock) =>
-            Liftable(FloraEcology.At(in lines[plug.line],SedgePoint(plug.Donor,out _,out _),0,0,0,clock),plug.size);
+            Liftable(FloraEcology.At(in lines[plug.line],plug.Lineage,0,0,0,clock),plug.size);
 
         bool WildLift(ref Change plug)
         {

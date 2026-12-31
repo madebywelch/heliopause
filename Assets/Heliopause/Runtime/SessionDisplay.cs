@@ -230,7 +230,7 @@ namespace Heliopause
         }
 
         // Distinguish the source of the next breath from the cabin fill level.
-        void LifeDisplay(float h)
+        void LifeDisplay(float w,float h)
         {
             // Good air outside needs no gauge. Say so once, when the visor has opened.
             bool open=game.OpenAir;
@@ -247,6 +247,21 @@ namespace Heliopause
                 !game.Pumping?"Ventilation off":suit?"Repressurizing":game.RefillingSuit?"Refilling suit":"Restoring air";
             var color=suit?game.Air<25?CabinLight.Flare:amber:water;
             float x=31,y=game.Seat==Expedition.Station.Helm && !game.Exterior?51:h-117;
+            if(Inventory.OnFoot(game) && !game.Walk.Floating)
+            {
+                x=VisorInset(w);
+                y=h-123;
+                if(suit && outside && !open && game.SuitLoad<=.04f && !game.Home.Indoors)
+                {
+                    var tint=game.Air<25?CabinLight.Flare:water;
+                    Plate(new Rect(x,h-100,250,64),Graphite);
+                    Text(x+16,h-91,"Suit oxygen",15,SteelText,126);
+                    Text(x+144,h-92,Avionics.TimeLeft(game.Walk.AirLeft),17,tint,90,true);
+                    Fill(x+16,h-56,218,4,Lip);
+                    Fill(x+16,h-56,2.18f*game.Air,4,tint);
+                    return;
+                }
+            }
             Fill(x,y,263,87,panel);
             Fill(x,y,3,87,color);
             Text(x+16,y+5,suit?"SUIT OXYGEN":open?"OUTSIDE AIR":"LOCAL AIR",13,color,133);
@@ -281,10 +296,20 @@ namespace Heliopause
             string status;
             if(game.Starting) status=$"Spool  {game.EngineSpool*100:0}%";
             else if(!flying)
-                status=!game.Power.Live?"No power":game.Bay.Isolated?"Drive isolated":
-                    game.damage.Integrity<=0?"Drive locked":!engine?"[ I ]   Start engines":
-                    game.RampUnsealed?game.RampRequested && game.Crew?.Visiting!=true?"[ G ]   Close stern ramp":"Stern ramp closing":game.DoorOpen?"Close hatch":!game.damage.CanSeal?"Seal the leak":
-                    "Space   Lift off";
+            {
+                if(!game.Power.Live) status="No power";
+                else if(game.Bay.Isolated) status="Drive isolated";
+                else if(game.damage.Integrity<=0) status="Drive locked";
+                else if(engine && game.RampUnsealed) status=game.RampRequested && game.Crew?.Visiting!=true?"[ G ]   Close stern ramp":"Stern ramp closing";
+                else if(engine && game.DoorOpen) status="Close hatch";
+                else if(engine && !game.damage.CanSeal) status="Seal the leak";
+                else
+                {
+                    var command=engine?Avionics.LaunchCue.Lift:Avionics.LaunchCue.Start;
+                    if(!game.Settings.speedStrip && game.avionics && game.avionics.ShowsLaunch(command)) return;
+                    status=engine?"Space   Lift off":"[ I ]   Start engines";
+                }
+            }
             else if(game.CrewOutside) status="Locked   Crew outside";
             else if(game.ThrustCut) status="Thrust cut   Space";
             else if(game.UpsideDown) status="Upside down   R";

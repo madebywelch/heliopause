@@ -30,7 +30,7 @@ namespace Heliopause
             foreach(var plug in sedges.Values)
             {
                 if(plug.seed!=seed) continue;
-                if(!Beds(plug.Donor).TryGetValue(plug.Donor,out var other) || sedges[other].OffGround)
+                if(!plug.Placed && (!Beds(plug.Donor).TryGetValue(plug.Donor,out var other) || sedges[other].OffGround))
                     SoilMark(plug.Donor,Sod.Mark.Gap);
                 if(!plug.OffGround) SoilMark(plug.Bed,plug.carrier==-1?Sod.Mark.Loose:plug.composted?Sod.Mark.Compost:Sod.Mark.Pressed);
             }
@@ -122,8 +122,8 @@ namespace Heliopause
         }
 
         internal static int PlugModel(CrewPlants.Change plug) => plug.Shrub
-            ? FirstKeepnut+(int)(SedgePoint(plug.Donor,out _,out _)%Keepnut.Forms) : plug.bloom
-            ? KnotFirst+(int)(SedgePoint(plug.Donor,out _,out _)%Knotbloom.Forms) : plug.line;
+            ? FirstKeepnut+(int)(plug.Lineage%Keepnut.Forms) : plug.bloom
+            ? KnotFirst+(int)(plug.Lineage%Knotbloom.Forms) : plug.line;
         internal Mesh SedgeMesh(int line) => line>=FirstKeepnut ? Keepnut.Build(line-FirstKeepnut,0,0) : Build(line,0);
         internal static float PlugSoil(int model) =>
             model>=FirstKeepnut ? Keepnut.Soil : model>=KnotFirst ? Knotbloom.Soil : 0;

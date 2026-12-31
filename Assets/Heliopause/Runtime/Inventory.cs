@@ -717,12 +717,17 @@ namespace Heliopause
         bool KitButton(Rect r,string label,bool primary=false)
         {
             game.Hands.Offer(r,primary);
-            bool hover=game.Hands.On(r);
+            KitButtonFace(r,game.Hands.Say(label),primary,game.Hands.On(r));
+            return game.Hands.Push(r);
+        }
+
+        // A prompt represents a bound action without taking pointer or pad focus.
+        void KitButtonFace(Rect r,string translated,bool primary,bool hover=false)
+        {
             var accent=hover?Ivory:Brass;
             Plate(r,primary?accent:hover?Burnished:Graphite);
             if(!primary) Plate(r,hover?Brass:SteelText,5,1);
-            Text(r.x,r.y+(r.height-31)*.5f,label,17,primary?Graphite:Ivory,r.width,true);
-            return game.Hands.Push(r);
+            Plain(r.x,r.y+(r.height-31)*.5f,translated,17,primary?Graphite:Ivory,r.width,TextAnchor.MiddleCenter);
         }
 
         // Leave a tenth of the shorter side clear, including room for the portrait shadow.
@@ -746,60 +751,73 @@ namespace Heliopause
             GUI.DrawTexture(r,image,ScaleMode.ScaleToFit);
         }
 
+        readonly Inventory.Tool[] visorBelt=new Inventory.Tool[Inventory.BeltSize];
+        (Inventory.Tool item,int slot,GripMode mode,bool level) visorHand;
+        float beltUntil;
+
+        // Keep both corners inside the same 16:9 frame on a wide display.
+        static float VisorInset(float w) => Mathf.Max(36,(w-1422)*.5f+36);
+
         void DrawHotbar(float w,float h)
         {
             var kit=game.Pack;
-            float start=(w-508)*.5f,y=h-62;
-            if(kit.Held!=Inventory.Tool.None)
-            {
-                measured.text=Items.Of(kit.Held).Name+(kit.Held==Inventory.Tool.Grip?"   "+kit.Mode:"");
-                face.fontSize=14;
-                float width=face.CalcSize(measured).x+24;
-                var name=new Rect((w-width)*.5f,y-27,width,23);
-                Plate(name,Inset);
-                Text(name.x,name.y-2,measured.text,14,Brass,width,true);
-            }
+            var held=kit.Held;
+            int slot=-1;
             for(int i=0;i<Inventory.BeltSize;i++)
             {
-                var item=kit[i];
-                bool empty=item==Inventory.Tool.None,held=!empty && kit.Holding(i);
-                // Only the places that the worn suit has.
-                if(empty && !kit.Store.Takes(i,Inventory.Tool.Kit)) continue;
-                float x=start+64*i;
-                var r=new Rect(x,y,60,51);
-                Plate(r,held?Burnished:CabinLight.Alpha(Inset,empty?.95f:.97f));
-                Plate(r,held?Brass:CabinLight.Alpha(SteelText,empty?.24f:.44f),5,held?2:1);
-                Text(x+1,y-3,BeltKeys[i],13,held?Brass:empty?SteelText:Ivory,17,true);
-                if(empty) continue;
-                int mode=Hands.ModeIndex(item);
-                if(held && mode>=0)
-                {
-                    DrawMode(mode,x+15,y+5,item==Inventory.Tool.Mover && game.Cutter.Levels);
-                    continue;
-                }
-                var image=game.Tools.Portrait(kit.Store.Slots[i]);
-                if(image) GUI.DrawTexture(new Rect(x+10,y+4,46,41),image,ScaleMode.ScaleToFit);
-                if(item==Inventory.Tool.Canister) Fill(x+8,y+45,44*kit.Store.Slots[i].OilLevel,2,Brass);
-                else if(item==Inventory.Tool.Cartridge) Fill(x+8,y+45,44*(float)(kit.Store.Slots[i].Charge/Items.Bottle),2,water);
-                else if(item==Inventory.Tool.Foam) Fill(x+8,y+45,44*(float)(1-kit.Store.Slots[i].Charge/Items.Can),2,water);
-                else if(kit.Store.Slots[i].Count>1) Text(x+34,y+27,kit.Store.Slots[i].Count.ToString(),14,Ivory,24,true);
+                if(held!=Inventory.Tool.None && kit.Holding(i)) slot=i;
+                if(visorBelt[i]==kit[i]) continue;
+                visorBelt[i]=kit[i];
+                beltUntil=Time.unscaledTime+3;
             }
+            bool level=kit.Function==Inventory.Tool.Mover && game.Cutter.Levels;
+            var hand=(held,slot,held==Inventory.Tool.Grip?kit.Mode:default,level);
+            if(visorHand!=hand)
+            {
+                visorHand=hand;
+                beltUntil=Time.unscaledTime+3;
+            }
+            float inset=VisorInset(w);
+            if(held!=Inventory.Tool.None)
+            {
+                string name=Items.Of(held).Name;
+                string mode=held==Inventory.Tool.Grip?kit.Mode.ToString():"";
+                if(level) mode+="   Level";
+                var r=new Rect(w-inset-263,h-100,263,64);
+                Plate(r,Graphite);
+                KitImage(slot>=0?kit.At(slot):ItemStack.Of(held),new Rect(r.x+6,r.y+5,54,54));
+                Text(r.x+66,r.y+(mode.Length>0?4:17),name,16,Ivory,192);
+                if(mode.Length>0) Text(r.x+66,r.y+31,mode,15,Brass,150);
+            }
+            if(Time.unscaledTime>=beltUntil) return;
+            const float span=91*(Inventory.BeltSize-1)+84;
+            float scale=Mathf.Min(65f/84,(w-2*(inset+273))/span);
+            if(scale<=0) return;
+            var matrix=GUI.matrix;
+            GUI.matrix=matrix*Matrix4x4.TRS(new Vector3((w-span*scale)*.5f,h-36-84*scale),Quaternion.identity,new Vector3(scale,scale,1));
+            for(int i=0;i<Inventory.BeltSize;i++) KitSlot(kit,i,new Rect(i*91,0,84,84),true);
+            GUI.matrix=matrix;
         }
 
         void InventorySlot(Inventory kit,int i)
         {
             var r=Inventory.SlotRect(i,Inventory.Width,Inventory.Height,kit.Oven!=null);
+            KitSlot(kit,i,r,false);
+        }
+
+        void KitSlot(Inventory kit,int i,Rect r,bool visor)
+        {
             var stack=kit.At(i);
             var item=stack.Item;
             bool empty=stack.Empty;
             bool shut=i<Inventory.SlotCount && !kit.Store.Takes(i,Inventory.Tool.Kit);
             if(shut && empty) return;
-            game.Hands.Offer(r,i==kit.Selected);
-            bool ghost=kit.Moving && kit.Dragging==i && kit.Amount>=kit.Crates(i);
-            bool over=kit.Hover==i && !ghost && (kit.Moving || !empty);
-            bool selected=kit.Selected==i && !ghost;
+            if(!visor) game.Hands.Offer(r,i==kit.Selected);
+            bool ghost=!visor && kit.Moving && kit.Dragging==i && kit.Amount>=kit.Crates(i);
+            bool over=!visor && kit.Hover==i && !ghost && (kit.Moving || !empty);
             bool belt=i<Inventory.BeltSize;
             bool held=!empty && belt && kit.Holding(i);
+            bool selected=visor?held:kit.Selected==i && !ghost;
             float x=r.x,y=r.y,size=r.width/84;
             SlotPlate(r,over,selected,held,empty||ghost);
             if(belt) Text(x+1,y-4,BeltKeys[i],13,selected||held?Brass:SteelText,16,true);
@@ -812,7 +830,7 @@ namespace Heliopause
                 }
                 return;
             }
-            int count=kit.Crates(i)-(kit.Moving && kit.Dragging==i?kit.Amount:0);
+            int count=kit.Crates(i)-(!visor && kit.Moving && kit.Dragging==i?kit.Amount:0);
             float top=belt?10:4;
             KitImage(stack,kit.Oven!=null && i>=Inventory.SlotCount && i<Inventory.StripStart?RowIcon(r):
                 new Rect(x+4,y+top,r.width-8,r.height-top-(count>1?16:6)));

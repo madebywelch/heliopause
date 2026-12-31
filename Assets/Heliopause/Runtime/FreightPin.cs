@@ -48,8 +48,18 @@ namespace Heliopause
                 game.SlingPoint(out point);
         }
 
+        (float range,string name,Color tint) aimedMark;
+
+        // All types of ground mark compete for one caption inside the aim circle.
+        void ConsiderMark(Vector2 offset,float range,string name,Color tint)
+        {
+            if(offset.sqrMagnitude<=52*52 && range<aimedMark.range)
+                aimedMark=(range,name,tint);
+        }
+
         void DrawPins(float w,float h,float scale)
         {
+            aimedMark=(float.PositiveInfinity,null,default);
             Rect navigation=default;
             var card=game.pointer.Card;
             if(game.Seat==Expedition.Station.Helm && !game.Exterior && card.width>0)
@@ -75,6 +85,14 @@ namespace Heliopause
             }
             Rock(w,h,scale,sling);
             DrawFollowed(w,h,scale,sling,navigation);
+            if(aimedMark.name!=null)
+            {
+                string label=aimedMark.name+"    "+StarMap.Range(aimedMark.range);
+                face.fontSize=15;
+                float width=StarMap.Measure(face,label)+28;
+                Plate(new Rect((w-width)*.5f,h*.5f-92,width,32),Graphite);
+                Text(0,h*.5f-91,label,15,aimedMark.tint,w,true,literal:true);
+            }
         }
 
         // Leads up to the belt of a moon, then to its nearest great rock.
@@ -130,9 +148,17 @@ namespace Heliopause
             bool Obstructed(Rect area) => area.Overlaps(freight.icon) || area.Overlaps(freight.caption) ||
                 area.Overlaps(navigation);
             var icon=new Rect(pin.x-14,pin.y-14,28,28);
+            bool walking=Inventory.OnFoot(game);
+            if(walking && !edge)
+            {
+                ConsiderMark(pin-center,range,label,accent);
+                if((pin-center).sqrMagnitude<18*18) return (icon,default);
+                accent.a*=.65f;
+            }
             if(Obstructed(icon)) return default;
             PinOutline(pin,direction,accent,edge,sign==null);
             if(!edge && sign.HasValue) game.Map.Signs.Draw(pin,30,sign.Value,accent);
+            if(walking) return (icon,default);
             string distance=range<1000?$"{range:0} m":$"{range*.001f:N1} km";
             if(pilot && range>=1000) distance="Direct "+distance;
             string text=label+"    "+distance;

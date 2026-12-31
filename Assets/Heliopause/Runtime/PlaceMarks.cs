@@ -60,6 +60,19 @@ namespace Heliopause
             else if(game.Seat==Expedition.Station.Helm && !game.Exterior && !game.InOrbit && CanShowPin()) DrawAround(w,h,scale,index,true);
         }
 
+        bool QuietMark(Vector2 pin,float w,float h,float metres,string name,PlaceKind kind,Color tint)
+        {
+            var offset=pin-new Vector2(w*.5f,h*.5f);
+            ConsiderMark(offset,metres,name,tint);
+            if(offset.sqrMagnitude<18*18) return true;
+            var sign=new Rect(pin.x-10,pin.y-10,20,20);
+            if(StarMap.Overlaps(placeTags,sign)) return false;
+            placeTags.Add(sign);
+            tint.a=.55f;
+            game.Map.Signs.Draw(pin,17,kind,tint);
+            return true;
+        }
+
         // From the helm only what waits to be fetched.
         const float Lost=40;
         readonly Dictionary<(string,string),string> pairs=new();
@@ -104,6 +117,11 @@ namespace Heliopause
                 var tint=Landmark.Tint(place.Kind);
                 tint.a=Mathf.Lerp(.62f,.95f,gaze);
                 var sign=new Rect(pin.x-11,pin.y-11,22,22);
+                if(Inventory.OnFoot(game))
+                {
+                    QuietMark(pin,w,h,metres,place.Name,place.Kind,tint);
+                    continue;
+                }
                 if(StarMap.Overlaps(placeTags,sign)) continue;
                 game.Map.Signs.Draw(pin,21,place.Kind,tint);
                 placeTags.Add(sign);

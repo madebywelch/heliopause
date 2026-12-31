@@ -10,7 +10,7 @@ namespace Heliopause
         internal static readonly Color frost = CabinLight.Porcelain, amber = CabinLight.Cabin;
         readonly Color panel = CabinLight.Overlay;
 
-        public const string BuildNumber="0379";
+        public const string BuildNumber="0380";
         const string BuildLabel="Build "+BuildNumber;
         public bool ShowFps { get; private set; } = true;
         WhatsNew news; // Covers the same corner as the list of sounds
@@ -325,6 +325,56 @@ namespace Heliopause
             return true;
         }
 
+        // World prompts use wide spaces between choices and three between key and verb.
+        static readonly System.Text.RegularExpressions.Regex actionKey=
+            new(@"(?:^| {4,})(?:Hold )?(?:[A-Z]|Space|Tab|Shift|Ctrl|Option|F1|Left click|Right click) {2,}");
+
+        void WalkingAction(string prompt,float w,float y)
+        {
+            var first=actionKey.Match(prompt);
+            if(!first.Success) { Strip(prompt,y+3,w); return; }
+            var next=first.Index==0?first.NextMatch():first;
+            string left=game.Hands.Say(next.Success?prompt[..next.Index]:prompt);
+            string right=next.Success?game.Hands.Say(prompt[next.Index..].TrimStart()):null;
+            face.fontSize=17;
+            float a=PadSigns.Measure(left,game.Hands.Sony,face)+32;
+            float b=right==null?0:PadSigns.Measure(right,game.Hands.Sony,face)+32;
+            float width=a+(right==null?0:8+b);
+            float scale=Mathf.Min(1,(w-2*VisorInset(w))/width);
+            var matrix=GUI.matrix;
+            GUI.matrix=matrix*Matrix4x4.TRS(new Vector3((w-width*scale)*.5f,y+21*(1-scale)),Quaternion.identity,new Vector3(scale,scale,1));
+            KitButtonFace(new Rect(0,0,a,42),left,first.Index==0);
+            if(right!=null) KitButtonFace(new Rect(a+8,0,b,42),right,first.Index!=0);
+            GUI.matrix=matrix;
+        }
+
+        void WalkingAim(float w,float h)
+        {
+            string prompt=game.Target??game.Prompt;
+            bool showingPrompt=game.Target==null && prompt.Length>0;
+            if(showingPrompt && game.Settings.hints && Introduce(game.PromptPage))
+                prompt=prompt.Contains('\n')?prompt+"      F1   Almanac":"F1   Almanac\n"+prompt;
+            if(game.Build?.Active!=true && (game.Settings.dot==2 || game.Settings.dot>0 && prompt.Length>0))
+            {
+                Plate(new Rect(w*.5f-3,h*.5f-3,6,6),Graphite,3);
+                Plate(new Rect(w*.5f-2,h*.5f-2,4,4),Ivory,2);
+            }
+            // Centre at 910 on the 1080 canvas. Leave the rest of the row free for results.
+            float top=h-147;
+            if(prompt.Length>0)
+            {
+                int split=prompt.IndexOf('\n');
+                if(split<0) WalkingAction(prompt,w,top);
+                else
+                {
+                    WalkingAction(prompt[(split+1)..],w,top);
+                    top-=46;
+                    WalkingAction(prompt[..split].TrimEnd(),w,top);
+                }
+            }
+            if(game.FounderLabel() is string tags) FounderStrip(tags,top-39,w);
+        }
+
         void DrawHud(float w,float h,float scale)
         {
             if (game.Paused && !shots.Framing) { SettingsPanel(w,h); return; }
@@ -346,7 +396,7 @@ namespace Heliopause
             if(game.Pack.Scoped && !game.Exterior) DrawMonocular(w,h);
             // Somebody drifting outside always sees the line and the air that is left.
             bool bare=!chosen.hud && !game.Walk.Floating;
-            if(!bare || (game.OnSuit?game.Air:game.CabinOxygen)<25) LifeDisplay(h);
+            if(!bare || (game.OnSuit?game.Air:game.CabinOxygen)<25) LifeDisplay(w,h);
             if(bare) return;
             if(game.CraneSeen)
             {
@@ -364,7 +414,7 @@ namespace Heliopause
             if(helm) DriveDisplay(w,h);
             else if(game.Behind) RideDisplay(w,h);
             if(chosen.markers) DrawPins(w,h,scale);
-            if (game.Stuck.Length>0) Strip(game.Stuck,h-128,w);
+            if (game.Stuck.Length>0) Strip(game.Stuck,Inventory.OnFoot(game)?h-236:h-128,w);
             if(game.Exterior) return;
             if(game.Pack.Scoped) { AimMode(w,h); return; }
             if(game.Walk.Floating)
@@ -385,39 +435,23 @@ namespace Heliopause
                 DrawWheel(build.Wheel,w,h);
                 return;
             }
-            if(onFoot) { DrawHotbar(w,h); AimMode(w,h); }
+            if(onFoot && (game.Hands.Line>=0 || game.Writing)) return;
+            if(onFoot) DrawHotbar(w,h);
             if(onFoot) DrawBuild(w,h);
             if(onFoot) HoldBar(w*.5f,h,Mathf.Max(game.Uprooting,game.Fauna.SleepProgress));
             if(onFoot && game.Walk.State==Spacewalk.Phase.Clipped) LineClipped(w,h,game.Target==null && game.Prompt.Length==0);
             if(chosen.markers && helm && !game.pointer.MapFocused) NavMarker(scale);
             if ((helm || game.Seat==Expedition.Station.Riding) && game.pointer.Free) game.pointer.Draw(scale);
+            else if(onFoot && !game.Pack.Scanner.Aiming) WalkingAim(w,h);
             else if (game.Target!=null && !game.Pack.Scanner.Aiming)
             {
                 if(chosen.dot>0 && !game.Behind) Fill(w*.5f-2,h*.5f-2,4,4,amber);
                 // The switches stay in sight at the helm, so their name keeps small.
                 if (helm) Text(0,h*.5f+9,game.Target,13,amber,w,true);
-                else Strip(game.Target,h-(onFoot?128:57),w);
+                else Strip(game.Target,h-57,w);
             }
-            else if (onFoot && !game.Pack.Scanner.Aiming && game.Prompt.Length>0)
-            {
-                if(chosen.dot>0) Fill(w*.5f-2,h*.5f-2,4,4,amber);
-                string prompt=game.Prompt;
-                if(chosen.hints && Introduce(game.PromptPage))
-                    prompt+=(prompt.Contains('\n')?"      ":"\n")+"F1   Almanac";
-                int split=prompt.IndexOf('\n');
-                if(split<0) Strip(prompt,h-128,w);
-                else
-                {
-                    // Keep both readings between the founder names and the held item.
-                    StripRow(prompt.Substring(0,split).TrimEnd(),h-130,w,20);
-                    StripRow(prompt.Substring(split+1),h-110,w,20);
-                }
-            }
-            // Always there, or nobody learns that things can be aimed at.
-            else if (chosen.dot==2 && !game.pointer.MapFocused && !game.Route.Active && !game.Pack.Scanner.Aiming && (helm || onFoot))
+            else if (chosen.dot==2 && !game.pointer.MapFocused && !game.Route.Active && !game.Pack.Scanner.Aiming && helm)
                 Fill(w*.5f-1.5f,h*.5f-1.5f,3,3,CabinLight.Alpha(frost,.62f));
-            if(onFoot && !game.Pack.Scanner.Aiming && game.FounderLabel() is string tags)
-                FounderStrip(tags,h-166,w);
         }
 
         void WindowMessages()
@@ -467,6 +501,8 @@ namespace Heliopause
             float above=action?168:128;
             if(Inventory.OnFoot(game) && !game.Walk.Floating)
             {
+                // The 35-unit result must clear the expanded belt even after looking away.
+                above=Mathf.Max(above,142);
                 // Keep the two possible action lines and the preview readable.
                 string prompt=game.Target??game.Prompt;
                 if(prompt.Length>0) above=prompt.Contains('\n')?234:188;

@@ -1,3 +1,8 @@
+0380
+- The belt folds away and aimed actions appear by your hands
+- The visor stops repeating launch cues you can see on the dash
+- Place a whole Stonepip colony on Vesper and undo it
+
 0379
 - The Builder wheel shows how many blocks each part will leave
 - You can reopen a saved report and send it again

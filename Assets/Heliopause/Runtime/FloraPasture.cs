@@ -57,7 +57,7 @@ namespace Heliopause
         {
             foreach(var plant in sedges.Values)
             {
-                DisturbSedge(plant.Donor);
+                if(!plant.Placed) DisturbSedge(plant.Donor);
                 DisturbSedge(plant.Bed);
             }
             ClearCases();
@@ -85,7 +85,7 @@ namespace Heliopause
                 Beds(old.Bed).Remove(old.Bed);
                 DisturbSedge(old.Bed);
             }
-            else DisturbSedge(plug.Donor);
+            else if(!plug.Placed) DisturbSedge(plug.Donor);
             if(plug.carrier==Change.Parked)
             {
                 parked.Add(plug.caseId,plug);
@@ -272,10 +272,11 @@ namespace Heliopause
             if(planet!=0 || !field && World!=planet || terrain!=Seed(planet) ||
                 move.kind!=Change.Sedge || move.planet!=planet || move.seed!=terrain) return false;
             var sedges=history.sedges;
-            if(!move.Valid() || move.Shrub && (!field || !KeepnutPair.Arrived) ||
+            if(move.removed || !move.Valid() || move.Shrub && (!field || !KeepnutPair.Arrived) ||
                 move.carrier==peer && HoldingRunner(history,peer,out _)) return false;
 
             bool known=sedges.TryGetValue(move.Donor,out var old);
+            if(move.Placed && !known) return false;
             if(known && (old.caseId!=move.caseId || move.carrier!=-2 && old.revision!=move.revision)) return false;
             bool CanCarry() => field ? !field.hands.ContainsKey(peer) && !field.CaseBusy(peer) :
                 sleep?.CaseBusy(peer)!=true && !Carrying(history,peer);
@@ -341,7 +342,7 @@ namespace Heliopause
                 {
                     if(move.Bed!=move.Donor || Occupied(move.Bed,move.Donor) || sedges.Count>=MaxSedges) return false;
                     move.deficit=0;
-                    move.caseId=sedges.Count+1;
+                    move.caseId=FreePlantCase(history);
                     move.revision=0;
                     move.spot=default;
                     Patch patch=null;
@@ -432,8 +433,9 @@ namespace Heliopause
         {
             var habitat=Habitat.Sample(e,n,y,normal);
             return new Specimen {
-                rotation=Quaternion.FromToRotation(Vector3.up,normal),site=a,line=plug.line,bloom=plug.bloom,
-                shrub=plug.Shrub?(byte)(PlugModel(plug)-FirstKeepnut+1):(byte)0,lineageSite=SedgePoint(plug.Donor,out _,out _),thaw=1,
+                rotation=Quaternion.FromToRotation(Vector3.up,normal)*Quaternion.AngleAxis(plug.Placed?plug.z:0,Vector3.up),
+                site=a,line=plug.line,bloom=plug.bloom,
+                shrub=plug.Shrub?(byte)(PlugModel(plug)-FirstKeepnut+1):(byte)0,lineageSite=plug.Lineage,thaw=1,
                 felt=double.NegativeInfinity,until=double.NegativeInfinity,
                 adultScale=plug.size,remaining=plug.clipped,water=habitat.Moisture,
                 humus=.48f*habitat.Soil+.18f*habitat.Grass+.11f*habitat.Cracks,

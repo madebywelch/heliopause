@@ -43,6 +43,8 @@ namespace Heliopause
         internal sealed class Town
         {
             public uint key;
+            public bool placed;
+            public float heading,report;
             public double east,north;
             public int burrows,holes,pips;
             public readonly Vector2[] hole=new Vector2[MostHoles];
@@ -156,11 +158,13 @@ namespace Heliopause
             return up.y>.88f;
         }
 
-        void Found(in LifeSite site,uint key,double x,double z)
+        void Found(in LifeSite site,uint key,double x,double z,bool placed=false)
         {
             for(int i=0;i<active;i++) if(towns[i].key==key) return;
             var t=towns[active];
             t.key=key;
+            t.placed=placed;
+            t.heading=placed?site.Heading:0;
             t.east=site.East;
             t.north=site.North;
             // Half a hectare to a hectare, by its own roll.
@@ -178,7 +182,7 @@ namespace Heliopause
                 bool good=false;
                 for(uint trial=0;trial<14 && !good;trial++)
                 {
-                    heart=Bearing(Tau*Roll(key,10+(uint)b,trial))*(.82f*radius*Sqrt(Roll(key,40+(uint)b,trial)));
+                    heart=placed && b==0?Vector2.zero:Bearing(t.heading+Tau*Roll(key,10+(uint)b,trial))*(.82f*radius*Sqrt(Roll(key,40+(uint)b,trial)));
                     good=Dry(t.east+heart.x,t.north+heart.y,out _,out _);
                     for(int o=0;o<t.holes && good;o++) good=(t.hole[o]-heart).sqrMagnitude>8*8;
                 }
@@ -187,7 +191,7 @@ namespace Heliopause
                 int doors=3+(int)(3*Roll(key,70+(uint)b));
                 for(int d=0,trial=0;d<doors && trial<12 && t.holes<MostHoles;trial++)
                 {
-                    var at=d==0 && trial==0?heart:heart+Bearing(Tau*Roll(key,90+(uint)b,(uint)trial))*(1.8f+3.6f*Roll(key,120+(uint)b,(uint)trial));
+                    var at=d==0 && trial==0?heart:heart+Bearing(t.heading+Tau*Roll(key,90+(uint)b,(uint)trial))*(1.8f+3.6f*Roll(key,120+(uint)b,(uint)trial));
                     if(!Dry(t.east+at.x,t.north+at.y,out float y,out var up)) continue;
                     bool apart=true;
                     for(int o=t.first[t.burrows];o<t.holes && apart;o++) apart=(t.hole[o]-at).sqrMagnitude>1.5f*1.5f;
@@ -204,7 +208,7 @@ namespace Heliopause
                 }
                 if(t.holes>t.first[t.burrows]) t.burrows++;
             }
-            if(t.burrows==0) return;
+            if(t.burrows==0 || placed && t.burrows<5) return;
             t.first[t.burrows]=(byte)t.holes;
             t.season=LifeClock.Season(key,LifeClock.Now,out _);
             Array.Clear(t.gut,0,t.gut.Length);
@@ -624,6 +628,8 @@ namespace Heliopause
                 (world,seed,terrain)=(World,Seed(World),ReliefMap.Revision);
                 survey=0;
             }
+            for(int i=active-1;i>=0;i--)
+                if(towns[i].placed && Time.unscaledTime-towns[i].report>2) RemoveTown(towns[i].key);
             if(dt>0 && (survey-=dt)<=0)
             {
                 survey=.8f;

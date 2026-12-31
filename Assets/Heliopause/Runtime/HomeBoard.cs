@@ -1057,8 +1057,8 @@ namespace Heliopause
             Fill(x-2,h*.5f-2,4,4,no?Brass:Ivory);
             HoldBar(x,h,build.Undoing);
             const float wide=740;
-            float left=x-wide/2, y=h-150;
-            if(game.Prompt.Length>0) y-=39;
+            float left=x-wide/2, y=h-162;
+            if(game.Prompt.Length>0 || game.Target!=null) y-=46;
             Plate(new Rect(left,y-20,wide,75),panel);
             // A room says on one line what it takes and what there is.
             bool sized=build.Ready && build.Kind==HomeWheel.Room, scarce=build.Scarce;

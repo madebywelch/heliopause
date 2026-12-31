@@ -55,8 +55,14 @@ namespace Heliopause
             internal byte cuts;
             // Bit nine is above all 484 grass sites and fits in the ten bed bits.
             // A shrub keeps its paused ecology clock in the otherwise unused bite time.
-            internal const int ShrubTag=512;
-            internal bool Shrub => kind==Sedge && site>=ShrubTag;
+            // A placed plant has no wild donor. In that address x holds its
+            // stable key and z its heading in degrees. The bed is always real.
+            internal const int ShrubTag=512, PlacedTag=1024;
+            const int Removal=1<<15; // live host message only
+            internal bool removed;
+            internal bool Placed => kind==Sedge && site>=PlacedTag;
+            internal uint Lineage => Placed?(uint)x:SedgePoint(Donor,out _,out _);
+            internal bool Shrub => kind==Sedge && (site&ShrubTag)!=0;
             internal double ShrubClock(double now) => bitten+(Rooted(now)?now-time-RootSeconds:0);
             internal string Name => Shrub?"Keepnut":bloom?"Knotbloom":"Ribbon Sedge";
             internal Inventory.Tool Harvest => bloom?Inventory.Tool.Hay:Inventory.Tool.Cuttings;
@@ -119,14 +125,18 @@ namespace Heliopause
                     x is >=-400 and <=400 && z is >=-400 and <=400 &&
                     revision is >=0 and <int.MaxValue && cutYear>=0 && runnerYear>=0;
                 double spacing=Shrub?ShrubSide:SpacingFor(kind);
-                if(!Place.Valid(planet,x*spacing,z*spacing,12000)) return false;
+                if(Placed)
+                {
+                    if(site!=(Shrub?PlacedTag+ShrubTag:PlacedTag) || x==0 || (uint)z>=360 || caseId<=0) return false;
+                }
+                else if(removed || !Place.Valid(planet,x*spacing,z*spacing,12000)) return false;
                 if(kind==Bloom) return planet==0 && (uint)site<GrassRows*GrassRows &&
                     dawn>time && dawn<=time+2*SolarSystem.Period && spent is >=1 and <=Knotbloom.Patch.Whole;
                 if(kind==Nuts) return planet==0 && (uint)site<ShrubRows*ShrubRows && time==Math.Floor(time) && time<=int.MaxValue;
                 if(kind==Sedge) return (uint)deficit<=PaleAt && (!bloom || !composted && cuts<=2) && (!composted || suitable && carrier==-2) && planet==0 &&
-                    (Shrub ? site<ShrubTag+ShrubRows*ShrubRows && (uint)(bedSite-ShrubTag)<ShrubRows*ShrubRows &&
+                    (Shrub ? (Placed || (uint)(site-ShrubTag)<ShrubRows*ShrubRows) && (uint)(bedSite-ShrubTag)<ShrubRows*ShrubRows &&
                         !bloom && !composted && clipped==1 && line>=LinesPerSpecies && line<2*LinesPerSpecies :
-                        (uint)site<GrassRows*GrassRows && (uint)bedSite<GrassRows*GrassRows &&
+                        (Placed || (uint)site<GrassRows*GrassRows) && (uint)bedSite<GrassRows*GrassRows &&
                         line>=3*LinesPerSpecies && line<4*LinesPerSpecies) &&
                     Place.Valid(0,bedX*spacing,bedZ*spacing,12000) && carrier>=Parked &&
                     reserveWh is >=0 and <=KeeperCase.CapacityWh && suppliedW is >=0 and <=KeeperCase.LeadW &&
@@ -200,7 +210,7 @@ namespace Heliopause
                 if(kind==1) { writer.Write(mask); return; }
                 if(kind!=0)
                 {
-                    writer.Write((ushort)site);
+                    writer.Write((ushort)(site | (removed?Removal:0)));
                     if(kind==Bloom)
                     {
                         writer.Write(dawn);
@@ -268,6 +278,8 @@ namespace Heliopause
                     c.renewal=r.ReadSingle();
                     if(c.kind==Sedge)
                     {
+                        c.removed=(c.site&Removal)!=0;
+                        c.site&=~Removal;
                         c.bedX=r.ReadInt32(); c.bedZ=r.ReadInt32();
                         int packed=r.ReadUInt16();
                         c.bedSite=packed&((1<<BedBits)-1);
@@ -512,6 +524,11 @@ namespace Heliopause
             outgoing.Add(request);
             if(peer==0) field.BagNuts(count);
             else Send(new byte[]{(byte)count},peer);
+        }
+
+        internal void PublishPlant(Change plant)
+        {
+            if(crew.IsHost) outgoing.Add(plant);
         }
 
         internal void MoveSedge(Change move)
@@ -830,7 +847,12 @@ namespace Heliopause
                 }
                 if(change.kind==Change.Sedge)
                 {
-                    if(!crew.IsHost) field.PutSedge(change,live:true);
+                    if(change.removed)
+                    {
+                        if(crew.IsHost) return Verdict.Malformed;
+                        field.ErasePlant(change);
+                    }
+                    else if(!crew.IsHost) field.PutSedge(change,live:true);
                     else if(change.time<=now+3 && change.time>=now-15 &&
                         TransferReach(change,vessel.Frame,pilot.Frame,pilot.Aboard,history) &&
                         AcceptSedge(ref change,source,0,Seed(0),now,history,field,
