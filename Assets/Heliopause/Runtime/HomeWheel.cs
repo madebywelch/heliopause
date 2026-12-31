@@ -32,6 +32,25 @@ namespace Heliopause
         // Where the hand pushes, at most one.
         internal Vector2 Push { get; private set; }
         internal static HomeCost Price(HomeKind kind) => kind==HomeKind.Pad?new(PadWork.Plates*Items.KitKg):HomeCost.Of(kind);
+        // Full draw, not a start threshold. The press can only spend local generation.
+        internal static string DrawCost(HomeKind kind) => kind switch
+        {
+            HomeKind.Press=>$"-{HomePower.PressKW:0.#} kW · spare sun/wind",
+            HomeKind.Furnace=>$"-{Furnace.KW:0} kW max",
+            HomeKind.AirUnit=>$"-{HomePower.FillKW:0.#} kW filling",
+            HomeKind.Panel=>$"-{HomePower.PanelKW*1000:0} W",
+            HomeKind.Lamp=>$"-{HomePower.LampKW*1000:0} W",
+            HomeKind.Printer=>$"-{PrinterPeak():0.#} kW max",
+            _=>null
+        };
+
+        static double PrinterPeak()
+        {
+            double peak=0;
+            foreach(var row in Print.Table) if(row.Home) peak=Math.Max(peak,row.KW);
+            return peak+HomePower.PanelKW;
+        }
+
         internal HomeKind Choice => Place<0?HomeKind.None:Pages[Page].parts[Place];
         float held, idle;
         Vector2 travel;
@@ -269,13 +288,15 @@ namespace Heliopause
 
             Text(-85,-84,HomeWheel.Name(part),18,Brass,170,true);
             var cost=HomeWheel.Price(part);
+            string draw=HomeWheel.DrawCost(part);
+            if(draw!=null) Text(-90,21,draw,14,Brass,180,true);
             if(game.Creative || part==HomeWheel.Room || cost.Kg==0)
                 Text(-96,-16,part==HomeWheel.Room?"Draw to size":"Free",16,Ivory,192,true);
             else
             {
                 var missing=site==null?default:cost.Beyond(stock);
                 int rows=Present(cost.Blocks)+Present(cost.Steel)+Present(cost.Glass)+Present(cost.Aluminium)+Present(cost.Wire)+Present(cost.Cells);
-                float step=Min(24,106f/rows), y=-4-(rows-1)*step/2;
+                float step=Min(24,(draw==null?106f:80f)/rows), y=(draw==null?-4:-17)-(rows-1)*step/2;
                 Row(Tool.Kit,"blocks",cost.Blocks,missing.Blocks);
                 Row(Tool.Steel,"steel",cost.Steel,missing.Steel);
                 Row(Tool.Glass,"glass",cost.Glass,missing.Glass);

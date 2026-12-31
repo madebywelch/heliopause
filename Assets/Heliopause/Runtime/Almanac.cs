@@ -24,7 +24,7 @@ namespace Heliopause
             public string[][] facts=Array.Empty<string[]>();
             public Section[] sections=Array.Empty<Section>();
             internal string Label => kind=="World" ? (id=="rime" ? "Moon" : "Planet") : kind;
-            internal string Search;
+            internal string Search,buildLine;
             internal Entry[] Related;
         }
 
@@ -75,7 +75,10 @@ namespace Heliopause
                         links=new[]{furnace.id},Search="Printer Large printer Machine"
                     });
                 foreach(var e in index.Values)
+                {
+                    BuildRequirements(e);
                     e.Related=e.links.Where(index.ContainsKey).Select(id=>index[id]).ToArray();
+                }
                 entries.AddRange(index.Values.OrderBy(e=>e.kind).ThenBy(e=>e.name));
                 if(root["build"] is JValue { Value: string build } &&
                     !string.IsNullOrWhiteSpace(build) && build!=Instruments.BuildNumber)
@@ -87,6 +90,26 @@ namespace Heliopause
             {
                 Debug.LogWarning("Cannot read the Almanac. "+ex.Message);
             }
+        }
+
+        // Lift the material cost and draw out of the facts table for both previews and articles.
+        static void BuildRequirements(Entry e)
+        {
+            var kind=e.name switch
+            {
+                "Soil press"=>HomeKind.Press, "Furnace"=>HomeKind.Furnace,
+                "Air unit"=>HomeKind.AirUnit, "Home panel"=>HomeKind.Panel,
+                "Printer" or "Large printer"=>HomeKind.Printer, _=>HomeKind.None
+            };
+            if(kind==HomeKind.None) return;
+            var cost=HomeWheel.Price(kind);
+            string materials=$"{cost.Blocks} blocks";
+            if(cost.Steel>0) materials+=$" + {cost.Steel} steel";
+            if(cost.Glass>0) materials+=$" + {cost.Glass} glass";
+            if(cost.Wire>0) materials+=$" + {cost.Wire} wire";
+            e.buildLine=materials+$" ({cost.Kg} kg)     "+HomeWheel.DrawCost(kind);
+            e.Search+=" "+e.buildLine;
+            e.facts=e.facts.Where(f=>f[0] is not ("Materials" or "Cost" or "Full draw" or "Maximum draw" or "Filling" or "Draw")).ToArray();
         }
 
         internal void Filter(string input)
@@ -565,6 +588,7 @@ namespace Heliopause
                             y+=300;
                         }
                         y=Text(500,y,704,e.name,27,Porcelain)+10;
+                        if(e.buildLine!=null) y=Text(500,y,704,e.buildLine,18,Cabin,true)+8;
                         y=Text(500,y,704,e.summary,18,Porcelain,true);
                         Text(500,y+12,704,e.action,17,Sounding,true);
                     }
@@ -597,6 +621,7 @@ namespace Heliopause
             }
             BeginLinks(e);
             Show(e.hero);
+            if(e.buildLine!=null) y=Text(0,y,width,e.buildLine,18,Cabin,true)+10;
             y=LinkedText(0,y,width,e.summary,21,Porcelain,true)+12;
             y=LinkedText(0,y,width,e.action,18,Sounding,true)+22;
             if(measuring) LayoutTables(e);

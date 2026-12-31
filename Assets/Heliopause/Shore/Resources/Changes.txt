@@ -1,3 +1,6 @@
+0447
+- The Builder and Almanac show the Soil press needs sun or wind
+
 0446
 - Repairs that you will not notice
 
