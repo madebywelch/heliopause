@@ -39,7 +39,7 @@ namespace Heliopause
             Must(ref site,a,HomeKind.Deck,K(0,0));
             place(World(site,new Vector3(7.5f,0,-3.5f)),0);
             yield return Settle(40);
-            yield return Tap(Key.Digit4);
+            yield return Tap(Key.Digit8);
             yield return Choose(0);
             yield return Aim(World(site,new Vector3(6.5f,-.15f,0)));
             yield return frames(8);
@@ -76,7 +76,7 @@ namespace Heliopause
             Ledger.Commit(new HomeEdit { Action=HomeAction.Bundle, Key=HomeShape.Origin, Kind=HomeKind.FieldFloor, Anchor=anchor, Amount=2|3<<2 },Free,out var tent);
             place(World(tent,new Vector3(0,0,-5)),0);
             yield return Settle(300);
-            yield return Tap(Key.Digit4);
+            yield return Tap(Key.Digit8);
             yield return Choose(1);
             yield return Aim(World(tent,new Vector3(-1,1.2f,-1.5f)));
             yield return Tap(Key.F);
@@ -134,7 +134,7 @@ namespace Heliopause
                 if(!Physics.Raycast(World(site,new Vector3(1.5f,1.4f,1.5f)),World(site,way)-World(site,Vector3.zero),out var skin,12) || skin.collider.transform.parent!=game.Home.Of(site).Root) { holes++; where+=$" side {i*.5f:F1},{i%3*18-12}"; }
             }
             Require(holes==0,$"the room is solid all round, {holes} holes{(where.Length>400?where[..400]:where)}");
-            yield return Tap(Key.Digit4);
+            yield return Tap(Key.Digit8);
             yield return Choose(7);
             face(0,86);
             yield return frames(8);
@@ -404,7 +404,11 @@ namespace Heliopause
             only+=",home-printer-work,home-printer-room,home-printer-done";
             game.GetComponent<Instruments>().enabled=true;
             yield return Aim(World(site,printer+Vector3.up*.9f));
-            Require(game.Prompt.StartsWith("E   Open the large printer    F   Storage"),"the printer says so, "+game.Prompt);
+            Require(game.AtPrinter(site,id) && game.Prompt.Length==0,"the glass says so, "+game.Prompt);
+            yield return Tap(Key.F);
+            Require(game.Pack.Open && game.Pack.LockerSite==site && game.Pack.Printer==null,"F opens its storage");
+            game.Pack.Close(game);
+            yield return Aim(World(site,printer+Vector3.up*.9f));
             yield return Tap(Key.E);
             Require(game.Pack.Open && game.Goods.Yard==site,"E opens its page");
             yield return frames(20);
@@ -416,14 +420,16 @@ namespace Heliopause
             Debug.Log($"LOOK home-printer done {Benches.State(site,id).Done:F2} heat {Benches.State(site,id).Heat:F2} bank {site.Power.Full:F2}");
             yield return hold("home-printer-page-work");
             game.Pack.Close(game);
+            yield return Aim(World(site,printer+Vector3.up*.9f));
             yield return frames(30);
+            yield return hold("home-printer-door");
             yield return View("home-printer-work",site,printer+new Vector3(-.55f,1.45f,-1.55f),printer+new Vector3(.05f,.85f,0),50,false);
             yield return View("home-printer-room",site,new Vector3(.2f,1.62f,-.9f),new Vector3(3.6f,.95f,4),62,false);
             for(int i=0;i<3000 && !Benches.State(site,id).Finished;i++) yield return frames(1);
             yield return frames(150);
             yield return View("home-printer-done",site,printer+new Vector3(-.55f,1.45f,-1.55f),printer+new Vector3(.05f,.85f,0),50,false);
             yield return Aim(World(site,printer+Vector3.up*.9f));
-            Require(game.Prompt.StartsWith("E   Take the deep cold suit"),"it is ready, "+game.Prompt);
+            Require(game.AtPrinter(site,id) && Crafting.Door(Benches.State(site,id),site,id).Act=="Take","it is ready, "+game.Prompt);
             yield return Tap(Key.E);
             Require(game.Pack.Store.Holds(Inventory.Tool.ColdSuit)==1 && site.Lockers[id].Empty && Benches.State(site,id).Recipe==0,"the suit is in the pack and the printer is free");
             // A closet looks for its home a few times a second only, so it goes before the home does.

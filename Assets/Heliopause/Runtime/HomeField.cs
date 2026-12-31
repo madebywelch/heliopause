@@ -795,7 +795,7 @@ namespace Heliopause
             // A long absence at several yards shares one catch-up budget.
             workSeconds=30;
             if(Host && !game.AtTitle && !game.TestFlight) DeliverShips();
-            bool here=!game.InOrbit && game.Altitude<OceanWorld.LocalRange;
+            bool here=!game.InOrbit && game.OverGround<OceanWorld.LocalRange;
             var feet=game.transform.position;
             var eye=game.eyes.transform.position;
             order.Clear();
@@ -827,6 +827,8 @@ namespace Heliopause
                 }
                 bool drawn=v.Distance<Far;
                 if(v.Root && v.Root.gameObject.activeSelf!=drawn) v.Root.gameObject.SetActive(drawn);
+                // Seen from afar it still has to stay on its ground while the ship moves.
+                if(!wake && drawn && v.Root) Pose(v);
                 if(!wake) { v.Asleep+=dt; Run(v,dt); Robots(v,dt); v.Yard?.Hide(); continue; }
                 // A guest is told the level. Only the ledger's owner may change it.
                 if(v.Site.Unsettled && !(Host && Manned(v.Site)))

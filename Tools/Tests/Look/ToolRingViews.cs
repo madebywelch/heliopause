@@ -27,7 +27,7 @@ namespace Heliopause
             Place(spot-Quaternion.Euler(0,yaw,0)*Vector3.forward*5,yaw);
             Face(yaw,14);
             yield return Frames(60);
-            yield return Tap(Key.Digit4);
+            yield return Tap(Key.Digit8);
             yield return Frames(30);
 
             void Check(bool ok,string stage)
@@ -65,6 +65,8 @@ namespace Heliopause
             Check(game.Pack.Held==Tool.Foam && !game.Hands.Held(Act.Click) && game.Foam.Level==1 && !game.Hands.Covering,"draw without spray");
             Move(default,false);
             yield return Frames(2);
+            game.Pack.Store.Slots[1]=ItemStack.Of(Tool.Monocular);
+            game.Pack.Store.Revision++;
             yield return Tap(Key.Digit2);
             void Zoom(params Key[] down)
             {
@@ -99,7 +101,7 @@ namespace Heliopause
             Check(!game.Hands.Held(Act.Dig) && !game.Hands.Held(Act.TakeDown),"focus cannot restart work");
             Move(default,false);
             yield return Frames(2);
-            Move(Vector2.down*90,true,Key.Backquote,Key.X);
+            Move(default,true,Key.Digit8,Key.X);
             yield return Frames(1);
             Move(default,true,Key.X);
             yield return Frames(5);
@@ -121,12 +123,13 @@ namespace Heliopause
                 for(int f=0;f<5*fps;f++)
                 {
                     int step=f%65;
-                    if(f<130 && step>=18 && step<47)
-                        Move(step==23?Vector2.up*(f<65?90:-90):default,false,Key.Backquote);
+                    if(f<65 && step>=18 && step<47)
+                        Move(step==23?Vector2.up*90:default,false,Key.Backquote);
+                    else if(f==112) Press(Key.Digit8);
                     else Press();
                     yield return Frames(1);
                     if(f==36) Save("tool-ring");
-                    if(f==57) Check(game.Pack.Held==Tool.Mover,"dig");
+                    if(f==57) Check(game.Pack.Function==Tool.Mover,"dig");
                     if(f==122) Check(game.Pack.Held==Tool.Builder,"build");
                     if(f==47 || f==112)
                         foreach(var shot in OneShots.Recent)
@@ -184,7 +187,7 @@ namespace Heliopause
                 yield return Frames(1);
                 Push(new GamepadState {rightStick=Vector2.right});
                 yield return Frames(1);
-                Check(game.Pack.Held==Tool.Detector && game.Message!="Nothing to take back","scan and no L2 undo");
+                Check(game.Pack.Function==Tool.Detector && game.Message!="Nothing to take back","scan and no L2 undo");
                 Push(default);
                 yield return Frames(1);
                 InputSystem.RemoveDevice(pad);
@@ -213,21 +216,20 @@ namespace Heliopause
                 pack.Store.Slots[6].Level=true;
                 pack.Store.Revision++;
                 yield return Frames(2);
-                var directions=new[]{ Vector2.up,Vector2.right,Vector2.down,Vector2.left };
+                var directions=new[]{ Vector2.up,Vector2.right,Vector2.left };
                 void Mode(int i,string device)
                 {
                     var stack=pack.Store.Slots[6];
-                    bool ready=(GripMode)i switch
+                    bool ready=Heliopause.Hands.ModeAt(i) switch
                     {
                         GripMode.Dig=>game.Cutter.Ready && game.Cutter.Levels,
                         GripMode.Scan=>pack.ScannerEquipped,
-                        GripMode.Build=>game.Build.Active,
                         GripMode.Look=>pack.Equipped,
                         _=>false
                     };
-                    Check(pack.Holding(6) && stack.Mode==(GripMode)i && stack.Level && ready &&
+                    Check(pack.Holding(6) && stack.Mode==Heliopause.Hands.ModeAt(i) && stack.Level && ready &&
                         !game.Hands.Held(Act.Place) && !game.Hands.Held(Act.Dig) && !pack.Scoped,
-                        $"{device} grip {(GripMode)i} actual={stack.Mode} level={stack.Level}");
+                        $"{device} grip {Heliopause.Hands.ModeAt(i)} actual={stack.Mode} level={stack.Level}");
                 }
                 for(int i=0;i<directions.Length;i++)
                 {

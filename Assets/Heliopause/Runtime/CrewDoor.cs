@@ -44,10 +44,10 @@ namespace Heliopause
 
     internal struct CrewWelcome
     {
-        internal const int Layout=6;
+        internal const int Layout=7;
         internal int Number,Dock,Terrain;
         // The seat was kept. Go on as before.
-        internal bool Resumed;
+        internal bool Resumed, Creative;
         internal uint Seed;
         // The host's world time and the weather's fixed offset from it.
         internal double Epoch,Weather;
@@ -60,6 +60,7 @@ namespace Heliopause
             w.Int(ref m.Number,1,65535);
             w.Int(ref m.Dock,1,65535);
             w.Flag(ref m.Resumed);
+            w.Flag(ref m.Creative);
             w.Int(ref m.Terrain,0,ReliefMap.Current);
             w.Number(ref m.Seed);
             const double grain=1d/(1<<20);
@@ -126,6 +127,7 @@ namespace Heliopause
 
     internal sealed partial class CrewHost
     {
+        internal bool Creative;
         readonly CrewWire reader=new(),large=CrewWire.Writer(2048);
 
         sealed class Admission
@@ -195,7 +197,7 @@ namespace Heliopause
 
             if(number==0) known.Add(identity,number=++issued);
             var sites=land.Sites;
-            var welcome=new CrewWelcome { Number=number,Dock=dock,Resumed=resumes,Seed=seed,Epoch=epoch,Weather=weatherLead,
+            var welcome=new CrewWelcome { Number=number,Dock=dock,Resumed=resumes,Creative=Creative,Seed=seed,Epoch=epoch,Weather=weatherLead,
                 Terrain=land.Terrain,Berths=sites,Ground=land.Survey() };
             w=large.Write();
             w.Bits((byte)Kind.Welcome,8);
@@ -377,6 +379,7 @@ namespace Heliopause
                 if(!Resumed(welcome)) Fail("The host did not keep this seat. Join again.");
                 return true;
             }
+            core.Creative=welcome.Creative;
             seed=welcome.Seed;
             Begin(welcome.Number,welcome.Dock,welcome.Epoch,welcome.Weather,welcome.Berths);
             return true;

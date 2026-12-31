@@ -24,13 +24,14 @@ namespace Heliopause
         int selected=-1,assistTarget;
         bool Bound(int world) => Active ? !OrbitalHop : selected>=0 && (selected!=world || InTransitSpace);
         int TargetFor(int world) => Active ? arrival.World : Bound(world) ? selected : world;
-        public bool DestinationSet => Bound(OceanWorld.World);
+        public bool DestinationSet => Bound(OceanWorld.World) || OrbitalHop && !Active;
         public int TargetWorld => TargetFor(OceanWorld.World);
         public string Origin => OceanWorld.Name(OceanWorld.World);
         public string Destination => OceanWorld.Name(TargetWorld);
 
         public bool InTransitSpace {get; private set;}
-        // A warp round one world. None starts any more, one in a save still arrives.
+        // Only an explicit course arms a local jump. Following a marker survives arrival.
+        (int world,double latitude,double longitude) hopSite;
         public bool OrbitalHop {get; private set;}
         double3 primaryRadial;
         internal void SetFrame(Orbit path)
@@ -132,6 +133,15 @@ namespace Heliopause
             if(Active) return;
             SetFrame(path);
             int destination=TargetFor(path.World);
+            if(OrbitalHop && !InTransitSpace && HopCourse(path,out var tangent,out double arc))
+            {
+                Target=path.Local(tangent);
+                DistanceKm=(float)(arc*CaptureKm(path.World));
+                Error=SteeringError(Target,attitude);
+                Clear=true;
+                Aligned=Vector3.Dot(Quaternion.Euler(attitude.y,attitude.x,0)*Vector3.forward,Target)>=Mathf.Cos(6*Mathf.Deg2Rad);
+                return;
+            }
             OrbitalHop=false;
             if(!Bound(path.World))
             {
@@ -344,7 +354,40 @@ namespace Heliopause
             return math.normalize(n);
         }
 
-        static double DirectRange(int world)=>FreightRoute.LeadOn(world)*12/7;
+        internal static double DirectRange(int world)=>FreightRoute.LeadOn(world)*12/7;
+
+        static double SiteAngle(Orbit path,double3 site) =>
+            math.acos(math.clamp(math.dot(math.normalize(path.RelativePosition),site),-1,1));
+
+        internal bool CanHop(Orbit path,Landmark place) =>
+            !Active && !Assisting && !Waiting && !InTransitSpace && path.Altitude>=Squall.TopFor(path.World) &&
+            SiteAngle(path,Orbit.Radial(place.Latitude,place.Longitude))*OceanWorld.RadiusOf(path.World)>DirectRange(path.World);
+
+        internal bool SelectHop(Orbit path)
+        {
+            if(Places?.Guidance(path.World) is not Landmark place || !CanHop(path,place)) return false;
+            ClearDestination();
+            hopSite=(path.World,place.Latitude,place.Longitude);
+            OrbitalHop=true;
+            return true;
+        }
+
+        // Recompute during alignment as the departure moves. Changing the mark
+        // or coasting into direct range cancels the jump.
+        bool HopCourse(Orbit path,out double3 tangent,out double arc)
+        {
+            tangent=default;
+            arc=0;
+            if(path.Altitude<Squall.TopFor(path.World) || Places?.Guidance(path.World) is not Landmark place ||
+                hopSite!=(path.World,place.Latitude,place.Longitude)) return false;
+            var site=Orbit.Radial(place.Latitude,place.Longitude);
+            double angle=SiteAngle(path,site), radius=OceanWorld.RadiusOf(path.World);
+            if(angle*radius<=DirectRange(path.World)) return false;
+            var up=math.normalize(path.RelativePosition);
+            tangent=math.cross(PlaneNormal(up,site),up);
+            arc=angle-FreightRoute.LeadOn(path.World)/radius;
+            return true;
+        }
 
         internal static bool ValidHop(in CrewFrame frame)
         {
@@ -428,8 +471,19 @@ namespace Heliopause
         {
             int destination=TargetFor(path.World);
             if(Active || !Clear || !Aligned) return false;
-            if(!Bound(path.World) || !Daylight(path.World,destination,path.Epoch,out var radial)) return false;
-            arrival=Insertion(radial,destination);
+            if(OrbitalHop)
+            {
+                if(!HopCourse(path,out var tangent,out double arc)) return false;
+                var up=math.normalize(path.RelativePosition);
+                math.sincos(arc,out double s,out double c);
+                arrival=Insertion(up*c+tangent*s,destination);
+                arrival.CaptureCourse(tangent*c-up*s);
+            }
+            else
+            {
+                if(!Bound(path.World) || !Daylight(path.World,destination,path.Epoch,out var radial)) return false;
+                arrival=Insertion(radial,destination);
+            }
             clock=initialRoll=0;
             Position(path);
             var aligned=Quaternion.FromToRotation(orientation*Vector3.forward,Course)*orientation;
@@ -441,7 +495,8 @@ namespace Heliopause
             TakeSides(path);
             // A local recapture may start only a few kilometres above the
             // shell. Limit launch acceleration to fit that first turn.
-            if(destination==path.World)
+            if(OrbitalHop) duration=Mathf.Max(4,travel/500);
+            else if(destination==path.World)
                 duration=Mathf.Max(duration,.7f*Mathf.Sqrt(travel*1000/(float)(path.Altitude-ProximityFlight.OrbitHeightOf(destination))));
             // The crossing to a satellite is short. Keep it long enough to see.
             else duration=Mathf.Max(duration,15);

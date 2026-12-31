@@ -73,6 +73,7 @@ const things: Record<string, string> = {
   "Tool.Detector": "Life detector",
   "Tool.Box": "Ore box",
   "Tool.Tripod": "Tripod drill",
+  "Tool.Builder": "Builder",
   "Tool.Mover": "Soil hose",
   "Tool.Satellite": "Satellite",
   "Tool.Strap": "Cargo strap",

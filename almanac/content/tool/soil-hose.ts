@@ -39,22 +39,22 @@ export default {
   sections: [
     {
       // Runtime/Inventory.cs (GripOffer, MakeGrip), GroundTool.cs, Substance.cs and Items.cs.
-      heading: "Free three slots in a full pack",
-      keywords: ["combine four tools", "missing button", "old save", "pack full"],
-      body: "Carry a soil hose, Builder, life detector and field monocular. Step away from storage, press Tab and select the hose or Builder. Check the three slots marked Free, then click “Combine four tools”. The new tool starts in Dig where the hose was. You keep your soil and Level setting. The four tools weigh 12.3 kg either way.",
+      heading: "Free two slots in a full pack",
+      keywords: ["combine three tools", "missing button", "old save", "pack full"],
+      body: "Carry a soil hose, life detector and field monocular. Step away from storage, press Tab and select the hose. Check the two slots marked Free, then click “Combine three tools”. The new tool starts in Dig where the hose was. You keep your soil and Level setting. The three tools weigh 9.7 kg either way.",
       picture: {
-        src: "/0376-tools.webp",
-        alt: "The monocular, detector and Builder are marked Free. The hose is marked Multi-tool.",
+        src: "/claw-hand-dig.webp",
+        alt: "The claw takes soil through the open blades in Dig mode.",
       },
     },
     {
-      // Peak in each 5 ms of Audio/Resources/Suit/Claw{Dig,Scan,Build,Look}.wav, scaled per clip.
+      // Peak in each 5 ms of Audio/Resources/Suit/Claw{Dig,Scan,Look}.wav, scaled per clip.
       heading: "Listen for the click",
       keywords: ["claw mode", "click"],
-      body: "Each multi-tool mode has its own click. Build makes the shortest sound. Look lasts the longest.",
+      body: "Each multi-tool mode has its own click. Scan makes the shortest sound. Look lasts the longest.",
       picture: {
-        src: "/claw-clicks.webp",
-        alt: "Four sound traces on the same time scale. Build ends first, then Scan, Dig and Look.",
+        src: "/tool-ring.webp",
+        alt: "The tool wheel shows Dig, Scan and Look.",
       },
     },
     {

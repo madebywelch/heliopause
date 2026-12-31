@@ -868,7 +868,7 @@ namespace Heliopause
             Send("a heap of 6 m on the ship",new GroundChange(GroundKind.Fill,East+3,turf+4.4f,North,new float3(0,0,8),6,0,added:Matter.Spoil),false);
             float held=Held();
             var pour=GroundJudge.Heap(gx+2.6,Top(gx+2.6,gz-2.4),gz-2.4,.6f,0,0,0);
-            Select(GripMode.Build,asked);
+            active[1]=new CrewGear.State { Held=Inventory.Tool.Builder, Equipped=Inventory.Tool.Builder, BeforeSelection=asked };
             Send("a pour while building",pour,false);
             Select(GripMode.Dig,asked+1);
             Send("a delayed pour from the previous Dig selection",pour,false);

@@ -81,7 +81,7 @@ namespace Heliopause
             var draft=new HomeSite { Anchor=anchor };
             place(World(draft,new Vector3(3,0,-5.2f)),0);
             yield return Settle(30);
-            yield return Tap(Key.Digit4);
+            yield return Tap(Key.Digit8);
             Require(game.Build.Kind==HomeWheel.Room,"the builder comes with a room in the hand");
             var hud=game.GetComponent<Instruments>();
             hud.enabled=true;
@@ -178,7 +178,7 @@ namespace Heliopause
             Ledger.Provision(0,1200);
             place(World(site,new Vector3(-3,0,-5)),0);
             yield return Settle(30);
-            yield return Tap(Key.Digit4);
+            yield return Tap(Key.Digit8);
             yield return Take(HomeWheel.Room);
             yield return Aim(World(site,new Vector3(-3,-.1f,0)));
             yield return frames(3);
@@ -219,7 +219,7 @@ namespace Heliopause
             yield return frames(3);
             place(feet,0);
             yield return Settle(30);
-            yield return Tap(Key.Digit4);
+            yield return Tap(Key.Digit8);
             yield return Take(HomeWheel.Room);
         }
 
@@ -439,7 +439,7 @@ namespace Heliopause
             var draft=new HomeSite { Anchor=anchor };
             place(World(draft,new Vector3(1.5f,0,-4.4f)),0);
             yield return Settle(40);
-            yield return Tap(Key.Digit4);
+            yield return Tap(Key.Digit8);
             yield return Take(HomeWheel.Room);
             yield return Aim(World(draft,new Vector3(0,-.2f,0)));
             yield return frames(3);
@@ -504,12 +504,12 @@ namespace Heliopause
                 place(World(draft,new Vector3(3,0,-4.8f)),0);
                 yield return Settle(40);
                 // The tool keeps what was last in the hand, and a new one comes with a room.
-                yield return Tap(Key.Digit4);
+                yield return Tap(Key.Digit8);
                 yield return Take(HomeWheel.Room);
-                yield return Tap(Key.Digit4);
+                yield return Tap(Key.Digit8);
                 yield return frames(20);
                 (presses,clockFrom)=(0,Time.time);
-                yield return Strike(Key.Digit4);
+                yield return Strike(Key.Digit8);
                 yield return Pause(1.35f);
                 yield return Glide(World(draft,new Vector3(0,-.2f,0)),1.1f);
                 presses++;
@@ -554,13 +554,13 @@ namespace Heliopause
             game.Pack.Stow();
             place(World(site,new Vector3(9,0,-4.6f)),0);
             yield return Settle(30);
-            yield return Tap(Key.Digit4);
+            yield return Tap(Key.Digit8);
             yield return Take(HomeWheel.Room);
-            yield return Tap(Key.Digit4);
+            yield return Tap(Key.Digit8);
             yield return frames(20);
             (presses,clockFrom)=(0,Time.time);
             int rooms=site.Rooms.Count;
-            yield return Strike(Key.Digit4);
+            yield return Strike(Key.Digit8);
             yield return Pause(1.35f);
             yield return Glide(World(site,new Vector3(9,-.1f,0)),1.1f);
             yield return Button();
@@ -619,7 +619,7 @@ namespace Heliopause
             site.Stock=40000;
             Stand(World(site,new Vector3(4.5f,3.05f,4.5f)));
             yield return Settle(20);
-            yield return Tap(Key.Digit4);
+            yield return Tap(Key.Digit8);
             int all=site.Parts.Count, reach=site.Parts.Values.Count(p=>game.Home.Reaches(0,site,HomeShape.Centre(p.Key)));
             Debug.Log($"LOOK home-close {all} parts, {reach} in reach");
             Require(all>=200 && reach>=190,"a house of 200 parts");
@@ -734,8 +734,7 @@ namespace Heliopause
                 bool numbers=hud.ShowFps;
                 var showFps=typeof(Instruments).GetProperty("ShowFps");
                 showFps.SetValue(hud,false);
-                game.Pack.Store.Slots[6].Mode=GripMode.Build;
-                yield return Tap(Key.Digit7);
+                yield return Tap(Key.Digit8);
                 IEnumerator Ring(string label,int page,int part)
                 {
                     yield return Aim(World(site,new Vector3(3,.9f,-1.5f)));

@@ -19,8 +19,7 @@ namespace Heliopause
             internal uint BeforeSelection;
             // Host only. Returning to Build cannot revive the same pending edit.
             internal bool BuildCancelled;
-            internal readonly bool CanBuild => !BuildCancelled && !OnBack &&
-                (Held==Tool.Builder || Held==Tool.Grip && Selected<Inventory.BeltSize && this[Selected]==Tool.Grip && Mode==GripMode.Build);
+            internal readonly bool CanBuild => !BuildCancelled && !OnBack && Held==Tool.Builder;
             public byte Selected;
             public Tool Equipped,Held;
             public double Suit;
@@ -130,6 +129,7 @@ namespace Heliopause
                 {
                     byte settings=reader.ReadByte();
                     stack.Mode=(GripMode)(settings&127);
+                    if(stack.Mode==GripMode.LegacyBuild) stack.Mode=GripMode.Dig;
                     stack.Level=(settings&128)!=0;
                 }
                 if(Items.Charged(stack.Item)) stack.Charge=reader.ReadDouble();

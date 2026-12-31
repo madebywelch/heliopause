@@ -206,6 +206,8 @@ namespace Heliopause
 
         internal double CaseKWh { get; private set; }
         Load asked;
+        // The crew snapshot carries delivered flows only.
+        internal double? Demand { get; private set; }
         double made;
 
         // The ship has paid for this already.
@@ -235,6 +237,7 @@ namespace Heliopause
             if(!(dt>0) || !double.IsFinite(dt) || !(sun>=0) || !(wind>=0)) return;
             double h=dt/3600;
             asked=load;
+            Demand=load.Air+load.Heating+load.Lights+load.Heat+load.Cases+load.Press;
             made=sun+wind;
             double line=Line, supply=made*h+line, before=Stored;
             double heating=load.Heating*h, air=load.Air*h+heating, lights=load.Lights*h;
@@ -337,6 +340,7 @@ namespace Heliopause
         internal void Hear(in Flow flow,float share,bool dark,bool docking,double slope)
         {
             Docking=docking;
+            Demand=null;
             Now=flow;
             Share=share;
             Dark=dark;

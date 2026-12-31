@@ -985,12 +985,13 @@ namespace Heliopause
         }
 
         // Crates within reach of the owner's pads, in whole plates.
-        internal int Plates(HomeSite site,IHomeWorld world) => (int)(Within(site.Owner,site,world)/PadWork.PlateKg);
+        internal int Plates(HomeSite site,IHomeWorld world) => Creative?PadWork.Plates:(int)(Within(site.Owner,site,world)/PadWork.PlateKg);
 
         // The plates of a pad in the works lie on the ground, so they stay when the ship leaves.
         // What is left over without a house goes back aboard.
         internal void Unload(HomeSite site,IHomeWorld world)
         {
+            if(Creative) return;
             int kg=0;
             foreach(var crew in site.Crews.Values)
             {

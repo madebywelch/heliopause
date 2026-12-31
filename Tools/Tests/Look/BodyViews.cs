@@ -320,7 +320,7 @@ namespace Heliopause
         static IEnumerator BuilderGrip(float yaw)
         {
             game.Wear(Outfit.Field);
-            yield return Tap(Key.Digit4);
+            yield return Tap(Key.Digit8);
             var mount=game.eyes.transform.Find("Hand instruments");
             var grip=mount.Find("Right grip");
             var card=mount.Find("Builder/Part in hand").GetComponent<MeshFilter>();
@@ -381,7 +381,7 @@ namespace Heliopause
         static IEnumerator CrewLook(Vector3 at,float yaw)
         {
             game.Wear(Outfit.Field);
-            yield return Tap(Key.Digit4);
+            yield return Tap(Key.Digit8);
             yield return Frames(32);
             var gear=game.Pack.CaptureGear(game);
             if(!gear.Valid || gear.Held!=Inventory.Tool.Builder) throw new InvalidOperationException("Equip the builder.");

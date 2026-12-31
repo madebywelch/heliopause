@@ -25,7 +25,7 @@ export default {
       body: "With the Builder, hold Q and choose Yard 6. Release Q and click a clear patch of floor. Hold an oil canister and aim at the red inlet. Press E to pour. The tank shows grams and the canister shows litres.",
       picture: {
         src: "/tool-builder.webp",
-        alt: "The Builder has a short forked tip and four buttons on top.",
+        alt: "The Builder shows how much stock is left as a pilot lines up a wall.",
       },
     },
     {

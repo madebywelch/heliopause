@@ -55,6 +55,31 @@ namespace Heliopause
             return data;
         }
 
+        public static void ModeCheckFiles()
+        {
+            var dir=Directory.CreateDirectory(Path.Combine(Application.temporaryCachePath,Guid.NewGuid().ToString("N")));
+            try
+            {
+                foreach(bool poor in new[]{false,true})
+                {
+                    string root=dir.CreateSubdirectory(poor?"Journey":"Free").FullName;
+                    string file=Path.Combine(root,"Journey.sav");
+                    var old=Sample();
+                    old.Version=JourneyRecord.FirstParked;
+                    old.Poor=poor;
+                    FileRecord(file,JsonUtility.ToJson(old));
+                    var store=new JourneyStore(root);
+                    var flight=store.Latest;
+                    Require(flight!=null && flight.Creative==!poor && store.Write(flight),"open and save "+root);
+                    var next=new JourneyStore(root).Latest;
+                    Require(next.Creative==!poor && next.Credits==old.Credits && next.Cargo[0].Id==old.Cargo[0].Id &&
+                        next.Slots[20]==old.Slots[20],"mode, credits, shipment and tool survive Continue");
+                }
+                Debug.Log("PASS journey storage checks completed");
+            }
+            finally { dir.Delete(true); }
+        }
+
         public static void CheckFiles()
         {
             if(!Application.isBatchMode) throw new InvalidOperationException("Run in batch mode");
@@ -141,7 +166,7 @@ namespace Heliopause
             Require(host.Write(crew) && new JourneyStore(crewRoot).Latest.Version==JourneyRecord.GuestCharge,
                 "guest charge with parked ships stays on version 23");
             crew.Stores=new ItemStack[ItemStore.Ship];
-            crew.Stores[0]=new ItemStack { Item=Tool.Grip, Count=1, Mode=GripMode.Build, Level=true };
+            crew.Stores[0]=new ItemStack { Item=Tool.Grip, Count=1, Mode=GripMode.Scan, Level=true };
             Require(host.Write(crew) && new JourneyStore(crewRoot).Latest is { Version:JourneyRecord.Grips } mixed &&
                 mixed.Stores[0].Equals(crew.Stores[0]) && mixed.Stay.GuestCells[0].Charge==1.5 && mixed.Parked.Length==1,
                 "a multi-tool preserves guest charge and parked ships on upgrade");
@@ -280,10 +305,10 @@ namespace Heliopause
             Require(grip.Valid && grip.Mode==GripMode.Dig && !ItemStack.Of(Tool.Grip,2).Valid,
                 "a single multi-tool starts in Dig");
             grip.Level=true;
-            foreach(var mode in new[]{GripMode.Dig,GripMode.Scan,GripMode.Build,GripMode.Look})
+            foreach(var mode in new[]{GripMode.Dig,GripMode.Scan,GripMode.Look})
             {
                 grip.Mode=mode;
-                Require(grip.Valid && Mathf.Approximately(grip.Kg,Items.Of(Tool.Builder).Kg+Items.Of(Tool.Mover).Kg+
+                Require(grip.Valid && Mathf.Approximately(grip.Kg,Items.Of(Tool.Mover).Kg+
                     Items.Of(Tool.Detector).Kg+Items.Of(Tool.Monocular).Kg),"same mass in "+mode);
             }
             var world=new Flat();
@@ -294,14 +319,28 @@ namespace Heliopause
                 ledger.Commit(new HomeEdit { Action=HomeAction.Place, Kind=HomeKind.Locker, Site=site.Id, Revision=site.Revision,
                     Spot=new HomeFitting { Mount=HomeMount.Floor } },world,out _)==HomeRefusal.None,"place a locker for the grip");
             var pack=new Inventory();
-            Require(pack.Store.Used==3 && pack[0]==Tool.Cartridge && pack[4]==Tool.Kit && pack[5]==Tool.None &&
-                pack[6]==Tool.Grip,"free flight leaves foam on the ship");
+            Require(pack.Store.Used==4 && pack[7]==Tool.Builder && pack[0]==Tool.Cartridge && pack[4]==Tool.Kit && pack[5]==Tool.None &&
+                pack[6]==Tool.Grip,"free flight puts the Builder beside the claw and leaves foam on the ship");
             pack.LoadBelt(true);
-            Require(pack.Store.Used==3 && pack[0]==Tool.Grip && pack[1]==Tool.Kit && pack[3]==Tool.Cartridge,
-                "a poor start leaves the third place free");
-            Require(pack.Store.Owns(Tool.Mover) && pack.Store.Owns(Tool.Builder) && pack.Store.Holds(Tool.Builder)==0 &&
+            Require(pack.Store.Used==4 && pack[0]==Tool.Grip && pack[1]==Tool.Builder && pack[2]==Tool.Kit && pack[3]==Tool.Cartridge,
+                "a poor start puts the Builder next to the claw");
+            Require(pack.Store.Owns(Tool.Mover) && pack.Store.Owns(Tool.Builder) && pack.Store.Holds(Tool.Builder)==1 &&
                 !pack.Store.Owns(Tool.Foam),"fitted heads count as owned but stay on the grip");
+            var legacy=new JourneyRecord { Poor=true };
+            pack.Capture(legacy);
+            legacy.BuilderIssued=false;
+            legacy.Pack[0].Mode=GripMode.LegacyBuild;
+            legacy.Pack[0].Level=true;
+            for(int i=1;i<Inventory.BeltSize;i++) legacy.Pack[i]=ItemStack.Of(Tool.Lamp);
+            pack.Restore(legacy);
+            Require(pack[Inventory.BeltSize]==Tool.Builder && pack.Store.Holds(Tool.Lamp)==7 &&
+                pack.At(0) is { Mode:GripMode.Dig, Level:true },"a full belt sends the old claw's Builder to the pack");
+            pack.Store.Take(Tool.Builder);
+            pack.Capture(legacy);
+            pack.Restore(legacy);
+            Require(!pack.Store.Owns(Tool.Builder),"putting the Builder away does not issue another");
             pack.LoadBelt();
+            pack.Store.Slots[7]=default;
             pack.Store.Slots[1]=ItemStack.Of(Tool.Monocular);
             pack.Store.Slots[2]=ItemStack.Of(Tool.Detector);
             pack.Store.Slots[6]=ItemStack.Of(Tool.Mover);

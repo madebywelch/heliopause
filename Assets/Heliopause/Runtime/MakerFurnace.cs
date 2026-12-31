@@ -57,7 +57,7 @@ namespace Heliopause
             air=Draw(Node(root,"Haze",new(0,1.27f,0)),sheet,false,haze);
             air.enabled=false;
 
-            plate=Plate(new Vector3(-365,790,333)*.001f,1);
+            plate=Plate(new Vector3(-365,790,333)*.001f);
             // The light falls out of the window and out of the mould, never onto the front.
             window=Beam("Furnace light",new(0,.69f,.36f),new(0,.05f,1),5.5f,158);
             below=Beam("Pouring light",new(0,.33f,.30f),new(0,-.45f,1),2.2f,140);

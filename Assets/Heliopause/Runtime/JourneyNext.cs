@@ -58,6 +58,8 @@ namespace Heliopause
         const float Meagre=3; // kW
         float hungry;
         View starved;
+        bool PowerTipOnDoor() =>
+            game.AtFurnace(out var view,out var door) && view==starved && Furnaces.Of(view.Site,door.Id).State.Starved;
         GameObject beacon;
         Light shine;
         Material ember;
@@ -88,7 +90,7 @@ namespace Heliopause
                 bool post=site.Find(HomeKind.PowerPost,out var at);
                 bool far=post && !Port(site,game.FreightPeer,out _);
                 game.Suggest("Almost no power. Your ship can feed the furnace"+(!post?" through a power post.":far?$" from within {HomeCable.Length:0} m.":"."),
-                    ()=>starved==v && hungry>2 && !site.Cable.Plugged && site.Power.Now.Heat<Meagre &&
+                    ()=>!PowerTipOnDoor() && starved==v && hungry>2 && !site.Cable.Plugged && site.Power.Now.Heat<Meagre &&
                         post==site.Has(HomeKind.PowerPost) && (!post || far==!Port(site,game.FreightPeer,out _)),
                     ()=>v.WarnedFurnace=true,3);
             }
@@ -203,15 +205,19 @@ namespace Heliopause
                 Offer(Bit(Clue.Pit),"To dig a ramp, walk against the wall and look up while digging.",InPit);
                 return;
             }
-            bool CanChoose() => Outside && Hands.CanChooseTool && !Hands.ToolRing && Pack.GripIndex>=0;
+            bool CanChoose() => Outside && Hands.CanChooseTool && !Hands.ToolRing;
             if(!CanChoose()) return;
-            if(Pack.Function!=Tool.Builder && !Told(Clue.Build) && Home.NearestOwn(9) is { Standing:true } shelter && !shelter.Has(HomeKind.Furnace))
+            if(Pack.Store.Holds(Tool.Builder)>0 && Pack.Function!=Tool.Builder && !Told(Clue.Build) && Home.NearestOwn(9) is { Standing:true } shelter && !shelter.Has(HomeKind.Furnace))
             {
-                Offer(Bit(Clue.Build),"Hold `, move the mouse down for Build. Release, then hold Q for the furnace.",
-                    ()=>CanChoose() && Pack.Function!=Tool.Builder && Home.NearestOwn(9)==shelter && !shelter.Has(HomeKind.Furnace));
+                int slot=BeltTool(Tool.Builder);
+                string draw=slot<0?"Equip the Builder from your pack. ":
+                    Hands.OnPad?$"{Heliopause.Hands.Sign(Settings.Physical(Hands.Context,Btn.R1))}   Cycle to the Builder. ":$"{slot+1}   Draw the Builder. ";
+                string parts=Hands.OnPad?Heliopause.Hands.Sign(Settings.Physical(Ctx.Build,Btn.L1)).ToString():KeyMap.Now(KeyMap.Place.Foot,"Q");
+                Offer(Bit(Clue.Build),KeyMap.Told+$"{draw}Hold {parts} for the furnace.",
+                    ()=>CanChoose() && Pack.Store.Holds(Tool.Builder)>0 && Pack.Function!=Tool.Builder && Home.NearestOwn(9)==shelter && !shelter.Has(HomeKind.Furnace));
                 return;
             }
-            bool CanDig() => CanChoose() && Settled && !Home.Indoors && Inventory.OnFoot(this) && !Walk.Floating && Pack.Function!=Tool.Mover;
+            bool CanDig() => CanChoose() && Pack.GripIndex>=0 && Settled && !Home.Indoors && Inventory.OnFoot(this) && !Walk.Floating && Pack.Function!=Tool.Mover;
             if(!CanDig() || Told(Clue.Dig)) return;
             foreach(var item in Goods.Held) if(Stuff.IsOre(item)) return;
             bool unknown=AtUnknown;
@@ -290,30 +296,55 @@ namespace Heliopause
         // Keep raw ore separate from the bars the ship can actually spend.
         readonly HashSet<string> wantedOre=new();
 
-        void DrawNeeds(Crafting goods,in Print row)
+        // Show only stores that would contribute, in the same order as
+        // HomeLedger.Print / Shift and Crafting.Begin. Has includes the surplus.
+        string PrintSource(int have,int count,int tray,int pack)
         {
-            Text(624,239,"Material",15,SteelText,126);
-            Text(750,239,"Missing",15,SteelText,70,true);
-            Text(840,239,"Furnace inputs",15,SteelText,284);
-            Fill(624,270,500,1,Lip);
-            float y=272, step=180f/row.Cost.Length;
+            int left=Mathf.Min(have,count);
+            string source="";
+            void Take(string name,int amount)
+            {
+                if(left<=0 || amount<=0) return;
+                source+=(source==""?"":" + ")+name;
+                left-=amount;
+            }
+            Take("Printer",tray);
+            Take("Pack",pack);
+            Take("Ship",left);
+            return source;
+        }
+
+        void DrawNeeds(Crafting goods,in Print row,bool paid,bool shortfall)
+        {
+            Text(856,198,"Material",14,SteelText,130);
+            Text(1032,198,paid?"Paid":"Have / need",14,SteelText,108,true);
+            Fill(856,228,284,1,Lip);
+            int lines=row.Cost.Length+(row.OilGrams>0?1:0);
+            float y=231,step=Mathf.Min(83,275f/lines);
             bool local=game.Standing(out int world,out _,out _);
             var home=local && !goods.Guest?Workshop(world):null;
             wantedOre.Clear();
             string collect=null;
             foreach(var (what,count) in row.Cost)
             {
-                int need=count-goods.Has(what);
-                int tray=need>0?AtFurnace(home,Stuff.Item(what)):0;
+                var item=Stuff.Item(what);
+                int have=paid?count:goods.Has(what),need=count-have;
+                int stored=goods.Yard?.Lockers[game.Pack.Locker].Holds(item)??0;
+                string source=paid?"":PrintSource(have,count,stored,game.Pack.Store.Holds(item));
+                if(goods.Shown.Waiting) source="Printer";
+                int tray=need>0?AtFurnace(home,item):0;
                 bool melting=need>tray && Melting(home,what);
-                if(tray>0) collect??=Items.Of(Stuff.Item(what)).Name.ToLowerInvariant();
-                float top=y+step/2-15;
-                CardAt(new Rect(624,top,126,28),Stuff.Item(what),count,"Per print");
-                KitImage(Stuff.Item(what),RowIcon(new Rect(624,y,41,step)));
-                Text(665,top,Items.Of(Stuff.Item(what)).Name,15,Ivory,90);
-                Text(750,top,need>0?need.ToString():"Ready",16,need>0?Brass:water,70,true);
+                if(tray>0) collect??=Items.Of(item).Name.ToLowerInvariant();
+                var slot=new Rect(856,y,284,step);
+                game.Hands.Offer(slot);
+                CardAt(slot,item,count,"Per print");
+                if(game.Hands.On(slot)) Plate(slot,Burnished);
+                KitImage(item,RowIcon(new Rect(856,y,40,42)));
+                Text(899,y-2,Items.Of(item).Name,15,Ivory,133);
+                Text(1032,y-2,paid?count.ToString():$"{have} / {count}",16,need>0?Brass:water,108,true);
+                string detail=source;
                 var recipe=goods.Melt(what);
-                if(recipe.Main!=Matter.Air)
+                if(shortfall && need>0 && recipe.Main!=Matter.Air)
                 {
                     string input=Ingredient(recipe.Main);
                     foreach(var part in recipe.With)
@@ -322,7 +353,7 @@ namespace Heliopause
                         input+=" + "+Ingredient(ore).ToLowerInvariant();
                     }
                     string note="";
-                    if(need>0 && step>=56)
+                    if(step>=70)
                     {
                         var ore=recipe.Main;
                         int raw=goods.Raw(ore);
@@ -336,11 +367,12 @@ namespace Heliopause
                         }
                         else if(ore==Matter.Iron && game.Poor && local && world==0) note="Red rock near your first landing";
                     }
-                    Text(840,top-(note==""?0:10),input,Measured(input,15)>284?13:15,need>0?Ivory:SteelText,284);
-                    if(note!="") Text(840,top+11,note,14,water,284);
+                    detail=(source==""?"":source+"   /   ")+input;
+                    if(note!="") Text(899,y+43,note,13,water,241);
                 }
+                Text(899,y+19,detail,Measured(detail,14)>241?12:14,SteelText,241);
                 y+=step;
-                Fill(624,y-1,500,1,Lip);
+                Fill(856,y-1,284,1,Lip);
 
                 string Ingredient(Matter ore)
                 {
@@ -349,11 +381,19 @@ namespace Heliopause
                     return name;
                 }
             }
+            if(row.OilGrams>0)
+            {
+                int have=paid?row.OilGrams:goods.OilAvailable();
+                Text(856,y,"Oil (g)",15,Ivory,92);
+                Text(949,y,paid?have.ToString():$"{have} / {row.OilGrams}",15,have<row.OilGrams?Brass:water,191,true);
+                Text(856,y+24,paid?"":PrintSource(have,row.OilGrams,0,goods.OilAvailable(true)),14,SteelText,284);
+            }
+            if(!shortfall) return;
             int oil=goods.MissingOil(row);
             if(oil>0)
             {
-                Text(624,468,$"Need {oil} g more oil. Fill a canister at the black seep.",16,Brass,500);
-                Text(624,502,game.Foam.Filler.HasGun ? "Take the foam gun by the foam socket." : "No oil? Print Sealing foam or use a home socket.",15,Ivory,500);
+                Text(648,524,$"Need {oil} g more oil. Fill a canister at the black seep.",16,Brass,492);
+                Text(648,557,game.Foam.Filler.HasGun ? "Take the foam gun by the foam socket." : "No oil? Print Sealing foam or use a home socket.",15,Ivory,492);
             }
             else FurnaceHint(home,local && !goods.Guest,collect);
             if(wantedOre.Count!=0) DrawOreLead(wantedOre);
@@ -380,7 +420,7 @@ namespace Heliopause
                 (lead,distance,known)=(i,far,named);
             }
             if(lead<0) return;
-            var r=new Rect(624,596,500,48);
+            var r=new Rect(648,598,492,42);
             string range=distance<1000?$"{distance:0} m":$"{distance/1000:0.#} km";
             string label=$"{game.Map.Place(world,lead).Name}     /     {OceanWorld.Name(world)}     /     {range}";
             if(game.Map.GuidanceIndex(world)==lead) Text(r.x,r.y+8,"Following     "+label,17,water,r.width,true);
@@ -439,10 +479,9 @@ namespace Heliopause
                     HomeWheel.Find(part,out int page,out _);
                     next=home==null && game.Pack.Store.Holds(Tool.Kit)>0?$"Unfold your building crate within {HomeCable.Length:0} m of the ship.":
                         oven?"Fit a power post. Run its cable to the ship.":"Fit a furnace on a floor in your shelter.";
-                    string tool=game.Pack.Store.Owns(Tool.Grip)?"Build":"Builder";
                     string parts=game.Hands.OnPad?Hands.Sign(game.Settings.Physical(Ctx.Build,Btn.L1)).ToString():
                         KeyMap.Now(KeyMap.Place.Foot,"Q");
-                    how=KeyMap.Told+$"{tool}     /     Hold {parts}     /     {HomeWheel.Pages[page].name}     /     {HomeWheel.Name(part)}";
+                    how=KeyMap.Told+$"Builder     /     Hold {parts}     /     {HomeWheel.Pages[page].name}     /     {HomeWheel.Name(part)}";
                     if(!oven && !power) transfer="Connect a power post. Load ore above, take bars below.";
                     int lacks=HomeCost.Of(part).Blocks-game.Home.BuildStock(home);
                     if(lacks>0)
@@ -455,10 +494,10 @@ namespace Heliopause
                 else if(!power && !home.Cable.Plugged) next="Plug the power post cable into the ship.";
                 else if(!power && home.Cable.Lever!=HomeLever.FromShip) next="Set the power post to charge your home.";
             }
-            Plate(new Rect(624,465,500,117),Inset,6);
-            Text(638,472,next,17,Ivory,472);
-            Text(638,505,how,15,Brass,472);
-            Text(638,538,transfer,15,SteelText,472);
+            Plate(new Rect(648,511,492,83),Inset,6);
+            Text(658,511,next,16,Ivory,472);
+            Text(658,537,how,15,Brass,472);
+            Text(658,563,transfer,15,SteelText,472);
         }
     }
 }

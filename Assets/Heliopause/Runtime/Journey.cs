@@ -103,7 +103,7 @@ namespace Heliopause
                 var data=Latest;
                 if(data==null) return SaveError??store?.Problem??"";
                 string vessel=store.Recovered?"Recovered":data.Hull.Name;
-                return $"{vessel}   ·   {OceanWorld.Name(data.Now.Present ? data.Now.Course.World : data.Port.World)}   ·   {data.Credits:N0} cr";
+                return $"{(data.Creative?"Creative":"Journey")} · {vessel} · {OceanWorld.Name(data.Now.Present ? data.Now.Course.World : data.Port.World)} · {data.Credits:N0} cr";
             }
         }
 
@@ -227,6 +227,7 @@ namespace Heliopause
 
         // The world of a crew session is the host's own. Its homes go into the
         // solo flight that waits at home, and nothing else of the session does.
+        internal static bool? Creative => Matching?.Creative;
         internal static HomeRecord Homes => Matching?.Homes;
         internal static bool Keeps => Matching!=null;
         internal static void KeepHomes(Expedition game,bool behind)
@@ -344,7 +345,7 @@ namespace Heliopause
             game.Goods.Capture(state);
             state.Closet=(ItemStack[])game.Closet.Slots.Clone();
             state.Worn=1+(int)game.Outfit;
-            state.Poor=game.Poor;
+            state.Poor=game.Crew?.Active==true ? !game.Creative : game.Poor;
             state.Clues=game.clues;
             state.Homes=HomeRecord.Capture(game.Home.Ledger,game.FreightPeer,game.Home);
             game.damage.Capture(state);
@@ -437,6 +438,7 @@ namespace Heliopause
             suitSeconds=Outfits.LargestTank;
             Wear(state.Worn>0?(Outfit)(state.Worn-1):Outfit.Field);
             Poor=state.Poor;
+            Home.Ledger.Creative=state.Creative;
             clues=state.Clues;
             Pack.Restore(state);
             Cutter.RestoreTripod(state.Tripod);

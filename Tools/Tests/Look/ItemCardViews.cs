@@ -9,6 +9,47 @@ namespace Heliopause
 {
     public static partial class LookViews
     {
+        [LookView("fixed-printer")]
+        static IEnumerator FixedPrinter(Vector3 spot,Vector3 light)
+        {
+            var hud=game.GetComponent<Instruments>();
+            hud.enabled=true;
+            typeof(Instruments).GetProperty("ShowFps").SetValue(hud,false);
+            Helmet(false);
+            Lit(48,121);
+            Stand(new Vector3(-.31f,.05f,.72f),270,14);
+            yield return Frames(90);
+            var pack=game.Pack;
+            pack.Reset();
+            pack.LoadBelt(true);
+            for(int i=0;i<9;i++) pack.Store.Add(Stuff.Lump(Matter.Iron,.75f),8);
+            pack.Store.Add(ItemStack.Of(Tool.Steel,2),16);
+            pack.Store.Add(Tool.Glass,17);
+            pack.Fit(Outfit.Field);
+            game.Stores.Clear();
+            game.Stores.Add(Tool.Wire);
+            game.Goods.Restore(new JourneyRecord { Learned=new[]{(int)Tool.Steel,(int)Tool.Glass,(int)Tool.Carbon,(int)Tool.Wire} });
+            InputSystem.QueueStateEvent(Mouse.current,new MouseState { position=new Vector2(10,10) });
+            InputSystem.Update();
+            pack.Unlock(game,game.Goods);
+            yield return Frames(12);
+            Save("fixed-printer");
+            Resize(2560,1080);
+            yield return Frames(15);
+            var pad=InputSystem.AddDevice<Gamepad>();
+            InputSystem.QueueStateEvent(pad,new GamepadState().WithButton(GamepadButton.DpadDown));
+            InputSystem.Update();
+            yield return Frames(3);
+            InputSystem.QueueStateEvent(pad,new GamepadState());
+            InputSystem.Update();
+            game.Hands.Put(new Vector2(Screen.width*.5f+418*1.35f, Screen.height*.5f-318*1.35f));
+            yield return Frames(10);
+            Save("fixed-printer-pad");
+            pack.Close(game);
+            InputSystem.RemoveDevice(pad);
+            Resize(1920,1080);
+        }
+
         [LookView("fixed-pack")]
         static IEnumerator FixedPack(Vector3 spot,Vector3 light)
         {
@@ -59,6 +100,126 @@ namespace Heliopause
             yield return Frames(10);
             Save("fixed-pack");
             pack.Close(game);
+        }
+
+        [LookView("container-pack")]
+        static IEnumerator ContainerPack(Vector3 spot,Vector3 light)
+        {
+            var hud=game.GetComponent<Instruments>();
+            hud.enabled=true;
+            typeof(Instruments).GetProperty("ShowFps").SetValue(hud,false);
+            Helmet(false);
+            Lit(48,121);
+            Stand(new Vector3(-.31f,.05f,.72f),270,14);
+            yield return Frames(90);
+            var pack=game.Pack;
+            pack.Reset();
+            pack.Fit(Outfit.Field);
+            var site=new HomeSite();
+            site.Fittings[1]=new HomeFitting { Id=1, Kind=HomeKind.Locker };
+            site.Fittings[2]=new HomeFitting { Id=2, Kind=HomeKind.Furnace };
+            var locker=site.Lockers[1]=new ItemStore(ItemStore.Locker);
+            var fire=site.Lockers[2]=new ItemStore(ItemStore.Locker);
+            locker.Add(ItemStack.Of(Tool.Steel,12));
+            locker.Add(Tool.Lamp);
+            locker.Add(ItemStack.Of(Tool.Glass,4));
+            fire.Add(Stuff.Lump(Matter.Iron,.75f));
+            fire.Add(Stuff.Lump(Matter.Copper,.8f));
+            fire.Add(ItemStack.Of(Tool.Steel,4),Furnace.Half);
+            var closet=ItemStore.Closet();
+            closet.Add(Tool.FieldSuit);
+            closet.Add(Tool.CabinSuit);
+            game.Stores.Add(ItemStack.Of(Tool.Wire,6));
+            game.Stores.Add(ItemStack.Of(Tool.Cells,3));
+            pack.Store.Add(ItemStack.Of(Tool.Carbon,6),Inventory.BeltSize);
+            pack.Store.Add(ItemStack.Of(Tool.Wire,3),Inventory.BeltSize);
+            pack.Recount();
+            var other=new Inventory();
+            const int first=Inventory.SlotCount;
+            pack.Unlock(game,site,1);
+            other.Unlock(game,site,1);
+            void Check(bool ok,string action)
+            {
+                if(!ok) throw new InvalidOperationException("Container "+action);
+            }
+            int[] Count()
+            {
+                var totals=new int[256];
+                foreach(var store in new[]{pack.Store,other.Store,locker,fire,closet,game.Stores})
+                    foreach(var stack in store.Slots) totals[(int)stack.Item]+=stack.Count;
+                return totals;
+            }
+            var before=Count();
+            void Balanced(string action)
+            {
+                var after=Count();
+                for(int i=0;i<after.Length;i++) Check(before[i]==after[i],action+" "+(Tool)i);
+            }
+            int seen=locker.Revision;
+            Check(pack.BeginDrag(first) && other.SendAcross(first,3),"split");
+            Balanced("split");
+            Check(!pack.Drop(12) && !Items.Move(locker,0,seen,pack.Store,12,pack.Store.Revision),"stale");
+            Balanced("stale");
+            Check(pack.SendAcross(first+1),"quick move");
+            Balanced("quick move");
+            other.Hide();
+            for(int i=0;i<first;i++) if(other.Store.Slots[i].Empty) other.Store.Slots[i]=ItemStack.Of(Tool.Lamp);
+            other.Unlock(game,site,1);
+            before=Count();
+            Check(!other.SendAcross(first+2),"full pack");
+            Balanced("full");
+            other.Hide();
+            Debug.Log("LOOK container split, quick move, stale drag and revision, full second pack balanced");
+            var pad=InputSystem.AddDevice<Gamepad>();
+            IEnumerator Press(GamepadButton button)
+            {
+                InputSystem.QueueStateEvent(pad,new GamepadState().WithButton(button));
+                InputSystem.Update();
+                yield return Frames(3);
+                InputSystem.QueueStateEvent(pad,new GamepadState());
+                InputSystem.Update();
+                yield return Frames(5);
+            }
+            for(int pass=0;pass<2;pass++)
+            {
+                if(pass==1) { Resize(2560,1080); yield return Frames(10); }
+                foreach(string kind in new[]{"locker","furnace","closet","stores"})
+                {
+                    if(kind=="closet") pack.Unhang(game,closet);
+                    else if(kind=="stores") { Call(pack,"Show",game); Call(pack,"OpenShip",game); }
+                    else pack.Unlock(game,site,(ushort)(kind=="locker"?1:2));
+                    yield return Frames(5);
+                    if(pass==0)
+                    {
+                        float scale=pack.PageScale;
+                        var p=pack.ScreenSlot(first).center*scale;
+                        InputSystem.QueueStateEvent(Mouse.current,new MouseState { position=new Vector2(p.x,Screen.height-p.y) });
+                        InputSystem.Update();
+                        yield return Frames(6);
+                        Check(pack.Hover==first,kind+" mouse");
+                    }
+                    else
+                    {
+                        yield return Press(GamepadButton.DpadRight);
+                        Check(game.Hands.OnPad,kind+" pad");
+                    }
+                    if(pass==0 && kind=="locker")
+                    {
+                        Check(pack.BeginDrag(first),"lift steel");
+                        float scale=pack.PageScale;
+                        var point=pack.ScreenSlot(14).center*scale;
+                        InputSystem.QueueStateEvent(Mouse.current,new MouseState { position=new Vector2(point.x,Screen.height-point.y) });
+                        InputSystem.Update();
+                        yield return Frames(6);
+                        Check(pack.Moving && pack.Hover==14,"drag destination");
+                    }
+                    Save(kind+(pass==0?"-mouse":"-pad"));
+                    pack.Close(game);
+                    yield return Frames(3);
+                }
+            }
+            InputSystem.RemoveDevice(pad);
+            Balanced("controller");
         }
 
         [LookView("item-cards")]
@@ -114,8 +275,8 @@ namespace Heliopause
             IEnumerator PointAt(int slot,string label)
             {
                 yield return Frames(5);
-                float scale=Mathf.Min(Screen.width/1280f,Screen.height/800f);
-                var p=Inventory.SlotRect(slot,Screen.width/scale,Screen.height/scale).center*scale;
+                float scale=pack.PageScale;
+                var p=pack.ScreenSlot(slot).center*scale;
                 InputSystem.QueueStateEvent(Mouse.current,new MouseState { position=new Vector2(p.x,Screen.height-p.y) });
                 InputSystem.Update();
                 yield return Frames(8);

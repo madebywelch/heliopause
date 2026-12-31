@@ -74,9 +74,8 @@ namespace Heliopause
             shownLayout=Ctx.Foot;
         }
 
-        void ButtonRow(int index,Rect r,bool restore)
+        void ButtonRow(Rect r,bool restore)
         {
-            if(index==row && foot<0) { Fill(r.x,r.y,r.width,r.height,chosenRow); Fill(r.x,r.y+6,3,r.height-12,amber); }
             if(restore)
             {
                 Plain(12,r.y,"Restore on-foot buttons",15,water,330,TextAnchor.MiddleLeft);
@@ -105,14 +104,13 @@ namespace Heliopause
         }
 
         // Which situation the picture below shows. It starts with the one the player is in.
-        void LayoutRow(int index,Rect r)
+        void LayoutRow(Rect r)
         {
             if(shownLayout==Ctx.None) shownLayout=game.Seat switch
             {
                 Expedition.Station.Helm=>Ctx.Flight, Expedition.Station.Riding=>Ctx.Trike,
                 _=>game.Walk?.Floating==true?Ctx.Space:game.Pack.Function switch { Inventory.Tool.Builder=>Ctx.Build, Inventory.Tool.Mover=>Ctx.Earth, _=>Ctx.Foot }
             };
-            if(index==row && foot<0) { Fill(r.x,r.y,r.width,r.height,chosenRow); Fill(r.x,r.y+8,3,r.height-16,amber); }
             Text(12,r.y,"What the buttons do",16,frost,330);
             Line(12,r.y+25,"They change with what you are doing.",muted,330);
             var box=new Rect(r.xMax-ControlWidth-12,r.y+2,ControlWidth,24);

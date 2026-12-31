@@ -100,7 +100,11 @@ namespace Heliopause
             if(stockSign) UnityEngine.Object.Destroy(stockSign);
         }
 
-        bool CanSet(Expedition game) => game.Crew?.Visiting!=true && game.Route.CanSelect(SelectedWorld);
+        static bool LocalOrbit(Expedition game,int world) => world==OceanWorld.World && game.InOrbit &&
+            !game.Route.InTransitSpace && game.Crew?.Visiting!=true;
+
+        bool CanSet(Expedition game) => game.Crew?.Visiting!=true && (game.Route.CanSelect(SelectedWorld) ||
+            LocalOrbit(game,SelectedWorld) && Guidance(SelectedWorld) is Landmark place && game.Route.CanHop(game.Path,place));
 
         bool CanJump(Expedition game)
         {
@@ -205,7 +209,8 @@ namespace Heliopause
 
         void SetWaypoint(Expedition game)
         {
-            if(!CanSet(game) || !game.Route.Select(SelectedWorld)) return;
+            if(!CanSet(game)) return;
+            if(LocalOrbit(game,SelectedWorld) ? !game.Route.SelectHop(game.Path) : !game.Route.Select(SelectedWorld)) return;
             if(game.InOrbit) game.Route.Observe(game.Path,game.Attitude);
             else game.Route.Track(game.Latitude,game.SurfaceAngle,game.Altitude);
             game.CourseChosen();
@@ -909,7 +914,9 @@ namespace Heliopause
             bool home=world==OceanWorld.World && !route.InTransitSpace;
             bool target=route.DestinationSet && world==route.TargetWorld;
             bool clear=ChartPosition(game,world,out double latitude,out double longitude);
-            bool sample=plot.Surface(pointer,out double sampleLat,out double sampleLon);
+            bool guided=TrySurfacePin(world,out double markLat,out double markLon);
+            if(guided) { latitude=markLat; longitude=markLon; clear=true; }
+            bool sample=plot.Surface(pointer,out double sampleLat,out double sampleLon) && !Naming && !(guided && target);
             if(sample) { latitude=sampleLat; longitude=sampleLon; }
             var air=game.weather.Airflow;
             var conditions=air.FrontOn(world,latitude,longitude);
@@ -945,7 +952,7 @@ namespace Heliopause
                 Avionics.SpaceRange(RangeKm(game,world));
             Read(287,home && !route.Active?"Altitude":"To orbit",range,paper);
             Fill(new Rect(929,315,302,1),rule);
-            string forecast=home?(route.Active?"Departure surface":"Surface below ship"):"Arrival forecast";
+            string forecast=guided?"Marked place":home?(route.Active?"Departure surface":"Surface below ship"):"Arrival forecast";
             if(sample) forecast=Coordinates(latitude,longitude);
             Text(new Rect(929,318,302,25),sample || clear?forecast:"Entry point in eclipse",16,sample || clear?aqua:gold,bold:true);
             string falls=SnowReading.Name(world,latitude,longitude).ToLowerInvariant();
@@ -968,13 +975,16 @@ namespace Heliopause
             else Read(409,"Visibility",Avionics.Visibility(conditions.Visibility).ToLowerInvariant(),paper);
             bool sunlit=now.Sunlit;
             double turn=sunlit?now.Sunset:now.Sunrise;
-            Read(431,sunlit?"Sun sets":"Sun rises",$"in {Hours(turn)}",sunlit?paper:gold);
+            if(guided && !sample)
+                Read(431,sunlit?"Day":"Night",$"Sunrise in {Hours(now.Sunrise)}",sunlit?paper:gold);
+            else Read(431,sunlit?"Sun sets":"Sun rises",$"in {Hours(turn)}",sunlit?paper:gold);
             Fill(new Rect(929,466,302,1),rule);
             bool drop=target && CanDrop(game);
             bool canSet=CanSet(game);
             bool jumpable=CanJump(game);
             string homeHint=null;
-            if(home && FocusedWorld==world && !FreightOpen && !Naming && !route.DestinationSet &&
+            bool nearby=LocalOrbit(game,world) && guided && !route.Active && !route.Assisting && !canSet;
+            if(!nearby && home && FocusedWorld==world && !FreightOpen && !Naming && !route.DestinationSet &&
                 !route.Active && !route.Assisting && !canSet && !jumpable && !game.Manifest.Unsecured)
             {
                 var guide=Guidance(world);
@@ -988,13 +998,14 @@ namespace Heliopause
             }
             if(homeHint==null)
             {
-                Button(set,drop?"Drop waypoint":target?"Waypoint set":"Set waypoint",drop || canSet && !target);
+                Button(set,drop?"Drop waypoint":target?"Waypoint set":home && canSet?"Set course":"Set waypoint",drop || canSet && !target);
                 Button(jump,jumpable?game.pointer.Command(game):"Warp",jumpable,true);
             }
             string hint=suit && target?"Take the helm to warp":route.Active?"In warp":route.Assisting?"Guidance active":
                 game.Manifest.Unsecured?"A case is still in hand":
                 homeHint!=null?homeHint:
-                home?"Select another world":!target?"Set this world as your waypoint":
+                nearby?$"Flying is quicker within {Transfer.DirectRange(world)*.001:0.#} km":
+                home && !target?(canSet?"Set course to the marked place":"Select another world"):!target?"Set this world as your waypoint":
                 game.damage.Integrity<=0?"Drive locked":game.pointer.Hint(game,true);
             Text(new Rect(929,714,302,28),suit?game.Hands.Say(hint):hint,15,jumpable?aqua:target?gold:muted,TextAnchor.MiddleCenter);
             if(FocusedWorld>=0 && !FreightOpen && !Naming)

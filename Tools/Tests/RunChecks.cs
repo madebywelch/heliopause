@@ -3301,11 +3301,11 @@ namespace Heliopause
             Check(front.Open && !e.InOrbit && e.CanTestShip && !e.TestFlight,"F4 opens the solo ship picker");
             string[] choices={"Swift","Kestrel","Dray","Turnstone","Heron"};
             Check(WeatherDebug.ShipCount==choices.Length,"F4 lists only the playable ships");
-            float bottom=WeatherDebug.Gait(1280,front.Count,0).yMax;
+            float bottom=0;
             for(int i=0;i<choices.Length;i++)
             {
                 var ship=WeatherDebug.Choice(i);
-                var row=WeatherDebug.Ship(1280,front.Count,i);
+                var row=Instruments.CreativeRow(i);
                 Check(ship?.Name==choices[i] && ship.Model!=null && ShipType.Find(ship.Id)==ship &&
                     row.width>0 && row.height>0 && row.xMin>=0 && row.xMax<=1280 && row.yMin>=bottom && row.yMax<=800,
                     $"F4 offers {choices[i]} on its own row");

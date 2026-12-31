@@ -328,7 +328,7 @@ namespace Heliopause
                 yield return frames(32);
                 yield return View("power-board-forecast",site,new Vector3(3.83f,1.67f,-.16f),new Vector3(4.45f,1.65f,-.3f),42,false);
             }
-            game.Board.Next();
+            while(game.Board.Page!=0) game.Board.Next();
 
             if(Wanted("power-port") || Wanted("power-umbilical") || Wanted("power-console") || Wanted("power-port-open") || Wanted("power-post"))
             {
@@ -386,9 +386,7 @@ namespace Heliopause
                 yield return View("power-turbine-storm",site,Flat(tower+toSun*6+Quaternion.Euler(0,90,0)*toSun*3),tower+Vector3.up*2.7f,60);
                 game.Board.Next();
                 yield return View("power-board-storm",site,new Vector3(3.83f,1.67f,-.16f),new Vector3(4.45f,1.65f,-.3f),42,false);
-                game.Board.Next();
-                game.Board.Next();
-                game.Board.Next();
+                while(game.Board.Page!=0) game.Board.Next();
                 game.weather.DebugPanel.Set(game,WeatherPreset.Clear);
             }
             if(Wanted("power-board-empty"))
@@ -463,7 +461,7 @@ namespace Heliopause
             hud.enabled=true;
             place(World(home,new Vector3(-7,0,-3)),0);
             yield return Settle(60);
-            yield return Tap(Key.Digit4);
+            yield return Tap(Key.Digit8);
             yield return Take(HomeKind.Solar);
             for(int i=0;i<40 && !game.Build.Ready;i++)
             {
@@ -610,10 +608,12 @@ namespace Heliopause
             int need=game.RepairKg;
             Stand(World(site,new Vector3(3,.05f,-.3f)));
             yield return Settle(20);
-            yield return Aim(World(site,At(site,HomeKind.Panel)));
-            while(game.Board.Page!=2) yield return Tap(Key.E);
+            var plate=site.Fittings.Values.Single(f=>f.Kind==HomeKind.Panel);
+            yield return Aim(World(site,plate.Position+plate.Rotation*new Vector3(.006f,.047f,.0315f)));
+            yield return Tap(Key.E);
+            yield return frames(12);
             yield return frames(4);
-            Require(game.damage.Integrity<95 && need>0 && game.Prompt.Contains($"F   Mend the ship    {need} kg"),"the third page offers to mend the ship, "+game.Prompt);
+            Require(game.damage.Integrity<95 && need>0 && game.Mendable(site),"the third page offers to mend the ship");
             yield return hold("power-mend");
             yield return Tap(Key.F);
             Require(game.damage.Integrity==100 && site.Stock==300-need && !game.Board.Typing,$"for {need} kg of stock the hull is whole, {site.Stock} kg left");

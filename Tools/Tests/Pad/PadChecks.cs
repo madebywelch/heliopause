@@ -962,16 +962,14 @@ namespace Heliopause
             yield return Choose(Act.Weather);
             yield return Tap(Btn.Cross);
             yield return Frames(6);
-            Require(game.weather.DebugPanel.Open,"the weather panel");
-            yield return Tap(Btn.Right);
-            yield return Tap(Btn.Down);
-            yield return Tap(Btn.Cross);
-            Require(game.weather.DebugPanel.Selected!=WeatherPreset.Live,"weather is chosen there");
-            yield return Tap(Btn.Cross);
+            Require(game.weather.DebugPanel.Open,"Creative");
+            yield return Tap(Btn.L1);
             float stock=game.Home.Ledger.Stock(game.FreightPeer);
-            for(int i=1;i<game.weather.DebugPanel.Count/2;i++) yield return Tap(Btn.Down);
             yield return Tap(Btn.Cross);
-            Require(game.Home.Ledger.Stock(game.FreightPeer)>stock,"building stock below it");
+            Require(game.Home.Ledger.Stock(game.FreightPeer)>stock,"building stock in Weather and time");
+            for(int i=0;i<5;i++) yield return Tap(Btn.Down);
+            yield return Tap(Btn.Cross);
+            Require(game.weather.DebugPanel.Selected==WeatherPreset.Clear,"weather is chosen there");
             yield return Tap(Btn.Circle);
             Require(!game.weather.DebugPanel.Open && !game.Paused,"and closed");
             yield return Choose(Act.Window);
@@ -1198,8 +1196,7 @@ namespace Heliopause
             Require(game.Pack.Open && game.Hands.Context==Ctx.Pack,"up opens the inventory");
             yield return Shot("16-inventory");
             int slot=game.Pack.Hover;
-            float unit=Mathf.Min(Screen.width/1280f,Screen.height/800f);
-            var box=Inventory.SlotRect(Mathf.Max(0,slot),Screen.width/unit,Screen.height/unit);
+            var box=game.Pack.ScreenSlot(Mathf.Max(0,slot));
             Require(slot>=0 && (box.center-game.Pack.Pointer).magnitude<1,"something in it is chosen, right in its middle");
             yield return Tap(Btn.Right);
             Require(game.Pack.Hover!=slot,"the directions choose the next slot");
@@ -1236,8 +1233,12 @@ namespace Heliopause
             yield return Tap(Btn.Cross);
             Require(!game.Pack.Open && game.Pack.Held==Inventory.Tool.Grip,"Cross takes the multi-tool in hand and closes the inventory");
             var seen=new HashSet<Inventory.Tool>();
-            for(int i=0;i<Inventory.BeltSize+1;i++) { yield return Tap(Btn.R1); seen.Add(game.Pack.Held); }
-            Require(seen.Contains(Inventory.Tool.None) && seen.Contains(Inventory.Tool.Grip) && !seen.Contains(Inventory.Tool.Cartridge),"R1 goes through the tools and empty hands: "+string.Join(", ",seen));
+            for(int i=0;i<Inventory.BeltSize+1;i++)
+            {
+                yield return Tap(game.Pack.Held==Inventory.Tool.Builder?Btn.Circle:Btn.R1);
+                seen.Add(game.Pack.Held);
+            }
+            Require(seen.Contains(Inventory.Tool.Builder) && seen.Contains(Inventory.Tool.None) && seen.Contains(Inventory.Tool.Grip) && !seen.Contains(Inventory.Tool.Cartridge),"R1 goes through the tools and empty hands: "+string.Join(", ",seen));
             yield return SelectMode(GripMode.Scan,Vector2.right);
             Set(Btn.L2,true);
             yield return Frames(6);
@@ -1278,7 +1279,8 @@ namespace Heliopause
 
         IEnumerator Hold(Inventory.Tool tool,Btn step)
         {
-            for(int i=0;i<=Inventory.BeltSize && game.Pack.Held!=tool;i++) yield return Tap(step);
+            for(int i=0;i<=Inventory.BeltSize && game.Pack.Held!=tool;i++)
+                yield return Tap(game.Pack.Held==Inventory.Tool.Builder?Btn.Circle:step);
         }
 
         IEnumerator Trike()
@@ -1655,7 +1657,7 @@ namespace Heliopause
                 float a=i*2.399963f, r=20+i;
                 Stand(new Vector3(Mathf.Sin(a)*r,0,Mathf.Cos(a)*r));
                 yield return Frames(4);
-                if(i==0) yield return SelectMode(GripMode.Build,Vector2.down);
+                if(i==0) yield return Hold(Inventory.Tool.Builder,Btn.R1);
                 yield return Aim(game.eyes.transform.position+Quaternion.Euler(0,a*Mathf.Rad2Deg,0)*new Vector3(0,-1.5f,4.2f));
                 yield return Frames(8);
                 ready=game.Build.Active && game.Build.Aimed && game.Build.Why==HomeRefusal.None;
@@ -1683,8 +1685,7 @@ namespace Heliopause
                 !game.Hands.Held(Act.Click) && ledger.Sites.Count==sitesBefore,"Square draws foam without More, spray or a build");
             Set(Btn.R2,false);
             yield return Frames(2);
-            yield return Hold(Inventory.Tool.Grip,Btn.L1);
-            Require(game.Pack.Function==Inventory.Tool.Builder,"L1 returns to the multi-tool in Build");
+            yield return Hold(Inventory.Tool.Builder,Btn.R1);
             yield return Frames(8);
             yield return Shot("18-builder");
             Require(!game.Hands.Say(game.Build.Keys).Contains("Click") && Hands.Signed(game.Hands.Say(game.Build.Keys)),"its hints show buttons");
@@ -1773,7 +1774,9 @@ namespace Heliopause
             int parts=site.Parts.Count;
             // Keep the same wall in sight through both choices.
             yield return SelectMode(GripMode.Dig,Vector2.up);
-            yield return SelectMode(GripMode.Build,Vector2.down,triggers:true);
+            Set(Btn.R2,true);
+            Set(Btn.L2,true);
+            yield return Hold(Inventory.Tool.Builder,Btn.R1);
             yield return Keep(Btn.L2,1.6f);
             Set(Btn.R2,false);
             yield return Frames(4);

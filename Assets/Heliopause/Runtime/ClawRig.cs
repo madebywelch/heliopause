@@ -50,7 +50,6 @@ namespace Heliopause
         void ReadClaw(Panel p,ClawMode mode)
         {
             Reading=null;
-            if(mode==ClawMode.Build) { Draw(p,game.Build); return; }
             if(mode==ClawMode.Dig) { Draw(p,game.Cutter); return; }
             p.Bar(-47,14,94,.5f,Grid);
             if(mode==ClawMode.Look)
@@ -111,7 +110,7 @@ namespace Heliopause
             readonly (Mesh mesh,Material[] finish)[] figures=new (Mesh,Material[])[4];
             internal readonly Task<Color32[]>[] Drawings=new Task<Color32[]>[4];
             internal readonly Texture2D[] Portraits=new Texture2D[4];
-            internal readonly (Mesh mesh,Material[] finish) Body, Collar, Blade, Link, Lamps, Grate, Bit, Eye, Halo, Hose, Soil;
+            internal readonly (Mesh mesh,Material[] finish) Body, Collar, Blade, Link, Lamps, Grate, Eye, Halo, Hose, Soil;
             internal Material Lit => finishes[Shine];
             internal Material Dark => finishes[Lens];
             internal Material Search => finishes[Casting.Teal];
@@ -135,7 +134,6 @@ namespace Heliopause
                 Link=Cast("Rods",cast.Link);
                 Lamps=Cast("Lamps",()=>cast.Lamps(Shine));
                 Grate=Cast("Grate",cast.Grate);
-                Bit=Cast("Driver",cast.Drive);
                 Eye=Cast("Eye",cast.Eye);
                 Halo=Cast("Halo",()=>cast.Halo(Casting.Teal));
                 Soil=Cast("Earth",cast.Soil);
@@ -169,13 +167,12 @@ namespace Heliopause
         }
 
         // One multi-tool with its moving nose. It decides nothing: a mode says what stands in the
-        // throat, an angle how far the blades stand open, a reach how far lens or driver are out.
-        // What stands in the throat may only change while the blades are closed and hide it, and
-        // the driver needs them five degrees open to pass its orange ring.
+        // throat, an angle how far the blades stand open, a reach how far the lens is out.
+        // What stands in the throat may only change while the blades are closed and hide it.
         internal sealed class ClawRig : System.IDisposable
         {
             readonly ClawStock stock;
-            readonly Transform collar, eye, driver;
+            readonly Transform collar, eye;
             readonly Transform[] blades=new Transform[6], rods=new Transform[6];
             readonly MeshRenderer lamps, grate, halo, hose, earth;
             readonly Light glow;
@@ -223,7 +220,6 @@ namespace Heliopause
                 glow.type=LightType.Point;
                 glow.range=.135f;
                 glow.shadows=LightShadows.None;
-                driver=Part("Driver",stock.Bit).transform;
                 hose=Part("Hose",stock.Hose);
                 pipe=Object.Instantiate(stock.Hose.mesh);
                 pipe.MarkDynamic();
@@ -252,7 +248,7 @@ namespace Heliopause
                 Turn(mode,open,reach);
             }
 
-            // Reach is in millimetres: the lens comes out up to 56, the driver up to 40.
+            // Reach is in millimetres: the lens comes out up to 56.
             internal void Turn(ClawMode mode,float open,float reach,bool extracting=false)
             {
                 Mode=mode;
@@ -268,8 +264,6 @@ namespace Heliopause
                 glow.color=extracting || mode==ClawMode.Scan?new Color(.16f,.9f,.8f):new Color(1,.42f,.08f);
                 glow.intensity=.025f*Clamp01(reach/22);
                 halo.sharedMaterial=extracting || mode==ClawMode.Scan?stock.Search:stock.Rim;
-                driver.gameObject.SetActive(mode==ClawMode.Build);
-                Set(driver,Casting.DriverAt(reach));
             }
 
             internal Vector3 Extract(float catchPiece)

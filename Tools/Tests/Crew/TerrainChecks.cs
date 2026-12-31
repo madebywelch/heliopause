@@ -386,12 +386,12 @@ namespace Heliopause
                     Verify(GroundLedger.Submit(small),"guest queues an affordable fill");
                     // Publish Build while the pour is still waiting for the next terrain tick.
                     int slot=game.Pack.GripIndex;
-                    game.Pack.Store.Slots[slot].Mode=GripMode.Build;
+                    game.Pack.Use(game,game.BeltTool(Inventory.Tool.Builder));
                     crew.Get<CrewGear>().Tick(0,true);
                     yield return Wait("late pour receipt",()=>said!=null || game.Cutter.Hopper!=held);
                     Verify(said=="Pour stopped. Release the hose and try again" && game.Cutter.Hopper==held &&
                         GroundLog.Order.Count==before+1,"switching to Build left the guest's soil and ground unchanged");
-                    game.Pack.Store.Slots[slot].Mode=GripMode.Dig;
+                    game.Pack.Use(game,slot);
                     crew.Get<CrewTerrain>().LetGo();
                     Verify(GroundLedger.Submit(small),"guest asks for an affordable fill");
                     yield return Wait("second receipt debits the guest",()=>game.Cutter.Hopper<held-.01f);

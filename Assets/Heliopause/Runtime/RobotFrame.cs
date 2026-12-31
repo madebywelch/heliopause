@@ -63,7 +63,7 @@ namespace Heliopause
             else
             {
                 if(working!=null || queued>=0) return HomeRefusal.Busy;
-                if(Within(edit.Peer,site,world)+carried<kg) return HomeRefusal.Stock;
+                if(!Creative && Within(edit.Peer,site,world)+carried<kg) return HomeRefusal.Stock;
                 if(bars is HomeCost have && due.Short(have) is var lacks && lacks!=HomeRefusal.None) return lacks;
             }
             var why=world.Worker(site,frame.Key,working,out var crew,out int i,out var route);

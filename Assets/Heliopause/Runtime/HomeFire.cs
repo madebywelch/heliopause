@@ -36,7 +36,10 @@ namespace Heliopause
                     stove.root.SetLocalPositionAndRotation(f.Position+f.Rotation*MakerPrinter.HomeOffset,f.Rotation);
                     if(!Host && site.Printers.TryGetValue(f.Id,out var bench) && bench.State is { Running:true, Starved:false, Recipe:>0 })
                         bench.State.Done=Mathf.Min(.995f,bench.State.Done+dt*bench.State.Heat/Print.Table[bench.State.Recipe-1].Seconds);
-                    ((MakerPrinter)stove.model).Receive(site.Lockers[f.Id].Kg,Benches.State(site,f.Id),dt);
+                    var model=(MakerPrinter)stove.model;
+                    var state=Benches.State(site,f.Id);
+                    model.Receive(site.Lockers[f.Id].Kg,state,dt);
+                    if(model.Close) model.Tell(Crafting.Door(state,site,f.Id),state,game.AtPrinter(site,f.Id),game.HandsFull);
                     continue;
                 }
                 stove.root.SetLocalPositionAndRotation(f.Position,f.Rotation);
@@ -51,7 +54,8 @@ namespace Heliopause
         // How long the fire still has to do, as one would say it.
         internal static string Wait(double seconds) => seconds<=0?"":seconds<55?"less than a minute":$"{Math.Ceiling(seconds/60):0} min";
 
-        internal static string PowerTip(HomeSite site) => !site.Cable.Plugged?
+        internal static string PowerTip(HomeSite site) => !site.Has(HomeKind.PowerPost)?
+            "Fit a power post to draw from your ship":!site.Cable.Plugged?
             "Plug the power post cable into your ship":site.Cable.Lever!=HomeLever.FromShip?
             "Set the power post to charge your home":"Check your ship's power";
 
@@ -67,24 +71,50 @@ namespace Heliopause
             return true;
         }
 
+        internal static (string,string) Waits(HomeSite site,Furnace oven,ItemStore store)
+        {
+            for(int i=0;i<Smelt.Table.Length;i++)
+            {
+                ref readonly var row=ref Smelt.Table[i];
+                int count=store.Holds(row.Input);
+                if(count==0) continue;
+                if(count<row.Batch) return ("Keepnut charcoal",$"Needs {row.Batch-count} more Keepnuts");
+                int lack=oven.Lacks(store,i);
+                if(lack<0) return HomeField.Cold(site)?("Needs power",HomeField.PowerTip(site)):
+                    (Items.Of(Stuff.Item(row.Makes)).Name,"Lights up");
+                var part=row.With[lack];
+                return (Items.Of(Stuff.Item(row.Makes)).Name+" lacks",Ore.Of(part.Ore).Name+(part.Or!=Matter.Air?" or "+Ore.Of(part.Or).Name.ToLowerInvariant():""));
+            }
+            // Ore that only goes with another one.
+            foreach(var row in Smelt.Table) foreach(var part in row.With)
+                foreach(var ore in new[]{part.Ore,part.Or})
+                    if(ore!=Matter.Air && store.Holds(Stuff.Item(ore))>0) return (Ore.Of(ore).Name,"Waits for "+Ore.Of(row.Main).Name.ToLowerInvariant());
+            return HomeField.Cold(site)?("Needs power",HomeField.PowerTip(site)):
+                ("Cold","Ore goes in above, bars come out below");
+        }
+
         internal static string Fire(HomeSite site,ushort id)
+        {
+            var (title,detail)=FireReading(site,id);
+            return title+"    "+detail;
+        }
+
+        internal static (string title,string detail) FireReading(HomeSite site,ushort id)
         {
             var furnace=Furnaces.Of(site,id);
             var state=furnace.State;
+            var store=site.Lockers[id];
             if(state.Running)
             {
                 string name=Items.Of(Stuff.Item(Furnace.Row(state).Makes)).Name;
-                if(state.Starved) return name+" needs power. "+PowerTip(site);
-                return "Making "+name+(site.Lockers.TryGetValue(id,out var ore)?"    "+Wait(furnace.Left(ore)):"");
+                if(state.Starved) return (name+" needs power",PowerTip(site));
+                double seconds=furnace.Left(store);
+                return ("Making "+name,seconds>0?"Batch    "+Wait(seconds):"Heating up");
             }
-            if(furnace.Full) return "Full";
-            site.Lockers.TryGetValue(id,out var store);
-            foreach(var s in store?.Slots??System.Array.Empty<ItemStack>()) if(Stuff.IsMaterial(s.Item)) return "Done";
-            if(store!=null)
-                for(int i=0;i<Smelt.Table.Length;i++)
-                    if(store.Holds(Smelt.Table[i].Input)>0 && furnace.Lacks(store,i) is >=0 and int lack)
-                        return $"{Items.Of(Stuff.Item(Smelt.Table[i].Makes)).Name}    Needs {Crafting.Plain(Smelt.Table[i].With[lack].Ore).ToLowerInvariant()}";
-            return Cold(site)?"Needs power. "+PowerTip(site):"";
+            if(furnace.Full) return ("Furnace full","Take bars from the lower rows");
+            foreach(var stack in store.Slots)
+                if(Stuff.IsMaterial(stack.Item)) return (Items.Of(stack.Item).Name+" ready","Take bars from the lower rows");
+            return Waits(site,furnace,store);
         }
     }
 }

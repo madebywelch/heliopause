@@ -1,3 +1,8 @@
+0388
+- Use the new Builder, browse the Almanac and build free in Creative
+- Warp around a world to a marked place, even at night
+- Homes stay in place as you fly in and no longer vanish on mountains
+
 0387
 - Place Menders, Hemlings and Longhands at Rime lakes
 - Ship panels warn of door strain, flooding risk and cargo loss

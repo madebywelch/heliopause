@@ -352,7 +352,7 @@ namespace Heliopause
                     }
                 }
             }
-            Card=survey.Selected?$"Landing strip    {SurveySize}    {survey.SectionPlates} plates    {SurveyKg:N0} kg":
+            Card=game.Creative?$"{(survey.Selected?"Landing strip":survey.Name+" survey")}    {SurveySize}":survey.Selected?$"Landing strip    {SurveySize}    {survey.SectionPlates} plates    {SurveyKg:N0} kg":
                 $"{survey.Name} survey    {SurveySize}    {survey.Plates} plates    {SurveyKg:N0} kg";
             Note=Grade==null?"Click a corner to mark the full size, or drag right and ahead in 3 m steps":
                 !survey.Valid?"Water or missing ground inside the outline. Clear it and choose dry land.":

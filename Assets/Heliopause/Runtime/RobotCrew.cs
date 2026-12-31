@@ -512,7 +512,7 @@ namespace Heliopause
                     if(site.Fittings.TryGetValue(crew.Id,out var bay)) Assign(v,crew,bay,dt,away);
                 if(!away && (site.Ships.Count>0 || site.Has(HomeKind.Greenhouse))) Shipyard(v);
                 if(!away) Ledger.Unload(site,this);
-                int plates=away?site.Stock/(int)PadWork.PlateKg:Ledger.Plates(site,this);
+                int plates=away && !Ledger.Creative?site.Stock/(int)PadWork.PlateKg:Ledger.Plates(site,this);
                 foreach(var crew in site.Crews.Values)
                     if(Job(site,crew,out _) is { Grading:false } pad) Stack(site,crew,pad,plates);
             }

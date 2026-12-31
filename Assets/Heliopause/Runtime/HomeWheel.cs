@@ -120,7 +120,7 @@ namespace Heliopause
         {
             const int w=512, h=512;
             var pixels=new Color32[w*h];
-            float unit=(places==4?2*(WheelRim+3):2*WheelRim*.42f)/w;
+            float unit=(places!=HomeWheel.Places?2*(WheelRim+3):2*WheelRim*.42f)/w;
             for(int i=0;i<pixels.Length;i++)
             {
                 // From the middle of the wheel, in units of the screen.
@@ -169,10 +169,10 @@ namespace Heliopause
             var centre=new Rect(220,296,220,220);
             Plate(centre,Inset,110);
             Plate(centre,Lip,110,1);
-            Text(230,360,"Building stock",15,SteelText,200,true);
+            Text(230,360,game.Creative?"Creative":"Building stock",15,SteelText,200,true);
             BlockSign(new Rect(243,393,28,28));
-            Text(273,390,site==null?"?":$"{stock:N0} blocks",21,water,148,true);
-            Text(230,425,site==null?"Aim at a site":"In reach",15,SteelText,200,true);
+            Text(273,390,game.Creative?"Free":site==null?"?":$"{stock:N0} blocks",21,water,148,true);
+            if(!game.Creative) Text(230,425,site==null?"Aim at a site":"In reach",15,SteelText,200,true);
             if(wheel.Push.magnitude>.08f)
             {
                 var tip=hub+new Vector2(wheel.Push.x,-wheel.Push.y).normalized*Lerp(85,106,wheel.Push.magnitude);
@@ -190,7 +190,7 @@ namespace Heliopause
                 if(!hands.OnPad) Text(slot.x+6,slot.y+4,BeltKeys[i],13,SteelText,16,true);
                 Text(slot.x+15,slot.y+5,HomeWheel.Name(part),16,focus?Brass:Ivory,143,true);
                 var price=HomeWheel.Price(part);
-                string brief=part==HomeWheel.Room?"Draw to size":price.Kg==0?"Free":
+                string brief=game.Creative?"Free":part==HomeWheel.Room?"Draw to size":price.Kg==0?"Free":
                     part==HomeKind.Lamp?"Steel, glass, wire":price.Blocks==0?"Materials":price.Kg==price.Blocks?price.Words:
                     price.Kg==price.Blocks+price.Steel?price.Brief:$"{price.Blocks} + materials";
                 Text(slot.x,slot.y+32,brief,14,focus?Brass:SteelText,slot.width,true);
@@ -216,7 +216,7 @@ namespace Heliopause
             Fill(732,262,492,1,Lip);
             if(part==HomeKind.None || part==HomeWheel.Room)
             {
-                Text(732,277,part==HomeWheel.Room?"Draw a room to see its full cost.":"Point at a part to see its cost.",17,Ivory,492);
+                Text(732,277,game.Creative?"All building parts are free.":part==HomeWheel.Room?"Draw a room to see its full cost.":"Point at a part to see its cost.",17,Ivory,492);
                 Text(732,311,wheel.Line,15,Brass,492);
                 Text(732,552,"Previewing costs nothing.",16,water,492);
                 return;
@@ -228,14 +228,16 @@ namespace Heliopause
             {
                 HomeKind.Furnace=>"Melts iron with graphite to make steel.",
                 HomeKind.PowerPost=>"Transfers power between your ship and home.",
-                HomeKind.Pad=>"Paid one plate at a time.",
+                HomeKind.Pad when !game.Creative=>"Paid one plate at a time.",
                 HomeKind.DrayOutline=>"Free preview of the Dray footprint.",
+                _ when game.Creative=>"Free in Creative.",
                 _ when HomeShape.Framable(part)=>"Full cost including the frame.",
                 _=>"Previewing costs nothing."
             };
             Text(732,273,detail,17,Ivory,492);
             string advice="";
-            if(site==null) advice="Aim at the site to check available stock.";
+            if(game.Creative) advice=part==HomeKind.Furnace?"A furnace needs a floor and power.":"";
+            else if(site==null) advice="Aim at the site to check available stock.";
             else if(left<0)
             {
                 advice=game.Build.ShipStockDistant(site)
@@ -265,13 +267,14 @@ namespace Heliopause
             {
                 if(game.Tools.Sketch(part) is Texture2D image)
                     GUI.DrawTexture(RowIcon(new Rect(737,337,122,84)),image,ScaleMode.ScaleToFit);
-                if(bars.Kg>0)
+                if(!game.Creative && bars.Kg>0)
                 {
                     var items=bars.Words.Split(" + ");
                     for(int i=0;i<items.Length;i++) Text(882+i%2*170,348+i/2*30,items[i],16,SteelText,168);
                 }
             }
             Fill(732,437,492,1,Lip);
+            if(game.Creative) return;
             Row(451,"Building stock",site==null?null:stock,Ivory);
             Row(497,HomeWheel.Name(part)+" cost",price.Blocks,Ivory);
             Row(543,site!=null && left<0?"Short by":"Left after placing",site==null?null:Abs(left),left<0?Brass:water);

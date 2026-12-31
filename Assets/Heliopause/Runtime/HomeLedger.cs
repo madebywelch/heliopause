@@ -431,6 +431,7 @@ namespace Heliopause
     // crew. Every kilogram taken from the stock stands somewhere afterwards.
     internal sealed partial class HomeLedger
     {
+        internal bool Creative;
         internal const int Homes=255, Issued=1200; // A home has one byte for its number, on the wire and in saves.
         internal const float Hose=60, Neighbour=10;
         readonly List<HomeSite> sites=new();
@@ -658,8 +659,9 @@ namespace Heliopause
                 site.Plan(Vector3.zero,out double e,out double n);
                 if(!world.ShipNear(edit.Peer,site.Anchor.World,e,n)) ship=null;
             }
-            var had=Bars(pack,ship);
-            HomeCost? bars=pack!=null?had:null;
+            var had=Creative?default:Bars(pack,ship);
+            // A null purse skips bar checks. Pay also skips both debits and refunds.
+            HomeCost? bars=!Creative && pack!=null?had:null;
             var no=edit.Action switch
             {
                 HomeAction.DeployArray when edit.Kind==HomeKind.SolarArray && edit.Revision==site.Revision=>
@@ -739,6 +741,7 @@ namespace Heliopause
 
         HomeRefusal Pay(HomeSite site,int peer,int kg,IHomeWorld world,ref int carried,bool last=false)
         {
+            if(Creative) return HomeRefusal.None;
             site.Plan(Vector3.zero,out double e,out double n);
             if(kg<=0) peer=site.Owner;
             bool ship=stores.ContainsKey(peer) && world.ShipNear(peer,site.Anchor.World,e,n);
@@ -1362,7 +1365,7 @@ namespace Heliopause
         HomeRefusal Print(HomeSite site,in HomeEdit edit,IHomeWorld world,ref HomeCost? bars)
         {
             if(!site.Fittings.TryGetValue(edit.Fitting,out var fitting) || fitting.Kind!=HomeKind.Printer ||
-                !site.Lockers.TryGetValue(fitting.Id,out var tray) || bars is not HomeCost have) return HomeRefusal.Changed;
+                !site.Lockers.TryGetValue(fitting.Id,out var tray) || !Creative && !bars.HasValue) return HomeRefusal.Changed;
             if(!world.Reaches(edit.Peer,site,fitting.Position)) return HomeRefusal.Reach;
             var state=Benches.State(site,fitting.Id);
             if(edit.State==0)
@@ -1374,6 +1377,13 @@ namespace Heliopause
             if(state.Recipe!=0 || !Heliopause.Print.AtHome(edit.State)) return HomeRefusal.Changed;
             ref readonly var row=ref Heliopause.Print.Table[edit.State-1];
             if(tray.Free(row.Makes)<0) return HomeRefusal.LockerFull;
+            if(Creative)
+            {
+                if(!tray.Add(row.Thing)) return HomeRefusal.LockerFull;
+                Benches.Of(site,fitting.Id).State=new MakerState { Kind=MakerState.HomePrinter, Recipe=edit.State, Done=1 };
+                return HomeRefusal.None;
+            }
+            var have=bars.Value;
             var cost=row.Price;
             var rest=cost.Beyond(Bars(tray,null));
             bool paid=rest.Short(have)==HomeRefusal.None;

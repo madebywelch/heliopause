@@ -84,8 +84,8 @@ namespace Heliopause
         static IEnumerator Ask(string name,Vector3 middle,Reel film)
         {
             var draft=new HomeSite { Anchor=field };
-            yield return Tap(Key.Digit4);
-            Require(game.Pack.Held==Heliopause.Inventory.Tool.Builder,"4 takes the builder");
+            yield return Tap(Key.Digit8);
+            Require(game.Pack.Held==Heliopause.Inventory.Tool.Builder,"8 takes the builder");
             yield return Take(HomeKind.Charger);
             yield return Aim(Ground(draft,middle+new Vector3(4.6f,0,-7.2f)));
             yield return frames(12);
@@ -110,7 +110,7 @@ namespace Heliopause
             Pointer(false);
             for(int i=0;i<8;i++) yield return film.Next();
             Require(Ledger.Sites.Any(s=>s.Pads.Count>0),$"letting go leaves a pad, {game.Build.Last}");
-            yield return Tap(Key.Digit4);
+            yield return Tap(Key.Digit8);
         }
 
         // From where he stands: watch both, now the one, now the other.

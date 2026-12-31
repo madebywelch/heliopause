@@ -17,12 +17,15 @@ namespace Heliopause
         internal static readonly Tool[] FreeGoods={Tool.Steel,Tool.Glass,Tool.Aluminium,Tool.Wire,Tool.Carbon,Tool.Cells,Tool.Circuits,Tool.Alloy};
         internal bool Poor { get; private set; }
 
+        internal bool Creative => Home?.Ledger.Creative==true;
+
         internal void Equip(bool poor)
         {
             Poor=poor;
+            Home.Ledger.Creative=!poor;
             if(!poor)
             {
-                // Nothing is melted in a free flight, and most parts take bars.
+                // Keep the starter cargo for pilots who want to use the stores.
                 foreach(var item in FreeGoods) Stores.Put(item,FreeBars(item)-Stores.Holds(item),-1);
                 return;
             }

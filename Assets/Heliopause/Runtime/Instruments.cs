@@ -10,7 +10,7 @@ namespace Heliopause
         internal static readonly Color frost = CabinLight.Porcelain, amber = CabinLight.Cabin;
         readonly Color panel = CabinLight.Overlay;
 
-        public const string BuildNumber="0387";
+        public const string BuildNumber="0388";
         const string BuildLabel="Build "+BuildNumber;
         public bool ShowFps { get; private set; } = true;
         WhatsNew news; // Covers the same corner as the list of sounds
@@ -234,15 +234,16 @@ namespace Heliopause
         {
             if(Snapshots.HidingText) return;
             if(KeyMap.ScreenEvent(Event.current)) { Event.current.Use(); return; }
-            if(game.Reading) { game.Book.Draw(game.Hands); WindowMessages(); return; }
+            if(game.Reading) { game.Book.Draw(game); WindowMessages(); return; }
             Hands.Begin();
             if(game.Map.Open) { game.Map.Draw(game); WindowMessages(); return; }
             bool crew=game.Crew?.MenuOpen==true;
-            if (Event.current.type!=EventType.Repaint && (!game.Paused || shots.Framing) && !crew) return;
+            bool creative=game.weather.DebugPanel.Open;
+            if (!creative && Event.current.type!=EventType.Repaint && (!game.Paused || shots.Framing) && !crew) return;
             face ??= new GUIStyle(GUI.skin.label);
-            float scale=Mathf.Min(Screen.width/1280f,Screen.height/800f);
+            float scale=game.Pack.Open && !crew?game.Pack.PageScale:Mathf.Min(Screen.width/1280f,Screen.height/800f);
             // The title and the crew menu need the whole height.
-            if(!crew && !game.Pack.Open && (!game.AtTitle || game.TitleSettings)) scale*=game.Settings.Text;
+            if(!creative && !crew && !game.Pack.Open && (!game.AtTitle || game.TitleSettings)) scale*=game.Settings.Text;
             if(scale<=0) return;
             float w=Screen.width/scale, h=Screen.height/scale;
             GUI.matrix=Matrix4x4.Scale(new Vector3(scale,scale,1));
@@ -257,16 +258,18 @@ namespace Heliopause
                 else Title(w,h);
             }
             else if (game.Pack.Open) { DrawInventory(w,h); WindowMessages(); return; }
+            else if(creative) { DrawCreative(w,h); WindowMessages(); return; }
+            else if(game.weather.DebugPanel.Aiming) { DrawPlacement(w,h); WindowMessages(); return; }
             else
             {
                 DrawHud(w,h,scale);
-                if(!game.Paused) DrawPad(w,h);
+                if(!game.Paused && !game.ReadingPanel) DrawPad(w,h);
                 if(!game.Lost && !shots.Framing) Present(w,h,false);
             }
 
             if(Event.current.type!=EventType.Repaint || game.TitleSettings || game.AtTitle && presence<=0) return;
             if(!game.AtTitle && game.Paused) return;
-            bool testing=!game.AtTitle && (game.weather.DebugPanel.Open || game.TestFlight);
+            bool testing=!game.AtTitle && game.TestFlight;
             if(!game.AtTitle && (!ShowFps || !game.Settings.hud))
             {
                 if(testing) DrawWeatherDebug(w);
@@ -377,7 +380,7 @@ namespace Heliopause
             // Somebody drifting outside always sees the line and the air that is left.
             bool bare=!chosen.hud && !game.Walk.Floating;
             if(!bare || (game.OnSuit?game.Air:game.CabinOxygen)<25) LifeDisplay(w,h);
-            if(bare) return;
+            if(bare || game.ReadingPanel) return;
             if(game.CraneSeen)
             {
                 // Everything else on the screen belongs to a place that he does not look at.
@@ -462,7 +465,7 @@ namespace Heliopause
                 return;
             }
             var hands=game.Hands;
-            if(game.Paused || !game.Settings.hud || game.damage.Surveying || game.Pack.Scoped ||
+            if(game.ReadingPanel || game.Paused || !game.Settings.hud || game.damage.Surveying || game.Pack.Scoped ||
                 hands.ToolRing || game.Build?.Choosing==true || hands.Line>=0 || game.Writing) return;
             bool action=game.Target!=null || game.Prompt.Length>0 || game.Stuck.Length>0 || game.CraneSeen ||
                 game.Walk.State==Spacewalk.Phase.Clipped || game.Walk.Floating || game.Pack.Scanner.Aiming;

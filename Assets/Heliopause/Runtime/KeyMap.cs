@@ -92,7 +92,7 @@ namespace Heliopause
             new(Place.Everywhere,"all.news","What is new",Key.Y),
             new(Place.Everywhere,"all.shot","Take a picture",Key.U),
             new(Place.Everywhere,"all.crew","Crew in multiplayer",Key.F2),
-            new(Place.Everywhere,"all.weather","Test menu",Key.F4)
+            new(Place.Everywhere,"all.weather","Creative",Key.F4)
         };
 
         const int Size=(int)Key.OEM5+64;

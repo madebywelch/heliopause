@@ -64,13 +64,7 @@ namespace Heliopause
                 if(travel==1 && click.Next() is AudioClip stop) parts.Strike(stop,.19f*gain);
 
                 var (open,reach)=Casting.At(mode);
-                if(mode==ClawMode.Build)
-                {
-                    // The orange ring needs clearance in both directions.
-                    open=SmoothStep(0,5,Min(travel,1-travel)/.2f);
-                    reach*=SmoothStep(0,1,InverseLerp(.2f,.8f,travel));
-                }
-                else if(mode==ClawMode.Dig) open*=SmoothStep(0,1,travel);
+                if(mode==ClawMode.Dig) open*=SmoothStep(0,1,travel);
                 else
                 {
                     open*=SmoothStep(0,1,travel/.6f);

@@ -9,7 +9,7 @@ namespace Heliopause
     // through the same few steps.
     public sealed partial class Instruments
     {
-        const float SettingsWidth=844, RowsLeft=212, RowsWidth=592, RowsTop=122, RowHeight=52, KeyRow=30, ControlWidth=214;
+        const float SettingsWidth=844, RowsLeft=212, RowsWidth=592, RowsTop=112, RowHeight=56, KeyRow=38, ControlWidth=214;
         const float KeepSeconds=12;
         static readonly Color backdrop=CabinLight.Alpha(CabinLight.Hull,.975f), rail=CabinLight.Rule, chosenRow=CabinLight.Focus;
 
@@ -110,7 +110,7 @@ namespace Heliopause
         }
 
         // Below the last line come the buttons at the foot, side by side.
-        int foot=-1, feet, footDrawn;
+        int foot=-1, feet, footDrawn, returnFoot;
         bool footHit;
 
         void StepRow(int way)
@@ -121,7 +121,7 @@ namespace Heliopause
             // The heading above the first key and the lines after the last one
             // come into view as well, and only then the foot.
             if(way>0 && scroll>=farthest-1) foot=0;
-            scroll=way<0?0:farthest;
+            scroll=way<0?0:Mathf.Min(farthest,scroll+Mathf.Max(KeyRow,rowsBottom-RowsTop-KeyRow));
         }
 
         float farthest;
@@ -129,12 +129,18 @@ namespace Heliopause
         void Reveal()
         {
             // The picture of the controller stands below its line.
-            if(rows[row].layout) { scroll=farthest; return; }
+            if(rows[row].layout && rowsBottom-RowsTop>=LayoutHeight+RowHeight) { scroll=farthest; return; }
             float top=0;
             for(int i=0;i<row;i++) top+=rows[i].height;
             float view=rowsBottom-RowsTop;
             if(view<=0) return;
-            scroll=Mathf.Clamp(scroll,top+rows[row].height-view,top);
+            if(top<scroll) scroll=top;
+            else if(top+rows[row].height>scroll+view)
+            {
+                float used=rows[row].height;
+                for(int i=row-1;i>=0 && used+rows[i].height<=view;i--) used+=rows[i].height;
+                scroll=top+rows[row].height-used;
+            }
         }
 
         // Every change goes through here, whoever asks for it.
@@ -199,6 +205,7 @@ namespace Heliopause
                 numbersShown=game.Settings.numbers;
                 (ShowFps,Overlay)=(numbersShown>0,false);
             }
+            if(!game.AtTitle) titleReturn=null;
             bool was=choosing;
             choosing=Choosing;
             game.Hands.ByLine=choosing;
@@ -223,6 +230,8 @@ namespace Heliopause
             if(!Choosing) return false;
             List();
             if(PictureOptions.Racing) return step!=MenuStep.Back;
+            if((confirmReset || confirmQuit) && step is MenuStep.Up or MenuStep.Down or MenuStep.NextPage or MenuStep.LastPage)
+                return true;
             switch(step)
             {
                 case MenuStep.Up: StepRow(-1); return true;
@@ -237,11 +246,11 @@ namespace Heliopause
                     else if(row>=0 && rows[row].swap) PickButton();
                     else if(row>=0 && rows[row].restore) RestoreButtons();
                     else if(row>=0 && row<rows.Count && rows[row].deed>=0) Await(rows[row].deed);
-                    else Turn(1);
+                    else if(row>=0) Turn(1);
                     return true;
                 case MenuStep.Back when firstButton!=Btn.None: firstButton=Btn.None; return true;
                 case MenuStep.Back when before!=null: PutBack(); return true;
-                case MenuStep.Back when confirmReset || confirmQuit: confirmReset=confirmQuit=false; return true;
+                case MenuStep.Back when confirmReset || confirmQuit: CancelQuestion(); return true;
                 default: return false;
             }
         }
@@ -266,13 +275,24 @@ namespace Heliopause
                 }
                 return true;
             }
-            if(typingName && !escape) return false;
-            return Do(hands.Step());
+            if(typingName)
+            {
+                if(!escape) return false;
+                GUIUtility.keyboardControl=0;
+                typingName=false;
+                return true;
+            }
+            var step=hands.Step();
+            if(Do(step)) return true;
+            if(step!=MenuStep.Back) return false;
+            LeaveSettings();
+            return true;
         }
 
         void Turn(int way)
         {
-            if(foot>=0) foot=Mathf.Clamp(foot+way,0,Mathf.Max(0,feet-1));
+            if(foot>=0) foot=Mathf.Clamp(foot+way,confirmReset || confirmQuit?1:0,Mathf.Max(0,feet-1));
+            else if(row<0) StepPage(way);
             else if(Selected is {} option) Change(option,s=>option.Turn(s,way));
             else if(row>=0 && rows[row].swap) StepButton(way);
             else if(row>=0 && row<rows.Count && rows[row].layout) StepLayout(way);
@@ -284,68 +304,80 @@ namespace Heliopause
             keyNote="Press the new key. Esc leaves it as it is.";
         }
 
+        void LeaveSettings()
+        {
+            game.Hands.LeaveMenu();
+            game.SetPaused(false);
+            confirmQuit=confirmReset=footHit=false;
+        }
+
         void SettingsPanel(float w,float h)
         {
             if(shots.Framing) return;
             if(shots.Reviewing) { DrawReview(w,h); return; }
+            game.Hands.Page(3);
             List();
             var e=Event.current;
-            float width=Mathf.Min(SettingsWidth,w);
-            Fill(0,0,width,h,backdrop);
-            Fill(width-1,0,1,h,rail);
-            Fill(0,0,width,2,line);
-            Fill(0,0,128,2,water);
-            if(!emblem) emblem=Insignia();
-            Masthead(new Rect(38,16,40,40),emblem);
-            Text(345,29,BuildLabel,15,muted,144);
+            float width=SettingsWidth, height=Mathf.Min(740,h-48);
+            var frame=new Rect(Mathf.Clamp((w-1280)*.5f+28,24,(w-width)*.5f),(h-height)*.5f,width,height);
+            Plate(frame,backdrop,9);
+            Plate(frame,rail,9,1);
+            GUI.BeginGroup(frame);
+            h=height;
+            bool stopped=game.Halted && game.Crew?.Active!=true && Time.timeScale==0;
+            string heading=game.AtTitle?"Settings":stopped?"Paused":"The world goes on";
+            Text(40,17,heading,25,game.AtTitle || stopped?Ivory:Brass,280);
             string status=game.Route.Active?"In warp":game.InOrbit?game.Path.OrbitSafe?"In orbit":"In space":
                 game.Afloat?"Afloat":game.Hovering?"In flight":"Landed";
-            bool live=game.Crew?.Active==true;
-            Plain(RowsLeft+RowsWidth-300,29,game.AtTitle?"Settings":live?"Flight continues in multiplayer":status+"   /   Paused",15,live?amber:water,300,TextAnchor.MiddleRight);
+            if(!game.AtTitle && game.OnSuit && game.Walk!=null) status+="    Suit O2  "+Avionics.TimeLeft(game.Walk.AirLeft);
+            Plain(324,23,game.AtTitle?BuildLabel:status,15,water,480,TextAnchor.MiddleRight);
             wrapped??=new GUIStyle(face){wordWrap=true,alignment=TextAnchor.UpperLeft,fontSize=14,clipping=TextClipping.Clip};
             wrapped.normal.textColor=wrapped.hover.textColor=muted;
             bool gone=game.Hands.Unplugged;
             if(gone || !game.AtTitle)
             {
-                var place=new Rect(40,64,RowsLeft+RowsWidth-40,42);
+                var place=new Rect(40,55,RowsLeft+RowsWidth-40,42);
                 if(!gone && !Capturing)
                 {
                     place.width-=200;
-                    var book=new Rect(place.xMax+8,60,192,40);
-                    Fill(book.x,book.y,book.width,book.height,game.Hands.On(book)?CabinLight.Focus:dim);
-                    Text(book.x,book.y+5,"F1   Almanac",16,water,book.width,true);
-                    if(GUI.Button(book,GUIContent.none,GUIStyle.none)) game.OpenBook();
+                    var book=new Rect(place.xMax+8,54,192,40);
+                    if(KitButton(book,"F1   Almanac",focus:game.Hands.On(book))) game.OpenBook();
                 }
                 string say=gone?"The controller is gone. Plug it in or switch it on, then press any button. The keyboard works too.":game.Hands.Say(FlightHint());
                 if(gone) wrapped.normal.textColor=wrapped.hover.textColor=amber;
                 if(Hands.Signed(say)) PadSigns.Write(place,say,game.Hands.Sony,muted,wrapped);
                 else GUI.Label(place,say,wrapped);
             }
-            Fill(40,110,RowsLeft+RowsWidth-40,1,rail);
+            else Text(40,58,page,19,water,700);
+            if(!game.AtTitle) Text(324,23,"Settings",16,muted,116);
+            Fill(40,100,RowsLeft+RowsWidth-40,1,rail);
 
             bool enabled=GUI.enabled;
-            GUI.enabled=enabled && !PictureOptions.Racing;
-            rowsBottom=h-(before!=null || PictureOptions.Racing?146:94);
+            GUI.enabled=enabled && !PictureOptions.Racing && !confirmReset && !confirmQuit;
+            rowsBottom=h-(PictureOptions.Racing?146:94);
             // Large words leave less height. The names move closer together.
-            float gap=Mathf.Min(42,(rowsBottom-RowsTop)/SettingsTable.Pages.Length);
-            for(int i=0;i<SettingsTable.Pages.Length;i++) PageItem(SettingsTable.Pages[i],RowsTop+i*gap);
+            float gap=Mathf.Min(52,(rowsBottom-RowsTop)/SettingsTable.Pages.Length);
+            for(int i=0;i<SettingsTable.Pages.Length;i++) PageItem(SettingsTable.Pages[i],RowsTop+i*gap,gap-5);
             Rows(e);
             GUI.enabled=enabled;
             game.Settings.ApplyVolume();
 
             Fill(40,h-86,RowsLeft+RowsWidth-40,1,rail);
-            if(PictureOptions.Racing) MeasureBar(h-138);
-            else if(before!=null) KeepBar(h-138);
-            Foot(h-66,width);
+            if(before!=null) KeepBar(h-76);
+            else
+            {
+                if(PictureOptions.Racing) MeasureBar(h-138);
+                Foot(h-76);
+            }
+            GUI.EndGroup();
         }
 
-        void PageItem(string name,float y)
+        void PageItem(string name,float y,float height)
         {
-            var r=new Rect(40,y,148,38);
-            bool hover=r.Contains(Event.current.mousePosition), on=name==page;
-            if(hover) Fill(r.x,r.y,r.width,r.height,chosenRow);
-            if(on || hover) Fill(r.x,r.y+8,3,r.height-16,amber);
-            Text(r.x+15,r.y+4,name,17,on?frost:hover?amber:muted,130);
+            var r=new Rect(40,y,148,height);
+            bool hover=GUI.enabled && !game.Hands.OnPad && r.Contains(Event.current.mousePosition), on=name==page;
+            SettingsRow(r,on,hover);
+            Text(r.x+12,r.center.y-15,name,16,on?Ivory:hover?Brass:SteelText,134);
             if(GUI.Button(r,GUIContent.none,GUIStyle.none)) OpenPage(name);
         }
 
@@ -356,30 +388,42 @@ namespace Heliopause
             foreach(var r in rows) total+=r.height;
             farthest=Mathf.Max(0,total-area.height);
             scroll=Mathf.Clamp(scroll,0,farthest);
-            if(e.type==EventType.ScrollWheel && area.Contains(e.mousePosition))
+            if(GUI.enabled && e.type==EventType.ScrollWheel && e.delta.y!=0 && area.Contains(e.mousePosition))
             {
-                scroll=Mathf.Clamp(scroll+e.delta.y*18,0,Mathf.Max(0,total-area.height));
+                // Keys have shorter lines. Snap to the next line boundary
+                // until the controller diagram or name field fills the view.
+                float start=0, previous=0;
+                foreach(var item in rows)
+                {
+                    if(start>scroll || start==scroll && e.delta.y<0) break;
+                    previous=start;
+                    start+=item.height;
+                }
+                if(scroll>start || scroll==start && e.delta.y>0)
+                    scroll=Mathf.Clamp(scroll+Mathf.Sign(e.delta.y)*RowHeight,0,farthest);
+                else scroll=Mathf.Clamp(e.delta.y<0?previous:start,0,farthest);
                 e.Use();
             }
             // Only a moving mouse takes the mark away from the keyboard.
-            bool moved=e.type==EventType.Repaint && (e.mousePosition-lastMouse).sqrMagnitude>.5f;
+            bool moved=!game.Hands.OnPad && e.type==EventType.Repaint && (e.mousePosition-lastMouse).sqrMagnitude>.5f;
             if(e.type==EventType.Repaint) lastMouse=e.mousePosition;
             GUI.BeginGroup(area);
             float y=-scroll;
             for(int i=0;i<rows.Count;i++)
             {
                 var item=rows[i];
-                if(y+item.height>0 && y<area.height)
+                if(y>=0 && y+item.height<=area.height)
                 {
-                    var r=new Rect(0,y,RowsWidth,item.height-2);
+                    var r=new Rect(2,y+2,RowsWidth-4,item.height-6);
                     bool hover=r.Contains(e.mousePosition) && e.mousePosition.y>=0 && e.mousePosition.y<area.height;
-                    if(moved && hover && item.Selectable && dragging<0) { row=i; foot=-1; }
+                    if(GUI.enabled && (moved || e.type==EventType.MouseDown) && hover && item.Selectable && dragging<0) { row=i; foot=-1; }
+                    if(item.Selectable) SettingsRow(r,i==row,i==row && foot<0);
                     if(item.option!=null) OptionRow(item.option,i,r);
-                    else if(item.deed>=0) KeyLine(item.deed,i,r);
-                    else if(item.layout) LayoutRow(i,r);
-                    else if(item.swap || item.restore) ButtonRow(i,r,item.restore);
+                    else if(item.deed>=0) KeyLine(item.deed,r);
+                    else if(item.layout) LayoutRow(r);
+                    else if(item.swap || item.restore) ButtonRow(r,item.restore);
                     else if(item.always!=null) FixedLine(item,r);
-                    else Text(12,y+12,item.title,14,water,300);
+                    else Text(12,y+6,item.title,14,water,RowsWidth-24);
                 }
                 y+=item.height;
             }
@@ -396,22 +440,18 @@ namespace Heliopause
         {
             var s=game.Settings;
             string idle=option.Idle?.Invoke(s);
-            bool on=index==row && foot<0;
-            if(on) { Fill(r.x,r.y,r.width,r.height,chosenRow); Fill(r.x,r.y+8,3,r.height-16,amber); }
             float text=RowsWidth-24;
             Text(12,r.y,option.Title,16,idle==null?frost:muted,text-ControlWidth);
             string note=idle ?? option.Note?.Invoke(s);
             if(string.IsNullOrEmpty(note)) note=option.Line;
             Line(12,r.y+25,note,idle!=null?amber:muted,text-104);
             Plain(12+text-100,r.y+25,option.Cost,12,option.Cost.StartsWith("Big")?amber:water,100,TextAnchor.MiddleRight);
-            Fill(r.x,r.yMax+1,r.width,1,rail);
             bool enabled=GUI.enabled;
             GUI.enabled=enabled && idle==null;
             var box=new Rect(r.xMax-ControlWidth-12,r.y+2,ControlWidth,24);
             if(option.Levels==null) Bar(option,index,box);
             else Levels(option,box);
             GUI.enabled=enabled;
-            Fill(r.x,r.yMax+1,r.width,1,rail);
         }
 
         void Levels(Option option,Rect r)
@@ -461,11 +501,10 @@ namespace Heliopause
             Plain(r.xMax-60,r.y-1,option.Text(game.Settings),15,tint,60,TextAnchor.MiddleRight);
         }
 
-        void KeyLine(int index,int at,Rect r)
+        void KeyLine(int index,Rect r)
         {
             var deed=KeyMap.Deeds[index];
             var key=KeyMap.Bound(index);
-            if(at==row && foot<0) { Fill(r.x,r.y,r.width,r.height,chosenRow); Fill(r.x,r.y+5,3,r.height-10,amber); }
             Text(12,r.y-1,deed.Title,15,frost,330);
             var cap=new Rect(r.xMax-172,r.y+2,160,r.height-4);
             bool wait=waiting==index, hover=cap.Contains(Event.current.mousePosition);
@@ -500,12 +539,14 @@ namespace Heliopause
         void KeepBar(float y)
         {
             float left=Mathf.Max(0,keepUntil-Time.unscaledTime);
-            Fill(40,y,RowsLeft+RowsWidth-40,2,line);
-            Fill(40,y,(RowsLeft+RowsWidth-40)*left/KeepSeconds,2,amber);
-            Text(40,y+8,$"Keep this picture? The old one comes back in {Mathf.CeilToInt(left)} s.",15,amber,480);
-            if(Button(new Rect(RowsLeft+RowsWidth-250,y+8,120,34),game.Hands.OnPad?$"{Hands.Sign(Btn.Cross)}   Keep":"Keep",true)) Keep();
-            if(before!=null && Button(new Rect(RowsLeft+RowsWidth-120,y+8,120,34),game.Hands.OnPad?$"{Hands.Sign(Btn.Circle)}   Put back":"Put back")) PutBack();
+            Fill(40,y-10,(RowsLeft+RowsWidth-40)*left/KeepSeconds,2,amber);
+            Text(204,y+6,$"Return to the old picture in {Mathf.CeilToInt(left)} s",16,amber,420,true);
+            if(KitButton(new Rect(40,y,152,42),BackKey+"   Put back")) PutBack();
+            else if(KitButton(new Rect(652,y,152,42),UseKey+"   Keep",true)) Keep();
         }
+
+        string BackKey => game.Hands.OnPad?Hands.Sign(Btn.Circle).ToString():"Esc";
+        string UseKey => game.Hands.OnPad?Hands.Sign(Btn.Cross).ToString():"Enter";
 
         void MeasureBar(float y)
         {
@@ -515,44 +556,66 @@ namespace Heliopause
             Text(40,y+8,$"Measuring this {FlightSettings.Machine}. The picture will jump for a few seconds.",15,water,640);
         }
 
+        void SettingsRow(Rect r,bool selected,bool focus)
+        {
+            Plate(r,selected || focus?Burnished:Inset);
+            if(selected) Fill(r.x,r.y+7,3,r.height-14,Brass);
+            if(focus) KitFocus(r);
+        }
+
         bool FootButton(Rect r,string label,bool primary=false,bool warn=false)
         {
             bool on=foot==footDrawn++;
-            bool hit=Button(r,label,primary,warn);
-            if(on) { Fill(r.x,r.y,4,r.height,warn?CabinLight.Flare:amber); Fill(r.x,r.yMax-2,r.width,2,warn?CabinLight.Flare:amber); }
+            bool hover=!game.Hands.OnPad && r.Contains(Event.current.mousePosition);
+            bool hit=KitButton(r,label,primary,on || hover,warn);
             if(!on || !footHit || Event.current.type!=EventType.Layout) return hit;
             footHit=false;
             return true;
         }
 
-        void Foot(float y,float width)
+        void Foot(float y)
         {
             footDrawn=0;
             FootButtons(y);
             if(footDrawn>0) feet=footDrawn;
-            if(!game.Hands.OnPad) return;
-            Text(40,y+43,$"{Hands.Sign(Btn.L1)} {Hands.Sign(Btn.R1)}  Pages        {Hands.Sign(Btn.LS)}  Choose and change        {Hands.Sign(Btn.Cross)}  Press        {Hands.Sign(Btn.Circle)}  Back",12,muted,RowsLeft+RowsWidth-40);
+            string hint=game.Hands.OnPad ?
+                $"{Hands.Sign(Btn.L1)} {Hands.Sign(Btn.R1)}  Pages        {Hands.Sign(Btn.LS)}  Choose and change        {UseKey}  Select" :
+                "Tab   Pages        Arrows   Choose and change        Enter   Select";
+            Text(40,y+44,hint,13,muted,RowsLeft+RowsWidth-40);
+        }
+
+        void CancelQuestion()
+        {
+            confirmReset=confirmQuit=false;
+            foot=returnFoot;
         }
 
         void FootButtons(float y)
         {
             float right=RowsLeft+RowsWidth;
-            if(FootButton(new Rect(40,y,148,42),game.AtTitle || game.Lost?"Back":"Resume",true))
+            string exit=game.AtTitle || game.Lost?"Back":"Resume";
+            if(confirmReset || confirmQuit)
             {
-                if(before!=null) Keep();
-                game.Settings.Save();
-                if(game.AtTitle) game.TitleSettings=false;
-                else game.SetPaused(false);
-                confirmQuit=false;
+                // Keep the safe answer under the thumb when the question opens.
+                footDrawn=1;
+                string question=confirmReset ? page==SettingsTable.Keys?"Reset all keys?":"Reset this page?" :
+                    game.TestFlight?"Discard this test flight?":game.Crew.Active?"Leave this crew flight?":"Continue puts you back right here.";
+                Text(RowsLeft,y+6,question,16,amber,360);
+                if(FootButton(new Rect(40,y,148,42),BackKey+"   Cancel")) { CancelQuestion(); return; }
+                if(FootButton(new Rect(right-212,y,212,42),confirmReset?"Reset":"End flight and quit",true,true))
+                {
+                    if(confirmReset) { ResetPage(); foot=returnFoot; }
+                    else Quit();
+                }
                 return;
             }
-            if(confirmReset)
+            if(FootButton(new Rect(40,y,148,42),BackKey+"   "+exit)) { LeaveSettings(); return; }
+            if(FootButton(new Rect(RowsLeft,y,130,42),"Reset page"))
             {
-                Text(RowsLeft,y+6,$"Reset {(page==SettingsTable.Keys?"all keys":"this page")}?",15,amber,150);
-                if(FootButton(new Rect(RowsLeft+150,y,96,42),"Reset",false,true)) ResetPage();
-                if(FootButton(new Rect(RowsLeft+254,y,96,42),"Cancel")) confirmReset=false;
+                returnFoot=foot=1;
+                confirmReset=true;
+                return;
             }
-            else if(!confirmQuit && FootButton(new Rect(RowsLeft,y,130,42),"Reset page")) confirmReset=true;
             if(keyNote!=null && !confirmReset && !confirmQuit) Line(RowsLeft+146,y+6,keyNote,amber,280);
             if(!confirmReset && !confirmQuit && keyNote==null && !Capturing && before==null && !PictureOptions.Racing &&
                 (shots.CanReview || shots.CanFrame) &&
@@ -564,16 +627,11 @@ namespace Heliopause
                 else foot=0;
                 return;
             }
-            if(confirmQuit && !game.AtTitle)
-                Text(RowsLeft,y+6,game.TestFlight?"Discard this test flight?":game.Crew.Active?"Leave this crew flight?":"Continue puts you back right here.",15,amber,250);
-            if(confirmQuit && FootButton(new Rect(right-250,y,82,42),"Cancel")) confirmQuit=false;
-            // Quit stays last when the confirmation replaces Reset and Report with Cancel.
             if(foot>footDrawn) foot=footDrawn;
-            if(FootButton(new Rect(right-160,y,160,42),confirmQuit?"End flight and quit":"Quit",false,confirmQuit))
+            if(FootButton(new Rect(right-132,y,132,42),"Quit"))
             {
-                if(confirmQuit || game.AtTitle) Quit();
-                confirmQuit=true;
-                confirmReset=false;
+                if(game.AtTitle) Quit();
+                else { returnFoot=footDrawn-1; foot=1; confirmQuit=true; }
             }
         }
 

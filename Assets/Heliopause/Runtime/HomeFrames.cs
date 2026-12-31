@@ -237,7 +237,7 @@ namespace Heliopause
             lots.Clear();
             while(lots.Count<lot && Following(out var frame))
             {
-                var due=HomeCost.Due(frame);
+                var due=game.Creative?default:HomeCost.Due(frame);
                 if(due.Blocks>have.Blocks) { dry=true; break; }
                 // A door that waits for steel keeps no wall from closing.
                 if(due.Short(have)!=HomeRefusal.None) { stuck.Add(frame.Key); barless=true; continue; }
@@ -471,6 +471,7 @@ namespace Heliopause
                 foreach(var (_,now) in plan) if(now.Kind!=HomeKind.None) { shape.Add(now); Whole+=HomeCost.Of(now.Kind); }
             }
             Frames=shape.Count;
+            if(game.Creative) { Price=Whole=default; return HomeRefusal.None; }
             Price=HomeCost.Frames(Frames-gone);
             Whole=Whole-HomeCost.Frames(gone);
             return HomeRefusal.None;
@@ -556,6 +557,8 @@ namespace Heliopause
             Card=shut>0?wait>0?"Closing":"Closed":Kit?$"Building crate    {game.Pack.Store.Holds(Tool.Kit)}":
                 FromRamp?"Solar array    From Dray ramp":
                 moveSite!=null?$"Move {HomeShape.Name(Kind).ToLowerInvariant()}":
+                game.Creative && Drawing?(Aimed?$"{Size.w} x {Size.d} cells    Free":"Room")+coat:
+                game.Creative?HomeShape.Name(Kind)+(light?" frame":"")+coat:
                 Drawing?!Aimed || Why is not (HomeRefusal.None or HomeRefusal.Stock or HomeRefusal.Steel)?"Room"+coat:$"{Size.w} x {Size.d} cells    {first.Words} per frame    {Whole.Words} total":
                 HomeShape.Framable(Kind) && !solid?$"{HomeShape.Name(Kind)} frame    {first.Words} now    {(whole-first).Words} to close{coat}":
                 $"{HomeShape.Name(Kind)}    {whole.Words}{coat}";
@@ -579,7 +582,7 @@ namespace Heliopause
                 Promise.Length>0?Promise:
                 Kind==HomeKind.Press && !Kit?$"Up to {HomePower.PressKW*HomePower.Pressing:0} kg of stock an hour from spare sun and wind":
                 Kind==HomeKind.Compost?"Mix equal weights of dung and dry cuttings on Vesper":
-                Kind==HomeKind.Printer?"Prints suits with bars from home furnaces. Up to 20 kW":
+                Kind==HomeKind.Printer?game.Creative?"Prints suits instantly":"Prints suits with bars from home furnaces. Up to 20 kW":
                 Kind==HomeKind.Furnace && !Kit?$"Melts ore. Needs power (up to {Furnace.KW:0} kW). Run a power post cable to your ship":
                 Kind==HomeKind.PowerPost && !Kit?"Plug its cable into your ship to power your home":
                 site==draft && draft!=null?(Ledger.Sites.Count>0?"Starts a new home.  ":"")+(Kit?game.CableShort(draft):space):
@@ -588,7 +591,7 @@ namespace Heliopause
                 wait>0?Waiting(near,wait):"";
             if(Kind==HomeKind.Greenhouse && !Kit && shut==0)
             {
-                Card="Greenhouse    3 x 6 m    "+HomeCost.Of(Kind).Words;
+                Card="Greenhouse    3 x 6 m    "+(game.Creative?"Free":HomeCost.Of(Kind).Words);
                 if(!Aimed) Note="Aim at a finished pad";
                 else if(Why==HomeRefusal.None) Note=site.Crews.Count==0?"Set a builder at this home to finish the frame":"Order one builder to glaze the frame";
             }
@@ -609,7 +612,7 @@ namespace Heliopause
             {
                 var worker=view.Site.WorkingOn(struck);
                 string order=FlightSettings.Windows?"Alt + E":"Option + E";
-                string panel=HomeShape.Name(target.Kind), due=HomeCost.Due(target).Words;
+                string panel=HomeShape.Name(target.Kind), due=game.Creative?"Free":HomeCost.Due(target).Words;
                 if(view.Site.OrderIndex(struck)>=0)
                 {
                     Card=$"{panel}    {due} reserved";
@@ -633,7 +636,7 @@ namespace Heliopause
             if(!Aimed) (Stock,purse)=(Field.BuildStock(near,Kind!=HomeKind.Pad),near);
         }
 
-        string Waiting(HomeSite home,int n) => $"{n} frame{(n==1?" waits":"s wait")}    {home.Owed.Words} to close {(n==1?"it":"them")}{(Doorless(home)?"    No door yet":"")}";
+        string Waiting(HomeSite home,int n) => game.Creative?$"{n} frame{(n==1?"":"s")}    Hold E to close": $"{n} frame{(n==1?" waits":"s wait")}    {home.Owed.Words} to close {(n==1?"it":"them")}{(Doorless(home)?"    No door yet":"")}";
         string Joined => $"Joins {(site.Name.Length>0?site.Name:"your home")}.  Hold {(FlightSettings.Windows?"Alt":"Option")} to start a new one";
 
         // What a room says before anybody has let go.
@@ -646,7 +649,7 @@ namespace Heliopause
             Whole.Blocks>Stock && !Distant(site,new HomeCost(Whole.Blocks-Stock))?game.StockHint:
             Whole.Beyond(new HomeCost(Stock)+Bars) is { Kg:>0 } lacks?$"{lacks.Words} missing. {(Distant(site,lacks)?"Your ship is too far away to help":"The frame stands and waits for you")}":
             joining && !rectangle?Joined:
-            $"Stands as a frame for {Price.Words}";
+            game.Creative?"Stands as a frame. Hold E to close":$"Stands as a frame for {Price.Words}";
 
         // What hangs or stands on a panel, by its name.
         static string Hanging(HomeSite home,ushort key)

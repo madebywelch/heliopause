@@ -167,6 +167,9 @@ namespace Heliopause
             Me.Ship=game.Hull.Id;
             Pilots=new[]{self};
             display=new CrewDisplay(game);
+            // Shared homes follow the host's solo save, even when a crew resumes.
+            if(IsHost) core.Creative=Journey.Creative??coming?.Creative??true;
+            game.Home.Ledger.Creative=core.Creative;
             StartReplicas();
             ChangingHomes=null;
             if(IsHost) SetParked(coming?.Parked);

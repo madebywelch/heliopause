@@ -8,8 +8,7 @@ export default {
   changed: "0313",
   hero: photos.shelter,
   summary: "A folding shelter is a portable room with a lamp and an air supply in its door.",
-  action:
-    "In Free flight, press 5 outside with a building crate in your pack and click open ground.",
+  action: "In Creative, press 5 outside with a building crate in your pack and click open ground.",
   facts: [
     ["Building crate", "30", "kg"],
     ["Door reserve", "1.2", "kWh"],

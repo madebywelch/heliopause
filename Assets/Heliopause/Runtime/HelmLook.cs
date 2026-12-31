@@ -23,7 +23,7 @@ namespace Heliopause
             bool pad=Hands.OnPad;
             Suggest(InOrbit?look:pad?look+"   /   D-pad down for Scanner mode and Scan pulse":
                 look+"   /   N for Wildlife or Ore   /   Tab to scan",
-                ()=>Seat==Station.Helm && !looked && !pointer.AirFocused && Hands.OnPad==pad);
+                ()=>Seat==Station.Helm && !looked && !pointer.MapFocused && Hands.OnPad==pad);
         }
 
         void Peek(Hands k)

@@ -34,7 +34,6 @@ namespace Heliopause
                 "{LS} goes, {RS} steers and {R2} climbs. {Circle} brakes to a stop. {Cross} keeps the speed. {Down} has the rest."),
             ("Hold Space to lift off, then W to go.","Hold {R2} to lift off, then push {LS} to go."),
             ("move the mouse up for Dig","push {RS} up for Dig"),
-            ("move the mouse down for Build","push {RS} down for Build"),
             ("Move the mouse to orbit the ship.","{RS} turns the camera around the ship."),
             ("Move the mouse to look for them.","{RS} looks for them."),
             ("Move the mouse to look around.","{RS} looks around."),

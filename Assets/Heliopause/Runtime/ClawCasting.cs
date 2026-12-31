@@ -10,7 +10,7 @@ namespace Heliopause
     // grip, Z to the work and Y up. ClawRig.cs moves what is drawn here.
     public sealed partial class HeldTools
     {
-        internal enum ClawMode { Dig, Scan, Build, Look }
+        internal enum ClawMode { Dig, Scan, Look=3 }
 
         sealed partial class Casting
         {
@@ -25,7 +25,7 @@ namespace Heliopause
             static readonly Vector2 Lug=new(2,21);
 
             // How far the blades stand open and what stands in the throat comes out.
-            internal static (float open,float reach) At(ClawMode mode) => mode switch { ClawMode.Dig=>(50,0), ClawMode.Scan=>(88,22), ClawMode.Look=>(30,56), _=>(0,40) };
+            internal static (float open,float reach) At(ClawMode mode) => mode switch { ClawMode.Dig=>(50,0), ClawMode.Scan=>(88,22), _=>(30,56) };
 
             static Quaternion Sixth(int blade) => Quaternion.Euler(0,0,60*blade);
             static Pose Placed(Vector3 mm,Quaternion turn) => new(mm*.001f,turn);
@@ -49,9 +49,8 @@ namespace Heliopause
                 return Placed(Bore+Sixth(blade)*new Vector3(0,Ride,collar),Sixth(blade)*Quaternion.Euler(-Atan2(lug.x-Ride,lug.y-collar)*Rad2Deg,0,0));
             }
 
-            // The glass and the driver rest deep in the throat.
+            // The glass rests deep in the throat.
             internal static Pose EyeAt(float reach) => Placed(Bore+Vector3.forward*(106+reach),Quaternion.identity);
-            internal static Pose DriverAt(float reach) => Placed(Bore+Vector3.forward*(reach-40),Quaternion.identity);
             internal static Pose Throat => Placed(Bore,Quaternion.identity);
 
             // Where the letters lie on the glass.
@@ -73,7 +72,6 @@ namespace Heliopause
                 for(int i=0;i<6;i++) { Put(BladeAt(i,open),Blade); Put(RodAt(i,open),Link); }
                 Put(Throat,()=>Lamps(mode==ClawMode.Dig?Shine:Lens));
                 if(mode==ClawMode.Dig) Put(Throat,Grate);
-                else if(mode==ClawMode.Build) Put(DriverAt(reach),Drive);
                 else Put(EyeAt(reach),()=>{ Eye(); Halo(mode==ClawMode.Scan?Teal:AmberSeal); });
             }
 
@@ -171,14 +169,6 @@ namespace Heliopause
             internal void Grate()
             {
                 for(int i=0;i<2;i++) Body(Steel,Vector3.forward*128,6,56,6,2.4f,1,Quaternion.Euler(0,0,45+90*i));
-            }
-
-            // The driver, drawn where it stands when it has run out between the points.
-            internal void Drive()
-            {
-                Turned(Steel,default,Ahead,new(0,138),new(3.6f,138),new(3.6f,206),new(6.4f,206,.8f),new(6.4f,218,1),new(0,218));
-                Loft(Steel,default,Ahead,Circle(6),true,new(4,217),new(4,228,.6f));
-                Turned(AmberSeal,default,Ahead,new(6,209),new(7,209,.4f),new(7,212,.4f),new(6,212));
             }
 
             // The glass that slides in the throat, and the ring of light round it.

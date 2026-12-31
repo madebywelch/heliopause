@@ -517,7 +517,7 @@ namespace Heliopause
             Stand(At(3,-2)+Vector3.up*.04f);
             yield return Settle(24);
             yield return Aim(At(3,0));
-            yield return Tap(Key.Digit4);
+            yield return Tap(Key.Digit8);
             yield return Take(HomeKind.Charger);
             yield return Aim(At(3,-5));
             Require(game.Build.Ready,$"room for the paid pair, {game.Build.Why}");
@@ -562,7 +562,7 @@ namespace Heliopause
             Require(b.Last==HomeRefusal.None && Yard.Pads.Count==1 && Yard.Pads.Values.First().Grading,
                 $"Shift and click reserves one section without starting steel work, {b.Last}, {Tell(Yard)}");
             yield return Tap(Key.T);
-            yield return Tap(Key.Digit4);
+            yield return Tap(Key.Digit8);
             var outside=At(-4,-1);
             Stand(outside+Vector3.up*.04f);
             yield return Settle(12);
@@ -756,7 +756,7 @@ namespace Heliopause
             }
             Stand(At(0,-3)+Vector3.up*.04f);
             yield return Settle(24);
-            yield return Tap(Key.Digit4);
+            yield return Tap(Key.Digit8);
             yield return Take(HomeKind.Pad);
             yield return Aim(At(0,0));
             yield return Tap(Key.T);
@@ -811,7 +811,7 @@ namespace Heliopause
             Require(Ledger.Stock(0)==steel && Ledger.Sites.Count==0,"grading alone neither spends steel nor preorders the pad");
             Stand(At(0,-3)+Vector3.up*.04f);
             yield return Settle(20);
-            yield return Tap(Key.Digit4);
+            yield return Tap(Key.Digit8);
             yield return Aim(At(2,2));
             yield return frames(8);
             Require(b.Grade==grade && grade.Selected && b.Keys.Contains("Click to order"),"the same section can be ordered once corrected");
@@ -830,7 +830,7 @@ namespace Heliopause
             Twin(Yard);
             Require(Yard.Crews.Count==1 && Ledger.Stock(0)+Yard.Stock==steel-TwinKg,"a paid pair starts with the real remaining steel");
             Stand(At(-4,0)+Vector3.up*.04f);
-            yield return Tap(Key.Digit4);
+            yield return Tap(Key.Digit8);
             yield return Settle(15);
             int Laid() => Yard.Pads.Values.Sum(p=>p.Count);
             yield return Hurry(800,()=>Laid()==32 && Yard.Crews.Values.All(c=>c.Idle));
@@ -860,7 +860,7 @@ namespace Heliopause
             int steel=Ledger.Stock(0);
             place(World(draft,new Vector3(0,0,-4)),0);
             yield return Settle(30);
-            yield return Tap(Key.Digit4);
+            yield return Tap(Key.Digit8);
             yield return Take(HomeKind.Pad);
             yield return Aim(World(draft,Vector3.zero));
             var b=game.Build;
@@ -905,7 +905,7 @@ namespace Heliopause
             Pointer(false);
             yield return frames(25);
             Require(GroundLedger.Count>strokes && grade.Level==level,"grading enters the terrain ledger without chasing the new average");
-            yield return Tap(Key.Digit4);
+            yield return Tap(Key.Digit8);
             yield return Tap(Key.T);
             Require(!b.DrawingSurvey && b.Grade==null && b.Card.StartsWith("Pad 6"),"T removes the grade and restores regular construction");
             place(World(draft,new Vector3(0,0,-4)),0);
@@ -979,7 +979,7 @@ namespace Heliopause
             }
             place(On(0,-3),0);
             yield return Settle(30);
-            yield return Tap(Key.Digit4);
+            yield return Tap(Key.Digit8);
             yield return Take(HomeKind.Charger);
             yield return Aim(On(4.5f,-4));
             Require(game.Build.Ready,$"charger alongside the site, {game.Build.Why}");
@@ -1034,7 +1034,7 @@ namespace Heliopause
             request.Spot.State=99;
             Require(Ledger.Commit(request,Free,out _)==HomeRefusal.Changed && site.Pads.Count==4,"invalid section rejected before any debit");
             yield return Tap(Key.T);
-            yield return Tap(Key.Digit4);
+            yield return Tap(Key.Digit8);
             place(On(-5,3),70);
             yield return frames(5);
             RobotCrew Pair() => site.Crews.Values.First();
@@ -1238,7 +1238,7 @@ namespace Heliopause
             }
             place(On(plot,4.5f,3.8f),0);
             yield return Settle(30);
-            yield return Tap(Key.Digit4);
+            yield return Tap(Key.Digit8);
             var corner=On(plot,4.5f,9);
             yield return Draw(corner,corner);
             yield return Drop();
@@ -1306,7 +1306,7 @@ namespace Heliopause
             Require(site.Waiting(out _)==1 && site.Parts[window].Framed && site.Rooms.Count==0 && Ledger.Stock(0)==775,
                 "hand closure skips the paid window and fits the other five faces");
             hud.enabled=false;
-            yield return Tap(Key.Digit4);
+            yield return Tap(Key.Digit8);
             yield return Hurry(18,()=>Step(RobotLeg.Sort.Move) && Unit().Held);
             Require(Unit() is { Held:true, Laden:true },"the robot stops before the pilot");
             var saved=JsonUtility.FromJson<HomeRecord>(JsonUtility.ToJson(HomeRecord.Capture(Ledger,0)));
@@ -1419,7 +1419,7 @@ namespace Heliopause
             Stand(At(-3,2)+Vector3.up*.04f);
             yield return Settle(20);
             yield return Aim(At(-3,5));
-            yield return Tap(Key.Digit4);
+            yield return Tap(Key.Digit8);
             yield return Take(HomeKind.Pad);
             yield return Aim(At(-3,5));
             yield return Tap(Key.T);
@@ -1471,7 +1471,7 @@ namespace Heliopause
             yield return Aim(At(0,7));
             yield return Order(6);
             yield return Tap(Key.T);
-            yield return Tap(Key.Digit4);
+            yield return Tap(Key.Digit8);
             Stand(At(6,13)+Vector3.up*.04f);
             yield return Settle(12);
             yield return Hurry(230,()=>Yard.Pads.Values.Count(p=>p.Grading)==2 && Yard.Crews.Values.All(c=>c.Idle));
@@ -1578,7 +1578,7 @@ namespace Heliopause
             Stand(At(3,-2)+Vector3.up*.04f);
             yield return Settle(24);
             yield return Aim(At(3,0));
-            yield return Tap(Key.Digit4);
+            yield return Tap(Key.Digit8);
             yield return Take(HomeKind.Charger);
             yield return Aim(At(3,-5));
             Require(game.Build.Ready,$"room for the paid pair, {game.Build.Why}");
@@ -1671,7 +1671,7 @@ namespace Heliopause
             var a=Yard.Pads.Keys.Min();
             var z=Yard.Pads.Keys.Max();
             yield return Tap(Key.T);
-            yield return Tap(Key.Digit4);
+            yield return Tap(Key.Digit8);
             var outside=At(-3,0);
             Stand(outside+Vector3.up*.04f);
             yield return Settle(12);
@@ -1785,7 +1785,7 @@ namespace Heliopause
             }
             place(On(0,-3),0);
             yield return Settle(30);
-            yield return Tap(Key.Digit4);
+            yield return Tap(Key.Digit8);
             yield return Take(HomeKind.Charger);
             yield return Aim(On(4.5f,-4));
             Require(game.Build.Ready,$"ship powers a charger near the survey, {game.Build.Why}");
@@ -1849,7 +1849,7 @@ namespace Heliopause
             Require(reservation.ForCrew(other,16)==1,"the carried plate is not charged twice");
             earlier.Pad=0;
             Require(reservation.Available(other,second),"the next stage opens after the first crew parks");
-            yield return Tap(Key.Digit4);
+            yield return Tap(Key.Digit8);
             place(On(-5,3),70);
             yield return frames(5);
             RobotCrew Pair() => site.Crews.Values.First();
@@ -1933,12 +1933,12 @@ namespace Heliopause
                 string requested=Environment.GetEnvironmentVariable("HELIOPAUSE_SHIP");
                 Require(string.IsNullOrEmpty(requested) || ShipType.Named(requested)==Fleet.Active,$"asked for {requested}, playing {Fleet.Active.Name}");
                 Require(Ledger.Stock(0)==HomeLedger.Issued,$"the starter ship arrived with {Ledger.Stock(0)} kg");
-                yield return Tap(Key.Digit4);
+                yield return Tap(Key.Digit8);
                 yield return frames(18);
                 Require(!game.Outside && game.Pack.Held==Tool.Builder,"the builder is available before leaving the cabin");
                 yield return hold("home-robots-aboard");
                 Require(game.Build.Stock==Ledger.Stock(0),$"the builder shows ship stock aboard, {game.Build.Stock} kg");
-                yield return Tap(Key.Digit4);
+                yield return Tap(Key.Digit8);
             }
             else Ledger.Provision(0,HomeLedger.Issued);
             var anchor=Find(4,4,.6f,0,0,24,50);
@@ -1947,8 +1947,8 @@ namespace Heliopause
             place(World(draft,middle+new Vector3(0,0,-11)),0);
             if(only!="home-robots") game.Pack.Reset();
             yield return Settle(30);
-            yield return Tap(Key.Digit4);
-            Require(game.Pack.Held==Tool.Builder,"4 takes the builder");
+            yield return Tap(Key.Digit8);
+            Require(game.Pack.Held==Tool.Builder,"8 takes the builder");
             if(only=="home-robots") yield return FindRobots(); else yield return Take(HomeKind.Charger);
             Vector3 On(Vector3 local)
             {
@@ -2005,7 +2005,7 @@ namespace Heliopause
             var id=site.Pads.Keys.First();
             var spot=site.Fittings[id];
             PadWork pad() => site.Pads[id];
-            yield return Tap(Key.Digit4);
+            yield return Tap(Key.Digit8);
             place(World(site,spot.Position+new Vector3(-7.5f,0,-2)),70);
             yield return frames(5);
             float began=0, last=-1;
@@ -2417,7 +2417,7 @@ namespace Heliopause
             game.Pack.Reset();
             place(At(1,24),180);
             yield return Settle(30);
-            yield return Tap(Key.Digit4);
+            yield return Tap(Key.Digit8);
             yield return Settle(20);
             press(new[]{Key.Q});
             yield return frames(1);

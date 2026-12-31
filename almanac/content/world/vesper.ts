@@ -26,7 +26,7 @@ export default {
       // Runtime/Freight.cs (TerrainFor), Journey.cs (Terrain), ReliefMap.cs (DefaultTerrain),
       // SessionDisplay.cs (RequestNew), LavaTube.cs (Grow, LavaSeek).
       heading: "Which flights have lava tubes?",
-      body: "Flights started before build 0334 have no lava tubes. Choose Continue to keep your saved landscape. New journey and Free flight use Vesper’s new coast and snowy ridges. Confirming Replace & start ends your old flight. On the new slopes, look for a dark opening and follow the tunnel around the bend into daylight.",
+      body: "Flights started before build 0334 have no lava tubes. Choose Continue to keep your saved landscape. New journey and Creative use Vesper’s new coast and snowy ridges. Confirming Replace & start ends your old flight. On the new slopes, look for a dark opening and follow the tunnel around the bend into daylight.",
       picture: {
         src: "/0334-mouth.webp",
         alt: "A wide, dark opening cuts into a rocky slope between green ferns.",

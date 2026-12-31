@@ -694,7 +694,14 @@ namespace Heliopause
             Face(30,25);
             yield return Frames(30);
             Check(Inventory.OnFoot(game) && game.Outside,"walking outside");
+            // Exercise loose tools in the original arrangement as well as the starting belt.
             kit.Reset();
+            slots[1]=ItemStack.Of(Inventory.Tool.Monocular);
+            slots[2]=ItemStack.Of(Inventory.Tool.Detector);
+            slots[3]=ItemStack.Of(Inventory.Tool.Builder);
+            slots[6]=ItemStack.Of(Inventory.Tool.Mover);
+            slots[7]=default;
+            kit.Store.Revision++;
             yield return Roll(-120);
             Check(kit.Held==Inventory.Tool.Monocular,"skip bottle");
             yield return Tap(Key.Digit3);
@@ -787,7 +794,7 @@ namespace Heliopause
                 InputSystem.QueueStateEvent(pad,new GamepadState());
                 InputSystem.Update();
                 yield return Frames(2);
-                Check(kit.Held==(button==GamepadButton.RightShoulder?Inventory.Tool.Monocular:Inventory.Tool.None),"bumper "+button);
+                Check(kit.Held==(button==GamepadButton.RightShoulder?Inventory.Tool.Kit:Inventory.Tool.None),"bumper "+button);
             }
             if(game.Hull==ShipType.Swift)
             {
@@ -796,7 +803,7 @@ namespace Heliopause
                 Look(ShipPlan.Load(game.Hull.Plan).suits.pegs[1]-Vector3.up*.68f);
                 yield return Roll(1);
                 yield return Frames(15);
-                Check(!game.Outside && game.Prompt.Length>0 && kit.Held==Inventory.Tool.Mover,$"indoor wheel and prompt {game.Outside} {game.Prompt}");
+                Check(!game.Outside && game.Prompt.Length>0 && kit.Held==Inventory.Tool.Builder,$"indoor wheel and prompt {game.Outside} {game.Prompt}");
                 Save("hotbar-prompt");
             }
         }
@@ -3940,6 +3947,8 @@ namespace Heliopause
             if(Only.StartsWith("home",StringComparison.Ordinal) || Only.StartsWith("power",StringComparison.Ordinal))
             {
                 Helmet(false);
+                HomeViews.resizeBoard=Resize;
+                HomeViews.grabBoard=Grab;
                 (HomeViews.screen,HomeViews.keepsake,HomeViews.folder)=(GameViewTarget,Save,Folder);
                 yield return HomeViews.Run(game,Only,(label,eye,target,fov)=>Photograph(label,eye,target,fov),Settle,Frames,Press,Face,Place,
                     seconds=>BinarySystem.Reset(BinarySystem.Time+seconds),DuskEpoch);

@@ -282,12 +282,13 @@ namespace Heliopause
         // The bars in a thing that is not ready.
         internal static HomeCost Paid(HomeSite site,ushort id) => State(site,id) is { Running:true, Recipe:>0 } state?Print.Table[state.Recipe-1].Price:default;
 
+        internal const string Complete="Ready to print";
         internal static string Missing(ItemStore tray,in MakerState state)
         {
             ref readonly var row=ref Print.Table[state.Recipe-1];
             if(tray.Free(row.Makes)<0) return "Clear a place in the printer";
             var shortfall=row.Price.Beyond(HomeLedger.Bars(tray,null));
-            return shortfall.Kg>0?"Needs "+shortfall.Words:"Ready to print";
+            return shortfall.Kg>0?"Needs "+shortfall.Words:Complete;
         }
 
         // Only the tray stays with the machine when the pilot goes away.

@@ -155,7 +155,7 @@ export default {
       // Runtime/Inventory.cs (LoadBelt), JourneyStart.cs (Equip), HandsTools.cs.
       heading: "Find your multi-tool",
       keywords: ["tool wheel", "ring", "cancel"],
-      body: "New journey puts the multi-tool on 1 and leaves five belt slots free. Free flight puts it on 7 and leaves four free. On foot, hold Backquote (`) and move the mouse up for Dig, right for Scan, down for Build or left for Look. Release to switch or press Esc to cancel.",
+      body: "New journey puts the multi-tool on 1, the Builder on 2, the building crate on 3 and spare air on 4. Creative puts the multi-tool on 7 and the Builder on 8. With the Builder in hand, hold Q or L1 for parts. On foot, hold Backquote (`) and move the mouse up for Dig, right for Scan or left for Look. Release to switch or press Esc to cancel.",
       picture: {
         src: "/tool-ring.webp",
         alt: "The tool ring highlights Dig above the centre, between Look and Scan.",
@@ -166,8 +166,8 @@ export default {
       heading: "Keep a mode handy",
       body: "Press the multi-tool’s number to stow it. Press again to draw it in the same mode. To use it from the pilot’s chair, choose Look or Scan before sitting down. Your flight saves the mode and the Level setting for Dig.",
       picture: {
-        src: "/tool-four.webp",
-        alt: "The claw opens wide for Dig, glows blue for Scan, closes to a point for Build and frames an orange lens for Look.",
+        src: "/claw-mate-scan.webp",
+        alt: "A pilot holds the claw open in Scan mode.",
       },
     },
     {

@@ -43,6 +43,11 @@ namespace Heliopause
         static IEnumerator AskAlmanac(Vector3 light)
         {
             game.GetComponent<Instruments>().enabled=true;
+            if(Environment.GetEnvironmentVariable("HELIOPAUSE_ASK_FILM")=="1")
+            {
+                yield return FurnaceQuestion();
+                yield break;
+            }
             Place(new Vector3(light.x>0?15:-15,0,-4),Mathf.Atan2(light.x,light.z)*Mathf.Rad2Deg+140);
             var handler=new Answers();
             using var http=new HttpClient(handler);
@@ -61,6 +66,7 @@ namespace Heliopause
             int count=0;
             foreach(string expected in new[]{"Cannot reach","Answer timed out","Answers are unavailable","Answer limit","The Almanac does not know","Use the overhead"})
             {
+                if(count>0) yield return Tap(Key.Escape);
                 yield return Tap(Key.RightArrow);
                 if(handler.calls!=count || book.Waiting) throw new InvalidOperationException("Sent before Ask");
                 double start=Time.realtimeSinceStartupAsDouble;
@@ -74,7 +80,7 @@ namespace Heliopause
                 if(count==2 && (frames<30 || elapsed<9.9 || elapsed>10.5)) throw new InvalidOperationException("Almanac blocked or missed timeout");
                 Debug.Log($"LOOK Ask {expected} {elapsed:F2}s {frames} frames");
             }
-            yield return Frames(5);
+            yield return Frames(25);
             Save("almanac-answer");
             yield return Tap(Key.Enter);
             if(book.Page?.id!="dray") throw new InvalidOperationException("Answer link");
@@ -86,6 +92,40 @@ namespace Heliopause
             while(book.Waiting) yield return Frames(1);
             if(handler.calls!=7 || handler.wrongRequest) throw new InvalidOperationException("Follow-up question");
             yield return Tap(Key.F1);
+        }
+
+        // Explicit opt-in. Only this fixed question goes to the live service.
+        static IEnumerator FurnaceQuestion()
+        {
+            game.Settings.music=0;
+            typeof(Instruments).GetProperty("ShowFps").SetValue(game.GetComponent<Instruments>(),false);
+            Resize(1280,800);
+            yield return Home();
+            var site=HomeViews.Cabin(game);
+            HomeViews.AskAtFurnace(site);
+            yield return Frames(90);
+            game.Home.Locate(site,out var at,out var turn);
+            Stand(at+turn*new Vector3(4.7f,.05f,1.95f),turn.eulerAngles.y,17);
+            yield return Frames(90);
+            while(ShaderUtil.anythingCompiling) yield return Frames(1);
+            var book=game.Book;
+            yield return Minute("ask",10,t=>{
+                int frame=Mathf.RoundToInt(t*30);
+                if(frame==30) Press(Key.F1);
+                else if(frame==31) { Press(); book.Follow(book.Named("Furnace")); }
+                else if(frame==75) Press(Key.F3);
+                else if(frame==123) Press(Key.Enter);
+                else Press();
+                if(frame%2==0) Save($"ask-{frame/2:000}");
+            });
+            Debug.Log($"LOOK Live furnace answer {book.Answer?.Length} characters, {book.Count} entries");
+            Resize(1920,1080);
+            yield return Frames(10);
+            Save("ask-desktop");
+            Resize(2560,1080);
+            typeof(Hands).GetProperty("OnPad").SetValue(game.Hands,true);
+            yield return Frames(10);
+            Save("ask-wide");
         }
     }
 }

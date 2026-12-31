@@ -10,16 +10,14 @@ export default {
   keywords: ["Builder", "base building", "house", "habitat"],
   since: "0047",
   changed: "0375",
-  summary: "A home is a room you build from stock in your ship or pack.",
-  action:
-    "In Free flight, step outside Swift on Vesper and choose Build at the bottom of the multi-tool wheel.",
+  summary:
+    "In a journey, build a home from stock in your ship or pack. In Creative, every part is free.",
+  action: "In Creative, step outside Swift on Vesper and press 8 to draw the Builder.",
   hero: photos.house,
   facts: [
     ["Building parts per home", "2,048", "parts"],
     ["Fittings per home", "1,024", "fittings"],
-    ["Free flight", "1,200", "kg blocks"],
-    ["Free flight, steel, glass, aluminium and wire", "50", "kg each"],
-    ["Free flight, carbon, cells, circuits and hard alloy", "50", "kg each"],
+    ["Creative", "Free", "all parts and materials"],
     ["New journey", "180", "kg blocks"],
     ["Ship supply range", "60", "m"],
     // Runtime/HomeShape.cs (Kg and HomeCost.Of share the same cost for both beds).
@@ -32,10 +30,10 @@ export default {
     {
       // Runtime/ToolCasting.cs and HeldTools.cs (Builder), HandsTools.cs, CrewGear.cs (CanBuild), CrewHomes.cs (Build).
       heading: "Draw one square with the Builder",
-      body: "After switching tools, release the button and press again to build or dismantle. Choose flat ground near the ship. If you have another part selected, hold Q and choose Shell 1. Hold the left mouse button and move until the card reads 1 × 1 cells. Release to raise six frames. As a guest, carry your own bars. Stay in Build until the part appears. Switching away cancels a delayed placement and saves the materials. Z undoes the last placement.",
+      body: "After switching tools, release the button and press again to build or dismantle. Choose flat ground near the ship. If you have another part selected, hold Q and choose Shell 1. Hold the left mouse button and move until the card reads 1 × 1 cells. Release to raise six frames. As a guest, carry your own bars. Keep the Builder in hand until the part appears. Switching away cancels a delayed placement and saves the materials. Z undoes the last placement.",
       picture: {
         src: "/tool-builder.webp",
-        alt: "A gloved hand holds the Builder. It has a short forked tip, a white case and four buttons on top.",
+        alt: "A gloved hand holds the Builder. Its display shows the cost of the wall outlined ahead.",
       },
     },
     {
@@ -81,7 +79,7 @@ export default {
     },
     {
       heading: "Bring the room to life",
-      body: "Stow the Builder, then E to open the door. It stays open. Face it and press F to switch to Close behind me. Inside, choose Build again. Hold Q and turn to Machines. Check the blocks and bars beside each part. Machines and lamps count as fittings, separately from walls and decks. Furniture needs steel too. Choose 1 for the air unit, release Q and click a clear patch of floor. Repeat with 2 for the battery and 8 for a home panel on the wall. Add a lamp from Living 1.",
+      body: "Stow the Builder, then E to open the door. It stays open. Face it and press F to switch to Close behind me. Inside, draw the Builder again. Hold Q and turn to Machines. Check the blocks and bars beside each part. Machines and lamps count as fittings, separately from walls and decks. Furniture needs steel too. Choose 1 for the air unit, release Q and click a clear patch of floor. Repeat with 2 for the battery and 8 for a home panel on the wall. Add a lamp from Living 1.",
       picture: photos.inside,
     },
     {

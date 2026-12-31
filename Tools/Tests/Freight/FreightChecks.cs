@@ -281,9 +281,11 @@ namespace Heliopause
             int racks=ledger.Stock(game.FreightPeer);
             float kg=game.Mass.Kilograms;
             yield return Tap(Key.F4);
-            Require(menu.Open,"F4 opens the test menu");
+            Require(menu.Open,"F4 opens Creative");
+            menu.Select(WeatherDebug.Kind.Weather);
             float unit=Mathf.Min(Screen.width/1280f,Screen.height/800f);
-            var button=WeatherDebug.Supply(Screen.width/unit,menu.Count).center*unit;
+            var offset=new Vector2((Screen.width-1242*unit)/2,(Screen.height-680*unit)/2);
+            var button=offset+Instruments.CreativeRow(0).center*unit;
             button.y=Screen.height-button.y;
             for(int i=0;i<2;i++) yield return Click(button);
             Require(menu.Open && ledger.Stock(game.FreightPeer)==racks+2*WeatherDebug.SupplyKg,"each click adds ten tons of building stock");
@@ -293,7 +295,7 @@ namespace Heliopause
             ledger.Provision(game.FreightPeer,racks);
             foreach(var style in new[]{WalkStyle.Old,WalkStyle.Heavy,WalkStyle.New})
             {
-                button=WeatherDebug.Gait(Screen.width/unit,menu.Count,(int)style).center*unit;
+                button=offset+Instruments.CreativeRow(1+(int)style).center*unit;
                 button.y=Screen.height-button.y;
                 yield return Click(button);
                 Require(menu.Open && game.Feet.Style==style,"a click changes the walk to "+style);

@@ -119,7 +119,7 @@ namespace Heliopause
         }
     }
 
-    internal enum GripMode { Dig, Scan, Build, Look }
+    internal enum GripMode { Dig, Scan, LegacyBuild, Look }
 
     // A bottle holds this many seconds, because the suit counts in them. For
     // shelter kits it is the kWh that are missing from the whole stack, so a new
@@ -305,6 +305,9 @@ namespace Heliopause
         {
             if(!Valid(saved,Slots.Length)) return false;
             saved.CopyTo(Slots,0);
+            // Keep Look at 3 on disk. A former Build head folds back to Dig.
+            foreach(ref var slot in Slots.AsSpan())
+                if(slot.Mode==GripMode.LegacyBuild) slot.Mode=GripMode.Dig;
             Revision++;
             return true;
         }

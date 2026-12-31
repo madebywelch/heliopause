@@ -36,7 +36,7 @@ namespace Heliopause
         // What the part in hand takes here, and the bars there are for it.
         internal HomeCost Price { get; private set; }
         internal HomeCost Bars => Field.Bars(Active?purse:null);
-        internal bool Scarce => (Ready && Drawing?Whole:Price).Beyond(new HomeCost(Stock)+Bars).Kg>0;
+        internal bool Scarce => !game.Creative && (Ready && Drawing?Whole:Price).Beyond(new HomeCost(Stock)+Bars).Kg>0;
         HomeSite fittingSite;
         internal HomeSite WheelSite
         {
@@ -209,7 +209,7 @@ namespace Heliopause
             Describe(view,struck,fixture);
         }
 
-        void Pick(HomeKind kind)
+        internal void Pick(HomeKind kind)
         {
             SetDown();
             if(kind==Kind) return;
@@ -405,7 +405,7 @@ namespace Heliopause
 
         internal void Settle(HomeAction action)
         {
-            if(action==HomeAction.Bundle)
+            if(action==HomeAction.Bundle && !game.Creative)
             {
                 game.Pack.Store.Take(Tool.Kit);
                 if(game.Pack.Store.Holds(Tool.Kit)==0) game.Pack.Stow();
@@ -733,7 +733,7 @@ namespace Heliopause
             // With E held a click on a frame of the same kind closes that one.
             if(there && (!old.Framed || solidly && old.Kind==kind)) return false;
             var cost=HomeCost.Of(kind)-HomeCost.Frames(there?1:0);
-            return !solidly || cost.Blocks>Stock || cost.Short(Field.Bars(site))!=HomeRefusal.None;
+            return !solidly || !game.Creative && (cost.Blocks>Stock || cost.Short(Field.Bars(site))!=HomeRefusal.None);
         }
 
         void Judge()
@@ -746,7 +746,7 @@ namespace Heliopause
             if(Kit) Sides();
             var now=new HomePart(key,Panel,State(Panel));
             var state=(site,key,Panel,site.Revision,flipped,site.Anchor,spot,door|wind<<2|now.State<<4,edge);
-            Price=Kit || FromRamp || moveSite!=null?default:Kind==HomeKind.Pad?new(PadWork.Plates*Items.KitKg):HomeShape.Fitted(Kind)?HomeCost.Of(Kind):
+            Price=game.Creative || Kit || FromRamp || moveSite!=null?default:Kind==HomeKind.Pad?new(PadWork.Plates*Items.KitKg):HomeShape.Fitted(Kind)?HomeCost.Of(Kind):
                 HomeCost.Of(now)-(site.Parts.TryGetValue(key,out var old)?HomeCost.Of(old):default);
             if(!state.Equals(tested) || Time.time>asked)
             {

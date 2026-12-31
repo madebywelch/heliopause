@@ -36,9 +36,9 @@ namespace Heliopause
     public enum Ctx
     {
         None=0, Foot=1, Build=2, Kit=4, Flight=8, Aim=16, Trike=32, Dash=64, Seat=128, Map=256, Card=512, Typing=1024,
-        Pack=2048, Menu=4096, Title=8192, Lost=16384, Entry=32768, Panel=65536, Space=131072, Crane=262144, Earth=524288,
+        Pack=2048, Menu=4096, Title=8192, Lost=16384, Entry=32768, Panel=65536, Space=131072, Crane=262144, Earth=524288, Placement=1048576,
         Feet=Foot|Build|Kit|Earth, Helm=Flight|Aim, Bike=Trike|Dash, World=Feet|Helm|Bike|Seat|Space|Crane, Listed=Feet|Flight|Trike|Seat|Space,
-        Focus=Menu|Title|Pack|Panel, Any=World|Map|Card|Typing|Focus|Lost|Entry
+        Focus=Menu|Title|Pack|Panel, Any=Placement|World|Map|Card|Typing|Focus|Lost|Entry
     }
 
     // The one place that reads keyboard, mouse and controller. The game asks for
@@ -64,7 +64,7 @@ namespace Heliopause
         internal static readonly Row[] Rows=
         {
             // Everywhere
-            new(Act.Menu,Ctx.Map|Ctx.Card|Ctx.Typing|Ctx.Pack|Ctx.Menu|Ctx.Entry|Ctx.Panel,Btn.Circle,"Back"),
+            new(Act.Menu,Ctx.Map|Ctx.Card|Ctx.Typing|Ctx.Pack|Ctx.Menu|Ctx.Entry|Ctx.Panel|Ctx.Placement,Btn.Circle,"Back"),
             new(Act.Menu,Ctx.Aim|Ctx.Dash,Btn.Circle,"Back",0,g=>g.pointer.MapFocused),
             new(Act.Menu,Ctx.Any,Btn.Options,"Pause"),
             new(Act.Map,Ctx.World|Ctx.Map|Ctx.Card,Btn.Touch,"Map",Tap),
@@ -77,8 +77,8 @@ namespace Heliopause
             new(Act.Look,Ctx.World,Btn.RS,"Look"),
             // Menus and the map
             new(Act.Click,Ctx.Menu|Ctx.Title|Ctx.Panel|Ctx.Map|Ctx.Card,Btn.Cross,"Choose"),
-            new(Act.PrevPage,Ctx.Menu,Btn.L1,"Previous page"),
-            new(Act.NextPage,Ctx.Menu,Btn.R1,"Next page"),
+            new(Act.PrevPage,Ctx.Menu|Ctx.Panel,Btn.L1,"Previous page"),
+            new(Act.NextPage,Ctx.Menu|Ctx.Panel,Btn.R1,"Next page"),
             new(Act.Restart,Ctx.Lost,Btn.Cross,"Restart the flight"),
             new(Act.Enter,Ctx.Typing,Btn.Cross,"Keep the name"),
             new(Act.Enter,Ctx.Entry,Btn.Cross,"Back to the menu after a fault"),
@@ -106,6 +106,11 @@ namespace Heliopause
             new(Act.Mount,Ctx.Foot|Ctx.Seat|Ctx.Earth,Btn.Triangle,"Ride, repair",0,g=>!g.Toppled),
             new(Act.Mount,Ctx.Build|Ctx.Kit,Btn.Triangle,"Move a part, ride, repair",0,g=>!g.Toppled),
             new(Act.Mount,Ctx.Feet,Btn.Triangle,"Right a vehicle",.5f,g=>g.Toppled),
+            new(Act.Place,Ctx.Placement,Btn.R2,"Place"),
+            new(Act.TakeDown,Ctx.Placement,Btn.L2,"Remove"),
+            new(Act.TakeBack,Ctx.Placement,Btn.Square,"Undo"),
+            new(Act.TurnLeft,Ctx.Placement,Btn.Left,"Turn left"),
+            new(Act.TurnRight,Ctx.Placement,Btn.Right,"Turn right"),
             new(Act.Click,Ctx.Foot,Btn.R2,"Use what you aim at"),
             new(Act.Inspect,Ctx.Foot|Ctx.Seat,Btn.L2,"Look closely"),
             new(Act.PrevTool,Ctx.Foot|Ctx.Kit|Ctx.Earth,Btn.L1,"Previous tool"),
@@ -221,7 +226,7 @@ namespace Heliopause
             new(Act.Chat,Ctx.Listed,Btn.List,"Chat"),
             new(Act.Picture,Ctx.Listed,Btn.List,"Take a picture",0,g=>!g.Hands.Touchpad),
             new(Act.News,Ctx.Listed,Btn.List,"What is new"),
-            new(Act.Weather,Ctx.Listed,Btn.List,"Test menu",0,g=>g.weather.DebugPanel.Available(g)),
+            new(Act.Weather,Ctx.Listed,Btn.List,"Creative",0,g=>g.weather.DebugPanel.Browsable(g)),
             new(Act.Layer,Ctx.Listed,Btn.List,"Sound names, debug layer"),
             new(Act.Window,Ctx.Listed,Btn.List,"Back to a window"),
         };
@@ -295,7 +300,7 @@ namespace Heliopause
             if(fired[(int)act]) return true;
             if(act==Act.Window) return Shift && Board.escapeKey.wasPressedThisFrame;
             if(MouseButton(act)?.wasPressedThisFrame==true) return true;
-            if(act==Act.Almanac) return Board?[KeyMap.AlmanacKey].wasPressedThisFrame==true;
+            if(act==Act.Almanac) return Board?[Reading?Almanac.CloseKey:KeyMap.AlmanacKey].wasPressedThisFrame==true;
             if(Board is Keyboard k && byAct[(int)act] is Key[] keys)
                 foreach(var key in keys) if(k[key].wasPressedThisFrame) return true;
             return false;
@@ -431,7 +436,7 @@ namespace Heliopause
         const float LookAcross=205, LookUp=135;
         public Vector2 Gaze(FlightSettings settings,float dt)
         {
-            if(steering || borrowed || (Context & (Ctx.Feet|Ctx.Flight|Ctx.Trike|Ctx.Seat|Ctx.Space|Ctx.Crane))==0) return Vector2.zero;
+            if(steering || borrowed || (Context & (Ctx.Feet|Ctx.Flight|Ctx.Trike|Ctx.Seat|Ctx.Space|Ctx.Crane|Ctx.Placement))==0) return Vector2.zero;
             var look=Curve(right,.62f)*(settings.padLook*dt);
             return new Vector2(look.x*LookAcross,look.y*LookUp*(settings.padInvertLook?-1:1));
         }

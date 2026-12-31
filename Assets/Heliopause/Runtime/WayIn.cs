@@ -565,9 +565,9 @@ namespace Heliopause
                 if(way.Frames==3) HomeParts.Load();
                 if(way.Frames==4) GetComponent<Instruments>()?.PrepareWheel();
                 if(way.Frames==5) GetComponent<Instruments>()?.PrepareToolRing();
-                // Cast the Build portrait under cover. Only its shading runs off the main thread.
-                if(way.Frames==6 && BeltTool(Inventory.Tool.Grip)>=0)
-                    Tools.ClawPortrait(HeldTools.ClawMode.Build);
+                // Cast the Builder portrait under cover. Only its shading runs off the main thread.
+                if(way.Frames==6 && BeltTool(Inventory.Tool.Builder)>=0)
+                    Tools.Portrait(Inventory.Tool.Builder);
             }
             // The same pose that the pilot's first look around starts from.
             // Whoever lies, drives, falls or floats is posed by what holds them.

@@ -113,6 +113,8 @@ namespace Heliopause
             // A pointer that was let go of by a menu, the map or another seat stays gone.
             if((Context & (Ctx.Aim|Ctx.Dash))==0) point=false;
             if(was!=Context) Arrive(was);
+            if(readingLastFrame && !game.Reading) arriving=false;
+            readingLastFrame=game.Reading;
             // The game in the background does not feel the controller, and what
             // is still held when it comes back has to be let go of first.
             bool awake=Awake(), live=pad!=null && awake;
@@ -175,6 +177,8 @@ namespace Heliopause
             if(game.Map.Open) return game.Map.Naming ? Ctx.Card : Ctx.Map;
             if(game.Pack.Open) return Ctx.Pack;
             if(game.Paused) return Ctx.Menu;
+            if(game.weather.DebugPanel.Open) return Ctx.Panel;
+            if(game.weather.DebugPanel.Aiming) return Ctx.Placement;
             return game.Lost ? Ctx.Lost : Under(game);
         }
         // The title asks whether to replace a flight.
@@ -188,6 +192,8 @@ namespace Heliopause
             Expedition.Station.Walking=>game.Walk?.Floating==true ? Ctx.Space : game.CraneDriving ? Ctx.Crane : game.Cutter?.Ready==true ? Ctx.Earth : !HomeBuild.InHand(game) ? Ctx.Foot : game.Pack.Held==Inventory.Tool.Kit ? Ctx.Kit : Ctx.Build,
             _=>Ctx.Seat
         };
+
+        bool readingLastFrame;
 
         void Arrive(Ctx was)
         {

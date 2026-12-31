@@ -472,16 +472,19 @@ namespace Heliopause
             game.SwitchSound(index>=0);
         }
 
-        // Follow it, and plot the crossing when it lies on another world.
+        // Keep surface guidance after the crossing or local jump.
         void Travel(Expedition game,int world,int index,Landmark? unsaved=null)
         {
             temporary[world]=unsaved;
             if(unsaved==null) followed[world]=index;
             SelectedWorld=world;
-            if((world!=OceanWorld.World || game.Route.InTransitSpace) && CanSet(game)) SetWaypoint(game);
+            if(CanSet(game)) SetWaypoint(game);
             else game.SwitchSound(true);
             Keep(game);
         }
+
+        bool OfferCourse(Expedition game) => cardWorld!=OceanWorld.World || game.Route.InTransitSpace ||
+            LocalOrbit(game,cardWorld) && !game.Route.OrbitalHop && game.Route.CanHop(game.Path,pins[cardWorld][cardIndex]);
 
         Rect Field=>new(card.x+16,card.y+38,card.width-32,38);
         Rect KindButton(int i)=>new(card.x+16+i*35.6f,card.y+84,34,34);
@@ -542,8 +545,9 @@ namespace Heliopause
             else if(Travels.Contains(pointer))
             {
                 var (world,index)=(cardWorld,cardIndex);
+                bool course=OfferCourse(game);
                 Commit(game);
-                if(temporary[world]==null && followed[world]==index && world==OceanWorld.World) Follow(game,world,-1);
+                if(!course && temporary[world]==null && followed[world]==index && world==OceanWorld.World) Follow(game,world,-1);
                 else Travel(game,world,index);
             }
             else if(Keeps.Contains(pointer)) { Commit(game); game.SwitchSound(true); }
@@ -983,7 +987,7 @@ namespace Heliopause
                 {
                     if(!suit) return $"Multi-tool   /   {(GripMode)mode}";
                     string key=pad?Hands.Sign(game.Settings.Physical(Ctx.Foot,Btn.Down)).ToString():Hands.ToolsKey;
-                    return $"Hold {key} and choose {(GripMode)mode}";
+                    return $"Hold {key} and choose {Hands.ModeAt(mode)}";
                 }
                 if(game.Pack.Store.Owns(tool)) return !suit?"In inventory":$"Press {pack} to put it on the belt";
                 if(game.Stores.Owns(tool)) return "Get it from ship stores";
@@ -1211,7 +1215,7 @@ namespace Heliopause
                 if(draftShared) Fill(new Rect(ShareToggle.x,ShareToggle.y,3,ShareToggle.height),gold);
             }
             bool here=temporary[cardWorld]==null && followed[cardWorld]==cardIndex;
-            Button(Travels,cardWorld!=OceanWorld.World?$"Set course for {OceanWorld.Name(cardWorld)}":here?"Stop guiding me here":"Guide me here",size:15);
+            Button(Travels,OfferCourse(game)?$"Set course for {OceanWorld.Name(cardWorld)}":here?"Stop guiding me here":"Guide me here",size:15);
             Button(Keeps,suit?"Enter   Save":"Save",true,true,15);
             Button(Discards,fresh?suit?"Esc   Discard":"Discard":"Delete",size:15);
         }

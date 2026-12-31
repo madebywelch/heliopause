@@ -19,7 +19,7 @@ export const requirements =
 
 // Runtime/SessionDisplay.cs (confirmNew) and Journey.cs (Start, Keep).
 export const replaceSave =
-  "You can’t delete a save in the game, but choosing New journey or Free flight and then Replace & start keeps a backup and starts a new flight.";
+  "You can’t delete a save in the game, but choosing New journey or Creative and then Replace & start keeps a backup and starts a new flight.";
 
 function Install() {
   return (
@@ -57,8 +57,9 @@ function Install() {
       </ol>
       <p className="mt-6">
         On the title screen choose <b>New journey</b>. It starts beside red iron rock with enough
-        supplies for a first furnace. <b>Free flight</b> gives you a full pack and building
-        supplies. The game saves by itself, and <b>Continue</b> brings you back.
+        supplies for a first furnace. <b>Creative</b> lets you build and print for free. Open
+        Inventory and choose <b>Creative items</b> to add tools and materials to your pack. The game
+        saves by itself, and <b>Continue</b> brings you back.
       </p>
       <p className="mt-6" id="replace-save">
         {replaceSave}

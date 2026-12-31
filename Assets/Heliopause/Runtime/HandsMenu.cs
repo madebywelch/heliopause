@@ -29,6 +29,23 @@ namespace Heliopause
         internal bool Resting => left==Vector2.zero && Under(cursor)>=0;
         internal void Put(Vector2 pixel) { if(OnPad) { cursor=pixel; arriving=false; } }
 
+        // A menu can close in Update or in an IMGUI mouse-up pass. Spend
+        // its pad claim and keep shared keyboard and mouse actions quiet.
+        static readonly Act[] closing={Act.Menu,Act.Enter,Act.Chat,Act.Restart,Act.Click,Act.Grab,Act.Place,Act.Dig};
+
+        internal void LeaveMenu()
+        {
+            press=false;
+            foreach(var act in closing)
+            {
+                int i=(int)act;
+                waiting[i]=Pressed(act) || Down(act) || Up(act);
+                fired[i]=kept[i]=freed[i]=false;
+            }
+            foreach(var b in new[]{Btn.Cross,Btn.Circle,Btn.Options})
+                if(fingers[(int)b].Down) fingers[(int)b].Spent=true;
+        }
+
         // The settings are walked by their lines and pages, with keys or buttons.
         internal bool ByLine { get; set; }
         float again;
@@ -55,7 +72,7 @@ namespace Heliopause
             return keys.tabKey.wasPressedThisFrame ? keys.shiftKey.isPressed?Instruments.MenuStep.LastPage:Instruments.MenuStep.NextPage :
                 Again(Key.DownArrow) ? Instruments.MenuStep.Down : Again(Key.UpArrow) ? Instruments.MenuStep.Up :
                 Again(Key.RightArrow) ? Instruments.MenuStep.More : Again(Key.LeftArrow) ? Instruments.MenuStep.Less :
-                keys.enterKey.wasPressedThisFrame || keys.numpadEnterKey.wasPressedThisFrame ? Instruments.MenuStep.Use : Instruments.MenuStep.None;
+                Down(Act.Enter) ? Instruments.MenuStep.Use : Instruments.MenuStep.None;
         }
 
         // The key that somebody presses to give it to an action.
@@ -73,6 +90,9 @@ namespace Heliopause
         void Steps()
         {
             press=false;
+            foreach(var act in closing)
+                if(waiting[(int)act] && !Pressed(act) && MouseButton(act)?.wasReleasedThisFrame!=true)
+                    waiting[(int)act]=false;
             // While the list or the weather panel is open the stick still flies.
             var way=Vector2Int.zero;
             if(OnPad && pad!=null && !blurred)
@@ -87,6 +107,8 @@ namespace Heliopause
             else if(way!=Vector2Int.zero && (wait-=step)<=0) { wait=Each; Nav=way; }
             // The press that opens the list does not walk down it.
             if(fired[(int)Act.More]) { Nav=default; return; }
+            // The Almanac walks its own rows. Leave the cursor on the covered window.
+            if(Reading) return;
             if(list>=0) { Browse(); return; }
             if(!OnPad || pad==null) return;
             if((Context & (Ctx.Map|Ctx.Card))!=0) { Roam(); return; }
@@ -102,6 +124,34 @@ namespace Heliopause
             }
             else if(Nav!=Vector2Int.zero) at=Beyond(spots[at].Box,Nav,at);
             cursor=spots[at].Box.center;
+        }
+
+        // Title choices use the same rectangles on keyboard and pad, including
+        // the save prompt. Moving the real mouse takes the pointer back.
+        bool titleKeys;
+        bool TitlePage => (page is 1 or 2) && game.AtTitle && !game.TitleSettings && game.Crew?.MenuOpen!=true;
+        internal bool Directional => OnPad || titleKeys && TitlePage;
+
+        internal void TitleKeys()
+        {
+            if(OnPad) { titleKeys=false; return; }
+            if(Mouse.current is Mouse m && (m.delta.ReadValue()!=Vector2.zero || m.leftButton.wasPressedThisFrame))
+                titleKeys=false;
+            if(!TitlePage || spots.Count==0) return;
+            var step=Step();
+            var way=step switch
+            {
+                Instruments.MenuStep.Up=>Vector2Int.up, Instruments.MenuStep.Down=>Vector2Int.down,
+                Instruments.MenuStep.Less=>Vector2Int.left, Instruments.MenuStep.More=>Vector2Int.right,
+                _=>Vector2Int.zero
+            };
+            if(way==Vector2Int.zero && step!=Instruments.MenuStep.Use) return;
+            int at=Under(cursor);
+            if(at<0) at=Mathf.Max(0,spots.FindIndex(s=>s.First));
+            if(way!=Vector2Int.zero) at=Beyond(spots[at].Box,way,at);
+            cursor=spots[at].Box.center;
+            titleKeys=true;
+            press=step==Instruments.MenuStep.Use;
         }
 
         int Under(Vector2 p) => spots.FindIndex(s=>s.Box.Contains(p));
@@ -213,13 +263,14 @@ namespace Heliopause
         {
             if(page==id) return;
             page=id;
+            press=false;
             arriving=true;
             spots.Clear();
         }
 
         internal void Offer(Rect r,bool first=false,string name=null)
         {
-            if(!OnPad || ByLine || Event.current.type!=EventType.Repaint || !GUI.enabled) return;
+            if((!OnPad && !TitlePage) || ByLine || Event.current.type!=EventType.Repaint || !GUI.enabled) return;
             if(painted!=Time.frameCount) { painted=Time.frameCount; spots.Clear(); }
             var box=Pixels(r);
             spots.Add(new Spot { Box=box, First=first, Name=name });
@@ -227,7 +278,7 @@ namespace Heliopause
         }
 
         // The mouse or the controller rests on it.
-        internal bool On(Rect r) => OnPad ? !ByLine && Pixels(r).Contains(cursor) : r.Contains(Event.current.mousePosition);
+        internal bool On(Rect r) => Directional ? !ByLine && Pixels(r).Contains(cursor) : r.Contains(Event.current.mousePosition);
 
         // A button in a menu. A controller presses in the layout pass, so the
         // frame that follows is already drawn with what the press has changed.

@@ -148,6 +148,7 @@ namespace Heliopause
         public ItemStack[] Pack;
         // The last tool of the list that this pilot has been handed.
         public int Issued;
+        public bool BuilderIssued;
         // What he wears, counted from 1, and what hangs and lies in the closet of the
         // ship. Older saves have neither. They come back in the field suit.
         public int Worn;
@@ -182,8 +183,9 @@ namespace Heliopause
         public string Life; // What LifeLedger remembers of the herds. Null in older journeys
         // What this pilot has held, what the ship's printer makes and how far it is. Older saves have none.
         public int[] Learned;
-        // It began with little and the ship carries little. Older saves and free flights are not.
+        // Keep the original mode bit. Free flights and records predating journeys default to Creative.
         public bool Poor;
+        internal bool Creative => !Poor;
         // For the text beside the save: seconds played, and one bit for each first that is written down.
         public double Played;
         public int Firsts;
@@ -952,6 +954,7 @@ namespace Heliopause
         internal void Capture(JourneyRecord state)
         {
             state.Issued=Items.Count-1;
+            state.BuilderIssued=!builderDue;
             state.Pack=(ItemStack[])Store.Slots.Clone();
             state.Selected=Math.Min(Selected,SlotCount-1);
         }
@@ -977,6 +980,7 @@ namespace Heliopause
             // A tool that came with a later build is handed out once. The foam was
             // the last one before anybody counted.
             for(int i=Math.Max(state.Issued,(int)Tool.Foam)+1;i<Items.Count;i++) if(Store.Holds((Tool)i)==0) Store.Add((Tool)i);
+            builderDue=!state.BuilderIssued && Store.Holds(Tool.Grip)>0;
             Selected=state.Selected;
             CountStored();
         }

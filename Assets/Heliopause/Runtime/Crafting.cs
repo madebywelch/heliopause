@@ -65,7 +65,7 @@ namespace Heliopause
         internal bool Knows(in Print row)
         {
             if(!row.Real) return false;
-            if(held.Contains(row.Makes)) return true;
+            if(game.Creative || held.Contains(row.Makes)) return true;
             foreach(var (what,_) in row.Cost) if(Knows(what)) return true;
             return false;
         }
@@ -177,11 +177,12 @@ namespace Heliopause
         }
 
         // Guests bring their own feedstock. A ship's stores belong to its captain.
-        int CanisterOil(int draw=0)
+        internal int OilAvailable(bool packOnly=false) => CanisterOil(0,packOnly);
+        int CanisterOil(int draw=0,bool packOnly=false)
         {
             int grams=0;
             Visit(game.Pack.Store);
-            if(!Guest) Visit(game.Stores);
+            if(!Guest && !packOnly) Visit(game.Stores);
             return grams;
 
             void Visit(ItemStore store)
@@ -209,6 +210,7 @@ namespace Heliopause
 
         internal bool Affords(in Print row)
         {
+            if(game.Creative) return true;
             foreach(var (what,count) in row.Cost) if(Has(what)<count) return false;
             return MissingOil(row)==0;
         }
@@ -222,13 +224,13 @@ namespace Heliopause
             if(game.Crew?.Get<CrewHomes>() is { Building: not 0 }) return false;
             if(State.Recipe!=0 || !row.Real || !Affords(row) || Guest && (Remote==null || Remote.Asking)) return false;
             drained=0;
-            if(row.OilGrams>0)
+            if(!game.Creative && row.OilGrams>0)
             {
                 CanisterOil(row.OilGrams);
                 // He puts it on the printer, so it is not in his hands as well.
                 if(game.Pack.Held==Tool.Canister) game.Pack.Stow();
             }
-            foreach(var (what,count) in row.Cost)
+            if(!game.Creative) foreach(var (what,count) in row.Cost)
                 for(int i=0;i<count;i++) if(!game.Pack.Store.Take(Stuff.Item(what)) && !Guest) game.Stores.Take(Stuff.Item(what));
             if(Guest) Remote.Ask(index+1,drained);
             else Start(index+1,drained);
@@ -257,14 +259,39 @@ namespace Heliopause
             return true;
         }
 
-        internal string PromptAt(HomeSite site,ushort machine)
+        // What stands on the glass of a printer: the job, how it goes, and what the buttons do.
+        internal static DoorReading Door(in MakerState state,HomeSite site=null,ushort machine=0)
         {
-            var state=Benches.State(site,machine);
-            if(state.Recipe==0) return "E   Open the large printer";
-            string name=Items.Of(Print.Table[state.Recipe-1].Makes).Name;
-            if(state.Waiting) return $"E   {name}     {Benches.Missing(site.Lockers[machine],state)}";
-            return state.Finished?"E   Take the "+name.ToLowerInvariant():$"E   Open the large printer     {name}, {100*state.Done:0}%{(state.Starved?"    Almost no power":"")}";
+            string store=site==null?null:$"Storage   {site.Lockers[machine].Kg:0} kg";
+            bool dark=site?.Power.Dark==true;
+            if(state.Recipe==0)
+                return new(site==null?"Printer":"Large printer",dark?"No power. "+HomeField.PowerTip(site):"Choose what to print",dark,"Open",store);
+            ref readonly var row=ref Print.Table[state.Recipe-1];
+            string name=Items.Of(row.Makes).Name;
+            if(state.Finished) return new(name,"Ready",false,"Take",store);
+            if(state.Waiting)
+            {
+                string missing=Benches.Missing(site.Lockers[machine],state);
+                return new(name,missing,missing!=Benches.Complete,"Open",store);
+            }
+            if(state.Starved || dark) return new(name,site==null?"Waits for power from the ship":"Needs power. "+HomeField.PowerTip(site),true,"Open",store);
+            int left=Mathf.CeilToInt(Left(row,state));
+            return new(name,$"Printing     {left/60}:{left%60:00} left",false,"Open",store);
         }
+
+        // Seconds. A home may give less than it wants, and then it takes longer.
+        internal static float Left(in Print row,in MakerState state) => (1-state.Done)*row.Seconds/(row.Home?Mathf.Max(.05f,state.Heat):1);
+
+        // The glass says it all to whoever stands before it. From the side the visor names the keys.
+        internal string PromptAt(HomeField.View view,ushort machine)
+        {
+            if(view.Stoves.TryGetValue(machine,out var stove) && stove.model is MakerPrinter { Legible:true }) return "";
+            if(game.HandsFull) return "Hands full";
+            var site=view.Site;
+            return Keys(Door(Benches.State(site,machine),site,machine),"large printer");
+        }
+        static string Keys(in DoorReading door,string machine) =>
+            "E   "+door.Act+" the "+(door.Act=="Take"?door.Job.ToLowerInvariant():machine)+(door.Store==null?"":"     F   "+door.Store);
 
         internal void Use(HomeSite site,ushort machine)
         {
@@ -304,7 +331,7 @@ namespace Heliopause
         internal void Settle(int recipe,bool granted)
         {
             if(recipe<1 || recipe>Print.Table.Length) return;
-            if(granted) { pendingOil.Clear(); return; }
+            if(granted || game.Creative) { pendingOil.Clear(); return; }
             var pack=game.Pack.Store;
             int left=0;
             foreach(var (slot,grams) in pendingOil) left+=Return(slot,grams);
@@ -387,15 +414,15 @@ namespace Heliopause
             if(own.Running)
             {
                 ref readonly var row=ref Print.Table[own.Recipe-1];
-                double want=row.KWh*dt/row.Seconds;
+                double want=game.Creative?0:row.KWh*dt/row.Seconds;
                 float share=want>0?(float)(game.Power.Give(want)/want):0;
                 own.Starved=share<.9f;
-                own.Done+=share*dt/row.Seconds;
+                own.Done=game.Creative?1:own.Done+share*dt/row.Seconds;
                 if(own.Done>=1)
                 {
                     own.Done=1;
                     own.Running=own.Starved=false;
-                    if(!Guest) game.CrewNotice(Items.Of(row.Makes).Name+" is ready in the printer",5);
+                    if(!Guest && !(game.AtPrinter() && Prompt.Length==0)) game.CrewNotice(Items.Of(row.Makes).Name+" is ready in the printer",5);
                 }
             }
             Present(dt);
@@ -423,7 +450,9 @@ namespace Heliopause
                 if(fitted.PrinterSocket) printer.IntoWall();
                 model=printer;
             }
-            if(root) model.Show(State,dt);
+            if(!root) return;
+            model.Show(State,dt);
+            if(model is MakerPrinter { Close:true } door) door.Tell(Door(State),State,game.AtPrinter(),game.HandsFull);
         }
 
         internal bool Aim(Ray ray)
@@ -433,16 +462,7 @@ namespace Heliopause
                 !(Physics.Raycast(ray,out var wall,hit.distance-.02f,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore) && !wall.transform.IsChildOf(root));
         }
 
-        internal string Prompt
-        {
-            get
-            {
-                var state=State;
-                if(state.Recipe==0) return "E   Open the printer";
-                string name=Items.Of(Print.Table[state.Recipe-1].Makes).Name.ToLowerInvariant();
-                return state.Finished?"E   Take the "+name:$"E   Open the printer     {char.ToUpperInvariant(name[0])+name[1..]}, {100*state.Done:0}%";
-            }
-        }
+        internal string Prompt => model is MakerPrinter { Legible:true }?"":Keys(Door(State),"printer");
 
         internal void Use()
         {
@@ -489,6 +509,10 @@ namespace Heliopause
     {
         Crafting goods;
         internal Crafting Goods => goods??=new Crafting(this);
+
+        // Whether this pilot points at the printer of the ship, or at that one in a home.
+        internal bool AtPrinter() => focus==Use.Printer && !Pack.Open;
+        internal bool AtPrinter(HomeSite site,ushort machine) => focus==Use.Home && !Pack.Open && promptMachine==HomeKind.Printer && homeView?.Site==site && homeFitting==machine;
 
         bool AimPrinter(Ray ray)
         {

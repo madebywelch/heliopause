@@ -130,17 +130,24 @@ namespace Heliopause
             Tell($"free flight: poor {game.Poor}, {Holds(game.Pack.Store)}, stock {Ledger.Stock(0)}, files {string.Join(", ",System.IO.Directory.GetFiles(root).Select(System.IO.Path.GetFileName))}");
         }
 
-        static IEnumerator JourneyGrip(GripMode mode)
+        static IEnumerator JourneyBuilder()
         {
-            if(game.Pack.Held==Tool.Grip && game.Pack.Mode==mode) yield break;
+            if(game.Pack.Held==Tool.Builder) yield break;
+            yield return Tap(Key.Digit2);
+            Require(game.Pack.Held==Tool.Builder,"key 2 draws the Builder");
+        }
+
+        static IEnumerator JourneyDig()
+        {
+            if(game.Pack.Held==Tool.Grip && game.Pack.Mode==GripMode.Dig) yield break;
             yield return Down(Key.Backquote);
             Require(game.Hands.ToolRing,"the multi-tool ring opens");
-            Pointer(false,90*(mode==GripMode.Build ? Vector2.down : Vector2.up));
+            Pointer(false,90*Vector2.up);
             yield return frames(1);
             Pointer(false);
             press(Array.Empty<Key>());
             yield return frames(4);
-            Require(game.Pack.Held==Tool.Grip && game.Pack.Mode==mode,$"multi-tool in {mode}");
+            Require(game.Pack.Held==Tool.Grip && game.Pack.Mode==GripMode.Dig,"multi-tool in Dig");
         }
 
         static IEnumerator Settler()
@@ -223,14 +230,15 @@ namespace Heliopause
             var middle=World(draft,Vector3.zero);
             place(middle+new Vector3(0,0,-5.5f),0);
             yield return Settle(30);
-            yield return JourneyGrip(GripMode.Build);
+            yield return JourneyBuilder();
             yield return Down(Key.Q);
             yield return frames(20);
             Tell($"wheel before the shelter: '{game.Build.Wheel.Line}', wants {game.Build.Wheel.Wanted}");
             yield return hold("journey-wheel-none");
             press(Array.Empty<Key>());
             yield return frames(3);
-            yield return Tap(Key.Digit2);
+            yield return Tap(Key.Digit3);
+            Require(game.Pack.Held==Tool.Kit,"key 3 draws the building crate");
             yield return Aim(middle);
             yield return frames(12);
             Tell($"crate: aimed {game.Build.Aimed} {game.Build.Why} '{game.Build.Card}' '{game.Build.Note}' '{game.Build.Keys}'");
@@ -240,7 +248,7 @@ namespace Heliopause
             var site=Ledger.Sites[0];
             Stand(World(site,new Vector3(.8f,.05f,-.7f)));
             yield return Settle(20);
-            yield return JourneyGrip(GripMode.Build);
+            yield return JourneyBuilder();
             yield return Down(Key.Q);
             yield return frames(20);
             Tell($"wheel in the shelter: '{game.Build.Wheel.Line}', wants {game.Build.Wheel.Wanted}, page {game.Build.Wheel.Page}");

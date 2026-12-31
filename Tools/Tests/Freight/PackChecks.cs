@@ -135,8 +135,7 @@ namespace Heliopause
             // inventory scales its virtual layout and uses an upper-left origin.
             IEnumerator Move(int slot,bool held)
             {
-                float scale=Mathf.Min(Screen.width/1280f,Screen.height/800f);
-                var point=Inventory.SlotRect(slot,Screen.width/scale,Screen.height/scale).center*scale;
+                var point=bag.ScreenSlot(slot).center*bag.PageScale;
                 point.y=Screen.height-point.y;
                 var state=new MouseState{position=point};
                 InputSystem.QueueStateEvent(mouse,held?state.WithButton(MouseButton.Left):state);

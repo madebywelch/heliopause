@@ -138,6 +138,8 @@ namespace Heliopause
         public Station Seat { get; private set; }
         static Vector3 HelmEye => Kestrel.Active?KestrelHelm.Eye:new(0,1.36f,.055f);
         static float HelmPitch => Kestrel.Active?KestrelHelm.Pitch:.6f;
+        internal bool ReadingPanel => Board?.Naming==true || AimedPanel!=null && Inventory.OnFoot(this) &&
+            !Build.Active && !Hands.ToolRing && !Pack.Scanner.Aiming && !Exterior;
         float ViewAngle => Seat switch
         {
             Station.Helm => Settings.viewSeat>0 ? Settings.viewSeat : Mathf.Clamp(Camera.HorizontalToVerticalFieldOfView(72,eyes.aspect),52,87),
@@ -503,6 +505,7 @@ namespace Heliopause
         void OnDisable()
         {
             Book?.Close();
+            if(weather) weather.DebugPanel.Close(this);
             hands.Still();
             SetPointer(true);
             Pack.Hide();
@@ -527,12 +530,16 @@ namespace Heliopause
             pointerBeforeBook=Cursor.lockState==CursorLockMode.None;
             if(Pack.Open)
             {
-                var item=GetComponent<Instruments>().CardItem;
-                if(item!=Inventory.Tool.None && Pack.Dragging<0) Book.Follow(Book.Item(item));
+                if(GetComponent<Instruments>().FocusedEntry(Book) is { } entry) Book.Follow(entry);
+            }
+            else if(Map.Open && !Writing)
+            {
+                var guide=Map.FreightOpen?"Ship services and freight":Map.FocusedWorld>=0?"Places":"Solar system";
+                if(Book.Named(guide) is { } page) Book.Follow(page);
             }
             else if(!AtTitle && !Paused && !Lost && !Writing && !Exterior && Lookout!=null)
                 Book.Follow(UnderSight());
-            Book.Input(hands);
+            Book.Input(hands,Pack.Held);
             SetPointer(true);
         }
 
@@ -543,6 +550,11 @@ namespace Heliopause
 
         Almanac.Entry UnderSight()
         {
+            if(Build.Active)
+            {
+                var kind=Build.Choosing?Build.Wheel.Choice:Build.Kind;
+                if(kind!=HomeKind.None && Book.Machine(kind) is { } part) return part;
+            }
             var scan=Pack.Scanner;
             if(scan.Name!=null) return Book.Scan(scan);
             if(PromptPage is Almanac.Entry page) return page;
@@ -631,10 +643,24 @@ namespace Heliopause
             // The name of a home takes the whole keyboard, or its letters would
             // work the ship. The session with the others goes on.
             bool naming=!AtTitle && Board.Typing;
-            Survey(!naming && !Map.Naming && k?.Held(Act.Survey)==true && !k.Down(Act.Map) && !k.Down(Act.Menu) &&
+            Survey(!weather.DebugPanel.Open && !weather.DebugPanel.Aiming && !naming && !Map.Naming && k?.Held(Act.Survey)==true && !k.Down(Act.Map) && !k.Down(Act.Menu) &&
                 !k.Down(Act.Crew) && !k.Down(Act.Pack) && !k.Down(Act.Mount));
             bool weatherInput=weather.DebugPanel.Input(this,naming?null:k);
             if(Boarding || nextSite.HasValue) return;
+            if(weatherInput)
+            {
+                if(weather.DebugPanel.Aiming)
+                {
+                    var look=k.Glance(Settings,Time.deltaTime);
+                    yaw+=look.x;
+                    pitch=Mathf.Clamp(pitch-look.y,-84,85);
+                    Feet.Face(ref yaw,ref pitch);
+                    eyes.transform.localRotation=Feet.Gaze(pitch);
+                }
+                StandStill();
+                Simulate(null,Time.deltaTime);
+                return;
+            }
             if(CrewInput(naming?null:k))
             {
                 if(AtTitle) PrepareSite(Time.unscaledDeltaTime);
@@ -674,7 +700,7 @@ namespace Heliopause
                 if(!Lost) Simulate(null,Time.deltaTime);
                 return;
             }
-            if(!weatherInput && k.Down(Act.Menu) && (Lost || !pointer.CloseMap())) SetPaused(!Paused);
+            if(k.Down(Act.Menu) && (Lost || !pointer.CloseMap())) SetPaused(!Paused);
             if (Paused)
             {
                 if(Crew.Active && !Lost) { Simulate(null,Time.deltaTime); return; }
@@ -720,11 +746,12 @@ namespace Heliopause
                         _=>new(0,Height,.11f)
                     };
             }
-            if (!weatherInput && k.Pointing && (Seat!=Station.Helm || Exterior || !k.Held(Act.Pointer) && !pointer.Free))
+            if (k.Pointing && (Seat!=Station.Helm || Exterior || !k.Held(Act.Pointer) && !pointer.Free))
             {
                 if (k.Down(Act.Click)) SetPointer(false);
                 float normal = ViewAngle;
-                eyes.fieldOfView=Mathf.Lerp(eyes.fieldOfView,Pack.View(this,normal,Zooming),1-Mathf.Exp(-16*dt));
+                float view=ReadingPanel?normal*.78f:normal;
+                eyes.fieldOfView=Mathf.Lerp(eyes.fieldOfView,Pack.View(this,view,Zooming),1-Mathf.Exp(-16*dt));
                 // The wheel of parts takes the mouse and the stick while it is open.
                 float reach=Build.Wheel.Open?0:eyes.fieldOfView/normal;
                 pointer.Look=Settings.look;
@@ -758,12 +785,12 @@ namespace Heliopause
                 }
             }
             // A stick that pushes the pointer against the edge turns the head.
-            else if(!weatherInput && pointer.Pan!=Vector2.zero)
+            else if(pointer.Pan!=Vector2.zero)
             {
                 yaw+=pointer.Pan.x*dt;
                 pitch=Mathf.Clamp(pitch-pointer.Pan.y*dt,-60,60);
             }
-            if(DriveCrane(k,dt,!weatherInput)) { Simulate(k,dt); return; }
+            if(DriveCrane(k,dt,true)) { Simulate(k,dt); return; }
             if (!Exterior && Afloat && Seat==Station.Window &&
                 k.Down(Act.Stir))
                 SetStation(Station.Walking);
@@ -779,7 +806,7 @@ namespace Heliopause
                 yaw = home + Mathf.Clamp(Mathf.DeltaAngle(home,yaw),-102,102);
             }
             // Adrift the suit has no floor to stand on and picks its own up.
-            if(Walk.Floating) Walk.Steer(k,!weatherInput && (!Foam.Ready || Walk.Gripping));
+            if(Walk.Floating) Walk.Steer(k,(!Foam.Ready || Walk.Gripping));
             else if(!Fall.Loose)
             {
                 if(Seat==Station.Walking) { if(!Passing) Feet.Face(ref yaw,ref pitch); }
@@ -793,7 +820,7 @@ namespace Heliopause
                 Walk.Depart(Seat==Station.Walking && !ChangingSeat && k.Down(Act.Jump));
                 Fall.Depart();
             }
-            if(Walk.Floating && !weatherInput && k.Down(Act.Lash)) Manifest.Unlatch(this);
+            if(Walk.Floating && k.Down(Act.Lash)) Manifest.Unlatch(this);
             if(k.Down(Act.SendOff)) SendOn();
             TurnCase(k);
             boxAimed=lashAimed=null;
@@ -802,21 +829,21 @@ namespace Heliopause
             if(focus==Use.Return && k.Down(Act.Use) && Fall.AtDoor(out var step)) Alight(step,yaw,pitch);
             else Call(focus==Use.Return && k.Held(Act.Use) && !Fall.AtDoor(out _),dt);
             if(Prompt.Length==0 && !Feet.OnBack && Home.Carried!=null && Outside && !Exterior && Seat==Station.Walking) Prompt=Home.CarryPrompt();
-            if(!weatherInput) PlantCaseInput(k);
+            PlantCaseInput(k);
             if(Prompt.Length==0 && Seat==Station.Walking && !Exterior && !ChangingSeat && Pack.Held==Inventory.Tool.None &&
                 weather.TryGetComponent<FloraField>(out var field) && field.PairInHand)
                 Prompt=field.Sleepers.Cargo;
-            Uproot(!weatherInput && (k.Held(Act.Use) || k.Held(Act.Click)),dt);
+            Uproot((k.Held(Act.Use) || k.Held(Act.Click)),dt);
             // With the builder or a kit in hand a click places. E still uses.
-            Build.Handle(k,dt,!weatherInput && !Exterior && !ChangingSeat);
-            bool click=!weatherInput && (!Build.Active && !Cutter.Ready && (!Foam.Ready || focus==Use.Foam && Foam.Filler.AtHolder) && Pack.Held!=Inventory.Tool.Canister && k.Down(Act.Click) ||
+            Build.Handle(k,dt,!Exterior && !ChangingSeat);
+            bool click=(!Build.Active && !Cutter.Ready && (!Foam.Ready || focus==Use.Foam && Foam.Filler.AtHolder) && Pack.Held!=Inventory.Tool.Canister && k.Down(Act.Click) ||
                 Seat==Station.Walking && k.Down(focus==Use.Vehicle?Act.Mount:Act.Use));
             Target=null;
             // The glass answers the finger, whatever the ship makes of it.
             if(click && Seat==Station.Walking && !Exterior && !ChangingSeat && !Build.Active) TouchPlate.Press(new Ray(eyes.transform.position,eyes.transform.forward),hand:Tools.Touch);
             if (Seat==Station.Helm)
             {
-                if(!weatherInput && !Exterior) Target=pointer.Use(this,k);
+                if(!Exterior) Target=pointer.Use(this,k);
             }
             else if(Crew.Visiting && Seat==Station.Walking && !Outside && !Exterior && !ChangingSeat && focus==Use.None)
                 Target=Crew.CabinControl(click);
@@ -845,7 +872,7 @@ namespace Heliopause
                 if (k.Down(Act.Cruise)) HelmAction("Cruise");
                 Peek(k);
                 if(cruiseHeard!=Cruising) sounds.Cruise(cruiseHeard=Cruising);
-                if(!weatherInput && !Peeking) ScrollLimiter(k);
+                if(!Peeking) ScrollLimiter(k);
                 if(k.Down(Act.Gear)) HelmAction("Gear");
                 if(k.Down(Act.Ramp)) HelmAction("Ramp");
                 if (k.Down(Act.Leave)) SetStation(Station.Walking);
@@ -861,7 +888,7 @@ namespace Heliopause
                 Notify(damage.CanSeal?"Frame braced. Full service under Ship on the map.":"Frame braced. The holes are still open: foam them by hand.");
             }
             OfferCrane();
-            if(!weatherInput && !Exterior && !ChangingSeat && Seat==Station.Walking && !Build.Active &&
+            if(!Exterior && !ChangingSeat && Seat==Station.Walking && !Build.Active &&
                 focus==Use.None && Target==null && damage.PlateTarget(new Ray(eyes.transform.position,eyes.transform.forward)) is HullDamage.Mouth tear)
             {
                 Target=Pack.Store.Holds(Inventory.Tool.HullPlate)>0 ? "F   Fit hull plate" : "Hull tear    /    Carry a hull plate or seal with foam";
@@ -878,18 +905,18 @@ namespace Heliopause
             else if(focus is Use.Cell or Use.Freight && k.Down(Act.Mount)) { if(!SlingAll()) UseVehicle(); }
             else if(focus==Use.Closet && k.Down(Act.Mount)) OpenShelf();
             else if(focus==Use.Sedge && !Build.Active && k.Down(Act.Mount)) CutSedge();
-            else if(focus==Use.Tray && !weatherInput && trayAction==KeeperTray.Action.Fill && k.Down(Act.Mount))
+            else if(focus==Use.Tray && trayAction==KeeperTray.Action.Fill && k.Down(Act.Mount))
             {
                 trayAction=KeeperTray.Action.Recover;
                 HandleTray();
             }
-            else if(focus==Use.Home && !Build.Active && !weatherInput)
+            else if(focus==Use.Home && !Build.Active)
             {
                 if(k.Down(Act.Mount)) NameHome();
                 else TendSand(k);
             }
-            else if(doorAimed is ShipAir.Control door && !weatherInput && !Build.Active && !Exterior && !ChangingSeat && Seat==Station.Walking && k.Down(Act.Mount)) TurnHabit(door);
-            Simulate(k,dt,focus==Use.Sleep && !weatherInput && (k.Held(Act.Use) || k.Held(Act.Click)));
+            else if(doorAimed is ShipAir.Control door && !Build.Active && !Exterior && !ChangingSeat && Seat==Station.Walking && k.Down(Act.Mount)) TurnHabit(door);
+            Simulate(k,dt,focus==Use.Sleep && (k.Held(Act.Use) || k.Held(Act.Click)));
         }
 
         // Reading the map or writing stands still. Gravity and a moving ramp do not.

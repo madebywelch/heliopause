@@ -190,6 +190,87 @@ namespace Heliopause
 
         static bool Stacks(Tool item) => Items.Of(item).Limit>1;
 
+        string Place(int slot)
+        {
+            if(slot<BeltSize) return $"Quick access {slot+1}";
+            if(slot<SlotCount) return $"Pack {slot-BeltSize+1}";
+            if(slot>=StripStart) return YardName+" building stock";
+            int index=slot-SlotCount;
+            if(index<Beside.Hangers) return $"Hanger {index+1}";
+            if(Oven!=null) return index<Furnace.Half?$"Ore in {index+1}":$"Bars out {index-Furnace.Half+1}";
+            return $"{BesideName} {index+1}";
+        }
+
+        // Resolve redirects before showing the drop and again at release.
+        // A crate represents ledger stock, not an item in the slot beneath it.
+        bool Resolve(int from,ref int to,ref int n,out float delta,out bool swap)
+        {
+            delta=0;
+            swap=false;
+            var source=At(from);
+            if(Crated(from,out var shelf,out int c))
+            {
+                if(to<SlotCount)
+                {
+                    n=Math.Min(n,Math.Min(shelf.Whole(c),Store.Fits(Tool.Kit)));
+                    if(!Store.Takes(to,Tool.Kit) || !At(to).Empty && (At(to).Item!=Tool.Kit || At(to).Count>=CrateShelf.Stack))
+                        to=Store.Room(Tool.Kit,BeltSize);
+                    delta=n*Items.KitKg;
+                    return to>=0 && n>0;
+                }
+                if(!Aft(to,out var other,out int d)) return false;
+                if(shelf==other)
+                {
+                    if(!At(to).Empty && !Crated(to,out _,out _)) return swap=n==shelf.Count[c];
+                    n=Math.Min(n,CrateShelf.Stack-other.Count[d]);
+                }
+                return n>0;
+            }
+            if(from<SlotCount && to>=SlotCount && source.Item==Tool.Kit && Beside.Hangers==0)
+            {
+                if(!Aft(to,out _,out _))
+                {
+                    if(LockerSite==null || Yard==null) return false;
+                    to=StripStart;
+                }
+                delta=-n*Items.KitKg;
+                return true;
+            }
+            if(Crated(to,out var rack,out _))
+            {
+                if(rack!=Racks) return false;
+                if(from>=SlotCount) return swap=n==source.Count;
+                to=BesideRoom(source.Item);
+                if(to<0) return false;
+            }
+            if(!Find(from,out var a,out int i) || !Find(to,out var b,out int j) ||
+                !Allowed(a,i,b,j,n) || a.Reserved==i || b.Reserved==j || !b.Takes(j,source.Item)) return false;
+            var target=b.Slots[j];
+            int limit=Items.Of(source.Item).Limit;
+            if(!target.Empty && target.Item==source.Item && limit>1) n=Math.Min(n,limit-target.Count);
+            else if(!target.Empty)
+            {
+                if(n!=source.Count || !a.Takes(i,target.Item)) return false;
+                swap=true;
+            }
+            if(a!=b) delta=(source.Kg*n/source.Count-(swap?target.Kg:0))*(a==Store?-1:1);
+            return n>0;
+        }
+
+        internal string Destination(Burden load)
+        {
+            int to=Hover,n=Amount;
+            string label=$"{n} × {Items.Of(lifted.Item).Name}";
+            if(to<0 || to==Dragging) return label+"     /     Choose a slot";
+            if(!StillThere || !Resolve(Dragging,ref to,ref n,out float delta,out bool swap))
+                return label+"     /     "+(Remote!=null && (Dragging<SlotCount)!=(to<SlotCount)?
+                    "Whole stacks need an empty slot":"Cannot put that here");
+            string place=lifted.Item==Tool.Kit && Aft(to,out var shelf,out _)?
+                (shelf.Site==null?"Ship":"Home")+" building stock":Place(to);
+            string action=swap?"Swap with":n<Amount?$"{n} fit in":"To";
+            return $"{label}     /     {action} {place}     /     {100*new Burden(load.Kg+delta).Pace:0}% pace";
+        }
+
         // Null if crates have no part in this move.
         bool? Carry(int from,int to,int n)
         {

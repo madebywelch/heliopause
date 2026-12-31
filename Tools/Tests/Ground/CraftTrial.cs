@@ -61,8 +61,8 @@ namespace Heliopause
             .GetMethod("Save",System.Reflection.BindingFlags.Static|System.Reflection.BindingFlags.NonPublic).Invoke(null,new object[]{label});
         static IEnumerator Slot(int slot)
         {
-            float scale=Mathf.Min(Screen.width/1280f,Screen.height/800f);
-            var r=Inventory.SlotRect(slot,Screen.width/scale,Screen.height/scale,game.Pack.Oven!=null).center*scale;
+            float scale=game.Pack.PageScale;
+            var r=game.Pack.ScreenSlot(slot).center*scale;
             var at=new Vector2(r.x,Screen.height-r.y);
             press(new[]{Key.LeftShift});
             InputSystem.QueueStateEvent(Mouse.current,new MouseState { position=at });

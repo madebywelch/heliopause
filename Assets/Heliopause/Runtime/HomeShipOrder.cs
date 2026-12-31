@@ -219,7 +219,7 @@ namespace Heliopause
             };
         }
 
-        internal string Prompt(HomeSite site,in HomeFitting fitting)
+        internal string Prompt(HomeSite site,in HomeFitting fitting,bool creative=false)
         {
             if(Returning) return Hull.Name+" cancelled    E   Take returns    F   Refill tray";
             string need="";
@@ -231,7 +231,7 @@ namespace Heliopause
                 need+=row.item==Tool.Canister ? $"  {left/(double)Pool.Density(Pool.Oil):0.###} L oil" : $"  {left/1000} {row.name}";
             }
             if(MissingKg>0) need+=$"  {MissingKg} earth";
-            return Hull.Name+"    E   Tray    "+(need.Length==0?Work(site,fitting):"F   Give tray + stock    Missing (kg)"+need)+"    Shift+F   Cancel";
+            return Hull.Name+"    E   Tray    "+(need.Length==0?Work(site,fitting):creative?"F   Supply for free":"F   Give tray + stock    Missing (kg)"+need)+"    Shift+F   Cancel";
         }
 
         static int Grams(in ItemStack stack) => stack.Item==Tool.Canister?(int)stack.Charge:
@@ -268,6 +268,29 @@ namespace Heliopause
                 }
             }
             return kg>0 || before!=cargo.Count;
+        }
+
+        // Save the same real stacks as a delivery, including any previous contributions.
+        internal void SupplyFree()
+        {
+            given[bill.Length]=earth/1000*1000;
+            for(int i=0;i<bill.Length;i++)
+            {
+                var item=bill[i].item;
+                var one=ItemStack.Of(item);
+                if(item==Tool.Canister) one.Charge=ItemStack.OilCapacity;
+                if(Stuff.IsOre(item)) one.Charge=1;
+                int unit=Grams(one);
+                while(given[i]<bill[i].grams)
+                {
+                    int count=Math.Min(Items.Of(item).Limit,(bill[i].grams-given[i]+unit-1)/unit);
+                    var stack=one;
+                    stack.Count=(byte)count;
+                    stack.Charge*=count;
+                    cargo.Add(stack);
+                    given[i]+=Grams(stack);
+                }
+            }
         }
 
         internal bool NeedsBuilder => Stage<Step.Wiring && Supplied;
@@ -459,14 +482,17 @@ namespace Heliopause
                 case HomeShipOrder.Request.Start or HomeShipOrder.Request.StartTurnstone when order==null && tray.Empty:
                     if(!site.DrayBerth(f)) return HomeRefusal.ShipBerth;
                     var hull=request==HomeShipOrder.Request.StartTurnstone?ShipType.Turnstone:ShipType.Dray;
-                    if(hull==ShipType.Turnstone)
+                    if(!Creative && hull==ShipType.Turnstone)
                     {
                         if(bars is not HomeCost have || have.Alloy<CourierManifest.TurnstoneBars) return HomeRefusal.Alloy;
                         bars=have-new HomeCost(0,alloy:CourierManifest.TurnstoneBars);
                     }
-                    site.Ships.Add(id,HomeShipOrder.Start(hull));
+                    order=HomeShipOrder.Start(hull);
+                    if(Creative) order.SupplyFree();
+                    site.Ships.Add(id,order);
                     break;
                 case HomeShipOrder.Request.Give when order is { Returning:false }:
+                    if(Creative) { order.SupplyFree(); break; }
                     int kg=Math.Min(order.MissingKg,Within(edit.Peer,site,world));
                     if(kg>0 && Pay(site,edit.Peer,kg,world)!=HomeRefusal.None) return HomeRefusal.Stock;
                     if(!order.Give(tray,kg)) return HomeRefusal.ShipSupply;

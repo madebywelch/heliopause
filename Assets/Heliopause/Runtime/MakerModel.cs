@@ -24,10 +24,12 @@ namespace Heliopause
         protected readonly Expedition game;
         protected readonly List<Object> owned=new();
         // Seen from anywhere, and only from close by.
-        readonly List<Renderer> shell=new(), works=new();
+        readonly List<Renderer> shell=new();
+        protected readonly List<Renderer> works=new();
         protected readonly MakerSound sound;
         protected Material[] finishes;
-        bool near=true, shown=true, fresh=true;
+        protected bool near=true;
+        bool shown=true, fresh=true;
         // No machine starts or stops at once.
         protected float work;
 
@@ -75,8 +77,10 @@ namespace Heliopause
             internal MakerModel Model;
             void OnDestroy() => Model?.Dispose();
         }
+        protected virtual void Closing() {}
         internal void Dispose()
         {
+            Closing();
             sound.Dispose();
             foreach(var thing in owned) if(thing) Object.Destroy(thing);
             owned.Clear();
@@ -196,20 +200,20 @@ namespace Heliopause
 
         // The glass plate one touches, in the measures of all plates: a field of 64 mm
         // in 14 mm of frame, 6 mm proud. It shows the work and nothing else.
-        protected Material Plate(Vector3 at,int sign)
+        protected Material Plate(Vector3 at)
         {
             var m=Hot("Maker plate",5,1,.5f);
-            Draw(Node(root,"Plate",at),Shape("Maker plate "+sign,() => Pane(sign)),false,m);
+            Draw(Node(root,"Plate",at),Shape("Maker plate",Pane),false,m);
             return m;
         }
 
-        static MakerShape Pane(int sign)
+        static MakerShape Pane()
         {
             const float half=46, rim=3, proud=6, g=half-rim;
             var s=new MakerShape();
             // Seen from +Z, so x runs to the left there.
             void Face(Vector3 a,Vector3 b,Vector3 c,Vector3 d,float glass) =>
-                s.Quad(a*.001f,b*.001f,c*.001f,d*.001f,Color.black,p=>new(p.x*-1000,p.y*1000,glass,sign));
+                s.Quad(a*.001f,b*.001f,c*.001f,d*.001f,Color.black,p=>new(p.x*-1000,p.y*1000,glass,0));
             Vector3 P(float x,float y,float z) => new(x,y,z);
             Face(P(g,-g,proud),P(g,g,proud),P(-g,g,proud),P(-g,-g,proud),1);
             for(int k=0;k<4;k++)

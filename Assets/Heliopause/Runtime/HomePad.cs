@@ -248,7 +248,7 @@ namespace Heliopause
                 if(Send(edit)==HomeRefusal.None)
                 {
                     if(!robots) game.CrewNotice("Set a robot down within 60 m, then it begins");
-                    else if(crates<PadWork.Plates) game.CrewNotice($"{Max(0,crates)} of {PadWork.Plates} crates are here. Work starts with what there is");
+                    else if(!game.Creative && crates<PadWork.Plates) game.CrewNotice($"{Max(0,crates)} of {PadWork.Plates} crates are here. Work starts with what there is");
                 }
                 if(site==draft) draft=null;
                 site=null;
@@ -305,7 +305,7 @@ namespace Heliopause
         internal string Minutes => Aimed && site!=null && Served(site,spot,out float way,out int robots)?$"  {Max(1,RoundToInt(RobotPlan.Minutes(null,way,robots)))} min":"";
 
         // Both lines on the card for pads and chargers. Null leaves them as they are.
-        string CardOf(HomeFitting f) => Paving?$"Pad 6 x 6 m    {PadWork.Plates} crates{(Aimed && site!=null && Served(site,f,out float way,out int robots)?$"    about {Max(1,RoundToInt(RobotPlan.Minutes(null,way,robots)))} min":"")}":
+        string CardOf(HomeFitting f) => game.Creative?(Paving?"Pad 6 x 6 m":"One robot and its charger"):Paving?$"Pad 6 x 6 m    {PadWork.Plates} crates{(Aimed && site!=null && Served(site,f,out float way,out int robots)?$"    about {Max(1,RoundToInt(RobotPlan.Minutes(null,way,robots)))} min":"")}":
             $"One robot and its charger    {HomeCost.Of(HomeKind.Charger).Words}";
         string NoteOf()
         {
@@ -318,7 +318,7 @@ namespace Heliopause
                 if(Why==HomeRefusal.Steep) return "The ground is too uneven here";
                 if(Why!=HomeRefusal.None) return HomeLedger.Explain(Why);
                 int crates=Stock/Items.KitKg;
-                return crates<PadWork.Plates?$"{crates} of {PadWork.Plates} crates are here. Work can start anyway":Served(site,spot,out _,out _)?"Let go, and work begins":"No robot here yet. Let go to leave the outline";
+                return !game.Creative && crates<PadWork.Plates?$"{crates} of {PadWork.Plates} crates are here. Work can start anyway":Served(site,spot,out _,out _)?"Let go, and work begins":"No robot here yet. Let go to leave the outline";
             }
             if(Why==HomeRefusal.Stock) return StockShort;
             if(Why==HomeRefusal.Far) return "More than 60 m from your home";

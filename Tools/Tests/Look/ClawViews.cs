@@ -10,7 +10,7 @@ using Tool=Heliopause.Inventory.Tool;
 
 namespace Heliopause
 {
-    // The one multi-tool, the claw. HELIOPAUSE_LOOK_VIEWS=claw-hand for all four modes in the
+    // The one multi-tool, the claw. HELIOPAUSE_LOOK_VIEWS=claw-hand for all three modes in the
     // hand with their belt pictures, claw-show for the four side by side, on the ground, half
     // way open and in the hand of another pilot.
     public static partial class LookViews
@@ -65,7 +65,7 @@ namespace Heliopause
                 yield return Minute("claw",6,t=>
                 {
                     // Reverse on the way back from Look, then hold Dig through opening.
-                    SetMode(t switch { <.6f=>Mode.Dig, <1.7f=>Mode.Scan, <2.8f=>Mode.Build,
+                    SetMode(t switch { <.6f=>Mode.Dig, <1.7f=>Mode.Scan,
                         <3.8f=>Mode.Look, <3.94f=>Mode.Scan, <4.5f=>Mode.Look, _=>Mode.Dig });
                     Face(yaw,28);
                     Squeeze(t>=4.5f?MouseButton.Left:null);
@@ -96,13 +96,13 @@ namespace Heliopause
             Place(spot-flat*Vector3.forward*5,yaw);
             yield return Frames(60);
             // Digging last, before that there is no hole.
-            foreach(var mode in new[]{Mode.Build,Mode.Scan,Mode.Look,Mode.Dig})
+            foreach(var mode in new[]{Mode.Scan,Mode.Look,Mode.Dig})
             {
                 if(game.Pack.Held!=Tool.Grip) yield return TakeMultiTool();
                 SetMode(mode);
                 for(int i=0;i<400 && !game.Tools.Portrait(game.Pack.Store.Slots[6]);i++) yield return Frames(1);
                 Expect(game.Tools.Portrait(game.Pack.Store.Slots[6]),"multi-tool belt picture");
-                float down=mode switch { Mode.Dig=>30, Mode.Build=>20, _=>8 };
+                float down=mode switch { Mode.Dig=>30, _=>8 };
                 Face(yaw,down);
                 yield return Frames(50);
                 if(mode==Mode.Dig)
@@ -186,7 +186,7 @@ namespace Heliopause
             float prior=Time.captureDeltaTime;
             const float dt=1f/24;
             Time.captureDeltaTime=dt;
-            foreach(var mode in new[]{Mode.Build,Mode.Scan,Mode.Look,Mode.Build,Mode.Dig})
+            foreach(var mode in new[]{Mode.Scan,Mode.Look,Mode.Dig})
             {
                 SetMode(mode);
                 for(int i=0;i<(mode==Mode.Dig?92:24);i++)
@@ -210,7 +210,7 @@ namespace Heliopause
             var feet=Ground(spot);
             var turn=flat*Quaternion.Euler(0,150,0);
             using var mate=new CrewSuit(game,1);
-            Mode remote=Mode.Build;
+            Mode remote=Mode.Dig;
             void Pose(float pitch,bool crouch)
             {
                 mate.Show(feet,turn,pitch,Vector3.zero,false,crouch,dt);
@@ -271,7 +271,7 @@ namespace Heliopause
                 var t=GameObject.CreatePrimitive(PrimitiveType.Cube).transform;
                 t.SetParent(bench,false);
                 t.localPosition=at; t.localScale=size;
-                t.GetComponent<MeshRenderer>().sharedMaterial=tools.Real(new ItemStack { Item=Tool.Grip, Count=1, Mode=GripMode.Build }).finish[0];
+                t.GetComponent<MeshRenderer>().sharedMaterial=tools.Real(new ItemStack { Item=Tool.Grip, Count=1, Mode=GripMode.Dig }).finish[0];
             }
             Plate(new Vector3(0,-.009f,.17f),new Vector3(1.5f,.018f,.33f));
             Plate(new Vector3(0,.291f,.47f),new Vector3(1.5f,.018f,.27f));
@@ -283,13 +283,14 @@ namespace Heliopause
                 return rig;
             }
             void Hoseless(HeldTools.ClawRig rig) => rig.Root.Find("Hose").gameObject.SetActive(false);
-            for(int i=0;i<8;i++)
-                Hoseless(Stand(bench,(Mode)(i%4),new Vector3(-.54f+.36f*(i%4),i<4?.106f:.406f,i<4?.16f:.46f),Quaternion.Euler(0,i<4?-128:-14,0)));
+            var heads=new[]{Mode.Dig,Mode.Scan,Mode.Look};
+            for(int i=0;i<6;i++)
+                Hoseless(Stand(bench,heads[i%3],new Vector3(-.36f+.36f*(i%3),i<3?.106f:.406f,i<3?.16f:.46f),Quaternion.Euler(0,i<3?-128:-14,0)));
             static long Count(IEnumerable<MeshFilter> parts) => parts.Sum(f=>{ long n=0; for(int s=0;s<f.sharedMesh.subMeshCount;s++) n+=f.sharedMesh.GetIndexCount(s)/3; return n; });
-            for(int i=0;i<4;i++)
+            for(int i=0;i<heads.Length;i++)
             {
                 var seen=rigs[i].Root.GetComponentsInChildren<MeshRenderer>().Where(r=>r.enabled && r.GetComponent<MeshFilter>() && r.transform.name!="Screen").ToArray();
-                Debug.Log($"LOOK claw {(Mode)i} {Count(seen.Select(r=>r.GetComponent<MeshFilter>()))} triangles without hose, {seen.Length} parts, {seen.Sum(r=>r.sharedMaterials.Length)} draws");
+                Debug.Log($"LOOK claw {heads[i]} {Count(seen.Select(r=>r.GetComponent<MeshFilter>()))} triangles without hose, {seen.Length} parts, {seen.Sum(r=>r.sharedMaterials.Length)} draws");
             }
             Debug.Log($"LOOK claw hose {Count(new[]{rigs[0].Root.Find("Hose").GetComponent<MeshFilter>()})} triangles, soil hose {game.Tools.Real(Tool.Mover).mesh.triangles.Length/3}");
             if(rigs.Select(r=>r.Root.Find("Body").GetComponent<MeshFilter>().sharedMesh).Distinct().Count()!=1) throw new InvalidOperationException("the body is not the same in all modes");
@@ -298,7 +299,7 @@ namespace Heliopause
             UnityEngine.Object.Destroy(bench.gameObject);
 
             // On the ground, as one mesh.
-            var (mesh,finish)=tools.Real(new ItemStack { Item=Tool.Grip, Count=1, Mode=GripMode.Build });
+            var (mesh,finish)=tools.Real(new ItemStack { Item=Tool.Grip, Count=1, Mode=GripMode.Dig });
             var thing=new GameObject("Multi-tool on the ground");
             thing.AddComponent<MeshFilter>().sharedMesh=mesh;
             thing.AddComponent<MeshRenderer>().sharedMaterials=finish;

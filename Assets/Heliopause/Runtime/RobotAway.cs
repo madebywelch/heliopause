@@ -82,12 +82,12 @@ namespace Heliopause
 
         // Give long absences only as much clock as this store and these
         // orders could use. Include a trip home and a recharge at each end.
-        static double Useful(HomeSite site)
+        double Useful(HomeSite site)
         {
             int wanted=0;
             foreach(var pad in site.Pads.Values) if(!pad.Grading) wanted+=pad.Capacity-pad.Count;
             bool outThere=false;
-            int plates=site.Stock/(int)PadWork.PlateKg;
+            int plates=Ledger.Creative?wanted:site.Stock/(int)PadWork.PlateKg;
             foreach(var crew in site.Crews.Values)
                 foreach(var u in crew.Units)
                 {

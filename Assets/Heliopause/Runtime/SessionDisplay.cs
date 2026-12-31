@@ -32,7 +32,7 @@ namespace Heliopause
 
         const float MenuWidth=322, ChoiceWidth=(MenuWidth-6)/2;
         readonly GUIContent titleLine=new();
-        // The one that waits for a yes, and whether it is a new journey or a free flight.
+        // The one that waits for a yes, and whether it is a new journey or Creative.
         bool confirmNew, journey;
 
         internal void OpenTitleSettings()
@@ -41,23 +41,18 @@ namespace Heliopause
             game.TitleSettings=true;
         }
 
-        // Opening a save is the safe default. Overwriting one always takes an
-        // explicit click, away from the button that requested the new flight.
+        string titleReturn;
+
         internal void TitleInput(Hands k)
         {
-            bool escape=k.Down(Act.Menu);
-            bool enter=k.Down(Act.Enter);
-            if(confirmNew)
+            if(k.Down(Act.Menu))
             {
-                if(escape || enter) confirmNew=false;
+                if(confirmNew) confirmNew=false;
+                else if(game.TitleSettings) game.TitleSettings=false;
+                else OpenTitleSettings();
                 return;
             }
-            if(escape) game.TitleSettings=!game.TitleSettings;
-            else if(enter && !game.TitleSettings)
-            {
-                if(Journey.Available) game.RequestContinue();
-                else if(Journey.SaveError==null) RequestNew(true);
-            }
+            if(!game.TitleSettings) k.TitleKeys();
         }
 
         void RequestNew(bool poor)
@@ -75,27 +70,14 @@ namespace Heliopause
 
         bool SessionItem(float x,float y,string title,bool primary=false,string detail=null)
         {
-            float height=string.IsNullOrEmpty(detail)?56:78;
-            var r=new Rect(x,y,MenuWidth,height);
-            game.Hands.Offer(r,primary,title);
-            bool hover=game.Hands.On(r);
-            var tint=hover?frost:primary?amber:muted;
-            if(hover) Fill(x,y,r.width,height,CabinLight.Focus);
-            if(hover || primary) Fill(x,y+13,3,height-26,amber);
-            Text(x+18,y+9,title,22,tint,r.width-52);
-            if(!string.IsNullOrEmpty(detail)) TitleDetail(x+18,y+39,detail,muted,r.width-37);
-            if(primary || hover)
-            {
-                float right=r.xMax-21;
-                Fill(right-20,y+27,20,1.6f,tint);
-                var saved=GUI.matrix;
-                GUI.matrix*=Matrix4x4.TRS(new Vector3(right,y+27.8f),Quaternion.Euler(0,0,45),Vector3.one);
-                Fill(-9,-.8f,10,1.6f,tint);
-                Fill(-.8f,-1,1.6f,10,tint);
-                GUI.matrix=saved;
-            }
-            Fill(x,r.yMax-1,r.width,1,CabinLight.Alpha(muted,.30f));
-            return game.Hands.Push(r);
+            var r=new Rect(x,y,MenuWidth,44);
+            var hands=game.Hands;
+            bool on=hands.On(r);
+            string label=on && hands.Directional ? (hands.OnPad?Hands.Sign(Btn.Cross).ToString():"Enter")+"    "+title : title;
+            bool click=KitButton(r,label,primary,first:titleReturn==null?primary:titleReturn==title,name:title);
+            if(detail!=null) TitleDetail(x+10,y+44,detail,muted,MenuWidth-20);
+            if(click || on && hands.Directional && Event.current.type==EventType.Repaint) titleReturn=title;
+            return click;
         }
 
         void TitleDetail(float x,float y,string message,Color tint,float width)
@@ -141,7 +123,7 @@ namespace Heliopause
                 game.Hands.TitleAsks=confirmNew;
                 game.Hands.Page(confirmNew?2:1);
             }
-            float x=Mathf.Max(58,w*.063f), y=h*.082f;
+            float x=Mathf.Max(58,Mathf.Min(w*.063f,92)), y=h*.082f;
             ShadeMenu((x+MenuWidth)*2,h,presence*(picture?picture.RestAlpha:1));
             bool named=picture && picture.Named;
             if(!named)
@@ -188,9 +170,9 @@ namespace Heliopause
                 TitleDetail(x,top+58,Journey.Summary,water,MenuWidth);
                 Text(x,top+100,"It ends here, with its cargo and its homes.",16,frost,MenuWidth);
                 Text(x,top+122,"A copy stays beside your saves.",16,frost,MenuWidth);
-                Text(x,top+148,journey?"Begin a journey on Vesper with little?":$"Start a free flight in {Fleet.Starter.Name}?",16,frost,MenuWidth);
-                if(Button(new Rect(x,top+190,ChoiceWidth,46),"Keep save",true)) confirmNew=false;
-                if(Button(new Rect(x+ChoiceWidth+6,top+190,ChoiceWidth,46),"Replace & start",false,true))
+                Text(x,top+148,journey?"Begin a journey on Vesper with little?":$"Start Creative in {Fleet.Starter.Name}?",16,frost,MenuWidth);
+                if(KitButton(new Rect(x,top+190,ChoiceWidth,44),BackKey+"   Keep save",first:true)) { confirmNew=false; return; }
+                if(KitButton(new Rect(x+ChoiceWidth+6,top+190,ChoiceWidth,44),"Replace & start",true,warn:true,first:false))
                 {
                     confirmNew=false;
                     StartNew();
@@ -203,15 +185,15 @@ namespace Heliopause
             if(string.IsNullOrEmpty(problem))
                 TitleDetail(x,first-37,"New flights get new land. Saves keep theirs.",muted,MenuWidth);
             else TitleDetail(x,first-37,problem,CabinLight.Flare,MenuWidth);
-            Fill(x,first-1,MenuWidth,1,CabinLight.Alpha(muted,.30f));
+
             if(saved && SessionItem(x,first,"Continue",true,Journey.Summary)) { game.RequestContinue(); return; }
             if(SessionItem(x,top,"New journey",!saved,"Begin with little and make the rest")) { RequestNew(true); return; }
-            if(SessionItem(x,top+78,"Free flight",false,"Start with a full pack and building stock")) { RequestNew(false); return; }
+            if(SessionItem(x,top+78,"Creative",false,"Build and make anything for free")) { RequestNew(false); return; }
             if(SessionItem(x,top+156,"Multiplayer")) { game.OpenCrew(); return; }
             // Leave a little space between starting a flight and managing the game.
-            float manage=top+212+Mathf.Clamp(h*.04f,18,42);
-            Fill(x,manage-1,MenuWidth,1,CabinLight.Alpha(muted,.30f));
-            if(SessionItem(x,manage,"Controls & settings")) { OpenTitleSettings(); return; }
+            float manage=top+226;
+            Fill(x,manage-13,MenuWidth,1,CabinLight.Alpha(muted,.30f));
+            if(SessionItem(x,manage,"Settings")) { OpenTitleSettings(); return; }
             if(SessionItem(x,manage+56,"F1   Almanac")) { game.OpenBook(); return; }
             if(SessionItem(x,manage+112,"Quit")) { Quit(); return; }
         }

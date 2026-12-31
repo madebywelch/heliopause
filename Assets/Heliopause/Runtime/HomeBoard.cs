@@ -6,22 +6,26 @@ using static UnityEngine.Mathf;
 namespace Heliopause
 {
     // The panel by the door: the name of the home, its air, and what comes in,
-    // lies in store and goes out. E cycles through sources, ship and forecast.
+    // lies in store and goes out. The controls live on the glass.
     internal sealed class HomeBoard : IDisposable
     {
         static readonly Color Pale=CabinLight.Porcelain, Soft=CabinLight.Rain, Good=CabinLight.Sounding, Warn=CabinLight.Cabin, Bad=CabinLight.Flare, Rule=CabinLight.Rule;
         readonly Expedition game;
         readonly Material ink;
         readonly Font type;
-        Panel face;
+        Panel face, furnace;
+        (string title,string detail,string action,string transfer) lastFire;
         string shown;
         HomeSite site;
         internal int Page { get; private set; }
-        internal const int Pages=4;
+        internal const int Pages=5;
+        static readonly string[] Titles={"Power","Sources","Ship","Forecast","Furnace"};
+        internal bool Naming => typing!=null && tagId==null;
         HomeForecast forecast;
         int revision;
         float started;
-        internal void Next() { Page=(Page+1)%Pages; shown=null; forecast=null; }
+        internal void Next() => Select((Page+1)%Pages);
+        void Select(int page) { Page=page; shown=null; forecast=null; }
         // What the panel says, for the checks.
         internal string Line { get; private set; }="";
 
@@ -50,6 +54,7 @@ namespace Heliopause
         {
             if(font!=type) return;
             shown=null;
+            lastFire=default;
             // The atlas moved. Every mesh using the old glyph positions is stale.
             foreach(var dial in heaters) dial.Stale=true;
         }
@@ -64,7 +69,7 @@ namespace Heliopause
         // Where the glass of each lies, a hair in front of the models in HomeSteel and home.py.
         static Vector3 Glass(HomeKind kind) => kind switch
         {
-            HomeKind.Heater or HomeKind.Cooler=>new(0,-.242f,.2245f), HomeKind.Thermometer=>new(0,0,.0345f), _=>new(0,0,.0315f)
+            HomeKind.Furnace=>FurnaceGlass, HomeKind.Heater or HomeKind.Cooler=>new(0,-.242f,.2245f), HomeKind.Thermometer=>new(0,0,.0345f), _=>new(0,0,.0315f)
         };
 
         static readonly Color Warmth=new(1,.80f,.52f), Cold=new(.60f,.84f,1);
@@ -146,6 +151,8 @@ namespace Heliopause
                 dial.Face.Dispose();
                 if(dial.Face.Mount) UnityEngine.Object.Destroy(dial.Face.Mount.gameObject);
             }
+            furnace?.Dispose();
+            if(furnace!=null && furnace.Mount) UnityEngine.Object.Destroy(furnace.Mount.gameObject);
             face?.Dispose();
             if(face!=null && face.Mount) UnityEngine.Object.Destroy(face.Mount.gameObject);
             UnityEngine.Object.Destroy(ink);
@@ -207,6 +214,9 @@ namespace Heliopause
             (faults,current)=(current,faults);
         }
 
+        internal static bool AtOutlet(HomeField.View view,in HomeFitting f,Vector3 eye) =>
+            f.Kind==HomeKind.Cooler && Vector3.Dot(eye-view.Root.TransformPoint(f.Position),view.Root.rotation*f.Rotation*Vector3.forward)<0;
+
         void Heaters()
         {
             int used=0;
@@ -223,7 +233,7 @@ namespace Heliopause
                     var panel=dial.Face;
                     var room=v.Site.Facing(f);
                     bool cooling=f.Kind==HomeKind.Cooler;
-                    bool outside=cooling && Vector3.Dot(game.eyes.transform.position-at,v.Root.rotation*f.Rotation*Vector3.forward)<0;
+                    bool outside=AtOutlet(v,f,game.eyes.transform.position);
                     Place(panel,v,outside?f.Outlet:f);
                     dial.Stale|=dial.Outside!=outside;
                     dial.Outside=outside;
@@ -268,11 +278,42 @@ namespace Heliopause
                 if(heaters[i].Face.Mount.gameObject.activeSelf) heaters[i].Face.Mount.gameObject.SetActive(false);
         }
 
+        // One pilot can address only one door. Keep the round window below it clear.
+        internal static readonly Vector3 FurnaceGlass=new(0,1.045f,.364f);
+        void DrawFurnace()
+        {
+            if(!game.AtFurnace(out var view,out var fitting))
+            {
+                if(furnace!=null && furnace.Mount.gameObject.activeSelf) furnace.Mount.gameObject.SetActive(false);
+                return;
+            }
+            furnace??=NewFace("Furnace door");
+            Place(furnace,view,fitting);
+            var (title,detail)=HomeField.FireReading(view.Site,fitting.Id);
+            var (action,transfer)=game.FurnaceActions();
+            var key=(title,detail,open:Hands.Print(action),tip:Hands.Print(transfer));
+            if(key==lastFire) return;
+            type.RequestCharactersInTexture(title+detail+key.open+key.tip,64);
+            ink.mainTexture=type.material.mainTexture;
+            lastFire=key;
+            furnace.Bar(-412,0,824,210,Rule);
+            furnace.Bar(-406,0,812,198,CabinLight.Hull);
+            furnace.Text(-380,32,title,54,Pale,false,475);
+            if(action=="Hands full") furnace.Text(265,34,action,40,Warn,true,230);
+            else Instruments.KitButton(furnace,265,49,242,70,action);
+            furnace.Bar(-380,0,760,3,Rule);
+            furnace.Text(-380,-66,detail,45,Soft,false,transfer.Length>0?440:760);
+            if(transfer.Length>0) furnace.Text(228,-64,transfer,40,Warn,true,300);
+            furnace.Present();
+        }
+
         // One panel stands in every home, so one face serves the nearest.
         internal void Draw()
         {
             HeatWarnings();
             Heaters();
+            var aimed=game.AimedPanel;
+            DrawFurnace();
             HomeField.View near=null;
             HomeFitting plate=default;
             int count=0;
@@ -284,7 +325,7 @@ namespace Heliopause
                     if(f.Kind is not (HomeKind.Panel or HomeKind.Thermometer)) continue;
                     if((v.Root.TransformPoint(f.Position)-game.eyes.transform.position).sqrMagnitude>=14*14) continue;
                     if(f.Kind==HomeKind.Thermometer) Read(count++,v,f);
-                    else if(near==null) { near=v; plate=f; }
+                    else if(near==null || v==aimed) { near=v; plate=f; }
                 }
             }
             for(int i=count;i<meters.Count;i++)
@@ -313,121 +354,196 @@ namespace Heliopause
                     if(forecast.Ready) shown=null;
                 }
             }
+            if(site!=near.Site) shown=null;
             site=near.Site;
             var room=site.Facing(plate);
             string state=State(room,site.Power.Share,near.Open.Good,out string figures,out var tint);
             // An open room most often waits for somebody to close its frames.
             if(room==null && site.Waiting(out _) is >0 and int frames) figures=$"{frames} frame{(frames==1?" waits":"s wait")}      {site.Owed.Words} to close";
             string name=typing==site && tagId==null?text+(Repeat(Time.unscaledTime,1)<.55f?"_":" "):site.Name.Length>0?site.Name:"Unnamed home";
+            bool editing=typing==site && tagId==null;
+            int hot=near==aimed && !editing?Target(out _):-1;
             var power=site.Power;
-            bool cabled=site.Cable.Plugged;
-            Line=power.Sentence(site.Cable.Lever,cabled);
-            string air=room==null?"AIR":"AIR   "+Heat(room.Celsius);
-            string key=FormattableString.Invariant($"{air}{Page}{name}{state}{figures}{Line}{power.Percent}{power.Stored:0.0}{Sum(power.Now)}{(int)site.Cable.Lever}{cabled}");
-            if(Page>0) key+=$"{near.Sky.Speed:0}{Time.time:0}";
+            Line=power.Sentence(site.Cable.Lever,site.Cable.Plugged);
+            string charge=power.Capacity>0?$"Battery  {power.Percent}%":"No battery";
+            string air=room==null?figures:Heat(room.Celsius)+"    "+figures;
+            // Recheck live machines even when their combined draw has not changed.
+            string key=$"{Page}/{hot}/{name}/{state}/{air}/{charge}/{Line}/{Time.frameCount/8}/{game.Hands.OnPad}";
             if(key==shown) return;
             shown=key;
-            type.RequestCharactersInTexture("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789 °.-'_%/,",64);
+            type.RequestCharactersInTexture("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789 °.-'_%/,:+()"+name,64);
             ink.mainTexture=type.material.mainTexture;
-            face.Text(-160,88,name,21,Pale,false,262);
-            for(int i=0;i<Pages;i++) face.Circle(new Vector2(158-(Pages-1-i)*14,95),1.6f,3.2f,i==Page?Pale:Rule);
-            face.Bar(-160,79,320,1.2f,Rule);
-            if(Page==0) Main(state,figures,tint,air);
-            else if(Page==1) Sources(near);
-            else if(Page==2) Ship();
-            else WithoutShip();
+            Instruments.KitPane(face,new Rect(-165,-106,330,212));
+            face.Text(-158,85,name,19,Pale,false,157);
+            face.Text(5,86,charge,15,power.Full<.1f?Warn:Good,false,110);
+            face.Text(126,87,$"{Page+1}/{Pages}",13,Soft,false,32);
+            face.Text(-158,67,state,13,tint,false,154);
+            face.Text(1,67,air,12,Soft,false,157);
+            if(editing)
+            {
+                Instruments.KitCard(face,new Rect(-158,-42,316,80));
+                face.Text(0,9,"Name this home",17,Pale,true);
+                face.Text(0,-22,"Enter   Save     Esc   Cancel",16,Warn,true,300);
+            }
+            else
+            {
+                bool mend=game.Mendable(site);
+                for(int i=0;i<buttons.Length;i++)
+                {
+                    if(i==Mend && !mend) continue;
+                    string label=i switch
+                    {
+                        NextButton=>"Next",
+                        Name=>mend || hot==Name?"Name":"F   Name",
+                        Mend=>(hot==Mend?"":"F   ")+$"Mend the ship   {game.RepairKg} kg",
+                        _=>Titles[i]
+                    };
+                    Instruments.KitButton(face,buttons[i],label,i==hot,i==Page);
+                }
+                switch(Page)
+                {
+                    case 1: Sources(near); break;
+                    case 2: Ship(); break;
+                    case 3: WithoutShip(); break;
+                    default: Power(); break;
+                }
+            }
             face.Present();
         }
 
-        static string Sum(in HomePower.Flow f) => FormattableString.Invariant($"{f.Sun:0.00}{f.Wind:0.00}{f.Ship:0.0}{f.Air:0.00}{f.Lights:0.00}{f.Charging:0.00}{f.Draining:0.00}");
-        internal static string KW(double kw) => Math.Abs(kw)<9.95?$"{kw:0.00}":$"{kw:0.0}";
+        const int NextButton=Pages, Name=Pages+1, Mend=Pages+2;
+        static readonly Rect[] buttons={
+            new(-158,35,56,25),new(-98,35,66,25),new(-28,35,44,25),
+            new(20,35,66,25),new(90,35,68,25),
+            new(93,-101,65,27),new(-158,-101,68,27),new(-85,-101,173,27)
+        };
 
-        // In on the left, the store in the middle, out on the right, and one
-        // sentence for anybody who does not read numbers.
-        void Main(string state,string figures,Color tint,string air)
+        int Target(out Vector2 point)
         {
-            var power=site.Power;
-            var now=power.Now;
-            face.Text(-160,58,state,14,tint,false,150);
-            face.Text(4,59.5f,figures,10.5f,Soft,false,156);
-            face.Bar(-160,49,320,1.2f,Rule);
-            float level=power.Full;
-            bool falling=power.Trend<-HomePower.Still;
-            var glow=power.Capacity<=0?Soft:level<.10f && !(power.Trend>HomePower.Still)?Bad:falling?Warn:Good;
-            const float top=36, low=-58, half=46;
-            ReactorPanel.Gauge(face,-half,(top+low)/2,half*2,top-low,Soft);
-            face.Bar(-9,top+4,18,5,Soft);
-            float height=(top-low-6)*level;
-            if(height>.5f) face.Bar(-half+3,low+3+height/2,half*2-6,height,new Color(glow.r*.34f,glow.g*.34f,glow.b*.34f));
-            face.Text(0,-9,power.Capacity>0?power.Percent+"%":"NONE",27,Pale,true,84);
-            if(power.Capacity>0) face.Text(0,-29,$"{power.Stored:0.0} of {power.Capacity:0.0} kWh",9.5f,Pale,true,84);
-            void Flow(float y,string name,double kw,bool into,bool left)
-            {
-                float text=left?-160:88;
-                bool live=Math.Abs(kw)>=.005;
-                face.Text(text,y+8,name,9.5f,Soft,false,72);
-                face.Text(text,y-9,live?KW(Math.Abs(kw))+" kW":"0",14.5f,live?Pale:Soft,false,72);
-                if(!live) return;
-                // The line is as thick as the flow. A tenth of a kilowatt still shows.
-                float wide=Clamp(1.1f+2.1f*Log(1+(float)Math.Abs(kw)*3),1.1f,9);
-                float a=left?-88:half+3, b=left?-half-3:84;
-                var colour=into?Good:Warn;
-                face.Bar(a+(into==left?0:5),y,b-a-5,wide,colour);
-                float tip=into==left?b:a, back=into==left?-7:7;
-                face.Line(new Vector2(tip+back,y+4+wide*.4f),new Vector2(tip,y),1.8f,colour);
-                face.Line(new Vector2(tip+back,y-4-wide*.4f),new Vector2(tip,y),1.8f,colour);
-            }
-            Flow(27,"SUN",now.Sun,true,true);
-            Flow(-10,"WIND",now.Wind,true,true);
-            Flow(-47,"SHIP",now.Ship,now.Ship>=0,true);
-            Flow(27,air,now.Air,false,false);
-            Flow(-10,"LIGHTS",now.Lights,false,false);
-            Flow(-47,"CHARGING",now.Charging,false,false);
-            face.Bar(-160,-72,320,1.2f,Rule);
-            face.Text(-160,-94,Line,16,glow==Soft?Pale:glow,false,320);
+            var eye=game.eyes.transform;
+            if(face.Hit(eye.position,eye.forward,out point))
+                for(int i=0;i<buttons.Length;i++)
+                    if(buttons[i].Contains(point) && (i!=Mend || game.Mendable(site))) return i;
+            return -1;
         }
 
-        // Every source with the reason for what it gives.
+        internal void Press(HomeSite home)
+        {
+            if(face==null || site!=home) return;
+            int button=Target(out var point);
+            if(button<0) return;
+            if((game.eyes.transform.position-face.Mount.position).sqrMagnitude<1.35f*1.35f)
+                game.Tools.Touch.Begin(face.Mount,(Vector3)point*.001f,Vector3.back);
+            game.Tools.Touch.Then(()=>
+            {
+                if(game.AimedPanel?.Site!=home || site!=home) return;
+                if(button==Name) StartTyping(home);
+                else if(button==Mend)
+                {
+                    if(game.Mendable(home)) game.NameHome();
+                }
+                else
+                {
+                    Select(button==NextButton?(Page+1)%Pages:button);
+                    game.SwitchSound(true);
+                }
+            });
+        }
+
+        static string Watts(double kw) => KW(kw)+" kW";
+        internal static string KW(double kw) => Math.Abs(kw)<9.95?$"{kw:0.00}":$"{kw:0.0}";
+
+        void Row(int index,string label,string value)
+        {
+            float y=19-index*25;
+            Instruments.KitRow(face,new Rect(-158,y-11,316,22));
+            face.Text(-151,y-5,label,15,Pale,false,187);
+            face.Text(99,y-6,value,17,Good,true,108);
+        }
+
+        void Note(string words,Color tint) => face.Text(0,-63,words,14,tint,true,314);
+
+        string Cable()
+        {
+            var cable=site.Cable;
+            return !site.Has(HomeKind.PowerPost)?"No power post":!cable.Plugged?"Disconnected":Lever(cable.Lever);
+        }
+
+        void Power()
+        {
+            var power=site.Power;
+            var flow=power.Now;
+            // Prefer an active batch and break ties by fitting id across snapshots.
+            ushort id=0;
+            int count=0;
+            Furnace oven=null;
+            foreach(var f in site.Fittings.Values)
+            {
+                if(f.Kind!=HomeKind.Furnace) continue;
+                count++;
+                site.Furnaces.TryGetValue(f.Id,out var candidate);
+                bool active=candidate?.State.Running==true, running=oven?.State.Running==true;
+                if(id!=0 && (active==running?f.Id>id:running)) continue;
+                id=f.Id;
+                oven=candidate;
+            }
+            var batch=oven?.State??default;
+            double supplied=batch.Running?batch.Heat*Furnace.KW:0;
+            string machine=count>1?$"Furnace {id}":"Furnace";
+            string supply=count==0?"None fitted":Watts(supplied);
+            string cause=batch.Running && (batch.Starved || batch.Heat<=0)?HomeField.PowerTip(site):null;
+            double other=Math.Max(0,flow.Heat-supplied)+flow.Press;
+            if(Page==0)
+            {
+                Row(0,"Total demand",power.Demand is double demand?Watts(demand):"Unavailable");
+                Row(1,machine+" supplied",supply);
+                Row(2,"Other loads supplied",Watts(other+flow.Air+flow.Lights));
+                Note(cause??("Ship cable   "+Cable()),cause==null?Soft:Warn);
+                face.Text(0,-92,Line,13,Good,true,171);
+                return;
+            }
+            Row(0,batch.Running?$"{machine}   {batch.Heat*100:0}% of {Furnace.KW:0} kW":machine+" supplied",supply);
+            Row(1,"Other machines",Watts(other));
+            Row(2,"Air, heat and lights",Watts(flow.Air+flow.Lights));
+            string status=count==0?"No furnace fitted":HomeField.Fire(site,id);
+            if(batch.Running && batch.Recipe!=0)
+            {
+                var recipe=Furnace.Row(batch);
+                string input=Items.Of(recipe.Input).Name;
+                if(recipe.With.Length==1 && recipe.With[0].Or==Matter.Air)
+                    input+=" + "+Items.Of(Stuff.Item(recipe.With[0].Ore)).Name;
+                status=input+" to "+Items.Of(Stuff.Item(recipe.Makes)).Name;
+                cause??=batch.Heat<.999f?$"Batch takes {1/batch.Heat:0.##} times as long":"Working at full power";
+            }
+            Note(string.IsNullOrEmpty(status)?"Waiting for a load":status,Pale);
+            if(cause!=null) face.Text(0,-92,cause,13,Warn,true,171);
+        }
+
         void Sources(HomeField.View near)
         {
-            float y=60;
-            int solar=0, rotor=0, more=0;
+            int solar=0, rotor=0, row=0;
             foreach(ushort id in site.Power.Makers)
             {
                 if(!site.Fittings.TryGetValue(id,out var f)) continue;
                 bool sun=f.Kind!=HomeKind.Turbine, hidden=(f.State&HomeFitting.Shade)!=0, stopped=(f.State&HomeFitting.Stopped)!=0;
                 int number=sun?++solar:++rotor;
-                if(y<-52) { more++; continue; }
+                if(row>=4) continue;
                 HomeReason why;
                 float kw=sun?HomeSources.Solar(near.Sky,f,out why):HomeSources.Wind(near.Sky,hidden,ref stopped,out why,site.Power.Room(id));
-                Row($"{(f.Kind==HomeKind.SolarArray?"Array":sun?"Solar":"Turbine")} {number}",kw,HomeSources.Explain(why,near.Sky.Speed*(hidden && !sun?HomeSources.Lee:1)));
+                string kind=f.Kind==HomeKind.SolarArray?"Array":sun?"Solar":"Turbine";
+                string reason=HomeSources.Explain(why,near.Sky.Speed*(hidden && !sun?HomeSources.Lee:1));
+                Row(row++,$"{kind} {number}    {reason}",Watts(kw));
             }
-            if(solar+rotor==0) { face.Text(-160,y,"No sun panel and no turbine yet",13,Soft,false,320); y-=21; }
-            if(site.Power.Presses>0 && y>=-52)
+            if(row==0) Row(row++,"Sun and wind","None fitted");
+            var flow=site.Power.Now;
+            if(row<4 && site.Power.Presses>0)
             {
-                double work=site.Power.Now.Press;
-                Row("Press",work,site.Stock>=HomeLedger.Heap?"Yard is full":work>.005?$"makes {work*HomePower.Pressing:0} kg/h":site.Power.Makers.Count==0?"Needs sun or wind":"Waits for the battery");
+                string reason=site.Stock>=HomeLedger.Heap?"Yard is full":flow.Press>.005?$"{flow.Press*HomePower.Pressing:0} kg/h":site.Power.Makers.Count==0?"Needs sun or wind":"Waits for battery";
+                Row(row++,"Press    "+reason,Watts(flow.Press));
             }
-            if(site.Has(HomeKind.Printer) && y>=-52)
-                Row(site.Has(HomeKind.Furnace)?"Machines":"Printer",site.Power.Now.Heat,site.Power.Now.Heat>.005?"Working":Furnaces.Load(site)>0?"Needs power":"Idle");
-            else if(site.Has(HomeKind.Furnace) && y>=-52)
-            {
-                double heat=site.Power.Now.Heat;
-                Row("Furnace",heat,heat>=.9*Furnace.KW?"Melts at full heat":heat>=Furnace.Least?$"Melts. Could take {Furnace.KW:0}":heat>.005?"Almost no power":"Cold");
-            }
-            if(more>0) face.Text(-160,-62,$"and {more} more",11,Soft);
-            face.Bar(-160,-72,320,1.2f,Rule);
-            y=-94;
-            var cable=site.Cable;
-            Row("Ship",Math.Abs(site.Power.Now.Ship),!site.Has(HomeKind.PowerPost)?"No power post":!cable.Plugged?"Cable off":Lever(cable.Lever));
-
-            void Row(string name,double kw,string reason)
-            {
-                face.Text(-160,y,name,13,Pale,false,92);
-                face.Text(-62,y,KW(kw)+" kW",13,kw>.004?Good:Soft,false,70);
-                face.Text(16,y,reason,12,Soft,false,144);
-                y-=21;
-            }
+            if(row<4) Row(row,"Ship    "+Cable(),Watts(Math.Abs(flow.Ship)));
+            int more=solar+rotor-4;
+            face.Text(0,-92,(more>0?$"+{more} more    ":"")+"Sun + wind   "+Watts(flow.Sun+flow.Wind),13,Good,true,171);
         }
 
         internal static string Lever(HomeLever lever) => lever switch { HomeLever.FromShip=>"Charges home", HomeLever.ToShip=>"Home charges it", _=>"Charging is off" };
@@ -435,42 +551,25 @@ namespace Heliopause
         void WithoutShip()
         {
             var f=forecast;
-            face.Text(-160,49,"WITHOUT SHIP",16,Pale,false,130);
-            face.Text(-20,50,f.Occupied?"One person, workshop idle":"No sealed air, workshop idle",11,Soft,false,180);
-            face.Bar(-160,36,320,1.2f,Rule);
-            if(!f.Ready)
-            {
-                face.Text(-160,-10,"Estimating one local day and night",14,Soft,false,320);
-                return;
-            }
-            face.Text(-160,2,$"{f.Stored:0.0} kWh stored, est. low {f.Low:0.0} kWh over {f.Duration/3600:0.#} h",14,Pale,false,320);
-            string result=f.Cause==null?$"Lasts the day and {f.Night/3600:0.#} h of night":
-                (f.ShortAt<60?"Short now":$"Short in {f.ShortAt/3600:0.##} h")+". "+f.Cause;
-            face.Text(-160,-36,result,16,f.Cause==null?Good:Warn,false,320);
+            Row(0,"Without ship, workshop idle",f.Occupied?"One person":"No sealed air");
+            if(!f.Ready) { Note("Estimating one local day and night",Soft); return; }
+            Row(1,"Stored",$"{f.Stored:0.0} kWh");
+            Row(2,$"Estimated low over {f.Duration/3600:0.#} h",$"{f.Low:0.0} kWh");
+            Note(f.Cause==null?$"Lasts the day and {f.Night/3600:0.#} h of night":
+                (f.ShortAt<60?"Short now":$"Short in {f.ShortAt/3600:0.##} h")+". "+f.Cause,f.Cause==null?Good:Warn);
         }
 
         void Ship()
         {
             var cable=site.Cable;
             bool own=cable.Plugged && cable.Ship==game.FreightPeer && game.Crew?.Visiting!=true;
-            face.Text(-160,54,cable.Plugged?"Connected":"No ship connected",16,cable.Plugged?Good:Soft,false,190);
-            if(cable.Plugged) face.Text(100,55,Lever(cable.Lever).ToUpperInvariant(),11,Pale,true,112);
-            void Row(float y,string name,string value,Color tint)
-            {
-                face.Text(-160,y,name,11,Soft,false,110);
-                face.Text(20,y-1,value,14,tint,false,140);
-            }
             double kw=site.Power.Now.Ship;
-            Row(24,kw<-.05?"TO SHIP":"FROM SHIP",KW(Math.Abs(kw))+" kW",Math.Abs(kw)>.05?Good:Soft);
-            Row(-2,"SHIP PACK",own?$"{game.Power.Percent:0}%":"-",own?Pale:Soft);
-            Row(-28,"REACTOR",own?game.Power.Reactor?.Enabled==true?"On":"Off":"-",own?Pale:Soft);
-            face.Text(-160,-56,"ISOTOPE FUEL",11,Soft,false,110);
-            ReactorPanel.Gauge(face,-50,-52,62,10,Soft);
-            face.Text(22,-56,"NOT IN USE",11,Soft,false,130);
-            face.Bar(-160,-72,320,1.2f,Rule);
-            int kg=own?game.RepairKg:0;
-            face.Text(-160,-93,own && kg>0?$"Hull {game.damage.Integrity:0}%. F mends the ship, {kg} of {site.Stock:N0} kg":
-                own?"Ship is sound. Stock here mends it":cable.Plugged?"The lever is on the power post":"Bring the cable from the power post",12.5f,own && kg>0?kg<=site.Stock?Good:Warn:Soft,false,320);
+            Row(0,"Cable    "+Cable(),Watts(Math.Abs(kw)));
+            Row(1,"Ship battery",own?$"{game.Power.Percent:0}%":"-");
+            Row(2,"Reactor",own?game.Power.Reactor?.Enabled==true?"On":"Off":"-");
+            Note(own?$"Hull {game.damage.Integrity:0}%     Building stock   {site.Stock:N0} kg":
+                cable.Plugged?"The lever is on the power post":"Bring the cable from the power post",
+                own && game.RepairKg>site.Stock?Warn:Soft);
         }
 
         static string State(HomeAir.Gas gas,float share,bool fresh,out string figures,out Color tint)
@@ -588,6 +687,8 @@ namespace Heliopause
         bool warnedAboutAir;
         (ushort charger,int robot) robot; // The one that the eye rests on, and whether it lies on its side.
         bool tipped;
+        internal HomeField.View AimedPanel => focus==Use.Home && !atPlug && !atWire && !tipped && portShip<0 &&
+            homeView!=null && homeView.Site.Fittings.TryGetValue(homeFitting,out var f) && f.Kind==HomeKind.Panel?homeView:null;
         const float HomeReach=2.45f;
 
         void StartHome()
@@ -696,10 +797,14 @@ namespace Heliopause
                     HomeKind.Greenhouse when thing.State==Greenhouse.Frame=>view.Site.Crews.Count==0?"Place a builder at this home":"Greenhouse frame    Keep clear for the builder",
                     HomeKind.Greenhouse=>thing.State==Greenhouse.Open?"E   Close greenhouse door":"E   Open greenhouse door",
                     HomeKind.Charger when thing.Solo && view.Site.Crews.TryGetValue(fitting,out var builders) && builders.Pad==0=>
-                        $"E   Add second robot and dock    {HomeCost.Of(thing).Words}    {Home.About(view,thing)}",
+                        $"E   Add second robot and dock    {(Creative?"Free":HomeCost.Of(thing).Words)}    {Home.About(view,thing)}",
                     HomeKind.SolarArray=>thing.Folded?"E   Unfold solar array     F   Pack onto Dray ramp":"E   Fold solar array    "+Status(view,thing),
-                    HomeKind.Heater or HomeKind.Cooler when view.Site.Facing(thing) is HomeAir.Gas g && g.Heater!=thing.Id=>"Second unit idle. Use the first thermostat",
-                    HomeKind.Cooler when view.Site.Facing(thing)?.Blocked==true=>"Outlet blocked. Clear the grille or move to an outside wall.",
+                    HomeKind.Heater or HomeKind.Cooler when view.Site.Facing(thing) is HomeAir.Gas g && g.Heater!=thing.Id=>"Use the first thermostat",
+                    HomeKind.Cooler when view.Site.Facing(thing) is { Blocked:true } blocked=>
+                        (blocked.Target==0?"Outlet blocked. ":"")+"Clear the grille or move to an outside wall.",
+                    // The room face already shows the setting. The exhaust and an open room do not.
+                    HomeKind.Heater or HomeKind.Cooler when view.Site.Facing(thing)!=null && !HomeBoard.AtOutlet(view,thing,eyes.transform.position)=>
+                        "E   Warmer     F   Cooler",
                     HomeKind.Heater or HomeKind.Cooler=>"E   Warmer     F   Cooler     "+(thing.State==0?"Off":Settings.Heat(thing.State*1.8f+32)),
                     HomeKind.Thermometer when view.Site.OnWindow(thing)=>thing.State==HomeFitting.On?
                         "Reading through the glass     E   Read this side":"Reading this side     E   Read through the glass",
@@ -708,14 +813,14 @@ namespace Heliopause
                         SandPrompt(view,thing,bed),
                     HomeKind.OilTank=>OilPrompt(view,thing),
                     HomeKind.Compost=>"E   Compost bin     "+HomeCompost.Status(view.Site,thing),
-                    HomeKind.DrayOutline=>view.Site.Ships.TryGetValue(fitting,out var order)?order.Prompt(view.Site,thing):
+                    HomeKind.DrayOutline=>view.Site.Ships.TryGetValue(fitting,out var order)?order.Prompt(view.Site,thing,Creative):
                         !view.Site.Lockers[fitting].Empty?"E   Collect returns":
-                        view.Site.DrayBerth(thing)?$"E   Order a Dray    F   Plan a Turnstone for {CourierManifest.TurnstoneBars} hard alloy bars (construction unavailable)":HomeLedger.Explain(HomeRefusal.ShipBerth),
+                        view.Site.DrayBerth(thing)?Creative?"E   Order a Dray    F   Plan a Turnstone (construction unavailable)":$"E   Order a Dray    F   Plan a Turnstone for {CourierManifest.TurnstoneBars} hard alloy bars (construction unavailable)":HomeLedger.Explain(HomeRefusal.ShipBerth),
                     HomeKind.Locker=>"E   Open locker",
                     // With something in his hands nobody opens it, and then it must not say so.
-                    HomeKind.Furnace=>((Full || Home.Carried!=null?"Hands full     ":"E   Open the furnace     ")+HomeField.Fire(view.Site,fitting)).TrimEnd(),
-                    HomeKind.Printer=>Full || Home.Carried!=null?"Hands full":Goods.PromptAt(view.Site,fitting)+$"    F   Storage   {view.Site.Lockers[fitting].Kg:0} kg"+(view.Site.Power.Dark?"    No power":""),
-                    HomeKind.Panel=>(Board.Page switch { 0=>"E   Sources", 1=>"E   Ship", 2=>"E   Without ship", _=>"E   Overview" })+"     F   "+(Mendable(view.Site)?$"Mend the ship    {RepairKg} kg":view.Site.Name.Length>0?"Rename "+view.Site.Name:"Name this home"),
+                    HomeKind.Furnace=>Full || Home.Carried!=null?"Hands full":"E   Open the furnace",
+                    HomeKind.Printer=>Goods.PromptAt(view,fitting),
+                    HomeKind.Panel=>"",
                     HomeKind.PowerPost=>PostPrompt(view,thing,hit),
                     _=>null
                 };
@@ -744,10 +849,26 @@ namespace Heliopause
             homeKey=key;
             homeFitting=fitting;
             focus=Use.Home;
-            if(TipBox(out var box)) prompt+=$"     F   Tip in {box.Filled*Stuff.LumpKg:0} kg from the box";
+            if(AtFurnace(out _,out _)) prompt="";
+            else if(TipBox(out var box)) prompt+=$"     F   Tip in {box.Filled*Stuff.LumpKg:0} kg from the box";
             Prompt=prompt;
             return true;
         }
+
+        internal bool AtFurnace(out HomeField.View view,out HomeFitting fitting)
+        {
+            view=homeView;
+            fitting=default;
+            if(focus!=Use.Home || promptMachine!=HomeKind.Furnace || Pack.Open || view==null || !view.Root ||
+                !view.Site.Fittings.TryGetValue(homeFitting,out fitting) || fitting.Kind!=HomeKind.Furnace) return false;
+            // From beside or behind the machine the pilot still needs the action by hand.
+            var eye=Quaternion.Inverse(fitting.Rotation)*(view.Root.InverseTransformPoint(eyes.transform.position)-fitting.Position);
+            return eye.z-HomeBoard.FurnaceGlass.z>Abs(eye.x)*.55f;
+        }
+
+        internal (string action,string transfer) FurnaceActions() =>
+            (Full || Home.Carried!=null?"Hands full":"E   Open",
+             !Build.Active && TipBox(out var box)?$"F   Tip in {box.Filled*Stuff.LumpKg:0} kg":"");
 
         string SandPrompt(HomeField.View view,HomeFitting fitting,FloraStarterTray bed)
         {
@@ -782,6 +903,7 @@ namespace Heliopause
 
         // The post has a lever above and the reel below.
         bool atLever, atPlug;
+        internal bool HandsFull => Full || Home?.Carried!=null;
         bool Full => Cells.Held!=null || Freight?.CarriedBy(FreightPeer)!=null;
         int portShip=-1;
         string PostPrompt(HomeField.View view,in HomeFitting post,in RaycastHit hit)
@@ -823,7 +945,7 @@ namespace Heliopause
 
         // What ship services charge for the same work, in stock instead of credits.
         internal int RepairKg => Lost || damage.Debris?0:CeilToInt(Manifest.RepairCost(this)*(CourierManifest.StockKg/(float)CourierManifest.StockPrice));
-        bool Mendable(HomeSite site) => Board.Page==2 && site.Cable.Plugged && site.Cable.Ship==FreightPeer && Crew?.Visiting!=true && RepairKg>0;
+        internal bool Mendable(HomeSite site) => Board.Page==2 && site.Cable.Plugged && site.Cable.Ship==FreightPeer && Crew?.Visiting!=true && RepairKg>0;
 
         // Paid for. The ship's own systems do the rest.
         internal void Mended()
@@ -989,7 +1111,7 @@ namespace Heliopause
                     else OpenLocker(site,homeFitting);
                     return;
                 }
-                if(thing.Kind==HomeKind.Panel) { Board.Next(); SwitchSound(true); return; }
+                if(thing.Kind==HomeKind.Panel) { Board.Press(site); return; }
                 if(thing.Kind==HomeKind.PowerPost) { HandlePost(site); return; }
                 if(thing.Kind==HomeKind.Printer) { if(!Full && Home.Carried==null) Goods.Use(site,homeFitting); return; }
                 if(HomeShape.Opens(thing.Kind))
@@ -1063,7 +1185,7 @@ namespace Heliopause
             // A room says on one line what it takes and what there is.
             bool sized=build.Ready && build.Kind==HomeWheel.Room, scarce=build.Scarce;
             Text(left+16,y-17,build.Card,17,sized && scarce?Brass:Ivory,sized?wide-32:wide-190);
-            if(!sized) Text(left+wide-166,y-15,build.Cost>0 && !scarce && !build.Shutting?$"{build.Stock-build.Cost:N0} blocks left":$"{build.Stock:N0} blocks",15,scarce?Brass:SteelText,150,true);
+            if(!sized) Text(left+wide-166,y-15,game.Creative?"Free":build.Cost>0 && !scarce && !build.Shutting?$"{build.Stock-build.Cost:N0} blocks left":$"{build.Stock:N0} blocks",15,scarce?Brass:SteelText,150,true);
             Text(left+16,y+7,build.Note,14,no || sized && scarce?Brass:Ivory,wide-32);
             Text(left+16,y+28,build.Keys,13,SteelText,wide-32);
         }

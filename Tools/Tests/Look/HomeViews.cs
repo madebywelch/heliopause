@@ -3,9 +3,14 @@ using System;
 using System.Collections;
 using System.Collections.Generic;
 using System.Linq;
+using System.IO;
+using Unity.Collections;
 using UnityEngine;
 using UnityEngine.InputSystem;
 using UnityEngine.InputSystem.LowLevel;
+using UnityEngine.InputSystem.DualShock;
+using UnityEngine.InputSystem.HID;
+using UnityEngine.InputSystem.Layouts;
 using Debug=UnityEngine.Debug;
 using Tool=Heliopause.Inventory.Tool;
 
@@ -18,6 +23,8 @@ namespace Heliopause
     {
         static Expedition game;
         static string only;
+        public static Action<int,int> resizeBoard;
+        public static Action<Texture2D> grabBoard;
         static Func<string,Vector3,Vector3,float,IEnumerator> shot;
         static Func<string,IEnumerator> hold;
         static Func<int,IEnumerator> frames;
@@ -124,6 +131,7 @@ namespace Heliopause
             if(only=="home-grade") yield return RoughPad();
             if(only is "home-blade" or "home-blade-grass") yield return BladePad();
             if(only=="home-thermometer") { yield return Thermometer(); yield break; }
+            if(only=="home-builder") { yield return BuilderFilm(); yield break; }
             if(Wanted("home-play")) yield return Play();
             if(Wanted("home-robots")) yield return Robots();
             if(Wanted("home-mishaps")) yield return Mishaps();
@@ -139,7 +147,7 @@ namespace Heliopause
             if(Wanted("home-ghost") || Wanted("home-refused")) yield return Ghosts();
             if(only is "home-grip" or "home-thread") { yield return GripPack(); yield break; }
             if(Wanted("home-pack")) yield return Pack();
-            if(Wanted("home-grow") || Wanted("home-dusk") || Wanted("home-inside") || Wanted("home-board") || Wanted("home-inside-rain") || Wanted("home-rain-out") || Wanted("home-lee") ||
+            if(only.StartsWith("home-board-power") || Wanted("home-grow") || Wanted("home-dusk") || Wanted("home-inside") || Wanted("home-board") || Wanted("home-inside-rain") || Wanted("home-rain-out") || Wanted("home-lee") ||
                 Wanted("home-night") || Wanted("home-day") || Wanted("home-tower") || Wanted("home-far")) yield return Evening();
             if(only.StartsWith("home-dray") || only=="home-leak" || Wanted("home-shelter") || Wanted("home-shelter-storm")) yield return Shelter();
             if(Wanted("home-cost")) yield return Cost();
@@ -147,7 +155,7 @@ namespace Heliopause
             if(Wanted("home-lamps")) yield return Lamps();
             if(Wanted("home-calm")) yield return Calm();
             if(only.StartsWith("home-compost")) yield return Compost();
-            if(Wanted("home-order")) yield return PrinterOrder();
+            if(Wanted("home-order") || only=="home-furnace") yield return PrinterOrder();
             if(Wanted("home-lived")) yield return Lived();
             if(Wanted("home-printer")) yield return LargePrinter();
             if(Wanted("home-visor")) yield return VisorStrip();
@@ -379,6 +387,14 @@ namespace Heliopause
         }
 
         // Two rooms near the ship, for whoever needs a home in a picture.
+        internal static void AskAtFurnace(HomeSite site)
+        {
+            Fit(site,HomeKind.Furnace,new Vector3(4.7f,0,3.95f),180,HomeMount.Floor);
+            Fit(site,HomeKind.Lamp,new Vector3(4.5f,2.75f,1.5f),0,HomeMount.Ceiling);
+            Fit(site,HomeKind.Battery,new Vector3(6.6f,0,-1.1f),0,HomeMount.Floor);
+            Fill(site,9);
+        }
+
         internal static HomeSite Cabin(Expedition owner)
         {
             game=owner;
@@ -740,6 +756,54 @@ namespace Heliopause
             Fit(site,HomeKind.Battery,new Vector3(6.6f,0,-1.1f),0,HomeMount.Floor);
             Fill(site,9);
             yield return Settle(120);
+            if(only=="home-furnace")
+            {
+                var door=site.Fittings.Values.Single(f=>f.Kind==HomeKind.Furnace);
+                var oven=Furnaces.Of(site,door.Id);
+                Stand(World(site,door.Position+new Vector3(.12f,.05f,-1.35f)));
+                yield return Settle(25);
+                site.Lockers[door.Id].Put(Stuff.Item(Matter.Quartz),12,0);
+                for(int i=0;i<800 && !oven.State.Running;i++) yield return frames(1);
+                yield return Settle(35);
+                var target=World(site,door.Position+new Vector3(0,.86f,-.35f));
+                yield return Aim(target);
+                Require(game.AtFurnace(out _,out _) && game.Prompt.Length==0,"furnace door "+game.Prompt);
+                keepsake("home-furnace");
+                yield return Tap(Key.E);
+                Require(game.Pack.Oven==oven,"E opens the furnace");
+                game.Pack.Close(game);
+                Fill(site,0);
+                yield return Settle(35);
+                var pad=(DualSenseGamepadHID)InputSystem.AddDevice(new InputDeviceDescription
+                {
+                    interfaceName="HID", product="DualSense Wireless Controller", manufacturer="Sony Interactive Entertainment",
+                    capabilities=new HID.HIDDeviceDescriptor { vendorId=0x54C, productId=0xCE6, usage=5, usagePage=HID.UsagePage.GenericDesktop, inputReportSize=64, outputReportSize=48 }.ToJson()
+                });
+                void Square(float value)
+                {
+                    using(StateEvent.From(pad,out var ev))
+                    {
+                        pad.buttonWest.WriteValueIntoEvent(value,ev);
+                        InputSystem.QueueEvent(ev);
+                    }
+                    InputSystem.Update();
+                }
+                Square(0);
+                yield return Aim(target);
+                Square(1);
+                yield return frames(1);
+                Square(0);
+                yield return frames(3);
+                Require(game.Hands.OnPad && game.Pack.Oven==oven,"Square opens the furnace");
+                game.Pack.Close(game);
+                yield return Aim(target);
+                yield return frames(8);
+                Require(Hands.Print("E   Open").Contains("SQUARE"),"Square on glass");
+                keepsake("home-furnace-power");
+                InputSystem.RemoveDevice(pad);
+                Clear();
+                yield break;
+            }
             // Machine visibility follows the pilot's eyes even with a separate view camera.
             Stand(World(site,new Vector3(2.25f,.05f,1.95f)));
             yield return Settle(20);
@@ -808,6 +872,105 @@ namespace Heliopause
             yield return View("home-dusk",site,new Vector3(-7.5f,0,-6.5f),new Vector3(3,1.4f,1),46);
             yield return View("home-dusk-wide",site,new Vector3(-14,0,-15),new Vector3(4,2,1),46);
             yield return View("home-inside",site,new Vector3(.2f,1.62f,-.8f),new Vector3(3.2f,1.1f,3.9f),64,false);
+            if(only.StartsWith("home-board-power"))
+            {
+                Fit(site,HomeKind.Furnace,new Vector3(3.9f,0,1),270,HomeMount.Floor);
+                var oven=site.Fittings.Values.Single(f=>f.Kind==HomeKind.Furnace);
+                site.Lockers[oven.Id].Put(Stuff.Item(Matter.Quartz),8,0);
+                var instruments=game.GetComponent<Instruments>();
+                instruments.enabled=true;
+                typeof(Instruments).GetProperty("ShowFps").SetValue(instruments,false);
+                typeof(Expedition).GetProperty("TestFlight",System.Reflection.BindingFlags.NonPublic|System.Reflection.BindingFlags.Instance).SetValue(game,false);
+                resizeBoard(1920,1080);
+                var plate=site.Fittings.Values.Single(f=>f.Kind==HomeKind.Panel);
+                Vector3 Glass(float x,float y) => World(site,plate.Position+plate.Rotation*new Vector3(-x,y,31.5f)*.001f);
+                Stand(World(site,new Vector3(3.39f,.05f,-.43f)));
+                yield return Settle(120);
+                yield return Aim(Glass(-65,47));
+                Require(game.AimedPanel?.Site==site && Furnaces.Of(site,oven.Id).State.Running,"reading the working furnace at First Light");
+                if(Wanted("home-board-power")) yield return hold("home-board-power");
+                if(Wanted("home-board-power-close") || Wanted("home-board-power-wide"))
+                {
+                    Stand(World(site,new Vector3(3.83f,.05f,-.31f)));
+                    yield return Settle(25);
+                    yield return Aim(Glass(124,47));
+                    yield return frames(18);
+                    var pad=(Gamepad)InputSystem.AddDevice(new InputDeviceDescription
+                    {
+                        interfaceName="HID", product="DualSense Wireless Controller", manufacturer="Sony Interactive Entertainment",
+                        capabilities=new HID.HIDDeviceDescriptor { vendorId=0x54C, productId=0xCE6, usage=5, usagePage=HID.UsagePage.GenericDesktop, inputReportSize=64, outputReportSize=48 }.ToJson()
+                    });
+                    void Square(float value)
+                    {
+                        using(StateEvent.From(pad,out var ev))
+                        {
+                            pad.buttonWest.WriteValueIntoEvent(value,ev);
+                            InputSystem.QueueEvent(ev);
+                        }
+                        InputSystem.Update();
+                    }
+                    Square(0);
+                    if(Wanted("home-board-power-close"))
+                    {
+                        const int fps=24;
+                        using var film=File.Create(Path.Combine(folder,"board-film.txt"));
+                        using var audio=new BinaryWriter(File.Create(Path.Combine(folder,"board-audio.txt")));
+                        var picture=new Texture2D(1920,1080,TextureFormat.RGB24,false);
+                        float prior=Time.captureDeltaTime, volume=AudioListener.volume;
+                        Time.captureDeltaTime=1f/fps;
+                        AudioListener.volume=game.Settings.volume;
+                        Debug.Log($"LOOK board audio {AudioSettings.outputSampleRate}");
+                        bool recording=AudioRenderer.Start();
+                        try
+                        {
+                            for(int n=0;n<120;n++)
+                            {
+                                Look(Glass(Mathf.SmoothStep(124,-130,(n-46)/26f),47));
+                                if(n==20) press(new[]{Key.E});
+                                if(n==21) press(Array.Empty<Key>());
+                                if(n==82) Square(1);
+                                if(n==84) Square(0);
+                                yield return frames(1);
+                                if(n==42) Require(game.Board.Page==4,"E selects Furnace");
+                                if(recording)
+                                {
+                                    int count=AudioRenderer.GetSampleCountForCaptureFrame();
+                                    using var buffer=new NativeArray<float>(2*count,Allocator.Temp);
+                                    if(count>0 && AudioRenderer.Render(buffer))
+                                        foreach(float sample in buffer) audio.Write((short)Mathf.Clamp(sample*32767,-32768,32767));
+                                }
+                                yield return new WaitForEndOfFrame();
+                                grabBoard(picture);
+                                var jpg=picture.EncodeToJPG(90);
+                                film.Write(jpg,0,jpg.Length);
+                            }
+                        }
+                        finally
+                        {
+                            if(recording) AudioRenderer.Stop();
+                            Time.captureDeltaTime=prior;
+                            AudioListener.volume=volume;
+                            UnityEngine.Object.Destroy(picture);
+                        }
+                        Require(game.Hands.OnPad && game.Board.Page==0,"Square selects Power");
+                        yield return Aim(Glass(-65,47));
+                        yield return hold("home-board-power-close");
+                    }
+                    if(Wanted("home-board-power-wide"))
+                    {
+                        resizeBoard(2560,1080);
+                        yield return Aim(Glass(124,47));
+                        Square(1);
+                        yield return frames(2);
+                        Square(0);
+                        yield return frames(14);
+                        Require(game.Hands.OnPad && game.Board.Page==4,"Square selects Furnace");
+                        yield return hold("home-board-power-wide");
+                    }
+                    InputSystem.RemoveDevice(pad);
+                }
+                yield break;
+            }
             yield return View("home-board",site,new Vector3(3.7f,1.72f,-.12f),new Vector3(4.45f,1.7f,-.3f),46,false);
             if(Wanted("home-day"))
             {
@@ -922,7 +1085,7 @@ namespace Heliopause
             Fit(site,HomeKind.Charger,bay,0,HomeMount.Ground);
             place(World(site,new Vector3(-1.5f,.3f,-5.8f)),0);
             yield return Settle(40);
-            yield return Tap(Key.Digit4);
+            yield return Tap(Key.Digit8);
             yield return Take(HomeKind.Greenhouse);
             yield return Aim(World(site,new Vector3(-1.5f,.1f,-.35f)));
             Require(game.Build.Ready,$"clear paving {game.Build.Why} {game.Build.Note}");
@@ -931,7 +1094,7 @@ namespace Heliopause
             var again=house;
             again.Id=0;
             Require(Ledger.TestFit(site,again,0,Free)==HomeRefusal.Room,"frame reserves both cells");
-            yield return Tap(Key.Digit4);
+            yield return Tap(Key.Digit8);
             place(World(site,new Vector3(-5,0,-6)),0);
             yield return Hurry(90,()=>site.Fittings[house.Id].State==Greenhouse.Closed);
             Require(Greenhouse.Pickup(site,house.Id,out var pose),$"finished greenhouse {Tell(site)}");
@@ -1521,20 +1684,20 @@ namespace Heliopause
             var hud=game.GetComponent<Instruments>();
             hud.enabled=true;
             yield return Settle(60);
-            yield return Tap(Key.Digit4);
+            yield return Tap(Key.Digit8);
             yield return Choose(2);
             if(Wanted("home-ghost"))
             {
                 yield return Aim(World(site,new Vector3(3,1,1.5f)));
                 yield return frames(8);
                 yield return hold("home-ghost");
-                yield return Tap(Key.Digit4);
+                yield return Tap(Key.Digit8);
                 yield return Tap(Key.Digit5);
                 yield return Aim(World(site,new Vector3(6.3f,-.4f,-3.6f)));
                 yield return frames(30);
                 yield return hold("home-ghost-kit");
                 yield return Tap(Key.Digit5);
-                yield return Tap(Key.Digit4);
+                yield return Tap(Key.Digit8);
             }
             if(Wanted("home-refused"))
             {
@@ -1627,6 +1790,10 @@ namespace Heliopause
                 yield break;
             }
             bool level=game.Cutter.Levels;
+            store.Slots[1]=ItemStack.Of(Tool.Monocular);
+            store.Slots[2]=ItemStack.Of(Tool.Detector);
+            store.Slots[3]=ItemStack.Of(Tool.Builder);
+            store.Slots[6]=ItemStack.Of(Tool.Mover);
             store.Slots[7]=ItemStack.Of(Tool.Grip);
             store.Slots[7].Mode=GripMode.Scan;
             store.Slots[7].Level=!level;
@@ -1653,9 +1820,9 @@ namespace Heliopause
             pack.CancelDrag();
             game.Cutter.Receipt(default,13.5f,GroundKind.Dig);
             Require(pack.MakeGrip(shown) && !pack.MakeGrip(shown) && pack[6]==Tool.Grip &&
-                store.Used==Inventory.SlotCount-3 && Mathf.Approximately(kg,store.Kg) && game.Cutter.Hopper==13.5f,
+                store.Used==Inventory.SlotCount-2 && Mathf.Approximately(kg,store.Kg) && game.Cutter.Hopper==13.5f,
                 "full pack makes one multi-tool with the same mass and soil");
-            foreach(int i in new[]{1,2,3}) before[i]=default;
+            foreach(int i in new[]{1,2}) before[i]=default;
             Require(pack.GripIndex==7 && pack.Holding(7) && pack.ScannerEquipped &&
                 store.Slots[6].Mode==GripMode.Dig && store.Slots[6].Level==level,
                 "the held scanner stays in hand and the new tool inherits the loose hose setting");
@@ -1732,6 +1899,46 @@ namespace Heliopause
             yield return frames(5);
         }
 
+        static IEnumerator BuilderFilm()
+        {
+            Clear();
+            BinarySystem.Reset(0);
+            Ledger.Provision(0);
+            var anchor=Find(2,2,1.3f,clear:2);
+            HomeSite site=null;
+            Must(ref site,anchor,HomeKind.Deck,K(0,0));
+            Must(ref site,anchor,HomeKind.Deck,K(0,1));
+            game.Pack.LoadBelt(true);
+            game.Settings=new FlightSettings { music=0, hud=true };
+            var hud=game.GetComponent<Instruments>();
+            hud.enabled=true;
+            typeof(Instruments).GetProperty("ShowFps").SetValue(hud,false);
+            Stand(World(site,new Vector3(0,.05f,0)));
+            yield return Settle(40);
+            Vector3 wall=World(site,new Vector3(0,1,4.5f));
+            yield return Aim(wall);
+            yield return frames(24);
+            yield return ArrayFilm("builder",168,i=>
+            {
+                var mouse=new MouseState();
+                if(i>=32 && i<36) mouse.delta=Vector2.right*30;
+                if(i==98) mouse.delta=Vector2.up*90;
+                if(i==66 || i>=142 && i<163) mouse=mouse.WithButton(MouseButton.Left);
+                InputSystem.QueueStateEvent(Mouse.current,mouse);
+                press(i switch
+                {
+                    6=>new[]{Key.Digit2},
+                    >=24 and <48=>new[]{Key.Q,Key.E},
+                    >=48 and <69=>new[]{Key.E},
+                    >=92 and <112=>new[]{Key.Backquote},
+                    _=>Array.Empty<Key>()
+                });
+                if(i>=114) Look(Vector3.Lerp(wall,World(site,new Vector3(3,-.6f,1)),Mathf.SmoothStep(0,1,(i-114)/26f)));
+                if(i==63 || i==80 || i==154) Debug.Log($"LOOK Builder {i} held={game.Pack.Held} kind={game.Build.Kind} ready={game.Build.Ready} why={game.Build.Why} parts={site.Parts.Count} dig={game.Cutter.Doing}");
+            });
+            Require(site.Parts.Values.Any(p=>p.Kind==HomeKind.Wall) && game.Cutter.Ready,"wall stands and claw digs");
+        }
+
         // The first evening, with the keys and the mouse that a player has.
         static IEnumerator Play()
         {
@@ -1744,8 +1951,8 @@ namespace Heliopause
             place(World(draft,new Vector3(1.5f,0,-4.6f)),0);
             yield return Settle(30);
             Require(game.Outside && !game.OnSuit && !game.Home.Indoors,"the player stands outside in Vesper's good air");
-            yield return Tap(Key.Digit4);
-            Require(game.Pack.Held==Tool.Builder && game.Tools.Current==Tool.Builder && game.Build.Active,"4 takes the builder");
+            yield return Tap(Key.Digit8);
+            Require(game.Pack.Held==Tool.Builder && game.Tools.Current==Tool.Builder && game.Build.Active,"8 takes the builder");
             // With E held every click sets a finished part. home-frame plays the other way.
             yield return Choose(0,Key.E);
             yield return Aim(World(draft,new Vector3(0,-.25f,0)));
@@ -1803,7 +2010,7 @@ namespace Heliopause
             Require(Supplies()+site.Stock==stock-site.StandingKg,"every kilogram is accounted for");
             // Where its power comes from is the matter of power-play.
             Fit(site,HomeKind.Battery,new Vector3(1.5f,0,4.2f),180,HomeMount.Floor);
-            yield return Tap(Key.Digit4);
+            yield return Tap(Key.Digit8);
             place(World(site,new Vector3(3,0,-3.4f)),0);
             yield return Settle(20);
             const string warning="An open door lets warmth and air out";
@@ -1835,7 +2042,7 @@ namespace Heliopause
             for(int i=0;i<260 && view.Doors[0].Aperture>0;i++) yield return frames(1);
             Require(view.Doors[0].Aperture==0,"Close behind me shuts the clear doorway");
             // The air unit.
-            yield return Tap(Key.Digit4);
+            yield return Tap(Key.Digit8);
             yield return Choose(8);
             yield return Aim(World(site,new Vector3(0,.05f,3.2f)));
             yield return frames(3);
@@ -1847,7 +2054,7 @@ namespace Heliopause
             Require(game.Build.Ready,$"a lamp fits on the wall, {game.Build.Why} {game.Build.Note}");
             yield return Click();
             Require(site.Fittings.Count==3,"both are set");
-            yield return Tap(Key.Digit4);
+            yield return Tap(Key.Digit8);
             var unit=At(site,HomeKind.AirUnit);
             yield return Walk(site,unit+Vector3.up*1.5f,1.8f);
             yield return Aim(World(site,unit+Vector3.up*.8f));
@@ -1874,7 +2081,7 @@ namespace Heliopause
             inside=game.Home.Into(site,game.transform.position);
             Require(inside.x is >-1.4f and <-.9f,$"a wall stops the player at {inside.x:F2}");
             // Lift the lamp, set it on the other wall, and name the home.
-            yield return Tap(Key.Digit4);
+            yield return Tap(Key.Digit8);
             var lamp=site.Fittings.Values.First(f=>f.Kind==HomeKind.Lamp);
             yield return Aim(World(site,lamp.Position));
             yield return Tap(Key.F);
@@ -1894,10 +2101,10 @@ namespace Heliopause
             yield return frames(3);
             Require(game.Build.Ready,$"the home panel fits, {game.Build.Why} {game.Build.Note}");
             yield return Click();
-            yield return Tap(Key.Digit4);
+            yield return Tap(Key.Digit8);
             yield return Walk(site,new Vector3(3,1.6f,3),1.2f);
             yield return Aim(World(site,new Vector3(4.45f,1.7f,3)));
-            Require(game.Prompt.Contains("F   Name this home"),"the panel asks for a name, "+game.Prompt);
+            Require(game.AimedPanel?.Site==site,"the wall panel is in reach");
             yield return Tap(Key.F);
             foreach(char c in "Low Harbour?") InputSystem.QueueTextEvent(Keyboard.current,c);
             InputSystem.Update();
@@ -1923,7 +2130,7 @@ namespace Heliopause
             yield return Tap(Key.Enter);
             Require(site.Name=="Low Harbour" && !game.Board.Typing,"Enter keeps it");
             // Taking down.
-            yield return Tap(Key.Digit4);
+            yield return Tap(Key.Digit8);
             yield return Aim(World(site,new Vector3(3,1.5f,4.45f)));
             press(new[]{Key.X});
             yield return frames(26);

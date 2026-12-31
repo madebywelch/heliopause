@@ -153,21 +153,11 @@ Shader "Heliopause/Maker"
                 return c*(1.1*h+3.4*h*h*h);
             }
 
-            // Distances in millimetres to the lines of the two signs.
+            // Distances in millimetres to the lines of the sign.
             float Stroke(float2 p,float2 a,float2 b)
             {
                 float2 q=p-a, d=b-a;
                 return length(q-d*saturate(dot(q,d)/dot(d,d)));
-            }
-            float Printer(float2 p)
-            {
-                p.x=abs(p.x);
-                // The head over three layers.
-                float d=min(Stroke(p,float2(0,17),float2(7,17)),Stroke(p,float2(7,17),float2(7,9)));
-                d=min(d,Stroke(p,float2(7,9),float2(1.6,3)));
-                d=min(d,Stroke(p,float2(0,-3.5),float2(9,-3.5)));
-                d=min(d,Stroke(p,float2(0,-9),float2(13,-9)));
-                return min(d,Stroke(p,float2(0,-14.5),float2(17,-14.5)));
             }
             float Furnace(float2 p)
             {
@@ -277,7 +267,7 @@ Shader "Heliopause/Maker"
                         metal=0;
                         gloss=.93;
                         float2 q=mm-float2(0,4);
-                        float trace=i.made.w<.5 ? Printer(q) : Furnace(q);
+                        float trace=Furnace(q);
                         float soft=max(.16,px*.75), ink=smoothstep(soft,-soft,trace-.68), halo=exp(-max(0,trace-.68)*.85)*(1-ink);
                         half3 shade=lerp(lerp(half3(.48,.65,.69),half3(.91,.95,.95),_Heat),half3(1,.59,.19),_Warm);
                         float2 bar=abs(mm-float2(0,-25))-float2(19,.8);

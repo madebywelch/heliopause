@@ -5,7 +5,7 @@ using static UnityEngine.Mathf;
 
 namespace Heliopause
 {
-    internal enum ToolMode { Dig, Scan, Build, Look }
+    internal enum ToolMode { Dig, Scan, Look }
 
     public sealed partial class Expedition
     {
@@ -25,7 +25,7 @@ namespace Heliopause
             return first;
         }
 
-        void DrawChoice(Tool tool)
+        internal void DrawChoice(Tool tool)
         {
             if(tool==Tool.None || Pack.Held==tool) return;
             int mode=Hands.ModeIndex(tool);
@@ -37,9 +37,9 @@ namespace Heliopause
                 if(!drawn) Pack.Use(this,grip);
                 if(!Pack.Holding(grip)) return;
                 ref var stack=ref Pack.Store.Slots[grip];
-                if(stack.Mode!=(GripMode)mode)
+                if(stack.Mode!=Hands.ModeAt(mode))
                 {
-                    stack.Mode=(GripMode)mode;
+                    stack.Mode=Hands.ModeAt(mode);
                     Pack.Store.Revision++;
                 }
                 else if(drawn) return;
@@ -58,8 +58,12 @@ namespace Heliopause
 
     public sealed partial class Hands
     {
-        static readonly Tool[] modes={ Tool.Mover,Tool.Detector,Tool.Builder,Tool.Monocular };
-        internal static Tool Function(GripMode mode) => modes[(int)mode];
+        static readonly Tool[] modes={ Tool.Mover,Tool.Detector,Tool.Monocular };
+        internal static GripMode ModeAt(int i) => i==2?GripMode.Look:(GripMode)i;
+        internal static Tool Function(GripMode mode) => mode switch
+        {
+            GripMode.Scan=>Tool.Detector, GripMode.Look=>Tool.Monocular, _=>Tool.Mover
+        };
         internal static int ModeIndex(Tool tool) => Array.IndexOf(modes,tool);
         internal bool ToolRing { get; private set; }
         internal bool ToolInput { get; private set; }
@@ -133,9 +137,9 @@ namespace Heliopause
             if(thumb==Vector2.zero) centreStick=false;
             if(OnPad) push=centreStick?Vector2.zero:thumb;
             else push=Vector2.ClampMagnitude(push+Swing/90,1);
-            float x=Abs(push.x), y=Abs(push.y);
-            Candidate=push.magnitude<.5f || Abs(x-y)<.1f ? -1 :
-                y>x ? push.y>0?0:2 : push.x>0?1:3;
+            float angle=Atan2(push.x,push.y)*Rad2Deg;
+            Candidate=push.magnitude<.5f || Abs(angle)>176 || Abs(Abs(angle)-60)<4 ? -1 :
+                Abs(angle)<60?0:angle>0?1:2;
             if(held && !cancel && !foam) return;
             ToolRing=false;
             if(cancel) return;
@@ -186,7 +190,6 @@ namespace Heliopause
                 at=V(0,-.62f); dot=.13f;
                 for(int i=1;i<=3;i++) lines.Add(Arc(at,.14f+.42f*i,-44,44));
             }
-            else if(which==2) lines.Add(new[]{ V(-.62f,-.7f),V(.62f,-.7f),V(.62f,.14f),V(0,.72f),V(-.62f,.14f),V(-.62f,-.7f) });
             else
             {
                 // An eye.
@@ -249,8 +252,8 @@ namespace Heliopause
 
         internal void PrepareToolRing()
         {
-            if(!toolSector) toolSector=Sector(false,4);
-            if(!toolEdge) toolEdge=Sector(true,4);
+            if(!toolSector) toolSector=Sector(false,3);
+            if(!toolEdge) toolEdge=Sector(true,3);
             for(int i=0;i<ModeNames.Length;i++) SignFor(i);
         }
 
@@ -263,9 +266,9 @@ namespace Heliopause
             var plain=GUI.matrix;
             var box=new Rect(middle.x-WheelRim-3,middle.y-WheelRim-3,2*WheelRim+6,2*WheelRim+6);
             Fill(0,0,w,h,new Color(0,0,0,.26f));
-            for(int i=0;i<4;i++)
+            for(int i=0;i<ModeNames.Length;i++)
             {
-                GUI.matrix=plain*Matrix4x4.TRS(middle,Quaternion.Euler(0,0,i*90),Vector3.one)*Matrix4x4.Translate(-middle);
+                GUI.matrix=plain*Matrix4x4.TRS(middle,Quaternion.Euler(0,0,i*120),Vector3.one)*Matrix4x4.Translate(-middle);
                 GUI.color=i==chosen?Burnished:WheelPlate;
                 GUI.DrawTexture(box,toolSector);
                 GUI.color=i==chosen?Brass:CabinLight.Alpha(SteelText,.55f);
@@ -274,9 +277,10 @@ namespace Heliopause
             GUI.color=Color.white;
             GUI.matrix=plain;
             Plate(new Rect(middle.x-WheelHub+9,middle.y-WheelHub+9,2*WheelHub-18,2*WheelHub-18),WheelPlate,WheelHub-9);
-            for(int i=0;i<4;i++)
+            for(int i=0;i<ModeNames.Length;i++)
             {
-                var way=WheelWay(i*2);
+                float angle=i*120*Deg2Rad;
+                var way=new Vector2(Sin(angle),-Cos(angle));
                 var at=middle+way*180;
                 GUI.color=i==chosen?Brass:Ivory;
                 GUI.DrawTexture(new Rect(at.x-34,at.y-50,68,68),SignFor(i));
