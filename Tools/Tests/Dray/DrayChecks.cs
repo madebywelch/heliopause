@@ -869,6 +869,8 @@ namespace Heliopause
             yield return Walk(-4.7f,6.5f);
             Require(game.Outside && game.Feet.Grounded && game.transform.position.y<-.9f,"and lets the pilot down to the ground");
             yield return Until(()=>game.HatchAperture==0,6,"it shuts behind whoever leaves");
+            // Step back within hand reach of the leaf after walking clear of the ladder.
+            yield return Walk(-3.85f,6.5f);
             yield return Use(new(-2.5f,1.1f,6.5f),"Open side door");
             yield return Until(()=>game.HatchAperture==1,4,"the plug itself is a handle too");
             yield return Walk(-1.3f,6.5f);

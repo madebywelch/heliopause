@@ -298,6 +298,7 @@ namespace Heliopause
                 SetPaused(false);
             }
             else ShowDeparture();
+            if(StartCheckRequested()) StartCoroutine(CheckSwiftJourney());
         }
 
         public ShipType PreviewShip => Fleet.Active;
@@ -839,7 +840,8 @@ namespace Heliopause
                 else if(Seat!=Station.Berth) transform.rotation=Quaternion.Euler(0,yaw,0);
                 if(Seat==Station.Walking && !ChangingSeat)
                 {
-                    Feet.Walk(k,dt,!Exterior);
+                    if(checkStride is Vector3 stride) Feet.Walk(stride,false,false,false,dt,true);
+                    else Feet.Walk(k,dt,!Exterior);
                     if(!Exterior) StepOut(k);
                 }
                 if(Seat!=Station.Berth) eyes.transform.localRotation=Feet.Gaze(pitch);
