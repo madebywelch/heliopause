@@ -35,6 +35,9 @@ namespace Heliopause
         public bool Fallback { get; private set; }
         public bool CanOpen => Laddered || Deployment==1 && Requested && !pathBlocked && flight.Latched;
         public bool Ready => CanOpen && !Parked;
+        internal string FlightState => Parked || pathBlocked ? "STEPS BLOCKED" :
+            !Requested ? Stowed ? "STEPS STOWED" : "STEPS RETRACTING" :
+            !Ready ? "STEPS DEPLOYING" : Fallback ? "STEPS / DROP" : "STEPS DOWN";
         public float Incline => pitch;
         public Vector3 RampTip { get; private set; }
         internal bool IsTread(in RaycastHit hit) =>

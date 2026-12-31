@@ -51,13 +51,13 @@ namespace Heliopause
             {
                 if(Seat!=Station.Helm || Lost || Crew.Visiting || InOrbit || Exterior) return "";
                 if(damage.CanPatch || !Local.Embedded) return "";
-                if(Jacking && Local.Jacked) return $"The ground gives way {100*Local.Given:0}%";
-                if(!DriveReady) return $"Buried {100*Local.Buried:0}%    /    I   Start the engine    /    then hold Space to pull free";
+                if(Jacking && Local.Jacked) return "";
+                if(!DriveReady) return "I   Start the engine    /    then hold Space to pull free";
                 if(EngineSpool<.6f && Local.Given<=0) return "Hold Space to pull free";
                 string rock=Local.Given is >0 and <1 ? "    /    Rock her with Q and E" : "";
                 string harder=Boosting ? "" : PowerPercent<BoostReserve ? "" : Mass.AccelerationScale<.8f ? "    /    Heavy ship. Shift pulls harder, less cargo helps" : "    /    Shift pulls harder";
-                if(Local.Breakout<=0 && Local.Given<=0) return $"Buried {100*Local.Buried:0}%    /    Hold Space to pull free{harder}";
-                return (Local.Given<1 ? $"The ground gives way {100*Local.Given:0}%" : "Coming free")+(Holding ? "" : "    /    Keep holding")+rock+harder;
+                if(Holding && Local.Opening) return (rock+harder).TrimStart(' ','/');
+                return "Hold Space to pull free"+rock+harder;
             }
         }
 

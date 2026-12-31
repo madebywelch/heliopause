@@ -1,3 +1,7 @@
+0400
+- Ground map labels leave your marker and its line clear
+- Flight shows boarding steps and progress pulling free
+
 0399
 - The download page explains why Windows may block the installer
 - Your account page shows your connected Discord handle

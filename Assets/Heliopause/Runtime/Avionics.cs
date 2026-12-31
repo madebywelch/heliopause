@@ -1210,6 +1210,8 @@ namespace Heliopause
                     space?!game.Path.IsBound?"ESCAPE":game.Path.OrbitSafe?"ORBIT":"BALLISTIC":
                     flying?rate>1?"CLIMB":rate< -1?"DESCENT":game.PilotSpeed>1?"CRUISE":"HOVER":
                     game.Local.Aground?"AGROUND":game.Afloat?game.Translation.sqrMagnitude>.01f?"UNDER WAY":"AFLOAT":"LANDED";
+                if(!space && !flying && !game.WaterSite && game.Crew?.Visiting!=true && !game.steps.Laddered)
+                    state=game.steps.FlightState;
                 Header(p,Driller || Swift?"":"FLIGHT",state);
                 if(Swift) Tab(p,SwiftAirTab,AirFocus,"AIR + H2O");
                 if(Driller) Tab(p,WellTab,WellFocus,"WELL >");
@@ -1357,7 +1359,7 @@ namespace Heliopause
                 cue="TOO HEAVY TO LIFT";
                 color=Gold;
             }
-            else if(game.Local.Embedded) { cue=game.Local.Opening?"BREAKING FREE":"BURIED"; color=Gold; }
+            else if(game.Local.Embedded) { cue=""; color=Gold; }
             else if(game.Route.Assisting)
             {
                 cue=game.Route.Waiting && game.Route.CanWait?
@@ -1424,6 +1426,13 @@ namespace Heliopause
             else if(game.Holding) cue="HOLDING POSITION";
             else cue=game.Local.Lifting?"LIFTING":"FREE FLIGHT";
             p.Bar(-235,-107,470,1.5f,Grid);
+            // The legs can free a wreck with the engine off. Keep any higher priority warning beside the reading.
+            if(game.Local.Embedded)
+            {
+                string progress=game.Local.Opening || game.Jacking && game.Local.Jacked
+                    ? $"BREAKING FREE {100*game.Local.Given:0}%" : $"BURIED {100*game.Local.Buried:0}%";
+                cue=cue.Length==0 ? progress : progress+"   /   "+cue;
+            }
             p.Text(0,-135,cue,18,color,true,465);
         }
 

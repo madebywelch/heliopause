@@ -997,6 +997,8 @@ namespace Heliopause
             GUI.matrix=old;
             if(plot.Local)
             {
+                // Keep other labels clear of the player and the facing tick.
+                captions.Add(new Rect(p.x-24,p.y-24,48,48));
                 GroundTag(p,"You",Color.white);
                 return;
             }
@@ -1136,6 +1138,9 @@ namespace Heliopause
                     owner.Hands.Offer(box);
                 }
                 float end=box.center.y;
+                // A nearby ship's label can otherwise break the line to "You".
+                if(!place.HasValue)
+                    captions.Add(Rect.MinMaxRect(point.x-22,Mathf.Min(end,point.y),point.x+22,Mathf.Max(end,point.y)));
                 Fill(new Rect(point.x,above?end:point.y+14,1,Mathf.Abs(end-point.y)-14),ink);
                 Fill(new Rect(right?point.x:point.x-22,end,22,1),ink);
                 Instruments.KitCard(box,rule);
