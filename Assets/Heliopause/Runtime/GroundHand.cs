@@ -1093,7 +1093,11 @@ namespace Heliopause
             bool afoot=game.Outside && !game.InOrbit && game.Seat==Expedition.Station.Walking;
             if(Time.time>asking)
             {
-                asking=Time.time+.25f;
+                // In a cut the bank can fill the view before the eyes pass under a roof.
+                var feet=Planet(game.transform.position);
+                bool cut=afoot && GroundLedger.Open(feet.x,feet.z);
+                asking=Time.time+(cut?.08f:.25f);
+                bool belowLip=cut && IntactHeight(feet.x,feet.z)-feet.y>.6;
                 var p=Planet(game.eyes.transform.position);
                 bool cave=afoot && (GroundLedger.Cover(p.x,(float)p.y,p.z)>.8f ||
                     LifeLake.InBell(p.x,(float)p.y,p.z,out var field) && p.y<field.pit.low+RimePit.Roof);
@@ -1107,7 +1111,7 @@ namespace Heliopause
                         break;
                     }
                 bool night=(free || inTube) && Shader.GetGlobalVector("_MainLightPosition").y<.02f;
-                dark=cave || night?1:0;
+                dark=belowLip || cave || night?1:0;
             }
             rest=Mathf.MoveTowards(rest,afoot?dark:0,Time.deltaTime*3);
             bool adapting=afoot && inTube && dark>0;
@@ -1133,9 +1137,21 @@ namespace Heliopause
             if(!spot.enabled) return;
             var eye=game.eyes.transform;
             var nozzle=free?game.Tools.Nozzle:null;
-            spot.transform.SetPositionAndRotation(nozzle?nozzle.position+eye.forward*.05f+eye.up*.05f:eye.TransformPoint(.16f,.12f,.1f),eye.rotation);
+            // Keep the walking beam behind the near face even when pressed against it.
+            spot.transform.SetPositionAndRotation(nozzle?nozzle.position+eye.forward*.05f+eye.up*.05f:eye.TransformPoint(0,.08f,-.35f),eye.rotation);
             // Close to a wall it dims, or the wall would burn out.
             float near=free && aimed?Mathf.Clamp01((distance-.7f)/2.6f):1;
+            // In daylight the beam can graze the lip at almost zero range.
+            // Keep a low fill until the eyes drop past the sunlit surface.
+            if(!nozzle && !inTube && Shader.GetGlobalVector("_MainLightPosition").y>.02f)
+            {
+                var head=Planet(eye.position);
+                if(GroundLedger.Open(head.x,head.z))
+                {
+                    float depth=IntactHeight(head.x,head.z)-(float)head.y;
+                    near=Mathf.Min(near,Mathf.InverseLerp(-.15f,.35f,depth));
+                }
+            }
             spot.intensity=Mathf.Lerp(spot.intensity,(30+90*adapted*near)*rest*Mathf.Lerp(.08f,1,near*near),1-Mathf.Exp(-9*Time.deltaTime));
             bounce.intensity=(.9f+2*adapted)*rest;
         }

@@ -1,3 +1,8 @@
+0445
+- Your work light comes on sooner as you step into a pit
+- Your work light no longer washes out the iron pit rim
+- Swift stays plugged in as her landing gear settles on Continue
+
 0444
 - Iron bands stay visible up close under your work light
 

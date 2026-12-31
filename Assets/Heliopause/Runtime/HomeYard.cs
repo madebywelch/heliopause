@@ -363,9 +363,12 @@ namespace Heliopause
 
         PowerPort.Socket Socket(int ship) => (ship==game.FreightPeer ? game.Hull : game.Crew?.Pilot(ship)?.Hull ?? ShipType.Kestrel).Port;
         bool Ported(int ship) => ship==game.FreightPeer?game.Model!=null:game.Crew?.Pilot(ship)!=null;
-        bool Settled(int ship)
+        bool Settled(int ship,bool plugged=false)
         {
-            if(ship==game.FreightPeer && game.Crew?.Visiting!=true) return Lying(game) && game.PilotSpeed<=.3f && !game.Lost;
+            // After Continue the struts can move a parked ship faster than the
+            // plug-in limit. Lift clears Lying immediately, even on loaded legs.
+            if(ship==game.FreightPeer && game.Crew?.Visiting!=true)
+                return Lying(game) && !game.Lost && (game.PilotSpeed<=.3f || plugged && game.Local.Sprung);
             return game.Crew?.Pilot(ship) is CrewPilot pilot && pilot.Frame.Landed && !pilot.Frame.Afloat && !pilot.Frame.Orbit && !pilot.Frame.Lost && pilot.Frame.Velocity.sqrMagnitude<=.09f;
         }
 
@@ -395,7 +398,7 @@ namespace Heliopause
             var site=v.Site;
             if(site.Cable.Plugged)
             {
-                if(Settled(site.Cable.Ship) && Port(site,site.Cable.Ship,out var port)) site.Cable.Spot=port;
+                if(Settled(site.Cable.Ship,plugged:true) && Port(site,site.Cable.Ship,out var port)) site.Cable.Spot=port;
                 else Ledger.Release(site,CableEnd.Left);
                 return;
             }
@@ -412,7 +415,7 @@ namespace Heliopause
         internal void Recheck()
         {
             foreach(var site in Ledger.Sites)
-                if(site.Cable.Plugged && (!Settled(site.Cable.Ship) || !Port(site,site.Cable.Ship,out _))) Ledger.Release(site,CableEnd.None);
+                if(site.Cable.Plugged && (!Settled(site.Cable.Ship,plugged:true) || !Port(site,site.Cable.Ship,out _))) Ledger.Release(site,CableEnd.None);
         }
 
         void Plugged(HomeSite site,in HomeLedger.HomeChange change)
