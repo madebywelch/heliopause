@@ -34,10 +34,18 @@ namespace Heliopause
             onStopwatch=true;
             began=Time.time;
             var ear=game.gameObject.AddComponent<Ear>();
+            if(only=="home-helm-proof")
+            {
+                yield return StartAtTitle();
+                yield return frames(120);
+                yield return FlySwift();
+                yield break;
+            }
             using var film=resume?System.IO.File.Create(System.IO.Path.Combine(folder,"route.mjpeg.txt")):null;
-            var image=resume?new Texture2D(960,600,TextureFormat.RGB24,false):null;
+            var image=resume?new Texture2D(640,400,TextureFormat.RGB24,false):null;
             int nextShot=1, filmedSlow=0;
-            bool filmed=false;
+            bool filmed=false, dark=false;
+            float leastAir=600;
             wallStart=Time.realtimeSinceStartupAsDouble;
             // Stop even in the middle of a long walk. No fixed game delta or clock skips.
             var steps=new Stack<IEnumerator>();
@@ -52,6 +60,16 @@ namespace Heliopause
                 yield return step.Current;
                 double now=Time.realtimeSinceStartupAsDouble,dt=now-previous;
                 previous=now;
+                if(!game.AtTitle && !game.Boarding && game.Sun.Distance>0)
+                {
+                    leastAir=Mathf.Min(leastAir,game.SuitSeconds);
+                    bool unlit=game.Sun.Direction.y<=0 || game.Sun.Visibility<=0;
+                    if(dark!=unlit)
+                    {
+                        dark=unlit;
+                        Note($"direct sun absent {dark}, sun y {game.Sun.Direction.y:F3}, visibility {game.Sun.Visibility:F3}");
+                    }
+                }
                 total++;
                 if(dt>.050) { slow++; if(filmed) filmedSlow++; }
                 filmed=resume && now-wallStart>=nextShot;
@@ -65,16 +83,17 @@ namespace Heliopause
                     image.ReadPixels(new Rect(0,0,image.width,image.height),0,0,false);
                     RenderTexture.active=prior;
                     RenderTexture.ReleaseTemporary(copy);
-                    var jpg=image.EncodeToJPG(82);
+                    var jpg=image.EncodeToJPG(65);
                     film.Write(jpg,0,jpg.Length);
                     nextShot=(int)(now-wallStart)+1;
                 }
                 peak=Math.Max(peak,dt);
                 if(now-wallStart>=minute*60)
                 {
-                    Note($"wall minute {startMinute+minute}, {total} frames, {slow} over 50 ms, worst {peak*1000:F1} ms, {game.transform.position:F1}, {game.Load.Kg:F0} kg, suit {game.SuitSeconds:F0} s, sun {game.Sun.Direction.y:F3}, hull {game.damage.Integrity:F1}, {game.Seat}, altitude {game.Altitude:F0}, {filmedSlow} slow after film, {film?.Position} bytes");
+                    Note($"wall minute {startMinute+minute}, {total} frames, {slow} over 50 ms, worst {peak*1000:F1} ms, {game.transform.position:F1}, {game.Load.Kg:F0} kg, suit {game.SuitSeconds:F0} s, minimum {leastAir:F1}, sun {game.Sun.Direction.y:F3}, visibility {game.Sun.Visibility:F3}, hull {game.damage.Integrity:F1}, {game.Seat}, altitude {game.Altitude:F0}, {filmedSlow} slow after film, {film?.Position} bytes");
                     total=slow=filmedSlow=0;
                     peak=0;
+                    leastAir=600;
                     if(minute++==(resume?45:15)) break;
                 }
             }

@@ -88,7 +88,6 @@ namespace Heliopause
                 if(game.Reading) yield return Tap(Key.F1);
                 yield return TryLeg("stock",CheckPress());
             }
-            if(oil) yield return TryLeg("pad",CheckPad());
             yield return TryLeg("printer",VisitPrinter());
             if(oil)
             {
@@ -96,21 +95,33 @@ namespace Heliopause
                 yield return TryLeg("iron",MoreIron());
             }
             yield return TryLeg("flight",FlySwift());
-            // Inspect the ship on the ground, including the repair prompt after an impact.
-            if(!game.Hovering && !game.InOrbit && !game.Lost)
+            Require(!game.Hovering && !game.InOrbit && !game.Lost,"on ground for prospecting");
+            if(game.Seat==Expedition.Station.Helm) yield return Tap(Key.F);
+            yield return PlayFor(3);
+            yield return LeaveShip1();
+            yield return Aim(Hatch1);
+            yield return PlayFor(2);
+            Note($"at hatch after flight '{game.Prompt}', hull {game.damage.Integrity:F1}");
+            Snap("after-flight");
+            if(game.damage.Integrity<100) yield return PlayFor(6,null,Key.F);
+            Require(game.Outside,"outside for prospecting");
+            yield return Tap(Key.M);
+            yield return PlayFor(5);
+            Snap("second-map");
+            yield return Tap(Key.M);
+            // Continue can restore a mooring off the exact survey lattice. Use
+            // the original survey marks even when the ship has moved away.
+            var marks=LandingSite.Showings(null).GroupBy(m=>m.name).Select(group=>group.OrderBy(m=>
+                Flat(Ground(m.latitude*OceanWorld.Radius,m.longitude*OceanWorld.Radius),Vector3.zero)).First())
+                .OrderBy(m=>m.name=="Copper"?0:m.name=="Quartz"?1:2).ToArray();
+            Require(marks.Length>0,"survey marks");
+            for(int trip=0;;trip++)
             {
-                if(game.Seat==Expedition.Station.Helm) yield return Tap(Key.F);
-                yield return PlayFor(3);
-                yield return LeaveShip1();
-                yield return Aim(Hatch1);
-                yield return PlayFor(2);
-                Note($"at hatch after flight '{game.Prompt}', hull {game.damage.Integrity:F1}");
-                Snap("after-flight");
-                if(game.damage.Integrity<100) yield return PlayFor(6,null,Key.F);
-                yield return TryLeg("prospect",Prospect());
+                var mark=marks[trip%marks.Length];
+                var target=Ground(mark.latitude*OceanWorld.Radius,mark.longitude*OceanWorld.Radius);
+                Note($"trip {trip+1}, {mark.name} at {target:F1}");
+                yield return TryLeg(mark.name,Prospect(Enum.Parse<Matter>(mark.name),target));
             }
-            Note($"end of scripted input, observation only");
-            while(true) yield return frames(1);
         }
 
         static IEnumerator CheckPress()
@@ -169,18 +180,44 @@ namespace Heliopause
         {
             yield return DrawBuilder();
             yield return Take(HomeKind.Pad);
+            var foot=game.transform.position;
+            // If the ship and shelter crowd the first circle, try farther out.
+            for(int i=0;i<24;i++)
+            {
+                var turn=Quaternion.Euler(0,i*30,0);
+                float reach=i<12?3:9;
+                var start=foot+turn*new Vector3(-3,0,reach);
+                var end=foot+turn*new Vector3(3,0,reach+6);
+                yield return Aim(start);
+                yield return frames(5);
+                if(!game.Build.Aimed) continue;
+                Note($"pad '{game.Build.Card}' '{game.Build.Note}', stock {Ledger.Stock(0)}");
+                yield return Push();
+                for(int k=1;k<=30;k++) { Look(Vector3.Lerp(start,end,k/30f)); yield return frames(1); }
+                yield return PlayFor(1);
+                Note($"drag {i}, {game.Build.Why} '{game.Build.Note}'");
+                if(game.Build.Ready) Snap("pad-drag");
+                Pointer(false);
+                yield return PlayFor(1);
+                if(Ledger.Sites.Any(site=>site.Has(HomeKind.Pad))) break;
+            }
+            Note($"pad outlines {Ledger.Sites.Sum(site=>site.Pads.Count)}, stock {Ledger.Stock(0)}");
+            Require(Ledger.Sites.Any(site=>site.Has(HomeKind.Pad)),"pad outline placed");
+        }
+
+        static IEnumerator CheckCharger()
+        {
+            yield return DrawBuilder();
+            yield return Take(HomeKind.Charger);
             for(int i=0;i<12;i++)
             {
-                yield return Aim(game.transform.position+Quaternion.Euler(0,i*30,0)*Vector3.forward*5);
-                yield return frames(6);
-                if(game.Build.Ready || game.Build.Why.ToString().Contains("Stock")) break;
+                yield return Aim(game.transform.position+Quaternion.Euler(0,i*30,0)*Vector3.forward*4);
+                yield return frames(5);
+                if(game.Build.Ready || game.Build.Why==HomeRefusal.Stock) break;
             }
-            Note($"pad {game.Build.Ready} '{game.Build.Card}' '{game.Build.Note}' '{game.Build.Keys}'");
-            yield return PlayFor(3);
-            Snap("pad-price");
+            Note($"robot '{game.Build.Card}' '{game.Build.Note}'");
             yield return Click();
-            yield return PlayFor(3);
-            Note($"pad after click '{game.Build.Note}', stock {Ledger.Stock(0)}");
+            yield return PlayFor(2);
         }
 
         static IEnumerator VisitPrinter()
@@ -232,24 +269,22 @@ namespace Heliopause
                 yield return PlayFor(2);
             }
             var chair=game.Hull.Deck.Helm;
-            yield return Go("helm",()=>chair-Vector3.forward*.85f,.4f,false,8,true);
-            yield return Aim(chair+Vector3.up);
-            yield return frames(5);
-            if(game.Prompt.Contains("Open door to the helm"))
+            var door=new Vector3(-.10f,1,1.13f);
+            yield return Go("helm door",()=>door-Vector3.forward*.65f,.18f,false,4,true);
+            yield return Aim(door);
+            for(int i=0;i<80 && !game.Prompt.Contains("Take the helm");i++)
             {
-                yield return Tap(Key.E);
-                yield return PlayFor(2);
-                yield return Go("through helm door",()=>chair-Vector3.forward*.65f,.25f,false,5,true);
-            }
-            foreach(var c in UnityEngine.Object.FindObjectsByType<Collider>())
-            {
-                if(c.name!="Helm" || c.isTrigger) continue;
-                yield return Aim(c.bounds.center);
-                if(game.Prompt.Contains("Take the helm")) break;
-            }
-            for(int i=0;i<32 && !game.Prompt.Contains("Take the helm");i++)
-            {
-                face((i%8-4)*14,10+15*(i/8));
+                if(game.Prompt.Contains("Open door to the helm"))
+                {
+                    Note($"opening helm door from {game.transform.position:F2}");
+                    yield return Tap(Key.E);
+                    yield return PlayFor(1.5f);
+                    yield return Go("through helm door",()=>door+Vector3.forward*.47f,.18f,false,4,true);
+                    Note($"through at {game.transform.position:F2}");
+                    yield return Aim(chair+Vector3.up);
+                    continue;
+                }
+                face((i%10-7)*15,5+15*(i/10%4));
                 yield return frames(3);
             }
             Require(game.Prompt.Contains("Take the helm"),$"found helm at {chair}, prompt '{game.Prompt}'");
@@ -263,57 +298,49 @@ namespace Heliopause
             yield return Helm1();
             if(!game.EngineOn) yield return Tap(Key.I);
             yield return PlayFor(10,()=>game.EngineSpool>=1);
-            yield return PlayFor(25,()=>game.Altitude>100,Key.Space);
-            Note($"lift at {game.Altitude:F0}, hovering {game.Hovering}, engine {game.EngineOn}");
-            Require(game.Hovering,"lifted");
-            if(game.GearDown) yield return Tap(Key.L);
-            yield return Tap(Key.N);
-            yield return Tap(Key.Tab);
-            yield return PlayFor(6,()=>game.InOrbit,Key.Space,Key.W);
-            yield return PlayFor(450,()=>game.InOrbit,Key.Space,Key.LeftShift);
-            Note($"climb to {game.Altitude:F0}, orbit {game.InOrbit}");
-            Snap("top");
+            double lat=game.Latitude,lon=game.SurfaceAngle;
+            double Distance()=>OceanWorld.Radius*Math.Sqrt(Math.Pow(game.Latitude-lat,2)+Math.Pow((game.SurfaceAngle-lon)*Math.Cos(lat),2));
+            yield return PlayFor(25,()=>game.Hovering && game.Local.Clearance>75,Key.Space);
+            Note($"lift at {game.Altitude:F0}, hovering {game.Hovering}, engine {game.EngineOn}, clearance {game.Local.Clearance:F1}");
+            Require(game.Hovering && game.Local.Clearance>10,"lifted");
+            yield return PlayFor(6,null,Key.W);
             yield return PlayFor(20,()=>game.PilotVelocity.magnitude<2,Key.X);
-            if(game.InOrbit)
-            {
-                yield return Tap(Key.F);
-                yield return PlayFor(3);
-                yield return LeaveShip1();
-                yield return PlayFor(8,null,Key.W);
-                Note($"walk outside {game.Outside}, air {game.SuitSeconds:F0}");
-                Snap("spacewalk");
-                yield return PlayFor(35,()=>!game.Outside,Key.F);
-                yield return Helm1();
-            }
-            yield return PlayFor(450,()=>!game.InOrbit && game.Local.Clearance<800,Key.C);
-            yield return PlayFor(20,()=>game.PilotVelocity.magnitude<15 || !game.Hovering,Key.X);
+            Note($"crossing {Distance():F0} m, clearance {game.Local.Clearance:F1}, speed {game.PilotVelocity.magnitude:F1}");
+            Snap("crossing");
             if(!game.GearDown) yield return Tap(Key.L);
-            yield return PlayFor(120,()=>!game.Hovering || game.Local.Clearance<40,Key.C);
-            yield return PlayFor(8,()=>!game.Hovering || game.PilotVelocity.magnitude<4,Key.X);
-            yield return PlayFor(30,()=>!game.Hovering,Key.C);
-            yield return PlayFor(5);
-            Note($"descent at {game.Altitude:F0}, hovering {game.Hovering}, hull {game.damage.Integrity:F1}");
+            for(int i=0;i<100 && game.Hovering;i++)
+            {
+                float h=game.Local.Clearance;
+                float speed=h>60?12:h>12?5:1.6f;
+                if(game.VerticalSpeed < -speed) yield return PlayFor(.25f,null,Key.X);
+                else yield return PlayFor(.25f,null,Key.C);
+            }
+            yield return PlayFor(3);
+            Note($"arrival {Distance():F0} m, hovering {game.Hovering}, clearance {game.Local.Clearance:F1}, hull {game.damage.Integrity:F1}");
             Snap("touchdown");
+            Require(!game.Hovering && !game.Lost && Distance()>30,"landed away from start");
         }
 
-        static IEnumerator Prospect()
+        static IEnumerator Prospect(Matter ore,Vector3 target)
         {
-            yield return Tap(Key.M);
-            yield return PlayFor(5);
-            Snap("second-map");
-            yield return Tap(Key.M);
-            var here=LandingSite.Current;
-            foreach(var pin in here.Finds.OrderBy(f=>f.name=="Copper"?0:1))
+            yield return Go(ore.ToString(),()=>target,2.7f);
+            if(Flat(target,game.transform.position)<10)
             {
-                var ore=Enum.Parse<Matter>(pin.name);
-                Vector3 Target()=>Ground(here.East+pin.east,here.North+pin.north);
-                yield return Go(pin.name,Target,3);
-                if(Flat(Target(),game.transform.position)>10) continue;
-                yield return Dig(ore,Lumps(ore)+5);
+                yield return Dig(ore,Lumps(ore)+8);
                 State("more "+ore);
                 yield return HandsFree();
-                yield return Go("back with "+ore,()=>Yard1,2);
             }
+            if(Home1!=null && Home1.Has(HomeKind.Furnace))
+            {
+                yield return Go("return to furnace",()=>World(Home1,Vector3.zero),5);
+                if(Flat(game.transform.position,World(Home1,Vector3.zero))<12)
+                {
+                    yield return Stoke();
+                    yield return Leave();
+                    yield return TryLeg("robot with bars",CheckCharger());
+                }
+            }
+            yield return Go("back to Swift",()=>Yard1,2);
         }
     }
 }

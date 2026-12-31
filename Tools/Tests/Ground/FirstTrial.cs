@@ -509,6 +509,11 @@ namespace Heliopause
             Require(Home1!=null,"the crate unfolds");
             Note($"found room for the crate in {Time.time-t:F0} s, {Flat(World(Home1,Vector3.zero),game.Hull.Port.Contact):F0} m from the port of the ship");
             yield return Wait("the shelter",()=>game.Home.Of(Home1).Rising.Count==0,20);
+            if(onStopwatch)
+            {
+                yield return TryLeg("pad",CheckPad());
+                yield return TryLeg("charger",CheckCharger());
+            }
             yield return Enter();
             Note($"in the shelter {game.Home.Indoors}");
             yield return DrawBuilder();
