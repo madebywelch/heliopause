@@ -1,3 +1,6 @@
+0439
+- You no longer fall through the far wall of the first iron pit
+
 0438
 - Completed quests keep the plan and hide material shortages
 

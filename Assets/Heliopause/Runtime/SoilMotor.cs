@@ -46,6 +46,7 @@ namespace Heliopause
         internal const float Lowest=1.2f;
         const int Points=8;
         static readonly Vector2[] Round=Circle();
+        readonly Expedition game;
         readonly CharacterController capsule;
         readonly Transform body;
         // The slope that carries him, and the one that the faces under him have. Over
@@ -75,6 +76,7 @@ namespace Heliopause
             this.capsule=capsule;
             tread=capsule.stepOffset;
             body=capsule.transform;
+            game=capsule.GetComponent<Expedition>();
         }
 
         static Vector2[] Circle()
@@ -257,6 +259,24 @@ namespace Heliopause
         // Whoever meets a wall at a sharp angle turns along it with the pace he had.
         static float Glance(float into,float along) => Mathf.Lerp(1/Mathf.Max(.1f,along),1,Mathf.SmoothStep(0,1,Mathf.InverseLerp(.35f,.8f,into)));
 
+        // A capsule already touching an overhang can miss the bank on its
+        // next sweep. Stop at the bank while the boot rays still have a floor.
+        // Leave room to step up, to walk under a roof and to back out.
+        bool IntoBank(Vector3 start,Vector3 end)
+        {
+            var p=game.Rotation*end;
+            double east=game.Latitude*OceanWorld.Radius, north=game.SurfaceAngle*OceanWorld.Radius;
+            float y=game.Local.Position.y+p.y;
+            var was=game.Rotation*start;
+            // A lip can catch the helmet while there is air at the boots.
+            float head=y+Height-.2f;
+            if(GroundLedger.Gap(east+p.x,head,north+p.z) is float room && room<.12f &&
+                room<(GroundLedger.Gap(east+was.x,head,north+was.z) ?? .12f)) return true;
+            if(GroundLedger.Gap(east+p.x,y+.05f,north+p.z) is not float gap || gap>=0 ||
+                GroundLedger.Gap(east+p.x,y+Step,north+p.z) is not <0) return false;
+            return gap<(GroundLedger.Gap(east+was.x,y+.05f,north+was.z) ?? 0);
+        }
+
         internal CollisionFlags Move(Vector3 step,float dy,bool supported,float gravity,float dt)
         {
             var flags=CollisionFlags.None;
@@ -265,9 +285,16 @@ namespace Heliopause
             if(supported) Steep(ref step,gravity,dt);
             else { slide=Vector3.zero; Slipping=false; }
             float lift=supported ? Step : Tuck;
+            var start=feet;
             feet+=Aside(feet,lift,dt);
             var from=feet;
             if(Slide(ref feet,step,lift)) flags|=CollisionFlags.Sides;
+            if(feet!=start && IntoBank(start,feet))
+            {
+                first=(start-feet).normalized;
+                feet=from=start;
+                flags|=CollisionFlags.Sides;
+            }
             float went=(feet-from).magnitude;
             if(supported)
             {
