@@ -6,6 +6,7 @@ namespace Heliopause
     // One draw call per glass face. Geometry is specified in millimetres, including key labels.
     sealed class Panel
     {
+        readonly bool translateHints;
         readonly Font font;
         readonly Mesh mesh;
         readonly List<Vector3> vertices=new(2400);
@@ -14,8 +15,9 @@ namespace Heliopause
         readonly List<Color> colors=new(2400);
         public Transform Mount {get;}
 
-        public Panel(Transform mount, Font typeface, Material material)
+        public Panel(Transform mount, Font typeface, Material material,bool translateHints=false)
         {
+            this.translateHints=translateHints;
             Mount=mount;
             font=typeface;
             mesh=new Mesh {name=mount.name};
@@ -123,7 +125,7 @@ namespace Heliopause
 
         public void Text(float x,float y,string text,float size,Color c,bool center=false,float width=0)
         {
-            text=Hands.Print(text);
+            if(translateHints) text=Hands.Print(text);
             float scale=size/64;
             if(center || width>0)
             {

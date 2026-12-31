@@ -7,15 +7,6 @@ namespace Heliopause
         internal bool OreMode {get;private set;}
         internal OreSweep Minerals => game.weather.Minerals;
         bool CanPulse => OreSweep.AtHelm(game) && CanSurvey && MapMount;
-        string ScanLabel(string key,string label)
-        {
-            if(game.Hands.OnPad) return label;
-            if(!KeyMap.Changed) return key+"  "+label;
-            return KeyMap.Told+KeyMap.Now(KeyMap.Place.Helm,key).ToUpperInvariant()+"  "+label;
-        }
-
-        string PulseHint => game.Hands.OnPad?"MORE / SCAN PULSE":ScanLabel("TAB","PULSE");
-
         internal void ResetScan()
         {
             OreMode=LifeMap=fullScope=false;
@@ -105,7 +96,7 @@ namespace Heliopause
                 p.Circle(Scope,Mathf.Max(2,ScopeRadius*sweep.Across),2.5f,Cyan);
             Bow(p,Scope);
             p.Bar(-235,-108,470,1.5f,Grid);
-            Tab(p,ModeTab,ModeFocus,ScanLabel("N","ORE"));
+            Tab(p,ModeTab,ModeFocus,"ORE");
             p.Text(-62,-135,$"{span:0} M",16,White,false,60);
 
             if(sweep.Count==0)
@@ -113,7 +104,7 @@ namespace Heliopause
                 Readout(p,55,"SCAN REACH",$"{game.ObservedHull.OreRange:0} M",White);
                 Readout(p,-8,"RESOURCES","ORE + LIQUIDS",Cyan);
                 Readout(p,-71,high?"DESCEND TO SCAN":"SURFACE PULSE",
-                    high?$"BELOW {game.ObservedHull.OreRange:0} M":waiting?"SYNCING":sweep.Running?"SCANNING":PulseHint,high?Gold:White);
+                    high?$"BELOW {game.ObservedHull.OreRange:0} M":waiting?"SYNCING":sweep.Running?"SCANNING":"READY",high?Gold:White);
                 return;
             }
 

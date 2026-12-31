@@ -944,7 +944,7 @@ namespace Heliopause
                 p.Text(63,35,$"{scan.Distance:0.0} m",8.4f,White,true,38);
                 p.Bar(-82,30,164,.7f,Grid);
                 p.Text(-82,linked?17:12,name,14,White,false,164);
-                if(linked) p.Text(-82,7,"F1   Almanac",8,Cyan,false,164);
+                if(linked) p.Text(-82,7,"In Almanac",8,Cyan,false,164);
             }
             // Far off, the lower half holds what little can be made out.
             void Faint(string seen,Color accent)

@@ -316,9 +316,9 @@ namespace Heliopause
         public string Hint(Expedition game,bool inspecting=false)
         {
             var route=game.Route;
-            if(route.Active) return $"Warp {Avionics.TimeLeft(route.SecondsLeft)}   J exit";
-            if(route.Waiting && route.CanWait) return $"Wait 30×  {route.WaitSeconds/game.Warp:0} s  J cancel";
-            if(route.Assisting) return "Aligning    J cancel";
+            if(route.Active) return $"Warp {Avionics.TimeLeft(route.SecondsLeft)}";
+            if(route.Waiting && route.CanWait) return $"Wait 30×  {route.WaitSeconds/game.Warp:0} s";
+            if(route.Assisting) return "Aligning";
             if(game.Bay?.Isolated==true) return "Reset drive isolator";
             if(!game.InOrbit)
             {
@@ -336,11 +336,10 @@ namespace Heliopause
                 if(route.WaitRequired) return $"Clear in {route.WaitSeconds/30:0} s at 30×";
                 return route.Aligned ? "Aligned" : "Auto alignment";
             }
-            if(game.Warp>1) return "Time 30×    T resume";
-            if(OverTag) return "Click to warp";
-            if(!game.EngineOn) return "I ignite   /   Opt + click";
-            if(route.WaitRequired) return "Blocked   J to wait";
-            return Free ? "Click to warp" : "J warp   /   Opt + click";
+            if(game.Warp>1) return "Time 30×";
+            if(!game.EngineOn) return "Engine off";
+            if(route.WaitRequired) return "Path blocked";
+            return route.Aligned?"Aligned":"Alignment required";
         }
 
         public string Command(Expedition game)

@@ -131,8 +131,6 @@ namespace Heliopause
                     !InOrbit?"Ground below. The reel is bringing you in.":"Air ahead. The reel is bringing you in.";
                 if(AirWarning) return AirText;
                 if(Elements.Warning!=null) return Elements.Warning;
-                // The unpowered ship cannot show a power failure on her screens.
-                if(InCabinView && !Power.Live) return "Power depleted";
                 if(Walk.Floating && !Walk.Left && Walk.WindPull) return "Air drag on the suit";
                 return null;
             }

@@ -8,14 +8,15 @@ namespace Heliopause
     public sealed partial class FaunaField
     {
         const int Fish=100;
-        static readonly int[] choices={Reedhart,Frostback,Riftstalker,Ledgehorn,Ferndiver,Lowmane,Stonepip,Fish,Fish+1,Fish+2};
+        static readonly int[] choices={Reedhart,Frostback,Riftstalker,Ledgehorn,Ferndiver,Lowmane,Stonepip,Cellarer,Fish,Fish+1,Fish+2};
         internal static ReadOnlySpan<int> AnimalChoices => choices;
         internal static string AnimalName(int species) => species>=Fish?
             new MarineContact{Species=(MarineSpecies)(species-Fish)}.Name:
-            species==Stonepip?"Stonepip colony":FaunaModels.Build(species).Name;
+            species==Cellarer?"Cellarer town":species==Stonepip?"Stonepip colony":FaunaModels.Build(species).Name;
 
         internal static Vector3 AnimalSize(int species)
         {
+            if(species==Cellarer) return new Vector3(64,.4f,64);
             if(species==Stonepip) return new Vector3(114,.25f,114);
             if(species>=Fish)
                 return species==Fish+1?new Vector3(3.5f,.48f,3.25f):
@@ -60,10 +61,16 @@ namespace Heliopause
             warning=null;
             if(GuestPlacing) return "Only the host can place animals";
             if(Array.IndexOf(choices,species)<0) return "Animal unavailable";
-            if(world!=World || point.World!=World || game.InOrbit || game.Route.Active || game.Lost)
+            if((species!=Cellarer && world!=World) || point.World!=World || game.InOrbit || game.Route.Active || game.Lost)
                 return "Choose nearby ground";
             if(!float.IsFinite(heading)) return "Choose a direction";
             if(frameSeconds>1f/30) return "Below 30 frames per second. Wait or remove an animal";
+            if(species==Cellarer)
+            {
+                if(World!=Ochre) return "Only on Ochre";
+                warning="Stay over 25 m from every hole for three quiet minutes";
+                return Colonies.CellarSite(point.East,point.North);
+            }
             double x=point.East,z=LifeLand.Nearest(point.North,eyeZ);
             if(Away(x,z)>ActShy || !TryFloor(x,z,out float y)) return "Choose nearby ground";
             if(species>=Fish)
@@ -95,6 +102,17 @@ namespace Heliopause
             string why=AnimalSite(species,point,out _,heading);
             if(why!=null) return why;
             double now=LifeClock.Now;
+            if(species==Cellarer)
+            {
+                for(int attempt=0;attempt<12;attempt++)
+                {
+                    uint seed=(LifeHash.Of(++placementSerial,(uint)now)&~127u)|124u;
+                    if(!Colonies.DigCellar(point.East,point.North,seed,heading*Mathf.Deg2Rad)) continue;
+                    key=seed;
+                    return null;
+                }
+                return "Needs a wider stretch of undisturbed sand";
+            }
             if(species==Stonepip)
             {
                 uint town=(LifeHash.Of(++placementSerial,(uint)now)&~127u)|126u;
@@ -153,7 +171,9 @@ namespace Heliopause
                 distanceToObstruction=d;
                 key=p.Herd;
             }
-            uint town=colonies?.AimedTown(ray,distanceToObstruction,east,north,height,inverse)??0;
+            uint town=World==Ochre
+                ? colonies?.AimedCellar(ray,distanceToObstruction)??0
+                : colonies?.AimedTown(ray,distanceToObstruction,east,north,height,inverse)??0;
             return town!=0?town:key;
         }
 
@@ -180,6 +200,7 @@ namespace Heliopause
         internal string RemoveAnimal(uint key)
         {
             if(GuestPlacing) return "Only the host can remove animals";
+            if(colonies?.RemoveCellar(key)==true) return null;
             if(colonies?.RemoveTown(key)==true) return null;
             for(int i=0;i<Count;i++)
                 if(animals[i].placed && animals[i].pose.Herd==key)
@@ -287,6 +308,123 @@ namespace Heliopause
 
     internal sealed partial class ColonyField
     {
+        readonly System.Collections.Generic.List<LifeTown> nearbyCellars=new();
+        uint cellarPlanet;
+
+        double CellarDistance(double x,double z)
+        {
+            var eye=game.Rotation*game.eyes.transform.position;
+            return RangeSquared(x-game.Latitude*Radius-eye.x,z-game.SurfaceAngle*Radius-eye.z);
+        }
+
+        static bool OpenSand(double x,double z) => Dry(x,z,out _,out _) &&
+            !GroundLedger.Disturbed(x,z) && !Homes.Occupied(Ochre,x,z,.7f);
+
+        internal string CellarSite(double x,double z)
+        {
+            if(game.OverGround>=60 || CellarDistance(x,z)>90*90) return "Choose nearby ground";
+            if(LifeTown.Placed.Count>=Towns) return "Two Cellarer towns already nearby";
+            if(!OpenSand(x,z)) return "Needs undisturbed dry ground";
+            switch(LifeTown.Judge(x,z,out _))
+            {
+                case LifeTown.Refusal.None: break;
+                case LifeTown.Refusal.Cold: return "Too cold for Cellarers";
+                case LifeTown.Refusal.Hot:
+                case LifeTown.Refusal.Noon: return "Too hot for Cellarers";
+                case LifeTown.Refusal.Dry: return "Needs frost or fog at night";
+                default: return "Needs level, deep sand";
+            }
+            // Panewort has four bed strips. Count even hidden towns that could
+            // share the 180 m survey when a building is taken away.
+            if(!LifeTown.Around(x,z,360,nearbyCellars,true)) return "Checking nearby towns";
+            if(nearbyCellars.Count>=4) return "Too many Panewort beds nearby";
+            foreach(var town in nearbyCellars)
+                if(RangeSquared(x-town.East,z-town.North)<64*64) return "Too close to another Cellarer town";
+            return null;
+        }
+
+        internal bool DigCellar(double x,double z,uint key,float heading,bool guest=false)
+        {
+            foreach(var t in LifeTown.Placed) if(t.Seed==key) return false;
+            if(!guest)
+            {
+                if(game.Trays.ContainsKey(key)) return false;
+                foreach(var t in nearbyCellars) if(t.Seed==key) return false;
+            }
+            var town=LifeTown.Settle(x,z,key,heading);
+            if(town==null) return false;
+            if(!guest)
+                foreach(var m in town.Mouths) if(!OpenSand(m.East,m.North)) return false;
+            cellarPlanet=Seed(Ochre);
+            town.Report=guest?Time.unscaledTime:float.PositiveInfinity;
+            LifeTown.Placed.Add(town);
+            nextLook=nextDistant=0;
+            return true;
+        }
+
+        internal void FollowCellars(ReadOnlySpan<uint> keys,Span<LifeSite> sites)
+        {
+            for(int i=LifeTown.Placed.Count-1;i>=0;i--)
+            {
+                var town=LifeTown.Placed[i];
+                if(keys.IndexOf(town.Seed)<0) RemoveCellar(town.Seed);
+                else town.Report=Time.unscaledTime;
+            }
+            for(int i=0;i<keys.Length;i++)
+                DigCellar(sites[i].East,sites[i].North,keys[i],sites[i].Heading,true);
+        }
+
+        internal void ExpireCellars()
+        {
+            for(int i=LifeTown.Placed.Count-1;i>=0;i--)
+            {
+                var t=LifeTown.Placed[i];
+                if(World!=Ochre || cellarPlanet!=Seed(Ochre) || game.InOrbit || game.Route.Active || game.Lost ||
+                    Time.unscaledTime-t.Report>2 || float.IsPositiveInfinity(t.Report) &&
+                    (game.OverGround>=60 || CellarDistance(t.East,t.North)>400*400)) RemoveCellar(t.Seed);
+            }
+        }
+
+        internal bool RemoveCellar(uint key)
+        {
+            for(int i=0;i<LifeTown.Placed.Count;i++)
+            {
+                var t=LifeTown.Placed[i];
+                if(t.Seed!=key) continue;
+                LifeTown.Placed.RemoveAt(i);
+                cellars.Remove(t);
+                chimneys.Remove(t);
+                crowds.Remove(key);
+                gardens.Remove(key);
+                swarms.Remove(key);
+                nextLook=nextDistant=0;
+                return true;
+            }
+            return false;
+        }
+
+        internal uint AimedCellar(Ray ray,float limit)
+        {
+            uint key=0;
+            foreach(var t in LifeTown.Placed)
+            {
+                void Hit(double x,double z,float size,float lift)
+                {
+                    if(!Dry(x,z,out float y,out var up)) return;
+                    var center=Surface(x,z,y+lift,up,game).GetPosition();
+                    if(!new Bounds(center,Vector3.one*size).IntersectRay(ray,out float d) || d>limit) return;
+                    limit=d;
+                    key=t.Seed;
+                }
+                Hit(t.East,t.North,1.35f,.15f);
+                foreach(var m in t.Mouths) Hit(m.East,m.North,.52f,0);
+                if(!TryCrowd(t,out var crowd)) continue;
+                foreach(var seat in crowd.Seats)
+                    if(!seat.Under) Hit(t.East+seat.At.x,t.North+seat.At.y,.32f,.06f-seat.Depth);
+            }
+            return key;
+        }
+
         internal string TownSite(double x,double z)
         {
             if(active>=Towns) return "Two Stonepip colonies already nearby";

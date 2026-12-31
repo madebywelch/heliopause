@@ -16,7 +16,7 @@ namespace Heliopause
         internal const int Bytes=48;        // For one animal
         const byte None=255, Unsaid=254;    // A companion that is nobody, or not in this packet
         internal const byte BankTag=254;
-        const byte PastureTag=253,TownTag=252;
+        const byte PastureTag=253,TownTag=252,CellarTag=251;
         bool reportingTowns;
         Sample[] incoming=new Sample[FaunaField.Capacity], current=new Sample[FaunaField.Capacity];
         int count,owner=-1,world=-1;
@@ -268,8 +268,10 @@ namespace Heliopause
         internal override Verdict Receive(int source,BinaryReader reader)
         {
             byte tag=reader.ReadByte();
-            if(tag==TownTag)
+            if(tag==TownTag || tag==CellarTag)
             {
+                bool cellar=tag==CellarTag;
+                int home=cellar?OceanWorld.Ochre:0;
                 if(source!=0 || crew.IsHost) return Verdict.Malformed;
                 uint planet=reader.ReadUInt32();
                 int n=reader.ReadByte();
@@ -280,13 +282,14 @@ namespace Heliopause
                 {
                     keys[i]=reader.ReadUInt32();
                     sites[i]=new LifeSite{East=reader.ReadDouble(),North=reader.ReadDouble(),Heading=reader.ReadSingle()};
-                    if((keys[i]&127)!=126 || !double.IsFinite(sites[i].East) || !double.IsFinite(sites[i].North) ||
+                    if((keys[i]&127)!=(cellar?124u:126u) || !double.IsFinite(sites[i].East) || !double.IsFinite(sites[i].North) ||
                         !float.IsFinite(sites[i].Heading)) return Verdict.Malformed;
                 }
                 if(reader.BaseStream.Position!=reader.BaseStream.Length) return Verdict.Malformed;
-                if(OceanWorld.World!=0 || planet!=OceanWorld.Seed(0) || game?.Fauna==null ||
+                if(OceanWorld.World!=home || planet!=OceanWorld.Seed(home) || game?.Fauna==null ||
                     crew.LocalPeer<0 || Authority(crew.LocalPeer,AuthorityRadius)!=source) return Verdict.Ignored;
-                game.Fauna.FollowTowns(keys,sites);
+                if(cellar) game.Fauna.Colonies.FollowCellars(keys,sites);
+                else game.Fauna.FollowTowns(keys,sites);
                 return Verdict.Applied;
             }
             if(tag==BankTag)
@@ -402,24 +405,32 @@ namespace Heliopause
             }
             using var stream=new MemoryStream(2560);
             using var writer=new BinaryWriter(stream);
-            if(whole && crew.IsHost && crew.LocalPeer==0 && OceanWorld.World==0)
+            if(whole && crew.IsHost && crew.LocalPeer==0 && (OceanWorld.World==0 || OceanWorld.World==OceanWorld.Ochre))
             {
                 var towns=game.Fauna.Colonies;
-                int n=0;
-                for(int i=0;i<towns.Count;i++) if(towns[i].placed) n++;
+                bool cellar=OceanWorld.World==OceanWorld.Ochre;
+                int n=cellar?LifeTown.Placed.Count:0;
+                if(!cellar) for(int i=0;i<towns.Count;i++) if(towns[i].placed) n++;
                 if(n>0 || reportingTowns)
                 {
-                    writer.Write(TownTag);
-                    writer.Write(OceanWorld.Seed(0));
+                    writer.Write(cellar?CellarTag:TownTag);
+                    writer.Write(OceanWorld.Seed(OceanWorld.World));
                     writer.Write((byte)n);
-                    for(int i=0;i<towns.Count;i++)
+                    void Site(uint key,double east,double north,float heading)
+                    {
+                        writer.Write(key);
+                        writer.Write(east);
+                        writer.Write(north);
+                        writer.Write(heading);
+                    }
+                    if(cellar)
+                    {
+                        foreach(var t in LifeTown.Placed) Site(t.Seed,t.East,t.North,t.Heading);
+                    }
+                    else for(int i=0;i<towns.Count;i++)
                     {
                         var t=towns[i];
-                        if(!t.placed) continue;
-                        writer.Write(t.key);
-                        writer.Write(t.east);
-                        writer.Write(t.north);
-                        writer.Write(t.heading);
+                        if(t.placed) Site(t.key,t.east,t.north,t.heading);
                     }
                     Send(stream.ToArray());
                     stream.SetLength(0);

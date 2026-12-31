@@ -1024,6 +1024,9 @@ namespace Heliopause
             slinging=Slinging.None;
             reeled=null;
             if (ChangingSeat || Exterior || Walk.Floating || Fall.Loose || Feet.OnBack && Seat==Station.Walking) return;
+            // The helm handles Leave directly. An invisible Stand prompt
+            // would reserve the HUD row and suppress flight hints.
+            if(Seat==Station.Helm) return;
             if (Seat != Station.Walking)
             {
                 focus = Use.Rise;
@@ -1586,6 +1589,9 @@ namespace Heliopause
                 Attitude=new(Mathf.DeltaAngle(0,Attitude.x+change),Attitude.y);
         }
 
+        const string LiftCountKey="Heliopause.Pilot.LiftOffs";
+        internal bool LearningLaunch => PlayerPrefs.GetInt(LiftCountKey)<3;
+
         // Pressed anew, or held on from before.
         void Lift(bool pressed,bool toHold=false)
         {
@@ -1604,6 +1610,8 @@ namespace Heliopause
             CastOff();
             ThrustCut=false;
             Local.Lift(toHold);
+            if(Seat==Station.Helm && LearningLaunch && !Application.isBatchMode)
+                PlayerPrefs.SetInt(LiftCountKey,PlayerPrefs.GetInt(LiftCountKey)+1);
             sounds.Lift();
         }
 

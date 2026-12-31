@@ -176,7 +176,7 @@ namespace Heliopause
             }
             Bow(p,Scope);
             p.Bar(-235,-108,470,1.5f,Grid);
-            Tab(p,ModeTab,ModeFocus,ScanLabel("N","WILDLIFE"));
+            Tab(p,ModeTab,ModeFocus,"WILDLIFE");
             p.Text(-62,-135,$"{LifeRange:0} M",16,White,false,60);
             if(sensor.Count==0)
             {
@@ -186,7 +186,7 @@ namespace Heliopause
                 Readout(p,-71,near?"GROUND CLEARANCE":"ALTITUDE",
                     SpaceRange((near?game.Local.Clearance:game.Altitude)*.001),White);
                 if(sensor.Operating) p.Text(8,-135,$"SWEEP   {LifeDetector.SweepSeconds:0.0} S",17,Cyan);
-                else if(near) p.Text(8,-135,PulseHint,17,Cyan,false,226);
+                else if(near) p.Text(8,-135,"READY",17,Cyan,false,226);
                 return;
             }
 

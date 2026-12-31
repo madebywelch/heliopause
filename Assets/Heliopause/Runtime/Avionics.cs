@@ -288,7 +288,7 @@ namespace Heliopause
                     game.HelmAction("Ramp");
                     next=0;
                 }
-                return game.RampRequested?"G   Close the stern ramp":"G   Open the stern ramp";
+                return game.RampRequested?"Close the stern ramp":"Open the stern ramp";
             }
             if(focus==SealFocus)
             {
@@ -419,13 +419,14 @@ namespace Heliopause
 
         string KeyLabel(int index) => index switch
         {
-            0 when game.InOrbit => game.Route.Assisting?"CANCEL":game.Route.Active ? "EXIT":"JUMP",
+            0 when game.InOrbit => game.Route.Assisting?"CANCEL":game.Route.Active ? "EXIT WARP":"WARP",
             0 when LifeMap => fullScope?"AUTO":"FULL",
             4 when game.InOrbit => game.Warp>1?"1X":"30X",
             1 when !game.Hovering && !game.InOrbit => "LIFT",
             1 when !game.Holding => "BRAKE",
             1 => "FREE",
             3 when WeatherChart => "NAV",
+            6 => game.EngineOn?"STOP":"START",
             _ => Labels[index]
         };
 
@@ -481,13 +482,13 @@ namespace Heliopause
             typeface.RequestCharactersInTexture(game.Map.Letters,64);
             ink.mainTexture=typeface.material.mainTexture;
             bool power=game.systems.IsOn("Instruments");
-            launchCue=LaunchCue.None;
             if(power && game.PowerPercent>0)
             {
                 Navigation(screens[0]);
                 Flight(screens[1]);
                 if(!Swift) Environment(screens[2]);
             }
+            else EmergencyLamps(screens[1]);
             if(rigPanel!=null && rigPanel.Mount.gameObject.activeSelf)
             {
                 if(power && game.PowerPercent>0 && !game.Exterior &&
@@ -517,6 +518,33 @@ namespace Heliopause
                 }
                 panel.Present();
             }
+        }
+
+        // Independent lamps behind the flight glass. Only the legends light
+        // when the page is dark, including with instruments switched off.
+        void EmergencyLamps(Panel p)
+        {
+            void Lamp(float y,string legend,Color tint)
+            {
+                p.Bar(-200,y,8,34,tint);
+                p.Text(0,y-12,legend,34,tint,true,362);
+                p.Bar(192,y,8,34,tint);
+            }
+
+            if(!game.Power.Live) Lamp(-71,"POWER DEPLETED",Gold);
+
+            var air=game.Atmosphere;
+            var layout=game.ObservedHull.Air;
+            bool lowPressure=false,lowOxygen=false;
+            for(var room=ShipAir.Room.Cabin;room<=ShipAir.Room.WetRoom;room++)
+            {
+                // Turnstone's drill room is always open to the outside.
+                if(layout.Volume(room)<=0 || layout.Airy && room==ShipAir.Room.Cargo) continue;
+                lowPressure|=air.Pressure(room)<80;
+                lowOxygen|=air.Oxygen(room)<85;
+            }
+            if(!game.damage.CanSeal) Lamp(65,LeakAlert(game.damage.StrongestLeak),Red);
+            if(lowPressure || lowOxygen) Lamp(-3,lowPressure?"LOW PRESSURE":"LOW AIR",Red);
         }
 
         static void Header(Panel p,string name,string state,bool warn=false)
@@ -606,8 +634,6 @@ namespace Heliopause
             p.Text(0,-59,$"{route.Progress*100:0.0}%",22,White,true);
             p.Text(164,-27,"ARRIVAL IN",14,Muted,true);
             p.Text(164,-59,TimeLeft(route.SecondsLeft),22,White,true,136);
-            p.Bar(-235,-92,470,1.5f,Grid);
-            p.Text(0,-127,"J   EXIT WARP TO FREE FLIGHT",16,Cyan,true);
         }
 
         // Project the surveyed clearing onto the local tangent plane. Use the
@@ -728,7 +754,7 @@ namespace Heliopause
             string back=WeatherChart?"< WX":"< NAV";
             if(LifeMap)
             {
-                if(OreMode) Tab(p,WorldTab,WorldFocus,ScanLabel("TAB","PULSE"),Minerals.Running);
+                if(OreMode) Tab(p,WorldTab,WorldFocus,"PULSE",Minerals.Running);
                 else Tab(p,WorldTab,WorldFocus,scanning?"AUTO ON":"AUTO OFF",scanning);
                 Tab(p,LifeTab,LifeFocus,WorldSurvey?"< WORLD":back);
             }
@@ -1155,28 +1181,8 @@ namespace Heliopause
             return drop+VerticalBrakeDistance(velocity.magnitude,velocity.y,scale);
         }
 
-        internal enum LaunchCue { None, Start, Lift }
-        LaunchCue launchCue;
-
-        // The mesh refreshes less often than the camera moves. Check the last
-        // painted cue against the current view, including both ends of the row.
-        internal bool ShowsLaunch(LaunchCue command)
-        {
-            if(command!=launchCue || command==LaunchCue.None || !ScreensOn || game.PowerPercent<=0 || game.Exterior) return false;
-            var face=screens[1].Mount;
-            var camera=game.eyes;
-            if(!face.gameObject.activeInHierarchy || Vector3.Dot(face.position-camera.transform.position,face.forward)<=0) return false;
-            bool Visible(float x,float y)
-            {
-                var point=camera.WorldToViewportPoint(face.TransformPoint(x,y,0));
-                return point.z>camera.nearClipPlane && point.x>=0 && point.x<=1 && point.y>=0 && point.y<=1;
-            }
-            return Visible(-.233f,-.14f) && Visible(.233f,-.14f) && Visible(-.233f,-.117f) && Visible(.233f,-.117f);
-        }
-
         void Flight(Panel p)
         {
-            launchCue=LaunchCue.None;
             if(Driller && wellPage) { ShowWell(p); return; }
             var mass=game.Mass;
             bool flying=game.Local.Active;
@@ -1207,7 +1213,7 @@ namespace Heliopause
                 Header(p,Driller || Swift?"":"FLIGHT",state);
                 if(Swift) Tab(p,SwiftAirTab,AirFocus,"AIR + H2O");
                 if(Driller) Tab(p,WellTab,WellFocus,"WELL >");
-                string gear=game.GearDown ? $"GEAR {game.damage.LegsIntact}/4" : game.GearApproach ? "GEAR UP   L" : "GEAR UP";
+                string gear=game.GearDown ? $"GEAR {game.damage.LegsIntact}/4" : "GEAR UP";
                 p.Text(-16,118,gear,17,gearColor,true,150);
                 float limiter=game.Limiter;
                 Color tint=focus==LimiterFocus || game.Boosting?Gold:Cyan;
@@ -1264,7 +1270,7 @@ namespace Heliopause
                 // The field keeps the heat of the star off. Whoever leaves it here burns.
                 if(game.Sun.Flux>HullDamage.SolarLimit)
                     p.Text(0,-135,"PASSING THE STAR   /   STAY IN WARP",18,Gold,true,465);
-                else p.Text(0,-135,"AUTO CAPTURE   /   J   EXIT WARP",18,White,true,465);
+                else p.Text(0,-135,"IN WARP   /   AUTO CAPTURE",18,White,true,465);
                 return;
             }
             float thrustScale=mass.AccelerationScale;
@@ -1279,26 +1285,24 @@ namespace Heliopause
             Color color=White;
             if(game.damage.Integrity<=0)
             {
-                cue=StarMap.AtHelm(game) && StarMap.CanShow(game) && game.Manifest.CanRepair(game)==null ?
-                    $"DRIVE LOCKED   /   M   SHIP   /   REPAIR {game.Manifest.RepairCost(game):N0} CR" :
-                    game.damage.CanPatch ? "DRIVE LOCKED    /    O   INSPECT    /    F   BRACE AT HATCH" :
-                    "DRIVE LOCKED    /    O   INSPECT";
+                cue=game.damage.Debris?"DRIVE LOCKED   /   HULL LOST":
+                    "DRIVE LOCKED   /   "+(game.damage.FrameEroded?"FRAME ERODED":HullArea(game.damage.LossPoint)+" FRAME FAILED");
                 color=Red;
             }
             else if(game.Bay?.Isolated==true)
             {
-                cue="RESET DRIVE ISOLATOR IN ENGINEERING";
+                cue="DRIVE ISOLATED   /   ENGINEERING";
                 color=urgent?Red:Gold;
             }
             else if(game.Warning is { Seconds: >0 } risk)
             {
-                string action=insufficient?"INSUFFICIENT LIFT":!engine?"I  IGNITION":game.Holding?"BRAKING":"H  BRAKE";
+                string action=insufficient?"INSUFFICIENT LIFT":!engine?"ENGINE OFF":game.Holding?"BRAKING":"BRAKE";
                 cue=$"{risk.Text}    /    {risk.Seconds:0.0} S    /    {action}";
                 color=risk.Urgent?Red:Gold;
             }
             else if(space && game.Debris.Threat>0)
             {
-                string action=!engine?"I  IGNITION":game.Holding?"MATCHING":rocks?"H  MATCH SPEED":"TURN AWAY";
+                string action=!engine?"ENGINE OFF":game.Holding?"MATCHING":rocks?"MATCH SPEED":"TURN AWAY";
                 cue=$"ROCK AHEAD    /    {game.Debris.Threat:0.0} S    /    {action}";
                 color=game.Debris.Threat<5?Red:Gold;
             }
@@ -1309,8 +1313,8 @@ namespace Heliopause
             }
             else if(urgent)
             {
-                string action=game.Holding?"BRAKING":"H   BRAKE NOW";
-                cue=engine?$"{action}    /    EST DROP  {Distance(drop)}":"I   IGNITION     /     H   BRAKE";
+                string action=game.Holding?"BRAKING":"BRAKE NOW";
+                cue=engine?$"{action}    /    EST DROP  {Distance(drop)}":"ENGINE OFF";
                 color=Red;
             }
             else if(HullDamage.SolarHeat(game.Sun.Flux)>0)
@@ -1322,93 +1326,90 @@ namespace Heliopause
             else if(gearRisk)
             {
                 cue=game.Local.Clearance<1.8f ? "GEAR LOAD   /   REDUCE SPEED" :
-                    $"GEAR LOAD {game.damage.GearLoad*100:0}%   /   L   RETRACT";
+                    $"GEAR LOAD {game.damage.GearLoad*100:0}%";
                 color=gearColor;
             }
             else if(!game.damage.CanSeal)
             {
-                cue=LeakAlert(game.damage.StrongestLeak)+"   /   SEAL IT BY HAND";
+                cue="HULL DAMAGED   /   "+LeakAlert(game.damage.StrongestLeak);
                 color=Gold;
             }
-            else if(game.OnSuit && !game.systems.IsOn("Ventilation")) { cue="TURN ON VENTILATION"; color=Gold; }
+            else if(game.OnSuit && !game.systems.IsOn("Ventilation")) { cue="VENTILATION OFF"; color=Gold; }
             // The visor owns automatic answers. Repeat only the live safety cue
             // on the physical panel when the visor is switched off.
-            else if(!game.Settings.hud && game.Danger is string danger)
+            else if(!game.Settings.hud && !game.Walk.Floating && game.Danger is string danger)
             {
-                cue=game.Hands.Say(danger);
+                cue=danger;
                 color=Red;
             }
-            else if(!engine) { launchCue=LaunchCue.Start; cue=(Prone?"ON HER BELLY    /    ":"")+"I   START ENGINE"; color=Gold; }
-            else if(game.Local.Embedded) { cue=game.Local.Opening?"BREAKING FREE":"BURIED    /    HOLD SPACE TO PULL FREE"; color=Gold; }
+            else if(!engine) { cue=(Prone?"ON HER BELLY    /    ":"")+"ENGINE OFF"; color=Gold; }
+            else if(game.Starting) cue="ENGINE STARTING";
+            else if(game.Local.Embedded) { cue=game.Local.Opening?"BREAKING FREE":"BURIED"; color=Gold; }
             else if(game.Route.Assisting)
             {
                 cue=game.Route.Waiting && game.Route.CanWait?
-                    $"LANE IN {game.Route.WaitSeconds/game.Warp:0} S    /    J   CANCEL":"ALIGNING FOR WARP   /   J  CANCEL";
+                    $"LANE IN {game.Route.WaitSeconds/game.Warp:0} S":"ALIGNING FOR WARP";
             }
             else if(game.DoorOpen)
             {
-                cue=BlockedDoor ?? (game.DoorsLocked?"SEALING DOORS":Swift?"HATCH OPEN   /   CLOSE AT HATCH":game.OpenDoors+"   /   SEAL + LOCK");
+                cue=BlockedDoor ?? (game.DoorsLocked?"SEALING DOORS":Swift?"HATCH OPEN":game.OpenDoors);
                 color=Gold;
             }
             else if(flying && rate< -limit)
             {
-                string action=game.Holding?"BRAKING":"H   BRAKE";
+                string action=game.Holding?"BRAKING":"BRAKE";
                 cue=$"{action}    /    EST DROP  {Distance(drop)}";
                 color=Gold;
             }
             else if(game.Leveling) cue="LEVELING PITCH AND BANK";
-            else if(space && game.Warp>1) { cue="TIME 30X    /    T   RESTORE REAL TIME"; color=Gold; }
+            else if(space && game.Warp>1) { cue="TIME 30X"; color=Gold; }
             else if(fastLevel)
             {
                 float stop=ProximityFlight.LevelBrakeDistance(game.PilotSpeed,game.Altitude,thrustScale);
                 float surface=(float)(stop*OceanWorld.Radius/(OceanWorld.Radius+game.Altitude));
-                cue=$"{(game.Holding?"BRAKING":"H   BRAKE")}   /   EST STOP {Distance(surface)}";
+                cue=$"{(game.Holding?"BRAKING":"BRAKE")}   /   EST STOP {Distance(surface)}";
                 color=Cyan;
             }
-            else if(game.ThrustCut && flying) { cue="THRUST CUT BY IMPACT   /   SPACE   LIFT"; color=Gold; }
-            else if(game.UpsideDown) { cue="UPSIDE DOWN    /    R   LEVEL"; color=Gold; }
+            else if(game.ThrustCut && flying) { cue="THRUST CUT BY IMPACT"; color=Gold; }
+            else if(game.UpsideDown) { cue="UPSIDE DOWN"; color=Gold; }
             else if(game.LimitReached)
             {
-                cue=game.pointer.AirFocused?"AT SPEED LIMIT   /   RETURN TO FLIGHT":"AT SPEED LIMIT    /    WHEEL UP TO GO FASTER";
+                cue="AT SPEED LIMIT";
                 color=Gold;
             }
             else if(game.Boosting && !approach) { cue=$"BOOST    /    BATTERY {game.PowerPercent:0}%"; color=Gold; }
-            else if(game.Cruising && !approach) cue=$"CRUISE  {game.CruiseText}    /    Z   RELEASE    /    X   BRAKE";
-            else if(game.Debris.Anchored) cue="SPACE   LIFT OFF THE ROCK";
-            else if(rocks) { cue=game.Holding?"H   RELEASE    /    C   DOWN TO ROCK":"H   MATCH THE ROCKS"; color=Cyan; }
+            else if(game.Cruising && !approach) cue=$"CRUISE  {game.CruiseText}";
+            else if(game.Debris.Anchored) cue="ANCHORED";
+            else if(rocks) { cue=game.Holding?"MATCHING ROCKS":"IN BELT"; color=Cyan; }
             else if(space && !game.Route.DestinationSet && !game.Route.OrbitalHop)
-                cue=game.Holding?"H   RELEASE HOLD":"W   GO    /    Z   CRUISE    /    X   BRAKE";
+                cue=game.Holding?"HOLDING POSITION":"NO DESTINATION";
             else if(space && game.PowerPercent<Transfer.WarpReserve) { cue="LOW WARP RESERVE"; color=Gold; }
             else if(space && game.Route.WaitRequired && !game.Route.CanWait)
             {
                 cue=game.Route.Eclipsed?"DESTINATION IN ECLIPSE":"WARP PATH BLOCKED";
                 color=Gold;
             }
-            else if(space && game.Holding) cue="H   RELEASE HOLD     /     J   WARP";
-            else if(space) { cue="J   WARP    /    W   GO    /    X   BRAKE"; color=Cyan; }
-            else if(game.Local.Aground) { cue="AGROUND    /    S   BACK OFF    /    SPACE   LIFT"; color=Gold; }
-            else if(game.Afloat) cue=game.Holding?"HOLDING POSITION    /    SPACE   LIFT":"W A S D   MOVE    /    X   HOLD    /    SPACE   LIFT";
+            else if(space && game.Holding) cue="HOLDING POSITION";
+            else if(space) { cue="WARP COURSE SET"; color=Cyan; }
+            else if(game.Local.Aground) { cue="AGROUND"; color=Gold; }
+            else if(game.Afloat) cue=game.Holding?"HOLDING POSITION":"AFLOAT";
             else if(!flying && game.Jacking) cue=game.GearDown ? "LEGS RUNNING OUT" : "LEGS FOLDING";
-            else if(!flying)
-            {
-                launchCue=LaunchCue.Lift;
-                cue=(Prone?"ON HER BELLY    /    ":"")+(game.GearDown ? "SPACE   LIFT    /    H   HOVER" : "SPACE   LIFT    /    L   STAND UP");
-            }
-            else if(flying && game.Local.Sprung && !game.Local.Lifting) cue=game.Holding?"GEAR LOADED    /    HOLD C TO SET DOWN":"SETTING DOWN    /    SPACE   LIFT";
+            else if(!flying) cue=Prone?"ON HER BELLY":game.GearDown?"ENGINE RUNNING":"GEAR RETRACTED";
+            else if(flying && game.Local.Sprung && !game.Local.Lifting) cue=game.Holding?"GEAR LOADED":"SETTING DOWN";
             else if(approach && contact>limit)
             {
-                cue=Mathf.Abs(game.Bank)>20?"R   LEVEL WINGS":"H   BRAKE LATERAL DRIFT";
+                cue=Mathf.Abs(game.Bank)>20?"EXCESS BANK":"LATERAL DRIFT";
                 color=contact>8?Red:Gold;
             }
             else if(approach && !game.GearDown && !game.WaterSite)
             {
-                cue=game.GearBlocked?"NO LEG LEFT TO LAND ON":"L   DEPLOY LANDING GEAR";
+                cue=game.GearBlocked?"NO LEG LEFT TO LAND ON":"LANDING GEAR UP";
                 color=Gold;
             }
             else if(approach && game.damage.LegsIntact<3 && !game.WaterSite) { cue="GEAR DAMAGED"; color=Gold; }
             else if(approach) { cue=sea?"WATER ENTRY RATE SAFE":"TOUCHDOWN RATE SAFE"; color=Cyan; }
-            else if(game.Holding) cue="H   RELEASE HOLD";
-            else cue=game.PilotSpeed>Expedition.SlowestCruise?"Z   CRUISE    /    X   BRAKE    /    R   LEVEL":"W   GO    /    X   BRAKE    /    R   LEVEL";
+            else if(game.Holding) cue="HOLDING POSITION";
+            else cue=game.Local.Lifting?"LIFTING":"FREE FLIGHT";
             p.Bar(-235,-107,470,1.5f,Grid);
             p.Text(0,-135,cue,18,color,true,465);
         }
@@ -1425,13 +1426,12 @@ namespace Heliopause
                 HullDamage.Pane.Starboard=>"STBD GLASS LEAK",
                 HullDamage.Pane.Windscreen=>"SCREEN LEAK",
                 HullDamage.Pane.Observation=>"WINDOW LEAK",
-                _ when point.z>3=>"FWD HULL LEAK",
-                _ when point.z< -3=>"AFT HULL LEAK",
-                _ when point.x< -1=>"PORT HULL LEAK",
-                _ when point.x>1=>"STBD HULL LEAK",
-                _=>point.y>1?"ROOF LEAK":"BELLY LEAK"
+                _=>HullArea(point)+" HULL LEAK"
             };
         }
+
+        static string HullArea(Vector3 point) => point.z>3?"FWD":point.z< -3?"AFT":
+            point.x< -1?"PORT":point.x>1?"STBD":point.y>1?"ROOF":"BELLY";
 
         static string PowerRate(float net)
         {

@@ -95,7 +95,7 @@ namespace Heliopause
             new("Terrain",Flow.Log,Writer.Host,5,(c,g)=>new CrewTerrain(c,g)),
             new("Plants",Flow.Log,Writer.Host,8,(c,g)=>new CrewPlants(c,g)),
             new("Mortality",Flow.Log,Writer.Host,4,(c,g)=>new CrewMortality(c,g)),
-            new("Wildlife",Flow.Stream,Writer.Owner,9,(c,g)=>new CrewWildlife(c,g)),
+            new("Wildlife",Flow.Stream,Writer.Owner,10,(c,g)=>new CrewWildlife(c,g)),
             new("Marine",Flow.Stream,Writer.Owner,2,(c,g)=>new CrewMarine(c,g)),
             new("Tracks",Flow.Stream,Writer.Owner,3,(c,g)=>new CrewTracks(c,g),100),
             new("Gear",Flow.State,Writer.Owner,9,(c,g)=>new CrewGear(c,g),250),

@@ -80,7 +80,8 @@ namespace Heliopause
             if(lookedSeed!=Seed(Ochre)) return false;
             foreach(var home in cellars)
             {
-                if(!home.Alive) continue;
+                // A saved tray needs a permanent plot to return to after loading.
+                if(!home.Alive || LifeTown.Placed.Contains(home)) continue;
                 game.Trays.TryGetValue(home.Seed,out var tray);
                 for(int i=0;i<home.Mouths.Length;i++)
                 {

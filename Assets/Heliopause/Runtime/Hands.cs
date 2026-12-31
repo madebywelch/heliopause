@@ -143,7 +143,7 @@ namespace Heliopause
             // The same thumb looks around while it presses the stick.
             new(Act.Inspect,Ctx.Flight,Btn.R3,"Hold to look around",0,g=>!g.Exterior),
             new(Act.View,Ctx.Flight,Btn.R3,"Outside camera",Tap),
-            new(Act.Rise,Ctx.Helm,Btn.R2,"Up"),
+            new(Act.Rise,Ctx.Helm,Btn.R2,"Lift off or rise"),
             new(Act.Sink,Ctx.Helm,Btn.L2,"Down"),
             new(Act.RollLeft,Ctx.Flight,Btn.L1,"Roll left"),
             new(Act.RollRight,Ctx.Flight,Btn.R1,"Roll right"),
@@ -156,7 +156,7 @@ namespace Heliopause
             new(Act.Leave,Ctx.Flight,Btn.Triangle,"Leave the chair",0,g=>!g.Flying),
             new(Act.Leave,Ctx.Flight,Btn.Triangle,"Leave the chair",.6f,g=>g.Flying),
             new(Act.Gear,Ctx.Flight,Btn.Up,"Raise or lower gear"),
-            new(Act.Engine,Ctx.Flight,Btn.Left,"Engines",0,g=>!g.EngineOn || !g.Flying),
+            new(Act.Engine,Ctx.Flight,Btn.Left,"Start or stop engines",0,g=>!g.EngineOn || !g.Flying),
             new(Act.Engine,Ctx.Flight,Btn.Left,"Cut the engines",.8f,g=>g.EngineOn && g.Flying),
             new(Act.Warp,Ctx.Flight,Btn.Right,"Cancel the approach",0,g=>g.Route.Assisting),
             new(Act.Warp,Ctx.Flight,Btn.Right,"Warp",.6f,g=>!g.Route.Assisting),

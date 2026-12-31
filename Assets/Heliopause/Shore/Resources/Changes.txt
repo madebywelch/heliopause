@@ -1,3 +1,9 @@
+0385
+- Keys leave the dash. Hints guide your first three takeoffs
+- Hold Shift alone to see that W moves the ship and Shift boosts
+- Place a Cellarer town with its Panewort bed on Ochre
+- Power and cabin air warnings stay lit when the cockpit goes dark
+
 0384
 - Every ship has a foam gun. Hang it back to refill
 - Hold the beam to mine nearby exposed ore without a pause

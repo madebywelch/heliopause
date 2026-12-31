@@ -139,7 +139,7 @@ namespace Heliopause
             else
             {
                 p.Text(-126,-135,SpaceRange(route.DistanceKm),17,White,false,102);
-                if(route.Clear && route.Aligned) p.Text(-10,-135,"J   WARP",19,Cyan,false,160);
+                if(route.Clear && route.Aligned) p.Text(-10,-135,"ALIGNED",19,Cyan,false,160);
                 else if(route.Clear) p.Text(-10,-135,$"{route.Error.x:R 0.0;L 0.0;0}°   {route.Error.y:UP 0.0;DN 0.0;0}°",19,tint,false,160);
                 else
                 {
@@ -277,7 +277,6 @@ namespace Heliopause
             if(stopCount==0)
             {
                 p.Text(-235,-60,"NO PLACES ON THIS WORLD",17,Muted,false,224);
-                p.Text(-235,-83,"M   MARK ONE ON THE MAP",17,Muted,false,224);
                 return;
             }
             for(int i=0;i<stopCount;i++)
@@ -305,11 +304,11 @@ namespace Heliopause
         {
             var route=game.Route;
             float top=Squall.AtmosphereTop;
-            if(game.Warp>1) return ("T   REAL TIME BEFORE YOU COME DOWN",Gold);
-            if(!game.EngineOn) return ("I   START THE ENGINES TO COME DOWN",White);
+            if(game.Warp>1) return ("TIME 30X",Gold);
+            if(!game.EngineOn) return ("ENGINE OFF",White);
             if(deep) return ($"NOSE DOWN AND THRUST TO RETURN TO {route.Origin}",White);
-            if(falling) return (OceanWorld.HasAir(OceanWorld.World)?$"COMING DOWN   /   AIR FROM {top*.001f:0} KM   /   H BRAKES":
-                "COMING DOWN   /   NO AIR   /   H BRAKES",Gold);
+            if(falling) return (OceanWorld.HasAir(OceanWorld.World)?$"COMING DOWN   /   AIR FROM {top*.001f:0} KM":
+                "COMING DOWN   /   NO AIR",Gold);
             if(stopCount>0 && stops[0].chosen)
             {
                 double range=stops[0].offset.magnitude, height=game.Altitude;
@@ -317,7 +316,7 @@ namespace Heliopause
                 if(range<Math.Acos(OceanWorld.Radius/(OceanWorld.Radius+height))*OceanWorld.Radius)
                     return ($"TO {stops[0].name}   TURN TO {Bearing(stops[0].offset):000}°   NOSE DOWN {Math.Atan2(height,range)*Mathf.Rad2Deg:0}°",White);
             }
-            return ("TO LAND   NOSE DOWN AND THRUST   OR HOLD C",White);
+            return ("TO LAND   NOSE DOWN AND THRUST",White);
         }
 
         void Orbital(Panel p)

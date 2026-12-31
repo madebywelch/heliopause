@@ -4,10 +4,12 @@ namespace Heliopause
 {
     internal sealed partial class LifeTown
     {
-        // A bed lies wholly inside its plot. Resolve just that plot, even if
-        // the survey around the player has not reached it yet.
+        // Placed beds can cross plot edges. A wild bed lies wholly inside
+        // its plot, even when the survey has not reached it yet.
         internal static bool UnderBed(double east,double north)
         {
+            foreach(var placed in Placed)
+                if(placed.Grows(east,north) && !placed.Taken) return true;
             var town=At((int)System.Math.Floor(east/Block),(int)System.Math.Floor(north/(Turn/Rows)));
             return town!=null && town.Grows(east,north) && !town.Taken;
         }

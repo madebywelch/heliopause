@@ -605,7 +605,7 @@ namespace Heliopause
                     rows[i]=row;
                     break;
                 }
-                if(i==rows.Count) Include(game,world,-1,null,place,"Click to guide me home     /     Right-click to name a place",home);
+                if(i==rows.Count) Include(game,world,-1,null,place,suit?"Click to guide me home     /     Right-click to name a place":"Home guidance",home);
             }
             foreach(var (world,place,hint) in game.Strays())
                 if((FocusedWorld<0 || world==FocusedWorld) && Marked(world,place)<0) Include(game,world,-1,null,place,hint);
@@ -771,7 +771,7 @@ namespace Heliopause
                 var row=rows[hit];
                 if(row.Home!=null && row.Index<0 && SurfacePinCount(row.World)>=SurfacePinLimit)
                 {
-                    if(right) { Say("Places full. Click the home for temporary guidance."); return true; }
+                    if(right) { Say("Places full. Select the home for temporary guidance."); return true; }
                     if(hoverRow>=0) Turn(row.World,row.Place);
                     Travel(game,row.World,-1,row.Place);
                     Say("Places full. Guiding home temporarily. Free a place to save.");
@@ -797,7 +797,7 @@ namespace Heliopause
                 SelectedWorld=planet;
                 ChartPosition(game,planet,out double a,out double b);
                 plot.Focus(planet,a,b);
-                Say("Right-click the spot you want to name.");
+                Say("Select a place to name.");
                 game.SwitchSound(true);
                 return true;
             }
@@ -977,14 +977,15 @@ namespace Heliopause
             string Equip(Inventory.Tool tool)
             {
                 for(int i=0;i<Inventory.BeltSize;i++)
-                    if(game.Pack[i]==tool) return pad?$"Cycle with {Hands.Sign(game.Settings.Physical(Ctx.Foot,Btn.R1))}":$"Press {i+1}";
+                    if(game.Pack[i]==tool) return !suit?$"Quick slot {i+1}":pad?$"Cycle with {Hands.Sign(game.Settings.Physical(Ctx.Foot,Btn.R1))}":$"Press {i+1}";
                 int mode=Hands.ModeIndex(tool);
                 if(mode>=0 && game.Pack.GripIndex>=0)
                 {
+                    if(!suit) return $"Multi-tool   /   {(GripMode)mode}";
                     string key=pad?Hands.Sign(game.Settings.Physical(Ctx.Foot,Btn.Down)).ToString():Hands.ToolsKey;
                     return $"Hold {key} and choose {(GripMode)mode}";
                 }
-                if(game.Pack.Store.Owns(tool)) return $"Press {pack} to put it on the belt";
+                if(game.Pack.Store.Owns(tool)) return !suit?"In inventory":$"Press {pack} to put it on the belt";
                 if(game.Stores.Owns(tool)) return "Get it from ship stores";
                 return null;
             }
@@ -996,7 +997,7 @@ namespace Heliopause
                     Line(detector,true);
                     Line($"Aim at bare rock within {HandheldScanner.Range:0} m.");
                     string hold=pad?Hands.Sign(game.Settings.Physical(Ctx.Foot,Btn.L2)).ToString():"right click";
-                    Line($"Hold {hold} to scan.");
+                    if(suit) Line($"Hold {hold} to scan.");
                 }
                 else
                 {
@@ -1012,7 +1013,7 @@ namespace Heliopause
                 {
                     Line(mover,true);
                     string hold=pad?Hands.Sign(game.Settings.Physical(Ctx.Earth,Btn.R2)).ToString():"left click";
-                    Line($"Hold {hold} on the rock.");
+                    Line(suit?$"Hold {hold} on the rock.":"Dig into the rock.");
                     Line("Dig until a lump lands in your pack.");
                 }
                 else
@@ -1047,7 +1048,7 @@ namespace Heliopause
             else
             {
                 Line("At the helm   /   Ore and liquids",true);
-                Line(pad?$"{Hands.Sign(Btn.Down)}  Scanner mode  /  Scan pulse":
+                Line(!suit?"Navigation   /   Ore   /   Pulse":pad?$"{Hands.Sign(Btn.Down)}  Scanner mode  /  Scan pulse":
                     $"{KeyMap.Now(KeyMap.Place.Helm,"N")} for Ore  /  {KeyMap.Now(KeyMap.Place.Helm,"Tab")} to scan");
                 Line("Outlines fade to markers after 10 s.");
                 Line("On the left, choose a dot or NEXT.");
@@ -1136,9 +1137,9 @@ namespace Heliopause
             if(FocusedWorld>=0) Text(new Rect(Left+200,ListTop,ListWidth-200,28),$"{SurfacePinCount(FocusedWorld)} / {SurfacePinLimit}",13,muted,TextAnchor.MiddleRight);
             Button(FindOre,oreHelp?"Find ore    /    Hide":"Find ore",size:17);
             if(oreHelp) DrawOreHelp(game);
-            Button(MarkHere,"K   Here",game.Standing(out _,out _,out _),size:14);
-            Button(MarkShip,"S   Mark ship",game.Moored(out _,out _,out _),size:14);
-            Button(Undoes,"Z   Undo",deleted.Count>0,size:14);
+            Button(MarkHere,suit?"K   Here":"Here",game.Standing(out _,out _,out _),size:14);
+            Button(MarkShip,suit?"S   Mark ship":"Mark ship",game.Moored(out _,out _,out _),size:14);
+            Button(Undoes,suit?"Z   Undo":"Undo",deleted.Count>0,size:14);
             for(int shown=0;shown<Math.Min(rows.Count,RowsShown);shown++)
             {
                 int i=shown+scroll;
@@ -1211,8 +1212,8 @@ namespace Heliopause
             }
             bool here=temporary[cardWorld]==null && followed[cardWorld]==cardIndex;
             Button(Travels,cardWorld!=OceanWorld.World?$"Set course for {OceanWorld.Name(cardWorld)}":here?"Stop guiding me here":"Guide me here",size:15);
-            Button(Keeps,"Enter   Save",true,true,15);
-            Button(Discards,fresh?"Esc   Discard":"Delete",size:15);
+            Button(Keeps,suit?"Enter   Save":"Save",true,true,15);
+            Button(Discards,fresh?suit?"Esc   Discard":"Discard":"Delete",size:15);
         }
     }
 

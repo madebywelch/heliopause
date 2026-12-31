@@ -45,15 +45,12 @@ namespace Heliopause
             return eye+Feet.LocalUp*lift;
         }
 
-        // A brace restores propulsion even if the hull still leaks. Full service can wait.
         internal string Stuck
         {
             get
             {
                 if(Seat!=Station.Helm || Lost || Crew.Visiting || InOrbit || Exterior) return "";
-                if(damage.CanPatch && (Local.Embedded || !Local.Active))
-                    return Settings.hints ? "F   Stand up    /    F at the side hatch to brace the frame" : "";
-                if(!Local.Embedded) return "";
+                if(damage.CanPatch || !Local.Embedded) return "";
                 if(Jacking && Local.Jacked) return $"The ground gives way {100*Local.Given:0}%";
                 if(!DriveReady) return $"Buried {100*Local.Buried:0}%    /    I   Start the engine    /    then hold Space to pull free";
                 if(EngineSpool<.6f && Local.Given<=0) return "Hold Space to pull free";

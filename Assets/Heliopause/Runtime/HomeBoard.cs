@@ -58,7 +58,7 @@ namespace Heliopause
         {
             var mount=new GameObject(name).transform;
             mount.SetParent(game.weather.transform.parent,false);
-            return new Panel(mount,type,ink);
+            return new Panel(mount,type,ink,translateHints:true);
         }
 
         // Where the glass of each lies, a hair in front of the models in HomeSteel and home.py.

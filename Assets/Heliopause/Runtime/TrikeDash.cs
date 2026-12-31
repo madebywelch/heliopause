@@ -201,10 +201,6 @@ namespace Heliopause
             return Key.None;
         }
 
-        // The mark at the start keeps the panel from renaming the key again.
-        string Tag(string key,string word,KeyMap.Place place=KeyMap.Place.Trike) =>
-            game.Hands.OnPad || !KeyMap.Changed ? key+" "+word : KeyMap.Told+KeyMap.Now(place,key).ToUpperInvariant()+" "+word;
-
         // The middle of each touch key, for a pointer that is moved by a stick.
         void Marks(Camera eye,System.Collections.Generic.List<Vector2> into)
         {
@@ -259,7 +255,7 @@ namespace Heliopause
             {
                 panel.Text(-65,17,"DOCKED",14,white,true,72);
                 panel.Text(-18,30,"SERVICE LINE",16,cyan,false,118);
-                panel.Text(0,-43,"R   DISCONNECT HOSE",13,white,true,190);
+                panel.Text(0,-43,"HOSE CONNECTED",13,white,true,190);
                 panel.Present();
                 return;
             }
@@ -274,20 +270,20 @@ namespace Heliopause
             }
             panel.Text(-19,30,$"{speedMS*3.6f:0}",21,white,false,29);
             panel.Text(11,31,"KM/H",9,muted,false,24);
-            Pad(69,Key.Page,Tag("TAB",life?"NAV":"LIFE"),controls,life,38);
-            Pad(-69,Key.Power,!cells.Fitted?"NO CELL":!cells.Charged?"FLAT":water>=TrikeFlood.Stage.Tripped?"FLOODED":Tag("I",running?"STOP":"START"),controls && cells.Charged && water<TrikeFlood.Stage.Tripped,running);
-            Pad(0,Key.Lamp,Tag("L","LAMP"),controls && powered,lit);
+            Pad(69,Key.Page,life?"NAV":"LIFE",controls,life,38);
+            Pad(-69,Key.Power,!cells.Fitted?"NO CELL":!cells.Charged?"FLAT":water>=TrikeFlood.Stage.Tripped?"FLOODED":running?"STOP":"START",controls && cells.Charged && water<TrikeFlood.Stage.Tripped,running);
+            Pad(0,Key.Lamp,"LAMP",controls && powered,lit);
             if(life)
             {
                 string closest=tracks?.Count>0 ? tracks[0].Name : null;
                 panel.Text(69,-36,closest??"LIFE",11,scan.Kind==3?CabinLight.Flare:white,true,63);
                 panel.Text(69,-48,scan.Count==1?"1 CONTACT":$"{scan.Count} CONTACTS",10,cyan,true,63);
             }
-            else if(other!=null) Pad(69,Key.Route,Tag("N",other),controls,false);
+            else if(other!=null) Pad(69,Key.Route,other,controls,false);
             else if(inside && cells.Level<.15f)
             {
-                panel.Text(69,-36,Tag("F","DISMOUNT"),10,white,true,62);
-                panel.Text(69,-48,Tag("R","SERVICE",KeyMap.Place.Foot),10,amber,true,62);
+                panel.Text(69,-36,"LOW",10,white,true,62);
+                panel.Text(69,-48,"CHARGE",10,amber,true,62);
             }
             else
             {
@@ -404,7 +400,7 @@ namespace Heliopause
         {
             bool over=available && hover==key;
             panel.Bar(x-32,y,64,23,over?amber:rail);
-            panel.Text(x,y-4,game.Hands.Bare(text),12,over?CabinLight.Hull:active?cyan:available?white:muted,true,58);
+            panel.Text(x,y-4,text,12,over?CabinLight.Hull:active?cyan:available?white:muted,true,58);
         }
 
         internal void Hide()

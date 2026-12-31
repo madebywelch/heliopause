@@ -69,7 +69,7 @@ namespace Heliopause
             }
             p.Bar(-235,-111,470,1.5f,Grid);
             p.Text(-233,-135,$"HDG {Bearing(Direction(heading)):000}°    {Distance(chart.Range)}",17,White,false,193);
-            p.Text(-30,-135,now.Hazard.Acid>.02f?$"SURFACE ACID  {now.Hazard.Acid:0%}":"CLICK PIN TO CLEAR",17,
+            p.Text(-30,-135,now.Hazard.Acid>.02f?$"SURFACE ACID  {now.Hazard.Acid:0%}":"FORECAST PIN SET",17,
                 now.Hazard.Acid>.02f?Red:Cyan,false,266);
             return true;
         }
@@ -89,7 +89,7 @@ namespace Heliopause
                 p.Text(-30,-135,$"+{minute} MIN   {future.Warning}",17,Red,false,262);
                 return;
             }
-            p.Text(-30,-135,"CLICK MAP FOR FORECAST",17,Cyan,false,262);
+            p.Text(-30,-135,"LOCAL FORECAST",17,Cyan,false,262);
         }
     }
 }

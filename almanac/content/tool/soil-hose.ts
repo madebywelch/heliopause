@@ -10,7 +10,7 @@ export default {
   name: "Soil hose",
   keywords: ["shovel", "terraform", "digging"],
   since: "0081",
-  changed: "0376",
+  changed: "0377",
   related: ["first-flight", "home", "ochre", "ores", "sealing-foam", "vesper-plants"],
   summary: "The soil hose digs, pours and levels the ground of every world.",
   action:
@@ -102,9 +102,19 @@ export default {
       },
     },
     {
+      // Runtime/DoorEarth.cs (Ajar, Spill, Bank). Swift in both views.
+      heading: "Open a buried hatch",
+      keywords: ["dirt on ceiling", "upside down", "ship overturned"],
+      body: "Press E at the side hatch. Loose dirt falls with gravity. In the left picture Swift is upright and the dirt lands on the dark floor. On the right she’s upside down and it piles up on the pale ceiling.",
+      picture: {
+        src: "/0377-hatch.webp",
+        alt: "Soil blocks Swift’s open hatch in both views. The orange handrail is on the right when upright and on the left when upside down.",
+      },
+    },
+    {
       heading: "Free a buried ship",
       keywords: ["stuck underground", "dig out"],
-      body: `If the frame is broken, brace it at the hatch with F first. At the helm, press I if the engine is off and hold Space to pull free. To dig out with the soil hose, press E to open the side hatch. Aim into the earth, hold the left button and walk forward. You can dig back in the same way. ${hose ? `The hose opens a passage at ${round(hose.walk[0], 1)} m/s in soil and ${round(hose.walk[1], 1)} m/s in rock. ` : ""}Soil and rock hold a roof. In Ochre’s deep dry sand the roof falls in, leaving an open trench. A parked ship does sink when you take the ground from under it.`,
+      body: `If the frame is broken, brace it at the hatch with F first. At the helm, press I if the engine is off and hold Space to pull free. To dig out, aim the soil hose at the earth in the open hatch, hold the left button and walk forward. You can dig back in the same way. ${hose ? `The hose opens a passage at ${round(hose.walk[0], 1)} m/s in soil and ${round(hose.walk[1], 1)} m/s in rock. ` : ""}Soil and rock hold a roof. In Ochre’s deep dry sand the roof falls in, leaving an open trench. A parked ship does sink when you take the ground from under it.`,
       picture: {
         src: "/dig-tunnel.webp",
         alt: "The dark mouth of a shaft opens in the ground in front of the soil hose.",

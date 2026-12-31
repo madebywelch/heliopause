@@ -329,12 +329,12 @@ namespace Heliopause
                 game.RampUnsealed ? "Stern open" : game.SideHatchOpen ? "Hatch open" : "Sealed";
             if(leaks) pressure+=flowing?"   Air flowing":"   No flow";
             Text(42,77,$"{hull.Pressure:0.0} kPa      {pressure}",14,leaks?accent:muted,280);
-            if(hull.CanPatch) Text(42,102,$"F at hatch    /    {hull.PatchAction}",14,frost,285);
+            if(hull.CanPatch) Text(42,102,"Frame brace    /    Hatch",14,frost,285);
             if(leaks)
             {
                 float y=hull.CanPatch ? 126 : 102;
                 Text(42,y,game.Foam.Filler.CanHint(),14,frost,285);
-                if(service) Text(42,y+24,"M at helm    /    Ship    /    Repair ship",14,amber,285);
+                if(service) Text(42,y+24,"Depot service    /    Ship",14,amber,285);
             }
             else if(shop && !hull.CanPatch) Text(42,102,"Depot service    /    Ship",14,amber,285);
             var camera=game.eyes;

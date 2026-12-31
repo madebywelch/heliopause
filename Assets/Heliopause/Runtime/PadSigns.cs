@@ -51,7 +51,6 @@ namespace Heliopause
             ("Drag between slots, or hold Shift and click to send across.","{Cross} Use     /     {Square} Pick up, put down     /     {Triangle} Send across"),
             ("Click to inspect. Drag between slots to move or swap.","{Cross} Use     /     {Square} Pick up, put down"),
             ("Release to","{Square} to"), ("Right click or Esc to cancel","{Circle} to cancel"), ("Tab or Esc to return","{Circle} to return"),
-            ("SPACE   LIFT    /    H   HOVER","{R2}   LIFT"),
             ("Wheel turn","{Left} {Right} turn"),
             ("W / S   Push","{R2} {L2}   Push"), ("W / S   Drive     A / D   Steer","{R2} {L2}   Drive     {LS}   Steer"),
             ("W A S D","{LS}"),
@@ -216,7 +215,7 @@ namespace Heliopause
             return null;
         }
 
-        // The glass panels of the ship print letters only.
+        // Plain text for surfaces without button glyphs.
         internal static string Print(string text)
         {
             if(current?.OnPad!=true) return KeyMap.Tell(text);
@@ -227,13 +226,6 @@ namespace Heliopause
             var line=new StringBuilder();
             foreach(char c in text) { if(Button(c) is var b && b!=Btn.None) line.Append(Word(b,current.Sony)); else line.Append(c); }
             return line.ToString();
-        }
-
-        // A key cap that is too small for a word goes without.
-        internal string Bare(string cap)
-        {
-            int blank=cap.IndexOf(' ');
-            return OnPad && (blank==1 || cap.StartsWith("TAB ",StringComparison.Ordinal)) ? cap[(blank+1)..] : cap;
         }
 
         internal static string Word(Btn b,bool sony) => b switch

@@ -1733,10 +1733,13 @@ namespace Heliopause
             e.SetLimiter(Expedition.LimiterAt(100));
 
             Reset(0);
+            // Fixed steps skip HUD repaints. Sample the free hint row at each
+            // checkpoint, with earlier action results out of the way.
+            e.ClearMessages();
             Fly(.3f,Key.LeftShift);
-            bool hasty=e.Message.Contains("HOLD W");
+            bool hasty=e.ReadRow(e.Prompt.Length==0)?.Contains("HOLD W")==true;
             Fly(.4f,Key.LeftShift);
-            Check(!hasty && e.Message.Contains("HOLD W") && !e.Boosting && Ahead()<4,
+            Check(!hasty && e.ReadRow(e.Prompt.Length==0)=="HOLD W TO GO. SHIFT ONLY BOOSTS" && !e.Boosting && Ahead()<4,
                 "Shift alone does not move the ship and says what does");
 
             Reset(100);

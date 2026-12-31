@@ -633,13 +633,14 @@ namespace Heliopause
 
         void Button(Rect r,string text,bool enabled=true,bool primary=false,int size=16)
         {
+            if(suit) text=owner.Hands.Say(text);
             if(enabled)
             {
                 var ink=Instruments.KitButtonFace(owner.Hands,r,primary);
-                Text(r,owner.Hands.Say(text),size,ink,TextAnchor.MiddleCenter,primary);
+                Text(r,text,size,ink,TextAnchor.MiddleCenter,primary);
                 return;
             }
-            Text(r,owner.Hands.Say(text),size,muted,TextAnchor.MiddleCenter);
+            Text(r,text,size,muted,TextAnchor.MiddleCenter);
         }
 
         public void Draw(Expedition game)
@@ -660,7 +661,7 @@ namespace Heliopause
                     if(!FreightOpen) Fill(new Rect(screen.x,676,screen.width,1),rule);
                     FlightStatus(game);
                     if(!suit && !FreightOpen) Button(freight,"Ship",primary:true);
-                    Button(close,Naming && !game.Hands.OnPad?"Close":"M    Close");
+                    Button(close,!suit || Naming && !game.Hands.OnPad?"Close":"M    Close");
                     var mass=game.Mass;
                     if(FreightOpen)
                     {
@@ -670,8 +671,8 @@ namespace Heliopause
                     }
                     else
                     {
-                        Button(reset,FocusedWorld>=0 && StarPlot.Group(FocusedWorld)>=0?direct?"Back":"Esc    Back":
-                            FocusedWorld<0 && plot.Family<0?"Reset view":direct?"System":"Esc    System");
+                        Button(reset,FocusedWorld>=0 && StarPlot.Group(FocusedWorld)>=0?direct || !suit?"Back":"Esc    Back":
+                            FocusedWorld<0 && plot.Family<0?"Reset view":direct || !suit?"System":"Esc    System");
                         plot.Draw(Scale,SelectedWorld,game.Route.TargetWorld,game,suit?.42f:0);
                     }
                     DrawLabels(game);
@@ -873,13 +874,15 @@ namespace Heliopause
             }
             int under=Naming?-1:RowAtPointer();
             string guide=say!=null && Time.unscaledTime<sayUntil?say:
+                !suit?(Naming?"Place name":under>=0?rows[under].Place.Name:
+                    FocusedWorld>=0?"Surface map":plot.Family>=0?"Planet and moons":"System map"):
                 Naming?"Type a name     /     Enter to save":
                 under>=0 && rows[under].Hint is string hint?hint:
                 FocusedWorld<0?plot.Family>=0?"Double-click the planet or its moon     /     Hold T to look ahead":
                     "Double-click a world to go there     /     Drag to turn     /     Hold T to look ahead":
                 under>=0?"Click to follow     /     Right-click to edit":
                 "Right-click to name a place     /     Drag to turn     /     Scroll to zoom";
-            Text(new Rect(Left,749,538,40),game.Hands.Say(guide),15,muted);
+            Text(new Rect(Left,749,538,40),suit?game.Hands.Say(guide):guide,15,muted);
             string scale=FocusedWorld>=0?(plot.Zoom>40?$"{Range(plot.GroundWidth)} across":"15° grid"):
                 plot.Ahead>60?$"In {Hours(plot.Ahead)}":plot.Family>=0?"True to scale":"Worlds enlarged";
             if(plot.Ahead>60) DrawAhead();
@@ -988,12 +991,12 @@ namespace Heliopause
                 Button(set,drop?"Drop waypoint":target?"Waypoint set":"Set waypoint",drop || canSet && !target);
                 Button(jump,jumpable?game.pointer.Command(game):"Warp",jumpable,true);
             }
-            string hint=suit && target?"Take the helm to warp":route.Active?"J to exit warp":route.Assisting?"J to cancel guidance":
+            string hint=suit && target?"Take the helm to warp":route.Active?"In warp":route.Assisting?"Guidance active":
                 game.Manifest.Unsecured?"A case is still in hand":
                 homeHint!=null?homeHint:
                 home?"Select another world":!target?"Set this world as your waypoint":
-                game.damage.Integrity<=0?"Repair the hull at the hatch":game.pointer.Hint(game,true);
-            Text(new Rect(929,714,302,28),game.Hands.Say(hint),15,jumpable?aqua:target?gold:muted,TextAnchor.MiddleCenter);
+                game.damage.Integrity<=0?"Drive locked":game.pointer.Hint(game,true);
+            Text(new Rect(929,714,302,28),suit?game.Hands.Say(hint):hint,15,jumpable?aqua:target?gold:muted,TextAnchor.MiddleCenter);
             if(FocusedWorld>=0 && !FreightOpen && !Naming)
             {
                 if(Guidance(FocusedWorld) is Landmark place)

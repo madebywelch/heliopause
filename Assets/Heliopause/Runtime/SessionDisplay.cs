@@ -277,9 +277,8 @@ namespace Heliopause
                 game.InOrbit || game.Hovering || game.Afloat || game.Local.Embedded || game.Starting || !game.Power.Live ||
                 game.Bay.Isolated || game.damage.Integrity<=0 || game.CrewOutside) return;
             if(game.EngineOn && (game.RampUnsealed || game.DoorOpen || !game.damage.CanSeal)) return;
-            var command=game.EngineOn?Avionics.LaunchCue.Lift:Avionics.LaunchCue.Start;
-            if(game.avionics && game.avionics.ShowsLaunch(command)) return;
-            Strip(game.EngineOn?"Space   Lift off":"[ I ]   Start engines",h-57,w);
+            if(!game.LearningLaunch) return;
+            Strip(game.EngineOn?"Hold Space to lift off":"[ I ]   Start engines",h-57,w);
         }
     }
 }

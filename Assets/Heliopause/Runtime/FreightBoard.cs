@@ -215,7 +215,7 @@ namespace Heliopause
             }
             Fill(new Rect(58,633,544,1),rule);
             Button(systemMap,"System map");
-            Button(back,"Esc   Back");
+            Button(back,"Back");
             Text(new Rect(406,650,196,44),"The world goes on",15,muted,TextAnchor.MiddleRight);
 
             int blocks=game.Home.Ledger.Stock(game.FreightPeer);

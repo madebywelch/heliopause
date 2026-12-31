@@ -140,7 +140,7 @@ namespace Heliopause
             d.Damp*Mathf.Exp(17.62f*d.Air/(243.12f+d.Air))>Mathf.Exp(22.46f*d.Ground/(272.62f+d.Ground));
 
         // Eight to ten mouths, none on rock or on a slope that would run into it.
-        bool Dig()
+        bool Dig(float heading=0)
         {
             const int probes=32;
             int sand=0;
@@ -155,7 +155,7 @@ namespace Heliopause
             var ring=new Mouth[count];
             for(int i=0;i<count;i++)
             {
-                double a=2*Math.PI*(i+Draw(4)+.5*(Draw(10+(uint)i)-.5))/count,r=24+4*Draw(20+(uint)i);
+                double a=heading+2*Math.PI*(i+Draw(4)+.5*(Draw(10+(uint)i)-.5))/count,r=24+4*Draw(20+(uint)i);
                 double e=East+r*Math.Cos(a),n=North+r*Math.Sin(a);
                 float y=Floor(e,n,out var up);
                 if(y<1 || up.y<.94f || !Loose(e,n)) return false;
@@ -163,6 +163,16 @@ namespace Heliopause
             }
             Mouths=ring;
             return true;
+        }
+
+        // Shared by the animal and Panewort surveys, separate from permanent plots.
+        internal static readonly List<LifeTown> Placed=new();
+        internal float Heading;
+        internal float Report;
+        internal static LifeTown Settle(double east,double north,uint key,float heading)
+        {
+            var town=new LifeTown(east,north,Floor(east,north,out _),key){Heading=heading};
+            return town.Alive && town.Dig(heading)?town:null;
         }
 
         static double Turn => 2*Math.PI*RadiusOf(Home);
@@ -233,10 +243,16 @@ namespace Heliopause
         // Every town whose heart is this near. Ask on Ochre only. A call stops
         // looking at new ground after a millisecond, give or take one place, and says
         // whether all of it is known. Ask again until it is.
-        internal static bool Around(double east,double north,float range,List<LifeTown> found)
+        internal static bool Around(double east,double north,float range,List<LifeTown> found,bool includeTaken=false)
         {
             found.Clear();
             if(World!=Home) return true;
+            void Include(LifeTown town)
+            {
+                double x=town.East-east,z=ImpactField.Wrap(Home,town.North-north);
+                if(x*x+z*z<(double)range*range && (includeTaken || !town.Taken)) found.Add(town);
+            }
+            foreach(var placed in Placed) Include(placed);
             bool all=true;
             long end=Stopwatch.GetTimestamp()+Stopwatch.Frequency/1000;
             double tall=Turn/Rows;
@@ -247,9 +263,7 @@ namespace Heliopause
                 var block=Of(i,j);
                 while(!block.Done && Stopwatch.GetTimestamp()<end) block.Try();
                 all&=block.Done;
-                if(block.Town is not {} town) continue;
-                double x=town.East-east,z=ImpactField.Wrap(Home,town.North-north);
-                if(x*x+z*z<(double)range*range && !town.Taken) found.Add(town);
+                if(block.Town is {} town) Include(town);
             }
             return all;
         }

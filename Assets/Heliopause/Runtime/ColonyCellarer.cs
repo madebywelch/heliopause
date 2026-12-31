@@ -102,6 +102,7 @@ namespace Heliopause
 
         void ClearCellars()
         {
+            LifeTown.Placed.Clear();
             cellars.Clear();
             ClearGardens();
             chimneys.Clear();
@@ -385,7 +386,7 @@ namespace Heliopause
             Gardens(eye);
             foreach(var town in cellars)
             {
-                if(town.Alive) DrawTray(town,x,z,now);
+                if(town.Alive && !LifeTown.Placed.Contains(town)) DrawTray(town,x,z,now);
                 int mouths=0,caps=0,filled=0;
                 crowds.TryGetValue(town.Seed,out var home);
                 for(int i=0;i<town.Mouths.Length;i++)

@@ -811,6 +811,17 @@ namespace Heliopause
             game.HelmAction("Engine");
             yield return Frames(100);
             yield return Frames(20);
+            if(Only=="controls-shift")
+            {
+                typeof(Instruments).GetProperty("ShowFps").SetValue(hud,false);
+                Press(Key.Space);
+                yield return Frames(300);
+                Press(Key.LeftShift);
+                yield return Frames(75);
+                if(!game.Message.Contains("HOLD W")) throw new InvalidOperationException("Missing Shift hint at the helm: "+game.Message);
+                Save("controls-shift");
+                yield break;
+            }
             Save("controls-1-ready");
             Press(Key.Space);
             yield return Frames(210);
@@ -3499,7 +3510,7 @@ namespace Heliopause
                 yield break;
             }
 
-            if(Only=="controls" || Only=="hotbar")
+            if(Only=="controls" || Only=="controls-shift" || Only=="hotbar")
             {
                 yield return Only=="hotbar"?Hotbar():Controls();
                 Debug.Log(failed?"LOOK FAIL":"LOOK PASS");

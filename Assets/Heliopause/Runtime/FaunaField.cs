@@ -743,6 +743,7 @@ namespace Heliopause
             draw&=SystemInfo.supportsInstancing;
             if(disposed) return;
             if(dt>0) MeasureFrame();
+            colonies?.ExpireCellars();
             Tend(dt,draw);
             Rim(draw);
             if(World==Ochre && draw && !game.InOrbit && !game.Route.Active && !game.Lost && game.OverGround<60)
