@@ -1,3 +1,6 @@
+0418
+- Hold Touchpad now fits inside the Almanac button in the pause menu
+
 0417
 - The Almanac shows night landings, Level passages and first steel
 - Paused flight hints wrap clear of Quests and Almanac

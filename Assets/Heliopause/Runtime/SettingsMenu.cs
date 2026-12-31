@@ -337,16 +337,22 @@ namespace Heliopause
                 var place=new Rect(40,55,RowsLeft+RowsWidth-40,42);
                 if(!gone && !Capturing)
                 {
-                    place.width-=200;
-                    var book=new Rect(place.xMax+8,54,192,40);
+                    const string bookLabel="F1   Almanac";
+                    face.fontSize=17;
+                    float bookWidth=Mathf.Max(192,Mathf.Ceil(PadSigns.Measure(game.Hands.Say(bookLabel),game.Hands.Sony,face))+24);
+                    place.width-=bookWidth+8;
+                    var book=new Rect(place.xMax+8,54,bookWidth,40);
                     if(!game.Lost && CanOpenQuests)
                     {
-                        place.width-=156;
-                        var quests=new Rect(place.xMax+8,54,148,40);
                         string key=game.Hands.OnPad?Hands.Sign(game.Settings.Physical(Ctx.Menu,Btn.Triangle)).ToString():QuestShortcut;
-                        if(KitButton(quests,key+"   Quests",focus:game.Hands.On(quests))) game.OpenQuests();
+                        string questLabel=key+"   Quests";
+                        // Share the original button space before taking more room from the hint.
+                        float questWidth=Mathf.Max(340-bookWidth,Mathf.Ceil(PadSigns.Measure(questLabel,game.Hands.Sony,face))+24);
+                        place.width-=questWidth+8;
+                        var quests=new Rect(place.xMax+8,54,questWidth,40);
+                        if(KitButton(quests,questLabel,focus:game.Hands.On(quests))) game.OpenQuests();
                     }
-                    if(KitButton(book,"F1   Almanac",focus:game.Hands.On(book))) game.OpenBook();
+                    if(KitButton(book,bookLabel,focus:game.Hands.On(book))) game.OpenBook();
                 }
                 string say=gone?"The controller is gone. Plug it in or switch it on, then press any button. The keyboard works too.":game.Hands.Say(FlightHint());
                 // Leave room for both shortcut buttons and let long warnings grow down.
