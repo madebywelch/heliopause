@@ -30,7 +30,7 @@ namespace Heliopause
                 {
                     if(tray.Empty) return "Add dung and dry cuttings";
                     if(tray.Holds(Tool.Cellarbread)>0) return $"Add {Portions-tray.Holds(Tool.Cellarbread)} more Cellarbread or dry cuttings";
-                    return "Cut rooted Ribbon Sedge with F";
+                    return "Cut rooted Ribbon Sedge";
                 }
                 return "Add grazer dung";
             }

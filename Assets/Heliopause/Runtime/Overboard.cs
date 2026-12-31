@@ -52,10 +52,28 @@ namespace Heliopause
             eyes=game.eyes.transform;
         }
 
+        // Outside includes being overboard. Check the hull itself and the surfaces
+        // beyond the doors that carry a walker along with the ship.
+        bool BackOnDeck()
+        {
+            if(!game.Feet.Grounded) return false;
+            var feet=body.position;
+            if(!game.OutsideHull || game.steps.OnPorch(feet) || game.steps.OnSill(feet) ||
+                game.ObservedRamp?.IsRider(feet)==true) return true;
+            // Probe with the walking capsule's foot. A ray through its centre can
+            // miss a steep tread. Ground beside or under the steps does not count.
+            if((feet-game.steps.RampTip).sqrMagnitude>30*30) return false;
+            var up=body.up;
+            return Physics.SphereCast(feet+up*(motor.radius+.1f),motor.radius,-up,out var hit,.15f,
+                Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore) && game.steps.IsTread(hit) &&
+                !game.steps.visiting.ContainsKey(hit.collider);
+        }
+
         // After a step. Boots with nothing under them have left the ship, and the sea
         // does not climb with it either.
         internal void Depart()
         {
+            if(Afoot && BackOnDeck()) { End(); return; }
             if(Active || !game.Hovering || game.Tethers || !game.Outside || game.Seat!=Expedition.Station.Walking) return;
             var feet=game.Feet;
             if(feet.Grounded || feet.Climbing) return;

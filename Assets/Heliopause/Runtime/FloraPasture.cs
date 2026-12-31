@@ -751,6 +751,82 @@ namespace Heliopause
         ReedAction reedAction;
         bool liftReed;
 
+        // A plant with only a lift keeps its uninterrupted digging hold.
+        // When tending is possible, lifting needs a deliberate wheel selection.
+        enum PlantTask { None, Cut, Hay, Spread, Stalks, Set, UnsealAndSet, Park }
+        PlantTask plantTask;
+        internal bool PlantChoices => !Build.Active && Inventory.OnFoot(this) &&
+            (focus==Use.Keeper && plantTask==PlantTask.Park || focus==Use.Sedge && plantTask!=PlantTask.None &&
+                (plantTask!=PlantTask.Stalks || liftReed));
+
+        internal Inventory.Tool PlantYield => plantTask switch
+        {
+            PlantTask.Cut or PlantTask.Stalks=>Inventory.Tool.Cuttings,
+            PlantTask.Hay=>Inventory.Tool.Hay,
+            PlantTask.Spread=>Inventory.Tool.Compost,
+            _=>Inventory.Tool.None
+        };
+
+        internal string PlantVerb => plantTask switch
+        {
+            PlantTask.Cut=>"Cut dry sedge",
+            PlantTask.Hay=>"Cut rich hay",
+            PlantTask.Spread=>"Spread 6 g compost",
+            PlantTask.Stalks=>"Cut dry stalks",
+            PlantTask.Set=>"Set plant",
+            PlantTask.UnsealAndSet=>"Open and set",
+            _=>"Set down case"
+        };
+        internal string PlantOther => plantTask switch
+        {
+            PlantTask.Set=>"Seal in case",
+            PlantTask.UnsealAndSet or PlantTask.Park=>"Take out",
+            PlantTask.Stalks=>"Lift runner",
+            _=>"Lift with soil"
+        };
+
+        (PlantTask task, Site donor, Site bed, int id, int revision, ReedAction reed) heldPlant;
+        bool choosingPlant;
+
+        bool PlantUse(Hands keys,bool click)
+        {
+            bool pending=keys.ActionPending || keys.ActionReleased;
+            if(pending ? !choosingPlant : !PlantChoices)
+            {
+                choosingPlant=false;
+                return ActionUse(keys,click);
+            }
+            var move=plantTask==PlantTask.Park?caseMove:sedgeMove;
+            var target=(plantTask,move.Donor,move.Bed,move.caseId,move.revision,
+                plantTask==PlantTask.Stalks?reedAction:ReedAction.None);
+            if(!pending)
+            {
+                if(!keys.Down(Act.Use) || !keys.Held(Act.Use)) return click;
+                heldPlant=target;
+                choosingPlant=true;
+                keys.BeginAction();
+                return false;
+            }
+            if(!PlantChoices || heldPlant!=target)
+            {
+                keys.CancelAction();
+                return false;
+            }
+            if(!keys.ActionReleased) return false;
+            choosingPlant=false;
+            if(keys.ActionChoice==1)
+            {
+                if(plantTask is PlantTask.Set or PlantTask.UnsealAndSet or PlantTask.Park)
+                    TogglePlantCase(weather.GetComponent<FloraField>());
+                else
+                {
+                    Tools.Touch.Begin(sedgeHit);
+                    LiftPlant();
+                }
+            }
+            return keys.ActionChoice==0;
+        }
+
         bool AimSedge(RaycastHit hit)
         {
             if(!Outside || World!=0 || Pack.Held!=Inventory.Tool.None || Pack.Open || Home?.Carried!=null ||
@@ -762,6 +838,7 @@ namespace Heliopause
                 out sedgeMove,out reedAction,out liftReed,out var reedHint))
             {
                 sedgeHit=hit;
+                if(FloraField.Harvest(reedAction)) plantTask=PlantTask.Stalks;
                 Prompt=reedHint;
                 return true;
             }
@@ -779,9 +856,18 @@ namespace Heliopause
             }
             sedgeHit=hit;
             Prompt=hint;
-            if(field.CanCut(sedgeMove)) Prompt+=sedgeMove.bloom?"     F   Cut rich hay, leave a third":"     F   Cut dry sedge";
+            if(field.CanCut(sedgeMove))
+            {
+                plantTask=sedgeMove.bloom?PlantTask.Hay:PlantTask.Cut;
+                Prompt="E   "+PlantVerb+(sedgeMove.bloom?", leave a third":"")+"     Rooted";
+            }
             else if(Pack.Store.Holds(Inventory.Tool.Compost)>0 && field.CanSpread(sedgeMove,out _))
-                Prompt+="     F   Spread 6 g of compost";
+            {
+                plantTask=PlantTask.Spread;
+                Prompt="E   Spread 6 g of compost";
+            }
+            else if(sedgeMove.carrier==-1)
+                plantTask=sedgeMove.loose?PlantTask.Set:PlantTask.UnsealAndSet;
             if(sedgeMove.carrier!=-2) field.MarkBed(sedgeMove.Bed,
                 sedgeMove.carrier>=0?FloraField.BedMark.Lift:sedgeMove.suitable?FloraField.BedMark.Roots:FloraField.BedMark.Wilts);
             return true;
@@ -795,15 +881,19 @@ namespace Heliopause
             if(Seat!=Station.Walking || Exterior || ChangingSeat || Stowing || !PlantInGlove) return;
             var field=weather.GetComponent<FloraField>();
             if(!field.InHand(out var held)) return;
+            if(focus==Use.Keeper && held.reserveWh>0 && !held.loose) plantTask=PlantTask.Park;
             if(Prompt.Length==0) Prompt=held.Name+(held.loose?" with soil":" in cold sleep");
-            if(held.loose) Prompt+="     N   Seal in cold sleep case";
-            else
-            {
-                if(focus!=Use.Keeper) Prompt+="     "+KeeperCase.Status(held);
-                if(held.reserveWh<=0) return;
-                Prompt+="     N   Take out";
-            }
-            if(!keys.Down(Act.PlantCase) || keys.Down(Act.Use) || keys.Down(Act.Click)) return;
+            if(!held.loose && focus!=Use.Keeper) Prompt+="     "+KeeperCase.Status(held);
+            if(!held.loose && held.reserveWh<=0) return;
+            if(focus==Use.None && Target==null)
+                Prompt+=held.loose?"     N   Seal in cold sleep case":"     N   Take out";
+            if(keys.Down(Act.PlantCase) && !keys.Down(Act.Use) && !keys.Down(Act.Click) &&
+                !keys.ActionPending && !keys.ActionReleased) TogglePlantCase(field);
+        }
+
+        void TogglePlantCase(FloraField field)
+        {
+            if(!field.InHand(out var held) || !held.loose && held.reserveWh<=0) return;
             held.loose=!held.loose;
             held.time=EcologyTime;
             field.MoveSedge(held);
@@ -863,7 +953,7 @@ namespace Heliopause
                 });
                 return;
             }
-            bool spread=!field.CanCut(move);
+            bool spread=plantTask==PlantTask.Spread;
             if(spread && (Pack.Store.Holds(Inventory.Tool.Compost)==0 || !field.CanSpread(move,out _))) return;
             Tools.Touch.Begin(sedgeHit);
             Tools.Touch.Then(()=>
@@ -877,6 +967,11 @@ namespace Heliopause
 
         void HandleSedge()
         {
+            if(plantTask is PlantTask.Cut or PlantTask.Hay or PlantTask.Spread or PlantTask.Stalks)
+            {
+                CutSedge();
+                return;
+            }
             var move=sedgeMove;
             if(move.kind==Change.Nuts)
             {
@@ -928,8 +1023,13 @@ namespace Heliopause
             Uprooting+=dt/Digging;
             if(Uprooting<1) return;
             Uprooting=0;
+            LiftPlant();
+        }
+
+        void LiftPlant()
+        {
             var field=weather.GetComponent<FloraField>();
-            if(liftingReed) field.TendReed(sedgeMove,ReedAction.Lift);
+            if(sedgeMove.kind==Change.Reed) field.TendReed(sedgeMove,ReedAction.Lift);
             else field.MoveSedge(sedgeMove);
         }
     }

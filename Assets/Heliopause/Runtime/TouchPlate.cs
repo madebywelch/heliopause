@@ -285,7 +285,8 @@ namespace Heliopause
         static void Glow()
         {
             var p=press.TransformPoint(pressed);
-            Shader.SetGlobalVector(pressId,new Vector4(p.x,p.y,p.z,since));
+            // Without power the glass does not answer the finger.
+            Shader.SetGlobalVector(pressId,new Vector4(p.x,p.y,p.z,!touched.powered || before==State.Dead ? -1 : since));
         }
 
         // slow is how long an answer may take, for a guest whose captain decides.
@@ -303,7 +304,7 @@ namespace Heliopause
             }
             Glow();
             float due=Patience+slow;
-            if(was<due && since>=due && touched.states[spot]==before && before is not State.Moving)
+            if(was<due && since>=due && touched.powered && touched.states[spot]==before && before is not (State.Moving or State.Dead))
             {
                 touched.sulks[spot]=true;
                 touched.Paint();

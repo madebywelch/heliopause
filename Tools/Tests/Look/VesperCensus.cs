@@ -49,8 +49,25 @@ namespace Heliopause
                 tiles[(i,j)]=new List<Vector3>(work.Generate(0,i,j));
                 work.SurveySeats(rock);
             }
+            var crags=new List<Crag>();
+            if(CragRule.Grow(0))
+            {
+                static int Cell(double m) => (int)Math.Floor(m/CragRule.Side);
+                for(int j=Cell(north-margin);j<=Cell(north+margin);j++)
+                for(int i=Cell(east-margin);i<=Cell(east+margin);i++)
+                    CragRule.Lay(i,j,crags);
+                crags.RemoveAll(c=>LandingSite.Clear(c.east,c.north,c.Reach) ||
+                    LavaTubes.Around(0,c.east,c.north,c.Reach+6).active);
+                foreach(var c in crags)
+                    rock(c.east,c.north,c.height+c.High-Math.Max(0,OceanWorld.IntactHeight(c.east,c.north)));
+            }
             bool Blocked(int world,double e,double n,float r)
             {
+                foreach(var c in crags)
+                {
+                    double dx=e-c.east,dz=n-c.north,limit=r+c.Reach;
+                    if(dx*dx+dz*dz<limit*limit) return true;
+                }
                 double pad=r+Overhang;
                 for(int j=Tile(n-pad);j<=Tile(n+pad);j++)
                 for(int i=Tile(e-pad);i<=Tile(e+pad);i++)

@@ -110,7 +110,12 @@ namespace Heliopause
         }
 
         [LookView("pasture-glove")]
-        static IEnumerator PastureGlove(Vector3 spot,Vector3 light)
+        static IEnumerator PastureGlove(Vector3 spot,Vector3 light) => PastureGloveView(false);
+
+        [LookView("plant-wheel")]
+        static IEnumerator PlantWheel(Vector3 spot,Vector3 light) => PastureGloveView(true);
+
+        static IEnumerator PastureGloveView(bool wheel)
         {
             // Shot 166. The seed's preferred landing can move between builds.
             const int x=-49972,z=37708;
@@ -145,6 +150,29 @@ namespace Heliopause
                     !tuft.Shrub && !tuft.bloom && tuft.size*tuft.clipped>lift.size*lift.clipped) lift=tuft;
             }
             if(lift.kind==0) throw new InvalidOperationException("No sedge beside the pilot");
+            if(wheel)
+            {
+                field.MoveSedge(lift);
+                yield return Frames(50);
+                for(int i=0;i<36 && !game.PlantChoices;i++)
+                {
+                    Face(-95+i*10,64);
+                    yield return Frames(3);
+                }
+                if(!game.PlantChoices) throw new InvalidOperationException("No planting spot. "+game.Prompt);
+                yield return Frames(10);
+                Save("plant-tap");
+                Press(Key.E);
+                yield return Frames(24);
+                Press(Key.E,Key.DownArrow);
+                yield return Frames(6);
+                if(!game.Hands.ActionWheel || game.Hands.ActionChoice!=1) throw new InvalidOperationException("No plant wheel");
+                Save("plant-wheel");
+                Press();
+                yield return Frames(10);
+                if(!field.InHand(out var plant) || !plant.Sealed) throw new InvalidOperationException("Did not seal plant");
+                yield break;
+            }
             Debug.Log($"LOOK glove {game.Latitude}, {game.SurfaceAngle}, audio {AudioSettings.outputSampleRate} Hz");
             using var film=File.Create(Path.Combine(Folder,"glove.mjpeg.txt"));
             using var sound=new BinaryWriter(File.Create(Path.Combine(Folder,"glove.pcm.txt")));

@@ -12,13 +12,13 @@ namespace Heliopause
         internal readonly HomeKind Machine;
         internal readonly Matter Gather;
         internal readonly Tool Ingredient;
-        internal readonly bool Helm;
+        internal readonly bool Helm,Brace;
         internal readonly OilTarget Oil;
         internal readonly ushort OvenId;
         internal readonly bool Output;
         internal QuestStep(string text,HomeKind machine=HomeKind.None,Tool ingredient=Tool.None,bool helm=false,
-            Matter gather=Matter.Air,ushort ovenId=0,bool output=false,OilTarget oil=OilTarget.None) =>
-            (Text,Machine,Ingredient,Helm,Gather,OvenId,Output,Oil)=(text,machine,ingredient,helm,gather,ovenId,output,oil);
+            Matter gather=Matter.Air,ushort ovenId=0,bool output=false,OilTarget oil=OilTarget.None,bool brace=false) =>
+            (Text,Machine,Ingredient,Helm,Gather,OvenId,Output,Oil,Brace)=(text,machine,ingredient,helm,gather,ovenId,output,oil,brace);
         public static implicit operator QuestStep(string text) => new(text);
     }
 
@@ -37,7 +37,7 @@ namespace Heliopause
         internal readonly string[] Steps;
         internal readonly Matter Gather;
         internal readonly Tool Ingredient;
-        internal readonly bool Helm;
+        internal readonly bool Helm,Brace;
         internal readonly OilTarget Oil;
         internal readonly ushort OvenId;
         internal readonly bool Output;
@@ -68,6 +68,7 @@ namespace Heliopause
             Gather=rows[first].step.Gather;
             Ingredient=rows[first].step.Ingredient;
             Helm=rows[first].step.Helm;
+            Brace=rows[first].step.Brace;
             Oil=rows[first].step.Oil;
             OvenId=rows[first].step.OvenId;
             Output=rows[first].step.Output;
@@ -76,6 +77,22 @@ namespace Heliopause
 
     public sealed partial class Expedition
     {
+        internal bool AimingToBrace => !Exterior && Target==null && focus is (Use.Hatch or Use.Earth or Use.ClimbOut);
+
+        internal string FrameStep()
+        {
+            if(!damage.CanPatch || Outside) return null;
+            if(Seat==Station.Helm)
+            {
+                string leave=Hands.OnPad?Heliopause.Hands.Sign(Settings.Physical(Ctx.Flight,Btn.Triangle)).ToString():KeyMap.Cap(KeyMap.Place.Helm,"F");
+                return $"{(Hands.OnPad && Flying?"Hold ":"")}{leave}   Leave the helm to brace the frame.";
+            }
+            if(Seat!=Station.Walking) return null;
+            if(!AimingToBrace) return "Aim at the side door to brace the frame.";
+            string brace=Hands.OnPad?Heliopause.Hands.Sign(Settings.Physical(Ctx.Foot,Btn.Triangle)).ToString():KeyMap.Cap(KeyMap.Place.Foot,"F");
+            return $"{brace}   Brace frame.";
+        }
+
         // Pilot's zero-based quest order. Reading a preview never changes progress or a machine.
         internal QuestPlan QuestText(int quest,HomeSite site=null)
         {
@@ -169,6 +186,7 @@ namespace Heliopause
             string LeaveHelm() => $"{FlightKey("F",Btn.Triangle)}   Leave the helm.";
             QuestStep FirstIronExit()
             {
+                if(Flying && FrameStep() is string repair) return new QuestStep(repair,brace:true);
                 if(Seat is Station.Berth or Station.Window)
                 {
                     string stand=pad?Sign(Ctx.Seat,Btn.Square):use;
@@ -203,14 +221,16 @@ namespace Heliopause
                 if(Settled || Local.Lifting) return $"Hold {FlightKey("Space",Btn.R2)} to lift off.";
                 if(distance<nearOre) return LandingStep();
 
-                // Allow a second to react to the cockpit stop estimate. Leave room
-                // to walk to the rock, and let a pilot who stopped short move again.
                 string target=Crafting.Plain(ore).ToLowerInvariant();
                 var velocity=PilotVelocity;
                 float speed=MathF.Sqrt(velocity.x*velocity.x+velocity.z*velocity.z);
-                float stop=ProximityFlight.LevelBrakeDistance(speed,Altitude,Mass.AccelerationScale);
-                if(speed>1 && distance<stop+speed+25)
-                    return Holding?"Wait for Swift to slow down.":$"{FlightKey("X",Btn.Circle)}   Brake near the {target}.";
+                if(speed>1)
+                {
+                    // Finish the stop before asking for thrust again if we fall short.
+                    if(Holding) return "Wait for Swift to slow down.";
+                    float approach=ProximityFlight.LevelApproachDistance(speed,Altitude,Mass.AccelerationScale);
+                    if(distance<=approach+25) return $"{FlightKey("X",Btn.Circle)}   Brake near the {target}.";
+                }
                 return $"{FlightKey("W",Btn.LS)}   Fly toward the {target} mark.";
             }
             QuestStep FlightStep(Matter ore)
@@ -224,7 +244,9 @@ namespace Heliopause
                 // Landed beside it, the next action is to get out, not to sit down again.
                 if(nearby && Settled && !Outside)
                     return Flight(Seat==Station.Helm?LeaveHelm():outside);
+                if(FrameStep() is string repair) return new QuestStep(repair,gather:ore,brace:true);
                 if(Seat!=Station.Helm) return Flight(helm,markHelm:true);
+                if(Local.Embedded) return Flight(!EngineOn?$"{FlightKey("I",Btn.Left)}   Start the engines.":$"Hold {FlightKey("Space",Btn.R2)} to pull free.");
                 if(!avionics.OreMode) return Flight(pad?$"{more}   Choose More, then Scanner mode.":$"{mode}   Switch the scanner to Ore.");
                 if(!float.IsPositiveInfinity(distance))
                     return Flight(guided && !InOrbit?OreFlight(ore,distance):Land(ore));

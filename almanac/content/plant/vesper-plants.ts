@@ -68,7 +68,7 @@ export default {
     {
       // Runtime/FloraPipereed.cs (SurveyReeds), FaunaStitchcase.cs (DrawEggs, DrawStitchcases), FloraRunners.cs (Ready, GatherReed).
       heading: "Pipereed",
-      body: "Look for olive stems with copper joints in the shallows where a stream meets Vesper’s sea. At night, check the upstream clump for Stitchcase eggs. Farther downstream, look low on the stems for the split cases left after sunset. In the Hard season, press F at Cut dry stalks for compost. Each clump gives 5 g once a year.",
+      body: "Look for olive stems with copper joints in the shallows where a stream meets Vesper’s sea. At night, check the upstream clump for Stitchcase eggs. Farther downstream, look low on the stems for the split cases left after sunset. In the Hard season, tap E at Cut dry stalks for compost. Each clump gives 5 g once a year.",
       picture: {
         src: "/pipereed.webp",
         alt: "Jointed green Pipereed stems rise from clear water, with tiny straw cases scattered around the roots.",
@@ -77,7 +77,7 @@ export default {
     {
       // Runtime/FloraRunners.cs (AimReed, Room, WetBed, Ready), FloraPasture.cs (AimSedge).
       heading: "Plant a Pipereed runner",
-      body: "With empty hands, aim at the base of a clump and hold E at Lift runner. Find clear water up to 80 cm deep, less than 4 m from a wild clump. Leave at least 80 cm between plants. Press E at Plant Pipereed runner. Wait 30 seconds for “Pipereed rooting” to clear before cutting in the Hard season.",
+      body: "With empty hands, aim at the base of a clump and hold E at Lift runner. If the clump also offers dry stalks, hold E and release over Lift runner. Find clear water up to 80 cm deep, less than 4 m from a wild clump. Leave at least 80 cm between plants. Press E at Plant Pipereed runner. Wait 30 seconds for “Pipereed rooting” to clear before cutting in the Hard season.",
       picture: {
         src: "/pipereed-water.webp",
         alt: "Open shallows beside the green stalks at the edge of a Pipereed bed.",
@@ -166,7 +166,7 @@ export default {
     {
       // Runtime/FloraPasture.cs (CanCut, CutSedge), Substance.cs (Hay).
       heading: "Cut rich hay from Knotbloom",
-      body: "With empty hands, hold E at the base of a Knotbloom to lift it with its soil. Plant it like Ribbon Sedge. Once it takes root, wait for Cut rich hay and press F. Each cut gives 5 g and leaves a third in flower for Wickwings. Let it grow back for a second cut. Then wait until next season.",
+      body: "With empty hands, hold E at the base of a Knotbloom to lift it with its soil. Plant it like Ribbon Sedge. Once it takes root, wait for Cut rich hay and tap E. Each cut gives 5 g and leaves a third in flower for Wickwings. Let it grow back for a second cut. Then wait until next season.",
       picture: {
         src: "/knotbloom-carry.webp",
         alt: "A Knotbloom lies behind the case window with its roots wrapped in soil.",
@@ -176,7 +176,7 @@ export default {
       // Runtime/FloraPasture.cs (AimSedge, PlantCaseInput, ExposePlant), Hands.cs (PlantCase), FloraSpade.cs (SedgeModel).
       heading: "Lift a plant with its soil",
       keywords: ["transplant", "seal in cold sleep case", "frost", "vacuum"],
-      body: "With empty hands, aim at the base of Ribbon Sedge, Knotbloom or a Keepnut up to knee height. At the white ring, hold E until the bar fills. Your palm turns up under a clod of soil with roots hanging from it. Press N or D-pad left to seal the plant in cold sleep. Press again to take it out. At a frost or vacuum warning, seal it or get inside. After 15 seconds of exposure, the plant wilts.",
+      body: "With empty hands, aim at the base of Ribbon Sedge, Knotbloom or a Keepnut up to knee height. At the white ring, hold E or Square until the bar fills. If the plant offers cutting or compost, hold instead and release over Lift with soil. Your palm turns up under a clod of soil with roots hanging from it. At a planting spot, hold E and choose Seal in case. You can also press N or D-pad left to seal the plant in cold sleep. Press again to take it out. At a frost or vacuum warning, seal it or get inside. After 15 seconds of exposure, the plant wilts.",
       picture: {
         src: "/0343-palm.webp",
         alt: "Pale roots trail over the glove beneath a tuft of Ribbon Sedge. The prompt offers N to seal it in a cold sleep case.",
@@ -214,7 +214,7 @@ export default {
     {
       // Runtime/FloraPasture.cs (KnotRoots, NearbyBloom, BiteSedge, Spread, CanCut), FloraLife.cs.
       heading: "Keep grazed sedge green",
-      body: "Repeated grazing turns replanted Ribbon Sedge yellow. Plant within 0.8 m of wild or rooted Knotbloom to slow the loss of colour. This works on local crew servers too, where you can plant and harvest sedge. After grazing, carry compost in your pack and press F with empty hands at Spread 6 g of compost. One dose helps the blades grow back once. To collect dry cuttings for the compost bin, press F at Cut dry sedge. Each cut gives 5 g and leaves the roots in place.",
+      body: "Repeated grazing turns replanted Ribbon Sedge yellow. Plant within 0.8 m of wild or rooted Knotbloom to slow the loss of colour. This works on local crew servers too, where you can plant and harvest sedge. After grazing, carry compost in your pack and tap E with empty hands at Spread 6 g of compost. One dose helps the blades grow back once. To collect dry cuttings for the compost bin, tap E at Cut dry sedge. Each cut gives 5 g and leaves the roots in place.",
       picture: {
         src: "/sedge-pasture.webp",
         alt: "Grazed blades are yellow on the left and green beside Knotbloom on the right.",

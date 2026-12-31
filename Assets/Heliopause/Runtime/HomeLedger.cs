@@ -1691,7 +1691,7 @@ namespace Heliopause
                 if(!(fitting.Kind switch
                 {
                     HomeKind.Greenhouse=>fitting.State!=Greenhouse.Frame && edit.State is Greenhouse.Open or Greenhouse.Closed,
-                    HomeKind.Thermometer=>site.OnWindow(fitting) && edit.State<=HomeFitting.On,
+                    HomeKind.Thermometer=>site.Power.PanelsPowered && site.OnWindow(fitting) && edit.State<=HomeFitting.On,
                     HomeKind.Lamp or HomeKind.SolarArray or HomeKind.SandBed=>edit.State<=HomeFitting.On,
                     HomeKind.Heater or HomeKind.Cooler=>edit.State<=HomeAir.MaxTarget,
                     _=>false

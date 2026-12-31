@@ -6,6 +6,27 @@ namespace Heliopause
 {
     public static partial class WalkChecks
     {
+        // Resume outside a hovering Swift, then walk from the sill into the cabin.
+        static void Reboard()
+        {
+            var ship=game.Stance;
+            game.Local.ManualEntry(ship.latitude,ship.angle,ship.height+.4f,Vector3.right*.1f);
+            game.StopTurn(Quaternion.identity);
+            body.position=Vector3.right*30;
+            game.Fall.Begin(Vector3.zero);
+            var saved=game.Fall.Capture();
+            saved.Afoot=true;
+            game.Fall.Resume(saved);
+            game.Fall.Depart();
+            Check(game.Hovering && game.Fall.Afoot && game.Outside,"still outside after loading away from Swift");
+            Put(new Vector3(1.72f,.05f,0),-90);
+            Step(Vector3.forward);
+            var at=body.position;
+            game.Fall.Depart();
+            Check(feet.Grounded && !game.Fall.Active && !game.Outside && body.position==at &&
+                !game.Fall.Capture().Present,$"back on Swift's deck without moving the player at {at:F3}");
+        }
+
         // HELIOPAUSE_WALK_PART=Boarding HELIOPAUSE_SHIP=Swift HELIOPAUSE_FREIGHT_TEST=walk
         // EXIT_SAVE is a disposable directory containing shot 0173 as Journey.sav.
         static void Boarding()
@@ -23,6 +44,11 @@ namespace Heliopause
                 game.steps.Settle(1,false,game.steps.Incline,game.steps.Reach);
             }
             Physics.SyncTransforms();
+            if(Environment.GetEnvironmentVariable("HELIOPAUSE_REBOARD")=="1")
+            {
+                Reboard();
+                return;
+            }
             var tip=game.steps.RampTip;
             var door=hull.Entry;
             var pose=game.Rotation;

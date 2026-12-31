@@ -9,6 +9,11 @@ namespace Heliopause
         // circulation on the sphere so currents meet across the longitude seam.
         public static Vector3 Sample(int world,double latitude,double longitude,double seconds)
         {
+            if(OceanWorld.RiverTree(world))
+            {
+                double r=OceanWorld.RadiusOf(world);
+                if(OceanWorld.RiverLevel(world,latitude*r,longitude*r)>0) return Vector3.zero;
+            }
             double c=Math.Cos(latitude),s=Math.Sin(latitude);
             double u=Math.Cos(longitude),v=Math.Sin(longitude);
             var up=new Vector3((float)s,(float)(c*u),(float)(c*v));

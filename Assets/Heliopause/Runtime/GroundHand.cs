@@ -452,7 +452,8 @@ namespace Heliopause
             if(!blocked && !Levels)
             {
                 var ore=hitSomething?Face(hit,out centre,out surfaceBlock):Matter.Air;
-                if(ore<Matter.Quartz && game.weather.Islands.NearBlock(eye.position,eye.forward,out var near))
+                bool edge=ore<Matter.Quartz && hitSomething && !handsPour && TargetEdge(eye,ref hit);
+                if(ore<Matter.Quartz && !edge && game.weather.Islands.NearBlock(eye.position,eye.forward,out var near))
                 {
                     hitSomething=true;
                     hit=near;

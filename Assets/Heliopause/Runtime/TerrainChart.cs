@@ -34,12 +34,20 @@ namespace Heliopause
             return new Vector2(c*eastNorth.x-s*eastNorth.y,s*eastNorth.x+c*eastNorth.y);
         }
 
-        public float Elevation(double east,double north,float footprint)
+        public float Elevation(double east,double north,float footprint) =>
+            Elevation(east,north,footprint,out _,out _);
+
+        static float Elevation(double east,double north,float footprint,out float ground,out float water)
         {
-            float tide=OceanWorld.Waterline(east,north)-OpenOcean.Draft;
+            water=OceanWorld.Waterline(east,north);
+            float tide=water-OpenOcean.Draft;
             // At landing resolution sample the actual collision triangle.
-            if(footprint<=OceanWorld.Spacing && OceanWorld.TryFloor(east,north,out float floor)) return floor-tide;
-            return OceanWorld.ChartHeight(east,north,footprint)-tide;
+            ground=footprint<=OceanWorld.Spacing && OceanWorld.TryFloor(east,north,out float floor)
+                ? floor : OceanWorld.ChartHeight(east,north,footprint);
+            // A negative chart reading promises water. A dry cut still
+            // supports the pads at its real floor, below the river beside it.
+            if(ground<tide && OceanWorld.RiverTree(OceanWorld.World) && OceanWorld.DryPit(east,north)) return 0;
+            return ground-tide;
         }
 
         // Compare the footprint of each surviving strut with the shoreline.
@@ -72,11 +80,11 @@ namespace Heliopause
             {
                 float t=seconds*i/24;
                 double x=east+v.x*t,z=north+v.z*t;
-                float height=Elevation(x,z,0);
-                float tide=OceanWorld.Waterline(x,z);
+                float height=Elevation(x,z,0,out float ground,out float tide);
                 if(height>=0)
                 {
-                    if(y+v.y*t-depth<=height+tide-OpenOcean.Draft) return t;
+                    float bed=OceanWorld.RiverTree(OceanWorld.World)?ground:height+tide-OpenOcean.Draft;
+                    if(y+v.y*t-depth<=bed) return t;
                 }
                 else if(v.y< -HullDamage.WaterLimit && y+v.y*t<=tide)
                 {

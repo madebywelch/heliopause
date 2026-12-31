@@ -19,11 +19,11 @@ namespace Heliopause
             foreach(int speed in new[]{15,45,60}) if(has("v"+speed)) pace=speed;
             float prior=Time.captureDeltaTime;
             Time.captureDeltaTime=1f/60;
-            foreach(int tilt in new[]{10,20,35,90})
+            foreach(int tilt in new[]{10,20,35,90,180})
             foreach(bool high in new[]{false,true})
             foreach(bool run in new[]{false,true})
             {
-                bool named=Array.Exists(new[]{"10","20","35","90"},w=>has(w));
+                bool named=Array.Exists(new[]{"10","20","35","90","180"},w=>has(w));
                 if(named && !has(tilt.ToString()) || has("up") && !high || has("down") && high || has("run") && !run) continue;
                 ImpactField.Reset();
                 GroundLog.Reset();
@@ -33,7 +33,7 @@ namespace Heliopause
                 Call(e,"SetStation",Expedition.Station.Walking);
                 yield return Wait(.3f);
                 float seal=e.Hull.Entry.Seal;
-                Put(e,Door(e,seal-.75f,.05f),90*e.Hull.Entry.Out,4);
+                Put(e,Door(e,seal-.75f,e.steps.Overturned ? 1.95f : .05f),90*e.Hull.Entry.Out,4);
                 yield return Wait(.3f);
                 Toward(e,Door(e,seal,1.1f));
                 yield return null;
@@ -58,7 +58,11 @@ namespace Heliopause
             label+=leaving ? " out" : " in";
             // Where the way ends: clear of the hull, or a good step inside the door.
             float seal=e.Hull.Entry.Seal;
-            bool There() => leaving ? e.Outside && e.Feet.Grounded && (e.transform.position-Door(e,seal,0)).magnitude>2.6f
+            // Under a downward door the hollow itself is the landing. Look back up and
+            // press Space there, before walking away into the tunnel.
+            bool underneath=e.steps.WalkedThrough && Vector3.Dot(e.Hull.Side.Out,e.Feet.LocalUp)<-.6f && !e.steps.Overturned;
+            bool There() => leaving ? e.Outside && e.Feet.Grounded && (underneath
+                ? e.transform.position.x*e.Hull.Entry.Out>seal+1.45f : (e.transform.position-Door(e,seal,0)).magnitude>2.6f)
                 : !e.Outside && Mathf.Abs(e.transform.position.x)<seal-.35f && e.Feet.Grounded;
             Vector3 World(Vector3 p) => e.Rotation*p;
             // What stands before him, for the log of a way that is barred.
@@ -109,11 +113,14 @@ namespace Heliopause
                 // Held up he pulls himself over the edge.
                 still=(e.transform.position-stood).magnitude>.12f ? 0 : still+Time.deltaTime;
                 if(still==0) stood=e.transform.position;
-                space=still>.6f && frames%30<3;
-                if(space && frames%30==0) spaces++;
+                bool pull=underneath && !leaving;
+                bool wasSpace=space;
+                space=pull ? e.Feet.EdgeInReach && e.Feet.Grounded : still>.6f && frames%30<3;
+                if(space && !wasSpace) spaces++;
                 bool offer=press && !tapped && e.Prompt.Contains("Climb") && e.Prompt.StartsWith("E ",StringComparison.Ordinal);
                 tapped=offer;
                 if(digging) {}
+                else if(pull) { if(space) Keys(Key.Space); else Keys(); }
                 else if(offer) Keys(Key.W,Key.E);
                 else if(space && run) Keys(Key.W,Key.LeftShift,Key.Space);
                 else if(space) Keys(Key.W,Key.Space);

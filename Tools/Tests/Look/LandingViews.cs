@@ -67,7 +67,7 @@ namespace Heliopause
                 game.Pack.Stow();
                 CragRule.Trial=(0,0,100000f);
                 // Lowest scores in landings.csv, ties in seed order.
-                uint[] worst={68,47,143,183,226,163,204,101,213,46};
+                uint[] worst={111,86,19,94,166,188,58,26,169,250};
                 var checks=new List<uint>(worst);
                 for(uint seed=1;checks.Count<30;seed++)
                     if(!checks.Contains(seed)) checks.Add(seed);

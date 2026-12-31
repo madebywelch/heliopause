@@ -3,13 +3,14 @@ using Room=Heliopause.ShipAir.Room;
 
 namespace Heliopause
 {
-    // The window in the roof of the van's cabin. It opens by its plate, from batteries of
-    // its own, and is the second way out when the side door lies in the ground or the
-    // reactor is dead. E takes hold of the rim and movement climbs over it.
+    // The window in the roof of the van's cabin. A motor on the ship's pack moves it from
+    // its plate. With the pack empty the hand moves it, slower, so it stays the second way
+    // out when the side door lies in the ground. E takes hold of the rim and movement
+    // climbs over it.
     sealed class RoofWindow
     {
         internal const string Leaf="Roof window";
-        const float Duration=1.6f;
+        const float Duration=1.6f, ByHand=3.2f, MotorKW=.09f;
         readonly Expedition game;
         readonly ShipRig rig;
         readonly ShipPlan.Opening opening;
@@ -17,6 +18,10 @@ namespace Heliopause
         internal TouchPlate Panel => plate;
         readonly AudioSource motor;
         float progress;
+        // A stroke under way, and whether an arm moves it instead of the motor.
+        bool moving, manual;
+        bool Live => game.Power.Live;
+        internal float LoadKW => moving && !manual ? MotorKW : 0;
         internal float Progress => progress;
         internal bool Open {get;private set;}
         internal float Aperture => Mathf.SmoothStep(0,1,progress);
@@ -81,7 +86,9 @@ namespace Heliopause
         {
             if(Open==open) return;
             Open=open;
-            if(loud) EngineeringDoor.Play(game,motor,open,.88f);
+            moving=true;
+            manual=!Live;
+            if(loud && !manual) EngineeringDoor.Play(game,motor,open,.88f);
         }
 
         internal void Settle(bool open) => Follow(open,open ? 1 : 0,true);
@@ -89,23 +96,42 @@ namespace Heliopause
         internal void Follow(bool open,float stroke,bool boarding)
         {
             Set(open,!boarding);
-            if(!boarding && progress==stroke) return;
-            progress=stroke;
-            Pose();
+            // Back on the own ship the motor finishes what it had begun.
+            moving=stroke!=(open ? 1 : 0);
+            manual=false;
+            if(boarding || progress!=stroke)
+            {
+                progress=stroke;
+                Pose();
+            }
+            Light();
         }
 
         internal void Tick(float dt)
         {
-            if(!Open && progress>0 && game.RoofBlocked) Set(true);
-            float next=Mathf.MoveTowards(progress,Open ? 1 : 0,dt/Duration);
-            if(next==progress) return;
-            progress=next;
-            Pose();
+            if(moving && !manual && !Live)
+            {
+                // The motor stops where it is. Not open, so the next hand on it
+                // opens it, also for somebody who stands in the way of closing.
+                moving=Open=false;
+                motor.Stop();
+            }
+            if(moving)
+            {
+                if(!Open && progress>0 && game.RoofBlocked) Set(true);
+                float end=Open ? 1 : 0;
+                progress=Mathf.MoveTowards(progress,end,dt/(manual ? ByHand : Duration));
+                moving=progress!=end;
+                Pose();
+            }
+            Light();
         }
 
-        void Pose()
+        void Pose() => rig.Open(Leaf,Aperture);
+
+        void Light()
         {
-            rig.Open(Leaf,Aperture);
+            plate?.PowerDoor(Live);
             plate?.Show(progress);
         }
     }
@@ -219,11 +245,19 @@ namespace Heliopause
             bool plate=contact && Skylight.Owns(hit.collider);
             if(Crew.Visiting && !plate) return false;
             bool through=Skylight.Through(ray,out float d) && d<=reach && (!contact || hit.distance>=d-.35f);
-            if(plate || above && !Skylight.Open && ray.direction.y<-.4f && through)
+            // From the roof, pull the rim to shut it. Keep the centre free for climbing in.
+            bool fromRoof=above && ray.direction.y<-.4f && through;
+            if(fromRoof && Skylight.Open)
+            {
+                var aim=ray.GetPoint((Skylight.Middle.y-ray.origin.y)/ray.direction.y)-Skylight.Middle;
+                fromRoof=Mathf.Abs(aim.x)>.24f || Mathf.Abs(aim.z)>.42f;
+            }
+            if(plate || fromRoof)
             {
                 focus=Use.Roof;
-                Prompt=Skylight.Open ? "E   Close roof window" : RoofHeld ? "Land before you open the roof window" :
-                    RoofCover>.12f ? $"{RoofCover:0.0} m of {Cover} lies on the roof window" : "E   Open roof window";
+                string hand=Power.Live ? "" : " by hand";
+                Prompt=Skylight.Open ? "E   Close roof window"+hand : RoofHeld ? "Land before you open the roof window" :
+                    RoofCover>.12f ? $"{RoofCover:0.0} m of {Cover} lies on the roof window" : "E   Open roof window"+hand;
                 if(plate) doorAimed=ShipAir.Control.Ramp;
                 return true;
             }

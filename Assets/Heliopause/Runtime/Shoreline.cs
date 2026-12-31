@@ -28,19 +28,26 @@ namespace Heliopause
         static (int world, ulong seed, int x, int z) subject;
         static int row;
 
-        static float Column(double east, double north, float footprint = 0) =>
-            Waterline(east, north) - OpenOcean.Draft - IntactHeight(east, north, footprint);
+        static float Column(double east, double north, float footprint = 0)
+        {
+            if (RiverTree(World))
+            {
+                var vertex = RiverTriangle(east, north);
+                return vertex.y - OpenOcean.Draft - vertex.x;
+            }
+            return Waterline(east, north) - OpenOcean.Draft - IntactHeight(east, north, footprint);
+        }
 
         // Heights holds the tile's own samples, stride apart from one another
         // by the terrain spacing and starting one sample outside its corner.
         // A coast takes a few calls, so that no frame waits for all of it.
-        internal static bool Survey(int x, int z, float[] heights, int stride, Vector2[] coast, int side)
+        internal static bool Survey(int x, int z, float[] heights, int stride, Vector2[] coast, int side, bool hasRiver = true)
         {
             double east = x * (double)IslandStream.Side, north = z * (double)IslandStream.Side;
             const int Skip = Step / Spacing;
             // A single tile can contain both high dry banks and a perched
             // stream. Its southwest corner need not be near any water.
-            bool river = RiverArea(World, east, north, IslandStream.Side);
+            bool river = RiverTree(World) ? hasRiver : RiverArea(World, east, north, IslandStream.Side);
             // Waves only feel a shore that is shallow or barely dry.
             float level = Waterline(east, north) - OpenOcean.Draft;
             bool near = false, wet = false;
@@ -160,14 +167,20 @@ namespace Heliopause
         // half of the horizon. From a dry site, look for water close by first.
         static float Fetch(double east, double north)
         {
+            // Inland water never adds to the distance wind crossed at sea.
+            bool tree = RiverTree(World);
+            bool Sea(double x, double z, float width = 0) => tree
+                ? IntactHeight(x, z, width) < -OpenOcean.Draft && Waterline(x, z) == 0
+                : Column(x, z, width) > 0;
+            bool start = Sea(east, north);
             for (int k = 0; k < Bearings; k++)
             {
                 float a = 2 * Mathf.PI * (k + .37f) / Bearings, c = Mathf.Cos(a), s = Mathf.Sin(a);
-                bool wet = Column(east, north) > 0;
+                bool wet = start;
                 float from = 0, to = 0;
                 foreach (float d in Run)
                 {
-                    if (Column(east + c * d, north + s * d, .12f * d) > 0)
+                    if (Sea(east + c * d, north + s * d, .12f * d))
                     {
                         if (!wet) from = d;
                         wet = true;

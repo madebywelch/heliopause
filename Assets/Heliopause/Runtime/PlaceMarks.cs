@@ -49,7 +49,12 @@ namespace Heliopause
             bool near=distance<22 || guide?.Kind!=PlaceKind.Home;
             if(near && questCard.width>0 && visorQuest is Quest.Room or Quest.Furnace && !game.QuestDone(visorQuest))
                 PlacementMark(w,h,scale);
-            if(questCard.width>0 && game.QuestPin==Quest.Iron && !game.QuestDone(Quest.Iron))
+            if(questCard.width>0 && visorPlan.Brace && game.damage.CanPatch && game.Hull==ShipType.Swift && !game.Outside &&
+                game.Seat==Expedition.Station.Walking && CanShowPin() && !game.QuestDone(visorQuest))
+            {
+                if(!game.AimingToBrace) DoorMark(w,h,scale);
+            }
+            else if(questCard.width>0 && game.QuestPin==Quest.Iron && !game.QuestDone(Quest.Iron))
                 FirstIronMark(w,h,scale);
             else if(questCard.width>0 && visorPlan.Oil!=OilTarget.None && !game.QuestDone(visorQuest))
                 OilMark(w,h,scale);

@@ -21,10 +21,7 @@ namespace Heliopause
         {
             internal bool Known;
             internal int X,Z;
-            internal float Wood,Pool,Still,Floor,Shown;
-#if UNITY_EDITOR
-            internal float Spray;
-#endif
+            internal float Wood,Pool,Still,Floor,Shown,Spray;
         }
         readonly Site[] sites=new Site[Side*Side];
         readonly System.Diagnostics.Stopwatch watch=new();
@@ -75,6 +72,50 @@ namespace Heliopause
         }
 #endif
 
+        // Look for a wet landing where the sheet runs out into gentler water.
+        // The atlas carries standing heights past the bank, so positive levels
+        // alone cannot tell us whether the sheet or its landing is wet.
+        static bool RiverSpray(double east,double north,ref Site site)
+        {
+            const int d=OceanWorld.Spacing;
+            if(!OceanWorld.RiverArea(OceanWorld.World,east-Step,north-Step,2*Step)) return false;
+            for(int j=d-Step;j<Step;j+=d)
+            for(int i=d-Step;i<Step;i+=d)
+            {
+                float weight=1-(i*i+j*j)/(float)(Step*Step);
+                if(weight<=site.Spray) continue;
+                double x=east+i,z=north+j;
+                float pool=OceanWorld.Waterline(x,z);
+                if(pool<=0) continue;
+                float grade=Mathf.Max(
+                    Mathf.Max(Impact(x,z,pool,d,0),Impact(x,z,pool,-d,0)),
+                    Mathf.Max(Impact(x,z,pool,0,d),Impact(x,z,pool,0,-d)));
+                float spray=weight*Mathf.SmoothStep(0,1,Mathf.InverseLerp(.12f,.57f,grade));
+                if(spray<=site.Spray || !Wet(x,z,pool)) continue;
+                site.Spray=spray;
+                site.Floor=pool-OpenOcean.Draft;
+            }
+            return site.Spray>0;
+        }
+
+        static bool Wet(double x,double z,float level) =>
+            level-OpenOcean.Draft>OceanWorld.IntactHeight(x,z);
+
+        // Centred difference across the last steep contact vertex. Require
+        // another wet step beyond the foot so a bank or lip cannot stop a run.
+        static float Impact(double x,double z,float pool,int dx,int dz)
+        {
+            const int d=OceanWorld.Spacing;
+            float face=OceanWorld.Waterline(x+dx,z+dz);
+            if(face<=pool) return 0;
+            float high=OceanWorld.Waterline(x+2*dx,z+2*dz);
+            float grade=(high-pool)/(2*d);
+            if(high<face || grade<=.12f) return 0;
+            float tail=OceanWorld.Waterline(x-dx,z-dz);
+            if(tail<=0 || tail>pool || pool-tail>.12f*d) return 0;
+            return Wet(x+2*dx,z+2*dz,high) && Wet(x+dx,z+dz,face) && Wet(x-dx,z-dz,tail) ? grade : 0;
+        }
+
         static Site Survey(int x,int z)
         {
             double east=x*(double)Step, north=z*(double)Step;
@@ -82,6 +123,7 @@ namespace Heliopause
 #if UNITY_EDITOR
             if(FreshAir(east,north,ref site)) return site;
 #endif
+            if(RiverSpray(east,north,ref site)) return site;
             const float level=-OpenOcean.Draft;
             if(!OceanWorld.TryLand(east,north,out float deck,out var up))
             {
@@ -166,22 +208,16 @@ namespace Heliopause
             float damp=Mathf.Max(cool,Mathf.Clamp01(2*air.Rain));
             Wood=seen*Mathf.Lerp(.0035f,.0065f,damp);
             Mist=seen*calm*.035f*cool;
-            float water=Mist;
-#if UNITY_EDITOR
-            // Mix per metre here to reuse the shader's mist channel and wisps.
+            // Spray persists in wind and warm air. Mix both sources per metre
+            // here so they share the shader's mist channel and wisps.
             float spray=seen*.035f;
-            if(reach.y!=0) water=1;
-#endif
             float ease=1-Mathf.Exp(-dt);
             for(int i=0;i<sites.Length;i++)
             {
                 ref var site=ref sites[i];
                 bool about=site.Known && Math.Abs(site.X-x)<=Side/2 && Math.Abs(site.Z-z)<=Side/2;
                 site.Shown=about ? Mathf.Lerp(site.Shown,1,ease) : 0;
-                float still=site.Still;
-#if UNITY_EDITOR
-                if(reach.y!=0) still=Mathf.Max(still*Mist,site.Spray*spray);
-#endif
+                float still=Mathf.Max(site.Still*Mist,site.Spray*spray);
                 texels[i]=new(new float4(site.Wood*site.Shown,still*site.Shown,site.Floor-height,site.Wood*Mathf.Lerp(site.Pool,1,damp)*site.Shown));
             }
             map.Apply(false);
@@ -192,7 +228,7 @@ namespace Heliopause
             Shader.SetGlobalVector(Grid,new Vector4(Wrap((east/Step+.5)/Side),Wrap((north/Step+.5)/Side),(float)(1/turn),(float)(1/(turn*scale))));
             Shader.SetGlobalVector(Lie,new Vector4(height,(float)(BinarySystem.Time%36000),0,0));
             // The air of a cabin or a room is its own.
-            Shader.SetGlobalVector(Air,new Vector4(Wood,water,(game.Outside || game.Exterior) && !roofed ? 0 : 6,0));
+            Shader.SetGlobalVector(Air,new Vector4(Wood,1,(game.Outside || game.Exterior) && !roofed ? 0 : 6,0));
         }
 
         public void Dispose()

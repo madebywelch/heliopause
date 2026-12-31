@@ -163,7 +163,7 @@ namespace Heliopause
                 if(wet && Ready(bed,runner,at,root.Scale,BinarySystem.Time))
                 {
                     action=runner?ReedAction.CutRunner:ReedAction.Cut;
-                    hint+="     F   Cut dry stalks for compost";
+                    hint="E   Cut dry stalks for compost";
                 }
                 return true;
             }

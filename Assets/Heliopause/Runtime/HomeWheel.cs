@@ -38,7 +38,7 @@ namespace Heliopause
             HomeKind.Press=>$"-{HomePower.PressKW:0.#} kW · spare sun/wind",
             HomeKind.Furnace=>$"-{Furnace.KW:0} kW max",
             HomeKind.AirUnit=>$"-{HomePower.FillKW:0.#} kW filling",
-            HomeKind.Panel=>$"-{HomePower.PanelKW*1000:0} W",
+            HomeKind.Panel or HomeKind.Thermometer=>$"-{HomePower.PanelKW*1000:0} W",
             HomeKind.Lamp=>$"-{HomePower.LampKW*1000:0} W",
             HomeKind.Printer=>$"-{PrinterPeak():0.#} kW max",
             _=>null

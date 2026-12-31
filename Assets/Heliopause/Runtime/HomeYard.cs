@@ -598,49 +598,58 @@ namespace Heliopause
                     continue;
                 }
                 if(f.Mount!=HomeMount.Ground || !HomeShape.Wired(f.Kind)) continue;
-                Lead(site,f.Position,f.Kind,path);
+                Lead(site,f,path);
                 v.Cords.Add(path,.014f);
             }
             v.Cords.Present();
         }
 
-        // The ship cord keeps v.Line for winding in, even when power switches off.
-        readonly List<Vector3> furnaceWay=new();
         const float Jacket=.027f;
+        readonly HomeWay fixedWay=new();
+
+        // The circular fittings on the two cheeks of the drum. Use the
+        // nearer one and leave the front boot free for the ship.
+        static Vector3 Hub(HomeFitting post,Vector3 source,out Vector3 side)
+        {
+            side=post.Rotation*Vector3.right;
+            if(Vector3.Dot(source-post.Position,side)<0) side=-side;
+            return post.Position+side*.232f+post.Rotation*new Vector3(0,.235f,-.01f);
+        }
+
         void FurnaceLead(View v,HomeFitting oven,HomeFitting post,bool direct)
         {
             var socket=oven.Position+oven.Rotation*new Vector3(-.45f,.23f,-.04f);
             var outwards=oven.Rotation*Vector3.left;
-            var forward=oven.Rotation*Vector3.forward;
-            var foot=post.Position;
-            // On another storey the frame itself brings the power up.
-            if(direct && Abs(foot.y-oven.Position.y)<HomeShape.Pitch*.75f)
+            if(direct)
             {
-                var way=furnaceWay;
-                way.Clear();
-                way.Add(socket);
-                var bend=socket+outwards*.34f;
-                way.Add(bend);
-                // Go round the casing if the post is on the far side.
-                if(Vector3.Dot(foot-bend,outwards)<0)
-                {
-                    float side=Vector3.Dot(foot-oven.Position,forward)>=0?1:-1;
-                    way.Add(bend+forward*(side*.66f));
-                    if(Vector3.Dot(foot-oven.Position,outwards)<0)
-                        way.Add(oven.Position-outwards*.7f+forward*(side*.66f));
-                }
-                var toward=Vector3.ProjectOnPlane(way[^1]-foot,Vector3.up).normalized;
-                way.Add(foot+toward*.21f+Vector3.up*.024f);
-                HomeCord.Haul(path,way,outwards,toward,Jacket,.07f,0,0,
-                    p=>Rest(v.Site,new Vector3(p.x,oven.Position.y+.1f,p.z)));
+                var end=Hub(post,socket,out var side);
+                FixedLead(v,path,socket,outwards,end,side,Jacket);
                 path.Insert(0,socket-outwards*.05f);
                 OverSteel(v.Site);
-                if(!ThroughWall(v.Site))
+                v.Cords.Add(path,Jacket);
+                path.Clear();
+                path.Add(end);
+                path.Add(end+side*.06f);
+                v.Cords.Add(path,.04f);
+                return;
+            }
+
+            // With the ship plugged straight into the shelter, run up
+            // the inside of the jamb to the back of the hand-height port.
+            if(v.Feed==FurnaceFeed.Post)
+                foreach(var door in v.Site.Parts.Values)
                 {
+                    if(door.Kind!=HomeKind.FieldDoor || door.Framed) continue;
+                    var face=Quaternion.Euler(0,HomeShape.Yaw(door)+180,0);
+                    var jamb=HomeShape.Centre(door.Key)+face*new Vector3(-.9f,0,-.12f);
+                    FixedLead(v,path,socket,outwards,jamb+Vector3.up*.08f,face*Vector3.back,Jacket);
+                    path.Insert(0,socket-outwards*.05f);
+                    path.Add(jamb+Vector3.up*1.12f);
+                    path.Add(jamb+Vector3.up*1.17f+face*Vector3.forward*.12f);
+                    OverSteel(v.Site);
                     v.Cords.Add(path,Jacket);
                     return;
                 }
-            }
 
             // The same socket feeds down into the deck. Tuck the bend
             // alongside the casing when the socket faces a wall.
@@ -702,16 +711,142 @@ namespace Heliopause
             return best;
         }
 
+        // Leave the sockets horizontally, then lay each leg independently.
+        // Preserve corners even on a long run and turn down only beyond the rim.
+        void FixedLead(View v,List<Vector3> into,Vector3 from,Vector3 leave,Vector3 to,Vector3 arrive,float radius)
+        {
+            var start=from+leave*.21f;
+            var end=to+arrive*.16f;
+            float ceiling=Max(from.y,to.y)+.1f;
+            fixedWay.BeginFixed(start);
+            foreach(var b in v.Blocks)
+            {
+                var right=b.Turn*Vector3.right;
+                var ahead=b.Turn*Vector3.forward;
+                bool stair=Abs(ahead.y)>.001f;
+                if(!stair && b.Fitting==0) continue;
+                if(b.Centre.y-b.Half.y-Abs(ahead.y)*b.Half.z>ceiling) continue;
+                fixedWay.Avoid(b.Centre,right*(b.Half.x+.065f),ahead*(b.Half.z+.065f));
+            }
+            foreach(var part in v.Site.Parts.Values)
+            {
+                if(!HomeShape.Doorway(part.Kind)) continue;
+                var c=HomeShape.Centre(part.Key);
+                if(c.y>ceiling || c.y+HomeShape.Pitch<ceiling) continue;
+                var turn=Quaternion.Euler(0,HomeShape.Yaw(part),0);
+                fixedWay.Avoid(c,turn*Vector3.right*.72f,turn*Vector3.forward*.22f);
+            }
+            fixedWay.FixedTo(end,corners);
+            corners.Add(end);
+            into.Clear();
+            into.Add(from);
+            into.Add(from+leave*.06f);
+            into.Add(from+leave*.12f);
+            var a=start;
+            foreach(var b in corners)
+            {
+                int n=Max(1,CeilToInt(Flat(b-a)/.075f));
+                for(int i=0;i<n;i++)
+                {
+                    var p=Vector3.Lerp(a,b,i/(float)n);
+                    p.y=ceiling;
+                    p.y=Rest(v.Site,p)+radius+.004f;
+                    float near=Clamp01(Flat(p-from)/.43f);
+                    float far=Clamp01(Flat(p-to)/.36f);
+                    p.y=Max(p.y,Max(Lerp(from.y,p.y,SmoothStep(0,1,near)),Lerp(to.y,p.y,SmoothStep(0,1,far))));
+                    into.Add(p);
+                }
+                a=b;
+            }
+            var tail=end;
+            tail.y=Max(tail.y,Rest(v.Site,new Vector3(tail.x,ceiling,tail.z))+radius+.004f);
+            into.Add(tail);
+            into.Add(to);
+            // Ease the turn from the stiff socket sleeve into the floor run.
+            into[3]=Vector3.Lerp(into[3],(into[2]+into[4])*.5f,.55f);
+            ClearSurfaces(v,into,radius,ceiling);
+            for(int i=2;i<into.Count-2;i++)
+            {
+                var p=into[i];
+                p.y=Max(p.y,(into[i-1].y+2*p.y+into[i+1].y)*.25f);
+                into[i]=p;
+            }
+        }
+
+        // A whole span must clear a lip, even when only one ring is on
+        // the deck. The raised neighbour puts the drop outside the edge.
+        static void ClearSurfaces(View v,List<Vector3> line,float radius,float ceiling)
+        {
+            var extent=new Bounds(line[0],Vector3.zero);
+            foreach(var point in line) extent.Encapsulate(point);
+            extent.Expand(2*radius);
+            void Across(Vector3 centre,Vector3 right,Vector3 forward,float width,float depth,float top)
+            {
+                float reach=width+depth;
+                if(Abs(centre.x-extent.center.x)>reach+extent.extents.x ||
+                    Abs(centre.z-extent.center.z)>reach+extent.extents.z) return;
+                float dx=width+radius, dz=depth+radius;
+                var a=line[1]-centre;
+                float x=Vector3.Dot(a,right), z=Vector3.Dot(a,forward);
+                for(int i=2;i<line.Count-1;i++)
+                {
+                    var b=line[i]-centre;
+                    float u=Vector3.Dot(b,right), w=Vector3.Dot(b,forward);
+                    if(Min(x,u)<=dx && Max(x,u)>=-dx && Min(z,w)<=dz && Max(z,w)>=-dz)
+                    {
+                        for(int j=i-1;j<=i;j++)
+                        {
+                            var p=line[j];
+                            p.y=Max(p.y,top+radius+.004f);
+                            line[j]=p;
+                        }
+                    }
+                    (x,z)=(u,w);
+                }
+            }
+            foreach(var b in v.Blocks)
+            {
+                if(b.Fitting==0 && HomeShape.Slot(b.Key)!=HomeShape.Floor) continue;
+                float top=b.Centre.y+b.Half.y;
+                if(b.Centre.y-b.Half.y>ceiling || b.Fitting==0 && top>ceiling) continue;
+                // Leave the two machines themselves through their sockets.
+                bool Inside(Vector3 p)
+                {
+                    var d=Quaternion.Inverse(b.Turn)*(p-b.Centre);
+                    return Abs(d.x)<=b.Half.x+.06f && Abs(d.z)<=b.Half.z+.06f;
+                }
+                if(b.Fitting!=0 && (Inside(line[0]) || Inside(line[^1]))) continue;
+                Across(b.Centre,b.Turn*Vector3.right,b.Turn*Vector3.forward,b.Half.x,b.Half.z,top);
+            }
+            if(v.Steps.Count>0)
+                foreach(var step in v.Pieces)
+                {
+                    if(step.Part!=Part.Step || step.Centre.y>ceiling) continue;
+                    var nose=step.Pose.MultiplyPoint3x4(Vector3.zero);
+                    var back=step.Pose.MultiplyVector(Vector3.forward*.146f);
+                    Across(nose-back,step.Pose.MultiplyVector(Vector3.right),back.normalized,.66f,back.magnitude,nose.y);
+                }
+        }
+
         // The line that a yard part lays to the home by itself.
-        internal bool Lead(HomeSite site,Vector3 foot,HomeKind kind,List<Vector3> into)
+        internal bool Lead(HomeSite site,HomeFitting fitting,List<Vector3> into)
         {
             into.Clear();
+            var foot=fitting.Position;
             float span=site.Lead(foot,out var edge);
-            if(!(span<=HomeShape.Reach)) return false;
-            var way=new Vector3(edge.x-foot.x,0,edge.z-foot.z).normalized;
-            // It leaves a post at the foot, clear of the drum.
-            var from=kind==HomeKind.PowerPost?foot+Vector3.up*.035f+way*.24f:foot+Vector3.up*.16f+way*.13f;
-            HomeCord.Route(into,from,way,edge+Vector3.down*.15f-way*.05f,-way,.014f,Min(.32f,span*.03f),p=>Rest(site,new Vector3(p.x,Min(p.y,edge.y-.2f),p.z)));
+            if(!(span<=HomeShape.Reach) || Of(site) is not View v) return false;
+            foreach(var part in site.Parts.Values)
+            {
+                if(!HomeShape.Doorway(part.Kind)) continue;
+                var centre=HomeShape.Centre(part.Key);
+                if((edge-centre).sqrMagnitude>=.8f*.8f) continue;
+                var across=Quaternion.Euler(0,HomeShape.Yaw(part),0)*Vector3.right;
+                edge=centre+across*(Vector3.Dot(foot-centre,across)<0?-.9f:.9f);
+            }
+            var way=Vector3.ProjectOnPlane(edge-foot,Vector3.up).normalized;
+            var leave=way;
+            var from=fitting.Kind==HomeKind.PowerPost?Hub(fitting,edge,out leave):foot+Vector3.up*.16f+way*.13f;
+            FixedLead(v,into,from,leave,edge+Vector3.up*.02f+way*.05f,-way,.014f);
             return true;
         }
 

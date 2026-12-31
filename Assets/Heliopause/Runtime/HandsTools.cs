@@ -390,7 +390,10 @@ namespace Heliopause
                 float angle=i*360f/count*Deg2Rad;
                 float x=count==2?0:119*Sin(angle), y=count==2?(i==0?-104:104):-138*Cos(angle);
                 GUI.color=selected?Brass:Ivory;
-                GUI.DrawTexture(new Rect(x-21,y-37,42,42),SignFor(game.ActionSign(i)));
+                var icon=new Rect(x-21,y-37,42,42);
+                if(!game.PlantChoices) GUI.DrawTexture(icon,SignFor(game.ActionSign(i)));
+                else if(i==0 && game.PlantYield!=Tool.None) KitImage(game.PlantYield,icon);
+                else GUI.DrawTexture(icon,SignFor(i==1 && game.PlantYield==Tool.None?4:0));
                 GUI.color=Color.white;
                 Text(x-100,y+6,game.ActionLabel(i),17,selected?Color.white:Ivory,200,true);
             }

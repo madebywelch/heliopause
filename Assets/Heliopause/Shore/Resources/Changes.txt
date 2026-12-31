@@ -1,3 +1,18 @@
+0479
+- The pickup prompt disappears when you board a hovering ship
+- Find graphite shows where to brace Swift's broken frame
+- The furnace cable runs along the floor to the power post
+- Swift's ore quests tell you to brake sooner
+- Swift can land on a slope after leveling out
+- Tap Use to tend plants or hold it for lifting and case options
+- Wall thermometers draw 20 W and go blank without power
+- Move Swift's roof window by hand when the ship has no power
+- Vesper's river depths match on foot, aboard ship and on the chart
+- Look up and press Space to climb back into a toppled Swift
+- Mist rises where steep rivers rush into pools on Vesper
+- Vesper 4's first Iron marker points to exposed rock up close
+- Dig catches exposed graphite at the edge of a scanned vein
+
 0478
 - Your suit lights the hull on dark spacewalks
 - Hot dry basins have dark gravel slopes and pale silt floors

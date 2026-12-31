@@ -3,6 +3,8 @@
 
 perf.py build SOURCE CACHE APP   make a development player with the route inside
 perf.py play APP OUT             run it alone on this Mac and print the report
+perf.py machines APP OUT         time a fixed deck with 0, 5, 20, 60 active furnaces and Continue
+perf.py homes APP OUT            time empty ground and 50, 200, 800 panels before and after Continue
 perf.py explain CACHE OUT        name the calls inside the longest traced frames
 perf.py report OUT               print the report again
 perf.py survey APP OUT SOURCE    visit every world and weather, renew both Pipelines assets of SOURCE
@@ -124,7 +126,53 @@ def slot(patience):
         time.sleep(5)
 
 
-def play(app, out, patience=0, timeout=1500):
+def run_with_memory(command, env, timeout, out):
+    # Sample from outside the release player. Unity profiler counters may be
+    # unavailable there. RSS includes shared pages and is not a leak diagnosis.
+    start = time.monotonic()
+    with (out / "memory.tsv").open("w", buffering=1) as memory, subprocess.Popen(command, env=env) as player:
+        try:
+            print("seconds\trss_kib", file=memory)
+            while player.poll() is None:
+                elapsed = time.monotonic() - start
+                if elapsed >= timeout:
+                    raise subprocess.TimeoutExpired(command, timeout)
+                rss = subprocess.run(["/bin/ps", "-o", "rss=", "-p", str(player.pid)],
+                                     capture_output=True, text=True, timeout=5).stdout.strip()
+                if rss.isdigit():
+                    print(f"{elapsed:.2f}\t{rss}", file=memory)
+                try:
+                    player.wait(timeout=2)
+                except subprocess.TimeoutExpired:
+                    pass
+            if player.returncode:
+                raise subprocess.CalledProcessError(player.returncode, command)
+        finally:
+            if player.poll() is None:
+                player.kill()
+
+
+def homes(app, out, route):
+    if os.environ.get("HELIOPAUSE_SHARED") != "0":
+        sys.exit("Set HELIOPAUSE_SHARED=0 for exclusive timing.")
+    os.environ.update(HELIOPAUSE_PERF_LEGS=route, HELIOPAUSE_PERF_CAP="-1",
+                      HELIOPAUSE_PERF_WARM="1", HELIOPAUSE_SHIP="Swift")
+    machines = route == "machines"
+    for size in ((0, 5, 20, 60) if machines else (0, 1, 2, 4)):
+        os.environ["HELIOPAUSE_PERF_MACHINES" if machines else "HELIOPAUSE_PERF_BLOCKS"] = str(size)
+        count = size if machines else 50 * size ** 2
+        fresh = out / str(count)
+        os.environ.pop("HELIOPAUSE_PERF_SAVE", None)
+        for folder in (fresh, out / f"{count}-continued"):
+            if folder != fresh:
+                os.environ["HELIOPAUSE_PERF_SAVE"] = str(fresh / "home.sav")
+            play(app, folder, patience=1800)
+            log = (folder / "player.log").read_text(errors="replace")
+            if "PERF PASS" not in log or not table(folder / "memory.tsv"):
+                sys.exit(f"Incomplete run in {folder}")
+
+
+def play(app, out, patience=0, timeout=1500, library=None):
     out.mkdir(parents=True, exist_ok=True)
     if any(out.iterdir()):
         sys.exit("Choose an empty output directory.")
@@ -141,15 +189,23 @@ def play(app, out, patience=0, timeout=1500):
         # A new build meets an empty Metal cache, as on its first launch.
         folder = subprocess.check_output(["getconf", "DARWIN_USER_CACHE_DIR"], text=True).strip()
         shutil.rmtree(Path(folder) / IDENTIFIER, ignore_errors=True)
-    if env.get("HELIOPAUSE_PERF_METAL") == "1":
+    if library:
+        env["DYLD_INSERT_LIBRARIES"] = str(library)
+    elif env.get("HELIOPAUSE_PERF_METAL") == "1":
         tracer = out / "metaltrace.dylib"
         subprocess.run(["xcrun", "clang", "-dynamiclib", "-fobjc-arc", "-O2", "-Wno-deprecated-declarations",
                         *(w for f in ("AppKit", "Foundation", "Metal", "QuartzCore", "CoreVideo") for w in ("-framework", f)),
                         str(HERE / "metaltrace.m"), "-o", str(tracer)], check=True)
         env.update(DYLD_INSERT_LIBRARIES=str(tracer), HELIOPAUSE_PERF_METAL_OUT=str(out / "metal.tsv"))
+    command = [str(binary), "-logFile", str(out / "player.log"), "-screen-fullscreen", "0",
+               "-screen-width", width, "-screen-height", height]
+    if env.get("HELIOPAUSE_PERF_DEEP") == "1":
+        command.append("-deepprofiling")
     with slot(patience):
-        subprocess.run([str(binary), "-logFile", str(out / "player.log"), "-screen-fullscreen", "0",
-                        "-screen-width", width, "-screen-height", height, *(["-deepprofiling"] if env.get("HELIOPAUSE_PERF_DEEP") == "1" else [])], env=env, timeout=timeout, check=True)
+        if env.get("HELIOPAUSE_PERF_LEGS") in ("homes", "machines"):
+            run_with_memory(command, env, timeout, out)
+        else:
+            subprocess.run(command, env=env, timeout=timeout, check=True)
     report(out, f"{width}x{height}")
 
 
@@ -555,6 +611,8 @@ if __name__ == "__main__":
     action, paths = sys.argv[1:2], [Path(a).resolve() for a in sys.argv[2:]]
     if action == ["build"] and len(paths) == 3:
         sys.exit(build(*paths))
+    elif action in (["homes"], ["machines"]) and len(paths) == 2:
+        homes(*paths, action[0])
     elif action == ["play"] and len(paths) == 2:
         play(*paths)
     elif action == ["survey"] and len(paths) == 3:

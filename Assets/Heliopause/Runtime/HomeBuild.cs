@@ -922,7 +922,7 @@ namespace Heliopause
         readonly List<(Part part,Matrix4x4 pose)> arrayPreview=new();
         HomeCord lead;
         readonly List<Vector3> path=new();
-        Vector3 laid;
+        HomeFitting laid;
         HomeSite laidSite;
         void Lay(bool shown)
         {
@@ -930,11 +930,11 @@ namespace Heliopause
             var v=Field.Of(site);
             if(v?.Root==null) return;
             if(lead!=null && (laidSite!=site || lead.Lost)) { lead.Dispose(); lead=null; }
-            if(lead==null) { lead=new HomeCord("Yard cable preview",v.Root); laid=Vector3.down*999; laidSite=site; }
+            if(lead==null) { lead=new HomeCord("Yard cable preview",v.Root); laid=default; laidSite=site; }
             lead.Visible=true;
-            if((laid-spot.Position).sqrMagnitude<.01f) return;
-            laid=spot.Position;
-            Field.Lead(site,spot.Position,Kind,path);
+            if(laid.Kind==spot.Kind && laid.Yaw==spot.Yaw && (laid.Position-spot.Position).sqrMagnitude<.01f) return;
+            laid=spot;
+            Field.Lead(site,spot,path);
             lead.Clear();
             lead.Add(path,.014f);
             lead.Present();

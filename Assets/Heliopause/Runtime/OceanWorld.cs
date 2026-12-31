@@ -413,7 +413,32 @@ namespace Heliopause
             return Relief(q, r, s, Mix(Mix(ribs, terrace, g.z), elevation, Fade(10, 42, pixel)), pixel, g, basin, ridge);
         }
 
-        public static float ChartHeight(double east, double north, float footprint = 0) => Height(east, north, footprint);
+        internal static bool RiverTree(int world) => ReliefMap.Revision == 4 && ReliefMap.Covers(world);
+
+        // Keep double precision until the cell is known, even across the
+        // meridian. x is intact ground, y the standing level including draft.
+        internal static Vector2 RiverTriangle(double east, double north)
+        {
+            int x = (int)Math.Floor(east / Spacing) * Spacing;
+            int z = (int)Math.Floor(north / Spacing) * Spacing;
+            float u = (float)((east - x) / Spacing), v = (float)((north - z) / Spacing);
+            if (u == 0 && v == 0) return ReliefMap.RiverPoint(x, z);
+            var right = ReliefMap.RiverPoint(x + Spacing, z);
+            var top = ReliefMap.RiverPoint(x, z + Spacing);
+            return u + v <= 1
+                ? ReliefMap.RiverPoint(x, z) * (1 - u - v) + u * right + v * top
+                : ReliefMap.RiverPoint(x + Spacing, z + Spacing) * (u + v - 1) + (1 - u) * top + (1 - v) * right;
+        }
+
+        public static float ChartHeight(double east, double north, float footprint = 0)
+        {
+            if (!RiverTree(World)) return Height(east, north, footprint);
+            var column = RiverTriangle(east, north);
+            if (footprint > Spacing && column.y == 0) return Height(east, north, footprint);
+            float dx = 0, dz = 0;
+            float ground = column.x + ImpactField.Contact(World, east, north, ref dx, ref dz);
+            return GroundLedger.Top(east, north, ground);
+        }
 
         public static float Waterline(double east, double north)
         {
@@ -425,15 +450,16 @@ namespace Heliopause
 
         internal const int RiverEast = -49972, RiverNorth = 37708;
         internal static bool RiverArea(int world, double east, double north, int side = 0) =>
-            ReliefMap.Revision == 3 && world == 0 &&
+            RiverTree(world) || ReliefMap.Revision == 3 && world == 0 &&
             east + side >= RiverEast - 360 && east <= RiverEast + 416 &&
             north + side >= RiverNorth - 120 && north <= RiverNorth + 420 && ReliefMap.Covers(world);
 
-        static float RiverLevel(int world, double east, double north)
+        internal static float RiverLevel(int world, double east, double north)
         {
             // Groundwork uploads these same vertices to SeaBed. Interpolate
             // across the collision diagonal, including on the steep chute.
             if (!RiverArea(world, east, north)) return 0;
+            if (ReliefMap.Revision == 4) return RiverTriangle(east, north).y;
             double x = east - RiverEast, z = north - RiverNorth;
             float i = (float)(Math.Floor(x / Spacing) * Spacing);
             float j = (float)(Math.Floor(z / Spacing) * Spacing);
@@ -508,7 +534,7 @@ namespace Heliopause
                 if (ImpactField.Count == 0 || !ImpactField.Intersects(east - 1, north - 1, east + 1, north + 1)) return false;
                 if (TryFloor(east, north, out float floor) && floor >= level) return false;
             }
-            return IntactHeight(east, north) > level;
+            return (RiverTree(World) ? RiverTriangle(east, north).x : IntactHeight(east, north)) > level;
         }
 
         public static bool TryLand(double east, double north, out float deck, out Vector3 normal) =>

@@ -52,7 +52,7 @@ namespace Heliopause
             public bool trail; // Changed by the rut of a hull that slides on
             public bool scatter; // Its clods still lie as they did before that
             public Vector2[] coast;
-            public bool surveyed;
+            public bool surveyed, river;
             public int holes;
 
             // Share of the last change that has yet to be seen.
@@ -211,7 +211,7 @@ namespace Heliopause
         void Survey(Cell cell)
         {
             cell.coast ??= new Vector2[Stride * Stride];
-            cell.surveyed = Shoreline.Survey(cell.x, cell.z, cell.heights, Padded, cell.coast, Stride);
+            cell.surveyed = Shoreline.Survey(cell.x, cell.z, cell.heights, Padded, cell.coast, Stride, cell.river);
             if (!cell.surveyed || cell.reserve) return;
 #if UNITY_EDITOR
             // SeaSurface uses this fetch for both breakers and swell. Match

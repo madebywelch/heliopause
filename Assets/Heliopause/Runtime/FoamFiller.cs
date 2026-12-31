@@ -52,7 +52,7 @@ namespace Heliopause
         readonly Expedition game;
         Socket ship, home;
         Socket aimed, used;
-        bool clicked;
+        bool clicked, fillingCan;
         // A refill on its way into the glass, from 0 to 1.
         float push=1;
         const float Press=1.5f;
@@ -260,7 +260,7 @@ namespace Heliopause
             // For now a ship finds foam wherever it finds supplies.
             if(!Guest && game.Power.Live && Reserve<Full && AtBase) Reserve=Min(Full,Reserve+dt*Full/Restock);
             dip=MoveTowards(dip,0,dt*.004f);
-            if(aimed!=null && Refills && Room>=.95f && k?.Down(Act.Use)==true && !game.Pack.Open && !game.Paused && game.Pack.Store.Take(Tool.FoamCharge))
+            if(game.AtFoamSocket && aimed!=null && Refills && Room>=.95f && k?.Down(Act.Use)==true && !game.Pack.Open && !game.Paused && game.Pack.Store.Take(Tool.FoamCharge))
             {
                 push=0;
                 game.SwitchSound(true);
@@ -276,10 +276,15 @@ namespace Heliopause
             bool held=!Waiting && slot>=0 && k?.Held(Act.Use)==true && !game.Pack.Open && !game.Paused && !game.Walk.Floating && game.Seat==Expedition.Station.Walking && !game.Exterior;
             if(used!=null && (!used.Root || (used.Port-game.eyes.transform.position).sqrMagnitude>Hold*Hold)) held=false;
             // A tap puts it in and takes it out again. Once it hangs there it may look elsewhere.
-            bool want=held && (used!=null ? Held>0 : aimed!=null && Powered(aimed) && game.Foam.Level<.995f);
-            if(want && used==null) used=aimed;
-            if(used!=null && !used.Root) { used=null; Held=0; }
-            Held=used==null ? 0 : MoveTowards(Held,want?1:0,dt*(want?3.2f:4));
+            if(!held) fillingCan=false;
+            else if(k.Down(Act.Use))
+            {
+                fillingCan=game.AtFoamSocket && aimed!=null && Powered(aimed) &&
+                    (used==null || used==aimed) && game.Foam.Level<.995f;
+                if(fillingCan) used=aimed;
+            }
+            if(used!=null && !used.Root) { used=null; Held=0; fillingCan=false; }
+            Held=used==null ? 0 : MoveTowards(Held,fillingCan?1:0,dt*(fillingCan?3.2f:4));
             if(Held>=1 && !clicked) { clicked=true; game.SwitchSound(true); }
             else if(Held<1 && clicked) { clicked=false; game.SwitchSound(false); }
             bool pouring=false;

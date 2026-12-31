@@ -611,6 +611,20 @@ namespace Heliopause
             placeTags.Add(mark.caption);
         }
 
+        void DoorMark(float w,float h,float scale)
+        {
+            var point=game.steps.HatchBounds.center;
+            if(!game.SideHatchOpen)
+            {
+                var hatch=game.Model.Rig.Plan.Door(game.Hull.Air.Leaf(ShipAir.Control.Hatch));
+                foreach(var panel in hatch.panels)
+                    if(panel.normal.x<0) { point=panel.position; break; }
+            }
+            var mark=DrawPin(w,h,scale,point,"Door",Brass);
+            placeTags.Add(mark.icon);
+            placeTags.Add(mark.caption);
+        }
+
         void FirstIronMark(float w,float h,float scale)
         {
             if(game.Flying && !game.Outside)
@@ -621,23 +635,13 @@ namespace Heliopause
             if(game.InOrbit || game.Crew.Visiting || game.Hull!=ShipType.Swift ||
                 game.Map.Guidance(OceanWorld.World)!=null || !CanShowPin(allowBunk:true) ||
                 game.Seat is not (Expedition.Station.Berth or Expedition.Station.Walking)) return;
-            Vector3 point;
             if(!game.Outside)
             {
-                if(game.PointingAtDoor) return;
-                point=game.steps.HatchBounds.center;
-                if(!game.SideHatchOpen)
-                {
-                    var hatch=game.Model.Rig.Plan.Door(game.Hull.Air.Leaf(ShipAir.Control.Hatch));
-                    foreach(var panel in hatch.panels)
-                        if(panel.normal.x<0) { point=panel.position; break; }
-                }
+                if(!game.PointingAtDoor) DoorMark(w,h,scale);
+                return;
             }
-            else
-            {
-                if(game.Cutter.Mining is { Aimed:true, Ore:Matter.Iron } || !StarterRock(out point)) return;
-            }
-            var mark=DrawPin(w,h,scale,point,game.Outside?"Iron":"Door",Brass,sign:game.Outside?PlaceKind.Ore:null);
+            if(game.Cutter.Mining is { Aimed:true, Ore:Matter.Iron } || !StarterRock(out var point)) return;
+            var mark=DrawPin(w,h,scale,point,"Iron",Brass,sign:PlaceKind.Ore);
             placeTags.Add(mark.icon);
             placeTags.Add(mark.caption);
         }
@@ -697,6 +701,8 @@ namespace Heliopause
 
         (double east,double north,ulong terrain) ironSite;
         Strata.LandingOres nearby;
+        Vector3? exposedIron;
+        float nextIronLook;
         Collider firstRock;
         Vector3 firstFace;
         float nextLook;
@@ -716,10 +722,20 @@ namespace Heliopause
                 if(ironSite!=key)
                 {
                     ironSite=key;
+                    nextIronLook=0;
                     nearby=Strata.AroundLanding(site.East,site.North,true);
                 }
                 if(nearby.Iron>150) return false;
                 point=PlacePoint(nearby.Rust.Latitude,nearby.Rust.Longitude,1);
+                const float reach=15;
+                var observer=game.eyes.transform.position;
+                if((observer-point).sqrMagnitude>reach*reach) return true;
+                if(Time.unscaledTime>=nextIronLook)
+                {
+                    nextIronLook=Time.unscaledTime+.25f;
+                    exposedIron=game.weather.Islands.VisibleIron(observer,point,reach,out var face)?face:null;
+                }
+                point=exposedIron??point;
                 return true;
             }
             if(site.Finds.Length==0) return false;

@@ -66,6 +66,53 @@ namespace Heliopause
                 // Straight runs, tees and crossings have no corner to go round.
                 else if(ways.Count==2 && Abs(Vector2.Dot(ways[0],ways[1]))<.5f) knees.Add(at-(ways[0]+ways[1])*Off);
             }
+            Solve(HomeCable.Length+4);
+        }
+
+        // Fixed wiring can pass through a wall. Keep the opening, stairs
+        // and standing equipment clear instead, using the same corner search.
+        internal void BeginFixed(Vector3 start)
+        {
+            from=new(start.x,start.z);
+            walls.Clear();
+            knees.Clear();
+            far.Clear();
+            prior.Clear();
+            done.Clear();
+        }
+
+        internal void Avoid(Vector3 centre,Vector3 right,Vector3 ahead)
+        {
+            var c=new Vector2(centre.x,centre.z);
+            var x=new Vector2(right.x,right.z);
+            var z=new Vector2(ahead.x,ahead.z);
+            var a=c-x-z;
+            var b=c+x-z;
+            var d=c-x+z;
+            var e=c+x+z;
+            walls.Add((a,b));
+            walls.Add((b,e));
+            walls.Add((e,d));
+            walls.Add((d,a));
+            // Keep each turn just beyond both faces.
+            var dx=x.normalized*.035f;
+            var dz=z.normalized*.035f;
+            knees.Add(a-dx-dz);
+            knees.Add(b+dx-dz);
+            knees.Add(e+dx+dz);
+            knees.Add(d-dx+dz);
+        }
+
+        internal void FixedTo(Vector3 end,List<Vector3> corners)
+        {
+            corners.Clear();
+            if(Clear(from,new Vector2(end.x,end.z))) return;
+            Solve(float.PositiveInfinity);
+            To(end,corners);
+        }
+
+        void Solve(float limit)
+        {
             if(knees.Count>Knees)
             {
                 knees.Sort((a,b)=>(a-from).sqrMagnitude.CompareTo((b-from).sqrMagnitude));
@@ -80,7 +127,7 @@ namespace Heliopause
             while(true)
             {
                 int next=-1;
-                for(int i=0;i<far.Count;i++) if(!done[i] && far[i]<HomeCable.Length+4 && (next<0 || far[i]<far[next])) next=i;
+                for(int i=0;i<far.Count;i++) if(!done[i] && far[i]<limit && (next<0 || far[i]<far[next])) next=i;
                 if(next<0) break;
                 done[next]=true;
                 for(int i=0;i<far.Count;i++)
@@ -255,6 +302,9 @@ namespace Heliopause
         void Lay(View v,in HomeFitting post,Vector3 arrive,float slack,float tight,float shiver)
         {
             HomeCord.Haul(path,v.Line,post.Rotation*new Vector3(0,-.35f,1).normalized,arrive,Boot,slack,tight,shiver,p=>Rest(v.Site,p));
+            // A shelter uses the same haul as a post. Keep the relaxed
+            // line on top of the deck and treads even on a high foundation.
+            if(tight==0) ClearSurfaces(v,path,Boot,v.Line[0].y);
             OverSteel(v.Site);
             v.Cord.Clear();
             v.Cord.Add(path,Boot);

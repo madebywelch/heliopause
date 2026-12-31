@@ -50,6 +50,7 @@ namespace Heliopause
             if (revision != 0) Load(revision);
             else Release();
             Mean = revision == 4 ? WorldClimate.Base(0) : 0;
+            generation++;
             Revision = revision;
             LandingSite.ForgetTerrain();
             LifeAtlas.Forget();
@@ -70,6 +71,23 @@ namespace Heliopause
         }
         internal static bool Covers(int world) => world == 0 && Revision != 0 &&
             !resizing && OceanWorld.Seed(0) == OceanWorld.DefaultSeed(0);
+
+        // Only used under Covers(0) on revision 4. A worker never reads the
+        // mutable stream. Both a ground job and a miss give the same vertex.
+        static int generation;
+        [ThreadStatic] static (int x, int z, Vector2 value, int generation)[] vertices;
+        internal static Vector2 RiverPoint(int x, int z, Relief.Terrain? survey = null)
+        {
+            const int slots = 8192;
+            vertices ??= new (int, int, Vector2, int)[slots];
+            ref var slot = ref vertices[((x / OceanWorld.Spacing) * 73 + (z / OceanWorld.Spacing) * 1021) & (slots - 1)];
+            if (survey.HasValue || slot.generation != generation || slot.x != x || slot.z != z)
+            {
+                var point = survey ?? Sample(x, z, OceanWorld.Spacing);
+                slot = (x, z, new Vector2(point.height, point.standing), generation);
+            }
+            return slot.value;
+        }
 
         [ThreadStatic] static (long key, Vector3 valley, int revision)[] floors;
         internal static Vector3 ValleyFloor(long x, long z, int stride)

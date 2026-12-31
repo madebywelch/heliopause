@@ -50,11 +50,6 @@ namespace Heliopause
                 SurfaceAngle*OceanWorld.Radius+world.z) is >0 ? 0 : lift;
         }
 
-        // Swift stands low enough for the pilot's own legs: her door only opens and shuts,
-        // and he walks, climbs or drops through it himself. With the door underneath her, or
-        // on her roof, there is no such way back in yet, and E still takes him through.
-        bool OnFoot => steps.WalkedThrough && !steps.Overturned && Vector3.Dot(Feet.LocalUp,Hull.Side.Out)>-.6f;
-
         internal string Stuck
         {
             get
@@ -138,7 +133,7 @@ namespace Heliopause
             if(!(Local.Embedded || steps.Stranded) || Hovering || Crew.Visiting) return false;
             if(ReachHold(ray)) return byRamp=true;
             float cover=HatchCover;
-            if(OnFoot) return AimBuried(ray,cover);
+            if(steps.WalkedThrough) return AimBuried(ray,cover);
             if(Outside)
             {
                 if(steps.Ready && !steps.Fallback) return false;
@@ -306,7 +301,7 @@ namespace Heliopause
         // caught in the frame. Whoever walks into the open doorway climbs through it.
         void StepOut(Hands k)
         {
-            if(OnFoot || !AtEarth || HatchCover<=Passable) return;
+            if(steps.WalkedThrough || !AtEarth || HatchCover<=Passable) return;
             var door=Hull.Entry;
             if(transform.position.x*door.Out<door.Seal-.35f || Mathf.Abs(transform.position.z-door.Z)>door.Reach ||
                 transform.TransformDirection(k.Walk).x*door.Out<.3f || !FindHollow(out _)) return;

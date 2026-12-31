@@ -276,7 +276,7 @@ namespace Heliopause
 
         // The whole lighting circuit is shed together. Before the first power
         // step (or crew update), Dark alone cannot tell us it has a supply.
-        internal static bool Powered(HomeSite home) => !home.Power.Dark && home.Power.Now.Lights>0;
+        internal static bool Powered(HomeSite home) => home.Power.PanelsPowered;
 
         internal static string PanelPrompt(HomeSite home)
         {
@@ -299,12 +299,13 @@ namespace Heliopause
             foreach(var v in game.Home.Near)
             {
                 if(!v.Awake || v.Distance>70) break;
+                if(!Powered(v.Site)) continue;
                 foreach(var f in v.Site.Fittings.Values)
                 {
                     if(f.Kind is not (HomeKind.Panel or HomeKind.Thermometer)) continue;
                     if((v.Root.TransformPoint(f.Position)-game.eyes.transform.position).sqrMagnitude>=14*14) continue;
                     if(f.Kind==HomeKind.Thermometer) Read(count++,v,f);
-                    else if((near==null || v==aimed) && Powered(v.Site)) { near=v; plate=f; }
+                    else if(near==null || v==aimed) { near=v; plate=f; }
                 }
             }
             for(int i=count;i<meters.Count;i++)
@@ -794,7 +795,7 @@ namespace Heliopause
                     HomeKind.Heater or HomeKind.Cooler when view.Site.Facing(thing)!=null && !HomeBoard.AtOutlet(view,thing,eyes.transform.position)=>
                         Thermostat(thing),
                     HomeKind.Heater or HomeKind.Cooler=>Thermostat(thing)+"     "+(thing.State==0?"Off":Settings.Heat(thing.State*1.8f+32)),
-                    HomeKind.Thermometer when view.Site.OnWindow(thing)=>thing.State==HomeFitting.On?
+                    HomeKind.Thermometer when view.Site.Power.PanelsPowered && view.Site.OnWindow(thing)=>thing.State==HomeFitting.On?
                         "Reading through the glass     E   Read this side":"Reading this side     E   Read through the glass",
                     HomeKind.Lamp=>(thing.State&HomeFitting.On)!=0?"E   Switch off":"E   Switch on",
                     HomeKind.SandBed when view.Site.Beds.TryGetValue(fitting,out var bed)=>
@@ -879,6 +880,7 @@ namespace Heliopause
             float kw;
             switch(f.Kind)
             {
+                case HomeKind.Thermometer: return power.PanelsPowered?null:"No power";
                 case HomeKind.AirUnit:
                     var gas=view.Site.Air.At(view.Site.RoomAt(f.Position+Vector3.up*.3f));
                     return power.Share<.01f?"No power":gas==null?"The room is open":gas.Exposed?view.Open.Good?"Door open. Good air outside":"Door open":power.Share<.995f?$"Slow. Power for {100*power.Share:0}%":gas.Oxygen<98.5?"Filling the room":"Running";

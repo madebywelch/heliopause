@@ -507,6 +507,12 @@ namespace Heliopause
         public static Matter Identify(int world,double x,double z,float height,out float grade)
         {
             Near(world,x,z,2,aimed);
+            return Identify(world,x,z,height,aimed,out grade);
+        }
+
+        // The cutter already surveyed the bodies around its contact point.
+        internal static Matter Identify(int world,double x,double z,float height,List<Lode> nearby,out float grade)
+        {
             var ore=Matter.Air;
             bool bleached=false;
             grade=0;
@@ -521,7 +527,7 @@ namespace Heliopause
             }
             if(deep<-.15f || Sanded(world,x,z)) return ore;
             deep=max(.1f,deep);
-            foreach(var lode in aimed)
+            foreach(var lode in nearby)
             {
                 var p=float3((float)(x-lode.x),height-.1f-lode.y,(float)(z-lode.z));
                 if(height-.1f>roof && lode.form!=Form.Blanket) continue;

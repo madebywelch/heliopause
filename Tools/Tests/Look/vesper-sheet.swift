@@ -34,5 +34,5 @@ func sheet(_ draw: String, _ land: Int) throws {
     try bitmap.representation(using: .jpeg, properties: [.compressionFactor: 0.94])!.write(to: folder.appendingPathComponent(name + ".jpg"))
 }
 for draw in CommandLine.arguments.dropFirst(2) {
-    for land in 2...3 { try sheet(draw, land) }
+    for land in [2, ProcessInfo.processInfo.environment["VESPER_PREVIEW"] == "1" ? 4 : 3] { try sheet(draw, land) }
 }

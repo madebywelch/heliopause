@@ -84,6 +84,34 @@ namespace Heliopause
             return Matter.Air;
         }
 
+        // A scan can read the vein through soil beside a rib. Its centre can
+        // be metres off the sight line even when its lip is inside one bite.
+        // Only take a visible face of the mineral the lens would name here.
+        bool TargetEdge(Transform eye,ref RaycastHit hit)
+        {
+            if(faces.Count==0 || hit.collider.name=="Fractured basalt") return false;
+            var point=Planet(hit.point);
+            var mineral=Strata.Identify(World,point.x,point.z,(float)point.y,faces,out _);
+            if(mineral<Matter.Quartz) return false;
+            for(int i=0;i<16;i++)
+            {
+                float angle=i*Mathf.PI/4;
+                var side=eye.up*Mathf.Cos(angle)+eye.right*Mathf.Sin(angle);
+                var ray=eye.forward*hit.distance+side*(i<8?ChipRadius*.5f:ChipRadius);
+                if(!InSight(ray.normalized,eye.forward,false) ||
+                    !Physics.Raycast(eye.position,ray,out var lip,Range,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore) ||
+                    Vector3.Cross(lip.point-eye.position,eye.forward).sqrMagnitude>ChipRadius*ChipRadius ||
+                    !GroundBed.Terrain(lip.collider) || Face(lip,out var probe,out var block)!=mineral ||
+                    !Route(eye,lip,out var bend)) continue;
+                hit=lip;
+                centre=probe;
+                surfaceBlock=block;
+                Target(hit,mineral,bend);
+                return true;
+            }
+            return false;
+        }
+
         internal const float AcquireDegrees=15, ReleaseDegrees=24;
         internal static bool InSight(Vector3 offset,Vector3 forward,bool holding)
         {

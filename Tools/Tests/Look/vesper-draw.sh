@@ -1,4 +1,5 @@
 #!/bin/bash
+# VESPER_PREVIEW=1 compares 2 with 4, including trial crags, three starts and a northbound survey.
 # Run from the game root with OUT set to the output directory.
 # More draws can share the editor startup: vesper-draw.sh 1 2 3
 set -euo pipefail

@@ -112,6 +112,7 @@ namespace Heliopause
             if(OceanWorld.Waterline(east,north)>0)
             {
                 surge.Still();
+                if(ReliefMap.Revision!=3) return Vector3.zero;
                 var drift=Relief.RiverFlow((float)(east-OceanWorld.RiverEast),(float)(north-OceanWorld.RiverNorth));
                 return Quaternion.Inverse(ship.turn)*new Vector3(drift.x,0,drift.y);
             }

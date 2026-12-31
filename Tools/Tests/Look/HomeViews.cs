@@ -307,7 +307,12 @@ namespace Heliopause
             if(only=="home-survey") yield return SurveyPad();
             if(only=="home-grade") yield return RoughPad();
             if(only is "home-blade" or "home-blade-grass") yield return BladePad();
-            if(only=="home-thermometer") { yield return Thermometer(); yield break; }
+            if(only.Contains("home-thermometer"))
+            {
+                if(Wanted("home-thermometer")) yield return Thermometer(true);
+                if(Wanted("home-thermometer-off")) yield return Thermometer(false);
+                yield break;
+            }
             if(only=="home-builder") { yield return BuilderFilm(); yield break; }
             if(Wanted("home-play")) yield return Play();
             if(Wanted("home-robots")) yield return Robots();
@@ -769,7 +774,7 @@ namespace Heliopause
             yield return shot(label,from,World(site,target),fov);
         }
 
-        static IEnumerator Thermometer()
+        static IEnumerator Thermometer(bool powered)
         {
             Clear();
             HomeSite site=null;
@@ -786,9 +791,10 @@ namespace Heliopause
             Fit(site,HomeKind.AirUnit,new Vector3(-1,0,1),0,HomeMount.Floor);
             Fit(site,HomeKind.Lamp,new Vector3(1.45f,2.35f,-.7f),270,HomeMount.Wall);
             Fit(site,HomeKind.Battery,new Vector3(.6f,0,1),180,HomeMount.Floor);
-            Fill(site,9);
+            Fill(site,powered?9:0);
             Stand(World(site,new Vector3(0,.05f,0)));
             yield return Settle(90);
+            Require(site.Power.PanelsPowered==powered,"thermometer follows the lighting circuit");
             game.enabled=false;
             site.Air.Of(K(0,0)).Celsius=20;
             site.Air.Of(K(1,0)).Celsius=8;
@@ -807,7 +813,7 @@ namespace Heliopause
                 yield return frames(1);
             } while(Time.time-start<2.5f);
             Require(Read(site,0).Exposed && Read(site,0).Celsius<19 && !Read(site,1).Exposed,"cold air through the outside door");
-            yield return View("home-thermometer",site,new Vector3(.75f,1.7f,-.96f),at,42,false);
+            yield return View(powered?"home-thermometer":"home-thermometer-off",site,new Vector3(.75f,1.7f,-.96f),at,42,false);
             game.enabled=true;
             Clear();
         }

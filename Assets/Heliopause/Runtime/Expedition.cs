@@ -167,8 +167,9 @@ namespace Heliopause
         internal bool Halted => Paused && !Pack.Open;
         // The deck is judged by where the boots are. Adrift they can point anywhere,
         // also through the roof, and nobody out there is ever inside.
-        public bool Outside => Walk?.State==Spacewalk.Phase.Adrift || Fall?.Active==true || (Model ?
-            ObservedHull.Walls.Outside(transform.position) : Engineering.Outside(transform.position));
+        public bool Outside => Walk?.State==Spacewalk.Phase.Adrift || Fall?.Active==true || OutsideHull;
+        internal bool OutsideHull => Model ?
+            ObservedHull.Walls.Outside(transform.position) : Engineering.Outside(transform.position);
         public bool InOrbit {get;private set;}
         public SternGate CargoRamp {get;private set;}
         public SternGate ObservedRamp => Crew?.Visiting==true ? Crew.VisitingRamp : CargoRamp;
@@ -862,7 +863,7 @@ namespace Heliopause
             strapAimed=null;
             Focus();
             if(focus==Use.Return && !CallingShip && k.Down(Act.Use)) Alight(boardingDeck,yaw,pitch);
-            else Call(CallingShip && k.Held(Act.Use),dt);
+            else Call(CallingShip && k.Held(Act.Use) && (called>0 || k.Down(Act.Use)),dt);
             if(Prompt.Length==0 && !Feet.OnBack && Home.Carried!=null && Outside && !Exterior && Seat==Station.Walking) Prompt=Home.CarryPrompt();
             PlantCaseInput(k);
             if(Prompt.Length==0 && Seat==Station.Walking && !Exterior && !ChangingSeat && Pack.Held==Inventory.Tool.None &&
@@ -876,7 +877,7 @@ namespace Heliopause
             if(focus==Use.None && Seat==Station.Walking && !Outside && !Exterior && !ChangingSeat &&
                 joinery.AimWet(new Ray(eyes.transform.position,eyes.transform.forward)))
                 doorAimed=ShipAir.Control.WetRoom;
-            click=ActionUse(k,click);
+            click=PlantUse(k,click);
             Target=null;
             // The glass answers the finger, whatever the ship makes of it.
             if(click && Seat==Station.Walking && !Exterior && !ChangingSeat && !Build.Active) TouchPlate.Press(new Ray(eyes.transform.position,eyes.transform.forward),hand:Tools.Touch);
@@ -938,7 +939,6 @@ namespace Heliopause
             else if(!Exterior && !ChangingSeat && Seat==Station.Walking && Lashing && k.Down(Act.Lash)) Lash();
             else if(focus is Use.Cell or Use.Freight && boxAimed==null && k.Down(Act.Mount)) { if(!SlingAll()) UseVehicle(); }
             else if(focus==Use.Closet && k.Down(Act.Mount)) OpenShelf();
-            else if(focus==Use.Sedge && !Build.Active && k.Down(Act.Mount)) CutSedge();
             else if(focus==Use.Tray && trayAction==KeeperTray.Action.Fill && k.Down(Act.Mount))
             {
                 trayAction=KeeperTray.Action.Recover;
@@ -949,7 +949,8 @@ namespace Heliopause
                 if(k.Down(Act.Mount)) OtherHomeAction();
                 else TendSand(k);
             }
-            Simulate(k,dt,focus==Use.Sleep && (k.Held(Act.Use) || k.Held(Act.Click)));
+            Simulate(k,dt,focus==Use.Sleep && (k.Held(Act.Use) || k.Held(Act.Click)) &&
+                (Fauna.SleepProgress>0 || k.Down(Act.Use) || k.Down(Act.Click)));
         }
 
         // Reading the map or writing stands still. Gravity and a moving ramp do not.
@@ -1083,11 +1084,13 @@ namespace Heliopause
         // Nobody whom the ship has left behind is stuck there.
         Vector3 boardingDeck;
         internal float BoardingReach => ReachFor(Use.Return);
+        internal bool AtFoamSocket => focus==Use.Foam && !Foam.Filler.AtHolder;
         internal bool CallingShip { get; private set; }
 
         void OfferReturn()
         {
             focus=Use.Return;
+            doorAimed=null;
             // Full hands have a line of their own, and it must not hide this one.
             CallingShip=!Fall.AtDoor(out boardingDeck);
             Prompt=(!CallingShip ? "E   Climb aboard" : called>0 ? "Keep holding E   The ship is coming for you" : "Hold E   Call the ship to pick you up")+(Prompt.Length>0 ? "     "+Prompt : "");
@@ -1113,6 +1116,7 @@ namespace Heliopause
             actionSlot=0;
             doorAimed=null;
             homeDoor=false;
+            plantTask=PlantTask.None;
             Stowing=false;
             slinging=Slinging.None;
             reeled=null;
@@ -1955,8 +1959,9 @@ namespace Heliopause
                     Leveling=Cruising=false;
                     ThrustCut=Local.HardLanding;
                 }
-                // Shoes on the ground end cruise, or it would tear them loose again.
-                else if(Local.Sprung && Hovering && !Local.Lifting && lift<=0) Cruising=false;
+                // Cruise would pull the shoes loose. Leveling against a slope keeps
+                // asking for a turn, so the struts never get a steady helm to settle.
+                else if(Local.Sprung && Hovering && !Local.Lifting && lift<=0) Leveling=Cruising=false;
                 // This is only a change of reference frame. Even a vertical ballistic
                 // climb can reach open space and a visible warp destination.
                 if(Hovering && Local.Position.y>=Squall.AtmosphereTop)
@@ -1984,7 +1989,7 @@ namespace Heliopause
             // circuits on recovery, leaving propulsion for the pilot to restart.
             bool live=Power.Live;
             Home.Exchange(dt);
-            float services=DoorServices(elapsed)+systems.LoadKW+Fauna.Detector.LoadKW+(Route.Active && !Boarding?6400:0)+BoostKW*surge;
+            float services=DoorServices(elapsed)+systems.LoadKW+Fauna.Detector.LoadKW+(Skylight?.LoadKW??0)+(Route.Active && !Boarding?6400:0)+BoostKW*surge;
             if(Hull==ShipType.Turnstone) services+=Drill.Power(this,dt);
             Power.Tick(elapsed,services,EngineOn,DriveReady?Output:0,
                 Translation.magnitude+Torque.magnitude+Mathf.Abs(roll));

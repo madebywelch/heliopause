@@ -26,7 +26,7 @@ export default {
     {
       // Runtime/FaunaDung.cs, VesselAudio.cs, FloraPasture.cs (CanCut, CanSpread, Bundle).
       heading: "Gather dung and dry cuttings",
-      body: "Where grazers rest, look for dark fresh dung or pale dry heaps. Pellets from a kept pair of Thimblebacks count as dung too. Press E with empty hands and listen for a soft pull. If new heaps stop appearing, collect old ones to make room and watch for grazers resting on dry ground. If the bin says “Cut rooted Ribbon Sedge with F”, replant a tuft and wait for Rooted. With empty hands, press F at Cut dry sedge for 5 g of dry cuttings. The roots stay in place.",
+      body: "Where grazers rest, look for dark fresh dung or pale dry heaps. Pellets from a kept pair of Thimblebacks count as dung too. Press E with empty hands and listen for a soft pull. If new heaps stop appearing, collect old ones to make room and watch for grazers resting on dry ground. If the bin says “Cut rooted Ribbon Sedge”, replant a tuft and wait for Rooted. With empty hands, tap E at Cut dry sedge for 5 g of dry cuttings. The roots stay in place.",
       picture: {
         src: "/pasture-rest-2.webp",
         alt: "Strands of chewed sedge stick out of a dark heap of fresh dung.",
@@ -44,7 +44,7 @@ export default {
     {
       // Runtime/FloraRunners.cs (Ready, GatherReed), FloraPasture.cs (AimSedge, Bundle).
       heading: "Cut dry Pipereed in Hard",
-      body: "The bin asks for Ribbon Sedge, but dry Pipereed works too. In the Hard season, look for straw-coloured stalks at the stream mouth. With empty hands, aim at their base and press F at Cut dry stalks for compost. Each clump gives 5 g once a year.",
+      body: "The bin asks for Ribbon Sedge, but dry Pipereed works too. In the Hard season, look for straw-coloured stalks at the stream mouth. With empty hands, aim at their base and tap E at Cut dry stalks for compost. Each clump gives 5 g once a year.",
       picture: {
         src: "/pipereed-hard-close.webp",
         alt: "Pale seed heads bend over the jointed stalks of dry Pipereed in shallow water.",
@@ -72,7 +72,7 @@ export default {
     src: "/compost.svg",
     alt: "Five grams of dung plus either five grams of dry cuttings or five portions of Cellarbread yield six grams of cured compost.",
     caption:
-      "With compost in your pack and empty hands, aim at a rooted tuft after cutting. Press F at Spread 6 g of compost. Look for Composted. Any new shoots keep growing.",
+      "With compost in your pack and empty hands, aim at a rooted tuft after cutting. Tap E at Spread 6 g of compost. Look for Composted. Any new shoots keep growing.",
   },
   related: ["cellarer", "vesper", "vesper-plants", "home", "reedhart", "thimbleback"],
 };

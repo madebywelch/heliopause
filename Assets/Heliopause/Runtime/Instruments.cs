@@ -10,7 +10,7 @@ namespace Heliopause
         internal static readonly Color frost = CabinLight.Porcelain, amber = CabinLight.Cabin;
         readonly Color panel = CabinLight.Overlay;
 
-        public const string BuildNumber="0478";
+        public const string BuildNumber="0479";
         const string BuildLabel="Build "+BuildNumber;
         public bool ShowFps { get; private set; } = true;
         WhatsNew news; // Covers the same corner as the list of sounds
@@ -134,6 +134,9 @@ namespace Heliopause
         {
             if(!game.Settings.hints || game.Danger!=null) return "";
             if(game.Seat==Expedition.Station.Riding) return "Park by the hold service port and dismount. Face the vehicle and press R to connect. Seal the hold to refill oxygen.";
+            if(game.FrameStep() is string repair) return repair;
+            if(game.steps.Overturned && game.Seat==Expedition.Station.Helm)
+                return game.EngineOn?"Hold Space to pull free.":"Press I to start the engines.";
             if(game.steps.Overturned) return game.Outside?Kestrel.Active?"Face the outer ledge and press Space to climb. Open the side door from the ledge.":"Face the open side door and press Space to climb back inside.":
                 "Overturned. Look at an edge and press Space to climb. Use the side door to escape or take the helm to recover the ship.";
             if(game.Walk?.Left==true) return "The ship has gone on without you. Hold E and she comes back to pick you up.";

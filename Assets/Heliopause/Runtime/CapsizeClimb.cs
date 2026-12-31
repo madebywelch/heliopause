@@ -21,7 +21,17 @@ namespace Heliopause
         {
             // Whoever is put somewhere else has let go.
             if(leg>=0 && (body.position-pulled).sqrMagnitude>.01f) LetGoOfEdge();
-            if(!OverSill && !InDoorway(travel,dt) && !SkyDoor(travel) && (!game.steps.Overturned || game.Outside || motor.enabled)) { LetGoOfEdge(); return false; }
+            if(!OverSill && !InDoorway(travel,dt) && !SkyDoor(travel) &&
+                (!game.steps.Overturned || motor.enabled || game.Outside && !AtLintel()))
+            {
+                LetGoOfEdge();
+                EdgeInReach=UnderDoor();
+                if(!EdgeInReach || !(pressed || holding)) return false;
+                EdgeInReach=false;
+                sill=sky=true;
+                leg=0;
+                game.sounds.Scrape(.4f);
+            }
             if(leg<0) Seek(travel,pressed,holding,supported,dt);
             if(leg<0) { if(!motor.enabled) StayOut(); return false; }
             motor.enabled=false;
@@ -109,6 +119,44 @@ namespace Heliopause
             return false;
         }
 
+        // On her roof the lintel is an edge like any other inside.
+        bool AtLintel()
+        {
+            if(!game.steps.WalkedThrough || game.Crew.Visiting || game.HatchAperture<.9f) return false;
+            var door=game.ObservedHull.Entry;
+            var p=body.position;
+            return Mathf.Abs(p.x*door.Out-door.Seal)<1.5f && Mathf.Abs(p.z-door.Z)<.9f &&
+                Mathf.Abs(p.y-2)<HullReach;
+        }
+
+        // Space under the open door. Keep gravity down until the heels clear
+        // the seal, then let the usual change to deck gravity take over.
+        bool UnderDoor()
+        {
+            if(!game.Outside || !game.Local.Embedded || game.steps.Overturned || game.Crew.Visiting || !game.steps.WalkedThrough ||
+                game.HatchAperture<.9f || motor.enabled) return false;
+            var door=game.ObservedHull.Entry;
+            var p=body.position;
+            float depth=p.x*door.Out-door.Seal;
+            if(depth<0 || depth>HullReach || Mathf.Abs(p.z-door.Z)>.9f || p.y is <-.2f or >2.3f) return false;
+            var outward=Vector3.right*door.Out;
+            if(Vector3.Dot(outward,body.up)>-.6f || Vector3.Dot(game.eyes.transform.forward,body.up)<.45f) return false;
+            var middle=new Vector3(door.Seal*door.Out,1.05f,door.Z);
+            var below=middle+outward*depth;
+            var inside=middle-outward*.65f-Vector3.up*.55f;
+            float bent=StandingHeight-CrouchDrop;
+            if(!gravityMotor.Free(below,bent) || !gravityMotor.Free(p,below,bent) ||
+                !gravityMotor.Free(below,middle,bent) || !gravityMotor.Free(middle,inside,bent) || !gravityMotor.Free(inside,bent)) return false;
+            edge.Way.Clear();
+            edge.Way.Add(below);
+            edge.Way.Add(middle);
+            edge.Way.Add(inside);
+            edge.Lip=middle-Vector3.up*.9f;
+            edge.Out=-outward;
+            edge.Ahead=Vector3.down;
+            return true;
+        }
+
         // Between a slope and a wall that leans over it a sweep can start inside the
         // wall and miss it. The body goes back to where it last had room.
         void StayOut()
@@ -155,7 +203,8 @@ namespace Heliopause
             while(left>0 && leg<edge.Way.Count)
             {
                 var to=Vector3.MoveTowards(body.position,edge.Way[leg],left);
-                if(!(sky && leg==0) && (!gravityMotor.Free(body.position,to,motor.height) || !gravityMotor.Free(to,motor.height)))
+                bool leavingSkyDoor=sky && leg==0 && Vector3.Dot(body.up,game.ObservedHull.Side.Out)>0;
+                if(!leavingSkyDoor && (!gravityMotor.Free(body.position,to,motor.height) || !gravityMotor.Free(to,motor.height)))
                 {
                     // Still ducking under something, or stopped for good.
                     if(stance>=1) leg=edge.Way.Count;

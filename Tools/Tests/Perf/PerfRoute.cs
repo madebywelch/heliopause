@@ -52,6 +52,7 @@ namespace Heliopause
             public float delta,work,height;
             public short leg;
             public int collections;
+            public ulong resident;
         }
 
         static string Folder=>Environment.GetEnvironmentVariable("HELIOPAUSE_PERF");
@@ -108,10 +109,15 @@ namespace Heliopause
             DontDestroyOnLoad(probe.gameObject);
         }
 
+        [System.Runtime.InteropServices.DllImport("__Internal")]
+        static extern ulong PerfResidentBytes();
+        bool release;
+
         void Awake()
         {
             Application.runInBackground=true;
             InputSystem.settings.backgroundBehavior=InputSettings.BackgroundBehavior.IgnoreFocus;
+            release=Wants("release");
             cap=int.Parse(Setting("CAP","60"));
             for(int i=0;i<Markers.Length;i++) spans[i]=new long[Limit];
             var known=new List<ProfilerRecorderHandle>();
@@ -170,12 +176,13 @@ namespace Heliopause
             // Hands polls Mouse.current. Another mouse can take focus during a held stroke.
             if(digging!=null && Mouse.current!=digging) digging.MakeCurrent();
             AudioListener.volume=0;
-            if(Application.targetFrameRate!=cap) Application.targetFrameRate=cap;
-            if(Setting("SYNC","")=="0") QualitySettings.vSyncCount=0;
+            if(!release && Application.targetFrameRate!=cap) Application.targetFrameRate=cap;
+            if(!release && Setting("SYNC","")=="0") QualitySettings.vSyncCount=0;
             if(count==Limit) return;
             Trace();
             for(int i=0;i<Markers.Length;i++) spans[i][count]=recorders[i].Valid ? recorders[i].LastValue : 0;
             rows[count++]=new Row { at=Time.realtimeSinceStartupAsDouble, delta=Time.unscaledDeltaTime*1000, work=worked*1000f/Stopwatch.Frequency,
+                resident=release ? PerfResidentBytes() : 0,
                 leg=(short)(legs.Count-1), height=game?game.Altitude:0, collections=GC.CollectionCount(0) };
             FrameTimingManager.CaptureFrameTimings();
             uint n=FrameTimingManager.GetLatestTimings((uint)latest.Length,latest);
@@ -232,12 +239,14 @@ namespace Heliopause
                 Debug.Log($"PERF {states.variantCount} variants, {states.totalGraphicsStateCount} states, saved {states.SaveToFile(Path.Combine(Folder,"Pipelines.graphicsstate"))}");
             }
             var text=new StringBuilder("at\tleg\tms\twork\taltitude\tcollections");
+            if(release) text.Append("\trssBytes");
             foreach(var name in Markers) text.Append('\t').Append(name);
             text.AppendLine();
             for(int i=0;i<count;i++)
             {
                 ref var r=ref rows[i];
-                text.Append(FormattableString.Invariant($"{r.at:F4}\t{legs[r.leg]}\t{r.delta:F3}\t{r.work:F3}\t{r.height:F0}\t{r.collections}"));
+                text.Append(FormattableString.Invariant($"{r.at:F7}\t{legs[r.leg]}\t{r.delta:F3}\t{r.work:F3}\t{r.height:F0}\t{r.collections}"));
+                if(release) text.Append('\t').Append(r.resident);
                 foreach(var span in spans) text.Append('\t').Append(span[i].ToString(CultureInfo.InvariantCulture));
                 text.AppendLine();
             }
@@ -690,12 +699,17 @@ namespace Heliopause
             for(int i=0;i<4;i++) yield return null;
             Debug.Log(FormattableString.Invariant($"PERF title drawn at {Time.realtimeSinceStartup:F1}s"));
             yield return For(5);
+            if(Wants("homes") || Wants("machines"))
+            {
+                yield return StressHome();
+                yield break;
+            }
             if(Wants("doorway"))
             {
                 yield return Doorway();
                 yield break;
             }
-            if(Wants("settle"))
+            if(Wants("settle") || release)
             {
                 yield return Settle();
                 Leg("drain");
@@ -1196,12 +1210,155 @@ namespace Heliopause
                 }
         }
 
+        // Short release route. Walk the last stretch with real input, then
+        // put the nozzle at the same offset regardless of walking speed.
+        Vector3 ironMark;
+        IEnumerator WalkToIron()
+        {
+            while(TitleView.Covers) yield return null;
+            if(game.Hull!=ShipType.Swift) throw new InvalidOperationException("Expected Swift");
+            var start=LandingSite.Current;
+            Debug.Log(FormattableString.Invariant($"PERF release {start.East} {start.North} sync {QualitySettings.vSyncCount} cap {Application.targetFrameRate} Hz {Screen.currentResolution.refreshRateRatio.value}"));
+            Leg("exit");
+            game.weather.DebugPanel.Set(game,WeatherPreset.Clear);
+            var hatch=game.Hull.Side;
+            float heading=Mathf.Atan2(hatch.Out.x,hatch.Out.z)*Mathf.Rad2Deg;
+            Stand(hatch.Landing,heading);
+            game.CrewHatch(true);
+            yield return For(1.5f);
+            yield return For(2,_=>Press(Key.W));
+            Press();
+            if(!game.Outside) throw new InvalidOperationException("Still inside Swift");
+            Leg("iron setup");
+            var hud=game.GetComponent<Instruments>();
+            for(float t=0;t<3 && !hud.StarterRock(out ironMark);t+=Time.unscaledDeltaTime)
+                yield return null;
+            if(!hud.StarterRock(out ironMark)) throw new InvalidOperationException("No quest iron mark");
+            var at=ironMark;
+            // Use the same foot of the steps as StarterRock, independent of exit timing.
+            var approach=Vector3.ProjectOnPlane(at-(hatch.Sill+hatch.Out*4.1f),Vector3.up);
+            var way=approach.normalized;
+            float yaw=Mathf.Atan2(way.x,way.z)*Mathf.Rad2Deg;
+            Debug.Log($"PERF iron mark {at:F2}");
+            // Keep the approach on the visible side of the rock.
+            float distance=Mathf.Min(12,approach.magnitude);
+            Stand(Ground(at-way*distance)+Vector3.up*.05f,yaw);
+            yield return For(1);
+            Leg("walk");
+            Press(Key.W);
+            for(float t=0;t<5 && Vector3.Dot(at-game.transform.position,way)>3;t+=Time.unscaledDeltaTime)
+            {
+                Face(yaw,15);
+                yield return null;
+            }
+            Press();
+            Leg("dig setup");
+            Stand(Ground(at-way*3)+Vector3.up*.05f,yaw);
+            yield return For(1);
+        }
+
+        LandingSite Graphite(LandingSite home)
+        {
+            var veins=new List<Lode>();
+            PulseVeins.Search(0,home.East,home.North,ShipType.Swift.OreRange,veins);
+            foreach(var vein in veins)
+            {
+                if(vein.ore!=Matter.Graphite || !PulseVeins.Outcrop(0,vein,out double x,out double z)) continue;
+                for(int i=0;i<96;i++)
+                {
+                    int e=4*(int)Math.Round(x/4+(6+i/16)*Math.Cos(i*2.4));
+                    int n=4*(int)Math.Round(z/4+(6+i/16)*Math.Sin(i*2.4));
+                    if(LandingSite.Survey(0,e,n,OceanWorld.Height(e,n),out var site,out _)) return site;
+                }
+            }
+            throw new InvalidOperationException("No landing near graphite");
+        }
+
+        IEnumerator FurnaceFlight(HomeSite site,Open free)
+        {
+            Leg("furnace setup");
+            var ledger=game.Home.Ledger;
+            var spot=new HomeFitting { Kind=HomeKind.Furnace,Mount=HomeMount.Floor };
+            var centre=HomeShape.Centre(HomeShape.Origin);
+            var no=HomeRefusal.Loose;
+            for(int side=0;side<4;side++)
+            {
+                float yaw=90*side;
+                var back=Quaternion.Euler(0,yaw,0)*Vector3.back;
+                var p=centre+back*(HomeShape.Cell/2-HomeShape.Bulk(spot.Kind).z-.02f);
+                spot.Set(HomeBuild.Within(site,spot.Kind,p,yaw,p+Vector3.up*.2f),yaw);
+                no=ledger.TestFit(site,spot,0,free);
+                if(no==HomeRefusal.None) break;
+            }
+            if(no==HomeRefusal.None)
+                no=ledger.Commit(new HomeEdit { Action=HomeAction.Place, Site=site.Id, Revision=site.Revision,
+                    Kind=spot.Kind, Anchor=site.Anchor, Spot=spot },free,out site);
+            if(no!=HomeRefusal.None) throw new InvalidOperationException("Furnace placement "+no);
+            if(game.Home.Of(site) is HomeField.View view) view.Stale=true;
+            game.Home.Locate(site,out var origin,out var facing);
+            Stand(origin+facing*centre+Vector3.up*.15f,Quaternion.LookRotation(facing*(spot.Position-centre)).eulerAngles.y);
+            yield return For(1);
+            Leg("furnace");
+            foreach(var item in site.Fittings.Values)
+                if(item.Kind==HomeKind.Furnace) game.Pack.Unlock(game,site,item.Id);
+            // For unpauses the game, which hides the furnace window.
+            yield return Rest(3);
+            if(!game.Pack.Open || game.Pack.Oven==null) throw new InvalidOperationException("Furnace closed");
+            game.Pack.Close(game);
+
+            Leg("flight setup");
+            var home=LandingSite.Current;
+            var target=Graphite(home);
+            var delta=new Vector2((float)(target.East-home.East),
+                (float)Math.IEEERemainder(target.North-home.North,2*Math.PI*OceanWorld.Radius));
+            Debug.Log($"PERF graphite berth {target.East} {target.North}, flight {delta.magnitude:F0} m");
+            game.CrewHatch(false);
+            Sit(Expedition.Station.Helm);
+            if(!game.EngineOn) game.HelmAction("Engine");
+            yield return For(DriveResponse.StartSeconds+.5f);
+            var course=Quaternion.LookRotation(new Vector3(delta.x,0,delta.y));
+            Leg("graphite");
+            yield return For(10,t=>{
+                float u=Mathf.Clamp01(t/8);
+                double e=home.East+delta.x*u, n=home.North+delta.y*u;
+                float height=Mathf.Max(0,OceanWorld.Height(e,n))+Mathf.Lerp(65,8,Mathf.Clamp01((t-8)/2));
+                game.Local.ManualEntry(e/OceanWorld.Radius,n/OceanWorld.Radius,height,
+                    u<1 ? new Vector3(delta.x,0,delta.y)/8 : Vector3.zero);
+                game.StopTurn(Quaternion.Slerp(course,target.Pose,Mathf.Clamp01((t-8)/2)));
+            });
+            Leg("landing");
+            Press(Key.C);
+            for(float t=0;game.Hovering && t<20;t+=Time.unscaledDeltaTime) yield return null;
+            Press();
+            if(game.Hovering) throw new InvalidOperationException("Graphite landing failed");
+            yield return For(3);
+            Leg("return setup");
+            game.Local.Park(home);
+            game.StopTurn(home.Pose);
+            BinarySystem.Reset(BinarySystem.Time+SolarSystem.Period*.5);
+            yield return For(3);
+            Sit(Expedition.Station.Walking);
+            game.Home.Locate(site,out origin,out facing);
+            Leg("night");
+            Stand(Ground(origin+facing*new Vector3(0,0,-7))+Vector3.up*.05f,facing.eulerAngles.y);
+            // Keep at least 100 views for p99 even if first use stalls.
+            // Only the camera clock is limited. Update records the full gaps.
+            for(float t=0;t<5;t+=Mathf.Min(Time.unscaledDeltaTime,.05f))
+            {
+                if(game.Paused) game.SetPaused(false);
+                Face(facing.eulerAngles.y+35*Mathf.Sin(t),6);
+                yield return null;
+            }
+        }
+
         // Replay first use before the background shader survey has time to finish.
         // State snapshots write to disk, so enable them only on a separate diagnostic run.
         IEnumerator Settle()
         {
             Leg("loading");
-            if(Setting("SAVE","").Length==0) game.RequestNew();
+            // Creative chooses a fresh random site when given the first journey seed.
+            if(release) game.RequestJourney();
+            else if(Setting("SAVE","").Length==0) game.RequestNew();
             else if(Journey.Available) game.RequestContinue();
             else throw new InvalidOperationException("No readable journey in the perf save root");
             yield return null;
@@ -1212,56 +1369,61 @@ namespace Heliopause
             }
             if(game.AtTitle || game.InOrbit) throw new InvalidOperationException("Expected a surface flight");
             keys.MakeCurrent();
-            if(RecordedSettlement)
-            {
-                var berth=LandingSite.Current;
-                if(ReliefMap.Revision!=1 || !LandingSite.Survey(0,(int)berth.East,(int)berth.North,OceanWorld.Height(berth.East,berth.North),out var fit,out _) ||
-                    Vector3.Angle(fit.Normal,berth.Normal)>.05f)
-                    throw new InvalidOperationException($"Missing settlement slope at {berth.East},{berth.North} on Vesper {ReliefMap.Revision}");
-                Debug.Log($"PERF settle at {berth.East},{berth.North} slope {Vector3.Angle(fit.Normal,Vector3.up):F3} degrees");
-            }
-            Leg("lift");
-            Sit(Expedition.Station.Helm);
-            if(!game.EngineOn) game.HelmAction("Engine");
-            yield return For(DriveResponse.StartSeconds+1);
-            yield return For(1.5f,_=>Press(Key.Space));
-            Press();
-            if(!game.Hovering) throw new InvalidOperationException("Failed to lift");
-            if(Setting("RECORD","0")=="1")
-            {
-                states=new GraphicsStateCollection();
-                if(!states.BeginTrace()) throw new InvalidOperationException("Cannot trace settlement");
-            }
             void Snapshot(string name)
             {
                 if(states && !states.SaveToFile(Path.Combine(Folder,name+".graphicsstate")))
                     throw new InvalidOperationException("Cannot save "+name);
             }
-            Leg("landing");
-            for(float t=0;game.Hovering && t<20;t+=Time.unscaledDeltaTime)
+            if(release) yield return WalkToIron();
+            else
             {
-                Press(Key.C);
-                yield return null;
+                if(RecordedSettlement)
+                {
+                    var berth=LandingSite.Current;
+                    if(ReliefMap.Revision!=1 || !LandingSite.Survey(0,(int)berth.East,(int)berth.North,OceanWorld.Height(berth.East,berth.North),out var fit,out _) ||
+                        Vector3.Angle(fit.Normal,berth.Normal)>.05f)
+                        throw new InvalidOperationException($"Missing settlement slope at {berth.East},{berth.North} on Vesper {ReliefMap.Revision}");
+                    Debug.Log($"PERF settle at {berth.East},{berth.North} slope {Vector3.Angle(fit.Normal,Vector3.up):F3} degrees");
+                }
+                Leg("lift");
+                Sit(Expedition.Station.Helm);
+                if(!game.EngineOn) game.HelmAction("Engine");
+                yield return For(DriveResponse.StartSeconds+1);
+                yield return For(1.5f,_=>Press(Key.Space));
+                Press();
+                if(!game.Hovering) throw new InvalidOperationException("Failed to lift");
+                if(Setting("RECORD","0")=="1")
+                {
+                    states=new GraphicsStateCollection();
+                    if(!states.BeginTrace()) throw new InvalidOperationException("Cannot trace settlement");
+                }
+                Leg("landing");
+                for(float t=0;game.Hovering && t<20;t+=Time.unscaledDeltaTime)
+                {
+                    Press(Key.C);
+                    yield return null;
+                }
+                Press();
+                if(game.Hovering) throw new InvalidOperationException("Failed to land");
+                yield return For(2);
+                Debug.Log($"PERF landing camera {game.eyes.pixelWidth}x{game.eyes.pixelHeight} scale {((UniversalRenderPipelineAsset)GraphicsSettings.currentRenderPipeline).renderScale} sync {QualitySettings.vSyncCount} cap {Application.targetFrameRate}");
+                Snapshot("landing");
+                Leg("exit");
+                Sit(Expedition.Station.Walking);
+                yield return For(1);
+                Snapshot("exit");
+                Leg("dig setup");
+                Stand(Ground(new Vector3(18,0,4))+Vector3.up*.05f,0);
+                yield return For(2,_=>Face(0,55));
             }
-            Press();
-            if(game.Hovering) throw new InvalidOperationException("Failed to land");
-            yield return For(2);
-            Debug.Log($"PERF landing camera {game.eyes.pixelWidth}x{game.eyes.pixelHeight} scale {((UniversalRenderPipelineAsset)GraphicsSettings.currentRenderPipeline).renderScale} sync {QualitySettings.vSyncCount} cap {Application.targetFrameRate}");
-            Snapshot("landing");
-            Leg("exit");
-            Sit(Expedition.Station.Walking);
-            yield return For(1);
-            Snapshot("exit");
-            Leg("dig setup");
-            Stand(Ground(new Vector3(18,0,4))+Vector3.up*.05f,0);
-            yield return For(2,_=>Face(0,55));
             // The tool ring selects a multi-tool mode or a separate tool on older belts.
             IEnumerator Hold(Inventory.Tool tool,Vector2 direction)
             {
                 if(game.Pack.Function==tool) yield break;
                 var mouse=Mouse.current;
-                InputSystem.QueueStateEvent(mouse,new MouseState { delta=direction*90 });
                 Press(Key.Backquote);
+                if(release) yield return null;
+                InputSystem.QueueStateEvent(mouse,new MouseState { delta=direction*90 });
                 yield return null;
                 InputSystem.QueueStateEvent(mouse,new MouseState());
                 Press();
@@ -1288,6 +1450,12 @@ namespace Heliopause
                     while(true)
                     {
                         if(game.Paused) game.SetPaused(false);
+                        if(release)
+                        {
+                            var ray=ironMark-game.eyes.transform.position;
+                            yaw=Mathf.Atan2(ray.x,ray.z)*Mathf.Rad2Deg;
+                            pitch=-Mathf.Atan2(ray.y,new Vector2(ray.x,ray.z).magnitude)*Mathf.Rad2Deg;
+                        }
                         Face(yaw,pitch);
                         yield return null;
                         if(game.Cutter.Free && game.Tools.MouthOpen && game.Cutter.PerfAimed) break;
@@ -1320,6 +1488,13 @@ namespace Heliopause
                     Face(0,pitch);
                     yield return For(1);
                     Debug.Log($"PERF collected {collected}, hopper {before} to {game.Cutter.Hopper}, dig held {held}/{frames} frames");
+                    // Mining a visible rock can deliver iron without taking any soil.
+                    if(release)
+                    {
+                        if(game.Pack.Store.Holds(Stuff.Item(Matter.Iron))<=0)
+                            throw new InvalidOperationException("No starter iron collected");
+                        yield break;
+                    }
                     if(ore && collected==Matter.Air) throw new InvalidOperationException("No ore collected");
                     if(game.Cutter.Hopper<=before) throw new InvalidOperationException("No soil collected");
                 }
@@ -1330,10 +1505,16 @@ namespace Heliopause
                     InputSystem.RemoveDevice(mouse);
                 }
             }
-            yield return Dig(false);
+            yield return Dig(release);
             Snapshot("ground");
             Leg("builder");
-            yield return Hold(Inventory.Tool.Builder,Vector2.down);
+            if(release)
+            {
+                Press(Key.Digit2);
+                yield return null;
+                Press();
+            }
+            else yield return Hold(Inventory.Tool.Builder,Vector2.down);
             yield return For(2);
             Snapshot("builder");
             Leg("wheel");
@@ -1359,6 +1540,11 @@ namespace Heliopause
             if(placed!=HomeRefusal.None) throw new InvalidOperationException("Shelter placement failed "+placed);
             yield return For(4,_=>Face(yaw,12));
             Snapshot("shelter");
+            if(release)
+            {
+                yield return FurnaceFlight(site,free);
+                yield break;
+            }
             foreach(var kind in new[]{HomeKind.Charger,HomeKind.Pad})
             {
                 Leg(kind+" plan");
@@ -1432,6 +1618,170 @@ namespace Heliopause
                 }
             }
             throw new InvalidOperationException($"No landing near shallow ore among {veins.Count} veins");
+        }
+
+        // Synthetic finished rooms, through the same ledger path as a restored
+        // home. Skip building stock and placement so only the standing home varies.
+        static void Rooms(HomeSite site,int blocks)
+        {
+            void Add(ushort key,HomeKind kind) => site.Parts.Add(key,new HomePart(key,kind));
+            const int level=HomeShape.Ground;
+            int first=HomeShape.First-2*blocks;
+            for(int row=0;row<blocks;row++)
+            for(int col=0;col<blocks;col++)
+            {
+                // Each 4 by 4 room contributes 32 horizontal and 18 upright
+                // panels. Shared edges leave room for longer partitions.
+                for(int j=0;j<4;j++)
+                for(int i=0;i<4;i++)
+                {
+                    int x=first+4*col+i,z=first+4*row+j;
+                    ushort floor=HomeShape.Key(x,z,level,HomeShape.Floor);
+                    Add(floor,HomeKind.Deck);
+                    Add(HomeShape.Key(x,z,level+1,HomeShape.Floor),HomeKind.Roof);
+                    if(i==0) Add(HomeShape.Edge(floor,3,level),j==1?HomeKind.Door:HomeKind.Wall);
+                    if(j==0) Add(HomeShape.Edge(floor,2,level),i==1?HomeKind.Window:HomeKind.Wall);
+                    if(i==3 && col==blocks-1) Add(HomeShape.Edge(floor,1,level),HomeKind.Window);
+                    if(j==3 && row==blocks-1) Add(HomeShape.Edge(floor,0,level),HomeKind.Wall);
+                    if(i==1 && j<2) Add(HomeShape.Edge(floor,1,level),HomeKind.Wall);
+                    if(col<blocks-1 && i==0) Add(HomeShape.Edge(floor,1,level),j==2?HomeKind.Door:HomeKind.Wall);
+                    if(row<blocks-1 && j==1) Add(HomeShape.Edge(floor,0,level),i==2?HomeKind.Door:HomeKind.Wall);
+                }
+            }
+        }
+
+        // Same deck and 21 charged batteries even for the empty control.
+        // 1260 kW covers 60 furnaces at 20 kW apiece with room to spare.
+        static void Workshop(HomeSite site,int count)
+        {
+            for(int i=0;i<81;i++)
+            {
+                ushort key=HomeShape.Key(HomeShape.First-4+i/9,HomeShape.First-4+i%9,HomeShape.Ground,HomeShape.Floor);
+                site.Parts.Add(key,new HomePart(key,HomeKind.Deck));
+                if(i>=count && i<60) continue;
+                ushort id=(ushort)(i+1);
+                var kind=i<60?HomeKind.Furnace:HomeKind.Battery;
+                var spot=new HomeFitting { Id=id, Kind=kind, Mount=HomeMount.Floor };
+                spot.Set(HomeShape.Centre(key),-90);
+                site.Fittings.Add(id,spot);
+                if(kind!=HomeKind.Furnace) continue;
+                var store=HomeShape.Store(kind);
+                site.Lockers.Add(id,store);
+                if(store.Put(Stuff.Item(Matter.Copper),24,0)!=24)
+                    throw new InvalidOperationException("Cannot stock furnace "+id);
+            }
+        }
+
+        IEnumerator Smelting(HomeSite site,int count,float yaw)
+        {
+            int recipe=Smelt.Row(Matter.Copper);
+            var previous=new float[count];
+            float next=0;
+            int samples=0,frames=0;
+            void Observe(float t)
+            {
+                Face(yaw+35*Mathf.Sin(t*Mathf.PI/5),0);
+                frames++;
+                bool sample=t>=next;
+                for(ushort id=1;id<=count;id++)
+                {
+                    var state=site.Furnaces[id].State;
+                    if(!state.Running || state.Starved || state.Heat<=0 || state.Recipe!=recipe)
+                        throw new InvalidOperationException($"Inactive furnace {id} at {t}s");
+                    if(!sample) continue;
+                    // Each new batch takes one copper and resets Done.
+                    float work=23-site.Lockers[id].Holds(Stuff.Item(Matter.Copper))+state.Done;
+                    if(samples>0 && work<=previous[id-1])
+                        throw new InvalidOperationException($"Stalled furnace {id} at {t}s");
+                    previous[id-1]=work;
+                }
+                if(sample) { samples++; next=t+2; }
+            }
+            Leg("machines "+count);
+            yield return For(30,Observe);
+            Debug.Log($"PERF machines {count} powered_frames {frames} progress_samples {samples} first_batches {(count>0?previous[0]:0):F2}");
+        }
+
+        IEnumerator StressHome()
+        {
+            int blocks=int.Parse(Setting("BLOCKS","1"));
+            int machines=Wants("machines")?int.Parse(Setting("MACHINES","5")):-1;
+            int parts=machines>=0?81:50*blocks*blocks;
+            bool resume=Setting("SAVE","").Length>0;
+            Leg(resume?"continue":"new");
+            var clock=Stopwatch.StartNew();
+            if(resume) game.RequestContinue(); else game.RequestNew();
+            yield return null;
+            while(!game || game.Boarding || TitleView.Covers)
+            {
+                if(clock.Elapsed.TotalSeconds>300) throw new TimeoutException("Home boarding");
+                if(!game) game=FindAnyObjectByType<Expedition>();
+                yield return null;
+            }
+            if(game.AtTitle || game.InOrbit || game.JourneyError!=null)
+                throw new InvalidOperationException("Home needs a surface flight "+game.JourneyError);
+            Debug.Log(FormattableString.Invariant($"PERF home {parts} resume {resume} boarding_ms {clock.Elapsed.TotalMilliseconds:F1} sync {QualitySettings.vSyncCount} cap {cap}"));
+            Leg("prepare");
+            keys.MakeCurrent();
+            Sit(Expedition.Station.Walking);
+            yield return For(4);
+            var ledger=game.Home.Ledger;
+            var anchor=new HomeAnchor { World=OceanWorld.World, East=game.Latitude*OceanWorld.Radius+42,
+                North=game.SurfaceAngle*OceanWorld.Radius };
+            if(!game.Home.Ground(anchor.World,anchor.East,anchor.North,out anchor.Level))
+                throw new InvalidOperationException("Missing home ground");
+            anchor.Level+=1;
+            var plan=ledger.Create(anchor,game.FreightPeer);
+            if(machines>=0) Workshop(plan,machines);
+            else Rooms(plan,blocks);
+            if(plan.Parts.Count!=parts) throw new InvalidOperationException("Wrong home size");
+            if(!resume && parts>0) ledger.Adopt(plan,game.Home);
+            if(ledger.Sites.Count!=(parts==0?0:1) || ledger.Unread.Count!=0)
+                throw new InvalidOperationException("Missing or unexpected home");
+            var site=parts==0?plan:ledger.Sites[0];
+            if(machines>=0 && !resume)
+                for(ushort id=61;id<=81;id++) site.Power.Set(id,true,HomePower.Battery);
+            void Check()
+            {
+                if(machines>=0)
+                {
+                    if(site.Fittings.Count!=machines+21) throw new InvalidOperationException("Wrong workshop size");
+                    foreach(var f in plan.Fittings.Values)
+                        if(site.Fittings[f.Id].Kind!=f.Kind) throw new InvalidOperationException("Wrong fitting "+f.Id);
+                }
+                if(site.Parts.Count!=parts) throw new InvalidOperationException("Home size changed");
+                foreach(var p in plan.Parts.Values)
+                    if(!site.Parts.TryGetValue(p.Key,out var actual) || actual.Kind!=p.Kind)
+                        throw new InvalidOperationException("Wrong panel "+p.Key);
+                Debug.Log($"PERF home {parts} supported {site.Bearing.Count} anchor {site.Anchor.East:F1} {site.Anchor.North:F1}");
+            }
+            Check();
+            game.Home.Locate(site,out var centre,out var facing);
+            var feet=Ground(centre-facing*Vector3.right*32)+Vector3.up*.05f;
+            var toward=centre-feet;
+            float yaw=Mathf.Atan2(toward.x,toward.z)*Mathf.Rad2Deg;
+            Stand(feet,yaw);
+            yield return For(10,_=>Face(yaw,0));
+            if(machines>=0) yield return Smelting(site,machines,yaw);
+            else
+            {
+                Leg("home "+parts);
+                yield return For(30,t=>Face(yaw+35*Mathf.Sin(t*Mathf.PI/5),0));
+            }
+            Leg("check");
+            Check();
+            if(resume) yield break;
+            var file=new FileInfo(Path.Combine(Folder,"save","Journey.sav"));
+            var before=file.LastWriteTimeUtc;
+            clock.Restart();
+            Journey.Save(game);
+            clock.Stop();
+            file.Refresh();
+            if(!file.Exists || file.LastWriteTimeUtc==before)
+                throw new IOException("Home checkpoint was not written");
+            Debug.Log(FormattableString.Invariant($"PERF home {parts} save_ms {clock.Elapsed.TotalMilliseconds:F2} bytes {file.Length}"));
+            // Keep the exact measured checkpoint, even if quitting saves again.
+            file.CopyTo(Path.Combine(Folder,"home.sav"));
         }
 
         // A pair of builders lays pads beside the ship while the pilot walks by, and

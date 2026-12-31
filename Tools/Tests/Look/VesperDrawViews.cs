@@ -181,16 +181,20 @@ namespace Heliopause
             Helmet(false);
             game.enabled=false;
             var plants=game.weather.GetComponent<FloraField>();
+            bool preview=Environment.GetEnvironmentVariable("VESPER_PREVIEW")=="1";
             game.SelectTerrain(2);
             var map=ContinentOne();
             foreach(string number in (Environment.GetEnvironmentVariable("VESPER_DRAWS")??"1").Split(','))
             {
                 int draw=int.Parse(number);
                 game.SelectTerrain(2);
+                CragRule.Trial=null;
                 var sites=DrawSites(draw,map);
-                for(int land=2;land<=3;land++)
+                var bearings=new Vector3[sites.Length];
+                foreach(int land in new[]{2,preview?4:3})
                 {
                     game.SelectTerrain(land);
+                    if(land==4) CragRule.Trial=(0,0,1e7f);
                     string id=$"draw-{draw}-land-{land}";
                     string csv=Path.Combine(Folder,id+".csv");
                     File.WriteAllText(csv,"frame,biome,east_m,north_m,radius_m,rocks_gt_1.76m,rocks_gt_5m,trees,visible_sea_m,min_m,max_m,range_m,walk_deg,skyline_lt_200_pct,bearing_deg\n");
@@ -200,6 +204,8 @@ namespace Heliopause
                         float y=OceanWorld.IntactHeight(e,n);
                         var disks=new[]{new Disk(300),new Disk(1000)};
                         Vector3 dir=Viewshed(e,n,y+1.76f,disks);
+                        if(land==2) bearings[i]=dir;
+                        else if(preview) dir=bearings[i];
                         MeasureDisks(e,n,disks);
                         string frame=$"{id}-{i+1:D2}";
                         foreach(var d in disks)
@@ -233,8 +239,80 @@ namespace Heliopause
                     }
                 }
             }
+            if(preview)
+            {
+                try { yield return VesperSurvey(); }
+                finally { CragRule.Trial=null; }
+            }
             HideShip(false);
             game.enabled=true;
+        }
+
+        // First three entries of the shuffled survey. Fly north from the first,
+        // keeping the same track and compass heading on both revisions.
+        static IEnumerator VesperSurvey()
+        {
+            const string flag="HELIOPAUSE_VARIED_LANDINGS";
+            string previous=Environment.GetEnvironmentVariable(flag);
+            double east=0,north=0;
+            try
+            {
+                Environment.SetEnvironmentVariable(flag,"1");
+                HideShip(false);
+                game.enabled=true;
+                for(uint seed=1;seed<=3;seed++)
+                {
+                    Call(game,"MoveSite",seed);
+                    var at=LandingSite.Current;
+                    if(seed==1) (east,north)=(at.East,at.North);
+                    Debug.Log($"LOOK survey start {seed} land {ReliefMap.Revision} at {at.East},{at.North}");
+                    game.weather.DebugPanel.Set(game,WeatherPreset.Live);
+                    game.weather.DebugPanel.Set(game,WeatherPreset.Clear);
+                    yield return Frames(150);
+                    Helmet(false);
+                    double e=at.East+8,n=at.North+5;
+                    if(!OceanWorld.TryLand(e,n,out float deck,out _)) throw new InvalidOperationException("Missing ground");
+                    var eye=Place(e,n,deck+LandingGear.Feet[0].y+1.76f);
+                    var level=Quaternion.Inverse(game.Rotation);
+                    yield return Still($"start-{seed}",eye,eye+level*new Vector3(-.14f,-.08f,1),level*Vector3.up,63);
+                }
+            }
+            finally { Environment.SetEnvironmentVariable(flag,previous); }
+            game.enabled=false;
+            HideShip(true);
+            Call(game,"SetStation",Expedition.Station.Helm);
+            game.StopTurn(Quaternion.identity);
+            var day=WorldClimate.DayAt(0,east/OceanWorld.Radius,north/OceanWorld.Radius,0,0);
+            foreach(int land in new[]{4,2})
+            {
+                game.SelectTerrain(land);
+                if(land==2) CragRule.Trial=null;
+                BinarySystem.Reset(day.Sunrise+day.Length/12);
+                for(int km=0;km<=25;km+=5)
+                {
+                    bool orbit=km==25;
+                    double n=north+(orbit?0:km*1000);
+                    float y=orbit?150000:Math.Max(0,OceanWorld.IntactHeight(east,n))+100;
+                    var pose=Quaternion.Euler(orbit?36:14,0,0);
+                    game.eyes.transform.SetPositionAndRotation(Vector3.forward*12,pose);
+                    game.eyes.fieldOfView=54;
+                    for(int frame=-150;frame<=0;frame++)
+                    {
+                        double z=n+(orbit?0:frame);
+                        game.Local.ManualEntry(east/OceanWorld.Radius,z/OceanWorld.Radius,y,Vector3.forward*60);
+                        if(frame==-150)
+                        {
+                            Set(game,"Sun",SolarSystem.Observe(game));
+                            game.weather.Airflow.Seek(SkyClock,y,OceanWorld.Point(east/OceanWorld.Radius,z/OceanWorld.Radius));
+                            game.weather.DebugPanel.Set(game,WeatherPreset.Live);
+                            game.weather.DebugPanel.Set(game,WeatherPreset.Clear);
+                        }
+                        game.weather.Simulate(game,1f/60);
+                        yield return Frames(1);
+                    }
+                    Save(orbit?$"orbit-{land}":$"pass-{land}-{km:00}");
+                }
+            }
         }
     }
 }

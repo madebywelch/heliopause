@@ -42,6 +42,38 @@ namespace Heliopause
             return false;
         }
 
+        // Guide the first walk to a surface the digger can see. As in NearBlock,
+        // try the crown when the centre is below the bank.
+        internal bool VisibleIron(Vector3 eye,Vector3 bed,float reach,out Vector3 point)
+        {
+            point=default;
+            bool found=false;
+            float nearest=reach;
+            foreach(var tile in cells)
+            {
+                if(!tile.ready || tile.blocks.Count==0 || !tile.rock || !tile.rock.gameObject.activeInHierarchy ||
+                    tile.rock.bounds.SqrDistance(eye)>nearest*nearest) continue;
+                var frame=tile.rock.transform;
+                foreach(var rock in tile.blocks)
+                {
+                    if(rock.ore!=Matter.Iron || rock.Gone) continue;
+                    var centre=frame.TransformPoint(rock.centre);
+                    if((centre-bed).sqrMagnitude>reach*reach || (centre-eye).sqrMagnitude>reach*reach) continue;
+                    for(int i=0;i<2;i++)
+                    {
+                        var ray=centre-eye+frame.up*(i*.35f*Mathf.Min(.6f,rock.size));
+                        if(!Physics.Raycast(eye,ray,out var hit,nearest,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore) ||
+                            !GroundStream.Iron(hit) || !Block(hit,out var face) || face.Gone) continue;
+                        nearest=hit.distance;
+                        point=hit.point;
+                        found=true;
+                        break;
+                    }
+                }
+            }
+            return found;
+        }
+
         internal bool NearBlock(Vector3 eye,Vector3 forward,out RaycastHit best)
         {
             best=default;
@@ -439,7 +471,7 @@ namespace Heliopause
             void SurveyHeights()
             {
                 if (Highland(cell.world))
-                    OceanWorld.Survey(Planet, heights, Padded, x0 * (double)Side - Spacing, z0 * (double)Side - Spacing);
+                    OceanWorld.Survey(Planet, heights, Padded, x0 * (double)Side - Spacing, z0 * (double)Side - Spacing, tide);
             }
 
             void Level()
@@ -457,7 +489,7 @@ namespace Heliopause
                 sunk = highest < -ClearWater;
                 land = !sunk || cell.waded;
                 cuts = null;
-                if (cell.reserve) return;
+                if (cell.reserve || RiverTree(Planet)) return;
                 for (int j = 0; j < Stride; j++)
                 for (int i = 0; i < Stride; i++)
                     tide[j * Stride + i] = Waterline(x0 * (double)Side + i * Spacing, z0 * (double)Side + j * Spacing);
@@ -561,18 +593,23 @@ namespace Heliopause
             {
                 if (cell.reserve) return;
                 int slot = AtlasSlot(x0, z0);
+                bool tree = RiverTree(Planet);
+                cell.river = false;
                 for (int j = 0; j < Stride; j++)
                 for (int i = 0; i < Stride; i++)
                 {
+                    ref var spot = ref stream.atlas[slot + j * AtlasSize + i];
+                    float standing = fresh ? tide[j * Stride + i] : spot.y;
+                    cell.river |= standing > 0;
                     float floorY = heights[(j + 1) * Padded + i + 1];
                     if (cuts != null)
                     {
                         // This atlas is the bed of the sea. A dry hole is no part of it.
-                        float dry = Mathf.Min(floorY, -OpenOcean.Draft + .05f);
-                        floorY = Mathf.Max(floorY + ImpactPatch.Delta(cuts, i * Spacing, j * Spacing), dry > -OpenOcean.Draft ? dry : -100);
+                        float level = (tree ? standing : 0) - OpenOcean.Draft;
+                        float dry = Mathf.Min(floorY, level + .05f);
+                        floorY = Mathf.Max(floorY + ImpactPatch.Delta(cuts, i * Spacing, j * Spacing), dry > level ? dry : -100);
                     }
-                    ref var spot = ref stream.atlas[slot + j * AtlasSize + i];
-                    spot = new Vector2(floorY, fresh ? tide[j * Stride + i] : spot.y);
+                    spot = new Vector2(floorY, standing);
                 }
                 stream.atlasDirty = stream.recut = true;
             }

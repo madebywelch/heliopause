@@ -61,7 +61,7 @@ namespace Heliopause
         }
 
         // A square of bare ground on the contact lattice, from its lowest corner.
-        internal static void Survey(int world, float[] heights, int side, double east, double north)
+        internal static void Survey(int world, float[] heights, int side, double east, double north, float[] tide = null)
         {
             if (!Highland(world))
             {
@@ -75,6 +75,15 @@ namespace Heliopause
             for (int k = 0; k < place.Length; k++) place[k] = new double2(east + k % side * Spacing, north + k / side * Spacing);
             ReliefMap.Sample(points, ground, 0);
             for (int k = 0; k < heights.Length; k++) heights[k] = ground[k].height;
+            if (tide == null || ReliefMap.Revision != 4) return;
+            // The job includes a one-vertex border for normals. SeaBed does not.
+            for (int j = 1; j < side - 1; j++)
+            for (int i = 1; i < side - 1; i++)
+            {
+                var point = ground[j * side + i];
+                tide[(j - 1) * (side - 2) + i - 1] = point.standing;
+                ReliefMap.RiverPoint((int)east + i * Spacing, (int)north + j * Spacing, point);
+            }
         }
 
         // Ground under a ship, nought where the worlds are low.

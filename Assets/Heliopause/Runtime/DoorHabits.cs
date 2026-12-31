@@ -29,7 +29,7 @@ namespace Heliopause
             Control.WetRoom=>joinery.WetOpen?"Close":"Open",
             Control.Engineering=>Bay.Door.Open?"Close":"Open",
             Control.Cargo=>Bay.CargoDoor.Open?"Close":"Open",
-            Control.Ramp when focus==Use.Roof=>Skylight.Open?"Close":"Open",
+            Control.Ramp when focus==Use.Roof=>(Skylight.Open?"Close":"Open")+(Power.Live?"":" by hand"),
             Control.Ramp=>ObservedRamp is SternGate ramp && ramp.Moving?"Reverse ramp":
                 (Crew.Visiting?ObservedRamp.Open:RampRequested)?"Raise ramp":"Lower ramp",
             Control.Hatch=>open?"Close":!Aloft && !steps.CanOpen?"Lower steps":"Open",
@@ -41,14 +41,15 @@ namespace Heliopause
         object actionTarget;
         int actionSlot;
         string usual,otherLabel;
-        internal bool ActionChoices => !Build.Active && Inventory.OnFoot(this) && focus!=Use.Return && second!=Alternative.None;
-        internal int ActionCount => third==Alternative.None?2:3;
+        internal bool ActionChoices => PlantChoices || !Build.Active && Inventory.OnFoot(this) && focus!=Use.Return && second!=Alternative.None;
+        internal int ActionCount => PlantChoices || third==Alternative.None?2:3;
         internal bool RepairOffered => second==Alternative.Brace || third==Alternative.Brace;
         internal int ActionSign(int index) =>
             ActionCount==2 && (focus==Use.Home && !homeDoor || second==Alternative.Fill) ? 7+index :
             index==0 ? DoorChoices?3:5 :
             (index==1?second:third) switch { Alternative.Automatic=>4, Alternative.Brace=>6, _=>5 };
-        internal string ActionLabel(int index) => index==0 ? usual : (index==1?second:third) switch
+        internal string ActionLabel(int index) => PlantChoices ? (index==0?PlantVerb:PlantOther) :
+            index==0 ? usual : (index==1?second:third) switch
         {
             Alternative.Automatic=>DoorAutomatic?"Auto-close off":"Auto-close on",
             Alternative.Brace=>"Brace frame",
@@ -195,7 +196,7 @@ namespace Heliopause
         {
             Control.Hatch=>open && slide==1,
             // The van has a window in her roof in place of a ramp.
-            Control.Ramp=>CargoRamp!=null ? RampRequested && CargoRamp.Open : Skylight is { Open:true, Aperture:1 },
+            Control.Ramp=>CargoRamp!=null ? RampRequested && CargoRamp.Open : Power.Live && Skylight is { Open:true, Aperture:1 },
             Control.Engineering=>Bay.Door is { Open:true, Progress:1 },
             Control.Cargo=>Bay.CargoDoor is { Open:true, Progress:1 },
             _=>joinery.WetOpen && joinery.WetProgress==1

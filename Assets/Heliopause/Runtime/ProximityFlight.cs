@@ -648,6 +648,16 @@ namespace Heliopause
         const float EaseGain=.14f;
         static float Ease(float speed) => 8.5f+EaseGain*speed;
 
+        // A pilot following the ore cue can still be accelerating during
+        // the second it takes to switch from full forward thrust to brake.
+        internal static float LevelApproachDistance(float speed,float height,float scale)
+        {
+            const float seconds=1;
+            float entry=(Ease(speed)*Mathf.Exp(EaseGain*scale*seconds)-Ease(0))/EaseGain;
+            float travel=(speed+entry)*.5f*seconds;
+            return travel+LevelBrakeDistance(entry,height,scale);
+        }
+
         // Integrate full forward Ease in dense air. Include a margin for
         // panel refresh and crew updates before the mounts reach 60 kPa.
         internal static float GearCautionSpeed(float limit,float scale) =>
