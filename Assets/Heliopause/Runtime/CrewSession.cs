@@ -62,6 +62,37 @@ namespace Heliopause
             return false;
         }
 
+        // Use the host's fitting and the pilot's ground address, even when
+        // the two pilots arrived on different ships.
+        bool BesideChair(CrewPilot pilot,out HomeSite site,out HomeFitting chair)
+        {
+            ref var f=ref pilot.Frame;
+            chair=default;
+            site=f.ChairSite==0?null:game?.Home?.Ledger.Find(f.ChairSite);
+            if(site==null || pilot.Away || !f.Grounded || f.Spot.World!=site.Anchor.World ||
+                !site.Fittings.TryGetValue(f.ChairId,out chair) || chair.Kind!=HomeKind.Chair) return false;
+            var flat=site.Local(f.Spot.East,f.Spot.North);
+            var feet=new Vector3(flat.x,(float)(f.Spot.Level-site.Anchor.Level),flat.y);
+            return (feet-chair.Position).sqrMagnitude<=3.05f*3.05f;
+        }
+
+        // As in the lounge, the lower peer wins a simultaneous claim.
+        readonly Dictionary<(byte site,ushort fitting),int> occupiedChairs=new();
+        internal bool ChairBusy(HomeSite site,HomeFitting chair,int claimant=int.MaxValue) =>
+            Me!=null && occupiedChairs.TryGetValue((site.Id,chair.Id),out int occupant) && occupant<claimant;
+
+        internal bool ChairPose(CrewPilot pilot,out Vector3 floor,out Quaternion facing)
+        {
+            floor=default;
+            facing=default;
+            if(!BesideChair(pilot,out var site,out var chair) ||
+                game.Home.Of(site) is not HomeField.View view || !view.Root || !view.Awake ||
+                ChairBusy(site,chair,pilot.Peer)) return false;
+            floor=view.Root.TransformPoint(chair.Position);
+            facing=view.Root.rotation*chair.Rotation;
+            return true;
+        }
+
         internal CrewSession(Expedition game)
         {
             this.game=game;
@@ -366,7 +397,15 @@ namespace Heliopause
         // deck they belong to, which may have moved under its own weight.
         void SettleWalkers()
         {
-            foreach(var pilot in Pilots) if(pilot!=Me) Settle(pilot);
+            occupiedChairs.Clear();
+            foreach(var pilot in Pilots)
+            {
+                if(pilot!=Me) Settle(pilot);
+                if(!BesideChair(pilot,out var site,out var chair)) continue;
+                var key=(site.Id,chair.Id);
+                if(!occupiedChairs.TryGetValue(key,out int occupant) || pilot.Peer<occupant)
+                    occupiedChairs[key]=pilot.Peer;
+            }
         }
 
         void Settle(CrewPilot pilot)

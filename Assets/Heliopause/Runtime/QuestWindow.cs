@@ -36,7 +36,7 @@ namespace Heliopause
         bool questAction;
         int firstStep,lastStep;
         internal bool CanOpenQuests => !Capturing && !confirmQuit && !confirmReset && before==null && !shots.Framing && !PictureOptions.Racing;
-        static string QuestShortcut => KeyMap.Now(KeyMap.Place.Everywhere,"F5");
+        static string QuestShortcut => KeyMap.Cap(KeyMap.Place.Everywhere,"F5");
 
         HomeSite questSite;
         readonly System.Collections.Generic.Stack<Quest> recipes=new();
@@ -211,7 +211,7 @@ namespace Heliopause
             }
             Text(25,24,"Quests",25,Ivory,150);
             var attributes=new Rect(280,16,312,48);
-            string key=game.Hands.OnPad?Hands.Sign(game.Settings.Physical(Ctx.Menu,Btn.L1)).ToString():"Shift+Tab";
+            string key=game.Hands.OnPad?Hands.Sign(game.Settings.Physical(Ctx.Menu,Btn.L1)).ToString():KeyMap.Cap("LeftShift")+" "+KeyMap.Cap("Tab");
             string points=game.FreePoints>0?$"  (+{game.FreePoints})":"";
             if(KitButton(attributes,key+"   Attributes"+points,game.FreePoints>0 && !game.Hands.OnPad,game.Hands.On(attributes)))
                 QuestInput(MenuStep.LastPage);
@@ -311,7 +311,8 @@ namespace Heliopause
             for(int i=firstStep;i<steps && y+heights[i]<=536;i++)
             {
                 Fill(664,y,566,1,Lip);
-                Text(664,y+1,$"{i+1:00}",14,water,36);
+                if(plan.Checked(i)) QuestSign(680,y+12,true);
+                else Text(664,y+1,$"{i+1:00}",14,water,36);
                 WrappedLines(new Rect(704,y,526,0),plan.Steps[i],15,Ivory);
                 y+=heights[i];
             }
@@ -322,7 +323,7 @@ namespace Heliopause
             if(IngredientPlan is Quest prior)
             {
                 var recipe=new Rect(664,668,289,46);
-                string nextKey=game.Hands.OnPad?Hands.Sign(game.Settings.Physical(Ctx.Menu,Btn.R1)).ToString():"Tab";
+                string nextKey=game.Hands.OnPad?Hands.Sign(game.Settings.Physical(Ctx.Menu,Btn.R1)).ToString():KeyMap.Cap("Tab");
                 if(KitButton(recipe,nextKey+"   "+questNames[(int)prior],focus:game.Hands.On(recipe)))
                 {
                     QuestInput(MenuStep.NextPage);
@@ -383,7 +384,7 @@ namespace Heliopause
             bool finish=game.QuestDone(quest);
             bool acceptsResult=machine switch
             {
-                HomeKind.Furnace=>quest is Quest.Power or Quest.Steel,
+                HomeKind.Furnace=>quest is Quest.Furnace or Quest.Power or Quest.Steel,
                 HomeKind.Printer=>quest is Quest.Lamp or Quest.SeatOrCanister,
                 _=>false
             };

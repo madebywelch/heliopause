@@ -167,7 +167,7 @@ namespace Heliopause
             {
                 Look(new Vector3(1,1.35f,KestrelWalk.Entrance));
                 if(game.Prompt!=said) Debug.Log($"LOOK wipe prompt {said=game.Prompt} at {game.transform.position:F2}");
-                if(said.Contains("Open hatch")) { press(Array.Empty<Key>()); yield return Tap(Key.E); yield return frames(40); press(new[]{Key.W}); }
+                if(said.Contains("Open side door")) { press(Array.Empty<Key>()); yield return Tap(Key.E); yield return frames(40); press(new[]{Key.W}); }
                 yield return frames(1);
             }
             for(int i=0;i<12;i++) yield return frames(1);

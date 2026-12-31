@@ -129,7 +129,7 @@ namespace Heliopause
         static IEnumerator Hatch()
         {
             yield return Aim(game.steps.HatchBounds.center);
-            Require(game.Prompt.Contains(game.HatchRequested?"Close hatch":"Open hatch"),"pressure hatch is in reach");
+            Require(game.Prompt.Contains(game.HatchRequested?"Close side door":"Open side door"),"pressure hatch is in reach");
             if(!game.HatchRequested) yield return OpenDoor(()=>game.HatchRequested);
             for(int i=0;i<80 && game.HatchAperture<1;i++) yield return null;
             Require(game.HatchAperture==1 && !game.seal.enabled,"pressure door opens");

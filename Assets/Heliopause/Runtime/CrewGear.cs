@@ -192,10 +192,9 @@ namespace Heliopause
         internal bool Sealed(int peer) => !active.TryGetValue(peer,out var gear) || gear.VisorNeeded;
         // Until a pilot has said what he wears, he wears what everybody starts in.
         internal Outfit Worn(int peer) => active.TryGetValue(peer,out var gear)?gear.Outfit:Outfit.Field;
-        internal void UsedCase(int peer,int slot)
+        internal void SpentTool(int peer)
         {
             var gear=active[peer];
-            if(gear.Selected!=slot) return;
             gear.Held=gear.Equipped=Tool.None;
             active[peer]=gear;
         }

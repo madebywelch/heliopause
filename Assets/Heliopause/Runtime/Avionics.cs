@@ -1496,7 +1496,7 @@ namespace Heliopause
 
         static string LeakAlert(HullDamage.Opening opening)
         {
-            if(opening.Hatch) return opening.Point.z< -17 ? "STERN GATE LEAK" : "HATCH LEAK";
+            if(opening.Hatch) return opening.Point.z< -17 ? "STERN GATE LEAK" : "DOOR LEAK";
             var point=opening.Point;
             return opening.Pane switch
             {
@@ -1518,7 +1518,7 @@ namespace Heliopause
             return kw>=1000?$"{kw*.001f:0.00} MW":kw<10?$"{kw:0.000} kW":$"{kw:0.0} kW";
         }
 
-        string BlockedDoor => game.SideHatchOpen && game.HatchBlocked?"HATCH BLOCKED":
+        string BlockedDoor => game.SideHatchOpen && game.HatchBlocked?"DOOR BLOCKED":
             game.RampUnsealed && game.RampBlocked?"STERN BLOCKED":null;
         bool RampRequested => game.Crew.Visiting?game.Crew.VisitingRampRequested:game.RampRequested;
 
@@ -1547,7 +1547,7 @@ namespace Heliopause
             }
             // A lock request latches before the moving leaves reach their stops.
             bool secure=game.DoorsLocked && !game.DoorOpen;
-            Status("HATCH",game.SideHatchOpen,!game.HatchRequested,game.HatchBlocked,secure,game.Bent(game.ObservedHull.Entry.Z));
+            Status("DOOR",game.SideHatchOpen,!game.HatchRequested,game.HatchBlocked,secure,game.Bent(game.ObservedHull.Entry.Z));
             if(stern)
             {
                 if(game.CargoRamp!=null && !game.Crew.Visiting)
@@ -1652,8 +1652,8 @@ namespace Heliopause
             float cabinAir=game.Atmosphere.Oxygen(ShipAir.Room.Cabin);
             string state="SEALED";
             if(!damage.CanSeal) state=LeakAlert(damage.StrongestLeak);
-            else if(Swift && game.Skylight is { Aperture: >0 }) state=game.SideHatchOpen?"HATCH + ROOF":"ROOF OPEN";
-            else if(game.DoorOpen) state=BlockedDoor ?? (RampRequested?"STERN OPEN":game.HatchRequested?"HATCH OPEN":"SEALING");
+            else if(Swift && game.Skylight is { Aperture: >0 }) state=game.SideHatchOpen?"DOOR + ROOF":"ROOF OPEN";
+            else if(game.DoorOpen) state=BlockedDoor ?? (RampRequested?"STERN OPEN":game.HatchRequested?"DOOR OPEN":"SEALING");
             else if(pressure<80 || cabinAir<85) state=pressure<80?"LOW PRESSURE":Swift?"LOW HELM O2":"LOW CABIN O2";
             else if(game.DoorsLocked) state="SECURE";
             bool warn=state!="SEALED" && state!="SECURE";

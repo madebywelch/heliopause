@@ -46,7 +46,7 @@ namespace Heliopause
         public FaunaField Fauna {get; private set;}
         public BoardingSteps steps;
         public double SurfaceAngle => InOrbit?Path.Angle:Local.Longitude;
-        public bool ChangingSeat => standing>0 || Passing || Bunk?.Moving==true;
+        public bool ChangingSeat => chairView!=null || standing>0 || Passing || Bunk?.Moving==true;
         public void SwitchSound(bool engaged)
         {
             if(sounds) sounds.Panel(engaged,Seat!=Station.Helm);
@@ -772,7 +772,12 @@ namespace Heliopause
                 pointer.Look=Settings.look;
                 var look=(Hands.Swing*Settings.look + k.Gaze(Settings,dt))*reach;
                 float rise=k.Glance(Settings,dt).y*reach;
-                if(Exterior)
+                if(chairView!=null)
+                {
+                    chairLook.x=Mathf.Clamp(chairLook.x+look.x,-102,102);
+                    chairLook.y=Mathf.Clamp(chairLook.y-rise,-78,75);
+                }
+                else if(Exterior)
                 {
                     azimuth+=look.x;
                     elevation=Mathf.Clamp(elevation-rise,-75,80);
@@ -806,6 +811,12 @@ namespace Heliopause
                 pitch=Mathf.Clamp(pitch-pointer.Pan.y*dt,-60,60);
             }
             if(DriveCrane(k,dt,true)) { Simulate(k,dt); return; }
+            if(chairView!=null)
+            {
+                if(k.Down(Act.Use) || k.Down(Act.Mount)) LeaveHomeChair();
+                Simulate(null,dt);
+                return;
+            }
             if (!Exterior && Afloat && Seat==Station.Window &&
                 k.Down(Act.Stir))
                 SetStation(Station.Walking);
@@ -979,7 +990,7 @@ namespace Heliopause
             Visor.Tick(this,dt);
             suitSkin?.Show(Visor.Lungs,Visor.Wetness,Outside && !InOrbit,Visor.Worn,Visor.Soaked.Height,weather.Snow?.Suit ?? 0);
             pilotSkin?.Show(Visor.Lungs,Visor.Wetness,false,Visor.Worn);
-            if(Seat==Station.Window) deskSkin?.Show(Visor.Lungs,Visor.Wetness,false,Visor.Worn);
+            if(Seat==Station.Window || chairView!=null) deskSkin?.Show(Visor.Lungs,Visor.Wetness,false,Visor.Worn);
             Warning.Tick(calm);
             var yoke=Rolled(turnRate,-Bank);
             if(Model) KestrelHelm.Drive(Output,-rollRate/39f,-yoke.y/25f,yoke.x/25f);
@@ -1078,6 +1089,7 @@ namespace Heliopause
             Stowing=false;
             slinging=Slinging.None;
             reeled=null;
+            if(chairView!=null) { Target=Prompt="E   Stand"; return; }
             if (ChangingSeat || Exterior || Walk.Floating || Fall.Loose || Feet.OnBack && Seat==Station.Walking) return;
             // The helm handles Leave directly. An invisible Stand prompt
             // would reserve the HUD row and suppress flight hints.
@@ -1124,9 +1136,9 @@ namespace Heliopause
                 {
                     focus=Use.Hatch;
                     Prompt=DoorsLocked && Crew.Visiting?"Locked at helm":
-                        open?"E   Close hatch":Aloft?SpacePrompt(ObservedHull.Air.Entry):!steps.CanOpen?steps.HatchHint:
-                        DoorsLocked?"E   Open hatch and unlock":
-                        steps.Fallback?"E   Open hatch     Check drop":"E   Open hatch";
+                        open?"E   Close side door":Aloft?SpacePrompt(ObservedHull.Air.Entry):!steps.CanOpen?steps.HatchHint:
+                        DoorsLocked?"E   Open side door and unlock":
+                        steps.Fallback?"E   Open side door     Check drop":"E   Open side door";
                     if(NeedsService && !Crew.Visiting) Prompt+="      F   "+damage.PatchAction;
                     else if(!(DoorsLocked && Crew.Visiting)) Prompt+=Habit(ShipAir.Control.Hatch);
                 }
@@ -1366,7 +1378,7 @@ namespace Heliopause
             }
             if (open && HatchBlocked)
             {
-                Deny(Walk.Bars(Lifeline.Rail.Hatch) ? "Step inside. The line is on the hatch rail." : "Step clear of the hatch.");
+                Deny(Walk.Bars(Lifeline.Rail.Hatch) ? "Step inside. The line is on the door rail." : "Step clear of the side door.");
                 return;
             }
             if(!open) doorsLocked=false;
@@ -1959,15 +1971,67 @@ namespace Heliopause
         internal bool FacingBow => Exterior && Mathf.Cos(azimuth*Mathf.Deg2Rad)<0;
         internal bool UpsideDown => !InOrbit && Hovering && (Rotation*Vector3.up).y<-.17f;
 
+        // Keep the walking motor at the approach point. Standing and Continue
+        // both leave the player on clear ground, even beside a close table.
+        HomeField.View chairView;
+        HomeFitting chair;
+        Vector2 chairLook;
+        Vector3 approachEye;
+
+        void SitAtHome(HomeField.View view,HomeFitting fitting)
+        {
+            if(Crew?.ChairBusy(view.Site,fitting)==true) return;
+            chairView=view;
+            chair=fitting;
+            chairLook=new Vector2(0,16);
+            approachEye=eyes.transform.localPosition;
+            if(suit) suit.gameObject.SetActive(false);
+            sounds.Chair(true);
+            Focus();
+        }
+
+        void LeaveHomeChair()
+        {
+            chairView=null;
+            Target=null;
+            eyes.transform.localPosition=approachEye;
+            eyes.transform.localRotation=Feet.Gaze(pitch);
+            if(suit) suit.gameObject.SetActive(Seat==Station.Walking);
+            sounds.Chair(false);
+            Focus();
+        }
+
+        void ViewHomeChair()
+        {
+            var root=chairView.Root;
+            if(!root || !chairView.Awake || Seat!=Station.Walking || !Outside || Fall.Loose ||
+                !chairView.Site.Fittings.TryGetValue(chair.Id,out var current) || current.Kind!=HomeKind.Chair ||
+                Crew?.ChairBusy(chairView.Site,chair,Crew.LocalPeer)==true ||
+                current.Position!=chair.Position || current.Yaw!=chair.Yaw ||
+                (root.TransformPoint(chair.Position)-transform.position).sqrMagnitude>9)
+            {
+                LeaveHomeChair();
+                return;
+            }
+            var floor=root.TransformPoint(chair.Position);
+            var facing=root.rotation*chair.Rotation;
+            pilotSeat?.AtHome(floor,facing);
+            eyes.transform.SetPositionAndRotation(floor+facing*new Vector3(0,1.26f,.055f),
+                facing*Quaternion.Euler(chairLook.y,chairLook.x,0));
+        }
+
         void UpdateView(float dt)
         {
             Feet.ShowHelmet(Exterior);
             bool visible=Model && pilotSeat!=null ? Seat is Station.Helm or Station.Window : Exterior && Seat==Station.Helm;
+            if(chairView!=null) ViewHomeChair();
+            visible|=Model && chairView!=null;
             if(pilot && pilot.gameObject.activeSelf!=visible) pilot.gameObject.SetActive(visible);
-            if(DeskPilot && DeskPilot.gameObject.activeSelf!=(Seat==Station.Window))
-                DeskPilot.gameObject.SetActive(Seat==Station.Window);
+            bool atDesk=Seat==Station.Window || chairView!=null;
+            if(DeskPilot && DeskPilot.gameObject.activeSelf!=atDesk)
+                DeskPilot.gameObject.SetActive(atDesk);
             if(Seat==Station.Window) pilotSeat?.Sit(Model?windowSeat:PilotSeat.Desk,Exterior);
-            else if(Model && visible) pilotSeat?.Sit(KestrelHelm.Seat,Exterior);
+            else if(Model && visible && chairView==null) pilotSeat?.Sit(KestrelHelm.Seat,Exterior);
             if(Exterior)
             {
                 // Let the hull roll beneath the external observer. The camera

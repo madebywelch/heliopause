@@ -35,6 +35,9 @@ namespace Heliopause
         // Facing and Walking are worked out against whichever deck asks.
         public int Deck;
         public bool Grounded;
+        // The motor stays beside the chair. Only the visible suit sits.
+        internal byte ChairSite;
+        internal ushort ChairId;
         public Place Spot;
         public Quaternion Heading;
         public Vector3 Stride;
@@ -51,7 +54,7 @@ namespace Heliopause
         internal const int Parts=6;
         // Bump when a walk below changes. The golden packet in the crew
         // checks fails until this does.
-        internal const int Layout=8;
+        internal const int Layout=9;
 
         internal static void Walk(Part part,CrewWire w,ref CrewFrame f)
         {
@@ -115,10 +118,16 @@ namespace Heliopause
         internal static void Body(CrewWire w,ref CrewFrame f)
         {
             w.Int(ref f.Deck,0,65535);
-            w.Flag(ref f.Seated); w.Flag(ref f.Crouched); w.Flag(ref f.Outside); w.Flag(ref f.Grounded);
+            // Grounded bodies cannot occupy a ship seat. Reuse its bit so a
+            // walker costs exactly the same as before.
+            bool sitting=f.Grounded?f.ChairSite!=0:f.Seated;
+            w.Flag(ref sitting); w.Flag(ref f.Crouched); w.Flag(ref f.Outside); w.Flag(ref f.Grounded);
+            if(w.Reading) f.Seated=sitting && !f.Grounded;
             w.Step(ref f.Pitch,-90,90,1d/64);
             if(f.Grounded)
             {
+                f.ChairSite=sitting?(byte)w.Bits(f.ChairSite,8):(byte)0;
+                f.ChairId=sitting?(ushort)w.Bits(f.ChairId,16):(ushort)0;
                 Place.Walk(w,ref f.Spot);
                 w.Turn(ref f.Heading);
                 w.Vector(ref f.Stride,60,1d/128);
@@ -130,6 +139,8 @@ namespace Heliopause
                 f.Line=0;
                 return;
             }
+            f.ChairSite=0;
+            f.ChairId=0;
             // A suit can drift far from an open hatch in orbit.
             bool near=f.Feet.sqrMagnitude<=64*64;
             w.Flag(ref near);
@@ -236,6 +247,7 @@ namespace Heliopause
             Deck=from.Deck;
             Feet=from.Feet; Facing=from.Facing; Walking=from.Walking; Pitch=from.Pitch;
             Seated=from.Seated; Outside=from.Outside; Crouched=from.Crouched;
+            ChairSite=from.ChairSite; ChairId=from.ChairId;
             Grounded=from.Grounded; Spot=from.Spot; Heading=from.Heading; Stride=from.Stride;
             Floating=from.Floating; Hauling=from.Hauling; Gripping=from.Gripping; Rail=from.Rail; Line=from.Line;
         }
@@ -245,7 +257,7 @@ namespace Heliopause
         internal void Stand(in CrewFrame deck,bool riding,bool afoot=false)
         {
             Grounded=Outside && !Seated && !riding && !Floating && (deck.Landed || afoot) && !deck.InTransfer && !deck.Lost;
-            if(!Grounded) return;
+            if(!Grounded) { ChairSite=0; ChairId=0; return; }
             Floating=Hauling=Gripping=false;
             Rail=0;
             Line=0;

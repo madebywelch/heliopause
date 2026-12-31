@@ -10,7 +10,7 @@ namespace Heliopause
         internal static readonly Color frost = CabinLight.Porcelain, amber = CabinLight.Cabin;
         readonly Color panel = CabinLight.Overlay;
 
-        public const string BuildNumber="0455";
+        public const string BuildNumber="0456";
         const string BuildLabel="Build "+BuildNumber;
         public bool ShowFps { get; private set; } = true;
         WhatsNew news; // Covers the same corner as the list of sounds
@@ -134,27 +134,27 @@ namespace Heliopause
         {
             if(!game.Settings.hints || game.Danger!=null) return "";
             if(game.Seat==Expedition.Station.Riding) return "Park by the hold service port and dismount. Face the vehicle and press R to connect. Seal the hold to refill oxygen.";
-            if(game.steps.Overturned) return game.Outside?Kestrel.Active?"Face the outer ledge and press Space to climb. Open the hatch from the ledge.":"Face the open hatch and press Space to climb back inside.":
-                "Overturned. Look at an edge and press Space to climb. Use the hatch to escape or take the helm to recover the ship.";
+            if(game.steps.Overturned) return game.Outside?Kestrel.Active?"Face the outer ledge and press Space to climb. Open the side door from the ledge.":"Face the open side door and press Space to climb back inside.":
+                "Overturned. Look at an edge and press Space to climb. Use the side door to escape or take the helm to recover the ship.";
             if(game.Walk?.Left==true) return "The ship has gone on without you. Hold E and she comes back to pick you up.";
             if(game.Fall?.Active==true) return "You have left the ship and she waits for you. Hold E to be picked up, or press E at the steps or the ramp to climb aboard.";
             if(game.Walk?.Floating==true) return "Hold F to haul yourself back to the doorway. The reel brings you in when the air runs low. In fast air the line can break at 22 kN.";
-            if(game.Outside) return game.OnSuit && game.Air<25 ? "Suit oxygen is low. Return to the hatch now." :
-                "Aim at the hatch and press E to board. Hold Shift to run or Ctrl to crouch.";
+            if(game.Outside) return game.OnSuit && game.Air<25 ? "Suit oxygen is low. Return to the side door now." :
+                "Aim at the side door and press E to board. Hold Shift to run or Ctrl to crouch.";
             if(game.Exterior) return "Move the mouse to orbit the ship. Press V to return to first person.";
             if(game.Seat is Expedition.Station.Window or Expedition.Station.Berth)
                 return "Move the mouse to look around. Hold right click to zoom. Press E or F to stand.";
             if(game.Bay?.Isolated==true || game.damage.Integrity<=0 || !game.Power.Live) return "";
             if(game.Seat==Expedition.Station.Walking)
             {
-                if(game.InOrbit && !game.DoorOpen) return "Press E at the hatch to let the air out and open it. A line clips on by itself before you step outside.";
+                if(game.InOrbit && !game.DoorOpen) return "Press E at the side door to let the air out and open it. A line clips on by itself before you step outside.";
                 if(game.Aloft && game.DoorOpen && !game.InOrbit) return game.Tethers ? "A line clips on before the wind takes you out. Hold Ctrl near an open door to stay inside." : "There is no line this low. Hold Ctrl near an open door, or the wind takes you out.";
                 if(game.RampUnsealed) return "Use E at the starboard control beside the stern opening to raise and seal the ramp.";
-                if(game.SideHatchOpen && !game.steps.Laddered) return "Aim at the hatch and press E to close it before retracting the steps with B.";
+                if(game.SideHatchOpen && !game.steps.Laddered) return "Aim at the side door and press E to close it before retracting the steps with B.";
                 if(game.steps.CanOpen && game.steps.Fallback) return "The steps end above uneven ground. Check the drop before stepping off.";
                 if(!game.Hovering && !game.InOrbit && !game.Afloat && !game.steps.Requested)
-                    return "Press B to deploy the boarding steps. Aim at the hatch and press E to open it.";
-                return "Press E at the chair, chart table or berth. The drive isolator is in engineering, aft of the hatch.";
+                    return "Press B to deploy the boarding steps. Aim at the side door and press E to open it.";
+                return "Press E at the chair, chart table or berth. The drive isolator is in engineering, aft of the side door.";
             }
             if(game.Manifest.Unsecured) return "A case is still in hand. Set it down on the deck or strap it to the Drover. One that is outside at liftoff stays behind.";
             if(game.Route.Active) return "Press J to drop out of warp here and resume free flight.";
@@ -197,7 +197,7 @@ namespace Heliopause
                 return "Hold W to go. Pull the nose up or hold Space to climb. The mouse wheel limits your speed. X brakes to a stop.";
             }
             if(game.DoorOpen) return game.ObservedHull==ShipType.Swift
-                ? "Stand clear of the side hatch, aim through the opening and press E to close it. Check AIR + H2O on the left screen."
+                ? "Stand clear of the side door, aim through the opening and press E to close it. Check AIR + H2O on the left screen."
                 : "An open door uses suit oxygen. Hold Option and select SEAL + LOCK on Habitat to pressurize.";
             return "Hold Space to lift off, then W to go. L raises or lowers the legs. Check for GEAR 4/4 before landing.";
         }

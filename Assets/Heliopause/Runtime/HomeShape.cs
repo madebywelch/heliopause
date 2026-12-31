@@ -55,7 +55,7 @@ namespace Heliopause
         internal const byte On=1, Shade=2, Stopped=4, Socketed=8;
         // A charger with one robot, as they are sold now. Every charger from before has state zero and two.
         internal const byte OneBay=16, FromCase=32;
-        internal readonly bool Packed => Kind is HomeKind.Furnace or HomeKind.Locker && (State&FromCase)!=0;
+        internal readonly bool Packed => Kind is HomeKind.Furnace or HomeKind.Locker or HomeKind.PowerPost && (State&FromCase)!=0;
         internal readonly bool Folded => Kind==HomeKind.SolarArray && (State&On)==0;
         internal int OilGrams;
         internal static int OilLimit => 50*Pool.Density(Pool.Oil);

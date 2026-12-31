@@ -44,13 +44,13 @@ namespace Heliopause
                 bool hatch=Bent(ObservedHull.Entry.Z);
                 if(DoorOpen && Ram>.72f && (RampUnsealed && !stern || SideHatchOpen && !hatch))
                 {
-                    string door=RampUnsealed && !stern ? "STERN" : "HATCH";
+                    string door=RampUnsealed && !stern ? "STERN" : "DOOR";
                     return $"{door} BENDS AT {Tearing/Mathf.Sqrt(Squall.DensityAt(Altitude)):0} M/S";
                 }
                 if(Time.time<cargoUntil) return cargoReport;
                 if(DoorOpen && (Route.Assisting || Route.Active))
                     return OpenDoors+" / WARP TAKES LOOSE CARGO";
-                if(stern || hatch) return (stern?"STERN":"HATCH")+" BENT / SEAL LOST";
+                if(stern || hatch) return (stern?"STERN":"DOOR")+" BENT / SEAL LOST";
                 if(RampUnsealed && Hovering && !InOrbit) return "STERN OPEN / LOOSE CARGO CAN FALL OUT";
                 return null;
             }

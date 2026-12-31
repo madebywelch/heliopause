@@ -854,7 +854,7 @@ namespace Heliopause
             Capture("stair");
             // The switch hangs on the wall ahead of the stair, within reach of the ground.
             yield return Walk(-4.3f,7.75f);
-            yield return Use(Panel("Crew door",0),"Open hatch");
+            yield return Use(Panel("Crew door",0),"Open side door");
             yield return Until(()=>game.HatchAperture==1,4,"the plug comes out and runs aft");
             Require(!game.seal.enabled && Near(game.hatch.localPosition,new Vector3(-.135f,0,-1.24f),.01f),"the crew door stands beside its opening");
             game.SetHabit(ShipAir.Control.Hatch,true);
@@ -864,12 +864,12 @@ namespace Heliopause
             yield return Until(()=>game.HatchAperture==0,6,"the door shuts behind them");
             yield return Until(()=>Pressure(Room.Engineering)>100 && !game.OnSuit,40,"the lock fills again");
             // Out again, and in by the lever inside.
-            yield return Use(Panel("Crew door",1),"Open hatch");
+            yield return Use(Panel("Crew door",1),"Open side door");
             yield return Until(()=>game.HatchAperture==1,4,"it opens from the inside");
             yield return Walk(-4.7f,6.5f);
             Require(game.Outside && game.Feet.Grounded && game.transform.position.y<-.9f,"and lets the pilot down to the ground");
             yield return Until(()=>game.HatchAperture==0,6,"it shuts behind whoever leaves");
-            yield return Use(new(-2.5f,1.1f,6.5f),"Open hatch");
+            yield return Use(new(-2.5f,1.1f,6.5f),"Open side door");
             yield return Until(()=>game.HatchAperture==1,4,"the plug itself is a handle too");
             yield return Walk(-1.3f,6.5f);
             Require(!game.Outside,"back aboard");
@@ -1233,7 +1233,7 @@ namespace Heliopause
                     for(int i=0;i<4 && game.Outside;i++) { yield return Tap(Key.E); yield return Wait(2.5f); }
                     Require(!game.Outside && !game.Lost,"and back in");
                 }
-                else Require(way.Contains("Open hatch") || way.Contains("Deploying") || way.Contains("Lower"),$"the door itself opens {name}");
+                else Require(way.Contains("Open side door") || way.Contains("Deploying") || way.Contains("Lower"),$"the door itself opens {name}");
                 yield return Wait(1);
             }
             game.damage.Service();

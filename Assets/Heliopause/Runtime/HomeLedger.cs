@@ -12,7 +12,7 @@ namespace Heliopause
         BayUneven, BayWater, BayBlocked, BayUnsupported, Carbon, Alloy, FittingsFull, YardFull, ShipOrdered, ShipSupply, ShipBerth, BedRoom, BedPit, SolarRamp, Paving, Load, BuilderUnavailable,
         PadOverlap, PadCharger, PadEquipment, PadDeck, PadHome, PadBlocked
     }
-    internal enum HomeAction : byte { Place, Remove, Move, Bundle, SetState, Name, Haul, Fold, Cable, Repair, Set, Lift, Lay, Strip, Section, Frame, Expand, Print, ShipOrder, Oil, PackArray, DeployArray, TakeBread, Unpack, Repack } // Lay is never asked for.
+    internal enum HomeAction : byte { Place, Remove, Move, Bundle, SetState, Name, Haul, Fold, Cable, Repair, Set, Lift, Lay, Strip, Section, Frame, Expand, Print, ShipOrder, Oil, PackArray, DeployArray, TakeBread, Unpack, Repack, Craft } // Lay is never asked for.
     internal enum CableAsk : byte { Take, Connect, Stow, Lever }
     internal enum CableEnd : byte { None, Stretched, Left }
 
@@ -80,6 +80,8 @@ namespace Heliopause
         bool Beside(int peer,HomeSite site,Vector3 local,float reach) => Reaches(peer,site,local);
         // The asker's own ship, landed within the length of a stock hose.
         bool ShipNear(int peer,int world,double east,double north);
+        bool ShipAtFeet(int peer) => false;
+        bool AtStock(int peer,HomeSite site) => false;
         bool TransferArray(int peer,HomeSite site,in HomeFitting array,bool pack) => false;
         bool MayBuild(int peer,int owner);
         bool HasFounders(byte site,ushort fitting) => false;
@@ -637,10 +639,11 @@ namespace Heliopause
             Shift(pack,ship,Substance.Cells,delta.Cells)+Shift(pack,ship,Substance.Carbon,delta.Carbon)+
             Shift(pack,ship,Substance.Alloy,delta.Alloy);
 
-        // Guests transfer crates separately. Their pack here is for bars only.
+        // Guest building runs transfer crates separately. Pack crafting settles them in its numbered receipt.
         internal HomeRefusal Commit(in HomeEdit edit,IHomeWorld world,out HomeSite site,ItemStore pack,ItemStore ship=null,bool carry=true)
         {
             Spilled=0;
+            if(edit.Action==HomeAction.Craft) return Craft(edit,world,pack,out site);
             site=Find(edit.Site);
             if(edit.Site==0)
             {
@@ -714,6 +717,7 @@ namespace Heliopause
                 Settle(site);
                 CheckWorkshop(site);
             }
+            if(edit.Action==HomeAction.Cable && site.Has(HomeKind.Furnace)) CheckPower(site);
             if(edit.Action==HomeAction.SetState) site.ThermalPlan();
             // A shelter opens with the charge that it was folded with.
             if(edit.Action==HomeAction.Bundle)
@@ -777,12 +781,22 @@ namespace Heliopause
             if(site.Revision==0)
                 foreach(var old in sites)
                     if(!old.Kept && old.Owner==peer && old.Anchor.World==site.Anchor.World && old.Local(e,n).magnitude<=Hose) near+=old.Stock;
-            int aboard=ship?stores[peer]:0;
+            return Spend(site,peer,kg,near,ship?stores[peer]:0,ref carried);
+        }
+
+        HomeRefusal Spend(HomeSite site,int peer,int kg,int near,int aboard,ref int carried)
+        {
             int own=Math.Min(near,kg), shipped=Math.Min(aboard,kg-own), shortfall=kg-own-shipped;
             if(shortfall>carried) return HomeRefusal.Stock;
             int opened=(shortfall+Items.KitKg-1)/Items.KitKg*Items.KitKg;
+            // Away from a home, keep change on the pilot's stock account.
+            if(site==null && opened>shortfall && !Provisioned(peer)) return HomeRefusal.Changed;
             carried-=opened;
-            site.Stock+=opened-shortfall-own;
+            if(site==null)
+            {
+                if(opened>shortfall) stores[peer]+=opened-shortfall;
+            }
+            else site.Stock+=opened-shortfall-own;
             if(shipped>0) stores[peer]-=shipped;
             return HomeRefusal.None;
         }

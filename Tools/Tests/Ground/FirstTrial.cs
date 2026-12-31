@@ -537,7 +537,15 @@ namespace Heliopause
             yield return frames(30);
             Require(Home1.Has(HomeKind.Furnace),"the furnace stands");
             Note($"the furnace stands, {Ledger.Stock(0)} kg of stock left");
+            if(only=="home-quest")
+            {
+                CheckFinish(Quest.Room);
+                var plan=game.QuestText((int)Quest.Furnace,Home1);
+                Require(!game.QuestDone(Quest.Furnace) && plan.Checked(2) && !plan.Checked(3) &&
+                    plan.Current==plan.Steps[3] && plan.Ingredient==Stuff.Item(Matter.Iron),"placed furnace waits for iron");
+            }
             yield return Stoke("first-08-furnace");
+            if(only=="home-quest") CheckFinish(Quest.Furnace);
             if(only=="home-quest") yield break;
             yield return Aim(World(Home1,Hearth.Position+Vector3.up*.7f));
             if(onStopwatch) yield return PlayFor(14,()=>game.Message.Contains("Almost no power"));

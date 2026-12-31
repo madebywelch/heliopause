@@ -45,8 +45,8 @@ namespace Heliopause
             Vector3.Dot(hit.normal,hit.transform.up)>.995f;
         bool Grounded => !game.Hovering && !game.InOrbit && !game.WaterSite;
         public string HatchHint => !Grounded ? game.Local.Sprung ? "Hold C at the helm to set down" : "Land before deploying ramp" :
-            Overturned ? CanOpen ? "Hatch clear above the lintel" : "Clearing the hatch" :
-            game.SideHatchOpen ? "Seal hatch before moving ramp" : pathBlocked ? "Ramp path obstructed" :
+            Overturned ? CanOpen ? "Door clear above the lintel" : "Clearing the side door" :
+            game.SideHatchOpen ? "Seal side door before moving ramp" : pathBlocked ? "Ramp path obstructed" :
             Folding && game.Outside && !CanOpen && InStairSweep ? "Stand clear of stairs" :
             Occupied && Ready ? "Stand clear of ramp" :
             !Requested ? Stowed ? "E   Deploy ramp" : "Retracting ramp" :

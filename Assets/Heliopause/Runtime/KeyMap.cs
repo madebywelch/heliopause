@@ -36,7 +36,7 @@ namespace Heliopause
             new(Place.Foot,"foot.crouch","Crouch or sink",Key.LeftCtrl),
             new(Place.Foot,"foot.jump","Jump, climb or swim up",Key.Space),
             new(Place.Foot,"foot.use","Use, sit or lie down",Key.E),
-            new(Place.Foot,"foot.mount","Ride a vehicle, repair at the hatch",Key.F),
+            new(Place.Foot,"foot.mount","Ride a vehicle, repair at the side door",Key.F),
             new(Place.Foot,"foot.hose","Charger, air, case or bread, builder: color, soil hose: level",Key.R),
             new(Place.Foot,"foot.plant","Cold sleep, wake or open plant case",Key.N),
             new(Place.Foot,"foot.pair","Name Cellarers",Key.J),
@@ -360,13 +360,20 @@ namespace Heliopause
             _ => key.ToString()
         };
 
-        // The key that does this now, for a text that puts its own together.
-        internal static string Now(Place place,Key normal)
+        static Key Under(Place place,Key normal)
         {
             for(int i=0;i<Deeds.Length;i++)
-                if(Deeds[i].Normal==normal && (Deeds[i].Place==place || Deeds[i].Place==Place.Everywhere)) return Name(bound[i]);
-            return Name(normal);
+                if(Deeds[i].Normal==normal && (Deeds[i].Place==place || Deeds[i].Place==Place.Everywhere)) return bound[i];
+            return normal;
         }
+
+        // The key that does this now, for a text that puts its own together.
+        internal static string Now(Place place,Key normal) => Name(Under(place,normal));
+
+        // The same key as a drawn cap, for texts that go through PadSigns. Without
+        // a place it is a key that nobody can move, or one that a window reads itself.
+        internal static string Cap(Place place,string key) => Hands.Sign(Under(place,Enum.Parse<Key>(key))).ToString();
+        internal static string Cap(string key) => Hands.Sign(Enum.Parse<Key>(key)).ToString();
 
         // For the glass panels, which know their keys by name.
         internal static string Now(Place place,string key) => Changed ? Now(place,Enum.Parse<Key>(key,true)) : key;
@@ -383,7 +390,7 @@ namespace Heliopause
             Before+@"(?:[B-Z](?=  | /| \]|$(?<=/ *.)| [a-z]| TO | AT | BRAKES)(?! / MAX)|A(?=  | / ))",RegexOptions.CultureInvariant);
         // Some hints speak of the place the player has to go to.
         static readonly Regex atHelm=new(@"(?i)\bat the helm\b",RegexOptions.CultureInvariant);
-        static readonly Regex onFoot=new(@"(?i)\bat (?:the )?hatch\b|\bwalk aft\b|\bface the\b|hose|\bconnect|service|marked place|set down|pick up|any free floor|on the floor|side hatch",RegexOptions.CultureInvariant);
+        static readonly Regex onFoot=new(@"(?i)\bside door\b|\bwalk aft\b|\bface the\b|hose|\bconnect|service|marked place|set down|pick up|any free floor|on the floor",RegexOptions.CultureInvariant);
 
         // The text as it should read with the keys the player chose.
         internal static string Tell(string text)

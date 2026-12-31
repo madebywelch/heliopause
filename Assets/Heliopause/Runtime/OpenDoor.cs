@@ -112,7 +112,7 @@ namespace Heliopause
             if(Crew.Visiting && Drains(room)) return $"Venting   {Atmosphere.Pressure(room):0} kPa     Opens when the air is out";
             if(Vents(room)) return Bleeds(room) && Presses(room) ? $"Venting   {Atmosphere.Pressure(room):0} kPa     E   Open now and hold on" : room==Room.Cargo ? "The stern is opening" : "Steps unfolding";
             var price=Price(room);
-            return (Dared(room) && Airspeed>=Brisk ? "E   Open it anyway" : room==Room.Cargo ? "E   Open the stern" : "E   Open the hatch")+(price.Length>0 ? "     "+price : "")+
+            return (Dared(room) && Airspeed>=Brisk ? "E   Open it anyway" : room==Room.Cargo ? "E   Open the stern" : "E   Open the side door")+(price.Length>0 ? "     "+price : "")+
                 (Locks(room) ? "     The inner door shuts to keep the rest" : "");
         }
 
@@ -152,7 +152,7 @@ namespace Heliopause
             Aloft ? Mathf.Pow(ramp.Aperture,4) : ramp.Aperture;
 
         // For the helm, in the words of its own displays.
-        internal string OpenDoors => SideHatchOpen ? RampUnsealed ? "HATCH AND STERN OPEN" : "HATCH OPEN" : RampUnsealed ? "STERN OPEN" : null;
+        internal string OpenDoors => SideHatchOpen ? RampUnsealed ? "DOOR AND STERN OPEN" : "DOOR OPEN" : RampUnsealed ? "STERN OPEN" : null;
         // The flight row, for as long as it is so.
         internal string DoorCaution => OpenDoors is string doors ? doors+(Thin ? " / AIR GOES OUT" : "") : null;
 
@@ -227,7 +227,7 @@ namespace Heliopause
                 if((byHand&bit)!=0 && alone && !Outside && away>3.4f && Presses(room))
                 {
                     venting&=~bit;
-                    Notify((aft ? "Stern" : "Hatch")+" stays shut. Air coming back.");
+                    Notify((aft ? "Stern" : "Side door")+" stays shut. Air coming back.");
                 }
                 else if(((impatient&bit)!=0 || !Presses(room)) &&
                     (aft ? !CargoRamp.BlocksLowering(transform.position) && Crew?.RampSweepBlocked!=true : steps.CanOpen))

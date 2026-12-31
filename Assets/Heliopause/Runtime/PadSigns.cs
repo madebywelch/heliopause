@@ -16,9 +16,15 @@ namespace Heliopause
         internal static char Sign(Btn b) => (char)(Base+(int)b);
         internal static bool Signed(string text)
         {
-            foreach(char c in text) if(c>=Base && c<Base+(int)Btn.List) return true;
+            foreach(char c in text) if(Drawn(c)) return true;
             return false;
         }
+        // Keys and mouse buttons have characters of their own behind the pad.
+        const char MouseBase='\uE1F0', KeyBase='\uE200', KeyEnd='\uE300';
+        internal const char LeftClick=MouseBase, RightClick=(char)(MouseBase+1);
+        internal static char Sign(Key key) => (char)(KeyBase+(int)key);
+        internal static Key Cap(char c) => c>=KeyBase && c<KeyEnd ? (Key)(c-KeyBase) : Key.None;
+        internal static bool Drawn(char c) => Button(c)!=Btn.None || Cap(c)!=Key.None || c is LeftClick or RightClick;
         internal static Btn Button(char c) => c>=Base && c<Base+(int)Btn.List ? (Btn)(c-Base) : Btn.None;
 
         // Sentences that speak of the mouse, or of holding a key, say it their own way.
@@ -187,7 +193,7 @@ namespace Heliopause
         string For(Key key,string rest)
         {
             var seat=Under(game);
-            if(key==Key.F && rest.TrimStart(' ').StartsWith("at hatch",StringComparison.OrdinalIgnoreCase) || key==Key.F && rest.Contains("AT HATCH")) seat=Ctx.Foot;
+            if(key==Key.F && rest.Contains("at side door",StringComparison.OrdinalIgnoreCase)) seat=Ctx.Foot;
             else if((Context & Ctx.World)==0)
             {
                 // A menu speaks for itself first, then for the seat below it.
@@ -226,9 +232,21 @@ namespace Heliopause
             current.saidLoud=true;
             text=current.Say(text);
             current.saidLoud=false;
+            return Spell(text,current.Sony);
+        }
+
+        // Every sign as its word, for panels and logs.
+        internal static string Spell(string text,bool sony)
+        {
             if(!Signed(text)) return text;
             var line=new StringBuilder();
-            foreach(char c in text) { if(Button(c) is var b && b!=Btn.None) line.Append(Word(b,current.Sony)); else line.Append(c); }
+            foreach(char c in text)
+            {
+                if(Button(c) is var b && b!=Btn.None) line.Append(Word(b,sony));
+                else if(Cap(c) is var key && key!=Key.None) line.Append(KeyMap.Name(key));
+                else if(c is LeftClick or RightClick) line.Append(c==LeftClick?"Click":"Right click");
+                else line.Append(c);
+            }
             return line.ToString();
         }
 
@@ -242,52 +260,112 @@ namespace Heliopause
         };
     }
 
-    // The signs themselves, drawn from plain shapes in the colour of the text.
+    // The signs themselves: controller buttons, keycaps and the mouse, drawn
+    // from plain shapes at one height. The four face buttons keep their colours.
     internal static class PadSigns
     {
-        static readonly Dictionary<Btn,Texture2D> shapes=new();
+        static readonly Dictionary<char,Texture2D> shapes=new();
+        const float Tall=1.34f;
 
         static bool Shaped(Btn b,bool sony) => b is >=Btn.Up and <=Btn.Right || sony && b is >=Btn.Cross and <=Btn.Triangle;
         static bool Round(Btn b) => b is >=Btn.Cross and <=Btn.Triangle or Btn.L3 or Btn.R3 or Btn.LS or Btn.RS;
         static string Cap(Btn b,bool sony) => b switch { Btn.LS=>"L", Btn.RS=>"R", _=>Hands.Word(b,sony) };
 
-        internal static float Width(Btn b,bool sony,float size) => Shaped(b,sony) || Round(b) ? size*1.34f : size*(.78f+.56f*Cap(b,sony).Length);
+        internal static float Width(Btn b,bool sony,float size) => Shaped(b,sony) || Round(b) ? size*Tall : size*(.78f+.56f*Cap(b,sony).Length);
+
+        static float Width(char sign,bool sony,float size)
+        {
+            if(Hands.Button(sign) is var b && b!=Btn.None) return Width(b,sony,size);
+            var key=Hands.Cap(sign);
+            return key==Key.None ? size : size*Mathf.Max(Tall,.8f+.45f*KeyMap.Name(key).Length);
+        }
+
+        static float Draw(char sign,bool sony,float x,float y,float size,Color tint,GUIStyle face)
+        {
+            if(Hands.Button(sign) is var b && b!=Btn.None) return Draw(b,sony,x,y,size,tint,face);
+            float width=Width(sign,sony,size), tall=size*Tall;
+            var box=new Rect(x,y-tall/2,width,tall);
+            var key=Hands.Cap(sign);
+            var ink=Ink(tint);
+            if(key==Key.None)
+            {
+                Stamp(new Rect(box.center.x-tall/2,box.y,tall,tall),sign,ink);
+                return width;
+            }
+            // The heavier foot is the front of the cap.
+            Plate(box,CabinLight.Raised,ink,new Vector4(1,1,1,Mathf.Max(2,size*.15f)),Vector4.one*(tall*.2f));
+            box.height-=size*.08f;
+            Letter(box,KeyMap.Name(key),size*.85f,ink,face);
+            return width;
+        }
+
+        // On a light button the sign keeps its dark plate and turns its ink light.
+        static Color Ink(Color tint) => tint.maxColorComponent<.1f ? CabinLight.Alpha(CabinLight.Porcelain,tint.a) : tint;
+
+        static Color Paint(Btn b,bool sony,Color ink)
+        {
+            int rgb=b switch
+            {
+                Btn.Cross=>sony?0x8FB8F0:0x8FD98A, Btn.Circle=>0xFF8A80,
+                Btn.Square=>sony?0xF0A0CF:0x8FB8F0, Btn.Triangle=>sony?0x7FDDB0:0xF2D06B, _=>-1
+            };
+            if(rgb<0) return ink;
+            Color own=new Color32((byte)(rgb>>16),(byte)(rgb>>8&255),(byte)(rgb&255),255);
+            return CabinLight.Alpha(own.linear,ink.a);
+        }
+
+        static void Plate(Rect box,Color fill,Color rim,Vector4 border,Vector4 round)
+        {
+            var saved=GUI.color;
+            GUI.color=Color.white;
+            GUI.DrawTexture(box,Texture2D.whiteTexture,ScaleMode.StretchToFill,true,0,CabinLight.Alpha(fill,rim.a),Vector4.zero,round);
+            GUI.DrawTexture(box,Texture2D.whiteTexture,ScaleMode.StretchToFill,true,0,CabinLight.Alpha(rim,rim.a*.6f),border,round);
+            GUI.color=saved;
+        }
+
+        static void Stamp(Rect box,char sign,Color ink)
+        {
+            var saved=GUI.color;
+            GUI.color=ink;
+            GUI.DrawTexture(box,Shape(sign));
+            GUI.color=saved;
+        }
+
+        static void Letter(Rect box,string cap,float size,Color ink,GUIStyle face)
+        {
+            var (font,anchor,colour,style)=(face.fontSize,face.alignment,face.normal.textColor,face.fontStyle);
+            face.fontSize=Mathf.RoundToInt(size);
+            face.alignment=TextAnchor.MiddleCenter;
+            face.fontStyle=FontStyle.Bold;
+            face.normal.textColor=face.hover.textColor=ink;
+            GUI.Label(new Rect(box.x-8,box.y-6,box.width+16,box.height+12),cap,face);
+            (face.fontSize,face.alignment,face.normal.textColor,face.fontStyle)=(font,anchor,colour,style);
+            face.hover.textColor=colour;
+        }
 
         // X is the left edge and Y the middle. Returns the width it took.
         internal static float Draw(Btn b,bool sony,float x,float y,float size,Color tint,GUIStyle face)
         {
-            float width=Width(b,sony,size), tall=size*1.34f;
+            float width=Width(b,sony,size), tall=size*Tall;
             var box=new Rect(x,y-tall/2,width,tall);
-            var saved=GUI.color;
-            if(Shaped(b,sony))
-            {
-                GUI.color=tint;
-                GUI.DrawTexture(box,Shape(b));
-                GUI.color=saved;
-                return width;
-            }
-            GUI.color=Color.white;
-            float radius=Round(b)?tall/2:tall*.28f;
-            GUI.DrawTexture(box,Texture2D.whiteTexture,ScaleMode.StretchToFill,true,0,CabinLight.Alpha(CabinLight.Hull,tint.a),0,radius);
-            GUI.DrawTexture(box,Texture2D.whiteTexture,ScaleMode.StretchToFill,true,0,tint,Mathf.Max(1,size*.09f),radius);
-            var (font,anchor,colour,style)=(face.fontSize,face.alignment,face.normal.textColor,face.fontStyle);
+            var ink=Ink(tint);
+            if(b is >=Btn.Up and <=Btn.Right) { Stamp(box,Hands.Sign(b),ink); return width; }
+            // Triggers are round at the top, the buttons above them all around.
+            float round=Round(b)?tall/2:tall*.28f, top=b is Btn.L2 or Btn.R2?tall/2:round;
+            Plate(box,CabinLight.Hull,ink,Vector4.one*Mathf.Max(1,size*.09f),new Vector4(top,top,round,round));
+            var paint=Paint(b,sony,ink);
+            if(Shaped(b,sony)) { Stamp(box,Hands.Sign(b),paint); return width; }
             string cap=Cap(b,sony);
-            face.fontSize=Mathf.RoundToInt(size*(cap.Length>2?.66f:.78f));
-            face.alignment=TextAnchor.MiddleCenter;
-            face.fontStyle=FontStyle.Bold;
-            face.normal.textColor=face.hover.textColor=tint;
-            GUI.Label(new Rect(box.x-8,box.y-6,box.width+16,box.height+12),cap,face);
-            (face.fontSize,face.alignment,face.normal.textColor,face.fontStyle)=(font,anchor,colour,style);
-            face.hover.textColor=colour;
-            GUI.color=saved;
+            Letter(box,cap,size*(cap.Length>2?.66f:.78f),paint,face);
             return width;
         }
 
         // Distance to a stroke or an outline, sharp at any size through its mips.
-        static Texture2D Shape(Btn b)
+        static Texture2D Shape(char sign)
         {
-            if(shapes.TryGetValue(b,out var made) && made) return made;
+            if(shapes.TryGetValue(sign,out var made) && made) return made;
             const int n=96;
+            var b=Hands.Button(sign);
             var pixels=new Color32[n*n];
             static float Segment(Vector2 p,Vector2 a,Vector2 b)
             {
@@ -303,7 +381,17 @@ namespace Heliopause
             {
                 var p=new Vector2((2*(i%n)+1f)/n-1,(2*(i/n)+1f)/n-1);
                 float ink, back;
-                if(b>=Btn.Up)
+                if(b==Btn.None)
+                {
+                    // A mouse from above, with the button that is meant filled.
+                    float body=Box(p,new Vector2(.16f,.44f))-.44f;
+                    float side=sign==Hands.LeftClick?-p.x:p.x;
+                    float button=Mathf.Max(body+.05f,Mathf.Max(.07f-side,.12f-p.y));
+                    float seam=Mathf.Max(body,Mathf.Min(Mathf.Abs(p.y-.05f)-.035f,Mathf.Max(Mathf.Abs(p.x)-.035f,.05f-p.y)));
+                    ink=Mathf.Min(Mathf.Min(Mathf.Abs(body+.04f)-.045f,button),seam);
+                    back=body;
+                }
+                else if(b>=Btn.Up)
                 {
                     // The whole pad in outline and the arm that is meant filled.
                     float cross=Mathf.Min(Box(p,new Vector2(.30f,.86f)),Box(p,new Vector2(.86f,.30f)));
@@ -322,8 +410,8 @@ namespace Heliopause
                         Btn.Square=>Mathf.Abs(Box(p,new Vector2(.38f,.38f))),
                         _=>Mathf.Min(Segment(p,new(-.47f,-.30f),new(.47f,-.30f)),Mathf.Min(Segment(p,new(-.47f,-.30f),new(0,.50f)),Segment(p,new(.47f,-.30f),new(0,.50f))))
                     };
-                    ink=Mathf.Min(shape-thick,Mathf.Abs(p.magnitude-.92f)-.05f);
-                    back=p.magnitude-.92f;
+                    ink=shape-thick;
+                    back=1;
                 }
                 float drawn=Mathf.Clamp01(.5f-ink*n*.5f), plate=Mathf.Clamp01(.5f-back*n*.5f)*.72f;
                 // Ink takes the tint. The plate behind stays nearly black under any of them.
@@ -331,10 +419,10 @@ namespace Heliopause
                 byte v=(byte)(255*light);
                 pixels[i]=new Color32(v,v,v,(byte)(255*alpha));
             }
-            var texture=new Texture2D(n,n,TextureFormat.RGBA32,true) { name=b+" sign", filterMode=FilterMode.Trilinear, wrapMode=TextureWrapMode.Clamp };
+            var texture=new Texture2D(n,n,TextureFormat.RGBA32,true) { name=(b==Btn.None?"Mouse":b.ToString())+" sign", filterMode=FilterMode.Trilinear, wrapMode=TextureWrapMode.Clamp };
             texture.SetPixels32(pixels);
             texture.Apply(true,true);
-            return shapes[b]=texture;
+            return shapes[sign]=texture;
         }
 
         // Text with signs in it, as long as it will be on the screen.
@@ -344,10 +432,10 @@ namespace Heliopause
             float width=0;
             for(int from=0;from<text.Length;)
             {
-                var b=Hands.Button(text[from]);
-                if(b!=Btn.None) { width+=Width(b,sony,face.fontSize)+face.fontSize*.12f; from++; continue; }
+                char sign=text[from];
+                if(Hands.Drawn(sign)) { width+=Width(sign,sony,face.fontSize)+face.fontSize*.12f; from++; continue; }
                 int to=from;
-                while(to<text.Length && Hands.Button(text[to])==Btn.None) to++;
+                while(to<text.Length && !Hands.Drawn(text[to])) to++;
                 width+=Length(text.Substring(from,to-from),face);
                 from=to;
             }
@@ -371,10 +459,10 @@ namespace Heliopause
             face.alignment=TextAnchor.MiddleLeft;
             for(int from=0;from<text.Length;)
             {
-                var b=Hands.Button(text[from]);
-                if(b!=Btn.None) { x+=Draw(b,sony,x,r.center.y,size,tint,face)+size*.12f; from++; continue; }
+                char sign=text[from];
+                if(Hands.Drawn(sign)) { x+=Draw(sign,sony,x,r.center.y,size,tint,face)+size*.12f; from++; continue; }
                 int to=from;
-                while(to<text.Length && Hands.Button(text[to])==Btn.None) to++;
+                while(to<text.Length && !Hands.Drawn(text[to])) to++;
                 string part=text.Substring(from,to-from);
                 float length=Length(part,face);
                 GUI.Label(new Rect(x-face.padding.left,r.y,length+face.padding.horizontal+4,r.height),part,face);

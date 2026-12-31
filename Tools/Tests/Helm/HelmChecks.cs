@@ -557,7 +557,10 @@ namespace Heliopause
             mouse=InputSystem.AddDevice<Mouse>();
             Press();
             game.OpenTitle();
-            game.RequestNew();
+            var suite=Environment.GetEnvironmentVariable("HELIOPAUSE_FREIGHT_TEST");
+            // RequestNew deliberately replaces the first journey seed with a fresh one.
+            if(suite=="clumsy") game.RequestJourney();
+            else game.RequestNew();
             // The title pauses game time, and the loading view can outlast boarding.
             double deadline=Time.realtimeSinceStartupAsDouble+400;
             while(game.Boarding || game.AtTitle || TitleView.Covers || game.Paused)
@@ -570,14 +573,13 @@ namespace Heliopause
             if(game.AtTitle || game.Paused) throw new InvalidOperationException("Helm session paused during startup");
             Debug.Log("PASS a new session is open");
             SeatPilot();
-            var suite=Environment.GetEnvironmentVariable("HELIOPAUSE_FREIGHT_TEST");
-            if(game.Hull==ShipType.Kestrel)
+            if(game.Hull==ShipType.Kestrel || suite=="clumsy")
             {
                 // Boarding ends before the loading view releases pilot input.
                 for(int i=0;i<600 && game.Hands.Context==Ctx.Entry;i++) yield return null;
                 if(game.Hands.Context==Ctx.Entry) throw new TimeoutException("Loading view still blocks helm input");
             }
-            if(game.Hull==ShipType.Kestrel && suite!="launch")
+            if(game.Hull==ShipType.Kestrel && suite!="launch" && suite!="clumsy")
             {
                 CheckInstruments(game);
                 var detector=game.Fauna.Detector;
@@ -594,7 +596,8 @@ namespace Heliopause
                 trace.WriteLine("scene,keys,t,side,up,ahead,wind_side,wind_ahead,heading,pitch,bank,roll,altitude,jet_side,jet_up,jet_ahead");
             }
 
-            if(suite=="launch")
+            if(suite=="clumsy") yield return Clumsy();
+            else if(suite=="launch")
             {
                 Check(Fleet.Active==ShipType.Kestrel,"launch uses Kestrel");
                 yield return Launch();

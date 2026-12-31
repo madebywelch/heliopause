@@ -784,7 +784,7 @@ namespace Heliopause
             Debug.Log($"LOOK {label} at the door, {Now()}");
             if(before>.25f)
             {
-                yield return Use(p=>p.Contains("Open hatch"),30);
+                yield return Use(p=>p.Contains("Open side door"),30);
                 yield return Wait(1.6f);
                 Judge(e.HatchAperture>.9f && !e.Outside,$"{label} the door opens onto the earth, {Now()}");
                 if(!quiet) yield return shoot(label+"-earth",eyes.position,eyes.position+eyes.forward,eyes.up,64);
@@ -823,7 +823,7 @@ namespace Heliopause
                 Toward(e,Door(e,1.5f,1.1f));
                 yield return Wait(.2f);
                 Debug.Log($"LOOK {label} before the door from outside, {Now()}");
-                yield return Use(p=>p.Contains("Climb aboard") || p.Contains("in through") || p.Contains("Open hatch"),10);
+                yield return Use(p=>p.Contains("Climb aboard") || p.Contains("in through") || p.Contains("Open side door"),10);
                 if(e.Outside) yield return Go(inside,.7f,3);
             }
             Judge(went && !e.Outside,$"{label} is back aboard, {Now()}");

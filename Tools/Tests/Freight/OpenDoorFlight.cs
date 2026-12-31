@@ -47,7 +47,7 @@ namespace Heliopause
                 yield return Walk(.2f,-4.1f);
                 yield return Walk(1.45f,-4.1f);
                 yield return Aim(game.steps.HatchBounds.center);
-                Require(game.Prompt.Contains("Open the hatch"),"the hatch offers itself in flight, "+game.Prompt);
+                Require(game.Prompt.Contains("Open the side door"),"the hatch offers itself in flight, "+game.Prompt);
                 yield return OpenDoor(()=>game.HatchRequested);
                 yield return Until(Open,25,"E opens the hatch in the hover, steps first");
             }
@@ -91,7 +91,7 @@ namespace Heliopause
             yield return null;
             float air=game.Atmosphere.Pressure(dray?ShipAir.Room.Cargo:ShipAir.Room.Cabin);
             yield return Tap(Key.J);
-            Require((game.Route.Assisting || game.Route.Active) && game.Message==(dray?"STERN OPEN":"HATCH OPEN"),$"J says it once and goes to work, {game.Message}, {air:F0} kPa behind it");
+            Require((game.Route.Assisting || game.Route.Active) && game.Message==(dray?"STERN OPEN":"DOOR OPEN"),$"J says it once and goes to work, {game.Message}, {air:F0} kPa behind it");
             yield return Until(()=>game.Route.Active,12,"the warp starts with the "+door+" open");
             Require(game.Seat==Expedition.Station.Helm && !game.Lost,"whoever sits stays in the chair");
             Require(game.Atmosphere.Pressure(ShipAir.Room.Engineering)>90 && game.Atmosphere.Exposed(dray?ShipAir.Room.Cargo:ShipAir.Room.Cabin),"inner doors keep the rest");

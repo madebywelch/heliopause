@@ -233,6 +233,8 @@ namespace Heliopause
             var s=new FlightSettings();
             KeyMap.Load(s);
             Require(KeyMap.Assign(s,Deed("foot.use"),Key.R)==null && s.keys=="foot.use=R;foot.hose=E","a taken key swaps places");
+            Require(KeyMap.Cap(KeyMap.Place.Foot,"E")==Hands.Sign(Key.R).ToString() && Hands.Spell(KeyMap.Cap(KeyMap.Place.Foot,"E")+"   Open",true)=="R   Open",
+                "a drawn cap shows the key the player chose");
             Require(KeyMap.Assign(s,Deed("ship.point"),Key.F8)==null &&
                 KeyMap.Tell("Hold Option to point",KeyMap.Place.Helm)=="Hold F8 to point" &&
                 KeyMap.Now(KeyMap.Place.Trike,Key.LeftAlt)==KeyMap.Name(Key.LeftAlt) &&
@@ -250,7 +252,7 @@ namespace Heliopause
             Require(KeyMap.Bound(Deed("foot.use"))==Key.R && FlightSettings.Parse(s.Write()).keys==kept,"changed keys come back from the file");
             Require(KeyMap.Mend("foot.use=F")=="" && KeyMap.Mend("foot.use=G;nonsense=Q;foot.jump=Banana")=="foot.use=G","a file that gives two actions one key is not used, unknown words are left out");
             KeyMap.Reset(s);
-            Require(s.keys=="" && KeyMap.Tell("E   Open hatch")=="E   Open hatch","reset brings the printed keys back");
+            Require(s.keys=="" && KeyMap.Tell("E   Open side door")=="E   Open side door","reset brings the printed keys back");
 
             Require(KeyMap.Mend("ship.pulse=N")=="ship.pulse=N;ship.scanMode=Tab" &&
                 KeyMap.Mend("ship.pulse=N;ship.hover=Tab")=="ship.hover=Tab;ship.pulse=N;ship.scanMode=H",
@@ -282,10 +284,10 @@ namespace Heliopause
             Require(true,$"all {KeyMap.Deeds.Length} actions can be moved at once");
             foreach(var (text,place,wanted) in new[]{
                 ("Option + E send robot",KeyMap.Place.Foot,"foot.use"),("Alt + E recall",KeyMap.Place.Foot,"foot.use"),
-                ("E   Open hatch",KeyMap.Place.Foot,"foot.use"),("Hold C at the helm to set down",KeyMap.Place.Foot,"ship.sink"),
+                ("E   Open side door",KeyMap.Place.Foot,"foot.use"),("Hold C at the helm to set down",KeyMap.Place.Foot,"ship.sink"),
                 ("THE SHIP IS NOT CRUISING. PRESS Z AT THE HELM TO KEEP GOING",KeyMap.Place.Foot,"ship.cruise"),
                 ("SPACE   LIFT",KeyMap.Place.Helm,"ship.rise"),("CHOOSE A WORLD ON THE MAP   /   M",KeyMap.Place.Helm,"all.map"),
-                ("/   F AT HATCH TO REPAIR",KeyMap.Place.Helm,"foot.mount"),("[ I ]   Start engines",KeyMap.Place.Helm,"ship.engine"),
+                ("/   F AT SIDE DOOR TO REPAIR",KeyMap.Place.Helm,"foot.mount"),("[ I ]   Start engines",KeyMap.Place.Helm,"ship.engine"),
                 ("Aligning    J cancel",KeyMap.Place.Helm,"ship.warp"),("30×   T TO RESUME",KeyMap.Place.Helm,"ship.time"),
                 ("Face the trike and press R to connect.",KeyMap.Place.Trike,"foot.hose"),("Tab or Esc to return",KeyMap.Place.Foot,"foot.pack")})
             {
@@ -647,7 +649,7 @@ namespace Heliopause
             Require(hud.ShowFps==numbers && game.Settings.keys=="" ,"a key for everywhere is refused here and does nothing else");
             yield return Click(x+710,use);
             yield return Tap(Key.F);
-            Require(game.Settings.keys=="foot.use=F;foot.mount=E" && (string)typeof(Instruments).GetField("keyNote",Hidden).GetValue(hud)=="E is now Ride a vehicle, repair at the hatch.",
+            Require(game.Settings.keys=="foot.use=F;foot.mount=E" && (string)typeof(Instruments).GetField("keyNote",Hidden).GetValue(hud)=="E is now Ride a vehicle, repair at the side door.",
                 "a swap says which action moved: "+typeof(Instruments).GetField("keyNote",Hidden).GetValue(hud));
             desk.Close();
             Desk.Draw=null;

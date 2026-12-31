@@ -144,6 +144,8 @@ namespace Heliopause
             body.Deck=deck.Peer;
             body.Feet=CrewParty.Aisle(deck.Frame.Feet,deck.Hull);
             body.Facing=Quaternion.identity;
+            body.ChairSite=0;
+            body.ChairId=0;
             body.Seated=body.Outside=body.Crouched=body.Grounded=false;
             body.Walking=Vector3.zero;
         }

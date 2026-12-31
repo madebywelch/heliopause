@@ -109,7 +109,7 @@ namespace Heliopause
         // The stock that a pilot gets on joining goes with a new pack and its one crate,
         // and what was in the last pack is counted in it. Whoever comes back with that
         // pack has those crates already. Kilograms are from the slots of an older save.
-        readonly HashSet<int> whole=new();
+        readonly Dictionary<int,int> packCredit=new();
         internal void Bring(int kits,int kg)
         {
             if(!crew.IsHost) { Send(Pack(w=> { w.Write((byte)Kind.Bring); w.Write((ushort)kits); w.Write(kg); }),0); return; }
@@ -117,10 +117,16 @@ namespace Heliopause
         }
         // The word can come before the host has given the pilot a stock.
         readonly Dictionary<int,(int kits,int kg)> early=new();
+        internal static int ReturnedStock(int stock,int credit,int kits) => Math.Max(0,stock+credit-Items.KitKg*kits);
+
         void Settle(int peer,int kits,int kg)
         {
             if(!Ledger.Provisioned(peer)) { early[peer]=(kits,kg); return; }
-            if(whole.Remove(peer)) Ledger.Provision(peer,Math.Max(0,Ledger.Stock(peer)-Items.KitKg*(kits-1)));
+            if(packCredit.Remove(peer,out int credit))
+            {
+                Ledger.Provision(peer,ReturnedStock(Ledger.Stock(peer),credit,kits));
+                if(guests.TryGetValue(peer,out var guest)) guests[peer]=(guest.id,kits);
+            }
             if(kg>0) Ledger.Provision(peer,Ledger.Stock(peer)+kg);
         }
     }

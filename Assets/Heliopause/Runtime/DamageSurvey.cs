@@ -64,8 +64,8 @@ namespace Heliopause
             string side=Mathf.Abs(p.x)<1.3f ? p.y>1.4f ? "Crown" : "Keel" :
                 (p.x>0 ? "Starboard" : "Port")+(p.y<0 ? ", low" : p.y>2 ? ", high" : "");
             float ahead=p.z-(Kestrel.Active ? Fleet.Active.Entry.Z : -3.32f);
-            return side+(Mathf.Abs(ahead)<1.2f ? ", at the hatch" :
-                $", {Mathf.Abs(ahead):0} m {(ahead>0 ? "forward" : "aft")} of the hatch");
+            return side+(Mathf.Abs(ahead)<1.2f ? ", at the side door" :
+                $", {Mathf.Abs(ahead):0} m {(ahead>0 ? "forward" : "aft")} of the side door");
         }
 
         public bool Surveying { get; private set; }
@@ -326,10 +326,10 @@ namespace Heliopause
             Text(42,28,hull.FrameFailed?"FRAME FAILED    /    DRIVE LOCKED":"STRUCTURAL SURVEY",14,accent,284);
             Text(42,50,$"Hull  {hull.Integrity:0.#}%     Gear  {hull.LegsIntact}/4",17,frost,280);
             string pressure=leaks ? hull.LeakCount==1?"1 hole":$"{hull.LeakCount} holes" :
-                game.RampUnsealed ? "Stern open" : game.SideHatchOpen ? "Hatch open" : "Sealed";
+                game.RampUnsealed ? "Stern open" : game.SideHatchOpen ? "Side door open" : "Sealed";
             if(leaks) pressure+=flowing?"   Air flowing":"   No flow";
             Text(42,77,$"{hull.Pressure:0.0} kPa      {pressure}",14,leaks?accent:muted,280);
-            if(hull.CanPatch) Text(42,102,"Frame brace    /    Hatch",14,frost,285);
+            if(hull.CanPatch) Text(42,102,"Frame brace    /    Side door",14,frost,285);
             if(leaks)
             {
                 float y=hull.CanPatch ? 126 : 102;

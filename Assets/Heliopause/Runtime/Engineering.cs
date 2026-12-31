@@ -294,7 +294,7 @@ namespace Heliopause
             Meter(-50,"THERMAL LOAD",$"{100*heat.Flux:0} %",heat.Flux,heat.Flux>.65f?Amber:Cyan);
             display.Bar(-263,-91,526,1.7f,Rule);
             display.Text(-263,-128,$"TOTAL DRAW  {game.PowerDraw:0.00} kW",17,Ink,false,248);
-            display.Text(22,-128,game.damage.CanSeal ? game.DoorOpen?"HATCH OPEN":"SEALS INTACT":"PRESSURE LEAK",
+            display.Text(22,-128,game.damage.CanSeal ? game.DoorOpen?"DOOR OPEN":"SEALS INTACT":"PRESSURE LEAK",
                 17,game.damage.CanSeal?Muted:CabinLight.Flare);
             display.Present();
         }

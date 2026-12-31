@@ -1078,7 +1078,7 @@ namespace Heliopause
         IEnumerator CrewDoor()
         {
             if(Driller || Cutter || Van) yield return ToHatch(); else yield return Walk(Step1.x,Step1.y);
-            yield return Use(Leaf(true),"Open hatch");
+            yield return Use(Leaf(true),"Open side door");
             yield return Until(() => game.HatchAperture==1,5,"the crew door opens");
             yield return Shot("crew-door");
             if(Van)
@@ -1126,7 +1126,7 @@ namespace Heliopause
             }
             yield return Walk(Foot.x,Foot.y);
             yield return Walk(Call.x,Call.y);
-            yield return Use(Leaf(false),"Open hatch");
+            yield return Use(Leaf(false),"Open side door");
             yield return Until(() => game.HatchAperture==1,5,"it opens from outside");
             yield return Walk(Step1.x,Step1.y);
             Note(!game.Outside,"and in again");
@@ -1454,7 +1454,7 @@ namespace Heliopause
             yield return Until(() => game.steps.CanOpen,15,"the stair is down");
             // Where the ground falls away from the door there is only the climb.
             bool climb=game.steps.Fallback;
-            yield return Use(Leaf(true),climb ? "Climb out" : "Open hatch");
+            yield return Use(Leaf(true),climb ? "Climb out" : "Open side door");
             if(climb) yield return Wait(4);
             else yield return Until(() => game.HatchAperture==1,5,"the door opens on another world");
             if(!climb) yield return Walk(Foot.x,Foot.y);
@@ -1472,7 +1472,7 @@ namespace Heliopause
             else
             {
                 yield return Walk(Call.x,Call.y);
-                if(game.HatchAperture<1) yield return Use(Leaf(false),"Open hatch");
+                if(game.HatchAperture<1) yield return Use(Leaf(false),"Open side door");
                 yield return Until(() => game.HatchAperture==1,5,"open again");
                 yield return Walk(Step1.x,Step1.y);
             }
@@ -1723,7 +1723,7 @@ namespace Heliopause
             yield return Until(() => game.steps.CanOpen,15,"the stair comes down on the slope");
             // Over a rock or a hole the stair is no way out. Then one climbs.
             bool climb=game.steps.Fallback;
-            yield return Use(Leaf(true),climb ? "Climb out" : "Open hatch");
+            yield return Use(Leaf(true),climb ? "Climb out" : "Open side door");
             if(climb) yield return Wait(4);
             else yield return Until(() => game.HatchAperture==1,5,"the crew door opens on the slope");
             Say($"the stair stands {game.steps.RampTip.y+1.25f:F2} m above its parked place, '{game.steps.HatchHint}'");
@@ -1742,7 +1742,7 @@ namespace Heliopause
             {
                 yield return Walk(Foot.x,Foot.y,.3f);
                 yield return Walk(Call.x,Call.y,.3f);
-                if(game.HatchAperture<1) yield return Use(Leaf(false),"Open hatch");
+                if(game.HatchAperture<1) yield return Use(Leaf(false),"Open side door");
                 yield return Until(() => game.HatchAperture==1,5,"open again");
                 yield return Walk(Step1.x,Step1.y);
             }
@@ -2224,7 +2224,7 @@ namespace Heliopause
             {
                 // Out of the own ship to look at the friend's.
                 yield return Walk(Step1.x,Step1.y);
-                yield return Use(Leaf(true),"Open hatch");
+                yield return Use(Leaf(true),"Open side door");
                 yield return Clock(() => game.HatchAperture==1,10,"the guest's door opens");
                 yield return Walk(Foot.x,Foot.y,.3f);
                 var other=GameObject.Find("Remote "+Ship.Name).transform;
@@ -2393,7 +2393,7 @@ namespace Heliopause
                     }
                     yield return Walk(Step1.x,Step1.y);
                     yield return Clock(() => game.steps.CanOpen,20,"her stair is down");
-                    yield return Use(Leaf(true),"Open hatch");
+                    yield return Use(Leaf(true),"Open side door");
                     yield return Clock(() => game.HatchAperture==1,10,"the guest opens her crew door");
                     yield return Walk(Foot.x,Foot.y,.3f);
                     Note(game.Outside && game.Feet.Grounded,"and steps down from it");

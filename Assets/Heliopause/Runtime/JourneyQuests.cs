@@ -162,6 +162,13 @@ namespace Heliopause
     {
         internal int Workshop;
 
+        // Called with an installed furnace, even while it is idle.
+        internal void CheckPower(HomeSite site)
+        {
+            if((Workshop & 1<<(int)Quest.Power)==0 && !HomeField.Cold(site))
+                Workshop|=1<<(int)Quest.Power;
+        }
+
         internal void CheckWorkshop(HomeSite site,bool restoring=false)
         {
             site.QuestLedger=this;
@@ -172,13 +179,25 @@ namespace Heliopause
                 if(fitting.Kind==HomeKind.Table) table=true;
                 if(fitting.Kind==HomeKind.Chair) chair=true;
                 if(fitting.Kind!=HomeKind.Furnace) continue;
-                Workshop|=1<<(int)Quest.Furnace;
+                if(!site.Lockers.TryGetValue(fitting.Id,out var tray)) continue;
+                // Observe the accepted store, including crew transfers, before
+                // a hot furnace has a chance to consume its first load.
+                if(tray.Changed==null)
+                {
+                    void CheckIron()
+                    {
+                        if(tray.Holds(Stuff.Item(Matter.Iron))>0) Workshop|=1<<(int)Quest.Furnace;
+                    }
+                    tray.Changed=CheckIron;
+                    CheckIron();
+                }
+                CheckPower(site);
                 if(!restoring || !site.Furnaces.TryGetValue(fitting.Id,out var fire)) continue;
                 Workshop|=fire.PastMelts;
-                if(!site.Lockers.TryGetValue(fitting.Id,out var tray)) continue;
+                if(fire.State.Recipe==Smelt.Row(Matter.Iron)) Workshop|=1<<(int)Quest.Furnace;
                 for(int i=Furnace.Half;i<tray.Slots.Length;i++)
                     if(tray.Slots[i].Item==Tool.Steel && !tray.Slots[i].Empty)
-                        Workshop|=1<<(int)Quest.Power | 1<<(int)Quest.Steel;
+                        Workshop|=1<<(int)Quest.Furnace | 1<<(int)Quest.Power | 1<<(int)Quest.Steel;
             }
             if(table && chair) Workshop|=QuestBits.Seat;
         }

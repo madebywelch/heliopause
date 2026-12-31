@@ -443,17 +443,20 @@ namespace Heliopause
         internal HomeSite Beside()
         {
             foreach(var site in Ledger.Sites)
-            {
-                if(!Feet(game.FreightPeer,site,out var p)) continue;
-                foreach(var part in site.Parts.Values)
-                {
-                    var off=HomeShape.Centre(part.Key)-p;
-                    if(off.x*off.x+off.z*off.z<4.5f*4.5f && off.y is >-2 and <4) return site;
-                }
-                foreach(var f in site.Fittings.Values)
-                    if(f.Kind is HomeKind.Charger or HomeKind.Pad && (f.Position-p).sqrMagnitude<6.5f*6.5f) return site;
-            }
+                if(AtStock(game.FreightPeer,site)) return site;
             return null;
+        }
+
+        internal static bool AtStock(HomeSite site,Vector3 p)
+        {
+            foreach(var part in site.Parts.Values)
+            {
+                var off=HomeShape.Centre(part.Key)-p;
+                if(off.x*off.x+off.z*off.z<4.5f*4.5f && off.y is >-2 and <4) return true;
+            }
+            foreach(var f in site.Fittings.Values)
+                if(f.Kind is HomeKind.Charger or HomeKind.Pad && (f.Position-p).sqrMagnitude<6.5f*6.5f) return true;
+            return false;
         }
     }
 }

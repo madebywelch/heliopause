@@ -136,7 +136,7 @@ namespace Heliopause
         // 25: a greenhouse belongs to the lifting frame instead of its home.
         // 26: independently orbiting relays, including the time of loss.
         internal const int Schema=14, CrewShares=18, LargeHomes=19, FirstParked=20, CrewCharge=21,
-            ParkedShips=22, GuestCharge=23, Grips=24, RoofFreight=25, Relays=26, StoredDrills=27, Cases=28, LatestSchema=Cases, Sized=5;
+            ParkedShips=22, GuestCharge=23, Grips=24, RoofFreight=25, Relays=26, StoredDrills=27, Cases=28, PostCases=29, LatestSchema=PostCases, Sized=5;
         internal const int ParkedLimit=8;
         public string LastDelivery;
         public ShipRecord[] Parked=Array.Empty<ShipRecord>();
@@ -552,23 +552,37 @@ namespace Heliopause
             }
             if(Parked!=null && Array.Exists(Parked,p=>p!=null && (p.ParkedDrill.Attached || p.ParkedDrill.Grams>0)))
                 schema=StoredDrills;
-            static bool Case(ItemStack[] slots) => slots!=null && Array.Exists(slots,s=>s.Item==Inventory.Tool.Fitting);
-            if(Case(Pack) || Case(Stores) || Case(Closet) ||
-                Parked!=null && Array.Exists(Parked,p=>Case(p?.Stores) || Case(p?.Closet))) schema=Cases;
+            // Earlier readers know the fitting slot but refuse a Power post in it.
+            static int CaseSchema(ItemStack[] slots)
+            {
+                int version=0;
+                if(slots!=null) foreach(var slot in slots)
+                {
+                    if(slot.Fitting==HomeKind.PowerPost) return PostCases;
+                    if(slot.Item==Inventory.Tool.Fitting) version=Cases;
+                }
+                return version;
+            }
+            schema=Math.Max(schema,CaseSchema(Pack));
+            schema=Math.Max(schema,CaseSchema(Stores));
+            schema=Math.Max(schema,CaseSchema(Closet));
+            if(Parked!=null) foreach(var ship in Parked)
+                schema=Math.Max(schema,Math.Max(CaseSchema(ship?.Stores),CaseSchema(ship?.Closet)));
             if(Homes?.Sites==null) return schema;
             var ids=new HashSet<int>();
             foreach(var s in Homes.Sites)
             {
                 if(!ids.Add(s.Id)) return -1;
                 // Ordinary home recovery skips unreadable lockers. Grips and packed fittings must survive intact.
-                if(s.Lockers!=null && Array.Exists(s.Lockers,l=>Grip(l.Slots) || Case(l.Slots)))
+                if(s.Lockers!=null && Array.Exists(s.Lockers,l=>Grip(l.Slots) || CaseSchema(l.Slots)>0))
                 {
                     if(!Homes.Present || !HomeRecord.Read(s,0,out var home,legacy:true)) return -1;
                     var seen=new HashSet<int>();
                     foreach(var locker in s.Lockers)
                     {
                         if(!seen.Add(locker.Id) || (uint)locker.Id>ushort.MaxValue) return -1;
-                        if(Case(locker.Slots)) schema=Cases;
+                        int cases=CaseSchema(locker.Slots);
+                        if(cases>0) schema=Math.Max(schema,cases);
                         else if(!Grip(locker.Slots)) continue;
                         if(!home.Lockers.TryGetValue((ushort)locker.Id,out var store) ||
                             !ItemStore.Valid(locker.Slots,store.Slots.Length)) return -1;
@@ -578,8 +592,8 @@ namespace Heliopause
                 byte[] bytes;
                 try { bytes=Convert.FromBase64String(s.Works??""); }
                 catch(FormatException) { return -1; }
-                bool solo=HomeRecord.Solo(s,out bool large,out bool packed);
-                if(packed) schema=Cases;
+                bool solo=HomeRecord.Solo(s,out bool large,out int packed);
+                schema=Math.Max(schema,packed);
                 if(large) schema=Math.Max(schema,LargeHomes);
                 if(!solo && (bytes.Length==0 || bytes[0] is 1 or 4)) continue;
                 if(!Homes.Present || Homes.Stock is <0 or >1000000 || !HomeRecord.Read(s,0,out var site,legacy:true)) return -1;
@@ -1041,7 +1055,13 @@ namespace Heliopause
         }
 
         // Stock that the next ship starts with, since its new pack brings one kit.
-        internal static int Racks(int stock,int kits) => Math.Max(0,stock+Items.KitKg*(kits-1));
+        internal static int Racks(int stock,int kits) => Math.Max(0,VisitorBalance(stock,kits));
+
+        // A returning guest can bring an empty pack. Keep the shortfall against
+        // the starter kit until we know which pack arrived.
+        internal static int VisitorBalance(int stock,int kits) => stock+Items.KitKg*(kits-1);
+        internal static (int stock,int credit) VisitorStock(int balance) =>
+            (Math.Max(0,balance),Items.KitKg+Math.Min(0,balance));
 
         [Serializable]
         internal struct SiteRecord
@@ -1184,7 +1204,7 @@ namespace Heliopause
             ledger.Clear();
             bool known=record?.Present==true;
             ledger.Provision(peer,known && record.Stock is >=0 and <=1000000?record.Stock:HomeLedger.Issued);
-            if(known && record.Visitors!=null) foreach(var v in record.Visitors) if(v.Id?.Length>0 && v.Kg is >=0 and <=1000000) ledger.Visitors[v.Id]=v.Kg;
+            if(known && record.Visitors!=null) foreach(var v in record.Visitors) if(v.Id?.Length>0 && v.Kg>=-Items.KitKg && v.Kg<=1000000) ledger.Visitors[v.Id]=v.Kg;
             if(!known) return;
             ledger.Workshop=record.WorkshopQuests & QuestBits.Workshop;
             if(record.Sites==null) return;
@@ -1208,9 +1228,9 @@ namespace Heliopause
         }
 
         // By the fittings and by the batteries, so that a record which has lost one of them is noticed.
-        internal static bool Solo(in SiteRecord saved,out bool large,out bool packed)
+        internal static bool Solo(in SiteRecord saved,out bool large,out int packed)
         {
-            packed=false;
+            packed=0;
             // Removing earlier fittings can leave a high pad or charger ID in a small home.
             large=(saved.Panels?.Length??0)>4*((512*HomeCode.PanelBytes+2)/3);
             bool solo=false;
@@ -1223,7 +1243,7 @@ namespace Heliopause
                 if(!HomeCode.Read(bytes.AsSpan(i),out var f,legacy:true)) continue;
                 large|=f.Id>128;
                 solo|=f.Solo;
-                packed|=f.Packed;
+                if(f.Packed) packed=Math.Max(packed,f.Kind==HomeKind.PowerPost?JourneyRecord.PostCases:JourneyRecord.Cases);
             }
             return solo;
         }

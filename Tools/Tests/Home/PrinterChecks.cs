@@ -109,6 +109,20 @@ namespace Heliopause
                 return copy.Sites[0];
             }
             Check(Again(out _) is var back && Benches.State(back,1) is { Running:true } kept && kept.Recipe==field && kept.Done==half && back.Lockers[1].Holds(Tool.Alloy)==1,"paid work goes on after Continue");
+            // Save the paid job twice with a guest who has 10 kg and no kit.
+            Again(out var host);
+            int remaining=10;
+            for(int reload=1;reload<=2;reload++)
+            {
+                host.Visitors["guest"]=HomeRecord.VisitorBalance(remaining,0);
+                var savedHost=JsonUtility.ToJson(HomeRecord.Capture(host,0));
+                host=new HomeLedger();
+                HomeRecord.Restore(JsonUtility.FromJson<HomeRecord>(savedHost),host,0,hill);
+                var (racks,credit)=HomeRecord.VisitorStock(host.Visitors["guest"]);
+                remaining=CrewHomes.ReturnedStock(racks,credit,0);
+                Check(racks==0 && remaining==10 && Benches.State(host.Sites[0],1).Done==half,
+                    "guest keeps 10 kg with an empty pack and a paid print after reload "+reload);
+            }
             var away=Again(out _);
             Benches.Of(away,1).State.Done=0;
             for(int i=0;i<3;i++)

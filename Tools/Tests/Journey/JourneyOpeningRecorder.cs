@@ -152,7 +152,7 @@ namespace Heliopause
                 yield return Press(Key.Enter);
                 yield return new WaitForSecondsRealtime(3);
             } while(See("New journey") && See("Quit"));
-            while(!See("Open hatch") && !See("Press M") && !See("Tab to scan") && Now<70) yield return null;
+            while(!See("Open side door") && !See("Press M") && !See("Tab to scan") && Now<70) yield return null;
             yield return new WaitForSecondsRealtime(4);
             yield return Press(Key.M);
             yield return new WaitForSecondsRealtime(5);
@@ -177,9 +177,9 @@ namespace Heliopause
             {
                 for(int j=0;j<28;j++)
                 {
-                    if(See("Open hatch") || See("Close hatch"))
+                    if(See("Open side door") || See("Close side door"))
                     {
-                        if(!See("Close hatch")) yield return Press(Key.E);
+                        if(!See("Close side door")) yield return Press(Key.E);
                         yield return new WaitForSecondsRealtime(2);
                         yield return Press(Key.W,2.6f);
                         open=true;
@@ -230,13 +230,13 @@ namespace Heliopause
                     yield return Press(Key.F);
                     yield return new WaitForSecondsRealtime(3);
                 }
-                else if(See("Open hatch") || See("Open door"))
+                else if(See("Open side door") || See("Open door"))
                 {
                     yield return Press(Key.E);
                     yield return new WaitForSecondsRealtime(2);
                     yield return Press(Key.W,1.5f);
                 }
-                else if(See("Close hatch") || See("Close door")) yield return Press(Key.W,1.5f);
+                else if(See("Close side door") || See("Close door")) yield return Press(Key.W,1.5f);
                 else if(See("Tab to scan"))
                 {
                     yield return Press(Key.Tab);

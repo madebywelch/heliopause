@@ -33,7 +33,7 @@ namespace Heliopause
             {
                 Place(AtHatch(game.ObservedHull,1.4f));
                 LookAt(game.steps.HatchBounds.center);
-                yield return Wait("guest can vent the cabin",()=>game.steps.CanOpen && game.Prompt.Contains("Open hatch"));
+                yield return Wait("guest can vent the cabin",()=>game.steps.CanOpen && game.Prompt.Contains("Open side door"));
                 yield return Tap(Key.E);
                 Place(Forward(game.ObservedHull));
             }
@@ -73,7 +73,7 @@ namespace Heliopause
                     p=>$"{p.Peer} aboard={p.Aboard} seated={p.Frame.Seated} outside={p.Frame.Outside} floating={p.Frame.Floating} rail={p.Frame.Rail} feet={p.Frame.Feet}")));
                 yield return Tap(Key.J);
                 Verify(game.Route.Assisting && game.SideHatchOpen &&
-                    game.HoldCaution=="HATCH OPEN / WARP TAKES LOOSE CARGO",
+                    game.HoldCaution=="DOOR OPEN / WARP TAKES LOOSE CARGO",
                     "J turns to the course with the open hatch warning on the panel, "+game.HoldCaution);
                 yield return Tap(Key.J);
                 Verify(!game.Route.Assisting && !game.Route.Active,"J again cancels the turn");
@@ -170,7 +170,7 @@ namespace Heliopause
             {
                 Place(AtHatch(game.ObservedHull,1.4f));
                 LookAt(game.steps.HatchBounds.center);
-                yield return Wait("passenger may open the hatch in orbit",()=>game.Prompt.Contains("Open the hatch"));
+                yield return Wait("passenger may open the hatch in orbit",()=>game.Prompt.Contains("Open the side door"));
                 yield return Tap(Key.E);
                 yield return Wait("passenger is told that the air is going out",()=>game.Prompt.Contains("Venting"),5);
                 yield return Tap(Key.E);

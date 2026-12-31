@@ -46,7 +46,7 @@ namespace Heliopause
             if(walk.State==Spacewalk.Phase.Boarding) return;
 
             string help=walk.Returning || walk.Hauling ? null :
-                !tied ? "Use the air jets to reach the hatch" :
+                !tied ? "Use the air jets to reach the side door" :
                 walk.Gripping ? "W A S D   Climb        Space   Push off" :
                 outside<14 ? "Hold F   Haul in        W A S D   Air jets        Shift   Brake        R   Level" :
                 walk.Within ? "Hold click   Hold on        Space   Push off        Hold F   Haul in" : "Hold F   Haul in";

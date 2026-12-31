@@ -198,7 +198,7 @@ namespace Heliopause
             if(Wanted("home-lamps")) yield return Lamps();
             if(Wanted("home-calm")) yield return Calm();
             if(only.StartsWith("home-compost")) yield return Compost();
-            if(Wanted("home-order") || only is "home-furnace" or "home-quests" or "home-attributes" or "home-oil-plan") yield return PrinterOrder();
+            if(Wanted("home-order") || only is "home-furnace" or "home-quests" or "home-quest-keys" or "home-attributes" or "home-oil-plan") yield return PrinterOrder();
             if(Wanted("home-lived")) yield return Lived();
             if(Wanted("home-printer") || only=="home-printer-door") yield return LargePrinter();
             if(Wanted("home-visor")) yield return VisorStrip();
@@ -859,6 +859,50 @@ namespace Heliopause
             Clear();
         }
 
+        // The card and the window with each set of signs, at the smallest size we promise to read.
+        static IEnumerator QuestKeys()
+        {
+            game.QuestPin=Quest.Iron;
+            resizeBoard(1280,800);
+            yield return frames(30);
+            foreach(string kind in new[]{ "keyboard","dualsense","xbox" })
+            {
+                game.QuestPin=Quest.Iron;
+                game.OpenQuests();
+                yield return frames(4);
+                Gamepad pad=kind=="keyboard"?null:kind=="xbox"?InputSystem.AddDevice<Gamepad>():
+                    (Gamepad)InputSystem.AddDevice(new InputDeviceDescription
+                    {
+                        interfaceName="HID", product="DualSense Wireless Controller", manufacturer="Sony Interactive Entertainment",
+                        capabilities=new HID.HIDDeviceDescriptor { vendorId=0x54C, productId=0xCE6, usage=5, usagePage=HID.UsagePage.GenericDesktop, inputReportSize=64, outputReportSize=48 }.ToJson()
+                    });
+                for(float down=1;pad!=null && down>=0;down--)
+                {
+                    using(StateEvent.From(pad,out var ev))
+                    {
+                        pad.buttonSouth.WriteValueIntoEvent(down,ev);
+                        InputSystem.QueueEvent(ev);
+                    }
+                    InputSystem.Update();
+                    yield return frames(2);
+                }
+                yield return frames(12);
+                for(var quest=Quest.Iron;quest<=Quest.Oil;quest++)
+                {
+                    game.CloseQuests();
+                    game.QuestPin=quest;
+                    yield return frames(20);
+                    keepsake($"keys-visor-{kind}-{(int)quest+1}");
+                    game.OpenQuests();
+                    yield return frames(12);
+                    keepsake($"keys-window-{kind}-{(int)quest+1}");
+                }
+                game.CloseQuests();
+                if(pad!=null) InputSystem.RemoveDevice(pad);
+            }
+            resizeBoard(1920,1080);
+        }
+
         static IEnumerator PrinterOrder()
         {
             Clear();
@@ -874,7 +918,7 @@ namespace Heliopause
             Fit(site,HomeKind.Battery,new Vector3(6.6f,0,-1.1f),0,HomeMount.Floor);
             Fill(site,9);
             yield return Settle(120);
-            if(only is "home-quests" or "home-attributes" or "home-oil-plan")
+            if(only is "home-quests" or "home-quest-keys" or "home-attributes" or "home-oil-plan")
             {
                 var hud=game.GetComponent<Instruments>();
                 hud.enabled=true;
@@ -901,12 +945,13 @@ namespace Heliopause
                 else
                 {
                     game.BeginQuests(null);
-                    game.QuestPin=attributes?Quest.Iron:Quest.Steel;
+                    game.QuestPin=attributes?Quest.Iron:only=="home-quests"?Quest.Furnace:Quest.Steel;
                 }
-                site.Lockers[fire.Id].Add(Stuff.Lump(Matter.Iron,.75f));
+                if(only!="home-quests") site.Lockers[fire.Id].Add(Stuff.Lump(Matter.Iron,.75f));
                 yield return Settle(40);
                 yield return Aim(World(site,fire.Position+new Vector3(0,.92f,-.35f)));
                 yield return frames(40);
+                if(only=="home-quest-keys") { yield return QuestKeys(); Clear(); yield break; }
                 if(!attributes && !oil) keepsake("quests-visor");
                 yield return Tap(Key.F5);
                 yield return frames(40);
@@ -926,7 +971,7 @@ namespace Heliopause
                 else keepsake("quests");
                 resizeBoard(2560,1080);
                 yield return frames(12);
-                if(!oil) yield return Tap(Key.DownArrow);
+                if(!oil && only!="home-quests") yield return Tap(Key.DownArrow);
                 if(attributes) yield return Tap(Key.DownArrow);
                 var pad=(DualSenseGamepadHID)InputSystem.AddDevice(new InputDeviceDescription
                 {
@@ -973,6 +1018,9 @@ namespace Heliopause
                 game.Pack.Unlock(game,site,fire.Id);
                 yield return frames(16);
                 keepsake("quests-furnace-pad");
+                Require(!game.QuestDone(Quest.Furnace),"empty furnace waits for iron");
+                site.Lockers[fire.Id].Add(Stuff.Lump(Matter.Iron,.75f));
+                CheckFinish(Quest.Furnace);
                 game.Pack.Close(game);
                 InputSystem.RemoveDevice(pad);
                 resizeBoard(1920,1080);

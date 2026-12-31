@@ -117,6 +117,8 @@ namespace Heliopause
             public bool Beside(int peer,HomeSite site,Vector3 local,float reach) =>
                 Feet(peer,site,out var feet) && (feet+Vector3.up*.9f-local).sqrMagnitude<=reach*reach;
             public bool Present(int peer,HomeSite site) => Feet(peer,site,out var feet) && feet.sqrMagnitude<120*120;
+            public bool AtStock(int peer,HomeSite site) => Feet(peer,site,out var p) && HomeField.AtStock(site,p);
+            public bool ShipAtFeet(int peer) => CrewHomes.ShipAtFeet(crew,peer,this);
             public bool ShipNear(int peer,int world,double east,double north) =>
                 crew.Pilot(peer) is CrewPilot ship && Here(ship.Frame,world) && ship.FreightLanded &&
                 FreightRoute.Offset(world,ship.Frame.Latitude,ship.Frame.Longitude,east,north).magnitude<=HomeLedger.Hose;
@@ -490,7 +492,7 @@ namespace Heliopause
             Ledger.Clear();
             Ledger.Provision(crew.LocalPeer);
             if(!crew.IsHost) return;
-            whole.Add(crew.LocalPeer);
+            packCredit[crew.LocalPeer]=Items.KitKg;
             // Friends visit the host's own world, with the homes that stand in it.
             if((crew.ChangingHomes??Journey.Homes) is { Present:true } saved)
             {
@@ -512,7 +514,7 @@ namespace Heliopause
 
         public override void Dispose()
         {
-            if(Building!=0 && requested.Action==HomeAction.Repack) game.Pack.Store.Reserved=-1;
+            if(Building!=0 && requested.Action is HomeAction.Repack or HomeAction.Craft) game.Pack.Store.Reserved=-1;
             if(game==null && Homes.Ledger==Ledger) Homes.Ledger=null;
             if(!crew.IsHost) return;
             Ledger.Changed-=Note;
@@ -530,7 +532,7 @@ namespace Heliopause
         readonly Dictionary<int,int> parted=new();
         void Remember(int peer)
         {
-            if(guests.TryGetValue(peer,out var guest) && guest.id?.Length>0 && Ledger.Provisioned(peer)) Ledger.Visitors[guest.id]=HomeRecord.Racks(Ledger.Stock(peer),guest.kits);
+            if(guests.TryGetValue(peer,out var guest) && guest.id?.Length>0 && Ledger.Provisioned(peer)) Ledger.Visitors[guest.id]=HomeRecord.VisitorBalance(Ledger.Stock(peer),guest.kits);
         }
         const float Keep=60;
         float kept;
@@ -565,19 +567,19 @@ namespace Heliopause
         internal bool Settled(int peer,int number) => receipts.TryGetValue(peer,out var last) && last.number==number;
         static bool ByHand(HomeAction action) => action is HomeAction.Place or HomeAction.Remove or HomeAction.Set or
             HomeAction.Unpack or HomeAction.Repack or HomeAction.Frame or HomeAction.Move or HomeAction.Strip or HomeAction.Section or HomeAction.DeployArray;
-        static bool Numbered(in HomeEdit edit) => ByHand(edit.Action) || edit.Action is HomeAction.Print or HomeAction.Oil or HomeAction.PackArray or HomeAction.TakeBread ||
+        static bool Numbered(in HomeEdit edit) => ByHand(edit.Action) || edit.Action is HomeAction.Craft or HomeAction.Print or HomeAction.Oil or HomeAction.PackArray or HomeAction.TakeBread ||
             edit.Action==HomeAction.ShipOrder && edit.State==(byte)HomeShipOrder.Request.StartTurnstone;
 
         // A guest hears later if the host says no.
         internal HomeRefusal Request(in HomeEdit edit)
         {
             if(crew.IsHost) return Ledger.Commit(edit,world,out _);
-            if(Busy) return edit.Action==HomeAction.TakeBread?HomeRefusal.Busy:HomeRefusal.None;
+            if(Busy) return edit.Action is HomeAction.TakeBread or HomeAction.Craft?HomeRefusal.Busy:HomeRefusal.None;
             if(Numbered(edit))
             {
                 if(order.open || crew.Returning || (edit.Action is HomeAction.Oil or HomeAction.TakeBread) && (crew.Get<CrewMakers>()?.Asking==true || crew.Get<CrewWells>().Dipping!=0)) return HomeRefusal.Busy;
                 // Keep the receiving pocket empty until the numbered reply arrives.
-                if(edit.Action==HomeAction.Repack)
+                if(edit.Action is HomeAction.Repack or HomeAction.Craft)
                 {
                     if(game.Pack.Store.Reserved>=0 || crew.Get<CrewMakers>()?.Asking==true || crew.Get<CrewWells>().Dipping!=0) return HomeRefusal.Busy;
                     game.Pack.Store.Reserved=edit.State;
@@ -635,18 +637,23 @@ namespace Heliopause
             if(gear.Building!=number || !pack.Load(gear.Pack)) return true;
             edit.Peer=source;
             var before=HomeLedger.Bars(pack,null);
+            int crates=edit.Action==HomeAction.Craft?pack.Holds(Inventory.Tool.Kit):0;
             bool allowed=edit.Action==HomeAction.Unpack?gear.CanUnpack && gear.Selected==edit.State:gear.CanBuild;
             var no=ByHand(edit.Action) && !allowed ? HomeRefusal.Changed :
                 CommitRequest(edit,pack);
             var delta=HomeLedger.Bars(pack,null)-before;
             pack.Slots.CopyTo(gear.Pack,0);
-            if(no==HomeRefusal.None && edit.Action==HomeAction.Unpack) crew.Get<CrewGear>().UsedCase(source,edit.State);
+            if(no==HomeRefusal.None && (edit.Action==HomeAction.Unpack ||
+                edit.Action==HomeAction.Craft && gear.Equipped==Inventory.Tool.Kit &&
+                Array.FindIndex(gear.Pack,0,Inventory.BeltSize,s=>s.Item==Inventory.Tool.Kit)<0))
+                crew.Get<CrewGear>().SpentTool(source);
             var reply=Pack(w=>
             {
                 w.Write((byte)Kind.Receipt); w.Write(number); w.Write((byte)no); w.Write((byte)edit.Action);
                 w.Write((byte)(no==HomeRefusal.None && edit.Action==HomeAction.Set?Ledger.Left:HomeRefusal.None));
                 w.Write(delta.Steel); w.Write(delta.Glass); w.Write(delta.Aluminium); w.Write(delta.Wire); w.Write(delta.Cells); w.Write(delta.Carbon); w.Write(delta.Alloy);
                 w.Write(no==HomeRefusal.None && edit.Action!=HomeAction.TakeBread?Ledger.Spilled:0);
+                if(edit.Action==HomeAction.Craft && no==HomeRefusal.None) w.Write(crates-pack.Holds(Inventory.Tool.Kit));
                 if(edit.Action==HomeAction.Oil && no==HomeRefusal.None) w.Write((int)pack.Slots[edit.State].Charge);
             });
             receipts[source]=(number,reply,delta.Beyond(default).Kg);
@@ -662,6 +669,7 @@ namespace Heliopause
             var left=(HomeRefusal)r.ReadByte();
             var delta=new HomeCost(0,r.ReadInt32(),r.ReadInt32(),r.ReadInt32(),r.ReadInt32(),r.ReadInt32(),r.ReadInt32(),r.ReadInt32());
             int spilled=r.ReadInt32();
+            int crates=action==HomeAction.Craft && no==HomeRefusal.None?r.ReadInt32():0;
             int oil=action==HomeAction.Oil && no==HomeRefusal.None?r.ReadInt32():0;
             if(!End(r) || number==0 || no>HomeRefusal.PadBlocked || left>HomeRefusal.SolarRamp) return false;
             if(number!=Building) return true;
@@ -671,7 +679,8 @@ namespace Heliopause
                 delta.Carbon is <-limit or >limit || delta.Alloy is <-limit or >limit || spilled is <0 or >limit ||
                 (default(HomeCost)-delta).Short(HomeLedger.Bars(game.Pack.Store,null))!=HomeRefusal.None) return false;
             if(!Numbered(requested) || action!=requested.Action || oil<0 || oil>ItemStack.OilCapacity) return false;
-            if(action==HomeAction.Repack) game.Pack.Store.Reserved=-1;
+            if(crates<0 || crates>game.Pack.Store.Holds(Inventory.Tool.Kit)) return false;
+            if(action is HomeAction.Repack or HomeAction.Craft) game.Pack.Store.Reserved=-1;
             Building=0;
             pending=null;
             if(action==HomeAction.TakeBread)
@@ -685,7 +694,7 @@ namespace Heliopause
                 return true;
             }
             if(no!=HomeRefusal.None) { game.Build.Heard(no); return true; }
-            if(action is HomeAction.Unpack or HomeAction.Repack)
+            if(action is HomeAction.Unpack or HomeAction.Repack or HomeAction.Craft)
             {
                 var store=game.Pack.Store;
                 ref var slot=ref store.Slots[requested.State];
@@ -697,7 +706,8 @@ namespace Heliopause
                 else
                 {
                     if(!slot.Empty) return false;
-                    slot=ItemStack.Case(requested.Found);
+                    for(int i=0;i<crates;i++) store.Take(Inventory.Tool.Kit);
+                    slot=ItemStack.Case(action==HomeAction.Craft?requested.Kind:requested.Found);
                 }
                 store.Revision++;
             }
@@ -757,7 +767,7 @@ namespace Heliopause
                 Key=r.ReadUInt16(), From=r.ReadUInt16(), Fitting=r.ReadUInt16(),
                 Kind=(HomeKind)r.ReadByte(), State=r.ReadByte(), Found=(HomeKind)r.ReadByte(), FoundState=r.ReadByte() };
             var spot=r.ReadBytes(HomeCode.FittingBytes);
-            if(spot.Length!=HomeCode.FittingBytes || e.Action>HomeAction.Repack || e.Action==HomeAction.Lay || Math.Abs((long)e.Amount)>100000) return false;
+            if(spot.Length!=HomeCode.FittingBytes || e.Action>HomeAction.Craft || e.Action==HomeAction.Lay || Math.Abs((long)e.Amount)>100000) return false;
             if(e.Action==HomeAction.TakeBread && (e.Site==0 || e.Fitting==0 || e.Kind!=HomeKind.SandBed || e.Amount!=0 || !End(r))) return false;
             if(e.Action==HomeAction.Oil && (e.Site==0 || e.Fitting==0 || e.State>=Inventory.BeltSize || e.Amount==0 || Math.Abs(e.Amount)>ItemStack.OilCapacity)) return false;
             if(e.Action==HomeAction.ShipOrder && (e.Site==0 || e.Fitting==0 || e.State>(byte)HomeShipOrder.Request.StartTurnstone || !End(r))) return false;
@@ -768,6 +778,7 @@ namespace Heliopause
                 !HomeShape.Fits(e.Found,e.Key) || !new HomePart(e.Key,e.Found,e.FoundState).Framed)) return false;
             bool fits=HomeCode.Read(spot,out e.Spot);
             if(e.Action==HomeAction.Unpack && (e.Site==0 || e.Fitting!=0 || e.State>=Inventory.BeltSize || !fits || e.Spot.Kind!=e.Kind)) return false;
+            if(e.Action==HomeAction.Craft && (e.Site!=0 || !HomeRecipe.Known(e.Kind) || e.State>=Inventory.SlotCount)) return false;
             if(e.Action==HomeAction.Repack && (e.Site==0 || e.Fitting==0 || e.State>=Inventory.SlotCount)) return false;
             if(e.Action==HomeAction.PackArray && (e.Site==0 || e.Fitting==0 || e.Found!=HomeKind.SolarArray)) return false;
             if(e.Action==HomeAction.DeployArray && (e.Site==0 || e.Fitting!=0 || e.Kind!=HomeKind.SolarArray || !fits || e.Spot.Kind!=e.Kind)) return false;
@@ -1039,8 +1050,8 @@ namespace Heliopause
             {
                 if(!parted.Remove(peer,out int left))
                 {
-                    whole.Add(peer);
-                    left=id?.Length>0 && Ledger.Visitors.TryGetValue(id,out int waits)?waits:HomeLedger.Issued;
+                    int balance=id?.Length>0 && Ledger.Visitors.TryGetValue(id,out int waits)?waits:HomeLedger.Issued;
+                    (left,packCredit[peer])=HomeRecord.VisitorStock(balance);
                 }
                 Ledger.Provision(peer,left);
                 if(early.Remove(peer,out var word)) Settle(peer,word.kits,word.kg);
@@ -1062,7 +1073,7 @@ namespace Heliopause
             stock.Remove(peer);
             if(!crew.IsHost) return;
             Recall(peer);
-            whole.Remove(peer);
+            packCredit.Remove(peer);
             early.Remove(peer);
             Remember(peer);
             if(Ledger.Provisioned(peer)) parted[peer]=Ledger.Stock(peer);

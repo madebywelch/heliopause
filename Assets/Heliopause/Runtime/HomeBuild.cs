@@ -439,7 +439,9 @@ namespace Heliopause
             if(action is HomeAction.Unpack or HomeAction.Repack) game.Pack.Recount();
             if(action==HomeAction.Bundle && !game.Creative)
             {
-                game.Pack.Store.Take(Tool.Kit);
+                var slots=game.Pack.Store.Slots;
+                int slot=Array.FindLastIndex(slots,s=>s.Item==Tool.Kit);
+                shelterSlot=game.Pack.Store.Take(Tool.Kit) && (uint)slot<Inventory.BeltSize && slots[slot].Empty?slot:-1;
                 if(game.Pack.Store.Holds(Tool.Kit)==0) game.Pack.Stow();
             }
             else if(action==HomeAction.Fold)

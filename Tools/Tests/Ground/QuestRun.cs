@@ -11,7 +11,20 @@ namespace Heliopause
     public static partial class HomeViews
     {
         static Vector2? motion;
-        static void Complete(Quest q) => Note($"completed {q}");
+        static void CheckFinish(Quest q)
+        {
+            var plan=game.QuestText((int)q);
+            Require(game.QuestDone(q),"finished "+q);
+            for(int i=0;i<plan.Steps.Length;i++) Require(plan.Checked(i),$"{q} tick {i+1}");
+        }
+
+        static void Complete(Quest q)
+        {
+            CheckFinish(q);
+            Note($"completed {q}");
+        }
+
+        static bool FirstFive => Environment.GetEnvironmentVariable("HELIOPAUSE_QUEST_LEG")=="first-five";
 
         // power-first-pin follows the visor with Dig still in hand.
         static IEnumerator CheckQuestPin()
@@ -136,12 +149,25 @@ namespace Heliopause
                 face(i*45,10);
                 yield return PlayFor(2);
             }
-            yield return TryLeg("rust",Rust());
+            if(FirstFive)
+            {
+                yield return Rust();
+                yield return Outbound();
+                yield return BringGraphite();
+                for(var q=Quest.Iron;q<=Quest.Power;q++) CheckFinish(q);
+            }
+            else yield return TryLeg("rust",Rust());
             face=old;
         }
 
         static IEnumerator ReadPlan(Quest quest)
         {
+            if(FirstFive)
+            {
+                yield return PlayFor(4,()=>game.QuestPin==quest);
+                Require(game.QuestPin==quest && !game.QuestDone(quest),"automatic pin "+quest);
+                yield break;
+            }
             yield return Tap(Key.F5);
             Require(game.QuestsOpen,"quests open");
             int moves=(int)quest-(int)game.QuestPin;
@@ -164,12 +190,13 @@ namespace Heliopause
             }
             if(game.QuestsOpen) yield return Tap(Key.F5);
             Require(game.QuestPin==quest && !game.QuestsOpen,"following "+quest);
-            Note($"quest {quest} {game.QuestText((int)quest).Current}");
+            Note($"quest {quest} {Hands.Spell(game.QuestText((int)quest).Current,true)}");
         }
 
         static IEnumerator BringGraphite()
         {
             Require(game.Outside,"restored outside by the site");
+            Require(!game.QuestDone(Quest.Graphite),"landing alone gives no graphite");
             yield return Sweep(Matter.Graphite,"Graphite schist");
             Require(game.QuestDone(Quest.Graphite),"collected graphite");
             yield return ReadPlan(Quest.Power);
@@ -904,13 +931,18 @@ namespace Heliopause
             yield return Go("past the pit",()=>via,.7f,true,15,true);
             Require(game.Outside,"still on foot");
             yield return ReadPlan(Quest.Power);
+            Require(!game.QuestDone(Quest.Power),"returning home alone gives no power");
             yield return FitPost();
+            CheckFinish(Quest.Power);
+            Require(!game.QuestDone(Quest.Steel),"power alone produces no steel");
+            if(FirstFive) yield break;
             yield return Go("back around pit",()=>via,.8f,true,18,true);
             yield return Go("door from right",()=>Door(1)+side*3,.8f,false,12,true);
             Require(game.Outside,"by the door");
             yield return ReadPlan(Quest.Steel);
             yield return Stoke();
             yield return Wait("steel",()=>Bars(Substance.Steel)>0,120);
+            CheckFinish(Quest.Steel);
             yield return Empty();
             State("first steel");
         }
@@ -946,7 +978,7 @@ namespace Heliopause
             Require(game.Map.Open,"surface map");
             Snap("select");
             var open=game.Map.GetType().GetField("placesOpen",Deep);
-            if(!(bool)open.GetValue(game.Map)) yield return ClickMapOrBook(new Vector2(602,760));
+            if(!(bool)open.GetValue(game.Map)) yield return ClickMapOrBook(game.Map.PlacesButton.center);
             Require((bool)open.GetValue(game.Map),"Places visible");
             yield return PlayFor(3);
             Snap("places");

@@ -74,6 +74,7 @@ namespace Heliopause
             f.Kilograms==key.Kilograms && f.World==key.World && f.Orbit==key.Orbit && f.Landed==key.Landed && f.Afloat==key.Afloat && f.Holding==key.Holding &&
                 f.Lost==key.Lost && f.Warp==key.Warp && !f.InTransfer && !key.InTransfer && Math.Abs(Math.Cos(key.Latitude))>.05 &&
                 (f.Altitude>=131072)==(key.Altitude>=131072) :
+            f.ChairSite==key.ChairSite && f.ChairId==key.ChairId &&
             f.Deck==key.Deck && f.Seated==key.Seated && f.Crouched==key.Crouched && f.Outside==key.Outside && f.Grounded==key.Grounded &&
                 f.Floating==key.Floating && f.Hauling==key.Hauling && f.Gripping==key.Gripping && f.Rail==key.Rail &&
                 (!f.Grounded || f.Spot.World==key.Spot.World && Math.Abs(Math.Cos(key.Spot.Latitude))>.05);
@@ -116,6 +117,7 @@ namespace Heliopause
             w.Step(ref f.Pitch,-90,90,.5);
             if(w.Reading)
             {
+                f.ChairSite=key.ChairSite; f.ChairId=key.ChairId;
                 f.Deck=key.Deck;
                 f.Seated=key.Seated; f.Crouched=key.Crouched; f.Outside=key.Outside; f.Grounded=key.Grounded;
                 f.Floating=key.Floating; f.Hauling=key.Hauling; f.Gripping=key.Gripping; f.Rail=key.Rail; f.Line=0;

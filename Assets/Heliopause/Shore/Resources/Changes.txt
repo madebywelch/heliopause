@@ -1,3 +1,8 @@
+0456
+- Quest steps tick off as you go. Load iron to finish the furnace
+- You can see crewmates sitting in chairs at home
+- Guests keep their last few kilos of building stock on reload
+
 0455
 - The Almanac shows First iron markers and the new multi-tool ring
 - Ore names stay clear of cockpit pillars as you turn

@@ -253,6 +253,13 @@ namespace Heliopause
                 Require(game.Goods.State.Recipe==recipe,"Print starts "+product);
                 yield return Wait(product.ToString(),()=>game.Goods.State.Finished,90);
                 Require(game.Goods.State.Finished,"finished "+product);
+                if(only=="home-quest")
+                {
+                    var quest=product==Tool.Lamp?Quest.Lamp:Quest.SeatOrCanister;
+                    var plan=game.QuestText((int)quest);
+                    Require(!game.QuestDone(quest) && plan.Checked(1) && !plan.Checked(2) &&
+                        plan.Current==plan.Steps[2],"printer waits for Take "+product);
+                }
                 yield return Choose(new Vector2(998,688));
                 yield return PlayFor(2);
             }

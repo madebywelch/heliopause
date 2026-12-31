@@ -404,6 +404,7 @@ namespace Heliopause
             {
                 if(f.Kind!=HomeKind.Furnace || !site.Lockers.TryGetValue(f.Id,out var store)) continue;
                 var furnace=Of(site,f.Id);
+                site.QuestLedger?.CheckPower(site);
                 bool works=furnace.Busy(store,live);
                 double rest=furnace.Run(store,works?kWh/busy:0,each<Furnace.Least,live,site.QuestLedger);
                 furnace.State.Heat=works && furnace.State.Running?Math.Clamp(each/Furnace.KW,0,1):0;

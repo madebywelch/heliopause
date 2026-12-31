@@ -626,11 +626,11 @@ namespace Heliopause
             game.Feet.Reset();
             yield return Frames(20);
             Log($"porch: on the ground at {game.transform.position:F2}, prompt {game.Prompt}");
-            Expect(game.Outside && game.Prompt.Contains("Close hatch"),"the open hatch is in reach from the ground");
+            Expect(game.Outside && game.Prompt.Contains("Close side door"),"the open hatch is in reach from the ground");
             yield return Tap(Key.E);
             yield return Frames(120);
             Expect(!game.SideHatchOpen && game.steps.Ladder.Rails==0,"hatch shut and ladder away from the ground");
-            Expect(game.Prompt.Contains("Open hatch"),"the same place opens it again");
+            Expect(game.Prompt.Contains("Open side door"),"the same place opens it again");
         }
 
         // Work in the moving load's axes. Include the web outside the back corners.

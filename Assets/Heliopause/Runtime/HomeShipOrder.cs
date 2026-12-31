@@ -202,7 +202,7 @@ namespace Heliopause
         string Work(HomeSite site,in HomeFitting fitting)
         {
             if(Hull==ShipType.Turnstone) return "Materials stored    Construction unavailable";
-            if(Stage==Step.Wiring) return "Hull complete    Take the wiring by the port hatch";
+            if(Stage==Step.Wiring) return "Hull complete    Take the wiring by the port side door";
             if(Stage>=Step.Engines) return Next;
             if(!Supported(site,fitting)) return HomeLedger.Explain(HomeRefusal.ShipBerth);
             var u=Builder(site,fitting.Id);

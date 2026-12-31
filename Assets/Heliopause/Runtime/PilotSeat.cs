@@ -67,14 +67,23 @@ namespace Heliopause
             Pose(seat,Fleet.Active,false);
         }
 
-        public void Pose(Vector3 seat,ShipType ship,bool externalDeck,float? swiftLift=null)
+        internal void AtHome(Vector3 floor,Quaternion facing,bool exterior=false)
+        {
+            // The camp chair cloth is 462 mm above the floor.
+            const float drop=.5545f-.462f;
+            body.SetPositionAndRotation(floor-facing*Vector3.up*drop,facing);
+            SuitRig.SetHelmetView(helmet,exterior);
+            Pose(default,Fleet.Active,false,homeRise:drop);
+        }
+
+        public void Pose(Vector3 seat,ShipType ship,bool externalDeck,float? swiftLift=null,float? homeRise=null)
         {
             var deck=ship.Deck??ShipType.Kestrel.Deck;
-            bool desk=AtDesk(seat);
-            bool sill=!desk && KestrelLounge.Same(seat,deck.Sill);
-            bool lounge=desk || KestrelLounge.Contains(seat,deck);
+            bool desk=!homeRise.HasValue && AtDesk(seat);
+            bool sill=!homeRise.HasValue && !desk && KestrelLounge.Same(seat,deck.Sill);
+            bool lounge=homeRise.HasValue || desk || KestrelLounge.Contains(seat,deck);
             // The rubber under the desk is 12 mm high.
-            float rise=desk ? .012f-Desk.y : Support(deck,seat,lounge,sill,externalDeck,swiftLift.GetValueOrDefault());
+            float rise=homeRise ?? (desk ? .012f-Desk.y : Support(deck,seat,lounge,sill,externalDeck,swiftLift.GetValueOrDefault()));
             if(reclined!=lounge || heel!=rise)
             {
                 (reclined,heel)=(lounge,rise);
@@ -97,7 +106,7 @@ namespace Heliopause
                 PilotBody.Lap(body.Find("Suit"),left.Table==null,right.Table==null);
             }
             var outfit=dome?dome.Style:Outfit.Field;
-            bool passenger=ship==ShipType.Swift && KestrelLounge.Same(seat,deck.LoungeAft);
+            bool passenger=!homeRise.HasValue && ship==ShipType.Swift && KestrelLounge.Same(seat,deck.LoungeAft);
             left.Pose(body,ship,externalDeck,lounge,outfit,passenger,desk);
             right.Pose(body,ship,externalDeck,lounge,outfit,passenger,desk);
         }

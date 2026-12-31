@@ -190,7 +190,7 @@ namespace Heliopause
                     var way=new Vector3(1,1.35f,KestrelWalk.Entrance)-game.eyes.transform.position;
                     Face(Mathf.Atan2(way.x,way.z)*Mathf.Rad2Deg,0);
                     if(game.Prompt!=said) Log($"visor prompt {said=game.Prompt}");
-                    if(said.Contains("Open hatch")) { Press(); yield return Tap(Key.E); yield return frames(80); Press(Key.W); }
+                    if(said.Contains("Open side door")) { Press(); yield return Tap(Key.E); yield return frames(80); Press(Key.W); }
                     yield return frames(1);
                 }
                 Press();

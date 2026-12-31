@@ -99,7 +99,7 @@ namespace Heliopause
                 Squeeze(feet,true,gap);
                 return;
             }
-            Notify("No room inside the hold. Try the crew hatch");
+            Notify("No room inside the hold. Try the side door");
         }
 
         bool AimWreck(Ray ray)
@@ -121,7 +121,7 @@ namespace Heliopause
                         return true;
                     }
                     if(Vector3.Dot(ray.direction,(HatchMiddle-ray.origin).normalized)<.7f) return false;
-                    Prompt=$"{cover:0.0} m of {Cover} over the hatch{DigHint}";
+                    Prompt=$"{cover:0.0} m of {Cover} over the side door{DigHint}";
                     return true;
                 }
                 focus=Use.ClimbIn;
@@ -138,7 +138,7 @@ namespace Heliopause
             if(steps.Ready && !steps.Fallback && cover<=Passable) return false;
             bool hollow=cover>Passable && open && FindHollow(out _);
             focus=cover<=Passable || hollow ? Use.ClimbOut : open ? Use.Hatch : Use.Earth;
-            Prompt=hollow ? "E   Climb out" : cover>Passable ? open ? $"E   Close hatch{DigHint}" : $"E   Open hatch     {cover:0.0} m of {Cover} behind it" :
+            Prompt=hollow ? "E   Climb out" : cover>Passable ? open ? $"E   Close side door{DigHint}" : $"E   Open side door     {cover:0.0} m of {Cover} behind it" :
                 HatchCrowded ? "E   Squeeze out through the gap" : "E   Climb out";
             if(NeedsService) Prompt+="      F   "+damage.PatchAction;
             return true;
@@ -161,7 +161,7 @@ namespace Heliopause
             if(!AtEntry(ray,ReachFor(steps.Laddered && !Crew.Visiting ? Use.Hatch : Use.ClimbIn))) return false;
             // A press opens the door of a ship with a ladder, which then comes down.
             focus=steps.Laddered && !Crew.Visiting ? Use.Hatch : Use.ClimbIn;
-            Prompt=focus==Use.Hatch ? "E   Open hatch" : "E   Climb aboard";
+            Prompt=focus==Use.Hatch ? "E   Open side door" : "E   Climb aboard";
             return true;
         }
 
@@ -396,7 +396,7 @@ namespace Heliopause
         {
             if(!(HatchCover>Passable && FindHollow(out var feet)) && !FindFooting(out feet))
             {
-                Notify(CargoRamp!=null ? "No footing outside the hatch. Try the stern ramp" : "No footing outside the hatch. Pull the ship free");
+                Notify(CargoRamp!=null ? "No footing outside the side door. Try the stern ramp" : "No footing outside the side door. Pull the ship free");
                 return;
             }
             Squeeze(feet,false);

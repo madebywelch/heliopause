@@ -149,7 +149,7 @@ namespace Heliopause
             Stand(new(entry.Out*(entry.Seal+1.5f),-1.2f,entry.Z));
             yield return null;
             yield return null;
-            Require(game.Outside && game.Prompt.Contains("Open hatch"),"a swimmer can reach the Dray hatch");
+            Require(game.Outside && game.Prompt.Contains("Open side door"),"a swimmer can reach the Dray hatch");
             yield return Tap(Key.E);
             for(int i=0;i<200 && !game.steps.LadderReady;i++) yield return null;
             Require(game.steps.LadderReady,"the ladder drops into the water");

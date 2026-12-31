@@ -77,7 +77,7 @@ namespace Heliopause
             var nowhere=new Orbit(.4,.2,0);
             nowhere.Thrust(new Vector3(0,14000,0));
             Set(game,"Path",nowhere);
-            Require(!game.Path.OrbitSafe && !game.Path.IsBound && game.SpacePrompt(game.Hull.Air.Entry).StartsWith("E   Open the hatch"),"on a path that never comes back the hatch opens as well");
+            Require(!game.Path.OrbitSafe && !game.Path.IsBound && game.SpacePrompt(game.Hull.Air.Entry).StartsWith("E   Open the side door"),"on a path that never comes back the hatch opens as well");
             foreach(float speed in new[]{300f,3000,30000})
             {
                 var falling=new Orbit(.4,.2,0);

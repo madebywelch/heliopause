@@ -161,7 +161,7 @@ namespace Heliopause
             (Item switch
             {
                 Tool.Thread or Tool.CoatedThread=>Charge>=0 && Charge<Stuff.ThreadLife(Item) && Charge==Math.Truncate(Charge),
-                Tool.Fitting=>Charge==(byte)HomeKind.Furnace || Charge==(byte)HomeKind.Locker,
+                Tool.Fitting=>Charge==(byte)HomeKind.Furnace || Charge==(byte)HomeKind.Locker || Charge==(byte)HomeKind.PowerPost,
                 Tool.Tripod=>Charge is >=0 and <=DrillMl,
                 Tool.Canister=>Charge>=0 && Charge<=OilCapacity && Charge==Math.Truncate(Charge),
                 Tool.Cartridge or Tool.CabinSuit or Tool.FieldSuit or Tool.ColdSuit=>Charge>=0 && Charge<=Items.Tank(Item),

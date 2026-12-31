@@ -693,7 +693,7 @@ namespace Heliopause
 
         internal static Opening Hole(Vector3 p,Vector3 n,Pane zone,bool hatch,float size=1,Vector3 source=default,HullGash gash=default)
         {
-            if(hatch) return new(p,n,n.z>.5f?"Cargo gate gasket ruptured":"Hatch gasket ruptured",10,Pane.None,true,1,source,HullGash.Rim(n));
+            if(hatch) return new(p,n,n.z>.5f?"Cargo gate gasket ruptured":"Door gasket ruptured",10,Pane.None,true,1,source,HullGash.Rim(n));
             // A small tear leaves time to find it. A large one empties the room in seconds.
             float rate=zone==Pane.None ? 25 : 21;
             if(gash.Any) rate=Mathf.Lerp(8,50,size=gash.Size);

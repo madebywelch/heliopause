@@ -715,7 +715,7 @@ namespace Heliopause
                     Prompt=aft?"E   Connect Dray wiring":"E   Stow Dray wiring";
                 }
                 else if(ship.Carrier>=0) Prompt="A crewmate has the Dray cable";
-                else if(aft) Prompt="Bring the Dray cable from the port hatch";
+                else if(aft) Prompt="Bring the Dray cable from the port side door";
                 else if(Full || Home.Ledger.CarryingCable(FreightPeer)) Prompt="Hands full";
                 else { wireRequest=HomeShipOrder.Request.Take; Prompt="E   Take Dray cable to the aft socket"; }
                 atWire=true;
@@ -783,6 +783,7 @@ namespace Heliopause
                         !view.Site.Lockers[fitting].Empty?"E   Collect returns":
                         view.Site.DrayBerth(thing)?Creative?"E   Order a Dray    F   Plan a Turnstone (construction unavailable)":$"E   Order a Dray    F   Plan a Turnstone for {CourierManifest.TurnstoneBars} hard alloy bars (construction unavailable)":HomeLedger.Explain(HomeRefusal.ShipBerth),
                     HomeKind.Locker=>"E   Open locker",
+                    HomeKind.Chair when Feet.Grounded && !Build.Active && Crew?.ChairBusy(view.Site,thing)!=true=>HandsFull?"Hands full":"E   Sit down",
                     // With something in his hands nobody opens it, and then it must not say so.
                     HomeKind.Furnace=>HandsFull?"Hands full":HomeField.Fire(view.Site,fitting,brief:true,creative:Creative)+"\nE   Open the furnace",
                     HomeKind.Printer=>Goods.PromptAt(view,fitting),
@@ -1062,6 +1063,11 @@ namespace Heliopause
             if(homeFitting!=0)
             {
                 if(!site.Fittings.TryGetValue(homeFitting,out var thing)) return;
+                if(thing.Kind==HomeKind.Chair)
+                {
+                    if(!HandsFull) SitAtHome(homeView,thing);
+                    return;
+                }
                 if(thing.Kind==HomeKind.OilTank) { TransferOil(thing,false); return; }
                 if(thing.Kind==HomeKind.DrayOutline)
                 {

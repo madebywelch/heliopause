@@ -557,8 +557,8 @@ namespace Heliopause
             else if(KitButton(new Rect(652,y,152,42),UseKey+"   Keep",true)) Keep();
         }
 
-        string BackKey => game.Hands.OnPad?Hands.Sign(Btn.Circle).ToString():"Esc";
-        string UseKey => game.Hands.OnPad?Hands.Sign(Btn.Cross).ToString():"Enter";
+        string BackKey => game.Hands.OnPad?Hands.Sign(Btn.Circle).ToString():KeyMap.Cap("Escape");
+        string UseKey => game.Hands.OnPad?Hands.Sign(Btn.Cross).ToString():KeyMap.Cap("Enter");
 
         void MeasureBar(float y)
         {

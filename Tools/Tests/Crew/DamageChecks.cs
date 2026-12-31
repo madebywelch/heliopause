@@ -131,7 +131,7 @@ namespace Heliopause
             var aft=Read(CrewDamage.Encode(new CrewDamage.Snapshot { Revision=14, Holes=new[]{
                 HullDamage.Hole(gasket,Vector3.forward,HullDamage.Pane.None,true)}}));
             Expect(aft.Holes[0].Fault=="Cargo gate gasket ruptured" &&
-                HullDamage.Hole(new Vector3(2.749f,1,-4.1f),Vector3.left,HullDamage.Pane.None,true).Fault=="Hatch gasket ruptured",
+                HullDamage.Hole(new Vector3(2.749f,1,-4.1f),Vector3.left,HullDamage.Pane.None,true).Fault=="Door gasket ruptured",
                 "stern and side hatch hints name their own pressure boundary");
             var air=new ShipAir();
             air.Step(3,0,true,ShipType.Dray.Air,holes:aft.Holes);

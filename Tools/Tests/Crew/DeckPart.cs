@@ -339,7 +339,7 @@ namespace Heliopause
                 Verify(!game.SideHatchOpen,"out-of-reach hatch request ignored");
                 Place(AtHatch(game.ObservedHull,1.4f));
                 LookAt(game.steps.HatchBounds.center);
-                yield return Wait("guest can reach hatch from inside",()=>game.Prompt.Contains("Open hatch"));
+                yield return Wait("guest can reach hatch from inside",()=>game.Prompt.Contains("Open side door"));
                 yield return Tap(Key.E);
             }
             yield return Wait("passenger opens shared side hatch",()=>game.HatchAperture>.96f &&
@@ -395,7 +395,7 @@ namespace Heliopause
             {
                 Place(AtHatch(game.ObservedHull,1.4f));
                 LookAt(game.steps.HatchBounds.center);
-                yield return Wait("guest regains hatch control",()=>game.Prompt.Contains("Open hatch"));
+                yield return Wait("guest regains hatch control",()=>game.Prompt.Contains("Open side door"));
                 yield return Tap(Key.E);
             }
             yield return Wait("unlocked side hatch open",()=>game.HatchAperture>.96f);

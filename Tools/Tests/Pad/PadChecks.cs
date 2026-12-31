@@ -442,7 +442,7 @@ namespace Heliopause
             string sq=Hands.Sign(Btn.Square).ToString(), tri=Hands.Sign(Btn.Triangle).ToString(), dn=Hands.Sign(Btn.Down).ToString();
             foreach(var same in new[]{ "H E L I O P A U S E","N A V","V E S P E R","0.0 M/S","V/S","L 0.2°","R 144.5°","45.6° S    34.1° E","12 M","18.3% O2","AT SPEED","SUIT / NAV","A closed door","E" })
                 Require(game.Hands.Say(same)==same,$"\"{same}\" has no key in it");
-            foreach(var (keys,signs) in new[]{ ("E   Open hatch     Check drop",sq+"   Open hatch     Check drop"), ("Press E or F to stand.",$"Press {sq} or {tri} to stand."),
+            foreach(var (keys,signs) in new[]{ ("E   Open side door     Check drop",sq+"   Open side door     Check drop"), ("Press E or F to stand.",$"Press {sq} or {tri} to stand."),
                 ("F   Ride cargo trike     R   Connect charger and O2",$"{tri}   Ride cargo trike     {Hands.Sign(Btn.Right)}   Connect charger and O2"),
                 ("Press B to deploy the boarding steps.",$"Press {dn} to deploy the boarding steps."), ("Hold Shift to run or Ctrl to crouch.",$"Hold {Hands.Sign(Btn.L3)} to run or {Hands.Sign(Btn.Circle)} to crouch."),
                 ("Option + E send robot",$"Hold {Hands.Sign(Btn.Circle)}, press {sq} to send robot"),
@@ -550,7 +550,7 @@ namespace Heliopause
         {
             game.OpenTitle();
             yield return Frames(8);
-            Require(!game.Hands.OnPad && game.Hands.Say("E   Open hatch")=="E   Open hatch","keys are shown until a button is pressed");
+            Require(!game.Hands.OnPad && game.Hands.Say("E   Open side door")=="E   Open side door","keys are shown until a button is pressed");
             // Settings and back, down the menu and up again.
             yield return Tap(Btn.Options);
             Require(game.Hands.OnPad && game.TitleSettings,"Options opens the settings from the title");
@@ -1082,7 +1082,7 @@ namespace Heliopause
             yield return Walk(0,KestrelWalk.Entrance);
             yield return Walk(1.35f,KestrelWalk.Entrance);
             yield return Aim(game.steps.HatchBounds.center);
-            Require(game.Prompt.Contains("Open hatch"),"the hatch is in reach");
+            Require(game.Prompt.Contains("Open side door"),"the hatch is in reach");
             yield return Tap(Btn.Square);
             yield return Until(() => game.HatchAperture==1,5,"Square opens the hatch");
             if(game.steps.Laddered)
@@ -1524,7 +1524,7 @@ namespace Heliopause
             yield return Until(() => !game.DoorOpen && !game.Venting,40,"sealed in orbit");
             yield return Walk(1.35f,KestrelWalk.Entrance);
             yield return Aim(game.steps.HatchBounds.center);
-            Require(game.Prompt.Contains("Open the hatch") && game.Prompt.Contains("The air goes out"),"the hatch opens to space and says what it costs, "+game.Prompt);
+            Require(game.Prompt.Contains("Open the side door") && game.Prompt.Contains("The air goes out"),"the hatch opens to space and says what it costs, "+game.Prompt);
             yield return Tap(Btn.Square);
             yield return Until(() => game.Venting && !game.HatchRequested,5,"Square lets the air out before the hatch moves");
             Require(game.Hands.Say("Opening with air inside. Hold Ctrl to brace.").Contains($"Hold {Hands.Sign(Btn.Circle)} to brace"),"the hint names the button to brace with");

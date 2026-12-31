@@ -64,6 +64,7 @@ namespace Heliopause
         Rect Pixels(Rect r) => new(Pixel(new Vector2(r.xMin,r.yMax)),r.size*Scale);
         public Vector2 WorldPixel(int world)=>Pixel(plot.Centre(world));
         public Rect WorldLabel(int world)=>Pixels(plot.Tag(world));
+        internal Rect PlacesButton=>Pixels(placesButton);
         internal Rect WorldPathButton=>Pixels(worldPath);
         public Rect WaypointButton=>Pixels(SpotVisible?spotAction:set);
         public Rect JumpButton=>Pixels(SpotVisible?spotAction:jump);

@@ -61,7 +61,7 @@ namespace Heliopause
         // pulls on. Only its rail and length arrive. The rest is worked out.
         internal struct Tie
         {
-            internal bool Floating, Hauling, Gripping, Outside;
+            internal bool Floating, Hauling, Gripping, Outside, HomeChair;
             internal ShipType Ship;
             internal Lifeline.Rail Rail;
             internal float Line, Gate, Tower;
@@ -222,7 +222,7 @@ namespace Heliopause
 
             bool snap=!body.gameObject.activeSelf || (walking && walking.gameObject.activeSelf==seated);
             if(walking && walking.gameObject.activeSelf==seated) walking.gameObject.SetActive(!seated);
-            bool atDesk=seated && desk!=null && PilotSeat.AtDesk(seat);
+            bool atDesk=seated && desk!=null && (tie.HomeChair || PilotSeat.AtDesk(seat));
             if(desk!=null && desk.body.gameObject.activeSelf!=atDesk) desk.body.gameObject.SetActive(atDesk);
             if(seatedPilot && seatedPilot.gameObject.activeSelf!=(seated && !atDesk)) seatedPilot.gameObject.SetActive(seated && !atDesk);
             if(!body.gameObject.activeSelf) body.gameObject.SetActive(true);
@@ -266,6 +266,14 @@ namespace Heliopause
             if(seated)
             {
                 var ship=tie.Ship??Fleet.Active;
+                var rig=atDesk?desk:chair;
+                if(tie.HomeChair && rig!=null)
+                {
+                    rig.AtHome(feet,facing,true);
+                    return;
+                }
+                // AtHome lowered this clone to the cloth. Ship seats use its origin.
+                if(rig!=null) rig.body.SetLocalPositionAndRotation(Vector3.zero,Quaternion.identity);
                 if(atDesk)
                 {
                     desk.Pose(seat,ship,externalDeck);
