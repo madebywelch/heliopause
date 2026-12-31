@@ -93,6 +93,7 @@ namespace Heliopause
             "SuitAlloy"=>(Kind.Alloy,new Color32(158,155,149,255),.56f,.55f),
             // Polycarbonate with a breath of gold on it, against the glare.
             "Shield"=>(Kind.Enamel,new Color32(150,104,48,255),.95f,.9f),
+            "SuitLampOff"=>(Kind.Metal,new Color32(214,212,204,255),.86f,0),
             "SuitLamp"=>(Kind.Lamp,new Color32(214,212,204,255),.86f,0),
             _=>null
         };

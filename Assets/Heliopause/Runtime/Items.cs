@@ -188,7 +188,7 @@ namespace Heliopause
         internal bool Bin;
         // One bit for every place that takes something. A pack has as many as the suit has pockets.
         internal uint Open=uint.MaxValue;
-        // A canister fill or foam gun transfer is waiting for the owner to answer.
+        // A locker transfer, canister fill or foam gun transfer is waiting for the owner to answer.
         internal int Reserved=-1;
 
         internal ItemStore(int size,int hangers=0) => (Slots,Hangers)=(new ItemStack[size],hangers);
@@ -230,7 +230,7 @@ namespace Heliopause
         internal int Room(Tool item,int first=0)
         {
             int limit=Items.Of(item).Limit;
-            for(int i=0;i<Slots.Length;i++) if(Slots[i].Item==item && Slots[i].Count<limit) return i;
+            for(int i=0;i<Slots.Length;i++) if(i!=Reserved && Slots[i].Item==item && Slots[i].Count<limit) return i;
             return Free(item,first);
         }
         // An empty place that takes it.
@@ -261,7 +261,7 @@ namespace Heliopause
         internal int Fits(Tool item)
         {
             int limit=Items.Of(item).Limit, n=0;
-            for(int i=0;i<Slots.Length;i++) n+=Slots[i].Empty?Takes(i,item)?limit:0:Slots[i].Item==item?limit-Slots[i].Count:0;
+            for(int i=0;i<Slots.Length;i++) if(i!=Reserved) n+=Slots[i].Empty?Takes(i,item)?limit:0:Slots[i].Item==item?limit-Slots[i].Count:0;
             return n;
         }
 
@@ -271,7 +271,7 @@ namespace Heliopause
             int limit=Items.Of(item).Limit, left=count;
             for(;left>0;slot=-1)
             {
-                if((uint)slot>=(uint)Slots.Length || (Slots[slot].Empty ? !Takes(slot,item) : Slots[slot].Item!=item || Slots[slot].Count>=limit)) slot=Room(item,first);
+                if((uint)slot>=(uint)Slots.Length || slot==Reserved || (Slots[slot].Empty ? !Takes(slot,item) : Slots[slot].Item!=item || Slots[slot].Count>=limit)) slot=Room(item,first);
                 if(slot<0) break;
                 int n=Math.Min(left,limit-Slots[slot].Count);
                 var fresh=ItemStack.Of(item,n);

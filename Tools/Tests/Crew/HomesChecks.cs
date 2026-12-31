@@ -161,6 +161,58 @@ namespace Heliopause
             yield return Wait("empty bin packs up",()=>!site.Has(HomeKind.Compost) && Land.Stock(guest)==HomeLedger.Issued-55);
         }
 
+        IEnumerator LockerMoves(HomeSite site,ushort id)
+        {
+            var locker=site.Lockers[id];
+            if(IsHost)
+            {
+                var race=new ItemStore(ItemStore.Locker);
+                race.Slots[0]=ItemStack.Of(Tool.Steel,9);
+                int seen=race.Revision;
+                ItemStack first=default,second=default;
+                Verify(CrewHomes.Exchange(race,seen,0,4,false,ref first) &&
+                    !CrewHomes.Exchange(race,seen,0,4,false,ref second) &&
+                    first.Count==4 && second.Empty && race.Holds(Tool.Steel)==5,"only one guest wins the same revision");
+            }
+            else
+            {
+                var homes=crew.Get<CrewHomes>();
+                var pack=game.Pack;
+                var bag=pack.Store;
+                var saved=(ItemStack[])bag.Slots.Clone();
+                bag.Clear();
+                bag.Slots[8]=ItemStack.Of(Tool.Steel,9);
+                bag.Slots[9]=ItemStack.Of(Tool.Steel,4);
+                bag.Slots[10]=ItemStack.Of(Tool.Glass,3);
+                game.OpenLocker(site,id);
+                locker.Revision--;
+                pack.TransferAcross(8,Inventory.Transfer.Stack);
+                Verify(bag.Reserved==8 && !bag.Takes(8,Tool.Glass),"reserve the refund pocket");
+                yield return Wait("stale deposit returned",()=>!homes.Busy && bag.Slots[8].Count==9 && locker.Empty);
+                pack.TransferAcross(8,Inventory.Transfer.Half);
+                yield return Wait("guest deposits half",()=>!homes.Busy && locker.Holds(Tool.Steel)==4);
+                pack.TransferAcross(8,Inventory.Transfer.One);
+                yield return Wait("one joins the stack",()=>!homes.Busy && locker.Slots[0].Count==5);
+                pack.TransferAcross(8,Inventory.Transfer.Kind);
+                yield return Wait("both steel stacks sent",()=>!homes.Busy && locker.Slots[0].Count==13 && bag.Holds(Tool.Glass)==3);
+                pack.TransferAcross(10,Inventory.Transfer.Stack);
+                yield return Wait("glass sent",()=>!homes.Busy && locker.Holds(Tool.Glass)==3);
+                for(int i=0;i<bag.Slots.Length;i++) bag.Slots[i]=ItemStack.Of(Tool.Foam);
+                int start=Inventory.SlotCount;
+                Verify(!pack.SendAcross(start) && !homes.Busy,"full pack leaves the locker alone");
+                bag.Slots[8]=ItemStack.Of(Tool.Steel,48);
+                bag.Slots[9]=bag.Slots[10]=default;
+                pack.TransferAcross(start,Inventory.Transfer.All);
+                Verify(bag.Reserved==8 && bag.Room(Tool.Steel)!=8,"reserve the merge");
+                yield return Wait("merge, overflow and glass arrive",()=>!homes.Busy && locker.Empty &&
+                    bag.Slots[8].Count==50 && bag.Holds(Tool.Steel)==61 && bag.Holds(Tool.Glass)==3);
+                Verify(bag.Load(saved),"restore guest pack");
+                pack.Recount();
+                pack.Close(game);
+            }
+            yield return Sync("locker-transfers");
+        }
+
         // Each pilot starts a home beside their own ship. The host decides, and
         // both see the same walls, stock, names and lockers.
         IEnumerator SharedHome()
@@ -289,6 +341,7 @@ namespace Heliopause
             yield return Wait("the locker is empty for both",()=>mine.Lockers[id].Empty);
             Verify(game.Home.Of(mine).Pieces.Count>6,"both machines draw it with its own legs and rims");
             yield return Sync("home-done");
+            yield return LockerMoves(mine,id);
             yield return FedHome(mine);
             yield return SharedPrinter(mine);
             yield return SharedFrames();

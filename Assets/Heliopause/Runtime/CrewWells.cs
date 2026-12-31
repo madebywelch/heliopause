@@ -185,7 +185,7 @@ namespace Heliopause
 
         internal void Operate(PumpAction action,Perch site,Vector3 mouth,int slot)
         {
-            if(crew.IsHost || !drill.Store.SurveyReady || crew.Returning || Operating || Dipping!=0) return;
+            if(crew.IsHost || !drill.Store.SurveyReady || crew.Returning || Operating || Dipping!=0 || crew.Get<CrewHomes>().AwaitingLocker) return;
             if(action==PumpAction.Plug && Pilot(0)==null && !game.Cutter.Cable(out _))
             {
                 game.CrewNotice("Need a parked ship with a free port within 30 m");
@@ -374,7 +374,7 @@ namespace Heliopause
 
         bool RequestOil(int slot,int strokes,double east,double north)
         {
-            if(crew.IsHost || Operating || Dipping!=0 || crew.Returning || crew.Get<CrewHomes>().Building!=0 ||
+            if(crew.IsHost || Operating || Dipping!=0 || crew.Returning || crew.Get<CrewHomes>().Building!=0 || crew.Get<CrewHomes>().AwaitingLocker ||
                 game.Goods.OilReserved(slot)) return false;
             word=Word.Fine;
             Dipping=++dips;
@@ -658,7 +658,7 @@ namespace Heliopause
                     return Verdict.Applied;
                 case Report.Ready when r.BaseStream.Length==1 && drill.Store.Survey==PoolStore.Replay.Receiving:
                     pending=0;
-                    if(Dipping==0) game.Pack.Store.Reserved=-1;
+                    if(Dipping==0 && !crew.Get<CrewHomes>().AwaitingLocker) game.Pack.Store.Reserved=-1;
                     drill.Store.Survey=PoolStore.Replay.Complete;
                     return Verdict.Applied;
                 case Report.Bed when r.BaseStream.Length==15:

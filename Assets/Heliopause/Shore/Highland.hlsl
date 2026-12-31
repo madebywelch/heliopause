@@ -42,6 +42,22 @@ float3 WetRock(float3 q, Slope s, float detail, float footprint)
     return stone;
 }
 
+float _SunFloor; // 1 from land 4 on, from IslandStream.cs
+
+// Short floods sort what they carry onto a hot dry plain. Pebbles stay on the
+// apron and close into a dark pavement (x), pale silt settles on the low grades
+// beyond (y). Gullies, rivers and wet country keep the soil they have. Broken
+// is a field of about 50 m that makes lobes of the edge between the two.
+static const float3 SunPavement = float3(.108,.098,.086), SunFines = float3(.400,.335,.245);
+float2 SunFloor(Slope s, float4 region, float heat, float broken)
+{
+    float dry = heat*region.x*smoothstep(1.5,4,s.height)
+        *(1-smoothstep(.04,.20,s.flow))*(1-smoothstep(.10,.45,-s.cut));
+    float grade = sqrt(max(0,1/max(.01,s.steep*s.steep)-1));
+    float apron = smoothstep(.035,.105,grade+.07*(broken-.5));
+    return dry*float2(apron*(1-smoothstep(.45,.75,grade)),1-apron);
+}
+
 // Everything but the trees.
 float3 OpenSlope(float3 q, Slope s, float footprint, float4 region, float2 bands, float3 cover)
 {
@@ -61,6 +77,12 @@ float3 OpenSlope(float3 q, Slope s, float footprint, float4 region, float2 bands
     float hold = smoothstep(.54,.73,s.steep+.10*(patch-.5)-(.05+.09*far)*s.cut-.055*far);
     float3 turf = BiomeTint(region,0,bands,cover)*(.62+.50*detail+.34*(patch-.5));
     turf *= (1-.24*saturate(-s.cut))*lerp(1,grit,.55);
+    [branch] if (_SunFloor>.5 && bands.y>0)
+    {
+        float2 sorted = SunFloor(s,region,bands.y,patch);
+        float tone = (.72+.34*detail+.22*patch)*lerp(1,grit,.55);
+        turf = lerp(lerp(turf,SunPavement*tone,sorted.x),SunFines*tone,sorted.y);
+    }
     hold *= smoothstep(.6,2.2,s.height);
     float3 ground = turf;
     [branch] if (hold<.999) ground = lerp(WetRock(q,s,detail,footprint)*grit,turf,hold);

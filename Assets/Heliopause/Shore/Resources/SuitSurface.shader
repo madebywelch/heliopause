@@ -506,6 +506,8 @@ Shader "Heliopause/Suit"
                 input.normalizedScreenSpaceUV=GetNormalizedScreenSpaceUV(i.positionCS);
                 input.preExposureMultiplier=GetPreExposureMultiplier();
                 SurfaceData s=(SurfaceData)0;
+                // The neck ring lamps come up as the daylight goes.
+                if(_Kind>5.5) s.emission=half3(5.2,4.7,3.9)*(1-smoothstep(.10,.55,dot(GroundLight(),.333)));
                 s.alpha=1;
                 s.albedo=f.albedo;
                 s.metallic=f.metallic;

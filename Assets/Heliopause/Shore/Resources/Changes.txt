@@ -1,3 +1,8 @@
+0478
+- Your suit lights the hull on dark spacewalks
+- Hot dry basins have dark gravel slopes and pale silt floors
+- Split stacks and move items in batches at a friend's locker
+
 0477
 - Stepping in and out of your ship runs much smoother
 - Rocks no longer grow across your home's door when you continue

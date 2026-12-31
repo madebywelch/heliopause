@@ -20,7 +20,7 @@ namespace Heliopause
 
         internal bool Order(byte site,int crates,int slot)
         {
-            if(Building!=0 || order.open || crates==0) return false;
+            if(Building!=0 || pocket>=0 || order.open || crates==0) return false;
             // Out of the hand first, so they are never in two places.
             if(crates<0) crates=-game.Pack.Store.Draw(slot,-crates);
             if(crates==0) return false;
@@ -96,6 +96,7 @@ namespace Heliopause
             if(left>0) Ask(0,-left,-1);
             if(no!=HomeRefusal.None) game.CrewNotice(HomeLedger.Explain(no));
             game.Pack.Recount();
+            game.Pack.ContinueBatch(no==HomeRefusal.None && left==0);
             return true;
         }
 

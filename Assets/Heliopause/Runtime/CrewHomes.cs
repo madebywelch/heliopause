@@ -514,6 +514,11 @@ namespace Heliopause
 
         public override void Dispose()
         {
+            if(pocket>=0)
+            {
+                game.Pack.Store.Reserved=-1;
+                game.Pack.ContinueBatch(false);
+            }
             if(BuyingPrint) ReturnBars();
             if(Building!=0 && requested.Action is HomeAction.Repack or HomeAction.Craft) game.Pack.Store.Reserved=-1;
             if(game==null && Homes.Ledger==Ledger) Homes.Ledger=null;
@@ -548,7 +553,9 @@ namespace Heliopause
         }
 
         // A guest has one question open at a time.
-        internal bool Busy => Building!=0 || Time.unscaledTime<waiting;
+        internal bool Busy => Building!=0 || pocket>=0 || Time.unscaledTime<waiting;
+        internal bool LockerBusy => Busy || order.open || crew.Returning || crew.Get<CrewWells>() is { Operating:true };
+        internal bool AwaitingLocker => pocket>=0;
         internal int Building { get; private set; }
         byte[] pending;
         HomeEdit requested;
@@ -1431,68 +1438,118 @@ namespace Heliopause
             return true;
         }
 
-        // Asks for one stack out of a locker, or puts one in. The guest gives it
-        // out of its hands first, so it is never in two places.
-        internal bool Swap(int from,int to)
+        // Homes is an ordered log. Only Grant releases this pocket, even
+        // when another guest changes the locker while the request is out.
+        int pocket=-1;
+        ItemStack deposit;
+
+        internal bool Swap(int from,int to,int count)
         {
             var pack=game.Pack;
-            if(pack.LockerSite==null || Busy) return false;
+            if(pack.LockerSite==null) return false;
             bool put=from<Inventory.SlotCount;
-            int own=put?from:to, slot=(put?to:from)-Inventory.SlotCount;
-            var there=pack.Beside.Slots[slot];
-            var stack=pack.Store.Slots[own];
-            if(put ? stack.Empty || pack.Store.Reserved==own || !there.Empty || !pack.Beside.Takes(slot,stack.Item) : there.Empty || !stack.Empty) return false;
-            waiting=Time.unscaledTime+Patience;
-            if(put) { pack.Store.Slots[own]=default; pack.Store.Revision++; }
-            Ask(pack.LockerSite.Id,pack.Locker,pack.Beside.Revision,slot,own,put,stack);
+            return Ask(pack.LockerSite,pack.Locker,(put?to:from)-Inventory.SlotCount,put?from:to,put,count);
+        }
+
+        internal bool Fetch(HomeSite site,ushort locker,int slot,int own) =>
+            Ask(site,locker,slot,own,false,int.MaxValue);
+
+        bool Ask(HomeSite site,ushort locker,int slot,int own,bool put,int count)
+        {
+            var pack=game.Pack.Store;
+            if(LockerBusy || pack.Reserved>=0 || !site.Lockers.TryGetValue(locker,out var store) ||
+                (uint)slot>=store.Slots.Length || (uint)own>=pack.Slots.Length) return false;
+            var source=put?pack.Slots[own]:store.Slots[slot];
+            var target=put?store.Slots[slot]:pack.Slots[own];
+            if(source.Empty || !target.Empty && target.Item!=source.Item ||
+                !(put?store.Takes(slot,source.Item):pack.Takes(own,source.Item))) return false;
+            count=Math.Min(count,Math.Min(source.Count,Items.Of(source.Item).Limit-target.Count));
+            if(count<=0) return false;
+            if(put)
+            {
+                var hand=new ItemStore(1);
+                if(!Items.Move(pack,own,pack.Revision,hand,0,0,count)) return false;
+                deposit=hand.Slots[0];
+            }
+            pack.Reserved=pocket=own;
+            Send(Pack(w=>
+            {
+                w.Write((byte)Kind.Ask);
+                w.Write(site.Id); w.Write(locker); w.Write(store.Revision);
+                w.Write((byte)slot); w.Write((byte)count); w.Write(put);
+                if(put) CrewGear.State.Write(w,deposit);
+            }),0);
             return true;
         }
 
-        // The same for a thing that lies ready in a machine.
-        internal bool Fetch(HomeSite site,ushort locker,int slot,int own)
+        // Exactly the requested amount or nothing. A second reader of the
+        // same revision loses the race even if the first took only half.
+        internal static bool Exchange(ItemStore store,int seen,int slot,int count,bool put,ref ItemStack stack)
         {
-            if(Busy || !site.Lockers.TryGetValue(locker,out var store)) return false;
-            waiting=Time.unscaledTime+Patience;
-            Ask(site.Id,locker,store.Revision,slot,own,false,default);
+            if(store==null || store.Revision!=seen || (uint)slot>=store.Slots.Length || count<=0) return false;
+            var there=store.Slots[slot];
+            var hand=new ItemStore(1);
+            if(put)
+            {
+                if(!stack.Valid || stack.Empty || stack.Count!=count || !there.Empty && there.Item!=stack.Item ||
+                    there.Count+count>Items.Of(stack.Item).Limit) return false;
+                hand.Slots[0]=stack;
+                return Items.Move(hand,0,0,store,slot,seen,count);
+            }
+            if(there.Count<count || !Items.Move(store,slot,seen,hand,0,0,count)) return false;
+            stack=hand.Slots[0];
             return true;
-        }
-
-        void Ask(byte site,ushort locker,int revision,int slot,int own,bool put,ItemStack stack) => Send(Pack(w=>
-        {
-            w.Write((byte)Kind.Ask);
-            w.Write(site); w.Write(locker); w.Write(revision);
-            w.Write((byte)slot); w.Write((byte)own); w.Write(put);
-            if(put) CrewGear.State.Write(w,stack);
-        }),0);
-
-        static byte[] Hand(int own,in ItemStack stack)
-        {
-            var given=stack;
-            return Pack(w=> { w.Write((byte)Kind.Grant); w.Write((byte)own); CrewGear.State.Write(w,given); });
         }
 
         bool Serve(int source,BinaryReader r)
         {
             byte id=r.ReadByte();
             ushort locker=r.ReadUInt16();
-            int seen=r.ReadInt32(), slot=r.ReadByte(), own=r.ReadByte();
+            int seen=r.ReadInt32(), slot=r.ReadByte(), count=r.ReadByte();
             bool put=r.ReadBoolean();
             var stack=put?CrewGear.State.Stack(r):default;
-            if(slot>=ItemStore.Locker || own>=Inventory.SlotCount || !stack.Valid || put && stack.Empty) return false;
+            if(!End(r) || slot>=ItemStore.Locker || count==0 || !stack.Valid || put && stack.Count!=count) return false;
             var site=Ledger.Find(id);
             ItemStore store=null;
             bool open=site!=null && site.Lockers.TryGetValue(locker,out store) && site.Fittings.TryGetValue(locker,out var thing) &&
                 world.Reaches(source,site,thing.Position);
-            if(put)
+            bool accepted=open && (!put || !Benches.State(site,locker).Running) && Exchange(store,seen,slot,count,put,ref stack);
+            // The next move needs the host's current slots and revision first.
+            if(open) Send(Contents(site,locker,store),source);
+            Send(Pack(w=>
             {
-                if(open && !Benches.State(site,locker).Running && store.Slots[slot].Empty && store.Takes(slot,stack.Item)) { store.Slots[slot]=stack; store.Revision++; }
-                else Send(Hand(own,stack),source);
-                return true;
+                w.Write((byte)Kind.Grant);
+                w.Write(accepted);
+                if(accepted && !put) CrewGear.State.Write(w,stack);
+            }),source);
+            return true;
+        }
+
+        bool Granted(BinaryReader r)
+        {
+            bool accepted=r.ReadBoolean();
+            var stack=accepted && deposit.Empty?CrewGear.State.Stack(r):accepted?default:deposit;
+            if(!End(r) || pocket<0 || !stack.Valid || accepted && deposit.Empty && stack.Empty) return false;
+            var pack=game.Pack.Store;
+            pack.Reserved=-1;
+            if(!stack.Empty)
+            {
+                // The pocket may have closed with a suit change. Its contents
+                // still belong there, just like items in other closed pockets.
+                ref var target=ref pack.Slots[pocket];
+                if(target.Empty) target=stack;
+                else
+                {
+                    target.Count+=stack.Count;
+                    target.Charge+=stack.Charge;
+                }
+                pack.Revision++;
             }
-            if(!open || store.Revision!=seen || store.Slots[slot].Empty) { Send(new[]{(byte)Kind.Refused,(byte)HomeRefusal.Changed},source); return true; }
-            Send(Hand(own,store.Slots[slot]),source);
-            store.Slots[slot]=default;
-            store.Revision++;
+            pocket=-1;
+            deposit=default;
+            game.Pack.Recount();
+            if(!accepted) game.CrewNotice(HomeLedger.Explain(HomeRefusal.Changed));
+            game.Pack.ContinueBatch(accepted);
             return true;
         }
 
@@ -1554,22 +1611,7 @@ namespace Heliopause
                     if((HomeRefusal)r.ReadByte() is var left && left!=HomeRefusal.None) game.Build.Heard(left);
                     if(done==HomeAction.Repair) game.Mended();
                     return true;
-                case Kind.Grant:
-                    waiting=0;
-                    int own=r.ReadByte();
-                    var stack=CrewGear.State.Stack(r);
-                    if(!stack.Valid || stack.Empty) return false;
-                    var pack=game.Pack.Store;
-                    if((uint)own>=(uint)pack.Slots.Length || !pack.Slots[own].Empty) own=pack.Room(stack.Item,Inventory.BeltSize);
-                    if(own<0) return true;
-                    if(pack.Slots[own].Empty) pack.Slots[own]=stack;
-                    else
-                    {
-                        pack.Slots[own].Count++;
-                        pack.Slots[own].Charge+=stack.Charge;
-                    }
-                    pack.Revision++;
-                    return true;
+                case Kind.Grant: return Granted(r);
                 case Kind.Gone:
                     byte removed=r.ReadByte();
                     if(!End(r)) return false;
@@ -1603,8 +1645,6 @@ namespace Heliopause
 
         bool Fill(BinaryReader r)
         {
-            // Also the answer to a stack that was handed in.
-            waiting=0;
             var site=Ledger.Find(r.ReadByte());
             ushort locker=r.ReadUInt16();
             int revision=r.ReadInt32();

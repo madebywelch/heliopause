@@ -184,6 +184,7 @@ namespace Heliopause
 
         internal void Hide()
         {
+            batch.Clear();
             CancelDrag();
             Hover=-1;
             Open=Scoped=ChoosingItems=false;
@@ -336,14 +337,15 @@ namespace Heliopause
         }
 
         // Set by the crew when the open locker belongs to another machine.
-        internal Func<int,int,bool> Remote;
+        internal Func<int,int,int,bool> Remote;
 
         bool Allowed(ItemStore a,int i,ItemStore b,int j,int count)
         {
-            // A guest requests a whole stack into a vacant place. Rearranging
-            // the host's copy locally would disappear at the next update.
+            // Only the host can rearrange a locker. Across the boundary
+            // one request moves in one direction, never an exchange.
             if(Remote!=null && (a==Beside || b==Beside) &&
-                (a==b || count<a.Slots[i].Count || !b.Slots[j].Empty)) return false;
+                (a==b || !b.Slots[j].Empty && (b.Slots[j].Item!=a.Slots[i].Item ||
+                 b.Slots[j].Count>=Items.Of(a.Slots[i].Item).Limit))) return false;
             if(user?.Crew?.Get<CrewMakers>() is { Asking:true } &&
                 (a==Store && user.Goods.OilReserved(i) || b==Store && user.Goods.OilReserved(j))) return false;
             var item=a.Slots[i].Item;
@@ -365,7 +367,7 @@ namespace Heliopause
             if(!Find(from,out var a,out int i) || !Find(to,out var b,out int j)) return false;
             if(!Allowed(a,i,b,j,count)) return false;
             var item=a.Slots[i].Item;
-            if(a!=b && Remote!=null) return Remote(from,to);
+            if(a!=b && Remote!=null) return Remote(from,to,count);
             if(!Items.Move(a,i,a.Revision,b,j,b.Revision,count)) return false;
             if(item==Tool.Cartridge) transferEnd=0;
             if(!Bound(equipped)) equipped=Tool.None;

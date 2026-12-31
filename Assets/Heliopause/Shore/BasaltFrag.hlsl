@@ -551,6 +551,7 @@
                     upland = ReadUpland(seaUV,float3(0,1,0),dist/max(1,_ScaledScreenParams.y));
                 float4 region = 0;
                 float3 bands = 0;
+                float2 sorted = 0; // Pavement and fines of the sun flats
                 float shoulder = 0;
                 if (ground>0 && island>.5)
                 {
@@ -560,6 +561,13 @@
                     [branch] if (Highland(_WorldVariant)) rise = LifeHeight(upland.rise);
                     region = BiomeWeights(regionPoint,rise,0,climate);
                     bands = ThermalBands(regionPoint,local.y,_WorldVariant,climate);
+                    [branch] if (Highland(_WorldVariant) && _SunFloor>.5 && bands.y*region.x>0)
+                    {
+                        Slope lie = SlopeOf(upland,normalize(i.normal));
+                        lie.height = local.y;
+                        sorted = SunFloor(lie,region,bands.y,Field(regionPoint*.019))*ground;
+                        gravel = max(.85*scar.a,lerp(gravel,.95,sorted.x)*(1-.85*sorted.y));
+                    }
                     // Leave the damp floor and the crown under fines. Follow the
                     // flanks of shallow cuts, broken by the local mineral grain.
                     [branch] if (_BiomeLand>.5 && Highland(_WorldVariant))
@@ -755,6 +763,14 @@
                         }
                     }
                     else gloss = lerp(gloss,.52,wash*region.w*soil*.72);
+                    [branch] if (any(sorted>0))
+                    {
+                        // Bedrock still shows through thin silt. Rain darkens it.
+                        float2 laid = sorted*(1-beach)*(1-.75*turf)*(1-.62*turned)*float2(1,lerp(.35,1,soil));
+                        float3 fines = SunFines*shade*(.80+.24*lightGrain+.16*pores)*(1-.45*_RainAmount)*(1-.66*pool);
+                        albedo = lerp(lerp(albedo,SunPavement*earth*(.70+.60*lightGrain),laid.x),fines,laid.y);
+                        gloss *= 1-.7*laid.y*(1-_RainAmount)*(1-pool);
+                    }
                     // As individual ribbon sedges recede, the daylight catches
                     // their tips. Groundwork carries their actual habitat weight.
                     // These two fields already resolve tillers and tussocks at

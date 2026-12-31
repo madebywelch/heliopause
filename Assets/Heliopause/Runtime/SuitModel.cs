@@ -203,11 +203,23 @@ namespace Heliopause
             PilotBody.Wear(figure,outfit);
         }
 
-        // A suit without anybody in it has no face behind the glass.
+        // A hanging suit has no face behind the glass. Leave the shared worn
+        // materials alone and give only this copy passive lenses.
         internal void Empty(Transform figure)
         {
             foreach(var part in figure.GetComponentsInChildren<MeshRenderer>(true))
+            {
                 if(part.name==BubbleHelmet.Face) part.GetComponent<MeshFilter>().sharedMesh=null;
+                var coat=part.sharedMaterials;
+                bool changed=false;
+                for(int i=0;i<coat.Length;i++)
+                    if(coat[i] && coat[i].name=="SuitLamp")
+                    {
+                        coat[i]=finish.Coat(Outfit.Field,"SuitLampOff");
+                        changed=true;
+                    }
+                if(changed) part.sharedMaterials=coat;
+            }
         }
 
         // Hands closed on a tool, a stick or a case are casts of the same glove.

@@ -123,6 +123,7 @@ namespace Heliopause
             // the regional handover. The contact pass writes its own depth.
             Shader.SetGlobalFloat("_BeachLand", BeachLand(1) ? 1 : 0);
             Shader.SetGlobalFloat("_BiomeLand", ReliefMap.Revision >= 4 ? 1 : 0);
+            Shader.SetGlobalFloat("_SunFloor", ReliefMap.Revision >= 4 ? 1 : 0);
             basalt = new Material(material) { name = "Streamed basalt" };
             basalt.SetShaderPassEnabled("DepthOnly", false);
             region = new RegionalTerrain(material);

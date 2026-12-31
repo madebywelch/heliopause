@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using UnityEngine;
 
 namespace Heliopause
@@ -263,8 +264,7 @@ namespace Heliopause
             string label=$"{n} × {(lifted.Item==Tool.Fitting?HomeShape.Name(lifted.Fitting):Items.Of(lifted.Item).Name)}";
             if(to<0 || to==Dragging) return label+"     /     Choose a slot";
             if(!StillThere || !Resolve(Dragging,ref to,ref n,out float delta,out bool swap))
-                return label+"     /     "+(Remote!=null && (Dragging<SlotCount)!=(to<SlotCount)?
-                    "Whole stacks need an empty slot":"Cannot put that here");
+                return label+"     /     Cannot put that here";
             string place=lifted.Item==Tool.Kit && Aft(to,out var shelf,out _)?
                 (shelf.Site==null?"Ship":"Home")+" building stock":Place(to);
             string action=swap?"Swap with":n<Amount?$"{n} fit in":"To";
@@ -362,8 +362,7 @@ namespace Heliopause
         {
             if(Beside==null) return -1;
             int limit=Items.Of(item).Limit;
-            // The host of another home hands over whole stacks and never tops one up.
-            if(Remote==null) for(int i=0;i<Beside.Slots.Length;i++) if(Beside.Slots[i].Item==item && Beside.Slots[i].Count<limit && Beside.Takes(i,item)) return SlotCount+i;
+            for(int i=0;i<Beside.Slots.Length;i++) if(Beside.Slots[i].Item==item && Beside.Slots[i].Count<limit && Beside.Takes(i,item)) return SlotCount+i;
             for(int i=0;i<Beside.Slots.Length;i++) if(Beside.Slots[i].Empty && Beside.Takes(i,item) && (Racks==null || Racks.Count[i]==0)) return SlotCount+i;
             return -1;
         }
@@ -376,9 +375,8 @@ namespace Heliopause
             var item=At(slot).Item;
             if(slot>=SlotCount)
             {
-                if(Remote==null || item==Tool.Kit)
-                    for(int i=0;i<SlotCount;i++)
-                        if(Store.Slots[i].Item==item && Store.Slots[i].Count<Items.Of(item).Limit && Store.Takes(i,item)) return i;
+                for(int i=0;i<SlotCount;i++)
+                    if(Store.Slots[i].Item==item && Store.Slots[i].Count<Items.Of(item).Limit && Store.Takes(i,item)) return i;
                 return Store.Free(item,BeltSize);
             }
             if(item!=Tool.Kit || Beside.Hangers>0) return BesideRoom(item);
@@ -394,7 +392,7 @@ namespace Heliopause
         {
             if(Beside==null || At(slot).Empty || slot==Store.Reserved ||
                 user?.Crew?.Get<CrewHomes>() is { Building: not 0 } ||
-                Remote!=null && user.Crew.Get<CrewHomes>().Busy) return false;
+                Remote!=null && (Store.Reserved>=0 || user.Crew.Get<CrewHomes>().LockerBusy)) return false;
             int to=AcrossTarget(slot), count=Crates(slot);
             return to>=0 && Resolve(slot,ref to,ref count,out _,out bool swap) && !swap;
         }
@@ -405,17 +403,14 @@ namespace Heliopause
         {
             if(!CanSend(slot)) return default;
             bool kind=false,all=false;
-            if(Remote==null)
-            {
-                int start=slot<SlotCount?0:slot<StripStart?SlotCount:StripStart;
-                int end=slot<SlotCount?SlotCount:slot<StripStart?StripStart:Total;
-                for(int i=start;i<end;i++)
-                    if(i!=slot && CanSend(i))
-                    {
-                        if(SameKind(At(slot),At(i))) kind=true;
-                        else all=true;
-                    }
-            }
+            int start=slot<SlotCount?0:slot<StripStart?SlotCount:StripStart;
+            int end=slot<SlotCount?SlotCount:slot<StripStart?StripStart:Total;
+            for(int i=start;i<end;i++)
+                if(i!=slot && CanSend(i))
+                {
+                    if(SameKind(At(slot),At(i))) kind=true;
+                    else all=true;
+                }
             return (true,Single(slot) && Crates(slot)>1,kind,all);
         }
 
@@ -428,13 +423,49 @@ namespace Heliopause
                 return;
             }
             if(action==Transfer.Stack) { SendAcross(slot); return; }
-            if(Remote!=null || !CanSend(slot)) return;
+            if(!CanSend(slot)) return;
             var source=At(slot);
             int start=slot<SlotCount?0:slot<StripStart?SlotCount:StripStart;
             int end=slot<SlotCount?SlotCount:slot<StripStart?StripStart:Total;
+            if(Remote!=null)
+            {
+                QueueMove(slot,Crates(slot));
+                for(int i=start;i<end;i++)
+                    if(i!=slot && (action==Transfer.All || SameKind(source,At(i))) && CanSend(i))
+                        QueueMove(i,Crates(i));
+                ContinueBatch();
+                return;
+            }
             SendAcross(slot);
             for(int i=start;i<end && Beside!=null;i++)
                 if(i!=slot && (action==Transfer.All || SameKind(source,At(i))) && CanSend(i)) SendAcross(i);
+        }
+
+        // A guest sends one move at a time. Keep the original source
+        // stacks so a later reply cannot send a replacement item.
+        readonly LinkedList<(int slot,ItemStack source,int count)> batch=new();
+        void QueueMove(int slot,int count) => batch.AddLast((slot,At(slot),count));
+
+        internal bool ContinueBatch(bool accepted=true)
+        {
+            if(!accepted || !Open || Remote==null) batch.Clear();
+            while(batch.Count>0)
+            {
+                var (slot,source,count)=batch.First.Value;
+                batch.RemoveFirst();
+                if(!source.Equals(At(slot)) || !CanSend(slot)) continue;
+                int to=AcrossTarget(slot), fit=count;
+                if(!Resolve(slot,ref to,ref fit,out _,out _) || !Shift(slot,to,fit)) continue;
+                // Top off a partial stack, then send its remainder to a free slot.
+                if(fit<count && source.Item!=Tool.Kit)
+                {
+                    source.Charge=Math.Max(0,source.Charge-source.Charge*fit/source.Count);
+                    source.Count-=(byte)fit;
+                    batch.AddFirst((slot,source,count-fit));
+                }
+                return true;
+            }
+            return false;
         }
 
         // Fill started stacks first, then continue in a vacant slot. A host
@@ -443,6 +474,16 @@ namespace Heliopause
         {
             if(Beside==null || At(slot).Empty || slot==Store.Reserved) return false;
             int left=Math.Min(n,Crates(slot));
+            if(Remote!=null)
+            {
+                if(!CanSend(slot))
+                {
+                    if(slot>=SlotCount && AcrossTarget(slot)<0) user.CrewNotice(HomeLedger.Explain(HomeRefusal.Pack));
+                    return false;
+                }
+                QueueMove(slot,left);
+                return ContinueBatch();
+            }
             bool moved=false;
             while(left>0 && Beside!=null)
             {
@@ -456,7 +497,7 @@ namespace Heliopause
                 bool ledger=Crated(slot,out _,out _) || slot<SlotCount && At(slot).Item==Tool.Kit && Beside.Hangers==0;
                 if(!Shift(slot,to,left)) break;
                 moved=true;
-                if(ledger || Remote!=null || Crates(slot)>=before) break;
+                if(ledger || Crates(slot)>=before) break;
                 left-=before-Crates(slot);
             }
             return moved;
@@ -470,7 +511,7 @@ namespace Heliopause
             SendAcross(slot,1);
             return true;
         }
-        bool Single(int slot) => Beside!=null && Stacks(At(slot).Item) && (Remote==null || At(slot).Item==Tool.Kit);
+        bool Single(int slot) => Beside!=null && Stacks(At(slot).Item);
     }
 
     internal sealed partial class HomeLedger

@@ -87,11 +87,15 @@ namespace Heliopause
         Quaternion stance;
         float clock, first, second, facing;
 
+        readonly Light lamps;
+        static readonly int GroundLight=Shader.PropertyToID("_GroundLight");
+
         internal Spacewalk(Expedition game,CharacterController motor)
         {
             this.game=game;
             this.motor=motor;
             body=game.transform;
+            lamps=NeckLight(body);
             eyes=game.eyes.transform;
             Line=new Lifeline(null);
             voices=new SpaceVoices(game);
@@ -104,6 +108,14 @@ namespace Heliopause
             // Gone by the time the doorway has the pilot.
             float outside=State==Phase.Adrift ? 1 : State==Phase.Boarding ? 1-Clamp01(2*clock/(first+second)) : 0;
             Shader.SetGlobalColor(Lifeline.SuitBounce,sun.color.linear*(.34f*sun.intensity*outside));
+        }
+
+        // Match the fading lenses on the suit, but only cast light while floating.
+        void LightPlating()
+        {
+            float day=Vector4.Dot(Shader.GetGlobalVector(GroundLight),new Vector4(1,1,1,0))/3;
+            lamps.intensity=.04f*(1-SmoothStep(0,1,InverseLerp(.10f,.55f,day)));
+            lamps.enabled=Floating && lamps.intensity>0;
         }
 
         // The hull is solid in this shape, so it only counts for someone clear of
@@ -148,6 +160,7 @@ namespace Heliopause
             voices.Tick(dt);
             ReflectSunlight();
             aboard=Max(0,aboard-dt);
+            LightPlating();
             if(stub?.Tick(game.eyes,dt)==false) { stub.Dispose(); stub=null; }
             // Warp takes whoever is outside on the line along, and nobody else.
             bool stranded=game.Route.Active && game.Outside && Line.On==Rail.None && game.Seat==Expedition.Station.Walking;
@@ -951,8 +964,25 @@ namespace Heliopause
         }
         internal float Effort => Hauling ? .5f : Gripping && wish!=Vector3.zero ? .35f : Tension>1 ? .4f : 0;
 
+        static Light NeckLight(Transform body)
+        {
+            // What the lamps in the neck ring give to hands, rope and plating at arm's length.
+            var lamps=new GameObject("Neck ring light").AddComponent<Light>();
+            lamps.transform.SetParent(body,false);
+            lamps.transform.SetLocalPositionAndRotation(new Vector3(0,Waist+.40f,.25f),Quaternion.Euler(8,0,0));
+            lamps.type=LightType.Spot;
+            lamps.spotAngle=150;
+            lamps.innerSpotAngle=60;
+            lamps.range=1.6f;
+            lamps.shadows=LightShadows.None;
+            lamps.color=new Color(1,.95f,.86f);
+            lamps.enabled=false;
+            return lamps;
+        }
+
         public void Dispose()
         {
+            if(lamps) UnityEngine.Object.Destroy(lamps.gameObject);
             Line.Dispose();
             stub?.Dispose();
             voices.Dispose();
