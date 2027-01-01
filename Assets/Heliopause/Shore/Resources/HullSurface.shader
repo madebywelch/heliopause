@@ -272,10 +272,21 @@ Shader "Heliopause/Hull surface"
                 #endif
                 InputData d=(InputData)0;
                 d.positionWS=i.world;
+                float3 sunSample=i.world;
                 #if defined(UNITY_INSTANCING_ENABLED)
                 // A panel is thinner than a soft shadow is wide. Light each skin
                 // from a little in front of it, so no lamp shows on the far side.
-                if(sides.x!=sides.y) d.positionWS+=TransformObjectToWorldDir(sides.z<0 ? float3(0,1,0) : float3(0,0,1))*(ahead<0 ? -.10 : .03);
+                if(sides.x!=sides.y)
+                {
+                    float3 axis=TransformObjectToWorldDir(sides.z<0 ? float3(0,1,0) : float3(0,0,1));
+                    d.positionWS+=axis*(ahead<0 ? -.10 : .03);
+                    // The wall core at 32 mm clears the shadow box by only 6 mm.
+                    // Sample past the soft shadow on the room side when the sun
+                    // is behind the wall, or the rolled edges catch it through steel.
+                    float3 inward=ahead<0 ? -axis : axis;
+                    if(sides.z==0 && room>.2 && dot(inward,_MainLightPosition.xyz)<0)
+                        sunSample+=inward*.10;
+                }
                 // Too dull for the screen-space reflections, which the depth
                 // pass below also keeps out of the rooms of a home.
                 if(sides.w>0 && room>.2) s.smoothness=min(s.smoothness,.34);
@@ -284,7 +295,7 @@ Shader "Heliopause/Hull surface"
                 d.normalWS=TransformObjectToWorldNormal(s.normalTS);
                 SnowOnHull(_SkinSnow!=0 ? _SkinSnow : unity_RendererUserValue,i.world,i.local,TransformObjectToWorldNormal(normal),behind || room>.05,wetness,s,d.normalWS);
                 d.viewDirectionWS=GetWorldSpaceNormalizeViewDir(i.world);
-                d.shadowCoord=TransformWorldToShadowCoord(i.world,false);
+                d.shadowCoord=TransformWorldToShadowCoord(sunSample,false);
                 d.normalizedScreenSpaceUV=screen;
                 d.preExposureMultiplier=GetPreExposureMultiplier();
                 d.shadowMask=1;

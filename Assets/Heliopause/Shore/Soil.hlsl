@@ -86,16 +86,82 @@ void Stones(inout Litter o, float2 xz, float spacing, float cover, float2 sun, f
     [loop] for (int i=-1; i<=1; ++i) Stone(o,top,p,id+float2(i,j),cover,sun,seen,split,pavement);
 }
 
-// The same stones without a shadow, in a real loop. For the walls of a pit and
-// the line above a vein, which few pixels show. Nine copies of a stone for each
-// size there took the shader compiler two minutes more.
-void BuriedStones(inout Litter o, float2 xz, float spacing, float cover, float footprint, float split)
+// A number for a cell in space. Height wraps to keep the products small.
+float2 CellKey(float3 cell)
+{
+    return cell.xz+(cell.y-64*floor(cell.y/64))*float2(113,271);
+}
+
+// Stones in the walls of a pit. They lie in space and the wall cuts through
+// them, so no projection stretches them or ends at a seam. Eight cells reach
+// every stone, since none strays further than .87 from the middle of its own.
+struct Buried
+{
+    float3 lift;    // Out of the middle of the stone, steeper towards its rim
+    float3 tone;
+    float stone;
+    float shade;    // Soil in the shelter of a stone
+};
+
+// Soil is the local unevenness of the bed, about -.5 to .5. It creeps over the rims.
+void BuriedStones(inout Buried o, float3 at, float spacing, float cover, float footprint, float soil)
 {
     float seen = 1-smoothstep(.10,.32,footprint/spacing);
     if (seen<=0 || cover<=.01) return;
-    float2 p = xz/spacing, id = floor(p);
-    float top = 0;
-    [loop] for (int n=0; n<9; ++n) Stone(o,top,p,id+float2(n%3-1,n/3-1),cover,0,seen,split);
+    float3 p = at/spacing, base = floor(p-.5);
+    float nearest = 1;
+    [loop] for (int n=0; n<8; ++n)
+    {
+        float3 cell = base+float3(n&1,(n>>1)&1,n>>2);
+        float2 key = CellKey(cell);
+        float4 h = Scatter(key);
+        if (h.w>cover) continue;
+        float4 k = Scatter(key+71.7);
+        float3 d = p-cell-.5-.5*(h.xyz-.5);
+        float radius = lerp(.20,.62,k.x*k.x)*smoothstep(0,.35,1-h.w/cover);
+        // Flattened along one axis and worn off on two sides.
+        float3 axis = normalize(k.yzw-.498), worn = normalize(h.yzx-.497);
+        d += axis*(dot(d,axis)*(.25+.6*h.x));
+        float size = length(d), flank = dot(d,worn);
+        float r = max(size,1.32*abs(flank))/max(.001,radius)+.16*soil;
+        if (r>=1.35) continue;
+        float3 away = d/max(1e-4,size);
+        if (r<nearest)
+        {
+            nearest = r;
+            float body = seen*(1-smoothstep(.84,1,r+.22*soil));
+            away = normalize(lerp(away,worn*sign(flank),.6*smoothstep(.9,1.05,1.32*abs(flank)/max(1e-4,size))));
+            float dome = sqrt(saturate(1-.9*r*r));
+            o.lift = lerp(o.lift,away*(r/max(.4,dome)),body);
+            float3 mineral = lerp(float3(.66,.68,.72),float3(1.24,1.15,1.02),k.z);
+            o.tone = lerp(o.tone,mineral*(.66+.56*k.y)*(.62+.38*dome)*(1+.22*r*away.y),body);
+            o.stone = lerp(o.stone,1,body);
+        }
+        o.shade *= 1-.34*seen*smoothstep(1.35,.95,r)*saturate(.35-.65*away.y);
+    }
+}
+
+// Broken rock: every splinter has a flat face with its own lean and tone.
+void Splinters(inout float3 lean, inout float tone, inout float crack, float3 at, float spacing, float footprint)
+{
+    float seen = 1-smoothstep(.10,.32,footprint/spacing);
+    if (seen<=0) return;
+    float3 p = at/spacing, base = floor(p-.5);
+    float first = 8, second = 8;
+    float4 pick = .5;
+    [loop] for (int n=0; n<8; ++n)
+    {
+        float3 cell = base+float3(n&1,(n>>1)&1,n>>2);
+        float4 h = Scatter(CellKey(cell)+31.3);
+        float3 d = p-cell-.5-.6*(h.xyz-.5);
+        float r = dot(d,d);
+        if (r<first) { second = first; first = r; pick = h; }
+        else second = min(second,r);
+    }
+    float gap = sqrt(second)-sqrt(first);
+    lean += (pick.zwx-.5)*seen;
+    tone *= 1+.55*(pick.w-.5)*seen;
+    crack = max(crack,seen*step(.45,pick.y)*(1-smoothstep(.02,.06+1.2*footprint/spacing,gap)));
 }
 
 void Stems(inout Litter o, float2 xz, float spacing, float cover, float footprint)
@@ -136,6 +202,23 @@ float3 Crumb(float2 p)
     float a = Scatter(i).x, b = Scatter(i+float2(1,0)).x, c = Scatter(i+float2(0,1)).x, d = Scatter(i+1).x;
     return float3(lerp(lerp(a,b,u.x),lerp(c,d,u.x),u.y),
         du*float2(lerp(b-a,d-c,u.y),lerp(c-a,d-b,u.x)));
+}
+
+// The same crumbs in space, for walls. Gradient and value. Each column steps
+// through its own sequence with height, so this costs no more than the flat one.
+float4 CrumbInside(float3 p)
+{
+    float3 i = floor(p), f = p-i;
+    float3 u = f*f*(3-2*f), du = 6*f*(1-f);
+    float4 a = Scatter(i.xz), b = Scatter(i.xz+float2(1,0)), c = Scatter(i.xz+float2(0,1)), d = Scatter(i.xz+1);
+    float4 start = float4(a.x,b.x,c.x,d.x), pace = .2+.6*float4(a.y,b.y,c.y,d.y);
+    float2 layer = float2(i.y,i.y+1);
+    layer -= 64*floor(layer/64);
+    float4 low = frac(start+layer.x*pace), rise = frac(start+layer.y*pace)-low, v = low+rise*u.y;
+    return float4(du.x*lerp(v.y-v.x,v.w-v.z,u.z),
+        du.y*lerp(lerp(rise.x,rise.y,u.x),lerp(rise.z,rise.w,u.x),u.z),
+        du.z*lerp(v.z-v.x,v.w-v.y,u.x),
+        lerp(lerp(v.x,v.y,u.x),lerp(v.z,v.w,u.x),u.z));
 }
 
 // Kessler & Werner, Science 299 (2003). Fine soil in the centres,

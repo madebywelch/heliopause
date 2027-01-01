@@ -14,7 +14,7 @@ namespace Heliopause
     // stays. After Goehring and Morris, Scaling of columnar joints in basalt, 2008.
     sealed class CragShapes : IDisposable
     {
-        internal enum Kind { Tor, Wall, Block, Boulder }
+        internal enum Kind { Tor, Wall, Block, Boulder, Ledge }
 
         internal readonly struct Form
         {
@@ -23,8 +23,8 @@ namespace Heliopause
             internal Form(Kind kind, float high, float reach) => (Kind, High, Reach) = (kind, high, reach);
         }
 
-        internal const int Levels = 3, Tors = 6, Walls = 4, Blocks = 4, Boulders = 4;
-        internal const int FirstWall = Tors, FirstBlock = FirstWall + Walls, FirstBoulder = FirstBlock + Blocks, Count = FirstBoulder + Boulders;
+        internal const int Levels = 3, Tors = 6, Walls = 4, Blocks = 4, Boulders = 4, Ledges = 3;
+        internal const int FirstWall = Tors, FirstBlock = FirstWall + Walls, FirstBoulder = FirstBlock + Blocks, FirstLedge = FirstBoulder + Boulders, Count = FirstLedge + Ledges;
         // One wall covers this much of the rim it breaks from.
         internal const float WallLength = 14;
 
@@ -34,7 +34,8 @@ namespace Heliopause
             new(Kind.Tor, 12.5f, 6.4f), new(Kind.Tor, 9.5f, 5.6f), new(Kind.Tor, 7, 6.2f), new(Kind.Tor, 5.2f, 3.8f), new(Kind.Tor, 4, 4.4f), new(Kind.Tor, 3.2f, 3),
             new(Kind.Wall, 9, 10), new(Kind.Wall, 7.5f, 9.5f), new(Kind.Wall, 6, 9), new(Kind.Wall, 4.6f, 8.5f),
             new(Kind.Block, 1.5f, 1.5f), new(Kind.Block, 1.3f, 1.9f), new(Kind.Block, 1.2f, 1.7f), new(Kind.Block, 1, 1.3f),
-            new(Kind.Boulder, .85f, 1), new(Kind.Boulder, .72f, 1), new(Kind.Boulder, .95f, 1), new(Kind.Boulder, .66f, 1)
+            new(Kind.Boulder, .85f, 1), new(Kind.Boulder, .72f, 1), new(Kind.Boulder, .95f, 1), new(Kind.Boulder, .66f, 1),
+            new(Kind.Ledge, 1.15f, 5.8f), new(Kind.Ledge, 1.05f, 5.8f), new(Kind.Ledge, 1.25f, 5.8f)
         };
 
         sealed class Cut
@@ -128,6 +129,7 @@ namespace Heliopause
             {
                 Kind.Tor => Tor(ref random, form),
                 Kind.Wall => Wall(ref random, form),
+                Kind.Ledge => Ledge(ref random, form),
                 _ => Fallen(ref random, form)
             };
             if (level == 2 && Forms[form].Kind != Kind.Block) drums = Merge(drums);
@@ -141,7 +143,8 @@ namespace Heliopause
             }
             Shade(cut, drums);
             // A dark triangle can still be the only thing hiding the sky.
-            if (!seal) Hollow(cut);
+            // The dark under a ledge is seen from the water.
+            if (!seal && Forms[form].Kind != Kind.Ledge) Hollow(cut);
             return cut;
         }
 
@@ -316,6 +319,55 @@ namespace Heliopause
                     drum.high = top;
                     drums[i] = drum;
                 }
+            }
+            return drums;
+        }
+
+        // The bank of a stream. Its root lies on the water and its front looks over it.
+        // The stream has eaten the jointed foot of a flow and left the sound cap
+        // hanging. The foot goes on below the bed, so nothing opens under it.
+        static List<Drum> Ledge(ref Unity.Mathematics.Random random, int form)
+        {
+            const float half = 3.6f, round = 4.2f, under = .5f, dip = .14f, foot = -3.5f;
+            float high = Forms[form].High, bay = random.NextFloat(2 * PI);
+            float Front(float x) => 1.1f + .45f * sin(.9f * x + bay) + .2f * sin(2.1f * x + 2 * bay);
+            var drums = new List<Drum>();
+            // The cap dips back into the turf, and its ends step down to the water.
+            var sites = Lattice(ref random, float2(half, round), 2.3f, .3f);
+            for (int k = 0; k < sites.Count; k++)
+            {
+                float2 p = sites[k];
+                float drop = .4f * smoothstep(.45f * half, half, abs(p.x)) + random.NextFloat(-.05f, .05f) - dip * (p.y - 1);
+                if (length(p) > round || p.y > Front(p.x) || Cell(sites, k, .05f, 2.6f) is not { } rim) continue;
+                drums.Add(new Drum { rim = rim, middle = p, low = under - drop, high = high - drop,
+                    lean = float2(random.NextFloat(-.04f, .04f), dip), wear = .14f, seam = .06f, taper = .04f, open = true });
+            }
+            int caps = drums.Count;
+            sites = Lattice(ref random, float2(half + 1, 3), 1.1f, .25f);
+            for (int k = 0; k < sites.Count; k++)
+            {
+                float2 p = sites[k];
+                float roof = foot;
+                bool back = false; // An arm's length behind the edge of the cap
+                for (int i = 0; i < caps; i++)
+                {
+                    float y = drums[i].low + .01f;
+                    if (drums[i].Holds(float3(p.x, y, p.y))) roof = drums[i].low + .12f;
+                    back |= drums[i].Holds(float3(p.x, y, p.y + .9f));
+                }
+                // Further back the turf covers it.
+                if (roof == foot || !back || p.y < -2.5f || Cell(sites, k, .03f, 1.3f) is not { } rim) continue;
+                drums.Add(new Drum { rim = rim, middle = p, low = foot, high = roof, wear = .05f, seam = .03f });
+            }
+            // Lower beds that the water has laid bare but not yet broken.
+            sites = Lattice(ref random, float2(half, 3), 1.9f, .3f);
+            for (int k = 0; k < sites.Count; k++)
+            {
+                float2 p = sites[k];
+                float ahead = p.y - Front(p.x), top = random.NextFloat(.04f, .28f);
+                if (random.NextFloat() > .45f || ahead < 0 || ahead > 1.5f || length(p) > round || Cell(sites, k, .06f, 2.2f) is not { } rim) continue;
+                drums.Add(new Drum { rim = rim, middle = p, low = foot, high = top,
+                    lean = random.NextFloat2(-.05f, .05f), wear = .12f, seam = .05f, taper = .05f });
             }
             return drums;
         }

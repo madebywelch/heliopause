@@ -18,6 +18,13 @@ namespace Heliopause
             yield return Wait("180 blocks each",()=>Land.Stock(host)==Expedition.PoorStock && Land.Stock(guest)==Expedition.PoorStock);
             yield return Wait("in play on land",()=>!game.Boarding && crew.Me.Frame.Landed,240);
             yield return Wait("starting guest pack",()=>crew.Get<CrewGear>().For(guest).Pack!=null);
+            if(!IsHost)
+            {
+                if(Strata.Regional(0))
+                    Verify(game.GetComponent<Instruments>().StarterRock(out _),"guest has an Iron mark from the landing");
+                foreach(var quest in new[]{Quest.Copper,Quest.Canister,Quest.Oil})
+                    Verify(game.QuestText((int)quest).Machine!=HomeKind.Printer,$"{quest} needs steel before the printer");
+            }
             yield return Sync("first");
             // Only the guest gets ore and earns the first iron point.
             if(!IsHost) game.Pack.Store.Add(Stuff.Lump(Matter.Iron,1f),Inventory.BeltSize);

@@ -1,3 +1,16 @@
+0528
+- Pit walls show round stones in the soil and sharp rock below
+- Daylight enters a closed shelter through its two door windows
+- Sunlight reveals ridges and hollows above Vesper's woods
+- Felled willows stay where they fell in older Vesper journeys
+- Stones and sedge stay visible farther across Vesper's plains
+- Ferndivers take turns watching and eat only with heads down
+- Friends join your shelter, furnace, copper or oil quest
+- Sunlight picks out ridges and hollows on Vesper's green hills
+- Distant Tidewillows keep their boughs, hanging fronds and shade
+- Loose copper is broken ore with green and blue crusts on brown rock
+- Steel room seams stay dark in sunlight
+
 0527
 - Hollowheath and Ribbon Sedge now grow around loose basalt
 - Reedharts have a mane of hair, bony legs and a loose, flushed throat

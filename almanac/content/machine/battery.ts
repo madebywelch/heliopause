@@ -1,12 +1,12 @@
 // Runtime/Substance.cs (Print.Table), Crafting.cs (Begin, Take), HomeCraft.cs (Destination).
-// Runtime/HomeShape.cs, HomePower.cs, HomeBoard.cs (ReadCharge).
+// Runtime/HomeShape.cs, HomePower.cs, HomeBoard.cs (ReadCharge), CrewHomes.cs, HomePower.cs (EncodeCharge).
 import { flow, photos } from "../../lib/home";
 import { fitting } from "../../lib/stock";
 export default {
   name: "Battery",
   keywords: ["energy storage", "backup power"],
   since: "0047",
-  changed: "0515",
+  changed: "0525",
   hero: photos.battery,
   summary: "A battery stores spare power for calm weather, storms and darkness.",
   action:
@@ -23,7 +23,7 @@ export default {
   sections: [
     {
       heading: "Budget the night",
-      body: "Add up the kWh on all the batteries. A blank display means the battery is empty and the home has no power. Divide the total by the shortfall in kW. A full battery covering a steady 0.6 kW shortfall lasts 20 hours. Refilling suits and running machinery shorten that time.",
+      body: "Add up the kWh on all the batteries. In a crew, guests can read each battery’s charge just as the host can. A blank display means the battery is empty and the home has no power. Divide the total by the shortfall in kW. A full battery covering a steady 0.6 kW shortfall lasts 20 hours. Refilling suits and running machinery shorten that time.",
       picture: photos.board,
     },
     {

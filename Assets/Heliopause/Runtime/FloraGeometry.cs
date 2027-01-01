@@ -92,7 +92,7 @@ namespace Heliopause
             plant.name = $"Flora {lineage.World}/{species}/{lineage.Variant} LOD{lod}";
             plant.collision = false;
             if (species == 0 && lineage.World==2) plant.WickwoodShade();
-            else if (species == 0) plant.Canopy();
+            else if (species == 0) plant.Canopy(plant.Willow ? plant.Pick(100,145,190)*.01f : 1);
             else if (lineage.World!=2 || species<2) plant.Clump();
             return plant;
         }
@@ -228,6 +228,7 @@ namespace Heliopause
         }
 
         static Vector3 Ray(float angle) => new(Cos(angle),0,Sin(angle));
+        bool Willow => species == 0 && lineage.World == 0;
         int Pick(int near, int mid, int far) => lod == 0 ? near : lod == 1 ? mid : far;
 
         // Keep the same node identities at all distances. Siblings share their
@@ -302,8 +303,9 @@ namespace Heliopause
         }
 
         // Trace skylight through the leaf area of a crown. Each resolution is
-        // measured from its own blades, so their totals agree at the handover.
-        void Canopy()
+        // measured from its own blades. A coarse crown has less leaf area, and
+        // its weight makes up for that, or the tree turns paler with distance.
+        void Canopy(float weight = 1)
         {
             const int N = 10, Rays = 7, Reach = 8;
             var box = new Bounds();
@@ -335,7 +337,7 @@ namespace Heliopause
                 if (colors[faces[i]].a == 0) continue;
                 Vector3 a = points[faces[i]], b = points[faces[i+1]], c = points[faces[i+2]];
                 int at = Cell((a+b+c)/3);
-                if (at >= 0) density[at] += .5f*Cross(b-a,c-a).magnitude/(cell.x*cell.y*cell.z);
+                if (at >= 0) density[at] += weight*.5f*Cross(b-a,c-a).magnitude/(cell.x*cell.y*cell.z);
             }
             var open = new float[density.Length];
             for (int k = 0; k < Rays; k++)
@@ -623,10 +625,18 @@ namespace Heliopause
                 return;
             }
             var side = Cross(path.Axis(0),Abs(path.Axis(0).y)>.7f ? right : up).normalized;
+            float taper = 1;
+            // A level ribbon vanishes edge-on from the ground and its leaves hang
+            // in the sky. Stand it up, tilted enough to show from above as well.
+            if (Willow)
+            {
+                side = (Cross(side,path.Axis(0)).normalized+.5f*side).normalized;
+                taper = .75f;
+            }
             for (int i = 0; i < sections; i++)
             {
                 float t = (float)i/sections;
-                var edge = side*(radius*(1-t));
+                var edge = side*(radius*(1-taper*t));
                 int j = points.Count;
                 Vertex(path.At(t)-edge,bark,0,t,0,branch.At(t),-edge,blade:Wood);
                 Vertex(path.At(t)+edge,bark,1,t,0,branch.At(t),edge,blade:Wood);
@@ -916,13 +926,12 @@ namespace Heliopause
                 }
             }
             // Keep the same buds and fade order across detail levels. At distance
-            // the end pair becomes one fan and a second hanging frond, leaving
-            // two triangles for the elbow without increasing the branch budget.
+            // the middle and the end pair become one wide fan each.
             for (int i = 0; i < 20; i++)
             {
                 int pair = i/2;
                 if (lod == 1 && pair is 0 or 3 or 7) continue;
-                if (lod == 2 && pair is not (1 or 4) && i != 18+(id&1)) continue;
+                if (lod == 2 && pair is not (1 or 4) && i != 12+(id&1) && i != 18+(id&1)) continue;
                 float s = i/19f, k = Sample(id*27+i), m = Sample(4001+id*27+i), n = Sample(5003+id*27+i);
                 float t = .32f+.35f*s+(pair>=3 ? .15f : 0)+(pair>=6 ? .16f : 0)+.02f*k;
                 // Keep a small pair at the growing tip beyond a shaded gap.
@@ -938,7 +947,7 @@ namespace Heliopause
                 var frond = new Shoot(path.Join(t,sections),
                     (Ray(b)*((.58f+.82f*k)*form.spread) + right*.19f - up*(drop/lineage.Stiffness))*(scale*lineage.Length),
                     (up*((.28f+.27f*s)*(.35f+1.3f*m)*form.arch) + Ray(b+.53f)*.19f + Ray(b+PI*.5f)*(.84f*n-.42f))*scale);
-                Blade(frond,Ray(b+PI*.5f),Pick(158,196,392)*.001f*scale,-.27f,1.74f*k-.91f,
+                Blade(frond,Ray(b+PI*.5f),Pick(158,196,430)*.001f*scale,-.27f,1.74f*k-.91f,
                     shade,light*(.80f+.30f*k),.17f*scale,Pick(9,3,2),lod==0,branch.At(t),
                     pairs:Pick(11+(int)(13*n),5+(int)(7*n),5),bud:id*25+i);
             }
@@ -959,7 +968,7 @@ namespace Heliopause
                 var drape = new Shoot(root,down*Min(length*size,root.y-.2f) + Ray(b)*((.33f+.36f*m)*size),
                     (Ray(b+.56f)*.19f + Ray(b+PI*.5f)*(.40f*n-.20f))*(size*lineage.Curl));
                 float wind = (i%2==0 ? 1 : -1)*(1.13f+1.40f*n);
-                Blade(drape,Ray(b+PI*.5f),Pick(58,105,138)*.001f*size,0,wind,shade,light,
+                Blade(drape,Ray(b+PI*.5f),Pick(58,105,340)*.001f*size,0,wind,shade,light,
                     size*.19f,Pick(9,2,1),false,branch.At(t),pairs:Pick(16+(int)(8*m),1,1),bud:id*25+20+i);
             }
         }

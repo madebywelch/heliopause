@@ -196,14 +196,19 @@ Shader "Heliopause/Highland"
                 // Highland.hlsl lays the bare ribs and wet floors on them.
                 float hill = smoothstep(350,650,dist)*(1-smoothstep(10,30,footprint))
                     *smoothstep(15,50,u.rise)*(1-smoothstep(.965,.992,up.y))*(1-smoothstep(.20,.42,rock.g));
-                [branch] if (max(face,hill)>0)
+                // Use the four metre survey before ReadUpland starts to
+                // blend in the coarser map, and before the shore meets the mesh.
+                float near = smoothstep(328,640,UplandEdge(arc,0))*(1-smoothstep(2,5,footprint));
+                // A shallow shoulder can rise just a metre in ten. Use the
+                // same survey as the steeper spurs while it is in range.
+                float shoulder = near*smoothstep(310,590,dist)*smoothstep(12,38,u.rise)
+                    *smoothstep(.045,.115,length(u.slope))*(1-smoothstep(.21,.34,length(u.slope)))
+                    *(1-smoothstep(.20,.42,rock.g));
+                [branch] if (max(face,max(hill,shoulder))>0)
                 {
                     float3 q = HighlandStonePoint(Domain(p,_WorldVariant),u.height);
                     float joint = Field(RotateBand(q)*.014)-.5;
                     float split = (Field(q*.041)-.5)*(1-smoothstep(4,12,footprint));
-                    // Use the four metre survey before ReadUpland starts to
-                    // blend in the coarser map, and before the shore meets the mesh.
-                    float near = smoothstep(328,640,UplandEdge(arc,0))*(1-smoothstep(2,5,footprint));
                     float spur = 0;
                     [branch] if (near>0)
                     {
@@ -215,8 +220,31 @@ Shader "Heliopause/Highland"
                         float2 fall = (plus-minus)/(2*radius);
                         float2 across = float2(fall.y,-fall.x)*rsqrt(dot(fall,fall)+.04);
                         relief += near*(max(face,hill)*1.6*across*dot(across,u.slope)+face*.27*crags);
+                        // Half a metre above the neighbouring ground matters
+                        // here. Light the two flanks separately, even in woods.
+                        float2 side = float2(fall.y,-fall.x)*rsqrt(dot(fall,fall)+.0025);
+                        relief += shoulder*3.5*side*dot(side,u.slope);
                         float mean = .25*(plus.x+plus.y+minus.x+minus.y);
+                        float convex = clamp((surveyed-mean)*1.65,-1,1);
+                        rock *= 1+shoulder*(.50*convex+.36*joint+.19*split);
                         spur = near*clamp((surveyed-mean)/7,-1,1);
+                        // On a steep hill the four-way mean mostly describes
+                        // the skyline. Measure across the fall instead, so a
+                        // gully can stay dark all the way up to the crest.
+                        float fold = near*smoothstep(.24,.36,length(u.slope))
+                            *(1-smoothstep(.48,.70,length(u.slope)))
+                            *smoothstep(350,465,dist)*smoothstep(15,40,u.rise)
+                            *(1-smoothstep(.20,.42,rock.g));
+                        [branch] if (fold>0)
+                        {
+                            float2 flank = float2(fall.y,-fall.x)*rsqrt(dot(fall,fall)+.0025);
+                            float3 offset = float3(flank*d,0);
+                            float crossMean = .5*(UplandTap(uv+offset)+UplandTap(uv-offset));
+                            float crown = clamp((surveyed-crossMean)*1.35+5*u.cut,-1,1);
+                            // Light both the ground and the crowns above it.
+                            relief += fold*4*flank*dot(flank,u.slope);
+                            rock *= 1+fold*(.62*crown+.32*joint+.18*split);
+                        }
                     }
                     float rib = smoothstep(-.12,.33,u.cut+.58*joint+.28*split+spur*.28);
                     rock *= 1-.39*face*smoothstep(.04,.52,-u.cut);

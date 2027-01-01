@@ -11,7 +11,7 @@ export default {
   order: 5,
   since: "0116",
   // Runtime/DoorHabits.cs, Hands.cs and HandsTools.cs (tap or hold Use).
-  changed: "0522",
+  changed: "0525",
   related: [
     "vesper",
     "ochre",
@@ -68,9 +68,10 @@ export default {
     },
     {
       // BoardingSteps.cs, SillLamp.cs, CapsizeClimb.cs (BoardSwift).
+      // Runtime/WreckExit.cs (AimWreck, BelowSill).
       heading: "When the steps are blocked",
       keywords: ["amber sill", "no steps", "climb aboard"],
-      body: "Three amber strips light up across the open doorway when the steps have no room to unfold. Walk straight into the low sill and keep moving to climb aboard.\nIf Swift has toppled and you’re outside, stand beneath the open doorway. Look up at the sill and press Space to pull yourself aboard.\nTrapped upside down at the helm with DRIVE LOCKED? Press F to stand. Turn to the door behind the seat. Aim at its frame and press F or Triangle at “Brace frame”. Look for “Frame braced” before returning to the seat.",
+      body: "If you’ve dug under the steps, stand below the open door. Look up at the sill. At “Climb aboard”, tap E or Square. This works on a friend’s Swift too.\nThree amber strips light up across the open doorway when the steps have no room to unfold. Walk straight into the low sill and keep moving to climb aboard.\nIf Swift has toppled and you’re outside, stand beneath the open doorway. Look up at the sill and press Space to pull yourself aboard.\nTrapped upside down at the helm with DRIVE LOCKED? Press F to stand. Turn to the door behind the seat. Aim at its frame and press F or Triangle at “Brace frame”. Look for “Frame braced” before returning to the seat.",
       picture: {
         src: "/0507-blocked.webp",
         alt: "Three amber strips glow across Swift’s sill just above the ground. The steps are tucked away.",
@@ -100,13 +101,14 @@ export default {
       // Runtime/Expedition.cs (HelmAction), KeyMap.cs, HullSweep.cs (FindCrest).
       // Runtime/Journey.cs (Save, Capture), Shore/Resources/Changes.txt 0291.
       // Runtime/FlightControls.cs (GearCall), Avionics.cs (gearRisk).
+      // Runtime/Expedition.cs (NoteDescent, StillUp), Hands.cs (Leave).
       heading: "Land for loading",
       keywords: ["lower landing gear", "deploy legs"],
       // Runtime/Expedition.cs (LandingHoldAvailable, SoftSink), ProximityFlight.cs (Thrust).
-      body: "Brake with H to keep your pitch and bank. Press R to level out. Press L or D-pad up to lower or raise the landing gear at any speed. If you hear two chirps or see LEGS OUT, SLOW DOWN, brake or raise the legs before the airflow tears them off. The legs move without rolling Swift upright. On a slope, let Swift level out before you land.\nOver flat, dry ground, release thrust and tap X or Circle once unless Swift is already braking or holding position. Wait for Swift to stop low over the landing spot. Hold only C or L2. With the gear up, Swift slows above the ground. Lower the legs with L or D-pad up and keep holding descent. With at least three legs intact, full descent eases Swift down at 1.8 m/s without a PULL UP warning. Release before touchdown with the gear down to hover.\nA ridge between the legs can strike the keel before the feet touch down. Swift saves automatically on dry land. After a long surface trip, the pause at touchdown is shorter. Use the plate outside the side door to load the slings. Swift leans towards a heavy case as it lifts. If the winch stops at “Low ship power” or “No power”, restore ship power. The slings hold the load while you wait. Your pack, blocks and stores count towards the lower journey limit.",
+      body: "Brake with H to keep your pitch and bank. Press R to level out. Press L or D-pad up to lower or raise the landing gear at any speed. If you hear two chirps or see LEGS OUT, SLOW DOWN, brake or raise the legs before the airflow tears them off. The legs move without rolling Swift upright. On a slope, let Swift level out before you land.\nOver flat, dry ground, release thrust and tap X or Circle once unless Swift is already braking or holding position. Wait for Swift to stop low over the landing spot. Hold only C or L2. With the gear up, Swift slows above the ground. Lower the legs with L or D-pad up and keep holding descent. With at least three legs intact, full descent eases Swift down at 1.8 m/s without a PULL UP warning. Release before touchdown with the gear down to hover.\nIf you try to leave the helm within 10 seconds of descending to a hover 1 to 30 m above land, Swift shows your height. To stand in flight, press F again or hold Triangle again.\nA ridge between the legs can strike the keel before the feet touch down. Swift saves automatically on dry land. After a long surface trip, the pause at touchdown is shorter. Use the plate outside the side door to load the slings. Swift leans towards a heavy case as it lifts. If the winch stops at “Low ship power” or “No power”, restore ship power. The slings hold the load while you wait. Your pack, blocks and stores count towards the lower journey limit.",
       picture: {
         src: "/start-door.webp",
-        alt: "Swift stands in the grass with the side door open and two steps folded down.",
+        alt: "Two orange-edged steps lead up to Swift’s open side door. A lamp lights the sill.",
       },
     },
     {
@@ -196,7 +198,7 @@ export default {
       body: "Listen for a rush of air as you fly into cloud. In dense cloud, the drops on Swift’s windscreen catch the light. Inside Swift, the wind dies down and rain taps against the glass. Farther aft you hear it hit the hull.",
       picture: {
         src: "/cloud-pass.webp",
-        alt: "Bright streaks of rain cross the windscreen as grey cloud hides the horizon.",
+        alt: "Rain streaks across Swift’s windscreen as the ship flies between clouds.",
       },
     },
     {

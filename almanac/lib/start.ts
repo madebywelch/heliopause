@@ -81,7 +81,7 @@ export const terrainRadar = [
     body: "At the helm, press Tab or choose More > Scan pulse on a controller. A grid follows the scan ring across the ground. It stays for about 15 seconds, then fades. Fly within scan range first. On Swift, Wildlife reaches 200 m and Ore reaches 1.5 km.\nAim for pale lines on gentle ground. Amber marks slopes too steep to land on and outlines nearby homes. Broken teal lines mark water.\nBelow about 1 km, the grid appears on its own when darkness, heavy storms or fog hide the ground, even under a full moon. It fades when you can see again or land.",
     picture: {
       src: "/ground-grid.webp",
-      alt: "Through Swift’s windscreen at night, pale grid lines follow the hills and an amber outline marks a home.",
+      alt: "Through Swift’s windscreen at night, a pale grid follows the ground around a home with lit windows.",
     },
   },
 ];

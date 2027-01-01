@@ -195,8 +195,11 @@
                 // Cut faces carry their own soil and rock. No grass grows there.
                 float cutShare = CutShare(i.ground);
                 float3 face = TransformWorldToObjectDir(normalize(cross(ddy(p),ddx(p))));
-                if (cutShare>0) CutFacet(n,face,i.ground,i.cover,cutShare);
+                // Blend the maps by the round normal. By the flat faces of a cut
+                // they would change at every edge of the mesh.
                 float3 w = n*n;
+                if (cutShare>0) CutFacet(n,face,i.ground,i.cover,cutShare,dist);
+                float3 cutFace = n;
                 w *= w;
                 w /= dot(w, float3(1,1,1));
 
@@ -621,6 +624,16 @@
                 if (ground>0 && (cutShare<=0 || n.y>.8))
                     litter = FindLitter(local.xz,turf,soil,gravel,sunward,dist,saturate(max(tread.packing,-22*tread.height)),beach,shatter,
                         pavement*(1-beach)*(1-turf)*(1-scar.a));
+                // A scoured meadow can be wet enough for sedges yet have
+                // almost no soil. Keep larger chips between the loose groups
+                // as the fine litter filters away. Eight tenths divides 4 km.
+                [branch] if (_BiomeLand>.5 && Highland(_WorldVariant) && island>.5 && ground>0 && dist<185)
+                {
+                    float gravelBed = smoothstep(.40,.74,i.cover.y)*smoothstep(.88,.98,i.normal.y)
+                        *(1-saturate(turf+beach+scar.a+cutShare+tread.packing+shatter+bands.x+bands.y));
+                    Stones(litter,local.xz,.8,gravelBed*(.18+.62*coarse),sunward.xz/max(.18,sunward.y),
+                        max(footprint,.256*smoothstep(120,185,dist)),.45);
+                }
                 // Freshly split faces are dark slate, not yet stained by the soil.
                 litter.tone *= lerp(1,float3(.58,.64,.72),shatter*litter.stone);
 
@@ -799,8 +812,26 @@
                     // Keep the ground between clumps visible at every range.
                     [branch] if (Highland(_WorldVariant))
                     {
-                        meadow = smoothstep(.55*_SedgeRange.x,max(1,.94*_SedgeRange.y),dist)*(1-smoothstep(74,165,dist));
-                        meadow *= turf*hold.z*(1-saturate(turned+pool))*(1-smoothstep(.42,.60,bands.x));
+                        float fade = _BiomeLand>.5 ? smoothstep(130,215,dist) : smoothstep(74,165,dist);
+                        meadow = smoothstep(.55*_SedgeRange.x,max(1,.94*_SedgeRange.y),dist)*(1-fade);
+                        float sedgeCover = turf, gravelShade = 0;
+                        if (_BiomeLand>.5)
+                        {
+                            // Wild sedge runners reach gravel well below the closed
+                            // turf threshold. Keep the small clumps as blades recede.
+                            float intact = (1-saturate(beach+scar.a+cutShare+shoulder+bankEarth))
+                                *smoothstep(.88,.98,i.normal.y);
+                            float clumps = smoothstep(.44,.66,.52*block.r+.30*split.a+.18*gritBand.r);
+                            sedgeCover = max(turf,.82*intact*clumps*smoothstep(.012,.14,i.cover.x));
+                            // Keep the coarser streaks after individual chips vanish.
+                            float plain = intact*meadow*(1-saturate(turf+turned+pool));
+                            albedo *= 1+plain*(.27-.70*coarse);
+                            // Rough gravel screens the reflected sky at grazing
+                            // angles too. Cache that share with the sedge cover.
+                            gravelShade = plain*smoothstep(.40,.74,i.cover.y)*(.42+.52*coarse)
+                                *(1-saturate(bands.x+bands.y))*(1-_RainAmount);
+                        }
+                        meadow *= sedgeCover*hold.z*(1-saturate(turned+pool))*(1-smoothstep(.42,.60,bands.x));
                         [branch] if (meadow>0)
                         {
                             // Same two spherical fields as FloraField.GrassPocket.
@@ -816,6 +847,7 @@
                             albedo = lerp(albedo,lerp(.74*albedo,sedge,stand),meadow);
                         }
                         gloss = lerp(gloss,.12,meadow);
+                        meadow = max(meadow,gravelShade);
                         [branch] if (_FlowerWindow.w>0 && _WorldVariant==0 && dist>.75*_FlowerRing.z && dist<_FlowerRing.w+6)
                         {
                             float petals = FlowerCover(seaUV,dist,arcX,arcY);
@@ -853,6 +885,9 @@
                 float looseShare = max(cutShare, smoothstep(.08,.94,lipDust+.65*(pores-.5)*lipDust)*.88);
                 [branch] if (looseShare>0)
                 {
+                    // The maps of the open ground lie flat and run down a wall
+                    // in streaks. Its relief comes from the cut alone.
+                    n = normalize(lerp(n,cutFace,cutShare*(1-smoothstep(.60,.85,cutFace.y))));
                     CutGround cut = FindCut(stroke,local,i.ground,n,texel,dist,i.cuttings);
                     n = normalize(n+cut.bump*looseShare);
                     albedo = lerp(albedo,cut.albedo*litter.tone,looseShare);
@@ -1096,7 +1131,7 @@
                 float film = (1-snow)*saturate(max(gloss,_RainAmount*(.57-.30*blanket)));
                 float f0 = lerp(lerp(.041,.021,film),.047,oil);
                 float fresnel = F_Schlick(f0,saturate(dot(n,v)))*(1-sunk);
-                // Upright sedges hide the sky reflected by the flat bed.
+                // Upright sedges and rough gravel hide the sky reflected by the flat bed.
                 fresnel *= 1-.78*meadow*(1-max(glaze,snow));
                 float3 daylight = GroundLight();
                 float3 skyColor = lerp(daylight*float3(.017,.026,.043), StormReflection(reflection,1-gloss), sky);

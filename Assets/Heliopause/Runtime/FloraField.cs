@@ -1187,7 +1187,9 @@ namespace Heliopause
                 var tilt=Quaternion.FromToRotation(Vector3.up,Vector3.Lerp(Vector3.up,normal,lean));
                 float yaw=360*Draw(ref state);
                 int line=species==4?LineCount+variant:Line(species,variant,point,Draw(ref state));
-                if(species==0 && n!=TreeRows && !WoodEdge(point,in habitat,in lines[line],lineageSite)) continue;
+                // Older journeys can have a saved log beyond the new wood edge.
+                if(species==0 && n!=TreeRows && !WoodEdge(point,in habitat,in lines[line],lineageSite)
+                    && !Fallen(patch,layer,a)) continue;
                 bool bank=false;
                 if(world==2 && species==3)
                 {

@@ -355,7 +355,7 @@ namespace Heliopause
             if(Wanted("home-pack")) yield return Pack();
             if(only.StartsWith("home-board-power") || Wanted("home-grow") || Wanted("home-dusk") || Wanted("home-inside") || Wanted("home-board") || Wanted("home-inside-rain") || Wanted("home-rain-out") || Wanted("home-lee") ||
                 Wanted("home-night") || Wanted("home-day") || Wanted("home-tower") || Wanted("home-far")) yield return Evening();
-            if(only.StartsWith("home-dray") || only=="home-leak" || Wanted("home-shelter-socket") || Wanted("home-shelter") || Wanted("home-shelter-open") || Wanted("home-shelter-inside") || Wanted("home-shelter-storm")) yield return Shelter();
+            if(only.StartsWith("home-dray") || only=="home-leak" || Wanted("home-shelter-socket") || Wanted("home-shelter") || Wanted("home-shelter-open") || Wanted("home-shelter-inside") || Wanted("home-shelter-night") || Wanted("home-shelter-storm")) yield return Shelter();
             if(Wanted("home-shelter-bank")) yield return ShelterBank();
             if(Wanted("home-cost")) yield return Cost();
             if(Wanted("home-keep")) yield return Keeping();
@@ -1599,6 +1599,14 @@ namespace Heliopause
             yield return View("home-shelter-socket",site,new Vector3(1.86f,1.58f,-3.55f),new Vector3(.42f,1.28f,-1.5f),61,false);
             yield return View("home-shelter",site,new Vector3(-3.6f,0,-5.2f),new Vector3(0,1.3f,0),52);
             yield return View("home-shelter-inside",site,new Vector3(-1,1.62f,1.1f),new Vector3(.7f,1.2f,-1.3f),70,false);
+            if(Wanted("home-shelter-night"))
+            {
+                BinarySystem.Reset(Dark());
+                yield return Settle(60);
+                yield return View("home-shelter-night",site,new Vector3(-1,1.62f,1.1f),new Vector3(.7f,1.2f,-1.3f),70,false);
+                BinarySystem.Reset(0);
+                yield return Settle(60);
+            }
             if(Wanted("home-shelter-storm"))
             {
                 BinarySystem.Reset(dusk());

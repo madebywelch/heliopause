@@ -44,7 +44,14 @@ namespace Heliopause
 
     internal struct CrewWelcome
     {
-        internal const int Layout=11;
+        internal const int Layout=12;
+        internal static Quest StartingQuest(Quest pin) => pin switch
+        {
+            Quest.Room or Quest.Furnace or Quest.Graphite or Quest.Power or Quest.Steel or Quest.Lamp or
+                Quest.Copper or Quest.Canister or Quest.Oil => pin,
+            _ => Quest.Iron
+        };
+
         internal int Number,Dock,Terrain,QuestPin;
         // The seat was kept. Go on as before.
         internal bool Resumed, Creative;
@@ -89,7 +96,7 @@ namespace Heliopause
             }
             for(int i=0;i<m.Berths.Length;i++) CrewSession.CrewSeat.Berth(w,ref m.Berths[i]);
             for(int i=0;i<m.Ground.Length;i++) w.Raw(ref m.Ground[i]);
-            w.Int(ref m.QuestPin,0,(int)Quest.Lamp);
+            w.Int(ref m.QuestPin,0,(int)Quest.Copper);
         }
     }
 
@@ -419,9 +426,8 @@ namespace Heliopause
             Begin(welcome.Number,welcome.Dock,welcome.Epoch,welcome.Weather,welcome.Berths,welcome.BaySchist);
             // Start together without granting personal ore, equipment or points.
             // A returning pilot keeps the quest chosen on their own flight.
-            if(coming==null && !core.Creative && game.Hull==ShipType.Swift &&
-                (Quest)welcome.QuestPin is Quest.Graphite or Quest.Steel or Quest.Lamp)
-                game.QuestPin=(Quest)welcome.QuestPin;
+            if(coming==null && !core.Creative && game.Hull==ShipType.Swift)
+                game.QuestPin=CrewWelcome.StartingQuest((Quest)welcome.QuestPin);
             return true;
         }
     }

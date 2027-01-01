@@ -24,7 +24,7 @@ export default {
   ],
   hero: {
     src: "/place-helm.webp",
-    alt: "A marker in the windscreen points to Home, by the big mast, 19 m ahead.",
+    alt: "A marker in the windscreen points to “Home, by the big mast” 18 m ahead.",
   },
   sections: [
     {

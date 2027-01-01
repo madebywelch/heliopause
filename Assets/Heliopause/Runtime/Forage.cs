@@ -34,6 +34,7 @@ namespace Heliopause
 
         // Project the model's nose about its neck pivot at full grazing pitch.
         public static float Reach(int species) => species==FaunaKinds.Lowmane?1.24f:FaunaPopulation.BodyPlan(species)==0?1.30f:1.04f;
+        internal bool HasTarget => field;
         internal string PlantName => target.name;
         // On its way to a tuft that somebody planted, out of its usual round.
         internal bool Drawn { get; private set; }

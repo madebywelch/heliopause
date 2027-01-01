@@ -211,7 +211,7 @@ namespace Heliopause
             }
 
             double clock=LifeClock.Now;
-            if(!(clock-shy.due is >=0 and <.25))
+            if(shy.want==FaunaAct.Free || !(clock-shy.due is >=0 and <.25))
             {
                 shy.due=clock;
                 ShyPlan(p.Herd,part,a.homeX,a.homeZ,clock,p.AgeYears,out shy.wantEast,out shy.wantNorth,out shy.want);
@@ -225,30 +225,44 @@ namespace Heliopause
             float far=goal.magnitude;
             bool rests=act==FaunaAct.Lie && far<2.5f;
             p.Act=act;
-            if(far>(act is FaunaAct.Mark or FaunaAct.Walk?.35f:1.6f) && !rests)
+            // Start looking at the post. Keep following a claimed plant beyond
+            // it, bounded by the arrival radius plus FindFood's 5.6 m search.
+            bool browse=act==FaunaAct.Graze && (far<=1.6f || a.forage.HasTarget && far<=7.2f);
+            if(!browse && far>(act is FaunaAct.Mark or FaunaAct.Walk?.35f:1.6f) && !rests)
             {
                 state.Goal=Sheltered(in p,goal,far);
                 state.Pace=Min(1.7f,.45f+.35f*far)/Max(.5f,p.PaceFactor==0?1:p.PaceFactor);
                 if(act is not FaunaAct.Mark) p.Act=FaunaAct.Walk;
             }
             Settle(ref a,ref p,rests,dt);
-            if(act==FaunaAct.Graze && far<=1.6f)
+            if(browse)
             {
-                a.food=a.forage.TryGoal(flora,this,index,dt,out a.plant,a.ground,a.slope);
-                if(a.food)
+                // Take turns looking up. Both adults use the same clock, even
+                // if one arrived late. An empty patch gives no bite.
+                int watch=(int)((Math.Floor(clock/9)+p.Herd)%3);
+                if(part<2 && watch==part)
                 {
-                    float reach=a.plant.magnitude;
-                    if(reach>Forage.Reach(p.Species)*size+.10f) { state.Goal=a.plant; state.Pace=.8f; }
-                    else { state.Facing=a.plant; state.Feeding=true; }
+                    p.Act=FaunaAct.Watch;
+                    // Renew the lease without counting watch time as a stalled approach.
+                    if(a.forage.HasTarget)
+                        a.food=a.forage.TryGoal(flora,this,index,0,out a.plant,a.ground,a.slope);
                 }
+                else if(state.Rest>0 || !(a.food=a.forage.TryGoal(flora,this,index,dt,out a.plant,a.ground,a.slope)))
+                    p.Act=FaunaAct.Stand;
                 else
                 {
-                    // Nothing stands here to be cropped. It picks at what has fallen.
-                    a.food=state.Feeding=(int)(clock/9+(p.Id&7))%3!=0;
-                    a.plant=p.Direction*size;
+                    float error=a.plant.magnitude-Forage.Reach(p.Species)*size;
+                    state.Facing=a.plant.normalized;
+                    if(Abs(error)>.10f)
+                    {
+                        state.Goal=state.Facing*error;
+                        state.Pace=Min(.8f,.27f+1.55f*Abs(error));
+                        p.Act=FaunaAct.Walk;
+                    }
+                    else state.Feeding=Vector2.Dot(state.Facing,p.Direction)>.993f;
                 }
             }
-            Pose(ref a,ref p,act==FaunaAct.Watch?.5f:0,default,dt);
+            Pose(ref a,ref p,p.Act==FaunaAct.Watch?.5f:0,default,dt);
         }
 
         bool Knows(in Animal a,Vector3 where,bool hunter)
@@ -438,7 +452,9 @@ namespace Heliopause
                 Bark(in p);
             }
             if(near<9 && shy.hold>.8f) { shy.tried=default; Plunge(ref a,ref shy,calf); shy.bark=1; return; }
-            if(shy.hold<16+20*Herd.Vigilance(p.Id^0x51u) || near<Freeze) return;
+            // A stranger still in sight goes through the ordinary freeze
+            // and habituation rules again after the look back.
+            if(shy.hold<16+20*Herd.Vigilance(p.Id^0x51u)) return;
             shy.diving=false; shy.hold=shy.still=0;
         }
 

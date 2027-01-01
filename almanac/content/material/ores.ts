@@ -17,7 +17,7 @@ import {
 export default {
   name: "Ores",
   since: "0070",
-  changed: "0522",
+  changed: "0523",
   related: [
     "cellarer",
     "soil-hose",
@@ -55,7 +55,7 @@ export default {
   ],
   hero: {
     src: "/ores-field.webp",
-    alt: "Bright green and blue patches cover a line of copper rocks on Vesper.",
+    alt: "A green copper outcrop rises above smaller green and blue stones on Vesper.",
   },
   sections: [
     {
@@ -68,10 +68,10 @@ export default {
       },
     },
     {
-      // Runtime/PulseOverlay.cs (LabelDeposits), PulseMask.cs (Windows).
+      // Runtime/PulseOverlay.cs (LabelDeposits), PulseMask.cs (Windows), PlaceMarks.cs (SoughtOre), QuestText.cs (SelectDig).
       heading: "Read the signs",
       keywords: ["cockpit pillars", "ore names", "ore signs"],
-      body: "As you turn, the label on a glowing rock can move to the next window to clear a pillar.\nOn your visor, three diagonal stripes mean Iron. Scan, the quest and your pack use the full names. Look for Banded iron at Iron, Graphite schist at Graphite, Quartz reef at Quartz and Copper ore at Copper.",
+      body: "As you turn, the label on a glowing rock can move to the next window to clear a pillar.\nOn foot, First iron and Find graphite keep the ore marked while you switch tools. Three diagonal stripes mean Iron. Two stacked layers mean Graphite. Scan, the quest and your pack use the full names. Look for Banded iron at Iron, Graphite schist at Graphite, Quartz reef at Quartz and Copper ore at Copper.",
       picture: {
         src: "/ores-pulse.webp",
         alt: "Three diagonal stripes sit below “Iron 1.0 km”. A six-sided crystal marks quartz to the left and a blue drop marks oil to the right.",
@@ -114,14 +114,14 @@ export default {
       body: "If the selected deposit drops behind an instrument screen, look just above the screen for its name and arrow. The arrow points towards the deposit. The same guide works for liquids.",
       picture: {
         src: "/0455-arrow.webp",
-        alt: "A blue arrow under “Light oil 46 m” points down just above Swift’s scanner.",
+        alt: "An arrow under “LIGHT OIL 22 m” points down just above Swift’s scanner.",
       },
     },
     {
       // Runtime/QuestText.cs (Mine), GroundHand.cs (CanDigAt, BeyondReach).
       heading: "Aim at buried ore",
       keywords: ["Step closer", "Aim down", "Switch from Level to Dig"],
-      body: "For graphite, quartz or copper, follow the mark left or right as the quest directs. If you see Level, press R or click the right stick to switch back to Dig.\n“Step closer” means the ground at the mark is out of reach. Walk towards it. At “Aim down”, move the digging circle over the mark. When the quest says “Hold”, hold the left mouse button or R2. Keep the circle on the mark as the hole deepens.",
+      body: "If you see “Switch from Level to Dig”, press R or click the right stick. For iron, aim at the red bands under the mark. For graphite, quartz or copper, follow the mark left or right as the quest directs.\n“Step closer” means the ground at the mark is out of reach. Walk towards it. At “Aim down”, move the digging circle over the mark. When the quest says “Hold”, hold the left mouse button or R2. Keep the circle on the mark as the hole deepens.",
       picture: {
         src: "/drawing-0514-aim.webp",
         alt: "The graphite mark starts to the right of the digging circle. Aim down and right until the circle covers the spot beneath the mark.",
@@ -133,7 +133,7 @@ export default {
       body: "Follow rust uphill to Banded iron. Its red and grey layers wrap around chipped edges. Copper ore has a bright green and blue crust that stands out from a distance.",
       picture: {
         src: "/0522-iron.webp",
-        alt: "Red and grey bands run across broken rock and down the opposite wall of an iron pit.",
+        alt: "Red and grey bands wrap around the chipped edges of an iron outcrop above the sea.",
       },
     },
     {

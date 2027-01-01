@@ -152,7 +152,7 @@ function Features() {
       {
         href: "/almanac/builds/",
         src: "/front/news.webp",
-        alt: "The valley seen over Swift’s instrument panel.",
+        alt: "A winding shoreline seen over Swift’s flight instruments.",
         title: "Latest update",
         line: (
           <>

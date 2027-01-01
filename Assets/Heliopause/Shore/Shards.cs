@@ -137,6 +137,10 @@ public static partial class ShoreBuilder
 
         List<Vector3> Face() => spare.Count > 0 ? spare.Pop() : new List<Vector3>(8);
 
+        // Corners that the last block has beyond its plain cut. They do not count
+        // against the budget of a tile, or finer stones would mean fewer.
+        public int Extra { get; private set; }
+
         // Rock breaks along planes. Start from a leaning block between its joints
         // and strike flat faces off it. No two blocks of a planet are the same.
         // A rooted one is a part of the bed below, so its foot reaches under the
@@ -144,6 +148,8 @@ public static partial class ShoreBuilder
         public bool Shard(ref uint state, Vector3 centre, Vector3 a, Vector3 b, Vector3 c, int cuts, float wear,
             float shade, float grade, int ore, Vector3 across, Geometry skin, float swell = .085f, bool rooted = false, bool thumbed = false, bool loose = false)
         {
+            bool rubble = loose && ore == (int)Heliopause.Matter.Copper;
+            Extra = 0;
             float Lean(ref uint s, float most) => most * (2 * Heliopause.Strata.Draw(ref s) - 1);
             float x1 = Lean(ref state, .42f), z1 = Lean(ref state, .42f), taper = .05f + .38f * Heliopause.Strata.Draw(ref state), skew = Lean(ref state, .3f);
             // A flat slab leans as steeply as a tall one, not farther out.
@@ -198,8 +204,25 @@ public static partial class ShoreBuilder
                 Cut(n, support * (1 - wear * (.55f + .45f * Heliopause.Strata.Draw(ref state))));
             }
 
+            if (rubble)
+            {
+                // Five cuts leave most of the joint block. Strike a ring of leaning
+                // flakes off it, so that no side and no long edge of it survives.
+                foreach (var face in faces) Extra -= face.Count;
+                float round = 2 * PI * Heliopause.Strata.Draw(ref state);
+                for (int i = 0; i < 7; i++)
+                {
+                    float turn = round + 2 * PI / 7 * (i + .7f * Heliopause.Strata.Draw(ref state)), y = .30f + .52f * Heliopause.Strata.Draw(ref state);
+                    float flat = Sqrt(1 - y * y);
+                    var n = new Vector3(flat * Cos(turn), y, flat * Sin(turn));
+                    Cut(n, (Abs(n.x) + Abs(n.y) + Abs(n.z)) * (.48f + .20f * Heliopause.Strata.Draw(ref state)));
+                }
+                foreach (var face in faces) Extra += face.Count;
+            }
+
             var fold = Fold(across.normalized);
-            var tag = new Vector4(grade, ore, fold.x, fold.y);
+            // The quarter tells the shader that this is a loose piece.
+            var tag = new Vector4(grade, rubble ? ore + .25f : ore, fold.x, fold.y);
             foreach (var face in faces)
             {
                 int first = vertices.Count;
@@ -208,7 +231,7 @@ public static partial class ShoreBuilder
                     // Dust and shadow gather at the foot of a block.
                     // Wear down projecting corners of loose stones without extra
                     // cuts, which would spend the tile budget on fewer stones.
-                    var q = loose ? p / Max(1, .85f * p.magnitude) : p;
+                    var q = loose && !rubble ? p / Max(1, .85f * p.magnitude) : p;
                     Add(centre + a * q.x + b * q.y + c * q.z, shade * (.80f + .20f * p.y), 0);
                     tags[^1] = tag;
                 }

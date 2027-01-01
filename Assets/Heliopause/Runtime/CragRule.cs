@@ -28,6 +28,7 @@ namespace Heliopause
     // 3. Crests lose their soil first. What was least jointed stays as a tor. On flat
     //    ground only the last stumps of a flow are left.
     // 4. A stream and the surf carry off the soil and round the blocks they cannot move.
+    // 5. Where a stream runs deep along its bank it undercuts the rock there.
     static class CragRule
     {
         internal const int Side = 128;
@@ -250,6 +251,49 @@ namespace Heliopause
             }
 
             const int Bar = 8;
+
+            // Metres of the bed above the running water, on the triangles of both.
+            float Rise(float2 p, out float water)
+            {
+                var column = RiverTriangle(east + p.x, north + p.y);
+                water = column.y - OpenOcean.Draft;
+                return column.x - water;
+            }
+
+            // Walk down the bank to the waterline. Only the plot that holds the
+            // place there sets a ledge, so no two plots set the same one.
+            void Ledge(int i, int j, float2 at, uint own)
+            {
+                float2 fall = default;
+                for (int k = 0; k < 4; k++)
+                {
+                    const float far = 3;
+                    float2 grade = float2(Rise(at + float2(far, 0), out _) - Rise(at - float2(far, 0), out _),
+                        Rise(at + float2(0, far), out _) - Rise(at - float2(0, far), out _)) / (2 * far);
+                    float steep = length(grade);
+                    if (steep < .04f) return;
+                    fall = -grade / steep;
+                    at += fall * clamp(Rise(at, out _) / steep, -5, 5);
+                }
+                if (any(int2(floor(at / Bar)) != int2(i, j)) || abs(Rise(at, out float water)) > .12f) return;
+                double e = east + at.x, n = north + at.y;
+                if (!Within(e, n) || Field(e, n, 48, 37) < .46f) return;
+                // A shallow point gathers gravel. A spit has no bank, a chute no still line.
+                float2 along = float2(-fall.y, fall.x);
+                float back = Rise(at - 5 * fall, out _);
+                Rise(at - 4 * along, out float above);
+                Rise(at + 4 * along, out float below);
+                if (back < .25f || Rise(at + 5 * fall, out _) > -.4f || abs(above - below) > .4f) return;
+
+                var plot = new Unity.Mathematics.Random(own ^ 0x2545f491u | 1);
+                // Lean it with the land behind, so that its back stays in the turf.
+                var turn = mul(Unity.Mathematics.quaternion.LookRotation(float3(fall.x, 0, fall.y), up()),
+                    mul(Turned(plot.NextFloat(-.2f, .2f)), Unity.Mathematics.quaternion.RotateX(clamp(.1f * (back - .55f), -.03f, .1f))));
+                into.Add(new Crag { east = e, north = n, height = water + plot.NextFloat(-.1f, .1f), ground = water, turn = turn,
+                    size = plot.NextFloat(.85f, 1.2f), form = CragShapes.FirstLedge + plot.NextInt(CragShapes.Ledges),
+                    wet = .7f, tone = saturate(Field(e, n, 140, 41)) });
+            }
+
             for (int j = 0; j < Side / Bar; j++)
             for (int i = 0; i < Side / Bar; i++)
             {
@@ -258,6 +302,7 @@ namespace Heliopause
                 float h = Height(x, z);
                 if (h < -1.5f) continue;
                 var land = ReliefMap.Sample(east + x, north + z, 0);
+                if (land.standing > 0 && abs(land.height - land.standing) < 3) Ledge(i, j, float2(x, z), own);
                 bool surf = h < 1.6f && length(Slope(x, z)) > .10f && Field(east + x, north + z, 47, 61) > .5f;
                 bool stream = h > .3f && land.flow > .55f && h - land.floor < 1.7f && Field(east + x, north + z, 26, 53) > .42f;
                 // Beyond the last turf, frost lifts broken basalt through patches of soil.

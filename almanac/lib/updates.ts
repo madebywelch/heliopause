@@ -2,6 +2,9 @@ import { builds } from "./builds";
 import { entries } from "./entries";
 
 const buildPictures: Record<string, [string, string]> = {
+  "0525": ["ferndiver", "/ferndiver-tail.webp"],
+  "0524": ["swift", "/start-door.webp"],
+  "0523": ["liquids", "/oil-pump-cable.webp"],
   "0522": ["ores", "/0522-iron.webp"],
   "0521": ["sealing-foam", "/0384-gun-holder.webp"],
   "0520": ["vesper-plants", "/0520-litter.webp"],
@@ -166,6 +169,12 @@ export function buildPicture(number: string) {
 
 // Pick the picture of the action when the entry cover shows something else.
 const illustrations: [string, string, string?][] = [
+  ["Climb back into a friend", "swift", "/start-door.webp"],
+  ["Climb aboard Swift", "swift", "/start-door.webp"],
+  ["A wary Ferndiver", "ferndiver", "/ferndiver-tail.webp"],
+  ["Meet Ferndivers near", "ferndiver", "/ferndiver-cover.webp"],
+  ["The work light reaches", "soil-hose", "/0444-iron.webp"],
+  ["Hear the oil pump cable", "liquids", "/oil-pump-cable.webp"],
   ["The tool warns you", "soil-hose", "/0522-soil.webp"],
   ["Pit walls show", "soil-hose", "/0522-soil.webp"],
   ["Banded iron has", "ores", "/0522-iron.webp"],

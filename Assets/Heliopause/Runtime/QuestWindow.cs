@@ -988,7 +988,7 @@ namespace Heliopause
             return true;
         }
 
-        (double east,double north,ulong terrain) ironSite;
+        (double east,double north,ulong terrain,double hostEast,double hostNorth) ironSite;
         Strata.LandingOres nearby;
         Vector3? exposedIron;
         float nextIronLook;
@@ -1023,12 +1023,16 @@ namespace Heliopause
                 System.Math.Abs(game.SurfaceAngle*OceanWorld.Radius-site.North)>radius) return false;
             if(regional)
             {
-                var key=(site.East,site.North,OceanWorld.GroundKey(site.World));
+                var host=LandingSite.Host;
+                var key=(site.East,site.North,OceanWorld.GroundKey(site.World),host.East,host.North);
                 if(ironSite!=key)
                 {
                     ironSite=key;
                     nextIronLook=0;
                     nearby=Strata.AroundLanding(site.East,site.North,true);
+                    // Only the host's starting clearing is chosen for its ore.
+                    if(nearby.Iron>150 && game.Crew.Active && !game.Crew.IsHost && host.Valid)
+                        nearby=Strata.AroundLanding(host.East,host.North,true);
                 }
                 if(nearby.Iron>150) return false;
                 point=PlacePoint(nearby.Rust.Latitude,nearby.Rust.Longitude,1);

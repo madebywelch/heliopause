@@ -135,6 +135,15 @@ OreSkin OreFace(OreLook o, float3 p, float3 axis, float3 n, float4 broad, float 
     float3 oxide = o.stain.rgb*(.65+.7*fine.r)*(.8+.4*mid.a);
     rock = lerp(rock,oxide,saturate(rust));
     float patchy = .45*broad.r+.35*mid.a+.20*mid.r-.12*fray;
+    float azure = broad.a;
+    // The masses of a hillside would paint a loose stone in one colour. Its
+    // crust sits in patches as wide as a few fingers, on brown rock.
+    [branch] if (o.rubble)
+    {
+        float4 chip = Masses(p.zxy,.55,footprint);
+        patchy = .15*broad.r+.55*chip.r+.30*chip.a-.16*fray;
+        azure = .3*broad.a+.7*chip.g;
+    }
     float bloom = o.bloom.a*weathered*(1-lathed)*(.22+1.5*grade)*saturate(smoothstep(.50,.58,patchy)*1.1+.7*crack*smoothstep(.45,.60,mid.r)
         +.5*hairline*smoothstep(.49,.56,patchy));
     bloom = lerp(bloom,.45*o.bloom.a*weathered*(1-lathed)*(.22+1.5*grade),blur);
@@ -142,7 +151,7 @@ OreSkin OreFace(OreLook o, float3 p, float3 axis, float3 n, float4 broad, float 
     // with azurite between. Only copper has a second hue in its crust.
     bloom *= 1+1.1*o.habit.z;
     // Copper carbonate is green where air reached it and blue where it did not.
-    float blue = o.habit.z*smoothstep(.58,.66,broad.a+.4*(mid.r-.5));
+    float blue = o.habit.z*smoothstep(.58,.66,azure+.4*(mid.r-.5));
     float3 crust = lerp(o.bloom.rgb,o.bloom.rbg*float3(.2,.80,1.5),blue);
     // Thin crust lets the rock through. Thick crust grew in rounded beads.
     crust *= .42+.95*smoothstep(.25,.85,fine.g)+.25*fine.r;

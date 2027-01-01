@@ -66,7 +66,10 @@ float3 SunFloor(Slope s, float4 region, float heat, float broken)
 float3 Erosion(float3 q, Slope s, float footprint)
 {
     float grade = sqrt(max(0,1/max(.01,s.steep*s.steep)-1));
-    float worn = smoothstep(.11,.27,grade)*smoothstep(4,9.5,s.rise)*(1-smoothstep(25,70,footprint));
+    // Gentle slopes lose soil first on the dry side of a divide.
+    // The survey cut there is only a few hundredths of a full gully.
+    float shoulder = smoothstep(.055,.14,grade)*(1-smoothstep(.17,.27,grade));
+    float worn = max(smoothstep(.11,.27,grade),.82*shoulder)*smoothstep(4,9.5,s.rise)*(1-smoothstep(25,70,footprint));
     [branch] if (worn<=0) return 0;
     float patch = .5, fine = .5;
     [branch] if (footprint<45) patch = lerp(Field(q*.023),.5,smoothstep(14,45,footprint));
@@ -74,6 +77,12 @@ float3 Erosion(float3 q, Slope s, float footprint)
     float broken = .42*(patch-.5)+.26*(fine-.5);
     float bare = smoothstep(.02,.34,s.cut+broken+.75*(grade-.30));
     float wet = smoothstep(.04,.34,-s.cut+.4*broken);
+    [branch] if (shoulder>0)
+    {
+        float divide = 3*s.cut+broken+.32*(Field(RotateBand(q)*.009)-.5);
+        bare = max(bare,shoulder*smoothstep(.085,.29,divide));
+        wet = max(wet,shoulder*smoothstep(.04,.24,-divide));
+    }
     return worn*float3(bare*(1-wet),1-wet,wet);
 }
 

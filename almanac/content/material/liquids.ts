@@ -21,7 +21,7 @@ export default {
     "pump not working",
   ],
   since: "0119",
-  changed: "0522",
+  changed: "0525",
   related: [
     "swift",
     "turnstone",
@@ -119,7 +119,7 @@ export default {
     {
       // Runtime/Substance.cs (Print.Table), GroundPump.cs (PumpTick, Cable, Apply, Inspect), HomeLedger.cs (HomeCable.Length).
       heading: "Print an oil pump aboard Swift",
-      body: "At Swift’s printer, choose Oil pump. Print it for 6 steel, 2 wire and 2 carbon. Choose Take.\nPark Swift with a free ship socket within 30 m of the pump site. Disconnect the shelter cable or fold the tripod if it’s using the socket. Equip the pump from your belt. Aim at level ground beside a black seep on Vesper. Press E or Square to place the pump and pillow tank together.\nChoose a wet spot 0.6 to 8 m from the pump. Step within 4 m of the spot. Aim at the oil and press E or Square to lay the hose. Aim at the hose end and press again to plug in. Look for “5 L/s” and a rising litre count at the tank. Swift supplies 2 kW.\nAway from a seep, lower the hose into a hole drilled to shallow oil.",
+      body: "At Swift’s printer, choose Oil pump. Print it for 6 steel, 2 wire and 2 carbon. Choose Take.\nPark Swift with a free ship socket within 30 m of the pump site. If the shelter uses that socket, unplug its cable at Swift and stow it at the shelter door. If a tripod uses it, fold the tripod. Equip the pump from your belt. Aim at level ground beside a black seep on Vesper. Press E or Square to place the pump and pillow tank together.\nChoose a wet spot 0.6 to 8 m from the pump. Step within 4 m of the spot. Aim at the oil and press E or Square to lay the hose. Aim at the hose end and press again to plug in. Listen for the click at Swift’s socket. Look for “5 L/s” and a rising litre count at the tank. Swift supplies 2 kW.\nAway from a seep, lower the hose into a hole drilled to shallow oil.",
       picture: {
         src: "/oil-pump.webp",
         alt: "A silver frame surrounds the pump motor. The black hose lies coiled beside it.",
@@ -138,7 +138,7 @@ export default {
       // Runtime/CrewWells.cs (Operate, Port, Supply, Left), GroundPump.cs (Cable, KW), HomeLedger.cs (HomeCable.Length).
       heading: "Power the oil pump on a local crew server",
       keywords: ["low power", "cable pulled loose", "free port"],
-      body: "The pilot who plugs in supplies 2 kW from their own ship. Park with a free power port within 30 m of the pump. The pump disconnects if that ship loses power or moves away, or if its pilot leaves the server. To change ships, press E at the pump to unplug. The next pilot presses E at the hose.",
+      body: "At “Plug power cable into host ship”, the host’s ship supplies the 2 kW. On a dedicated server, the ship of the pilot who plugs in supplies the power. Park with a free power port within 30 m of the pump. If the ship runs low on charge, recharge it. If it moves out of reach, park closer and plug in again. To free the socket, press E or Square at the pump. If you’re holding a power cable, stow it at the shelter socket or power post first.",
       picture: {
         src: "/oil-pump-cable.webp",
         alt: "A thin power cable runs from the pump across the open hole towards the ship. The thick oil hose hangs into it.",

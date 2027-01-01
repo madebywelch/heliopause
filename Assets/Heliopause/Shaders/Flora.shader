@@ -1227,6 +1227,7 @@ Shader "Heliopause/Flora"
                 half4 tint : COLOR;
                 nointerpolation int spoil : TEXCOORD9;
                 half lying : TEXCOORD8; // snow on the ground at its foot
+                nointerpolation half willow : TEXCOORD10;
             };
 
             // Only the colour pass expands the four coincident tip vertices.
@@ -1267,6 +1268,7 @@ Shader "Heliopause/Flora"
                 if (v.crown.w==-2 || v.crown.w==-3)
                     outward = SafeNormalize(v.pos*float3(1,2.60,1));
                 o.crown = float4(BentNormal(outward,tilt),v.crown.x);
+                o.willow = _WorldVariant==0 && v.joint.w<.5;
                 o.local = v.pos;
                 // The bark of a near Tidewillow wraps around its stem or root, see
                 // FloraWillowFoot.cs. A circle in the volume has no seam.
@@ -1649,8 +1651,11 @@ Shader "Heliopause/Flora"
                 Light sun = GetMainLight(shadow,i.p,half4(1,1,1,1),true,false);
                 sun.shadowAttenuation *= CloudBeam(i.p);
                 // Past the shadow map the crown still shades its own far side.
-                float depth = shelter*saturate(.85-.75*dot(i.crown.xyz,sun.direction));
-                sun.shadowAttenuation *= exp2(-depth*lerp(.5,3.6,GetMainLightShadowFade(i.p)));
+                float away = dot(i.crown.xyz,sun.direction), unmapped = GetMainLightShadowFade(i.p);
+                float depth = shelter*saturate(.85-.75*away)*lerp(.5,3.6,unmapped);
+                // Sky shelter misses the long way through a willow to its far side.
+                depth += 3*i.willow*unmapped*saturate(.5-away);
+                sun.shadowAttenuation *= exp2(-depth);
                 // Leaves overhead pass on part of what they intercept.
                 if (id>0) sun.shadowAttenuation = max(sun.shadowAttenuation,.28*(1-shelter));
                 float gloss = (1-.8*shelter)*(1-.92*coarse);

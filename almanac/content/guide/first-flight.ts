@@ -1,3 +1,4 @@
+// Runtime/Expedition.cs (StillUp), Hands.cs (Leave), CrewSession.cs (JoiningQuest), CrewDoor.cs.
 // Limits, suits and keys: lib/start.ts. Steps: FlightHint in Instruments.cs, SessionDisplay.cs,
 // JourneyStart.cs, docs/flight-guide.md. Waking up: Dressing.cs. Friends: CrewMenu.cs. Controller: HandsDisplay.cs,
 // Rumble.cs, HandsFeel.cs, TrikeAudio.cs and SettingsTable.cs (Comfort). Pictures: Snapshots.cs, HandsPad.cs, ShotReview.cs.
@@ -46,7 +47,7 @@ export default {
     ...suits.map((s) => s.name),
   ],
   since: "0008",
-  changed: "0524",
+  changed: "0525",
   related: [
     "swift",
     "soil-press",
@@ -213,10 +214,10 @@ export default {
     {
       // Runtime/Expedition.cs (RiseFromSwiftHelm), KeeperSleep.cs (AimPair).
       heading: "Take a walk",
-      body: "After landing, press F or Triangle to stand. If you face a closed inner door, press E or Square to open it. Walk to Swift’s side door. If it’s closed, face it and tap or hold E or Square. At “Step closer”, walk up to the door and try again. Wait for the steps to unfold. On Vesper’s low ground you can breathe, so your visor slides up by itself. Look for Thimblebacks on marsh banks or a Foldray family under a flat stone in a meadow. You can claim either at its nest.",
+      body: "After landing, press F or Triangle to stand. If you see “Still” and a height, Swift is hovering. Finish landing first. To stand up in the air, press F again or hold Triangle again. If you face a closed inner door, press E or Square to open it. Walk to Swift’s side door. If it’s closed, face it and tap or hold E or Square. At “Step closer”, walk up to the door and try again. Wait for the steps to unfold. On Vesper’s low ground you can breathe, so your visor slides up by itself. Look for Thimblebacks on marsh banks or a Foldray family under a flat stone in a meadow. You can claim either at its nest.",
       picture: {
         src: "/start-door.webp",
-        alt: "Swift stands in the grass with the side door open and two steps folded down.",
+        alt: "Two orange-edged steps lead up to Swift’s open side door. A lamp lights the sill.",
       },
     },
     {
@@ -419,7 +420,7 @@ export default {
       // JourneyQuests.cs (QuestBits, CheckPack, AnnounceQuests, CheckWorkshop), PilotAttributes.cs (PilotProgress.Earn).
       heading: "Which quests count for the crew?",
       keywords: ["quest progress", "shared workshop", "pilot points"],
-      body: "First iron and First steel each earn your pilot one point, once per journey. Collect Banded iron, Graphite schist and the Hand lamp yourself. “Oil canister” counts when your own printer finishes or you get a canister in your pack.\nThe crew shares “Your first building”, “A furnace at home”, “Power the furnace” and “First steel”. Tip copper from an Ore box into the furnace to complete “Copper by air” for everyone. One pilot can also complete “Oil at home” for everyone by pouring oil into the tank. For “Table and chair”, place both in the same building.",
+      body: "Join a friend’s Swift journey for the first time and your visor can start on their pinned quest for graphite, steel or the Hand lamp. Returning pilots keep their own pin.\nFirst iron and First steel each earn your pilot one point, once per journey. Collect Banded iron, Graphite schist and the Hand lamp yourself. “Oil canister” counts when your own printer finishes or you get a canister in your pack.\nThe crew shares “Your first building”, “A furnace at home”, “Power the furnace” and “First steel”. Tip copper from an Ore box into the furnace to complete “Copper by air” for everyone. One pilot can also complete “Oil at home” for everyone by pouring oil into the tank. For “Table and chair”, place both in the same building.",
       picture: photos.hearth,
     },
     {

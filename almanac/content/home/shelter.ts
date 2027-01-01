@@ -5,7 +5,7 @@ export default {
   name: "Folding shelter",
   keywords: ["tent", "portable base", "camping"],
   since: "0047",
-  changed: "0522",
+  changed: "0525",
   hero: photos.shelter,
   summary: "A folding shelter is a portable room with a lamp and an air unit. Both need power.",
   action: "Outside, select the Building crate with 3 in a new journey or 5 in Creative.",
@@ -17,7 +17,7 @@ export default {
   sections: [
     {
       heading: "Face the entrance",
-      body: "Stand on the side where you want the door. Aim at open ground. “Click unfold” appears only where the shelter fits. If the ship is too close, aim farther away. Click once to place the whole shelter. Tap or hold E or Square to open the door. Step inside and close it. Rain taps on the roof, but the room stays dry. A crashing ship can tear a wall. If you hear a hiss, spray sealing foam at the centre of the panel from either side.",
+      body: "Stand on the side where you want the door. Aim at open ground. “Click unfold” appears only where the shelter fits. If the ship is too close, aim farther away. Click once to place the whole shelter. Tap or hold E or Square to open the door. Daylight reaches inside through the open door. Step inside and close it. Rain taps on the roof, but the room stays dry. A crashing ship can tear a wall. If you hear a hiss, spray sealing foam at the centre of the panel from either side.",
       picture: {
         src: "/0416-door.webp",
         alt: "Inside the shelter, the air unit sits to the left of the double doors and the lamp hangs above them.",
@@ -34,8 +34,9 @@ export default {
     },
     {
       // Runtime/HomeYard.cs (CableReach, Watch), QuestWindow.cs (WorkshopMark), JourneyQuests.cs (CheckRoom).
+      // Runtime/HomeBoard.cs (PumpCableStow), HomeLedger.cs (CableAsk), HomeYard.cs (Spot).
       heading: "Plug the shelter into Swift",
-      body: "Step close and aim at the socket to the right of the door. The pickup key appears when your hands are free and the cable is ready. Press E or Square to take it. Follow “Ship socket” to Swift’s left side, opposite the steps. Step close and aim at the ship socket. The quest shows “Connect the power cable” only when the plug fits. Press E or Square then. The lamp above the door comes on and “Your first building” completes.\nIf Swift is too far away, follow the marker back to the shelter socket. Aim at it and tap E or Square to stow the cable. Park Swift’s left socket within 30 m of the shelter socket. Takeoff leaves the plug where Swift stood. When the quest asks you to reconnect, follow “Power cable”. Free your hands, step close and aim at the loose end. When “Take the power cable” appears, press E or Square. Follow “Ship socket” to reconnect.",
+      body: "Step close and aim at the socket to the right of the door. The pickup key appears when your hands are free and the cable is ready. Press E or Square to take it. Follow “Ship socket” to Swift’s left side, opposite the steps. Step close and aim at the ship socket. The quest shows “Connect the power cable” only when the plug fits. Press E or Square then. The lamp above the door comes on and “Your first building” completes.\nIf Swift is too far away, follow the marker back to the shelter socket. Aim at it and tap E or Square to stow the cable. Park Swift’s left socket within 30 m of the shelter socket. Takeoff drops the plug. If you lift off right after connecting, look where you last carried it. When the quest asks you to reconnect, follow “Power cable”. Free your hands, step close and aim at the loose end. When “Take the power cable” appears, press E or Square. Follow “Ship socket” to reconnect.\nAt “Oil pump connected”, use another free ship socket if offered. Otherwise, stow the cable at the shelter socket with E or Square. Go to the pump and press E or Square to unplug it. Return to the shelter for the cable.",
       picture: {
         src: "/0486-socket.webp",
         alt: "A plug under a raised black cover to the right of the shelter doors.",
@@ -44,7 +45,7 @@ export default {
     {
       heading: "Save the charge",
       keywords: ["fold shelter", "remove fuel cell"],
-      body: "Fit a charged fuel cell at the door for a longer stay. Remove it with E before folding the shelter with X held down. Shelters from older journeys keep their remaining door charge until it runs out. The cable cannot refill it.",
+      body: "Fit a charged fuel cell at the door for a longer stay. Remove it with E. Aim the Builder at an intact shelter panel. At “Hold X fold up”, hold X. If you see “Take down”, stop. That removes a single part. Shelters from older journeys keep their remaining door charge until it runs out. The cable cannot refill it.",
       picture: photos.dock,
     },
     {

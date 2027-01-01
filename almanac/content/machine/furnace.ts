@@ -79,9 +79,9 @@ export default {
       },
     },
     {
-      // Runtime/Inventory.cs, MakerDisplay.cs, HomeFire.cs and MakerFurnace.cs.
+      // Runtime/Inventory.cs, MakerDisplay.cs, HomeFire.cs (Waits), Maker.cs (Next, Spare), Substance.cs (Smelt.Table).
       heading: "Read the furnace beside your pack",
-      body: "Check the status below “Bars out”. At “Load ore to start”, put ore under “Ore in”. In Creative, the empty tray also shows recipe tips. Once a batch starts, the strip shows the product, ore, percentage, seconds left and power supplied out of 20 kW. At “Add 1 Graphite schist for Steel”, put one lump of Graphite schist under “Ore in”. The furnace glass shows the same request as “Needs graphite”. If it needs power, check the power cable at the shelter door or power post. At “Make room in Bars out”, move finished bars to your pack.",
+      body: "If a melt won’t start, look below “Bars out” for what to add and how much. At “Load ore to start”, put ore under “Ore in”. In Creative, the empty tray also shows recipe tips. Once a batch starts, the strip shows the product, ore, percentage, seconds left and power supplied out of 20 kW.\nFor steel, load Banded iron first. Graphite on its own can melt into carbon. At “Add 1 Graphite schist for Steel”, put one lump of Graphite schist under “Ore in”. The furnace glass calls this “Needs graphite”. If it needs power, check the power cable at the shelter door or power post. At “Make room in Bars out”, move finished bars to your pack.",
       picture: {
         src: "/0525-furnace.webp",
         alt: "Below “Bars out”, the furnace says “Add 1 Graphite schist for Steel”. The “First steel” quest at the bottom marks “Ore in” with a gold diamond.",

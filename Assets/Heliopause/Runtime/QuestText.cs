@@ -406,7 +406,7 @@ namespace Heliopause
             {
                 QuestStep Flight(string text,bool markHelm=false) => new(text,helm:markHelm,gather:ore);
                 float distance=PulseDistance(ore,Latitude,SurfaceAngle,out var course);
-                bool guided=(Quest)quest is Quest.Graphite or Quest.Lamp or Quest.Copper;
+                bool guided=(Quest)quest is Quest.Graphite or Quest.Lamp or Quest.Copper or Quest.Canister or Quest.Oil;
                 if(guided && Map.Guidance(OceanWorld.World) is { Kind:PlaceKind.Ore } pin && pin.Name==Crafting.Plain(ore))
                 {
                     course=Course(this,Latitude,SurfaceAngle,pin.Latitude,pin.Longitude);
@@ -990,9 +990,11 @@ namespace Heliopause
                         printCan?new[] { tankCost,canCost }:new[] { tankCost };
                     return new(done,"Oil at home","Store oil in a tank.",oilCosts,done?"":QuestShortfall(StillToMake(bill.Beyond(supplies)),site),
                         "The oil is in your tank.","",
-                        (Count(Tool.Canister)>0,printCan || Printing(Tool.Canister)?Printer(Tool.Canister):"Take the oil canister from Swift’s stores."),
+                        (Count(Tool.Canister)>0,printCan && steelBars<can.Steel?Materials(false):
+                            printCan || Printing(Tool.Canister)?Printer(Tool.Canister):"Take the oil canister from Swift’s stores."),
                         (full,Seep()),
-                        fetchSteel?(false,new QuestStep("Move steel from Swift to your pack.")):FitRow(tankStep,QuestStage.Craft,"Craft an oil tank in your pack.",fitted),
+                        fetchSteel?(false,new QuestStep("Move steel from Swift to your pack.")):
+                        !paid && steelBars<tank.Steel?(false,Materials(false)):FitRow(tankStep,QuestStage.Craft,"Craft an oil tank in your pack.",fitted),
                         FitRow(tankStep,QuestStage.Belt,"Move the oil tank to your belt.",fitted),
                         FitRow(tankStep,QuestStage.Select,"Select the oil tank.",fitted),
                         !fitted && away && room?(false,new QuestStep(back)):FitRow(tankStep,QuestStage.Place,Set(HomeKind.OilTank),fitted),

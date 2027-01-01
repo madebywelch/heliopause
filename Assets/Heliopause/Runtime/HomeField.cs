@@ -1935,6 +1935,13 @@ namespace Heliopause
                 return;
             }
             Evening();
+            // Refresh the cached panels at dawn and dusk even with a still camera.
+            float sky=SmoothStep(0,1,InverseLerp(0,.15f,game.Sun.Direction.y));
+            if(Abs(sky-paneSky)>.01f || sky!=paneSky && (sky==0 || sky==1))
+            {
+                paneSky=sky;
+                edition++;
+            }
             var eye=game.eyes.transform;
             var near=order[0];
             bool still=near.Root!=null;
@@ -1967,13 +1974,23 @@ namespace Heliopause
         // the lit cell, so a shared wall or deck keeps the next room dark.
         readonly Dictionary<ushort,Vector4> daylight=new();
 
+        float paneSky;
+
         void ShelterLight(View v,Matrix4x4 frame)
         {
             daylight.Clear();
             var site=v.Site;
             if(site.Cells.Count==0) return;
             foreach(var d in v.Doors)
-                if(d.Fitting==0 && d.Aperture>0) Admit(d.Key,1.03f,SmoothStep(0,1,d.Aperture));
+            {
+                if(d.Fitting!=0 || !site.Parts.TryGetValue(d.Key,out var door)) continue;
+                float slide=SmoothStep(0,1,d.Aperture);
+                // Treat the two small panes as one sky sample between them.
+                // As the leaves slide apart the doorway takes over.
+                float panes=door.Kind==HomeKind.FieldDoor ? .45f*paneSky*(1-slide):0;
+                float strength=slide+panes;
+                if(strength>0) Admit(d.Key,Lerp(1.56f,1.03f,slide/strength),strength);
+            }
             foreach(var part in site.Parts.Values)
                 if(part.Kind==HomeKind.Window && !part.Framed) Admit(part.Key,1.5f,1);
 

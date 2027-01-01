@@ -196,8 +196,8 @@ namespace Heliopause
         Quest JoiningQuest()
         {
             var pin=game.QuestPin;
-            return game.Hull==ShipType.Swift && !game.QuestsHidden && !game.QuestDone(pin) &&
-                pin is Quest.Graphite or Quest.Steel or Quest.Lamp ? pin : Quest.Iron;
+            return game.Hull==ShipType.Swift && !game.QuestsHidden && !game.QuestDone(pin)
+                ? CrewWelcome.StartingQuest(pin) : Quest.Iron;
         }
 
         void Begin(int number,int dock,double epoch,double lead,Vector2Int[] berths,bool schist)

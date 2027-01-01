@@ -422,7 +422,12 @@ namespace Heliopause
             a.shownAge+=dt;
             bool decided=false;
             if(p.Species==FaunaKinds.Ledgehorn) DecideClimber(index,dt,ref decided);
-            else if(p.Species==FaunaKinds.Ferndiver) DecideShy(index,dt,ref decided);
+            else if(p.Species==FaunaKinds.Ferndiver)
+            {
+                var previous=p.Act;
+                DecideShy(index,dt,ref decided);
+                p.ActAge=p.Act==previous?p.ActAge+dt:0;
+            }
             if(decided) return;
             if(p.Predator) { Hunt(index,dt); return; }
             ref var m=ref a.member;
@@ -659,13 +664,23 @@ namespace Heliopause
             int seeds=0;
             if(p.Graze>=.80f && !p.Running && p.Speed<.10f)
             {
-                if(feeding) chewed=a.forage.Bite(a.forage.Drawn && p.Gaze.Bow<.7f?0:dt,out seeds);
+                if(feeding)
+                {
+                    bool raised=(a.forage.Drawn || p.Species==FaunaKinds.Ferndiver) && p.Gaze.Bow<.7f;
+                    chewed=a.forage.Bite(raised?0:dt,out seeds);
+                }
                 else if(a.crop && a.mind.act==FaunaAct.Graze) chewed=dt;
             }
             if(world==0) Digest(ref a,chewed,dt);
             else if(p.Species==FaunaKinds.Lowmane && feeding && chewed>0)
                 a.dung.Eat(chewed,seeds);
-            if(!feeding && (p.Feeding || !a.food && a.mind.act!=FaunaAct.Graze)) a.forage.Reject();
+            // DecideShy owns its meal. Rejecting an empty search every
+            // frame would keep resetting its retry timer.
+            if(p.Species==FaunaKinds.Ferndiver)
+            {
+                if(!a.food && a.forage.HasTarget) a.forage.Reject();
+            }
+            else if(!feeding && (p.Feeding || !a.food && a.mind.act!=FaunaAct.Graze)) a.forage.Reject();
             p.Feeding=feeding;
             p.FeedingOn=feeding?a.forage.PlantName:null;
             p.Plant=feeding?plant:Vector2.zero;

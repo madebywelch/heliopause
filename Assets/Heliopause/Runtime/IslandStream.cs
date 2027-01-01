@@ -1019,7 +1019,7 @@ namespace Heliopause
             return dx * dx + dz * dz > .25f * Spacing * Spacing;
         }
 
-        const int StoneRange = 120;
+        const int StoneRange = 184;
 
         const int StoneStep = 16, StoneRows = Side / StoneStep;
         const float MaxLooseRadius = .5f;
@@ -1131,7 +1131,8 @@ namespace Heliopause
                     var half = new Vector3(r, r * (.52f + .4f * Unit()), r * (.58f + .4f * Unit()));
                     float yaw = Unit() * 6.2832f, lean = .8f * (Unit() - .5f), tone = Unit();
                     int shape = (int)(1000 * Unit());
-                    float reach = StoneRange - 26 + 44 * r + 4 * Unit();
+                    // Small chips recede first. The largest stones still have a silhouette at 150 m.
+                    float reach = StoneRange - 76 + 144 * r + 4 * Unit();
                     if (x < 0 || z < 0 || x >= Side || z >= Side) continue;
                     int col = (int)(x / Spacing), row = (int)(z / Spacing);
                     float u = x / Spacing - col, v = z / Spacing - row;

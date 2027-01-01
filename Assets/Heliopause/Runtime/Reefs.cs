@@ -326,6 +326,7 @@ namespace Heliopause
                 uint after=Strata.Hash(state,43);
                 var before=owner.Reach;
                 Drop(x,z,size,grade);
+                if(owner.fractures.Count>before.Rock) spent-=owner.fractures.Extra;
                 Settle(before,after);
             }
 

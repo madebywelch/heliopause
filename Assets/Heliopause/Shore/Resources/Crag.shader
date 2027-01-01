@@ -163,20 +163,22 @@ Shader "Heliopause/Crag"
                 rock = lerp(rock,float3(.27,.28,.23)*lerp(.8,1.1,fine.a)*grain,.5*lichen);
                 float wetness = saturate(i.look.z+.45*rainward);
                 float damp = .95*smoothstep(.25,.85,up)+.55*wetness+.45*exp(-max(0,above)*.75)+.25*(1-open)+1.6*(broad.a-.5)+.9*(mid.r-.5)+.5*(fine.r-.5);
+                // Over a stream it hangs down from the lip and ends above the water.
+                damp += step(17.5,i.look.w)*(.45*smoothstep(.35,.8,above+.5*(mid.b-.5))-.7*(1-smoothstep(.1,.5,above)));
                 float moss = smoothstep(.78,1.05,damp)*smoothstep(-.35,.10,up);
                 // The streams below keep turning their stones.
-                float rolled = step(13.5,i.look.w);
+                float ledge = step(17.5,i.look.w), rolled = step(13.5,i.look.w)-ledge;
                 moss *= 1-rolled*lerp(.5,1,1-smoothstep(.4,.9,above));
                 float3 green = lerp(float3(.040,.066,.013),float3(.115,.150,.030),saturate(.45+1.2*(mid.g-.5)+.8*(fine.g-.5)+.3*up))*lerp(1,grain,.35);
                 rock = lerp(rock,green,.92*moss);
                 // Rain drains down the face and leaves it dark.
                 float streak = smoothstep(.50,.66,SAMPLE_TEXTURE3D(_WeatherVolume,sampler_WeatherVolume,float3(q.x*.23,q.y*.018,q.z*.23)).g)*(1-smoothstep(.2,.6,up));
                 rock *= 1-.45*streak*saturate(.35+wetness)*(1-moss);
-                float wet = saturate(.8*_RainAmount+rolled*i.look.z*(1-smoothstep(.10,.35,above)));
+                float wet = saturate(.8*_RainAmount+(rolled+ledge)*i.look.z*(1-smoothstep(.10,.35,above)));
                 rock *= 1-.42*wet;
                 // Soil has crept up round the foot.
                 float soil = 1-smoothstep(.05,.85,above+1.3*(mid.b-.5)+.5*(broad.g-.5));
-                rock = lerp(rock,lerp(float3(.060,.047,.030),float3(.055,.075,.022),smoothstep(.4,.6,broad.r)),.85*soil*(1-rolled));
+                rock = lerp(rock,lerp(float3(.060,.047,.030),float3(.055,.075,.022),smoothstep(.4,.6,broad.r)),.85*soil*(1-rolled-ledge));
 
                 float3 sun = DuneDirection(_MainLightPosition.xyz), view = DuneDirection(GetWorldSpaceNormalizeViewDir(i.p));
                 float2 screenUV = GetNormalizedScreenSpaceUV(i.clip);
