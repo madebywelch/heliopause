@@ -836,7 +836,7 @@ namespace Heliopause
             pump.pitch=full?1:air?.86f+.28f*(float)random.NextDouble():.97f+.06f*(float)random.NextDouble();
             const float first=.55f;
             float level=full?1:air?.34f:start?first:.38f;
-            pump.volume=gain*level*Mathf.Lerp(1,.398f,Ease(.6f,2.5f,pumpAge));
+            pump.volume=gain*level*Mathf.Lerp(1,.45f,Ease(.6f,2.5f,pumpAge));
             pumpFilter.cutoffFrequency=Mathf.Min(game.Passage.Cutoff,Hearing.Aperture(Cutoff(metres),here.Exposure));
             pump.Play();
             // Strike inherits the first stroke's volume. Match the furnace relay.

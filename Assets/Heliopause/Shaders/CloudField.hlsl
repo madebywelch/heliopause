@@ -8,7 +8,7 @@
 // What stands in the air at one point. CloudMaps.compute samples the same
 // fields as Squall into _CloudMap, so rain, gaps and storms are drawn where
 // the forecast has them. Everything here only gives them a form.
-TEXTURE2D_ARRAY(_CloudMap);  // moisture, storm, vigour, anvil or Vesper water, or below nought the metres to the next tall cloud
+TEXTURE2D_ARRAY(_CloudMap);  // moisture, storm, vigour, anvil or Vesper water, or negative clearance
 TEXTURE3D(_CloudShape);      // heaped masses, lobes, slow noise, small lobes
 TEXTURE3D(_CloudDetail);     // coarse and fine wisps, coarse and fine heads
 float4 _CloudCentre;         // datum under the eye in the planet frame, world drawn or -1
@@ -26,6 +26,10 @@ float2 CloudPlane(float3 surface)
     float3 d = surface-_CloudCentre.xyz;
     return float2(dot(d,_CloudEast.xyz),dot(d,_CloudNorth.xyz));
 }
+
+// Keep Vesper clearance small beside water through mip generation, bilinear
+// filtering and the blend between spans. Decode to metres only afterwards.
+static const float VesperClearanceScale = 262144;
 
 // Soft blurs the map by so many metres. Heads narrow as they rise.
 float4 CloudMap(float3 surface, float see, float soft)
@@ -46,6 +50,7 @@ float4 CloudMap(float3 surface, float see, float soft)
         lod = clamp(log2(max(1,soft*256/wide)),0,6);
         map = lerp(map,SAMPLE_TEXTURE2D_ARRAY_LOD(_CloudMap,sampler_TrilinearClamp,p/(2*wide)+.5,level+1,lod),next);
     }
+    if (_CloudCentre.w==0 && map.a<0) map.a *= VesperClearanceScale;
     return map;
 }
 
@@ -636,21 +641,24 @@ CloudColumn HeapColumn(CloudPlace p, float share, float level, out Heap h)
     float shoulder = smoothstep(250,850,rise);
     float3 foot = p.surface-_CloudLee.xyz*(.24*rise*shoulder);
     float water = max(0,CloudMap(foot,p.see,0).a);
-    // Clamp each neighbour before averaging. In a coarse mip a single
-    // negative clear-air distance can cancel all the surrounding water.
+    // Let the four shoulders overlap as they spread out from the shaft.
     [branch] if (shoulder>0 && water<shoulder)
     {
         float3 east = _CloudEast.xyz*(320*shoulder);
         float3 north = _CloudNorth.xyz*(320*shoulder);
-        float nearby = max(0,CloudMap(foot+east,p.see,0).a)
-                     + max(0,CloudMap(foot-east,p.see,0).a)
-                     + max(0,CloudMap(foot+north,p.see,0).a)
-                     + max(0,CloudMap(foot-north,p.see,0).a);
-        water = max(water,.25*shoulder*nearby);
+        float soft = 180*shoulder;
+        float nearby = max(0,CloudMap(foot+east,p.see,soft).a)
+                     + max(0,CloudMap(foot-east,p.see,soft).a)
+                     + max(0,CloudMap(foot+north,p.see,soft).a)
+                     + max(0,CloudMap(foot-north,p.see,soft).a);
+        water = lerp(water,.25*nearby,.8*(shoulder-water));
     }
     float wet = sqrt(water), depth = 1100+1250*wet;
     float hn = (p.y-HeapFoot)/depth;
-    float head = .52*smoothstep(0,.22,wet)+.34*wet-.18-.72*hn*hn;
+    // Thin fringes curve under the belly. Keep the wet core over the rain.
+    float tuck = 1-smoothstep(0,.36,hn);
+    float head = .52*smoothstep(0,.56,wet)+.34*wet-.18-.72*hn*hn
+               - .24*tuck*tuck*(1-wet);
     [branch] if ((h.mass>-.5 || (water>0 && head>-.5)) && rise>0)
         c.shape = CloudShape(p.air-_CloudLee.xyz*(p.y*.12),3100,p.see);
     // Break up the shoulders in three dimensions before merging with fair heaps.

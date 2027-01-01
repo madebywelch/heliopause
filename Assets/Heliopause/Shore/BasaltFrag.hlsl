@@ -1117,7 +1117,9 @@
                 float fernCover = 0;
                 [branch] if (_BrushPatch.w>0 && ground>0 && island>.5 && !lump)
                 {
-                    float2 brush = Brush(seaUV,local.y,normalize(float3(i.normal.x,max(.2,i.normal.y),i.normal.z)),sunward,i.cover,dist,fern);
+                    float wet = max(max(upland.flow,saturate(-upland.cut)),smoothstep(.002,.035,upland.hollow));
+                    float2 brush = Brush(seaUV,local.y,normalize(float3(i.normal.x,max(.2,i.normal.y),i.normal.z)),
+                        sunward,i.cover,wet,dist,fern);
                     float clear = (1-saturate(cutShare+scar.a))*(1-.85*snow)*(1-pool);
                     fernCover = brush.x*clear;
                     float beside = lerp(1,brush.y,clear);

@@ -366,11 +366,17 @@ namespace Heliopause
 
         internal void Interrupted()
         {
-            Forget();
+            // Drop previews, but keep the contact and block for each receipt.
+            Forget(keepStrokes:true);
             if(world>=0) GroundLedger.Show(world,shown);
         }
 
-        void Forget()
+        // Only the missing tail of the old line is lost. New strokes
+        // may already be waiting behind it when this message arrives.
+        internal void ResumeStrokes(uint seen,uint interrupted) =>
+            owed.RemoveAll(one=>one.request>seen && one.request<=interrupted);
+
+        void Forget(bool keepStrokes=false)
         {
             locked=false;
             refusedDig=null;
@@ -382,7 +388,7 @@ namespace Heliopause
             bite=0;
             tail=double.MaxValue;
             asked.Clear();
-            owed.Clear();
+            if(!keepStrokes) owed.Clear();
             shown.Clear();
             moved=0;
         }
@@ -1092,7 +1098,7 @@ namespace Heliopause
                 asked.Add((change,Time.time));
                 stream.Moved(t.Previous,t.now,change);
             }
-            owed.Enqueue((moved,change,anchor));
+            owed.Add((moved,change,anchor,guest?GroundLog.Network.Submitted:0));
             moved=0;
             Send();
             if(guest) return;

@@ -221,6 +221,10 @@ namespace Heliopause
                             if(seat-floor<.6f) continue; // A protected vein can hold the surface up.
                             Generate(World,i,j);
                             float after=fractures.VertexHeight(p.rock);
+                            // Before a survey, lands 0 to 3 keep the original five
+                            // supports. Only land 4 follows this cut immediately.
+                            if(ReliefMap.Revision<4)
+                                return (after==foot,$"{size} basalt keeps its unsurveyed seat on land {ReliefMap.Revision}");
                             return (after<=floor && Mathf.Abs((foot-after)-(seat-floor))<.01f,
                                 $"{size} basalt falls {foot-after:F2} m into a {seat-floor:F2} m cut");
                         }

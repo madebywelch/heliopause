@@ -8,10 +8,8 @@ namespace Heliopause
     // for the eye: the collider, a fall and the clearance of a site keep to Core.
     public sealed partial class FloraGeometry
     {
-        // Wood that Flora.shader wraps in furrowed bark. Its uv is the angle around
-        // the stem and the way along it in units of BarkLength, on both levels alike.
-        const float BoleBark = -.25f, RootBark = -.125f;
-        const float BarkLength = 8;
+        // Flora.shader samples the same bark volume on the bole and its roots.
+        const float WillowBark = -.25f;
         // A tree is set this deep, so here the soil meets the trunk. See TreeBurial.
         const float Soil = .17f;
         const int Roots = 5;
@@ -56,7 +54,7 @@ namespace Heliopause
                     // The hollows between the ridges hold the damp.
                     Color tint = bark*(.77f+.24f*t+.09f*rib+.5f*(flare-.1f)*Clamp01(1-at.y));
                     radial *= r*(1+.052f*rib)+flare;
-                    Vertex(at+radial,tint,a,t*path.Length/BarkLength,0,default,radial,blade:BoleBark);
+                    Vertex(at+radial,tint,a,t,0,default,radial,blade:WillowBark);
                 }
                 if (j > 0)
                 {
@@ -109,8 +107,6 @@ namespace Heliopause
         void Keel(System.Func<float,Vector3> crest, float width, int sections, int seed)
         {
             int sides = Pick(9,3,3), start = points.Count;
-            float along = 1.37f*seed;
-            var before = crest(0);
             for (int j = 0; j <= sections; j++)
             {
                 float s = (float)j/sections;
@@ -119,8 +115,6 @@ namespace Heliopause
                 run.y = 0;
                 // Seen along the root, this points to its left.
                 var side = Cross(run.normalized,up);
-                along += (at-before).magnitude;
-                before = at;
                 float w = width*(1-.78f*s)*(lod == 0 ? 1+.16f*(Sample(seed*16+j+877)-.5f) : 1);
                 float deep = .42f-.22f*s;
                 int row = points.Count;
@@ -129,7 +123,7 @@ namespace Heliopause
                     // The first corner sits on the crest, so the coarse level keeps it.
                     float a = i*(2*PI/sides), x = Sin(a), y = Cos(a);
                     var wall = side*(x*w*(y < 0 ? 1.25f : 1))+up*(y > 0 ? (y-1)*w : -w+y*deep);
-                    Vertex(at+wall,bark*(.84f+.12f*y),a,along/BarkLength,0,default,wall,blade:RootBark);
+                    Vertex(at+wall,bark*(.84f+.12f*y),a,s,0,default,wall,blade:WillowBark);
                     if (j == 0) continue;
                     int p = row+i, q = row+(i+1)%sides;
                     Tri(p-sides,q-sides,p);

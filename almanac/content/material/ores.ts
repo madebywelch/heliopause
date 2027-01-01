@@ -69,9 +69,10 @@ export default {
     },
     {
       // Runtime/PulseOverlay.cs (LabelDeposits), PulseMask.cs (Windows), PlaceMarks.cs (SoughtOre), QuestText.cs (SelectDig).
+      // Runtime/Ore.cs (Name, FullName), Substance.cs (Items).
       heading: "Read the signs",
       keywords: ["cockpit pillars", "ore names", "ore signs"],
-      body: "As you turn, the label on a glowing rock can move to the next window to clear a pillar.\nOn foot, First iron and Find graphite keep the ore marked while you switch tools. Three diagonal stripes mean Iron. Two stacked layers mean Graphite. Scan, the quest and your pack use the full names. Look for Banded iron at Iron, Graphite schist at Graphite, Quartz reef at Quartz and Copper ore at Copper.",
+      body: "As you turn, the label on a glowing rock can move to the next window to clear a pillar.\nOn foot, First iron and Find graphite keep the ore marked while you switch tools. Three diagonal stripes mean Iron. Two stacked layers mean Graphite.\nThe scanner, quests, pack and furnace use the same short names. Select an ore in your pack to see its full name.\nIron (Banded iron)\nGraphite (Graphite schist)\nQuartz (Quartz reef)\nCopper (Copper ore)",
       picture: {
         src: "/ores-pulse.webp",
         alt: "Three diagonal stripes sit below “Iron 1.0 km”. A six-sided crystal marks quartz to the left and a blue drop marks oil to the right.",
@@ -169,7 +170,7 @@ export default {
     {
       // GroundOre.cs (TargetEdge, FollowOre), GroundHand.cs (heldDig), Groundwork.cs (LooseOre).
       heading: "Out of the rock",
-      body: "In Dig, hold the left mouse button or R2 on exposed ore. If the scanner reads Copper ore through soil, keep digging at the same spot. At a tight corner the beam can catch exposed ore beside your aim. If you dig under a loose stone, it falls to the floor of the pit. Aim at the stone to collect it. At the edge of a scanned graphite deposit, aim at the exposed dark rock. If the tool says “Too close”, step back. The forked beam lights the rock and moves to the next exposed piece within reach. Watch the ore curve around the edge into the claw. Listen for a knock as each lump lands. Keep banded iron raw if you want to trade it for building crates on Lumen aboard Dray.",
+      body: "In Dig, hold the left mouse button or R2 on exposed ore. If the scanner reads “Copper” through soil, keep digging at the same spot. At a tight corner the beam can catch exposed ore beside your aim. If you dig under a loose stone, it falls to the floor of the pit. Aim at the stone to collect it. At the edge of a scanned graphite deposit, aim at the exposed dark rock. If the tool says “Too close”, step back. The forked beam lights the rock and moves to the next exposed piece within reach. Watch the ore curve around the edge into the claw. Listen for a knock as each lump lands. Keep banded iron raw if you want to trade it for building crates on Lumen aboard Dray.",
       picture: {
         src: "/hose-iron.webp",
         alt: "Red and grey chips fly from the bands of an iron deposit into the soil hose.",

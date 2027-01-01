@@ -137,7 +137,7 @@ namespace Heliopause
         // 26: independently orbiting relays, including the time of loss.
         // 32: additional furniture and printer cases, paid yard jobs and crew print receipts.
         internal const int Schema=14, CrewShares=18, LargeHomes=19, FirstParked=20, CrewCharge=21,
-            ParkedShips=22, GuestCharge=23, Grips=24, RoofFreight=25, Relays=26, StoredDrills=27, Cases=28, PostCases=29, PrintedCases=30, PackCases=31, YardCases=32, LatestSchema=YardCases, Sized=5;
+            ParkedShips=22, GuestCharge=23, Grips=24, RoofFreight=25, Relays=26, StoredDrills=27, Cases=28, PostCases=29, PrintedCases=30, PackCases=31, YardCases=32, GuestOre=33, LatestSchema=GuestOre, Sized=5;
         internal const int ParkedLimit=8;
         public string LastDelivery;
         public ShipRecord[] Parked=Array.Empty<ShipRecord>();
@@ -582,6 +582,12 @@ namespace Heliopause
             }
             if(Stay.PaidPrint!=0 || Homes?.Visitors!=null && Array.Exists(Homes.Visitors,v=>v.PrintNumber!=0))
                 schema=Math.Max(schema,YardCases);
+            if(Stay.Guest!=GuestSave.Legacy || Stay.WaitingOre?.Length>0)
+            {
+                if(!Stay.Present || Stay.Guest is not (GuestSave.Checkpoint or GuestSave.Final) ||
+                    Stay.WaitingOre!=null && Array.Exists(Stay.WaitingOre,s=>!Stuff.IsOre(s.Item) || !s.Valid)) return -1;
+                schema=GuestOre;
+            }
             schema=Math.Max(schema,CaseSchema(Pack));
             schema=Math.Max(schema,ShipCases(this));
             if(Parked!=null) foreach(var ship in Parked) schema=Math.Max(schema,ShipCases(ship));

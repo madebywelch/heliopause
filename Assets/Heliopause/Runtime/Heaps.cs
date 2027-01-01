@@ -22,7 +22,7 @@ namespace Heliopause
         internal static float Share(Vector3 layer,float storm,float open) =>
             Fade(.36f,.54f,Noise(new Vector3(layer.x/18000+7,layer.y/9000+19,layer.z/18000+3)))*(1-.6f*Fade(.75f,1,storm))*open;
 
-        // One in the middle of the foot of a heap, nought at its skin.
+        // One near the middle of a heap, nought at its skin.
         internal static float Mass(Vector3 layer,Vector3 up,float y,float share)
         {
             if(y<=Foot || y>=Lid || share<=0) return -9;
@@ -44,9 +44,11 @@ namespace Heliopause
                 float wide=Mathf.Lerp(260,1090,body)*Mathf.Sqrt(grown), high=wide*Mathf.Lerp(.8f,1.2f,slim)*Mathf.Lerp(1,1.85f,body);
                 d-=axis*Vector3.Dot(d,axis);
                 float a=d.magnitude/wide, b=rise/high;
-                sum+=Mathf.Exp(-6*Mathf.Min(Mathf.Sqrt(a*a+b*b),12));
+                float tuck=Mathf.Clamp01(1-3*b);
+                sum+=Mathf.Exp(-6*Mathf.Min(Mathf.Sqrt(a*a+b*b+.84f*tuck*tuck),12));
             }
-            return sum>1e-20f ? 1+Mathf.Log(sum)/6 : -9;
+            float cap=Mathf.Clamp01(1-(Lid-y)/320);
+            return sum>1e-20f ? 1+Mathf.Log(sum)/6-cap*cap : -9;
         }
 
         // How deep in cloud a point is, from nought in clear air to one.

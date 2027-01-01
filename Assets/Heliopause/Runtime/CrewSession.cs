@@ -586,7 +586,7 @@ namespace Heliopause
                     if(!IsHost && Active && e.Payload[0]==(byte)Kind.ChangeShip && e.Payload.Length==1)
                     {
                         SettleOre();
-                        if(Keep(true)) ReloadCrew(game.Hull,seed,false);
+                        if(Keep(true,final:true)) ReloadCrew(game.Hull,seed,false);
                         else Fail("Could not save before the host changed ships.");
                         break;
                     }
@@ -711,6 +711,7 @@ namespace Heliopause
                 if(Me!=null)
                 {
                     Return();
+                    if(!Active) return;
                     SyncRide();
                     SettleShares();
                     Remember();
@@ -789,7 +790,7 @@ namespace Heliopause
         {
             bool connected=Me!=null;
             bool reconnect=connected && Returning && !game.Boarding;
-            if(connected) { SettleOre(); Keep(true); }
+            if(connected) { SettleOre(); Keep(true,final:true); }
             Dispose();
             Status=reason;
             if(reconnect)

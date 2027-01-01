@@ -684,10 +684,10 @@ namespace Heliopause
                         v.Deploy.Add(change.Fitting);
                     if(!HomeShape.Fitted(change.Kind)) v.Rising[change.Key]=(Time.time,Unfold);
                     // A crate or fitting often lands 4 to 6 metres from the builder.
-                    Cue(setting.Next(),where,VesselAudio.Answer,3.6f,workshop:true);
+                    // Level with the beam once the workshop is lifted.
+                    Cue(setting.Next(),where,.55f,3.6f,workshop:true);
                     break;
-                case HomeAction.Bundle: Cue(latching.Next(),where,VesselAudio.Answer,3.6f,workshop:true); break;
-                case HomeAction.Remove: Cue(latching.Next(),where,VesselAudio.Answer); break;
+                case HomeAction.Bundle or HomeAction.Remove: Cue(latching.Next(),where,.38f,3.6f,workshop:true); break;
                 case HomeAction.Fold: Cue(sheet,where,.7f); break;
                 case HomeAction.SetState:
                     if(change.Fitting!=0) Cue(switching.Next(),where,VesselAudio.Answer);

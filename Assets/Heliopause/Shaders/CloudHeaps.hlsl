@@ -19,7 +19,7 @@ static const float HeapRough = .7;   // how far the lobes push the outline in an
 
 struct Heap
 {
-    float mass;   // one in the middle of the foot, nought at the skin, negative outside
+    float mass;   // one near the middle, nought at the skin, negative outside
     float hn, depth;
     float clear;  // metres of empty air at least
 };
@@ -64,16 +64,23 @@ Heap HeapAt(float3 layer, float3 up, float y, float share, float level)
         if (off*off>=1 || grown<=.02) continue;
         float wide = lerp(260,1090,body)*sqrt(grown), high = wide*lerp(.8,1.2,more.y)*lerp(1,1.85,body);
         d -= axis*dot(d,axis);
-        float a = length(d)/wide, b = rise/high, e = sqrt(a*a+b*b);
+        float a = length(d)/wide, b = rise/high;
+        // At the foot a half ellipsoid was widest, meeting the flat base
+        // at right angles. Round the lower third back towards the core.
+        // Keep the enclosing ellipsoid for the empty-air stride below.
+        float tuck = saturate(1-3*b);
+        float e2 = a*a+b*b;
         // Heaps that touch grow together. Taking the nearest left a straight seam.
-        float w = exp(-6*min(e,12));
+        float w = exp(-6*min(sqrt(e2+.84*tuck*tuck),12));
         sum += w; tall += w*high;
-        h.clear = min(h.clear,max((e-1-.62*HeapRough)*min(wide,high),(a-1-.62*HeapRough)*wide/level));
+        h.clear = min(h.clear,max((sqrt(e2)-1-.62*HeapRough)*min(wide,high),(a-1-.62*HeapRough)*wide/level));
     }
     h.clear = max(h.clear,HeapFoot-y);
     [branch] if (sum>1e-20)
     {
-        h.mass = 1+log(sum)/6;
+        // Even merged crowns must thin away before the march stops.
+        float cap = saturate(1-(HeapLid-y)/320);
+        h.mass = 1+log(sum)/6-cap*cap;
         h.depth = tall/sum;
         h.hn = (y-HeapFoot)/h.depth;
     }

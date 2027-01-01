@@ -241,12 +241,19 @@ float CanopyHabitat(float3 root, float h, float3 normal, float4 region, float2 b
 // footprint painted flat on the soil collapses to a line at low angles.
 // Project the crown onto the eye ray and keep its root in the site grid.
 static const float WillowHeight = 5.6;
-float3 Willow(float3 floorColor, float3 eye, float3 normal, float2 delta, float2 site,
-              float growth, float standing, float variant, float pixel)
+void Willow(float3 eye, float3 normal, float2 delta, float2 probe, float3 site, float record,
+            float growth, float suitable, float fidelity, float stress, float pixel, float weight,
+            inout float4 foliage, inout float shadow)
 {
     // At half a cell the four-site search changes neighbours. Even a
     // fully jittered root on the departing side is at least .60 cells off.
-    standing *= 1-smoothstep(.30,.60,length(delta)*_CanopyPatch.z);
+    float resolved = step(.5,record)*fidelity;
+    float standing = lerp(suitable>0 ? step(site.z,suitable) : 0,step(2,record),resolved);
+    standing *= weight*(1-smoothstep(.30,.60,length(delta)*_CanopyPatch.z));
+    [branch] if (standing<=0) return;
+    float variant = lerp(stress<-.06 ? 1 : stress>.07 ? 2 : 0,record-2,resolved);
+    // Measure the arm from the original ray, wherever we found this root.
+    delta += probe;
     float scale = (.62+.72*site.x)*growth;
     float radius = 2.15*scale;
     float bed = -dot(normal.xz,delta)/normal.y;
@@ -256,7 +263,7 @@ float3 Willow(float3 floorColor, float3 eye, float3 normal, float2 delta, float2
     // Merge the split edges once a pixel spans several branches.
     float mip = clamp(log2(max(1,pixel*4)),0,3);
     float4 frond = SAMPLE_TEXTURE3D_LOD(_WeatherVolume,sampler_WeatherVolume,
-        arm*.24+float3(site,site.y),mip);
+        arm*.24+site.xyy,mip);
     float3 tip = arm+float3(frond.g-.5,0,frond.r-.5)*.72;
     tip.xz *= 1+.23*arm.y;
     float radial = length(tip)+.93*(.50-frond.g)+.62*(.50-frond.r);
@@ -265,13 +272,15 @@ float3 Willow(float3 floorColor, float3 eye, float3 normal, float2 delta, float2
     float3 sun = TransformWorldToObjectDir(_MainLightPosition.xyz);
     float3 n = normalize(arm+eye*sqrt(saturate(1-dot(arm,arm))));
     // Thin sunlit fronds transmit light even on the shadowed side.
-    float light = saturate(.52+.33*arm.y+.39*dot(n,sun)+1.55*(frond.a-.5)+.52*(frond.g-.5));
+    float light = saturate(.41+.45*arm.y+.35*dot(n,sun)+1.25*(frond.a-.5)+.52*(frond.g-.5));
     // DistantWillow light pigments converted from sRGB as in Flora.shader.
     float3 sunlit = lerp(float3(.089,.181,.054),float3(.138,.209,.063),saturate(variant*(2-variant)));
     sunlit = lerp(sunlit,float3(.061,.138,.065),saturate(variant-1));
     float3 leaves = lerp(float3(.007,.016,.009),sunlit,light*(.62+.38*light));
     float shade = 1-smoothstep(.64,1.72,length(arm+.78*sun));
-    return lerp(floorColor*(1-.38*shade*standing),leaves,crown);
+    // Overlapping probes can see the same tree. Count its opacity once.
+    shadow = max(shadow,shade*standing);
+    if (crown>foliage.a) foliage = float4(leaves,crown);
 }
 
 float3 Canopy(float3 rock, float3 p, float h, float2 xz, float3 normal, float distanceToEye,
@@ -335,10 +344,25 @@ float3 Canopy(float3 rock, float3 p, float h, float2 xz, float3 normal, float di
     float3 color = lerp(undergrowth,stand,.66*density);
     if (willow && detail>0)
     {
-        float variant = lerp(stress<-.06 ? 1 : stress>.07 ? 2 : 0,record-2,resolved);
-        // Keep the area mean above, but draw a whole crown or a gap here.
-        float occupied = lerp(suitable>0 ? step(site.z,suitable) : 0,step(2,record),resolved);
-        float3 tree = Willow(undergrowth,eye,normal,delta,site.xy,growth,occupied,variant,distanceToEye/max(1,_ScaledScreenParams.y));
+        float pixel = distanceToEye/max(1,_ScaledScreenParams.y);
+        float4 foliage = 0;
+        float shadow = 0;
+        Willow(eye,normal,delta,0,site,record,growth,suitable,fidelity,stress,pixel,1,foliage,shadow);
+        // At low incidence a single cell cuts through the hanging fans.
+        // Extend the search along the sightline, sharing local habitat but
+        // retaining each root's draw, size and streamed occupancy.
+        float spread = 1-smoothstep(.32,.65,dot(eye,normal));
+        [branch] if (spread>0 && (suitable>0 || fidelity>0))
+        {
+            [unroll] for (int side=-1; side<=1; side+=2)
+            {
+                float2 probe = side*.76*eye.xz/_CanopyPatch.z;
+                delta = CanopyRoot(xz+_CanopyPatch.xy+shift+probe,fidelity,site,record);
+                Willow(eye,normal,delta,probe,site,fmod(record,8),growth,suitable,fidelity,stress,
+                       pixel,spread,foliage,shadow);
+            }
+        }
+        float3 tree = lerp(undergrowth*(1-.38*shadow),foliage.rgb,foliage.a);
         color = lerp(color,tree,detail);
     }
     else if (detail>0)
@@ -434,7 +458,8 @@ uint _BrushSeed;
 float4 _BrushPatch; // Offset in the 32 m patch, cells per metre, reach of the meshes
 
 // Returns how much of the pixel a crown covers and, in y, the sun left beside it.
-float2 Brush(float2 xz, float altitude, float3 normal, float3 sun, float4 cover, float distanceToEye, out float3 leaves)
+float2 Brush(float2 xz, float altitude, float3 normal, float3 sun, float4 cover,
+             float wet, float distanceToEye, out float3 leaves)
 {
     leaves = 0;
     float strength = smoothstep(.75*_BrushPatch.w,_BrushPatch.w,distanceToEye)*(1-smoothstep(240,345,distanceToEye))
@@ -468,10 +493,25 @@ float2 Brush(float2 xz, float altitude, float3 normal, float3 sun, float4 cover,
     float2 delta = float2(dx[i],dz[i])/_BrushPatch.z, foot = delta+shift;
 
     // The same thickets and gaps as on foot.
-    float pocket = Field(RotateBand(ArcPoint(xz+foot))*.11);
+    float3 root = ArcPoint(xz+foot);
+    float pocket = Field(RotateBand(root)*.11);
     float density = saturate((pocket-.43)/.18);
     if (lineage[i]<.9*(1-density)) return float2(0,1);
-    float scale = (.62+.72*size[i])*lerp(.65,1,saturate((pocket-.43)/.35));
+    // Thin only the surviving roots. Use the broad stand from CanopyHabitat
+    // to join neighbouring pockets, with wider margins on wet ground and
+    // where the stand gives way to meadow. Keep the small noise at the root.
+    float stand = Field(RotateBand(Domain(root,_WorldVariant))*.0231+float3(31,7,19));
+    // A mix of standing and vacant tree sites marks a wood edge.
+    int2 tree = (int2)floor((xz+foot+_CanopyPatch.xy)*_CanopyPatch.z-.5);
+    float4 sites = float4(TreeSite(tree),TreeSite(tree+int2(1,0)),
+                          TreeSite(tree+int2(0,1)),TreeSite(tree+int2(1,1)));
+    float wood = dot(step(2,sites),.25);
+    float fringe = 4*wood*(1-wood);
+    float bed = stand+.38*(pocket-.5)+.18*max(fringe,wet);
+    float margin = smoothstep(.47,.64,bed);
+    strength *= margin;
+    if (strength<=.004) return float2(0,1);
+    float scale = (.44+1.12*size[i])*lerp(.55,1,saturate((pocket-.43)/.35))*lerp(.65,1,margin);
     float radius = 1.15*scale;
     float3 arm = float3(foot.x,.5*scale-dot(normal.xz,foot)/normal.y,foot.y)/radius;
     float3 across = arm-eye*dot(arm,eye);

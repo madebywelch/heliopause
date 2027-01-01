@@ -78,6 +78,27 @@ class FirstHour(unittest.TestCase):
                    takes("FurnacePour", gain(maker, r"poured\?[^:]+:([.\d]+)f"), 1),
                    takes("FurnaceBar", gain(maker, r"rang\?[^:]+:([.\d]+)f"), 1))
 
+    def test_workshop_headroom(self):
+        # The workshop bus adds 14 dB until the first steel. Unity pans a mono
+        # take 3 dB down on each side. Sample peak, no overlap, .85 and .86 sliders.
+        for stem, count, file, pattern in [
+            ("Outdoors/ClawEarth", 1, "GroundStream", r"own==null\?([.\d]+)f:\.13f"),
+            ("Ship/CargoSet", 3, "HomeField", r"setting.Next\(\),where,([.\d]+)f,3.6f"),
+            ("Ship/CargoLatch", 3, "HomeField", r"latching.Next\(\),where,([.\d]+)f,3.6f"),
+            ("Ship/FurnacePour", 1, "MakerSound", r"poured\?[^:]+:([.\d]+)f"),
+            ("Ship/FurnaceBar", 1, "MakerSound", r"rang\?[^:]+:([.\d]+)f"),
+            ("Suit/OrePack", 3, "VesselAudio", r"pack.Strike\(hit,([.\d]+)f"),
+            ("Outdoors/TripodRelease", 1, "HomeYard", r"CableAsk.Take=>([.\d]+)f"),
+        ]:
+            gain = float(re.search(pattern, source(file))[1])
+            for i in range(1, count+1):
+                with wave.open(str(AUDIO / "Resources" / (stem + (str(i) if count > 1 else "") + ".wav"))) as clip:
+                    samples = array("h", clip.readframes(clip.getnframes()))
+                if sys.byteorder != "little":
+                    samples.byteswap()
+                peak = 20*log10(max(map(abs, samples))/32768*gain*.85*.86) + 14 - 3
+                self.assertLessEqual(peak, -1, (stem, i))
+
     def test_generated_contacts(self):
         # Reference 100 ms RMS at unity from MakerSound.Struck and OreFlight.Knock.
         # A full-strength single lump should sit beside the box, as should the chime.
@@ -95,7 +116,7 @@ class FirstHour(unittest.TestCase):
         for file, calls in {
             "Expedition": ["sounds.Hatch(open)"],
             "HomeYard": ["CableAsk.Take=>pullOut", "CableAsk.Connect=>plugIn", "Cue(clip,where,gain,workshop:true)"],
-            "HomeField": ["Cue(setting.Next(),where,VesselAudio.Answer,3.6f,workshop:true)", "Cue(latching.Next(),where,VesselAudio.Answer,3.6f,workshop:true)", "source.volume=1", "source.Strike("],
+            "HomeField": ["Cue(setting.Next(),where,.55f,3.6f,workshop:true)", "Cue(latching.Next(),where,.38f,3.6f,workshop:true)", "source.volume=1", "source.Strike("],
             "MakerSound": ["note.Strike(relay,VesselAudio.Answer)", "work.Play()", "note.Strike(chime)"],
             "MakerPrinter": ["Finish()"],
             "Inventory": ["LampClick("],

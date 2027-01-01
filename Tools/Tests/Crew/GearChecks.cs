@@ -11,6 +11,7 @@ namespace Heliopause
     {
         static void CheckGear()
         {
+            CheckReturningOre();
             CrewGear.State Fresh()
             {
                 var pack=new ItemStack[ItemStore.Pack];
@@ -69,6 +70,36 @@ namespace Heliopause
             invalid.Equipped=invalid.Held=Tool.Detector;
             invalid.Scoped=false;
             if(invalid.Valid) throw new InvalidOperationException("Stored detector raised from the pack");
+        }
+
+        static void CheckReturningOre()
+        {
+            // Swift field suit, eight belt slots and twenty pockets. The
+            // captain refunded steel into the pocket where we picked up iron.
+            var kept=new CrewGear.State { Outfit=Outfit.Field, Pack=new ItemStack[ItemStore.Pack] };
+            for(int i=0;i<28;i++) kept.Pack[i]=ItemStack.Of(Tool.Steel,Stuff.Bars);
+            var saved=new JourneyRecord { Pack=(ItemStack[])kept.Pack.Clone(), Stores=new ItemStack[ItemStore.Ship] };
+            saved.Pack[27]=Stuff.Lump(Matter.Iron,.75f);
+            saved.Stay.Guest=GuestSave.Checkpoint;
+            CrewGear.RestoreOre(kept,saved);
+            if(!saved.Stores[0].Empty || kept.Pack[27].Item!=Tool.Steel)
+                throw new InvalidOperationException("A checkpoint replayed spent iron");
+            saved.Stay.Guest=GuestSave.Final;
+            var full=saved.Copy();
+            full.Stores=new ItemStack[ItemStore.Ship];
+            Array.Fill(full.Stores,ItemStack.Of(Tool.Steel,Stuff.Bars));
+            CrewGear.RestoreOre(kept,saved);
+            var iron=Stuff.Item(Matter.Iron);
+            if(kept.Pack[27].Count!=Stuff.Bars || !kept.Pack[28].Empty || saved.Stores[0].Item!=iron ||
+                saved.Stores[0].Count!=1 || saved.Stores[0].Charge!=.75 || saved.Stay.WaitingOre!=null)
+                throw new InvalidOperationException("A refund displaced iron from a full field suit");
+            CrewGear.RestoreOre(kept,full);
+            var ship=new ItemStore(ItemStore.Ship);
+            if(!ship.Load(full.Stores) || full.Stay.WaitingOre?.Length!=1)
+                throw new InvalidOperationException("Full ship stores lost the guest's iron");
+            ship.Draw(0,Stuff.Bars);
+            if(CrewGear.Stow(full.Stay.WaitingOre,ship)!=null || ship.Holds(iron)!=1 || ship.Slots[0].Charge!=.75)
+                throw new InvalidOperationException("Deferred iron failed to reach ship stores");
         }
 
         // hp-yuk3s. The wearer sees a scaled tool. The other pilot must fit

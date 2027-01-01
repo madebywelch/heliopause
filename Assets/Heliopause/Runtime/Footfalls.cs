@@ -263,17 +263,18 @@ namespace Heliopause
             float dry = bank.gain * loud;
             loud *= storm?.HeelGain ?? 1;
             float heel = bank.gain * loud;
-            if (game.Hull == ShipType.Swift && game.sounds && game.sounds.WorkshopLift > 0 &&
-                (bank == grass || bank == soil || bank == rock || bank == cabin))
+            if (game.Hull == ShipType.Swift && game.sounds && game.sounds.StepLift > 0 &&
+                bank != ramp && sunk <= 0)
             {
                 float bed = WeatherBed(bank);
                 // A settled walk has about .30 gain against full rain (.29).
                 // Grass has a softer attack. Leave room for the working beam
                 // even when a pack hit halves its level.
-                float lift = bank == grass ? 14 : 11;
+                // Gravel, mud, snow and shallow water are recorded louder.
+                float lift = bank == grass ? 14 : bank == gravel || bank == mud || bank == snow || bank == shallow ? 7 : 11;
                 float ceiling = Mathf.Min(1, 1.6f * cues * game.sounds.GripLevel);
                 float contact = Mathf.Min(ceiling, dry * lift * bed) * (storm?.ThunderGain ?? 1);
-                heel = Mathf.Lerp(heel, Mathf.Max(heel, contact), game.sounds.WorkshopLift);
+                heel = Mathf.Lerp(heel, Mathf.Max(heel, contact), game.sounds.StepLift);
             }
             voice.volume = heel;
             voice.clip = clip;

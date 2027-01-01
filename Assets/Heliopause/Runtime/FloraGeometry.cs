@@ -147,7 +147,7 @@ namespace Heliopause
             return stem;
         }
 
-        FloraGeometry(FloraLineage lineage, int lod, bool collision = false)
+        FloraGeometry(FloraLineage lineage, int lod, bool collision = false, bool litter = false)
         {
             if (!(lineage.Stiffness > 0)) throw new System.ArgumentException("Uninitialized plant",nameof(lineage));
             this.lineage = lineage;
@@ -166,8 +166,11 @@ namespace Heliopause
                 2 => Pick(1248,148,48),
                 _ => Pick(480,168,64)
             };
+            // Dry litter uses the tree's lineage. A handful has at most 157
+            // vertices and the broken limb has the most indices (618).
+            if (litter) capacity = 160;
             points.Capacity = capacity;
-            faces.Capacity = stems>0 ? 3*stems*(collision ? 84 : Pick(4214,482,240)) :
+            faces.Capacity = litter ? 640 : stems>0 ? 3*stems*(collision ? 84 : Pick(4214,482,240)) :
                 capacity*(collision ? 6 : lod==2 || lod==1 && (species==0 || species==3) ? 3 : 5);
             colors.Capacity = uv.Capacity = joints.Capacity = tissue.Capacity = crown.Capacity = capacity;
             bark = ochre ? new Color32(98,68,56,0) : new Color32(79,74,66,0);

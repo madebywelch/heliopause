@@ -199,7 +199,11 @@ void MapClear(uint3 id : SV_DispatchThreadID)
 {
     id.z += uint(_MapSize.w);
     float4 map = LOAD_TEXTURE2D_ARRAY(_CloudMap,id.xy,id.z);
-    if (map.a<=0) map.a = -ClearAt(id.xy,id.z,_MapSize.x);
+    if (map.a<=0)
+    {
+        map.a = -ClearAt(id.xy,id.z,_MapSize.x);
+        if (_CloudCentre.w==0) map.a /= VesperClearanceScale;
+    }
     _MapOut[id] = map;
 }
 

@@ -1,6 +1,7 @@
 using System;
 using UnityEngine;
 using UnityEngine.Rendering;
+using UnityEngine.Rendering.Universal;
 using Object=UnityEngine.Object;
 
 namespace Heliopause
@@ -24,7 +25,7 @@ namespace Heliopause
         }
 
         Vector3? viewer;
-        float zoom=1;
+        float zoom=1,focalPixels;
         RenderTexture relief;
         Mesh cube;
         Material shade;
@@ -84,11 +85,16 @@ namespace Heliopause
         }
         public Mesh MeshFor(int species,bool detailed) => rigs[species].MeshAt(detailed?0:2);
 
+        static readonly float[] ManeArea={46.55f,85.76f,179.73f}; // mm², fine to coarse
+
         // Animals choose their level of detail by distance from this camera.
         public void Look(Camera eye)
         {
             viewer=eye.transform.position;
-            zoom=Mathf.Tan(.5f*Mathf.Deg2Rad*eye.fieldOfView)/Mathf.Tan(30*Mathf.Deg2Rad);
+            float tangent=Mathf.Tan(.5f*Mathf.Deg2Rad*eye.fieldOfView);
+            zoom=tangent/Mathf.Tan(30*Mathf.Deg2Rad);
+            float scale=UniversalRenderPipeline.asset?.renderScale??1;
+            focalPixels=.5f*eye.scaledPixelHeight*scale/tangent;
         }
 
         public void Draw(in FaunaContact animal,bool detailed) => Draw(animal,detailed,Time.time);
@@ -101,9 +107,19 @@ namespace Heliopause
                 scale.y=Mathf.Min(scale.y,animal.Clearance/Build(animal.Species).Height);
             var pose=Matrix4x4.TRS(animal.Position,Facing(in animal),scale);
             var build=Build(animal.Species);
-            float metres=viewer is {} eye?(eye-animal.Position).magnitude*zoom/(animal.Scale*build.Bulk):0;
+            float distance=viewer is {} eye?(eye-animal.Position).magnitude:0;
+            float metres=distance*zoom/(animal.Scale*build.Bulk);
             int level=Mathf.Max(FaunaRig.LevelAt(metres),detailed?0:2);
-            rigs[animal.Species].Draw(in animal,pose,level,seconds);
+            int mane=level;
+            if(animal.Species==FaunaKinds.Reedhart && level<3)
+            {
+                // Square pixels face on = median FAN1 area in m² * (focal pixels / distance)².
+                // Keep the body and its shadow on their usual schedule.
+                float pixels=focalPixels*animal.Scale;
+                float area=distance*distance*2e6f;
+                while(mane<3 && area>ManeArea[mane]*pixels*pixels) mane++;
+            }
+            rigs[animal.Species].Draw(in animal,pose,level,seconds,mane);
 
             // At a few millimetres high the belly can disappear into the sun's
             // shadow bias. Fit a soft footprint to the chest and head at rest.

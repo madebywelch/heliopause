@@ -181,6 +181,18 @@ namespace Heliopause
             return false;
         }
 
+        // Continuing a flight rebuilds both the contact mesh and the settlement
+        // of each rock over saved cuts. Keep both on the flight's land.
+        static bool LegacyRocks(int world) => world == 0 && ReliefMap.Revision < 4;
+
+        // Zero means take the lowest of the five supports instead of the centre.
+        static float ColumnDrop(int world, bool ore, bool rooted)
+        {
+            if (rooted) return 0;
+            if (LegacyRocks(world)) return ore ? .05f : 0;
+            return .005f;
+        }
+
         // One tile on its way from the seed to the scene. All that takes time runs
         // on another thread, in buffers of its own and on copies of whatever the
         // flight can change meanwhile. The main thread hands the finished arrays to
@@ -465,17 +477,15 @@ namespace Heliopause
                     var (_, _, _, x, z, reach) = seats[k];
                     // Settle has already carried it along with a crater.
                     float seat = Surface(x, z), fall = 0, wide = Mathf.Max(.5f, .7f * reach);
-                    // Basalt and loose ore follow their own column even before
-                    // a reopened tile has a surface survey. Only a collected
-                    // ore piece disappears. A cut beside it is not collection.
                     bool orePiece = k >= vein.from && k < vein.to;
-                    if (!orePiece || !blocks[k-vein.from].rooted)
+                    float threshold = ColumnDrop(Planet, orePiece, orePiece && blocks[k-vein.from].rooted);
+                    if (threshold > 0)
                     {
                         if (orePiece && blocks[k-vein.from].Collected(Planet)) Move(k, 0, true);
                         else
                         {
                             fall = GroundLedger.Top(Planet, east+x, north+z, seat) - seat;
-                            if (fall < -.005f) Move(k, fall, false);
+                            if (fall < -threshold) Move(k, fall, false);
                         }
                         continue;
                     }
@@ -487,13 +497,14 @@ namespace Heliopause
                     // The visible cap can stand above an unbroken layer of
                     // soil. The first piece at its root breaks it free even
                     // when the surrounding ground has not subsided.
-                    if (blocks[k-vein.from].Collected(Planet) || GroundLedger.BrokenRoot(Planet, east+x, north+z, seat, reach))
+                    if (orePiece && (blocks[k-vein.from].Collected(Planet) ||
+                        reach > 0 && GroundLedger.BrokenRoot(Planet, east+x, north+z, seat, reach)))
                     {
                         Move(k, 0, true);
                         continue;
                     }
                     if (fall > -.05f) continue;
-                    Move(k, fall, fall < -Mined);
+                    Move(k, fall, orePiece && fall < -Mined);
                 }
                 if (stream == null) return;
                 PackRocks();

@@ -678,12 +678,12 @@ namespace Heliopause
         const float EaseGain=.14f;
         static float Ease(float speed) => 8.5f+EaseGain*speed;
 
-        // Allow up to two seconds at full thrust to notice the cue and brake.
-        // Keep the shorter lead for slow corrections near the mark.
-        internal static float LevelApproachDistance(float speed,float height,float scale)
+        // One second to react and a fifth for the line to refresh. Only a
+        // pilot who still holds W gathers speed in that time.
+        internal static float LevelApproachDistance(float speed,float height,float scale,bool push)
         {
-            float seconds=1+Mathf.InverseLerp(20,70,speed);
-            float entry=(Ease(speed)*Mathf.Exp(EaseGain*scale*seconds)-Ease(0))/EaseGain;
+            const float seconds=1.2f;
+            float entry=push ? (Ease(speed)*Mathf.Exp(EaseGain*scale*seconds)-Ease(0))/EaseGain : speed;
             float travel=(speed+entry)*.5f*seconds;
             return travel+LevelBrakeDistance(entry,height,scale);
         }
@@ -834,13 +834,12 @@ namespace Heliopause
                 // Balance still-air drag within the same thrust budget.
                 correction-=TrimDrag(-velocity,air,rotation,dragScale);
             }
-            // A held landing descent still uses the normal
-            // thrust budget. Brake drift and follow the trigger at landing speed.
+            // Brake drift and follow the trigger within the normal thrust budget.
             if(softSink)
             {
-                // With the legs in, ease off above the 40 m gear warning.
-                // The pilot lowers them to continue at touchdown speed.
-                float sink=gearStowed ? Mathf.Clamp((height-44)*.25f,0,12) : 1.8f;
+                // Ease off above the 40 m gear warning. With legs down,
+                // keep descending at touchdown speed instead of stopping.
+                float sink=Mathf.Clamp((height-44)*.25f,gearStowed ? 0 : 1.8f,12);
                 target=Vector3.up*(sink*input.y);
                 input=Vector3.zero;
                 holding=true;

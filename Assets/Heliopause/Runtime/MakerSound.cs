@@ -188,13 +188,13 @@ namespace Heliopause
             }
             if(startPour && stream)
             {
-                note.Strike(stream,ring?.22f:poured?.38f:.85f);
+                note.Strike(stream,ring?.16f:poured?.24f:.36f);
                 poured=true;
             }
             if(ring && bar)
             {
-                // First bar leads the pour without drowning out the next hand action.
-                note.Strike(bar,rang?.42f:.55f);
+                // First bar leads the later ones, no louder than the mining beam.
+                note.Strike(bar,rang?.24f:.30f);
                 rang=true;
                 cooling=.8f+.55f*(float)variation.NextDouble();
             }

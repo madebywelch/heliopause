@@ -11,7 +11,7 @@ namespace Heliopause
         // The hard tips of the bodies in Strata, where this tile cuts them. They
         // join the tile's rocks, so boots, hulls and plants meet the same stone
         // that the eye sees. Each station along a body belongs to one tile.
-        sealed class Reefs
+        sealed partial class Reefs
         {
             // Corners of the plain blocks in one tile, those that had to go included.
             const int Budget=12500;
@@ -341,11 +341,13 @@ namespace Heliopause
                 // Schist falls apart in flakes. One piece of potch in twenty has fire.
                 float flat=lode.ore==Matter.Graphite?.35f:1;
                 if(lode.ore==Matter.Opal) grade=Draw()<.05f?Range(.7f,1):.3f*grade;
-                var centre=new Vector3(x,ground+flat*size*Range(-.08f,.12f),z);
+                bool legacy=LegacyRocks(owner.Planet);
+                float offset=legacy?Range(-.05f,.28f):Range(-.08f,.12f);
+                var centre=new Vector3(x,ground+flat*size*offset,z);
                 owner.OreSeat(centre,0,mineral,grade,size);
                 owner.fractures.Shard(ref state,centre,turn*new Vector3(size*Range(.8f,1.3f),0,0),
                     turn*new Vector3(0,flat*size*Range(.45f,.75f),0),turn*new Vector3(0,0,size*Range(.6f,1)),5,.42f,Range(.8f,1),
-                    grade,(int)mineral,turn*Vector3.up,null,loose:true);
+                    grade,(int)mineral,turn*Vector3.up,null,loose:!legacy);
                 if(size>.2f) owner.footprint.Add(new Vector3(x,size,z));
             }
 

@@ -505,7 +505,8 @@ namespace Heliopause
                 // It rises a little while the canister fills, never into a whine.
                 hum.pitch=Mathf.Lerp(.62f,1+.22f*hose.Level,Mathf.SmoothStep(0,1,work))*(1-.10f*hard);
                 // Clumps leave the hose half empty, and between chips there is mostly air.
-                rush.volume=(own==null?.8f:.13f)*loud*math.dot(mix,new float4(1,.15f,.45f,.6f));
+                // At .8 the loudest clods went over full scale on Swift's first quests.
+                rush.volume=(own==null?.4f:.13f)*loud*math.dot(mix,new float4(1,.15f,.45f,.6f));
                 pour.volume=.50f*loud*mix.y;
                 // Slower than recorded, or its hiss is the shrillest of the four.
                 pour.pitch=(doing==GroundTool.Work.Give?.76f:.87f)+.06f*Mathf.PerlinNoise1D(Time.time*1.7f);

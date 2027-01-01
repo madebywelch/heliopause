@@ -7,8 +7,58 @@ using UnityEditor.SceneManagement;
 using UnityEngine;
 using Object=UnityEngine.Object;
 
+public static partial class ShoreBuilder
+{
+    internal sealed partial class Geometry
+    {
+        internal bool SameContact(Geometry other) =>
+            vertices.SequenceEqual(other.vertices) && indices.SequenceEqual(other.indices);
+    }
+}
+
 namespace Heliopause
 {
+    sealed partial class IslandStream
+    {
+        internal static bool OriginalRocks() =>
+            ColumnDrop(0,false,false)==0 && ColumnDrop(0,true,true)==0 && ColumnDrop(0,true,false)==.05f &&
+            Groundwork.OriginalStone(Matter.Copper) && Groundwork.OriginalStone(Matter.Graphite);
+
+        sealed partial class Groundwork
+        {
+            internal static bool OriginalStone(Matter ore)
+            {
+                var tile=new Groundwork(null) { cell=new Cell(), heights=new float[Padded*Padded] };
+                return tile.reefs.OriginalStone(ore);
+            }
+        }
+
+        sealed partial class Reefs
+        {
+            // Run the real drop on a flat tile. Rebuild its 0514 contact independently
+            // so a changed seat, worn corner or extra copper cut fails on Continue.
+            internal bool OriginalStone(Matter ore)
+            {
+                mineral=lode.ore=ore;
+                uint seed=state=514;
+                const float size=.25f;
+                Drop(16,16,size,1);
+                float Pick(float a,float b) => Mathf.Lerp(a,b,Strata.Draw(ref seed));
+                var turn=Quaternion.Euler(Pick(-16,16),360*Strata.Draw(ref seed),Pick(-16,16));
+                float flat=ore==Matter.Graphite?.35f:1;
+                var centre=new Vector3(16,flat*size*Pick(-.05f,.28f),16);
+                var original=new ShoreBuilder.Geometry(streamed:true);
+                var a=turn*new Vector3(size*Pick(.8f,1.3f),0,0);
+                var b=turn*new Vector3(0,flat*size*Pick(.45f,.75f),0);
+                var c=turn*new Vector3(0,0,size*Pick(.6f,1));
+                float shade=Pick(.8f,1);
+                original.Shard(ref seed,centre,a,b,c,5,.42f,shade,1,(int)ore,turn*Vector3.up,null);
+                return seed==state && owner.blocks.Single().centre.Equals(centre) &&
+                    original.Count>0 && original.SameContact(owner.fractures);
+            }
+        }
+    }
+
     // Exercise the actual title, scene replacement and save paths with a copy
     // of the Sounder fixture. The preceding ship must not carry its land along.
     public static class TerrainFlights
@@ -73,6 +123,7 @@ namespace Heliopause
                 var record=new JourneyStore(Root).Latest;
                 Expect(record!=null && record.Terrain==ReliefMap.Revision && record.Version==record.SchemaForOrders(),
                     $"Flight {step} expected terrain {ReliefMap.Revision}, read {record?.Terrain} with schema {record?.Version}");
+                Expect(IslandStream.OriginalRocks(),$"Revision {record.Terrain} kept 0514 loose ore contacts and rock supports");
                 if(step==2)
                 {
                     Expect(game.Hull==ShipType.Dray && !OceanWorld.Highland(0),"The old flight resumed in Dray on the old terrain");

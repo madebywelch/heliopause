@@ -1124,16 +1124,31 @@ Shader "Heliopause/Flora"
         // Half the width of a Keepnut leaf along its length, within the kite of its mesh.
         float KeepLeaf(float t) { return pow(saturate(sin(PI*saturate(t))),.85); }
 
-        // A far wedge stands for many leaves. Three rows of them lie in its triangle,
-        // which spans x from 4 to 6 at the outer end and meets at 5 in the root.
-        float KeepBough(float2 uv, float2 w)
+        // One oval leaf from a to b, positive inside.
+        float KeepBlade(float2 p, float2 a, float2 b, float wide)
         {
-            float t = 3*frac(uv.y), row = min(2,floor(t)), odd = row==1 ? .5 : 0;
-            float s = (uv.x-5)/.42+odd, cell = floor(s);
-            float2 q = float2(frac(s)-.5,t-row-.5);
-            q.x += q.y*(frac(.5*(cell+row))<.25 ? .5 : -.5);
-            float leaf = abs(cell+.5-odd)*.42<(row+.5)/3+.1 ? 1-Sq(q.x/.46)-Sq(q.y/.5) : -1;
-            return lerp(1,leaf,saturate(1.9-5.4*(w.y+.8*w.x)));
+            float2 d = b-a; p -= a;
+            float l = dot(d,d);
+            return 1-Sq(2*dot(p,d)/l-1)-Sq((p.x*d.y-p.y*d.x)/wide)/l;
+        }
+
+        // A far wedge stands for a sprig. Its triangle spans x from 4 to 6 at the
+        // outer end and meets at 5 in the root. Only leaf tips come near the sides,
+        // with notches between them, so the triangle itself never is the outline.
+        // Few large leaves, because a wedge is often no more than 15 pixels wide.
+        float KeepBough(float2 uv, float2 w, float blade)
+        {
+            // Half the wedges are mirrored. p has one scale in both directions.
+            float2 p = float2((uv.x-5)*(frac(blade*7.3)<.5 ? -.5 : .5),frac(uv.y));
+            float leaf = KeepBlade(p,float2(0,.02),float2(.02,.58),.045);
+            leaf = max(leaf,KeepBlade(p,float2(0,.48),float2(.06,.99),.10));
+            leaf = max(leaf,KeepBlade(p,float2(0,.50),float2(-.40,.90),.085));
+            leaf = max(leaf,KeepBlade(p,float2(.03,.56),float2(.43,.97),.08));
+            leaf = max(leaf,KeepBlade(p,float2(.02,.24),float2(-.235,.56),.075));
+            leaf = max(leaf,KeepBlade(p,float2(0,.27),float2(.29,.67),.075));
+            // Too small for single leaves, it is an oval that stays off the sides too.
+            float cluster = 1-Sq(p.x/.28)-Sq((p.y-.66)/.34);
+            return lerp(cluster,leaf,saturate(1.9-3.8*(w.y+.8*w.x)));
         }
 
         void Margin(float2 pixel, float3 uv, float leaf, float blade)
@@ -1178,7 +1193,7 @@ Shader "Heliopause/Flora"
                 // Keepnut follows them with its leaf and its nut.
                 float t = frac(uv.y);
                 if (uv.y>=14) clip(1-Sq(uv.x/.86)-Sq(2*t-1));
-                else if (uv.y>=12) clip(uv.x>3 ? KeepBough(uv.xy,w) : KeepLeaf(t)-abs(uv.x));
+                else if (uv.y>=12) clip(uv.x>3 ? KeepBough(uv.xy,w,blade) : KeepLeaf(t)-abs(uv.x));
                 else if (uv.y>=10) clip(1-uv.x*uv.x-4*(t-.5)*(t-.5));
                 else if (uv.y>=4 && uv.y<6) clip(1-Sq(uv.x*.5+.5)-Sq(2*t-1));
                 else if (uv.y>=2 && uv.y<4) clip(KnotPetal(uv.xy).y);
@@ -1270,14 +1285,6 @@ Shader "Heliopause/Flora"
                 o.crown = float4(BentNormal(outward,tilt),v.crown.x);
                 o.willow = _WorldVariant==0 && v.joint.w<.5;
                 o.local = v.pos;
-                // The bark of a near Tidewillow wraps around its stem or root, see
-                // FloraWillowFoot.cs. A circle in the volume has no seam.
-                if (v.crown.w==-.25 || v.crown.w==-.125)
-                {
-                    float around, over;
-                    sincos(v.blade.x,around,over);
-                    o.local = float3(over,0,around)*(v.crown.w==-.25 ? .3 : .13)+float3(0,8*v.blade.y,0);
-                }
                 o.seed = hue*23.87+v.joint.z*3.73;
                 o.tint = half4(SRGBToLinear(v.color.rgb),v.color.a);
                 if (_OilSeep.w>0)
@@ -1583,10 +1590,10 @@ Shader "Heliopause/Flora"
                         bead = saturate(drop.y);
                     }
                 }
-                else if (i.blade>-.3 && i.blade<-.1)
+                else if (i.blade==-.25)
                 {
-                    // Long plates with deep furrows between them, broken across by
-                    // finer cracks. The slow warp keeps the rows from lining up.
+                    // One volume in tree space keeps plates continuous where roots
+                    // cross the trunk and keeps cracks the same size as roots taper.
                     float4 slow = SAMPLE_TEXTURE3D(_WeatherVolume,sampler_WeatherVolume,i.local*.41);
                     float3 q = i.local+float3(.11,.16,.11)*(slow.gbg-.5);
                     float4 plate = SAMPLE_TEXTURE3D(_WeatherVolume,sampler_WeatherVolume,q*float3(1.7,.72,1.7));

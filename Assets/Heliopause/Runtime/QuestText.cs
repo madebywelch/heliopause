@@ -385,7 +385,7 @@ namespace Heliopause
                 bool climb=Local.Clearance<40+3*MathF.Max(0,-velocity.y);
                 if(speed>1 && (!climb || velocity.y>=0))
                 {
-                    float approach=ProximityFlight.LevelApproachDistance(speed,Altitude,Mass.AccelerationScale);
+                    float approach=ProximityFlight.LevelApproachDistance(speed,Altitude,Mass.AccelerationScale,Hands.Go>0);
                     if(distance<=approach+stop) return $"Tap {FlightKey("X",Btn.Circle)} to brake near {target}.";
                 }
                 if(climb) return $"Hold {FlightKey("Space",Btn.R2)} to climb.";
@@ -400,6 +400,14 @@ namespace Heliopause
                     string steer=pad?Sign(Ctx.Flight,Btn.RS):KeyMap.Cap(right?"RightArrow":"LeftArrow");
                     return $"{steer}   Turn {(right?"right":"left")} toward {destination}.";
                 }
+                // Let go well before the brake. At full thrust one second of reaction is
+                // 200 m, after a coast it is 60. Home needs the closer stop for its cable.
+                // Different limits with W held and released keep the line from flickering.
+                bool push=Hands.Go>0;
+                float miss=Mathf.Abs(velocity.x*course.y-velocity.z*course.x);
+                if(speed>(push?35:20) && distance<=(returning?16:12)*speed &&
+                    velocity.x*course.x+velocity.z*course.y>0 && miss<(push?20:40)*speed)
+                    return ReleaseThrust() is string release?$"{release} to coast toward {destination}.":$"Coast toward {destination}.";
                 return $"{FlightKey("W",Btn.LS)}   Fly toward {destination}.";
             }
             QuestStep FlightStep(Matter ore)

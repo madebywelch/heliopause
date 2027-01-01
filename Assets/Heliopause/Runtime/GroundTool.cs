@@ -25,7 +25,7 @@ namespace Heliopause
         // What has gone through the hose for the stroke in hand, and for those
         // that the owner of the ground has not answered yet.
         float moved;
-        readonly Queue<(float volume,GroundChange change,double3 contact)> owed=new();
+        readonly List<(float volume,GroundChange change,double3 contact,uint request)> owed=new();
         readonly List<(GroundChange change,float since)> asked=new();
         readonly List<GroundChange> shown=new();
         readonly Track dig=new(), fill=new();
@@ -161,21 +161,24 @@ namespace Heliopause
             hopper=Mathf.Clamp(hopper+(got.soil+got.rock)*GroundJudge.Bulk+got.spoil-got.poured,0,Full);
 
         // The host has judged a stroke of this pilot and says what it gave.
-        internal void Receipt(in GroundJudge.Yield got,float held,GroundKind kind)
+        internal void Receipt(in GroundJudge.Yield got,float held,GroundKind kind,uint request=0)
         {
             hopper=held;
-            Answer(got,kind);
+            Answer(got,kind,request);
         }
 
-        void Answer(in GroundJudge.Yield got,GroundKind kind)
+        void Answer(in GroundJudge.Yield got,GroundKind kind,uint request=0)
         {
             bool block=false;
             if(!got.crumb)
             {
                 // Answers come in the order of the questions. When nothing came of
                 // one, nobody else will ever hear of it.
-                if(owed.Count>0 && owed.Dequeue() is var one)
+                int index=owed.FindIndex(stroke=>stroke.request==request);
+                if(index>=0)
                 {
+                    var one=owed[index];
+                    owed.RemoveAt(index);
                     block=one.change.Block;
                     // A guest may hear about a new floor before seeing it.
                     if(got.refusal==GroundJudge.FloorRefusal && one.change.Filter==Matter.Soil)

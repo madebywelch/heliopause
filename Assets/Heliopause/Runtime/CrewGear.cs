@@ -184,6 +184,10 @@ namespace Heliopause
         readonly Dictionary<int,State> departed=new();
         readonly Queue<int> order=new();
         bool ready;
+        internal bool Ready => ready;
+        ItemStack[] waiting;
+        int? triedStores;
+        internal ItemStack[] Waiting => waiting;
         // The host remembers settled orders even if their replies never arrived.
         internal State Kept { get; private set; }
         State told;
@@ -226,6 +230,11 @@ namespace Heliopause
         internal override void Tick(float dt,bool publish)
         {
             if(!ready || !publish || crew.RestoringFlight) return;
+            if(waiting is { Length:>0 } && !crew.Visiting && triedStores!=game.Stores.Revision)
+            {
+                waiting=Stow(waiting,game.Stores);
+                triedStores=game.Stores.Revision;
+            }
             var state=game.Pack.CaptureGear(game);
             if(!state.Valid) return;
             var homes=crew.Get<CrewHomes>();
@@ -262,23 +271,58 @@ namespace Heliopause
             else crew.Publish(this,crew.Endpoint,new[]{(byte)Kind.Begin},peer);
         }
 
-        // A pickup or a move to ship storage can be newer than the last
-        // gear packet. Ore belongs to the pilot. Replace its slots together,
-        // preserving grade and leaving host settlements in other slots alone.
-        static void RestoreOre(ItemStack[] pack,ItemStack[] local)
+        // Only a final save can supersede the host's ore. A checkpoint
+        // may still contain material spent since the last autosave.
+        internal void Return(JourneyRecord data)
         {
-            if(!ItemStore.Valid(local,pack.Length)) return;
-            var merged=(ItemStack[])pack.Clone();
-            for(int i=0;i<merged.Length;i++)
-                if(Stuff.IsOre(merged[i].Item)) merged[i]=default;
-            for(int i=0;i<local.Length;i++)
+            RestoreOre(Kept,data);
+            waiting=data.Stay.WaitingOre;
+        }
+
+        internal static void RestoreOre(in State kept,JourneyRecord data)
+        {
+            if(kept.Pack==null || data.Stay.Guest!=GuestSave.Final || !ItemStore.Valid(data.Pack,ItemStore.Pack)) return;
+            var pack=new ItemStore(ItemStore.Pack);
+            pack.Load(kept.Pack);
+            int bags=0;
+            foreach(ref var slot in pack.Slots.AsSpan())
+                if(Stuff.IsOre(slot.Item)) slot=default;
+                else if(Outfits.Is(slot.Item)) bags++;
+            pack.Open=Outfits.Pockets(kept.Outfit,0);
+            for(int i=pack.Slots.Length-1;i>=0 && bags>0;i--)
+                if(pack.Slots[i].Empty && (pack.Open>>i&1)!=0) { pack.Open&=~(1u<<i); bags--; }
+
+            var displaced=new List<ItemStack>();
+            for(int i=0;i<data.Pack.Length;i++)
             {
-                if(!Stuff.IsOre(local[i].Item)) continue;
-                int slot=merged[i].Empty?i:Array.FindIndex(merged,s=>s.Empty);
-                if(slot<0) return; // Never apply half a pack over a settled order.
-                merged[slot]=local[i];
+                var ore=data.Pack[i];
+                if(!Stuff.IsOre(ore.Item)) continue;
+                if(pack.Slots[i].Empty && pack.Takes(i,ore.Item)) pack.Slots[i]=ore;
+                else displaced.Add(ore);
             }
-            merged.CopyTo(pack,0);
+            var excess=Stow(displaced.ToArray(),pack);
+            pack.Slots.CopyTo(kept.Pack,0);
+            data.Pack=pack.Slots;
+            if(excess==null) return;
+            var ship=new ItemStore(ItemStore.Ship);
+            ship.Load(data.Stores);
+            var pending=new List<ItemStack>(data.Stay.WaitingOre??Array.Empty<ItemStack>());
+            pending.AddRange(excess);
+            data.Stay.WaitingOre=Stow(pending.ToArray(),ship);
+            data.Stores=ship.Slots;
+        }
+
+        // Move splits the total grade with the count. If the ship is full
+        // too, keep the remainder in the same save as its stores.
+        internal static ItemStack[] Stow(ItemStack[] ore,ItemStore destination)
+        {
+            if(ore.Length==0) return null;
+            var source=new ItemStore(ore.Length);
+            source.Load(ore);
+            for(int i=0;i<ore.Length;i++)
+                while(!source.Slots[i].Empty && destination.Room(ore[i].Item) is >=0 and var target)
+                    if(!Items.Move(source,i,source.Revision,destination,target,destination.Revision)) break;
+            return source.Empty?null:Array.FindAll(source.Slots,s=>!s.Empty);
         }
 
         internal override Verdict Receive(int source,BinaryReader reader)
@@ -292,7 +336,6 @@ namespace Heliopause
                     if(!State.Read(reader,out var saved)) return Verdict.Malformed;
                     if(!ready)
                     {
-                        RestoreOre(saved.Pack,crew.ReturningPack);
                         game.RestoreGear(saved);
                         Kept=saved;
                     }

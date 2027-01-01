@@ -519,7 +519,7 @@ namespace Heliopause
             };
             // The short detent has about 9 dB less energy than insertion.
             // Leave 3 dB of that difference for its much sharper peak.
-            float gain=ask switch { CableAsk.Take=>1.95f, CableAsk.Connect=>1f, _=>VesselAudio.Answer };
+            float gain=ask switch { CableAsk.Take=>1.95f, CableAsk.Connect=>1f, CableAsk.Lever=>.38f, _=>.55f };
             Cue(clip,where,gain,workshop:true);
         }
 

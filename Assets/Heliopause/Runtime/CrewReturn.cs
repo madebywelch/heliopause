@@ -168,7 +168,7 @@ namespace Heliopause
             if(!Active) return;
             SettleOre();
             Farewell();
-            Keep(true);
+            Keep(true,final:true);
         }
 
         // Ore in the air belongs in the last save. The host gives a returning guest the

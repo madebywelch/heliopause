@@ -268,7 +268,10 @@ namespace Heliopause
                 return;
             }
             if(Deployment==goal && !moved) return;
-            float duration=Folding ? 3.2f : Duration;
+            // Finish Swift's powered stroke as the pilot stands up. Any extra
+            // treads still have to extend and latch before CanOpen allows entry.
+            bool swiftLanding=landed && goal==1 && game.Hull==ShipType.Swift && !game.ManualDoors;
+            float duration=swiftLanding ? 1f : Folding ? 3.2f : Duration;
             Deployment=game.DoorTravel(Deployment,goal,Time.deltaTime,duration,manual);
             Pose();
             FitDrop();

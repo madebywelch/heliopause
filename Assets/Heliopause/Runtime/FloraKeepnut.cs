@@ -676,14 +676,14 @@ namespace Heliopause
                     var at=limb.At(t);
                     var joint=limb.Joint(t);
                     var level=Ray(turn+i*PI);
-                    var across=Vector3.Cross(Vector3.up,level)*(.10f*size);
+                    var across=Vector3.Cross(Vector3.up,level)*(.13f*size);
                     // One stands like the young leaves, the other hangs like the old.
                     var root=at-level*(.03f*size)+Vector3.up*(i==0 ? -.03f*size : .03f*size);
                     var end=at+level*(.17f*size)+Vector3.up*(i==0 ? .13f*size : -.12f*size);
                     var n=(Vector3.up*(i==0 ? .8f : 1)+level*(i==0 ? -.6f : .7f)).normalized;
                     float blade=1.06f+.88f*Repeat(.618034f*(2*buds+i),1);
                     var tint=Color.Lerp(Deep,Light,.50f); tint.a=1;
-                    // KeepBough in Flora.shader cuts single leaves out of the wedge.
+                    // KeepBough in Flora.shader cuts a sprig of leaves out of the wedge.
                     int b=Point(root,n,tint,5,2*LeafPart+.01f,0,joint,Vector3.zero,0,blade);
                     for(int k=-1;k<=1;k+=2)
                         Point(end+across*k,n,tint,5+k,2*LeafPart+.99f,.018f,joint,across*k,0,blade);

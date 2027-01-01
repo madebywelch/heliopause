@@ -11,6 +11,8 @@ namespace Heliopause
         public double Charge;
     }
 
+    internal enum GuestSave { Legacy, Checkpoint, Final }
+
     // Kept with a flight in a crew. Aboard is the pilot in whose ship they were, or -1 in their own.
     [Serializable]
     internal struct StayRecord
@@ -21,6 +23,8 @@ namespace Heliopause
         public bool Account;
         public string Receipts;
         public int PaidPrint;
+        public GuestSave Guest;
+        public ItemStack[] WaitingOre;
         public string[] PilotHashes;
         public PilotProgress[] GuestAttributes;
         public int[] Climbers;
@@ -39,8 +43,6 @@ namespace Heliopause
         // The flight to go on with as soon as the crew is there.
         JourneyRecord coming;
         internal bool RestoringFlight => coming!=null;
-        // The gear reply can arrive on either side of Return.
-        internal ItemStack[] ReturningPack => (coming??own)?.Pack;
         // CrewMortality must set the local ledger aside before loading this one.
         internal FounderCargo[] ResumingCases => IsHost ? coming?.FounderCases : null;
         internal KeeperTray[] ResumingTrays => IsHost ? coming?.Trays : null;
@@ -170,6 +172,20 @@ namespace Heliopause
             // The roster can precede the first snapshot with the captain's ladder.
             if(Visiting && coming.Stay.Aboard==Me.Aboard && Find(Me.Aboard) is { Heard:false }) return;
             var data=coming;
+            if(!IsHost)
+            {
+                var gear=Get<CrewGear>();
+                if(!gear.Ready) return;
+                data=coming.Copy();
+                gear.Return(data);
+                // Consume the final marker before play. Even a crash before
+                // the first autosave must not replay the previous departure.
+                if(data.Stay.Guest==GuestSave.Final)
+                {
+                    data.Stay.Guest=GuestSave.Checkpoint;
+                    if(!notes.Write(data)) { Fail(notes.Problem); return; }
+                }
+            }
             coming=null;
             if(!IsHost) flight=data.Now.Until(BinarySystem.Time);
             own=data;
@@ -183,7 +199,7 @@ namespace Heliopause
             if(Visiting && data.Stay.Aboard==Me.Aboard) game.Wake(flight.Pilot);
         }
 
-        internal bool Keep(bool now=false)
+        internal bool Keep(bool now=false,bool final=false)
         {
             if(Me==null || coming!=null || notes==null || game.Boarding || game.Lost || game.AtTitle) return false;
             noted=Time.unscaledTime;
@@ -224,6 +240,11 @@ namespace Heliopause
             own.Version=JourneyRecord.CrewShares;
             own.Stay=new StayRecord { Present=true, Aboard=Visiting ? Me.Aboard : -1,
                 Account=true, Receipts=game.Manifest.CrewReceipts };
+            if(!IsHost)
+            {
+                own.Stay.Guest=final?GuestSave.Final:GuestSave.Checkpoint;
+                own.Stay.WaitingOre=Get<CrewGear>().Waiting;
+            }
             own.Stay.Unpaid=unpaid.ToArray();
             Get<CrewHomes>().SavePrint(own);
             if(IsHost)

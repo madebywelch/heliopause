@@ -16,7 +16,7 @@ namespace Heliopause
     // still world sends nothing.
     internal sealed class CrewTerrain : CrewReplica
     {
-        const int Batch=96, Head=6, Receipt=12, Words=80, StrikeBytes=54, WishBytes=GroundStroke.Bytes+6;
+        const int Batch=96, Head=6, Receipt=20, Words=80, StrikeBytes=54, WishBytes=GroundStroke.Bytes+6;
         // Behind a list from the owner, this many records go in each frame.
         const int Pace=16;
         // One tool makes two strokes a second. The rest is a margin for lag.
@@ -26,7 +26,9 @@ namespace Heliopause
         sealed class Cursor
         {
             internal int sent;
-            internal uint request;
+            internal uint request, issued;
+            internal int judging;
+            internal readonly Queue<(uint number,byte[] bytes)> receipts=new();
             // Requests may be missing after a broken line, never repeated.
             internal bool gap;
             internal float credit=Burst, hopper;
@@ -43,6 +45,7 @@ namespace Heliopause
         // A guest's order holds what the host has told him and nothing else. After
         // a broken line the host may tell it again from the start.
         int Known => GroundLog.Order.Count+arrived.Count;
+        uint received, interrupted;
         internal uint Submitted { get; private set; }
         // Guest. The host's count of refused pours, as last heard and as it was
         // when he last let go of the hose. A pour that does not know of the last
@@ -63,6 +66,7 @@ namespace Heliopause
 
         internal void Interrupted()
         {
+            interrupted=Submitted;
             pending.Clear();
             game.Cutter.Interrupted();
         }
@@ -135,6 +139,9 @@ namespace Heliopause
             if(!publish) return;
             if(!Host)
             {
+                // Keep any missing requests at the tail even if this line
+                // breaks again before the host tells us where it stopped.
+                if(interrupted!=0) return;
                 while(pending.Count>0) Send(pending.Dequeue(),0);
                 return;
             }
@@ -154,13 +161,14 @@ namespace Heliopause
         // Also after a broken line. Then all of it goes out again.
         internal override void Joined(int peer)
         {
-            cursors.Remove(peer,out var before);
+            // A judgment can finish on either side of the reconnect. Keep
+            // the cursor its callback captured, including its outstanding slips.
+            bool returning=cursors.ContainsKey(peer);
             var cursor=Track(peer);
-            cursor.request=before?.request??0;
-            // Even the first request may have been lost on the old line.
-            cursor.gap=before!=null;
-            cursor.hopper=before?.hopper??0;
-            cursor.refusals=before?.refusals??0;
+            cursor.sent=0;
+            cursor.gap=returning;
+            Send(BitConverter.GetBytes(cursor.request),peer);
+            foreach(var slip in cursor.receipts) Send(slip.bytes,peer);
             Flush(peer,cursor);
         }
 
@@ -189,6 +197,24 @@ namespace Heliopause
         internal override Verdict Receive(int source,BinaryReader reader)
         {
             long length=reader.BaseStream.Length-reader.BaseStream.Position;
+            // Four bytes alone are a cumulative acknowledgment to the host,
+            // or the last request seen on the old line to the returning guest.
+            if(length==sizeof(uint))
+            {
+                uint number=reader.ReadUInt32();
+                if(Host)
+                {
+                    if(source<=0 || !cursors.TryGetValue(source,out var cursor) || number>cursor.issued) return Verdict.Malformed;
+                    while(cursor.receipts.TryPeek(out var slip) && slip.number<=number) cursor.receipts.Dequeue();
+                }
+                else
+                {
+                    if(source!=0 || number>interrupted) return Verdict.Malformed;
+                    if(interrupted!=0) game.Cutter.ResumeStrokes(number,interrupted);
+                    interrupted=0;
+                }
+                return Verdict.Applied;
+            }
             if(Host) return source>0 && length is StrikeBytes or WishBytes ?
                 Request(source,reader,length==WishBytes) : Verdict.Malformed;
             if(source!=0 || length<Head) return Verdict.Malformed;
@@ -248,6 +274,9 @@ namespace Heliopause
             var cursor=Track(source);
             if(sequence<=cursor.request) return Verdict.Ignored;
             if(sequence!=cursor.request+1 && !cursor.gap) return Verdict.Malformed;
+            // Bound unanswered work per seat before accepting another stroke.
+            // Each judgment can also release up to four more receipts for crumbs.
+            if(wish && !ploughed && cursor.receipts.Count+cursor.judging>=128) return Verdict.Malformed;
             cursor.gap=false;
             cursor.request=sequence;
             if(wish && !ploughed) return Bite(source,world,cursor,pilot,change,heard);
@@ -274,13 +303,21 @@ namespace Heliopause
 
         Verdict Bite(int source,int world,Cursor cursor,CrewPilot pilot,in GroundChange c,byte heard)
         {
+            cursor.judging++;
+            uint request=cursor.request;
             var kind=c.Kind;
             bool fineFill=kind==GroundKind.Fill && c.Fine;
             void Reply(GroundJudge.Yield got)
             {
+                if(!got.crumb) cursor.judging--;
                 if(fineFill && got.refusal!=null && ++cursor.refusals==0) cursor.refusals=1;
                 if(crew.IsHost && Pilot(source)!=null && cursors.TryGetValue(source,out var active) && active==cursor)
-                    Send(Write(got,cursor.hopper,kind,cursor.refusals),source);
+                {
+                    uint number=++cursor.issued;
+                    var bytes=Write(got,cursor.hopper,kind,cursor.refusals,request,number);
+                    cursor.receipts.Enqueue((number,bytes));
+                    if(!crew.Absent(source)) Send(bytes,source);
+                }
             }
             Verdict Reject()
             {
@@ -312,11 +349,13 @@ namespace Heliopause
             return Verdict.Applied;
         }
 
-        static byte[] Write(in GroundJudge.Yield got,float hopper,GroundKind kind,byte refusals)
+        static byte[] Write(in GroundJudge.Yield got,float hopper,GroundKind kind,byte refusals,uint request,uint number)
         {
             using var bytes=new MemoryStream(Receipt);
             using var w=new BinaryWriter(bytes);
             w.Write((byte)(GroundChange.Version|Slip));
+            w.Write(request);
+            w.Write(number);
             w.Write((byte)((int)kind|(got.crumb?16:0)));
             w.Write((byte)got.best);
             w.Write((byte)Mathf.RoundToInt(255*Mathf.Clamp01(got.grade)));
@@ -332,6 +371,8 @@ namespace Heliopause
 
         bool Read(BinaryReader r,int words)
         {
+            uint request=r.ReadUInt32(), number=r.ReadUInt32();
+            if(request==0 || request>Submitted || number==0 || number>received+1) return false;
             byte head=r.ReadByte();
             var kind=(GroundKind)(head&15);
             var got=new GroundJudge.Yield { crumb=(head&16)!=0, best=(Matter)r.ReadByte(), grade=r.ReadByte()/255f };
@@ -340,10 +381,17 @@ namespace Heliopause
             byte count=r.ReadByte(), refused=r.ReadByte();
             if(kind>GroundKind.Fill || got.best>Matter.Diamond || refused>1 || refused==0 && words>0) return false;
             if(refused==1) got.refusal=Encoding.ASCII.GetString(r.ReadBytes(words));
+            if(number<=received)
+            {
+                Send(BitConverter.GetBytes(received),0);
+                return true;
+            }
             refusals=count;
             if(kind==GroundKind.Fill) got.poured=moved;
             else got.rock=Mathf.Max(0,moved-got.ore);
-            game.Cutter.Receipt(got,held,kind);
+            game.Cutter.Receipt(got,held,kind,request);
+            received=number;
+            Send(BitConverter.GetBytes(received),0);
             return true;
         }
     }

@@ -223,6 +223,8 @@ public static partial class ShoreBuilder
             var fold = Fold(across.normalized);
             // The quarter tells the shader that this is a loose piece.
             var tag = new Vector4(grade, rubble ? ore + .25f : ore, fold.x, fold.y);
+            int start = vertices.Count, firstIndex = indices.Count;
+            Vector3 sum = Vector3.zero;
             foreach (var face in faces)
             {
                 int first = vertices.Count;
@@ -233,6 +235,7 @@ public static partial class ShoreBuilder
                     // cuts, which would spend the tile budget on fewer stones.
                     var q = loose && !rubble ? p / Max(1, .85f * p.magnitude) : p;
                     Add(centre + a * q.x + b * q.y + c * q.z, shade * (.80f + .20f * p.y), 0);
+                    sum += vertices[^1];
                     tags[^1] = tag;
                 }
                 // Cuts leave corners that lie in one line, so three of them do not say
@@ -258,6 +261,22 @@ public static partial class ShoreBuilder
                 spare.Push(face);
             }
             faces.Clear();
+
+            // Taper and wear can twist a face so one triangle disagrees with
+            // the whole fan. Wind the solid from inside the finished block.
+            if (vertices.Count == start) return true;
+            var inside = sum / (vertices.Count - start);
+            for (int i = firstIndex; i < indices.Count; i += 3)
+            {
+                var root = vertices[indices[i]];
+                int j = indices[i + 1], k = indices[i + 2];
+                var normal = Vector3.Cross(vertices[j] - root, vertices[k] - root);
+                if (Vector3.Dot(normal, root - inside) < 0)
+                {
+                    indices[i + 1] = k;
+                    indices[i + 2] = j;
+                }
+            }
             return true;
         }
 
@@ -400,7 +419,10 @@ public static partial class ShoreBuilder
                     float s = Vector3.Dot(p, n) - reach, t = Vector3.Dot(q, n) - reach;
                     if (s <= 0) kept.Add(p);
                     if (s <= 0 == t <= 0) continue;
-                    var edge = Vector3.LerpUnclamped(p, q, s / (s - t));
+                    // Interpolate from the kept end on both faces so a shared
+                    // corner stays bit-identical through subsequent cuts.
+                    var edge = s <= 0 ? Vector3.LerpUnclamped(p, q, s / (s - t))
+                                      : Vector3.LerpUnclamped(q, p, t / (t - s));
                     kept.Add(edge);
                     bool known = false;
                     foreach (var r in rim) known |= (r - edge).sqrMagnitude < 1e-8f;

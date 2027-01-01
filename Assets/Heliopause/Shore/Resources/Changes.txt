@@ -1,3 +1,22 @@
+0530
+- Vesper's fair-weather clouds have softer, rounder edges
+- Vesper's rain clouds curve more gently above the showers
+- When you rejoin with a full pack, spare ore goes to ship stores
+- From the air, Vesper's ferns cluster along woods and wet ground
+- Distant Keepnut shrubs show leafy sprigs, not straight edges
+- Streams flow near landing sites on Vesper's trial terrain
+- Distant willows on Vesper's hills look fuller and less flat
+- Low flights over fallen Tidewillow branches use less memory
+- Quests say when to let go of W, so Swift stops at the mark
+- Hear your steps in rain and trees crack by Swift. Digging is softer
+- Older Vesper journeys keep rocks and loose ore in place
+- Reedharts keep their manes raised in alarm even at a distance
+- Guests keep ore mined just before a connection drops
+- Swift descends faster from a high hover and slows for touchdown
+- Swift's side door is ready sooner after landing
+- Tidewillow roots now show cracked bark without parallel streaks
+- A startled Ferndiver lifts one hoof and keeps its balance
+
 0529
 - A crewmate's graphite guides both Swift pilots to furnace power
 - At quest marks the beam tries exposed ore before digging soil

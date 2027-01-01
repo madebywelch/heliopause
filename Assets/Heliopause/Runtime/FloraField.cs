@@ -1427,7 +1427,7 @@ namespace Heliopause
                 {
                     fall.CrackPending=false;
                     // A lower, longer woody snap at the first moving pose. No landing hit.
-                    if(falling) (trunkCrack??=new(forest,"PocketbillCrack",18,2,pitch:.8f))
+                    if(falling) (trunkCrack??=new(forest,"PocketbillCrack",18,2,pitch:.8f,frame:true))
                         .Play(game,forest.TransformPoint(root));
                 }
             }

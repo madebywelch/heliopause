@@ -309,13 +309,10 @@ float Beds(Place p, float h, float grade, float hard, float moist, float rill, i
 
 #endif
 
-// Open water. Every wide reach near a place adds to one level, one distance
-// to the bank and one bed, so the ground and the water that stands on it are
-// cut from the same numbers and a join has no seam. A river rises from
-// nothing where its channel is 22 m to either side and is full at 30 m.
-void Join(inout River r, float d, float W, float z, float px)
+// The smallest baked headwater (W = 14.7 m) carries about 9 m of
+// open water across the 4 m ground lattice. Full width at 30 m.
+void Join(inout River r, float d, float W, float t, float z, float px)
 {
-    float t = saturate((W - 22) * .125);
     float w = W * t, edge = d - w + 60 * (1 - saturate(4 * t));
     if (t <= 0 || edge >= 480) return;
     // The warp can squeeze over two channel metres into one on the ground.
@@ -396,7 +393,8 @@ void Valleys(Place p, float3 n, float px, float land, inout Chart o, inout Terra
         #if defined(RELIEF_BEDS)
             // Cut bays and leave gravel points in channel coordinates.
             // Scale to the wet width at headwaters and keep the centre fixed.
-            float wetWidth = W * saturate((W - 22) * .125);
+            float fraction = saturate((W - 8) / 22);
+            float wetWidth = W * fraction;
             if (wetWidth > 0 && d < W + 96 && px < 72 && z > Drowned + 24)
             {
                 float margin = 22 * Swell(p, 3, 196u).w * Keep(px, 128)
@@ -404,7 +402,7 @@ void Valleys(Place p, float3 n, float px, float land, inout Chart o, inout Terra
                 d += Ease(24, 40, z - Drowned) * clamp(margin, -20.0, 20.0) * saturate(min(d, wetWidth) / 56) * Ease(96, 32, d - W);
             }
             RiverMargin(e, wander, d, W, level, z, px, rim, inlet, clear);
-            Join(river, d, W, z, px);
+            Join(river, d, W, fraction, z, px);
         #endif
         float r = max(0,d-level)/side, rq = sqrt(r*r+.012), x = max(0,rq-.10954451), dx = r/rq;
         away = min(away,r);

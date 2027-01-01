@@ -282,7 +282,8 @@ namespace Heliopause
             {
                 nextDrop=(.55f+.9f*(float)scatter.NextDouble())/(1+7*wet);
                 var drop=drops.Next();
-                if(drop) patter.PlayOneShot(drop,.65f+.35f*(float)scatter.NextDouble());
+                // The short takes are 14 dB too quiet to lead the wash through the cloth.
+                if(drop) patter.PlayOneShot(drop,5*(.65f+.35f*(float)scatter.NextDouble()));
             }
             // For a bare head in the open, at an open door or under the roof of a home.
             // The visor can close in one frame. Give helmet rain time to fade in.

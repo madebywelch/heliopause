@@ -601,9 +601,9 @@ namespace Heliopause
             float firm=Footprints.Firmness(game,at,out string surface), force=Force(speed), tone=Bright(force,firm);
             (touched,landed)=(Time.time,speed);
             if(!grounds.TryGetValue(surface,out var takes)) grounds[surface]=takes=new Takes("Footsteps/"+surface,4);
-            Strike(thuds.Next(),at,Knock(force,firm),Ring(force,firm),tone);
+            Strike(thuds.Next(),at,Knock(force,firm),Ring(force,firm),tone,true);
             // A boot's voice slowed to the weight of a ship.
-            Strike(takes.Next(),at,Stir(force),Mathf.Lerp(.46f,.60f,firm),3*tone);
+            Strike(takes.Next(),at,Stir(force),Mathf.Lerp(.46f,.60f,firm),3*tone,true);
         }
 
         void Structure(Squall sky,float dt)
@@ -613,7 +613,7 @@ namespace Heliopause
             {
                 // The struts hiss as much as they had to take. Without a touchdown of our own, as a guest, in full.
                 float taken=Time.time-touched<20 ? Mathf.Lerp(.35f,1,Force(landed)) : 1;
-                Strike(settles.Next(),LandingGear.Feet[random.Next(LandingGear.Feet.Length)],VesselAudio.Answer*taken,1);
+                Strike(settles.Next(),LandingGear.Feet[random.Next(LandingGear.Feet.Length)],VesselAudio.Answer*taken,1,shoe:true);
                 (left,tick,gap)=(6+random.Next(3),1.5f,1.4f);
             }
             aloft=flying;
@@ -646,12 +646,17 @@ namespace Heliopause
 
         // Frame noise reaches the boots of anyone aboard. Outside, only the
         // air beside the skin can carry it.
-        void Strike(AudioClip clip,Vector3 at,float gain,float pitch,float tone=22000)
+        void Strike(AudioClip clip,Vector3 at,float gain,float pitch,float tone=22000,bool shoe=false)
         {
             if(!clip || owner.Playing>=VesselAudio.Voices) return;
             float path=Exposed(at,out float cutoff);
             // Struck metal is the frame, so conduction keeps more of it.
-            if(!game.Exterior && !game.Outside && Contact) path=Mathf.Max(path,.34f);
+            // The legs are bolted to it, so no door stands between a shoe and the helm.
+            if(!game.Exterior && !game.Outside && Contact)
+            {
+                path=Mathf.Max(path,shoe?1:.34f);
+                if(shoe) cutoff=Mathf.Max(cutoff,3000);
+            }
             gain*=path*game.Settings.cabin;
             PlayStrike(clip,at,gain,pitch,Mathf.Min(tone,Mathf.Max(game.Passage.Indoors?60:420,cutoff)));
         }

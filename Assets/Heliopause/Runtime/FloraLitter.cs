@@ -155,7 +155,7 @@ namespace Heliopause
         internal static Mesh TreeLitter(FloraLineage line,int form)
         {
             bool limb=form==LitterForms-1;
-            var litter=new FloraGeometry(line,limb?0:1) { name=$"Tidewillow litter {form}" };
+            var litter=new FloraGeometry(line,limb?0:1,litter:true) { name=$"Tidewillow litter {form}" };
             if(limb) litter.BrokenLimb();
             else litter.Handful(form);
             // Negative shelter keeps it still in wind, above the value of wet cave litter.

@@ -27,9 +27,12 @@ namespace Heliopause
             readonly AudioSource voice;
             readonly AudioLowPassFilter tone;
             readonly float reach;
+            readonly bool frame;
 
-            internal Cue(Transform parent,string name,float metres,float near=.7f,float pitch=1)
+            // Through the frame: the hull carries the blow to anyone aboard, only duller.
+            internal Cue(Transform parent,string name,float metres,float near=.7f,float pitch=1,bool frame=false)
             {
+                this.frame=frame;
                 takes=new("Fauna/"+name,3);
                 reach=metres;
                 var child=new GameObject(name);
@@ -48,11 +51,12 @@ namespace Heliopause
                 var weather=game.weather;
                 if(metres>=reach || weather.Surroundings==null || weather.StormSound==null) return;
                 float exposure=game.Passage.Indoors?1:weather.StormSound.Exposure;
+                bool struck=frame && !game.Outside && !game.Exterior;
                 float level=game.Settings.nature*game.sounds.Others*game.Passage.Gain*Hearing.Level(weather.LocalAir.Density)
-                    *Lerp(.08f,1,exposure)*SmoothStep(1,0,InverseLerp(.5f*reach,reach,metres));
+                    *(struck?1:Lerp(.08f,1,exposure))*SmoothStep(1,0,InverseLerp(.5f*reach,reach,metres));
                 if(level<=.001f) return;
                 voice.transform.position=at;
-                tone.cutoffFrequency=Min(game.Passage.Cutoff,Hearing.Aperture(weather.Surroundings.Cutoff(metres),exposure));
+                tone.cutoffFrequency=Min(game.Passage.Cutoff,Max(struck?3000:0,Hearing.Aperture(weather.Surroundings.Cutoff(metres),exposure)));
                 voice.volume=level;
                 voice.clip=takes.Next();
                 voice.Play();

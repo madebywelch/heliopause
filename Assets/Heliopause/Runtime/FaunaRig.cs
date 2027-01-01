@@ -105,6 +105,7 @@ namespace Heliopause
         sealed class Level
         {
             public Mesh mesh;
+            public int submesh;
             public RenderParams render;
             public readonly Matrix4x4[] poses=new Matrix4x4[Slots];
             public readonly Vector4[] coat=new Vector4[Slots],life=new Vector4[Slots];
@@ -131,6 +132,7 @@ namespace Heliopause
         readonly List<uint> gone=new();
         Bone[] bones;
         Level[] levels;
+        Level[] bodies,manes;
         GraphicsBuffer buffer;
         Vector4[] rows;
         readonly uint[] riders=new uint[Slots]; // Whose rows lie in each slot
@@ -197,6 +199,41 @@ namespace Heliopause
             return (bones,skins);
         }
 
+        // Keep submesh zero whole for sleepers and for matching body and mane levels.
+        // Other batches share its vertices, bone rows and shadow settings.
+        void SplitMane(Skin skin,Level level,int k)
+        {
+            var body=new List<int>();
+            var hair=new List<int>();
+            var crest=new List<int>();
+            for(int i=0;i<skin.faces.Length;i+=3)
+            {
+                int a=skin.faces[i],b=skin.faces[i+1],c=skin.faces[i+2];
+                var part=skin.extra[a].x==2?hair:body;
+                part.Add(a); part.Add(b); part.Add(c);
+                if(k!=2 || part!=hair) continue;
+                // anatomy.locks builds three vertices per ring. Pinch the buried
+                // root and pointed tip to one vertex each, retaining the full
+                // middle ring and the shader's lift and sway on every hank.
+                int Pinch(int v) => skin.extra[v].y==.5f?v:v+(int)skin.uv[v].y;
+                a=Pinch(a); b=Pinch(b); c=Pinch(c);
+                if(a==b || b==c || c==a) continue;
+                crest.Add(a); crest.Add(b); crest.Add(c);
+            }
+            Level Slice(List<int> faces,int index)
+            {
+                level.mesh.SetTriangles(faces,index,false);
+                var render=level.render;
+                render.matProps=new MaterialPropertyBlock();
+                if(buffer!=null) render.matProps.SetBuffer(Bones,buffer);
+                return new Level{mesh=level.mesh,render=render,submesh=index};
+            }
+            level.mesh.subMeshCount=k==2?4:k==1?3:2;
+            bodies[k]=Slice(body,1);
+            if(k>0) manes[k]=Slice(hair,2);
+            if(k==2) manes[3]=Slice(crest,3);
+        }
+
         Level[] Open()
         {
             if(levels!=null) return levels;
@@ -207,6 +244,11 @@ namespace Heliopause
             if(SystemInfo.graphicsDeviceType!=GraphicsDeviceType.Null)
                 buffer=new GraphicsBuffer(GraphicsBuffer.Target.Structured,rows.Length,16) {name=name+" bones"};
             levels=new Level[skins.Length];
+            if(build==FaunaBuild.All[FaunaKinds.Reedhart])
+            {
+                bodies=new Level[3];
+                manes=new Level[4];
+            }
             for(int k=0;k<skins.Length;k++)
             {
                 var s=skins[k];
@@ -225,13 +267,14 @@ namespace Heliopause
                 float tall=Rest.max.y, wing=Rest.size.x>2*tall?Rest.size.x:0;
                 mesh.bounds=build.MotionBounds??new Bounds(new Vector3(0,.5f*tall,Rest.center.z),
                     new Vector3(Mathf.Max(2*tall,wing)+.6f,Mathf.Max(1.4f*tall,wing)+.6f,Mathf.Max(Rest.size.z+1.6f,wing)));
-                mesh.UploadMeshData(true);
                 var level=levels[k]=new Level{mesh=mesh};
                 level.render=new RenderParams(material) {
                     shadowCastingMode=k<3?ShadowCastingMode.On:ShadowCastingMode.Off,
                     receiveShadows=true,lightProbeUsage=LightProbeUsage.Off,matProps=new MaterialPropertyBlock()
                 };
                 if(buffer!=null) level.render.matProps.SetBuffer(Bones,buffer);
+                if(bodies!=null && k<3) SplitMane(s,level,k);
+                mesh.UploadMeshData(true);
             }
             reading=null; // Uploaded meshes no longer need the task holding the skin arrays.
             crowdRender=levels[^1].render;
@@ -326,7 +369,7 @@ namespace Heliopause
             crowdLife[i]=new Vector4(young,old,0,0);
         }
 
-        internal void Draw(in FaunaContact animal,in Matrix4x4 pose,int level,float seconds)
+        internal void Draw(in FaunaContact animal,in Matrix4x4 pose,int level,float seconds,int mane=0)
         {
             var open=Open();
             if(used==Slots) return;
@@ -334,14 +377,25 @@ namespace Heliopause
                 minds[animal.Id]=mind=Poser(animal.Id);
             mind.Advance(in animal,seconds);
             mind.Write(rows.AsSpan(used*bones.Length*3,bones.Length*3));
-            var batch=open[Mathf.Min(level,open.Length-1)];
-            int i=batch.count++;
-            batch.poses[i]=pose;
-            batch.sky[i]=SkyAt(pose);
-            batch.row[i]=used*bones.Length*3;
             riders[used]=animal.Id;
-            batch.coat[i]=Colour(animal.Id,mind.Lungs,mind.Crest);
-            batch.life[i]=new Vector4(mind.Young,mind.Old,mind.Flush,mind.Dead);
+            float sky=SkyAt(pose);
+            var coat=Colour(animal.Id,mind.Lungs,mind.Crest);
+            var life=new Vector4(mind.Young,mind.Old,mind.Flush,mind.Dead);
+            void Add(Level batch,in Matrix4x4 transform)
+            {
+                int i=batch.count++;
+                batch.poses[i]=transform;
+                batch.sky[i]=sky;
+                batch.row[i]=used*bones.Length*3;
+                batch.coat[i]=coat;
+                batch.life[i]=life;
+            }
+            if(mane>level && bodies!=null)
+            {
+                Add(bodies[level],pose);
+                Add(manes[mane],pose);
+            }
+            else Add(open[Mathf.Min(level,open.Length-1)],pose);
             used++;
             swept=Mathf.Max(swept,seconds);
         }
@@ -371,9 +425,9 @@ namespace Heliopause
             }
             if(used==0) return;
             buffer?.SetData(rows,0,0,used*bones.Length*3);
-            foreach(var level in levels)
+            void Submit(Level level)
             {
-                if(level.count==0) continue;
+                if(level.count==0) return;
                 // Animals for the player's eyes sit with the plants, on the layer
                 // that a helmet reflection leaves out.
                 level.render.camera=mirror;
@@ -382,8 +436,14 @@ namespace Heliopause
                 level.render.matProps.SetFloatArray(Sky,level.sky);
                 level.render.matProps.SetVectorArray(Coat,level.coat);
                 level.render.matProps.SetVectorArray(Life,level.life);
-                Graphics.RenderMeshInstanced(level.render,level.mesh,0,level.poses,level.count);
+                Graphics.RenderMeshInstanced(level.render,level.mesh,level.submesh,level.poses,level.count);
                 level.count=0;
+            }
+            foreach(var level in levels) Submit(level);
+            if(bodies!=null)
+            {
+                foreach(var body in bodies) Submit(body);
+                for(int i=1;i<manes.Length;i++) Submit(manes[i]);
             }
             used=0;
             if(minds.Count<=Slots) return;

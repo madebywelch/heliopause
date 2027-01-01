@@ -61,7 +61,7 @@ namespace Heliopause
             scuffs[foot].y-=.03f*raise;
             // Up and held: the tail trails its root, a quicker flick would never arrive.
             if(goal>0 && beat<Flash) p.Alarm=Mathf.Max(p.Alarm,Mathf.Clamp01(5*Mathf.Sin(Mathf.PI*beat/Flash)));
-            body.Advance(in p,seconds);
+            body.Advance(in p,seconds,a.Soles);
         }
 
         public void Write(Span<Vector4> rows) => body.Write(rows);

@@ -5,7 +5,7 @@ export default {
   name: "Reedhart",
   keywords: ["six legs", "long neck", "striped deer"],
   since: "0008",
-  changed: "0522",
+  changed: "0527",
   related: ["vesper", "vesper-plants", "riftstalker", "frostback"],
   summary:
     "The Reedhart is a striped, long-necked grazer on six legs that lives in herds on the wet meadows of Vesper.",
@@ -13,7 +13,7 @@ export default {
   facts: animalFacts("reedhart", "1.2"),
   hero: {
     src: "/reedhart.webp",
-    alt: "A striped Reedhart rests with its legs folded in the grass and its long neck raised.",
+    alt: "A striped Reedhart stands on six slender legs with its head raised beside the water.",
   },
   sections: [
     {
@@ -21,7 +21,7 @@ export default {
       body: "Up close, look for short locks of hair along the stripes. A herd keeps to gentle, damp ground beside a shore or a wet hollow. It walks down to the water, grazes on Ribbon Sedge, and lies down on a bed close by. The grown males stand apart from the rest until the rut.",
       picture: {
         src: "/reedhart-graze.webp",
-        alt: "Striped Reedharts stand together among low ferns on an open plain.",
+        alt: "A herd of Reedharts stands among ferns and tall rocks along the shore.",
       },
     },
     {
@@ -41,7 +41,7 @@ export default {
       body: "Spend 3 quiet minutes near a calm herd to earn trust. Choose an adult without young. Plant Ribbon Sedge on suitable ground at least half a metre away and less than 5 m from it. Leave a clear path. With empty hands, stand still within 6 m and aim at its chest. “Sedge taking root” means you can wait here.",
       picture: {
         src: "/reedhart-face.webp",
-        alt: "Low sunlight picks out a Reedhart’s long muzzle, pointed ears and dark stripe down the neck.",
+        alt: "A shaggy brown mane runs from behind the Reedhart’s pointed ears down to its shoulders.",
       },
     },
     {

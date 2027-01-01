@@ -179,7 +179,10 @@ namespace Heliopause
         void Hinge(int bone,float degrees,Vector3 offset=default) =>
             Set(bone,Quaternion.AngleAxis(degrees+bones[bone].Neutral,bones[bone].Axis),offset);
 
-        public void Advance(in FaunaContact a,float seconds)
+        public void Advance(in FaunaContact a,float seconds) => Advance(in a,seconds,a.Soles);
+
+        // A deliberately raised hoof changes its target, not the slope under the animal.
+        internal void Advance(in FaunaContact a,float seconds,Vector4 ground)
         {
             float dt=seconds-now;
             settle=!(dt>=0 && dt<.3f);
@@ -196,7 +199,7 @@ namespace Heliopause
             now=seconds;
             Feel(in a,dt);
             var fall=a.Dead?FaunaModels.Collapse(in a):default;
-            Trunk(in a,fall,dt);
+            Trunk(in a,fall,dt,ground);
             excess=0;
             for(int i=0;i<legs.Length;i++) Limb(ref legs[i],i,in a,fall);
             Ease(ref crouch,Min(.09f,excess*1.15f),excess>crouch?26:5,dt);
@@ -277,7 +280,7 @@ namespace Heliopause
         // How far through its stride a girdle is. Zero is the middle of stance.
         float Beat(in FaunaContact a,int row) => a.Phase+2*PI*(FaunaModels.Lag(in a,row*2)-.25f);
 
-        void Trunk(in FaunaContact a,Vector4 fall,float dt)
+        void Trunk(in FaunaContact a,Vector4 fall,float dt,Vector4 ground)
         {
             float limp=fall.w, moving=walk*(1-fall.y), strut=moving*(1-trot);
             int last=build.Rows-1;
@@ -306,7 +309,7 @@ namespace Heliopause
             int feet=legs.Length;
             for(int i=0;i<feet;i++)
             {
-                float sole=(i<4?a.Soles[i]:a.RearSoles[i-4])*(1-flight);
+                float sole=(i<4?ground[i]:a.RearSoles[i-4])*(1-flight);
                 highs+=sole/feet;
                 if(i<2) fore+=.5f*sole;
                 if(i>=feet-2) aft+=.5f*sole;

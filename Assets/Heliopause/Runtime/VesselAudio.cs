@@ -934,7 +934,9 @@ namespace Heliopause
             Resources.Load<UnityEngine.Audio.AudioMixer>("SwiftWorkshop").FindMatchingGroups("Master")[0];
 
         float workshopDb;
-        internal float WorkshopLift => workshopDb/14f;
+        // Boots keep half of the lift after the first steel, or rain would bury them.
+        float clearing;
+        internal float StepLift => Mathf.Max(workshopDb/14f,.5f*clearing);
         void PlayScore(float gain)
         {
             director??=new MusicDirector(game,music);
@@ -945,6 +947,7 @@ namespace Heliopause
             bool early=game.Hull==ShipType.Swift && !game.InOrbit && !game.QuestDone(Quest.Steel);
             bool clear=Suit.Danger<=0 && director.Asked==MusicDirector.Mood.None &&
                 director.Playing==MusicDirector.Mood.None && Others>=1;
+            clearing=Mathf.MoveTowards(clearing,clear?1:0,Time.unscaledDeltaTime*(clear?.5f:20));
             float target=early && clear?14:0;
             if(workshopDb==target) return;
             workshopDb=Mathf.MoveTowards(workshopDb,target,Time.unscaledDeltaTime*(clear?7:280));
@@ -955,7 +958,7 @@ namespace Heliopause
         {
             lastKit=default;
             if(pack) pack.outputAudioMixerGroup.audioMixer.ClearFloat("WorkshopGain");
-            workshopDb=0;
+            workshopDb=clearing=0;
             GroundBore.Cut-=tripod.Cut;
             if(hinge) hinge.Stop();
             if(chuck) chuck.Stop();

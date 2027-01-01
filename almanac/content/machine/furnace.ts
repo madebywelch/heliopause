@@ -58,7 +58,7 @@ export default {
     {
       // Runtime/QuestText.cs (StillToMake), Maker.cs (Pending), Inventory.cs (MachineQuest).
       heading: "From ore to bars",
-      body: "At “Door around corner”, walk around the shelter to the door. Step inside and the mark moves to the furnace. Empty your hands and press E or Square at the furnace. The quest at the bottom of the furnace window tells you how much more to make. It counts bars in the tray and the batch already melting. Collect the bars from “Bars out” before crafting or printing.\nEach melt uses one lump of ore. For steel, add one lump of Graphite schist for every four lumps of Banded iron. The furnace uses a quarter of the graphite per melt and keeps the rest. Better ore yields more bars for the same energy.\nWithout power, the screen goes dark and the drawer stops. Ore waits in the tray on the right. With power, it slides down a chute into the open pot. The more power the furnace gets, the brighter the copper coil glows.\nThe screen above the pot shows what’s melting, seconds left, bars ready or what’s missing. When the pot fills, molten metal pours into the mould below. The drawer slides out with the finished bars.",
+      body: "At “Door around corner”, walk around the shelter to the door. Step inside and the mark moves to the furnace. Empty your hands and press E or Square at the furnace. The quest counts bars in the tray and the batch already melting towards your goal. Collect the bars from “Bars out” before crafting or printing.\nEach melt uses one lump of ore. For steel, add one lump of Graphite for every four lumps of Iron. The furnace uses a quarter of the graphite per melt and keeps the rest. Better ore yields more bars for the same energy.\nWithout power, the screen goes dark and the drawer stops. Ore waits in the tray on the right. With power, it slides down a chute into the open pot. The more power the furnace gets, the brighter the copper coil glows.\nThe screen above the pot shows what’s melting, seconds left, bars ready or what’s missing. When the pot fills, molten metal pours into the mould below. The drawer slides out with the finished bars.",
       picture: photos.hearth,
     },
     highPort,
@@ -81,10 +81,10 @@ export default {
     {
       // Runtime/Inventory.cs, MakerDisplay.cs, HomeFire.cs (Waits), Maker.cs (Next, Spare), Substance.cs (Smelt.Table).
       heading: "Read the furnace beside your pack",
-      body: "If a melt won’t start, look below “Bars out” for what to add and how much. At “Load ore to start”, put ore under “Ore in”. In Creative, the empty tray also shows recipe tips. Once a batch starts, the strip shows the product, ore, percentage, seconds left and power supplied out of 20 kW.\nFor steel, load Banded iron first. Graphite on its own can melt into carbon. At “Add 1 Graphite schist for Steel”, put one lump of Graphite schist under “Ore in”. The furnace glass calls this “Needs graphite”. If it needs power, check the power cable at the shelter door or power post. At “Make room in Bars out”, move finished bars to your pack.",
+      body: "If a melt won’t start, look below “Bars out” for what to add and how much. At “Load ore to start”, put ore under “Ore in”. In Creative, the empty tray also shows recipe tips. Once a batch starts, the strip shows the product, ore, percentage, seconds left and power supplied out of 20 kW.\nFor steel, load Iron first. Graphite alone can melt into carbon. At “Put 1 Graphite in the furnace for Steel”, move one lump of Graphite to “Ore in”. Without a quest prompt, the furnace says “Add 1 Graphite for Steel”. The furnace glass reads “Needs graphite”. If it needs power, check the power cable at the shelter door or power post. At “Make room in Bars out”, move finished bars to your pack.",
       picture: {
         src: "/0525-furnace.webp",
-        alt: "Below “Bars out”, the furnace says “Add 1 Graphite schist for Steel”. The “First steel” quest at the bottom marks “Ore in” with a gold diamond.",
+        alt: "A gold diamond marks “Ore in” as the place to add Graphite for First steel.",
       },
     },
     {
