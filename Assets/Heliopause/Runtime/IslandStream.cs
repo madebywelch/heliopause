@@ -376,13 +376,8 @@ namespace Heliopause
                     if (cell.work != null) { cell.shiftRock = true; continue; }
                     // The gravel of a desert is not in the footprint.
                     if (cell.rubble != null) { cell.shiftRock |= land; continue; }
-                    foreach (var rock in cell.footprint)
-                    {
-                        double dx = x - rock.x, dz = z - rock.z, r = radius + rock.y;
-                        if (dx * dx + dz * dz > r * r) continue;
+                    if (Touches(cell.footprint, x, z, radius) || LooseOre(cell.blocks, x, z, radius))
                         cell.shiftRock = cell.changed = true;
-                        break;
-                    }
                 }
             }
             Mark(cells);

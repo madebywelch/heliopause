@@ -123,12 +123,11 @@ namespace Heliopause
         float nextRim;
         int rimSweep;
 
-        bool TargetEdge(Transform eye,bool heldDig,ref RaycastHit hit)
+        bool TargetEdge(Transform eye,bool heldDig,ref RaycastHit hit,Matter mineral=Matter.Air)
         {
             if(uncovering!=Matter.Air && !InSight(Scene(lipAt)-eye.position,eye.forward,false))
                 uncovering=Matter.Air;
-            var mineral=Matter.Air;
-            if(hit.collider && hit.collider.name!="Fractured basalt" && faces.Count>0)
+            if(mineral==Matter.Air && hit.collider && hit.collider.name!="Fractured basalt" && faces.Count>0)
             {
                 var point=Planet(hit.point);
                 mineral=Strata.Identify(World,point.x,point.z,(float)point.y,faces,out _);
@@ -146,7 +145,7 @@ namespace Heliopause
 
             // Keep the close rings for pointing. During a cut also sample
             // the same cone as FollowOre, rotating between mesh updates.
-            bool rim=uncovering!=Matter.Air && Time.time>=nextRim;
+            bool rim=uncovering!=Matter.Air && mineral==uncovering && Time.time>=nextRim;
             int first=direct?0:16;
             var origin=rim?Scene(lipAt):default;
             int turn=rimSweep;
@@ -162,7 +161,7 @@ namespace Heliopause
                 var ray=i<16?eye.forward*hit.distance+side*(i<8?ChipRadius*.5f:ChipRadius):
                     ConeRay(eye,i-16,turn);
                 if(!InSight(ray.normalized,eye.forward,false) ||
-                    !Physics.Raycast(eye.position,ray,out var lip,Range,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore) ||
+                    !ToolRay(eye.position,ray,Range,out var lip) ||
                     (i<16?Vector3.Cross(lip.point-eye.position,eye.forward).sqrMagnitude>ChipRadius*ChipRadius:
                         Vector3.Distance(lip.point,origin)>Brush+ChipRadius) ||
                     !GroundBed.Terrain(lip.collider) || Face(lip,out var probe,out var block)!=mineral ||
@@ -276,7 +275,7 @@ namespace Heliopause
             void Try(Vector3 ray,bool stay=false)
             {
                 if(!InSight(ray.normalized,eye.forward,stay) ||
-                    !Physics.Raycast(eye.position,ray,out var hit,Range,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore) ||
+                    !ToolRay(eye.position,ray,Range,out var hit) ||
                     !GroundBed.Terrain(hit.collider)) return;
                 float d=(hit.point-old).sqrMagnitude;
                 if(stay && d>.14f*.14f || choice.ore!=Matter.Air && d>=choice.squared) return;

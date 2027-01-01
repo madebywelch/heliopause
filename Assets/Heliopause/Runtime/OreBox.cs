@@ -5,6 +5,37 @@ using Tool=Heliopause.Inventory.Tool;
 
 namespace Heliopause
 {
+    public sealed partial class HeldTools
+    {
+        bool lampOnBox;
+
+        // Hang the lit belt lamp on the left rail while the box takes both hands.
+        // The lamp and case share the glove mount, so both follow its sway and retraction.
+        void BoxLamp(Shipment job,float dt)
+        {
+            int slot=job?.Kind==FreightKind.Ore ? game.Pack.LampSlot : -1;
+            bool hang=slot>=0 && game.Pack.Store.Slots[slot].LampOn;
+            if(hang!=lampOnBox)
+            {
+                lampOnBox=hang;
+                var lamp=items[(int)Tool.Lamp];
+                if(hang)
+                {
+                    var turn=Quaternion.Euler(25,16,0);
+                    var grip=new Vector3(-.26f,.11f,.04f)-turn*new Vector3(0,.118f,0);
+                    lamp.SetLocalPositionAndRotation(cargo.localPosition+cargo.localRotation*grip,cargo.localRotation*turn);
+                    SetLamp(beam,true);
+                }
+                else lamp.SetLocalPositionAndRotation(Vector3.zero,Quaternion.identity);
+                lamp.gameObject.SetActive(hang || Current==Tool.Lamp);
+            }
+            if(!hang) return;
+            Dim(dt);
+            // The beam points down even when the pilot looks at the horizon.
+            beam.intensity=Mathf.Min(beam.intensity,32);
+        }
+    }
+
     // An open box for ore, from the printer of the ship. It is a case like any
     // other to hands, straps, crane and hold, only that nobody ordered it: it goes
     // nowhere, earns nothing and weighs what lies in it.

@@ -242,7 +242,7 @@ namespace Heliopause
         {
             ship=LandingSite.Find(seed);
             LandingSite.CheckStart(seed,ship);
-            Survey(ship,seed,false,out string row);
+            Survey(ship,seed,out string row);
             return row;
         }
 
@@ -250,9 +250,9 @@ namespace Heliopause
         // cannot connect directly. The separate post comes later in the quest.
         // Allow a whole cell for the offset from the kit centre to the socket.
         internal const float MaxSpan=HomeCable.Length+HomeBuild.Reach+HomeShape.Cell;
-        internal bool PoweredStart(LandingSite landing) => Survey(landing,0,true,out _);
+        internal bool PoweredStart(LandingSite landing) => Survey(landing,0,out _);
 
-        bool Survey(LandingSite landing,uint seed,bool requireDoor,out string best)
+        bool Survey(LandingSite landing,uint seed,out string best)
         {
             best=null;
             ship=landing;
@@ -260,7 +260,7 @@ namespace Heliopause
             if(ore.Iron>150) throw new InvalidOperationException($"No iron at {seed}");
             iron=Offset(ore.Rust.East,ore.Rust.North);
             port=ship.Pose*swift.Port.Contact+Vector3.up*ship.Deck;
-            if(requireDoor && (iron-Flat(port)).magnitude>MaxSpan) return false;
+            if((iron-Flat(port)).magnitude>MaxSpan) return false;
             if(!Height(iron,out eye)) throw new InvalidOperationException($"No ground at {seed}");
             eye+=1.7f;
             double e=ship.East+iron.x*.5,n=ship.North+iron.y*.5;
@@ -297,10 +297,11 @@ namespace Heliopause
                 built=site;
                 door=At(site,Vector3.back*1.5f);
                 bool rock=Rock(door,2),tree=Tree(door,2);
-                if(requireDoor && (rock || tree || !PlugIn() || Ask(CableAsk.Stow)!=HomeRefusal.None)) continue;
+                if(rock || tree || !PlugIn() || Ask(CableAsk.Stow)!=HomeRefusal.None) continue;
                 bool oven=Furnace();
                 site.CableOutlet(out var socket);
                 float direct=Vector3.Distance(Local(site,port),HomeField.Outlet(socket));
+                if(direct>HomeCable.Length) continue;
                 post=new Vector2(float.NaN,float.NaN);
                 bool connected=Connect(out float lead,out float cable);
                 bool clear=!rock && !tree;
@@ -335,14 +336,15 @@ namespace Heliopause
                 using var csv=File.CreateText(Path.Combine(Environment.GetEnvironmentVariable("OUT"),"rooms.csv"));
                 csv.WriteLine("seed,east,north,ironX,ironZ,ironM,roomX,roomZ,yaw,previewM,floorReliefM,maxSlopeDeg,green,doorRock2m,doorTrunk2m,doorCableM,furnace,postX,postZ,leadM,cableM,connected,walk,result");
                 int pass=0;
-                for(uint seed=1;seed<=256;seed++)
+                for(uint seed=1;seed<=LandingSite.Clearings.Length;seed++)
                 {
                     var row=test.Survey(seed);
                     csv.WriteLine(row);
                     csv.Flush();
-                    if(row.EndsWith(",pass")) pass++;
+                    if(row!=null && row.EndsWith(",pass")) pass++;
                     if(seed%16==0) Debug.Log($"FIRST {pass}/{seed} passed");
                 }
+                if(pass==0 || pass!=LandingSite.Clearings.Length) throw new InvalidOperationException($"Only {pass} powered starts");
                 Debug.Log("PASS first rooms completed");
             }
             finally { CragRule.Trial=null; GroundLedger.Release(); ReliefMap.Use(0); }

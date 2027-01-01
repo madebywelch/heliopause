@@ -6,6 +6,38 @@ namespace Heliopause
 {
     public static partial class JourneyPlayChecks
     {
+        static void CheckOxygenGauge()
+        {
+            var gauge=new Instruments.OxygenGauge();
+            const Outfit suit=Outfit.Field;
+            float tank=(float)Outfits.Of(suit).Tank, charge=tank;
+            gauge.Step(suit,charge,1,0);
+            Expect(gauge.Seconds(charge)==tank,"full tank starts at the current breathing rate");
+
+            // Standing, walking and running share the same regulator. Vary exposure independently.
+            const float dt=1f/60;
+            foreach(float load in new[]{0f,.75f,.25f,0f})
+            {
+                float rate=PilotEffects.AirRate(0,load), largest=0;
+                for(int frame=0;frame<720;frame++)
+                {
+                    float before=gauge.Seconds(charge);
+                    charge-=rate*dt;
+                    gauge.Step(suit,charge,rate,dt);
+                    largest=Mathf.Max(largest,Mathf.Abs(gauge.Seconds(charge)-before));
+                }
+                Expect(largest<3 && Mathf.Abs(gauge.Seconds(charge)-charge/rate)<1,
+                    $"visor eases into load {load} and follows the countdown");
+                float percent=100*charge/tank;
+                float bar=100*Instruments.OxygenGauge.Width(percent)/76;
+                Expect(Mathf.Approximately(bar,percent) && Instruments.OxygenGauge.Reserve(percent)==$"{bar:0}%",
+                    "oxygen bar and percent follow remaining charge through rate changes");
+            }
+            gauge.Step(suit,charge,4,dt);
+            Expect(gauge.Seconds(charge)==charge/4 && gauge.Seconds(0)==0 &&
+                Instruments.OxygenGauge.Reserve(.5f)=="<1%","caution and the final breath have no lag");
+        }
+
         static void CheckPilotEffects()
         {
             foreach(var (rank,threshold,seconds,reach) in new[]{(0,.35f,600,2f),(1,.45f,720,2.5f),(2,.55f,840,2.9f)})
@@ -32,6 +64,7 @@ namespace Heliopause
         static void CheckLifeSupport(Expedition game,JourneyRecord initial)
         {
             CheckPilotEffects();
+            CheckOxygenGauge();
             game.damage.Service();
             game.RestoreJourney(initial,initial.Now);
             Orbiting(game);

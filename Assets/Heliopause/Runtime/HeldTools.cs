@@ -646,6 +646,7 @@ namespace Heliopause
                 }
                 if(folded!=null) folded.Root.gameObject.SetActive(Current==Tool.Tripod);
             }
+            BoxLamp(job,dt);
             wipe.Tick(spare && !Touch.Active,Current,dt);
             Touch.Tick(dt);
             bool used=Visible || job!=null || laden || wipe.Side>0 || Touch.Side>0;

@@ -8,12 +8,7 @@ using static Heliopause.OceanWorld;
 
 namespace Heliopause
 {
-    public readonly partial struct LandingSite
-    {
-        internal static (int x,int z)[] Listed256 => places;
-    }
-
-    // Who can be seen on the first walk of a new journey? Every tenth start of
+    // Who can be seen on the first walk of a new journey? Sample evenly across
     // the list, by day and at dusk, on the herds' own script. Times are those of
     // the blind play hp-dxycy: iron, the shelter beside the ship, a flight that
     // counts for nothing, then the graphite.
@@ -136,18 +131,20 @@ namespace Heliopause
             {
                 World=0;
                 Fleet.Select(ShipType.Swift);
-                ReliefMap.Use(4);
+                ReliefMap.Use(LandingSite.PreviewTerrain);
                 LifeAtlas.Forget();
                 using var csv=File.CreateText(Path.Combine(Environment.GetEnvironmentVariable("OUT")??".","start-life.csv"));
                 csv.WriteLine("start,east,north,hour,sun,iron,graphite,seconds,kinds,nearest,nearestKind,herds1200,towns300,wooded,reedhartGround,reedhartGroundIfOpen,inLanding");
                 int day=0,dusk=0;
                 var surveyed=new HashSet<uint>();
                 var census=new SortedDictionary<int,(int herds,int heads)>();
-                var list=LandingSite.Listed256;
+                var list=LandingSite.Clearings;
                 int counted=0;
                 var watch=System.Diagnostics.Stopwatch.StartNew();
-                for(int index=0;index<240;index+=10)
+                int samples=Math.Min(24,list.Length);
+                for(int sample=0;sample<samples;sample++)
                 {
+                    int index=sample*list.Length/samples;
                     counted++;
                     var (e,n)=((double)list[index].x,(double)list[index].z);
                     tiles.Clear();

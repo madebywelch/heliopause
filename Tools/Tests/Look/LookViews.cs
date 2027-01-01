@@ -195,6 +195,7 @@ namespace Heliopause
 
         static void Save(string label)
         {
+            if(PlayerViews.Series(Only)) Debug.Log($"LOOK {label} {PlayerViews.State(game)}");
             var rt=GameViewTarget();
             var prior=RenderTexture.active;
             var copy=RenderTexture.GetTemporary(rt.width,rt.height,0,RenderTextureFormat.ARGB32);
@@ -239,6 +240,7 @@ namespace Heliopause
             if(helmet) Helmet(true);
             game.eyes.transform.SetPositionAndRotation(eye,Quaternion.LookRotation(target-eye));
             game.eyes.fieldOfView=fov;
+            if(Only=="home-thermometer-off") game.eyes.GetComponent<CameraResponse>().Snap();
             yield return Settle(label);
             Time.timeScale=1;
             game.enabled=true;
@@ -252,6 +254,7 @@ namespace Heliopause
             var home=(game.eyes.transform.localPosition,game.eyes.transform.localRotation,game.eyes.fieldOfView);
             game.eyes.transform.SetPositionAndRotation(eye,Quaternion.LookRotation(target-eye,up));
             game.eyes.fieldOfView=fov;
+            if(Only=="room-air") game.eyes.GetComponent<CameraResponse>().Snap();
             yield return Frames(24);
             while(ShaderUtil.anythingCompiling) yield return Frames(1);
             yield return Frames(3);
@@ -3522,6 +3525,11 @@ namespace Heliopause
             if(!game.weather.DebugPanel.Set(game,sky)) throw new InvalidOperationException(sky+" weather unavailable");
             game.GetComponent<Instruments>().enabled=false;
             yield return Frames(60);
+            if(PlayerViews.Series(Only))
+            {
+                yield return Frames(PlayerViews.Turning);
+                game.eyes.GetComponent<CameraResponse>().Snap();
+            }
             Debug.Log($"LOOK {SystemInfo.graphicsDeviceName} sun={RenderSettings.sun?.transform.forward} world={OceanWorld.World}");
             var light=-RenderSettings.sun.transform.forward;
             float sunward=Mathf.Atan2(light.x,light.z)*Mathf.Rad2Deg;

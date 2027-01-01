@@ -23,7 +23,7 @@ def run():
         check = "WetChecks"
     if sys.argv[1:] == ["--hoarbroom"]:
         check = "HoarbroomChecks"
-    if sys.argv[1:] == ["--landings"]:
+    if sys.argv[1:] in (["--landings"], ["--check-landings"]):
         check = "LandingBake"
         files[Path("Assets/Heliopause/Runtime/FirstRoom.cs")] = (HERE.parent / "Home/FirstRoom.cs").read_bytes()
     if sys.argv[1:] == ["--start-life"]:
@@ -67,6 +67,8 @@ def run():
             cmd.append("-quit")
         env = dict(os.environ, HELIOPAUSE_SHIP="Swift" if flights else "Dray" if traffic else "Kestrel", HELIOPAUSE_SITE_SEED="1",
                    HELIOPAUSE_SAVE_ROOT=str(root), HELIOPAUSE_OLD_SAVES=str(HERE.parent / "Journey/Saves"))
+        if sys.argv[1:] == ["--check-landings"]:
+            env["VESPER_CHECK_LIST"] = "1"
         if check in ("LandingBake", "StartLife"):
             env["HELIOPAUSE_SHIP"] = "Swift"
         try:

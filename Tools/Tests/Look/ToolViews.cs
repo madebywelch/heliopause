@@ -291,6 +291,35 @@ namespace Heliopause
         [LookView("tool-foam")]
         static IEnumerator ToolFoam(Vector3 spot,Vector3 light) => ToolSheet("tool-foam",Tool.Foam,spot);
 
+        [LookView("box-night")]
+        static IEnumerator BoxNight(Vector3 spot,Vector3 light)
+        {
+            yield return Home();
+            game.Pack.Reset();
+            game.Pack.Stow();
+            game.Pack.Store.Slots[0]=ItemStack.Of(Tool.Lamp);
+            game.Pack.Store.Revision++;
+            Helmet(false);
+            game.GetComponent<Instruments>().enabled=true;
+            for(int t=0;t<400000;t+=120)
+                if(SolarSystem.Surface(OceanWorld.World,game.Latitude,game.SurfaceAngle,5,BinarySystem.Time+t).Direction.y<-.28f)
+                {
+                    BinarySystem.Advance(t);
+                    break;
+                }
+            var flat=Daylight();
+            float yaw=flat.eulerAngles.y;
+            Place(spot-flat*Vector3.forward*5,yaw);
+            yield return Frames(60);
+            if(!game.Manifest.Box(game.FreightPeer)) throw new InvalidOperationException("no box in the hand");
+            var job=game.Manifest.CarriedBy(game.FreightPeer);
+            for(int i=0;i<Shipment.Most;i++)
+                if(job.Take(Stuff.Lump(Matter.Copper,.6f))!=1) throw new InvalidOperationException("cannot fill box");
+            Face(yaw,19);
+            yield return Frames(100);
+            Save("box-night");
+        }
+
         [LookView("lamp-switch")]
         static IEnumerator LampSwitch(Vector3 spot,Vector3 light)
         {

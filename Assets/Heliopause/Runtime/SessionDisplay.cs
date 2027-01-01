@@ -298,6 +298,35 @@ namespace Heliopause
             return new Vector2(w-490,50);
         }
 
+        // Filter endurance per unit of air so spending or replacing air shows at once.
+        internal struct OxygenGauge
+        {
+            float endurance;
+            Outfit worn;
+            internal void Step(Outfit suit,float charge,float rate,float dt)
+            {
+                float target=1/rate;
+                if(worn!=suit || charge/rate<=Spacewalk.Caution(suit))
+                    endurance=target;
+                else
+                    endurance=Mathf.Lerp(endurance,target,1-Mathf.Exp(-dt/2));
+                worn=suit;
+            }
+
+            internal float Seconds(float charge) => charge*endurance;
+            internal static string Reserve(float percent) => percent is >0 and <1?"<1%":$"{percent:0}%";
+            internal static float Width(float percent) => .76f*percent;
+        }
+
+        OxygenGauge oxygen;
+
+        // Once per frame after life support, independent of IMGUI repaint count.
+        void LateUpdate()
+        {
+            if(game.AtTitle || game.Outfit==Outfit.None) oxygen=default;
+            else oxygen.Step(game.Outfit,game.SuitSeconds,game.SuitRate,game.Paused?0:Time.deltaTime);
+        }
+
         void LifeDisplay(float w,float h,bool cockpit=false)
         {
             bool helm=game.Seat==Expedition.Station.Helm;
@@ -318,11 +347,12 @@ namespace Heliopause
             }
             Plate(new Rect(x,y-(extra?26:0),263,74+(extra?26:0)),Graphite);
             var air=OxygenTint(game);
-            string reserve=game.Air is >0 and <1?"<1%":$"{game.Air:0}%";
+            float percent=game.Air;
+            string reserve=OxygenGauge.Reserve(percent);
             Text(x+10,y+1,"Oxygen "+reserve,13,SteelText,96);
-            Text(x+12,y+22,"~"+Avionics.TimeLeft(walk.AirLeft),19,air,86);
+            Text(x+12,y+22,"~"+Avionics.TimeLeft(oxygen.Seconds(game.SuitSeconds)),19,air,86);
             Fill(x+14,y+58,76,4,Lip);
-            Fill(x+14,y+58,.76f*game.Air,4,air);
+            Fill(x+14,y+58,OxygenGauge.Width(percent),4,air);
 
             bool losing=Elements.Loses(game.Outfit,climate.Felt);
             var danger=CabinLight.Flare;

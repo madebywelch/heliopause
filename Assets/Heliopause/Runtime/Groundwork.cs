@@ -24,6 +24,18 @@ namespace Heliopause
             internal bool Gone => ore<Matter.Quartz || Collected(World);
         }
 
+        // Small stones need no landing clearance, but a dig still moves them.
+        static bool LooseOre(List<OreBlock> blocks, double x, double z, float radius)
+        {
+            foreach (var rock in blocks)
+            {
+                if (rock.rooted || rock.ore < Matter.Quartz) continue;
+                double dx = x - rock.centre.x, dz = z - rock.centre.z, r = radius + rock.size;
+                if (dx * dx + dz * dz <= r * r) return true;
+            }
+            return false;
+        }
+
         internal bool Block(RaycastHit hit,out OreBlock block)
         {
             block=default;
@@ -446,6 +458,19 @@ namespace Heliopause
                     var (_, _, _, x, z, reach) = seats[k];
                     // Settle has already carried it along with a crater.
                     float seat = Surface(x, z), fall = 0, wide = Mathf.Max(.5f, .7f * reach);
+                    // Loose ore has no root to break. Follow its own column,
+                    // even before a distant tile has a surface survey. A deep
+                    // cut beside it must not count as collecting the stone.
+                    if (k >= vein.from && k < vein.to && !blocks[k-vein.from].rooted)
+                    {
+                        if (blocks[k-vein.from].Collected(Planet)) Move(k, 0, true);
+                        else
+                        {
+                            fall = GroundLedger.Top(Planet, east+x, north+z, seat) - seat;
+                            if (fall < -.05f) Move(k, fall, false);
+                        }
+                        continue;
+                    }
                     for (int i = 0; i < 5; i++)
                     {
                         double e = east + x + (i == 1 ? wide : i == 2 ? -wide : 0), n = north + z + (i == 3 ? wide : i == 4 ? -wide : 0);

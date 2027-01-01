@@ -11,7 +11,7 @@ export default {
   order: 5,
   since: "0116",
   // Runtime/DoorHabits.cs, Hands.cs and HandsTools.cs (tap or hold Use).
-  changed: "0499",
+  changed: "0503",
   related: [
     "vesper",
     "ochre",
@@ -203,6 +203,16 @@ export default {
       picture: {
         src: "/drawing-0468-cruise.webp",
         alt: "Z engages cruise. S sends Swift backwards without turning her nose. X brakes.",
+      },
+    },
+    {
+      // Runtime/ProximityFlight.cs (Drag, Thrust), ShipMass.cs (DragScale).
+      heading: "Coasting in air",
+      keywords: ["drag", "cut thrust", "losing speed"],
+      body: "Release thrust with cruise off and watch the speed fall. The faster Swift moves through the air, the harder the air pushes back. At the same speed, Swift slows more quickly tail first than nose first. A heavier load lets her coast farther. In vacuum there’s no air drag.",
+      picture: {
+        src: "/0503-coast.webp",
+        alt: "Swift coasts above the clouds with the blue glow gone from her rear engine.",
       },
     },
     {

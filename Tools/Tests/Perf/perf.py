@@ -7,7 +7,7 @@ perf.py four APP OUT             measure a crew host with three local snapshot c
 perf.py machines APP OUT         time a fixed deck with 0, 5, 20, 60 active furnaces and Continue
 perf.py homes APP OUT            time empty ground and 50, 200, 800 panels before and after Continue
 perf.py digging APP OUT          measure excavations and revisit each after Continue
-perf.py view APP OUT             take one picture of LookViews in the player, HELIOPAUSE_LOOK_VIEWS names it
+perf.py view APP OUT             run one view of LookViews in the player, HELIOPAUSE_LOOK_VIEWS names it
 perf.py explain CACHE OUT        name the calls inside the longest traced frames
 perf.py report OUT               print the report again
 perf.py survey APP OUT SOURCE    visit every world and weather, renew both Pipelines assets of SOURCE
@@ -121,7 +121,8 @@ def build(source, cache, app, prepare=None):
     shutil.copy(HERE / "PerfBuilder.cs", cache / "Assets/Heliopause/Editor/")
     shutil.copy(HERE / "PerfRoute.cs", cache / "Assets/Heliopause/Runtime/")
     shutil.copy(HERE / "PerfCrew.cs", cache / "Assets/Heliopause/Runtime/")
-    shutil.copy(HERE.parent / "Look/PlayerViews.cs", cache / "Assets/Heliopause/Runtime/")
+    for script in ("PlayerViews.cs", "PlayerHomes.cs"):
+        shutil.copy(HERE.parent / "Look" / script, cache / "Assets/Heliopause/Runtime/")
     session = cache / "Assets/Heliopause/Runtime/CrewSession.cs"
     if prepare:
         prepare(session.parent)
@@ -280,15 +281,30 @@ def view(app, out):
     width, height = env.setdefault("HELIOPAUSE_LOOK_SIZE", "1920x1080").split("x")
     # A Mac app, or the program itself where the player has no bundle.
     binary = next((app / "Contents/MacOS").iterdir()) if app.is_dir() else app
+    # These two checks switch to 2560x1080 for the controller. AppKit can
+    # clip that window to 931 lines. Use the release check's full window.
+    name = env["HELIOPAUSE_LOOK_VIEWS"]
+    if sys.platform == "darwin" and name in ("fixed-printer", "home-quests"):
+        window = out / "release.dylib"
+        subprocess.run(["xcrun", "clang", "-dynamiclib", "-fobjc-arc", "-O2", "-framework", "AppKit",
+                        str(HERE / "release.m"), "-o", str(window)], check=True)
+        env["DYLD_INSERT_LIBRARIES"] = str(window)
     log = out / "player.log"
     with slot(600):
         code = subprocess.run([str(binary), "-logFile", str(log), "-screen-fullscreen", "0", "-screen-width", width,
                                "-screen-height", height], env=env, timeout=900).returncode
     lines = log.read_text(errors="replace").splitlines()
     print("\n".join(l for l in lines if l.startswith("LOOK ") or "Exception" in l))
-    picture = out / (env["HELIOPAUSE_LOOK_VIEWS"] + ".png")
-    if code or "LOOK PASS" not in lines or not picture.is_file():
-        sys.exit(f"Player view failed (exit {code}, picture {picture.is_file()}). See {log}")
+    ship = env["HELIOPAUSE_SHIP"].lower()
+    labels = {
+        "room-air": [f"room-air-{ship}-{state}" for state in ("whole", "leak")],
+        "fixed-printer": ["fixed-printer", "printer-storage", "fixed-printer-pad"],
+        "home-quests": ["quests-visor", "quests", "quests-preview-pad", "quests-furnace-pad"],
+        "home-cases": ["home-case-0-door", "home-case-1-ready", "home-case-2-blocked", "home-case-3-placed"],
+    }.get(name, [name])
+    missing = [label for label in labels if not (out / (label + ".png")).is_file()]
+    if code or "LOOK PASS" not in lines or missing:
+        sys.exit(f"Player view failed (exit {code}, missing {missing}). See {log}")
 
 
 def digging(app, out):

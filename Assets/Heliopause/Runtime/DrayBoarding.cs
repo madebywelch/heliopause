@@ -16,6 +16,7 @@ namespace Heliopause
         BoxCollider plugLeaf;
         TouchPlate panel;
         internal TouchPlate DoorPanel => panel;
+        SillLamp sillLamp;
         float depth, struck;
         int sensed=-1;
         string Door => game.Hull.Air.Leaf(ShipAir.Control.Hatch);
@@ -48,6 +49,7 @@ namespace Heliopause
             if(rig.Plan.FoldingSteps)
             {
                 deck=rig.Solid(rig.Plan.stair.body,"Steps");
+                sillLamp=new SillLamp(rig.Root);
                 (stairFoot,stairTop)=(rig.Plan.stair.foot,rig.Plan.stair.top);
                 pitch=0;
                 extension=-FoldLow/FoldSpan;
@@ -70,6 +72,7 @@ namespace Heliopause
         void OnDestroy()
         {
             ladder?.Dispose();
+            sillLamp?.Dispose();
             flight.Dispose();
         }
 
@@ -169,6 +172,8 @@ namespace Heliopause
         // Swift has two treads that fold into the belly, then lower until they touch
         // ground. An extension beyond .9 means there is no room to unfold.
         const float FoldLow=-.10f, FoldHigh=.24f, FoldSpan=.5f, FoldAway=.97f;
+        // The door is free to open, but the treads stay in the belly.
+        internal static bool Treadless(float deployment,float extension) => deployment==1 && extension>.9f;
         Vector3 stairFoot,stairTop;
         float posed=float.PositiveInfinity;
         int Out => game.Hull.Entry.Out;

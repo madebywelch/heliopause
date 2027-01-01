@@ -129,6 +129,8 @@ namespace Heliopause
             float lastDrawer;
             float lastFold=-1;
             int lastLost;
+            readonly SillLamp sillLamp;
+            bool powered;
 
             private protected PlanPeer(CrewShip owner,KestrelModel model):base(owner,model)
             {
@@ -136,13 +138,18 @@ namespace Heliopause
                 storeSlot=Joinery.StoreSlot(rig.Plan);
                 if(!rig.Plan.FoldingSteps) Ladder=new(owner.root,model.Type);
                 // The rendered shoe exists before walking range builds the colliders.
-                else shoe=BoardingSteps.Shoe(rig.Plan.Find(rig.Plan.colliders,
-                    s=>s.body==rig.Plan.stair.body && s.name=="Stair slope","stair slope"));
+                else
+                {
+                    shoe=BoardingSteps.Shoe(rig.Plan.Find(rig.Plan.colliders,
+                        s=>s.body==rig.Plan.stair.body && s.name=="Stair slope","stair slope"));
+                    sillLamp=new SillLamp(rig.Root);
+                }
             }
 
             public override void Dispose()
             {
                 if(stair && owner.game.steps) owner.game.steps.visiting.Remove(stair);
+                sillLamp?.Dispose();
                 base.Dispose();
             }
 
@@ -169,7 +176,8 @@ namespace Heliopause
                 if(Leaf(ShipAir.Control.Cargo)!=null) Open(ShipAir.Control.Cargo,frame.CargoDoorProgress);
                 Open(ShipAir.Control.WetRoom,frame.WetProgress);
                 // The outside door only gets a new stroke when it moves.
-                foreach(var plate in controls.Values) plate?.PowerDoor(frame.Power>0);
+                powered=frame.Power>0;
+                foreach(var plate in controls.Values) plate?.PowerDoor(powered);
                 if(storeSlot<0 || owner.game.Crew.Get<CrewSystems>() is not { } systems ||
                     !systems.TryStroke(peer,storeSlot,out float progress) || progress==lastDrawer) return;
                 lastDrawer=progress;
@@ -206,7 +214,11 @@ namespace Heliopause
                 if(deployment>.999f) deployment=1;
                 // The host sends its rails in the place of a stair's slope.
                 if(Ladder!=null) PoseLadder(deployment,pitch,extension);
-                else BoardingSteps.Fold(rig,deployment,extension,deployment==1,walk ? stair : null);
+                else
+                {
+                    BoardingSteps.Fold(rig,deployment,extension,deployment==1,walk ? stair : null);
+                    sillLamp.Show(powered && door>0 && BoardingSteps.Treadless(deployment,extension));
+                }
 
                 bool probe=!owner.game.InOrbit && distanceSquared<85*85 && fold<.1f;
                 for(int i=0;i<gear.Length;i++)

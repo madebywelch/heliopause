@@ -1,11 +1,12 @@
-#if UNITY_EDITOR
 using System;
 using System.Collections;
 using System.Collections.Generic;
 using System.IO;
 using System.Reflection;
+#if UNITY_EDITOR
 using UnityEditor;
 using UnityEditor.SceneManagement;
+#endif
 using UnityEngine;
 using UnityEngine.InputSystem;
 using UnityEngine.InputSystem.LowLevel;
@@ -50,18 +51,40 @@ namespace Heliopause
     public sealed class TitleChecks : MonoBehaviour
     {
         const BindingFlags Instance=BindingFlags.Public|BindingFlags.NonPublic|BindingFlags.Instance;
-        const string Key="Heliopause.CheckTitle", Done="Heliopause.TitleDone";
         static string Output => Environment.GetEnvironmentVariable("HELIOPAUSE_TITLE_OUTPUT");
         Expedition game;
-        EditorWindow view;
         int repaints;
 
-        public static void StartTests()
+        static void CheckProfile()
         {
-            if(!Application.isBatchMode || string.IsNullOrEmpty(Output) ||
+            if(string.IsNullOrEmpty(Output) ||
                 Environment.GetEnvironmentVariable("HELIOPAUSE_SAVE_ROOT")!=Path.Combine(Output,"profile") ||
                 Directory.Exists(Path.Combine(Output,"profile")))
                 throw new InvalidOperationException("Use a fresh, isolated title test directory.");
+        }
+
+#if UNITY_EDITOR
+        const string Key="Heliopause.CheckTitle", Done="Heliopause.TitleDone";
+        EditorWindow view;
+
+        public static void Build()
+        {
+            var shader=Resources.Load<Shader>("Title");
+            if(!shader || ShaderUtil.ShaderHasError(shader)) throw new InvalidOperationException("Title shader failed");
+            var report=BuildPipeline.BuildPlayer(new BuildPlayerOptions {
+                scenes=new[]{"Assets/Scenes/Heliopause.unity"},
+                locationPathName=Environment.GetEnvironmentVariable("HELIOPAUSE_TITLE_APP"),
+                target=BuildTarget.StandaloneOSX
+            });
+            if(report.summary.result!=UnityEditor.Build.Reporting.BuildResult.Succeeded)
+                throw new InvalidOperationException("Title test build failed");
+            Debug.Log("PASS completed");
+        }
+
+        public static void StartTests()
+        {
+            if(!Application.isBatchMode) throw new InvalidOperationException("Run in batch mode.");
+            CheckProfile();
             EditorSceneManager.OpenScene("Assets/Scenes/Heliopause.unity");
             Application.runInBackground=true;
             SessionState.SetBool(Key,true);
@@ -75,17 +98,41 @@ namespace Heliopause
                 if(state==PlayModeStateChange.EnteredEditMode && SessionState.GetBool(Done,false)) EditorApplication.Exit(0);
                 if(state!=PlayModeStateChange.EnteredPlayMode || !SessionState.GetBool(Key,false)) return;
                 SessionState.EraseBool(Key);
-                var check=new GameObject("Title checks").AddComponent<TitleChecks>();
-                DontDestroyOnLoad(check);
-                Application.logMessageReceived+=(message,stack,type)=>{
-                    if(type==LogType.Exception || type==LogType.Assert || type==LogType.Error)
-                    {
-                        File.AppendAllText(Path.Combine(Output,"failure.txt"),message+"\n"+stack+"\n");
-                        EditorApplication.Exit(1);
-                    }
-                };
-                check.StartCoroutine(check.Run());
+                Begin();
             };
+        }
+#else
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
+        static void Install()
+        {
+            CheckProfile();
+            PlayerPrefs.DeleteKey("Heliopause.preferences");
+            Application.runInBackground=true;
+            InputSystem.settings.backgroundBehavior=InputSettings.BackgroundBehavior.IgnoreFocus;
+            Hands.Awake=()=>true;
+            Begin();
+        }
+#endif
+
+        static void Begin()
+        {
+            var check=new GameObject("Title checks").AddComponent<TitleChecks>();
+            DontDestroyOnLoad(check);
+            bool exiting=false;
+            Application.logMessageReceived+=(message,stack,type)=>{
+                if(type is LogType.Exception or LogType.Assert or LogType.Error)
+                {
+                    File.AppendAllText(Path.Combine(Output,"failure.txt"),message+"\n"+stack+"\n");
+                    if(exiting) return;
+                    exiting=true;
+#if UNITY_EDITOR
+                    EditorApplication.Exit(1);
+#else
+                    Application.Quit(1);
+#endif
+                }
+            };
+            check.StartCoroutine(check.Run());
         }
 
         void OnGUI()
@@ -93,6 +140,14 @@ namespace Heliopause
             if(Event.current.type==EventType.Repaint) repaints++;
         }
 
+        void Repaint()
+        {
+#if UNITY_EDITOR
+            view.Repaint();
+#endif
+        }
+
+#if UNITY_EDITOR
         // Read the rendered Game view, including the title GUI and camera effects.
         void SetView()
         {
@@ -107,12 +162,13 @@ namespace Heliopause
             if(index<0) throw new InvalidOperationException("Missing Full HD Game view.");
             view.GetType().GetProperty("selectedSizeIndex",Instance).SetValue(view,index);
         }
+#endif
 
         IEnumerator Shot(string label)
         {
             for(int start=repaints;repaints-start<24;)
             {
-                view.Repaint();
+                Repaint();
                 yield return null;
             }
             Capture(label);
@@ -120,6 +176,8 @@ namespace Heliopause
 
         void Capture(string label)
         {
+            Debug.Log($"LOOK {label} ship {game.Hull.Name} size {Screen.width}x{Screen.height} picture {game.Settings.preset} loading {TitleView.Current?.Loading} site {LandingSite.Current.East},{LandingSite.Current.North}");
+#if UNITY_EDITOR
             var type=Type.GetType("UnityEditor.PlayModeView,UnityEditor");
             var target=(RenderTexture)type.GetField("m_TargetTexture",Instance).GetValue(view);
             if(!target || target.width!=1920 || target.height!=1080)
@@ -141,6 +199,22 @@ namespace Heliopause
                 RenderTexture.ReleaseTemporary(copy);
                 Destroy(pixels);
             }
+#else
+            StartCoroutine(ReadFrame(label));
+        }
+
+        IEnumerator ReadFrame(string label)
+        {
+            yield return new WaitForEndOfFrame();
+            var pixels=ScreenCapture.CaptureScreenshotAsTexture();
+            try
+            {
+                if(pixels.width!=1920 || pixels.height!=1080)
+                    throw new InvalidOperationException($"Unexpected player resolution {pixels.width}x{pixels.height}");
+                File.WriteAllBytes(Path.Combine(Output,label+".png"),pixels.EncodeToPNG());
+            }
+            finally { Destroy(pixels); }
+#endif
         }
 
         // What the loading view promised, measured on the live game and not on its
@@ -175,7 +249,7 @@ namespace Heliopause
             double deadline=Time.realtimeSinceStartupAsDouble+240;
             while(Time.realtimeSinceStartupAsDouble<deadline)
             {
-                view.Repaint();
+                Repaint();
                 yield return null;
                 if(!game) game=Object.FindAnyObjectByType<Expedition>();
                 if(!game || game.Crew==null) continue;
@@ -202,7 +276,7 @@ namespace Heliopause
             // The lens has stopped drawing but the curtain still covers the controls.
             bool outside=game.Exterior;
             Tap(UnityEngine.InputSystem.Key.V);
-            view.Repaint();
+            Repaint();
             yield return null;
             Tap();
             Require(TitleView.Covers && game.Hands.Context==Ctx.Entry && game.Exterior==outside,"V cannot change the camera through the black curtain");
@@ -214,7 +288,11 @@ namespace Heliopause
         IEnumerator EnterWorld()
         {
             var shader=Resources.Load<Shader>("Title");
-            Require(shader && shader.isSupported && !ShaderUtil.ShaderHasError(shader),"title shader available");
+            bool available=shader && shader.isSupported;
+#if UNITY_EDITOR
+            available=available && !ShaderUtil.ShaderHasError(shader);
+#endif
+            Require(available,"title shader available");
             var site=LandingSite.Current;
             float weather=game.weather.Airflow.Seconds;
             game.RequestNew();
@@ -232,8 +310,8 @@ namespace Heliopause
         // a short walk. Nothing beside the player may turn up late.
         IEnumerator Aftermath()
         {
-            while(TitleView.Current && TitleView.Current.Blacked) { view.Repaint(); yield return null; }
-            view.Repaint();
+            while(TitleView.Current && TitleView.Current.Blacked) { Repaint(); yield return null; }
+            Repaint();
             yield return null;
             Capture("Aboard0");
             Require(!TitleView.Covers && TitleView.Current?.Named!=true,"nothing of the loading view stays over the cabin");
@@ -253,7 +331,7 @@ namespace Heliopause
                     body.enabled=true;
                     game.Feet.Reset();
                 }
-                view.Repaint();
+                Repaint();
                 yield return null;
                 if(i==3 && iris) Require(Mathf.Abs(iris.ExposureEV-exposure)<.08f,"the picture keeps its brightness after the cut");
                 if(Latecomers.Tiles+Latecomers.Plants+Latecomers.Meshes>0 || Texture.streamingTexturePendingLoadCount>0)
@@ -276,7 +354,7 @@ namespace Heliopause
             for(int i=0;i<30 || !game || game.Crew==null || game.Boarding;i++)
             {
                 if(i>900) throw new InvalidOperationException("No way back to the menu from "+from);
-                view.Repaint();
+                Repaint();
                 yield return null;
                 if(!game) game=Object.FindAnyObjectByType<Expedition>();
             }
@@ -297,13 +375,13 @@ namespace Heliopause
             for(int i=0;way[step].Began<0;i++)
             {
                 if(i>9000 || way.Fault!=null) throw new InvalidOperationException(step+" never came up. "+way.Fault);
-                view.Repaint();
+                Repaint();
                 yield return null;
                 if(!game) game=Object.FindAnyObjectByType<Expedition>();
             }
             Require(!TitleView.Current.Cutting,$"{step} runs before the screen goes dark");
             Tap(UnityEngine.InputSystem.Key.Escape);
-            view.Repaint();
+            Repaint();
             yield return null;
             Tap();
             yield return Menu(way[step].Name,saved);
@@ -315,7 +393,7 @@ namespace Heliopause
             game.RequestNew();
             var way=game.Way;
             way.Limit=0;
-            for(int i=0;i<20 || !TitleView.Current.Listed;i++) { view.Repaint(); yield return null; }
+            for(int i=0;i<20 || !TitleView.Current.Listed;i++) { Repaint(); yield return null; }
             Require(way.Fault!=null && way.Fault.EndsWith("did not finish."),"a step that stands still says so: "+way.Fault);
             Capture("Fault");
             game.LeaveWay();
@@ -331,7 +409,7 @@ namespace Heliopause
             for(int i=0;!game || game.Crew?.MenuOpen!=true;i++)
             {
                 if(i>900) throw new InvalidOperationException("Crew menu did not open");
-                view.Repaint();
+                Repaint();
                 yield return null;
                 if(!game) game=Object.FindAnyObjectByType<Expedition>();
             }
@@ -345,18 +423,18 @@ namespace Heliopause
                 if(i>9000) throw new InvalidOperationException("No session to join: "+crew.Status);
                 // Another check on this machine can hold the one port for a while.
                 if(i%90==89 && !crew.Active && !crew.Connecting) crew.Host();
-                view.Repaint();
+                Repaint();
                 yield return null;
             }
             Require(crew.Active && !game.AtTitle && TitleView.Covers,"the loading view covers a crew that has already begun");
             if(cancel)
             {
-                for(int i=0;i<4;i++) { view.Repaint(); yield return null; }
+                for(int i=0;i<4;i++) { Repaint(); yield return null; }
                 Tap(UnityEngine.InputSystem.Key.Escape);
-                view.Repaint();
+                Repaint();
                 yield return null;
                 Tap();
-                for(int i=0;i<30;i++) { view.Repaint(); yield return null; }
+                for(int i=0;i<30;i++) { Repaint(); yield return null; }
                 Require(game.AtTitle && !game.Boarding && !game.Crew.Active && TitleView.Current.Drawing && !TitleView.Current.Loading,
                     "leaving it ends the session and opens the menu");
             }
@@ -374,7 +452,7 @@ namespace Heliopause
             for(int i=0;i<30 || !game || game.Crew==null;i++)
             {
                 if(i>900) throw new InvalidOperationException("Title scene did not load");
-                view.Repaint();
+                Repaint();
                 yield return null;
                 if(!game) game=Object.FindAnyObjectByType<Expedition>();
             }
@@ -394,12 +472,12 @@ namespace Heliopause
             {
                 if(i>3000 || way.Fault!=null) throw new InvalidOperationException("Without an image the flight never began: "+way.Fault+way.Stalled);
                 if(game && way.Frames>12 && way.Aboard) game.eyes.enabled=false;
-                view.Repaint();
+                Repaint();
                 yield return null;
                 if(!game) game=Object.FindAnyObjectByType<Expedition>();
             }
             Require(way.Resting>=6 && way.Complete && game.eyes.enabled && !game.AtTitle,"an image that never settles does not keep the player out");
-            for(int i=0;i<60;i++) { view.Repaint(); yield return null; }
+            for(int i=0;i<60;i++) { Repaint(); yield return null; }
         }
 
         static void Require(bool ok,string message)
@@ -417,7 +495,7 @@ namespace Heliopause
             double limit=Time.realtimeSinceStartupAsDouble+30;
             while(TitleView.Current.MenuAlpha<.99f && Time.realtimeSinceStartupAsDouble<limit)
             {
-                view.Repaint();
+                Repaint();
                 yield return null;
             }
             Require(TitleView.Current.MenuAlpha>=.99f,"the menu is visible before using its buttons");
@@ -513,11 +591,11 @@ namespace Heliopause
         IEnumerator Settle()
         {
             double limit=Time.realtimeSinceStartupAsDouble+240;
-            while(!game.SiteStands && Time.realtimeSinceStartupAsDouble<limit) { view.Repaint(); yield return null; }
+            while(!game.SiteStands && Time.realtimeSinceStartupAsDouble<limit) { Repaint(); yield return null; }
             Require(game.SiteStands && game.MayRehearse,"the landing site prepared behind the picture");
             yield return null;
             double weather=game.weather.Airflow.Seconds;
-            for(int i=0;i<20;i++) { view.Repaint(); yield return null; }
+            for(int i=0;i<20;i++) { Repaint(); yield return null; }
             Require(game.weather.Airflow.Seconds==weather && !game.eyes.enabled && TitleView.Current.Drawing,
                 "nothing of the site runs or draws once it stands");
         }
@@ -530,8 +608,10 @@ namespace Heliopause
             InputSystem.Update();
             QualitySettings.vSyncCount=0;
             Time.captureDeltaTime=1f/30;
+#if UNITY_EDITOR
             ShaderUtil.allowAsyncCompilation=false;
             SetView();
+#endif
             yield return null;
             yield return null;
             game=Object.FindAnyObjectByType<Expedition>();
@@ -571,8 +651,12 @@ namespace Heliopause
             // Quitting has to write this file again. The runner looks for it.
             File.Delete(Path.Combine(Environment.GetEnvironmentVariable("HELIOPAUSE_SAVE_ROOT"),"Journey.sav"));
             Debug.Log("PASS title checks completed");
+#if UNITY_EDITOR
             SessionState.SetBool(Done,true);
             EditorApplication.ExitPlaymode();
+#else
+            Application.Quit();
+#endif
         }
 
         IEnumerator SavedFlight(ShipType saved)
@@ -598,7 +682,7 @@ namespace Heliopause
             for(int i=0;TitleView.Covers;i++)
             {
                 if(i>900) throw new InvalidOperationException("The curtain stays over the cabin");
-                view.Repaint();
+                Repaint();
                 yield return null;
             }
             // A lost ship comes back the same way, where it last stood safely.
@@ -623,4 +707,3 @@ namespace Heliopause
         }
     }
 }
-#endif

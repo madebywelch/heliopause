@@ -11,13 +11,6 @@ namespace Heliopause
     public static partial class HomeViews
     {
         static Vector2? motion;
-        static void CheckFinish(Quest q)
-        {
-            var plan=game.QuestText((int)q);
-            Require(game.QuestDone(q),"finished "+q);
-            for(int i=0;i<plan.Steps.Length;i++) Require(plan.Checked(i),$"{q} tick {i+1}");
-        }
-
         static void Complete(Quest q)
         {
             CheckFinish(q);

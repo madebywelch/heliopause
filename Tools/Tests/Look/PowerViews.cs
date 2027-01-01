@@ -76,11 +76,6 @@ namespace Heliopause
             return site;
         }
 
-        static void Fill(HomeSite site,double each)
-        {
-            foreach(var b in site.Power.Batteries.ToArray()) site.Power.Set(b.Id,true,each);
-        }
-
         static Vector3 PostWay(HomeSite site)
         {
             // Between the house and the port.

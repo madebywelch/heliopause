@@ -9,6 +9,8 @@ namespace Heliopause
         internal bool PointingAtHelm => focus==Use.Chair;
         internal bool PointingAtTank => focus==Use.Home && promptMachine==HomeKind.OilTank;
         internal bool PointingAtDoor => focus==Use.Hatch;
+        internal HomeSite ShelterCableInReach => focus==Use.Home && atShelter && !Full &&
+            homeView?.Site is HomeSite site && site.Cable.Carrier<0 && !site.Cable.Lies && !site.Cable.Plugged ? site : null;
         internal bool PointingAtCable(HomeSite site,ushort post)
         {
             if(focus!=Use.Home || homeView?.Site!=site || Prompt.Length==0) return false;
@@ -628,7 +630,7 @@ namespace Heliopause
         Quest visorQuest;
         float refreshQuest;
         bool visorPad;
-        (Expedition.Station seat,bool flying,bool door,bool open,bool outside) questExit;
+        (Expedition.Station seat,bool flying,bool door,bool open,bool outside,HomeSite socket) questExit;
 
         Rect questCard;
         void DrawQuestPin()
@@ -637,7 +639,7 @@ namespace Heliopause
             var quest=game.QuestPin;
             var site=game.Home.Carried??(game.Build.Active?game.Build.WheelSite(game.Build.Kind):null)??game.Home.Here??game.Home.NearestOwn(120);
             bool pad=game.Hands.OnPad;
-            var exit=(game.Seat,game.Flying,game.PointingAtDoor,game.SideHatchOpen,game.Outside);
+            var exit=(game.Seat,game.Flying,game.PointingAtDoor,game.SideHatchOpen,game.Outside,game.ShelterCableInReach);
             if(questExit!=exit || visorPlan.Name==null || quest!=visorQuest || site!=visorSite || visorPad!=pad || Time.unscaledTime>=refreshQuest)
             {
                 questExit=exit;

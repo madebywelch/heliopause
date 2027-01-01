@@ -351,6 +351,17 @@ namespace Heliopause
             Say($"{game.Hull.Name}, {Bay.Count} places, deck at {game.Local.Position.y:F2}");
             string part=only.Length>12 ? only[13..] : "";
 
+            if(part=="return")
+            {
+                Lay(1,true);
+                game.Manifest[0].Take(new ItemStack { Item=Stuff.Item(Matter.Copper), Count=Shipment.Most });
+                place(new Vector3(Bay.Side*(Bay.Flank+9),0,Bay.tray.center.z+4),0);
+                yield return frames(20);
+                Require(game.GetComponent<Instruments>().SlingPin(out var point),"free sling from the cut");
+                yield return Aim(point+Vector3.forward*.65f);
+                yield return hold(only);
+                Say($"returning with copper: {game.Prompt}");
+            }
             if(part is "" or "one") yield return One();
             if(part is "" or "all") { yield return All(); yield return Out(); }
             if(part is "" or "save") yield return Kept();

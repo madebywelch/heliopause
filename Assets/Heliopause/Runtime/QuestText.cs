@@ -500,7 +500,10 @@ namespace Heliopause
             QuestStep Melt(string text) => new(text,HomeKind.Furnace,stage:QuestStage.Melt,ovenId:id);
             QuestStep Collect(string text) => new(text,HomeKind.Furnace,ovenId:id,output:true);
             string digIron="Dig one lump of iron.",iron1="Put iron in the furnace.",graphite1="Put graphite in the furnace.",wait="Wait for the steel.";
-            string takeCable=shelter?$"{use}   Take the power cable beside the shelter door.":$"{use}   Take the power cable at the power post.";
+            string takeCable=!shelter?$"{use}   Take the power cable at the power post.":
+                Full?"Free your hands to take the power cable.":
+                ShelterCableInReach==site?$"{use}   Take the power cable.":
+                "Step close and aim at the shelter socket beside the door.";
             string plugIn=$"{use}   Plug in the power cable on Swift’s left, opposite the steps.";
             QuestStep Cable(string text) => new(text,HomeKind.PowerPost,stage:QuestStage.Connect);
             string takeSteel="Take the steel from the furnace.";

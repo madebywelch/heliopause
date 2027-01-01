@@ -52,7 +52,9 @@ namespace Heliopause
             bool showSlings=SlingPoint(out _);
             if(Outside && FreightLanded && ObservedHull==ShipType.Swift && job.Kind==FreightKind.Ore)
             {
-                // Match CrewFreight's loading area around the tray, including the door side.
+                if(showSlings && job.Filled>0)
+                    return $"{job.Contents}    Aim low at Swift’s slings opposite the door";
+                // An empty box can be set down at the cut.
                 if(showSlings)
                 {
                     var feet=transform.position;

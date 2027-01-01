@@ -391,8 +391,29 @@ namespace Heliopause
             game.SwitchSound(Levels);
         }
 
-        static bool Obstacle(Vector3 from,Vector3 to) =>
-            Physics.Linecast(from,to,out var hit,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore) && !GroundBed.Terrain(hit.collider);
+        // Looking down can put the wearer's controller between eye, nozzle
+        // and cut. As in ClearSpan, keep every other obstacle behind it.
+        bool ToolRay(Vector3 from,Vector3 way,float reach,out RaycastHit hit)
+        {
+            if(!Physics.Raycast(from,way,out hit,reach,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore)) return false;
+            if(!pilot) pilot=game.GetComponent<CharacterController>();
+            if(hit.collider!=pilot) return true;
+            int n=Physics.RaycastNonAlloc(from,way,hits,reach,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore);
+            var candidates=hits;
+            if(n==hits.Length)
+            {
+                candidates=Physics.RaycastAll(from,way,reach,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore);
+                n=candidates.Length;
+            }
+            int best=-1;
+            for(int i=0;i<n;i++)
+                if(candidates[i].collider!=pilot && (best<0 || candidates[i].distance<candidates[best].distance)) best=i;
+            hit=best<0?default:candidates[best];
+            return best>=0;
+        }
+
+        bool Obstacle(Vector3 from,Vector3 to) =>
+            ToolRay(from,to-from,Vector3.Distance(from,to),out var hit) && !GroundBed.Terrain(hit.collider);
 
         internal string TreePrompt { get; private set; }
         bool treeStroke;
@@ -450,7 +471,7 @@ namespace Heliopause
             var eye=game.eyes.transform;
             // Bed and Lift need the terrain behind other colliders. The hand
             // needs an open sight line and an unblocked path from the tool.
-            bool hitSomething=Physics.Raycast(eye.position,eye.forward,out var hit,Range,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore);
+            bool hitSomething=ToolRay(eye.position,eye.forward,Range,out var hit);
             blocked=hitSomething && !GroundBed.Terrain(hit.collider);
             var nozzle=game.Tools.Nozzle;
             if(blocked && hit.distance<=3 && nozzle && hit.collider.TryGetComponent<FloraTrunk>(out var trunk) &&
@@ -459,18 +480,24 @@ namespace Heliopause
             if(!blocked && !Levels)
             {
                 var ore=hitSomething?Face(hit,out centre,out surfaceBlock):Matter.Air;
-                bool edge=ore<Matter.Quartz && !handsPour && TargetEdge(eye,heldDig,ref hit);
-                if(edge) hitSomething=true;
-                if(ore<Matter.Quartz && !edge && game.weather.Islands.NearBlock(eye.position,eye.forward,out var near))
-                {
-                    hitSomething=true;
-                    hit=near;
-                    ore=Face(hit,out centre,out surfaceBlock);
-                }
                 if(ore>=Matter.Quartz)
                 {
                     if(Route(eye,hit,out var bend)) Target(hit,ore,bend);
-                    else blocked=true;
+                    // A sharp inside corner can pinch the returning lump at
+                    // the crosshair. Try the exposed face beside it first.
+                    else blocked=!TargetEdge(eye,heldDig,ref hit,ore);
+                }
+                else if(!handsPour && TargetEdge(eye,heldDig,ref hit)) hitSomething=true;
+                else if(game.weather.Islands.NearBlock(eye.position,eye.forward,out var near))
+                {
+                    // An unreachable off-axis block cannot veto a clear soil cut.
+                    ore=Face(near,out centre,out surfaceBlock);
+                    if(ore>=Matter.Quartz && Route(eye,near,out var bend))
+                    {
+                        hitSomething=true;
+                        hit=near;
+                        Target(hit,ore,bend);
+                    }
                 }
             }
             if(hitSomething && !blocked && !mining.Aimed && nozzle)

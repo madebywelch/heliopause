@@ -16,7 +16,6 @@ namespace Heliopause
     public static partial class HomeViews
     {
         internal static Func<RenderTexture> screen;
-        internal static Action<string> keepsake;
         internal static string folder;
         const BindingFlags Deep=BindingFlags.Instance|BindingFlags.Public|BindingFlags.NonPublic;
 

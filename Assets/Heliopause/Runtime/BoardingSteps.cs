@@ -217,6 +217,7 @@ namespace Heliopause
 
         void LateUpdate()
         {
+            sillLamp?.Show(game.Power.Live && game.HatchAperture>0 && Treadless(Deployment,extension));
             if(Laddered) { TickLadder(Time.deltaTime); return; }
             // Only someone at the door can lower a dead Swift's steps.
             // In flight the same request also opens the pressure valve.

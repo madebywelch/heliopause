@@ -21,6 +21,8 @@ public static partial class ShoreBuilder
             public int ore, inward;
         }
 
+        internal float FaceHeight(int triangle) => vertices[indices[triangle*3]].y;
+
         // Blocks told apart by the corners that their faces share.
         internal void Weigh(Func<float,float,float> land,List<Block> blocks) => Weigh(vertices,indices,tags,land,blocks);
         internal static void Weigh(List<Vector3> vertices,List<int> indices,List<Vector4> tags,Func<float,float,float> land,List<Block> blocks)
@@ -127,6 +129,40 @@ namespace Heliopause
                 }
             }
             return $"{dug} tiles with holes, {pieces} pieces of ore stand, {hanging} hang, {inside} inside the hull, {clods/Rubble.Vertices} clods of ore, shape {shape:x16}";
+        }
+
+        // Pick a stone small enough that no landing footprint would wake
+        // the tile. Dig through its seat and rebuild as for a distant guest.
+        internal static (bool,string) Undercut(double east,double north)
+        {
+            var tile=new Groundwork(null);
+            for(int k=0;k<49;k++)
+            {
+                int i=(int)Math.Floor(east/Side)+k%7-3, j=(int)Math.Floor(north/Side)+k/7-3;
+                var feet=tile.Generate(World,i,j);
+                for(int n=0;n<tile.blocks.Count;n++)
+                {
+                    var rock=tile.blocks[n];
+                    var p=rock.centre;
+                    if(rock.rooted || rock.ore!=Matter.Copper || rock.size>.2f || Touches(feet,p.x,p.z,1)) continue;
+                    if(!LooseOre(tile.blocks,p.x,p.z,1)) return (false,"dig misses loose copper");
+                    double x=i*(double)Side+p.x, z=j*(double)Side+p.z;
+                    float seat=tile.Surface(p.x,p.z), face=tile.fractures.FaceHeight(rock.first);
+                    try
+                    {
+                        GroundLedger.Apply(World,new GroundChange(GroundKind.Dig,x,seat,z,default,1),true);
+                        float depth=seat-GroundLedger.Top(World,x,z,seat);
+                        tile.Generate(World,i,j);
+                        var after=tile.blocks[n];
+                        float drop=face-tile.fractures.FaceHeight(after.first);
+                        return (depth>.6f && after.ore==rock.ore && after.east==rock.east && after.north==rock.north &&
+                            Mathf.Abs(drop-depth)<.01f && Mathf.Abs(p.y-after.centre.y-depth)<.01f,
+                            $"loose copper falls {drop:F2} m into a {depth:F2} m cut and stays mineable");
+                    }
+                    finally { GroundLedger.Reset(); }
+                }
+            }
+            return (false,"no isolated loose copper to undercut");
         }
 
         // The level place that this tile keeps clear, as metres east and north.
@@ -258,6 +294,7 @@ namespace Heliopause
                 string name=OceanWorld.Name(world)+" "+ore;
                 if(!OreSurvey.Find(world,ore.ToString(),true,out var site)) { yield return (false,"no hill of "+name); continue; }
                 now.SetValue(null,default(LandingSite));
+                if(ore==Matter.Copper) yield return IslandStream.Undercut(site.x,site.z);
                 var open=Openings(game,site.x,site.z);
                 int crowded=0, steep=0;
                 foreach(var (x,z) in open)

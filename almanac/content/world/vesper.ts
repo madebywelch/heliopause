@@ -11,7 +11,7 @@ export default {
   keywords: ["worlds", "planets", "starting planet", "first planet", "cave"],
   order: 2,
   since: "0008",
-  changed: "0500",
+  changed: "0503",
   related: ["liquids", "system", "ochre", "lumen", "rime"],
   summary: "Vesper is the green planet where a new journey begins.",
   action: "Follow the red stones across the valley to find iron for your first steel.",
@@ -30,6 +30,16 @@ export default {
       picture: {
         src: "/0499-bank.webp",
         alt: "Sunlight catches ripples beside a grassy riverbank on Vesper.",
+      },
+    },
+    {
+      // Shore/SeaState.hlsl (ShoreWave), Shaders/Horizon.shader (SurfFoam).
+      heading: "Foam along the shore",
+      keywords: ["surf", "waves", "beach"],
+      body: "Look down over a shallow bay as waves break. Small waves leave short white trails close to shore. Larger waves start breaking farther out.",
+      picture: {
+        src: "/0503-surf.webp",
+        alt: "A thin streak of foam fades beside a longer white curve around a sandy point on Vesper.",
       },
     },
     {

@@ -51,7 +51,7 @@ namespace Heliopause
         {
             if(Stuff.IsOre(item)) Map.Mined(this,Stuff.Ore(item));
             int count=remaining>0 && pickup==item && destination==box?lumps+1:1;
-            string where=box==null?"Pack":"box";
+            string where=box==null?"Pack":"ore box";
             Notify($"{Items.Of(item).Name} +{count*Stuff.LumpKg:0} kg in {where}"+(full?". Box full.":""));
             // A lump can land after the pilot has opened a window.
             AnswerAt=Surface.World;

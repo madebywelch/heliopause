@@ -1,3 +1,12 @@
+0507
+- The shelter shows the pickup key only when you can take the cable
+- Swift's door sill glows amber when her steps have no room
+- Your lit belt lamp lights the way while you carry an ore box
+- Loose ore drops to the floor when you dig beneath it
+- Dig past tight corners and see if ore went to your pack or ore box
+- A loaded ore box guides you back to Swift's slings
+- Visor oxygen time adjusts smoothly as air use changes
+
 0506
 - Run past Swift's rear engine without losing sight of the path
 - The lamp quest marks Swift's door and helm before the next ore

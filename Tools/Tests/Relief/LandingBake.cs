@@ -95,6 +95,18 @@ namespace Heliopause
                 return true;
             }
 
+            if (LandingBake.CheckList)
+            {
+                foreach (var (x,z) in places)
+                {
+                    tiles.Clear();
+                    if (!Accept(x,z,0,out var site,out var rating))
+                        throw new Exception($"Listed landing failed at {x},{z}");
+                    yield return (site,rating);
+                }
+                yield break;
+            }
+
             int start = 0;
             var prior = new List<(int x,int z)>();
             foreach (string line in previous)
@@ -155,7 +167,7 @@ namespace Heliopause
 
     public static class LandingBake
     {
-        static readonly int Count = Environment.GetEnvironmentVariable("VESPER_RAMP_PREVIEW")=="1" ? 24 : 256;
+        internal static bool CheckList => Environment.GetEnvironmentVariable("VESPER_CHECK_LIST")=="1";
         static readonly FloraHistory woods = new();
 
         internal static (float score, string row) Rate(LandingSite site, Dictionary<(int,int),List<Crag>> tiles)
@@ -277,6 +289,34 @@ namespace Heliopause
             return (score,FormattableString.Invariant($"{x},{z},{y:F2},{left},{right},{open},{near},{wood},{far},{water},{closeWood}"));
         }
 
+        // Give the old Sounder record a mooring on each previous terrain.
+        // Reopen from disk with the preview loaded and no cached landing.
+        static void CheckSavedLandings()
+        {
+            string root = Environment.GetEnvironmentVariable("HELIOPAUSE_SAVE_ROOT");
+            string samples = Environment.GetEnvironmentVariable("HELIOPAUSE_OLD_SAVES");
+            for (int revision=0; revision<LandingSite.PreviewTerrain; revision++)
+            {
+                ReliefMap.Use(revision);
+                var old = LandingSite.Find(LandingSite.First);
+                string dir = Directory.CreateDirectory(Path.Combine(root,$"terrain-{revision}")).FullName;
+                File.Copy(Path.Combine(samples,"Sounder.sav"),Path.Combine(dir,"Journey.sav"));
+                var store = new JourneyStore(dir);
+                var record = store.Latest;
+                record.Terrain = revision;
+                record.Port = new Mooring { East=old.East, North=old.North, Deck=old.Deck, Pose=old.Pose };
+                if (!store.Write(record)) throw new Exception($"Cannot save terrain {revision}");
+                ReliefMap.Use(LandingSite.PreviewTerrain);
+                var saved = new JourneyStore(dir).Latest;
+                if (saved?.Terrain!=revision) throw new Exception($"Lost terrain {revision}");
+                ReliefMap.Use(saved.Terrain);
+                var site = LandingSite.Recover(saved.Port);
+                if (!site.Valid || site.East!=old.East || site.North!=old.North || site.Deck!=old.Deck)
+                    throw new Exception($"Moved landing on terrain {revision}");
+                Debug.Log($"PASS terrain {revision} reopened at {site.East},{site.North}");
+            }
+        }
+
         public static void Run()
         {
             try
@@ -285,12 +325,14 @@ namespace Heliopause
                 Fleet.Select(ShipType.Swift);
                 ReliefMap.Use(LandingSite.PreviewTerrain);
                 CragRule.Trial = (0,0,200000);
+                int Count = !CheckList && Environment.GetEnvironmentVariable("VESPER_RAMP_PREVIEW")=="1"
+                    ? 24 : LandingSite.Clearings.Length;
                 var watch = System.Diagnostics.Stopwatch.StartNew();
                 // Keep the same reserve on resume. Stopping at exactly
                 // Count would leave water and coverage with no say in the cut.
                 var pool = LandingSite.Candidates().Take(Count+Count/4).ToList();
                 if (pool.Count < Count) throw new Exception($"Only {pool.Count} legal berths");
-                var picks = pool.OrderByDescending(p => p.rating.score).Take(Count)
+                var picks = CheckList ? pool : pool.OrderByDescending(p => p.rating.score).Take(Count)
                     .OrderBy(p => SiteSeed(0,(int)p.site.East,(int)p.site.North)).ToList();
                 // ForCrew starts its search with the one-based session seed.
                 // Keep the same rated sites and only trade slots if both groups fit.
@@ -326,6 +368,7 @@ namespace Heliopause
                     if (!LandingSite.Fits((int)pick.site.East,(int)pick.site.North,out _))
                         throw new Exception("Selected berth failed recheck");
                 Debug.Log($"RELIEF {Count} Swift safety rechecks in {watch.Elapsed.TotalMilliseconds:F2} ms");
+                if (CheckList) CheckSavedLandings();
                 Debug.Log("PASS completed");
             }
             finally { CragRule.Trial = null; GroundLedger.Release(); ReliefMap.Use(0); }
