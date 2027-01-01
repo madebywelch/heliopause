@@ -12,12 +12,14 @@ namespace Heliopause
     // ffmpeg -f mjpeg -framerate 60 -i rim-hold-film.txt -pix_fmt yuv420p rim-hold.mp4
     public static partial class LookViews
     {
+        static Outfit climber=Outfit.Field;
+
         [LookView("rim-hold")]
         static IEnumerator RimHold(Vector3 spot,Vector3 light)
         {
             deadline+=600;
             yield return Home();
-            game.Wear(Outfit.Field);
+            game.Wear(climber);
             game.Pack.Reset();
             game.Pack.Use(game,game.Pack.GripIndex);
             var (_,yaw)=ClawLight();

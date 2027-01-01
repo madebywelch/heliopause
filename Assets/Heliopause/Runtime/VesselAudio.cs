@@ -903,7 +903,7 @@ namespace Heliopause
                 while(fauna==null) Prepare();
                 Drive.Tick(Time.deltaTime);
                 var lungs=game.Visor.Lungs;
-                if(Outfits.Suited(game.Outfit) && !game.Breathless) Suit.Breathe(lungs.Volume,lungs.Flow,lungs.Effort,game.Visor.Worn,lungs.Shock);
+                if(Hearing.Suited(game) && !game.Breathless) Suit.Breathe(lungs.Volume,lungs.Flow,lungs.Effort,game.Visor.Worn,lungs.Shock);
                 Suit.Tick(Time.deltaTime);
                 Rooms.Tick(Time.deltaTime);
                 tripod.Tick(Time.deltaTime);

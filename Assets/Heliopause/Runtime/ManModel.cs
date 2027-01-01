@@ -39,7 +39,7 @@ namespace Heliopause
         readonly Quaternion[][] bends;
         // First as seen close by, then from some way off. Head and body, because no eye sees its own head.
         readonly Part[][] heads=new Part[2][], bodies=new Part[2][];
-        readonly Mesh[] headMesh=new Mesh[2], bodyMesh=new Mesh[2], armMesh=new Mesh[2];
+        readonly Mesh[] headMesh=new Mesh[2], bodyMesh=new Mesh[2], armMesh=new Mesh[2], handMesh=new Mesh[2];
         readonly Material[] paints;
 
         internal static ManModel Get() => shared??=new ManModel();
@@ -144,24 +144,28 @@ namespace Heliopause
         }
 
         // One forearm with its hand, for the moments when only that much of the suit is off.
-        internal Mesh Arm(int side)
+        // Out of a sleeve comes the hand with the end of the forearm, clear of the cloth at the elbow.
+        internal Mesh Arm(int side,bool cuffed=false)
         {
-            ref var mesh=ref armMesh[side<0?0:1];
+            ref var mesh=ref (cuffed?handMesh:armMesh)[side<0?0:1];
             if(mesh) return mesh;
             var skin=bodies[0][0];
             int low=Of(side,Fore), high=Of(side,Finger+14);
+            var elbow=Pivot[low];
+            var along=(Pivot[Of(side,Hand)]-elbow).normalized;
+            bool Out(int i) => !cuffed || Vector3.Dot(skin.At[i]-elbow,along)>.15f;
             var faces=new List<int>();
             for(int i=0;i<skin.Faces.Length;i+=3)
             {
                 var w=skin.Weights[skin.Faces[i]];
-                if(w.boneIndex0>=low && w.boneIndex0<=high) for(int k=0;k<3;k++) faces.Add(skin.Faces[i+k]);
+                if(w.boneIndex0>=low && w.boneIndex0<=high && Out(skin.Faces[i]) && Out(skin.Faces[i+1]) && Out(skin.Faces[i+2])) for(int k=0;k<3;k++) faces.Add(skin.Faces[i+k]);
             }
             return mesh=Sew("Arm of the man",new[]{new Part { Name="Body", At=skin.At, Normal=skin.Normal, Lean=skin.Lean, Place=skin.Place,
                 Rest=skin.Rest, RestNormal=skin.RestNormal, Weights=skin.Weights, Faces=faces.ToArray() }},Matrix4x4.identity,true);
         }
 
         // The neck on the suit sits lower than the one on the bare figure.
-        static readonly Vector3 Fitted=new(0,-.062f,-.034f);
+        internal static readonly Vector3 Fitted=new(0,-.062f,-.034f);
         internal Mesh Face(Matrix4x4 to,out Material[] coats)
         {
             coats=Coats(true);
@@ -248,9 +252,9 @@ namespace Heliopause
         }
 
         // Far shapes frozen in one pose, a piece for each bone of the crowd.
-        internal IEnumerable<(Mesh mesh,int bone,Material[] coats)> Pieces(Pose[] bones,Func<int,int> owner)
+        internal IEnumerable<(Mesh mesh,int bone,Material[] coats)> Pieces(Pose[] bones,Func<int,int> owner,bool clothes=false)
         {
-            var parts=new List<Part>(bodies[1]);
+            var parts=clothes?new List<Part>{bodies[1][0]}:new List<Part>(bodies[1]);
             parts.AddRange(heads[1]);
             foreach(var part in parts)
             {
@@ -276,7 +280,17 @@ namespace Heliopause
                 var pieces=new Dictionary<int,List<int>>();
                 for(int i=0;i<part.Faces.Length;i+=3)
                 {
-                    int bone=owner(part.Weights[part.Faces[i]].boneIndex0);
+                    int joint=part.Weights[part.Faces[i]].boneIndex0;
+                    // As in Arm, leave just enough forearm to fill the cuff.
+                    if(clothes && part==bodies[1][0])
+                    {
+                        int low=Of(joint<Of(1,Collar)?-1:1,Fore);
+                        if(joint<low || joint>low+Finger+14-Fore) continue;
+                        var along=(Pivot[low+Hand-Fore]-Pivot[low]).normalized;
+                        bool Inside(int v) => Vector3.Dot(part.At[v]-Pivot[low],along)<=.15f;
+                        if(Inside(part.Faces[i]) || Inside(part.Faces[i+1]) || Inside(part.Faces[i+2])) continue;
+                    }
+                    int bone=owner(joint);
                     if(!pieces.TryGetValue(bone,out var faces)) pieces[bone]=faces=new List<int>();
                     for(int k=0;k<3;k++) faces.Add(part.Faces[i+k]);
                 }

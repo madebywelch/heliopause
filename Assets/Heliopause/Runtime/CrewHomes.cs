@@ -44,7 +44,7 @@ namespace Heliopause
     // light are worked out again on every machine.
     internal sealed partial class CrewHomes : CrewReplica
     {
-        internal enum Kind : byte { Request, Refused, Done, Site, Gone, Stock, Locker, Ask, Grant, Power, Moved, Order, Answer, Got, Bring, Fire, Robots, Build, Receipt, Waits, BedRefused, Workshop, WorkshopHistory, BuyPrint, PrintReceipt, ChargeRobot, RobotPaid, TipBox, Tipped }
+        internal enum Kind : byte { Request, Refused, Done, Site, Gone, Stock, Locker, Ask, Grant, Power, Moved, Order, Answer, Got, Bring, Fire, Robots, Build, Receipt, Waits, BedRefused, Workshop, WorkshopHistory, BuyPrint, PrintReceipt, ChargeRobot, RobotPaid, TipBox, Tipped, CheckLocker }
         const float Patience=1.5f;
 
         // What the others were last told about one home.
@@ -448,7 +448,7 @@ namespace Heliopause
                 var sky=new HomeSky(at,now,(float)weather);
                 var gas=WorldAtmosphere.Sample(at.World,at.Height,sky.PressureSeverity);
                 float ambient=gas.PressureKPa, oxygen=100*gas.OxygenKPa/OutsideAir.SeaLevel;
-                last.Fresh=!sky.Foul && OutsideAir.Breathable(oxygen,ambient,last.Fresh);
+                last.Fresh=!sky.Foul && OutsideAir.Ambient(at.World,oxygen,ambient,last.Fresh);
                 float fresh=last.Fresh?Mathf.Min(100,oxygen):0;
                 if(gap>5)
                 {
@@ -1028,6 +1028,11 @@ namespace Heliopause
             {
                 Tell();
                 Repeat();
+                if(pocket>=0 && !crew.Returning && crew.Get<CrewGear>().Ready && Time.unscaledTime>=checkLocker)
+                {
+                    checkLocker=Time.unscaledTime+Patience;
+                    Send(Pack(w=> { w.Write((byte)Kind.CheckLocker); w.Write(lockerOrder); }),0);
+                }
                 if(Building!=0 && !crew.Returning && Time.unscaledTime>=retry) SendBuild();
                 return;
             }
@@ -1500,7 +1505,7 @@ namespace Heliopause
 
         // Compare against each guest's last delivery. Small changes accumulate until
         // they matter, and a change after a quiet spell goes out on the next publish.
-        sealed class PowerReading
+        internal sealed class PowerReading
         {
             readonly byte[] header=new byte[Head+Flows*4+2];
             readonly BinaryWriter writer;
@@ -1606,6 +1611,26 @@ namespace Heliopause
         // when another guest changes the locker while the request is out.
         int pocket=-1;
         ItemStack deposit;
+        long lockerOrder;
+        float checkLocker;
+
+        internal void SaveLocker(JourneyRecord state)
+        {
+            if(pocket<0) return;
+            state.Stay.LockerOrder=lockerOrder;
+            state.Stay.LockerPocket=pocket;
+            state.Stay.LockerDeposit=deposit;
+        }
+
+        internal bool RestoreLocker(JourneyRecord state)
+        {
+            if(crew.IsHost || state.Stay.LockerOrder==0) return false;
+            lockerOrder=state.Stay.LockerOrder;
+            game.Pack.Store.Reserved=pocket=state.Stay.LockerPocket;
+            deposit=state.Stay.LockerDeposit;
+            checkLocker=0;
+            return true;
+        }
 
         internal bool Swap(int from,int to,int count)
         {
@@ -1636,9 +1661,11 @@ namespace Heliopause
                 deposit=hand.Slots[0];
             }
             pack.Reserved=pocket=own;
+            do lockerOrder=BitConverter.ToInt64(Guid.NewGuid().ToByteArray(),0); while(lockerOrder==0);
+            checkLocker=Time.unscaledTime+Patience;
             Send(Pack(w=>
             {
-                w.Write((byte)Kind.Ask);
+                w.Write((byte)Kind.Ask); w.Write(lockerOrder);
                 w.Write(site.Id); w.Write(locker); w.Write(store.Revision);
                 w.Write((byte)slot); w.Write((byte)count); w.Write(put);
                 if(put) CrewGear.State.Write(w,deposit);
@@ -1739,42 +1766,72 @@ namespace Heliopause
             return true;
         }
 
-        bool Serve(int source,BinaryReader r)
+        // One outstanding move per pilot on the ordered Homes channel. A
+        // check after a break never tries the move against a newer tray.
+        bool Grant(int source,HomeRecord.LockerReceipt receipt)
         {
+            Send(Pack(w=>
+            {
+                w.Write((byte)Kind.Grant); w.Write(receipt.Order);
+                w.Write(receipt.Accepted);
+                if(!receipt.Withdrawal.Empty) CrewGear.State.Write(w,receipt.Withdrawal);
+            }),source);
+            return true;
+        }
+
+        bool Serve(int source,BinaryReader r,bool check)
+        {
+            long number=r.ReadInt64();
+            if(number==0) return false;
+            string pilot=crew.LockerPilot(source);
+            Ledger.LockerReceipts.TryGetValue(pilot,out var last);
+            var receipt=new HomeRecord.LockerReceipt { Pilot=pilot, Order=number };
+            if(check)
+            {
+                if(!End(r)) return false;
+                if(last.Order==number) return Grant(source,last);
+                // No request reached us. Record a refusal before refunding.
+                Ledger.LockerReceipts[pilot]=receipt;
+                return Grant(source,receipt);
+            }
             byte id=r.ReadByte();
             ushort locker=r.ReadUInt16();
             int seen=r.ReadInt32(), slot=r.ReadByte(), count=r.ReadByte();
             bool put=r.ReadBoolean();
             var stack=put?CrewGear.State.Stack(r):default;
             if(!End(r) || slot>=ItemStore.Locker || count==0 || !stack.Valid || put && stack.Count!=count) return false;
+            if(last.Order==number) return Grant(source,last);
             var site=Ledger.Find(id);
             ItemStore store=null;
             bool open=site!=null && site.Lockers.TryGetValue(locker,out store) && site.Fittings.TryGetValue(locker,out var thing) &&
                 world.Reaches(source,site,thing.Position);
             bool accepted=open && (!put || !Benches.State(site,locker).Running) && Exchange(store,seen,slot,count,put,ref stack);
+            receipt.Accepted=accepted;
+            if(accepted && !put) receipt.Withdrawal=stack;
+            Ledger.LockerReceipts[pilot]=receipt;
             // The next move needs the host's current slots and revision first.
             if(open) Send(Contents(site,locker,store),source);
-            Send(Pack(w=>
-            {
-                w.Write((byte)Kind.Grant);
-                w.Write(accepted);
-                if(accepted && !put) CrewGear.State.Write(w,stack);
-            }),source);
-            return true;
+            return Grant(source,receipt);
         }
 
         bool Granted(BinaryReader r)
         {
+            long number=r.ReadInt64();
             bool accepted=r.ReadBoolean();
-            var stack=accepted && deposit.Empty?CrewGear.State.Stack(r):accepted?default:deposit;
-            if(!End(r) || pocket<0 || !stack.Valid || accepted && deposit.Empty && stack.Empty) return false;
+            var withdrawal=End(r)?default:CrewGear.State.Stack(r);
+            if(!End(r) || !withdrawal.Valid || !accepted && !withdrawal.Empty) return false;
+            if(pocket<0 || number!=lockerOrder) return true;
+            if(accepted && deposit.Empty==withdrawal.Empty) return false;
+            var stack=accepted?withdrawal:deposit;
             var pack=game.Pack.Store;
+            ref var target=ref pack.Slots[pocket];
+            if(!stack.Empty && !target.Empty && (target.Item!=stack.Item ||
+                target.Count+stack.Count>Items.Of(stack.Item).Limit)) return false;
             pack.Reserved=-1;
             if(!stack.Empty)
             {
                 // The pocket may have closed with a suit change. Its contents
                 // still belong there, just like items in other closed pockets.
-                ref var target=ref pack.Slots[pocket];
                 if(target.Empty) target=stack;
                 else
                 {
@@ -1799,7 +1856,7 @@ namespace Heliopause
             if(crew.IsHost)
             {
                 if(kind==Kind.TipBox) return ServeTip(source,r);
-                if(kind==Kind.Ask) return Serve(source,r);
+                if(kind is Kind.Ask or Kind.CheckLocker) return Serve(source,r,kind==Kind.CheckLocker);
                 if(kind==Kind.RobotPaid) return ChargeRobot(source,r);
                 if(kind==Kind.Moved) return Book(source,r);
                 if(kind==Kind.Order) return Fulfil(source,r);

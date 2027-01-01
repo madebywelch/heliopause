@@ -176,9 +176,28 @@ namespace Heliopause
                 around[with]=(metres,first,null);
             }
             for(int i=0;i<game.Map.SurfacePinCount(world) && !helm;i++) if(i!=skip) Consider(game.Map.Place(world,i),null);
+            // Shared places outside the party get one sign under the gaze.
+            // Reject other bearings before paying to sample the terrain.
+            (float metres,Landmark place,string owner) looked=default;
             if(!helm && game.Crew?.Active==true && game.Crew.Get<CrewPlaces>() is CrewPlaces crew)
-                foreach(var (owner,place) in crew.On(world)) if(!game.Map.Known(world,place)) Consider(place,owner);
+            {
+                var forward=game.Rotation*game.eyes.transform.forward;
+                var bearing=new Vector2(forward.x,forward.z).normalized;
+                foreach(var (owner,place,party) in crew.On(world))
+                {
+                    if(game.Map.Known(world,place)) continue;
+                    if(party) { Consider(place,owner); continue; }
+                    var delta=Expedition.Course(game,lat,lon,place.Latitude,place.Longitude);
+                    float metres=delta.magnitude;
+                    if(metres<=Arrived || metres>=QuietReach || looked.owner!=null && metres>=looked.metres ||
+                        Vector2.Dot(bearing,delta)<.96f*metres) continue;
+                    var p=game.eyes.WorldToViewportPoint(PlacePoint(place.Latitude,place.Longitude,2));
+                    if(p.z>0 && new Vector2((p.x-.5f)*w,(p.y-.5f)*h).sqrMagnitude<=52*52)
+                        looked=(metres,place,owner);
+                }
+            }
             around.Sort((a,b)=>a.metres.CompareTo(b.metres));
+            if(looked.owner!=null) around.Insert(0,looked);
             for(int i=0;i<Mathf.Min(around.Count,QuietPlaces);i++)
             {
                 // Only the few that are drawn pay for a look at the terrain.
@@ -198,7 +217,8 @@ namespace Heliopause
                     QuietMark(pin,w,h,metres,place.Label,place.Kind,tint);
                     continue;
                 }
-                if(StarMap.Overlaps(placeTags,sign) || RepeatDeposit(pin,place.Kind,place.Label)) continue;
+                if((pin-new Vector2(w*.5f,h*.5f)).sqrMagnitude<18*18 ||
+                    StarMap.Overlaps(placeTags,sign) || RepeatDeposit(pin,place.Kind,place.Label)) continue;
                 game.Map.Signs.Draw(pin,21,place.Kind,tint,place.Label);
                 placeTags.Add(sign);
                 // Name, owner and distance are drawn apart, so that a changing
@@ -208,7 +228,7 @@ namespace Heliopause
                 float name=StarMap.Measure(face,place.Label)+14,by=owner==null?0:StarMap.Measure(face,owner)+14;
                 float width=name+by+StarMap.Measure(face,range)+18;
                 var tag=new Rect(Mathf.Clamp(pin.x-width*.5f,8,w-width-8),pin.y+14,width,23);
-                if(StarMap.Overlaps(placeTags,tag)) continue;
+                if(tag.Overlaps(new Rect(w*.5f-18,h*.5f-18,36,36)) || StarMap.Overlaps(placeTags,tag)) continue;
                 placeTags.Add(tag);
                 var back=panel;
                 back.a*=.85f*tint.a;

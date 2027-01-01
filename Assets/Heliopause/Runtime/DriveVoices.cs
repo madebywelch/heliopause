@@ -11,6 +11,8 @@ namespace Heliopause
         readonly Transform ship;
         readonly AudioSource roar;
         readonly AudioLowPassFilter roarTone;
+        AudioSource neighbours;
+        AudioLowPassFilter neighbourTone;
         readonly AudioSource valve;
         readonly AudioLowPassFilter valveTone;
         readonly Takes valves=new("Ship/Thruster",4);
@@ -69,7 +71,68 @@ namespace Heliopause
             roarTone.cutoffFrequency=Mathf.Max(60,Mathf.Min(home.Cutoff,18000*Mathf.Sqrt(density)));
             if(roar.volume>0 && !roar.isPlaying) roar.Play();
             else if(roar.volume==0 && roar.isPlaying) roar.Stop();
+            NearbyJets(power,density,outside,fade);
             Valves(game.Settings.engine*home.Gain*owner.Feedback,density,pressure,outside,dt);
+        }
+
+        // Other Swifts share one wash. Add power at the ear, then ease toward
+        // one close jet even if a whole pad lifts together. Keep the bearing
+        // and colour of the strongest contributors without stacking copies.
+        void NearbyJets(float power,float density,bool outside,float fade)
+        {
+            var crew=game.Crew;
+            float sum=0, pan=0, range=0, load=0;
+            if(crew?.Me!=null && power>0 && density>0)
+            {
+                var eye=game.eyes.transform;
+                foreach(var pilot in crew.Pilots)
+                {
+                    if(pilot.Peer==crew.Me.Aboard || pilot.Frame.Lost || pilot.Frame.Orbit ||
+                        pilot.Frame.Drive<=.06f || pilot.Hull!=ShipType.Swift ||
+                        !crew.DeckPose(pilot.Peer,out var position,out _)) continue;
+                    var offset=position-eye.position;
+                    float metres=offset.magnitude;
+                    if(metres>=600) continue;
+                    float falloff=7/Mathf.Max(7,metres)*Mathf.InverseLerp(600,400,metres);
+                    float weight=falloff*falloff*Mathf.InverseLerp(.06f,1,pilot.Frame.Drive);
+                    sum+=weight;
+                    pan+=weight*Vector3.Dot(eye.right,offset.normalized);
+                    range+=weight*metres;
+                    load+=weight*pilot.Frame.Drive;
+                }
+            }
+            float target=0;
+            if(sum>0)
+            {
+                if(!neighbours)
+                {
+                    var child=new GameObject("Nearby Swift jets");
+                    child.transform.SetParent(ship,false);
+                    neighbours=owner.Own(child.AddComponent<AudioSource>());
+                    neighbours.playOnAwake=false;
+                    neighbours.loop=true;
+                    neighbours.clip=roar.clip;
+                    neighbours.priority=180;
+                    neighbours.volume=0;
+                    neighbourTone=child.AddComponent<AudioLowPassFilter>();
+                }
+                float blend=neighbours.isPlaying?fade:1;
+                neighbours.panStereo=Mathf.Lerp(neighbours.panStereo,.8f*pan/sum,blend);
+                neighbours.pitch=Mathf.Lerp(neighbours.pitch,.76f+.26f*load/sum,blend);
+                float cutoff=Hearing.Cutoff(range/sum,density,0);
+                float exposure=outside?1:StormAudio.Aperture(game);
+                neighbourTone.cutoffFrequency=Mathf.Min(game.Passage.Cutoff,Hearing.Aperture(cutoff,exposure));
+                // The sealed hull must leave the 100 Hz attack of PULL UP clear.
+                target=power*game.Passage.Rumble*Mathf.Max(.025f,exposure)*Mathf.Sqrt(density*sum/(1+sum));
+            }
+            if(!neighbours) return;
+            neighbours.volume=Mathf.Lerp(neighbours.volume,target,fade);
+            if(target==0 && neighbours.volume<.0008f)
+            {
+                neighbours.volume=0;
+                if(neighbours.isPlaying) neighbours.Stop();
+            }
+            else if(target>0 && !neighbours.isPlaying && owner.Playing<VesselAudio.Voices) neighbours.Play();
         }
 
         // Cold gas valves are sudden. Each fresh command knocks once at the
@@ -103,6 +166,7 @@ namespace Heliopause
         internal void Stop()
         {
             if(roar) { roar.volume=0; roar.Stop(); }
+            if(neighbours) { neighbours.volume=0; neighbours.Stop(); }
             if(valve) valve.Stop();
         }
     }

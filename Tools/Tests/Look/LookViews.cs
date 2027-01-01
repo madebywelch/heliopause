@@ -95,7 +95,7 @@ namespace Heliopause
             // HELIOPAUSE_SAVE_ROOT to continue the quest in the next run.
             if(Only=="home-quest" && string.IsNullOrEmpty(Environment.GetEnvironmentVariable("HELIOPAUSE_SAVE_ROOT")))
                 Environment.SetEnvironmentVariable("HELIOPAUSE_SAVE_ROOT",Path.Combine(Folder,"profile"));
-            if(Only is "claw-progress" or "claw-upgrade" or "home-first-iron" or "power-shelter-cable" or "home-graphite-helm" or "vesper-bay" or "vesper-water" or "vesper-water-cost") Environment.SetEnvironmentVariable("HELIOPAUSE_SITE_SEED",LandingSite.First.ToString());
+            if(Only is "quest-fifty" or "claw-progress" or "claw-upgrade" or "home-first-iron" or "power-shelter-cable" or "home-graphite-helm" or "vesper-bay" or "vesper-water" or "vesper-water-cost") Environment.SetEnvironmentVariable("HELIOPAUSE_SITE_SEED",LandingSite.First.ToString());
             if(Only=="bay-183") PrepareBay183();
             else if(Only=="helm-valley") LandingSite.DriveStart();
             else if(Requested.StartsWith("legacy:",StringComparison.Ordinal)) ReliefMap.NewFlight=0;

@@ -102,6 +102,8 @@ namespace Heliopause
         // The player at this machine stands there without a suit.
         internal static bool IsBare(Transform suit) => suit.TryGetComponent<PilotBody>(out var wearer) && wearer.outfit==Outfit.None;
         internal static bool Undressed => local && local.outfit==Outfit.None;
+        // In everyday clothes his own hands come out of the sleeves and his own head out of the collar.
+        bool Clad => outfit==Outfit.Clothes;
 
         [SerializeField] Outfit outfit=Outfit.Field;
         // Degrees that the neck of the suit is already bent back in a chair.
@@ -115,7 +117,7 @@ namespace Heliopause
         // Close by and from some way off, each with a renderer of its own on the same bones.
         // HelmetMirror draws in LateUpdate, before Unity skins again. A mesh swapped in that
         // frame no longer fits the skinned one, and Unity stops drawing it.
-        readonly SkinnedMeshRenderer[] body=new SkinnedMeshRenderer[2], head=new SkinnedMeshRenderer[2], arms=new SkinnedMeshRenderer[2];
+        readonly SkinnedMeshRenderer[] body=new SkinnedMeshRenderer[2], head=new SkinnedMeshRenderer[2], arms=new SkinnedMeshRenderer[2], hands=new SkinnedMeshRenderer[2];
         SkinnedMeshRenderer glimpse;
         readonly bool[] sleeved={true,true}, lap=new bool[2];
         MeshRenderer chest, dome;
@@ -216,7 +218,7 @@ namespace Heliopause
 
         void Follow()
         {
-            bool bare=outfit==Outfit.None, part=!sleeved[0] || !sleeved[1];
+            bool bare=outfit==Outfit.None, part=Clad || !sleeved[0] || !sleeved[1];
             if(!bare && !part && !root) return;
             if(!root && !Build()) return;
             Veil(bare);
@@ -243,7 +245,8 @@ namespace Heliopause
         bool Build()
         {
             torso=transform.Find("Spine");
-            if(!torso) return false;
+            // A copy made to read its meshes stands in no frame.
+            if(!torso || !transform.parent) return false;
             man=ManModel.Get();
             frame=transform.parent;
             chestPart=torso.Find("Chest");
@@ -293,7 +296,11 @@ namespace Heliopause
                 head[l]=Skin("Man head"+far,man.Shape(true,l),man.Coats(true),layer);
                 body[l].enabled=head[l].enabled=false;
             }
-            for(int k=0;k<2;k++) arms[k]=Skin("Man arm",man.Arm(2*k-1),man.Skin,layer);
+            for(int k=0;k<2;k++)
+            {
+                arms[k]=Skin("Man arm",man.Arm(2*k-1),man.Skin,layer);
+                hands[k]=Skin("Man hand",man.Arm(2*k-1,true),man.Skin,layer);
+            }
             // The washroom mirror has a layer that his own eyes do not look at.
             if(this==local)
             {
@@ -308,7 +315,7 @@ namespace Heliopause
         {
             if(bare) foreach(var part in parts) if(part && !part.forceRenderingOff) part.forceRenderingOff=true;
             if(!bare) for(int k=0;k<2;k++) if(limbs[k].Busy>0) limbs[k].Busy=0;
-            foreach(var hand in HeldHand.All) if(hand.Owner==this && hand.Holds) hand.Hide(bare || !sleeved[hand.Left?0:1]);
+            foreach(var hand in HeldHand.All) if(hand.Owner==this && hand.Holds) hand.Hide(bare || Clad || !sleeved[hand.Left?0:1]);
         }
 
         void Appear(bool bare)
@@ -326,13 +333,18 @@ namespace Heliopause
             var shade=outside?ShadowCastingMode.On:ShadowCastingMode.ShadowsOnly;
             for(int l=0;l<2;l++)
             {
-                bool seen=bare && l==level;
-                if(body[l].enabled!=seen) body[l].enabled=head[l].enabled=seen;
+                bool seen=bare && l==level, faced=(bare || Clad) && l==level;
+                if(body[l].enabled!=seen) body[l].enabled=seen;
+                if(head[l].enabled!=faced) head[l].enabled=faced;
                 if(head[l].shadowCastingMode!=shade) head[l].shadowCastingMode=shade;
             }
-            for(int k=0;k<2;k++) if(arms[k].enabled==(bare || sleeved[k])) arms[k].enabled=!bare && !sleeved[k];
+            for(int k=0;k<2;k++)
+            {
+                if(arms[k].enabled==(bare || Clad || sleeved[k])) arms[k].enabled=!bare && !Clad && !sleeved[k];
+                if(hands[k].enabled!=Clad) hands[k].enabled=Clad;
+            }
             // A ship without that mirror never took the layer from his eyes.
-            bool met=glimpse && bare && !outside && view && (view.cullingMask & 1<<WetMirror.Silvered)==0;
+            bool met=glimpse && (bare || Clad) && !outside && view && (view.cullingMask & 1<<WetMirror.Silvered)==0;
             if(glimpse && glimpse.enabled!=met) glimpse.enabled=met;
             // Breath, rain, snow and the line he waded to, as for the suit.
             uint value=chest?chest.GetShaderUserValue() & ~(1u<<25):1u<<31;
@@ -342,6 +354,7 @@ namespace Heliopause
             foreach(var skin in head) skin.SetShaderUserValue(value);
             if(glimpse) glimpse.SetShaderUserValue(value);
             foreach(var arm in arms) arm.SetShaderUserValue(value);
+            foreach(var hand in hands) hand.SetShaderUserValue(value);
         }
 
         // ---------------------------------------------------------------- posture
@@ -366,6 +379,7 @@ namespace Heliopause
             back=Quaternion.Inverse(frame.rotation);
             origin=transform.position;
             var trunk=Turn(torso);
+            if(Clad) { Collared(trunk); return; }
             var hips=.5f*(At(limbs[0].Thigh)+At(limbs[1].Thigh));
             // Standing, a man in socks carries his hips higher than the suit with its thick
             // soles. In a chair he sits where it sits.
@@ -405,6 +419,57 @@ namespace Heliopause
 
             foreach(var l in limbs) Leg(l,thigh,shin);
             foreach(var l in limbs) Reach(l);
+        }
+
+        // Between the shoulders of the suit at rest.
+        static readonly Vector3 Yoke=new(0,1.343f,-.008f);
+
+        // The jacket, the sleeves and the trousers are the suit's. He fills the collar and the cuffs.
+        void Collared(Quaternion trunk)
+        {
+            var middle=.5f*(At(limbs[0].Arm)+At(limbs[1].Arm));
+            Set(ManModel.Chest,middle+trunk*(man.Pivot[ManModel.Chest]+ManModel.Fitted-Yoke),trunk);
+            var gaze=Gaze(trunk);
+            Set(ManModel.Neck,On(ManModel.Neck,ManModel.Chest),Quaternion.Slerp(trunk,gaze,.42f));
+            Set(ManModel.Head,On(ManModel.Head,ManModel.Neck),gaze);
+            foreach(var l in limbs) Cuffed(l);
+        }
+
+        // His hand is where the glove of the suit would be, on whatever that one holds.
+        void Cuffed(Limb l)
+        {
+            int collar=ManModel.Of(l.Side,ManModel.Collar);
+            var pivot=man.Pivot;
+            float side=l.Side, size=1, closed=0;
+            var held=Holding(l);
+            Vector3 to=l.Wrist.position;
+            var lies=l.Wrist.rotation*Glove.Rest(side<0);
+            Glove.Shape open=Glove.Shape.Relaxed, shut=open;
+            if(held)
+            {
+                held.Read(out to,out lies,out size);
+                (open,shut,closed)=(held.Open,held.Shut,held.Closed);
+                size/=unit;
+            }
+            var palm=back*lies;
+            var wrist=back*(to-origin)/unit+palm*(size*new Vector3(side*man.Wrist.x,man.Wrist.y,man.Wrist.z));
+            var shoulder=At(l.Arm);
+            var chestTurn=pose[ManModel.Chest].rotation;
+            Set(collar,On(collar,ManModel.Chest),chestTurn);
+            // Only its end is seen, so the forearm is laid back from the wrist through the middle
+            // of the cuff. A grip holds the wrist a little beside the end of the sleeve.
+            float lower=(pivot[collar+4]-pivot[collar+2]).magnitude*size;
+            var elbow=wrist-(wrist-Vector3.Lerp(At(l.Wrist),At(l.Elbow),.3f)).normalized*lower;
+            man.Close(open,shut,closed,l.Bends);
+            if(!held && lap[side<0?0:1]) man.Flatten(Spread,l.Bends);
+            Arm(l,shoulder,elbow,wrist,palm,chestTurn,size,size,held);
+        }
+
+        HeldHand Holding(Limb l)
+        {
+            HeldHand held=null;
+            foreach(var h in HeldHand.All) if(h.Holds && h.Left==l.Side<0 && h.Owner==this) held=h;
+            return held;
         }
 
         void Leg(Limb l,float a,float b)
@@ -526,8 +591,7 @@ namespace Heliopause
             Glove.Shape open=Glove.Shape.Relaxed, shut=open;
             float closed=0, size=1;
 
-            HeldHand held=null;
-            foreach(var h in HeldHand.All) if(h.Holds && h.Left==side<0 && h.Owner==this) held=h;
+            var held=Holding(l);
             bool laid=!held && Quaternion.Angle(l.Wrist.localRotation,Quaternion.identity)>.5f;
             if(held || laid)
             {
@@ -586,6 +650,22 @@ namespace Heliopause
                 Two(shoulder,wrist,a*stretch,b*stretch,pole,out elbow,out _);
             }
             Set(collar,root_,shrug*chestTurn);
+            float shape=reaching?SmoothStep(0,1,l.Busy):0;
+            if(shape<1 && !held) { closed=0; }
+            man.Close(open,shut,closed,l.Bends);
+            if(shape<1 && held) { man.Close(Glove.Shape.Relaxed,open,shape,l.Bends); }
+            if(laid && lap[side<0?0:1]) man.Flatten(Spread,l.Bends);
+            Arm(l,shoulder,elbow,wrist,palm,chestTurn,1,size,held);
+        }
+
+        // Bones from the shoulder to the fingertips, whose bends are known. near is how thick
+        // the forearm is, size how large the hand.
+        void Arm(Limb l,Vector3 shoulder,Vector3 elbow,Vector3 wrist,Quaternion palm,Quaternion chestTurn,float near,float size,HeldHand held)
+        {
+            int collar=ManModel.Of(l.Side,ManModel.Collar), upper=collar+1, fore=collar+2, roll=collar+3, hand=collar+4;
+            var pivot=man.Pivot;
+            float side=l.Side, b=(pivot[hand]-pivot[fore]).magnitude;
+            Vector3 Mine(Vector3 v) => new(side*v.x,v.y,v.z);
             Vector3 u=(elbow-shoulder).normalized, f=(wrist-elbow).normalized;
             var fold=Vector3.Cross(u,f);
             fold=fold.sqrMagnitude>1e-5f?fold.normalized:chestTurn*Vector3.left;
@@ -593,7 +673,7 @@ namespace Heliopause
             var above=Along(u,fold)*Quaternion.Inverse(Along(u0,fold0));
             var below=Along(f,fold)*Quaternion.Inverse(Along(f0,fold0));
             Set(upper,shoulder,above);
-            Set(fore,elbow,below);
+            Set(fore,elbow,below,near);
             var bindPalm=side<0?Mirror(man.Palm):man.Palm;
             var end=palm*Quaternion.Inverse(bindPalm);
             // Half of the turn of the hand happens in the forearm.
@@ -601,14 +681,9 @@ namespace Heliopause
             float d=twist.x*f0.x+twist.y*f0.y+twist.z*f0.z;
             var about=new Quaternion(d*f0.x,d*f0.y,d*f0.z,twist.w);
             about=about.x*about.x+about.y*about.y+about.z*about.z+about.w*about.w>1e-6f?about.normalized:Quaternion.identity;
-            Set(roll,Vector3.Lerp(elbow,wrist,(pivot[roll]-pivot[fore]).magnitude/b),below*Quaternion.Slerp(Quaternion.identity,about,.6f),Lerp(1,size,.6f));
+            Set(roll,Vector3.Lerp(elbow,wrist,(pivot[roll]-pivot[fore]).magnitude/b),below*Quaternion.Slerp(Quaternion.identity,about,.6f),Lerp(near,size,.6f));
             Set(hand,wrist,end,size);
 
-            float shape=reaching?SmoothStep(0,1,l.Busy):0;
-            if(shape<1 && !held) { closed=0; }
-            man.Close(open,shut,closed,l.Bends);
-            if(shape<1 && held) { man.Close(Glove.Shape.Relaxed,open,shape,l.Bends); }
-            if(laid && lap[side<0?0:1]) man.Flatten(Spread,l.Bends);
             if(held && held.Knuckles is {} turns)
                 for(int k=0;k<ManModel.Digits;k++) l.Bends[3*k]=turns[k]*l.Bends[3*k];
             for(int k=0;k<ManModel.Digits;k++)
@@ -628,7 +703,7 @@ namespace Heliopause
         // ---------------------------------------------------------------- the crowd
 
         // The man as he stands in the rest pose of the suit, cut up for the crowd's own bones.
-        internal static IEnumerable<(Mesh mesh,int bone,Material[] coats)> Pieces()
+        internal static IEnumerable<(Mesh mesh,int bone,Material[] coats)> Pieces(bool clothes=false)
         {
             if(!local || !local.root && !local.Build()) return null;
             var stand=new GameObject("Man at rest").transform;
@@ -651,6 +726,7 @@ namespace Heliopause
             }
             var man=suit.gameObject.AddComponent<PilotBody>();
             man.Build();
+            if(clothes) man.outfit=Outfit.Clothes;
             man.Solve();
             var bones=(Pose[])man.pose.Clone();
             Destroy(stand.gameObject);
@@ -659,12 +735,13 @@ namespace Heliopause
                 if(bone is ManModel.Neck or ManModel.Head) return SuitPose.Helmet;
                 if(bone<5) return SuitPose.Chest;
                 int k=(bone-5)/ManModel.Side, part=(bone-5)%ManModel.Side;
+                if(clothes && part is ManModel.Fore or ManModel.Roll) return SuitPose.Glove+k;
                 return k+(part switch
                 {
                     ManModel.Collar=>SuitPose.Chest-k, ManModel.Upper=>SuitPose.Arm, ManModel.Fore or ManModel.Roll=>SuitPose.Forearm,
                     ManModel.Thigh=>SuitPose.Leg, ManModel.Shin=>SuitPose.Shin, ManModel.Foot or ManModel.Toes=>SuitPose.Boot, _=>SuitPose.Glove
                 });
-            });
+            },clothes);
         }
     }
 }

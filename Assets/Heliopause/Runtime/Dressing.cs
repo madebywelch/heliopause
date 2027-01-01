@@ -15,9 +15,10 @@ namespace Heliopause
             Held=choking && (submerged || pressure<6 || oxygen<1);
             bool gasp=choking && !Held;
             thin=gasp?thin+dt:0;
-            // Above the hard-breath threshold even at rest, or the voice
-            // fades out after the first four breaths.
-            Pant=gasp?Lerp(.66f,1,Lack):0;
+            // Thin but usable air quickens the breath without greying the view.
+            // A gasp must clear the hard-breath threshold even at rest.
+            float effort=InverseLerp(OutsideAir.EasyKPa,OutsideAir.Least*OutsideAir.SeaLevel/100,oxygen);
+            Pant=Held?0:gasp?Lerp(.66f,1,Lack):.6f*effort;
             if(!choking) Lack=MoveTowards(Lack,0,dt/5);
             else if(Held) Lack=Min(1,Lack+dt/(submerged?60:12));
             else
@@ -26,7 +27,7 @@ namespace Heliopause
                 // performance times at equivalent oxygen pressures. At Rime's
                 // 12 kPa judgement suffers but the cold gets there first.
                 float seconds=oxygen<6?Lerp(12,90,InverseLerp(1,6,oxygen)):Lerp(90,600,InverseLerp(6,10,oxygen));
-                float minimum=OutsideAir.Least*OutsideAir.SeaLevel/100;
+                float minimum=OutsideAir.OffworldLeast*OutsideAir.SeaLevel/100;
                 float limit=pressure>=OutsideAir.Bends && oxygen<minimum ?
                     Lerp(1,.18f,InverseLerp(10,minimum,oxygen)):1;
                 Lack=MoveTowards(Lack,limit,dt/(Lack>limit?5:seconds));
@@ -87,7 +88,7 @@ namespace Heliopause
         {
             if((furnished-=dt)<=0) { furnished=.5f; FillClosets(.5f); }
             bool sea=Choking && Outside && Drowning;
-            float pressure=0, oxygen=0;
+            float pressure=0, oxygen=OnSuit?OutsideAir.SeaLevel:CabinOxygen*OutsideAir.SeaLevel/100;
             if(Choking)
             {
                 var home=HomeRoom;
@@ -95,7 +96,6 @@ namespace Heliopause
                 else
                 {
                     pressure=home!=null?(float)home.Pressure:Atmosphere.Pressure(AirRoom);
-                    oxygen=CabinOxygen*OutsideAir.SeaLevel/100;
                     // Fresh counts only usable air. A room open to Rime
                     // reads zero there even though each breath still helps.
                     if(home?.Exposed??Atmosphere.Exposed(AirRoom)) oxygen=Max(oxygen,hullAir.Oxygen);

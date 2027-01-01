@@ -1085,10 +1085,23 @@ Shader "Heliopause/Flora"
             clip(abs(weight) - (weight<0 ? 1-threshold : threshold) - .0001);
         }
 
+        // A near fern, counted from 32 on. Its leaflets crowd towards the tip, and each
+        // has a length and an angle of its own. Returns the same as Leaflet.
+        float3 FernLeaflet(float2 uv, float blade)
+        {
+            float pairs = floor(blade)-32, u = abs(uv.x);
+            float s = (uv.y*(.72+.28*uv.y)-.17*u*(1-.35*u))*pairs+(uv.x<0 ? .5 : 0);
+            float h = frac(sin(floor(s)*12.99+(uv.x<0 ? 37 : 0)+frac(blade)*78.23)*4375.85);
+            float across = frac(s)-.5-(frac(h*61.7)-.5)*.62*u;
+            u = min(1,u/(.66+.34*h));
+            return float3(2*abs(across),1.22*pow(u+.05,.30)*pow(1-u,.55),h);
+        }
+
         // Leaflets alternate along the midrib and sweep towards its tip. Returns
         // the distance from the leaflet's own rib, its half width and a hash.
         float3 Leaflet(float2 uv, float blade)
         {
+            if (blade>=32) return FernLeaflet(uv,blade);
             float pairs = floor(blade), u = abs(uv.x);
             float s = uv.y*pairs-.12*pairs*u+(uv.x<0 ? .5 : 0);
             float h = frac(sin(floor(s)*12.99+(uv.x<0 ? 37 : 0)+frac(blade)*78.23)*4375.85);
@@ -1182,7 +1195,7 @@ Shader "Heliopause/Flora"
             [branch] if (pairs>1.5)
             {
                 // Close the gaps as they approach one pixel, at equal cover.
-                float gap = saturate(1.9-1.8*pairs*(w.y+.12*w.x));
+                float gap = saturate(1.9-1.8*(pairs<32 ? pairs : pairs-32)*(w.y+.12*w.x));
                 float3 l = Leaflet(uv.xy,blade);
                 clip(max(lerp(.84-abs(uv.x),l.y-l.x,gap),.04-abs(uv.x)));
                 return;

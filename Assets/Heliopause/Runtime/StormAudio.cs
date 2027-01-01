@@ -287,7 +287,7 @@ namespace Heliopause
             }
             // For a bare head in the open, at an open door or under the roof of a home.
             // The visor can close in one frame. Give helmet rain time to fade in.
-            visor = Mathf.MoveTowards(visor,Helmet,dt/.8f);
+            visor = Helmet==0 ? 0 : Mathf.MoveTowards(visor,Helmet,dt/.8f);
             // Helmet taps fade under cloth before the visor actually lifts.
             // Crossfade to the rain through the door as the head comes under cover.
             covered=Mathf.MoveTowards(covered,cloth?1:0,dt/.8f);

@@ -162,7 +162,7 @@ namespace Heliopause
             int capacity = stems>0 ? 2+stems*(collision ? 42 : Pick(4551,423,250)) : collision ? 88 : species switch
             {
                 0 => Pick(16384,2560,768),
-                1 => lineage.World==2?Pick(64016,336,80):Pick(2624,336,80),
+                1 => lineage.World==2?Pick(64016,336,80):Pick(2832,336,80),
                 2 => Pick(1248,148,48),
                 _ => Pick(480,168,64)
             };
@@ -1131,6 +1131,9 @@ namespace Heliopause
 
         void QuillMoss() => Turf(54,24,11,variant==0?.24f:.30f,.0050f,.52f,new Color32(112,104,96,255));
 
+        // Added to the count of pairs, so Flora.shader cuts the leaflet of a near fern.
+        const int FernPairs = 32;
+
         void Rainfern()
         {
             int fronds = 4+variant+lineage.Population, steps = Pick(10,5,1);
@@ -1147,23 +1150,32 @@ namespace Heliopause
                 {
                     // At distance, keep the arched outline of the whole frond. It reaches as
                     // far as the leaflets do, and its foot is as dark as the stems there.
-                    var frond = new Shoot(down*.087f,Ray(a)*(spread+.26f)+up*(rise-.04f),
+                    var frond = new Shoot(down*.087f,Ray(a)*(spread+.22f)+up*(rise-.04f),
                         up*arch-Ray(a)*(.14f*lineage.Curl));
-                    Blade(frond,Ray(a+PI*.5f),.36f,-.2f,.37f,shade*.55f,light,.14f,3,false,pairs:6);
+                    Blade(frond,Ray(a+PI*.5f),.35f,-.2f,.37f,shade*.55f,light,.14f,3,false,pairs:6);
                     continue;
                 }
                 Limb(spine,hinge,.031f,steps);
-                // Six broad ones cover as much as the eighteen they stand for.
-                int leaflets = lod == 0 ? 18 : 6;
+                // Six broad ones cover as much as the many they stand for.
+                int leaflets = Pick(24,6,0);
                 for (int j = 0; j < leaflets; j++)
                 {
-                    float s = j/(leaflets-1f), t = .22f+.78f*s;
-                    float b = a+(j%2==0 ? 1 : -1)*(1.63f-.69f*s);
-                    var leaf = new Shoot(spine.Join(t,steps),
-                        (Ray(b)*(.28f-.11f*s)+down*((.18f+.16f*k)/lineage.Stiffness))*lineage.Length,
-                        up*(.092f*lineage.Curl));
-                    Blade(leaf,Ray(b+PI*.5f),Pick(58,150,150)*.001f,-.25f,.54f*k,
-                        shade,light*(.78f+.31f*s),.076f,Pick(5,2,1),lod==0,hinge.At(t),pairs:Pick(11,7,5));
+                    float s = j/(leaflets-1f);
+                    int bud = 601+i*24+(lod == 0 ? j : (int)(4.6f*j));
+                    float size = Sample(bud), lean = Sample(bud+400), age = Sample(bud+800);
+                    bool tip = j == leaflets-1;
+                    float hand = j%2==0 ? 1 : -1, t = Min(1,.20f+.80f*s+(lod == 0 && !tip ? .022f*(lean-.5f) : 0));
+                    // Longest a third of the way out, short at the foot and at the tip.
+                    float outline = Pow(Sin(PI*Pow(.04f+.92f*s,.62f)),.65f);
+                    float length = Pick(360,420,0)*.001f*outline*(.80f+.40f*size)*lineage.Length+.03f;
+                    // They lie in the plane of the frond and turn towards its tip. The last one ends it.
+                    float turn = .16f+.80f*s+.55f*(lean-.5f);
+                    Vector3 along = spine.Axis(t), way = tip ? along : Ray(a+hand*PI*.5f)*Cos(turn)+along*Sin(turn);
+                    var leaf = new Shoot(spine.Join(t,steps),(way-up*((.22f+.55f*age)/lineage.Stiffness))*length,
+                        up*((.10f+.16f*age)*lineage.Curl*length)+along*((.22f*lean-.06f)*length));
+                    Blade(leaf,tip ? Ray(a+PI*.5f) : along*-hand,length*(lod == 0 ? .16f+.05f*lean : .46f),-.25f,1.1f*size-.45f,
+                        shade*(.8f+.5f*age),light*(.66f+.28f*s+.34f*age),.2f*length,Pick(j is >1 and <15 ? 5 : 3,2,1),lod==0,
+                        hinge.At(t),pairs:lod == 0 ? FernPairs+8+(int)(17*length) : 7);
                 }
             }
         }

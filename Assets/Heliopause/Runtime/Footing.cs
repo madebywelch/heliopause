@@ -90,8 +90,9 @@ namespace Heliopause
                 var bottom=eye.up+eye.forward*Mathf.Tan(game.eyes.fieldOfView*.5f*Mathf.Deg2Rad);
                 // Distance from the spine to the inside of each collar, in metres.
                 // The suit shader presses the rims to the height of the neck seal.
-                float depth=game.Outfit switch { Outfit.Cold=>.165f, Outfit.Field=>.102f, _=>.08f };
-                var lip=chest.transform.parent.TransformPoint(0,.51f,depth);
+                float depth=game.Outfit switch { Outfit.Cold=>.165f, Outfit.Field=>.102f, Outfit.Clothes=>.085f, _=>.08f };
+                // The collar of a jacket stands higher than the seal of a helmet.
+                var lip=chest.transform.parent.TransformPoint(0,game.Outfit==Outfit.Clothes?.575f:.51f,depth);
                 var p=eye.position;
                 float down=Vector3.Dot(lip-p,bottom)+.015f;
                 if(down>0)
@@ -814,7 +815,7 @@ namespace Heliopause
                 VerticalSpeed = left>.04f ? 1.15f*bankPace : 0;
                 if (left<=.04f && Vector3.ProjectOnPlane(over,up).sqrMagnitude<.0025f) beaching = 0;
             }
-            if(outside && supported && !soft && !Climbing && !jump && input!=Vector3.zero)
+            if(outside && supported && !Climbing && !jump && input!=Vector3.zero)
                 step=gravityMotor.AlongSwift(step,desired);
             // A probe can veto a footstep over a ledge. Once the boots leave
             // the ramp, only a collision can stop the jump.

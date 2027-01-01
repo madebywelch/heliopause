@@ -513,6 +513,7 @@ namespace Heliopause
         internal readonly Dictionary<string,int> Visitors=new();
         // Until the captain confirms a print, Visitors holds the refundable balance.
         internal readonly Dictionary<string,(int number,int paid)> PrintDebits=new();
+        internal readonly Dictionary<string,HomeRecord.LockerReceipt> LockerReceipts=new();
 
         internal struct HomeChange
         {
@@ -553,7 +554,7 @@ namespace Heliopause
             stores.Remove(peer);
             foreach(var s in sites) if(s.Owner==peer) s.Owner=heir;
         }
-        internal void Clear() { Workshop=0; sites.Clear(); stores.Clear(); Unread.Clear(); Visitors.Clear(); PrintDebits.Clear(); }
+        internal void Clear() { Workshop=0; sites.Clear(); stores.Clear(); Unread.Clear(); Visitors.Clear(); PrintDebits.Clear(); LockerReceipts.Clear(); }
 
         internal void Adopt(HomeSite site,IHomeWorld world)
         {

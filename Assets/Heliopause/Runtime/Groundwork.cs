@@ -618,7 +618,7 @@ namespace Heliopause
                 bool loose = false;
                 foreach (var block in blocks)
                 {
-                    if (block.rooted && block.ore == Matter.Iron) replacesRock = true;
+                    if (block.rooted && block.ore is Matter.Iron or Matter.Copper) replacesRock = true;
                     if (DetailedCopper(block)) loose = true;
                 }
                 if (replacesRock) StaticFaces(veneer, true);

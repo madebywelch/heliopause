@@ -92,13 +92,14 @@ namespace Heliopause
 
         internal override void Left(int peer) => others.Remove(peer);
 
-        internal IEnumerable<(string owner,Landmark place)> On(int world)
+        internal IEnumerable<(string owner,Landmark place,bool party)> On(int world)
         {
             foreach(var list in others)
             {
-                string owner=Pilot(list.Key)?.Name;
+                var pilot=Pilot(list.Key);
+                string owner=pilot?.Name;
                 if(owner==null) continue;
-                foreach(var (at,place) in list.Value) if(at==world) yield return (owner,place);
+                foreach(var (at,place) in list.Value) if(at==world) yield return (owner,place,pilot.Leader==crew.Me?.Leader);
             }
         }
     }

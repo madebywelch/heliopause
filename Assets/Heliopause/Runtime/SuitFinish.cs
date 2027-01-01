@@ -45,10 +45,10 @@ namespace Heliopause
 
         static Color? Dye(Outfit outfit,string name) => (outfit,name) switch
         {
-            (Outfit.Clothes,"SuitShell")=>new Color32(171,106,55,255),
-            (Outfit.Clothes,"SuitFlex")=>new Color32(50,65,61,255),
-            (Outfit.Clothes,"Bone")=>new Color32(116,91,61,255),
-            (Outfit.Clothes,"Gaiter")=>new Color32(50,60,75,255),
+            // Tan canvas with brown trim.
+            (Outfit.Clothes,"SuitShell")=>new Color32(150,112,70,255),
+            (Outfit.Clothes,"SuitFlex")=>new Color32(72,54,42,255),
+            (Outfit.Clothes,"Bone")=>new Color32(150,135,105,255),
             // Slate, so that it does not read as the field suit from afar.
             (Outfit.Cabin,"SuitShell")=>new Color32(74,88,96,255),
             (Outfit.Cabin,"SuitFlex")=>new Color32(34,38,43,255),
@@ -93,6 +93,11 @@ namespace Heliopause
             // Silicone on the palms and fingertips, rubbed pale.
             "GlovePad"=>(Kind.Rubber,new Color32(96,93,86,255),.32f,0),
             "Gaiter"=>(Kind.Rubber,new Color32(74,74,75,255),.30f,0),
+            // Of the everyday clothes alone. Leather scuffs pale as rubber does.
+            "Trouser"=>(Kind.Cloth,new Color32(58,66,78,255),.14f,0),
+            "Shirt"=>(Kind.Cloth,new Color32(176,168,152,255),.12f,0),
+            "Canvas"=>(Kind.Cloth,new Color32(88,92,72,255),.16f,0),
+            "Leather"=>(Kind.Rubber,new Color32(84,54,35,255),.36f,0),
             // Turned titanium keeps some of its own grey under any sky.
             "SuitAlloy"=>(Kind.Alloy,new Color32(158,155,149,255),.56f,.55f),
             // Polycarbonate with a breath of gold on it, against the glare.

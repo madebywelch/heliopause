@@ -31,6 +31,29 @@ def loudest_tenth(path):
 
 
 class FirstHour(unittest.TestCase):
+    def test_suit_audio(self):
+        # Follow the same outfit and intermediate undressed state as the visible glass.
+        self.assertIn("Hull==ShipType.Swift ? Outfit.Clothes", source("Expedition"))
+        self.assertIn("Suited(Outfit outfit) => outfit is Outfit.Cabin or Outfit.Field or Outfit.Cold;", source("Outfit"))
+        self.assertIn("Worn=bare?0:hinge.Shut", source("Visor"))
+        hearing = source("Hearing")
+        self.assertIn("Outfits.Suited(game.Outfit) && !PilotBody.Undressed", hearing)
+        self.assertIn("game.Outside && !game.Exterior && Suited(game) ? game.Visor.Worn : 0", hearing)
+        for name in ("OreAudio", "TripodVoices", "HoarbroomVoice"):
+            self.assertIn("density,Hearing.Helmet(game)", source(name), name)
+
+        sky = source("Soundscape")
+        self.assertLess(sky.index("here.Helmet=Hearing.Helmet(game)"), sky.index("if((scan-=dt)<=0)"))
+        self.assertIn("if(here.Helmet==0) target[(int)Layer.Helmet]=0", sky)
+        self.assertIn("visor = Helmet==0 ? 0", source("StormAudio"))
+        self.assertIn("if(Hearing.Suited(game) && !game.Breathless) Suit.Breathe", source("VesselAudio"))
+        suit = source("SuitVoice")
+        for rule in ("bool bare=!Hearing.Suited(game)", "bool worn=!bare && present",
+                     "hiss=Mathf.Lerp(hiss,worn?", "bool exposure=!bare && Elements.Loses",
+                     "bool low=!bare && game.AirWarning", "if(!bare) Fabric(dt)",
+                     "if(!Hearing.Suited(game) || game.Visor.Worn<=0", "Exposure(bare && present,dt)"):
+            self.assertIn(rule, suit)
+
     def test_contacts(self):
         # Same reference as MinuteViews.Fall inside the near distance.
         vessel = source("VesselAudio")

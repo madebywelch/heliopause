@@ -279,7 +279,10 @@ namespace Heliopause
                 float correction=clearance-Vector3.Dot(step,inward);
                 if(correction>0) step=(step+inward*correction).normalized*step.magnitude;
             }
-            for(int i=0;i<3 && step.sqrMagnitude>1e-10f;i++)
+            // The ground met by this step. Ground, plate and ground again take
+            // three turns before the stride along them is made.
+            var ground=Vector3.zero;
+            for(int i=0;i<4 && step.sqrMagnitude>1e-10f;i++)
             {
                 float length=step.magnitude;
                 var direction=step/length;
@@ -307,13 +310,20 @@ namespace Heliopause
                 {
                     // Lift along gravity without deflecting the walker sideways
                     // across a banked ramp. Keep speed along the walking surface.
+                    ground=wall.normal;
                     var tangent=direction-Up*(Vector3.Dot(direction,wall.normal)/Vector3.Dot(Up,wall.normal));
                     step=tangent.normalized*(length-free);
                 }
                 else
                 {
                     flags|=CollisionFlags.Sides;
-                    var face=Hull(wall.collider) ? Vector3.zero : Vector3.ProjectOnPlane(wall.normal,Up);
+                    // Beside a ship on a slope her plates lean over him. Sliding down
+                    // such a plate ends in the ground, which sends him back into it, and
+                    // he stands still. Follow the line where the two meet.
+                    bool leans=Vector3.Dot(wall.normal,Up)<0;
+                    var crease=leans ? Vector3.Cross(ground,wall.normal).normalized : Vector3.zero;
+                    if(crease!=Vector3.zero) { step=Vector3.Project(direction*(length-free),crease); continue; }
+                    var face=Hull(wall.collider) && !leans ? Vector3.zero : Vector3.ProjectOnPlane(wall.normal,Up);
                     step=Vector3.ProjectOnPlane(direction*(length-free),face.sqrMagnitude>.01f ? face.normalized : wall.normal);
                 }
             }

@@ -155,24 +155,45 @@ namespace Heliopause
             second=b;
         }
 
-        // Only the two nearest detailed suits need a visibility check.
-        internal string NearbyName(out Vector3 screen)
+        // Names follow the drawn body even when a crowd mesh replaces the suit.
+        internal struct NameTag
         {
-            screen=default;
-            for(int i=0;i<2;i++)
+            internal Vector3 head;
+            internal Vector2 at;
+            internal float distance,aim;
+            internal bool party;
+            internal CrewPilot pilot;
+        }
+        readonly List<NameTag> names=new();
+        int leader;
+
+        internal List<NameTag> NearbyNames(float w,float h)
+        {
+            names.Clear();
+            var eye=game.eyes.transform;
+            foreach(var view in views)
             {
-                var view=i==0?first:second;
-                var head=view?.Helmet;
-                if(!head || view.Pilot.Away) continue;
-                var eye=game.eyes.transform;
-                var point=head.position;
-                var projected=game.eyes.WorldToViewportPoint(point+eye.up*.25f);
-                if(projected.z<=0 || projected.x<.08f || projected.x>.92f || projected.y<.1f || projected.y>.93f) continue;
-                if(Physics.Linecast(eye.position,point,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore)) continue;
-                screen=projected;
-                return view.Pilot.Name;
+                if(!(view.Range<60) || view.Pilot.Away) continue;
+                var point=view.Head;
+                float distance=Vector3.Distance(point,eye.position);
+                if(distance>60) continue;
+                var p=game.eyes.WorldToViewportPoint(point);
+                if(p.z<=0 || p.x<.04f || p.x>.96f || p.y<.1f || p.y>.93f) continue;
+                // The reticle can rest on the chest as well as the face.
+                var chest=game.eyes.WorldToViewportPoint(point-eye.up*.65f);
+                float dx=(p.x-.5f)*w,dy=Mathf.Max(0,Mathf.Max(.5f-p.y,chest.y-.5f))*h;
+                float aim=dx*dx+dy*dy;
+                bool party=view.Pilot.Leader==leader;
+                if(distance>Complete && !party && aim>52*52) continue;
+                var label=game.eyes.WorldToViewportPoint(point+eye.up*.25f);
+                names.Add(new NameTag { head=point,at=new Vector2(label.x*w,(1-label.y)*h),
+                    distance=distance,aim=aim,party=party,pilot=view.Pilot });
             }
-            return null;
+            names.Sort((a,b)=>{
+                int order=a.distance.CompareTo(b.distance);
+                return order!=0?order:a.pilot.Peer.CompareTo(b.pilot.Peer);
+            });
+            return names;
         }
 
         View Find(int peer) => byPeer.TryGetValue(peer,out var view) ? view : null;
@@ -203,6 +224,7 @@ namespace Heliopause
         {
             if(me==null || pilots==null) { Dispose(); return; }
             foreach(var view in views) view.Pilot=null;
+            leader=me.Leader;
             Track(me);
             foreach(var p in pilots)
                 if(p!=null && p.Peer>=0 && p.Peer!=me.Peer) Track(p);
@@ -277,7 +299,9 @@ namespace Heliopause
             internal CrewPilot Pilot;
             CrewShip ship;
             CrewSuit suit;
-            internal Transform Helmet => suit?.VisibleHelmet;
+            // SuitRig rotates the helmet about a neck 1.40 m above its pivot.
+            // Use CrewSuit.Show's head heights on both sides of a detail change.
+            internal Vector3 Head => drawn+heading*Vector3.up*(seated?1.32f:Pilot.Frame.Crouched?1.11f:1.60f);
             VisorHinge glass;
             internal float Range { get; private set; }=float.PositiveInfinity;
             readonly CrewMotion replay=new();
@@ -441,11 +465,12 @@ namespace Heliopause
                 // On a ladder the arms and legs belong to its rungs.
                 var rungs=ground || seated || line ? null : Rungway.Under(deck.Pilot.Hull,deck.external?deck.ship?.Ladder:game.steps.Ladder,
                     Quaternion.Inverse(deck.rotation)*(drawn-deck.position),way);
-                bool whole=display.crowd?.Ready(Throng.People)!=true || seated || line || rungs!=null || this==display.first || this==display.second ||
+                var outfit=game.Crew.Get<CrewGear>()?.Worn(Peer)??Outfit.Field;
+                bool whole=display.crowd?.ReadyToWalk(outfit)!=true || seated || line || rungs!=null || this==display.first || this==display.second ||
                     busy && range<Holding;
                 glass.Step(dt,game.Crew.Get<CrewGear>()?.Sealed(Peer)!=false);
                 if(!seated && !frame.Floating) display.crowd?.Walk(Peer,Peer,drawn,heading,pace,frame.Pitch,frame.Crouched,grounded,frame.Outside && !game.InOrbit,!whole,glass.Shut,
-                    game.Crew.Get<CrewGear>()?.Worn(Peer)??Outfit.Field,facing,snap?null:suit);
+                    outfit,facing,snap?null:suit);
                 if(!whole)
                 {
                     Return(display);

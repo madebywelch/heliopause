@@ -291,9 +291,17 @@ namespace Heliopause
         {
             if(!(dt>0)) return;
             bool present=!game.Exterior && !game.Lost;
-            bool bare=!Outfits.Suited(game.Outfit);
+            bool bare=!Hearing.Suited(game);
             bool worn=!bare && present && Time.frameCount-frame<=1;
-            if(bare) volume=-1;
+            if(bare)
+            {
+                volume=-1;
+                alarm=fright=0;
+                sway=0;
+                facing=game.transform.eulerAngles.y;
+                crouched=game.Feet.Crouched;
+                if(fabric.isPlaying) fabric.Stop();
+            }
             Exposure(bare && present,dt);
             bool exposure=!bare && Elements.Loses(game.Outfit,game.Elements.Felt);
             bool low=!bare && game.AirWarning;
@@ -332,7 +340,7 @@ namespace Heliopause
                 if(!valve.isPlaying && valve.clip) valve.Play();
             }
             else if(valve.isPlaying) valve.Stop();
-            Fabric(dt);
+            if(!bare) Fabric(dt);
         }
 
         // Cloth is heard when the wearer turns quickly and when the knees fold.
@@ -371,7 +379,7 @@ namespace Heliopause
         // A glove drawn once across the glass, right in front of the face.
         internal void Wipe()
         {
-            if(game.Exterior || game.Settings.steps<=0) return;
+            if(!Hearing.Suited(game) || game.Visor.Worn<=0 || game.Exterior || game.Settings.steps<=0) return;
             fabric.clip=cloth.Next();
             fabric.volume=.11f*game.Settings.steps;
             fabric.pitch=1.12f;

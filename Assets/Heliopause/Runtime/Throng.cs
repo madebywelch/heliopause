@@ -31,8 +31,8 @@ namespace Heliopause
         // Then one figure for every class of ship, by its number.
         internal const int People=0, Trikes=1;
         internal static int Vessel(ShipType ship) => Trikes+ship.Id;
-        // And one for whoever wears no suit.
-        static readonly int Bare=Vessel(ShipType.All[^1])+1, Figures=Bare+1;
+        // People without a pressure suit keep their own silhouettes.
+        static readonly int Bare=Vessel(ShipType.All[^1])+1, Clothes=Bare+1, Figures=Clothes+1;
         const int Levels=6, Card=5, Hidden=255;
         const float Change=.3f; // seconds for one level to give way to the next
 
@@ -258,6 +258,37 @@ namespace Heliopause
             return new ThrongFigure("Crowd suit",new(){SeparateSuit=true,Whole=true,Targets=new[]{36000,7000,2200,-6},Limbs=limbs.ToArray()},source);
         }
 
+        // The jacket uses the field rig, with the man's own head and hands.
+        // Keep the complete wearer visible until every reduction is uploaded.
+        internal bool ReadyToWalk(Outfit outfit)
+        {
+            if(outfit!=Outfit.Clothes) return Ready(People);
+            if(!refused[Clothes] && game.Suits!=null)
+            {
+                refused[Clothes]=true;
+                try
+                {
+                    var source=new List<(Mesh,Matrix4x4,byte,byte[],bool)>();
+                    foreach(var (part,mesh,coat,pose) in game.Suits.Clothes())
+                    {
+                        int bone=Bone(part);
+                        bool arm=bone==SuitPose.Arm || bone==SuitPose.Arm+1;
+                        source.Add((mesh,pose,(byte)bone,Array.ConvertAll(coat,m=>Paint(m,arm && m && m.name=="Wool")),false));
+                    }
+                    foreach(var (mesh,bone,coat) in PilotBody.Pieces(true))
+                    {
+                        source.Add((mesh,Matrix4x4.identity,(byte)bone,Array.ConvertAll(coat,m=>Paint(m)),false));
+                        handsAndHead.Add(mesh);
+                    }
+                    figures[Clothes]=new ThrongFigure("Crowd clothes",new(){Whole=true,Targets=new[]{36000,7000,2200,900}},source);
+                    Bind();
+                }
+                catch(Exception error) { Debug.LogError($"Friends in clothes keep their complete figures. {error}"); }
+            }
+            return Ready(Clothes);
+        }
+        readonly List<Mesh> handsAndHead=new();
+
         // The man without a suit, standing on the same bones.
         void Undress()
         {
@@ -313,7 +344,7 @@ namespace Heliopause
             if(at<0) return;
             if(outfit==Outfit.None) Undress();
             ref var b=ref Ref(at);
-            b.Figure=outfit==Outfit.None && Ready(Bare)?Bare:People;
+            b.Figure=outfit==Outfit.Clothes?Clothes:outfit==Outfit.None && Ready(Bare)?Bare:People;
             b.Person=true;
             b.At=feet;
             b.Turn=facing;
@@ -541,7 +572,7 @@ namespace Heliopause
             internal float3 eye, sun, rest;
             internal float dt, focus, shade, lope;
             internal float wet;
-            internal int frame, forced;
+            internal int frame, forced, bare;
             internal float suitFocus;
             internal int ready; // bit per figure
 
@@ -577,7 +608,7 @@ namespace Heliopause
                 bool can=b.Drawn && (ready>>b.Figure&1)!=0;
                 seen&=can;
                 cast&=can;
-                float size=(b.Figure==People?suitFocus:focus)/math.max(.3f,b.Near-(b.Person?0:b.Radius*.7f));
+                float size=(b.Person && b.Figure!=bare?suitFocus:focus)/math.max(.3f,b.Near-(b.Person?0:b.Radius*.7f));
                 int level=forced>=0?forced:Choose(b.Figure,size,b.Level==Hidden?9:b.Level);
                 if(!seen || !b.Seen || b.Level==Hidden) { b.Level=(byte)level; b.Share=1; }
                 else if(level!=b.Level && b.Share>=1) { b.Last=b.Level; b.Level=(byte)level; b.Share=0; }
@@ -594,6 +625,8 @@ namespace Heliopause
                 if(b.Standing) next=last=b.Row;
                 float swell=(.5f-.5f*math.cos(2*math.PI*b.Breath))*math.lerp(1,2,b.Effort);
                 uint worn=(b.Person?1u<<31:0) | (b.Outside?1u<<24:0) | b.Lamps<<26 | (uint)b.Raised<<16 | (uint)(b.Outside?255*wet+.5f:0)<<8 | (uint)(255*math.saturate(swell*.5f)+.5f);
+                // As in SuitSkin, only the field suit needs room for a neck ring.
+                if(b.Figure==People) worn|=1u<<25;
                 rows[4*i]=new float4(b.At,0);
                 rows[4*i+1]=b.Turn.value;
                 rows[4*i+2]=new float4(math.asfloat(worn),2*last,2*next,b.Blend);
@@ -617,15 +650,15 @@ namespace Heliopause
                 b.Flip^=1;
                 int next=b.Row+(b.Flip==0?Bones:0);
                 int last=b.Row+(b.Flip==0?0:Bones);
-                if(span==1) { SuitPose.Solve(b.Gait,b.Slope,rest,breath,bones,next,b.Figure==People); b.Blend=1; }
+                if(span==1) { SuitPose.Solve(b.Gait,b.Slope,rest,breath,bones,next,b.Figure!=bare); b.Blend=1; }
                 else
                 {
                     // Solve for the moment this pose will be reached, so the
                     // feet stay with the ground they stand on.
-                    if(!still) SuitPose.Solve(b.Gait,b.Slope,rest,breath,bones,last,b.Figure==People);
+                    if(!still) SuitPose.Solve(b.Gait,b.Slope,rest,breath,bones,last,b.Figure!=bare);
                     var ahead=b.Gait;
                     ahead.Step(b.Travel,b.FloorFacing,b.Grounded,b.Crouched,b.Pitch,carries,false,dt*span);
-                    SuitPose.Solve(ahead,b.Slope,rest,breath,bones,next,b.Figure==People);
+                    SuitPose.Solve(ahead,b.Slope,rest,breath,bones,next,b.Figure!=bare);
                     b.Blend=0;
                 }
                 b.Span=span;
@@ -711,13 +744,18 @@ namespace Heliopause
                     figures[f]=null;
                 }
             }
+            if(handsAndHead.Count>0 && figures[Clothes]?.Settled!=false)
+            {
+                foreach(var mesh in handsAndHead) Object.Destroy(mesh);
+                handsAndHead.Clear();
+            }
             Forget();
             frame++;
             if(places.Count==0) { Submitted=0; Triangles=0; return; }
             if(!reachTable.IsCreated)
             {
                 reachTable=new(Figures*5,Allocator.Persistent);
-                for(int f=0;f<Figures;f++) for(int l=0;l<5;l++) reachTable[f*5+l]=Reach[f==Bare?3:math.min(f,Trikes+1)][l];
+                for(int f=0;f<Figures;f++) for(int l=0;l<5;l++) reachTable[f*5+l]=Reach[f==Clothes?People:f==Bare?3:math.min(f,Trikes+1)][l];
                 roomTable=new(Room,Allocator.Persistent);
             }
             Slopes(eyes.transform.position);
@@ -732,7 +770,7 @@ namespace Heliopause
                 frustum=frustum,tight=tight,reach=reachTable,eye=eyes.transform.position,rest=rest,dt=dt,shade=shade,
                 sun=RenderSettings.sun?(float3)RenderSettings.sun.transform.forward:new float3(0,-1,0),
                 lope=Legs.Lope(Orbit.GravityAt(game.Altitude)),suitFocus=Focus(eyes),focus=eyes.pixelHeight/(2*math.tan(math.radians(eyes.fieldOfView)*.5f))*QualitySettings.lodBias,
-                wet=game.Visor.Wetness,frame=frame,forced=Forced,ready=ready
+                wet=game.Visor.Wetness,frame=frame,forced=Forced,bare=Bare,ready=ready
             }.Schedule(top,32);
             new Deal{bodies=bodies,draws=draws,starts=starts,tight=tight,room=roomTable,prominent=prominent,top=top}.Schedule(job).Complete();
             people.SetData(rows,0,0,top*4);
@@ -770,7 +808,7 @@ namespace Heliopause
                     bool flat=f==People && l==Card;
                     var level=flat?null:figures[f].Levels[math.min(l,figures[f].Levels.Length-1)];
                     var mesh=flat?quad:level.Mesh;
-                    bool close=(f==People || f==Bare) && l<2;
+                    bool close=(f==People || f==Bare || f==Clothes) && l<2;
                     var block=blocks[k];
                     block.SetInteger("_CrowdFirst",first);
                     block.SetBuffer("_CrowdDraws",shown);
@@ -882,6 +920,7 @@ namespace Heliopause
             sample?.Dispose();
             if(bench) Object.Destroy(bench.gameObject);
             foreach(var figure in figures) figure?.Dispose();
+            foreach(var mesh in handsAndHead) Object.Destroy(mesh);
             foreach(var m in new[]{near,loose,far,glass,looseGlass,card}) Object.Destroy(m);
             Object.Destroy(quad);
             foreach(var b in new[]{people,joints,shown,mirrored}) b.Dispose();

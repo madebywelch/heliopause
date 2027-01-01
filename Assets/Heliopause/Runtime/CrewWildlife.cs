@@ -253,16 +253,19 @@ namespace Heliopause
 
         // A host can be on another planet. Retain only trusted Reedharts,
         // replacing the named herds on partial reports just as Follow does.
-        readonly List<(int peer,double sent,Sample animal)> harts=new();
+        // Each witness replaces only its own reports. A silent witness
+        // ages out at lookup and releases its list when it leaves.
+        readonly Dictionary<int,List<(double sent,Sample animal)>> harts=new();
 
         internal bool Hart(int peer,uint id,out Sample animal)
         {
-            foreach(var report in harts)
-                if(report.peer==peer && report.animal.pose.Id==id && Math.Abs(LifeClock.Now-report.sent)<Fresh)
-                {
-                    animal=report.animal;
-                    return true;
-                }
+            if(harts.TryGetValue(peer,out var reports))
+                foreach(var report in reports)
+                    if(report.animal.pose.Id==id && Math.Abs(LifeClock.Now-report.sent)<Fresh)
+                    {
+                        animal=report.animal;
+                        return true;
+                    }
             animal=default;
             return false;
         }
@@ -434,16 +437,23 @@ namespace Heliopause
             if(crew.IsHost)
             {
                 double time=LifeClock.Now;
-                for(int i=harts.Count-1;i>=0;i--)
+                if(harts.TryGetValue(source,out var reports))
                 {
-                    var old=harts[i];
-                    if(Math.Abs(time-old.sent)>=Fresh || old.peer==source &&
-                        (whole || Array.IndexOf(frame.Herds,old.animal.pose.Herd)>=0)) harts.RemoveAt(i);
+                    if(whole) reports.Clear();
+                    else for(int i=reports.Count-1;i>=0;i--)
+                    {
+                        var old=reports[i];
+                        if(Math.Abs(time-old.sent)>=Fresh || Array.IndexOf(frame.Herds,old.animal.pose.Herd)>=0)
+                            reports.RemoveAt(i);
+                    }
                 }
                 if(body==0 && seed==OceanWorld.Seed(0) && Math.Abs(time-frame.Sent)<Fresh)
                     for(int i=0;i<size;i++)
                         if(incoming[i].pose.Species==FaunaKinds.Reedhart && incoming[i].pose.Trust>=FaunaField.HartTrust)
-                            harts.Add((source,frame.Sent,incoming[i]));
+                        {
+                            reports??=harts[source]=new();
+                            reports.Add((frame.Sent,incoming[i]));
+                        }
             }
             if(tag==PastureTag) return crew.IsHost?Verdict.Applied:Verdict.Ignored;
             if(crew.LocalPeer<0 || body!=OceanWorld.World || seed!=OceanWorld.Seed(body) ||
@@ -701,7 +711,7 @@ namespace Heliopause
 
         internal override void Left(int peer)
         {
-            harts.RemoveAll(report=>report.peer==peer);
+            harts.Remove(peer);
             if(owner==peer) { owner=-1; Following=false; }
         }
     }

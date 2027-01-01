@@ -803,7 +803,7 @@ namespace Heliopause
             if(!Aimed) { Why=HomeRefusal.None; Price=default; return; }
             Stock=Field.BuildStock(site,Kind!=HomeKind.Pad);
             purse=site;
-            if(Drawing) { Measure(); return; }
+            if(Drawing) { Measure(Ledger,Field,game.FreightPeer,game.Creative,Bars.Steel); return; }
             if(Kit) Sides();
             var now=new HomePart(key,Panel,State(Panel));
             var state=(site,key,Panel,site.Revision,flipped,site.Anchor,spot,door|wind<<2|now.State<<4,edge);

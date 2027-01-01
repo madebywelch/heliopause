@@ -228,6 +228,14 @@ public static partial class ShoreBuilder
             // The quarter tells the shader that this is a loose piece.
             var tag = new Vector4(grade, rubble ? ore + .25f : ore, fold.x, fold.y);
             int start = vertices.Count, firstIndex = indices.Count;
+            bool broken = skin != null && rooted && ore == (int)Heliopause.Matter.Copper;
+            if (broken)
+                foreach (var face in faces)
+                {
+                    var copy = Face();
+                    copy.AddRange(face);
+                    hull.Add(copy);
+                }
             Vector3 sum = Vector3.zero;
             foreach (var face in faces)
             {
@@ -259,12 +267,14 @@ public static partial class ShoreBuilder
                 }
                 if (skin != null && rooted && ore == (int)Heliopause.Matter.Iron)
                     skin.IronFace(vertices, first, centre, across.normalized, turned, tag);
-                else skin?.Weather(vertices, first, centre, swell * Min(1.2f, a.magnitude + b.magnitude + c.magnitude), turned, tag, thumbed,
+                else if (!broken) skin?.Weather(vertices, first, centre, swell * Min(1.2f, a.magnitude + b.magnitude + c.magnitude), turned, tag, thumbed,
                     thumbed ? .11f : Max(.34f, .19f * (a.magnitude + b.magnitude + c.magnitude)));
                 face.Clear();
                 spare.Push(face);
             }
             faces.Clear();
+            if (broken) Break(Heliopause.Strata.Hash(state, 57), centre, a, b, c, new Vector4(grade, ore + .4f, fold.x, fold.y), skin,
+                swell * Min(1.2f, a.magnitude + b.magnitude + c.magnitude));
 
             // Taper and wear can twist a face so one triangle disagrees with
             // the whole fan. Wind the solid from inside the finished block.
@@ -282,6 +292,108 @@ public static partial class ShoreBuilder
                 }
             }
             return true;
+        }
+
+        readonly List<List<Vector3>> hull = new();
+        readonly Vector3[] hearts = new Vector3[5];
+
+        // Weathered copper ore falls apart along its joints. Part the finished
+        // block into five pieces that meet in open grooves, each with its own
+        // broken faces. Only the eye sees them, the solid stays as it was cut.
+        // The shade tells the shader how near a joint lies, for the green crust.
+        void Break(uint seed, Vector3 centre, Vector3 a, Vector3 b, Vector3 c, Vector4 tag, Geometry skin, float swell)
+        {
+            float Draw() => Heliopause.Strata.Draw(ref seed);
+            float round = 2 * PI * Draw();
+            for (int i = 0; i < 4; i++)
+            {
+                float turn = round + .5f * PI * (i + .6f * Draw()), away = .35f + .4f * Draw();
+                hearts[i] = new Vector3(away * Cos(turn), -.1f + .7f * Draw(), away * Sin(turn));
+            }
+            hearts[4] = new Vector3(.3f * Draw() - .15f, .8f, .3f * Draw() - .15f);
+            for (int i = 0; i < hearts.Length; i++)
+            {
+                var heart = hearts[i];
+                // As large as weathering leaves other rock, and one piece
+                // stands a little proud of the next.
+                float proud = swell * (.9f + .6f * Draw());
+                var grow = Vector3.one + proud * new Vector3(1 / a.magnitude, 1 / b.magnitude, 1 / c.magnitude);
+                foreach (var side in hull)
+                {
+                    var face = Face();
+                    foreach (var p in side) face.Add(Vector3.Scale(p, grow));
+                    faces.Add(face);
+                }
+                for (int j = 0; j < hearts.Length; j++)
+                    if (j != i) Cut((hearts[j] - heart).normalized, Joint(heart, hearts[j], Vector3.zero));
+                for (int j = 0; j < hearts.Length; j++)
+                {
+                    float deep = .06f + .12f * Draw();
+                    if (j == i) continue;
+                    // A deep groove below the crown would leave it standing like a table.
+                    if (i == 4 || j == 4) deep *= .4f;
+                    var outward = heart + hearts[j];
+                    outward.y = Max(.2f, outward.y);
+                    Strike((outward.normalized + (hearts[j] - heart).normalized).normalized, deep);
+                }
+                for (int k = 0; k < 3; k++)
+                {
+                    float turn = 2 * PI * Draw(), y = .15f + .6f * Draw(), deep = .05f + .15f * Draw();
+                    var n = new Vector3(Cos(turn), y, Sin(turn)) + .8f * heart;
+                    Strike(n.normalized, deep);
+                }
+                foreach (var face in faces)
+                {
+                    Vector3 middle = Vector3.zero, normal = Vector3.zero;
+                    foreach (var p in face) middle += p / face.Count;
+                    for (int k = 0; k < face.Count; k++)
+                        normal += Vector3.Cross(face[k] - middle, face[(k + 1) % face.Count] - middle);
+                    // The heart lies inside its piece. Axes that turn the other
+                    // way round mirror the block and with it every face.
+                    bool turned = Vector3.Dot(normal, middle - heart) < 0 ^ Vector3.Dot(Vector3.Cross(a, b), c) < 0;
+                    int first = skin.vertices.Count, count = face.Count;
+                    void Point(Vector3 p)
+                    {
+                        float gap = 1;
+                        for (int j = 0; j < hearts.Length; j++) if (j != i) gap = Min(gap, Joint(heart, hearts[j], p));
+                        skin.Add(centre + a * p.x + b * p.y + c * p.z, Lerp(.66f, .98f, gap / .24f), 0);
+                        skin.tags[^1] = tag;
+                    }
+                    foreach (var p in face) Point(p);
+                    Point(middle);
+                    for (int k = 0; k < count; k++)
+                    {
+                        int next = first + (k + 1) % count;
+                        skin.indices.Add(first + count);
+                        skin.indices.Add(turned ? next : first + k);
+                        skin.indices.Add(turned ? first + k : next);
+                    }
+                    face.Clear();
+                    spare.Push(face);
+                }
+                faces.Clear();
+            }
+            foreach (var side in hull) { side.Clear(); spare.Push(side); }
+            hull.Clear();
+        }
+
+        // How far a point of one piece lies from the joint with another.
+        static float Joint(Vector3 heart, Vector3 other, Vector3 p) =>
+            Vector3.Dot((other - heart).normalized, .5f * (heart + other) - p);
+
+        // Take a flake of this depth off the part that stands above the ground.
+        // The foot is wider, and measured there the cut would stay buried.
+        void Strike(Vector3 n, float deep)
+        {
+            float most = float.NegativeInfinity;
+            foreach (var face in faces)
+                for (int k = 0; k < face.Count; k++)
+                {
+                    Vector3 p = face[k], q = face[(k + 1) % face.Count];
+                    if (p.y >= 0) most = Max(most, Vector3.Dot(p, n));
+                    if (p.y >= 0 != q.y >= 0) most = Max(most, Vector3.Dot(Vector3.Lerp(p, q, p.y / (p.y - q.y)), n));
+                }
+            if (most > float.NegativeInfinity) Cut(n, most - deep);
         }
 
         // Slice only the visible skin. The solid, its seat in the ground and

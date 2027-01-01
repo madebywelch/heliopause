@@ -389,7 +389,6 @@ namespace Heliopause
             // Earth overhead shuts the weather out as well as a hull does.
             Sky=walking?Mathf.Lerp(.05f,1,GroundLedger.Sky(east,height,north)):1;
             here.Exposure=game.weather.StormSound.Exposure*Sky;
-            here.Helmet=walking?game.Visor.Worn:0;
             here.Land=wet?0:1;
             here.Height=Mathf.Max(0,height-Mathf.Max(floor,surface));
             here.Bare=Ease(10,38,drop)*(1-Ease(5,38,here.Height));
@@ -623,6 +622,10 @@ namespace Heliopause
             if(world!=World) Settle();
             playing=true;
             var ear=game.eyes.transform.position;
+            // The glass can come off between terrain scans. Release the taps
+            // quickly enough that they do not follow the pilot into clothes.
+            here.Helmet=Hearing.Helmet(game);
+            if(here.Helmet==0) target[(int)Layer.Helmet]=0;
             if((scan-=dt)<=0)
             {
                 scan=.12f;
@@ -644,7 +647,8 @@ namespace Heliopause
             for(int i=0;i<Layers;i++)
             {
                 float old=level[i];
-                float next=old+(target[i]-old)*(1-Mathf.Exp(-dt/Settling(i)));
+                float settling=i==(int)Layer.Helmet && here.Helmet==0 ? .025f : Settling(i);
+                float next=old+(target[i]-old)*(1-Mathf.Exp(-dt/settling));
                 if(audible[i])
                 {
                     // Let the sine fade bring a new voice just to Faint.

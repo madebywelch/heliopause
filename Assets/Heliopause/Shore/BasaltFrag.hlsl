@@ -933,7 +933,9 @@
                 #endif
                 [branch] if (vein.bare>.01)
                 {
-                    crystal = OreFace(Look(vein.ore),local,vein.axis,n,vein.broad,vein.grade,(1-.25*saturate(n.y)*step(ground,0)*(1-cutShare))*(1-.8*vein.fresh),
+                    OreLook look = Look(vein.ore);
+                    look.hollow = look.body ? saturate((.98-i.weather.r)/.32) : 0;
+                    crystal = OreFace(look,local,vein.axis,n,vein.broad,vein.grade,(1-.25*saturate(n.y)*step(ground,0)*(1-cutShare))*(1-.8*vein.fresh),
                         clamp(texel*6,.35,1.8),footprint);
                     // Dust and rust dull the open ground. Blocks and fresh holes keep their colours.
                     albedo = lerp(albedo,crystal.albedo*(.55+.62*i.weather.r)*(.72+.42*cavities),vein.bare*(1-.35*step(.001,ground)*(1-vein.fresh)));

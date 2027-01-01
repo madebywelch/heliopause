@@ -7,12 +7,11 @@ namespace Heliopause
     // kPa, the scale of every air display.
     internal struct OutsideAir
     {
-        // 75 percent is 15.9 kPa, the cabin of an airliner or a pass at 2,400 m.
-        // Nobody needs time to get used to that. By 13 kPa judgement goes, and
-        // the wearer is the last to notice. A visor that is shut asks for a
-        // little more before it opens, about 250 m of climb, so neither a slope
-        // nor the edge of a front can work it back and forth.
-        internal const float SeaLevel=21.2f, Least=75, Ample=77;
+        // On Vesper and in filtered air, short breaths below 12 kPa precede
+        // suit air at 10.6 kPa. Two extra points to reopen stop visor chatter.
+        internal const float SeaLevel=21.2f, Least=50, Ample=Least+2, EasyKPa=12;
+        // Keep the existing margin for unfiltered air on the other worlds.
+        internal const float OffworldLeast=75;
         // Below half an atmosphere nitrogen comes out of the blood of somebody
         // who was at ground pressure a moment ago, however rich the gas is.
         internal const float Bends=50;
@@ -26,6 +25,10 @@ namespace Heliopause
         internal static bool Breathable(float oxygen,float pressure,bool bare) =>
             oxygen>=(bare?Least:Ample) && pressure>=Bends;
 
+        internal static bool Ambient(int world,float oxygen,float pressure,bool bare) =>
+            world==0 ? Breathable(oxygen,pressure,bare) :
+            oxygen>=OffworldLeast+(bare?0:2) && pressure>=Bends;
+
         // Acid burns the lungs and grit in such a wind fills them. These are the
         // strengths at which the forecast warns of either.
         internal static bool Foul(in OchreStorms.Reading storm) =>
@@ -37,7 +40,7 @@ namespace Heliopause
         {
             var gas=WorldAtmosphere.Sample(world,level,0);
             float share=100*gas.OxygenKPa/SeaLevel;
-            return Breathable(share,gas.PressureKPa,true)?Mathf.Min(100,share):0;
+            return Ambient(world,share,gas.PressureKPa,true)?Mathf.Min(100,share):0;
         }
 
         // Shut is for places without any air, like the sea or a vacuum.
@@ -46,7 +49,7 @@ namespace Heliopause
             var gas=WorldAtmosphere.Sample(world,altitude,sky.PressureSeverity);
             float share=100*gas.OxygenKPa/SeaLevel;
             Oxygen=shut?0:gas.OxygenKPa;
-            Good=!shut && !Foul(sky.Hazard) && Breathable(share,gas.PressureKPa,bare);
+            Good=!shut && !Foul(sky.Hazard) && Ambient(world,share,gas.PressureKPa,bare);
             Fresh=Good?Mathf.Min(100,share):0;
         }
     }

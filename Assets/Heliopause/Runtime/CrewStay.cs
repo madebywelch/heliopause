@@ -25,6 +25,9 @@ namespace Heliopause
         public int PaidPrint;
         public GuestSave Guest;
         public ItemStack[] WaitingOre;
+        public long LockerOrder;
+        public int LockerPocket;
+        public ItemStack LockerDeposit;
         public string[] PilotHashes;
         public PilotProgress[] GuestAttributes;
         public int[] Climbers;
@@ -54,6 +57,7 @@ namespace Heliopause
         // A session begun without a solo flight keeps its homes in its own save, even if
         // its host starts a journey alone later.
         bool ownHomes;
+        internal string LockerPilot(int peer) => core.PilotHashes()[peer-1];
         internal bool OwnHomes => IsHost && ownHomes;
         internal HomeRecord HomesHere => ChangingHomes??(OwnHomes ? coming?.Homes : Journey.Homes);
         FlightRecord flight;
@@ -247,6 +251,7 @@ namespace Heliopause
             }
             own.Stay.Unpaid=unpaid.ToArray();
             Get<CrewHomes>().SavePrint(own);
+            Get<CrewHomes>().SaveLocker(own);
             if(IsHost)
             {
                 own.Homes=OwnHomes ? Get<CrewHomes>().ForChange() : null;
@@ -461,7 +466,8 @@ namespace Heliopause
             if(Crew.IsHost) Cutter.RestoreTripod(state.Tripod);
             Stores.Clear();
             if(state.Stores?.Length>0) Stores.Load(state.Stores);
-            if(Crew?.Get<CrewGear>()?.Kept is { Pack:not null } newer) RestoreGear(newer);
+            if(!Crew.Get<CrewHomes>().RestoreLocker(state) &&
+                Crew.Get<CrewGear>().Kept is { Pack:not null } newer) RestoreGear(newer);
             Goods.Restore(state);
             Crew.Get<CrewHomes>().PaidPrint=state.Stay.PaidPrint;
             BeginQuests(state);

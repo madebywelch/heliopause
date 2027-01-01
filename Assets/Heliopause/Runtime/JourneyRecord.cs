@@ -136,8 +136,10 @@ namespace Heliopause
         // 25: a greenhouse belongs to the lifting frame instead of its home.
         // 26: independently orbiting relays, including the time of loss.
         // 32: additional furniture and printer cases, paid yard jobs and crew print receipts.
+        // 33: guest departure status and ore waiting for room.
+        // 34: a reserved locker pocket and the last transfer result per guest.
         internal const int Schema=14, CrewShares=18, LargeHomes=19, FirstParked=20, CrewCharge=21,
-            ParkedShips=22, GuestCharge=23, Grips=24, RoofFreight=25, Relays=26, StoredDrills=27, Cases=28, PostCases=29, PrintedCases=30, PackCases=31, YardCases=32, GuestOre=33, LatestSchema=GuestOre, Sized=5;
+            ParkedShips=22, GuestCharge=23, Grips=24, RoofFreight=25, Relays=26, StoredDrills=27, Cases=28, PostCases=29, PrintedCases=30, PackCases=31, YardCases=32, GuestOre=33, LockerOrders=34, LatestSchema=LockerOrders, Sized=5;
         internal const int ParkedLimit=8;
         public string LastDelivery;
         public ShipRecord[] Parked=Array.Empty<ShipRecord>();
@@ -614,6 +616,12 @@ namespace Heliopause
                     Stay.WaitingOre!=null && Array.Exists(Stay.WaitingOre,s=>!Stuff.IsOre(s.Item) || !s.Valid)) return -1;
                 schema=GuestOre;
             }
+            if(Stay.LockerOrder!=0)
+            {
+                if((uint)Stay.LockerPocket>=ItemStore.Pack || !Stay.LockerDeposit.Valid) return -1;
+                schema=LockerOrders;
+            }
+            if(Homes?.LockerReceipts?.Length>0) schema=LockerOrders;
             schema=Math.Max(schema,CaseSchema(Pack));
             schema=Math.Max(schema,ShipCases(this));
             if(Parked!=null) foreach(var ship in Parked) schema=Math.Max(schema,ShipCases(ship));
@@ -1097,6 +1105,16 @@ namespace Heliopause
         public int WorkshopQuests;
         // Stock that friends had left in their ships when they last went.
         public VisitorRecord[] Visitors;
+        public LockerReceipt[] LockerReceipts;
+
+        [Serializable]
+        internal struct LockerReceipt
+        {
+            public string Pilot;
+            public long Order;
+            public bool Accepted;
+            public ItemStack Withdrawal;
+        }
 
         [Serializable]
         internal struct VisitorRecord
@@ -1259,6 +1277,7 @@ namespace Heliopause
                 visitors.Add(new VisitorRecord { Id=v.Key, Kg=v.Value, PrintNumber=debit.number, PaidRacks=debit.paid });
             }
             record.Visitors=visitors.ToArray();
+            record.LockerReceipts=new List<LockerReceipt>(ledger.LockerReceipts.Values).ToArray();
             return record;
         }
 
@@ -1273,6 +1292,9 @@ namespace Heliopause
                 if(v.PrintNumber!=0 && v.PaidRacks is >=0 and <=1000000) ledger.PrintDebits[v.Id]=(v.PrintNumber,v.PaidRacks);
             }
             if(!known) return;
+            if(record.LockerReceipts!=null) foreach(var receipt in record.LockerReceipts)
+                if(receipt.Pilot?.Length>0 && receipt.Order!=0 && receipt.Withdrawal.Valid)
+                    ledger.LockerReceipts[receipt.Pilot]=receipt;
             ledger.Workshop=record.WorkshopQuests & QuestBits.Workshop;
             if(record.Sites==null) return;
             foreach(var saved in record.Sites)

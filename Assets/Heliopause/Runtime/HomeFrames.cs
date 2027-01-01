@@ -420,10 +420,10 @@ namespace Heliopause
         }
 
         // The largest room towards that corner that can stand, and what it takes.
-        void Measure()
+        void Measure(HomeLedger ledger,IHomeWorld world,int peer,bool creative,int steel)
         {
             var a=site.Anchor;
-            bool canPay=Bars.Steel>=HomeShape.FrameKg;
+            bool canPay=steel>=HomeShape.FrameKg;
             var now=(site,key,wide,deep,site.Revision,Colour,site==draft?lift:0,a.East,a.North,a.Heading,canPay);
             if(now==drawnAs && Time.time<measured) return;
             if(now.site!=drawnAs.site || now.Revision!=drawnAs.revision || a.East!=drawnAs.east || a.North!=drawnAs.north || a.Heading!=drawnAs.heading || Time.time>=measured) soil.Clear();
@@ -436,7 +436,7 @@ namespace Heliopause
                 {
                     int z=area/x;
                     if(area%x!=0 || z>d) continue;
-                    var no=Raise(x,z);
+                    var no=Raise(x,z,ledger,world,peer,creative);
                     if(no==HomeRefusal.None)
                     {
                         Why=!canPay && Price.Kg>0?HomeRefusal.Steel:HomeRefusal.None;
@@ -454,7 +454,7 @@ namespace Heliopause
                 yield return HomeShape.Key(HomeShape.X(key)+(wide<0?-x:x),HomeShape.Z(key)+(deep<0?-z:z),HomeShape.Storey(key),HomeShape.Floor);
         }
 
-        HomeRefusal Raise(int w,int d)
+        HomeRefusal Raise(int w,int d,HomeLedger ledger,IHomeWorld world,int peer,bool creative)
         {
             Size=(w,d);
             shape.Clear();
@@ -477,23 +477,23 @@ namespace Heliopause
             }
             int floors=Outline(w,d);
             if(room.Count==0) return HomeRefusal.None;
-            foreach(var wish in room) if(!Field.Reaches(game.FreightPeer,site,HomeShape.Centre(wish.Key))) return HomeRefusal.Reach;
-            var plan=Ledger.Weigh(site,new HomeEdit { Action=HomeAction.Set, Peer=game.FreightPeer, Site=site==draft?(byte)0:site.Id, Revision=site.Revision, Anchor=site.Anchor, Run=room.ToArray() },Field);
+            foreach(var wish in room) if(!world.Reaches(peer,site,HomeShape.Centre(wish.Key))) return HomeRefusal.Reach;
+            var plan=ledger.Weigh(site,new HomeEdit { Action=HomeAction.Set, Peer=peer, Site=site==draft?(byte)0:site.Id, Revision=site.Revision, Anchor=site.Anchor, Run=room.ToArray() },world);
             int laid=0;
             foreach(var (_,now) in plan)
                 if(now.Kind==HomeKind.None) gone++;
                 else if(HomeShape.Slot(now.Key)==HomeShape.Floor && HomeShape.Storey(now.Key)==HomeShape.Storey(key)) laid++;
-            if(laid<floors) return Ledger.Left==HomeRefusal.None?HomeRefusal.Loose:Ledger.Left;
+            if(laid<floors) return ledger.Left==HomeRefusal.None?HomeRefusal.Loose:ledger.Left;
             // A wall that a tree is in the way of is left out and the rest stands.
             if(plan.Count-gone<shape.Count)
             {
-                (lacking,lack)=(shape.Count-plan.Count+gone,Ledger.Left);
+                (lacking,lack)=(shape.Count-plan.Count+gone,ledger.Left);
                 foreach(var part in shape) Whole-=HomeCost.Of(part.Kind);
                 shape.Clear();
                 foreach(var (_,now) in plan) if(now.Kind!=HomeKind.None) { shape.Add(now); Whole+=HomeCost.Of(now.Kind); }
             }
             Frames=shape.Count;
-            if(game.Creative) { Price=Whole=default; return HomeRefusal.None; }
+            if(creative) { Price=Whole=default; return HomeRefusal.None; }
             Price=HomeCost.Frames(Frames-gone);
             Whole=Whole-HomeCost.Frames(gone);
             return HomeRefusal.None;
@@ -742,6 +742,8 @@ namespace Heliopause
         }
 
         // Only what makes sense at this moment. The rest is on the page with the controls.
+        bool OfferRoom => Ready && !spent && !Wheel.Open;
+
         string Hints(HomeField.View view,ushort struck,ushort fixture,bool waiting)
         {
             // Take folds only an intact shelter panel. The crate can also remove
@@ -767,7 +769,7 @@ namespace Heliopause
             if(stretching) return spread?"Let go to set it":"Pull on";
 
             bool copy=target && (fixture==0 || view.Site.Fittings.TryGetValue(fixture,out var fitting) && HomeWheel.Find(fitting.Kind,out _,out _));
-            bool draw=Paving && Aimed || Drawing && Ready && !spent && !Wheel.Open;
+            bool draw=Paving && Aimed || Drawing && OfferRoom;
             string start=draw?"Hold click to draw":Ready && !Drawing?"Click set":"";
             string option=ArrayChoice?FromRamp?"T use parts":"T use Dray pallet":Paving?"T survey":null;
             bool rotate=!target && (HomeShape.Upright(Kind) || HomeShape.Fitted(Kind) || site==draft && draft!=null);

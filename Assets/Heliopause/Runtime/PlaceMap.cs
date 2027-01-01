@@ -694,7 +694,7 @@ namespace Heliopause
                 if(FocusedWorld>=0 && world!=FocusedWorld) continue;
                 for(int i=0;i<SurfacePinCount(world);i++) Include(game,world,i,null,pins[world][i]);
                 var crew=game.Crew?.Active==true?game.Crew.Get<CrewPlaces>():null;
-                if(crew!=null) foreach(var (owner,place) in crew.On(world))
+                if(crew!=null) foreach(var (owner,place,_) in crew.On(world))
                     if(!Known(world,place)) Include(game,world,-1,owner,place);
             }
             // A home costs no pin until selected. Reuse its anchor even

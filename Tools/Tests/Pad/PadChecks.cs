@@ -473,6 +473,8 @@ namespace Heliopause
             yield return Voyage();
             yield return Lose();
             Reached();
+            // Starting fresh replaces the flight used by Lose and Continue.
+            if(game.Hull==ShipType.Swift) yield return FirstQuests();
             yield return Quit();
         }
 
@@ -1862,8 +1864,18 @@ namespace Heliopause
             yield return Tap(Btn.R2);
             yield return Until(() => site.Parts.Count==2,5,"R2 sets the wall");
             yield return Frames(30);
-            // Taken back with a short L2, and set again.
-            yield return Tap(Btn.L2);
+            // On foot L2 presses above .38 and releases at .12 or below.
+            void Pull(float pressure) { l2=pressure; Send(); }
+            Pull(.25f);
+            yield return Frames(2);
+            Require(!game.Hands.Held(Act.TakeDown) && site.Parts.Count==2,"resting on L2 leaves the wall alone");
+            Pull(.45f);
+            yield return Frames(5);
+            Pull(.10f);
+            yield return Frames(1);
+            Require(game.Hands.Down(Act.TakeBack),"a partial L2 tap undoes on release");
+            Rest();
+            yield return Frames(1);
             Require(site.Parts.Count==1,"a short L2 takes it back");
             yield return Frames(4);
             if(game.Build.Offered>1)
@@ -1922,16 +1934,27 @@ namespace Heliopause
             yield return Frames(4);
             Require(site.Parts.Count==parts && site.Parts.ContainsKey(wall.Key) && game.Build.Undoing==0,
                 "held triggers neither build nor remove the wall on switch or release");
-            Set(Btn.L2,true);
+            Pull(.45f);
             yield return Until(()=>game.Build.Undoing>=.65f,2,"L2 starts taking the wall down");
-            Set(Btn.L2,false);
+            float worked=game.Build.Undoing;
+            Pull(.25f);
             yield return Frames(1);
-            Require(game.Build.Undoing>=.65f && !game.Hands.Down(Act.TakeBack) && site.Parts.Count==parts,
+            Require(game.Build.Undoing>worked,"easing L2 between the thresholds keeps removing");
+            worked=game.Build.Undoing;
+            Pull(.10f);
+            yield return Frames(1);
+            Require(game.Build.Undoing==worked && !game.Hands.Down(Act.TakeBack) && site.Parts.Count==parts,
                 "a short slip pauses removal without taking back the last edit");
-            Set(Btn.L2,true);
-            yield return Until(()=>game.Build.Undoing>=.85f,2,"L2 continues on the same wall");
-            Set(Btn.L2,false);
+            Pull(.25f);
             yield return Frames(1);
+            Require(game.Build.Undoing==worked && !game.Hands.Down(Act.TakeBack),"L2 between thresholds stays released after a slip");
+            Pull(.45f);
+            yield return Frames(1);
+            Require(game.Build.Undoing>worked,"L2 continues on the same wall");
+            yield return Until(()=>game.Build.Undoing>=.85f,2,"almost through the wall");
+            Pull(.10f);
+            yield return Frames(1);
+            Require(!game.Hands.Down(Act.TakeBack) && site.Parts.Count==parts,"a short resumed hold cannot undo");
             Set(Btn.L2,true);
             yield return Until(()=>site.Parts.Count==parts-1,2,"a short last press finishes the wall");
             Set(Btn.L2,false);

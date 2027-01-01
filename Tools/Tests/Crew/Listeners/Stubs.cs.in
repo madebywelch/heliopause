@@ -77,6 +77,7 @@ namespace Heliopause
         internal struct Form { internal double Contact,Deep; }
         internal static Form Shape(int w) => new() { Contact=200,Deep=2000 };
     }
+    static class CrewWildlife { internal const float AuthorityRadius=340; }
     static class Expedition { internal const int Doors=5; }
     static class Reactor { internal const float RatedKW=650,BoostKW=4200; }
     static class Transfer { internal static bool ValidHop(in CrewFrame f) => true; }

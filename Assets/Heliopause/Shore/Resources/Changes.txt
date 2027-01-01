@@ -1,3 +1,19 @@
+0536
+- You wear a canvas jacket, boots and a day pack, with bare hands
+- Friends keep their everyday clothes at a distance and in crowds
+- Breathe freely to 3 km on Vesper. Take a suit above 4.2 to 4.6 km
+- Guests keep their ore if disconnected at the furnace tray
+- Distant willow tops streak less along the crest of Vesper's hills
+- Nearby names stay clear of your aim and quest marker
+- Ferns have real fronds up close, no longer woven like a mat
+- Oil at home counts canisters taken straight from the printer
+- Copper outcrops are broken rock with green crust in the cracks
+- The furnace lists ready bars by material below the recipe
+- Hear Vesper directly in everyday clothes, without suit rustle
+- Reedharts look up and Ferndivers freeze when you dig nearby
+- Run along Swift on a slope without suddenly standing still
+- You can hear nearby Swifts lift off together
+
 0535
 - Tools, machines and the flight panel show their own progress
 - Fixed a crash that stopped players from joining a dedicated server

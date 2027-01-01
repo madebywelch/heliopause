@@ -1667,11 +1667,16 @@ namespace Heliopause
                 flight.ManualEntry(0,north/OceanWorld.Radius,speed<2?1:32,Vector3.down*speed);
                 e.weather.Simulate(e,dt);
                 float depth=0,submerged=0,fastestRise=0,spray=0,keelGap=float.PositiveInfinity;
-                float settled=-1;
+                float settled=-1, entry=-1, surface=0;
                 for(int frame=0;frame<hz*14;frame++)
                 {
                     flight.Tick(e,Vector3.zero,dt,e.Rotation);
                     var at=flight.Position;
+                    if(entry<0 && flight.WaterImpact>0)
+                    {
+                        entry=flight.ContactSpeed;
+                        surface=flight.WaveHeight;
+                    }
                     float immersion=flight.WaveHeight-at.y;
                     depth=Mathf.Max(depth,immersion);
                     spray=Mathf.Max(spray,flight.WaterImpact);
@@ -1697,8 +1702,19 @@ namespace Heliopause
                     Check(depth is >2 and <10 && keelGap>.6f,
                         $"shelf at north {north} arrests dive with deck {keelGap:F2} m over bed, "+label);
                 else if(speed==1000)
-                    Check(spray==1 && flight.ContactSpeed>970 && submerged>4 && depth is >18 and <35 &&
-                        settled>6,"full immersion under momentum "+label);
+                {
+                    // The engine is off, so air drag alone slows the dive on
+                    // its way down. Predict what is left of it at the water.
+                    var fall=Vector3.down*speed;
+                    var wind=e.weather.Airflow.Wind;
+                    float dragScale=e.Mass.DragScale;
+                    const float step=1f/10000;
+                    for(float height=32;height>surface;height+=fall.y*step)
+                        fall+=ProximityFlight.Drag(wind-fall,Squall.DensityAt(height),e.Rotation,dragScale,wind)*step;
+                    Check(spray==1 && Mathf.Abs(entry+fall.y)<5 && submerged>4 && depth is >18 and <35 &&
+                        settled>6,$"full immersion under momentum {label}, at the water {entry:F1} m/s, " +
+                        $"drag predicts {-fall.y:F1}, spray {spray:F2}");
+                }
                 e.damage.Service();
                 return depth;
             }

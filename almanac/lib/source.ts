@@ -139,10 +139,12 @@ export const system = readGame("world tables", () => {
     const [low, high] = find(suits, /new\("field suit",\d+,(-?\d+),(\d+)/).map(number);
     return { low, high };
   })();
-  const breath = (() => {
-    const [sea, share] = find(text("OutsideAir"), /SeaLevel=([\d.]+)f, Least=(\d+)/).map(number);
-    return (sea * share) / 100;
-  })();
+  const outsideAir = text("OutsideAir");
+  function breathLimit(id: string) {
+    const [sea, share] = find(outsideAir, /SeaLevel=([\d.]+)f, Least=(\d+)/).map(number);
+    const [offworld] = find(outsideAir, /OffworldLeast=(\d+)/).map(number);
+    return (sea * (id === "vesper" ? share : offworld)) / 100;
+  }
   // Elements.cs: seconds from well to fainting in the field suit, in the open.
   function endurance(celsius: number) {
     const [heater, limit] = find(elements, /Heater=(\d+), Limit=([\d.]+)f/).map(number);
@@ -154,6 +156,7 @@ export const system = readGame("world tables", () => {
 
   // The same rows for every world, so that two pages can be laid side by side.
   function facts(id: string): Fact[] {
+    const breath = breathLimit(id);
     const w = world(id);
     return [
       ["Diameter", round(w.diameter), "km"],

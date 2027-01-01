@@ -116,6 +116,7 @@ namespace Heliopause
             public float ground,heading,turn;
             public Corridor path;
             public Vector2 plant,shove;
+            public int displaced;
             public bool food,crop,down,wet; // At a plant, at the turf, wants to lie, stands in the shallows
             public bool gathered,shipward,placed;
             public float exposure;
@@ -210,6 +211,7 @@ namespace Heliopause
         public FaunaField(Expedition game)
         {
             this.game=game;
+            Homes.Cleared+=Built;
             models=new FaunaModels(game);
             flora=game.weather.GetComponent<FloraField>();
             for(int i=0;i<Capacity;i++) animals[i]=new Animal{trail=new Trail(),feet=new Feet()};
@@ -378,6 +380,32 @@ namespace Heliopause
             return false;
         }
 
+        // A newly laid floor can enclose even a sleeping animal. Correct the
+        // overlap before sensing, without taking a step through a finished wall.
+        // Widen the search over successive frames on a crowded building site.
+        void ClearFloor(ref Animal a)
+        {
+            ref var p=ref a.pose;
+            if(p.Species is not (FaunaKinds.Reedhart or FaunaKinds.Ferndiver)) return;
+            float size=Girth(in p);
+            if(Homes.Inside(World,p.East,p.North,RunRadius(size))<=0) { a.displaced=0; return; }
+            for(int k=0;k<8;k++)
+            {
+                int i=a.displaced++;
+                if(a.displaced==4096) a.displaced=0;
+                var step=Bearing(i*2.399963f)*(1.6f+1.35f*Mathf.Sqrt(i));
+                double x=p.East+step.x,z=p.North+step.y;
+                if(!Holds(p.Species,x,z,out float y,out var up) || Blocked(x,z,y,size) || Occupied(x,z,p.Id,3)) continue;
+                (p.East,p.North,a.ground,a.slope)=(x,z,y,up);
+                a.displaced=0;
+                a.trail.Clear();
+                a.forage.Reject();
+                Array.Clear(a.feet.anchors,0,a.feet.anchors.Length);
+                Array.Clear(a.feet.offsets,0,a.feet.offsets.Length);
+                return;
+            }
+        }
+
         bool Occupied(double x,double z,uint id,float space)
         {
             for(int i=0;i<Count;i++)
@@ -456,7 +484,10 @@ namespace Heliopause
                     flee=true;
                 }
             }
-            return flee?new Vector2(threat.x,threat.z).normalized:Vector2.zero;
+            if(!flee) return Vector2.zero;
+            // Directly under a vertical descent there is no horizontal bearing.
+            var away=new Vector2(threat.x,threat.z).normalized;
+            return away==Vector2.zero?Vector2.right:away;
         }
 
         void Decide(int index,float dt)
@@ -858,6 +889,7 @@ namespace Heliopause
             Array.Clear(cries,0,cries.Length);
             sunCheck=0;
             Array.Clear(heard,0,heard.Length);
+            Array.Clear(shies,0,shies.Length);
             Array.Clear(known,0,known.Length);
             Detector.Reset();
         }
@@ -892,6 +924,7 @@ namespace Heliopause
                 if(world!=-1) Clear();
                 seed=Seed(World); terrain=ReliefMap.Revision;
                 world=World;
+                dug=GroundLedger.Count;
             }
             eyeX=x;
             eyeZ=z;
@@ -934,6 +967,7 @@ namespace Heliopause
             {
                 Stage(dt);
                 searches=2;
+                if(world==0) for(int i=0;i<Count;i++) ClearFloor(ref animals[i]);
                 Muster(dt);
                 Sense(dt);
                 for(int i=0;i<Count;i++)
@@ -1075,6 +1109,7 @@ namespace Heliopause
         public void Dispose()
         {
             if(disposed) return;
+            Homes.Cleared-=Built;
             Clear();
             Hearths?.Dispose();
             Hearths=null;

@@ -19,6 +19,9 @@ namespace Heliopause
             public float best,stuck;     // The nearest it has come to the end of a dive, and for how long it has come no nearer
             public Vector2 tried;        // A way that proved to be shut
             public bool diving,watched;
+            public int heading;
+            public float score;
+            public Vector2 away;
             public double due,wantEast,wantNorth; // Where it means to be, asked for four times a second
             public FaunaAct want;
             public double startEast,startNorth,east,north; // Takeoff and refuge
@@ -178,6 +181,12 @@ namespace Heliopause
             bool calf=p.AgeYears<.2f && part==2;
             if(calf) dive=2.6f; // It lies where it was put until it is nearly stepped on
 
+            if(shy.heading>0)
+            {
+                SeekCover(ref a,ref shy,calf);
+                Pose(ref a,ref p,1,shy.threat,dt);
+                return;
+            }
             if(shy.diving)
             {
                 Flee(ref a,ref shy,near,dt,size,calf);
@@ -206,6 +215,20 @@ namespace Heliopause
             {
                 shy.hold=0;
                 if(shy.still<=45 || shy.look>=.35f) shy.still=0;
+            }
+
+            // A sound without a pursuer is a reason to hide in place.
+            for(int c=0;c<cueCount;c++)
+            {
+                ref readonly var cue=ref cues[c];
+                if(cue.Kind!=FaunaCueKind.Tool) continue;
+                var sound=To(in p,cue.East,cue.North);
+                if(sound.sqrMagnitude>.81f*cue.Loud*cue.Loud) continue;
+                p.Act=calf?FaunaAct.Lie:FaunaAct.Freeze;
+                p.Focus=sound;
+                Settle(ref a,ref p,calf,dt);
+                Pose(ref a,ref p,1,sound,dt);
+                return;
             }
 
             double clock=LifeClock.Now;
@@ -328,47 +351,61 @@ namespace Heliopause
                 (shy.startEast,shy.startNorth)=(p.East,p.North);
                 shy.turned=0;
             }
+            shy.away=a.shipward?p.Alert:-shy.threat.normalized;
+            if(shy.away==Vector2.zero) shy.away=p.Direction;
+            shy.heading=0;
+            shy.score=float.NegativeInfinity;
+            shy.bark=calf?float.PositiveInfinity:0;
+            a.member.Running=false;
+            a.trail.Clear();
+            SeekCover(ref a,ref shy,calf);
+        }
+
+        // Hold the escape bearing while checking at most three headings per tick.
+        void SeekCover(ref Animal a,ref Shy shy,bool calf)
+        {
+            ref var p=ref a.pose;
             var offset=new Vector2((float)(p.East-shy.startEast),(float)(p.North-shy.startNorth));
-            var away=a.shipward?p.Alert:-shy.threat.normalized;
-            if(away==Vector2.zero) away=p.Direction;
-            float best=float.NegativeInfinity;
+            var away=shy.away;
             float clearance=Relative(p.East,p.North,a.ground).sqrMagnitude;
-            for(int i=0;i<13;i++)
+            int end=Min(13,shy.heading+3);
+            for(int i=shy.heading;i<end;i++)
             {
-            float angle=(i%2==0?1:-1)*((i+1)/2)*.36f;
-            var d=away*Cos(angle)+Across(away)*Sin(angle);
-            // The first strides decide it. A trunk at its shoulder shuts a way that looks clear from afar.
-            float shut=0;
-            foreach(float s in Strides) if(!Passage(in p,d*s,clearance)) shut+=1.6f;
-            for(int j=0;j<3;j++)
-            {
-                float reach=calf?14+4*j:33+7*j;
-                // Intersect this heading with the refuge circle around takeoff.
-                if(offset!=Vector2.zero)
+                float angle=(i%2==0?1:-1)*((i+1)/2)*.36f;
+                var d=away*Cos(angle)+Across(away)*Sin(angle);
+                // The first strides decide it. A trunk at its shoulder shuts a way that looks clear from afar.
+                float shut=0;
+                foreach(float s in Strides) if(!Passage(in p,d*s,clearance)) shut+=1.6f;
+                for(int j=0;j<3;j++)
                 {
-                    float along=Vector2.Dot(offset,d);
-                    float square=reach*reach-offset.sqrMagnitude+along*along;
-                    if(square<0) continue;
-                    reach=Sqrt(square)-along;
-                    if(reach<=1.1f) continue;
+                    float reach=calf?14+4*j:33+7*j;
+                    // Intersect this heading with the refuge circle around takeoff.
+                    if(offset!=Vector2.zero)
+                    {
+                        float along=Vector2.Dot(offset,d);
+                        float square=reach*reach-offset.sqrMagnitude+along*along;
+                        if(square<0) continue;
+                        reach=Sqrt(square)-along;
+                        if(reach<=1.1f) continue;
+                    }
+                    double e=p.East+d.x*reach,n=p.North+d.y*reach;
+                    if(!Holds(p.Species,e,n,out float y,out _) || Blocked(e,n,y,p.Scale)) continue;
+                    // Never far from cover, and rather inside the border than out of it.
+                    float cover=Cover(e,n),half=Cover(p.East+.5*d.x*reach,p.North+.5*d.y*reach),home=Sqrt(DistanceSq(e-a.homeX,n-a.homeZ));
+                    float score=2.2f*Min(cover,.7f)+.7f*Min(half,.7f)+.8f*Vector2.Dot(d,away)-.012f*Max(0,home-Border*.8f)-(cover<Hidden?1.2f:0)+.3f*Vector2.Dot(d,p.Direction)-2*Max(0,Vector2.Dot(d,shy.tried)-.5f)-shut;
+                    if(score<=shy.score) continue;
+                    (shy.score,shy.east,shy.north)=(score,e,n);
                 }
-                double e=p.East+d.x*reach,n=p.North+d.y*reach;
-                if(!Support(e,n,out float y,out _)) continue;
-                // Never far from cover, and rather inside the border than out of it.
-                float cover=Cover(e,n),half=Cover(p.East+.5*d.x*reach,p.North+.5*d.y*reach),home=Sqrt(DistanceSq(e-a.homeX,n-a.homeZ));
-                float score=2.2f*Min(cover,.7f)+.7f*Min(half,.7f)+.8f*Vector2.Dot(d,away)-.012f*Max(0,home-Border*.8f)-(cover<Hidden?1.2f:0)+.3f*Vector2.Dot(d,p.Direction)-(Blocked(e,n,y,p.Scale)?1.5f:0)-2*Max(0,Vector2.Dot(d,shy.tried)-.5f)-shut;
-                if(score<=best) continue;
-                (best,shy.east,shy.north)=(score,e,n);
             }
-            }
-            if(best>float.NegativeInfinity) Behind(ref shy,in p);
+            shy.heading=end<13?end:0;
+            if(shy.heading>0) return;
+            if(shy.score>float.NegativeInfinity) Behind(ref shy,in p);
             else
             {
                 float reach=calf?14:30;
                 (shy.east,shy.north)=(shy.startEast+away.x*reach,shy.startNorth+away.y*reach);
             }
             shy.diving=true;
-            shy.bark=calf?float.PositiveInfinity:0;
             shy.hold=shy.still=0;
             shy.stuck=0;
             shy.best=float.PositiveInfinity;
@@ -412,7 +449,8 @@ namespace Heliopause
             Herd.Settle(ref m,false,true,dt);
             p.Rest=m.Rest;
             shy.turned+=dt;
-            if(shy.hold==0 && far>1.1f && shy.turned<14 && m.Rest==0)
+            if(m.Rest>0 && shy.turned<14) return;
+            if(shy.hold==0 && far>1.1f && shy.turned<14)
             {
                 if(far<shy.best-.5f) { shy.best=far; shy.stuck=0; }
                 else if((shy.stuck+=dt)>1.3f)
@@ -431,7 +469,7 @@ namespace Heliopause
                 m.Pace=Min(8.2f,2.2f+Sqrt(2*7*far)*.8f)/size;
                 p.Act=FaunaAct.Free;
                 // The haunches throw it from a standstill.
-                if(dt>0 && a.trail.count==0 && Vector2.Dot(p.Direction,way)>.6f && p.Speed<7.4f && far>8)
+                if(dt>0 && !a.trail.planning && !a.trail.braking && a.trail.retry<=0 && a.trail.count==0 && Vector2.Dot(p.Direction,way)>.6f && p.Speed<7.4f && far>8)
                 {
                     p.Speed+=4.6f*dt;
                     m.velocity=(m.velocity.sqrMagnitude>.01f?m.velocity.normalized:p.Direction)*p.Speed;
@@ -449,7 +487,7 @@ namespace Heliopause
             {
                 shy.bark=1; p.Act=FaunaAct.Call; p.ActAge=0;
             }
-            if(near<9 && shy.hold>.8f) { shy.tried=default; Plunge(ref a,ref shy,calf); shy.bark=1; return; }
+            if(near<9 && shy.hold>.8f && shy.turned<14) { shy.tried=default; Plunge(ref a,ref shy,calf); shy.bark=1; return; }
             // A stranger still in sight goes through the ordinary freeze
             // and habituation rules again after the look back.
             if(shy.hold<16+20*Herd.Vigilance(p.Id^0x51u)) return;

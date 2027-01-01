@@ -121,6 +121,7 @@ namespace Heliopause
                     box.y=pin.y-16;
                     if(StarMap.Overlaps(placeTags,box)) return;
                 }
+                placeTags.Add(box);
                 Plate(box,Graphite);
                 Text(box.x,box.y+1,label,15,aimedMark.tint,width,true,literal:true);
             }
@@ -288,7 +289,8 @@ namespace Heliopause
                 edge=true;
             }
             bool Obstructed(Rect area) => area.Overlaps(freight.icon) || area.Overlaps(freight.caption) ||
-                area.Overlaps(navigation) || area.Overlaps(questCard) || area.Overlaps(glass);
+                area.Overlaps(navigation) || area.Overlaps(questCard) || area.Overlaps(glass) ||
+                returning && area.Overlaps(new Rect(center.x-6,center.y-6,12,12));
             // DrawFollowed already makes Home secondary when a quest has its own mark.
             bool smallHome=sign==PlaceKind.Home && SmallHome(Inventory.OnFoot(game),quiet,ray);
             if(quiet || smallHome)
@@ -300,6 +302,9 @@ namespace Heliopause
                 game.Map.Signs.Draw(pin,18,sign.Value,accent);
                 return (box,default);
             }
+            // A full ship or home sign is 30 wide. Leave the dot clear,
+            // and let the caption try the opposite side if it crosses the aim.
+            if(returning && !edge && (pin-center).sqrMagnitude<24*24) pin.y=center.y-24;
             // Keep the name and range on the followed ore until the reticle takes over.
             bool walking=Inventory.OnFoot(game) && !returning && !keepLabel &&
                 (sign!=PlaceKind.Ore || !edge && (pin-center).sqrMagnitude<=52*52);

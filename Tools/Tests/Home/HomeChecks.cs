@@ -855,7 +855,7 @@ namespace Heliopause
             room.Units=1;
             float seconds=0;
             while(room.Oxygen<HomeAir.Breathable && seconds<60) { site.Air.Step(1/60f,94,none,1); seconds+=1/60f; }
-            Check(seconds is >18 and <20,$"one cell is breathable after {seconds:F1} s");
+            Check(seconds is >12 and <13,$"one cell is breathable after {seconds:F1} s");
             Set(Box(3,1));
             Check(site.Air.Rooms[0].Cells==3 && Math.Abs(site.Air.Rooms[0].Oxygen-room.Oxygen/3)<1e-9,"adding two cells of outside air thins it by three");
             for(int i=0;i<200;i++) { site.Air.Rooms[0].Units=1; site.Air.Step(1,94,none,1); }

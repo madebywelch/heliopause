@@ -10,7 +10,7 @@ namespace Heliopause
     // on one house, and what a look means. Failures come first.
     public static partial class HomeChecks
     {
-        static void Frames() => All(PaidPad,RunsOut,PackBuilding,Bars,Fittings,Halfway,Meanwhile,BuiltOn,OpenSteel,RoomRuns,Redrawn,Openings,Asks,Looks,Meant,Mixed,Large,Before0060);
+        static void Frames() => All(PaidPad,RunsOut,PackBuilding,Bars,Fittings,Halfway,Meanwhile,BuiltOn,OpenSteel,RoomRuns,RoomRetry,Redrawn,Openings,Asks,Looks,Meant,Mixed,Large,Before0060);
 
         const byte Steel=HomePart.Frame;
         static HomeRefusal Lay(HomeLedger ledger,IHomeWorld world,HomeSite site,IEnumerable<HomeWish> run,int peer=0) =>
@@ -683,6 +683,23 @@ namespace Heliopause
         }
 
         // Drawn too small and drawn again over it.
+        static void RoomRetry()
+        {
+            var ledger=new HomeLedger();
+            ledger.Provision(0,5000);
+            var hill=new Hill();
+            var pack=new ItemStore(ItemStore.Pack);
+            pack.Put(Inventory.Tool.Steel,7,-1);
+            var first=new HomeEdit { Action=HomeAction.Set, Anchor=Anchor(), Run=Drawn(1,1) };
+            Check(ledger.Commit(first,hill,out var site,pack)==HomeRefusal.None && ledger.Left==HomeRefusal.Steel &&
+                site.Parts.Count==1 && site.Parts.ContainsKey(HomeShape.Origin) && pack.Holds(Inventory.Tool.Steel)==2,
+                "seven steel buys only the floor");
+            var run=new HomeBuild(null).RetryOnFloor(site,ledger,hill,pack,Check);
+            var retry=new HomeEdit { Action=HomeAction.Set, Site=site.Id, Revision=site.Revision, Run=run };
+            Check(ledger.Commit(retry,hill,out _,pack)==HomeRefusal.None && ledger.Faces==5 && site.Parts.Count==6 && pack.Empty,
+                "the retry pays once for the five missing frames");
+        }
+
         static void Redrawn()
         {
             var hill=new Hill();
@@ -855,5 +872,34 @@ namespace Heliopause
             ".0},{\"Item\":0,\"Count\":0,\"Charge\":0.0},{\"Item\":0,\"Count\":0,\"Charge\":0.0},{\"Item\":0,\"Count\":0,\"Charge\":0.0},{\"Item\":0,\"Count\":0,\"Charge\":0.0},{\"Item\":0,\"Count\":0,\"Charge\":0"+
             ".0},{\"Item\":0,\"Count\":0,\"Charge\":0.0},{\"Item\":0,\"Count\":0,\"Charge\":0.0},{\"Item\":0,\"Count\":0,\"Charge\":0.0},{\"Item\":0,\"Count\":0,\"Charge\":0.0},{\"Item\":0,\"Count\":0,\"Charge\":0"+
             ".0},{\"Item\":0,\"Count\":0,\"Charge\":0.0},{\"Item\":0,\"Count\":0,\"Charge\":0.0},{\"Item\":0,\"Count\":0,\"Charge\":0.0}]}]}],\"Visitors\":[]}";
+    }
+
+    // The home-mend retry in one frame, before the room measurement can expire.
+    internal sealed partial class HomeBuild
+    {
+        internal HomeWish[] RetryOnFloor(HomeSite floor,HomeLedger ledger,IHomeWorld world,ItemStore pack,Action<bool,string> check)
+        {
+            site=floor;
+            key=HomeShape.Origin;
+            void Look()
+            {
+                Aimed=true;
+                Measure(ledger,world,0,false,pack.Holds(Inventory.Tool.Steel));
+            }
+            Look();
+            StartDrawing();
+            check(Why==HomeRefusal.Steel && !OfferRoom && !rectangle,"two steel neither offer nor start a drawing");
+            set=false;
+            Judge();
+            check(!Aimed && !OfferRoom,"looking away clears the draw offer");
+            Look();
+            check(Why==HomeRefusal.Steel && !OfferRoom && pack.Holds(Inventory.Tool.Steel)==2,"looking back still refuses without spending");
+            pack.Put(Inventory.Tool.Steel,23,-1);
+            Look();
+            check(OfferRoom && Price.Steel==25,"restocking in place restores the draw offer");
+            StartDrawing();
+            check(rectangle,"the retry starts a drawing");
+            return room.ToArray();
+        }
     }
 }

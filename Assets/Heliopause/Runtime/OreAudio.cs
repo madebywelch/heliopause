@@ -167,7 +167,7 @@ namespace Heliopause
             float distance=Vector3.Distance(point,game.eyes.transform.position);
             float loud=gain*Hearing.Level(density)*4/(4+distance);
             crack.transform.position=point;
-            air.cutoffFrequency=Hearing.Cutoff(distance,density,1);
+            air.cutoffFrequency=Hearing.Cutoff(distance,density,Hearing.Helmet(game));
             if(loud>0) Play(crack,breaks.Next(),loud*.88f*Softness(),pitch);
             if(ore is not (Matter.Graphite or Matter.Quartz or Matter.Opal or Matter.Diamond))
                 Play(ring,rings.Next(),loud*.34f,pitch*.84f);

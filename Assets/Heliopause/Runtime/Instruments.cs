@@ -10,7 +10,7 @@ namespace Heliopause
         internal static readonly Color frost = CabinLight.Porcelain, amber = CabinLight.Cabin;
         readonly Color panel = CabinLight.Overlay;
 
-        public const string BuildNumber="0535";
+        public const string BuildNumber="0536";
         const string BuildLabel="Build "+BuildNumber;
         public bool ShowFps { get; private set; } = true;
         WhatsNew news; // Covers the same corner as the list of sounds
@@ -501,6 +501,11 @@ namespace Heliopause
                 DrawQuestPin();
             if(helm) LandedHint(w,h);
             if(chosen.markers) DrawPins(w,h,scale);
+            else
+            {
+                placeTags.Clear();
+                if(questCard.width>0) placeTags.Add(questCard);
+            }
             if (game.Stuck.Length>0) Strip(game.Stuck,Inventory.OnFoot(game)?h-236:h-128,w);
             if(game.Exterior) return;
             if(game.Pack.Scoped) { AimMode(w,h); return; }
@@ -529,6 +534,8 @@ namespace Heliopause
                 return;
             }
             if(onFoot && (game.Hands.Line>=0 || game.Writing)) return;
+            if(chosen.hud && !shots.Framing && !game.Pack.Scanner.Aiming && !game.pointer.MapFocused &&
+                game.Crew?.Display is CrewDisplay crew) DrawNames(crew,w,h);
             if(onFoot) DrawHotbar(w,h,scale);
             if(onFoot) DrawBuild(w,h);
             if(onFoot && game.BareHands)
@@ -551,6 +558,45 @@ namespace Heliopause
             }
             else if (chosen.dot==2 && !game.pointer.MapFocused && !game.Route.Active && !game.Pack.Scanner.Aiming && helm)
                 Fill(w*.5f-1.5f,h*.5f-1.5f,3,3,CabinLight.Alpha(frost,.62f));
+        }
+
+        void DrawNames(CrewDisplay crew,float w,float h)
+        {
+            var names=crew.NearbyNames(w,h);
+            if(names.Count==0) return;
+            var aim=new Rect(w*.5f-32,h*.5f-32,64,64);
+            var prompt=new Rect(w*.5f-200,h*.5f+8,400,44);
+            int drawn=0,checks=0;
+            bool TryName(CrewDisplay.NameTag tag)
+            {
+                string name=tag.pilot.Name;
+                if(string.IsNullOrEmpty(name)) return false;
+                face.fontSize=15;
+                float width=StarMap.Measure(face,name)+20;
+                var box=new Rect(tag.at.x-width*.5f,tag.at.y-28,width,26);
+                if(box.Overlaps(aim)) box.y=aim.y-32;
+                var space=new Rect(box.x-4,box.y-4,width+8,34);
+                if(space.x<0 || space.xMax>w || space.y<54 || space.yMax>h-112 ||
+                    space.Overlaps(prompt) || StarMap.Overlaps(placeTags,space)) return false;
+                checks++;
+                if(Physics.Linecast(game.eyes.transform.position,tag.head,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore)) return false;
+                placeTags.Add(box);
+                Plate(box,ink);
+                Plain(box.x,box.y-2,name,15,tag.party?water:frost,width,TextAnchor.MiddleCenter);
+                drawn++;
+                return true;
+            }
+            // One deliberate look, the two nearest, then room for party members.
+            int focus=-1;
+            float best=52*52;
+            for(int i=0;i<names.Count;i++)
+                if(names[i].aim<best) { best=names[i].aim; focus=i; }
+            if(focus>=0) TryName(names[focus]);
+            for(int i=0;i<names.Count && drawn<4 && checks<8;i++)
+            {
+                var tag=names[i];
+                if(i!=focus && (tag.party || i<2 && tag.distance<14)) TryName(tag);
+            }
         }
 
         void WindowMessages()
@@ -584,15 +630,6 @@ namespace Heliopause
             var hands=game.Hands;
             if(game.ReadingPanel || game.Paused || !game.Settings.hud || game.damage.Surveying || game.Pack.Scoped ||
                 hands.ToolRing || game.Build?.Choosing==true || hands.Line>=0 || game.Writing) return;
-            if(game.Crew?.Display is CrewDisplay crew && crew.NearbyName(out var pointOnScreen) is string pilot)
-            {
-                float x=w*pointOnScreen.x,y=h*(1-pointOnScreen.y)-28;
-                face.fontSize=15;
-                titleLine.text=pilot;
-                float width=face.CalcSize(titleLine).x+20;
-                Plate(new Rect(x-width*.5f,y,width,26),ink);
-                Plain(x-width*.5f,y-2,pilot,15,water,width,TextAnchor.MiddleCenter);
-            }
             bool action=game.Target!=null || game.Prompt.Length>0 || game.Stuck.Length>0 || game.CraneSeen ||
                 game.Walk.State==Spacewalk.Phase.Clipped || game.Walk.Floating || game.Pack.Scanner.Aiming;
             bool build=game.Build?.Active==true;

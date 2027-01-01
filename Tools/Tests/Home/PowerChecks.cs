@@ -630,11 +630,15 @@ namespace Heliopause
             host.Power.Set(1,true,HomePower.Battery);
             guest.Power.Level(guest,host.Power.Charges(),0);
             Check(guest.Power.Of(1)==HomePower.Battery && guest.Power.Of(2)==0,"a guest reads a full and an empty battery apart");
+            var reading=new CrewHomes.PowerReading();
             string Meter(double kWh) => $"{100*kWh/HomePower.Battery:0}% {kWh:0.0}";
             foreach(double boundary in new[]{5.46,5.45,.00001})
             {
                 host.Power.Set(1,true,boundary-.00001);
                 host.Power.Set(2,true,boundary+.00001);
+                reading.Read(host,0,0);
+                var previous=reading.Packet(host.Power);
+                Check(reading.Same(previous,host.Power),"unchanged battery readings need no packet");
                 var charges=host.Power.Charges();
                 guest.Power.Level(guest,charges,0);
                 foreach(ushort id in new ushort[]{1,2})
@@ -642,6 +646,11 @@ namespace Heliopause
                         $"guest charge agrees on both sides of {boundary} kWh");
                 Check(!HomePower.SameCharge(BitConverter.ToUInt16(charges,2),BitConverter.ToUInt16(charges,HomePower.ChargeBytes+2)),
                     $"send a meter change across {boundary} kWh");
+                // Keep the total charge fixed so only the individual readings can trigger a send.
+                host.Power.Set(1,true,boundary+.00001);
+                host.Power.Set(2,true,boundary-.00001);
+                reading.Read(host,0,0);
+                Check(!reading.Same(previous,host.Power),$"a guest needs a new packet across {boundary} kWh");
             }
             var moved=CrewHomes.Moved(3,9,1.5,.5,100);
             using var r=new BinaryReader(new MemoryStream(moved));

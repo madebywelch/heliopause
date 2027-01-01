@@ -16,7 +16,7 @@ export default {
     fitting("AirUnit", "Materials"),
     ["Filling", "0.8", "kW"],
     ["Target pressure", "101.3", "kPa"],
-    ["One empty cell to breathable", "≈19", "s"],
+    ["One empty cell to breathable", "≈13", "s"],
     ["Full power, sealed room", "20", "°C"],
   ],
   sections: [

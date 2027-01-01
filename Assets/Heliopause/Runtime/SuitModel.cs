@@ -118,7 +118,8 @@ namespace Heliopause
                     if(rack.ContainsKey(name) || !field.TryGetValue(name,out var same)) continue;
                     var coat=same.coat;
                     if(name.EndsWith("Glove",StringComparison.Ordinal)) coat=Array.ConvertAll(coat,m=>m?finish.Coat(outfit,m.name)??m:m);
-                    rack[name]=(same.mesh,coat);
+                    // Hands, neck and head in everyday clothes are the man's own, see PilotBody.
+                    rack[name]=(outfit==Outfit.Clothes?null:same.mesh,coat);
                 }
                 racks[(int)outfit]=rack;
             }
@@ -175,6 +176,13 @@ namespace Heliopause
             mesh.UploadMeshData(true);
             owned.Add(mesh);
             return (mesh,coat);
+        }
+
+        internal IEnumerable<(string part,Mesh mesh,Material[] coat,Matrix4x4 pose)> Clothes()
+        {
+            Tailor();
+            foreach(var (name,cut) in racks[(int)Outfit.Clothes])
+                if(cut.mesh) yield return (name,cut.mesh,cut.coat,finish.Pose);
         }
 
         // Puts a suit on any figure that has the parts, or only on some of them.

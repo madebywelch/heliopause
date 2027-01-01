@@ -51,7 +51,7 @@ Stand Pose(float4 tag,uint id)
     o.size=1+t.w;
     // Only the chest swells and carries the collar under the neck ring.
     uint worn=asuint(state.x);
-    o.worn=part.x==0?worn|(1u<<25):worn&~255u;
+    o.worn=part.x==0?worn:worn&~(255u|(1u<<25));
     o.paint=part.y;
     o.tab=half4(_CrowdBodies[body+3].rgb,draw.y);
     return o;

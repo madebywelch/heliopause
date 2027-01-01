@@ -35,7 +35,6 @@ namespace Heliopause
             float metres=(game.eyes.transform.position-at).magnitude;
             if(metres>=Far) return;
             float density=game.weather.LocalAir.Density, open=game.weather.StormSound.Exposure;
-            bool walking=game.Outside && !game.Exterior;
             // Many separate flakes add up in power, not in amplitude.
             float gain=Mathf.Sqrt(Mathf.Clamp01(load))*VesselAudio.Answer*game.Settings.steps*
                 Hearing.Level(density)*open*game.Passage.Gain;
@@ -43,7 +42,7 @@ namespace Heliopause
             if(!clip) return;
             voice.transform.position=at;
             muffle.cutoffFrequency=Mathf.Min(game.Passage.Cutoff,
-                Hearing.Aperture(Hearing.Cutoff(metres,density,walking?game.Visor.Worn:0),open));
+                Hearing.Aperture(Hearing.Cutoff(metres,density,Hearing.Helmet(game)),open));
             voice.clip=clip;
             voice.volume=gain;
             voice.Play();

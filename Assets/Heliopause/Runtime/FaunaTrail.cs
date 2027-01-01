@@ -11,7 +11,9 @@ namespace Heliopause
         {
             public double x,z;
             public Vector2 forward;
-            public float remaining;
+            public float remaining,score;
+            public int next;
+            public Vector2 course,prior,chosen;
         }
 
         static Vector2 Across(Vector2 direction) => new(direction.y,-direction.x);
@@ -52,26 +54,32 @@ namespace Heliopause
                 z/=n;
                 path.remaining-=dt;
                 var course=lead.member.Course;
-                if(path.remaining<=0 || DistanceSq(path.x-x,path.z-z)<8*8 ||
+                if(path.next>0 || path.remaining<=0 || DistanceSq(path.x-x,path.z-z)<8*8 ||
                     Vector2.Dot(course,path.forward)<-.15f)
-                    path=Pick(family,course,path.forward,x,z);
+                    path=Pick(family,course,path,x,z);
                 for(int j=i;j<Count;j++)
                     if(animals[j].pose.Herd==family && animals[j].pose.Running) animals[j].path=path;
             }
         }
 
-        Corridor Pick(uint family,Vector2 course,Vector2 prior,double x,double z)
+        Corridor Pick(uint family,Vector2 course,Corridor path,double x,double z)
         {
             // Prefer routes wide enough for the entire group. Points on
             // successive cross-sections use actual slope, rocks and trees.
-            float best=float.NegativeInfinity;
-            Vector2 chosen=course;
-            for(int k=0;k<=10;k++)
+            if(path.next==0)
+            {
+                path.course=course;
+                path.prior=path.forward;
+                path.score=float.NegativeInfinity;
+            }
+            course=path.course;
+            int end=Math.Min(11,path.next+3);
+            for(int k=path.next;k<end;k++)
             {
                 float angle=(k%2==0?-1:1)*((k+1)/2)*.34f;
                 var dir=course*Mathf.Cos(angle)+Across(course)*Mathf.Sin(angle);
                 var right=Across(dir);
-                float score=7*Vector2.Dot(dir,course)+4*Vector2.Dot(dir,prior);
+                float score=7*Vector2.Dot(dir,course)+4*Vector2.Dot(dir,path.prior);
                 int least=5,total=0,members=0;
                 for(int j=0;j<Count;j++)
                 {
@@ -93,23 +101,36 @@ namespace Heliopause
                     least=Math.Min(least,reaches);
                 }
                 score+=total*2.5f/members+least*1.35f;
-                if(score<=best) continue;
-                best=score;
-                chosen=dir;
+                if(score<=path.score) continue;
+                path.score=score;
+                path.chosen=dir;
             }
-            return new Corridor {x=x+chosen.x*18,z=z+chosen.y*18,forward=chosen,remaining=2.25f};
+            // Run down the best clear lane so far while the wider turns are checked.
+            path.next=end<11?end:0;
+            path.forward=path.chosen;
+            path.x=x+path.forward.x*18;
+            path.z=z+path.forward.y*18;
+            path.remaining=2.25f;
+            return path;
         }
 
         // Resolve short detours in metres, never in the rotating ship frame.
-        // A retained route belongs to the animal; scratch search space is
-        // shared and has a fixed per-frame expansion budget.
+        // Keep the frontier with the animal while other walkers take their turns.
         const int Reach=5, Fine=14, Width=Fine*2+1, Cells=Width*Width, Center=Cells/2;
         const float Step=1.1f;
-        readonly int[] queue=new int[Cells],parent=new int[Cells],depth=new int[Cells];
+        sealed class Search
+        {
+            public readonly int[] queue=new int[Cells],parent=new int[Cells],depth=new int[Cells];
+            public int head,count,best,bypass;
+            public float score;
+            public Vector2 goal;
+        }
         int searches;
 
         sealed class Trail
         {
+            public Search search;
+            public bool planning;
             public readonly Vector2[] points=new Vector2[Cells];
             public double east,north;
             public Vector2 desired;
@@ -126,6 +147,7 @@ namespace Heliopause
             // several metres while circling the same pair of obstacles.
             public void Progress(in FaunaContact p,bool wants,float dt)
             {
+                if(planning && wants) return;
                 if(!wants || !p.Running && !p.Regrouping && p.Act!=FaunaAct.Walk) { duration=0; attempt=0; return; }
                 if(braking || pivot && count>0 && Mathf.Abs(p.TurnRate)>.1f) return;
                 if(duration==0 || DistanceSq(p.East-originX,p.North-originZ)>2.25f)
@@ -146,7 +168,7 @@ namespace Heliopause
             {
                 count=0;
                 retry=check=avoid=0;
-                pivot=braking=false;
+                planning=pivot=braking=false;
             }
         }
 
@@ -161,10 +183,12 @@ namespace Heliopause
         bool Bypass(in FaunaContact p,Trail trail,Vector2 ahead,Vector2 side,float clearance)
         {
             if(Vector2.Dot(side,p.Direction)<0) side=-side;
-            for(int i=1;i<=6;i++)
-            for(int sign=1;sign>=-1;sign-=2)
+            var search=trail.search;
+            int end=Math.Min(12,search.bypass+3);
+            while(search.bypass<end)
             {
-                float angle=sign*i*(Mathf.PI/12);
+                int k=search.bypass++;
+                float angle=((k&1)==0?1:-1)*(1+k/2)*(Mathf.PI/12);
                 var dir=Mathf.Cos(angle)*ahead+Mathf.Sin(angle)*side;
                 if(Vector2.Dot(dir,p.Alert)<-.16f || trail.avoid>0 && Vector2.Dot(dir,trail.block)>.88f ||
                     !Passage(in p,dir*.012f,clearance) || !Passage(in p,dir*.10f,clearance)) continue;
@@ -186,8 +210,32 @@ namespace Heliopause
 
         bool Plan(in FaunaContact p,Trail trail,Vector2 goal,float clearance)
         {
+            var search=trail.search??=new Search();
+            var queue=search.queue;
+            var parent=search.parent;
+            var depth=search.depth;
+            if(!trail.planning)
+            {
+                search.goal=goal;
+                search.bypass=trail.alarm && !p.Predator && trail.attempt==0?0:12;
+                search.head=0;
+                search.count=1;
+                search.best=Center;
+                search.score=float.MaxValue;
+                Array.Clear(parent,0,Cells);
+                queue[0]=Center;
+                parent[Center]=-1;
+                depth[Center]=0;
+            }
+            goal=search.goal;
+            trail.planning=false;
             Vector2 ahead=goal.normalized,side=new(ahead.y,-ahead.x);
-            if(trail.alarm && !p.Predator && trail.attempt==0 && Bypass(in p,trail,ahead,side,clearance)) return true;
+            if(search.bypass<12)
+            {
+                if(Bypass(in p,trail,ahead,side,clearance)) return true;
+                trail.planning=true;
+                return false;
+            }
             if((p.Id&1)!=0) side=-side;
             // Change the grid orientation and spacing after a failed escape.
             // A narrow, diagonal gap can lie between all eight first edges.
@@ -202,17 +250,14 @@ namespace Heliopause
                 stride=.24f;
             }
             Vector2 Point(int i) => ((i%Width-Fine)*side+(i/Width-Fine)*ahead)*stride;
-            Array.Clear(parent,0,Cells);
-            queue[0]=Center;
-            int count=1,best=Center;
-            parent[Center]=-1;
-            depth[Center]=0;
-            float score=float.MaxValue;
+            int count=search.count,best=search.best;
+            float score=search.score;
             // The assigned formation slot itself may lie inside a rock.
             // Route toward the herd and reassess spacing after each step.
             Vector2 target=p.Regrouping?goal.normalized*(Reach*Step):
                 Vector2.ClampMagnitude(goal,Reach*Step);
-            for(int head=0;head<count;head++)
+            int head=search.head,endHead=head+48;
+            for(;head<count && head<endHead;head++)
             {
                 int from=queue[head];
                 for(int r=1;r>=-1;r--)
@@ -254,6 +299,15 @@ namespace Heliopause
                     best=i;
                 }
             }
+            if(head<count)
+            {
+                search.head=head;
+                search.count=count;
+                search.best=best;
+                search.score=score;
+                trail.planning=true;
+                return false;
+            }
             if(best==Center || !escape && !trail.alarm && score>=target.sqrMagnitude) return false;
             trail.pivot=true;
             trail.tolerance=escape?.008f:.18f;
@@ -264,12 +318,12 @@ namespace Heliopause
             for(int i=best;i!=Center;i=parent[i]-1) trail.points[trail.count++]=Point(i);
             // Skip intermediate grid corners only when the full swept
             // segment stays walkable. This avoids stair-stepping diagonals.
-            int corners=0;
+            int corners=0,shortcuts=48;
             var start=Vector2.zero;
             for(int i=trail.count-1;i>=0;)
             {
                 int end=i;
-                for(int j=i-1;j>=0;j--)
+                for(int j=i-1;j>=0 && shortcuts>0;j--)
                 {
                     var segment=trail.points[j]-start;
                     if(segment.sqrMagnitude>16) break;
@@ -280,6 +334,8 @@ namespace Heliopause
                             !Passage(in p,direction*.01f,clearance) || !Passage(in p,direction*.10f,clearance)) break;
                     }
                     int n=Mathf.CeilToInt(segment.magnitude/(escape?.12f:.32f));
+                    if(n+1>shortcuts) break;
+                    shortcuts-=n+1;
                     bool clear=true;
                     for(int k=1;k<n;k++)
                     {
@@ -316,10 +372,10 @@ namespace Heliopause
             if((trail.retry-=dt)>0) return Vector2.zero;
             if(trail.count==0)
             {
-                if((trail.check-=dt)>0) return goal;
+                if(!trail.planning && (trail.check-=dt)>0) return goal;
                 trail.check=.20f;
                 float distance=Mathf.Min(goal.magnitude,1.5f+.32f*p.Speed);
-                bool open=trail.attempt==0 && trail.avoid<=0 && Passage(in p,goal.normalized*.012f,clearance);
+                bool open=!trail.planning && trail.attempt==0 && trail.avoid<=0 && Passage(in p,goal.normalized*.012f,clearance);
                 for(float d=distance;open && d>.05f;d-=.85f)
                 {
                     if(Passage(in p,goal.normalized*d,clearance)) continue;
@@ -344,6 +400,7 @@ namespace Heliopause
                 searches--;
                 if(!Plan(in p,trail,goal,clearance))
                 {
+                    if(trail.planning) return Vector2.zero;
                     trail.retry=.32f;
                     if(!trail.alarm) a.forage.Reject();
                     return Vector2.zero;

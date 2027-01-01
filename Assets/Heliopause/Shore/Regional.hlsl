@@ -209,7 +209,7 @@ float3 WillowGrove(float3 root, float ground)
     return float3(grove,edge,lerp(.56,1,smoothstep(.48,.95,grove)));
 }
 
-// Use the regional triangle for height and aspect instead of resampling relief.
+// Height and aspect describe the ground supporting the stand.
 float CanopyHabitat(float3 root, float h, float3 normal, float4 region, float2 bands,
                     float3 hold, float clearance, float drain, bool willow, out float soil, out float stress, out float water)
 {
@@ -285,7 +285,7 @@ static const float WillowHeight = 5.6;
 // Follow the eye ray from the ground up through the canopy. Extrapolating
 // one pixel's slope over tens of metres folds the projection at a ridge.
 // Interpolate the first crossing of the mean crown height above the survey.
-float WillowCrossing(float2 xz, float altitude, float3 eye)
+float WillowCrossing(float2 xz, float altitude, float3 eye, out float incidence)
 {
     float gap = WillowHeight;
     [loop] for (int i=1; i<=7; i++)
@@ -293,9 +293,16 @@ float WillowCrossing(float2 xz, float altitude, float3 eye)
         float t = 8.0*i;
         float bed = UplandTap(UplandUV(xz+eye.xz*t,0));
         float nextGap = WillowHeight+(bed-altitude)-eye.y*t;
-        if (nextGap<=0) return t-8+8*gap/(gap-nextGap);
+        if (nextGap<=0)
+        {
+            float travel = t-8+8*gap/(gap-nextGap);
+            incidence = WillowHeight/max(.01,travel);
+            return travel;
+        }
         gap = nextGap;
     }
+    // A ray still inside the canopy loses detail as its clearance falls.
+    incidence = (WillowHeight-gap)/56;
     return 56;
 }
 
@@ -374,8 +381,6 @@ float3 Canopy(float3 rock, float3 p, float h, float2 xz, float3 normal, float di
     float3 ray = float3(_CanopyEye.x-xz.x,_CanopyEye.y-altitude,_CanopyEye.z-xz.y);
     float reach = length(ray*float3(1,_CanopyEye.w,1));
     float fade = smoothstep(.75*_CanopyPatch.w,_CanopyPatch.w,reach);
-    float terrain = smoothstep(.92,.95,normal.y)*smoothstep(.40,.60,altitude+_SurfDomain.x)
-        *(1-smoothstep(44,49,h))*(hold.x>0 ? 1 : 0);
     if (fade<=0 || _CanopyPatch.z<=0) return rock;
 
     float survey = 0;
@@ -384,19 +389,39 @@ float3 Canopy(float3 rock, float3 p, float h, float2 xz, float3 normal, float di
     float3 site = 0;
     float detail = 1-smoothstep(520,1180,distanceToEye);
     float3 eye = ray*rsqrt(max(1,dot(ray,ray)));
-    if (willow)
+    float clearance = altitude;
+    if (willow && detail>0)
     {
-        // Intersect the ray with the average crown plane. At a grazing
-        // angle the stand reads as a mass before the intersection diverges.
         float incidence = dot(eye,normal);
-        detail *= smoothstep(.035,.14,incidence);
         float travel = WillowHeight*normal.y/max(.10,incidence);
         // Leave room for the full ray and outer roots before the atlas wraps.
         survey = smoothstep(72,144,UplandEdge(xz,0));
-        [branch] if (survey>0 && detail>0)
-            travel = lerp(travel,WillowCrossing(xz,altitude,eye),survey);
+        [branch] if (survey>0)
+        {
+            // A change of slope behind the fronds must not erase their tips.
+            // Use the clearance along the surveyed ray for the grazing fade.
+            float crossingIncidence;
+            float crossing = WillowCrossing(xz,altitude,eye,crossingIncidence);
+            travel = lerp(travel,crossing,survey);
+            incidence = lerp(incidence,crossingIncidence,survey);
+        }
+        detail *= smoothstep(.035,.14,incidence);
         shift = eye.xz*travel;
+        float habitat = survey*smoothstep(0,.1,detail);
+        [branch] if (habitat>0)
+        {
+            // Share one continuous sample across the overlapping roots.
+            // Keep the original altitude for the ray to each crown.
+            Upland bed = UplandAt(xz+shift,0,0);
+            float3 slope = HeldSlope(normalize(float3(-bed.slope.x,1,-bed.slope.y)));
+            normal = normalize(lerp(normal,slope,habitat));
+            clearance = lerp(altitude,bed.height,habitat);
+            h = lerp(h,LifeHeight(bed.rise),habitat);
+            drain = lerp(drain,max(bed.flow,saturate(-bed.cut)),habitat);
+        }
     }
+    float terrain = smoothstep(.92,.95,normal.y)*smoothstep(.40,.60,clearance+_SurfDomain.x)
+        *(1-smoothstep(44,49,h))*(hold.x>0 ? 1 : 0);
     float fidelity = _CanopySpan>0 ? 1-smoothstep(_CanopyPatch.w,_CanopyPatch.w+62,reach) : 0;
     fidelity *= 1-smoothstep(535,636,willow ? abs(ray.y) : _TerrainFocus.z);
     if (terrain<=0 && (!willow || fidelity<=0 || detail<=0)) return rock;
@@ -411,7 +436,7 @@ float3 Canopy(float3 rock, float3 p, float h, float2 xz, float3 normal, float di
     float anchor = willow ? smoothstep(0,.1,detail) : detail;
     float3 root = p+PlanetVector(float3(foot.x,0,foot.y*_SphereEast.x))*anchor;
     float soil, stress, water;
-    float suitable = CanopyHabitat(root,h,normal,region,bands,hold,altitude+_SurfDomain.x,drain,willow,soil,stress,water);
+    float suitable = CanopyHabitat(root,h,normal,region,bands,hold,clearance+_SurfDomain.x,drain,willow,soil,stress,water);
     float2 glade = 0;
     if (willow) glade = Glade(Domain(root,_WorldVariant),GladeSite(normal.y,drain));
     float fringe = 1, meanSurvival = 1;

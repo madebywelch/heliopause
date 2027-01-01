@@ -148,7 +148,7 @@ namespace Heliopause
                 if(glass)
                 {
                     string missing=Crafting.Plain(part.Ore)+(part.Or!=Matter.Air?" or "+Crafting.Plain(part.Or):"");
-                    return ("Needs "+missing.ToLowerInvariant(),product);
+                    return (product+" needs "+missing.ToLowerInvariant(),"");
                 }
                 // Start takes one whole lump when the saved fraction is too small.
                 string input="1 "+Items.Of(Stuff.Item(part.Ore)).Name;
@@ -159,7 +159,7 @@ namespace Heliopause
             // Ore that only goes with another one.
             foreach(var row in Smelt.Table) foreach(var part in row.With)
                 if(Loaded(part.Ore) || Loaded(part.Or)) return glass?
-                        ("Needs "+Crafting.Plain(row.Main).ToLowerInvariant(),Items.Of(Stuff.Item(row.Makes)).Name):
+                        (Items.Of(Stuff.Item(row.Makes)).Name+" needs "+Crafting.Plain(row.Main).ToLowerInvariant(),""):
                         ($"Add {row.Batch} {Items.Of(row.Input).Name} for {Items.Of(Stuff.Item(row.Makes)).Name}","");
             if(glass) return ("Needs ore","");
             return HomeField.Cold(site)?("Needs power",HomeField.PowerTip(site,creative)):
@@ -199,22 +199,23 @@ namespace Heliopause
             FireReading(site,id,false,creative,out _,out _,out _);
 
         static (string title,string detail) FireReading(HomeSite site,ushort id,bool glass,bool creative,
-            out int bars,out bool dark,out bool warn,bool brief=false)
+            out string ready,out bool dark,out bool warn,bool brief=false)
         {
             var furnace=Furnaces.Of(site,id);
             var state=furnace.State;
             var store=site.Lockers[id];
             dark=!site.Power.PanelsPowered || state.Starved || !state.Running && Cold(site);
             warn=false;
-            bars=0;
+            ready="";
             if(glass && dark) return ("No power","");
             string first=null;
             foreach(var stack in store.Slots)
                 if(Stuff.IsMaterial(stack.Item))
                 {
-                    first??=Items.Of(stack.Item).Name;
-                    bars+=stack.Count;
+                    first=Items.Of(stack.Item).Name;
+                    break;
                 }
+            if(glass && first!=null) ready=ReadyBars(store);
             if(state.Running)
             {
                 string name=Items.Of(Stuff.Item(Furnace.Row(state).Makes)).Name;
@@ -237,20 +238,45 @@ namespace Heliopause
                 bool loaded=false;
                 foreach(var stack in store.Slots)
                     if(Stuff.IsOre(stack.Item) || stack.Item==Inventory.Tool.Keepnut) { loaded=true; break; }
-                if(!loaded) return (first+" ready",glass?"":"Take bars from the lower rows");
+                if(!loaded)
+                {
+                    if(!glass) return (first+" ready","Take bars from the lower rows");
+                    string contents=ready;
+                    ready="";
+                    return ("Ready",contents);
+                }
             }
             warn=true;
             if(dark && first==null) return ("Needs power",PowerTip(site,creative));
             return Waits(site,furnace,store,glass,creative);
         }
 
+        // Count each material across stacks. Keep the line readable even with a full drawer.
+        static string ReadyBars(ItemStore store)
+        {
+            string line="";
+            int kinds=0;
+            for(int i=1;i<Stuff.Kinds;i++)
+            {
+                var item=Stuff.Item((Substance)i);
+                int count=store.Holds(item);
+                if(count==0) continue;
+                if(++kinds<=2) line+=(kinds==1?"":"   ")+$"{count} {Items.Of(item).Name}";
+            }
+            return kinds>2?line+"   + more":line;
+        }
+
         // The 680 x 224 mm glass in the tilted head. The model owns the atlas and redraw schedule.
         internal static void DrawFire(Panel panel,Font type,Material ink,HomeSite site,ushort id)
         {
-            var (title,detail)=FireReading(site,id,true,false,out int bars,out bool dark,out bool warn);
+            var (title,detail)=FireReading(site,id,true,false,out string ready,out bool dark,out bool warn);
             var state=Furnaces.Of(site,id).State;
-            string ready=bars==0?"":bars==1?"1 bar ready":$"{bars} bars ready";
-            type.RequestCharactersInTexture(title+detail+ready,64);
+            if(ready.Length>0)
+            {
+                if(detail.Length>0) title+="   "+detail;
+                detail="Ready   "+ready;
+            }
+            type.RequestCharactersInTexture(title+detail,64);
             ink.mainTexture=type.material.mainTexture;
             Instruments.KitPane(panel,new Rect(-340,-112,680,224));
             if(dark)
@@ -258,11 +284,10 @@ namespace Heliopause
             else
             {
                 bool melting=state.Running;
-                panel.Text(-312,detail.Length==0 && bars==0?-26:25,title,70,warn?CabinLight.Cabin:CabinLight.Porcelain,false,624);
-                if(detail.Length>0 || bars>0) panel.Bar(-312,-3,624,12,CabinLight.Recess);
+                panel.Text(-312,detail.Length==0?-26:25,title,70,warn?CabinLight.Cabin:CabinLight.Porcelain,false,624);
+                if(detail.Length>0) panel.Bar(-312,-3,624,12,CabinLight.Recess);
                 if(melting && state.Done>0) panel.Bar(-312,-3,624*state.Done,12,CabinLight.Sounding);
-                if(detail.Length>0) panel.Text(-312,-78,detail,52,melting?CabinLight.Sounding:CabinLight.Rain,false,bars>0?300:624);
-                panel.Text(detail.Length>0?164:-312,-78,ready,46,CabinLight.Rain,detail.Length>0,detail.Length>0?296:624);
+                if(detail.Length>0) panel.Text(-312,-78,detail,52,melting && ready.Length==0?CabinLight.Sounding:CabinLight.Rain,false,624);
             }
             panel.Present();
         }

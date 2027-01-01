@@ -64,6 +64,42 @@ namespace Heliopause
             Notice(new FaunaCue{Kind=kind,East=e,North=n,Height=height+feet.y+(crouched?1:1.5f),Loud=loud,Id=id},reach,b.still,Clamp01(b.reach/2.4f),crouched,b.course);
         }
 
+        int dug;
+
+        internal void Disturb(double x,double z,float reach)
+        {
+            if(world!=0) return;
+            z=LifeLand.Nearest(z,eyeZ);
+            if(DistanceSq(x-eyeX,z-eyeZ)>Range*Range) return;
+            // Repeated strokes and adjoining floor panels share one sound.
+            for(int i=0;i<heard.Length;i++)
+            {
+                ref var cue=ref heard[i];
+                if(cue.Kind!=FaunaCueKind.Tool || cue.Loud!=reach || DistanceSq(cue.East-x,cue.North-z)>16) continue;
+                (cue.East,cue.North,cue.Age)=(x,z,0);
+                return;
+            }
+            Hear(new FaunaCue{Kind=FaunaCueKind.Tool,East=x,North=z,Loud=reach});
+        }
+
+        void Built(int planet,double x,double z,float radius)
+        {
+            if(planet==0) Disturb(x,z,18);
+        }
+
+        // Only committed strokes, never the terrain rebuilds or the settling bank.
+        void Digging()
+        {
+            var log=GroundLedger.Log(0);
+            int end=log?.Count??0;
+            for(int i=Max(dug,end-4);i<end;i++)
+            {
+                var cut=log[i];
+                if(cut.Kind==GroundKind.Dig) Disturb(cut.X,cut.Z,40);
+            }
+            dug=end;
+        }
+
         // Everything there is to notice. A guest needs the list too, for the towns
         // and the kites are worked out by everyone.
         void Listen(float dt)
@@ -77,6 +113,7 @@ namespace Heliopause
             }
             var wind=game.weather.Airflow.SurfaceWind;
             Air=new Vector2(wind.x,wind.z);
+            if(world==0) Digging();
             cueCount=0;
             if(walking) Person(0,pilot,game.Feet?.Crouched==true,FaunaCueKind.Person,1,dt);
             var bike=game.Afield; // Whichever vehicle is out
@@ -194,7 +231,10 @@ namespace Heliopause
             {
                 case FaunaCueKind.SkyAlarm: case FaunaCueKind.GroundAlarm:
                     return cue.Id==p.Id || d>Min(cue.Loud,cue.Age*Carry)?0:.5f;
-                case FaunaCueKind.Tool: case FaunaCueKind.Ship:
+                case FaunaCueKind.Tool:
+                    if(p.Species is not (FaunaKinds.Reedhart or FaunaKinds.Ferndiver)) return 0;
+                    goto case FaunaCueKind.Ship;
+                case FaunaCueKind.Ship:
                     return Clamp01(1.3f-d/Max(1,cue.Loud))*.9f;
                 case FaunaCueKind.Person: case FaunaCueKind.Trike: break;
                 default: return 0; // Hunters are dealt with one by one. Bodies and kites frighten nobody.

@@ -73,12 +73,15 @@ OreSkin OreFace(OreLook o, float3 p, float3 axis, float3 n, float4 broad, float 
     }
     float patches = lerp(smoothstep(.40,.60,.55*broad.r+.45*mid.r+.10*fray),.5,.92*smoothstep(.03,.11,footprint));
     float3 rock = lerp(o.pale.rgb,o.dark.rgb,saturate(lerp(.75*patches,band,o.dark.a)));
+    // Between its crusts a standing body of copper is brown rock.
+    if (o.body) rock = lerp(rock,o.dark.rgb*1.2,.6);
     s.bump = 0;
 
     float3 plate = .5;
     float sheet = 0;
     // The rock breaks into flat faces of every size.
-    float chunk = 1-smoothstep(.02,.065,footprint), lathed = max(0,o.habit.x);
+    // A body that Shards.cs broke has real ones, and needs only a trace of these.
+    float chunk = (1-smoothstep(.02,.065,footprint))*(o.body ? .3 : 1), lathed = max(0,o.habit.x);
     [branch] if (chunk>.02)
     {
         float edge;
@@ -147,6 +150,15 @@ OreSkin OreFace(OreLook o, float3 p, float3 axis, float3 n, float4 broad, float 
     float bloom = o.bloom.a*weathered*(1-lathed)*(.22+1.5*grade)*saturate(smoothstep(.50,.58,patchy)*1.1+.7*crack*smoothstep(.45,.60,mid.r)
         +.5*hairline*smoothstep(.49,.56,patchy));
     bloom = lerp(bloom,.45*o.bloom.a*weathered*(1-lathed)*(.22+1.5*grade),blur);
+    // On a standing body water left the crust in the joints. It thins out over
+    // the broken faces, and only few patches lie out there by themselves.
+    [branch] if (o.body)
+    {
+        float4 chip = Masses(p.zxy+.1*(mid.rga-.5),1.1,footprint);
+        float reach = .62*o.hollow+1.1*(.6*chip.r+.4*mid.a-.5)+.5*(fine.r-.5)-.10*fray;
+        bloom = .62*weathered*smoothstep(.16,.34,reach);
+        azure = .3*broad.a+.7*chip.g;
+    }
     // Malachite coats whole joint faces of weathered copper ore in solid green,
     // with azurite between. Only copper has a second hue in its crust.
     bloom *= 1+1.1*o.habit.z;
@@ -388,9 +400,31 @@ Vein Prospect(inout float3 albedo, inout float gloss, inout float3 n, float3 lan
         }
         // The hull left some of the soil lying on the rock that it broke.
         open *= abs(_LodeTrail[i].w)*(.35+.65*smoothstep(.40,.50,.5*mid.r+.5*fine.r));
+        // Untouched soil over copper shows no rock face, whose flat cells would lie
+        // there like tiles. It is soaked with green salts that ran down the slope.
+        float soak = 0;
+        if (_LodeKind[i].y==5)
+        {
+            soak = max(smoothstep(.12,.62,bare),.5*stain)*(1-dug)*(1-spoil);
+            bare = 0;
+            open *= dug;
+        }
         bare = lerp(bare,open,dug)*(1-spoil);
         stain *= 1-spoil;
         albedo = lerp(albedo,ground*relief,stain*.90);
+        [branch] if (soak>.01)
+        {
+            float2 fall = _LodeTrail[i].xy;
+            float steep = length(fall);
+            fall = steep>.001 ? fall/steep : float2(1,0);
+            float across = dot(q.xz,float2(-fall.y,fall.x))+1.2*(mid.a-.5)+.5*(fine.a-.5);
+            float4 rill = Masses(float3(across,50*_LodePlane[i].w,.22*dot(q.xz,fall)),5.5,footprint);
+            // The edge frays into the grain of the soil, which shows through the tint.
+            float salt = smoothstep(.43,.64,.42*rill.r+.33*fine.r+.25*grit-.22*(1-soak))*smoothstep(0,.35,soak);
+            float3 green = lerp(look.bloom.rgb,look.bloom.rbg*float3(.2,.80,1.5),.3*smoothstep(.54,.74,.6*rill.a+.4*fine.a));
+            albedo = lerp(albedo,albedo*float3(.42,.82,.60)+.32*green*relief,.85*salt);
+            stain = max(stain,salt);
+        }
         gloss *= 1-.5*stain;
         o.marked = max(o.marked,stain);
         if (loose*look.habit.w>chips) { chips = loose*look.habit.w; stone = lerp(look.pale.rgb,look.stain.rgb,.30*look.stain.a); }

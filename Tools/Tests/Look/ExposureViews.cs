@@ -30,6 +30,8 @@ namespace Heliopause
             BodyAir air=default;
             air.Step(1,false,false,94,17);
             Check(air.Lack==0 && air.Grey==0 && air.Pant==0 && !air.Held,"good air");
+            air.Step(600,false,false,62,11.3f);
+            Check(air.Pant is >0 and <.66f && air.Lack==0 && air.Grey==0 && !air.Held,"short breath on a high pass");
             air.Step(1,true,false,74,12.4f);
             Check(air.Pant>.62f && air.Grey==0,"first gasp");
             air.Step(10,true,false,74,12.4f);

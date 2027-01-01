@@ -1101,7 +1101,8 @@ namespace Heliopause
                         printCan?new[] { tankCost,canCost }:new[] { tankCost };
                     return new(done,"Oil at home","Store oil in a tank.",oilCosts,done?"":QuestShortfall(StillToMake(bill.Beyond(supplies)),site),
                         "The oil is in your tank.","",
-                        (Count(Tool.Canister)>0,canSteel?Materials(false):
+                        (Count(Tool.Canister)>0,done || Count(Tool.Canister)>0?"Carry an oil canister.":
+                            canSteel?Materials(false):
                             printCan || Printing(Tool.Canister)?Printer(Tool.Canister):"Take the oil canister from Swift’s stores."),
                         (full,Seep()),
                         fetchSteel?(false,new QuestStep("Move steel from Swift to your pack.")):

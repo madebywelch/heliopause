@@ -56,7 +56,7 @@ namespace Heliopause
             gain=game.Settings.engine*Hearing.Level(density)*owner.Others*owner.Yield*Mathf.InverseLerp(Reach,Fade,distance)*
                 home.Gain*Mathf.Lerp(Hull,1,exposure);
             motor.transform.position=pose.position;
-            float cutoff=Hearing.Cutoff(distance,density,game.Outside?game.Visor.Worn:0);
+            float cutoff=Hearing.Cutoff(distance,density,Hearing.Helmet(game));
             air.cutoffFrequency=Mathf.Min(home.Cutoff,Mathf.Lerp(Mathf.Min(HullTone,cutoff),cutoff,exposure*exposure));
             bit.volume=gain;
             return gain>0;

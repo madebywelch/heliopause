@@ -80,7 +80,7 @@ namespace Heliopause
                 air.Read(world,0,sky,false,false);
                 Require(air.Good==good,F($"{name} at sea level has {gas.OxygenKPa:F1} kPa of oxygen in {gas.PressureKPa:F0} kPa, breathable {air.Good}"));
                 air.Read(world,3000,sky,false,true);
-                Require(!air.Good && air.Fresh==0,name+" at 3,000 m is not");
+                Require(air.Good==(world==0) && (air.Fresh>0)==air.Good,name+" at 3,000 m");
                 if(!good) continue;
                 // A path that climbs and falls by 80 m on its way over a pass.
                 float shut=0, open=0;
@@ -88,7 +88,7 @@ namespace Heliopause
                 air.Read(world,0,sky,false,true);
                 for(int i=0;i<=6000;i++)
                 {
-                    float h=2200*Mathf.Sin(Mathf.PI*i/6000)+40*Mathf.Sin(i*.13f);
+                    float h=(world==0?5200:2200)*Mathf.Sin(Mathf.PI*i/6000)+40*Mathf.Sin(i*.13f);
                     bool before=air.Good;
                     air.Read(world,h,sky,false,before);
                     if(air.Good==before) continue;
@@ -102,7 +102,7 @@ namespace Heliopause
             OchreStorms.Reading Storm(float hurricane,float tornado,float acid) => new(hurricane,tornado,0,0,acid,default,default,0,0);
             Require(!OutsideAir.Foul(Storm(0,0,0)) && OutsideAir.Foul(Storm(0,0,.3f)) && OutsideAir.Foul(Storm(0,.5f,0)) && OutsideAir.Foul(Storm(.6f,0,0)),
                 "acid rain and blowing grit shut the visor whatever the air holds");
-            Require(OutsideAir.Breathable(100,29,true)==false && OutsideAir.Breathable(74.9f,100,true)==false && OutsideAir.Breathable(76,100,true) && !OutsideAir.Breathable(76,100,false),
+            Require(OutsideAir.Breathable(100,29,true)==false && OutsideAir.Breathable(49.9f,100,true)==false && OutsideAir.Breathable(51,100,true) && !OutsideAir.Breathable(51,100,false),
                 "it takes pressure as well as oxygen, and a little more to open than to stay open");
         }
 
@@ -206,7 +206,7 @@ namespace Heliopause
             place(new Vector3(game.steps.RampTip.x+4,0,-4),0);
             yield return frames(60);
             float ground=game.Local.Position.y;
-            foreach(var (height,open) in new[]{(300f,true),(690f,true),(900f,false),(600f,false),(350f,true),(600f,true)})
+            foreach(var (height,open) in new[]{(300f,true),(3000f,true),(4000f,true),(4800f,false),(4400f,false),(3700f,true),(4000f,true)})
             {
                 Climb(height);
                 game.enabled=false;

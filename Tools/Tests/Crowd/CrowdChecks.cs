@@ -228,6 +228,51 @@ namespace Heliopause
             Debug.Log(FormattableString.Invariant($"LOOK {label} levels {string.Join("/",Enumerable.Range(0,6).Select(l=>crowd.At(0,l)))} draws {crowd.Submitted} triangles {crowd.Triangles}"));
         }
 
+        // The nearest friend keeps a full rig. The others recede through the
+        // crowd levels, all with the same gear on the same stretch of ground.
+        static IEnumerator Clothes(float side)
+        {
+            using var display=new CrewDisplay(game);
+            using var channel=new CrewGear(game.Crew,game);
+            const System.Reflection.BindingFlags fields=System.Reflection.BindingFlags.Instance|System.Reflection.BindingFlags.NonPublic;
+            var channels=typeof(CrewSession).GetField("channels",fields);
+            var saved=channels.GetValue(game.Crew);
+            var active=(IDictionary)typeof(CrewGear).GetField("active",fields).GetValue(channel);
+            var pilots=new CrewPilot[5];
+            pilots[0]=new CrewPilot{Peer=0,Heard=true,Ship=game.Hull.Id,Frame=game.CaptureShip()};
+            var origin=new Vector3(side*16,0,-24);
+            if(!Floor(origin,out var ground)) throw new InvalidOperationException("No ground at the viewpoint");
+            var eye=ground+Vector3.up*1.56f;
+            Look(eye,eye+new Vector3(0,-.095f,1),34);
+            int peer=0;
+            foreach(var (distance,angle,turn) in new[]{(5,-16,149),(14,-3,210),(20,7,154),(45,15,204)})
+            {
+                var point=origin+Quaternion.Euler(0,angle,0)*Vector3.forward*distance;
+                if(!Floor(point,out var feet)) throw new InvalidOperationException($"No ground at {distance} m");
+                var from=pilots[0].Frame;
+                (from.Feet,from.Facing,from.Walking,from.Pitch)=(feet,Quaternion.Euler(0,turn,0),Vector3.zero,0);
+                (from.Seated,from.Grounded,from.Outside,from.Lost)=(false,false,true,true);
+                peer++;
+                pilots[peer]=new CrewPilot{Peer=peer,Heard=true,Ship=game.Hull.Id,Frame=from};
+                active[peer]=new CrewGear.State{Outfit=Outfit.Clothes};
+            }
+            channels.SetValue(game.Crew,new CrewReplica[]{channel});
+            try
+            {
+                int settled=0;
+                for(int i=0;i<900 && settled<40;i++)
+                {
+                    display.Tick(pilots,pilots[0],1f/30);
+                    display.Crowd(1f/30);
+                    if(game.Throng.ReadyToWalk(Outfit.Clothes) && !Compiling) settled++;
+                    yield return frames(1);
+                }
+                if(settled<40) throw new InvalidOperationException("The clothes did not reach the crowd");
+                save("crowd-clothes");
+            }
+            finally { channels.SetValue(game.Crew,saved); }
+        }
+
         public static IEnumerator Run(Expedition target,string only,Vector3 light,Func<int,IEnumerator> step,Action<string> picture)
         {
             game=target;
@@ -236,6 +281,7 @@ namespace Heliopause
             bool Wanted(string label) => Array.IndexOf(only.Split(','),label)>=0;
             game.enabled=false;
             float side=light.x>0?1:-1;
+            if(Wanted("crowd-clothes")) { yield return Clothes(side); yield break; }
             var other=new Vector3(side*30,0,4);
             if(Floor(other,out var ground)) other.y=ground.y-(Floor(new(7,0,0),out var home)?home.y:ground.y);
             if(Wanted("crowd-pose")) Poses();

@@ -190,6 +190,12 @@ namespace Heliopause
                 Expect(Closed()==d.ToString(),$"{ship}: and no other does, shut: {Closed()}");
                 game.SetHabit(d,false);
             }
+            // WriteFlight and ReadFlight only exercise the other hulls.
+            if(game.Hull==ShipType.Swift)
+            {
+                Set(game,"Seat",Expedition.Station.Walking);
+                Part(()=>CheckSentOn(game));
+            }
             Require(wrong.Count==0,"door habits, "+(wrong.Count==0?"every case":string.Join("\n",wrong)));
         }
     }

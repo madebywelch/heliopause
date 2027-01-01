@@ -1,0 +1,1000 @@
+// Two servers and a book share one planet, on one virtual clock. Each server is
+// the game's own CrewHost with its lists and snapshots. What lies between them
+// (book, judges, handover) is the design of hp-68sdw and exists only here.
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using UnityEngine;
+namespace Heliopause
+{
+    // Ground digs, fills, and ore moved between a pack and the hold of a ship.
+    enum Act : byte { Dig,Fill,Stow,Take }
+
+    sealed record Record(Act Act,int Pilot,int Number,int East,int Up,int North,int Radius,int Ship,int Amount,bool Refused=false)
+    {
+        internal const int Bytes=35;
+        internal bool Ground => Act<=Act.Fill;
+        internal void Write(BinaryWriter w)
+        {
+            w.Write((byte)Act); w.Write((ushort)Pilot); w.Write(Number); w.Write(East); w.Write(Up); w.Write(North);
+            w.Write(Radius); w.Write(Ship); w.Write(Amount); w.Write(Refused); w.Write((byte)0); w.Write((ushort)0);
+        }
+        internal static Record Read(BinaryReader r)
+        {
+            var record=new Record((Act)r.ReadByte(),r.ReadUInt16(),r.ReadInt32(),r.ReadInt32(),r.ReadInt32(),r.ReadInt32(),
+                r.ReadInt32(),r.ReadInt32(),r.ReadInt32(),r.ReadBoolean());
+            r.ReadByte(); r.ReadUInt16();
+            return record;
+        }
+    }
+
+    // What every machine works out from the numbered records alone.
+    sealed class Ledger
+    {
+        const int Grain=25; // centimetres
+        internal readonly List<Record> Log=new();
+        internal readonly List<ulong> Digests=new();
+        internal readonly Dictionary<int,int> Last=new(),Pack=new(),Hold=new();
+        readonly Dictionary<long,byte> ground=new(); // 1 air, 2 poured back
+        ulong digest;
+        internal long Paid;
+        internal int Wrong;
+        // The crews start with ore to stow.
+        internal const int Issue=200;
+        internal Ledger() { for(int p=1;p<=Border.Count;p++) if(Border.Sails(p)) Pack[p]=Issue; }
+
+        static ulong Mix(ulong x) { x^=x>>31; x*=0x7fb5d329728ea185; x^=x>>27; x*=0x81dadef4bc2dd44d; return x^x>>33; }
+        static bool Ore(long key) => (Mix((ulong)key)&3)==0;
+        static bool Inside(Record s,int x,int y,int z)
+        {
+            long a=x*Grain-s.East,b=y*Grain-s.Up,c=z*Grain-s.North;
+            return a*a+b*b+c*c<=(long)s.Radius*s.Radius;
+        }
+        static int Low(int at,int r) => (int)Math.Floor((at-r)/(double)Grain);
+
+        // Ore that this stroke brings up, after those that still wait for a number.
+        internal int Yield(Record s,IEnumerable<Record> ahead=null,bool apply=false)
+        {
+            int ore=0,n=2*s.Radius/Grain+2;
+            for(int x=Low(s.East,s.Radius),i=0;i<n;i++) for(int y=Low(s.Up,s.Radius),j=0;j<n;j++) for(int z=Low(s.North,s.Radius),k=0;k<n;k++)
+            {
+                if(!Inside(s,x+i,y+j,z+k)) continue;
+                long key=(x+i+500000L)<<40|(long)(y+j+500)<<28|(uint)(z+k+1000000);
+                ground.TryGetValue(key,out byte was);
+                byte state=was;
+                if(ahead!=null) foreach(var o in ahead) if(o.Ground && Inside(o,x+i,y+j,z+k)) state=o.Act==Act.Dig?(byte)1:state==1?(byte)2:state;
+                byte next=s.Act==Act.Dig?(byte)1:state==1?(byte)2:state;
+                if(s.Act==Act.Dig && state==0 && Ore(key)) ore++;
+                if(!apply || next==state) continue;
+                if(was!=0) digest^=Mix((ulong)key*4+was);
+                digest^=Mix((ulong)key*4+next);
+                ground[key]=next;
+            }
+            return ore;
+        }
+
+        internal int PackOf(int p) => Pack.GetValueOrDefault(p);
+        internal int HoldOf(int s) => Hold.GetValueOrDefault(s);
+        internal void Apply(Record r)
+        {
+            Log.Add(r);
+            Last[r.Pilot]=r.Number;
+            if(!r.Refused)
+            {
+                if(r.Ground)
+                {
+                    int ore=Yield(r,apply:true);
+                    // The pay was worked out by a judge before the record had its number.
+                    if(ore!=r.Amount) Wrong++;
+                    Pack[r.Pilot]=PackOf(r.Pilot)+r.Amount;
+                    Paid+=r.Amount;
+                }
+                else
+                {
+                    int n=r.Act==Act.Stow?r.Amount:-r.Amount;
+                    Pack[r.Pilot]=PackOf(r.Pilot)-n;
+                    Hold[r.Ship]=HoldOf(r.Ship)+n;
+                    if(Pack[r.Pilot]<0 || Hold[r.Ship]<0) Wrong++;
+                }
+            }
+            Digests.Add(digest);
+        }
+        internal long Missing => ground.Keys.Count(Ore);
+        internal ulong Digest => digest;
+    }
+
+    // One ordered line. What is under way when it is cut is lost.
+    sealed class Pipe
+    {
+        readonly Queue<(double at,Action act)> queue=new();
+        readonly Func<double> delay;
+        double last;
+        internal bool Cut;
+        internal Pipe(Func<double> delay) => this.delay=delay;
+        internal void Send(Action act)
+        {
+            if(Cut) return;
+            last=Math.Max(last,Border.Now+delay());
+            queue.Enqueue((last,act));
+        }
+        internal void Drain() { while(!Cut && queue.TryPeek(out var m) && m.at<=Border.Now) { queue.Dequeue(); m.act(); } }
+        internal void LoseLast() { if(queue.Count!=0 && Border.Random.Next(2)==0) { var all=queue.ToArray(); queue.Clear(); foreach(var m in all[..^1]) queue.Enqueue(m); } }
+    }
+
+    readonly record struct Owner(int Server,int Epoch,int From);
+    sealed class Map
+    {
+        internal readonly Dictionary<int,Owner> Units=new();
+        internal Owner Rest=new(0,0,0);
+        internal readonly bool[] Alive=new bool[2];
+        internal Owner Of(int unit) => Units.TryGetValue(unit,out var o) ? o : Rest;
+        internal Map Copy()
+        {
+            var c=new Map { Rest=Rest };
+            foreach(var (k,v) in Units) c.Units[k]=v;
+            Alive.CopyTo(c.Alive,0);
+            return c;
+        }
+    }
+
+    // Numbers every shared fact and says who judges what. Knows no rule of the game.
+    sealed class Book
+    {
+        sealed record Plan(int[] Units,int From,int To,double Latest);
+        internal readonly Ledger Ledger=new();
+        internal readonly Map Map=new();
+        internal readonly Dictionary<int,(int server,int call)> Lines=new();
+        readonly Dictionary<int,Plan> plans=new();
+        internal readonly Server[] Servers=new Server[2];
+        internal readonly Pipe[] In=new Pipe[2],Out=new Pipe[2];
+        readonly double[] beat=new double[2];
+        int epochs,planned;
+        internal int Refusals,Handovers,Ships,Cells,Walkers;
+
+        bool Known(Server s)
+        {
+            if(Servers[s.Id]==s && Map.Alive[s.Id]) return true;
+            s.FromBook.Send(s.Fenced);
+            return false;
+        }
+        void All(Action<Server> say) { for(int i=0;i<2;i++) if(Map.Alive[i]) { var s=Servers[i]; Out[i].Send(()=>say(s)); } }
+
+        internal void Join(Server s)
+        {
+            Servers[s.Id]=s; In[s.Id]=s.ToBook; Out[s.Id]=s.FromBook;
+            Map.Alive[s.Id]=true; beat[s.Id]=Border.Now;
+            var (log,map,lines)=(Ledger.Log.ToArray(),Map.Copy(),new Dictionary<int,(int,int)>(Lines));
+            s.FromBook.Send(()=>s.Begin(log,map,lines));
+            for(int i=0;i<2;i++) if(i!=s.Id && Map.Alive[i]) { var o=Servers[i]; Out[i].Send(()=>o.Met(s,Map.Copy())); }
+        }
+
+        internal void Beat(Server s) { if(Known(s)) beat[s.Id]=Border.Now; }
+
+        internal void Seat(Server s,int pilot,int call)
+        {
+            if(!Known(s) || Lines.TryGetValue(pilot,out var was) && was.call>call) return;
+            Lines[pilot]=(s.Id,call);
+            All(o=>o.Seated(pilot,s.Id,call));
+        }
+
+        internal void Want(Server s,int[] units,int to)
+        {
+            if(!Known(s) || !Map.Alive[to]) return;
+            units=units.Where(u=>Map.Of(u).Server==s.Id && !plans.Values.Any(p=>p.Units.Contains(u))).ToArray();
+            if(units.Length==0) return;
+            int id=++planned;
+            plans[id]=new(units,s.Id,to,Border.Now+1);
+            var (a,b)=(s,Servers[to]);
+            Out[a.Id].Send(()=>a.Planned(id,units,to));
+            Border.Step(2,a.Id,to);
+        }
+
+        internal void Commit(Server s,Record r,int[] units,int[] epochs)
+        {
+            bool known=Known(s),mine=true;
+            for(int i=0;i<units.Length;i++) { var o=Map.Of(units[i]); mine&=o.Server==s.Id && o.Epoch==epochs[i]; }
+            bool next=r.Number==Ledger.Last.GetValueOrDefault(r.Pilot)+1;
+            if(Border.Broken=="epoch") known=mine=true;
+            if(Border.Broken=="number") next=true;
+            if(!known || !mine || !next) { Refusals++; s.FromBook.Send(()=>s.Refused(r,mine)); return; }
+            Ledger.Apply(r);
+            All(o=>o.Numbered(r));
+        }
+
+        internal void Mine(Server s,int id)
+        {
+            if(!Known(s) || !plans.Remove(id,out var plan) || plan.Latest<Border.Now) return;
+            var owner=new Owner(s.Id,++epochs,Ledger.Log.Count);
+            foreach(int u in plan.Units) Map.Units[u]=owner;
+            Handovers++;
+            Ships+=plan.Units.Count(Units.IsShip); Cells+=plan.Units.Count(Units.IsCell); Walkers+=plan.Units.Count(u=>u<Units.Ship);
+            Border.Handed(plan.Units);
+            All(o=>o.Mapped(plan.Units,owner));
+            Border.Step(7,plan.From,plan.To);
+        }
+
+        internal void Lost(int id)
+        {
+            if(!Map.Alive[id]) return;
+            Map.Alive[id]=false;
+            foreach(var p in plans.Where(p=>p.Value.From==id || p.Value.To==id).ToList()) plans.Remove(p.Key);
+            var heir=new Owner(1-id,++epochs,Ledger.Log.Count);
+            foreach(int u in Map.Units.Keys.ToList()) if(Map.Units[u].Server==id) Map.Units[u]=heir;
+            if(Map.Rest.Server==id) Map.Rest=heir;
+            var copy=Map.Copy();
+            All(o=>o.Alone(copy));
+        }
+
+        internal void Tick()
+        {
+            for(int i=0;i<2;i++) In[i]?.Drain();
+            foreach(var p in plans.Where(p=>p.Value.Latest<Border.Now).ToList()) plans.Remove(p.Key);
+            for(int i=0;i<2;i++) if(Map.Alive[i] && Border.Now-beat[i]>3) Lost(i);
+        }
+    }
+
+    // What one judge has at a time: a pilot, a ship, 512 m of ground.
+    static class Units
+    {
+        internal const int Ship=1000,Cell=10000,Side=512;
+        internal static bool IsShip(int u) => u is >=Ship and <Cell;
+        internal static bool IsCell(int u) => u>=Cell;
+        internal static int At(int e,int n) => Cell+(e+500)*1000+n+500;
+        internal static (int e,int n) Of(double east,double north) => ((int)Math.Floor(east/Side),(int)Math.Floor(north/Side));
+        // All that the action touches. One judge must hold every part of it.
+        internal static int[] Touched(Record r)
+        {
+            var units=new SortedSet<int> { r.Pilot };
+            if(!r.Ground) units.Add(Ship+r.Ship);
+            else foreach(int a in new[]{-1,1}) foreach(int b in new[]{-1,1})
+            {
+                var (e,n)=Of((r.East+a*r.Radius)*.01,(r.North+b*r.Radius)*.01);
+                units.Add(At(e,n));
+            }
+            return units.ToArray();
+        }
+    }
+
+    sealed class Server : CrewHost.Output
+    {
+        internal readonly int Id;
+        internal readonly CrewHost Host;
+        internal readonly Ledger Ledger=new();
+        internal readonly Pipe ToBook=new(Border.Wire),FromBook=new(Border.Wire);
+        internal readonly Dictionary<int,Line> Lines=new(); // by pilot
+        readonly Dictionary<int,Line> sockets=new();
+        readonly Dictionary<int,int> cursors=new(),calls=new();
+        readonly List<CrewSnapshots.Update> news=new();
+        Map map=new();
+        bool begun;
+        internal bool Dead,Nasty;
+        internal double Asleep;
+        // The other server: its poses, its handovers, requests it passes on.
+        internal Server Other;
+        Pipe toOther,fromOther;
+        CrewSnapshots.Link link;
+        CrewSnapshots mine=new();
+
+        sealed record Request(Record What,double East,double North);
+        readonly Dictionary<int,SortedDictionary<int,Request>> open=new();
+        readonly List<(Request request,Record result,int[] units)> sent=new();
+        // Passed on, and asked again if the other server stops before they have a number.
+        readonly List<Request> passed=new();
+        readonly Dictionary<int,(int[] units,double until)> handing=new();
+        readonly Dictionary<int,double> wanted=new();
+        double beat,plan;
+        internal static int Odd,Older;
+        internal static double LongestWait;
+        internal static long Mirrored;
+
+        internal Server(int id,int count)
+        {
+            Id=id;
+            Host=new CrewHost(this);
+            Host.Pilots=Enumerable.Range(1,count).Select(i=>{ var p=CrewHost.NewPilot(i,0,"P"+i); p.Aboard=Border.Deck(i); return p; }).ToArray();
+        }
+
+        public void Send(int socket,ReadOnlySpan<byte> b) { var line=sockets[socket]; var copy=b.ToArray(); line.Down.Send(()=>line.Guest.Take(line,copy)); }
+        public void Admit(int s) {} public void Reject(int s,string r) {} public void Refuse(int s,CrewRefusal r,string g) {}
+        public int Backlog(int s) => 0;
+        public void Arrived(CrewPilot p,bool r) {} public void Interrupted(CrewPilot p) {} public void Leaving(int p) {} public void Departed(CrewPilot p) {}
+
+        internal void Begin(Record[] log,Map m,Dictionary<int,(int server,int call)> lines)
+        {
+            foreach(var r in log) Ledger.Apply(r);
+            map=m;
+            foreach(var (p,l) in lines) calls[p]=l.call;
+            begun=true;
+            if(Border.Book.Servers[1-Id] is { Dead:false } other && map.Alive[1-Id]) Connect(other);
+        }
+        internal void Met(Server other,Map m) { map=m; if(Other!=other) Connect(other); }
+        void Connect(Server other)
+        {
+            if(Other==other) return;
+            Other=other;
+            link=new(true);
+            mine=new();
+            // Whoever stands still says nothing new, and would stay unknown over there.
+            foreach(int p in Lines.Keys) if(Host.Find(p).Heard) mine.Observe(p,Host.Find(p).Frame);
+            (toOther,fromOther)=Border.Between(this,other);
+        }
+        internal void Alone(Map m)
+        {
+            map=m; Other=null; toOther=fromOther=null; handing.Clear(); Border.Waiting.Clear(); Moved();
+            foreach(var r in passed) Ask(r.What,r.East,r.North);
+            passed.Clear();
+        }
+        internal void Fenced() { if(!Dead) Border.Restart(this); }
+
+        // A line opens here. The seat was never this server's to give.
+        internal void Hello(Line line,int known)
+        {
+            int p=line.Guest.Number;
+            if(!begun || calls.GetValueOrDefault(p)>=line.Call) return;
+            calls[p]=line.Call;
+            Close(p);
+            Lines[p]=sockets[line.Socket]=line;
+            cursors[p]=known;
+            Host.members[p]=new CrewHost.Member(line.Socket);
+            Host.pilots[line.Socket]=p;
+            Host.members[p].Near.Due=double.NegativeInfinity;
+            Host.Survey();
+            Host.urgent=true;
+            ToBook.Send(()=>Border.Book.Seat(this,p,line.Call));
+            Host.Transmit(Host.members[p],new byte[]{(byte)CrewHost.Kind.Probe});
+        }
+        internal void Close(int p)
+        {
+            if(!Lines.Remove(p,out var line)) return;
+            Host.members.Remove(p);
+            Host.pilots.Remove(line.Socket);
+            mine.Forget(p);
+        }
+        internal void Bye(Line line) { if(Lines.GetValueOrDefault(line.Guest.Number)==line) Close(line.Guest.Number); }
+        internal void Seated(int p,int server,int call)
+        {
+            calls[p]=Math.Max(calls.GetValueOrDefault(p),call);
+            if(Lines.TryGetValue(p,out var line) && line.Call<call) Close(p);
+        }
+
+        void Posed(CrewSnapshots.Update u)
+        {
+            if(u.Pilot.Heard && u.Frame.Epoch<u.Pilot.Frame.Epoch) { Older++; return; }
+            u.Pilot.Frame=u.Frame; u.Pilot.Heard=true;
+        }
+        internal void Pose(Line line,byte[] bytes)
+        {
+            int p=line.Guest.Number;
+            if(Lines.GetValueOrDefault(p)!=line) return;
+            if(Host.frames.Read(Host.members[p].Frames,bytes,id=>id==p?Host.Find(p):null,news)==CrewSnapshots.Result.Malformed) Border.Fail("malformed pose");
+            foreach(var u in news) { Posed(u); mine.Observe(p,u.Frame); }
+        }
+        void Mirror(byte[] bytes)
+        {
+            if(Host.frames.Read(link,bytes,Host.Find,news)==CrewSnapshots.Result.Malformed) Border.Fail("malformed mirror");
+            foreach(var u in news) if(!Lines.ContainsKey(u.Id) || !u.Pilot.Heard || u.Frame.Epoch>u.Pilot.Frame.Epoch) Posed(u);
+        }
+
+        // ---- Judging ----
+        internal void Ask(Record what,double east,double north)
+        {
+            if(Border.Broken!="number" && what.Number<=Ledger.Last.GetValueOrDefault(what.Pilot)) return; // The log tells him.
+            if(!open.TryGetValue(what.Pilot,out var mine)) open[what.Pilot]=mine=new();
+            mine[what.Number]=new(what,east,north);
+        }
+        bool Held(int unit) => handing.Values.Any(h=>h.until>Border.Now && h.units.Contains(unit));
+        void Judge()
+        {
+            foreach(int p in open.Keys.ToList())
+            {
+                var asks=open[p];
+                var owner=map.Of(p);
+                if(owner.Server!=Id && Border.Broken!="epoch")
+                {
+                    if(Other==null || !map.Alive[owner.Server]) continue;
+                    var (to,pass)=(Other,asks.Values.ToArray());
+                    toOther.Send(()=>{ foreach(var r in pass) to.Ask(r.What,r.East,r.North); });
+                    passed.AddRange(pass);
+                    open.Remove(p);
+                    continue;
+                }
+                for(;;)
+                {
+                    int next=Ledger.Last.GetValueOrDefault(p)+1;
+                    foreach(var s in sent) if(s.result.Pilot==p) next=Math.Max(next,s.result.Number+1);
+                    if(Border.Broken=="number" && asks.Count!=0) next=asks.First().Key;
+                    while(asks.Count!=0 && asks.First().Key<next) asks.Remove(asks.First().Key);
+                    if(!asks.TryGetValue(next,out var ask)) break;
+                    var units=Units.Touched(ask.What);
+                    if(Border.Broken!="epoch" && units.Any(u=>map.Of(u).Server!=Id || map.Of(u).From>Ledger.Log.Count || Held(u))) break;
+                    var result=Result(ask);
+                    sent.Add((ask,result,units));
+                    asks.Remove(next);
+                    var epochs=units.Select(u=>map.Of(u).Epoch).ToArray();
+                    ToBook.Send(()=>Border.Book.Commit(this,result,units,epochs));
+                }
+                if(asks.Count==0) open.Remove(p);
+            }
+        }
+        Record Result(Request ask)
+        {
+            var r=ask.What;
+            var ahead=sent.Select(s=>s.result).Where(s=>!s.Refused);
+            if(r.Ground)
+            {
+                double e=r.East*.01-ask.East,n=r.North*.01-ask.North;
+                if(e*e+n*n>25) return r with { Refused=true };
+                return r with { Amount=r.Act==Act.Dig?Ledger.Yield(r,ahead):0 };
+            }
+            int pack=Ledger.PackOf(r.Pilot),hold=Ledger.HoldOf(r.Ship);
+            foreach(var s in ahead)
+            {
+                int n=s.Act==Act.Stow?s.Amount:s.Act==Act.Take?-s.Amount:0;
+                if(s.Pilot==r.Pilot) pack-=n;
+                if(s.Ship==r.Ship && !s.Ground) hold+=n;
+            }
+            return r with { Refused=(r.Act==Act.Stow?pack:hold)<r.Amount };
+        }
+        internal void Numbered(Record r)
+        {
+            Ledger.Apply(r);
+            if(Ledger.Digest!=Border.Book.Ledger.Digests[Ledger.Log.Count-1]) Border.Fail($"server {Id} has another hole at record {Ledger.Log.Count}");
+            sent.RemoveAll(s=>s.result.Pilot==r.Pilot && s.result.Number==r.Number);
+            passed.RemoveAll(q=>q.What.Pilot==r.Pilot && q.What.Number<=r.Number);
+        }
+        internal void Refused(Record r,bool mine)
+        {
+            int at=sent.FindIndex(s=>s.result.Pilot==r.Pilot && s.result.Number==r.Number);
+            if(at<0) return;
+            if(mine) Odd++;
+            var ask=sent[at].request;
+            sent.RemoveAt(at);
+            Ask(ask.What,ask.East,ask.North);
+        }
+
+        // ---- Handover, the numbers of the design ----
+        // A group stands or falls together: every cell closer than two cells to
+        // another. It goes whole to the side of its first pilot, without any
+        // slack unless asked for, which is the worst a border can do.
+        void Groups()
+        {
+            if(Other==null || !map.Alive[1-Id]) return;
+            var at=new List<(int p,int e,int n,double east)>();
+            foreach(var p in Host.Pilots)
+            {
+                var deck=Host.Find(p.Aboard);
+                if(!p.Heard || !deck.Heard) continue;
+                var (east,north)=Border.Where(p.Frame,deck.Frame);
+                var (e,n)=Units.Of(east,north);
+                at.Add((p.Peer,e,n,east));
+            }
+            var left=new List<(int p,int e,int n,double east)>(at.OrderBy(a=>a.p));
+            while(left.Count!=0)
+            {
+                var group=new List<(int p,int e,int n,double east)> { left[0] };
+                left.RemoveAt(0);
+                for(int i=0;i<group.Count;i++)
+                    for(int j=left.Count-1;j>=0;j--)
+                        if(Math.Abs(left[j].e-group[i].e)<=2 && Math.Abs(left[j].n-group[i].n)<=2) { group.Add(left[j]); left.RemoveAt(j); }
+                int now=map.Of(group[0].p).Server;
+                int to=Math.Abs(group[0].east)<Border.Slack ? now : group[0].east<0 ? 0 : 1;
+                if(to==Id) continue;
+                var units=new HashSet<int>();
+                foreach(var g in group)
+                {
+                    units.Add(g.p);
+                    units.Add(Units.Ship+Host.Find(g.p).Aboard);
+                    for(int e=-1;e<=1;e++) for(int n=-1;n<=1;n++) units.Add(Units.At(g.e+e,g.n+n));
+                }
+                units.RemoveWhere(u=>map.Of(u).Server!=Id || Held(u) || wanted.GetValueOrDefault(u)>Border.Now);
+                if(units.Count==0) continue;
+                foreach(int u in units) wanted[u]=Border.Now+1;
+                var list=units.ToArray();
+                ToBook.Send(()=>Border.Book.Want(this,list,to));
+                Border.Step(1,Id,to);
+            }
+        }
+        // 2. The book allows it. 3. Who they are, while this server still judges.
+        internal void Planned(int id,int[] units,int to)
+        {
+            if(Other==null) return;
+            var (a,b)=(this,Other);
+            var seats=Seats(units);
+            toOther.Send(()=>b.Prepared(id,units,seats));
+            Border.Step(3,Id,to);
+        }
+        (int pilot,int last,int pack)[] Seats(int[] units) =>
+            units.Where(u=>u<Units.Ship).Select(p=>(p,Ledger.Last.GetValueOrDefault(p),Ledger.PackOf(p))).ToArray();
+        // 4. Ready.
+        internal void Prepared(int id,int[] units,(int pilot,int last,int pack)[] seats)
+        {
+            if(Other==null) return;
+            var a=Other;
+            bool same=seats.All(s=>s.last>Ledger.Last.GetValueOrDefault(s.pilot) || Seen(s.pilot,s.last,s.pack));
+            if(!same) Border.Fail("a seat came over with another pack");
+            toOther.Send(()=>a.Ready(id,units));
+            Border.Step(4,1-Id,Id);
+        }
+        bool Seen(int p,int last,int pack) => last<Ledger.Last.GetValueOrDefault(p) || pack==Ledger.PackOf(p);
+        // 5. From here on this server judges them no more, and every open request goes along.
+        internal void Ready(int id,int[] units)
+        {
+            if(Other==null) return;
+            handing[id]=(units,Border.Now+1);
+            foreach(int u in units) Border.Waiting[u]=Border.Now;
+            var b=Other;
+            var asks=open.Where(o=>units.Contains(o.Key)).SelectMany(o=>o.Value.Values)
+                .Concat(sent.Where(s=>units.Contains(s.result.Pilot)).Select(s=>s.request)).ToArray();
+            toOther.Send(()=>b.Final(id,asks));
+            Border.Step(5,Id,1-Id);
+        }
+        // 6. Mine.
+        void Final(int id,Request[] asks)
+        {
+            foreach(var r in asks) Ask(r.What,r.East,r.North);
+            ToBook.Send(()=>Border.Book.Mine(this,id));
+            Border.Step(6,1-Id,Id);
+        }
+        // 7. Everybody knows.
+        internal void Mapped(int[] units,Owner owner)
+        {
+            foreach(int u in units)
+            {
+                map.Units[u]=owner;
+                wanted.Remove(u);
+                if(owner.Server==Id && Border.Waiting.Remove(u,out double since)) LongestWait=Math.Max(LongestWait,Border.Now-since);
+            }
+            foreach(int id in handing.Where(h=>h.Value.units.Any(units.Contains)).Select(h=>h.Key).ToList()) handing.Remove(id);
+            Moved();
+        }
+        // Whatever this server sent for a unit it lost is refused by the book. Ask again.
+        void Moved()
+        {
+            foreach(var s in sent.Where(s=>s.units.Any(u=>map.Of(u).Server!=Id)).ToList())
+            {
+                sent.Remove(s);
+                Ask(s.request.What,s.request.East,s.request.North);
+            }
+        }
+
+        internal void Tick()
+        {
+            if(Dead || Border.Now<Asleep) return;
+            // A server that wakes up acts on what it believed before it reads its post.
+            if(Nasty) { Nasty=false; foreach(var line in Lines.Values) line.Up.Drain(); Judge(); }
+            FromBook.Drain();
+            if(Dead || !begun) return;
+            fromOther?.Drain();
+            foreach(var line in Lines.Values.ToList()) line.Up.Drain();
+            if(Border.Now>=beat) { beat=Border.Now+.5; ToBook.Send(()=>Border.Book.Beat(this)); foreach(var m in Host.members.Values) Host.Transmit(m,new byte[]{(byte)CrewHost.Kind.Probe}); }
+            if(Border.Now>=plan) { plan=Border.Now+.1; Groups(); }
+            Judge();
+            if(Host.Due(Border.Now,12.5e6))
+            {
+                Host.Survey();
+                Host.PublishFrames(Border.Now);
+                if(Other!=null)
+                {
+                    var b=mine.Write(link,Border.Now,(byte)CrewHost.Kind.Snapshot).ToArray();
+                    if(b.Length!=0) { Mirrored+=b.Length+4; var o=Other; toOther.Send(()=>o.Mirror(b)); }
+                }
+            }
+            foreach(var (p,m) in Host.members)
+            {
+                int from=cursors[p],n=Math.Min(96,Ledger.Log.Count-from);
+                if(n<=0) continue;
+                using var bytes=new MemoryStream(); using var w=new BinaryWriter(bytes);
+                w.Write((byte)CrewHost.Kind.Replica); w.Write((byte)4); w.Write(from); w.Write(n);
+                for(int i=0;i<n;i++) Ledger.Log[from+i].Write(w);
+                cursors[p]=from+n;
+                Host.Transmit(m,bytes.ToArray());
+            }
+        }
+    }
+
+    sealed class Line
+    {
+        static int count;
+        internal readonly int Socket=++count;
+        internal Guest Guest;
+        internal Server Server;
+        internal int Call;
+        internal readonly Pipe Up=new(Border.Home),Down=new(Border.Home);
+        internal readonly CrewSnapshots.Link Link=new(true);
+        internal double Opened=Border.Now,Heard=double.NegativeInfinity,Broke=double.PositiveInfinity;
+        internal bool Open;
+    }
+
+    // A player's machine. It flies itself, and draws what it is told.
+    sealed class Guest
+    {
+        internal readonly int Number;
+        internal readonly Ledger Ledger=new();
+        readonly CrewSnapshots snapshots=new(),own=new();
+        internal readonly Dictionary<int,CrewPilot> Crew=new();
+        readonly List<CrewSnapshots.Update> news=new();
+        internal Line Line,Next;
+        int call,asked,door;
+        double knock,pose,ask,quiet;
+        internal readonly SortedDictionary<int,(Record what,double east,double north,double at)> Unanswered=new();
+        internal readonly Dictionary<int,double> Seen=new();
+        internal int Answers,Denied;
+        internal Guest(int number,int count)
+        {
+            Number=number;
+            for(int i=1;i<=count;i++) Crew[i]=CrewHost.NewPilot(i,0,"P"+i);
+            door=number%2; pose=number*.0031; ask=Border.Now+2+number*.037;
+        }
+
+        Line Dial(Server s)
+        {
+            var line=new Line { Guest=this,Server=s,Call=++call };
+            int known=Ledger.Log.Count;
+            if(!s.Dead) Border.Knock(s,line,known);
+            return line;
+        }
+        internal void Move(Server s) { if(Line is { Open:true } && Line.Server!=s && Next==null) Next=Dial(s); }
+
+        internal void Take(Line line,byte[] b)
+        {
+            line.Heard=Border.Now;
+            if(!line.Open)
+            {
+                line.Open=true;
+                if(line==Next)
+                {
+                    // The new line is open before the old one closes.
+                    var old=Line;
+                    (Line,Next)=(line,null);
+                    old?.Up.Send(()=>old.Server.Bye(old));
+                }
+                foreach(var u in Unanswered.Values) Tell(u.what,u.east,u.north);
+            }
+            if(b[0]==(byte)CrewHost.Kind.Snapshot)
+            {
+                if(snapshots.Read(line.Link,b,id=>Crew.GetValueOrDefault(id),news)==CrewSnapshots.Result.Malformed) { Border.Fail("malformed snapshot"); return; }
+                foreach(var u in news)
+                {
+                    if(u.Pilot.Heard && u.Frame.Epoch<=u.Pilot.Frame.Epoch) continue;
+                    u.Pilot.Frame=u.Frame; u.Pilot.Heard=true;
+                    Border.Drawn(this,u.Id);
+                }
+            }
+            else if(b[0]==(byte)CrewHost.Kind.Replica)
+            {
+                using var r=new BinaryReader(new MemoryStream(b,2,b.Length-2));
+                int from=r.ReadInt32(),n=r.ReadInt32();
+                if(from>Ledger.Log.Count) { Border.Fail("records are missing"); return; }
+                for(int i=0;i<n;i++)
+                {
+                    var record=Record.Read(r);
+                    if(from+i<Ledger.Log.Count) { if(record!=Ledger.Log[from+i]) Border.Fail("two histories"); continue; }
+                    Ledger.Apply(record);
+                    if(record.Pilot!=Number) continue;
+                    if(Unanswered.Remove(record.Number,out var was)) Border.Answered(was.at);
+                    else Border.Fail("a request was answered twice");
+                    Answers++;
+                    if(record.Refused) Denied++;
+                }
+            }
+        }
+        void Tell(Record what,double east,double north) { var l=Line; l.Up.Send(()=>l.Server.Ask(what,east,north)); }
+
+        internal void Tick()
+        {
+            Line?.Down.Drain(); Next?.Down.Drain();
+            double now=Border.Now;
+            if(Next!=null && now-Next.Opened>2) Next=null;
+            if(Line!=null && (now>Line.Broke || now-Math.Max(Line.Heard,Line.Opened)>(Line.Open?6:1))) { Line.Up.Cut=Line.Down.Cut=true; door=1-Line.Server.Id; Line=null; knock=now+.25; }
+            if(Line==null && Next!=null) { (Line,Next)=(Next,null); }
+            if(Line==null)
+            {
+                if(now<knock) return;
+                // At the other door first.
+                Line=Dial(Border.Servers[door]);
+                knock=now+1;
+                return;
+            }
+            // What an ordered link has written counts as given, so nothing before it is open.
+            if(now>=pose && Line.Open)
+            {
+                pose+=1/15d; if(pose<now) pose=now+1/15d;
+                own.Observe(Number,Border.Truth(Number,now));
+                var b=own.Write(Line.Link,now,(byte)CrewHost.Kind.Snapshot).ToArray();
+                if(b.Length!=0) { var l=Line; l.Up.Send(()=>l.Server.Pose(l,b)); }
+            }
+            if(now>=ask && !Border.Quiet)
+            {
+                ask=now+.5;
+                if(Unanswered.Count<4 && Border.Wish(Number,asked+1,now) is { } wish)
+                {
+                    asked++;
+                    var (east,north)=Border.Spot(Number,now);
+                    Unanswered[asked]=(wish,east,north,now);
+                    quiet=now+3;
+                    if(Line.Open) Tell(wish,east,north);
+                }
+            }
+            // No answer yet. The same number again.
+            if(Unanswered.Count!=0 && now>quiet && Line.Open) { quiet=now+3; foreach(var u in Unanswered.Values) Tell(u.what,u.east,u.north); }
+        }
+        internal int Asked => asked;
+    }
+
+    static class Border
+    {
+        internal static double Now=10000;
+        internal static Random Random;
+        internal static Book Book;
+        internal static readonly Server[] Servers=new Server[2];
+        internal static Guest[] Guests;
+        internal static string Broken="";
+        internal static double Slack;
+        internal static bool Quiet;
+        internal static readonly Dictionary<int,double> Waiting=new();
+        static readonly Dictionary<string,int> fails=new();
+        internal static void Fail(string what) => fails[what]=fails.GetValueOrDefault(what)+1;
+        internal static double Wire() => .0002+.0006*Random.NextDouble();
+        internal static double Home() => .03+.03*Random.NextDouble();
+
+        // ---- Who goes where. The border is East 0. Lanes lie 6 km apart. ----
+        enum Way { Stand,Run,Ride,Fly,Meet,Aboard }
+        sealed record Part(Way Way,int Lane,double East,int Ship=0);
+        static readonly Part[] parts=
+        {
+            null,
+            new(Way.Run,0,0),new(Way.Stand,0,-20),new(Way.Stand,0,20),                                        // a walker, seen from both sides
+            new(Way.Run,1,0),new(Way.Run,1,3),new(Way.Run,1,-5),new(Way.Stand,1,-15),new(Way.Stand,1,15),     // three dig one hole on the border
+            new(Way.Fly,2,0),new(Way.Aboard,2,0,9),new(Way.Aboard,2,0,9),new(Way.Aboard,2,0,9),new(Way.Stand,2,-60),new(Way.Stand,2,60), // four in one ship
+            new(Way.Meet,3,-1),new(Way.Aboard,3,0,15),new(Way.Meet,3,1),new(Way.Aboard,3,0,17),               // two ships from two servers meet on it
+            new(Way.Ride,4,0),new(Way.Stand,4,-30),new(Way.Stand,4,30),                                       // a rider
+            new(Way.Run,5,-4000),new(Way.Stand,5,-4010),new(Way.Run,5,4000),new(Way.Stand,5,4010),            // camps that never cross
+        };
+        internal static int Count => parts.Length-1;
+        internal static bool Sails(int p) => parts[p].Way is Way.Fly or Way.Meet or Way.Aboard;
+        internal static int Deck(int p) => parts[p].Ship==0?p:parts[p].Ship;
+        static double To(double t,double reach,double speed) { double leg=2*reach/speed,x=t/leg%2; return reach*(x<1?2*x-1:3-2*x); }
+        static (double east,double speed) Path(int p,double t)
+        {
+            var a=parts[p];
+            (double reach,double speed)=a.Way switch { Way.Run=>(12d,5.5),Way.Ride=>(30d,12d),Way.Fly=>(300d,50d),Way.Meet=>(3000d,150d),_=>(0d,0d) };
+            if(speed==0) return (a.East,0);
+            if(a.Way==Way.Meet) return (a.East*(To(t,reach,speed)+20),speed*a.East);
+            t+=a.East*.7;
+            return ((a.Lane==5?a.East:0)+To(t,reach,speed),To(t+.01,reach,speed)>To(t,reach,speed)?speed:-speed);
+        }
+        internal static (double east,double north) Spot(int p,double t) { int d=Deck(p); return (Path(d,t).east,(parts[d].Lane-2)*6000+100+(parts[d].Way==Way.Stand?4:0)); }
+        internal static CrewFrame Truth(int p,double t)
+        {
+            var (east,north)=Spot(p,t);
+            var (_,speed)=Path(p,t);
+            var way=parts[p].Way;
+            bool flies=way is Way.Fly or Way.Meet;
+            // Everybody else has left their ship in their lane.
+            var f=NetChecks.Parked(p,flies?east:-60-10*(p%4),flies?north:(parts[p].Lane-2)*6000+40+p);
+            f.Epoch=t;
+            if(flies)
+            {
+                f.Landed=false; f.Engine=true; f.Altitude=60+10*p%7; f.Velocity=new((float)speed,0,0);
+                f.Drive=f.Output=(float)(.5+.3*Math.Sin(t));
+                return f;
+            }
+            if(way==Way.Aboard) { f.Deck=Deck(p); f.Feet=new((float)(.5*Math.Sin(t+p)),0,(float)Math.Cos(t+p)); return f; }
+            f.Outside=f.Grounded=true;
+            f.Spot=new Place(0,east,north,10.5);
+            double yaw=speed<0?-Math.PI/2:Math.PI/2;
+            f.Heading=new(0,(float)Math.Sin(yaw*.5),0,(float)Math.Cos(yaw*.5));
+            f.Stride=new((float)speed,0,0);
+            f.Feet=Vector3.zero;
+            return f;
+        }
+        internal static (double east,double north) Where(in CrewFrame f,in CrewFrame deck) => f.Grounded ? (f.Spot.East,f.Spot.North) :
+            (deck.Latitude*OceanWorld.Radius,deck.Longitude*OceanWorld.Radius);
+        internal static Record Wish(int p,int number,double t)
+        {
+            var a=parts[p];
+            if(a.Way is Way.Run or Way.Ride)
+            {
+                var (e,n)=Spot(p,t);
+                double off=Random.Next(50)==0?9:1.5*Random.NextDouble(); // One in fifty asks too far away.
+                return new(Random.Next(4)==0?Act.Fill:Act.Dig,p,number,(int)((e+off)*100),900+Random.Next(150),(int)(n*100)+Random.Next(-100,100),60+Random.Next(40),0,0);
+            }
+            // The whole crew reaches into one hold, which is often empty.
+            if(a.Way==Way.Stand) return null;
+            return new(Random.Next(2)==0?Act.Stow:Act.Take,p,number,0,0,0,0,Deck(p),1+Random.Next(12));
+        }
+
+        internal static void Knock(Server s,Line line,int known) { greetings.Add((Now+Home(),s,line,known)); }
+        static readonly List<(double at,Server s,Line line,int known)> greetings=new();
+        static (Server a,Server b,Pipe ab,Pipe ba) between;
+        internal static (Pipe to,Pipe from) Between(Server me,Server other)
+        {
+            if(!(between.a==me && between.b==other || between.a==other && between.b==me)) between=(me,other,new(Wire),new(Wire));
+            return between.a==me ? (between.ab,between.ba) : (between.ba,between.ab);
+        }
+
+        // ---- Stopping a server, at each step of a handover in turn ----
+        enum Stop { Crash,Dark,Sleep }
+        static readonly List<(int step,bool giver,Stop how)> stops=new();
+        static double armed,back=double.PositiveInfinity,moves=double.PositiveInfinity;
+        static int victim=-1,down=-1;
+        static Stop how;
+        static readonly List<(double at,string what)> stopped=new();
+        internal static void Step(int step,int a,int b)
+        {
+            if(victim>=0 || down>=0 || Now<armed || stops.Count==0 || stops[0].step!=step) return;
+            victim=stops[0].giver?a:b;
+            how=stops[0].how;
+            stops.RemoveAt(0);
+        }
+        static void Halt()
+        {
+            var s=Servers[victim];
+            stopped.Add((Now,how.ToString()));
+            down=victim; victim=-1;
+            if(how==Stop.Sleep) { s.Asleep=Now+5; s.Nasty=true; back=double.PositiveInfinity; return; }
+            s.Dead=true;
+            back=Now+8;
+            s.ToBook.LoseLast();
+            if(between.a==s) between.ab.LoseLast(); else if(between.b==s) between.ba.LoseLast();
+            if(how==Stop.Dark) return;
+            // The process ends and its sockets close.
+            foreach(var g in Guests) foreach(var l in new[]{g.Line,g.Next}) if(l?.Server==s) l.Broke=Now+Home();
+            losses.Add((Now+Wire(),s.Id));
+        }
+        static readonly List<(double at,int id)> losses=new();
+        internal static void Restart(Server old)
+        {
+            old.Dead=true;
+            foreach(var g in Guests) foreach(var l in new[]{g.Line,g.Next}) if(l?.Server==old) l.Broke=Now+Home();
+            Boot(old.Id);
+        }
+        static void Boot(int id)
+        {
+            Book.Lost(id);
+            var s=Servers[id]=new Server(id,Count);
+            Book.Join(s);
+            if(down!=id) return;
+            down=-1; back=double.PositiveInfinity; moves=Now+3; armed=Now+12;
+        }
+
+        // ---- What came of it ----
+        static readonly Dictionary<string,(double gap,double metres,long count)> gaps=new();
+        static readonly Dictionary<int,double> handed=new();
+        static readonly List<(double at,int pilot)> moved=new();
+        internal static void Handed(int[] units) { foreach(int u in units) if(u<Units.Ship) handed[u]=Now; }
+        // Until the lines of the server that stopped have found another.
+        static string Stopped(double since)
+        {
+            foreach(var (at,what) in stopped) if(at+(what=="Sleep"?7.5:10)>since && at<Now) return what;
+            return null;
+        }
+        static readonly Dictionary<string,double> answers=new();
+        internal static void Answered(double at)
+        {
+            string when=Stopped(at) is { } what ? "server stopped: "+what : "all servers up";
+            answers[when]=Math.Max(answers.GetValueOrDefault(when),Now-at);
+        }
+        internal static void Drawn(Guest g,int p)
+        {
+            bool had=g.Seen.TryGetValue(p,out double last);
+            g.Seen[p]=Now;
+            if(p==g.Number || parts[p].Way is Way.Stand or Way.Aboard || !had) return;
+            var (e,n)=Spot(g.Number,Now); var (a,b)=Spot(p,Now); var (c,d)=Spot(p,last); var (x,y)=Spot(g.Number,last);
+            if(Math.Abs(e-a)>200 || Math.Abs(x-c)>200 || Math.Abs(n-b)>200) return;
+            string when="calm";
+            if(Stopped(last) is { } what) when="server stopped: "+what;
+            if(moved.Any(m=>(m.pilot==p || m.pilot==g.Number) && m.at+1>last && m.at<Now)) when="line moved as planned";
+            if(when=="calm" && handed.TryGetValue(p,out double h) && h+.5>last) when="handed over";
+            var was=gaps.GetValueOrDefault(when);
+            double metres=Math.Abs(a-c);
+            gaps[when]=(Math.Max(was.gap,Now-last),Math.Max(was.metres,metres),was.count+1);
+        }
+
+        static int Main(string[] args)
+        {
+            int want=int.Parse(args[0]),seed=int.Parse(args[1]);
+            Slack=double.Parse(args[2],System.Globalization.CultureInfo.InvariantCulture);
+            bool stop=args[3]=="stop";
+            if(args.Length>4) Broken=args[4];
+            Random=new(seed);
+            Book=new();
+            CrewHost.Threads=1;
+            if(stop) foreach(Stop s in Enum.GetValues<Stop>()) for(int step=1;step<=7;step++) { stops.Add((step,true,s)); stops.Add((step,false,s)); }
+            int planned=stops.Count;
+            armed=Now+15;
+            for(int i=0;i<2;i++) { Servers[i]=new(i,Count); Book.Join(Servers[i]); }
+            Guests=Enumerable.Range(1,Count).Select(i=>new Guest(i,Count)).ToArray();
+            var side=new int[Count+1]; var half=new int[Count+1];
+            int crossings=0,lost=0,doubled=0,checks=0;
+            double begin=Now,end=double.PositiveInfinity,look=Now+20;
+            var gone=new SortedDictionary<string,int>();
+            void Lose(string how,int p) { lost++; string key=$"{parts[p].Way} {how}"; gone[key]=gone.GetValueOrDefault(key)+1; }
+            while(Now<end)
+            {
+                Now+=1/60d;
+                foreach(var l in losses.Where(l=>l.at<=Now).ToList()) { Book.Lost(l.id); losses.Remove(l); }
+                foreach(var g in greetings.Where(g=>g.at<=Now).ToList()) { greetings.Remove(g); if(!g.s.Dead && Now>=g.s.Asleep) g.s.Hello(g.line,g.known); }
+                Book.Tick();
+                // Not in step: either may be first.
+                int first=Random.Next(2);
+                Servers[first].Tick(); Servers[1-first].Tick();
+                foreach(var g in Guests) g.Tick();
+                if(victim>=0) Halt();
+                if(Now>=back) Boot(down);
+                if(Now>=moves)
+                {
+                    // Half of the lines go back to the server that returned.
+                    moves=double.PositiveInfinity;
+                    for(int i=1;i<=Count;i++) { Guests[i-1].Move(Servers[i%2]); moved.Add((Now,i)); }
+                }
+                for(int p=1;p<=Count;p++)
+                {
+                    int now=Spot(p,Now).east<0?-1:1;
+                    if(side[p]!=0 && now!=side[p] && parts[p].Way!=Way.Stand && parts[p].Lane!=5) { crossings++; half[p]++; }
+                    side[p]=now;
+                }
+                bool calm=down<0 && victim<0 && moves==double.PositiveInfinity && (stopped.Count==0 || Now>stopped[^1].at+20);
+                if(Now>=look)
+                {
+                    look=Now+1;
+                    if(calm)
+                    {
+                        checks++;
+                        for(int p=1;p<=Count;p++)
+                        {
+                            int lines=Servers.Count(s=>s.Lines.ContainsKey(p));
+                            if(lines==0) Lose("without a line",p);
+                            if(lines>1) doubled++;
+                            foreach(var s in Servers) if(!s.Host.Find(p).Heard || s.Host.Pilots.Count(o=>o.Peer==p)!=1) Lose("unknown to a server",p);
+                        }
+                        // Everybody within 200 m is where he says he is, to half a second.
+                        foreach(var g in Guests) for(int p=1;p<=Count;p++)
+                        {
+                            if(p==g.Number) continue;
+                            var (e,n)=Spot(g.Number,Now); var (a,b)=Spot(p,Now);
+                            if(Math.Abs(e-a)>200 || Math.Abs(n-b)>200) continue;
+                            var q=g.Crew[p];
+                            // Nobody is told of his own ship.
+                            bool own=Deck(p)==g.Number;
+                            if(!q.Heard || !own && !g.Crew[Deck(p)].Heard) { Lose("unknown to a neighbour",p); continue; }
+                            var (x,y)=Where(q.Frame,own?Truth(Deck(p),Now):g.Crew[Deck(p)].Frame);
+                            if(Math.Abs(x-a)>.5*Math.Abs(Path(Deck(p),Now).speed)+.5 || Math.Abs(y-b)>.5) Lose("in the wrong place",p);
+                        }
+                    }
+                }
+                if(crossings>=want && stops.Count==0 && calm && !Quiet) { Quiet=true; end=Now+15; }
+                if(Now>begin+2500) { Fail("never finished"); break; }
+            }
+            // ---- The bill ----
+            var book=Book.Ledger;
+            int asked=Guests.Sum(g=>g.Asked),open=Guests.Sum(g=>g.Unanswered.Count);
+            var all=Servers.Select(s=>s.Ledger).Concat(Guests.Select(g=>g.Ledger)).ToArray();
+            int differ=all.Count(l=>l.Log.Count!=book.Log.Count || !l.Digests.SequenceEqual(book.Digests) || l.Wrong!=0);
+            long carried=book.Pack.Values.Sum(x=>(long)x)+book.Hold.Values.Sum(x=>(long)x);
+            long issued=Ledger.Issue*Enumerable.Range(1,Count).Count(Sails);
+            void Say(FormattableString s) => Console.WriteLine(FormattableString.Invariant(s));
+            Say($"{Now-begin:F0} s of play, {Count} pilots, slack {Slack} m, seed {seed}{(Broken==""?"":", WITHOUT the check of "+Broken)}");
+            Say($"crossings {crossings}: {string.Join(", ",Enumerable.Range(1,Count).Where(p=>half[p]>0).GroupBy(p=>parts[p].Way).Select(g=>$"{g.Key} {g.Sum(p=>half[p])}"))}");
+            Say($"handovers {Book.Handovers}, with {Book.Walkers} pilots, {Book.Ships} ships, {Book.Cells} squares of ground. Refused by the book as out of date: {Book.Refusals}");
+            Say($"longest wait of a request between steps 5 and 7: {1000*Server.LongestWait:F0} ms");
+            Say($"servers stopped {stopped.Count} of {planned}: {string.Join(", ",stopped.GroupBy(s=>s.what).Select(g=>$"{g.Key} {g.Count()}"))}");
+            foreach(var (k,v) in gaps.OrderBy(k=>k.Key)) Say($"longest gap in a path, {k}: {v.gap:F2} s, {v.metres:F1} m, of {v.count} poses");
+            Say($"requests {asked}, answered {asked-open}, of them refused {Guests.Sum(g=>g.Denied)}, still open {open}");
+            foreach(var (k,v) in answers.OrderBy(k=>k.Key)) Say($"longest wait for an answer, {k}: {v:F2} s");
+            Say($"records {book.Log.Count}, ore gone from the ground {book.Missing}, paid {book.Paid}, in packs and holds {carried} with {issued} from the start");
+            Say($"ledgers that differ {differ} of {all.Length}, pay that does not fit the hole {book.Wrong}");
+            Say($"{checks} looks: pilots lost {lost}, doubled {doubled}. Judge's own stroke refused {Server.Odd}. Poses older than known {Server.Older}");
+            Say($"poses between servers {Server.Mirrored/(Now-begin)/Count:F0} B/s a pilot");
+            foreach(var (k,v) in gone) Say($"LOST {k}: {v}");
+            foreach(var (k,v) in fails) Say($"FAIL {k}: {v}");
+            bool good=fails.Count==0 && lost==0 && doubled==0 && differ==0 && open==0 && book.Wrong==0 && Server.Odd==0 && book.Missing==book.Paid && carried==book.Paid+issued
+                && crossings>=want && stopped.Count==planned && Book.Handovers>0;
+            // Without a check of the book exactly this has to break.
+            bool robbed=book.Missing!=book.Paid || book.Wrong!=0 || fails.Keys.Any(k=>k.Contains("answered twice"));
+            Say($"{(good?"PASS":robbed?"FAILED, ore paid wrongly or a request answered twice":"FAILED")}");
+            return good?0:robbed?2:1;
+        }
+    }
+}

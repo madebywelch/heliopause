@@ -12,6 +12,11 @@ namespace Heliopause
         // suit's own fabric, the rain on it and its boots are never filtered.
         const float Shell=7800, Open=19000;
 
+        // The body can be out of the suit before the outfit exchange finishes.
+        internal static bool Suited(Expedition game) => Outfits.Suited(game.Outfit) && !PilotBody.Undressed;
+        internal static float Helmet(Expedition game) =>
+            game.Outside && !game.Exterior && Suited(game) ? game.Visor.Worn : 0;
+
         // Pressure waves in thin air carry less power for the same motion.
         public static float Level(float density) => Mathf.Sqrt(Mathf.Clamp01(density));
 

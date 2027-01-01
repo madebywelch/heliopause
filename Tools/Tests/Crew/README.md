@@ -149,3 +149,13 @@ delivery with self-contained poses. Live CrewSnapshots still need reliable
 keys and a recoverable final resting pose before switching transports.
 
 `python3 -B Tools/Tests/Crew/digline.py` plays the line of strokes in `GroundJudge` as a model, in seconds and without Unity: strokes answered per second, longest wait, and whether the same earth is ever paid twice. Its job times are assumed, not measured.
+
+## Two servers
+
+[Border/run.py](Border/run.py) lets two servers share a planet in plain .NET, in about half a minute and without Unity or a Studio. Each server is the game's own `CrewHost` with its lists and snapshots. The book, the judges and the seven messages of a handover exist only in [Border.cs.in](Border/Border.cs.in). All of it runs in one process on a virtual clock.
+
+25 pilots walk, ride and fly to and fro over the border, dig one hole on it and share the hold of a ship. One server is stopped 42 times, at each of the seven messages, as giver and as taker, by a crash, a dead machine and five seconds of sleep. The run fails if a pilot is lost or doubled, a request gets two answers, two machines have different ground, or the ore paid is not the ore gone from the ground. Two more runs each leave out one check of the book and have to fail.
+
+```sh
+python3 -B Tools/Tests/Crew/Border/run.py <.NET 8 SDK folder> [crossings] [seed]
+```

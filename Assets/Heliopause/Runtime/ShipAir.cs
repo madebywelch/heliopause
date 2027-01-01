@@ -453,8 +453,8 @@ namespace Heliopause
         }
 
         // The bottle holds seconds of breathing at nominal exertion. Use the
-        // same compartment-volume conversion as a crew member in the hold.
-        static double CargoPerSecond(Layout layout) => Expedition.BreathDemand*
+        // original 25 points per ten minutes regardless of the visor limit.
+        static double CargoPerSecond(Layout layout) => (25.0/600)*
             layout.Volume(Room.Cabin)/layout.Volume(Room.Cargo);
 
         // An open hold in good air never runs out. A minute is more than any step takes.
