@@ -1,3 +1,6 @@
+0508
+- First steel tells you to park closer when the cable can't reach
+
 0507
 - The shelter shows the pickup key only when you can take the cable
 - Swift's door sill glows amber when her steps have no room

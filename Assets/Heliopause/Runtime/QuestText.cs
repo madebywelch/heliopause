@@ -537,13 +537,13 @@ namespace Heliopause
                     return $"Hold {FlightKey("Space",Btn.R2)} to lift clear of the ground.";
                 return pad?$"{more}   Choose More, then Level the ship.":$"{FlightKey("R",Btn.List)}   Level Swift.";
             }
-            QuestStep ReturnHome()
+            QuestStep ReturnHome(bool forHeat=false)
             {
                 if(!room) return "Place the building.";
                 if(idQuest!=Quest.Furnace && tray!=null && !powered && RecoverPort() is QuestStep recover) return recover;
                 // HOLD can keep flight active at zero clearance. Finish the landing
                 // before judging the cable, even outside the usual approach radius.
-                bool cable=idQuest==Quest.Power || idQuest==Quest.Lamp && !powered;
+                bool cable=idQuest==Quest.Power || !powered && (idQuest==Quest.Lamp || forHeat && tray!=null);
                 if(home && cable && Seat==Station.Helm && !InOrbit && !WaterSite)
                 {
                     if(Settled && !site.Cable.Plugged && site.CableOutlet(out var postOutlet) &&
@@ -580,7 +580,7 @@ namespace Heliopause
             }
             QuestStep Heat()
             {
-                if(room && !onSite) return ReturnHome();
+                if(room && !onSite) return ReturnHome(forHeat:true);
                 if(!room) return Building();
                 if(tray==null) return FitStep(HomeKind.Furnace,furnaceSlot);
                 if(!powered)
