@@ -40,6 +40,22 @@ namespace Heliopause
 
     internal sealed partial class CrewFoam
     {
+        IEnumerable<FoamClump> ForGuest(int peer)
+        {
+            foreach(var pair in history)
+            {
+                if(pair.Key==peer) continue;
+                var deck=pair.Value.Age();
+                if(deck.Count==0) continue;
+                long after=0, last=deck[deck.Count-1].Order;
+                while(NextLump(deck,after,last) is FoamClump c)
+                {
+                    after=c.Order;
+                    yield return c;
+                }
+            }
+        }
+
         internal bool ReplayRepairs()
         {
             // Same hole on every hull, with a dry weld on each face.
@@ -70,6 +86,15 @@ namespace Heliopause
                 copy.Tint=tint;
                 FoamYard.Replace(guest,copy);
             }
+            // Between slices the first face tears, its neighbour remains
+            // and a fresh owner record goes live outside the replay.
+            var yard=On(3);
+            long first=yard[0].Order, last=yard[1].Order;
+            yard.RemoveAt(0);
+            FoamYard.Keep(yard,new FoamClump { Ship=3 });
+            if(NextLump(yard,first,last)!=yard[0] || NextLump(yard,last,last)!=null) return false;
+            yard.Clear();
+            if(NextLump(yard,first,last)!=null) return false;
             return guest.Count==2*ships+91 && guest.Count(c=>c.Ship==2 && !c.Seal.Any)==1 &&
                 guest.Where(c=>c.Seal.Any).Select(c=>(c.Ship,c.Outer)).Distinct().Count()==2*ships &&
                 ForGuest(1).All(c=>c.Ship!=1);

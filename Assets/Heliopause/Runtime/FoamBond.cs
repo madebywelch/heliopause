@@ -400,7 +400,7 @@ namespace Heliopause
             {
                 // A crumb may hang on its neighbours. What has nothing to hold on to comes down.
                 if(lost<c.Blobs.Count) { if(lost*3<c.Blobs.Count) for(int i=0;i<c.Blobs.Count;i++) { if(c.On(i)==FoamClump.Unheld) c.Stick(i,FoamClump.Fixed); }
-                    else { var part=c.Tear(FoamClump.Unheld); part.Loose=true; clumps.Add(part); Pull(part); } }
+                    else { var part=c.Tear(FoamClump.Unheld); part.Loose=true; AddPart(part); Pull(part); } }
                 else { c.Loose=true; return; }
             }
             for(int k=0;k<c.Holds.Count;k++)
@@ -450,7 +450,7 @@ namespace Heliopause
             if(count<c.Blobs.Count)
             {
                 part=c.Tear(k);
-                clumps.Add(part);
+                AddPart(part);
             }
             Kindred(part);
             part.Attach(hold,at,turn);

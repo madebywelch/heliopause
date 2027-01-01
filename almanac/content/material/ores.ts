@@ -17,7 +17,7 @@ import {
 export default {
   name: "Ores",
   since: "0070",
-  changed: "0523",
+  changed: "0529",
   related: [
     "cellarer",
     "soil-hose",
@@ -61,7 +61,7 @@ export default {
     {
       // Runtime/OreSweep.cs (QuestReturn, Tick), PulseOverlay.cs (ScanMarks, LabelDeposits).
       heading: "From the air",
-      body: "A new journey starts with the helm scanner set to Ore. If it reads Wildlife, press N to switch. Choose PULSE or press Tab. On a controller, open More with D-pad down and choose Scan pulse.\nIf your pinned quest needs ore, the first pulse follows the nearest matching deposit in range. On Vesper, if no match is in range, the scanner can still point to the nearest surveyed deposit of graphite, quartz or copper matching your quest.\nOn Swift’s right screen, match the sign beside the deposit’s name to your visor. Look for three stripes beside IRON. When a deposit lights up, a line points from its name and distance to the glowing outline. If several veins of the same ore share a label, it gives the distance to the nearest one.",
+      body: "A new journey starts with the helm scanner set to Ore. If it reads Wildlife, press N to switch. Choose PULSE or press Tab. On a controller, open More with D-pad down and choose Scan pulse.\nIf your pinned quest needs ore, the first pulse follows the nearest matching deposit in range. On Vesper, if no match is in range, the scanner can still point to the nearest surveyed deposit of graphite, quartz or copper matching your quest.\nOn Swift’s right screen, match the sign beside the deposit’s name to your visor. Look for three stripes beside IRON. When a deposit lights up, a line points from its name and distance to the glowing outline. While a quest is on screen, other ores can appear as symbols alone. Aim at a symbol to see the name and distance. If several veins of the same ore share a label, it gives the distance to the nearest one.",
       picture: {
         src: "/0522-helm.webp",
         alt: "The Ore screen shows GRAPHITE beside two stacked layers and a turn of 36° to the left.",
@@ -135,6 +135,15 @@ export default {
       picture: {
         src: "/0522-iron.webp",
         alt: "Red and grey bands wrap around the chipped edges of an iron outcrop above the sea.",
+      },
+    },
+    {
+      // Shore/Shards.cs and Outcrop.hlsl.
+      heading: "Loose copper",
+      body: "Look for broken brown stones with a green crust and flecks of blue. Follow the smaller pieces uphill to the outcrop.",
+      picture: {
+        src: "/0528-copper.webp",
+        alt: "Green crust covers the ridges of a brown rock. A loose piece at its foot has a blue edge.",
       },
     },
     {

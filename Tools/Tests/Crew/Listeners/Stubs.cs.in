@@ -1,0 +1,130 @@
+// Just enough of Unity and the game for the crew's network code in plain .NET.
+using System;
+namespace UnityEngine
+{
+    public struct Vector3
+    {
+        public float x,y,z;
+        public Vector3(float x,float y,float z) { this.x=x; this.y=y; this.z=z; }
+        public static Vector3 zero => default;
+        public static Vector3 up => new(0,1,0);
+        public float sqrMagnitude => x*x+y*y+z*z;
+        public float magnitude => (float)Math.Sqrt(sqrMagnitude);
+        public static Vector3 operator+(Vector3 a,Vector3 b) => new(a.x+b.x,a.y+b.y,a.z+b.z);
+        public static Vector3 operator-(Vector3 a,Vector3 b) => new(a.x-b.x,a.y-b.y,a.z-b.z);
+        public static Vector3 operator*(Vector3 a,float s) => new(a.x*s,a.y*s,a.z*s);
+        public static bool operator==(Vector3 a,Vector3 b) => (a-b).sqrMagnitude<9.99999944E-11f;
+        public static bool operator!=(Vector3 a,Vector3 b) => !(a==b);
+        public override bool Equals(object o) => o is Vector3 v && v==this;
+        public override int GetHashCode() => 0;
+    }
+    public struct Vector2Int { public int x,y; public Vector2Int(int x,int y) { this.x=x; this.y=y; } }
+    public struct Quaternion
+    {
+        public float x,y,z,w;
+        public Quaternion(float x,float y,float z,float w) { this.x=x; this.y=y; this.z=z; this.w=w; }
+        public static Quaternion identity => new(0,0,0,1);
+        public float this[int i] => i==0?x:i==1?y:i==2?z:w;
+        public static float Dot(Quaternion a,Quaternion b) => a.x*b.x+a.y*b.y+a.z*b.z+a.w*b.w;
+        public Quaternion normalized { get { float n=(float)Math.Sqrt(Dot(this,this)); return n<1e-5f?identity:new(x/n,y/n,z/n,w/n); } }
+        public static Quaternion operator*(Quaternion a,Quaternion b) => new(
+            a.w*b.x+a.x*b.w+a.y*b.z-a.z*b.y,a.w*b.y+a.y*b.w+a.z*b.x-a.x*b.z,
+            a.w*b.z+a.z*b.w+a.x*b.y-a.y*b.x,a.w*b.w-a.x*b.x-a.y*b.y-a.z*b.z);
+        public static Vector3 operator*(Quaternion q,Vector3 v)
+        {
+            float x=q.x*2,y=q.y*2,z=q.z*2,xx=q.x*x,yy=q.y*y,zz=q.z*z,xy=q.x*y,xz=q.x*z,yz=q.y*z,wx=q.w*x,wy=q.w*y,wz=q.w*z;
+            return new((1-(yy+zz))*v.x+(xy-wz)*v.y+(xz+wy)*v.z,(xy+wz)*v.x+(1-(xx+zz))*v.y+(yz-wx)*v.z,(xz-wy)*v.x+(yz+wx)*v.y+(1-(xx+yy))*v.z);
+        }
+    }
+}
+namespace Unity.Mathematics
+{
+    public struct double3
+    {
+        public double x,y,z;
+        public double3(double x,double y,double z) { this.x=x; this.y=y; this.z=z; }
+        public static double3 operator-(double3 a,double3 b) => new(a.x-b.x,a.y-b.y,a.z-b.z);
+        public static double3 operator-(double3 a,double b) => new(a.x-b,a.y-b,a.z-b);
+        public static double3 operator+(double3 a,double b) => new(a.x+b,a.y+b,a.z+b);
+        public static double3 operator/(double3 a,double b) => new(a.x/b,a.y/b,a.z/b);
+        public static explicit operator int3(double3 a) => new() { x=(int)a.x,y=(int)a.y,z=(int)a.z };
+    }
+    public struct int3 { public int x,y,z; }
+    public readonly struct int4 : IEquatable<int4>
+    {
+        readonly int x,y,z,w;
+        public int4(int x,int y,int z,int w) { this.x=x; this.y=y; this.z=z; this.w=w; }
+        public int4(int3 a,int w) : this(a.x,a.y,a.z,w) {}
+        public bool Equals(int4 b) => x==b.x && y==b.y && z==b.z && w==b.w;
+        public override int GetHashCode() => HashCode.Combine(x,y,z,w);
+    }
+    public static class math
+    {
+        public static double3 floor(double3 a) => new(Math.Floor(a.x),Math.Floor(a.y),Math.Floor(a.z));
+        public static double distancesq(double3 a,double3 b) { var d=a-b; return d.x*d.x+d.y*d.y+d.z*d.z; }
+        public static double distance(double3 a,double3 b) => Math.Sqrt(distancesq(a,b));
+    }
+}
+namespace Heliopause
+{
+    using System.Collections.Generic;
+    using UnityEngine;
+    static class OceanWorld
+    {
+        internal const int WorldCount=8;
+        internal const double Radius=600000,LocalRange=3000,ContactHeight=200;
+        internal static double RadiusOf(int w) => Radius;
+        internal struct Form { internal double Contact,Deep; }
+        internal static Form Shape(int w) => new() { Contact=200,Deep=2000 };
+    }
+    static class Expedition { internal const int Doors=5; }
+    static class Reactor { internal const float RatedKW=650,BoostKW=4200; }
+    static class Transfer { internal static bool ValidHop(in CrewFrame f) => true; }
+    static class CabinSystems { internal static bool ValidPlumbing(byte p) => (p>>6)<3; }
+    public static class ShipAir
+    {
+        internal const double Standard=21.2;
+        public struct State
+        {
+            public bool Present;
+            public float CabinPressure,EngineeringPressure,CargoPressure,WetPressure,CabinOxygen,EngineeringOxygen,CargoOxygen,WetOxygen;
+            public int Pumps,Exposed,Leaks;
+            public bool Valid => Present;
+        }
+    }
+    public struct WaterState
+    {
+        internal const int FreshCapacity=160,GreyCapacity=120,BlackCapacity=40;
+        internal float Fresh,Black,Grey;
+        internal bool Valid => Fresh>=0;
+        internal static WaterState Full => new() { Fresh=FreshCapacity };
+    }
+    public sealed class ShipType { internal bool Trike; internal object Plan; internal static ShipType Find(int n) => null; }
+    public struct Shipment {}
+    sealed class CourierManifest {}
+    struct CrewWeather {}
+    enum CrewRefusal { Timeout }
+    enum CrewAnswer { Done,Trike,Unfit }
+    static class CrewRequest { internal struct Allowance {} }
+    static class CrewParty
+    {
+        internal static CrewAnswer Judge(CrewPilot[] p,int s,CrewAction a,int t) => CrewAnswer.Done;
+        internal static void Apply(CrewPilot[] p,int s,CrewAction a,int t) {}
+        internal static void Depart(CrewPilot[] p,int n) {}
+        internal static Vector3 Aisle(Vector3 v,ShipType t) => v;
+    }
+    partial class CrewHost
+    {
+        internal sealed class RosterLink { internal readonly Dictionary<int,int> Told=new(); internal readonly List<int> Gone=new(); internal readonly Queue<int> Pending=new(); }
+        internal struct Wait { internal double Deadline; }
+        readonly Dictionary<int,Wait> waiting=new();
+        readonly Dictionary<int,double> absent=new();
+        readonly Dictionary<int,int> entries=new();
+        readonly Dictionary<int,(int leader,int aboard)> slept=new();
+        void Enqueue(Member m,object batch,byte[] packet,int size) => m.Roster.Pending.Enqueue(size);
+        void KeepSeats(double now) {}
+        void Vacate(int p,double now) {}
+        void Refuse(int s,CrewRefusal r) {}
+        void PublishRoster(CrewWeather w,Vector2Int[] s) {}
+    }
+}

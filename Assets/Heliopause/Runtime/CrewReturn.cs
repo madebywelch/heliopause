@@ -135,6 +135,9 @@ namespace Heliopause
             int have=LandingSite.Berths.Length;
             if(welcome.Berths.Length>have) LandingSite.Add(welcome.Berths[have..]);
             rosterOpen=heard=false;
+            // A scrub or tear may have happened while away. Clear old copies
+            // before any live repair can overtake the paced deck replay.
+            game.Foam.ForgetVisitors();
             // Whatever this machine alone can tell was perhaps lost on the way.
             CheckCircuit();
             RetryRelease();

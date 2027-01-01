@@ -10,7 +10,7 @@ namespace Heliopause
         internal static readonly Color frost = CabinLight.Porcelain, amber = CabinLight.Cabin;
         readonly Color panel = CabinLight.Overlay;
 
-        public const string BuildNumber="0532";
+        public const string BuildNumber="0533";
         const string BuildLabel="Build "+BuildNumber;
         public bool ShowFps { get; private set; } = true;
         WhatsNew news; // Covers the same corner as the list of sounds
@@ -475,7 +475,6 @@ namespace Heliopause
             if(onFoot)
             {
                 float work=Mathf.Max(game.Uprooting,game.Fauna.SleepProgress);
-                work=Mathf.Max(work,game.Cutter.DigProgress);
                 work=Mathf.Max(work,game.Feet.BoardingProgress);
                 HoldBar(w*.5f,h,Mathf.Max(work,game.Hands.ActionProgress));
             }

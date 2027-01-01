@@ -89,6 +89,7 @@ A crash moves the height of the land. A tool cuts or fills its volume, which sta
 - **How deep a wreck lies** follows from the records and not from the tiles, which show a change some frames later. So she counts as equally buried after the crash and after loading.
 - **Saves of builds 0049 to 0057** hold hull strokes only and no order. `GroundLog.Parse` tells them by their first byte and reads them as the start of the order.
 - **A question that a crash overtakes** is asked again. `GroundJudge` never pays for ground that a hull has just thrown out.
+- **Many diggers** are judged side by side, up to twelve strokes at once. Strokes of one pilot, and strokes that meet in one place, stay in the order they were asked. Before a stroke is written down, every record that came in since it was measured is compared with its ground. One that touches it sends the stroke back to be measured again, so the same earth is never paid twice.
 
 The two-player check lets a hull and a cutter meet three times, pit first, crater first and both at once, and compares the order, every kept stroke and the ground to the last bit, then once more after the guest has left and come back.
 

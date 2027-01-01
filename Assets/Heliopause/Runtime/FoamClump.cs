@@ -33,6 +33,8 @@ namespace Heliopause
         // Peers count from zero. These two are the pilot's own ship and the ground.
         internal const int Mine=-1, Planet=-2;
 
+        // Local insertion order survives removals during a crew replay.
+        internal long Order;
         internal int Ship=Mine;
         internal FoamTint Tint;
         internal Vector3 At;        // Deck metres, or where Spot is now

@@ -42,10 +42,14 @@ namespace Heliopause
         AudioSource crank;
         AudioClip turnover;
         readonly System.Collections.Generic.Dictionary<Vehicle,TrikeAudio> vehicles=new();
+        AudioSource brakeCall, gearCall, seatThud;
+        AudioClip brakeLock, gearClick;
         AudioClip gearTurn, crash, scrape, shutdown, thermalVent;
         EngineSmoke smoke;
         LandingGear gear;
         FaunaVoices fauna;
+        // All nearby Pocketbill flocks share one listener.
+        internal float BillAlarmAt, BillHopAt;
         CellVoices cells;
         float lastExtension, hitAfter, lastHit, hitGain;
         int gearMotion,sternMotion;
@@ -103,6 +107,14 @@ namespace Heliopause
             fabric=Voice();
             relay=Voice();
             cruise=Voice();
+            brakeCall=Voice();
+            gearCall=Voice();
+            seatThud=Voice();
+            brakeCall.priority=gearCall.priority=40;
+            seatThud.priority=80;
+            brakeCall.bypassListenerEffects=gearCall.bypassListenerEffects=true;
+            brakeLock=Resources.Load<AudioClip>("Ship/RampLock1");
+            gearClick=Resources.Load<AudioClip>("Flight/CellLatch1");
             for(int i=0;i<reserve.Length;i++)
             {
                 reserve[i]=Voice();
@@ -284,7 +296,36 @@ namespace Heliopause
             }
         }
 
-        internal void GearWarning() => Cue(cruise,panelOff,.70f);
+        bool SwiftHelm => game.Hull==ShipType.Swift && game.Seat==Expedition.Station.Helm;
+
+        // The double lock asks for braking. Leave the same instruction to
+        // the spoken terrain call when it already has the pilot's attention.
+        internal void BrakeWarning()
+        {
+            if(!SwiftHelm || game.Warning?.Calling==true || game.Settings.warnings<=0) return;
+            brakeCall.volume=.62f*game.Settings.warnings;
+            Cue(brakeCall,brakeLock,1.25f);
+        }
+
+        // A higher snap for legs still up. Cruise can end on this same frame.
+        internal void GearWarning()
+        {
+            if(!SwiftHelm) { Cue(cruise,panelOff,.70f); return; }
+            if(game.Settings.warnings<=0) return;
+            gearCall.volume=.75f*game.Settings.warnings;
+            Cue(gearCall,gearClick);
+        }
+
+        // The seat carries the low thud directly. The surface still sounds
+        // at the shoe. Keep a soft landing above the storm through the hull.
+        internal bool SeatContact(AudioClip clip,float force)
+        {
+            if(!SwiftHelm || game.Exterior) return false;
+            seatThud.volume=game.Settings.cabin*Mathf.Lerp(.26f,.4f,force);
+            Cue(seatThud,clip,.85f);
+            return true;
+        }
+
         // One dry click says that cruise has been accepted, a lower one that it ended.
         public void Cruise(bool set) => Cue(cruise,panelOff,set?1.08f:.88f);
         // The public clip is always the take in use.
@@ -978,7 +1019,7 @@ namespace Heliopause
             cells=null;
             smoke?.Dispose();
             smoke=null;
-            foreach(var source in new[]{fabric,relay,cruise,door,starter,crank,takeoff,crossing,transit,water,music,compressor,valve,carriage,collision,thermal,stairs,stern,handling,pack,bowl})
+            foreach(var source in new[]{fabric,relay,cruise,brakeCall,gearCall,seatThud,door,starter,crank,takeoff,crossing,transit,water,music,compressor,valve,carriage,collision,thermal,stairs,stern,handling,pack,bowl})
             {
                 source.Stop();
                 source.clip=null;

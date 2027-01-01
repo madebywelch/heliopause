@@ -118,16 +118,12 @@ namespace Heliopause
             if(!publish || crew.Pilots.Length<2 || game.Marine==null || game.InOrbit || game.Route.Active ||
                 game.Lost || game.OverGround>270 || Time.unscaledTime<next) return;
             next=Time.unscaledTime+1/7.5f;
-            foreach(var pilot in crew.Pilots)
-            {
-                if(pilot.Peer==crew.LocalPeer || Authority(pilot.Peer,Range)!=crew.LocalPeer) continue;
-                using var stream=new MemoryStream(22+FishBytes*game.Marine.Count);
-                using var w=new BinaryWriter(stream);
-                w.Write((byte)World); w.Write(Seed(World));
-                game.Marine.WriteSchool(w);
-                Send(stream.ToArray());
-                break;
-            }
+            if(!crew.AnimalAudience) return;
+            using var stream=new MemoryStream(22+FishBytes*game.Marine.Count);
+            using var w=new BinaryWriter(stream);
+            w.Write((byte)World); w.Write(Seed(World));
+            game.Marine.WriteSchool(w);
+            Send(stream.ToArray());
         }
 
         internal bool Follow(MarineField field,float dt)

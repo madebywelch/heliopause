@@ -2,6 +2,7 @@ using System;
 using Tool=Heliopause.Inventory.Tool;
 using System.Collections;
 using System.IO;
+using System.Linq;
 using Unity.Collections;
 using UnityEngine;
 using UnityEngine.InputSystem.LowLevel;
@@ -10,20 +11,8 @@ namespace Heliopause
 {
     public static partial class LookViews
     {
-        [LookView("claw-upgrade")]
-        static IEnumerator ClawUpgrade(Vector3 spot,Vector3 light)
+        static IEnumerator AimClawAtIron(Vector3 spot,Instruments hud,Action<float,float> aimed)
         {
-            void Check(bool ok,string label)
-            {
-                if(!ok) throw new InvalidOperationException(label);
-                Debug.Log("LOOK pace PASS "+label);
-            }
-            yield return Home();
-            game.Settings.music=0;
-            game.Pack.Reset();
-            Helmet(false);
-            var hud=game.GetComponent<Instruments>();
-            hud.enabled=false;
             var (flat,yaw)=ClawLight();
             Place(spot,0);
             yield return Frames(60);
@@ -51,6 +40,103 @@ namespace Heliopause
                 Debug.Log($"LOOK pace {game.Pack.HeldFit} iron {face:F3} from {eye.position:F3} aimed {ready}");
             }
             if(!ready) throw new InvalidOperationException("No clear iron");
+            aimed(yaw,pitch);
+        }
+
+        [LookView("claw-progress")]
+        static IEnumerator ClawProgress(Vector3 spot,Vector3 light)
+        {
+            yield return Home();
+            game.Pack.Reset();
+            Helmet(false);
+            var hud=game.GetComponent<Instruments>();
+            hud.enabled=true;
+            typeof(Instruments).GetProperty("ShowFps").SetValue(hud,false);
+            var prior=Time.captureDeltaTime;
+            Time.captureDeltaTime=1f/30;
+            var cutter=game.Cutter;
+            var store=game.Pack.Store;
+            IEnumerator Hold(bool down,int frames)
+            {
+                Squeeze(down?MouseButton.Left:null);
+                Press();
+                yield return Frames(frames);
+            }
+            IEnumerator Cut(string name,Func<float> progress)
+            {
+                yield return Hold(true,6);
+                float before=progress();
+                yield return Hold(false,3);
+                float paused=progress();
+                yield return Hold(true,2);
+                float resumed=progress();
+                Debug.Log($"LOOK {name} before {before:F3} paused {paused:F3} resumed {resumed:F3}");
+                if(before<=0 || paused<before || resumed<=paused) throw new InvalidOperationException(name+" lost cut");
+                for(int i=0;i<36 && progress()<.64f;i++) yield return Frames(1);
+                if(progress()<.64f) throw new InvalidOperationException(name+" stopped");
+                Save(name);
+                yield return Hold(false,14);
+            }
+            float yaw=0,pitch=0;
+            yield return AimClawAtIron(spot,hud,(y,p)=>{ yaw=y; pitch=p; });
+            var rock=game.transform.position;
+            foreach(var fit in new[]{ClawFit.Basic,ClawFit.Upgraded})
+            {
+                string name=fit.ToString().ToLowerInvariant();
+                store.Slots[6].Charge=(int)fit;
+                store.Revision++;
+                Place(rock,yaw);
+                Face(yaw,pitch);
+                yield return Frames(50);
+                if(game.Pack.HeldFit!=fit || !cutter.Mining.Aimed) throw new InvalidOperationException(name+" iron");
+                yield return Cut(name+"-iron",()=>cutter.Mining.Progress);
+
+                var (flat,heading)=ClawLight();
+                Place(spot-flat*Vector3.forward*5+flat*Vector3.right*(fit==ClawFit.Basic?0:4),heading);
+                Face(heading,32);
+                yield return Frames(60);
+                yield return Hold(true,12);
+                if(cutter.Doing!=GroundTool.Work.Take || cutter.Mining.Active) throw new InvalidOperationException(name+" soil");
+                Save(name+"-soil");
+                yield return Hold(false,15);
+
+                bool ready=false;
+                foreach(var tree in UnityEngine.Object.FindObjectsByType<FloraTrunk>()
+                    .Where(t=>t.shape.enabled && t.field.CanCut(t))
+                    .OrderBy(t=>(t.transform.position-spot).sqrMagnitude).Take(12))
+                {
+                    if(!tree) continue;
+                    var root=tree.transform.position;
+                    Place(root-flat*Vector3.forward*2.3f,heading);
+                    yield return Frames(18);
+                    Look(root+Vector3.up*1.1f);
+                    yield return Frames(15);
+                    ready=cutter.TreePrompt?.Contains("Fell")==true;
+                    if(ready) break;
+                }
+                if(!ready) throw new InvalidOperationException("No reachable trunk");
+                yield return Cut(name+"-tree",()=>cutter.TreeProgress);
+            }
+            Time.captureDeltaTime=prior;
+        }
+
+        [LookView("claw-upgrade")]
+        static IEnumerator ClawUpgrade(Vector3 spot,Vector3 light)
+        {
+            void Check(bool ok,string label)
+            {
+                if(!ok) throw new InvalidOperationException(label);
+                Debug.Log("LOOK pace PASS "+label);
+            }
+            yield return Home();
+            game.Settings.music=0;
+            game.Pack.Reset();
+            Helmet(false);
+            var hud=game.GetComponent<Instruments>();
+            hud.enabled=false;
+            var (flat,yaw)=ClawLight();
+            float pitch=0;
+            yield return AimClawAtIron(spot,hud,(y,p)=>{ yaw=y; pitch=p; });
             var pack=game.Pack;
             var store=pack.Store;
             var goods=game.Goods;

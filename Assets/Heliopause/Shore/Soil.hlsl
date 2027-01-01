@@ -123,13 +123,16 @@ void BuriedStones(inout Buried o, float3 at, float spacing, float cover, float f
         float3 axis = normalize(k.yzw-.498), worn = normalize(h.yzx-.497);
         d += axis*(dot(d,axis)*(.25+.6*h.x));
         float size = length(d), flank = dot(d,worn);
-        float r = max(size,1.32*abs(flank))/max(.001,radius)+.16*soil;
+        // The rim is as sharp and as rough on a boulder as on a pebble.
+        float metres = max(.001,radius*spacing), rough = soil*min(1,.05/metres);
+        float rim = clamp((.005+1.5*footprint)/metres,.02,.16);
+        float r = max(size,1.32*abs(flank))/max(.001,radius)+.16*rough;
         if (r>=1.35) continue;
         float3 away = d/max(1e-4,size);
         if (r<nearest)
         {
             nearest = r;
-            float body = seen*(1-smoothstep(.84,1,r+.22*soil));
+            float body = seen*(1-smoothstep(1-rim,1,r+.22*rough));
             away = normalize(lerp(away,worn*sign(flank),.6*smoothstep(.9,1.05,1.32*abs(flank)/max(1e-4,size))));
             float dome = sqrt(saturate(1-.9*r*r));
             o.lift = lerp(o.lift,away*(r/max(.4,dome)),body);
@@ -141,27 +144,76 @@ void BuriedStones(inout Buried o, float3 at, float spacing, float cover, float f
     }
 }
 
-// Broken rock: every splinter has a flat face with its own lean and tone.
-void Splinters(inout float3 lean, inout float tone, inout float crack, float3 at, float spacing, float footprint)
+// Flat faces of broken rock inside a block. They only lean: a tone or an
+// outline of their own would make scraps of them.
+float3 RockFacets(float3 at, float spacing, float footprint)
 {
     float seen = 1-smoothstep(.10,.32,footprint/spacing);
-    if (seen<=0) return;
+    if (seen<=0) return 0;
     float3 p = at/spacing, base = floor(p-.5);
-    float first = 8, second = 8;
-    float4 pick = .5;
+    float first = 8;
+    float3 pick = .5;
     [loop] for (int n=0; n<8; ++n)
     {
         float3 cell = base+float3(n&1,(n>>1)&1,n>>2);
         float4 h = Scatter(CellKey(cell)+31.3);
         float3 d = p-cell-.5-.6*(h.xyz-.5);
         float r = dot(d,d);
-        if (r<first) { second = first; first = r; pick = h; }
-        else second = min(second,r);
+        if (r<first) { first = r; pick = h.zwx; }
     }
-    float gap = sqrt(second)-sqrt(first);
-    lean += (pick.zwx-.5)*seen;
-    tone *= 1+.55*(pick.w-.5)*seen;
-    crack = max(crack,seen*step(.45,pick.y)*(1-smoothstep(.02,.06+1.2*footprint/spacing,gap)));
+    return (pick-.5)*seen;
+}
+
+// A line cut into pieces of uneven length. Gives the number of the piece and
+// the distances to its lower and its upper end.
+float3 UnevenPiece(float p, float row)
+{
+    float k = floor(p);
+    float low = k+.7*(Scatter(float2(k,row)).x-.5), high = k+1+.7*(Scatter(float2(k+1,row)).x-.5);
+    float side = p<low ? -1 : p>=high ? 1 : 0;
+    if (side!=0)
+    {
+        float next = k+(side<0 ? -1 : 2);
+        float end = next+.7*(Scatter(float2(next,row)).x-.5);
+        if (side<0) { high = low; low = end; }
+        else { low = high; high = end; }
+    }
+    return float3(k+side,p-low,high-p);
+}
+
+// Bedrock lies in beds of uneven height, and joints break each bed across at
+// places of its own. At is along the beds in x and z and through them in y.
+struct CutBeds
+{
+    float3 lean;    // In the frame of the beds
+    float sheet;    // One number for each bed
+    float tone;
+    float crack;
+};
+
+CutBeds FindCutBeds(float3 at, float open, float footprint)
+{
+    const float3 size = float3(.95,.34,1.15);
+    CutBeds o;
+    float seen = 1-smoothstep(.06,.25,footprint/size.y);
+    float3 bed = UnevenPiece(at.y/size.y,17);
+    float4 h = Scatter(float2(bed.x,53));
+    // Joints stand askew, each bed in its own way.
+    float2 across = at.xz/size.xz+(h.xy-.5)*bed.y*.6;
+    float3 a = UnevenPiece(across.x,bed.x+.31), b = UnevenPiece(across.y,bed.x+.67);
+    float4 block = Scatter(CellKey(float3(a.x,bed.x,b.x))+11.9);
+    float3 low = float3(a.y,bed.y,b.y)*size, high = float3(a.z,bed.z,b.z)*size;
+    // Edges are worn. The upper one looks up and the lower one down.
+    float3 worn = smoothstep(.045,0,high)-smoothstep(.045,0,low);
+    o.lean = seen*(.26*(block.xyz-.5)+worn*float3(.22,.42,.22));
+    o.sheet = h.z;
+    o.tone = 1+.16*seen*(block.w-.5);
+    // Long cracks run between the beds, finer ones across. Some are closed.
+    float3 gap = min(low,high);
+    float3 wide = float3(.003,.003+.010*open,.003);
+    float3 line3 = (1-smoothstep(wide,wide+.005+1.2*footprint,gap))*saturate(2*wide/max(.0001,footprint));
+    o.crack = seen*max(line3.y*(.45+.55*open),.6*max(line3.x*step(.3,block.x),line3.z*step(.3,block.y)));
+    return o;
 }
 
 void Stems(inout Litter o, float2 xz, float spacing, float cover, float footprint)

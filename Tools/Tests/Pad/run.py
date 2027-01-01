@@ -50,7 +50,7 @@ def run():
                        "-logFile", str(log), "-screen-fullscreen", "0", "-screen-width", "1920", "-screen-height", "1080"]
         else:
             command = editor_command(Path(work), log)
-        env = dict(os.environ, HELIOPAUSE_SHIP=os.getenv("HELIOPAUSE_SHIP", "Kestrel"), HELIOPAUSE_SITE_SEED="1", HELIOPAUSE_PAD_OUTPUT=str(logs),
+        env = dict(os.environ, HELIOPAUSE_SHIP=os.getenv("HELIOPAUSE_SHIP", "Swift"), HELIOPAUSE_SITE_SEED="1", HELIOPAUSE_PAD_OUTPUT=str(logs),
                    HELIOPAUSE_SAVE_ROOT=str(logs / "profile"))
         env.pop("HELIOPAUSE_PERF", None)
         env.pop("HELIOPAUSE_LOOK", None)

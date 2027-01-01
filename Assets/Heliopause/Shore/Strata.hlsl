@@ -63,7 +63,7 @@ float CutShare(float4 ground)
 
 // Broken rock has flat faces. Take them from the triangle itself, since a
 // normal shared between vertices would round every edge. Near the eye the
-// splinters of FindCut break the rock, and the long edges of the mesh would
+// beds and facets of FindCut break the rock, and the long edges of the mesh would
 // stand as seams between them.
 void CutFacet(inout float3 n, float3 face, float4 ground, inout half4 cover, float share, float dist)
 {
@@ -131,6 +131,8 @@ CutGround FindCut(float3 p, float3 local, float4 ground, float3 n, float texel, 
     {
         [loop] for (int k=0; k<3; ++k)
             BuriedStones(rubble,local,sizes[k],shares[k],footprint,grain.b-.5);
+        // The bedrock covers a stone or it does not. Half of each is a ghost.
+        solid = lerp(solid,smoothstep(.45,.55,solid),rubble.stone);
     }
     float3 slate = lerp(float3(.150,.150,.142),float3(.27,.165,.095),biome)*(.45+1.1*texel);
     soil = lerp(soil*rubble.shade,slate*rubble.tone,rubble.stone);
@@ -138,41 +140,36 @@ CutGround FindCut(float3 p, float3 local, float4 ground, float3 n, float texel, 
     float root = (1-smoothstep(.010,.035,abs(broad.a+.35*middle.r-.67)))*(1-smoothstep(.15,.65,depth));
     soil = lerp(soil,float3(.105,.074,.043)*tone,.55*root);
 
-    float bed = (.125*local.x+.98*local.y-.075*local.z)/.625+.05*(middle.r-.5)+.09*(grain.g-.5);
-    float sheet = frac(sin(floor(bed)*12.9898)*43758.5453);
-    float crossing = (.71*local.x-.09*local.y+.69*local.z)/.8+.07*(middle.g-.5)+.12*(grain.b-.5), second = -.66*local.x+.16*local.y+.73*local.z+.07*(middle.a-.5)+.12*(grain.a-.5);
-    float3 joints = abs(frac(float3(bed,crossing,second))-.5);
-    // From the distance and not from the neighbouring pixels. A derivative in
-    // here would make every pixel of whole ground pay for this branch as well.
-    float3 width = 1.5*footprint/float3(.625,.8,1);
-    float3 line3 = smoothstep(.482-width,.497,joints)*(1-saturate(width*4));
-    float joint = max(line3.x,.55*max(line3.y,line3.z)*step(.35,broad.g));
-    float3 rock = lerp(float3(.128,.135,.140),float3(.245,.238,.218),sheet*.75+.25*broad.r);
-    rock = lerp(rock,lerp(float3(.21,.085,.036),float3(.38,.23,.12),sheet),biome)*_RockMinerals.rgb;
-    rock *= (.57+.75*texel)*(.68+.40*grain.r)*(.72+.45*middle.a)*(1-.38*joint*smoothstep(.2,.7,middle.b+.5*grain.a));
+    CutBeds beds = (CutBeds)0;
+    beds.sheet = .5;
+    beds.tone = 1;
+    [branch] if (solid>0)
+    {
+        // Bend the beds gently and roughen the cracks by a few millimetres only.
+        // More would tear every edge into scraps.
+        const float3x3 dip = float3x3(.71,-.09,.69, .125,.98,-.075, -.66,.16,.73);
+        float3 along = mul(dip,local)+.10*(broad.gbr-.5)+.03*(middle.rgb-.5)+.010*(grain.rgb-.5);
+        beds = FindCutBeds(along,smoothstep(.35,.65,middle.b),footprint);
+        beds.lean = mul(beds.lean+.30*RockFacets(along*float3(1,1.6,1),.27,footprint),dip);
+    }
+    float bright = .2+.35*beds.sheet+.45*broad.r;
+    float3 rock = lerp(float3(.128,.135,.140),float3(.245,.238,.218),bright);
+    rock = lerp(rock,lerp(float3(.21,.085,.036),float3(.38,.23,.12),bright),biome)*_RockMinerals.rgb;
+    rock *= (.57+.75*texel)*(.77+.22*grain.r)*(.83+.23*middle.a)*beds.tone;
     // The top metre of the bedrock has rotted along its joints.
     float rotten = 1-smoothstep(.1,1.5,level-loose);
     rock = lerp(rock,rock*float3(1.45,1.08,.72)+.02,rotten*(.35+.5*middle.g));
 
-    // Splinters lie flat along the beds.
-    float3 lean = 0;
-    float chipped = 1, crack = 0;
-    [branch] if (solid>0)
-    {
-        float3 along = float3(.71*local.x-.09*local.y+.69*local.z,
-            1.7*(.125*local.x+.98*local.y-.075*local.z),-.66*local.x+.16*local.y+.73*local.z)+.05*(grain.rgb-.5);
-        Splinters(lean,chipped,crack,along,.19,footprint);
-        Splinters(lean,chipped,crack,along.zxy+3.7,.052,footprint);
-        rock *= chipped*(1-.5*crack);
-    }
+    rock *= 1-.72*beds.crack;
     o.albedo = lerp(soil,rock,solid);
     o.gloss = lerp(.02,.16,solid);
-    o.bump = .75*rubble.lift*(1-solid)+.85*lean*solid;
+    o.bump = .75*rubble.lift*(1-solid)+.85*beds.lean*solid;
 
     [branch] if (detail>0)
     {
         // Crumbs catch raking light even between stones. Finer grit is
-        // filtered out first. In rock it is the crystals, with hard edges.
+        // filtered out first. In rock they stay faint: strong specks with
+        // hard edges read as camouflage.
         // The lattice is turned so that no wall runs along it.
         const float3x3 turn = float3x3(.36,.48,-.8,-.8,.6,0,.48,.64,.6);
         float3 turned = mul(turn,local);
@@ -183,10 +180,8 @@ CutGround FindCut(float3 p, float3 local, float4 ground, float3 n, float texel, 
         // Stones are pitted by the same grit, at half its depth.
         float pitted = 1-.5*rubble.stone*(1-solid);
         float3 slope = mul(.34*crumbs.xyz+.23*fine*grit.yzx,turn)*pitted;
-        float2 speck = lerp(float2(crumbs.w,grit.w),smoothstep(.40,.60,float2(crumbs.w,grit.w)),.6*solid)-.5;
-        float shade = 1+pitted*(.76*lerp(1,.5,solid)*speck.x+.56*fine*speck.y);
-        shade *= 1-.46*joint*solid;
-        slope.y += solid*line3.x*sign(frac(bed)-.5)*.58;
+        float2 speck = float2(crumbs.w,grit.w)-.5;
+        float shade = 1+pitted*(.76*lerp(1,.3,solid)*speck.x+.56*lerp(1,.6,solid)*fine*speck.y);
         // Fine exposed roots trail down through the dark cap.
         if (abs(n.y)<.62 && depth<.55)
         {

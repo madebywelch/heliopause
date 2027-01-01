@@ -101,6 +101,7 @@ namespace Heliopause
             Playback();
             Lists();
             Transitions();
+            Shares();
             Spread(9);
             Spread(99);
             Adrift();
@@ -858,6 +859,66 @@ namespace Heliopause
         // Same eight neighbours for listener zero. Add distant ships in pairs,
         // one on this planet and one on another. Time a shared survey and
         // every listener's sort separately from encoding 30 s of moving ships.
+        // What a listener gets must not depend on which thread writes it, nor on
+        // what the others write at the same moment. Two in three share a deck,
+        // so the threads go through the same pilots in step, and everybody
+        // keeps another pace, so they want different records of them.
+        static void Shares()
+        {
+            const int count=96,threads=8;
+            CrewSnapshots one=new(),many=new();
+            var interest=new CrewInterest();
+            var pilots=new CrewPilot[count];
+            var links=new CrewSnapshots.Link[2,count];
+            var lists=new CrewInterest.List[2,count];
+            var pages=new byte[count][];
+            var writers=new CrewSnapshots.Writer[threads];
+            var sorters=new CrewInterest.Sorter[threads];
+            for(int k=0;k<threads;k++) { writers[k]=new(); sorters[k]=new(); }
+            for(int i=0;i<count;i++)
+            {
+                pilots[i]=new CrewPilot { Peer=i,Aboard=i%3==0?i:1,Heard=true };
+                for(int k=0;k<2;k++) { links[k,i]=new(true); lists[k,i]=new(); }
+            }
+            bool same=true;
+            for(int step=0;step<120;step++)
+            {
+                double t=10+step/15d;
+                interest.Clear();
+                foreach(var p in pilots)
+                {
+                    int i=p.Peer;
+                    p.Frame=Parked(i,1000+3*i);
+                    p.Frame.Epoch=t;
+                    p.Frame.Door=i%3==0?(float)Math.Abs(Math.Sin(t+i)):0;
+                    p.Frame.Feet=new Vector3((float)Math.Sin(t*(1+i%4)),0,(float)Math.Cos(t));
+                    one.Observe(i,p.Frame,t);
+                    many.Observe(i,p.Frame,t);
+                }
+                foreach(var p in pilots) interest.Add(p,pilots[p.Aboard]);
+                interest.Ready();
+                many.Ready(t);
+                System.Threading.Tasks.Parallel.For(0,threads,k =>
+                {
+                    for(int i=k;i<count;i+=threads)
+                    {
+                        pages[i]=Array.Empty<byte>();
+                        if((step+i)%(1+i%5)!=0) continue;
+                        if(interest.Stale(lists[1,i],i,t)) interest.Make(lists[1,i],i,t,sorters[k]);
+                        pages[i]=many.Write(writers[k],links[1,i],t,6,i,lists[1,i],6000).ToArray();
+                    }
+                });
+                for(int i=0;i<count;i++)
+                {
+                    if((step+i)%(1+i%5)!=0) continue;
+                    if(interest.Stale(lists[0,i],i,t)) interest.Make(lists[0,i],i,t);
+                    same&=one.Write(links[0,i],t,6,i,lists[0,i],6000).SequenceEqual(pages[i]);
+                    for(int k=0;k<2;k++) links[k,i].Acknowledge((ushort)(links[k,i].Next-1));
+                }
+            }
+            verify(same,"eight threads write every listener the same bytes as one");
+        }
+
         static void Spread(int count)
         {
             var pilots=new CrewPilot[count];

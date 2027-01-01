@@ -23,6 +23,8 @@ namespace Heliopause
                 floor.SetColor("_BaseColor",new Color(.17f,.185f,.18f));
                 floor.SetColor("_Tint",new Color(.33f,.35f,.34f));
             }
+            // The arms that carry the engines are worn to the metal, but only along their edges.
+            if(level.Finish("Swift yoke  /  Gear  /  Enamel") is Material yoke) yoke.SetFloat("_Wear",.42f);
             if(level.Finish(Hull) is not Material hull) return;
             hull.SetTexture("_BaseMap",Load("SwiftPaint"));
             hull.SetTexture("_MakeMap",Load("SwiftPaintMake"));
@@ -43,7 +45,8 @@ namespace Heliopause
             Material blasted=null;
             foreach(var part in level.Parts)
             {
-                if(!part.Path.StartsWith("Swift/Belly",StringComparison.Ordinal)) continue;
+                // From 13 m the whole ship is one group, and the arms must not turn bright there.
+                if(!part.Path.StartsWith("Swift/Belly",StringComparison.Ordinal) && part.Path!="Swift/Afar") continue;
                 if(part.Material!=bare) continue;
                 if(!blasted)
                 {

@@ -7,7 +7,7 @@ export default {
   name: "Furnace",
   keywords: ["smelter", "smelting", "large printer", "print suits"],
   since: "0098",
-  changed: "0525",
+  changed: "0529",
   hero: photos.furnace,
   summary: "An electric furnace melts ore into bars for building and printing.",
   action: "Craft it in your backpack and place it on a finished floor clear of the door.",
@@ -58,7 +58,7 @@ export default {
     {
       // Runtime/QuestText.cs (StillToMake), Maker.cs (Pending), Inventory.cs (MachineQuest).
       heading: "From ore to bars",
-      body: "At “Door around corner”, walk around the shelter to the door. Step inside and the mark moves to the furnace. Empty your hands and press E or Square at the furnace. The quest counts bars in the tray and the batch already melting towards your goal. Collect the bars from “Bars out” before crafting or printing.\nEach melt uses one lump of ore. For steel, add one lump of Graphite for every four lumps of Iron. The furnace uses a quarter of the graphite per melt and keeps the rest. Better ore yields more bars for the same energy.\nWithout power, the screen goes dark and the drawer stops. Ore waits in the tray on the right. With power, it slides down a chute into the open pot. The more power the furnace gets, the brighter the copper coil glows.\nThe screen above the pot shows what’s melting, seconds left, bars ready or what’s missing. When the pot fills, molten metal pours into the mould below. The drawer slides out with the finished bars.",
+      body: "At “Door around corner”, walk around the shelter to the door. Step inside and the mark moves to the furnace. Empty your hands and press E or Square at the furnace. Read “You still need” in Quests for missing ingredients. The quest at the bottom of the furnace window tells you how much more to make. It counts bars in the tray and the batch already melting. Collect the bars from “Bars out” before crafting or printing.\nEach melt uses one lump of ore. For steel, add one lump of Graphite for every four lumps of Iron. The furnace uses a quarter of the graphite per melt and keeps the rest. Better ore yields more bars for the same energy.\nWithout power, the screen goes dark and the drawer stops. Ore waits in the tray on the right. With power, it slides down a chute into the open pot. The more power the furnace gets, the brighter the copper coil glows.\nOn the screen above the pot, “Melting” names the ore and shows the seconds left. If the ore is “waiting” and the furnace needs power, check the cable to Swift. When the pot fills, molten metal pours into the mould below. The drawer slides out with the finished bars.",
       picture: photos.hearth,
     },
     highPort,
@@ -83,8 +83,8 @@ export default {
       heading: "Read the furnace beside your pack",
       body: "If a melt won’t start, look below “Bars out” for what to add and how much. At “Load ore to start”, put ore under “Ore in”. In Creative, the empty tray also shows recipe tips. Once a batch starts, the strip shows the product, ore, percentage, seconds left and power supplied out of 20 kW.\nFor steel, load Iron first. Graphite alone can melt into carbon. At “Put 1 Graphite in the furnace for Steel”, move one lump of Graphite to “Ore in”. Without a quest prompt, the furnace says “Add 1 Graphite for Steel”. The furnace glass reads “Needs graphite”. If it needs power, check the power cable at the shelter door or power post. At “Make room in Bars out”, move finished bars to your pack.",
       picture: {
-        src: "/0525-furnace.webp",
-        alt: "A gold diamond marks “Ore in” as the place to add Graphite for First steel.",
+        src: "/0529-furnace.webp",
+        alt: "Iron is in the tray. A gold diamond marks “Ore in”. Below “Bars out”, First steel says “Put 1 Graphite in the furnace for Steel.”",
       },
     },
     {

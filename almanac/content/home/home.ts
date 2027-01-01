@@ -10,7 +10,7 @@ export default {
   name: "First home",
   keywords: ["Builder", "base building", "house", "habitat"],
   since: "0047",
-  changed: "0525",
+  changed: "0527",
   summary:
     "In a journey, build a home from blocks and bars in your ship or pack. In Creative, every part is free.",
   action: "Step outside Swift and select the Builder with 2 in New journey or 8 in Creative.",
@@ -31,7 +31,7 @@ export default {
     {
       // Runtime/ToolCasting.cs and HeldTools.cs (Builder), HandsTools.cs, CrewGear.cs (CanBuild), CrewHomes.cs (Build).
       heading: "Draw one square with the Builder",
-      body: "After switching tools, release the button and press again to build or dismantle. At “STEP OUTSIDE TO BUILD”, leave Swift through the side door. Choose flat ground near the ship. Hold Q and scroll to the Shell page. When a pinned quest needs a Builder part, follow the diamond to its page, then to the part. Point to Room and release Q. Aim at open ground. At “Hold click to draw”, hold the left mouse button and move until the card reads 1 × 1 cells. At “Let go to set it”, release to raise six frames. As a guest, carry your own bars. Keep the Builder in hand until the part appears. Switching away cancels a delayed placement and saves the materials. Z undoes the last placement.",
+      body: "After switching tools, release the button and press again to build or dismantle. At “STEP OUTSIDE TO BUILD”, leave Swift through the side door. Choose flat ground near the ship. Hold Q and scroll to the Shell page. When a pinned quest needs a Builder part, follow the diamond to its page, then to the part. Point to Room and release Q. Aim at open ground. At “Hold click to draw”, hold the left mouse button and move until the card reads 1 × 1 cells. At “Let go to set it”, release to raise six frames. As a guest, carry your own bars. Keep the Builder in hand until the part appears. Switching away cancels a delayed placement and saves the materials. With the Builder out, press Z or tap L2 to undo the last placement. To take down the part you’re aiming at, hold L2 instead.",
       picture: {
         src: "/tool-builder.webp",
         alt: "The Builder reads FITS beside a wall outline. The card below offers “Click set”.",

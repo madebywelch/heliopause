@@ -47,7 +47,7 @@ export default {
     ...suits.map((s) => s.name),
   ],
   since: "0008",
-  changed: "0525",
+  changed: "0529",
   related: [
     "swift",
     "soil-press",
@@ -418,9 +418,10 @@ export default {
     },
     {
       // JourneyQuests.cs (QuestBits, CheckPack, AnnounceQuests, CheckWorkshop), PilotAttributes.cs (PilotProgress.Earn).
+      // CrewGear.cs (FirstIron, FirstGraphite), CrewSession.cs (JoiningQuest), CrewDoor.cs (StartingQuest).
       heading: "Which quests count for the crew?",
       keywords: ["quest progress", "shared workshop", "pilot points"],
-      body: "Join a friend’s Swift journey for the first time and your visor can start on their pinned quest for graphite, steel or the Hand lamp. Returning pilots keep their own pin.\nFirst iron and First steel each earn your pilot one point, once per journey. Collect Iron, Graphite and the Hand lamp yourself. “Oil canister” counts when your own printer finishes or you get a canister in your pack.\nThe crew shares “Your first building”, “A furnace at home”, “Power the furnace” and “First steel”. Tip copper from an Ore box into the furnace to complete “Copper by air” for everyone. One pilot can also complete “Oil at home” for everyone by pouring oil into the tank. For “Table and chair”, place both in the same building.",
+      body: "New to a friend’s Swift journey? If the host is following an unfinished quest from “Your first building” through “Oil at home”, you join that step. Returning pilots keep their own pin.\nIf you’re on “First iron” when another Swift pilot finds their first Iron, your visor moves to “Your first building”. On “Find graphite”, their first Graphite moves you to “Power the furnace”. To finish either quest yourself, select it in Quests and choose “Pin to visor”.\nFirst iron and First steel each earn your pilot one point, once per journey. Collect Iron, Graphite and the Hand lamp yourself. “Oil canister” counts when your own printer finishes or you get a canister in your pack.\nThe crew shares “Your first building”, “A furnace at home”, “Power the furnace” and “First steel”. Tip copper from an Ore box into the furnace to complete “Copper by air” for everyone. One pilot can also complete “Oil at home” for everyone by pouring oil into the tank. For “Table and chair”, place both in the same building.",
       picture: photos.hearth,
     },
     {
@@ -441,7 +442,7 @@ export default {
         "switch account",
         "sign out",
       ],
-      body: "You both need the same game download. Playing with friends needs no game sign-in. Only play with people you trust.\n1. On the same home network, go straight to Multiplayer. In two homes, first install a private network tool on both computers. Choose one that connects the computers to each other. One of you creates a private network and invites the other. Accept the invitation and check that both computers appear online in the tool. Leave it running.\n2. The host opens Multiplayer and chooses Host a session. On a home network, check Your address against the computer’s Wi-Fi or Ethernet IPv4 address. In two homes, replace it with the number the tool shows for the host’s computer. It has four groups of digits separated by dots. 127.0.0.1 works only on the same computer.\n3. Read that number aloud and choose Start hosting. If you already have a crew flight, choose Continue to resume it or New session to start over. Press F2 in flight to see the number again.\n4. The friend opens Multiplayer, chooses Join a session, types the number with its dots into Host address and chooses Join flight. Leave out the port. At “No answer from the host”, check the number, the network and that the host is in flight. At “Wrong number for this computer”, the host needs to enter their own address on the shared network.\nWith no solo save, the homes you build stay with the crew flight. If you host from a solo journey, the crew shares your homes. The ships land near home if all four fit. Check for “Homes are kept with this session” or “Homes are kept in your solo flight”.\nLook for “Joining your crew” under Multiplayer while the flight loads. Different terrain formats can block a join even when the build numbers match. If the warning lists different builds or says “the networking differs”, both pilots should install the same download and try again. Friends can rejoin after you reload a flight saved during a tripod pour. Join a flight already in progress and you’ll see trees the crew felled and ground they trampled before you arrived. The crew remembers animal deaths even when the host is on another planet or moon.\nJoin mega server can use your launcher sign-in. On Windows the game reads it directly from the launcher. If asked, sign in through your browser. Check your account page for the connected Discord handle. On Windows and Mac, a valid sign-in survives restarts and game updates. To switch accounts, choose Join mega server, then Sign out under Signed in. On Mac, if the game can’t clear your saved sign-in, check Keychain before switching accounts. Choose Sign in to open the browser again.",
+      body: "You both need the same game download. Playing with friends needs no game sign-in. Only play with people you trust.\n1. On the same home network, go straight to Multiplayer. In two homes, first install a private network tool on both computers. Choose one that connects the computers to each other. One of you creates a private network and invites the other. Accept the invitation and check that both computers appear online in the tool. Leave it running.\n2. The host opens Multiplayer and chooses Host a session. On a home network, check Your address against the computer’s Wi-Fi or Ethernet IPv4 address. In two homes, replace it with the number the tool shows for the host’s computer. It has four groups of digits separated by dots. 127.0.0.1 works only on the same computer.\n3. Read that number aloud and choose Start hosting. If you already have a crew flight, choose Continue to resume it or New session to start over. Press F2 in flight to see the number again.\n4. The friend opens Multiplayer, chooses Join a session, types the number with its dots into Host address and chooses Join flight. Leave out the port. At “No answer from the host”, check the number, the network and that the host is in flight. At “Wrong number for this computer”, the host needs to enter their own address on the shared network.\nWith no solo save, the homes you build stay with the crew flight. If you host from a solo journey, the crew shares your homes. The ships land near home if all four fit. Check for “Homes are kept with this session” or “Homes are kept in your solo flight”.\nLook for “Joining your crew” under Multiplayer while the flight loads. Different terrain formats can block a join even when the build numbers match. At “Different builds”, the pilot with the lower number needs to update. If the numbers match but “the networking differs”, install the same download on both computers. If reconnecting fails, check the reason under Join a session and retry with the saved host address. Friends can rejoin after you reload a flight saved during a tripod pour. Join a flight already in progress and you’ll see trees the crew felled and ground they trampled before you arrived. The crew remembers animal deaths even when the host is on another planet or moon.\nJoin mega server can use your launcher sign-in. On Windows the game reads it directly from the launcher. If asked, sign in through your browser. Check your account page for the connected Discord handle. On Windows and Mac, a valid sign-in survives restarts and game updates. To switch accounts, choose Join mega server, then Sign out under Signed in. On Mac, if the game can’t clear your saved sign-in, check Keychain before switching accounts. Choose Sign in to open the browser again.",
       picture: {
         src: "/0500-join.webp",
         alt: "Join a session shows where to type the host’s address and when both pilots need a private network tool.",
@@ -520,7 +521,7 @@ export default {
       // Runtime/Expedition.cs (OfferReturn), OpenDoor.cs (CallHold, Call, Rescue), Hands.cs (Use).
       heading: "Call the ship to pick you up",
       keywords: ["stranded", "rescue", "call Swift", "climb aboard"],
-      body: "Outside, look for “Call the ship to pick you up”. Hold E or Square for one second. Watch the percentage rise. Let go when you see “The ship is coming for you”. If you let go early, start the hold again.\nThe screen fades to black and you’re back aboard. Boarding drops any power plug you’re carrying. If you’re already at the door and see “Climb aboard”, just tap E or Square.",
+      body: "On the ground or adrift in space away from Swift, look for “Call the ship to pick you up”. Hold E or Square for one second. Watch the percentage rise. Let go when you see “The ship is coming for you”. If you let go early, start the hold again.\nThe screen fades to black and you’re back aboard. Boarding drops any power plug you’re carrying. If you’re already at the door and see “Climb aboard”, just tap E or Square.",
       picture: {
         src: "/drawing-0514-call.webp",
         alt: "Hold E or Square for one second, release when the ship is coming and wait for “The ship picked you up.”",
@@ -552,7 +553,7 @@ export default {
       body: "Heater keeps closed rooms at 21 °C and cools them on a hot world. Ventilation brings air and pressure. If AIR + H2O says HEATING OFF, switch Heater back on. Even with Ventilation running, a sealed cabin drifts towards the outside temperature without heat. On Rime it can be freezing in a quarter of an hour. An open door or a hole makes it much faster, even when the hiss stops. Shut the doors, hold O to check for holes and seal them with foam.",
       picture: {
         src: "/cabin.webp",
-        alt: "A red suit hangs at the foot of the bunk in Swift’s aft cabin.",
+        alt: "An orange suit hangs beside the pillow in Swift’s aft cabin.",
       },
     },
     {
@@ -579,7 +580,7 @@ export default {
     {
       // Runtime/Substance.cs (Lamp), Wares.cs (Beam, Dim), OreBox.cs (BoxLamp).
       heading: "Hand lamp",
-      body: "Look for the black handle with an orange ring. A new lamp comes on when you equip it. Aim at a wall and step closer. The beam dims so you can see the surface. Aim away from doors and controls and press E to switch it off or on. Each lamp remembers its setting. Leave it lit on your belt and pick up an ore box. The lamp hangs from the left rail and lights the ground ahead.",
+      body: "Look for the black handle with an orange ring. A new lamp comes on when you equip it. At night its rear light dims to amber. Aim at a wall and step closer. The beam dims so you can see the surface. Aim away from doors and controls and press E to switch it off or on. Each lamp remembers its setting. Leave it lit on your belt and pick up an ore box. The lamp hangs from the left rail and lights the ground ahead.",
       picture: {
         src: "/hand-lamp.webp",
         alt: "A white lamp casts a pool of light on the grass beside Swift.",

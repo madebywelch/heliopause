@@ -897,6 +897,17 @@ namespace Heliopause
             GroundJudge.Reject(_=>order.Add(2));
             while(!GroundJudge.Idle) GroundJudge.Tick();
             Require(order.Count==2 && order[0]==1,"a refusal waits behind the stroke that was asked before it");
+            // Two askers want the same earth, a third digs elsewhere.
+            object one=new(), two=new(), three=new();
+            var twin=Dig(gx+2,At(gx+2)-1.2f,gz+5,.5f);
+            float gained=0, second=0;
+            int answers=0;
+            GroundJudge.Ask(0,twin,got=>{ if(!got.crumb) { gained=got.Volume; answers++; } },who:one);
+            GroundJudge.Ask(0,twin,got=>{ if(!got.crumb) { second=got.Volume; answers++; } },who:two);
+            GroundJudge.Ask(0,Dig(gx+2,At(gx+2)-1.2f,gz+35,.5f),got=>{ if(!got.crumb) answers++; },who:three);
+            Require(GroundJudge.Working==2,"strokes in different ground are measured side by side, those in one place are not");
+            while(!GroundJudge.Idle) GroundJudge.Tick();
+            Require(answers==3 && gained>0 && second==0,"each stroke is answered once and the same earth is paid once");
             guest.Frame.Feet=World(East+7,Surface(East+7,North),North);
             // One small heap under the hull hurts nobody. It must stop growing
             // before it lifts the ship.

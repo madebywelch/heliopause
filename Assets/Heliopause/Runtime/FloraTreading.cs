@@ -114,9 +114,7 @@ namespace Heliopause
 
         internal float Hold(FloraTrunk tree)
         {
-            for(int i=0;i<LinesPerSpecies;i++)
-                if(stems[i] && stems[i]==tree.shape.sharedMesh) return Body(i).Hold(tree.transform.localScale.y);
-            return float.PositiveInfinity;
+            return Body(tree.line).Hold(tree.transform.localScale.y);
         }
 
         // Settle what the marks have done to a plant. The adult size decides

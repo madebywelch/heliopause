@@ -87,6 +87,8 @@ The counters stand in `COUNTERS` in [tickprofile.py](tickprofile.py), each with 
 
 A golden check that fails means the bytes on the wire changed. Raise the layout number next to the walk, then paste the new value.
 
+[Listeners/compare.py](Listeners/compare.py) needs only a .NET 8 SDK. It runs the real `CrewHost.PublishFrames` with 100 and 300 pilots on 1, 4 and 8 threads and requires the same bytes on every line as from an older commit. A race here shows in some runs only, so run it several times after a change to what threads share.
+
 ## Two players
 
 Set `UNITY_EDITOR` to the Unity executable if it is installed outside Unity Hub. Set `CREW_REVERSE=1` to have the guest captain the ship and the host handle the ore box. Set `CREW_MATCHED=1` to give both players a Dray.
@@ -145,3 +147,5 @@ both directions after setup. The TCP model has no packet counter, so these
 totals cannot establish a difference in physical link usage. This isolates
 delivery with self-contained poses. Live CrewSnapshots still need reliable
 keys and a recoverable final resting pose before switching transports.
+
+`python3 -B Tools/Tests/Crew/digline.py` plays the line of strokes in `GroundJudge` as a model, in seconds and without Unity: strokes answered per second, longest wait, and whether the same earth is ever paid twice. Its job times are assumed, not measured.

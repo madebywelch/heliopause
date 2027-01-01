@@ -282,6 +282,24 @@ Shader "Heliopause/Horizon"
                 weight *= (1-smoothstep(5,16,pixel))*(1-land);
                 [branch] if (weight>0 && _Swell[0].w>0 && world==_WorldVariant)
                     color = lerp(color,TangentSea(view,distanceToSea,pixel,-ground,minerals,incident,shade,Arrival(p,height,world)),weight);
+                // Beyond the displaced sea, carry the mean colour of the wash
+                // on the same survey as the beach. Depth divided by grade gives
+                // metres offshore. Limit the reach across nearly level flats.
+                [branch] if (highland && world==_WorldVariant && ground<0 && ground>-6 && distanceToSea<3200)
+                {
+                    float grade = clamp(length(upland.slope),.055,.30);
+                    float offshore = -ground/grade;
+                    float bank = smoothstep(115,240,distanceToSea)*(1-smoothstep(1400,3200,distanceToSea))
+                               *(1-smoothstep(4,6,-ground))*(1-smoothstep(7,16,footprint));
+                    float wash = Field(RotateBand(q)*.058);
+                    float shelf = bank*(1-smoothstep(3,18+15*wash,offshore));
+                    color = lerp(color,color*.68+lighting*float3(.085,.225,.205),shelf);
+                    // Filter the broken rim over the height spanned by a pixel.
+                    float blur = min(4,length(rise)/grade);
+                    float rim = 1-smoothstep(.6,2.3+2*wash+blur,offshore);
+                    float foam = rim*smoothstep(.29,.63,wash)*bank*3/(3+blur);
+                    color = lerp(color,lighting*float3(.84,.91,.89),.9*foam);
+                }
                 [branch] if (_WorldClimate[(int)world].x-ThermalPolar*ClimateLatitude(normal,world)*ClimateLatitude(normal,world)<.75)
                 {
                     float leads = lerp(smoothstep(.22,.36,Field(q*.0125)),.94,smoothstep(12,70,footprint));
@@ -633,6 +651,17 @@ Shader "Heliopause/Horizon"
                 // Counting it again would wash the blue out of the zenith.
                 float held = d>0 ? AirHaze(d,rayY,height) : .92*(1-vacuum);
                 fog = max(fog,held*(1-smoothstep(.12,.76,_CloudLayer.z)));
+                // Steady rain can hide a ridge even without a strong gust.
+                // Carry its diffuse light across the sky behind it too, before
+                // AirColumn adds the nearby moving sheets. Limit the shallow
+                // path to the local shower and let it vanish at cloud base.
+                if (world==0 && d<=0 && height<HeapFoot && _FrontRain.x>0)
+                {
+                    float rain = max(0,_FrontRain.x-.7*_SnowCoat.z);
+                    float through = (HeapFoot-height)/max(.25,rayY);
+                    float transmission = exp(-.0025*rain*smoothstep(.04,.30,rain)*through);
+                    color = lerp(HazeRadiance(direction),color,transmission);
+                }
                 color = AirColumn(color,origin,direction,rayY,height,depth,fog);
                 color = PanFog(color,ray,depth);
                 float immersion = smoothstep(.02,.68,-eye.seaDepth);

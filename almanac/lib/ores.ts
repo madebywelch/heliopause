@@ -67,6 +67,7 @@ const things: Record<string, string> = {
   "Tool.Canister": "Oil canister",
   "Tool.OilPump": "Oil pump",
   "Tool.Lamp": "Hand lamp",
+  "Tool.Grip": "Upgrade multi-tool",
   "Tool.Cartridge": "Spare air",
   'Named("Foam")': "Sealing foam",
   'Named("FoamCharge")': "Foam refill",

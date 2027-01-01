@@ -260,7 +260,8 @@ namespace Heliopause
             Count(Substance.Cells),Count(Substance.Carbon),Count(Substance.Alloy));
         internal bool Needs(Substance s) { foreach(var (what,_) in Cost) if(what==s) return true; return false; }
 
-        // A new bottle is empty. It fills wherever the suit does.
-        internal ItemStack Thing => Fitting!=HomeKind.None?ItemStack.Case(Fitting):Makes==Tool.Cartridge?new ItemStack { Item=Makes, Count=1 }:ItemStack.Of(Makes);
+        // A new bottle is empty. It fills wherever the suit does. A multi-tool is only ever upgraded.
+        internal ItemStack Thing => Fitting!=HomeKind.None?ItemStack.Case(Fitting):Makes==Tool.Cartridge?new ItemStack { Item=Makes, Count=1 }:
+            Makes==Tool.Grip?new ItemStack { Item=Makes, Count=1, Charge=(int)ClawFit.Upgraded }:ItemStack.Of(Makes);
     }
 }

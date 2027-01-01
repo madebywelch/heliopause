@@ -65,5 +65,12 @@ namespace Heliopause
         }
 
         public void Write(Span<Vector4> rows) => body.Write(rows);
+
+        // Fan out the raised brush as the fine locks drop away with distance.
+        internal void SpreadFlag(Span<Vector4> rows,float metres,float alarm)
+        {
+            float spread=Mathf.SmoothStep(0,1,Mathf.InverseLerp(20,45,metres))*Mathf.InverseLerp(.2f,1,alarm);
+            if(spread>0) body.WidenTail(rows,spread);
+        }
     }
 }

@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Threading;
 
 namespace Heliopause
 {
@@ -48,10 +49,11 @@ namespace Heliopause
             internal double Epoch;
             internal bool Passage,Gone;
             // Records as they leave, by what is in them. Everybody who needs
-            // the same news in the same round gets the same bytes.
-            internal readonly List<(int what,byte[] bytes,int size)> Records=new();
-            internal double RecordsAt=double.NaN;
-            internal int Made;
+            // the same news in the same round gets the same bytes. Whoever
+            // needs one first makes it, under the lock of this source. Those
+            // below Made are finished and only read until the next round.
+            internal volatile (int what,byte[] bytes,int size)[] Records=Array.Empty<(int,byte[],int)>();
+            internal volatile int Made;
             internal Source(int pilot)
             {
                 Pilot=pilot;
@@ -160,7 +162,7 @@ namespace Heliopause
 
         readonly Dictionary<int,Source> sources=new();
         readonly List<Source> order=new();
-        readonly CrewWire scratch=CrewWire.Writer(256),output=CrewWire.Writer(Budget+512),input=new();
+        readonly CrewWire scratch=CrewWire.Writer(256),input=new();
         uint stamp,keys;
         // Frames this machine could not express. Nothing is sent for them.
         internal int Unfit { get; private set; }
@@ -202,10 +204,10 @@ namespace Heliopause
                     source.Changed[i]=now;
                 }
                 source.Passage=received.InTransfer;
-                source.RecordsAt=double.NaN;
+                recordsAt=double.NaN;
                 for(int n=0;n<2;n++) if((changed&1<<Part(n))!=0) Follow(source,source.Leads[n],Part(n),received,frame);
             }
-            if(source.Epoch!=frame.Epoch) source.RecordsAt=double.NaN;
+            if(source.Epoch!=frame.Epoch) recordsAt=double.NaN;
             source.Epoch=frame.Epoch;
         }
 
@@ -248,15 +250,38 @@ namespace Heliopause
         }
 
         // One record that could be sent now.
-        struct Due
+        internal struct Due
         {
             internal Track Track;
             // Parts sent whole, whole as the key, and as a change from it.
             internal int Whole,Keyed,Changes,Size;
         }
-        Due[] due=new Due[16];
-        float[] turn=new float[16];
-        readonly List<Interest> everybody=new();
+
+        // What it takes to write one packet. Every thread that writes has its own.
+        internal sealed class Writer
+        {
+            internal readonly CrewWire Scratch=CrewWire.Writer(256),Output=CrewWire.Writer(Budget+512);
+            internal readonly List<Interest> Everybody=new();
+            Due[] due=new Due[16];
+            float[] turn=new float[16];
+            internal (Due[] due,float[] turn) Room(int count)
+            {
+                if(due.Length<count) { Array.Resize(ref due,2*count); Array.Resize(ref turn,2*count); }
+                return (due,turn);
+            }
+        }
+        readonly Writer own=new();
+        double recordsAt=double.NaN;
+
+        // The records of the last round are void. After this and until the next
+        // Observe, Forget or Read, several threads may write, each for links of
+        // its own.
+        internal void Ready(double now)
+        {
+            if(recordsAt==now) return;
+            recordsAt=now;
+            foreach(var source in order) source.Made=0;
+        }
 
         // Which parts of a pilot this link should get now, and in what form.
         static bool Pick(Track track,in Interest who,double now,out Due d)
@@ -300,11 +325,20 @@ namespace Heliopause
         // whom it listens to, nearest first, or everybody at full rate.
         internal ReadOnlySpan<byte> Write(Link link,double now,byte tag,int except=-1,CrewInterest.List near=null,int room=Budget)
         {
+            Ready(now);
+            return Write(own,link,now,tag,except,near,room);
+        }
+
+        // Writes the link, the writer and records nobody has made yet. Call
+        // Ready before.
+        internal ReadOnlySpan<byte> Write(Writer writer,Link link,double now,byte tag,int except,CrewInterest.List near,int room)
+        {
             // Datagrams can lose a whole window. One packet a second still
             // goes out, and either gets through or shows the link is dead.
             bool probe=link.Stalled;
             if(probe && now-link.Sent<1) return default;
             var beside=link.Beside;
+            var everybody=writer.Everybody;
             if(near==null || near.Version!=link.Version)
             {
                 beside.Clear();
@@ -324,7 +358,7 @@ namespace Heliopause
                 }
                 link.Version=near!=null && whole ? near.Version : -1;
             }
-            if(due.Length<beside.Count) { Array.Resize(ref due,2*beside.Count); Array.Resize(ref turn,2*beside.Count); }
+            var (due,turn)=writer.Room(beside.Count);
             int count=0,total=0;
             for(int n=0;n<beside.Count;n++)
             {
@@ -338,7 +372,7 @@ namespace Heliopause
             }
             room=Math.Min(room,Budget);
             if(total>room) Array.Sort(turn,due,0,count);
-            var w=output.Write();
+            var w=writer.Output.Write();
             w.Bits(tag,8);
             bool acks=link.Hearing;
             w.Flag(ref acks);
@@ -359,7 +393,7 @@ namespace Heliopause
                     w.Bits(link.Next,16);
                     w.Step(ref now,0,1e10,Grain);
                 }
-                Put(w,link,flight,d,now);
+                Put(w,writer.Scratch,link,flight,d,now);
             }
             bool end=false;
             w.Flag(ref end);
@@ -375,23 +409,15 @@ namespace Heliopause
             return w.Written;
         }
 
-        void Put(CrewWire w,Link link,Link.Flight flight,in Due d,double now)
+        static void Put(CrewWire w,CrewWire scratch,Link link,Link.Flight flight,in Due d,double now)
         {
             var track=d.Track;
             var s=track.Source;
-            if(s.RecordsAt!=now) { s.RecordsAt=now; s.Made=0; }
-            int what=d.Whole|d.Keyed<<8|d.Changes<<16,found=0;
-            while(found<s.Made && s.Records[found].what!=what) found++;
-            if(found==s.Made)
-            {
-                Encode(scratch.Write(),s,d,now);
-                if(!scratch.Ok) throw new InvalidOperationException("A crew record outgrew its buffer.");
-                if(found==s.Records.Count) s.Records.Add((0,new byte[256],0));
-                var bytes=s.Records[found].bytes;
-                scratch.Written.CopyTo(bytes);
-                s.Records[found]=(what,bytes,scratch.Written.Length);
-                s.Made++;
-            }
+            // Read Made once. Another thread may add a record after the search,
+            // and that one is somebody else's news.
+            int what=d.Whole|d.Keyed<<8|d.Changes<<16,found=0,made=s.Made;
+            while(found<made && s.Records[found].what!=what) found++;
+            if(found==made) Make(scratch,s,d,now,what,ref found);
             w.Block(s.Records[found].bytes,s.Records[found].size);
             for(int i=0;i<CrewFrame.Parts;i++)
             {
@@ -405,6 +431,32 @@ namespace Heliopause
             if((d.Whole&Slow)!=0) track.Slow=now;
             track.Told=now;
             track.Fresh=false;
+        }
+
+        static void Make(CrewWire scratch,Source s,in Due d,double now,int what,ref int found)
+        {
+            lock(s)
+            {
+                // Another thread may have been first.
+                while(found<s.Made && s.Records[found].what!=what) found++;
+                if(found<s.Made) return;
+                Encode(scratch.Write(),s,d,now);
+                if(!scratch.Ok) throw new InvalidOperationException("A crew record outgrew its buffer.");
+                if(found==s.Records.Length)
+                {
+                    // The others go on reading the old array. Its records stay.
+                    var more=new (int what,byte[] bytes,int size)[Math.Max(4,2*found)];
+                    s.Records.CopyTo(more,0);
+                    for(int i=found;i<more.Length;i++) more[i].bytes=new byte[256];
+                    s.Records=more;
+                }
+                ref var record=ref s.Records[found];
+                scratch.Written.CopyTo(record.bytes);
+                record.size=scratch.Written.Length;
+                record.what=what;
+                // Only now can the others see it.
+                s.Made++;
+            }
         }
 
         static void Encode(CrewWire w,Source s,in Due d,double now)

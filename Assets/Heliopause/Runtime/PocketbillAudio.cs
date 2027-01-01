@@ -8,18 +8,30 @@ namespace Heliopause
     internal sealed class PocketbillAudio
     {
         internal const float CallRange=12;
-        readonly Cue crack, tamp, alarm;
+        readonly Cue crack, tamp, alarm, hop;
 
         internal PocketbillAudio(Transform parent)
         {
             crack=new(parent,"PocketbillCrack",5);
             tamp=new(parent,"PocketbillTamp",2);
-            alarm=new(parent,"PocketbillAlarm",CallRange);
+            alarm=new(parent,"PocketbillAlarm",CallRange,3);
+            hop=new(parent,"PocketbillTamp",16,1.5f,1.15f);
         }
 
         internal void Crack(Expedition game,Vector3 stone) => crack.Play(game,stone);
         internal void Tamp(Expedition game,Vector3 soil) => tamp.Play(game,soil);
-        internal void Alarm(Expedition game,Vector3 bill) => alarm.Play(game,bill);
+        internal void Alarm(Expedition game,Vector3 bill)
+        {
+            if(Time.time>=game.sounds.BillAlarmAt && alarm.Play(game,bill))
+                game.sounds.BillAlarmAt=Time.time+FaunaVoices.CallGap;
+        }
+
+        // Pocketbills escape on foot. One light push per hop, grouped across the flock.
+        internal void Hop(Expedition game,Vector3 at)
+        {
+            if(Time.time>=game.sounds.BillHopAt && hop.Play(game,at))
+                game.sounds.BillHopAt=Time.time+.4f;
+        }
 
         internal sealed class Cue
         {
@@ -43,23 +55,24 @@ namespace Heliopause
                 tone=child.AddComponent<AudioLowPassFilter>();
             }
 
-            internal void Play(Expedition game,Vector3 at)
+            internal bool Play(Expedition game,Vector3 at)
             {
                 // Let the first bird finish without moving its sound to a neighbour.
-                if(game.Halted || AudioListener.pause || voice.isPlaying || takes.Count==0) return;
+                if(game.Halted || AudioListener.pause || voice.isPlaying || takes.Count==0) return false;
                 float metres=Vector3.Distance(at,game.eyes.transform.position);
                 var weather=game.weather;
-                if(metres>=reach || weather.Surroundings==null || weather.StormSound==null) return;
+                if(metres>=reach || weather.Surroundings==null || weather.StormSound==null) return false;
                 float exposure=game.Passage.Indoors?1:weather.StormSound.Exposure;
                 bool struck=frame && !game.Outside && !game.Exterior;
                 float level=game.Settings.nature*game.sounds.Others*game.Passage.Gain*Hearing.Level(weather.LocalAir.Density)
                     *(struck?1:Lerp(.08f,1,exposure))*SmoothStep(1,0,InverseLerp(.5f*reach,reach,metres));
-                if(level<=.001f) return;
+                if(level<=.001f) return false;
                 voice.transform.position=at;
                 tone.cutoffFrequency=Min(game.Passage.Cutoff,Max(struck?3000:0,Hearing.Aperture(weather.Surroundings.Cutoff(metres),exposure)));
                 voice.volume=level;
                 voice.clip=takes.Next();
                 voice.Play();
+                return true;
             }
         }
     }

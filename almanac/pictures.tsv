@@ -14,14 +14,14 @@ almanac/0324-keepnut.webp	092e1dfe92b3	620799100453	Keepnut
 almanac/0324-pocketbill.webp	870573b8725f	620799100453	Pocketbill Keepnut
 almanac/0324-shells.webp	52e29e1df52b	620799100453	Pocketbill Keepnut
 almanac/0328-gravel.webp	7c1c52e3f761	804b01278919	Landscape
-almanac/0330-snow.webp	13537e7f270e	a2670b60f52f	Swift Helm Window Landscape
+almanac/0330-snow.webp	13537e7f270e	a2670b60f52f	Swift Helm Window Landscape	b5d86d79de69
 almanac/0331-ridges.webp	4c299132900b	83a7fc35a45f	Landscape
 almanac/0334-mouth.webp	c3a83fa8c38f	f04f2f054a08	Landscape
 almanac/0338-sleepers.webp	0bb84fd26ac6	56066b2618e7	Case Thimbleback
-almanac/0339-latch.webp	40c84630d90b	69a02afeca4b	Swift Glove Case	55b10248e660
+almanac/0339-latch.webp	40c84630d90b	69a02afeca4b	Swift Glove Case	b5d86d79de69
 almanac/0339-pass.webp	dcadc3baf5b3	69a02afeca4b	Satellite
 almanac/0342-satellite.webp	7d9d63dae00b	5cab84ebf55b	Kestrel Glove Case Satellite
-almanac/0343-palm.webp	cb902cadbd9a	c0a99d192cba	Swift RibbonSedge	55b10248e660
+almanac/0343-palm.webp	cb902cadbd9a	c0a99d192cba	Swift RibbonSedge	b5d86d79de69
 almanac/0343-silent.webp	16eeb05b124a	360974dbdd09	Satellite
 almanac/0345-impact.webp	6fda12249889	08b7d0fcb6a8	Case Satellite
 almanac/0346-flight.webp	54d4f8d5869a	b129a81c012e	Foldray
@@ -38,7 +38,7 @@ almanac/0357-release.webp	594b138a34bd	76904aba4493	Case Satellite
 almanac/0357-stitchcase.webp	2d8d920d5607	76904aba4493	Stitchcase
 almanac/0358-cover.webp	f16819cf88c9	8641c2aae177	Tidewillow
 almanac/0358-leafturner.webp	8d1d412454c1	8641c2aae177	Leafturner Tidewillow
-almanac/0358-sleeve.webp	4a31ef35708a	97cfea9b416b	Swift
+almanac/0358-sleeve.webp	4a31ef35708a	97cfea9b416b	Swift	b5d86d79de69
 almanac/0360-taps.webp	69727dd7d7bb	6da8db99ab61	Leafturner Tidewillow
 almanac/0361-panels.webp	b05345bde50b	aa4a65694b79	Case Satellite
 almanac/0361-release.webp	223452ee1de9	aa4a65694b79	Satellite
@@ -54,23 +54,23 @@ almanac/0369-pellets.webp	af45f5791d1f	e362e8727bfd	Thimbleback RibbonSedge
 almanac/0370-driver.webp	82d22d5e2a01	d3c0cbf4da36	Settings
 almanac/0370-retry.webp	dc5f7d23fae9	d3c0cbf4da36	Settings
 almanac/0372-foldray.svg	858e8746a953	701fdd3a7a0c	Diagram
-almanac/0376-glass.webp	e1a596ee9c6e	700a98d28165	Swift Window	55b10248e660
+almanac/0376-glass.webp	e1a596ee9c6e	700a98d28165	Swift Window	b5d86d79de69
 almanac/0376-tools.webp	2c239e5fbb52	700a98d28165	Pack
-almanac/0377-hatch.webp	fa15dfeb3788	66303ab39b28	Swift	55b10248e660
-almanac/0378-cracks.webp	2f2291a34312	3a28bba88587	Swift Window	55b10248e660
-almanac/0378-foam.webp	2d2773995425	3a28bba88587	Swift Foam Window	55b10248e660
+almanac/0377-hatch.webp	f0655823b8df	b5d86d79de69	Swift
+almanac/0378-cracks.webp	2f2291a34312	3a28bba88587	Swift Window	b5d86d79de69
+almanac/0378-foam.webp	2d2773995425	3a28bba88587	Swift Foam Window	b5d86d79de69
 almanac/0379-report.webp	aea713871498	99fb114297f2	Report
 almanac/0380-door.webp	bc4c534f3b71	c7492ec44a27	Home
-almanac/0380-launch.webp	5ffd5dba0e09	c7492ec44a27	Swift Helm	55b10248e660
-almanac/0381-hatch.webp	1f314435ef9c	12c81281ff39	Swift	55b10248e660
+almanac/0380-launch.webp	5ffd5dba0e09	c7492ec44a27	Swift Helm	b5d86d79de69
+almanac/0381-hatch.webp	0241f0cd6882	b5d86d79de69	Swift
 almanac/0381-lid.webp	b473b29526c1	12c81281ff39	Scanner
 almanac/0384-gun-dray.webp	a2d4d0bac2d6	b3748038a66c	Dray Dray-cabin Foam
 almanac/0384-gun-heron.webp	2d0ba35554fd	b3748038a66c	Heron Foam
-almanac/0384-gun-holder.webp	4d6cde018433	9c6b72d2397c	Swift Foam	a2670b60f52f
+almanac/0384-gun-holder.webp	c352aacaff3c	c4ded3bc09d8	Swift Foam
 almanac/0384-gun-kestrel.webp	4d8c28b72416	b3748038a66c	Kestrel Foam
-almanac/0384-gun-swift.webp	6b5d45be13cc	9c6b72d2397c	Swift Foam	a2670b60f52f
+almanac/0384-gun-swift.webp	b24a757931dc	c4ded3bc09d8	Swift Foam
 almanac/0384-gun-turnstone.webp	24f4b9ac6210	b3748038a66c	Turnstone Foam
-almanac/0384-holder.webp	84aec3bd474b	9c6b72d2397c	Swift Foam	a2670b60f52f
+almanac/0384-holder.webp	3f1eab8f3006	c4ded3bc09d8	Swift Foam
 almanac/0388-animals.webp	3f1dfb971fdb	c7374d7fb80a	Scanner
 almanac/0390-mining.webp	36ab94911980	b5e25937af55	Tools Ore
 almanac/0391-dawnflush.webp	5cc527ce20b6	a1a3312db2d6	Dewneck Dawnflush
@@ -94,14 +94,14 @@ almanac/0447-press.webp	0ba8e0f02d64	efb12da25fec	Builder Home	5e3d1a456f5a
 almanac/0413-continue.webp	bb0e11c8d092	80b27e447e4d	Menu
 almanac/0413-menu.webp	6d8a0835177f	80b27e447e4d	Kestrel Menu
 almanac/0414-attributes.webp	25c00bf821da	6e8212f60bfc	Quests
-almanac/0451-door.webp	9cc094176cdf	e9f0b5d4eb02	Swift Quests	a2670b60f52f
+almanac/0451-door.webp	9cc094176cdf	e9f0b5d4eb02	Swift Quests	b5d86d79de69
 almanac/0451-iron.webp	d99aa353237b	7208846562b0	Landscape
 almanac/almanac-answer.webp	5d8d2c8da3f1	~9583a3d7a3c6	Almanac Dray Kestrel	19fc26fbb84c
 almanac/basin.webp	656ad4feef6d	~10738b03e9d9	Landscape
 almanac/bed.svg	24c0f9406c6e	~67a109ba1f3d	Diagram
 almanac/builder.webp	6222063a5c24	~c0e46011c606	Robot Home Builder	f48c51b3a8ae
 almanac/building-crate.webp	3f85e44ecbba	~bc0a50c1e6dd	Crate
-almanac/cabin.webp	90fd3204721d	8bcdb6f9b207	Swift Suit	55b10248e660
+almanac/cabin.webp	d196f7bad59a	6b616b55bca1	Swift Suit
 almanac/case-warnings.svg	f8faaa49bb1e	~e71ddfa15f61	Diagram
 almanac/cellarbread.webp	96fdc0b17ee9	~f48c51b3a8ae	Cellarer
 almanac/cellarer-bed.webp	51d2b6943318	~ef813fe2691b	Home Cellarer
@@ -115,9 +115,9 @@ almanac/cellarer-tray.webp	aa0c3af3e3f9	~4466d648af5a	Cellarer
 almanac/cinder-day.webp	245178955809	~a4e54a06ef0d	Landscape
 almanac/claw-clicks.webp	79b9da724a5e	~0c480983bf4e	Claw
 almanac/claw-hand-build.webp	c042e4cf0f0a	19fc26fbb84c	Builder
-almanac/claw-hand-dig.webp	4888556d5125	c0a99d192cba	Swift Claw	55b10248e660
+almanac/claw-hand-dig.webp	4888556d5125	c0a99d192cba	Swift Claw	b5d86d79de69
 almanac/claw-mate-scan.webp	f004d8b76776	~d02eb7874664	Glove Suit Claw
-almanac/cloud-pass.webp	3c1065bf59ca	a2670b60f52f	Swift Helm Window
+almanac/cloud-pass.webp	3c1065bf59ca	a2670b60f52f	Swift Helm Window	b5d86d79de69
 almanac/compost-cured.webp	333fecfb0b82	~f48c51b3a8ae	Home Compost
 almanac/compost-steam.webp	bc6f2ea77aa8	~f48c51b3a8ae	Home Compost
 almanac/compost.svg	67c0ef0fdf9d	~f95bc5961f6f	Compost Diagram
@@ -154,9 +154,9 @@ almanac/ferndiver-cover.webp	aea06929f9d3	~c0e46011c606	Ferndiver
 almanac/ferndiver-tail.webp	3c1bc7119356	~c0e46011c606	Ferndiver
 almanac/ferndiver.webp	47269c2fdd85	~c0e46011c606	Ferndiver
 almanac/foam-glass.webp	24b85ae7568e	~67a109ba1f3d	Foam
-almanac/foam-hull.webp	be03c1771313	~67a109ba1f3d	Swift Foam	55b10248e660
+almanac/foam-hull.webp	be03c1771313	~67a109ba1f3d	Swift Foam	b5d86d79de69
 almanac/foam-refill.webp	a4520cf40d2d	~ab2ca3579a3d	Glove Foam
-almanac/foam-spray.webp	7ba152c6ed27	~67a109ba1f3d	Swift Foam	55b10248e660
+almanac/foam-spray.webp	96a31c67bc68	c4ded3bc09d8	Swift Foam
 almanac/frost-orbit.webp	4f33d06f4143	~990125607935	Kestrel	4afabe8aeaaa
 almanac/frost-side.webp	275f0eb35b82	~990125607935	Dray Home	19fc26fbb84c
 almanac/frost-snow.webp	99bf056c31e5	~990125607935	Dray Home	19fc26fbb84c
@@ -171,12 +171,12 @@ almanac/galekite.webp	0bcf7ba1b683	~c0e46011c606	Galekite
 almanac/glassfin-school.webp	cf9216838819	~c0e46011c606	Glassfin
 almanac/glassfin-surface.webp	35246773c1e6	~c0e46011c606	Glassfin
 almanac/glassfin.webp	13427349c055	~c0e46011c606	Glassfin
-almanac/hand-lamp.webp	10781a426f22	c0a99d192cba	Swift	55b10248e660
+almanac/hand-lamp.webp	10781a426f22	c0a99d192cba	Swift	b5d86d79de69
 almanac/hearthkeeper-carry.webp	1f1bbaa45146	~c0e46011c606	Hearthkeeper
 almanac/hearthkeeper-watch.webp	97fffe500c22	~c0e46011c606	Hearthkeeper
 almanac/hearthkeeper.webp	f99aecd1c488	~c0e46011c606	Hearthkeeper
 almanac/heater-warning.webp	05cd4eea4303	~d3cade967149	Home
-almanac/helm.webp	4170b14b7019	~10738b03e9d9	Swift Helm Window	55b10248e660
+almanac/helm.webp	4170b14b7019	~10738b03e9d9	Swift Helm Window	b5d86d79de69
 almanac/hemling-awake.webp	727b89eba114	~737cf661edf0	Hemling
 almanac/hemling-hem-clamped.webp	f7b6fa04fa26	~737cf661edf0	Hemling
 almanac/hemling-hem-grazing.webp	aeb50aca1718	~737cf661edf0	Hemling
@@ -207,7 +207,7 @@ almanac/home-lived-hearth.webp	199ade46b842	a5100abc8d12	Home Furnace
 almanac/home-lived-press.webp	a434e840d16f	~c0e46011c606	Home Press	f48c51b3a8ae
 almanac/home-lived-room.webp	fd162951d5cd	~c0e46011c606	Home	f48c51b3a8ae
 almanac/home-lived-wide.webp	bc9b43fc8fc9	~c0e46011c606	Home	f48c51b3a8ae
-almanac/home-pad-landing.webp	43c47dca042b	~c0e46011c606	Swift Home	55b10248e660
+almanac/home-pad-landing.webp	43c47dca042b	~c0e46011c606	Swift Home	b5d86d79de69
 almanac/home-panel-close.webp	75bd0703e20f	e579e807a93d	Home Panel
 almanac/home-panel-tabs.webp	9892e48bbc92	e579e807a93d	Home Panel
 almanac/home-robots-charging.webp	f6ef3ec34330	~c0e46011c606	Robot Home	f48c51b3a8ae
@@ -259,7 +259,7 @@ almanac/oil-canister.webp	ee4e1e2be1f8	~ab2ca3579a3d	Oil-canister
 almanac/oil-pillow.webp	2e204f82d73a	~9d499e50a82c	Pump
 almanac/oil-pump.svg	d48ac89c2305	~9d499e50a82c	Diagram
 almanac/oil-pump.webp	7cdc39b1ed50	~9d499e50a82c	Pump
-almanac/oil-seep.webp	54e4391a1d91	c0a99d192cba	Swift	55b10248e660
+almanac/oil-seep.webp	54e4391a1d91	c0a99d192cba	Swift	b5d86d79de69
 almanac/oil-tank.webp	fd310f6e5be1	~f84e4e2c4dc2	Home
 almanac/oil-transfer.svg	5eaef23ae5f5	af269ee3613b	Diagram
 almanac/orbit.webp	6fdd71352c18	78aab29374b3	Kestrel
@@ -275,7 +275,7 @@ almanac/pasture-rest-2.webp	f6c3bd8400a7	~f48c51b3a8ae	Pasture
 almanac/pipereed-hard-close.webp	78fe76ee8c86	~b7f640f04a54	Pipereed
 almanac/pipereed-water.webp	9509c26b7ca1	~b7f640f04a54	Pipereed
 almanac/pipereed.webp	5d588c79c852	~d3cade967149	Pipereed
-almanac/place-helm.webp	2b4cbbc9d6f3	a2670b60f52f	Swift Window Landscape
+almanac/place-helm.webp	2b4cbbc9d6f3	a2670b60f52f	Swift Window Landscape	b5d86d79de69
 almanac/plants-backsilver.webp	00953e6e2688	~2ee02b8944fa	Backsilver
 almanac/plants-duskmantle.webp	0a78d2d52a35	~67a109ba1f3d	Duskmantle
 almanac/plants-lantern.webp	894a4296b83c	19fc26fbb84c	Lantern
@@ -293,13 +293,13 @@ almanac/power-heater.webp	81e5ceb28bdf	~4466d648af5a	Home Panel
 almanac/power-home-dusk.webp	f2d17a06ed0e	~c0e46011c606	Home	f48c51b3a8ae
 almanac/power-inside.webp	2529ff232f38	~c0e46011c606	Home	f48c51b3a8ae
 almanac/power-night-battery.webp	4fee073a1ff0	891606095dd2	Home
-almanac/power-port-open.webp	31190d905bef	a5100abc8d12	Swift Home	a2670b60f52f
+almanac/power-port-open.webp	31190d905bef	a5100abc8d12	Swift Home	b5d86d79de69
 almanac/power-post.webp	cc8ebb8d8c50	a5100abc8d12	Home
 almanac/power-solar-dusk.webp	e05da5a542aa	~c0e46011c606	Home Solar	f48c51b3a8ae
 almanac/power-turbine.webp	7b357c3b632e	~c0e46011c606	Home	f48c51b3a8ae
 almanac/printer-oil.webp	46fe8f257bca	~4466d648af5a	Printer
 almanac/pump.svg	60707e4d1b92	~67a109ba1f3d	Diagram
-almanac/rain-below.webp	17544e0fbce6	~f84e4e2c4dc2	Swift Window Landscape	55b10248e660
+almanac/rain-below.webp	17544e0fbce6	~f84e4e2c4dc2	Swift Window Landscape	b5d86d79de69
 almanac/reedhart-face.webp	d00382d5f1ce	e61e31546f33	Reedhart
 almanac/reedhart-graze.webp	bf1a3f6af08b	e61e31546f33	Reedhart
 almanac/reedhart.webp	f97d80d22155	e61e31546f33	Reedhart
@@ -327,9 +327,9 @@ almanac/shelter-power.svg	e1320058e51b	~b3c54ff9dfb6	Diagram
 almanac/sling.svg	b159c2d34be4	~67a109ba1f3d	Diagram
 almanac/solar-folded.webp	f8a2ac6ded07	~20cb357e6da7	Suit Home Solar
 almanac/solar-haul.webp	c9a2ff32bebd	~20cb357e6da7	Dray Crane Solar
-almanac/spare-air.webp	527970254af3	c0a99d192cba	Swift	55b10248e660
-almanac/start-door.webp	2d5e942bb7c7	97cfea9b416b	Swift
-almanac/start-hover.webp	07a92e46269a	c0a99d192cba	Swift	55b10248e660
+almanac/spare-air.webp	527970254af3	c0a99d192cba	Swift	b5d86d79de69
+almanac/start-door.webp	2d5e942bb7c7	97cfea9b416b	Swift	b5d86d79de69
+almanac/start-hover.webp	07a92e46269a	c0a99d192cba	Swift	b5d86d79de69
 almanac/start-suit.webp	30625028bb8e	c0a99d192cba	Suit Landscape
 almanac/steel-card.webp	53920b0ef5de	08146e455804	Pack
 almanac/stellar-heat.svg	ebe71d44af68	~0c480983bf4e	Diagram
@@ -341,10 +341,10 @@ almanac/stonepip-hole.webp	8e87a0bc3b1e	~c0e46011c606	Stonepip
 almanac/stonepip.webp	e944ccffb680	~c0e46011c606	Stonepip
 almanac/suit-air.svg	1bb8f89c3346	~9583a3d7a3c6	Diagram
 almanac/suit-print.webp	1fd5741a70bd	~057a8e4499dc	Printer
-almanac/swift-fans.webp	a9d49011ab83	c0a99d192cba	Swift	55b10248e660
-almanac/swift-frame.webp	3b03096e66d5	a6503988fe04	Swift	55b10248e660
-almanac/swift-roof.webp	9146607acb35	~f73adb4ee619	Swift Window	55b10248e660
-almanac/swift.webp	b7c14ec2bc11	a6503988fe04	Swift	55b10248e660
+almanac/swift-fans.webp	a9d49011ab83	c0a99d192cba	Swift	b5d86d79de69
+almanac/swift-frame.webp	3b03096e66d5	a6503988fe04	Swift	b5d86d79de69
+almanac/swift-roof.webp	febaa5709a22	6b616b55bca1	Swift Suit Window
+almanac/swift.webp	b7c14ec2bc11	a6503988fe04	Swift	b5d86d79de69
 almanac/tanks.webp	0a41cd84b535	~f84e4e2c4dc2	Turnstone	ab2ca3579a3d
 almanac/terrain-radar.webp	9eb261c5335a	~8c24df6edabf	Kestrel Helm Window
 almanac/thatchcurl-hide.webp	e9a91513d29b	~90aabd9096b0	Thatchcurl
@@ -368,7 +368,7 @@ almanac/tool-builder.webp	efa5f57619c8	~c7374d7fb80a	Builder Claw
 almanac/tool-foam.webp	567c5236030b	b1a650b2bc03	Foam
 almanac/tool-four.webp	033d5c77ed5f	~f987781851c6	Tools
 almanac/tool-monocular.webp	674659b030ae	19fc26fbb84c	Monocular
-almanac/tool-ring.webp	e1e2af64cd29	c0a99d192cba	Claw Swift Landscape	55b10248e660
+almanac/tool-ring.webp	e1e2af64cd29	c0a99d192cba	Claw Swift Landscape	b5d86d79de69
 almanac/tool-scanner.webp	e94b1803ecea	19fc26fbb84c	Scanner
 almanac/trike-case.webp	0b94cdf8da32	~d0268d4f3e9a	Trike Suit Case	eff949d648b7
 almanac/trike-ford.svg	5d8d7e6b52a6	~d0268d4f3e9a	Diagram
@@ -376,7 +376,7 @@ almanac/trike-seat.webp	9ebd399245a5	~d0268d4f3e9a	Trike
 almanac/trike.webp	f0a9d9680dc8	~d0268d4f3e9a	Trike
 almanac/tripod-box.webp	119a35588fdc	~f48c51b3a8ae	Tripod
 almanac/tripod-head.webp	6c959df8d646	19fc26fbb84c	Suit Tripod Kestrel
-almanac/tripod-oil.webp	51b6bbc47f41	c0a99d192cba	Swift Tripod	55b10248e660
+almanac/tripod-oil.webp	51b6bbc47f41	c0a99d192cba	Swift Tripod	b5d86d79de69
 almanac/tripod.webp	21e225b1214a	19fc26fbb84c	Suit Tripod Kestrel
 almanac/turnstone-gear.webp	a0b45894f82d	~d3cade967149	Turnstone
 almanac/turnstone-helm.webp	9d5d35b95a1c	~67a109ba1f3d	Turnstone Helm Window	ab2ca3579a3d
@@ -397,27 +397,27 @@ almanac/wick-haul.svg	76a41d19a98c	~20cb357e6da7	Diagram
 almanac/wick-nest.webp	b548bb54ae89	~4466d648af5a	Wickwing
 almanac/wickwing.webp	7ae2005bb4be	~4466d648af5a	Wickwing
 almanac/work.svg	47db3ad8962b	~c0e46011c606	Diagram
-front/card.jpg	d4153da4c31b	c0a99d192cba	Swift	55b10248e660
+front/card.jpg	d4153da4c31b	c0a99d192cba	Swift	b5d86d79de69
 front/crew.webp	ca14c8af2665	~5e3a9c61370d	Suit Case
-front/dusk.mp4	7225d8163708	~99fb114297f2	Swift	55b10248e660
-front/dusk.webp	a51b75226f57	~99fb114297f2	Swift	55b10248e660
-front/flight.webp	6c506e6c9707	a6503988fe04	Swift	55b10248e660
+front/dusk.mp4	7225d8163708	~99fb114297f2	Swift	b5d86d79de69
+front/dusk.webp	a51b75226f57	~99fb114297f2	Swift	b5d86d79de69
+front/flight.webp	6c506e6c9707	a6503988fe04	Swift	b5d86d79de69
 front/lumen.webp	56ffd3bc4377	~99fb114297f2	Thawfold
 front/moon.webp	d090cc5e945a	~5e3a9c61370d	Landscape
-front/news.webp	0d1a9180e72e	a2670b60f52f	Swift Helm Window Landscape
-front/ochre.mp4	978b3436b88f	c0a99d192cba	Swift	55b10248e660
-front/ochre.webp	deee5caaf247	c0a99d192cba	Swift	55b10248e660
+front/news.webp	0d1a9180e72e	a2670b60f52f	Swift Helm Window Landscape	b5d86d79de69
+front/ochre.mp4	978b3436b88f	c0a99d192cba	Swift	b5d86d79de69
+front/ochre.webp	deee5caaf247	c0a99d192cba	Swift	b5d86d79de69
 front/orbit-small.mp4	dbca7b7f7c6e	~5e3a9c61370d	Orbit
 front/orbit.mp4	89bb9d8f0da0	~5e3a9c61370d	Orbit
 front/orbit.webp	8e7c880ae71f	~b5e25937af55	Orbit
-front/ore.webp	55bf25177f8e	c0a99d192cba	Swift Suit Tripod	55b10248e660
+front/ore.webp	55bf25177f8e	c0a99d192cba	Swift Suit Tripod	b5d86d79de69
 front/rime.webp	65f3a370b887	~99fb114297f2	Landscape
 front/robots.mp4	ef32b03f46c9	~b5e25937af55	Robot Home
 front/robots.webp	57e0d31bfe5e	~b5e25937af55	Robot Home
-front/start.webp	87e3d4874bfd	c0a99d192cba	Swift	55b10248e660
-front/vesper.webp	ace50fffcdd7	c0a99d192cba	Swift Lantern	55b10248e660
-front/waiting.mp4	4dcf1da5707c	c0a99d192cba	Swift	55b10248e660
-front/waiting.webp	753f1091c4cb	c0a99d192cba	Swift	55b10248e660
+front/start.webp	87e3d4874bfd	c0a99d192cba	Swift	b5d86d79de69
+front/vesper.webp	ace50fffcdd7	c0a99d192cba	Swift Lantern	b5d86d79de69
+front/waiting.mp4	4dcf1da5707c	c0a99d192cba	Swift	b5d86d79de69
+front/waiting.webp	753f1091c4cb	c0a99d192cba	Swift	b5d86d79de69
 almanac/0406-wheel.webp	d3a3bb8932a7	b1837b015cf9	Builder Home
 almanac/0416-entrance.webp	2a5a88abb288	074a47e8e36d	Home
 almanac/0416-door.webp	ce8718030d5a	074a47e8e36d	Home
@@ -426,44 +426,44 @@ almanac/0417-map.webp	cec21688bbc3	60ce71a82723	Map
 almanac/0417-pause.webp	1462f8563f14	a964660f88ad	Quests Settings
 almanac/0417-furnace.webp	80780c61e82b	60ce71a82723	Furnace
 almanac/0418-touchpad.webp	8f31da82725a	0ac4592b6690	Quests
-almanac/0420-steps.webp	eb82ae9f7858	a6503988fe04	Swift	55b10248e660
+almanac/0420-steps.webp	eb82ae9f7858	a6503988fe04	Swift	b5d86d79de69
 almanac/0452-ore.webp	b2d3fc3f137d	4368f35340db	Ore
 almanac/0453-quests.webp	7bb88e9a150a	b37b5d4ebf32	Quests Landscape
-almanac/0454-door.webp	8dd0d3570bef	094fca2a1ca9	Swift Landscape	55b10248e660
-almanac/0455-quartz.webp	330d8bedc6a2	85dd53485ba2	Ore Swift Landscape	55b10248e660
-almanac/0455-arrow.webp	29048131633c	a2670b60f52f	Swift Helm Ore Landscape
+almanac/0454-door.webp	8dd0d3570bef	094fca2a1ca9	Swift Landscape	b5d86d79de69
+almanac/0455-quartz.webp	330d8bedc6a2	85dd53485ba2	Ore Swift Landscape	b5d86d79de69
+almanac/0455-arrow.webp	29048131633c	a2670b60f52f	Swift Helm Ore Landscape	b5d86d79de69
 almanac/0456-steps.webp	eaa9ab895eb7	56b3bf05aaa8	Quests
 almanac/0456-quests.webp	8fd2e455c516	019a22ecc047	Quests
-almanac/0457-legs.webp	8e787cce6661	a2670b60f52f	Swift Helm
-almanac/0457-pillar.webp	9cd5afe70927	a181527001e5	Ore Swift Landscape	55b10248e660
+almanac/0457-legs.webp	8e787cce6661	a2670b60f52f	Swift Helm	b5d86d79de69
+almanac/0457-pillar.webp	9cd5afe70927	a181527001e5	Ore Swift Landscape	b5d86d79de69
 almanac/0458-craft.webp	3adf9a025f35	1f72b479a53f	Home Pack
 almanac/0458-post.webp	5aa759e839f1	ef2f669aba21	Home Pack
-almanac/0459-door.webp	fd1153b96fc8	d530c65597bb	Swift	55b10248e660
+almanac/0459-door.webp	bad53110af64	d530c65597bb	Swift	b5d86d79de69
 almanac/0459-snow.webp	a09eca86cba4	d530c65597bb	Landscape
-almanac/0460-autopilot.webp	8cd99355914b	a2670b60f52f	Swift Helm Landscape
+almanac/0460-autopilot.webp	8cd99355914b	a2670b60f52f	Swift Helm Landscape	b5d86d79de69
 almanac/0460-inlet.svg	d45905cda8f7	1480916a6240	Diagram
 almanac/0462-graphite.webp	a6171de96c9d	8ea4a3b27726	Quests Ore
 almanac/0462-mist.webp	2d96af3762f1	8ea4a3b27726	Landscape
-almanac/0463-door.webp	e252ea42871f	88a66bf8fab5	Swift	55b10248e660
+almanac/0463-door.webp	e252ea42871f	88a66bf8fab5	Swift	b5d86d79de69
 almanac/0466-survey.svg	69ed994888aa	ab9e64efc636	Diagram
 almanac/0468-cruise.svg	bf110325447d	7681911676b1	Diagram
 almanac/0468-recovery.svg	ce3511c44f90	7681911676b1	Diagram
-almanac/0469-air.webp	f9a88cfbe306	7681911676b1	Swift Panel	55b10248e660
-almanac/0469-leak.webp	6815767a1c2f	7681911676b1	Swift Panel	55b10248e660
-almanac/0470-door.webp	8c1635607471	73562eb22731	Swift Panel	55b10248e660
+almanac/0469-air.webp	f9a88cfbe306	7681911676b1	Swift Panel	b5d86d79de69
+almanac/0469-leak.webp	6815767a1c2f	7681911676b1	Swift Panel	b5d86d79de69
+almanac/0470-door.webp	8f679a6904e7	c4ded3bc09d8	Swift Panel
 almanac/0470-leak.webp	90cc9e90765d	73562eb22731	Heron Panel
-almanac/0470-lift.webp	717d7ee2dcd0	73562eb22731	Swift Landscape	55b10248e660
+almanac/0470-lift.webp	717d7ee2dcd0	73562eb22731	Swift Landscape	b5d86d79de69
 almanac/0471-blocks.svg	8c36b7e7064d	af269ee3613b	Diagram
 almanac/0471-wheel.webp	218d86f5e0b7	af269ee3613b	Home Panel
 almanac/0472-iron.webp	d34830130153	e9f0b5d4eb02	Ore Landscape
-almanac/0472-scope.webp	71d70481e3e9	e9f0b5d4eb02	Swift Helm Window	55b10248e660
+almanac/0472-scope.webp	71d70481e3e9	e9f0b5d4eb02	Swift Helm Window	b5d86d79de69
 almanac/ores-pulse.webp	0859b0dda75c	3b570e90f33f	Ore Landscape
-almanac/well-reservoir.webp	3d63ce28c2ae	a2670b60f52f	Swift Helm Ore Window
+almanac/well-reservoir.webp	3d63ce28c2ae	a2670b60f52f	Swift Helm Ore Window	b5d86d79de69
 almanac/0473-belt.svg	6840230303b1	f8e74d6f338b	Diagram
 almanac/0478-locker.webp	46df026f4bcf	fb0ea1358c35	Pack
 almanac/0479-plant.webp	ee139e6ecd43	554fb8abe2d9	Glove RibbonSedge Panel
 almanac/0479-thermometer.webp	65b9a4136d74	daddbad8783e	Home Panel
-almanac/ground-grid.webp	89a0353fa2f7	a2670b60f52f	Swift Helm Home
+almanac/ground-grid.webp	89a0353fa2f7	a2670b60f52f	Swift Helm Home	b5d86d79de69
 almanac/0484-copper.webp	94d3c59535aa	fcf4cb320b72	Furnace Ore Panel
 almanac/0486-socket.webp	6b4edc980cde	ced62ac5af30	Home
 almanac/0492-woods.webp	6abcf6c3ea64	1bb33b0f94be	Landscape
@@ -474,31 +474,34 @@ almanac/0494-grove.webp	60b3871e4a1a	5b0ed2688f59	Landscape
 almanac/0496-name.webp	0cc96c22536a	f3c26b68ec97	Join
 almanac/0499-air.webp	db5f82173a91	777609a2a249	Panel
 almanac/0499-iron.webp	9845412abb74	777609a2a249	Landscape
-almanac/0499-pulse.webp	918a612320b0	ef2f669aba21	Swift Quests Ore	a2670b60f52f
-almanac/0499-tear.webp	75ff509fbaeb	777609a2a249	Swift Panel	55b10248e660
+almanac/0499-pulse.webp	918a612320b0	ef2f669aba21	Swift Quests Ore	b5d86d79de69
+almanac/0499-tear.webp	44ddde18b6c9	777609a2a249	Swift Panel	b5d86d79de69
 almanac/0499-bank.webp	d54f6c99f248	777609a2a249	Landscape
 almanac/0500-graphite.webp	3f431471454e	0c84a42145ce	Landscape
 almanac/0500-join.webp	ba8e3bce4bd2	0c84a42145ce	Join
 almanac/0500-seep.webp	9b921c564f23	0c84a42145ce	Oil-canister Landscape
-almanac/0503-coast.webp	6c6c81a54fb8	97cfea9b416b	Swift
+almanac/0503-coast.webp	6c6c81a54fb8	97cfea9b416b	Swift	b5d86d79de69
 almanac/0503-surf.webp	1ec568afb13d	4e3c59efab71	Landscape
 almanac/0504-launcher.webp	e41c1789c03d	1ece55be74d8	Join
 almanac/0504-report.webp	9886402622dc	1ece55be74d8	Report
 almanac/0505-gear.svg	d796ecaa0710	bb1f127eea8d	Diagram
 almanac/0505-surf.webp	98964b86e833	bb1f127eea8d	Landscape
-almanac/0507-blocked.webp	80f904e34c93	019a22ecc047	Swift	55b10248e660
-almanac/0507-steps.webp	511d3ab1e7f9	019a22ecc047	Swift	55b10248e660
+almanac/0507-blocked.webp	80f904e34c93	019a22ecc047	Swift	b5d86d79de69
+almanac/0507-steps.webp	511d3ab1e7f9	019a22ecc047	Swift	b5d86d79de69
 almanac/0511-carbon.webp	e8b993db84b7	ea825e0f2922	Panel
-almanac/0512-dig.webp	c2caa8087c68	c0a99d192cba	Claw Landscape Panel Swift	55b10248e660
+almanac/0512-dig.webp	c2caa8087c68	c0a99d192cba	Claw Landscape Panel Swift	b5d86d79de69
 almanac/0514-aim.svg	35e9f8256528	61bde96489f7	Diagram
 almanac/0514-call.svg	84afc5e2fe92	61bde96489f7	Diagram
-almanac/0515-porch.webp	e8e697c27562	c0a99d192cba	Swift	55b10248e660
+almanac/0515-porch.webp	e8e697c27562	c0a99d192cba	Swift	b5d86d79de69
 almanac/0516-fronds.webp	e9d82795eda5	e7ea25a06d47	Tidewillow
 almanac/0518-basalt.webp	dcac88ecb4b0	f025186b8d6c	Landscape
 almanac/oil-pump-cable.webp	4d112a51ba97	fe876434ac12	Pump
 almanac/0520-litter.webp	3c4017d688ae	7dcf9f5f2eb0	Tidewillow
 almanac/0521-skirt.webp	8df4dae8c0e5	42522a523ad4	Home
-almanac/0522-helm.webp	a0435bff5ca1	~0fc5ad4b4ba9	Swift Helm Ore Quests
+almanac/0522-helm.webp	a0435bff5ca1	~0fc5ad4b4ba9	Swift Helm Ore Quests	b5d86d79de69
 almanac/0522-iron.webp	80e8745d1f26	a2670b60f52f	Ore Landscape
 almanac/0522-soil.webp	3205ad447dd7	~e1ed7b17bd6a	Landscape
 almanac/0525-furnace.webp	95186f026ce4	a2670b60f52f	Furnace Quests Ore
+almanac/0526-roots.webp	a275738b7dc0	1e08b8a21b2c	Tidewillow
+almanac/0528-copper.webp	4121b541dba9	6a2bbe180d37	Ore Landscape
+almanac/0529-furnace.webp	0d2216f3b693	6b616b55bca1	Furnace Quests Ore

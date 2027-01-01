@@ -1,3 +1,25 @@
+0533
+- The multi-tool shows ore names, cut progress and soil fill
+- Live updates come first when many friends join at once
+- Nearby ground catches up faster when a crowd digs together
+- Large servers share their work among several cores
+- Your dig no longer waits for pilots digging elsewhere
+- Steady rain on Vesper softens distant clouds above the hills
+- Swift's fan arms show plates, straps, screws and worn edges
+- Distant willows on Vesper look less boxy when you zoom in
+- Distant Tidewillow crowns stay visible above the ferns
+- Sharing nearby animals and fish takes less work in large crews
+- Repair foam loads gradually when you join a busy fleet
+- Wet sand, broken foam and pale shallows show from Swift
+- The rock at the foot of a pit wall lies in cracked layers
+- Ferns and Keepnut shrubs keep their shape as you walk up to them
+- The drill's cable and ore hose bend smoothly as the head moves
+- A fleeing Ferndiver's white tail stands out farther away
+- Your boots now rise over the spreading roots of Tidewillows
+- The power cable tells you which way to walk around Swift
+- Swift's gear warning and touchdown are easier to hear at the helm
+- Hear fleeing Pocketbills hop and Ferndivers bark with friends
+
 0532
 - Swift's quest guide counts down to braking near ore and home
 - Loose copper draws fewer facets in the distance

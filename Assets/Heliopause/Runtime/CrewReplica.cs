@@ -139,6 +139,9 @@ namespace Heliopause
         const int MostHeld=64;
         // Whose history is being gathered. It trickles in behind live news.
         int catching=-1;
+        // Tread is one immutable host snapshot for this publication. Each
+        // socket keeps its own place in it, even after the list is cleared.
+        readonly List<byte[]> treadHistory=new();
         internal CrewPilot Pilot(int peer) => Find(peer);
         internal KestrelModel Deck => display?.Deck ?? game.Model;
         internal SternGate Ramp(int peer) => display?.Ramp(peer);
@@ -188,8 +191,16 @@ namespace Heliopause
                 foreach(int peer in arriving)
                 {
                     catching=peer;
-                    foreach(var channel in channels) channel?.Joined(peer);
+                    foreach(var channel in channels)
+                    {
+                        if(channel is CrewTread && peer!=arriving[0])
+                        {
+                            foreach(var packet in treadHistory) Queue(core.members[peer],packet,true);
+                        }
+                        else channel?.Joined(peer);
+                    }
                 }
+                treadHistory.Clear();
                 catching=-1;
                 arriving.Clear();
             }
@@ -200,6 +211,18 @@ namespace Heliopause
                     channel.Tick(dt,publish);
             if(!IsHost || !publish) return;
             core.PublishFacts(facts,BinarySystem.Time);
+            // Both hosts have a send budget here, including the pilotless
+            // host which never ticks local equipment.
+            Get<CrewFoam>()?.CatchUp();
+        }
+
+        internal Member Listener(int peer) => core.members.GetValueOrDefault(peer);
+        internal bool CanReplay(Member member,byte channel)
+        {
+            // Transmit only charges replay bytes once the roster queue is empty.
+            return member.Roster.Pending.Count==0 && member.Budget.Room>0 &&
+                !member.Waits.ContainsKey(channel) &&
+                link.Waiting(member.Socket)<16384;
         }
 
         // Two people share animals because of where they stand. Their ships may
@@ -209,13 +232,15 @@ namespace Heliopause
             return radius>0 && core.interest.Down(first) && core.interest.Down(second) && core.interest.Apart(first,second)<radius;
         }
 
+        internal bool AnimalAudience => core.interest.AnimalAudience(LocalPeer);
+
         internal int Authority(int peer,float radius)
         {
             return radius>0 ? core.interest.Lowest(peer,radius) : -1;
         }
 
         // Header: kind, channel, delivery (0 direct or 1 fan-out), source.
-        internal void Publish(CrewReplica channel,int source,byte[] payload,int target)
+        internal void Publish(CrewReplica channel,int source,byte[] payload,int target,bool history=false)
         {
             if(!Active || source<0 || target==Endpoint || target< -1 ||
                 !IsHost && (source!=LocalPeer || target>0 || !heard)) return;
@@ -239,7 +264,8 @@ namespace Heliopause
                 // Someone who has not had the roster yet gets the whole history
                 // right after it, and this is part of that by then.
                 if(arriving.Contains(target) && catching!=target) return;
-                if(Find(target)!=null && core.members.TryGetValue(target,out var member)) Queue(member,packet,catching==target);
+                if(catching==target && channel is CrewTread) treadHistory.Add(packet);
+                if(Find(target)!=null && core.members.TryGetValue(target,out var member)) Queue(member,packet,history || catching==target);
             }
             else Broadcast(packet,source);
         }

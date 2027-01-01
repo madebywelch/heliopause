@@ -656,6 +656,7 @@ namespace Heliopause
             Vector3 travelDirection = body.TransformDirection(input);
             // In orbit the deck's own field reaches the treads outside the doors.
             float gravity = outside && !game.InOrbit ? Orbit.GravityAt(game.Altitude) : 9.81f;
+            float scale = JumpScale(outside,gravity);
             var waters = game.Waters;
             float was = Water;
             Water = outside ? waters.Depth(body.position) : 0;
@@ -792,7 +793,8 @@ namespace Heliopause
                         toward+=outward*(Vector3.Dot(lip-toward,outward)+motor.radius+.055f);
                     }
                 }
-                step = Vector3.ClampMagnitude(toward, 3.65f * dt);
+                // The window above the lip shortens with the jump.
+                step = Vector3.ClampMagnitude(toward, 3.65f * scale * dt);
             }
             // Back away from an undercut without waiting for the pull to expire.
             if (beaching>0 && Vector3.Dot(travelDirection,bank-body.position)<-.05f)
@@ -832,17 +834,17 @@ namespace Heliopause
                     rise=edge+(hauling || game.steps.Overturned ? .14f : .15f);
                 }
                 else if (leaping) rise = 1;
-                // Legs push equally hard anywhere and leave the ground at one speed.
-                else rise = Headroom((outside ? Mathf.Min(1.008f/gravity,1.8f) : .21f) * worn.Jump * ease);
+                // Wading and the old walk use the same unloaded jump height.
+                else rise = Headroom((outside ? Mathf.Min(1.008f*scale*scale/gravity,1.8f) : .21f) * worn.Jump * ease);
                 if (rise > .045f)
                 {
-                    VerticalSpeed = leaping && !Climbing ? Spring(outside,soft,gravity,Mathf.Max(.02f,soft ? 1 : Headroom(outside ? Highest : .42f))) :
+                    VerticalSpeed = leaping && !Climbing ? Spring(outside,soft,gravity,Mathf.Max(.02f,soft ? 1 : Headroom(outside ? Highest : .42f)),scale) :
                         Mathf.Sqrt(2 * gravity * rise);
                     supported = false;
                     Jumps++;
                 }
             }
-            if (!supported) PushOn(ascend,outside,dt);
+            if (!supported) PushOn(ascend,outside,dt,scale);
             // The cable of a power post ends. It holds whoever has its plug in hand.
             if (outside && !Climbing && beaching<=0 && game.Home?.Carried is HomeSite tied)
             {
@@ -945,7 +947,7 @@ namespace Heliopause
                     if (into>0) momentum-=normal*Mathf.Min(into,lost.magnitude/dt);
                 }
             }
-            if (leaping && outside && Catch(travelDirection,ascend,soft)) supported = false;
+            if (leaping && outside && Catch(travelDirection,ascend,soft,scale)) supported = false;
             Limber(dt);
             float impact = 0;
             // Falling in throws up a crown. A wave that climbs the legs does not.
@@ -973,11 +975,13 @@ namespace Heliopause
                 Climbing = false;
                 if (airTime > .12f && VerticalSpeed < -.6f)
                 {
-                    compression = Mathf.Clamp01(-VerticalSpeed / 2);
+                    // Judge a landing by drop height so a jump never feels like a fall.
+                    float hit = -VerticalSpeed/scale;
+                    compression = Mathf.Clamp01(hit / 2);
                     phase = phase < 1 ? 1 : 0;
                     impact = .43f + .17f * compression;
-                    if (!old) knees.Land(leapt ? -2.2f*VerticalSpeed : -VerticalSpeed);
-                    if (VerticalSpeed < -3) stagger = .35f;
+                    if (!old) knees.Land(leapt ? 2.2f*hit : hit);
+                    if (hit > 3) stagger = .35f;
                 }
                 else if (actual > .05f)
                 {

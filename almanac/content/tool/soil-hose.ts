@@ -11,7 +11,7 @@ export default {
   keywords: ["shovel", "terraform", "digging"],
   since: "0081",
   // Runtime/Footing.cs calls SoilMotor.ClearView after crouch and sway.
-  changed: "0525",
+  changed: "0528",
   related: ["first-flight", "home", "ochre", "ores", "sealing-foam", "vesper-plants"],
   summary: "The soil hose digs, pours and levels the ground of each planet and moon.",
   action:
@@ -105,7 +105,7 @@ export default {
     {
       // Shore/Strata.hlsl, BasaltFrag.hlsl.
       heading: "Read the pit wall",
-      body: "Look for roots near the rim and gravel in the soil above solid rock. To check a seam, switch to Scan and aim at the exposed rock.",
+      body: "Look for roots near the rim. Round stones in the soil give way to sharp edges in the rock below. In Vesper’s terrain preview, loose basalt drops into the pit if you dig the soil out from under it. To check a seam, switch to Scan and aim at the exposed rock.",
       picture: {
         src: "/0522-soil.webp",
         alt: "Seen from inside a pit, a pale layer full of stones lies between dark topsoil and solid rock.",

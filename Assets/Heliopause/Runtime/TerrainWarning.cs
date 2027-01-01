@@ -231,7 +231,7 @@ namespace Heliopause
                 float h=Mathf.Max(0,y-(deck*(1-leave)+datum*leave));
                 spool=DriveResponse.Step(spool,game.EngineOn,step);
                 var thrust=ProximityFlight.Thrust(pose,braking?Vector3.zero:input,limit,holding,v,g,h,air,step,trim,spool,
-                    braking?mass.AccelerationScale:accelerationScale,dragScale,!braking && game.Boosting,mass.Lift,!braking && game.SoftSink,!braking && game.Steady,!game.GearDown);
+                    braking?mass.AccelerationScale:accelerationScale,dragScale,!braking && game.Boosting,mass.Lift,!braking && game.SoftSink,!braking && game.Steady,!game.GearDown,y);
                 var dv=(g+thrust+ProximityFlight.Drag(wind-v,air,pose,dragScale,wind))*step;
                 // Altitude follows the sphere at any height.
                 dv.y+=(v.x*v.x+v.z*v.z)*step/((float)OceanWorld.Radius+y);

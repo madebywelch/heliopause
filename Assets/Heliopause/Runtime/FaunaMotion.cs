@@ -723,6 +723,24 @@ namespace Heliopause
             }
         }
 
+        // Spread the hair across the rest pose around each joint. Keep the
+        // root attached and the centre line and length of the tail unchanged.
+        internal void WidenTail(Span<Vector4> rows,float spread)
+        {
+            for(int i=1;i<tail.Length;i++)
+            {
+                int bone=tail[i];
+                float extra=spread*Min(i,2);
+                for(int r=0;r<3;r++)
+                {
+                    ref var row=ref rows[3*bone+r];
+                    float dx=row.x*extra;
+                    row.x+=dx;
+                    row.w-=dx*P(bone).x;
+                }
+            }
+        }
+
         internal Vector3 Posed(string bone,Vector3 rest)
         {
             int i=index[bone];

@@ -18,7 +18,7 @@ export default {
     "repariere",
   ],
   since: "0080",
-  changed: "0521",
+  changed: "0526",
   related: ["swift", "kestrel", "dray", "heron", "turnstone", "soil-hose", "ores", "room", "ochre"],
   summary: "Sealing foam stops air leaks in ships, homes and shelters.",
   action:
@@ -84,7 +84,7 @@ export default {
       body: "With the gun in hand, aim at the lit ring of a foam socket aboard ship or at home. Hold E or Square until it’s full, then let go. For a spare, print a full can from 1 steel and 2 carbon and put it in Quick access.",
       picture: {
         src: "/foam-spray.webp",
-        alt: "A can sprays a red jet of foam at a cabin door with lumps in red, blue and green.",
+        alt: "A pale green ring lights the foam socket beside the blue tube.",
       },
     },
     {

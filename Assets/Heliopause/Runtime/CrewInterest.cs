@@ -31,11 +31,15 @@ namespace Heliopause
             internal bool Placed,Outside,Down;
             internal double3 Feet,Hull;
             internal float Speed,DeckSpeed;
+            // Add can extend a survey after a lookup. Clear starts over with
+            // fresh Person records, so the roster size stamps both answers.
+            internal int OwnerAt,Owner,AudienceAt;
+            internal bool Audience;
         }
 
         Person[] people=new Person[16];
         readonly Dictionary<int,int> index=new();
-        int count;
+        int count,firstDown=-1;
 
         // Metres from the middle of the planet, so that no pole is special and
         // a distance is one subtraction.
@@ -46,17 +50,25 @@ namespace Heliopause
         }
 
         // Build once on the first request after a survey. Other surveys (for
-        // example for wildlife authority) never need the spatial index.
+        // example for wildlife authority) never need the spatial index. From
+        // then on lists can be made on several threads: they only read it.
         readonly Dictionary<int4,int> cells=new();
         readonly Dictionary<int,int> decks=new();
         bool ready;
-        float[] look=new float[16];
-        int[] who=new int[16];
+
+        // Room to sort in. Every thread that makes lists has its own.
+        internal sealed class Sorter
+        {
+            internal float[] Look=new float[16];
+            internal int[] Who=new int[16];
+        }
+        readonly Sorter own=new();
 
         static int3 Cell(double3 position) => (int3)math.floor(position/(2*Sight));
 
-        void Build()
+        internal void Ready()
         {
+            if(ready) return;
             cells.Clear();
             decks.Clear();
             // Zero ends a chain. Positive entries point to feet, negative to hulls.
@@ -77,7 +89,7 @@ namespace Heliopause
             ready=true;
         }
 
-        internal void Clear() { count=0; index.Clear(); ready=false; }
+        internal void Clear() { count=0; firstDown=-1; index.Clear(); ready=false; }
 
         // Once per round, everybody. A deck gives the place of whoever is on it.
         internal void Add(CrewPilot pilot,CrewPilot deck)
@@ -97,6 +109,7 @@ namespace Heliopause
             p.Speed=pilot.Frame.Velocity.magnitude*pilot.Frame.Warp;
             p.DeckSpeed=pilot.Frame.Grounded ? 0 : deck.Frame.Velocity.magnitude*deck.Frame.Warp;
             p.Placed=true;
+            if(p.Down && (firstDown<0 || p.Peer<people[firstDown].Peer)) firstDown=count-1;
         }
 
         // Metres between two people, or infinity on different planets.
@@ -108,11 +121,62 @@ namespace Heliopause
         // to share them.
         internal bool Down(int peer) => index.TryGetValue(peer,out int i) && people[i].Placed && people[i].Down;
 
+        const double Herd=CrewWildlife.AuthorityRadius;
+
+        // Try the lowest eligible ID first. On one square it wins
+        // immediately, regardless of the order people joined in.
+        void AnimalOwner(ref Person me)
+        {
+            if(me.OwnerAt==count) return;
+            me.OwnerAt=count;
+            me.Owner=me.Peer;
+            ref var first=ref people[firstDown];
+            if(first.Peer==me.Peer) return;
+            if(first.World==me.World && math.distancesq(first.Feet,me.Feet)<Herd*Herd)
+            {
+                me.Owner=first.Peer;
+                return;
+            }
+            for(int i=0;i<count;i++)
+            {
+                ref var p=ref people[i];
+                if(p.Peer>=me.Owner || !p.Down || p.World!=me.World) continue;
+                if(math.distancesq(p.Feet,me.Feet)<Herd*Herd) me.Owner=p.Peer;
+            }
+        }
+
+        // Only higher IDs within the inner radius can follow this pilot.
+        // A follower can itself have listeners further along a chain.
+        internal bool AnimalAudience(int peer)
+        {
+            if(!Down(peer)) return false;
+            ref var me=ref people[index[peer]];
+            if(me.AudienceAt==count) return me.Audience;
+            me.AudienceAt=count;
+            me.Audience=false;
+            for(int i=0;i<count;i++)
+            {
+                ref var p=ref people[i];
+                if(p.Peer<=peer || !p.Down || p.World!=me.World ||
+                    math.distancesq(p.Feet,me.Feet)>=Herd*Herd) continue;
+                AnimalOwner(ref p);
+                if(p.Owner!=peer) continue;
+                me.Audience=true;
+                break;
+            }
+            return me.Audience;
+        }
+
         // The lowest number within reach of someone, their own if alone.
         internal int Lowest(int peer,double radius)
         {
             if(!Down(peer)) return -1;
             ref var me=ref people[index[peer]];
+            if(radius==Herd)
+            {
+                AnimalOwner(ref me);
+                return me.Owner;
+            }
             int lowest=peer;
             for(int i=0;i<count;i++)
             {
@@ -167,28 +231,37 @@ namespace Heliopause
 
         internal void Make(List list,int reader,double now)
         {
+            Ready();
+            Make(list,reader,now,own);
+        }
+
+        // Writes the list and the sorter, nothing else. Call Ready before.
+        internal void Make(List list,int reader,double now,Sorter sorter)
+        {
             list.Pilots.Clear();
             list.Local.Clear();
             list.Survey=null;
             list.Version++;
             if(!index.TryGetValue(reader,out int me)) return;
             ref var eye=ref people[me];
-            // Not everybody in the same round.
-            list.Due=now+Rebuild*(.8+(reader&7)*.05);
+            // Everybody has a moment of their own in the half second. The
+            // golden ratio spreads any set of numbers evenly, also right after
+            // an arrival, when all lists are made at once.
+            double moment=reader*.6180339887498949%1;
+            list.Due=Rebuild*(Math.Floor(now/Rebuild-moment)+1+moment);
             list.Aboard=eye.Aboard;
             list.World=eye.World;
             list.Eye=eye.Feet;
             list.Speed=eye.DeckSpeed;
-            if(!ready) Build();
             list.Survey=this;
             list.Local.Add(reader);
             int n=0;
             void Include(int i,float size)
             {
                 if(!list.Local.Add(people[i].Peer)) return;
-                if(n==look.Length) { Array.Resize(ref look,2*n); Array.Resize(ref who,2*n); }
-                look[n]=size;
-                who[n++]=i;
+                if(n==sorter.Look.Length) { Array.Resize(ref sorter.Look,2*n); Array.Resize(ref sorter.Who,2*n); }
+                sorter.Look[n]=size;
+                sorter.Who[n++]=i;
             }
             if(index.TryGetValue(eye.Aboard,out int captain)) Include(captain,-1);
             decks.TryGetValue(eye.Aboard,out int mate);
@@ -219,6 +292,8 @@ namespace Heliopause
                     }
                 }
             }
+            float[] look=sorter.Look;
+            int[] who=sorter.Who;
             Array.Sort(look,who,0,n);
             for(int k=0;k<n;k++)
             {

@@ -17,14 +17,17 @@ namespace Heliopause
 
         internal ClawRig TakeClaw(Transform parent) => new(Claw,Child(parent,"Multi-tool"));
         // As it lies on the ground or in a tray.
-        internal (Mesh mesh,Material[] finish) RealClaw(ClawMode mode) => Claw.Figure(mode);
+        internal (Mesh mesh,Material[] finish) RealClaw(ClawMode mode,ClawFit fit=ClawFit.Original) => Claw.Figure(mode,fit);
+        // What lies in the printer when it has made the upgrade.
+        internal (Mesh mesh,Material[] finish) ClawUpgrade => Claw.Upgrade;
         // As the belt and the pack show it.
-        internal Texture2D ClawPortrait(ClawMode mode)
+        internal Texture2D ClawPortrait(ClawMode mode,ClawFit fit)
         {
-            if(Claw.Portraits[(int)mode] is Texture2D done && done) return done;
-            var (mesh,finish)=Claw.Figure(mode);
-            var pending=Claw.Drawings[(int)mode]??=Draw(mesh,finish,Quaternion.Euler(-14,118,6),PortraitWidth,PortraitHeight,false);
-            return pending.IsCompleted?Claw.Portraits[(int)mode]=Print("Multi-tool "+mode,PortraitWidth,PortraitHeight,pending.Result):null;
+            int look=ClawStock.Look(mode,fit);
+            if(Claw.Portraits[look] is Texture2D done && done) return done;
+            var (mesh,finish)=Claw.Figure(mode,fit);
+            var pending=Claw.Drawings[look]??=Draw(mesh,finish,Quaternion.Euler(-14,118,6),PortraitWidth,PortraitHeight,false);
+            return pending.IsCompleted?Claw.Portraits[look]=Print("Multi-tool "+mode,PortraitWidth,PortraitHeight,pending.Result):null;
         }
 
         // The lamp shares this reach when looking down.
@@ -106,8 +109,21 @@ namespace Heliopause
         // On its screen while it digs: what a stroke does, how wide, and how much is loaded.
         void Draw(Panel p,GroundTool cutter)
         {
+            var ore=cutter.Mining;
+            bool tree=cutter.TreeProgress>0;
+            if(tree || ore.Aimed && cutter.Doing!=GroundTool.Work.Give)
+            {
+                float progress=tree?cutter.TreeProgress:ore.Progress;
+                p.Text(0,7,tree?"Tree":Ore.Of(ore.Ore).Name,22,White,true,94,true);
+                p.Bar(-47,-17,94,10,Grid);
+                if(progress>0) p.Bar(-47,-17,94*progress,10,Amber);
+                p.Present();
+                return;
+            }
+
+            // Soil flows continuously. The gauge measures the canister, not a timed cut.
             bool full=cutter.Level>.995f;
-            p.Text(-47,20,cutter.Levels?"LEVEL":cutter.Doing==GroundTool.Work.Give?"POUR":"DIG",11,White,false,60);
+            p.Text(-47,20,cutter.Levels?"LEVEL":cutter.Doing==GroundTool.Work.Give?"POUR":cutter.Doing==GroundTool.Work.Take?"SOIL":"DIG",11,White,false,60);
             p.Text(28,20,$"{2*cutter.Brush:0.0} m",10,Cyan,true,38);
             p.Bar(-47,14,94,.5f,Grid);
             p.Text(-47,-3,$"{GroundTool.Full*cutter.Level:0.0} m³",15,full?Amber:White,false,70);
@@ -122,10 +138,13 @@ namespace Heliopause
             readonly Casting cast=new();
             readonly Material[] finishes;
             readonly List<Object> made=new();
-            readonly (Mesh mesh,Material[] finish)[] figures=new (Mesh,Material[])[4];
-            internal readonly Task<Color32[]>[] Drawings=new Task<Color32[]>[4];
-            internal readonly Texture2D[] Portraits=new Texture2D[4];
-            internal readonly (Mesh mesh,Material[] finish) Body, Collar, Blade, Link, Lamps, Grate, Eye, Halo, Hose, Soil;
+            readonly (Mesh mesh,Material[] finish)[] figures=new (Mesh,Material[])[12];
+            internal readonly Task<Color32[]>[] Drawings=new Task<Color32[]>[12];
+            internal readonly Texture2D[] Portraits=new Texture2D[12];
+            (Mesh mesh,Material[] finish) upgrade;
+            // Every mode looks different with each fitting.
+            internal static int Look(ClawMode mode,ClawFit fit) => (int)mode+4*(int)fit;
+            internal readonly (Mesh mesh,Material[] finish) Body, Collar, Blade, BrightCollar, AmberBlade, Link, Lamps, Grate, Eye, Halo, Hose, Soil;
             internal Material Lit => finishes[Shine];
             internal Material Dark => finishes[Lens];
             internal Material Search => finishes[Casting.Teal];
@@ -144,8 +163,10 @@ namespace Heliopause
                 teal.SetColor("_BaseColor",new Color(.35f,.9f,.85f));
                 teal.SetColor("_EmissionColor",new Color(.16f,.9f,.8f)*5);
                 Body=Cast("Body",cast.ClawBody);
-                Collar=Cast("Collar",cast.Collar);
-                Blade=Cast("Blade",cast.Blade);
+                Collar=Cast("Collar",()=>cast.Collar(false));
+                BrightCollar=Cast("Bright collar",()=>cast.Collar(true));
+                Blade=Cast("Blade",()=>cast.Blade(false));
+                AmberBlade=Cast("Amber blade",()=>cast.Blade(true));
                 Link=Cast("Rods",cast.Link);
                 Lamps=Cast("Lamps",()=>cast.Lamps(Shine));
                 Grate=Cast("Grate",cast.Grate);
@@ -164,11 +185,20 @@ namespace Heliopause
                 return (mesh,used);
             }
 
-            internal (Mesh mesh,Material[] finish) Figure(ClawMode mode)
+            internal (Mesh mesh,Material[] finish) Figure(ClawMode mode,ClawFit fit)
             {
-                ref var figure=ref figures[(int)mode];
-                if(!figure.mesh) figure=Cast(mode.ToString(),()=>cast.ClawFigure(mode));
+                ref var figure=ref figures[Look(mode,fit)];
+                if(!figure.mesh) figure=Cast(mode.ToString(),()=>cast.ClawFigure(mode,fit));
                 return figure;
+            }
+
+            internal (Mesh mesh,Material[] finish) Upgrade
+            {
+                get
+                {
+                    if(!upgrade.mesh) upgrade=Cast("Upgrade",cast.ClawUpgrade);
+                    return upgrade;
+                }
             }
 
             internal void Bend(Mesh mesh,Vector3 slack,Vector3 end,float travel,float pressure) =>
@@ -260,19 +290,14 @@ namespace Heliopause
             internal void Fit(ClawFit next)
             {
                 if(next==fit) return;
-                bool amber=next==ClawFit.Upgraded;
-                if(amber!=(fit==ClawFit.Upgraded))
+                bool upgraded=next==ClawFit.Upgraded;
+                static void Dress(Transform part,(Mesh mesh,Material[] finish) look)
                 {
-                    var band=(Material[])stock.Collar.finish.Clone();
-                    var blade=(Material[])stock.Blade.finish.Clone();
-                    if(amber)
-                    {
-                        band[band.Length-1]=stock.Search;
-                        blade[0]=stock.Rim;
-                    }
-                    collar.GetComponent<MeshRenderer>().sharedMaterials=band;
-                    foreach(var part in blades) part.GetComponent<MeshRenderer>().sharedMaterials=blade;
+                    part.GetComponent<MeshFilter>().sharedMesh=look.mesh;
+                    part.GetComponent<MeshRenderer>().sharedMaterials=look.finish;
                 }
+                Dress(collar,upgraded?stock.BrightCollar:stock.Collar);
+                foreach(var blade in blades) Dress(blade,upgraded?stock.AmberBlade:stock.Blade);
                 fit=next;
                 Rest(Mode);
             }
@@ -288,7 +313,7 @@ namespace Heliopause
             internal void Turn(ClawMode mode,float open,float reach,bool extracting=false)
             {
                 Mode=mode;
-                if(mode==ClawMode.Dig) open*=fit==ClawFit.Upgraded?1.46f:fit==ClawFit.Basic?.76f:1;
+                open*=Casting.Spread(mode,fit);
                 Open=Clamp(open,0,88);
                 Set(collar,Casting.CollarAt(Open));
                 for(int i=0;i<6;i++) { Set(blades[i],Casting.BladeAt(i,Open)); Set(rods[i],Casting.RodAt(i,Open)); }

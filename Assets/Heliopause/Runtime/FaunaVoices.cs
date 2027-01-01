@@ -66,7 +66,10 @@ namespace Heliopause
         const int Marine=16;
         readonly Bank[] banks=new Bank[Marine+3];
         readonly (uint id,int species,Call call,float until)[] recent=new (uint,int,Call,float)[16];
-        readonly AudioSource voice, feet, blow;
+        readonly AudioSource voice, feet, blow, bark;
+        readonly AudioClip barking;
+        internal const float CallGap=8, BarkWindow=.75f;
+        float hartAt, barkAt;
         readonly AudioLowPassFilter filter, tread, crack;
         readonly Expedition game;
         readonly AudioClip hoof;
@@ -103,6 +106,11 @@ namespace Heliopause
             voice=Source("Wildlife");
             feet=Source("Herd footfalls");
             blow=Source("Clash");
+            bark=Source("Ferndiver");
+            bark.rolloffMode=AudioRolloffMode.Linear;
+            bark.minDistance=5;
+            bark.maxDistance=95;
+            barking=Resources.Load<AudioClip>("Fauna/FerndiverBark");
             crack=blow.gameObject.AddComponent<AudioLowPassFilter>();
             blow.minDistance=12;
             blow.maxDistance=ClashReach;
@@ -174,6 +182,7 @@ namespace Heliopause
                 tracked=true;
             }
             if(!selecting || call==Call.Quiet || call<candidate.call) return;
+            if(species==FaunaKinds.Reedhart && Time.time<hartAt) return;
             if(call==Call.Graze && Time.time<grazeAt || call==Call.Care && Time.time<careAt) return;
             if(Time.time<quietUntil && (call<Call.Alarm || call<=speaker.call)) return;
             float distance=DistanceSquared(position);
@@ -226,6 +235,21 @@ namespace Heliopause
                 {
                     nearest=distance;
                     walkerPose=animal;
+                }
+                // The friend sees the same look back through CrewWildlife.
+                if(animal.Species==FaunaKinds.Ferndiver)
+                {
+                    if(selecting && animal.Act==FaunaAct.Call && animal.ActAge<BarkWindow &&
+                        distance<95*95 && Time.time>=barkAt && barking)
+                    {
+                        bark.transform.position=animal.Position;
+                        bark.pitch=.93f+.14f*Herd.Vigilance(animal.Id^0x77u);
+                        bark.volume=game.Settings.nature*.34f*Mathf.Lerp(.05f,1,exposure)*Hearing.Level(game.weather.LocalAir.Density);
+                        bark.clip=barking;
+                        bark.Play();
+                        barkAt=Time.time+CallGap;
+                    }
+                    continue;
                 }
                 // A hunter has no calls. It gives itself away by its weight alone.
                 if(animal.Predator) continue;
@@ -322,11 +346,12 @@ namespace Heliopause
 
         public void Stop()
         {
-            // Weather owns both emitters and can unload before the player.
+            // Weather owns the emitters and can unload before the player.
             if(voice) Silence(voice);
             if(feet) Silence(feet);
             if(blow) Silence(blow);
-            blowAt=0;
+            if(bark) Silence(bark);
+            blowAt=hartAt=barkAt=0;
             world=-1;
             walker=treadId=0;
             speaker=default;
@@ -398,6 +423,7 @@ namespace Heliopause
                 voice.clip=banks[speaker.species][speaker.call].Draw(random);
                 voice.Play();
                 float duration=voice.clip.length/voice.pitch;
+                if(speaker.species==FaunaKinds.Reedhart) hartAt=Time.time+CallGap;
                 if(speaker.call==Call.Care) careAt=Time.time+25;
                 if(speaker.call==Call.Graze) grazeAt=Time.time+20;
                 quietUntil=Time.time+duration+(speaker.call>=Call.Alarm?2:3.5f);

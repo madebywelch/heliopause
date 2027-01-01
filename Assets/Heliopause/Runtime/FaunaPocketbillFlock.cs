@@ -457,6 +457,9 @@ namespace Heliopause
                             a.Speed=b.cover.magnitude/(float)(b.arrive-b.leave);
                             a.Phase=2*Mathf.PI*(float)((now-b.leave)/PocketbillMotion.Period);
                             a.Act=FaunaAct.Free;
+                            double beat=PocketbillMotion.Period;
+                            if(a.Speed>0 && now-previous<.25 && Math.Floor((now-b.leave)/beat)>Math.Floor((previous-b.leave)/beat))
+                                sounds.Hop(field.game,a.Position);
                         }
                         a.Forward=field.inverse*new Vector3(a.Direction.x,0,a.Direction.y);
                         PocketbillMotion.Look(ref a,(float)(now%4096));

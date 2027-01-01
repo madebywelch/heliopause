@@ -5,7 +5,7 @@ export default {
   name: "Plants of Vesper",
   keywords: ["flora", "identify trees", "Pipereed", "Keepnut", "Knotbloom", "Wickwing"],
   since: "0008",
-  changed: "0522",
+  changed: "0528",
   related: [
     "vesper",
     "swift",
@@ -86,7 +86,7 @@ export default {
     {
       // Runtime/FloraGeometry.cs (WillowLimbs, Tidewillow).
       heading: "Tidewillow",
-      body: "Look for shorter trees along the woodland edge. Follow the twigs and drooping fronds to the tips of the branches. Gaps of light show between the leaves. Low dead branches bend at sharp angles and end in splinters.",
+      body: "Look for spreading roots and deeply cracked bark. Green fronds hang among yellow and brown ones at the tips of the boughs. Low dead branches bend at sharp angles and end in splinters.",
       picture: {
         src: "/0516-fronds.webp",
         alt: "Sunlight shines through the gaps between curved fronds on two Tidewillows.",
@@ -111,16 +111,16 @@ export default {
     },
     {
       heading: "Fell a Tidewillow",
-      body: "To fell one, aim the soil hose at the trunk from within 3 m and hold the left button for a second and a half. It falls away from you. Plants grow faster in the gap. Grass returns before ferns.",
+      body: "To fell one, aim the soil hose at the trunk from within 3 m and hold the left button for a second and a half. The trunk cracks once as the tree falls away from you. When you return to an older Vesper journey, look for the log where it fell. Plants grow faster in the gap. Grass returns before ferns.",
       picture: {
-        src: "/plants-tidewillow.webp",
-        alt: "The sun shines through the hanging fronds of a Tidewillow in front of a mountain.",
+        src: "/0526-roots.webp",
+        alt: "The roots of a Tidewillow spread out into sunlit grass beneath long green fronds.",
       },
     },
     {
       // Runtime/FloraKeepnut.cs (Available, AimNuts, Half), FloraPasture.cs (AimSedge), Substance.cs (Smelt.Nuts).
       heading: "Gather Keepnuts in Thinning",
-      body: "Look for a fan of woody stems with tufts of leaves at the sunny edge of Tidewillow woods. Empty your hands and aim at the soil where the stems meet. Press E at Gather. Each mature shrub gives 100 nuts once a year, or 50 in a poor year. Half the crop stays for Pocketbills. Char 400 Keepnuts in a furnace for one Carbon bar.",
+      body: "Look for a fan of woody stems with leafy side twigs and a few old leaves at the sunny edge of Tidewillow woods. Empty your hands and aim at the soil where the stems meet. Press E at Gather. Each mature shrub gives 100 nuts once a year, or 50 in a poor year. Half the crop stays for Pocketbills. Char 400 Keepnuts in a furnace for one Carbon bar.",
       picture: {
         src: "/0324-keepnut.webp",
         alt: "Several slender Keepnut stems spread from one root at the edge of a wood.",

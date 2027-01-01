@@ -79,7 +79,8 @@ namespace Heliopause
                 ready.Mesh.UploadMeshData(true);
                 return known[key]=ready;
             }
-            var (mesh,finish)=product.Material!=null ? default : product.Part!=default ? Part(product.Part) : game.Tools.Real(product.Item);
+            var (mesh,finish)=product.Material!=null ? default : product.Part!=default ? Part(product.Part) :
+                product.Item==Tool.Grip ? game.Tools.ClawUpgrade : game.Tools.Real(product.Item);
             if(!mesh)
             {
                 // A material leaves the printer as a bar of itself.

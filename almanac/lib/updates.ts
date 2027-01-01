@@ -2,6 +2,9 @@ import { builds } from "./builds";
 import { entries } from "./entries";
 
 const buildPictures: Record<string, [string, string]> = {
+  "0528": ["ores", "/0528-copper.webp"],
+  "0527": ["reedhart", "/reedhart-face.webp"],
+  "0526": ["vesper-plants", "/0526-roots.webp"],
   "0525": ["ferndiver", "/ferndiver-tail.webp"],
   "0524": ["swift", "/start-door.webp"],
   "0523": ["liquids", "/oil-pump-cable.webp"],

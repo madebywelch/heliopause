@@ -1211,7 +1211,7 @@ namespace Heliopause
             {
                 float height=Mathf.Max(0,altitude-drop);
                 float pull=Orbit.GravityAt(height);
-                if(lift<=pull) return float.PositiveInfinity;
+                if(lift+ShipMass.LiftReserve(height)<=pull) return float.PositiveInfinity;
                 if(spool>=1 && velocity.sqrMagnitude<.01f) break;
                 float air=Squall.DensityAt(height);
                 // Short steps through ignition, then resolve the controller's
@@ -1348,7 +1348,7 @@ namespace Heliopause
             }
             float thrustScale=mass.AccelerationScale;
             bool descending=(space || flying) && rate<0;
-            float drop=descending && (rate< -limit || mass.Lift<=Orbit.GravityAt(game.Altitude))
+            float drop=descending && (rate< -limit || mass.LiftAt(game.Altitude)<=Orbit.GravityAt(game.Altitude))
                 ? VerticalBrakeDistance(game.PilotVelocity,game.Altitude,game.Rotation,
                     thrustScale*game.BoostGain,mass.Lift,mass.DragScale,game.EngineSpool) : 0;
             bool insufficient=float.IsPositiveInfinity(drop);

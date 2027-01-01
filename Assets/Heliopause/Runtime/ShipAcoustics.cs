@@ -606,7 +606,8 @@ namespace Heliopause
             float firm=Footprints.Firmness(game,at,out string surface), force=Force(speed), tone=Bright(force,firm);
             (touched,landed)=(Time.time,speed);
             if(!grounds.TryGetValue(surface,out var takes)) grounds[surface]=takes=new Takes("Footsteps/"+surface,4);
-            Strike(thuds.Next(),at,Knock(force,firm),Ring(force,firm),tone,true);
+            var thud=thuds.Next();
+            if(!owner.SeatContact(thud,force)) Strike(thud,at,Knock(force,firm),Ring(force,firm),tone,true);
             // A boot's voice slowed to the weight of a ship.
             Strike(takes.Next(),at,Stir(force),Mathf.Lerp(.46f,.60f,firm),3*tone,true);
         }

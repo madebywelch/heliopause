@@ -11,7 +11,7 @@ export default {
   order: 5,
   since: "0116",
   // Runtime/DoorHabits.cs, Hands.cs and HandsTools.cs (tap or hold Use).
-  changed: "0525",
+  changed: "0528",
   related: [
     "vesper",
     "ochre",
@@ -50,7 +50,7 @@ export default {
       // Runtime/SwiftModel.cs (AimChair), Expedition.cs, Items.cs, Substance.cs (Print.Table).
       heading: "Find the door controls",
       keywords: ["no prompt", "arm’s reach", "auto-close"],
-      body: "Walk within 2 m of the side door and aim at it. On the ground, tap or hold E or Square to open it. Tap again to close it. To have the door close behind you, hold the same button for options, point at “Auto-close on” and release. The printer and helm seat also show their controls within 2 m. At the printer, look for “Handheld life detector” to scan on foot or “Oil pump” to collect oil at a seep. Aim at the cushion, the backrest or just beside either one. Tap E or Square to sit down. If you hold E as you sit down, Swift ignores that key until you release it. Press E again to roll right.",
+      body: "Look for the black rubber seal around the side door. Walk within 2 m of the door and aim at it. On the ground, tap or hold E or Square to open it. Tap again to close it. To have the door close behind you, hold the same button for options, point at “Auto-close on” and release. The printer and helm seat also show their controls within 2 m. At the printer, look for “Handheld life detector” to scan on foot or “Oil pump” to collect oil at a seep. Aim at the cushion, the backrest or just beside either one. Tap E or Square to sit down. If you hold E as you sit down, Swift ignores that key until you release it. Press E again to roll right.",
       picture: {
         src: "/0463-door.webp",
         alt: "Swift’s door wheel shows “Open” above “Release” and “Auto-close on” highlighted below.",
@@ -60,7 +60,7 @@ export default {
       // Footing.cs and GravityMotor.cs (AlongSwift), DoorHabits.cs (HelmBrace), Expedition.cs, SwiftModel.cs.
       heading: "Leave Swift and climb back aboard",
       keywords: ["side hatch", "boarding", "stuck on steps", "walking in place"],
-      body: "After landing, press F or Triangle to stand. If the inner doorway is clear, you face the side door. If you face the control for a closed inner door, press E or Square to open it. Walk to the side door and press E or Square if it’s closed. Wait for the steps to unfold, then walk down. To reach the stern, turn along the hull. You can run past the rear engine and keep the path in sight.\nAt night, look for the light on the sill and both steps. You can approach the open door at an angle. Keep walking towards the middle of the bottom step. Your boots line up with it even if Swift leans on a slope.",
+      body: "After landing, press F or Triangle to stand. If the inner doorway is clear, you face the side door. If you face the control for a closed inner door, press E or Square to open it. Walk to the side door and press E or Square if it’s closed. Wait for the steps to unfold, then walk down. Look under the landing feet for prints in soft soil. Bare rock stays unmarked. To reach the stern, turn along the hull. You can run past the rear engine and keep the path in sight.\nAt night, look for the light on the sill and both steps. You can approach the open door at an angle. Keep walking towards the middle of the bottom step. Your boots line up with it even if Swift leans on a slope.",
       picture: {
         src: "/0515-porch.webp",
         alt: "A lamp above Swift’s open door lights the sill and both orange-edged steps at night.",
@@ -138,7 +138,7 @@ export default {
       body: "A dent can still hold air. Aim at the closed side door and look for “Door sealed”. At “Brace frame”, press F or Triangle. “Frame braced” confirms the repair to the frame. Keep looking at the door to check for a leak.\nClose the door before spraying. For “Seal lost”, spray foam along the seal. For “Door torn”, spray into the tear. Check again after opening and closing the door. If it says “Hull still leaks”, hold O to find the other holes.",
       picture: {
         src: "/0499-tear.webp",
-        alt: "Above a split in Swift’s door, the prompt reads “Frame braced · Door torn · Foam the tear”.",
+        alt: "The prompt reads “Frame braced · Door torn · Foam the tear”. Below it, a close-up shows the torn metal.",
       },
     },
     {
@@ -158,7 +158,7 @@ export default {
       body: "Open the side door and loose earth can tumble into the cabin. Brook Lantern Mat lids stay outside on Vesper. To find a hidden plant, aim the life detector at a lid in the grass beyond the door.",
       picture: {
         src: "/0381-hatch.webp",
-        alt: "Soil fills the lower half of Swift’s open door. A small heap lies on the cabin floor.",
+        alt: "As Swift’s door slides open, soil blocks the lower half of the doorway. Grass is visible above it.",
       },
     },
     {
@@ -189,7 +189,7 @@ export default {
       body: "Swift floats on water. Flying solo, close the side door and skylight before diving. Hold C afloat to sink, even with the engines off. Release C to rise, or tap H while diving and let go of C to stay at depth. Watch the seabed below and the waves overhead. Tap H again to float up. At HULL OPEN, surface and check for leaks.",
       picture: {
         src: "/cabin.webp",
-        alt: "A dark seam curves around the end wall above Swift’s bunk. A red suit hangs at the foot of the bed.",
+        alt: "A dark seam curves around the smooth cream wall above Swift’s bunk. An orange suit hangs beside the pillow.",
       },
     },
     {

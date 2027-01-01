@@ -68,9 +68,9 @@ IN["rubber floor"] = "grip"
 
 # From here on some finishes look alike: from 8 m, 20 m, 70 m
 NEAR = dict(rail="steel", trim="frames", hand="orange", grip="frames", seam="frames", chrome="steel", hide="quilt")
-LOW = dict(NEAR, **{"arch": "frames", "void": "frames", "rubber": "frames", "bare": "steel", "cream": "liner", "panel": "liner", "cloth": "liner", "leaf": "liner", "pillow": "liner", "wool": "liner", "china": "liner", "ply": "liner", "wood": "liner", "quilt": "orange", "screen": "frames", "cab": "teal", "floor": "frames",
+LOW = dict(NEAR, **{"arch": "frames", "void": "frames", "rubber": "frames", "cream": "liner", "panel": "liner", "cloth": "liner", "leaf": "liner", "pillow": "liner", "wool": "liner", "china": "liner", "ply": "liner", "wood": "liner", "quilt": "orange", "screen": "frames", "cab": "teal", "floor": "frames",
                     "lamp reading": None, "lamp hold": "lamp helm", "lamp cabin": "lamp helm", "lamp toilet": "lamp helm"})
-AFAR = dict(LOW, **{"blade": "frames", "throat": "frames", "bell": "frames", "steel": "frames", "yoke": "liner"})
+AFAR = dict(LOW, **{"blade": "frames", "throat": "frames", "bell": "frames", "steel": "frames", "bare": "frames", "yoke": "liner"})
 
 
 def row(k):

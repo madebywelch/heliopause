@@ -61,30 +61,68 @@ namespace Heliopause
         internal static Join LeadHead(float open,float feed) => new(new Vector3(0,HeadHeight(open,feed)+.10f,-.125f),new(0,-1,-.5f));
         internal const float FeedLength=1.15f, LeadLength=1.5f;
 
-        // A hose of one length between two fittings: it bows out until all of it has found room.
-        // Upright it finds it above them, which keeps it between the legs of the folded drill.
-        internal static void Hang(List<Vector3> path,Join a,Join b,float length,int points,float upright=0)
+        // Equal links with the end directions locked to the fittings. Start from the same
+        // loop every pose so a jump in feed (or loading a save) cannot flip it inside out.
+        internal static void Hang(List<Vector3> path,float open,float feed,bool motor)
         {
-            float low=.02f, high=2;
-            void Lay(float bow)
+            const int links=48;
+            Join a=motor?LeadTop:HeadOutlet(open,feed), b=motor?LeadHead(open,feed):DrumInlet(open);
+            float step=(motor?LeadLength:FeedLength)/links, lift=open*(1-feed);
+            path.Clear();
+            path.Add(a.Out);
+            for(int i=1;i<links-1;i++)
             {
-                path.Clear();
-                float near=Mathf.Lerp(bow,.05f,upright), rise=bow*2*upright;
-                Vector3 p=a.At+a.Out*near, q=b.At+b.Out*near, over=a.At+a.Out*near+Vector3.up*rise, down=b.At+b.Out*near+Vector3.up*rise;
-                for(int i=0;i<=points;i++)
+                float t=i/(float)(links-1), u=1-t;
+                if(motor)
                 {
-                    float t=i/(float)points, u=1-t;
-                    path.Add(a.At*(u*u*u*u*u)+p*(5*u*u*u*u*t)+over*(10*u*u*u*t*t)+down*(10*u*u*t*t*t)+q*(5*u*t*t*t*t)+b.At*(t*t*t*t*t));
+                    // Roll the spare lead behind the head, away from the drum.
+                    float wave=Sin(2*PI*t), angle=2.68f*t*t-(.95f+.65f*lift)*wave;
+                    path.Add(new Vector3(-.8f*wave*t,-Cos(angle),Sin(angle)).normalized);
+                }
+                else
+                {
+                    // Lift the loop as the legs close, leaving the carrying grip clear.
+                    float rise=(1-open)*(.5f-t)*5-.3f*(lift-.5f);
+                    path.Add((a.Out*(u*u*u)-b.Out*(t*t*t)+new Vector3(0,rise,1)*(4*t*u)).normalized);
                 }
             }
-            for(int k=0;k<14;k++)
+            path.Add(-b.Out);
+
+            // For equal links the change of unit direction is step / bend radius.
+            // Spread sharp bends first. The 12 mm lead needs a smaller return than
+            // the ore hose at full travel. The folded hose also has less room to turn.
+            float bend=step/(motor?.10f:.19f);
+            Vector3 target=(b.At-a.At)*(1/step);
+            for(int pass=0;pass<130;pass++)
             {
-                float bow=(low+high)*.5f, run=0;
-                Lay(bow);
-                for(int i=1;i<path.Count;i++) run+=(path[i]-path[i-1]).magnitude;
-                if(run<length) low=bow; else high=bow;
+                Vector3 error=target-path[0]-path[links-1], previous=path[0];
+                for(int i=1;i<links-1;i++)
+                {
+                    Vector3 direction=path[i];
+                    if(pass<95)
+                    {
+                        Vector3 left=previous-direction, right=path[i+1]-direction;
+                        float l=left.sqrMagnitude, r=right.sqrMagnitude;
+                        float weight=.18f/Max(bend*bend,Max(l,r));
+                        path[i]=(direction+(left*l+right*r)*weight).normalized;
+                    }
+                    previous=direction;
+                    error-=path[i];
+                }
+                // Finish by closing the gap alone. Renormalising preserves every link.
+                if(pass>=95 && error.sqrMagnitude<1e-9f) break;
+                Vector3 correction=error*(1.5f/(links-2));
+                if(correction.sqrMagnitude>.09f) correction=correction.normalized*.3f;
+                for(int i=1;i<links-1;i++) path[i]=(path[i]+correction).normalized;
             }
-            Lay(low);
+            Vector3 point=a.At;
+            for(int i=0;i<links;i++)
+            {
+                Vector3 direction=path[i];
+                path[i]=point;
+                point+=direction*step;
+            }
+            path.Add(b.At);
         }
     }
 }

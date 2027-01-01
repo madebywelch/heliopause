@@ -19,8 +19,8 @@ static partial class View {
   At(P.Drum,GroundKit.DrumPin(open),Quaternion.identity);At(P.Chute,GroundKit.ChutePin(open),GroundKit.ChuteTurn(open));
   float h=GroundKit.HeadHeight(open,feed);At(P.Head,new(0,h,0),Quaternion.identity);At(P.Spindle,new(0,h,0),Quaternion.identity);At(P.Table,default,Quaternion.identity);
   if(open>.5f){At(P.Rod,new(0,h-GroundKit.ChuckEnd,0),Quaternion.identity);if(feed<.5f)At(P.Bit,new(0,h-GroundKit.ChuckEnd-1,0),Quaternion.identity);}
-  var path=new List<Vector3>();GroundKit.Hang(path,GroundKit.HeadOutlet(open,feed),GroundKit.DrumInlet(open),GroundKit.FeedLength,48,1-open);Put(g,"Feed hose",HeldTools.DrawHose(path,GroundKit.FeedRadius,true),o,Quaternion.identity);
-  GroundKit.Hang(path,GroundKit.LeadTop,GroundKit.LeadHead(open,feed),GroundKit.LeadLength,48);Put(g,"Lead",HeldTools.DrawHose(path,GroundKit.LeadRadius,false),o,Quaternion.identity);
+  var path=new List<Vector3>();GroundKit.Hang(path,open,feed,motor:false);Put(g,"Feed hose",HeldTools.DrawHose(path,GroundKit.FeedRadius,true),o,Quaternion.identity);
+  GroundKit.Hang(path,open,feed,motor:true);Put(g,"Lead",HeldTools.DrawHose(path,GroundKit.LeadRadius,false),o,Quaternion.identity);
  }
  static void Kit(string o){ var I=Quaternion.identity; var jobs=new List<(string n,Geo g,Vector3 eye,Vector3 at,float fov)>();
   Geo New(){var g=new Geo();Floor(g);return g;}

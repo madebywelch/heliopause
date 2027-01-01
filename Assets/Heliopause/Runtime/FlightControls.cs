@@ -180,7 +180,7 @@ namespace Heliopause
             if(sound) Refused();
         }
 
-        internal bool TooHeavyToLift => Mass.Lift<Orbit.GravityAt(Altitude);
+        internal bool TooHeavyToLift => Mass.LiftAt(Altitude)<Orbit.GravityAt(Altitude);
 
         void Boost(bool wanted,bool pressed)
         {

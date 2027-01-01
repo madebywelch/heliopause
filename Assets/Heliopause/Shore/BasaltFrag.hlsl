@@ -1256,14 +1256,14 @@
                         regionalFog = HighlandFog(eye,local.y,seaFog,dry);
                         fog = lerp(1-exp(-min(36,seaFog*seaFog*.5041)),regionalFog,blend);
                         upland.height = local.y;
-                        regional = UplandRock(ArcPoint(seaUV),footprint,seaUV,slope,upland,false,distantSand);
+                        regional = UplandRock(ArcPoint(seaUV),footprint,seaUV,slope,upland,false,distantSand,float4(fern,fernCover));
                     }
                     else regional = RegionalRock(local.y,footprint,seaUV,slope,false,regionalSand/max(.15,1-mark));
                     if (island<.5 && ground<.5) regional*=.54;
                     regional = lerp(regional,albedo,mark);
                     float facing = dot(TransformObjectToWorldNormal(normalize(i.normal)),_MainLightPosition.xyz);
                     regional = lerp(lerp(regional,lerp(scar.rgb,albedo,vein.bare),scar.a),albedo,cutShare);
-                    regional = lerp(regional,fern,fernCover);
+                    if (!Highland(_WorldVariant)) regional = lerp(regional,fern,fernCover);
                     // The last contact triangles share the light from the
                     // hill map with the range mesh that continues them.
                     regional = Highland(_WorldVariant) ? HighlandLight(regional,facing,CloudBeam(p)*grove,upland)

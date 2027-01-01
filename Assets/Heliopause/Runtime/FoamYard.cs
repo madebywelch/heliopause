@@ -458,11 +458,34 @@ namespace Heliopause
 
         CrewFrame Berth => game.Crew?.Active==true ? game.Crew.Berth : game.Berth;
 
-        void Keep(FoamClump c) => Keep(clumps,c);
+        // Replay can visit one deck without walking the whole fleet. Keep the
+        // original order across decks for drawing, physics and journeys.
+        readonly Dictionary<int,List<FoamClump>> decks=new();
+        internal IReadOnlyList<FoamClump> OnDeck(int ship) => decks.GetValueOrDefault(ship);
+        List<FoamClump> DeckList(int ship)
+        {
+            if(!decks.TryGetValue(ship,out var list)) decks.Add(ship,list=new());
+            return list;
+        }
+
+        static long nextOrder;
+        static void Append(List<FoamClump> yard,FoamClump c)
+        {
+            c.Order=++nextOrder;
+            yard.Add(c);
+        }
+
+        void AddPart(FoamClump c)
+        {
+            Append(DeckList(c.Ship),c);
+            clumps.Add(c);
+        }
+
+        void Keep(FoamClump c) => Keep(DeckList(c.Ship),c,clumps);
 
         // One allowance for loose spray per hull, plus one for the ground.
         // A weld lasts until the hull owner removes it.
-        internal static void Keep(List<FoamClump> yard,FoamClump c)
+        internal static void Keep(List<FoamClump> yard,FoamClump c,List<FoamClump> all=null)
         {
             if(!c.Seal.Any && yard.Count>=Clumps)
             {
@@ -473,15 +496,20 @@ namespace Heliopause
                     if(old.Ship!=c.Ship || old.Seal.Any) continue;
                     if(first<0) first=i;
                     if(++count<Clumps) continue;
+                    all?.Remove(yard[first]);
                     yard[first].Dispose();
                     yard.RemoveAt(first);
                     break;
                 }
             }
-            yard.Add(c);
+            Append(yard,c);
+            all?.Add(c);
         }
         void Remove(int i)
         {
+            var deck=decks[clumps[i].Ship];
+            deck.Remove(clumps[i]);
+            if(deck.Count==0) decks.Remove(clumps[i].Ship);
             clumps[i].Dispose();
             clumps.RemoveAt(i);
         }
@@ -555,6 +583,17 @@ namespace Heliopause
         }
 
         // A depot takes the foam off and hammers the plates out.
+        internal void ForgetVisitors()
+        {
+            clumps.RemoveAll(c=>
+            {
+                if(c.Ship<0) return false; // Keep our hull and the ground.
+                decks.Remove(c.Ship);
+                c.Dispose();
+                return true;
+            });
+        }
+
         internal void Scrub(int ship=FoamClump.Mine)
         {
             bool any=false;
@@ -563,9 +602,9 @@ namespace Heliopause
         }
 
         // A record from the owner of a hull replaces what this machine made of it.
-        internal void Replace(FoamClump c) => Replace(clumps,c);
+        internal void Replace(FoamClump c) => Replace(DeckList(c.Ship),c,clumps);
 
-        internal static void Replace(List<FoamClump> yard,FoamClump c)
+        internal static void Replace(List<FoamClump> yard,FoamClump c,List<FoamClump> all=null)
         {
             for(int i=yard.Count-1;i>=0;i--)
             {
@@ -575,10 +614,11 @@ namespace Heliopause
                 if(c.Ship==FoamClump.Planet
                     ? old.Spot.World!=c.Spot.World || Place.Distance(old.Spot,c.Spot)>=.05
                     : (old.At-c.At).sqrMagnitude>=.0225f) continue;
+                all?.Remove(old);
                 old.Dispose();
                 yard.RemoveAt(i);
             }
-            Keep(yard,c);
+            Keep(yard,c,all);
         }
 
         void Age(float dt)
@@ -903,7 +943,7 @@ namespace Heliopause
                     if(FoamClump.Read(r,format>1) is not FoamClump c) return;
                     // The hull was laid out with the hole already closed.
                     c.Stitched=true;
-                    clumps.Add(c);
+                    AddPart(c);
                 }
                 if(format>1 && r.ReadSingle() is >=0 and <=FoamFiller.Full and float left) Filler.Reserve=left;
                 if(format>=3 && r.ReadDouble() is >=-1 and <=Items.Can and double gun) Filler.Gun=gun;

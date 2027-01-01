@@ -316,6 +316,72 @@ def leg_node(belly, P, d, clear, reach):
 NODE = .125                                                          # inner face of a cheek: the pins and the strut's fittings end at .115
 
 
+def casting(loops, mat, web, screw, joints):
+    """What the two arms of an engine are built from: cover plates on both cheeks, a screwed strap round each joint and
+    stiffeners across the recess. Everything stays inside the old outline: the body gives way by the thickness of the sheet.
+    loops are the twelve points of each section as yoke() lays them, and are changed here."""
+    T, CHEEKS = .009, ((1, 2, 3, 4), (10, 9, 8, 7))                  # from the back edge of a cheek over its chamfer to the lip of the recess
+    cover, strap, small = Bit("Yoke", .0035, 1), Bit("Yoke", .0035, 1), Bit("Yoke", 0)
+    heart = [sum(l, V((0, 0, 0))) / len(l) for l in loops]; last = max(joints)
+
+    def out(i, k, p, q):
+        """Away from the arm, off the face between the points p and q of a section."""
+        a, b = (k, k + 1) if k < len(loops) - 1 and (i <= k) else (k - 1, k)
+        n = (loops[b][p] - loops[a][p]).cross(loops[k][q] - loops[k][p]).normalized()
+        return n if n.dot((loops[k][p] + loops[k][q]) / 2 - heart[k]) > 0 else -n
+
+    def lean(k, way, h):
+        """How a corner of the section moves when its faces move by h."""
+        n = [out(k, k, p, q) for p, q in zip(way, way[1:])]; r = [n[0] * h]
+        for a, b in zip(n, n[1:]): m = (a + b).normalized(); r.append(m * h / max(.5, m.dot(a)))
+        return r + [n[-1] * h]
+
+    give = {(k, j): d for k in range(last + 1) for way in CHEEKS for j, d in zip(way, lean(k, way, -T))}
+    for (k, j), d in give.items():
+        if not k: d.x = 0                                            # the root ends where the flight boxes end
+        loops[k][j] = loops[k][j] + d
+
+    def along(k, j, m):
+        """The corner j, m metres down the arm from section k."""
+        e = loops[k + (1 if m > 0 else -1)][j] - loops[k][j]; return loops[k][j] + e.normalized() * abs(m)
+
+    for way in CHEEKS:
+        for k in joints:
+            rows = []
+            for m in (-.034, 0, .034):
+                edge = [along(k, j, m) if m else loops[k][j] for j in way]
+                edge[0], edge[-1] = edge[0].lerp(edge[1], .06), edge[-1].lerp(edge[-2], .12)
+                up = lean(k, way, 1.0); rows.append([p + n * T for p, n in zip(edge, up)] + [p - n * .004 for p, n in reversed(list(zip(edge, up)))])
+            strap.loft(rows, mat)
+            n = lean(k, way, 1.0)[0]
+            for m in (-.019, .019):
+                for t in (.20, .80): p = along(k, way[0], m).lerp(along(k, way[1], m), t) + n * T; small.cyl(p - n * .004, p + n * .006, .0088, screw, 6)
+            face = out(k, k, way[1], way[2]); wide = (loops[k][way[2]] - loops[k][way[1]]).length
+            if wide > .045:                                           # and where one sees it from outside, on the slope
+                for t in (.27, .73): p = loops[k][way[1]].lerp(loops[k][way[2]], t) + face * T; small.cyl(p - face * .004, p + face * .006, .0088, screw, 6)
+        for k in range(last):
+            gap = [.046 if q in joints else .004 for q in (k, k + 1)]; j, i = way[:2]
+            at = lambda s, t: along(k, j, gap[0]).lerp(along(k + 1, j, -gap[1]), s).lerp(along(k, i, gap[0]).lerp(along(k + 1, i, -gap[1]), s), t)
+            n = [lean(q, way, 1.0)[0] for q in (k, k + 1)]; n = [n[0], ((n[0] + n[1]) / 2).normalized(), n[1]]
+            if (at(1, .5) - at(0, .5)).length < .09: continue
+            wide = (at(.5, 1) - at(.5, 0)).length; e = .012 / wide
+            cover.loft([[at(s, e) + m * (T - .002), at(s, 1 - e) + m * (T - .002), at(s, 1 - e) - m * .004, at(s, e) - m * .004] for s, m in zip((0, .5, 1), n)], mat)
+            long = (at(1, .5) - at(0, .5)).length; count = max(2, round(long / .13) + 1); edge = .022 / long
+            for c in range(count):
+                s = edge + (1 - 2 * edge) * c / (count - 1); m = n[0].lerp(n[2], s).normalized()
+                for t in (.030 / wide, 1 - .030 / wide): p = at(s, t) + m * (T - .002); small.cyl(p - m * .004, p + m * .005, .0075, screw, 6)
+
+    ribs = Bit("Yoke", .003, 1)
+    for k in range(last):
+        a, b = loops[k], loops[k + 1]; long = (b[5] - a[5]).length
+        for s in ((.5,) if long > .16 else ()) + ((1,) if k + 1 in joints and k + 1 < last else ()):
+            d = .008 / long; rows = []
+            for t in (s - d, s + d):
+                q = [a[j].lerp(b[j], t) for j in (4, 5, 6, 7)]; f, g = q[1].lerp(q[0], .72), q[2].lerp(q[3], .72)          # lower than the lip, so the recess stays a recess
+                rows.append([f, q[1], q[2], g])
+            ribs.loft(rows, web)
+
+
 def arm_link(belly, P, d, arm):
     """Forward the engine arm roots beside the leg. A short web makes arm and leg one node. arm is the line of its middle."""
     b, side = Bit("Leg nodes", .006, 2), d.cross(Z).normalized(); e = 1 if side.x * P.x > 0 else -1; a = P + d * .10 + side * e * .16; a.z = belly(a.x, a.y) - .035; loops = []

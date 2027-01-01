@@ -122,7 +122,8 @@ namespace Heliopause
         readonly Dictionary<int3,Piece> pieces=new();
         readonly List<Work> batch=new();
         readonly List<Reading> readings=new();
-        readonly Queue<int3> queue=new();
+        readonly List<(int priority,float distance,int3 key)> queue=new();
+        readonly Plane[] planes=new Plane[6];
         List<(double x,double z,float reach,bool crash,bool step)> news=new();
         readonly HashSet<(int x,int z)> published=new();
         readonly Stopwatch clock=new();
@@ -289,6 +290,7 @@ namespace Heliopause
             // A stale column always comes with dirty chunks. One that is still left
             // lies out of range and waits until the pilot has moved.
             if(!moved && world.dirty.Count==0 && world.news.Count==0) return;
+            bool travel=moved;
             moved=false;
             started=Time.realtimeSinceStartupAsDouble;
             bool Near(int i,int k)
@@ -296,7 +298,11 @@ namespace Heliopause
                 double dx=(i+.5)*Chunk-x, dz=Math.IEEERemainder((k+.5)*Chunk-z,2*Math.PI*Radius);
                 return dx*dx+dz*dz<Range*Range;
             }
-            foreach(var key in world.chunks)
+            // Wake already merged overlapping edits. Only travel changes
+            // which untouched chunks need a mesh or a different resolution.
+            var camera=Camera.main;
+            if(camera) GeometryUtility.CalculateFrustumPlanes(camera.projectionMatrix*camera.worldToCameraMatrix*root.localToWorldMatrix,planes);
+            foreach(var key in travel?world.chunks:world.dirty)
             {
                 bool known=pieces.TryGetValue(key,out var piece);
                 if(!Near(key.x,key.z))
@@ -306,8 +312,13 @@ namespace Heliopause
                 }
                 int level=Level(key,centre);
                 if(known && piece.level==level && piece.coarse==Coarse(key,centre,level) && !world.dirty.Contains(key)) continue;
-                queue.Enqueue(key);
+                var middle=Offset(key,placed.east,placed.north)+new Vector3(.5f,key.y+.5f,.5f)*Chunk;
+                bool visible=camera && GeometryUtility.TestPlanesAABB(planes,new Bounds(middle,Vector3.one*Chunk));
+                float distance=math.distancesq((float3)key,(float3)centre);
+                queue.Add((level==0?0:visible?1:2,distance,key));
             }
+            // Pop nearest first. Adjacent pieces still swap together.
+            queue.Sort(static (a,b)=>a.priority==b.priority?b.distance.CompareTo(a.distance):b.priority.CompareTo(a.priority));
             world.dirty.Clear();
             foreach(var pair in world.stale)
             {
@@ -329,7 +340,8 @@ namespace Heliopause
             double before=clock.Elapsed.TotalMilliseconds;
             while(queue.Count>0 && before<Budget)
             {
-                Schedule(queue.Dequeue());
+                Schedule(queue[^1].key);
+                queue.RemoveAt(queue.Count-1);
                 Note(1,before);
                 before=clock.Elapsed.TotalMilliseconds;
             }

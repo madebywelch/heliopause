@@ -127,6 +127,10 @@ float3 OpenSlope(float3 q, Slope s, float footprint, float4 region, float2 bands
     float shore = (1-smoothstep(1.1,2.6+2.2*patch,s.height))*smoothstep(.80,.95,s.steep);
     float bar = smoothstep(.62,.95,s.flow)*smoothstep(.35,.62,patch+.5*(s.flow-.7))*(1-smoothstep(25,90,footprint))*.7;
     float3 shingle = lerp(float3(.118,.112,.098),float3(.235,.212,.168),patch)*lerp(.55,1,smoothstep(.1,1.4,s.height));
+    // Keep a damp strip below the dry shingle as the close strand gives
+    // way to the regional mesh. Let the local bank vary the high water mark.
+    float damp = shore*(1-smoothstep(.38,.84+.65*patch,s.height))*(1-smoothstep(3,12,footprint));
+    shingle *= 1-.61*damp;
     ground = lerp(ground,shingle,max(shore,bar*smoothstep(.93,.985,s.steep)));
     // Snow lies where it is cold and not too steep, and blows off the ribs.
     float snow = smoothstep(.36,.84,bands.x+.24*(patch-.5)-.16*s.cut+.10*(detail-.5))*smoothstep(.54,.76,s.steep);

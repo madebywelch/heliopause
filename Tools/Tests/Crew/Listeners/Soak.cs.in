@@ -1,0 +1,99 @@
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.IO;
+using System.Linq;
+using System.Security.Cryptography;
+using UnityEngine;
+namespace Heliopause
+{
+    static partial class Soak
+    {
+        sealed class Line : CrewHost.Output
+        {
+            internal readonly Dictionary<int,IncrementalHash> Hash=new();
+            internal readonly Dictionary<int,byte[]> Last=new();
+            internal readonly IncrementalHash Order=IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+            internal long Bytes,Packets;
+            public void Send(int socket,ReadOnlySpan<byte> b)
+            {
+                if(!Hash.TryGetValue(socket,out var h)) Hash[socket]=h=IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+                h.AppendData(BitConverter.GetBytes(b.Length)); h.AppendData(b);
+                Order.AppendData(BitConverter.GetBytes(socket));
+                Last[socket]=b.ToArray(); Bytes+=b.Length; Packets++;
+            }
+            public void Admit(int s) {} public void Reject(int s,string r) {} public void Refuse(int s,CrewRefusal r,string g) {}
+            public int Backlog(int s) => 0;
+            public void Arrived(CrewPilot p,bool r) {} public void Interrupted(CrewPilot p) {} public void Leaving(int p) {} public void Departed(CrewPilot p) {}
+        }
+        sealed class Guest { internal CrewSnapshots Out=new(); internal CrewSnapshots.Link Here=new(true); }
+
+        static void Main(string[] a)
+        {
+            string layout=a[0]; int count=int.Parse(a[1]),threads=int.Parse(a[2]); double seconds=double.Parse(a[3]);
+#if NEW
+            CrewHost.Threads=threads;
+#endif
+            var line=new Line(); var host=new CrewHost(line);
+            var guests=new Dictionary<int,Guest>();
+            double begin=10000; var news=new List<CrewSnapshots.Update>();
+            void Join(int i)
+            {
+                // What Enter does, without the door.
+                var pilots=host.Pilots; Array.Resize(ref pilots,pilots.Length+1);
+                pilots[^1]=CrewHost.NewPilot(i,0,"P"+i); host.Pilots=pilots;
+                host.members[i]=new CrewHost.Member(i); host.pilots[i]=i; guests[i]=new();
+                host.Survey();
+                foreach(var m in host.members.Values) m.Near.Due=double.NegativeInfinity;
+                host.urgent=true;
+            }
+            for(int i=1;i<=count;i++) Join(i);
+            CrewFrame Truth(int k,double t) => layout=="square" ? Square(k,t,false) : layout=="mixed" && k%3==0 ? Square(k,t,false) : Spread(k,t,false);
+            var times=new List<double>(); var wire=new CrewWire(); int round=0;
+            var sorts=new List<int>();
+            for(double t=begin;t<begin+seconds;t+=1/15d,round++)
+            {
+                // Somebody leaves and comes back, somebody boards, and goes home.
+                if(round%60==40) { int i=1+round/60*7%count; host.Disconnect(i,t,false); Join(i); }
+                if(round%45==20 && count>20) { int i=2+round/45*5%(count-3); var p=host.Find(i); p.Aboard=p.Aboard==i?i+1:i; }
+                // Some still wait for the roster and get no poses until it is through.
+                foreach(var (i,m) in host.members)
+                {
+                    if((round+i*7)%90==50) m.Roster.Pending.Enqueue(1);
+                    if((round+i*7)%90==60) m.Roster.Pending.Clear();
+                }
+                foreach(var pilot in host.Pilots)
+                {
+                    int i=pilot.Peer; var g=guests[i];
+                    var f=Truth(i,t-.01*(i%5)); f.Deck=pilot.Aboard;
+                    g.Out.Observe(i,f);
+                    var up=g.Out.Write(g.Here,t,6);
+                    if(up.Length!=0 && host.frames.Read(host.members[i].Frames,up.ToArray(),id=>id==i?pilot:null,news)==CrewSnapshots.Result.Malformed) throw new("malformed");
+                    foreach(var u in news) { pilot.Frame=u.Frame; pilot.Heard=true; }
+                }
+                host.Due(t,12.5e6); host.Survey();
+                sorts.Add(host.members.Values.Count(m=>m.Roster.Pending.Count==0 && host.interest.Stale(m.Near,m.Socket,t)));
+                line.Last.Clear();
+                long s=Stopwatch.GetTimestamp();
+                host.PublishFrames(t);
+                double ms=(Stopwatch.GetTimestamp()-s)*1000d/Stopwatch.Frequency;
+                if(t>begin+3) times.Add(ms);
+                // Acknowledge, except that some fall silent for two seconds.
+                foreach(var (i,b) in line.Last)
+                {
+                    if((round+i*13)%200<30) continue;
+                    var here=guests[i].Here;
+                    var w=wire.Read(b,1); bool flag=false; w.Flag(ref flag); if(flag) here.Acknowledge((ushort)w.Bits(0,16)); w.Flag(ref flag);
+                    if(!flag) continue;
+                    here.Heard=(ushort)w.Bits(0,16); here.Hearing=here.Owes=true;
+                }
+            }
+            foreach(var h in line.Hash.OrderBy(h=>h.Key)) Console.WriteLine($"{h.Key} {Convert.ToHexString(h.Value.GetHashAndReset())}");
+            Console.WriteLine("order "+Convert.ToHexString(line.Order.GetHashAndReset()));
+            times.Sort();
+            Console.Error.WriteLine(FormattableString.Invariant($"{layout} {count} threads {threads}: {round} rounds, {line.Packets} packets, {line.Bytes} bytes, mean {times.Average():F2} ms, p99 {times[(int)(times.Count*.99)]:F2}, worst {times[^1]:F2}"));
+            var tail=sorts.Skip(45).ToList();
+            Console.Error.WriteLine(FormattableString.Invariant($"   lists a round after 3 s: mean {tail.Average():F1}, rounds with none {tail.Count(x=>x==0)}, worst without a join {sorts.Where((x,r)=>r>45 && r%60!=40).Max()}, worst {tail.Max()}"));
+        }
+    }
+}

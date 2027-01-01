@@ -26,11 +26,7 @@ namespace Heliopause
         public FloraLineage Lineage(FloraTrunk tree)
         {
             if(tree && tree.field==this && tree.isActiveAndEnabled && tree.shape)
-            {
-                var mesh=tree.shape.sharedMesh;
-                for(int i=0;i<stems.Length;i++)
-                    if(stems[i] && stems[i]==mesh) return lines[i];
-            }
+                return lines[tree.line];
             throw new ArgumentException("Expected an active trunk from this field.",nameof(tree));
         }
 
@@ -324,6 +320,7 @@ namespace Heliopause
         bool firstView;
         readonly bool[] approaching=new bool[Models];
         readonly Mesh[] stems=new Mesh[LinesPerSpecies];
+        readonly Mesh[] rootedWillows=new Mesh[LinesPerSpecies];
         readonly Stack<int> unused=new();
         readonly Dictionary<(int world,uint seed,int x,int z),TreeFall> fallen=new();
         readonly List<Vector3> bark=new(96);
@@ -486,7 +483,9 @@ namespace Heliopause
             distantWillows?.ClearMesh();
             foreach(var batch in batches) batch.ClearMesh();
             foreach(var mesh in stems) if(mesh) Destroy(mesh);
+            foreach(var mesh in rootedWillows) if(mesh) Destroy(mesh);
             Array.Clear(stems,0,stems.Length);
+            Array.Clear(rootedWillows,0,rootedWillows.Length);
             Array.Clear(seedlings,0,seedlings.Length);
             foreach(var layer in layers) layer.settled=layer.bare=0;
             ClearBrooms();
@@ -1400,7 +1399,8 @@ namespace Heliopause
             var original=tree.transform.localPosition;
             var initial=tree.transform.localRotation;
             float scale=tree.transform.localScale.y;
-            var mesh=tree.shape.sharedMesh;
+            // Fit the log without the standing tree's roots.
+            var mesh=stems[tree.line];
             mesh.GetVertices(bark);
             float length=mesh.bounds.size.y*scale;
             var axis=Vector3.Cross(Vector3.up,direction);
@@ -1460,11 +1460,16 @@ namespace Heliopause
                 solid.x=x;
                 solid.z=z;
                 if(!stems[plant.line]) stems[plant.line]=FloraGeometry.Trunk(lines[plant.line]);
-                solid.shape.sharedMesh=stems[plant.line];
+                solid.line=plant.line;
+                if(world==0 && upright && !rootedWillows[plant.line])
+                    rootedWillows[plant.line]=FloraGeometry.RootedWillow(lines[plant.line]);
+                solid.shape.sharedMesh=world==0 && upright ? rootedWillows[plant.line] : stems[plant.line];
                 solid.transform.localScale=Vector3.one*plant.scale;
                 solid.gameObject.SetActive(true);
             }
             var stem=Solid(in plant);
+            if(!upright && world==0 && stem.shape.sharedMesh!=stems[plant.line])
+                stem.shape.sharedMesh=stems[plant.line];
             // A broken sapling is no obstacle. Its stem gives under a tyre.
             stem.shape.enabled=!falling && (upright || Body(plant.line<LinesPerSpecies?plant.line:0).Hold(plant.scale)>FloraBody.Shove);
             if(upright) turn=stem.Flex*turn;
@@ -2124,6 +2129,7 @@ namespace Heliopause
             distantWillows?.ClearMesh();
             foreach(var batch in batches) if(batch!=null && batch.mesh) Destroy(batch.mesh);
             foreach(var mesh in stems) if(mesh) Destroy(mesh);
+            foreach(var mesh in rootedWillows) if(mesh) Destroy(mesh);
             shreds.Clear();
             ForgetDoors();
             DisposeLee();

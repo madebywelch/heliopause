@@ -1145,13 +1145,15 @@ namespace Heliopause
                 var hinge = new Bough(Sample(283+i));
                 if (lod == 2)
                 {
-                    // At distance, keep the arched outline of the whole frond.
-                    var frond = new Shoot(down*.087f,Ray(a)*(spread+.13f)+up*(rise-.18f),
+                    // At distance, keep the arched outline of the whole frond. It reaches as
+                    // far as the leaflets do, and its foot is as dark as the stems there.
+                    var frond = new Shoot(down*.087f,Ray(a)*(spread+.26f)+up*(rise-.04f),
                         up*arch-Ray(a)*(.14f*lineage.Curl));
-                    Blade(frond,Ray(a+PI*.5f),.24f,-.2f,.37f,shade,light,.14f,3,false,pairs:6);
+                    Blade(frond,Ray(a+PI*.5f),.36f,-.2f,.37f,shade*.55f,light,.14f,3,false,pairs:6);
                     continue;
                 }
                 Limb(spine,hinge,.031f,steps);
+                // Six broad ones cover as much as the eighteen they stand for.
                 int leaflets = lod == 0 ? 18 : 6;
                 for (int j = 0; j < leaflets; j++)
                 {
@@ -1160,7 +1162,7 @@ namespace Heliopause
                     var leaf = new Shoot(spine.Join(t,steps),
                         (Ray(b)*(.28f-.11f*s)+down*((.18f+.16f*k)/lineage.Stiffness))*lineage.Length,
                         up*(.092f*lineage.Curl));
-                    Blade(leaf,Ray(b+PI*.5f),Pick(58,110,191)*.001f,-.25f,.54f*k,
+                    Blade(leaf,Ray(b+PI*.5f),Pick(58,150,150)*.001f,-.25f,.54f*k,
                         shade,light*(.78f+.31f*s),.076f,Pick(5,2,1),lod==0,hinge.At(t),pairs:Pick(11,7,5));
                 }
             }

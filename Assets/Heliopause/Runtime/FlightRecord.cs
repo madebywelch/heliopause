@@ -372,7 +372,7 @@ namespace Heliopause
             ThrustCut=flight.Cut;
             // In the air nothing holds a ship but its own lift, so it waits in a hover.
             bool aloft=flight.Lies==FlightRecord.Rest.Flying && !InOrbit && flight.Course.Way==VesselCourse.Motion.Moored && !flight.Sliding;
-            bool able=Power.Live && damage.Integrity>0 && !Bay.Isolated && Mass.Lift>=Orbit.GravityAt(Altitude);
+            bool able=Power.Live && damage.Integrity>0 && !Bay.Isolated && Mass.LiftAt(Altitude)>=Orbit.GravityAt(Altitude);
             EngineOn=able && (aloft || flight.Engine);
             EngineSpool=EngineOn ? aloft ? 1 : flight.Spool : 0;
             if(EngineOn && !engines.isPlaying) engines.Play();

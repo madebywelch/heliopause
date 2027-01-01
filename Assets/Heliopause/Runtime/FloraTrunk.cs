@@ -9,7 +9,7 @@ namespace Heliopause
     {
         internal MeshCollider shape;
         internal FloraField field;
-        internal int x,z;
+        internal int x,z,line;
 
         // Effective moving mass as a fraction of the loaded ship. A stem
         // scales in three dimensions, even when brushed near the crown.

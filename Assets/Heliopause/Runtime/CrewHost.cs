@@ -1,5 +1,8 @@
 using System;
 using System.Collections.Generic;
+using System.Runtime.ExceptionServices;
+using System.Threading;
+using System.Threading.Tasks;
 using UnityEngine;
 
 namespace Heliopause
@@ -45,9 +48,13 @@ namespace Heliopause
             // Old records on their way, and how many of them by channel.
             internal readonly Queue<byte[]> Behind=new();
             internal readonly Dictionary<byte,int> Waits=new();
+            internal int Reserved;
             internal CrewRequest.Allowance Allowance;
             internal double Trip;
             internal int Call;
+            // This round's snapshot, until it is sent. See PublishFrames.
+            internal byte[] Page=Array.Empty<byte>();
+            internal int Written;
             internal Member(int socket) => Socket=socket;
         }
 
@@ -60,10 +67,12 @@ namespace Heliopause
         Member serving;
         readonly Func<int> room;
         readonly Action<byte[]> give;
+        readonly Action<Member,byte[]> sendHistory;
 
         internal CrewHost(Output output)
         {
             this.output=output;
+            sendHistory=(member,packet)=>Transmit(member,packet);
             room=() => serving.Budget.Room;
             give=packet => Transmit(serving,packet);
         }
@@ -230,6 +239,7 @@ namespace Heliopause
             // Otherwise 15 a second becomes 12 at 36 frames a second.
             if(now>=due) due=due+SnapshotInterval>now ? due+SnapshotInterval : now+SnapshotInterval;
             urgent=false;
+            history.Tick(now,upload);
             foreach(var member in members.Values) member.Budget.Tick(now,output.Backlog(member.Socket),upload/members.Count);
             return true;
         }
@@ -248,19 +258,69 @@ namespace Heliopause
         {
             member.Meter.Sent(bytes[0]==(byte)Kind.Replica?CrewMeter.Channels+bytes[1]:bytes[0],bytes.Length);
             member.Budget.Spend(bytes.Length+4);
+            history.Spend(bytes.Length+4);
             output.Send(member.Socket,bytes);
         }
 
+        // What one thread needs to serve a listener. No two share one.
+        sealed class Hand
+        {
+            internal readonly CrewInterest.Sorter Sorter=new();
+            internal readonly CrewSnapshots.Writer Writer=new();
+        }
+        // With fewer listeners one thread is faster, measured on one square in
+        // plain .NET: eight lose at 150 and win at 200. A thread takes a few
+        // listeners at a time, because some cost more than others.
+        const int Crowd=175,Handful=4;
+        internal static int Threads=Math.Clamp(Environment.ProcessorCount-1,1,8);
+        readonly List<Hand> hands=new();
+        readonly List<(int peer,Member member)> listeners=new();
+        Action<int> serve;
+        double round;
+        int taken;
+
+        // Poses come in on the game thread and stand still while every listener
+        // is served, on several threads when there are many. A thread writes
+        // only its hand, the list, link and page of the listeners it took, and
+        // a pose record nobody has made yet. Everything is sent from here, in
+        // the order of the members.
         internal void PublishFrames(double now)
         {
             foreach(var pilot in Pilots) if(pilot.Heard) frames.Observe(pilot.Peer,pilot.Frame,now);
+            listeners.Clear();
             foreach(var entry in members)
+                if(Find(entry.Key)!=null && entry.Value.Roster.Pending.Count==0) listeners.Add((entry.Key,entry.Value));
+            interest.Ready();
+            frames.Ready(now);
+            round=now;
+            taken=0;
+            int threads=listeners.Count<Crowd ? 1 : Threads;
+            while(hands.Count<threads) hands.Add(new());
+            if(threads==1) Serve(0);
+            else
+                try { Parallel.For(0,threads,serve??=Serve); }
+                catch(AggregateException e) { ExceptionDispatchInfo.Capture(e.InnerException).Throw(); }
+            foreach(var (_,member) in listeners)
+                if(member.Written!=0) Transmit(member,member.Page.AsSpan(0,member.Written));
+        }
+
+        void Serve(int number)
+        {
+            var hand=hands[number];
+            for(;;)
             {
-                var member=entry.Value;
-                if(Find(entry.Key)==null || member.Roster.Pending.Count!=0) continue;
-                if(interest.Stale(member.Near,entry.Key,now)) interest.Make(member.Near,entry.Key,now);
-                var bytes=frames.Write(member.Frames,now,(byte)Kind.Snapshot,entry.Key,member.Near,member.Budget.Room);
-                if(bytes.Length!=0) Transmit(member,bytes);
+                int end=Interlocked.Add(ref taken,Handful),first=end-Handful;
+                if(first>=listeners.Count) return;
+                for(int i=first;i<Math.Min(end,listeners.Count);i++)
+                {
+                    var (peer,member)=listeners[i];
+                    member.Written=0;
+                    if(interest.Stale(member.Near,peer,round)) interest.Make(member.Near,peer,round,hand.Sorter);
+                    var bytes=frames.Write(hand.Writer,member.Frames,round,(byte)Kind.Snapshot,peer,member.Near,member.Budget.Room);
+                    if(member.Page.Length<bytes.Length) member.Page=new byte[2*bytes.Length];
+                    bytes.CopyTo(member.Page);
+                    member.Written=bytes.Length;
+                }
             }
         }
 
@@ -271,12 +331,59 @@ namespace Heliopause
                 if(!Joined(member) || member.Roster.Pending.Count!=0) continue;
                 serving=member;
                 facts.Send(member.Facts,member.Near,now,room,give);
-                while(member.Behind.Count!=0 && member.Budget.Room>0)
+                if(member.Behind.Count!=0) history.Waiting.Add(member);
+            }
+            if(history.Waiting.Count!=0) history.Flush(sendHistory);
+        }
+
+        // A new socket starts with a whole neighbourhood of credit. Hundreds
+        // of those credits must never become one burst of old ground. Charge
+        // all live traffic first, including sends between publications.
+        readonly History history=new();
+        internal sealed class History
+        {
+            internal readonly List<Member> Waiting=new();
+            double left,at=double.NaN;
+            int next;
+
+            internal void Tick(double now,double upload)
+            {
+                double dt=double.IsNaN(at)?SnapshotInterval:Math.Max(0,now-at);
+                at=now;
+                left=Math.Min(upload*SnapshotInterval,left+upload*dt);
+            }
+
+            internal void Spend(int bytes) => left-=bytes;
+
+            // One packet per turn. Allow the last
+            // packet to cross zero and repay that debt before sending more.
+            internal void Flush(Action<Member,byte[]> send)
+            {
+                int idle=0;
+                while(left>0 && idle<Waiting.Count)
                 {
+                    if(next>=Waiting.Count) next=0;
+                    var member=Waiting[next++];
+                    if(member.Behind.Count==0 || member.Budget.Room<=0) { idle++; continue; }
+                    // A compressed bundle can exceed a quarter second of
+                    // credit. Save spare bytes for it without borrowing from
+                    // the next pose. Transmit charges the full packet once.
+                    int size=member.Behind.Peek().Length+4;
+                    if(member.Reserved+member.Budget.Room<size)
+                    {
+                        member.Reserved+=member.Budget.Room;
+                        member.Budget.Spend(member.Budget.Room);
+                        idle++;
+                        continue;
+                    }
+                    member.Budget.Spend(-member.Reserved);
+                    member.Reserved=0;
+                    idle=0;
                     var packet=member.Behind.Dequeue();
                     if(--member.Waits[packet[1]]==0) member.Waits.Remove(packet[1]);
-                    Transmit(member,packet);
+                    send(member,packet);
                 }
+                Waiting.Clear();
             }
         }
     }

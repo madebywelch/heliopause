@@ -168,6 +168,7 @@ namespace Heliopause
         {
             bool here = OceanWorld.Highland(OceanWorld.World);
             Shader.SetGlobalFloat("_RiverTreeOn", OceanWorld.RiverTree(OceanWorld.World) ? 1 : 0);
+            if (here) Shader.SetGlobalInteger("_WillowSeed", unchecked((int)OceanWorld.Seed(0)));
             float ground = here ? OceanWorld.Shoulder(east, north) : 0;
             double lat = east / OceanWorld.Radius;
             Shader.SetGlobalVector(Datum, new Vector4(ground, OceanWorld.Highland(0) ? 1 : 0, (float)Math.Sin(lat), (float)Math.Cos(lat)));

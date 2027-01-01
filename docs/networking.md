@@ -162,6 +162,10 @@ A broadside Swift spans 4.8 pixels at the 2.2 km draw limit (9.53 m, 1080p, 52°
 
 **Budget.** Each link fills at up to 64 KB/s and falls to 12 when bytes wait behind the socket. Answers and requests come first, then the eight nearest, then anyone new, then whoever has waited longest for their share, then kept facts, then history.
 
+**Joining together.** The host compresses tread once per publication with arrivals. Each gets a reference to each packet and a private queue. The host spends the whole crew's live bytes first, then sends one old packet per waiting link in turn. A link saves spare bytes for a large packet across publications. The host carries at most one 15 Hz interval of upload credit and charges the last packet's overrun against the next interval. Live records on a channel with queued history keep their place behind it. This follows the shared congestion budget in [RFC 8085 §3.1](https://www.rfc-editor.org/rfc/rfc8085#section-3.1). History needs spare upload and spare link credit to progress.
+
+Run `python3 Tools/Tests/Crew/Join/run.py` with .NET 8 for the join model. It uses the game budget, history scheduler and tread encoder with synthetic marks, 960 digs and 480 falls. It starts after admission and models a 12.5 MB/s FIFO with 1,600 live bytes per listener at 15 Hz. It checks the live allowance every publication and allows 20 seconds for the last history byte. Connection setup, real snapshot demand, other channels, client application and socket stalls are outside this model.
+
 **Playback.** Others are drawn a little in the past, by the gap between their samples: about 0.1 s nearby and 1 s at the horizon. Without news a ship glides on for a second and comes to rest by 2.5 s, never below the ground. News is eased in. Collisions use the raw poses.
 
 **A broken line.** The guest keeps the world and knocks again after 0.25, 0.5, 1 and 2 seconds, for up to 30. The host keeps the seat for 60. Nobody else sees them leave. The new link starts empty and fills like any other. A pilot who quits says so and leaves at once. A line that is silent for 6 s counts as broken.
@@ -203,6 +207,8 @@ Earlier send-only soak with simulated players around the host code and real sock
 | 30 | 9 KB/s | 2.1 Mbit/s | 0.31 ms |
 | 100 | 16 KB/s | 13 Mbit/s | 1.3 ms |
 | 300 | 25 KB/s | 59 Mbit/s | 6.7 ms |
+
+From 175 listeners on, the host makes their lists and writes their snapshots on up to eight threads. Poses are taken in first and stand still until all are done, and the game thread sends everything in the usual order, so each line carries the same bytes as with one thread. Below that one thread is faster. Each listener's list is made anew at its own moment of every half second. On one square with 300 the busiest round used to make 189 lists and now makes 41. When somebody arrives, all lists are still made at once.
 
 Real copies of the game on one busy Mac Studio, without a picture. Every guest has a home line of 20, 60 or 120 ms with jitter and resent pieces. Three walk together, two or more ride trikes, some hover and some are 1 to 2.5 km away.
 

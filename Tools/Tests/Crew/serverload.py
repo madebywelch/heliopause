@@ -43,13 +43,14 @@ def instrument(runtime, profile=False, count=False):
         tickprofile.instrument(runtime)
     if count:
         tickprofile.count(runtime)
-        # A busy machine spends more than the 4 ms at which a host turns
-        # pilots away, and then the crowd would never be complete.
+        # Ignore server update time on a shared machine. Keep the upload
+        # limit and the admission rule for friends hosting in the game.
         limits = runtime / 'CrewLimits.cs'
         source = limits.read_text()
-        if source.count(' && work<Work;') != 1:
+        budget = 'server?ServerWork:Work'
+        if source.count(budget) != 1:
             raise RuntimeError('CrewLimits changed')
-        limits.write_text(source.replace(' && work<Work;', ';'))
+        limits.write_text(source.replace(budget, 'server?double.PositiveInfinity:Work'))
 
 
 def read(path):

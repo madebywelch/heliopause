@@ -887,27 +887,25 @@ namespace Heliopause
                 foreach(var key in world.crowded)
                 {
                     var block=world.blocks[key];
-                    if(block.work==null)
+                    // A busy square can start its next ordered batch in the
+                    // same frame that the previous result becomes available.
+                    if(block.work!=null)
                     {
-                        // A stroke that is still in somebody's hand cannot be thinned.
-                        if(block.fresh.Count<Batch) { done.Add(key); continue; }
-                        if(block.fresh[Batch-1]>=world.log.Count) continue;
-                        if(running>=Busy || Time.time-world.born[block.fresh[Batch-1]]<=Slide) continue;
-                        Begin(pair.Key.world,world,key,block);
-                    }
-                    else if(block.work.handle.IsCompleted)
-                    {
+                        if(!block.work.handle.IsCompleted) { running++; continue; }
                         Finish(world,key,block);
-                        if(block.fresh.Count<Batch) done.Add(key);
                     }
+                    // A stroke that is still in somebody's hand cannot be thinned.
+                    if(block.fresh.Count<Batch) { done.Add(key); continue; }
+                    if(block.fresh[Batch-1]>=world.log.Count) continue;
+                    if(running>=Busy || Time.time-world.born[block.fresh[Batch-1]]<=Slide) continue;
+                    Begin(pair.Key.world,world,key,block);
                     running++;
                 }
                 foreach(var key in done) world.crowded.Remove(key);
             }
         }
 
-        // Whether some block still has more strokes waiting than live digging
-        // ever leaves. A long list from the owner waits for that.
+        // Pressure signal for the sustained digging check.
         internal static bool Behind
         {
             get

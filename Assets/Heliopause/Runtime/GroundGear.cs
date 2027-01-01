@@ -209,9 +209,9 @@ namespace Heliopause
             if(bit.gameObject.activeSelf!=first) bit.gameObject.SetActive(first);
             if(Mathf.Abs(open-laidOpen)<.002f && Mathf.Abs(sunk-laidFeed)<.002f) return;
             (laidOpen,laidFeed)=(open,sunk);
-            GroundKit.Hang(path,GroundKit.HeadOutlet(open,sunk),GroundKit.DrumInlet(open),GroundKit.FeedLength,48,1-open);
+            GroundKit.Hang(path,open,sunk,motor:false);
             feed.Lay(path);
-            GroundKit.Hang(path,GroundKit.LeadTop,GroundKit.LeadHead(open,sunk),GroundKit.LeadLength,48);
+            GroundKit.Hang(path,open,sunk,motor:true);
             lead.Lay(path);
         }
 

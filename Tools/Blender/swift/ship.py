@@ -336,7 +336,7 @@ def yoke(s, y, engine):
 
     # Each row runs from the inside to the outside face. Flanges either side of a recessed web
     # carry bending loads round the elbow. The root stops short of the lining and the bunk.
-    def arm(rows, mat, fit_side=False, web=None):
+    def arm(rows, mat, joints, fit_side=False, web=None):
         loops = []
         for a, b, w in rows:
             a, b = V(a), V(b)
@@ -349,6 +349,7 @@ def yoke(s, y, engine):
                     r = max(1.645, hull.half(y + f, ARCH["z"] + z) - .030)
                 loop.append(o + x * r + Y * f + Z * z)
             loops.append(loop)
+        if kit.SLACK[0] < .01: hullwork.casting(loops, mat, web or mat, "bright" if web else "dark2", joints)
         if not web:
             cradle.loft(loops, mat)
             return
@@ -368,7 +369,7 @@ def yoke(s, y, engine):
          ((2.115, -.514, .45), (2.265, -.797, .664), .136),
          ((2.214, -.381, .173), (2.335, -.652, .327), .143),
          ((2.222, -.140, .043), (2.338, -.188, .097), .105),
-         ((2.224, -.093, .028), (2.330, -.099, .039), .074)], "yoke", fit_side=True, web="yoke web")
+         ((2.224, -.093, .028), (2.330, -.099, .039), .074)], "yoke", (1, 2, 3), fit_side=True, web="yoke web")
     # The aft floor extends farther outboard. Land below it, while the nose root sits above the leg pin.
     depth = .065 if y > 0 else .195
     arm([((1.355, .702, -depth), (1.355, .774, -depth - .113), .054),
@@ -377,7 +378,7 @@ def yoke(s, y, engine):
          ((2.047, .514, -.486), (2.110, .664, -.556), .044),
          ((2.211, .350, -.355), (2.328, .522, -.521), .062),
          ((2.224, .067, -.259), (2.331, .122, -.350), .070),
-         ((2.224, .022, -.108), (2.337, .048, -.110), .065)], "bare")
+         ((2.224, .022, -.108), (2.337, .048, -.110), .065)], "bare", (1, 3, 4))
 
 
 def engines():

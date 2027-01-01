@@ -500,16 +500,10 @@ namespace Heliopause
             // A chain of three observers can span more than one radius. Its
             // middle pilot passes on the same herd without advancing new AI.
             // Each edge points at a lower peer ID, so cycles are impossible.
-            bool audience=false;
-            foreach(var pilot in crew.Pilots)
-                if(pilot.Peer!=crew.LocalPeer && Authority(pilot.Peer,AuthorityRadius)==crew.LocalPeer)
-                {
-                    audience=true;
-                    break;
-                }
+
             // A lone walker still needs a witness on the listener. Send only
             // nearby Reedharts and only while a claim is within walking reach.
-            if(!audience)
+            if(!crew.AnimalAudience)
             {
                 if(crew.IsHost || !whole || OceanWorld.World!=0 || Authority(crew.LocalPeer,AuthorityRadius)!=crew.LocalPeer) return;
                 bool near=game.Fauna.NearHart();

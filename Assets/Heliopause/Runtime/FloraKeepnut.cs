@@ -584,7 +584,11 @@ namespace Heliopause
             void Splinter(Limb limb)
             {
                 var way=limb.top-limb.foot;
-                var side=Vector3.Cross(way,limb.Main ? new Vector3(way.x,0,way.z) : Vector3.up).normalized*(limb.radius*(limb.Main ? 1.6f : 1.25f));
+                var side=Vector3.Cross(way,limb.Main ? new Vector3(way.x,0,way.z) : Vector3.up).normalized;
+                // Halfway between facing out and facing along the shrub. Flat to the outside,
+                // the stems at both sides would be edge-on and only appear close up.
+                if(limb.Main) side=(side+Vector3.Cross(way,side).normalized).normalized;
+                side*=limb.radius*(limb.Main ? 2.2f : 1.25f);
                 // Its light is that of a round stem, brightest on the outer side.
                 var n=(limb.top-new Vector3(limb.foot.x,limb.top.y,limb.foot.z)).normalized;
                 int a=Point(limb.foot-side,n,Bark,0,0,0,limb.Joint(0),-side,0,Wood);

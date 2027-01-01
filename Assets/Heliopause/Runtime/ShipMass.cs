@@ -21,7 +21,19 @@ namespace Heliopause
         internal readonly float RatedKg;
         // Nothing up to the load that she is built for, and all at twice as much.
         internal float Strain => float.IsPositiveInfinity(RatedKg) ? 0 : UnityEngine.Mathf.Clamp01((LoadKg-RatedKg)/RatedKg);
-        // What the lift engines give this load, in m/s². Below the local pull of
+        // Swift's lift jets carry the extra weight on Vesper separately from
+        // the 30 kN drive. Use geometric altitude, even over high ground.
+        const double VesperMuAtDelivery=7.20e12;
+        internal static float LiftReserve(float altitude)
+        {
+            if(OceanWorld.World!=0 || Fleet.Active!=ShipType.Swift) return 0;
+            double r=OceanWorld.Radius+altitude;
+            return System.Math.Max(0,Orbit.GravityAt(altitude)-(float)(VesperMuAtDelivery/(r*r)));
+        }
+
+        internal float LiftAt(float altitude) => Lift+LiftReserve(altitude);
+
+        // Base lift before the reserve, in m/s². Below the original pull of
         // gravity the ship stays down, or sinks if it is up already. Too much load takes
         // it down to what Vesper pulls with, so where less pulls she still gets away.
         internal float Lift
@@ -31,7 +43,8 @@ namespace Heliopause
                 float most=ship.LiftKN*1000/Kilograms, strain=Strain;
                 if(strain<=0) return most;
                 double r=OceanWorld.RadiusOf(0);
-                float pull=(float)(BinarySystem.Mu(0)/(r*r));
+                double mu=ship==ShipType.Swift ? VesperMuAtDelivery : BinarySystem.Mu(0);
+                float pull=(float)(mu/(r*r));
                 return UnityEngine.Mathf.Min(most,strain>=1 ? .98f*pull : pull*(1+3*(1-strain)*(1-strain)));
             }
         }

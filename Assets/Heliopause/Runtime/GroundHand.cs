@@ -307,7 +307,7 @@ namespace Heliopause
                 if(!locked && mining.Progress>0 && (give || !mining.Aimed || mining.Ore!=chipOre ||
                     (mining.Point-Scene(anchor)).sqrMagnitude>.14f*.14f ||
                     !Hands.CanResume(mining.Progress*Beat,lastChip))) mining.Progress=0;
-                if(mining.Aimed && !give) TreePrompt=chipHint;
+                if(mining.Aimed && !take && !give) TreePrompt="Hold click   Dig";
                 if(CutTree(tree,take,hands,dt)) take=false;
                 if(!take || blocked) { plane=bound=false; grading=null; }
                 if(!take) hollowed=false;
@@ -438,11 +438,9 @@ namespace Heliopause
         bool treeStroke;
         (int x,int z)? cutting;
         const float FellTime=1.5f;
-        string chipHint => Beat>.4f?"Hold click   Dig   0.57s per piece":"Hold click   Dig   0.40s per piece";
-        static readonly string fellHint=$"Hold click   Fell this tree   {FellTime:0.0}s";
         float cutTime,lastCut,lastChip;
         Matter chipOre;
-        internal float DigProgress => cutting.HasValue ? cutTime/FellTime : mining.Progress;
+        internal float TreeProgress => cutting.HasValue ? cutTime/FellTime : 0;
         int cutFrame;
 
         // A cut belongs to one root, even across a brief release. Sweeping a dig past a trunk
@@ -455,7 +453,7 @@ namespace Heliopause
                 if(hands!=null)
                 {
                     treeStroke=false;
-                    if(tree) TreePrompt=fellHint;
+                    if(tree) TreePrompt="Hold click   Fell this tree";
                 }
                 return false;
             }
@@ -474,8 +472,7 @@ namespace Heliopause
             cutFrame=Time.frameCount;
             lastCut=Time.time;
             cutTime+=dt;
-            if(cutTime<FellTime) TreePrompt=fellHint;
-            else
+            if(cutTime>=FellTime)
             {
                 cutting=null;
                 var away=tree.transform.parent.InverseTransformDirection(tree.transform.position-game.eyes.transform.position);

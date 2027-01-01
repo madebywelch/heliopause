@@ -10,13 +10,12 @@ SCOPES = [
     ('CrewSession', 'bool ReadFrames(int peer,byte[] bytes)', 'readFrames'),
     ('CrewTerrain', 'override Verdict Receive', 'stroke'),
     ('GroundJudge', 'void Tick()', 'judge'),
-    ('GroundJudge', 'void Begin()', 'begin'),
-    ('GroundJudge', 'void Dug()', 'dug'),
-    ('GroundJudge', 'void Sifted()', 'sifted'),
+    ('GroundJudge', 'void Begin(LinkedListNode<Case> node)', 'begin'),
+    ('GroundJudge', 'void Dug(LinkedListNode<Case> node)', 'dug'),
+    ('GroundJudge', 'void Sifted(LinkedListNode<Case> node)', 'sifted'),
     ('CrewSession', 'void Present(float dt)', 'present'),
     ('CrewHost', 'void Survey()', 'survey'),
     ('CrewHost', 'void PublishFrames(double now)', 'writeFrames'),
-    ('CrewInterest', 'void Make(List list,int reader,double now)', 'interest'),
     ('CrewReplica', 'void PresentReplicas(float dt,bool publish)', 'channels'),
     ('CrewContacts', 'void Tick(float dt,bool publish)', 'contacts'),
     ('CrewTerrain', 'void Tick(float dt,bool publish)', 'terrain'),
@@ -133,8 +132,8 @@ COUNTERS = [
     ('messages sent', 'round', 'CrewHost', 'member.Budget.Spend(bytes.Length+4);', '1'),
     ('bytes sent', 'round', 'CrewHost', 'member.Budget.Spend(bytes.Length+4);', 'bytes.Length+4'),
     ('digs asked', 'second', 'GroundJudge', 'waiting.AddLast(new Case { world=world, wish=wish, done=done, available', '1'),
-    ('digs and crumbs judged', 'second', 'GroundJudge', 'current=waiting.First.Value;', '1'),
-    ('dig surveys on a worker', 'second', 'GroundJudge', 'handle=count.Schedule();', '1'),
+    ('digs and crumbs judged', 'second', 'GroundJudge', 'waiting.Remove(node);', '1'),
+    ('dig surveys on a worker', 'second', 'GroundJudge', 'c.handle=c.count.Schedule();', '1'),
     ('digs waiting', 'standing', None, 'GroundJudge.Queue', None),
     ('messages unread', 'standing', None, 'unread', None),
     ('bytes allocated', 'round', None, 'Allocated()-heap', None),
@@ -155,7 +154,7 @@ def count(runtime):
     for index, (_, _, file, anchor, amount) in enumerate(COUNTERS):
         if file:
             put(file, [(anchor, f'TickCount.Add({index},{amount});\n            ')])
-    put('GroundJudge', [('internal static bool Idle =>', 'internal static int Queue => waiting.Count+(current==null?0:1);\n        ')])
+    put('GroundJudge', [('internal static bool Idle =>', 'internal static int Queue => waiting.Count;\n        ')])
     put('CrewTransport', [('public void Push() {', 'internal int Unread { get { lock(gate) return events.Count; } }\n        ')])
     path = runtime / 'CrewServer.cs'
     source = path.read_text()

@@ -38,6 +38,7 @@ public class Mesh { public string name; public Rendering.IndexFormat indexFormat
  public void SetVertices(List<Vector3> a)=>v=a.ToArray(); public void SetNormals(List<Vector3> a)=>n=a.ToArray(); public void SetUVs(int i,List<Vector2> a){} public void SetTriangles(List<int> a,int s,bool b)=>t.Add(a.ToArray()); public void RecalculateBounds(){} }
 }
 namespace Heliopause {
+enum ClawFit { Original, Basic, Upgraded }
 static class MoverRig { internal static readonly UnityEngine.Vector3 Fore=new(0,.034f,.176f); internal static readonly UnityEngine.Quaternion Hold=UnityEngine.Quaternion.Euler(0,72,0); }
 public sealed partial class HeldTools { const int Rubber=0,Alloy=1,Pale=2,AmberSeal=3,Steel=4,Glass=5,Blue=6,Lens=7,Laminate=8,Shine=9,FoamBlue=16;
  sealed partial class Casting : FreightCasting { static readonly UnityEngine.Quaternion Vertical=UnityEngine.Quaternion.Euler(-90,0,0); }

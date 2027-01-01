@@ -4,8 +4,8 @@ using static UnityEngine.Vector3;
 
 namespace Heliopause
 {
-    // The flared foot, the roots and the furrowed bark of a near Tidewillow. Only
-    // for the eye: the collider, a fall and the clearance of a site keep to Core.
+    // The flared foot, the roots and the furrowed bark of a near Tidewillow.
+    // The standing collider follows the same crests. A log keeps just Core.
     public sealed partial class FloraGeometry
     {
         // Flora.shader samples the same bark volume on the bole and its roots.
@@ -88,6 +88,13 @@ namespace Heliopause
 
         // Roots run over the soil and dive at the end. They are keels, much deeper
         // than they look, so none of them hangs in the air where the ground falls.
+        internal static Mesh RootedWillow(FloraLineage line)
+        {
+            var stem = GrowTrunk(line);
+            stem.WillowRoots();
+            return stem.Finish();
+        }
+
         void WillowRoots()
         {
             int sections = Pick(9,2,1);
@@ -106,7 +113,7 @@ namespace Heliopause
 
         void Keel(System.Func<float,Vector3> crest, float width, int sections, int seed)
         {
-            int sides = Pick(9,3,3), start = points.Count;
+            int sides = collision ? 7 : Pick(9,3,3), start = points.Count;
             for (int j = 0; j <= sections; j++)
             {
                 float s = (float)j/sections;
@@ -120,16 +127,29 @@ namespace Heliopause
                 int row = points.Count;
                 for (int i = 0; i < sides; i++)
                 {
-                    // The first corner sits on the crest, so the coarse level keeps it.
-                    float a = i*(2*PI/sides), x = Sin(a), y = Cos(a);
-                    var wall = side*(x*w*(y < 0 ? 1.25f : 1))+up*(y > 0 ? (y-1)*w : -w+y*deep);
-                    Vertex(at+wall,bark*(.84f+.12f*y),a,s,0,default,wall,blade:WillowBark);
+                    if (collision)
+                    {
+                        // Follow the crest exactly, with sloping shoulders a
+                        // boot can cross. Close the underside over a dug bank.
+                        float across = i switch { 0 => 0, 1 or 6 => .64f, _ => 1.25f };
+                        float drop = i switch { 0 => 0, 1 or 6 => .22f*w, 2 or 5 => .74f*w, _ => w+.94f*deep };
+                        points.Add(at+side*((i <= 3 ? 1 : -1)*across*w)-up*drop);
+                    }
+                    else
+                    {
+                        // The first corner sits on the crest, so the coarse level keeps it.
+                        float a = i*(2*PI/sides), x = Sin(a), y = Cos(a);
+                        var wall = side*(x*w*(y < 0 ? 1.25f : 1))+up*(y > 0 ? (y-1)*w : -w+y*deep);
+                        Vertex(at+wall,bark*(.84f+.12f*y),a,s,0,default,wall,blade:WillowBark);
+                    }
                     if (j == 0) continue;
                     int p = row+i, q = row+(i+1)%sides;
                     Tri(p-sides,q-sides,p);
                     Tri(p,q-sides,q);
                 }
             }
+            if (collision)
+                for (int i = 1; i < sides-1; i++) Tri(start,start+i+1,start+i);
             int tip = points.Count-sides;
             for (int i = 1; i < sides-1; i++) Tri(tip,tip+i,tip+i+1);
         }

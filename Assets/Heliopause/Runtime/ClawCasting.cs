@@ -27,6 +27,10 @@ namespace Heliopause
             // How far the blades stand open and what stands in the throat comes out.
             internal static (float open,float reach) At(ClawMode mode) => mode switch { ClawMode.Dig=>(50,0), ClawMode.Scan=>(88,22), _=>(30,56) };
 
+            // Digging, a basic nose keeps its blades together and an upgraded one spreads them.
+            internal static float Spread(ClawMode mode,ClawFit fit) =>
+                mode!=ClawMode.Dig?1:fit switch { ClawFit.Basic=>.76f, ClawFit.Upgraded=>1.46f, _=>1 };
+
             static Quaternion Sixth(int blade) => Quaternion.Euler(0,0,60*blade);
             static Pose Placed(Vector3 mm,Quaternion turn) => new(mm*.001f,turn);
 
@@ -64,16 +68,25 @@ namespace Heliopause
             }
 
             // All of it as one mesh that nothing moves in, for a picture and for the ground.
-            internal void ClawFigure(ClawMode mode)
+            internal void ClawFigure(ClawMode mode,ClawFit fit=ClawFit.Original)
             {
                 var (open,reach)=At(mode);
                 ClawBody();
-                Put(CollarAt(open),Collar);
-                for(int i=0;i<6;i++) { Put(BladeAt(i,open),Blade); Put(RodAt(i,open),Link); }
+                Jaws(open*Spread(mode,fit),fit==ClawFit.Upgraded);
                 Put(Throat,()=>Lamps(mode==ClawMode.Dig?Shine:Lens));
                 if(mode==ClawMode.Dig) Put(Throat,Grate);
                 else Put(EyeAt(reach),()=>{ Eye(); Halo(mode==ClawMode.Scan?Teal:AmberSeal); });
             }
+
+            void Jaws(float open,bool upgraded)
+            {
+                Put(CollarAt(open),()=>Collar(upgraded));
+                for(int i=0;i<6;i++) { Put(BladeAt(i,open),()=>Blade(upgraded)); Put(RodAt(i,open),Link); }
+            }
+
+            // What the printer makes for the upgrade: the new jaws, standing on their collar.
+            internal void ClawUpgrade() =>
+                Put(new Pose(default,Quaternion.Euler(-90,0,0)),()=>Jaws(At(ClawMode.Dig).open*Spread(ClawMode.Dig,ClawFit.Upgraded),true));
 
             internal void ClawBody()
             {
@@ -127,8 +140,9 @@ namespace Heliopause
             internal void Soil() => Loft(Earth,Window,Side,Round(outline,true,Plan(24.6f,12,11)),true,new(0,38),new(0,38.9f));
 
             // One blade as it lies closed above the axis, from its pin.
-            internal void Blade()
+            internal void Blade(bool upgraded)
             {
+                int finish=upgraded?AmberSeal:Alloy;
                 const float half=PI/6-.028f, tip=.957f;
                 // It ends where the driver still passes between all six.
                 static Vector3 Lie(float s,float a,float up)
@@ -137,12 +151,12 @@ namespace Heliopause
                     return new Vector3(Sin(a)*r,Cos(a)*r-Hinge,54*s);
                 }
                 var axis=new Vector3(0,-Hinge,0);
-                Skin(Alloy,(u,v)=>Lie(u*.7f,(2*v-1)*half,0),axis,10,8,2.6f);
+                Skin(finish,(u,v)=>Lie(u*.7f,(2*v-1)*half,0),axis,10,8,2.6f);
                 // The working end is bare steel.
                 Skin(Steel,(u,v)=>Lie(Lerp(.69f,tip,u),(2*v-1)*half,.5f),axis,7,6,3.4f);
-                Skin(Alloy,(u,v)=>Lie(u*.62f,(2*v-1)*.075f,3.8f-2.8f*u*u),axis,8,2,3.5f);
+                Skin(finish,(u,v)=>Lie(u*.62f,(2*v-1)*.075f,3.8f-2.8f*u*u),axis,8,2,3.5f);
                 Ring(Steel,default,Quaternion.Euler(0,90,0),3.6f,-12,12,.8f);
-                Body(Alloy,new Vector3(0,Lug.x-1.4f,Lug.y),9,6,9,2,1);
+                Body(finish,new Vector3(0,Lug.x-1.4f,Lug.y),9,6,9,2,1);
                 Ring(Steel,new Vector3(0,Lug.x,Lug.y),Quaternion.Euler(0,90,0),2.4f,-8,8,.6f);
             }
 
@@ -153,10 +167,10 @@ namespace Heliopause
             }
 
             // It slides on the throat and draws all six blades at once.
-            internal void Collar()
+            internal void Collar(bool upgraded)
             {
                 Turned(Alloy,default,Ahead,new(36.4f,-9),new(43,-9,1.2f),new(43,2.4f,1.2f),new(36.4f,2.4f));
-                Turned(AmberSeal,default,Ahead,new(42,-7),new(43.9f,-7,.6f),new(43.9f,-4,.6f),new(42,-4));
+                Turned(upgraded?Teal:AmberSeal,default,Ahead,new(42,-7),new(43.9f,-7,.6f),new(43.9f,-4,.6f),new(42,-4));
                 for(int i=0;i<6;i++) Put(new Pose(default,Sixth(i)),()=>Body(Alloy,new Vector3(0,Ride,0),17,7,8,2,1));
             }
 

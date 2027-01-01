@@ -17,15 +17,15 @@ namespace Heliopause
     internal sealed class CrewTerrain : CrewReplica
     {
         const int Batch=96, Head=6, Receipt=20, Words=80, StrikeBytes=54, WishBytes=GroundStroke.Bytes+6;
-        // Behind a list from the owner, this many records go in each frame.
-        const int Pace=16;
+        // Hull strikes can reshape earlier cuts. Keep their replay budget small.
+        const int StrikePace=16;
         // One tool makes two strokes a second. The rest is a margin for lag.
         const float Rate=4, Burst=12;
         const byte Slip=0x80;       // Marks a receipt, which is not part of the order
 
         sealed class Cursor
         {
-            internal int sent;
+            internal int sent,historyEnd;
             internal uint request, issued;
             internal int judging;
             internal readonly Queue<(uint number,byte[] bytes)> receipts=new();
@@ -126,10 +126,13 @@ namespace Heliopause
         {
             listening+=dt;
             foreach(var cursor in cursors.Values) cursor.credit=Mathf.Min(Burst,cursor.credit+Rate*dt);
-            // A long list goes in as fast as its blocks can be thinned. Nobody
-            // who joins late waits in one long frame for years of digging.
-            for(int i=0;i<Pace && arrived.Count>0 && !GroundLedger.Behind;i++)
+            // Accept a full host packet per frame. Thinning is a cache of
+            // settled strokes. Until it finishes, the field reads the fresh
+            // suffix too. Wake collects one dirty entry per affected chunk.
+            int strikes=0;
+            for(int i=0;i<Batch && arrived.Count>0;i++)
             {
+                if((arrived.Peek().Crash || arrived.Peek().Ice) && ++strikes>StrikePace) break;
                 bool old=arrived.Count>8;
                 var record=arrived.Dequeue();
                 GroundLog.Take(record,old);
@@ -166,6 +169,7 @@ namespace Heliopause
             bool returning=cursors.ContainsKey(peer);
             var cursor=Track(peer);
             cursor.sent=0;
+            cursor.historyEnd=GroundLog.Order.Count;
             cursor.gap=returning;
             Send(BitConverter.GetBytes(cursor.request),peer);
             foreach(var slip in cursor.receipts) Send(slip.bytes,peer);
@@ -190,8 +194,9 @@ namespace Heliopause
             w.Write((byte)n);
             w.Write(cursor.sent);
             for(int i=0;i<n;i++) GroundLog.Order[cursor.sent+i].Write(w);
+            bool history=cursor.sent<cursor.historyEnd;
             cursor.sent+=n;
-            Send(bytes.ToArray(),peer);
+            crew.Publish(this,crew.Endpoint,bytes.ToArray(),peer,history);
         }
 
         internal override Verdict Receive(int source,BinaryReader reader)
@@ -325,7 +330,7 @@ namespace Heliopause
                 {
                     if(fineFill) got.refusal="Pour stopped. Release the hose and try again";
                     Reply(got);
-                });
+                },cursor);
                 return Verdict.Ignored;
             }
 
@@ -345,7 +350,7 @@ namespace Heliopause
                 cursor.hopper+=load;
                 GroundTool.Bank(ref cursor.hopper,got);
                 Reply(got);
-            },()=>cursor.refusals!=0 && heard!=cursor.refusals?0:cursor.hopper);
+            },()=>cursor.refusals!=0 && heard!=cursor.refusals?0:cursor.hopper,who:cursor);
             return Verdict.Applied;
         }
 

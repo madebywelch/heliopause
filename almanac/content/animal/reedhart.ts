@@ -18,7 +18,7 @@ export default {
   sections: [
     {
       heading: "Meadow and water",
-      body: "Up close, look for short locks of hair along the stripes. A herd keeps to gentle, damp ground beside a shore or a wet hollow. It walks down to the water, grazes on Ribbon Sedge, and lies down on a bed close by. The grown males stand apart from the rest until the rut.",
+      body: "Look for a shaggy mane along the back of the neck. The loose skin under the throat is flushed pink. A herd keeps to gentle, damp ground beside a shore or a wet hollow. It walks down to the water, grazes on Ribbon Sedge, and lies down on a bed close by. The grown males stand apart from the rest until the rut.",
       picture: {
         src: "/reedhart-graze.webp",
         alt: "A herd of Reedharts stands among ferns and tall rocks along the shore.",

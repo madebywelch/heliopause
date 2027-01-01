@@ -9,10 +9,11 @@ using static Heliopause.OceanWorld;
 
 namespace Heliopause
 {
-    // Decides for the owner of the ground what a stroke does. One wish after
-    // the other is measured on a worker thread against the ground that the one
-    // before it has left, so nobody is paid twice for the same earth, no client
-    // reports its own find, and no frame waits for the count.
+    // Decides for the owner of the ground what a stroke does. A wish is
+    // measured on a worker thread against the ground that those before it have
+    // left there, so nobody is paid twice for the same earth, no client reports
+    // its own find, and no frame waits for the count. Wishes of one asker, and
+    // those that meet in one place, go one after the other. All others side by side.
     [AutoStaticsCleanup]
     static partial class GroundJudge
     {
@@ -52,38 +53,98 @@ namespace Heliopause
             internal Func<float> available;
             internal bool crumb, measure, rejected;
             internal Sample[] samples;
+            internal object who;            // Whose answers have to come in order
+            internal Foot foot;
+            internal Case behind;           // An earlier one that this has to wait for
+            internal bool seen, over;
+            internal Stage stage;
+            internal int struck;            // Records when the question was put
+            internal JobHandle handle;
+            internal GroundLedger.Plot plot;
+            internal Count count;
+            internal Pour pour;
+            internal Sift sift;
+            internal bool Busy => stage!=Stage.Waits;
         }
 
+        enum Stage : byte { Waits, Count, Heap, Crumbs }
+
+        // The ground that a stroke reads and moves, seen from above. What was poured
+        // there also decides how far a bank slides, so a cut that can
+        // loosen one looks for heaps a little further out.
+        readonly struct Foot
+        {
+            readonly double x0, z0, x1, z1;
+            readonly float heaps;
+            readonly bool pours, any;
+
+            internal Foot(in GroundChange c,in GroundOp op)
+            {
+                op.Reach(out var low,out var high);
+                // A poured heap first rolls down to where it can lie.
+                float rim=c.Kind==GroundKind.Fill && !c.Fine?Rolls:Rim;
+                (x0,x1)=(op.x+low.x-rim,op.x+high.x+rim);
+                (z0,z1)=(op.z+low.z-rim,op.z+high.z+rim);
+                pours=c.Kind==GroundKind.Fill;
+                heaps=!pours && (!c.Fine || c.Slides)?Loosens:0;
+                any=true;
+            }
+
+            internal Foot(in GroundStroke hull)
+            {
+                // It can stand in for an older one that lay a little beside it.
+                double far=2*hull.Extent+20;
+                (x0,x1,z0,z1)=(hull.east-far,hull.east+far,hull.north-far,hull.north+far);
+                heaps=0;
+                pours=false;
+                any=true;
+            }
+
+            internal bool Meets(in Foot o)
+            {
+                float gap=(pours?o.heaps:0)+(o.pours?heaps:0);
+                return any && o.any && x0<o.x1+gap && o.x0<x1+gap && z0<o.z1+gap && o.z0<z1+gap;
+            }
+        }
+
+        // Twelve strokes of two updates each are 360 a second at 60 updates. More
+        // would only end in one update and make that one long.
+        const int Most=12;
+        // Round a cut, where pieces can come loose and how far their own cut goes.
+        // Round a pour: 24 steps of 35 cm downhill and the 14 m of its widest heap.
+        const float Rim=2.5f, Rolls=23, Loosens=8;
+        // In the order they were asked, those at work among them.
         [NoAutoStaticsCleanup] static readonly LinkedList<Case> waiting=new();
         [NoAutoStaticsCleanup] static readonly List<Lode> near=new();
-        static Case current;
-        static byte stage;                  // 0 count, 1 heap, 2 crumbs
-        static int struck;                  // Records when the question was put
-        [NoAutoStaticsCleanup] static JobHandle handle;
-        static GroundLedger.Plot plot;
-        [NoAutoStaticsCleanup] static Count count;
-        [NoAutoStaticsCleanup] static Pour pour;
-        [NoAutoStaticsCleanup] static Sift sift;
+        static int working;
+        static bool ticking;
         // Asks whether a finished heap may stay where it would lie. The game
         // knows where ships, pilots and depots are.
         [NoAutoStaticsCleanup] internal static Func<int,GroundChange,string> Veto;
 
         [NoAutoStaticsCleanup] internal static IslandStream Islands;
 
-        internal static bool Idle => current==null && waiting.Count==0;
+        internal static bool Idle => waiting.Count==0;
+        internal static int Working => working;
 
-        internal static void Ask(int world,in GroundChange wish,Action<Yield> done,Func<float> available=null,Sample[] samples=null)
+        internal static void Ask(int world,in GroundChange wish,Action<Yield> done,Func<float> available=null,Sample[] samples=null,object who=null)
         {
             if(samples!=null && samples.Length!=Kinds) throw new ArgumentException(nameof(samples));
-            waiting.AddLast(new Case { world=world, wish=wish, done=done, available=available, samples=samples });
+            waiting.AddLast(new Case { world=world, wish=wish, done=done, available=available, samples=samples, who=who });
             Tick();
         }
 
-        // A rejected stroke still owes a receipt behind any earlier strokes.
-        internal static void Reject(Action<Yield> done)
+        // A rejected stroke still owes a receipt behind any earlier strokes
+        // of the same asker.
+        internal static void Reject(Action<Yield> done,object who=null)
         {
-            if(Idle) done(default);
-            else waiting.AddLast(new Case { rejected=true, done=done });
+            foreach(var c in waiting)
+            {
+                if(c.who!=who) continue;
+                waiting.AddLast(new Case { rejected=true, done=done, who=who });
+                return;
+            }
+            done(default);
         }
 
         // A blade first finds two strokes with identical loose volume. Run
@@ -97,6 +158,7 @@ namespace Heliopause
         // Checks and machines that cannot wait for a worker.
         internal static Yield Now(int world,in GroundChange wish,Sample[] samples=null)
         {
+            if(ticking) throw new InvalidOperationException("An answer cannot wait for another stroke");
             Yield sum=default;
             Ask(world,wish,got=>
             {
@@ -112,7 +174,7 @@ namespace Heliopause
             },samples:samples);
             while(!Idle)
             {
-                handle.Complete();
+                foreach(var c in waiting) if(c.Busy) c.handle.Complete();
                 Tick();
             }
             return sum;
@@ -121,58 +183,115 @@ namespace Heliopause
         [NoAutoStaticsCleanup] static readonly Unity.Profiling.ProfilerMarker Cost=new("Heliopause.GroundJudge");
         internal static void Tick()
         {
+            // An answer can ask for the next stroke. The pass under way finds it.
+            if(ticking) return;
             using var _=Cost.Auto();
-            while(true)
+            ticking=true;
+            try
             {
-                if(current==null)
+                for(var node=waiting.First;node!=null;)
                 {
-                    if(waiting.Count==0) return;
-                    current=waiting.First.Value;
-                    waiting.RemoveFirst();
-                    Begin();
+                    var before=node.Previous;
+                    Step(node);
+                    // Pieces that fell stand behind their stroke, and it may be gone.
+                    node=node.List!=null?node.Next:before?.List!=null?before.Next:waiting.First;
                 }
-                if(current==null) continue;
-                if(!handle.IsCompleted) { JobHandle.ScheduleBatchedJobs(); return; }
-                handle.Complete();
-                plot.readers--;
-                plot=null;
-                if(stage<2 && struck!=GroundLog.Order.Count)
-                {
-                    // A hull came down there meanwhile. Measure what is left.
-                    if(stage==0) count.Dispose(); else pour.Dispose();
-                    Begin();
-                    continue;
-                }
-                if(stage==0) Dug();
-                else if(stage==1) Poured();
-                else Sifted();
             }
+            finally { ticking=false; }
+            if(working>0) JobHandle.ScheduleBatchedJobs();
+        }
+
+        static void Step(LinkedListNode<Case> node)
+        {
+            var c=node.Value;
+            if(!c.Busy)
+            {
+                if(c.seen && (c.behind is { over:false } || working>=Most && !c.rejected)) return;
+                // What it waited for can have poured a heap beside it.
+                c.foot=Reach(c);
+                c.seen=true;
+                c.behind=null;
+                for(var first=node.Previous;first!=null && c.behind==null;first=first.Previous)
+                    if(first.Value.who==c.who || first.Value.foot.Meets(c.foot)) c.behind=first.Value;
+                if(c.behind==null && (working<Most || c.rejected)) Begin(node);
+                return;
+            }
+            if(!c.handle.IsCompleted) return;
+            c.handle.Complete();
+            Free(c);
+            if(c.stage!=Stage.Crumbs && Overtaken(c))
+            {
+                // Something else came down there meanwhile. Measure what is left.
+                if(c.stage==Stage.Count) c.count.Dispose(); else c.pour.Dispose();
+                c.stage=Stage.Waits;
+                working--;
+                Begin(node);
+                return;
+            }
+            if(c.stage==Stage.Count) Dug(node);
+            else if(c.stage==Stage.Heap) Poured(node);
+            else Sifted(node);
+        }
+
+        static void Free(Case c)
+        {
+            c.plot.readers--;
+            c.plot=null;
+        }
+
+        // Out of the line first, since an answer may look whether it is empty.
+        static void Leave(LinkedListNode<Case> node)
+        {
+            var c=node.Value;
+            if(c.Busy) working--;
+            c.stage=Stage.Waits;
+            c.over=true;
+            waiting.Remove(node);
+        }
+
+        static bool Judged(Case c) => c.wish.On(c.world) && c.world==OceanWorld.World;
+
+        // Nothing is read for a wish that will be refused unseen.
+        static Foot Reach(Case c) => c.rejected || !Judged(c)?default:new Foot(c.wish,GroundLedger.Shape(c.world,c.wish));
+
+        // Whether any record since the question was put has changed this ground.
+        static bool Overtaken(Case c)
+        {
+            for(int i=c.struck;i<GroundLog.Order.Count;i++)
+            {
+                var record=GroundLog.Order[i];
+                if(record.World!=c.world || record.Ice) continue;
+                if(c.foot.Meets(record.Crash?new Foot(record.Stroke):new Foot(record.Change,GroundLedger.Shape(c.world,record.Change)))) return true;
+            }
+            return false;
         }
 
         // Drop what has not been decided. The ground it was meant for is gone.
         internal static void Reset()
         {
-            if(current!=null)
+            var left=new List<Case>();
+            foreach(var c in waiting)
             {
-                handle.Complete();
-                plot.readers--;
-                plot=null;
-                if(stage==0) count.Dispose();
-                else if(stage==1) pour.Dispose();
-                else sift.Dispose();
+                // A stroke that is being sifted has had its answer.
+                if(!c.crumb && c.stage!=Stage.Crumbs) left.Add(c);
+                c.over=true;
+                if(!c.Busy) continue;
+                c.handle.Complete();
+                Free(c);
+                if(c.stage==Stage.Count) c.count.Dispose();
+                else if(c.stage==Stage.Heap) c.pour.Dispose();
+                else c.sift.Dispose();
             }
-            var left=new List<Case>(waiting);
-            if(current!=null && stage!=2) left.Insert(0,current);
             waiting.Clear();
-            current=null;
-            foreach(var c in left) if(!c.crumb) c.done(new Yield { refusal="" });
+            working=0;
+            foreach(var c in left) c.done(new Yield { refusal="" });
         }
 
-        static GroundField Read(double x,double z,bool bare=true)
+        static GroundField Read(Case c,double x,double z,bool bare=true)
         {
-            plot=GroundLedger.At(current.world,GroundLedger.For(current.world),(int)Math.Floor(x/GroundLedger.Chunk),(int)Math.Floor(z/GroundLedger.Chunk));
-            plot.readers++;
-            var field=plot.field;
+            c.plot=GroundLedger.At(c.world,GroundLedger.For(c.world),(int)Math.Floor(x/GroundLedger.Chunk),(int)Math.Floor(z/GroundLedger.Chunk));
+            c.plot.readers++;
+            var field=c.plot.field;
             // A bank that is still sliding already belongs to whoever undercut it.
             field.rest=true;
             // Nor does what somebody has yet to finish count, this stroke itself above all.
@@ -180,21 +299,21 @@ namespace Heliopause
             return field;
         }
 
-        static void Begin()
+        static void Begin(LinkedListNode<Case> node)
         {
-            var c=current;
+            var c=node.Value;
             if(c.rejected)
             {
-                current=null;
+                Leave(node);
                 c.done(default);
                 return;
             }
-            struck=GroundLog.Order.Count;
+            c.struck=GroundLog.Order.Count;
             // Only the world that is simulated here has plants and animals to
             // disturb, and a pilot who digs there is in it.
-            if(!c.wish.On(c.world) || c.world!=OceanWorld.World || GroundLog.Full)
+            if(!Judged(c) || GroundLog.Full)
             {
-                current=null;
+                Leave(node);
                 if(!c.crumb) c.done(!c.wish.Valid?default:new Yield { refusal=GroundLog.Full?
                     "This expedition has moved all the ground it can":"Not here yet. The host is on another world" });
                 return;
@@ -205,48 +324,50 @@ namespace Heliopause
                 c.wish.Kind==GroundKind.Dig || c.wish.Fine?Veto?.Invoke(c.world,c.wish):null;
             if(reason!=null)
             {
-                current=null;
+                Leave(node);
                 if(!c.crumb) c.done(new Yield { refusal=reason });
                 return;
             }
             if(c.wish.Block)
             {
                 var block=Islands?.Collect(c.world,c.wish)??default;
-                current=null;
+                Leave(node);
                 c.done(block.ore>0 && (c.measure || GroundLedger.Commit(c.world,c.wish))?block:default);
                 return;
             }
             if(!c.measure) c.wish=GroundLedger.Retain(c.world,c.wish);
             var op=GroundLedger.Shape(c.world,c.wish);
+            c.foot=new Foot(c.wish,op);
             double x=c.wish.X+c.wish.Run.x*.5, z=c.wish.Z+c.wish.Run.z*.5;
-            var field=Read(x,z);
-            stage=0;
+            var field=Read(c,x,z);
+            working++;
             if(c.wish.Kind==GroundKind.Fill && !c.wish.Fine)
             {
                 // More earth on a heap raises that heap, not a second beside it.
                 var (x0,z0)=GroundLedger.Axis(c.world,c.wish);
-                stage=1;
-                pour=new Pour { field=field, x=x0, y=c.wish.Y, z=z0, run=c.wish.Run, volume=Volume(c.wish.Radius,c.wish.Run),
+                c.stage=Stage.Heap;
+                c.pour=new Pour { field=field, x=x0, y=c.wish.Y, z=z0, run=c.wish.Run, volume=Volume(c.wish.Radius,c.wish.Run),
                     answer=new NativeArray<float>(6,Allocator.Persistent) };
-                handle=pour.Schedule();
+                c.handle=c.pour.Schedule();
                 return;
             }
+            c.stage=Stage.Count;
             op.Reach(out var low,out var high);
             low.xz=math.max(low.xz,-15);
             high.xz=math.min(high.xz,op.run.xz+15);
             var extent=high-low;
             float step=math.max(.1f,math.pow(extent.x*extent.y*extent.z/24000,1/3f)), surface=field.At(x,z).height;
             Strata.Near(c.world,x,z,math.cmax(extent.xz)*.5f+1,near);
-            count=new Count { field=field, op=op, x=op.x+low.x, y=op.y+low.y, z=op.z+low.z, step=step, size=(int3)math.ceil(extent/step),
+            c.count=new Count { field=field, op=op, x=op.x+low.x, y=op.y+low.y, z=op.z+low.z, step=step, size=(int3)math.ceil(extent/step),
                 placer=Strata.Placer(c.world,x,z,surface), sand=Strata.Sand(c.world,x,z,surface), lodes=new NativeArray<Lode>(near.ToArray(),Allocator.Persistent),
                 tally=new NativeArray<float>(Kinds+3+(c.samples==null?0:Kinds),Allocator.Persistent) };
-            handle=count.Schedule();
+            c.handle=c.count.Schedule();
         }
 
-        static void Dug()
+        static void Dug(LinkedListNode<Case> node)
         {
-            var c=current;
-            var tally=count.tally;
+            var c=node.Value;
+            var tally=c.count.tally;
             var got=new Yield { soil=tally[(int)Matter.Soil], rock=tally[(int)Matter.Rock], spoil=tally[(int)Matter.Spoil] };
             // Beside a real ore the dust is only dirt.
             float ore=0, dust=tally[Kinds+1];
@@ -267,17 +388,17 @@ namespace Heliopause
             got.crumb=c.crumb;
             if(c.measure)
             {
-                count.Dispose();
-                current=null;
+                c.count.Dispose();
+                Leave(node);
                 c.done(got);
                 return;
             }
             // A floor can go up while the worker counts. Check on the owner
             // just before committing, never while replaying a saved stroke.
-            if(c.wish.Kind==GroundKind.Dig && Homes.Ledger?.Undercuts(c.world,count.op)==true)
+            if(c.wish.Kind==GroundKind.Dig && Homes.Ledger?.Undercuts(c.world,c.count.op)==true)
             {
-                count.Dispose();
-                current=null;
+                c.count.Dispose();
+                Leave(node);
                 if(!c.crumb) c.done(new Yield { refusal=FloorRefusal });
                 return;
             }
@@ -285,16 +406,16 @@ namespace Heliopause
             // because another stroke can spend it while this one waits.
             if(got.poured>.002f && c.available!=null && !(got.poured<=c.available()))
             {
-                count.Dispose();
-                current=null;
+                c.count.Dispose();
+                Leave(node);
                 c.done(new Yield { refusal="Not enough earth. Use a smaller brush" });
                 return;
             }
             // A stroke through empty air is not worth a record for ever.
             if(got.Volume+got.poured<=(c.wish.Fine?.002f:0) || !GroundLedger.Commit(c.world,c.wish))
             {
-                count.Dispose();
-                current=null;
+                c.count.Dispose();
+                Leave(node);
                 if(!c.crumb) c.done(default);
                 return;
             }
@@ -306,48 +427,48 @@ namespace Heliopause
                     c.samples[i].assay+=tally[Kinds+3+i];
                 }
             }
-            count.Dispose();
-            if(c.crumb || c.wish.Filter>=Matter.Quartz || c.wish.Kind==GroundKind.Fill || c.wish.Fine && c.wish.Form!=GroundForm.Round || c.wish.Radius>1.7f || math.length(c.wish.Run)>6) { current=null; c.done(got); return; }
+            c.count.Dispose();
+            if(c.crumb || c.wish.Filter>=Matter.Quartz || c.wish.Kind==GroundKind.Fill || c.wish.Fine && c.wish.Form!=GroundForm.Round || c.wish.Radius>1.7f || math.length(c.wish.Run)>6) { Leave(node); c.done(got); return; }
             // Neither is a shard hanging in the air worth looking at.
-            stage=2;
+            c.stage=Stage.Crumbs;
             var op=GroundLedger.Shape(c.world,c.wish);
             var low=op.low-1.1f;
             var extent=op.high+1.1f-low;
             float step=math.max(.125f,math.pow(extent.x*extent.y*extent.z/(c.wish.Fine?26000:60000),1/3f));
-            sift=new Sift { field=Read(op.x+op.run.x*.5,op.z+op.run.z*.5,false), x=op.x+low.x, y=op.y+low.y, z=op.z+low.z, step=step,
+            c.sift=new Sift { field=Read(c,op.x+op.run.x*.5,op.z+op.run.z*.5,false), x=op.x+low.x, y=op.y+low.y, z=op.z+low.z, step=step,
                 size=(int3)math.ceil(extent/step), crumbs=new NativeArray<float4>(2*Crumbs,Allocator.Persistent) };
-            handle=sift.Schedule();
+            c.handle=c.sift.Schedule();
             c.done(got);
         }
 
-        static void Sifted()
+        static void Sifted(LinkedListNode<Case> node)
         {
-            var c=current;
+            var c=node.Value;
             // Each piece that falls is one more small stroke in the list, so
             // nobody else has to look for it. It belongs to the same digger.
             for(int i=Crumbs-1;i>=0;i--)
             {
-                float4 a=sift.crumbs[2*i], b=sift.crumbs[2*i+1];
+                float4 a=c.sift.crumbs[2*i], b=c.sift.crumbs[2*i+1];
                 if(a.w<=0) continue;
-                waiting.AddFirst(new Case { world=c.world, done=c.done, samples=c.samples, crumb=true, wish=c.wish.Fine ?
-                    new GroundChange(GroundKind.Dig,GroundForm.Round,new double3(sift.x+a.x,sift.y+a.y,sift.z+a.z),b.xyz-a.xyz,a.w,0,c.wish.Time,only:c.wish.Filter) :
-                    new GroundChange(GroundKind.Dig,sift.x+a.x,sift.y+a.y,sift.z+a.z,b.xyz-a.xyz,a.w,c.wish.Time) });
+                waiting.AddAfter(node,new Case { world=c.world, done=c.done, who=c.who, samples=c.samples, crumb=true, wish=c.wish.Fine ?
+                    new GroundChange(GroundKind.Dig,GroundForm.Round,new double3(c.sift.x+a.x,c.sift.y+a.y,c.sift.z+a.z),b.xyz-a.xyz,a.w,0,c.wish.Time,only:c.wish.Filter) :
+                    new GroundChange(GroundKind.Dig,c.sift.x+a.x,c.sift.y+a.y,c.sift.z+a.z,b.xyz-a.xyz,a.w,c.wish.Time) });
             }
-            sift.Dispose();
-            current=null;
+            c.sift.Dispose();
+            Leave(node);
         }
 
-        static void Poured()
+        static void Poured(LinkedListNode<Case> node)
         {
-            var c=current;
-            var a=pour.answer;
+            var c=node.Value;
+            var a=c.pour.answer;
             var got=new Yield { poured=a[0] };
-            var heap=new GroundChange(GroundKind.Fill,pour.x+a[1],c.wish.Y+a[2],pour.z+a[3],c.wish.Run,a[4],c.wish.Time,added:Matter.Spoil);
-            pour.Dispose();
+            var heap=new GroundChange(GroundKind.Fill,c.pour.x+a[1],c.wish.Y+a[2],c.pour.z+a[3],c.wish.Run,a[4],c.wish.Time,added:Matter.Spoil);
+            c.pour.Dispose();
             if(got.poured<=0 || !heap.Valid) got=new Yield { refusal="No room for more earth here" };
             else if(Veto?.Invoke(c.world,heap) is string reason) got=new Yield { refusal=reason };
             else if(!GroundLedger.Submit(c.world,heap)) got=default;
-            current=null;
+            Leave(node);
             c.done(got);
         }
 

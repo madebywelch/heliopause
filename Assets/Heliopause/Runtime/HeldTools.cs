@@ -300,11 +300,11 @@ namespace Heliopause
         const int PortraitWidth=768,PortraitHeight=576;
 
         internal Texture2D Portrait(ItemStack stack) => stack.Fitting!=HomeKind.None?Sketch(stack.Fitting):
-            stack.Item==Tool.Grip?ClawPortrait((ClawMode)stack.Mode):Portrait(stack.Item);
+            stack.Item==Tool.Grip?ClawPortrait((ClawMode)stack.Mode,stack.Fit):Portrait(stack.Item);
 
         public Texture2D Portrait(Tool tool)
         {
-            if(tool==Tool.Grip) return ClawPortrait(ClawMode.Dig);
+            if(tool==Tool.Grip) return ClawPortrait(ClawMode.Dig,ClawFit.Basic);
             int id=(int)tool;
             if(tool==Tool.None || portraits[id]) return portraits[id];
             // A quick opening can ask for a whole page before Tick has caught up.

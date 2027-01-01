@@ -27,8 +27,6 @@ namespace Heliopause
             public bool tracking;
         }
         readonly Shy[] shies=new Shy[12];
-        AudioSource bark;
-        AudioClip barking;
 
         ref Shy Shyness(uint id)
         {
@@ -444,12 +442,12 @@ namespace Heliopause
             // Behind cover it turns, looks back, and says one word about it.
             m.Running=false;
             m.Facing=shy.threat;
-            p.Act=FaunaAct.Watch;
+            // Keep the bark visible across crew reports, even when the pair has settled.
+            if(p.Act!=FaunaAct.Call || p.ActAge>=FaunaVoices.BarkWindow) p.Act=FaunaAct.Watch;
             shy.hold+=dt;
             if(shy.bark==0 && shy.hold>1.3f+1.2f*Herd.Vigilance(p.Id))
             {
                 shy.bark=1; p.Act=FaunaAct.Call; p.ActAge=0;
-                Bark(in p);
             }
             if(near<9 && shy.hold>.8f) { shy.tried=default; Plunge(ref a,ref shy,calf); shy.bark=1; return; }
             // A stranger still in sight goes through the ordinary freeze
@@ -460,25 +458,5 @@ namespace Heliopause
 
         // How far the plants beside it are bent.
         internal float Brushed(double e,double n) => flora?flora.BrushAt(e,n).magnitude:0;
-
-        void Bark(in FaunaContact p)
-        {
-            if(game.Settings==null || game.Settings.nature<=0 || !game.weather) return;
-            if(!bark)
-            {
-                barking=Resources.Load<AudioClip>("Fauna/FerndiverBark");
-                if(!barking) return;
-                var child=new GameObject("Ferndiver");
-                child.transform.SetParent(game.weather.transform,false);
-                bark=child.AddComponent<AudioSource>();
-                bark.playOnAwake=false; bark.spatialBlend=1; bark.dopplerLevel=0;
-                bark.rolloffMode=AudioRolloffMode.Linear; bark.minDistance=5; bark.maxDistance=95;
-            }
-            bark.transform.position=p.Position;
-            bark.pitch=.93f+.14f*Herd.Vigilance(p.Id^0x77u);
-            bark.volume=game.Settings.nature*.34f*Lerp(.05f,1,game.weather.StormSound?.Exposure??1)*Hearing.Level(game.weather.LocalAir.Density);
-            bark.clip=barking;
-            bark.Play();
-        }
     }
 }

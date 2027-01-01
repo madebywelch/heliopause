@@ -119,7 +119,7 @@ namespace Heliopause
                 float area=distance*distance*2e6f;
                 while(mane<3 && area>ManeArea[mane]*pixels*pixels) mane++;
             }
-            rigs[animal.Species].Draw(in animal,pose,level,seconds,mane);
+            rigs[animal.Species].Draw(in animal,pose,level,seconds,mane,metres);
 
             // At a few millimetres high the belly can disappear into the sun's
             // shadow bias. Fit a soft footprint to the chest and head at rest.

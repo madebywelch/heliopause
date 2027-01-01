@@ -649,11 +649,25 @@ namespace Heliopause
             Require(!game.damage.Surveying && !game.Hands.Staying,"releasing left closes the hull scan");
         }
 
+        IEnumerator HelmDoor()
+        {
+            if(game.Hull!=ShipType.Swift || game.Bay.Door.Open) yield break;
+            var eye=game.eyes.transform.position;
+            var plate=game.Model.Rig.Plan.Door("Door helm").panels.First(p=>Vector3.Dot(eye-p.position,p.normal)>0);
+            yield return Aim(plate.position+plate.normal*.055f);
+            Require(game.Prompt.Contains("Open door to the helm"),"the helm door switch is in reach");
+            yield return Tap(Btn.Square);
+            yield return Until(()=>game.Bay.Door.Aperture==1,4,"Square opens the helm door");
+        }
+
+        Vector3 Chair => KestrelHelm.Seat+(game.Hull==ShipType.Swift ? new Vector3(.05f,.56f,.05f) : Vector3.up*.7f);
+
         IEnumerator OnFoot()
         {
             Words();
             yield return Keepers();
-            yield return Walk(0,2);
+            // Leave room ahead for the two walking speeds in Swift's short aisle.
+            yield return Walk(0,game.Hull==ShipType.Swift ? -.5f : 2);
             float Speed() => game.Feet.Pace;
             yield return Aim(new Vector3(0,1.5f,9));
             left=new(0,.5f);
@@ -728,8 +742,14 @@ namespace Heliopause
             Require(game.eyes.fieldOfView<wide*.7f,"L2 looks closely");
             Set(Btn.L2,false);
             yield return Frames(20);
-            yield return Walk(0,7.75f);
-            yield return Aim(KestrelHelm.Seat+Vector3.up*.7f);
+            if(game.Hull==ShipType.Swift)
+            {
+                yield return Walk(-.1f,.45f);
+                yield return HelmDoor();
+            }
+            var helm=game.Hull.Deck.HelmExit;
+            yield return Walk(helm.x,helm.z);
+            yield return Aim(Chair);
             Require(game.Prompt=="E   Take the helm" && game.Hands.Say(game.Prompt)==Hands.Sign(Btn.Square)+"   Take the helm","the prompt shows a square");
             yield return Shot("4-chair");
             yield return Tap(Btn.Options);
@@ -882,7 +902,7 @@ namespace Heliopause
             yield return Until(() => !game.ChangingSeat,5,"the pilot stands");
             Require(game.Cruising,"the ship flies on");
             yield return Shot("7-walking-in-flight");
-            yield return Aim(KestrelHelm.Seat+Vector3.up*.7f);
+            yield return Aim(Chair);
             yield return Tap(Btn.Square);
             yield return Until(() => game.Seat==Expedition.Station.Helm && !game.ChangingSeat,5,"back in the chair");
             bool engine=game.EngineOn;
@@ -913,13 +933,17 @@ namespace Heliopause
             Require(game.pointer.Free && game.Hands.Context==Ctx.Aim,"Square brings the pointer");
             var marks=new List<Vector2>();
             game.avionics.Marks(game.eyes,marks);
-            Require(marks.Count>12,$"{marks.Count} keys and tabs draw the pointer to them");
-            // The porch key, by stick alone.
-            bool porch=game.systems.IsOn("Porch");
+            // Swift has a touch plate at the helm and the porch switch behind the pilot.
+            bool swift=game.Hull==ShipType.Swift;
+            if(swift) game.systems.Board.Marks(game.eyes,marks);
+            Require(marks.Count>(swift?4:12),$"{marks.Count} keys and tabs draw the pointer to them");
+            string circuit=swift?"Landing":"Porch";
+            bool LightKey(string name) => swift ? name?.StartsWith("Head lamps    ")==true : name=="Porch light";
+            bool lit=game.systems.IsOn(circuit);
             Vector2 key=default;
             float best=float.PositiveInfinity;
-            foreach(var m in marks) if(Named(m)=="Porch light" && (m-game.pointer.Cursor).magnitude<best) { key=m; best=(m-game.pointer.Cursor).magnitude; }
-            Require(best<float.PositiveInfinity,"the porch key is in sight");
+            foreach(var m in marks) if(LightKey(Named(m)) && (m-game.pointer.Cursor).magnitude<best) { key=m; best=(m-game.pointer.Cursor).magnitude; }
+            Require(best<float.PositiveInfinity,"the light switch is in sight");
             for(int i=0;i<300 && (game.pointer.Cursor-key).magnitude>12;i++)
             {
                 var way=key-game.pointer.Cursor;
@@ -929,12 +953,12 @@ namespace Heliopause
             }
             Rest();
             yield return Frames(20);
-            Require(game.Target=="Porch light" && (game.pointer.Cursor-key).magnitude<10,"the stick finds the porch key and rests on it");
+            Require(LightKey(game.Target) && (game.pointer.Cursor-key).magnitude<10,"the stick finds the light switch and rests on it");
             yield return Shot("9-screens");
             yield return Tap(Btn.Cross);
-            Require(game.systems.IsOn("Porch")!=porch,"Cross presses it");
+            Require(game.systems.IsOn(circuit)!=lit,"Cross presses it");
             yield return Tap(Btn.Square);
-            Require(game.systems.IsOn("Porch")==porch && game.pointer.Free,"Square presses it too");
+            Require(game.systems.IsOn(circuit)==lit && game.pointer.Free,"Square presses it too");
             var before=game.pointer.Cursor;
             yield return Tap(Btn.Left);
             Require(game.pointer.Cursor.x<before.x-4,"the directions jump to the next key");
@@ -1133,15 +1157,17 @@ namespace Heliopause
                 }
                 yield return Until(() => game.steps.Requested && game.steps.CanOpen,20,"the list lowers the steps");
             }
-            yield return Walk(0,KestrelWalk.Entrance);
-            yield return Walk(1.35f,KestrelWalk.Entrance);
+            yield return HelmDoor();
+            var landing=game.Hull.Side.Landing;
+            yield return Walk(0,landing.z);
+            yield return Walk(landing.x,landing.z);
             yield return Aim(game.steps.HatchBounds.center);
             Require(game.Prompt.Contains("Open side door"),"the hatch is in reach");
             yield return Tap(Btn.Square);
             yield return Until(() => game.HatchAperture==1,5,"Square opens the hatch");
             if(game.steps.Laddered)
                 yield return Until(() => game.steps.Deployment==1,5,"the ladder drops with the hatch on the ground");
-            yield return Walk(game.steps.RampTip.x+1.5f,KestrelWalk.Entrance);
+            yield return Walk(game.steps.RampTip.x+1.5f,landing.z);
             // Walk checks horizontal distance. The ground can drop away past the last tread.
             yield return Until(() => game.Outside && game.Feet.Grounded,5,"the player walks out on to the ground");
         }
@@ -1580,11 +1606,12 @@ namespace Heliopause
         IEnumerator Outing()
         {
             yield return Hold(Inventory.Tool.None,Btn.L1);
-            Place(new Vector3(0,.05f,KestrelWalk.Entrance));
+            var landing=game.Hull.Side.Landing;
+            Place(new Vector3(0,.05f,landing.z));
             Orbiting(true);
             game.SealDoors();
             yield return Until(() => !game.DoorOpen && !game.Venting,40,"sealed in orbit");
-            yield return Walk(1.35f,KestrelWalk.Entrance);
+            yield return Walk(landing.x,landing.z);
             yield return Aim(game.steps.HatchBounds.center);
             Require(game.Prompt.Contains("Open the side door") && game.Prompt.Contains("The air goes out"),"the hatch opens to space and says what it costs, "+game.Prompt);
             yield return Tap(Btn.Square);
@@ -1681,7 +1708,7 @@ namespace Heliopause
             yield return Shot("27-spacewalk-page");
             yield return Tap(Btn.Circle);
             // Back to the hull beside the hatch, to climb along it.
-            typeof(Spacewalk).GetField("at",Any).SetValue(walk,new Vector3(3.6f,1.4f,-6.6f));
+            typeof(Spacewalk).GetField("at",Any).SetValue(walk,game.Hull.Side.Doorway+new Vector3(-.2f,.32f,game.Hull==ShipType.Swift ? -1.5f : -2.5f));
             walk.Shove(Vector3.zero);
             yield return Frames(3);
             yield return Until(() => { var hull=walk.Position+Vector3.left; var error=(Vector2)(Quaternion.Inverse(walk.View)*(hull-game.eyes.transform.position).normalized); right=Tilt(error*50); Send(); return error.magnitude<.12f; },20,"the pilot faces the hull");

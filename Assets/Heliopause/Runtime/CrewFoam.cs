@@ -166,13 +166,6 @@ namespace Heliopause
             return deck.Age();
         }
 
-        IEnumerable<FoamClump> ForGuest(int peer)
-        {
-            foreach(var pair in history)
-                if(pair.Key!=peer)
-                    foreach(var c in pair.Value.Age()) yield return c;
-        }
-
         // Deck metres or local east/up/north. Moving faces and running
         // drips need a scene. A later seal from the pilot supersedes this.
         void Land(List<FoamClump> yard,int on,Place origin,in FoamYard.Drop d)
@@ -210,28 +203,112 @@ namespace Heliopause
             if(!into.Thicken(offset,radius)) into.Add(offset+normal*stand,radius,0,stand);
         }
 
+        // Hold the roster, never a fleet of encoded lumps. A socket change
+        // starts a new pass even when the returning pilot kept the same seat.
+        sealed class Visit
+        {
+            internal int Peer, Socket, Next=-1, Ship;
+            internal CrewPilot[] Roster;
+            internal CrewPilot Owner;
+            internal long After, Last;
+        }
+        readonly Queue<Visit> visits=new();
+
         internal override void Joined(int peer)
         {
-            if(crew.IsHost)
-                foreach(var pair in holders)
-                    if(pair.Key!=peer && pair.Key!=crew.LocalPeer) Replay(pair.Key,pair.Value,peer);
-            if(game!=null)
+            if(crew.Listener(peer) is not { } member) return;
+            visits.Enqueue(new Visit { Peer=peer, Socket=member.Socket, Roster=crew.Pilots });
+        }
+
+        internal void CatchUp()
+        {
+            // Round robin. Live logs drain first. Charge the actual framed
+            // bytes through Transmit and leave headroom for one full lump.
+            // Largest record including framing is 1956 bytes (a seal on
+            // ground with 64 blobs and 56 dents). Deck headers fit too.
+            const int reserve=2048;
+            int slot=CrewMeter.Channels+Channel;
+            int turns=visits.Count, work=128, bytes=32768;
+            while(turns-->0 && work>0 && bytes>=reserve)
             {
-                PublishGun();
-                Amount(Word.Store,crew.LocalPeer,game.Foam.Filler.Reserve,peer);
-                foreach(var c in game.Foam.All) Send(Lump(c),peer);
-                return;
+                var v=visits.Dequeue();
+                var member=crew.Listener(v.Peer);
+                if(member==null || member.Socket!=v.Socket) continue;
+                if(crew.CanReplay(member,Channel))
+                {
+                    long before=member.Meter.Out[slot];
+                    long limit=before+Math.Min(8192,bytes);
+                    for(int i=0;i<32 && work>0 && member.Budget.Room>0 && member.Meter.Out[slot]+reserve<=limit;i++)
+                    {
+                        work--;
+                        if(!Step(v)) break;
+                    }
+                    bytes-=(int)(member.Meter.Out[slot]-before);
+                }
+                if(v.After<v.Last || v.Next<v.Roster.Length) visits.Enqueue(v);
             }
-            foreach(var pair in stores)
+        }
+
+        // Read current state at each step. A scrub, tear or replacement removes
+        // the old insertion number. Later additions already travelled live.
+        // No saved list index can skip a neighbour when an earlier lump dries.
+        bool Step(Visit v)
+        {
+            int peer=v.Peer;
+            bool start=v.After>=v.Last;
+            if(start)
             {
-                if(pair.Key==peer) continue;
-                // A returning observer may have missed a scrub or a torn seal.
-                Replay(pair.Key,Pack(w=> { w.Write((byte)Word.Scrubbed); w.Write(pair.Key); }),peer);
-                Replay(pair.Key,Pack(w=> { w.Write((byte)Word.Store); w.Write(pair.Key); w.Write(pair.Value); }),peer);
+                if(v.Next>=v.Roster.Length) return false;
+                v.Owner=v.Next<0 ? null : v.Roster[v.Next];
+                v.Next++;
+                v.Ship=v.Owner?.Peer ?? FoamClump.Planet;
+                v.After=v.Last=0;
+                if(v.Ship==peer) return true;
             }
+            int on=v.Ship;
+            if(v.Owner!=null && Pilot(on)!=v.Owner) { v.After=v.Last; return true; }
+            if(start && v.Owner!=null)
+            {
+                if(on==crew.LocalPeer)
+                {
+                    Replay(on,Pack(w=> { w.Write((byte)Word.Holder); w.Write(on); w.Write(game.Foam.Filler.Gun>=0); }),peer);
+                    Amount(Word.Store,on,game.Foam.Filler.Reserve,peer);
+                }
+                else
+                {
+                    if(holders.TryGetValue(on,out var gun)) Replay(on,gun,peer);
+                    if(game==null && stores.TryGetValue(on,out float cans))
+                        Replay(on,Pack(w=> { w.Write((byte)Word.Store); w.Write(on); w.Write(cans); }),peer);
+                }
+            }
+            IReadOnlyList<FoamClump> deck=null;
+            if(game!=null) deck=game.Foam.OnDeck(Known(on));
+            else if(history.TryGetValue(on,out var kept)) deck=start ? kept.Age() : kept.Clumps;
+            if(deck==null || deck.Count==0) { v.After=v.Last; return true; }
+            if(start)
+            {
+                v.Last=deck[deck.Count-1].Order;
+                return true;
+            }
+            var c=NextLump(deck,v.After,v.Last);
+            if(c==null) { v.After=v.Last; return true; }
+            v.After=c.Order;
             // Ground outlives its painter. The listener is always on the roster.
-            foreach(var c in ForGuest(peer))
-                Replay(c.Ship==FoamClump.Planet ? peer : c.Ship,Lump(c),peer);
+            Replay(on==FoamClump.Planet ? peer : on,Lump(c),peer);
+            return true;
+        }
+
+        static FoamClump NextLump(IReadOnlyList<FoamClump> deck,long after,long last)
+        {
+            int lo=0, hi=deck.Count;
+            while(lo<hi)
+            {
+                int mid=(lo+hi)/2;
+                if(deck[mid].Order<=after) lo=mid+1;
+                else hi=mid;
+            }
+            if(lo==deck.Count || deck[lo].Order>last) return null;
+            return deck[lo];
         }
 
         internal override void Left(int peer)

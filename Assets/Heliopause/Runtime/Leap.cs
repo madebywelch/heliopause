@@ -10,6 +10,14 @@ namespace Heliopause
         // Seconds the knees take, how long before a landing Space already counts,
         // and how long after an edge it still does.
         const float Bend=.09f, Early=.18f, Late=.12f;
+        // Worlds supplies the switch through Orbit.GravityAt. Keep the same
+        // heights in stronger surface gravity by scaling speed and inverse
+        // duration together. Leave decks, orbit and lighter worlds alone.
+        const float OriginalPull=1.8f;
+        float JumpScale(bool outside,float gravity) =>
+            outside && !game.InOrbit && OceanWorld.World==0 && gravity>OriginalPull+.01f
+                ? Mathf.Sqrt(gravity/OriginalPull) : 1;
+
         // Push of the legs in m/s: a tap, a jump, and what holding on adds to it. On
         // Vesper that lifts the boots by 0.45, 0.6 and 0.9 m, and more where less pulls.
         const float Tap=1.28f, Push=1.42f, More=.38f, Rising=.2f, Highest=2.4f;
@@ -79,17 +87,17 @@ namespace Heliopause
         }
 
         // Metres a second off the ground. Uphill the boots leave along the slope.
-        float Spring(bool outside,bool soft,float gravity,float headroom)
+        float Spring(bool outside,bool soft,float gravity,float headroom,float scale)
         {
             takeoff=body.position;
             float speed=tapped ? Tap : Push;
             if(outside)
             {
                 speed+=.12f*Mathf.Clamp01(momentum.magnitude/GroundSprint);
-                speed=Mathf.Min(speed,Mathf.Sqrt(2*gravity*Highest));
+                speed=Mathf.Min(speed*scale,Mathf.Sqrt(2*gravity*Highest));
                 if(!soft) speed=Mathf.Min(speed,Mathf.Sqrt(2*gravity*headroom));
             }
-            // The deck pulls five times as hard, and so do the legs of its people.
+            // Aboard ship the jump stays short under the ceiling.
             else speed=Mathf.Min(speed*1.75f,Mathf.Sqrt(2*gravity*headroom));
             thrust=tapped ? 0 : Rising;
             thrown=1;
@@ -104,12 +112,13 @@ namespace Heliopause
         }
 
         // The legs go on thrust for as long as Space is held, for a moment.
-        void PushOn(bool holding,bool outside,float dt)
+        void PushOn(bool holding,bool outside,float dt,float scale)
         {
             if(thrust<=0) return;
+            dt*=scale;
             float t=Mathf.Min(dt,thrust);
             thrust=holding && VerticalSpeed>0 ? thrust-t : 0;
-            if(thrust>0 || t<dt) VerticalSpeed+=(outside ? More : .3f)*ease*t/Rising;
+            if(thrust>0 || t<dt) VerticalSpeed+=(outside ? More*scale : .3f)*ease*t/Rising;
         }
 
         // Under a low roof he stoops as far as it takes and no farther. He looks for it
@@ -159,14 +168,15 @@ namespace Heliopause
         float Dip => Mathf.SmoothStep(0,1,dip);
 
         // In the air, with a wall ahead and its edge in reach of the hands.
-        bool Catch(Vector3 travel,bool holding,bool soft)
+        bool Catch(Vector3 travel,bool holding,bool soft,float scale)
         {
             if(haul>=0 || !leapt || Grounded || airTime<.03f || !(travel.sqrMagnitude>.04f || holding)) return false;
             var way=travel.sqrMagnitude>.04f ? travel : body.forward;
             // A short hop in a dug pit can still catch a rim two metres above
             // takeoff. Stretch only the hands, and only while pushing into it.
             float reach=Reachable;
-            if(soft && !holding && VerticalSpeed>0)
+            // On the shorter arc allow the sample just past the apex too.
+            if(soft && !holding && (VerticalSpeed>0 || scale>1 && Vector3.Dot(body.position-takeoff,body.up)>0))
             {
                 float lifted=Vector3.Dot(body.position-takeoff,body.up);
                 reach=Mathf.Clamp(2.05f-lifted,Reachable,1.62f);

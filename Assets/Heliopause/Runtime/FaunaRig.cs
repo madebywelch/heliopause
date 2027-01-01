@@ -369,14 +369,16 @@ namespace Heliopause
             crowdLife[i]=new Vector4(young,old,0,0);
         }
 
-        internal void Draw(in FaunaContact animal,in Matrix4x4 pose,int level,float seconds,int mane=0)
+        internal void Draw(in FaunaContact animal,in Matrix4x4 pose,int level,float seconds,int mane=0,float metres=0)
         {
             var open=Open();
             if(used==Slots) return;
             if(!minds.TryGetValue(animal.Id,out var mind))
                 minds[animal.Id]=mind=Poser(animal.Id);
             mind.Advance(in animal,seconds);
-            mind.Write(rows.AsSpan(used*bones.Length*3,bones.Length*3));
+            var skin=rows.AsSpan(used*bones.Length*3,bones.Length*3);
+            mind.Write(skin);
+            if(mind is ShyMotion diver) diver.SpreadFlag(skin,metres,animal.Alarm);
             riders[used]=animal.Id;
             float sky=SkyAt(pose);
             var coat=Colour(animal.Id,mind.Lungs,mind.Crest);
