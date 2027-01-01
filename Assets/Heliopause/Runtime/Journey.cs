@@ -118,6 +118,8 @@ namespace Heliopause
         static bool Solo(Expedition game) => game && !game.AtTitle && !game.Lost &&
             game.Crew is { Active:false, Connecting:false };
 
+        static bool OnHerSide(Expedition game) => !game.Local.Embedded && game.OnHerSide;
+
         // A test ship has its own scene and never takes ownership of this file.
         // Wait for the real checkpoint before giving up the current flight.
         internal static bool ParkForTest(Expedition game)
@@ -138,7 +140,8 @@ namespace Heliopause
             // Flush any pending autosave first. Leave the outgoing flight in
             // charge until both checkpoints are durable, even on a failed write.
             Save(game);
-            if(store.Problem!=null || !store.Write(store.Latest.Board(index))) return false;
+            // Left behind, she would stand at her last port instead of where she lies.
+            if(store.Problem!=null || OnHerSide(game) || !store.Write(store.Latest.Board(index))) return false;
             owner=null;
             return true;
         }
@@ -297,7 +300,9 @@ namespace Heliopause
             // Retain the last dry landing for a ship that is lost. Everything else
             // always comes from this frame.
             landed=game.FreightLanded;
-            if(landed)
+            // A ship on her side past the horizontal is no port to come back to.
+            // Such a mark made the whole save invalid. The flight keeps her pose.
+            if(landed && !OnHerSide(game))
             {
                 // Low flight counts on past the date line and the poles. A record
                 // from there would be refused.

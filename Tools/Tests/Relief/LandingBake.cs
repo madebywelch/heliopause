@@ -65,10 +65,15 @@ namespace Heliopause
             var previous = string.IsNullOrEmpty(resume) ? Array.Empty<string>() : File.ReadAllLines(resume);
             using var progress = File.CreateText(Path.Combine(Environment.GetEnvironmentVariable("OUT") ?? ".", "accepted.csv"));
             progress.AutoFlush = true;
+            var room = new FirstRoom();
             var used = new HashSet<(int,int)>();
             var tiles = new Dictionary<(int,int),List<Crag>>();
             const int side = 77, draws = 512;
             const int edge = SurveyEdge;
+            // Bound each iron field before sampling terrain. Allow for the
+            // ship port in any pose and rounding the outcrop to the lattice.
+            float reach = FirstRoom.MaxSpan + ShipType.Swift.Port.Contact.magnitude;
+            float radius = reach + Spacing;
 
             bool Accept(int x,int z,int draw,out LandingSite site,out (float score,string row) rating)
             {
@@ -77,11 +82,11 @@ namespace Heliopause
                 if (x < -edge || x >= edge || z < -edge || z >= edge || x%Spacing != 0 || z%Spacing != 0) return false;
                 if (used.Contains((x >> 8, z >> 8)) || !Fits(x, z, out site)) return false;
                 var ore = Strata.AroundLanding(x,z);
-                if (!ore.Ready) return false;
+                if (!ore.Ready || ore.Iron>reach) return false;
                 Reserve(null);
                 Current = site;
                 var (score,row) = LandingBake.Rate(site,tiles);
-                if (score<=0) return false;
+                if (score<=0 || !room.PoweredStart(site)) return false;
                 if (!FitsCrew(site, SiteSeed(0,x,z))) return false;
                 used.Add((x >> 8, z >> 8));
                 row += FormattableString.Invariant($",{ore.Iron:F1},{ore.Copper:F1},{ore.Quartz:F1},{ore.Graphite:F1},{ore.Oil:F1},{score:F3}");
@@ -138,7 +143,7 @@ namespace Heliopause
                     {
                         int offset = ((int)(h % (side*side)) + draw*2357) % (side*side);
                         int dx = (offset % side - side/2)*Spacing, dz = (offset / side - side/2)*Spacing;
-                        if (dx*dx + dz*dz > 153*153) continue;
+                        if (dx*dx + dz*dz > radius*radius) continue;
                         int x = field.x+dx, z = field.z+dz;
                         if (Accept(x,z,draw,out var site,out var rating)) yield return (site,rating);
                     }
@@ -278,7 +283,8 @@ namespace Heliopause
             {
                 World = 0;
                 Fleet.Select(ShipType.Swift);
-                ReliefMap.Use(4);
+                ReliefMap.Use(LandingSite.PreviewTerrain);
+                CragRule.Trial = (0,0,200000);
                 var watch = System.Diagnostics.Stopwatch.StartNew();
                 // Keep the same reserve on resume. Stopping at exactly
                 // Count would leave water and coverage with no say in the cut.
@@ -322,7 +328,7 @@ namespace Heliopause
                 Debug.Log($"RELIEF {Count} Swift safety rechecks in {watch.Elapsed.TotalMilliseconds:F2} ms");
                 Debug.Log("PASS completed");
             }
-            finally { GroundLedger.Release(); ReliefMap.Use(0); }
+            finally { CragRule.Trial = null; GroundLedger.Release(); ReliefMap.Use(0); }
         }
     }
 }

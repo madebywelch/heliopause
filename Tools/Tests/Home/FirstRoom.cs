@@ -155,13 +155,16 @@ namespace Heliopause
             return Acos(Clamp01(up))*Rad2Deg;
         }
 
+        HomeRefusal Ask(CableAsk ask,HomeLever lever=HomeLever.Off) => ledger.Commit(new HomeEdit { Action=HomeAction.Cable,
+            Site=built.Id, Amount=(int)ask, State=(byte)lever },this,out _);
+
+        bool PlugIn() => Ask(CableAsk.Take)==HomeRefusal.None && Ask(CableAsk.Connect,HomeLever.FromShip)==HomeRefusal.None && built.Cable.Plugged;
+
         bool Connect(out float lead,out float cable)
         {
             lead=cable=float.PositiveInfinity;
             var f=new HomeFitting { Kind=HomeKind.PowerPost, Mount=HomeMount.Ground };
             var socket=Local(built,port);
-            HomeRefusal Ask(CableAsk ask) => ledger.Commit(new HomeEdit { Action=HomeAction.Cable,
-                Site=built.Id, Amount=(int)ask, State=(byte)HomeLever.FromShip },this,out _);
             // Sample the segment towards the deck first, then fan out around obstructions.
             var toward=centre-Flat(port);
             float angle=Atan2(toward.x,toward.y)*Rad2Deg;
@@ -182,7 +185,7 @@ namespace Heliopause
                 post=At(built,f.Position);
                 lead=built.Lead(f.Position,out _);
                 cable=span;
-                return Ask(CableAsk.Take)==HomeRefusal.None && Ask(CableAsk.Connect)==HomeRefusal.None && built.Cable.Plugged;
+                return PlugIn();
             }
             return false;
         }
@@ -239,10 +242,25 @@ namespace Heliopause
         {
             ship=LandingSite.Find(seed);
             LandingSite.CheckStart(seed,ship);
+            Survey(ship,seed,false,out string row);
+            return row;
+        }
+
+        // The landing bake must try alternate headings if the first clear door
+        // cannot connect directly. The separate post comes later in the quest.
+        // Allow a whole cell for the offset from the kit centre to the socket.
+        internal const float MaxSpan=HomeCable.Length+HomeBuild.Reach+HomeShape.Cell;
+        internal bool PoweredStart(LandingSite landing) => Survey(landing,0,true,out _);
+
+        bool Survey(LandingSite landing,uint seed,bool requireDoor,out string best)
+        {
+            best=null;
+            ship=landing;
             var ore=Strata.AroundLanding(ship.East,ship.North,true);
             if(ore.Iron>150) throw new InvalidOperationException($"No iron at {seed}");
             iron=Offset(ore.Rust.East,ore.Rust.North);
             port=ship.Pose*swift.Port.Contact+Vector3.up*ship.Deck;
+            if(requireDoor && (iron-Flat(port)).magnitude>MaxSpan) return false;
             if(!Height(iron,out eye)) throw new InvalidOperationException($"No ground at {seed}");
             eye+=1.7f;
             double e=ship.East+iron.x*.5,n=ship.North+iron.y*.5;
@@ -252,7 +270,7 @@ namespace Heliopause
             trees.RemoveAll(t=>LandingSite.Clear(t.East,t.North,t.Radius));
 
             string prefix=FormattableString.Invariant($"{seed},{ship.East},{ship.North},{iron.x:F2},{iron.y:F2},{ore.Iron:F2}");
-            string best=prefix+",,,,,,,0,,,,0,,,,,0,0,no green preview";
+            best=prefix+",,,,,,,0,,,,0,,,,,0,0,no green preview";
             // Optimistic bound even if the player could aim the full 15 m. Add the
             // half diagonal to the nearer corner and the outlet offset from the post.
             float gap=(iron-Flat(port)).magnitude-(15+HomeShape.Cell/Sqrt(2)+HomeShape.Reach+HomeCable.Length+.1f);
@@ -279,6 +297,7 @@ namespace Heliopause
                 built=site;
                 door=At(site,Vector3.back*1.5f);
                 bool rock=Rock(door,2),tree=Tree(door,2);
+                if(requireDoor && (rock || tree || !PlugIn() || Ask(CableAsk.Stow)!=HomeRefusal.None)) continue;
                 bool oven=Furnace();
                 site.CableOutlet(out var socket);
                 float direct=Vector3.Distance(Local(site,port),HomeField.Outlet(socket));
@@ -296,12 +315,12 @@ namespace Heliopause
                         (tooFar?"beyond combined reach":"post or cable"):
                         !walk?"walk":"pass";
                     best=prefix+FormattableString.Invariant($",{centre.x:F2},{centre.y:F2},{yaw},{d},{high-low:F3},{Slope():F2},1,{rock},{tree},{direct:F2},{oven},{post.x:F2},{post.y:F2},{lead:F2},{cable:F2},{connected},{walk},{why}");
-                    if(rank==31) return best;
+                    if(rank==31) return true;
                 }
                 // Even the nearest corner at maximum reach cannot span this gap.
-                if(clear && oven && walk && tooFar) return best;
+                if(clear && oven && walk && tooFar) return false;
             }
-            return best;
+            return false;
         }
 
         public static void Run()

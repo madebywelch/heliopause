@@ -25,6 +25,7 @@ def run():
         check = "HoarbroomChecks"
     if sys.argv[1:] == ["--landings"]:
         check = "LandingBake"
+        files[Path("Assets/Heliopause/Runtime/FirstRoom.cs")] = (HERE.parent / "Home/FirstRoom.cs").read_bytes()
     if sys.argv[1:] == ["--start-life"]:
         check = "StartLife"
     if sys.argv[1:] == ["--rocks"]:

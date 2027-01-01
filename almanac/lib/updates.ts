@@ -2,6 +2,7 @@ import { builds } from "./builds";
 import { entries } from "./entries";
 
 const buildPictures: Record<string, [string, string]> = {
+  "0498": ["getting-started", "/0486-socket.webp"],
   "0497": ["first-flight", "/drawing-0491-brake.webp"],
   "0496": ["first-flight", "/0496-name.webp"],
   "0495": ["getting-started", "/drawing-0491-level.webp"],
@@ -120,6 +121,7 @@ const illustrations: [string, string, string?][] = [
   ["Sign in to use your reserved", "first-flight", "/0496-name.webp"],
   ["In the terrain preview, Swift lands", "vesper", "/0494-grove.webp"],
   ["Building a shelter near Pocketbills", "pocketbill"],
+  ["Getting started shows where to land Swift", "getting-started", "/0486-socket.webp"],
   ["The quest shows how to level Swift", "getting-started", "/drawing-0491-level.webp"],
   ["In the terrain preview, Swift’s ramp", "vesper", "/0494-grove.webp"],
   ["Prompts and the Almanac now call", "power-post", "/power-port-open.webp"],

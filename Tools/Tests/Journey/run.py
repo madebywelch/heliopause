@@ -55,6 +55,8 @@ def run(only="", ship=""):
         steps += [("JourneyPlayChecks.DoorHabits", vessel, "door habits checked", project / "Build" / f"Doors{vessel}")
                   for vessel in ("Swift", "Dray", "Turnstone", "Kestrel", "Heron", "Surveyor")]
         steps.append(("JourneyPlayChecks.SwapShips", "Swift", "ships swapped", project / "Build/Swap"))
+        steps += [(f"JourneyPlayChecks.{name}", "Swift", "hands and place kept", project / "Build" / name)
+                  for name in ("Hands", "ToppledHands")]
         if only == "ModeCheckFiles":
             steps = [("JourneyChecks.ModeCheckFiles", "Kestrel", "journey storage checks completed", journey)]
         if only == "HeatCheckFiles":

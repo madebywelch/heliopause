@@ -280,6 +280,7 @@ namespace Heliopause
             }
             mining.Aimed=false;
             bool heldDig=free && hands?.Held(Act.Dig)==true;
+            if(!heldDig || Levels || surveyed!=World) uncovering=Matter.Air;
             if(!heldDig)
             {
                 locked=mining.Spent=mining.Active=false;
@@ -297,7 +298,7 @@ namespace Heliopause
                     aimed=!Levels && FollowOre(game.eyes.transform);
                     ironFace=aimed && mining.Ore==Matter.Iron;
                 }
-                else Look(dt,hands?.Held(Act.Pour)==true && !heldDig,out tree);
+                else Look(dt,heldDig,hands?.Held(Act.Pour)==true && !heldDig,out tree);
                 mining.Spent=locked && !mining.Aimed;
                 bool take=hands?.Held(Act.Dig)==true, give=!take && hands?.Held(Act.Pour)==true;
                 if(CutTree(tree,take,hands,dt)) take=false;
@@ -443,7 +444,7 @@ namespace Heliopause
             !Physics.Linecast(from,to,out var hit,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore) || hit.collider==tree;
 
         // Five lines instead of one, or a single facet would turn the nozzle.
-        void Look(float dt,bool handsPour,out FloraTrunk tree)
+        void Look(float dt,bool heldDig,bool handsPour,out FloraTrunk tree)
         {
             tree=null;
             var eye=game.eyes.transform;
@@ -458,7 +459,8 @@ namespace Heliopause
             if(!blocked && !Levels)
             {
                 var ore=hitSomething?Face(hit,out centre,out surfaceBlock):Matter.Air;
-                bool edge=ore<Matter.Quartz && hitSomething && !handsPour && TargetEdge(eye,ref hit);
+                bool edge=ore<Matter.Quartz && !handsPour && TargetEdge(eye,heldDig,ref hit);
+                if(edge) hitSomething=true;
                 if(ore<Matter.Quartz && !edge && game.weather.Islands.NearBlock(eye.position,eye.forward,out var near))
                 {
                     hitSomething=true;

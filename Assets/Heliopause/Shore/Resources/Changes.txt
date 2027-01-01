@@ -1,3 +1,7 @@
+0502
+- Your flight now saves while Swift lies on her side
+- Hold Dig on a copper vein to catch exposed ore as the soil clears
+
 0501
 - Marked graphite now prompts you to equip the multi-tool
 

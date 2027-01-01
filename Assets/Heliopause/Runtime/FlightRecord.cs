@@ -194,6 +194,8 @@ namespace Heliopause
     {
         // The hull without the swell under it.
         internal Quaternion Steering => Quaternion.Euler(Attitude.y,Attitude.x,Bank);
+        // Past the horizontal nothing may set her upright again on Continue.
+        internal bool OnHerSide => (Rotation*Vector3.up).y<=0;
         // What the pilot is told once they see the flight again.
         string welcome;
         void Greet()
@@ -222,7 +224,7 @@ namespace Heliopause
                 flight.State=(int)FlightRecord.Rest.Afloat;
                 (flight.Depth,flight.List,flight.Rolling)=(Local.WaveHeight-Local.Position.y,Local.Heel,Local.Active);
             }
-            else if(!Hovering) flight.State=(int)(FreightLanded && !Local.HullRest && !Local.Bedded ? FlightRecord.Rest.Landed : FlightRecord.Rest.Wreck);
+            else if(!Hovering) flight.State=(int)(FreightLanded && !Local.HullRest && !Local.Bedded && !OnHerSide ? FlightRecord.Rest.Landed : FlightRecord.Rest.Wreck);
             else
             {
                 flight.Tumbling=Local.Tumbling || Local.Ploughing;

@@ -115,23 +115,56 @@ namespace Heliopause
             return Matter.Air;
         }
 
-        // A scan can read the vein through soil beside a rib. Its centre can
-        // be metres off the sight line even when its lip is inside one bite.
-        // Only take a visible face of the mineral the lens would name here.
-        bool TargetEdge(Transform eye,ref RaycastHit hit)
+        // The first soil cut can move the crosshair from the scanned lip
+        // to the far wall or empty air. Keep looking around that lip while
+        // Dig stays down, but only while the original spot is still in aim.
+        Matter uncovering;
+        double3 lipAt;
+        float nextRim;
+        int rimSweep;
+
+        bool TargetEdge(Transform eye,bool heldDig,ref RaycastHit hit)
         {
-            if(faces.Count==0 || hit.collider.name=="Fractured basalt") return false;
-            var point=Planet(hit.point);
-            var mineral=Strata.Identify(World,point.x,point.z,(float)point.y,faces,out _);
+            if(uncovering!=Matter.Air && !InSight(Scene(lipAt)-eye.position,eye.forward,false))
+                uncovering=Matter.Air;
+            var mineral=Matter.Air;
+            if(hit.collider && hit.collider.name!="Fractured basalt" && faces.Count>0)
+            {
+                var point=Planet(hit.point);
+                mineral=Strata.Identify(World,point.x,point.z,(float)point.y,faces,out _);
+                if(heldDig && mineral>=Matter.Quartz && mineral!=uncovering)
+                {
+                    uncovering=mineral;
+                    lipAt=point;
+                    nextRim=0;
+                    rimSweep=0;
+                }
+            }
+            bool direct=mineral>=Matter.Quartz;
+            if(!direct) mineral=uncovering;
             if(mineral<Matter.Quartz) return false;
-            for(int i=0;i<16;i++)
+
+            // Keep the close rings for pointing. During a cut also sample
+            // the same cone as FollowOre, rotating between mesh updates.
+            bool rim=uncovering!=Matter.Air && Time.time>=nextRim;
+            int first=direct?0:16;
+            var origin=rim?Scene(lipAt):default;
+            int turn=rimSweep;
+            if(rim)
+            {
+                nextRim=Time.time+.12f;
+                rimSweep=(rimSweep+1)%16;
+            }
+            for(int i=first;i<(rim?40:16);i++)
             {
                 float angle=i*Mathf.PI/4;
                 var side=eye.up*Mathf.Cos(angle)+eye.right*Mathf.Sin(angle);
-                var ray=eye.forward*hit.distance+side*(i<8?ChipRadius*.5f:ChipRadius);
+                var ray=i<16?eye.forward*hit.distance+side*(i<8?ChipRadius*.5f:ChipRadius):
+                    ConeRay(eye,i-16,turn);
                 if(!InSight(ray.normalized,eye.forward,false) ||
                     !Physics.Raycast(eye.position,ray,out var lip,Range,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore) ||
-                    Vector3.Cross(lip.point-eye.position,eye.forward).sqrMagnitude>ChipRadius*ChipRadius ||
+                    (i<16?Vector3.Cross(lip.point-eye.position,eye.forward).sqrMagnitude>ChipRadius*ChipRadius:
+                        Vector3.Distance(lip.point,origin)>Brush+ChipRadius) ||
                     !GroundBed.Terrain(lip.collider) || Face(lip,out var probe,out var block)!=mineral ||
                     !Route(eye,lip,out var bend)) continue;
                 hit=lip;
@@ -141,6 +174,13 @@ namespace Heliopause
                 return true;
             }
             return false;
+        }
+
+        static Vector3 ConeRay(Transform eye,int index,int turn)
+        {
+            float angle=(index+turn*.25f)*2.399963f;
+            var side=eye.right*Mathf.Cos(angle)+eye.up*Mathf.Sin(angle);
+            return eye.forward+side*(Mathf.Tan(AcquireDegrees*Mathf.Deg2Rad)*Mathf.Sqrt((index+1)/24f));
         }
 
         internal const float AcquireDegrees=15, ReleaseDegrees=24;
@@ -263,13 +303,13 @@ namespace Heliopause
                     Try(near.point-eye.position);
                 // Sample the rim of the fresh cut first, then the whole cone.
                 // Rotate the search on empty retries to pick up smaller slivers.
-                for(int i=0;i<32;i++)
+                for(int i=0;i<8;i++)
                 {
-                    float angle=i<8?i*Mathf.PI/4:(i-8+sweep*.25f)*2.399963f;
+                    float angle=i*Mathf.PI/4;
                     var side=eye.right*Mathf.Cos(angle)+eye.up*Mathf.Sin(angle);
-                    Try(i<8?offset+side*(ChipRadius*1.2f):
-                        eye.forward+side*(Mathf.Tan(AcquireDegrees*Mathf.Deg2Rad)*Mathf.Sqrt((i-7)/24f)));
+                    Try(offset+side*(ChipRadius*1.2f));
                 }
+                for(int i=0;i<24;i++) Try(ConeRay(eye,i,sweep));
                 if(choice.ore==Matter.Air)
                 {
                     retry=Time.time+.12f;

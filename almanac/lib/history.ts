@@ -230,6 +230,10 @@ export function history(
       if (current.number === "0496" && text.startsWith("Vesper preview starts"))
         text =
           "In the terrain preview, Swift lands on Vesper with trees in view within 32 m of her ramp";
+      // 0498 updated the guide. HomeLedger.cs (HomeCable.Length) still allows 30 m.
+      if (current.number === "0498" && text.startsWith("The Almanac shows how to land Swift"))
+        text =
+          "Getting started shows where to land Swift so the 30 m power cable reaches from the shelter socket to the ship’s left side";
       // The preview paths shipped in 0492. Only their Almanac picture changed here.
       if (current.number === "0497" && text.startsWith("The Almanac shows winding paths")) continue;
       const ids = names

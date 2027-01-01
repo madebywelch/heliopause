@@ -61,6 +61,7 @@ namespace Heliopause
             try
             {
                 if(step==5) { BeginSwap(game); return; }
+                if(step is 7 or 8) { BeginHands(game,step==8); return; }
                 if(step==1) Write(game);
                 else if(step==4) CheckDoorHabits(game);
                 else if(step==6) MeasureDrift(game);
