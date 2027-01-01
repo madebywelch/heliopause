@@ -7,7 +7,7 @@ import { photos } from "../../lib/home";
 export default {
   name: "Getting started",
   since: "0399",
-  changed: "0486",
+  changed: "0487",
   keywords: ["first hour", "beginner", "new player", "walkthrough"],
   summary: "Your first hour on Vesper starts aboard Swift.",
   action:
@@ -78,16 +78,16 @@ export default {
         src: "/0456-quests.webp",
         alt: "Ticks mark First iron and Your first building as done. A gold diamond marks A furnace at home as current.",
       },
-      body: "Your first lump earns a pilot point. Watch for the tick beside First iron. Two seconds later, “Your first building” takes its place. You can keep digging. Gather four lumps (12 kg) in all for steel. Check your pack with Tab or D-pad up.\nPress F5 or choose More > Quests on a controller. Then open Attributes to spend your point or choose Later to keep it.",
+      body: "Your first lump earns a pilot point. Watch for the tick beside First iron. Two seconds later, “Your first building” takes its place. You can keep digging. One lump of iron starts a melt. Gather four (12 kg) to use a whole lump of graphite. Check your pack with Tab or D-pad up.\nOpen Quests from Pause, press F5 or choose More > Quests on a controller. Then open Attributes to spend your point or choose Later to keep it.",
     },
     {
       // QuestText.cs (Quest.Room), Items.cs (Building crate), HomeBuild.cs (Ready), HomeFrames.cs (Hints), HomeLedger.cs (Explain).
       heading: "Your first building",
       picture: {
-        src: "/0416-entrance.webp",
-        alt: "A shelter on flat grass on Vesper with the light on above the door.",
+        src: "/0486-socket.webp",
+        alt: "The shelter’s lamp is dark. A plug sits under a black cover to the right of the double doors.",
       },
-      body: "Pick a flat patch on Swift’s left, opposite the steps, so a 30 m cable can reach the ship. Stand on the side where you want the door.\nThe building in your inventory is called Building crate. Press 3 or use the button shown on your visor to select it. Aim at clear ground. If you see “Too close to the ship”, aim farther from Swift. Left-click once or press R2 to place the whole shelter.\nPress E or Square at the socket beside the shelter door to take the power cable. Carry it to the socket on Swift’s left side, opposite the steps, and press the same button to plug it in. The light above the shelter door comes on. Face the door and press E or Square to open it. Look for the Home marker when you head back from a trip.",
+      body: "Pick a flat patch on Swift’s left, opposite the steps, so a 30 m cable can reach the ship. Stand on the side where you want the door.\nThe building in your inventory is called Building crate. Press 3 or use the button shown on your visor to select it. Aim at clear ground. If you see “Too close to the ship”, aim farther from Swift. Left-click once or press R2 to place the whole shelter.\nWith empty hands, follow “Shelter socket” to the right of the door. Press E or Square to take the power cable. Follow “Ship socket” to Swift’s left side, opposite the steps. Press E or Square to plug in. The lamp above the door lights up and “Your first building” ticks off. Face the door and press E or Square to open it. Look for the Home marker when you head back from a trip.",
     },
     {
       // Runtime/Inventory.cs (DrawPackCraft), HomeCraft.cs (Destination), HomeBuild.cs (CarryingCase).
@@ -97,7 +97,7 @@ export default {
         src: "/0458-craft.webp",
         alt: "Furnace is highlighted in Craft. A copper coil wraps around the pot beside the power post’s cable reel.",
       },
-      body: "Inside the shelter, press Tab or D-pad up to open your pack. Choose Craft, select Furnace and choose Craft furnace. That spends 110 blocks and leaves 70.\nCheck the belt slot the building crate left empty. If the furnace went into your pack, move it to your belt. Equip it and aim at the floor clear of the door. Left-click or press R2 to place it. That completes “A furnace at home”.",
+      body: "Inside the shelter, press Tab or D-pad up to open your pack. Choose Craft, select Furnace and choose Craft furnace. That spends 110 blocks and leaves 70.\nCheck the belt slot the building crate left empty. If the furnace went into your pack, move it to your belt. Equip it and aim at the floor clear of the door. Left-click or press R2 to place it. That completes “A furnace at home”. If Swift is supplying power, “Power the furnace” also ticks off.",
     },
     {
       // QuestText.cs (MeltCost, WorkshopShort, Heat), JourneyNext.cs (Workshop).
@@ -107,19 +107,30 @@ export default {
         src: "/drawing-0466-survey.webp",
         alt: "At the main landing site, quartz lies north of Swift, graphite farther north and copper southeast.",
       },
-      body: "When “Find graphite” appears on your visor, return to Swift. Press E or Square to sit at the helm. Check the left screen for Ore. If it reads Wildlife, switch with N or D-pad down → More → Scanner mode. Scan for ore with Tab or D-pad down → More → Scan pulse. Look for two stacked layers beside “Graphite” on the left screen. Follow the Graphite arrow. On journeys started from build 0466 it points about 600 to 700 m from your landing site. Older saves can put graphite farther away.\nStart the engines with I or D-pad left. Hold Space or R2 to lift off. When the visor says to climb, keep holding to clear the trees. Turn left or right as shown with the mouse or right stick. Fly forward with W or the left stick.\nWhen the visor says to brake, tap X or Circle. Wait for Swift to slow down. If the gear is up, lower it with L or D-pad up. Over flat, dry ground, hold only C or L2 until touchdown. Let go before touchdown to hover.\nPress F or Triangle to leave the helm. Follow the arrow to the side door. Outside, the arrow points to the ore. Look for dark Graphite schist under the stacked layers. Select Dig on the multi-tool. If the visor shows a depth in metres, keep digging at the Graphite mark until you collect one lump. Otherwise dig the exposed rock.\nWhen “Power the furnace” appears, fly back to the Home marker. Land with Swift’s socket within 30 m of the shelter door.",
+      body: "When “Find graphite” appears on your visor, return to Swift. Press E or Square to sit at the helm. Check the left screen for Ore. If it reads Wildlife, switch with N or D-pad down → More → Scanner mode. Scan for ore with Tab or D-pad down → More → Scan pulse. Look for two stacked layers beside “Graphite” on the left screen. Follow the Graphite arrow. On journeys started from build 0466 it points about 600 to 700 m from your landing site. Older saves can put graphite farther away.\nStart the engines with I or D-pad left. Hold Space or R2 to lift off. When the visor says to climb, keep holding to clear the trees. Turn left or right as shown with the mouse or right stick. Fly forward with W or the left stick.\nWhen the visor says to brake, tap X or Circle. Wait for Swift to slow down. If the gear is up, lower it with L or D-pad up. Over flat, dry ground, hold only C or L2 until touchdown. Let go before touchdown to hover.\nPress F or Triangle to leave the helm. Follow the arrow to the side door. Outside, the arrow points to the ore. Look for dark Graphite schist under the stacked layers. Select Dig on the multi-tool. If the visor shows a depth in metres, keep digging at the Graphite mark until you collect one lump. Otherwise dig the exposed rock.",
+    },
+    {
+      // QuestText.cs (ReturnHome, SurfaceFlight, LandingStep, LeaveShip), PlaceMap.cs (HomeLabel), HomeLedger.cs (HomeCable.Length).
+      heading: "Fly home with graphite",
+      picture: {
+        src: "/start-door.webp",
+        alt: "Swift on her landing gear with the steps down.",
+      },
+      body: "Back at the helm, follow the visor to Home or the name you gave your shelter. Start the engines and lift off. Follow the turns and climb when prompted. At the brake cue, tap X or Circle once. Release W or centre the left stick while Swift slows.\nLower the gear with L or D-pad up if needed. Hold C or L2 over flat ground to land. Park with Swift’s left side within 30 m of the shelter socket. When Swift settles, press F or Triangle to stand. Follow the arrow to the side door and press E or Square to open it.",
     },
     {
       // ShipType.cs (Swift.Side and Swift.Port), QuestText.cs (Heat, Quest.Power, Quest.Steel), HomeCraft.cs, HomeBoard.cs (Lever).
       // MakerDisplay.cs and Crates.cs name the furnace output rows.
+      // Runtime/JourneyQuests.cs (CheckRoom, CheckPower), HomeLedger.cs, QuestWindow.cs (WorkshopMark).
       heading: "Power the furnace",
-      picture: photos.shelter,
-      body: "Swift leaves the power cable on the ground at takeoff. Follow the marker to the loose plug. With empty hands, press E or Square to pick it up. Carry it to the socket on Swift’s left side, opposite the steps, and press the same button to plug it in. The shelter light comes back on and the furnace has power.",
+      picture: photos.port,
+      body: "Takeoff leaves the power cable on the ground. Even if your visor already says “First steel”, reconnect the shelter. Look for “Plug” near where Swift stood. With empty hands, press E or Square to pick it up. Carry it to the socket on Swift’s left side, opposite the steps, and press the same button to plug it in. The shelter light comes back on. If a crewmate has the cable, wait for them to plug it in.",
     },
     {
+      // Runtime/Substance.cs (Smelt.Table, Batch), Maker.cs (Quest.Steel), QuestText.cs (Heat, Melt), QuestWindow.cs (TrayTarget).
       heading: "First steel",
       picture: photos.furnace,
-      body: "With empty hands, press E or Square at the furnace. Shift-click each lump or select it and press Triangle to move it to “Ore in”. Load four lumps of iron and one of graphite. Watch for the coil to glow around the pot and “Making Steel” to appear above it. The first bar in the tray completes First steel and earns your pilot one point. Shift-click or press Triangle to take steel from the lower rows marked “Bars out”.",
+      body: "With empty hands, press E or Square at the furnace. Shift-click each lump or select it and press Triangle to move it to “Ore in”. Load iron first, then one lump of graphite. Each melt uses one lump of iron and a quarter of the graphite. At “Wait for the steel”, look for the glowing coil around the pot. The first bar in the tray completes First steel and earns your pilot one point. Shift-click or press Triangle to take steel from the lower rows marked “Bars out”.",
     },
     {
       // Runtime/QuestText.cs (LightStep, Gather), Crafting.cs (Plain), Ore.cs, Substance.cs (Print.Table).

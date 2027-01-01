@@ -1,3 +1,6 @@
+0492
+- Ferns and bushes leave paths through Vesper's preview woods
+
 0491
 - When Swift is upside down, quests show how to level her first
 - Vesper crew hosts start in the same clearing as solo pilots

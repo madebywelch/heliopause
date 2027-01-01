@@ -7,7 +7,7 @@ export default {
   name: "Furnace",
   keywords: ["smelter", "smelting", "large printer", "print suits"],
   since: "0098",
-  changed: "0484",
+  changed: "0486",
   hero: photos.furnace,
   summary: "An electric furnace melts ore into bars for building and printing.",
   action: "Craft it in your backpack and place it on a finished floor clear of the door.",
@@ -47,9 +47,9 @@ export default {
     },
     {
       // Runtime/HomeShape.cs (HomeCost), HomeFire.cs (FireReading), MakerFurnace.cs, MakerDisplay.cs.
-      // JourneyQuests.cs (CheckWorkshop), QuestWindow.cs (furnaceFollowUp).
+      // JourneyQuests.cs (CheckWorkshop, CheckPower), HomeFire.cs (Cold), QuestWindow.cs (furnaceFollowUp).
       heading: "From ore to bars",
-      body: "Placing the furnace completes “A furnace at home”. You can leave it empty while you look for graphite.\nEmpty your hands and press E or Square at the furnace. The next quest, “Find graphite” or “Power the furnace”, stays visible while the tray is open. After you take the steel, check the quest there again.\nEach melt uses one lump of ore. For steel, add one lump of graphite for every four lumps of iron. The furnace uses a quarter of the graphite per melt and keeps the rest. Better ore yields more bars for the same energy.\nWithout power, the screen goes dark and the drawer stops. Ore waits in the tray on the right. With power, it slides down a chute into the open pot. The more power the furnace gets, the brighter the copper coil glows.\nThe screen above the pot shows what’s melting, seconds left, bars ready or what’s missing. When the pot fills, molten metal pours into the mould below. The drawer slides out with the finished bars.",
+      body: "Placing the furnace completes “A furnace at home”. If the shelter is plugged into Swift, “Power the furnace” completes even with the tray empty. Reconnect the loose plug after the graphite flight.\nEmpty your hands and press E or Square at the furnace. Watch the quest above the open tray. The diamond points to the next ingredient or the finished bars.\nEach melt uses one lump of ore. For steel, add one lump of graphite for every four lumps of iron. The furnace uses a quarter of the graphite per melt and keeps the rest. Better ore yields more bars for the same energy.\nWithout power, the screen goes dark and the drawer stops. Ore waits in the tray on the right. With power, it slides down a chute into the open pot. The more power the furnace gets, the brighter the copper coil glows.\nThe screen above the pot shows what’s melting, seconds left, bars ready or what’s missing. When the pot fills, molten metal pours into the mould below. The drawer slides out with the finished bars.",
       picture: photos.hearth,
     },
     {

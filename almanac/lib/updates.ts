@@ -2,6 +2,9 @@ import { builds } from "./builds";
 import { entries } from "./entries";
 
 const buildPictures: Record<string, [string, string]> = {
+  "0489": ["power-post", "/0458-post.webp"],
+  "0487": ["getting-started", "/start-door.webp"],
+  "0486": ["getting-started", "/0486-socket.webp"],
   "0485": ["getting-started", "/drawing-0466-survey.webp"],
   "0484": ["first-flight", "/ground-grid.webp"],
   "0483": ["vesper", "/0462-mist.webp"],
@@ -73,6 +76,8 @@ function illustration(id: string, src?: string) {
     };
   if (src === "/0462-graphite.webp")
     return { src, alt: "In build 0462 the quest arrow points to Graphite, 2.7 km away." };
+  if (src === "/0416-entrance.webp")
+    return { src, alt: "A shelter on flat grass on Vesper with the light on above the door." };
   if (src === "/0459-door.webp")
     return { src, alt: "In build 0459, Swift’s window shows E for Open and F for Auto-close." };
   if (src === "/0431-ore.webp")
@@ -98,6 +103,14 @@ export function buildPicture(number: string) {
 
 // Pick the picture of the action when the entry cover shows something else.
 const illustrations: [string, string, string?][] = [
+  ["Holding E to take the helm", "swift", "/helm.webp"],
+  ["The power post recipe", "power-post", "/0458-post.webp"],
+  ["Power posts show", "power-post", "/power-port-open.webp"],
+  ["The quest shows how to fly Swift home", "getting-started", "/start-door.webp"],
+  ["Plug your shelter into Swift", "getting-started", "/0486-socket.webp"],
+  ["Brace an overturned Swift", "first-flight", "/0377-hatch.webp"],
+  ["Brake once", "swift", "/start-door.webp"],
+  ["Quests opens from Pause", "first-flight", "/0456-quests.webp"],
   ["Tab shows the ground grid", "first-flight", "/ground-grid.webp"],
   ["You can see copper fall", "furnace", "/0484-copper.webp"],
   ["Quests guide you from crafting", "getting-started", "/0458-craft.webp"],

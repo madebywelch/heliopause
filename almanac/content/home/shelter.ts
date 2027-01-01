@@ -5,7 +5,7 @@ export default {
   name: "Folding shelter",
   keywords: ["tent", "portable base", "camping"],
   since: "0047",
-  changed: "0477",
+  changed: "0487",
   hero: photos.shelter,
   summary: "A folding shelter is a portable room with a lamp and an air unit. Both need power.",
   action: "Outside, select the building crate with 3 in a new journey or 5 in Creative.",
@@ -17,10 +17,19 @@ export default {
   sections: [
     {
       heading: "Face the entrance",
-      body: "Stand on the side where you want the door. Aim at open ground. “Click unfold” appears only where the shelter fits. If the ship is too close, aim farther away. Click once to place the whole shelter. Press E at the outside socket beside the door to take the power cable. Press E at the socket on Swift’s left side, opposite the steps. The lamp comes on when the ship supplies power. Open the door with E, step inside and close it. The closed shell keeps out rain and snow. A crashing ship can tear a wall. If you hear a hiss, spray sealing foam at the centre of the panel from either side.",
+      body: "Stand on the side where you want the door. Aim at open ground. “Click unfold” appears only where the shelter fits. If the ship is too close, aim farther away. Click once to place the whole shelter. Open the door with E, step inside and close it. The closed shell keeps out rain and snow. A crashing ship can tear a wall. If you hear a hiss, spray sealing foam at the centre of the panel from either side.",
       picture: {
         src: "/0416-door.webp",
         alt: "Inside the shelter, the air unit sits to the left of the double doors and the lamp hangs above them.",
+      },
+    },
+    {
+      // Runtime/HomeYard.cs (CableReach, Watch), QuestWindow.cs (WorkshopMark), JourneyQuests.cs (CheckRoom).
+      heading: "Plug the shelter into Swift",
+      body: "With empty hands, face the socket to the right of the door. Press E or Square to take the cable. Follow “Ship socket” to Swift’s left side, opposite the steps. Press E or Square again. The lamp above the door comes on and “Your first building” completes.\nIf the cable falls short, stow it at the shelter and park Swift closer. After takeoff, look for the loose plug on the ground where Swift stood.",
+      picture: {
+        src: "/0486-socket.webp",
+        alt: "A plug under a raised black cover to the right of the shelter doors.",
       },
     },
     {

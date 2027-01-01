@@ -11,7 +11,7 @@ export default {
   order: 5,
   since: "0116",
   // Runtime/DoorHabits.cs, Hands.cs and HandsTools.cs (tap or hold Use).
-  changed: "0486",
+  changed: "0489",
   related: [
     "vesper",
     "ochre",
@@ -45,20 +45,20 @@ export default {
   },
   sections: [
     {
-      // Runtime/Expedition.cs (HandReach, ReachFor), Crafting.cs, Instruments.cs (HandLabel, WalkingAction, AimLine).
+      // Runtime/Expedition.cs (HandReach, ReachFor, waitForRollRelease), Crafting.cs, Instruments.cs (HandLabel, WalkingAction, AimLine).
       heading: "Find the door controls",
       keywords: ["no prompt", "arm’s reach", "auto-close"],
-      body: "Walk within 2 m of the side door and aim at it. Tap E or Square for Open or Close. To have the door close behind you, hold the same button for options, point at “Auto-close on” and release. The printer and helm seat also show their controls within 2 m.",
+      body: "Walk within 2 m of the side door and aim at it. Tap E or Square for Open or Close. To have the door close behind you, hold the same button for options, point at “Auto-close on” and release. The printer and helm seat also show their controls within 2 m. If you hold E as you sit down, Swift ignores that key until you release it. Press E again to roll right.",
       picture: {
         src: "/0463-door.webp",
         alt: "Swift’s door wheel shows “Open” above “Release” and “Auto-close on” highlighted below.",
       },
     },
     {
-      // Footing.cs and GravityMotor.cs (AlongSwift).
+      // Footing.cs and GravityMotor.cs (AlongSwift), DoorHabits.cs (HelmBrace), Expedition.cs.
       heading: "Leave Swift and climb back aboard",
       keywords: ["side hatch", "boarding", "stuck on steps", "walking in place"],
-      body: "From the helm, press F to stand. Walk back and face the side door on your left. Press E. Wait for the steps to unfold, then walk down. To reach the stern, turn along the hull. You can run past the engines.\nYou can approach the open door at an angle. Keep walking towards the middle of the bottom step. Your boots line up with it even if Swift leans on a slope.\nIf Swift has toppled, stand beneath the open doorway. Look up at the sill and press Space to pull yourself aboard.",
+      body: "From the helm, press F to stand. Walk back and face the side door on your left. Press E. Wait for the steps to unfold, then walk down. To reach the stern, turn along the hull. You can run past the engines.\nYou can approach the open door at an angle. Keep walking towards the middle of the bottom step. Your boots line up with it even if Swift leans on a slope.\nIf Swift has toppled and you’re outside, stand beneath the open doorway. Look up at the sill and press Space to pull yourself aboard.\nTrapped upside down at the helm with DRIVE LOCKED? Press F to stand. Turn to the door behind the seat. Aim at its frame and press F or Triangle at “Brace frame”. Look for “Frame braced” before returning to the seat.",
       picture: {
         src: "/0420-steps.webp",
         alt: "Two orange-edged steps below Swift’s open door, seen from the stern.",

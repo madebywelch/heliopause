@@ -58,8 +58,16 @@ def main():
         print("\n".join(whole))
         return 0
     asked = re.sub(r"^(legacy:|relief:)?(bare:)?", "", sys.argv[3])
+    views = asked.split(",")
+    # HomeViews.Run selects these PrinterOrder scenarios by the entire request.
+    # home-order itself uses Wanted and can still be combined with other views.
+    separate = {"home-furnace", "home-workshop-mark", "home-quests", "home-quest-keys",
+                "home-attributes", "home-oil-plan", "home-copper-plan"}
+    if len(views) > 1 and separate.intersection(views):
+        print(f"LOOK FAIL run each view separately with HELIOPAUSE_LOOK_VIEWS set to one name: {asked}")
+        return 1
     # What follows a slash or a colon chooses parts inside one view.
-    wrong = [n for n in asked.split(",") if asked and not known(re.split("[/:]", n)[0], found, stems)]
+    wrong = [n for n in views if asked and not known(re.split("[/:]", n)[0], found, stems)]
     for name in wrong:
         near = difflib.get_close_matches(name, whole, 3)
         print(f"LOOK FAIL no view is called '{name}'." + (f" Close: {', '.join(near)}" if near else ""))

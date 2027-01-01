@@ -983,6 +983,32 @@ namespace Heliopause
             return true;
         }
 
+        // The lit side of a wood and soil caught between outcrops support
+        // taller clumps. Let the low mat run farther down the same seams.
+        // Use potential shade so streaming a crown cannot move a root.
+        static float BrushEdge(in Habitat h)
+        {
+            float wood=Mathf.Max(h.Fringe,4*h.StandingCanopy*(1-h.StandingCanopy));
+            float ledge=Mathf.InverseLerp(.08f,.42f,h.Rock)*(.55f+.45f*h.Cracks);
+            return Mathf.Max(wood,ledge);
+        }
+
+        static float BrushCover(double east,double north,int species,in Habitat h,float chance)
+        {
+            if(chance<=0 || h.Clearance<=2.4f) return chance;
+            float edge=BrushEdge(h);
+            float influence=Mathf.Max(edge,h.StandingCanopy);
+            if(influence<=0) return chance;
+            // Share winding breaks between all three layers across patch borders.
+            float seam=Noise(RotateBand(Point(east/Radius,north/Radius))*.11f);
+            float shelter=Mathf.InverseLerp(.48f,.18f,h.Wind)*Mathf.InverseLerp(.47f,.75f,h.Moisture);
+            float pocket=seam+.14f*edge*shelter-.08f*h.StandingCanopy;
+            float fill=species==1 ? Mathf.InverseLerp(.44f,.61f,pocket) :
+                Mathf.InverseLerp(.36f,.53f,pocket);
+            float gain=species==1 ? 1.35f : species==2 ? .55f : 0;
+            return chance*Mathf.Lerp(1,fill*(1+gain*edge*shelter),influence);
+        }
+
         static bool Recruit(int world,int species,double e,double b,float y,Vector3 normal,uint state,
             List<Lode> lodes,bool nuts,out Habitat habitat,out int variant,out float poison,out bool vacant)
         {
@@ -1008,7 +1034,10 @@ namespace Heliopause
                 if(species==0 && RowsForTrees(world)!=TreeRows)
                     chance*=Mathf.Lerp(.5f,1,Mathf.InverseLerp(.12f,.43f,habitat.Wooded));
                 else if(world==0 && ReliefMap.Revision==4 && species>0)
+                {
                     chance=BankCover(e,b,species,habitat,chance);
+                    chance=BrushCover(e,b,species,habitat,chance);
+                }
                 vacant=Draw(ref selection)>chance;
                 if(vacant && !nuts) return false;
             }
@@ -1093,6 +1122,8 @@ namespace Heliopause
                     // A thicket spans several four metre root cells. Damp, sheltered
                     // ground extends its margin, where the fronds stay short.
                     float open=Mathf.InverseLerp(0,.55f,habitat.Region.Meadow);
+                    if(world==0 && ReliefMap.Revision==4 && habitat.Clearance>2.4f)
+                        open*=1-BrushEdge(habitat);
                     float pocket=Noise(RotateBand(point)*.11f)
                         +.24f*(habitat.Moisture-.62f)-.18f*(habitat.Wind-.25f);
                     float density=Mathf.InverseLerp(.43f,.61f,pocket);
