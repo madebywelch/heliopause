@@ -329,16 +329,20 @@ namespace Heliopause
                 m.c2.z+=hold;
                 p=clamp(mass+mul(inverse(m),r),0,size);
             }
-            Emit(ox+p.x,oy+p.y,oz+p.z,p+float3((float)(ox-x),oy-y,(float)(oz-z)),normalizesafe(slope,float3(0,1,0)));
+            Emit(ox+p.x,oy+p.y,oz+p.z,p+float3((float)(ox-x),oy-y,(float)(oz-z)),normalizesafe(slope,float3(0,1,0)),untouched);
         }
 
-        void Emit(double ex,float ey,double ez,float3 local,float3 normal)
+        void Emit(double ex,float ey,double ez,float3 local,float3 normal,bool untouched)
         {
             var c=field.At(ex,ez);
             var s=field.Evaluate(ex,ey,ez,c);
             field.Paint(ex,ez,out var up,out var cover,out float rock);
             float depth=c.height-ey;
             bool surface=abs(depth)<.012f && s.touch>.02f;
+            // A fitted vertex can miss the crease between two terrain triangles
+            // by centimetres. Keep the hillside paint when the cell is intact
+            // and the nearest cut is farther away than that fit error.
+            surface|=untouched && field.tube.active && s.touch>abs(depth)+.02f;
             if(surface) { normal=up; depth=0; }
             var inside=field.Evaluate(ex-normal.x*.05,ey-normal.y*.05f,ez-normal.z*.05,c);
             // Poured ground has no vegetation. Use its cover channel for the cuttings.

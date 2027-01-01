@@ -67,7 +67,7 @@ namespace Heliopause
                 get
                 {
                     if(Equipped==Tool.Fitting && (Selected>=Inventory.BeltSize || this[Selected]!=Tool.Fitting)) return false;
-                    if(Selected>=Inventory.SlotCount || !Outfits.Known(Outfit) || !(Suit>=0 && Suit<=Outfits.Of(Outfit).Tank) || OnSuit && Outfit==Outfit.None || OnSuit && Refilling ||
+                    if(Selected>=Inventory.SlotCount || !Outfits.Known(Outfit) || !(Suit>=0 && Suit<=Outfits.Of(Outfit).Tank) || OnSuit && !Outfits.Suited(Outfit) || OnSuit && Refilling ||
                         !ItemStore.Valid(Pack,ItemStore.Pack) || Equipped==Tool.Cartridge || Equipped!=Tool.None && !Items.Known(Equipped) ||
                         Held!=Tool.None && Held!=Tool.Cartridge && Held!=Equipped ||
                         Scoped && Held!=Tool.Monocular && !(Held==Tool.Grip && Mode==GripMode.Look)) return false;
@@ -108,10 +108,11 @@ namespace Heliopause
             public readonly void Write(BinaryWriter writer)
             {
                 // The belt and pack use 32 slots. Keep pickup history even if the ore was spent.
-                writer.Write((byte)(Selected|(FirstGraphite?128:0)));
+                // The third outfit bit shares the selection byte above the 32 slots.
+                writer.Write((byte)(Selected|((int)Outfit&4)<<3|(FirstGraphite?128:0)));
                 writer.Write((byte)Equipped);
                 writer.Write((byte)Held);
-                writer.Write((byte)((Scoped?1:0)|(OnSuit?2:0)|(Refilling?4:0)|(int)Outfit<<3|(OnBack?32:0)|(VisorNeeded?64:0)|(FirstIron?128:0)));
+                writer.Write((byte)((Scoped?1:0)|(OnSuit?2:0)|(Refilling?4:0)|((int)Outfit&3)<<3|(OnBack?32:0)|(VisorNeeded?64:0)|(FirstIron?128:0)));
                 writer.Write(Suit);
                 int filled=0;
                 foreach(var s in Pack) if(!s.Empty) filled++;
@@ -150,7 +151,8 @@ namespace Heliopause
             {
                 state=default;
                 byte selection=reader.ReadByte();
-                state.Selected=(byte)(selection&127);
+                if((selection&64)!=0) return false;
+                state.Selected=(byte)(selection&31);
                 state.FirstGraphite=(selection&128)!=0;
                 state.Equipped=(Tool)reader.ReadByte();
                 state.Held=(Tool)reader.ReadByte();
@@ -161,7 +163,7 @@ namespace Heliopause
                 state.VisorNeeded=(flags&64)!=0;
                 state.FirstIron=(flags&128)!=0;
                 state.OnBack=(flags&32)!=0;
-                state.Outfit=(Outfit)((flags>>3)&3);
+                state.Outfit=(Outfit)(((flags>>3)&3)|((selection>>3)&4));
                 state.Suit=reader.ReadDouble();
                 state.Pack=new ItemStack[ItemStore.Pack];
                 int last=-1;

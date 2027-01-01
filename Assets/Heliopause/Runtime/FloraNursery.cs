@@ -17,7 +17,7 @@ namespace Heliopause
         bool Nursed => game.AtTitle || game.Boarding;
         // Meshes and patches, together, since the one brings the other.
         internal (int ready,int all) Raised { get; private set; }
-        internal bool Growing => !forest || GrownPatches>0 || waiting>0 || waitingForHunts;
+        internal bool Growing => !forest || GrownPatches>0 || waiting>0 || waitingForHunts || waitingForLitter;
 
         void Raise(double until)
         {

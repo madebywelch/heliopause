@@ -165,11 +165,148 @@ namespace Heliopause
             return (site,away,id,tray,oven);
         }
 
-        internal QuestPlan BuildQuest(int quest,(HomeSite site,bool away,ushort id,ItemStore tray,Furnace oven) sources)
+        // Aim and scanner queries read live sources even between pickups.
+        Matter QuestOre(Quest quest)
+        {
+            ResolveQuest((int)quest,QuestSources((int)quest,null),true,out var ore);
+            return ore;
+        }
+
+        internal QuestPlan BuildQuest(int quest,(HomeSite site,bool away,ushort id,ItemStore tray,Furnace oven) sources) =>
+            ResolveQuest(quest,sources,false,out _);
+
+        QuestPlan ResolveQuest(int quest,(HomeSite site,bool away,ushort id,ItemStore tray,Furnace oven) sources,
+            bool oreOnly,out Matter oreTarget)
         {
             var (site,away,id,tray,oven)=sources;
             bool Has(HomeKind part) => site?.Has(part)==true;
             bool room=site?.Standing==true;
+            const int nearOre=60;
+            int Count(Tool item) => Pack.Store.Holds(item);
+            // All cases share one tool ID. Prefer the selected copy, then the belt.
+            int CaseSlot(HomeKind kind)
+            {
+                if(Pack.HeldFitting==kind) return Pack.FittingSlot;
+                var slots=Pack.Store.Slots;
+                for(int i=0;i<slots.Length;i++)
+                    if(!slots[i].Empty && slots[i].Fitting==kind) return i;
+                return -1;
+            }
+            bool powered=room && !HomeField.Cold(site);
+            int steelRow=SteelRecipe-1;
+            var steel=Smelt.Table[steelRow];
+            var carbon=Array.Find(steel.With,p=>p.Ore==Matter.Graphite);
+            var ironOre=steel.Input;
+            var graphiteOre=Stuff.Item(carbon.Ore);
+            int InTray(Tool item) => tray?.Holds(item)??0;
+            bool melting=oven?.State.Recipe==steelRow+1;
+            bool iron=InTray(steel.Input)>=steel.Batch;
+            bool graphite=InTray(graphiteOre)>0 || oven!=null && tray!=null && oven.Lacks(tray,steelRow)<0;
+            var idQuest=(Quest)quest;
+            bool done=QuestDone(idQuest);
+            bool home=room && !away;
+            // Tab scans at the helm. The pack and placement controls are on foot.
+            bool onSite=home && Outside && Seat!=Station.Helm;
+            var lamp=Print.Table[Print.Row(Tool.Lamp)-1].Price;
+            var can=Print.Table[Print.Row(Tool.Canister)-1].Price;
+            var bars=HomeLedger.Bars(Pack.Store,Goods.Guest?null:Stores);
+            bool Printing(Tool item) => Goods.State.Recipe==Print.Row(item);
+
+            Matter HeatOre()
+            {
+                if(!onSite || tray==null || !powered || oven?.State.Starved==true || melting) return Matter.Air;
+                if(!iron) return Count(ironOre)==0?Matter.Iron:Matter.Air;
+                return !graphite && Count(graphiteOre)==0?Matter.Graphite:Matter.Air;
+            }
+            Matter SteelOre() => InTray(Tool.Steel)>0?Matter.Air:HeatOre();
+
+            bool InFurnace(Matter rock) => InTray(Stuff.Item(rock))>0 || oven?.State.Recipe==Smelt.Row(rock);
+            bool Missing(Matter rock) => Count(Stuff.Item(rock))==0 && !InFurnace(rock);
+            var need=idQuest==Quest.Lamp && !Printing(Tool.Lamp)?lamp.Beyond(bars):default;
+            bool glass=need.Glass>0 && need.Glass>InTray(Tool.Glass);
+            bool wire=need.Wire>0 && need.Wire>InTray(Tool.Wire);
+            Matter LampOre()
+            {
+                // Finish the mining trip before sending the pilot back for either melt.
+                if(need.Steel==0)
+                {
+                    bool quartz=glass && Missing(Matter.Quartz);
+                    bool copper=wire && Missing(Matter.Copper);
+                    if(quartz && (!copper || AtOre(Matter.Quartz) || !AtOre(Matter.Copper))) return Matter.Quartz;
+                    if(copper) return Matter.Copper;
+                }
+                if(need.Steel>0 && (need.Glass==0 || InTray(Tool.Glass)==0) && (need.Wire==0 || InTray(Tool.Wire)==0))
+                    return SteelOre();
+                return Matter.Air;
+            }
+
+            var canLack=idQuest==Quest.Canister && !done && !Printing(Tool.Canister)?can.Beyond(bars):default;
+            var copperItem=Stuff.Item(Matter.Copper);
+            bool Loaded(Shipment job)
+            {
+                if(job?.Lumps==null) return false;
+                foreach(var lump in job.Lumps)
+                    if(lump.Item==copperItem && !lump.Empty) return true;
+                return false;
+            }
+            Shipment box=null;
+            if(idQuest==Quest.Copper)
+            {
+                int best=0;
+                for(int i=0;i<Manifest.Capacity;i++)
+                {
+                    if(Manifest[i] is not { Kind:FreightKind.Ore } job) continue;
+                    int score=(Loaded(job)?10:0)+(job.Stage switch
+                    {
+                        FreightStage.Carried when job.Carrier==FreightPeer=>5,
+                        FreightStage.Slung=>4, FreightStage.Ground=>3, _=>1
+                    });
+                    if(score>best) (best,box)=(score,job);
+                }
+            }
+            bool printed=box!=null;
+            var boxPrice=idQuest==Quest.Copper?Print.Table[Print.Row(Tool.Box)-1].Price:default;
+            var boxLack=idQuest!=Quest.Copper || done || printed || Printing(Tool.Box)?default:boxPrice.Beyond(bars);
+            bool loaded=Loaded(box),hung=box?.Stage==FreightStage.Slung;
+            bool held=box?.Stage==FreightStage.Carried && box.Carrier==FreightPeer;
+            bool atCut=printed && !loaded && AtOre(Matter.Copper);
+            bool moveCloser=false;
+            Matter BoxOre()
+            {
+                if(boxLack.Steel>0) return SteelOre();
+                if(boxLack.Kg>0 && InTray(Tool.Carbon)==0 && Missing(Matter.Graphite)) return Matter.Graphite;
+                if(loaded || !printed) return Matter.Air;
+                if(!atCut) return hung?Matter.Copper:Matter.Air;
+                if(held) return Matter.Copper;
+                if(box.Stage!=FreightStage.Ground || !box.Spot.Locate(this,out var pose)) return Matter.Air;
+                var face=Cutter.Mining;
+                moveCloser=face.Aimed && face.Ore==Matter.Copper && (pose.position-face.Point).sqrMagnitude>=100;
+                return moveCloser?Matter.Air:Matter.Copper;
+            }
+
+            var quote=idQuest==Quest.Oil?Build.Recipe(HomeKind.OilTank):default;
+            var tank=quote.Cost;
+            bool fitted=idQuest==Quest.Oil && Has(HomeKind.OilTank);
+            int tankSlot=idQuest==Quest.Oil?CaseSlot(HomeKind.OilTank):-1;
+            bool paid=fitted || tankSlot>=0;
+            bool fetchSteel=idQuest==Quest.Oil && !Pack.Open && !paid && quote.Why==HomeRefusal.Steel && Stores.Holds(Tool.Steel)>0;
+            bool printCan=idQuest==Quest.Oil && Count(Tool.Canister)==0 && Stores.Holds(Tool.Canister)==0 && !Printing(Tool.Canister);
+            int steelBars=bars.Steel;
+            bool full=idQuest==Quest.Oil && CarryingOil;
+            bool canSteel=printCan && steelBars<can.Steel;
+            bool tankSteel=!fetchSteel && !paid && steelBars<tank.Steel;
+
+            var wanted=done?Matter.Air:idQuest switch
+            {
+                Quest.Lamp=>LampOre(),
+                Quest.Canister when canLack.Kg>0=>SteelOre(),
+                Quest.Oil when canSteel || Count(Tool.Canister)>0 && full && tankSteel=>SteelOre(),
+                Quest.Copper=>BoxOre(),
+                _=>Matter.Air
+            };
+            oreTarget=wanted;
+            if(oreOnly) return default;
+
             bool pad=Hands.OnPad;
             string Sign(Ctx context,Btn button) => Heliopause.Hands.Sign(Settings.Physical(context,button)).ToString();
             string Foot(string key,Btn button) => pad?Sign(Ctx.Foot,button):KeyMap.Cap(KeyMap.Place.Foot,key);
@@ -210,7 +347,6 @@ namespace Heliopause
             }
             string Scan(Matter ore) => !Pack.ScannerEquipped?scan:Pack.ScannedOre==Ore.Of(ore).Name?cut:
                 Pack.Scanner.Aiming?$"Look for {Ore.Of(ore).Name} on bare rock.":Aim(ore);
-            const int nearOre=60;
             string Mine(Matter ore)
             {
                 bool digging=Pack.Function==Tool.Mover;
@@ -489,7 +625,6 @@ namespace Heliopause
                 return Flight(Map.FollowedName(OceanWorld.World)==name?$"Fly to {name}.":sweepStep);
             }
             string unfold=$"{(pad?Sign(Ctx.Kit,Btn.R2):click)}   Place the Building crate on clear ground.";
-            int Count(Tool item) => Pack.Store.Holds(item);
             int stock=Home.BuildStock(site);
             // The starting crate goes into the shelter before the Builder can spend it.
             if(!room && (Crew?.Active!=true || Crew.IsHost) && Count(Tool.Kit)>0) stock-=Items.KitKg;
@@ -498,15 +633,6 @@ namespace Heliopause
                 if(cost.Kg==0) return "";
                 var lack=cost.Beyond(new HomeCost(available??stock)+Home.Bars(site));
                 return QuestShortfall(lack,site);
-            }
-            // All cases share one tool ID. Prefer the selected copy, then the belt.
-            int CaseSlot(HomeKind kind)
-            {
-                if(Pack.HeldFitting==kind) return Pack.FittingSlot;
-                var slots=Pack.Store.Slots;
-                for(int i=0;i<slots.Length;i++)
-                    if(!slots[i].Empty && slots[i].Fitting==kind) return i;
-                return -1;
             }
             int furnaceSlot=CaseSlot(HomeKind.Furnace),postSlot=CaseSlot(HomeKind.PowerPost);
             bool postUp=Has(HomeKind.PowerPost);
@@ -544,13 +670,6 @@ namespace Heliopause
             (bool,QuestStep) FitRow(QuestStep current,QuestStage stage,string instruction,bool fitted=false) =>
                 (fitted || current.Stage>stage,current.Stage==stage || stage==QuestStage.Select && current.Stage==QuestStage.Stow?current:instruction);
 
-            bool powered=room && !HomeField.Cold(site);
-            int steelRow=SteelRecipe-1;
-            var steel=Smelt.Table[steelRow];
-            var carbon=Array.Find(steel.With,p=>p.Ore==Matter.Graphite);
-            var ironOre=steel.Input;
-            var graphiteOre=Stuff.Item(carbon.Ore);
-            int InTray(Tool item) => tray?.Holds(item)??0;
             // Bars in the furnace still need collecting before the pack or printer can spend them.
             HomeCost StillToMake(HomeCost lack)
             {
@@ -559,9 +678,6 @@ namespace Heliopause
                 return lack.Beyond(new HomeCost(0,steel:Output(Substance.Steel),glass:Output(Substance.Glass),
                     wire:Output(Substance.Wire),carbon:Output(Substance.Carbon)));
             }
-            bool melting=oven?.State.Recipe==steelRow+1;
-            bool iron=InTray(steel.Input)>=steel.Batch;
-            bool graphite=InTray(graphiteOre)>0 || oven!=null && tray!=null && oven.Lacks(tray,steelRow)<0;
             string Inputs()
             {
                 if(melting || InTray(Tool.Steel)>0) return "";
@@ -591,16 +707,11 @@ namespace Heliopause
             QuestStep Cable(string text) => new(text,HomeKind.PowerPost,stage:QuestStage.Connect);
             string takeSteel="Take the steel from the furnace.";
             QuestStep Building() => Pack.Function==Tool.Kit?unfold:Equip(Tool.Kit);
-            var idQuest=(Quest)quest;
-            bool done=QuestDone(idQuest);
             QuestStep Charge() => !done && site?.Cable.Plugged==true && site.Cable.Lever==HomeLever.FromShip?
                 new QuestStep("Check Swift’s power."):
                 site?.Cable.Plugged==true && site.Cable.Lever==HomeLever.Off?
                     Cable($"Press {use} twice at the power post lever to charge your home."):
                     Cable($"{use}   {HomeBoard.ChargeHome} at the power post lever.");
-            bool home=room && !away;
-            // Tab scans at the helm. The pack and placement controls are on foot.
-            bool onSite=home && Outside && Seat!=Station.Helm;
             QuestStep? RecoverPort()
             {
                 if(!home || !socket || site.Cable.Plugged || site.Cable.Carrier>=0 && Home.Carried!=site) return null;
@@ -690,14 +801,13 @@ namespace Heliopause
                     return Connect();
                 }
                 if(oven?.State.Starved==true) return Oven("The furnace needs more power.");
-                if(!melting && !iron) return Count(steel.Input)>0?Oven(iron1,steel.Input):DigIron();
-                if(!melting && !graphite) return Count(graphiteOre)>0?Oven(graphite1,graphiteOre):FlightStep(Matter.Graphite);
+                var gather=HeatOre();
+                if(gather==Matter.Iron) return DigIron();
+                if(gather==Matter.Graphite) return FlightStep(gather);
+                if(!melting && !iron) return Oven(iron1,steel.Input);
+                if(!melting && !graphite) return Oven(graphite1,graphiteOre);
                 return Melt(wait);
             }
-            var lamp=Print.Table[Print.Row(Tool.Lamp)-1].Price;
-            var can=Print.Table[Print.Row(Tool.Canister)-1].Price;
-            var bars=HomeLedger.Bars(Pack.Store,Goods.Guest?null:Stores);
-            bool Printing(Tool item) => Goods.State.Recipe==Print.Row(item);
             string PrintIt(Tool item) => item==Tool.Canister?"Print an oil canister aboard Swift.":$"Print the {Items.Of(item).Name} aboard Swift.";
             QuestStep Printer(Tool item) => new(Printing(item)?Goods.State.Finished?$"Take the {Items.Of(item).Name} from the printer.":"Wait for the printer.":
                 PrintIt(item),HomeKind.Printer);
@@ -801,7 +911,6 @@ namespace Heliopause
                         (melting || graphite,done || Count(graphiteOre)>0 || graphite || melting?Oven(graphite1,graphiteOre):FlightStep(Matter.Graphite)),
                         (false,Melt(wait)));
                 case Quest.Canister:
-                    var canLack=done || Printing(Tool.Canister)?default:can.Beyond(bars);
                     return new(done,"Oil canister","Make a canister for carrying oil.",
                         new[] { new[] { new QuestCost(Tool.Steel,$"{can.Steel} steel for a 20 L oil canister",bars.Steel) } },StillNeeded(StillToMake(canLack)),
                         "Your oil canister is ready.","",
@@ -844,25 +953,11 @@ namespace Heliopause
                         (Has(first.Kind),Furnish(first)),
                         (false,Furnish(second)));
                 case Quest.Lamp:
-                    var need=Printing(Tool.Lamp)?default:lamp.Beyond(bars);
                     QuestStep LightStep()
                     {
                         if(need.Kg==0) return Printer(Tool.Lamp);
-                        bool InFurnace(Matter rock) => InTray(Stuff.Item(rock))>0 || oven?.State.Recipe==Smelt.Row(rock);
-                        bool Missing(Matter rock) => Count(Stuff.Item(rock))==0 && !InFurnace(rock);
-                        QuestStep Gather(Matter rock) => new(Mine(rock),gather:rock);
-
-                        // Finish the mining trip before sending the pilot back for either melt.
-                        bool glass=need.Glass>InTray(Tool.Glass);
-                        bool wire=need.Wire>InTray(Tool.Wire);
-                        if(need.Steel==0)
-                        {
-                            bool quartz=glass && Missing(Matter.Quartz);
-                            bool copper=wire && Missing(Matter.Copper);
-                            if(quartz && AtOre(Matter.Quartz)) return Gather(Matter.Quartz);
-                            if(copper && AtOre(Matter.Copper)) return Gather(Matter.Copper);
-                            if(quartz || copper) return FlightStep(quartz?Matter.Quartz:Matter.Copper);
-                        }
+                        if(wanted is Matter.Quartz or Matter.Copper)
+                            return AtOre(wanted)?new QuestStep(Mine(wanted),gather:wanted):FlightStep(wanted);
                         // The furnace is out of reach until the pilot is back.
                         if(room && !onSite)
                         {
@@ -898,28 +993,13 @@ namespace Heliopause
                         (false,new QuestStep("Take the Hand lamp.",HomeKind.Printer)));
                 case Quest.Copper:
                 {
-                    var price=Print.Table[Print.Row(Tool.Box)-1].Price;
-                    var copper=Stuff.Item(Matter.Copper);
-                    bool Loaded(Shipment job) => job?.Lumps!=null && Array.Exists(job.Lumps,s=>s.Item==copper && !s.Empty);
-                    Shipment box=null;
-                    int best=0;
-                    for(int i=0;i<Manifest.Capacity;i++)
-                    {
-                        if(Manifest[i] is not { Kind:FreightKind.Ore } job) continue;
-                        int score=(Loaded(job)?10:0)+(job.Stage switch
-                        {
-                            FreightStage.Carried when job.Carrier==FreightPeer=>5,
-                            FreightStage.Slung=>4, FreightStage.Ground=>3, _=>1
-                        });
-                        if(score>best) (best,box)=(score,job);
-                    }
-                    bool printed=box!=null;
-                    var lack=done || printed || Printing(Tool.Box)?default:price.Beyond(bars);
+                    var price=boxPrice;
+                    var lack=boxLack;
                     QuestStep Supplies()
                     {
                         if(lack.Steel>0) return Materials(false);
                         if(InTray(Tool.Carbon)>0) return Collect("Take the carbon from the furnace.");
-                        if(InTray(graphiteOre)==0 && Count(graphiteOre)==0 && oven?.State.Recipe!=Smelt.Row(Matter.Graphite))
+                        if(wanted==Matter.Graphite)
                             return AtOre(Matter.Graphite)?new QuestStep(Mine(Matter.Graphite),gather:Matter.Graphite):FlightStep(Matter.Graphite);
                         if(!home || !powered) return Heat();
                         if(InTray(ironOre)>0) return Oven("Take the Iron out to melt Graphite alone.");
@@ -927,9 +1007,6 @@ namespace Heliopause
                         return Oven("Put Graphite alone in the furnace.",graphiteOre);
                     }
 
-                    bool loaded=Loaded(box),hung=box?.Stage==FreightStage.Slung;
-                    bool held=box?.Stage==FreightStage.Carried && box.Carrier==FreightPeer;
-                    bool atCut=printed && !loaded && AtOre(Matter.Copper);
                     bool arrived=loaded && home && Settled;
                     QuestStep PickUp() => new($"{use}   Pick up the ore box.",stage:QuestStage.PickBox,slot:box.Slot);
                     QuestStep Hang()
@@ -949,11 +1026,9 @@ namespace Heliopause
                         if(!atCut) return FlightStep(Matter.Copper);
                         if(hung) return Lower();
                         if(held) return new($"{use}   Set the box on dry ground within 10 m of Copper.",gather:Matter.Copper);
-                        if(box.Stage!=FreightStage.Ground || !box.Spot.Locate(this,out var pose)) return PickUp();
-                        var face=Cutter.Mining;
-                        if(face.Aimed && face.Ore==Matter.Copper && (pose.position-face.Point).sqrMagnitude>=100)
+                        if(moveCloser)
                             return new($"{use}   Pick up the box and move it closer.",stage:QuestStage.PickBox,slot:box.Slot);
-                        return new(Mine(Matter.Copper),gather:Matter.Copper);
+                        return wanted==Matter.Copper?new QuestStep(Mine(wanted),gather:wanted):PickUp();
                     }
                     QuestStep Return()
                     {
@@ -968,7 +1043,7 @@ namespace Heliopause
                         for(int i=0;i<Furnace.Half;i++)
                         {
                             var slot=tray.Slots[i];
-                            if(slot.Empty || slot.Item==copper && slot.Count<Stuff.Lumps)
+                            if(slot.Empty || slot.Item==copperItem && slot.Count<Stuff.Lumps)
                                 return held?Oven($"{use}   Tip the ore box into the furnace."):PickUp();
                         }
                         return Oven(held?$"Tray full. {use}   Set the box down.":"Tray full. Clear an input slot in the furnace.");
@@ -985,22 +1060,13 @@ namespace Heliopause
                         (false,done || !arrived?"Tip the box into the furnace.":Deliver()));
                 }
                 case Quest.Oil:
-                    var quote=Build.Recipe(HomeKind.OilTank);
-                    var tank=quote.Cost;
-                    bool fitted=Has(HomeKind.OilTank);
-                    int tankSlot=CaseSlot(HomeKind.OilTank);
-                    bool paid=fitted || tankSlot>=0;
                     var tankStep=fitted || done?default:FitStep(HomeKind.OilTank,tankSlot);
-                    bool fetchSteel=!Pack.Open && !paid && quote.Why==HomeRefusal.Steel && Stores.Holds(Tool.Steel)>0;
-                    bool printCan=Count(Tool.Canister)==0 && Stores.Holds(Tool.Canister)==0 && !Printing(Tool.Canister);
                     var bill=(paid?default:tank)+(printCan?can:default);
                     // The printer can use ship stores. The tank needs its steel in the pack.
-                    int steelBars=bars.Steel;
                     int usable=Math.Min(steelBars,quote.Steel+(printCan?can.Steel:0));
                     var supplies=new HomeCost(quote.Blocks,usable);
                     string fill=$"Hold {dig} on the middle of a black seep.";
                     string pour=$"{use}   Pour the oil in at the red inlet.";
-                    bool full=CarryingOil;
                     bool inHand=Pack.Held==Tool.Canister && Pack.CanisterSlot>=0 && Pack.Store.Slots[Pack.CanisterSlot].Charge>0;
                     QuestStep Seep()
                     {
@@ -1026,11 +1092,11 @@ namespace Heliopause
                         printCan?new[] { tankCost,canCost }:new[] { tankCost };
                     return new(done,"Oil at home","Store oil in a tank.",oilCosts,done?"":QuestShortfall(StillToMake(bill.Beyond(supplies)),site),
                         "The oil is in your tank.","",
-                        (Count(Tool.Canister)>0,printCan && steelBars<can.Steel?Materials(false):
+                        (Count(Tool.Canister)>0,canSteel?Materials(false):
                             printCan || Printing(Tool.Canister)?Printer(Tool.Canister):"Take the oil canister from Swift’s stores."),
                         (full,Seep()),
                         fetchSteel?(false,new QuestStep("Move steel from Swift to your pack.")):
-                        !paid && steelBars<tank.Steel?(false,Materials(false)):FitRow(tankStep,QuestStage.Craft,"Craft an oil tank in your pack.",fitted),
+                        tankSteel?(false,Materials(false)):FitRow(tankStep,QuestStage.Craft,"Craft an oil tank in your pack.",fitted),
                         FitRow(tankStep,QuestStage.Belt,"Move the oil tank to your belt.",fitted),
                         FitRow(tankStep,QuestStage.Select,"Select the oil tank.",fitted),
                         !fitted && away && room?(false,new QuestStep(back)):FitRow(tankStep,QuestStage.Place,Set(HomeKind.OilTank),fitted),

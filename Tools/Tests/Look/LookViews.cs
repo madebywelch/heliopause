@@ -3535,6 +3535,14 @@ namespace Heliopause
             float sunward=Mathf.Atan2(light.x,light.z)*Mathf.Rad2Deg;
             if(Wished!=Only) { Strip(game.suit,Outfit.None); Strip(game.pilot,Outfit.None); }
 
+            // Registered names take precedence over legacy families such as "swift".
+            if(HasRegisteredView(Only))
+            {
+                yield return Gear();
+                yield return NamedViews(light,sunward);
+                yield break;
+            }
+
             if(Only.StartsWith("title"))
             {
                 yield return Title();
@@ -3894,7 +3902,7 @@ namespace Heliopause
             }
 
             // Snow goes to the cold end of Rime, so it runs alone.
-            if(Only.StartsWith("snow",StringComparison.Ordinal) && !HasRegisteredView(Only))
+            if(Only.StartsWith("snow",StringComparison.Ordinal))
             {
                 Helmet(false);
                 yield return SnowChecks.Run(game,Only,Frames,Save);
@@ -4013,6 +4021,11 @@ namespace Heliopause
                 yield break;
             }
 
+            yield return NamedViews(light,sunward);
+        }
+
+        static IEnumerator NamedViews(Vector3 light,float sunward)
+        {
             yield return Hold("cabin");
             foreach(int percent in new[]{88,70})
             {

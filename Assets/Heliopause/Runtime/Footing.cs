@@ -667,7 +667,9 @@ namespace Heliopause
             float filled = trim;
             if (Water<.5f) trim = Mathf.MoveTowards(trim,0,dt/Wading.TrimSeconds);
             else if (Water>.9f && ascend != crouch) trim = Mathf.MoveTowards(trim,ascend?1:0,dt/Wading.TrimSeconds);
-            if (trim>filled) Vented += (trim-filled)*Wading.TrimAir;
+            // A swimmer in clothes treads water without spending the next suit's air.
+            if (!Outfits.Suited(game.Outfit)) Vented=0;
+            else if (trim>filled) Vented += (trim-filled)*Wading.TrimAir;
             else if (trim<filled) waters.Breathe(body.position+up*1.35f-body.forward*.2f,(filled-trim)*Wading.GasLitres/dt,dt);
             float load = Wading.Load(Water,StandingHeight,trim);
             Swimming = Water>.9f && (load<=0 || !Grounded);

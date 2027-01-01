@@ -266,6 +266,12 @@ namespace Heliopause
                 if(old) Object.Destroy(old.gameObject);
             }
 
+            internal static bool Busy(Transform wrist)
+            {
+                var hand=wrist.Find(Name);
+                return hand && hand.gameObject.activeSelf;
+            }
+
             internal void Show(Vector3 joint,Quaternion palm,Vector3 forearm,Shape a,Shape b,float t)
             {
                 float side=left?-1:1;

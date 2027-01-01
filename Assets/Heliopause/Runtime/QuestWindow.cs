@@ -83,7 +83,8 @@ namespace Heliopause
                     Prompt=StepCloser(missedMark);
                     return;
                 }
-                if(!CanSwitchLamp && MeetsMark(new Ray(eye.position,way)))
+                // A quest can mark a different door from the one under the aim.
+                if(missedMark!="door" && !CanSwitchLamp && MeetsMark(new Ray(eye.position,way)))
                 {
                     Prompt="Aim at the "+missedMark;
                     return;
@@ -1084,11 +1085,14 @@ namespace Heliopause
         Strata.LandingOres nearby;
         Vector3? exposedIron;
         float nextIronLook;
+        Vector3? ironApproach;
+        float nextApproachLook;
         Collider firstRock;
         Vector3 firstFace;
         float nextLook;
 
         const float IronReach=15;
+        const float ApproachReach=40;
         bool VisibleIron(Vector3 bed,out Vector3 point)
         {
             var eye=game.eyes.transform.position;
@@ -1120,7 +1124,7 @@ namespace Heliopause
                 if(ironSite!=key)
                 {
                     ironSite=key;
-                    nextIronLook=0;
+                    nextIronLook=nextApproachLook=0;
                     nearby=Strata.AroundLanding(site.East,site.North,true);
                     // Only the host's starting clearing is chosen for its ore.
                     if(nearby.Iron>150 && game.Crew.Active && !game.Crew.IsHost && host.Valid)
@@ -1128,9 +1132,19 @@ namespace Heliopause
                 }
                 if(nearby.Iron>150) return false;
                 point=PlacePoint(nearby.Rust.Latitude,nearby.Rust.Longitude,1);
-                if((game.eyes.transform.position-point).sqrMagnitude<=IronReach*IronReach &&
-                    VisibleIron(point,out var face)) point=face;
-                else point=game.Cutter.OrePin(point,Crafting.Plain(Matter.Iron));
+                var eyePosition=game.eyes.transform.position;
+                float distanceSquared=(eyePosition-point).sqrMagnitude;
+                if(distanceSquared<=IronReach*IronReach && VisibleIron(point,out var face)) point=face;
+                else if(game.Cutter.TryOrePin(point,Crafting.Plain(Matter.Iron),out var seam)) point=seam;
+                else if(distanceSquared<=ApproachReach*ApproachReach)
+                {
+                    if(Time.unscaledTime>=nextApproachLook)
+                    {
+                        nextApproachLook=Time.unscaledTime+.25f;
+                        ironApproach=game.weather.Islands.IronApproach(eyePosition,point,ApproachReach,game.Cutter,out var rock)?rock:null;
+                    }
+                    if(ironApproach.HasValue) point=ironApproach.Value;
+                }
                 return true;
             }
             if(site.Finds.Length==0) return false;
@@ -1241,15 +1255,15 @@ namespace Heliopause
             if(visorPlan.OvenId!=0)
             {
                 ushort id=visorPlan.OvenId;
-                if(!view.Stoves.TryGetValue(id,out var stove) || !stove.root || stove.model is not MakerFurnace ||
+                if(!site.Fittings.TryGetValue(id,out var oven) || oven.Kind!=HomeKind.Furnace ||
                     game.AtFurnace(out var aimed,out var fit) && aimed==view && fit.Id==id) return;
-                entrance=FurnaceEntrance(view,stove.root.localPosition,out at,out name,out fitting);
+                entrance=FurnaceEntrance(view,oven.Position,out at,out name,out fitting);
                 // The mark at the corner only leads around it.
                 use=!entrance?"furnace":name=="Door around corner"?null:"door";
                 if(!entrance)
                 {
                     fitting=id;
-                    at=stove.root.TransformPoint(visorPlan.Output?stove.model.Tray:stove.model.Mouth);
+                    at=view.Root.TransformPoint(oven.Position+oven.Rotation*(visorPlan.Output?MakerFurnace.Outlet:MakerFurnace.Inlet));
                     name=visorPlan.Output?"Bars out":"Furnace";
                 }
             }

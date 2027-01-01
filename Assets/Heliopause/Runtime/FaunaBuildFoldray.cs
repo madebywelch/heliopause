@@ -26,7 +26,7 @@ namespace Heliopause
     {
         internal const float Size=.05f;    // Metres alive for each metre of the pack
         internal const float Span=.088f;
-        internal const float Beats=13;     // A second
+        internal static float Beats => FaunaMotion.Wingbeats(13);
         internal const float Nudge=.55f;   // Seconds for one push at a pearl, Phase turns once in it
         internal const float Nose=.0131f;  // From its middle to the tip of the beak
         // foldray.py writes the joints in this order. Four of each wing: shoulder, forearm,

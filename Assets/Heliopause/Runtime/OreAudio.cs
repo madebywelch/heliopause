@@ -82,7 +82,7 @@ namespace Heliopause
             var v=go.AddComponent<AudioSource>();
             v.playOnAwake=false;
             v.outputAudioMixerGroup=VesselAudio.Workshop;
-            v.priority=outside?100:40;
+            v.priority=outside?55:40;
             v.spatialBlend=outside?1:0;
             v.dopplerLevel=0;
             v.rolloffMode=AudioRolloffMode.Linear;

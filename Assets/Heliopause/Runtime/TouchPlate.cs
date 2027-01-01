@@ -141,7 +141,8 @@ namespace Heliopause
         internal void Show(float stroke,bool busy=false) =>
             Set(0,busy || stroke is >0 and <1 ? State.Moving : stroke<=0 ? State.Off : State.On);
 
-        // Single-field doors can use the second symbol's bits for a lamp.
+        // Single-field doors use the second symbol's first bit for a red lamp:
+        // the room beyond needs a suit. Good air beyond shows nothing.
         // Keep it per face even when a press repaints the shared door symbol.
         uint[] lamps;
 
@@ -154,7 +155,7 @@ namespace Heliopause
                 // sit around a corner, so their normals need not be opposed.
                 var place=places[i];
                 bool facingA=layout.At(place.position+place.normal*Front)==a;
-                uint lamp=(facingA ? goodB : goodA) ? 1u<<5 : 2u<<5;
+                uint lamp=(facingA ? goodB : goodA) ? 0 : 1u<<5;
                 if(lamps[i]==lamp) continue;
                 lamps[i]=lamp;
                 if(faces[i]) faces[i].SetShaderUserValue(shown|lamp);

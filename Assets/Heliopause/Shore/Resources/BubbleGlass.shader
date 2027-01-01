@@ -42,7 +42,7 @@ Shader "Heliopause/Bubble"
             Pane o;
             #if CROWD
                 Stand at=Pose(v.mark,v.id);
-                o.p=at.shift+Turn(at.turn,v.p.xyz);
+                o.p=at.shift+Turn(at.turn,v.p.xyz)*at.size;
                 o.n=Turn(at.turn,v.n);
                 o.turn=at.turn;
                 o.worn=at.worn;

@@ -23,16 +23,18 @@ namespace Heliopause
             public double x,z;
             public float ground,born;
             public Scrap[] scraps;
+            public int prepared;
         }
 
         const float LitterRange=36, LitterAhead=46;
-        const int LitterBudget=6;
+        const int LitterBudget=6, LitterMeshBudget=2;
+        int litterFrame=-1, treesLeft, meshesLeft;
         readonly Dictionary<(int x,int z),TreeLitter> treeLitter=new();
         readonly List<(int x,int z)> staleLitter=new();
         readonly List<Scrap> scrapWork=new();
         readonly Batch[] litterBatches=new Batch[LinesPerSpecies*FloraGeometry.LitterForms];
         double litterEast=double.NaN,litterNorth;
-        bool litterPending;
+        bool litterPending, waitingForLitter;
 
         void ClearTreeLitter()
         {
@@ -62,14 +64,13 @@ namespace Heliopause
         // that has only just grown. Spread the ground samples over the frames.
         void SurveyLitter(double x,double z)
         {
-            if(!litterPending && Math.Abs(x-litterEast)<4 && Math.Abs(z-litterNorth)<4 && Time.frameCount%30!=0) return;
+            if(!litterPending && !(Nursed && GrownPatches>0) && Math.Abs(x-litterEast)<4 && Math.Abs(z-litterNorth)<4 && Time.frameCount%30!=0) return;
             (litterEast,litterNorth,litterPending)=(x,z,false);
             staleLitter.Clear();
             foreach(var (site,bed) in treeLitter)
                 if((bed.x-x)*(bed.x-x)+(bed.z-z)*(bed.z-z)>64*64) staleLitter.Add(site);
             foreach(var site in staleLitter) treeLitter.Remove(site);
             var layer=layers[0];
-            int budget=firstView?int.MaxValue:LitterBudget;
             for(int j=(int)Math.Floor((z-LitterAhead)/TreeSide);j<=Math.Floor((z+LitterAhead)/TreeSide);j++)
             for(int i=(int)Math.Floor((x-LitterAhead)/TreeSide);i<=Math.Floor((x+LitterAhead)/TreeSide);i++)
             {
@@ -82,9 +83,10 @@ namespace Heliopause
                     if((tx-x)*(tx-x)+(tz-z)*(tz-z)>LitterAhead*LitterAhead) continue;
                     var site=(i*layer.rows+tree.site%layer.rows,j*layer.rows+tree.site/layer.rows);
                     if(treeLitter.ContainsKey(site)) continue;
-                    if(budget--<=0) { litterPending=true; return; }
+                    if(treesLeft==0) { litterPending=true; return; }
+                    treesLeft--;
                     treeLitter.Add(site,new TreeLitter { x=tx,z=tz,ground=tree.ground,
-                        born=firstView?float.NegativeInfinity:Time.unscaledTime,scraps=Shed(in tree,tx,tz) });
+                        scraps=Shed(in tree,tx,tz) });
                 }
             }
         }
@@ -121,11 +123,45 @@ namespace Heliopause
             return scrapWork.ToArray();
         }
 
+        // Prepare the whole bed out to LitterAhead, even behind the camera.
+        // Start its usual fade only once every form it uses is ready.
+        bool PrepareLitter(TreeLitter bed)
+        {
+            while(bed.prepared<bed.scraps.Length)
+            {
+                int index=bed.scraps[bed.prepared].mesh;
+                var batch=litterBatches[index]??=new Batch(3,grazers);
+                if(!batch.mesh)
+                {
+                    if(meshesLeft==0) return false;
+                    meshesLeft--;
+                    batch.mesh=FloraGeometry.TreeLitter(lines[index/FloraGeometry.LitterForms],index%FloraGeometry.LitterForms);
+                    batch.mesh.UploadMeshData(false);
+                }
+                bed.prepared++;
+            }
+            bed.born=Nursed?float.NegativeInfinity:Time.unscaledTime;
+            return true;
+        }
+
         void DrawLitter(Vector3 camera,Quaternion inv)
         {
+            // Boarding can refresh the field several times in one frame.
+            if(litterFrame!=Time.frameCount)
+            {
+                litterFrame=Time.frameCount;
+                treesLeft=LitterBudget;
+                meshesLeft=LitterMeshBudget;
+            }
             SurveyLitter(east+camera.x,north+camera.z);
+            waitingForLitter=litterPending;
             foreach(var bed in treeLitter.Values)
             {
+                if(bed.prepared<bed.scraps.Length && !PrepareLitter(bed))
+                {
+                    waitingForLitter=true;
+                    continue;
+                }
                 var foot=new Vector3((float)(bed.x-east),bed.ground-height,(float)(bed.z-north));
                 var delta=foot-camera;
                 float square=delta.sqrMagnitude;
@@ -137,9 +173,7 @@ namespace Heliopause
                     // Narrowed by the shader, so it neither pops nor dithers.
                     float weight=arrival*(1-Blend(.6f*LitterRange,LitterRange,(p-camera).magnitude));
                     if(weight<.02f) continue;
-                    var batch=litterBatches[scrap.mesh]??=new Batch(3,grazers);
-                    if(!batch.mesh) batch.mesh=FloraGeometry.TreeLitter(lines[scrap.mesh/FloraGeometry.LitterForms],scrap.mesh%FloraGeometry.LitterForms);
-                    batch.Add(Matrix4x4.TRS(inv*p,inv*scrap.turn,Vector3.one*scrap.scale),weight,Vector2.zero,Vector4.zero,farParams);
+                    litterBatches[scrap.mesh].Add(Matrix4x4.TRS(inv*p,inv*scrap.turn,Vector3.one*scrap.scale),weight,Vector2.zero,Vector4.zero,farParams);
                 }
             }
             foreach(var batch in litterBatches) batch?.Flush(farParams);

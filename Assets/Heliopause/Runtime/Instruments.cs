@@ -10,7 +10,7 @@ namespace Heliopause
         internal static readonly Color frost = CabinLight.Porcelain, amber = CabinLight.Cabin;
         readonly Color panel = CabinLight.Overlay;
 
-        public const string BuildNumber="0533";
+        public const string BuildNumber="0534";
         const string BuildLabel="Build "+BuildNumber;
         public bool ShowFps { get; private set; } = true;
         WhatsNew news; // Covers the same corner as the list of sounds
@@ -307,23 +307,123 @@ namespace Heliopause
             if(rate || testing) DrawWeatherDebug(w);
         }
 
-        // World prompts use wide spaces between choices and three between key and verb.
+        // Simulation prompts also feed other readers. Pick the first action before
+        // translating its key, even when a machine puts a reading ahead of it.
         static readonly System.Text.RegularExpressions.Regex actionKey=
-            new(@"(?:^|\n| {4,})(?:Hold )?(?:[A-Z]|Space|Tab|Shift|Ctrl|Option|F1|Left click|Right click) {2,}");
+            new(@"(?:^|\n| {3,})(?:Hold )?(?:[A-Z]|Space|Tab|Shift|Ctrl|Option|F1|Left click|Right click|[Cc]lick) {2,}");
+        static readonly System.Text.RegularExpressions.Regex detail=
+            new(@"\n| {3,}| +[·/] +");
+        const int AimLimit=40;
+        const string Options=" · Hold for options";
 
-        // Short labels are for the visor only. Keep the full action in the
-        // simulation for other readers, including the pilot checks.
-        static string HandLabel(string action) => action switch
+        static string ShortAction(string act) => act switch
         {
-            "E   Open side door" or "E   Open the printer" => "E   Open",
+            "E   Open it anyway by hand" => "E   Open anyway",
+            "E   Open side door and unlock by hand" => "E   Unlock and open by hand",
+            "E   Open now and hold on by hand" => "E   Open now by hand",
+            _ when act.StartsWith("E   Open ") && act.EndsWith(" by hand") => "E   Open by hand",
+            _ when act.StartsWith("E   Close ") && act.EndsWith(" by hand") => "E   Close by hand",
+            "E   Open side door" or "E   Open the side door" or "E   Open the printer" or
+                "E   Open the large printer" or "E   Open the furnace" or "E   Open the stern" => "E   Open",
+            "E   Squeeze out through the gap" => "E   Squeeze out",
+            "E   Squeeze in through the gap" => "E   Squeeze in",
             "E   Close side door" => "E   Close",
+            "E   Lay hose on wet oil or lower into hole" => "E   Lay hose on seep or in hole",
+            "E   Compost bin" => "E   Open compost bin",
+            "E   Open it anyway" => "E   Open anyway",
+            "E   Open now and hold on" => "E   Open now",
+            "E   Open side door and unlock" => "E   Unlock and open",
+            "E   Lower stern ramp and unlock" => "E   Unlock and lower ramp",
             "E   Take the helm" => "E   Take helm",
             "E   Deploy ramp" => "E   Lower steps",
-            _ => action
+            "E   Load sealed Cellarers onto Drover and take tray" => "E   Load Cellarers and take tray",
+            "E   Press a refill into the ship's foam" => "E   Refill ship foam",
+            "No foam left. It fills at a home or a port" => "Refill foam at home or port",
+            "The hose does not reach. Park nearer to a reel" => "Park nearer to the reel",
+            "Bring the power cable from your shelter or power post" => "Bring the shelter or post power cable",
+            "Bring the Dray cable from the port side door" => "Bring Dray cable from port door",
+            "No power. Connect the shelter’s power cable to Swift" => "Connect shelter power cable to Swift",
+            "No power. Connect the power post to the ship" => "Connect the power post to the ship",
+            "No power. Use the power post lever until the ship is charging your home" => "Set power post to draw from ship",
+            _ when act.StartsWith("E   Set down sealed ") => "E   Set down case and connect power",
+            _ when act.StartsWith("Fit the fuel cell ") => "Fit or set down the fuel cell",
+            _ when act.StartsWith("Hold click   Fell ") => "Hold click   Fell tree",
+            "Hold E   Put both Cellarers and their starter into cold sleep" => "Hold E   Put Cellarers in cold sleep",
+            _ when act.StartsWith("E   Pick up sealed ") && act.Length>AimLimit => "E   Pick up sealed case",
+            _ when act.StartsWith("Hold E   Lift ") && act.Length>AimLimit => "Hold E   Lift with soil",
+            _ when act.StartsWith("E   Open case and set ") && act.Length>AimLimit => "E   Open case and set plant",
+            _ when act.StartsWith("Needs power.") => "Needs power",
+            _ when act.StartsWith("Outlet blocked.") => "Clear the outlet grille",
+            _ => act
         };
+
+        internal static string AimText(string prompt,string door,bool vacuum,bool repair,bool teach)
+        {
+            var key=actionKey.Match(prompt);
+            var split=detail.Match(prompt,key.Success?key.Index+key.Length:0);
+            string action=prompt[key.Index..(split.Success?split.Index:prompt.Length)].Trim();
+            bool use=action.StartsWith("E   ");
+            string label=ShortAction(action);
+            if(use && door!=null && !action.Contains("unlock") && !action.Contains("anyway") &&
+                !action.Contains("Open now") && !action.Contains("by hand"))
+                label="E   "+door;
+
+            // A warning always displaces the lesson. Never append a second fact.
+            string warning=null;
+            if(use)
+            {
+                if(prompt.Contains("m/s outside")) warning=vacuum?"No air outside":"Fast flight";
+                else if(prompt.Contains("Only ") && prompt.Contains("of suit air")) warning="Low suit air";
+                else if(prompt.Contains("Everything loose")) warning="Loose items fly out";
+                else if(prompt.Contains("The air goes out") || action.Contains("Open now"))
+                    warning=vacuum && action.Contains("side door")?"No air outside":"Air escapes";
+                else if(prompt.Contains("Open water outside")) warning="Water outside";
+                else if(prompt.Contains("wind will bend")) warning="Wind can bend door";
+                else if(prompt.Contains("Hard wind")) warning="High winds";
+                else if(prompt.Contains("Check drop")) warning="Check drop";
+                else if(prompt.Contains("behind it")) warning="Buried door";
+                else if(prompt.Contains("Boarding drops the plug")) warning="Drops cable";
+                else if(repair) warning="Frame failed";
+                else if(prompt.Contains("needs power") || prompt.Contains("Needs power") || prompt.Contains("needs ship power")) warning="No power";
+            }
+            else if(!key.Success && split.Success && action is ("Soil press" or "Wind turbine" or "Solar panel" or "Air unit" or "Thermometer" or "Foam socket"))
+            {
+                // On a machine without a switch keep the reason it stopped.
+                string state=prompt[(split.Index+split.Length)..];
+                var next=detail.Match(state);
+                if(next.Success)
+                    state=state.Contains(" kW")?state[(next.Index+next.Length)..]:state[..next.Index];
+                label=action.Length+3+state.Length<=AimLimit?action+" · "+state:state;
+            }
+            else if(action=="Oil tank" && split.Success)
+            {
+                int last=prompt.LastIndexOf("    ",System.StringComparison.Ordinal);
+                if(last>split.Index) label=prompt[(last+4)..].Trim();
+            }
+            else if(prompt.Contains("Put a canister on your belt")) label="Equip an oil canister";
+            else if(prompt.Contains("Empty the pillow tank")) label="Empty the pillow tank to pack";
+            else if(action=="Hull tear") label="Fit a hull plate or seal with foam";
+            if(warning!=null)
+            {
+                if(label.Length+3+warning.Length>AimLimit && label.EndsWith(" by hand"))
+                    label=label[..^8];
+                return label+" · "+warning;
+            }
+            return use && teach && label.Length+Options.Length<=AimLimit ? label+Options : label;
+        }
+
+        // Check before the safety net for custom names, including the translated key.
+        internal static bool ValidAim(string label) => label.Length<=AimLimit &&
+            !label.Contains('\n') && !label.Contains("    ") && label.IndexOf('·')==label.LastIndexOf('·');
 
         void AimLine(string label,float w,float top,int size,Color ink,bool wheel=false)
         {
+#if UNITY_EDITOR
+            if(!ValidAim(label) && UnityEditor.SessionState.GetBool(FlightSettings.FlightChecksSession,false))
+                Debug.LogError($"Aim line ({label.Length}): {label}");
+#endif
+            // A player or cargo name can be longer than a stock label.
+            if(label.Length>AimLimit) label=label[..(AimLimit-1)].TrimEnd()+"…";
             face.fontSize=size;
             float width=PadSigns.Measure(label,game.Hands.Sony,face)+(wheel?34:12);
             float scale=Mathf.Min(1,(w-2*VisorInset(w))/width);
@@ -342,52 +442,11 @@ namespace Heliopause
 
         void WalkingAction(string prompt,float w,float y)
         {
-            bool Line(string action,int size,float top,Color ink)
-            {
-                string label=HandLabel(action.Trim());
-                bool wheel=game.ActionChoices && label.StartsWith("E   ");
-                // Keep the consequences of opening a seal or overriding a lock.
-                if(wheel && game.DoorChoices && !label.Contains("     ") && !label.Contains("unlock") && !label.Contains("anyway"))
-                    label="E   "+game.DoorVerb;
-                if(wheel && game.RepairOffered) label+="     Frame failed";
-                if(label.StartsWith("E   ") && game.DoorSealHint is string seal) label+="     "+seal;
-                label=game.Hands.Prompt(label);
-                if(wheel) label="Tap "+label+"   ·   Hold for options";
-                AimLine(label,w,top,size,ink,wheel);
-                return wheel;
-            }
-
-            // Only the ordinary furnace action has a prearranged visor line.
-            if(ReferenceEquals(prompt,game.FurnaceAction) && game.AtFurnace(out _,out _))
-            {
-                Line(game.FurnaceLabel,17,y,Ivory);
-                return;
-            }
-            var first=actionKey.Match(prompt);
-            if(!first.Success)
-            {
-                Line(prompt,15,y,Ivory);
-                return;
-            }
-            // Printer and furnace put their reading before the action. Keep both on the aim line.
-            if(first.Index>0 && prompt[first.Index]=='\n' &&
-                (game.AtPrinter() || game.AtFurnace(out _,out _)))
-            {
-                Line(prompt[(first.Index+1)..]+"    "+prompt[..first.Index],17,y,Ivory);
-                return;
-            }
-            var next=first.NextMatch();
-            if(Line(prompt[first.Index..(next.Success?next.Index:prompt.Length)],17,y,Ivory))
-            {
-                if(first.Index>0) Line(prompt[..first.Index],14,y+28,frost);
-                return;
-            }
-            if(next.Success)
-            {
-                var end=next.NextMatch();
-                Line(prompt[next.Index..(end.Success?end.Index:prompt.Length)],14,y+28,frost);
-            }
-            else if(first.Index>0) Line(prompt[..first.Index],14,y+28,frost);
+            bool choices=game.ActionChoices;
+            string label=AimText(prompt,game.DoorChoices?game.DoorVerb:null,
+                game.AmbientPressure<Expedition.Vacuum,choices && game.RepairOffered,choices && game.Hands.TeachWheel);
+            bool wheel=choices && label.StartsWith("E   ");
+            AimLine(game.Hands.Prompt(label),w,y,17,Ivory,wheel);
         }
 
         void WalkingAim(float w,float h)
@@ -486,7 +545,7 @@ namespace Heliopause
             {
                 if(chosen.dot>0 && !game.Behind) Fill(w*.5f-2,h*.5f-2,4,4,amber);
                 // The switches stay in sight at the helm, so their name keeps small.
-                if (helm) AimLine(game.Hands.Say(game.Target),w,h*.5f+9,13,amber);
+                if (helm) AimLine(game.Hands.Say(AimText(game.Target,null,false,false,false)),w,h*.5f+9,13,amber);
                 else Strip(game.Target,h-57,w);
             }
             else if (chosen.dot==2 && !game.pointer.MapFocused && !game.Route.Active && !game.Pack.Scanner.Aiming && helm)
@@ -551,7 +610,7 @@ namespace Heliopause
             {
                 // The 35-unit result must clear the expanded belt even after looking away.
                 above=Mathf.Max(above,142);
-                // Keep the two possible action lines and the preview readable.
+                // Keep the action and the preview readable.
                 string prompt=game.Target??game.Prompt;
                 if(prompt.Length>0) above=prompt.Contains('\n')?234:188;
                 if(game.FounderLabel()!=null) above=Mathf.Max(above,188)+39;

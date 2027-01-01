@@ -85,7 +85,8 @@ namespace Heliopause
 
         AudioSource Voice(Transform at,string loop=null)
         {
-            var source=game.sounds.Own(at.gameObject.AddComponent<AudioSource>());
+            var source=at.gameObject.AddComponent<AudioSource>();
+            if(local) game.sounds.Own(source).priority=55;
             source.playOnAwake=false;
             source.spatialBlend=1;
             source.dopplerLevel=0;
@@ -97,18 +98,32 @@ namespace Heliopause
             return source;
         }
 
-        static void Cue(AudioSource source,AudioClip clip)
+        AudioSource strongest;
+        float rangeGain,cutoff;
+
+        void Cue(AudioSource source,AudioClip clip)
         {
             if(!clip || source.volume==0) return;
+            if(!local)
+            {
+                game.sounds.Nearby.Offer(game,CrewVoices.Kind.Fitting,this,source.transform.position,
+                    clip,source.volume*rangeGain,source.pitch,cutoff);
+                return;
+            }
             source.clip=clip;
             source.Play();
         }
 
-        static void Loop(AudioSource source,float gain,float pitch)
+        void Loop(AudioSource source,float gain,float pitch)
         {
             if(!source.clip) return;
             source.pitch=pitch;
             source.volume=gain;
+            if(!local)
+            {
+                if(gain>0 && (!strongest || source.volume>strongest.volume)) strongest=source;
+                return;
+            }
             if(gain>0)
             {
                 if(!source.isPlaying) source.Play();
@@ -147,6 +162,9 @@ namespace Heliopause
             // A rider brings the machine along. Everyone else may have a wall between.
             var home=riding ? Hearing.Passage.Open : game.Home.Reach(axle);
             path*=home.Gain;
+            strongest=null;
+            rangeGain=2/Mathf.Max(2,distance);
+            cutoff=home.Gain<.999f?home.Cutoff:22000;
             foreach(var wall in walls)
             {
                 wall.enabled=home.Gain<.999f;
@@ -179,6 +197,9 @@ namespace Heliopause
             Roll(flying?0:speed,path*settings.engine,riding,dt);
             Ride(path*settings.steps,riding,flying,dt);
             Growth(path*settings.steps,dt);
+            if(strongest)
+                game.sounds.Nearby.Offer(game,CrewVoices.Kind.Wheels,this,axle,strongest.clip,
+                    strongest.volume*rangeGain,strongest.pitch,cutoff);
         }
 
         // Single stems that break, with room between them. The longer a drive stays in

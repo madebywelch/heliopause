@@ -209,6 +209,9 @@ Shader "Heliopause/Hull surface"
                 homeTint=_HomeFinish[row+1];
                 homeGrain=_HomeFinish[row+2];
                 homeDirt=_HomeFinish[row+3];
+                // Socket hardware uses a private finish row and keeps the
+                // casting number in UV.x. It has no shelter panel occlusion.
+                bool hardware=homeDirt.w<0;
                 homeDirt.w*=i.uv.x; // Exterior laminate on an upright shelter panel.
                 // One is lamplight and two is off. The small lights of a battery are
                 // teal, amber and red from three to five, six is a dark one and seven a red-hot rod.
@@ -216,7 +219,7 @@ Shader "Heliopause/Hull surface"
                 if(row==8 && coat>9.5) homeColor.rgb=homeTint.rgb=_HomePaint[(int)(coat*.1+.01)].rgb;
                 homeGlow=homeDirt.z*(lamp<1.5?half3(1,.62,.30):lamp<2.5?0:lamp>6.5?half3(1.3,.36,.08):.34*(lamp<3.5?half3(.10,.85,.52):lamp<4.5?half3(1,.36,.05):lamp<5.5?half3(1,.08,.03):0));
                 if(lamp>2.5) homeColor.rgb*=.05;
-                i.uv=0;
+                if(!hardware) i.uv=0;
                 #endif
                 float3 rest=i.local+_Shift.xyz;
                 #if defined(UNITY_INSTANCING_ENABLED)
@@ -242,7 +245,7 @@ Shader "Heliopause/Hull surface"
                 half skyShare=saturate(aperture/.45);
                 room=lerp(room,ahead>0 ? sides.x : sides.y,skyShare);
                 half daylight=max(0,aperture)*saturate(room/.75)/(1+.18*dot(gap,gap));
-                s.occlusion*=1-.8*room*(1-daylight);
+                if(!hardware) s.occlusion*=1-.8*room*(1-daylight);
                 s.emission=homeGlow;
                 #else
                 // The underside stays dry even when we flip its normal for lighting.

@@ -22,7 +22,7 @@ namespace Heliopause
         // Hoppers keep the beat and lengthen the leap when they hurry
         // (Dawson and Taylor 1973, doi.org/10.1038/246313a0).
         internal const float Period=.5f, Pace=.36f;
-        const float Gravity=1.8f, Reach=.045f; // Vesper, and metres of ground that a planted foot passes
+        const float Reach=.045f; // metres of ground that a planted foot passes
         // pocketbill.py writes the joints in this order.
         const int Root=0,Head=1,Jaw=2,Nut=3,Tail=4,Plume=5,Legs=7;
         const float Shut=-14, Around=9; // Jaw, from the sculpted gape
@@ -93,13 +93,18 @@ namespace Heliopause
         public void Write(Span<Vector4> rows)
         {
             float scale=Max(.01f,animal.Scale), speed=Max(.01f,animal.Speed);
+            // Routes end on whole half-second beats. Fit two hops into each
+            // beat under Earth pull so it still lands on time and on its feet.
+            float gravity=Orbit.GravityAt(0);
+            int hops=Max(1,RoundToInt(Sqrt(gravity/1.8f)));
+            float period=Period/hops;
             // One hop: planted for the first share of it, then thrown and falling freely.
-            float duty=Min(.3f,Reach/(speed*Period)), air=(1-duty)*Period;
-            float u=Repeat(animal.Phase/(2*PI)+duty*.5f,1);
+            float duty=Min(.3f,Reach/(speed*period)), air=(1-duty)*period;
+            float u=Repeat(animal.Phase*hops/(2*PI)+duty*.5f,1);
             bool flies=u>=duty;
             float s=flies?(u-duty)/(1-duty):u/duty;
-            float half=.5f*duty*Period*speed/scale;
-            float rise=flies?Gravity*air*air*.5f*s*(1-s)/scale:-Gravity*air*.5f*duty*Period/PI*Sin(PI*s)/scale;
+            float half=.5f*duty*period*speed/scale;
+            float rise=flies?gravity*air*air*.5f*s*(1-s)/scale:-gravity*air*.5f*duty*period/PI*Sin(PI*s)/scale;
             float swing=SmoothStep(0,1,s);
             float ahead=flies?Lerp(-half,half,swing):half*(1-2*s);
             float pitch=hop*Lerp(flies?-9:7,flies?7:-9,swing);

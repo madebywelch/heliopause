@@ -219,6 +219,7 @@ namespace Heliopause
             can=new OilCan(this,items[(int)Tool.Canister]);
             glug=items[(int)Tool.Canister].gameObject.AddComponent<AudioSource>();
             glug.playOnAwake=false;
+            glug.priority=40;
             glug.loop=true;
             gauge=Face(Tool.Cartridge,new(0,.138f,-.0455f),"Remaining oxygen");
             card=Face(Tool.Builder,new(0,.136f,-.0565f),"Part in hand");

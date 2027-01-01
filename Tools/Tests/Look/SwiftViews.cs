@@ -42,13 +42,44 @@ namespace Heliopause
                 }
                 yield return PanelView(state+"-before");
                 yield return AtDoor();
-                Debug.Log($"LOOK {state} before F: {game.Prompt} / {game.DoorSealHint}");
+                Debug.Log($"LOOK {state} before F: {game.Prompt} / {game.Message}");
                 Save(state+"-before-door");
                 yield return Tap(Key.F);
                 yield return Frames(8);
-                Debug.Log($"LOOK {state} after F: {game.Prompt} / {game.DoorSealHint}, integrity {damage.Integrity}");
+                Debug.Log($"LOOK {state} after F: {game.Prompt} / {game.Message}, integrity {damage.Integrity}");
                 Save(state+"-after-door");
                 yield return PanelView(state+"-after");
+            }
+        }
+
+        // The switch of the helm door from the porch: shut, open, and shut before a helm without air.
+        [LookView("door-switch")]
+        static IEnumerator DoorSwitch(Vector3 spot,Vector3 light)
+        {
+            var hud=game.GetComponent<Instruments>();
+            hud.enabled=true;
+            typeof(Instruments).GetProperty("ShowFps").SetValue(hud,false);
+            Helmet(false);
+            var door=game.Bay.Door;
+            var glass=new Vector3(.58f,1.2f,1.1f);
+            Stand(new Vector3(.25f,.05f,.1f),0,0);
+            game.Feet.Reset();
+            yield return Frames(50);
+            foreach(string state in new[]{"shut","open","no-air"})
+            {
+                if(door.Open!=(state=="open")) door.Toggle();
+                for(int i=0;i<300 && door.Aperture!=(state=="open"?1:0);i++) yield return Frames(1);
+                if(door.Aperture!=(state=="open"?1:0)) throw new InvalidOperationException("Helm door stuck before "+state);
+                if(state=="no-air")
+                {
+                    var air=game.Atmosphere.Capture();
+                    (air.CabinPressure,air.CabinOxygen)=(0,0);
+                    if(!game.Atmosphere.Restore(air)) throw new InvalidOperationException("Helm air not emptied");
+                }
+                Look(glass);
+                yield return Frames(state=="no-air"?4:30);
+                Debug.Log($"LOOK door-switch {state}: helm {game.Atmosphere.Pressure(ShipAir.Room.Cabin):F1} kPa, prompt {game.Prompt}");
+                Save("door-switch-"+state);
             }
         }
 

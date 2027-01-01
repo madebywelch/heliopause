@@ -31,13 +31,15 @@ namespace Heliopause
         internal float HandsKg => (Freight?.CarriedBy(FreightPeer)?.Kilograms??0)+(Cells?.Held!=null?FuelCell.Kilograms:0);
         internal Burden Load => new(Pack.Store.Kg+HandsKg);
 
-        // Once when the legs have lost half their pace, and again only after a load that was light.
+        // Warn when the pack first shows less than 100%, once per heavy load.
         bool groaned;
         void Groan()
         {
             float pace=GroundPace();
-            if(pace>.75f) groaned=false;
-            if(groaned || pace>.5f || AtTitle || Seat!=Station.Walking) return;
+            if(pace>=1) groaned=false;
+            if(groaned || pace>=.995f || AtTitle || Seat!=Station.Walking) return;
+            // Let the craft or pickup receipt finish. A window's answer vanishes on close.
+            if(ScreenNow!=Surface.World || Answer.Length>0) return;
             groaned=true;
             Notify($"{Load.Kg:0} kg on you. You walk at {100*pace:0}% of your pace",4);
         }

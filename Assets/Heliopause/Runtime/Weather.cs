@@ -450,6 +450,15 @@ namespace Heliopause
             float glow = Mathf.Pow(power,1/2.2f); // These colours are not linear yet.
             glow *= skyShare;
             haze *= glow;
+            // Under Vesper's rain deck the droplets see the overcast sky,
+            // not the fair-weather horizon. Use MarineSky's linear rain colour
+            // with the same sun, cloud shade and moonlight as the sky above.
+            if(OceanWorld.World==0 && air.Rain>0)
+            {
+                float wet=Mathf.SmoothStep(0,1,Mathf.InverseLerp(0,.42f,air.Rain));
+                Color overcast=new Color(.015f,.029f,.056f)*shade*skyShare;
+                haze=Color.Lerp(haze,overcast.gamma,wet);
+            }
             RenderSettings.fogColor = haze;
             Color ambientDay = Color.Lerp(ambient,new Color32(143,120,95,255),dust);
             Color sky = Color.Lerp(new Color32(39,50,73,255),ambientDay,skylight);

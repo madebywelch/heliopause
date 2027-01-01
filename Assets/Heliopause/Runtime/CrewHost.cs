@@ -207,8 +207,9 @@ namespace Heliopause
             output.Leaving(peer);
             Pilots=Array.FindAll(Pilots,p=>p!=pilot);
             Survey();
-            foreach(var member in members.Values)
-                if(member.Roster.Told.Remove(peer)) member.Roster.Gone.Add(peer);
+            if(announced.Contains(peer))
+                foreach(var member in members.Values)
+                    if(member.Roster.HasRoster) member.Roster.Gone.Add(peer);
             entries.Remove(peer);
             output.Departed(pilot);
             urgent=rosterDue=true;

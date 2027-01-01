@@ -3,13 +3,13 @@ using Tool=Heliopause.Inventory.Tool;
 namespace Heliopause
 {
     // What somebody wears. The numbers are saved and sent.
-    public enum Outfit : byte { None, Cabin, Field, Cold }
+    public enum Outfit : byte { None, Cabin, Field, Cold, Clothes }
 
     // What each suit is good for. Everything a suit changes in play is read from
     // this table, so a new suit is a row here and a model.
     internal static class Outfits
     {
-        internal const int Count=4;
+        internal const int Count=5;
 
         internal readonly struct Info
         {
@@ -31,9 +31,11 @@ namespace Heliopause
             new("undergarments",600,10,32,2,0,1.08f,1.05f,.40f),
             new("cabin suit",240,0,38,4,4,1.04f,1,.70f),
             new("field suit",600,-10,50,8,20,1,1,1),
-            new("deep cold suit",1200,-130,45,8,24,.80f,.72f,1.18f)
+            new("deep cold suit",1200,-130,45,8,24,.80f,.72f,1.18f),
+            new("everyday clothes",0,0,35,8,20,1,1,.55f)
         };
 
+        internal static bool Suited(Outfit outfit) => outfit is Outfit.Cabin or Outfit.Field or Outfit.Cold;
         internal static bool Known(Outfit outfit) => (int)outfit<Count;
         internal static ref readonly Info Of(Outfit outfit) => ref table[Known(outfit)?(int)outfit:0];
         // Celsius outside the range of what he wears, below zero for cold.

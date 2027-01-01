@@ -93,9 +93,10 @@ namespace Heliopause
 
         readonly List<View> views=new();
         readonly Dictionary<int,View> byPeer=new();
-        // Complete suits are for the nearest two on foot, for anyone in a seat,
-        // for anyone holding something and, at any distance, for anyone on a line
-        // or adrift. Everyone else belongs to the crowd, which can only walk.
+        // Complete suits are for the nearest two and, at any distance, for anyone
+        // on a line or adrift. Whoever sits, climbs or holds something has a rig to
+        // solve the pose, and the crowd draws the suit from it. Everyone else
+        // belongs to the crowd alone, which can only walk.
         const float Complete=14, Holding=45;
         readonly Stack<CrewSuit> wardrobe=new();
         readonly Throng crowd;
@@ -133,6 +134,8 @@ namespace Heliopause
             if(crowd==null) return;
             crowd.Learn(game);
             foreach(var other in others.Values) crowd.LearnVessel(other.model);
+            // The hose and the claw have moved the last arm by now.
+            foreach(var view in views) view.Give(crowd);
             crowd.Draw(game.eyes,float.IsFinite(dt)?Mathf.Clamp(dt,0,.25f):0);
         }
 
@@ -452,9 +455,13 @@ namespace Heliopause
                     suit=display.Dress(Peer);
                     if(!seated && !snap && display.crowd?.Gait(Peer,out var stride)==true) suit.Adopt(stride);
                 }
+                // A line has hands and a hull of its own. At home in the cabin the
+                // dome shows the room, which only a complete suit does.
+                shared=!line && this!=display.first && this!=display.second && (!seated || deck.external);
                 ref var ship=ref deck.Pilot.Frame;
                 suit.Show(drawn,heading,frame.Pitch,pace,seated,frame.Crouched,dt,feet,deck.external,new CrewSuit.Tie {
-                    Hands=hands, HomeChair=home, Floating=frame.Floating, Hauling=frame.Hauling && carried==null && cell==null, Gripping=frame.Gripping, Outside=frame.Outside, Rail=(Lifeline.Rail)frame.Rail, Line=frame.Line,
+                    Hands=hands, Behind=ground ? Mathf.Max(0,Vector3.Dot(target-drawn,heading*Vector3.forward)) : 0,
+                    HomeChair=home, Floating=frame.Floating, Hauling=frame.Hauling && carried==null && cell==null, Gripping=frame.Gripping, Outside=frame.Outside, Rail=(Lifeline.Rail)frame.Rail, Line=frame.Line,
                     Ship=deck.Pilot.Hull, Gate=ship.RampProgress, Tower=TurnstonePlan.Raised(game.Crew,deck.Pilot), Deck=deck.position, Turn=deck.rotation,
                     SwiftLift=seated && deck.external ? deck.ship?.SwiftLift : null,
                     Rungs=rungs, Plating=deck.external?null:game.weather.Contact },frame.Outside,glass.Shut,facing,touch);
@@ -464,6 +471,9 @@ namespace Heliopause
                 if(suit.Hose is { } hose) game.Crew.Get<CrewHose>()?.Hold(Peer,hose);
                 else if(suit.Claw!=null) game.Crew.Get<CrewHose>()?.Hold(Peer,suit);
             }
+
+            bool shared;
+            internal void Give(Throng crowd) => suit?.Give(crowd,shared);
 
             void Return(CrewDisplay display)
             {

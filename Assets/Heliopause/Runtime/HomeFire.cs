@@ -7,6 +7,20 @@ namespace Heliopause
     internal sealed partial class HomeField
     {
         readonly List<ushort> cold=new();
+        void RetireFurnaces(View v)
+        {
+            cold.Clear();
+            foreach(var (id,stove) in v.Stoves)
+                if(stove.model is MakerFurnace) cold.Add(id);
+            if(cold.Count==0) return;
+            foreach(var id in cold)
+            {
+                UnityEngine.Object.Destroy(v.Stoves[id].root.gameObject);
+                v.Stoves.Remove(id);
+            }
+            YardCords(v,v.Feed);
+        }
+
         bool Stoke(View v,float dt)
         {
             bool visibilityChanged=false;
@@ -23,6 +37,29 @@ namespace Heliopause
                 if(f.Kind is not (HomeKind.Furnace or HomeKind.Printer)) continue;
                 bool printer=f.Kind==HomeKind.Printer;
                 bool existed=v.Stoves.TryGetValue(f.Id,out var stove);
+                Furnace furnace=null;
+                bool powered=site.Power.PanelsPowered;
+                if(!printer)
+                {
+                    furnace=Furnaces.Of(site,f.Id);
+                    // The host says it once a second. In between the fire burns on here.
+                    if(!Host && powered && furnace.State.Running && !furnace.State.Starved && furnace.State.Recipe!=0)
+                        furnace.State.Done=Mathf.Min(.995f,furnace.State.Done+dt*Furnace.KW*furnace.State.Heat/(3600*Furnace.Row(furnace.State).KWh));
+
+                    // Keep the halo of a hot furnace just beyond its shell. A wider
+                    // exit band avoids rebuilding it on every step at the boundary.
+                    float range=MakerModel.Far+(existed?10:5);
+                    if((v.Root.TransformPoint(f.Position)-game.eyes.transform.position).sqrMagnitude>=range*range)
+                    {
+                        if(existed)
+                        {
+                            visibilityChanged|=stove.model.ShellVisible;
+                            UnityEngine.Object.Destroy(stove.root.gameObject);
+                            v.Stoves.Remove(f.Id);
+                        }
+                        continue;
+                    }
+                }
                 if(!existed)
                 {
                     var root=new GameObject(HomeShape.Name(f.Kind)).transform;
@@ -44,11 +81,6 @@ namespace Heliopause
                     continue;
                 }
                 stove.root.SetLocalPositionAndRotation(f.Position,f.Rotation);
-                var furnace=Furnaces.Of(site,f.Id);
-                bool powered=site.Power.PanelsPowered;
-                // The host says it once a second. In between the fire burns on here.
-                if(!Host && powered && furnace.State.Running && !furnace.State.Starved && furnace.State.Recipe!=0)
-                    furnace.State.Done=Mathf.Min(.995f,furnace.State.Done+dt*Furnace.KW*furnace.State.Heat/(3600*Furnace.Row(furnace.State).KWh));
                 var body=(MakerFurnace)stove.model;
                 bool inside=HomeShape.CellAt(f.Position+f.Rotation*Vector3.forward*.2f,out var cell);
                 body.Hold(site.Lockers[f.Id],Dim(site,cell,inside),powered);

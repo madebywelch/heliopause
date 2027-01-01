@@ -15,7 +15,7 @@ namespace Heliopause
         internal const int Capacity=512;
         // Lift grows with the square of the stroke rate. An insect of this size
         // beats about 30 times a second on Earth, under .18 g 13 will carry it.
-        internal const float Beats=13;
+        internal static float Beats => FaunaMotion.Wingbeats(13);
         const float Span=.03f,Near=24,Least=.5f; // Metres, then pixels across
 
         [StructLayout(LayoutKind.Sequential)]

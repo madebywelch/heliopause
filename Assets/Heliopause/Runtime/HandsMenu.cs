@@ -66,6 +66,9 @@ namespace Heliopause
         internal int PageScroll => (Board?.pageUpKey.wasPressedThisFrame==true?1:0)
             -(Board?.pageDownKey.wasPressedThisFrame==true?1:0);
 
+        internal int PrintRowStep => (Board?.downArrowKey.wasPressedThisFrame==true?1:0)
+            -(Board?.upArrowKey.wasPressedThisFrame==true?1:0);
+
         // The settings are walked by their lines and pages, with keys or buttons.
         internal bool ByLine { get; set; }
         float again;

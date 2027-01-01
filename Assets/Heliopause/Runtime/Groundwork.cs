@@ -106,6 +106,37 @@ namespace Heliopause
             return found;
         }
 
+        // Swift's hull and ramp can clear every stone at the surveyed outcrop.
+        // Prefer a direct sight line. If Swift is in the way, mark an exposed
+        // crown to walk around to, never the buried centre of a block.
+        internal bool IronApproach(Vector3 eye,Vector3 bed,float reach,GroundTool tool,out Vector3 point)
+        {
+            if(VisibleIron(eye,bed,reach,out point,tool)) return true;
+            float nearest=reach*reach;
+            bool found=false;
+            foreach(var tile in cells)
+            {
+                if(!tile.ready || tile.blocks.Count==0 || !tile.rock || !tile.rock.gameObject.activeInHierarchy ||
+                    tile.rock.bounds.SqrDistance(eye)>nearest) continue;
+                var frame=tile.rock.transform;
+                foreach(var rock in tile.blocks)
+                {
+                    if(rock.ore!=Matter.Iron || rock.Gone) continue;
+                    var centre=frame.TransformPoint(rock.centre);
+                    float distance=(centre-eye).sqrMagnitude;
+                    if(distance>=nearest || (centre-bed).sqrMagnitude>reach*reach) continue;
+                    var up=frame.up;
+                    if(!Physics.Raycast(centre+up*6,-up,out var hit,6,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore) ||
+                        hit.collider!=tile.rock || !GroundStream.Iron(hit) || !Block(hit,out var face) ||
+                        face.first!=rock.first) continue;
+                    nearest=distance;
+                    point=hit.point;
+                    found=true;
+                }
+            }
+            return found;
+        }
+
         internal bool NearBlock(Vector3 eye,Vector3 forward,out RaycastHit best,
             Matter wanted=Matter.Air,float radius=.24f,Vector3 contact=default)
         {

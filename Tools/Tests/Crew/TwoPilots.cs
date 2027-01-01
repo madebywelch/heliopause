@@ -119,7 +119,7 @@ namespace Heliopause
             // A fresh crew inherits its terrain from the captain's solo shelf.
             if(IsHost && (CavePhase=="save" || BreadPhase=="save")) SaveFlight(2);
             else if(LandedTest) SaveFlight(IsHost ? 2 : 1);
-            else if(IsHost && !ServerRun && Part is not ("wick" or "first") && !PlantRun && !BoardingRun && !FreightRun && !LadderRestart && !CaveRun && !BreadRun && HeronRun==null) SaveFlight();
+            else if(IsHost && !ServerRun && Part is not ("wick" or "first" or "regional") && !PlantRun && !BoardingRun && !FreightRun && !LadderRestart && !CaveRun && !BreadRun && HeronRun==null) SaveFlight();
             var runner=new GameObject("Two-pilot acceptance probe");
             DontDestroyOnLoad(runner);
             runner.AddComponent<TwoPilots>();
@@ -578,6 +578,7 @@ namespace Heliopause
             "freight" => FreightPart(),
             "hold" => DeckPart(),
             "homes" => HomesPart(),
+            "regional" => RegionalPart(),
             "steps" => StepsPart(),
             "transit" => TransitPart(),
             "walks" => WalksPart(),

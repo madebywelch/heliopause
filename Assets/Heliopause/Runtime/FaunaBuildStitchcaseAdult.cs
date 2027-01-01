@@ -24,7 +24,7 @@ namespace Heliopause
     {
         internal const float Size=.026f;
         internal const float Pull=.009f; // Metres climbed in one turn of Phase
-        internal const float Beats=10;   // A second. Slow for its size: Vesper pulls with a fifth of Earth's weight
+        internal static float Beats => FaunaMotion.Wingbeats(10);
         const float Duty=.62f;           // Share of a step that a foot stands
         // stitchcase_adult.py writes the joints in this order. Left comes before right.
         const int Root=0,Head=1,Tail=2,Feelers=4,Wings=10,Legs=22,Reed=40;

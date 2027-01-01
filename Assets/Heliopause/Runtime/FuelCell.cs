@@ -76,7 +76,34 @@ namespace Heliopause
         // Home can change on departure. The issue number never does.
         internal static int Issuer(int id) => id>=Fleet ? (id-Fleet)/(Garage*Bays) : (id-1)/8;
 
-        internal void Clear() => cells.Clear();
+        // Keep ledger order and live charge references. Only a socket move or
+        // replacement of a cell can change which references a yard needs.
+        readonly Dictionary<int,List<FuelCell>> sockets=new();
+        bool socketsDirty=true;
+
+        internal void Wired(int site,List<FuelCell> into)
+        {
+            if(socketsDirty)
+            {
+                foreach(var list in sockets.Values) list.Clear();
+                foreach(var cell in cells)
+                {
+                    if(cell.Place!=CellPlace.Home) continue;
+                    int id=HomeSite.SiteOf(cell.Slot);
+                    if(!sockets.TryGetValue(id,out var list)) sockets[id]=list=new();
+                    list.Add(cell);
+                }
+                socketsDirty=false;
+            }
+            if(sockets.TryGetValue(site,out var wired)) into.AddRange(wired);
+        }
+
+        internal void Clear()
+        {
+            cells.Clear();
+            sockets.Clear();
+            socketsDirty=true;
+        }
 
         // A vehicle comes with a cell in each bay, once. Host and owner name
         // them alike, so it does not matter who sees the vehicle first.
@@ -211,6 +238,7 @@ namespace Heliopause
 
         void Move(FuelCell cell,CellPlace place,int ship,int slot)
         {
+            if(cell.Place==CellPlace.Home || place==CellPlace.Home) socketsDirty=true;
             cell.Place=place;
             cell.Ship=ship;
             cell.Slot=slot;
@@ -297,6 +325,7 @@ namespace Heliopause
             next.Slot=0;
             next.Revision++;
             if(!next.Valid) return false;
+            if(next.Place==CellPlace.Home) socketsDirty=true;
             cells[cells.IndexOf(cell)]=next;
             return true;
         }
@@ -373,6 +402,7 @@ namespace Heliopause
                     cell.Revision++;
                     continue;
                 }
+                if(cell.Place==CellPlace.Home) socketsDirty=true;
                 cells.RemoveAt(i);
                 gone.Add(last);
             }
@@ -415,7 +445,7 @@ namespace Heliopause
         internal bool Restore(IReadOnlyList<FuelCell> list)
         {
             if(!Valid(list)) return false;
-            cells.Clear();
+            Clear();
             foreach(var cell in list) cells.Add(cell.Copy());
             return true;
         }
@@ -426,7 +456,11 @@ namespace Heliopause
             {
                 bool kept=false;
                 foreach(var cell in list) kept|=cell.Id==cells[i].Id;
-                if(!kept) cells.RemoveAt(i);
+                if(!kept)
+                {
+                    if(cells[i].Place==CellPlace.Home) socketsDirty=true;
+                    cells.RemoveAt(i);
+                }
             }
         }
 
@@ -435,6 +469,7 @@ namespace Heliopause
         {
             if(cell?.Valid!=true) return false;
             int i=cells.FindIndex(c=>c.Id==cell.Id);
+            if(cell.Place==CellPlace.Home || i>=0 && cells[i].Place==CellPlace.Home) socketsDirty=true;
             if(i<0) { if(cells.Count>=Limit) return false; cells.Add(cell); return true; }
             if(keepCharge && cells[i].Mounted && cell.Place==cells[i].Place && cell.Ship==cells[i].Ship)
                 cell.Charge=cells[i].Charge;

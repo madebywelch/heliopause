@@ -5,14 +5,13 @@ using static UnityEngine.Mathf;
 
 namespace Heliopause
 {
-    // The throw of a leap. A climber never spends more than half of what its
-    // body could do, so what it tries, it lands. Weaker gravity carries the same
-    // push further, and the numbers follow it.
+    // Keep the same ledges within reach on Vesper. In lighter gravity
+    // the same push can carry a climber farther.
     internal static class Bound
     {
         internal const float Gather=.35f, Absorb=.30f, Deepest=.4f;
-        internal static float Up(float gravity) => Min(6,5.4f/gravity);
-        internal static float Across(float gravity) => Min(14,12.6f/gravity);
+        internal static float Up(float gravity) => Clamp(5.4f/gravity,3,6);
+        internal static float Across(float gravity) => Clamp(12.6f/gravity,7,14);
 
         internal delegate bool Ground(double east,double north,out float height);
         internal delegate bool Rock(double east,double north,float radius);
@@ -36,7 +35,11 @@ namespace Heliopause
         {
             var to=new Vector3((float)(landEast-east),land-from,(float)(landNorth-north));
             float across=new Vector2(to.x,to.z).magnitude;
-            for(float clear=.16f+.055f*across;Throw(gravity,to,clear,out velocity,out span);clear=clear*1.7f+.1f)
+            // Give even a level leap enough air time to cross at its sprint
+            // speed. Unequal holds only lengthen the flight for this clearance.
+            float time=across/FaunaTemper.Of(FaunaKinds.Ledgehorn).Sprint;
+            float lowest=Max(.16f+.055f*across,gravity*time*time/8);
+            for(float clear=lowest;Throw(gravity,to,clear,out velocity,out span);clear=clear*1.7f+.1f)
             {
                 bool open=true;
                 // Feel along the arc every half metre, and just short of the lip.

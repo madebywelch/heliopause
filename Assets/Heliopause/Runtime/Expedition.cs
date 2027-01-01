@@ -156,7 +156,7 @@ namespace Heliopause
         const float MinimumAir=OutsideAir.Least;
         double suitSeconds=Items.Bottle, cabinOxygen=100;
         bool scant; // He has been told how little air is left.
-        public float Air => (float)(100*suitSeconds/SuitCapacity);
+        public float Air => SuitCapacity==0?100:(float)(100*suitSeconds/SuitCapacity);
         public float SuitSeconds => (float)suitSeconds;
         // The last breath is left to the suit, which reaches for a spare cartridge then.
         internal void SpendAir(double seconds) => suitSeconds=System.Math.Max(System.Math.Min(suitSeconds,.01),suitSeconds-seconds);
@@ -357,6 +357,8 @@ namespace Heliopause
             if(AtTitle) MeetWeather();
         }
 
+        internal Outfit StartingOutfit => Hull==ShipType.Swift ? Outfit.Clothes : Outfit.Field;
+
         public void BeginSession()
         {
             if(!AtTitle) return;
@@ -366,7 +368,7 @@ namespace Heliopause
             AtTitle=TitleSettings=Poor=false;
             appeared=Time.time;
             if(Boarding) eyes.enabled=true; else ClosePicture();
-            Wear(Outfit.Field);
+            Wear(StartingOutfit);
             breathing=default;
             suitSeconds=SuitCapacity;
             FurnishCloset();
@@ -939,7 +941,7 @@ namespace Heliopause
             if(AimingToBrace && k.Down(Act.Mount))
             {
                 if(NeedsService) BraceFrame();
-                else if(SwiftDoorAim) DoorResult("No repair made");
+                else if(SwiftDoorAim) Notify("No repair made");
             }
             OfferCrane();
             if(!Exterior && !ChangingSeat && Seat==Station.Walking && !Build.Active &&
@@ -1027,7 +1029,7 @@ namespace Heliopause
             Joints?.Tick(this,dt);
             if(!Crew.Visiting) Skylight?.Tick(dt);
             UpdateView(dt);
-            if(outfit==Outfit.None && !Breathless)
+            if(!Outfits.Suited(outfit) && !Breathless)
             {
                 var wearer=Seat==Station.Walking?suitSkin:Seat==Station.Window?deskSkin:pilotSkin;
                 wearer?.Exhale(this,Visor.Lungs,Seat==Station.Walking?Feet.Momentum:Vector3.zero,Outside,dt);
@@ -1078,7 +1080,7 @@ namespace Heliopause
         {
             damage.Patch();
             Journey.Save(this);
-            if(SwiftDoorAim) { DoorResult("Frame braced"); return; }
+            if(SwiftDoorAim) { Notify("Frame braced"); return; }
             Notify(damage.CanSeal?"Frame braced. Full service under Ship on the map.":"Frame braced. The holes are still open: foam them by hand.");
         }
 
@@ -2352,7 +2354,7 @@ namespace Heliopause
             bool pumping=Pumping;
             sounds.CabinCycle(Atmosphere.Pumping(AirRoom),Atmosphere.Oxygen(AirRoom)>=MinimumAir);
             bool open=OpenAir;
-            bool filling=!OnSuit && (open || pumping && CabinOxygen>=80);
+            bool filling=SuitCapacity>0 && !OnSuit && (open || pumping && CabinOxygen>=80);
             RefillingSuit=filling && suitSeconds<SuitCapacity;
             // The compressor of a home slows with the rest of its air.
             double pace=open?RefillTime/OpenRefill:HomeRoom!=null?Home.Here.Power.Share:1;

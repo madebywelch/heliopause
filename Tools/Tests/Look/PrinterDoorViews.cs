@@ -40,6 +40,27 @@ namespace Heliopause
                 throw new InvalidOperationException("Repair missed or changed the door");
         }
 
+        [LookView("door-in-orbit")]
+        static IEnumerator SwiftDoorAir(Vector3 spot,Vector3 light)
+        {
+            var hud=game.GetComponent<Instruments>();
+            hud.enabled=true;
+            typeof(Instruments).GetProperty("ShowFps").SetValue(hud,false);
+            Helmet(false);
+            SitMinute(Expedition.Station.Walking);
+            InSpace(145000,.8f);
+            game.StopTurn(Quaternion.Euler(0,0,-23));
+            var door=game.steps.HatchBounds;
+            Stand(new Vector3(door.min.x-1.15f,.05f,door.center.z),90,0);
+            game.Feet.Reset();
+            yield return Frames(55);
+            Look(door.center+Vector3.up*.24f);
+            yield return Frames(15);
+            Debug.Log("LOOK Swift door "+game.Prompt);
+            if(!game.DoorChoices || !game.Aloft) throw new InvalidOperationException("No door in flight at aim");
+            yield return Still("door-in-orbit");
+        }
+
         [LookView("door-wheel")]
         static IEnumerator DoorWheel(Vector3 spot,Vector3 light)
         {

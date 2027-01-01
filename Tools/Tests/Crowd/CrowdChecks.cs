@@ -2,6 +2,7 @@ using System;
 using System.Collections;
 using System.Collections.Generic;
 using System.Diagnostics;
+using System.IO;
 using System.Linq;
 using Unity.Mathematics;
 using UnityEngine;
@@ -320,6 +321,13 @@ namespace Heliopause
                 }
                 save("crowd-turn");
             }
+            if(Wanted("crowd-busy"))
+            {
+                yield return Busy(side);
+                crowd.Dispose();
+                game.Throng=null;
+                yield break;
+            }
             Gather(1000,other);
             if(Wanted("crowd-levels")) yield return LevelsSheet(light,false);
             var ship=new CrewShip(game);
@@ -399,6 +407,179 @@ namespace Heliopause
             crowd.Dispose();
             game.Throng=null;
             ship.Dispose();
+        }
+
+        // Walkers, miners and climbers in front of the eyes. Before, everybody who
+        // works is a complete suit. After, the crowd draws them from their rigs.
+        sealed class Worker
+        {
+            internal Vector3 spot, feet;
+            internal int kind; // walks, digs, climbs, sits
+            internal CrewSuit suit;
+            internal Rungway way;
+            internal GameObject ladder;
+        }
+
+        static Rungway Ladder(Worker w,Quaternion turn)
+        {
+            var way=new Rungway{Out=Vector3.back,Edge=new(0,4.2f,0),RailFoot=Vector3.zero,Rail=.24f,RailTop=5};
+            for(int i=0;i<14;i++) way.Treads.Add(new(0,.3f*(i+1),0));
+            var cube=GameObject.CreatePrimitive(PrimitiveType.Cube);
+            var bar=cube.GetComponent<MeshFilter>().sharedMesh;
+            var parts=new List<CombineInstance>();
+            void Bar(Vector3 at,Vector3 size) => parts.Add(new(){mesh=bar,transform=Matrix4x4.TRS(at,Quaternion.identity,size)});
+            foreach(var t in way.Treads) Bar(t,new(.48f,.03f,.03f));
+            foreach(int k in new[]{-1,1}) Bar(new(k*.24f,2.5f,0),new(.04f,5,.04f));
+            var mesh=new Mesh();
+            mesh.CombineMeshes(parts.ToArray());
+            w.ladder=new GameObject("Ladder",typeof(MeshFilter),typeof(MeshRenderer));
+            w.ladder.GetComponent<MeshFilter>().sharedMesh=mesh;
+            w.ladder.GetComponent<MeshRenderer>().sharedMaterial=cube.GetComponent<MeshRenderer>().sharedMaterial;
+            w.ladder.transform.SetPositionAndRotation(w.spot,turn);
+            UnityEngine.Object.Destroy(cube);
+            return way;
+        }
+
+        static IEnumerator Busy(float side)
+        {
+            var start=new Vector3(side*13,0,-8);
+            Floor(start,out var eye);
+            eye.y+=1.7f;
+            var ahead=new Vector3(side,0,-.5f).normalized;
+            var right=Vector3.Cross(Vector3.up,ahead);
+            var turn=Quaternion.LookRotation(ahead);
+            var team=new List<Worker>();
+            void Fill(int n,float near,float far)
+            {
+                for(int i=0;team.Count<n && i<n*20;i++)
+                {
+                    float z=near+(far-near)*Mathf.Repeat(i*.75487766f,1), x=(2*Mathf.Repeat(i*.5698403f,1)-1)*z*.55f;
+                    if(Floor(eye+ahead*z+right*x,out var spot)) team.Add(new Worker{spot=spot,kind=team.Count%3});
+                }
+                if(team.Count<n) throw new InvalidOperationException($"Room for {team.Count} of {n}");
+            }
+            void Empty()
+            {
+                foreach(var w in team) { w.suit?.Dispose(); if(w.ladder) UnityEngine.Object.Destroy(w.ladder); }
+                team.Clear();
+            }
+            float clock=0;
+            int moved=0;
+            void Tell(float dt)
+            {
+                clock+=dt;
+                moved=0;
+                foreach(var w in team) if(w.kind==2) w.feet=w.spot+Vector3.up;
+                var order=team.Where(w=>w.kind!=0).OrderBy(w=>(w.spot-game.eyes.transform.position).sqrMagnitude).Take(2).ToArray();
+                for(int i=0;i<team.Count;i++)
+                {
+                    var w=team[i];
+                    if(w.kind==0)
+                    {
+                        float a=clock*.9f+i;
+                        Floor(w.spot+new Vector3(Mathf.Sin(a),0,Mathf.Cos(a))*1.5f,out w.feet);
+                        var way=new Vector3(Mathf.Cos(a),0,-Mathf.Sin(a));
+                        crowd.Walk(i,i,w.feet,Quaternion.LookRotation(way),dt>0?way*1.35f:Vector3.zero,5,false,true,true,true);
+                        continue;
+                    }
+                    w.suit??=new CrewSuit(game,i);
+                    var facing=turn*Quaternion.Euler(0,i*77+30*Mathf.Sin(clock*.5f+i),0);
+                    var tie=new CrewSuit.Tie{Ship=ShipType.Swift,Turn=Quaternion.identity};
+                    if(w.kind==2)
+                    {
+                        facing=turn*Quaternion.Euler(0,i*77,0);
+                        w.way??=Ladder(w,facing);
+                        float u=3+2.5f*Mathf.Sin(clock*.5f+i);
+                        (tie.Rungs,tie.Deck,tie.Turn)=(w.way,w.spot,facing);
+                        w.feet=w.spot+facing*w.way.Root(u);
+                    }
+                    else w.feet=w.spot;
+                    w.suit.Show(w.feet,facing,w.kind==1?20+14*Mathf.Sin(clock+i):0,Vector3.zero,w.kind==3,false,dt,default,w.kind==3,tie,true,1);
+                    w.suit.Hold(w.kind==1?Inventory.Tool.Grip:Inventory.Tool.None,false,GripMode.Dig);
+                    w.suit.Give(crowd,Array.IndexOf(order,w)<0);
+                    moved++;
+                }
+                crowd.Draw(game.eyes,dt);
+            }
+            IEnumerator Go(int n,float dt) { for(int i=0;i<n;i++) { Tell(dt); yield return frames(1); } }
+            IEnumerator Ready(float dt)
+            {
+                yield return Go(8,dt);
+                while(Compiling) yield return Go(1,0);
+                yield return Go(25,0);
+            }
+
+            // One of each kind, both ways, from where a friend stands.
+            foreach(var (kind,name) in new[]{(1,"digs"),(2,"climbs"),(3,"sits")})
+            {
+                Floor(eye+ahead*5,out var spot);
+                // The nearest two stay as they are, so they stand behind the eyes.
+                for(int i=0;i<2;i++) team.Add(new Worker{spot=eye-ahead*(1.5f+i)-Vector3.up*1.7f,kind=1});
+                team.Add(new Worker{spot=spot,kind=kind});
+                Look(eye,spot+Vector3.up*(kind==2?1.9f:1.05f),40);
+                clock=1;
+                foreach(bool takes in new[]{false,true})
+                {
+                    crowd.Takes=takes;
+                    yield return Ready(0);
+                    save($"busy-{name}-{(takes?"after":"before")}");
+                }
+                Empty();
+            }
+
+            string[] names={"Draw Calls Count","Batches Count","SetPass Calls Count","Triangles Count","Shadow Casters Count"};
+            foreach(int n in new[]{100,300})
+            {
+                Fill(n,4,44);
+                Look(eye,eye+ahead*20-Vector3.up*1.5f,64);
+                foreach(bool takes in new[]{false,true})
+                {
+                    crowd.Takes=takes;
+                    yield return Ready(1/60f);
+                    var counts=names.Select(c=>Unity.Profiling.ProfilerRecorder.StartNew(Unity.Profiling.ProfilerCategory.Render,c,1)).ToArray();
+                    var seen=names.Select(_=>new List<double>()).ToArray();
+                    for(int i=0;i<30;i++)
+                    {
+                        yield return Go(1,0);
+                        for(int k=0;k<counts.Length;k++) seen[k].Add(counts[k].LastValue);
+                    }
+                    foreach(var c in counts) c.Dispose();
+                    int slots=0, drawn=0;
+                    foreach(var w in team)
+                    {
+                        if(w.suit==null) continue;
+                        var root=w.suit.VisibleHelmet;
+                        while(root.parent) root=root.parent;
+                        foreach(var part in root.GetComponentsInChildren<Renderer>())
+                            if(part.enabled && !part.forceRenderingOff) { drawn++; slots+=part.sharedMaterials.Length; }
+                    }
+                    Debug.Log($"LOOK busy {n} {(takes?"after":"before")} | {string.Join(" | ",names.Select((c,k)=>$"{c} {Middle(seen[k])}"))} | rigs posed {moved} | renderers of workers {drawn} with {slots} slots | crowd submits {crowd.Submitted} triangles {crowd.Triangles} levels {string.Join("/",Enumerable.Range(0,6).Select(l=>crowd.At(0,l)))}");
+                    if(n==100) save($"busy-100-{(takes?"after":"before")}");
+                }
+                Empty();
+            }
+
+            // Walk in among them. People come and go as the nearest two.
+            Fill(100,5,60);
+            crowd.Takes=true;
+            Look(eye,eye+ahead*20-Vector3.up*1.5f,64);
+            yield return Ready(1/24f);
+            string folder=Environment.GetEnvironmentVariable("HELIOPAUSE_LOOK");
+            using var film=File.Create(Path.Combine(folder,"busy-film.txt"));
+            var page=new Texture2D(2,2);
+            for(int i=0;i<168;i++)
+            {
+                Floor(eye+ahead*(i*.07f),out var ground);
+                var from=ground+Vector3.up*1.7f;
+                Look(from,from+ahead*20-Vector3.up*1.5f,64);
+                yield return Go(1,1/24f);
+                save("busy-page");
+                string path=Path.Combine(folder,"busy-page.png");
+                page.LoadImage(File.ReadAllBytes(path));
+                film.Write(page.EncodeToJPG(88));
+                File.Delete(path);
+            }
+            Empty();
         }
 
         // Trikes with riders and landed ships, as they were and in the crowd.

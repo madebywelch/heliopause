@@ -300,9 +300,7 @@ namespace Heliopause
         {
             var cells=site.Power.Cells;
             cells.Clear();
-            if(ledger==null) return;
-            foreach(var cell in ledger.All)
-                if(cell.Place==CellPlace.Home && HomeSite.SiteOf(cell.Slot)==site.Id) cells.Add(cell);
+            ledger?.Wired(site.Id,cells);
         }
 
         bool Attended(HomeSite site)
@@ -619,15 +617,11 @@ namespace Heliopause
                 kept.Add(slot);
                 foreach(var (socket,mount,_) in v.Sockets)
                     if(socket.Slot==slot) { mount.SetLocalPositionAndRotation(seat.position,seat.rotation); return; }
-                var receiver=FuelCellKit.Build(FuelCellKit.Part.Receiver,v.Root);
-                receiver.name="Home cell socket";
-                // The socket shares its materials with the trike and ship.
-                var clean=new MaterialPropertyBlock();
-                clean.SetFloat("_Wear",0);
-                receiver.GetComponent<MeshRenderer>().SetPropertyBlock(clean);
+                var receiver=new GameObject("Home cell socket").transform;
+                receiver.SetParent(v.Root,false);
                 receiver.SetLocalPositionAndRotation(seat.position,seat.rotation);
                 v.Sockets.Add((new CellSocket(game.Cells,CellPlace.Home,slot,receiver,v.Shell.transform),receiver,wall));
-                receiver.gameObject.SetActive(!v.Rising.ContainsKey(wall));
+                receiver.gameObject.SetActive(v.Distance<90 && !v.Rising.ContainsKey(wall));
             }
             if(game.Cells!=null)
             {
@@ -1224,6 +1218,7 @@ namespace Heliopause
         // Parts that turn are drawn one by one, so the sorted ones stay asleep.
         readonly MaterialPropertyBlock single=new();
         readonly Vector4[] shiftOne=new Vector4[1], roomOne=new Vector4[1];
+        readonly PowerPort ports=new();
         void Moving()
         {
             var eye=game.eyes.transform.position;
@@ -1232,6 +1227,9 @@ namespace Heliopause
             {
                 if(!v.Root) continue;
                 var frame=Matrix4x4.TRS(v.Root.position,v.Root.rotation,Vector3.one);
+                if(v.Distance<90)
+                    foreach(var (_,mount,_) in v.Sockets)
+                        if(mount.gameObject.activeInHierarchy) ports.Receiver(mount.localToWorldMatrix);
                 foreach(var m in v.Movers)
                 {
                     if(m.Part==Part.ArrayBase)
@@ -1251,11 +1249,11 @@ namespace Heliopause
                 if(v.Distance<Solid && v.Site.CableOutlet(out var outlet) && outlet.Kind==HomeKind.FieldDoor && !v.Rising.ContainsKey(outlet.Id))
                 {
                     if(v.Cords?.ShelterPlug is Pose plug)
-                        One(Part.Plug,frame*Matrix4x4.TRS(plug.position,plug.rotation,Vector3.one),default,new Vector4(0,0,0,1),
+                        ports.Plug(frame*Matrix4x4.TRS(plug.position,plug.rotation,Vector3.one),
                             Vector3.Distance(frame.MultiplyPoint3x4(plug.position),eye));
                     var port=DoorPort(outlet);
-                    PowerPort.Draw(port,v.Root.position,v.Root.rotation,1);
-                    One(Part.Plug,frame*Matrix4x4.TRS(port.Contact,port.Facing,Vector3.one),default,new Vector4(0,0,0,1),
+                    ports.Add(port,v.Root.position,v.Root.rotation,1);
+                    ports.Plug(frame*Matrix4x4.TRS(port.Contact,port.Facing,Vector3.one),
                         Vector3.Distance(frame.MultiplyPoint3x4(port.Contact),eye));
                 }
                 Slabs(v,frame,eye);
@@ -1266,7 +1264,7 @@ namespace Heliopause
                 var facing=v.Wound>=0?Quaternion.LookRotation(way==default?Vector3.forward:way):default;
                 float plugScale=1;
                 if(v.Distance<Solid && (v.Wound>=0 && way!=default || !v.Site.Cable.Free && End(v.Site,out at,out way,out facing,out plugScale)))
-                    One(Part.Plug,frame*Matrix4x4.TRS(at-way*(v.Site.Cable.Plugged?.205f:.1f*plugScale),facing,Vector3.one*plugScale),default,new Vector4(0,0,0,1),(frame.MultiplyPoint3x4(at)-eye).magnitude);
+                    ports.Plug(frame*Matrix4x4.TRS(at-way*(v.Site.Cable.Plugged?.205f:.1f*plugScale),facing,Vector3.one*plugScale),(frame.MultiplyPoint3x4(at)-eye).magnitude);
             }
             Dry(panels);
             Ports();
@@ -1310,21 +1308,21 @@ namespace Heliopause
                 if(drill || pump)
                 {
                     var at=deck+turn*port.Contact;
-                    One(Part.Plug,Matrix4x4.TRS(at,turn*port.Facing,Vector3.one),default,new Vector4(0,0,0,1),Vector3.Distance(at,game.eyes.transform.position));
+                    ports.Plug(Matrix4x4.TRS(at,turn*port.Facing,Vector3.one),Vector3.Distance(at,game.eyes.transform.position));
                 }
                 bool connected=drill || pump || Fed(peer)!=null;
                 bool near=carried!=null && (deck+turn*port.Seat-game.transform.position).sqrMagnitude<PowerPort.Approach*PowerPort.Approach;
                 float open=connected || near?1:0;
                 if(local) open=lid=connected?1:MoveTowards(lid,open,Time.deltaTime*2.2f);
                 Debug.Assert(!connected || open==1,"A connected power port needs an open cover");
-                PowerPort.Draw(port,deck,turn,open);
+                ports.Add(port,deck,turn,open);
             }
             var kit=game.Drill.Portable;
             if(kit.Plugged && kit.Site.Locate(game,out var pose) && (pose.position-game.eyes.transform.position).sqrMagnitude<150*150)
             {
                 var seat=pose.position+pose.rotation*GroundPumpView.Socket;
                 var facing=pose.rotation*Quaternion.LookRotation(Vector3.left);
-                One(Part.Plug,Matrix4x4.TRS(seat,facing,Vector3.one*GroundPumpView.PlugScale),default,new Vector4(0,0,0,1),
+                ports.Plug(Matrix4x4.TRS(seat,facing,Vector3.one*GroundPumpView.PlugScale),
                     Vector3.Distance(seat,game.eyes.transform.position));
             }
             if(own) Show(game.FreightPeer,game.Hull.Port,Vector3.zero,Quaternion.identity,true);

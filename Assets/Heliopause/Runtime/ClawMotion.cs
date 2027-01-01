@@ -36,6 +36,7 @@ namespace Heliopause
                 motor=rig.Root.gameObject.AddComponent<AudioSource>();
                 parts=rig.Root.gameObject.AddComponent<AudioSource>();
                 motor.playOnAwake=parts.playOnAwake=false;
+                motor.priority=parts.priority=40;
                 motor.loop=true;
                 motor.clip=Resources.Load<AudioClip>("Outdoors/DrillMotor");
                 parts.pitch=1.45f;
@@ -50,7 +51,7 @@ namespace Heliopause
                 spin=MoveTowards(spin,moving?1:0,dt*20);
                 motor.volume=.16f*gain*spin;
                 motor.pitch=1.35f+.35f*spin;
-                if(spin==0) motor.Stop();
+                if(spin==0 || gain<=0) { if(motor.isPlaying) motor.Stop(); }
                 else if(!motor.isPlaying && motor.clip) motor.Play();
                 if(!moving) return;
 
@@ -60,10 +61,10 @@ namespace Heliopause
                 {
                     mode=wanted;
                     travel=-travel;
-                    if(slide.Next() is AudioClip collar) parts.Strike(collar,.28f*gain);
+                    if(gain>0 && slide.Next() is AudioClip collar) parts.Strike(collar,.28f*gain);
                 }
                 travel=Min(1,travel);
-                if(travel==1 && click.Next() is AudioClip stop) parts.Strike(stop,.19f*gain);
+                if(travel==1 && gain>0 && click.Next() is AudioClip stop) parts.Strike(stop,.19f*gain);
 
                 var (open,reach)=Casting.At(mode);
                 if(mode==ClawMode.Dig) open*=SmoothStep(0,1,travel);

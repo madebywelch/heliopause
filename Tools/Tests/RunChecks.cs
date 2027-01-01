@@ -128,6 +128,127 @@ namespace Heliopause
 
         // Walk from a vented compartment into a fresh one while the pumps run.
         // The visor may lift once. It used to lift, drop and lift again.
+        // Stress the complete visor line, before any shortening for custom names.
+        // A three-space gap follows a key. A single middle dot introduces the
+        // only extra phrase allowed (warning or first-use lesson).
+        static void CheckAimLines()
+        {
+            const string shot="Tap E   Open the side door     3,310 m/s outside     The inner door shuts to keep the rest     Door sealed   ·   Hold for options";
+            Check(!Instruments.ValidAim(shot) && !Instruments.ValidAim("E   Open · No air · Frame failed") &&
+                !Instruments.ValidAim(new string('x',41)) && Instruments.ValidAim(new string('x',40)),
+                "aim rejects shot 0196, two warnings and the 41st character");
+
+            void Aim(string target,string prompt,string expected=null,string door=null,bool wheel=false,bool vacuum=false,bool repair=false)
+            {
+                string line=Instruments.AimText(prompt,door,vacuum,repair,wheel);
+                if(!Instruments.ValidAim(line) || line!=(expected??prompt))
+                    Check(false,$"aim at {target} ({line.Length}): {line}");
+            }
+            Aim("Swift side door (0196)","E   Open the side door     3,310 m/s outside     The inner door shuts to keep the rest","E   Open · No air outside",door:"Open",wheel:true,vacuum:true);
+            Aim("Side door, damaged","E   Open the side door     The air goes out. Falling into the wind     The inner door shuts to keep the rest      F   Brace frame","E   Open · No air outside",door:"Open",wheel:true,vacuum:true,repair:true);
+            Aim("Side door, locked","E   Open side door and unlock","E   Unlock and open · Hold for options",door:"Open",wheel:true);
+            Aim("Side door, second press","E   Open it anyway     3,310 m/s outside     The inner door shuts to keep the rest","E   Open anyway · Fast flight",door:"Open",wheel:true);
+            Aim("Side door, venting","Venting   101 kPa     E   Open now and hold on","E   Open now · Air escapes",door:"Open",wheel:true,vacuum:true);
+            Aim("Side door, landed","E   Close side door","E   Close · Hold for options",door:"Close",wheel:true);
+            Aim("Side door, learned","E   Open side door","E   Open",door:"Open");
+            Aim("Side door, manual","E   Open the side door by hand     Everything loose goes out     The inner door shuts to keep the rest","E   Open by hand · Loose items fly out");
+            Aim("Side door, wind","E   Open the side door     The wind will bend it","E   Open · Wind can bend door",door:"Open",wheel:true);
+            Aim("Side door, drop","E   Open side door     Check drop","E   Open · Check drop",door:"Open",wheel:true);
+            Aim("Side door, afloat","E   Open the side door     Open water outside","E   Open · Water outside",door:"Open",wheel:true);
+            Aim("Door frame","E   Close side door      F   Brace frame","E   Close · Frame failed",door:"Close",wheel:true,repair:true);
+            Aim("Buried door","E   Open side door     99.9 m of earth behind it      F   Brace frame","E   Open · Buried door",wheel:true,repair:true);
+            Aim("Gap","E   Squeeze out through the gap      F   Brace frame","E   Squeeze out · Frame failed",wheel:true,repair:true);
+            Aim("Steps","E   Lower steps by hand");
+            Aim("Stern ramp","E   Open the stern     Everything loose goes out     The inner door shuts to keep the rest     R   Have the Drover brought back","E   Lower ramp · Loose items fly out",door:"Lower ramp",wheel:true);
+            Aim("Stern lock","E   Lower stern ramp and unlock","E   Unlock and lower ramp",door:"Lower ramp",wheel:true);
+            Aim("Cargo door","E   Open cargo bulkhead     Only 03:29 of suit air     The inner door shuts to keep the rest","E   Open · Low suit air",door:"Open",wheel:true);
+            Aim("Engineering door","E   Open engineering door     The air goes out      F   Brace frame","E   Open · Air escapes",door:"Open",wheel:true,repair:true);
+            Aim("Washroom door","E   Close washroom door","E   Close · Hold for options",door:"Close",wheel:true);
+            Aim("Roof window","E   Close roof window by hand","E   Close by hand · Hold for options",door:"Close by hand",wheel:true);
+            Aim("Roof rim","E   Climb out through the roof");
+            Aim("Boarding","E   Climb aboard    Boarding drops the plug","E   Climb aboard · Drops cable");
+            Aim("Hold entrance","E   Climb aboard through the hold");
+            Aim("Ladder","Space   Climb      E   Take the helm","Space   Climb");
+            Aim("Helm seat","E   Take the helm","E   Take helm");
+            Aim("Seat","E   Sit at the drill window");
+            Aim("Bunk","E   Climb up to the bunk");
+            Aim("Blind","E   Pull the blind down");
+            Aim("Shower","E   Temperature    Warm    100 °F","E   Temperature");
+            Aim("Toilet","E   Not enough fresh water");
+            Aim("Circuit","E   Cabin lights    OFF","E   Cabin lights");
+            Aim("Drive isolator","Drive locked during transfer");
+            Aim("Reactor","E   Shut down reactor");
+            Aim("Overdrive","E   Engage overdrive");
+            Aim("Helm navigation","Cinder is in the way. Jump there first");
+            Aim("Drill console","E   Pull the string and release the feet");
+            Aim("Suit closet","E   Hang up the deep cold suit");
+            Aim("Hull tear","Hull tear    /    Carry a hull plate or seal with foam","Fit a hull plate or seal with foam");
+            Aim("Foam holder","E   Take foam gun");
+            Aim("Foam socket","Foam for 100 cans     E   Take Sealing foam at the printer","E   Take Sealing foam at the printer");
+            Aim("Foam refill","E   Press a refill into the ship's foam","E   Refill ship foam");
+            Aim("Fuel cell bay","E   Swap for fuel cell 100%     Empty fuel cell bay","E   Swap for fuel cell 100%");
+            Aim("Fuel cell socket","Stop and dismount to change fuel cells");
+            Aim("Ship printer","Printing Sealing foam    10:00 left\nE   Open the printer","E   Open");
+            Aim("Large printer","Sealing foam needs power. Connect the power post to the ship\nE   Open the large printer     Storage   999 kg","E   Open · No power");
+            Aim("Printer tray","E   Take the sealing foam     Storage   999 kg","E   Take the sealing foam");
+            Aim("Furnace","Needs power    Connect the power post to the ship\nE   Open the furnace","E   Open · No power");
+            Aim("Furnace feed","E   Tip in 100 kg from the box",wheel:true);
+            Aim("Locker","E   Open locker","E   Open locker · Hold for options",wheel:true);
+            Aim("Home door","E   Close door","E   Close · Hold for options",door:"Close",wheel:true);
+            Aim("Greenhouse","E   Close greenhouse door");
+            Aim("Home chair","E   Sit down");
+            Aim("Home panel","No power. Use the power post lever until the ship is charging your home","Set power post to draw from ship");
+            Aim("Air unit","Air unit    Door open. Good air outside","Air unit · Door open. Good air outside");
+            Aim("Wall heater and cooler","E   Warmer     100 °F","E   Warmer · Hold for options",wheel:true);
+            Aim("Thermometer","Reading this side     E   Read through the glass","E   Read through the glass");
+            Aim("Lamp","E   Switch off");
+            Aim("Solar array","E   Unfold solar array     F   Pack onto Dray ramp","E   Unfold solar array");
+            Aim("Solar panel","Solar panel    0 kW    Partly shaded","Solar panel · Partly shaded");
+            Aim("Wind turbine","Wind turbine    0 kW    Stopped for storm, 108 m/s","Stopped for storm, 108 m/s");
+            Aim("Soil press","Soil press    Waits for spare sun or wind    99,999 kg of stock here","Soil press · Waits for spare sun or wind");
+            Aim("Power post","E   Let the ship charge your home     Your home is charging the ship","E   Let the ship charge your home");
+            Aim("Power cable","Bring the power cable from your shelter or power post","Bring the shelter or post power cable");
+            Aim("Ship socket","E   Connect the power cable");
+            Aim("Robot","E   Set it on its tracks");
+            Aim("Robot dock","E   Add second robot and dock    Free    Robot    Gets up","E   Add second robot and dock");
+            Aim("Ship frame","E   Take Dray cable to the aft socket");
+            Aim("Shipyard tray","Dray    E   Tray    F   Give tray + stock    Missing (kg)    Shift+F   Cancel","E   Tray");
+            Aim("Sand bed","E   Start wick    Sand 100 °F 100%    Covered tray 100 °F 100%    Room open","E   Start wick");
+            Aim("Compost bin","E   Compost bin     Add 10 more Cellarbread or dry cuttings","E   Open compost bin");
+            Aim("Oil tank","E   Pour 16599 g    Oil tank    12345 / 41500 g","E   Pour 16599 g · Hold for options",wheel:true);
+            Aim("Oil tank inlet","Oil tank    41500 / 41500 g    Move closer to the inlet","Move closer to the inlet");
+            Aim("Oil seep","Hold Left click   Fill canister");
+            Aim("Oil pump","E   Plug power cable into host ship");
+            Aim("Oil hose","E   Lay hose on wet oil or lower into hole","E   Lay hose on seep or in hole");
+            Aim("Pillow tank","Pillow tank   100.0 L   Tank full   Put a canister on your belt to fill it","Equip an oil canister");
+            Aim("Tripod","E   Unplug power cable     100.00 m   100.0 mL oil   Rock     No power","E   Unplug power cable");
+            Aim("Ore","Hold click   Dig   0.57s per piece","Hold click   Dig");
+            Aim("Tree","Hold click   Fell this tree   1.5s","Hold click   Fell tree");
+            Aim("Ore box","E   Pick up the ore box   100 kg     L   Undo the strap","E   Pick up the ore box",wheel:true);
+            Aim("Satellite","E   Pick up the satellite   20 kg","E   Pick up the satellite",wheel:true);
+            Aim("Slings","E   Hang it in the slings     10 of 10","E   Hang it in the slings");
+            Aim("Crane","Hold F   Grab the empty ore box     W A S D   Move     Space   Up     Ctrl   Down     V   Walk     E   Put back","Hold F   Grab the empty ore box");
+            Aim("Crane control","Free your hands for the crane control");
+            Aim("Vehicle bed","E   Strap down the satellite   20 kg","E   Strap down the satellite");
+            Aim("Drover and trike","F   Strap case to Drover and drive     R   Connect charger and O2","F   Strap case to Drover and drive");
+            Aim("Service hose","R   Disconnect     Fuel cells 100%     O2 100%     Drover","R   Disconnect");
+            Aim("Flooded motors","R   Dry and reset electronics");
+            Aim("Sedge","E   Cut rich hay, leave a third     Rooted","E   Cut rich hay, leave a third",wheel:true);
+            Aim("Pipereed","E   Cut dry stalks for compost",wheel:true);
+            Aim("Plant","Hold E   Lift Ribbon Sedge with soil   0.6s","Hold E   Lift Ribbon Sedge with soil");
+            Aim("Keepnuts","E   Gather 100 Keepnuts     Half stays for Pocketbills","E   Gather 100 Keepnuts");
+            Aim("Dung","E   Pick up fresh pellets   /   100 g","E   Pick up fresh pellets");
+            Aim("Shells","E   Sift Leafturner shells");
+            Aim("Cellarer tray","E   Load sealed Cellarers onto Drover and take tray","E   Load Cellarers and take tray");
+            Aim("Cellarers","Hold E   Put both Cellarers and their starter into cold sleep","Hold E   Put Cellarers in cold sleep");
+            Aim("Panewort","E   Gather 15 shed Panewort skins");
+            Aim("Sealed case","E   Set down sealed Thimblebacks case and connect power     Cold sleep","E   Set down case and connect power");
+            Aim("Foldray","Hold E   Foldray family into cold sleep     Cold sleep","Hold E   Foldray family into cold sleep");
+            Aim("Thimblebacks","Hold E   Claim both Thimblebacks");
+            Aim("Reedhart","Hold E   Claim Reedhart here");
+            Check(true,"one short line per aim target");
+        }
+
         static void CheckVisorAir()
         {
             const ShipAir.Room cabin=ShipAir.Room.Cabin, bay=ShipAir.Room.Engineering;
@@ -442,6 +563,7 @@ namespace Heliopause
             CheckMirror();
             CheckRenderScale();
             CheckVisorAir();
+            CheckAimLines();
             CheckSightlines();
             CheckRoomImages();
             CheckMachinery();
@@ -1759,15 +1881,20 @@ namespace Heliopause
             Check(!e.LimitReached,"a pilot who keeps the limit is told once");
             float released=Ahead();
             // Idle lift counters gravity. Predict the coast with drag alone,
-            // including the wind and the low-speed blend below 40 m/s.
+            // including the wind and the low-speed blend below 40 m/s. Falling
+            // air in a downburst takes the ship along, so predict height too.
             var coastVelocity=e.Local.Velocity;
+            float coastHeight=e.Altitude;
             var wind=e.weather.Airflow.Wind;
             float density=Squall.DensityAt(e.Local.Position.y), dragScale=e.Mass.DragScale;
             var attitude=e.Rotation;
             float Coast(float seconds)
             {
                 for(int i=0;i<seconds*120;i++)
+                {
                     coastVelocity+=ProximityFlight.Drag(wind-coastVelocity,density,attitude,dragScale,wind)/120;
+                    coastHeight+=coastVelocity.y/120;
+                }
                 return Vector3.Dot(coastVelocity,attitude*Vector3.forward);
             }
             float expected=Coast(.5f);
@@ -1777,8 +1904,8 @@ namespace Heliopause
             expected=Coast(20);
             Fly(20);
             float idle=e.Output;
-            Check(e.Powered && !e.Holding && Mathf.Abs(Ahead()-expected)<1 && Mathf.Abs(e.Altitude-3000)<40 && idle<cruiseLoad,
-                $"hands off, air drag slows the ship to {Ahead():F1} m/s, predicted {expected:F1}, {e.Altitude:F0} m, load {idle:F2} below {cruiseLoad:F2}");
+            Check(e.Powered && !e.Holding && Mathf.Abs(Ahead()-expected)<1 && Mathf.Abs(e.Altitude-coastHeight)<10 && idle<cruiseLoad,
+                $"hands off, air drag slows the ship to {Ahead():F1} m/s, predicted {expected:F1}, at {e.Altitude:F0} m, predicted {coastHeight:F0} in {wind.y:F1} m/s of vertical wind, load {idle:F2} below {cruiseLoad:F2}");
 
             Reset(100);
             Fly(1,Key.D,Key.W);

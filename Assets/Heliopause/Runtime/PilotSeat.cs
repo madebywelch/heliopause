@@ -260,7 +260,7 @@ namespace Heliopause
                 {
                     // Measured at the fingertips against each suit's knee pads in body-lap.
                     // A little outward at the elbow keeps the insulated sleeve off the thigh.
-                    float height=outfit switch { Outfit.Cabin=>.781f, Outfit.Cold=>.811f, _=>.806f };
+                    float height=outfit switch { Outfit.Cabin or Outfit.Clothes=>.781f, Outfit.Cold=>.811f, _=>.806f };
                     cuff=body.TransformPoint(side*.175f,height,.285f);
                 }
                 else cuff=lounge?body.TransformPoint(side*.158f,.830f,.262f):body.TransformPoint(side*.349f,.803f,.183f);
@@ -271,14 +271,14 @@ namespace Heliopause
                 // keep the middle of the forearm above the front edge.
                 if(suited)
                 {
-                    float height=outfit switch { Outfit.Cabin=>.832f, Outfit.Cold=>.860f, _=>.847f };
+                    float height=outfit switch { Outfit.Cabin or Outfit.Clothes=>.832f, Outfit.Cold=>.860f, _=>.847f };
                     joint=new Vector3(side*.332f,height+Mathf.Max(0,height-local.y),local.z-.245f);
                 }
                 else if(passenger && Table==null)
                 {
                     // The pad peaks at .816 m. Turn sleeves in over its inner edge.
                     // Bare arms use the joint as a bend direction for the two-bone solve.
-                    float height=outfit switch { Outfit.Cabin=>.895f, Outfit.Cold=>.946f, _=>.921f };
+                    float height=outfit switch { Outfit.Cabin or Outfit.Clothes=>.895f, Outfit.Cold=>.946f, _=>.921f };
                     joint=padded ? new Vector3(side*.248f,height,.068f) : new Vector3(side*.36f,.94f,.04f);
                 }
                 else if(padded) joint=new Vector3(side*.286f,.830f,.034f);

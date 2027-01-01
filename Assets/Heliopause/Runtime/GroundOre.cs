@@ -290,12 +290,16 @@ namespace Heliopause
 
         // Keep the scan coordinates. Only the last few steps on foot
         // point to a visible block beside the followed quest column.
-        internal Vector3 OrePin(Vector3 bed,string name)
+        internal Vector3 OrePin(Vector3 bed,string name) =>
+            TryOrePin(bed,name,out var point)?point:bed;
+
+        internal bool TryOrePin(Vector3 bed,string name,out Vector3 point)
         {
+            point=bed;
             var eye=game.eyes.transform.position;
-            if(game.Hull!=ShipType.Swift || (bed-eye).sqrMagnitude>Range*Range) return bed;
+            if(game.Hull!=ShipType.Swift || (bed-eye).sqrMagnitude>Range*Range) return false;
             var wanted=game.PinnedOre();
-            if(wanted==Matter.Air || Crafting.Plain(wanted)!=name) return bed;
+            if(wanted==Matter.Air || Crafting.Plain(wanted)!=name) return false;
             var at=Planet(bed);
             if(Time.unscaledTime>=nextBedLook || wanted!=checkedOre || math.distancesq(at,checkedBed)>.01)
             {
@@ -303,7 +307,8 @@ namespace Heliopause
                 checkedOre=wanted;
                 checkedBed=at;
                 exposedPoint=null;
-                if(!OpenFace(eye,bed,wanted,out _))
+                if(OpenFace(eye,bed,wanted,out _)) exposedPoint=at;
+                else
                 {
                     Vector3 face;
                     if(wanted!=Matter.Iron && game.weather.Islands.VisibleOre(eye,bed,Range,wanted,this,out face))
@@ -326,7 +331,9 @@ namespace Heliopause
                     }
                 }
             }
-            return exposedPoint.HasValue?Scene(exposedPoint.Value):bed;
+            if(!exposedPoint.HasValue) return false;
+            point=Scene(exposedPoint.Value);
+            return true;
         }
 
         bool OpenFace(Vector3 eye,Vector3 at,Matter wanted,out Vector3 point)

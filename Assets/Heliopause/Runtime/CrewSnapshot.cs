@@ -95,6 +95,54 @@ namespace Heliopause
             // The same tracks in the order of the last list.
             internal readonly List<(Track track,Interest who)> Beside=new();
             internal int Version=-1;
+
+            // One bit per rank keeps the original packet order, including ties
+            // when the budget runs out. Pilots sent together in the same ring
+            // can wake together. Rebuild from Told when ranks or rings change.
+            internal uint[] Ready=Array.Empty<uint>();
+            readonly List<(int word,uint mask,double told,float every)> sleeping=new();
+
+            internal void Reset(int count)
+            {
+                sleeping.Clear();
+                int words=(count+31)/32;
+                if(Ready.Length<words) Ready=new uint[words];
+                else Array.Clear(Ready,0,words);
+            }
+
+            internal void Schedule(int rank,double told,float every,double now)
+            {
+                int word=rank>>5;
+                uint bit=1u<<(rank&31);
+                if(now-told>=every-Early) { Ready[word]|=bit; return; }
+                Ready[word]&=~bit;
+                int last=sleeping.Count-1;
+                if(last>=0)
+                {
+                    var previous=sleeping[last];
+                    if(previous.word==word && previous.told==told && previous.every==every)
+                    {
+                        previous.mask|=bit;
+                        sleeping[last]=previous;
+                        return;
+                    }
+                }
+                sleeping.Add((word,bit,told,every));
+            }
+
+            internal void Wake(double now)
+            {
+                for(int i=sleeping.Count-1;i>=0;i--)
+                {
+                    var group=sleeping[i];
+                    if(now-group.told<group.every-Early) continue;
+                    Ready[group.word]|=group.mask;
+                    int last=sleeping.Count-1;
+                    sleeping[i]=sleeping[last];
+                    sleeping.RemoveAt(last);
+                }
+            }
+
             internal readonly Dictionary<int,Keep[]> Keys=new();
             internal readonly Flight[] Ring=new Flight[Window];
             internal int First,Count;
@@ -254,7 +302,7 @@ namespace Heliopause
         {
             internal Track Track;
             // Parts sent whole, whole as the key, and as a change from it.
-            internal int Whole,Keyed,Changes,Size;
+            internal int Whole,Keyed,Changes,Size,Rank;
         }
 
         // What it takes to write one packet. Every thread that writes has its own.
@@ -288,9 +336,7 @@ namespace Heliopause
         {
             d=default;
             var s=track.Source;
-            double since=now-track.Told;
             bool quick=who.Every<.5f;
-            if(!track.Fresh && since<who.Every-Early) return false;
             int stale=0;
             for(int i=0;i<CrewFrame.Parts;i++) if(s.Wanted(i,now)>track.Known[i]) stale|=1<<i;
             if(stale==0) return false;
@@ -337,6 +383,7 @@ namespace Heliopause
             // goes out, and either gets through or shows the link is dead.
             bool probe=link.Stalled;
             if(probe && now-link.Sent<1) return default;
+            if(near!=null && near.Version==link.Version) link.Wake(now);
             var beside=link.Beside;
             var everybody=writer.Everybody;
             if(near==null || near.Version!=link.Version)
@@ -348,23 +395,32 @@ namespace Heliopause
                     foreach(var source in order) if(source.Pilot!=except) everybody.Add(new() { Pilot=source.Pilot,Aboard=true });
                 }
                 else near.Gather(everybody,motion:true);
+                link.Reset(everybody.Count);
                 bool whole=true;
                 foreach(var who in everybody)
                 {
                     // Someone who has not said where they are yet.
                     if(!sources.TryGetValue(who.Pilot,out var source)) { beside.Add(default); whole=false; continue; }
                     if(!link.Tracks.TryGetValue(who.Pilot,out var track) || track.Source!=source) link.Tracks[who.Pilot]=track=new Track(source);
+                    link.Schedule(beside.Count,track.Told,who.Every,now);
                     beside.Add((track,who));
                 }
                 link.Version=near!=null && whole ? near.Version : -1;
             }
             var (due,turn)=writer.Room(beside.Count);
             int count=0,total=0;
-            for(int n=0;n<beside.Count;n++)
+            for(int word=0;word*32<beside.Count;word++)
+            for(uint bits=link.Ready[word];bits!=0;bits&=bits-1)
             {
+#if UNITY_5_3_OR_NEWER
+                int n=word*32+Unity.Mathematics.math.tzcnt(bits);
+#else
+                int n=word*32+System.Numerics.BitOperations.TrailingZeroCount(bits);
+#endif
                 var (track,who)=beside[n];
                 if(track==null || track.Source.Gone) continue;
                 if(!Pick(track,who,now,out due[count])) continue;
+                due[count].Rank=n;
                 // The eight closest, then anyone new, then whoever has waited
                 // longest for their share.
                 turn[count]=n<8 ? n : track.Fresh ? 10+n*1e-4f : 1000-(float)Math.Min(900,(now-track.Told)/Math.Max(.066,who.Every));
@@ -431,6 +487,9 @@ namespace Heliopause
             if((d.Whole&Slow)!=0) track.Slow=now;
             track.Told=now;
             track.Fresh=false;
+            // Only a record that fitted starts a new interval. A missing ACK
+            // leaves Known behind, so the next wake will retry it.
+            link.Schedule(d.Rank,now,link.Beside[d.Rank].who.Every,now);
         }
 
         static void Make(CrewWire scratch,Source s,in Due d,double now,int what,ref int found)

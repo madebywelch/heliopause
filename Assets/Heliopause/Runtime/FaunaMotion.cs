@@ -11,6 +11,12 @@ namespace Heliopause
     // rotation, and its matrix moves skin straight from the sculpt to the pose.
     internal sealed class FaunaMotion : IFaunaPose
     {
+        // At fixed wing area, air density and sweep, lift grows with the
+        // square of stroke rate. Whole cycles keep WickFlight continuous
+        // when its clock wraps every second.
+        internal static float Wingbeats(float atLowPull) =>
+            Ceil(atLowPull*Sqrt(Orbit.GravityAt(0)/1.8f));
+
         struct Spring
         {
             public float x,v;

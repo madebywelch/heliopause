@@ -19,6 +19,8 @@ namespace Heliopause
     // Everybody else. The two people nearest the player are complete suits with
     // hands, tools and their own mirrored picture. All others, however many,
     // are rows in three buffers and at most one draw for each level of detail.
+    // Whoever works, climbs or sits keeps a rig that solves the pose. Only the
+    // joints of it come here, and the suit is drawn with everybody else.
     //
     // What a person costs is set by their height on screen, so a scope brings
     // the detail back. A pose is solved less often far away and the graphics
@@ -63,7 +65,7 @@ namespace Heliopause
             internal int Id, Figure, Row, Due, Span, Stamp;
             internal byte Level, Last, Shade, Flip, Raised;
             internal uint Lamps;
-            internal bool Used, Fresh, Crouched, Grounded, Outside, Standing, Seen, Drawn, Posed, Person;
+            internal bool Used, Fresh, Crouched, Grounded, Outside, Standing, Seen, Drawn, Posed, Person, Rigged;
         }
 
         readonly Expedition game;
@@ -87,6 +89,8 @@ namespace Heliopause
         readonly DomeSky sky;
         NativeArray<float4> frustum;
         NativeArray<int> prominent;
+        // From the rest pose to the mesh of each part of a suit.
+        readonly Matrix4x4[] unrest=new Matrix4x4[Bones];
         float3 rest;
         int top, frame, probe;
 
@@ -200,6 +204,15 @@ namespace Heliopause
             return at;
         }
 
+        // The bone that a part of a suit hangs from, or -1.
+        internal static int Bone(string part) => part switch
+        {
+            "Chest"=>SuitPose.Chest,"SuitHelmet" or "PilotHelmet" or BubbleHelmet.Ring=>SuitPose.Helmet, BubbleHelmet.Face=>SuitPose.Face,
+            "LeftArm"=>SuitPose.Arm,"RightArm"=>SuitPose.Arm+1,"LeftForearm"=>SuitPose.Forearm,"RightForearm"=>SuitPose.Forearm+1,
+            "LeftGlove"=>SuitPose.Glove,"RightGlove"=>SuitPose.Glove+1,"LeftLeg"=>SuitPose.Leg,"RightLeg"=>SuitPose.Leg+1,
+            "LeftShin"=>SuitPose.Shin,"RightShin"=>SuitPose.Shin+1,"LeftBoot"=>SuitPose.Boot,"RightBoot"=>SuitPose.Boot+1,_=>-1
+        };
+
         ThrongFigure Suit(Transform suit)
         {
             const byte mirror=0;
@@ -208,13 +221,7 @@ namespace Heliopause
             var tabs=new Dictionary<string,byte>();
             foreach(var part in suit.GetComponentsInChildren<MeshRenderer>(true))
             {
-                int bone=part.name switch
-                {
-                    "Chest"=>SuitPose.Chest,"SuitHelmet" or BubbleHelmet.Ring=>SuitPose.Helmet, BubbleHelmet.Face=>SuitPose.Face,
-                    "LeftArm"=>SuitPose.Arm,"RightArm"=>SuitPose.Arm+1,"LeftForearm"=>SuitPose.Forearm,"RightForearm"=>SuitPose.Forearm+1,
-                    "LeftGlove"=>SuitPose.Glove,"RightGlove"=>SuitPose.Glove+1,"LeftLeg"=>SuitPose.Leg,"RightLeg"=>SuitPose.Leg+1,
-                    "LeftShin"=>SuitPose.Shin,"RightShin"=>SuitPose.Shin+1,"LeftBoot"=>SuitPose.Boot,"RightBoot"=>SuitPose.Boot+1,_=>-1
-                };
+                int bone=Bone(part.name);
                 if(bone<0) continue;
                 var layers=part.sharedMaterials;
                 var used=new byte[layers.Length];
@@ -232,6 +239,7 @@ namespace Heliopause
                 var known=Array.Find(layers,m=>m && m.HasProperty("_Rest"));
                 if(!known) known=part.transform.parent.GetComponent<MeshRenderer>().sharedMaterial;
                 var pose=known.GetMatrix("_Rest");
+                unrest[bone]=pose.inverse;
                 source.Add((part.GetComponent<MeshFilter>().sharedMesh,pose,(byte)bone,used,dome));
             }
             Vector3 V(float x,float y,float z) => new(x,y,z);
@@ -322,13 +330,52 @@ namespace Heliopause
             b.Outside=outside;
             b.Raised=(byte)Mathf.RoundToInt(255*(1-shut));
             b.Drawn=drawn;
-            b.Standing=false;
+            b.Standing=b.Rigged=false;
             b.Stamp=frame;
             b.Radius=1.15f;
             b.Middle=.9f;
             Color tab=((Color)CrewSuit.Tab(peer)).linear;
             b.Tint=new(tab.r,tab.g,tab.b,0);
         }
+
+        // Somebody whose joints a rig has worked out. Parts are in the order of the
+        // bones, with the helmet itself for the ring as well. The gloves in Away are
+        // put away for a hand at work. The stride is kept for the step back into the crowd.
+        internal bool Rig(int peer,Transform body,Transform[] parts,uint away,in SuitGait stride,float swell,float shut,bool outside)
+        {
+            if(!Takes || !Ready(People)) return false;
+            int at=Enter(peer,People);
+            if(at<0) return false;
+            ref var b=ref Ref(at);
+            b.Figure=People;
+            body.GetPositionAndRotation(out var place,out var turn);
+            (b.At,b.Turn)=(place,turn);
+            b.Gait=stride;
+            b.Fresh=b.Posed=false;
+            b.Drawn=b.Standing=b.Rigged=b.Person=true;
+            b.Outside=outside;
+            b.Raised=(byte)Mathf.RoundToInt(255*(1-Mathf.Clamp01(shut)));
+            // The phase and effort that give this swell.
+            (b.Breath,b.Effort)=(Mathf.Acos(1-Mathf.Clamp(swell,0,2))/(2*Mathf.PI),1);
+            b.Stamp=frame;
+            b.Radius=1.3f;
+            b.Middle=.9f;
+            Color tab=((Color)CrewSuit.Tab(peer)).linear;
+            b.Tint=new(tab.r,tab.g,tab.b,0);
+            var to=bones.AsSpan().Slice(b.Row,Bones);
+            var frameOf=body.worldToLocalMatrix;
+            for(int k=0;k<Bones;k++)
+            {
+                var m=frameOf*parts[k].localToWorldMatrix*unrest[k];
+                if((away>>k&1)!=0) to[k]=new(){Turn=quaternion.identity,Shift=new(m.MultiplyPoint3x4(SuitPose.Pivot(k)),-1)};
+                else to[k]=new(){Turn=Quaternion.LookRotation(m.GetColumn(2),m.GetColumn(1)),
+                    Shift=new(m.m03,m.m13,m.m23,((Vector3)m.GetColumn(0)).magnitude-1)};
+            }
+            return true;
+        }
+
+        // Tests draw every rig as a complete suit again.
+        internal bool Takes { get; set; } = true;
 
         // A thing whose joints the caller works out. Fill in the bones returned.
         internal Span<SuitPose.Bone> Stand(int id,int figure,int peer,Vector3 at,Quaternion turn,float radius,float middle)
@@ -696,6 +743,18 @@ namespace Heliopause
             sky.Tick();
         }
 
+        // The shader poses each suit around its own root. Give Unity the
+        // extent of this group so distant walkers can miss near cascades.
+        Bounds SuitShadows(int first,int count)
+        {
+            Vector3 Root(int index) => rows[4*(int)draws[index].x].xyz;
+            var box=new Bounds(Root(first),Vector3.zero);
+            for(int i=1;i<count;i++) box.Encapsulate(Root(first+i));
+            // Three metres each way for outstretched limbs and seated rigs.
+            box.Expand(6);
+            return box;
+        }
+
         void Submit(Camera eyes)
         {
             Submitted=0;
@@ -717,7 +776,7 @@ namespace Heliopause
                     block.SetBuffer("_CrowdDraws",shown);
                     var render=new RenderParams(flat?card:!close?far:kind==1?loose:near)
                     {
-                        worldBounds=new Bounds(eyes.transform.position,Vector3.one*4000),matProps=block,
+                        worldBounds=f==People && kind==2 ? SuitShadows(first,n) : new Bounds(eyes.transform.position,Vector3.one*4000),matProps=block,
                         shadowCastingMode=kind==2?ShadowCastingMode.ShadowsOnly:ShadowCastingMode.Off,receiveShadows=true,
                         lightProbeUsage=LightProbeUsage.Off,layer=FloraField.Scenery
                     };
@@ -757,7 +816,7 @@ namespace Heliopause
                 for(int i=0;i<top && n<list.Length;i++)
                 {
                     ref var b=ref Ref(i);
-                    if(!b.Used || !b.Drawn || b.Figure!=People || !b.Posed) continue;
+                    if(!b.Used || !b.Drawn || b.Figure!=People || !b.Posed && !b.Rigged) continue;
                     var middle=(Vector3)b.At+Vector3.up*.9f;
                     float square=(middle-from).sqrMagnitude;
                     // Nobody sees their own suit from the inside.

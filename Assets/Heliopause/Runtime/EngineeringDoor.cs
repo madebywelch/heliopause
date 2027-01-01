@@ -117,11 +117,8 @@ namespace Heliopause
         }
 
         bool Contact(RaycastHit hit) => hit.collider &&
-            (panel?.Owns(hit.collider)==true ||
-             // Swift parks the leaf right behind the pilot. Keep the frame
-             // available for bracing when overturned.
-             (game.ObservedHull!=ShipType.Swift || game.steps.Overturned) &&
-             (hit.collider.transform==root || hit.collider==leaves[0] || hit.collider==leaves[1]));
+            (panel?.Owns(hit.collider)==true || hit.collider.transform==root ||
+             hit.collider==leaves[0] || hit.collider==leaves[1]);
 
         public bool CanUse(RaycastHit hit) => Contact(hit) && hit.distance<=1.75f &&
             !game.Outside && game.Feet.Grounded;
@@ -153,6 +150,7 @@ namespace Heliopause
         {
             var source=root.gameObject.AddComponent<AudioSource>();
             source.playOnAwake=false;
+            source.priority=55;
             source.spatialBlend=.65f;
             source.dopplerLevel=0;
             return source;

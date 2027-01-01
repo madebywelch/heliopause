@@ -102,6 +102,12 @@ namespace Heliopause
 
         internal static bool IsCell(Mesh mesh) => mesh==meshes[(int)Part.Cell];
 
+        internal static (Mesh,Material[]) Receiver()
+        {
+            if(!meshes[0]) Load();
+            return (meshes[(int)Part.Receiver],finishes[(int)Part.Receiver]);
+        }
+
         internal static Transform Build(Part part,Transform parent)
         {
             if(!meshes[0]) Load();

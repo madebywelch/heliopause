@@ -130,10 +130,9 @@ namespace Heliopause
             float distance=Vector3.Distance(eye,origin);
             wire.Cord.Visible=distance<55;
             if(distance>=55) return;
-            PowerPort.Draw(feed,deck,axes,1);
-            PowerPort.Draw(aft,deck,axes,1);
-            void Plug(Vector3 at,Quaternion turn) => One(HomeParts.Part.Plug,Matrix4x4.TRS(deck+axes*at,axes*turn,Vector3.one),
-                default,new Vector4(0,0,0,1),distance);
+            ports.Add(feed,deck,axes,1);
+            ports.Add(aft,deck,axes,1);
+            void Plug(Vector3 at,Quaternion turn) => ports.Plug(Matrix4x4.TRS(deck+axes*at,axes*turn,Vector3.one),distance);
             Plug(feed.Contact,feed.Facing);
             bool wired=ship.Stage>=HomeShipOrder.Step.Engines;
             var end=wired?aft.Contact:HomeWiring.Loose;

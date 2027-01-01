@@ -13,9 +13,9 @@ namespace Heliopause
         // a path that is walked again and again dies. Dwarf shrubs resist little and return slowly, see Cole 1995,
         // Experimental trampling of vegetation, J. Appl. Ecol. 32. The numbers are chosen, not measured.
         static readonly FloraBody HeathWood=new(.42f,.003f,0,1,3.8f);
-        // A twig of 3 mm folds under less than a newton. Even the 270 N of an astronaut on Vesper, a
-        // twelfth of a laden tyre, are plenty, so light loads count for more here than on the turf.
-        const int HeathYield=5;
+        // Keep the old boot response (13 * 5) even at Earth gravity (71). Repeated steps
+        // still add wear at their actual pressure. A wheel can break the whole stem.
+        const int HeathYield=5, HeathBoot=65;
         // As long as the other shrubs of Vesper take, before FloraTread forgets the marks.
         const float HeathLife=2400;
 
@@ -39,7 +39,11 @@ namespace Heliopause
                         double x=e+at.x,z=n+at.z;
                         var mark=tread.Look(world,seed,x,z,0);
                         if(!mark.Live) continue;
-                        if(mark.press<FloraTread.Plate) mark.press=(byte)Math.Min(FloraTread.Full,HeathYield*mark.press);
+                        if(mark.press<FloraTread.Plate)
+                        {
+                            int peak=mark.press<=FloraTread.Tread ? HeathBoot : FloraTread.Full;
+                            mark.press=(byte)Math.Min(peak,HeathYield*mark.press);
+                        }
                         uint site=SiteSeed(world,(int)Math.Floor(x/FloraTread.Cell),(int)Math.Floor(z/FloraTread.Cell));
                         var harm=FloraHarm.From(mark,HeathWood,HeathScale(plant.Age),.5f,HeathLife,site,tick);
                         if(!harm.Any) continue;

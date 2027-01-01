@@ -94,7 +94,7 @@ namespace Heliopause
             float feet=!game.Outside?0:walking?game.Feet.Water:game.Seat==Expedition.Station.Riding?game.Trike.Depth-RideHeight:0;
             bool needed=guard.Step(dt,shower+flakes) | wader.Step(feet) | game.OnSuit | Wiping;
             // Nobody has glass to shut who wears no suit, or is halfway into one.
-            bool bare=PilotBody.Undressed;
+            bool bare=!Outfits.Suited(game.Outfit) || PilotBody.Undressed;
             needed&=!bare;
             Needed=needed;
             if(hinge.Step(dt,needed) && !bare)

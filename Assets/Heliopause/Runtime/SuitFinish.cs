@@ -45,6 +45,10 @@ namespace Heliopause
 
         static Color? Dye(Outfit outfit,string name) => (outfit,name) switch
         {
+            (Outfit.Clothes,"SuitShell")=>new Color32(171,106,55,255),
+            (Outfit.Clothes,"SuitFlex")=>new Color32(50,65,61,255),
+            (Outfit.Clothes,"Bone")=>new Color32(116,91,61,255),
+            (Outfit.Clothes,"Gaiter")=>new Color32(50,60,75,255),
             // Slate, so that it does not read as the field suit from afar.
             (Outfit.Cabin,"SuitShell")=>new Color32(74,88,96,255),
             (Outfit.Cabin,"SuitFlex")=>new Color32(34,38,43,255),

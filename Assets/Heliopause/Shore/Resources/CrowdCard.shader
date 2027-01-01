@@ -51,7 +51,8 @@ Shader "Heliopause/Crowd card"
         {
             float4 state=_CrowdBodies[body+2], turn=_CrowdBodies[body+1];
             uint a=(uint)state.y+2*bone, b=(uint)state.z+2*bone;
-            float3 p=lerp(_CrowdBones[a+1].xyz+Turn(_CrowdBones[a],rest),_CrowdBones[b+1].xyz+Turn(_CrowdBones[b],rest),state.w);
+            float4 was=_CrowdBones[a+1], now=_CrowdBones[b+1];
+            float3 p=lerp(was.xyz+Turn(_CrowdBones[a],rest)*(1+was.w),now.xyz+Turn(_CrowdBones[b],rest)*(1+now.w),state.w);
             return _CrowdBodies[body].xyz+Turn(turn,p);
         }
 

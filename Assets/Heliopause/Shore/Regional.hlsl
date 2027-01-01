@@ -281,8 +281,27 @@ float CanopyHabitat(float3 root, float h, float3 normal, float4 region, float2 b
 // footprint painted flat on the soil collapses to a line at low angles.
 // Project the crown onto the eye ray and keep its root in the site grid.
 static const float WillowHeight = 5.6;
+
+// Follow the eye ray from the ground up through the canopy. Extrapolating
+// one pixel's slope over tens of metres folds the projection at a ridge.
+// Interpolate the first crossing of the mean crown height above the survey.
+float WillowCrossing(float2 xz, float altitude, float3 eye)
+{
+    float gap = WillowHeight;
+    [loop] for (int i=1; i<=7; i++)
+    {
+        float t = 8.0*i;
+        float bed = UplandTap(UplandUV(xz+eye.xz*t,0));
+        float nextGap = WillowHeight+(bed-altitude)-eye.y*t;
+        if (nextGap<=0) return t-8+8*gap/(gap-nextGap);
+        gap = nextGap;
+    }
+    return 56;
+}
+
 void Willow(float3 eye, float3 normal, float2 delta, float2 probe, float4 site, float siteRecord,
             uint lineage, float3 root, float ground, float terrain,
+            float2 shift, float2 xz, float altitude, float survey,
             float growth, float suitable, float fidelity, float stress, float pixel, float weight,
             inout float4 foliage, inout float opacity, inout float shadow)
 {
@@ -311,7 +330,15 @@ void Willow(float3 eye, float3 normal, float2 delta, float2 probe, float4 site, 
     float scale = max(.05,lerp((.62+.72*site.x)*growth,recordedScale,recordedScale>0 ? resolved : 0));
     float radius = 2.15*scale;
     float bed = -dot(normal.xz,delta)/normal.y;
+    // The crossing selects candidates only. Measure each crown from its
+    // own terrain height so neighbouring pixels agree on its centre.
+    float2 foot = shift+delta;
     float3 offset = float3(delta.x,WillowHeight*(scale-1)+bed,delta.y);
+    if (survey>0)
+    {
+        float rise = UplandTap(UplandUV(xz+foot,0))-altitude+WillowHeight*scale;
+        offset = lerp(offset,float3(foot.x,rise,foot.y),survey);
+    }
     float3 arm = (eye*dot(eye,offset)-offset)/radius;
     arm.y *= .74;
     // Merge the split edges once a pixel spans several branches.
@@ -351,6 +378,7 @@ float3 Canopy(float3 rock, float3 p, float h, float2 xz, float3 normal, float di
         *(1-smoothstep(44,49,h))*(hold.x>0 ? 1 : 0);
     if (fade<=0 || _CanopyPatch.z<=0) return rock;
 
+    float survey = 0;
     float2 shift = 0;
     float2 delta = 0;
     float3 site = 0;
@@ -362,7 +390,12 @@ float3 Canopy(float3 rock, float3 p, float h, float2 xz, float3 normal, float di
         // angle the stand reads as a mass before the intersection diverges.
         float incidence = dot(eye,normal);
         detail *= smoothstep(.035,.14,incidence);
-        shift = eye.xz*(WillowHeight*normal.y/max(.10,incidence));
+        float travel = WillowHeight*normal.y/max(.10,incidence);
+        // Leave room for the full ray and outer roots before the atlas wraps.
+        survey = smoothstep(72,144,UplandEdge(xz,0));
+        [branch] if (survey>0 && detail>0)
+            travel = lerp(travel,WillowCrossing(xz,altitude,eye),survey);
+        shift = eye.xz*travel;
     }
     float fidelity = _CanopySpan>0 ? 1-smoothstep(_CanopyPatch.w,_CanopyPatch.w+62,reach) : 0;
     fidelity *= 1-smoothstep(535,636,willow ? abs(ray.y) : _TerrainFocus.z);
@@ -436,6 +469,7 @@ float3 Canopy(float3 rock, float3 p, float h, float2 xz, float3 normal, float di
                     float3 pointOnGround = p+PlanetVector(float3(baseXZ.x,0,baseXZ.y*_SphereEast.x));
                     Willow(eye,normal,arm,probe,seed,roots.sites[i],
                            roots.families[i],pointOnGround,ground,terrain,
+                           shift,xz,altitude,survey,
                            growth,suitable,fidelity,stress,pixel,side==0 ? 1 : spread,foliage,opacity,shadow);
                 }
             }

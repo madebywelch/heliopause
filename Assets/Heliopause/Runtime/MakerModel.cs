@@ -19,7 +19,8 @@ namespace Heliopause
         // What a look at the machine meets, in the axes of root.
         internal BoxCollider Reach {get;}
 
-        const float Far=25, Near=9;
+        internal const float Far=25;
+        const float Near=9;
         protected readonly Transform root;
         protected readonly Expedition game;
         protected readonly List<Object> owned=new();

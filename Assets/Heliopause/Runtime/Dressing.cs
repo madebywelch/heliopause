@@ -59,7 +59,7 @@ namespace Heliopause
         internal float Grey => breathing.Grey;
         internal bool Breathless => breathing.Held;
         internal float Pant => breathing.Pant;
-        internal float Mist => outfit==Outfit.None && !Breathless ? Condensation(Outside) : 0;
+        internal float Mist => !Outfits.Suited(outfit) && !Breathless ? Condensation(Outside) : 0;
         internal float HandSpeed => Lerp(1,.46f,InverseLerp(.02f,.78f,-Warmth));
         internal Vector2 Tremor
         {
@@ -79,7 +79,7 @@ namespace Heliopause
         // RefreshAir has just said whether this breath has to come from a suit.
         void Breathe()
         {
-            Choking=outfit==Outfit.None && OnSuit;
+            Choking=!Outfits.Suited(outfit) && OnSuit;
             if(Choking) OnSuit=false;
         }
 
@@ -119,10 +119,10 @@ namespace Heliopause
         string Unfit()
         {
             string there=InOrbit ? "Open space" : Settings.Heat(Elements.Open*1.8f+32)+" out there";
-            if(outfit!=Outfit.None) return Elements.Loses(outfit,Elements.Outdoors) ? there+". More than this suit can take for long" : null;
+            if(Outfits.Suited(outfit)) return Elements.Loses(outfit,Elements.Outdoors) ? there+". More than this suit can take for long" : null;
             return InOrbit || hullAir.Oxygen<1 ? "You wear no suit, and there is nothing to breathe out there" :
                 !hullAir.Good ? "You wear no suit. Unsafe air and "+there :
-                Abs(Outfits.Beyond(Outfit.None,Elements.Outdoors))>12 ? "You wear no suit, and it is "+there : null;
+                Abs(Outfits.Beyond(outfit,Elements.Outdoors))>12 ? "You wear no suit, and it is "+there : null;
         }
 
         // True for the one press that only brings the warning.
@@ -176,7 +176,7 @@ namespace Heliopause
                 if(Choking) Rouse();
             }
             // Enough to shut a door or a hole before it could happen again.
-            if(outfit!=Outfit.None) suitSeconds=System.Math.Max(suitSeconds,.5*SuitCapacity);
+            if(Outfits.Suited(outfit)) suitSeconds=System.Math.Max(suitSeconds,.5*SuitCapacity);
         }
 
         // The ship has no air either. The first suit from the closet is on him when he
@@ -202,7 +202,7 @@ namespace Heliopause
             if(!Outfits.Known(next)) next=Outfit.Field;
             outfit=next;
             suitSeconds=next==Outfit.None?SuitCapacity:System.Math.Min(suitSeconds,SuitCapacity);
-            if(next==Outfit.None) OnSuit=RefillingSuit=false;
+            if(!Outfits.Suited(next)) OnSuit=RefillingSuit=false;
             Pack.Fit(next);
             if(Suits==null) return;
             Suits.Dress(suit,next);
@@ -219,9 +219,9 @@ namespace Heliopause
         {
             if(!Inventory.OnFoot(this) || Pack.Open || from==null || (uint)place>=(uint)from.Slots.Length || !Feet.Grounded) return false;
             var next=from.Slots[place];
-            if(!next.Valid || (next.Empty ? bagged || outfit==Outfit.None : !Outfits.Is(next.Item))) return false;
+            if(!next.Valid || (next.Empty ? bagged || !Outfits.Suited(outfit) : !Outfits.Is(next.Item))) return false;
             if(Freight?.CarriedBy(FreightPeer)!=null || Cells?.Held!=null || Home?.Carried!=null || Craning) { Notify("Set that down first",2); return false; }
-            ItemStack worn=outfit==Outfit.None?default:new ItemStack { Item=Outfits.Item(outfit), Count=1, Charge=System.Math.Clamp(suitSeconds,0,SuitCapacity) };
+            ItemStack worn=!Outfits.Suited(outfit)?default:new ItemStack { Item=Outfits.Item(outfit), Count=1, Charge=System.Math.Clamp(suitSeconds,0,SuitCapacity) };
             if(closet!=null && (closet.Ship>=0 || closet.Site!=null && Crew?.Active==true && !Crew.IsHost))
                 return Crew?.Active==true && Crew.Get<CrewClosets>()?.Ask(closet,place,next,worn)==true;
 
@@ -243,7 +243,7 @@ namespace Heliopause
         {
             Pack.Stow();
             suitSeconds=next.Charge;
-            Wear(Outfits.Worn(next.Item));
+            Wear(next.Empty ? Outfit.Clothes : Outfits.Worn(next.Item));
             TurnOut(shelf);
             closets.Hung();
             RefreshAir();
@@ -318,12 +318,11 @@ namespace Heliopause
             FurnishCloset();
         }
 
-        // The field suit of the ship is the one he wears, so its hanger is free.
         void FurnishCloset()
         {
             Closet.Clear();
             Closet.Slots[0]=ItemStack.Of(Tool.CabinSuit);
-            if(Hull!=ShipType.Surveyor) Closet.Slots[2]=ItemStack.Of(Tool.ColdSuit);
+            if(Hull!=ShipType.Surveyor && Hull!=ShipType.Swift) Closet.Slots[2]=ItemStack.Of(Tool.ColdSuit);
             Closet.Revision++;
         }
 
@@ -347,7 +346,7 @@ namespace Heliopause
             focus=Use.Closet;
             if(Dressing) { Prompt=""; return true; }
             var there=Outfits.Worn(aimed.Store.Slots[hanger].Item);
-            Prompt=there!=Outfit.None ? $"E   Put on the {Outfits.Of(there).Name}" : outfit!=Outfit.None ? $"E   Hang up the {Outfits.Of(outfit).Name}" : "";
+            Prompt=there!=Outfit.None ? $"E   Put on the {Outfits.Of(there).Name}" : Outfits.Suited(outfit) ? $"E   Hang up the {Outfits.Of(outfit).Name}" : "";
             // What lies on the shelf of a friend is his.
             if(aimed.Ship<0 && (!aimed.OpenRail || RailGear))
             {

@@ -505,6 +505,16 @@ namespace Heliopause
             Fill(site,9);
         }
 
+        internal static HomeSite LeafShelter()
+        {
+            Require(Ledger.Commit(new HomeEdit { Action=HomeAction.Bundle, Key=HomeShape.Origin,
+                Kind=HomeKind.FieldFloor, Anchor=Find(1,1,1.2f,from:12,to:19), Amount=2|3<<2 },Free,out var site)==HomeRefusal.None,"shelter");
+            return site;
+        }
+        internal static void OpenLeaf(HomeSite site,ushort key) =>
+            Require(Ledger.Commit(new HomeEdit { Action=HomeAction.SetState, Site=site.Id, Revision=site.Revision,
+                Key=key, State=HomePart.Open },Free,out _)==HomeRefusal.None,"open door");
+
         internal static HomeSite Cabin(Expedition owner)
         {
             game=owner;

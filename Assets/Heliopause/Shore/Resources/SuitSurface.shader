@@ -125,7 +125,7 @@ Shader "Heliopause/Suit"
             o.rest=worn.suit?mul(_Rest,float4(p,1)).xyz:p;
             o.restN=normalize(worn.suit?mul((float3x3)_Rest,v.n):v.n);
             #if CROWD
-                o.p=at.shift+TURN(p);
+                o.p=at.shift+TURN(p)*at.size;
                 o.n=TURN(v.n);
             #else
                 o.p=TransformObjectToWorld(p);

@@ -165,7 +165,7 @@ namespace Heliopause
             Check(game.ChangeInto(store,0),"cabin suit refused");
             Worn(Outfit.Cabin,Outfits.Of(Outfit.Cabin).Tank);
             Check(game.ChangeInto(store,0) && game.ChangeInto(store,1),"free hanger refused");
-            Worn(Outfit.None,Outfits.Of(Outfit.None).Tank);
+            Worn(Outfit.Clothes,0);
             Check(game.ChangeInto(store,1),"failed to take field suit back");
             Worn(Outfit.Field,field);
             int slot=bag.Room(Inventory.Tool.ColdSuit,Inventory.BeltSize);
@@ -477,6 +477,39 @@ namespace Heliopause
             bool Pick(string name) => Only=="body" || Array.IndexOf(Only.Split(','),name)>=0;
             var body=game.transform;
             var start=new Vector3(15,0,-4);
+            if(Only=="body-swap" && game.Hull==ShipType.Swift)
+            {
+                // Batch views start on the ground without going through the title.
+                game.Wear(game.StartingOutfit);
+                Place(start,sunward+32);
+                yield return Frames(60);
+                var middle=body.position+Vector3.up*.93f;
+                yield return Photograph("everyday",middle+body.forward*3.15f+body.right*1.25f+Vector3.up*.52f,middle,37,true);
+                yield return Photograph("day-pack",middle-body.forward*2.45f-body.right*1.65f+Vector3.up*.59f,middle+Vector3.up*.17f,34,true);
+                Helmet(false);
+                Board(new(-.2f,.05f,-2.75f),0,0);
+                yield return Frames(38);
+                var peg=ShipPlan.Load(game.Hull.Plan).suits.pegs[0]-Vector3.up*.68f;
+                foreach(var next in new[]{Outfit.Cabin,Outfit.Clothes})
+                {
+                    Look(peg);
+                    yield return Frames(10);
+                    Press(Key.E);
+                    yield return Frames(1);
+                    Press();
+                    if(game.Outfit!=next || game.Dressing)
+                        throw new InvalidOperationException($"Swift E expected {next}, wearing {game.Outfit} at {game.Prompt}.");
+                    var gear=game.Pack.CaptureGear(game);
+                    using var wire=new MemoryStream();
+                    gear.Write(new BinaryWriter(wire));
+                    wire.Position=0;
+                    if(!CrewGear.State.Read(new BinaryReader(wire),out var read) || !gear.Same(read))
+                        throw new InvalidOperationException($"Swift crew gear lost {next}");
+                }
+                yield return Frames(12);
+                Save("cabin-suit");
+                yield break;
+            }
             if(Only=="body-draw")
             {
                 Helmet(false);
@@ -624,29 +657,8 @@ namespace Heliopause
             }
             if(Only=="body-swap")
             {
-                if(game.Hull==ShipType.Swift)
-                {
-                    Board(new(-.2f,.05f,-2.75f),0,0);
-                    yield return Frames(38);
-                    var peg=ShipPlan.Load(game.Hull.Plan).suits.pegs[1]-Vector3.up*.68f;
-                    foreach(var next in new[]{Outfit.Cold,Outfit.Field})
-                    {
-                        Look(peg);
-                        yield return Frames(10);
-                        Press(Key.E);
-                        yield return Frames(1);
-                        Press();
-                        if(game.Outfit!=next || game.Dressing)
-                            throw new InvalidOperationException($"Swift E expected {next}, wearing {game.Outfit} at {game.Prompt}.");
-                        yield return Frames(2);
-                        Save("body-swap-"+next);
-                    }
-                }
-                else
-                {
-                    Board(new(.176f,.04f,1.269f),34.985f,85);
-                    yield return Frames(38);
-                }
+                Board(new(.176f,.04f,1.269f),34.985f,85);
+                yield return Frames(38);
                 CheckSwap();
                 yield return Frames(2);
                 Save("body-swap");

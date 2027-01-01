@@ -1,4 +1,4 @@
-"""Build the cabin suit and the deep cold suit for Suits.bytes.
+"""Build everyday clothes, the cabin suit and the deep cold suit for Suits.bytes.
 
 From the project root, run
     blender -b --factory-startup --python-exit-code 1 -P Tools/Blender/suits.py -- [--shots DIR]
@@ -290,7 +290,7 @@ def cap(suit, layer, middle, x, z, up, high=0.0, n=40):
 # ------------------------------------------------------------------ cabin suit
 
 
-def cabin():
+def cabin(clothes=False):
     """Thin and close, for whoever sits in it all day. The hood lies rolled in the collar."""
     s = Suit()
     s.on("Chest")
@@ -354,14 +354,23 @@ def cabin():
             s.box("SuitFlex", p, (0.030, 0.045, 0.017), 0.012, turn)
             s.box("Bone", p + n * 0.012 + [0, 0.026, 0], (0.0305, 0.017, 0.0072), 0.006, turn)
             s.box("DarkSteel", p + n * 0.0195 + [0, 0.014, 0], (0.006, 0.004, 0.0018), 0.0015, turn)
-    # The small bottle for four minutes, flat between the shoulder blades, and its regulator.
-    s.box("HullDark", [0, 1.205, -0.146], (0.098, 0.112, 0.024), 0.020)
-    s.box("Ivory", [0, 1.215, -0.166], (0.078, 0.080, 0.012), 0.010)
-    for x in (-0.034, 0.034):
-        s.lathe("DarkSteel", np.array([x, 1.312, -0.146]), [0, 1, 0], [(0, 0.014), (0.012, 0.014), (0.012, 0.009), (0.022, 0.009), (0.022, 0)], 20)
-    s.hose("Rubber", [(0.034, 1.332, -0.146), (0.050, 1.368, -0.136), (0.086, 1.387, -0.092), (0.098, 1.376, -0.022), (0.092, 1.330, 0.066), (0.084, 1.292, 0.110)], 0.0075, ribs=0.0008)
-    s.lathe("DarkSteel", np.array([0.084, 1.286, 0.108]), [0.1, 0, 1], [(-0.004, 0.018), (0.009, 0.018), (0.011, 0.016), (0.011, 0)])
-    s.lathe("Orange", np.array([0.085, 1.286, 0.119]), [0.1, 0, 1], [(0, 0.0095), (0.005, 0.0095), (0.0062, 0.008), (0.0062, 0)], 22)
+    if clothes:
+        # Canvas day pack with a smaller outer pocket and two buckle straps.
+        s.box("SuitFlex", [0, 1.187, -0.161], (0.136, 0.172, 0.065), 0.038)
+        s.box("Bone", [0, 1.147, -0.228], (0.114, 0.089, 0.031), 0.022)
+        s.box("SuitFlex", [0, 1.222, -0.256], (0.115, 0.024, 0.009), 0.008)
+        for x in (-0.077, 0.077):
+            s.box("Bone", [x, 1.282, -0.227], (0.013, 0.052, 0.004), 0.003)
+            s.box("Black", [x, 1.268, -0.232], (0.018, 0.019, 0.005), 0.004)
+    else:
+        # The small bottle for four minutes, flat between the shoulder blades, and its regulator.
+        s.box("HullDark", [0, 1.205, -0.146], (0.098, 0.112, 0.024), 0.020)
+        s.box("Ivory", [0, 1.215, -0.166], (0.078, 0.080, 0.012), 0.010)
+        for x in (-0.034, 0.034):
+            s.lathe("DarkSteel", np.array([x, 1.312, -0.146]), [0, 1, 0], [(0, 0.014), (0.012, 0.014), (0.012, 0.009), (0.022, 0.009), (0.022, 0)], 20)
+        s.hose("Rubber", [(0.034, 1.332, -0.146), (0.050, 1.368, -0.136), (0.086, 1.387, -0.092), (0.098, 1.376, -0.022), (0.092, 1.330, 0.066), (0.084, 1.292, 0.110)], 0.0075, ribs=0.0008)
+        s.lathe("DarkSteel", np.array([0.084, 1.286, 0.108]), [0.1, 0, 1], [(-0.004, 0.018), (0.009, 0.018), (0.011, 0.016), (0.011, 0)])
+        s.lathe("Orange", np.array([0.085, 1.286, 0.119]), [0.1, 0, 1], [(0, 0.0095), (0.005, 0.0095), (0.0062, 0.008), (0.0062, 0)], 22)
 
     s.on("NeckRing")
     # A soft collar that holds the hood rolled up. It stands open at the throat.
@@ -455,6 +464,10 @@ def cabin():
     cap(s, "SuitFlex", [x, 0.236, 0.004], [0.054, 0, 0], [0, 0, 0.058], [0, 1, 0])
     for y, z in ((0.098, 0.072), (0.128, 0.052)):
         s.box("Bone", [x, y + 0.010, z + 0.013], (0.040, 0.0045, 0.013), 0.004, np.array([[1, 0, 0], [0, 0.85, 0.52], [0, -0.52, 0.85]]))
+    if clothes:
+        del s.parts["SuitHelmet"]
+        for part in ("RightLeg", "RightShin"):
+            s.parts[part]["Gaiter"] = s.parts[part].pop("SuitShell")
     s.mirror()
     return s
 
@@ -683,7 +696,7 @@ def shots(suits, folder):
              "Orange": ((.5, .10, .02),) * 2, "Ivory": ((.55, .52, .45),) * 2, "HullDark": ((.06, .07, .08),) * 2, "DarkSteel": ((.18, .18, .17),) * 2, "Steel": ((.5, .5, .5),) * 2, "Gaiter": ((.1,) * 3,) * 2,
              "Shield": ((.10, .07, .03),) * 2, "SuitLamp": ((.7, .7, .65),) * 2}
     for which, (number, suit) in enumerate(suits):
-        if number == 9:
+        if number in (4, 9):
             continue
         for name, layers in suit.parts.items():
             for layer, (p, n, t, count) in layers.items():
@@ -734,7 +747,7 @@ def shots(suits, folder):
 
 
 def main():
-    suits = [(1, cabin()), (3, cold()), (9, closet())]
+    suits = [(1, cabin()), (3, cold()), (9, closet()), (4, cabin(clothes=True))]
     data = packed(suits)
     for (number, suit) in suits:
         print(number, {n: sum(g[3] for g in p.values()) for n, p in suit.parts.items() if p})

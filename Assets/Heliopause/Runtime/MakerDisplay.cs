@@ -142,6 +142,16 @@ namespace Heliopause
             Prints(goods);
             int busy=state.Recipe-1;
             if(busy>=0 && !prints.Contains(busy)) prints.Insert(0,busy);
+            var kit=game.Pack;
+            int target=packPlan.Machine==HomeKind.Printer && !home?
+                Print.Row(QuestPrint(game.QuestPin))-1:-1;
+            if(target>=0)
+            {
+                prints.Remove(target);
+                prints.Insert(0,target);
+            }
+            int page=kit.PrintPage,step=kit.PrintStep;
+            kit.PrintPage=kit.PrintStep=0;
             if(prints.Count==0)
             {
                 var picture=new Rect(754,113,280,202);
@@ -153,20 +163,25 @@ namespace Heliopause
                 return;
             }
             ref int chosen=ref (home?ref suitPrint:ref shipPrint);
+            // Focus once on opening or a new quest step. Leave browsing alone afterwards.
             if(busy>=0) chosen=busy;
+            else if(target>=0 && kit.PrintTarget!=target) chosen=target;
+            kit.PrintTarget=busy>=0?-1:target;
             int at=prints.IndexOf(chosen);
             if(at<0) { at=0; chosen=prints[0]; }
+            if(busy<0 && GUI.enabled && kit.Dragging<0 && step!=0)
+            {
+                at=Mathf.Clamp(at+step,0,prints.Count-1);
+                chosen=prints[at];
+            }
             var hands=game.Hands;
             int last=Mathf.Max(0,prints.Count-VisiblePrints);
             printTop=Mathf.Clamp(printTop,Mathf.Max(0,at-VisiblePrints+1),Mathf.Min(at,last));
             bool enabled=GUI.enabled;
             GUI.enabled=enabled && game.Pack.Dragging<0;
-            int target=packPlan.Machine==HomeKind.Printer && !home?
-                Print.Row(QuestPrint(game.QuestPin))-1:-1;
-            int goal=prints.IndexOf(target);
             if(last>0 && busy<0)
             {
-                int move=0;
+                int move=GUI.enabled?page*VisiblePrints:0;
                 var e=Event.current;
                 if(e.type==EventType.ScrollWheel && new Rect(648,80,194,382).Contains(e.mousePosition) && GUI.enabled)
                 {
@@ -175,12 +190,15 @@ namespace Heliopause
                 }
                 var earlier=new Rect(648,464,106,42);
                 var later=new Rect(760,464,82,42);
-                if(KitButton(earlier,"Previous page",size:14)) move=-VisiblePrints;
-                if(KitButton(later,"Next page",size:14)) move=VisiblePrints;
-                if(goal>=0 && goal<printTop) MarkQuestControl(earlier);
-                if(goal>=printTop+VisiblePrints) MarkQuestControl(later);
+                char Sign(Btn b) => Hands.Sign(game.Settings.Physical(Ctx.Pack,b));
+                string back=hands.OnPad?$"{Sign(Btn.L1)} Previous":KeyMap.Cap("PageUp");
+                string next=hands.OnPad?$"{Sign(Btn.R1)} Next":KeyMap.Cap("PageDown");
+                if(KitButton(earlier,back,size:14)) move=-VisiblePrints;
+                if(KitButton(later,next,size:14)) move=VisiblePrints;
+                if(!hands.OnPad) Text(648,506,$"{Hands.MouseWheel} Scroll    {KeyMap.VerticalArrows} Choose",14,SteelText,194,true,height:24);
+                if(target>=0 && printTop>0) MarkQuestControl(earlier);
                 printTop=Mathf.Clamp(printTop+move,0,last);
-                if(move!=0) chosen=prints[Mathf.Clamp(at,printTop,printTop+VisiblePrints-1)];
+                if(move!=0) chosen=prints[Mathf.Clamp(Mathf.Abs(move)==VisiblePrints?at+move:at,printTop,printTop+VisiblePrints-1)];
             }
             int end=Mathf.Min(prints.Count,printTop+VisiblePrints);
             Text(852,18,$"{printTop+1} to {end} of {prints.Count}",15,water,122,true);
@@ -214,8 +232,8 @@ namespace Heliopause
 
         void PrintCard(Rect r,in Print row)
         {
-            if(row.Fitting==HomeKind.None) CardAt(r,row.Makes);
-            else if(game.Hands.On(r)) card=(r,row.Makes,1,row.Thing.Kg,row.Name);
+            if(row.Fitting==HomeKind.None && row.Makes!=Tool.Grip) CardAt(r,row.Makes);
+            else if(game.Hands.On(r)) card=(r,row.Makes,1,row.Thing.Kg,row.Name,null);
         }
 
         void DrawPrint(Crafting goods,int index,in MakerState state)

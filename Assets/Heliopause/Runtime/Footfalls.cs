@@ -105,6 +105,7 @@ namespace Heliopause
             {
                 var voice = boots.AddComponent<AudioSource>();
                 voice.playOnAwake = false;
+                voice.priority = 40;
                 return voice;
             }
             for (int i = 0; i < heels.Length; i++) heels[i] = Voice();
@@ -319,7 +320,6 @@ namespace Heliopause
         }
 
         readonly System.Collections.Generic.Dictionary<int, int> soles = new();
-        readonly AudioSource[] nearby = new AudioSource[6];
 
         internal void Forget(int peer) => soles.Remove(peer);
 
@@ -342,39 +342,17 @@ namespace Heliopause
             if (residue == 0 && bank != bitumen) return;
             float air = Mathf.Sqrt(Mathf.Clamp01(Squall.DensityAt(game.Altitude)));
             float gain = (running ? .23f : .16f) * game.Settings.steps * air * Mathf.InverseLerp(10, 6, range);
-            if (gain <= 0) return;
-            for (int i = 0; i < nearby.Length; i += 2)
-            {
-                if (!nearby[i])
-                {
-                    var source = new GameObject("Crew boots");
-                    source.transform.SetParent(ship, false);
-                    for (int j = i; j < i + 2; j++)
-                    {
-                        var voice = nearby[j] = source.AddComponent<AudioSource>();
-                        voice.playOnAwake = false;
-                        voice.spatialBlend = 1;
-                        voice.dopplerLevel = 0;
-                    }
-                }
-                var heel = nearby[i];
-                var lift = nearby[i + 1];
-                if (heel.isPlaying || lift.isPlaying) continue;
-                heel.transform.position = hit.point;
-                heel.clip = bank.Draw(random);
-                if (!heel.clip) return;
-                heel.volume = gain * bank.gain;
-                heel.Play();
-                if (residue > 0) Follow(lift, peel, 0, gain * residue, running ? .07f : .13f);
-                return;
-            }
+            if (gain <= 0 || !game.sounds) return;
+            gain /= Mathf.Max(1, range);
+            game.sounds.Nearby.Offer(game, CrewVoices.Kind.Boot, this, hit.point, bank.Draw(random),
+                gain * bank.gain, toe: residue > 0 ? peel.Draw(random) : null,
+                toeGain: gain * residue * peel.gain, delay: running ? .07f : .13f);
         }
 
         public void Reset()
         {
             sticky = 0;
             soles.Clear();
-            foreach (var voice in nearby) if (voice) voice.Stop();
             lastBank = null;
             foreach (var voice in heels) voice.Stop();
             foreach (var voice in scuffs) voice.Stop();

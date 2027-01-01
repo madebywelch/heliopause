@@ -456,16 +456,16 @@ namespace Heliopause
             Rejoin(flight);
             Sun=SolarSystem.Observe(this);
             Power.Restore(state);
+            RestoreClothing(state);
             Pack.Restore(state);
             if(Crew.IsHost) Cutter.RestoreTripod(state.Tripod);
             Stores.Clear();
             if(state.Stores?.Length>0) Stores.Load(state.Stores);
-            if(Crew?.Get<CrewGear>()?.Kept is { Pack:not null } newer) Pack.RestoreGear(newer);
+            if(Crew?.Get<CrewGear>()?.Kept is { Pack:not null } newer) RestoreGear(newer);
             Goods.Restore(state);
             Crew.Get<CrewHomes>().PaidPrint=state.Stay.PaidPrint;
             BeginQuests(state);
             Crew?.Get<CrewHomes>()?.Bring(Pack.Store.Holds(Inventory.Tool.Kit),HomeLedger.Unpack(Stores));
-            suitSeconds=System.Math.Max(state.Suit,LeastWaking);
             damage.Restore(state);
             EnsureVehicles();
             if(state.Drover.Present || state.Trike.Present) Garage.Restore(state);

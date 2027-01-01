@@ -224,7 +224,7 @@ namespace Heliopause
         // shiver replaces a half breath. Late in hypoxia whole turns go missing.
         void Exposure(bool bare,float dt)
         {
-            bool vacuum=game.Outfit==Outfit.None && game.Breathless && !(game.Outside && game.Waters.Head>0);
+            bool vacuum=!Outfits.Suited(game.Outfit) && game.Breathless && !(game.Outside && game.Waters.Head>0);
             bool thin=bare && game.Pant>0;
             bool cold=bare && !game.Breathless && game.Warmth<-.02f && game.Mist>0;
             if(!cold) { nextShiver=0; fit=0; }
@@ -291,7 +291,7 @@ namespace Heliopause
         {
             if(!(dt>0)) return;
             bool present=!game.Exterior && !game.Lost;
-            bool bare=game.Outfit==Outfit.None;
+            bool bare=!Outfits.Suited(game.Outfit);
             bool worn=!bare && present && Time.frameCount-frame<=1;
             if(bare) volume=-1;
             Exposure(bare && present,dt);

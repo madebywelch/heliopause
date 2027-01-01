@@ -157,7 +157,7 @@ The mesh follows within 0.2 to 0.7 s in that hole, all of it on workers. Random 
 
 Two players dig the same spot: the owner takes one first. He measures the second stroke against the ground that the first one left, pays only for what was still there, and drops a stroke that frees nothing. Everybody replays one order, so everybody ends with the same ground. A late arrival gets the list from the start, a few strokes in each frame. A pour that would bury a pilot or a ship is refused, and so is a pour from an empty hopper. After a refusal the host also refuses the pours that were already on their way, since they may stand on earth that never came. The guest pours again once he has heard of it and let go of the button. Every stroke gets one receipt, in the order of asking, also one that is out of reach or too soon: the guest settles his strokes by that order alone.
 
-For years of play the list itself has to end. A region server can drop every stroke that no block keeps any more, and send the short lists of the blocks instead of the history. The result is the same ground to the last bit. That snapshot is not built. In the crowded hole above, the history is 103 kB before compression.
+For late arrivals, take a snapshot at an order number and follow it with later records. Keep each settled stroke once, with ordered references from each 4 m block that still uses it, including across borders. Keep opened squares, hull slots and ice too. A digest can check the result. The server still needs the original tool strokes for `GroundLedger.Struck` and `Relay` when a later crater changes a bank. Before dropping any, prove the snapshot still gives the same ground after that hit, or send replacement blocks on a hit. This snapshot is not built. In the crowded hole above, the history is 103 kB before compression.
 
 A guest's wish and the strokes of a guest's own hull use the same message. The host gives both their place in [the one order](#hulls-and-cutters-in-one-place).
 
@@ -174,7 +174,8 @@ The first digs a pit, a ramp and a tunnel through a vein beside the landing site
 
 ## Limits
 
-- One session holds 32,768 changes, some four hours with a cutter that never rests. After that the ground refuses more. Saving crowded places as their short lists would lift that.
+- Solo and player-hosted flights hold 32,768 changes within the save budget. A dedicated server holds 1,296,000 across all worlds. At 100 miners making 1.8 records each per second that is 120 minutes. Crashes, loose pieces and other changes share the allowance. At the limit the ground refuses more.
+- A late guest still gets the whole order. For 1,296,000 tool records that is 34,992,000 bytes plus 13,500 six-byte batch headers, or 35,073,000 bytes before transport overhead. At 64,000 bytes/s that alone takes 548 seconds. Applying 16 per frame at 60 fps takes at least 1,350 seconds and can overlap transfer. These are counts, not measured join times.
 - A light touch that only scars the ground (`Scar`) leaves no mark on the floor of a pit.
 - Sand runs back only after a cut that starts in the sand sea of Ochre. Shallow sand elsewhere holds, and so do cuts in older saves. On a dune flank near the angle of rest a bank still ends in a steep scarp.
 - Sand that has run into a pit counts as dug, so a pit of 2.4 m in a dune fills the canister in four seconds.

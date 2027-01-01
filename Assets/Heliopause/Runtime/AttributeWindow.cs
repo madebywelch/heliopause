@@ -151,12 +151,12 @@ namespace Heliopause
             }
             Text(664,97,description,18,Ivory,566);
             var suit=game.Outfit;
-            if(suit!=Outfit.None)
+            if(Outfits.Suited(suit))
             {
                 KitImage(Outfits.Item(suit),new Rect(664,144,158,158));
                 Text(842,151,Outfits.Of(suit).Name,18,water,380);
             }
-            float left=suit==Outfit.None?664:842;
+            float left=!Outfits.Suited(suit)?664:842;
             var lines=context.Split('\n');
             WrappedLines(new Rect(left,193,1230-left,0),lines[0],16,Ivory);
             WrappedLines(new Rect(left,243,1230-left,0),lines[1],16,SteelText);

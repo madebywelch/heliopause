@@ -31,6 +31,7 @@ namespace Heliopause
                 var source=owner.Own(child.AddComponent<AudioSource>());
                 source.playOnAwake=false;
                 source.volume=0;
+                source.priority=55;
                 source.spatialBlend=1;
                 source.dopplerLevel=0;
                 source.spread=70;
@@ -84,7 +85,7 @@ namespace Heliopause
             var ask=new Vector3(game.Torque.x+game.Translation.x,game.Torque.y,game.RollTorque);
             var change=ask-held;
             held=Vector3.Lerp(held,ask,1-Mathf.Exp(-dt/.12f));
-            if(rest>0 || change.sqrMagnitude<.09f || owner.Playing>=VesselAudio.Voices) return;
+            if(rest>0 || change.sqrMagnitude<.09f) return;
             float gain=.28f*master*Mathf.Clamp01(change.magnitude)*
                 (outside?Mathf.Sqrt(Mathf.Clamp01(density)):Mathf.Lerp(.5f,.8f,Mathf.Clamp01(pressure)));
             if(gain<.004f) return;

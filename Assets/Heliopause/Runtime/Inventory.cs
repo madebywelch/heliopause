@@ -11,7 +11,7 @@ namespace Heliopause
 
         internal double FillSuit(double available)
         {
-            if(!Inventory.OnFoot(this) || Paused!=Pack.Open || AtTitle || Outfit==Outfit.None) return 0;
+            if(!Inventory.OnFoot(this) || Paused!=Pack.Open || AtTitle || !Outfits.Suited(Outfit)) return 0;
             double accepted=Math.Min(SuitCapacity-suitSeconds,available);
             if(accepted>0)
             {
@@ -741,6 +741,8 @@ namespace Heliopause
             if(Open) return;
             Show(game);
             Printer=printer;
+            PrintTarget=-1;
+            PrintPage=PrintStep=0;
         }
 
         internal void Unlock(Expedition game,Crafting printer,HomeSite site,ushort machine)
@@ -752,6 +754,7 @@ namespace Heliopause
         }
 
         // The recipes of the open printer, not the grid it draws from.
+        internal int PrintTarget,PrintPage,PrintStep;
         internal bool Recipes => Printer!=null && Beside==null;
         // A home shares its tray. A ship's stores belong to its captain.
         internal bool PrinterStorage => LockerSite!=null || Printer is { Guest:false };
@@ -839,6 +842,13 @@ namespace Heliopause
                 else if(k.Down(Act.Menu) || k.Down(Act.Pack) || Printer!=null && k.Down(Act.Use)) Close(game);
                 else
                 {
+                    if(Recipes && Dragging<0)
+                    {
+                        // The pack bumpers adjust a lifted stack or transfer to storage.
+                        // Only the free hands on the recipes page can turn a page.
+                        PrintPage=k.OnPad?(k.Down(Act.NextTool)?1:k.Down(Act.PrevTool)?-1:0):-k.PageScroll;
+                        PrintStep=k.OnPad?0:k.PrintRowStep;
+                    }
                     ReadPointer(game,k);
                     int slot=Hands.Digit(BeltSize);
                     if(slot>=0) Use(game,slot);
@@ -1035,6 +1045,8 @@ namespace Heliopause
             return new Rect(slot.x+pad,slot.y+pad,slot.width-2*pad,slot.height-2*pad);
         }
 
+        const string UpgradedTool="Upgraded multi-tool";
+
         void KitImage(Inventory.Tool item,Rect r) => KitImage(ItemStack.Of(item),r);
 
         void KitImage(ItemStack stack,Rect r)
@@ -1047,6 +1059,8 @@ namespace Heliopause
             GUI.DrawTexture(shadow,image,ScaleMode.ScaleToFit);
             GUI.color=Color.white;
             GUI.DrawTexture(r,image,ScaleMode.ScaleToFit);
+            if(stack.Fit==ClawFit.Upgraded)
+                Text(r.xMax-16,r.y-5,"+",18,Brass,16,true);
             if(Stuff.IsOre(stack.Item))
                 game.Map.Signs.Draw(new Vector2(r.x+8,r.y+8),19,PlaceKind.Ore,Ivory,Crafting.Plain(Stuff.Ore(stack.Item)));
         }
@@ -1103,7 +1117,8 @@ namespace Heliopause
             float inset=VisorInset(w);
             if(held!=Inventory.Tool.None)
             {
-                string name=held==Inventory.Tool.Fitting?HomeShape.Name(kit.HeldFitting):Crafting.Plain(held);
+                string name=held==Inventory.Tool.Fitting?HomeShape.Name(kit.HeldFitting):
+                    kit.HeldFit==ClawFit.Upgraded?UpgradedTool:Crafting.Plain(held);
                 string mode=held==Inventory.Tool.Grip?kit.Mode.ToString():"";
                 if(game.CanSwitchLamp) mode=game.Hands.Prompt(kit.LampOn?"E   Switch off":"E   Switch on");
                 if(level) mode+="   Level";
@@ -1179,7 +1194,9 @@ namespace Heliopause
             if(over && kit.Dragging<0)
             {
                 float kg=crated?shelf.Weight(crate,count):stack.Kg;
-                card=(r,item,count,kg,item==Inventory.Tool.Fitting?HomeShape.Name(stack.Fitting):Stuff.IsOre(item)?Stuff.Word(Stuff.Grade(stack))+" grade":null);
+                card=(r,item,count,kg,stack.Fit==ClawFit.Upgraded?UpgradedTool:
+                    item==Inventory.Tool.Fitting?HomeShape.Name(stack.Fitting):null,
+                    Stuff.IsOre(item)?Stuff.Word(Stuff.Grade(stack))+" grade":null);
             }
             bool part=crated && shelf.Part(crate);
             if(count>1)
@@ -1212,7 +1229,7 @@ namespace Heliopause
 
         // Collect the hit inside the panel, then paint outside its clip after all
         // the controls. The card never takes input or a place in pad navigation.
-        (Rect slot,Inventory.Tool item,int count,float kg,string note) card;
+        (Rect slot,Inventory.Tool item,int count,float kg,string title,string note) card;
 
         internal Almanac.Entry FocusedEntry(Almanac book)
         {
@@ -1233,7 +1250,7 @@ namespace Heliopause
 
         void CardAt(Rect r,Inventory.Tool item,int count=1,string note=null)
         {
-            if(game.Hands.On(r)) card=(r,item,count,count*Items.Of(item).Kg,note);
+            if(game.Hands.On(r)) card=(r,item,count,count*Items.Of(item).Kg,null,note);
         }
 
         readonly System.Collections.Generic.List<(string text,int size,float offset,Color color)> cardLines=new();
@@ -1270,12 +1287,12 @@ namespace Heliopause
             float bottom=game.Pack.Beside==null?h:(h-Inventory.Height)*.5f+649;
             float y=Mathf.Clamp(pointerY-25,gap,bottom-height-gap);
             var box=new Rect(x,y,width,height);
-            CardPlate(box,card.item==Inventory.Tool.Fitting?card.note:Crafting.Plain(card.item),Brass);
+            CardPlate(box,card.title??Crafting.Plain(card.item),Brass);
             foreach(var line in cardLines) Text(x+16,y+line.offset,line.text,line.size,line.color,inner);
             float top=y+cardHeight;
             Fill(x+16,top+6,inner,1,Lip);
             string weight=StackWeight(card.kg);
-            Text(x+16,top+10,$"× {card.count}     /     {weight}"+(card.note==null || card.item==Inventory.Tool.Fitting?"":"     /     "+card.note),16,SteelText,inner);
+            Text(x+16,top+10,$"× {card.count}     /     {weight}"+(card.note==null?"":"     /     "+card.note),16,SteelText,inner);
 
             if(moves.stack)
             {
@@ -1637,7 +1654,9 @@ namespace Heliopause
             bool stored=kit.Selected>=Inventory.BeltSize;
             var stack=kit.At(kit.Selected);
             float kg=kit.Crated(kit.Selected,out var shelf,out int index)?shelf.Weight(index,kit.Crates(kit.Selected)):stack.Kg;
-            Text(24,467,item==Inventory.Tool.Fitting?HomeShape.Name(stack.Fitting):Crafting.Plain(item),20,Ivory,405);
+            string title=stack.Fit==ClawFit.Upgraded?UpgradedTool:
+                item==Inventory.Tool.Fitting?HomeShape.Name(stack.Fitting):Crafting.Plain(item);
+            Text(24,467,title,20,Ivory,405);
             Text(451,470,StackWeight(kg),16,Brass,136,true);
             bool thread=item is Inventory.Tool.Thread or Inventory.Tool.CoatedThread;
             string detail=thread?$"Straps left   {Stuff.ThreadLife(item)-stack.Charge} / {Stuff.ThreadLife(item)}":
@@ -1657,7 +1676,7 @@ namespace Heliopause
             Text(24,500,detail,14,water,563);
             Paragraph(new Rect(24,532,563,two?96:46),kit.Delivery??about.Purpose,15,SteelText);
             if(two) return;
-            string action=Outfits.Is(item)?"Put on":stored?"Add to quick access":oxygen?kit.Ready?"Refill suit":kit.Reserve>0?"Suit full":"Spare air empty":held?"Stow":"Equip";
+            string action=Outfits.Is(item)?"Put on":stored?"Add to quick access":oxygen?!Outfits.Suited(game.Outfit)?"No suit":kit.Ready?"Refill suit":kit.Reserve>0?"Suit full":"Spare air empty":held?"Stow":"Equip";
             if(kit.Printer==null && (thread || item==Inventory.Tool.Cuttings)) DrawThread(kit,item);
             if(Stuff.Loose(item)) return;
             if(kit.Dragging>=0 || !stored && oxygen && !kit.Ready)

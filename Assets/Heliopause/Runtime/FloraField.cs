@@ -1986,7 +1986,7 @@ namespace Heliopause
             Shader.SetGlobalInteger(PaneCount,0);
             if(!forest) Initialise();
             GrownPatches=0;
-            waitingForHunts=false;
+            waitingForHunts=waitingForLitter=false;
             foreach(var layer in layers) layer.visible=layer.crossing=0;
             height=game.InOrbit?game.Altitude:game.Local.Position.y;
             var velocity=game.Local.Velocity;

@@ -391,6 +391,16 @@ namespace Heliopause
 
     public sealed partial class Expedition
     {
+        void RestoreClothing(JourneyRecord state)
+        {
+            Wear(state.Worn>0?(Outfit)(state.Worn-1):Outfit.Field);
+            // The doors are shut, but a ship that was open to space has to fill first. The
+            // last save before somebody suffocates would suffocate them every time.
+            if(!(state.Closet?.Length>0) || !Closet.Load(state.Closet)) FurnishCloset();
+            suitSeconds=System.Math.Min(SuitCapacity,System.Math.Max(state.Suit,LeastWaking));
+            closets.Hung();
+        }
+
         const double LeastWaking=60;
 
         // The weather runs on too. Its clock is a single number of 24 bits, and waves
@@ -469,8 +479,7 @@ namespace Heliopause
             Sun=SolarSystem.Observe(this);
             Map.RestorePins(state.SurfacePins);
             Power.Restore(state);
-            suitSeconds=Outfits.LargestTank;
-            Wear(state.Worn>0?(Outfit)(state.Worn-1):Outfit.Field);
+            RestoreClothing(state);
             Poor=state.Poor;
             Home.Ledger.Creative=state.Creative;
             clues=state.Clues;
@@ -490,10 +499,6 @@ namespace Heliopause
             float sky=Sky(state.Weather,flight.Away);
             foreach(var site in Home.Ledger.Sites)
                 if(!double.IsNaN(site.Epoch)) site.Clock(site.Epoch+flight.Away,System.Math.Max(0,site.Weather+sky-state.Weather));
-            // The doors are shut, but a ship that was open to space has to fill first. The
-            // last save before somebody suffocates would suffocate them every time.
-            if(!(state.Closet?.Length>0) || !Closet.Load(state.Closet)) FurnishCloset();
-            suitSeconds=System.Math.Min(SuitCapacity,System.Math.Max(state.Suit,LeastWaking));
             weather.Airflow.Seek(sky,Altitude,OceanWorld.Point(Latitude,SurfaceAngle));
             damage.Restore(state);
             Foam.Restore(state.Foam);

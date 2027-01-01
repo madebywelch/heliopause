@@ -14,9 +14,10 @@ namespace Heliopause
         // What the hand did is answered at one loudness. The recordings themselves are
         // levelled: a fingertip at -34 LUFS, a hand at -30, a moving mass at -27.
         internal const float Answer=.7f;
-        // The rig, the hull and the drives start nothing new at this many playing voices.
+        // The rig and the hull start nothing new at this many playing voices.
         // The suit counts here but is never refused. The mixer holds 32.
         internal const int Voices=24;
+        internal readonly CrewVoices Nearby=new();
         readonly System.Collections.Generic.List<AudioSource> owned=new();
         internal int Playing {get;private set;}
         internal ShipAcoustics Rooms {get;private set;}
@@ -81,7 +82,7 @@ namespace Heliopause
             return source;
         }
 
-        // A crew member's trike can leave with its voices.
+        // Nearby mixes separately so crew cannot block starts on this ship.
         void Census()
         {
             Playing=0;
@@ -164,6 +165,7 @@ namespace Heliopause
             packHits=new Takes("Suit/OrePack",3);
             claw=Voice(on:Group("Claw grip"));
             claw.volume=1;
+            claw.priority=pack.priority=handling.priority=40;
             glove=claw.gameObject.AddComponent<AudioLowPassFilter>();
             foreach(ToolMode mode in System.Enum.GetValues(typeof(ToolMode)))
                 clawModes[(int)mode]=Resources.Load<AudioClip>("Suit/Claw"+mode);
@@ -213,7 +215,8 @@ namespace Heliopause
             stairsIn=Resources.Load<AudioClip>("Ship/StairsIn");
             flushing=Resources.Load<AudioClip>("Ship/Flush");
             Suit=new SuitVoice(game,this);
-            if(game.engines) Own(game.engines);
+            if(game.engines) Own(game.engines).priority=55;
+            door.priority=stairs.priority=stern.priority=starter.priority=crank.priority=takeoff.priority=55;
 
             // HullDamage places this mono source at the strongest active opening.
             // Switching openings must not produce a Doppler pitch sweep.
@@ -850,6 +853,7 @@ namespace Heliopause
                 tripod.Stop();
             }
             if(game.Halted || AudioListener.pause) return;
+            Nearby.Mix(game);
             Census();
             if(game.Lost)
             {
@@ -899,7 +903,7 @@ namespace Heliopause
                 while(fauna==null) Prepare();
                 Drive.Tick(Time.deltaTime);
                 var lungs=game.Visor.Lungs;
-                if(game.Outfit!=Outfit.None && !game.Breathless) Suit.Breathe(lungs.Volume,lungs.Flow,lungs.Effort,game.Visor.Worn,lungs.Shock);
+                if(Outfits.Suited(game.Outfit) && !game.Breathless) Suit.Breathe(lungs.Volume,lungs.Flow,lungs.Effort,game.Visor.Worn,lungs.Shock);
                 Suit.Tick(Time.deltaTime);
                 Rooms.Tick(Time.deltaTime);
                 tripod.Tick(Time.deltaTime);
@@ -1000,6 +1004,7 @@ namespace Heliopause
             lastKit=default;
             if(pack) pack.outputAudioMixerGroup.audioMixer.ClearFloat("WorkshopGain");
             workshopDb=clearing=0;
+            Nearby.Stop();
             GroundBore.Cut-=tripod.Cut;
             if(hinge) hinge.Stop();
             if(chuck) chuck.Stop();

@@ -272,7 +272,6 @@ namespace Heliopause
             yield return Go("helm door",()=>door-Vector3.forward*.65f,.18f,false,4,true);
             if(!game.Bay.Door.Open)
             {
-                // Upright Swift accepts the wall control, not the sliding leaf.
                 var plate=game.Model.Rig.Plan.Door("Door helm").panels.First(p=>p.normal.z<0);
                 yield return Aim(plate.position+plate.normal*.055f);
                 yield return frames(6);

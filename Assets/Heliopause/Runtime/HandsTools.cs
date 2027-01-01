@@ -112,6 +112,8 @@ namespace Heliopause
         internal bool CanChooseTool => (Context&Ctx.Feet)!=0 && !Covering && !game.Writing && game.Pack.CanDraw(game) &&
             !game.Build.Choosing && !game.Stowing && !game.Feet.OnRungs;
 
+        int wheelUses;
+        internal bool TeachWheel => wheelUses<3 && game.Settings.hints;
         internal bool ActionPending { get; private set; }
         internal bool ActionWheel { get; private set; }
         internal bool ActionReleased { get; private set; }
@@ -181,6 +183,7 @@ namespace Heliopause
                 else ActionChoice=push.magnitude<.5f || Abs(push.y)<.1f ? -1 : push.y>0?0:1;
             }
             if(held) return;
+            if(wheelUses<3) wheelUses++;
             ActionWasOpen=ActionWheel;
             ActionReleased=true;
             ActionPending=ActionWheel=false;

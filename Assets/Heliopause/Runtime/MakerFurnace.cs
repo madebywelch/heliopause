@@ -36,12 +36,15 @@ namespace Heliopause
         // The bars that lie in the drawer, the newest at the end.
         readonly List<Substance> row=new();
 
+        // Quest marks also need these points before the model comes into view.
+        internal static readonly Vector3 Inlet=new(-.285f,.86f,.42f), Outlet=new(0,.25f,.16f+Out);
+
         internal MakerFurnace(Transform root) : base(root,new(new(0,.75f,0),new(.92f,1.5f,.76f)),true)
         {
             finishes=Coat();
             owned.AddRange(finishes);
-            Mouth=new(-.285f,.86f,.42f);
-            Tray=new(0,.25f,.16f+Out);
+            Mouth=Inlet;
+            Tray=Outlet;
             Part(root,"Furnace",Body,true);
             drawer=Part(root,"Furnace drawer",Drawer,true);
 

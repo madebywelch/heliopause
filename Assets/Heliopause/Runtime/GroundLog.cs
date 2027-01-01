@@ -80,8 +80,10 @@ namespace Heliopause
     [AutoStaticsCleanup]
     static partial class GroundLog
     {
-        // Under a megabyte, or some four hours with a cutter that never rests.
-        internal const int Limit=32768;
+        // Solo and player hosts share JourneyStore's 2 MiB file with the rest of the flight.
+        // A dedicated server starts fresh and can keep two hours at 180 records/s.
+        const int SavedLimit=32768, ServerLimit=180*60*120;
+        internal static int Limit => Network is { DedicatedServer:true } ? ServerLimit : SavedLimit;
         [NoAutoStaticsCleanup] internal static readonly List<GroundRecord> Order=new();
         // Even a replacement appends a record. Until the next append or
         // reset, queued and later saves can share one immutable string.
@@ -169,7 +171,7 @@ namespace Heliopause
             {
                 for(int n=0;r.BaseStream.Position<length-1;n++)
                 {
-                    if(n>=Limit || !GroundRecord.Read(r,marks,out var record)) return false;
+                    if(n>=SavedLimit || !GroundRecord.Read(r,marks,out var record)) return false;
                     into?.Add(record);
                 }
             }

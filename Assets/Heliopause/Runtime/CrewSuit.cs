@@ -55,14 +55,17 @@ namespace Heliopause
         HeldTools.OilCan can;
         internal HeldTools.OilCan Can => held==Tool.Canister?can:null;
         Tool held;
-        float clawTuck;
+        float clawTuck, clawLift, clasp;
+        Quaternion upperGrip, lowerGrip;
+        CrewFrame.HandPose rim;
         LineRenderer oilStream;
-        AudioSource glug;
+        AudioClip glug;
         // A crew member outside in orbit, on the same line their own machine
         // pulls on. Only its rail and length arrive. The rest is worked out.
         internal struct Tie
         {
             internal CrewFrame.HandPose Hands;
+            internal float Behind;
             internal bool Floating, Hauling, Gripping, Outside, HomeChair;
             internal ShipType Ship;
             internal Lifeline.Rail Rail;
@@ -184,6 +187,7 @@ namespace Heliopause
         void Dress(Outfit outfit)
         {
             if(dressed && worn==outfit) { Mark(body,peer); return; }
+            Reclaim();
             (worn,dressed)=(outfit,true);
             distant=false;
             game.Suits?.Dress(walking,outfit);
@@ -214,6 +218,54 @@ namespace Heliopause
             }
             foreach(var part in parts) part.filter.sharedMesh=reduce?part.coarse:part.fine;
             distant=reduce;
+        }
+
+        // The crowd draws this suit in a few calls for everybody, from the joints
+        // of the rig. What the hands hold stays an object of its own. Call it
+        // after the last thing that moves a limb, and every frame.
+        readonly Transform[][] joints=new Transform[3][];
+        readonly MeshRenderer[][] cloth=new MeshRenderer[3][];
+        int given=-1; // the figure that the crowd draws now: walking, in a seat, at a desk
+        float sealing=1;
+        bool exposed;
+        internal void Give(Throng crowd,bool wanted)
+        {
+            int figure=!Shown || worn!=Outfit.Field?-1:
+                walking && walking.gameObject.activeSelf?0:
+                seatedPilot && seatedPilot.gameObject.activeSelf?1:desk!=null && desk.body.gameObject.activeSelf?2:-1;
+            uint away=0;
+            if(wanted && figure>=0)
+            {
+                if(cloth[figure]==null) Sort(figure,figure==0?walking:figure==1?seatedPilot:desk.body);
+                for(int k=SuitPose.Glove;k<SuitPose.Glove+2;k++)
+                {
+                    var glove=joints[figure][k];
+                    if(glove && (!glove.GetComponent<MeshRenderer>().enabled || Glove.Hand.Busy(glove.parent))) away|=1u<<k;
+                }
+            }
+            bool taken=wanted && figure>=0 && System.Array.TrueForAll(joints[figure],j=>j) &&
+                crowd.Rig(peer,body,joints[figure],away,gait,lungs.Swell,sealing,exposed);
+            if(given>=0 && (!taken || given!=figure)) Reclaim();
+            if(!taken) return;
+            given=figure;
+            // A hand that lets go shows its glove again, so ask each time.
+            foreach(var part in cloth[figure]) if(!part.forceRenderingOff) part.forceRenderingOff=true;
+        }
+
+        void Sort(int figure,Transform suit)
+        {
+            cloth[figure]=System.Array.FindAll(suit.GetComponentsInChildren<MeshRenderer>(true),part=>Throng.Bone(part.name)>=0);
+            var on=joints[figure]=new Transform[SuitPose.Bones];
+            foreach(var part in cloth[figure])
+                if(part.name!=BubbleHelmet.Ring) on[Throng.Bone(part.name)]=part.transform;
+        }
+
+        void Reclaim()
+        {
+            if(given<0) return;
+            foreach(var part in cloth[given])
+                if(part) part.forceRenderingOff=Throng.Bone(part.name)/2==SuitPose.Glove/2 && Glove.Hand.Busy(part.transform.parent);
+            given=-1;
         }
 
         // Take over a stride that the crowd has kept.
@@ -254,16 +306,25 @@ namespace Heliopause
             bool atDesk=seated && desk!=null && (tie.HomeChair || PilotSeat.AtDesk(seat));
             if(desk!=null && desk.body.gameObject.activeSelf!=atDesk) desk.body.gameObject.SetActive(atDesk);
             if(seatedPilot && seatedPilot.gameObject.activeSelf!=(seated && !atDesk)) seatedPilot.gameObject.SetActive(seated && !atDesk);
-            if(!seated) Detail();
+            if(!seated && given<0) Detail();
             if(!body.gameObject.activeSelf) body.gameObject.SetActive(true);
             float step=Clamp(dt,0,.15f);
             loadStep=step;
             // The wearer scales the tool almost to zero. At half reach
             // the full-size claw already needs to be alongside the suit.
-            clawTuck=Clamp01(tie.Hands.Tuck/7f);
+            float fold=Clamp01(tie.Hands.Tuck/7f);
+            // A moving pilot can send several notches at once. Ease the fold
+            // only as far as the drawn feet still trail the reported ones.
+            // Leave at least 6 cm of extra room per delayed notch, at most two.
+            float spare=Min(2,tie.Behind/.06f);
+            float minimum=Clamp01((tie.Hands.Tuck-spare)/7f);
+            clawTuck=snap || step==0 ? fold : Max(minimum,MoveTowards(clawTuck,fold,step*10));
+            if(snap || seated || tie.Floating || tie.Rungs!=null || !outside) clasp=0;
+            if(snap || seated || tie.Floating || tie.Rungs!=null || touch.Raised>0 && held!=Tool.Grip) clawLift=0;
             onRungs=tie.Rungs!=null;
             // Nothing extra is sent. The pace of the replicated feet sets the
             // effort, and the peer's own air supply moves the visor.
+            (sealing,exposed)=(shut,outside && !game.InOrbit);
             lungs.Step(step,seated?0:Pow(velocity.magnitude/Footing.GroundSprint,1.5f),.6f*shut);
             // The water around these feet is the same for everyone who asks.
             float water=outside && !seated ? game.Waters.Depth(feet) : 0;
@@ -275,7 +336,7 @@ namespace Heliopause
                 game.Waters.Wade(feet,body.up,velocity,step);
                 if(water>1.6f) game.Waters.Breathe(body.TransformPoint(.19f,1.42f,-.05f),lungs.Flow,step);
             }
-            if(worn==Outfit.None && water<crown)
+            if(!Outfits.Suited(worn) && water<crown)
                 skin.Exhale(game,lungs,velocity,outside,step);
             working=tie.Hauling || tie.Gripping;
             if(tie.Floating && !seated)
@@ -344,11 +405,20 @@ namespace Heliopause
             rig.Pose(gait.Phase,direction,gait.Length,weight,SuitRig.Sway(gait.Phase,direction,weight),stance,gait.Airborne,
                 grounded,0,nod,breath:lungs.Swell,lean:lean,bow:bow,turn:turn);
             Tether(step,tie);
-            if(tie.Hands.Clasp!=0 && tie.Rungs==null && outside && !tie.Floating)
+            // The wearer's 120 ms catch can arrive in just two samples.
+            // Keep the lip fixed through release and lift the fingers clear
+            // of the vertical face on the way to the top.
+            if(tie.Rungs==null && outside && (tie.Hands.Clasp!=0 || clasp>0))
             {
-                var centre=tie.Hands.Centre;
-                var grip=tie.Hands.Palm;
-                rig.Hold(centre,grip*Vector3.up,grip*Vector3.forward,Footing.Apart,tie.Hands.Clasp/15f);
+                if(tie.Hands.Clasp!=0) rim=tie.Hands;
+                float weightWanted=tie.Hands.Clasp/15f;
+                clasp=snap || step==0 ? weightWanted : MoveTowards(clasp,weightWanted,step/.12f);
+            }
+            if(clasp>0)
+            {
+                var grip=rim.Palm;
+                var centre=rim.Centre+grip*new Vector3(0,.13f,-.27f)*(4*clasp*(1-clasp));
+                rig.Hold(centre,grip*Vector3.up,grip*Vector3.forward,Footing.Apart,clasp);
                 working=true;
                 return;
             }
@@ -550,7 +620,11 @@ namespace Heliopause
             if(!palm) return;
             var state=game.Crew?.Get<CrewGear>()?.For(peer)??default;
             bool control=game.Crew?.Get<CrewCrane>()?.Holds(peer)==true;
-            Hold(job==null && !working && walking.gameObject.activeInHierarchy?control?CraneRemote.Held:state.Held:Tool.None,!control && state.Scoped,state.Held==Tool.Grip?state.Mode:default,state.Fit);
+            bool free=job==null && !working && walking.gameObject.activeInHierarchy;
+            var item=free ? control ? CraneRemote.Held : state.Held : Tool.None;
+            if(!free || item!=Tool.None && item!=Tool.Grip) clawLift=0;
+            if(item==Tool.Grip || clawLift>0) ClawArm(item,state.Scoped,item==Tool.Grip?state.Mode:default,state.Fit);
+            else Hold(item,!control && state.Scoped);
             if(held==Tool.Lamp && state[state.Selected]==Tool.Lamp)
                 game.Tools.SetLamp(tools[(int)held].GetComponentInChildren<Light>(),state.Pack[state.Selected].LampOn);
             if(job==null)
@@ -603,6 +677,35 @@ namespace Heliopause
             load.Show(cell,false);
         }
 
+        // As in ToolGrip.Instrument, turn the joints, then attach the
+        // handle to the wrist. On stow only the empty arm finishes the arc.
+        void ClawArm(Tool item,bool scoped,GripMode mode,ClawFit fit)
+        {
+            var wrist=rig.Right.Wrist;
+            var elbow=wrist.parent;
+            var shoulder=elbow.parent;
+            var upper=shoulder.localRotation;
+            var lower=elbow.localRotation;
+            Hold(item,scoped,mode,fit);
+            bool taking=item==Tool.Grip;
+            float goal=taking ? 1 : 0;
+            clawLift=loadStep==0 ? goal : MoveTowards(clawLift,goal,loadStep/.18f);
+            if(taking)
+            {
+                upperGrip=shoulder.localRotation;
+                lowerGrip=elbow.localRotation;
+            }
+            if(clawLift<=0 || clawLift>=1) return;
+            float t=SmoothStep(0,1,clawLift);
+            shoulder.localRotation=Quaternion.Slerp(upper,upperGrip,t);
+            elbow.localRotation=Quaternion.Slerp(lower,lowerGrip,t);
+            if(!taking) return;
+            var down=body.rotation*Quaternion.Euler(65,90,0);
+            var turn=Quaternion.Slerp(down,instruments.rotation,t);
+            instruments.SetPositionAndRotation(wrist.position-turn*ToolGrip.Cuff,turn);
+            claw.Rig.Plumb(rig.Spine);
+        }
+
         internal void Hold(Tool item,bool scoped,GripMode mode=default,ClawFit fit=ClawFit.Original)
         {
             if(item!=held)
@@ -645,7 +748,6 @@ namespace Heliopause
                 var rest=hanging.position-hold*ToolGrip.Cuff;
                 bool near=remaining>0 && Vector3.Distance(body.position,drill.Lip)<=2.6f;
                 bool flowing=near && remaining>=.25f && remaining<=.75f;
-                if(!flowing && glug && glug.isPlaying) glug.Stop();
                 if(!near)
                 {
                     instruments.SetPositionAndRotation(rest,hold);
@@ -661,16 +763,13 @@ namespace Heliopause
                 {
                     var can=tools[(int)item];
                     game.Tools.FlowOil(ref oilStream,can,can.TransformPoint(HeldTools.OilCan.Filler),drill.Lip,up);
-                    if(!glug)
+                    float distance=Vector3.Distance(game.eyes.transform.position,drill.Lip);
+                    if(distance<10 && game.sounds)
                     {
-                        glug=can.gameObject.AddComponent<AudioSource>();
-                        glug.playOnAwake=false;
-                        glug.loop=true;
-                        glug.spatialBlend=1;
-                        glug.clip=Resources.Load<AudioClip>("Ship/RigOil");
+                        if(!glug) glug=Resources.Load<AudioClip>("Ship/RigOil");
+                        float gain=.42f*game.Settings.nature*game.sounds.Others*Mathf.InverseLerp(10,6,distance);
+                        game.sounds.Nearby.Offer(game,CrewVoices.Kind.Oil,this,drill.Lip,glug,gain/Mathf.Max(1,distance));
                     }
-                    glug.volume=.42f*game.Settings.nature*(game.sounds?game.sounds.Others:1);
-                    if(!glug.isPlaying && glug.clip) glug.Play();
                 }
                 return;
             }
@@ -721,6 +820,7 @@ namespace Heliopause
 
         public void Hide()
         {
+            Reclaim();
             pull?.Stop();
             Can?.Stow();
             back.Reset();

@@ -11,7 +11,7 @@
 #define CROWD 1
 
 StructuredBuffer<float4> _CrowdBodies; // place, turn, (state, last pose, next pose, blend), tab colour
-StructuredBuffer<float4> _CrowdBones;  // turn, shift
+StructuredBuffer<float4> _CrowdBones;  // turn, shift and how much larger than at rest
 StructuredBuffer<float2> _CrowdDraws;  // body, share of pixels shown, negative while leaving
 float4 _CrowdPaint[128]; // colour, kind
 float4 _CrowdGloss[128]; // smoothness, metallic, glow
@@ -24,6 +24,7 @@ struct Stand
 {
     float4 turn;
     float3 shift;
+    float size; // a seat stretches the links of a suit, a glove that is put away has none
     uint worn; // the value a single suit keeps on its renderer
     uint paint;
     half4 tab; // colour, share of pixels shown
@@ -37,16 +38,17 @@ Stand Pose(float4 tag,uint id)
     float4 place=_CrowdBodies[body], turn=_CrowdBodies[body+1], state=_CrowdBodies[body+2];
     uint a=(uint)state.y+2*part.x, b=(uint)state.z+2*part.x;
     float4 q=_CrowdBones[b];
-    float3 t=_CrowdBones[b+1].xyz;
+    float4 t=_CrowdBones[b+1];
     if(state.w<1)
     {
         float4 was=_CrowdBones[a];
         q=normalize(lerp(was,dot(was,q)<0?-q:q,state.w));
-        t=lerp(_CrowdBones[a+1].xyz,t,state.w);
+        t=lerp(_CrowdBones[a+1],t,state.w);
     }
     Stand o;
     o.turn=Join(turn,q);
-    o.shift=place.xyz+Turn(turn,t);
+    o.shift=place.xyz+Turn(turn,t.xyz);
+    o.size=1+t.w;
     // Only the chest swells and carries the collar under the neck ring.
     uint worn=asuint(state.x);
     o.worn=part.x==0?worn|(1u<<25):worn&~255u;

@@ -1,3 +1,25 @@
+0534
+- Big groups of friends at work near you are lighter to draw
+- Press E anywhere on Swift's helm door to open or close it
+- Door switches have no green light, red warns of a room without air
+- Aim prompts fit on one line with at most one warning
+- Start in everyday clothes. Swift's cabin suit hangs by the bunk
+- In Vesper's rain, distant hills fade into the storm sky
+- Distant willows stretch less across Vesper's hillsides
+- The host checks fewer pilots between multiplayer updates
+- Swift's first Iron marker looks farther for exposed rock
+- The thin dark corner beside lava tube openings on Vesper is gone
+- Lamplight softens the dark folds beside the shelter door
+- Distant furnaces keep smelting with less work for your computer
+- Swift's printer shows your quest recipe first and how to turn pages
+- The upgraded multi-tool has a new label and a + on your belt
+- You see your pace when a heavy load first slows you down
+- Your tools and nearby footsteps stay clear in a crowd
+- A hundred miners can dig for about two hours on a dedicated server
+- Fallen twigs load more smoothly as you approach Tidewillows
+- Boots break fewer Hollowheath stems than tyres do
+- Friends climb ledges and handle the claw more smoothly
+
 0533
 - The multi-tool shows ore names, cut progress and soil fill
 - Live updates come first when many friends join at once

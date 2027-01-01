@@ -78,7 +78,7 @@ namespace Heliopause
         readonly AudioSource[] stones=new AudioSource[3];
         AudioClip[] knocks;
         Takes slaps, chips;
-        int stone;
+        float cutoff;
 
         // The step that the surface is on.
         (Vector3 from,Vector3 to,GroundChange stroke,bool set) next, now;
@@ -162,7 +162,12 @@ namespace Heliopause
 
         void Voices()
         {
-            var go=new GameObject(own==null?"Soil hose":"Soil hose of another pilot");
+            if(own!=null)
+            {
+                (knocks,slaps,chips)=(own.knocks,own.slaps,own.chips);
+                return;
+            }
+            var go=new GameObject("Soil hose");
             go.transform.SetParent(game.weather.transform,false);
             AudioSource Voice(AudioClip clip)
             {
@@ -170,7 +175,7 @@ namespace Heliopause
                 source.clip=clip;
                 source.loop=clip;
                 source.playOnAwake=false;
-                source.spatialBlend=own==null?0:1;
+                source.priority=40;
                 source.volume=0;
                 // The distance is in the level, as in GroundHiss.
                 source.dopplerLevel=0;
@@ -178,16 +183,8 @@ namespace Heliopause
                 (source.minDistance,source.maxDistance)=(1000,1001);
                 return source;
             }
-            // A clip is played at the level of its source, and Hit gives that of the hit.
-            for(int i=0;i<stones.Length;i++) (stones[i]=Voice(null)).volume=1;
+            for(int i=0;i<stones.Length;i++) stones[i]=Voice(null);
             pour=Voice(Resources.Load<AudioClip>("Outdoors/RunningSand"));
-            if(own!=null)
-            {
-                (hum,rush)=(Voice(own.hum.clip),Voice(own.rush.clip));
-                (knocks,slaps,chips)=(own.knocks,own.slaps,own.chips);
-                muffle=go.AddComponent<AudioLowPassFilter>();
-                return;
-            }
             oreAudio=new OreAudio(game,go.transform);
             // Keep the motor under the recorded tumble of soil.
             hum=Voice(CrashPlume.Synthesize("Soil hose motor",2,(_,t) =>
@@ -483,9 +480,8 @@ namespace Heliopause
             var sky=game.weather.Surroundings;
             float metres=(mouth-game.eyes.transform.position).magnitude;
             if(sky==null || game.weather.StormSound==null || metres>=Earshot) return 0;
-            hum.transform.position=mouth;
             float open=game.weather.StormSound.Exposure;
-            muffle.cutoffFrequency=Mathf.Min(game.Passage.Cutoff,Hearing.Aperture(sky.Cutoff(metres),open));
+            cutoff=Mathf.Min(game.Passage.Cutoff,Hearing.Aperture(sky.Cutoff(metres),open));
             return 4/(4+metres)*(1-metres/Earshot)*game.Passage.Gain*Mathf.Lerp(.05f,1,open)*
                 Hearing.Level(game.weather.LocalAir.Density)*(1-sky.Here.Submerged);
         }
@@ -498,21 +494,26 @@ namespace Heliopause
             float hard=doing is GroundTool.Work.Take or GroundTool.Work.Bore?mix.w:0;
             if(work>0)
             {
-                if(!hum.isPlaying) { hum.Play(); rush.Play(); pour.Play(); }
-                // The motor and earth in the player's hands lead the stroke.
-                // Keep the distant hose, sand and individual hits at world level.
-                hum.volume=(own==null?.09f:.055f)*loud;
-                // It rises a little while the canister fills, never into a whine.
-                hum.pitch=(own==null?game.Cutter.CutTone:1)*Mathf.Lerp(.62f,1+.22f*hose.Level,Mathf.SmoothStep(0,1,work))*(1-.10f*hard);
-                // Clumps leave the hose half empty, and between chips there is mostly air.
-                // At .8 the loudest clods went over full scale on Swift's first quests.
-                rush.volume=(own==null?.4f:.13f)*loud*math.dot(mix,new float4(1,.15f,.45f,.6f));
-                pour.volume=.50f*loud*mix.y;
-                // Slower than recorded, or its hiss is the shrillest of the four.
-                pour.pitch=(doing==GroundTool.Work.Give?.76f:.87f)+.06f*Mathf.PerlinNoise1D(Time.time*1.7f);
-                rush.pitch=(doing==GroundTool.Work.Give?.86f:1)*(.94f+.1f*Mathf.PerlinNoise1D(Time.time*1.3f));
+                float earth=(own==null?.4f:.13f)*loud*math.dot(mix,new float4(1,.15f,.45f,.6f));
+                float sand=.50f*loud*mix.y;
+                float pouring=(doing==GroundTool.Work.Give?.76f:.87f)+.06f*Mathf.PerlinNoise1D(Time.time*1.7f);
+                float digging=(doing==GroundTool.Work.Give?.86f:1)*(.94f+.1f*Mathf.PerlinNoise1D(Time.time*1.3f));
+                if(own==null)
+                {
+                    if(!hum.isPlaying) { hum.Play(); rush.Play(); pour.Play(); }
+                    hum.volume=.09f*loud;
+                    hum.pitch=game.Cutter.CutTone*Mathf.Lerp(.62f,1+.22f*hose.Level,Mathf.SmoothStep(0,1,work))*(1-.10f*hard);
+                    (rush.volume,pour.volume)=(earth,sand);
+                    (rush.pitch,pour.pitch)=(digging,pouring);
+                }
+                else if(game.sounds)
+                {
+                    // Only the louder material travels. The motor stays in the grip.
+                    game.sounds.Nearby.Offer(game,CrewVoices.Kind.Hose,this,hose.Mouth,
+                        sand>earth?own.pour.clip:own.rush.clip,Mathf.Max(sand,earth),sand>earth?pouring:digging,cutoff);
+                }
             }
-            else if(hum.isPlaying) { hum.Stop(); rush.Stop(); pour.Stop(); }
+            else if(hum && hum.isPlaying) { hum.Stop(); rush.Stop(); pour.Stop(); }
             bool lit=hard>.3f && doing!=GroundTool.Work.None;
             if(glow.enabled!=lit) glow.enabled=lit;
             if(lit)
@@ -521,12 +522,24 @@ namespace Heliopause
                 glow.intensity=hard*(.16f+.12f*Mathf.PerlinNoise1D(Time.time*13));
             }
             if(doing==GroundTool.Work.None) return;
+            var mouth=hose.Mouth;
             void Hit(AudioClip clip,float pitch,float level)
             {
-                if(!clip) return;
-                var source=stones[stone++%stones.Length];
-                source.pitch=pitch;
-                source.PlayOneShot(clip,level*loud);
+                if(!clip || level*loud<=0) return;
+                if(own!=null)
+                {
+                    if(game.sounds) game.sounds.Nearby.Offer(game,CrewVoices.Kind.Stone,this,mouth,clip,level*loud,pitch,cutoff);
+                    return;
+                }
+                foreach(var source in stones)
+                {
+                    if(source.isPlaying) continue;
+                    source.pitch=pitch;
+                    source.volume=level*loud;
+                    source.clip=clip;
+                    source.Play();
+                    break;
+                }
             }
             if(plop) Hit(slaps.Next(),Random.Range(.62f,.85f),Random.Range(.15f,.25f)*mix.z);
             plop=false;
@@ -601,8 +614,7 @@ namespace Heliopause
             if(sparks) Object.Destroy(sparks.gameObject);
             if(glow) Object.Destroy(glow.gameObject);
             hiss?.Dispose();
-            if(hum && own!=null) Object.Destroy(hum.gameObject);
-            else if(hum)
+            if(hum)
             {
                 Object.Destroy(hum.clip);
                 foreach(var knock in knocks) Object.Destroy(knock);

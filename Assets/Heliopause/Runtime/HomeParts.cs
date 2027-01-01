@@ -165,6 +165,30 @@ namespace Heliopause
             return m;
         }
 
+        static void WriteFinish(Vector4[] table,int i,Material m,float glow,float cloth)
+        {
+            Vector4 low=m.GetColor("_BaseColor").linear, high=m.GetColor("_Tint").linear;
+            low.w=m.GetFloat("_Metallic");
+            high.w=m.GetFloat("_Smoothness");
+            table[4*i]=low;
+            table[4*i+1]=high;
+            table[4*i+2]=new Vector4(m.GetFloat("_Grain"),m.GetFloat("_Pitch"),m.GetFloat("_Relief"),m.GetFloat("_Wear"));
+            table[4*i+3]=new Vector4(m.GetFloat("_Soil"),m.GetFloat("_Deck"),glow,cloth);
+        }
+
+        // Freight castings have a separate material per submesh. UV.y is zero,
+        // so give each copy its own row zero without touching the global table.
+        internal static Material Hardware(Material source,bool clean)
+        {
+            var m=new Material(source) { enableInstancing=true };
+            if(!m.HasProperty("_Grain")) return m; // URP Lit lens.
+            if(clean) m.SetFloat("_Wear",0);
+            var table=new Vector4[4*Finishes];
+            WriteFinish(table,0,m,0,-1);
+            m.SetVectorArray("_HomeFinish",table);
+            return m;
+        }
+
         internal static void Load()
         {
             if(finishes!=null) return;
@@ -210,14 +234,7 @@ namespace Heliopause
             for(int i=0;i<Finishes;i++)
             {
                 if(i==Glass) continue;
-                var m=finishes[i];
-                Vector4 low=m.GetColor("_BaseColor").linear, high=m.GetColor("_Tint").linear;
-                low.w=m.GetFloat("_Metallic");
-                high.w=m.GetFloat("_Smoothness");
-                table[4*i]=low;
-                table[4*i+1]=high;
-                table[4*i+2]=new Vector4(m.GetFloat("_Grain"),m.GetFloat("_Pitch"),m.GetFloat("_Relief"),m.GetFloat("_Wear"));
-                table[4*i+3]=new Vector4(m.GetFloat("_Soil"),m.GetFloat("_Deck"),i==Glow?7:0,i==Laminate?1:0);
+                WriteFinish(table,i,finishes[i],i==Glow?7:0,i==Laminate?1:0);
             }
             Shader.SetGlobalVectorArray("_HomeFinish",table);
             // Sand is the cassette's own colour. The others are as dull as earth and stone.

@@ -21,6 +21,7 @@ namespace Heliopause
             var go=new GameObject("Running sand");
             go.transform.SetParent(game.weather.transform,false);
             voice=go.AddComponent<AudioSource>();
+            voice.priority=55;
             (voice.playOnAwake,voice.loop,voice.spatialBlend,voice.dopplerLevel,voice.volume)=(false,true,1,0,0);
             // The distance is in the level below, so the voice only gives the direction.
             // A bank is wide, and close by it comes from more than one point.

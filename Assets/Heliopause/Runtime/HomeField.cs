@@ -356,7 +356,7 @@ namespace Heliopause
             ReleaseScars();
             compostSteam?.Dispose();
             HomeParts.Dispose();
-            PowerPort.Dispose();
+            ports.Dispose();
             HomeCord.Shed();
             pulled?.Dispose();
             Quench();
@@ -890,7 +890,14 @@ namespace Heliopause
                 bool wake=v.Distance<Solid;
                 if(wake!=v.Awake)
                 {
-                    if(!wake) ClearHunger(v);
+                    if(!wake)
+                    {
+                        ClearHunger(v);
+                        // A jump can skip every distance check in Turn.
+                        foreach(var (_,mount,_) in v.Sockets) mount.gameObject.SetActive(false);
+                        if(v.Cord!=null) v.Cord.Visible=false;
+                        RetireFurnaces(v);
+                    }
                     if(!wake && Host) Depart(v);
                     v.Awake=wake;
                     if(wake) { v.Stale=true; v.Site.Unsettled=true; }
@@ -1938,7 +1945,12 @@ namespace Heliopause
                 Dry(0);
                 Shine();
                 // A portable drill or pump can be the ship's first ground connection.
-                if(game.Cutter?.Tripod?.Connected==true || game.Drill.Portable.Plugged || lid>0) Ports();
+                if(game.Cutter?.Tripod?.Connected==true || game.Drill.Portable.Plugged || lid>0)
+                {
+                    ports.Begin(game.eyes,false);
+                    Ports();
+                    ports.Flush();
+                }
                 return;
             }
             Evening();
@@ -1971,7 +1983,9 @@ namespace Heliopause
             for(int i=0;i<solid.Length;i++) Emit(solid[i],i,false);
             for(int i=0;i<shade.Length;i++) Emit(shade[i],i,true);
             Shine();
+            ports.Begin(game.eyes,now.heron);
             Moving();
+            ports.Flush();
         }
 
         (Vector3,Vector3,float,Vector3,Quaternion,int,int,bool heron) shown;
@@ -2233,9 +2247,9 @@ namespace Heliopause
         struct Bulb
         {
             internal int Id;
-            internal float Distance, Power, Range, Rank;
+            internal float Distance, Power, Range, Rank, Spill;
             internal Vector3 At, Way;
-            internal bool Caged, Spill;
+            internal bool Caged;
             internal bool Inside; // In the room the player is in
             internal Color? Tint; // Shines all round, off a heater or a cooler
         }
@@ -2307,12 +2321,14 @@ namespace Heliopause
         void Consider(Bulb b)
         {
             b.Rank=b.Distance-(Find(casting,b.Id)?.On>0?Hold:0);
-            b.Spill=b.Caged && b.Inside;
+            b.Spill=b.Inside ? (b.Caged ? .06f : .16f) : 0;
             Keep(nearest,Casts,b);
             if(b.Inside)
             {
                 // Stand the room light clear of the cage so it can wash the mounting wall.
-                if(b.Caged) b.At+=b.Way*.36f;
+                // The shelter door beam grazes the quilt on both sides. Return some
+                // light from farther inside the room so it reaches into the seams.
+                b.At+=b.Way*(b.Caged ? .36f : 1.1f);
                 Keep(indoor,Fills,b);
             }
         }
@@ -2358,7 +2374,7 @@ namespace Heliopause
                 if(g==null) continue;
                 g.On=MoveTowards(g.On,g.Bulb.Inside?1:0,dt);
                 // Both lights of one lamp together always give the light of one.
-                float beam=g.Bulb.Spill ? .94f : 1;
+                float beam=1-g.Bulb.Spill;
                 float share=shadows?beam:1-beam*(Find(casting,g.Id)?.On??0);
                 float power=g.On*g.Bulb.Power*InverseLerp(90,60,g.Bulb.Distance)*share;
                 if(g.On<=0) g.Id=-1;
@@ -2370,7 +2386,7 @@ namespace Heliopause
                 if(g.Light.enabled!=power>0) g.Light.enabled=power>0;
                 g.Light.intensity=power;
                 g.Light.range=g.Bulb.Range;
-                g.Light.type=g.Bulb.Tint!=null || (g.Bulb.Caged && !shadows)?LightType.Point:LightType.Spot;
+                g.Light.type=shadows?LightType.Spot:LightType.Point;
                 g.Light.spotAngle=g.Bulb.Caged?166:146;
                 g.Light.color=g.Bulb.Tint??HomeParts.Warm;
                 g.Light.transform.SetPositionAndRotation(g.Bulb.At,Quaternion.LookRotation(g.Bulb.Way));

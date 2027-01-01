@@ -56,11 +56,11 @@ namespace Heliopause
         internal void Open(float up)
         {
             Up=up;
-            bool bare=Style==Outfit.None, soft=Style==Outfit.Cabin;
+            bool bare=!Outfits.Suited(Style), soft=Style==Outfit.Cabin;
             if(Head) Head.enabled=bare || up>0;
             bool shown=!bare && !(soft && up>=1);
             if(Dome.enabled!=shown) Dome.enabled=shown;
-            if(Collar.enabled==bare) Collar.enabled=!bare;
+            Collar.enabled=Style!=Outfit.None;
         }
 
         // The exported helmet keeps its object, pivot and shadow mode. Only the

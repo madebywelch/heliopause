@@ -925,7 +925,6 @@ namespace Heliopause
 
         HomeField.FireCache aimedFire;
         internal string FurnaceAction { get; private set; }
-        internal string FurnaceLabel { get; private set; }
 
         string FurnacePrompt(HomeSite site,ushort id)
         {
@@ -934,7 +933,6 @@ namespace Heliopause
                 const string open="E   Open the furnace";
                 string reading=HomeField.Fire(site,id,brief:true,creative:Creative);
                 FurnaceAction=reading+"\n"+open;
-                FurnaceLabel=open+"    "+reading;
             }
             return FurnaceAction;
         }

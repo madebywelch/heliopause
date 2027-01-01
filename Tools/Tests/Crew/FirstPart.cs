@@ -22,8 +22,6 @@ namespace Heliopause
             yield return Wait("starting guest pack",()=>crew.Get<CrewGear>().For(guest).Pack!=null);
             if(!IsHost)
             {
-                if(Strata.Regional(0))
-                    Verify(game.GetComponent<Instruments>().StarterRock(out _),"guest has an Iron mark from the landing");
                 foreach(var quest in new[]{Quest.Copper,Quest.Canister,Quest.Oil})
                     Verify(game.QuestText((int)quest).Machine!=HomeKind.Printer,$"{quest} needs steel before the printer");
             }

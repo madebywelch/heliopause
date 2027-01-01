@@ -272,7 +272,7 @@ namespace Heliopause
         internal static Color OxygenTint(Expedition game) =>
             game.AirWarning || game.Air<25 && game.OnSuit ? CabinLight.Flare : water;
 
-        bool HelmGauge => game.Seat==Expedition.Station.Helm && game.Outfit!=Outfit.None &&
+        bool HelmGauge => game.Seat==Expedition.Station.Helm && Outfits.Suited(game.Outfit) &&
             (game.OnSuit || game.RefillingSuit || game.Elements.Body>.02f || Elements.Loses(game.Outfit,game.Elements.Felt));
 
         readonly System.Collections.Generic.List<Vector2> helmSwitches=new();
@@ -323,14 +323,14 @@ namespace Heliopause
         // Once per frame after life support, independent of IMGUI repaint count.
         void LateUpdate()
         {
-            if(game.AtTitle || game.Outfit==Outfit.None) oxygen=default;
+            if(game.AtTitle || !Outfits.Suited(game.Outfit)) oxygen=default;
             else oxygen.Step(game.Outfit,game.SuitSeconds,game.SuitRate,game.Paused?0:Time.deltaTime);
         }
 
         void LifeDisplay(float w,float h,bool cockpit=false)
         {
             bool helm=game.Seat==Expedition.Station.Helm;
-            if(game.Outfit==Outfit.None || helm && !HelmGauge) return;
+            if(!Outfits.Suited(game.Outfit) || helm && !HelmGauge) return;
             var walk=game.Walk;
             var climate=game.Elements;
             var hose=game.AirLine;

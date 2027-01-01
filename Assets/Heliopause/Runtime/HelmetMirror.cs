@@ -144,7 +144,7 @@ namespace Heliopause
                 bool own=helmet.Dome.shadowCastingMode==ShadowCastingMode.ShadowsOnly;
                 // The wearer meets their own helmet only in the vanity mirror.
                 if(own && !(vanity && vanity.Reflecting && helmet.transform.IsChildOf(game.transform))) continue;
-                if(!helmet.Dome.enabled || !own && !GeometryUtility.TestPlanesAABB(planes,helmet.Dome.bounds)) continue;
+                if(!helmet.Dome.enabled || helmet.Dome.forceRenderingOff || !own && !GeometryUtility.TestPlanesAABB(planes,helmet.Dome.bounds)) continue;
                 var delta=helmet.Eye-from;
                 float distance=delta.magnitude, seen=own ? .1f : .16f*scale/Max(.2f,distance);
                 // Hold on to the current subject unless another is clearly larger.

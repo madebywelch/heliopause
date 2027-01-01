@@ -109,6 +109,8 @@ def launch(player, work, logs, role, port, name=None, seen=True, saves=None, **e
     temp.mkdir()
     env = dict(os.environ, TMPDIR=str(temp), CREW_RUN=str(work), CREW_ROLE=role, CREW_PORT=str(port),
                HELIOPAUSE_SAVE_ROOT=str(saves or temp / 'saves'), **extra)
+    if extra.get("CREW_PART") == "regional":
+        env["HELIOPAUSE_VARIED_LANDINGS"] = "1"
     # Pictures need a window on this Mac's desktop. Nothing else does.
     unseen = [] if os.environ.get('CREW_SEE') and seen else ['-batchmode', '-nographics']
     if role == 'load' or extra.get('CREW_PART') in LISTENERS and role == 'host':
@@ -129,7 +131,7 @@ def hulls(part):
     """The ships of host and guest. Only two of one plan can board each other."""
     if part == 'wells':
         return 'Turnstone', 'Kestrel'
-    if part in ('parked', 'first', 'pump', 'steps'):
+    if part in ('parked', 'first', 'pump', 'regional', 'steps'):
         return 'Swift', 'Swift'
     if os.getenv('CREW_MATCHED') == '1' or part in ('hold', 'freight', 'transit', *LISTENERS):
         return 'Dray', 'Dray'

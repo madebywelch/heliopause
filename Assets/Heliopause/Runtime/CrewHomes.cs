@@ -61,6 +61,18 @@ namespace Heliopause
             internal readonly List<ushort> Orders=new();
             internal byte[] Waits; // Null while nothing waits.
             internal readonly Dictionary<ushort,int> Crews=new();
+            internal (int world,double east,double north)? Location;
+            internal readonly HashSet<int> Nearby=new(), RobotListeners=new();
+            internal readonly Deliveries<byte[]> Power=new();
+            internal readonly Dictionary<ushort,Deliveries<MakerState>> Fires=new();
+
+            internal void Leave(int peer)
+            {
+                if(!Nearby.Remove(peer)) return;
+                RobotListeners.Remove(peer);
+                Power.Remove(peer);
+                foreach(var fire in Fires.Values) fire.Remove(peer);
+            }
         }
 
         readonly Dictionary<byte,Told> told=new();
@@ -72,8 +84,8 @@ namespace Heliopause
 
         readonly Dictionary<byte,HomeLink> links=new();
         const float Every=1, Report=.5f, Range=2000;
-        readonly HashSet<(byte site,int peer)> nigh=new();
-        readonly Dictionary<(byte site,int peer),(float at,byte[] record)> flows=new();
+        readonly Dictionary<int,(int world,double latitude,double longitude)> decks=new();
+        readonly List<CrewPilot> movedDecks=new();
         float waiting;
         readonly HomeLedger Ledger;
         readonly IHomeWorld world;
@@ -1019,6 +1031,7 @@ namespace Heliopause
                 if(Building!=0 && !crew.Returning && Time.unscaledTime>=retry) SendBuild();
                 return;
             }
+            TrackDecks();
             for(int i=0;i<sites.Count;i++)
             {
                 var site=sites[i];
@@ -1048,14 +1061,12 @@ namespace Heliopause
                 last.Waits=waits;
                 // A robot has begun something else, or has to wait. In between everybody
                 // follows the same timetable, so nothing is sent.
-                foreach(var pilot in crew.Pilots)
+                Audience(site,last);
+                if(site.Crews.Count>0) foreach(int peer in last.Nearby)
                 {
-                    if(site.Crews.Count==0 || pilot.Peer==crew.LocalPeer) continue;
-                    if(!HomeField.Nearby(crew,pilot,site,Range)) { nigh.Remove((site.Id,pilot.Peer)); continue; }
-                    // Whoever comes near hears where all of them are.
-                    bool new_=nigh.Add((site.Id,pilot.Peer));
+                    bool arrived=last.RobotListeners.Add(peer);
                     foreach(var robots in site.Crews.Values)
-                        if(new_ || !last.Crews.TryGetValue(robots.Id,out int told) || told!=robots.Revision) Send(Robots(site,robots),pilot.Peer);
+                        if(arrived || !last.Crews.TryGetValue(robots.Id,out int revision) || revision!=robots.Revision) Send(Robots(site,robots),peer);
                 }
                 foreach(var robots in site.Crews.Values) last.Crews[robots.Id]=robots.Revision;
                 foreach(var pair in site.Lockers)
@@ -1213,10 +1224,10 @@ namespace Heliopause
                 if(early.Remove(peer,out var word)) Settle(peer,word.kits,word.kg);
             }
             Send(WorkshopMessage(Kind.WorkshopHistory,Ledger.Workshop),peer);
+            ForgetListener(peer);
             foreach(var old in razed) if(Ledger.Find(old)==null) Send(new[]{(byte)Kind.Gone,old},peer);
             foreach(var site in Ledger.Sites)
             {
-                flows.Remove((site.Id,peer));
                 Send(Encode(site,default,null,null,true),peer);
                 if(site.Queued.HasValue) Send(Waits(site),peer);
                 foreach(var pair in site.Lockers) Send(Contents(site,pair.Key,pair.Value),peer);
@@ -1240,7 +1251,7 @@ namespace Heliopause
             guests.Remove(peer);
             // A listener has no captain. Keep the returning builder's peer number.
             Ledger.Depart(peer,game==null?peer:crew.LocalPeer);
-            foreach(var site in Ledger.Sites) { flows.Remove((site.Id,peer)); nigh.Remove((site.Id,peer)); }
+            ForgetListener(peer);
         }
 
         internal HomeLink Of(HomeSite site)
@@ -1334,68 +1345,146 @@ namespace Heliopause
             return true;
         }
 
-        readonly PowerReading reading=new();
-
-        // Stores and flows go to the pilots within two kilometres, once a second
-        // at most and only when something has changed by a hundredth.
-        void Broadcast()
+        void ForgetListener(int peer)
         {
-            Fires();
-            var sites=Ledger.Sites;
-            for(int i=0;i<sites.Count;i++)
+            decks.Remove(peer);
+            foreach(var last in told.Values) last.Leave(peer);
+        }
+
+        // Nearby depends only on the deck's surface position and the home anchor.
+        // A stationary deck in another valley costs one check across all homes.
+        void TrackDecks()
+        {
+            movedDecks.Clear();
+            foreach(var pilot in crew.Pilots)
             {
-                var site=sites[i];
-                bool remote=site.Cable.Plugged && site.Cable.Ship!=crew.LocalPeer;
-                HomeLink link=remote?Of(site):null;
-                byte[] record=null;
-                bool sampled=false;
-                foreach(var pilot in crew.Pilots)
+                if(pilot.Peer==crew.LocalPeer) continue;
+                var deck=crew.Pilot(pilot.Aboard);
+                var position=deck==null || deck.Frame.Orbit ? (-1,0d,0d) :
+                    (deck.Frame.World,deck.Frame.Latitude,deck.Frame.Longitude);
+                if(decks.TryGetValue(pilot.Peer,out var last) && last==position) continue;
+                decks[pilot.Peer]=position;
+                movedDecks.Add(pilot);
+            }
+        }
+
+        readonly List<ushort> cold=new();
+        void Audience(HomeSite site,Told last)
+        {
+            cold.Clear();
+            foreach(var id in last.Fires.Keys)
+                if(!site.Furnaces.ContainsKey(id) && !site.Printers.ContainsKey(id)) cold.Add(id);
+            foreach(var id in cold) last.Fires.Remove(id);
+
+            var location=(site.Anchor.World,site.Anchor.East,site.Anchor.North);
+            IReadOnlyList<CrewPilot> check=last.Location==location ? movedDecks : crew.Pilots;
+            last.Location=location;
+            for(int i=0;i<check.Count;i++)
+            {
+                var pilot=check[i];
+                int peer=pilot.Peer;
+                if(peer==crew.LocalPeer) continue;
+                if(!HomeField.Nearby(crew,pilot,site,Range)) last.Leave(peer);
+                else if(last.Nearby.Add(peer))
                 {
-                    if(pilot.Peer==crew.LocalPeer) continue;
-                    var key=(site.Id,pilot.Peer);
-                    bool known=flows.TryGetValue(key,out var last);
-                    if(known && Time.unscaledTime-last.at<Every) continue;
-                    if(!HomeField.Nearby(crew,pilot,site,Range)) { flows.Remove(key); continue; }
-                    if(!sampled)
-                    {
-                        if(remote && site.Power.Out>0) { link.Sent+=site.Power.Out; site.Power.Collect(site.Power.Out); }
-                        sampled=true;
-                        reading.Read(site,remote && site.Cable.Lever==HomeLever.FromShip?site.Power.Want(1,Report)*3600:0,link?.Sent??0);
-                    }
-                    if(known && reading.Same(last.record,site.Power)) continue;
-                    record??=reading.Packet(site.Power);
-                    flows[key]=(Time.unscaledTime,record);
-                    Send(record,pilot.Peer);
+                    last.Power.Pending.Add(peer);
+                    foreach(var fire in last.Fires.Values) fire.Pending.Add(peer);
                 }
             }
         }
 
-        // Each fire once a second while it burns, and once more when it stops.
-        readonly Dictionary<(byte site,ushort id,int peer),(float at,MakerState state)> fires=new();
-        void Fires()
+        // Listeners who received the same sample together share its cooldown
+        // and comparison. A late arrival gets a separate baseline until the
+        // next delivery they have in common. Never advance it on a quiet tick.
+        internal sealed class Deliveries<T>
         {
+            internal readonly List<(float at,T value,List<int> peers)> Sent=new();
+            internal List<int> Pending=new();
+            List<int> spare;
+
+            internal void Remove(int peer)
+            {
+                if(Pending.Remove(peer)) return;
+                for(int i=0;i<Sent.Count;i++)
+                {
+                    var peers=Sent[i].peers;
+                    if(!peers.Remove(peer)) continue;
+                    if(peers.Count==0) Sent.RemoveAt(i);
+                    return;
+                }
+            }
+
+            internal void Changed(int index)
+            {
+                var peers=Sent[index].peers;
+                Sent.RemoveAt(index);
+                if(Pending.Count==0) (Pending,peers)=(peers,Pending);
+                else Pending.AddRange(peers);
+                peers.Clear();
+                spare=peers;
+            }
+
+            internal void Deliver(CrewHomes homes,float now,T value,byte[] record)
+            {
+                foreach(int peer in Pending) homes.Send(record,peer);
+                Sent.Add((now,value,Pending));
+                Pending=spare??new List<int>();
+                spare=null;
+            }
+        }
+
+        readonly PowerReading reading=new();
+
+        void Broadcast()
+        {
+            float now=Time.unscaledTime;
             var sites=Ledger.Sites;
             for(int i=0;i<sites.Count;i++)
             {
                 var site=sites[i];
-                foreach(var pair in site.Furnaces) Burns(site,pair.Key,pair.Value.State);
-                foreach(var pair in site.Printers) Burns(site,pair.Key,pair.Value.State);
+                var last=told[site.Id];
+                if(last.Nearby.Count==0) continue;
+                foreach(var pair in site.Furnaces) Burns(last,site,pair.Key,pair.Value.State,now);
+                foreach(var pair in site.Printers) Burns(last,site,pair.Key,pair.Value.State,now);
+
+                var power=last.Power;
+                // Deliveries are in time order. Collect the remote cable once
+                // only when at least one listener is eligible for a reading.
+                if(power.Pending.Count==0 && now-power.Sent[0].at<Every) continue;
+                bool remote=site.Cable.Plugged && site.Cable.Ship!=crew.LocalPeer;
+                HomeLink link=remote?Of(site):null;
+                if(remote && site.Power.Out>0) { link.Sent+=site.Power.Out; site.Power.Collect(site.Power.Out); }
+                reading.Read(site,remote && site.Cable.Lever==HomeLever.FromShip?site.Power.Want(1,Report)*3600:0,link?.Sent??0);
+                for(int j=power.Sent.Count-1;j>=0;j--)
+                {
+                    var sent=power.Sent[j];
+                    if(now-sent.at>=Every && !reading.Same(sent.value,site.Power)) power.Changed(j);
+                }
+                if(power.Pending.Count==0) continue;
+                var record=reading.Packet(site.Power);
+                power.Deliver(this,now,record,record);
             }
         }
-        void Burns(HomeSite site,ushort machine,MakerState state)
+
+        void Burns(Told last,HomeSite site,ushort machine,MakerState state,float now)
         {
-            foreach(var pilot in crew.Pilots)
+            if(!last.Fires.TryGetValue(machine,out var fire))
             {
-                if(pilot.Peer==crew.LocalPeer) continue;
-                var key=(site.Id,machine,pilot.Peer);
-                bool known=fires.TryGetValue(key,out var last);
-                if(known && (Time.unscaledTime-last.at<Every || last.state.Same(state))) continue;
-                if(!HomeField.Nearby(crew,pilot,site,Range)) { fires.Remove(key); continue; }
-                fires[key]=(Time.unscaledTime,state);
-                byte id=site.Id;
-                Send(Pack(w=> { w.Write((byte)Kind.Fire); w.Write(id); w.Write(machine); state.Write(w); }),pilot.Peer);
+                last.Fires[machine]=fire=new();
+                fire.Pending.AddRange(last.Nearby);
             }
+            for(int i=fire.Sent.Count-1;i>=0;i--)
+            {
+                var sent=fire.Sent[i];
+                if(now-sent.at>=Every && !sent.value.Same(state)) fire.Changed(i);
+            }
+            if(fire.Pending.Count==0) return;
+            fire.Deliver(this,now,state,Fire(site,machine,state));
         }
+
+        static byte[] Fire(HomeSite site,ushort machine,MakerState state) =>
+            Pack(w=> { w.Write((byte)Kind.Fire); w.Write(site.Id); w.Write(machine); state.Write(w); });
+
         bool Glow(BinaryReader r)
         {
             var site=Ledger.Find(r.ReadByte());

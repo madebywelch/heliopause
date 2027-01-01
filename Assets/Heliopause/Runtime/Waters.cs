@@ -754,7 +754,7 @@ namespace Heliopause
             var head=game.eyes.transform;
             if(game.Behind && game.Mounted is { } ride) { head=ride.Helmet; Head=game.Outside ? Under(head.position) : -100; }
             else Head=Eye;
-            if(Head>.05f)
+            if(Head>.05f && Outfits.Suited(game.Outfit))
             {
                 var lungs=game.Visor.Lungs;
                 // The pack vents behind the collar, first one side then the other.

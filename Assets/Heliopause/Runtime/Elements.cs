@@ -60,7 +60,7 @@ namespace Heliopause
         internal float Step(Outfit outfit,float felt,float dt)
         {
             float beyond=Outfits.Beyond(outfit,felt), push;
-            bool bare=outfit==Outfit.None;
+            bool bare=!Outfits.Suited(outfit);
             Strain=bare ? 0 : Work(outfit,felt);
             push=bare ? Mathf.Abs(beyond)/Endurance : Mathf.Max(0,Strain-Limit)*Rate;
             if(push>0) Warmth=Mathf.Clamp(Warmth+Mathf.Sign(beyond)*push*dt,-1,1);

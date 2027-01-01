@@ -53,6 +53,7 @@ namespace Heliopause
         byte refusals, known;
         float listening;
         internal bool Host => crew.IsHost;
+        internal bool DedicatedServer => game is null && Host;
 
         internal CrewTerrain(CrewSession crew,Expedition game):base(crew,game)
         {
