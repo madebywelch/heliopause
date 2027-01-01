@@ -23,8 +23,11 @@ namespace Heliopause
         readonly Cry[] cries=new Cry[6];
         internal ReadOnlySpan<Cry> Cries => cries;
 
-        readonly FaunaCue[] cues=new FaunaCue[16];
-        readonly Bearer[] bearers=new Bearer[16];
+        // Leave room for every live sound, even with the pilot, vehicle and a full crew.
+        const int GuestLimit=16, CueCapacity=2+GuestLimit+HeardCapacity;
+        readonly FaunaCue[] cues=new FaunaCue[CueCapacity];
+        readonly Bearer[] bearers=new Bearer[CueCapacity];
+        readonly float[] guestDistance=new float[GuestLimit];
         // The local player first, then the vehicle, then crew mates.
         Bearer[] known=new Bearer[10];
         int cueCount,sighted,senseTurn;
@@ -34,17 +37,39 @@ namespace Heliopause
         bool Night => SunHeight<-6;
         Vector2 Air; // The wind at the ground, for every nose in this tick
 
-        void Notice(in FaunaCue cue,float reach=1,float still=0,float stir=1,bool low=false,Vector2 course=default)
+        void Notice(in FaunaCue cue)
         {
-            if(cueCount==cues.Length) return;
-            bearers[cueCount]=new Bearer{reach=reach,still=still,stir=stir,low=low,course=course};
+            bearers[cueCount]=new Bearer{reach=1,stir=1};
             cues[cueCount++]=cue;
+        }
+
+        // Rank by the nearest animal, which may be well away from the pilot.
+        // Before the first herd arrives use the centre of the loaded field.
+        int GuestIndex(int firstGuest,double e,double n)
+        {
+            if(visitors<=GuestLimit) return cueCount;
+            float distance=Count==0?DistanceSq(e-eyeX,n-eyeZ):float.PositiveInfinity;
+            for(int i=0;i<Count;i++)
+            {
+                ref readonly var p=ref animals[i].pose;
+                distance=Min(distance,DistanceSq(e-p.East,n-p.North));
+            }
+            int guest=cueCount-firstGuest;
+            if(guest==GuestLimit)
+            {
+                guest=0;
+                for(int i=1;i<GuestLimit;i++)
+                    if(guestDistance[i]>guestDistance[guest]) guest=i;
+                if(distance>=guestDistance[guest]) return -1;
+            }
+            guestDistance[guest]=distance;
+            return firstGuest+guest;
         }
 
         // Walking slowly takes two fifths off the reach, going in a crouch two thirds,
         // and one who crouches and stops is lost in the grass. Someone who has sat
         // still for a minute is nearly a part of the ground.
-        void Person(int slot,Vector3 feet,bool crouched,FaunaCueKind kind,uint id,float dt)
+        void Person(int slot,Vector3 feet,bool crouched,FaunaCueKind kind,uint id,float dt,int firstGuest=-1)
         {
             ref var b=ref known[slot];
             double e=east+feet.x,n=north+feet.z;
@@ -61,7 +86,12 @@ namespace Heliopause
             float loud=kind==FaunaCueKind.Trike?30+9*b.reach:crouched?1.2f+1.1f*b.reach:3+9*b.reach;
             float reach=crouched?.33f*Lerp(.4f,1,b.reach/1.3f):b.reach<1?.6f:1;
             reach*=Lerp(1,.36f,b.still/60);
-            Notice(new FaunaCue{Kind=kind,East=e,North=n,Height=height+feet.y+(crouched?1:1.5f),Loud=loud,Id=id},reach,b.still,Clamp01(b.reach/2.4f),crouched,b.course);
+            // Keep tracking each walker's pace even when there is no room this tick.
+            int index=firstGuest<0?cueCount:GuestIndex(firstGuest,e,n);
+            if(index<0) return;
+            bearers[index]=new Bearer{reach=reach,still=b.still,stir=Clamp01(b.reach/2.4f),low=crouched,course=b.course};
+            cues[index]=new FaunaCue{Kind=kind,East=e,North=n,Height=height+feet.y+(crouched?1:1.5f),Loud=loud,Id=id};
+            if(index==cueCount) cueCount++;
         }
 
         const float CueLife=4;
@@ -125,9 +155,10 @@ namespace Heliopause
             var bike=game.Afield; // Whichever vehicle is out
             if(bike is {Available:true,Docked:false} && (bike.Riding || Abs(bike.Speed)>.3f))
                 Person(1,game.Rotation*bike.Root.position,false,FaunaCueKind.Trike,2,dt);
+            int firstGuest=cueCount;
             if(known.Length<visitors+2) Array.Resize(ref known,2*visitors+2);
             for(int i=0;i<visitors;i++)
-                if(observers[i].walking) Person(i+2,observers[i].feet,observers[i].crouched,FaunaCueKind.Person,(uint)i+3,dt);
+                if(observers[i].walking) Person(i+2,observers[i].feet,observers[i].crouched,FaunaCueKind.Person,(uint)i+3,dt,firstGuest);
             // What the colonies, the kites and the herds themselves call out.
             for(int i=0;i<heard.Length;i++)
             {

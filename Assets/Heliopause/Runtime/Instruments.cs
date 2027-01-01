@@ -10,7 +10,7 @@ namespace Heliopause
         internal static readonly Color frost = CabinLight.Porcelain, amber = CabinLight.Cabin;
         readonly Color panel = CabinLight.Overlay;
 
-        public const string BuildNumber="0539";
+        public const string BuildNumber="0540";
         const string BuildLabel="Build "+BuildNumber;
         public bool ShowFps { get; private set; } = true;
         WhatsNew news; // Covers the same corner as the list of sounds
@@ -342,6 +342,9 @@ namespace Heliopause
             "No foam left. It fills at a home or a port" => "Refill foam at home or port",
             "The hose does not reach. Park nearer to a reel" => "Park nearer to the reel",
             "Bring the power cable from your shelter or power post" => "Bring the shelter or post power cable",
+            "Oil pump connected. Stow the power cable at the shelter socket." => "Pump connected. Stow at shelter socket",
+            "Oil pump connected. Stow the power cable at the power post." => "Pump connected. Stow at power post",
+            "Oil pump connected. Use another ship socket" => "Pump connected. Use another ship socket",
             "Bring the Dray cable from the port side door" => "Bring Dray cable from port door",
             "No power. Connect the shelter’s power cable to Swift" => "Connect shelter power cable to Swift",
             "No power. Connect the power post to the ship" => "Connect the power post to the ship",
@@ -499,8 +502,10 @@ namespace Heliopause
             if(!helm && game.Behind) RideDisplay(w,h);
             questWorkshop=null;
             questCard=default;
+            // Under sees Square and Circle as soon as the pointer toggles this frame.
+            bool aimingAtHelm=helm && game.Hands.OnPad && game.Hands.Under(game)==Ctx.Aim;
             if(chosen.hud && !game.Exterior && !game.Writing && game.Hands.Line<0 && !game.pointer.MapFocused &&
-                !game.Walk.Floating && (!game.Hands.ToolRing || game.Pack.ScannedOre!=null) && !game.Build.Choosing)
+                !aimingAtHelm && !game.Walk.Floating && (!game.Hands.ToolRing || game.Pack.ScannedOre!=null) && !game.Build.Choosing)
                 DrawQuestPin();
             if(helm) LandedHint(w,h);
             if(chosen.markers) DrawPins(w,h,scale);

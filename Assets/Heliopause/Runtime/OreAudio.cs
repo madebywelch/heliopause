@@ -12,7 +12,7 @@ namespace Heliopause
 
     sealed partial class GroundTool
     {
-        // Same motor in ore and soil. Original claws keep their recorded pitch.
+        // Same motor in ore, soil and wood. Original claws keep their recorded pitch.
         internal float CutTone => game.Pack.HeldFit switch
         {
             ClawFit.Basic=>1.09f,
@@ -23,7 +23,10 @@ namespace Heliopause
         internal void SoundOre(OreAudio sound)
         {
             var state=Mining;
-            sound.Tick(state.Active,state.Aimed,state.Spent,state.Progress,state.Serial,state.PiecePoint,state.PieceRadius,state.PieceOre);
+            // A trunk runs the same beam until the tree lets go and cracks. Without an
+            // aim at ore nothing bridges a gap, so it stops in the frame the cut does.
+            bool tree=CuttingTree;
+            sound.Tick(tree || state.Active,!tree && state.Aimed,!tree && state.Spent,tree?TreeProgress:state.Progress,state.Serial,state.PiecePoint,state.PieceRadius,state.PieceOre);
         }
     }
 

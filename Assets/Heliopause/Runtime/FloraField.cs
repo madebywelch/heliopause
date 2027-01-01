@@ -320,6 +320,8 @@ namespace Heliopause
         bool firstView;
         readonly bool[] approaching=new bool[Models];
         readonly Mesh[] stems=new Mesh[LinesPerSpecies];
+        readonly Mesh[] willowStumps=new Mesh[LinesPerSpecies];
+        readonly Mesh[] willowLogs=new Mesh[LinesPerSpecies];
         readonly Mesh[] rootedWillows=new Mesh[LinesPerSpecies];
         readonly Stack<int> unused=new();
         readonly Dictionary<(int world,uint seed,int x,int z),TreeFall> fallen=new();
@@ -481,10 +483,15 @@ namespace Heliopause
             PrewarmedMeshes=0;
             ClearLitterMeshes();
             distantWillows?.ClearMesh();
+            foreach(var batch in cutWillows) batch?.ClearMesh();
+            foreach(var mesh in willowStumps) if(mesh) Destroy(mesh);
+            foreach(var mesh in willowLogs) if(mesh) Destroy(mesh);
             foreach(var batch in batches) batch.ClearMesh();
             foreach(var mesh in stems) if(mesh) Destroy(mesh);
             foreach(var mesh in rootedWillows) if(mesh) Destroy(mesh);
             Array.Clear(stems,0,stems.Length);
+            Array.Clear(willowStumps,0,willowStumps.Length);
+            Array.Clear(willowLogs,0,willowLogs.Length);
             Array.Clear(rootedWillows,0,rootedWillows.Length);
             Array.Clear(seedlings,0,seedlings.Length);
             foreach(var layer in layers) layer.settled=layer.bare=0;
@@ -533,7 +540,9 @@ namespace Heliopause
         void Retire(ref Specimen plant)
         {
             if(plant.solid==0) return;
-            Solid(in plant).gameObject.SetActive(false);
+            var trunk=Solid(in plant);
+            if(trunk.stump) trunk.stump.gameObject.SetActive(false);
+            trunk.gameObject.SetActive(false);
             unused.Push(plant.solid);
             plant.solid=0;
         }
@@ -627,7 +636,7 @@ namespace Heliopause
             return Scoured(east+shift.x,north+shift.z);
         }
 
-        // The standing tree whose stem comes closest to a body of this reach, from the
+        // The tree whose stem or rooted stump comes closest to a body of this reach, from the
         // record of the forest. Trunks are solid only near a player, and whoever
         // walks further out has to go round them as well.
         public bool Stem(double x,double z,float reach,out double stemX,out double stemZ,float girth=.5f)
@@ -648,7 +657,7 @@ namespace Heliopause
                     ref readonly var tree=ref patch.plants[k];
                     double tx=i*(double)layer.side+tree.root.x, tz=j*(double)layer.side+tree.root.z;
                     float gap=(float)Math.Sqrt((tx-x)*(tx-x)+(tz-z)*(tz-z))-girth*tree.scale;
-                    if(gap>=reach || gap>=nearest || Fallen(patch,layer,tree.site)) continue;
+                    if(gap>=reach || gap>=nearest || world!=0 && Fallen(patch,layer,tree.site)) continue;
                     nearest=gap;
                     (stemX,stemZ)=(tx,tz);
                 }
@@ -1359,7 +1368,7 @@ namespace Heliopause
         // Fit the actual crooked, tapered stem to the slope. Reproject once
         // the contact angle changes, including the buttress and crown pad.
         float RestAngle(Vector3 direction,Vector3 axis,Quaternion initial,float scale,
-            float length,ref Vector3 root)
+            float length,float bottom,ref Vector3 root)
         {
             float angle=Mathf.PI*.5f;
             for(int pass=0;pass<3;pass++)
@@ -1369,7 +1378,7 @@ namespace Heliopause
                 foreach(var vertex in bark)
                 {
                     var q=rotation*(vertex*scale);
-                    int i=Mathf.Clamp((int)(vertex.y*(scale*supports.Length/length)),0,supports.Length-1);
+                    int i=Mathf.Clamp((int)((vertex.y-bottom)*(scale*supports.Length/length)),0,supports.Length-1);
                     if(q.y<supports[i].y) supports[i]=q;
                 }
                 var basePoint=root+supports[0];
@@ -1409,6 +1418,13 @@ namespace Heliopause
 
         internal bool CanCut(FloraTrunk tree) => !OnlyHullFellsTrees && !fallen.ContainsKey((world,seed,tree.x,tree.z));
 
+        Mesh LogMesh(int line)
+        {
+            if(world!=0) return stems[line];
+            if(!willowLogs[line]) willowLogs[line]=FloraGeometry.WillowLogCollider(lines[line]);
+            return willowLogs[line];
+        }
+
         internal void Fell(FloraTrunk tree,Vector3 direction,float closing,float lever)
         {
             var key=(world,seed,tree.x,tree.z);
@@ -1417,7 +1433,7 @@ namespace Heliopause
             var initial=tree.transform.localRotation;
             float scale=tree.transform.localScale.y;
             // Fit the log without the standing tree's roots.
-            var mesh=stems[tree.line];
+            var mesh=LogMesh(tree.line);
             mesh.GetVertices(bark);
             float length=mesh.bounds.size.y*scale;
             var axis=Vector3.Cross(Vector3.up,direction);
@@ -1430,7 +1446,7 @@ namespace Heliopause
             float slide=kick*(1-arm);
             float run=Mathf.Min(length,slide*slide/(3*g));
             var root=original+direction*run;
-            float angle=RestAngle(direction,axis,initial,scale,length,ref root);
+            float angle=RestAngle(direction,axis,initial,scale,length,world==0?mesh.bounds.min.y:0,ref root);
             float duration=Mathf.Max(.22f,2*run/Mathf.Max(.01f,slide));
             var fall=new TreeFall(axis,initial,angle,root-original,duration,spin,1.5f*g/length){Scale=scale};
             if(game.Crew?.Get<CrewPlants>() is { } crew) crew.Fell(world,seed,tree.x,tree.z,fall);
@@ -1442,15 +1458,41 @@ namespace Heliopause
             }
         }
 
+        FloraTrunk NewTrunk(string name)
+        {
+            var trunk=new GameObject(name).AddComponent<FloraTrunk>();
+            trunk.transform.SetParent(forest,false);
+            trunk.shape=trunk.GetComponent<MeshCollider>();
+            trunk.field=this;
+            return trunk;
+        }
+
+        void PoseStump(FloraTrunk log,Vector3 root,Quaternion rotation)
+        {
+            if(!log.stump) log.stump=NewTrunk("Flora stump");
+            var stump=log.stump;
+            stump.x=log.x;
+            stump.z=log.z;
+            stump.line=log.line;
+            if(!willowStumps[log.line]) willowStumps[log.line]=FloraGeometry.WillowStump(lines[log.line]).Finish();
+            if(stump.shape.sharedMesh!=willowStumps[log.line]) stump.shape.sharedMesh=willowStumps[log.line];
+            stump.transform.localScale=log.transform.localScale;
+            stump.transform.SetLocalPositionAndRotation(root,rotation);
+            stump.gameObject.SetActive(true);
+        }
+
         PocketbillAudio.Cue trunkCrack;
 
-        void Tree(ref Specimen plant,Patch patch,int n,ref Vector3 root,Vector3 camera,ref Quaternion turn)
+        void Tree(ref Specimen plant,Patch patch,int n,ref Vector3 root,Vector3 camera,ref Quaternion turn,out Quaternion stump)
         {
+            var foot=root;
+            stump=default;
             int x=patch.x*n+plant.site%n,z=patch.z*n+plant.site/n;
             bool falling=false,upright=true;
             if(fallen.Count!=0 && fallen.TryGetValue((world,seed,x,z),out var fall))
             {
                 upright=false;
+                if(world==0) stump=fall.initial;
                 falling=fall.Pose(ref root,ref turn);
                 if(fall.CrackPending)
                 {
@@ -1465,16 +1507,14 @@ namespace Heliopause
                 }
             }
             float separation=Mathf.Min((root-camera).sqrMagnitude,root.sqrMagnitude);
+            if(!upright && world==0)
+                separation=Mathf.Min(separation,Mathf.Min((foot-camera).sqrMagnitude,foot.sqrMagnitude));
             if(separation>52*52) { Retire(ref plant); return; }
             if(plant.solid==0)
             {
                 if(!unused.TryPop(out plant.solid))
                 {
-                    var trunk=new GameObject("Flora trunk").AddComponent<FloraTrunk>();
-                    trunk.transform.SetParent(forest,false);
-                    trunk.shape=trunk.GetComponent<MeshCollider>();
-                    trunk.field=this;
-                    trunks.Add(trunk);
+                    trunks.Add(NewTrunk("Flora trunk"));
                     plant.solid=trunks.Count;
                 }
                 var solid=Solid(in plant);
@@ -1482,15 +1522,17 @@ namespace Heliopause
                 solid.z=z;
                 if(!stems[plant.line]) stems[plant.line]=FloraGeometry.Trunk(lines[plant.line]);
                 solid.line=plant.line;
-                if(world==0 && upright && !rootedWillows[plant.line])
-                    rootedWillows[plant.line]=FloraGeometry.RootedWillow(lines[plant.line]);
-                solid.shape.sharedMesh=world==0 && upright ? rootedWillows[plant.line] : stems[plant.line];
                 solid.transform.localScale=Vector3.one*plant.scale;
                 solid.gameObject.SetActive(true);
             }
             var stem=Solid(in plant);
-            if(!upright && world==0 && stem.shape.sharedMesh!=stems[plant.line])
-                stem.shape.sharedMesh=stems[plant.line];
+            // A guest can also roll a predicted fall back to a standing tree.
+            if(world==0 && upright && !rootedWillows[plant.line])
+                rootedWillows[plant.line]=FloraGeometry.RootedWillow(lines[plant.line]);
+            var mesh=world==0 && upright ? rootedWillows[plant.line] : LogMesh(plant.line);
+            if(stem.shape.sharedMesh!=mesh) stem.shape.sharedMesh=mesh;
+            if(world==0 && !upright) PoseStump(stem,foot,stump);
+            else if(stem.stump && stem.stump.gameObject.activeSelf) stem.stump.gameObject.SetActive(false);
             // A broken sapling is no obstacle. Its stem gives under a tyre.
             stem.shape.enabled=!falling && (upright || Body(plant.line<LinesPerSpecies?plant.line:0).Hold(plant.scale)>FloraBody.Shove);
             if(upright) turn=stem.Flex*turn;
@@ -2148,6 +2190,9 @@ namespace Heliopause
             if(hooves.IsCreated) hooves.Dispose();
             ClearLitterMeshes();
             distantWillows?.ClearMesh();
+            foreach(var batch in cutWillows) batch?.ClearMesh();
+            foreach(var mesh in willowStumps) if(mesh) Destroy(mesh);
+            foreach(var mesh in willowLogs) if(mesh) Destroy(mesh);
             foreach(var batch in batches) if(batch!=null && batch.mesh) Destroy(batch.mesh);
             foreach(var mesh in stems) if(mesh) Destroy(mesh);
             foreach(var mesh in rootedWillows) if(mesh) Destroy(mesh);

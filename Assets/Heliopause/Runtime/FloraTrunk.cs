@@ -8,6 +8,8 @@ namespace Heliopause
     public sealed class FloraTrunk : MonoBehaviour
     {
         internal MeshCollider shape;
+        // Pooled with the log, but a sibling so the fall cannot move the roots.
+        internal FloraTrunk stump;
         internal FloraField field;
         internal int x,z,line;
 

@@ -805,6 +805,7 @@ namespace Heliopause
             observation?.Repair();
             foreach(var hit in strikes) Strike(hit,true);
             foreach(var frame in frames) Show(frame);
+            if(game && game.Hull==ShipType.Swift && game.sounds) game.sounds.FrameBraced();
         }
 
         public void Service()

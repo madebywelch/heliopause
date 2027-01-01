@@ -177,6 +177,9 @@ namespace Heliopause
 
         internal int Revision(int peer) => ships.TryGetValue(peer,out var state)?state.Revision:-1;
 
+        internal uint PoweredSwitches(int peer) =>
+            ships.TryGetValue(peer,out var state) && (state.Flags&2)!=0 ? state.Switches : 0;
+
         internal bool IsOn(int peer,string circuit,bool fallback)
         {
             if(!ships.TryGetValue(peer,out var state)) return fallback;

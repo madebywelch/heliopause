@@ -240,6 +240,8 @@ namespace Heliopause
             if(pad.Charging<0) return;
             var row=Hands.Rows[pad.Charging];
             if(!game.BareHands || row.Act is not (Act.Mount or Act.Lash)) return;
+            // After the tap interval, these short holds leave at most 0.22 s to read the banner.
+            if(SwiftJourney && row.Hold<=.5f) return;
             float progress=Hands.HoldProgress(pad.Charge,row.Hold);
             if(progress<=0) return;
             string held=$"{Hands.Sign(game.Settings.Physical(pad.Context,row.Btn))}   {row.Label}   {row.Hold:0.##}s";

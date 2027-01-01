@@ -721,15 +721,12 @@ namespace Heliopause
             if(field.hart.claim.Held || field.Sleepers.InHand ||
                 FloraField.HasSedge(crew.Flora,0) || FloraField.HasSedge(crew.Flora,peer) ||
                 !crew.Get<CrewWildlife>().Hart(witness,key,out var sample)) return false;
-            foreach(var plug in crew.Flora.sedges.Values)
-            {
-                if(plug.Bed!=bed.Bed || plug.seed!=Seed(0) || plug.bloom || plug.Shrub || !plug.Rooted(LifeClock.Now)) continue;
-                var home=bed;
-                if(!FaunaField.RemoteHart(sample,ray,feet,east,north,latch,ref home)) return false;
-                reach=new FaunaField.PairReach(home);
-                return true;
-            }
-            return false;
+            if(!crew.Flora.sedges.InBed(bed.Bed,out var plug) || plug.seed!=Seed(0) ||
+                plug.bloom || plug.Shrub || !plug.Rooted(LifeClock.Now)) return false;
+            var home=bed;
+            if(!FaunaField.RemoteHart(sample,ray,feet,east,north,latch,ref home)) return false;
+            reach=new FaunaField.PairReach(home);
+            return true;
         }
 
         bool Ready(int peer,uint key,bool start,out FaunaField.PairReach reach)

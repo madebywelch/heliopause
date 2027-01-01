@@ -5,7 +5,7 @@ hp-b0hnd and the crew recovery changes land. It uses the SDK, release libraries
 and compiler of Tools/Tests/Logic. Add `--trial` to reproduce the January trial
 from local Git objects before integration. That option builds dc85ad616 with
 1a3bba930 in Temp, taking the schema 37 files and the ground refusal change
-6e8894dfc. It deliberately ignores subsequent game edits. The separate warning
+6e8894dfc and the original driver 94ed31849. It ignores later edits. The separate warning
 change 44fd76fd2 conflicts in OreFlight.Settle, which this check cannot run.
 
 The default is 10,000 independent histories starting at 88790000. To replay one
@@ -27,6 +27,10 @@ additional inventory.
   delivers its number separately. Line rejoins from a fresh checkpoint,
   Crash from the last committed one. Bye lands the flight, reports and
   rejoins through a Final record.
+* Stow in the current checkout exercises hp-jsz1c. Reject the checkpoint,
+  check that both ship slots and waiting ore roll back, then retry with a
+  guest save in the same step. This keeps the random sequence unchanged.
+  The pinned trial still stows without a checkpoint.
 * Host restarts immediately after a host checkpoint. Both guests lose
   their gear reports. The host book round-trips through Capture and Restore,
   with furnace stock retained. No rollback of committed world history.

@@ -96,6 +96,29 @@ namespace Heliopause
         readonly Dictionary<int,Site> cases=new();
         // Lifted plants by each pilot who carries, keeps or houses them.
         readonly Dictionary<int,HashSet<Site>> wards=new();
+        // North wraps on the ground. Filter by metre of east only, then
+        // let OverlapsCase apply the world's wrap and the exact clearances.
+        readonly Dictionary<(int deck,int east),HashSet<Site>> parked=new();
+        readonly HashSet<Site> metered=new();
+
+        static (int deck,int east) Strip(KeeperCase.Spot spot) =>
+            (spot.deck,(int)Math.Floor(spot.point.East));
+
+        internal bool Overlaps(KeeperCase.Spot spot)
+        {
+            var (deck,east)=Strip(spot);
+            for(int i=-1;i<=1;i++)
+                if(parked.TryGetValue((deck,east+i),out var donors))
+                    foreach(var donor in donors)
+                        if(FloraField.OverlapsCase(spot,this[donor].spot)) return true;
+            return false;
+        }
+
+        internal void CollectMetered(List<Change> found)
+        {
+            foreach(var donor in metered) found.Add(this[donor]);
+        }
+
         // No case number below this one is free.
         int free=1;
 
@@ -121,17 +144,26 @@ namespace Heliopause
             beds.Clear();
             cases.Clear();
             wards.Clear();
+            parked.Clear();
+            metered.Clear();
             free=1;
         }
 
         protected override bool SamePlace(in Change a,in Change b) =>
-            a.Bed==b.Bed && a.caseId==b.caseId && a.keeper==b.keeper && a.spot.deck==b.spot.deck;
+            a.Bed==b.Bed && a.caseId==b.caseId && a.keeper==b.keeper && a.spot.deck==b.spot.deck &&
+            a.loose==b.loose && (a.carrier!=Change.Parked || Strip(a.spot)==Strip(b.spot));
 
         protected override void Enter(Site donor,in Change plant)
         {
             beds[plant.Bed]=donor;
             if(plant.caseId>0) cases[plant.caseId]=donor;
             if(!plant.OffGround) return;
+            if(plant.carrier==Change.Parked)
+            {
+                Join(parked,Strip(plant.spot),donor);
+                if(plant.spot.deck>=0) metered.Add(donor);
+            }
+            else if(!plant.loose) metered.Add(donor);
             Join(wards,plant.keeper,donor);
             if(plant.carrier>=0) Join(wards,plant.carrier,donor);
             else Join(wards,plant.spot.deck,donor);
@@ -145,6 +177,8 @@ namespace Heliopause
             if(plant.caseId!=next.caseId && plant.caseId>0 && Release(cases,plant.caseId,donor))
                 free=Math.Min(free,plant.caseId);
             if(!plant.OffGround) return;
+            if(plant.carrier==Change.Parked) Part(parked,Strip(plant.spot),donor);
+            metered.Remove(donor);
             Part(wards,plant.keeper,donor);
             Part(wards,plant.carrier>=0?plant.carrier:plant.spot.deck,donor);
         }

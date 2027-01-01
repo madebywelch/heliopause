@@ -211,9 +211,16 @@ namespace Heliopause
             output.Leaving(peer);
             Pilots=Array.FindAll(Pilots,p=>p!=pilot);
             Survey();
-            if(announced.Contains(peer))
-                foreach(var member in members.Values)
-                    if(member.Roster.HasRoster) member.Roster.Gone.Add(peer);
+            bool wasAnnounced=announced.Contains(peer);
+            foreach(var member in members.Values)
+            {
+                // Rebuild from the new survey before a stale list can recreate
+                // the departed pilot. Flights still refer to their original tracks.
+                member.Near.Due=double.NegativeInfinity;
+                member.Frames.Tracks.Remove(peer);
+                member.Facts.Pilots.Remove(peer);
+                if(wasAnnounced && member.Roster.HasRoster) member.Roster.Gone.Add(peer);
+            }
             entries.Remove(peer);
             output.Departed(pilot);
             urgent=rosterDue=true;

@@ -223,7 +223,9 @@ namespace Heliopause
             trunks[0].Strike(-outward,9);
             Check(plants.Felled==fallen+1,"heavy contact fells the struck tree");
             FloraField.SolidTrunks(home.World,rootE,rootN,.1f,e.Flora,NoRock,solids);
-            Check(solids.Count==0,"listener removes the felled trunk from placement checks");
+            Check(solids.Count==1 && solids[0].Top>solids[0].Root &&
+                solids[0].Top-solids[0].Root<1.5f*trunk.localScale.y,
+                "listener keeps only the rooted stump in placement checks");
             plants.Refresh(true);
             int removed=0;
             var current=sites.GetPixelData<byte>(0);

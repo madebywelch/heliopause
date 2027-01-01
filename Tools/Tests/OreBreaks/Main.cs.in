@@ -136,10 +136,28 @@ namespace Heliopause
                 terrain.Mined=id;
             }
 
+            ItemStack[] Waiting => (ItemStack[])typeof(CrewGear).GetField("waiting",Flags).GetValue(gear);
+
             internal void Stow()
             {
-                var waiting=(ItemStack[])typeof(CrewGear).GetField("waiting",Flags).GetValue(gear);
-                if(waiting!=null) Set(gear,"waiting",CrewGear.Stow(waiting,ship));
+                var waiting=Waiting;
+                if(waiting is not { Length:>0 }) return;
+
+                // Refuse the first write, then retry without consuming another random step.
+                var before=(ItemStack[])ship.Slots.Clone();
+                var pending=(ItemStack[])waiting.Clone();
+                bool room=waiting.Any(s=>ship.Room(s.Item)>=0);
+                bool attempted=false;
+                bool result=gear.StowWaiting(ship,()=>{ attempted=true; return false; });
+                Check(attempted==room && result==!room,"failed stow checkpoint result");
+                Check(ship.Slots.SequenceEqual(before),"failed stow changed stores");
+                var restored=Waiting;
+                Check(restored!=null && restored.SequenceEqual(pending),"failed stow changed waiting ore");
+                if(!attempted) return; // No room, so no checkpoint.
+
+                var previous=disk;
+                Check(gear.StowWaiting(ship,()=>{ Save(false); return true; }) && disk!=previous,
+                    "stow retry missed checkpoint");
             }
 
             internal void Land(bool box)

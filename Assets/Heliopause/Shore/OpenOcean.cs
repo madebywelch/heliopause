@@ -173,9 +173,18 @@ public sealed class OpenOcean : MonoBehaviour
             channel = reach.AddComponent<MeshFilter>();
             running = new Material(horizon) { name = "Running water" };
             running.SetFloat("_RiverSurface",1);
+            running.SetInt("_SeaWriteMask",0);
             river = reach.AddComponent<MeshRenderer>();
             river.sharedMaterial = running;
             river.shadowCastingMode = ShadowCastingMode.Off;
+        }
+        // Both sea bands must finish marking coverage before the outlet draws.
+        bool outlet = OceanWorld.RiverTree(OceanWorld.World);
+        int queue = horizon.renderQueue + (outlet ? 1 : 0);
+        if (running.renderQueue != queue)
+        {
+            running.renderQueue = queue;
+            running.SetInt("_SeaCompare",(int)(outlet ? CompareFunction.NotEqual : CompareFunction.Always));
         }
         channel.sharedMesh = mesh;
         // Vert subtracts the moving ship offset from the ring coordinates.

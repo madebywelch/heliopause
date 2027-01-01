@@ -28,6 +28,23 @@ namespace Heliopause
             public double clock;
         }
 
+        struct TreePose
+        {
+            public Vector3 position;
+            public Quaternion rotation,stump;
+        }
+
+        // Three detail levels each for standing trees, logs and stumps.
+        const int TreeSlots=LinesPerSpecies*3;
+        readonly Batch[] cutWillows=new Batch[2*TreeSlots];
+
+        Batch CutBatch(int slot)
+        {
+            var batch=cutWillows[slot]??=new Batch(0,grazers);
+            if(!batch.mesh) batch.mesh=FloraGeometry.CutWillow(lines[slot%TreeSlots/3],slot%3,slot>=TreeSlots);
+            return batch;
+        }
+
         struct Shoot
         {
             public float3 root;
@@ -43,7 +60,7 @@ namespace Heliopause
         {
             // Trees next to a player lean, fall and carry colliders, so the
             // main thread poses those. A zero rotation means the root is as grown.
-            [ReadOnly] public NativeArray<Pose> posed;
+            [ReadOnly] public NativeArray<TreePose> posed;
             [ReadOnly] public NativeArray<Bed> beds;
             [ReadOnly] public NativeArray<Hooves> hooves;
             public NativeArray<Specimen> plants;
@@ -84,21 +101,29 @@ namespace Heliopause
                         var plant=plants[i];
                         float3 p=(float3)plant.root+bed.offset;
                         quaternion turn=plant.rotation;
+                        bool cut=false;
                         if(species==0 && math.any(((quaternion)posed[i].rotation).value!=0))
                         {
                             p=posed[i].position;
                             turn=posed[i].rotation;
+                            cut=math.any(((quaternion)posed[i].stump).value!=0);
                         }
                         byte drawn=0;
                         if(Choose(in plant,in bed,p,turn,limit,margin,shadows,survey,out var shoot))
                         {
+                            if(cut) shoot.batch+=TreeSlots;
                             int lod=shoot.batch%3;
                             if(shoot.mix>0 && shoot.mix<1) crossing++;
                             visible++;
                             drawn=(byte)(1+lod+(shoot.mix>=.5f?1:0));
-                            if(shoot.mix<1) Count(shoot.batch);
-                            if(shoot.mix>0) Count(shoot.batch+1);
-                            shoots.Add(shoot);
+                            Add(shoot);
+                            if(cut)
+                            {
+                                shoot.batch+=TreeSlots;
+                                shoot.root=(float3)plant.root+bed.offset;
+                                shoot.turn=posed[i].stump;
+                                Add(shoot);
+                            }
                         }
                         if(plant.drawn==drawn) continue;
                         plant.drawn=drawn;
@@ -108,6 +133,13 @@ namespace Heliopause
                 tally[0]=visible;
                 tally[1]=crossing;
                 Gather();
+            }
+
+            void Add(Shoot shoot)
+            {
+                if(shoot.mix<1) Count(shoot.batch);
+                if(shoot.mix>0) Count(shoot.batch+1);
+                shoots.Add(shoot);
             }
 
             void Count(int batch)
@@ -341,7 +373,7 @@ namespace Heliopause
         sealed class Soil : IDisposable
         {
             public NativeArray<Specimen> plants;
-            public NativeArray<Pose> posed;
+            public NativeArray<TreePose> posed;
             readonly Patch[] pressed;
             NativeArray<Bed> beds;
             NativeArray<bool> bent;
@@ -359,7 +391,7 @@ namespace Heliopause
                 beds=new(patches,Allocator.Persistent);
                 bent=new(patches,Allocator.Persistent);
                 pressed=new Patch[patches];
-                ranges=new(lines*3+(species==0?1:0),Allocator.Persistent);
+                ranges=new(lines*3+(species==0?2*TreeSlots+1:0),Allocator.Persistent);
                 tally=new(2,Allocator.Persistent);
                 shoots=new(1024,Allocator.Persistent);
                 poses=new(1024,Allocator.Persistent);
@@ -461,6 +493,12 @@ namespace Heliopause
                 for(int i=0;i<regular;i++)
                 {
                     if(ranges[i].y==0) continue;
+                    if(species==0 && i>=TreeSlots)
+                    {
+                        var batch=field.CutBatch(i-TreeSlots);
+                        batch.Draw(i%3==2?field.farParams:field.nearParams,poses.AsArray(),weights.AsArray(),life.AsArray(),ranges[i].x,ranges[i].y);
+                        continue;
+                    }
                     int local=i/3;
                     int model=species!=1 || local<LinesPerSpecies ? species*LinesPerSpecies+local : FirstKeepnut+local-LinesPerSpecies;
                     field.Submit(model,i%3,poses.AsArray(),weights.AsArray(),life.AsArray(),ranges[i].x,ranges[i].y);
@@ -512,8 +550,8 @@ namespace Heliopause
                     continue;
                 }
                 var turn=plant.rotation;
-                Tree(ref plant,patch,layer.rows,ref p,camera,ref turn);
-                posed[i]=new Pose(p,turn);
+                Tree(ref plant,patch,layer.rows,ref p,camera,ref turn,out var stump);
+                posed[i]=new TreePose {position=p,rotation=turn,stump=stump};
             }
         }
 

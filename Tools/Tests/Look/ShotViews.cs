@@ -296,6 +296,14 @@ namespace Heliopause
                 Require(!shots.Send(),"unsafe note blocked");
             }
             Require(Snapshots.Problem(new string('é',1024))=="","2048 UTF-8 bytes accepted");
+            string tooLong=new string('a',2049);
+            bool pending=shots.Pending;
+            shots.Note=tooLong;
+            Press(Key.Escape);
+            yield return null;
+            Press();
+            yield return Frames(2);
+            Require(shots.Reviewing && shots.Note==tooLong && shots.Pending==pending && mail.Bodies.Count==0,"Escape keeps a refused note open and unsaved");
             shots.Note="";
             game.Chat.enabled=true;
             Require(!shots.Send(),"chat blocks sending");
@@ -487,7 +495,19 @@ namespace Heliopause
             File.Delete(file);
             Require(opened && fine>room && shots.Image.Length<=room && shots.Report.Write("",shots.Image.Span)!=null,
                 $"{fine} bytes of picture at quality 90 became {shots.Image.Length}");
-            shots.Dismiss();
+
+            // A refused note leaves only by a confirmed discard, and never reaches the disk.
+            profile=Path.Combine(Application.temporaryCachePath,Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(profile);
+            Environment.SetEnvironmentVariable("HELIOPAUSE_SAVE_ROOT",profile);
+            shots.Note=new string('a',2049);
+            void Discard()=>typeof(Instruments).GetMethod("DiscardReview",Instance).Invoke(ui,null);
+            Discard();
+            Require(game.Paused && shots.Reviewing && shots.Note.Length==2049,"the first discard only asks");
+            Discard();
+            Require(!shots.Reviewing && shots.Note=="" && !shots.Pending,"the second discard leaves and saves nothing");
+            Environment.SetEnvironmentVariable("HELIOPAUSE_SAVE_ROOT",root);
+            Directory.Delete(profile,true);
         }
     }
 }

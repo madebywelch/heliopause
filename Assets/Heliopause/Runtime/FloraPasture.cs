@@ -183,13 +183,6 @@ namespace Heliopause
         {
             if(!MeadowPair.Arrived) return false;
             SedgePoint(bed,out double e,out double n);
-            foreach(var flower in history.sedges.Values)
-            {
-                if(!flower.bloom || !flower.Rooted(now)) continue;
-                SedgePoint(flower.Bed,out double x,out double z);
-                if((x-e)*(x-e)+(z-n)*(z-n)<=BloomReach*BloomReach) return true;
-            }
-
             // RootOffset keeps each root inside its cell. Clip the search to
             // overlapping cells before sampling terrain, even across a patch seam.
             const double cells=GrassRows/(double)GrassSide;
@@ -207,8 +200,10 @@ namespace Heliopause
                     var wild=new Change { seed=seed,x=x,z=z,site=row*GrassRows+col };
                     uint family=SedgePoint(wild.Donor,out double east,out double north);
                     double dx=east-e,dz=north-n;
-                    if(dx*dx+dz*dz>BloomReach*BloomReach || !Knotbloom.Family(family) ||
-                        history.sedges.ContainsKey(wild.Donor)) continue;
+                    if(dx*dx+dz*dz>BloomReach*BloomReach) continue;
+                    // A transplanted flower need not have a wild flower's lineage here.
+                    if(history.sedges.InBed(wild.Donor,out var flower) && flower.bloom && flower.Rooted(now)) return true;
+                    if(!Knotbloom.Family(family) || history.sedges.ContainsKey(wild.Donor)) continue;
                     if(WildGrass(ref wild) && wild.bloom) return true;
                 }
             }
@@ -295,8 +290,7 @@ namespace Heliopause
             else if(move.carrier==Change.Parked)
             {
                 if(!known || !old.Sealed || old.carrier!=peer || move.spot.deck==KeeperCase.Spot.Bed) return false;
-                foreach(var other in sedges.Values)
-                    if(other.carrier==Change.Parked && OverlapsCase(move.spot,other.spot)) return false;
+                if(sedges.Overlaps(move.spot)) return false;
                 old.spot=move.spot;
                 old.carrier=Change.Parked;
                 move=old;

@@ -1,3 +1,25 @@
+0540
+- A friend's Swift keeps its lights and landing legs in view at range
+- No hint flashes when you fasten a strap or right a vehicle
+- Back and Close keep a rejected report note open for editing
+- You can save after a Swift sling tears and drops a full ore box
+- The furnace shows how close you are to the next Wire
+- Show on map now closes Quests and frees the cursor
+- The furnace tray shows progress toward the next Wire
+- Dark lines no longer cross the shallows at river mouths
+- Animals notice nearby walkers, digs and alarms even in a crowd
+- Resting herds stay on top as you pile up earth or dig it away
+- A steel pin clicks into place when you brace the Swift's frame
+- The multi-tool can be heard while it cuts a tree
+- Swift's busy socket now shows where to take the power cable
+- Tidewillow stumps block the way until you dig them out
+- Hosts use less memory as pilots join and leave
+- Nearby pilots no longer crowd out your tools and ship sounds
+- Dark triangles no longer cross submerged rocks at river mouths
+- You can take control of Swift sooner when joining a large crew
+- Refill your suit from any bottle in your pack, even with a full belt
+- Swift's quest card hides while you point and returns with Circle
+
 0539
 - Windows warnings now appear only in the guides and help
 - Fewer long pauses when hundreds of pilots gather together

@@ -409,7 +409,7 @@ namespace Heliopause
             return true;
         }
 
-        static bool OverlapsCase(KeeperCase.Spot spot,KeeperCase.Spot at)
+        internal static bool OverlapsCase(KeeperCase.Spot spot,KeeperCase.Spot at)
         {
             if(at.deck!=spot.deck || at.point.World!=spot.point.World) return false;
             double dx=at.point.East-spot.point.East,dz=at.point.North-spot.point.North;

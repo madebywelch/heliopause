@@ -11,6 +11,49 @@ namespace Heliopause
 {
     public static partial class LookViews
     {
+        [LookView("swift-lamps")]
+        static IEnumerator SwiftLamps(Vector3 spot,Vector3 light)
+        {
+            if(game.Hull!=ShipType.Swift || game.Crew.Active) throw new InvalidOperationException("Use a solo Swift");
+            Helmet(false);
+            yield return Berth(0);
+            game.enabled=false;
+            var home=game.transform.position;
+            var suit=Array.FindAll(game.GetComponentsInChildren<Renderer>(),r=>r.enabled);
+            foreach(var part in suit) part.enabled=false;
+            using var left=new CrewShip(game);
+            using var right=new CrewShip(game);
+            var eye=Vector3.up*65;
+            var ahead=Vector3.ProjectOnPlane(RenderSettings.sun.transform.forward,Vector3.up).normalized;
+            var side=Vector3.Cross(Vector3.up,ahead);
+            game.transform.position=eye;
+            foreach(bool stern in new[]{false,true})
+            {
+                var center=eye+ahead*(stern ? 35 : 12)+Vector3.up*(stern ? -3 : .5f);
+                game.eyes.transform.SetPositionAndRotation(eye,Quaternion.LookRotation(center-eye));
+                game.eyes.fieldOfView=stern ? 40 : 68;
+                var turn=Quaternion.LookRotation(stern ? ahead : -ahead);
+                void Fly(CrewShip ship,int peer,float offset,bool lights)
+                {
+                    var frame=new CrewFrame { Lights=lights,Power=1,Rotation=turn };
+                    ship.Show(center+side*offset,turn,false,0,0,Time.deltaTime,lights);
+                    ship.Aft(peer,frame,default,Time.deltaTime,null);
+                }
+                for(int i=0;i<60 || UnityEditor.ShaderUtil.anythingCompiling;i++)
+                {
+                    Fly(left,1,-5.6f,!stern);
+                    Fly(right,2,5.6f,stern);
+                    game.Hulls?.Draw(game.eyes);
+                    yield return Frames(1);
+                }
+                Debug.Log($"LOOK swift-lamps stern={stern} shared={game.Hulls?.Count}");
+                Save(stern ? "swift-lamps-stern" : "swift-lamps-head");
+            }
+            game.transform.position=home;
+            foreach(var part in suit) if(part) part.enabled=true;
+            game.enabled=true;
+        }
+
         // What another player's Swift costs at four distances and what forty cost side by side, each
         // drawn alone as before and then together. Counts and shares only, the machine is shared.
         // HELIOPAUSE_SHIP=Swift HELIOPAUSE_LOOK_VIEWS=many-swifts bash Tools/Tests/Look/render.sh . "$OUT"

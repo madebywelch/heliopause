@@ -259,6 +259,9 @@ namespace Heliopause
             Aim("Soil press","Soil press    Waits for spare sun or wind    99,999 kg of stock here","Soil press · Waits for spare sun or wind");
             Aim("Power post","E   Let the ship charge your home     Your home is charging the ship","E   Let the ship charge your home");
             Aim("Power cable","Bring the power cable from your shelter or power post","Bring the shelter or post power cable");
+            Aim("Ship socket occupied","Oil pump connected. Stow the power cable at the shelter socket.","Pump connected. Stow at shelter socket");
+            Aim("Ship socket occupied","Oil pump connected. Stow the power cable at the power post.","Pump connected. Stow at power post");
+            Aim("Ship socket occupied","Oil pump connected. Use another ship socket","Pump connected. Use another ship socket");
             Aim("Ship socket","E   Connect the power cable");
             Aim("Robot","E   Set it on its tracks");
             Aim("Robot dock","E   Add second robot and dock    Free    Robot    Gets up","E   Add second robot and dock");

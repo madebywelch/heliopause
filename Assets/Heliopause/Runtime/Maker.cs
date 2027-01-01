@@ -176,6 +176,8 @@ namespace Heliopause
         }
 
         int Ready => (int)(bath[(int)Row(State).Makes]+Row(State).Output(grade)+1e-4f);
+        // Round down so a nearly full bath never promises a finished Wire.
+        internal int WirePercent => Math.Clamp((int)(bath[(int)Substance.Wire]*100),0,99);
         internal int Pending(Substance bar) => State.Recipe!=0 && Row(State).Makes==bar?Ready:0;
         bool Fits(ItemStore store)
         {

@@ -440,6 +440,8 @@ namespace Heliopause
         internal float TreeProgress => cutting.HasValue ? cutTime/FellTime : 0;
         internal float DigProgress => cutting.HasValue ? TreeProgress : mining.Progress;
         int cutFrame;
+        // Progress outlives a brief release, the cut itself does not.
+        internal bool CuttingTree => cutting.HasValue && cutFrame==Time.frameCount;
 
         // A cut belongs to one root, even across a brief release. Sweeping a dig past a trunk
         // cannot start a cut, and a falling tree cannot uncover a new dig.

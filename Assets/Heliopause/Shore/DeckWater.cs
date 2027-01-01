@@ -53,6 +53,7 @@ sealed class DeckWater : IDisposable
         this.sea=sea;
         flow=new Material(Resources.Load<Shader>("DeckWater")) { hideFlags=HideFlags.HideAndDontSave };
         aboard=new Material(water) { name="Water on deck", hideFlags=HideFlags.HideAndDontSave };
+        aboard.SetInt("_SeaWriteMask",0);
         aboard.EnableKeyword("_DECK_WATER");
     }
 

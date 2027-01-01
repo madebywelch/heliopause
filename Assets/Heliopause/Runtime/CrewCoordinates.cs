@@ -138,7 +138,7 @@ namespace Heliopause
 
     public readonly partial struct LandingSite
     {
-        // Every client surveys the first four places, even if a pilot joins
+        // The host surveys the first four places, even if a pilot joins
         // later, and more when a session grows. If the first clearing is too
         // isolated, the host selects the next one without changing the terrain.
         public const int FirstBerths = 4;

@@ -30,6 +30,7 @@ def trial(folder):
     extract(tree, runtime, "Assets/Heliopause/Shore", "Tools/Tests")
     extract("1a3bba930", *conflicts)  # wide homes 35, guest awards 36, host book 37
     extract("c296010c3", "Tools/Tests/Logic")
+    extract("94ed31849", "Tools/Tests/OreBreaks/Main.cs.in")
     subprocess.run(["git", "apply", "--directory="+str(folder.relative_to(ROOT))], cwd=ROOT, check=True,
                    input=git("show", "--format=", "6e8894dfc"))
     return folder
@@ -49,7 +50,7 @@ with tempfile.TemporaryDirectory(dir=TEMP) as folder:
     sys.path.insert(0, str(tests))
     from Logic import run as logic
 
-    logic.HERE = HERE
+    logic.HERE = tests / "OreBreaks"
     logic.TEMP = TEMP
     logic.FLIGHT = logic.TRACKS = []
     os.environ["TMPDIR"] = str(work)

@@ -20,7 +20,7 @@ namespace Heliopause
     // engines and legs stand as their own rig has them.
     internal sealed class HullCrowd : IDisposable
     {
-        const int Bodies=24, Finishes=24, Row=7; // as in HullCrowd.hlsl and HullCrowd.shader
+        const int ShipRows=3, Bodies=24, Finishes=24, Row=7; // as in HullCrowd.hlsl and HullCrowd.shader
         // As GroupDetail chooses, so that both change at the same place.
         const float Pixel=.9f, Linger=1.12f;
         // Metres before the full parts are needed at which a ship begins to hang them.
@@ -114,6 +114,8 @@ namespace Heliopause
                 blocks[i].SetFloat("_FaultCount",0);
             }
             var finishes=new Dictionary<string,byte>();
+            var swift=(SwiftModel)model.Works;
+            ShipPack low=null;
             var table=new Vector4[Row*Finishes];
             var paints=new Dictionary<string,Material>();
             ShipPack finer=null;
@@ -125,20 +127,32 @@ namespace Heliopause
                     var asset=Resources.Load<TextAsset>(level.asset);
                     var pack=new ShipPack(asset.bytes,null);
                     Resources.UnloadAsset(asset);
+                    low??=pack;
                     foreach(var part in model.Level(level.asset).Parts) paints[part.Material]=part.Paint;
-                    levels[i]=new Level { Slack=level.slack, Mesh=ShipPack.Gather($"{Type.Name} crowd {i}",Pieces(pack,i==levels.Length-1 ? finer : null),piece=>
+                    var gear=i==levels.Length-1 ? finer : null;
+                    levels[i]=new Level { Slack=level.slack, Mesh=ShipPack.Gather($"{Type.Name} crowd {i}",Pieces(pack,gear,low),piece=>
                     {
                         int body=bodies.IndexOf(piece.Parent);
                         if(body<0) { body=bodies.Count; bodies.Add(piece.Parent); }
-                        var paint=paints[piece.Finish];
+                        if(!paints.TryGetValue(piece.Finish,out var paint))
+                            paint=model.Level(plan.levels[First].asset).Finish(piece.Finish);
                         bool clear=paint.shader==glass.shader;
                         if(!finishes.TryGetValue(piece.Finish,out byte finish))
                         {
                             finishes.Add(piece.Finish,finish=(byte)finishes.Count);
                             if(finishes.Count>Finishes) throw new InvalidOperationException("More finishes than the hull table holds");
-                            if(!clear) Fill(table,Row*finish,paint);
+                            if(!clear)
+                            {
+                                Fill(table,Row*finish,paint);
+                                if(swift.Lenses.TryGetValue(paint,out var lamp))
+                                {
+                                    table[Row*finish+5]=new(lamp.glow.r,lamp.glow.g,lamp.glow.b,0);
+                                    table[Row*finish+6].y=lamp.bit;
+                                }
+                            }
                         }
-                        return (finish,(byte)body,clear);
+                        var leg=gear==null ? null : Array.Find(plan.legs,l=>l.piston==piece.Parent);
+                        return (finish,(byte)body,clear,leg);
                     }) };
                     finer=pack;
                 }
@@ -151,12 +165,23 @@ namespace Heliopause
 
         // The last level has its legs flattened to ribbons, which fall apart into single pixels.
         // Those of the level before stay whole and cost few triangles.
-        static IEnumerable<(ShipPack,ShipPack.Piece)> Pieces(ShipPack pack,ShipPack finer)
+        static IEnumerable<(ShipPack,ShipPack.Piece)> Pieces(ShipPack pack,ShipPack finer,ShipPack low)
         {
             static bool Leg(ShipPack.Piece piece) => piece.Parent.StartsWith("Leg ",StringComparison.Ordinal) || piece.Parent.StartsWith("Foot ",StringComparison.Ordinal);
-            foreach(var piece in pack.Pieces) if(finer==null || !Leg(piece)) yield return (pack,piece);
-            if(finer==null) yield break;
-            foreach(var piece in finer.Pieces) if(Leg(piece)) yield return (finer,piece);
+            // Paints span all levels. Only this level's geometry tells us which lenses it lacks.
+            var present=new HashSet<string>();
+            foreach(var piece in pack.Pieces)
+            {
+                if(piece.Empty || (finer!=null && Leg(piece))) continue;
+                present.Add(piece.Finish);
+                yield return (pack,piece);
+            }
+            if(pack!=low)
+                foreach(var piece in low.Pieces)
+                    if((piece.Finish is "Swift lamp / head" or "Swift lamp / red") && !present.Contains(piece.Finish))
+                        yield return (low,piece);
+            if(finer!=null)
+                foreach(var piece in finer.Pieces) if(Leg(piece)) yield return (finer,piece);
         }
 
         // One finish as HullSurface.shader takes it. Lamps have the stock shader and only a few of the values.
@@ -182,7 +207,7 @@ namespace Heliopause
 
         void Grow(int room)
         {
-            Array.Resize(ref ships,2*room);
+            Array.Resize(ref ships,ShipRows*room);
             Array.Resize(ref poses,2*Bodies*room);
             shipRows?.Dispose();
             bodyRows?.Dispose();
@@ -206,22 +231,23 @@ namespace Heliopause
         }
 
         // Once a frame for every ship that stands at one of these levels.
-        internal void Show(Berth berth,Transform root,ChannelRig rig,int lost,int level,uint snow)
+        internal void Show(Berth berth,Transform root,ChannelRig rig,int lost,int level,uint snow,uint powered)
         {
             // Nobody has drawn the last frame, as while the game is held.
             if(stamp!=Time.frameCount) { shown.Clear(); stamp=Time.frameCount; }
             if(berth.Slot<0)
             {
                 berth.Slot=free.Count>0 ? free.Pop() : top++;
-                if(2*top>ships.Length) Grow(ships.Length);
+                if(ShipRows*top>ships.Length) Grow(2*top);
                 berth.Bodies=bodies.ConvertAll(rig.At).ToArray();
                 berth.Revision=-1;
             }
-            int at=2*berth.Slot;
+            int at=ShipRows*berth.Slot;
             var place=root.position;
             var turn=root.rotation;
             ships[at]=new(place.x,place.y,place.z,BitConverter.Int32BitsToSingle((int)snow));
             ships[at+1]=new(turn.x,turn.y,turn.z,turn.w);
+            ships[at+2]=new(powered,0,0,0);
             shown.Add((berth.Slot,level-First));
             if(berth.Revision==rig.Revision && berth.Lost==lost) return;
             (berth.Revision,berth.Lost)=(rig.Revision,lost);
@@ -263,8 +289,8 @@ namespace Heliopause
             var fall=sun*Mathf.Min(60,2*radius/Mathf.Max(.15f,Mathf.Abs(sun.y)));
             foreach(var (slot,k) in shown)
             {
-                Vector3 middle=ships[2*slot];
-                var q=ships[2*slot+1];
+                Vector3 middle=ships[ShipRows*slot];
+                var q=ships[ShipRows*slot+1];
                 middle+=new Quaternion(q.x,q.y,q.z,q.w)*box.center;
                 bool seen=true, cast=(middle-eyes.transform.position).magnitude<shade+radius;
                 foreach(var plane in planes)
@@ -302,7 +328,7 @@ namespace Heliopause
                 level.Seen.CopyTo(draws,next); next+=level.Seen.Count;
                 level.Cast.CopyTo(draws,next); next+=level.Cast.Count;
             }
-            shipRows.SetData(ships,0,0,2*top);
+            shipRows.SetData(ships,0,0,ShipRows*top);
             drawRows.SetData(draws,0,0,total);
             next=0;
             for(int i=0;i<levels.Length;i++)

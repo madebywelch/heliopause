@@ -66,7 +66,7 @@ Shader "Heliopause/Hull crowd"
             static const float _Handled=0, _Eroded=0;
             static const float4 _Scour=0, _ScourDust=0;
             static float4 hullTurn;
-            void Look(uint finish)
+            void Look(uint finish,uint powered)
             {
                 uint row=7*finish;
                 float4 a=_HullFinish[row], b=_HullFinish[row+1], c=_HullFinish[row+2], d=_HullFinish[row+3],
@@ -77,7 +77,10 @@ Shader "Heliopause/Hull crowd"
                 _Soil=d.x; _Deck=d.y; _Oil=d.z; _Shelter=d.w;
                 _ClearCoatMask=e.x; _ClearCoatSmoothness=e.y; _Plating=e.z; _Field=e.w;
                 _EmissionColor=float4(f.rgb,1); _Veneer=f.a;
-                _Turn=_HullFinish[row+6].x;
+                float4 last=_HullFinish[row+6];
+                _Turn=last.x;
+                uint lamp=(uint)last.y;
+                if(lamp!=0 && (lamp&powered)==0) _EmissionColor.rgb=0;
             }
             #define HULL_TABLE 1
             #include "../../Shaders/HullSurface.hlsl"
@@ -100,7 +103,7 @@ Shader "Heliopause/Hull crowd"
                 float3 normal : TEXCOORD2;
                 nointerpolation float4 turn : TEXCOORD3;
                 nointerpolation float batch : TEXCOORD4;
-                nointerpolation uint2 finish : TEXCOORD5; // and snow
+                nointerpolation uint3 finish : TEXCOORD5; // and snow, powered switches
             };
 
             Varyings Vert(Attributes v)
@@ -113,13 +116,13 @@ Shader "Heliopause/Hull crowd"
                 o.normal=v.normal;
                 o.turn=at.turn;
                 o.batch=v.tag.x;
-                o.finish=uint2((uint)(v.tag.y*255+.5),at.snow);
+                o.finish=uint3((uint)(v.tag.y*255+.5),at.snow,at.powered);
                 return o;
             }
 
             half4 Frag(Varyings i) : SV_Target
             {
-                Look(i.finish.x);
+                Look(i.finish.x,i.finish.z);
                 hullTurn=i.turn;
                 float2 screen=GetNormalizedScreenSpaceUV(i.clip);
                 half open=1;

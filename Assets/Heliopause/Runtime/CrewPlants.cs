@@ -427,13 +427,11 @@ namespace Heliopause
         void ServerCases(double seconds)
         {
             powered.Clear();
-            foreach(var plug in history.sedges.Values)
-                if(plug.carrier>=0 && !plug.loose && Attending(plug.carrier) || plug.carrier==Change.Parked && plug.spot.deck>=0)
-                    powered.Add(plug);
+            history.sedges.CollectMetered(powered);
             foreach(var plug in powered)
             {
                 if(plug.carrier==Change.Parked) Drain(plug,seconds);
-                else if(plug.reserveWh>0)
+                else if(plug.reserveWh>0 && Attending(plug.carrier))
                 {
                     var next=plug;
                     next.reserveWh=Math.Max(0,plug.reserveWh-KeeperCase.HoldW*seconds/3600);

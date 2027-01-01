@@ -273,6 +273,31 @@ namespace Heliopause
             readonly HeronModel.LinesOnDeck lines;
             readonly ShipCargo hold;
             readonly HullCrowd crowd;
+            readonly List<(MeshRenderer lens,uint bit,Color glow)> lenses=new();
+            static readonly uint landing=1u<<CabinSystems.SwitchIndex("Landing");
+            uint powered;
+
+            void Shine(MeshRenderer lens,uint bit,Color glow)
+            {
+                lens.GetPropertyBlock(owner.block);
+                owner.block.SetColor("_EmissionColor",(powered&bit)!=0 ? glow : Color.black);
+                lens.SetPropertyBlock(owner.block);
+            }
+
+            void Switches(uint switches)
+            {
+                uint changed=powered^switches;
+                if(changed==0) return;
+                powered=switches;
+                foreach(var (lens,bit,glow) in lenses)
+                    if((changed&bit)!=0) Shine(lens,bit,glow);
+            }
+
+            internal override bool Shines(Renderer part)
+            {
+                foreach(var lamp in lenses) if(lamp.lens==part) return true;
+                return base.Shines(part);
+            }
 
             internal ChannelPeer(CrewShip owner,KestrelModel model):base(owner,model)
             {
@@ -322,6 +347,11 @@ namespace Heliopause
                     renderer.shadowCastingMode=shown.Skin.shadowCastingMode;
                     renderer.renderingLayerMask=shown.Skin.renderingLayerMask;
                 }
+                if(model.Works is SwiftModel swift && swift.Lenses.TryGetValue(renderer.sharedMaterial,out var lamp))
+                {
+                    lenses.Add((renderer,lamp.bit,lamp.glow));
+                    Shine(renderer,lamp.bit,lamp.glow);
+                }
                 renderer.gameObject.SetActive(shown.Skin.gameObject.activeSelf);
                 detail.Add(shown.Level,shown.Path,body,renderer);
                 return renderer;
@@ -353,6 +383,7 @@ namespace Heliopause
             {
                 foreach(var part in hung) UnityEngine.Object.Destroy(part);
                 hung.Clear();
+                lenses.Clear();
                 owner.damageParts.Clear();
                 detail=new(rig.Works.Plan.levels);
             }
@@ -386,7 +417,7 @@ namespace Heliopause
                     if(next<0) next=crowd.First;
                 }
                 level=next;
-                if(level>=0) crowd.Show(berth,owner.root,rig.Works,lastLost,level,owner.coat?.Value??0);
+                if(level>=0) crowd.Show(berth,owner.root,rig.Works,lastLost,level,owner.coat?.Value??0,powered);
             }
 
             public override void Dispose()
@@ -403,6 +434,11 @@ namespace Heliopause
             internal override void Aft(int peer,in CrewFrame frame,CourierManifest manifest,float dt,CrewDamage.Snapshot damage)
             {
                 Inner(peer,frame);
+                if(model.Type==ShipType.Swift)
+                {
+                    uint switches=owner.game.Crew.Get<CrewSystems>()?.PoweredSwitches(peer)??0;
+                    Switches((switches&~landing)|(frame.Lights ? landing : 0));
+                }
                 if(hold!=null)
                 {
                     hold.Present(owner.game,owner.root,model,manifest,peer,dt,rig);

@@ -836,7 +836,12 @@ namespace Heliopause
             }
         }
 
-        static void Wear(Shipment job,float speed) => job.Condition=Max(0,job.Condition-Clamp01((speed*speed-36)/950));
+        static void Wear(Shipment job,float speed)
+        {
+            // Ore boxes use Condition for the fraction filled, set by Shipment.Hold.
+            if(job.Kind==FreightKind.Ore) return;
+            job.Condition=Max(0,job.Condition-Clamp01((speed*speed-36)/950));
+        }
 
         void Fall(Shipment job)
         {

@@ -7,6 +7,9 @@ namespace Heliopause
     // Keep one foreground sound per family and a second source for its tail.
     internal sealed class CrewVoices
     {
+        // Unity virtualizes higher numbers first. Even the local hull (170)
+        // keeps its place ahead of a new crew attack.
+        const int Foreground=175, Release=180;
         internal enum Kind { Hose, Wheels, Oil, Boot, Stone, Fitting }
         readonly Lane[] lanes=new Lane[(int)Kind.Fitting+1];
 
@@ -94,7 +97,7 @@ namespace Heliopause
                 (gain,toeGain)=(r.gain,r.toeGain);
                 filter.enabled=r.cutoff<22000;
                 if(filter.enabled) filter.cutoffFrequency=r.cutoff;
-                Level(80);
+                Level(Foreground);
             }
 
             void Level(int priority)
@@ -113,7 +116,7 @@ namespace Heliopause
                 if(!Busy) { owner=null; return; }
                 // Give the mixer at least one full buffer at zero before reuse.
                 fade=Mathf.MoveTowards(fade,releasing?0:1,Mathf.Min(.5f,Time.unscaledDeltaTime/.045f));
-                Level(releasing?180:80);
+                Level(releasing?Release:Foreground);
                 if(fade>0) { silent=0; return; }
                 if(silent==0)
                 {

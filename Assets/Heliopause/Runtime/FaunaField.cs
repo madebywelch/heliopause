@@ -201,9 +201,10 @@ namespace Heliopause
 
         // What was called out since the last tick, newest over oldest. Loud is the
         // distance in metres at which it can still be made out.
-        readonly FaunaCue[] heard=new FaunaCue[16];
+        const int HeardCapacity=16;
+        readonly FaunaCue[] heard=new FaunaCue[HeardCapacity];
         int calls;
-        internal void Hear(in FaunaCue cue) => heard[calls++&15]=cue;
+        internal void Hear(in FaunaCue cue) => heard[calls++&(HeardCapacity-1)]=cue;
         // What there is to notice in this tick.
         internal int CueCount => cueCount;
         internal ref readonly FaunaCue Cue(int index) => ref cues[index];
@@ -404,6 +405,21 @@ namespace Heliopause
                 Array.Clear(a.feet.offsets,0,a.feet.offsets.Length);
                 return;
             }
+        }
+
+        // A sleeper may take no step between pouring a heap and digging it
+        // away. Compare with its feet even when the top is back at land level.
+        void SettleSpoil(ref Animal a)
+        {
+            ref var p=ref a.pose;
+            if(a.hop.span>0) return;
+            float top=GroundLedger.Top(p.East,p.North,a.ground);
+            if(Mathf.Abs(top-a.ground)<=.01f) return;
+            float land=GroundLedger.Land(World,p.East,p.North);
+            // Leave lost support to ClearFloor. An intact roof alone is no heap.
+            if(top<land-.12f || Mathf.Max(top,a.ground)<=land+.01f) return;
+            a.ground=top;
+            if(Holds(p.Species,p.East,p.North,out _,out var up)) a.slope=up;
         }
 
         bool Occupied(double x,double z,uint id,float space)
@@ -967,7 +983,11 @@ namespace Heliopause
             {
                 Stage(dt);
                 searches=2;
-                if(world==0) for(int i=0;i<Count;i++) ClearFloor(ref animals[i]);
+                if(world==0) for(int i=0;i<Count;i++)
+                {
+                    SettleSpoil(ref animals[i]);
+                    ClearFloor(ref animals[i]);
+                }
                 Muster(dt);
                 Sense(dt);
                 for(int i=0;i<Count;i++)

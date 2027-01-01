@@ -233,12 +233,19 @@ namespace Heliopause
                 if(dark) return ("Needs power",PowerTip(site,creative));
                 return ("Next batch",Items.Of(Stuff.Item(Smelt.Table[next-1].Makes)).Name);
             }
-            if(first!=null)
+            bool loaded=false;
+            foreach(var stack in store.Slots)
+                if(Stuff.IsOre(stack.Item) || stack.Item==Inventory.Tool.Keepnut) { loaded=true; break; }
+            if(!loaded)
             {
-                bool loaded=false;
-                foreach(var stack in store.Slots)
-                    if(Stuff.IsOre(stack.Item) || stack.Item==Inventory.Tool.Keepnut) { loaded=true; break; }
-                if(!loaded)
+                // The glass can show the partial Wire above its separate Ready line.
+                if(!dark && furnace.WirePercent>0 && store.Holds(Inventory.Tool.Wire)==0)
+                {
+                    string wire=$"Next Wire {furnace.WirePercent}%";
+                    if(first==null) return brief?(wire,""):(wire,"Needs Copper");
+                    if(glass) return (wire,"");
+                }
+                if(first!=null)
                 {
                     if(!glass) return (first+" ready","Take bars from the lower rows");
                     string contents=ready;

@@ -463,14 +463,21 @@ namespace Heliopause
         internal static bool Blocks(int berth,in CrewFrame ship) => CrewCoordinates.Valid(ship) && !ship.Orbit && ship.World==crew[berth].World &&
             Place.Distance(Place.Of(ship),new Place(ship.World,crew[berth].East,crew[berth].North,crew[berth].Deck))<35;
 
-        // The host has chosen. Fit the same four clearings to the same ground
-        // instead of searching for them again.
+        // A guest needs poses only for Host and Current. Keep every other
+        // footprint in host order for Clear, scenery claims and later Add.
+        // Occupied uses the same default heading as Survey. A zero normal
+        // keeps an unfitted reservation from passing as a valid landing.
         internal static LandingSite ForCrew(Vector2Int[] berths,int slot)
         {
             var sites=new LandingSite[berths.Length];
             for(int i=0;i<sites.Length;i++)
-                if(!Survey(berths[i].x,berths[i].y,OceanWorld.Height(berths[i].x,berths[i].y),out sites[i],out _))
+            {
+                var at=berths[i];
+                if(i!=0 && i!=slot)
+                    sites[i]=new LandingSite(OceanWorld.World,at.x,at.y,0,Vector3.zero);
+                else if(!Survey(at.x,at.y,OceanWorld.Height(at.x,at.y),out sites[i],out _))
                     throw new InvalidOperationException($"The host's landing {i} is not clear here.");
+            }
             Reserve(sites);
             return Current=sites[slot];
         }

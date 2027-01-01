@@ -256,6 +256,8 @@ namespace Heliopause
         internal void OpenChart(Expedition game,int? articleWorld)
         {
             if(Open || !CanShow(game)) return;
+            // The Almanac can open the chart from inside Quests.
+            if(game.QuestsOpen) game.CloseQuests();
             owner=game;
             suit=!AtHelm(game);
             game.CrewPointer(true);

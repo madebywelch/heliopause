@@ -5,7 +5,7 @@ using static UnityEngine.Vector3;
 namespace Heliopause
 {
     // The flared foot, the roots and the furrowed bark of a near Tidewillow.
-    // The standing collider follows the same crests. A log keeps just Core.
+    // The standing collider follows the same crests. The log starts at the cut.
     public sealed partial class FloraGeometry
     {
         // Flora.shader samples the same bark volume on the bole and its roots.
@@ -27,23 +27,57 @@ namespace Heliopause
             return .07f*Exp(-h/.5f) + ridge*(.30f*Exp(-h/.34f)+.075f*Exp(-h/1.1f));
         }
 
+        const float CutT = 12f/63;
+        enum WillowPart { Whole, Stump, Log }
+
+        internal static Mesh CutWillow(FloraLineage line, int lod, bool stump)
+        {
+            var tree = new FloraGeometry(line,lod) { name = stump ? "Willow stump" : "Willow log" };
+            tree.Tree(stump ? WillowPart.Stump : WillowPart.Log);
+            if (!stump) tree.Canopy(tree.Pick(100,145,190)*.01f);
+            return tree.Finish();
+        }
+
+        // The listener takes bounds from the same rings without making a Unity mesh.
+        internal static FloraGeometry WillowStump(FloraLineage line)
+        {
+            var tree = new FloraGeometry(line,0,collision:true) { name = "Willow stump collider" };
+            tree.WillowBole(20,21,WillowPart.Stump);
+            tree.WillowRoots();
+            return tree;
+        }
+
+        internal static Mesh WillowLogCollider(FloraLineage line)
+        {
+            var tree = new FloraGeometry(line,0,collision:true) { name = "Willow log collider" };
+            tree.WillowBole(20,21,WillowPart.Log);
+            return tree.Finish();
+        }
+
         // The stem of Core with the same centreline and rings, more of them at the
         // foot. The limbs above keep their joints.
-        void WillowBole(int sides, int steps)
+        void WillowBole(int sides, int steps, WillowPart part)
         {
             const float radius = .235f, end = .048f;
-            int low = Pick(5,2,0), cuts = Pick(3,2,1);
+            int low = Pick(5,2,2), cuts = Pick(3,2,2);
+            // Just below the lowest fork at .20. Even the log advances the
+            // moving frame from the base so both faces have identical rims.
+            int cut = lod == 0 ? 12 : 3;
+            int first = part == WillowPart.Log ? cut : 0;
+            int final = part == WillowPart.Stump ? cut : low*cuts+steps-low;
             int foot = lod == 0 ? 2*sides : sides;
             stout = Max(stout,radius);
             var path = Axis;
             int start = points.Count, last = 0, before = 0;
             Vector3 u = right;
-            for (int j = 0; j <= low*cuts+steps-low; j++)
+            for (int j = 0; j <= final; j++)
             {
                 float t = j <= low*cuts ? (float)j/(cuts*steps) : (float)(j-low*cuts+low)/steps;
+                if (j == cut && part != WillowPart.Whole) t = CutT;
                 int around = j <= low*cuts ? foot : sides;
                 Vector3 axis = path.Axis(t), v = Cross(axis,u).normalized, at = path.At(t);
                 u = Cross(v,axis);
+                if (j < first) continue;
                 float r = Mathf.Lerp(radius,end,t*t*.64f+t*.36f)*(1+.3f*Pow(1-t,18)+Girth*Sin(PI*t));
                 int row = points.Count;
                 for (int i = 0; i < around; i++)
@@ -56,7 +90,7 @@ namespace Heliopause
                     radial *= r*(1+.052f*rib)+flare;
                     Vertex(at+radial,tint,a,t,0,default,radial,blade:WillowBark);
                 }
-                if (j > 0)
+                if (j > first)
                 {
                     int ratio = before/around;
                     for (int i = 0; i < around; i++)
@@ -71,8 +105,26 @@ namespace Heliopause
                 last = row;
                 before = around;
             }
-            for (int i = 1; i < foot-1; i++) Tri(start,start+i+1,start+i);
-            for (int i = 1; i < sides-1; i++) Tri(last,last+i,last+i+1);
+            if (part == WillowPart.Log) CutFace(start,foot,true);
+            else for (int i = 1; i < foot-1; i++) Tri(start,start+i+1,start+i);
+            if (part == WillowPart.Stump) CutFace(last,before,false);
+            else for (int i = 1; i < sides-1; i++) Tri(last,last+i,last+i+1);
+        }
+
+        // A separate rim keeps the pale wood flat and the bark normals radial.
+        void CutFace(int row, int sides, bool underside)
+        {
+            int hub = points.Count;
+            Color wood = new Color32(171,131,86,0);
+            Vertex(Axis.At(CutT),wood,0,0,blade:Wood);
+            for (int i = 0; i < sides; i++)
+            {
+                // Thin in Flora.shader narrows the bark during a detail fade.
+                Vertex(points[row+i],wood*.82f,0,0,margin:tissue[row+i],blade:Wood);
+                int a = hub+1+i, b = hub+1+(i+1)%sides;
+                if (underside) Tri(hub,b,a);
+                else Tri(hub,a,b);
+            }
         }
 
         // Where a root is, from the trunk (0) to its end (1): the line of its crest.

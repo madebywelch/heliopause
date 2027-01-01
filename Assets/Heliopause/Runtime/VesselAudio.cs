@@ -376,6 +376,7 @@ namespace Heliopause
         }
         internal void QuestTap() => Handle(clamp.Next(),.32f*Answer);
         internal void Cargo(bool secured) => Handle((secured?clamp:stow).Next());
+        internal void FrameBraced() => Handle(latches.Next(),.6f);
 
         internal void TripodHinge(Pose site,bool opening) =>
             TripodHand(hinge,opening?tripodOpen:tripodFold,site,Vector3.up*GroundKit.Hinge);

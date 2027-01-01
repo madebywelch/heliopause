@@ -10,6 +10,8 @@ namespace Heliopause
     sealed class SwiftModel : ChannelHull
     {
         PlanLamps lamps;
+        // Keep each level's original emission before the pilot changes the shared paint.
+        internal readonly Dictionary<Material,(uint bit,Color glow)> Lenses=new();
         float turn, speed;
         internal override IReadOnlyList<(Light light,ChannelPlan.Lamp fitting)> Lights => lamps.Lights;
         internal override void Glow(string circuit,bool on) => lamps.Glow(circuit,on);
@@ -34,6 +36,13 @@ namespace Heliopause
             {
                 QuietPaint.Apply(level.Parts,"");
                 SwiftPaint.Apply(level);
+                foreach(var lamp in plan.lamps)
+                {
+                    var paint=level.Finish("Swift lamp / "+lamp.circuit);
+                    if(!paint || Lenses.ContainsKey(paint)) continue;
+                    int index=CabinSystems.SwitchIndex(VesselLighting.Circuit(lamp.circuit));
+                    Lenses.Add(paint,(index<0 ? 0 : 1u<<index,paint.GetColor("_EmissionColor")));
+                }
                 if(SwiftPaint.Beams(level) is Material made && made) Own(made);
             }
             for(int level=0;level<levels.Length;level++)

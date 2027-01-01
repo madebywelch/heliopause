@@ -517,6 +517,20 @@ namespace Heliopause
             return true;
         }
 
+        void RefillSuit(Expedition game)
+        {
+            double accepted=game.FillSuit(Reserve);
+            if(accepted>0)
+            {
+                Draw(accepted);
+                transferEnd=Time.time+1.25f;
+                Scoped=false;
+                Scanner.Reset();
+                if(!Open) game.SwitchSound(true);
+            }
+            if(Open) Inspect(game,accepted);
+        }
+
         internal void Use(Expedition game,int slot)
         {
             if(!Handy(game) || Carrying(game) || Open!=game.Paused || Dragging>=0 || At(slot).Empty) return;
@@ -541,20 +555,7 @@ namespace Heliopause
 
             var item=this[slot];
             if(Outfits.Is(item)) { Close(game); game.Unpack(slot); return; }
-            if(item==Tool.Cartridge)
-            {
-                double accepted=game.FillSuit(Reserve);
-                if(accepted>0)
-                {
-                    Draw(accepted);
-                    transferEnd=Time.time+1.25f;
-                    Scoped=false;
-                    Scanner.Reset();
-                    if(!Open) game.SwitchSound(true);
-                }
-                if(Open) Inspect(game,accepted);
-                return;
-            }
+            if(item==Tool.Cartridge) { RefillSuit(game); return; }
             if(OnFoot(game)) game.Hands.StopWork();
             equipped=Holding(slot)?Tool.None:item;
             if(item==Tool.Canister) canisterSlot=slot;
@@ -864,8 +865,11 @@ namespace Heliopause
             // The builder's part strip borrows the digits while it is open.
             if(game.Build?.Digits(k)==true) return false;
             int shortcut=Hands.Digit(BeltSize), step=(k.Down(Act.NextTool)?1:0)-(k.Down(Act.PrevTool)?1:0);
-            if(k.Down(Act.Refill)) shortcut=Array.FindIndex(Store.Slots,0,BeltSize,s=>s.Item==Tool.Cartridge);
-            if(shortcut>=0) Use(game,shortcut);
+            if(k.Down(Act.Refill))
+            {
+                if(Dragging<0 && Array.Exists(Store.Slots,s=>s.Item==Tool.Cartridge)) RefillSuit(game);
+            }
+            else if(shortcut>=0) Use(game,shortcut);
             else if(step!=0) Change(game,step);
             else if(k.Down(Act.Away) && equipped!=Tool.None) { Stow(); game.SwitchSound(false); }
             else Cycle(game,k);

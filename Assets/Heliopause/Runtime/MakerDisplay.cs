@@ -11,6 +11,7 @@ namespace Heliopause
         int nextMelt;
         string idleTitle,idleDetail;
         (int used,int slots,string text) ovenSpace;
+        (int percent,string text) ovenWire;
         (int recipe,bool full,bool shortfall,bool running,bool active) ovenHeadingKey;
         string ovenHeading;
         (int recipe,string text) ovenInput;
@@ -37,6 +38,14 @@ namespace Heliopause
             var oven=kit.Oven;
             var state=oven.State;
             bool active=state.Recipe!=0;
+            // Keep the saved fraction visible even when the quest fills the idle panel.
+            int percent=oven.WirePercent;
+            if(percent>0 && (!active || Furnace.Row(state).Main!=Matter.Copper) &&
+                store.Holds(Stuff.Item(Matter.Copper))==0 && store.Holds(Tool.Wire)==0)
+            {
+                if(ovenWire.percent!=percent) ovenWire=(percent,$"Next Wire {percent}%");
+                Text(x+100,334,ovenWire.text,19,Brass,wide-100);
+            }
             // During the loading pause use the same choice as Start. An incomplete
             // recipe earlier in the table need not hold up the next batch.
             if(!active && idleFire.Changed(kit.LockerSite,oven,store,game.Creative))

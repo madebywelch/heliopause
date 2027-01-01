@@ -578,17 +578,17 @@ namespace Heliopause
             }
         }
 
-        void Tree()
+        void Tree(WillowPart part = WillowPart.Whole)
         {
             int steps = Pick(21,8,3);
-            bool willow = !ochre && lineage.World != 3 && lod < 2;
+            bool willow = !ochre && lineage.World != 3 && (lod < 2 || part != WillowPart.Whole);
             if (willow)
             {
-                WillowBole(Pick(20,7,4),steps);
-                WillowRoots();
+                WillowBole(Pick(20,7,7),Max(8,steps),part);
+                if (part != WillowPart.Log) WillowRoots();
             }
             else Core(Pick(20,7,4),steps);
-            if (lod == 0)
+            if (lod == 0 && part != WillowPart.Log)
             {
                 for (int i = 0; i < 6; i++)
                 {
@@ -613,6 +613,7 @@ namespace Heliopause
                     }
                 }
             }
+            if (part == WillowPart.Stump) return;
             if (lineage.World==3) CairnPine(steps);
             else if (ochre) CrownSpire(steps);
             else Tidewillow(steps);

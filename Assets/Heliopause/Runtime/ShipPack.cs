@@ -243,7 +243,7 @@ namespace Heliopause
 
         // Every piece in one mesh, glass after the rest in a part of its own. Each corner
         // carries its batch and the finish and body that the caller numbers.
-        internal static Mesh Gather(string name,IEnumerable<(ShipPack pack,Piece piece)> pieces,Func<Piece,(byte finish,byte body,bool clear)> number)
+        internal static Mesh Gather(string name,IEnumerable<(ShipPack pack,Piece piece)> pieces,Func<Piece,(byte finish,byte body,bool clear,ChannelPlan.Leg leg)> number)
         {
             var points=new List<Vector3>();
             var tags=new List<Color32>();
@@ -251,9 +251,21 @@ namespace Heliopause
             foreach(var (pack,piece) in pieces)
             {
                 if(piece.Empty) continue;
-                var (finish,body,clear)=number(piece);
+                var (finish,body,clear,leg)=number(piece);
                 int first=tags.Count;
                 foreach(var v in pack.Corners(piece)) points.Add(v);
+                if(leg!=null)
+                {
+                    // At 150 m and 60 degrees one 1080p pixel spans 16 cm. The tapered arm
+                    // narrows to 10 cm. Give its silhouette some overlap between pixel rows
+                    // without moving the joints or changing the normals paired with each point.
+                    var axis=leg.ankle-leg.socket;
+                    for(int i=2*first;i<points.Count;i+=2)
+                    {
+                        var radial=Vector3.ProjectOnPlane(points[i]-leg.socket,axis);
+                        points[i]+=radial.normalized*.055f;
+                    }
+                }
                 var tag=new Color32(Batch(piece.Path,piece.Name),finish,body,0);
                 for(int i=0;i<piece.Vertices;i++) tags.Add(tag);
                 var own=pack.data.AsSpan(piece.Faces,piece.Indices*(piece.Small ? 2 : 4));

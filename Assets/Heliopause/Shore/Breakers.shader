@@ -4,6 +4,8 @@ Shader "Heliopause/Breakers"
     {
         [HideInInspector] _RiverSurface ("Contact water", Float) = 0
         [HideInInspector] _HorizonBand ("Outer water", Float) = 0
+        [HideInInspector] _SeaCompare ("Sea coverage test", Float) = 8
+        [HideInInspector] _SeaWriteMask ("Sea coverage bit", Float) = 1
         [HideInInspector] _MainTex ("Previous displacement", 2D) = "black" {}
     }
     SubShader
@@ -24,6 +26,17 @@ Shader "Heliopause/Breakers"
         Pass
         {
             Tags { "LightMode"="UniversalForwardOnly" }
+            // Only surviving sea samples mark bit 0. At a submerged outlet
+            // the river fills uncovered samples even when swell and channel
+            // project differently, without tinting the same rock twice.
+            Stencil
+            {
+                Ref 1
+                ReadMask 1
+                WriteMask [_SeaWriteMask]
+                Comp [_SeaCompare]
+                Pass Replace
+            }
             Blend One OneMinusSrcAlpha
             HLSLPROGRAM
             #pragma target 3.5
@@ -89,13 +102,16 @@ Shader "Heliopause/Breakers"
                     o.crest = float2(p.y,0);
                     // The last submerged row belongs to the sea. Settle
                     // downhill ripples as the two datums converge.
-                    o.gradient = slope*(_RiverTreeOn>.5 ? smoothstep(0,.35,p.y) : 1);
+                    float inland = _RiverTreeOn>.5 ? smoothstep(0,.35,p.y) : 1;
+                    o.gradient = slope*inland;
                     // ContactVertex rounds distant ridges. A narrow channel
                     // rises with its banks there. Preserve the water column
                     // by moving the drawn sheet with the bed, never the datum.
                     float bed = SeaBed(p.xz).x;
                     float rangeToBed = ContactRange(p.xz-_GroundObserver.xz,bed,_GroundObserver.y);
                     float rounding = ContactWeights(Highland(_WorldVariant),rangeToBed,min(_GroundCoverage,363)).x;
+                    // At the mouth the sea grid stays on the wave datum.
+                    rounding *= inland;
                     if (rounding>0 && UplandEdge(p.xz,0)>=4)
                         p.y += rounding*RidgeOffset(p.xz);
                     o.pos = TransformObjectToWorld(p);
@@ -208,7 +224,14 @@ Shader "Heliopause/Breakers"
                 float standing;
                 float3 bed = SeaBed(i.seaUV,standing);
                 #ifndef _DECK_WATER
-                if (_RiverActive>.5) clip(river ? standing-.001 : .001-standing);
+                if (_RiverActive>.5)
+                {
+                    // A swell projects past or short of the flat river edge.
+                    // Keep sea triangles under the lip where the bed is already
+                    // flooded, so a grazing ray cannot slip between the grids.
+                    float overlap = _RiverTreeOn>.5 ? .02*smoothstep(0,.35,-_SurfDomain.x-bed.x) : 0;
+                    clip(river ? standing-.001 : .001+overlap-standing);
+                }
                 #endif
                 float2 coast = Coast(i.seaUV);
                 float column = standing-_SurfDomain.x-bed.x;

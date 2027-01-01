@@ -33,7 +33,7 @@ namespace Heliopause
             return false;
         }
 
-        // Standing collision cylinders intersecting a local disc, in world metres.
+        // Standing trunk and stump cylinders intersecting a local disc, in world metres.
         // The caller supplies this world's rock footprints and authoritative cuts.
         // No scene, streamed terrain, physics or change of the active planet.
         internal static void SolidTrunks(int world,double east,double north,float reach,FloraHistory history,
@@ -67,8 +67,16 @@ namespace Heliopause
                         out uint state,out float u,out float v);
                     double e=x+u,b=z+v,dx=e-east,dz=b-north;
                     double square=dx*dx+dz*dz;
-                    if(square>margin*margin || history.confirmed.ContainsKey((world,seed,
-                        i*rows+a%rows,j*rows+a/rows))) continue;
+                    if(square>margin*margin) continue;
+                    history.confirmed.TryGetValue((world,seed,i*rows+a%rows,j*rows+a/rows),out var cut);
+                    var log=cut.log;
+                    if(log!=null)
+                    {
+                        if(world!=0 || Homes.Overgrown(world,e,b,0)) continue;
+                        // Like LostSupport, retire the pair if the log bed was dug away.
+                        double le=e+log.Displacement.x,ln=b+log.Displacement.z;
+                        if(GroundLedger.Disturbed(world,le,ln) || Struck(world,le,ln)) continue;
+                    }
                     float grove=1;
                     if(rows!=TreeRows && !InGrove(e,b,site,out grove)) continue;
                     float growth=Habitat.Regrowth(world,e,b,0);
@@ -89,11 +97,19 @@ namespace Heliopause
                     if(family!=0) line=FloraLineage.For(world,0,variant,family);
                     // Age and mutation are deterministic. Bound the effect of
                     // local weather and litter by using full resource supply.
-                    if(rows!=TreeRows && !WoodEdge(point,in habitat,in line,site)) continue;
-                    scale*=FloraEcology.At(in line,site,1,1,1,LifeClock.Now,mixedAges:rows!=TreeRows).Scale;
-                    if(world==2) scale=Mathf.Max(Wickwood.Minimum,scale);
+                    if(log!=null)
+                    {
+                        scale=log.Scale;
+                        rotation=log.initial;
+                    }
+                    else
+                    {
+                        if(rows!=TreeRows && !WoodEdge(point,in habitat,in line,site)) continue;
+                        scale*=FloraEcology.At(in line,site,1,1,1,LifeClock.Now,mixedAges:rows!=TreeRows).Scale;
+                        if(world==2) scale=Mathf.Max(Wickwood.Minimum,scale);
+                    }
                     float root=y-TreeBurial*scale;
-                    var stem=FloraGeometry.GrowTrunk(line);
+                    var stem=log==null?FloraGeometry.GrowTrunk(line):FloraGeometry.WillowStump(line);
                     stem.TrunkBounds(rotation,out float radius,out float low,out float high);
                     radius*=scale;
                     // A listener may need to regenerate a rock tile. Only ask

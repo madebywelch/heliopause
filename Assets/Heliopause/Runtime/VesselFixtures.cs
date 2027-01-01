@@ -234,7 +234,7 @@ namespace Heliopause
 
         // Her lamps stand where the model has them. The ones outside go with the
         // porch, because the helm has no other switch for them.
-        static string Circuit(string driller) => driller switch
+        internal static string Circuit(string driller) => driller switch
         {
             "head" or "red"=>"Landing", "site" or "tower" or "porch"=>"Porch", "well" or "lock" or "hold"=>"Deck", "shop"=>"Galley", "cab" or "cabin"=>"Cabin",
             "helm"=>"Cab", "bunk" or "reading"=>"Reading", "toilet"=>"Washroom",

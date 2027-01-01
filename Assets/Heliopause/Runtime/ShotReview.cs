@@ -141,8 +141,12 @@ namespace Heliopause
         internal bool Dismiss(bool discard=false,bool allowStay=false)
         {
             // A draft stays editable. Clearing a reopened draft's note also updates the file.
-            if(!discard && Reviewing && !Frozen && (Note!="" || Pending) && Problem(Note)=="" &&
-                !Keep(Report.Write(Note,Image.Span),false) && allowStay) return false;
+            // A note that breaks a rule is never written, so only staying open keeps it.
+            if(!discard && Reviewing && !Frozen)
+            {
+                bool kept=Problem(Note)=="" && (Note=="" && !Pending || Keep(Report.Write(Note,Image.Span),false));
+                if(!kept && allowStay) return false;
+            }
             ForgetDelivery();
             waitingForFile=false;
             TooLarge=false;
@@ -324,7 +328,7 @@ namespace Heliopause
         Snapshots shots;
         GUIStyle noteStyle;
         int returnFocus;
-        bool focusNote,confirmDiscard,reportTooLarge;
+        bool focusNote,confirmDiscard,reportTooLarge,closeRefused;
         float openedAt;
         (string name,string value)[] summary;
         string[] everything;
@@ -356,7 +360,7 @@ namespace Heliopause
         void BeginReview(int focus)
         {
             returnFocus=focus;
-            confirmDiscard=false;
+            confirmDiscard=closeRefused=false;
             focusNote=!shots.Frozen;
             openedAt=Time.unscaledTime;
         }
@@ -375,12 +379,18 @@ namespace Heliopause
             if(shots.Sending || shots.Arrived) return;
             if(!confirmDiscard) { confirmDiscard=true; return; }
             confirmDiscard=false;
-            if(shots.RemovePending()) CloseReview(true);
+            // With a refused note Close is no way out, so a file that cannot be deleted must not block this one.
+            if(shots.RemovePending() || Snapshots.Problem(shots.Note)!="") CloseReview(true);
         }
 
         void CloseReview(bool discard=false)
         {
-            if(!shots.Dismiss(discard,Choosing && shots.SafeReview)) return;
+            if(!shots.Dismiss(discard,Choosing && shots.SafeReview))
+            {
+                closeRefused=true;
+                confirmDiscard=false;
+                return;
+            }
             summary=null;
             everything=null;
             caughtAt=Time.frameCount;
@@ -482,6 +492,7 @@ namespace Heliopause
             if(Event.current.type is EventType.Repaint or EventType.ScrollWheel) DrawReportDetails();
             string issue=shots.NoteIssue;
             string say=shots.Said ?? (issue==""?"Closing keeps one report with a note on this device.":issue);
+            if(closeRefused && issue!="") say=issue+" Or choose Discard report.";
             if(confirmDiscard) say="Discard this report? The screenshot stays in Shots.";
             Plain(0,542,say,16,confirmDiscard?CabinLight.Flare:shots.Arrived || shots.Sending?water:shots.Said!=null || issue!=""?amber:muted,932,TextAnchor.MiddleLeft);
             if(shots.Frozen && !shots.Arrived && !shots.Sending && !shots.Refused && !confirmDiscard)

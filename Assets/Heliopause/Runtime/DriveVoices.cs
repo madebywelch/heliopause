@@ -108,7 +108,8 @@ namespace Heliopause
                 {
                     var child=new GameObject("Nearby Swift jets");
                     child.transform.SetParent(ship,false);
-                    neighbours=owner.Own(child.AddComponent<AudioSource>());
+                    // Like CrewVoices, never spend a local start in the next census.
+                    neighbours=child.AddComponent<AudioSource>();
                     neighbours.playOnAwake=false;
                     neighbours.loop=true;
                     neighbours.clip=roar.clip;
