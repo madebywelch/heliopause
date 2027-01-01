@@ -376,7 +376,7 @@ namespace Heliopause
             if(Wanted("home-lamps")) yield return Lamps();
             if(Wanted("home-calm")) yield return Calm();
             if(only.StartsWith("home-compost")) yield return Compost();
-            if(Wanted("home-order") || only is "home-furnace" or "home-workshop-mark" or "home-quests" or "home-quest-keys" or "home-attributes" or "home-oil-plan") yield return PrinterOrder();
+            if(Wanted("home-order") || only is "home-furnace" or "home-workshop-mark" or "home-quests" or "home-quest-keys" or "home-attributes" or "home-oil-plan" or "home-copper-plan") yield return PrinterOrder();
             if(Wanted("home-lived") || only=="home-chair") yield return Lived();
             if(Wanted("home-printer") || only is "home-printer-door" or "home-printer-dead") yield return LargePrinter();
             if(Wanted("home-visor")) yield return VisorStrip();
@@ -1151,7 +1151,7 @@ namespace Heliopause
             Fit(site,HomeKind.Battery,new Vector3(6.6f,0,-1.1f),0,HomeMount.Floor);
             Fill(site,9);
             yield return Settle(120);
-            if(only is "home-workshop-mark" or "home-quests" or "home-quest-keys" or "home-attributes" or "home-oil-plan")
+            if(only is "home-workshop-mark" or "home-quests" or "home-quest-keys" or "home-attributes" or "home-oil-plan" or "home-copper-plan")
             {
                 var hud=game.GetComponent<Instruments>();
                 hud.enabled=true;
@@ -1179,6 +1179,55 @@ namespace Heliopause
                     yield return frames(22);
                     keepsake("bars-out-pad");
                     device.SetValue(game.Hands,false);
+                    Clear();
+                    yield break;
+                }
+                if(only=="home-copper-plan")
+                {
+                    Ledger.Workshop=0;
+                    game.Stores.Clear();
+                    game.Pack.Store.Clear();
+                    game.BeginQuests(new JourneyRecord { Learned=new[]{ (int)Tool.Lamp }, PinnedQuest=(int)Quest.Lamp,
+                        PersonalQuests=(1<<(int)Quest.Iron)|(1<<(int)Quest.Graphite), WorkshopQuests=QuestBits.Workshop & 63 });
+                    Require(game.QuestDone(Quest.Lamp) && game.QuestPin==Quest.Lamp && !game.QuestDone(Quest.Copper),"old lamp offers copper without pinning");
+                    QuestPlan Plan() => game.QuestText((int)Quest.Copper,site);
+                    Require(!Plan().Checked(0),"box needs materials");
+                    game.Pack.Store.Put(Tool.Steel,4,10);
+                    game.Pack.Store.Put(Tool.Carbon,1,11);
+                    Require(Plan().Checked(0) && Plan().Machine==HomeKind.Printer,"existing steel and carbon count");
+                    yield return Aim(World(site,fire.Position+new Vector3(0,.92f,-.35f)));
+                    game.OpenQuests();
+                    hud.QuestInput(Instruments.MenuStep.Down);
+                    var input=typeof(Hands).GetProperty("OnPad");
+                    foreach(bool wide in new[]{false,true})
+                    {
+                        resizeBoard(wide?2560:1920,1080);
+                        input.SetValue(game.Hands,wide);
+                        yield return frames(20);
+                        keepsake(wide?"copper-plan-pad":"copper-plan");
+                    }
+                    game.CloseQuests();
+                    input.SetValue(game.Hands,false);
+                    game.QuestPin=Quest.Copper;
+                    Require(game.Manifest.Box(game.FreightPeer),"take printed box");
+                    var load=game.Manifest.CarriedBy(game.FreightPeer);
+                    game.Pack.Store.Clear();
+                    Require(Plan().Checked(1) && !Plan().Checked(3),"box already paid for");
+                    load.Stage=FreightStage.Slung;
+                    load.Carrier=-1;
+                    Require(Plan().Checked(2) && Plan().Gather==Matter.Copper,"slung box calls for copper scan");
+                    load.Take(Stuff.Lump(Matter.Copper,.75f));
+                    Require(Plan().Checked(3) && !game.QuestDone(Quest.Copper),"one lump ready to fly");
+                    var bin=new ItemStore(ItemStore.Locker);
+                    for(int i=0;i<Furnace.Half;i++) bin.Slots[i]=Stuff.Lump(Matter.Iron,.7f);
+                    Require(Expedition.Unload(Ledger,bin,load,out var left)==0 && left.Count==1 && !game.QuestDone(Quest.Copper),"full tray keeps copper");
+                    bin.Slots[0]=default;
+                    Require(Expedition.Unload(Ledger,bin,load,out left)==1 && left.Count==0 && game.QuestDone(Quest.Copper),"partial load completes on transfer");
+                    var save=new JourneyRecord();
+                    game.CaptureQuests(save);
+                    Ledger.Workshop=0;
+                    game.BeginQuests(save);
+                    Require(game.QuestDone(Quest.Copper) && !game.QuestDone(Quest.Oil),"copper receipt survives Continue independently of oil");
                     Clear();
                     yield break;
                 }
@@ -1234,6 +1283,7 @@ namespace Heliopause
                 }
                 else if(oil)
                 {
+                    yield return Tap(Key.DownArrow); // Copper by air
                     yield return Tap(Key.DownArrow);
                     yield return frames(12);
                     keepsake("oil-canister");

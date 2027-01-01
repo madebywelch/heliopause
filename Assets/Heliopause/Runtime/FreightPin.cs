@@ -45,6 +45,8 @@ namespace Heliopause
         public bool SlingPin(out Vector3 point)
         {
             point=default;
+            if(questCard.width>0 && visorQuest==Quest.Copper && !game.QuestDone(visorQuest) &&
+                visorPlan.Stage!=QuestStage.HangBox) return false;
             return CanShowPin() && Inventory.OnFoot(game) && game.Freight?.CarriedBy(game.FreightPeer)!=null &&
                 game.SlingPoint(out point);
         }

@@ -62,9 +62,10 @@ namespace Heliopause
         }
 
         // The array is made anew, because a crewmate's copy may still hold the old one.
+        [NonSerialized] internal bool TippingPending;
         internal int Take(in ItemStack from)
         {
-            if(Kind!=FreightKind.Ore || !Stuff.IsOre(from.Item) || from.Count==0) return 0;
+            if(TippingPending || Kind!=FreightKind.Ore || !Stuff.IsOre(from.Item) || from.Count==0) return 0;
             int left=Math.Min(from.Count,Most-Filled), all=left;
             double each=from.Charge/from.Count;
             var next=new List<ItemStack>(Lumps??Array.Empty<ItemStack>());
@@ -397,41 +398,58 @@ namespace Heliopause
             }
             if(focus==Use.Home && TipBox(out var box) && homeView.Site.Lockers.TryGetValue(homeFitting,out var store))
             {
-                // The host keeps the books of this home, and has no word for it yet.
-                if(Crew?.Active==true && !Crew.IsHost) { Notify("Only the host can tip a box in here"); return; }
-                var rest=new List<ItemStack>();
-                int n=0;
-                foreach(var stack in box.Lumps)
+                if(Crew is { Active:true, IsHost:false })
                 {
-                    var s=stack;
-                    for(int pass=0;pass<2;pass++)
-                        for(int i=0;i<Furnace.Half && s.Count>0;i++)
-                        {
-                            ref var slot=ref store.Slots[i];
-                            if(pass==0 ? slot.Item!=s.Item : !slot.Empty) continue;
-                            int fits=Math.Min(s.Count,Stuff.Lumps-slot.Count);
-                            if(fits<=0) continue;
-                            double share=s.Charge*fits/s.Count;
-                            slot.Item=s.Item;
-                            slot.Count+=(byte)fits;
-                            slot.Charge+=share;
-                            s.Count-=(byte)fits;
-                            s.Charge=Math.Max(0,s.Charge-share);
-                            n+=fits;
-                        }
-                    if(s.Count>0) rest.Add(s);
+                    if(box.Stage!=FreightStage.Carried) Notify("Pick up the ore box to tip it.");
+                    else Crew.Get<CrewHomes>().Tip(homeView.Site,homeFitting,box);
+                    return;
                 }
-                if(n==0) { Notify("The furnace is full"); return; }
+                int n=Unload(Home.Ledger,store,box,out var rest);
+                if(n==0) { Notify("The furnace tray is full."); return; }
                 // Centre of the input tray in MakerFurnace, just above its floor.
                 var fitting=homeView.Site.Fittings[homeFitting];
                 var tray=homeView.Root.TransformPoint(fitting.Position+fitting.Rotation*new Vector3(-.285f,.84f,.405f));
                 Goods.Flight.Pour(BoxPlace(box),tray,box,n);
-                store.Revision++;
-                box.Hold(rest);
-                Home.Touch();
-                if(sounds) sounds.Cargo(false);
-                Notify($"{n*Stuff.LumpKg:0} kg into the furnace"+(rest.Count>0?". It is full now":""),2.5f);
+                FinishTip(box,n,rest);
             }
+        }
+
+        internal void FinishTip(Shipment box,int n,List<ItemStack> rest)
+        {
+            box.Hold(rest);
+            Home.Touch();
+            if(sounds) sounds.Cargo(false);
+            Notify($"{n*Stuff.LumpKg:0} kg into the furnace"+(rest.Count>0?". Tray full":""),2.5f);
+        }
+
+        // Count only what crossed into the input tray, before a hot furnace can consume it.
+        internal static int Unload(HomeLedger ledger,ItemStore store,Shipment box,out List<ItemStack> rest)
+        {
+            rest=new List<ItemStack>();
+            int n=0;
+            foreach(var stack in box.Lumps)
+            {
+                var s=stack;
+                for(int pass=0;pass<2;pass++)
+                    for(int i=0;i<Furnace.Half && s.Count>0;i++)
+                    {
+                        ref var slot=ref store.Slots[i];
+                        if(pass==0 ? slot.Item!=s.Item : !slot.Empty) continue;
+                        int fits=Math.Min(s.Count,Stuff.Lumps-slot.Count);
+                        if(fits<=0) continue;
+                        double share=s.Charge*fits/s.Count;
+                        slot.Item=s.Item;
+                        slot.Count+=(byte)fits;
+                        slot.Charge+=share;
+                        s.Count-=(byte)fits;
+                        s.Charge=Math.Max(0,s.Charge-share);
+                        n+=fits;
+                        if(s.Item==Stuff.Item(Matter.Copper)) ledger.Workshop|=QuestBits.Copper;
+                    }
+                if(s.Count>0) rest.Add(s);
+            }
+            if(n>0) store.Revision++;
+            return n;
         }
 
         // The box in hand, or one that stands beside the furnace that is looked at.

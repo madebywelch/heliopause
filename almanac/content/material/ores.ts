@@ -17,7 +17,7 @@ import {
 export default {
   name: "Ores",
   since: "0070",
-  changed: "0479",
+  changed: "0486",
   related: [
     "cellarer",
     "soil-hose",
@@ -90,7 +90,7 @@ export default {
     {
       // Runtime/QuestText.cs (GraphiteFlight, LandingStep), PlaceMarks.cs, PulseOverlay.cs.
       heading: "Fly to the graphite",
-      body: "With Find graphite pinned, watch the top left of the windscreen. Start the engines with I and hold Space to lift off. Steer towards the arrow and press W to fly. When the quest calls for brakes, hold X until Swift slows. Lower the gear with L if needed and tap C to descend over flat ground.\nOlder journeys can put graphite farther away. On foot, walk towards the marker and watch the distance shrink. Select Dig and aim at the patch of ground under the marker.",
+      body: "With Find graphite pinned, watch the top left of the windscreen. Start the engines with I and hold Space to lift off. Steer towards the arrow and press W to fly. When the quest says to brake, tap X or Circle. Wait for Swift to slow down. If the gear is up, lower it with L or D-pad up. Over flat, dry ground, hold only C or L2 until touchdown.\nOlder journeys can put graphite farther away. On foot, walk towards the marker and watch the distance shrink. Select Dig and aim at the patch of ground under the marker.",
       picture: {
         src: "/0470-lift.webp",
         alt: "Find graphite prompts the pilot to hold Space. In this flight the arrow points to graphite 2.7 km away.",

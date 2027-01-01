@@ -1,3 +1,7 @@
+0490
+- After the hand lamp, fly copper home in an ore box
+- Gravel lies in tighter patches on Vesper's Sun flats
+
 0489
 - Holding E to take the helm no longer rolls Swift onto her side
 - The power post recipe says when to stop Swift's engines

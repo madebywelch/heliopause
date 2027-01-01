@@ -44,7 +44,7 @@ namespace Heliopause
     // light are worked out again on every machine.
     internal sealed partial class CrewHomes : CrewReplica
     {
-        internal enum Kind : byte { Request, Refused, Done, Site, Gone, Stock, Locker, Ask, Grant, Power, Moved, Order, Answer, Got, Bring, Fire, Robots, Build, Receipt, Waits, BedRefused, Workshop, WorkshopHistory, BuyPrint, PrintReceipt, ChargeRobot, RobotPaid }
+        internal enum Kind : byte { Request, Refused, Done, Site, Gone, Stock, Locker, Ask, Grant, Power, Moved, Order, Answer, Got, Bring, Fire, Robots, Build, Receipt, Waits, BedRefused, Workshop, WorkshopHistory, BuyPrint, PrintReceipt, ChargeRobot, RobotPaid, TipBox, Tipped }
         const float Patience=1.5f;
 
         // What the others were last told about one home.
@@ -518,6 +518,7 @@ namespace Heliopause
 
         public override void Dispose()
         {
+            if(tipping!=null) tipping.TippingPending=false;
             if(pocket>=0)
             {
                 game.Pack.Store.Reserved=-1;
@@ -558,7 +559,7 @@ namespace Heliopause
         }
 
         // A guest has one question open at a time.
-        internal bool Busy => Building!=0 || pocket>=0 || Time.unscaledTime<waiting;
+        internal bool Busy => tipping!=null || Building!=0 || pocket>=0 || Time.unscaledTime<waiting;
         internal bool LockerBusy => Busy || order.open || crew.Returning || crew.Get<CrewWells>() is { Operating:true };
         internal bool AwaitingLocker => pocket>=0;
         internal int Building { get; private set; }
@@ -1508,6 +1509,78 @@ namespace Heliopause
             return true;
         }
 
+        // The guest owns the box. Freeze its contents until the host answers
+        // with exactly what was left over, even if the player sets it down.
+        Shipment tipping;
+        internal void Tip(HomeSite site,ushort locker,Shipment box)
+        {
+            if(LockerBusy) return;
+            tipping=box;
+            box.TippingPending=true;
+            Send(Pack(w=>
+            {
+                w.Write((byte)Kind.TipBox);
+                w.Write(site.Id); w.Write(locker); w.Write(box.Id); w.Write(box.Revision);
+            }),0);
+        }
+
+        bool ServeTip(int source,BinaryReader r)
+        {
+            var site=Ledger.Find(r.ReadByte());
+            ushort locker=r.ReadUInt16();
+            string id=r.ReadString();
+            int revision=r.ReadInt32();
+            if(!End(r)) return false;
+            var box=Pilot(source)?.Mirror?.CarriedBy(source);
+            int moved=-1;
+            List<ItemStack> rest=null;
+            if(box is { Kind:FreightKind.Ore, Filled:>0 } && box.Id==id && box.Revision==revision &&
+                site!=null && site.Fittings.TryGetValue(locker,out var oven) && oven.Kind==HomeKind.Furnace &&
+                site.Lockers.TryGetValue(locker,out var store) && world.Reaches(source,site,oven.Position))
+            {
+                moved=Expedition.Unload(Ledger,store,box,out rest);
+                if(moved>0)
+                {
+                    box.Hold(rest);
+                    game?.Home.Touch();
+                }
+                Send(Contents(site,locker,store),source);
+            }
+            Send(Pack(w=>
+            {
+                w.Write((byte)Kind.Tipped); w.Write(moved);
+                if(moved<=0) return;
+                w.Write((byte)rest.Count);
+                foreach(var stack in rest) CrewGear.State.Write(w,stack);
+            }),source);
+            return true;
+        }
+
+        bool Tipped(BinaryReader r)
+        {
+            int moved=r.ReadInt32();
+            if(tipping==null || moved< -1 || moved>tipping.Filled) return false;
+            var rest=new List<ItemStack>();
+            if(moved>0)
+            {
+                int left=tipping.Filled-moved;
+                for(int n=r.ReadByte();n>0;n--)
+                {
+                    var stack=CrewGear.State.Stack(r);
+                    if(!stack.Valid || stack.Empty || !Stuff.IsOre(stack.Item)) return false;
+                    rest.Add(stack);
+                    left-=stack.Count;
+                }
+                if(left!=0) return false;
+            }
+            if(!End(r)) return false;
+            tipping.TippingPending=false;
+            if(moved>0) game.FinishTip(tipping,moved,rest);
+            else game.CrewNotice(moved==0?"The furnace tray is full.":"Hold the box near the furnace and try again.");
+            tipping=null;
+            return true;
+        }
+
         bool Serve(int source,BinaryReader r)
         {
             byte id=r.ReadByte();
@@ -1567,6 +1640,7 @@ namespace Heliopause
             var kind=(Kind)r.ReadByte();
             if(crew.IsHost)
             {
+                if(kind==Kind.TipBox) return ServeTip(source,r);
                 if(kind==Kind.Ask) return Serve(source,r);
                 if(kind==Kind.RobotPaid) return ChargeRobot(source,r);
                 if(kind==Kind.Moved) return Book(source,r);
@@ -1595,6 +1669,7 @@ namespace Heliopause
             if(source!=0) return false;
             switch(kind)
             {
+                case Kind.Tipped: return Tipped(r);
                 case Kind.Workshop:
                 case Kind.WorkshopHistory:
                     int bits=r.ReadInt32();

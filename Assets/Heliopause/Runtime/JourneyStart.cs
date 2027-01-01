@@ -60,7 +60,7 @@ namespace Heliopause
             {
                 Quest.Iron=>Matter.Iron,
                 Quest.Graphite=>Matter.Graphite,
-                Quest.Lamp=>QuestText((int)QuestPin).Gather,
+                Quest.Lamp or Quest.Copper=>QuestText((int)QuestPin).Gather,
                 _=>Matter.Air
             };
         }

@@ -612,10 +612,14 @@
                 [branch] if (_BiomeLand>.5 && _WorldVariant==0 && bands.x>0 && dist<26)
                     shatter = bands.x*(1-beach)*(1-saturate(scar.a+cutShare))*smoothstep(.18,.62,
                         i.cover.y+.45*WindScour(normalize(i.normal),seaUV,dist/max(1,_ScaledScreenParams.y))+.30*(gritBand.r-.5));
+                // A mixed apron still has whole, close-set stones. On the dry
+                // silt only the coarser streaks carry them. Leave channels bare.
+                float coarse = smoothstep(.35,.62,gritBand.r+.24*(split.r-.5));
+                float pavement = smoothstep(.035,.32,sorted.x+.45*coarse*sorted.y);
                 // Whatever trod here drove the loose pieces under.
                 if (ground>0 && (cutShare<=0 || n.y>.8))
                     litter = FindLitter(local.xz,turf,soil,gravel,sunward,dist,saturate(max(tread.packing,-22*tread.height)),beach,shatter,
-                        sorted.x*(1-beach)*(1-turf)*(1-scar.a));
+                        pavement*(1-beach)*(1-turf)*(1-scar.a));
                 // Freshly split faces are dark slate, not yet stained by the soil.
                 litter.tone *= lerp(1,float3(.58,.64,.72),shatter*litter.stone);
 

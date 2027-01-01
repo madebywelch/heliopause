@@ -4,19 +4,20 @@ using Tool=Heliopause.Inventory.Tool;
 namespace Heliopause
 {
     // Bit positions in the journey and the crew's home history. Append only.
-    internal enum Quest { Iron, Room, Furnace, Graphite, Power, Steel, Seat, Lamp, Oil, Canister }
+    internal enum Quest { Iron, Room, Furnace, Graphite, Power, Steel, Seat, Lamp, Oil, Canister, Copper }
 
     internal static class QuestBits
     {
         // The list follows the route, independently of saved bit positions.
         internal static readonly Quest[] Order={ Quest.Iron, Quest.Room, Quest.Furnace, Quest.Graphite,
-            Quest.Power, Quest.Steel, Quest.Lamp, Quest.Canister, Quest.Oil, Quest.Seat };
-        internal static bool Optional(Quest q) => q is Quest.Seat or Quest.Canister or Quest.Oil;
+            Quest.Power, Quest.Steel, Quest.Lamp, Quest.Copper, Quest.Canister, Quest.Oil, Quest.Seat };
+        internal static bool Optional(Quest q) => q is Quest.Copper or Quest.Seat or Quest.Canister or Quest.Oil;
         internal const int Canister=1<<(int)Quest.Canister;
         internal const int Seat=1<<(int)Quest.Seat;
         internal const int Personal=Canister | 1<<(int)Quest.Iron | 1<<(int)Quest.Graphite | 1<<(int)Quest.Lamp;
         internal const int Oil=1<<(int)Quest.Oil;
-        internal const int Workshop=Seat | Oil | 1<<(int)Quest.Room | 1<<(int)Quest.Furnace | 1<<(int)Quest.Power | 1<<(int)Quest.Steel;
+        internal const int Copper=1<<(int)Quest.Copper;
+        internal const int Workshop=Copper | Seat | Oil | 1<<(int)Quest.Room | 1<<(int)Quest.Furnace | 1<<(int)Quest.Power | 1<<(int)Quest.Steel;
 
         internal static int Acquisition(Tool item)
         {

@@ -101,7 +101,7 @@ namespace Heliopause
             bool enabled=GUI.enabled;
             GUI.enabled=enabled && game.Pack.Dragging<0;
             int target=packPlan.Machine==HomeKind.Printer && !home?
-                Print.Row(game.QuestPin==Quest.Lamp?Tool.Lamp:Tool.Canister)-1:-1;
+                Print.Row(QuestPrint(game.QuestPin))-1:-1;
             int goal=prints.IndexOf(target);
             if(last>0 && busy<0)
             {
@@ -219,8 +219,8 @@ namespace Heliopause
                 row.Fitting==HomeKind.Lamp?"Lights a room using home power. Select it on the belt to place it.":
                 row.Fitting==HomeKind.Printer?"Place on a finished floor. Needs power to print suits and equipment.":row.Makes==Tool.Cartridge?about.Purpose+" Comes empty.":about.Purpose;
 
-            bool matching=goods.Yard==null && !state.Starved && (row.Makes is Tool.Canister or Tool.Lamp) &&
-                (row.Makes==Tool.Lamp?game.QuestPin==Quest.Lamp:game.QuestPin is Quest.Canister or Quest.Oil);
+            bool matching=goods.Yard==null && !state.Starved && game.QuestPin is (Quest.Canister or Quest.Lamp or Quest.Oil or Quest.Copper) &&
+                row.Makes==QuestPrint(game.QuestPin);
             if(!matching || !MachineQuest(HomeKind.Printer,null,new Rect(648,531,492,100)))
                 Paragraph(new Rect(648,531,492,100),purpose,17,SteelText);
             if(!busy)

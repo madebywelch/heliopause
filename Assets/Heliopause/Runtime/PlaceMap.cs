@@ -120,7 +120,7 @@ namespace Heliopause
             questHome=null;
             if(!game.Poor || game.QuestsHidden || game.QuestDone(game.QuestPin) || residence[world]==null) return;
             var machine=game.QuestPin switch {
-                Quest.Furnace or Quest.Power or Quest.Steel or Quest.Canister or Quest.Seat or Quest.Lamp=>HomeKind.Furnace,
+                Quest.Furnace or Quest.Power or Quest.Steel or Quest.Canister or Quest.Seat or Quest.Lamp or Quest.Copper=>HomeKind.Furnace,
                 Quest.Oil=>HomeKind.OilTank,
                 _=>HomeKind.None
             };

@@ -58,6 +58,8 @@ namespace Heliopause
             else if(questCard.width>0 && !game.QuestDone(visorQuest) && (visorQuest==Quest.Iron ||
                 !game.Outside && visorSite!=null && visorPlan.Stage!=QuestStage.Supplies && visorQuest is Quest.Power or Quest.Furnace or Quest.Steel))
                 ExitOrIronMark(w,h,scale);
+            else if(questCard.width>0 && visorPlan.Stage is QuestStage.PickBox or QuestStage.LowerBox && !game.QuestDone(visorQuest))
+                BoxMark(w,h,scale);
             else if(questCard.width>0 && visorPlan.Oil!=OilTarget.None && !game.QuestDone(visorQuest))
                 OilMark(w,h,scale);
             else if(questWorkshop!=null && near) WorkshopMark(questWorkshop,w,h,scale);

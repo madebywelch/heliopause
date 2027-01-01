@@ -40,8 +40,13 @@ namespace Heliopause
 
     public sealed partial class Instruments
     {
-        static int QuestCount => QuestBits.Order.Length;
-        readonly string[] questNames=new string[QuestCount];
+        bool OfferCopper => game.QuestDone(Quest.Lamp) || game.QuestPin==Quest.Copper;
+        int QuestCount => QuestBits.Order.Length-(OfferCopper?0:1);
+        static Tool QuestPrint(Quest quest) => quest switch
+        {
+            Quest.Copper=>Tool.Box, Quest.Lamp=>Tool.Lamp, _=>Tool.Canister
+        };
+        readonly string[] questNames=new string[QuestBits.Order.Length];
         Quest preview;
         bool questAction;
         int firstStep,lastStep;
@@ -55,7 +60,7 @@ namespace Heliopause
             Quest.Furnace=>Quest.Room,
             Quest.Power=>Quest.Furnace,
             Quest.Steel=>Quest.Power,
-            Quest.Seat or Quest.Canister or Quest.Lamp=>Quest.Steel,
+            Quest.Seat or Quest.Canister or Quest.Lamp or Quest.Copper=>Quest.Steel,
             Quest.Oil=>Quest.Canister,
             _=>null
         };
@@ -69,7 +74,7 @@ namespace Heliopause
             firstStep=0;
             questAction=false;
             game.QuestResultUntil=0;
-            for(int i=0;i<QuestCount;i++) questNames[i]??=game.QuestText(i).Name;
+            for(int i=0;i<questNames.Length;i++) questNames[i]??=game.QuestText(i).Name;
         }
 
         void PinPreview()
@@ -123,7 +128,9 @@ namespace Heliopause
             else if(move!=0)
             {
                 recipes.Clear();
-                preview=QuestBits.Order[(System.Array.IndexOf(QuestBits.Order,preview)+move+QuestCount)%QuestCount];
+                var order=QuestBits.Order;
+                do preview=order[(System.Array.IndexOf(order,preview)+move+order.Length)%order.Length];
+                while(preview==Quest.Copper && !OfferCopper);
                 firstStep=0;
             }
             return false;
@@ -160,7 +167,7 @@ namespace Heliopause
             {
                 Quest.Iron=>Stuff.Item(Matter.Iron), Quest.Graphite=>Stuff.Item(Matter.Graphite),
                 Quest.Room=>Tool.Kit, Quest.Steel=>Tool.Steel, Quest.Canister=>Tool.Canister,
-                Quest.Lamp=>Tool.Lamp, _=>Tool.Builder
+                Quest.Lamp=>Tool.Lamp, Quest.Copper=>Tool.Box, _=>Tool.Builder
             },RowIcon(box));
         }
 
@@ -300,16 +307,18 @@ namespace Heliopause
             string points=game.FreePoints>0?$"  (+{game.FreePoints})":"";
             if(KitButton(attributes,key+"   Attributes"+points,game.FreePoints>0 && !game.Hands.OnPad,game.Hands.On(attributes)))
                 QuestInput(MenuStep.LastPage);
-            int count=0;
-            for(int i=0;i<QuestCount;i++)
+            int count=0,index=0;
+            int pitch=566/QuestCount;
+            foreach(var quest in QuestBits.Order)
             {
-                var quest=QuestBits.Order[i];
+                if(quest==Quest.Copper && !OfferCopper) continue;
+                int i=index++;
                 bool done=game.QuestDone(quest),pinned=game.QuestPin==quest,selected=quest==preview;
                 if(done) count++;
-                var row=new Rect(26,88+i*56,566,53);
+                var row=new Rect(26,88+i*pitch,566,pitch-3);
                 bool hover=!game.Hands.OnPad && row.Contains(Event.current.mousePosition);
                 KitRow(row,selected,hover);
-                QuestImage(quest,new Rect(36,row.y+4,48,46));
+                QuestImage(quest,new Rect(36,row.y+2,48,pitch-7));
                 Text(96,row.y+14,$"{i+1:00}",14,SteelText,36);
                 QuestLabel(137,row.y+11,questNames[(int)quest],18,selected?Brass:Ivory,322);
                 if(done || pinned && !game.QuestsHidden) QuestSign(484,row.y+27,done);
@@ -403,7 +412,7 @@ namespace Heliopause
             }
             KitCard(new Rect(664,544,566,98),Lip);
             QuestSign(687,570,done);
-            float next=553+QuestLines(new Rect(710,553,505,0),done?game.CrewQuest(preview)?"Your crew has done this.":plan.Result:plan.Current,17,done?water:Brass);
+            float next=553+QuestLines(new Rect(710,553,505,0),done?game.CrewQuest(preview) && preview!=Quest.Copper?"Your crew has done this.":plan.Result:plan.Current,17,done?water:Brass);
             QuestLines(new Rect(710,next+3,505,0),done && PointNotice(preview)!=""?PointNotice(preview)+"   "+plan.Next:plan.Next,14,SteelText);
             if(IngredientPlan is Quest prior)
             {
@@ -514,8 +523,8 @@ namespace Heliopause
             bool finish=game.QuestDone(quest);
             bool acceptsResult=machine switch
             {
-                HomeKind.Furnace=>quest is Quest.Furnace or Quest.Power or Quest.Steel,
-                HomeKind.Printer=>quest is Quest.Lamp or Quest.Canister,
+                HomeKind.Furnace=>quest is Quest.Furnace or Quest.Power or Quest.Steel or Quest.Copper,
+                HomeKind.Printer=>quest is Quest.Lamp or Quest.Canister or Quest.Copper,
                 _=>false
             };
             // Loading iron or taking steel can send the player away from the furnace.
@@ -666,7 +675,7 @@ namespace Heliopause
             else if(!done && plan.Stage is QuestStage.Craft or QuestStage.Belt or QuestStage.Select or QuestStage.Place)
                 KitImage(ItemStack.Case(plan.Machine),RowIcon(icon));
             else if(!done && plan.Machine==HomeKind.Printer)
-                KitImage(quest==Quest.Lamp?Tool.Lamp:Tool.Canister,RowIcon(icon));
+                KitImage(QuestPrint(quest),RowIcon(icon));
             else QuestImage(quest,icon);
             QuestLines(new Rect(x+69,y+48,262,0),message,16,Ivory);
             if(below>0) QuestLines(new Rect(x+69,y+48+height,262,0),detail,14,water);
@@ -780,6 +789,21 @@ namespace Heliopause
                 game.Seat!=Expedition.Station.Walking ||
                 game.Cutter.Mining is { Aimed:true, Ore:Matter.Iron } || !StarterRock(out var point)) return;
             var mark=DrawPin(w,h,scale,point,"Iron",Landmark.Tint(PlaceKind.Ore),sign:PlaceKind.Ore);
+            placeTags.Add(mark.icon);
+            placeTags.Add(mark.caption);
+        }
+
+        void BoxMark(float w,float h,float scale)
+        {
+            if(!CanShowPin() || !Inventory.OnFoot(game) || game.Crew.Visiting ||
+                game.Manifest[visorPlan.Slot] is not { Kind:FreightKind.Ore } box || game.AimingAtFreight(box.Slot)) return;
+            Vector3 point;
+            if(box.Stage==FreightStage.Slung && game.Hull.Slings is { } bay)
+                point=new(bay.Side*bay.Flank,bay.Rim,bay.Row(box.Bed/ShipPlan.Slings.Abreast));
+            else if(box.Stage==FreightStage.Ground && box.Spot.Locate(game,out var pose)) point=pose.position;
+            else if(box.Stage==FreightStage.Secured) point=box.Rest;
+            else return;
+            var mark=DrawPin(w,h,scale,point,Shipment.OreBox,Brass);
             placeTags.Add(mark.icon);
             placeTags.Add(mark.caption);
         }

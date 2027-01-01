@@ -33,8 +33,10 @@ void Stone(inout Litter o, inout float top, float2 p, float2 cell, float cover, 
     float c = cos(6.283*k.x), s = sin(6.283*k.x);
     // Cover varies across a stone. Shrink it instead of slicing it off.
     // On a desert pavement the small stones meet at their edges and sit low.
-    float radius = lerp(lerp(.12,.42,k.y*k.y),.46+.14*k.y,pavement)*smoothstep(0,.35,1-h.z/cover);
-    float2 stretch = float2(1,1.25+.7*k.z);
+    // Narrow the fade as the bed fills so even the last cells keep their rims.
+    float fade = lerp(.35,.035,pavement);
+    float radius = lerp(lerp(.12,.42,k.y*k.y),.53+.14*k.y,pavement)*smoothstep(0,fade,1-h.z/cover);
+    float2 stretch = float2(1,lerp(1.25+.7*k.z,1.05+.36*k.z,pavement));
     float2 q = float2(c*d.x+s*d.y,c*d.y-s*d.x)*stretch;
     // Broken faces: a few straight cuts keep the outline from being an egg.
     float facet = max(max(dot(q,float2(.94,.34)),dot(q,float2(-.71,.70))),
