@@ -46,7 +46,7 @@ export default {
     ...suits.map((s) => s.name),
   ],
   since: "0008",
-  changed: "0504",
+  changed: "0505",
   related: [
     "swift",
     "soil-press",

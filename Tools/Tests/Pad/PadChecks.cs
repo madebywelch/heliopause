@@ -1033,12 +1033,22 @@ namespace Heliopause
             yield return Choose(Act.Window);
             yield return Tap(Btn.Cross);
             Require(game.Paused,"back to a window opens the menu");
+            // Back to a window restores the desktop's saved size. Keep the rest
+            // of the route at the same size as the editor's Game View.
+            if(FlightSettings.Desktop)
+            {
+                PictureOptions.Window(new(1920,1080));
+                for(int i=0;i<Rate*5 && !TestSize;i++) yield return null;
+                if(!TestSize) throw new InvalidOperationException($"Could not restore the controller window, got {Screen.width}x{Screen.height}, fullscreen {Screen.fullScreen}");
+            }
             yield return Tap(Btn.Circle);
             Require(!game.Paused,"Circle resumes");
             int shots=Snapshots.Next(Path.Combine(Output,"profile","Shots"));
             yield return Tap(Btn.Create);
             yield return Until(() => Snapshots.Next(Path.Combine(Output,"profile","Shots"))>shots,10,"Create takes a numbered picture");
         }
+
+        static bool TestSize => Screen.width==1920 && Screen.height==1080 && !Screen.fullScreen;
 
         IEnumerator Land()
         {

@@ -1102,7 +1102,9 @@ namespace Heliopause
             doorAimed=null;
             // Full hands have a line of their own, and it must not hide this one.
             CallingShip=!Fall.AtDoor(out boardingDeck);
-            Prompt=(!CallingShip ? "E   Climb aboard" : called>0 ? "Keep holding E   The ship is coming for you" : "Hold E   Call the ship to pick you up")+(Prompt.Length>0 ? "     "+Prompt : "");
+            string action=!CallingShip ? "E   Climb aboard" : called>0 ? "Keep holding E   The ship is coming for you" : "Hold E   Call the ship to pick you up";
+            if(Home.Carried!=null) action+="    Boarding drops the plug";
+            Prompt=action+(Prompt.Length>0 ? "     "+Prompt : "");
         }
 
         // A few centimetres of head movement should not drop a target at the limit.

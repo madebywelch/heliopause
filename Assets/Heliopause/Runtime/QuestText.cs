@@ -571,7 +571,12 @@ namespace Heliopause
                 if(RecoverPort() is QuestStep recover) return recover;
                 if(idQuest==Quest.Room && home && !onSite && site.Cable.Carrier<0 && !site.Cable.Plugged) return ReturnHome();
                 bool port=Home.CableTarget(site,out _);
-                if(site.Cable.Carrier==FreightPeer && !port) return "Swift is too far. Stow the power cable.";
+                if(site.Cable.Carrier==FreightPeer && !port)
+                {
+                    string reel=shelter?"shelter socket beside the door":"power post";
+                    return new($"Swift is too far. Return to the {reel}. Aim at it and tap {use} to stow the power cable.",
+                        HomeKind.PowerPost,stage:QuestStage.Stow);
+                }
                 if(Home.Carried==site) return Cable(plugIn);
                 if(site.Cable.Carrier>=0) return Cable($"Wait for {Crew?.Pilot(site.Cable.Carrier)?.Name??"your crewmate"} to plug in the power cable.");
                 if(!site.Cable.Plugged && !site.Cable.Lies && !port) return Cable(shelter?"Park Swift closer to the shelter.":"Park Swift closer to the power post.");

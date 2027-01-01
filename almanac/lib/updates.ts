@@ -2,6 +2,7 @@ import { builds } from "./builds";
 import { entries } from "./entries";
 
 const buildPictures: Record<string, [string, string]> = {
+  "0505": ["vesper", "/0505-surf.webp"],
   "0504": ["getting-started", "/0504-launcher.webp"],
   "0503": ["vesper", "/0503-surf.webp"],
   "0502": ["getting-started", "/0437-copper.webp"],
@@ -77,6 +78,16 @@ const buildPictures: Record<string, [string, string]> = {
 
 // Keep earlier screenshots in the archive when the live guides change.
 function illustration(id: string, src?: string) {
+  if (src === "/0503-surf.webp")
+    return {
+      src,
+      alt: "A thin streak of foam fades beside a longer white curve around a sandy point on Vesper.",
+    };
+  if (src === "/drawing-0493-descent.webp")
+    return {
+      src,
+      alt: "Descend and coast with the legs tucked in. Brake when prompted, then lower the legs for touchdown.",
+    };
   if (src === "/0492-woods.webp")
     return {
       src,
@@ -123,6 +134,9 @@ export function buildPicture(number: string) {
 
 // Pick the picture of the action when the entry cover shows something else.
 const illustrations: [string, string, string?][] = [
+  ["Swift's quest guide calls", "first-flight", "/drawing-0491-brake.webp"],
+  ["Find graphite no longer asks", "swift", "/drawing-0505-gear.webp"],
+  ["Surf fades into wisps", "vesper", "/0505-surf.webp"],
   ["Sign in from the Windows launcher", "getting-started", "/0504-launcher.webp"],
   ["Report review", "first-flight", "/0504-report.webp"],
   ["Hold Dig on a copper vein", "getting-started", "/0437-copper.webp"],

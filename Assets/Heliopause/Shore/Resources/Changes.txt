@@ -1,3 +1,6 @@
+0510
+- When Swift is too far, see where and how to stow the power cable
+
 0509
 - Repairs that you will not notice
 

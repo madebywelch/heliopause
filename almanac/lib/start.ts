@@ -40,12 +40,12 @@ const bindings =
 // In 0255 only test scenes assign HandsTools.cs's ChangeToolMode callback.
 export const deeds = bindings.filter((d) => d.id !== "foot.tools");
 
-// QuestText.cs (SurfaceFlight, ReleaseThrust), Avionics.cs, Hands.cs and Expedition.cs (Leveling).
+// ProximityFlight.cs (LevelApproachDistance), QuestText.cs (SurfaceFlight, ReleaseThrust), Avionics.cs, Hands.cs and Expedition.cs (Leveling).
 export const flightCues = [
   {
     heading: "When Swift says BRAKE NOW",
     keywords: ["terrain warning", "falling", "braking", "ore quest"],
-    body: "On the way to ore or home, a brake warning takes priority over the climb or landing cue. At BRAKE or BRAKE NOW, release thrust, including climb or descent. Tap X or Circle once.\nIf Swift already says BRAKING, leave the controls alone. A second tap on Circle releases the brake. Wait for the next quest instruction.",
+    body: "On the way to ore or home, the faster you fly, the sooner the quest tells you to brake. A brake warning takes priority over climb and landing cues. At BRAKE or BRAKE NOW, release thrust, including climb or descent. Tap X or Circle once.\nIf Swift already says BRAKING, leave the controls alone. A second tap on Circle releases the brake. Wait for the next quest instruction.",
     picture: {
       src: "/drawing-0491-brake.webp",
       alt: "At BRAKE NOW, release thrust and tap X or Circle once. At BRAKING, wait.",
@@ -62,12 +62,12 @@ export const flightCues = [
   },
   {
     // QuestText.cs (LandingStep, BrakeStep). The braking height depends on descent speed and load.
-    heading: "Descend with the gear up",
-    keywords: ["raise the landing gear", "coast down", "slow descent"],
-    body: "High above an ore mark or home, the quest may ask you to raise the landing gear. Press L or D-pad up. With the legs down, Swift would make the whole descent at landing speed.\nHold C or L2 to descend. Release it when the visor says to coast. At the brake cue, tap X or Circle once and wait. When the visor says to lower the gear, press L or D-pad up. Hold C or L2 to touch down on flat, dry ground.",
+    heading: "Land over the mark",
+    keywords: ["gear down", "lower the landing gear", "coast down", "slow descent"],
+    body: "Once you’re over the ore or home marker, check the flight panel. If it reads GEAR 4/4, leave the legs down. Swift can descend at landing speed even from a high hover.\nIf it reads GEAR UP, hold C or L2 when prompted to descend. Release when the visor says to coast. Brake on cue, then press L or D-pad up at “Lower the landing gear”.\nWith the legs down, follow any brake or level cue. Hold only C or L2 to land on flat, dry ground.",
     picture: {
-      src: "/drawing-0493-descent.webp",
-      alt: "Descend and coast with the legs tucked in. Brake when prompted, then lower the legs for touchdown.",
+      src: "/drawing-0505-gear.webp",
+      alt: "GEAR UP means lower the legs on cue. At GEAR 4/4 leave them down. Hold C or L2 to land.",
     },
   },
 ];
