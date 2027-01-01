@@ -87,7 +87,7 @@ namespace Heliopause
             (Rect icon,Rect caption) sling=default;
             // Until its own use prompt takes over.
             if(SlingPin(out var point) && !game.AimingAtFreight(game.Freight.CarriedBy(game.FreightPeer).Slot))
-                sling=DrawPin(w,h,scale,point,"SLINGS",water,default,navigation,sling:true);
+                sling=DrawPin(w,h,scale,point,"SLINGS",water,default,navigation,keepLabel:true);
             if(game.Satellites.Count>0 && CanShowPin())
             {
                 const float nearby=10000;
@@ -233,7 +233,7 @@ namespace Heliopause
         }
 
         (Rect icon,Rect caption) DrawPin(float w,float h,float scale,Vector3 point,string label,Color accent,
-            (Rect icon,Rect caption) freight=default,Rect navigation=default,PlaceKind? sign=null,float top=65,bool selectedOre=false,bool quiet=false,bool sling=false)
+            (Rect icon,Rect caption) freight=default,Rect navigation=default,PlaceKind? sign=null,float top=65,bool selectedOre=false,bool quiet=false,bool keepLabel=false)
         {
             var cam=game.eyes;
             var ray=cam.transform.InverseTransformPoint(point);
@@ -246,6 +246,8 @@ namespace Heliopause
             bool pilot=game.Seat==Expedition.Station.Helm;
             // Keep a below-screen cue above the physical controls.
             float bottom=pilot?(game.Exterior?h-97:h*.58f):h-143;
+            // The call strip starts at h-147 and is drawn over the pins.
+            if(keepLabel && game.CallingShip) bottom=h-170;
             bool edge=ray.z<=0 || pin.x<108 || pin.x>w-108 || pin.y<top || pin.y>bottom;
             if(edge)
             {
@@ -286,7 +288,7 @@ namespace Heliopause
                 return (box,default);
             }
             // Keep the name and range on the followed ore until the reticle takes over.
-            bool walking=Inventory.OnFoot(game) && !returning && !sling &&
+            bool walking=Inventory.OnFoot(game) && !returning && !keepLabel &&
                 (sign!=PlaceKind.Ore || !edge && (pin-center).sqrMagnitude<=52*52);
             string text=null;
             float width=0;
@@ -324,8 +326,8 @@ namespace Heliopause
             float x=Mathf.Clamp(pin.x-width*.5f,8,w-width-8);
             var caption=new Rect(x,y,width,28);
             // WalkingAction draws up to two lines just below the reticle.
-            // Keep the loading point exact and lift only its name above the aim.
-            if(sling && caption.y<center.y+76 && caption.yMax>center.y-6)
+            // Keep the target exact and lift only its name above the aim.
+            if(keepLabel && caption.y<center.y+76 && caption.yMax>center.y-6)
                 caption.y=Mathf.Min(pin.y-46,center.y-38);
             if(glass.Overlaps(caption))
             {

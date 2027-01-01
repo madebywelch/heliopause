@@ -15,7 +15,7 @@ namespace Heliopause
         {
             if(focus!=Use.Home || homeView?.Site!=site || Prompt.Length==0) return false;
             if(Home.Carried==site) return portShip==FreightPeer;
-            if(site.Cable.Lies) return atPlug;
+            if(site.Cable.Lies) return atPlug && !Full;
             return atShelter || homeFitting==post && (!site.Cable.Plugged || atLever);
         }
         internal Quest QuestPin;
@@ -529,11 +529,12 @@ namespace Heliopause
                 HomeKind.Printer=>quest is Quest.Lamp or Quest.Canister or Quest.Copper,
                 _=>false
             };
-            // Loading iron or taking steel can send the player away from the furnace.
+            // Loading iron or taking bars can send the player away from the furnace.
             // Keep the next step visible in the open tray.
             bool furnaceFollowUp=machine==HomeKind.Furnace && game.Pack.Oven!=null &&
                 ((game.QuestDone(Quest.Furnace) && quest is Quest.Graphite or Quest.Power) ||
-                 (game.QuestDone(Quest.Steel) && quest==Quest.Lamp));
+                 (game.QuestDone(Quest.Steel) && quest==Quest.Lamp) ||
+                 (quest==Quest.Copper && plan.Machine==HomeKind.Printer));
             if(finish ? !acceptsResult : plan.Machine!=machine && !furnaceFollowUp) return false;
             if(!QuestVisible(machine,out _)) return false;
             KitCard(box,Lip);
@@ -802,9 +803,17 @@ namespace Heliopause
                 return;
             }
             if(game.InOrbit || game.Crew.Visiting || game.Hull!=ShipType.Swift ||
-                game.Map.Guidance(OceanWorld.World)!=null || !CanShowPin() ||
-                game.Seat!=Expedition.Station.Walking ||
-                game.Cutter.Mining is { Aimed:true, Ore:Matter.Iron } || !StarterRock(out var point)) return;
+                !CanShowPin() || game.Seat!=Expedition.Station.Walking) return;
+            Vector3 point;
+            var face=game.Cutter.Mining;
+            if(visorPlan.Gather==Matter.Iron)
+            {
+                // After a flight Swift may be parked away from the original landing.
+                if(face.Aimed && face.Ore==Matter.Iron) point=face.Point;
+                else if(!VisibleIron(game.eyes.transform.position,out point) && !StarterRock(out point,returning:true)) return;
+            }
+            else if(game.Map.Guidance(OceanWorld.World)!=null || face.Aimed && face.Ore==Matter.Iron ||
+                !StarterRock(out point)) return;
             var mark=DrawPin(w,h,scale,point,"Iron",Landmark.Tint(PlaceKind.Ore),sign:PlaceKind.Ore);
             placeTags.Add(mark.icon);
             placeTags.Add(mark.caption);
@@ -886,16 +895,32 @@ namespace Heliopause
         Vector3 firstFace;
         float nextLook;
 
+        const float IronReach=15;
+        bool VisibleIron(Vector3 bed,out Vector3 point)
+        {
+            var eye=game.eyes.transform.position;
+            if(Time.unscaledTime>=nextIronLook)
+            {
+                nextIronLook=Time.unscaledTime+.25f;
+                exposedIron=game.weather.Islands.VisibleIron(eye,bed,IronReach,out var face)?face:null;
+            }
+            point=exposedIron.GetValueOrDefault();
+            return exposedIron.HasValue;
+        }
+
         // Look from the foot of the steps. QuestRun.Rust follows this same mark.
         // Only the first visible surface counts. Never query a buried seam or another landing.
-        internal bool StarterRock(out Vector3 point)
+        internal bool StarterRock(out Vector3 point,bool returning=false)
         {
             point=default;
             var site=LandingSite.Current;
-            if(!site.Valid || game.Hovering ||
-                System.Math.Abs(game.Latitude*OceanWorld.Radius-site.East)>1 ||
-                System.Math.Abs(game.SurfaceAngle*OceanWorld.Radius-site.North)>1) return false;
-            if(Strata.Regional(site.World))
+            if(!site.Valid || game.Hovering) return false;
+            // Regional marks have world coordinates. The old step rays depend on Swift's original pose.
+            bool regional=Strata.Regional(site.World);
+            int radius=returning && regional?120:1;
+            if(System.Math.Abs(game.Latitude*OceanWorld.Radius-site.East)>radius ||
+                System.Math.Abs(game.SurfaceAngle*OceanWorld.Radius-site.North)>radius) return false;
+            if(regional)
             {
                 var key=(site.East,site.North,OceanWorld.GroundKey(site.World));
                 if(ironSite!=key)
@@ -906,15 +931,8 @@ namespace Heliopause
                 }
                 if(nearby.Iron>150) return false;
                 point=PlacePoint(nearby.Rust.Latitude,nearby.Rust.Longitude,1);
-                const float reach=15;
-                var observer=game.eyes.transform.position;
-                if((observer-point).sqrMagnitude>reach*reach) return true;
-                if(Time.unscaledTime>=nextIronLook)
-                {
-                    nextIronLook=Time.unscaledTime+.25f;
-                    exposedIron=game.weather.Islands.VisibleIron(observer,point,reach,out var face)?face:null;
-                }
-                point=exposedIron??point;
+                if((game.eyes.transform.position-point).sqrMagnitude<=IronReach*IronReach &&
+                    VisibleIron(point,out var face)) point=face;
                 return true;
             }
             if(site.Finds.Length==0) return false;
@@ -986,6 +1004,7 @@ namespace Heliopause
                 game.Home.Of(site) is not { Awake:true } view || !view.Root) return;
             Vector3 at;
             string name;
+            bool droppedCable=false;
             if(visorPlan.OvenId!=0)
             {
                 ushort id=visorPlan.OvenId;
@@ -1015,7 +1034,8 @@ namespace Heliopause
                 {
                     if(!game.Home.End(site,out var plug,out _,out _)) return;
                     at=view.Root.TransformPoint(plug);
-                    name=site.Cable.Lies?"Plug":game.Crew?.Pilot(site.Cable.Carrier)?.Name??"Crewmate";
+                    droppedCable=site.Cable.Lies;
+                    name=droppedCable?"Power cable":game.Crew?.Pilot(site.Cable.Carrier)?.Name??"Crewmate";
                 }
                 else if(site.Cable.Plugged)
                 {
@@ -1028,7 +1048,7 @@ namespace Heliopause
                     name=post.Kind==HomeKind.FieldDoor?"Shelter socket":"Power post";
                 }
             }
-            var mark=DrawPin(w,h,scale,at,name,Brass,top:178);
+            var mark=DrawPin(w,h,scale,at,name,Brass,top:178,keepLabel:droppedCable);
             placeTags.Add(mark.icon);
             placeTags.Add(mark.caption);
         }

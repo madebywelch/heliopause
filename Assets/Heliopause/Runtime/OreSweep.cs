@@ -41,6 +41,7 @@ namespace Heliopause
         internal int Target {get;private set;}
         internal bool Returning;
         bool picked;
+        internal bool FollowingSelection => picked && !Returning;
         internal void Select(int index)
         {
             Target=index;

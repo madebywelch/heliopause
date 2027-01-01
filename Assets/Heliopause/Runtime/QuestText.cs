@@ -499,7 +499,9 @@ namespace Heliopause
             QuestStep Oven(string text,Tool ingredient=Tool.None) => new(text,HomeKind.Furnace,ingredient,ovenId:id);
             QuestStep Melt(string text) => new(text,HomeKind.Furnace,stage:QuestStage.Melt,ovenId:id);
             QuestStep Collect(string text) => new(text,HomeKind.Furnace,ovenId:id,output:true);
-            string digIron="Dig one lump of iron.",iron1="Put iron in the furnace.",graphite1="Put graphite in the furnace.",wait="Wait for the steel.";
+            QuestStep DigIron() => new(Pack.Function!=Tool.Mover?SelectDig():
+                Cutter.Mining is { Aimed:true, Ore:Matter.Iron }?Dig(Matter.Iron):"Dig one lump of iron.",gather:Matter.Iron);
+            string iron1="Put iron in the furnace.",graphite1="Put graphite in the furnace.",wait="Wait for the steel.";
             string takeCable=!shelter?$"{use}   Take the power cable at the power post.":
                 Full?"Free your hands to take the power cable.":
                 ShelterCableInReach==site?$"{use}   Take the power cable.":
@@ -594,7 +596,7 @@ namespace Heliopause
                     return Connect();
                 }
                 if(oven?.State.Starved==true) return Oven("The furnace needs more power.");
-                if(!melting && !iron) return Count(steel.Input)>0?Oven(iron1,steel.Input):digIron;
+                if(!melting && !iron) return Count(steel.Input)>0?Oven(iron1,steel.Input):DigIron();
                 if(!melting && !graphite) return Count(graphiteOre)>0?Oven(graphite1,graphiteOre):FlightStep(Matter.Graphite);
                 return Melt(wait);
             }
@@ -634,7 +636,7 @@ namespace Heliopause
             }
             bool Printed(Tool item) => Printing(item) && Goods.State.Finished;
             QuestStep LoadIron(bool ready) => done || ready || Count(ironOre)>0?
-                Oven(iron1,ironOre):digIron;
+                Oven(iron1,ironOre):DigIron();
             QuestStep PrintStep(Tool item) => done || Printed(item)?PrintIt(item):Printer(item);
             QuestStep Materials(bool ready) => done || ready?"Collect the steel.":
                 InTray(Tool.Steel)>0?Collect(takeSteel):Heat();

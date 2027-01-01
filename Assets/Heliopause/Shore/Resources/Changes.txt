@@ -1,3 +1,9 @@
+0511
+- Copper by air marks nearby iron and confirms your aim
+- A dropped power cable stays marked until you can take it
+- Take the carbon and the furnace shows where to print the Ore box
+- Swift's scanner follows the lamp quest from quartz to copper
+
 0510
 - When Swift is too far, see where and how to stow the power cable
 

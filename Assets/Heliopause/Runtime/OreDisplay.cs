@@ -122,7 +122,15 @@ namespace Heliopause
                     Readout(p,-71,"SURFACE PULSE",status,White);
                 }
             }
-            if(sweep.Count==0)
+            // Mining the first lamp ingredient advances the pin without a new pulse.
+            // The surveyed mark can lie outside the old sweep. Keep its echoes selectable.
+            Landmark? lamp=null;
+            if(!sweep.FollowingSelection && game.QuestPin==Quest.Lamp && guide is { Kind:PlaceKind.Ore } pin)
+            {
+                var ore=game.PinnedOre();
+                if((ore is Matter.Quartz or Matter.Copper) && pin.Name==Crafting.Plain(ore)) lamp=pin;
+            }
+            if(sweep.Count==0 && lamp==null)
             {
                 if(returning) return;
                 Readout(p,55,"SCAN REACH",$"{game.ObservedHull.OreRange:0} M",White);
@@ -136,7 +144,7 @@ namespace Heliopause
             {
                 var hit=sweep[i];
                 Vector2 point=OnScope(hit.Offset(game),heading,span);
-                bool chosen=!returning && sweep.Target==i;
+                bool chosen=!returning && lamp==null && sweep.Target==i;
                 bool quiet=hit.ScopeOnly(game.ObservedHull);
                 var tint=quiet?Muted:focus==PlotFocus+i?White:hit.Tint;
                 if(hit.Liquid) p.Circle(point,3.5f,2,tint);
@@ -148,27 +156,33 @@ namespace Heliopause
                 if(sweep.Count>1) Tab(p,NextTrack,NextFocus,"NEXT >");
                 return;
             }
-            var fix=sweep[sweep.Target];
-            DepositSigns.Plot(p,new Vector2(10,73),8,2.4f,fix.Tint,fix.Liquid?PlaceKind.Water:PlaceKind.Ore,fix.Name);
-            p.Text(25,73,DepositSigns.Label(fix.Name).ToUpperInvariant(),23,fix.Tint,false,207);
-            p.Text(0,46,fix.Liquid?$"LIQUID  /  {fix.Pool.Depth:0} M DEEP":"MINERAL VEIN",17,White,false,232);
-            string warning=fix.Warning(game.ObservedHull);
+            var fix=lamp==null?sweep[sweep.Target]:null;
+            var name=lamp?.Name??fix.Name;
+            var readoutTint=fix?.Tint??CabinLight.Cabin;
+            bool liquid=fix?.Liquid==true;
+            DepositSigns.Plot(p,new Vector2(10,73),8,2.4f,readoutTint,liquid?PlaceKind.Water:PlaceKind.Ore,name);
+            p.Text(25,73,DepositSigns.Label(name).ToUpperInvariant(),23,readoutTint,false,207);
+            p.Text(0,46,liquid?$"LIQUID  /  {fix.Pool.Depth:0} M DEEP":"MINERAL VEIN",17,White,false,232);
+            string warning=fix?.Warning(game.ObservedHull);
             p.Bar(0,26,232,1.5f,Grid);
-            bool scopeOnly=fix.ScopeOnly(game.ObservedHull);
+            bool scopeOnly=fix?.ScopeOnly(game.ObservedHull)==true;
             if(scopeOnly)
             {
                 p.Text(0,-32,warning,25,Gold,false,232);
             }
             else
             {
-                var delta=fix.Offset(game);
+                var delta=lamp is Landmark mark
+                    ?Expedition.Course(game,game.Latitude,game.SurfaceAngle,mark.Latitude,mark.Longitude)
+                    :fix.Offset(game);
+                if(lamp!=null) p.Circle(OnScope(delta,heading,span),8,2,White);
                 float angle=Mathf.DeltaAngle(heading,Bearing(delta));
                 string turn=delta.magnitude<1?"HERE":Mathf.Abs(angle)<1?"AHEAD":$"{Mathf.Abs(angle):0}° "+(angle<0?"LEFT":"RIGHT");
                 Readout(p,-10,"STEER",turn,White);
                 Readout(p,-72,"GROUND RANGE",$"{delta.magnitude:0} M",White);
             }
             bool deep=warning!=null && !scopeOnly;
-            p.Text(0,-135,deep?warning:$"{sweep.Target+1} / {sweep.Count}",17,deep?Gold:White,false,126);
+            if(lamp==null) p.Text(0,-135,deep?warning:$"{sweep.Target+1} / {sweep.Count}",17,deep?Gold:White,false,126);
             if(sweep.Count>1) Tab(p,NextTrack,NextFocus,"NEXT >");
         }
     }
