@@ -222,7 +222,7 @@ namespace Heliopause
             internal int Planet => cell.world;
             internal int x0, z0;
             // Only the ground of a tile that stands, and whether any of it moved.
-            bool ground, moved;
+            bool ground, moved, invalidRock;
             bool fresh, land, sunk, desert, ore, rocky, strewn;
             // Squares that the volume of a dug place draws, and whether anybody has dug
             // under this tile. The volume itself is asked on the main thread only.
@@ -299,6 +299,7 @@ namespace Heliopause
             {
                 cell = tile;
                 ground = false;
+                invalidRock = false;
                 if (stream != null) past.Open(tile);
                 (x0, z0) = (tile.x, tile.z);
                 (heights, cuts, land, sunk, desert) = (tile.heights, tile.cuts, tile.land, tile.sunk, tile.desert);
@@ -390,6 +391,9 @@ namespace Heliopause
                     return Step.Idle;
                 }
                 if (last == Step.Cutting && undermined) Drop();
+                // A failed replacement must leave the old collider and its
+                // triangle-to-ore mapping together. A fresh tile has neither.
+                if (invalidRock && !fresh) return Step.Idle;
                 if (last == Step.Cutting && fresh && land)
                 {
                     Lay();
@@ -438,8 +442,7 @@ namespace Heliopause
                 Settle();
                 // A stone over a tunnel has yet to fall.
                 if (undermined || stream == null) return;
-                fractures.Pack();
-                veneer.Pack();
+                PackRocks();
             }
 
             // A stone keeps its shape and drops with the ground beneath it.
@@ -489,8 +492,17 @@ namespace Heliopause
                     Move(k, fall, k >= vein.from && k < vein.to && fall < -Mined);
                 }
                 if (stream == null) return;
-                fractures.Pack();
-                veneer.Pack();
+                PackRocks();
+            }
+
+            void PackRocks()
+            {
+                invalidRock = !fractures.Pack() || !veneer.Pack();
+                if (!invalidRock) return;
+                fractures.Clear();
+                veneer.Clear();
+                blocks.Clear();
+                footprint.Clear();
             }
 
             void SurveyHeights()

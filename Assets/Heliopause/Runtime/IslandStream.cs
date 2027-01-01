@@ -38,6 +38,7 @@ namespace Heliopause
             public int gravelPaving;
             public Vector3 clearing;
             public DuneRocks.Rubble[] stones;
+            public (int world, uint seed, int x, int z)? stoneTile;
             public bool stonesReady;
             public int stonePaving;
             public List<Vector3> footprint = new();
@@ -1021,10 +1022,16 @@ namespace Heliopause
         // beyond the shader's shrink in both the colour and shadow passes.
         void DrawStones(Cell cell, Vector2 tile, Vector2 delta)
         {
-            if (!cell.stonesReady || cell.stonePaving != RobotYard.PavingRevision)
+            var key = (cell.world, cell.seed, cell.x, cell.z);
+            if (cell.work != null)
             {
-                if (cell.work != null) return;
+                // Keep the last batch through a dig, but never carry it to a new tile.
+                if (cell.stoneTile != key) return;
+            }
+            else if (!cell.stonesReady || cell.stonePaving != RobotYard.PavingRevision || cell.stoneTile != key)
+            {
                 ScatterStones(cell);
+                cell.stoneTile = key;
                 cell.stonePaving = RobotYard.PavingRevision;
                 cell.stonesReady = true;
             }
@@ -1039,6 +1046,16 @@ namespace Heliopause
                     tile.y + centre.y), Vector3.one * (3 * half + cell.highest - cell.lowest));
                 rocks.Draw(cell.stones[q], tile, bounds, 0);
             }
+        }
+
+        static bool OverlapsBlock(List<OreBlock> blocks, float x, float z, float radius)
+        {
+            foreach (var block in blocks)
+            {
+                float dx = x - block.centre.x, dz = z - block.centre.z, reach = radius + block.size;
+                if (dx * dx + dz * dz <= reach * reach) return true;
+            }
+            return false;
         }
 
         void ScatterStones(Cell cell)
@@ -1076,7 +1093,8 @@ namespace Heliopause
                     if (GrassCover(cell, k, u, v) > .32f || Steep(cell, n, u, v)) continue;
                     float floor = Triangle(cell.heights, n, Padded, u, v);
                     if (cell.cuts != null) floor += ImpactPatch.Delta(cell.cuts, x, z);
-                    if (floor < .5f || Groundwork.InClearing(cell.clearing, cell.x, cell.z, x, z, r)
+                    if (floor < .5f || OverlapsBlock(cell.blocks, x, z, r)
+                        || Groundwork.InClearing(cell.clearing, cell.x, cell.z, x, z, r)
                         || LandingSite.Clear(World, east + x, north + z, r) || Homes.KeepClear(World, east + x, north + z, r)
                         || Buried(east + x, north + z, r) || LavaTubes.Around(World, east + x, north + z, r + 6).active) continue;
                     int q = (x >= Side / 2 ? 1 : 0) + (z >= Side / 2 ? 2 : 0);

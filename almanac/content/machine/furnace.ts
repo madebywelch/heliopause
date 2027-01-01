@@ -7,7 +7,7 @@ export default {
   name: "Furnace",
   keywords: ["smelter", "smelting", "large printer", "print suits"],
   since: "0098",
-  changed: "0516",
+  changed: "0520",
   hero: photos.furnace,
   summary: "An electric furnace melts ore into bars for building and printing.",
   action: "Craft it in your backpack and place it on a finished floor clear of the door.",
@@ -32,7 +32,7 @@ export default {
       body: "On foot, press Tab or D-pad up. Choose Craft if you see storage. Select Furnace. The recipe shows the cost separately from available blocks. These include supplies in your pack, at home and aboard a nearby parked ship. The shelter socket can power your furnace from Swift.\nChoose Craft furnace. If the belt slot left by the Building crate is free, look there first. Otherwise move the furnace from your pack to the belt. Equip it, aim at the floor and left-click or press R2. Placing it costs no more blocks.",
       picture: {
         src: "/0458-craft.webp",
-        alt: "Furnace is highlighted in Craft. A copper coil wraps around the pot beside the power post’s cable reel.",
+        alt: "Furnace is selected in Craft. It costs 110 of Swift’s 180 blocks. A gold diamond marks Craft furnace.",
       },
     },
     {
@@ -56,8 +56,9 @@ export default {
       picture: photos.port,
     },
     {
+      // Runtime/QuestText.cs (StillToMake), Maker.cs (Pending).
       heading: "From ore to bars",
-      body: "At “Door around corner”, walk around the shelter to the door. Step inside and the mark moves to the furnace. Empty your hands and press E or Square at the furnace. Watch the quest above the open tray. The diamond points to the next ingredient or the finished bars.\nEach melt uses one lump of ore. For steel, add one lump of Graphite schist for every four lumps of Banded iron. The furnace uses a quarter of the graphite per melt and keeps the rest. Better ore yields more bars for the same energy.\nWithout power, the screen goes dark and the drawer stops. Ore waits in the tray on the right. With power, it slides down a chute into the open pot. The more power the furnace gets, the brighter the copper coil glows.\nThe screen above the pot shows what’s melting, seconds left, bars ready or what’s missing. When the pot fills, molten metal pours into the mould below. The drawer slides out with the finished bars.",
+      body: "At “Door around corner”, walk around the shelter to the door. Step inside and the mark moves to the furnace. Empty your hands and press E or Square at the furnace. Watch the quest above the open tray. The quest counts bars in the tray and the batch already melting when it tells you how much more to make. Collect the bars from “Bars out” before crafting or printing.\nEach melt uses one lump of ore. For steel, add one lump of Graphite schist for every four lumps of Banded iron. The furnace uses a quarter of the graphite per melt and keeps the rest. Better ore yields more bars for the same energy.\nWithout power, the screen goes dark and the drawer stops. Ore waits in the tray on the right. With power, it slides down a chute into the open pot. The more power the furnace gets, the brighter the copper coil glows.\nThe screen above the pot shows what’s melting, seconds left, bars ready or what’s missing. When the pot fills, molten metal pours into the mould below. The drawer slides out with the finished bars.",
       picture: photos.hearth,
     },
     highPort,
@@ -108,7 +109,7 @@ export default {
       body: "“Nothing to print yet”? Collect one of the materials in a recipe or the ore it comes from. At the ship printer or the large printer, choose a recipe and check “Have / need” for each material. For your next task, open Quests.\nOn a controller, select Print. Leave the selection on the progress bar. When the job ends, Take is already selected. Press again to collect the item. If you moved the selection elsewhere, return to Take first.",
       picture: {
         src: "/0346-print.webp",
-        alt: "The highlighted Print button below the cargo strap recipe on the ship printer.",
+        alt: "Swift’s printer lists steel, glass and wire for the Hand lamp. A gold diamond marks Print.",
       },
     },
     {

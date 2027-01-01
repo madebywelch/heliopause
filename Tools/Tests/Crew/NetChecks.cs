@@ -403,7 +403,8 @@ namespace Heliopause
             // Welcome 8 uses three bits for terrain revisions 0 through 4, with 5 through 7 reserved.
             // Welcome 9 adds the graphite beside the first landing after Creative.
             // Welcome 10 adds standing schist on terrain 2 and 3 only.
-            const string golden="9:066ee86d 12:7cae99f7 10:e6c8e101 head:251fb4aa";
+            // Frame 10 adds a hand pose flag in the padding of these walking samples.
+            const string golden="10:066ee86d 12:7cae99f7 10:e6c8e101 head:251fb4aa";
             verify(now==golden,$"wire layouts match their version numbers, {now}");
 
             // One record per pilot, and the way on from a whole pose.

@@ -302,6 +302,7 @@ namespace Heliopause
         // time and discard late replies when the cable changes hands.
         readonly GroundPumpDrive drive=new();
         int supplier,stroke,due;
+        internal bool PumpAt(int ship) => drill.Portable.Plugged && supplier==ship;
         float elapsed;
 
         float Storm(in Perch site)
@@ -314,6 +315,7 @@ namespace Heliopause
         Vector3? Port(int peer)
         {
             if(crew.Absent(peer) || Pilot(peer) is not { Heard:true,Away:false } pilot || pilot.Aboard!=peer || pilot.Hull==null) return null;
+            if(crew.Get<CrewHomes>().ShipConnected(peer)) return null;
             var f=pilot.Frame;
             if(!f.Landed || f.Afloat || f.Lost || f.InTransfer || f.Velocity.sqrMagnitude>.09f ||
                 !drill.Portable.Site.Locate(f,out var pose)) return null;

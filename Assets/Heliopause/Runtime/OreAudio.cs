@@ -30,7 +30,12 @@ namespace Heliopause
         readonly AudioSource beam, leap, pull, crack, ring;
         readonly AudioLowPassFilter glove, air;
         readonly System.Random random=new();
-        int serial, streak;
+        // Near-zero samples about a fifth of the way apart in OreBeam (48 kHz).
+        static readonly int[] BeamStarts={256,40021,80106,120385,160240};
+        readonly ShuffleBag<int> loads;
+        readonly ShuffleBag<float>[] suction;
+        int serial, streak, load, gulp;
+        float beamPitch=1, beamGain=1;
         bool holding, fading;
         float level, progress, contact;
         float last=-10, leapGain, pullGain;
@@ -38,6 +43,12 @@ namespace Heliopause
         internal OreAudio(Expedition game,Transform parent)
         {
             this.game=game;
+            loads=new(new[]{-2,-1,0,1,2},random);
+            // The two gulp recordings alternate. Shuffle three small pitch
+            // offsets separately for each so neither returns the same way.
+            suction=new ShuffleBag<float>[pulls.Count];
+            for(int i=0;i<suction.Length;i++)
+                suction[i]=new(new[]{.96f,1f,1.04f},random);
             GameObject Group(string name)
             {
                 var go=new GameObject(name);
@@ -80,6 +91,7 @@ namespace Heliopause
             else v.Play();
         }
 
+        float Softness() => .84f+.16f*(float)random.NextDouble();
         float Variation() => .95f+.1f*(float)random.NextDouble();
 
         internal void Tick(bool active,bool aimed,bool spent,float next,int receipt,Vector3 point,float radius,Matter ore)
@@ -99,7 +111,9 @@ namespace Heliopause
             // whose receipt for the last piece hasn't arrived yet.
             if(active) contact=Time.time;
             bool live=!spent && (active || holding && aimed && Time.time-contact<.16f && game.Hands.Held(Act.Dig));
-            if(live && holding && active && next<progress)
+            bool handoff=live && holding && active && next<progress;
+            if(live && (!holding || handoff)) load=loads.Next();
+            if(handoff)
             {
                 leapGain=grip*.48f;
                 Play(leap,pulse,leapGain*bed,1.36f*Variation());
@@ -112,10 +126,21 @@ namespace Heliopause
             // and level, even if Spent was only true for a single frame.
             float duration=live?.055f:fading?.42f:.045f;
             level=Mathf.MoveTowards(level,live?1:0,Time.unscaledDeltaTime/duration);
-            beam.pitch=!live && fading?Mathf.Lerp(.57f,1,level):1;
-            beam.volume=grip*.74f*level*bed;
-            if(level>0 && beam.clip && !beam.isPlaying) beam.Play();
-            if(level==0 && beam.isPlaying) beam.Stop();
+            // Ease into each load over at most 100 ms. Seek only from
+            // silence so a held beam keeps its continuous texture.
+            float step=Time.unscaledDeltaTime/.1f;
+            float tone=1+load*.012f, strength=.91f-load*.04f;
+            bool playing=beam.isPlaying;
+            beamPitch=!playing?tone:Mathf.MoveTowards(beamPitch,tone,.048f*step);
+            beamGain=!playing?strength:Mathf.MoveTowards(beamGain,strength,.16f*step);
+            beam.pitch=!live && fading?Mathf.Lerp(.57f,beamPitch,level):beamPitch;
+            beam.volume=grip*.74f*beamGain*level*bed;
+            if(level>0 && beam.clip && !playing)
+            {
+                beam.timeSamples=BeamStarts[load+2];
+                beam.Play();
+            }
+            if(level==0 && playing) beam.Stop();
 
             // A guest can receive the result after letting go or changing aim.
             if(serial==receipt) return;
@@ -129,11 +154,15 @@ namespace Heliopause
             float loud=gain*Hearing.Level(density)*4/(4+distance);
             crack.transform.position=point;
             air.cutoffFrequency=Hearing.Cutoff(distance,density,1);
-            Play(crack,breaks.Next(),loud*.88f,pitch);
+            if(loud>0) Play(crack,breaks.Next(),loud*.88f*Softness(),pitch);
             if(ore is not (Matter.Graphite or Matter.Quartz or Matter.Opal or Matter.Diamond))
                 Play(ring,rings.Next(),loud*.34f,pitch*.84f);
-            pullGain=grip*.91f;
-            Play(pull,pulls.Next(),pullGain*bed,pitch*Variation(),.046f);
+            if(grip>0 && suction.Length>0)
+            {
+                pullGain=grip*.91f*Softness();
+                Play(pull,pulls.Next(),pullGain*bed,pitch*suction[gulp].Next(),.046f);
+                gulp=(gulp+1)%suction.Length;
+            }
         }
     }
 }

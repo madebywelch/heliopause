@@ -351,6 +351,7 @@ public static partial class ShoreBuilder
 
         public void Clear()
         {
+            folded = false;
             vertices.Clear();
             weather.Clear();
             indices.Clear();

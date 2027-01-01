@@ -80,7 +80,7 @@ namespace Heliopause
                 "backsilver" or "backsilver-marsh" or "pipereed" or "pipereed-cut" or "pipereed-walk" or
                 "pipereed-cost" or "stitchcase-wader" or "stitchcase-near" or "stitchcase-cost" or
                 "stitchcase-emerge" or "stitchcase-leaves" or "stitchcase-wings" => 1,
-                "ores-vesper-graphite" or "stitchcase-bed" or "vesper-landings" or "plant-wheel" or "pasture-glove" or "foldray-paid" or "heap-flight" => ReliefMap.Current,
+                "ores-vesper-graphite" or "stitchcase-bed" or "vesper-landings" or "plant-wheel" or "pasture-glove" or "foldray-paid" or "heap-flight" or "landing-hooves" => ReliefMap.Current,
                 _ when name.StartsWith("cave-",StringComparison.Ordinal) => ReliefMap.Current,
                 _ => null
             };

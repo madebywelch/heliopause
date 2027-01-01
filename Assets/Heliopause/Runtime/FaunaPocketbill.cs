@@ -119,17 +119,26 @@ namespace Heliopause
             var sites=new SortedSet<RootSite>(gaps);
             sites.ExceptWith(roots);
             double end=LifeClock.At(0,year+LifeClock.Opening(LifeSeason.Hard));
-            for(int birds=slots.Count/Trips;birds>0;birds--)
+            // Retry in the same buffers. A list keeps the sorted tie order
+            // without a tree traversal stack for every cache search.
+            var free=new List<RootSite>(sites.Count);
+            int flock=slots.Count/Trips;
+            var ready=new double[flock];
+            var home=new RootSite[flock];
+            var departures=new HashSet<(RootSite,int)>();
+            var caches=new Dictionary<(RootSite,int),RootSite>();
+            for(int birds=flock;birds>0;birds--)
             {
                 // Prefer meals over stores. If distant caches cost a bird
                 // its ration, retry with fewer before reducing the flock.
                 for(int limit=sites.Count;;limit/=2)
                 {
-                    var free=new SortedSet<RootSite>(sites);
-                    var ready=new double[birds];
-                    var home=new RootSite[birds];
-                    var departures=new HashSet<(RootSite,int)>();
-                    var caches=new Dictionary<(RootSite,int),RootSite>();
+                    free.Clear();
+                    free.AddRange(sites);
+                    Array.Clear(ready,0,birds);
+                    Array.Clear(home,0,birds);
+                    departures.Clear();
+                    caches.Clear();
                     int count=0;
                     foreach(var trip in slots)
                     {
@@ -163,7 +172,7 @@ namespace Heliopause
             return empty;
         }
 
-        static RootSite? Choose(Trip t,SortedSet<RootSite> free)
+        static RootSite? Choose(Trip t,List<RootSite> free)
         {
             RootSite? best=null;
             uint score=0;

@@ -21,7 +21,7 @@ export default {
     "pump not working",
   ],
   since: "0119",
-  changed: "0516",
+  changed: "0521",
   related: [
     "swift",
     "turnstone",
@@ -128,7 +128,7 @@ export default {
     {
       // Runtime/GroundPump.cs (PumpTick, Inspect, PumpStep), GroundPumpView.cs (Show), GroundGear.cs (Fill).
       heading: "See if the oil pump is running",
-      body: `Aim at the pump or its pillow tank from within 3 m.\n“5 L/s”: oil is flowing. The litres climb and the flat tank swells.\n“Tank full”: the pump stops and uses no power.${pump ? ` The tank holds ${round(pump.litres)} L.` : ""} Fill a canister from it and the pump starts again.\n“No oil at hose”: the wet patch has shrunk away from the hose or the bed is empty. Press E or Square at the pump to unplug, then again to lift the hose. Lay it nearer the middle of the patch and plug in again.\n“No power”: plug the cable into Swift.\n“No ship power”: Swift’s battery is down to 1%. Charge it and the pump starts again.`,
+      body: `Aim at the pump or its pillow tank from within 3 m.\n“5 L/s”: listen for a click as the pump starts. The litres climb and the flat tank swells.\n“Tank full”: the pump stops and uses no power.${pump ? ` The tank holds ${round(pump.litres)} L.` : ""} Fill a canister from it and the pump starts again.\n“No oil at hose”: if you hear the pump gulp air, check the hose tip. The wet patch has shrunk away from the hose or the bed is empty. Press E or Square at the pump to unplug, then again to lift the hose. Lay it nearer the middle of the patch and plug in again.\n“No power”: plug the cable into Swift.\n“No ship power”: Swift’s battery is down to 1%. Charge it and the pump starts again.`,
       picture: {
         src: "/oil-pillow.webp",
         alt: "The grey pillow tank lies swollen with oil beside the running pump. Orange straps cross it.",
@@ -169,6 +169,6 @@ export default {
     src: "/oil-pump.svg",
     alt: "The ship powers the pump. Oil flows from a seep or hole through the pump to the shared pillow tank.",
     caption:
-      "Either pilot can press E at the pillow tank to fill a canister on their belt with up to 20 L. Empty the pillow tank before packing up. At the pump, press E to unplug, again to lift the hose and once more to return the pump and tank to your pack.",
+      "Either pilot can press E at the pillow tank to fill a canister on their belt with up to 20 L. At “Empty the pillow tank into canisters to pack”, keep filling canisters until the tank reads zero. At the pump, press E to unplug, again to lift the hose and once more to return the pump and tank to your pack.",
   },
 };

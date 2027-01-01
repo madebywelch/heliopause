@@ -54,7 +54,32 @@ namespace Heliopause
         internal const int Parts=6;
         // Bump when a walk below changes. The golden packet in the crew
         // checks fails until this does.
-        internal const int Layout=9;
+        internal const int Layout=10;
+
+        // Only snapshots carry these gestures. Requests still use Body alone.
+        internal HandPose Hands;
+        internal struct HandPose
+        {
+            internal byte Tuck,Clasp;
+            internal Vector3 Centre;
+            internal Quaternion Palm;
+
+            internal void Walk(CrewWire w)
+            {
+                bool active=Tuck!=0 || Clasp!=0;
+                w.Flag(ref active);
+                if(!active) { this=default; return; }
+                bool rim=Clasp!=0;
+                w.Flag(ref rim);
+                byte amount=(byte)w.Bits(rim?Clasp:Tuck,4);
+                if(amount==0) w.Refuse();
+                Tuck=rim?(byte)0:amount;
+                Clasp=rim?amount:(byte)0;
+                if(!rim) return;
+                w.Vector(ref Centre,4,1d/256);
+                w.Turn(ref Palm);
+            }
+        }
 
         internal static void Walk(Part part,CrewWire w,ref CrewFrame f)
         {
@@ -63,7 +88,11 @@ namespace Heliopause
                 case Part.Hull: Hull(w,ref f); break;
                 case Part.Drive: Thrust(w,ref f); break;
                 case Part.Passage: Passage(w,ref f); break;
-                case Part.Body: Body(w,ref f); break;
+                case Part.Body:
+                    Body(w,ref f);
+                    if(f.Seated || f.Floating) f.Hands=default;
+                    else f.Hands.Walk(w);
+                    break;
                 case Part.Doors: Doors(w,ref f); break;
                 default: Cabin(w,ref f); break;
             }
@@ -244,7 +273,7 @@ namespace Heliopause
         // Take over someone's body and leave the ship as it is.
         internal void Wear(in CrewFrame from)
         {
-            Deck=from.Deck;
+            Deck=from.Deck; Hands=from.Hands;
             Feet=from.Feet; Facing=from.Facing; Walking=from.Walking; Pitch=from.Pitch;
             Seated=from.Seated; Outside=from.Outside; Crouched=from.Crouched;
             ChairSite=from.ChairSite; ChairId=from.ChairId;

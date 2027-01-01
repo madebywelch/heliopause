@@ -364,7 +364,7 @@ namespace Heliopause
             {
                 yield return Fresh(5000,D(3,0,-5),kg);
                 yield return Draw(D(0,-.2f,0),D(6,-.2f,6),12);
-                Require(game.Build.Note==$"Steel for {kg/5} of 30 frames",$"with {kg} kg the card counts the frames before anybody lets go, {game.Build.Note}");
+                Require(game.Build.Note==$"Steel for {kg/5} of 30 frames. Make {150-kg} more steel in the furnace, then draw the room again",$"with {kg} kg the card counts the frames before anybody lets go, {game.Build.Note}");
                 if(kg==100) yield return hold("home-mend-short");
                 yield return Drop();
                 yield return frames(20);

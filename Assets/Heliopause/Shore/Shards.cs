@@ -32,12 +32,15 @@ public static partial class ShoreBuilder
         Corner[] corners = System.Array.Empty<Corner>();
         int[] order = System.Array.Empty<int>();
         Bounds bounds;
+        bool folded;
 
         // Everything that the card needs, worked out on whatever thread cut the
         // rock, with the same normals that the mesh would find for itself.
-        public void Pack()
+        public bool Pack()
         {
             int n = vertices.Count;
+            if (n == 0) return true;
+            bool surface = false;
             if (corners.Length < n) corners = new Corner[NextPowerOfTwo(n)];
             if (order.Length < indices.Count) order = new int[NextPowerOfTwo(indices.Count)];
             indices.CopyTo(order);
@@ -54,12 +57,24 @@ public static partial class ShoreBuilder
                 ref var b = ref corners[order[i + 1]];
                 ref var c = ref corners[order[i + 2]];
                 var across = Vector3.Cross(b.point - a.point, c.point - a.point);
+                float areaSquared = across.sqrMagnitude;
+                if (!float.IsFinite(areaSquared)) return false;
+                surface |= areaSquared > 0;
                 a.normal += across;
                 b.normal += across;
                 c.normal += across;
             }
+            // Keep triangle numbers for ore hits while any rock stands. When
+            // the last piece folds, PhysX would discard every face in the cook.
+            if (!surface)
+            {
+                if (!folded) return false;
+                Clear();
+                return true;
+            }
             for (int i = 0; i < n; i++) corners[i].normal = corners[i].normal.normalized;
             bounds.SetMinMax(low, high);
+            return true;
         }
 
         // Hand the packed rock to a mesh. Two copies, and nothing to work out.
@@ -88,6 +103,7 @@ public static partial class ShoreBuilder
         // Carry a piece along with the ground, or fold it up below.
         public void Move(int from, int to, float shift, bool gone)
         {
+            folded |= gone && from < to;
             for (int i = from; i < to; i++)
                 vertices[i] = gone ? vertices[from] + Vector3.down * (i == from ? 3 : 0) : vertices[i] + Vector3.up * shift;
         }

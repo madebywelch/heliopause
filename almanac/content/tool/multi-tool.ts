@@ -19,7 +19,7 @@ export default {
     "oil",
   ],
   since: "0279",
-  changed: "0513",
+  changed: "0521",
   related: ["soil-hose", "home", "furnace", "first-flight", "sealing-foam", "liquids"],
   summary: "The claw digs, scans and magnifies. The Builder sits beside it on your belt.",
   action:
@@ -74,7 +74,7 @@ export default {
     },
     {
       heading: "Draw the Builder",
-      body: "Press 2 in New journey or 8 in Creative. On a controller, cycle to the Builder with R1. In an older flight, look for it in a free belt slot or in your pack. To replace one, take 6 steel and 2 circuits to the ship printer.",
+      body: "At “STEP OUTSIDE TO BUILD”, leave Swift through the side door. Press 2 in New journey or 8 in Creative. On a controller, cycle to the Builder with R1. In an older flight, look for it in a free belt slot or in your pack. To replace one, take 6 steel and 2 circuits to the ship printer.",
       picture: {
         src: "/tool-builder.webp",
         alt: "The Builder shows the cost of the wall ahead.",

@@ -6,11 +6,30 @@ namespace Heliopause
 {
     public sealed partial class TwoPilots
     {
+        static void CheckCrushedRock()
+        {
+            // Force the last-rock case even when the landing has many outcrops.
+            var rocks=new ShoreBuilder.Geometry((x,z)=>0,streamed:true);
+            var random=new System.Random(519);
+            rocks.Rock(random,Vector3.zero,1,1,1,0,6);
+            int split=rocks.Count;
+            rocks.Rock(random,Vector3.right*3,1,1,1,0,6);
+            int corners=rocks.Corners;
+            rocks.Move(0,split,0,true);
+            Verify(rocks.Pack() && rocks.Corners==corners,"surviving rock keeps its triangle numbers");
+            rocks.Move(split,rocks.Count,0,true);
+            Verify(rocks.Pack() && rocks.Count==0,"crushing the last rock leaves no collider to cook");
+            rocks.Rock(random,Vector3.zero,1,1,1,0,6);
+            rocks.Move(0,rocks.Count,float.NaN,false);
+            Verify(!rocks.Pack(),"a nonfinite replacement is rejected before cooking");
+        }
+
         // The captain flies into the ground with a passenger on their feet. The
         // passenger lies in the same hole, feels it and never meets the soil in
         // the cabin, neither during the crash nor while the ship is pulled out.
         IEnumerator SharedCrash()
         {
+            CheckCrushedRock();
             var flight=game.Local;
             double latitude=flight.Latitude,longitude=flight.Longitude,height=flight.Position.y;
             var pose=game.Rotation;

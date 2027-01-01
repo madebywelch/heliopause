@@ -366,6 +366,7 @@ namespace Heliopause
 
             public HomeRefusal AtPort(int peer,int ship,HomeSite site)
             {
+                if(crew.Get<CrewWells>()?.PumpAt(ship)==true) return HomeRefusal.Port;
                 var why=Port(ship,site,out var port);
                 if(why!=HomeRefusal.None) return why;
                 return Beside(peer,site,port,PowerPort.Reach+1.2f)?HomeRefusal.None:HomeRefusal.Reach;
@@ -471,6 +472,12 @@ namespace Heliopause
                     else ledger.Release(site,CableEnd.Stretched);
                 }
             }
+        }
+
+        internal bool ShipConnected(int ship)
+        {
+            foreach(var site in Ledger.Sites) if(site.Cable.Ship==ship) return true;
+            return false;
         }
 
         internal CellRefusal Socket(int peer,int slot,float reach)
@@ -1394,15 +1401,22 @@ namespace Heliopause
                 float x=BitConverter.ToSingle(a,i), y=BitConverter.ToSingle(b,i);
                 if(Math.Abs(x-y)>Math.Max(.002f,.01f*Math.Abs(x))) return false;
             }
-            return a.AsSpan(Head+Flows*4).SequenceEqual(b.AsSpan(Head+Flows*4));
+            int at=Head+Flows*4, count=BitConverter.ToUInt16(a,at);
+            if(count!=BitConverter.ToUInt16(b,at)) return false;
+            at+=2;
+            for(int k=0;k<count;k++,at+=HomePower.ChargeBytes)
+            {
+                int x=BitConverter.ToUInt16(a,at+2), y=BitConverter.ToUInt16(b,at+2);
+                if(BitConverter.ToUInt16(a,at)!=BitConverter.ToUInt16(b,at) || Math.Abs(x-y)>Math.Max(.002f*ushort.MaxValue,.01f*x)) return false;
+            }
+            return a.AsSpan(at).SequenceEqual(b.AsSpan(at));
         }
 
-        const int Head=3+8, Flows=15;
+        const int Head=3+8, Flows=14;
         internal static byte[] State(HomeSite site,double want,double sent)
         {
             var p=site.Power;
-            double bank=0, small=0;
-            foreach(var s in p.Batteries) bank+=s.Charge;
+            double small=0;
             foreach(var s in p.Reserves) small+=s.Charge;
             int doors=0;
             if(small>0) foreach(var part in site.Parts.Values) if(part.Kind==HomeKind.FieldDoor) doors++;
@@ -1414,12 +1428,13 @@ namespace Heliopause
                 w.Write((byte)((p.Dark?1:0)|(p.Docking?2:0)|((int)Math.Round(p.HeaterShare*63)<<2)));
                 w.Write(sent);
                 w.Write((float)want);
-                w.Write((float)(p.Batteries.Count>0?bank/(p.Batteries.Count*HomePower.Battery):0));
                 w.Write((float)(doors>0?small/(doors*HomePower.Reserve):0));
                 w.Write(p.Share);
                 w.Write((float)p.Trend);
                 var f=p.Now;
                 foreach(double kw in new[]{f.Sun,f.Wind,f.Ship,f.Air,f.Lights,f.Charging,f.Draining,f.Heat,f.Press,p.Demand??-1}) w.Write((float)kw);
+                w.Write((ushort)p.Batteries.Count);
+                w.Write(p.Charges());
                 w.Write(HomeCode.Temperatures(site));
             });
         }
@@ -1431,18 +1446,22 @@ namespace Heliopause
             double sent=r.ReadDouble();
             Span<float> v=stackalloc float[Flows];
             for(int i=0;i<v.Length;i++) { v[i]=r.ReadSingle(); if(!float.IsFinite(v[i])) return false; }
-            if(!double.IsFinite(sent) || v[1] is <0 or >1 || v[2] is <0 or >1 || v[3] is <0 or >1) return false;
+            if(!double.IsFinite(sent) || v[1] is <0 or >1 || v[2] is <0 or >1) return false;
             // Demand is unknown until the host first steps the grid. Zero is a real reading.
-            if(v[13]<0 || (v[14]<0 && v[14]!=-1)) return false;
+            if(v[12]<0 || (v[13]<0 && v[13]!=-1)) return false;
+            int batteries=r.ReadUInt16();
+            if(batteries>HomeShape.Fittings) return false;
+            var charges=r.ReadBytes(batteries*HomePower.ChargeBytes);
+            if(charges.Length!=batteries*HomePower.ChargeBytes) return false;
             int size=(int)(r.BaseStream.Length-r.BaseStream.Position);
             if(size%4!=0 || size>HomeShape.Parts*4+HomeShape.Fittings*HomeCode.BedBytes) return false;
             if(site==null) return true;
             HomeCode.Temperatures(site,r.ReadBytes(size));
             var p=site.Power;
-            p.Hear(new HomePower.Flow { Sun=v[5], Wind=v[6], Ship=v[7], Air=v[8], Lights=v[9], Charging=v[10], Draining=v[11], Heat=v[12], Press=v[13] },
-                v[3],(flags&1)!=0,(flags&2)!=0,v[4],v[14]==-1?null:v[14]);
+            p.Hear(new HomePower.Flow { Sun=v[4], Wind=v[5], Ship=v[6], Air=v[7], Lights=v[8], Charging=v[9], Draining=v[10], Heat=v[11], Press=v[12] },
+                v[2],(flags&1)!=0,(flags&2)!=0,v[3],v[13]==-1?null:v[13]);
             p.HeaterShare=(flags>>2)/63f;
-            p.Level(site,v[1],v[2]);
+            p.Level(site,charges,v[1]);
             if(site.Cable.Ship!=crew.LocalPeer) return true;
             var link=Of(site);
             link.Hear(sent,v[0]);

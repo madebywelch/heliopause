@@ -7,7 +7,7 @@ import { highPort, photos } from "../../lib/home";
 export default {
   name: "Getting started",
   since: "0399",
-  changed: "0516",
+  changed: "0521",
   keywords: ["first hour", "beginner", "new player", "walkthrough"],
   summary: "Your first hour on Vesper starts aboard Swift.",
   action:
@@ -69,7 +69,7 @@ export default {
         src: "/0451-door.webp",
         alt: "From Swift’s bunk, a gold arrow points left to the side door, 3 m away.",
       },
-      body: "Press E or Square to leave the bunk. Follow the “Door” arrow with the mouse or right stick. Walk to the gold diamond with WASD or the left stick.\nIf the side door is closed, face it and press E or Square. Walk out with W or the left stick. Outside, the marker changes to “Iron”.\nAlready at the helm? If you’re airborne, follow the descent cues to flat, dry ground. Release thrust and tap X or Circle once when prompted. Wait for Swift to slow down. If the gear is up, lower it with L or D-pad up. Follow the visor for a tap or a hold on C or L2. Once Swift settles, press F or Triangle to stand.",
+      body: "Press E or Square to leave the bunk. Follow the “Door” arrow with the mouse or right stick. Walk to the gold diamond with WASD or the left stick.\nIf the side door is closed, face it and tap or hold E or Square. At “Step closer”, walk up to the door and try again. Walk out with W or the left stick. Outside, the marker changes to “Iron”.\nAlready at the helm? If you’re airborne, follow the descent cues to flat, dry ground. Release thrust and tap X or Circle once when prompted. Wait for Swift to slow down. If the gear is up, lower it with L or D-pad up. Follow the visor for a tap or a hold on C or L2. Once Swift settles, press F or Triangle to stand.",
     },
     {
       // Landmark.cs (DepositSigns), HandheldScanner.cs (ReadOre), OreDisplay.cs.
@@ -80,14 +80,14 @@ export default {
         src: "/0472-iron.webp",
         alt: "Three gold stripes mark a dark rock above “Iron 8 m”.",
       },
-      body: "Select the multi-tool with 1 or the button shown on your visor. Hold the backtick key (`) just left of 1 on a US keyboard or D-pad down. Move the mouse or right stick up to Dig and release.\nFollow the three diagonal stripes marked “Iron” to the dark red rock. Aim at the red bands. When the quest names Banded iron, hold the left mouse button or R2. If you see “Too close”, step back and aim at the band again. Listen for a knock as each lump arrives.",
+      body: "Select the multi-tool with 1 or the button shown on your visor. Hold the backtick key (`) just left of 1 on a US keyboard or D-pad down. Move the mouse or right stick up to Dig and release.\nFollow the three diagonal stripes marked “Iron” to the dark red rock. Aim at the red bands. When the quest names Banded iron, hold the left mouse button or R2. If you see “Too close”, step back and aim at the band again. Listen for a knock as each lump arrives. If you dig yourself into a pit, walk into the rim and tap Space or Cross to climb out.",
     },
     {
       // JourneyQuests.cs (AdvanceQuestPin), QuestWindow.cs (QuestVisible), QuestText.cs and KeyMap.cs.
       heading: "Watch for the next quest",
       picture: {
         src: "/0456-quests.webp",
-        alt: "Ticks mark First iron and Your first building as done. A gold diamond marks A furnace at home as current.",
+        alt: "Five quests have ticks. A gold diamond marks First steel as the current quest.",
       },
       body: "Your first lump earns a pilot point. Watch for the tick beside First iron. Two seconds later, “Your first building” takes its place. You can keep digging. One lump of iron starts a melt. Gather four (12 kg) to use a whole lump of graphite. Check your pack with Tab or D-pad up.\nOpen Quests from Pause, press F5 or choose More > Quests on a controller. Then open Attributes to spend your point or choose Later to keep it.",
     },
@@ -98,7 +98,7 @@ export default {
         src: "/0486-socket.webp",
         alt: "The shelter’s lamp is dark. A plug sits under a black cover to the right of the double doors.",
       },
-      body: "Pick a flat patch on Swift’s left, opposite the steps, so a 30 m cable can reach the ship. Stand on the side where you want the door.\nPress 3 or use the button shown on your visor to select the Building crate. If it’s off your belt, select it in your pack. Aim at clear ground. If you see “Too close to the ship”, aim farther from Swift. Left-click once or press R2 to place the whole shelter.\nFollow “Shelter socket” to the right of the door. Free your hands, step close and aim at the socket. When E or Square appears, press it to take the power cable. Follow “Ship socket” to Swift’s left side, opposite the steps. Step close and aim at the socket. When “Connect the power cable” appears, press E or Square. The lamp above the door lights up and “Your first building” ticks off. Face the door and press E or Square to open it. Look for the Home marker when you head back from a trip.",
+      body: "Pick a flat patch on Swift’s left, opposite the steps, so a 30 m cable can reach the ship. Stand on the side where you want the door.\nPress 3 or use the button shown on your visor to select the Building crate. If it’s off your belt, select it in your pack. Aim at clear ground. If you see “Too close to the ship”, aim farther from Swift. Left-click once or press R2 to place the whole shelter.\nFollow “Shelter socket” to the right of the door. Free your hands, step close and aim at the socket. When E or Square appears, press it to take the power cable. Follow “Ship socket” to Swift’s left side, opposite the steps. Step close and aim at the socket. When “Connect the power cable” appears, press E or Square. The lamp above the door lights up and “Your first building” ticks off. Face the door and tap or hold E or Square to open it. Look for the Home marker when you head back from a trip.",
     },
     {
       // Runtime/Inventory.cs (DrawPackCraft), HomeCraft.cs (Destination), HomeBuild.cs (CarryingCase).
@@ -106,7 +106,7 @@ export default {
       heading: "A furnace at home",
       picture: {
         src: "/0458-craft.webp",
-        alt: "Furnace is highlighted in Craft. A copper coil wraps around the pot beside the power post’s cable reel.",
+        alt: "Furnace is selected in Craft. It costs 110 of Swift’s 180 blocks. A gold diamond marks Craft furnace.",
       },
       body: "Inside the shelter, press Tab or D-pad up to open your pack. If your pack is full, make room. Choose Craft, select Furnace and choose Craft furnace. That spends 110 blocks and leaves 70. If Swift’s blocks are missing, land on dry ground within 60 m of home. At touchdown, press I or hold D-pad left if asked to stop the engines. Short of blocks? Land near SITE and choose Map → Ship → Review purchase at the helm. In a crew, the host buys blocks.\nCheck the belt slot the building crate left empty. If the furnace went into your pack, move it to your belt. Close the pack, equip the furnace with the belt number or button shown and aim at the floor clear of the door. Left-click or press R2 to place it. That completes “A furnace at home”. If Swift is supplying power, “Power the furnace” also ticks off.",
     },
@@ -130,7 +130,7 @@ export default {
         src: "/start-door.webp",
         alt: "Swift on her landing gear with the steps down.",
       },
-      body: "Back at the helm, follow the visor to Home or the name you gave your shelter. Start the engines and lift off. Follow the turns and climb when prompted. At the brake cue, release W or centre the left stick. Let go of any climb or descent control. Tap X or Circle once and wait for Swift to slow down.\nAim to park with Swift’s left socket within 30 m of the shelter socket. Follow the descent and brake cues. When prompted, lower the gear with L or D-pad up. Brake again only if prompted. At “Hold”, hold C or L2 over flat ground to land. If asked to stop the engines at touchdown, press I or hold D-pad left. When Swift settles, check the visor. If “Power the furnace” or “First steel” says the cable can’t reach Swift, start the engines if needed and hold Space or R2 to lift off. Park closer to the shelter or power post.\nOnce in reach, press F or Triangle to leave the helm. Walk to the side door, open it with E or Square if needed and step outside.",
+      body: "Back at the helm, follow the visor to Home or the name you gave your shelter. Start the engines and lift off. Follow the turns and climb when prompted. At the brake cue, release W or centre the left stick. Let go of any climb or descent control. Tap X or Circle once and wait for Swift to slow down.\nAim to park with Swift’s left socket within 30 m of the shelter socket. Once you start down near Home, the visor keeps guiding you through braking and gear changes. When prompted, lower the gear with L or D-pad up. Brake again only if prompted. At “Hold”, hold C or L2 over flat ground to land. If asked to stop the engines at touchdown, press I or hold D-pad left. When Swift settles, check the visor. If “Power the furnace” or “First steel” says the cable can’t reach Swift, start the engines if needed and hold Space or R2 to lift off. Park closer to the shelter or power post.\nOnce in reach, press F or Triangle to leave the helm. Walk to the side door, open it with E or Square if needed and step outside.",
     },
     {
       // ShipType.cs (Swift.Side and Swift.Port), QuestText.cs (Arrival, ReturnHome, Heat, Charge, Quest.Power, Quest.Steel), HomeCraft.cs, HomeBoard.cs (Lever).

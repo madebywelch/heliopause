@@ -11,7 +11,7 @@ export default {
   keywords: ["worlds", "planets", "starting planet", "first planet", "cave"],
   order: 2,
   since: "0008",
-  changed: "0505",
+  changed: "0520",
   related: ["liquids", "system", "ochre", "lumen", "rime"],
   summary: "Vesper is the green planet where a new journey begins.",
   action: "Follow the red stones across the valley to find iron for your first steel.",
@@ -75,7 +75,7 @@ export default {
       // LandingSite.cs (SurveyHome), ReliefMap.cs (DefaultTerrain), LandingBake.cs (FitsCrew).
       // Runtime/FloraField.cs, FloraPasture.cs, Strata.cs (Outcrop).
       heading: "The iron trail",
-      body: "In the western bay, look across the landing clearing for a herd within walking distance. Look ahead of Swift for gaps in the ferns and tall grass. They thin out around exposed ore. Red stripes across grey rock mark iron. Swift’s map already names the graphite, quartz and copper deposits. Your starting 180 kg of supplies will cover a furnace and the post that feeds it power.",
+      body: "In the western bay, look across the landing clearing for a herd within walking distance. Animals steer around Swift, shelters, furnaces and open pits. Look ahead of Swift for gaps in the ferns and tall grass. They thin out around exposed ore. Red stripes across grey rock mark iron. Swift’s map already names the graphite, quartz and copper deposits. Your starting 180 kg of supplies will cover a furnace and the post that feeds it power.",
       picture: {
         src: "/0499-iron.webp",
         alt: "Rust-red bands cross grey rocks on a patch of bare soil at the edge of the woods.",
@@ -89,6 +89,15 @@ export default {
       picture: {
         src: "/0494-grove.webp",
         alt: "Sunlight reaches a clearing between two stands of trees with long, drooping branches.",
+      },
+    },
+    {
+      // Runtime/ReliefMap.cs (DefaultTerrain), LandingSite.cs (PreviewTerrain), IslandStream.cs (DrawStones, ScatterStones).
+      heading: "Loose basalt in the terrain preview",
+      body: "Beyond the landing clearing, small groups of basalt stones dot bare, gently sloping ground. For iron, look for rust-red bands across grey rock.",
+      picture: {
+        src: "/0518-basalt.webp",
+        alt: "Small dark stones lie in loose groups on open ground below larger mossy boulders.",
       },
     },
     {
@@ -128,7 +137,7 @@ export default {
     },
     {
       heading: "Above the trees",
-      body: "As you climb into colder air, trees give way to ferns, then grass.",
+      body: "As you climb into colder air, trees give way to ferns, then grass. Beyond the last grass, look for rings of stones and dark cracks in frozen soil.",
       picture: {
         src: "/basin.webp",
         alt: "A band of woodland thins out on the hills above a coastal valley.",

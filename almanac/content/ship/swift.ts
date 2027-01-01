@@ -11,7 +11,7 @@ export default {
   order: 5,
   since: "0116",
   // Runtime/DoorHabits.cs, Hands.cs and HandsTools.cs (tap or hold Use).
-  changed: "0516",
+  changed: "0521",
   related: [
     "vesper",
     "ochre",
@@ -50,7 +50,7 @@ export default {
       // Runtime/SwiftModel.cs (AimChair), Expedition.cs, Items.cs, Substance.cs (Print.Table).
       heading: "Find the door controls",
       keywords: ["no prompt", "arm’s reach", "auto-close"],
-      body: "Walk within 2 m of the side door and aim at it. Tap E or Square for Open or Close. To have the door close behind you, hold the same button for options, point at “Auto-close on” and release. The printer and helm seat also show their controls within 2 m. At the printer, look for “Handheld life detector” to scan on foot or “Oil pump” to collect oil at a seep. Aim at the cushion, the backrest or just beside either one. Tap E or Square to sit down. If you hold E as you sit down, Swift ignores that key until you release it. Press E again to roll right.",
+      body: "Walk within 2 m of the side door and aim at it. On the ground, tap or hold E or Square to open it. Tap again to close it. To have the door close behind you, hold the same button for options, point at “Auto-close on” and release. The printer and helm seat also show their controls within 2 m. At the printer, look for “Handheld life detector” to scan on foot or “Oil pump” to collect oil at a seep. Aim at the cushion, the backrest or just beside either one. Tap E or Square to sit down. If you hold E as you sit down, Swift ignores that key until you release it. Press E again to roll right.",
       picture: {
         src: "/0463-door.webp",
         alt: "Swift’s door wheel shows “Open” above “Release” and “Auto-close on” highlighted below.",
@@ -113,7 +113,7 @@ export default {
       // Runtime/FoamFiller.cs (Aim, UseHolder, Tick), ShipType.cs (Foam).
       heading: "Grab the foam gun",
       keywords: ["foam holder", "foam socket", "hull breach", "air leak"],
-      body: "On the porch, look above the crates on the wall facing the helm. Tap E or Square to take it and hang it back the same way. It refills in the holder while the ship’s supply lasts.",
+      body: "On the porch, look above the crates on the wall facing the helm. Step up to the blue tube. Aim at the gun or the lit socket and press E or Square at “Take foam gun”. Aim at the empty holder and press again to hang it back. It refills in the holder while the ship’s supply lasts.",
       picture: {
         src: "/0384-gun-swift.webp",
         alt: "The cream foam gun hangs on Swift’s tan porch wall beside a glass tube of blue foam.",
@@ -181,18 +181,19 @@ export default {
       },
     },
     {
+      // Tools/Blender/swift/ship.py (inside), cabinwork.py (bulkhead).
       heading: "Diving",
       keywords: ["ship float", "water landing"],
       body: "Swift floats on water. Flying solo, close the side door and skylight before diving. Hold C afloat to sink, even with the engines off. Release C to rise, or tap H while diving and let go of C to stay at depth. Watch the seabed below and the waves overhead. Tap H again to float up. At HULL OPEN, surface and check for leaks.",
       picture: {
         src: "/cabin.webp",
-        alt: "A red suit hangs at the foot of the bunk in Swift’s aft cabin.",
+        alt: "A dark seam curves around the end wall above Swift’s bunk. A red suit hangs at the foot of the bed.",
       },
     },
     {
       // Shaders/Glass.shader and Runtime/ShipAcoustics.cs (Cloud).
       heading: "Flying through rain",
-      body: "Listen for a rush of air as you fly into cloud. In dense cloud, the drops on Swift’s windscreen catch the light. At the helm, rain taps against the glass. Farther aft you hear it hit the hull.",
+      body: "Listen for a rush of air as you fly into cloud. In dense cloud, the drops on Swift’s windscreen catch the light. Inside Swift, the wind dies down and rain taps against the glass. Farther aft you hear it hit the hull.",
       picture: {
         src: "/cloud-pass.webp",
         alt: "Bright streaks of rain cross the windscreen as grey cloud hides the horizon.",
@@ -231,10 +232,10 @@ export default {
       heading: "Speed and engine sound",
       // Runtime/ProximityFlight.cs (Goal, PlanetCruise, Traverse), FlightControls.cs (LimitAt).
       keywords: ["fly fast", "flight speed", "cruise speed"],
-      body: "Hold W with the limiter at MAX to aim for cruise speed low over Vesper. All five ships share that target and can fly faster in level flight high in the atmosphere. Two frames above the cabin carry four fans. At steady power the cabin quiets after 45 seconds. By a minute, engine sound can fall to a quarter. Change power or boost to hear it return.",
+      body: "Hold W with the limiter at MAX to aim for cruise speed low over Vesper. All five ships share that target and can fly faster in level flight high in the atmosphere. At steady power the cabin quiets after 45 seconds. By a minute, engine sound can fall to a quarter. Change power or boost to hear it return.",
       picture: {
         src: "/swift-fans.webp",
-        alt: "Swift hovers over the grass. Two of the green fan pods hang beside the hull.",
+        alt: "Cream arms with darker centres support the green fan pods beside Swift’s hull.",
       },
     },
   ],

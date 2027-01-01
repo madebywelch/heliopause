@@ -537,15 +537,16 @@ namespace Heliopause
                 if(back) t=1-t;
                 double e=x+(toX-x)*t,n=z+(toZ-z)*t;
                 if(!Floor(e,n,out float y,out var normal) || Hiding(e,n,now)) return;
+                float lift=!between && !visit.store && (!called || bird==0)?FeedingStone.Top*(float)t:0;
+                float ground=y+lift;
+                var at=field.inverse*field.Relative(e,n,ground);
+                float range=(at-field.game.eyes.transform.position).sqrMagnitude;
+                if(range>32*32) return;
                 float size=FaunaModels.Build(FaunaKinds.Pocketbill).Size;
                 var leg=new Vector2((float)(toX-x),(float)(toZ-z));
                 if(!field.ClearRun(x,z,leg,size,y)) return;
-                state.lift=!between && !visit.store && (!called || bird==0)?FeedingStone.Top*(float)t:0;
-                y+=state.lift;
-                state.ground=y;
-                var at=field.inverse*field.Relative(e,n,y);
-                float range=(at-field.game.eyes.transform.position).sqrMagnitude;
-                if(range>32*32) return;
+                state.lift=lift;
+                state.ground=ground;
                 float distance=leg.magnitude;
                 var dir=leg.normalized*(back?-1:1);
                 var a=new FaunaContact {

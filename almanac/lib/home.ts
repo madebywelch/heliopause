@@ -25,7 +25,7 @@ export const photos = {
   ),
   hearth: photo(
     "home-lived-hearth",
-    "Ore sits in the side tray beside the empty pot. The furnace screen reads “No power”.",
+    "The furnace screen is dark. The prompt below it says to connect the shelter cable to your ship.",
   ),
   printer: photo(
     "large-printer",
@@ -50,17 +50,23 @@ export const photos = {
   room: photo("home-lived-room", "A lit room with a bunk, a table and two chairs beneath a shelf."),
   port: photo(
     "power-port-open",
-    "The power cable plugged into an orange socket under a small cover.",
+    "Swift’s left socket with the cable connected. The prompt reads “Unplug the power cable”.",
   ),
   yard: photo("home-lived-wide", "A low home with a red door in a clearing on Vesper."),
-  shelter: photo("home-shelter", "An unfolded shelter with its entrance facing out."),
+  shelter: photo(
+    "home-shelter",
+    "An unfolded shelter with a power socket to the right of the double doors.",
+  ),
   inside: photo("power-inside", "Air unit and batteries along the back wall."),
   panel: photo(
     "home-panel-close",
-    "Sources lights up gold with a Square prompt. Power shows 20.9 kW total demand and 20.0 kW supplied to the furnace.",
+    "Sources lights up gold with a Square prompt. Power shows 20.9 kW total demand and 20.0 kW supplied to the furnace. The Power cable row reads “No power post”.",
   ),
   board: photo("power-board", "Home panel showing supply, demand and stored energy."),
-  post: photo("power-post", "The cable and lever on a power post."),
+  post: photo(
+    "power-post",
+    "An orange lever above the plug. The prompt reads “Take the power cable”.",
+  ),
   solar: photo("power-solar-dusk", "A tilted solar panel in low light."),
   wind: photo("power-turbine", "A turbine on its narrow mast."),
   dock: photo("power-dock", "Two fuel cell sockets beside the batteries."),

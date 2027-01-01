@@ -2,6 +2,11 @@ import { builds } from "./builds";
 import { entries } from "./entries";
 
 const buildPictures: Record<string, [string, string]> = {
+  "0521": ["sealing-foam", "/0384-gun-holder.webp"],
+  "0520": ["vesper-plants", "/0520-litter.webp"],
+  "0519": ["swift", "/cabin.webp"],
+  "0518": ["vesper", "/0518-basalt.webp"],
+  "0517": ["swift", "/swift-fans.webp"],
   "0516": ["vesper-plants", "/0516-fronds.webp"],
   "0515": ["swift", "/0515-porch.webp"],
   "0514": ["ores", "/drawing-0514-aim.webp"],
@@ -155,6 +160,17 @@ export function buildPicture(number: string) {
 
 // Pick the picture of the action when the entry cover shows something else.
 const illustrations: [string, string, string?][] = [
+  ["Aim at the foam socket", "sealing-foam", "/0384-gun-holder.webp"],
+  ["A fabric skirt", "shelter", "/0521-skirt.webp"],
+  ["Tap jump against the rim", "soil-hose", "/dig-pit.webp"],
+  ["The scan says how deep", "ores", "/0512-dig.webp"],
+  ["Hear the oil pump", "liquids", "/oil-pillow.webp"],
+  ["Dry fronds", "vesper-plants", "/0520-litter.webp"],
+  ["Ferndivers dive", "ferndiver", "/ferndiver-tail.webp"],
+  ["Swift's cabin wall", "swift", "/cabin.webp"],
+  ["Loose basalt stones", "vesper", "/0518-basalt.webp"],
+  ["Swift's engine supports", "swift", "/swift-fans.webp"],
+  ["Ore guidance works", "ores", "/drawing-0466-survey.webp"],
   ["Neighbouring Tidewillows", "vesper-plants", "/0356-willow.webp"],
   ["Print an oil pump", "liquids", "/oil-pillow.webp"],
   ["The power quest names", "power-post", "/power-port-open.webp"],

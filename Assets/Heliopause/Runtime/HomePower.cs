@@ -1,4 +1,5 @@
 using System;
+using System.Buffers.Binary;
 using System.Collections.Generic;
 
 namespace Heliopause
@@ -114,13 +115,34 @@ namespace Heliopause
                 }
         }
 
-        // A guest hears how full the bank is, not each battery in it.
-        internal void Level(HomeSite site,float bank,float small)
+        // A guest hears the charge of every battery by its fitting. The homes log is
+        // ordered, so the fittings in this list have always arrived before it.
+        internal void Level(HomeSite site,ReadOnlySpan<byte> charges,float small)
         {
-            for(int i=0;i<Batteries.Count;i++) Batteries[i]=new Store { Id=Batteries[i].Id, Charge=bank*Battery };
+            Batteries.Clear();
+            for(;charges.Length>=ChargeBytes;charges=charges[ChargeBytes..])
+            {
+                ushort id=BinaryPrimitives.ReadUInt16LittleEndian(charges);
+                if(site.Fittings.TryGetValue(id,out var f) && f.Kind==HomeKind.Battery)
+                    Batteries.Add(new Store { Id=id, Charge=BinaryPrimitives.ReadUInt16LittleEndian(charges[2..])*Battery/ushort.MaxValue });
+            }
             Reserves.Clear();
             if(small>0) foreach(var part in site.Parts.Values)
                 if(part.Kind==HomeKind.FieldDoor) Reserves.Add(new Store { Id=part.Key, Charge=small*Reserve });
+        }
+
+        // Fitting and fraction of each battery. Rounded up, so only an empty one reads zero.
+        internal const int ChargeBytes=4;
+        internal byte[] Charges()
+        {
+            var bytes=new byte[Batteries.Count*ChargeBytes];
+            for(int i=0;i<Batteries.Count;i++)
+            {
+                BinaryPrimitives.WriteUInt16LittleEndian(bytes.AsSpan(i*ChargeBytes),Batteries[i].Id);
+                BinaryPrimitives.WriteUInt16LittleEndian(bytes.AsSpan(i*ChargeBytes+2),
+                    (ushort)Math.Clamp(Math.Ceiling(Batteries[i].Charge/Battery*ushort.MaxValue),0,ushort.MaxValue));
+            }
+            return bytes;
         }
 
         // Equal shares, with a full store's share passed to the others.

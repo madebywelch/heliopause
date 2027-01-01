@@ -356,6 +356,14 @@ namespace Heliopause
                     aboard=-1;
                     return;
                 }
+                // Anchor the gloves at the sampled lip before smoothing the feet.
+                var hands=frame.Hands;
+                if(hands.Clasp!=0)
+                {
+                    var pose=turn*(ground?frame.Heading:frame.Facing);
+                    hands.Centre=target+pose*hands.Centre;
+                    hands.Palm=pose*hands.Palm;
+                }
                 // Board, return and seat changes are discrete. Interpolating
                 // between their deck coordinates would walk through bulkheads.
                 bool home=game.Crew.ChairPose(Pilot,out var floor,out var chairFacing);
@@ -419,7 +427,7 @@ namespace Heliopause
                 float range=(game.eyes.transform.position-drawn-heading*Vector3.up).magnitude;
                 Range=suit!=null?range*.8f:range;
                 var gear=game.Crew.Get<CrewGear>()?.For(Peer)??default;
-                bool busy=carried!=null || cell!=null || gear.OnBack || gear.Held!=Inventory.Tool.None;
+                bool busy=hands.Clasp!=0 || carried!=null || cell!=null || gear.OnBack || gear.Held!=Inventory.Tool.None;
                 var touch=default(CrewTouch.Reach);
                 busy|=!seated && game.Crew.Get<CrewTouch>()?.Seen(Peer,deck.Peer,deck.position,deck.rotation,out touch)==true;
                 bool line=frame.Floating || frame.Rail!=0;
@@ -446,7 +454,7 @@ namespace Heliopause
                 }
                 ref var ship=ref deck.Pilot.Frame;
                 suit.Show(drawn,heading,frame.Pitch,pace,seated,frame.Crouched,dt,feet,deck.external,new CrewSuit.Tie {
-                    HomeChair=home, Floating=frame.Floating, Hauling=frame.Hauling && carried==null && cell==null, Gripping=frame.Gripping, Outside=frame.Outside, Rail=(Lifeline.Rail)frame.Rail, Line=frame.Line,
+                    Hands=hands, HomeChair=home, Floating=frame.Floating, Hauling=frame.Hauling && carried==null && cell==null, Gripping=frame.Gripping, Outside=frame.Outside, Rail=(Lifeline.Rail)frame.Rail, Line=frame.Line,
                     Ship=deck.Pilot.Hull, Gate=ship.RampProgress, Tower=TurnstonePlan.Raised(game.Crew,deck.Pilot), Deck=deck.position, Turn=deck.rotation,
                     SwiftLift=seated && deck.external ? deck.ship?.SwiftLift : null,
                     Rungs=rungs, Plating=deck.external?null:game.weather.Contact },frame.Outside,glass.Shut,facing,touch);

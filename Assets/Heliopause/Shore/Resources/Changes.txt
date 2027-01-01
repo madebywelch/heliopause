@@ -1,3 +1,25 @@
+0523
+- Flying low over Keepnut patches uses less memory
+- Meet Ferndivers near more wooded landings on Vesper
+- The Builder shows how much more steel to make for a room
+- Leaving Swift's helm in a low hover first tells you your height
+- Friends grip the rim as they climb and pull the claw in at walls
+- You see your crewmate hold the oil pump by its handle
+- Quests keep iron and graphite marked and pick a canister with oil
+- Rocks crushed in a crash no longer block your way
+- Quests use pack ore names. Fold up appears on intact shelters
+- Hear the oil pump cable click in and out of Swift's socket
+- Climb aboard Swift even after digging under her steps
+- The mining beam varies, and cracks and gulps sound softer
+- Ferndivers move again after you stand still for 45 seconds
+- Frostbacks plant their downhill hooves on steep banks
+- The oil pump's plug now shows in Swift's socket far from home
+- Connecting a shelter no longer pulls the oil pump's plug loose
+- Crew guests see the real charge of each home battery
+- Loose basalt stays visible as you dig and leaves ore uncovered
+- Rocks and frost blocks now leave room to mine at ore markers
+- The oil pump can't use a ship socket taken by a shelter
+
 0522
 - The tool warns you and stops digs that would undermine a floor
 - Pit walls show roots, gravel and layers of rock up close

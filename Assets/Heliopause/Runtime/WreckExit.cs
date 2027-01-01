@@ -69,7 +69,7 @@ namespace Heliopause
         // A steep hold can leave a pilot standing under the lip with no way
         // to get upright on the deck. Reach through the open gate and pull
         // onto the nearest clear bit of the hold. Never pull through a closed leaf.
-        bool byRamp;
+        bool byRamp,bySteps;
         bool ReachHold(Ray ray)
         {
             if(!Outside || !Local.Embedded || CargoRamp is not { Walkable:true } gate || Feet.OnRungs) return false;
@@ -117,7 +117,7 @@ namespace Heliopause
         // The line hangs outside the seal. Squeeze opens the door before entry.
         bool BelowSill(Ray ray,float reach)
         {
-            if(!steps.Stranded || !Feet.Grounded) return false;
+            if(!Feet.Grounded) return false;
             var up=Feet.LocalUp;
             var sill=HatchSill-ray.origin;
             float rise=Vector3.Dot(sill,up);
@@ -129,8 +129,20 @@ namespace Heliopause
 
         bool AimWreck(Ray ray)
         {
-            byRamp=false;
-            if(!(Local.Embedded || steps.Stranded) || Hovering || Crew.Visiting) return false;
+            byRamp=bySteps=false;
+            if(Hovering || Crew.Visiting) return false;
+            if(Outside && open && !Afloat && Hull==ShipType.Swift && steps.BelowSteps(transform.position,Feet.LocalUp) &&
+                HatchCover<=Passable && (!Local.Embedded || Local.SoilOver(Rotation,HatchSill)<=BankChokes))
+            {
+                float grasp=ReachFor(Use.ClimbIn);
+                if(AtEntry(ray,grasp,grip:true) || (HatchSill-ray.origin).sqrMagnitude<=grasp*grasp && BelowSill(ray,grasp))
+                {
+                    focus=Use.ClimbIn;
+                    Prompt="E   Climb aboard";
+                    return bySteps=true;
+                }
+            }
+            if(!(Local.Embedded || steps.Stranded)) return false;
             if(ReachHold(ray)) return byRamp=true;
             float cover=HatchCover;
             if(steps.WalkedThrough) return AimBuried(ray,cover);
@@ -138,7 +150,7 @@ namespace Heliopause
             {
                 if(steps.Ready && !steps.Fallback) return false;
                 float arm=ReachFor(Use.ClimbIn);
-                if(!AtEntry(ray,arm) && (cover>Passable || !BelowSill(ray,arm))) return false;
+                if(!AtEntry(ray,arm) && (cover>Passable || !steps.Stranded || !BelowSill(ray,arm))) return false;
                 if(cover>Passable)
                 {
                     // Back in the way he came, from the hollow that he has dug.
@@ -234,10 +246,11 @@ namespace Heliopause
 
         // A folded stair can be closer than the seal. Stop at the first solid,
         // including the soil in a buried doorway.
-        bool AtEntry(Ray ray,float reach)
+        bool AtEntry(Ray ray,float reach,bool grip=false)
         {
             bool hit=Physics.Raycast(ray,out var surface,reach,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore);
-            if(hit && (surface.collider==seal || steps.IsSwitch(surface.collider) || steps.IsTread(surface))) return true;
+            if(hit && (surface.collider==seal || steps.IsSwitch(surface.collider) ||
+                (grip ? steps.StepGrip(surface.collider) : steps.IsTread(surface)))) return true;
             float clear=hit ? surface.distance : reach;
             return steps.ReachShutter(ray,clear) ||
                 steps.HatchBounds.IntersectRay(ray,out float d) && d>0 && d<=clear;
@@ -464,7 +477,7 @@ namespace Heliopause
             if(byRamp) { PullIntoHold(); return; }
             // A stranded stair on dry ground uses the line through the hatch
             // even when the hull itself is clear of the soil.
-            if(!Local.Embedded && !steps.Stranded)
+            if(!bySteps && !Local.Embedded && !steps.Stranded)
             {
                 if(!ManualDoors) sounds.Hatch(true);
                 EnterAisle(default,Crew.Visiting);
@@ -472,7 +485,7 @@ namespace Heliopause
                 return;
             }
             // Just inside the door, or further in where something stands there.
-            var feet=!Local.Embedded ? Hull.Side.Landing : Model ? new Vector3(1.5f*Hull.Entry.Out,.04f,Hull.Entry.Z) : new Vector3(0,.035f,-1.82f);
+            var feet=bySteps || !Local.Embedded ? Hull.Side.Landing : Model ? new Vector3(1.5f*Hull.Entry.Out,.04f,Hull.Entry.Z) : new Vector3(0,.035f,-1.82f);
             if(Physics.CheckCapsule(feet+Vector3.up*(motor.radius+.06f),feet+Vector3.up*(Feet.StandingHeight-motor.radius),motor.radius,
                 Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore)) feet=Model ? Kestrel.Spawn : new Vector3(0,.035f,-1.82f);
             Squeeze(feet,true);

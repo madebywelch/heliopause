@@ -80,6 +80,18 @@ namespace Heliopause
         // a wreck.
         internal bool Stranded => (Hoisted || Laddered) && Grounded && sampled && (Parked || Fallback);
 
+        // Swift stays put with the door open, but digging can remove the
+        // ground the steps were fitted to. Count any extra treads still out.
+        internal bool BelowSteps(Vector3 feet,Vector3 up)
+        {
+            if(!Folding || !Grounded || Deployment!=1 || up.y<=0) return false;
+            var bottom=extension>.9f ? game.Hull.Side.Sill :
+                flight.Count>0 ? Shoe(flight.Surface) : RampTip;
+            return Vector3.Dot(bottom-feet,up)>SillStep;
+        }
+
+        internal bool StepGrip(Collider hit) => hit==deck || hit==flight.Surface;
+
         // The control beside the door, on either face of the wall, or its open leaf.
         internal bool IsSwitch(Collider hit) => panel?.Owns(hit)==true || hoist!=null && hit==plugLeaf;
 

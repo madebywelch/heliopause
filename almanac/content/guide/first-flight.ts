@@ -46,7 +46,7 @@ export default {
     ...suits.map((s) => s.name),
   ],
   since: "0008",
-  changed: "0516",
+  changed: "0521",
   related: [
     "swift",
     "soil-press",
@@ -97,7 +97,7 @@ export default {
       body: "Press Esc during a flight. Look under Paused, to the left of Quests and Almanac. The tip changes as you move from the helm to the cabin or step outside. If it’s missing, check Hints under On screen. You can open Controls even while the game checks your graphics.",
       picture: {
         src: "/0417-pause.webp",
-        alt: "While landed, the two-line hint explains how to use the chair, chart table or berth.",
+        alt: "The pause menu shows Square to board at the side door and Triangle to open Quests.",
       },
     },
     {
@@ -122,12 +122,13 @@ export default {
     },
     {
       // Runtime/KeyMap.cs (all.outside), Expedition.cs (Act.View), GroundKeep.cs (near).
+      // Tools/Blender/swift/ship.py (yoke), paints.py (yoke web).
       heading: "Watch lift-off from outside",
       keywords: ["outside view", "third person", "camera"],
-      body: "At the helm, press V to see the ship from outside. The ground moves more smoothly during lift-off and approach when you’re within 60 m of the ground and flying at 30 m/s or less. After a crash, the camera glides back to the ship. Press V again to return to the cockpit.",
+      body: "At the helm, press V to see the ship from outside. Look for two green fan pods on each side of Swift. A dark groove runs along each cream support. The ground moves more smoothly during lift-off and approach when you’re within 60 m of the ground and flying at 30 m/s or less. After a crash, the camera glides back to the ship. Press V again to return to the cockpit.",
       picture: {
         src: "/swift-fans.webp",
-        alt: "Swift hovers over grass with two green fan pods beside the hull.",
+        alt: "A cream support curves around a green fan pod beside Swift’s open door.",
       },
     },
     {
@@ -304,7 +305,7 @@ export default {
       // Shore/BasaltFrag.hlsl and Shaders/AerialPerspective.hlsl (AIR_SAMPLE_LOOP on Metal).
       heading: "Watch the ground",
       keywords: ["terrain", "ground refresh", "footsteps", "Mac ground shader pause"],
-      body: "Look for red rock near the ship to spot iron. The game may pause briefly the first time it loads the sky and ground. As you walk or turn, ground details refresh within four frames. Hold Shift to sprint alongside walls, up steps or uphill. Press Space to jump without losing speed or changing direction. In quiet stretches you can hear each footfall clearly. Repeated steps soften until you pause or change surfaces.",
+      body: "Look for red rock near the ship to spot iron. The game may pause briefly the first time it loads the sky and ground. As you walk or turn, ground details refresh within four frames. Hold Shift to sprint alongside walls, up steps or uphill. Press Space to jump without losing speed or changing direction. Listen for the change from a soft thud on soil to a hard tap on exposed bedrock. Repeated steps soften until you pause or change surfaces.",
       picture: {
         src: "/reef.webp",
         alt: "A rusty stripe in the grass leads to red rocks between the trees on Vesper.",
@@ -397,7 +398,7 @@ export default {
       body: "From First iron through A light to carry, your visor moves to the next unfinished quest in the list. The hint stays in view while you aim the scanner. “Oil canister”, “Oil at home” and “Table and chair” are optional. Taking the Hand lamp reveals another optional quest, “Copper by air”.\nOpen Quests from Pause even during a graphics check. You can also press F5 or choose More > Quests on a controller. Under “What it takes”, a tick marks each finished step. Your visor shows the first unchecked step.\nSelect First steel and compare its cost with the numbers under Have. While you’re away on the same planet, Have includes ore in your furnace at home. If you’ve already built the furnace, the quest points you back to the workshop. Press Tab or R1 to open “Power the furnace”.\nSelect a quest marked Later or Optional, then choose Pin to visor. The row changes to Current. Close Quests to see one step at a time on your visor, from crafting the furnace to placing it on the floor. Choose Hide from visor to pause automatic tracking. Your journey remembers which quest you pinned and whether to show it.\nSelect a quest marked Done to review the steps under “What it takes”. You can still see the costs and Have counts, but there’s no shortage warning for materials you’ve used.\nIf you pick up ore while Quests or Attributes is open, close the window to see how much went into your pack or a box.",
       picture: {
         src: "/0456-quests.webp",
-        alt: "Ticks mark First iron and Your first building as done. A gold diamond marks A furnace at home as current.",
+        alt: "Five quests have ticks. A gold diamond marks First steel as the current quest.",
       },
     },
     {
@@ -407,7 +408,7 @@ export default {
       body: "In Quests, press Shift+Tab or L1 for Attributes. Select an attribute to preview the change. Each rank of Strength lets you carry another 30 kg at full pace. If you’re already walking at full speed, both bars read 100%.\nRunning speeds up outdoor sprints. Fortitude delays slowing down in heat or cold. Breathing stretches your suit air. Reach lets you handle fuel cells from farther away.\nYou can put both points into one attribute or split them. Spending is permanent. Choose Later to keep the point. For Strength, click “Add to Strength”. With the keyboard or controller, press Enter or Cross once to review and again to confirm.",
       picture: {
         src: "/0414-attributes.webp",
-        alt: "One point in Strength raises the full walking pace limit from 60 to 90 kg. At 51.5 kg both bars show 100%.",
+        alt: "One point in Strength raises the full walking pace limit from 60 to 90 kg. At 46.8 kg both bars show 100%.",
       },
     },
     {
@@ -525,7 +526,7 @@ export default {
       // Expedition.cs (HatchAnswerInPrompt), Instruments.cs (Dangers), BoardingSteps.cs (HatchHint).
       heading: "Close door behind me",
       keywords: ["blocked hatch", "stand clear of ramp"],
-      body: "Even a damaged side door says Open or Close. Tap E or Square to open or close it. To have it close behind you, hold the same button for options and release over “Auto-close on”. The door shuts 1.6 seconds after the last person clears it. Choose “Auto-close off” to turn that off. In orbit, a clear side door or ramp closes automatically if a passenger runs low on air. Listen for the door as you turn. Closing a bulkhead muffles the hiss of a cabin leak.",
+      body: "Even a damaged side door says Open or Close. Tap E or Square to open or close it. On a landed Swift you can also hold to open an intact door. To have it close behind you, hold the same button for options and release over “Auto-close on”. The door shuts 1.6 seconds after the last person clears it. Choose “Auto-close off” to turn that off. In orbit, a clear side door or ramp closes automatically if a passenger runs low on air. Listen for the door as you turn. Closing a bulkhead muffles the hiss of a cabin leak.",
       picture: {
         src: "/heron-lock.webp",
         alt: "Heron’s green inner door stands open beside the closed outer door.",

@@ -280,9 +280,14 @@ namespace Heliopause
                     yield return PlayFor(1,()=>!game.Outside,Key.W);
                     if(!game.Outside) break;
                     Note($"at sill {Step:F2}, feet {game.transform.position:F2}, open {game.SideHatchOpen}");
-                    yield return PlayFor(.45f,null,Key.S);
+                    // A high sill can leave us under the hull. Return outside
+                    // the steps, then take the climb prompt as soon as it appears.
+                    yield return Go("line up",()=>Yard1,.18f,false,5,true);
+                    yield return Go("jump point",()=>Step+game.Hull.Side.Out*1.3f,.15f,false,5,true);
                     yield return Aim(Hatch1);
-                    yield return PlayFor(.9f,()=>!game.Outside,Key.W,Key.Space);
+                    bool Climb()=>game.Prompt.Contains("Climb aboard") || game.Prompt.Contains("Squeeze in");
+                    yield return PlayFor(.9f,()=>!game.Outside || Climb(),Key.W,Key.Space);
+                    if(game.Outside && Climb()) yield return Tap(Key.E);
                 }
             }
             yield return Go("the cabin",()=>Lobby,.6f,false,20,true);

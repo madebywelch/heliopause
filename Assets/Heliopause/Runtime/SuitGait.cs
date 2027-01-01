@@ -193,7 +193,7 @@ namespace Heliopause
         }
 
         // Rest is the height of the suit's origin over the soles.
-        internal static void Solve(in SuitGait g,float2 slope,float3 rest,float breath,NativeArray<Bone> bones,int to)
+        internal static void Solve(in SuitGait g,float2 slope,float3 rest,float breath,NativeArray<Bone> bones,int to,bool suited=true)
         {
             float aloft=g.Airborne;
             float weight=smoothstep(0,1,g.Weight), crouch=smoothstep(0,1,g.Stance);
@@ -225,9 +225,10 @@ namespace Heliopause
                 var flip=float3(side,1,1);
                 var shoulder=spine+rotate(torso,(Shoulder-float3(0,.875f,0))*flip+float3(0,.0045f,-.001f)*breath);
                 float swing=swingWave*(18*forward+4*abs(across))-6*aloft+9*crouch;
-                var arm=Euler(swing-.6f*breath,5*across,side*(3*weight+7*aloft+.9f*breath)-4*across*swingWave);
+                float hang=suited?(1-crouch)*(1-aloft):0;
+                var arm=Euler(16*hang+swing-.6f*breath,5*across,side*(3*hang+3*weight+7*aloft+.9f*breath)-4*across*swingWave);
                 var elbow=shoulder+rotate(arm,(Elbow-Shoulder)*flip);
-                var forearm=mul(arm,Euler(-11*weight-19*aloft-30*crouch,0,0));
+                var forearm=mul(arm,Euler(19*hang-11*weight-19*aloft-30*crouch,0,0));
                 var wrist=elbow+rotate(forearm,(Wrist-Elbow)*flip);
                 bones[to+Arm+hand]=Set(arm,shoulder,Pivot(Arm+hand));
                 bones[to+Forearm+hand]=Set(forearm,elbow,Pivot(Forearm+hand));

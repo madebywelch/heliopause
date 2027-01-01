@@ -480,7 +480,14 @@ namespace Heliopause
             Vector3 lower=shin+Pitch(fold)*shank;
             float near=leg.thigh,far=lower.magnitude;
             float most=(near+far)*.9985f;
-            if(swing<=0 && tuck<=0 && slack<=0 && leap<.01f && a.Rest<.05f) excess=Max(excess,distance-most);
+            if((walk==0 || swing<=0) && tuck<=0 && slack<=0 && leap<.01f && a.Rest<.05f)
+            {
+                // At rest every leg bears weight, regardless of the last stride phase.
+                // Measure from the uncrouched hip or we give back the reach we
+                // gained last frame and leave the downhill hoof hanging.
+                float required=walk==0?(to-Vector3.up*crouch).magnitude:distance;
+                excess=Max(excess,required-most);
+            }
             distance=Clamp(distance,Abs(near-far)*1.02f,most);
             Vector3 direction=to.normalized;
             var pole=Vector3.ProjectOnPlane(frame*leg.pole,direction).normalized;

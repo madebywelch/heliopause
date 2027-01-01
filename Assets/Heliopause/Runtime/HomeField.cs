@@ -57,8 +57,12 @@ namespace Heliopause
         {
             if(Ledger==null) return 0;
             float deep=0;
-            foreach(var site in Ledger.Sites)
+            var sites=Ledger.Sites;
+            for(int i=0;i<sites.Count;i++)
+            {
+                var site=sites[i];
                 if(site.Anchor.World==world) deep=Max(deep,margin-site.Clearance(east,north,margin));
+            }
             return deep;
         }
 
@@ -1907,8 +1911,8 @@ namespace Heliopause
                 foreach(var set in new[]{solid,shade}) foreach(var b in set) b?.Clear();
                 Dry(0);
                 Shine();
-                // A portable drill can be the ship's first ground connection.
-                if(game.Cutter?.Tripod?.Connected==true || lid>0) Ports();
+                // A portable drill or pump can be the ship's first ground connection.
+                if(game.Cutter?.Tripod?.Connected==true || game.Drill.Portable.Plugged || lid>0) Ports();
                 return;
             }
             Evening();

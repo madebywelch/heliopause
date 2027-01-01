@@ -74,6 +74,9 @@ namespace Heliopause
             f.Kilograms==key.Kilograms && f.World==key.World && f.Orbit==key.Orbit && f.Landed==key.Landed && f.Afloat==key.Afloat && f.Holding==key.Holding &&
                 f.Lost==key.Lost && f.Warp==key.Warp && !f.InTransfer && !key.InTransfer && Math.Abs(Math.Cos(key.Latitude))>.05 &&
                 (f.Altitude>=131072)==(key.Altitude>=131072) :
+            // A changing grip needs a fresh key. A steady claw costs
+            // nothing in changes, and releasing it replaces the key too.
+            f.Hands.Clasp==0 && key.Hands.Clasp==0 && f.Hands.Tuck==key.Hands.Tuck &&
             f.ChairSite==key.ChairSite && f.ChairId==key.ChairId &&
             f.Deck==key.Deck && f.Seated==key.Seated && f.Crouched==key.Crouched && f.Outside==key.Outside && f.Grounded==key.Grounded &&
                 f.Floating==key.Floating && f.Hauling==key.Hauling && f.Gripping==key.Gripping && f.Rail==key.Rail &&
@@ -118,7 +121,7 @@ namespace Heliopause
             if(w.Reading)
             {
                 f.ChairSite=key.ChairSite; f.ChairId=key.ChairId;
-                f.Deck=key.Deck;
+                f.Deck=key.Deck; f.Hands=key.Hands;
                 f.Seated=key.Seated; f.Crouched=key.Crouched; f.Outside=key.Outside; f.Grounded=key.Grounded;
                 f.Floating=key.Floating; f.Hauling=key.Hauling; f.Gripping=key.Gripping; f.Rail=key.Rail; f.Line=0;
             }

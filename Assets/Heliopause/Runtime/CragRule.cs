@@ -114,9 +114,11 @@ namespace Heliopause
         // Concurrent squares fill every entry before reading either array.
         [System.ThreadStatic, Unity.Scripting.LifecycleManagement.NoAutoStaticsCleanup] static float[] heights;
         [System.ThreadStatic, Unity.Scripting.LifecycleManagement.NoAutoStaticsCleanup] static Seat[] candidates;
+        [System.ThreadStatic, Unity.Scripting.LifecycleManagement.NoAutoStaticsCleanup] static List<Lode> lodes;
 
         internal static void Lay(int x0, int z0, List<Crag> into)
         {
+            int first = into.Count;
             double east = x0 * (double)Side, north = z0 * (double)Side;
             var random = new Unity.Mathematics.Random(SiteSeed(0, x0, z0) | 1);
             var ground = heights ??= new float[Row * Row];
@@ -291,6 +293,31 @@ namespace Heliopause
                     Set(CragShapes.FirstBoulder + plot.NextInt(CragShapes.Boulders), at.x, at.y, size, lying, size * plot.NextFloat(0, .3f), .8f, tone);
                     sincos(plot.NextFloat(2 * PI), out float s, out float c);
                     at += size * plot.NextFloat(1.1f, 1.9f) * float2(c, s);
+                }
+            }
+            if (into.Count > first) ClearOre(into, first, east + Side / 2, north + Side / 2);
+        }
+
+        static void ClearOre(List<Crag> rocks, int first, double east, double north)
+        {
+            const float tool = 1.5f;
+            // Fallen blocks can roll past the square. Gather covers the girth of each lode.
+            float range = 0;
+            for (int i = first; i < rocks.Count; i++)
+            {
+                var rock = rocks[i];
+                range = max(range, (float)length(double2(rock.east - east, rock.north - north)) + rock.Reach + tool);
+            }
+            Strata.Gather(0, east, north, range, lodes ??= new List<Lode>());
+            foreach (var body in lodes)
+            {
+                if (body.ore is not (Matter.Iron or Matter.Graphite or Matter.Quartz or Matter.Copper) ||
+                    !PulseVeins.Outcrop(0, body, out double x, out double z)) continue;
+                for (int i = rocks.Count - 1; i >= first; i--)
+                {
+                    var rock = rocks[i];
+                    double dx = rock.east - x, dz = rock.north - z, reach = rock.Reach + tool;
+                    if (dx * dx + dz * dz <= reach * reach) rocks.RemoveAt(i);
                 }
             }
         }

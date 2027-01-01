@@ -549,15 +549,15 @@ namespace Heliopause
                 b.Flip^=1;
                 int next=b.Row+(b.Flip==0?Bones:0);
                 int last=b.Row+(b.Flip==0?0:Bones);
-                if(span==1) { SuitPose.Solve(b.Gait,b.Slope,rest,breath,bones,next); b.Blend=1; }
+                if(span==1) { SuitPose.Solve(b.Gait,b.Slope,rest,breath,bones,next,b.Figure==People); b.Blend=1; }
                 else
                 {
                     // Solve for the moment this pose will be reached, so the
                     // feet stay with the ground they stand on.
-                    if(!still) SuitPose.Solve(b.Gait,b.Slope,rest,breath,bones,last);
+                    if(!still) SuitPose.Solve(b.Gait,b.Slope,rest,breath,bones,last,b.Figure==People);
                     var ahead=b.Gait;
                     ahead.Step(b.Travel,b.FloorFacing,b.Grounded,b.Crouched,b.Pitch,carries,false,dt*span);
-                    SuitPose.Solve(ahead,b.Slope,rest,breath,bones,next);
+                    SuitPose.Solve(ahead,b.Slope,rest,breath,bones,next,b.Figure==People);
                     b.Blend=0;
                 }
                 b.Span=span;

@@ -87,18 +87,20 @@ namespace Heliopause
 
     public sealed partial class Expedition
     {
-        internal bool CarryingOil => Array.Exists(Pack.Store.Slots,s=>s.Item==Tool.Canister && s.Charge>0);
+        int OilSlot => Array.FindIndex(Pack.Store.Slots,s=>s.Item==Tool.Canister && s.Charge>0);
+
+        internal bool CarryingOil => OilSlot>=0;
 
         internal bool AimingToBrace => !Exterior && Target==null && BraceTarget;
+
+        string LeaveKey => Hands.OnPad?(Flying?"Hold ":"")+Heliopause.Hands.Sign(Settings.Physical(Ctx.Flight,Btn.Triangle)):
+            KeyMap.Cap(KeyMap.Place.Helm,"F");
 
         internal string FrameStep()
         {
             if(!damage.CanPatch || Outside) return null;
             if(Seat==Station.Helm)
-            {
-                string leave=Hands.OnPad?Heliopause.Hands.Sign(Settings.Physical(Ctx.Flight,Btn.Triangle)).ToString():KeyMap.Cap(KeyMap.Place.Helm,"F");
-                return $"{(Hands.OnPad && Flying?"Hold ":"")}{leave}   Leave the helm to brace the frame.";
-            }
+                return $"{LeaveKey}   Leave the helm to brace the frame.";
             if(Seat!=Station.Walking) return null;
             if(!AimingToBrace) return MarkHelmDoor ? "Aim at the marked door to brace the frame." :
                 "Aim at the side door to brace the frame.";
@@ -114,7 +116,7 @@ namespace Heliopause
             if(lack.Kg==0) return "";
             string text="Short "+lack.Words+".";
             if(lack.Blocks==0) return lack.Steel==0?text:text+(Stores.Holds(Tool.Steel)>0?
-                " Move steel from Swift to your pack.":" Melt iron and graphite in the furnace.");
+                " Move steel from Swift to your pack.":" Melt Banded iron and Graphite schist in the furnace.");
             if(BlockSource(site,lack.Blocks) is string hint) return text+" "+hint+".";
             return text+(Crew?.Active==true && !Crew.IsHost?" Ask the host to buy blocks at SITE.":
                 " Land near SITE. Open the map at the helm. Choose Ship, then Review purchase.");
@@ -139,13 +141,14 @@ namespace Heliopause
             string dig=pad?Sign(Ctx.Earth,Btn.R2):click;
             string more=Sign(Ctx.Flight,Btn.Down),mode=KeyMap.Cap(KeyMap.Place.Helm,"N");
             string pulse=pad?more:KeyMap.Cap(KeyMap.Place.Helm,"Tab");
-            string Equip(Tool tool)
+            string Equip(Tool tool,bool withOil=false)
             {
-                int slot=BeltTool(tool);
+                int slot=withOil?OilSlot:BeltTool(tool);
+                if(slot>=Inventory.BeltSize) slot=-1;
                 string key=pad?BeltButton(slot):slot<0?Foot("Tab",Btn.Up):KeyMap.Cap($"Digit{slot+1}");
                 string name=tool switch
                 {
-                    Tool.Grip=>"multi-tool", Tool.Canister=>"oil canister", _=>Items.Of(tool).Name
+                    Tool.Grip=>"multi-tool", Tool.Canister=>withOil?"canister with oil":"oil canister", _=>Items.Of(tool).Name
                 };
                 // A number selects from the belt, so sending the player to the inventory would mislead.
                 return $"{key}   Select the {name}{(slot<0?" in your pack":"")}.";
@@ -160,8 +163,10 @@ namespace Heliopause
             string Aim(Matter ore) => Settings.zoomToggle?$"Press {aimButton}. Point at rocks until you find {Ore.Of(ore).Name}.":$"Hold {aimButton} on rocks until you find {Ore.Of(ore).Name}.";
             string cut=$"Hold {tools}. Choose Dig.";
             string Dig(Matter ore) => $"Hold {dig} on the {Ore.Of(ore).Name}.";
+            string LeaveLevel() => $"{(pad?Sign(Ctx.Earth,Btn.R3):KeyMap.Cap(KeyMap.Place.Foot,"R"))}   Switch from Level to Dig.";
             string SelectDig()
             {
+                if(Pack.Function==Tool.Mover && Cutter.Levels) return LeaveLevel();
                 var tool=Pack.Store.Owns(Tool.Grip)?Tool.Grip:Tool.Mover;
                 return Pack.Held==tool && Pack.Function!=Tool.Mover?cut:Equip(tool);
             }
@@ -198,8 +203,7 @@ namespace Heliopause
                     float side=toward.x*right.x+toward.y*right.z;
                     string direction=side>.5f?" to your right":side<-.5f?" to your left":"";
                     if(toward.magnitude>GroundTool.Range) return $"Walk to the {name} mark{direction}.";
-                    if(!digging) return SelectDig();
-                    if(Cutter.Levels) return $"{(pad?Sign(Ctx.Earth,Btn.R3):KeyMap.Cap(KeyMap.Place.Foot,"R"))}   Switch from Level to Dig.";
+                    if(!digging || Cutter.Levels) return SelectDig();
                     return Cutter.BeyondReach(east,north)?$"Step closer to the {name} mark{direction}.":
                         $"Aim down at the {name} mark{direction}.";
                 }
@@ -537,7 +541,7 @@ namespace Heliopause
             QuestStep Oven(string text,Tool ingredient=Tool.None) => new(text,HomeKind.Furnace,ingredient,ovenId:id);
             QuestStep Melt(string text) => new(text,HomeKind.Furnace,stage:QuestStage.Melt,ovenId:id);
             QuestStep Collect(string text) => new(text,HomeKind.Furnace,ovenId:id,output:true);
-            QuestStep DigIron() => new(Pack.Function!=Tool.Mover?SelectDig():
+            QuestStep DigIron() => new(Pack.Function!=Tool.Mover || Cutter.Levels?SelectDig():
                 Cutter.Mining is { Aimed:true, Ore:Matter.Iron }?Dig(Matter.Iron):"Dig one lump of Banded iron.",gather:Matter.Iron);
             string iron1="Put Banded iron in the furnace.",graphite1="Put Graphite schist in the furnace.",wait="Wait for the steel.";
             string takeCable=!shelter?$"{use}   Take the power cable at the power post.":
@@ -615,6 +619,8 @@ namespace Heliopause
                 if(RecoverPort() is QuestStep recover) return recover;
                 if(idQuest==Quest.Room && home && !onSite && site.Cable.Carrier<0 && !site.Cable.Plugged) return ReturnHome();
                 bool port=Home.CableTarget(site,out _);
+                if(!port && !site.Cable.Plugged && (site.Cable.Carrier<0 || Home.Carried==site) && Home.PumpInReach(site))
+                    return "Unplug the power cable at the oil pump.";
                 if(site.Cable.Carrier==FreightPeer && !port)
                 {
                     string reel=shelter?"shelter socket beside the door":"power post";
@@ -691,7 +697,7 @@ namespace Heliopause
                     return new(done,"First iron","Dig up your first ore.",new[] { new[] { new QuestCost(ironOre,"1 Banded iron",Count(ironOre)) } },"",
                         "You have Banded iron.","",
                         (Outside,LeaveShip()),
-                        (Pack.Function==Tool.Mover,SelectDig()),
+                        (Pack.Function==Tool.Mover && !Cutter.Levels,SelectDig()),
                         (Cutter.Mining is { Aimed:true, Ore:Matter.Iron },"Aim at the red bands under the Iron mark."),
                         (false,Dig(Matter.Iron)));
                 case Quest.Room:
@@ -717,7 +723,7 @@ namespace Heliopause
                     bool atRock=AtOre(Matter.Graphite);
                     return new(done,"Find graphite","You need it to make steel.",new[] { new[] { new QuestCost(graphiteOre,"1 Graphite schist",Count(graphiteOre)) } },"",
                         "You have Graphite schist.","",
-                        (atRock,done || atRock?"Fly Swift to find graphite.":FlightStep(Matter.Graphite)),
+                        (atRock,done || atRock?"Fly Swift to find Graphite schist.":FlightStep(Matter.Graphite)),
                         (false,!done && atRock?Mine(Matter.Graphite):"Dig up Graphite schist."));
                 case Quest.Power:
                     bool plugged=site?.Cable.Plugged==true;
@@ -745,7 +751,7 @@ namespace Heliopause
                         (plugged,atFurnace && postUp && !plugged?Heat():Cable(plugIn)),
                         (false,Charge()));
                 case Quest.Steel:
-                    return new(done,"First steel","Melt iron and graphite together.",new[] { MeltCost() },WorkshopShort(),
+                    return new(done,"First steel","Melt Banded iron and Graphite schist together.",new[] { MeltCost() },WorkshopShort(),
                         "Your first steel is ready.","",
                         (onSite && powered && tray!=null,done || onSite && powered && tray!=null?"Power the furnace.":Heat()),
                         (melting || iron,LoadIron(melting || iron)),
@@ -899,7 +905,7 @@ namespace Heliopause
                     {
                         if(!atCut) return FlightStep(Matter.Copper);
                         if(hung) return Lower();
-                        if(held) return new($"{use}   Set the box on dry ground within 10 m of copper.",gather:Matter.Copper);
+                        if(held) return new($"{use}   Set the box on dry ground within 10 m of Copper ore.",gather:Matter.Copper);
                         if(box.Stage!=FreightStage.Ground || !box.Spot.Locate(this,out var pose)) return PickUp();
                         var face=Cutter.Mining;
                         if(face.Aimed && face.Ore==Matter.Copper && (pose.position-face.Point).sqrMagnitude>=100)
@@ -925,13 +931,13 @@ namespace Heliopause
                         return Oven(held?$"Tray full. {use}   Set the box down.":"Tray full. Clear an input slot in the furnace.");
                     }
                     bool ready=loaded || hung || atCut;
-                    return new(done,"Copper by air","Fly copper home in an ore box.",
+                    return new(done,"Copper by air","Fly Copper ore home in an ore box.",
                         new[] { new QuestCost[] { new(Tool.Steel,$"{price.Steel} steel",bars.Steel),new(Tool.Carbon,$"{price.Carbon} carbon",bars.Carbon) } },
                         Need(StillToMake(lack)),"You can carry ore from rock to furnace without your pack.","",
                         (lack.Kg==0,lack.Kg==0?"Gather steel and carbon.":Supplies()),
                         (printed,done || printed?PrintIt(Tool.Box):Printer(Tool.Box)),
                         (ready,done || !printed || ready?"Hang the box under Swift.":Hang()),
-                        (loaded,done || !ready || loaded?"Dig copper into the box.":Load()),
+                        (loaded,done || !ready || loaded?"Dig Copper ore into the box.":Load()),
                         (arrived,done || !loaded || arrived?"Fly the box home.":Return()),
                         (false,done || !arrived?"Tip the box into the furnace.":Deliver()));
                 }
@@ -952,6 +958,7 @@ namespace Heliopause
                     string fill=$"Hold {dig} on the middle of a black seep.";
                     string pour=$"{use}   Pour the oil in at the red inlet.";
                     bool full=CarryingOil;
+                    bool inHand=Pack.Held==Tool.Canister && Pack.CanisterSlot>=0 && Pack.Store.Slots[Pack.CanisterSlot].Charge>0;
                     QuestStep Seep()
                     {
                         if(done || full || Count(Tool.Canister)==0) return fill;
@@ -982,7 +989,7 @@ namespace Heliopause
                         FitRow(tankStep,QuestStage.Belt,"Move the oil tank to your belt.",fitted),
                         FitRow(tankStep,QuestStage.Select,"Select the oil tank.",fitted),
                         !fitted && away && room?(false,new QuestStep(back)):FitRow(tankStep,QuestStage.Place,Set(HomeKind.OilTank),fitted),
-                        (false,done || !fitted?pour:away && room?back:new QuestStep(Pack.Held==Tool.Canister?pour:Equip(Tool.Canister),oil:OilTarget.Inlet)));
+                        (false,done || !fitted?pour:away && room?back:new QuestStep(inHand?pour:Equip(Tool.Canister,withOil:true),oil:OilTarget.Inlet)));
                 default: throw new ArgumentOutOfRangeException(nameof(quest));
             }
         }

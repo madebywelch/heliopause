@@ -4,6 +4,28 @@ using UnityEngine;
 
 namespace Heliopause
 {
+    public sealed partial class HeldTools
+    {
+        internal byte ClawTuck => Current==Inventory.Tool.Grip ? (byte)Mathf.RoundToInt(15*(1-clearance)) : (byte)0;
+    }
+
+    public sealed partial class Footing
+    {
+        // The catch belongs to the walker, even on a tilted deck. Send the
+        // centre between the gloves in the same frame as the drawn suit.
+        internal CrewFrame.HandPose HandsForCrew(byte tuck)
+        {
+            if(!Hoisting || low || clasp<=0) return new() { Tuck=tuck };
+            var back=Quaternion.Inverse(Stance);
+            var ahead=Vector3.ProjectOnPlane(edgeAhead.Ahead,edgeAhead.Out);
+            return new() {
+                Clasp=(byte)Mathf.RoundToInt(15*Mathf.SmoothStep(0,1,clasp)),
+                Centre=back*(edgeAhead.Lip+edgeAhead.Ahead*.05f-body.position),
+                Palm=back*Quaternion.LookRotation(ahead,edgeAhead.Out)
+            };
+        }
+    }
+
     public sealed partial class Expedition
     {
         // The deck is always the walking frame, including on a moving vessel.
@@ -55,6 +77,7 @@ namespace Heliopause
                 Walking=walkingVelocity, Pitch=pitch, Seated=seated,
                 ChairSite=chairView?.Site.Id??0, ChairId=chairView!=null?chair.Id:(ushort)0,
                 Crouched=Feet.Crouched, Outside=Outside, Lost=Lost,
+                Hands=Feet.HandsForCrew(Tools?.ClawTuck??0),
                 Floating=Walk.Floating || Fall.Loose, Hauling=Walk.Hauling, Gripping=Walk.Gripping, Rail=(int)Walk.Line.On, Line=Walk.Line.On==Lifeline.Rail.None?0:Mathf.Min(64,Walk.Line.Out)
             };
             CrewMotion.Normalize(ref frame);

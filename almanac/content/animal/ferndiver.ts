@@ -5,7 +5,7 @@ export default {
   name: "Ferndiver",
   keywords: ["white tail", "forest animal"],
   since: "0061",
-  changed: "0110",
+  changed: "0521",
   related: ["vesper", "vesper-plants", "riftstalker", "ledgehorn"],
   summary:
     "The Ferndiver is a small, shy browser with a white tail that lives in pairs in the woods of Vesper.",
@@ -18,7 +18,7 @@ export default {
   sections: [
     {
       heading: "A patch of its own",
-      body: "A pair keeps one piece of wood, about 110 m from its middle to its border. The two walk that border one behind the other and mark the same places in the same order. In between they feed on Lantern Mats and Ribbon Sedge. A new calf lies hidden, and both parents come to it.",
+      body: "A pair keeps one piece of wood, up to about 110 m from its middle to its border. Near Swift the pair’s route skirts the landing area. The two walk that border one behind the other and mark the same places in the same order. In between they feed on Lantern Mats and Ribbon Sedge. A new calf lies hidden, and both parents come to it.",
       picture: {
         src: "/ferndiver-cover.webp",
         alt: "A brown Ferndiver with short horns, half hidden behind hanging Tidewillow fronds.",
@@ -26,7 +26,7 @@ export default {
     },
     {
       heading: "Still, then gone",
-      body: "It trusts its coat first and stands dead still. Come closer and it bolts in a zigzag, 30 to 50 m, and stops behind cover. The white under the tail is often all you see. Then it turns round, looks back and barks once.",
+      body: "If Swift starts up or lands nearby, the pair dives for cover. Approach on foot and a Ferndiver stands dead still. Come closer and it bolts in a zigzag, 30 to 50 m, and stops behind cover. The white under the tail is often all you see. Then it turns round, looks back and barks once.",
       picture: {
         src: "/ferndiver-tail.webp",
         alt: "An adult Ferndiver from behind, with a raised tail and a white rump.",

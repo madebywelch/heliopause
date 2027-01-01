@@ -409,8 +409,13 @@ namespace Heliopause
         internal bool PortFacesSky => game.Hull==ShipType.Swift && game.Crew?.Visiting!=true &&
             (game.Rotation*game.Hull.Port.Facing*Vector3.forward).y>.7f;
 
-        internal bool HighPort(HomeSite site) => PortFacesSky && Settled(game.FreightPeer) &&
-            Fed(game.FreightPeer)==null && Port(site,game.FreightPeer,out _) &&
+        internal bool PumpAt(int ship) => game.Drill.Portable.Plugged && game.Drill.PumpShip==ship;
+        internal bool PumpInReach(HomeSite site) => game.Drill.Portable.Plugged &&
+            Settled(game.Drill.PumpShip) && Port(site,game.Drill.PumpShip,out _);
+        bool Available(int ship) => Settled(ship) && Fed(ship)==null && !PumpAt(ship);
+
+        internal bool HighPort(HomeSite site) => PortFacesSky && Available(game.FreightPeer) &&
+            Port(site,game.FreightPeer,out _) &&
             (!game.Outside || (game.Rotation*(game.Hull.Port.Contact-game.eyes.transform.position)).y>
                 Expedition.HandReach);
 
@@ -419,7 +424,6 @@ namespace Heliopause
 
         internal bool CableTarget(HomeSite site,out Vector3 local,out int ship)
         {
-            bool Available(int peer) => Settled(peer) && Fed(peer)==null;
             int own=game.FreightPeer;
             if(Available(own) && Port(site,own,out local)) { ship=own; return true; }
             if(game.Crew?.Active==true)
@@ -449,6 +453,7 @@ namespace Heliopause
 
         public HomeRefusal AtPort(int peer,int ship,HomeSite site)
         {
+            if(PumpAt(ship)) return HomeRefusal.Port;
             if(!Settled(ship)) return HomeRefusal.Unsettled;
             var why=CableReach(site,ship,out var port);
             if(why!=HomeRefusal.None) return why;
@@ -1259,7 +1264,7 @@ namespace Heliopause
             void Show(int peer,PowerPort.Socket port,Vector3 deck,Quaternion turn,bool local)
             {
                 bool drill=peer==0 && game.Cutter?.Tripod?.Connected==true;
-                bool pump=game.Drill.Portable.Plugged && game.Drill.PumpShip==peer;
+                bool pump=PumpAt(peer);
                 if(drill || pump)
                 {
                     var at=deck+turn*port.Contact;

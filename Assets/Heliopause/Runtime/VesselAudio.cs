@@ -339,6 +339,25 @@ namespace Heliopause
         internal void TripodPlug(Pose site,bool connected) =>
             TripodHand(socket,connected?tripodPlug:tripodRelease,site,GroundKit.Socket.At);
 
+        GroundPump lastKit;
+        Vector3 lastLead;
+
+        // The field pump shares the shelter cable's ship socket. Listen for
+        // the connection itself, even without power. A first snapshot is quiet.
+        void PumpCable()
+        {
+            ref var kit=ref game.Drill.Portable;
+            if(kit.Set && lastKit.Set && kit.Plugged!=lastKit.Plugged &&
+                kit.Site.Same(lastKit.Site) && kit.Site.Locate(game,out var pose))
+            {
+                // Crew clears the lead when it reports a disconnect.
+                var tip=pose.position+pose.rotation*(kit.Plugged?game.Drill.Lead:lastLead);
+                game.Home?.CableSound(kit.Plugged?CableAsk.Connect:CableAsk.Take,tip);
+            }
+            lastKit=kit;
+            lastLead=game.Drill.Lead;
+        }
+
         void TripodHand(AudioSource source,AudioClip clip,Pose site,Vector3 offset)
         {
             if(!Listening || game.AtTitle) return;
@@ -774,6 +793,7 @@ namespace Heliopause
             if(game.AtTitle) Prepare();
             if(game.AtTitle || game.Halted || AudioListener.pause)
             {
+                lastKit=default;
                 Rooms?.StopRig();
                 tripod.Stop();
             }
@@ -831,6 +851,7 @@ namespace Heliopause
                 Suit.Tick(Time.deltaTime);
                 Rooms.Tick(Time.deltaTime);
                 tripod.Tick(Time.deltaTime);
+                PumpCable();
                 cells??=new CellVoices(game,this);
                 fauna.Tick(Time.deltaTime);
             }
@@ -904,6 +925,7 @@ namespace Heliopause
 
         void OnDisable()
         {
+            lastKit=default;
             GroundBore.Cut-=tripod.Cut;
             if(hinge) hinge.Stop();
             if(chuck) chuck.Stop();

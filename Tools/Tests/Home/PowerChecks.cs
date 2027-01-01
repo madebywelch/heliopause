@@ -613,9 +613,20 @@ namespace Heliopause
             site.Power.Set(1,true,6);
             site.Power.Step(1,.5,.7,new HomePower.Load { Air=.25, Press=1.5 });
             var record=CrewHomes.State(site,12.5,3.25);
-            Check(record.Length==71,$"the state of a home is {record.Length} bytes");
-            Check(BitConverter.ToSingle(record,63)==.95f && BitConverter.ToSingle(record,67)==1.75f,
+            Check(record.Length==73,$"the state of a home is {record.Length} bytes");
+            Check(BitConverter.ToSingle(record,59)==.95f && BitConverter.ToSingle(record,63)==1.75f,
                 "guests get the actual press draw and the full demand");
+            HomeSite Pair()
+            {
+                var home=new HomeSite { Id=4 };
+                foreach(ushort id in new ushort[]{1,2}) home.Fittings[id]=new HomeFitting { Id=id, Kind=HomeKind.Battery };
+                home.Power.Follow(home);
+                return home;
+            }
+            HomeSite host=Pair(), guest=Pair();
+            host.Power.Set(1,true,HomePower.Battery);
+            guest.Power.Level(guest,host.Power.Charges(),0);
+            Check(guest.Power.Of(1)==HomePower.Battery && guest.Power.Of(2)==0,"a guest reads a full and an empty battery apart");
             var moved=CrewHomes.Moved(3,9,1.5,.5,100);
             using var r=new BinaryReader(new MemoryStream(moved));
             Check(r.ReadByte()==(byte)CrewHomes.Kind.Moved && r.ReadByte()==3 && r.ReadByte()==9 && r.ReadDouble()==1.5 && r.ReadDouble()==.5 && r.ReadDouble()==100,"a ship reports totals, never steps");

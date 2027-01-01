@@ -17,7 +17,7 @@ import {
 export default {
   name: "Ores",
   since: "0070",
-  changed: "0516",
+  changed: "0521",
   related: [
     "cellarer",
     "soil-hose",
@@ -79,9 +79,9 @@ export default {
     },
     {
       // Runtime/OreSweep.cs (GlowSeconds), PlaceMarks.cs (DrawFollowed), FreightPin.cs (DrawPin, ClearSwiftPost).
-      // Runtime/JourneyStart.cs (bay), Journey.cs (BaySchist).
+      // Runtime/JourneyStart.cs (bay, Start.Matches, Finds, Showings), Journey.cs (BaySchist).
       heading: "Follow a marker",
-      body: "On new journeys from build 0466, the first graphite deposit is about 600 to 700 m from Swift’s starting site. Pin Find graphite before you pulse.\nThe glow fades after ten seconds. On the left screen, squares mark ore and rings mark liquids. Select a square or choose NEXT. Match the sign beside the name to your visor. Follow STEER until it reads AHEAD. In Swift, the selected label slides clear of the centre pillar as you turn.\nIf your pinned quest covers the deposit, steer towards the arrow beside the quest until the ore marker comes back into view. Direct gives the straight-line distance to the deposit.",
+      body: "On new journeys from build 0466, the first graphite deposit is about 600 to 700 m from Swift’s starting site. On older Swift journeys, choose Continue to use the original survey marks for graphite, quartz and copper again. Pin Find graphite before you pulse. The ore your quest needs stands out. Look straight at a fainter mark to bring it into view.\nThe glow fades after ten seconds. On the left screen, squares mark ore and rings mark liquids. Select a square or choose NEXT. Match the sign beside the name to your visor. Follow STEER until it reads AHEAD. In Swift, the selected label slides clear of the centre pillar as you turn.\nIf your pinned quest covers the deposit, steer towards the arrow beside the quest until the ore marker comes back into view. Direct gives the straight-line distance to the deposit.",
       picture: {
         src: "/drawing-0466-survey.webp",
         alt: "At the main landing site, quartz lies north of Swift, graphite farther north and copper southeast.",
@@ -91,10 +91,10 @@ export default {
       // Runtime/OreSweep.cs, QuestWindow.cs, FreightPin.cs (OreLead).
       // Runtime/OreDisplay.cs, OreSweep.cs (FollowingSelection).
       heading: "Which deposit is mine?",
-      body: "For the Hand lamp, follow an existing Quartz or Copper mark without scanning again. After you gather quartz, Swift’s Ore screen follows the quest to copper unless you’ve selected another deposit yourself. Match the name and distance under your quest to the marker. Here the quest points to quartz 685 m away. The closer white outlines are other deposits. Another pulse keeps your target even if it’s now beyond scan range. Once you mine it out, a new pulse can pick another find.",
+      body: "For the Hand lamp, follow an existing Quartz or Copper mark without scanning again. After you gather quartz, Swift’s Ore screen follows the quest to copper unless you’ve selected another deposit yourself. Match the name and distance under your quest to the marker. Here the arrow points left to Copper, 1.3 km away. The closer red outlines mark iron. Another pulse keeps your target even if it’s now beyond scan range. Once you mine it out, a new pulse can pick another find.",
       picture: {
         src: "/0499-pulse.webp",
-        alt: "A light to carry shows Quartz 685 m. Two other quartz deposits glow at 459 m and 607 m.",
+        alt: "Both A light to carry and the left arrow show Copper at 1.3 km. Iron lies 160 m ahead.",
       },
     },
     {
@@ -131,7 +131,7 @@ export default {
       // Runtime/ColonyCellarer.cs (Spoil, Chimney) and HandheldScanner.cs (ReadOre).
       // Runtime/Strata.cs (Lens, Regional), HandheldScanner.cs (SurfaceOre).
       heading: "On foot",
-      body: "Look for a line of stained rock where few plants grow. Loose stones of the same colour lie downhill from it, so walk up the trail. With the multi-tool, hold the backtick key (`) just left of 1 on a US keyboard or D-pad down, point right to Scan and release. Hold the right mouse button or L2 over bare rock to read the ore and its grade. Press once if Closer look is set to “Click once”. ALTERED means ore may lie below. “0.6 m down” or “0.6 m in” means the ore is still covered by that much ground. Dig there until it shows.\nIn Vesper’s terrain preview, “Nearby” can pick up exposed iron, graphite, quartz or copper within 2 m of your aim on undisturbed ground. Sweep across the rock until the distance from your aim shrinks and “Nearby” disappears with the ore name still showing. Switch to Dig and aim at that spot.",
+      body: "Look for a line of stained rock where few plants grow. Loose stones of the same colour lie downhill from it, so walk up the trail. With the multi-tool, hold the backtick key (`) just left of 1 on a US keyboard or D-pad down, point right to Scan and release. Hold the right mouse button or L2 over bare rock to read the ore and its grade. Press once if Closer look is set to “Click once”. ALTERED means ore may lie below. “0.6 m down” or “0.6 m in” means the ore is still covered by that much ground. Dig there until it shows. Scan again after each cut. The scan skips ground you’ve already dug away.\nIn Vesper’s terrain preview, “Nearby” can pick up exposed iron, graphite, quartz or copper within 2 m of your aim on undisturbed ground. Sweep across the rock until the distance from your aim shrinks and “Nearby” disappears with the ore name still showing. Switch to Dig and aim at that spot.",
       picture: {
         src: "/ores-line.webp",
         alt: "A line of rust-stained rocks sticks out of the snow, the top of a gold vein.",

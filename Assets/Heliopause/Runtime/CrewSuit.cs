@@ -55,12 +55,14 @@ namespace Heliopause
         HeldTools.OilCan can;
         internal HeldTools.OilCan Can => held==Tool.Canister?can:null;
         Tool held;
+        float clawTuck;
         LineRenderer oilStream;
         AudioSource glug;
         // A crew member outside in orbit, on the same line their own machine
         // pulls on. Only its rail and length arrive. The rest is worked out.
         internal struct Tie
         {
+            internal CrewFrame.HandPose Hands;
             internal bool Floating, Hauling, Gripping, Outside, HomeChair;
             internal ShipType Ship;
             internal Lifeline.Rail Rail;
@@ -231,6 +233,7 @@ namespace Heliopause
             if(!body.gameObject.activeSelf) body.gameObject.SetActive(true);
             float step=Clamp(dt,0,.15f);
             loadStep=step;
+            clawTuck=tie.Hands.Tuck/15f;
             onRungs=tie.Rungs!=null;
             // Nothing extra is sent. The pace of the replicated feet sets the
             // effort, and the peer's own air supply moves the visor.
@@ -314,6 +317,16 @@ namespace Heliopause
             rig.Pose(gait.Phase,direction,gait.Length,weight,SuitRig.Sway(gait.Phase,direction,weight),stance,gait.Airborne,
                 grounded,0,nod,breath:lungs.Swell,lean:lean,bow:bow,turn:turn);
             Tether(step,tie);
+            if(tie.Hands.Clasp!=0 && tie.Rungs==null && outside && !tie.Floating)
+            {
+                var centre=tie.Hands.Centre;
+                var grip=tie.Hands.Palm;
+                var side=grip*Vector3.right*.22f;
+                rig.Press(true,centre-side,grip*Vector3.up,grip*Vector3.forward,tie.Hands.Clasp/15f);
+                rig.Press(false,centre+side,grip*Vector3.up,grip*Vector3.forward,tie.Hands.Clasp/15f);
+                working=true;
+                return;
+            }
             if(reach>0) rig.Press(touch.Left,palm,touch.Outward,fingers,reach);
             if(tie.Rungs is not { } rungs) return;
             // Their boots tell how far up they are, and with that where every limb is.
@@ -641,7 +654,14 @@ namespace Heliopause
             var rotation=body.rotation*Quaternion.Euler(gait.Look,0,0);
             var eyePosition=body.TransformPoint(new Vector3(.042f,1.59f-gait.Stance*.47f,.095f));
             var grip=eyePosition+rotation*(scoped?new Vector3(0,-.115f,.19f):new Vector3(.16f,-.32f,.38f));
-            PlaceGrip(instruments,grip,rotation,scoped);
+            // Keep the real tool and glove full size. Fold the elbow and
+            // turn the blades down beside the chest as the wearer pulls in.
+            if(item==Tool.Grip && clawTuck>0)
+            {
+                grip=Vector3.Lerp(grip,body.TransformPoint(.32f,1.20f-gait.Stance*.47f,.12f),clawTuck);
+                rotation=Quaternion.Slerp(rotation,body.rotation*Quaternion.Euler(115,0,0),clawTuck);
+            }
+            PlaceGrip(instruments,grip,rotation,scoped || item==Tool.Grip && clawTuck>0);
             if(item==Tool.Grip)
             {
                 claw.Tick((HeldTools.ClawMode)mode,loadStep,0);

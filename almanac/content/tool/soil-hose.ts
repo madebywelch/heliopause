@@ -11,7 +11,7 @@ export default {
   keywords: ["shovel", "terraform", "digging"],
   since: "0081",
   // Runtime/Footing.cs calls SoilMotor.ClearView after crouch and sway.
-  changed: "0514",
+  changed: "0521",
   related: ["first-flight", "home", "ochre", "ores", "sealing-foam", "vesper-plants"],
   summary: "The soil hose digs, pours and levels the ground of each planet and moon.",
   action:
@@ -42,9 +42,9 @@ export default {
   },
   sections: [
     {
-      // SoilMotor.cs (IntoBank stops movement into steep walls).
+      // SoilMotor.cs (IntoBank), Leap.cs (Catch), Hands.cs (Act.Jump).
       heading: "Aim the cut",
-      body: `The side view on the left of the ring shows the angle and depth of the next bite. Aim down for a pit or straight ahead for a tunnel. When you crouch in an iron pit, the rim can block your view. Step back to aim at the wall and dig a ramp if it’s too steep to climb. ${hose ? `Loose soil takes up more room than firm ground, so ${round(hose.holds / hose.swell)} m³ of hole fill the canister. ` : ""}Watch the fill bar on the multi-tool or the lamps at the nozzle. When the canister fills, hold the right mouse button to pour. Digging with a full canister wastes the extra soil. Loose fill in a rock pit digs as fast as soil. Sweep the rounded edges of a cut to collect the last loose soil. On foot the controller stays still, even in rock. In a dune, listen for the hiss of dry sand sliding back in.`,
+      body: `The side view on the left of the ring shows the angle and depth of the next bite. Aim down for a pit or straight ahead for a tunnel. To climb out of a pit up to 2 m deep, walk into the wall and tap Space or Cross. If you can’t reach the rim, step back and dig a ramp. ${hose ? `Loose soil takes up more room than firm ground, so ${round(hose.holds / hose.swell)} m³ of hole fill the canister. ` : ""}Watch the fill bar on the multi-tool or the lamps at the nozzle. When the canister fills, hold the right mouse button to pour. Digging with a full canister wastes the extra soil. Loose fill in a rock pit digs as fast as soil. Sweep the rounded edges of a cut to collect the last loose soil. On foot the controller stays still, even in rock. In a dune, listen for the hiss of dry sand sliding back in.`,
       picture: {
         src: "/dig-pit.webp",
         alt: "Grass lines the rim of a round pit. Rock chips fly from the aiming ring at the bottom toward the multi-tool.",

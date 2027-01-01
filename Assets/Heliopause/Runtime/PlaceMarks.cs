@@ -114,8 +114,15 @@ namespace Heliopause
         }
 
         // The sign of the ore the quest asks for, or -1 when it asks for none.
+        // First iron and Find graphite can give a plain instruction on foot.
+        Matter SoughtOre => visorQuest switch
+        {
+            Quest.Iron=>Matter.Iron,
+            Quest.Graphite=>Matter.Graphite,
+            _=>visorPlan.Gather
+        };
         int SoughtSign => game.QuestsHidden || visorQuest!=game.QuestPin || game.QuestDone(visorQuest) ||
-            visorPlan.Gather==Matter.Air?-1:DepositSigns.Column(PlaceKind.Ore,Crafting.Plain(visorPlan.Gather));
+            SoughtOre==Matter.Air?-1:DepositSigns.Column(PlaceKind.Ore,Crafting.Plain(SoughtOre));
 
         // Other finds step back while the quest names an ore, and come forward when looked at.
         bool Subdued(PlaceKind kind,string name)

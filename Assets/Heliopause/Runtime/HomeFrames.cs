@@ -670,9 +670,17 @@ namespace Heliopause
         string Waiting(HomeSite home,int n) => game.Creative?$"{n} frame{(n==1?"":"s")}    Hold E to close": $"{n} frame{(n==1?" waits":"s wait")}    {home.Owed.Words} to close {(n==1?"it":"them")}{(Doorless(home)?"    No door yet":"")}";
         string Joined => $"Joins {(site.Name.Length>0?site.Name:"your home")}.  Hold {(FlightSettings.Windows?"Alt":"Option")} to start a new one";
 
+        string ShortFrames()
+        {
+            int steel=Bars.Steel;
+            string count=$"Steel for {steel/HomeShape.FrameKg+gone} of {Frames} frames";
+            if(ShipHint(site,Price) is string hint) return $"{count}. {hint}";
+            return $"{count}. Make {Price.Steel-steel} more steel in the furnace, then draw the room again";
+        }
+
         // What a room says before anybody has let go.
         string Sketch() => room.Count==0?"This one stands already. Pull past its edge":
-            Price.Kg>Bars.Steel?$"Steel for {Bars.Steel/HomeShape.FrameKg+gone} of {Frames} frames{(ShipHint(site,Price) is string hint?". "+hint:"")}":
+            Price.Steel>Bars.Steel?ShortFrames():
             lacking>0?$"{RefusalText(lack)}. {(lacking==1?"One piece is":$"{lacking} pieces are")} left out":
             rectangle && grown!=HomeRefusal.None?"It ends here. "+RefusalText(grown):
             rectangle && beyond?$"{Side} by {Side} cells in one go. Add the next one beside it":
@@ -691,6 +699,16 @@ namespace Heliopause
         // Only what makes sense at this moment. The rest is on the page with the controls.
         string Hints(HomeField.View view,ushort struck,ushort fixture,bool waiting)
         {
+            // Take folds only an intact shelter panel. The crate can also remove
+            // a fitting or ordinary part, and X does nothing over bare ground.
+            bool target=view!=null && (fixture!=0?view.Site.Fittings.ContainsKey(fixture):view.Site.Parts.ContainsKey(struck));
+            bool fold=target && fixture==0 && HomeLedger.Whole(view.Site,struck,out _);
+            if(Kit && !fold)
+            {
+                string place=(Ready?"Click unfold     ":"")+"Wheel turn";
+                if(!target) return place;
+                return place+(Pads(view,fixture)?"     Hold X take up":"     Hold X take down")+$"   {Lifting:0.0}s";
+            }
             if(CarryingCase) return (Ready?"Click set     ":"")+"Wheel turn";
             if(Kit) return (Ready?"Click unfold     ":"")+"Wheel turn     Hold X fold up";
             if(moveSite!=null) return (Ready?"Click set down     ":"")+"Wheel turn     F leave it";
@@ -707,9 +725,15 @@ namespace Heliopause
             if(past!=null) Add("Z take back");
             if(choices.Count>1 && !Drawing) Add("T next place");
             // Few enough to be read. What is looked at has keys of its own.
-            if(view!=null && (fixture!=0 || view.Site.Parts.ContainsKey(struck)))
+            if(target)
             {
                 if(fixture==0 || view.Site.Fittings.TryGetValue(fixture,out var fitting) && HomeWheel.Find(fitting.Kind,out _,out _)) Add("C copy");
+                if(fold)
+                {
+                    Add("F move");
+                    Add($"Hold X fold up   {Lifting:0.0}s");
+                    return line.ToString();
+                }
                 if(!Pads(view,fixture)) Add("F move");
                 Add(Pads(view,fixture)?"Hold X take up":"Hold X take down");
             }

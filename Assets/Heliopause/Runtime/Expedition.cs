@@ -928,7 +928,7 @@ namespace Heliopause
                 if(!Peeking) ScrollLimiter(k);
                 if(k.Down(Act.Gear)) HelmAction("Gear");
                 if(k.Down(Act.Ramp)) HelmAction("Ramp");
-                if (k.Down(Act.Leave)) SetStation(Station.Walking);
+                if (k.Down(Act.Leave) && !StillUp()) SetStation(Station.Walking);
                 if (k.Down(Act.Level)) HelmAction("Level");
                 if (k.Down(Act.Hover)) HelmAction("Hover");
                 if (k.Down(Act.Time)) HelmAction("Warp");
@@ -1506,6 +1506,27 @@ namespace Heliopause
             }
         }
 
+        // When the pilot last steered down, until they climb or have been told the height.
+        float sankAt=float.NegativeInfinity;
+
+        void NoteDescent(Hands k)
+        {
+            if(k.Climb>0) sankAt=float.NegativeInfinity;
+            // A key still held after the answer must not ask for a third press.
+            else if(k.Down(Act.Sink) || k.Climb<0 && sankAt>0) sankAt=Time.time;
+        }
+
+        // A pilot who has just come down takes a low hover for the ground. Say
+        // the height once. The next press gets up, as it does anywhere else.
+        bool StillUp()
+        {
+            if(Hull!=ShipType.Swift || InOrbit || !Hovering || Waterborne || Cruising ||
+                Local.Clearance is <1 or >30 || Time.time-sankAt>10) return false;
+            sankAt=float.NegativeInfinity;
+            Notify($"Still {Local.Clearance:0} m up.   {LeaveKey} again to leave the helm");
+            return true;
+        }
+
         void SetStation(Station next)
         {
             Vector3 helmExit=default;
@@ -1833,6 +1854,7 @@ namespace Heliopause
             float lift=pilot?k.Climb:0;
             if((lift>0 || Local.Embedded && pilot && k.Go>0) && !InOrbit && !Hovering && DriveReady) Lift(k.Down(Act.Rise));
             if(pilot && k.Down(Act.Rise)) ThrustCut=false;
+            if(pilot) NoteDescent(k);
             Guard();
             Mind();
             bool water=Waterborne;

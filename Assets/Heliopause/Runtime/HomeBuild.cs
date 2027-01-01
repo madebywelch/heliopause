@@ -425,11 +425,20 @@ namespace Heliopause
 
         HomeRefusal Send(HomeEdit edit)
         {
+            // A room can spend steel on just the floor. Compare the full drawing
+            // with the pack before that payment, while both still include the floor.
+            int missing=!Guest && Drawing && Aimed && !Shutting && edit.Action==HomeAction.Set
+                ? Price.Steel-Bars.Steel : 0;
             var no=Field.Submit(edit);
             // The kit leaves and returns with the panels it is made of. In a
             // crew the host's answer moves it instead.
             if(no==HomeRefusal.None && !Guest) Settle(edit.Action);
-            Heard(no==HomeRefusal.None && edit.Action==HomeAction.Set && !Guest?Ledger.Left:no);
+            if(no==HomeRefusal.None && missing>0 && Ledger.Left==HomeRefusal.Steel)
+            {
+                Last=HomeRefusal.Steel;
+                game.CrewNotice($"{missing} steel missing");
+            }
+            else Heard(no==HomeRefusal.None && edit.Action==HomeAction.Set && !Guest?Ledger.Left:no);
             return no;
         }
 

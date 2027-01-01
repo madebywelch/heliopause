@@ -22,7 +22,9 @@ namespace Heliopause
             public double due,wantEast,wantNorth; // Where it means to be, asked for four times a second
             public FaunaAct want;
             public double east,north;    // Where a dive ends
-            public Vector2 threat,seen;  // Metres to the stranger, now and a moment ago
+            public Vector2 threat;
+            public double seenEast,seenNorth;
+            public bool tracking;
         }
         readonly Shy[] shies=new Shy[12];
         AudioSource bark;
@@ -159,10 +161,15 @@ namespace Heliopause
             }
             if(hunter<near) (near,where)=(hunter,stalker);
             shy.threat=new Vector2(where.x,where.z);
-            float closing=shy.seen==default || dt<=0?0:Max(0,(shy.seen.magnitude-shy.threat.magnitude)/dt);
-            float swift=shy.seen==default || dt<=0?0:Min(20,(shy.seen-shy.threat).magnitude/dt-p.Speed);
-            shy.look=Lerp(Max(swift,closing),shy.look,Exp(-5*dt));
-            shy.seen=near<80?shy.threat:default;
+            // Measure the stranger on the ground. Closing the gap on its own
+            // first step used to make a motionless watcher startling again.
+            double eSeen=p.East+where.x,nSeen=p.North+where.z;
+            float speed=0;
+            if(shy.tracking && near<80 && dt>0)
+                speed=Min(20,Sqrt(DistanceSq(eSeen-shy.seenEast,nSeen-shy.seenNorth))/dt);
+            shy.look=Lerp(speed,shy.look,Exp(-5*dt));
+            shy.tracking=near<80;
+            (shy.seenEast,shy.seenNorth)=(eSeen,nSeen);
             // Bolder in the dusk and at night, when it is hard to see.
             float dusk=game.Sun.Direction.y<.22f?.8f:1;
             float freeze=Freeze*dusk,dive=Dive*dusk;
@@ -184,7 +191,7 @@ namespace Heliopause
                 // Dead still in plain sight with a foot in the air. It ends only when the stranger has gone, or has stood for so long that it stops being one.
                 shy.hold=near<freeze?3.5f:shy.hold-dt;
                 shy.still+=shy.look<.35f?dt:-shy.still;
-                bool dull=shy.still>75;
+                bool dull=shy.still>45;
                 if(!dull)
                 {
                     p.Act=calf?FaunaAct.Lie:FaunaAct.Freeze;

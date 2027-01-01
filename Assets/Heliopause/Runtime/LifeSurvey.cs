@@ -542,7 +542,7 @@ namespace Heliopause
             _ => true
         };
 
-        static IEnumerable<int> Furnish(Deme d,uint key,int species,int season,double east,double north,int water)
+        static IEnumerable<int> Furnish(Deme d,uint key,int species,int season,double east,double north,int water,bool fixedBed=false)
         {
             made=null;
             var ground=new Ground();
@@ -561,7 +561,7 @@ namespace Heliopause
                     if(water<0) continue;
                 }
                 double ce=bed?east:ground.sites[Bed].East,cn=bed?north:ground.sites[Bed].North;
-                float near=bed?0:ways.Near,far=bed?species==Riftstalker?1:Math.Min(species==Reedhart?60:75,ways.Far):ways.Far;
+                float near=bed?0:ways.Near,far=bed?fixedBed || species==Riftstalker?1:Math.Min(species==Reedhart?60:75,ways.Far):ways.Far;
                 if(role==HerdHome.Water) (ce,cn,near,far)=(d.waters[water].East,d.waters[water].North,0,26);
                 if(species==Tidecrown && role==Nursery) far=420;
                 uint call=(uint)(role*32+season*512);
@@ -955,6 +955,45 @@ namespace Heliopause
                 pairs.Add((o.east,o.north));
                 d.herds.Add(new HerdHome{key=key,species=Ferndiver,seats=row.Seats,turn=made0%3,summer=made,winter=made});
                 made0++;
+            }
+
+            // Where the hollow has no band, try the nearer woodland fringe.
+            // Move one existing pair from deep in the wood, keeping its old
+            // home unless the new bed has food and a clear walk to it.
+            foreach(var (e,n) in glades)
+            {
+                if(!Within(e,n)) continue;
+                HerdHome pair=null;
+                bool occupied=false;
+                foreach(var h in d.herds)
+                {
+                    var bed=h.summer.sites[Bed];
+                    float distance=Apart(bed.East-e,bed.North-n);
+                    if(h.species==Reedhart && distance<GladeFar || h.species==Ferndiver && distance<GladeEdge) occupied=true;
+                    if(h.species==Ferndiver && FromGlade(bed.East,bed.North)>350) pair=h;
+                }
+                if(occupied || pair==null) continue;
+                for(int i=0;i<48;i++)
+                {
+                    double a=i*2.399963,r=75+i;
+                    double x=e+r*Math.Sin(a),z=n+r*Math.Cos(a);
+                    if(!Within(x,z) || FromGlade(x,z)<75 || suits[Ferndiver][Node(x,z)]<LifeNiche.Settle) continue;
+                    bool near=false;
+                    foreach(var h in d.herds)
+                    {
+                        if(h.species!=Ferndiver) continue;
+                        var bed=h.summer.sites[Bed];
+                        if(Apart(bed.East-x,bed.North-z)<170) { near=true; break; }
+                    }
+                    if(near) continue;
+                    LifeLand.Sample(x,z,out var g);
+                    yield return 0;
+                    if(!LifeNiche.Allowed(Ferndiver,World,in g)) continue;
+                    foreach(var _ in Furnish(d,pair.key,Ferndiver,0,x,z,-1,fixedBed:true)) yield return 0;
+                    if(made==null) continue;
+                    pair.summer=pair.winter=made;
+                    break;
+                }
             }
         }
 

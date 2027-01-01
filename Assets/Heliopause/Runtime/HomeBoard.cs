@@ -985,6 +985,11 @@ namespace Heliopause
         bool AimShipPort()
         {
             var carried=Home.Carried;
+            if(Home.PumpAt(portShip))
+            {
+                Prompt="Oil pump connected. Unplug at the pump";
+                return true;
+            }
             var fed=Home.Fed(portShip);
             if(fed==null && carried==null && portShip==FreightPeer && Cutter.Tripod is { Remote:false } tripod)
             {

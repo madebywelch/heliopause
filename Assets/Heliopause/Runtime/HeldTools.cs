@@ -195,9 +195,7 @@ namespace Heliopause
                     meshes[i]=Draw(GroundKit.Part.Pump).Finish("Oil pump",GroundGear.Palette,out var materials);
                     root.gameObject.AddComponent<MeshFilter>().sharedMesh=meshes[i];
                     root.gameObject.AddComponent<MeshRenderer>().sharedMaterials=materials;
-                    GroundGear.Build(GroundKit.Part.Caps,root);
-                    var turn=Quaternion.Inverse(FreightCase.Glove);
-                    root.SetLocalPositionAndRotation(-(turn*GroundKit.PumpGrip.At),turn);
+                    FitPump(root);
                 }
                 else builder.Build(tool,root,finishes,out meshes[i]);
                 root.gameObject.SetActive(false);
@@ -243,6 +241,14 @@ namespace Heliopause
         // A remote instrument shares the casting but no local scanner readings.
         internal ClawMotion Remote(GripMode mode,Transform grip) => new(TakeClaw(grip),(ClawMode)mode);
 
+        // The pump mesh starts at its feet. Both gloves meet the lifting bar.
+        static void FitPump(Transform root)
+        {
+            GroundGear.Build(GroundKit.Part.Caps,root);
+            var turn=Quaternion.Inverse(FreightCase.Glove);
+            root.SetLocalPositionAndRotation(-(turn*GroundKit.PumpGrip.At),turn);
+        }
+
         internal Transform Remote(Tool tool,Transform grip)
         {
             var (mesh,finish)=Real(tool);
@@ -250,6 +256,7 @@ namespace Heliopause
             root.gameObject.AddComponent<MeshFilter>().sharedMesh=mesh;
             root.gameObject.AddComponent<MeshRenderer>().sharedMaterials=finish;
             if(tool==Tool.Lamp) Beam(root,false);
+            if(tool==Tool.OilPump) FitPump(root);
             return root;
         }
 

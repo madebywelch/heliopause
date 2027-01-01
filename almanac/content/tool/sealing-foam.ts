@@ -18,7 +18,7 @@ export default {
     "repariere",
   ],
   since: "0080",
-  changed: "0469",
+  changed: "0521",
   related: ["swift", "kestrel", "dray", "heron", "turnstone", "soil-hose", "ores", "room", "ochre"],
   summary: "Sealing foam stops air leaks in ships, homes and shelters.",
   action:
@@ -40,8 +40,9 @@ export default {
     {
       // Runtime/FoamFiller.cs (Aim, UseHolder, Exchange, Tick), CrewFoam.cs, FoamYard.cs (Restore).
       heading: "Take the gun and hang it back",
+      // Runtime/FoamFiller.cs (Near, AtHolder, Refills).
       keywords: ["foam holder", "foam socket", "empty holder", "where is the foam gun"],
-      body: "Every ship starts with a full foam gun beside its foam socket, even in Creative and older journeys. On Swift, look above the crates on the porch wall facing the helm. Tap E or Square at the gun to take it. You need free hands and a free Quick access slot. Then it’s yours to carry, store or use on another ship. Aim the gun at the empty holder and tap E or Square at “Hang foam gun”. It refills from the ship’s supply. The blue tube shows how much is left.",
+      body: "Every ship starts with a full foam gun beside its foam socket, even in Creative and older journeys. On Swift, look above the crates on the porch wall facing the helm. Stand within 1.3 m and aim at the gun or the lit socket beside the blue tube. If the socket offers a refill, aim at the gun itself. Press E or Square at “Take foam gun”. You need free hands and a free Quick access slot. Then it’s yours to carry, store or use on another ship. Aim the gun at the empty holder and tap E or Square at “Hang foam gun”. It refills from the ship’s supply. The blue tube shows how much is left.",
       picture: {
         src: "/0384-gun-holder.webp",
         alt: "Two views of Swift’s wall. On the left the foam gun hangs in its holder. On the right the holder is empty.",

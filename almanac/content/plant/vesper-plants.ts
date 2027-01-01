@@ -5,7 +5,7 @@ export default {
   name: "Plants of Vesper",
   keywords: ["flora", "identify trees", "Pipereed", "Keepnut", "Knotbloom", "Wickwing"],
   since: "0008",
-  changed: "0516",
+  changed: "0521",
   related: [
     "vesper",
     "swift",
@@ -98,6 +98,15 @@ export default {
       picture: {
         src: "/tidewillow-bare.webp",
         alt: "A bare Tidewillow stands between green trees with long, trailing fronds.",
+      },
+    },
+    {
+      // Runtime/FloraLitter.cs, FloraMats.cs (Matted).
+      heading: "Under the fronds",
+      body: "Look near the trunk for dry fronds, broken twigs and strips of bark. In Vesper’s terrain preview, low plants grow in mats with open ground between them.",
+      picture: {
+        src: "/0520-litter.webp",
+        alt: "Fallen brown fronds and sticks lie in the shade of a Tidewillow beside a patch of low green plants.",
       },
     },
     {
