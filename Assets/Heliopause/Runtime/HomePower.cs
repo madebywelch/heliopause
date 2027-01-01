@@ -28,18 +28,18 @@ namespace Heliopause
         // Energy on its way in from a ship, and on its way out to one.
         internal double Line { get; private set; }
         internal double Out { get; private set; }
-        internal bool Dark { get; private set; }
+        internal bool Dark { get; private set; }=true;
         internal bool PanelsPowered => !Dark && Now.Lights>0;
         // Part of its load that the air gets, from 0 to 1.
-        internal float Share { get; private set; }=1;
-        internal float HeaterShare=1;
+        internal float Share { get; private set; }
+        internal float HeaterShare;
         internal Flow Now;
         double lit, trend, pressed, heated;
         internal int Presses { get; private set; }
         // Totals of a session. Made and received equal used, given, stored and lost.
         internal double Produced, Received, Used, Given, Lost;
 
-        internal double Capacity => Batteries.Count*Battery+Reserves.Count*Reserve+Cells.Count*FuelCell.Capacity;
+        internal double Capacity => Batteries.Count*Battery+Sum(Reserves)+Cells.Count*FuelCell.Capacity;
         internal double Stored => Sum(Batteries)+Sum(Reserves)+InCells;
         // Stored and in the line. A check adds this up.
         internal double Held => Stored+Line;
@@ -60,28 +60,25 @@ namespace Heliopause
             return 0;
         }
 
-        // The stores follow the fittings. A new store is empty, or taking one
-        // down and setting it up again would fill it. The small reserve in the
-        // door of a shelter is filled by the kit that it comes out of.
+        // Only older journeys have charge in a door. Spend it once, never refill it.
+        internal static int PackedCharge(double spent) => (int)Math.Clamp(Math.Floor((Reserve-spent)*100+1e-8),0,120);
+
         internal void Follow(HomeSite site)
         {
-            double spilt=0, small=0, before=Stored-Received;
+            double spilt=0, before=Stored-Received;
             for(int i=Batteries.Count-1;i>=0;i--)
                 if(!site.Fittings.TryGetValue(Batteries[i].Id,out var f) || f.Kind!=HomeKind.Battery) { spilt+=Batteries[i].Charge; Batteries.RemoveAt(i); }
             for(int i=Reserves.Count-1;i>=0;i--)
-                if(!site.Parts.TryGetValue(Reserves[i].Id,out var p) || p.Kind!=HomeKind.FieldDoor) { small+=Reserves[i].Charge; Reserves.RemoveAt(i); }
+                if(!site.Parts.TryGetValue(Reserves[i].Id,out var p) || p.Kind!=HomeKind.FieldDoor) Reserves.RemoveAt(i);
             makers.Clear();
             Presses=0;
             foreach(var f in site.Fittings.Values)
                 if(f.Kind==HomeKind.Battery) Add(Batteries,f.Id);
                 else if(f.Kind==HomeKind.Press) Presses++;
                 else if(HomeShape.Skyward(f.Kind)) makers.Add(f.Id);
-            foreach(var p in site.Parts.Values) if(p.Kind==HomeKind.FieldDoor) Add(Reserves,p.Key);
             // The rest of the bank takes what a battery held, as far as it has
-            // room. Doors do the same among themselves, so one that is moved
-            // keeps its charge.
+            // room. A folded kit already carries its own remaining charge.
             Fill(Batteries,Battery,spilt,double.PositiveInfinity);
-            Fill(Reserves,Reserve,small,double.PositiveInfinity);
             Crowd(site);
             Lost+=before+Received-Stored;
         }
@@ -90,6 +87,12 @@ namespace Heliopause
         {
             foreach(var s in list) if(s.Id==id) return;
             list.Add(new Store { Id=id });
+        }
+
+        internal void MoveReserve(ushort from,ushort to)
+        {
+            for(int i=0;i<Reserves.Count;i++)
+                if(Reserves[i].Id==from) Reserves[i]=new Store { Id=to, Charge=Reserves[i].Charge };
         }
 
         // What the reserve in one door still holds.
@@ -101,6 +104,7 @@ namespace Heliopause
 
         internal void Set(ushort id,bool battery,double charge)
         {
+            if(!battery && charge>0 && charge<=Reserve) Add(Reserves,id);
             var list=battery?Batteries:Reserves;
             for(int i=0;i<list.Count;i++)
                 if(list[i].Id==id && charge>=0 && charge<=(battery?Battery:Reserve)+1e-9)
@@ -111,10 +115,12 @@ namespace Heliopause
         }
 
         // A guest hears how full the bank is, not each battery in it.
-        internal void Level(float bank,float small)
+        internal void Level(HomeSite site,float bank,float small)
         {
             for(int i=0;i<Batteries.Count;i++) Batteries[i]=new Store { Id=Batteries[i].Id, Charge=bank*Battery };
-            for(int i=0;i<Reserves.Count;i++) Reserves[i]=new Store { Id=Reserves[i].Id, Charge=small*Reserve };
+            Reserves.Clear();
+            if(small>0) foreach(var part in site.Parts.Values)
+                if(part.Kind==HomeKind.FieldDoor) Reserves.Add(new Store { Id=part.Key, Charge=small*Reserve });
         }
 
         // Equal shares, with a full store's share passed to the others.
@@ -197,12 +203,15 @@ namespace Heliopause
 
         // What the cable should bring in the next step: the load that the sun
         // and the wind leave open, and as much as the stores can take.
-        internal double Want(double dt)
+        internal double Want(double dt,double lead=0)
         {
             if(!(dt>0) || !double.IsFinite(dt)) return 0;
             double h=dt/3600;
-            double room=Room(Reserves,Reserve,double.PositiveInfinity)+(Room(Batteries,Battery,BatteryKW*h*Efficiency)+CellRoom(dt))/Efficiency;
-            return Math.Clamp((asked.Air+asked.Heating+asked.Lights+asked.Heat+asked.Cases-made)*h+room-Line,0,CableKW*h);
+            double room=(Room(Batteries,Battery,BatteryKW*h*Efficiency)+CellRoom(dt))/Efficiency;
+            // Flight and the yard tick separately. Keep enough paid energy in transit
+            // to cover the next frame (or the gap between crew reports).
+            double load=asked.Air+asked.Heating+asked.Lights+asked.Heat+asked.Cases-made;
+            return Math.Clamp(load*h+Math.Max(0,load)*lead/3600+room-Line,0,CableKW*h);
         }
 
         internal double CaseKWh { get; private set; }
@@ -222,9 +231,10 @@ namespace Heliopause
         // Taken by the ship out of what was held ready for it.
         internal void Collect(double kWh) => Out=Math.Max(0,Out-Math.Max(0,kWh));
 
-        // The plug is out. What was still on its way stays at home.
+        // On disconnection a bare grid cannot keep energy in the cable.
         internal void Unplug()
         {
+            if(Capacity<=0) { Lost+=Line; Line=0; }
             Line+=Out;
             Given-=Out;
             Out=0;
@@ -237,6 +247,7 @@ namespace Heliopause
         {
             if(!(dt>0) || !double.IsFinite(dt) || !(sun>=0) || !(wind>=0)) return;
             double h=dt/3600;
+            bool first=Demand==null;
             asked=load;
             Demand=load.Air+load.Heating+load.Lights+load.Heat+load.Cases+load.Press;
             made=sun+wind;
@@ -246,6 +257,7 @@ namespace Heliopause
             // The lamps go before the air does, and come back once something is
             // left over. Without the pause they would flicker.
             if(supply+ready<air+lights-1e-12) { Dark=true; lit=0; }
+            else if(first || lever==HomeLever.FromShip && line>0) Dark=false;
             else if(Dark && ((lit+=dt)>Rest && supply>1.1*(air+lights) || lit>1 && (before>Wake || supply>2*(air+lights)))) Dark=false;
             double need=air+(Dark?0:lights);
             // Only the surplus after essential loads can reach the floor lead.
@@ -284,8 +296,6 @@ namespace Heliopause
             pressed+=work;
             Used+=work;
 
-            double charged=Fill(Reserves,Reserve,supply,double.PositiveInfinity);
-            supply-=charged;
             double sent=0;
             if(lever==HomeLever.ToShip && room>Out)
             {
@@ -305,7 +315,7 @@ namespace Heliopause
             supply=Math.Max(0,supply-docked/Efficiency);
             Docking=docked>0;
             Lost+=(stored+docked)*(1/Efficiency-1);
-            charged+=(stored+docked)/Efficiency;
+            double charged=(stored+docked)/Efficiency;
             // The line keeps what no store had room for. The panels just idle.
             Line=Math.Min(supply,line);
             Produced+=made*h-(supply-Line);
@@ -365,9 +375,11 @@ namespace Heliopause
 
         internal string Sentence(HomeLever lever,bool cabled)
         {
+            if(Dark && Capacity<=0 && Now.Sun+Now.Wind+Now.Ship<=0) return "No power";
             if(Share<.995f) return Share<.01f?"No power. Closed air holds":$"Too little power. Air runs at {100*Share:0}%";
             if(Capacity<=0) return Now.Sun+Now.Wind+Now.Ship>0?"No battery. Runs on what comes in":"No battery";
             if(cabled && lever==HomeLever.ToShip && Now.Ship<-.05) return "Charging the ship";
+            if(Sum(Reserves)>0 && Batteries.Count==0 && Cells.Count==0) return $"Old shelter charge    {Stored:0.00} kWh";
             if(Stored>=Capacity-.005*Capacity && trend>-Still) return "Full";
             if(trend>Still) return $"Charging. Full in about {About((Capacity-Stored)/trend)}";
             if(trend<-Still) return Stored<=0?"No power. Closed air holds":$"On battery. About {About(Stored/-trend)} left";

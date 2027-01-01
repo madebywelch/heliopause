@@ -19,8 +19,11 @@ namespace Heliopause
             internal byte spent;
             internal bool pollinated;
             internal (uint,int,int,int) Crown => (seed,x,z,site);
-            // One wild crown and its runner per surveyed slot. x,z are the
-            // runner's decimetres from the mouth. time is when it was set.
+            // Reed donors use (patch x, patch z, cell + ReedSlots), reserving
+            // the first six sites for the mouth. bedX/Z are local decimetres.
+            internal bool Margin => site>=ReedSlots;
+            internal double ReedOriginX => Margin?x*(double)BedSide:ReedEast;
+            internal double ReedOriginZ => Margin?z*(double)BedSide:ReedNorth;
             internal int cutYear,runnerYear;
             // x,z,site identify the donor forever. The bed stays reserved
             // in cold sleep as a recovery point if a guest leaves.
@@ -121,8 +124,9 @@ namespace Heliopause
             internal bool Valid()
             {
                 if(!(time is >=0 and <=1e10) || (uint)kind>Reed || kind==Cushion && planet!=2) return false;
-                if(kind==Reed) return planet==0 && (uint)site<ReedSlots && carrier>=-2 &&
-                    x is >=-400 and <=400 && z is >=-400 and <=400 &&
+                if(kind==Reed) return planet==0 && (uint)site<ReedSlots+BedRows*BedRows && carrier>=-2 &&
+                    (Margin?Place.Valid(0,ReedOriginX,ReedOriginZ,12000):x==0 && z==0) &&
+                    bedX is >=-400 and <=400 && bedZ is >=-400 and <=400 &&
                     revision is >=0 and <int.MaxValue && cutYear>=0 && runnerYear>=0;
                 double spacing=Shrub?ShrubSide:SpacingFor(kind,planet);
                 if(Placed)
@@ -203,6 +207,7 @@ namespace Heliopause
                 if(kind==Reed)
                 {
                     writer.Write((byte)site);
+                    writer.Write(bedX); writer.Write(bedZ);
                     writer.Write(carrier); writer.Write(revision);
                     writer.Write(cutYear); writer.Write(runnerYear);
                     return;
@@ -258,6 +263,8 @@ namespace Heliopause
                 else if(c.kind==Reed)
                 {
                     c.site=r.ReadByte();
+                    if(format>=9) { c.bedX=r.ReadInt32(); c.bedZ=r.ReadInt32(); }
+                    else { c.bedX=c.x; c.bedZ=c.z; c.x=c.z=0; }
                     c.carrier=r.ReadInt32(); c.revision=r.ReadInt32();
                     c.cutYear=r.ReadInt32(); c.runnerYear=r.ReadInt32();
                 }
@@ -631,7 +638,7 @@ namespace Heliopause
                 if(change.kind==0) Remember(change);
                 else if(change.kind==Change.Bloom) field.RecordDrink(change);
                 else if(change.kind==Change.Nuts) field.RememberTake(change);
-                else if(change.kind==Change.Reed) field.reedBeds[change.site]=change;
+                else if(change.kind==Change.Reed) field.reedBeds[change.Donor]=change;
                 else if(change.kind==Change.Sedge) field.PutSedge(change);
                 else
                 {
@@ -770,7 +777,7 @@ namespace Heliopause
                     var action=(ReedAction)reader.ReadByte();
                     if(Vessel(source) is not {} boat || Pilot(source) is not {} gardener ||
                         move.seed!=Seed(0) || !(field ? field.AcceptReed(ref move,action,source,boat.Frame,gardener.Frame) :
-                            AcceptReed(ref move,action,source,boat.Frame,gardener.Frame,Seed(0),BinarySystem.Time,history,survey.Roots())))
+                            AcceptReed(ref move,action,source,boat.Frame,gardener.Frame,Seed(0),BinarySystem.Time,history,move.Margin?null:survey.Roots())))
                         return Verdict.Ignored;
                     outgoing.Add(move);
                     if(Harvest(action)) Send(new byte[]{3},source);
@@ -799,7 +806,7 @@ namespace Heliopause
             {
                 if(reader.ReadByte()!=0) return Verdict.Malformed;
                 int total=reader.ReadUInt16();
-                if(total>2*MaxLogs+MaxSedges+MaxTakes+MaxDrinks+ReedSlots) return Verdict.Malformed;
+                if(total>2*MaxLogs+MaxSedges+MaxTakes+MaxDrinks+MaxReeds) return Verdict.Malformed;
                 received=0;
                 replay=new Change[total];
                 if(total==0) ReplaceHistory();
@@ -837,11 +844,11 @@ namespace Heliopause
                 if(change.kind==Change.Reed)
                 {
                     if(crew.IsHost) return Verdict.Malformed;
-                    if(!field.reedBeds.TryGetValue(change.site,out var old) || change.revision>old.revision)
+                    if(!field.reedBeds.TryGetValue(change.Donor,out var old) || change.revision>old.revision)
                     {
                         if(change.carrier==crew.LocalPeer && old.carrier!=crew.LocalPeer ||
                             change.carrier==-2 && old.carrier==crew.LocalPeer) field.RunnerNotice(change);
-                        field.reedBeds[change.site]=change;
+                        field.reedBeds[change.Donor]=change;
                     }
                     continue;
                 }

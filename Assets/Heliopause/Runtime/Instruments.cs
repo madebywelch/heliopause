@@ -10,7 +10,7 @@ namespace Heliopause
         internal static readonly Color frost = CabinLight.Porcelain, amber = CabinLight.Cabin;
         readonly Color panel = CabinLight.Overlay;
 
-        public const string BuildNumber="0485";
+        public const string BuildNumber="0486";
         const string BuildLabel="Build "+BuildNumber;
         public bool ShowFps { get; private set; } = true;
         WhatsNew news; // Covers the same corner as the list of sounds
@@ -193,6 +193,10 @@ namespace Heliopause
                 if(game.UpsideDown) return "The ship is upside down. Press R to level it. Space still climbs and C still descends.";
                 if(game.GearApproach) return "Press L to lower the legs. Brake with X or H before touchdown.";
                 if(game.LimitReached) return "Roll the mouse wheel up to go faster.";
+                if(game.LandingHoldAvailable)
+                    return game.SoftSink || game.Holding && game.PilotSpeed<=HullDamage.GearLimit
+                        ? "Hold C to land. Release to hover."
+                        : game.Holding ? "Wait for Swift to slow down." : "Tap X to brake before landing.";
                 if(game.GearDown) return "Tap C to descend. You keep sinking when you let go. X or H brakes and holds.";
                 if(game.Sun.Direction.y<0)
                     return "Follow TO DAY on navigation for daylight. Hold Option to adjust cabin and porch lights at the helm.";
@@ -422,7 +426,7 @@ namespace Heliopause
             if(chosen.hud && !game.Exterior && !game.Writing && game.Hands.Line<0 && !game.pointer.MapFocused &&
                 !game.Walk.Floating && !game.Hands.ToolRing && !game.Build.Choosing)
                 DrawQuestPin();
-            if(helm && (questCard.width==0 || game.QuestPin!=Quest.Graphite)) LaunchHint(w,h);
+            if(helm) LandedHint(w,h);
             if(chosen.markers) DrawPins(w,h,scale);
             if (game.Stuck.Length>0) Strip(game.Stuck,Inventory.OnFoot(game)?h-236:h-128,w);
             if(game.Exterior) return;

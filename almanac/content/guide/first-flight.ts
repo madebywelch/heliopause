@@ -46,7 +46,7 @@ export default {
     ...suits.map((s) => s.name),
   ],
   since: "0008",
-  changed: "0476",
+  changed: "0482",
   related: [
     "swift",
     "soil-press",
@@ -194,7 +194,7 @@ export default {
       // Runtime/WreckExit.cs, HullDamage.cs (CanPatch, Patch), Avionics.cs.
       heading: "Brace a broken frame for free",
       keywords: ["drive locked", "buried", "frame broken", "stuck after a crash"],
-      body: "HULL DAMAGED tells you where to look. Hold O to see the damage. If DRIVE LOCKED warns of a failed frame, press F to stand up. Aim at the side door. Hold E and release over “Brace frame”, or press F to brace it directly. Once you see “Frame braced”, return to the helm. If buried, start the engines and hold Space or the right trigger to pull free.",
+      body: "HULL DAMAGED tells you where to look. Hold O to see the damage. If DRIVE LOCKED warns of a failed frame, press F to stand up. In “Find graphite”, follow the marker to the side door. Aim at the door. Hold E and release over “Brace frame”, or press F to brace it directly. Once you see “Frame braced”, return to the helm. If buried, start the engines and hold Space or the right trigger to pull free.",
       picture: {
         src: "/0377-hatch.webp",
         alt: "Soil fills Swift’s door with the ship upright and upside down.",
@@ -260,10 +260,10 @@ export default {
     {
       // Runtime/Inventory.cs (slot layout and Send stack), Expedition.cs (HandReach), HomeBoard.cs (HomeReach), ShipCargo.cs (Aim).
       heading: "Move a stack between pack and locker",
-      body: "No prompt at a machine or cargo case? Step within 2 m and aim at it.\nOpen a locker, ship storage or a furnace. Your pack stays on the left. The slots on the right match it in size. Click an item to send one across or Shift-click to send the whole stack. On a controller, select the stack and choose Send stack.",
+      body: "No prompt at a machine or cargo case? Step within 2 m and aim at it.\nOpen a locker, ship storage or a furnace. Your pack stays on the left. The slots on the right match it in size. Point at a stack and Shift-click or press T or Triangle to send it across. These shortcuts also work at a friend’s locker.\nSend one with Ctrl+T or L1. Shift+T or R1 sends half, rounded down. G or L2 sends every stack of that kind. Shift+G or R2 sends everything.",
       picture: {
-        src: "/0392-locker.webp",
-        alt: "The pack and belt sit beside a locker holding nine steel bars and four panes of glass.",
+        src: "/0478-locker.webp",
+        alt: "The locker shows nine steel bars. Shift+T sends four of them.",
       },
     },
     {
@@ -281,7 +281,7 @@ export default {
       // FreightBoard.cs (Review purchase), CrewHomes.cs (Remember), JourneyRecord.cs (VisitorBalance).
       heading: "Buy building blocks",
       keywords: ["building crates", "SITE", "soil press"],
-      body: "SITE marks your first landing spot. In New journey you start with 180 blocks aboard, each weighing 1 kg. In “Your first building”, placing the Building crate leaves all 180 blocks aboard. A furnace costs 110 blocks and a power post costs 60. That leaves 10 blocks. When you run short, check the Builder for the distance to SITE and the crate price. In a crew, the host buys the crates. If you’re a guest, you keep your leftover blocks when the host reloads, even if you have less than one crate (30 kg). At the helm, press M, choose Ship, then Review purchase. Check the blocks and credits under After purchase, then choose Confirm purchase. You get 300 blocks for 360 credits. If you’ve flown away, land on dry ground within 150 m of SITE first. Park within 60 m of your home to build from the ship.",
+      body: "SITE marks your first landing spot. In New journey you start with 180 blocks aboard, each weighing 1 kg. In “Your first building”, placing the Building crate leaves all 180 blocks aboard. Crafting a furnace costs 110 blocks and leaves 70. The shelter comes with a power cable. A separate power post costs 60 blocks. When you run short, check the Builder for the distance to SITE and the crate price. In a crew, the host buys the crates. If you’re a guest, you keep your leftover blocks when the host reloads, even if you have less than one crate (30 kg). At the helm, press M, choose Ship, then Review purchase. Check the blocks and credits under After purchase, then choose Confirm purchase. You get 300 blocks for 360 credits. If you’ve flown away, land on dry ground within 150 m of SITE first. Park within 60 m of your home to build from the ship.",
       picture: photos.shelter,
     },
     {
@@ -417,7 +417,7 @@ export default {
         "switch account",
         "sign out",
       ],
-      body: "Hosting and joining friends need no sign-in. Look for “Joining your crew” under Multiplayer while the flight loads. Different terrain formats can block a join even when the build numbers match. If the warning lists different builds or says “their networking differs”, both pilots should install the same download and try again. Friends can rejoin after you reload a flight saved during a tripod pour. Join a flight already in progress and you’ll see trees the crew felled and ground they trampled before you arrived. The crew remembers animal deaths even when the host is on another planet or moon.\nJoin mega server can use your launcher sign-in. On Windows the game reads it directly from the launcher. If asked, sign in through your browser. Check your account page for the connected Discord handle. On Windows and Mac, a valid sign-in survives restarts and game updates. To switch accounts, choose Join mega server, then Sign out under Signed in. On Mac, if the game can’t clear your saved sign-in, check Keychain before switching accounts. Choose Sign in to open the browser again.",
+      body: "Hosting and joining friends need no sign-in. Choose Start hosting to begin together. Friends choose Join flight.\nWith no solo save, the homes you build stay with the crew flight. If you host from a solo journey, the crew shares your homes. The ships land near home if all four fit. Check for “Homes are kept with this session” or “Homes are kept in your solo flight”.\nLook for “Joining your crew” under Multiplayer while the flight loads. Different terrain formats can block a join even when the build numbers match. If the warning lists different builds or says “their networking differs”, both pilots should install the same download and try again. Friends can rejoin after you reload a flight saved during a tripod pour. Join a flight already in progress and you’ll see trees the crew felled and ground they trampled before you arrived. The crew remembers animal deaths even when the host is on another planet or moon.\nJoin mega server can use your launcher sign-in. On Windows the game reads it directly from the launcher. If asked, sign in through your browser. Check your account page for the connected Discord handle. On Windows and Mac, a valid sign-in survives restarts and game updates. To switch accounts, choose Join mega server, then Sign out under Signed in. On Mac, if the game can’t clear your saved sign-in, check Keychain before switching accounts. Choose Sign in to open the browser again.",
       picture: {
         src: "/join-mega-server.webp",
         alt: "Join mega server sits below Back and Start hosting in Multiplayer.",
@@ -514,7 +514,7 @@ export default {
       // Runtime/SessionDisplay.cs (LifeDisplay).
       heading: "Your suit",
       keywords: ["refill suit air", "recharge oxygen"],
-      body: "In cold air your breath hangs behind you. Without a suit you shiver and your teeth chatter. You pant in thin air, cough on Ochre and gasp in a vacuum. If your pulse fades or your vision turns grey at the edges, get back to breathable air. With a suit on, look at the lower left of your visor. Oxygen shows your remaining air time. Compare Outside with In suit to see how well your suit protects you. Return inside and shut the door to refill. Tap E to swap suits at the rail by Swift’s bunk. If gear from an older journey is still there, hold E and choose Recover gear. Check the temperature range on the cabin suit card before heading outside. Suit closets on ships and in homes stay open. There’s no hunger or thirst, so you never need to eat or drink.",
+      body: "In cold air your breath hangs behind you. Without a suit you shiver and your teeth chatter. You pant in thin air, cough on Ochre and gasp in a vacuum. If your pulse fades or your vision turns grey at the edges, get back to breathable air. On a dark spacewalk, lights in the neck ring come on as you float. Move close to see the hull at arm’s length. With a suit on, look at the lower left of your visor. Oxygen shows your remaining air time. Compare Outside with In suit to see how well your suit protects you. Return inside and shut the door to refill. Tap E to swap suits at the rail by Swift’s bunk. If gear from an older journey is still there, hold E and choose Recover gear. Check the temperature range on the cabin suit card before heading outside. Suit closets on ships and in homes stay open. There’s no hunger or thirst, so you never need to eat or drink.",
       picture: {
         src: "/start-suit.webp",
         alt: "A pilot in a field suit stands in the grass with the clear visor open.",

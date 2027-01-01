@@ -7,7 +7,7 @@ export default {
   name: "Air unit",
   keywords: ["oxygen generator", "pressurize", "life support"],
   since: "0047",
-  changed: "0201",
+  changed: "0482",
   hero: photos.inside,
   summary: "An air unit fills a sealed room and replenishes your suit.",
   action:

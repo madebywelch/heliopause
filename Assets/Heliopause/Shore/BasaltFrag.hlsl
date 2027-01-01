@@ -551,7 +551,7 @@
                     upland = ReadUpland(seaUV,float3(0,1,0),dist/max(1,_ScaledScreenParams.y));
                 float4 region = 0;
                 float3 bands = 0;
-                float2 sorted = 0; // Pavement and fines of the sun flats
+                float3 sorted = 0; // Pavement, dry and damp fines of the sun flats
                 float shoulder = 0, bankEarth = 0;
                 if (ground>0 && island>.5)
                 {
@@ -566,7 +566,7 @@
                         Slope lie = SlopeOf(upland,normalize(i.normal));
                         lie.height = local.y;
                         sorted = SunFloor(lie,region,bands.y,Field(regionPoint*.019))*ground;
-                        gravel = max(.85*scar.a,lerp(gravel,.95,sorted.x)*(1-.85*sorted.y));
+                        gravel = max(.85*scar.a,lerp(gravel,.95,sorted.x)*(1-.85*(sorted.y+sorted.z)));
                     }
                     // Leave the damp floor and the crown under fines. Follow the
                     // flanks of shallow cuts, broken by the local mineral grain.
@@ -614,7 +614,8 @@
                         i.cover.y+.45*WindScour(normalize(i.normal),seaUV,dist/max(1,_ScaledScreenParams.y))+.30*(gritBand.r-.5));
                 // Whatever trod here drove the loose pieces under.
                 if (ground>0 && (cutShare<=0 || n.y>.8))
-                    litter = FindLitter(local.xz,turf,soil,gravel,sunward,dist,saturate(max(tread.packing,-22*tread.height)),beach,shatter);
+                    litter = FindLitter(local.xz,turf,soil,gravel,sunward,dist,saturate(max(tread.packing,-22*tread.height)),beach,shatter,
+                        sorted.x*(1-beach)*(1-turf)*(1-scar.a));
                 // Freshly split faces are dark slate, not yet stained by the soil.
                 litter.tone *= lerp(1,float3(.58,.64,.72),shatter*litter.stone);
 
@@ -774,9 +775,10 @@
                     [branch] if (any(sorted>0))
                     {
                         // Bedrock still shows through thin silt. Rain darkens it.
-                        float2 laid = sorted*(1-beach)*(1-.75*turf)*(1-.62*turned)*float2(1,lerp(.35,1,soil));
-                        float3 fines = SunFines*shade*(.80+.24*lightGrain+.16*pores)*(1-.45*_RainAmount)*(1-.66*pool);
-                        albedo = lerp(lerp(albedo,SunPavement*earth*(.70+.60*lightGrain),laid.x),fines,laid.y);
+                        float3 laid = sorted*(1-beach)*(1-.75*turf)*(1-.62*turned);
+                        laid.y *= lerp(.35,1,soil);
+                        float3 fines = (SunFines*laid.y+SunDamp*laid.z)*shade*(.80+.24*lightGrain+.16*pores)*(1-.45*_RainAmount)*(1-.66*pool);
+                        albedo = albedo*(1-laid.x-laid.y-laid.z)+SunPavement*earth*(.70+.60*lightGrain)*laid.x+fines;
                         gloss *= 1-.7*laid.y*(1-_RainAmount)*(1-pool);
                     }
                     // As individual ribbon sedges recede, the daylight catches

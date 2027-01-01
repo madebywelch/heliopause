@@ -399,11 +399,15 @@ namespace Heliopause
             return o;
         }
 
-        static Place Channel(Place p, float3 n, float px, float cell, out float3 wander)
+        static Place Channel(Place p, float3 n, float px, float cell, int revision, out float3 wander)
         {
             wander = (Drift(p, -3, 20) + .5f * Drift(p, -2, 21)) * (1.0f / 1.75f);
             if (px < 900) wander += Drift(p, -1, 22) * (.25f / 1.75f) * Keep(px, 2048);
             wander *= cell * 2.2f * Meander;
+            // Bend the whole fork in one field so adjoining reaches still
+            // meet. Keep the 512 m turns through the flight rings.
+            if (revision == 4 && px < 282)
+                wander += Drift(p, 1, 23) * (132 * Keep(px, 512));
             wander -= n * dot(wander, n);
             return Move(p, wander);
         }
@@ -414,7 +418,7 @@ namespace Heliopause
             double3 q = up * radius, whole = floor(q / 1024);
             Place p = new Place { cell = int3(whole), f = float3(q - whole * 1024) };
             p = Channel(Move(p, Coastline(p, OceanWorld.Spacing)), float3(up), OceanWorld.Spacing,
-                (float)(radius * PI_DBL / (2 * N)), out _);
+                (float)(radius * PI_DBL / (2 * N)), ReliefMap.Revision, out _);
             return double3(p.cell) * 1024 + p.f;
         }
 
@@ -558,7 +562,7 @@ namespace Heliopause
 
         readonly void Valleys(Place p, float3 n, float px, float land, ref Chart o, ref Terrain s, ref River river, out float bank, out float hold, out float away)
         {
-            p = Channel(p, n, px, cell, out float3 wander);
+            p = Channel(p, n, px, cell, revision, out float3 wander);
             float3 whole = float3(p.cell) * 1024, m = normalize(whole + p.f);
             int face = CubeFace(m);
             float3 q = CubeUV(face, m);

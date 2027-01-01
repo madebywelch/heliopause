@@ -282,7 +282,9 @@ namespace Heliopause
         internal static string PanelPrompt(HomeSite home)
         {
             if(Powered(home)) return "";
-            if(!home.Has(HomeKind.PowerPost)) return "No power. Place a power post";
+            if(!home.CableOutlet(out var outlet)) return "No power. Place a power post";
+            if(outlet.Kind==HomeKind.FieldDoor && !home.Cable.Plugged)
+                return "No power. Plug the shelter’s power cable into Swift";
             if(!home.Cable.Plugged) return "No power. Connect the power post to the ship";
             if(home.Cable.Lever!=HomeLever.FromShip) return $"No power. Set the post to “{Lever(HomeLever.FromShip)}”";
             return "No power. Check the ship’s power";
@@ -353,7 +355,7 @@ namespace Heliopause
             int hot=near==aimed && !editing?Target(out _):-1;
             var power=site.Power;
             Line=power.Sentence(site.Cable.Lever,site.Cable.Plugged);
-            string charge=power.Capacity>0?$"Battery  {power.Percent}%":"No battery";
+            string charge=power.Reserves.Count>0 && power.Batteries.Count==0 && power.Cells.Count==0?$"Shelter  {power.Stored:0.00} kWh":power.Capacity>0?$"Battery  {power.Percent}%":"No battery";
             string air=room==null?figures:Heat(room.Celsius)+"    "+figures;
             // Recheck live machines even when their combined draw has not changed.
             string key=$"{Page}/{hot}/{name}/{state}/{air}/{charge}/{Line}/{Time.frameCount/8}/{game.Hands.OnPad}";
@@ -454,7 +456,7 @@ namespace Heliopause
         string Cable()
         {
             var cable=site.Cable;
-            return !site.Has(HomeKind.PowerPost)?"No power post":!cable.Plugged?"Disconnected":Lever(cable.Lever);
+            return !site.CableOutlet(out _)?"No power post":!cable.Plugged?"Disconnected":Lever(cable.Lever);
         }
 
         void Power()
@@ -486,7 +488,7 @@ namespace Heliopause
                 Row(0,"Total demand",power.Demand is double demand?Watts(demand):"Unavailable");
                 Row(1,machine+" supplied",supply);
                 Row(2,"Other loads supplied",Watts(other+flow.Air+flow.Lights));
-                Note(cause??("Ship cable   "+Cable()),cause==null?Soft:Warn);
+                Note(cause??("Power cable   "+Cable()),cause==null?Soft:Warn);
                 face.Text(0,-92,Line,13,Good,true,171);
                 return;
             }
@@ -556,6 +558,8 @@ namespace Heliopause
             Row(1,"Ship battery",own?$"{game.Power.Percent:0}%":"-");
             Row(2,"Reactor",own?game.Power.Reactor?.Enabled==true?"On":"Off":"-");
             Note(own?$"Hull {game.damage.Integrity:0}%     Building stock   {site.Stock:N0} kg":
+                site.CableOutlet(out var outlet) && outlet.Kind==HomeKind.FieldDoor?
+                    cable.Plugged?"Connected to shelter":"Take the cable beside the shelter door":
                 cable.Plugged?"The lever is on the power post":"Bring the cable from the power post",
                 own && game.RepairKg>site.Stock?Warn:Soft);
         }
@@ -697,7 +701,7 @@ namespace Heliopause
             wireRequest=null;
             homeKey=homeFitting=0;
             portShip=-1;
-            atPlug=false;
+            atPlug=atShelter=false;
             if(Home==null || !Outside) return false;
             bool solid=Physics.Raycast(ray,out var hit,HomeReach,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore);
             float reach=solid?hit.distance:HomeReach;
@@ -751,7 +755,20 @@ namespace Heliopause
                 atPlug=true;
                 homeView=lying;
                 focus=Use.Home;
-                Prompt=Full?"Hands full":"E   Take the ship cable";
+                Prompt=Full?"Hands full":"E   Take the power cable";
+                return true;
+            }
+            foreach(var v in Home.Near)
+            {
+                if(!v.Awake || !v.Root || v.Distance>70) break;
+                if(!v.Site.CableOutlet(out var outlet) || outlet.Kind!=HomeKind.FieldDoor || v.Rising.ContainsKey(outlet.Id)) continue;
+                var local=new Ray(v.Root.InverseTransformPoint(ray.origin),v.Root.InverseTransformDirection(ray.direction));
+                if(!PowerPort.Hit(HomeField.DoorPort(outlet),local,reach,out _)) continue;
+                homeView=v;
+                atShelter=true;
+                focus=Use.Home;
+                Prompt=v.Site.Cable.Plugged?"E   Stow the power cable":PostPrompt(v,outlet,hit);
+                if(v.Site.Power.Dark) Prompt+="    No power";
                 return true;
             }
             if(Home.AimPort(ray,out portShip,HomeReach)) { view=null; key=fitting=0; return AimShipPort(); }
@@ -899,20 +916,20 @@ namespace Heliopause
         }
 
         // The post has a lever above and the reel below.
-        bool atLever, atPlug;
+        bool atLever, atPlug, atShelter;
         internal bool HandsFull => Full || Home?.Carried!=null;
         bool Full => Cells.Held!=null || Freight?.CarriedBy(FreightPeer)!=null;
         int portShip=-1;
         string PostPrompt(HomeField.View view,in HomeFitting post,in RaycastHit hit)
         {
             var cable=view.Site.Cable;
-            if(cable.Carrier==FreightPeer) return "E   Stow the ship cable";
-            if(cable.Carrier>=0) return (Crew?.Pilot(cable.Carrier)?.Name??"A crewmate")+" has the cable";
-            if(cable.Lies) return "E   Wind in the ship cable";
-            if(!cable.Plugged) return Full?"Hands full":"E   Take the ship cable";
+            if(cable.Carrier==FreightPeer) return "E   Stow the power cable";
+            if(cable.Carrier>=0) return (Crew?.Pilot(cable.Carrier)?.Name??"A crewmate")+" has the power cable";
+            if(cable.Lies) return "E   Wind in the power cable";
+            if(!cable.Plugged) return Full?"Hands full":"E   Take the power cable";
             atLever=view.Root.InverseTransformPoint(hit.point).y-post.Position.y>.8f;
             // First what a press does, then what happens now.
-            return !atLever?"E   Stow the ship cable":cable.Lever switch
+            return !atLever?"E   Stow the power cable":cable.Lever switch
             {
                 HomeLever.FromShip=>"E   Switch off     The ship is charging your home",
                 HomeLever.ToShip=>"E   Let the ship charge your home     Your home is charging the ship",
@@ -931,10 +948,10 @@ namespace Heliopause
                 return true;
             }
             var site=fed??carried;
-            if(site==null) { Prompt="Ground port. Bring the cable of a power post"; return true; }
+            if(site==null) { Prompt="Bring the power cable from your shelter or power post"; return true; }
             var why=Home.AtPort(FreightPeer,portShip,site);
             if(why!=HomeRefusal.None) { Prompt=HomeLedger.Explain(why); return true; }
-            Prompt=fed!=null?"E   Unplug the ship cable":"E   Connect the ship cable";
+            Prompt=fed!=null?"E   Unplug the power cable":"E   Connect the power cable";
             homeView=Home.Of(site);
             focus=Use.Home;
             return true;
@@ -1065,7 +1082,7 @@ namespace Heliopause
                 no=Home.Ask(site,CableAsk.Take);
             }
             else if(portShip>=0) no=Home.Ask(site,CableAsk.Connect,portShip,Home.Wish(portShip));
-            else if(cable.Carrier==FreightPeer || cable.Lies || cable.Plugged && !atLever) no=Home.Ask(site,CableAsk.Stow);
+            else if(cable.Carrier==FreightPeer || cable.Lies || cable.Plugged && (atShelter || !atLever)) no=Home.Ask(site,CableAsk.Stow);
             else if(cable.Plugged) no=Home.Ask(site,CableAsk.Lever,0,Next(cable.Lever));
             else if(Full) return;
             else no=Home.Ask(site,CableAsk.Take);
@@ -1089,7 +1106,7 @@ namespace Heliopause
                 return;
             }
             if(tipped) { Home.Right(homeView,robot.charger,robot.robot); return; }
-            if(atPlug || portShip>=0) { HandlePost(homeView.Site); return; }
+            if(atPlug || atShelter || portShip>=0) { HandlePost(homeView.Site); return; }
             var site=homeView.Site;
             var edit=new HomeEdit { Action=HomeAction.SetState, Site=site.Id, Revision=site.Revision, Key=homeKey, Fitting=homeFitting };
             if(homeFitting!=0)
@@ -1155,6 +1172,12 @@ namespace Heliopause
         internal void OpenLocker(HomeSite site,ushort locker)
         {
             Pack.Unlock(this,site,locker);
+            ShareLocker();
+        }
+
+        // A guest moves things in a home through its host.
+        internal void ShareLocker()
+        {
             if(Pack.LockerSite!=null && Crew?.Active==true && !Crew.IsHost) Pack.Remote=Crew.Get<CrewHomes>().Swap;
         }
 

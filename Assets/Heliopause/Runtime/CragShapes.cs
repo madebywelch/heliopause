@@ -41,7 +41,7 @@ namespace Heliopause
         {
             internal readonly List<Vector3> points = new(), normals = new();
             internal readonly List<float3> straight = new(); // Corners before the rock was bent
-            internal readonly List<Color32> tint = new(); // Open sky, worn edge
+            internal readonly List<Color32> tint = new(); // Open sky, worn edge, way from the middle of its block east and north
             internal readonly List<int> faces = new();
         }
 
@@ -220,8 +220,9 @@ namespace Heliopause
 
             // Neighbouring blocks share the dip of the flow. At three metres
             // between centres even a modest change in dip can leave a waist-high
-            // step. Keep the breaks small and carry the last row into the soil.
-            const float dip = .76f;
+            // step, so the breaks are small. CragRule sinks the wall until the hill
+            // covers the last row. Steeper, the back would stand up as a ramp.
+            const float dip = .35f;
             float Back(float z) => .78f * high + dip * z;
             void Slab(float2[] rim, float2 p, float offset)
             {
@@ -375,7 +376,7 @@ namespace Heliopause
                 foreach (var p in rim)
                 {
                     float2 at = middle + ring.z * (p - middle);
-                    Add(float3(at.x, ring.x + ring.y * dot(drum.lean, at - drum.middle), at.y), ring.w);
+                    Add(float3(at.x, ring.x + ring.y * dot(drum.lean, at - drum.middle), at.y), ring.w, normalizesafe(p - middle));
                 }
             for (int r = 1; r < rings.Count; r++)
             for (int i = 0; i < n; i++)
@@ -384,23 +385,25 @@ namespace Heliopause
                 cut.faces.AddRange(new[] { a, c, d, a, d, b });
             }
             int upper = cut.points.Count;
-            Add(float3(middle.x, drum.Top(middle) + .3f * wear, middle.y), .3f);
+            Add(float3(middle.x, drum.Top(middle) + .3f * wear, middle.y), .3f, 0);
             for (int i = 0; i < n; i++) cut.faces.AddRange(new[] { upper, upper - n + (i + 1) % n, upper - n + i });
             if (drum.open)
             {
                 int under = cut.points.Count;
-                Add(float3(middle.x, drum.low, middle.y), .3f);
+                Add(float3(middle.x, drum.low, middle.y), .3f, 0);
                 for (int i = 0; i < n; i++) cut.faces.AddRange(new[] { under, first + i, first + (i + 1) % n });
             }
             Smooth(cut, first);
 
-            void Add(float3 p, float worn)
+            void Add(float3 p, float worn, float2 way)
             {
                 cut.straight.Add(p);
                 cut.points.Add(p + Swell(p, form, level == 0));
-                cut.tint.Add(new Color32(255, (byte)(255 * worn), 0, 255));
+                cut.tint.Add(new Color32(255, (byte)(255 * worn), Packed(way.x), Packed(way.y)));
             }
         }
+
+        static byte Packed(float way) => (byte)(127.5f + 127 * clamp(way, -1, 1));
 
         // Large faces win, so they stay flat and only the worn edge between them turns.
         static void Smooth(Cut cut, int first)
@@ -481,7 +484,7 @@ namespace Heliopause
                 foreach (var plane in planes) sum += pow(max(0, dot(plane.xyz, d)) / plane.w, 7);
                 float r = pow(sum + .35f, -1f / 7) * (1 + .05f * noise.snoise(d * 1.7f + 9 * form));
                 cut.points.Add(half * d * r);
-                cut.tint.Add(new Color32(255, 60, 0, 255));
+                cut.tint.Add(new Color32(255, 60, Packed(d.x), Packed(d.z)));
             }
             cut.faces.AddRange(faces);
             Smooth(cut, 0);

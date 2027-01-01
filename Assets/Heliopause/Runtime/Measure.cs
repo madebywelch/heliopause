@@ -35,7 +35,7 @@ namespace Heliopause
             {
                 // Closing the menu or another choice ends it. It runs again
                 // the next time, because nothing was written down.
-                if(!Ready || settings!=trial) { Stop(settings==trial); return; }
+                if(!Ready || settings!=trial) { Cancel(); return; }
                 Step();
             }
             // Whoever steps on past Automatic did not ask for it.
@@ -80,6 +80,11 @@ namespace Heliopause
             Debug.Log(FormattableString.Invariant($"Automatic picture chose {chosen.level}. Low to Ultra took {cost[0]:F1}, {cost[1]:F1}, {cost[2]:F1}, {cost[3]:F1} ms, room {spare:F2}, limit {budget:F1} ms on {SystemInfo.graphicsDeviceName} at {Screen.width} x {Screen.height}"));
             Stop(true);
             chosen.Save();
+        }
+
+        internal void Cancel()
+        {
+            if(Running) Stop(game.Settings==trial);
         }
 
         void Stop(bool restore)

@@ -365,14 +365,19 @@ namespace Heliopause
             else Row("Refilling suit",$"{game.Air:0}%",water);
         }
 
-        void LaunchHint(float w,float h)
+        void LandedHint(float w,float h)
         {
-            if(!game.Settings.hints || game.Exterior || game.pointer.Free || game.Route.Active ||
-                game.InOrbit || game.Hovering || game.Afloat || game.Local.Embedded || game.Starting || !game.Power.Live ||
-                game.Bay.Isolated || game.damage.Integrity<=0 || game.CrewOutside) return;
-            if(game.EngineOn && (game.RampUnsealed || game.DoorOpen || !game.damage.CanSeal)) return;
-            if(!game.LearningLaunch) return;
-            Strip(game.EngineOn?"Hold Space to lift off":"[ I ]   Start engines",h-57,w);
+            if(!game.Settings.hints || game.Exterior || game.pointer.Free || game.Route.Active || game.Flying || game.Afloat) return;
+            if(questCard.width>0 && visorPlan.LeaveHelm) return;
+
+            // Leaving the chair still works when a door or a fault prevents launch.
+            const string leave="F   Leave the helm";
+            bool launch=(questCard.width==0 || game.QuestPin!=Quest.Graphite) && game.LearningLaunch &&
+                !game.Local.Embedded && !game.Starting && game.Power.Live && !game.Bay.Isolated &&
+                game.damage.Integrity>0 && !game.CrewOutside &&
+                (!game.EngineOn || !(game.RampUnsealed || game.DoorOpen || !game.damage.CanSeal));
+            string action=game.EngineOn?"Hold Space to lift off":"I   Start engines";
+            Strip(launch?action+"      "+leave:leave,h-57,w);
         }
     }
 }

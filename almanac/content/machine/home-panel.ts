@@ -6,7 +6,7 @@ export default {
   name: "Home panel",
   keywords: ["status display", "power meter", "last the night without ship"],
   since: "0047",
-  changed: "0471",
+  changed: "0482",
   hero: { ...photos.panel, src: "/home-panel-tabs.webp" },
   summary: "The home panel shows air, power and the ship connection.",
   action:

@@ -11,7 +11,7 @@ export default {
   order: 5,
   since: "0116",
   // Runtime/DoorHabits.cs, Hands.cs and HandsTools.cs (tap or hold Use).
-  changed: "0476",
+  changed: "0479",
   related: [
     "vesper",
     "ochre",
@@ -58,7 +58,7 @@ export default {
       // Footing.cs and GravityMotor.cs (AlongSwift).
       heading: "Leave Swift and climb back aboard",
       keywords: ["side hatch", "boarding", "stuck on steps", "walking in place"],
-      body: "From the helm, press F to stand. Walk back and face the side door on your left. Press E. Wait for the steps to unfold, then walk down. To reach the stern, turn along the hull. You can run past the engines.\nYou can approach the open door at an angle. Keep walking towards the middle of the bottom step. Your boots line up with it as you round the corner.",
+      body: "From the helm, press F to stand. Walk back and face the side door on your left. Press E. Wait for the steps to unfold, then walk down. To reach the stern, turn along the hull. You can run past the engines.\nYou can approach the open door at an angle. Keep walking towards the middle of the bottom step. Your boots line up with it even if Swift leans on a slope.\nIf Swift has toppled, stand beneath the open doorway. Look up at the sill and press Space to pull yourself aboard.",
       picture: {
         src: "/0420-steps.webp",
         alt: "Two orange-edged steps below Swift’s open door, seen from the stern.",
@@ -88,7 +88,7 @@ export default {
       // Runtime/FlightControls.cs (GearCall), Avionics.cs (gearRisk).
       heading: "Land for loading",
       keywords: ["lower landing gear", "deploy legs"],
-      body: "Brake with H to keep your pitch and bank. Press R to level out. Press L or D-pad up to lower or raise the landing gear at any speed. If you hear two chirps or see LEGS OUT, SLOW DOWN, brake or raise the legs before the airflow tears them off. The legs move without rolling Swift upright. Over flat ground, tap C or squeeze L2 to descend. You keep sinking when you let go. Brake early with X or H, or Circle on a controller. A ridge between the legs can strike the keel before the feet touch down. Swift saves automatically on dry land. After a long surface trip, the pause at touchdown is shorter. Use the plate outside the side door to load the slings. Swift leans towards a heavy case as it lifts. Your pack, blocks and stores count towards the lower journey limit.",
+      body: "Brake with H to keep your pitch and bank. Press R to level out. Press L or D-pad up to lower or raise the landing gear at any speed. If you hear two chirps or see LEGS OUT, SLOW DOWN, brake or raise the legs before the airflow tears them off. The legs move without rolling Swift upright. On a slope, let Swift level out before you land. Tap C or squeeze L2 to descend. You keep sinking when you let go. Brake early with X or H, or Circle on a controller. A ridge between the legs can strike the keel before the feet touch down. Swift saves automatically on dry land. After a long surface trip, the pause at touchdown is shorter. Use the plate outside the side door to load the slings. Swift leans towards a heavy case as it lifts. If the winch stops at “Low ship power” or “No power”, restore ship power. The slings hold the load while you wait. Your pack, blocks and stores count towards the lower journey limit.",
       picture: {
         src: "/start-door.webp",
         alt: "Swift stands in the grass with the side door open and two steps folded down.",

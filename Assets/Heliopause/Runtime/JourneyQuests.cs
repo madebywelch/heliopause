@@ -194,10 +194,18 @@ namespace Heliopause
                 Workshop|=1<<(int)Quest.Power;
         }
 
+        internal void CheckRoom(HomeSite site)
+        {
+            if(site.Rooms.Count==0 || (Workshop & 1<<(int)Quest.Room)!=0) return;
+            if(site.Power.Dark)
+                foreach(var part in site.Parts.Values) if(part.Kind==HomeKind.FieldDoor) return;
+            Workshop|=1<<(int)Quest.Room;
+        }
+
         internal void CheckWorkshop(HomeSite site,bool restoring=false)
         {
             site.QuestLedger=this;
-            if(site.Rooms.Count>0) Workshop|=1<<(int)Quest.Room;
+            CheckRoom(site);
             bool table=false,chair=false;
             foreach(var fitting in site.Fittings.Values)
             {

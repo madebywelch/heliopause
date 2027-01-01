@@ -7,7 +7,7 @@ export default {
   name: "Furnace",
   keywords: ["smelter", "smelting", "large printer", "print suits"],
   since: "0098",
-  changed: "0475",
+  changed: "0482",
   hero: photos.furnace,
   summary: "An electric furnace melts ore into bars for building and printing.",
   action: "Craft it in your backpack and place it on a finished floor clear of the door.",
@@ -29,7 +29,7 @@ export default {
     {
       // Runtime/Inventory.cs (DrawPackCraft), HomeCraft.cs, HomeLedger.cs (Fit), HomeBuild.cs.
       heading: "Craft from nearby supplies",
-      body: "On foot, press Tab or D-pad up. Choose Craft if you see storage. Select Furnace. The recipe shows the cost separately from available blocks. These include supplies in your pack, at home and aboard a nearby parked ship. Keep 60 blocks for a power post.\nChoose Craft furnace. If the belt slot left by your shelter crate is free, look there first. Otherwise move the furnace from your pack to the belt. Equip it, aim at the floor and left-click or press R2. Placing it costs no more blocks.",
+      body: "On foot, press Tab or D-pad up. Choose Craft if you see storage. Select Furnace. The recipe shows the cost separately from available blocks. These include supplies in your pack, at home and aboard a nearby parked ship. The shelter socket can power your furnace from Swift.\nChoose Craft furnace. If the belt slot left by your shelter crate is free, look there first. Otherwise move the furnace from your pack to the belt. Equip it, aim at the floor and left-click or press R2. Placing it costs no more blocks.",
       picture: {
         src: "/0458-craft.webp",
         alt: "Furnace is highlighted in Craft. A copper coil wraps around the pot beside the power post’s cable reel.",
@@ -39,20 +39,20 @@ export default {
       // Runtime/HomeShape.cs (HomeCost), HomeFire.cs (FireReading), MakerFurnace.cs, MakerDisplay.cs.
       // JourneyQuests.cs (CheckWorkshop), QuestWindow.cs (furnaceFollowUp).
       heading: "From ore to bars",
-      body: "Placing the furnace completes “A furnace at home”. You can leave it empty while you look for graphite.\nEmpty your hands and press E or Square at the furnace. The next quest, “Find graphite” or “Power the furnace”, stays visible while the tray is open.\nEach melt uses one lump of ore. For steel, add one lump of graphite for every four lumps of iron. The furnace uses a quarter of the graphite per melt and keeps the rest. Better ore yields more bars for the same energy.\nWithout power, the screen goes dark and the drawer stops. Ore waits in the tray on the right. With power, it slides down a chute into the open pot. The more power the furnace gets, the brighter the copper coil glows.\nThe screen above the pot shows what’s melting, seconds left, bars ready or what’s missing. When the pot fills, molten metal pours into the mould below. The drawer slides out with the finished bars.",
+      body: "Placing the furnace completes “A furnace at home”. You can leave it empty while you look for graphite.\nEmpty your hands and press E or Square at the furnace. The next quest, “Find graphite” or “Power the furnace”, stays visible while the tray is open. After you take the steel, check the quest there again.\nEach melt uses one lump of ore. For steel, add one lump of graphite for every four lumps of iron. The furnace uses a quarter of the graphite per melt and keeps the rest. Better ore yields more bars for the same energy.\nWithout power, the screen goes dark and the drawer stops. Ore waits in the tray on the right. With power, it slides down a chute into the open pot. The more power the furnace gets, the brighter the copper coil glows.\nThe screen above the pot shows what’s melting, seconds left, bars ready or what’s missing. When the pot fills, molten metal pours into the mould below. The drawer slides out with the finished bars.",
       picture: photos.hearth,
     },
     {
       // HomeBoard.cs (prompt), HomeFire.cs (FireReading), Crafting.cs (PrinterPrompt), HomeYard.cs (Supply), MakerSound.cs.
       heading: "Check progress with empty hands",
       keywords: ["hand prompt", "cable", "drawer", "missing ore"],
-      body: "Aim at the furnace to see what’s melting or what it needs. A powered furnace has a cable to the post for ship power or into the floor for home power. Listen for the hum, the pour and the ring of a bar landing in the drawer.\nAim at a printer to check the time left or see what’s missing. When the prompt changes to Take, press E.",
+      body: "Aim at the furnace to see what’s melting or what it needs. If you placed a post, follow the floor cable to it when Swift feeds the furnace. On home power the cable runs into the floor. Listen for the hum, the pour and the ring of a bar landing in the drawer.\nAim at a printer to check the time left or see what’s missing. When the prompt changes to Take, press E.",
       picture: photos.printer,
     },
     {
       // Runtime/OreBox.cs (Tipping, HandleBox), HomeBoard.cs (TipBox), DoorHabits.cs (ReadUse).
       heading: "Tip in an ore box",
-      body: "Stow the Builder. Carry a loaded box to the furnace and tap E or Square to tip it in.\nIf the box is standing within 2.6 m of the furnace, aim at the furnace with empty hands. Tap to open it or hold E or Square, point down to “Tip in” and release. Only the host can tip a box in a crew. Ore that won’t fit stays in the box.",
+      body: "Stow the Builder. Carry a loaded box to the furnace and tap E or Square. Watch the box tilt and the ore pour into the tray.\nIf the box is standing within 2.6 m of the furnace, aim at the furnace with empty hands. Tap to open it or hold E or Square, point down to “Tip in” and release. Only the host can tip a box in a crew. Ore that won’t fit stays in the box.",
       picture: {
         src: "/tool-box-ground.webp",
         alt: "A heap of ore rises above the rim of the box on the left.",
@@ -61,7 +61,7 @@ export default {
     {
       // Runtime/Inventory.cs, MakerDisplay.cs, HomeFire.cs and MakerFurnace.cs.
       heading: "Read the furnace beside your pack",
-      body: "At “Load ore to start”, put ore in the top slots under “Ore in”. In Creative, the empty tray also shows recipe tips. Once a batch starts, the strip shows the product, ore, percentage, seconds left and power supplied out of 20 kW. When the furnace screen says “Needs graphite”, add graphite under “Ore in”. If it needs power, check the cable at the power post. At “Make room for bars below”, take bars from “Bars out”.",
+      body: "At “Load ore to start”, put ore in the top slots under “Ore in”. In Creative, the empty tray also shows recipe tips. Once a batch starts, the strip shows the product, ore, percentage, seconds left and power supplied out of 20 kW. When the furnace screen says “Needs graphite”, add graphite under “Ore in”. If it needs power, check the power cable at the shelter door or power post. At “Make room for bars below”, take bars from “Bars out”.",
       picture: {
         src: "/0417-furnace.webp",
         alt: "In Creative, the furnace asks for ore above four finished bars in Bars out.",
@@ -96,7 +96,7 @@ export default {
       // Runtime/CrewHomes.cs (ServerWorld.Run), HomePower.cs (Keep, Heat).
       // Runtime/HomeFire.cs (PowerTip), JourneyNext.cs (Hunger, ClearHunger).
       heading: "If the printer or furnace stalls",
-      body: "Even on a local crew server, air and lights take priority. A shelter’s door cell can keep the lamp on while the printer sits idle. The printer and furnace use spare power and leave the last 25% of battery charge alone. Add solar panels in daylight or plug the power post cable into your ship. Set the post to charge your home. If the bar still says “needs power”, check the ship’s power. If power returns or work stops, you won’t get a late “Almost no power” reminder.",
+      body: "If a printer goes dark and stops moving, check its power. A new shelter starts dark. Plug its cable into Swift. A door cell alone can run the light and air unit but cannot power the printer. The printer and furnace use spare power and leave the last 25% of battery charge alone. Add solar panels in daylight or plug the power post cable into your ship. Set the post to charge your home. If the bar still says “needs power”, check the ship’s power. If power returns or work stops, you won’t get a late “Almost no power” reminder.",
       picture: photos.post,
     },
   ],

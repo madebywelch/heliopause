@@ -267,7 +267,7 @@ namespace Heliopause
                     float metres = Mathf.Sqrt(away), near = (12 + 4.5f * high) * FloraField.Shape, mid = (30 + 16 * high) * FloraField.Shape;
                     float sink = Sunk(high, metres) * high;
                     var pose = Matrix4x4.TRS(at + Vector3.down * sink, crag.turn, Vector3.one * crag.size);
-                    var foot = new Vector4(crag.grade.x, crag.grade.y, at.y, crag.size);
+                    var foot = new Vector4(crag.grade.x, crag.grade.y, crag.ground, crag.size);
                     float limit = metres < 1.1f * near ? near : mid;
                     int level = metres < 1.1f * near ? 0 : 1;
                     float mix = Mathf.SmoothStep(0, 1, Mathf.InverseLerp(.88f * limit, 1.1f * limit, metres));

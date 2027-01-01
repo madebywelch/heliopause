@@ -56,7 +56,7 @@ namespace Heliopause
                 if(!game.AimingToBrace) DoorMark(w,h,scale);
             }
             else if(questCard.width>0 && !game.QuestDone(visorQuest) && (visorQuest==Quest.Iron ||
-                !game.Outside && visorSite!=null && visorQuest is Quest.Power or Quest.Furnace))
+                !game.Outside && visorSite!=null && visorPlan.Stage!=QuestStage.Supplies && visorQuest is Quest.Power or Quest.Furnace or Quest.Steel))
                 ExitOrIronMark(w,h,scale);
             else if(questCard.width>0 && visorPlan.Oil!=OilTarget.None && !game.QuestDone(visorQuest))
                 OilMark(w,h,scale);

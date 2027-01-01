@@ -6,7 +6,7 @@ export default {
   name: "Wind turbine",
   keywords: ["windmill", "wind power"],
   since: "0047",
-  changed: "0179",
+  changed: "0482",
   hero: photos.wind,
   summary: "A wind turbine can power your home through the night.",
   action:

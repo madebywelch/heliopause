@@ -7,7 +7,7 @@ import { photos } from "../../lib/home";
 export default {
   name: "Getting started",
   since: "0399",
-  changed: "0475",
+  changed: "0485",
   keywords: ["first hour", "beginner", "new player", "walkthrough"],
   summary: "Your first hour on Vesper starts aboard Swift.",
   action:
@@ -16,7 +16,7 @@ export default {
   facts: [
     ["Blocks aboard Swift", "180", "blocks"],
     ["Furnace", "110", "blocks"],
-    ["Power post", "60", "blocks"],
+    ["Shelter power cable", "30", "m"],
   ],
   related: [
     "first-flight",
@@ -69,7 +69,7 @@ export default {
         src: "/0472-iron.webp",
         alt: "Three gold stripes mark a dark rock above “Iron 8 m”.",
       },
-      body: "Select the multi-tool with 1 or the button shown on your visor. Hold the backquote key (\u0060) or D-pad down. Move the mouse or right stick up to Dig and release.\nFollow the three diagonal stripes marked “Iron” to the dark red rock. Aim at a red band and hold the left mouse button or R2. Listen for a knock as each lump arrives.",
+      body: "Select the multi-tool with 1 or the button shown on your visor. Hold the backquote key (\u0060) or D-pad down. Move the mouse or right stick up to Dig and release.\nFollow the three diagonal stripes marked “Iron” to the dark red rock. Aim at a red band and hold the left mouse button or R2. If you see “Too close”, step back and aim at the band again. Listen for a knock as each lump arrives.",
     },
     {
       // JourneyQuests.cs (AdvanceQuestPin), QuestWindow.cs (QuestVisible), QuestText.cs and KeyMap.cs.
@@ -87,7 +87,7 @@ export default {
         src: "/0416-entrance.webp",
         alt: "A shelter on flat grass on Vesper with the light on above the door.",
       },
-      body: "Pick a flat patch on Swift’s left, opposite the steps, within reach of the 30 m power cable. Stand on the side where you want the door.\nThe building in your inventory is called Building crate. Press 3 or use the button shown on your visor to select it. Aim at clear ground. If you see “Too close to the ship”, aim farther from Swift. To place it, left-click or press R2. Wait for the walls to unfold and the light to come on. Face the door and press E or Square to open it. Look for the Home marker when you head back from a trip.",
+      body: "Pick a flat patch on Swift’s left, opposite the steps, so a 30 m cable can reach the ship. Stand on the side where you want the door.\nThe building in your inventory is called Building crate. Press 3 or use the button shown on your visor to select it. Aim at clear ground. If you see “Too close to the ship”, aim farther from Swift. Left-click once or press R2 to place the whole shelter.\nPress E or Square at the socket beside the shelter door to take the power cable. Carry it to the socket on Swift’s left side, opposite the steps, and press the same button to plug it in. The light above the shelter door comes on. Face the door and press E or Square to open it. Look for the Home marker when you head back from a trip.",
     },
     {
       // Runtime/Inventory.cs (DrawPackCraft), HomeCraft.cs (Destination), HomeBuild.cs (CarryingCase).
@@ -101,20 +101,20 @@ export default {
     },
     {
       // QuestText.cs (MeltCost, WorkshopShort, Heat), JourneyNext.cs (Workshop).
-      // Runtime/JourneyStart.cs (bay), Journey.cs (BaySchist), PlaceMap.cs (RememberHome), QuestText.cs (AtOre, GraphiteFlight, LandingStep).
+      // Runtime/JourneyStart.cs (bay), Journey.cs (BaySchist), PlaceMap.cs (RememberHome), QuestText.cs (AtOre, OreFlight, DigGraphite, LandingStep).
       heading: "Find graphite",
       picture: {
         src: "/drawing-0466-survey.webp",
         alt: "At the main landing site, quartz lies north of Swift, graphite farther north and copper southeast.",
       },
-      body: "When “Find graphite” appears on your visor, return to Swift. Press E or Square to sit at the helm. Check the left screen for Ore. If it reads Wildlife, switch with N or D-pad down → More → Scanner mode. Scan for ore with Tab or D-pad down → More → Scan pulse. Look for two stacked layers beside “Graphite” on the left screen. Follow the Graphite arrow. On journeys started from build 0466 it points about 600 to 700 m from your landing site. Older saves can put graphite farther away.\nStart the engines with I or D-pad left. Hold Space or R2 to lift off. Steer with the mouse or right stick and fly forward with W or the left stick. Watch the distance to the Graphite marker.\nWhen the visor says to brake, press X or Circle. Wait for Swift to slow down. Lower the gear with L or D-pad up if needed. Tap C or L2 to descend over flat ground. Touch down below 3 m/s.\nPress F or Triangle to leave the helm. Walk out through the side door. Follow the stacked layers to the dark rock called Graphite schist. Select the multi-tool and use Dig to collect one lump.\nWhen “Power the furnace” appears, fly back to the Home marker. Land with Swift’s left side facing the planned power post, within 30 m.",
+      body: "When “Find graphite” appears on your visor, return to Swift. Press E or Square to sit at the helm. Check the left screen for Ore. If it reads Wildlife, switch with N or D-pad down → More → Scanner mode. Scan for ore with Tab or D-pad down → More → Scan pulse. Look for two stacked layers beside “Graphite” on the left screen. Follow the Graphite arrow. On journeys started from build 0466 it points about 600 to 700 m from your landing site. Older saves can put graphite farther away.\nStart the engines with I or D-pad left. Hold Space or R2 to lift off. When the visor says to climb, keep holding to clear the trees. Turn left or right as shown with the mouse or right stick. Fly forward with W or the left stick.\nWhen the visor says to brake, press X or Circle. Wait for Swift to slow down. Lower the gear with L or D-pad up if needed. Tap C or L2 to descend over flat ground. Touch down below 3 m/s.\nPress F or Triangle to leave the helm. Follow the arrow to the side door. Outside, the arrow points to the ore. Look for dark Graphite schist under the stacked layers. Select Dig on the multi-tool. If the visor shows a depth in metres, keep digging at the Graphite mark until you collect one lump. Otherwise dig the exposed rock.\nWhen “Power the furnace” appears, fly back to the Home marker. Land with Swift’s socket within 30 m of the shelter door.",
     },
     {
       // ShipType.cs (Swift.Side and Swift.Port), QuestText.cs (Heat, Quest.Power, Quest.Steel), HomeCraft.cs, HomeBoard.cs (Lever).
       // MakerDisplay.cs and Crates.cs name the furnace output rows.
       heading: "Power the furnace",
-      picture: photos.post,
-      body: "Back at the shelter, open Craft in your pack. Select Power post and choose Craft power post. That spends 60 blocks and leaves 10.\nEquip the post from your belt. Aim at clear ground beside the shelter within 30 m of Swift’s socket. Left-click or press R2 to place it.\nWith empty hands, press E or Square to take the cable at the post. If a crewmate has it, Quests tells you. Carry the cable to Swift’s left side, opposite the steps. Face the socket under the small cover and press E or Square to plug in. Return to the post. Press E or Square at the lever until it reads “Charges home”.",
+      picture: photos.shelter,
+      body: "Swift leaves the power cable on the ground at takeoff. Follow the marker to the loose plug. With empty hands, press E or Square to pick it up. Carry it to the socket on Swift’s left side, opposite the steps, and press the same button to plug it in. The shelter light comes back on and the furnace has power.",
     },
     {
       heading: "First steel",
@@ -128,7 +128,7 @@ export default {
         src: "/0437-quartz.webp",
         alt: "The scanner finds a Quartz reef 2.7 m away beneath pebbly ground.",
       },
-      body: "Save one steel bar for the Hand lamp. You’ll also need one glass and one wire.\nIf the ore is far away, follow the quest back to Swift. At the helm, pulse in Ore mode. Follow the “Quartz” arrow and land beside the reef. Scan the ground with the multi-tool, then switch to Dig and collect quartz for glass.",
+      body: "Save one steel bar for the Hand lamp. You’ll also need one glass and one wire.\nIf the ore is far away, follow the quest back to Swift. At the helm, pulse in Ore mode. Start the engines with I or D-pad left. Hold Space or R2 to lift off. Follow the “Quartz” arrow and brake with X or Circle when the visor tells you to. Land beside the reef. Scan the ground with the multi-tool, then switch to Dig and collect quartz for glass.",
     },
     {
       // Runtime/QuestText.cs (Missing, InFurnace, Melt), JourneyQuests.cs (Personal).

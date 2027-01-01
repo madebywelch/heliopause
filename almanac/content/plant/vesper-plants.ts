@@ -5,7 +5,7 @@ export default {
   name: "Plants of Vesper",
   keywords: ["flora", "identify trees", "Pipereed", "Keepnut", "Knotbloom", "Wickwing"],
   since: "0008",
-  changed: "0381",
+  changed: "0479",
   related: [
     "vesper",
     "swift",
@@ -176,10 +176,10 @@ export default {
       // Runtime/FloraPasture.cs (AimSedge, PlantCaseInput, ExposePlant), Hands.cs (PlantCase), FloraSpade.cs (SedgeModel).
       heading: "Lift a plant with its soil",
       keywords: ["transplant", "seal in cold sleep case", "frost", "vacuum"],
-      body: "With empty hands, aim at the base of Ribbon Sedge, Knotbloom or a Keepnut up to knee height. At the white ring, hold E or Square until the bar fills. If the plant offers cutting or compost, hold instead and release over Lift with soil. Your palm turns up under a clod of soil with roots hanging from it. At a planting spot, hold E and choose Seal in case. You can also press N or D-pad left to seal the plant in cold sleep. Press again to take it out. At a frost or vacuum warning, seal it or get inside. After 15 seconds of exposure, the plant wilts.",
+      body: "With empty hands, aim at the base of Ribbon Sedge, Knotbloom or a Keepnut up to knee height. At the white ring, hold E or Square until the bar fills. If the plant offers cutting or compost, tap to tend it or hold and release over Lift with soil. Your palm turns up under a clod of soil with roots hanging from it. At a planting spot, hold E and choose Seal in case. You can also press N or D-pad left to seal the plant in cold sleep. Press again to take it out. At a frost or vacuum warning, seal it or get inside. After 15 seconds of exposure, the plant wilts.",
       picture: {
-        src: "/0343-palm.webp",
-        alt: "Pale roots trail over the glove beneath a tuft of Ribbon Sedge. The prompt offers N to seal it in a cold sleep case.",
+        src: "/0479-plant.webp",
+        alt: "A tuft of sedge rests in one hand. The wheel offers Set plant above and Seal in case below.",
       },
     },
     {
@@ -205,7 +205,7 @@ export default {
       // Runtime/FloraPasture.cs (BedReading, RootSeconds), FloraSpade.cs, KeeperCase.cs (AimKeeperCase), CrewPlants.cs (Rooted), VesselAudio.cs (Sedge).
       // Runtime/FloraPasture.cs (CanCut, Bundle, Spread), Substance.cs (Cuttings).
       heading: "Replant Ribbon Sedge",
-      body: "With the plant loose or sealed, find damp soil on a gentle, sunny slope. Oil blocks planting. An orange ring warns that the tuft will wilt. When the ring turns green, press E to plant it. A charged case opens automatically. Press E again to firm the soil with a soft pat. Check for Rooted after 30 seconds.",
+      body: "With the plant loose or sealed, find damp soil on a gentle, sunny slope. Oil blocks planting. An orange ring warns that the tuft will wilt. To remove the plant without setting it, hold E and choose Take out. To plant it, wait for a green ring and tap E. A charged case opens automatically. Press E again to firm the soil with a soft pat. Check for Rooted after 30 seconds.",
       picture: {
         src: "/sedge-ring.webp",
         alt: "A green ring marks a spot where the tuft in your hand will take root.",

@@ -189,6 +189,9 @@ static double locate(d3 to, d3 &best) {
     for (int it = 0; it < 60; it++) {
         d3 u = unit(x), f = u * R, w = {::floor(f.x / 1024), ::floor(f.y / 1024), ::floor(f.z / 1024)}; Place o; o.cell = {(int)w.x, (int)w.y, (int)w.z}; f -= w * 1024; o.f = {(float)f.x, (float)f.y, (float)f.z};
         v3 bend = Coastline(o, 1); Place m = Move(o, bend); v3 n = {(float)u.x, (float)u.y, (float)u.z}, wan = ((Drift(m, -3, 20u) + .5f * Drift(m, -2, 21u)) * (1 / 1.75f) + Drift(m, -1, 22u) * (.25f / 1.75f)) * (ReliefCell * 2.2f * Meander);
+#ifdef RELIEF_BEDS
+        wan += Drift(m, 1, 23u) * 132.f;
+#endif
         wan -= n * dot(wan, n); bend += wan; d3 e = to - (u * R + d3{bend.x, bend.y, bend.z}); e -= u * (e.x * u.x + e.y * u.y + e.z * u.z); double r = ::sqrt(e.x * e.x + e.y * e.y + e.z * e.z);
         if (r < miss) miss = r, best = u; if (r < 2) break; x = u * R + e * (it < 20 ? .7 : .35);
     }
@@ -253,7 +256,7 @@ static int water(const std::string &out, bool draw) {
     if (draw) { chart(out + "/bend.ppm", (spot(77553) + spot(78064)) * .5); chart(out + "/join.ppm", spot(join));
     { int to = _ReliefNodes[mouth].next & 0xffffff; double a = _ReliefNodes[mouth].height - Drowned, b = _ReliefNodes[to].height - Drowned; chart(out + "/mouth.ppm", spot(mouth) + (spot(to) - spot(mouth)) * (a / (a - b))); } return 0; }
     const int Reaches = 3000, Side = 72; const int *rp = reach.data(); size_t many = reach.size();
-    __block int lost = 0, points = 0, dry = 0, uphill = 0, mixed = 0, mouths = 0, hang = 0, over1 = 0, perched = 0; __block float worst = 0; float *w0 = &worst;
+    __block int lost = 0, points = 0, dry = 0, uphill = 0, mixed = 0, submerged = 0, mouths = 0, hang = 0, over1 = 0, perched = 0; __block float worst = 0; float *w0 = &worst;
     PAR(Reaches, i) {
         int t = rp[Mix32((uint)i * 7919u + 17u) % many], to = _ReliefNodes[t].next & 0xffffff; d3 a = spot(t), l = spot(to) - a; float before = 1e9;
         for (int k = 1; k < 16; k++) {
@@ -271,14 +274,18 @@ static int water(const std::string &out, bool draw) {
             for (int q = 0; q < Side * (Side - 1); q++) { if (q % Side == Side - 1) continue; int tri[2][3] = {{q, q + 1, q + Side}, {q + 1, q + Side, q + Side + 1}};
                 for (auto &v : tri) { int some = 0; float deep = 0; for (int x : v) if (g[x].standing > .5f) some++, deep = max(deep, g[x].standing - Draft - g[x].height); if (some == 0 || some == 3) continue; bool none = false; for (int x : v) none |= g[x].standing == 0; if (!none) continue;
                     __sync_fetch_and_add(&mixed, 1);
+                    // Even outside the channel, the sea covers the whole triangle.
+                    bool sea = true;
+                    for (int x : v) sea &= g[x].height < -Draft;
+                    if (sea) { __sync_fetch_and_add(&submerged, 1); continue; }
                     // A zero inside the submerged channel is continuous with the ocean.
                     bool mouth = true;
-                    for (int x : v) if (g[x].standing == 0 && (g[x].edge >= 16 || g[x].height >= -Draft)) mouth = false;
+                    for (int x : v) if (g[x].standing == 0 && (!g[x].inChannel || g[x].height >= -Draft)) mouth = false;
                     if (mouth) { __sync_fetch_and_add(&mouths, 1); continue; }
                     if (deep > 0) { __sync_fetch_and_add(&hang, 1); if (deep > 1) __sync_fetch_and_add(&over1, 1); if (deep > *w0) { *w0 = deep; if (getenv("REACH")) { printf("hang %d k %d deep %.2f W %.0f lat %.2f", t, k, deep, W, e / R); for (int x : v) printf(" (%d,%d g %.1f s %.1f)", x % Side - Side / 2, x / Side - Side / 2, g[x].height, g[x].standing); puts(""); } } } } }
         }
     });
-    printf("water: %zu reaches above the sea, %d grow narrower. Dice: %d points on the centre line, %d dry, %d uphill, %d not found, %d with land 5 m lower beside them. %d triangles at the end of the water, %d submerged mouths, %d spilling over a bank, %d deeper than 1 m, worst %.2f m\n", many, shrink, points, dry, uphill, lost, perched, mixed, mouths, hang, over1, worst);
+    printf("water: %zu reaches above the sea, %d grow narrower. Dice: %d points on the centre line, %d dry, %d uphill, %d not found, %d with land 5 m lower beside them. %d triangles at the end of the water, %d entirely under sea level, %d other submerged mouths, %d spilling over a bank, %d deeper than 1 m, worst %.2f m\n", many, shrink, points, dry, uphill, lost, perched, mixed, submerged, mouths, hang, over1, worst);
     return dry || hang;
 }
 #endif

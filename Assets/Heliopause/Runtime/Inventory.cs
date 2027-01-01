@@ -370,7 +370,7 @@ namespace Heliopause
                 if(free<2) return false;
             }
             if(a!=b && LockerSite!=null && Benches.State(LockerSite,Locker).Running &&
-                (b==Beside || !b.Slots[j].Empty)) return false;
+                (b==Beside || !b.Slots[j].Empty && (b.Slots[j].Item!=item || !Stacks(item)))) return false;
             return true;
         }
 
@@ -715,6 +715,32 @@ namespace Heliopause
             Unlock(game,printer);
             LockerSite=site;
             Locker=machine;
+        }
+
+        // The recipes of the open printer, not the grid it draws from.
+        internal bool Recipes => Printer!=null && Beside==null;
+        // A home shares its tray. A ship's stores belong to its captain.
+        internal bool PrinterStorage => LockerSite!=null || Printer is { Guest:false };
+
+        internal void SwitchPrinter(Expedition game)
+        {
+            if(Printer==null || Dragging>=0) return;
+            Hover=-1;
+            if(Selected>=SlotCount) Selected=0;
+            if(Beside!=null)
+            {
+                Beside=null;
+                Remote=null;
+                DropShelves();
+            }
+            else if(LockerSite!=null)
+            {
+                if(!LockerSite.Lockers.TryGetValue(Locker,out var tray)) return;
+                Beside=tray;
+                BesideName=HomeShape.Name(HomeKind.Printer);
+                game.ShareLocker();
+            }
+            else if(PrinterStorage) OpenShip(game);
         }
 
         internal bool StockTab { get; private set; }
@@ -1161,16 +1187,16 @@ namespace Heliopause
             var kit=game.Pack;
             if(kit.Dragging>=0) return null;
             var item=CardItem;
-            int chosenPrint=kit.Printer?.Yard!=null?suitPrint:shipPrint;
-            if(item==Inventory.Tool.None && kit.Printer!=null && (uint)chosenPrint<Print.Table.Length)
+            int chosenPrint=kit.LockerSite!=null?suitPrint:shipPrint;
+            if(item==Inventory.Tool.None && kit.Recipes && (uint)chosenPrint<Print.Table.Length)
                 item=Print.Table[chosenPrint].Makes;
-            if(item==Inventory.Tool.None && kit.Printer==null)
+            if(item==Inventory.Tool.None && !kit.Recipes)
                 item=kit.At(kit.Hover>=0?kit.Hover:kit.Beside==null?kit.Selected:-1).Item;
             if(item==Inventory.Tool.Fitting) return book.Machine(kit.At(kit.Hover>=0?kit.Hover:kit.Selected).Fitting);
             if(Items.Known(item)) return book.Item(item);
             if(kit.LockerSite!=null && kit.LockerSite.Fittings.TryGetValue(kit.Locker,out var machine))
                 return book.Machine(machine.Kind);
-            return book.Named(kit.Printer!=null?"Printer":kit.BesideName);
+            return book.Named(kit.Recipes?"Printer":kit.BesideName);
         }
 
         void CardAt(Rect r,Inventory.Tool item,int count=1,string note=null)
@@ -1196,7 +1222,7 @@ namespace Heliopause
             float pointerY=game.Hands.OnPad?slot.center.y:(Screen.height-game.Hands.Point.y)/GUI.matrix.m00;
             // Keep the product and its costs visible when inspecting a recipe.
             float x=slot.xMax+gap;
-            if(x+width>w-gap || game.Pack.Printer!=null && card.slot.x>=612) x=slot.xMin-gap-width;
+            if(x+width>w-gap || game.Pack.Recipes && card.slot.x>=612) x=slot.xMin-gap-width;
             var key=(card.item,game.Hands.OnPad,game.Hands.Sony,game.Settings.Revision,game.PilotRanks().breathing);
             if(wrappedCard!=key)
             {
@@ -1297,14 +1323,14 @@ namespace Heliopause
         {
             var kit=game.Pack;
             card=default;
-            game.Hands.Page(kit.Printer!=null?5:4);
+            game.Hands.Page(kit.Recipes?5:4);
             Fill(0,0,w,h,CabinLight.Alpha(Inset,.68f));
             h=WindowHeight/kit.PageScale;
             GUI.BeginGroup(new Rect((w-kit.PageWidth)*.5f,(h-Inventory.Height)*.5f,kit.PageWidth,Inventory.Height));
             bool two=kit.Beside!=null;
             UpdatePackQuest(kit);
             DrawPackPanel(kit);
-            if(kit.Printer!=null) DrawPrinter(kit.Printer);
+            if(kit.Recipes) DrawPrinter(kit.Printer);
             if(two)
             {
                 var pane=new Rect(628,0,kit.PageWidth-628,Inventory.Height);
@@ -1321,7 +1347,11 @@ namespace Heliopause
                 DrawOven(kit);
                 MachineQuest(HomeKind.Furnace,kit.LockerSite,new Rect(648,16,539,70));
             }
-            if(kit.ChoosingItems) DrawSupplies(kit);
+            if(kit.ChoosingItems)
+            {
+                DrawSupplies(kit);
+                if(packPlan.Stage is QuestStage.Craft or QuestStage.Supplies) QuestDiamond(new Vector2(386,33));
+            }
             else if(two) DrawBeside(kit);
             DrawItem(kit,item,two);
 
@@ -1341,11 +1371,15 @@ namespace Heliopause
                     kit.MakeGrip(shown);
             }
             DrawPackFooter(kit,two);
-            if(kit.Racks!=null && kit.Dragging<0)
+            if(two && kit.Printer!=null)
+            {
+                if(kit.Dragging<0 && KitButton(new Rect(648,14,156,44),"Recipes")) kit.SwitchPrinter(game);
+            }
+            else if(kit.Racks!=null && kit.Dragging<0)
             {
                 var craft=new Rect(648,14,156,44);
                 if(KitButton(craft,"Craft")) kit.SwitchStock(game);
-                if(packPlan.Stage==QuestStage.Craft) MarkQuestControl(craft);
+                if(packPlan.Stage is QuestStage.Craft or QuestStage.Supplies) MarkQuestControl(craft);
             }
             else if(!two && !kit.ChoosingItems && kit.Printer==null && game.Build!=null)
                 DrawPackCraft(kit);
@@ -1392,7 +1426,7 @@ namespace Heliopause
                 if(over && game.Hands.OnPad) KitFocus(tile);
                 KitImage(ItemStack.Case(kind),new Rect(x+5,y+5,tile.width-10,height-36));
                 Text(x,tile.yMax-28,HomeShape.Name(kind),columns==5?14:16,selected?Brass:Ivory,tile.width,true);
-                if(packPlan.Stage==QuestStage.Craft && packPlan.Machine==kind && (!selected || game.Build.Recipe(kind).Why!=HomeRefusal.None))
+                if((packPlan.Stage is QuestStage.Craft or QuestStage.Supplies) && packPlan.Machine==kind && !selected)
                     MarkQuestControl(tile);
                 if(kit.Dragging<0 && game.Hands.Push(tile) && !selected)
                 {
@@ -1463,7 +1497,14 @@ namespace Heliopause
                 }
                 Plate(r,Brass,5,2);
             }
-            Text(648,599,kit.CraftError??destination,17,slot<0 || kit.CraftError!=null?CabinLight.Flare:Brass,492);
+            bool wanted=(packPlan.Stage is QuestStage.Craft or QuestStage.Supplies) && packPlan.Machine==kind;
+            if(wanted && quote.Why is HomeRefusal.Stock or HomeRefusal.Steel)
+            {
+                QuestDiamond(quote.Why==HomeRefusal.Stock?new Vector2(657,473):new Vector2(908,568));
+                var lack=quote.Cost.Beyond(new HomeCost(quote.Blocks,quote.Steel));
+                WrappedLines(new Rect(648,590,492,0),game.QuestShortfall(lack,game.Home.NearestOwn(120)),15,Ivory);
+            }
+            else Text(648,599,kit.CraftError??destination,17,slot<0 || kit.CraftError!=null?CabinLight.Flare:Brass,492);
             Fill(648,644,492,1,Lip);
             var button=new Rect(856,666,284,44);
             string label="Craft "+name.ToLowerInvariant();
@@ -1477,7 +1518,8 @@ namespace Heliopause
                 kit.CraftSlot=no==HomeRefusal.None?quote.Slot:-1;
                 kit.CraftError=no==HomeRefusal.None?null:HomeLedger.Explain(no);
             }
-            if(enabled && packPlan.Stage==QuestStage.Craft && packPlan.Machine==kind) MarkQuestControl(button);
+            if(wanted && (enabled || quote.Why==HomeRefusal.Pack))
+                QuestDiamond(new Vector2(button.x-23,button.center.y));
         }
 
         static string StackWeight(float kg) => kg>0 && kg<.001f?$"{kg*1000000:0} mg":

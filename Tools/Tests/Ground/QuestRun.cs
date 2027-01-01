@@ -25,7 +25,8 @@ namespace Heliopause
         }
 
         static bool PowerAtHome => Environment.GetEnvironmentVariable("HELIOPAUSE_QUEST_LEG")=="power-at-home";
-        static bool FirstFive => PowerAtHome || Environment.GetEnvironmentVariable("HELIOPAUSE_QUEST_LEG")=="first-five";
+        static bool FirstSteel => Environment.GetEnvironmentVariable("HELIOPAUSE_QUEST_LEG")=="first-steel";
+        static bool FirstFive => PowerAtHome || FirstSteel || Environment.GetEnvironmentVariable("HELIOPAUSE_QUEST_LEG")=="first-five";
 
         // power-first-pin follows the visor with Dig still in hand.
         static IEnumerator CheckQuestPin()
@@ -183,8 +184,7 @@ namespace Heliopause
                 if(PowerAtHome)
                 {
                     // A player can connect the furnace before flying for graphite.
-                    yield return ReadPlan(Quest.Power);
-                    yield return FitPost();
+                    Require(Home1.Cable.Plugged,"shelter feeds the furnace");
                     CheckFinish(Quest.Power);
                     face=old;
                     yield break;
@@ -237,7 +237,7 @@ namespace Heliopause
             Require(!game.QuestDone(Quest.Graphite),"landing alone gives no graphite");
             yield return Sweep(Matter.Graphite,"Graphite schist");
             Require(game.QuestDone(Quest.Graphite),"collected graphite");
-            yield return ReadPlan(Quest.Power);
+            yield return ReadPlan(game.QuestDone(Quest.Power)?Quest.Steel:Quest.Power);
             yield return Helm1();
             if(!game.EngineOn) yield return Tap(Key.I);
             yield return PlayFor(10,()=>game.EngineSpool>=1);
@@ -968,12 +968,20 @@ namespace Heliopause
             var via=Door(0)-toward.normalized*13+side*7;
             yield return Go("past the pit",()=>via,.7f,true,15,true);
             Require(game.Outside,"still on foot");
-            yield return ReadPlan(Quest.Power);
-            Require(!game.QuestDone(Quest.Power),"returning home alone gives no power");
-            yield return FitPost();
+            if(game.QuestDone(Quest.Power))
+            {
+                Require(HomeField.Cold(Home1),"taking off disconnects the shelter");
+                yield return Cable();
+            }
+            else
+            {
+                yield return ReadPlan(Quest.Power);
+                if(Home1.CableOutlet(out _)) yield return Cable();
+                else yield return FitPost();
+            }
             CheckFinish(Quest.Power);
             Require(!game.QuestDone(Quest.Steel),"power alone produces no steel");
-            if(FirstFive) yield break;
+            if(FirstFive && !FirstSteel) yield break;
             yield return Go("back around pit",()=>via,.8f,true,18,true);
             yield return Go("door from right",()=>Door(1)+side*3,.8f,false,12,true);
             Require(game.Outside,"by the door");

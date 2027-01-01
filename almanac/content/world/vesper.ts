@@ -11,7 +11,7 @@ export default {
   keywords: ["worlds", "planets", "starting planet", "first planet", "cave"],
   order: 2,
   since: "0008",
-  changed: "0470",
+  changed: "0483",
   related: ["liquids", "system", "ochre", "lumen", "rime"],
   summary: "Vesper is the green planet where a new journey begins.",
   action: "Follow the red stones across the valley to find iron for your first steel.",
@@ -26,7 +26,7 @@ export default {
       // Runtime/JourneyStart.cs (spurs), ReliefMap.cs (DefaultTerrain), Relief.cs (Tributary, Bay).
       heading: "The inlet in journeys started in 0460 to 0462",
       keywords: ["western bay", "stepped banks", "starting site"],
-      body: "New journeys from build 0463 start on the earlier shore again. Choose Continue to keep the inlet in a journey started in builds 0460 to 0462.\nIn those saves, look northeast of Swift’s landing site for a waterfall. From the pool below it, follow the stepped banks downstream to the tidal inlet. The beach is about 400 m from the ship.",
+      body: "New journeys from build 0463 start on the earlier shore again. Choose Continue to keep the inlet in a journey started in builds 0460 to 0462.\nIn those saves, look northeast of Swift’s landing site for a waterfall. Look for a white sheet of water and spray where it hits the pool. From the pool, follow the stepped banks downstream to the tidal inlet. The beach is about 400 m from the ship.",
       picture: {
         src: "/drawing-0460-inlet.webp",
         alt: "Map of the western bay. The waterfall lies northeast of Swift. The stream winds southeast to the beach.",
@@ -35,7 +35,7 @@ export default {
     {
       // Runtime/DampAir.cs (Survey), LightShafts.cs, Shore/Resources/LightShafts.shader.
       heading: "Morning mist",
-      body: "At sunrise, look across shallow water and marshes for low mist. As the day warms up, the mist lifts off the water. Under thick tree cover, sunbeams still show through the damp air. The woodland haze fades where it’s too cold for trees.",
+      body: "At sunrise, look across shallow water and marshes for low mist. On frozen marshes the mist thins close to you, revealing the banks ahead. As the day warms up, the mist lifts off the water. Under thick tree cover, sunbeams still show through the damp air. The woodland haze fades where it’s too cold for trees.",
       picture: {
         src: "/0462-mist.webp",
         alt: "Low sunlight catches a strip of mist between dark rocks in the shallows on Vesper.",

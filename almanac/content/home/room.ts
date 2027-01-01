@@ -8,7 +8,7 @@ export default {
   name: "Room",
   keywords: ["walls", "floor", "ceiling", "construction", "room cooling", "heater warning"],
   since: "0067",
-  changed: "0476",
+  changed: "0482",
   hero: photos.room,
   summary: "A room starts as a grid of steel frames up to four cells on a side.",
   action: "Hold Q with the Builder and choose Room on the Shell page to draw another room.",
@@ -16,6 +16,8 @@ export default {
     fitting("Heater", "Wall heater"),
     fitting("Cooler", "Wall cooler"),
     // Runtime/HomeAir.cs (MaxKW, MaxTarget).
+    // Runtime/HomePower.cs (PanelKW), HomeSources.cs.
+    ["Wall thermometer", "20", "W"],
     ["Heater or cooler power limit", "2", "kW"],
     ["Cold warning threshold", "5", "°C below target"],
     ["Cooling forecast", "3", "min"],
@@ -37,7 +39,7 @@ export default {
     {
       // Runtime/CrewHomes.cs (InDoor, Doors), HomeField.cs (DoorMotion, Linger).
       heading: "Set a door to close behind you",
-      body: "Stow the Builder and face a finished door. E opens or shuts it. The prompt names the next action. Hold E and point down, then release over “Auto-close on”. Repeat to turn it off. On a local crew server, the door waits for everyone. Move at least 1.5 m from the centre of the doorway. Once the last person steps clear, the door starts to shut after 1.6 seconds.",
+      body: "Stow the Builder and face a finished door. E opens or shuts it even during a blackout. Auto-close needs power. Hold E and point down, then release over “Auto-close on”. Repeat to turn it off. On a local crew server, the door waits for everyone. Move at least 1.5 m from the centre of the doorway. Once the last person steps clear, the door starts to shut after 1.6 seconds.",
       picture: photos.yard,
     },
     {
@@ -67,15 +69,15 @@ export default {
     {
       // Runtime/HomeAir.cs (HeatFault, Limit, SecondsToLimit), HomeBoard.cs (HeatWarnings, Deadline).
       heading: "Why is the room cooling?",
-      body: "A warning replaces the night estimate. The countdown gives seconds until the room falls 5 °C (9 °F) below target if weather and power stay the same. Above means it should stay above that limit for three minutes. At or below means it has already reached the limit.",
+      body: "A blank thermometer is a clue. Without power the heater and cooler screens go dark too. Restore power before you adjust the dial. With power, a warning can replace the night estimate. The countdown gives seconds until the room falls 5 °C (9 °F) below target if weather and power stay the same. Above means it should stay above that limit for three minutes. At or below means it has already reached the limit.",
       picture: {
-        src: "/heater-warning.webp",
-        alt: "The heater shows No power. With a target of 79 °F, it predicts 70 °F in 30 seconds.",
+        src: "/0479-thermometer.webp",
+        alt: "The powered wall thermometer reads 65 °F and STEADY. Beside it, the same type of display is blank without power.",
       },
     },
     {
       heading: "Trace the heat loss",
-      body: "For Room open, finish the shell. For Open to outside, check outside doors and torn walls. For Leak via door, shut the door to the leaking room. Check the supply for Low power or No power. If the heater says Heater too small, lower the target. Room cold means the temperature is already low even without another fault.",
+      body: "For Room open, finish the shell. For Open to outside, check outside doors and torn walls. For Leak via door, shut the door to the leaking room. Check the supply for Low power or a blank screen. If the heater says Heater too small, lower the target. Room cold means the temperature is already low even without another fault.",
       picture: photos.shelter,
     },
     {
@@ -90,7 +92,7 @@ export default {
     },
     {
       heading: "Read a wall thermometer",
-      body: "Print a Thermometer aboard Swift. Choose Take, equip it from your belt and mount it facing into the room. Mount it beside a window between rooms to check both sides. Press E to read through the glass and E again to read this side. After MEASURING, look for RISING, STEADY or FALLING below the temperature. OPEN means the thermometer faces no enclosed room.",
+      body: "Print a Thermometer aboard Swift. Choose Take, equip it from your belt and mount it facing into the room. Mount it beside a window between rooms to check both sides. Press E to read through the glass and E again to read this side. Without power the display goes blank. After MEASURING, look for RISING, STEADY or FALLING below the temperature. OPEN means the thermometer faces no enclosed room.",
       picture: {
         src: "/home-thermometer.webp",
         alt: "A wall thermometer reads 65 °F and STEADY.",

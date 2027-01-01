@@ -1033,6 +1033,7 @@ namespace Heliopause
                     if(state.Slots[i]==Tool.None) continue;
                     Store.Slots[i]=ItemStack.Of(state.Slots[i]);
                     if(state.Slots[i]==Tool.Cartridge) Store.Slots[i].Charge=state.Reserve;
+                    if(state.Slots[i]==Tool.Kit) Store.Slots[i].Charge=0;
                 }
                 // The new tools take their own keys if those are still free.
                 foreach(var item in new[]{Tool.Builder,Tool.Kit,Tool.Mover})
@@ -1211,8 +1212,8 @@ namespace Heliopause
                 sites.Add(new SiteRecord { Id=site.Id, Stock=site.Stock, Revision=site.Revision, Anchor=site.Anchor, Radius=OceanWorld.RadiusOf(site.Anchor.World), Name=site.Name,
                     Panels=Convert.ToBase64String(HomeCode.Panels(site,out var conditions)), Conditions=conditions, Fittings=Convert.ToBase64String(HomeCode.Fittings(site)),
                     Air=Convert.ToBase64String(HomeCode.Air(site)), Temperatures=Convert.ToBase64String(HomeCode.Temperatures(site)),
-                    Epoch=double.IsNaN(site.Epoch)?0:site.Epoch, Weather=site.Weather, Nights=site.Nights,
-                    Power=double.IsNaN(site.Epoch)?"":Convert.ToBase64String(HomeCode.Power(site)),
+                    Epoch=double.IsNaN(site.Epoch)?BinarySystem.Time:site.Epoch, Weather=site.Weather, Nights=site.Nights,
+                    Power=Convert.ToBase64String(HomeCode.Power(site)),
                     BuilderTime=field?.BuilderTime(site)??0, Chargers=ChargerRecord.Capture(site),
                     Works=Convert.ToBase64String(RobotCode.Write(site)), Lockers=lockers.ToArray(), Prints=PrintRecord.Capture(site), Ships=HomeShipOrder.Capture(site), Tanks=tanks?.ToArray() });
             }
@@ -1542,13 +1543,13 @@ namespace Heliopause
         // first seen, with empty batteries and full shelter doors.
         internal static void Power(HomeSite site,ReadOnlySpan<byte> bytes,double epoch,double weather)
         {
-            if(bytes.Length==0) foreach(var door in site.Power.Reserves.ToArray()) site.Power.Set(door.Id,false,HomePower.Reserve);
+            if(bytes.Length==0) foreach(var door in site.Parts.Values) if(door.Kind==HomeKind.FieldDoor) site.Power.Set(door.Key,false,HomePower.Reserve);
             if(bytes.Length<2 || (bytes.Length-2)%StoreBytes!=0 || !(epoch is >=0 and <=1e10) || !(weather is >=0 and <=1e10)) return;
             site.Clock(epoch,weather);
             // Only a cable to the ship of this journey is kept. The game checks its reach.
-            if((bytes[0]&4)!=0 && (bytes[0]&3)<=(int)HomeLever.ToShip && site.Has(HomeKind.PowerPost))
+            if((bytes[0]&4)!=0 && (bytes[0]&3)<=(int)HomeLever.ToShip && site.CableOutlet(out _))
                 site.Cable=new HomeCable { Carrier=-1, Ship=site.Owner, Lever=(HomeLever)(bytes[0]&3), Count=1 };
-            if((bytes[0]&8)!=0 && bytes.Length>=2+StoreBytes && site.Has(HomeKind.PowerPost))
+            if((bytes[0]&8)!=0 && bytes.Length>=2+StoreBytes && site.CableOutlet(out _))
             {
                 var place=bytes[^(StoreBytes-2)..];
                 site.Cable=HomeCable.Reeled;
@@ -1559,7 +1560,10 @@ namespace Heliopause
             for(int i=0;2+(i+1)*StoreBytes<=bytes.Length;i++)
             {
                 var store=bytes[(2+i*StoreBytes)..];
-                site.Power.Set(BinaryPrimitives.ReadUInt16LittleEndian(store),i<(bytes[1]|(bytes[0]>>4)<<8),BitConverter.Int64BitsToDouble(BinaryPrimitives.ReadInt64LittleEndian(store[2..])));
+                ushort id=BinaryPrimitives.ReadUInt16LittleEndian(store);
+                bool battery=i<(bytes[1]|(bytes[0]>>4)<<8);
+                if(battery || site.Parts.TryGetValue(id,out var door) && door.Kind==HomeKind.FieldDoor)
+                    site.Power.Set(id,battery,BitConverter.Int64BitsToDouble(BinaryPrimitives.ReadInt64LittleEndian(store[2..])));
             }
         }
     }

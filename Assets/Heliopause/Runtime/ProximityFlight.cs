@@ -804,7 +804,7 @@ namespace Heliopause
                 // Balance still-air drag within the same thrust budget.
                 correction-=Drag(-velocity,air,rotation,dragScale);
             }
-            // After an emergency stop a held descent still uses the normal
+            // A held landing descent still uses the normal
             // thrust budget. Brake drift and follow the trigger at landing speed.
             if(softSink)
             {
@@ -946,7 +946,7 @@ namespace Heliopause
 
         public static float Fly(Orbit path,Quaternion rotation,Vector3 input,float limit,bool holding,
             float dt,Vector3 wind=default,double? epoch=null,float spool=1,float accelerationScale=1,float dragScale=1,
-            bool boost=false,float lift=float.PositiveInfinity,bool minding=false,float datum=0,bool steady=false)
+            bool boost=false,float lift=float.PositiveInfinity,bool minding=false,float datum=0,bool steady=false,bool softSink=false)
         {
             if(!(dt>0) || !float.IsFinite(dt)) return 0;
             // Centre the two impulses around the gravitational step. A single
@@ -964,7 +964,7 @@ namespace Heliopause
                     v-=(gravity+Vector3.up*(MaxAcceleration*TurnLoad(v,height)))*(dt*.5f*DriveResponse.Pressure(spool));
                 var correction=holding ? -Drag(wind,air,rotation,dragScale) : Vector3.zero;
                 var thrust=minding ? Mind(v,wind,gravity,Drag(wind-v,air,rotation,dragScale),air)*DriveResponse.Pressure(spool) :
-                    Thrust(rotation,input,limit,holding,v,gravity,Mathf.Max(0,height-datum),air,dt,correction,spool,accelerationScale,dragScale,boost,lift,steady:steady);
+                    Thrust(rotation,input,limit,holding,v,gravity,Mathf.Max(0,height-datum),air,dt,correction,spool,accelerationScale,dragScale,boost,lift,softSink,steady);
                 path.Impulse(thrust*(dt*.5f),Drag(wind-v,air,rotation,dragScale)*(dt*.5f));
             }
             int origin=path.World;
@@ -1136,7 +1136,7 @@ namespace Heliopause
             {
                 coast??=new Orbit(this);
                 CourseChange=Fly(coast,game.Rotation,input,limit,game.Holding,dt,wind,BinarySystem.Time,
-                    game.EngineSpool,accelerationScale,dragScale,game.Boosting,mass.Lift,game.Minding,datum,game.Steady);
+                    game.EngineSpool,accelerationScale,dragScale,game.Boosting,mass.Lift,game.Minding,datum,game.Steady,game.SoftSink);
                 east=coast.Latitude*OceanWorld.Radius;
                 north=coast.Angle*OceanWorld.Radius;
                 altitudeMetres=coast.Altitude;

@@ -554,7 +554,15 @@ namespace Heliopause
             press(Array.Empty<Key>());
             yield return frames(3);
             yield return UnfoldCrate();
-            if(only=="home-quest") yield return ReadPlan(Quest.Furnace);
+            if(only=="home-quest")
+            {
+                Require(Home1.Power.Dark && !game.QuestDone(Quest.Room),"shelter waits for power");
+                yield return HandsFree();
+                yield return Cable();
+                yield return PlayFor(4,()=>game.QuestDone(Quest.Room));
+                CheckFinish(Quest.Room);
+                yield return ReadPlan(Quest.Furnace);
+            }
             else if(onStopwatch)
             {
                 yield return TryLeg("pad",CheckPad());
@@ -855,11 +863,19 @@ namespace Heliopause
         static IEnumerator Cable()
         {
             var site=Home1;
-            var column=site.Fittings.Values.First(f=>f.Kind==HomeKind.PowerPost);
-            yield return Go("the post",()=>World(site,column.Position+column.Rotation*new Vector3(0,0,1.7f)),.6f,false,20,true);
-            yield return Aim(World(site,column.Position+new Vector3(0,.6f,0)));
+            Require(site.CableOutlet(out var column),"power cable outlet");
+            if(column.Kind==HomeKind.FieldDoor)
+            {
+                yield return Go("shelter socket",()=>Door(1.6f),.35f,false,20,true);
+                yield return Aim(World(site,HomeField.DoorPort(column).Seat));
+            }
+            else
+            {
+                yield return Go("the post",()=>World(site,column.Position+column.Rotation*new Vector3(0,0,1.7f)),.6f,false,20,true);
+                yield return Aim(World(site,column.Position+new Vector3(0,.6f,0)));
+            }
             yield return frames(8);
-            Note($"at the post '{game.Prompt}'");
+            Note($"at the outlet '{game.Prompt}'");
             if(only=="home-quest" && game.Prompt.Contains("Wind in"))
             {
                 yield return Tap(Key.E);

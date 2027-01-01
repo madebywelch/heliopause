@@ -5,7 +5,7 @@ export default {
   name: "Oil tank",
   keywords: ["store oil", "refill canister", "pour oil", "draw oil"],
   since: "0256",
-  changed: "0471",
+  changed: "0482",
   summary: "An oil tank stores 50 L of light oil at home.",
   action: "Carry oil in from a seep or pump and refill your canister before heading out.",
   facts: [

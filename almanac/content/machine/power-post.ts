@@ -5,7 +5,7 @@ export default {
   name: "Power post",
   keywords: ["jump start", "dead ship", "ship cable"],
   since: "0047",
-  changed: "0463",
+  changed: "0485",
   hero: photos.post,
   summary: "A power post links a parked ship to a home in either direction.",
   action: "Craft one in your backpack and place it on Swift’s left, opposite the steps.",
@@ -17,9 +17,9 @@ export default {
   ],
   sections: [
     {
-      // Runtime/Inventory.cs (DrawPackCraft), HomeCraft.cs, HomeBuild.cs, HomeLedger.cs (Fit, Hose).
+      // Runtime/Inventory.cs (DrawPackCraft), HomeFrames.cs (StopJets), HomeCraft.cs, HomeBuild.cs, HomeLedger.cs (Fit, Hose).
       heading: "Craft and place the post",
-      body: "On foot, press Tab or D-pad up. Switch from Storage to Craft if needed. Select Power post. Compare the cost with the available blocks. If Swift’s blocks are missing, park within 60 m of home. Choose Craft power post.\nMove the post to your belt if it went into your pack. Equip it and aim at clear ground beside the shelter. Left-click or press R2 to place it. A home takes one post.",
+      body: "On foot, press Tab or D-pad up. Switch from Storage to Craft if needed. Select Power post. Compare the cost with the available blocks. If Swift’s blocks are missing, land on dry ground within 60 m of home. If HOLD keeps the jets running at touchdown, press I or hold D-pad left at the helm to stop the engines. Wait for Swift to settle, then reopen Craft. Choose Craft power post.\nMove the post to your belt if it went into your pack. Equip it and aim at clear ground beside the shelter. Left-click or press R2 to place it. A home takes one post. The post takes over from the socket beside the shelter door.",
       picture: {
         src: "/0458-post.webp",
         alt: "The 60 kg Power post is selected in Craft beside the furnace.",
@@ -28,7 +28,7 @@ export default {
     {
       // Runtime/HomeYard.cs (Settled with an existing connection), QuestText.cs (Heat).
       heading: "Plug in",
-      body: "Wait for the ship to settle. Press E or Square at the post’s holster to take the ship cable. If Quests says a crewmate has it, they can finish the connection.\nCarry the plug to Swift’s left side, opposite the steps. Face the socket under the small cover and press E or Square. If the cable falls short, stow it and park Swift closer. Check Ship on the home panel. If you leave Swift plugged in, the cable stays connected while her landing gear settles on Continue.",
+      body: "At a home without a shelter socket, “Power the furnace” guides you to the post. Wait for the ship to settle. Press E or Square at the post’s holster to take the ship cable. If Quests says a crewmate has it, they can finish the connection.\nCarry the plug to Swift’s left side, opposite the steps. Face the socket under the small cover and press E or Square. If the cable falls short, stow it and park Swift closer. Check Ship on the home panel. If you leave Swift plugged in, the cable stays connected while her landing gear settles on Continue.",
       picture: photos.port,
     },
     {

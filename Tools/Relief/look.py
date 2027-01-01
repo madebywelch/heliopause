@@ -28,9 +28,9 @@ if a.beds:
     if revision != 2:
         ask.error('--beds needs Vesper2.bytes')
     # Distinguish a sea-level clamp inside the channel from a missing bank.
-    text = text.replace('float height, floor, flow, cut, standing;', 'float height, floor, flow, cut, standing, edge;')
-    text = text.replace('river.edge = 1e6;', 's.edge = 1e6;')
-    text = text.replace('if (river.edge<16)', 's.edge = river.edge; if (river.edge<16)')
+    text = text.replace('float height, floor, flow, cut, standing;', 'float height, floor, flow, cut, standing, inChannel;')
+    text = re.sub(r'(if \(river\.edge\s*<\s*\d+\))\s*s\.standing = ([^;]+);',
+                  r'\1 { s.inChannel = 1; s.standing = \2; }', text)
     text = '#define RELIEF_BEDS\n' + text
 elif revision == 2:
     text = '#define RELIEF_SPURS\n' + text

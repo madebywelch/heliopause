@@ -64,6 +64,8 @@ namespace Heliopause
 
         internal static string PowerTip(HomeSite site,bool creative)
         {
+            if(site.CableOutlet(out var outlet) && outlet.Kind==HomeKind.FieldDoor)
+                return site.Cable.Plugged?"Check your ship’s power":"Connect the shelter cable to your ship";
             if(!creative)
             {
                 if(!site.Has(HomeKind.PowerPost)) return "No power post";

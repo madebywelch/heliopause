@@ -390,7 +390,7 @@ namespace Heliopause
             var kind=hit.Liquid?PlaceKind.Water:PlaceKind.Ore;
             if(target && game.TrackingDeposit && game.Map.Guidance(OceanWorld.World) is not Landmark)
             {
-                var mark=DrawPin(w,h,scale,position,DepositSigns.Label(hit.Name),tint,(placeTags[0],placeTags[1]),placeTags[2],kind,selectedOre:true);
+                var mark=DrawPin(w,h,scale,position,DepositSigns.Label(hit.Name),Landmark.Tint(PlaceKind.Ore),(placeTags[0],placeTags[1]),placeTags[2],kind,selectedOre:true);
                 if(mark.icon.width==0) return false;
                 placeTags.Add(mark.icon);
                 placeTags.Add(mark.caption);

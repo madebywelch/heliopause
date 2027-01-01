@@ -24,7 +24,7 @@ float4 Scatter(float2 cell)
 
 // The stone of one cell, or its shadow. Top is the highest one here so far.
 // Split goes from a worn pebble at 0 to a slab with straight, flat faces at 1.
-void Stone(inout Litter o, inout float top, float2 p, float2 cell, float cover, float2 sun, float seen, float split = 0)
+void Stone(inout Litter o, inout float top, float2 p, float2 cell, float cover, float2 sun, float seen, float split = 0, float pavement = 0)
 {
     float4 h = Scatter(cell);
     if (h.z>cover) return;
@@ -32,14 +32,15 @@ void Stone(inout Litter o, inout float top, float2 p, float2 cell, float cover, 
     float2 d = p-cell-.18-.64*h.xy;
     float c = cos(6.283*k.x), s = sin(6.283*k.x);
     // Cover varies across a stone. Shrink it instead of slicing it off.
-    float radius = lerp(.12,.42,k.y*k.y)*smoothstep(0,.35,1-h.z/cover);
+    // On a desert pavement the small stones meet at their edges and sit low.
+    float radius = lerp(lerp(.12,.42,k.y*k.y),.46+.14*k.y,pavement)*smoothstep(0,.35,1-h.z/cover);
     float2 stretch = float2(1,1.25+.7*k.z);
     float2 q = float2(c*d.x+s*d.y,c*d.y-s*d.x)*stretch;
     // Broken faces: a few straight cuts keep the outline from being an egg.
     float facet = max(max(dot(q,float2(.94,.34)),dot(q,float2(-.71,.70))),
         max(dot(q,float2(-.42,-.91)),dot(q,float2(.62,-.78))));
     float r = lerp(length(q),facet*1.04,.55+.45*split)/radius;
-    float rise = radius*(.38+.34*k.w);
+    float rise = radius*(.38+.34*k.w)*(1-.52*pavement);
     if (r<1)
     {
         float dome = sqrt(1-r*r*.92)*rise;
@@ -73,14 +74,14 @@ void Stone(inout Litter o, inout float top, float2 p, float2 cell, float cover, 
     o.shade *= 1-seen*max(.78*cast,.34*seat)*step(top,0);
 }
 
-void Stones(inout Litter o, float2 xz, float spacing, float cover, float2 sun, float footprint, float split = 0)
+void Stones(inout Litter o, float2 xz, float spacing, float cover, float2 sun, float footprint, float split = 0, float pavement = 0)
 {
     float seen = 1-smoothstep(.10,.32,footprint/spacing);
     if (seen<=0 || cover<=.01) return;
     float2 p = xz/spacing, id = floor(p);
     float top = 0;
     [loop] for (int j=-1; j<=1; ++j)
-    [loop] for (int i=-1; i<=1; ++i) Stone(o,top,p,id+float2(i,j),cover,sun,seen,split);
+    [loop] for (int i=-1; i<=1; ++i) Stone(o,top,p,id+float2(i,j),cover,sun,seen,split,pavement);
 }
 
 // The same stones without a shadow, in a real loop. For the walls of a pit and
@@ -135,7 +136,7 @@ float3 Crumb(float2 p)
         du*float2(lerp(b-a,d-c,u.y),lerp(c-a,d-b,u.x)));
 }
 
-Litter FindLitter(float2 xz, float turf, float loose, float gravel, float3 l, float dist, float packed, float sand, float rubble)
+Litter FindLitter(float2 xz, float turf, float loose, float gravel, float3 l, float dist, float packed, float sand, float rubble, float pavement = 0)
 {
     Litter o;
     o.slope = 0;
@@ -180,8 +181,9 @@ Litter FindLitter(float2 xz, float turf, float loose, float gravel, float3 l, fl
     float unpressed = saturate(1-3*packed), far = .33*smoothstep(15,25,dist);
     float2 cover = float2((.10+.55*gravel)*(1-.75*turf)*(1-.85*packed)*(1-.45*rubble),
         lerp(.05+.34*gravel,.72,rubble)*(1-.55*turf)*unpressed);
+    cover.x = lerp(cover.x,1,pavement*unpressed);
     [loop] for (int s=0; s<2; ++s)
-        Stones(o,s==0 ? xz : xz+3.7,s==0 ? .034 : .17,cover[s],sun,footprint,s==0 ? 0 : .5*rubble);
+        Stones(o,s==0 ? xz : xz+3.7,s==0 ? .034 : .17,cover[s],sun,footprint,s==0 ? 0 : .5*rubble,s==0 ? pavement : 0);
     [branch] if (rubble>0)
     {
         // A large piece hides the small ones below it, their shadows too.

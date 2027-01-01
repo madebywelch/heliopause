@@ -6,7 +6,7 @@ export default {
   name: "Battery",
   keywords: ["energy storage", "backup power"],
   since: "0047",
-  changed: "0179",
+  changed: "0482",
   hero: photos.battery,
   summary: "A battery stores spare power for calm weather, storms and darkness.",
   action:

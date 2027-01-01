@@ -10,7 +10,7 @@ export default {
   name: "Oil and brine",
   keywords: ["fluids", "petroleum", "oil canister", "salt water", "pillow tank", "suction limit"],
   since: "0119",
-  changed: "0472",
+  changed: "0482",
   related: [
     "turnstone",
     "wells",
@@ -92,7 +92,7 @@ export default {
     {
       // Runtime/GroundPump.cs (PumpTick, Apply, Inspect), Soundscape.cs (pump strokes).
       heading: "Use an existing oil pump on Vesper",
-      body: "A canister can no longer set up a pump. If you have one in a saved journey, drill down to shallow oil beside it with the tripod. Fold the tripod to free the ship’s power port. With a canister in hand, press E at the hole to lower the hose, then E at the hose to plug in. Listen for steady knocks as the tank fills at up to 5 L/s. A cough means the oil lies beyond the suction limit.",
+      body: "A canister can no longer set up a pump. If you have one in a saved journey, drill down to shallow oil beside it with the tripod. Fold the tripod to free the ship’s power port. With a canister in hand, press E at the hole to lower the hose, then E at the hose to plug in. Listen for steady knocks as the tank fills at up to 5 L/s. A cough means the oil lies beyond the suction limit. If the pump goes quiet and stops shaking, check for “Low ship power”.",
       picture: {
         src: "/oil-pillow.webp",
         alt: "A black hose drops into the hole beside the pump. Orange straps cross the grey pillow tank.",

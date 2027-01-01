@@ -131,14 +131,20 @@ namespace Heliopause
             tent.Air.Rooms[0].Celsius=20;
             var load=HomePower.Idle(tent);
             load.Air+=HomePower.BreathKW;
-            hours=0;
-            while(!tent.Power.Dark && hours<9) { tent.Power.Step(20,0,0,load); hours+=20/3600d; }
-            Check(hours is >2.3 and <2.45,$"a new shelter alone lasts one person {hours:F2} h");
+            tent.Power.Step(1,0,0,load);
+            Check(tent.Power.Dark && tent.Power.Share==0 && tent.Power.Capacity==0 && tent.CableOutlet(out var outlet) &&
+                outlet.Kind==HomeKind.FieldDoor,"a new shelter has a socket and no battery");
+            tent.Power.Book(tent.Power.Want(1));
+            tent.Power.Step(1,0,0,load,HomeLever.FromShip);
+            Check(!tent.Power.Dark && tent.Power.Share==1,"the ship runs the lamp and air on the first paid step");
+            tent.Power.Unplug();
+            tent.Power.Step(1,0,0,load);
+            Check(tent.Power.Dark && tent.Power.Share==0,"the shelter goes dark when unplugged");
             tent.Power.Cells.Add(new FuelCell());
             hours=0;
             do { tent.Power.Step(20,0,0,load); hours+=20/3600d; } while(tent.Power.Share>.99f && hours<20);
             Check(hours is >9 and <10.2,$"a fuel cell in its door carries it on for {hours:F1} h");
-            Check(tent.Power.Cells[0].Charge==0 && tent.Power.Reserves[0].Charge==0,"cell first, then the reserve");
+            Check(tent.Power.Cells[0].Charge==0 && tent.Power.Reserves.Count==0,"a cell never charges the door");
 
             var bank=Bank(2,3);
             bank.Step(3600,0,0,new HomePower.Load { Air=1 });
@@ -146,9 +152,9 @@ namespace Heliopause
             bank=Bank(1,0,1);
             bank.Set(K(0,0,2,2),false,.2);
             bank.Step(3600,2,0,Quietly);
-            Check(Close(bank.Reserves[0].Charge,1.2,1e-9) && Close(bank.Of(1),.96*(2-.3-1),1e-9),"a surplus fills the small reserve first and four percent of a battery's charge is lost");
+            Check(Close(bank.Reserves[0].Charge,.2,1e-9) && Close(bank.Of(1),.96*(2-.3),1e-9),"a surplus charges the battery and leaves the old door charge alone");
             bank.Step(3600,300,0,Quietly);
-            Check(bank.Of(1)==HomePower.Battery && bank.Now.Sun==300 && Close(bank.Produced,2+.3+(12-.96*.7)/.96,1e-6),"full stores leave the rest in the panels");
+            Check(bank.Of(1)==HomePower.Battery && bank.Now.Sun==300 && Close(bank.Produced,2+.3+(12-.96*1.7)/.96,1e-6),"full stores leave the rest in the panels");
             var cells=Bank(1,11.9);
             cells.Cells.Add(new FuelCell { Charge=0 });
             cells.Step(60,100,0,default);

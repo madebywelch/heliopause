@@ -1,3 +1,14 @@
+0486
+- Plug your shelter into Swift and follow quests to your first steel
+- Brace an overturned Swift from the helm door
+- Brake once, then hold C or L2 to land Swift gently on flat ground
+- Low flights over preview Vesper woods run more smoothly
+- Quests opens from Pause even during graphics checks
+- Lift and replant Pipereed runners at inland beds with your crew
+- Surf washes farther up the banks at Vesper's river mouths
+- Vesper's wide tributaries wind farther upstream
+- Dry valleys have pale silt, dark channels and packed gravel
+
 0485
 - The power post recipe shows how to use Swift's blocks on HOLD
 - The ore quest shows how to turn and when to climb above trees

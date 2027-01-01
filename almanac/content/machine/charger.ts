@@ -7,7 +7,7 @@ export default {
   name: "Robot charger",
   keywords: ["robot dock", "charging station"],
   since: "0111",
-  changed: "0244",
+  changed: "0477",
   hero: photos.charger,
   summary: "The charger is the parking bay and power supply that comes with a builder robot.",
   action:
@@ -26,7 +26,7 @@ export default {
     },
     {
       heading: "If the robot stops",
-      body: "Keep the charger within reach of a powered home or landed ship. It tries the home first. Clear crates from the approach so the robot can reverse into the bay. A green ring under the arm means the robot is charging.",
+      body: "Keep the charger within reach of a powered home or landed ship. It tries the home first. If both supplies run flat, charging stops. Clear crates from the approach so the robot can reverse into the bay. A green ring under the arm means the robot is charging.",
       picture: photos.house,
     },
     {

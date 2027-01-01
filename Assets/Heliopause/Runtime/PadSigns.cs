@@ -34,6 +34,8 @@ namespace Heliopause
             ("Double-click the planet or its moon     /     Hold T to look ahead","{Cross} Planet or moon, twice to go there     /     Hold {Right} to look ahead"),
             ("Drag to turn     /     Scroll to zoom","{RS} Turn     /     {L2} {R2} Zoom"),
             ("Type a name     /     Enter to save","Type a name or keep this one     /     {Square} Save"),
+            ("Hold C to land. Release to hover.","Hold {L2} to land. Release to hover."),
+            ("Tap X to brake before landing.","Tap {Circle} to brake before landing."),
             ("Tap C to descend. You keep sinking when you let go. X or H brakes and holds.",
                 "Squeeze {L2} to descend. You keep sinking when you let go. {Circle} brakes and holds."),
             ("Hold W to go. Pull the nose up or hold Space to climb. The mouse wheel limits your speed. X brakes to a stop.",

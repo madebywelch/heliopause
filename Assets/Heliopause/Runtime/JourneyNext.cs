@@ -59,11 +59,11 @@ namespace Heliopause
             hungry+=dt;
             if(game.Settings.hints && hungry>2 && !v.WarnedFurnace && !game.Pack.Open && game.Message.Length==0)
             {
-                bool post=site.Find(HomeKind.PowerPost,out var at);
+                bool post=site.CableOutlet(out var at);
                 bool far=post && !Port(site,game.FreightPeer,out _);
                 game.Suggest("Almost no power. Your ship can feed the furnace"+(!post?" through a power post.":far?$" from within {HomeCable.Length:0} m.":"."),
                     ()=>!PowerTipInPrompt() && starved==v && hungry>2 && !site.Cable.Plugged && site.Power.Now.Heat<Meagre &&
-                        post==site.Has(HomeKind.PowerPost) && (!post || far==!Port(site,game.FreightPeer,out _)),
+                        post==site.CableOutlet(out _) && (!post || far==!Port(site,game.FreightPeer,out _)),
                     ()=>v.WarnedFurnace=true,3);
             }
             Glow(v,game.Settings.hints && v.WarnedFurnace && hungry>2);
@@ -76,7 +76,7 @@ namespace Heliopause
             if(on)
             {
                 var site=v.Site;
-                if(!site.Find(HomeKind.PowerPost,out var post) || v.Wound>=0) on=false;
+                if(!site.CableOutlet(out var post) || post.Kind==HomeKind.FieldDoor || v.Wound>=0) on=false;
                 else if(site.Cable.Free)
                 {
                     turn=post.Rotation*Quaternion.Euler(70,0,0);

@@ -7,7 +7,7 @@ export default {
   name: "Soil press",
   keywords: ["dirt", "building blocks", "stock", "soil compressor", "SITE"],
   since: "0047",
-  changed: "0471",
+  changed: "0482",
   hero: photos.press,
   summary: "A soil press uses spare solar or wind power to turn soil into building blocks.",
   action:

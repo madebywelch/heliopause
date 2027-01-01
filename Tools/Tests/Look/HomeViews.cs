@@ -130,13 +130,13 @@ namespace Heliopause
             Stand(World(site,new Vector3(4.2f,.05f,1.6f)));
             yield return Settle(120);
             yield return Aim(World(site,new Vector3(1.5f,1.5f,5.9f)));
-            string Missing() => game.QuestText((int)Quest.Furnace,site).Missing;
+            QuestPlan Plan() => game.QuestText((int)Quest.Furnace,site);
             yield return frames(20);
-            Require(Missing().StartsWith("Short ") && Missing().Contains("Swift closer"),"ship stock out of reach: "+Missing());
+            Require(Plan().Missing.StartsWith("Short ") && Plan().Current.Contains("Park Swift beside"),"ship stock out of reach: "+Plan().Current);
             keepsake("short-distant");
             Ledger.Provision(0,0);
             yield return frames(20);
-            Require(Missing().StartsWith("Short ") && Missing().Contains("Review purchase"),"no blocks anywhere: "+Missing());
+            Require(Plan().Current.Contains("Land near SITE") && Plan().Missing.Contains("Review purchase"),"no blocks anywhere: "+Plan().Current);
             keepsake("short-buy");
             typeof(Hands).GetProperty("OnPad").SetValue(game.Hands,true);
             resizeBoard(2560,1080);
@@ -370,7 +370,7 @@ namespace Heliopause
             if(Wanted("home-pack")) yield return Pack();
             if(only.StartsWith("home-board-power") || Wanted("home-grow") || Wanted("home-dusk") || Wanted("home-inside") || Wanted("home-board") || Wanted("home-inside-rain") || Wanted("home-rain-out") || Wanted("home-lee") ||
                 Wanted("home-night") || Wanted("home-day") || Wanted("home-tower") || Wanted("home-far")) yield return Evening();
-            if(only.StartsWith("home-dray") || only=="home-leak" || Wanted("home-shelter") || Wanted("home-shelter-storm")) yield return Shelter();
+            if(only.StartsWith("home-dray") || only=="home-leak" || Wanted("home-shelter-socket") || Wanted("home-shelter") || Wanted("home-shelter-storm")) yield return Shelter();
             if(Wanted("home-cost")) yield return Cost();
             if(Wanted("home-keep")) yield return Keeping();
             if(Wanted("home-lamps")) yield return Lamps();
@@ -2017,6 +2017,7 @@ namespace Heliopause
                 yield return frames(3);
                 yield return View("home-leak",site,new Vector3(-.94f,1.63f,-.94f),new Vector3(.74f,1.35f,.74f),42,false);
             }
+            yield return View("home-shelter-socket",site,new Vector3(1.86f,1.58f,-3.55f),new Vector3(.42f,1.28f,-1.5f),61,false);
             yield return View("home-shelter",site,new Vector3(-3.6f,0,-5.2f),new Vector3(0,1.3f,0),52);
             yield return View("home-shelter-inside",site,new Vector3(-1,1.62f,1.1f),new Vector3(.7f,1.2f,-1.3f),70,false);
             if(Wanted("home-shelter-storm"))

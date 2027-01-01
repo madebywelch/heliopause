@@ -10,7 +10,7 @@ export default {
   name: "First home",
   keywords: ["Builder", "base building", "house", "habitat"],
   since: "0047",
-  changed: "0471",
+  changed: "0483",
   summary:
     "In a journey, build a home from blocks and bars in your ship or pack. In Creative, every part is free.",
   action: "In Creative, step outside Swift on Vesper and press 8 to draw the Builder.",
@@ -31,7 +31,7 @@ export default {
     {
       // Runtime/ToolCasting.cs and HeldTools.cs (Builder), HandsTools.cs, CrewGear.cs (CanBuild), CrewHomes.cs (Build).
       heading: "Draw one square with the Builder",
-      body: "After switching tools, release the button and press again to build or dismantle. Choose flat ground near the ship. Hold Q and scroll to the Shell page. Point to Room and release Q. Hold the left mouse button and move until the card reads 1 × 1 cells. Release to raise six frames. As a guest, carry your own bars. Keep the Builder in hand until the part appears. Switching away cancels a delayed placement and saves the materials. Z undoes the last placement.",
+      body: "After switching tools, release the button and press again to build or dismantle. Choose flat ground near the ship. Hold Q and scroll to the Shell page. When a pinned quest needs a Builder part, follow the diamond to its page, then to the part. Point to Room and release Q. Hold the left mouse button and move until the card reads 1 × 1 cells. Release to raise six frames. As a guest, carry your own bars. Keep the Builder in hand until the part appears. Switching away cancels a delayed placement and saves the materials. Z undoes the last placement.",
       picture: {
         src: "/tool-builder.webp",
         alt: "The Builder reads FITS beside a wall outline. The card below offers “Click set”.",
@@ -88,7 +88,7 @@ export default {
     },
     {
       heading: "Bring the room to life",
-      body: "Stow the Builder, then E to open the door. It stays open. Face it, hold E and release over “Auto-close on”. At Swift’s printer, select Air unit and choose Print. When it’s ready, choose Take. If it went into your pack, move it to your belt. Equip it and click a clear patch of floor.\nPrint a Battery for the floor, a Home panel for the wall and a Lamp for light. For furniture, carry steel in your pack and open Craft. Choose a Bunk, Table, Chair or Shelf. Equip each piece from your belt to place it.",
+      body: "Stow the Builder, then E to open the door. It stays open. With power at home, face it, hold E and release over “Auto-close on”. At Swift’s printer, select Air unit and choose Print. When it’s ready, choose Take. If it went into your pack, move it to your belt. Equip it and click a clear patch of floor.\nPrint a Battery for the floor, a Home panel for the wall and a Lamp for light. For furniture, carry steel in your pack and open Craft. Choose a Bunk, Table, Chair or Shelf. Equip each piece from your belt to place it.",
       picture: photos.inside,
     },
     {

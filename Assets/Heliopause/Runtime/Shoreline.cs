@@ -120,10 +120,18 @@ namespace Heliopause
                 coast[j * side + i] = new Vector2(Blend(metres, Lattice, i / (float)Skip + Pad, j / (float)Skip + Pad),
                     Blend(calm, Inner + 1, i / (float)Skip, j / (float)Skip));
             if (river)
+            {
+                // Keep the measured fetch through the outlet. Cutting it at
+                // the first wet vertex leaves one cell to lose the entire sea.
+                bool tree = RiverTree(World);
                 for (int j = 0; j < side; j++)
                 for (int i = 0; i < side; i++)
-                    if (Waterline(east + i * Spacing, north + j * Spacing) > 0)
-                        coast[j * side + i].y = 0;
+                {
+                    float stage = Waterline(east + i * Spacing, north + j * Spacing);
+                    if (stage > 0)
+                        coast[j * side + i].y *= tree ? Mathf.SmoothStep(1, 0, stage / 1.5f) : 0;
+                }
+            }
             return true;
         }
 

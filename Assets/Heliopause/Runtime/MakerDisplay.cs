@@ -69,7 +69,12 @@ namespace Heliopause
             KitFrame(panel);
             bool home=goods.Yard!=null;
             Text(648,14,home?"Large printer":"Printer",25,Ivory,232);
-            Text(988,19,"The world goes on",15,SteelText,152,true);
+            if(!game.Pack.PrinterStorage) Text(988,19,"The world goes on",15,SteelText,152,true);
+            else if(game.Pack.Dragging<0 && KitButton(new Rect(980,14,160,44),"Storage"))
+            {
+                game.Pack.SwitchPrinter(game);
+                return;
+            }
             Fill(648,68,492,1,Lip);
             Fill(648,644,492,1,Lip);
             var state=goods.Shown;

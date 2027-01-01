@@ -753,7 +753,7 @@ namespace Heliopause
             else if(Kit)
             {
                 edit.Action=HomeAction.Bundle;
-                edit.Amount=door|wind<<2|(int)Math.Ceiling(game.Pack.Store.Spent(Tool.Kit)*100)<<4;
+                edit.Amount=door|wind<<2|HomePower.PackedCharge(game.Pack.Store.Spent(Tool.Kit))<<4;
             }
             return edit;
         }

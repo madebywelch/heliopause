@@ -1,4 +1,5 @@
 using UnityEngine;
+using System.Text.RegularExpressions;
 using Tool=Heliopause.Inventory.Tool;
 
 namespace Heliopause
@@ -13,7 +14,7 @@ namespace Heliopause
             if(focus!=Use.Home || homeView?.Site!=site || Prompt.Length==0) return false;
             if(Home.Carried==site) return portShip==FreightPeer;
             if(site.Cable.Lies) return atPlug;
-            return homeFitting==post && (!site.Cable.Plugged || atLever);
+            return atShelter || homeFitting==post && (!site.Cable.Plugged || atLever);
         }
         internal Quest QuestPin;
         internal float QuestResultUntil;
@@ -44,8 +45,7 @@ namespace Heliopause
         Quest preview;
         bool questAction;
         int firstStep,lastStep;
-        bool ShowQuestsButton => !Capturing && !confirmQuit && !confirmReset && before==null && !shots.Framing;
-        internal bool CanOpenQuests => ShowQuestsButton && !PictureOptions.Racing;
+        internal bool CanOpenQuests => !Capturing && !confirmQuit && !confirmReset && before==null && !shots.Framing;
         static string QuestShortcut => KeyMap.Cap(KeyMap.Place.Everywhere,"F5");
 
         HomeSite questSite;
@@ -164,7 +164,7 @@ namespace Heliopause
             },RowIcon(box));
         }
 
-        void QuestSign(float x,float y,bool done)
+        void QuestSign(float x,float y,bool done,float scale=1)
         {
             // Stay in the local GUI group, including inside the inventory panes.
             if(done)
@@ -175,30 +175,103 @@ namespace Heliopause
             for(int i=-8;i<=8;i++)
             {
                 int d=8-Mathf.Abs(i);
-                Fill(x+i-1,y-d-1,2,2,Brass);
-                Fill(x+i-1,y+d-1,2,2,Brass);
+                Fill(x+(i-1)*scale,y-(d+1)*scale,2*scale,2*scale,Brass);
+                Fill(x+(i-1)*scale,y+(d-1)*scale,2*scale,2*scale,Brass);
             }
-            Fill(x-2,y-2,4,4,Brass);
+            Fill(x-2*scale,y-2*scale,4*scale,4*scale,Brass);
         }
 
-        // Wrap whole words, measuring controller signs at the same size as the text.
-        float WrappedLines(Rect box,string text,int size,Color ink,bool draw=true)
+        // A named home can contain spaces, punctuation or even the name of an ore.
+        // Match it as a unit before looking for individual words.
+        static readonly Regex questWords=new(@"(?<=^Fly back to )(.+)(?=\.$)|\b\p{L}+\b(?! (?:canister|tank|wire)\b)",RegexOptions.CultureInvariant|RegexOptions.IgnoreCase);
+
+        static (Match word,PlaceKind kind) NextMark(Match word)
+        {
+            for(;word.Success;word=word.NextMatch())
+            {
+                string name=word.Value;
+                if(word.Groups[1].Success)
+                    return (word,PlaceKind.Home);
+                switch(name.ToLowerInvariant())
+                {
+                    case "home": return (word,PlaceKind.Home);
+                    case "swift": case "ship": return (word,PlaceKind.Ship);
+                    case "flag": return (word,PlaceKind.Flag);
+                }
+                if(DepositSigns.Column(PlaceKind.Ore,name)>=Landmark.Kinds) return (word,PlaceKind.Ore);
+            }
+            return (word,default);
+        }
+
+        // The visor measures and paints the same step every frame.
+        readonly System.Collections.Generic.Dictionary<string,((Match word,PlaceKind kind) first,(Match word,PlaceKind kind) second)> questMarks=new();
+
+        ((Match word,PlaceKind kind) first,(Match word,PlaceKind kind) second) MarksFor(string text)
+        {
+            if(questMarks.TryGetValue(text,out var pair)) return pair;
+            var first=NextMark(questWords.Match(text));
+            if(questMarks.Count>=128) questMarks.Clear();
+            return questMarks[text]=(first,first.word.Success?NextMark(first.word.NextMatch()):first);
+        }
+
+        void QuestLabel(float x,float y,string text,int size,Color ink,float width) =>
+            QuestLines(new Rect(x,y,width,0),text,size,ink,wrap:false);
+
+        float QuestLines(Rect box,string text,int size,Color ink,bool draw=true,bool wrap=true) =>
+            WrappedLines(box,text,size,ink,draw,true,wrap);
+
+        // Measure and paint the same runs, including controller signs and the
+        // space for up to two waypoint signs across the entire logical row.
+        float WrappedLines(Rect box,string text,int size,Color ink,bool draw=true,bool marks=false,bool wrap=true)
         {
             text=text.TrimStart(KeyMap.Told);
             face.fontSize=size;
-            float y=box.y;
-            while(text.Length>0)
+            var (first,second)=MarksFor(marks?text:"");
+            float y=box.y,advance=size+3;
+            for(int start=0;start<text.Length;)
             {
                 int end=text.Length;
-                while(end>0 && PadSigns.Measure(text[..end],game.Hands.Sony,face)>box.width-6)
+                bool Starts(Match m) => m.Success && m.Index>=start && m.Index<end;
+                while(wrap && end>start)
                 {
+                    float signs=(Starts(first.word)?advance:0)+(Starts(second.word)?advance:0);
+                    if(PadSigns.Measure(text[start..end],game.Hands.Sony,face)+signs<=box.width-6) break;
                     int space=text.LastIndexOf(' ',end-1);
-                    if(space<=0) break;
+                    if(space<=start) break;
                     end=space;
                 }
-                if(draw) Plain(box.x,y,text[..end],size,ink,box.width,TextAnchor.MiddleLeft);
+                if(draw)
+                {
+                    float x=box.x;
+                    int cursor=start;
+                    void Run(int until,Color tint)
+                    {
+                        if(until<=cursor) return;
+                        string part=text[cursor..until];
+                        Plain(x,y,part,size,tint,box.xMax-x,TextAnchor.MiddleLeft);
+                        x+=PadSigns.Measure(part,game.Hands.Sony,face);
+                        cursor=until;
+                    }
+                    void Mark((Match word,PlaceKind kind) mark)
+                    {
+                        var (word,kind)=mark;
+                        if(!word.Success || word.Index>=end || word.Index+word.Length<=start) return;
+                        Run(word.Index,ink);
+                        var tint=Landmark.Tint(kind);
+                        if(Starts(word))
+                        {
+                            game.Map.Signs.Draw(new Vector2(x+face.padding.left+size*.5f,y+size*.5f+7),size,kind,tint,word.Value);
+                            x+=advance;
+                        }
+                        Run(Mathf.Min(end,word.Index+word.Length),tint);
+                    }
+                    Mark(first);
+                    Mark(second);
+                    Run(end,ink);
+                }
                 y+=size+6;
-                text=text[end..].TrimStart();
+                start=end;
+                while(start<text.Length && text[start]==' ') start++;
             }
             return y-box.y;
         }
@@ -238,7 +311,7 @@ namespace Heliopause
                 KitRow(row,selected,hover);
                 QuestImage(quest,new Rect(36,row.y+4,48,46));
                 Text(96,row.y+14,$"{i+1:00}",14,SteelText,36);
-                Text(137,row.y+11,questNames[(int)quest],18,selected?Brass:Ivory,322);
+                QuestLabel(137,row.y+11,questNames[(int)quest],18,selected?Brass:Ivory,322);
                 if(done || pinned && !game.QuestsHidden) QuestSign(484,row.y+27,done);
                 Plain(499,row.y+13,done?game.QuestTick(quest):pinned?game.QuestsHidden?"Hidden":"Current":QuestBits.Optional(quest)?"Optional":"Later",
                     15,done?water:pinned || QuestBits.Optional(quest)?Brass:SteelText,77,TextAnchor.MiddleRight);
@@ -270,12 +343,12 @@ namespace Heliopause
         void QuestDetails(QuestPlan plan)
         {
             bool done=game.QuestDone(preview),pinned=preview==game.QuestPin;
-            Text(664,24,plan.Name,25,Ivory,415);
+            QuestLabel(664,24,plan.Name,25,Ivory,415);
             Plain(1080,29,done?game.QuestTick(preview):!pinned?QuestBits.Optional(preview)?"Optional":"Preview":game.QuestsHidden?"Hidden":"On visor",
                 16,done?water:Brass,150,TextAnchor.MiddleRight);
             QuestImage(preview,new Rect(664,96,190,130),true);
             float y=93;
-            y+=WrappedLines(new Rect(872,y,358,0),plan.Why,18,Ivory)+7;
+            y+=QuestLines(new Rect(872,y,358,0),plan.Why,18,Ivory)+7;
             foreach(var row in plan.Cost)
             {
                 float x=872;
@@ -284,8 +357,8 @@ namespace Heliopause
                     var icon=new Rect(x,y+3,30,30);
                     if(cost.Item==Tool.None) BlockSign(icon);
                     else KitImage(cost.Item,icon);
-                    float width=Measured(cost.Label,15)+12;
-                    Plain(x+34,y-3,cost.Label,15,water,width,TextAnchor.MiddleLeft);
+                    float width=Measured(cost.Label,15)+12+(MarksFor(cost.Label).first.word.Success?18:0);
+                    QuestLabel(x+34,y-3,cost.Label,15,water,width);
                     Plain(x+34,y+15,$"Have {cost.Have}",14,SteelText,100,TextAnchor.MiddleLeft);
                     x+=34+width;
                 }
@@ -293,8 +366,8 @@ namespace Heliopause
             }
             y=Mathf.Max(236,y+5);
             if(!done && plan.Ingredient!=Tool.None)
-                y+=WrappedLines(new Rect(664,y,566,0),$"{Crafting.Plain(plan.Ingredient)}    /    {game.Pack.Store.Holds(plan.Ingredient)} in Pack",15,water)+6;
-            if(!done && plan.Missing.Length>0) y+=WrappedLines(new Rect(664,y,566,0),plan.Missing,15,Brass)+6;
+                y+=QuestLines(new Rect(664,y,566,0),$"{Crafting.Plain(plan.Ingredient)}    /    {game.Pack.Store.Holds(plan.Ingredient)} in Pack",15,water)+6;
+            if(!done && plan.Missing.Length>0) y+=QuestLines(new Rect(664,y,566,0),plan.Missing,15,Brass)+6;
             Text(664,y,"What it takes",18,Ivory,300);
             y+=37;
             int steps=plan.Steps.Length;
@@ -302,7 +375,7 @@ namespace Heliopause
             float total=0;
             for(int i=0;i<steps;i++)
             {
-                heights[i]=WrappedLines(new Rect(0,0,526,0),plan.Steps[i],15,Ivory,false)+11;
+                heights[i]=QuestLines(new Rect(0,0,526,0),plan.Steps[i],15,Ivory,false)+11;
                 total+=heights[i];
             }
             lastStep=0;
@@ -325,13 +398,13 @@ namespace Heliopause
                 Fill(664,y,566,1,Lip);
                 if(plan.Checked(i)) QuestSign(680,y+12,true);
                 else Text(664,y+1,$"{i+1:00}",14,water,36);
-                WrappedLines(new Rect(704,y,526,0),plan.Steps[i],15,Ivory);
+                QuestLines(new Rect(704,y,526,0),plan.Steps[i],15,Ivory);
                 y+=heights[i];
             }
             KitCard(new Rect(664,544,566,98),Lip);
             QuestSign(687,570,done);
-            float next=553+WrappedLines(new Rect(710,553,505,0),done?game.CrewQuest(preview)?"Your crew has done this.":plan.Result:plan.Current,17,done?water:Brass);
-            WrappedLines(new Rect(710,next+3,505,0),done && PointNotice(preview)!=""?PointNotice(preview)+"   "+plan.Next:plan.Next,14,SteelText);
+            float next=553+QuestLines(new Rect(710,553,505,0),done?game.CrewQuest(preview)?"Your crew has done this.":plan.Result:plan.Current,17,done?water:Brass);
+            QuestLines(new Rect(710,next+3,505,0),done && PointNotice(preview)!=""?PointNotice(preview)+"   "+plan.Next:plan.Next,14,SteelText);
             if(IngredientPlan is Quest prior)
             {
                 var recipe=new Rect(664,668,289,46);
@@ -410,11 +483,27 @@ namespace Heliopause
             packPlan=game.QuestText((int)quest);
         }
 
+        // Same scale and backing as the Builder wheel, in local window coordinates.
+        void QuestDiamond(Vector2 at)
+        {
+            Plate(new Rect(at.x-18,at.y-18,36,36),Graphite,18);
+            QuestSign(at.x,at.y,false,1.5f);
+        }
+
+        Vector2? TrayTarget(QuestPlan plan)
+        {
+            if(plan.OvenId==0 || plan.OvenId!=game.Pack.Locker) return null;
+            if(plan.Output) return new Vector2(872,400);
+            if(plan.Ingredient!=Tool.None) return new Vector2(872,115);
+            // Loading starts the furnace automatically. Follow the live batch.
+            if(plan.Stage==QuestStage.Melt) return new Vector2(658,339);
+            return null;
+        }
+
         void MarkQuestControl(Rect r)
         {
             Plate(r,Brass,5,2);
-            Plate(new Rect(r.xMax-24,r.y+2,22,22),Graphite,6);
-            QuestSign(r.xMax-13,r.y+13,false);
+            QuestDiamond(new Vector2(r.xMax-14,r.y+14));
         }
 
         bool MachineQuest(HomeKind machine,HomeSite site,Rect box)
@@ -437,9 +526,11 @@ namespace Heliopause
             if(finish ? !acceptsResult : plan.Machine!=machine && !furnaceFollowUp) return false;
             if(!QuestVisible(machine,out _)) return false;
             KitCard(box,Lip);
-            QuestSign(box.x+22,box.center.y,finish);
-            if(box.height>60) Text(box.x+44,box.y+3,plan.Name,15,finish?water:Brass,box.width-56);
-            WrappedLines(new Rect(box.x+44,box.y+(box.height>60?29:5),box.width-56,0),
+            if(!finish && machine==HomeKind.Furnace && TrayTarget(plan) is Vector2 target)
+                QuestDiamond(target);
+            else QuestSign(box.x+22,box.center.y,finish);
+            if(box.height>60) QuestLabel(box.x+44,box.y+3,plan.Name,15,finish?water:Brass,box.width-56);
+            QuestLines(new Rect(box.x+44,box.y+(box.height>60?29:5),box.width-56,0),
                 finish?(QuestResult(quest,plan)+" "+PointNotice(quest)).TrimEnd():plan.Current,16,Ivory);
             return true;
         }
@@ -454,6 +545,7 @@ namespace Heliopause
             if(!CanShowPin() || !Inventory.OnFoot(game) || game.InOrbit || game.Crew.Visiting ||
                 game.Map.Guidance(OceanWorld.World)!=null || game.Build.Active && game.Build.Ready) return;
             bool crate=visorQuest==Quest.Room;
+            if(crate && visorSite?.Rooms.Count>0) return;
             if(crate && (game.Hull!=ShipType.Swift || !HomeField.Lying(game))) return;
             var room=crate?null:visorSite;
             if(!crate && (room==null || room.Has(HomeKind.Furnace) ||
@@ -552,16 +644,16 @@ namespace Heliopause
             float x=36,y=HelmGauge?137:36;
             const float width=342;
             string message=done?QuestResult(quest,plan):plan.Current;
-            float height=WrappedLines(new Rect(0,0,262,0),message,16,Ivory,false);
+            float height=QuestLines(new Rect(0,0,262,0),message,16,Ivory,false);
             bool loading=!done && plan.Ingredient!=Tool.None;
             string key=pad?$"{Hands.Sign(game.Settings.Physical(game.Hands.Context,Btn.Down))}  More":QuestShortcut;
             string route=key+(pad?" > Quests":"   Quests");
             string detail=done?PointNotice(quest,route):loading?$"1 lump needed    /    {game.Pack.Store.Holds(plan.Ingredient)} in Pack":plan.Missing;
-            float below=detail.Length>0?WrappedLines(new Rect(0,0,262,0),detail,14,water,false):0;
+            float below=detail.Length>0?QuestLines(new Rect(0,0,262,0),detail,14,water,false):0;
             questCard=new Rect(x,y,width,Mathf.Max(110,61+height+below));
             KitFrame(questCard);
             QuestSign(x+22,y+22,done);
-            Plain(x+40,y+7,plan.Name,15,done?water:Brass,172,TextAnchor.MiddleLeft);
+            QuestLabel(x+40,y+7,plan.Name,15,done?water:Brass,172);
             Plain(x+210,y+8,route,13,SteelText,120,TextAnchor.MiddleRight);
             Fill(x+14,y+43,width-28,1,Lip);
             var icon=new Rect(x+14,y+54,46,46);
@@ -576,8 +668,8 @@ namespace Heliopause
             else if(!done && plan.Machine==HomeKind.Printer)
                 KitImage(quest==Quest.Lamp?Tool.Lamp:Tool.Canister,RowIcon(icon));
             else QuestImage(quest,icon);
-            WrappedLines(new Rect(x+69,y+48,262,0),message,16,Ivory);
-            if(below>0) WrappedLines(new Rect(x+69,y+48+height,262,0),detail,14,water);
+            QuestLines(new Rect(x+69,y+48,262,0),message,16,Ivory);
+            if(below>0) QuestLines(new Rect(x+69,y+48+height,262,0),detail,14,water);
             if(!done && (plan.Machine==HomeKind.PowerPost && plan.Stage is QuestStage.Place or QuestStage.Connect || plan.OvenId!=0)) questWorkshop=site;
         }
 
@@ -659,7 +751,13 @@ namespace Heliopause
         void DoorMark(float w,float h,float scale)
         {
             var point=game.steps.HatchBounds.center;
-            if(!game.SideHatchOpen)
+            if(visorPlan.Brace && game.MarkHelmDoor)
+            {
+                var helm=game.Model.Rig.Plan.Door(game.Hull.Air.Leaf(ShipAir.Control.Engineering));
+                foreach(var panel in helm.panels)
+                    if(panel.normal.z>0) { point=panel.position; break; }
+            }
+            else if(!game.SideHatchOpen)
             {
                 var hatch=game.Model.Rig.Plan.Door(game.Hull.Air.Leaf(ShipAir.Control.Hatch));
                 foreach(var panel in hatch.panels)
@@ -681,7 +779,7 @@ namespace Heliopause
                 game.Map.Guidance(OceanWorld.World)!=null || !CanShowPin() ||
                 game.Seat!=Expedition.Station.Walking ||
                 game.Cutter.Mining is { Aimed:true, Ore:Matter.Iron } || !StarterRock(out var point)) return;
-            var mark=DrawPin(w,h,scale,point,"Iron",Brass,sign:PlaceKind.Ore);
+            var mark=DrawPin(w,h,scale,point,"Iron",Landmark.Tint(PlaceKind.Ore),sign:PlaceKind.Ore);
             placeTags.Add(mark.icon);
             placeTags.Add(mark.caption);
         }
@@ -855,7 +953,7 @@ namespace Heliopause
                 at=stove.root.TransformPoint(visorPlan.Output?stove.model.Tray:stove.model.Mouth);
                 name=visorPlan.Output?"Bars out":"Furnace";
             }
-            else if(!site.Find(HomeKind.PowerPost,out var post))
+            else if(!site.CableOutlet(out var post))
             {
                 if(PostPlace(view) is not Vector3 ground) return;
                 at=ground;
@@ -884,7 +982,7 @@ namespace Heliopause
                 else
                 {
                     at=view.Root.TransformPoint(HomeField.Outlet(post));
-                    name="Power post";
+                    name=post.Kind==HomeKind.FieldDoor?"Shelter socket":"Power post";
                 }
             }
             var mark=DrawPin(w,h,scale,at,name,Brass,top:178);

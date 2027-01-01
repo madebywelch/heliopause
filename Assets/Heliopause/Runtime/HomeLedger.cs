@@ -332,6 +332,25 @@ namespace Heliopause
             return false;
         }
 
+        // One ship cable per grid. A separate post moves its outlet out into the yard.
+        internal bool CableOutlet(out HomeFitting outlet)
+        {
+            if(Find(HomeKind.PowerPost,out outlet)) return true;
+            foreach(var part in Parts.Values)
+            {
+                if(part.Kind!=HomeKind.FieldDoor || part.Framed) continue;
+                float yaw=HomeShape.Yaw(part)+180;
+                outlet.Kind=HomeKind.FieldDoor;
+                outlet.Id=part.Key;
+                outlet.Set(HomeShape.Centre(part.Key)+Quaternion.Euler(0,yaw,0)*new Vector3(-.9f,.65f,.05f),yaw);
+                return true;
+            }
+            return false;
+        }
+
+        internal bool WiredDoor(ushort key) => !Cable.Free && CableOutlet(out var outlet) &&
+            outlet.Kind==HomeKind.FieldDoor && outlet.Id==key;
+
         internal void Clock(double epoch,double weather) => (Epoch,Weather)=(epoch,weather);
 
         ushort RoomId(ushort cell) => Cells.TryGetValue(cell,out var room)?room.Id:HomeAir.Outdoors;
@@ -764,9 +783,9 @@ namespace Heliopause
             if(edit.Action==HomeAction.Cable && site.Has(HomeKind.Furnace)) CheckPower(site);
             if(edit.Action==HomeAction.SetState) site.ThermalPlan();
             // A shelter opens with the charge that it was folded with.
-            if(edit.Action==HomeAction.Bundle)
+            if(edit.Action==HomeAction.Bundle && edit.Amount>>4 is >0 and <=120)
                 foreach(var part in Kit(edit.Key,edit.Amount&3,edit.Amount>>2&3))
-                    if(part.Kind==HomeKind.FieldDoor) site.Power.Set(part.Key,false,Math.Max(0,HomePower.Reserve-(edit.Amount>>4)*.01));
+                    if(part.Kind==HomeKind.FieldDoor) site.Power.Set(part.Key,false,(edit.Amount>>4)*.01);
             Changed?.Invoke(site,change);
             // Nothing is left of a home whose last part and last kilogram are gone.
             if(!site.Kept && site.Stock==0) sites.Remove(site);
@@ -864,6 +883,7 @@ namespace Heliopause
             if(!guidance && !world.Reaches(peer,site,at)) return HomeRefusal.Reach;
             if(was.Framed && site.Reserved(was.Key)) return HomeRefusal.Busy;
             bool had=was.Kind!=HomeKind.None, other=was.Kind!=now.Kind;
+            if(other && was.Kind==HomeKind.FieldDoor && site.WiredDoor(was.Key)) return HomeRefusal.Plugged;
             if(now.Kind==HomeKind.None || !was.Framed && now.Framed && had)
                 if(Strips(site,peer,world) is var no && no!=HomeRefusal.None) return no;
             if(now.Kind==HomeKind.None) return Hung(site,now.Key)?HomeRefusal.Hung:Celled(site,was,world)?HomeRefusal.Cell:HomeRefusal.None;
@@ -1202,10 +1222,12 @@ namespace Heliopause
             if(edit.Key==edit.From || !Seen(site,edit) || !site.Parts.TryGetValue(edit.From,out var part) || part.Kind!=edit.Kind) return HomeRefusal.Changed;
             if(part.Framed && site.Reserved(part.Key)) return HomeRefusal.Busy;
             if(Hung(site,edit.From)) return HomeRefusal.Hung;
+            if(site.WiredDoor(part.Key)) return HomeRefusal.Plugged;
             if(Celled(site,part,world)) return HomeRefusal.Cell;
             var no=Test(site,edit,world);
             if(no!=HomeRefusal.None) return no;
             site.Parts.Remove(edit.From);
+            if(part.Kind==HomeKind.FieldDoor) site.Power.MoveReserve(edit.From,edit.Key);
             part.Key=edit.Key;
             part.State=(byte)(edit.State&HomePart.Flipped|part.State&~HomePart.Flipped);
             site.Parts[edit.Key]=part;
@@ -1231,7 +1253,7 @@ namespace Heliopause
         }
 
         // Amount carries the side of the door, the side the wind is on and the
-        // hundredths of a kWh that are missing from the reserve in the door.
+        // hundredths of a kWh left in a kit from an older journey.
         internal HomeRefusal TestBundle(HomeSite site,in HomeEdit edit,IHomeWorld world,bool guidance=false)
         {
             if(!HomeShape.Legal(edit.Key) || HomeShape.Slot(edit.Key)!=HomeShape.Floor || HomeShape.Storey(edit.Key)+1>=HomeShape.Storeys) return HomeRefusal.Loose;
@@ -1287,6 +1309,7 @@ namespace Heliopause
             var kit=Kit(cell,0,2);
             foreach(var part in kit)
             {
+                if(site.WiredDoor(part.Key)) return HomeRefusal.Plugged;
                 if(Hung(site,part.Key)) return HomeRefusal.Bearing;
                 if(Celled(site,site.Parts[part.Key],world)) return HomeRefusal.Cell;
             }
@@ -1409,6 +1432,7 @@ namespace Heliopause
             var no=TestFit(site,spot,edit.Peer,world,edit.Fitting);
             // One panel speaks for the home.
             if(no==HomeRefusal.None && edit.Kind is HomeKind.Panel or HomeKind.PowerPost && site.Has(edit.Kind)) no=HomeRefusal.Single;
+            if(edit.Kind==HomeKind.PowerPost && !site.Cable.Free) return HomeRefusal.Plugged;
             if(no==HomeRefusal.None && edit.Kind==HomeKind.Dock)
             {
                 int socket=site.FreeSocket(2);
@@ -1782,7 +1806,7 @@ namespace Heliopause
         // the lever as the asker saw it, or as their ship would like it.
         HomeRefusal Cable(HomeSite site,in HomeEdit edit,IHomeWorld world,ref HomeChange change)
         {
-            if(edit.Site==0 || !site.Find(HomeKind.PowerPost,out var post)) return HomeRefusal.Changed;
+            if(edit.Site==0 || !site.CableOutlet(out var post)) return HomeRefusal.Changed;
             ref var cable=ref site.Cable;
             bool near=world.Reaches(edit.Peer,site,post.Position);
             var ask=(CableAsk)(edit.Amount&3);
@@ -1808,7 +1832,7 @@ namespace Heliopause
                     foreach(var other in sites) if(other.Cable.Ship==ship) return HomeRefusal.Port;
                     var refusal=world.AtPort(edit.Peer,ship,site);
                     if(refusal!=HomeRefusal.None) return refusal;
-                    cable=new HomeCable { Carrier=-1, Ship=ship, Lever=(HomeLever)edit.State, Count=(byte)(cable.Count+1) };
+                    cable=new HomeCable { Carrier=-1, Ship=ship, Lever=post.Kind==HomeKind.FieldDoor?HomeLever.FromShip:(HomeLever)edit.State, Count=(byte)(cable.Count+1) };
                     return HomeRefusal.None;
                 case CableAsk.Stow:
                     if(cable.Free) return HomeRefusal.Changed;
@@ -1897,7 +1921,7 @@ namespace Heliopause
             HomeRefusal.Homes=>"This save holds no more homes", HomeRefusal.Pack=>"No room in the pack",
             HomeRefusal.Far=>"Too far from the home", HomeRefusal.Sky=>"Needs open sky", HomeRefusal.Cell=>"Take the fuel cell out first",
             HomeRefusal.Single=>"This home has one already", HomeRefusal.Sockets=>"No more sockets in this home", HomeRefusal.Cable=>"You hold a cable already",
-            HomeRefusal.Port=>"This ship is already connected", HomeRefusal.Plugged=>"Stow the ship cable first",
+            HomeRefusal.Port=>"This ship is already connected", HomeRefusal.Plugged=>"Stow the power cable first",
             HomeRefusal.Doorway=>"In the way of the door", HomeRefusal.Absent=>"Only while its owner is here",
             HomeRefusal.Hung=>"Take down what hangs there first", HomeRefusal.Framed=>"Close the frame first",
             HomeRefusal.Lane=>"Leave a clear track from the charger to the outside of this frame",

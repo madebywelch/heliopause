@@ -359,7 +359,7 @@ namespace Heliopause
                 port=default;
                 if(crew.Pilot(ship) is not CrewPilot pilot || !Here(pilot.Frame,site.Anchor.World) ||
                     !pilot.Frame.Landed || pilot.Frame.Afloat || pilot.Frame.Velocity.sqrMagnitude>.09f) return HomeRefusal.Unsettled;
-                if(!site.Find(HomeKind.PowerPost,out var post)) return HomeRefusal.Reach;
+                if(!site.CableOutlet(out var post)) return HomeRefusal.Reach;
                 port=Local(site,pilot.Frame,pilot.Hull.Port.Contact);
                 return (port-HomeField.Outlet(post)).magnitude<=HomeCable.Length?HomeRefusal.None:HomeRefusal.ShortCable;
             }
@@ -466,7 +466,7 @@ namespace Heliopause
                 else if(cable.Carrier>=0)
                 {
                     if(crew.Pilot(cable.Carrier)?.Frame is { Outside:true, Seated:false } &&
-                        Feet(cable.Carrier,site,out var feet) && site.Find(HomeKind.PowerPost,out var post) &&
+                        Feet(cable.Carrier,site,out var feet) && site.CableOutlet(out var post) &&
                         (feet+Vector3.up-HomeField.Outlet(post)).magnitude<=HomeCable.Length+2.5f) cable.Spot=feet;
                     else ledger.Release(site,CableEnd.Stretched);
                 }
@@ -1339,7 +1339,7 @@ namespace Heliopause
                     if(record==null)
                     {
                         if(remote && site.Power.Out>0) { link.Sent+=site.Power.Out; site.Power.Collect(site.Power.Out); }
-                        record=State(site,remote && site.Cable.Lever==HomeLever.FromShip?site.Power.Want(1)*3600:0,link?.Sent??0);
+                        record=State(site,remote && site.Cable.Lever==HomeLever.FromShip?site.Power.Want(1,Report)*3600:0,link?.Sent??0);
                     }
                     if(known && Same(last.record,record)) continue;
                     flows[key]=(Time.unscaledTime,record);
@@ -1403,6 +1403,8 @@ namespace Heliopause
             double bank=0, small=0;
             foreach(var s in p.Batteries) bank+=s.Charge;
             foreach(var s in p.Reserves) small+=s.Charge;
+            int doors=0;
+            if(small>0) foreach(var part in site.Parts.Values) if(part.Kind==HomeKind.FieldDoor) doors++;
             return Pack(w=>
             {
                 w.Write((byte)Kind.Power);
@@ -1412,7 +1414,7 @@ namespace Heliopause
                 w.Write(sent);
                 w.Write((float)want);
                 w.Write((float)(p.Batteries.Count>0?bank/(p.Batteries.Count*HomePower.Battery):0));
-                w.Write((float)(p.Reserves.Count>0?small/(p.Reserves.Count*HomePower.Reserve):0));
+                w.Write((float)(doors>0?small/(doors*HomePower.Reserve):0));
                 w.Write(p.Share);
                 w.Write((float)p.Trend);
                 var f=p.Now;
@@ -1436,7 +1438,7 @@ namespace Heliopause
             var p=site.Power;
             p.Hear(new HomePower.Flow { Sun=v[5], Wind=v[6], Ship=v[7], Air=v[8], Lights=v[9], Charging=v[10], Draining=v[11], Heat=v[12] },v[3],(flags&1)!=0,(flags&2)!=0,v[4]);
             p.HeaterShare=(flags>>2)/63f;
-            p.Level(v[1],v[2]);
+            p.Level(site,v[1],v[2]);
             if(site.Cable.Ship!=crew.LocalPeer) return true;
             var link=Of(site);
             link.Hear(sent,v[0]);
@@ -1584,7 +1586,7 @@ namespace Heliopause
                 double spent=0;
                 bool kit=edit.Action==HomeAction.Bundle && Holds(source,out spent);
                 // The charge of the kit that the host sees in that pack counts.
-                if(kit) edit.Amount=edit.Amount&15|Math.Max(edit.Amount>>4,(int)Math.Ceiling(spent*100))<<4;
+                if(kit) edit.Amount=edit.Amount&15|Math.Min(edit.Amount>>4,HomePower.PackedCharge(spent))<<4;
                 var no=edit.Action==HomeAction.Bundle && !kit?HomeRefusal.Stock:CommitRequest(edit);
                 var refusal=edit.Action==HomeAction.SetState && edit.Kind==HomeKind.SandBed?Kind.BedRefused:Kind.Refused;
                 Send(no==HomeRefusal.None?new[]{(byte)Kind.Done,(byte)edit.Action,(byte)(edit.Action==HomeAction.Set?Ledger.Left:HomeRefusal.None)}:new[]{(byte)refusal,(byte)no},source);

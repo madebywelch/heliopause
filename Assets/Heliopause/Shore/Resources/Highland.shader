@@ -67,7 +67,12 @@ Shader "Heliopause/Highland"
             h += max(0,o.column);
             o.arc = float3(arc,h);
             // Hold the ranges just beneath the ground that carries the player.
-            h -= 4*(1-RegionalBlend(ContactRange(at,h)));
+            // A four metre drop hides shallow water behind the contact
+            // bed as Breakers fades. Keep its backing just below the sheet
+            // through the last wet triangles, including the buried margin.
+            float under = 4*(1-RegionalBlend(ContactRange(at,h)));
+            if (_RiverTreeOn>.5 && o.column>-4) under = min(under,.05);
+            h -= under;
             float2 turn = arc/_SphereOrigin.w, half2 = sin(turn*.5);
             float lat = _UplandGround.w*cos(turn.x)-_UplandGround.z*sin(turn.x), fall = 2*half2.y*half2.y;
             // Contact scenery counts a degree of longitude in full. Far

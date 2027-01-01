@@ -1,7 +1,8 @@
 Shader "Heliopause/Crag"
 {
     // The great rocks of CragField.cs. In the colours of the shape red is the open
-    // sky that a corner sees past the other blocks, green a worn edge. Near ones take
+    // sky that a corner sees past the other blocks, green a worn edge, blue and
+    // alpha the way from the middle of its block. Near ones take
     // the photographed stone on three sides, farther ones only their weathering.
     Properties
     {
@@ -69,6 +70,7 @@ Shader "Heliopause/Crag"
                 float3 normal : TEXCOORD3; // In the frame of the ground
                 float3 state : TEXCOORD4;  // Open sky, worn edge, metres above the soil
                 nointerpolation float4 look : TEXCOORD5;
+                float2 off : TEXCOORD6;    // East and north from the middle of its block, 1 at the rim
             };
 
             Vertex Vert(Corner v)
@@ -85,6 +87,8 @@ Shader "Heliopause/Crag"
                 o.stone = o.local-root+float3(37.3,11.9,23.1)*o.look.y;
                 o.normal = DuneDirection(TransformObjectToWorldNormal(v.n));
                 float2 away = o.local.xz-root.xz;
+                float3 off = float3(v.tint.b*2-1,0,v.tint.a*2-1);
+                o.off = DuneDirection(TransformObjectToWorldDir(off,false)).xz/max(.01,foot.w);
                 o.state = float3(v.tint.rg,o.local.y-foot.z-dot(foot.xy,away));
                 return o;
             }
@@ -145,7 +149,7 @@ Shader "Heliopause/Crag"
                 float wet = saturate(.8*_RainAmount+rolled*i.look.z*(1-smoothstep(.10,.35,above)));
                 rock *= 1-.42*wet;
                 // Soil has crept up round the foot.
-                float soil = 1-smoothstep(.02,.45,above+.7*(mid.b-.5));
+                float soil = 1-smoothstep(.05,.85,above+1.3*(mid.b-.5)+.5*(broad.g-.5));
                 rock = lerp(rock,lerp(float3(.060,.047,.030),float3(.055,.075,.022),smoothstep(.4,.6,broad.r)),.85*soil*(1-rolled));
 
                 float3 sun = DuneDirection(_MainLightPosition.xyz), view = DuneDirection(GetWorldSpaceNormalizeViewDir(i.p));
@@ -169,7 +173,13 @@ Shader "Heliopause/Crag"
                         color += rock*lamp.color*(lamp.distanceAttenuation*lamp.shadowAttenuation*saturate(dot(n,DuneDirection(lamp.direction))));
                     LIGHT_LOOP_END
                 #endif
-                color = SnowOnDune(color,i.local.xz,i.local.y,face,dist*PixelSpread(),shadow);
+                // Wind sweeps the rim it meets and heaps the snow behind the middle, so
+                // each block wears a round cushion that thins out to bare stone.
+                float2 heap = i.off+.38*_CragRain.xz;
+                float rim = length(heap)+.75*(mid.r-.5)+.45*(fine.g-.5);
+                float share = (1-smoothstep(.25,1.1,rim))*smoothstep(.72,.94,up);
+                float3 lay = normalize(face+float3(heap.x,0,heap.y)*1.1*smoothstep(.1,1,length(heap))+(mid.rga-.5)*.4);
+                color = SnowOnDune(color,i.local.xz,i.local.y,face,lay,share,dist*PixelSpread(),shadow);
                 float haze = dist*_MarineFog.w;
                 haze = 1-exp(-min(36,haze*haze));
                 color = lerp(color,HazeRadiance(PlanetVector(-view)),haze);

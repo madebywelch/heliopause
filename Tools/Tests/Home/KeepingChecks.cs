@@ -171,12 +171,12 @@ namespace Heliopause
             ledger.Provision(0);
             var pack=new ItemStore(ItemStore.Pack);
             pack.Add(Tool.Kit);
-            pack.Add(Tool.Kit);
-            double used=0, had=2*HomePower.Reserve;
+            pack.Add(new ItemStack { Item=Tool.Kit, Count=1 });
+            double used=0, had=HomePower.Reserve;
             for(int i=0;i<50;i++)
             {
                 double spent=pack.Spent(Tool.Kit);
-                Quiet(ledger.Commit(new HomeEdit { Action=HomeAction.Bundle, Key=HomeShape.Origin, Anchor=Anchor(), Amount=2|(int)Math.Ceiling(spent*100)<<4, Kind=HomeKind.FieldFloor },hill,out var tent)==HomeRefusal.None,"unfold");
+                Quiet(ledger.Commit(new HomeEdit { Action=HomeAction.Bundle, Key=HomeShape.Origin, Anchor=Anchor(), Amount=2|HomePower.PackedCharge(spent)<<4, Kind=HomeKind.FieldFloor },hill,out var tent)==HomeRefusal.None,"unfold");
                 pack.Take(Tool.Kit);
                 ushort door=K(0,0,2,HomeShape.South);
                 double full=tent.Power.Small(door);

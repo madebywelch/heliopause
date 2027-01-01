@@ -272,15 +272,22 @@ SnowLayer SnowOnLand(float2 xz, float3 q, float h, float3 n, float shade, float 
     return GroundSnow(SnowAt(xz,h,n),SnowWarmer(q,h,n,bare,shade,footprint,SnowSun(_WorldVariant)),n.y,tone);
 }
 
-// Dunes light themselves, so what lies on them comes with its own light.
-float3 SnowOnDune(float3 lit, float2 xz, float h, float3 n, float footprint, float beam)
+// Dunes light themselves, so what lies on them comes with its own light. Lay is the
+// normal of the snow where it is rounder than its bed, share how much of it stays.
+float3 SnowOnDune(float3 lit, float2 xz, float h, float3 n, float3 lay, float share, float footprint, float beam)
 {
     [branch] if (!SnowAbout(xz)) return lit;
     float3 q = Domain(ArcPoint(xz),_WorldVariant), sun = SnowSun(_WorldVariant);
     float depth = SnowDepth(SnowAt(xz,h,n),SnowWarmer(q,h,n,0,0,footprint,sun));
+    depth = min(depth,lerp(.75,1.6,share*share))*share;
     [branch] if (depth<=.004) return lit;
     float tone = Field(RotateBand(q)*.00027), fine = Field(q*.13)*(1-smoothstep(2,7,footprint));
-    return lerp(lit,SnowTint*(.80+.34*tone)*TerrainLight(dot(n,sun),beam),.93*SnowHeld(depth,n.y,lerp(tone,fine,.4)));
+    return lerp(lit,SnowTint*(.80+.34*tone)*TerrainLight(dot(lay,sun),beam),.93*SnowHeld(depth,n.y,lerp(tone,fine,.4)));
+}
+
+float3 SnowOnDune(float3 lit, float2 xz, float h, float3 n, float footprint, float beam)
+{
+    return SnowOnDune(lit,xz,h,n,n,1,footprint,beam);
 }
 
 // Single crystals flash as the eye moves. Each cell of a fixed grid holds one,

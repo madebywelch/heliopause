@@ -2,6 +2,14 @@ import { builds } from "./builds";
 import { entries } from "./entries";
 
 const buildPictures: Record<string, [string, string]> = {
+  "0485": ["getting-started", "/drawing-0466-survey.webp"],
+  "0483": ["vesper", "/0462-mist.webp"],
+  "0482": ["getting-started", "/0458-craft.webp"],
+  "0481": ["freight", "/tool-box-ground.webp"],
+  "0480": ["first-flight", "/hand-lamp.webp"],
+  "0479": ["swift", "/swift-roof.webp"],
+  "0478": ["first-flight", "/0478-locker.webp"],
+  "0477": ["getting-started", "/0416-entrance.webp"],
   "0473": ["first-flight", "/drawing-0473-belt.webp"],
   "0472": ["ores", "/0472-scope.webp"],
   "0471": ["furnace", "/0471-wheel.webp"],
@@ -89,6 +97,13 @@ export function buildPicture(number: string) {
 
 // Pick the picture of the action when the entry cover shows something else.
 const illustrations: [string, string, string?][] = [
+  ["Quests guide you from crafting", "getting-started", "/0458-craft.webp"],
+  ["Wall thermometers", "room", "/0479-thermometer.webp"],
+  ["Move Swift's roof window", "swift", "/swift-roof.webp"],
+  ["Tap Use to tend plants", "vesper-plants", "/0479-plant.webp"],
+  ["Press Use to switch", "first-flight", "/hand-lamp.webp"],
+  ["Split stacks", "first-flight", "/0478-locker.webp"],
+  ["One click places", "getting-started", "/0416-entrance.webp"],
   ["Quests and the visor", "first-flight", "/drawing-0473-belt.webp"],
   ["The furnace and its prompt", "furnace", "/0417-furnace.webp"],
   ["Swift's arrow and distance", "places", "/0394-ground.webp"],

@@ -347,7 +347,7 @@ namespace Heliopause
                     float bookWidth=Mathf.Max(192,Mathf.Ceil(PadSigns.Measure(bookLabel,game.Hands.Sony,face))+24);
                     place.width-=bookWidth+8;
                     var book=new Rect(place.xMax+8,54,bookWidth,40);
-                    if(!game.Lost && ShowQuestsButton)
+                    if(!game.Lost && CanOpenQuests)
                     {
                         string key=game.Hands.OnPad?Hands.Sign(game.Settings.Physical(Ctx.Menu,Btn.Triangle)).ToString():QuestShortcut;
                         string questLabel=key+"   Quests";
@@ -355,10 +355,7 @@ namespace Heliopause
                         float questWidth=Mathf.Max(340-bookWidth,Mathf.Ceil(PadSigns.Measure(questLabel,game.Hands.Sony,face))+24);
                         place.width-=questWidth+8;
                         var quests=new Rect(place.xMax+8,54,questWidth,40);
-                        bool active=GUI.enabled;
-                        GUI.enabled=active && CanOpenQuests;
                         if(KitButton(quests,questLabel,focus:GUI.enabled && game.Hands.On(quests))) game.OpenQuests();
-                        GUI.enabled=active;
                     }
                     if(KitButton(book,bookLabel,focus:game.Hands.On(book))) game.OpenBook();
                 }

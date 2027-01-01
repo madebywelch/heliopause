@@ -133,8 +133,8 @@ namespace Heliopause
     internal enum GripMode { Dig, Scan, LegacyBuild, Look }
 
     // A bottle holds this many seconds, because the suit counts in them. For
-    // shelter kits it is the kWh that are missing from the whole stack, so a new
-    // kit and one from an older save are full. For ore it is the sum of the grades.
+    // shelter kits it is the kWh that are missing from the whole stack, so old kits
+    // keep their charge and new ones start completely spent. For ore it is the sum of the grades.
     [Serializable]
     internal struct ItemStack
     {
@@ -173,7 +173,7 @@ namespace Heliopause
                 >=Tool.Ore=>Charge>=0 && Charge<=Count*Stuff.Richest+1e-6, _=>Charge==0
             });
         internal static ItemStack Of(Tool item,int count=1) =>
-            new() { Item=item, Count=(byte)count, Charge=Items.Tank(item) };
+            new() { Item=item, Count=(byte)count, Charge=item==Tool.Kit?HomePower.Reserve*count:Items.Tank(item) };
     }
 
     internal sealed class ItemStore

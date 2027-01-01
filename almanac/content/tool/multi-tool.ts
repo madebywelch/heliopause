@@ -19,7 +19,7 @@ export default {
     "oil",
   ],
   since: "0279",
-  changed: "0451",
+  changed: "0482",
   related: ["soil-hose", "home", "furnace", "first-flight", "sealing-foam", "liquids"],
   summary: "The claw digs, scans and magnifies. The Builder sits beside it on your belt.",
   action:
@@ -56,7 +56,7 @@ export default {
       // Runtime/GroundOre.cs, GroundTool.cs, OrePull.cs, OreAudio.cs.
       heading: "Find and cut iron",
       keywords: ["earth canister full", "loose ore"],
-      body: "Use Look for a closer view or Scan to read the grade of exposed rock. Hold the right mouse button or L2 for either. Switch to Dig and hold the left mouse button or R2 on exposed ore. Keep holding as the forked beam jumps to nearby pieces. The hum continues while the beam and loose ore bend around rock edges. Let go before switching modes. A full earth canister still lets you take loose ore. Any extra earth you dig is lost.",
+      body: "Use Look for a closer view or Scan to read the grade of exposed rock. Hold the right mouse button or L2 for either. Switch to Dig and hold the left mouse button or R2 on exposed ore. At “Too close. Step back to dig”, back away until the beam catches the rock. Keep holding as the forked beam jumps to nearby pieces. The hum continues while the beam and loose ore bend around rock edges. Let go before switching modes. A full earth canister still lets you take loose ore. Any extra earth you dig is lost.",
       picture: {
         src: "/claw-hand-dig.webp",
         alt: "Soil flies from a fresh hole into the open claw. The screen reads DIG.",
@@ -82,7 +82,7 @@ export default {
     },
     {
       heading: "From shelter to furnace",
-      body: "Unfold the building crate on flat ground. Press Tab or D-pad up, open Craft and make a Furnace. Equip it from your belt. Aim at the shelter floor and left-click or press R2. In a journey, the furnace uses 110 blocks from nearby supplies. In Creative the parts are free. To collect oil, take a canister.",
+      body: "Unfold the building crate on flat ground. Connect the shelter cable to Swift. Press Tab or D-pad up, open Craft and make a Furnace. Equip it from your belt. Aim at the shelter floor and left-click or press R2. In a journey, the furnace uses 110 blocks from nearby supplies. In Creative the parts are free. To collect oil, take a canister.",
       picture: photos.furnace,
     },
     {

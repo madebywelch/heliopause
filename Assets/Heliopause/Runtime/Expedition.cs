@@ -398,7 +398,12 @@ namespace Heliopause
         {
             pointer.Release();
             if(AtTitle && !value) { TitleSettings=false; return; }
-            if(Paused && !value && !Pack.Open && !Application.isBatchMode) Settings.Save();
+            if(Halted && !value)
+            {
+                // Never save a trial preset when leaving Pause.
+                GetComponent<PictureOptions>()?.Judge?.Cancel();
+                if(!Application.isBatchMode) Settings.Save();
+            }
             if(!value) Pack.Hide();
             AudioListener.pause=value && !Pack.Open;
             mouseAim=Vector2.zero;
@@ -919,7 +924,7 @@ namespace Heliopause
                 if (k.Down(Act.Time)) HelmAction("Warp");
                 if (k.Down(Act.Warp)) HelmAction("Jump");
             }
-            if (!Crew.Visiting && !Exterior && Target==null && focus is (Use.Hatch or Use.Earth or Use.ClimbOut) && NeedsService && k.Down(Act.Mount))
+            if (AimingToBrace && NeedsService && k.Down(Act.Mount))
                 BraceFrame();
             OfferCrane();
             if(!Exterior && !ChangingSeat && Seat==Station.Walking && !Build.Active &&
@@ -1196,6 +1201,8 @@ namespace Heliopause
                 {
                     focus=Use.BayDoor;
                     Prompt=Bay.Door.Prompt;
+                    if(HelmBrace)
+                        Prompt=(Bay.Door.Open && Bay.Door.Occupied ? "" : Prompt+"      ")+"F   "+damage.PatchAction;
                     doorAimed=ShipAir.Control.Engineering;
                 }
                 else if(Freight?.CarriedBy(FreightPeer) is Shipment held)
@@ -1711,6 +1718,8 @@ namespace Heliopause
         bool brakeUntilNeutral;
         internal bool SafeBraking { get; private set; }
         internal bool SoftSink { get; private set; }
+        internal bool LandingHoldAvailable => Fleet.Active==ShipType.Swift && !InOrbit && Hovering &&
+            !WaterSite && !Local.Lifting && !Local.Tumbling && GearDown && damage.LegsIntact>=3;
         Vector3 interrupted;
 
         void ProtectFlight(float dt)
@@ -1756,6 +1765,7 @@ namespace Heliopause
             bool water=Waterborne;
             bool control=pilot && DriveReady && !Route.Active && !CrewOutside && (InOrbit || Hovering || water);
             var command=control?new Vector3(k.Side,lift,k.Go):Vector3.zero;
+            bool wasSinking=SoftSink;
             bool wasBraking=SafeBraking;
             ProtectFlight(dt);
             // The same held key must not fly straight back into the obstacle.
@@ -1796,6 +1806,13 @@ namespace Heliopause
                 SoftSink=false;
                 Holding=true;
                 ThrustCut=false;
+            }
+            // From brake-and-hold, C alone lowers Swift at landing speed.
+            // Release to hover again until the shoes start carrying her.
+            if(control && !braking && !Cruising && axis==0 && side==0 && LandingHoldAvailable)
+            {
+                if(lift<0 && (wasSinking || Holding && PilotSpeed<=HullDamage.GearLimit)) SoftSink=true;
+                if(wasSinking && lift==0 && !Local.Sprung) Holding=true;
             }
             bool translating=axis!=0 || side!=0 || lift!=0;
             bool steering=stick!=Vector2.zero || roll!=0;

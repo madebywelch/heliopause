@@ -940,9 +940,6 @@ namespace Heliopause
                 yield return Tap(Btn.Cross);
                 Require(game.Hands.Line<0 && reached.Contains(Act.ScanMode),"scanner mode from the flight list");
             }
-            yield return Choose(Act.Pulse);
-            yield return Tap(Btn.Cross);
-            Require(game.avionics.LifeMap && game.avionics.GroundSeen,"life scan with the ground grid");
             yield return Choose(Act.Layer);
             yield return Tap(Btn.Cross);
             yield return Choose(Act.Layer);
@@ -1034,6 +1031,12 @@ namespace Heliopause
             yield return Until(() => game.Hovering && game.Holding && game.PilotSpeed<.5f,10,"Circle arrests the descent above the ground");
             BrakeState("result");
             HullState("braked");
+            // At cruise height the ground can be beyond the life detector's reach.
+            // Use the hold above the clearing while the helm is still in flight.
+            yield return Choose(Act.Pulse);
+            yield return Tap(Btn.Cross);
+            Require(game.avionics.LifeMap && !game.avionics.OreMode,"life map on the helm");
+            Require(game.avionics.GroundSeen,"life scan shows the ground grid within range");
             // Braking stops the ship wherever the wind carried her. Start the
             // final half metre at rest directly over the surveyed parking spot.
             game.StopTurn(clearing.Pose);

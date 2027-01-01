@@ -353,6 +353,9 @@ void Valleys(Place p, float3 n, float px, float land, inout Chart o, inout Terra
     float3 wander = (Drift(p,-3,20u)+.5*Drift(p,-2,21u))*(1.0/1.75);
     if (px<900) wander += Drift(p,-1,22u)*(.25/1.75)*Keep(px,2048);
     wander *= ReliefCell*2.2*Meander;
+    #if defined(RELIEF_BEDS)
+        if (px<282) wander += Drift(p,1,23u)*(132*Keep(px,512));
+    #endif
     wander -= n*dot(wander,n);
     p = Move(p,wander);
     float3 whole = float3(p.cell)*1024, m = normalize(whole+p.f);

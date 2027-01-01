@@ -4,7 +4,7 @@ export default {
   name: "Creative",
   keywords: ["F4", "spawn", "place animals", "catalog", "free building", "unsafe habitat"],
   since: "0388",
-  changed: "0405",
+  changed: "0482",
   summary: "Creative is a flight where you can build for free and choose which animals to meet.",
   action:
     "Step outside on foot with your hands free. Press F4, choose Animals, pick a species and select Aim to place.",

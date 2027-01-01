@@ -12,15 +12,15 @@ const subjects: Record<string, RegExp> = {
   "multi-tool":
     /\b(?:Mine loose ore|Builder ring|forked beam|mining beam|Hold the beam|new Builder|Digging tips|Combine four tools in your pack|tool ring)\b/i,
   "first-flight":
-    /\b(?:The suit gauge|DualSense belt button|Turn off heating|damaged ship's side door|flight panel shows door damage|Door prompts now|Inner doors show|The air page draws|Joining a friend warns|Soil settles as you pull|Your visor groups|Pause buttons|The outside camera|The end of your ship|Tap Use for a door|Safe autopilot brakes|Prompts by your aim|Hear landing legs break|Hear a warning before fast airflow|Machine and cargo prompts|Quest steps tick off|Guests keep their last few kilos|Smoother outside view|Your visor follows the first eight quests|The multi-tool ring now shows only|Completed quests|First steel remembers|Pickup messages wait|First iron shows|Switching ships|Paused flight hints|Joining your crew|Shorter hints in settings|The quest list now names the oil canister|Open Attributes in Quests|First iron and First steel|beside Continue|Quests guides|Open Quests|Quests remember|cabin suit card|Almanac hint|flight display warns|Apple silicon Macs|Windows now reads|Enlarge an Almanac photo|Flight panel now shows|sky loads|account page shows|Flight shows boarding steps|Almanac opens to Getting started|Report notes stay|field suit card|Locker, ship and furnace slots|Jump, zoom photos|parked Kestrel|Review crate purchases|Almanac search|Terrain alerts|Read speed, gear|Hold Shift alone|Power and cabin air|launcher sign-in|browse the Almanac|belt folds away|launch cues|Keys leave the dash|reopen a saved report|Warnings stay above windows|whole pack and belt|Hatch warnings|Open the Almanac from menus|Point at an item|brace a broken frame|awake Thimblebacks|builder shows SITE|Tap Use for a door|Door and Swift roof|old Intel drivers|ground shaders|D-pad left seals|local crew servers?|Late arrivals see how much oil|saved tripod pour|Ground refreshes|Animal deaths are remembered|Friends who join later|New flights start with one multi-tool|Guest pilots can form a party|Mac sign-out|Steep moon rock landings|Lamp, spare air|Let go to coast|landing gear locks|landing gear at any speed|Only R levels|Stay signed in to the mega server|host changes ships at home|Guest fuel cells|fuel cell you held before reconnecting|Join mega server|(?:Rejoin|Sign out of) the mega server|Your breath hangs|Cabins lose heat|Without a suit|parked ships|host's fuel cells|idle controller|shiver in the cold|Quit stays selected|monocular|life detector and foam gun|report (?:a problem|problems)|ask the Almanac|unanswered questions|older Almanac|suit closets|ship doors stay open|sprint along walls|review a (?:saved )?shot|passenger on their last air|footsteps and earth|footsteps soften|closing a bulkhead|match the screen|ship's hatch opens|Almanac pictures|full screen reset|F1|PS5 controller light|controller vibrates only|run uphill|brief controller taps)\b/i,
+    /\b(?:Flying low from the helm|Stepping in and out|The pickup prompt|Your suit lights|Split stacks|Friends start a new journey|New crews land|Press Use to switch your hand lamp|Find graphite shows|The suit gauge|DualSense belt button|Turn off heating|damaged ship's side door|flight panel shows door damage|Door prompts now|Inner doors show|The air page draws|Joining a friend warns|Soil settles as you pull|Your visor groups|Pause buttons|The outside camera|The end of your ship|Tap Use for a door|Safe autopilot brakes|Prompts by your aim|Hear landing legs break|Hear a warning before fast airflow|Machine and cargo prompts|Quest steps tick off|Guests keep their last few kilos|Smoother outside view|Your visor follows the first eight quests|The multi-tool ring now shows only|Completed quests|First steel remembers|Pickup messages wait|First iron shows|Switching ships|Paused flight hints|Joining your crew|Shorter hints in settings|The quest list now names the oil canister|Open Attributes in Quests|First iron and First steel|beside Continue|Quests guides|Open Quests|Quests remember|cabin suit card|Almanac hint|flight display warns|Apple silicon Macs|Windows now reads|Enlarge an Almanac photo|Flight panel now shows|sky loads|account page shows|Flight shows boarding steps|Almanac opens to Getting started|Report notes stay|field suit card|Locker, ship and furnace slots|Jump, zoom photos|parked Kestrel|Review crate purchases|Almanac search|Terrain alerts|Read speed, gear|Hold Shift alone|Power and cabin air|launcher sign-in|browse the Almanac|belt folds away|launch cues|Keys leave the dash|reopen a saved report|Warnings stay above windows|whole pack and belt|Hatch warnings|Open the Almanac from menus|Point at an item|brace a broken frame|awake Thimblebacks|builder shows SITE|Tap Use for a door|Door and Swift roof|old Intel drivers|ground shaders|D-pad left seals|local crew servers?|Late arrivals see how much oil|saved tripod pour|Ground refreshes|Animal deaths are remembered|Friends who join later|New flights start with one multi-tool|Guest pilots can form a party|Mac sign-out|Steep moon rock landings|Lamp, spare air|Let go to coast|landing gear locks|landing gear at any speed|Only R levels|Stay signed in to the mega server|host changes ships at home|Guest fuel cells|fuel cell you held before reconnecting|Join mega server|(?:Rejoin|Sign out of) the mega server|Your breath hangs|Cabins lose heat|Without a suit|parked ships|host's fuel cells|idle controller|shiver in the cold|Quit stays selected|monocular|life detector and foam gun|report (?:a problem|problems)|ask the Almanac|unanswered questions|older Almanac|suit closets|ship doors stay open|sprint along walls|review a (?:saved )?shot|passenger on their last air|footsteps and earth|footsteps soften|closing a bulkhead|match the screen|ship's hatch opens|Almanac pictures|full screen reset|F1|PS5 controller light|controller vibrates only|run uphill|brief controller taps)\b/i,
   freight:
-    /\b(?:Hold Use at home machines|Machine and cargo prompts|Review crate purchases|Ship panels warn|building crate and ore box|swap the ore box|oil canister rides|cargo.*ladders|ladders.*cargo|same ladder rung|bottom rung|ladder for you and your cargo|secure cargo|reusable straps|sew twice as many straps|old freight orders|trade a Dray load of iron|Lumen nickel|captain's ladder|straps pull)\b/i,
+    /\b(?:the ore box|winch holds cargo|Hold Use at home machines|Machine and cargo prompts|Review crate purchases|Ship panels warn|building crate and ore box|swap the ore box|oil canister rides|cargo.*ladders|ladders.*cargo|same ladder rung|bottom rung|ladder for you and your cargo|secure cargo|reusable straps|sew twice as many straps|old freight orders|trade a Dray load of iron|Lumen nickel|captain's ladder|straps pull)\b/i,
   furnace:
-    /\b(?:Hold Use at home machines|Pack recipes|The lamp quest|Printers show what you need|coil hum|powered furnaces|Builder wheel shows how many blocks|machines now run on power|large printer|order a suit|Print stays selected)\b/i,
+    /\b(?:Printers go dark|Hold Use at home machines|Pack recipes|The lamp quest|Printers show what you need|coil hum|powered furnaces|Builder wheel shows how many blocks|machines now run on power|large printer|order a suit|Print stays selected)\b/i,
   places:
-    /\b(?:Swift's arrow and distance|Ore markers and distances|Shorter hints in settings|Maps show|Map spots|Marked places|map centres the system|map pointer|Ground map labels|closes the map|Warp to closer marks|polar landing marks|Click a globe|map opens around you|Warp around a world|star map shows each satellite|track satellites|same satellites|last satellite pass|satellite home|satellite silence)\b/i,
+    /\b(?:on the local star map|Swift's arrow and distance|Ore markers and distances|Shorter hints in settings|Maps show|Map spots|Marked places|map centres the system|map pointer|Ground map labels|closes the map|Warp to closer marks|polar landing marks|Click a globe|map opens around you|Warp around a world|star map shows each satellite|track satellites|same satellites|last satellite pass|satellite home|satellite silence)\b/i,
   "getting-started":
-    /\b(?:Short of blocks|Your first building gets|Lamp and graphite|Swift's first scan|Quests name the controller|The lamp quest|Pack recipes|Press Tab at the helm|Quests name the ore|Direct3D 12 prepares|Craft a furnace or power post|Quest steps tick off|crewmates sitting in chairs|Your visor follows the first eight quests|First iron marks|Oil at home|A light to carry|First steel remembers|Power the furnace counts|First iron shows|The furnace quest|New journeys skip the long pause|The quest list now names the oil canister|Open Attributes in Quests|First iron and First steel|beside Continue|Quests guides|Placement prompts|Quests guide building|Open Quests|Loading animals uses less temporary memory|main menu|launcher shows the download|On Windows, see|Windows now prepares|download page explains|shelter door|Builder ring)\b/i,
+    /\b(?:The ore quest shows|One click places|The arrow guides|Quests guide you from crafting|Swift's ore quests|step back to dig|Find graphite shows|Short of blocks|Your first building gets|Lamp and graphite|Swift's first scan|Quests name the controller|The lamp quest|Pack recipes|Press Tab at the helm|Quests name the ore|Direct3D 12 prepares|Craft a furnace or power post|Quest steps tick off|crewmates sitting in chairs|Your visor follows the first eight quests|First iron marks|Oil at home|A light to carry|First steel remembers|Power the furnace counts|First iron shows|The furnace quest|New journeys skip the long pause|The quest list now names the oil canister|Open Attributes in Quests|First iron and First steel|beside Continue|Quests guides|Placement prompts|Quests guide building|Open Quests|Loading animals uses less temporary memory|main menu|launcher shows the download|On Windows, see|Windows now prepares|download page explains|shelter door|Builder ring)\b/i,
   creative:
     /\b(?:another ship with F4|Place and undo a whole Galekite colony|place Vesper wildlife|Placed ships)\b/i,
   stitchcase: /\bTiny animals cast soft shadows\b/i,
@@ -28,7 +28,7 @@ const subjects: Record<string, RegExp> = {
   lumen: /\bTuftlings\b/i,
   "lumen-plants": /\bThawfold\b/i,
   "vesper-plants":
-    /\b(?:sedge is taking root|choose cold sleep|Carry plants (?:palm up )?with their soil|cold sleep window|Cold sleep cases click|Recharge plant cases|recharge cold sleep cases|Pipereed|Keepnuts?|Knotbloom|plant and harvest sedge|carry sedge|sealed sedge cases|cut sedge|sedge cuts|Spread compost|lift sedge|Ribbon Sedge|Short sedge|Tidewillows|meadow ferns|Hollowheath|lantern mats?)\b/i,
+    /\b(?:Tap Use to tend plants|sedge is taking root|choose cold sleep|Carry plants (?:palm up )?with their soil|cold sleep window|Cold sleep cases click|Recharge plant cases|recharge cold sleep cases|Pipereed|Keepnuts?|Knotbloom|plant and harvest sedge|carry sedge|sealed sedge cases|cut sedge|sedge cuts|Spread compost|lift sedge|Ribbon Sedge|Short sedge|Tidewillows|meadow ferns|Hollowheath|lantern mats?)\b/i,
   rime: /\bTidefelt\b/i,
   ochre: /\bPanewort\b/i,
   vesper:
@@ -40,7 +40,7 @@ const subjects: Record<string, RegExp> = {
   "soil-press": /Review crate purchases/i,
   "solar-panel": /\bsolar arrays?\b/i,
   battery: /\bbatteries\b/i,
-  charger: /\bchargers?\b/i,
+  charger: /\b(?:chargers?|Builder robots stop charging)\b/i,
   cellarer:
     /\b(?:choose cold sleep|Guests can take Cellarbread|Cold sleep cases click|Sand beds (?:show supplies|collect rainwater|tell you)|Check sand and tray moisture|Duskflakes?)\b/i,
   trike: /\bhost's fuel cells\b/i,
@@ -49,22 +49,24 @@ const subjects: Record<string, RegExp> = {
   drilling: /Turnstone's tanks lie flat|(?<!tripod )\bdrill(?:s|ing)?\b/i,
   frost: /\b(?:hull|drive) frost\b/i,
   "home-panel": /\blast the night without ship power\b/i,
-  shelter: /\b(?:Placement prompts|shelter door|Build shelters|Shelters and machines)\b/i,
-  home: /\b(?:Short of blocks|The Builder wheel shows which part|Placement prompts|Point at a Builder part|Builder ring|build free in Creative|Builder wheel shows how many blocks|Blocked placements|builder shows SITE|printer, furnace and builder wheel|choose cold sleep|Guests can take Cellarbread|Settle nearby Thimblebacks and Cellarers|Old Foldray shutters|Cellarer beds|Kept Cellarers|rocks now block building|home placement|Dray berth|case window, also at home|Board your finished Dray|at the sand bed|two Foldray families|Fit both Dray engines|Wire the Dray|Sand beds (?:show supplies|collect rainwater|tell you)|crawler builds the Dray|Leaving Build|sand bed to see|Foldray shutter|animal beds on the Habitat page|supplied Dray|Bank soil against a home|After switching tools|Order a Dray|Dray outlines?|Builder and the Soil Hose|(?:your|closed|torn|each) home|home (?:parts|frames|doors)|homes)\b/i,
+  shelter:
+    /\b(?:One click places the whole shelter|Placement prompts|shelter door|Build shelters|Shelters and machines)\b/i,
+  home: /\b(?:quest diamond|Friends start a new journey|New crews land|Short of blocks|The Builder wheel shows which part|Placement prompts|Point at a Builder part|Builder ring|build free in Creative|Builder wheel shows how many blocks|Blocked placements|builder shows SITE|printer, furnace and builder wheel|choose cold sleep|Guests can take Cellarbread|Settle nearby Thimblebacks and Cellarers|Old Foldray shutters|Cellarer beds|Kept Cellarers|rocks now block building|home placement|Dray berth|case window, also at home|Board your finished Dray|at the sand bed|two Foldray families|Fit both Dray engines|Wire the Dray|Sand beds (?:show supplies|collect rainwater|tell you)|crawler builds the Dray|Leaving Build|sand bed to see|Foldray shutter|animal beds on the Habitat page|supplied Dray|Bank soil against a home|After switching tools|Order a Dray|Dray outlines?|Builder and the Soil Hose|(?:your|closed|torn|each) home|home (?:parts|frames|doors)|homes)\b/i,
   pad: /\b(?:robots can finish home frames|Vesper rocks now block building|Dray berth|tilted pad plates|(?:join|return) a greenhouse|Dray outlines stand on sloped pads|greenhouse on a finished pad)\b/i,
-  room: /\b(?:Hold Use at home machines|Door and Swift roof|Wall heaters glow|home doors (?:stay open|respect Close behind me)|suit closets)\b/i,
+  room: /\b(?:Wall thermometers|Heater and cooler|Home doors need power|Hold Use at home machines|Door and Swift roof|Wall heaters glow|home doors (?:stay open|respect Close behind me)|suit closets)\b/i,
   "air-unit": /\bhomes lose air\b/i,
   "oil-tank":
     /\b(?:Hold Use at home machines|Oil at home|draw oil from a home tank|oil canister and the foam refill)\b/i,
-  liquids: /\b(?:Each ore and liquid|Ore ready to scan|oil|brine|Seep bubbles|The pump knocks)\b/i,
-  ores: /\b(?:Each ore and liquid|Find graphite shows|graphite marker|Swift's first scan|Lamp and graphite|Press Tab at the helm|Quests name the ore|mining beam|belt folds away|hull plate|ore|banded iron|load of iron|reusable straps|print a satellite)\b/i,
+  liquids:
+    /\b(?:Pumps stop shaking|Each ore and liquid|Ore ready to scan|oil|brine|Seep bubbles|The pump knocks)\b/i,
+  ores: /\b(?:Dig catches exposed graphite|step back to dig|A light to carry|Each ore and liquid|Find graphite shows|graphite marker|Swift's first scan|Lamp and graphite|Press Tab at the helm|Quests name the ore|mining beam|belt folds away|hull plate|ore|banded iron|load of iron|reusable straps|print a satellite)\b/i,
   // A bare "builder" can also mean the hand tool or Heron's ship role.
   robot:
     /\b(?:Wire the Dray|crawler builds the Dray|robots?|builders|(?:a|one|each|free|lone|second|your) builder(?! part)|builder hose)\b/i,
   "sealing-foam":
     /\b(?:The air page draws|Hull scans now end|Hold O to see hull damage|windows of your Swift|hull tear|puncture|foam|oil trickle into the ship printer|hull holes)\b/i,
   "power-post":
-    /\b(?:Pack recipes|Quests name the ore|Swift stays plugged in|Swift's power cable)\b/i,
+    /\b(?:Quests guide you from crafting|Pack recipes|Quests name the ore|Swift stays plugged in|Swift's power cable)\b/i,
   "soil-hose":
     /\b(?:The dig prompt|Soil settles as you pull|The multi-tool ring now shows only|pit lighting|Your work light|Iron bands stay visible|(?:fall through the far wall|see through the rim) of the first iron pit|Looking around in trenches|aimed digging|Loose earth falls in|Dirt falls onto the ceiling|whole pack and belt|Combine four tools in your pack|switch one claw|late pour|claw mode|Bank soil against a home|After switching tools|Dig by a living Cellarer|Dig beside a Panewort|earth moving through the hose|dig outside|digging now give brief controller taps)\b/i,
   wells: /\b(?:tap oil|well screen|Turnstone's mast)\b|\bWELL\b/,
@@ -73,7 +75,7 @@ const subjects: Record<string, RegExp> = {
   kestrel: /^Every ship has a foam gun/,
   heron: /^Every ship has a foam gun/,
   swift:
-    /^(?:Door prompts now|Cruise keeps your speed|Tap Use for a door|Prompts by your aim|Hear a warning before fast airflow|Start a new journey with Ore|Every ship has a foam gun|Hold O to see hull damage|Step out in orbit|Only R levels|Hear clouds rush past|All five ships have|Board on folding steps or climb out through the roof|Ridges between the landing legs)/i,
+    /^(?:The pickup prompt|Stepping in and out|Door prompts now|Cruise keeps your speed|Tap Use for a door|Prompts by your aim|Hear a warning before fast airflow|Start a new journey with Ore|Every ship has a foam gun|Hold O to see hull damage|Step out in orbit|Only R levels|Hear clouds rush past|All five ships have|Board on folding steps or climb out through the roof|Ridges between the landing legs)/i,
 };
 
 // The site is built just before the newest build is committed, so that one takes `today`.
@@ -184,6 +186,16 @@ export function history(
       if (
         current.number === "0472" &&
         /^(Swift can find natural oil|River beds on Vesper|Broken rock ledges)/.test(text)
+      )
+        continue;
+      // LandingSite.Varied gates terrain 4. See IslandStream (_SunFloor, _BiomeLand),
+      // FloraPipereed.DrawMargins and OceanWorld.RiverTree. Terrain 3 saves retain the inlet.
+      if (
+        current.number >= "0477" &&
+        current.number <= "0483" &&
+        /^(Hot dry basins|Young Tidewillows|Vesper 4's|Pipereed grows in sheltered|Dark soil and gravel|Low banks stand out|Fewer deep trenches|More of Vesper's riverbanks|Vesper's rivers stay)/.test(
+          text,
+        )
       )
         continue;
       const ids = names

@@ -7,7 +7,7 @@ export default {
   name: "Compost bin",
   keywords: ["grazer dung", "dry sedge", "dry cuttings", "damp mix", "steaming"],
   since: "0244",
-  changed: "0369",
+  changed: "0482",
   summary:
     "A compost bin turns dung and either dry cuttings or Cellarbread into compost on Vesper.",
   action:

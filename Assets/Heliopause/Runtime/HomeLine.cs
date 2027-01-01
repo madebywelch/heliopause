@@ -180,7 +180,7 @@ namespace Heliopause
         {
             length=0;
             last=default;
-            if(Of(site) is not View v || !site.Find(HomeKind.PowerPost,out var post)) return false;
+            if(Of(site) is not View v || !site.CableOutlet(out var post)) return false;
             var from=Outlet(post);
             v.Way.Plan(site,from);
             var hand=feet+Vector3.up;
@@ -267,7 +267,7 @@ namespace Heliopause
             var site=v.Site;
             Vector3 to=default, arrive=Vector3.up;
             HomeFitting post=default;
-            bool near=v.Distance<Solid && site.Find(HomeKind.PowerPost,out post);
+            bool near=v.Distance<Solid && site.CableOutlet(out post);
             if(!site.Cable.Free) v.Wound=-1;
             else if(v.Wound>=0) { Wind(v,near,post); return; }
             if(!near || site.Cable.Free || !End(site,out to,out arrive,out _))

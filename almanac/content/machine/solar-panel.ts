@@ -6,7 +6,7 @@ export default {
   name: "Solar panel",
   keywords: ["solar power", "sunlight", "photovoltaic", "folding solar array"],
   since: "0047",
-  changed: "0324",
+  changed: "0482",
   hero: photos.solar,
   summary: "A solar panel tracks the sun and turns daylight into power.",
   action:

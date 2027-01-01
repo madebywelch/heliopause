@@ -224,7 +224,12 @@ Shader "Heliopause/Breakers"
                                   ShoreWave(z,standing-_SurfDomain.x-SeaBed(z).x,Coast(z)).height)-surge.height;
                     lift /= e;
                 }
-                if (river) { surge = (Surge)0; lift = 0; }
+                // The clip chooses the mesh, not the water's appearance.
+                // Match Shoreline.Survey across the last 1.5 m of fall.
+                // Leave the current at its contact height even under foam.
+                float seaShare = river ? (_RiverTreeOn>.5 ? 1-smoothstep(0,1.5,standing) : 0) : 1;
+                if (river) surge.height = 0;
+                lift *= seaShare;
                 Stir wade = FindStir(i.seaUV);
                 float elevation = i.crest.x-i.crest.y+surge.height+wade.height-standing;
                 float fine = dist<120 ? FineBed(i.seaUV+_WaveOffset.zw,dist*1.25/max(1,_ScreenParams.y)).x : 0;
@@ -239,8 +244,8 @@ Shader "Heliopause/Breakers"
                 float3 wave = float3(elevation,i.gradient+lift);
                 // Close to the hull preserve the simulation, including its wake.
                 // Farther out replace the coarse grid's interpolated slopes.
-                float analytic = smoothstep(26,64,dist)*smoothstep(.4,3,column);
-                [branch] if (analytic>0 && !river)
+                float analytic = smoothstep(26,64,dist)*smoothstep(.4,3,column)*seaShare;
+                [branch] if (analytic>0)
                 {
                     float3 packets = SeaPackets(i.seaUV,pixel,column,dist,ArcPoint(i.seaUV))*sqrt(saturate(2*coast.y));
                     packets.yz += lift;
@@ -329,9 +334,11 @@ Shader "Heliopause/Breakers"
                 float footprint = dist*1.25/max(1,_ScreenParams.y);
                 float2 place = i.seaUV+_WaveOffset.zw;
                 Suds suds = SurfFoam(surge,i.seaUV,depth,-column);
+                suds.roller *= seaShare;
+                suds.lace *= seaShare;
                 // Water leaves a rim on anything that breaks its surface, wider
                 // and torn where more foam drifts against it.
-                float rim = solid*(1-smoothstep(.01,.05+.22*Grain(place+suds.laceAt,1327,.4,footprint).g,path))*smoothstep(.10,.40,depth)*saturate(surge.reach*5);
+                float rim = solid*(1-smoothstep(.01,.05+.22*Grain(place+suds.laceAt,1327,.4,footprint).g,path))*smoothstep(.10,.40,depth)*saturate(surge.reach*5)*seaShare;
                 #ifdef _DECK_WATER
                 rim = 0;
                 #endif

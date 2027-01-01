@@ -20,7 +20,7 @@ namespace Heliopause
         internal readonly Dictionary<(int,uint,int,int),Change> confirmed=new();
         internal readonly Queue<(uint seed,int x,int z)> shedRoots=new();
         internal readonly Dictionary<(uint seed,int x,int z),byte> stripped=new();
-        internal readonly Dictionary<int,Change> reedBeds=new();
+        internal readonly Dictionary<(int,int,int),Change> reedBeds=new();
         internal readonly Dictionary<(int,int,int),Change> sedges=new(),takes=new();
 
         internal bool Remember(in Change cut,out Change expired)
@@ -94,19 +94,20 @@ namespace Heliopause
         }
 
         // Version one wrote zero in the existing time slot for every log.
-        internal const byte PlantFormat=8;
+        internal const byte PlantFormat=9;
         // Format four extends each 60 byte plug with identity, revision and location.
         // Format five appends the player takes, one 24 byte address and year each.
         // Format six appends each visited crown with its landing, next dawn and balance.
         // Format seven adds reserve, keeper and last supply to each case.
         // Format eight appends a byte count and 39 bytes per Pipereed slot.
-        const int MaxBytes=12+MaxLogs*(82+23)+MaxSedges*128+MaxTakes*24+MaxDrinks*33+ReedSlots*39;
+        // Format nine stores the donor patch and a ushort count.
+        const int MaxBytes=13+MaxLogs*(82+23)+MaxSedges*128+MaxTakes*24+MaxDrinks*33+MaxReeds*47;
 
         internal string CaptureDamage()
         {
             PruneDrinks(BinarySystem.Time);
             if(Timber.Count+shedRoots.Count+sedges.Count+takes.Count+drinks.Count+reedBeds.Count==0) return null;
-            using var stream=new MemoryStream(12+Timber.Count*82+shedRoots.Count*23+sedges.Count*128+takes.Count*24+drinks.Count*33+reedBeds.Count*39);
+            using var stream=new MemoryStream(13+Timber.Count*82+shedRoots.Count*23+sedges.Count*128+takes.Count*24+drinks.Count*33+reedBeds.Count*47);
             using var writer=new BinaryWriter(stream);
             byte format=reedBeds.Count>0?PlantFormat:sedges.Count>0?(byte)7:drinks.Count>0?(byte)6:takes.Count>0?(byte)5:(byte)2;
             writer.Write(format);
@@ -115,7 +116,7 @@ namespace Heliopause
             if(format>=3) writer.Write((ushort)sedges.Count);
             if(format>=5) writer.Write((ushort)takes.Count);
             if(format>=6) writer.Write((ushort)drinks.Count);
-            if(format>=8) writer.Write((byte)reedBeds.Count);
+            if(format>=8) writer.Write((ushort)reedBeds.Count);
             foreach(var tree in Timber)
             {
                 var rest=tree;
@@ -179,21 +180,21 @@ namespace Heliopause
             using var stream=new MemoryStream(bytes,0,length,false);
             using var reader=new BinaryReader(stream);
             byte format=reader.ReadByte();
-            if(format is <1 or >PlantFormat || format>=3 && length<7 || format>=5 && length<9 || format>=6 && length<11 || format>=8 && length<12) return false;
+            if(format is <1 or >PlantFormat || format>=3 && length<7 || format>=5 && length<9 || format>=6 && length<11 || format>=8 && length<(format>=9?13:12)) return false;
             int trees=reader.ReadUInt16(),roots=reader.ReadUInt16();
             int plugs=format>=3?reader.ReadUInt16():0;
             int picked=format>=5?reader.ReadUInt16():0;
             int blooms=format>=6?reader.ReadUInt16():0;
-            int reedsCount=format>=8?reader.ReadByte():0;
-            if(reedsCount>ReedSlots || trees>MaxLogs || roots>MaxLogs || plugs>MaxSedges || picked>MaxTakes || blooms>MaxDrinks ||
-                length!=stream.Position+trees*82+roots*23+plugs*(format>=7?128:format>=4?112:60)+picked*24+blooms*33+reedsCount*39) return false;
+            int reedsCount=format>=9?reader.ReadUInt16():format>=8?reader.ReadByte():0;
+            if(reedsCount>(format>=9?MaxReeds:ReedSlots) || trees>MaxLogs || roots>MaxLogs || plugs>MaxSedges || picked>MaxTakes || blooms>MaxDrinks ||
+                length!=stream.Position+trees*82+roots*23+plugs*(format>=7?128:format>=4?112:60)+picked*24+blooms*33+reedsCount*(format>=9?47:39)) return false;
             var seen=new HashSet<(int,uint,int,int)>();
             var donors=new HashSet<(int,int,int)>();
             var beds=new HashSet<(int,int,int)>();
             var cases=new HashSet<int>();
             var crowns=new HashSet<(uint,int,int,int)>();
             bool carrying=false;
-            int slots=0;
+            var slots=new HashSet<(int,int,int)>();
             var entries=new Change[trees+roots+plugs+picked+blooms+reedsCount];
             for(int i=0;i<entries.Length;i++)
             {
@@ -213,9 +214,7 @@ namespace Heliopause
                 }
                 else if(entry.kind==Change.Reed)
                 {
-                    int bit=1<<entry.site;
-                    if((slots&bit)!=0 || entry.carrier>0 || entry.carrier==0 && carrying) return false;
-                    slots|=bit;
+                    if(format<9 && entry.Margin || !slots.Add(entry.Donor) || entry.carrier>0 || entry.carrier==0 && carrying) return false;
                     carrying|=entry.carrier==0;
                 }
                 else if(entry.kind==Change.Sedge)
@@ -236,7 +235,7 @@ namespace Heliopause
                 var c=item;
                 if(c.kind==0) ApplyFall(c,0,settled:true);
                 else if(c.kind==Change.Bloom) RecordDrink(c);
-                else if(c.kind==Change.Reed) reedBeds[c.site]=c;
+                else if(c.kind==Change.Reed) reedBeds[c.Donor]=c;
                 else if(c.kind==Change.Sedge) PutSedge(c);
                 else if(c.kind==Change.Nuts) RememberTake(c);
                 else ApplyStrip(ref c);

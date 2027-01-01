@@ -19,6 +19,12 @@ namespace Heliopause
         // The door whose plate or opening the eye rests on.
         Control? doorAimed;
 
+        // On the ceiling the pilot may be unable to cross the helm partition.
+        // Its frame is within reach even when the pilot blocks the sliding leaf.
+        bool HelmBrace => Hull==ShipType.Swift && steps.Overturned && !Outside && NeedsService;
+        internal bool MarkHelmDoor => HelmBrace && AirRoom==ShipAir.Room.Cabin;
+        bool BraceTarget => focus is (Use.Hatch or Use.Earth or Use.ClimbOut) || focus==Use.BayDoor && HelmBrace;
+
         bool homeDoor;
         internal bool DoorChoices => !Build.Active && Inventory.OnFoot(this) &&
             (doorAimed.HasValue && !ManualDoors || homeDoor && focus==Use.Home);
@@ -78,7 +84,7 @@ namespace Heliopause
         bool ActionUse(Hands keys,bool click)
         {
             if(DoorChoices) OfferAction(Alternative.Automatic,DoorVerb);
-            if(focus is (Use.Hatch or Use.Earth or Use.ClimbOut) && !Crew.Visiting && NeedsService && Prompt.Contains("E   "))
+            if(BraceTarget && !Crew.Visiting && NeedsService && Prompt.Contains("E   "))
                 OfferAction(Alternative.Brace,doorAimed.HasValue?DoorVerb:focus==Use.ClimbOut?"Climb out":open?"Close":"Open");
             if(focus==Use.Stern && doorAimed.HasValue && Winched is Vehicle stray && Prompt.Contains("E   "))
                 OfferAction(Alternative.Winch,DoorVerb,stray);

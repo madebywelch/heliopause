@@ -3,8 +3,6 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
-using Unity.Collections;
-using Unity.Mathematics;
 using UnityEngine;
 using static Heliopause.OceanWorld;
 
@@ -12,39 +10,63 @@ namespace Heliopause
 {
     public readonly partial struct LandingSite
     {
+        // Every possible landing lies within 150 m of exposed iron. Survey
+        // the same equatorial square in strips, then draw around those outcrops.
+        static IEnumerable<(int x,int z)> IronFields()
+        {
+            var veins = new List<Lode>();
+            var seen = new HashSet<(int,int)>();
+            int edge = 16384 * Spacing;
+            for (int e = -edge; e < edge; e += 4096)
+            for (int n = -edge; n < edge; n += 4096)
+            {
+                Strata.Near(0,e+2048,n+2048,3500,veins);
+                foreach (var vein in veins)
+                {
+                    if (vein.ore != Matter.Iron || !PulseVeins.Outcrop(0,vein,out double x,out double z)) continue;
+                    var centre = (Lattice(x),Lattice(z));
+                    if (!seen.Add(centre) || !Pools.NearestVent(x,z,1650).Seep) continue;
+                    yield return centre;
+                }
+            }
+        }
+
         internal static IEnumerable<(LandingSite site, (float score,string row) rating)> Candidates()
         {
+            using var progress = File.CreateText(Path.Combine(Environment.GetEnvironmentVariable("OUT") ?? ".", "accepted.csv"));
+            progress.AutoFlush = true;
             var used = new HashSet<(int,int)>();
-            for (int batch = 0; batch < 1024; batch++)
+            var fields = IronFields().OrderBy(p => SiteSeed(0,p.x,p.z)).ToList();
+            Debug.Log($"RELIEF iron fields {fields.Count}");
+            // Visit each 4 m grid point once in shuffled order, giving each
+            // field one draw per round before returning to the same outcrop.
+            const int side = 77;
+            int edge = 16384 * Spacing;
+            for (int batch = 0; batch < side*side; batch++)
             {
-                using var points = new NativeArray<double2>(Draws, Allocator.Persistent);
-                using var ground = new NativeArray<Relief.Terrain>(Draws, Allocator.Persistent);
-                var p = points;
-                for (int i = 0; i < Draws; i++)
+                foreach (var field in fields)
                 {
-                    uint h = SiteSeed(0, batch, i);
-                    p[i] = new double2(Axis(h), Axis(h >> 16));
-                }
-                ReliefMap.Sample(points, ground, 0);
-                for (int i = 0; i < Draws; i++)
-                {
-                    if (ground[i].height < 1) continue;
-                    uint h = SiteSeed(0, batch, i);
-                    int x = Axis(h), z = Axis(h >> 16);
+                    uint h = SiteSeed(0,field.x,field.z);
+                    int offset = ((int)(h % (side*side)) + batch*2357) % (side*side);
+                    int dx = (offset % side - side/2)*Spacing, dz = (offset / side - side/2)*Spacing;
+                    if (dx*dx + dz*dz > 153*153) continue;
+                    int x = field.x+dx, z = field.z+dz;
+                    if (x < -edge || x >= edge || z < -edge || z >= edge) continue;
                     if (used.Contains((x >> 8, z >> 8)) || !Fits(x, z, out var site)) continue;
-                    if (!Strata.IronNear(x,z)) continue;
+                    var ore = Strata.AroundLanding(x,z);
+                    if (!ore.Ready) continue;
                     Reserve(null);
                     Current = site;
                     var (score,row) = LandingBake.Rate(site);
                     if (score<=0) continue;
-                    var ore = Strata.AroundLanding(x,z);
-                    if (!ore.Ready) continue;
                     var sites = new LandingSite[FirstBerths];
                     sites[0] = site;
                     (range, cell, survey) = (NearRange, 0, h);
                     if (SurveyGroup(sites, 1) != sites.Length) continue;
                     used.Add((x >> 8, z >> 8));
-                    yield return (site, (score,row+FormattableString.Invariant($",{ore.Iron:F1},{ore.Copper:F1},{ore.Quartz:F1},{ore.Graphite:F1},{ore.Oil:F1},{score:F3}")));
+                    row += FormattableString.Invariant($",{ore.Iron:F1},{ore.Copper:F1},{ore.Quartz:F1},{ore.Graphite:F1},{ore.Oil:F1},{score:F3}");
+                    progress.WriteLine($"{batch},{row}");
+                    yield return (site, (score,row));
                 }
                 Debug.Log($"RELIEF batch {batch} legal {used.Count}");
             }

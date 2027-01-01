@@ -191,7 +191,7 @@ namespace Heliopause
                         else if(command.y<0) command.y*=.35f;
                     }
                     var thrust=Thrust(rotation,command,limit,game.Holding,v,Vector3.down*gravity,
-                        Mathf.Max(0,height),density,step,correction,game.EngineSpool,mass.AccelerationScale*game.BoostGain,mass.DragScale,game.Boosting,mass.Lift);
+                        Mathf.Max(0,height),density,step,correction,game.EngineSpool,mass.AccelerationScale*game.BoostGain,mass.DragScale,game.Boosting,mass.Lift,game.SoftSink && !contact);
                     if(lifting)
                     {
                         stroke=Mathf.Min(1,stroke+step*Mathf.Lerp(.45f,1,game.EngineSpool)/.84f);

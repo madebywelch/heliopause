@@ -5,19 +5,19 @@ export default {
   name: "Folding shelter",
   keywords: ["tent", "portable base", "camping"],
   since: "0047",
-  changed: "0416",
+  changed: "0477",
   hero: photos.shelter,
-  summary: "A folding shelter is a portable room with a lamp and an air supply in its door.",
+  summary: "A folding shelter is a portable room with a lamp and an air unit. Both need power.",
   action: "Outside, select the building crate with 3 in a new journey or 5 in Creative.",
   facts: [
     ["Building crate", "30", "kg"],
-    ["Door reserve", "1.2", "kWh"],
+    ["Power cable", "30", "m"],
     ["Door socket", "1", "fuel cell"],
   ],
   sections: [
     {
       heading: "Face the entrance",
-      body: "Stand on the side where you want the door. Aim at open ground. “Click unfold” appears only where the shelter fits. If the ship is too close, aim farther away. Click to unfold the shelter, then wait for the last panel before pressing E at the door. Step inside and let it shut. The closed shell keeps out rain and snow. A crashing ship can tear a wall. If you hear a hiss, spray sealing foam at the centre of the panel from either side.",
+      body: "Stand on the side where you want the door. Aim at open ground. “Click unfold” appears only where the shelter fits. If the ship is too close, aim farther away. Click once to place the whole shelter. Press E at the outside socket beside the door to take the power cable. Press E at the socket on Swift’s left side, opposite the steps. The lamp comes on when the ship supplies power. Open the door with E, step inside and close it. The closed shell keeps out rain and snow. A crashing ship can tear a wall. If you hear a hiss, spray sealing foam at the centre of the panel from either side.",
       picture: {
         src: "/0416-door.webp",
         alt: "Inside the shelter, the air unit sits to the left of the double doors and the lamp hangs above them.",
@@ -26,13 +26,13 @@ export default {
     {
       heading: "Save the charge",
       keywords: ["fold shelter", "remove fuel cell"],
-      body: "Fit a charged fuel cell at the door for a longer stay. Remove it with E before folding the shelter with X held down. Unfolding it again gives you only the charge you packed away.",
+      body: "Fit a charged fuel cell at the door for a longer stay. Remove it with E before folding the shelter with X held down. Shelters from older journeys keep their remaining door charge until it runs out. The cable cannot refill it.",
       picture: photos.dock,
     },
     {
       // Runtime/CrewHomes.cs (ServerWorld.Run), HomePower.cs (DrainCells, Keep), HomeSources.cs.
       heading: "Power on a local crew server",
-      body: "The lamp and air supply draw charge from the cell in the door. If the room is lit but the large printer stalls, add a charged home battery or a solar panel in sunlight. Watch the progress bar above the printer window.",
+      body: "The lamp and air unit can run from the ship or a charged cell in the door. If the room is lit but the large printer stalls, add a charged home battery or a solar panel in sunlight. Watch the progress bar above the printer window.",
       picture: photos.suit,
     },
   ],

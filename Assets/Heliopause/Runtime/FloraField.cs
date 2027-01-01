@@ -1764,6 +1764,21 @@ namespace Heliopause
             // of the player or the predicted path, and always on approach.
             if(world==0 && species==0 && queued>2 && !firstView && !Nursed && approach-Shoulder(east,north)>180)
                 while(queued>2 && pending[queued-1].score>4*side*side) queued--;
+            // A ring crossing can bring a whole strip of ground into range
+            // at once. Plant one forecast patch per lower layer per frame.
+            // Keep the full queue through any patch touching the visible
+            // circle, even when the flight lead ranked a farther patch first.
+            if(world==0 && terrain==4 && species is >=1 and <=3 && draw && !firstView && !Nursed)
+            {
+                float edge=reach+.71f*side;
+                while(queued>1)
+                {
+                    var (_,i,j)=pending[queued-1];
+                    var centre=new Vector2((i-x+.5f)*side-fx,(j-z+.5f)*side-fz);
+                    if((centre-eye).sqrMagnitude<=edge*edge) break;
+                    queued--;
+                }
+            }
             for(int k=0;k<queued;k++)
             {
                 var (_,i,j)=pending[k];

@@ -121,7 +121,7 @@ namespace Heliopause
             if(!user.Hull.UtilityRoom) return true;
             if(Racks is { Site:null })
             {
-                if(OnFoot(user) && !Carrying(user) && (Racks==hold ? user.AtStores : user.AtShipStock)) return true;
+                if(OnFoot(user) && !Carrying(user) && (Racks==hold && Printer==null ? user.AtStores : user.AtShipStock)) return true;
             }
             else if(Yard is not { Site:null } || user.Crew?.Visiting!=true && Racks?.Site is HomeSite site && Reach(user,site)) return true;
             Close(user);
@@ -130,7 +130,8 @@ namespace Heliopause
 
         void OpenShip(Expedition game)
         {
-            bool drawer=game.AtStores;
+            // The printer draws from the stores, so they open there too.
+            bool drawer=game.AtStores || Printer!=null;
             Beside=drawer?game.Stores:new ItemStore(0);
             BesideName=drawer?"Ship stores":"Building crates";
             Racks=drawer?hold:new CrateShelf(ShipStacks,ShipStacks);

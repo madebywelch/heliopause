@@ -6,7 +6,7 @@ export default {
   name: "Cell dock",
   keywords: ["fuel cell socket"],
   since: "0047",
-  changed: "0179",
+  changed: "0482",
   hero: photos.dock,
   summary: "A cell dock lets removable fuel cells share power with a home.",
   action:

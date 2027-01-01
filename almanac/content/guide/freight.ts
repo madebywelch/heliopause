@@ -6,7 +6,7 @@ export default {
   keywords: ["shipping", "hauling", "tie down", "cargo straps"],
   order: 10,
   since: "0008",
-  changed: "0476",
+  changed: "0481",
   summary: "Ship services show your load, repair bill and building supplies.",
   action:
     "At the helm, press M and choose Ship. For more crates, follow the bearing to SITE, your first landing spot.",
@@ -88,7 +88,7 @@ export default {
     {
       // Runtime/FreightCase.cs, LeftBehind.cs, OreBox.cs (OfferOre, HandleBox), HandsTools.cs.
       heading: "Carry an ore box",
-      body: "The open box has a black grip across the top. Anyone in the crew can carry it. Tap E or Square to pick it up. Tap again to set it on clear deck or dry ground. At a tripod drill, look for Set under chute.\nOre in your pack? Stow the Builder. Aim at a box with room left on your ship or on the ground. Hold E or Square, point at “Put your ore in” with the mouse or right stick and release. Check how many kilograms went in. Any excess stays in your pack. Carry the box to the furnace to tip it in.",
+      body: "The open box has a black grip across the top. Anyone in the crew can carry it. Tap E or Square to pick it up. Away from Swift, look for the spot near your feet. Tap again to set the box on dry ground or clear deck. At a tripod drill, look for Set under chute.\nOre in your pack? Stow the Builder. Aim at a box with room left on your ship or on the ground. Hold E or Square, point at “Put your ore in” with the mouse or right stick and release. Check how many kilograms went in. Any excess stays in your pack. Carry the box to the furnace to tip it in.",
       picture: {
         src: "/tool-box-ground.webp",
         alt: "Two open ore boxes in the grass. Green and brown lumps fill the one on the left.",

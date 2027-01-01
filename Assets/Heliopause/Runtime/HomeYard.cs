@@ -240,6 +240,7 @@ namespace Heliopause
             site.Power.Gather(site,sky,out double sun,out double wind);
             load.Heating=site.Air.Heating(gap,load.Outside);
             site.Power.Step(gap,sun,wind,load,site.Cable.Plugged?site.Cable.Lever:HomeLever.Off,room);
+            if(!site.Power.Dark) ledger.CheckRoom(site);
             site.Air.Condition(gap,load.Outside,site.Power.Share,site.Power.HeaterShare);
             site.Nights.Record(site,site.Epoch,site.Epoch+gap,sky.Star.Direction.y<=0,site.Power.Share);
             ledger.CollectRain(site,sky.Rain,load.Outside,dt,ref runoff);
@@ -419,7 +420,7 @@ namespace Heliopause
         HomeRefusal CableReach(HomeSite site,int ship,out Vector3 local)
         {
             local=default;
-            return site.Find(HomeKind.PowerPost,out var post)?CableReach(site,ship,post,out local):HomeRefusal.Reach;
+            return site.CableOutlet(out var post)?CableReach(site,ship,post,out local):HomeRefusal.Reach;
         }
 
         internal HomeRefusal CableReach(HomeSite site,int ship,in HomeFitting post,out Vector3 local)
@@ -428,7 +429,10 @@ namespace Heliopause
             if(!Ported(ship) || !Aboard(ship,site,Socket(ship).Contact,out local)) return HomeRefusal.Reach;
             return (local-Outlet(post)).magnitude<=HomeCable.Length?HomeRefusal.None:HomeRefusal.ShortCable;
         }
-        internal static Vector3 Outlet(in HomeFitting post) => post.Position+post.Rotation*new Vector3(0,.505f,.09f);
+        internal static PowerPort.Socket DoorPort(in HomeFitting outlet) =>
+            new(outlet.Position+Vector3.up*.52f,outlet.Rotation);
+        internal static Vector3 Outlet(in HomeFitting post) => post.Kind==HomeKind.FieldDoor?
+            DoorPort(post).Contact+post.Rotation*Vector3.forward*.205f:post.Position+post.Rotation*new Vector3(0,.505f,.09f);
 
         public HomeRefusal AtPort(int peer,int ship,HomeSite site)
         {
@@ -469,8 +473,8 @@ namespace Heliopause
         void Plugged(HomeSite site,in HomeLedger.HomeChange change)
         {
             var end=(CableEnd)change.State;
-            if(end!=CableEnd.None) game.CrewNotice(end==CableEnd.Left?"Ship cable let go. It lies on the ground":"Ship cable lies on the ground");
-            if(!site.Find(HomeKind.PowerPost,out var post) || Of(site) is not View v) return;
+            if(end!=CableEnd.None) game.CrewNotice(end==CableEnd.Left?"Power cable let go. It lies on the ground":"Power cable lies on the ground");
+            if(!site.CableOutlet(out var post) || Of(site) is not View v) return;
             Locate(site,out var at,out var facing);
             var where=at+facing*(post.Position+Vector3.up);
             var ask=(CableAsk)change.Key;
@@ -491,7 +495,7 @@ namespace Heliopause
             if(!(dt>0) || Fed(game.FreightPeer) is not HomeSite site) return;
             if(!Host) { game.Crew.Get<CrewHomes>().Exchange(site,dt); return; }
             var power=site.Power;
-            if(site.Cable.Lever==HomeLever.FromShip) power.Book(game.Power.Give(power.Want(dt)));
+            if(site.Cable.Lever==HomeLever.FromShip) power.Book(game.Power.Give(power.Want(dt,.1)));
             if(power.Out>0) power.Collect(game.Power.Take(power.Out));
         }
 
@@ -1151,6 +1155,13 @@ namespace Heliopause
                     var face=HomeParts.Of(Part.SolarFace,0).bounds;
                     faces[panels++]=(frame*pose*Matrix4x4.TRS(face.center,Quaternion.identity,new Vector3(face.size.x,face.size.y,1))).inverse;
                 }
+                if(v.Distance<Solid && v.Site.CableOutlet(out var outlet) && outlet.Kind==HomeKind.FieldDoor && !v.Rising.ContainsKey(outlet.Id))
+                {
+                    var port=DoorPort(outlet);
+                    PowerPort.Draw(port,v.Root.position,v.Root.rotation,1);
+                    One(Part.Plug,frame*Matrix4x4.TRS(port.Contact,port.Facing,Vector3.one),default,new Vector4(0,0,0,1),
+                        Vector3.Distance(frame.MultiplyPoint3x4(port.Contact),eye));
+                }
                 Slabs(v,frame,eye);
                 foreach(var (id,wire) in v.Wiring)
                     if(v.Site.Ships.TryGetValue(id,out var ship) && ship.Stage>=HomeShipOrder.Step.Wiring)
@@ -1249,14 +1260,15 @@ namespace Heliopause
 
         internal string CarryPrompt()
         {
-            if(Carried is not HomeSite site || !site.Has(HomeKind.PowerPost)) return "";
-            if(!game.Model && game.Crew?.Active!=true) return "This ship has no ground port     E at the post to stow";
+            if(Carried is not HomeSite site || !site.CableOutlet(out var outlet)) return "";
+            string source=outlet.Kind==HomeKind.FieldDoor?"shelter":"post";
+            if(!game.Model && game.Crew?.Active!=true) return $"This ship has no ground port     E at the {source} to stow";
             // The cover opens before the pilot can use the socket. Keep E at normal reach.
             var eye=game.eyes.transform;
             if(AimPort(new Ray(eye.position,eye.forward),out _,PowerPort.Approach)) return HomeLedger.Explain(HomeRefusal.Reach);
             Drawn(site,Into(site,game.transform.position),out float length,out _);
             float left=HomeCable.Length-length;
-            string text=left<.35f?"Cable is at its end     E at the post winds it in":$"Ship cable    {Max(1,left):0} m left";
+            string text=left<.35f?$"Cable is at its end     E at the {source} winds it in":$"Power cable    {Max(1,left):0} m left";
             if(!CableTarget(site,out var port)) return text;
             Locate(site,out var at,out var facing);
             return text+"    "+game.Bearing("Ground port",at+facing*port);
