@@ -541,10 +541,11 @@ namespace Heliopause
             return acceleration;
         }
 
-        // Effective drag area per unit mass, with sea-level density folded in.
+        // The drive's ram pressure schedule and the gust response at hover
+        // are calibrated to these two reference loads.
         const float BowDrag=.000048f, BeamDrag=.00072f;
 
-        internal static Vector3 Drag(Vector3 relative,float density,Quaternion pose,float dragScale)
+        static Vector3 TrimDrag(Vector3 relative,float density,Quaternion pose,float dragScale)
         {
             if(density<=0) return Vector3.zero;
             float speed=relative.magnitude;
@@ -560,6 +561,35 @@ namespace Heliopause
             float rate=Mathf.Lerp(beam,bow,nose*nose*(1-.5f*shock));
             // Limit fractional velocity loss on the 0.2 s forecast step.
             return relative*Mathf.Min(2.5f,rate*density*dragScale);
+        }
+
+        internal static Vector3 Drag(Vector3 relative,float density,Quaternion pose,float dragScale,Vector3 wind=default)
+        {
+            if(density<=0) return Vector3.zero;
+            // Keep the hover response even in strong gusts. Blend out as
+            // the hull gets underway. All pressure uses air-relative speed.
+            float travel=(relative-wind).magnitude;
+            if(travel<=10) return TrimDrag(relative,density,pose,dragScale);
+            float speed=relative.magnitude;
+            if(speed<=0) return Vector3.zero;
+            var ship=Fleet.Active;
+            var size=ship.Size;
+            if(size.y<=0) size=ShipType.Kestrel.Size; // Legacy Surveyor.
+            var flow=Quaternion.Inverse(pose)*relative/speed;
+            // NASA Glenn drag equation, a = rho v² Cd A / (2 m).
+            // Effective Cd against bounding rectangles, interpolated by
+            // squared direction cosines. A blunt stern sees the full load.
+            float front=size.x*size.y;
+            float bow=flow.z<0 ? .45f : .8f;
+            float area=bow*front*flow.z*flow.z+
+                .8f*size.z*(size.y*flow.x*flow.x+size.x*flow.y*flow.y);
+            // Undo the reference area and mass in ShipMass.DragScale,
+            // retaining payload and the extra area of open doors.
+            float inverseMass=dragScale/(ShipType.Kestrel.ParkedKg*ship.Drag);
+            float rate=.5f*1.225f*density*speed*area*inverseMass;
+            var drag=relative*Mathf.Min(2.5f,rate);
+            return travel>=40 ? drag : Vector3.Lerp(TrimDrag(relative,density,pose,dragScale),drag,
+                Mathf.SmoothStep(0,1,(travel-10)/30));
         }
 
         // Show the jets balancing gravity and wind in the pilot's chosen attitude.
@@ -802,7 +832,7 @@ namespace Heliopause
             {
                 target=rotation*input*limit;
                 // Balance still-air drag within the same thrust budget.
-                correction-=Drag(-velocity,air,rotation,dragScale);
+                correction-=TrimDrag(-velocity,air,rotation,dragScale);
             }
             // A held landing descent still uses the normal
             // thrust budget. Brake drift and follow the trigger at landing speed.
@@ -916,7 +946,7 @@ namespace Heliopause
                 // engine limit so terminal speed still depends on air density.
                 float dense=Mathf.SmoothStep(0,1,Mathf.InverseLerp(.04f,.45f,air));
                 float level=Mathf.SmoothStep(0,1,Mathf.InverseLerp(.8f,.2f,Mathf.Abs(axis.y)));
-                float along=Vector3.Dot(force+gravity+Drag(-velocity,air,rotation,dragScale),axis);
+                float along=Vector3.Dot(force+gravity+TrimDrag(-velocity,air,rotation,dragScale),axis);
                 float most=Ease(velocity.magnitude)*accelerationScale;
                 if(along>most && Vector3.Dot(velocity,axis)>=0)
                     force-=axis*((along-most)*dense*level);
@@ -927,6 +957,16 @@ namespace Heliopause
             // On the way up the engines of a ship that they barely hold have little left to gather.
             float gather=velocity.y>0 ? Mathf.Lerp(.1f,1,Mathf.SmoothStep(0,1,Mathf.InverseLerp(2,8,lift))) : 1;
             force.y=Mathf.Min(force.y,lift+(Gain*velocity.magnitude*accelerationScale+climb*acceleration)*gather);
+            // The drive has a ram pressure reserve above the steering
+            // budget. Spend it only along a commanded course, never while
+            // coasting or braking. Keep the calibrated net climb and cruise.
+            if(air>0 && !holding && input.sqrMagnitude>0 && velocity.sqrMagnitude>100)
+            {
+                var course=target.normalized;
+                float alignment=Mathf.Clamp01(Vector3.Dot(velocity.normalized,course));
+                var extra=TrimDrag(-velocity,air,rotation,dragScale)-Drag(-velocity,air,rotation,dragScale);
+                force+=extra*(alignment*alignment);
+            }
             return force*assist;
         }
 
@@ -962,10 +1002,10 @@ namespace Heliopause
                 // Do not mistake the pending half for actual descent.
                 if(closing && limit>0 && (holding || input.sqrMagnitude>0))
                     v-=(gravity+Vector3.up*(MaxAcceleration*TurnLoad(v,height)))*(dt*.5f*DriveResponse.Pressure(spool));
-                var correction=holding ? -Drag(wind,air,rotation,dragScale) : Vector3.zero;
-                var thrust=minding ? Mind(v,wind,gravity,Drag(wind-v,air,rotation,dragScale),air)*DriveResponse.Pressure(spool) :
+                var correction=holding ? -Drag(wind,air,rotation,dragScale,wind) : Vector3.zero;
+                var thrust=minding ? Mind(v,wind,gravity,Drag(wind-v,air,rotation,dragScale,wind),air)*DriveResponse.Pressure(spool) :
                     Thrust(rotation,input,limit,holding,v,gravity,Mathf.Max(0,height-datum),air,dt,correction,spool,accelerationScale,dragScale,boost,lift,softSink,steady);
-                path.Impulse(thrust*(dt*.5f),Drag(wind-v,air,rotation,dragScale)*(dt*.5f));
+                path.Impulse(thrust*(dt*.5f),Drag(wind-v,air,rotation,dragScale,wind)*(dt*.5f));
             }
             int origin=path.World;
             var previous=path.RelativePosition;
@@ -1126,7 +1166,7 @@ namespace Heliopause
             var correction=Vector3.zero;
             if((game.Holding || game.SoftSink) && powered)
             {
-                correction=-Drag(wind,air,game.Rotation,dragScale);
+                correction=-Drag(wind,air,game.Rotation,dragScale,wind);
                 HoldThrust(game.Rotation,correction,Orbit.GravityAt(height));
             }
             // Anticipate nearby cliffs for collision. Flight controls follow the
@@ -1183,7 +1223,7 @@ namespace Heliopause
                 float step=Mathf.Min(left,1f/90);
                 var thrust=Thrust(game.Rotation,input,yielding ? 0 : limit,game.Holding,v,gravity,h,air,step,correction,
                     game.EngineSpool,accelerationScale,dragScale,game.Boosting,mass.Lift,game.SoftSink,game.Steady);
-                var acceleration=gravity+thrust+Drag(wind-v,air,game.Rotation,dragScale);
+                var acceleration=gravity+thrust+Drag(wind-v,air,game.Rotation,dragScale,wind);
                 if(lifting)
                 {
                     float gap=Offshore ? height-FloatLevel+rise*left : Clearance;
@@ -1328,8 +1368,8 @@ namespace Heliopause
                 var aft=At(-arm);
                 var shear=(fore-aft)*(.5f*exposure)-Vector3.Cross(AngularVelocity,arm);
                 var relative=weather.Wind-velocity;
-                var force=(Drag(relative+shear,air,game.Rotation,dragScale)
-                    -Drag(relative-shear,air,game.Rotation,dragScale))*.5f;
+                var force=(Drag(relative+shear,air,game.Rotation,dragScale,weather.Wind+shear)
+                    -Drag(relative-shear,air,game.Rotation,dragScale,weather.Wind-shear))*.5f;
                 AngularVelocity+=Spin(game.Rotation,arm,force)*dt;
             }
             if(!Tumbling)

@@ -11,7 +11,7 @@ export default {
   order: 5,
   since: "0116",
   // Runtime/DoorHabits.cs, Hands.cs and HandsTools.cs (tap or hold Use).
-  changed: "0493",
+  changed: "0499",
   related: [
     "vesper",
     "ochre",
@@ -46,9 +46,10 @@ export default {
   sections: [
     {
       // Runtime/Expedition.cs (HandReach, ReachFor, waitForRollRelease), Crafting.cs, Instruments.cs (HandLabel, WalkingAction, AimLine).
+      // Runtime/SwiftModel.cs (AimChair), Expedition.cs.
       heading: "Find the door controls",
       keywords: ["no prompt", "arm’s reach", "auto-close"],
-      body: "Walk within 2 m of the side door and aim at it. Tap E or Square for Open or Close. To have the door close behind you, hold the same button for options, point at “Auto-close on” and release. The printer and helm seat also show their controls within 2 m. If you hold E as you sit down, Swift ignores that key until you release it. Press E again to roll right.",
+      body: "Walk within 2 m of the side door and aim at it. Tap E or Square for Open or Close. To have the door close behind you, hold the same button for options, point at “Auto-close on” and release. The printer and helm seat also show their controls within 2 m. Aim at the cushion, the backrest or just beside either one. Tap E or Square to sit down. If you hold E as you sit down, Swift ignores that key until you release it. Press E again to roll right.",
       picture: {
         src: "/0463-door.webp",
         alt: "Swift’s door wheel shows “Open” above “Release” and “Auto-close on” highlighted below.",
@@ -114,6 +115,16 @@ export default {
       picture: {
         src: "/0378-cracks.webp",
         alt: "Fine cracks spread across Swift’s windscreen against the blue sky. The glass is still in place.",
+      },
+    },
+    {
+      // Runtime/HullPuncture.cs, DoorHabits.cs (DoorSealHint), Expedition.cs (BraceFrame).
+      heading: "Is the side door sealed?",
+      keywords: ["dent", "No repair made", "Seal lost", "Door torn"],
+      body: "A dent can still hold air. Aim at the closed side door and look for “Door sealed”. At “Brace frame”, press F or Triangle. “Frame braced” confirms the repair to the frame. Keep looking at the door to check for a leak.\nClose the door before spraying. For “Seal lost”, spray foam along the seal. For “Door torn”, spray into the tear. Check again after opening and closing the door. If it says “Hull still leaks”, hold O to find the other holes.",
+      picture: {
+        src: "/0499-tear.webp",
+        alt: "Above a split in Swift’s door, the prompt reads “Frame braced · Door torn · Foam the tear”.",
       },
     },
     {

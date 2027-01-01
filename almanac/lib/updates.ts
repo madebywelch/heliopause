@@ -2,6 +2,9 @@ import { builds } from "./builds";
 import { entries } from "./entries";
 
 const buildPictures: Record<string, [string, string]> = {
+  "0501": ["multi-tool", "/tool-ring.webp"],
+  "0500": ["ores", "/0500-graphite.webp"],
+  "0499": ["swift", "/0499-tear.webp"],
   "0498": ["getting-started", "/0486-socket.webp"],
   "0497": ["first-flight", "/drawing-0491-brake.webp"],
   "0496": ["first-flight", "/0496-name.webp"],
@@ -117,11 +120,23 @@ export function buildPicture(number: string) {
 
 // Pick the picture of the action when the entry cover shows something else.
 const illustrations: [string, string, string?][] = [
+  ["Sign in to see your reserved", "first-flight", "/0496-name.webp"],
+  ["Marked graphite", "multi-tool", "/tool-ring.webp"],
+  ["Graphite stands above", "ores", "/0500-graphite.webp"],
+  ["Fill the oil canister anywhere", "liquids", "/0500-seep.webp"],
+  ["In Vesper’s terrain preview, herds", "vesper", "/0494-grove.webp"],
+  ["Hear steel the moment", "furnace", "/0417-furnace.webp"],
+  ["Multiplayer explains", "first-flight", "/0500-join.webp"],
+  ["Swift's door shows", "swift", "/0499-tear.webp"],
+  ["See your oxygen reserve", "first-flight", "/0499-air.webp"],
+  ["Hear Vesper's rivers", "vesper", "/0499-bank.webp"],
+  ["Ferns and tall grass", "vesper", "/0499-iron.webp"],
+  ["Ore quests keep", "ores", "/0499-pulse.webp"],
   ["Power the furnace lists braking", "getting-started", "/power-port-open.webp"],
+  ["Getting started shows where to land Swift", "getting-started", "/0486-socket.webp"],
   ["Sign in to use your reserved", "first-flight", "/0496-name.webp"],
   ["In the terrain preview, Swift lands", "vesper", "/0494-grove.webp"],
   ["Building a shelter near Pocketbills", "pocketbill"],
-  ["Getting started shows where to land Swift", "getting-started", "/0486-socket.webp"],
   ["The quest shows how to level Swift", "getting-started", "/drawing-0491-level.webp"],
   ["In the terrain preview, Swift’s ramp", "vesper", "/0494-grove.webp"],
   ["Prompts and the Almanac now call", "power-post", "/power-port-open.webp"],
@@ -186,7 +201,7 @@ const illustrations: [string, string, string?][] = [
   ["The selected ore arrow", "ores", "/0455-arrow.webp"],
   ["Smoother outside view", "first-flight", "/swift-fans.webp"],
   ["Swift's controls appear", "swift", "/0454-door.webp"],
-  ["Oil canisters show", "liquids", "/oil-canister.webp"],
+  ["Oil canisters show", "liquids", "/0500-seep.webp"],
   ["Your visor follows", "getting-started", "/0453-quests.webp"],
   ["Ore shows its name", "ores", "/0452-ore.webp"],
   ["First iron marks", "getting-started", "/0451-iron.webp"],
@@ -222,7 +237,7 @@ const illustrations: [string, string, string?][] = [
   ["Walk into the Swift", "swift", "/0420-steps.webp"],
   ["Hold Touchpad", "first-flight", "/0418-touchpad.webp"],
   ["Paused flight hints", "first-flight", "/0417-pause.webp"],
-  ['"Joining your crew"', "first-flight", "/join-mega-server.webp"],
+  ['"Joining your crew"', "first-flight", "/0500-join.webp"],
   ["Shorter hints in settings", "furnace", "/0417-furnace.webp"],
   ["Placement prompts", "home", "/tool-builder.webp"],
   ["Quests guide building", "getting-started", "/home-lived-hearth.webp"],

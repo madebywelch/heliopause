@@ -11,7 +11,7 @@ export default {
   keywords: ["worlds", "planets", "starting planet", "first planet", "cave"],
   order: 2,
   since: "0008",
-  changed: "0496",
+  changed: "0500",
   related: ["liquids", "system", "ochre", "lumen", "rime"],
   summary: "Vesper is the green planet where a new journey begins.",
   action: "Follow the red stones across the valley to find iron for your first steel.",
@@ -22,6 +22,16 @@ export default {
     alt: "Sunlight breaks through the clouds over a valley of drooping trees on Vesper.",
   },
   sections: [
+    {
+      // Runtime/RiverAudio.cs (ListenRiver, Screen), Soundscape.cs.
+      heading: "Listen from the bank",
+      keywords: ["river", "waterfall"],
+      body: "On Vesper, listen for running water up to 68 m away and waterfalls up to 120 m away. A ridge between you and the water muffles the sound. Step onto the bank and turn to locate the drop.",
+      picture: {
+        src: "/0499-bank.webp",
+        alt: "Sunlight catches ripples beside a grassy riverbank on Vesper.",
+      },
+    },
     {
       // Runtime/JourneyStart.cs (spurs), ReliefMap.cs (DefaultTerrain), Relief.cs (Tributary, Bay).
       heading: "The inlet in journeys started in 0460 to 0462",
@@ -53,17 +63,19 @@ export default {
     },
     {
       // LandingSite.cs (SurveyHome), ReliefMap.cs (DefaultTerrain), LandingBake.cs (FitsCrew).
+      // Runtime/FloraField.cs, FloraPasture.cs, Strata.cs (Outcrop).
       heading: "The iron trail",
-      body: "In the western bay, look across the landing clearing for a herd within walking distance. Check ahead of Swift for rust-red iron rocks. Swift’s map already names the graphite, quartz and copper deposits. Your starting 180 kg of supplies will cover a furnace and the post that feeds it power.",
+      body: "In the western bay, look across the landing clearing for a herd within walking distance. Look ahead of Swift for gaps in the ferns and tall grass. They thin out around exposed ore. Red stripes across grey rock mark iron. Swift’s map already names the graphite, quartz and copper deposits. Your starting 180 kg of supplies will cover a furnace and the post that feeds it power.",
       picture: {
-        src: "/reef.webp",
-        alt: "Red rock breaks through the soil in a line between the trees.",
+        src: "/0499-iron.webp",
+        alt: "Rust-red bands cross grey rocks on a patch of bare soil at the edge of the woods.",
       },
     },
     {
       // LandingSite.cs (SurveyHome), LandingPlaces.cs, LandingBake.cs (Rate, FitsCrew).
+      // LifeSurvey.cs (Glades, Hollows), LandingSite.cs (Clearings).
       heading: "The terrain preview",
-      body: "Look for the nearest trees within 32 m of Swift’s ramp. Gaps between the ferns and bushes form paths into the woods. A crew host and a solo pilot with the same starting seed land in the same clearing.",
+      body: "Look for the nearest trees within 32 m of Swift’s ramp. Look past the edge of the clearing for grazing herds. Reedharts favour damp, open ground. Gaps between the ferns and bushes form paths into the woods. A crew host and a solo pilot with the same starting seed land in the same clearing.",
       picture: {
         src: "/0494-grove.webp",
         alt: "Sunlight reaches a clearing between two stands of trees with long, drooping branches.",

@@ -10,7 +10,7 @@ export default {
   name: "Oil and brine",
   keywords: ["fluids", "petroleum", "oil canister", "salt water", "pillow tank", "suction limit"],
   since: "0119",
-  changed: "0482",
+  changed: "0500",
   related: [
     "turnstone",
     "wells",
@@ -56,10 +56,10 @@ export default {
     {
       // Runtime/Substance.cs (Print.Table), Items.cs (OilCapacity), GroundHand.cs (Dip), HeldTools.cs, CarryCasting.cs, OilCan.cs, CrewHose.cs, CanSound.cs, Soundscape.cs.
       heading: "Fill an oil canister",
-      body: "As captain, print an Oil canister from 3 steel aboard ship. Guests can fill canisters here too. On foot, aim the canister at the wet centre of the seep from within 2.5 m. When “Fill canister” appears, hold the left mouse button or R2. Watch the oil climb your clear hose or a crewmate’s. The bubbles go quiet, the canister gulps and the prompt counts up in litres. After about 4 seconds you’ll see “Canister full” at 20 L. The oil comes from the same bed as the drill.",
+      body: "As captain, print an Oil canister from 3 steel aboard ship. Guests can fill canisters here too. On foot, aim at any wet part of the seep within 2.5 m. The wet edge works too. At “Approach the seep”, step closer. At “Aim further in”, move your aim towards the centre. When “Fill canister” appears, hold the left mouse button or R2. Watch the oil climb your clear hose or a crewmate’s. The bubbles go quiet, the canister gulps and the prompt counts up in litres. After about 4 seconds you’ll see “Canister full” at 20 L. The oil comes from the same bed as the drill.",
       picture: {
-        src: "/oil-canister.webp",
-        alt: "A white canister held over black oil shows 8.5 L above a partly filled amber bar.",
+        src: "/0500-seep.webp",
+        alt: "The hose dips into the wet edge of a black seep. Both the prompt and the canister read 2.0 L.",
       },
     },
     {

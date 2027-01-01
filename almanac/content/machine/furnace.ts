@@ -7,7 +7,7 @@ export default {
   name: "Furnace",
   keywords: ["smelter", "smelting", "large printer", "print suits"],
   since: "0098",
-  changed: "0495",
+  changed: "0500",
   hero: photos.furnace,
   summary: "An electric furnace melts ore into bars for building and printing.",
   action: "Craft it in your backpack and place it on a finished floor clear of the door.",
@@ -58,7 +58,7 @@ export default {
       // HomeBoard.cs (prompt), HomeFire.cs (FireReading), Crafting.cs (PrinterPrompt), HomeYard.cs (Supply), MakerSound.cs.
       heading: "Check progress with empty hands",
       keywords: ["hand prompt", "cable", "drawer", "missing ore"],
-      body: "Aim at the furnace to see what’s melting or what it needs. If you placed a post, follow the floor cable to it when Swift feeds the furnace. On home power the cable runs into the floor. Listen for the hum, the pour and the ring of a bar landing in the drawer.\nAim at a printer to check the time left or see what’s missing. When the prompt changes to Take, press E.",
+      body: "Aim at the furnace to see what’s melting or what it needs. If you placed a post, follow the floor cable to it when Swift feeds the furnace. On home power the cable runs into the floor. Listen for the hum and the pour. The ring means the bars are ready to take from “Bars out”.\nAim at a printer to check the time left or see what’s missing. When the prompt changes to Take, press E.",
       picture: photos.printer,
     },
     {

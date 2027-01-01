@@ -7,7 +7,7 @@ import { highPort, photos } from "../../lib/home";
 export default {
   name: "Getting started",
   since: "0399",
-  changed: "0497",
+  changed: "0501",
   keywords: ["first hour", "beginner", "new player", "walkthrough"],
   summary: "Your first hour on Vesper starts aboard Swift.",
   action:
@@ -34,6 +34,7 @@ export default {
   sections: [
     {
       // SessionDisplay.cs, LoadingView.cs, WayIn.cs, Pipelines.cs, JourneyQuests.cs (BeginQuests, AdvanceQuestPin).
+      // Tools/Updater/src/account/mod.rs and draw.rs.
       heading: "Start a new journey",
       // Runtime/WayIn.cs (PrepareShaders), Tools/Windows/WindowsBuilder.cs.
       keywords: [
@@ -48,7 +49,7 @@ export default {
         src: "/0413-menu.webp",
         alt: "New journey is highlighted above Creative in the menu beside Kestrel on the dunes.",
       },
-      body: "On a Windows 10 or 11 PC, download Heliopause. Open HeliopauseSetup.exe in Downloads. PlayerGames LLC signed the installer. If Windows warns you or blocks it, leave protection on and ask for help using the Discord link on the download page.\nCheck the download size above Install, then choose Install.\nChoose Play, then New journey. On Windows your ship stays in view while the game loads. On Direct3D 12 and Vulkan, “Preparing shaders” gets the flight graphics ready before you enter the cabin. On Mac, New journey now skips the long pause just before you see the door.\nThe game saves as you go. Next time, check your ship and location beside Continue.\nYou wake inside Swift. Look at the top left of your visor for First iron. Your visor follows each unfinished quest automatically through “A light to carry”.",
+      body: "On a Windows 10 or 11 PC, download Heliopause. Open HeliopauseSetup.exe in Downloads. PlayerGames LLC signed the installer. If Windows warns you or blocks it, leave protection on and ask for help using the Discord link on the download page.\nCheck the download size above Install, then choose Install.\nChoose Play to fly as a guest. To see your reserved pilot name first, choose Sign in on the launcher and finish in your browser. Then choose Play.\nIn the game, choose New journey. On Windows your ship stays in view while the game loads. On Direct3D 12 and Vulkan, “Preparing shaders” gets the flight graphics ready before you enter the cabin. On Mac, New journey now skips the long pause just before you see the door.\nThe game saves as you go. Next time, check your ship and location beside Continue.\nYou wake inside Swift. Look at the top left of your visor for First iron. Your visor follows each unfinished quest automatically through “A light to carry”.",
     },
     {
       // PlaceMarks.cs and QuestWindow.cs (FirstIronMark, StarterRock).
@@ -102,13 +103,15 @@ export default {
     },
     {
       // QuestText.cs (MeltCost, WorkshopShort, Heat), JourneyNext.cs (Workshop).
-      // Runtime/JourneyStart.cs (bay), Journey.cs (BaySchist), PlaceMap.cs (RememberHome), QuestText.cs (AtOre, OreFlight, DigGraphite, SurfaceFlight, ReleaseThrust, LandingStep).
+      // Runtime/JourneyStart.cs (bay), Journey.cs (BaySchist), PlaceMap.cs (RememberHome), QuestText.cs (AtOre, OreFlight, Mine, SurfaceFlight, ReleaseThrust, LandingStep).
+      // SwiftModel.cs (AimChair), OreSweep.cs, FreightPin.cs (OreLead).
+      // QuestText.cs (Mine, SelectDig, Equip), GroundTool.cs (Range).
       heading: "Find graphite",
       picture: {
         src: "/drawing-0466-survey.webp",
         alt: "At the main landing site, quartz lies north of Swift, graphite farther north and copper southeast.",
       },
-      body: "When “Find graphite” appears on your visor, return to Swift. Press E or Square to sit at the helm. Check the left screen for Ore. If it reads Wildlife, switch with N or D-pad down → More → Scanner mode. Scan for ore with Tab or D-pad down → More → Scan pulse. Look for two stacked layers beside “Graphite” on the left screen. Follow the Graphite arrow. On journeys started from build 0466 it points about 600 to 700 m from your landing site. Older saves can put graphite farther away.\nStart the engines with I or D-pad left. Hold Space or R2 to lift off. When the visor says to climb, keep holding to clear the trees. If you’re upside down, press R once or choose D-pad down → More → Level the ship. Wait for Swift to level out. If prompted to turn, use the mouse or right stick. Fly forward with W or the left stick.\nWhen the visor or flight panel says to brake, release thrust and tap X or Circle once. At BRAKING, wait. Over the mark, keep the gear up until the visor says to lower it. Use L or D-pad up to raise or lower it. Hold C or L2 to descend and release when the visor says to coast. Brake again when prompted. Over flat, dry ground, hold only C or L2 until touchdown. Let go before touchdown to hover.\nPress F or Triangle to leave the helm. Follow the arrow to the side door. Outside, the arrow points to the ore. Look for dark Graphite schist under the stacked layers. Select Dig on the multi-tool. If the visor shows a depth in metres, keep digging at the Graphite mark until you collect one lump. Otherwise dig the exposed rock.",
+      body: "When “Find graphite” appears on your visor, return to Swift. Aim at the pilot seat or just beside it and press E or Square to sit down. Check the left screen for Ore. If it reads Wildlife, switch with N or D-pad down → More → Scanner mode. Scan for ore with Tab or D-pad down → More → Scan pulse. Look for two stacked layers beside “Graphite” on the left screen. Follow the Graphite arrow. Match the distance on the marker to the one on your quest. Another pulse keeps the same find even if you’ve flown closer to another deposit. On journeys started from build 0466 it points about 600 to 700 m from your landing site. Older saves can put graphite farther away.\nStart the engines with I or D-pad left. Hold Space or R2 to lift off. When the visor says to climb, keep holding to clear the trees. If you’re upside down, press R once or choose D-pad down → More → Level the ship. Wait for Swift to level out. If prompted to turn, use the mouse or right stick. Fly forward with W or the left stick.\nWhen the visor or flight panel says to brake, release thrust and tap X or Circle once. At BRAKING, wait. Over the mark, keep the gear up until the visor says to lower it. Use L or D-pad up to raise or lower it. Hold C or L2 to descend and release when the visor says to coast. Brake again when prompted. Over flat, dry ground, hold only C or L2 until touchdown. Let go before touchdown to hover.\nPress F or Triangle to leave the helm. Follow the arrow to the side door. Outside, the arrow points to the ore. Look for dark Graphite schist under the stacked layers. On new solo journeys in the western bay, it sticks up above the soil. Walk within 6 m of the Graphite mark. Follow the visor prompt to equip the multi-tool. To switch to Dig, hold backquote (`) or D-pad down, move up and release. If the visor shows a depth in metres, keep digging at the Graphite mark until you collect one lump. Otherwise dig the exposed rock.",
     },
     {
       // QuestText.cs (ReturnHome, SurfaceFlight, LandingStep, LeaveShip), PlaceMap.cs (HomeLabel), HomeLedger.cs (HomeCable.Length).
@@ -130,9 +133,10 @@ export default {
     highPort,
     {
       // Runtime/Substance.cs (Smelt.Table, Batch), Maker.cs (Quest.Steel), QuestText.cs (Heat, Melt), QuestWindow.cs (TrayTarget).
+      // MakerSound.cs (Bars), MakerFurnace.cs.
       heading: "First steel",
       picture: photos.furnace,
-      body: "With empty hands, press E or Square at the furnace. Shift-click each lump or select it and press Triangle to move it to “Ore in”. Load iron first, then one lump of graphite. Each melt uses one lump of iron and a quarter of the graphite. At “Wait for the steel”, look for the glowing coil around the pot. The first bar in the tray completes First steel and earns your pilot one point. Shift-click or press Triangle to take steel from the lower rows marked “Bars out”.",
+      body: "With empty hands, press E or Square at the furnace. Shift-click each lump or select it and press Triangle to move it to “Ore in”. Load iron first, then one lump of graphite. Each melt uses one lump of iron and a quarter of the graphite. At “Wait for the steel”, look for the glowing coil around the pot. Listen for a ring as the steel lands in “Bars out”. The first bar in the tray completes First steel and earns your pilot one point. Shift-click or press Triangle to take steel from the lower rows marked “Bars out”.",
     },
     {
       // Runtime/QuestText.cs (LightStep, Gather), Crafting.cs (Plain), Ore.cs, Substance.cs (Print.Table).
@@ -175,8 +179,9 @@ export default {
     },
     {
       // Runtime/JourneyQuests.cs (personal progress), Substance.cs (Print.Table), QuestText.cs.
+      // GroundHand.cs (Dip), Drilling.cs (Wet).
       heading: "Oil canister",
-      body: "For the optional oil trip, open Quests and pin “Oil canister”. Print a 20 L canister aboard Swift for three steel bars. Choose Take.\nAt the black seep near your first landing spot, hold the canister and aim at the wet centre. Hold left click or R2. When the gauge rises above zero, you have oil to take home.",
+      body: "For the optional oil trip, open Quests and pin “Oil canister”. Print a 20 L canister aboard Swift for three steel bars. Choose Take.\nAt the black seep near your first landing spot, hold the canister and aim at any wet patch within 2.5 m, even at the edge. At “Fill canister”, hold left click or R2. When the gauge rises above zero, you have oil to take home.",
       picture: {
         src: "/oil-canister.webp",
         alt: "A white canister draws oil through a hose at a seep. Its gauge reads 8.5 L.",

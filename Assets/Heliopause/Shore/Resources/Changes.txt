@@ -1,3 +1,8 @@
+0503
+- Air slows your ship faster when you cut thrust
+- The Almanac shows how to seal Swift's door and dig marked graphite
+- Smaller waves leave shorter trails of foam on Vesper's shores
+
 0502
 - Your flight now saves while Swift lies on her side
 - Hold Dig on a copper vein to catch exposed ore as the soil clears

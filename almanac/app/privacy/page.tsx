@@ -14,6 +14,10 @@ export default function ReportPrivacy() {
           and details about your game and device.
         </p>
         <p>
+          If you’re signed in, you can send temporary proof of sign-in with your report. If your
+          account is trusted, the game director can receive your note, screenshot and build number.
+        </p>
+        <p>
           We use your report to investigate the problem. Our team and outside services that help us
           check reports may see it.
         </p>

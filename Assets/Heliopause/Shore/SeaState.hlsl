@@ -129,6 +129,11 @@ Surge ShoreWave(float2 p, float depth, float2 coast)
     float body = swell*limit*rsqrt(swell*swell+limit*limit)*inshore;
     o.height = body*lerp(size.x,size.y,rise)*(max(rise,back)-.36);
     float2 broken = smoothstep(.75,1.2,swell*size/limit)*inshore*smoothstep(.02,.12,swell);
+    // Over a flat shelf the depth limit alone puts every crest in full
+    // foam. Taper the white water over the shoaling distance of each
+    // wave, using the same minimum beach slope as the wash in SurfFoam.
+    float2 reach = max(.01,swell*size)/.045;
+    broken *= 1-smoothstep(.25,1.30,max(0,coast.x)/reach);
     o.breaking = broken.x;
     o.next = broken.y;
     float landed = o.wave==wave ? size.x : WaveSize(q,o.wave);

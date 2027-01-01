@@ -198,7 +198,7 @@ namespace Heliopause
                         thrust.y*=Mathf.SmoothStep(0,1,stroke);
                     }
                     else if(contact) thrust.y=Mathf.Max(0,thrust.y-force)*(1-relief);
-                    acceleration+=thrust+Drag(wind-v,density,rotation,mass.DragScale);
+                    acceleration+=thrust+Drag(wind-v,density,rotation,mass.DragScale,wind);
                 }
                 v+=acceleration*step;
                 var slew=spin;

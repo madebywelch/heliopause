@@ -17,7 +17,7 @@ import {
 export default {
   name: "Ores",
   since: "0070",
-  changed: "0486",
+  changed: "0501",
   related: [
     "cellarer",
     "soil-hose",
@@ -61,7 +61,7 @@ export default {
     {
       // Runtime/OreSweep.cs (QuestReturn, Tick), PulseOverlay.cs (ScanMarks, LabelDeposits).
       heading: "From the air",
-      body: "A new journey starts with the helm scanner set to Ore. If it reads Wildlife, press N to switch. Choose PULSE or press Tab. On a controller, open More with D-pad down and choose Scan pulse.\nIf your pinned quest needs ore, the pulse follows the nearest matching deposit in range. On Vesper, if no match is in range, the scanner can still point to the nearest surveyed deposit of graphite, quartz or copper matching your quest.\nThe left screen shows the selected deposit’s sign and name. Look for three stripes beside IRON. When a deposit lights up, a line points from its name and distance to the glowing outline. If several veins of the same ore share a label, it gives the distance to the nearest one.",
+      body: "A new journey starts with the helm scanner set to Ore. If it reads Wildlife, press N to switch. Choose PULSE or press Tab. On a controller, open More with D-pad down and choose Scan pulse.\nIf your pinned quest needs ore, the first pulse follows the nearest matching deposit in range. On Vesper, if no match is in range, the scanner can still point to the nearest surveyed deposit of graphite, quartz or copper matching your quest.\nThe left screen shows the selected deposit’s sign and name. Look for three stripes beside IRON. When a deposit lights up, a line points from its name and distance to the glowing outline. If several veins of the same ore share a label, it gives the distance to the nearest one.",
       picture: {
         src: "/0472-scope.webp",
         alt: "Swift’s left screen shows three stripes beside IRON and a turn of 30° to the right.",
@@ -88,12 +88,23 @@ export default {
       },
     },
     {
-      // Runtime/QuestText.cs (GraphiteFlight, LandingStep), PlaceMarks.cs, PulseOverlay.cs.
-      heading: "Fly to the graphite",
-      body: "With Find graphite pinned, watch the top left of the windscreen. Start the engines with I and hold Space to lift off. Steer towards the arrow and press W to fly. When the quest says to brake, tap X or Circle. Wait for Swift to slow down. If the gear is up, lower it with L or D-pad up. Over flat, dry ground, hold only C or L2 until touchdown.\nOlder journeys can put graphite farther away. On foot, walk towards the marker and watch the distance shrink. Select Dig and aim at the patch of ground under the marker.",
+      // Runtime/OreSweep.cs, QuestWindow.cs, FreightPin.cs (OreLead).
+      heading: "Which deposit is mine?",
+      body: "Match the name and distance under your quest to the marker. Here the quest points to quartz 685 m away. The closer white outlines are other deposits. Another pulse keeps your target even if it’s now beyond scan range. Once you mine it out, a new pulse can pick another find.",
       picture: {
-        src: "/0470-lift.webp",
-        alt: "Find graphite prompts the pilot to hold Space. In this flight the arrow points to graphite 2.7 km away.",
+        src: "/0499-pulse.webp",
+        alt: "A light to carry shows Quartz 685 m. Two other quartz deposits glow at 459 m and 607 m.",
+      },
+    },
+    {
+      // Runtime/QuestText.cs (GraphiteFlight, LandingStep), PlaceMarks.cs, PulseOverlay.cs.
+      // Journey.cs (Start), Strata.cs (StandingSchist), ReliefMap.cs (DefaultTerrain).
+      // QuestText.cs (Mine, SelectDig, Equip), GroundTool.cs (Range).
+      heading: "Fly to the graphite",
+      body: "With Find graphite pinned, watch the top left of the windscreen. Start the engines with I and hold Space to lift off. Steer towards the arrow and press W to fly. When the quest says to brake, tap X or Circle. Wait for Swift to slow down. If the gear is up, lower it with L or D-pad up. Over flat, dry ground, hold only C or L2 until touchdown.\nOlder journeys can put graphite farther away. On foot, walk towards the marker and watch the distance shrink. On solo journeys started in Vesper’s western bay from build 0500, look for dark, shiny ridges sticking out of the soil. Within 6 m of the Graphite mark, Find graphite prompts you to equip the multi-tool or switch to Dig. Aim at the exposed rock. In older saves the graphite can lie underfoot. Dig at the marker if it shows a depth.",
+      picture: {
+        src: "/0500-graphite.webp",
+        alt: "Silver streaks catch the light on two dark ridges of graphite above the soil on Vesper.",
       },
     },
     {
@@ -107,8 +118,9 @@ export default {
     },
     {
       // Runtime/ColonyCellarer.cs (Spoil, Chimney) and HandheldScanner.cs (ReadOre).
+      // Runtime/Strata.cs (Lens, Regional), HandheldScanner.cs (SurfaceOre).
       heading: "On foot",
-      body: "Look for a line of stained rock where few plants grow. Loose stones of the same colour lie downhill from it, so walk up the trail. Aim the life detector at bare rock to read the ore and its grade. If it says ALTERED, there is no ore on top, but some may lie below.",
+      body: "Look for a line of stained rock where few plants grow. Loose stones of the same colour lie downhill from it, so walk up the trail. Select Scan on the multi-tool and hold the right mouse button over bare rock to read the ore and its grade. ALTERED means ore may lie below.\nIn Vesper’s terrain preview, “Nearby” can pick up exposed iron, graphite, quartz or copper within 2 m of your aim on undisturbed ground. Sweep across the rock until the distance from your aim shrinks and “Nearby” disappears with the ore name still showing. Switch to Dig and aim at that spot.",
       picture: {
         src: "/ores-line.webp",
         alt: "A line of rust-stained rocks sticks out of the snow, the top of a gold vein.",
