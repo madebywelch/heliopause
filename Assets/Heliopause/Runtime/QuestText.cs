@@ -246,8 +246,21 @@ namespace Heliopause
                 if(!EngineOn) return $"{FlightKey("I",Btn.Left)}   Start the engines.";
                 return LandingStep();
             }
-            // Circle releases a hold on the pad. Keep forward thrust neutral until the stop.
-            string Braking() => pad?$"Centre {FlightKey("W",Btn.LS)} while Swift brakes.":$"Release {FlightKey("W",Btn.LS)} while Swift brakes.";
+            // Circle releases an existing hold. Thrust can cancel it after a brake tap.
+            string ReleaseThrust()
+            {
+                var input=Hands;
+                string forward=FlightKey("W",Btn.LS);
+                if(input.Climb>0)
+                {
+                    string rise=FlightKey("Space",Btn.R2);
+                    return input.Go>0?$"Release {forward} and {rise}":$"Release {rise}";
+                }
+                if(input.Climb<0) return $"Release {FlightKey("C",Btn.L2)}";
+                if(input.Go>0) return pad?$"Centre {forward}":$"Release {forward}";
+                return input.Go!=0 || input.Side!=0?"Release thrust":null;
+            }
+            string Braking() => ReleaseThrust() is string action?$"{action} while Swift brakes.":"Wait for Swift to slow down.";
             string LandingStep()
             {
                 if(SafeBraking || !SoftSink && !Local.Sprung && (PilotSpeed>HullDamage.GearLimit || LandingHoldAvailable && !Holding))
@@ -263,6 +276,15 @@ namespace Heliopause
                 if(!EngineOn) return $"{FlightKey("I",Btn.Left)}   Start the engines.";
                 if(Settled || Local.Lifting) return $"Hold {FlightKey("Space",Btn.R2)} to lift off.";
                 if(SafeBraking) return Braking();
+                // Match the flight panel's TERRAIN and descent brakes, including BRAKE NOW
+                // after the terrain forecast clears. They take priority even over landing.
+                float limit=Local.Clearance<40 && WaterSite?HullDamage.WaterLimit:HullDamage.GearLimit;
+                if(Warning is { Seconds: >0 } || Local.Active && VerticalSpeed< -limit)
+                {
+                    if(Holding) return Braking();
+                    string brake=$"Tap {FlightKey("X",Btn.Circle)} to brake.";
+                    return ReleaseThrust() is string action?$"{action}. {brake}":brake;
+                }
                 float distance=course.magnitude;
                 // Leave room for the power cable between Swift and the post.
                 float stop=returning?HomeCable.Length/2:25;
@@ -271,9 +293,9 @@ namespace Heliopause
                 var velocity=PilotVelocity;
                 float speed=MathF.Sqrt(velocity.x*velocity.x+velocity.z*velocity.z);
                 // Finish the stop before asking for thrust again if we fall short.
-                if(speed>1 && Holding) return Braking();
+                if(PilotSpeed>1 && Holding) return Braking();
                 // Leave room above the trees and allow three seconds to arrest a descent.
-                if(Local.Clearance<40+3*MathF.Max(0,-velocity.y) || Warning is { Seconds: >0 })
+                if(Local.Clearance<40+3*MathF.Max(0,-velocity.y))
                     return $"Hold {FlightKey("Space",Btn.R2)} to climb.";
 
                 if(speed>1)
@@ -281,6 +303,10 @@ namespace Heliopause
                     float approach=ProximityFlight.LevelApproachDistance(speed,Altitude,Mass.AccelerationScale);
                     if(distance<=approach+stop) return $"Tap {FlightKey("X",Btn.Circle)} to brake near {target}.";
                 }
+                // Steering cancels leveling, and a second press toggles it off.
+                if(Leveling) return "Wait for Swift to level out.";
+                if(UpsideDown && !Local.Sprung && !Local.Tumbling && !Waterborne)
+                    return pad?$"{more}   Choose More, then Level the ship.":$"{FlightKey("R",Btn.List)}   Level Swift.";
                 string destination=returning?target:target+" mark";
                 float bearing=Mathf.Atan2(course.x,course.y)*Mathf.Rad2Deg;
                 float turn=Mathf.DeltaAngle(Attitude.x,bearing);

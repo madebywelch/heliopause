@@ -31,6 +31,14 @@ namespace Heliopause
             }
         }
 
+        internal static bool FitsCrew(LandingSite host, uint seed)
+        {
+            var sites = new LandingSite[FirstBerths];
+            sites[0] = host;
+            (range, cell, survey) = (NearRange, 0, seed);
+            return SurveyGroup(sites, 1) == sites.Length;
+        }
+
         internal static IEnumerable<(LandingSite site, (float score,string row) rating)> Candidates()
         {
             // A previous survey can supply coordinates, never cached verdicts.
@@ -56,10 +64,7 @@ namespace Heliopause
                 Current = site;
                 var (score,row) = LandingBake.Rate(site,tiles);
                 if (score<=0) return false;
-                var sites = new LandingSite[FirstBerths];
-                sites[0] = site;
-                (range, cell, survey) = (NearRange, 0, SiteSeed(0,x,z));
-                if (SurveyGroup(sites, 1) != sites.Length) return false;
+                if (!FitsCrew(site, SiteSeed(0,x,z))) return false;
                 used.Add((x >> 8, z >> 8));
                 row += FormattableString.Invariant($",{ore.Iron:F1},{ore.Copper:F1},{ore.Quartz:F1},{ore.Graphite:F1},{ore.Oil:F1},{score:F3}");
                 progress.WriteLine($"{draw},{row}");
@@ -227,6 +232,20 @@ namespace Heliopause
                 if (pool.Count < Count) throw new Exception($"Only {pool.Count} legal berths");
                 var picks = pool.OrderByDescending(p => p.rating.score).Take(Count)
                     .OrderBy(p => SiteSeed(0,(int)p.site.East,(int)p.site.North)).ToList();
+                // ForCrew starts its search with the one-based session seed.
+                // Keep the same rated sites and only trade slots if both groups fit.
+                for (int i = 0; i < picks.Count; i++)
+                {
+                    uint seedAtSlot = (uint)i + 1;
+                    if (LandingSite.FitsCrew(picks[i].site, seedAtSlot)) continue;
+                    int j = (i + 1) % picks.Count;
+                    while (j != i && !(LandingSite.FitsCrew(picks[i].site, (uint)j + 1) &&
+                                      LandingSite.FitsCrew(picks[j].site, seedAtSlot)))
+                        j = (j + 1) % picks.Count;
+                    if (j == i) throw new Exception($"No crew swap for seed {seedAtSlot}");
+                    Debug.Log($"RELIEF swapping crew seeds {seedAtSlot} and {j+1}");
+                    (picks[i], picks[j]) = (picks[j], picks[i]);
+                }
                 string folder = Environment.GetEnvironmentVariable("OUT") ?? ".";
                 using var csv = File.CreateText(Path.Combine(folder,"landings.csv"));
                 using var code = File.CreateText(Path.Combine(folder,"LandingPlaces.cs"));

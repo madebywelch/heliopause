@@ -1,3 +1,8 @@
+0491
+- When Swift is upside down, quests show how to level her first
+- Vesper crew hosts start in the same clearing as solo pilots
+- The quest now says to brake when Swift warns you to brake
+
 0490
 - After the hand lamp, fly copper home in an ore box
 - Gravel lies in tighter patches on Vesper's Sun flats
