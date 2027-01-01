@@ -1,3 +1,11 @@
+0506
+- Run past Swift's rear engine without losing sight of the path
+- The lamp quest marks Swift's door and helm before the next ore
+- The hand lamp quest guides you home once you have both ores
+- Follow quartz and copper marks for the lamp without scanning again
+- Walk into Swift's open door to climb in when the steps are blocked
+- Quests tell you to stow the power cable when your hands are full
+
 0505
 - Swift's quest guide calls for braking sooner at high speed
 - Find graphite no longer asks you to raise the gear to land

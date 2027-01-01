@@ -123,7 +123,7 @@ namespace Heliopause
         }
 
         bool parted;
-        public bool GravityWalk => !AtWindow && (OverSill ? sky : game.steps.Overturned || game.Fall?.Afoot==true ||
+        public bool GravityWalk => !AtWindow && (OverSill ? sky || boarding : game.steps.Overturned || game.Fall?.Afoot==true ||
             !game.Hovering && !game.InOrbit && !game.WaterSite && (game.steps.Steep(body.position) ||
             (game.Rotation*Vector3.up).y<.9999f && (game.Outside || AcrossSill())));
 

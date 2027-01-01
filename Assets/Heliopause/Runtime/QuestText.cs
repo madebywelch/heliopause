@@ -4,7 +4,7 @@ using Tool=Heliopause.Inventory.Tool;
 
 namespace Heliopause
 {
-    internal enum QuestStage { None, Supplies, Craft, Belt, Select, Place, Connect, Melt, PickBox, LowerBox, HangBox }
+    internal enum QuestStage { None, Supplies, Craft, Belt, Stow, Select, Place, Connect, Melt, PickBox, LowerBox, HangBox }
     internal enum OilTarget { None, Seep, Inlet }
 
     // The display can match the active control without parsing translated instructions.
@@ -171,13 +171,14 @@ namespace Heliopause
             string Mine(Matter ore)
             {
                 bool digging=Pack.Function==Tool.Mover;
-                if(ore!=Matter.Graphite) return digging?Dig(ore):Scan(ore);
-                if(digging && Cutter.Mining is { Aimed:true, Ore:Matter.Graphite }) return Dig(ore);
-                if(Map.Guidance(OceanWorld.World) is not { Kind:PlaceKind.Ore } pin || pin.Name!=Crafting.Plain(Matter.Graphite) ||
+                if(ore!=Matter.Graphite && quest!=(int)Quest.Lamp) return digging?Dig(ore):Scan(ore);
+                if(digging && Cutter.Mining is { Aimed:true } face && face.Ore==ore) return Dig(ore);
+                if(Map.Guidance(OceanWorld.World) is not { Kind:PlaceKind.Ore } pin || pin.Name!=Crafting.Plain(ore) ||
                     !Standing(out _,out double lat,out double lon)) return digging?Dig(ore):Scan(ore);
                 if(Course(this,lat,lon,pin.Latitude,pin.Longitude).magnitude>GroundTool.Range)
-                    return digging?"Walk to the Graphite mark.":Scan(ore);
+                    return digging || quest==(int)Quest.Lamp?$"Walk to the {pin.Name} mark.":Scan(ore);
                 if(!digging) return SelectDig();
+                if(ore!=Matter.Graphite) return Dig(ore);
                 var depth=Cutter.GraphiteDepth(pin.Latitude*OceanWorld.Radius,pin.Longitude*OceanWorld.Radius);
                 return depth>0?$"Hold {dig} at the mark. Graphite is {depth:0.0} m below the surface.":
                     $"Hold {dig} at the Graphite mark.";
@@ -429,6 +430,12 @@ namespace Heliopause
                 }
                 if(slot>=Inventory.BeltSize)
                     return new($"{packKey}   Move the {name} to your belt.",kind,stage:QuestStage.Belt,slot:slot);
+                // The belt does not answer while a hand holds the cable.
+                if(Home.Carried is HomeSite tied)
+                {
+                    string reel=tied.CableOutlet(out var from) && from.Kind==HomeKind.FieldDoor?"shelter socket":"power post";
+                    return new($"Stow the power cable at the {reel} to free your hands.",HomeKind.PowerPost,stage:QuestStage.Stow);
+                }
                 if(Pack.HeldFitting!=kind)
                 {
                     string key=pad?BeltButton(slot):KeyMap.Cap($"Digit{slot+1}");
@@ -438,7 +445,7 @@ namespace Heliopause
             }
             // Show all four actions in Details, but bind only the current one.
             (bool,QuestStep) FitRow(QuestStep current,QuestStage stage,string instruction,bool fitted=false) =>
-                (fitted || current.Stage>stage,current.Stage==stage?current:instruction);
+                (fitted || current.Stage>stage,current.Stage==stage || stage==QuestStage.Select && current.Stage==QuestStage.Stow?current:instruction);
 
             bool powered=room && !HomeField.Cold(site);
             int steelRow=Smelt.Row(Matter.Iron)-1;
@@ -533,7 +540,8 @@ namespace Heliopause
                 if(idQuest!=Quest.Furnace && tray!=null && !powered && RecoverPort() is QuestStep recover) return recover;
                 // HOLD can keep flight active at zero clearance. Finish the landing
                 // before judging the cable, even outside the usual approach radius.
-                if(home && idQuest==Quest.Power && Seat==Station.Helm && !InOrbit && !WaterSite)
+                bool cable=idQuest==Quest.Power || idQuest==Quest.Lamp && !powered;
+                if(home && cable && Seat==Station.Helm && !InOrbit && !WaterSite)
                 {
                     if(Settled && !site.Cable.Plugged && site.CableOutlet(out var postOutlet) &&
                         Home.CableReach(site,FreightPeer,postOutlet,out _)==HomeRefusal.ShortCable && !Home.CableTarget(site,out _))
@@ -548,7 +556,7 @@ namespace Heliopause
                 if(Seat!=Station.Helm || InOrbit) return $"Fly back to {name}.";
                 if(FrameStep() is string repair) return new QuestStep(repair,brace:true);
                 var course=FreightRoute.Offset(this,site.Anchor.East,site.Anchor.North);
-                if(idQuest==Quest.Power && site.CableOutlet(out var outlet))
+                if(cable && site.CableOutlet(out var outlet))
                 {
                     site.Plan(HomeField.Outlet(outlet),out double east,out double north);
                     course=FreightRoute.Offset(this,east,north);
@@ -750,6 +758,14 @@ namespace Heliopause
                             if(quartz && AtOre(Matter.Quartz)) return Gather(Matter.Quartz);
                             if(copper && AtOre(Matter.Copper)) return Gather(Matter.Copper);
                             if(quartz || copper) return FlightStep(quartz?Matter.Quartz:Matter.Copper);
+                        }
+                        // The furnace is out of reach until the pilot is back.
+                        if(room && !onSite)
+                        {
+                            if(!away || Seat==Station.Helm) return ReturnHome();
+                            // A plugged cable means Swift never left home.
+                            if(site.Cable.Plugged) return $"Walk back to {Map.HomeLabel(site)}.";
+                            return FrameStep() is string repair?new QuestStep(repair,brace:true):new QuestStep(helm,helm:true);
                         }
                         string ready="";
                         void Ready(int lack,Tool bar)

@@ -190,7 +190,7 @@ namespace Heliopause
 
         // A named home can contain spaces, punctuation or even the name of an ore.
         // Match it as a unit before looking for individual words.
-        static readonly Regex questWords=new(@"(?<=^Fly back to )(.+)(?=\.$)|\b\p{L}+\b(?! (?:canister|tank|wire)\b)",RegexOptions.CultureInvariant|RegexOptions.IgnoreCase);
+        static readonly Regex questWords=new(@"(?<=^(?:Fly|Walk) back to )(.+)(?=\.$)|\b\p{L}+\b(?! (?:canister|tank|wire)\b)",RegexOptions.CultureInvariant|RegexOptions.IgnoreCase);
 
         static (Match word,PlaceKind kind) NextMark(Match word)
         {
@@ -658,7 +658,7 @@ namespace Heliopause
             string key=pad?$"{Hands.Sign(game.Settings.Physical(game.Hands.Context,Btn.Down))}  More":QuestShortcut;
             string route=key+(pad?" > Quests":"   Quests");
             string detail=done?PointNotice(quest,route):loading?$"1 lump needed    /    {game.Pack.Store.Holds(plan.Ingredient)} in Pack":plan.Missing;
-            string lead=done?"":OreLead(plan.Gather);
+            string lead=done || quest==Quest.Lamp && plan.Helm?"":OreLead(plan.Gather);
             float range=lead.Length>0?QuestLines(new Rect(0,0,262,0),lead,14,Ivory,false):0;
             float below=detail.Length>0?QuestLines(new Rect(0,0,262,0),detail,14,water,false):0;
             questCard=new Rect(x,y,width,Mathf.Max(110,61+height+range+below));
@@ -682,7 +682,8 @@ namespace Heliopause
             QuestLines(new Rect(x+69,y+48,262,0),message,16,Ivory);
             if(range>0) QuestLines(new Rect(x+69,y+48+height,262,0),lead,14,Ivory);
             if(below>0) QuestLines(new Rect(x+69,y+48+height+range,262,0),detail,14,water);
-            if(!done && (plan.Machine==HomeKind.PowerPost && plan.Stage is QuestStage.Place or QuestStage.Connect || plan.OvenId!=0)) questWorkshop=site;
+            if(!done && (plan.Machine==HomeKind.PowerPost && plan.Stage is QuestStage.Place or QuestStage.Connect or QuestStage.Stow || plan.OvenId!=0))
+                questWorkshop=plan.Stage==QuestStage.Stow?game.Home.Carried:site;
         }
 
         // Follow owns the destination as soon as there is one. Never look up a seam here.
@@ -692,6 +693,11 @@ namespace Heliopause
                 game.Hull!=ShipType.Swift || game.InOrbit || game.Crew.Visiting || game.PointingAtHelm ||
                 game.Seat is not (Expedition.Station.Walking or Expedition.Station.Berth) ||
                 !CanShowPin(allowBunk:true) || game.Map.Guidance(OceanWorld.World)!=null) return;
+            HelmMark(w,h,scale);
+        }
+
+        void HelmMark(float w,float h,float scale)
+        {
             // Centre of the pilot seat back in SwiftPlan, relative to the deck helm.
             var point=game.Hull.Deck.Helm+new Vector3(0,.91f,-.385f);
             var mark=DrawPin(w,h,scale,point,"Helm",Brass);
@@ -699,15 +705,21 @@ namespace Heliopause
             placeTags.Add(mark.caption);
         }
 
-        // While the hand prompt owns the door, keep the distant bearing hidden too.
-        bool QuestDoor(float w,float h,float scale)
+        // Keep the next surveyed lamp ore selected for flight, even while a
+        // door or seat prompt takes over from the mark on foot.
+        bool QuestBoarding(float w,float h,float scale)
         {
             bool bunk=visorQuest==Quest.Iron && game.Seat==Expedition.Station.Berth && !game.Flying &&
                 game.Map.Guidance(OceanWorld.World)==null;
-            if(questCard.width==0 || !(visorPlan.Door || bunk) || game.QuestDone(visorQuest) ||
+            bool board=visorQuest==Quest.Lamp && visorPlan.Helm;
+            if(questCard.width==0 || !(visorPlan.Door || bunk || board) || game.QuestDone(visorQuest) ||
                 game.InOrbit || game.Crew.Visiting || game.Hull!=ShipType.Swift ||
                 (!bunk && game.Seat!=Expedition.Station.Walking) || !CanShowPin(allowBunk:true)) return false;
-            if(!game.PointingAtDoor) DoorMark(w,h,scale);
+            if(board && !game.Outside)
+            {
+                if(!game.PointingAtHelm) HelmMark(w,h,scale);
+            }
+            else if(!game.PointingAtDoor) DoorMark(w,h,scale);
             return true;
         }
 
@@ -988,8 +1000,9 @@ namespace Heliopause
             }
             else
             {
-                if(!HomeField.Cold(site) || game.PointingAtCable(site,post.Id)) return;
-                bool stow=game.Home.Carried==site && game.Home.HighPort(site);
+                bool free=visorPlan.Stage==QuestStage.Stow;
+                if(!free && (!HomeField.Cold(site) || game.PointingAtCable(site,post.Id))) return;
+                bool stow=game.Home.Carried==site && (free || game.Home.HighPort(site));
                 if(game.Home.Carried==site && !stow)
                 {
                     if(!game.Home.CableTarget(site,out var port)) return;

@@ -160,7 +160,36 @@ def outside():
     SOLIDS.append(dict(name="Stair slope", shape="box", center=(c[0] - .05 * np.sin(r), 0, c[1] - .05 * np.cos(r)), size=(l, 1.0, .10), turn=(t, (0, 1, 0)), use="step", body="Steps", room=""))
     y, z, L = W.BELL["y"], W.BELL["z"], W.BELL["long"]; box("Stern bell", -.36, .36, y - L * .52, y, z - .36, z + .36); box("Rain lip", 1.70, 2.03, W.LIP["y"][0] + .1, W.LIP["y"][1] - .1, W.LIP["z"], W.LIP["z"] + .06)
     stern_cowl("solid", None, 0)
+    stern_shoulders()
     y = W.EYE["y"]; b = W.belly(0, y); box("Ore eye", -.17, .17, y - .17, y + .17, b - .12, b + .03)
+
+
+def stern_shoulders():
+    """Follow the flare from the rim to the hull. The square ends of the stern
+    slices leave the skin beyond the camera probe, especially under the drive."""
+    def cheeks(x, y, u, v, low, high):
+        # The outer face joins (x,y) to (u,v). Put the thickness inboard.
+        dx, dy = u - x, v - y
+        length = hypot(dx, dy)
+        half = .13
+        cx, cy = (x + u) / 2 - half * dy / length, (y + v) / 2 + half * dx / length
+        for side in (1, -1):
+            box("Stern cowl", side * cx - half, side * cx + half, cy - length / 2, cy + length / 2,
+                low, high, turn=(-side * degrees(atan2(dx, dy)), (0, 0, 1)))
+
+    rim = W.BELL["y"] - W.COWL["end"] + .075
+    cheeks(W.COWL["outer"][0], rim, 1.04, -4.38, 1.48, 2.55)
+    cheeks(1.04, -4.38, 1.52, -4.04, 1.40, 2.55)
+    cheeks(.69, -4.40, 1.34, -4.04, 1.17, 1.48)
+
+    # The underside falls towards the belly. Keep the mouth of the bell open.
+    run = -4.26 - rim
+    drop = W.BELL["z"] - W.COWL["outer"][2] - 1.04
+    length = hypot(run, drop)
+    cy = rim + run / 2 + .08 * drop / length
+    cz = 1.04 + drop / 2 + .08 * run / length
+    box("Stern cowl", -.52, .52, cy - length / 2, cy + length / 2, cz - .08, cz + .08,
+        turn=(-degrees(atan2(drop, run)), (1, 0, 0)))
 
 
 def stern_cowl(use, into, grow):

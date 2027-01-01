@@ -195,7 +195,13 @@ namespace Heliopause
             return false;
         }
 
-        internal bool Steep(Vector3 feet) => OwnFlight(feet) || VisitingFlight(feet,false);
+        // With both treads folded against a bank, use the same swept capsule
+        // at the exposed sill. The walking surface itself stays disabled.
+        internal bool BareSill(Vector3 feet) => Folding && extension>.9f && game.Hull==ShipType.Swift &&
+            Grounded && game.Crew?.Visiting!=true && game.HatchAperture>.98f &&
+            (game.Rotation*Vector3.up).y>.93f && feet.y<.2f && OnFlight(game.Hull,feet);
+
+        internal bool Steep(Vector3 feet) => OwnFlight(feet) || BareSill(feet) || VisitingFlight(feet,false);
 
         // Beside the hull, over the treads or just before them.
         internal static bool OnFlight(ShipType ship,Vector3 feet)

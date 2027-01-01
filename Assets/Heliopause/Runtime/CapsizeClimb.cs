@@ -21,7 +21,7 @@ namespace Heliopause
         {
             // Whoever is put somewhere else has let go.
             if(leg>=0 && (body.position-pulled).sqrMagnitude>.01f) LetGoOfEdge();
-            if(!OverSill && !InDoorway(travel,dt) && !SkyDoor(travel) &&
+            if(!OverSill && !BoardSwift(travel,supported,dt) && !InDoorway(travel,dt) && !SkyDoor(travel) &&
                 (!game.steps.Overturned || motor.enabled || game.Outside && !AtLintel()))
             {
                 LetGoOfEdge();
@@ -55,9 +55,44 @@ namespace Heliopause
             return true;
         }
 
+        // A bank can block the lower tread while leaving a knee-high lip.
+        // Keep walking into that lip to take it just like an edge on shore.
+        float againstSill;
+        bool BoardSwift(Vector3 travel,bool supported,float dt)
+        {
+            var p=body.position;
+            var door=game.ObservedHull.Entry;
+            float gap=p.x*door.Out-door.Seal;
+            if(!supported || motor.enabled || !game.Outside || !game.steps.BareSill(p) ||
+                gap is <0 or >.45f || p.y>=-stepOffset || p.y < -Reachable ||
+                travel.x*door.Out>-.5f || Pace>.4f)
+            {
+                againstSill=0;
+                return false;
+            }
+            againstSill+=dt;
+            if(againstSill<.12f) return false;
+            againstSill=0;
+            // SwiftPlan's sill ends 6 cm inside the seal. Land a full boot
+            // behind it, still on the line the player walked.
+            var inward=Vector3.left*door.Out;
+            var lip=new Vector3((door.Seal-.06f)*door.Out,0,p.z);
+            var stand=lip+inward*motor.radius+Vector3.up*.04f;
+            float bent=StandingHeight-CrouchDrop;
+            if(!gravityMotor.Free(stand,bent) || !gravityMotor.Route(p,stand,inward,bent,edge.Way)) return false;
+            edge.Lip=lip;
+            edge.Out=Vector3.up;
+            edge.Ahead=inward;
+            leg=0;
+            sill=boarding=true;
+            sky=false;
+            game.sounds.Scrape(.4f);
+            return true;
+        }
+
         // Earth stands in the open side door of a wreck. Whoever walks against it climbs
         // onto it, crouched under the lintel, with the deck's own down until he is there.
-        bool sill;
+        bool sill, boarding;
         float pushed;
         internal bool OverSill => sill && leg>=0;
         bool InDoorway(Vector3 travel,float dt)
@@ -169,6 +204,7 @@ namespace Heliopause
         {
             if(grip>0) rig?.Bare();
             leg=-1;
+            boarding=false;
             pushed=0;
             grip=held=looked=0;
             EdgeInReach=false;
@@ -349,7 +385,7 @@ namespace Heliopause
 
         // Straight up and over, or first a step to where nothing hangs above. A sill
         // in front of a lower floor behind it takes a higher swing.
-        bool Route(Vector3 feet,Vector3 stand,Vector3 into,float height,List<Vector3> way)
+        internal bool Route(Vector3 feet,Vector3 stand,Vector3 into,float height,List<Vector3> way)
         {
             // Under a wall that leans over there is not even room to lift the boots.
             var from=feet+Up*Lift;

@@ -41,7 +41,7 @@ namespace Heliopause
             placeTags.Add(freight.caption);
             placeTags.Add(navigation);
             if(questCard.width>0) placeTags.Add(questCard);
-            if(QuestDoor(w,h,scale)) return;
+            if(QuestBoarding(w,h,scale)) return;
             int world=OceanWorld.World,index=game.Map.GuidanceIndex(world);
             int beforeQuest=placeTags.Count;
             var guide=game.SurfaceGuide;

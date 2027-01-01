@@ -382,7 +382,7 @@ a:focus-visible,
 .site-links .button {
   padding: 9px 18px;
 }
-@media (max-width: 900px) {
+@media (max-width: 1100px) {
   .site-links {
     grid-template-columns: 1fr auto;
     padding-block: 12px;
