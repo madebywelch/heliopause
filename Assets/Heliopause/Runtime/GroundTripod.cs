@@ -378,7 +378,7 @@ namespace Heliopause
                 Action.Pour when grams>0 && !WithinReach=>"Move closer to the oil inlet",
                 Action.Pour when RoomGrams==0=>"Oil full",
                 Action.Pour=>grams>0?$"E   Add {grams} g oil":"Canister empty",
-                Action.Cable=>Connected?"E   Unplug ship cable":CableFault()??"E   Plug into ship",
+                Action.Cable=>Connected?"E   Unplug power cable":CableFault()??"E   Plug into ship",
                 Action.Fold=>"E   Fold tripod",
                 _=>Bore.Depth==Bore.Rods && Bore.Depth<GroundBore.Reach?"E   Fit 1 m rod":"Aim low to fold"
             };

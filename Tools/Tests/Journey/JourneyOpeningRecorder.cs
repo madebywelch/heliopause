@@ -297,12 +297,12 @@ namespace Heliopause
             yield return Press(Key.Digit1);
             if(post)
             {
-                yield return Seek("Take the ship cable");
-                if(See("Take the ship cable"))
+                yield return Seek("Take the power cable");
+                if(See("Take the power cable"))
                 {
                     yield return Press(Key.E);
-                    yield return Seek("Connect the ship cable");
-                    if(See("Connect the ship cable")) yield return Press(Key.E);
+                    yield return Seek("Connect the power cable");
+                    if(See("Connect the power cable")) yield return Press(Key.E);
                 }
             }
         }

@@ -10,15 +10,22 @@ namespace Heliopause
 {
     public readonly partial struct LandingSite
     {
-        // Every possible landing lies within 150 m of exposed iron. Survey
-        // the same equatorial square in strips, then draw around those outcrops.
+        // Less than four degrees either side of the equator on Vesper.
+        const int SurveyEdge = 32768 * Spacing;
+
+        // Shuffle strips so even a short run samples the whole region.
+        // A landing within 150 m of iron needs each other outcrop within
+        // 1500 m. Allow another 4 m for snapping the iron to the lattice.
         static IEnumerable<(int x,int z)> IronFields()
         {
             var veins = new List<Lode>();
             var seen = new HashSet<(int,int)>();
-            int edge = 16384 * Spacing;
-            for (int e = -edge; e < edge; e += 4096)
-            for (int n = -edge; n < edge; n += 4096)
+            var nearby = new List<Lode>();
+            var strips = new List<(int e,int n)>();
+            for (int e = -SurveyEdge; e < SurveyEdge; e += 4096)
+            for (int n = -SurveyEdge; n < SurveyEdge; n += 4096)
+                strips.Add((e,n));
+            foreach (var (e,n) in strips.OrderBy(p => SiteSeed(0,p.e,p.n)))
             {
                 Strata.Near(0,e+2048,n+2048,3500,veins);
                 foreach (var vein in veins)
@@ -26,7 +33,18 @@ namespace Heliopause
                     if (vein.ore != Matter.Iron || !PulseVeins.Outcrop(0,vein,out double x,out double z)) continue;
                     var centre = (Lattice(x),Lattice(z));
                     if (!seen.Add(centre) || !Pools.NearestVent(x,z,1650).Seep) continue;
-                    yield return centre;
+                    Strata.Near(0,x,z,1654,nearby);
+                    bool copper=false, quartz=false, graphite=false;
+                    foreach (var body in nearby)
+                    {
+                        if (body.ore is not (Matter.Copper or Matter.Quartz or Matter.Graphite) ||
+                            !PulseVeins.Outcrop(0,body,out _,out _)) continue;
+                        copper |= body.ore==Matter.Copper;
+                        quartz |= body.ore==Matter.Quartz;
+                        graphite |= body.ore==Matter.Graphite;
+                        if (copper && quartz && graphite) break;
+                    }
+                    if (copper && quartz && graphite) yield return centre;
                 }
             }
         }
@@ -50,7 +68,7 @@ namespace Heliopause
             var used = new HashSet<(int,int)>();
             var tiles = new Dictionary<(int,int),List<Crag>>();
             const int side = 77, draws = 512;
-            int edge = 16384 * Spacing;
+            const int edge = SurveyEdge;
 
             bool Accept(int x,int z,int draw,out LandingSite site,out (float score,string row) rating)
             {
@@ -73,6 +91,7 @@ namespace Heliopause
             }
 
             int start = 0;
+            var prior = new List<(int x,int z)>();
             foreach (string line in previous)
             {
                 var parts = line.Split(',');
@@ -80,21 +99,38 @@ namespace Heliopause
                 int draw = int.Parse(parts[0]);
                 if (draw < 0 || draw >= side*side) continue;
                 start = Math.Max(start,draw/draws*draws);
+                int x=int.Parse(parts[1]), z=int.Parse(parts[2]);
+                prior.Add((x,z));
                 tiles.Clear();
-                if (Accept(int.Parse(parts[1]),int.Parse(parts[2]),draw,out var site,out var rating))
+                if (Accept(x,z,draw,out var site,out var rating))
                     yield return (site,rating);
             }
-            Debug.Log($"RELIEF retained {used.Count} of {previous.Length}, starting batch {start}");
-            var fields = IronFields().OrderBy(p => SiteSeed(0,p.x,p.z)).ToList();
-            Debug.Log($"RELIEF iron fields {fields.Count}");
-            // Visit nearby points while Strata still has their deposits cached.
-            // Retry the interrupted batch and circle back for changed terrain.
+            Debug.Log($"RELIEF retained {used.Count} of {previous.Length}");
+            // Try nearby clearings first. A shift of a few metres can bring a
+            // grove into view or put the ramp on the other side of a bank.
+            foreach (var (x,z) in prior)
+            {
+                tiles.Clear();
+                for (int ring=1; ring<=16; ring++)
+                for (int i=-ring; i<=ring; i++)
+                for (int j=-ring; j<=ring; j++)
+                {
+                    if (Math.Max(Math.Abs(i),Math.Abs(j))!=ring) continue;
+                    if (Accept(x+i*Spacing,z+j*Spacing,0,out var site,out var rating))
+                        yield return (site,rating);
+                }
+            }
+            Debug.Log($"RELIEF after nearby search {used.Count}");
+            // Stream the first batch while Strata still has each field cached.
+            var scanned = new List<(int x,int z)>();
             int batches = (side*side + draws - 1)/draws;
-            for (int pass = 0; pass < batches; pass++)
+            for (int pass=0; pass<batches; pass++)
             {
                 int batch = (start/draws + pass)%batches * draws;
+                var fields = pass==0 ? IronFields() : scanned;
                 foreach (var field in fields)
                 {
+                    if (pass==0) scanned.Add(field);
                     uint h = SiteSeed(0,field.x,field.z);
                     tiles.Clear();
                     for (int draw = batch; draw < Math.Min(batch+draws,side*side); draw++)
@@ -176,7 +212,7 @@ namespace Heliopause
 
             // Sweep the player's field of view. Keep the highest apparent slope
             // so hidden water and the far side of a bank cannot earn points.
-            int far=0, near=0, wood=0;
+            int far=0, near=0, wood=0, filled=0, middle=0;
             for (int b=-9;b<=9;b++)
             {
                 double angle=b*Math.PI/36, dx=Math.Cos(angle), dz=Math.Sin(angle);
@@ -207,13 +243,17 @@ namespace Heliopause
                     if (level>h+.3f && r>=48) wet=true;
                     skyline=slope;
                 }
+                if (screen || leaves) filled++;
+                if (leaves && Math.Abs(b)<=5) middle++;
                 if (screen) near++;
                 if (leaves) wood++;
                 if (vista) far++;
                 if (wet) water++;
             }
-            if (near==0 || far==0 || wood==0) return default;
-            float score=3*Math.Min(water,4)+Math.Min(far,6)+Math.Min(near,4)+Math.Min(wood,5)+bed.Grass;
+            // Count the union so a tree in front of a rock only fills one
+            // bearing. Keep some foliage away from the edges of the frame.
+            if (near==0 || far==0 || wood<4 || filled<6 || middle==0) return default;
+            float score=3*Math.Min(water,4)+Math.Min(far,6)+Math.Min(near,4)+Math.Min(filled,12)+Math.Min(middle,5)+bed.Grass;
             return (score,FormattableString.Invariant($"{x},{z},{y:F2},{left},{right},{open},{near},{wood},{far},{water}"));
         }
 
@@ -225,10 +265,9 @@ namespace Heliopause
                 Fleet.Select(ShipType.Swift);
                 ReliefMap.Use(4);
                 var watch = System.Diagnostics.Stopwatch.StartNew();
-                // A resumed run already spent a full time budget looking for
-                // good sites. Finish as soon as the list is full.
-                bool resume = !string.IsNullOrEmpty(Environment.GetEnvironmentVariable("VESPER_LANDING_RESUME"));
-                var pool = LandingSite.Candidates().Take(resume ? Count : Count+Count/4).ToList();
+                // Keep the same reserve on resume. Stopping at exactly
+                // Count would leave water and coverage with no say in the cut.
+                var pool = LandingSite.Candidates().Take(Count+Count/4).ToList();
                 if (pool.Count < Count) throw new Exception($"Only {pool.Count} legal berths");
                 var picks = pool.OrderByDescending(p => p.rating.score).Take(Count)
                     .OrderBy(p => SiteSeed(0,(int)p.site.East,(int)p.site.North)).ToList();

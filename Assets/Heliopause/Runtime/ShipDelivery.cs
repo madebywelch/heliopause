@@ -34,7 +34,7 @@ namespace Heliopause
                         return;
                     }
                     Ledger.Delivered(site,id);
-                    game.CrewNotice("Dray ready. Board at the port door and connect the ship cable for power.");
+                    game.CrewNotice("Dray ready. Board at the port door and connect the power cable.");
                     return;
                 }
             }

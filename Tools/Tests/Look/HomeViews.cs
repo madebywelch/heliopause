@@ -221,7 +221,7 @@ namespace Heliopause
             else yield return Pair("furnace-floor");
         }
 
-        static IEnumerator FirstIronViews()
+        static void StartQuestViews()
         {
             var hud=game.GetComponent<Instruments>();
             hud.enabled=true;
@@ -229,6 +229,12 @@ namespace Heliopause
             typeof(Instruments).GetProperty("ShowFps").SetValue(hud,false);
             game.Equip(true);
             game.BeginQuests(null);
+        }
+
+        static IEnumerator FirstIronViews()
+        {
+            StartQuestViews();
+            var hud=game.GetComponent<Instruments>();
             IEnumerator Pair(string view)
             {
                 var pad=typeof(Hands).GetProperty("OnPad");
@@ -322,6 +328,7 @@ namespace Heliopause
             game.gameObject.AddComponent<Painter>();
             if(only is "home-quest" or "home-minute-15" or "home-helm-proof" || only is "home-hour-robert" or "home-hour-oil") { yield return QuarterHour(); yield break; }
             if(only=="home-graphite-helm") { yield return GraphiteHelm(); yield break; }
+            if(only=="home-quest-keys") { yield return QuestKeys(); yield break; }
             if(only=="home-first-iron") { yield return FirstIronViews(); yield break; }
             game.Equip(false); // The steel and glass of a free flight. No view comes through its start.
             if(only=="home-way-back") { yield return WayBack(); yield break; }
@@ -376,7 +383,7 @@ namespace Heliopause
             if(Wanted("home-lamps")) yield return Lamps();
             if(Wanted("home-calm")) yield return Calm();
             if(only.StartsWith("home-compost")) yield return Compost();
-            if(Wanted("home-order") || only is "home-furnace" or "home-workshop-mark" or "home-quests" or "home-quest-keys" or "home-attributes" or "home-oil-plan" or "home-copper-plan") yield return PrinterOrder();
+            if(Wanted("home-order") || only is "home-furnace" or "home-workshop-mark" or "home-quests" or "home-attributes" or "home-oil-plan" or "home-copper-plan") yield return PrinterOrder();
             if(Wanted("home-lived") || only=="home-chair") yield return Lived();
             if(Wanted("home-printer") || only is "home-printer-door" or "home-printer-dead") yield return LargePrinter();
             if(Wanted("home-visor")) yield return VisorStrip();
@@ -1085,17 +1092,31 @@ namespace Heliopause
         });
 
         // The card and the window with each set of signs, at the smallest size we promise to read.
-        static IEnumerator QuestKeys(HomeSite site,ushort furnace)
+        static IEnumerator QuestKeys()
         {
-            var pads=new List<Gamepad>();
+            // The stocked printer workshop already earns Iron through Power.
+            StartQuestViews();
+            place(Yard1,135);
             resizeBoard(1280,800);
-            yield return frames(30);
+            yield return Settle(30);
+            // Unplugging the active pad pauses the game. Keep both until the last picture.
+            var pads=new List<Gamepad>();
             foreach(string kind in new[]{ "keyboard","dualsense","xbox" })
             {
                 game.QuestPin=Quest.Iron;
                 game.OpenQuests();
                 yield return frames(4);
                 Gamepad pad=kind=="keyboard"?null:kind=="xbox"?InputSystem.AddDevice<Gamepad>():DualSense();
+                if(pad!=null) pads.Add(pad);
+                void Capture(Quest quest,bool window)
+                {
+                    string label=$"keys-{(window?"window":"visor")}-{kind}-{(int)quest+1}";
+                    Require(game.QuestPin==quest && !game.QuestDone(quest) && !game.QuestsHidden &&
+                        !game.Paused && game.QuestsOpen==window && game.Hands.OnPad==(pad!=null) &&
+                        (pad==null || game.Hands.Sony==(kind=="dualsense")),
+                        $"{label} expected {quest}, pin={game.QuestPin} done={game.QuestDone(quest)} hidden={game.QuestsHidden} paused={game.Paused} window={game.QuestsOpen} pad={game.Hands.OnPad} sony={game.Hands.Sony}");
+                    keepsake(label);
+                }
                 for(float down=1;pad!=null && down>=0;down--)
                 {
                     using(StateEvent.From(pad,out var ev))
@@ -1112,14 +1133,15 @@ namespace Heliopause
                     game.CloseQuests();
                     game.QuestPin=quest;
                     yield return frames(20);
-                    keepsake($"keys-visor-{kind}-{(int)quest+1}");
+                    Capture(quest,false);
                     game.OpenQuests();
                     yield return frames(12);
-                    keepsake($"keys-window-{kind}-{(int)quest+1}");
+                    Capture(quest,true);
                 }
                 game.CloseQuests();
-                game.Pack.Unlock(game,site,furnace);
+                game.Pack.Unlock(game,printer:null);
                 yield return frames(16);
+                Require(game.Pack.Open,"inventory open on "+kind);
                 keepsake("keys-pack-"+kind);
                 game.Pack.Close(game);
                 if(game.Book!=null)
@@ -1129,7 +1151,6 @@ namespace Heliopause
                     keepsake("keys-almanac-"+kind);
                     game.Book.Close();
                 }
-                if(pad!=null) pads.Add(pad);
             }
             // Pulling one out would open the pause menu.
             foreach(var pad in pads) InputSystem.RemoveDevice(pad);
@@ -1151,7 +1172,7 @@ namespace Heliopause
             Fit(site,HomeKind.Battery,new Vector3(6.6f,0,-1.1f),0,HomeMount.Floor);
             Fill(site,9);
             yield return Settle(120);
-            if(only is "home-workshop-mark" or "home-quests" or "home-quest-keys" or "home-attributes" or "home-oil-plan" or "home-copper-plan")
+            if(only is "home-workshop-mark" or "home-quests" or "home-attributes" or "home-oil-plan" or "home-copper-plan")
             {
                 var hud=game.GetComponent<Instruments>();
                 hud.enabled=true;
@@ -1234,6 +1255,8 @@ namespace Heliopause
                 bool attributes=only=="home-attributes",oil=only=="home-oil-plan";
                 if(oil)
                 {
+                    // Free recipes would hide the missing blocks on the furniture card.
+                    Ledger.Creative=false;
                     // Both old routes grant both ticks, without sharing a personal receipt.
                     // Clear() drops buildings but leaves the ledger's past receipts.
                     Ledger.Workshop=0;
@@ -1270,7 +1293,6 @@ namespace Heliopause
                 yield return Settle(40);
                 yield return Aim(World(site,fire.Position+new Vector3(0,.92f,-.35f)));
                 yield return frames(40);
-                if(only=="home-quest-keys") { yield return QuestKeys(site,fire.Id); Clear(); yield break; }
                 if(!attributes && !oil) keepsake("quests-visor");
                 yield return Tap(Key.F5);
                 yield return frames(40);
@@ -1330,6 +1352,10 @@ namespace Heliopause
                     hud.QuestInput(Instruments.MenuStep.Down);
                     yield return frames(12);
                     keepsake("table-and-chair-pad");
+                    var dining=game.QuestText((int)Quest.Seat);
+                    var table=game.Build.Recipe(HomeKind.Table);
+                    Require(table.Why==HomeRefusal.Stock && table.Steel>=table.Cost.Steel &&
+                        !dining.Checked(0) && dining.Current.Contains("Craft a table"),"enough steel, only blocks short: "+dining.Current);
                     game.CloseQuests();
                     InputSystem.RemoveDevice(pad);
                     resizeBoard(1920,1080);

@@ -7,7 +7,7 @@ import { photos } from "../../lib/home";
 export default {
   name: "Getting started",
   since: "0399",
-  changed: "0487",
+  changed: "0490",
   keywords: ["first hour", "beginner", "new player", "walkthrough"],
   summary: "Your first hour on Vesper starts aboard Swift.",
   action:
@@ -25,6 +25,7 @@ export default {
     "furnace",
     "power-post",
     "ores",
+    "freight",
     "home",
     "liquids",
     "oil-tank",
@@ -151,9 +152,30 @@ export default {
       body: "When the visor switches to “Copper”, pulse again at the helm. Follow the Copper marker and dig again. The quest skips rocks in your pack or in the furnace back home, even while they melt.\nBack home, melt quartz and copper separately. Take the glass and wire from the furnace’s “Bars out” rows. With those and the steel bar, print the Hand lamp aboard Swift and choose Take to finish the quest.",
     },
     {
+      // Runtime/JourneyQuests.cs, QuestText.cs (Copper), Substance.cs (Print.Table),
+      // Crafting.cs (TakeBox), FreightPin.cs, Freight.cs, LoadSlings.cs.
+      heading: "Copper by air",
+      keywords: ["ore box", "slings", "carbon"],
+      body: "After taking the Hand lamp, you can start an optional delivery. Open Quests with F5 or More > Quests. Select “Copper by air” and choose Pin to visor.\nAt Swift’s printer, look for the marked Ore box. Print it for four steel bars and one carbon. For carbon, melt graphite alone. Choose Take with your hands free. On a friend’s ship, the captain takes the box.\nStep outside and follow SLINGS to the side opposite the door. Aim low. At “Hang it in the slings”, tap E or Square.",
+      picture: {
+        src: "/tool-box-ground.webp",
+        alt: "Two open ore boxes with black grips stand in the grass. One is full of ore.",
+      },
+    },
+    {
+      // Runtime/QuestText.cs (Load, Return, Deliver), QuestWindow.cs (BoxMark),
+      // Messages.cs (Collected), HomeBoard.cs (TipBox), OreBox.cs (QuestBits.Copper), CrewHomes.cs (ServeTip).
+      heading: "Fly copper home in an ore box",
+      body: "At the helm, pulse in Ore mode and follow Copper. Land and step outside. Follow the Ore box mark. Tap E or Square to let the box down. Wait for it to land, then tap again to pick it up.\nAim at dry ground within 10 m of the copper and tap E or Square to set the box down. Dig until you see “in box”. If you see “in Pack”, move the box closer and dig again.\nPick up the box and follow SLINGS to hang it again. Follow Home and land by your shelter. Let the box down and carry it to the furnace. At “Tip in”, tap E or Square. If the tray is full, set the box down and clear a slot in “Ore in”.\nLook for the weight below the pot. Copper in the tray completes the quest for the whole crew, even if the furnace says “No power”.",
+      picture: {
+        src: "/0484-copper.webp",
+        alt: "Green copper ore falls into the furnace tray. The message below the pot confirms 18 kg went in.",
+      },
+    },
+    {
       // Runtime/JourneyQuests.cs (personal progress), Substance.cs (Print.Table), QuestText.cs.
       heading: "Oil canister",
-      body: "After the lamp, open Quests and pin “Oil canister”. Print a 20 L canister aboard Swift for three steel bars. Choose Take.\nAt the black seep near your first landing spot, hold the canister and aim at the wet centre. Hold left click or R2. When the gauge rises above zero, you have oil to take home.",
+      body: "For the optional oil trip, open Quests and pin “Oil canister”. Print a 20 L canister aboard Swift for three steel bars. Choose Take.\nAt the black seep near your first landing spot, hold the canister and aim at the wet centre. Hold left click or R2. When the gauge rises above zero, you have oil to take home.",
       picture: {
         src: "/oil-canister.webp",
         alt: "A white canister draws oil through a hose at a seep. Its gauge reads 8.5 L.",

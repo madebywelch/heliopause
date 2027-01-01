@@ -788,7 +788,7 @@ namespace Heliopause
             focus=Use.Freight;
             bool full=Cells.Held!=null || Home.Carried!=null, hung=job.Stage==FreightStage.Hoisted;
             (freightSlot,freightAction)=(full || hung ? -1 : job.Slot,FreightAction.Release);
-            Prompt=full ? Cells.Held!=null ? "Set down the fuel cell first" : "Stow the ship cable first" : hung ? job.Contents+" hangs on the crane" :
+            Prompt=full ? Cells.Held!=null ? "Set down the fuel cell first" : "Stow the power cable first" : hung ? job.Contents+" hangs on the crane" :
                 "E   Pick up "+Tag(job);
             if(freightSlot>=0) { OfferOre(job); OfferLash(job); }
             return true;

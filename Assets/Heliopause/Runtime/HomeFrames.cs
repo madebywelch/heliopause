@@ -603,10 +603,10 @@ namespace Heliopause
                 Kind==HomeKind.Press && !Kit?$"Up to {HomePower.PressKW*HomePower.Pressing:0} kg of stock an hour from spare sun and wind":
                 Kind==HomeKind.Compost?"Mix equal weights of dung and dry cuttings on Vesper":
                 Kind==HomeKind.Printer?game.Creative?"Prints suits and equipment instantly":"Prints suits and equipment with power and local materials":
-                Kind==HomeKind.Furnace && !Kit?$"Melts ore. Needs power (up to {Furnace.KW:0} kW)"+(game.Creative?". Run a power post cable to your ship":""):
+                Kind==HomeKind.Furnace && !Kit?$"Melts ore. Needs power (up to {Furnace.KW:0} kW)"+(game.Creative?". Run a power cable to your ship":""):
                 CarryingCase && Kind==HomeKind.PowerPost && Field.CableReach(site,game.FreightPeer,spot,out _)==HomeRefusal.ShortCable?
                     $"Too far to plug in. Place within {HomeCable.Length:0} m of the ship socket":
-                Kind==HomeKind.PowerPost && !Kit?game.Creative?"Plug its cable into your ship to power your home":$"Ship cable {HomeCable.Length:0} m. Home cable {HomeShape.Reach:0} m":
+                Kind==HomeKind.PowerPost && !Kit?game.Creative?"Plug its cable into your ship to power your home":$"Power cable {HomeCable.Length:0} m. Home cable {HomeShape.Reach:0} m":
                 site==draft && draft!=null?(Ledger.Sites.Count>0?"Starts a new home.  ":"")+(Kit?game.CableShort(draft):space):
                 joining?Joined:
                 site.Parts.TryGetValue(key,out var there) && there.Kind==Kind && painted?"Changes the colour":

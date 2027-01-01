@@ -2,6 +2,7 @@ import { builds } from "./builds";
 import { entries } from "./entries";
 
 const buildPictures: Record<string, [string, string]> = {
+  "0490": ["getting-started", "/tool-box-ground.webp"],
   "0489": ["power-post", "/0458-post.webp"],
   "0487": ["getting-started", "/start-door.webp"],
   "0486": ["getting-started", "/0486-socket.webp"],
@@ -103,6 +104,7 @@ export function buildPicture(number: string) {
 
 // Pick the picture of the action when the entry cover shows something else.
 const illustrations: [string, string, string?][] = [
+  ["After the hand lamp, fly copper", "getting-started", "/0484-copper.webp"],
   ["Holding E to take the helm", "swift", "/helm.webp"],
   ["The power post recipe", "power-post", "/0458-post.webp"],
   ["Power posts show", "power-post", "/power-port-open.webp"],
@@ -161,7 +163,7 @@ const illustrations: [string, string, string?][] = [
   ["Ore shows its name", "ores", "/0452-ore.webp"],
   ["First iron marks", "getting-started", "/0451-iron.webp"],
   ["The multi-tool ring now shows only", "multi-tool", "/tool-ring.webp"],
-  ["After the hand lamp", "getting-started", "/oil-tank.webp"],
+  ["After the hand lamp, fly copper", "getting-started", "/oil-tank.webp"],
   [
     "On Apple silicon Macs, a light circles while Continue loads",
     "first-flight",
@@ -248,7 +250,7 @@ export const updates = Array.from(days, ([date, group]) => {
         const entry = entries[id];
         const picture = illustration(id, choice?.[2]) ?? entry?.hero;
         const action =
-          /^(Click|Place|Fly|Build|Craft|Grow|Plant|Meet|Watch|Explore|Warp|Make|Ride|Drive|Use|Take|Feed|Land|Dig|See|Hear|Call|Print|Climb|Scan|Start|Carry|Follow|Open)\b/.test(
+          /^(After the hand lamp, fly copper|Click|Place|Fly|Build|Craft|Grow|Plant|Meet|Watch|Explore|Warp|Make|Ride|Drive|Use|Take|Feed|Land|Dig|See|Hear|Call|Print|Climb|Scan|Start|Carry|Follow|Open)\b/.test(
             text,
           );
         return { number, text, id, picture, score: Number(action) * 2 + Number(!!picture) };

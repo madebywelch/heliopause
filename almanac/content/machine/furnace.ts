@@ -7,7 +7,7 @@ export default {
   name: "Furnace",
   keywords: ["smelter", "smelting", "large printer", "print suits"],
   since: "0098",
-  changed: "0486",
+  changed: "0490",
   hero: photos.furnace,
   summary: "An electric furnace melts ore into bars for building and printing.",
   action: "Craft it in your backpack and place it on a finished floor clear of the door.",
@@ -36,10 +36,10 @@ export default {
       },
     },
     {
-      // Runtime/HomeBoard.cs (TipBox prompt), OreBox.cs (Pour, Tip).
+      // Runtime/HomeBoard.cs (TipBox prompt), OreBox.cs (Unload), CrewHomes.cs (ServeTip).
       heading: "Tip an ore box into the tray",
       keywords: ["copper", "hands full", "no power"],
-      body: "Carry a loaded ore box up to the furnace. When you see “Tip in” and the weight, tap E or Square. In a crew, only the host can do this.\nWatch the ore fall beside your glove into the tray on the right. The message below the pot tells you how many kilograms went in. Any ore that won’t fit stays in the box. You can fill the tray even when the display says “No power”.",
+      body: "Carry a loaded ore box up to the furnace. When you see “Tip in” and the weight, tap E or Square. Any pilot carrying the box can do this. Tipping copper into the tray completes “Copper by air” for the crew.\nWatch the ore fall beside your glove into the tray on the right. The message below the pot tells you how many kilograms went in. Any ore that won’t fit stays in the box. You can fill the tray even when the display says “No power”.",
       picture: {
         src: "/0484-copper.webp",
         alt: "Green copper ore falls beside the glove into the right tray. The furnace reads “No power” and the message confirms 18 kg went in.",
@@ -62,7 +62,7 @@ export default {
     {
       // Runtime/OreBox.cs (Tipping, HandleBox), HomeBoard.cs (TipBox), DoorHabits.cs (ReadUse).
       heading: "Tip in an ore box",
-      body: "Stow the Builder. Carry a loaded box to the furnace and tap E or Square. Watch the box tilt and the ore pour into the tray.\nIf the box is standing within 2.6 m of the furnace, aim at the furnace with empty hands. Tap to open it or hold E or Square, point down to “Tip in” and release. Only the host can tip a box in a crew. Ore that won’t fit stays in the box.",
+      body: "Stow the Builder. Carry a loaded box to the furnace and tap E or Square. Watch the box tilt and the ore pour into the tray.\nIf the box is standing within 2.6 m of the furnace, aim at the furnace with empty hands. Tap to open it or hold E or Square, point down to “Tip in” and release. If you joined a friend’s flight, pick up the box first. Ore that won’t fit stays in the box.",
       picture: {
         src: "/tool-box-ground.webp",
         alt: "A heap of ore rises above the rim of the box on the left.",
@@ -106,7 +106,7 @@ export default {
       // Runtime/CrewHomes.cs (ServerWorld.Run), HomePower.cs (Keep, Heat).
       // Runtime/HomeFire.cs (PowerTip), JourneyNext.cs (Hunger, ClearHunger).
       heading: "If the printer or furnace stalls",
-      body: "If a printer goes dark and stops moving, check its power. A new shelter starts dark. Plug its cable into Swift. A door cell alone can run the light and air unit but cannot power the printer. The printer and furnace use spare power and leave the last 25% of battery charge alone. Add solar panels in daylight or plug the power post cable into your ship. Set the post to charge your home. If the bar still says “needs power”, check the ship’s power. If power returns or work stops, you won’t get a late “Almost no power” reminder.",
+      body: "If a printer goes dark and stops moving, check its power. A new shelter starts dark. Plug its cable into Swift. A door cell alone can run the light and air unit but cannot power the printer. The printer and furnace use spare power and leave the last 25% of battery charge alone. Add solar panels in daylight or plug the power cable into your ship. Set the post to charge your home. If the bar still says “needs power”, check the ship’s power. If power returns or work stops, you won’t get a late “Almost no power” reminder.",
       picture: photos.post,
     },
   ],

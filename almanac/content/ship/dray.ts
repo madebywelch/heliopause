@@ -68,7 +68,7 @@ export default {
     {
       // Runtime/HomeShipOrder.cs (Stations, Next), HomeBoard.cs (AimMount), ShipDelivery.cs and Expedition.cs.
       heading: "Fit the engines and helm",
-      body: "After wiring, look under the aft orange ring on the port side. With free hands, aim at the mount and press E to fit the engines. Repeat on the starboard side. Climb the port steps into the cab and press E at the helm mount. At “Dray complete”, get everyone off the ship. Wait for “Dray ready”, then press E at the port side door to board. Connect the ship cable for power.",
+      body: "After wiring, look under the aft orange ring on the port side. With free hands, aim at the mount and press E to fit the engines. Repeat on the starboard side. Climb the port steps into the cab and press E at the helm mount. At “Dray complete”, get everyone off the ship. Wait for “Dray ready”, then press E at the port side door to board. Connect the power cable.",
       picture: {
         src: "/dray-skin.webp",
         alt: "The empty orange engine rings sit behind the dark side panels of a partly built Dray.",

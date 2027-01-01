@@ -75,6 +75,9 @@ export function Walkthrough({ guide }: { guide: Entry }) {
               </div>
             )}
             {i === 5 && <a href="/almanac/ores/">Read the ore scanner ↗</a>}
+            {heading === "Copper by air" && (
+              <a href="/almanac/freight/">Ore boxes and Swift’s slings ↗</a>
+            )}
           </div>
         </section>
       ))}

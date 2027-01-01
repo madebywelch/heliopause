@@ -1,3 +1,8 @@
+0494
+- Vesper preview starts look out onto fuller groves from the ramp
+- Prompts and the Almanac now call it a power cable
+- Swift's ground grid takes less time to draw during scans
+
 0493
 - Power the furnace warns when Swift is beyond cable reach
 - Swift's quests guide you down before you lower the landing gear

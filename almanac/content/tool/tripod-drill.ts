@@ -33,7 +33,7 @@ export default {
         alt: "A rod runs through the white collar between the tripod legs.",
       },
       heading: "Set up the rig",
-      body: "Hold the drill and aim at level ground within 3 m. Press E to unfold it. Aim at the head and press E to fit a rod. Listen for the click. Aim at the top and press E to connect the ship cable. Listen for the plug to latch. Press E there again to hear it click free and cut power.",
+      body: "Hold the drill and aim at level ground within 3 m. Press E to unfold it. Aim at the head and press E to fit a rod. Listen for the click. Aim at the top and press E to connect the power cable. Listen for the plug to latch. Press E there again to hear it click free and cut power.",
     },
     {
       picture: {

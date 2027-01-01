@@ -69,7 +69,7 @@ namespace Heliopause
             if(!creative)
             {
                 if(!site.Has(HomeKind.PowerPost)) return "No power post";
-                if(!site.Cable.Plugged) return "Ship cable disconnected";
+                if(!site.Cable.Plugged) return "Power cable disconnected";
                 return site.Cable.Lever switch
                 {
                     HomeLever.Off=>"Power post switched off",
@@ -79,7 +79,7 @@ namespace Heliopause
             }
             return !site.Has(HomeKind.PowerPost)?
                 "Fit a power post to draw from your ship":!site.Cable.Plugged?
-                "Plug the power post cable into your ship":site.Cable.Lever!=HomeLever.FromShip?
+                "Plug the power cable into your ship":site.Cable.Lever!=HomeLever.FromShip?
                 "Set the power post to charge your home":"Check your ship's power";
         }
 

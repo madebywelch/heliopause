@@ -527,6 +527,7 @@ namespace Heliopause
                 int index=Array.IndexOf(HomeRecipe.Choices,kind);
                 if(pack.RecipeKind!=kind) yield return Choose(new Vector2(694+index%5*100,143+index/5*123));
                 Require(pack.RecipeKind==kind,"select "+kind);
+                if(FirstFive) { yield return frames(4); Snap("pack-craft-"+kind); }
                 yield return Choose(new Vector2(998,688));
                 Require(Slot()>=0,"craft "+kind+" in pack, "+game.Build.Recipe(kind).Why);
             }
@@ -537,6 +538,7 @@ namespace Heliopause
                 yield return frames(3);
             }
             Require(Slot()>=0 && Slot()<Inventory.BeltSize,kind+" on belt");
+            if(FirstFive) { yield return frames(4); Snap("pack-belt-"+kind); }
             yield return Tap(Key.Tab);
             Step(QuestStage.Select);
             yield return Tap(Key.Digit1+Slot());
@@ -866,8 +868,20 @@ namespace Heliopause
             Require(site.CableOutlet(out var column),"power cable outlet");
             if(column.Kind==HomeKind.FieldDoor)
             {
-                yield return Go("shelter socket",()=>Door(1.6f),.35f,false,20,true);
-                yield return Aim(World(site,HomeField.DoorPort(column).Seat));
+                // Follow the loose plug marker after takeoff. The ship can land
+                // behind the shelter, so allow the walker to skirt its walls.
+                if(FirstFive && site.Cable.Lies && game.Home.End(site,out var plug,out _,out _))
+                {
+                    yield return Go("loose power cable",()=>World(site,plug),1.1f,true,25);
+                    yield return Aim(World(site,plug));
+                    yield return frames(8);
+                    Note($"at the plug '{game.Prompt}'");
+                }
+                if(!game.Prompt.Contains("Take the power cable"))
+                {
+                    yield return Go("shelter socket",()=>Door(1.6f),.35f,false,25,!site.Cable.Lies);
+                    yield return Aim(World(site,HomeField.DoorPort(column).Seat));
+                }
             }
             else
             {
@@ -882,6 +896,7 @@ namespace Heliopause
                 yield return PlayFor(1);
                 Note($"reeled in '{game.Prompt}'");
             }
+            if(FirstFive) Require(game.Prompt.Contains("Take the power cable"),"power cable in reach");
             yield return Tap(Key.E);
             yield return frames(5);
             var front=game.Hull.Port.Contact+game.Hull.Port.Facing*Vector3.forward*1.5f;

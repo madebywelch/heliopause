@@ -3,7 +3,7 @@ import { flow, photos } from "../../lib/home";
 import { blocks } from "../../lib/stock";
 export default {
   name: "Power post",
-  keywords: ["jump start", "dead ship", "ship cable"],
+  keywords: ["jump start", "dead ship", "power cable"],
   since: "0047",
   changed: "0489",
   hero: photos.post,
@@ -12,7 +12,7 @@ export default {
   facts: [
     blocks("PowerPost"),
     ["Home cable to nearest deck", "40", "m"],
-    ["Ship cable", "30", "m"],
+    ["Power cable", "30", "m"],
     ["Transfer limit", "90", "kW"],
     ["Home bank protected", "25", "%"],
   ],
@@ -29,7 +29,7 @@ export default {
     {
       // Runtime/HomeYard.cs (Settled with an existing connection), QuestText.cs (Heat).
       heading: "Plug in",
-      body: "At a home without a shelter socket, “Power the furnace” guides you to the post. Wait for the ship to settle. Press E or Square at the post’s holster to take the ship cable. If Quests says a crewmate has it, they can finish the connection.\nCarry the plug to Swift’s left side, opposite the steps. Face the socket under the small cover and press E or Square. If the cable falls short, stow it and park Swift closer. Check Ship on the home panel. If you leave Swift plugged in, the cable stays connected while her landing gear settles on Continue.",
+      body: "At a home without a shelter socket, “Power the furnace” guides you to the post. Wait for the ship to settle. Press E or Square at the post’s holster to take the power cable. If Quests says a crewmate has it, they can finish the connection.\nCarry the plug to Swift’s left side, opposite the steps. Face the socket under the small cover and press E or Square. If the cable falls short, stow it and park Swift closer. Check Ship on the home panel. If you leave Swift plugged in, the cable stays connected while her landing gear settles on Continue.",
       picture: photos.port,
     },
     {

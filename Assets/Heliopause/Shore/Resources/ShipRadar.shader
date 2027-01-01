@@ -73,23 +73,22 @@ Shader "Heliopause/Terrain radar"
                 // A discontinuity at the window rim can be kilometres wide.
                 // Never widen the pulse to match it.
                 float front=(edge-away)/clamp(fwidth(away),.01,max(.1,.02*range));
+                UNITY_BRANCH if(pane<.8 || range>2400) return 0;
                 float wave=_Ring.z>0 && _Ring.z<_Ring.w ? .7*_Sweep.z*saturate(1.3*scale-abs(front)) : 0;
                 float radius=length(p.xz);
                 float shown=max(_Sweep.w*(1-smoothstep(800,1100,radius)),
                     max(Swept(p.xz,_Ring,_Sweep.x),Swept(p.xz,_LastRing,_Sweep.y)));
-                clip(min(pane-.8,2400-range));
-                clip(max(shown,wave)-.004);
+                UNITY_BRANCH if(max(shown,wave)<.004) return 0;
 
                 // Reversed depth is linear on the screen across a plane. Leaves, trunks and
-                // roof edges bend it, by about their height over the ground behind them. The
-                // wider look finds leaves that lie flat for a few pixels.
+                // roof edges bend it, by about their height over the ground behind them.
+                // Share the four outline samples with the slope and ground tests.
                 int k=max(1,(int)round(scale));
-                int span=4*k;
-                float4 by=Around(here,k), wide=Around(here,span);
-                float bend=max(Bend(by,raw),.6*Bend(wide,raw));
+                float4 by=Around(here,k);
+                float bend=Bend(by,raw);
                 float drop=max(.05*range,mul((float3x3)_Deck,_WorldSpaceCameraPos).y-p.y);
-                float3 n=mul((float3x3)_Deck,cross(Seen(at.xy+float2(span,0),wide.y)-Seen(at.xy-float2(span,0),wide.x),
-                    Seen(at.xy+float2(0,span),wide.w)-Seen(at.xy-float2(0,span),wide.z)));
+                float3 n=mul((float3x3)_Deck,cross(Seen(at.xy+float2(k,0),by.y)-Seen(at.xy-float2(k,0),by.x),
+                    Seen(at.xy+float2(0,k),by.w)-Seen(at.xy-float2(0,k),by.z)));
                 float up=abs(n.y)*rsqrt(max(1e-20,dot(n,n)));
                 float ground=(1-smoothstep(.25,.7,bend*drop))*smoothstep(.12,.25,up);
                 // The bow and the legs are not land.
@@ -98,12 +97,12 @@ Shader "Heliopause/Terrain radar"
 
                 float2 pixel=max(.0001,sqrt(dx.xz*dx.xz+dy.xz*dy.xz));
                 float tide=p.y+_Origin.y-_Limits.y;
-                float coast=abs(tide)/max(.001,fwidth(p.y));
+                float coast=abs(tide)/max(.001,abs(dx.y)+abs(dy.y));
                 // Only the footprint below the ship has a four-leg reading.
                 bool feet=radius<8 && _Limits.z<80;
                 bool wet=tide<0 || (feet && _Limits.w>0);
                 // Blades of grass and leaves lean every way. A steep slope is smooth.
-                bool caution=feet ? _Caution>0 : up<_Limits.x && Bend(wide,raw)*drop<.12;
+                bool caution=feet ? _Caution>0 : up<_Limits.x && bend*drop<.12;
                 float weight=(caution && !wet?1.2:.8)*scale;
                 float lod=clamp(log2(max(1,range/56)),0,7);
                 float pitch=4*exp2(floor(lod));

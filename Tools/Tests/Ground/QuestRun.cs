@@ -966,7 +966,7 @@ namespace Heliopause
             toward.y=0;
             var side=Vector3.Cross(Vector3.up,toward.normalized);
             var via=Door(0)-toward.normalized*13+side*7;
-            yield return Go("past the pit",()=>via,.7f,true,15,true);
+            if(!FirstFive || !Home1.Cable.Lies) yield return Go("past the pit",()=>via,.7f,true,15,true);
             Require(game.Outside,"still on foot");
             if(game.QuestDone(Quest.Power))
             {
@@ -979,6 +979,7 @@ namespace Heliopause
                 if(Home1.CableOutlet(out _)) yield return Cable();
                 else yield return FitPost();
             }
+            Require(!HomeField.Cold(Home1),"furnace has power after returning home");
             CheckFinish(Quest.Power);
             Require(!game.QuestDone(Quest.Steel),"power alone produces no steel");
             if(FirstFive && !FirstSteel) yield break;
@@ -1122,6 +1123,18 @@ namespace Heliopause
                 yield return PlayFor(15,()=>game.PilotVelocity.magnitude<2,Key.X);
             }
             Require(Mark().magnitude<30,"near the mark");
+            // With gear down, Swift sinks at landing speed even hundreds of metres up.
+            // Descend first, then brake and lower the legs for the final approach.
+            if(FirstFive && game.Local.Clearance>75)
+            {
+                if(game.GearDown) yield return Tap(Key.L);
+                for(int i=0;i<240 && game.Local.Clearance>75;i++)
+                {
+                    float speed=game.Local.Clearance>180?32:12;
+                    yield return PlayFor(.25f,null,game.VerticalSpeed < -speed?Key.X:Key.C);
+                }
+                yield return PlayFor(15,()=>game.PilotVelocity.magnitude<2,Key.X);
+            }
             yield return TouchDown();
             Require(!game.Hovering && !game.Lost,"landed at the mark");
         }

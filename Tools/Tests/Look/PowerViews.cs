@@ -517,7 +517,7 @@ namespace Heliopause
             game.Feet.Reset();
             yield return frames(15);
             yield return Aim(World(site,post+Vector3.up*.55f));
-            Require(game.Prompt=="E   Take the ship cable","deck post offers its cable: "+game.Prompt);
+            Require(game.Prompt=="E   Take the power cable","deck post offers its cable: "+game.Prompt);
             yield return Tap(Key.E);
             Require(game.Home.Carried==site,"pilot holds the lead");
             yield return Aim(Port.Seat);
@@ -528,7 +528,7 @@ namespace Heliopause
             game.Feet.Reset();
             yield return frames(15);
             yield return Aim(Port.Seat);
-            Require(game.Prompt=="E   Connect the ship cable","settled port: "+game.Prompt);
+            Require(game.Prompt=="E   Connect the power cable","settled port: "+game.Prompt);
             var aim=typeof(Expedition).GetMethod("Aim",BindingFlags.Instance|BindingFlags.NonPublic);
             var active=typeof(ProximityFlight).GetProperty("Active");
             var velocity=typeof(ProximityFlight).GetProperty("Velocity");
@@ -563,7 +563,7 @@ namespace Heliopause
             game.transform.position=saved;
             game.eyes.transform.position=eye;
             aim.Invoke(game,null);
-            Require(game.Prompt=="E   Connect the ship cable","port is ready immediately: "+game.Prompt);
+            Require(game.Prompt=="E   Connect the power cable","port is ready immediately: "+game.Prompt);
             yield return Tap(Key.E);
             Require(site.Cable.Plugged && site.Cable.Lever==HomeLever.FromShip,"E connects the lead");
             double before=site.Power.Stored;
@@ -571,7 +571,7 @@ namespace Heliopause
             double gain=site.Power.Stored-before;
             Require(gain>0 && game.Home.ShipKW(0)>0,$"deck gained {gain:F4} kWh at {game.Home.ShipKW(0):F1} kW");
             yield return Aim(Port.Seat);
-            Require(game.Prompt=="E   Unplug the ship cable","disconnect offered: "+game.Prompt);
+            Require(game.Prompt=="E   Unplug the power cable","disconnect offered: "+game.Prompt);
             yield return Tap(Key.E);
             Require(game.Home.Carried==site && game.Home.ShipKW(0)==0,"E unplugs and stops power");
             Require(matches,"port prompts agree with host refusals");
@@ -591,7 +591,7 @@ namespace Heliopause
             place(front,0);
             yield return Settle(20);
             yield return Aim(World(site,column.Position+new Vector3(0,.55f,0)));
-            Require(game.Prompt=="E   Take the ship cable","the post offers its cable, "+game.Prompt);
+            Require(game.Prompt=="E   Take the power cable","the post offers its cable, "+game.Prompt);
             yield return Tap(Key.E);
             Require(site.Cable.Carrier==0 && game.Home.Carried==site && game.Tools.Current==Inventory.Tool.None,"E takes the plug and the tools go away");
             yield return Aim(World(site,column.Position+new Vector3(4,3,4)));
@@ -601,7 +601,7 @@ namespace Heliopause
             {
                 place(World(site,column.Position+new Vector3(-24,0,24)),0);
                 yield return frames(4);
-                Require(site.Cable.Lies && game.Home.Carried==null && game.Message=="Ship cable lies on the ground",$"the overstretched cable drops, {game.Message}");
+                Require(site.Cable.Lies && game.Home.Carried==null && game.Message=="Power cable lies on the ground",$"the overstretched cable drops, {game.Message}");
                 place(front,0);
                 yield return Settle(20);
                 yield return Aim(World(site,column.Position+new Vector3(0,.55f,0)));
@@ -617,7 +617,7 @@ namespace Heliopause
             place(Before(1.35f),0);
             yield return Settle(20);
             yield return Aim(Port.Seat);
-            Require(game.Prompt=="E   Connect the ship cable","the port takes it, "+game.Prompt);
+            Require(game.Prompt=="E   Connect the power cable","the port takes it, "+game.Prompt);
             yield return Tap(Key.E);
             Require(site.Cable.Ship==0 && site.Cable.Lever==HomeLever.FromShip,"it connects and feeds the home at once");
             double pack=game.Power.Charge, before=site.Power.Stored;
