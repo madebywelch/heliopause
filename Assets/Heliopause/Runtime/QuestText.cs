@@ -119,7 +119,7 @@ namespace Heliopause
             if(lack.Kg==0) return "";
             string text=StillNeeded(lack);
             if(lack.Blocks==0) return lack.Steel==0?text:text+(Stores.Holds(Tool.Steel)>0?
-                " Move steel from Swift to your pack.":" Melt Banded iron and Graphite schist in the furnace.");
+                " Move steel from Swift to your pack.":" Melt Iron and Graphite in the furnace.");
             if(BlockSource(site,lack.Blocks) is string hint) return text+" "+hint+".";
             return text+(Crew?.Active==true && !Crew.IsHost?" Ask the host to buy blocks at SITE.":
                 " Land near SITE. Open the map at the helm. Choose Ship, then Review purchase.");
@@ -211,7 +211,7 @@ namespace Heliopause
                         $"Aim down at the {name} mark{direction}.";
                 }
                 var depth=ore==Matter.Graphite?Cutter.GraphiteDepth(east,north):0;
-                return depth>0?$"Hold {dig} at the mark. Graphite schist is {depth:0.0} m down.":
+                return depth>0?$"Hold {dig} at the mark. Graphite is {depth:0.0} m down.":
                     $"Hold {dig} at the mark to dig up {Ore.Of(ore).Name}.";
             }
             string helm="Sit down at Swift’s helm.",sweepStep=pad?$"{more}   Choose More, then Scan pulse.":$"{pulse}   Scan for ore.";
@@ -380,15 +380,15 @@ namespace Heliopause
                 float speed=MathF.Sqrt(velocity.x*velocity.x+velocity.z*velocity.z);
                 // Finish the stop before asking for thrust again if we fall short.
                 if(PilotSpeed>1 && Holding) return Braking();
-                // Leave room above the trees and allow three seconds to arrest a descent.
-                if(Local.Clearance<40+3*MathF.Max(0,-velocity.y))
-                    return $"Hold {FlightKey("Space",Btn.R2)} to climb.";
-
-                if(speed>1)
+                // Keep three seconds to arrest a descent. On a level pass, brake
+                // at the mark's approach distance before climbing above the trees.
+                bool climb=Local.Clearance<40+3*MathF.Max(0,-velocity.y);
+                if(speed>1 && (!climb || velocity.y>=0))
                 {
                     float approach=ProximityFlight.LevelApproachDistance(speed,Altitude,Mass.AccelerationScale);
                     if(distance<=approach+stop) return $"Tap {FlightKey("X",Btn.Circle)} to brake near {target}.";
                 }
+                if(climb) return $"Hold {FlightKey("Space",Btn.R2)} to climb.";
                 if(LevelStep() is string level) return level;
                 string destination=returning?target:target+" mark";
                 float bearing=Mathf.Atan2(course.x,course.y)*Mathf.Rad2Deg;
@@ -531,8 +531,8 @@ namespace Heliopause
                 if(melting || InTray(Tool.Steel)>0) return "";
                 int missing=Math.Max(0,steel.Batch-InTray(steel.Input)-Count(steel.Input));
                 bool needGraphite=!graphite && Count(graphiteOre)==0;
-                if(missing==0) return needGraphite?"You still need 1 Graphite schist.":"";
-                return $"You still need {missing} Banded iron"+(needGraphite?" and 1 Graphite schist.":".");
+                if(missing==0) return needGraphite?"You still need 1 Graphite.":"";
+                return $"You still need {missing} Iron"+(needGraphite?" and 1 Graphite.":".");
             }
             int CraftStock(HomeKind kind) => room && !away?Build.Recipe(kind).Blocks:stock;
             string WorkshopShort()
@@ -544,8 +544,8 @@ namespace Heliopause
             QuestStep Melt(string text) => new(text,HomeKind.Furnace,stage:QuestStage.Melt,ovenId:id);
             QuestStep Collect(string text) => new(text,HomeKind.Furnace,ovenId:id,output:true);
             QuestStep DigIron() => new(Pack.Function!=Tool.Mover || Cutter.Levels?SelectDig():
-                Cutter.Mining is { Aimed:true, Ore:Matter.Iron }?Dig(Matter.Iron):"Dig one lump of Banded iron.",gather:Matter.Iron);
-            string iron1="Put Banded iron in the furnace.",graphite1="Put Graphite schist in the furnace.",wait="Wait for the steel.";
+                Cutter.Mining is { Aimed:true, Ore:Matter.Iron }?Dig(Matter.Iron):"Dig one lump of Iron.",gather:Matter.Iron);
+            string iron1="Put 1 Iron in the furnace for Steel.",graphite1="Put 1 Graphite in the furnace for Steel.",wait="Wait for the steel.";
             string takeCable=!shelter?$"{use}   Take the power cable at the power post.":
                 Full?"Free your hands to take the power cable.":
                 ShelterCableInReach==site?$"{use}   Take the power cable.":
@@ -669,8 +669,8 @@ namespace Heliopause
             QuestCost[][] CraftCost(HomeCost price,int available) => price.Blocks==0?Array.Empty<QuestCost[]>():
                 new[] { new[] { new QuestCost(Tool.None,$"{price.Blocks} blocks",available) } };
             QuestCost[] MeltCost() => new QuestCost[] {
-                new(ironOre,$"{steel.Batch} Banded iron",Count(ironOre)+InTray(ironOre)),
-                new(graphiteOre,"1 Graphite schist",Count(graphiteOre)+InTray(graphiteOre)) };
+                new(ironOre,$"{steel.Batch} Iron",Count(ironOre)+InTray(ironOre)),
+                new(graphiteOre,"1 Graphite",Count(graphiteOre)+InTray(graphiteOre)) };
 
             string back=room?$"Fly back to {Map.HomeLabel(site)}.":"Place the Building crate.";
             (bool,QuestStep) Arrival() => (onSite,onSite || done?back:ReturnHome());
@@ -701,8 +701,8 @@ namespace Heliopause
             switch(idQuest)
             {
                 case Quest.Iron:
-                    return new(done,"First iron","Dig up your first ore.",new[] { new[] { new QuestCost(ironOre,"1 Banded iron",Count(ironOre)) } },"",
-                        "You have Banded iron.","",
+                    return new(done,"First iron","Dig up your first ore.",new[] { new[] { new QuestCost(ironOre,"1 Iron",Count(ironOre)) } },"",
+                        "You have Iron.","",
                         (Outside,LeaveShip()),
                         (Pack.Function==Tool.Mover && !Cutter.Levels,SelectDig()),
                         (Cutter.Mining is { Aimed:true, Ore:Matter.Iron },"Aim at the red bands under the Iron mark."),
@@ -728,10 +728,10 @@ namespace Heliopause
                         FitRow(ovenStep,QuestStage.Place,Set(HomeKind.Furnace)));
                 case Quest.Graphite:
                     bool atRock=AtOre(Matter.Graphite);
-                    return new(done,"Find graphite","You need it to make steel.",new[] { new[] { new QuestCost(graphiteOre,"1 Graphite schist",Count(graphiteOre)) } },"",
-                        "You have Graphite schist.","",
-                        (atRock,done || atRock?"Fly Swift to find Graphite schist.":FlightStep(Matter.Graphite)),
-                        (false,!done && atRock?Mine(Matter.Graphite):"Dig up Graphite schist."));
+                    return new(done,"Find graphite","You need it to make steel.",new[] { new[] { new QuestCost(graphiteOre,"1 Graphite",Count(graphiteOre)) } },"",
+                        "You have Graphite.","",
+                        (atRock,done || atRock?"Fly Swift to find Graphite.":FlightStep(Matter.Graphite)),
+                        (false,!done && atRock?Mine(Matter.Graphite):"Dig up Graphite."));
                 case Quest.Power:
                     bool plugged=site?.Cable.Plugged==true;
                     if(powered && (!plugged || site.Cable.Lever!=HomeLever.FromShip))
@@ -758,7 +758,7 @@ namespace Heliopause
                         (plugged,atFurnace && postUp && !plugged?Heat():Cable(plugIn)),
                         (false,Charge()));
                 case Quest.Steel:
-                    return new(done,"First steel","Melt Banded iron and Graphite schist together.",new[] { MeltCost() },WorkshopShort(),
+                    return new(done,"First steel","Melt Iron and Graphite together.",new[] { MeltCost() },WorkshopShort(),
                         "Your first steel is ready.","",
                         (onSite && powered && tray!=null,done || onSite && powered && tray!=null?"Power the furnace.":Heat()),
                         (melting || iron,LoadIron(melting || iron)),
@@ -852,7 +852,7 @@ namespace Heliopause
                             var bar=glass && !(wire && oven?.State.Recipe==Smelt.Row(Matter.Copper))?Tool.Glass:Tool.Wire;
                             return powered?Melt($"Wait for the {Items.Of(bar).Name.ToLowerInvariant()}."):Heat();
                         }
-                        return Oven($"Put {Ore.Of(ore).Name} in the furnace.",Stuff.Item(ore));
+                        return Oven($"Put 1 {Ore.Of(ore).Name} in the furnace for {Items.Of(glass?Tool.Glass:Tool.Wire).Name}.",Stuff.Item(ore));
                     }
                     return new(done,"A light to carry","Print the Hand lamp aboard Swift.",new[] { new[] { new QuestCost(Tool.Steel,$"{lamp.Steel} steel",bars.Steel),
                             new QuestCost(Tool.Glass,$"{lamp.Glass} glass",bars.Glass),new QuestCost(Tool.Wire,$"{lamp.Wire} wire",bars.Wire) } },StillNeeded(StillToMake(need)),
@@ -886,9 +886,9 @@ namespace Heliopause
                         if(InTray(graphiteOre)==0 && Count(graphiteOre)==0 && oven?.State.Recipe!=Smelt.Row(Matter.Graphite))
                             return AtOre(Matter.Graphite)?new QuestStep(Mine(Matter.Graphite),gather:Matter.Graphite):FlightStep(Matter.Graphite);
                         if(!home || !powered) return Heat();
-                        if(InTray(ironOre)>0) return Oven("Take the Banded iron out to melt Graphite schist alone.");
+                        if(InTray(ironOre)>0) return Oven("Take the Iron out to melt Graphite alone.");
                         if(InTray(graphiteOre)>0 || oven?.State.Recipe==Smelt.Row(Matter.Graphite)) return Oven("Wait for the carbon.");
-                        return Oven("Put Graphite schist alone in the furnace.",graphiteOre);
+                        return Oven("Put Graphite alone in the furnace.",graphiteOre);
                     }
 
                     bool loaded=Loaded(box),hung=box?.Stage==FreightStage.Slung;
@@ -912,7 +912,7 @@ namespace Heliopause
                     {
                         if(!atCut) return FlightStep(Matter.Copper);
                         if(hung) return Lower();
-                        if(held) return new($"{use}   Set the box on dry ground within 10 m of Copper ore.",gather:Matter.Copper);
+                        if(held) return new($"{use}   Set the box on dry ground within 10 m of Copper.",gather:Matter.Copper);
                         if(box.Stage!=FreightStage.Ground || !box.Spot.Locate(this,out var pose)) return PickUp();
                         var face=Cutter.Mining;
                         if(face.Aimed && face.Ore==Matter.Copper && (pose.position-face.Point).sqrMagnitude>=100)
@@ -938,13 +938,13 @@ namespace Heliopause
                         return Oven(held?$"Tray full. {use}   Set the box down.":"Tray full. Clear an input slot in the furnace.");
                     }
                     bool ready=loaded || hung || atCut;
-                    return new(done,"Copper by air","Fly Copper ore home in an ore box.",
+                    return new(done,"Copper by air","Fly Copper home in an ore box.",
                         new[] { new QuestCost[] { new(Tool.Steel,$"{price.Steel} steel",bars.Steel),new(Tool.Carbon,$"{price.Carbon} carbon",bars.Carbon) } },
                         StillNeeded(StillToMake(lack)),"You can carry ore from rock to furnace without your pack.","",
                         (lack.Kg==0,lack.Kg==0?"Gather steel and carbon.":Supplies()),
                         (printed,done || printed?PrintIt(Tool.Box):Printer(Tool.Box)),
                         (ready,done || !printed || ready?"Hang the box under Swift.":Hang()),
-                        (loaded,done || !ready || loaded?"Dig Copper ore into the box.":Load()),
+                        (loaded,done || !ready || loaded?"Dig Copper into the box.":Load()),
                         (arrived,done || !loaded || arrived?"Fly the box home.":Return()),
                         (false,done || !arrived?"Tip the box into the furnace.":Deliver()));
                 }

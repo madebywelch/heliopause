@@ -530,6 +530,7 @@ namespace Heliopause
         void OnApplicationQuit()
         {
             hands.Still();
+            goods?.Settle();
             Journey.Save(this);
             Crew?.FarewellAndSave();
         }

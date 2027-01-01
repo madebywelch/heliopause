@@ -213,6 +213,42 @@ namespace Heliopause
             yield return Sync("locker-transfers");
         }
 
+        IEnumerator PartialRoom(HomeAnchor plot)
+        {
+            var homes=crew.Get<CrewHomes>();
+            var build=game.Build;
+            build.Drop();
+            build.Pick(HomeWheel.Room);
+            // Pin the two corners to the same cell without relying on the camera.
+            var draft=new HomeSite { Anchor=plot, Owner=game.FreightPeer };
+            void AimField(string name,object value) => typeof(HomeBuild).GetField(name,Inside).SetValue(build,value);
+            void Judge() => typeof(HomeBuild).GetMethod("Judge",Inside).Invoke(build,null);
+            AimField("draft",draft);
+            AimField("site",draft);
+            AimField("key",HomeShape.Origin);
+            AimField("set",true);
+            Judge();
+            Verify(build.Ready && build.Frames==6 && build.Price.Steel==30 && build.Bars.Steel==5,
+                $"one room costs six frames at five steel, got {build.Frames} frames, {build.Price.Steel} steel, {build.Bars.Steel} held, {build.Why}");
+            typeof(HomeBuild).GetMethod("Finish",Inside).Invoke(build,null);
+            // Look away in the same tick, before the network can deliver the receipt.
+            Judge();
+            Verify(homes.Building!=0 && !build.Aimed && build.Price.Steel==0 &&
+                Field<HomeEdit>(homes,"requested").MissingSteel==25,"the pending room keeps its shortfall after aim clears");
+            yield return Wait("partial room receipt",()=>!homes.Busy);
+            Verify(build.Last==HomeRefusal.Steel && game.Answer=="25 steel missing" && build.Bars.Steel==0,
+                $"the guest spent five steel and still needs 25, got {build.Last}, '{game.Answer}', {build.Bars.Steel} held");
+
+            // Return the floor's five steel for the single deck check on this plot.
+            HomeSite room=null;
+            yield return Wait("only the guest floor frame stands",()=>
+                (room=Land.Sites.FirstOrDefault(s=>s.Owner==guest))!=null && room.Parts.Count==1 &&
+                room.Parts.TryGetValue(HomeShape.Origin,out var floor) && floor.Framed);
+            game.Home.Submit(new HomeEdit { Action=HomeAction.Set, Site=room.Id, Revision=room.Revision,
+                Run=new[]{new HomeWish(new HomePart(HomeShape.Origin,HomeKind.None),room.Parts[HomeShape.Origin])} });
+            yield return Wait("guest recovers the floor steel",()=>!homes.Busy && Land.Sites.Count==1 && build.Bars.Steel==5);
+        }
+
         // Each pilot starts a home beside their own ship. The host decides, and
         // both see the same walls, stock, names and lockers.
         IEnumerator SharedHome()
@@ -249,6 +285,7 @@ namespace Heliopause
                 Verify(game.Build.Last==HomeRefusal.Changed && Land.Sites.Count==1 && Land.Stock(guest)==HomeLedger.Issued &&
                     HomeLedger.Bars(pack.Store,null).Steel==HomeCost.Frames(1).Steel,"Scan leaves the plot, stock and steel untouched");
                 DrawBuilder();
+                yield return PartialRoom(plot);
                 game.Home.Submit(Deck());
                 yield return Wait("the guest has the deck receipt",()=>!orders.Busy);
                 pack.Stow();
@@ -256,7 +293,7 @@ namespace Heliopause
                 pack.Store.Revision++;
                 DrawBuilder();
             }
-            yield return Wait("the guest's deck stands on both machines",()=>Land.Sites.Count==2 && Land.Sites.Any(s=>s.Parts.Count==1 && s.Owner==guest));
+            yield return Wait("the guest's deck stands on both machines",()=>Land.Sites.Count==2 && Land.Sites.Any(s=>s.Parts.Count==1 && s.Owner==guest && !s.Parts[HomeShape.Origin].Framed));
             yield return Wait("only the guest pays for the deck",()=>Land.Stock(guest)==HomeLedger.Issued-55 && Land.Stock(host)==HomeLedger.Issued);
             yield return Sync("home-first");
             if(IsHost) Verify(game.Home.Submit(new HomeEdit { Action=HomeAction.Bundle, Kind=HomeKind.FieldFloor, Key=HomeShape.Origin, Anchor=plot, Amount=2 })==HomeRefusal.None,"the captain unfolds a shelter");

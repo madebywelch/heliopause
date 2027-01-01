@@ -306,14 +306,31 @@ namespace Heliopause
         void Land(in Lump f)
         {
             if(f.Fixed!=null) { Knock(f.Fixed.Value); return; }
-            var box=Find(f.Box);
-            // Credit only a successful landing, including a fallback from a moved box.
-            bool stored=box!=null && box.Take(f.What)>0;
-            if(!stored && !game.Pack.Store.Add(f.What,Inventory.BeltSize)) { NoRoom(); return; }
+            if(!Credit(f.What,Find(f.Box),out bool stored)) return;
             if(stored) Knock(End(f));
             else if(game.sounds) game.sounds.OreLanded();
-            game.Collected(f.What.Item,stored?box.Id:null,stored && box.Filled>=Shipment.Most);
-            Landed?.Invoke(f.What.Item);
+        }
+
+        // Credit only a successful landing, including a fallback from a moved box.
+        bool Credit(in ItemStack what,Shipment box,out bool stored)
+        {
+            stored=box!=null && box.Take(what)>0;
+            if(!stored && !game.Pack.Store.Add(what,Inventory.BeltSize)) { NoRoom(); return false; }
+            game.Collected(what.Item,stored?box.Id:null,stored && box.Filled>=Shipment.Most);
+            Landed?.Invoke(what.Item);
+            return true;
+        }
+
+        // The flight is about to end. The ground is already gone, so what it gave lands now.
+        // Poured lumps are only for show, the store has them. Each lump leaves the air before
+        // it counts, so a second call finds nothing.
+        internal void Settle()
+        {
+            var landing=flying.ToArray();
+            var waiting=coming.ToArray();
+            Forget();
+            foreach(var f in landing) if(f.Fixed==null) Credit(f.What,Find(f.Box),out _);
+            foreach(var (what,_) in waiting) Credit(what,Near(game.Cutter.Contact,job=>job.Filled<Shipment.Most),out _);
         }
 
         Vector3 End(in Lump f)

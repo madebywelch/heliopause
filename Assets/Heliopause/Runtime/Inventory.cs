@@ -1375,11 +1375,7 @@ namespace Heliopause
             var stack=kit.At(kit.Selected);
             var item=stack.Item;
             var offer=kit.ChoosingItems?null:kit.GripOffer();
-            if(kit.Oven!=null)
-            {
-                DrawOven(kit);
-                MachineQuest(HomeKind.Furnace,kit.LockerSite,new Rect(653,654,544,72));
-            }
+            if(kit.Oven!=null) DrawOven(kit);
             if(kit.ChoosingItems)
             {
                 DrawSupplies(kit);

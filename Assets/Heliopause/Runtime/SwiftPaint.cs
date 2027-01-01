@@ -35,18 +35,15 @@ namespace Heliopause
             hull.SetFloat("_Soil",.25f);
         }
 
-        // The mounts of the legs stand proud of the teal band, where cream reads as a loose card. The side
-        // beams and lower engine arms are blasted, not polished, or a low sun draws a white line along them.
+        // The side beams and lower engine arms are blasted, not polished, or a low sun draws a white line along them.
         // Gives back the finish it made.
-        internal static Material Mounts(KestrelModel level)
+        internal static Material Beams(KestrelModel level)
         {
             const string bare="Swift treads  /  Gear  /  Satin titanium";
-            var teal=level.Finish("Swift teal  /  Gear  /  Enamel");
             Material blasted=null;
             foreach(var part in level.Parts)
             {
                 if(!part.Path.StartsWith("Swift/Belly",StringComparison.Ordinal)) continue;
-                if(teal && part.Material=="Swift cream  /  Gear  /  Enamel") part.Wear(teal);
                 if(part.Material!=bare) continue;
                 if(!blasted)
                 {

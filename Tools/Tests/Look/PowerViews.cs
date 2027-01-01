@@ -274,12 +274,42 @@ namespace Heliopause
             yield return shot("power-furnace-cable",World(site,new Vector3(1.45f,1.56f,-.36f)),World(site,new Vector3(1.02f,.61f,2.1f)),49);
         }
 
+        // No home, tripod or carried plug to make the ship draw its socket.
+        static IEnumerator PumpCable()
+        {
+            Clear();
+            Require(game.Hull==ShipType.Swift,"Swift on the ground");
+            var point=Before(6);
+            var hit=Physics.RaycastAll(point+Vector3.up*10,Vector3.down,30)
+                .First(h=>GroundBed.Terrain(h.collider));
+            var site=Perch.Capture(game,hit.point,Quaternion.Euler(0,-135,0));
+            site.Pose=Quaternion.LookRotation(Vector3.ProjectOnPlane(site.Pose*Vector3.forward,Vector3.up));
+            var drill=game.Drill;
+            drill.Portable=new GroundPump
+            {
+                Set=true,Site=site,Surface=true,Intake=new Vector3(1.7f,0,.65f),
+                Bed=new Pool { Kind=Pool.Oil,Seep=true,East=(int)Math.Round(site.East),North=(int)Math.Round(site.North) }
+            };
+            Require(game.Cutter.Cable(out drill.Lead),"pump reaches the free ship socket");
+            drill.Portable.Plugged=true;
+            yield return frames(50);
+            Require(drill.Portable.Plugged && !Ledger.Sites.Any(),"pump stayed connected away from home");
+            site.Locate(game,out var pose);
+            var box=pose.position+pose.rotation*GroundPumpView.Socket;
+            yield return shot("power-pump",box+pose.rotation*new Vector3(-.57f,.26f,-.52f),box-Vector3.up*.05f,38);
+            var port=Port.Contact;
+            yield return shot("power-pump-swift",port+new Vector3(-.76f,.11f,.69f),Port.CableEnd-Vector3.up*.1f,39);
+            var middle=(pose.position+port)*.5f;
+            yield return shot("power-pump-ground",middle+new Vector3(-.5f,1.65f,4.2f),middle-Vector3.up*.35f,52);
+        }
+
         static IEnumerator Power()
         {
             BinarySystem.Reset(0);
             game.weather.DebugPanel.Set(game,WeatherPreset.Clear);
             place(new Vector3(18,0,4),0);
             yield return frames(20);
+            if(only=="power-pump") { yield return PumpCable(); yield break; }
             if(only=="power-shelter-dusk") { yield return ShelterCell(); yield break; }
             if(only=="power-shelter-cable") { yield return ShelterCable(); yield break; }
             // It ends in the air, so it runs alone.

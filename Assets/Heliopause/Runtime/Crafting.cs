@@ -30,6 +30,8 @@ namespace Heliopause
         // spoil in the hopper. True for what a furnace can use, for then the lumps speak for themselves.
         OreFlight flight;
         internal OreFlight Flight => flight??=new OreFlight(game) { Landed=item => { if(!held.Contains(item)) Tell(item); } };
+        // Before the last save of a flight.
+        internal void Settle() => flight?.Settle();
         internal bool Found(in GroundJudge.Yield got)
         {
             // Gold dust in the soil is a trace on the way to a vein. A handful of dirt is no ore.
@@ -115,7 +117,7 @@ namespace Heliopause
         internal static string Plain(Tool item) => Stuff.IsOre(item)?Plain(Stuff.Ore(item)):Items.Of(item).Name;
         internal static string Plain(Matter ore) => ore switch
         {
-            Matter.Copper=>"Copper", Matter.Iron=>"Iron", Matter.Quartz=>"Quartz", Matter.Gold=>"Gold", Matter.Graphite=>"Graphite", Matter.Nickel=>"Nickel",
+            Matter.Gold=>"Gold", Matter.Nickel=>"Nickel",
             Matter.Tin=>"Tin", Matter.Lithium=>"Lithium", Matter.Silver=>"Silver and cobalt", _=>Ore.Of(ore).Name
         };
         static string List(List<string> names)

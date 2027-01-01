@@ -29,6 +29,9 @@ namespace Heliopause
             // recipe earlier in the table need not hold up the next batch.
             int recipe=active?state.Recipe:oven.Next(store);
             var panel=new Rect(x,y,wide,high);
+            // While idle the quest gives the next action in the furnace's own slot.
+            // With a batch in progress keep the live readings above any next step.
+            if(recipe==0 && MachineQuest(HomeKind.Furnace,kit.LockerSite,panel)) return;
             Plate(panel,state.Running?Burnished:Inset,7);
             Plate(panel,Lip,7,1);
             if(recipe==0)
@@ -69,6 +72,7 @@ namespace Heliopause
             Fill(left,y+40,span*state.Done,6,water);
             Text(left,y+52,detailLine,14,shortfall || full?Brass:SteelText,span-113);
             Text(left+span-110,y+52,$"{kw:0.#} / {Furnace.KW:0} kW",14,water,110,true);
+            MachineQuest(HomeKind.Furnace,kit.LockerSite,new Rect(x,y+high+10,wide,72));
         }
 
         // Keep the two selections independent, including across a trip to the furnace.

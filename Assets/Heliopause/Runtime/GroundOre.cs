@@ -115,6 +115,28 @@ namespace Heliopause
             return Matter.Air;
         }
 
+        // A pulse marks the column through a vein. Its exposed blocks can
+        // stand beside that column. Try one inside the brush before cutting
+        // soil, only when the crosshair is on the followed quest mark.
+        bool MarkedBlock(Transform eye,ref RaycastHit hit)
+        {
+            if(!hit.collider || game.Hull!=ShipType.Swift || game.QuestsHidden ||
+                game.Map.Guidance(World) is not { Kind:PlaceKind.Ore } mark) return false;
+            var point=Planet(hit.point);
+            double dx=point.x-mark.Latitude*Radius;
+            double dz=System.Math.IEEERemainder(point.z-mark.Longitude*Radius,2*System.Math.PI*Radius);
+            if(dx*dx+dz*dz>ChipRadius*ChipRadius) return false;
+            var wanted=game.PinnedOre();
+            if(wanted==Matter.Air || mark.Name!=Crafting.Plain(wanted) ||
+                !game.weather.Islands.NearBlock(eye.position,eye.forward,out var rock,wanted,Brush,hit.point) ||
+                Face(rock,out var probe,out var block)!=wanted || !Route(eye,rock,out var bend)) return false;
+            hit=rock;
+            centre=probe;
+            surfaceBlock=block;
+            Target(hit,wanted,bend);
+            return true;
+        }
+
         // The first soil cut can move the crosshair from the scanned lip
         // to the far wall or empty air. Keep looking around that lip while
         // Dig stays down, but only while the original spot is still in aim.

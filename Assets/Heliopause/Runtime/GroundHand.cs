@@ -518,7 +518,7 @@ namespace Heliopause
                     // the crosshair. Try the exposed face beside it first.
                     else blocked=!TargetEdge(eye,heldDig,ref hit,ore);
                 }
-                else if(!handsPour && TargetEdge(eye,heldDig,ref hit)) hitSomething=true;
+                else if(!handsPour && (MarkedBlock(eye,ref hit) || TargetEdge(eye,heldDig,ref hit))) hitSomething=true;
                 else if(game.weather.Islands.NearBlock(eye.position,eye.forward,out var near))
                 {
                     // An unreachable off-axis block cannot veto a clear soil cut.

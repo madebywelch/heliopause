@@ -225,8 +225,8 @@ namespace Heliopause
                 GUI.FocusControl(null);
                 crew.CloseMenu();
             }
-            if(pending) Text(182,521,joinFlight?"Connecting…":"Opening session…",17,water,294,true);
-            else if(!joinFlight && crew.CanContinue)
+            if(pending) return;
+            if(!joinFlight && crew.CanContinue)
             {
                 string saved=crew.SavedCreative?"Creative":"Journey";
                 Text(182,489,Journey.Creative==true?"Creative":"Journey",14,muted,100);

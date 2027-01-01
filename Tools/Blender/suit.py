@@ -760,6 +760,7 @@ def pressure_joint(side, x, y, z, rx, ry, rz):
 
 def leg(side, name):
     select(name + "Leg")
+    patch = (0.668, 0.827, 1.31, 1.81)
     at = fabric(
         "SuitFlex",
         [
@@ -774,9 +775,10 @@ def leg(side, name):
         side,
         0.005,
         side * 0.5,
+        keep=taut(patches=[patch]),
     )
     binding(at, "SuitShell", 0.528, 0.851, -0.81, 1.21, 0.0035, True)
-    binding(at, "Wool", 0.668, 0.827, 1.31, 1.81, 0.004)
+    binding(at, "Wool", *patch, 0.004)
     for z in (0.558, 0.764):
         for dz, r, mat in [(-0.009, 0.0029, "Rubber"), (0.009, 0.0029, "Rubber"), (0, 0.0075, "Black")]:
             tube(mat, [at(z + dz, t * tau / 48, 0.003) for t in range(49)], r, 7)

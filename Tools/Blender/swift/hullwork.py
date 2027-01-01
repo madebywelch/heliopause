@@ -292,24 +292,25 @@ def link(b, a, c, w, h, mat):
 def leg_node(belly, P, d, clear, reach):
     """The casting that holds a leg: a cheek either side of its way with a boss round the pin, closed by a wall behind the strut.
     Open inboard, where the leg lies when it is drawn in. clear says where the turning pod and its
-    jet leave room, reach how far the inboard cheek runs: forward it ends under the headlight. Enamel like the upper arms:
-    bare metal mirrors the ground and is lost under the belly from thirty metres."""
+    jet leave room, reach how far the inboard cheek runs: forward it ends under the headlight. Everything hangs by its depth
+    under the skin right above it and thins out where the belly climbs, or its end stands off the curve as a plate.
+    Enamel like the leg: bare metal mirrors the ground and is lost under the belly from thirty metres."""
     b, side = Bit("Leg nodes", .006, 2), d.cross(Z).normalized()
-    along_ = ((-.20, .030), (-.12, .085), (.0, .100), (.12, .095), (.20, .090), (.28, .090), (.34, .090), (.385, .075))          # out from the pin, depth under the skin
+    along_ = ((-.20, .030), (-.12, .085), (.0, .100), (.12, .095), (.20, .090), (.28, .080), (.34, .055), (.385, .030))          # out from the pin, depth under the skin
     for e in (1, -1):
         loops = []; out = e * side.x * P.x > 0; ends = along_ if out or reach > .3 else [(t, deep) for t, deep in along_ if t < .1] + [(reach, .040)]
         for t, deep in ends:
             w = .205 if t < .25 else .165
             while not clear(P + d * t + side * e * w): w -= .005
-            rows = [P + d * t + side * e * k for k in (NODE, w)]; top = [belly(q.x, q.y) for q in rows]; low = min(top) - deep
-            loops.append([V((rows[0].x, rows[0].y, top[0] + .03)), V((rows[0].x, rows[0].y, low)), V((rows[1].x, rows[1].y, low)), V((rows[1].x, rows[1].y, top[1] + .03))])
-        b.loft(loops, "cream"); b.cyl(P + side * e * (NODE - .008), P + side * e * .185, .082, "cream", 32); b.cyl(P + side * e * .10, P + side * e * .196, .030, "bright", 20)
+            rows = [P + d * t + side * e * k for k in (NODE, w)]; top = [belly(q.x, q.y) for q in rows]
+            loops.append([V((rows[0].x, rows[0].y, top[0] + .03)), V((rows[0].x, rows[0].y, top[0] - deep)), V((rows[1].x, rows[1].y, top[1] - deep)), V((rows[1].x, rows[1].y, top[1] + .03))])
+        b.loft(loops, "teal2"); b.cyl(P + side * e * (NODE - .008), P + side * e * .185, .082, "teal2", 32); b.cyl(P + side * e * .10, P + side * e * .196, .030, "bright", 20)
     wall = []
     far = NODE + .032; out = 1 if side.x * P.x > 0 else -1
     for k in np.linspace(out * far, -out * (far if reach > .3 else .03), 5):
         a, c = P + d * .325 + side * k, P + d * .380 + side * k; top = [belly(q.x, q.y) for q in (a, c)]
-        wall.append([V((a.x, a.y, top[0] + .03)), V((a.x, a.y, top[0] - .085)), V((c.x, c.y, top[0] - .085)), V((c.x, c.y, top[1] + .03))])
-    b.loft(wall, "cream")
+        wall.append([V((a.x, a.y, top[0] + .03)), V((a.x, a.y, top[0] - .060)), V((c.x, c.y, top[1] - .030)), V((c.x, c.y, top[1] + .03))])
+    b.loft(wall, "teal2")
 
 
 NODE = .125                                                          # inner face of a cheek: the pins and the strut's fittings end at .115

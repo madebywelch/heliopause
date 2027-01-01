@@ -8,6 +8,9 @@ namespace Heliopause
     internal sealed class GroundPumpView : IDisposable
     {
         internal static readonly Vector3 Tank=new(-2,0,1);
+        // The small connector seats on the left face of the motor switch box.
+        internal static readonly Vector3 Socket=new(-.117f,.237f,0);
+        internal const float PlugScale=.35f;
         readonly Transform root, caps, strainer;
         readonly SkinnedMeshRenderer tank;
         readonly GroundHose outlet;
@@ -91,9 +94,10 @@ namespace Heliopause
                 lead.Visible=plugged;
                 if(plugged)
                 {
-                    HomeCord.Route(path,new(-.2f,.12f,0),Vector3.left,end,facing,.014f,.18f,Floor);
+                    var start=Socket+Vector3.left*(PlugScale*.205f);
+                    HomeCord.Route(path,start,Vector3.left,end,facing,.009f,.18f,Floor);
                     lead.Clear();
-                    lead.Add(path,.014f);
+                    lead.Add(path,.009f);
                     lead.Present();
                 }
             }

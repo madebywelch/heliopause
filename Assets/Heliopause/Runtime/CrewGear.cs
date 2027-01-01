@@ -25,7 +25,7 @@ namespace Heliopause
             public byte Selected;
             public Tool Equipped,Held;
             public double Suit;
-            public bool FirstIron,Scoped,OnSuit,Refilling,OnBack,VisorNeeded;
+            public bool FirstIron,FirstGraphite,Scoped,OnSuit,Refilling,OnBack,VisorNeeded;
             public Outfit Outfit;
             public readonly Tool this[int i] => Pack!=null && (uint)i<(uint)Pack.Length?Pack[i].Item:Tool.None;
 
@@ -77,7 +77,7 @@ namespace Heliopause
 
             public readonly bool Same(in State other,bool air=true)
             {
-                if(Pack==null || other.Pack==null || FirstIron!=other.FirstIron || Outfit!=other.Outfit || Selected!=other.Selected || Held!=other.Held || OnBack!=other.OnBack || Scoped!=other.Scoped || Equipped!=other.Equipped ||
+                if(Pack==null || other.Pack==null || FirstIron!=other.FirstIron || FirstGraphite!=other.FirstGraphite || Outfit!=other.Outfit || Selected!=other.Selected || Held!=other.Held || OnBack!=other.OnBack || Scoped!=other.Scoped || Equipped!=other.Equipped ||
                     VisorNeeded!=other.VisorNeeded || OnSuit!=other.OnSuit || Refilling!=other.Refilling || air && Suit!=other.Suit) return false;
                 for(int i=0;i<Pack.Length;i++)
                     if(Pack[i].Item!=other.Pack[i].Item || Pack[i].Count!=other.Pack[i].Count ||
@@ -105,7 +105,8 @@ namespace Heliopause
             // Only filled slots travel. Most of a pack is empty.
             public readonly void Write(BinaryWriter writer)
             {
-                writer.Write(Selected);
+                // The belt and pack use 32 slots. Keep pickup history even if the ore was spent.
+                writer.Write((byte)(Selected|(FirstGraphite?128:0)));
                 writer.Write((byte)Equipped);
                 writer.Write((byte)Held);
                 writer.Write((byte)((Scoped?1:0)|(OnSuit?2:0)|(Refilling?4:0)|(int)Outfit<<3|(OnBack?32:0)|(VisorNeeded?64:0)|(FirstIron?128:0)));
@@ -145,7 +146,9 @@ namespace Heliopause
             public static bool Read(BinaryReader reader,out State state)
             {
                 state=default;
-                state.Selected=reader.ReadByte();
+                byte selection=reader.ReadByte();
+                state.Selected=(byte)(selection&127);
+                state.FirstGraphite=(selection&128)!=0;
                 state.Equipped=(Tool)reader.ReadByte();
                 state.Held=(Tool)reader.ReadByte();
                 byte flags=reader.ReadByte();
@@ -181,8 +184,7 @@ namespace Heliopause
         readonly Dictionary<int,State> departed=new();
         readonly Queue<int> order=new();
         bool ready;
-        // The pack that the host kept for a guest who has come back. It is newer than
-        // the one in the guest's own save and fits the stock that the host counts.
+        // The host remembers settled orders even if their replies never arrived.
         internal State Kept { get; private set; }
         State told;
         double toldAt=double.NegativeInfinity;
@@ -250,12 +252,33 @@ namespace Heliopause
             // freshly created belt cannot overwrite a returning pilot's pack.
             // An unanswered print has a temporary pack. The captain's save
             // contains either the refunded bars or the completed payment.
-            if(departed.TryGetValue(peer,out var saved) && !saved.BuyingPrint)
+            // A reserved seat still has live gear, even if this pilot also
+            // left and came back earlier in the same session.
+            if((active.TryGetValue(peer,out var saved) || departed.TryGetValue(peer,out saved)) && !saved.BuyingPrint)
             {
                 active[peer]=saved;
                 crew.Publish(this,crew.Endpoint,Encode(Kind.Resume,saved),peer);
             }
             else crew.Publish(this,crew.Endpoint,new[]{(byte)Kind.Begin},peer);
+        }
+
+        // A pickup or a move to ship storage can be newer than the last
+        // gear packet. Ore belongs to the pilot. Replace its slots together,
+        // preserving grade and leaving host settlements in other slots alone.
+        static void RestoreOre(ItemStack[] pack,ItemStack[] local)
+        {
+            if(!ItemStore.Valid(local,pack.Length)) return;
+            var merged=(ItemStack[])pack.Clone();
+            for(int i=0;i<merged.Length;i++)
+                if(Stuff.IsOre(merged[i].Item)) merged[i]=default;
+            for(int i=0;i<local.Length;i++)
+            {
+                if(!Stuff.IsOre(local[i].Item)) continue;
+                int slot=merged[i].Empty?i:Array.FindIndex(merged,s=>s.Empty);
+                if(slot<0) return; // Never apply half a pack over a settled order.
+                merged[slot]=local[i];
+            }
+            merged.CopyTo(pack,0);
         }
 
         internal override Verdict Receive(int source,BinaryReader reader)
@@ -267,8 +290,12 @@ namespace Heliopause
                 if(kind==Kind.Resume)
                 {
                     if(!State.Read(reader,out var saved)) return Verdict.Malformed;
-                    // Back after a broken line. The pack never left this suit.
-                    if(!ready) { game.RestoreGear(saved); Kept=saved; }
+                    if(!ready)
+                    {
+                        RestoreOre(saved.Pack,crew.ReturningPack);
+                        game.RestoreGear(saved);
+                        Kept=saved;
+                    }
                 }
                 else if(reader.BaseStream.Position!=reader.BaseStream.Length) return Verdict.Malformed;
                 ready=true;
@@ -301,12 +328,15 @@ namespace Heliopause
             if(crew.IsHost && kg>0) crew.Get<CrewHomes>()?.Overflowed(source,order,kg);
             active[source]=state;
             // Follow a live pickup, never an arriving pilot's old achievement.
-            // Only the collector gets the tick and point. A later gear update
-            // must not undo a deliberate return to First iron.
-            if(known && !previous.FirstIron && state.FirstIron && pilot.Hull==ShipType.Swift &&
-                game is { Poor:true, QuestsHidden:false, QuestPin:Quest.Iron } && game.Hull==ShipType.Swift &&
-                !game.QuestDone(Quest.Iron))
-                game.QuestPin=Quest.Room;
+            // Leave personal ticks, points and deliberate pin changes alone.
+            if(known && pilot.Hull==ShipType.Swift && game is { Poor:true, QuestsHidden:false } &&
+                game.Hull==ShipType.Swift && !game.QuestDone(game.QuestPin))
+            {
+                if(game.QuestPin==Quest.Iron && !previous.FirstIron && state.FirstIron)
+                    game.QuestPin=Quest.Room;
+                else if(game.QuestPin==Quest.Graphite && !previous.FirstGraphite && state.FirstGraphite)
+                    game.QuestPin=Quest.Power;
+            }
             if(crew.IsHost) crew.Get<CrewHomes>()?.ConfirmPrint(source,paid,state.Pack);
             // The owner records the personal quest even when the ore was
             // used between pack updates, or before this crew save was made.
@@ -349,7 +379,8 @@ namespace Heliopause
             return new CrewGear.State
             {
                 Pack=(ItemStack[])Store.Slots.Clone(), Selected=(byte)(equipped==Tool.Fitting?FittingSlot:equipped==Tool.Grip?GripIndex:equipped==Tool.Lamp?LampSlot:Math.Min(Selected,SlotCount-1)), Equipped=equipped, Held=hand,
-                FirstIron=game.QuestDone(Quest.Iron), Scoped=Scoped && hand is Tool.Monocular or Tool.Grip, OnBack=back, VisorNeeded=game.Visor.Needed,
+                FirstIron=game.QuestDone(Quest.Iron), FirstGraphite=game.QuestDone(Quest.Graphite),
+                Scoped=Scoped && hand is Tool.Monocular or Tool.Grip, OnBack=back, VisorNeeded=game.Visor.Needed,
                 Outfit=game.Outfit, Suit=game.CrewSuitSeconds, OnSuit=game.OnSuit, Refilling=game.RefillingSuit
             };
         }

@@ -86,6 +86,31 @@ namespace Heliopause
             return false;
         }
 
+        // Whether the sole is on the leaves of a living runner. Its drawn span
+        // says how far they reach, so the open ground between mats stays bare.
+        internal bool MatAtBoot(Vector3 contact)
+        {
+            if(!Rooted || matSpans.Length==0) return false;
+            const float most=2;
+            var point=game.Rotation*contact;
+            double x=game.Latitude*OceanWorld.Radius+point.x, z=game.SurfaceAngle*OceanWorld.Radius+point.z;
+            double y=game.Local.Position.y+point.y;
+            var layer=layers[2];
+            foreach(var patch in layer.patches)
+            {
+                if(patch.count==0) continue;
+                var offset=From(patch,layer,x,y,z);
+                if(Beyond(offset,layer.side,most)) continue;
+                foreach(ref readonly var plant in patch.plants[..patch.count])
+                {
+                    if(plant.buried || plant.harm.Dead) continue;
+                    float reach=.5f*matSpans[plant.line-2*LinesPerSpecies].x*plant.scale*plant.remaining;
+                    if((offset+plant.root).sqrMagnitude<reach*reach) return true;
+                }
+            }
+            return false;
+        }
+
         // Living blades and fronds within a few paces, against a full sward.
         // Grazed and felled plants count for what is left of them.
         internal float Sward(Vector3 ear)

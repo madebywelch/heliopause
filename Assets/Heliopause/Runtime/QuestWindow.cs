@@ -266,7 +266,7 @@ namespace Heliopause
 
         // A named home can contain spaces, punctuation or even the name of an ore.
         // Match it as a unit before looking for individual words.
-        static readonly Regex questWords=new(@"(?<=^(?:Fly|Walk) back to )(.+)(?=\.$)|\b(?:Banded iron|Graphite schist|Quartz reef|Copper ore|\p{L}+)\b(?! (?:canister|tank|wire)\b)",RegexOptions.CultureInvariant|RegexOptions.IgnoreCase);
+        static readonly Regex questWords=new(@"(?<=^(?:Fly|Walk) back to )(.+)(?=\.$)|\b\p{L}+\b(?! (?:canister|tank|wire)\b)",RegexOptions.CultureInvariant|RegexOptions.IgnoreCase);
 
         static (Match word,PlaceKind kind) NextMark(Match word)
         {
@@ -624,9 +624,14 @@ namespace Heliopause
                  (quest==Quest.Copper && plan.Machine==HomeKind.Printer));
             if(finish ? !acceptsResult : plan.Machine!=machine && !furnaceFollowUp) return false;
             if(!QuestVisible(machine,out _)) return false;
+            var target=!finish && machine==HomeKind.Furnace?TrayTarget(plan):null;
+            if(target.HasValue && plan.Stage==QuestStage.Melt && game.Pack.Oven.State.Running)
+            {
+                QuestDiamond(target.Value);
+                return true;
+            }
             KitCard(box,Lip);
-            if(!finish && machine==HomeKind.Furnace && TrayTarget(plan) is Vector2 target)
-                QuestDiamond(target);
+            if(target.HasValue) QuestDiamond(target.Value);
             else QuestSign(box.x+22,box.center.y,finish);
             if(box.height>60) QuestLabel(box.x+44,box.y+3,plan.Name,15,finish?water:Brass,box.width-56);
             QuestLines(new Rect(box.x+44,box.y+(box.height>60?29:5),box.width-56,0),

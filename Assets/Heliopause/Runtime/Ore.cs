@@ -9,7 +9,12 @@ namespace Heliopause
     public readonly struct Ore
     {
         public readonly Matter Matter;
-        public readonly string Name, Mineral;
+        public readonly string FullName, Mineral;
+        public string Name => Matter switch
+        {
+            Matter.Iron=>"Iron", Matter.Graphite=>"Graphite", Matter.Quartz=>"Quartz", Matter.Copper=>"Copper",
+            _=>FullName
+        };
         // Chance of a system in each 8 km cell of ground that has its cause,
         // how far its small showings reach, and how many there are in a km2.
         public readonly float Chance, Reach, Showings;
@@ -30,7 +35,7 @@ namespace Heliopause
             Form main,float seen,float2 mainHalf,float2 mainReach,float2 mainDown,
             Form small,float2 half,float2 length,float2 dip,float rise,float bare,float wave=1)
         {
-            (Matter,Name,Mineral,Chance,Reach,Showings)=(matter,name,mineral,chance,reach,showings);
+            (Matter,FullName,Mineral,Chance,Reach,Showings)=(matter,name,mineral,chance,reach,showings);
             (Main,Seen,MainHalf,MainReach,MainDown)=(main,seen,mainHalf,mainReach,mainDown);
             (Small,Half,Length,Dip,Rise,Bare,Wave)=(small,half,length,dip,rise,bare,wave);
         }

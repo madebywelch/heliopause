@@ -149,9 +149,10 @@ namespace Heliopause
                     if (d >= 3 && d < Drilling.Apron) return bitumen;
                 }
             }
+            bool open = surface is not (GroundBed.Kind.Shallow or GroundBed.Kind.Snow) && hit.collider.name != "Fractured basalt";
             // An open cut keeps the old terrain paint. Read the layer just
             // inside the new floor, as GroundBed does for a roofed cut.
-            if (surface is not (GroundBed.Kind.Shallow or GroundBed.Kind.Snow) && hit.collider.name != "Fractured basalt")
+            if (open)
             {
                 var point = game.Rotation * hit.point;
                 double east = game.Latitude * OceanWorld.Radius + point.x, north = game.SurfaceAngle * OceanWorld.Radius + point.z;
@@ -161,13 +162,19 @@ namespace Heliopause
                     var layer = field.At(east, north);
                     return height < layer.head && !field.Evaluate(east, height - .05f, north, layer).spoil ? rock : soil;
                 }
+                // Loose stones have no collider. The ray finds the soil they lie
+                // on, and below them the floor of a tunnel.
+                if (FaunaField.LooseStone(east, north, 0) && GroundLedger.Cover(east, game.Local.Position.y + point.y, north) <= 0) return rock;
             }
+            game.weather.TryGetComponent<FloraField>(out var flora);
+            // Leaves of a mat also cover ground that is painted bare.
+            if (open && surface is not (GroundBed.Kind.Rock or GroundBed.Kind.Scree or GroundBed.Kind.Mud) && flora && flora.MatAtBoot(hit.point)) return grass;
             return surface switch
             {
                 GroundBed.Kind.Shallow => shallow,
                 GroundBed.Kind.Snow => snow,
                 // The terrain tint extends through bare gaps between tufts.
-                GroundBed.Kind.Grass => game.weather.TryGetComponent<FloraField>(out var flora) && flora.GrassAtBoot(hit.point) ? grass : soil,
+                GroundBed.Kind.Grass => flora && flora.GrassAtBoot(hit.point) ? grass : soil,
                 GroundBed.Kind.Rock or GroundBed.Kind.Scree => rock,
                 GroundBed.Kind.Mud => mud,
                 GroundBed.Kind.Gravel => gravel,

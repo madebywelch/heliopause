@@ -86,10 +86,11 @@ namespace Heliopause
             return found;
         }
 
-        internal bool NearBlock(Vector3 eye,Vector3 forward,out RaycastHit best)
+        internal bool NearBlock(Vector3 eye,Vector3 forward,out RaycastHit best,
+            Matter wanted=Matter.Air,float radius=.24f,Vector3 contact=default)
         {
             best=default;
-            float closest=.24f*.24f;
+            float closest=radius*radius;
             foreach(var tile in cells)
             {
                 if(!tile.ready || tile.blocks.Count==0 || !tile.rock || !tile.rock.gameObject.activeInHierarchy ||
@@ -99,7 +100,7 @@ namespace Heliopause
                 var direction=frame.InverseTransformDirection(forward);
                 foreach(var rock in tile.blocks)
                 {
-                    if(rock.ore<Matter.Quartz) continue;
+                    if(rock.ore<Matter.Quartz || wanted!=Matter.Air && rock.ore!=wanted) continue;
                     var offset=rock.centre-origin;
                     float along=Vector3.Dot(offset,direction);
                     if(along<=0 || along>GroundTool.Range) continue;
@@ -109,8 +110,10 @@ namespace Heliopause
                     for(int i=0;i<2;i++)
                     {
                         var ray=frame.TransformDirection(offset+Vector3.up*(i*.35f*Mathf.Min(.6f,rock.size)));
+                        if(wanted!=Matter.Air && !GroundTool.InSight(ray,forward,false)) continue;
                         if(!Physics.Raycast(eye,ray,out var hit,GroundTool.Range,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore) ||
                             hit.collider!=tile.rock || !Block(hit,out var face) || face.first!=rock.first) continue;
+                        if(wanted!=Matter.Air && (hit.point-contact).sqrMagnitude>radius*radius) continue;
                         closest=miss;
                         best=hit;
                         break;

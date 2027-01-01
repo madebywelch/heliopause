@@ -369,7 +369,7 @@ namespace Heliopause
             {
                 CrewRefusal.Build => $"Different builds. Host {build}, yours {Instruments.BuildNumber}.\n{UpdateAdvice(build,Instruments.BuildNumber,false)}",
                 CrewRefusal.Protocol => $"Build {build} matches but the networking differs.\nInstall the same download on both computers.",
-                CrewRefusal.Full => "That session is full.",
+                CrewRefusal.Full => "That session is full.\nTry again later or host a session.",
                 CrewRefusal.Name => "The host did not accept that pilot name.",
                 CrewRefusal.Timeout => "The host stopped waiting for this game to finish joining.",
                 CrewRefusal.Replaced => "This pilot joined again from another window.",

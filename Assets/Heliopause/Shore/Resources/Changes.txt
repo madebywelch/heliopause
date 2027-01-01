@@ -1,3 +1,16 @@
+0529
+- A crewmate's graphite guides both Swift pilots to furnace power
+- At quest marks the beam tries exposed ore before digging soil
+- Ore still flying to your pack when you quit is now kept
+- Swift shows when to brake on low approaches to ore and home
+- Swift's front leg mounts hug her hull and match the legs
+- The orange patches on your suit's thighs have clean, straight edges
+- Ore names match, and the furnace asks for each ingredient once
+- Multiplayer shows what to try if a session is full or drops
+- Guests drop the plug on disconnect and keep their packed ore
+- The oil pump's power cable now plugs into its switch box
+- Steps sound like stone on loose rocks and like leaves on plant mats
+
 0528
 - Pit walls show round stones in the soil and sharp rock below
 - Daylight enters a closed shelter through its two door windows

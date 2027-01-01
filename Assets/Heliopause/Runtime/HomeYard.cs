@@ -1317,6 +1317,14 @@ namespace Heliopause
                 Debug.Assert(!connected || open==1,"A connected power port needs an open cover");
                 PowerPort.Draw(port,deck,turn,open);
             }
+            var kit=game.Drill.Portable;
+            if(kit.Plugged && kit.Site.Locate(game,out var pose) && (pose.position-game.eyes.transform.position).sqrMagnitude<150*150)
+            {
+                var seat=pose.position+pose.rotation*GroundPumpView.Socket;
+                var facing=pose.rotation*Quaternion.LookRotation(Vector3.left);
+                One(Part.Plug,Matrix4x4.TRS(seat,facing,Vector3.one*GroundPumpView.PlugScale),default,new Vector4(0,0,0,1),
+                    Vector3.Distance(seat,game.eyes.transform.position));
+            }
             if(own) Show(game.FreightPeer,game.Hull.Port,Vector3.zero,Quaternion.identity,true);
             if(game.Crew?.Active!=true) return;
             foreach(var pilot in game.Crew.Pilots)

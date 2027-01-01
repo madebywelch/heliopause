@@ -146,7 +146,7 @@ namespace Heliopause
             var result=new Dictionary<string,int>(StringComparer.OrdinalIgnoreCase);
             int column=Landmark.Kinds;
             foreach(var ore in Ore.Table)
-                result[ore.Name]=result[Crafting.Plain(ore.Matter)]=column++;
+                result[ore.FullName]=result[Crafting.Plain(ore.Matter)]=column++;
             result[Pool.Name(Pool.Oil)]=result["Oil"]=column++;
             result[Pool.Name(Pool.Brine)]=result["Brine"]=column;
             return result;

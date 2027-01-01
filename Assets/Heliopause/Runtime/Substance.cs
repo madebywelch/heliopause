@@ -81,7 +81,8 @@ namespace Heliopause
             {
                 ref readonly var ore=ref Heliopause.Ore.Of((Matter)((int)Matter.Quartz+i));
                 if(!Smelt.Uses(ore.Matter)) continue;
-                rows[FirstOre+i]=new Items.Info(ore.Name,"Goes into the furnace at home.",ore.Mineral,Lumps,LumpKg);
+                string purpose=ore.Name==ore.FullName?"Goes into the furnace at home.":$"{ore.FullName}. Goes into the furnace at home.";
+                rows[FirstOre+i]=new Items.Info(ore.Name,purpose,ore.Mineral,Lumps,LumpKg);
             }
             return rows;
         }

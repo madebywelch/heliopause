@@ -184,7 +184,7 @@ namespace Heliopause
                 Status=host?WrongHostNumber:"Wrong number.\nType the host’s number including all three dots.";
                 return;
             }
-            Status=host?"Opening session…":"Connecting…";
+            Status=host?"Opening session…":"Waiting for the host to answer…";
             wasRunning=Application.runInBackground;
             Application.runInBackground=true;
             deadline=Time.unscaledTime+JoinTimeout;
@@ -299,9 +299,20 @@ namespace Heliopause
             if(Me!=null) game.CrewNotice(Status+(resumed?"":"     F2   Crew"));
         }
 
+        // A reserved seat can come back, but its hands cannot hold the
+        // workshop up. The ledger keeps the last spot and publishes the drop.
+        void ReleasePlug(int peer)
+        {
+            var ledger=game?.Home.Ledger??Homes.Ledger;
+            if(ledger==null) return;
+            foreach(var site in ledger.Sites)
+                if(site.Cable.Carrier==peer) ledger.Release(site,CableEnd.Left);
+        }
+
         void CrewHost.Output.Interrupted(CrewPilot pilot)
         {
             arriving.Remove(pilot.Peer);
+            ReleasePlug(pilot.Peer);
             Orphan(pilot.Peer);
             Status=pilot.Name+" lost the connection.";
             if(Me!=null) game.CrewNotice(Status);
@@ -309,6 +320,7 @@ namespace Heliopause
 
         void CrewHost.Output.Leaving(int peer)
         {
+            ReleasePlug(peer);
             circuits.Remove(peer);
             releases.Remove(peer);
             Departed(peer);
@@ -573,6 +585,7 @@ namespace Heliopause
                     if(!IsHost && e.Payload[0]==(byte)Kind.Refusal) { Refused(e.Payload); break; }
                     if(!IsHost && Active && e.Payload[0]==(byte)Kind.ChangeShip && e.Payload.Length==1)
                     {
+                        SettleOre();
                         if(Keep(true)) ReloadCrew(game.Hull,seed,false);
                         else Fail("Could not save before the host changed ships.");
                         break;
@@ -614,7 +627,7 @@ namespace Heliopause
                     else
                     {
                         core.members.Clear();
-                        Fail("The host closed the connection before answering.");
+                        Fail("The connection closed before the host answered.\nAsk if the host is still in flight, then try again.");
                     }
                     break;
                 case CrewEventKind.Error:
@@ -776,7 +789,7 @@ namespace Heliopause
         {
             bool connected=Me!=null;
             bool reconnect=connected && Returning && !game.Boarding;
-            if(connected) Keep(true);
+            if(connected) { SettleOre(); Keep(true); }
             Dispose();
             Status=reason;
             if(reconnect)

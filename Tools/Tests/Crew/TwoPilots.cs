@@ -578,6 +578,7 @@ namespace Heliopause
             "freight" => FreightPart(),
             "hold" => DeckPart(),
             "homes" => HomesPart(),
+            "steps" => StepsPart(),
             "transit" => TransitPart(),
             "walks" => WalksPart(),
             _ => null

@@ -228,7 +228,7 @@ namespace Heliopause
         {
             Require(game.Outside,"restored outside by the site");
             Require(!game.QuestDone(Quest.Graphite),"landing alone gives no graphite");
-            yield return Sweep(Matter.Graphite,"Graphite schist");
+            yield return Sweep(Matter.Graphite,"Graphite");
             Require(game.QuestDone(Quest.Graphite),"collected graphite");
             yield return ReadPlan(game.QuestDone(Quest.Power)?Quest.Steel:Quest.Power);
             yield return Helm1();
@@ -495,7 +495,7 @@ namespace Heliopause
             if(Lumps(Matter.Copper)<4)
             {
                 yield return Hike("Copper");
-                yield return Sweep(Matter.Copper,"Copper ore",target:6,keepSearching:true);
+                yield return Sweep(Matter.Copper,"Copper",target:6,keepSearching:true);
                 yield return Tap(Key.Tab);
                 yield return PlayFor(8);
                 Snap("haul");
@@ -526,12 +526,12 @@ namespace Heliopause
                 yield return PlayFor(2);
                 Snap("iron-ground-"+i);
             }
-            yield return TryLeg("iron near hatch",Sweep(Matter.Iron,"Banded iron",135));
+            yield return TryLeg("iron near hatch",Sweep(Matter.Iron,"Iron",135));
             yield return Enter();
             yield return Empty();
             yield return Leave();
             yield return LampFlight("Graphite");
-            yield return AtRock(Matter.Graphite,"Graphite schist");
+            yield return AtRock(Matter.Graphite,"Graphite");
         }
 
         static IEnumerator LastTrip()
@@ -541,7 +541,7 @@ namespace Heliopause
             {
                 face(110+i*75,25);
                 yield return PlayFor(1,null,Key.W);
-                yield return TryLeg("scan-"+i,Sweep(Matter.Graphite,"Graphite schist",i*40));
+                yield return TryLeg("scan-"+i,Sweep(Matter.Graphite,"Graphite",i*40));
             }
             yield return HandsFree();
             yield return Tap(Key.Tab);
@@ -559,7 +559,7 @@ namespace Heliopause
             {
                 yield return Leave();
                 yield return Go("iron beside steps",()=>Yard1,1,false,15,true);
-                yield return Sweep(Matter.Iron,"Banded iron",135);
+                yield return Sweep(Matter.Iron,"Iron",135);
                 yield return Enter();
             }
             yield return Aim(World(Home1,Hearth.Position+Vector3.up*.7f));
@@ -804,7 +804,7 @@ namespace Heliopause
                 if(Lumps(Matter.Copper)==0)
                 {
                     yield return LampFlight("Copper");
-                    yield return AtRock(Matter.Copper,"Copper ore");
+                    yield return AtRock(Matter.Copper,"Copper");
                     yield break;
                 }
                 yield return LampFlight("Home");
@@ -817,7 +817,7 @@ namespace Heliopause
             if(game.Seat==Expedition.Station.Helm)
             {
                 if(game.Map.FollowedName(0)!="Quartz") yield return LampFlight("Quartz");
-                yield return AtRock(Matter.Quartz,"Quartz reef");
+                yield return AtRock(Matter.Quartz,"Quartz");
                 yield break;
             }
             yield return ReadPlan(Quest.Lamp);

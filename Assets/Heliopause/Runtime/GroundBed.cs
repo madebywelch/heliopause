@@ -94,7 +94,8 @@ namespace Heliopause
             if(GroundLedger.Cover(east,height,north)>0 && GroundLedger.TryField(east,north,out var field))
             {
                 var layer=field.At(east,north);
-                bool solid=height<layer.head && !field.Evaluate(east,height-.05f,north,layer).spoil;
+                // A stone that lies under the roof stays stone.
+                bool solid=hit.collider.name=="Fractured basalt" || height<layer.head && !field.Evaluate(east,height-.05f,north,layer).spoil;
                 return solid ? new(Kind.Rock) : new(0,0,1,0,0);
             }
             float rise=game.Waters.Rise(hit.point,out float reach);

@@ -39,6 +39,8 @@ namespace Heliopause
         // The flight to go on with as soon as the crew is there.
         JourneyRecord coming;
         internal bool RestoringFlight => coming!=null;
+        // The gear reply can arrive on either side of Return.
+        internal ItemStack[] ReturningPack => (coming??own)?.Pack;
         // CrewMortality must set the local ledger aside before loading this one.
         internal FounderCargo[] ResumingCases => IsHost ? coming?.FounderCases : null;
         internal KeeperTray[] ResumingTrays => IsHost ? coming?.Trays : null;

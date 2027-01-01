@@ -71,6 +71,94 @@ namespace Heliopause
             if(invalid.Valid) throw new InvalidOperationException("Stored detector raised from the pack");
         }
 
+        // hp-yuk3s. The wearer sees a scaled tool. The other pilot must fit
+        // the full-size blades beside the sleeve with only the received tuck.
+        void CheckClawFold()
+        {
+            byte[,] expected={
+                {13,11,9,6,4,2,0,0,0},
+                {13,12,9,7,5,2,0,0,0},
+                {13,12,10,8,5,3,1,0,0}
+            };
+            var writer=CrewWire.Writer(256);
+            var reader=new CrewWire();
+            var received=new CrewFrame();
+            using var mate=new CrewSuit(game,host);
+            var walking=Field<Transform>(mate,"walking");
+            var wrist=Field<SuitRig>(mate,"rig").Right.Wrist;
+            var elbow=wrist.parent;
+            var feet=Vector3.up*100;
+            var saved=Field<float>(game.Tools,"clearance");
+            var wall=new GameObject("Claw check wall");
+            var eye=new GameObject("Claw check eye").transform;
+            try
+            {
+                // Keep the ray test away from the deck and the receiving suit.
+                wall.transform.position=new Vector3(10,101,.05f);
+                wall.AddComponent<BoxCollider>().size=new Vector3(3,3,.1f);
+                Physics.SyncTransforms();
+                for(int column=0;column<9;column++)
+                for(int row=0;row<3;row++)
+                {
+                    float distance=(column+2)*.1f, stance=row*.5f;
+                    eye.position=new Vector3(10,101.59f-.47f*stance,.11f+.065f*stance-distance);
+                    // Raised, level, neutral breath at 64 degrees and 16:9.
+                    game.Tools.Retract(eye,new(.225f,-.256f,.42f),Quaternion.Euler(-8,-27,0),
+                        new(.1f,.1f,.14f),new(0,-.122f,-.09f),.92f,1);
+                    var sent=NetChecks.Parked(guest);
+                    sent.Crouched=row!=0;
+                    sent.Hands=game.Feet.HandsForCrew(game.Tools.ClawTuck);
+                    CrewFrame.Walk(CrewFrame.Part.Body,writer.Write(),ref sent);
+                    CrewFrame.Walk(CrewFrame.Part.Body,reader.Read(writer.Written.ToArray()),ref received);
+                    string sample=$"wall {distance:F1} m, stance {stance}, tuck {received.Hands.Tuck}";
+                    if(!writer.Ok || !reader.Finished || received.Hands.Tuck!=expected[row,column] || received.Hands.Clasp!=0)
+                        throw new InvalidOperationException($"Claw snapshot {sample}, expected {expected[row,column]}");
+
+                    // Snap to standing, then take two half steps into the crouch.
+                    if(row==0) mate.Hide();
+                    var tie=new CrewSuit.Tie { Hands=received.Hands };
+                    mate.Show(feet,received.Facing,received.Pitch,Vector3.zero,false,received.Crouched,
+                        row==0?0:.095f,default,false,tie,false,1);
+                    if(Mathf.Abs(Field<SuitGait>(mate,"gait").Stance-stance)>.001f)
+                        throw new InvalidOperationException("Missed claw stance at "+sample);
+                    var level=walking.localPosition;
+                    level.y=game.Feet.SuitRest.y-.405f*stance;
+                    for(int drop=0;drop<=190;drop+=95)
+                    {
+                        walking.localPosition=level-Vector3.up*(drop*.001f);
+                        mate.Hold(Tool.Grip,false);
+                        var tool=mate.Claw.Root;
+                        // All six blades over 0 to 88 degrees opening, in grip metres.
+                        var centre=tool.TransformPoint(0,.122f,.170f);
+                        float a=tool.forward.z;
+                        float front=centre.z-feet.z+.035f*Mathf.Abs(a)+.095f*Mathf.Sqrt(Mathf.Max(0,1-a*a));
+                        float side=Mathf.Max(0,centre.x-feet.x-.30f), ahead=Mathf.Max(0,centre.z-feet.z-.48f);
+                        float body=Mathf.Sqrt(side*side+ahead*ahead)-.105f;
+                        float upper=ArmGap(centre,elbow.parent.position,elbow.position,.11f);
+                        float lower=ArmGap(centre,elbow.position,wrist.position,.10f);
+                        float fold=Mathf.Min(1,expected[row,column]/7f);
+                        float angle=Quaternion.Angle(tool.rotation,Quaternion.Euler(55*fold,90*fold,0));
+                        if(!(angle<1 && front<distance && body>0 && upper>0 && lower>0))
+                            throw new InvalidOperationException($"Claw {sample}, drop {drop} mm, angle error {angle}, gaps in m: wall {distance-front}, body {body}, arm {upper}, sleeve {lower}");
+                    }
+                }
+            }
+            finally
+            {
+                typeof(HeldTools).GetField("clearance",Inside).SetValue(game.Tools,saved);
+                Destroy(eye.gameObject);
+                Destroy(wall);
+            }
+            Verify(true,"27 received claw poses clear the wall, suit and sleeve at three slope drops");
+
+            static float ArmGap(Vector3 centre,Vector3 start,Vector3 end,float radius)
+            {
+                var arm=end-start;
+                float t=Vector3.Dot(centre-start,arm)/arm.sqrMagnitude;
+                return Vector3.Distance(centre,Vector3.Lerp(start,end,t))-radius-.105f;
+            }
+        }
+
         IEnumerator CheckHeldTools()
         {
             var gear=crew.Get<CrewGear>();
@@ -114,6 +202,7 @@ namespace Heliopause
             yield return Sync("guest-claw");
             if(!IsHost)
             {
+                CheckClawFold();
                 store.Slots[6].Mode=GripMode.Scan;
                 store.Slots[6].Level=true;
                 store.Revision++;

@@ -166,8 +166,18 @@ namespace Heliopause
         internal void FarewellAndSave()
         {
             if(!Active) return;
+            SettleOre();
             Farewell();
             Keep(true);
+        }
+
+        // Ore in the air belongs in the last save. The host gives a returning guest the
+        // pack it heard of last, so a guest who leaves tells it before the line closes.
+        void SettleOre()
+        {
+            if(Me==null) return;
+            game.Goods.Settle();
+            if(!IsHost && !Returning && !retired) Get<CrewGear>()?.Tick(0,true);
         }
 
         // The game is closing or going back to the title.

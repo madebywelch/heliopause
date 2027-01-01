@@ -82,18 +82,33 @@ namespace Heliopause
                     yield return Settle("title-crew-number");
                     session.Address="127.0.0.1";
                     session.Join();
+                    // Hold the loopback result until the waiting screen has drawn.
+                    var link=typeof(CrewSession).GetField("link",Instance);
+                    var dialing=link.GetValue(session);
+                    using(var idle=new CrewTransport())
+                    {
+                        link.SetValue(session,idle);
+                        try { yield return Settle("title-crew-waiting"); }
+                        finally { link.SetValue(session,dialing); }
+                    }
                     while(session.Connecting) yield return Frames(1);
                     yield return Settle("title-crew-absent");
                     session.Address="192.168.1.24";
-                    // Replay the host's build refusal without installing an older game.
-                    var packet=CrewWire.Writer(64).Write();
-                    packet.Bits((byte)CrewHost.Kind.Refusal,8);
-                    int reason=(int)CrewRefusal.Build;
-                    packet.Int(ref reason,0,255);
-                    string previous="0496";
-                    packet.Text(ref previous,16);
-                    typeof(CrewSession).GetMethod("Refused",Instance).Invoke(session,new object[]{packet.Written.ToArray()});
-                    yield return Settle("title-crew-build");
+                    var gone=new CrewEvent(CrewEventKind.Disconnected,0);
+                    typeof(CrewSession).GetMethod("Process",Instance).Invoke(session,new object[]{gone});
+                    yield return Settle("title-crew-gone");
+                    // Replay refusals without installing another build or filling every berth.
+                    foreach(var refusal in new[]{CrewRefusal.Build,CrewRefusal.Full})
+                    {
+                        var packet=CrewWire.Writer(64).Write();
+                        packet.Bits((byte)CrewHost.Kind.Refusal,8);
+                        int reason=(int)refusal;
+                        packet.Int(ref reason,0,255);
+                        string build=refusal==CrewRefusal.Build?"0496":Instruments.BuildNumber;
+                        packet.Text(ref build,16);
+                        typeof(CrewSession).GetMethod("Refused",Instance).Invoke(session,new object[]{packet.Written.ToArray()});
+                        yield return Settle(refusal==CrewRefusal.Build?"title-crew-build":"title-crew-full");
+                    }
                     typeof(Instruments).GetField("joinFlight",Instance).SetValue(hud,false);
                     game.Crew.CloseMenu();
                 }
