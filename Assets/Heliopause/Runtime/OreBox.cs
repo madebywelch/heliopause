@@ -375,7 +375,7 @@ namespace Heliopause
             voice.transform.position=at;
             voice.spatialBlend=1;
             voice.pitch=UnityEngine.Random.Range(.9f,1.1f);
-            voice.PlayOneShot(knocks[UnityEngine.Random.Range(0,knocks.Length)],.4f*game.Settings.cues);
+            voice.Strike(knocks[UnityEngine.Random.Range(0,knocks.Length)],.4f*game.Settings.cues);
         }
 
         internal void Forget() { coming.Clear(); flying.Clear(); tipping=null; caseInHand=null; beat=0; }

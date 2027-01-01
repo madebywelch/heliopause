@@ -11,7 +11,7 @@ namespace Heliopause
         {
             var game=new GameObject("Pilot").AddComponent<Expedition>();
             game.transform.position=new Vector3(3,0,3);
-            game.weather=new GameObject("Hull").AddComponent<Weather>();
+            game.weather=TestHull();
             using var home=new HomeField(game);
             var saved=OceanWorld.FloorProbe;
             try

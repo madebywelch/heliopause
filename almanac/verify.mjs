@@ -7,6 +7,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { dirname, join } from "node:path";
+import { checkControls } from "./controls.mjs";
 
 const base = "https://playheliopause.com";
 const elsewhere = [
@@ -22,6 +23,7 @@ const pages = [];
 // Article drawings use SVG on the site, so the HTML checks miss the game's WebP files.
 const book = JSON.parse(readFileSync("out/almanac/almanac.json", "utf8"));
 for (const entry of book.entries) {
+  checkControls(entry.id, JSON.stringify(entry), errors);
   for (const { picture } of entry.sections) {
     if (picture && !statSync(join("out/almanac", picture.src), { throwIfNoEntry: false })?.size)
       errors.add(`${entry.id}: missing exported picture ${picture.src}`);
@@ -36,6 +38,7 @@ for (const file of errors404) {
 }
 for (const file of readdirSync("out", { recursive: true }).filter((f) => f.endsWith(".html"))) {
   const html = readFileSync(join("out", file), "utf8");
+  checkControls(file, html, errors);
   if (!errors404.has(file.replace(/^almanac\//, ""))) {
     const url = new URL(file.replace(/index\.html$/, ""), base).href;
     if (!html.includes(`rel="canonical" href="${url}"`))

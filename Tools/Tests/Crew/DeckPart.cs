@@ -470,7 +470,8 @@ namespace Heliopause
         {
             double latitude=game.Local.Latitude,longitude=game.Local.Longitude,height=game.Local.Position.y;
             var pose=game.Rotation;
-            float Speed() => Find(host).Frame.Velocity.magnitude;
+            float Speed() => Find(host)?.Frame.Velocity.magnitude ??
+                throw new InvalidOperationException($"Captain unavailable during drive check. {crew.Status}");
             if(IsHost)
             {
                 game.Local.ManualEntry(latitude,longitude,height+400,Vector3.zero);
@@ -505,14 +506,19 @@ namespace Heliopause
             bool AtBoostLimit() => Mathf.Abs(Speed()-80)<2 && Mathf.Abs(game.PilotSpeed-80)<3;
             yield return Wait("both pilots reach the boosted 80 m/s limit",AtBoostLimit);
             yield return Sync("boost-limit");
+            // Cruise captures the current speed, which can be just below the
+            // limiter in wind. The passenger sees the last transmitted velocity.
+            float captured=Mathf.Min(80,IsHost ? game.PilotSpeed : Speed());
             if(IsHost)
             {
                 game.HelmAction("Cruise");
                 KeyState();
             }
             yield return new WaitForSecondsRealtime(2);
-            Verify(AtBoostLimit() && game.Cruising==IsHost && game.Boosting==IsHost,
-                $"cruise keeps boost after Shift release at {game.PilotSpeed:F1} m/s");
+            float reported=Speed();
+            Verify(captured>70 && Mathf.Abs(reported-captured)<2 && Mathf.Abs(game.PilotSpeed-captured)<3 &&
+                game.Cruising==IsHost && game.Boosting==IsHost && (!IsHost || Mathf.Approximately(game.SpeedCap,captured)),
+                $"cruise after Shift release: captured {captured:F1}, frame {reported:F1}, pilot {game.PilotSpeed:F1} m/s, cruise {game.Cruising}, boost {game.Boosting}");
             yield return Sync("boost-cruised");
             if(IsHost)
             {

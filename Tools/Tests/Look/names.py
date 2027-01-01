@@ -15,6 +15,11 @@ WORD = re.compile(r"-?[a-z0-9]+(?:[-.][a-z0-9]+)*-?")
 # A run that asks StartsWith("dig-trial") reads the words behind it by itself.
 FAMILY = re.compile(r'(?:StartsWith|Contains)\("([a-z0-9]+-[a-z0-9-]+)"')
 ANIMAL = re.compile(r'\bName="([A-Z][a-z]+)"')
+# OreViews.cs builds ores-ochre-rareearth-main from world, ore and main.
+SHOWPIECES = re.compile(r"\bShowpieces\s*=\s*\{(.*?)\};", re.S)
+SHOWPIECE = re.compile(r'\((\d+),"(\w+)",(true|false)\)')
+WORLD = re.compile(r'^\s*\("([A-Z]+)", \d+, 0x', re.M)
+ORE = re.compile(r"(?:ores|ore-cut)-")
 
 
 def added(source, project):
@@ -24,13 +29,24 @@ def added(source, project):
                 yield path.read_text(encoding="utf-8-sig")
 
 
+def ores(text, worlds):
+    """The names that the table in OreViews.cs supports, in the way Ores() builds them."""
+    for table in SHOWPIECES.findall(text):
+        for prefix in ("ores", "ore-cut"):
+            yield prefix + "-any"
+            for world, ore, main in SHOWPIECE.findall(table):
+                yield f"{prefix}-{worlds[int(world)]}-{ore}".lower() + ("-main" if main == "true" else "")
+
+
 def read(source, project):
     """All strings, and those that a name can begin with."""
     found, stems = set(), set()
+    worlds = WORLD.findall((source / "Assets/Heliopause/Runtime/OceanWorld.cs").read_text(encoding="utf-8-sig"))
     for text in added(source, project):
         for string in STRING.findall(text):
             # What stands between the holes of an interpolated string counts as well.
             found.update(p for p in re.split(r"\{[^{}]*\}", string) if WORD.fullmatch(p))
+        found.update(ores(text, worlds))
         stems.update(FAMILY.findall(text))
     for path in (source / "Assets/Heliopause/Runtime").glob("Fauna*.cs"):
         stems.update(name.lower() for name in ANIMAL.findall(path.read_text(encoding="utf-8-sig")))
@@ -41,6 +57,9 @@ def read(source, project):
 def known(name, found, stems):
     if name in found or name in stems or re.fullmatch(r"[0-9.]+", name):
         return True
+    # Ores() passes without a picture when its table lacks the combination.
+    if ORE.match(name):
+        return False
     parts = {f.strip("-") for f in found}
     words = name.split("-")
     ends = {i for i in range(1, len(words)) if "-".join(words[:i]) in stems}

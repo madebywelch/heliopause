@@ -277,6 +277,26 @@ namespace Heliopause
             var target=HomeViews.Spot(site,new Vector3(4.5f,1.5f,1.5f));
             var rise=Quaternion.Inverse(game.Rotation)*Vector3.up;
             yield return Still("dark-hill",target+rise*9+Vector3.ProjectOnPlane(-target,rise).normalized*24,target,rise,50);
+
+            // A tripod and a fuel cell set down on the same hill, by day.
+            double toolEast=hillEast+18, toolNorth=hillNorth;
+            if(!OceanWorld.TryFloor(toolEast,toolNorth,out float toolFloor) || !OceanWorld.TryFloor(toolEast+1.5,toolNorth,out float cellFloor))
+                throw new InvalidOperationException("No floor for the tools on the hill");
+            game.Cutter.Deploy(new Perch { World=OceanWorld.World, Radius=radius, East=toolEast, North=toolNorth, Level=toolFloor, Pose=Quaternion.identity });
+            var cells=game.Cells.Ledger;
+            if(cells.All.Count==0) cells.Issue(game.FreightPeer);
+            var cell=cells.All[0];
+            if(!cells.Take(cell.Id,cell.Revision,game.FreightPeer) || !cells.SetDown(cell.Id,cell.Revision,game.FreightPeer,new FuelCell {
+                Place=CellPlace.Ground, World=OceanWorld.World, East=toolEast+1.5, North=toolNorth, Position=new(0,cellFloor+.0762f,0), Rotation=Quaternion.identity }))
+                throw new InvalidOperationException("The fuel cell was not set down on the hill");
+            BinarySystem.Reset(midnight+SolarSystem.Period*.5);
+            yield return Stay(120,Above);
+            bool tool=game.Cutter.Tripod.Site.Locate(game,out var toolAt), power=game.Cells.Locate(cells.Find(cell.Id),out var cellAt);
+            Log($"dark hill tools at {toolFloor:F0} m: tripod {tool}, fuel cell {power}, ship {game.Altitude:F0} m above the sea and {game.OverGround:F0} over the ground");
+            if(game.Altitude<=OceanWorld.LocalRange || !tool || !power) throw new InvalidOperationException("Things set down on a high hill are not drawn");
+            rise=Quaternion.Inverse(game.Rotation)*Vector3.up;
+            var between=(toolAt.position+cellAt.position)*.5f+rise*.5f;
+            yield return Still("dark-hill-tools",between+Quaternion.Inverse(game.Rotation)*new Vector3(1.5f,1.1f,-4),between,rise,45);
         }
     }
 }

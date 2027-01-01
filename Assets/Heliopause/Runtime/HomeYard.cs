@@ -512,7 +512,10 @@ namespace Heliopause
                 CableAsk.Lever=>latching.Next(),
                 _=>setting.Next()
             };
-            Cue(clip,where,VesselAudio.Answer);
+            // The short detent has about 9 dB less energy than insertion.
+            // Match the two ends here without changing the tripod's own mix.
+            float gain=ask switch { CableAsk.Take=>2.8f, CableAsk.Connect=>1f, _=>VesselAudio.Answer };
+            Cue(clip,where,gain);
         }
 
         internal HomeRefusal Ask(HomeSite site,CableAsk ask,int ship=0,HomeLever lever=HomeLever.Off) => Submit(new HomeEdit
@@ -571,7 +574,7 @@ namespace Heliopause
                     for(int i=0;i<5;i++)
                     {
                         v.Lights.Add((v.Pieces.Count,f.Id,i));
-                        add(Part.Light,f.Position+f.Rotation*new Vector3((2-i)*.062f,.735f,.238f),f.Rotation,Vector3.one,room,0,f.Id,true);
+                        add(Part.Light,f.Position+f.Rotation*new Vector3((2-i)*.062f,.713f,.231f),f.Rotation,new Vector3(1,.45f,1),room,0,f.Id,true);
                     }
                     break;
             }

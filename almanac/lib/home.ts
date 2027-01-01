@@ -68,7 +68,7 @@ export const photos = {
 };
 // QuestText.cs (RecoverPort), HomeYard.cs (HighPort), HomeBoard.cs (HandlePost).
 export const highPort = {
-  heading: "If you see “Ground port too high”",
+  heading: "If you see “Ship socket too high”",
   keywords: ["socket out of reach", "level Swift"],
   body: "Swift’s left socket points up, out of reach. If you’re carrying the plug, press E or Square at the shelter socket or power post to stow it.\nReturn to the helm. Start the engines with I or D-pad left if needed. Hold Space or R2 to lift clear. Press R once or choose D-pad down → More → Level the ship. Let Swift level out.\nFollow the landing cues back to flat ground within cable reach. Pick up the cable and plug it into Swift’s left side, opposite the steps.",
   picture: {

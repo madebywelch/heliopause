@@ -254,7 +254,28 @@ namespace Heliopause
                 var land = ReliefMap.Sample(east + x, north + z, 0);
                 bool surf = h < 1.6f && length(Slope(x, z)) > .10f && Field(east + x, north + z, 47, 61) > .5f;
                 bool stream = h > .3f && land.flow > .55f && h - land.floor < 1.7f && Field(east + x, north + z, 26, 53) > .42f;
-                if (!surf && !stream || chance > .55f) continue;
+                // Beyond the last turf, frost lifts broken basalt through patches of soil.
+                // Use the plot's own dice so the shore and stream stones stay put.
+                if (!surf && !stream)
+                {
+                    if (ReliefMap.Revision != 4 || chance > .24f || h < 2.2f ||
+                        land.flow > .5f && h - land.floor < 2.5f || length(Slope(x, z)) > .3f ||
+                        Field(east + x, north + z, 32, 71) < .46f) continue;
+                    double lat = (east + x) / RadiusOf(0), lon = (north + z) / RadiusOf(0);
+                    var zone = WorldClimate.Zone(0, lat, lon, h);
+                    if (PlantLine.Hold(3, PlantLine.Warmth(0, zone, PointOn(0, lat, lon))) > 0) continue;
+
+                    var frost = new Unity.Mathematics.Random(own);
+                    float shade = frost.NextFloat(), scale = frost.NextFloat(.55f, 1.65f);
+                    Spill(ref frost, float2(x, z), scale, .1f, shade);
+                    for (int k = frost.NextInt(2, 6); k > 0; k--)
+                    {
+                        float2 offset = frost.NextFloat2Direction() * frost.NextFloat(1, 3);
+                        Spill(ref frost, float2(x, z) + scale * offset, scale * frost.NextFloat(.14f, .55f), .1f, shade);
+                    }
+                    continue;
+                }
+                if (chance > .55f) continue;
                 var plot = new Unity.Mathematics.Random(own);
                 int stones = plot.NextInt(1, 5);
                 float2 at = float2(x, z);

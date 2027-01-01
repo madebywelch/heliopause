@@ -1397,7 +1397,7 @@ namespace Heliopause
             return a.AsSpan(Head+Flows*4).SequenceEqual(b.AsSpan(Head+Flows*4));
         }
 
-        const int Head=3+8, Flows=13;
+        const int Head=3+8, Flows=15;
         internal static byte[] State(HomeSite site,double want,double sent)
         {
             var p=site.Power;
@@ -1419,7 +1419,7 @@ namespace Heliopause
                 w.Write(p.Share);
                 w.Write((float)p.Trend);
                 var f=p.Now;
-                foreach(double kw in new[]{f.Sun,f.Wind,f.Ship,f.Air,f.Lights,f.Charging,f.Draining,f.Heat}) w.Write((float)kw);
+                foreach(double kw in new[]{f.Sun,f.Wind,f.Ship,f.Air,f.Lights,f.Charging,f.Draining,f.Heat,f.Press,p.Demand??-1}) w.Write((float)kw);
                 w.Write(HomeCode.Temperatures(site));
             });
         }
@@ -1432,12 +1432,15 @@ namespace Heliopause
             Span<float> v=stackalloc float[Flows];
             for(int i=0;i<v.Length;i++) { v[i]=r.ReadSingle(); if(!float.IsFinite(v[i])) return false; }
             if(!double.IsFinite(sent) || v[1] is <0 or >1 || v[2] is <0 or >1 || v[3] is <0 or >1) return false;
+            // Demand is unknown until the host first steps the grid. Zero is a real reading.
+            if(v[13]<0 || (v[14]<0 && v[14]!=-1)) return false;
             int size=(int)(r.BaseStream.Length-r.BaseStream.Position);
             if(size%4!=0 || size>HomeShape.Parts*4+HomeShape.Fittings*HomeCode.BedBytes) return false;
             if(site==null) return true;
             HomeCode.Temperatures(site,r.ReadBytes(size));
             var p=site.Power;
-            p.Hear(new HomePower.Flow { Sun=v[5], Wind=v[6], Ship=v[7], Air=v[8], Lights=v[9], Charging=v[10], Draining=v[11], Heat=v[12] },v[3],(flags&1)!=0,(flags&2)!=0,v[4]);
+            p.Hear(new HomePower.Flow { Sun=v[5], Wind=v[6], Ship=v[7], Air=v[8], Lights=v[9], Charging=v[10], Draining=v[11], Heat=v[12], Press=v[13] },
+                v[3],(flags&1)!=0,(flags&2)!=0,v[4],v[14]==-1?null:v[14]);
             p.HeaterShare=(flags>>2)/63f;
             p.Level(site,v[1],v[2]);
             if(site.Cable.Ship!=crew.LocalPeer) return true;

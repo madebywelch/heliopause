@@ -857,7 +857,7 @@ namespace Heliopause
             }
             var seal=game.seal.transform.position;
             SetBearing(door,seal);
-            door.volume=Answer*settings.cabin*(outside?air*Range(seal):cabin)*RoomGain(game.ObservedHull.Air.Entry,entry);
+            door.volume=(door.clip==hatchClose?.63f:Answer)*settings.cabin*(outside?air*Range(seal):cabin)*RoomGain(game.ObservedHull.Air.Entry,entry);
             StarterGain(settings.engine);
             sites[starter]=sites[crank]=sites[takeoff]=bay;
             if(game.engines) sites[game.engines]=bay;

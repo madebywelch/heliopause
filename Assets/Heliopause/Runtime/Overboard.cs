@@ -184,7 +184,7 @@ namespace Heliopause
             if(!Active) return;
             float gone=at.Deck(game).magnitude;
             // Nobody is left where the ship can no longer see to them.
-            if(gone>(Loose?12000:Lost) || Afoot && game.Altitude>OceanWorld.LocalRange-20 || Afoot && game.Feet.Swimming && game.OnSuit && game.Walk.AirLeft<30) { game.Rescue(); return; }
+            if(gone>(Loose?12000:Lost) || Afoot && game.OverGround>OceanWorld.LocalRange-20 || Afoot && game.Feet.Swimming && game.OnSuit && game.Walk.AirLeft<30) { game.Rescue(); return; }
             Place();
         }
 

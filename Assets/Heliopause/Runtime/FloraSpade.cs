@@ -184,6 +184,7 @@ namespace Heliopause
                 bool plant=plug.kind==CrewPlants.Change.Sedge;
                 bool loose=plant && plug.loose;
                 carrier.Frame.gameObject.SetActive(!loose);
+                Power(plug);
                 var parent=loose?mount:carrier.Frame;
                 if(sod.parent!=parent) sod.SetParent(parent,false);
                 sod.localRotation=loose?Handle:Quaternion.Euler(0,0,-90);
@@ -216,6 +217,7 @@ namespace Heliopause
             }
 
             internal Transform Frame => carrier.Frame;
+            internal void Power(in CrewPlants.Change plug) => carrier.Power(plug);
 
             internal void Hide()
             {

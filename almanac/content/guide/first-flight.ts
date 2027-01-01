@@ -46,7 +46,7 @@ export default {
     ...suits.map((s) => s.name),
   ],
   since: "0008",
-  changed: "0507",
+  changed: "0513",
   related: [
     "swift",
     "soil-press",
@@ -313,7 +313,7 @@ export default {
       // Runtime/Inventory.cs (LoadBelt), JourneyStart.cs (Equip), HandsTools.cs.
       heading: "Find your multi-tool",
       keywords: ["tool wheel", "ring", "cancel"],
-      body: "New journey puts the multi-tool on 1, the Builder on 2, the building crate on 3 and spare air on 4. Creative puts the multi-tool on 7 and the Builder on 8. With the Builder in hand, hold Q or L1 for parts. On foot, hold Backquote (`) and move the mouse up for Dig, right for Scan or left for Look. Release to switch or press Esc to cancel.",
+      body: "New journey puts the multi-tool on 1, the Builder on 2, the building crate on 3 and spare air on 4. Creative puts the multi-tool on 7 and the Builder on 8. With the Builder in hand, hold Q or L1 for parts. On foot, hold the backtick key (`) just left of 1 on a US keyboard and move the mouse up for Dig, right for Scan or left for Look. Release to switch or press Esc to cancel.",
       picture: {
         src: "/tool-ring.webp",
         alt: "The ring shows Dig above Cancel, Look on the left and Scan on the right.",

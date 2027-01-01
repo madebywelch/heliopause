@@ -816,7 +816,7 @@ namespace Heliopause
 
         internal static Vector3 Thrust(Quaternion rotation,Vector3 input,float limit,bool holding,
             Vector3 velocity,Vector3 gravity,float height,float air,float dt,Vector3 correction,float spool=1,
-            float accelerationScale=1,float dragScale=1,bool boost=false,float lift=float.PositiveInfinity,bool softSink=false,bool steady=false)
+            float accelerationScale=1,float dragScale=1,bool boost=false,float lift=float.PositiveInfinity,bool softSink=false,bool steady=false,bool gearStowed=false)
         {
             if(limit<=0) return Vector3.zero;
             // At neutral in vacuum the pilot gets an unforced trajectory.
@@ -838,7 +838,10 @@ namespace Heliopause
             // thrust budget. Brake drift and follow the trigger at landing speed.
             if(softSink)
             {
-                target=Vector3.up*(1.8f*input.y);
+                // With the legs in, ease off above the 40 m gear warning.
+                // The pilot lowers them to continue at touchdown speed.
+                float sink=gearStowed ? Mathf.Clamp((height-44)*.25f,0,12) : 1.8f;
+                target=Vector3.up*(sink*input.y);
                 input=Vector3.zero;
                 holding=true;
             }
@@ -1222,7 +1225,7 @@ namespace Heliopause
             {
                 float step=Mathf.Min(left,1f/90);
                 var thrust=Thrust(game.Rotation,input,yielding ? 0 : limit,game.Holding,v,gravity,h,air,step,correction,
-                    game.EngineSpool,accelerationScale,dragScale,game.Boosting,mass.Lift,game.SoftSink,game.Steady);
+                    game.EngineSpool,accelerationScale,dragScale,game.Boosting,mass.Lift,game.SoftSink,game.Steady,!game.GearDown);
                 var acceleration=gravity+thrust+Drag(wind-v,air,game.Rotation,dragScale,wind);
                 if(lifting)
                 {

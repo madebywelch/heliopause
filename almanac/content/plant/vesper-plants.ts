@@ -5,7 +5,7 @@ export default {
   name: "Plants of Vesper",
   keywords: ["flora", "identify trees", "Pipereed", "Keepnut", "Knotbloom", "Wickwing"],
   since: "0008",
-  changed: "0479",
+  changed: "0513",
   related: [
     "vesper",
     "swift",
@@ -21,7 +21,7 @@ export default {
   ],
   summary: "Vesper’s plants range from woodland trees to ribbons of grass in the surf.",
   action:
-    "For the life detector, hold Backquote (`), move right to Scan and release. Hold the right mouse button over a plant to read its name, age and needs.",
+    "For the life detector, hold the backtick key (`) just left of 1 on a US keyboard, move right to Scan and release. Hold the right mouse button over a plant to read its name, age and needs.",
   facts: [
     ["Tidewillow, height", "about 9", "m"],
     ["Rainfern, height", "about 1 to 2", "m"],

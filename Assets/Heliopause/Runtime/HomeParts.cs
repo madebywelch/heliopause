@@ -284,25 +284,26 @@ namespace Heliopause
             if(level==Levels-1) casters[(int)part]=Cast($"Home {part} shadow",true);
         }
 
-        // A room of one cell in steel and a flight of five steps, for the wheel. Each is
-        // drawn once.
+        // What is put together from several parts, for the wheel. Each is drawn once.
         internal static (Mesh mesh,Material[] finish) Sketch(HomeKind kind)
         {
             var points=new System.Collections.Generic.List<Vector3>();
             var normals=new System.Collections.Generic.List<Vector3>();
             var used=new System.Collections.Generic.List<Material>();
             var faces=new System.Collections.Generic.List<System.Collections.Generic.List<int>>();
-            void Put(Part part,Vector3 at,Quaternion turn,float along=1)
+            void Put(Part part,Vector3 at,Quaternion turn,float along=1,bool mirrored=false)
             {
                 var (mesh,finish)=drawings[(int)part];
                 int first=points.Count;
-                foreach(var p in mesh.vertices) points.Add(at+turn*new Vector3(p.x,p.y,p.z*along));
-                foreach(var n in mesh.normals) normals.Add(turn*n);
+                foreach(var p in mesh.vertices) points.Add(at+turn*new Vector3(mirrored?-p.x:p.x,p.y,p.z*along));
+                foreach(var n in mesh.normals) normals.Add(turn*new Vector3(mirrored?-n.x:n.x,n.y,n.z));
                 for(int i=0;i<finish.Length;i++)
                 {
                     int slot=used.IndexOf(finish[i]);
                     if(slot<0) { slot=used.Count; used.Add(finish[i]); faces.Add(new()); }
-                    foreach(int corner in mesh.GetTriangles(i)) faces[slot].Add(first+corner);
+                    var corners=mesh.GetTriangles(i);
+                    if(mirrored) Array.Reverse(corners);
+                    foreach(int corner in corners) faces[slot].Add(first+corner);
                 }
             }
             if(kind==HomeKind.SolarArray)
@@ -325,6 +326,18 @@ namespace Heliopause
                 Put(Part.OneBay,Vector3.right*.66f,Quaternion.identity);
                 Put(Part.Robot,Vector3.forward*.05f,Quaternion.identity);
             }
+            else if(kind==HomeKind.Greenhouse)
+                foreach(var face in Greenhouse.Faces)
+                {
+                    Put(Of(face.kind),face.at,face.turn);
+                    if(face.kind==HomeKind.Window) Put(Part.Pane,face.at,face.turn);
+                    if(face.kind!=HomeKind.Door) continue;
+                    for(int i=0;i<4;i++)
+                    {
+                        var leaf=HomeField.Leaf(i,0);
+                        Put(i<2?Part.Leaf:Part.LeafGlass,face.at+face.turn*leaf.MultiplyPoint3x4(Vector3.zero),face.turn,1,leaf.m00<0);
+                    }
+                }
             else
             {
                 Put(Part.FrameDeck,Vector3.zero,Quaternion.identity);

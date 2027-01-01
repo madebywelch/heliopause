@@ -47,6 +47,27 @@ namespace Heliopause
         internal static float Top(float x,float z) => new Section(z).Top(x);
         internal static float Belly(float x,float z) => new Section(z).Belly(x);
 
+        // Beyond the helm floor, some vertical lines meet only a canopy
+        // collider or only the belly. Fill the space between them from the
+        // drawn hull so leaves cannot rise through the instrument panel.
+        internal static void FillCanopy(Vector2[] spans,int width,int length,float scale)
+        {
+            for(int row=0;row<length;row++)
+            {
+                float z=(row+.5f-length*.5f)/scale;
+                if(z<ForwardDoor || z>sections[sections.GetLength(0)-1,0]) continue;
+                var hull=new Section(z);
+                for(int col=0;col<width;col++)
+                {
+                    float x=(col+.5f-width*.5f)/scale;
+                    if(Mathf.Abs(x)>=hull.Wide) continue;
+                    ref var span=ref spans[row*width+col];
+                    span.x=Mathf.Min(span.x,hull.Belly(x));
+                    span.y=Mathf.Max(span.y,hull.Top(x));
+                }
+            }
+        }
+
         internal VanWalls():base(-3.7f,3.4f) {}
 
         internal override bool Outside(Vector3 feet)

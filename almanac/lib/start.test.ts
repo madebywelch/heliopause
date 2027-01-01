@@ -2,12 +2,23 @@ import { expect, it } from "vitest";
 import { deeds, keyboard, limits, suits } from "./start";
 
 it("puts every key of the game on the keyboard", () => {
-  const shown = keyboard.flat().flatMap((k) => k.does);
-  expect(shown).toHaveLength(deeds.filter((d) => d.place !== "Trike").length);
+  for (const { key, place } of deeds) {
+    if (place === "Trike") continue;
+    const cap = keyboard.flat().find((k) => k.key === key);
+    expect(
+      cap?.does.some((d) => d.place === place),
+      key,
+    ).toBe(true);
+  }
+  expect(keyboard[1].filter((k) => k.fixed === "Belt").map((k) => k.key)).toEqual([..."12345678"]);
   expect(deeds.length).toBeGreaterThan(55);
 });
 it("prints Backquote as a backtick next to 1", () => {
-  expect(keyboard[1][0]).toMatchObject({ key: "Backquote", name: "`" });
+  expect(keyboard[1][0]).toMatchObject({
+    key: "Backquote",
+    name: "`",
+    does: [{ place: "Foot", word: "Mode" }],
+  });
 });
 it("draws rows of the same width", () => {
   for (const row of keyboard) expect(row.reduce((s, k) => s + k.width, 0)).toBe(60);

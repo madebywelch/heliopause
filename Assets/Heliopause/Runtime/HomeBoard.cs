@@ -49,12 +49,21 @@ namespace Heliopause
 
         readonly List<Thermometer> meters=new();
 
+        sealed class ChargeMeter
+        {
+            internal Panel Face;
+            internal double Charge=double.NaN;
+            internal string Reading;
+        }
+        readonly List<ChargeMeter> batteries=new();
+
         void Rebuilt(Font font)
         {
             if(font!=type) return;
             shown=null;
             // The atlas moved. Every mesh using the old glyph positions is stale.
             foreach(var dial in heaters) dial.Stale=true;
+            foreach(var meter in batteries) meter.Charge=double.NaN;
         }
 
         Panel NewFace(string name)
@@ -67,6 +76,7 @@ namespace Heliopause
         // Where the glass of each lies, a hair in front of the models in HomeSteel and home.py.
         static Vector3 Glass(HomeKind kind) => kind switch
         {
+            HomeKind.Battery=>new(0,.735f,.233f),
             HomeKind.Heater or HomeKind.Cooler=>new(0,-.242f,.2245f), HomeKind.Thermometer=>new(0,0,.0345f), _=>new(0,0,.0315f)
         };
 
@@ -135,10 +145,37 @@ namespace Heliopause
             display.Present();
         }
 
+        // Share the recessed window with the five lights along its lower edge.
+        void ReadCharge(int index,HomeField.View view,in HomeFitting battery)
+        {
+            if(index==batteries.Count) batteries.Add(new ChargeMeter { Face=NewFace("Battery charge") });
+            var meter=batteries[index];
+            Place(meter.Face,view,battery);
+            double charge=view.Site.Power.Of(battery.Id);
+            if(meter.Charge==charge) return;
+            string reading=$"{100*charge/HomePower.Battery:0}%   {charge:0.0} kWh";
+            if(!double.IsNaN(meter.Charge) && meter.Reading==reading)
+            {
+                meter.Charge=charge;
+                return;
+            }
+            type.RequestCharactersInTexture(reading,64);
+            ink.mainTexture=type.material.mainTexture;
+            meter.Charge=charge;
+            meter.Reading=reading;
+            meter.Face.Text(0,-9,reading,44,Pale,true,308);
+            meter.Face.Present();
+        }
+
         public void Dispose()
         {
             Font.textureRebuilt-=Rebuilt;
             StopTyping();
+            foreach(var meter in batteries)
+            {
+                meter.Face.Dispose();
+                if(meter.Face.Mount) UnityEngine.Object.Destroy(meter.Face.Mount.gameObject);
+            }
             foreach(var meter in meters)
             {
                 meter.Face.Dispose();
@@ -298,19 +335,26 @@ namespace Heliopause
             var aimed=game.AimedPanel;
             HomeField.View near=null;
             HomeFitting plate=default;
-            int count=0;
+            int count=0, charges=0;
             foreach(var v in game.Home.Near)
             {
                 if(!v.Awake || v.Distance>70) break;
-                if(!Powered(v.Site)) continue;
+                if(!Powered(v.Site) && v.Site.Power.Batteries.Count==0) continue;
                 foreach(var f in v.Site.Fittings.Values)
                 {
-                    if(f.Kind is not (HomeKind.Panel or HomeKind.Thermometer)) continue;
+                    if(f.Kind is not (HomeKind.Panel or HomeKind.Thermometer or HomeKind.Battery)) continue;
+                    if(f.Kind!=HomeKind.Battery && !Powered(v.Site)) continue;
                     if((v.Root.TransformPoint(f.Position)-game.eyes.transform.position).sqrMagnitude>=14*14) continue;
-                    if(f.Kind==HomeKind.Thermometer) Read(count++,v,f);
+                    if(f.Kind==HomeKind.Battery)
+                    {
+                        if(v.Site.Power.Of(f.Id)>0 || v.Site.Power.Live) ReadCharge(charges++,v,f);
+                    }
+                    else if(f.Kind==HomeKind.Thermometer) Read(count++,v,f);
                     else if(near==null || v==aimed) { near=v; plate=f; }
                 }
             }
+            for(int i=charges;i<batteries.Count;i++)
+                if(batteries[i].Face.Mount.gameObject.activeSelf) batteries[i].Face.Mount.gameObject.SetActive(false);
             for(int i=count;i<meters.Count;i++)
             {
                 var meter=meters[i];
@@ -904,7 +948,6 @@ namespace Heliopause
                 case HomeKind.AirUnit:
                     var gas=view.Site.Air.At(view.Site.RoomAt(f.Position+Vector3.up*.3f));
                     return power.Share<.01f?"No power":gas==null?"The room is open":gas.Exposed?view.Open.Good?"Door open. Good air outside":"Door open":power.Share<.995f?$"Slow. Power for {100*power.Share:0}%":gas.Oxygen<98.5?"Filling the room":"Running";
-                case HomeKind.Battery: return $"{100*power.Of(f.Id)/HomePower.Battery:0}%    {power.Of(f.Id):0.0} kWh";
                 case HomeKind.SolarArray:
                 case HomeKind.Solar: kw=HomeSources.Solar(view.Sky,f,out why); break;
                 case HomeKind.Turbine: kw=HomeSources.Wind(view.Sky,hidden,ref stopped,out why,power.Room(f.Id)); break;

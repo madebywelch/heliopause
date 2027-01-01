@@ -216,7 +216,6 @@ namespace Heliopause
 
         internal double CaseKWh { get; private set; }
         Load asked;
-        // The crew snapshot carries delivered flows only.
         internal double? Demand { get; private set; }
         double made;
 
@@ -348,10 +347,10 @@ namespace Heliopause
         internal double Trend => trend;
 
         // On a guest's machine the host's word replaces every step.
-        internal void Hear(in Flow flow,float share,bool dark,bool docking,double slope)
+        internal void Hear(in Flow flow,float share,bool dark,bool docking,double slope,double? demand)
         {
             Docking=docking;
-            Demand=null;
+            Demand=demand;
             Now=flow;
             Share=share;
             Dark=dark;

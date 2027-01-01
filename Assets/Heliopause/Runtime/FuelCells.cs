@@ -480,7 +480,7 @@ namespace Heliopause
                 pose=new Pose(deck+turn*cell.Position,turn*cell.Rotation);
                 return true;
             }
-            if(cell.Place!=CellPlace.Ground || !attended(cell) || game.Altitude>=OceanWorld.LocalRange) return false;
+            if(cell.Place!=CellPlace.Ground || !attended(cell) || game.OverGround>=OceanWorld.LocalRange) return false;
             var delta=FreightRoute.Offset(game,cell.East,cell.North);
             var level=Quaternion.Inverse(game.Rotation);
             pose=new Pose(level*new Vector3(delta.x,cell.Position.y-game.Local.Position.y,delta.y),level*cell.Rotation);

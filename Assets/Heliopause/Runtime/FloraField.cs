@@ -268,12 +268,20 @@ namespace Heliopause
         // Four possible roots per old cell. A continuous field across patch
         // seams leaves half on average, from sunlit gaps to full thickets.
         // Cull before ground and ore probes, including in the landing survey.
-        static bool InGrove(double east,double north,uint site)
+        static bool InGrove(double east,double north,uint site,out float density)
         {
             double radius=RadiusOf(0);
             var point=PointOn(0,east/radius,north/radius);
             float cover=Noise(point*.043f+new Vector3(31,17,53));
-            return OceanWorld.Hash(site^0x87bc129du)<Mathf.InverseLerp(.31f,.69f,cover);
+            density=Mathf.InverseLerp(.31f,.69f,cover);
+            return OceanWorld.Hash(site^0x87bc129du)<density;
+        }
+
+        // Neighbours share the same opening. Let the fringe grow shorter
+        // after testing full root support, leaving the dense stands tall.
+        static float GroveScale(float density)
+        {
+            return Mathf.SmoothStep(.56f,1,Mathf.InverseLerp(.48f,.95f,density));
         }
 
         // Give each sedge its own horizon. E[r²] over 19..41 m matches the
@@ -925,7 +933,7 @@ namespace Heliopause
                 int site=(z-j*rows)*rows+x-i*rows;
                 uint family=RootOffset(0,0,i,j,site,rows,spacing,out _,out float u,out float v);
                 double e=i*(double)TreeSide+u,b=j*(double)TreeSide+v;
-                if(rows!=TreeRows && !InGrove(e,b,family)) continue;
+                if(rows!=TreeRows && !InGrove(e,b,family,out _)) continue;
                 double dx=e-east,dz=b-north;
                 if(dx*dx+dz*dz<radius*radius) return false;
             }
@@ -1087,7 +1095,8 @@ namespace Heliopause
                 int row=a/n,col=a%n;
                 uint lineageSite=RootOffset(world,species,i,j,a,n,spacing,out uint state,out float u,out float v);
                 double e=x+u,b=z+v;
-                if(species==0 && n!=TreeRows && !InGrove(e,b,lineageSite)) continue;
+                float grove=1;
+                if(species==0 && n!=TreeRows && !InGrove(e,b,lineageSite,out grove)) continue;
                 if(world==0 && species==1 && shrubBeds.Count!=0)
                 {
                     var site=(i,j,a+CrewPlants.Change.ShrubTag);
@@ -1132,6 +1141,7 @@ namespace Heliopause
                     scale*=Mathf.Lerp(1,.35f,open*(1-Mathf.InverseLerp(.43f,.78f,pocket)));
                 }
                 if(species==0 && (!RootZone(e,b,y,scale) || LostSupport(i*n+col,j*n+row,e,b))) continue;
+                if(grove<1) scale*=GroveScale(grove);
                 if(cushion)
                 {
                     // Keep the whole crown inside its own four metre seed cell.

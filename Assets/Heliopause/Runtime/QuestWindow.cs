@@ -11,6 +11,7 @@ namespace Heliopause
         internal bool PointingAtDoor => focus==Use.Hatch;
         internal HomeSite ShelterCableInReach => focus==Use.Home && atShelter && !Full &&
             homeView?.Site is HomeSite site && site.Cable.Carrier<0 && !site.Cable.Lies && !site.Cable.Plugged ? site : null;
+        internal HomeSite LooseCableInReach => focus==Use.Home && atPlug && !Full && Prompt.Length>0 ? homeView?.Site : null;
         // AimShipPort gives the hands focus only after the port accepts the cable.
         internal HomeSite CableReadyToConnect => focus==Use.Home && portShip>=0 && homeView?.Site is HomeSite site &&
             Home.Carried==site && Home.CableTarget(site,out _,out int ship) && ship==portShip ? site : null;
@@ -18,7 +19,7 @@ namespace Heliopause
         {
             if(focus!=Use.Home || homeView?.Site!=site || Prompt.Length==0) return false;
             if(Home.Carried==site) return CableReadyToConnect==site;
-            if(site.Cable.Lies) return atPlug && !Full;
+            if(site.Cable.Lies) return LooseCableInReach==site;
             return atShelter || homeFitting==post && (!site.Cable.Plugged || atLever);
         }
         internal Quest QuestPin;
@@ -195,7 +196,7 @@ namespace Heliopause
 
         // A named home can contain spaces, punctuation or even the name of an ore.
         // Match it as a unit before looking for individual words.
-        static readonly Regex questWords=new(@"(?<=^(?:Fly|Walk) back to )(.+)(?=\.$)|\b\p{L}+\b(?! (?:canister|tank|wire)\b)",RegexOptions.CultureInvariant|RegexOptions.IgnoreCase);
+        static readonly Regex questWords=new(@"(?<=^(?:Fly|Walk) back to )(.+)(?=\.$)|\b(?:Banded iron|Graphite schist|Quartz reef|Copper ore|\p{L}+)\b(?! (?:canister|tank|wire)\b)",RegexOptions.CultureInvariant|RegexOptions.IgnoreCase);
 
         static (Match word,PlaceKind kind) NextMark(Match word)
         {
@@ -380,7 +381,7 @@ namespace Heliopause
             }
             y=Mathf.Max(236,y+5);
             if(!done && plan.Ingredient!=Tool.None)
-                y+=QuestLines(new Rect(664,y,566,0),$"{Crafting.Plain(plan.Ingredient)}    /    {game.Pack.Store.Holds(plan.Ingredient)} in Pack",15,water)+6;
+                y+=QuestLines(new Rect(664,y,566,0),$"{Items.Of(plan.Ingredient).Name}    /    {game.Pack.Store.Holds(plan.Ingredient)} in Pack",15,water)+6;
             if(!done && plan.Missing.Length>0) y+=QuestLines(new Rect(664,y,566,0),plan.Missing,15,Brass)+6;
             Text(664,y,"What it takes",18,Ivory,300);
             y+=37;
@@ -572,7 +573,7 @@ namespace Heliopause
                 placementFound=crate?CrateGround(out placementPoint,out _):FurnaceFloor(room,out placementPoint);
             }
             if(!placementFound || game.Prompt.Length>0 && (placementPoint-game.eyes.transform.position).sqrMagnitude<9) return;
-            var mark=DrawPin(w,h,scale,placementPoint,crate?"Crate":"Furnace",Brass,top:178);
+            var mark=DrawPin(w,h,scale,placementPoint,crate?Items.Of(Tool.Kit).Name:"Furnace",Brass,top:178);
             placeTags.Add(mark.icon);
             placeTags.Add(mark.caption);
         }
@@ -634,7 +635,7 @@ namespace Heliopause
         Quest visorQuest;
         float refreshQuest;
         bool visorPad;
-        (Expedition.Station seat,bool flying,bool door,bool open,bool outside,HomeSite socket,HomeSite connect,string ore,Tool tool) questExit;
+        (Expedition.Station seat,bool flying,bool door,bool open,bool outside,HomeSite socket,HomeSite looseCable,HomeSite connect,string ore,Tool tool) questExit;
 
         Rect questCard;
         void DrawQuestPin()
@@ -643,7 +644,7 @@ namespace Heliopause
             var quest=game.QuestPin;
             var site=game.Home.Carried??(game.Build.Active?game.Build.WheelSite(game.Build.Kind):null)??game.Home.Here??game.Home.NearestOwn(120);
             bool pad=game.Hands.OnPad;
-            var exit=(game.Seat,game.Flying,game.PointingAtDoor,game.SideHatchOpen,game.Outside,game.ShelterCableInReach,game.CableReadyToConnect,game.Pack.ScannedOre,game.Pack.Function);
+            var exit=(game.Seat,game.Flying,game.PointingAtDoor,game.SideHatchOpen,game.Outside,game.ShelterCableInReach,game.LooseCableInReach,game.CableReadyToConnect,game.Pack.ScannedOre,game.Pack.Function);
             if(questExit!=exit || visorPlan.Name==null || quest!=visorQuest || site!=visorSite || visorPad!=pad || Time.unscaledTime>=refreshQuest)
             {
                 questExit=exit;
@@ -1005,6 +1006,38 @@ namespace Heliopause
             return postGround;
         }
 
+        bool FurnaceEntrance(HomeField.View view,Vector3 furnace,out Vector3 at,out string name)
+        {
+            at=default;
+            name=null;
+            if(game.Home.Here==view.Site || view.Site.RoomAt(furnace+Vector3.up*.35f) is not HomeShape.Room room) return false;
+            var eye=view.Root.InverseTransformPoint(game.eyes.transform.position);
+            float nearest=float.PositiveInfinity;
+            foreach(var door in view.Doors)
+            {
+                if(door.Fitting!=0 || !(door.Inner==room.Id && door.Outer==HomeAir.Outdoors ||
+                    door.Outer==room.Id && door.Inner==HomeAir.Outdoors)) continue;
+                var local=door.Pose.inverse.MultiplyPoint3x4(eye);
+                if(local.sqrMagnitude>=nearest) continue;
+                nearest=local.sqrMagnitude;
+                var target=Vector3.up*1.05f;
+                name=HomeShape.Name(view.Site.Parts[door.Key].Kind);
+                // A door projected through the back wall looks like an entrance there.
+                // Walk around the nearer edge of the folding shelter first.
+                float inward=door.Inner==room.Id?1:-1;
+                if(room.Cells.Count==1 && local.z*inward>0)
+                {
+                    const float half=HomeShape.Cell*.5f;
+                    target.x=Mathf.Sign(local.x)*(half+.65f);
+                    bool behind=Mathf.Abs(local.x)<half+.3f && local.z*inward>=HomeShape.Cell;
+                    target.z=inward*(behind?HomeShape.Cell+.65f:-.65f);
+                    name="Door around corner";
+                }
+                at=view.Root.TransformPoint(door.Pose.MultiplyPoint3x4(target));
+            }
+            return name!=null;
+        }
+
         void WorkshopMark(HomeSite site,float w,float h,float scale)
         {
             if(!Inventory.OnFoot(game) || !CanShowPin() || game.InOrbit ||
@@ -1012,14 +1045,18 @@ namespace Heliopause
                 game.Home.Of(site) is not { Awake:true } view || !view.Root) return;
             Vector3 at;
             string name;
-            bool droppedCable=false;
+            bool droppedCable=false,entrance=false;
             if(visorPlan.OvenId!=0)
             {
                 ushort id=visorPlan.OvenId;
                 if(!view.Stoves.TryGetValue(id,out var stove) || !stove.root || stove.model is not MakerFurnace ||
                     game.AtFurnace(out var aimed,out var fit) && aimed==view && fit.Id==id) return;
-                at=stove.root.TransformPoint(visorPlan.Output?stove.model.Tray:stove.model.Mouth);
-                name=visorPlan.Output?"Bars out":"Furnace";
+                entrance=FurnaceEntrance(view,stove.root.localPosition,out at,out name);
+                if(!entrance)
+                {
+                    at=stove.root.TransformPoint(visorPlan.Output?stove.model.Tray:stove.model.Mouth);
+                    name=visorPlan.Output?"Bars out":"Furnace";
+                }
             }
             else if(!site.CableOutlet(out var post))
             {
@@ -1056,7 +1093,7 @@ namespace Heliopause
                     name=post.Kind==HomeKind.FieldDoor?"Shelter socket":"Power post";
                 }
             }
-            var mark=DrawPin(w,h,scale,at,name,Brass,top:178,keepLabel:droppedCable);
+            var mark=DrawPin(w,h,scale,at,name,Brass,top:178,keepLabel:droppedCable || entrance);
             placeTags.Add(mark.icon);
             placeTags.Add(mark.caption);
         }

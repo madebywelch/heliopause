@@ -19,9 +19,9 @@ namespace Heliopause
             cc.stepOffset=.25f;
             cc.minMoveDistance=0;
             var game=actor.AddComponent<Expedition>();
-            game.steps=actor.AddComponent<BoardingSteps>();
+            game.weather=TestHull();
+            game.steps=game.weather.gameObject.AddComponent<BoardingSteps>();
             game.steps.TestOwner(game);
-            game.weather=new GameObject("Hull").AddComponent<Weather>();
             game.damage=game.weather.gameObject.AddComponent<HullDamage>();
             game.eyes=new GameObject("Eyes").AddComponent<Camera>();
             game.Settings.cues=0;

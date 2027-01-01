@@ -19,11 +19,11 @@ export default {
     "oil",
   ],
   since: "0279",
-  changed: "0482",
+  changed: "0513",
   related: ["soil-hose", "home", "furnace", "first-flight", "sealing-foam", "liquids"],
   summary: "The claw digs, scans and magnifies. The Builder sits beside it on your belt.",
   action:
-    "On foot, hold backquote (`) and point with the mouse, or hold D-pad down and point with the right stick. Release when the centre reads Dig, Scan or Look. Release on Cancel to keep your last mode.",
+    "On foot, hold the backtick key (`) just left of 1 on a US keyboard and point with the mouse, or hold D-pad down and point with the right stick. Release when the centre reads Dig, Scan or Look. Release on Cancel to keep your last mode.",
   hero: {
     src: "/claw-mate-scan.webp",
     alt: "A pilot holds the multi-tool in Scan mode. The claw opens around a turquoise ring.",
@@ -46,7 +46,7 @@ export default {
     {
       // Runtime/JourneyNext.cs (Ponder, FacingOre), JourneyRecord.cs (clues).
       heading: "First ore and first shelter",
-      body: "In a solo New journey with hints on, face exposed ore before collecting any. If you need to switch to Dig, hold backquote (`), move up and release. The hint clears when you switch. At an ore mark with Dig ready, the hint tells you to dig down.",
+      body: "In a solo New journey with hints on, face exposed ore before collecting any. If you need to switch to Dig, hold the backtick key (`) just left of 1 on a US keyboard, move up and release. The hint clears when you switch. At an ore mark with Dig ready, the hint tells you to dig down.",
       picture: {
         src: "/tool-ring.webp",
         alt: "The ring shows Dig above Cancel, Look on the left and Scan on the right.",

@@ -87,7 +87,7 @@ namespace Heliopause
                 gauges[i].localPosition=new((2*i-1)*.060f,.079f,(2*i-1)*.270f);
             }
             var made=root.gameObject.AddComponent<KeeperBed>();
-            made.Fit(gauges,lid.Instance(root));
+            made.Fit(gauges,lid.Instance(root),bedLiner);
             return made;
         }
 
@@ -124,10 +124,13 @@ namespace Heliopause
         Transform lid;
         Transform[] ramps;
         Light lamp;
+        MeshRenderer shell;
+        int linerSlot;
+        MaterialPropertyBlock unlit;
         float opened=-1;
         int drawn=Always;
 
-        internal void Fit(Transform[] gauges,Transform lid)
+        internal void Fit(Transform[] gauges,Transform lid,Material liner)
         {
             this.gauges=gauges;
             this.lid=lid;
@@ -141,7 +144,20 @@ namespace Heliopause
             lamp.innerSpotAngle=110;
             lamp.range=.34f;
             lamp.intensity=.05f;
-            Charge(-1);
+            shell=GetComponent<MeshRenderer>();
+            linerSlot=System.Array.IndexOf(shell.sharedMaterials,liner);
+            unlit=new MaterialPropertyBlock();
+            unlit.SetColor("_EmissionColor",Color.black);
+            Inspect(false);
+            Charge(0);
+        }
+
+        // The diffuser material is shared by every twin. Mask emission on this case only.
+        void Inspect(bool on)
+        {
+            if(lamp.enabled==on) return;
+            lamp.enabled=on;
+            shell.SetPropertyBlock(on?null:unlit,linerSlot);
         }
 
         internal Bounds ClosedBounds
@@ -178,7 +194,7 @@ namespace Heliopause
             var hinge=new Vector3(0,.138f,.265f);
             lid.localRotation=Quaternion.Euler(104*Mathf.SmoothStep(0,1,age/.7f),0,0);
             lid.localPosition=hinge-lid.localRotation*hinge;
-            lamp.enabled=false;
+            Inspect(false);
             ramps??=new Transform[4];
             float reach=Mathf.SmoothStep(0,1,(age-.35f)/.55f);
             for(int i=0;i<2;i++)
@@ -205,16 +221,17 @@ namespace Heliopause
         // meters the reserve, so a guest sees a dark gauge and not a wrong one.
         internal void Show(Expedition game,FounderCargo? cargo)
         {
-            Charge(cargo is {} metered && game.TendingBeds?metered.Reserve:-1);
+            var meter=game.TendingBeds?cargo:null;
+            Charge(meter?.Reserve??0);
             bool awake=cargo is {Awake:true};
             if(!awake && opened>=0)
             {
                 opened=-1;
                 lid.localRotation=Quaternion.identity;
                 lid.localPosition=Vector3.zero;
-                lamp.enabled=true;
                 foreach(var part in ramps) part.gameObject.SetActive(false);
             }
+            Inspect(!awake && meter is {} supply && (supply.Reserve>0 || supply.suppliedW>0));
             if(awake || cargo is not {} full || game.Fauna==null) sleepers.Clear();
             else
             {
@@ -227,7 +244,7 @@ namespace Heliopause
         void Charge(double wh)
         {
             double minutes=wh*60/FounderCargo.HoldW;
-            bool dark=wh<0 || minutes is >15 and <=60 && Time.time%1.2f>.7f;
+            bool dark=wh<=0 || minutes is >15 and <=60 && Time.time%1.2f>.7f;
             var glass=dark?FreightCase.Palette[FreightCase.Ink]:minutes<=15?FreightCase.LastReserve:
                 minutes<=60?FreightCase.LowReserve:FreightCase.Palette[FreightCase.IndicatorReady];
             // An almost empty bar would hide the warning, so the last hour keeps a quarter.

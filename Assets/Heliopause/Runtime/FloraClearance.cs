@@ -69,7 +69,8 @@ namespace Heliopause
                     double square=dx*dx+dz*dz;
                     if(square>margin*margin || history.confirmed.ContainsKey((world,seed,
                         i*rows+a%rows,j*rows+a/rows))) continue;
-                    if(rows!=TreeRows && !InGrove(e,b,site)) continue;
+                    float grove=1;
+                    if(rows!=TreeRows && !InGrove(e,b,site,out grove)) continue;
                     float growth=Habitat.Regrowth(world,e,b,0);
                     if(growth<=.09f || GroundLedger.Disturbed(world,e,b) || Struck(world,e,b) ||
                         !RootBed(e,b,0,false,world,out float y,out var normal) ||
@@ -77,6 +78,8 @@ namespace Heliopause
                             out float poison,out _) || !VisibleRoot(e,b,survey:world)) continue;
                     float scale=Stature(world,0,in habitat,growth,poison,false,ref state);
                     if(!RootZone(e,b,y,scale,world) || world==2 && Reserved(reserved,e,b,WickRoom)) continue;
+
+                    if(grove<1) scale*=GroveScale(grove);
 
                     var tilt=Quaternion.FromToRotation(Vector3.up,Vector3.Lerp(Vector3.up,normal,.12f));
                     var rotation=tilt*Quaternion.AngleAxis(360*Draw(ref state),Vector3.up);

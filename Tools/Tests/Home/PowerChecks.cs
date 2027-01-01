@@ -611,9 +611,11 @@ namespace Heliopause
             site.Fittings[1]=new HomeFitting { Id=1, Kind=HomeKind.Battery };
             site.Power.Follow(site);
             site.Power.Set(1,true,6);
-            site.Power.Step(1,.5,.7,Quietly);
+            site.Power.Step(1,.5,.7,new HomePower.Load { Air=.25, Press=1.5 });
             var record=CrewHomes.State(site,12.5,3.25);
-            Check(record.Length<64,$"the state of a home is {record.Length} bytes");
+            Check(record.Length==71,$"the state of a home is {record.Length} bytes");
+            Check(BitConverter.ToSingle(record,63)==.95f && BitConverter.ToSingle(record,67)==1.75f,
+                "guests get the actual press draw and the full demand");
             var moved=CrewHomes.Moved(3,9,1.5,.5,100);
             using var r=new BinaryReader(new MemoryStream(moved));
             Check(r.ReadByte()==(byte)CrewHomes.Kind.Moved && r.ReadByte()==3 && r.ReadByte()==9 && r.ReadDouble()==1.5 && r.ReadDouble()==.5 && r.ReadDouble()==100,"a ship reports totals, never steps");

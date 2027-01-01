@@ -476,7 +476,7 @@ namespace Heliopause
         }
 
         // Far above the ground there is none to lay out.
-        bool Groundless => (InOrbit || Local.Position.y>=OceanWorld.LocalRange) && Fall?.Active!=true;
+        bool Groundless => (InOrbit || OverGround>=OceanWorld.LocalRange) && Fall?.Active!=true;
     }
 
     public abstract partial class Vehicle

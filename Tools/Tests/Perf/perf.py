@@ -126,6 +126,9 @@ def build(source, cache, app, prepare=None):
     if os.getenv("HELIOPAUSE_PAD_BUILD") == "1":
         for script in ("Pad/PadChecks.cs", "Crew/FoulAir.cs"):
             shutil.copy(HERE.parent / script, cache / "Assets/Heliopause/Runtime/")
+    if os.getenv("HELIOPAUSE_HOME_BUILD") == "1":
+        for script in (HERE.parent / "Home").glob("*.cs"):
+            shutil.copy(script, cache / "Assets/Heliopause/Runtime/")
     session = cache / "Assets/Heliopause/Runtime/CrewSession.cs"
     if prepare:
         prepare(session.parent)

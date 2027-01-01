@@ -328,7 +328,7 @@ namespace Heliopause
         static void SoloGrows()
         {
             var game=new GameObject("Guest").AddComponent<Expedition>();
-            game.weather=new GameObject("Hull").AddComponent<Weather>();
+            game.weather=TestHull();
             using var home=new HomeField(game);
             typeof(Expedition).GetProperty("Home",System.Reflection.BindingFlags.Instance|System.Reflection.BindingFlags.NonPublic|System.Reflection.BindingFlags.Public).SetValue(game,home);
             var saved=OceanWorld.FloorProbe;
@@ -642,7 +642,7 @@ namespace Heliopause
         static void SoloPad()
         {
             var game=new GameObject("Pilot").AddComponent<Expedition>();
-            game.weather=new GameObject("Hull").AddComponent<Weather>();
+            game.weather=TestHull();
             using var home=new HomeField(game);
             var saved=OceanWorld.FloorProbe;
             try

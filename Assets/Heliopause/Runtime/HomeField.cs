@@ -1054,7 +1054,8 @@ namespace Heliopause
                 if(open!=d.Open)
                 {
                     d.Open=open;
-                    if(v.Site.Power.Live) Cue((open?opening:closing).Next(),v.Root.TransformPoint(d.Pose.MultiplyPoint3x4(Vector3.up)),VesselAudio.Answer);
+                    // Keep the sliding leaves beside the shelter latch at arm’s length.
+                    if(v.Site.Power.Live) Cue((open?opening:closing).Next(),v.Root.TransformPoint(d.Pose.MultiplyPoint3x4(Vector3.up)),open?.46f:.41f);
                 }
                 bool automatic=d.Fitting==0 && Host && v.Site.Power.Closes(part);
                 float radius=d.Radius(open,automatic), before=d.Aperture;

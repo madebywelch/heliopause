@@ -327,18 +327,27 @@ namespace Heliopause
                 if(only=="home-workshop-mark")
                 {
                     game.Settings.markers=true;
-                    Stand(World(site,fire.Position+new Vector3(-1,.05f,-3.45f)));
+                    Stand(World(site,new Vector3(2,.05f,-6)));
                     game.BeginQuests(null);
                     game.QuestPin=Quest.Steel;
+                    yield return Settle(45);
+                    yield return Aim(World(site,new Vector3(1,1.1f,-1.5f)));
+                    yield return frames(24);
+                    keepsake("workshop-door");
+                    Stand(World(site,fire.Position+new Vector3(-1,.05f,-3.45f)));
                     yield return Settle(45);
                     yield return Aim(World(site,fire.Position+new Vector3(-.68f,.82f,-.35f)));
                     yield return frames(24);
                     keepsake("furnace-mouse");
                     site.Lockers[fire.Id].Add(Tool.Steel,Furnace.Half);
-                    game.QuestPin=Quest.Canister;
+                    // The lamp needs steel from the tray only when Swift has none to spend.
+                    game.Stores.Clear();
+                    game.QuestPin=Quest.Lamp;
                     var device=typeof(Hands).GetProperty("OnPad");
                     device.SetValue(game.Hands,true);
                     yield return frames(22);
+                    var collection=game.QuestText((int)game.QuestPin);
+                    Require(collection.Output && collection.OvenId==fire.Id,"controller mark targets the furnace tray");
                     keepsake("bars-out-pad");
                     device.SetValue(game.Hands,false);
                     Clear();

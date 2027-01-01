@@ -21,7 +21,7 @@ namespace Heliopause
         // More strikes than streaks at the feet and on the trike, where each
         // one is a few pixels tall.
         const float Close = 3;
-        readonly List<(MeshFilter source, MeshCollider surface, Mesh pristine)> skin = new();
+        readonly List<(MeshFilter source, MeshCollider surface, Mesh pristine, Transform parent, Transform proxy, bool plate)> skin = new();
         readonly RaycastHit[] contacts = new RaycastHit[8];
         readonly System.Random random = new(597);
         ParticleSystem rain, runoff;
@@ -128,7 +128,7 @@ namespace Heliopause
                 shape.excludeLayers = ~0;
                 Expose(shape,plate ? Surface.Plating : !pane ? Surface.Fitting :
                     !kestrel && source.name=="WindowSide" ? Surface.SideGlass : Surface.Glass);
-                skin.Add((source,shape,pristine));
+                skin.Add((source,shape,pristine,source.transform,node.transform,plate));
             }
             if(kestrel && model.Rig!=null)
             {
@@ -180,6 +180,7 @@ namespace Heliopause
                     Catch(source,ShipDetail.PhysicalMesh(source),source.transform==shell.transform,
                         source.name=="WindowFront" || source.name=="WindowSide");
             }
+            edits = new SkinEdit[skin.Count];
             SyncSkin();
 
             // The emitter moves upwind relative to the camera. Its bounds
@@ -255,31 +256,61 @@ namespace Heliopause
         // only warm glass turns them into drops.
         internal float Flakes { get; set; }
 
+        struct SkinEdit
+        {
+            public MeshCollider shape;
+            public Transform proxy;
+            public bool toggle, active, move, resize, recook;
+            public Vector3 position, scale;
+            public Quaternion rotation;
+            public Mesh mesh;
+        }
+        SkinEdit[] edits;
+
         void SyncSkin()
         {
-            // Keep the full-detail hull as a stable catchment. Binding its
-            // mutable render mesh makes PhysX recook half a million triangles
-            // on every strike. Smaller fractured panes still update in place.
-            // Corrosion changes integrity every frame. Re-cook an existing
-            // broken pane only when a new opening actually cuts its mesh.
+            // Inspect the whole skin while last frame's rays run. Each part
+            // has its own proxy, so no read depends on another part's edit.
+            int count = 0;
             bool struck = damage && damage.LeakCount != openings;
             if(struck) openings = damage.LeakCount;
-            foreach(var (source,shape,pristine) in skin)
+            foreach(var (source,shape,pristine,parent,proxy,plate) in skin)
             {
                 bool active = source && source.gameObject.activeInHierarchy;
-                if(shape.enabled != active) { shape.enabled = active; moved = true; }
-                if(!active) continue;
-                var parent = source.transform;
-                var proxy = shape.transform;
-                if(proxy.position != parent.position || proxy.rotation != parent.rotation)
+                bool toggle = shape.enabled != active;
+                if(!active)
                 {
-                    proxy.SetPositionAndRotation(parent.position,parent.rotation);
-                    moved = true;
+                    if(toggle) edits[count++] = new SkinEdit { shape=shape, toggle=true };
+                    continue;
                 }
-                if(proxy.localScale != parent.lossyScale) proxy.localScale = parent.lossyScale;
-                var mesh = source.sharedMesh == pristine || surface[shape.GetEntityId()]==Surface.Plating
+                parent.GetPositionAndRotation(out var position,out var rotation);
+                proxy.GetPositionAndRotation(out var oldPosition,out var oldRotation);
+                bool move = oldPosition != position || oldRotation != rotation;
+                var scale = parent.lossyScale;
+                bool resize = proxy.localScale != scale;
+                // Keep plating stable through corrosion. Recook broken panes
+                // only when a new opening actually cuts their mesh.
+                var mesh = plate || source.sharedMesh == pristine
                     ? pristine : ShipDetail.PhysicalMesh(source);
-                if(shape.sharedMesh != mesh || struck && mesh != pristine) { shape.sharedMesh = mesh; moved = true; }
+                bool recook = shape.sharedMesh != mesh || struck && mesh != pristine;
+                if(toggle || move || resize || recook)
+                    edits[count++] = new SkinEdit {
+                        shape=shape, toggle=toggle, active=true, proxy=proxy,
+                        move=move, position=position, rotation=rotation,
+                        resize=resize, scale=scale, recook=recook, mesh=mesh
+                    };
+            }
+            if(count==0) return;
+            tracing.Complete();
+            for(int i=0;i<count;i++)
+            {
+                ref var edit = ref edits[i];
+                if(edit.toggle) edit.shape.enabled = edit.active;
+                if(edit.move) edit.proxy.SetPositionAndRotation(edit.position,edit.rotation);
+                if(edit.resize) edit.proxy.localScale = edit.scale;
+                if(edit.recook) edit.shape.sharedMesh = edit.mesh;
+                if(edit.toggle || edit.move || edit.recook) moved = true;
+                edit = default;
             }
         }
 
@@ -783,8 +814,8 @@ namespace Heliopause
                 cooking.Complete();
                 raw.Dispose();
             }
-            if(surfaces) Destroy(surfaces.gameObject);
             tracing.Complete();
+            if(surfaces) Destroy(surfaces.gameObject);
             if(rays.IsCreated) { rays.Dispose(); results.Dispose(); }
             shelter?.Dispose();
             hatch?.Dispose();

@@ -319,7 +319,7 @@ namespace Heliopause
                 sketching[kind]=Draw(HomeOutline.Hull,new[]{HomeParts.Finish[5]},Quaternion.Euler(-20,135,0),SketchWidth,SketchHeight,false);
                 return null;
             }
-            if(kind is HomeWheel.Room or HomeKind.SolarArray or HomeKind.Steps or HomeKind.Pad or HomeKind.Charger)
+            if(kind is HomeWheel.Room or HomeKind.SolarArray or HomeKind.Steps or HomeKind.Pad or HomeKind.Charger or HomeKind.Greenhouse)
             {
                 var (whole,used)=HomeParts.Sketch(kind);
                 sketching[kind]=Draw(whole,used,kind==HomeKind.Steps?Quaternion.Euler(-16,236,0):Quaternion.Euler(-24,38,0),SketchWidth,SketchHeight,false);

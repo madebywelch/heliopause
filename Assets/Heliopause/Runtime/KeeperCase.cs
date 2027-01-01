@@ -178,12 +178,15 @@ namespace Heliopause
         readonly Stamp shell;
         readonly CaseSleepers sleepers=new();
         readonly Material liner;
+        readonly Color glow;
+        readonly Light lamp;
         internal static readonly Vector3 HandleCentre=new(0,-.203f,-.115f);
         internal readonly Transform Frame;
 
         internal KeeperCase(Transform mount)
         {
             liner=SleepLiner();
+            glow=liner.GetColor("_EmissionColor");
             var paints=new Material[Palette.Length+2];
             Palette.CopyTo(paints,0);
             paints[Palette.Length]=SleepWindow;
@@ -216,7 +219,7 @@ namespace Heliopause
             Frame=shell.Instance(mount);
 
             // Aim into the case from under the upper seal so the pane stays clear.
-            var lamp=new GameObject("Case inspection light").AddComponent<Light>();
+            lamp=new GameObject("Case inspection light").AddComponent<Light>();
             lamp.transform.SetParent(Frame,false);
             lamp.transform.localPosition=new(0,.087f,-.155f);
             lamp.transform.localRotation=Quaternion.Euler(46,0,0);
@@ -229,6 +232,16 @@ namespace Heliopause
 
         internal void Show(PairLoad load,FaunaRig rig) => sleepers.Show(Frame,rig,load);
         internal void ClearPair() => sleepers.Clear();
+
+        // Lamp and lining run on the metered reserve or a live lead. An animal pair
+        // has no meter, so its case stays dark.
+        internal void Power(in Change plug)
+        {
+            bool on=plug.reserveWh>0 || plug.suppliedW>0;
+            if(lamp.enabled==on) return;
+            lamp.enabled=on;
+            liner.SetColor("_EmissionColor",on?glow:Color.black);
+        }
 
         internal void Dispose()
         {
@@ -443,6 +456,7 @@ namespace Heliopause
                     caseModels.Add(plug.caseId,model=new HeldTools.SedgeModel(null,this));
                     model.Show(this,plug);
                 }
+                model.Power(plug);
                 model.Frame.SetPositionAndRotation(pose.position,pose.rotation);
             }
         }

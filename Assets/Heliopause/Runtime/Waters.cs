@@ -31,7 +31,7 @@ namespace Heliopause
             var now=(Time.frameCount,OceanWorld.World,ship.latitude,ship.angle);
             if(sampled==now) return open;
             sampled=now;
-            open=!game.InOrbit && !game.Route.Active && OceanWorld.HasSea(OceanWorld.World) && game.Local.Position.y<OceanWorld.LocalRange;
+            open=!game.InOrbit && !game.Route.Active && OceanWorld.HasSea(OceanWorld.World) && game.OverGround<OceanWorld.LocalRange;
             if(!open) return false;
             var air=game.weather.Airflow;
             sea.Sample(ship.latitude*OceanWorld.Radius,ship.angle*OceanWorld.Radius,air,air.SeaTime);

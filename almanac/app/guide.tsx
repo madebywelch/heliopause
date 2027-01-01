@@ -361,6 +361,11 @@ function Keys() {
         <span className="helm">At the helm</span> <span className="foot">On foot</span>{" "}
         <span className="everywhere">Everywhere</span>
       </p>
+      <p className="mb-6">
+        On foot, hold the backtick key <Key>{"`"}</Key> or D-pad down to choose a multi-tool mode.
+        On a US keyboard, look just left of <Key>1</Key>, below <Key>Esc</Key>. Point right for Scan
+        and release. In Dig mode, <Key>[</Key> narrows the cut and <Key>]</Key> widens it.
+      </p>
       <div className="keyboard" aria-hidden="true">
         {keyboard.flatMap((row) =>
           row.map((k) => (

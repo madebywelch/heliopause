@@ -11,6 +11,46 @@ namespace Heliopause
     // The rules of a home on a drawn hill. No scene, no camera, no terrain.
     public static partial class HomeChecks
     {
+        // These components have no scene references. Keep their Awake methods
+        // dormant as in edit mode, while the walker and its colliders stay live.
+        static Weather TestHull()
+        {
+            var hull=new GameObject("Hull");
+            hull.SetActive(false);
+            return hull.AddComponent<Weather>();
+        }
+
+#if !UNITY_EDITOR
+        static string Suite => Environment.GetEnvironmentVariable("HELIOPAUSE_HOME_SUITE");
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
+        static void Isolate()
+        {
+            if(!Application.isBatchMode || string.IsNullOrEmpty(Suite)) return;
+            // Keep the flight scene out of the physics probes before Awake.
+            foreach(var root in UnityEngine.SceneManagement.SceneManager.GetActiveScene().GetRootGameObjects())
+                root.SetActive(false);
+        }
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
+        static void RunPlayer()
+        {
+            if(!Application.isBatchMode || string.IsNullOrEmpty(Suite)) return;
+            try
+            {
+                if(Suite==nameof(FirstRoom)) FirstRoom.Run();
+                else if(Suite==nameof(HomeChecks)) Run();
+                else throw new ArgumentException(Suite);
+                Application.Quit(0);
+            }
+            catch(Exception error)
+            {
+                Debug.Log("FAIL "+error);
+                Application.Quit(1);
+            }
+        }
+#endif
+
         sealed class Hill : IHomeWorld
         {
             internal float Slope, Hump, Level=20, Drop;

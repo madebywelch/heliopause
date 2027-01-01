@@ -20,6 +20,8 @@ namespace Heliopause
         float rollRate, standing;
         Vector3 seatedEye;
         Quaternion seatedLook;
+        bool swiftRise;
+        Vector2 riseTurn;
         public float RollTorque {get; private set;}
         public float RollCommand {get; private set;}
         public FlightSettings Settings {get;set;}=new();
@@ -811,8 +813,15 @@ namespace Heliopause
                 else if(CraneDriving) {}
                 else if(Walk.Floating) Walk.Look(new Vector2(look.x,rise));
                 else if(Fall.Loose) Fall.Look(new Vector2(look.x,rise));
-                else if(!ChangingSeat)
+                else if(!ChangingSeat || standing>0 && swiftRise)
                 {
+                    if(standing>0 && (look.x!=0 || rise!=0))
+                    {
+                        // Take over at the angle currently on screen.
+                        yaw=eyes.transform.eulerAngles.y;
+                        pitch=Mathf.DeltaAngle(0,eyes.transform.eulerAngles.x);
+                        riseTurn=Vector2.zero;
+                    }
                     yaw += look.x;
                     pitch = Mathf.Clamp(pitch-(Seat==Station.Helm?look.y:rise),-84,85);
                 }
@@ -1030,7 +1039,10 @@ namespace Heliopause
                 float t=Mathf.SmoothStep(0,1,1-standing/.42f);
                 var end=transform.TransformPoint(new Vector3(0,Height,.11f));
                 var eye=Vector3.Lerp(seatedEye,end,t)+transform.up*(.39f*Mathf.Sin(Mathf.PI*t));
-                eyes.transform.SetPositionAndRotation(eye,Quaternion.Slerp(seatedLook,transform.rotation*Quaternion.Euler(pitch,0,0),t));
+                var gaze=swiftRise
+                    ? Quaternion.Euler(pitch-riseTurn.y*(1-t),yaw-riseTurn.x*(1-t),0)
+                    : Quaternion.Slerp(seatedLook,transform.rotation*Quaternion.Euler(pitch,0,0),t);
+                eyes.transform.SetPositionAndRotation(eye,gaze);
                 if(!ChangingSeat && suit) suit.gameObject.SetActive(true);
             }
             if(Passing) Pass(calm);
@@ -1452,6 +1464,46 @@ namespace Heliopause
             if(!handHatch) sounds.Hatch(open);
         }
 
+        void RiseFromSwiftHelm(ref Vector3 feet)
+        {
+            var inner=Model.Rig.Plan.Door(Hull.Air.Leaf(ShipAir.Control.Engineering));
+            // From between the chairs a diagonal hits the starboard jamb.
+            // Finish the rise in the opening only when the leaf is clear.
+            var sill=new Vector3(inner.center.x,feet.y,inner.center.z-.27f);
+            // Sweep from the clear aisle. A sight line from the seated eye
+            // would cross the chair back before the pilot has risen over it.
+            var stride=sill-feet;
+            float radius=motor.radius+motor.skinWidth;
+            if(Bay.Door.Open && Bay.Door.Aperture==1 && feet==KestrelWalk.HelmExit &&
+                !Physics.CapsuleCast(feet+Vector3.up*(radius+.02f),feet+Vector3.up*(motor.height-radius),
+                    radius,stride.normalized,stride.magnitude,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore))
+            {
+                feet=sill;
+                var ahead=steps.HatchBounds.center-feet;
+                yaw=Mathf.Atan2(ahead.x,ahead.z)*Mathf.Rad2Deg;
+            }
+            else if(!Bay.Door.Open)
+            {
+                foreach(var panel in inner.panels)
+                    if(panel.normal.z>0)
+                    {
+                        var aim=Quaternion.LookRotation(panel.position-feet-Vector3.up*Height).eulerAngles;
+                        yaw=aim.y;
+                        pitch=Mathf.DeltaAngle(0,aim.x);
+                        break;
+                    }
+            }
+            var from=seatedLook.eulerAngles;
+            float startPitch=Mathf.DeltaAngle(0,from.x);
+            riseTurn=new(Mathf.DeltaAngle(from.y,yaw),pitch-startPitch);
+            if(Mathf.Abs(riseTurn.x)<4 && Mathf.Abs(riseTurn.y)<12)
+            {
+                yaw=from.y;
+                pitch=startPitch;
+                riseTurn=Vector2.zero;
+            }
+        }
+
         void SetStation(Station next)
         {
             Vector3 helmExit=default;
@@ -1479,6 +1531,8 @@ namespace Heliopause
             yaw = walking ? (lounge ? steps.Overturned ? 90 : -90 : 180) : helm ? 0 : WindowYaw;
             if(walking) windowSeat=KestrelLounge.Aft;
             pitch = walking ? 6 : helm || Model && Hull==ShipType.Heron ? HelmPitch : 0;
+            swiftRise=standing>0 && Seat==Station.Helm && Hull==ShipType.Swift && !steps.Overturned;
+            if(swiftRise) RiseFromSwiftHelm(ref feet);
             motor.enabled = false;
             transform.SetPositionAndRotation(feet, walking ? Feet.Facing(yaw) : Quaternion.Euler(0,yaw,0));
             eyes.transform.localPosition = walking ? new Vector3(0,Height,.11f) : HelmEye;
@@ -1734,8 +1788,9 @@ namespace Heliopause
         bool brakeUntilNeutral,waitForRollRelease;
         internal bool SafeBraking { get; private set; }
         internal bool SoftSink { get; private set; }
-        internal bool LandingHoldAvailable => Fleet.Active==ShipType.Swift && !InOrbit && Hovering &&
-            !WaterSite && !Local.Lifting && !Local.Tumbling && GearDown && damage.LegsIntact>=3;
+        bool LandingApproach => Fleet.Active==ShipType.Swift && !InOrbit && Hovering &&
+            !WaterSite && !Local.Lifting && !Local.Tumbling && damage.LegsIntact>=3;
+        internal bool LandingHoldAvailable => LandingApproach && GearDown;
         Vector3 interrupted;
 
         void ProtectFlight(float dt)
@@ -1825,12 +1880,14 @@ namespace Heliopause
                 Holding=true;
                 ThrustCut=false;
             }
-            // From brake-and-hold, C alone lowers Swift at landing speed.
-            // Release to hover again until the shoes start carrying her.
-            if(control && !braking && !Cruising && axis==0 && side==0 && LandingHoldAvailable)
+            // C alone from rest starts a controlled approach. Keep it through
+            // gear deployment, but never turn an incoming dive into a landing command.
+            if(control && !braking && !Cruising && axis==0 && side==0 && LandingApproach)
             {
-                if(lift<0 && (wasSinking || Holding && PilotSpeed<=HullDamage.GearLimit)) SoftSink=true;
-                if(wasSinking && lift==0 && !Local.Sprung) Holding=true;
+                bool approach=Local.Clearance<=.6f*ProximityFlight.ContactBand && !k.Held(Act.Boost);
+                if(lift<0 && (wasSinking || PilotSpeed<=HullDamage.GearLimit && (approach || GearDown && Holding)))
+                    SoftSink=true;
+                if(wasSinking && lift==0 && GearDown && !Local.Sprung) Holding=true;
             }
             bool translating=axis!=0 || side!=0 || lift!=0;
             bool steering=stick!=Vector2.zero || roll!=0;
@@ -2214,7 +2271,7 @@ namespace Heliopause
                     float span=Mathf.Max(Mathf.Abs(p.y),Mathf.Abs(p.x)/eyes.aspect);
                     distance=Mathf.Max(distance,span/(.88f*Mathf.Tan(ViewAngle*Mathf.Deg2Rad*.5f))-p.z);
                 }
-                if(!scan && !InOrbit && Altitude<OceanWorld.LocalRange)
+                if(!scan && !InOrbit && OverGround<OceanWorld.LocalRange)
                 {
                     // The terrain moves around the ship each tick. Test the whole
                     // near plane against the newly published pose before rendering.

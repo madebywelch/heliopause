@@ -251,6 +251,10 @@ namespace Heliopause
             bool edge=ray.z<=0 || pin.x<108 || pin.x>w-108 || pin.y<top || pin.y>bottom;
             if(edge)
             {
+                // A place astern needs a turn cue. Projecting its height onto the
+                // short strip above the controls can make it look straight ahead.
+                if(pilot && !game.Exterior && sign.HasValue && ray.z<=0)
+                    direction=ray.x<0?Vector2.left:Vector2.right;
                 if(direction.sqrMagnitude<1e-6f) direction=Vector2.right;
                 float span=Mathf.Max(Mathf.Abs(direction.x)/(center.x-108),
                     Mathf.Abs(direction.y)/(direction.y<0?center.y-top:bottom-center.y));

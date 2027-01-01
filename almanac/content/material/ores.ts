@@ -17,7 +17,7 @@ import {
 export default {
   name: "Ores",
   since: "0070",
-  changed: "0512",
+  changed: "0513",
   related: [
     "cellarer",
     "soil-hose",
@@ -130,7 +130,7 @@ export default {
     {
       // Runtime/Inventory.cs (RememberOre), QuestText.cs (Scan), QuestWindow.cs (ToolRing).
       heading: "Switch from Scan to Dig",
-      body: "When Scan finds the ore your quest asks for, release the scan button and stay by the rock. “Choose Dig” stays on your visor while you open the tool ring. Hold backquote (`) or D-pad down, point up to Dig and release. Aim at the same spot and hold the left mouse button or R2.",
+      body: "When Scan finds the ore your quest asks for, release the scan button and stay by the rock. “Choose Dig” stays on your visor while you open the tool ring. Hold the backtick key (`) just left of 1 on a US keyboard or D-pad down, point up to Dig and release. Aim at the same spot and hold the left mouse button or R2.",
       picture: {
         src: "/0512-dig.webp",
         alt: "Dig is highlighted at the top of the tool ring. The Find graphite quest still says “Choose Dig”.",

@@ -164,7 +164,7 @@ namespace Heliopause
             // The coil ramps up under the weather. Let the contactor mark
             // the first powered frame, never a loaded view or a bar strike.
             if(power>0 && load==0 && dt<10 && !ring && !startPour && relay)
-                note.Strike(relay,.55f);
+                note.Strike(relay,VesselAudio.Answer);
 
             // Heat is delivered kW / 20. Spin down in a third of a second.
             load=MoveTowards(load,power,dt*(power<load?3:1.6f));
@@ -192,7 +192,8 @@ namespace Heliopause
             }
             if(ring && bar)
             {
-                note.Strike(bar,rang?.42f:.95f);
+                // First bar leads the pour without drowning out the next hand action.
+                note.Strike(bar,rang?.42f:.55f);
                 rang=true;
                 cooling=.8f+.55f*(float)variation.NextDouble();
             }
@@ -204,7 +205,7 @@ namespace Heliopause
         {
             if(!chime) chime=Struck("Printer done",new[]{784f,1571,2890},.30f,.6f);
             note.volume=.13f*(game ? game.Settings.cabin : 1);
-            if(note.volume>0) note.PlayOneShot(chime);
+            if(note.volume>0) note.Strike(chime);
         }
 
         internal void Dispose()

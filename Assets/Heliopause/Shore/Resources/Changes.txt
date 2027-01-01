@@ -1,3 +1,25 @@
+0515
+- The loose cable shows the pickup key only when you can take it
+- Added a guard against a rain crash. The cause is still unproven
+- Get up from Swift's helm facing the way to the side door
+- Hold C or L2 to land Swift without setting off PULL UP
+- Broken basalt dots the frozen plains in Vesper's terrain preview
+- Furnace quests mark the shelter door until you step inside
+- At the helm, Home and ore behind you show which way to turn
+- Guests now see home power demand and press draw on the panel
+- The Builder shows the whole greenhouse, not just a window
+- Tools and fuel cells left on high hills no longer vanish
+- Cold sleep hand cases go dark when they have no power
+- Twin cold sleep cases go dark when power runs out
+- The cable clicks free clearly. Doors and the furnace sound softer
+- Shorter Tidewillows break up the treeline on Vesper
+- Ferns stay outside Swift's cockpit when you land among them
+- Early quests use the pack names for the Building crate and ores
+- Vesper's preview basalt columns step down into the hillside
+- Swift's porch lights now light both steps and the sill at night
+- You can stay on foot beside a hovering ship on high hills
+- Each battery now shows its own charge in percent and kWh
+
 0514
 - Ore quests show where to step or aim before you hold Dig
 - Swift's quest shows Connect only when the plug can go in

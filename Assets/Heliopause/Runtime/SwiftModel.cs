@@ -45,6 +45,18 @@ namespace Heliopause
                     Draw(level,part.Path,body,part.Renderer);
                 }
             lamps=new(Rig,Parts,Array.Empty<string>());
+            foreach(var (light,fitting) in lamps.Lights)
+            {
+                if(fitting.circuit!="porch") continue;
+                // Centre each beam between the deployed treads on its side of the door.
+                // Concentrate the 120 degree flood into 42 degrees at roughly equal flux.
+                var target=new Vector3(2.16f,-.5f,fitting.position.z);
+                light.transform.localRotation=Quaternion.LookRotation(target-fitting.position,Vector3.forward);
+                light.spotAngle=42;
+                light.innerSpotAngle=28;
+                light.intensity*=7.5f;
+                light.range=3.7f;
+            }
         }
 
         // The fans run on for a while when the engines are cut.

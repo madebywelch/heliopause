@@ -291,6 +291,22 @@ namespace Heliopause
                     drums[i] = drum;
                 }
             }
+            // Even a single wall can make up the entire run. Cut the last
+            // columns down in steps, including the cap and the bank behind.
+            // Do this after jointing so the centre keeps its original breaks.
+            for (int i = drums.Count - 1; i >= 0; i--)
+            {
+                var drum = drums[i];
+                float end = smoothstep(.4f * half, half, abs(drum.middle.x));
+                float top = high * (1 - .94f * end);
+                if (drum.high <= top) continue;
+                if (top < drum.low + .3f) drums.RemoveAt(i);
+                else
+                {
+                    drum.high = top;
+                    drums[i] = drum;
+                }
+            }
             return drums;
         }
 

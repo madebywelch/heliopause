@@ -339,6 +339,11 @@ namespace Heliopause
                 yield return Stage("abroad",Abroad());
                 yield return Stage("continue",Continue());
             }
+            else if(Part=="exit" && Van)
+            {
+                yield return Stage("menu",Menu());
+                yield return Stage("helm to side door",SwiftExit());
+            }
             else if(Part=="outing")
             {
                 yield return Stage("entry heat",Entry());
@@ -514,6 +519,25 @@ namespace Heliopause
             yield return Tap(Key.F,Btn.Triangle);
             yield return Until(() => game.Seat==Expedition.Station.Walking && !game.ChangingSeat,4,"and gets up again");
             yield return Wait(.6f);
+        }
+
+        IEnumerator SwiftExit()
+        {
+            yield return Helm();
+            Must(game.Seat==Expedition.Station.Helm && game.Bay.Door.Aperture==1,"at Swift's helm with the inner door open");
+            yield return Leave();
+            var feet=game.transform.position;
+            var forward=Vector3.ProjectOnPlane(game.eyes.transform.forward,Vector3.up).normalized;
+            var motor=game.GetComponent<CharacterController>();
+            float r=motor.radius;
+            Must(!Physics.CapsuleCast(feet+Vector3.up*(r+.05f),feet+Vector3.up*(motor.height-r),r,
+                forward,out var hit,1.45f,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore),
+                $"straight path clear of walls ({hit.collider?.name})");
+            held.Add(Key.W);
+            yield return Until(()=>game.transform.position.x>=1,2,"walks straight to Swift's side door");
+            Rest();
+            yield return Frames(2);
+            Must(game.Prompt.Contains("Open side door"),"side door in reach without steering");
         }
 
         IEnumerator VanRooms()

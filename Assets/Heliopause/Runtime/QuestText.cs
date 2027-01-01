@@ -145,11 +145,10 @@ namespace Heliopause
                 string key=pad?BeltButton(slot):slot<0?Foot("Tab",Btn.Up):KeyMap.Cap($"Digit{slot+1}");
                 string name=tool switch
                 {
-                    Tool.Kit=>"building", Tool.Grip=>"multi-tool", Tool.Canister=>"oil canister", _=>Items.Of(tool).Name
+                    Tool.Grip=>"multi-tool", Tool.Canister=>"oil canister", _=>Items.Of(tool).Name
                 };
                 // A number selects from the belt, so sending the player to the inventory would mislead.
-                // The building keeps Robert's own words.
-                return $"{key}   Select the {name}{(slot<0 || tool==Tool.Kit?" in your inventory":"")}.";
+                return $"{key}   Select the {name}{(slot<0?" in your pack":"")}.";
             }
             string Set(HomeKind part) => part switch
             {
@@ -158,23 +157,24 @@ namespace Heliopause
             };
             string scan=$"Hold {tools}. Choose Scan.";
             string aimButton=pad?Sign(Ctx.Foot,Btn.L2):Heliopause.Hands.RightClick.ToString();
-            string Aim(Matter ore) => Settings.zoomToggle?$"Press {aimButton}. Point at rocks until you find {Crafting.Plain(ore)}.":$"Hold {aimButton} on rocks until you find {Crafting.Plain(ore)}.";
+            string Aim(Matter ore) => Settings.zoomToggle?$"Press {aimButton}. Point at rocks until you find {Ore.Of(ore).Name}.":$"Hold {aimButton} on rocks until you find {Ore.Of(ore).Name}.";
             string cut=$"Hold {tools}. Choose Dig.";
-            string Dig(Matter ore) => $"Hold {dig} on the {Crafting.Plain(ore)}.";
+            string Dig(Matter ore) => $"Hold {dig} on the {Ore.Of(ore).Name}.";
             string SelectDig()
             {
                 var tool=Pack.Store.Owns(Tool.Grip)?Tool.Grip:Tool.Mover;
                 return Pack.Held==tool && Pack.Function!=Tool.Mover?cut:Equip(tool);
             }
             string Scan(Matter ore) => !Pack.ScannerEquipped?scan:Pack.ScannedOre==Ore.Of(ore).Name?cut:
-                Pack.Scanner.Aiming?"Keep pointing at bare rock.":Aim(ore);
+                Pack.Scanner.Aiming?$"Look for {Ore.Of(ore).Name} on bare rock.":Aim(ore);
             const int nearOre=60;
             string Mine(Matter ore)
             {
                 bool digging=Pack.Function==Tool.Mover;
                 if(digging && Cutter.Mining is { Aimed:true } face && face.Ore==ore) return Dig(ore);
+                // Navigation pins use short names. The hand scanner and pack use the full name.
                 string name=Crafting.Plain(ore);
-                if(!Standing(out int world,out double lat,out double lon)) return digging?$"Aim at the {name}.":Scan(ore);
+                if(!Standing(out int world,out double lat,out double lon)) return digging?$"Aim at the {Ore.Of(ore).Name}.":Scan(ore);
                 Vector2 toward;
                 double east,north;
                 if(Map.Guidance(world) is { Kind:PlaceKind.Ore } pin && pin.Name==name)
@@ -186,7 +186,7 @@ namespace Heliopause
                 else
                 {
                     if(PulseDistance(ore,lat,lon,out toward)>=nearOre && !NearbyPin(ore,world,lat,lon,out toward))
-                        return digging?$"Aim at the {name}.":Scan(ore);
+                        return digging?$"Aim at the {Ore.Of(ore).Name}.":Scan(ore);
                     east=lat*OceanWorld.Radius+toward.x;
                     north=lon*OceanWorld.Radius+toward.y;
                 }
@@ -203,10 +203,9 @@ namespace Heliopause
                     return Cutter.BeyondReach(east,north)?$"Step closer to the {name} mark{direction}.":
                         $"Aim down at the {name} mark{direction}.";
                 }
-                if(ore!=Matter.Graphite) return $"Hold {dig} at the {name} mark.";
-                var depth=Cutter.GraphiteDepth(east,north);
-                return depth>0?$"Hold {dig} at the mark. Graphite is {depth:0.0} m below the surface.":
-                    $"Hold {dig} at the Graphite mark.";
+                var depth=ore==Matter.Graphite?Cutter.GraphiteDepth(east,north):0;
+                return depth>0?$"Hold {dig} at the mark. Graphite schist is {depth:0.0} m down.":
+                    $"Hold {dig} at the mark to dig up {Ore.Of(ore).Name}.";
             }
             string helm="Sit down at Swift’s helm.",sweepStep=pad?$"{more}   Choose More, then Scan pulse.":$"{pulse}   Scan for ore.";
             string Land(Matter ore) => $"Land next to the {Crafting.Plain(ore)}.";
@@ -416,7 +415,7 @@ namespace Heliopause
                 string name=Crafting.Plain(ore);
                 return Flight(Map.FollowedName(OceanWorld.World)==name?$"Fly to {name}.":sweepStep);
             }
-            string unfold=$"{(pad?Sign(Ctx.Kit,Btn.R2):click)}   Place it on clear ground.";
+            string unfold=$"{(pad?Sign(Ctx.Kit,Btn.R2):click)}   Place the Building crate on clear ground.";
             int Count(Tool item) => Pack.Store.Holds(item);
             string Need(HomeCost bill) => bill.Kg==0?"":"Short "+bill.Words+".";
             int stock=Home.BuildStock(site);
@@ -512,8 +511,8 @@ namespace Heliopause
             {
                 if(melting || InTray(Tool.Steel)>0) return "";
                 int missing=Math.Max(0,steel.Batch-InTray(steel.Input)-Count(steel.Input));
-                string need=missing>0?$"Short {missing} iron. ":"";
-                if(!graphite && Count(graphiteOre)==0) need+="Short 1 graphite. ";
+                string need=missing>0?$"Short {missing} Banded iron. ":"";
+                if(!graphite && Count(graphiteOre)==0) need+="Short 1 Graphite schist. ";
                 return need.TrimEnd();
             }
             int CraftStock(HomeKind kind) => room && !away?Build.Recipe(kind).Blocks:stock;
@@ -526,8 +525,8 @@ namespace Heliopause
             QuestStep Melt(string text) => new(text,HomeKind.Furnace,stage:QuestStage.Melt,ovenId:id);
             QuestStep Collect(string text) => new(text,HomeKind.Furnace,ovenId:id,output:true);
             QuestStep DigIron() => new(Pack.Function!=Tool.Mover?SelectDig():
-                Cutter.Mining is { Aimed:true, Ore:Matter.Iron }?Dig(Matter.Iron):"Dig one lump of iron.",gather:Matter.Iron);
-            string iron1="Put iron in the furnace.",graphite1="Put graphite in the furnace.",wait="Wait for the steel.";
+                Cutter.Mining is { Aimed:true, Ore:Matter.Iron }?Dig(Matter.Iron):"Dig one lump of Banded iron.",gather:Matter.Iron);
+            string iron1="Put Banded iron in the furnace.",graphite1="Put Graphite schist in the furnace.",wait="Wait for the steel.";
             string takeCable=!shelter?$"{use}   Take the power cable at the power post.":
                 Full?"Free your hands to take the power cable.":
                 ShelterCableInReach==site?$"{use}   Take the power cable.":
@@ -568,7 +567,7 @@ namespace Heliopause
             }
             QuestStep ReturnHome(bool forHeat=false)
             {
-                if(!room) return "Place the building.";
+                if(!room) return "Place the Building crate.";
                 if(idQuest!=Quest.Furnace && tray!=null && !powered && RecoverPort() is QuestStep recover) return recover;
                 // HOLD can keep flight active at zero clearance. Finish the landing
                 // before judging the cable, even outside the usual approach radius.
@@ -609,7 +608,10 @@ namespace Heliopause
                 if(Home.Carried==site) return Cable(plugIn);
                 if(site.Cable.Carrier>=0) return Cable($"Wait for {Crew?.Pilot(site.Cable.Carrier)?.Name??"your crewmate"} to plug in the power cable.");
                 if(!site.Cable.Plugged && !site.Cable.Lies && !port) return Cable(shelter?"Park Swift closer to the shelter.":"Park Swift closer to the power post.");
-                if(!site.Cable.Plugged) return Cable(site.Cable.Lies?$"{use}   Pick up the power cable.":takeCable);
+                if(site.Cable.Lies) return Cable(Full?"Free your hands to take the power cable.":
+                    LooseCableInReach==site?$"{use}   Take the power cable.":
+                    "Step close and aim at the loose end of the power cable.");
+                if(!site.Cable.Plugged) return Cable(takeCable);
                 return Charge();
             }
             QuestStep Heat()
@@ -638,10 +640,10 @@ namespace Heliopause
             QuestCost[][] CraftCost(HomeCost price,int available) => price.Blocks==0?Array.Empty<QuestCost[]>():
                 new[] { new[] { new QuestCost(Tool.None,$"{price.Blocks} blocks",available) } };
             QuestCost[] MeltCost() => new QuestCost[] {
-                new(ironOre,$"{steel.Batch} iron",Count(ironOre)+InTray(ironOre)),
-                new(graphiteOre,"1 graphite",Count(graphiteOre)+InTray(graphiteOre)) };
+                new(ironOre,$"{steel.Batch} Banded iron",Count(ironOre)+InTray(ironOre)),
+                new(graphiteOre,"1 Graphite schist",Count(graphiteOre)+InTray(graphiteOre)) };
 
-            string back=room?$"Fly back to {Map.HomeLabel(site)}.":"Place the building.";
+            string back=room?$"Fly back to {Map.HomeLabel(site)}.":"Place the Building crate.";
             (bool,QuestStep) Arrival() => (onSite,onSite || done?back:ReturnHome());
             // Resolve stock before directing the pilot out of Swift or into the pack.
             (bool,QuestStep) Prepare(HomeKind kind,HomeCost price,int available,out string detail)
@@ -670,16 +672,16 @@ namespace Heliopause
             switch(idQuest)
             {
                 case Quest.Iron:
-                    return new(done,"First iron","Dig up your first ore.",new[] { new[] { new QuestCost(ironOre,"1 iron",Count(ironOre)) } },"",
-                        "You have iron.","",
+                    return new(done,"First iron","Dig up your first ore.",new[] { new[] { new QuestCost(ironOre,"1 Banded iron",Count(ironOre)) } },"",
+                        "You have Banded iron.","",
                         (Outside,LeaveShip()),
                         (Pack.Function==Tool.Mover,SelectDig()),
-                        (Cutter.Mining is { Aimed:true, Ore:Matter.Iron },"Follow the red stones to the red rock."),
-                        (false,$"Hold {dig} on the red rock."));
+                        (Cutter.Mining is { Aimed:true, Ore:Matter.Iron },"Aim at the red bands under the Iron mark."),
+                        (false,Dig(Matter.Iron)));
                 case Quest.Room:
                     bool built=site?.Rooms.Count>0;
                     return new(done,"Your first building","Power your shelter for air and light.",
-                        new[] { new[] { new QuestCost(Tool.Kit,"1 building",Count(Tool.Kit)) } },Count(Tool.Kit)==0 && !built?"Short 1 building.":"",
+                        new[] { new[] { new QuestCost(Tool.Kit,"1 Building crate",Count(Tool.Kit)) } },Count(Tool.Kit)==0 && !built?"Short 1 Building crate.":"",
                         "Your building is ready.","",
                         (built || Pack.Function==Tool.Kit,Equip(Tool.Kit)),(built,unfold),
                         (false,!done && built && socket?Connect():new QuestStep("Connect the shelter to Swift.")));
@@ -697,10 +699,10 @@ namespace Heliopause
                         FitRow(ovenStep,QuestStage.Place,Set(HomeKind.Furnace)));
                 case Quest.Graphite:
                     bool atRock=AtOre(Matter.Graphite);
-                    return new(done,"Find graphite","You need it to make steel.",new[] { new[] { new QuestCost(graphiteOre,"1 graphite",Count(graphiteOre)) } },"",
-                        "You have graphite.","",
+                    return new(done,"Find graphite","You need it to make steel.",new[] { new[] { new QuestCost(graphiteOre,"1 Graphite schist",Count(graphiteOre)) } },"",
+                        "You have Graphite schist.","",
                         (atRock,done || atRock?"Fly Swift to find graphite.":FlightStep(Matter.Graphite)),
-                        (false,!done && atRock?Mine(Matter.Graphite):"Dig up graphite."));
+                        (false,!done && atRock?Mine(Matter.Graphite):"Dig up Graphite schist."));
                 case Quest.Power:
                     bool plugged=site?.Cable.Plugged==true;
                     if(powered && (!plugged || site.Cable.Lever!=HomeLever.FromShip))
@@ -821,7 +823,7 @@ namespace Heliopause
                             var bar=glass && !(wire && oven?.State.Recipe==Smelt.Row(Matter.Copper))?Tool.Glass:Tool.Wire;
                             return powered?Melt($"Wait for the {Items.Of(bar).Name.ToLowerInvariant()}."):Heat();
                         }
-                        return Oven($"Put {Crafting.Plain(ore)} in the furnace.",Stuff.Item(ore));
+                        return Oven($"Put {Ore.Of(ore).Name} in the furnace.",Stuff.Item(ore));
                     }
                     return new(done,"A light to carry","Print the Hand lamp aboard Swift.",new[] { new[] { new QuestCost(Tool.Steel,$"{lamp.Steel} steel",bars.Steel),
                             new QuestCost(Tool.Glass,$"{lamp.Glass} glass",bars.Glass),new QuestCost(Tool.Wire,$"{lamp.Wire} wire",bars.Wire) } },Need(need),
@@ -855,9 +857,9 @@ namespace Heliopause
                         if(InTray(graphiteOre)==0 && Count(graphiteOre)==0 && oven?.State.Recipe!=Smelt.Row(Matter.Graphite))
                             return AtOre(Matter.Graphite)?new QuestStep(Mine(Matter.Graphite),gather:Matter.Graphite):FlightStep(Matter.Graphite);
                         if(!home || !powered) return Heat();
-                        if(InTray(ironOre)>0) return Oven("Take the iron out to melt graphite alone.");
+                        if(InTray(ironOre)>0) return Oven("Take the Banded iron out to melt Graphite schist alone.");
                         if(InTray(graphiteOre)>0 || oven?.State.Recipe==Smelt.Row(Matter.Graphite)) return Oven("Wait for the carbon.");
-                        return Oven("Put graphite alone in the furnace.",graphiteOre);
+                        return Oven("Put Graphite schist alone in the furnace.",graphiteOre);
                     }
 
                     bool loaded=Loaded(box),hung=box?.Stage==FreightStage.Slung;

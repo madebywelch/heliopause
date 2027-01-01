@@ -27,18 +27,18 @@ export const suits =
 
 // KeyMap.cs: everything a key does before the player moves it.
 export type Place = "Foot" | "Helm" | "Trike" | "Everywhere";
-const bindings =
+export const deeds =
   readGame("keyboard actions", () => {
     const deeds = [
       ...text("KeyMap").matchAll(/new\(Place\.(\w+),"([\w.]+)","([^"]+)",Key\.(\w+)\)/g),
     ].map(([, place, id, title, key]) => ({ place: place as Place, id, title, key }));
 
     if (!deeds.length) throw new SourceError("Missing KeyMap table");
-    // In 0255 only test scenes assign HandsTools.cs's ChangeToolMode callback.
-    return deeds.filter((d) => d.id !== "foot.tools");
+    return deeds;
   }) ?? [];
-// In 0255 only test scenes assign HandsTools.cs's ChangeToolMode callback.
-export const deeds = bindings.filter((d) => d.id !== "foot.tools");
+
+// Inventory.cs limits the numbered belt shortcuts read by Hands.Digit.
+const beltSize = one("Inventory", /const int BeltSize=(\d+)/);
 
 // ProximityFlight.cs (LevelApproachDistance), QuestText.cs (SurfaceFlight, ReleaseThrust), Avionics.cs, Hands.cs and Expedition.cs (Leveling).
 export const flightCues = [
@@ -99,6 +99,7 @@ const short: Record<string, string> = {
   "foot.mount": "Ride",
   "foot.hose": "Refill",
   "foot.pack": "Pack",
+  "foot.tools": "Mode",
   "foot.parts": "Parts",
   "foot.next": "Next",
   "foot.takeBack": "Undo",
@@ -141,7 +142,7 @@ const short: Record<string, string> = {
   "all.news": "News",
   "all.shot": "Picture",
   "all.crew": "Crew",
-  "all.weather": "Test",
+  "all.weather": "Creative",
 };
 const cap = (d: (typeof deeds)[number]) => {
   if (d.place !== "Trike" && !short[d.id]) changed(`No short word for ${d.id}`);
@@ -181,14 +182,18 @@ const rows: (string | [string, number])[][] = [
 export const keyboard = rows.map((row) =>
   row.map((k) => {
     const [key, width] = typeof k === "string" ? ([k, 4] as const) : k;
+    const does = deeds.filter((d) => d.key === key && d.place !== "Trike").map(cap);
+    // Hands.cs and GroundHand.Settings use fixed bracket keys in Dig mode.
+    if (key === "[" || key === "]")
+      does.push({ place: "Foot", word: key === "[" ? "Narrow" : "Widen" });
     return {
       key,
       width,
       name: key === "Escape" ? "Esc" : label(key).trim(),
-      does: deeds.filter((d) => d.key === key && d.place !== "Trike").map(cap),
-      fixed: /^\d$/.test(key) ? "Tool" : fixed[key],
+      does,
+      fixed: Number(key) >= 1 && Number(key) <= beltSize ? "Belt" : fixed[key],
     };
   }),
 );
 const drawn = new Set(keyboard.flat().map((k) => k.key));
-for (const d of bindings) if (!drawn.has(d.key)) changed(`${d.key} is not on the keyboard`);
+for (const d of deeds) if (!drawn.has(d.key)) changed(`${d.key} is not on the keyboard`);

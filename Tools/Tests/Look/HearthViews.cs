@@ -330,6 +330,8 @@ namespace Heliopause
             var eye=game.eyes.transform;
             var identify=typeof(HandheldScanner).GetMethod("Identify",Instance);
             var scan=game.Pack.Scanner;
+            game.Pack.Store.Slots[2]=ItemStack.Of(Inventory.Tool.Detector);
+            game.Pack.Store.Revision++;
             game.Pack.Use(game,2);
             game.eyes.fieldOfView=Inventory.Zoomed;
             var failures=new List<string>();

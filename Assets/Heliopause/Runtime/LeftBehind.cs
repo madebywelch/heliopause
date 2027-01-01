@@ -58,7 +58,7 @@ namespace Heliopause
         internal readonly bool Locate(Expedition game,out Pose pose)
         {
             pose=default;
-            if(Sunk || game.InOrbit || game.Route.Active || World!=OceanWorld.World || game.Altitude>=OceanWorld.LocalRange) return false;
+            if(Sunk || game.InOrbit || game.Route.Active || World!=OceanWorld.World || game.OverGround>=OceanWorld.LocalRange) return false;
             pose=From(game.Latitude,game.SurfaceAngle,game.Local.Position.y,game.Rotation);
             return true;
         }
