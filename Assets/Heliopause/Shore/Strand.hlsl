@@ -151,6 +151,14 @@ float Caustic(float2 p, float depth, float3 sun, float footprint)
     return lerp(1,.80+.92*net,smoothstep(.02,.25,depth)*(1-smoothstep(1.6,6,depth))*(1-smoothstep(.03,.16,footprint)));
 }
 
+// Sample across the crest. A bank falling away on either side leaves
+// less shallow water to support the breaker.
+float CrestDrop(float2 p, float2 offset, float depth)
+{
+    float deep = -min(SeaBed(p+offset).x,SeaBed(p-offset).x)-_SurfDomain.x;
+    return smoothstep(.08,.75,deep-depth)*smoothstep(.25,.95,deep);
+}
+
 // Foam is born where a wave falls over, rides in with the bore and is left
 // behind as lace. P is in tangent metres, rise in metres above the still
 // level, thickness of water.
@@ -170,6 +178,18 @@ Suds SurfFoam(Surge w, float2 p, float thickness, float rise)
 
     float since = w.since+.075*(Grain(place+o.rollerAt,1327,.5,.02).g-.5)+.05*(Grain(place+o.rollerAt,331,.2,.02).g-.5)
         +.016*(Grain(place+o.rollerAt,6007,.8,.004).g-.5);
+    // A single pair of samples just moves a steep cut along the wave.
+    // Spread the loss over several spans before the foam tears into cells.
+    [branch] if (max(w.breaking,w.next)>.005 && rise<0)
+    {
+        float2 along = float2(-away.y,away.x);
+        float loss = .40*CrestDrop(p,4*along,-rise)
+                   + .35*CrestDrop(p,9*along,-rise)
+                   + .25*CrestDrop(p,15*along,-rise);
+        float support = 1-loss*smoothstep(0,.16,-rise);
+        w.breaking *= support;
+        w.next *= support;
+    }
     float roller = w.next*smoothstep(.93,.985,since)+w.breaking*(1-smoothstep(.01,.10,since));
     float trail = w.breaking*(.66*exp(-3.6*max(0,since))+.12), born = smoothstep(.03,.11,w.reach);
     // The lip of the sheet carries a rim of bubbles up the sand and drops it

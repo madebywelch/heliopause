@@ -678,11 +678,11 @@ namespace Heliopause
         const float EaseGain=.14f;
         static float Ease(float speed) => 8.5f+EaseGain*speed;
 
-        // A pilot following the ore cue can still be accelerating during
-        // the second it takes to switch from full forward thrust to brake.
+        // Allow up to two seconds at full thrust to notice the cue and brake.
+        // Keep the shorter lead for slow corrections near the mark.
         internal static float LevelApproachDistance(float speed,float height,float scale)
         {
-            const float seconds=1;
+            float seconds=1+Mathf.InverseLerp(20,70,speed);
             float entry=(Ease(speed)*Mathf.Exp(EaseGain*scale*seconds)-Ease(0))/EaseGain;
             float travel=(speed+entry)*.5f*seconds;
             return travel+LevelBrakeDistance(entry,height,scale);

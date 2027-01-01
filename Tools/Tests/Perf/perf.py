@@ -103,7 +103,7 @@ def trace_join(runtime):
         path.write_text(source)
 
 
-def build(source, cache, app):
+def build(source, cache, app, prepare=None):
     env = {"HELIOPAUSE_PERF_APP": str(app)}
     wrapper = Path(os.environ.get("UNITY_EDITOR", ""))
     if os.environ.get("HELIOPAUSE_PERF_RELEASE") != "1" and wrapper.name == "editor":
@@ -123,6 +123,8 @@ def build(source, cache, app):
     shutil.copy(HERE / "PerfCrew.cs", cache / "Assets/Heliopause/Runtime/")
     shutil.copy(HERE.parent / "Look/PlayerViews.cs", cache / "Assets/Heliopause/Runtime/")
     session = cache / "Assets/Heliopause/Runtime/CrewSession.cs"
+    if prepare:
+        prepare(session.parent)
     session.write_text(session.read_text().replace("static uint FreshSeed() =>",
                                                    "static uint FreshSeed() => PerfRoute.CrewSeed ??"))
     if os.environ.get("HELIOPAUSE_PERF_JOIN") == "1":

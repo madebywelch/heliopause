@@ -1,0 +1,309 @@
+using System;
+using System.Collections;
+using System.Collections.Generic;
+using System.IO;
+using UnityEngine;
+using UnityEngine.Rendering;
+using UnityEngine.Rendering.Universal;
+using Kind=Heliopause.CrewHost.Kind;
+
+namespace Heliopause
+{
+    // Only compiled into the mega measurement player. Each launch starts with
+    // unbroken ground. Prepare the sender's packets before starting the clock.
+    sealed partial class PerfRoute
+    {
+        internal static string Omit;
+        internal static int Beams, Streams, ShipCalls;
+
+        IEnumerator Mega()
+        {
+            int number=int.Parse(Setting("OTHERS","100"));
+            bool spread=Setting("LAYOUT","near")=="spread";
+            Omit=Setting("OMIT","all");
+            Stand(Ground(new Vector3(16,0,0))+Vector3.up*.05f,90);
+            Face(90,1);
+            yield return For(4);
+            var crew=game.Crew;
+            const int warm=12, seconds=60;
+            try { yield return ReplayMega(crew,number,spread,warm,seconds); }
+            finally { crew.EndTape(); }
+        }
+
+        IEnumerator ReplayMega(CrewSession crew,int number,bool spread,int warm,int seconds)
+        {
+            var tape=crew.MakeTape(number,spread,(warm+seconds)*15);
+            GC.Collect();
+            Leg("warm");
+            int next=0;
+            double start=Time.realtimeSinceStartupAsDouble;
+            var asset=(UniversalRenderPipelineAsset)GraphicsSettings.currentRenderPipeline;
+            for(int pass=0;pass<2;pass++)
+            {
+                int stop=(pass==0?warm:warm+seconds)*15;
+                if(pass==1)
+                {
+                    if(Array.Exists(crew.Pilots,p=>!p.Heard)) throw new InvalidOperationException("Missing remote pilot");
+                    Debug.Log($"PERF mega {game.Settings.preset} {game.eyes.pixelWidth}x{game.eyes.pixelHeight} {number} {spread} {Omit} scale {asset.renderScale} cap {Application.targetFrameRate} sync {QualitySettings.vSyncCount} Hz {Screen.currentResolution.refreshRateRatio.value}");
+                    Leg("mega");
+                    Beams=Streams=ShipCalls=0;
+                    start=Time.realtimeSinceStartupAsDouble;
+                }
+                int first=next;
+                double elapsed;
+                do
+                {
+                    elapsed=Time.realtimeSinceStartupAsDouble-start;
+                    int due=Math.Min(stop,first+1+(int)(elapsed*15));
+                    crew.PlayTape(tape,next,due);
+                    next=due;
+                    yield return null;
+                } while(Time.realtimeSinceStartupAsDouble-start<(pass==0?warm:seconds) || next<stop);
+            }
+            Leg("drain");
+            Debug.Log($"PERF received {next} ticks ships {ShipCalls} beams {Beams} streams {Streams} ground {GroundLog.Order.Count} scale {asset.renderScale} crowd {game.Throng?.Submitted} ignored {crew.MegaIgnored}");
+            if(!spread && number>=10 && (Beams==0 || Streams==0 || Omit!="ships" && ShipCalls==0))
+                throw new InvalidOperationException("Missing close crew activity");
+            yield return For(.4f);
+        }
+    }
+
+    public sealed partial class CrewSession
+    {
+        internal sealed class Round
+        {
+            internal byte[] motion;
+            internal readonly List<(int peer,byte[] packet,CrewHose.Record record)> tools=new();
+            internal readonly List<(int peer,CrewFrame frame)> decoded=new();
+            internal byte[] earth;
+            internal GroundRecord[] cuts;
+        }
+
+        // No socket owns the synthetic member. Remove it before session disposal.
+        internal void EndTape()
+        {
+            core.members.Remove(0);
+            // Stop remote mining while the tool transforms still exist.
+            Dispose();
+        }
+
+        internal long MegaIgnored => core.members[0].Meter.Ignored;
+
+        byte[] Packet(CrewReplica target,int peer,Action<BinaryWriter> body)
+        {
+            using var data=new MemoryStream();
+            using var w=new BinaryWriter(data);
+            w.Write((byte)Kind.Replica);
+            w.Write(target.Channel);
+            w.Write((byte)0);
+            w.Write(peer);
+            body(w);
+            return data.ToArray();
+        }
+
+        void AcceptMega(byte[] packet)
+        {
+            if(!ReceiveReplica(0,packet)) throw new InvalidDataException("Bad replica "+packet[1]);
+        }
+
+        internal Round[] MakeTape(int number,bool spread,int ticks)
+        {
+            var origin=game.CaptureShip();
+            var eye=Place.Of(origin).Tread(origin.Rotation*game.transform.position);
+            var forward=Vector3.ProjectOnPlane(origin.Rotation*game.eyes.transform.forward,Vector3.up).normalized;
+            var right=Vector3.Cross(Vector3.up,forward);
+            Place GroundAt(Vector3 offset)
+            {
+                var p=eye.Tread(offset);
+                return new Place(p.World,p.East,p.North,OceanWorld.Height(p.East,p.North));
+            }
+            var pilots=new CrewPilot[number+1];
+            var offsets=new Vector3[number+1];
+            for(int i=0;i<=number;i++)
+            {
+                var p=pilots[i]=CrewHost.NewPilot(i,0,"Pilot "+i);
+                p.Ship=ShipType.Swift.Id;
+                p.Frame=origin;
+                p.Frame.Deck=i;
+                p.Heard=i==0;
+                p.Frame.Lost=i!=0;
+                // Stratify each role separately. Ships behind the people.
+                float u=Mathf.Repeat(i*.75487766f,1), v=Mathf.Repeat(i*.5698403f,1);
+                float z=i%3==0?32+10*v:8+21*v;
+                offsets[i]=spread ? right*(1000*u-500)+forward*(1000*v-500) :
+                    forward*z+right*((2*u-1)*z*.46f);
+            }
+            Pilots=pilots;
+            core.members.Add(0,new CrewHost.Member(0));
+            display=new CrewDisplay(game);
+            channels=new CrewReplica[Contract.Length];
+            for(byte i=0;i<channels.Length;i++)
+                if(Contract[i].Name is "Gear" or "Terrain" or "Hose" or "Tracks")
+                {
+                    channels[i]=Contract[i].Create(this,game);
+                    channels[i].Channel=i;
+                }
+            var gear=new CrewGear.State { Pack=new ItemStack[Inventory.SlotCount], Outfit=Outfit.Field,
+                VisorNeeded=true, Held=Inventory.Tool.Grip, Equipped=Inventory.Tool.Grip };
+            gear.Pack[0]=new ItemStack { Item=Inventory.Tool.Grip, Count=1, Mode=GripMode.Dig };
+            Me=pilots[0];
+            try
+            {
+                for(int i=2;i<=number;i+=3)
+                    AcceptMega(Packet(Get<CrewGear>(),i,w=>{
+                        w.Write((byte)0); w.Write(0u); w.Write(0); w.Write(false);
+                        w.Write(0); w.Write(0); w.Write((ushort)0);
+                        gear.Write(w);
+                    }));
+            }
+            finally { Me=null; }
+            var sender=new CrewSnapshots();
+            var link=new CrewSnapshots.Link(ordered:true);
+            var survey=new CrewInterest();
+            var near=new CrewInterest.List();
+            var remote=new CrewPilot { Heard=true };
+            var rounds=new Round[ticks];
+            int serial=GroundLog.Order.Count;
+            var cuts=new List<GroundRecord>();
+            var sites=new Place[number+1];
+            for(int i=1;i<=number;i++) sites[i]=GroundAt(offsets[i]);
+            for(int k=0;k<ticks;k++)
+            {
+                var row=rounds[k]=new Round();
+                float t=k/15f;
+                double now=origin.Epoch+k/15d;
+                cuts.Clear();
+                bool rebuild=now>=near.Due;
+                if(rebuild)
+                {
+                    survey.Clear();
+                    remote.Peer=remote.Aboard=0;
+                    remote.Frame=origin;
+                    remote.Frame.Grounded=true;
+                    remote.Frame.Spot=eye;
+                    survey.Add(remote,remote);
+                }
+                for(int i=1;i<=number;i++)
+                {
+                    var f=origin;
+                    f.Epoch=now;
+                    f.Deck=i;
+                    f.Walking=f.Velocity=Vector3.zero;
+                    f.Facing=Quaternion.identity;
+                    f.Floating=f.Hauling=f.Gripping=false;
+                    f.Rail=0;
+                    f.Pitch=0;
+                    f.Outside=f.Grounded=f.Lost=i%3!=0;
+                    f.Seated=!f.Outside;
+                    var site=sites[i];
+                    f.Latitude=site.Latitude;
+                    f.Longitude=site.Longitude;
+                    f.Altitude=site.Level;
+                    if(f.Seated)
+                    {
+                        float phase=Mathf.Repeat(t+i*1.73f,12);
+                        float height=Mathf.Clamp01(Mathf.Min(phase-2,11-phase)/3);
+                        f.Altitude+=1.5+8*height;
+                        f.Landed=height==0;
+                        f.Engine=!f.Landed;
+                        f.Drive=f.Engine?.55f:0;
+                        f.Velocity=Vector3.up*(height>0 && height<1?(phase<6?8f/3:-8f/3):0);
+                        f.Feet=ShipType.Swift.Deck.Helm;
+                        f.Rotation=Quaternion.LookRotation(forward);
+                    }
+                    else if(i%3==1)
+                    {
+                        float a=t*2+i;
+                        f.Spot=GroundAt(offsets[i]+2*(right*Mathf.Sin(a)+forward*Mathf.Cos(a)));
+                        f.Stride=4*(right*Mathf.Cos(a)-forward*Mathf.Sin(a));
+                        f.Heading=Quaternion.LookRotation(f.Stride);
+                    }
+                    else
+                    {
+                        f.Spot=site;
+                        f.Pitch=34;
+                        float a=.85f*Mathf.Sin(t*.54f+i);
+                        var aim=forward*Mathf.Cos(a)+right*Mathf.Sin(a);
+                        f.Heading=Quaternion.LookRotation(aim);
+                        var hit=GroundAt(offsets[i]+aim*(2.5f+Mathf.Sin(t*.28f+i)));
+                        bool beam=((k/45+i)&1)==0;
+                        var tool=new CrewHose.Record { At=hit,Outward=Vector3.up,Level=.6f,Brush=.5f,
+                            Beam=beam,Ore=Matter.Quartz,Progress=k%45/45f,
+                            Doing=beam?GroundTool.Work.None:GroundTool.Work.Take };
+                        if(offsets[i].magnitude<Contract[Get<CrewHose>().Channel].Reach)
+                        {
+                            var bytes=CrewHose.Record.Encode(tool);
+                            row.tools.Add((i,Packet(Get<CrewHose>(),i,w=>w.Write(bytes)),tool));
+                        }
+                        if(!beam && (k+i/3)%8==0)
+                            cuts.Add(new GroundRecord(hit.World,new GroundChange(GroundKind.Dig,hit.East,hit.Level-.2,hit.North,default,.55f,(uint)now)));
+                    }
+                    if(rebuild)
+                    {
+                        remote.Peer=remote.Aboard=i;
+                        remote.Frame=f;
+                        survey.Add(remote,remote);
+                    }
+                    sender.Observe(i,f,now);
+                }
+                if(rebuild) survey.Make(near,0,now);
+                row.motion=sender.Write(link,now,(byte)Kind.Snapshot,0,near).ToArray();
+                if(row.motion.Length!=0) link.Acknowledge((ushort)(link.Next-1));
+                if(sender.Unfit!=0) throw new InvalidDataException("Unencodable crowd pose");
+                if(cuts.Count!=0)
+                {
+                    row.cuts=cuts.ToArray();
+                    row.earth=Packet(Get<CrewTerrain>(),0,w=>{
+                        w.Write((byte)GroundChange.Version);
+                        w.Write((byte)cuts.Count);
+                        w.Write(serial);
+                        foreach(var cut in cuts) cut.Write(w);
+                    });
+                    serial+=cuts.Count;
+                }
+                if(PerfRoute.Omit=="net" && row.motion.Length!=0)
+                {
+                    if(!ReadFrames(0,row.motion)) throw new InvalidDataException("Bad recorded pose");
+                    foreach(var update in news) row.decoded.Add((update.Pilot.Peer,update.Pilot.Frame));
+                }
+            }
+            return rounds;
+        }
+
+        internal void PlayTape(Round[] tape,int next,int due)
+        {
+            Me=Pilots[0];
+            try
+            {
+                bool direct=PerfRoute.Omit=="net";
+                var hose=Get<CrewHose>();
+                var terrain=Get<CrewTerrain>();
+                for(;next<due;next++)
+                {
+                    var row=tape[next];
+                    if(direct)
+                        foreach(var (peer,frame) in row.decoded) Pilots[peer].Frame=frame;
+                    else if(row.motion.Length!=0 && !ReadFrames(0,row.motion))
+                        throw new InvalidDataException("Bad snapshot");
+                    foreach(var tool in row.tools)
+                        if(direct) hose.MegaRecord(tool.peer,tool.record);
+                        else AcceptMega(tool.packet);
+                    if(row.earth!=null && PerfRoute.Omit!="ground")
+                    {
+                        if(direct) foreach(var cut in row.cuts) terrain.MegaCut(cut);
+                        else AcceptMega(row.earth);
+                    }
+                }
+                float dt=Time.unscaledDeltaTime;
+                Record(Me,game.CaptureShip());
+                SettleWalkers();
+                display.Tick(Pilots,Me,dt);
+                terrain.Tick(dt,false);
+                Get<CrewTracks>().Tick(dt,false);
+                hose.Tick(dt,false);
+                display.Crowd(dt);
+            }
+            finally { Me=null; }
+        }
+    }
+}

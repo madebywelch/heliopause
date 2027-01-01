@@ -301,21 +301,19 @@ namespace Heliopause
             {
                 if(BrakeStep(true) is string brake) return brake;
                 if(LevelStep() is string level) return level;
-                // Gear down from a hover puts Swift into the 1.8 m/s final descent.
+                // With gear already down, stay on the final landing steps at any height.
                 // Leave a second to react and stop above the 40 m gear warning.
-                if(Fleet.Active==ShipType.Swift && Hovering && !InOrbit && !WaterSite &&
+                if(!GearDown && Fleet.Active==ShipType.Swift && Hovering && !InOrbit && !WaterSite &&
                     !Local.Sprung && !Local.Lifting && !Local.Tumbling)
                 {
                     var v=PilotVelocity;
                     float down=MathF.Max(0,-v.y);
                     float stop=40+down+ProximityFlight.BrakeDistance(down,Mass.AccelerationScale);
                     bool stopped=PilotSpeed<=HullDamage.GearLimit;
-                    bool descending=!Holding && !GearDown && down>HullDamage.GearLimit &&
+                    bool descending=!Holding && down>HullDamage.GearLimit &&
                         v.x*v.x+v.z*v.z<=HullDamage.GearLimit*HullDamage.GearLimit;
                     if(Local.Clearance>stop && (descending || stopped && Local.Clearance>65))
                     {
-                        if(GearDown && !GearBlocked)
-                            return $"{FlightKey("L",Btn.Up)}   Raise the landing gear.";
                         if(down>=8 && Hands.Climb>=0) return "Coast down over flat ground.";
                         if(down>=15)
                             return $"Release {FlightKey("C",Btn.L2)} to coast down.";
