@@ -11,7 +11,7 @@ export default {
   order: 5,
   since: "0116",
   // Runtime/DoorHabits.cs, Hands.cs and HandsTools.cs (tap or hold Use).
-  changed: "0507",
+  changed: "0516",
   related: [
     "vesper",
     "ochre",
@@ -19,6 +19,7 @@ export default {
     "rime",
     "power-post",
     "furnace",
+    "liquids",
     "freight",
     "kestrel",
     "sealing-foam",
@@ -46,23 +47,23 @@ export default {
   sections: [
     {
       // Runtime/Expedition.cs (HandReach, ReachFor, waitForRollRelease), Crafting.cs, Instruments.cs (HandLabel, WalkingAction, AimLine).
-      // Runtime/SwiftModel.cs (AimChair), Expedition.cs.
+      // Runtime/SwiftModel.cs (AimChair), Expedition.cs, Items.cs, Substance.cs (Print.Table).
       heading: "Find the door controls",
       keywords: ["no prompt", "arm’s reach", "auto-close"],
-      body: "Walk within 2 m of the side door and aim at it. Tap E or Square for Open or Close. To have the door close behind you, hold the same button for options, point at “Auto-close on” and release. The printer and helm seat also show their controls within 2 m. Aim at the cushion, the backrest or just beside either one. Tap E or Square to sit down. If you hold E as you sit down, Swift ignores that key until you release it. Press E again to roll right.",
+      body: "Walk within 2 m of the side door and aim at it. Tap E or Square for Open or Close. To have the door close behind you, hold the same button for options, point at “Auto-close on” and release. The printer and helm seat also show their controls within 2 m. At the printer, look for “Handheld life detector” to scan on foot or “Oil pump” to collect oil at a seep. Aim at the cushion, the backrest or just beside either one. Tap E or Square to sit down. If you hold E as you sit down, Swift ignores that key until you release it. Press E again to roll right.",
       picture: {
         src: "/0463-door.webp",
         alt: "Swift’s door wheel shows “Open” above “Release” and “Auto-close on” highlighted below.",
       },
     },
     {
-      // Footing.cs and GravityMotor.cs (AlongSwift), DoorHabits.cs (HelmBrace), Expedition.cs.
+      // Footing.cs and GravityMotor.cs (AlongSwift), DoorHabits.cs (HelmBrace), Expedition.cs, SwiftModel.cs.
       heading: "Leave Swift and climb back aboard",
       keywords: ["side hatch", "boarding", "stuck on steps", "walking in place"],
-      body: "From the helm, press F to stand. Walk back and face the side door on your left. Press E. Wait for the steps to unfold, then walk down. To reach the stern, turn along the hull. You can run past the rear engine and keep the path in sight.\nYou can approach the open door at an angle. Keep walking towards the middle of the bottom step. Your boots line up with it even if Swift leans on a slope.",
+      body: "After landing, press F or Triangle to stand. You face the way to the side door. Walk up to it and press E or Square. Wait for the steps to unfold, then walk down. To reach the stern, turn along the hull. You can run past the rear engine and keep the path in sight.\nAt night, look for the light on the sill and both steps. You can approach the open door at an angle. Keep walking towards the middle of the bottom step. Your boots line up with it even if Swift leans on a slope.",
       picture: {
-        src: "/0507-steps.webp",
-        alt: "Two orange-edged steps unfold below Swift’s open side door. The sill is dark.",
+        src: "/0515-porch.webp",
+        alt: "A lamp above Swift’s open door lights the sill and both orange-edged steps at night.",
       },
     },
     {
@@ -86,7 +87,8 @@ export default {
     {
       // Runtime/PulseOverlay.cs (selectedOre), FreightPin.cs (ClearSwiftPost).
       heading: "Keep a deposit in sight",
-      body: "Select an ore or liquid deposit. As you turn, its name and distance shift to either side of Swift’s centre pillar. Follow the arrow back to the deposit.",
+      // Runtime/FreightPin.cs (cockpit turn cue).
+      body: "Select an ore or liquid deposit. As you turn, its name and distance shift to either side of Swift’s centre pillar. If the deposit or Home is behind you, the arrow in the cockpit points left or right. Turn that way until the mark comes into view.",
       picture: {
         src: "/0457-pillar.webp",
         alt: "Light oil 45 m sits just right of Swift’s window pillar, above a blue arrow.",
@@ -101,7 +103,7 @@ export default {
       heading: "Land for loading",
       keywords: ["lower landing gear", "deploy legs"],
       // Runtime/Expedition.cs (LandingHoldAvailable, SoftSink), ProximityFlight.cs (Thrust).
-      body: "Brake with H to keep your pitch and bank. Press R to level out. Press L or D-pad up to lower or raise the landing gear at any speed. If you hear two chirps or see LEGS OUT, SLOW DOWN, brake or raise the legs before the airflow tears them off. The legs move without rolling Swift upright. On a slope, let Swift level out before you land.\nFor the final approach over flat, dry ground, tap X or Circle once to brake. Wait for Swift to slow down. If the gear is up, lower it with L or D-pad up. Hold only C or L2 until touchdown. With at least three legs down, Swift aims for 1.8 m/s with C held or L2 fully pressed. Release before touchdown to hover. Without a brake hold, Swift keeps sinking when you let go.\nA ridge between the legs can strike the keel before the feet touch down. Swift saves automatically on dry land. After a long surface trip, the pause at touchdown is shorter. Use the plate outside the side door to load the slings. Swift leans towards a heavy case as it lifts. If the winch stops at “Low ship power” or “No power”, restore ship power. The slings hold the load while you wait. Your pack, blocks and stores count towards the lower journey limit.",
+      body: "Brake with H to keep your pitch and bank. Press R to level out. Press L or D-pad up to lower or raise the landing gear at any speed. If you hear two chirps or see LEGS OUT, SLOW DOWN, brake or raise the legs before the airflow tears them off. The legs move without rolling Swift upright. On a slope, let Swift level out before you land.\nFor the final approach over flat, dry ground, tap X or Circle once to brake. Wait for Swift to stop low over the landing spot. Hold only C or L2. With the gear up, Swift slows above the ground. Lower the legs with L or D-pad up and keep holding descent. With at least three legs intact, full descent eases Swift down at 1.8 m/s without a PULL UP warning. Release before touchdown with the gear down to hover.\nA ridge between the legs can strike the keel before the feet touch down. Swift saves automatically on dry land. After a long surface trip, the pause at touchdown is shorter. Use the plate outside the side door to load the slings. Swift leans towards a heavy case as it lifts. If the winch stops at “Low ship power” or “No power”, restore ship power. The slings hold the load while you wait. Your pack, blocks and stores count towards the lower journey limit.",
       picture: {
         src: "/start-door.webp",
         alt: "Swift stands in the grass with the side door open and two steps folded down.",

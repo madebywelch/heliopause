@@ -1,9 +1,6 @@
-#if UNITY_EDITOR
 // Save and Continue with the cable in the hand, in the ship, a tool, nothing, in the
 // cabin and at the helm. Last with the cable beside a Swift that lies on her side.
 using System;
-using UnityEditor;
-using UnityEditor.SceneManagement;
 using UnityEngine;
 using Object=UnityEngine.Object;
 
@@ -28,17 +25,9 @@ namespace Heliopause
         static PilotRecord held;
         static Quaternion heldPose;
 
-        public static void Hands() => Hold(7);
+        public static void Hands() => Launch(7);
         // Alone, because it has to begin on foot and the case before it ends at the helm.
-        public static void ToppledHands() => Hold(8);
-
-        static void Hold(int step)
-        {
-            SessionState.SetInt(Key,step);
-            EditorSceneManager.OpenScene("Assets/Scenes/Heliopause.unity");
-            Ready();
-            EditorApplication.EnterPlaymode();
-        }
+        public static void ToppledHands() => Launch(8);
 
         static void BeginHands(Expedition game,bool toppled)
         {
@@ -63,15 +52,14 @@ namespace Heliopause
             (hold,last)=toppled?(Toppled,Toppled+1):(0,Toppled);
             posed=false;
             amiss=0;
-            Leave(game,Hold);
+            JourneyRunner.Tick=Hold;
+            WaitForRest();
         }
 
-        static void Leave(Expedition game,EditorApplication.CallbackFunction next)
+        static void WaitForRest()
         {
             holdSince=Time.realtimeSinceStartup;
             settled=0;
-            EditorApplication.update-=next;
-            EditorApplication.update+=next;
         }
 
         static void Hold()
@@ -97,17 +85,16 @@ namespace Heliopause
                 }
                 if(hold==last)
                 {
-                    EditorApplication.update-=Hold;
                     if(amiss>0) throw new InvalidOperationException($"{amiss} things differ after Continue, see AMISS above");
                     Debug.Log("PASS hands and place kept");
-                    EditorApplication.Exit(0);
+                    JourneyRunner.Exit(0);
                     return;
                 }
                 if(!posed)
                 {
                     Pose(game,site);
                     posed=true;
-                    Leave(game,Hold);
+                    WaitForRest();
                     return;
                 }
                 posed=false;
@@ -119,14 +106,13 @@ namespace Heliopause
                 bool cable=hold is 1 or Toppled+1;
                 Require(held.Cable==(cable?site.Id:0) && held.Hand==(hold==3?(int)Inventory.Tool.Grip:0),$"{Holds[hold-1]}: on the disk, cable {held.Cable}, hand {held.Hand}");
                 game.OpenTitle();
-                Leave(game,Hold);
+                WaitForRest();
                 game.ContinueJourney();
             }
             catch(Exception error)
             {
-                EditorApplication.update-=Hold;
                 Debug.LogException(error);
-                EditorApplication.Exit(1);
+                JourneyRunner.Exit(1);
             }
         }
 
@@ -150,4 +136,3 @@ namespace Heliopause
         }
     }
 }
-#endif

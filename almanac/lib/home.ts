@@ -64,7 +64,10 @@ export const photos = {
   solar: photo("power-solar-dusk", "A tilted solar panel in low light."),
   wind: photo("power-turbine", "A turbine on its narrow mast."),
   dock: photo("power-dock", "Two fuel cell sockets beside the batteries."),
-  battery: photo("power-night-battery", "Battery charge lights at night."),
+  battery: photo(
+    "power-night-battery",
+    "Two batteries each show 37% and 4.4 kWh above the charge lights.",
+  ),
 };
 // QuestText.cs (RecoverPort), HomeYard.cs (HighPort), HomeBoard.cs (HandlePost).
 export const highPort = {

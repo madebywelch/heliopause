@@ -71,7 +71,7 @@ const things: Record<string, string> = {
   'Named("Foam")': "Sealing foam",
   'Named("FoamCharge")': "Foam refill",
   "Tool.Monocular": "Monocular",
-  "Tool.Detector": "Life detector",
+  "Tool.Detector": "Handheld life detector",
   "Tool.Box": "Ore box",
   "Tool.Tripod": "Tripod drill",
   "Tool.Builder": "Builder",

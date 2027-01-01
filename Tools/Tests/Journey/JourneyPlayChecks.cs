@@ -84,9 +84,9 @@ namespace Heliopause
 #endif
             try
             {
-#if UNITY_EDITOR
                 if(step==5) { BeginSwap(game); return; }
                 if(step is 7 or 8) { BeginHands(game,step==8); return; }
+#if UNITY_EDITOR
                 if(step==6) MeasureDrift(game);
                 else
 #endif

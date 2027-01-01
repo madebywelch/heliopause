@@ -2,6 +2,8 @@ import { builds } from "./builds";
 import { entries } from "./entries";
 
 const buildPictures: Record<string, [string, string]> = {
+  "0516": ["vesper-plants", "/0516-fronds.webp"],
+  "0515": ["swift", "/0515-porch.webp"],
   "0514": ["ores", "/drawing-0514-aim.webp"],
   "0512": ["ores", "/0512-dig.webp"],
   "0511": ["getting-started", "/0511-carbon.webp"],
@@ -85,6 +87,16 @@ const buildPictures: Record<string, [string, string]> = {
 
 // Keep earlier screenshots in the archive when the live guides change.
 function illustration(id: string, src?: string) {
+  if (src === "/0356-willow.webp")
+    return {
+      src,
+      alt: "In build 0356, long fronds hang beside bare branches and tufts of leaves.",
+    };
+  if (src === "/0507-steps.webp")
+    return {
+      src,
+      alt: "Two orange-edged steps unfold below Swift’s open side door in build 0507.",
+    };
   if (src === "/0420-steps.webp")
     return { src, alt: "Two orange-edged steps below Swift’s open door, seen from the stern." };
   if (src === "/0503-surf.webp")
@@ -143,6 +155,17 @@ export function buildPicture(number: string) {
 
 // Pick the picture of the action when the entry cover shows something else.
 const illustrations: [string, string, string?][] = [
+  ["Neighbouring Tidewillows", "vesper-plants", "/0356-willow.webp"],
+  ["Print an oil pump", "liquids", "/oil-pillow.webp"],
+  ["The power quest names", "power-post", "/power-port-open.webp"],
+  ["Dead low Tidewillow", "vesper-plants", "/tidewillow-bare.webp"],
+  ["Hanging Tidewillow", "vesper-plants", "/0516-fronds.webp"],
+  ["Tidewillow fronds", "vesper-plants", "/0516-fronds.webp"],
+  ["Swift's porch lights", "swift", "/0515-porch.webp"],
+  ["The loose cable", "shelter", "/0486-socket.webp"],
+  ["Hold C or L2", "swift", "/drawing-0493-descent.webp"],
+  ["Each battery now", "battery"],
+  ["Guests now see home power", "home-panel"],
   ["Ore quests show where", "ores", "/drawing-0514-aim.webp"],
   ["Swift's quest shows Connect", "shelter", "/0486-socket.webp"],
   ["Your last dig", "soil-hose", "/dig-pit.webp"],

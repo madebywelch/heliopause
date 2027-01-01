@@ -8,10 +8,19 @@ import { round } from "../../lib/source";
 // Runtime/FreightBoard.cs.
 export default {
   name: "Oil and brine",
-  keywords: ["fluids", "petroleum", "oil canister", "salt water", "pillow tank", "suction limit"],
+  keywords: [
+    "fluids",
+    "petroleum",
+    "oil canister",
+    "salt water",
+    "oil pump",
+    "pillow tank",
+    "suction limit",
+  ],
   since: "0119",
-  changed: "0500",
+  changed: "0516",
   related: [
+    "swift",
     "turnstone",
     "wells",
     "tripod-drill",
@@ -22,7 +31,8 @@ export default {
     "ochre",
   ],
   summary: "Light oil lies in Vesper’s basins and lithium brine beneath Ochre’s low salt flats.",
-  action: "Fill a canister at the seep or drill for either liquid in Turnstone.",
+  action:
+    "Fill a canister by hand or print an Oil pump aboard Swift to collect oil in a pillow tank.",
   facts: wells
     ? [
         ["Shallow oil", `${wells.oil.shallow} to ${wells.oil.deep}`, "m"],
@@ -90,9 +100,9 @@ export default {
       },
     },
     {
-      // Runtime/GroundPump.cs (PumpTick, Apply, Inspect), Soundscape.cs (pump strokes).
+      // Runtime/Substance.cs (Print.Table), GroundPump.cs (PumpTick, Cable, Apply, Inspect), HomeLedger.cs (HomeCable.Length).
       heading: "Print an oil pump aboard Swift",
-      body: "Use 6 steel, 2 wire and 2 carbon. Select the pump on your belt and aim at level ground beside a seep on Vesper. Press E to place the pump and pillow tank together. Press E on wet oil to lay the hose, then E at the hose to connect the power cable. The ship supplies 2 kW. The pillow tank fills at 5 L/s. If the wet patch shrinks away from the hose, unplug and move the hose inward. Away from a seep, drill a hole to shallow oil with the tripod and fold it to free the power port.",
+      body: "At Swift’s printer, choose Oil pump. Print it for 6 steel, 2 wire and 2 carbon. Choose Take.\nPark Swift with a free ship socket within 30 m of the pump site. Disconnect the shelter cable or fold the tripod if it’s using the socket. Equip the pump from your belt. Aim at level ground beside a black seep on Vesper. Press E or Square to place the pump and pillow tank together.\nChoose a wet spot 0.6 to 8 m from the pump. Step within 4 m of the spot. Aim at the oil and press E or Square to lay the hose. Aim at the hose end and press again to plug in. Look for “5 L/s” and a rising litre count at the tank. Swift supplies 2 kW.\nAt “No oil at hose”, press E or Square at the pump to unplug, then again to lift the hose. Lay it farther into the wet patch and reconnect. Away from a seep, lower the hose into a hole drilled to shallow oil.",
       picture: {
         src: "/oil-pillow.webp",
         alt: "A black hose drops into the hole beside the pump. Orange straps cross the grey pillow tank.",
@@ -131,7 +141,7 @@ export default {
   // Runtime/GroundPump.cs (PumpTick, Apply), Items.cs (OilCapacity).
   drawing: {
     src: "/oil-pump.svg",
-    alt: "The ship powers the pump. Oil flows from the hole through the pump to the shared pillow tank.",
+    alt: "The ship powers the pump. Oil flows from a seep or hole through the pump to the shared pillow tank.",
     caption:
       "Either pilot can press E at the pillow tank to fill a canister on their belt with up to 20 L. Empty the pillow tank before packing up. At the pump, press E to unplug, again to lift the hose and once more to return the pump and tank to your pack.",
   },

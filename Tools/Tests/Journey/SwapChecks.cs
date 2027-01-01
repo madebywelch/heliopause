@@ -1,10 +1,7 @@
-#if UNITY_EDITOR
 // Swift to a parked Dray at home and back, twice, through the door, the save and the
 // real scene load. Then once more through Continue.
 using System;
 using System.Reflection;
-using UnityEditor;
-using UnityEditor.SceneManagement;
 using UnityEngine;
 using Object=UnityEngine.Object;
 
@@ -19,13 +16,7 @@ namespace Heliopause
         static Expedition swapFrom;
         static ShipRecord[] swapShips; // Swift, Dray
 
-        public static void SwapShips()
-        {
-            SessionState.SetInt(Key,5);
-            EditorSceneManager.OpenScene("Assets/Scenes/Heliopause.unity");
-            Ready();
-            EditorApplication.EnterPlaymode();
-        }
+        public static void SwapShips() => Launch(5);
 
         static ShipRecord Marked(ShipType type,ShipRecord from,double fresh,float speed)
         {
@@ -83,6 +74,7 @@ namespace Heliopause
             foreach(string name in new[]{"store","owner","saved"})
                 typeof(Journey).GetField(name,BindingFlags.Static|BindingFlags.NonPublic).SetValue(null,null);
             swapped=0;
+            JourneyRunner.Tick=Swap;
             Reopen(game);
         }
 
@@ -97,8 +89,6 @@ namespace Heliopause
         {
             swapFrom=game;
             swapSince=Time.realtimeSinceStartup;
-            EditorApplication.update-=Swap;
-            EditorApplication.update+=Swap;
         }
 
         static void Same(ShipRecord now,ShipRecord was,string where)
@@ -117,8 +107,13 @@ namespace Heliopause
         {
             try
             {
-                if(Time.realtimeSinceStartup-swapSince>SwapPatience) throw new TimeoutException($"leg {swapped} did not arrive");
                 var game=Object.FindAnyObjectByType<Expedition>();
+                if(game && game.Way?.Fault!=null)
+                    throw new InvalidOperationException($"leg {swapped} failed: {game.Waiting}");
+                // The first change of hull also warms the player's graphics pipelines.
+                float patience=!Application.isEditor && swapped==1 ? 300 : SwapPatience;
+                if(Time.realtimeSinceStartup-swapSince>patience)
+                    throw new TimeoutException($"leg {swapped} did not arrive: {(game ? game.Waiting : "no expedition")}");
                 // Continue may keep the scene, a step into the other hull never does.
                 if(!game || game.Crew==null || game.AtTitle || game.Boarding || swapped>0 && ReferenceEquals(game,swapFrom)) return;
                 bool last=swapped>Swaps;
@@ -133,7 +128,7 @@ namespace Heliopause
                 if(last)
                 {
                     Debug.Log("PASS ships swapped");
-                    EditorApplication.Exit(0);
+                    JourneyRunner.Exit(0);
                     return;
                 }
                 if(swapped==Swaps)
@@ -164,11 +159,9 @@ namespace Heliopause
             }
             catch(Exception error)
             {
-                EditorApplication.update-=Swap;
                 Debug.LogException(error);
-                EditorApplication.Exit(1);
+                JourneyRunner.Exit(1);
             }
         }
     }
 }
-#endif

@@ -6,7 +6,7 @@ export default {
   name: "Home panel",
   keywords: ["status display", "power meter", "last the night without ship"],
   since: "0047",
-  changed: "0482",
+  changed: "0515",
   hero: { ...photos.panel, src: "/home-panel-tabs.webp" },
   summary: "The home panel shows air, power and the ship connection.",
   action:
@@ -15,12 +15,12 @@ export default {
   sections: [
     {
       heading: "Power and Furnace",
-      body: "On Power, compare “Total demand” for the whole home with “Furnace supplied” and “Other loads supplied”. If a batch is slow, open Furnace. Check the batch, its share of full power and how much goes to other machines, air, heat and lights.",
+      body: "On Power, compare “Total demand” for the whole home with “Furnace supplied” and “Other loads supplied”. Guests see these readings too. If a batch is slow, open Furnace. Check the batch, its share of full power and how much goes to other machines, air, heat and lights.",
       picture: photos.furnace,
     },
     {
       heading: "Sources and Forecast",
-      body: "Check Sources for solar and wind output and what limits it. Before unplugging the ship, check Forecast. It estimates the lowest battery charge over one local day and night without the ship, with the workshop idle. “Short in” tells you when trouble starts and what runs out first.",
+      body: "On Sources, check solar and wind output. If there’s room below the generators, the Press row shows power draw and either production in kg/h or why the press stopped. Before unplugging the ship, check Forecast. It estimates the lowest battery charge over one local day and night without the ship, with the workshop idle. “Short in” tells you when trouble starts and what runs out first.",
       picture: photos.solar,
     },
     {

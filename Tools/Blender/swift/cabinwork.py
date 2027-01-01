@@ -47,12 +47,13 @@ def folds(piece, sides_, side, mat):
     me = bpy.data.meshes.new("Fold"); me.from_pydata([tuple(q) for q in Q], [], F); me.materials.append(kit.MAT[mat]); me.shade_flat(); put(me, "Fold", "Hull")
 
 
-def plates(skin, frames, joints, mat, name, side=1, paint=None):
+def plates(skin, frames, joints, mat, name, side=1, paint=None, ends=()):
     """Split a skin along lines, each the zero of a distance in metres: first the frames round its openings, which stay whole,
-    then the field between them. side is 1 where the normals look into the room. paint may give a plate another finish."""
+    then the field between them. side is 1 where the normals look into the room. paint may give a plate another finish.
+    ends are lines where the plates stop short of another skin, which runs on into the joint and closes its far side."""
     if not close() or not frames + joints: skin.emit(mat, "Hull", name, side < 0); return
     fine = kit.SLACK[0] < .001                                        # from two metres off a joint is a dark line, its folded edge is under a pixel
-    points = lambda p: p.P[np.unique([i for f in p.F for i in f])]; parts = [(skin, [], False)]
+    points = lambda p: p.P[np.unique([i for f in p.F for i in f])]; field = skin.copy(); [field.cut(lambda *a, fn=fn: fn(*a) - HALF) for fn in ends]; parts = [(field, [(fn, 1) for fn in ends], False)]
     for fn in frames + joints:
         out = []
         for p, s, whole in parts:
@@ -64,14 +65,14 @@ def plates(skin, frames, joints, mat, name, side=1, paint=None):
         parts = out
     for p, s, whole in parts:
         m = paint and paint(points(p), whole) or mat; p.emit(mat if name == "Lining" else m, "Hull", name, side < 0); fine and folds(p, s, side, m)
-    seat = skin.copy(); seat.cut(lambda *a: hi(*[.034 - np.abs(fn(*a)) for fn in frames + joints])); seat.P -= side * seat.N * (SEAT if fine else .005); seat.emit("black", "Hull", "Rib", side < 0)
+    seat = skin.copy(); seat.cut(lambda *a: hi(*[.034 - np.abs(fn(*a)) for fn in [*frames, *joints, *ends]])); seat.P -= side * seat.N * (SEAT if fine else .005); seat.emit("black", "Hull", "Rib", side < 0)
 
 
-def bulkhead(axis, a, b, u, v, keep, before, after, hole=None):
+def bulkhead(axis, a, b, u, v, keep, before, after, hole=None, ends=()):
     """A wall of plates on both faces, and a door frame that is a casting of its own."""
     p = plane(axis, b, u, v, .025 if kit.SLACK[0] < .001 else .05); p.cut(keep); q = p.copy(); q.P[:, "xyz".index(axis)] = a; q.N = -q.N
     p.rim(b - a, "dark2", "Hull", "Bulkhead edge")
-    for face, cuts in ((q, before), (p, after)): plates(face, [lambda *c: hole(*c) + .050] if hole and cuts else [], cuts, "panel", "Bulkhead", 1, lambda c, whole: whole and "leaf")
+    for face, cuts, stops in ((q, before, ()), (p, after, ends)): plates(face, [lambda *c: hole(*c) + .050] if hole and cuts else [], cuts, "panel", "Bulkhead", 1, lambda c, whole: whole and "leaf", stops)
 
 
 def rib(skin, half, y, keep):

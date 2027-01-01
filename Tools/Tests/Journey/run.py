@@ -3,8 +3,7 @@
 HELIOPAUSE_JOURNEY_BUILD=1 HELIOPAUSE_PERF_RELEASE=1 python3 Tools/Tests/Perf/perf.py build SOURCE CACHE APP
 HELIOPAUSE_JOURNEY_BUILD=1 bash Tools/Linux/build.sh FOLDER
 python3 Tools/Tests/Journey/run.py --player APP_OR_LINUX_EXECUTABLE
-python3 Tools/Tests/Journey/run.py --remaining   # editor steps after the player
-Without options the editor runs all steps. Optional method and ship filters apply to either route.
+Both routes run all 14 release steps. The editor is the default. Optional method and ship filters apply to either route.
 """
 import argparse
 import errno
@@ -47,7 +46,7 @@ def prepare_editor(project):
     return editor
 
 
-def run(only="", ship="", player=None, remaining=False):
+def run(only="", ship="", player=None):
     logs = Path(tempfile.mkdtemp(prefix="HeliopauseJourney.", dir=os.getenv("HELIOPAUSE_JOURNEY_OUTPUT"))).resolve()
     print(f"Unity logs at {logs}", flush=True)
     # Studio collects the entire logs tree even if project cleanup fails.
@@ -74,21 +73,16 @@ def run(only="", ship="", player=None, remaining=False):
         steps.append(("JourneyPlayChecks.SwapShips", "Swift", "ships swapped", project / "Build/Swap"))
         steps += [(f"JourneyPlayChecks.{name}", "Swift", "hands and place kept", project / "Build" / name)
                   for name in ("Hands", "ToppledHands")]
-        if player or remaining:
-            # Split after the first two door runs. Write and Read share a save.
-            boundary = next(i for i, step in enumerate(steps) if step[:2] == ("JourneyPlayChecks.DoorHabits", "Turnstone"))
-            steps = steps[:boundary] if player else steps[boundary:]
-            if not any(only in method and ship in vessel for method, vessel, *_ in steps):
-                raise ValueError("No matching journey checks in this half")
-        elif only == "ModeCheckFiles":
+        if not player and only == "ModeCheckFiles":
             steps = [("JourneyChecks.ModeCheckFiles", "Kestrel", "journey storage checks completed", journey)]
-        elif only == "HeatCheckFiles":
+        elif not player and only == "HeatCheckFiles":
             steps = [("JourneyChecks.HeatCheckFiles", "Swift", "ship heat checked", journey)]
-        elif only == "Drift":
+        elif not player and only == "Drift":
             steps = [("JourneyPlayChecks.Drift", "Swift", "drift checked", project / "Build/Drift")]
-        for method, vessel, expected, saves in steps:
-            if only not in method or ship not in vessel:
-                continue
+        matches = [step for step in steps if only in step[0] and ship in step[1]]
+        if not matches:
+            raise ValueError("No matching journey checks")
+        for method, vessel, expected, saves in matches:
             log = logs / f"{method}-{vessel}.log"
             command = [executable, "-batchmode", "-job-worker-count", "3", "-logFile", str(log)]
             if player:
@@ -121,7 +115,5 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("only", nargs="?", default="")
     parser.add_argument("ship", nargs="?", default="")
-    route = parser.add_mutually_exclusive_group()
-    route.add_argument("--player", type=Path)
-    route.add_argument("--remaining", action="store_true")
+    parser.add_argument("--player", type=Path)
     run(**vars(parser.parse_args()))

@@ -452,12 +452,13 @@ namespace Heliopause
                 yield return Look("swift-from-behind",At(9.3f,2.35f,-11.6f),At(.15f,1.72f,-.25f),24.3f,Open);
                 yield return Look("swift-low-port",At(-10.1f,1.75f,10.3f),At(-.3f,1.7f,-.05f),25);
             }
-            if(Asked("swift-night") || Asked("swift-night-helm"))
+            if(Asked("swift-night") || Asked("swift-night-helm") || Asked("swift-night-cabin"))
             {
                 BinarySystem.Reset(BinarySystem.Time+SolarSystem.Period*.35);
                 yield return Frames(90);
                 yield return Look("swift-night",At(8.6f,1.7f,9.6f),At(.1f,1.6f,.3f),32,Open);
                 yield return Look("swift-night-helm",At(.1f,2.74f,1.24f),At(-.34f,1.55f,3.3f),71.7f);
+                yield return Look("swift-night-cabin",At(.1f,2.56f,-1.3f),At(-1.0f,1.7f,-3.3f),72);
             }
             if(Asked("swift-rain") || Asked("swift-rain-near"))
             {

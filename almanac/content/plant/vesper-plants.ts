@@ -5,7 +5,7 @@ export default {
   name: "Plants of Vesper",
   keywords: ["flora", "identify trees", "Pipereed", "Keepnut", "Knotbloom", "Wickwing"],
   since: "0008",
-  changed: "0513",
+  changed: "0516",
   related: [
     "vesper",
     "swift",
@@ -86,10 +86,10 @@ export default {
     {
       // Runtime/FloraGeometry.cs (WillowLimbs, Tidewillow).
       heading: "Tidewillow",
-      body: "Vesper’s only tree has long, hanging fronds. Compare neighbouring branches. Some spread a fan of leaves or trail to one side. Others hang in long curtains or tight tufts with bare wood between them.",
+      body: "Look for shorter trees along the woodland edge. The fronds arch out from the trunk, then curl apart, leaving gaps of light between the hanging leaves. Low dead branches bend at sharp angles and end in splinters.",
       picture: {
-        src: "/0356-willow.webp",
-        alt: "Long fronds hang across the foreground. Behind them, bare branches separate tufts of leaves.",
+        src: "/0516-fronds.webp",
+        alt: "Sunlight shines through the gaps between curved fronds on two Tidewillows.",
       },
     },
     {
@@ -186,7 +186,7 @@ export default {
       // Runtime/KeeperCase.cs (AimKeeperCase, Status), FloraPasture.cs (AcceptSedge).
       heading: "Recharge a plant case",
       keywords: ["Leave room for the case", "Connect power to recover"],
-      body: "Check the roots through the window in daylight. At the first two clicks, press E to set the sealed case on a clear, powered floor at home or aboard a host or guest ship. Read the power beside Lead and the time left next to it. Above 20 W the case recharges. If the reserve runs out, recharge before opening. Press E with empty hands to pick it up.",
+      body: "If the case goes dark, check its power. The light needs reserve charge or a live supply. At the first two clicks, press E to set the sealed case on a clear, powered floor at home or aboard a host or guest ship. Read the power beside Lead and the time left next to it. Above 20 W the case recharges. If the reserve runs out, recharge before opening. Press E with empty hands to pick it up.",
       picture: {
         src: "/sedge-case.webp",
         alt: "Fine roots wrap around the soil beneath Ribbon Sedge inside a sunlit case.",

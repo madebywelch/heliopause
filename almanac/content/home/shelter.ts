@@ -5,10 +5,10 @@ export default {
   name: "Folding shelter",
   keywords: ["tent", "portable base", "camping"],
   since: "0047",
-  changed: "0514",
+  changed: "0515",
   hero: photos.shelter,
   summary: "A folding shelter is a portable room with a lamp and an air unit. Both need power.",
-  action: "Outside, select the building crate with 3 in a new journey or 5 in Creative.",
+  action: "Outside, select the Building crate with 3 in a new journey or 5 in Creative.",
   facts: [
     ["Building crate", "30", "kg"],
     ["Power cable", "30", "m"],
@@ -26,7 +26,7 @@ export default {
     {
       // Runtime/HomeYard.cs (CableReach, Watch), QuestWindow.cs (WorkshopMark), JourneyQuests.cs (CheckRoom).
       heading: "Plug the shelter into Swift",
-      body: "Step close and aim at the socket to the right of the door. The pickup key appears when your hands are free and the cable is ready. Press E or Square to take it. Follow “Ship socket” to Swift’s left side, opposite the steps. Step close and aim at the ship socket. The quest shows “Connect the power cable” only when the plug fits. Press E or Square then. The lamp above the door comes on and “Your first building” completes.\nIf Swift is too far away, follow the marker back to the shelter socket. Aim at it and tap E or Square to stow the cable. Park Swift’s left socket within 30 m of the shelter socket. Takeoff leaves the plug where Swift stood. When the quest asks you to reconnect, follow “Power cable”. The mark stays until you’re close enough to take the plug with empty hands.",
+      body: "Step close and aim at the socket to the right of the door. The pickup key appears when your hands are free and the cable is ready. Press E or Square to take it. Follow “Ship socket” to Swift’s left side, opposite the steps. Step close and aim at the ship socket. The quest shows “Connect the power cable” only when the plug fits. Press E or Square then. The lamp above the door comes on and “Your first building” completes.\nIf Swift is too far away, follow the marker back to the shelter socket. Aim at it and tap E or Square to stow the cable. Park Swift’s left socket within 30 m of the shelter socket. Takeoff leaves the plug where Swift stood. When the quest asks you to reconnect, follow “Power cable”. Free your hands, step close and aim at the loose end. When “Take the power cable” appears, press E or Square. Follow “Ship socket” to reconnect.",
       picture: {
         src: "/0486-socket.webp",
         alt: "A plug under a raised black cover to the right of the shelter doors.",

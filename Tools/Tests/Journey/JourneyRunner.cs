@@ -11,7 +11,22 @@ namespace Heliopause
         internal static bool Active => !string.IsNullOrEmpty(Environment.GetEnvironmentVariable("HELIOPAUSE_JOURNEY_CHECK"));
 
 #if UNITY_EDITOR
-        internal static void Exit(int code) => UnityEditor.EditorApplication.Exit(code);
+        static UnityEditor.EditorApplication.CallbackFunction callback;
+        internal static UnityEditor.EditorApplication.CallbackFunction Tick
+        {
+            set
+            {
+                UnityEditor.EditorApplication.update-=callback;
+                callback=value;
+                UnityEditor.EditorApplication.update+=callback;
+            }
+        }
+
+        internal static void Exit(int code)
+        {
+            Tick=null;
+            UnityEditor.EditorApplication.Exit(code);
+        }
 #else
         internal static Action Tick;
 
@@ -37,6 +52,9 @@ namespace Heliopause
                     case "JourneyPlayChecks.ReadFlight": JourneyPlayChecks.ReadFlight(); break;
                     case "OldSaveChecks.Resume": OldSaveChecks.Resume(); break;
                     case "JourneyPlayChecks.DoorHabits": JourneyPlayChecks.DoorHabits(); break;
+                    case "JourneyPlayChecks.SwapShips": JourneyPlayChecks.SwapShips(); break;
+                    case "JourneyPlayChecks.Hands": JourneyPlayChecks.Hands(); break;
+                    case "JourneyPlayChecks.ToppledHands": JourneyPlayChecks.ToppledHands(); break;
                     default: throw new InvalidOperationException("Unknown journey check "+method);
                 }
                 var runner=new GameObject("Journey checks");
