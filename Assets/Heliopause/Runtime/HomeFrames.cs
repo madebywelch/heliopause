@@ -376,7 +376,7 @@ namespace Heliopause
         readonly List<HomePart> shape=new();
         readonly List<HomeWish> room=new();
         readonly Dictionary<ushort,(float low,float high,HomeRefusal no)> soil=new();
-        (HomeSite site,ushort key,int wide,int deep,int revision,int colour,float lift,double east,double north,float heading) drawnAs;
+        (HomeSite site,ushort key,int wide,int deep,int revision,int colour,float lift,double east,double north,float heading,bool canPay) drawnAs;
         HomeRefusal grown, lack;
         float measured;
 
@@ -388,7 +388,7 @@ namespace Heliopause
 
         void StartDrawing()
         {
-            if(Why!=HomeRefusal.None) { Blocked(); return; }
+            if(!Ready) { Blocked(); return; }
             rectangle=true;
             wide=deep=0;
             grip=site.Anchor.Level+(site==draft?Field.Into(site,ground):HomeShape.Centre(key)).y;
@@ -422,7 +422,8 @@ namespace Heliopause
         void Measure()
         {
             var a=site.Anchor;
-            var now=(site,key,wide,deep,site.Revision,Colour,site==draft?lift:0,a.East,a.North,a.Heading);
+            bool canPay=Bars.Steel>=HomeShape.FrameKg;
+            var now=(site,key,wide,deep,site.Revision,Colour,site==draft?lift:0,a.East,a.North,a.Heading,canPay);
             if(now==drawnAs && Time.time<measured) return;
             if(now.site!=drawnAs.site || now.Revision!=drawnAs.revision || a.East!=drawnAs.east || a.North!=drawnAs.north || a.Heading!=drawnAs.heading || Time.time>=measured) soil.Clear();
             drawnAs=now;
@@ -437,7 +438,7 @@ namespace Heliopause
                     var no=Raise(x,z);
                     if(no==HomeRefusal.None)
                     {
-                        Why=Bars.Steel<HomeShape.FrameKg && Price.Kg>0?HomeRefusal.Steel:HomeRefusal.None;
+                        Why=!canPay && Price.Kg>0?HomeRefusal.Steel:HomeRefusal.None;
                         return;
                     }
                     if(grown==HomeRefusal.None) grown=no;
@@ -713,9 +714,10 @@ namespace Heliopause
             if(CarryingCase) return (Ready?"Click set     ":"")+"Wheel turn";
             if(Kit) return (Ready?"Click unfold     ":"")+$"Wheel turn     Hold X fold up   {Lifting:0.0}s";
             if(moveSite!=null) return (Ready?"Click set down     ":"")+"Wheel turn     F leave it";
-            if(rectangle) return "Let go to set it     Z cancel";
+            if(rectangle) return Ready?"Let go to set it     Z cancel":"Z cancel";
             if(stretching) return spread?"Let go to set it":"Pull on";
-            var line=new System.Text.StringBuilder(!Aimed?"":Drawing || Paving?"Hold click to draw":Ready?"Click set":"");
+            bool draw=Paving && Aimed || Drawing && Ready && !spent && !Wheel.Open;
+            var line=new System.Text.StringBuilder(draw?"Hold click to draw":Ready && !Drawing?"Click set":"");
             void Add(string hint) => line.Append(line.Length>0?"     ":"").Append(hint);
             if(ArrayChoice) Add(FromRamp?"T use parts":"T use Dray pallet");
             if(Paving) Add("T survey");

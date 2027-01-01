@@ -11,7 +11,7 @@ export default {
   keywords: ["shovel", "terraform", "digging"],
   since: "0081",
   // Runtime/Footing.cs calls SoilMotor.ClearView after crouch and sway.
-  changed: "0521",
+  changed: "0522",
   related: ["first-flight", "home", "ochre", "ores", "sealing-foam", "vesper-plants"],
   summary: "The soil hose digs, pours and levels the ground of each planet and moon.",
   action:
@@ -43,8 +43,10 @@ export default {
   sections: [
     {
       // SoilMotor.cs (IntoBank), Leap.cs (Catch), Hands.cs (Act.Jump).
+      // Runtime/GroundJudge.cs, HomeLedger.cs (Undercuts), GroundTool.cs (Hint).
       heading: "Aim the cut",
-      body: `The side view on the left of the ring shows the angle and depth of the next bite. Aim down for a pit or straight ahead for a tunnel. To climb out of a pit up to 2 m deep, walk into the wall and tap Space or Cross. If you can’t reach the rim, step back and dig a ramp. ${hose ? `Loose soil takes up more room than firm ground, so ${round(hose.holds / hose.swell)} m³ of hole fill the canister. ` : ""}Watch the fill bar on the multi-tool or the lamps at the nozzle. When the canister fills, hold the right mouse button to pour. Digging with a full canister wastes the extra soil. Loose fill in a rock pit digs as fast as soil. Sweep the rounded edges of a cut to collect the last loose soil. On foot the controller stays still, even in rock. In a dune, listen for the hiss of dry sand sliding back in.`,
+      keywords: ["This ground supports a floor", "Dig farther away"],
+      body: `The side view on the left of the ring shows the angle and depth of the next bite. Aim down for a pit or straight ahead for a tunnel. “This ground supports a floor. Dig farther away” means the tool stopped the cut. Aim farther from the floor’s edge and try again.\nTo climb out of a pit up to 2 m deep, walk into the wall and tap Space or Cross. If you can’t reach the rim, step back and dig a ramp. ${hose ? `Loose soil takes up more room than firm ground, so ${round(hose.holds / hose.swell)} m³ of hole fill the canister. ` : ""}Watch the fill bar on the multi-tool or the lamps at the nozzle. When the canister fills, hold the right mouse button to pour. Digging with a full canister wastes the extra soil. Loose fill in a rock pit digs as fast as soil. Sweep the rounded edges of a cut to collect the last loose soil. On foot the controller stays still, even in rock. In a dune, listen for the hiss of dry sand sliding back in.`,
       picture: {
         src: "/dig-pit.webp",
         alt: "Grass lines the rim of a round pit. Rock chips fly from the aiming ring at the bottom toward the multi-tool.",
@@ -101,6 +103,15 @@ export default {
       },
     },
     {
+      // Shore/Strata.hlsl, BasaltFrag.hlsl.
+      heading: "Read the pit wall",
+      body: "Look for roots near the rim and gravel in the soil above solid rock. To check a seam, switch to Scan and aim at the exposed rock.",
+      picture: {
+        src: "/0522-soil.webp",
+        alt: "Seen from inside a pit, a pale layer full of stones lies between dark topsoil and solid rock.",
+      },
+    },
+    {
       // Runtime/GroundHand.cs (belowLip, daylight limit on the walking beam).
       heading: "Work light in a pit",
       body: "Step into a pit. Once your feet are more than 60 cm below the original ground level, your work light comes on automatically. With the tool put away in daylight, the beam stays dim at the rim and brightens as your eyes drop below it.",
@@ -113,7 +124,7 @@ export default {
     // Runtime/GroundHand.cs (ironFace), GroundStream.cs (Iron, Jasper, Hematite).
     {
       heading: "Banded iron",
-      body: "Follow the red and grey bands along the pit wall. Your work light keeps them visible even at arm’s length. Aim the circle at a red band and hold the left mouse button. Watch for red jasper and grey hematite chips flying into the nozzle.",
+      body: "Follow the red and grey bands around chipped corners and down the pit wall. Your work light keeps them visible even at arm’s length. Aim the circle at a red band and hold the left mouse button. Watch for red jasper and grey hematite chips flying into the nozzle.",
       picture: {
         src: "/0444-iron.webp",
         alt: "The work light picks out curved red and grey bands beneath the rim of an iron pit.",

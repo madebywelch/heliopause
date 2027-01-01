@@ -124,6 +124,7 @@ namespace Heliopause
         double3 tail=double.MaxValue;
         float lay;
         bool aimed, bound, plane, fillRefused, blocked, bare;
+        GroundChange? refusedDig;
         PadSurvey grading;
         double3? flag;
         Vector3 aim;                // Where the sight line meets the ground, in the scene
@@ -283,6 +284,7 @@ namespace Heliopause
             if(!heldDig || Levels || surveyed!=World) uncovering=Matter.Air;
             if(!heldDig)
             {
+                refusedDig=null;
                 locked=mining.Spent=mining.Active=false;
                 advance=false;
                 bends.Clear();
@@ -371,6 +373,7 @@ namespace Heliopause
         void Forget()
         {
             locked=false;
+            refusedDig=null;
             surveyed=-1;
             mining.Active=mining.Spent=false;
             advance=false;
@@ -583,11 +586,20 @@ namespace Heliopause
         // Metres that the ground gives way in a second. Rock takes longer.
         float Speed(float radius) => Mathf.Lerp(.95f,.34f,hard)*Mathf.Sqrt(.8f/radius)*(game.Goods.Flight.Behind?.3f:1);
 
+        // Test the same rounded stroke and sliding bank as the owner, even
+        // between terrain previews. A new aim can start on the very next frame.
+        bool SupportsFloor(double3 end)
+        {
+            if(refusedDig==null && (Homes.Ledger?.Sites.Count??0)==0) return false;
+            var cut=dig.Record(end,0);
+            if(refusedDig is GroundChange refused && refused.Same(cut)) return true;
+            return cut.On(World) && Homes.Ledger?.Undercuts(World,GroundLedger.Shape(World,cut))==true;
+        }
+
         void Take(float dt)
         {
             Close(fill);
             if(!aimed) { Close(dig); return; }
-            Doing=Work.Take;
             var way=(float3)(game.Rotation*game.eyes.transform.forward);
             var contact=Planet(aim);
             // A tap sweeps a round cutter from the visible face. A held cut
@@ -598,9 +610,17 @@ namespace Heliopause
             {
                 Close(dig);
                 dig.Start(GroundKind.Dig,GroundForm.Round,Brush,0,contact,Matter.Soil);
+                if(SupportsFloor(contact+way*Lead))
+                {
+                    dig.on=false;
+                    blocked=true;
+                    Hint(GroundJudge.FloorRefusal);
+                    return;
+                }
                 dig.now=dig.good=contact+way*Lead;
                 moved+=math.PI*Brush*Brush*(2*Brush/3+Lead)*GroundJudge.Bulk;
             }
+            Doing=Work.Take;
             float speed=Opening*(game.Goods.Flight.Behind?.3f:1);
             // Steering and the split into straight strokes must sample at the same
             // rate. Between samples show the partial bite from the last good point.
@@ -608,7 +628,6 @@ namespace Heliopause
             while(dt>1e-7f)
             {
                 float step=Mathf.Min(interval-bite,dt);
-                moved+=2.2f*Brush*Brush*speed*step*GroundJudge.Bulk;
                 bite+=step;
                 dt-=step;
                 var delta=(float3)(contact-dig.good);
@@ -617,7 +636,26 @@ namespace Heliopause
                 // Keep the centre on the sight line. Never run through a face
                 // that has yet to be exposed, or snap back to an old mesh.
                 float advance=math.clamp(speed*bite,0,math.max(0,along+Lead));
-                dig.now=dig.good+way*advance+sideways*(1-Mathf.Exp(-22*bite));
+                var next=dig.good+way*advance+sideways*(1-Mathf.Exp(-22*bite));
+                if(SupportsFloor(next))
+                {
+                    // Finish only the safe part. A floor placed during the
+                    // stroke can also invalidate the previous preview.
+                    bite=0;
+                    if(SupportsFloor(dig.now))
+                    {
+                        dig.on=false;
+                        moved=0;
+                        Send();
+                    }
+                    else Close(dig);
+                    Doing=Work.None;
+                    blocked=true;
+                    Hint(GroundJudge.FloorRefusal);
+                    return;
+                }
+                dig.now=next;
+                moved+=2.2f*Brush*Brush*speed*step*GroundJudge.Bulk;
                 if(bite<interval-1e-7f) break;
                 Follow(dig,.03f+.05f*Brush);
                 bite=0;
@@ -1237,7 +1275,19 @@ namespace Heliopause
                     near=Mathf.Min(near,Mathf.InverseLerp(-.15f,.35f,depth));
                 }
             }
-            spot.intensity=Mathf.Lerp(spot.intensity,(30+90*adapted*near)*rest*Mathf.Lerp(.08f,1,near*near),1-Mathf.Exp(-9*Time.deltaTime));
+            // From the rim the same wall is several metres away. Compensate
+            // for falloff only on a night cut, keeping the arm's length setting.
+            float power=30+90*adapted*near;
+            if(!inTube && Shader.GetGlobalVector("_MainLightPosition").y<.02f &&
+                GroundLedger.Count>0 && Physics.Raycast(eye.position,eye.forward,out var face,6,
+                    Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore) &&
+                face.distance>1.5f && GroundBed.Terrain(face.collider))
+            {
+                var point=Planet(face.point);
+                if(GroundLedger.Open(point.x,point.z) && point.y<IntactHeight(point.x,point.z)-.15)
+                    power*=Mathf.Min(4,face.distance*face.distance/2.25f);
+            }
+            spot.intensity=Mathf.Lerp(spot.intensity,power*rest*Mathf.Lerp(.08f,1,near*near),1-Mathf.Exp(-9*Time.deltaTime));
             bounce.intensity=(.9f+2*adapted)*rest;
         }
     }

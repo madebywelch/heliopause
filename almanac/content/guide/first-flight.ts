@@ -46,7 +46,7 @@ export default {
     ...suits.map((s) => s.name),
   ],
   since: "0008",
-  changed: "0521",
+  changed: "0522",
   related: [
     "swift",
     "soil-press",
@@ -133,10 +133,14 @@ export default {
     },
     {
       // Runtime/Avionics.cs (TerrainSwitch, EmergencyLamps), SessionDisplay.cs (HelmGaugePosition).
+      // Runtime/Avionics.cs (Flight), ShipType.cs (Swift.Displays), OreDisplay.cs.
       heading: "Read the ship’s panels",
       keywords: ["terrain alerts", "gear up", "dark cockpit", "low pressure", "low air"],
-      body: "Check your speed and landing gear on the flight panel. As you look down at the switches, the suit gauge can move from the top left to the bottom left or across the top. GEAR UP means the legs are tucked away. GEAR 4/4 means all four are down and intact. In thin air, AIR GOES OUT tells you to shut the open door. If DOOR BENDS AT appears beside LEGS OUT, SLOW DOWN, brake and close the door. DOOR BENT / SEAL LOST means it already leaks. Even with the screens dark, watch for POWER DEPLETED, LOW PRESSURE or LOW AIR. To turn off terrain alerts as the pilot, hold Alt or Option and click TERRAIN ALERTS ON in NAV. Click again to restore them.",
-      picture: { src: "/helm.webp", alt: "Swift’s instrument panels under the curved windscreen." },
+      body: "On Swift’s left screen, SPD shows your speed. Below 200 m in flight, AGL shows your height above the ground. Look right for the selected ore. As you look down at the switches, the suit gauge can move from the top left to the bottom left or across the top. GEAR UP means the legs are tucked away. GEAR 4/4 means all four are down and intact. In thin air, AIR GOES OUT tells you to shut the open door. If DOOR BENDS AT appears beside LEGS OUT, SLOW DOWN, brake and close the door. DOOR BENT / SEAL LOST means it already leaks. Even with the screens dark, watch for POWER DEPLETED, LOW PRESSURE or LOW AIR. To turn off terrain alerts as the pilot, hold Alt or Option and click TERRAIN ALERTS ON in NAV. Click again to restore them.",
+      picture: {
+        src: "/0522-helm.webp",
+        alt: "Swift hovers at 0.0 m/s, 96.2 m above the ground. The right screen reads GRAPHITE and STEER 36° LEFT.",
+      },
     },
     {
       // Runtime/Avionics.cs (Flight, Environment), HelmPointer.cs, AirPlan.cs (Rooms, RoomState, AirFault).

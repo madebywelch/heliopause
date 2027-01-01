@@ -176,6 +176,33 @@ namespace Heliopause
             var ray=new Ray(back*(eye.position-at.position),back*eye.forward);
             bool tank=new Bounds(GroundPumpView.Tank,new Vector3(1.9f,.85f,2.85f)).IntersectRay(ray,out float d) && d<3;
             bool pump=new Bounds(Vector3.up*.18f,new Vector3(.62f,.45f,.5f)).IntersectRay(ray,out d) && d<3;
+            if(!tank && !pump)
+            {
+                if(ray.direction.y>=-.05f) return;
+                // Terrain hits are projected onto the pump plane. A 4 m ray
+                // must reach within 8 m of the pump and within 1 m of a laid intake.
+                var offset=new Vector2(ray.origin.x,ray.origin.z);
+                if(offset.sqrMagnitude>(8+4)*(8+4)) return;
+                if(kit.Laid && (offset-new Vector2(kit.Intake.x,kit.Intake.z)).sqrMagnitude>(1+4)*(1+4)) return;
+                float distance=-ray.origin.y/ray.direction.y;
+                var mouth=ray.GetPoint(distance);
+                if(Physics.Raycast(eye.position,eye.forward,out var ground,4,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore)
+                    && GroundBed.Terrain(ground.collider))
+                {
+                    mouth=back*(ground.point-at.position);
+                    mouth.y=0;
+                    distance=ground.distance;
+                }
+                if(distance is <0 or >4 || mouth.sqrMagnitude is <.36f or >64) return;
+                if(kit.Laid && (mouth-kit.Intake).sqrMagnitude>1) return;
+                if(!kit.Plugged)
+                {
+                    TreePrompt=kit.Laid?(host || game.Crew.Pilot(0)==null?"E   Plug power cable into ship":"E   Plug power cable into host ship"):
+                        "E   Lay hose on wet oil or lower into hole";
+                    if(use) Operate(kit.Laid?PumpAction.Plug:PumpAction.Lower,kit.Site,mouth);
+                    return;
+                }
+            }
             string load=$"Pillow tank   {kit.Grams/(float)Pool.Density(Pool.Oil):0.0} L";
             string status=kit.Grams==GroundPump.Capacity?"Tank full":
                 !kit.Laid?(kit.Grams>0?"Hose recovered":"Aim at a seep or hole"):
@@ -201,28 +228,7 @@ namespace Heliopause
                 TreePrompt=blocked?$"{load}   Empty the pillow tank into canisters to pack":$"{status}   {load}   E   {label}";
                 if(use && !blocked) Operate(action,kit.Site);
             }
-            else if(ray.direction.y<-.05f)
-            {
-                float distance=-ray.origin.y/ray.direction.y;
-                var mouth=ray.GetPoint(distance);
-                if(Physics.Raycast(eye.position,eye.forward,out var ground,4,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore)
-                    && GroundBed.Terrain(ground.collider))
-                {
-                    mouth=back*(ground.point-at.position);
-                    mouth.y=0;
-                    distance=ground.distance;
-                }
-                if(distance is <0 or >4 || mouth.sqrMagnitude is <.36f or >64) return;
-                if(kit.Laid && (mouth-kit.Intake).sqrMagnitude>1) return;
-                if(kit.Plugged)
-                {
-                    TreePrompt=$"{load}   {status}";
-                    return;
-                }
-                TreePrompt=kit.Laid?(host || game.Crew.Pilot(0)==null?"E   Plug power cable into ship":"E   Plug power cable into host ship"):
-                    "E   Lay hose on wet oil or lower into hole";
-                if(use) Operate(kit.Laid?PumpAction.Plug:PumpAction.Lower,kit.Site,mouth);
-            }
+            else TreePrompt=$"{load}   {status}";
         }
 
         // Wire value 32 was placement. Leave it unused for older guests.

@@ -70,7 +70,7 @@ class FirstHour(unittest.TestCase):
                    takes("TripodPlug", gain(cable, r"CableAsk.Connect=>([.\d]+)f"), 1, "Outdoors"),
                    takes("Relay", answer, first=True), takes("Release", answer, first=True))
         neighbours("handling", takes("CargoLatch", answer), takes("CargoSet", answer),
-                   takes("OrePack", gain(vessel, r"handling.Strike\(hit,([.\d]+)f"), folder="Suit"))
+                   takes("OrePack", gain(vessel, r"pack.Strike\(hit,([.\d]+)f"), folder="Suit"))
         neighbours("gear", takes("GearUp", answer, 1, "Flight"),
                    takes("GearLatch", answer*gain(vessel, r"carriage.Strike\(latches.Next\(\),([.\d]+)f")))
         neighbours("first pour, drawer and repeated bars",
@@ -94,8 +94,8 @@ class FirstHour(unittest.TestCase):
         # A bare PlayOneShot is invisible to the minutes trace.
         for file, calls in {
             "Expedition": ["sounds.Hatch(open)"],
-            "HomeYard": ["CableAsk.Take=>pullOut", "CableAsk.Connect=>plugIn", "Cue(clip,where,gain)"],
-            "HomeField": ["Cue(setting.Next(),where,VesselAudio.Answer,3.6f)", "Cue(latching.Next(),where,VesselAudio.Answer,3.6f)", "source.volume=1", "source.Strike("],
+            "HomeYard": ["CableAsk.Take=>pullOut", "CableAsk.Connect=>plugIn", "Cue(clip,where,gain,workshop:true)"],
+            "HomeField": ["Cue(setting.Next(),where,VesselAudio.Answer,3.6f,workshop:true)", "Cue(latching.Next(),where,VesselAudio.Answer,3.6f,workshop:true)", "source.volume=1", "source.Strike("],
             "MakerSound": ["note.Strike(relay,VesselAudio.Answer)", "work.Play()", "note.Strike(chime)"],
             "MakerPrinter": ["Finish()"],
             "Inventory": ["LampClick("],

@@ -376,6 +376,31 @@ namespace Heliopause
             yield return frames(3);
             Require(!game.Build.Aimed && !game.Build.Keys.StartsWith("Hold click"),$"nothing is offered to be set where nothing is aimed at, {game.Build.Keys}");
 
+            // Seven steel buys only the floor. A quick look away must not clear the refusal.
+            yield return Fresh(5000,D(3,0,-5),7);
+            yield return Draw(D(0,-.2f,0),D(0,-.2f,0));
+            yield return Drop();
+            yield return frames(20);
+            site=Ledger.Sites[0];
+            var floor=World(site,HomeShape.Centre(site.Parts.Keys.Single()));
+            yield return Aim(floor);
+            Require(game.Build.Why==HomeRefusal.Steel && !game.Build.Keys.Contains("Hold click to draw"),"two steel cannot start another frame");
+            yield return Push();
+            yield return Drop();
+            Look(D(3,20,-30));
+            yield return frames(1);
+            Require(!game.Build.Aimed && !game.Build.Keys.Contains("Hold click to draw"),"looking away clears the draw key");
+            Look(floor);
+            yield return frames(1);
+            Require(site.Parts.Count==1 && FrameBars==2 && game.Build.Why==HomeRefusal.Steel && !game.Build.Keys.Contains("Hold click to draw"),"moving off the floor and back still refuses without spending");
+            SupplyFrames(25);
+            yield return frames(1);
+            Require(game.Build.Ready && game.Build.Keys.Contains("Hold click to draw"),"the draw key returns with steel for the walls and roof");
+            yield return Push();
+            Require(game.Build.Keys.Contains("Let go to set it"),"the retry starts a drawing");
+            yield return Drop();
+            Require(site.Parts.Count==6 && FrameBars==0,"the retry pays only for the five missing frames");
+
             // The ship stands too far away.
             anchor=Find(2,2,1.4f,0,0,72,110);
             draft=new HomeSite { Anchor=anchor };

@@ -309,11 +309,12 @@ namespace Heliopause
             for(int revision=0;revision<=ReliefMap.Current;revision++)
             {
                 welcome.Terrain=revision;
+                welcome.QuestPin=(int)((revision%3) switch { 0=>Quest.Graphite, 1=>Quest.Steel, _=>Quest.Lamp });
                 CrewWelcome.Walk(writer.Write(),ref welcome);
                 var read=new CrewWire().Read(writer.Written.ToArray());
                 var guest=new CrewWelcome();
                 CrewWelcome.Walk(read,ref guest);
-                check(writer.Ok && read.Finished && guest.Terrain==revision && guest.Seed==welcome.Seed &&
+                check(writer.Ok && read.Finished && guest.Terrain==revision && guest.Seed==welcome.Seed && guest.QuestPin==welcome.QuestPin &&
                     CrewGround.Compare(guest.Ground,welcome.Ground,out _,out _)==-1,$"the welcome carries terrain {revision} with the survey");
                 saved.Terrain=revision;
                 check(CrewSession.GuestFlight(guest,saved,out var same) && same==saved,"matching guest flight continues");
@@ -404,7 +405,8 @@ namespace Heliopause
             // Welcome 9 adds the graphite beside the first landing after Creative.
             // Welcome 10 adds standing schist on terrain 2 and 3 only.
             // Frame 10 adds a hand pose flag in the padding of these walking samples.
-            const string golden="10:066ee86d 12:7cae99f7 10:e6c8e101 head:251fb4aa";
+            // Welcome 11 appends the starting quest in three bits.
+            const string golden="10:066ee86d 12:7cae99f7 11:4f3a3493 head:251fb4aa";
             verify(now==golden,$"wire layouts match their version numbers, {now}");
 
             // One record per pilot, and the way on from a whole pose.

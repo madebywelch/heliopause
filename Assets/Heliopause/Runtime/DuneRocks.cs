@@ -166,6 +166,9 @@ namespace Heliopause
         // Collision shapes: the coarsest boulder of each kind and a plain slab.
         static readonly Vector3[][] stones = new Vector3[Shapes][];
         static int[] stoneFaces;
+        readonly float[] stoneRadius = new float[Shapes];
+        internal float StoneRadius(int shape) => stoneRadius[shape % Shapes];
+        internal float MaxStoneRadius { get; private set; }
         static readonly Vector3[] slab = { new(-.5f, -1, -1), new(.5f, -1, -1), new(-.5f, 0, -1), new(.5f, 0, -1),
             new(-.5f, -1, 0), new(.5f, -1, 0), new(-.5f, 0, 0), new(.5f, 0, 0) };
         static readonly int[] slabFaces = { 0, 2, 1, 1, 2, 3, 4, 5, 6, 5, 7, 6, 2, 6, 3, 3, 6, 7, 0, 1, 4, 1, 5, 4, 0, 4, 2, 2, 4, 6, 1, 3, 5, 3, 7, 5 };
@@ -200,7 +203,13 @@ namespace Heliopause
             for (int s = 0; s < Shapes; s++)
             {
                 stones[s] = new Vector3[spans[coarse].corners];
-                for (int i = 0; i < stones[s].Length; i++) stones[s][i] = all[spans[coarse].first + s * stones[s].Length + i].p;
+                for (int i = 0; i < stones[s].Length; i++)
+                {
+                    var p = all[spans[coarse].first + s * stones[s].Length + i].p;
+                    stones[s][i] = p;
+                    stoneRadius[s] = Mathf.Max(stoneRadius[s], p.magnitude);
+                }
+                MaxStoneRadius = Mathf.Max(MaxStoneRadius, stoneRadius[s]);
             }
             if (SystemInfo.graphicsDeviceType == GraphicsDeviceType.Null) return;
             var shader = Resources.Load<Shader>("DuneRocks");

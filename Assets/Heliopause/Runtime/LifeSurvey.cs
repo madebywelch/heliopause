@@ -967,6 +967,9 @@ namespace Heliopause
             // Where the hollow has no band, try the nearer woodland fringe.
             // Move one existing pair from deep in the wood, keeping its old
             // home unless the new bed has food and a clear walk to it.
+            // Where a neighbour leaves it no room, that neighbour comes nearer
+            // within its own border, unless it lives by another clearing.
+            for(int pass=0;pass<2;pass++)
             foreach(var (e,n) in glades)
             {
                 if(!Within(e,n)) continue;
@@ -979,26 +982,33 @@ namespace Heliopause
                     if(h.species==Reedhart && distance<GladeFar || h.species==Ferndiver && distance<GladeEdge) occupied=true;
                     if(h.species==Ferndiver && FromGlade(bed.East,bed.North)>350) pair=h;
                 }
-                if(occupied || pair==null) continue;
+                if(occupied || pass==0 && pair==null) continue;
                 for(int i=0;i<48;i++)
                 {
                     double a=i*2.399963,r=75+i;
                     double x=e+r*Math.Sin(a),z=n+r*Math.Cos(a);
                     if(!Within(x,z) || FromGlade(x,z)<75 || suits[Ferndiver][Node(x,z)]<LifeNiche.Settle) continue;
+                    var mover=pass==0?pair:null;
                     bool near=false;
                     foreach(var h in d.herds)
                     {
                         if(h.species!=Ferndiver) continue;
                         var bed=h.summer.sites[Bed];
-                        if(Apart(bed.East-x,bed.North-z)<170) { near=true; break; }
+                        float gap=Apart(bed.East-x,bed.North-z);
+                        if(gap>=170) continue;
+                        near=mover!=null || gap>FaunaField.Border;
+                        if(near) break;
+                        foreach(var (oe,on) in glades) near|=(oe!=e || on!=n) && Apart(bed.East-oe,bed.North-on)<=GladeFar;
+                        if(near) break;
+                        mover=h;
                     }
-                    if(near) continue;
+                    if(near || mover==null) continue;
                     LifeLand.Sample(x,z,out var g);
                     yield return 0;
                     if(!LifeNiche.Allowed(Ferndiver,World,in g)) continue;
-                    foreach(var _ in Furnish(d,pair.key,Ferndiver,0,x,z,-1,fixedBed:true)) yield return 0;
+                    foreach(var _ in Furnish(d,mover.key,Ferndiver,0,x,z,-1,fixedBed:true)) yield return 0;
                     if(made==null) continue;
-                    pair.summer=pair.winter=made;
+                    mover.summer=mover.winter=made;
                     break;
                 }
             }

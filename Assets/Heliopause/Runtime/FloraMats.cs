@@ -1,3 +1,4 @@
+using Unity.Collections;
 using UnityEngine;
 
 namespace Heliopause
@@ -8,6 +9,16 @@ namespace Heliopause
     public sealed partial class FloraField
     {
         const float MatCell=8;
+        FixedList64Bytes<Vector2> matSpans;
+
+        // Measure the six far meshes once per world, before wind padding.
+        void MeasureMats()
+        {
+            matSpans.Clear();
+            if(!Matted(world,2)) return;
+            for(int i=0;i<LinesPerSpecies;i++)
+                matSpans.Add(FloraGeometry.MatSpan(lines[2*LinesPerSpecies+i]));
+        }
 
         static bool Matted(int planet,int species) => planet==0 && species==2 && ReliefMap.Revision==4;
 
@@ -31,6 +42,23 @@ namespace Heliopause
             float reach=radius*(.76f+.15f*Mathf.Sin(2*way+turn)+.09f*Mathf.Sin(3*way+lobe));
             u=east+a*reach;
             v=north+b*reach;
+        }
+    }
+
+    public sealed partial class FloraGeometry
+    {
+        internal static Vector2 MatSpan(FloraLineage line)
+        {
+            var vertices=Grow(line,2).points;
+            float square=0,low=0,high=0;
+            for(int i=0;i<vertices.Count;i++)
+            {
+                low=Mathf.Min(low,vertices[i].y);
+                high=Mathf.Max(high,vertices[i].y);
+                for(int j=0;j<i;j++)
+                    square=Mathf.Max(square,(vertices[i]-vertices[j]).sqrMagnitude);
+            }
+            return new Vector2(Mathf.Sqrt(square),high-low);
         }
     }
 }

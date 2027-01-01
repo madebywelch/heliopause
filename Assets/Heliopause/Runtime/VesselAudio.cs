@@ -31,7 +31,7 @@ namespace Heliopause
         TripodVoices tripod;
         AudioClip sedgeLift, sedgeSet, sedgePress;
         AudioClip rampDown, rampUp, stairsOut, stairsIn, flushing;
-        AudioSource stairs, handling, bowl;
+        AudioSource stairs, handling, pack, bowl;
         float lastStair=1, flushed;
         int stairMotion;
 
@@ -146,6 +146,9 @@ namespace Heliopause
             walls.enabled=false;
             handling=Voice();
             handling.volume=1;
+            pack=Voice();
+            pack.volume=1;
+            pack.outputAudioMixerGroup=Workshop;
             packHits=new Takes("Suit/OrePack",3);
             claw=Voice(on:Group("Claw grip"));
             claw.volume=1;
@@ -325,7 +328,7 @@ namespace Heliopause
         {
             if(!Listening || packHits.Next() is not {} hit) return;
             packContact=Time.unscaledTime;
-            handling.Strike(hit,.65f*game.Settings.cues*Others);
+            pack.Strike(hit,.65f*game.Settings.cues*Others);
         }
         internal void QuestTap() => Handle(clamp.Next(),.32f*Answer);
         internal void Cargo(bool secured) => Handle((secured?clamp:stow).Next());
@@ -925,15 +928,33 @@ namespace Heliopause
             PlayScore(settings.music);
         }
 
+        // Only local digging, ore, construction and smelting go through this bus.
+        // Keep the source balances (including pack ducking) and the listener slider.
+        internal static UnityEngine.Audio.AudioMixerGroup Workshop =>
+            Resources.Load<UnityEngine.Audio.AudioMixer>("SwiftWorkshop").FindMatchingGroups("Master")[0];
+
+        float workshopDb;
         void PlayScore(float gain)
         {
             director??=new MusicDirector(game,music);
             director.Tick(game.Settings.volume<=0?0:gain,Time.deltaTime);
+
+            // The short Swift route needs about 14 dB. Give that space back
+            // promptly for peril or a score, then recover over two seconds.
+            bool early=game.Hull==ShipType.Swift && !game.InOrbit && !game.QuestDone(Quest.Steel);
+            bool clear=Suit.Danger<=0 && director.Asked==MusicDirector.Mood.None &&
+                director.Playing==MusicDirector.Mood.None && Others>=1;
+            float target=early && clear?14:0;
+            if(workshopDb==target) return;
+            workshopDb=Mathf.MoveTowards(workshopDb,target,Time.unscaledDeltaTime*(clear?7:280));
+            pack.outputAudioMixerGroup.audioMixer.SetFloat("WorkshopGain",workshopDb);
         }
 
         void OnDisable()
         {
             lastKit=default;
+            if(pack) pack.outputAudioMixerGroup.audioMixer.ClearFloat("WorkshopGain");
+            workshopDb=0;
             GroundBore.Cut-=tripod.Cut;
             if(hinge) hinge.Stop();
             if(chuck) chuck.Stop();
@@ -953,7 +974,7 @@ namespace Heliopause
             cells=null;
             smoke?.Dispose();
             smoke=null;
-            foreach(var source in new[]{fabric,relay,cruise,door,starter,crank,takeoff,crossing,transit,water,music,compressor,valve,carriage,collision,thermal,stairs,stern,handling,bowl})
+            foreach(var source in new[]{fabric,relay,cruise,door,starter,crank,takeoff,crossing,transit,water,music,compressor,valve,carriage,collision,thermal,stairs,stern,handling,pack,bowl})
             {
                 source.Stop();
                 source.clip=null;

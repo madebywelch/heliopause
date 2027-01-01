@@ -100,6 +100,20 @@ public static partial class ShoreBuilder
             indices.RemoveRange(corners, indices.Count - corners);
         }
 
+        // Append whole faces from a settled block. No triangle crosses a
+        // block boundary, so its indices need only a constant offset.
+        internal void CopyFaces(Geometry source, int start, int end, int first, int limit)
+        {
+            int offset = vertices.Count - start;
+            for (int i = start; i < end; i++)
+            {
+                vertices.Add(source.vertices[i]);
+                weather.Add(source.weather[i]);
+                tags.Add(source.tags[i]);
+            }
+            for (int i = first; i < limit; i++) indices.Add(source.indices[i] + offset);
+        }
+
         // Carry a piece along with the ground, or fold it up below.
         public void Move(int from, int to, float shift, bool gone)
         {
@@ -267,6 +281,9 @@ public static partial class ShoreBuilder
                     float chip = Sin(5 * p.x + 3 * p.y) * Sin(7 * p.z - 4 * p.y);
                     float offset = Lerp(-.052f, rise + .055f * chip, lip);
                     p += outwards * (offset / Max(.48f, outwards.magnitude));
+                    // A shallow bed can run almost parallel to the crown.
+                    // Break that skyline too, continuously across the joints.
+                    p.y += .065f * chip + .045f * Sin(3.3f * p.x - 2.7f * p.z + heart.y);
                     Add(p, .53f + .34f * lip + .11f * chip, 0);
                     tags[^1] = tag;
                 }

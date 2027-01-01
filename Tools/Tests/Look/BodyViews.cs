@@ -477,6 +477,68 @@ namespace Heliopause
             bool Pick(string name) => Only=="body" || Array.IndexOf(Only.Split(','),name)>=0;
             var body=game.transform;
             var start=new Vector3(15,0,-4);
+            if(Only=="body-draw")
+            {
+                Helmet(false);
+                game.Pack.Reset();
+                game.Pack.Store.Slots[1]=ItemStack.Of(Inventory.Tool.Lamp);
+                var wrist=game.Feet.RightWrist;
+                var elbow=wrist.parent;
+                var grip=game.eyes.transform.Find("Hand instruments/Right grip");
+                using var film=File.Create(Path.Combine(Folder,"draw.mjpeg.txt"));
+                using var sound=new BinaryWriter(File.Create(Path.Combine(Folder,"draw.pcm.txt")));
+                float volume=AudioListener.volume, step=Time.captureDeltaTime;
+                Time.captureDeltaTime=1f/30;
+                bool recording=AudioRenderer.Start();
+                AudioListener.volume=game.Settings.volume;
+                Debug.Log($"LOOK draw audio {AudioSettings.outputSampleRate}");
+                try
+                {
+                    foreach(var gait in new[]{"stand","walk","sprint"})
+                    {
+                        Press();
+                        Place(start,sunward+38);
+                        Face(sunward+38,65);
+                        yield return Frames(25);
+                        if(gait=="walk") Press(Key.W);
+                        if(gait=="sprint") Press(Key.W,Key.LeftShift);
+                        yield return Frames(18);
+                        var last=body.position;
+                        for(int i=0;i<66;i++)
+                        {
+                            if(i==8) game.Pack.Use(game,game.Pack.GripIndex);
+                            if(i==28 || i==48) game.Pack.Use(game,1);
+                            view.Repaint();
+                            yield return new WaitForEndOfFrame();
+                            var fore=wrist.position-elbow.position;
+                            float gap=Vector3.Distance(wrist.position,grip.TransformPoint(ToolGrip.Cuff))*1000;
+                            float bend=Vector3.Angle(grip.forward,fore);
+                            float angle=Vector3.Angle(fore,elbow.parent.position-elbow.position);
+                            var w=body.InverseTransformPoint(wrist.position);
+                            var e=body.InverseTransformPoint(elbow.position);
+                            Debug.Log($"DRAW {gait} {i} {game.Tools.Current} {30*Vector3.Distance(last,body.position):F2} {gap:F2} {bend:F1} {angle:F1} {w.ToString("F4")} {e.ToString("F4")}");
+                            last=body.position;
+                            if(recording)
+                            {
+                                int n=AudioRenderer.GetSampleCountForCaptureFrame();
+                                using var buffer=new NativeArray<float>(2*n,Allocator.Temp);
+                                if(n>0 && AudioRenderer.Render(buffer))
+                                    foreach(float sample in buffer) sound.Write((short)Mathf.Clamp(sample*32767,-32768,32767));
+                            }
+                            film.Write(Jpeg());
+                            if(i==21 && gait=="stand") Save("body-draw");
+                        }
+                    }
+                }
+                finally
+                {
+                    Press();
+                    if(recording) AudioRenderer.Stop();
+                    AudioListener.volume=volume;
+                    Time.captureDeltaTime=step;
+                }
+                yield break;
+            }
             if(Only=="body-rest")
             {
                 Place(start,sunward+38);

@@ -3,7 +3,7 @@
 export default {
   name: "Places",
   since: "0032",
-  changed: "0473",
+  changed: "0522",
   keywords: [
     "waypoint",
     "map marker",
@@ -61,7 +61,7 @@ export default {
       body: "Open the map with M. Under Places, choose Find ore. Scan tells you how to identify bare rock. Dig shows how to take a sample. The last tab covers the helm scanner or the well on a drilling ship.",
       picture: {
         src: "/ores-field.webp",
-        alt: "Green copper rocks break through the rust-coloured ground on Vesper.",
+        alt: "Bright green and blue patches cover a line of copper rocks on Vesper.",
       },
     },
     {

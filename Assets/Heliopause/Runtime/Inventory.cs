@@ -588,7 +588,12 @@ namespace Heliopause
             if(slot>=SlotCount)
             {
                 int index=slot-SlotCount;
-                return new Rect(x+gridLeft+pitch*(index%6),y+145+pitch*(index/6)+(oven && index>=Furnace.Half?138:0),side,side);
+                if(oven)
+                {
+                    int top=index<Furnace.Half?122:374;
+                    return new Rect(x+653+92*(index%6),y+top+92*(index%Furnace.Half/6),84,84);
+                }
+                return new Rect(x+gridLeft+pitch*(index%6),y+145+pitch*(index/6),side,side);
             }
             return new Rect(x+24+pitch*(slot%BeltSize),y+(slot<BeltSize?374:122+pitch*(slot/BeltSize-1)),side,side);
         }
@@ -1373,14 +1378,14 @@ namespace Heliopause
             if(kit.Oven!=null)
             {
                 DrawOven(kit);
-                MachineQuest(HomeKind.Furnace,kit.LockerSite,new Rect(648,16,539,70));
+                MachineQuest(HomeKind.Furnace,kit.LockerSite,new Rect(653,654,544,72));
             }
             if(kit.ChoosingItems)
             {
                 DrawSupplies(kit);
                 if(packPlan.Stage is QuestStage.Craft or QuestStage.Supplies) QuestDiamond(new Vector2(386,33));
             }
-            else if(two) DrawBeside(kit);
+            else if(two && kit.Oven==null) DrawBeside(kit);
             DrawItem(kit,item,two);
 
             if(Event.current.type==EventType.Repaint) shownGrip=offer;
@@ -1667,7 +1672,7 @@ namespace Heliopause
 
         void DrawBeside(Inventory kit)
         {
-            string label=kit.Oven!=null?"Ore in":kit.Beside.Hangers>0?"Hangers 1 to "+kit.Beside.Hangers:
+            string label=kit.Beside.Hangers>0?"Hangers 1 to "+kit.Beside.Hangers:
                 kit.Racks!=null?"Building stock racks":"";
             Text(648,99,kit.BesideName,20,Ivory,247);
             Text(896,102,label,15,Brass,194);

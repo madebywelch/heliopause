@@ -7,7 +7,8 @@ namespace Heliopause
     internal sealed partial class FaunaBuild
     {
         static partial void Pocketbill(ref FaunaBuild b) => b=new() {
-            Name="Pocketbill",Size=.17f,Height=.56f,Stride=PocketbillMotion.Period,Feet=new Vector3[]{new(.155f,0,-.03f)},
+            // Keep the shadow-casting mesh through the 12 m alarm range at 60 degrees.
+            Name="Pocketbill",Size=.17f,Bulk=1.4f,Height=.56f,Stride=PocketbillMotion.Period,Feet=new Vector3[]{new(.155f,0,-.03f)},
             Chest=new(0,.35f,-.08f),Girth=new(.24f,.2f,.36f),Nape=new(0,.37f,.13f),Head=new(0,.38f,.3f),Cranium=new(.11f,.12f,.2f),
             Pose=(bones,_,id)=>new PocketbillMotion(bones,id)
         };

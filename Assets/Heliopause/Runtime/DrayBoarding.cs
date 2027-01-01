@@ -85,7 +85,7 @@ namespace Heliopause
         internal bool BelowSteps(Vector3 feet,Vector3 up)
         {
             if(!Folding || !Grounded || Deployment!=1 || up.y<=0) return false;
-            var bottom=extension>.9f ? game.Hull.Side.Sill :
+            var bottom=extension>.9f ? game.ObservedHull.Side.Sill :
                 flight.Count>0 ? Shoe(flight.Surface) : RampTip;
             return Vector3.Dot(bottom-feet,up)>SillStep;
         }

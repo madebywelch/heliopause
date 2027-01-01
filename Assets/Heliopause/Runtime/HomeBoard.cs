@@ -52,8 +52,7 @@ namespace Heliopause
         sealed class ChargeMeter
         {
             internal Panel Face;
-            internal double Charge=double.NaN;
-            internal string Reading;
+            internal int Percent=-1, Tenths;
         }
         readonly List<ChargeMeter> batteries=new();
 
@@ -63,7 +62,7 @@ namespace Heliopause
             shown=null;
             // The atlas moved. Every mesh using the old glyph positions is stale.
             foreach(var dial in heaters) dial.Stale=true;
-            foreach(var meter in batteries) meter.Charge=double.NaN;
+            foreach(var meter in batteries) meter.Percent=-1;
         }
 
         Panel NewFace(string name)
@@ -146,23 +145,21 @@ namespace Heliopause
         }
 
         // Share the recessed window with the five lights along its lower edge.
-        void ReadCharge(int index,HomeField.View view,in HomeFitting battery)
+        void ReadCharge(int index,HomeField.View view,in HomeFitting battery,double charge)
         {
             if(index==batteries.Count) batteries.Add(new ChargeMeter { Face=NewFace("Battery charge") });
             var meter=batteries[index];
             Place(meter.Face,view,battery);
-            double charge=view.Site.Power.Of(battery.Id);
-            if(meter.Charge==charge) return;
-            string reading=$"{100*charge/HomePower.Battery:0}%   {charge:0.0} kWh";
-            if(!double.IsNaN(meter.Charge) && meter.Reading==reading)
-            {
-                meter.Charge=charge;
-                return;
-            }
+            // Match custom formats at decimal midpoints (1.14 kWh is 9.5%).
+            decimal kWh=(decimal)charge;
+            int percent=(int)Math.Round(100*kWh/(decimal)HomePower.Battery,MidpointRounding.AwayFromZero);
+            int tenths=(int)Math.Round(10*kWh,MidpointRounding.AwayFromZero);
+            if(meter.Percent==percent && meter.Tenths==tenths) return;
+            string reading=$"{percent}%   {tenths/10m:0.0} kWh";
             type.RequestCharactersInTexture(reading,64);
             ink.mainTexture=type.material.mainTexture;
-            meter.Charge=charge;
-            meter.Reading=reading;
+            meter.Percent=percent;
+            meter.Tenths=tenths;
             meter.Face.Text(0,-9,reading,44,Pale,true,308);
             meter.Face.Present();
         }
@@ -339,17 +336,19 @@ namespace Heliopause
             foreach(var v in game.Home.Near)
             {
                 if(!v.Awake || v.Distance>70) break;
-                if(!Powered(v.Site) && v.Site.Power.Batteries.Count==0) continue;
+                bool? live=null;
+                foreach(var store in v.Site.Power.Batteries)
+                {
+                    if(!v.Site.Fittings.TryGetValue(store.Id,out var battery) || battery.Kind!=HomeKind.Battery) continue;
+                    if((v.Root.TransformPoint(battery.Position)-game.eyes.transform.position).sqrMagnitude>=14*14) continue;
+                    if(store.Charge>0 || (live??=v.Site.Power.Live)) ReadCharge(charges++,v,battery,store.Charge);
+                }
+                if(!Powered(v.Site)) continue;
                 foreach(var f in v.Site.Fittings.Values)
                 {
-                    if(f.Kind is not (HomeKind.Panel or HomeKind.Thermometer or HomeKind.Battery)) continue;
-                    if(f.Kind!=HomeKind.Battery && !Powered(v.Site)) continue;
+                    if(f.Kind is not (HomeKind.Panel or HomeKind.Thermometer)) continue;
                     if((v.Root.TransformPoint(f.Position)-game.eyes.transform.position).sqrMagnitude>=14*14) continue;
-                    if(f.Kind==HomeKind.Battery)
-                    {
-                        if(v.Site.Power.Of(f.Id)>0 || v.Site.Power.Live) ReadCharge(charges++,v,f);
-                    }
-                    else if(f.Kind==HomeKind.Thermometer) Read(count++,v,f);
+                    if(f.Kind==HomeKind.Thermometer) Read(count++,v,f);
                     else if(near==null || v==aimed) { near=v; plate=f; }
                 }
             }
@@ -982,12 +981,19 @@ namespace Heliopause
         }
         static HomeLever Next(HomeLever lever) => lever switch { HomeLever.FromShip=>HomeLever.Off, HomeLever.Off=>HomeLever.ToShip, _=>HomeLever.FromShip };
 
+        static string PumpCableStow(HomeSite site)
+        {
+            string reel=site.CableOutlet(out var outlet) && outlet.Kind==HomeKind.FieldDoor?"shelter socket":"power post";
+            return $"Oil pump connected. Stow the power cable at the {reel}.";
+        }
+
         bool AimShipPort()
         {
             var carried=Home.Carried;
             if(Home.PumpAt(portShip))
             {
-                Prompt="Oil pump connected. Unplug at the pump";
+                Prompt=carried==null?"Oil pump connected. Unplug at the pump":
+                    Home.CableTarget(carried,out _)?"Oil pump connected. Use another ship socket":PumpCableStow(carried);
                 return true;
             }
             var fed=Home.Fed(portShip);

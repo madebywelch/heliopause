@@ -428,29 +428,26 @@ namespace Heliopause
 
         // The host has turned something down. While frames close, a friend may have been
         // faster and the card tells about the stock, so neither is worth a word.
-        internal void Heard(HomeRefusal no)
+        internal void Heard(HomeRefusal no,int missingSteel=0)
         {
             Last=no;
             if(Time.time<hushed && no is HomeRefusal.Changed or HomeRefusal.Stock) return;
-            Refuse(no);
+            if(no==HomeRefusal.Steel && missingSteel>0) game.CrewNotice($"{missingSteel} steel missing");
+            else Refuse(no);
         }
 
         HomeRefusal Send(HomeEdit edit)
         {
             // A room can spend steel on just the floor. Compare the full drawing
             // with the pack before that payment, while both still include the floor.
-            int missing=!Guest && Drawing && Aimed && !Shutting && edit.Action==HomeAction.Set
-                ? Price.Steel-Bars.Steel : 0;
+            if(Drawing && Aimed && !Shutting && edit.Action==HomeAction.Set)
+                edit.MissingSteel=Price.Steel-Bars.Steel;
             var no=Field.Submit(edit);
             // The kit leaves and returns with the panels it is made of. In a
             // crew the host's answer moves it instead.
             if(no==HomeRefusal.None && !Guest) Settle(edit.Action);
-            if(no==HomeRefusal.None && missing>0 && Ledger.Left==HomeRefusal.Steel)
-            {
-                Last=HomeRefusal.Steel;
-                game.CrewNotice($"{missing} steel missing");
-            }
-            else Heard(no==HomeRefusal.None && edit.Action==HomeAction.Set && !Guest?Ledger.Left:no);
+            if(no==HomeRefusal.None && edit.Action==HomeAction.Set && !Guest) Heard(Ledger.Left,edit.MissingSteel);
+            else Heard(no);
             return no;
         }
 
@@ -798,6 +795,8 @@ namespace Heliopause
         void Judge()
         {
             Aimed=set && site!=null;
+            // Losing aim or pricing another tool overwrites the cached room verdict.
+            if(!Aimed || !Drawing) drawnAs=default;
             if(!Aimed) { Why=HomeRefusal.None; Price=default; return; }
             Stock=Field.BuildStock(site,Kind!=HomeKind.Pad);
             purse=site;

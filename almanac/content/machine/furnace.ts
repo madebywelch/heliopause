@@ -56,9 +56,9 @@ export default {
       picture: photos.port,
     },
     {
-      // Runtime/QuestText.cs (StillToMake), Maker.cs (Pending).
+      // Runtime/QuestText.cs (StillToMake), Maker.cs (Pending), Inventory.cs (MachineQuest).
       heading: "From ore to bars",
-      body: "At “Door around corner”, walk around the shelter to the door. Step inside and the mark moves to the furnace. Empty your hands and press E or Square at the furnace. Watch the quest above the open tray. The quest counts bars in the tray and the batch already melting when it tells you how much more to make. Collect the bars from “Bars out” before crafting or printing.\nEach melt uses one lump of ore. For steel, add one lump of Graphite schist for every four lumps of Banded iron. The furnace uses a quarter of the graphite per melt and keeps the rest. Better ore yields more bars for the same energy.\nWithout power, the screen goes dark and the drawer stops. Ore waits in the tray on the right. With power, it slides down a chute into the open pot. The more power the furnace gets, the brighter the copper coil glows.\nThe screen above the pot shows what’s melting, seconds left, bars ready or what’s missing. When the pot fills, molten metal pours into the mould below. The drawer slides out with the finished bars.",
+      body: "At “Door around corner”, walk around the shelter to the door. Step inside and the mark moves to the furnace. Empty your hands and press E or Square at the furnace. The quest at the bottom of the furnace window tells you how much more to make. It counts bars in the tray and the batch already melting. Collect the bars from “Bars out” before crafting or printing.\nEach melt uses one lump of ore. For steel, add one lump of Graphite schist for every four lumps of Banded iron. The furnace uses a quarter of the graphite per melt and keeps the rest. Better ore yields more bars for the same energy.\nWithout power, the screen goes dark and the drawer stops. Ore waits in the tray on the right. With power, it slides down a chute into the open pot. The more power the furnace gets, the brighter the copper coil glows.\nThe screen above the pot shows what’s melting, seconds left, bars ready or what’s missing. When the pot fills, molten metal pours into the mould below. The drawer slides out with the finished bars.",
       picture: photos.hearth,
     },
     highPort,
@@ -81,7 +81,7 @@ export default {
     {
       // Runtime/Inventory.cs, MakerDisplay.cs, HomeFire.cs and MakerFurnace.cs.
       heading: "Read the furnace beside your pack",
-      body: "At “Load ore to start”, put ore in the top slots under “Ore in”. In Creative, the empty tray also shows recipe tips. Once a batch starts, the strip shows the product, ore, percentage, seconds left and power supplied out of 20 kW. When the furnace screen says “Needs graphite”, add graphite under “Ore in”. If it needs power, check the power cable at the shelter door or power post. At “Make room for bars below”, take bars from “Bars out”.",
+      body: "Check the status below “Bars out”. At “Load ore to start”, put ore under “Ore in”. In Creative, the empty tray also shows recipe tips. Once a batch starts, the strip shows the product, ore, percentage, seconds left and power supplied out of 20 kW. At “Add 1 Graphite schist for Steel”, put one lump of Graphite schist under “Ore in”. The furnace glass shows the same request as “Needs graphite”. If it needs power, check the power cable at the shelter door or power post. At “Make room in Bars out”, move finished bars to your pack.",
       picture: {
         src: "/0417-furnace.webp",
         alt: "In Creative, the furnace asks for ore above four finished bars in Bars out.",

@@ -520,7 +520,7 @@ namespace Heliopause
             // The short detent has about 9 dB less energy than insertion.
             // Leave 3 dB of that difference for its much sharper peak.
             float gain=ask switch { CableAsk.Take=>1.95f, CableAsk.Connect=>1f, _=>VesselAudio.Answer };
-            Cue(clip,where,gain);
+            Cue(clip,where,gain,workshop:true);
         }
 
         internal HomeRefusal Ask(HomeSite site,CableAsk ask,int ship=0,HomeLever lever=HomeLever.Off) => Submit(new HomeEdit

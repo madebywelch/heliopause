@@ -9,8 +9,18 @@ namespace Heliopause
 
         void DrawOven(Inventory kit)
         {
-            const float x=648, y=292, wide=539, high=94;
-            Text(896,y+high,"Bars out",15,Brass,194);
+            int Fit(string line,int size,float width)
+            {
+                while(size>14 && Measured(line,size)>width) size--;
+                return size;
+            }
+
+            const float x=653, y=558, wide=544, high=86;
+            Text(x,14,kit.BesideName,25,Ivory,300);
+            Text(x+wide-100,19,$"{kit.Beside.Used} / {kit.Beside.Slots.Length}",15,SteelText,100,true);
+            Fill(x,68,wide,1,Lip);
+            Text(x,79,"Ore in",19,Ivory,100);
+            Text(x,334,"Bars out",19,Ivory,100);
             var oven=kit.Oven;
             var state=oven.State;
             var store=kit.Beside;
@@ -30,7 +40,7 @@ namespace Heliopause
                         (title,detail)=HomeField.Waits(kit.LockerSite,oven,store,creative:game.Creative);
                         break;
                     }
-                Text(x+16,y+12,title,19,Ivory,wide-32);
+                Text(x+16,y+(detail.Length>0?12:26),title,Fit(title,19,wide-32),Ivory,wide-32);
                 if(detail.Length>0) Text(x+16,y+49,detail,15,SteelText,wide-32);
                 return;
             }
@@ -47,13 +57,13 @@ namespace Heliopause
             string name=Items.Of(made).Name;
             string heading=full?name+" ready":shortfall?name+" needs power":
                 state.Running?"Making "+name:"Next batch   "+name;
-            string detailLine=full?"Make room for bars below":shortfall?HomeField.PowerTip(kit.LockerSite,game.Creative):
+            string detailLine=full?"Make room in Bars out":shortfall?HomeField.PowerTip(kit.LockerSite,game.Creative):
                 !state.Running || kw<=0?"Starts when loaded":
                 $"{row.Batch} {Items.Of(row.Input).Name} in pot    {HomeField.BatchSeconds(state)} s left";
             if(active && shortfall && !row.Charcoal)
                 heading+=$"    {row.Batch} {Items.Of(row.Input).Name} in pot";
             const float left=x+high, span=wide-high-14;
-            Text(left,y+4,heading,18,Ivory,span-64);
+            Text(left,y+4,heading,Fit(heading,18,span-64),Ivory,span-64);
             Text(left+span-64,y+4,$"{Mathf.FloorToInt(100*state.Done)}%",17,water,64,true);
             Fill(left,y+40,span,6,Lip);
             Fill(left,y+40,span*state.Done,6,water);

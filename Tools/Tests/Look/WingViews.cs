@@ -1,5 +1,7 @@
 using System;
 using System.Collections;
+using System.IO;
+using Unity.Collections;
 using UnityEngine;
 
 namespace Heliopause
@@ -397,6 +399,70 @@ namespace Heliopause
                 if(!gone && k%150==149 && shot<3 || gone && k%7==0) Save("ferndiver-dive-"+shot++);
             }
             game.transform.position=from;
+            game.enabled=true;
+        }
+
+        [LookView("ferndiver-walker")]
+        static IEnumerator DiverWalker(Vector3 spot,Vector3 light)
+        {
+            deadline+=400;
+            game.enabled=false;
+            Time.timeScale=1;
+            Helmet(false);
+            var field=game.Fauna;
+            field.Tick(0,false);
+            var plants=game.weather.GetComponent<FloraField>();
+            var up=Quaternion.Inverse(game.Rotation)*Vector3.up;
+            var way=Vector3.ProjectOnPlane(light,up).normalized;
+            var side=Vector3.Cross(up,way);
+            var at=plants.DiverSite(way,spot);
+            field.StartDiver(at,side);
+            using var models=new Disposer(new FaunaModels());
+            using var film=File.Create(Path.Combine(Folder,"walk.txt"));
+            using var sound=new BinaryWriter(File.Create(Path.Combine(Folder,"ear.txt")));
+            using var notes=new StreamWriter(Path.Combine(Folder,"steps.txt"));
+            var image=new Texture2D(1920,1080,TextureFormat.RGB24,false);
+            bool recording=AudioRenderer.Start();
+            AudioListener.volume=game.Settings.volume;
+            notes.WriteLine($"{AudioSettings.outputSampleRate} {recording} {at} {game.Sun.Direction}");
+            float owed=0;
+            const float dt=1f/24;
+            Time.captureDeltaTime=dt;
+            for(int k=0;k<240;k++)
+            {
+                BinarySystem.Advance(dt);
+                var foot=at+way*Mathf.Max(19.5f,28-1.65f*k*dt);
+                var w=game.Rotation*foot;
+                double x=game.Latitude*OceanWorld.Radius+w.x,z=game.SurfaceAngle*OceanWorld.Radius+w.z;
+                OceanWorld.TryFloor(x,z,out var ground);
+                foot=Place(x,z,ground);
+                game.transform.position=foot;
+                var eye=foot+up*1.65f;
+                game.eyes.fieldOfView=game.Settings.viewFoot;
+                game.eyes.transform.SetPositionAndRotation(eye,Quaternion.LookRotation(at+up*.65f-eye,up));
+                game.weather.Simulate(game,dt);
+                plants.Refresh(false);
+                var p=field.ApproachDiver(foot,dt);
+                models.All.Look(game.eyes);
+                models.All.Draw(in p,true,20+k*dt);
+                models.All.Flush();
+                notes.WriteLine($"{k} {(foot-p.Position).magnitude:F2} {p.Act} {p.Speed:F2} {p.Vigilance:F2} {field.Brushed(p.East,p.North):F3} {p.Position:F2}");
+                yield return Frames(1);
+                if(recording)
+                {
+                    owed+=AudioSettings.outputSampleRate*dt;
+                    int n=(int)owed/1024*1024;
+                    owed-=n;
+                    using var buffer=new NativeArray<float>(2*n,Allocator.Temp);
+                    if(n>0 && AudioRenderer.Render(buffer))
+                        foreach(float sample in buffer) sound.Write((short)Mathf.Clamp(sample*32767,-32768,32767));
+                }
+                Grab(image);
+                var frame=image.EncodeToJPG(91);
+                film.Write(frame,0,frame.Length);
+            }
+            if(recording) AudioRenderer.Stop();
+            Time.captureDeltaTime=0;
             game.enabled=true;
         }
     }

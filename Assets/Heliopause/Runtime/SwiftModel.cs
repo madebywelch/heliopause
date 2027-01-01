@@ -43,7 +43,13 @@ namespace Heliopause
                     if(part.Name=="fine" || HullSkin.Clear(part)) part.Renderer.shadowCastingMode=ShadowCastingMode.Off;
                     var body=Rig.At(part.Parent);
                     if(!body) throw new System.IO.InvalidDataException("Swift plan has no body "+part.Parent);
-                    Draw(level,part.Path,body,part.Renderer);
+                    // The lining crosses the helm bulkhead. Each level splits it between
+                    // rooms at different triangle edges, so switch both halves together.
+                    var group=part.Path;
+                    if(group is "Swift/Helm inside" or "Swift/Porch inside" &&
+                        part.Material is "Swift cabin lining / Warm enamel" or "Swift cabin cloth / Headlining" or "Swift cabin joints / hairline")
+                        group="Swift/Front lining inside";
+                    Draw(level,group,body,part.Renderer);
                 }
             lamps=new(Rig,Parts,Array.Empty<string>());
             foreach(var (light,fitting) in lamps.Lights)

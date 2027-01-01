@@ -44,8 +44,8 @@ namespace Heliopause
 
     internal struct CrewWelcome
     {
-        internal const int Layout=10;
-        internal int Number,Dock,Terrain;
+        internal const int Layout=11;
+        internal int Number,Dock,Terrain,QuestPin;
         // The seat was kept. Go on as before.
         internal bool Resumed, Creative;
         // The graphite beside the first landing. Both must dig in the same rock.
@@ -89,6 +89,7 @@ namespace Heliopause
             }
             for(int i=0;i<m.Berths.Length;i++) CrewSession.CrewSeat.Berth(w,ref m.Berths[i]);
             for(int i=0;i<m.Ground.Length;i++) w.Raw(ref m.Ground[i]);
+            w.Int(ref m.QuestPin,0,(int)Quest.Lamp);
         }
     }
 
@@ -178,7 +179,7 @@ namespace Heliopause
 
         // Host. Anything malformed before admission costs only that socket.
         internal void Greet(int socket,byte[] packet,string build,uint protocol,double work,double upload,
-            uint seed,double epoch,double weatherLead,Landings land)
+            uint seed,double epoch,double weatherLead,Landings land,Quest pin)
         {
             var pending=waiting[socket];
             if(packet[0]!=(byte)Kind.Hello) { waiting.Remove(socket); output.Reject(socket,"Malformed greeting."); return; }
@@ -204,7 +205,7 @@ namespace Heliopause
             if(number==0) known.Add(identity,number=++issued);
             var sites=land.Sites;
             var welcome=new CrewWelcome { Number=number,Dock=dock,Resumed=resumes,Creative=Creative,BaySchist=Strata.BaySchist,StandingSchist=Strata.StandingSchist,Seed=seed,Epoch=epoch,Weather=weatherLead,
-                Terrain=land.Terrain,Berths=sites,Ground=land.Survey() };
+                QuestPin=(int)pin,Terrain=land.Terrain,Berths=sites,Ground=land.Survey() };
             w=large.Write();
             w.Bits((byte)Kind.Welcome,8);
             CrewWelcome.Walk(w,ref welcome);
@@ -403,6 +404,11 @@ namespace Heliopause
             seed=welcome.Seed;
             Strata.StandingSchist=welcome.StandingSchist;
             Begin(welcome.Number,welcome.Dock,welcome.Epoch,welcome.Weather,welcome.Berths,welcome.BaySchist);
+            // Start together without granting personal ore, equipment or points.
+            // A returning pilot keeps the quest chosen on their own flight.
+            if(coming==null && !core.Creative && game.Hull==ShipType.Swift &&
+                (Quest)welcome.QuestPin is Quest.Graphite or Quest.Steel or Quest.Lamp)
+                game.QuestPin=(Quest)welcome.QuestPin;
             return true;
         }
     }

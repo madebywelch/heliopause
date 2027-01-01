@@ -38,7 +38,7 @@ almanac/0357-release.webp	594b138a34bd	76904aba4493	Case Satellite
 almanac/0357-stitchcase.webp	2d8d920d5607	76904aba4493	Stitchcase
 almanac/0358-cover.webp	f16819cf88c9	8641c2aae177	Tidewillow
 almanac/0358-leafturner.webp	8d1d412454c1	8641c2aae177	Leafturner Tidewillow
-almanac/0358-sleeve.webp	33f258b1e61e	a6503988fe04	Swift
+almanac/0358-sleeve.webp	9d03966f2310	55b10248e660	Swift
 almanac/0360-taps.webp	69727dd7d7bb	6da8db99ab61	Leafturner Tidewillow
 almanac/0361-panels.webp	b05345bde50b	aa4a65694b79	Case Satellite
 almanac/0361-release.webp	223452ee1de9	aa4a65694b79	Satellite
@@ -66,11 +66,11 @@ almanac/0381-hatch.webp	1f314435ef9c	12c81281ff39	Swift	55b10248e660
 almanac/0381-lid.webp	b473b29526c1	12c81281ff39	Scanner
 almanac/0384-gun-dray.webp	a2d4d0bac2d6	b3748038a66c	Dray Dray-cabin Foam
 almanac/0384-gun-heron.webp	2d0ba35554fd	b3748038a66c	Heron Foam
-almanac/0384-gun-holder.webp	4d6cde018433	9c6b72d2397c	Swift Foam
+almanac/0384-gun-holder.webp	4d6cde018433	9c6b72d2397c	Swift Foam	0fc5ad4b4ba9
 almanac/0384-gun-kestrel.webp	4d8c28b72416	b3748038a66c	Kestrel Foam
-almanac/0384-gun-swift.webp	6b5d45be13cc	9c6b72d2397c	Swift Foam
+almanac/0384-gun-swift.webp	6b5d45be13cc	9c6b72d2397c	Swift Foam	0fc5ad4b4ba9
 almanac/0384-gun-turnstone.webp	24f4b9ac6210	b3748038a66c	Turnstone Foam
-almanac/0384-holder.webp	84aec3bd474b	9c6b72d2397c	Swift Foam
+almanac/0384-holder.webp	84aec3bd474b	9c6b72d2397c	Swift Foam	0fc5ad4b4ba9
 almanac/0388-animals.webp	3f1dfb971fdb	c7374d7fb80a	Scanner
 almanac/0390-mining.webp	36ab94911980	b5e25937af55	Tools Ore
 almanac/0391-dawnflush.webp	5cc527ce20b6	a1a3312db2d6	Dewneck Dawnflush
@@ -94,7 +94,7 @@ almanac/0447-press.webp	0ba8e0f02d64	efb12da25fec	Builder Home	5e3d1a456f5a
 almanac/0413-continue.webp	bb0e11c8d092	80b27e447e4d	Menu
 almanac/0413-menu.webp	6d8a0835177f	80b27e447e4d	Kestrel Menu
 almanac/0414-attributes.webp	25c00bf821da	6e8212f60bfc	Quests
-almanac/0451-door.webp	9cc094176cdf	e9f0b5d4eb02	Swift Quests
+almanac/0451-door.webp	9cc094176cdf	e9f0b5d4eb02	Swift Quests	0fc5ad4b4ba9
 almanac/0451-iron.webp	d99aa353237b	7208846562b0	Landscape
 almanac/almanac-answer.webp	5d8d2c8da3f1	~9583a3d7a3c6	Almanac Dray Kestrel	19fc26fbb84c
 almanac/basin.webp	656ad4feef6d	~10738b03e9d9	Landscape
@@ -263,7 +263,7 @@ almanac/oil-seep.webp	54e4391a1d91	c0a99d192cba	Swift	55b10248e660
 almanac/oil-tank.webp	fd310f6e5be1	~f84e4e2c4dc2	Home
 almanac/oil-transfer.svg	5eaef23ae5f5	af269ee3613b	Diagram
 almanac/orbit.webp	6fdd71352c18	78aab29374b3	Kestrel
-almanac/ores-field.webp	c85d40738159	19fc26fbb84c	Ore
+almanac/ores-field.webp	3ff0d563eb49	~0fc5ad4b4ba9	Ore
 almanac/ores-line.webp	d958b0f1fe0d	~67a109ba1f3d	Ore
 almanac/panewort-flower.webp	c1d23c60746f	~77cc5b449130	Panewort
 almanac/panewort-frost-low.webp	40075b63507b	~26d0125087cd	Panewort
@@ -293,16 +293,16 @@ almanac/power-heater.webp	81e5ceb28bdf	~4466d648af5a	Home Panel
 almanac/power-home-dusk.webp	f2d17a06ed0e	~c0e46011c606	Home	f48c51b3a8ae
 almanac/power-inside.webp	2529ff232f38	~c0e46011c606	Home	f48c51b3a8ae
 almanac/power-night-battery.webp	4fee073a1ff0	891606095dd2	Home
-almanac/power-port-open.webp	31190d905bef	a5100abc8d12	Swift Home
+almanac/power-port-open.webp	31190d905bef	a5100abc8d12	Swift Home	0fc5ad4b4ba9
 almanac/power-post.webp	cc8ebb8d8c50	a5100abc8d12	Home
 almanac/power-solar-dusk.webp	e05da5a542aa	~c0e46011c606	Home Solar	f48c51b3a8ae
 almanac/power-turbine.webp	7b357c3b632e	~c0e46011c606	Home	f48c51b3a8ae
 almanac/printer-oil.webp	46fe8f257bca	~4466d648af5a	Printer
 almanac/pump.svg	60707e4d1b92	~67a109ba1f3d	Diagram
 almanac/rain-below.webp	17544e0fbce6	~f84e4e2c4dc2	Swift Window Landscape	55b10248e660
-almanac/reedhart-face.webp	679441c1b885	~c0e46011c606	Reedhart
-almanac/reedhart-graze.webp	f557edd8e08e	~c0e46011c606	Reedhart
-almanac/reedhart.webp	aa9524eb8c15	~c0e46011c606	Reedhart
+almanac/reedhart-face.webp	4b659c5e7f1e	~0fc5ad4b4ba9	Reedhart
+almanac/reedhart-graze.webp	99a7cb20ffe8	~0fc5ad4b4ba9	Reedhart
+almanac/reedhart.webp	824389579af1	~0fc5ad4b4ba9	Reedhart
 almanac/reef.webp	57bba5c4b2cf	~10738b03e9d9	Landscape
 almanac/ridge.webp	7f632ecd92ea	~10738b03e9d9	Landscape
 almanac/ridgewhale-surface.webp	17947d261ca6	~c0e46011c606	Ridgewhale
@@ -328,7 +328,7 @@ almanac/sling.svg	b159c2d34be4	~67a109ba1f3d	Diagram
 almanac/solar-folded.webp	f8a2ac6ded07	~20cb357e6da7	Suit Home Solar
 almanac/solar-haul.webp	c9a2ff32bebd	~20cb357e6da7	Dray Crane Solar
 almanac/spare-air.webp	527970254af3	c0a99d192cba	Swift	55b10248e660
-almanac/start-door.webp	a8ee5ccc9324	a6503988fe04	Swift
+almanac/start-door.webp	e6180f3e20a0	55b10248e660	Swift
 almanac/start-hover.webp	07a92e46269a	c0a99d192cba	Swift	55b10248e660
 almanac/start-suit.webp	30625028bb8e	c0a99d192cba	Suit Landscape
 almanac/steel-card.webp	53920b0ef5de	08146e455804	Pack
@@ -474,13 +474,13 @@ almanac/0494-grove.webp	60b3871e4a1a	5b0ed2688f59	Landscape
 almanac/0496-name.webp	0cc96c22536a	f3c26b68ec97	Join
 almanac/0499-air.webp	db5f82173a91	777609a2a249	Panel
 almanac/0499-iron.webp	9845412abb74	777609a2a249	Landscape
-almanac/0499-pulse.webp	918a612320b0	ef2f669aba21	Swift Quests Ore
+almanac/0499-pulse.webp	918a612320b0	ef2f669aba21	Swift Quests Ore	0fc5ad4b4ba9
 almanac/0499-tear.webp	75ff509fbaeb	777609a2a249	Swift Panel	55b10248e660
 almanac/0499-bank.webp	d54f6c99f248	777609a2a249	Landscape
 almanac/0500-graphite.webp	3f431471454e	0c84a42145ce	Landscape
 almanac/0500-join.webp	ba8e3bce4bd2	0c84a42145ce	Join
 almanac/0500-seep.webp	9b921c564f23	0c84a42145ce	Oil-canister Landscape
-almanac/0503-coast.webp	eed53676a129	c0a99d192cba	Swift
+almanac/0503-coast.webp	3f043400ff44	55b10248e660	Swift
 almanac/0503-surf.webp	1ec568afb13d	4e3c59efab71	Landscape
 almanac/0504-launcher.webp	e41c1789c03d	1ece55be74d8	Join
 almanac/0504-report.webp	9886402622dc	1ece55be74d8	Report
@@ -498,3 +498,6 @@ almanac/0518-basalt.webp	dcac88ecb4b0	f025186b8d6c	Landscape
 almanac/oil-pump-cable.webp	4d112a51ba97	fe876434ac12	Pump
 almanac/0520-litter.webp	3c4017d688ae	7dcf9f5f2eb0	Tidewillow
 almanac/0521-skirt.webp	8df4dae8c0e5	42522a523ad4	Home
+almanac/0522-helm.webp	a0435bff5ca1	~0fc5ad4b4ba9	Swift Helm Ore Quests
+almanac/0522-iron.webp	990e4b538639	~e1ed7b17bd6a	Ore
+almanac/0522-soil.webp	3205ad447dd7	~e1ed7b17bd6a	Landscape

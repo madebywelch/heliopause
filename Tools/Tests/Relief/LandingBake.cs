@@ -239,7 +239,10 @@ namespace Heliopause
                 if (t.North>north+5) left++;
                 if (t.North<north-5) right++;
             }
-            if (left==0 || right==0) return default;
+            // A listed clearing still needs a grove within 42 m. At a wood
+            // edge the trees can stand on one side of the ramp.
+            bool oneSided = left==0 || right==0;
+            if (left+right<2 || (oneSided && !CheckList)) return default;
 
             // A single usable pad is enough. More empty ground earns nothing.
             for (int n = 18; n <= 36; n += 6)
@@ -305,8 +308,18 @@ namespace Heliopause
                 if (wet) water++;
             }
             // Count the union so a tree in front of a rock only fills one
-            // bearing. Keep some foliage away from the edges of the frame.
-            if (near==0 || closeWood==0 || far==0 || wood<4 || filled<6 || middle==0) return default;
+            // bearing.
+            // Keep a foreground and a vista. An opening onto visible
+            // water can frame the grove even with no tall tree straight ahead.
+            if (near==0 || far==0 || (wood==0 && water==0)) return default;
+            // Keep the full framing requirement for a fresh survey. Short
+            // trees and woods beyond 48 m can fill the view without a hit
+            // on these trunk rays. Flag listed views for inspection instead.
+            if (oneSided || closeWood==0 || wood<4 || filled<6 || middle==0)
+            {
+                if (!CheckList) return default;
+                Debug.Log($"RELIEF review ramp {x},{z} trees left/right {left}/{right} tree rays {wood} within 32 m {closeWood} middle {middle} filled {filled}");
+            }
             float score=3*Math.Min(water,4)+Math.Min(far,6)+Math.Min(closeWood,4)+Math.Min(filled,12)+Math.Min(middle,5)+bed.Grass;
             return (score,FormattableString.Invariant($"{x},{z},{y:F2},{left},{right},{open},{near},{wood},{far},{water},{closeWood}"));
         }

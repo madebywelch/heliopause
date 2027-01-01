@@ -20,14 +20,24 @@ namespace Heliopause
         internal static event Action<int,double,double,float> Cleared;
         internal static void Clear(int world,double east,double north,float radius) => Cleared?.Invoke(world,east,north,radius);
 
-        public static bool Occupied(int world,double east,double north,float radius)
+        internal static void Clear(HomeSite site,ushort key)
+        {
+            site.Plan(HomeShape.Centre(key),out double e,out double n);
+            // Include the far corner of a rotated floor and its shrub margin.
+            Clear(site.Anchor.World,e,n,(HomeShape.Cell*.5f+2.5f)*Mathf.Sqrt(2));
+        }
+
+        public static bool Occupied(int world,double east,double north,float radius) =>
+            Occupied(world,east,north,radius,0);
+
+        static bool Occupied(int world,double east,double north,float radius,float floorMargin)
         {
             if(Ledger==null) return false;
             var sites=Ledger.Sites;
             for(int i=0;i<sites.Count;i++)
             {
                 var site=sites[i];
-                if(site.Anchor.World==world && site.Covers(east,north,radius)) return true;
+                if(site.Anchor.World==world && site.Covers(east,north,radius,floorMargin)) return true;
             }
             return false;
         }
@@ -49,8 +59,6 @@ namespace Heliopause
             return false;
         }
 
-        // A trunk may stand beside a wall, just as the builder allows it. A
-        // broad fern needs a step more, and grass only stays from under a floor.
         // How deep a body of this size would stand in a home. Animals ask before
         // every step. Zero is clear of it.
         internal static float Inside(int world,double east,double north,float margin)
@@ -66,8 +74,15 @@ namespace Heliopause
             return deep;
         }
 
-        internal static bool Overgrown(int world,double east,double north,int species) =>
-            Ledger!=null && Ledger.Sites.Count>0 && (Occupied(world,east,north,species switch { 0=>.25f, 1=>1.1f, _=>.1f }) || species==1 && Driven(world,east,north));
+        internal static bool Overgrown(int world,double east,double north,int species)
+        {
+            if(Ledger==null || Ledger.Sites.Count==0) return false;
+            // Keep half a metre clear around rooms, allowing for branches
+            // and spreading leaves beyond the root. Plates keep their own rim.
+            float floorMargin=.5f+(species switch { 0=>2.5f, 1=>2f, 2=>1.1f, 3=>.65f, _=>.5f });
+            float radius=species switch { 0=>.25f, 1=>1.1f, _=>.1f };
+            return Occupied(world,east,north,radius,floorMargin) || species==1 && Driven(world,east,north);
+        }
 
         // Robots turn here with a plate on the rack. Grass lies down under them, a fern would stand through it.
         static bool Driven(int world,double east,double north)
@@ -647,11 +662,11 @@ namespace Heliopause
             }
             if(change.Action is HomeAction.Lift or HomeAction.Strip or HomeAction.Frame or HomeAction.Print or HomeAction.Oil) return;
             if(change.Action==HomeAction.Cable) Plugged(site,change);
-            if(change.Action is HomeAction.Move or HomeAction.Bundle && HomeShape.Level(change.Kind)) Clear(site,change.Key);
+            if(change.Action is HomeAction.Move or HomeAction.Bundle && HomeShape.Level(change.Kind)) Homes.Clear(site,change.Key);
             // Nothing is mown for a frame, so what is drawn and taken back leaves no bald patch.
             if(change.Faces!=null)
                 foreach(var (was,now) in change.Faces)
-                    if(HomeShape.Level(now.Kind) && !now.Framed && (was.Framed || was.Kind==HomeKind.None)) Clear(site,now.Key);
+                    if(HomeShape.Level(now.Kind) && !now.Framed && (was.Framed || was.Kind==HomeKind.None)) Homes.Clear(site,now.Key);
             var v=Follow(site);
             v.Stale|=!door;
             if(change.Action==HomeAction.Place && change.Kind==HomeKind.Turbine) Shy(site,change.Fitting);
@@ -669,9 +684,9 @@ namespace Heliopause
                         v.Deploy.Add(change.Fitting);
                     if(!HomeShape.Fitted(change.Kind)) v.Rising[change.Key]=(Time.time,Unfold);
                     // A crate or fitting often lands 4 to 6 metres from the builder.
-                    Cue(setting.Next(),where,VesselAudio.Answer,3.6f);
+                    Cue(setting.Next(),where,VesselAudio.Answer,3.6f,workshop:true);
                     break;
-                case HomeAction.Bundle: Cue(latching.Next(),where,VesselAudio.Answer,3.6f); break;
+                case HomeAction.Bundle: Cue(latching.Next(),where,VesselAudio.Answer,3.6f,workshop:true); break;
                 case HomeAction.Remove: Cue(latching.Next(),where,VesselAudio.Answer); break;
                 case HomeAction.Fold: Cue(sheet,where,.7f); break;
                 case HomeAction.SetState:
@@ -679,12 +694,6 @@ namespace Heliopause
                     // Doors tell their own sound once they move.
                     break;
             }
-        }
-
-        static void Clear(HomeSite site,ushort key)
-        {
-            site.Plan(HomeShape.Centre(key),out double e,out double n);
-            Homes.Clear(site.Anchor.World,e,n,3.4f);
         }
 
         // A run of panels goes up one after another, frames quickly and skins at
@@ -744,8 +753,10 @@ namespace Heliopause
         internal HomeSite NearestOwn(float range)
         {
             HomeSite best=null;
-            foreach(var site in Ledger.Sites)
+            var sites=Ledger.Sites;
+            for(int i=0;i<sites.Count;i++)
             {
+                var site=sites[i];
                 if(site.Anchor.World!=OceanWorld.World || !MayBuild(game.FreightPeer,site.Owner) || game.InOrbit) continue;
                 float d=FreightRoute.Offset(game,site.Anchor.East,site.Anchor.North).magnitude;
                 if(d>range) continue;
@@ -763,12 +774,13 @@ namespace Heliopause
             return true;
         }
 
-        internal void Cue(AudioClip clip,Vector3 at,float gain,float near=1.2f)
+        internal void Cue(AudioClip clip,Vector3 at,float gain,float near=1.2f,bool workshop=false)
         {
             if(!clip || game.Settings.steps<=0) return;
             var source=voices[voice=(voice+1)%voices.Length];
             source.transform.position=at;
             source.minDistance=near;
+            source.outputAudioMixerGroup=workshop?VesselAudio.Workshop:null;
             source.volume=1;
             source.Strike(clip,gain*game.Settings.steps);
         }

@@ -26,7 +26,7 @@ export default {
     },
     {
       heading: "Still, then gone",
-      body: "If Swift starts up or lands nearby, the pair dives for cover. Approach on foot and a Ferndiver stands dead still. Come closer and it bolts in a zigzag, 30 to 50 m, and stops behind cover. The white under the tail is often all you see. Then it turns round, looks back and barks once.",
+      body: "If Swift starts up or lands nearby, the pair dives for cover. Approach on foot and a Ferndiver stops with its head up and one forefoot raised. Every few seconds it stamps and flicks its white tail. Come closer and it bolts in a zigzag, 30 to 50 m, and stops behind cover. The white under the tail is often all you see. Then it turns round, looks back and barks once.",
       picture: {
         src: "/ferndiver-tail.webp",
         alt: "An adult Ferndiver from behind, with a raised tail and a white rump.",

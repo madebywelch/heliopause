@@ -5,7 +5,7 @@ using Tool=Heliopause.Inventory.Tool;
 namespace Heliopause
 {
     internal enum QuestStage { None, Supplies, Craft, Belt, Stow, Select, Place, Connect, Melt, PickBox, LowerBox, HangBox }
-    internal enum OilTarget { None, Seep, Inlet }
+    internal enum OilTarget { None, Seep, Inlet, Pump }
 
     // The display can match the active control without parsing translated instructions.
     internal readonly struct QuestStep
@@ -620,7 +620,12 @@ namespace Heliopause
                 if(idQuest==Quest.Room && home && !onSite && site.Cable.Carrier<0 && !site.Cable.Plugged) return ReturnHome();
                 bool port=Home.CableTarget(site,out _);
                 if(!port && !site.Cable.Plugged && (site.Cable.Carrier<0 || Home.Carried==site) && Home.PumpInReach(site))
-                    return "Unplug the power cable at the oil pump.";
+                {
+                    // CarryPrompt takes priority over the pump's unplug action.
+                    if(Home.Carried is HomeSite carried)
+                        return new(PumpCableStow(carried),HomeKind.PowerPost,stage:QuestStage.Stow);
+                    return new("Unplug the power cable at the oil pump.",oil:OilTarget.Pump);
+                }
                 if(site.Cable.Carrier==FreightPeer && !port)
                 {
                     string reel=shelter?"shelter socket beside the door":"power post";

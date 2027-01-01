@@ -17,7 +17,7 @@ import {
 export default {
   name: "Ores",
   since: "0070",
-  changed: "0521",
+  changed: "0522",
   related: [
     "cellarer",
     "soil-hose",
@@ -55,16 +55,16 @@ export default {
   ],
   hero: {
     src: "/ores-field.webp",
-    alt: "Green copper rocks break through the rust-coloured ground on Vesper.",
+    alt: "Bright green and blue patches cover a line of copper rocks on Vesper.",
   },
   sections: [
     {
       // Runtime/OreSweep.cs (QuestReturn, Tick), PulseOverlay.cs (ScanMarks, LabelDeposits).
       heading: "From the air",
-      body: "A new journey starts with the helm scanner set to Ore. If it reads Wildlife, press N to switch. Choose PULSE or press Tab. On a controller, open More with D-pad down and choose Scan pulse.\nIf your pinned quest needs ore, the first pulse follows the nearest matching deposit in range. On Vesper, if no match is in range, the scanner can still point to the nearest surveyed deposit of graphite, quartz or copper matching your quest.\nThe left screen shows the selected deposit’s sign and name. Look for three stripes beside IRON. When a deposit lights up, a line points from its name and distance to the glowing outline. If several veins of the same ore share a label, it gives the distance to the nearest one.",
+      body: "A new journey starts with the helm scanner set to Ore. If it reads Wildlife, press N to switch. Choose PULSE or press Tab. On a controller, open More with D-pad down and choose Scan pulse.\nIf your pinned quest needs ore, the first pulse follows the nearest matching deposit in range. On Vesper, if no match is in range, the scanner can still point to the nearest surveyed deposit of graphite, quartz or copper matching your quest.\nOn Swift’s right screen, match the sign beside the deposit’s name to your visor. Look for three stripes beside IRON. When a deposit lights up, a line points from its name and distance to the glowing outline. If several veins of the same ore share a label, it gives the distance to the nearest one.",
       picture: {
-        src: "/0472-scope.webp",
-        alt: "Swift’s left screen shows three stripes beside IRON and a turn of 30° to the right.",
+        src: "/0522-helm.webp",
+        alt: "The Ore screen shows GRAPHITE beside two stacked layers and a turn of 36° to the left.",
       },
     },
     {
@@ -81,7 +81,7 @@ export default {
       // Runtime/OreSweep.cs (GlowSeconds), PlaceMarks.cs (DrawFollowed), FreightPin.cs (DrawPin, ClearSwiftPost).
       // Runtime/JourneyStart.cs (bay, Start.Matches, Finds, Showings), Journey.cs (BaySchist).
       heading: "Follow a marker",
-      body: "On new journeys from build 0466, the first graphite deposit is about 600 to 700 m from Swift’s starting site. On older Swift journeys, choose Continue to use the original survey marks for graphite, quartz and copper again. Pin Find graphite before you pulse. The ore your quest needs stands out. Look straight at a fainter mark to bring it into view.\nThe glow fades after ten seconds. On the left screen, squares mark ore and rings mark liquids. Select a square or choose NEXT. Match the sign beside the name to your visor. Follow STEER until it reads AHEAD. In Swift, the selected label slides clear of the centre pillar as you turn.\nIf your pinned quest covers the deposit, steer towards the arrow beside the quest until the ore marker comes back into view. Direct gives the straight-line distance to the deposit.",
+      body: "On new journeys from build 0466, the first graphite deposit is about 600 to 700 m from Swift’s starting site. On older Swift journeys, choose Continue to use the original survey marks for graphite, quartz and copper again. Pin Find graphite before you pulse. The ore your quest needs stands out. Look straight at a fainter mark to bring it into view.\nThe glow fades after ten seconds. On the right screen, squares mark ore and rings mark liquids. Select a square or choose NEXT. Match the sign beside the name to your visor. Follow STEER until it reads AHEAD. In Swift, the selected label slides clear of the centre pillar as you turn.\nIf your pinned quest covers the deposit, steer towards the arrow beside the quest until the ore marker comes back into view. Direct gives the straight-line distance to the deposit.",
       picture: {
         src: "/drawing-0466-survey.webp",
         alt: "At the main landing site, quartz lies north of Swift, graphite farther north and copper southeast.",
@@ -125,6 +125,15 @@ export default {
       picture: {
         src: "/drawing-0514-aim.webp",
         alt: "The graphite mark starts to the right of the digging circle. Aim down and right until the circle covers the spot beneath the mark.",
+      },
+    },
+    {
+      // Shore/Outcrop.hlsl, Shards.cs, Strata.hlsl.
+      heading: "Iron or copper?",
+      body: "Follow rust uphill to Banded iron. Its red and grey layers wrap around chipped edges. Copper ore has a bright green and blue crust that stands out from a distance.",
+      picture: {
+        src: "/0522-iron.webp",
+        alt: "Red and grey bands run across broken rock and down the opposite wall of an iron pit.",
       },
     },
     {

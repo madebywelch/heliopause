@@ -1186,6 +1186,14 @@ namespace Heliopause
             for(int i=Count-1;i>=0;i--) if(Array.IndexOf(herds,animals[i].pose.Herd)<0) Remove(i);
         }
 
+        // Muster starts with the last seat. Give both staged animals the same
+        // bed as a surveyed pair, even if Put moved one clear of a trunk.
+        internal void PairBed(uint pair,double east,double north)
+        {
+            for(int i=0;i<Count;i++)
+                if(animals[i].pose.Herd==pair) (animals[i].homeX,animals[i].homeZ)=(east,north);
+        }
+
         // An animal of a given place, sex and share of its life, wherever wanted.
         internal uint Put(uint family,int species,int seat,double x,double z,float heading,bool male,float share,int mother,bool hungry=false,bool lying=false)
         {

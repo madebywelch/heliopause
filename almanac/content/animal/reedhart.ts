@@ -5,7 +5,7 @@ export default {
   name: "Reedhart",
   keywords: ["six legs", "long neck", "striped deer"],
   since: "0008",
-  changed: "0368",
+  changed: "0522",
   related: ["vesper", "vesper-plants", "riftstalker", "frostback"],
   summary:
     "The Reedhart is a striped, long-necked grazer on six legs that lives in herds on the wet meadows of Vesper.",
@@ -13,15 +13,15 @@ export default {
   facts: animalFacts("reedhart", "1.2"),
   hero: {
     src: "/reedhart.webp",
-    alt: "A striped Reedhart stands on six thin legs with its neck up, another one grazing behind it.",
+    alt: "A striped Reedhart rests with its legs folded in the grass and its long neck raised.",
   },
   sections: [
     {
       heading: "Meadow and water",
-      body: "A herd keeps to gentle, damp ground beside a shore or a wet hollow. It walks down to the water, grazes on Ribbon Sedge, and lies down on a bed close by. The grown males stand apart from the rest until the rut.",
+      body: "Up close, look for short locks of hair along the stripes. A herd keeps to gentle, damp ground beside a shore or a wet hollow. It walks down to the water, grazes on Ribbon Sedge, and lies down on a bed close by. The grown males stand apart from the rest until the rut.",
       picture: {
         src: "/reedhart-graze.webp",
-        alt: "A Reedhart bends its long neck down to a tuft of grass on a green plain.",
+        alt: "Striped Reedharts stand together among low ferns on an open plain.",
       },
     },
     {
@@ -41,7 +41,7 @@ export default {
       body: "Spend 3 quiet minutes near a calm herd to earn trust. Choose an adult without young. Plant Ribbon Sedge on suitable ground at least half a metre away and less than 5 m from it. Leave a clear path. With empty hands, stand still within 6 m and aim at its chest. “Sedge taking root” means you can wait here.",
       picture: {
         src: "/reedhart-face.webp",
-        alt: "A Reedhart with a red ear and dark neck quills stands with its head up.",
+        alt: "Low sunlight picks out a Reedhart’s long muzzle, pointed ears and dark stripe down the neck.",
       },
     },
     {

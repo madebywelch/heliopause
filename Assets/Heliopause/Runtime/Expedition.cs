@@ -1111,14 +1111,15 @@ namespace Heliopause
         internal bool AtFoamSocket => focus==Use.Foam && !Foam.Filler.AtHolder;
         internal bool CallingShip { get; private set; }
 
+        static readonly string PickupPrompt=$"Hold E for {CallHold}s   Call the ship to pick you up";
+
         void OfferReturn()
         {
             focus=Use.Return;
             doorAimed=null;
             // Full hands have a line of their own, and it must not hide this one.
             CallingShip=called>0 || !Fall.AtDoor(out boardingDeck);
-            string action=!CallingShip ? "E   Climb aboard" : ShipComing ? "The ship is coming for you" :
-                $"Hold E for {CallHold}s   Call the ship to pick you up";
+            string action=!CallingShip ? "E   Climb aboard" : ShipComing ? "The ship is coming for you" : PickupPrompt;
             if(called>0 && !ShipComing) action+=$"   {Mathf.FloorToInt(100*(float)called/CallHold)}%";
             if(Home.Carried!=null) action+="    Boarding drops the plug";
             Prompt=action+(Prompt.Length>0 ? "     "+Prompt : "");

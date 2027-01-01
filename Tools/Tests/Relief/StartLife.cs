@@ -60,7 +60,7 @@ namespace Heliopause
                             // Middle of the three cover distances. Wait behind cover.
                             a.stood=Refuge/8.2f+16+20*Herd.Vigilance(p.Id^0x51u);
                         }
-                        a.down=d<Freeze*light && still<75;
+                        a.down=d<Freeze*light && still<45;
                     }
                     else if(!a.shipward && d<(still>12?2.5f:FaunaTemper.Of(p.Species).Leave*(a.member.Running?1.35f:1)))
                         p.Alert=away.normalized;

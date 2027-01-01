@@ -59,6 +59,8 @@ namespace Heliopause
             public SunClock sun;
             public double now;
             public float near,mid,far;
+            public FixedList64Bytes<Vector2> matSpans;
+            public float twoPixelRange;
             public bool meadow;
             public float distantCoverage;
             public int species,firstLine,patches;
@@ -128,7 +130,22 @@ namespace Heliopause
                 // beyond ground range.
                 float range=species==0 ? distance-(1-VerticalTreeScale*VerticalTreeScale)*delta.y*delta.y : distance;
                 if(range>=limit || !survey && !view.Visible(delta,distance,margin,shadows)) return false;
-                float reach=math.sqrt(range)/far;
+                float end=far;
+                if(twoPixelRange>0)
+                {
+                    // Retain the usual soft fade, even for a small or bitten runner.
+                    var dimensions=matSpans[plant.line-firstLine];
+                    float span=dimensions.x;
+                    if(hidden>0)
+                    {
+                        Shy.Pose(hidden,out float fold,out float tall,out _);
+                        // Only the vertical part can stretch as the leaves fold.
+                        span=math.sqrt(fold*fold*span*span+(tall*tall-fold*fold)*dimensions.y*dimensions.y);
+                    }
+                    end=math.min(end,twoPixelRange*plant.scale*span);
+                    if(range>=end*end || end<=0) return false;
+                }
+                float reach=math.sqrt(range)/end;
                 // A ragged limit keeps the meadow from ending on an arc.
                 if(meadow) reach/=math.lerp(SedgeInner/SedgeOuter,1,Hash01(plant.lineageSite));
                 else if(species==3) reach/=.80f+.20f*math.frac(plant.site*.754878f);
@@ -376,6 +393,10 @@ namespace Heliopause
                 handle=new Sprout {
                     posed=posed,beds=beds,hooves=field.hooves,plants=plants,shoots=shoots,poses=poses,weights=weights,life=life,
                     ranges=ranges,tally=tally,view=field.view,inverse=field.forest.rotation,camera=camera,
+                    // At 1080p two pixels subtend 2 / focal length in metres per metre.
+                    matSpans=field.matSpans,
+                    twoPixelRange=species==2 && field.matSpans.Length>0
+                        ? 270f/Mathf.Tan(.5f*Mathf.Deg2Rad*field.game.eyes.fieldOfView) : 0,
                     near=layer.near*Shape,mid=layer.mid*Shape,far=reach*(species==0?1:Distance),meadow=meadow,
                     // Fade the silhouette above the horizon before dropping the extra range.
                     distantCoverage=species==0 && field.world==0 && field.view.cone!=Vector3.zero

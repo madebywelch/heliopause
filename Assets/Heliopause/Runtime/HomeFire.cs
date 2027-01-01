@@ -102,21 +102,33 @@ namespace Heliopause
                 ref readonly var row=ref Smelt.Table[i];
                 int count=store.Holds(row.Input);
                 if(count==0) continue;
-                if(count<row.Batch) return glass?($"Needs {row.Batch-count} Keepnuts","Keepnut charcoal"):("Keepnut charcoal",$"Needs {row.Batch-count} more Keepnuts");
+                if(count<row.Batch)
+                {
+                    int need=row.Batch-count;
+                    string nuts=need==1?"1 Keepnut":$"{need} Keepnuts";
+                    return glass?("Needs "+nuts,"Keepnut charcoal"):($"Add {nuts} for Carbon","");
+                }
                 int lack=oven.Lacks(store,i);
                 if(lack<0) return HomeField.Cold(site)?("Needs power",HomeField.PowerTip(site,creative)):
                     (Items.Of(Stuff.Item(row.Makes)).Name,"Lights up");
                 var part=row.With[lack];
                 string product=Items.Of(Stuff.Item(row.Makes)).Name;
-                string missing=Crafting.Plain(part.Ore)+(part.Or!=Matter.Air?" or "+Crafting.Plain(part.Or).ToLowerInvariant():"");
-                return glass?("Needs "+missing.ToLowerInvariant(),product):(product+" lacks",missing);
+                if(glass)
+                {
+                    string missing=Crafting.Plain(part.Ore)+(part.Or!=Matter.Air?" or "+Crafting.Plain(part.Or):"");
+                    return ("Needs "+missing.ToLowerInvariant(),product);
+                }
+                // Start takes one whole lump when the saved fraction is too small.
+                string input="1 "+Items.Of(Stuff.Item(part.Ore)).Name;
+                if(part.Or!=Matter.Air) input+=" or 1 "+Items.Of(Stuff.Item(part.Or)).Name;
+                return ($"Add {input} for {product}","");
             }
             // Ore that only goes with another one.
             foreach(var row in Smelt.Table) foreach(var part in row.With)
                 foreach(var ore in new[]{part.Ore,part.Or})
                     if(ore!=Matter.Air && store.Holds(Stuff.Item(ore))>0) return glass?
                         ("Needs "+Crafting.Plain(row.Main).ToLowerInvariant(),Items.Of(Stuff.Item(row.Makes)).Name):
-                        (Crafting.Plain(ore),"Waits for "+Crafting.Plain(row.Main).ToLowerInvariant());
+                        ($"Add {row.Batch} {Items.Of(row.Input).Name} for {Items.Of(Stuff.Item(row.Makes)).Name}","");
             if(glass) return ("Needs ore","");
             return HomeField.Cold(site)?("Needs power",HomeField.PowerTip(site,creative)):
                 ("Cold","Ore goes in above, bars come out below");
@@ -125,7 +137,7 @@ namespace Heliopause
         internal static string Fire(HomeSite site,ushort id,bool brief=false,bool creative=false)
         {
             var (title,detail)=FireReading(site,id,false,creative,out _,out bool dark,out _);
-            if(brief && !dark && Furnaces.Of(site,id).State.Running) return title;
+            if(detail.Length==0 || brief && !dark && Furnaces.Of(site,id).State.Running) return title;
             return title+"    "+detail;
         }
 

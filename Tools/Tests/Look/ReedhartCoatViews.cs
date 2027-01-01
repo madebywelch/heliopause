@@ -54,6 +54,11 @@ namespace Heliopause
         static double SunAt(float degrees,bool rising)
         {
             RunChecks.Shore(new System.Random(400),out double e,out double n,out _);
+            return SunAt(degrees,rising,e,n);
+        }
+
+        static double SunAt(float degrees,bool rising,double e,double n)
+        {
             float Height(double t) => Mathf.Asin(SolarSystem.Surface(0,e/OceanWorld.Radius,n/OceanWorld.Radius,5,t).Direction.y)*Mathf.Rad2Deg;
             double step=SolarSystem.Period/2000,now=BinarySystem.Time;
             for(double t=now+step;t<now+2*SolarSystem.Period;t+=step)

@@ -480,11 +480,14 @@ namespace Heliopause
             hill.Port=false;
             Check(Ask(CableAsk.Connect,0,0,HomeLever.FromShip)==HomeRefusal.Reach && Ask(CableAsk.Connect,1)==HomeRefusal.Changed,"it only goes into a port within reach");
             hill.Port=true;
+            var feet=new Vector3(9,-.4f,3);
+            site.Cable.Spot=feet;
             Check(Ask(CableAsk.Connect,0,0,HomeLever.FromShip)==HomeRefusal.None && site.Cable.Ship==0 && site.Cable.Carrier==-1 && site.Cable.Lever==HomeLever.FromShip,"and feeds the home at once");
             Check(Ask(CableAsk.Lever,1,0,HomeLever.Off,HomeLever.ToShip)==HomeRefusal.Changed && Ask(CableAsk.Lever,1,0,HomeLever.ToShip,HomeLever.FromShip)==HomeRefusal.None,"a lever that somebody moved first is not moved again");
             Check(Do(ledger,hill,site,HomeKind.None,0,0,HomeAction.Remove,0,1,HomeKind.PowerPost)==HomeRefusal.Plugged,"the post stays while its cable is out");
             ledger.Release(site,CableEnd.Left);
-            Check(site.Cable.Lies && !site.Cable.Plugged && site.Cable.Carrier==-1 && site.Cable.Count==1,"a departing ship leaves the plug on the ground");
+            Check(site.Cable.Lies && !site.Cable.Plugged && site.Cable.Carrier==-1 && site.Cable.Count==1 && site.Cable.Spot==feet,
+                "a ship leaving before Watch drops the plug where it was carried");
             Check(Ask(CableAsk.Stow)==HomeRefusal.None && site.Cable.Free && Ask(CableAsk.Stow)==HomeRefusal.Changed,"the loose cable reels in once");
             // Down to a quarter and no further.
             var bank=Bank(2,12);
@@ -627,6 +630,19 @@ namespace Heliopause
             host.Power.Set(1,true,HomePower.Battery);
             guest.Power.Level(guest,host.Power.Charges(),0);
             Check(guest.Power.Of(1)==HomePower.Battery && guest.Power.Of(2)==0,"a guest reads a full and an empty battery apart");
+            string Meter(double kWh) => $"{100*kWh/HomePower.Battery:0}% {kWh:0.0}";
+            foreach(double boundary in new[]{5.46,5.45,.00001})
+            {
+                host.Power.Set(1,true,boundary-.00001);
+                host.Power.Set(2,true,boundary+.00001);
+                var charges=host.Power.Charges();
+                guest.Power.Level(guest,charges,0);
+                foreach(ushort id in new ushort[]{1,2})
+                    Check(Meter(host.Power.Of(id))==Meter(guest.Power.Of(id)) && (host.Power.Of(id)>0)==(guest.Power.Of(id)>0),
+                        $"guest charge agrees on both sides of {boundary} kWh");
+                Check(!HomePower.SameCharge(BitConverter.ToUInt16(charges,2),BitConverter.ToUInt16(charges,HomePower.ChargeBytes+2)),
+                    $"send a meter change across {boundary} kWh");
+            }
             var moved=CrewHomes.Moved(3,9,1.5,.5,100);
             using var r=new BinaryReader(new MemoryStream(moved));
             Check(r.ReadByte()==(byte)CrewHomes.Kind.Moved && r.ReadByte()==3 && r.ReadByte()==9 && r.ReadDouble()==1.5 && r.ReadDouble()==.5 && r.ReadDouble()==100,"a ship reports totals, never steps");

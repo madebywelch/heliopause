@@ -7,7 +7,7 @@ namespace Heliopause
     // through, and a line covers a drop or a wall that no staircase fits.
     public sealed partial class Expedition
     {
-        Vector3 HatchSill => Model ? Hull.Side.Sill : new(2.45f,.05f,-3.32f);
+        Vector3 HatchSill => Model ? ObservedHull.Side.Sill : new(2.45f,.05f,-3.32f);
         Vector3 HatchHead => HatchSill+Vector3.up*1.9f;
 
         // The soil covers the opening when it stands above its lower edge, which
@@ -130,8 +130,8 @@ namespace Heliopause
         bool AimWreck(Ray ray)
         {
             byRamp=bySteps=false;
-            if(Hovering || Crew.Visiting) return false;
-            if(Outside && open && !Afloat && Hull==ShipType.Swift && steps.BelowSteps(transform.position,Feet.LocalUp) &&
+            if(Hovering || Crew.Visiting && seal.enabled) return false;
+            if(Outside && open && !Afloat && ObservedHull==ShipType.Swift && steps.BelowSteps(transform.position,Feet.LocalUp) &&
                 HatchCover<=Passable && (!Local.Embedded || Local.SoilOver(Rotation,HatchSill)<=BankChokes))
             {
                 float grasp=ReachFor(Use.ClimbIn);
@@ -142,7 +142,7 @@ namespace Heliopause
                     return bySteps=true;
                 }
             }
-            if(!(Local.Embedded || steps.Stranded)) return false;
+            if(Crew.Visiting || !(Local.Embedded || steps.Stranded)) return false;
             if(ReachHold(ray)) return byRamp=true;
             float cover=HatchCover;
             if(steps.WalkedThrough) return AimBuried(ray,cover);
@@ -338,7 +338,7 @@ namespace Heliopause
 
         void Squeeze(Vector3 feet,bool into,Vector3? stern=null)
         {
-            if(!stern.HasValue)
+            if(!stern.HasValue && !Crew.Visiting)
             {
                 doorsLocked=false;
                 RequestHatch(true);
@@ -346,19 +346,20 @@ namespace Heliopause
             // When only the stair is out of reach, follow the line through
             // the clear doorway. A buried doorway may need a different gap.
             bool hanging=!stern.HasValue && !Local.Embedded;
-            var door=Hull.Entry;
+            var hull=ObservedHull;
+            var door=hull.Entry;
             var gap=hanging ? new Vector3(door.Out*door.Seal,Height-.12f,door.Z) : stern ?? HatchMiddle;
             // Through whatever the earth has left open.
             float least=float.PositiveInfinity;
             for(int i=0;!hanging && !stern.HasValue && i<9;i++)
             {
-                var p=HatchSill+new Vector3(-.9f*Hull.Side.Out.x,.45f+.5f*(i/3),.4f*(i%3-1));
+                var p=HatchSill+new Vector3(-.9f*hull.Side.Out.x,.45f+.5f*(i/3),.4f*(i%3-1));
                 float over=Local.SoilOver(Rotation,p)+.3f*(p-HatchMiddle).magnitude;
                 if(over<least) { least=over; gap=p; }
             }
             var up=into ? Vector3.up : Quaternion.Inverse(Rotation)*Vector3.up;
             float heading=stern.HasValue ? 0 : (Quaternion.Inverse(into ? Quaternion.identity : GravityMotor.Level(up))*Quaternion.LookRotation(
-                Vector3.ProjectOnPlane(into ? -Hull.Side.Out : feet-HatchSill,up))).eulerAngles.y;
+                Vector3.ProjectOnPlane(into ? -hull.Side.Out : feet-HatchSill,up))).eulerAngles.y;
             float distance=(feet-transform.position).magnitude;
             passage=new WayThrough { line=hanging, stern=stern.HasValue, eye=eyes.transform.position, look=eyes.transform.rotation, feet=transform.position, turn=transform.rotation, gap=gap,
                 end=feet, yaw=heading, pitch=into ? 4 : -4, span=hanging ? Mathf.Max(.85f,.5f*distance) : Mathf.Clamp(.68f+.06f*distance,.8f,1.9f),
@@ -371,6 +372,12 @@ namespace Heliopause
         void Pass(float dt)
         {
             ref var p=ref passage;
+            // If the captain shuts the door before we reach it, let go.
+            if(Crew.Visiting && seal.enabled && Outside)
+            {
+                EndPassage();
+                return;
+            }
             if(!p.stern && open && slide<(p.line ? .98f : DoorAside)) return;
             p.time+=dt;
             float u=Mathf.Clamp01(p.time/p.span);
@@ -380,7 +387,7 @@ namespace Heliopause
             {
                 p.pulls++;
                 sounds.Scrape(.7f);
-                if(!p.stern && HatchCrowded) weather.Crash.Crumble(this,p.gap+Hull.Side.Out*.8f,5);
+                if(!p.stern && HatchCrowded) weather.Crash.Crumble(this,p.gap+ObservedHull.Side.Out*.8f,5);
             }
             var through=p.stern ? Vector3.forward : (p.end.x>p.feet.x ? Vector3.right : Vector3.left);
             Vector3 Way(Vector3 from,Vector3 by,Vector3 to)
@@ -402,14 +409,19 @@ namespace Heliopause
             if(!p.line && !p.stern && leaving==s>=.5f)
             {
                 float k=leaving ? 2*s-1 : 2*s;
-                var aside=Vector3.ProjectOnPlane((leaving ? top : p.eye)-p.gap,Hull.Side.Out);
-                seen+=Hull.Side.Out*(4*k*(1-k)*Mathf.Min(.8f,.3f*aside.magnitude));
+                var aside=Vector3.ProjectOnPlane((leaving ? top : p.eye)-p.gap,ObservedHull.Side.Out);
+                seen+=ObservedHull.Side.Out*(4*k*(1-k)*Mathf.Min(.8f,.3f*aside.magnitude));
             }
             eyes.transform.SetPositionAndRotation(ClearBank(seen),look*Quaternion.Euler(2*effort*Mathf.Sin(6*Mathf.PI*u),0,5*effort*Mathf.Sin(3*Mathf.PI*u)));
             if(u<1) return;
             (yaw,pitch)=(p.yaw,p.pitch);
-            p.span=0;
             transform.position=p.end;
+            EndPassage();
+        }
+
+        void EndPassage()
+        {
+            passage.span=0;
             Feet.Reset();
             transform.rotation=Feet.Facing(yaw);
             eyes.transform.SetLocalPositionAndRotation(new Vector3(0,Height,.11f),Quaternion.Euler(pitch,0,0));
@@ -460,7 +472,7 @@ namespace Heliopause
             return false;
         }
 
-        bool Beyond(Vector3 feet) => Hull.Walls?.Outside(feet) ?? Engineering.Outside(feet);
+        bool Beyond(Vector3 feet) => ObservedHull.Walls?.Outside(feet) ?? Engineering.Outside(feet);
 
         void ClimbOut()
         {
@@ -485,9 +497,10 @@ namespace Heliopause
                 return;
             }
             // Just inside the door, or further in where something stands there.
-            var feet=bySteps || !Local.Embedded ? Hull.Side.Landing : Model ? new Vector3(1.5f*Hull.Entry.Out,.04f,Hull.Entry.Z) : new Vector3(0,.035f,-1.82f);
+            var hull=ObservedHull;
+            var feet=bySteps || !Local.Embedded ? hull.Side.Landing : Model ? new Vector3(1.5f*hull.Entry.Out,.04f,hull.Entry.Z) : new Vector3(0,.035f,-1.82f);
             if(Physics.CheckCapsule(feet+Vector3.up*(motor.radius+.06f),feet+Vector3.up*(Feet.StandingHeight-motor.radius),motor.radius,
-                Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore)) feet=Model ? Kestrel.Spawn : new Vector3(0,.035f,-1.82f);
+                Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore)) feet=Model ? hull.Deck?.Spawn ?? Kestrel.Spawn : new Vector3(0,.035f,-1.82f);
             Squeeze(feet,true);
         }
     }

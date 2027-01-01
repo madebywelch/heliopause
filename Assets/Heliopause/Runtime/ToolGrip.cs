@@ -66,6 +66,50 @@ namespace Heliopause
             return renderer;
         }
 
+        // Footing poses the free arm before LateUpdate. Blend joint rotations so
+        // the elbow follows an arc and the glove stays sealed to the sleeve.
+        struct Arm
+        {
+            public Quaternion Upper, Lower, Palm;
+            public float Length, Width, Size;
+        }
+        Arm previous, start;
+
+        internal void BeginChange(bool fromTool) => start=fromTool?previous:default;
+
+        internal void Instrument(float progress,float scale,bool placed,bool lowering)
+        {
+            if(!closed || !open || !elbow || !sleeveAxis) return;
+            var inverse=Quaternion.Inverse(body.rotation);
+            var rest=new Arm {
+                Upper=inverse*shoulder.rotation, Lower=inverse*elbow.rotation,
+                Palm=Quaternion.LookRotation(wrist.localPosition), Length=1, Width=1, Size=1
+            };
+            Pose(1,1,scale,placed:placed);
+            var held=new Arm {
+                Upper=inverse*shoulder.rotation, Lower=inverse*elbow.rotation,
+                Palm=Quaternion.Inverse(elbow.rotation)*mount.rotation,
+                Length=elbow.localScale.x, Width=sleeveAxis.localScale.x, Size=mount.localScale.x
+            };
+            if(progress>=1 && !lowering) { previous=held; return; }
+            var a=start.Size>0?start:rest;
+            var b=lowering?rest:held;
+            previous=new Arm {
+                Upper=Quaternion.Slerp(a.Upper,b.Upper,progress),
+                Lower=Quaternion.Slerp(a.Lower,b.Lower,progress),
+                Palm=Quaternion.Slerp(a.Palm,b.Palm,progress),
+                Length=Lerp(a.Length,b.Length,progress), Width=Lerp(a.Width,b.Width,progress),
+                Size=Lerp(a.Size,b.Size,progress)
+            };
+            shoulder.rotation=body.rotation*previous.Upper;
+            elbow.rotation=body.rotation*previous.Lower;
+            elbow.localScale=Vector3.one*previous.Length;
+            sleeveAxis.localScale=new Vector3(previous.Width,previous.Width,1);
+            mount.localScale=Vector3.one*previous.Size;
+            mount.rotation=elbow.rotation*previous.Palm;
+            mount.position=wrist.position-mount.TransformVector(cuff);
+        }
+
         // Flare carries the elbow out to the side, clear of what hangs below.
         public void Pose(int tool, float lift, float baseScale, float flare=0, bool placed=false)
         {

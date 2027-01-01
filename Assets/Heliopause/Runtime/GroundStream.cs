@@ -193,6 +193,7 @@ namespace Heliopause
             hum=Voice(CrashPlume.Synthesize("Soil hose motor",2,(_,t) =>
                 .30f*Mathf.Sin(2*Mathf.PI*92*t)+.16f*Mathf.Sin(2*Mathf.PI*184*t+.6f*Mathf.Sin(2*Mathf.PI*3*t))+.07f*Mathf.Sin(2*Mathf.PI*276.5f*t)));
             rush=Voice(Resources.Load<AudioClip>("Outdoors/ClawEarth"));
+            hum.outputAudioMixerGroup=rush.outputAudioMixerGroup=VesselAudio.Workshop;
             muffle=go.AddComponent<AudioLowPassFilter>();
             knocks=new AudioClip[4];
             for(int i=0;i<knocks.Length;i++)

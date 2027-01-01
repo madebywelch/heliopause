@@ -177,6 +177,9 @@ namespace Heliopause
                 if(owed.Count>0 && owed.Dequeue() is var one)
                 {
                     block=one.change.Block;
+                    // A guest may hear about a new floor before seeing it.
+                    if(got.refusal==GroundJudge.FloorRefusal && one.change.Filter==Matter.Soil)
+                        refusedDig=one.change;
                     Piece(one.change,one.contact,got);
                     bool nothing=got.Volume+got.poured<=0;
                     if(nothing) GroundLedger.Drop(World,one.change);

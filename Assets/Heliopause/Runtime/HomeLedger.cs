@@ -57,6 +57,7 @@ namespace Heliopause
         internal HomeAnchor Anchor;
         internal string Name;
         internal HomeWish[] Run; // With Set alone.
+        internal int MissingSteel; // Local room preview before payment. Never sent to the host.
     }
 
     // Where the lattice stands. Arc metres like a mooring, on fixed ground.
@@ -202,12 +203,13 @@ namespace Heliopause
             return new((float)(x*c-z*s),(float)(x*s+z*c));
         }
 
-        internal bool Covers(double east,double north,float margin)
+        internal bool Covers(double east,double north,float margin,float floorMargin=0)
         {
             double x=east-Anchor.East, z=Math.IEEERemainder(north-Anchor.North,2*Math.PI*OceanWorld.RadiusOf(Anchor.World));
             if(Math.Abs(x)>140 || Math.Abs(z)>140) return false;
             var p=Local(east,north);
-            return Gap(p,margin)<=margin || Paved(p)<=margin || Piled(p)<=margin;
+            floorMargin=Mathf.Max(margin,floorMargin);
+            return Gap(p,floorMargin)<=floorMargin || Paved(p)<=margin || Piled(p)<=margin;
         }
 
         // Rock that a berth held back grows once the ship has moved. It must not come
@@ -562,6 +564,11 @@ namespace Heliopause
             site.Yardwork(world);
             Settle(site);
             Heliopause.Homes.Stand(site);
+            // Continue and whole crew snapshots can arrive after the plants.
+            // They have no placement edits to clear an already streamed patch.
+            if(Heliopause.Homes.Ledger==this)
+                foreach(var part in site.Parts.Values)
+                    if(!part.Framed && HomeShape.Legged(part.Kind)) Heliopause.Homes.Clear(site,part.Key);
         }
         internal void Drop(HomeSite site) => sites.Remove(site);
 
@@ -592,7 +599,7 @@ namespace Heliopause
             cut.Reach(out var low,out var high);
             float width=high.x-Mathf.Max(0,cut.run.x);
             float reach=HomeShape.Cell/2+width;
-            foreach(var site in Sites)
+            foreach(var site in sites)
             {
                 if(site.Anchor.World!=world) continue;
                 var a=site.Local(cut.x,cut.z);
@@ -1871,7 +1878,7 @@ namespace Heliopause
                     foreach(var other in sites) if(other.Cable.Ship==ship) return HomeRefusal.Port;
                     var refusal=world.AtPort(edit.Peer,ship,site);
                     if(refusal!=HomeRefusal.None) return refusal;
-                    cable=new HomeCable { Carrier=-1, Ship=ship, Lever=post.Kind==HomeKind.FieldDoor?HomeLever.FromShip:(HomeLever)edit.State, Count=(byte)(cable.Count+1) };
+                    cable=new HomeCable { Carrier=-1, Ship=ship, Lever=post.Kind==HomeKind.FieldDoor?HomeLever.FromShip:(HomeLever)edit.State, Count=(byte)(cable.Count+1), Spot=cable.Spot };
                     return HomeRefusal.None;
                 case CableAsk.Stow:
                     if(cable.Free) return HomeRefusal.Changed;

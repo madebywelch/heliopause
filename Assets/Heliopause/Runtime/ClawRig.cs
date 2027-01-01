@@ -27,25 +27,30 @@ namespace Heliopause
             return pending.IsCompleted?Claw.Portraits[(int)mode]=Print("Multi-tool "+mode,PortraitWidth,PortraitHeight,pending.Result):null;
         }
 
-        // One hand holds it the same way in every mode, with nose, window and screen in sight.
-        // The other arm stays free.
-        internal void HoldClaw(float raised,float dt)
+        // The lamp shares this reach when looking down.
+        (Vector3 grip,Quaternion turn,float scale) InstrumentPose(float raised,float kick)
         {
             var cam=game.eyes;
             float half=Tan(cam.fieldOfView*Deg2Rad*.5f), span=Min(half/.5f,half*cam.aspect/.86f), scale=.92f*Min(1,.82f*span+.1f);
             float sway=SmoothStep(0,1,game.Feet.Gait), phase=game.Feet.StridePhase*PI, breath=game.Visor.Lungs.Swell-.5f, give=game.Settings.Motion;
             var grip=new Vector3(Min(.225f,.2f*span),half*(-.41f-.75f*(1-raised)+.011f*breath+.014f*sway*Sin(2*phase)),.42f);
-            grip.z-=.014f*give*(pull?.Kick??0);
+            grip.z-=.014f*give*kick;
             var heave=game.Feet.Heave;
             grip+=(Vector3)game.Tremor*.009f+new Vector3(heave.x-.5f*game.Feet.Trail,-.4f*heave.magnitude,.8f*heave.z)*(.04f*give);
             var turn=Quaternion.Euler(-8+34*(1-raised)+6*give*heave.z,-27-5*give*game.Feet.Trail,2*sway*Cos(phase)-6*give*heave.x);
+            return (grip,turn,scale);
+        }
+
+        internal void HoldClaw(float raised,float dt,float progress=1)
+        {
+            var (grip,turn,scale)=InstrumentPose(raised,pull?.Kick??0);
             // Include the spread blades and the extended lens. Even 62% of
             // the normal reach puts the nose through a wall 30 cm away.
-            float close=Retract(cam.transform,grip,turn,new Vector3(.10f,.10f,.14f),new Vector3(0,-.122f,-.09f),scale,dt);
+            float close=Retract(game.eyes.transform,grip,turn,new Vector3(.10f,.10f,.14f),new Vector3(0,-.122f,-.09f),scale,dt);
             mount.localPosition=grip*close;
             mount.localScale=Vector3.one*(scale*close);
             mount.localRotation=turn;
-            hand.Pose(1,raised,scale,placed:true);
+            hand.Instrument(progress,scale,true,lowering);
             if(nose!=null && game.Feet.Spine) nose.Rig.Plumb(game.Feet.Spine);
         }
 

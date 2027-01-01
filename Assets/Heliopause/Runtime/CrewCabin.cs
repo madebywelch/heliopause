@@ -227,6 +227,7 @@ namespace Heliopause
         void EnterAisle(Vector3 captain,bool visiting)
         {
             // Cancel any seat transition before swapping reference frames.
+            if(Passing) EndPassage();
             Walk.Release();
             Fall.End();
             if(Bunk.Moving) Bunk=new Berth(this,motor);

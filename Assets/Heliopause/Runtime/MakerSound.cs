@@ -33,6 +33,7 @@ namespace Heliopause
             note=Voice(root,hot?"Furnace drawer":"Printer done",1.5f,hot?10:16);
             if(!hot) return;
             pot=Voice(root,"Furnace melt",1,6);
+            work.outputAudioMixerGroup=pot.outputAudioMixerGroup=note.outputAudioMixerGroup=VesselAudio.Workshop;
             work.transform.localPosition=new(.15f,.62f,.02f);
             pot.transform.localPosition=new(.15f,.78f,.02f);
             coilWall=work.gameObject.AddComponent<AudioLowPassFilter>();

@@ -543,10 +543,10 @@ namespace Heliopause
         Vector2? TrayTarget(QuestPlan plan)
         {
             if(plan.OvenId==0 || plan.OvenId!=game.Pack.Locker) return null;
-            if(plan.Output) return new Vector2(872,400);
-            if(plan.Ingredient!=Tool.None) return new Vector2(872,115);
+            if(plan.Output) return new Vector2(760,350);
+            if(plan.Ingredient!=Tool.None) return new Vector2(760,95);
             // Loading starts the furnace automatically. Follow the live batch.
-            if(plan.Stage==QuestStage.Melt) return new Vector2(658,339);
+            if(plan.Stage==QuestStage.Melt) return new Vector2(663,601);
             return null;
         }
 
@@ -892,6 +892,12 @@ namespace Heliopause
             {
                 if(!game.Outside || game.Cutter.FillingOil || !KnownSeep(out point)) return;
                 label="Seep";
+            }
+            else if(visorPlan.Oil==OilTarget.Pump)
+            {
+                if(!game.Outside || !game.Drill.Portable.Plugged || !game.Drill.Portable.Site.Locate(game,out var pump)) return;
+                point=pump.position;
+                label="Oil pump";
             }
             else
             {

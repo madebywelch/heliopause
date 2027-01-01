@@ -193,6 +193,13 @@ namespace Heliopause
             else link.Join(Address,Port);
         }
 
+        Quest JoiningQuest()
+        {
+            var pin=game.QuestPin;
+            return game.Hull==ShipType.Swift && !game.QuestsHidden && !game.QuestDone(pin) &&
+                pin is Quest.Graphite or Quest.Steel or Quest.Lamp ? pin : Quest.Iron;
+        }
+
         void Begin(int number,int dock,double epoch,double lead,Vector2Int[] berths,bool schist)
         {
             // A first shared session is a new journey. One beside a solo flight follows
@@ -560,7 +567,7 @@ namespace Heliopause
                     if(IsHost && core.AwaitingHello(e.Link))
                     {
                         core.Greet(e.Link,e.Payload,Instruments.BuildNumber,Protocol,work,CrewLimits.Upload,
-                            seed,BinarySystem.Time,weatherLead,this);
+                            seed,BinarySystem.Time,weatherLead,this,JoiningQuest());
                         break;
                     }
                     if(!IsHost && e.Payload[0]==(byte)Kind.Refusal) { Refused(e.Payload); break; }

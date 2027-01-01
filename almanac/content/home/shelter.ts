@@ -5,7 +5,7 @@ export default {
   name: "Folding shelter",
   keywords: ["tent", "portable base", "camping"],
   since: "0047",
-  changed: "0521",
+  changed: "0522",
   hero: photos.shelter,
   summary: "A folding shelter is a portable room with a lamp and an air unit. Both need power.",
   action: "Outside, select the Building crate with 3 in a new journey or 5 in Creative.",
@@ -24,9 +24,9 @@ export default {
       },
     },
     {
-      // Runtime/HomeParts.cs (FieldSkirt), HomeSteel.cs.
+      // Runtime/HomeParts.cs (FieldSkirt), HomeSteel.cs, GroundJudge.cs, HomeLedger.cs (Undercuts).
       heading: "On uneven ground",
-      body: "A fabric skirt reaches from the floor to the slope below. If the entrance sits high above the ground, take the stairs up to the door.",
+      body: "A fabric skirt reaches from the floor to the slope below. If the entrance sits high above the ground, take the stairs up to the door. The multi-tool stops you digging away the ground that supports the floor.",
       picture: {
         src: "/0521-skirt.webp",
         alt: "On a grassy slope, pale fabric hangs beneath the shelter and stairs lead to the double doors.",

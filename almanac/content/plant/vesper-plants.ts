@@ -5,7 +5,7 @@ export default {
   name: "Plants of Vesper",
   keywords: ["flora", "identify trees", "Pipereed", "Keepnut", "Knotbloom", "Wickwing"],
   since: "0008",
-  changed: "0521",
+  changed: "0522",
   related: [
     "vesper",
     "swift",
@@ -86,7 +86,7 @@ export default {
     {
       // Runtime/FloraGeometry.cs (WillowLimbs, Tidewillow).
       heading: "Tidewillow",
-      body: "Look for shorter trees along the woodland edge. The fronds arch out from the trunk, then curl apart, leaving gaps of light between the hanging leaves. Low dead branches bend at sharp angles and end in splinters.",
+      body: "Look for shorter trees along the woodland edge. Follow the twigs and drooping fronds to the tips of the branches. Gaps of light show between the leaves. Low dead branches bend at sharp angles and end in splinters.",
       picture: {
         src: "/0516-fronds.webp",
         alt: "Sunlight shines through the gaps between curved fronds on two Tidewillows.",
@@ -146,7 +146,7 @@ export default {
       // Runtime/FloraShy.cs (Opening, InsideSwift, Startle), HandheldScanner.cs (flora.Opening).
       heading: "Find a hidden Brook Lantern Mat",
       keywords: ["plant lid", "life detector", "drawn into the ground"],
-      body: "Aim the life detector at the closed lid where the stalk vanished. Look for “Drawn into the ground”. In daylight, stand still for about a minute after your last step and watch the lid open. At night the plant stays down. If Swift is half buried, look outside the hull. Lids inside the cabin are hidden from view and from the detector.",
+      body: "Look for the hinged lid in the shade where the stalk vanished. Aim the life detector at it. Look for “Drawn into the ground”. In daylight, stand still for about a minute after your last step and watch the lid open. At night the plant stays down. If Swift is half buried, look outside the hull. Lids inside the cabin are hidden from view and from the detector.",
       picture: {
         src: "/0381-lid.webp",
         alt: "The life detector reads “Brook Lantern Mat” and “Drawn into the ground” among blades of grass.",

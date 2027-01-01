@@ -84,6 +84,10 @@ namespace Heliopause
             gain[(int)Layer.Submerged]=.55f*s.Submerged*s.Exposure*(1-.35f*Ease(2,20,s.Fathoms));
         }
 
+        bool SwiftWalk => world==0 && game.Outside && !game.Exterior && game.ObservedHull==ShipType.Swift;
+        static bool WalkingBed(int i) => i<Trees || i==(int)Layer.Grass || i==(int)Layer.Surf;
+        readonly bool[] audible=new bool[Layers];
+
         // The strongest reason has the word, and keeps it until another is half as
         // strong again. The rest are silent.
         void Lead(float[] gain)
@@ -99,7 +103,14 @@ namespace Heliopause
                 Layer.Plunge => (int)Layer.Rapids,
                 _ => -1
             };
-            for(int i=0;i<Layers;i++) if(i!=lead && i!=partner) gain[i]=0;
+            // Only crossfade slowly while the old source still exists. A lull,
+            // bare ground, or a different event gets the ordinary quick release.
+            bool walk=SwiftWalk && WalkingBed(lead);
+            for(int i=0;i<Layers;i++)
+            {
+                audible[i]=walk && WalkingBed(i) && gain[i]>0;
+                if(i!=lead && i!=partner) gain[i]=0;
+            }
         }
         int lead=-1;
 
@@ -134,7 +145,7 @@ namespace Heliopause
         int bubbleFrame=-1;
         float lastPhase;
         readonly float[] target=new float[Layers], level=new float[Layers];
-        readonly Stand[] found=new Stand[Trees], trees=new Stand[Trees];
+        readonly Stand[] nearest=new Stand[Trees], nearby=new Stand[16], trees=new Stand[Trees];
         readonly System.Random random=new(8861);
 
         const int Bearings=16, Plots=5;
@@ -268,6 +279,7 @@ namespace Heliopause
             bubbleFrame=-1;
             Array.Clear(level,0,Layers);
             Array.Clear(target,0,Layers);
+            Array.Clear(audible,0,Layers);
             Array.Clear(trees,0,Trees);
             here=default;
             world=lead=-1;
@@ -418,24 +430,28 @@ namespace Heliopause
             if(fall.gain>0) (plungeAt,plungeRange)=(ear+inverse*fall.offset,fall.range);
         }
 
-        // Hold each tree in its own slot while it remains one of the nearest.
-        // A newcomer waits for a slot to fade rather than cutting in.
+        // Only the nearest four can join. On a walk keep looking for a
+        // sounding crown behind them so a closer trunk cannot cut it off.
+        // Listen still excludes felled trees and cleared ground.
         void Crowns(Vector3 ear,Squall air,float speed)
         {
+            var found=SwiftWalk ? nearby : nearest;
             int count=here.Height<70 ? flora.Listen(ear,62,found) : 0;
+            int candidates=Math.Min(Trees,count);
             for(int i=0;i<Trees;i++)
             {
-                int match=count;
+                int limit=level[i]>=Faint ? count : candidates;
+                int match=limit;
                 if(trees[i].Height>0)
-                    for(match=0;match<count && found[match].Site!=trees[i].Site;) match++;
-                if(match<count) (trees[i],found[match].Height)=(found[match],0);
+                    for(match=0;match<limit && found[match].Site!=trees[i].Site;) match++;
+                if(match<limit) (trees[i],found[match].Height)=(found[match],0);
                 else trees[i].Height=0;
             }
             here.Crown=0;
             for(int i=0;i<Trees;i++)
             {
                 if(trees[i].Height==0 && level[(int)Layer.Canopy+i]<Faint)
-                    for(int k=0;k<count;k++)
+                    for(int k=0;k<candidates;k++)
                     {
                         if(found[k].Height==0) continue;
                         (trees[i],found[k].Height)=(found[k],0);
@@ -491,7 +507,14 @@ namespace Heliopause
             // Only nearby plants rustle, falling silent in the lee or a lull.
             if(world!=0 || !game.Outside || game.Exterior) return;
             float outside=Ease(.15f,.5f,here.Exposure);
-            float Rustle(float wind,float bank) => outside*Ease(2,5,wind)*Ease(-.3f,.25f,bank);
+            // Wind already follows the bank. A weaker bend still moves the
+            // blades (Flora.shader), but a deep trough or shelter silences them.
+            bool walk=SwiftWalk;
+            float Rustle(float wind,float bank)
+            {
+                float bend=walk ? Ease(-.5f,-.4f,bank)*Mathf.Lerp(.3f,1,Ease(-.4f,.25f,bank)) : Ease(-.3f,.25f,bank);
+                return outside*Ease(2,5,wind)*bend;
+            }
             here.Stir=Mathf.Max(here.Stir,.65f*Rustle(here.Wind,pressure));
             for(int i=0;i<Trees;i++)
             {
@@ -595,7 +618,12 @@ namespace Heliopause
             {
                 scan=.12f;
                 // Nothing on the ground carries to a ship this high.
-                if(game.Local.Position.y-Shoulder(game.Latitude*Radius,game.SurfaceAngle*Radius)>LocalRange-140) { here=default; Array.Clear(target,0,Layers); }
+                if(game.Local.Position.y-Shoulder(game.Latitude*Radius,game.SurfaceAngle*Radius)>LocalRange-140)
+                {
+                    here=default;
+                    Array.Clear(target,0,Layers);
+                    Array.Clear(audible,0,Layers);
+                }
                 else
                 {
                     Sense(ear,game.Rotation,Quaternion.Inverse(game.Rotation),.12f);
@@ -603,7 +631,23 @@ namespace Heliopause
                     Lead(target);
                 }
             }
-            for(int i=0;i<Layers;i++) level[i]+=(target[i]-level[i])*(1-Mathf.Exp(-dt/Settling(i)));
+            float step=Mathf.Pow(10,2.95f*dt/20);
+            for(int i=0;i<Layers;i++)
+            {
+                float old=level[i];
+                float next=old+(target[i]-old)*(1-Mathf.Exp(-dt/Settling(i)));
+                if(audible[i])
+                {
+                    // Let the sine fade bring a new voice just to Faint.
+                    // Only then climb in dB, even if it waited for a channel.
+                    bool ready=false;
+                    foreach(var channel in channels)
+                        if(channel.layer==i && channel.grip>=1) ready=true;
+                    if(target[i]>=Faint) next=Mathf.Max(next,Faint);
+                    next=Mathf.Clamp(next,old/step,Mathf.Max(Faint,ready?old*step:old));
+                }
+                level[i]=next;
+            }
             Voice(ear,dt);
             Ice(ear,dt);
             if(game.Paused) { StopPump(); bubbleFrame=-1; }
@@ -620,7 +664,7 @@ namespace Heliopause
         {
             for(int i=0;i<Layers;i++)
             {
-                if(level[i]<Faint*1.5f || !clips[i]) continue;
+                if(level[i]<(audible[i]?Faint:Faint*1.5f) || !clips[i]) continue;
                 Channel free=null, quietest=null;
                 bool held=false, turning=false;
                 foreach(var channel in channels)
@@ -651,6 +695,7 @@ namespace Heliopause
                 int i=channel.layer;
                 if(i<0) continue;
                 if(level[i]<Faint) channel.leaving=true;
+                else if(audible[i] && target[i]>=Faint) channel.leaving=false;
                 channel.grip=Mathf.MoveTowards(channel.grip,channel.leaving?0:1,dt/.9f);
                 if(channel.leaving && channel.grip==0) { Release(channel); continue; }
                 Playing++;

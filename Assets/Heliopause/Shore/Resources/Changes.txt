@@ -1,3 +1,25 @@
+0525
+- The work light reaches farther down pit walls at night
+- Building a room clears plants around its walls and doorstep
+- Mining and building sound clearer on Swift's first quests
+- A wary Ferndiver lifts its head, stamps and flicks its white tail
+- Banded iron near Swift has chipped, uneven ridges
+- Ferndivers live closer to some wooded landings on Vesper's new land
+- Ferndivers stop freezing twice when you stand still
+- The Soil Hose stops pulling in earth under a home's floor
+- Quests show where to stow the cable before unplugging the oil pump
+- Swift's cockpit ceiling meets the rear wall in a smooth curve
+- The Builder offers to draw a room only when you can start
+- The furnace shows what to add and how much for the next melt
+- Sedge and willow leaves fade more gently into Vesper's surf
+- Guests see how much steel their unfinished room still needs
+- Climb back into a friend's Swift from below the steps
+- Guests see the same home battery readings as the host
+- On immediate takeoff, Swift drops the plug where you carried it
+- New Swift guests start on your graphite, steel or lamp quest
+- Pocketbills now cast a shadow on the ground at ten metres
+- Your arm moves smoothly as you draw, switch or stow tools
+
 0524
 - Vesper's grass thins into matching patches in the distance
 - Daylight now reaches inside through an open shelter door

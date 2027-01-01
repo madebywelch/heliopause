@@ -11,7 +11,7 @@ export default {
   keywords: ["worlds", "planets", "starting planet", "first planet", "cave"],
   order: 2,
   since: "0008",
-  changed: "0520",
+  changed: "0522",
   related: ["liquids", "system", "ochre", "lumen", "rime"],
   summary: "Vesper is the green planet where a new journey begins.",
   action: "Follow the red stones across the valley to find iron for your first steel.",
@@ -75,7 +75,7 @@ export default {
       // LandingSite.cs (SurveyHome), ReliefMap.cs (DefaultTerrain), LandingBake.cs (FitsCrew).
       // Runtime/FloraField.cs, FloraPasture.cs, Strata.cs (Outcrop).
       heading: "The iron trail",
-      body: "In the western bay, look across the landing clearing for a herd within walking distance. Animals steer around Swift, shelters, furnaces and open pits. Look ahead of Swift for gaps in the ferns and tall grass. They thin out around exposed ore. Red stripes across grey rock mark iron. Swift’s map already names the graphite, quartz and copper deposits. Your starting 180 kg of supplies will cover a furnace and the post that feeds it power.",
+      body: "In the western bay, look across the landing clearing for a herd within walking distance. Animals steer around Swift, shelters, furnaces and open pits. Look ahead of Swift for gaps in the ferns and tall grass. They thin out around exposed ore. Follow rust stains uphill to the red stripes of Banded iron in grey rock. Swift’s map already names the graphite, quartz and copper deposits. Your starting 180 kg of supplies will cover a furnace and the post that feeds it power.",
       picture: {
         src: "/0499-iron.webp",
         alt: "Rust-red bands cross grey rocks on a patch of bare soil at the edge of the woods.",
@@ -94,7 +94,7 @@ export default {
     {
       // Runtime/ReliefMap.cs (DefaultTerrain), LandingSite.cs (PreviewTerrain), IslandStream.cs (DrawStones, ScatterStones).
       heading: "Loose basalt in the terrain preview",
-      body: "Beyond the landing clearing, small groups of basalt stones dot bare, gently sloping ground. For iron, look for rust-red bands across grey rock.",
+      body: "Beyond the landing clearing, small groups of basalt stones dot bare, gently sloping ground. Rust-red bands across grey rock mark iron.",
       picture: {
         src: "/0518-basalt.webp",
         alt: "Small dark stones lie in loose groups on open ground below larger mossy boulders.",
@@ -129,7 +129,7 @@ export default {
     },
     {
       heading: "Woodland and marshes",
-      body: "The woods are broken by sunny openings, more of them on slopes. Young Tidewillows line the edges. In marsh water 15 to 50 cm deep, look behind rocks for crescents of Backsilver. Waves turn the green ribbons over in a flash of silver.",
+      body: "The woods are broken by sunny openings, more of them on slopes. Young Tidewillows stand just outside the tree line. Between gusts, listen for sedge and willow fronds rustling nearby. In marsh water 15 to 50 cm deep, look behind rocks for crescents of Backsilver. Waves turn the green ribbons over in a flash of silver.",
       picture: {
         src: "/vesper-glade.webp",
         alt: "Ferns, grass and orange-budded plants cover an open glade ringed by drooping Tidewillows below a bare ridge.",
@@ -137,7 +137,7 @@ export default {
     },
     {
       heading: "Above the trees",
-      body: "As you climb into colder air, trees give way to ferns, then grass. Beyond the last grass, look for rings of stones and dark cracks in frozen soil.",
+      body: "Bare ribs and dark gullies break up the green slopes. As you climb into colder air, trees give way to ferns, then grass. Beyond the last grass, look for rings of stones and dark cracks in frozen soil.",
       picture: {
         src: "/basin.webp",
         alt: "A band of woodland thins out on the hills above a coastal valley.",
@@ -165,7 +165,7 @@ export default {
       // Shaders/CloudHeaps.hlsl, CloudRay.hlsl, Tools/Tests/Look/HeapViews.cs (approach), Runtime/ShipAcoustics.cs.
       // Shaders/CloudField.hlsl.
       heading: "Above the ridges",
-      body: "Vesper has no rings. Near the first landing, cloud banks stretch about 45 km across. From 10 km away, look for pale curtains of rain hanging below the clouds. Above each shower the cloud leans to one side and spreads into uneven peaks. Fly into a shower and listen for rain tapping on the glass. Steer between the sunlit towers to keep the ridges in sight.",
+      body: "Vesper has no rings. Small clouds gather in loose groups with gaps between them. Near the first landing, cloud banks stretch about 45 km across. From 10 km away, look for pale curtains of rain hanging below the clouds. Above each shower the cloud leans to one side and spreads into uneven peaks. Fly into a shower and listen for rain tapping on the glass. Steer between the sunlit towers to keep the ridges in sight.",
       picture: {
         src: "/rain-below.webp",
         alt: "Pale shafts of rain reach down from the cloud bank over the sea.",

@@ -2,6 +2,7 @@ import { builds } from "./builds";
 import { entries } from "./entries";
 
 const buildPictures: Record<string, [string, string]> = {
+  "0522": ["ores", "/0522-iron.webp"],
   "0521": ["sealing-foam", "/0384-gun-holder.webp"],
   "0520": ["vesper-plants", "/0520-litter.webp"],
   "0519": ["swift", "/cabin.webp"],
@@ -92,6 +93,11 @@ const buildPictures: Record<string, [string, string]> = {
 
 // Keep earlier screenshots in the archive when the live guides change.
 function illustration(id: string, src?: string) {
+  if (src === "/0472-scope.webp")
+    return {
+      src,
+      alt: "In build 0472, three stripes beside IRON mark a turn of 30° to the right.",
+    };
   if (src === "/0356-willow.webp")
     return {
       src,
@@ -160,6 +166,12 @@ export function buildPicture(number: string) {
 
 // Pick the picture of the action when the entry cover shows something else.
 const illustrations: [string, string, string?][] = [
+  ["The tool warns you", "soil-hose", "/0522-soil.webp"],
+  ["Pit walls show", "soil-hose", "/0522-soil.webp"],
+  ["Banded iron has", "ores", "/0522-iron.webp"],
+  ["Up close, a Reedhart", "reedhart"],
+  ["Copper ore is bright", "ores"],
+  ["Swift's helm shows", "first-flight", "/0522-helm.webp"],
   ["Aim at the foam socket", "sealing-foam", "/0384-gun-holder.webp"],
   ["A fabric skirt", "shelter", "/0521-skirt.webp"],
   ["Tap jump against the rim", "soil-hose", "/dig-pit.webp"],
@@ -263,7 +275,7 @@ const illustrations: [string, string, string?][] = [
   ["Quests and the visor", "first-flight", "/drawing-0473-belt.webp"],
   ["The furnace and its prompt", "furnace", "/0417-furnace.webp"],
   ["Swift's arrow and distance", "places", "/0394-ground.webp"],
-  ["The suit gauge", "first-flight", "/helm.webp"],
+  ["The suit gauge", "first-flight", "/0522-helm.webp"],
   ["Each ore and liquid", "ores", "/0472-scope.webp"],
   ["Short of blocks", "home", "/drawing-0471-blocks.webp"],
   ["Hold Use at home machines", "furnace", "/0471-wheel.webp"],

@@ -116,8 +116,8 @@ namespace Heliopause
         }
         readonly RaycastHit[] hits=new RaycastHit[12];
         readonly CharacterController player;
-        float lift,clearance=1;
-        bool hauling;
+        float lift,change,clearance=1;
+        bool hauling,lowering;
         readonly CellHands cells;
         MoverRig mover;
         // Where the earth goes in and out, while the earth mover is in hand.
@@ -635,6 +635,23 @@ namespace Heliopause
                 cargo=null;
                 relay=null;
             }
+            // Keep the last instrument in the glove on the way down. Yield
+            // immediately to a rail, a load, or another use of the right hand.
+            bool instrument=Current is Tool.Grip or Tool.Lamp;
+            bool away=instrument && desired==Tool.None && kit.Held==Tool.None && spare &&
+                !laden && !wipe.Active && !Touch.Active;
+            if(away!=lowering || desired!=Current && !away)
+            {
+                hand.BeginChange(instrument);
+                lowering=away;
+                change=0;
+            }
+            change=MoveTowards(change,1,dt*game.HandSpeed/.19f);
+            if(lowering)
+            {
+                if(change<1) desired=Current;
+                else lowering=false;
+            }
             if(desired!=Current || Carrying!=(job!=null) || laden!=hauling)
             {
                 if(Visible) items[(int)Current].gameObject.SetActive(false);
@@ -646,7 +663,7 @@ namespace Heliopause
                     clawPanel=new Panel(rig.Screen,game.avionics.Typeface,ink);
                 }
                 Reading=null;
-                lift=0;
+                lift=Current is Tool.Grip or Tool.Lamp?1:0;
                 hauling=laden;
                 if(!Visible && job==null && !laden) hand.Pose(0,0,1);
                 if(job!=null && !cargo)
@@ -688,7 +705,7 @@ namespace Heliopause
                 var rig=ChangeClaw(mode,dt);
                 var at=game.Cutter.Place;
                 rig.Tint(CrashPlume.Lit(CrashPlume.Tint(OceanWorld.World,at.x,at.y,0)));
-                HoldClaw(raised,dt);
+                HoldClaw(raised,dt,SmoothStep(0,1,change));
                 Mine(rig,game.Paused?0:dt);
                 Letters();
                 ReadClaw(clawPanel,mode);
@@ -730,6 +747,17 @@ namespace Heliopause
             center+=(Vector3)game.Tremor*.009f;
             var pivot=detector?ScreenCenter:new Vector3(0,.125f,0);
 
+            // Pulling the lamp straight back towards the shoulder folds the
+            // wrist past a right angle. Keep the multi-tool grip at the boots.
+            if(Current==Tool.Lamp)
+            {
+                float steep=SmoothStep(0,1,InverseLerp(.25f,.85f,-Vector3.Dot(eye.forward,game.Feet.Stance*Vector3.up)));
+                var pose=InstrumentPose(1,0);
+                center=Vector3.Lerp(center,pose.grip+pose.turn*pivot*pose.scale,steep);
+                turn=Quaternion.Slerp(turn,pose.turn,steep);
+                scale=Lerp(scale,pose.scale,steep);
+            }
+
             // Slide back along the same viewing ray near a wall. Screen and
             // hand move together. No overlay pass or forced depth override.
             if(Current is Tool.Lamp or Tool.Kit or Tool.Fitting or Tool.Box)
@@ -768,7 +796,8 @@ namespace Heliopause
                 mount.localPosition=grip;
                 mount.localRotation=turn;
             }
-            hand.Pose((int)Current,raised,scale,0,docked);
+            if(Current==Tool.Lamp) hand.Instrument(SmoothStep(0,1,change),scale,false,lowering);
+            else hand.Pose((int)Current,raised,scale,0,docked);
             if(Current==Tool.Lamp)
             {
                 SetLamp(beam,kit.LampOn);

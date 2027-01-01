@@ -168,8 +168,11 @@ namespace Heliopause
             if(shy.tracking && near<80 && dt>0)
                 speed=Min(20,Sqrt(DistanceSq(eSeen-shy.seenEast,nSeen-shy.seenNorth))/dt);
             shy.look=Lerp(speed,shy.look,Exp(-5*dt));
-            shy.tracking=near<80;
-            (shy.seenEast,shy.seenNorth)=(eSeen,nSeen);
+            bool seen=near<80;
+            // One it has grown used to stays dull while out of sight, as long as he is found where he was.
+            if(seen && !shy.tracking && DistanceSq(eSeen-shy.seenEast,nSeen-shy.seenNorth)>1.5f*1.5f) shy.still=0;
+            shy.tracking=seen;
+            if(seen) (shy.seenEast,shy.seenNorth)=(eSeen,nSeen);
             // Bolder in the dusk and at night, when it is hard to see.
             float dusk=game.Sun.Direction.y<.22f?.8f:1;
             float freeze=Freeze*dusk,dive=Dive*dusk;
@@ -201,7 +204,11 @@ namespace Heliopause
                     return;
                 }
             }
-            else { shy.still=0; shy.hold=0; }
+            else
+            {
+                shy.hold=0;
+                if(shy.still<=45 || shy.look>=.35f) shy.still=0;
+            }
 
             double clock=LifeClock.Now;
             if(!(clock-shy.due is >=0 and <.25))

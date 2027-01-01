@@ -39,6 +39,112 @@ namespace Heliopause
             RenderTexture.ReleaseTemporary(small);
         }
 
+        // Hold the bird and the sun still while comparing the distance at which
+        // the last shadow-casting mesh gives way to the distant silhouette.
+        [LookView("pocketbill-light")]
+        static IEnumerator PocketbillLight(Vector3 spot,Vector3 light)
+        {
+            deadline+=900;
+            Helmet(false);
+            HideShip(true);
+            double x=0,z=0;
+            yield return Settle(9,WoodEdge,12,2,(e,n)=>(x,z)=(e,n));
+            var plants=game.weather.GetComponent<FloraField>();
+            var build=FaunaModels.Build(FaunaKinds.Pocketbill);
+            float shipped=build.Bulk;
+            var models=new FaunaModels();
+            try
+            {
+                game.eyes.fieldOfView=60;
+                foreach(bool morning in new[]{true,false})
+                {
+                    BinarySystem.Reset(SunAt(14,morning,x,z));
+                    game.eyes.transform.position=Place(x,z,OceanWorld.Height(x,z)+1.6f);
+                    for(int i=0;i<100;i++)
+                    {
+                        game.weather.Simulate(game,1f/60);
+                        plants.Refresh(false);
+                        yield return Frames(1);
+                    }
+                    plants.Refresh(true);
+                    Physics.SyncTransforms();
+                    light=-RenderSettings.sun.transform.forward;
+                    var side=Vector3.ProjectOnPlane(light,Vector3.up).normalized;
+                    var random=new System.Random(4);
+                    var bird=new FaunaContact {Species=FaunaKinds.Pocketbill,Id=3,Scale=build.Size,FullScale=build.Size,
+                        Up=Vector3.up,Maturity=1,Vitality=1,Nut=true,Forward=Quaternion.Euler(0,130,0)*side};
+                    // Pick a sunlit patch with a clear line to the feet from all three distances.
+                    float best=float.NegativeInfinity;
+                    var line=side;
+                    for(int trial=0;trial<300;trial++)
+                    {
+                        double e=x+random.NextDouble()*20-10,n=z+random.NextDouble()*20-10;
+                        if(!OceanWorld.TryFloor(e,n,out float y) || y<1 || OceanWorld.OverlapsRock(e,n,.5f) ||
+                            !OceanWorld.TryFloor(e+.1,n,out float east) || !OceanWorld.TryFloor(e,n+.1,out float north)) continue;
+                        var at=Place(e,n,y);
+                        var normal=Quaternion.Inverse(game.Rotation)*new Vector3(y-east,.1f,y-north).normalized;
+                        var off=Quaternion.Euler(0,random.Next(15,70),0)*side;
+                        float score=10*normal.y+Vector3.Dot(normal,light);
+                        bool Blocked(Vector3 to)
+                        {
+                            var ray=new Ray(at+Vector3.up*.025f,to);
+                            return Physics.Raycast(ray,to.magnitude) || plants.Identify(ray,to.magnitude,out _,out _,out _);
+                        }
+                        if(Blocked(light*20)) score-=3;
+                        foreach(int d in new[]{3,10,30})
+                        {
+                            var eye=at+off*d;
+                            eye.y=GroundUnder(eye)+1.6f;
+                            if(Blocked(eye-at)) score-=2;
+                        }
+                        if(score<=best) continue;
+                        (best,bird.Position,bird.Normal,line)=(score,at,normal,off);
+                    }
+                    if(float.IsNegativeInfinity(best)) throw new System.InvalidOperationException("No Pocketbill ground");
+                    foreach(int metres in new[]{3,10,30})
+                    {
+                        var eye=bird.Position+line*metres;
+                        eye.y=GroundUnder(eye)+1.6f;
+                        game.eyes.transform.SetPositionAndRotation(eye,Quaternion.LookRotation(bird.Position+Vector3.up*.05f-eye));
+                        models.Look(game.eyes);
+                        foreach(bool before in new[]{true,false})
+                        {
+                            build.Bulk=before?1:shipped;
+                            for(int i=0;i<18 || UnityEditor.ShaderUtil.anythingCompiling;i++)
+                            {
+                                game.weather.Simulate(game,1f/4000);
+                                models.Draw(in bird,metres<12,20);
+                                models.Flush();
+                                yield return Frames(1);
+                            }
+                            Save($"pocketbill-{(morning?"morning":"evening")}-{metres}m-{(before?"before":"after")}");
+                        }
+                        if(metres==3)
+                        {
+                            var hop=bird;
+                            hop.Id++;
+                            hop.Speed=PocketbillMotion.Pace;
+                            hop.Phase=Mathf.PI;
+                            for(int i=0;i<12;i++)
+                            {
+                                models.Draw(in hop,true,20);
+                                models.Flush();
+                                yield return Frames(1);
+                            }
+                            Save($"pocketbill-{(morning?"morning":"evening")}-3m-hop");
+                        }
+                    }
+                }
+            }
+            finally
+            {
+                build.Bulk=shipped;
+                models.Dispose();
+                HideShip(false);
+                game.enabled=true;
+            }
+        }
+
         [LookView("pocketbill")]
         static IEnumerator Pocketbill(Vector3 spot,Vector3 light) => PocketbillScene(false);
 

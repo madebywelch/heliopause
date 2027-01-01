@@ -14,6 +14,17 @@ using Debug=UnityEngine.Debug;
 
 namespace Heliopause
 {
+    sealed partial class GroundTool
+    {
+        // The player stays on the bank while the picture camera walks the pit.
+        internal void LightForPicture()
+        {
+            asking=float.PositiveInfinity;
+            rest=dark=1;
+            Lamp(false);
+        }
+    }
+
     // Digs a pit, a ramp and a tunnel beside the landing site, photographs
     // them, walks through them and measures what the work costs. Copied beside
     // the runtime by Look/render.sh. HELIOPAUSE_LOOK_VIEWS=dig runs it, and
@@ -148,12 +159,81 @@ namespace Heliopause
             Say($"{label}: {frames} frames, ground {spent:F3} ms mean {peak:F2} ms worst on the main thread, frame {1000*total/Math.Max(1,frames-1):F1} ms mean {1000*longest:F1} ms worst, last batch visible after {1000*DugGround.Latency:F0} ms, {DugGround.Triangles} triangles in it. Worst begin {DugGround.Phases[0]:F2}, schedule {DugGround.Phases[1]:F2}, upload {DugGround.Phases[2]:F2}, contact {DugGround.Phases[3]:F2}, swap {DugGround.Phases[4]:F2} ms");
         }
 
+        static IEnumerator Walls()
+        {
+            Require(OreSurvey.Find(0,"Iron",false,out var reef,forDig:true),"a sunlit iron outcrop");
+            GroundWrecks.game=game;
+            yield return GroundBreaks.Land(reef.berth);
+            var near=new List<Lode>();
+            Strata.Near(0,reef.x,reef.z,90,near);
+            double sx=0,sz=0;
+            float best=float.MaxValue;
+            for(int i=0;i<240;i++)
+            {
+                double r=14+i*.24;
+                double x=reef.x+r*Math.Cos(i*2.4), z=reef.z+r*Math.Sin(i*2.4);
+                float y=Surface(x,z);
+                if(y<2 || (x-East)*(x-East)+(z-North)*(z-North)<400) continue;
+                float score=10*Strata.Outcrop(x,z,y,near)+(GroundMatter.Sandy(0,x,z)?2:0)
+                    +Mathf.Abs(Strata.Soil(0,x,z,y,Vector3.up)-.95f)
+                    +Mathf.Abs(Surface(x+2,z)-Surface(x-2,z))+Mathf.Abs(Surface(x,z+2)-Surface(x,z-2));
+                if(score>=best) continue;
+                (sx,sz,best)=(x,z,score);
+            }
+            Require(best<float.MaxValue,"open soil beside the iron");
+            var sun=game.Sun.Direction;
+            var across=Quaternion.Inverse(game.Rotation)*new Vector3(-sun.x,0,-sun.z).normalized;
+            var views=new List<(string label,Vector3 eye,Vector3 target)>();
+            foreach(var (name,x,z) in new[]{("soil",sx,sz),("iron",reef.x,reef.z)})
+            {
+                float y=Surface(x,z);
+                place(World(x,y,z)+Vector3.Cross(Vector3.up,across)*4,0);
+                for(int i=0;i<90;i++) yield return null;
+                y=Surface(x,z);
+                var cut=GroundJudge.Now(0,new GroundChange(GroundKind.Dig,x,y,z,new float3(0,-.8f,0),1.2f));
+                yield return Settle();
+                Physics.SyncTransforms();
+                var centre=World(x,y-.78f,z);
+                Require(Physics.Raycast(centre,across,out var wall,5,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore),
+                    "the pit has a wall within reach");
+                Say($"{name} cut at {x:F1},{z:F1}, loose {Strata.Soil(0,x,z,y,Vector3.up):F2} m, {cut.ore:F2} m3 of {cut.best}, wall {wall.distance:F2} m");
+                views.Add((name+"-wall",wall.point-across,wall.point));
+                views.Add((name+"-rim",World(x,y+1.55f,z)-across*1.65f,centre+across*.4f));
+            }
+            foreach(bool night in new[]{false,true})
+            {
+                if(night)
+                {
+                    for(double t=0;t<SolarSystem.Period;t+=SolarSystem.Period/1000)
+                    {
+                        var star=SolarSystem.Surface(0,game.Latitude,game.SurfaceAngle,game.Local.Position.y,BinarySystem.Time+t);
+                        if(star.Direction.y>-.22f) continue;
+                        BinarySystem.Reset(BinarySystem.Time+t);
+                        break;
+                    }
+                    for(int i=0;i<90;i++) yield return null;
+                }
+                Say($"pit lighting, sun height {game.Sun.Direction.y:F2}");
+                foreach(var (label,eye,target) in views)
+                {
+                    if(night)
+                    {
+                        game.enabled=false;
+                        game.eyes.transform.SetPositionAndRotation(eye,Quaternion.LookRotation(target-eye));
+                        for(int i=0;i<45;i++) { game.Cutter.LightForPicture(); yield return null; }
+                    }
+                    yield return shot(label+(night?"-lamp":"-day"),eye,target,72);
+                }
+            }
+        }
+
         public static IEnumerator Visit(Expedition expedition,string wanted,Func<string,Vector3,Vector3,float,IEnumerator> photograph,
             Action<Vector3,float> stand)
         {
             game=expedition;
             shot=photograph;
             place=stand;
+            if(wanted=="dig-trial-walls") { yield return Walls(); yield break; }
             if(wanted.StartsWith("dig-trial-foam")) { yield return FoamTrial.Run(expedition,wanted); yield break; }
             if(wanted.StartsWith("dig-trial"))
             {

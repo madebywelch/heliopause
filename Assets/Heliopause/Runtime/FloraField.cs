@@ -513,6 +513,7 @@ namespace Heliopause
             for(int i=0;i<lines.Length;i++)
                 lines[i]=FloraLineage.FromSeed(world,seed,i/LinesPerSpecies,
                     i%LinesPerSpecies/FloraLineage.Populations,i%FloraLineage.Populations);
+            MeasureMats();
             for(int i=0;i<basins.Length;i++)
             {
                 basins[i]=Basin(lines[i*FloraLineage.Populations].VarietySeed);
@@ -2027,17 +2028,24 @@ namespace Heliopause
             }
         }
 
+        // Construction can arrive during a terrain stroke or a load. It
+        // always checks the whole footprint and never causes a tremor.
+        void ClearHome(int planet,double x,double z,float radius)
+        {
+            if(world==planet) Disturb(x,z,radius,false);
+        }
+
         void OnEnable()
         {
             ImpactField.Changed+=Impact;
             GroundLedger.Published+=Impact;
-            Homes.Cleared+=Impact;
+            Homes.Cleared+=ClearHome;
         }
 
         void OnDisable()
         {
             ImpactField.Changed-=Impact;
-            Homes.Cleared-=Impact;
+            Homes.Cleared-=ClearHome;
             GroundLedger.Published-=Impact;
             pressure.Reset();
             Shader.SetGlobalVector(FlowerWindow,Vector4.zero);

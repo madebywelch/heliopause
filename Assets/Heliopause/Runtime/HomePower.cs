@@ -124,14 +124,37 @@ namespace Heliopause
             {
                 ushort id=BinaryPrimitives.ReadUInt16LittleEndian(charges);
                 if(site.Fittings.TryGetValue(id,out var f) && f.Kind==HomeKind.Battery)
-                    Batteries.Add(new Store { Id=id, Charge=BinaryPrimitives.ReadUInt16LittleEndian(charges[2..])*Battery/ushort.MaxValue });
+                    Batteries.Add(new Store { Id=id, Charge=DecodeCharge(BinaryPrimitives.ReadUInt16LittleEndian(charges[2..])) });
             }
             Reserves.Clear();
             if(small>0) foreach(var part in site.Parts.Values)
                 if(part.Kind==HomeKind.FieldDoor) Reserves.Add(new Store { Id=part.Key, Charge=small*Reserve });
         }
 
-        // Fitting and fraction of each battery. Rounded up, so only an empty one reads zero.
+        // Match HomeBoard.ReadCharge, including the formatter's rounding at ties.
+        static bool SameDigits(double a,double b,string format)
+        {
+            Span<char> x=stackalloc char[16], y=stackalloc char[16];
+            return a.TryFormat(x,out int n,format) && b.TryFormat(y,out int m,format) && x[..n].SequenceEqual(y[..m]);
+        }
+        static bool SameReading(double a,double b) =>
+            SameDigits(100*a/Battery,100*b/Battery,"0") && SameDigits(a,b,"0.0");
+
+        static double DecodeCharge(ushort fraction) => fraction*Battery/ushort.MaxValue;
+        static ushort EncodeCharge(double charge)
+        {
+            if(charge<=0) return 0;
+            var upper=(ushort)Math.Clamp(Math.Ceiling(charge/Battery*ushort.MaxValue),1,ushort.MaxValue);
+            // One step is under 0.0002 kWh. The closest two meter boundaries
+            // are 0.01 kWh apart, so one of the adjacent fractions always fits.
+            return upper==1 || SameReading(charge,DecodeCharge(upper))?upper:(ushort)(upper-1);
+        }
+
+        internal static bool SameCharge(ushort a,ushort b) => a==b ||
+            (a!=0 && b!=0 && Math.Abs(a-b)<=Math.Max(.002f*ushort.MaxValue,.01f*a)
+                && SameReading(DecodeCharge(a),DecodeCharge(b)));
+
+        // Fitting and fraction of each battery. Only an empty one reads zero.
         internal const int ChargeBytes=4;
         internal byte[] Charges()
         {
@@ -139,8 +162,7 @@ namespace Heliopause
             for(int i=0;i<Batteries.Count;i++)
             {
                 BinaryPrimitives.WriteUInt16LittleEndian(bytes.AsSpan(i*ChargeBytes),Batteries[i].Id);
-                BinaryPrimitives.WriteUInt16LittleEndian(bytes.AsSpan(i*ChargeBytes+2),
-                    (ushort)Math.Clamp(Math.Ceiling(Batteries[i].Charge/Battery*ushort.MaxValue),0,ushort.MaxValue));
+                BinaryPrimitives.WriteUInt16LittleEndian(bytes.AsSpan(i*ChargeBytes+2),EncodeCharge(Batteries[i].Charge));
             }
             return bytes;
         }

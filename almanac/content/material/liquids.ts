@@ -21,7 +21,7 @@ export default {
     "pump not working",
   ],
   since: "0119",
-  changed: "0521",
+  changed: "0522",
   related: [
     "swift",
     "turnstone",
@@ -148,7 +148,7 @@ export default {
       // Runtime/OreSweep.cs (Echo.Warning) and OreDisplay.cs.
       // Runtime/Landmark.cs (DepositSigns), OreDisplay.cs (OnScope).
       heading: "Find a bed",
-      body: "At the helm, press Tab to send a pulse. Use Ore mode, the starting setting for a new journey. Select a ring on the left screen. Beside the name, a drop means oil. A drop above a wavy line means brine. NEEDS TURNSTONE means your ship can spot the bed but cannot drill it. TOO DEEP means even Turnstone’s pipe falls short. In the Turnstone, the WELL screen also names the nearest bed within 3 km while you fly below 3,000 m.",
+      body: "At the helm, press Tab to send a pulse. Use Ore mode, the starting setting for a new journey. Select a ring on the Ore screen, on the right in Swift. Beside the name, a drop means oil. A drop above a wavy line means brine. NEEDS TURNSTONE means your ship can spot the bed but cannot drill it. TOO DEEP means even Turnstone’s pipe falls short. In the Turnstone, the WELL screen also names the nearest bed within 3 km while you fly below 3,000 m.",
       picture: {
         src: "/well-reservoir.webp",
         alt: "A blue drop beside LIGHT OIL identifies a bed 18 m deep directly beneath Swift.",

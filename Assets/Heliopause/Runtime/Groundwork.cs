@@ -416,6 +416,7 @@ namespace Heliopause
                 footprint.Clear();
                 fractures.Clear();
                 veneer.Clear();
+                replacesRock = false;
                 seats.Clear();
                 blocks.Clear();
                 clearing = default;
@@ -495,9 +496,33 @@ namespace Heliopause
                 PackRocks();
             }
 
+            // A recessed iron joint must show daylight where the contact
+            // mesh would fill it. On these tiles the close mesh stands alone.
+            // Keep bare rock and loose pieces that have no skin of their own.
+            bool replacesRock;
             void PackRocks()
             {
+                foreach (var block in blocks)
+                    if (block.rooted && block.ore == Matter.Iron) { replacesRock = true; break; }
+                if (replacesRock)
+                {
+                    int skinEnd = veneer.Count;
+                    int start = 0, first = 0;
+                    for (int i = 0; i < blocks.Count; i++)
+                    {
+                        var seat = seats[vein.from + i];
+                        bool last = i + 1 == blocks.Count;
+                        int end = last ? fractures.Count : seats[vein.from + i + 1].rock;
+                        int face = last ? skinEnd : seats[vein.from + i + 1].face;
+                        if (seat.face == face) continue;
+                        veneer.CopyFaces(fractures, start, seat.rock, first, blocks[i].first * 3);
+                        start = end;
+                        first = last ? fractures.Corners : blocks[i + 1].first * 3;
+                    }
+                    veneer.CopyFaces(fractures, start, fractures.Count, first, fractures.Corners);
+                }
                 invalidRock = !fractures.Pack() || !veneer.Pack();
+                replacesRock &= !invalidRock && veneer.Count > 0;
                 if (!invalidRock) return;
                 fractures.Clear();
                 veneer.Clear();
@@ -786,8 +811,7 @@ namespace Heliopause
                 Set(cell.outcrops, cell.rock);
             }
 
-            // The weathered faces of ore blocks, drawn over the plain ones that
-            // carry the contact.
+            // Weathered faces for the close view.
             void Weather()
             {
                 if (!cell.face)
@@ -799,8 +823,6 @@ namespace Heliopause
                     cell.face = face.AddComponent<MeshFilter>();
                     var renderer = face.AddComponent<MeshRenderer>();
                     renderer.sharedMaterial = stream.basalt;
-                    // The plain blocks inside them already throw the shadow.
-                    renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
                 }
                 if (cell.face.sharedMesh == cell.veneer)
                 {
@@ -829,14 +851,20 @@ namespace Heliopause
                 if (cell.rock)
                 {
                     // The GPU draws the desert's rocks. Their mesh is only there to stand on.
-                    cell.rock.GetComponent<MeshRenderer>().enabled = !desert;
+                    cell.replacesRock = replacesRock;
+                    cell.rock.GetComponent<MeshRenderer>().enabled = !desert && !replacesRock;
                     if (rocky) Set(cell.outcrops, cell.rock);
                     else cell.rock.gameObject.SetActive(false);
                 }
                 if (cell.face)
                 {
                     cell.worn = veneer.Count > 0;
-                    if (cell.worn) cell.face.sharedMesh = cell.veneer;
+                    if (cell.worn)
+                    {
+                        cell.face.sharedMesh = cell.veneer;
+                        cell.face.GetComponent<MeshRenderer>().shadowCastingMode = replacesRock
+                            ? UnityEngine.Rendering.ShadowCastingMode.On : UnityEngine.Rendering.ShadowCastingMode.Off;
+                    }
                     cell.face.gameObject.SetActive(cell.worn);
                 }
                 cell.ready = true;

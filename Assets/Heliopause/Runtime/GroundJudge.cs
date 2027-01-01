@@ -16,6 +16,8 @@ namespace Heliopause
     [AutoStaticsCleanup]
     static partial class GroundJudge
     {
+        internal const string FloorRefusal="This ground supports a floor. Dig farther away";
+
         // What came out of one stroke or went into a heap, in cubic metres.
         internal struct Yield
         {
@@ -276,7 +278,7 @@ namespace Heliopause
             {
                 count.Dispose();
                 current=null;
-                if(!c.crumb) c.done(new Yield { refusal="This ground supports a floor. Dig farther away" });
+                if(!c.crumb) c.done(new Yield { refusal=FloorRefusal });
                 return;
             }
             // A fine fill is measured here. Read the pilot's balance at commit

@@ -380,10 +380,23 @@ namespace Heliopause
             }
         }
 
+        // Sort runs synchronously, but terrain workers can sort alongside the scanner.
+        [ThreadStatic] static (double x,double z) sortOrigin;
+        [NoAutoStaticsCleanup] static readonly Comparison<Lode> byDistance=CompareDistance;
+
+        static int CompareDistance(Lode a,Lode b)
+        {
+            var (x,z)=sortOrigin;
+            double ax=a.x-x, az=a.z-z, bx=b.x-x, bz=b.z-z;
+            return (ax*ax+az*az).CompareTo(bx*bx+bz*bz);
+        }
+
         public static void Near(int world,double x,double z,float range,List<Lode> results)
         {
             Gather(world,x,z,range,results);
-            results.Sort((a,b)=>((a.x-x)*(a.x-x)+(a.z-z)*(a.z-z)).CompareTo((b.x-x)*(b.x-x)+(b.z-z)*(b.z-z)));
+            if(results.Count<2) return;
+            sortOrigin=(x,z);
+            results.Sort(byDistance);
         }
 
         // A plant needs the strongest outcrop, independent of distance order.

@@ -488,6 +488,10 @@ namespace Heliopause
         public static bool OverlapsRock(double east, double north, float radius) =>
             RockProbe != null && RockProbe(east, north, radius);
 
+        // Main thread, for roots on streamed land. Loose stones never block a boot or a home.
+        internal static bool OverlapsLooseStone(double east, double north, float radius) =>
+            GroundJudge.Islands != null && GroundJudge.Islands.OverlapsLooseStone(east, north, radius);
+
         // Main thread, for occasional placement checks without a streamed scene.
         // Claims, impacts and dug ground all refer to the active flight.
         public static bool OverlapsRock(int world, double east, double north, float radius)

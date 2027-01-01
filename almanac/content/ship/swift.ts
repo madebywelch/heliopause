@@ -11,7 +11,7 @@ export default {
   order: 5,
   since: "0116",
   // Runtime/DoorHabits.cs, Hands.cs and HandsTools.cs (tap or hold Use).
-  changed: "0521",
+  changed: "0522",
   related: [
     "vesper",
     "ochre",
@@ -78,7 +78,7 @@ export default {
     },
     {
       heading: "Read the ground",
-      body: "The nose sensor spots exposed ore automatically. The ring on the right screen shows how far it can see, from 350 m when parked to 10 km as you climb. A new journey starts with Ore selected on the left screen at the helm. Choose PULSE to mark ore and liquids within 1.5 km. If you see DESCEND TO SCAN, fly lower and send another pulse. Look for SCANNING.",
+      body: "The nose sensor spots exposed ore automatically. The ring on the right screen shows how far it can see, from 350 m when parked to 10 km as you climb. A new journey starts with Ore selected there. Choose PULSE to mark ore and liquids within 1.5 km. If you see DESCEND TO SCAN, fly lower and send another pulse. Look for SCANNING.",
       picture: {
         src: "/helm.webp",
         alt: "The pilot’s seat and instruments under Swift’s curved windscreen.",
@@ -225,7 +225,7 @@ export default {
       body: "Release thrust with cruise off and watch the speed fall. The faster Swift moves through the air, the harder the air pushes back. At high speed, flying tail first causes more drag than flying nose first. Cut the engines in a climb and you can still gain height as you slow down. A heavier load lets her coast farther. In vacuum there’s no air drag.",
       picture: {
         src: "/0503-coast.webp",
-        alt: "Swift coasts above the clouds with the blue glow gone from her rear engine.",
+        alt: "Swift’s rear engine is dark between two orange lights.",
       },
     },
     {

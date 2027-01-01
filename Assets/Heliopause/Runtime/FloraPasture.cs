@@ -420,7 +420,8 @@ namespace Heliopause
             var site=(patch.x,patch.z,shrub?a+Change.ShrubTag:a);
             if(!Beds(site).TryGetValue(site,out var key)) return sedges.ContainsKey(site);
             var plug=sedges[key];
-            if(plug.OffGround || shrub && !KeepnutPair.Arrived || !CachedFloor(e,n,out float y,out var normal)) return true;
+            if(plug.OffGround || shrub && !KeepnutPair.Arrived || Homes.Overgrown(world,e,n,shrub?1:3) ||
+                !CachedFloor(e,n,out float y,out var normal)) return true;
             if(plug.bloom && !MeadowPair.Arrived) return true;
             patch.flowers|=plug.bloom;
             var plant=PlugPlant(plug,a,u,v,e,n,y,normal);

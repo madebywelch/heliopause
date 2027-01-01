@@ -476,7 +476,8 @@ namespace Heliopause
 
         internal bool ShipConnected(int ship)
         {
-            foreach(var site in Ledger.Sites) if(site.Cable.Ship==ship) return true;
+            var sites=Ledger.Sites;
+            for(int i=0;i<sites.Count;i++) if(sites[i].Cable.Ship==ship) return true;
             return false;
         }
 
@@ -874,7 +875,7 @@ namespace Heliopause
             spilled+=Overflow.kg;
             game.Pack.Recount();
             game.Build.Settle(action);
-            if(left!=HomeRefusal.None) game.Build.Heard(left);
+            if(left!=HomeRefusal.None) game.Build.Heard(left,requested.MissingSteel);
             if(spilled>0) game.CrewNotice($"No room for {spilled} bars. They are building stock now");
             return true;
         }
@@ -1406,8 +1407,8 @@ namespace Heliopause
             at+=2;
             for(int k=0;k<count;k++,at+=HomePower.ChargeBytes)
             {
-                int x=BitConverter.ToUInt16(a,at+2), y=BitConverter.ToUInt16(b,at+2);
-                if(BitConverter.ToUInt16(a,at)!=BitConverter.ToUInt16(b,at) || Math.Abs(x-y)>Math.Max(.002f*ushort.MaxValue,.01f*x)) return false;
+                ushort x=BitConverter.ToUInt16(a,at+2), y=BitConverter.ToUInt16(b,at+2);
+                if(BitConverter.ToUInt16(a,at)!=BitConverter.ToUInt16(b,at) || !HomePower.SameCharge(x,y)) return false;
             }
             return a.AsSpan(at).SequenceEqual(b.AsSpan(at));
         }

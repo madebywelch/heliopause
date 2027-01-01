@@ -39,12 +39,13 @@ namespace Heliopause
             public Vector3 clearing;
             public DuneRocks.Rubble[] stones;
             public (int world, uint seed, int x, int z)? stoneTile;
-            public bool stonesReady;
+            public bool stonesReady, stonesUploaded;
+            public List<Vector3>[] stoneBeds;
             public int stonePaving;
             public List<Vector3> footprint = new();
             public List<OreBlock> blocks = new();
             public readonly List<Vector2> lumps = new();    // Where each clod lies, in the order of their mesh
-            public bool land, ready, reserve, changed, shiftRock, desert, ore, worn;
+            public bool land, ready, reserve, changed, shiftRock, desert, ore, worn, replacesRock;
             public bool sunk, waded; // Under deep water, and somebody has gone in there
             public bool undercut; // Somebody has dug below what lies loose here
             public readonly float[] heights = new float[Padded * Padded];
@@ -893,7 +894,9 @@ namespace Heliopause
                     Mathf.Abs((cell.z - z + .5f) * Side - eye.y) - Side * .5f);
                 var face = cell.face.gameObject;
                 bool close = Vector3.Max(gap, Vector3.zero).magnitude < (face.activeSelf ? 130 : 120);
-                if (face.activeSelf != close) face.SetActive(close);
+                if (face.activeSelf == close) continue;
+                if (cell.replacesRock) cell.rock.GetComponent<MeshRenderer>().enabled = !close;
+                face.SetActive(close);
             }
         }
 
@@ -1018,22 +1021,59 @@ namespace Heliopause
 
         const int StoneRange = 120;
 
+        const int StoneStep = 16, StoneRows = Side / StoneStep;
+        const float MaxLooseRadius = .5f;
+
+        // Heath beds can be surveyed before the tile enters drawing range.
+        // Share the scatter with the renderer, but leave GPU uploads until first use.
+        bool PrepareStones(Cell cell, bool drawing = false)
+        {
+            var key = (cell.world, cell.seed, cell.x, cell.z);
+            // Only drawing may reuse the previous batch through a dig on this tile.
+            if (cell.work != null) return drawing && cell.stoneTile == key;
+            if (cell.stoneTile == key && cell.stonesReady && cell.stonePaving == RobotYard.PavingRevision) return true;
+            ScatterStones(cell);
+            cell.stoneTile = key;
+            cell.stonePaving = RobotYard.PavingRevision;
+            cell.stonesReady = true;
+            cell.stonesUploaded = false;
+            return true;
+        }
+
+        internal bool OverlapsLooseStone(double east, double north, float radius)
+        {
+            if (ReliefMap.Revision < 4 || !Highland(World)) return false;
+            // The longest half axis bounds every tilt. Include stones across tile edges.
+            double margin = radius + MaxLooseRadius * rocks.MaxStoneRadius;
+            int left = (int)System.Math.Floor((east - margin) / Side);
+            int right = (int)System.Math.Floor((east + margin) / Side);
+            int bottom = (int)System.Math.Floor((north - margin) / Side);
+            int top = (int)System.Math.Floor((north + margin) / Side);
+            for (int j = bottom; j <= top; j++)
+            for (int i = left; i <= right; i++)
+            {
+                var cell = cells[Slot(j) * Width + Slot(i)];
+                if (!cell.Matches(i, j) || !cell.land) continue;
+                // A worker still owns the ground. Do not promise a root an empty bed.
+                if (!PrepareStones(cell)) return true;
+                double x = east - i * (double)Side, z = north - j * (double)Side;
+                int Bin(double value) => Mathf.Clamp((int)(value / StoneStep), 0, StoneRows - 1);
+                for (int row = Bin(z - margin); row <= Bin(z + margin); row++)
+                for (int col = Bin(x - margin); col <= Bin(x + margin); col++)
+                    if (cell.stoneBeds[row * StoneRows + col] is { } bed && Touches(bed, x, z, radius)) return true;
+            }
+            return false;
+        }
+
         // Cache four quarters of a contact tile. Cull against their nearest point,
         // beyond the shader's shrink in both the colour and shadow passes.
         void DrawStones(Cell cell, Vector2 tile, Vector2 delta)
         {
-            var key = (cell.world, cell.seed, cell.x, cell.z);
-            if (cell.work != null)
+            if (!PrepareStones(cell, drawing: true)) return;
+            if (!cell.stonesUploaded)
             {
-                // Keep the last batch through a dig, but never carry it to a new tile.
-                if (cell.stoneTile != key) return;
-            }
-            else if (!cell.stonesReady || cell.stonePaving != RobotYard.PavingRevision || cell.stoneTile != key)
-            {
-                ScatterStones(cell);
-                cell.stoneTile = key;
-                cell.stonePaving = RobotYard.PavingRevision;
-                cell.stonesReady = true;
+                foreach (var batch in cell.stones) batch.Upload();
+                cell.stonesUploaded = true;
             }
             const int half = Side / 4;
             for (int q = 0; q < 4; q++)
@@ -1060,13 +1100,15 @@ namespace Heliopause
 
         void ScatterStones(Cell cell)
         {
+            cell.stoneBeds ??= new List<Vector3>[StoneRows * StoneRows];
+            foreach (var bed in cell.stoneBeds) bed?.Clear();
             cell.stones ??= new DuneRocks.Rubble[4];
             for (int q = 0; q < 4; q++) (cell.stones[q] ??= new DuneRocks.Rubble()).Clear();
             double east = cell.x * (double)Side, north = cell.z * (double)Side;
             ImpactField.Gather(east, north, gravelStrokes);
             // One loose group per 16 m square, with gaps. Test each stone on
             // its own ground and consume all its random draws before rejecting it.
-            const int step = 16;
+            const int step = StoneStep;
             for (int j = 0; j < Side; j += step)
             for (int i = 0; i < Side; i += step)
             {
@@ -1074,7 +1116,7 @@ namespace Heliopause
                 float Unit() => Hash(unchecked(++seed));
                 if (Unit() < .2f) continue;
                 float cx = i + step * Unit(), cz = j + step * Unit();
-                float radius = .32f + .18f * Unit(), angle = 6.2832f * Unit();
+                float radius = .32f + (MaxLooseRadius - .32f) * Unit(), angle = 6.2832f * Unit();
                 int count = 3 + (int)(4 * Unit());
                 for (int a = 0; a < count; a++)
                 {
@@ -1098,11 +1140,12 @@ namespace Heliopause
                         || LandingSite.Clear(World, east + x, north + z, r) || Homes.KeepClear(World, east + x, north + z, r)
                         || Buried(east + x, north + z, r) || LavaTubes.Around(World, east + x, north + z, r + 6).active) continue;
                     int q = (x >= Side / 2 ? 1 : 0) + (z >= Side / 2 ? 2 : 0);
+                    int bin = (int)(z / step) * StoneRows + (int)(x / step);
+                    (cell.stoneBeds[bin] ??= new List<Vector3>()).Add(new Vector3(x, r * rocks.StoneRadius(shape), z));
                     cell.stones[q].Add(DuneRocks.Kind.Stone, new Vector3(x, floor, z), half,
                         yaw, lean, shape, tone, reach, false);
                 }
             }
-            foreach (var batch in cell.stones) batch.Upload();
         }
 
         // Soil.hlsl Scatter.x on the two rows of Crumb used by the gravel bank
