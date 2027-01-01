@@ -7,14 +7,57 @@ using Key=System.ValueTuple<int,uint,uint,byte,ushort>;
 
 namespace Heliopause
 {
+    // Bound the join replay while letting quiet areas borrow unused space.
+    // At capacity, take the oldest entry from the most crowded area. With
+    // up to 512 occupied areas, no area's last entry need be displaced.
+    internal static class FaunaHistory
+    {
+        internal const int Capacity=512;
+
+        // A 200 m square fits inside the 340 m wildlife authority radius.
+        // Centre a column on the longitude seam, including unwrapped poses.
+        internal static (int,int,int) Area(int world,double east,double north)
+        {
+            double turn=2*Math.PI*OceanWorld.RadiusOf(world);
+            double z=Math.IEEERemainder(north-turn*.5,turn);
+            return (world,(int)Math.Floor(east/200),(int)Math.Floor(z/200+.5));
+        }
+
+        // A resting animal can retry on every tick while its pasture is full.
+        [ThreadStatic] static Dictionary<(int,int,int),int> counts;
+
+        // The host and listeners keep insertion order, including on join.
+        // Count backwards so the last tie goes to the oldest entry.
+        internal static int Replace<T>(List<T> entries,Func<T,(int,int,int)> area,
+            (int,int,int) incoming,bool renew)
+        {
+            counts??=new(Capacity);
+            counts.Clear();
+            int most=0,oldest=-1,local=-1;
+            for(int i=entries.Count-1;i>=0;i--)
+            {
+                var key=area(entries[i]);
+                if(key==incoming) local=i;
+                counts.TryGetValue(key,out int count);
+                counts[key]=++count;
+                if(count>=most) { most=count; oldest=i; }
+            }
+            counts.TryGetValue(incoming,out int here);
+            // A full pasture keeps its food in the animal. A new death
+            // must still replace a pose, even when all areas have one.
+            if(here<most) return oldest;
+            return renew?local:-1;
+        }
+    }
+
     // Each ship owns its collision sweep, even when it follows a remote herd.
     // The host commits a death once, and LifeLedger keeps it longer than its pose.
     internal sealed partial class CrewMortality : CrewReplica
     {
-        const int Retain=96,Batch=16,Lines=512;
+        const int LocalClaims=96,Batch=16,Lines=512;
         const double Near=4000;
         readonly Dictionary<Key,Record> bodies=new();
-        readonly Queue<Key> recent=new();
+        readonly List<Key> recent=new();
         readonly List<LifeLedger.Record> shared=new();
         // A crew has a calendar of its own. What a pilot did alone comes back afterwards.
         readonly string own;
@@ -56,13 +99,13 @@ namespace Heliopause
 
         internal void Report(int world,uint seed,in Body body,LifeCause cause)
         {
-            if(pending.Count>=Retain) return;
+            if(pending.Count>=LocalClaims) return;
             var record=new Record{world=world,seed=seed,body=body,stamp=LifeClock.Now,cause=cause,site=LifeLedger.Nowhere};
             if(!Date(ref record)) return;
             if(LifeScript.Where(body.pose.Herd,record.stamp,out var plan)) record.site=(byte)plan.Site;
             if(!crew.IsHost)
             {
-                if(proposed.Count>=Retain || Awaiting(record.Id)) return;
+                if(proposed.Count>=LocalClaims || Awaiting(record.Id)) return;
                 proposed.Enqueue((record.Id,record.stamp+2));
             }
             pending.Add(record);
@@ -110,6 +153,9 @@ namespace Heliopause
             entries.RemoveRange(n,entries.Count-n);
         }
 
+        internal static (int,int,int) Area(Record r) =>
+            FaunaHistory.Area(r.world,r.body.pose.East,r.body.pose.North);
+
         bool Accept(ref Record record)
         {
             var key=record.Id;
@@ -121,8 +167,13 @@ namespace Heliopause
                 // The host orders deaths, so it alone says which year brings the calf.
                 if(crew.IsHost && !Date(ref record)) return false;
                 if(!known) LifeLedger.Add(record.Line);
-                recent.Enqueue(key);
-                if(recent.Count>Retain) bodies.Remove(recent.Dequeue());
+                if(recent.Count==FaunaHistory.Capacity)
+                {
+                    int i=FaunaHistory.Replace(recent,k=>Area(bodies[k]),Area(record),renew:true);
+                    bodies.Remove(recent[i]);
+                    recent.RemoveAt(i);
+                }
+                recent.Add(key);
             }
             else
             {

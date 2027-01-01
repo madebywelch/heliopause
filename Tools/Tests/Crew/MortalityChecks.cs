@@ -1,17 +1,50 @@
 using System;
 using System.IO;
+using System.Collections.Generic;
 using UnityEngine;
 
 namespace Heliopause
 {
     public sealed partial class TwoPilots
     {
+        static void BusyPastures()
+        {
+            var bodies=new List<CrewMortality.Record>();
+            var pats=new List<DungPat>();
+            void Leave(int group,int id)
+            {
+                double east=group*1000;
+                var body=new CrewMortality.Record();
+                body.body.pose.East=east;
+                if(bodies.Count==FaunaHistory.Capacity)
+                    bodies.RemoveAt(FaunaHistory.Replace(bodies,CrewMortality.Area,CrewMortality.Area(body),renew:true));
+                bodies.Add(body);
+                if(!new DungPat{id=id,east=east,units=1}.Drop(pats))
+                    throw new InvalidOperationException("no dung space for group "+group);
+            }
+
+            // A single crowded pasture already filled both histories.
+            for(int i=1;i<=FaunaHistory.Capacity;i++) Leave(0,i);
+            for(int i=1;i<=301;i++) Leave(i,FaunaHistory.Capacity+i);
+            if(bodies.Count!=FaunaHistory.Capacity || pats.Count!=DungPat.Capacity ||
+               pats[0].id!=302 || new DungPat{id=-1,units=1}.Drop(pats))
+                throw new InvalidOperationException("busy pasture displaced another group");
+            for(int i=1;i<=301;i++)
+            {
+                int index=pats.Count-301+i-1;
+                if(bodies[index].body.pose.East!=i*1000 || pats[index].east!=i*1000)
+                    throw new InvalidOperationException("lost remains or dung for group "+i);
+            }
+        }
+
         static void MortalityChecks()
         {
+            BusyPastures();
             for(int world=0;world<OceanWorld.WorldCount;world++)
             {
                 double half=Math.PI*OceanWorld.RadiusOf(world);
-                if(Math.Abs(CrewMortality.LongitudeDelta(world,(half-8)-(-half+4))+12)>1e-6 ||
+                if(FaunaHistory.Area(world,0,half-8)!=FaunaHistory.Area(world,0,-half+4) ||
+                   Math.Abs(CrewMortality.LongitudeDelta(world,(half-8)-(-half+4))+12)>1e-6 ||
                    Math.Abs(CrewMortality.LongitudeDelta(world,(-half+4)-(half-8))-12)>1e-6)
                     throw new InvalidOperationException("death claim crossed the wrong longitude seam");
             }

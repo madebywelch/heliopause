@@ -1148,15 +1148,15 @@
                 float3 color = (skyColor*fresnel*(1-hall*wetRock)*(.48+.44*gloss)*(1-.65*blanket*(1-max(max(pool,glaze),.72*seep))) + diffuseSky)*exposure;
                 // Keep dark soil above the toe of the film curve in clear daytime
                 // shade. Ease off where reflected sky already lights the surface.
-                // Only intact outdoor ground receives the extra diffuse skylight.
-                if (_WorldVariant==0 && !Dug(i.ground) && under<=0)
+                // Cave tiles include intact hillside. Fade the fill at the cut itself.
+                if (_WorldVariant==0 && cutShare<1 && under<=0)
                 {
                     float clearDay = smoothstep(.04,.36,_LocalSun.x)*_LocalSun.z*(1-_LocalSun.w);
                     float shadow = (1-sun.shadowAttenuation)*(1-covered)*ground;
                     float indirect = dot(color,float3(.2126,.7152,.0722))/.035;
                     // Limit the gain on very dark materials even in full shadow.
                     float fillGain = min(1.6,2.9/(1+indirect*indirect));
-                    color += diffuseSky*(exposure*clearDay*shadow*fillGain);
+                    color += diffuseSky*(exposure*clearDay*shadow*fillGain*(1-cutShare));
                 }
                 color += wake*float3(.065,.14,.31)*(.34+.66*pool)*(cavities+.23);
                 color *= open;

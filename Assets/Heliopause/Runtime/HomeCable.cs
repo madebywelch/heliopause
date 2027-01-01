@@ -82,8 +82,8 @@ namespace Heliopause
         }
         internal static void Shed() { if(jacket) Object.Destroy(jacket); jacket=null; }
 
-        const float Stiff=.08f; // The sleeve of the plug holds this much straight.
-        const float Bend=.2f;   // The smallest bend, nine times the radius. Under a metre of cable turns tighter.
+        internal const float Stiff=.08f; // The sleeve of the plug holds this much straight.
+        const float Bend=.2f;   // Minimum centreline radius in metres.
         static readonly List<Vector3> fine=new(), bare=new(), laid=new();
         static readonly List<float> run=new(), rise=new(), crest=new();
 
@@ -265,42 +265,138 @@ namespace Heliopause
             path.AddRange(fine);
         }
 
-        // Down from one end, along the ground and up to the other. Slack lies
-        // in long bends, and less of it the further the cable is drawn out.
-        internal static void Route(List<Vector3> path,Vector3 from,Vector3 leave,Vector3 to,Vector3 arrive,float radius,float slack,Func<Vector3,float> floor)
+        // The ground, lips of steps and even the pump stroke can all introduce
+        // corners. Fit circular fillets last, in three dimensions. At a turn of
+        // angle a the circle takes R*tan(a/2) from each adjacent straight.
+        static readonly List<Vector3> guide=new(), direct=new();
+        internal const float Wheel=Bend+.005f;
+        static float Cut(int i)
         {
-            path.Clear();
-            var flat=new Vector3(to.x-from.x,0,to.z-from.z);
-            float span=flat.magnitude;
-            var along=span>.01f?flat/span:Vector3.forward;
-            var side=new Vector3(along.z,0,-along.x);
-            int count=Clamp(CeilToInt(span/.22f),10,160);
-            float reach=Min(1.15f,span*.42f), bends=Max(1,span/9);
-            path.Add(from);
-            path.Add(from+leave*.05f);
-            for(int i=1;i<count;i++)
+            if(i==0 || i==guide.Count-1) return Stiff;
+            var a=(guide[i]-guide[i-1]).normalized;
+            var b=(guide[i+1]-guide[i]).normalized;
+            float dot=Clamp(Vector3.Dot(a,b),-1,1);
+            if(dot>0) return Wheel*Vector3.Cross(a,b).magnitude/(1+dot);
+            return Wheel*(1-dot)/Max(.000001f,Vector3.Cross(a,b).magnitude);
+        }
+
+        internal static void RoundBends(List<Vector3> path,Vector3 leave,Vector3 arrive)
+        {
+            var from=path[0];
+            var to=path[^1];
+            leave=leave.normalized;
+            arrive=arrive.normalized;
+            const float arm=Stiff+Wheel+.002f, across=2*Wheel+.01f;
+            var along=(to-from).normalized;
+            if(leave==default) leave=along;
+            if(arrive==default) arrive=-along;
+            if(along==default || ((to-from).sqrMagnitude<=4*arm*arm && Vector3.Dot(leave,along)>.999f && Vector3.Dot(arrive,along)<-.999f))
             {
-                float t=i/(float)count, s=t*span;
-                float sway=slack*Min(1,Min(s,span-s)/2.5f);
-                var p=from+along*s+side*(sway*Sin(2*PI*bends*t+.7f));
-                // Both ends swing out along their socket before they fall.
-                float a=Clamp01(1-s/reach), b=Clamp01(1-(span-s)/reach);
-                p+=leave*(.24f*a*a*(1-a)*4)+arrive*(.24f*b*b*(1-b)*4);
-                float y=floor(p+Vector3.up*.3f)+radius*.8f;
-                if(a>0) y=Lerp(y,Max(y,from.y),a*a);
-                if(b>0) y=Lerp(y,Max(y,to.y),b*b);
-                path.Add(new Vector3(p.x,y,p.z));
+                path.Clear();
+                path.Add(from);
+                if(along!=default) path.Add(to);
+                return;
             }
-            path.Add(to+arrive*.05f);
-            path.Add(to);
-            // Take the corners off, as a cable this stiff would.
-            for(int pass=0;pass<2;pass++)
-                for(int i=2;i<path.Count-2;i++)
+            var head=from+leave*arm;
+            var tail=to+arrive*arm;
+            guide.Clear();
+            guide.Add(from);
+            guide.Add(head);
+            // If the run doubles back behind the socket, turn beside the
+            // machine first. A downward U-turn would go through the ground.
+            void Around(Vector3 p,Vector3 axis,int index,int step)
+            {
+                var towards=path[index];
+                while(index+step>=0 && index+step<path.Count && (path[index]-towards).sqrMagnitude<.64f) index+=step;
+                towards=path[index];
+                if(Vector3.Dot(towards-p,axis)>=0) return;
+                var side=Vector3.Cross(Vector3.up,axis).normalized;
+                if(side==default) side=Vector3.ProjectOnPlane(towards-p,axis).normalized;
+                if(side==default) side=Vector3.right;
+                if(Vector3.Dot(side,towards-p)<0) side=-side;
+                guide.Add(p+side*across);
+            }
+            Around(head,leave,0,1);
+            int first=guide.Count-1;
+            for(int i=1;i<path.Count-1;i++)
+            {
+                var p=path[i];
+                if((p-from).sqrMagnitude<.16f || (p-to).sqrMagnitude<.16f) continue;
+                if((p-guide[^1]).sqrMagnitude>.0025f) guide.Add(p);
+            }
+            int last=guide.Count;
+            Around(tail,arrive,path.Count-1,-1);
+            guide.Add(tail);
+            guide.Add(to);
+
+            // Where two circles overlap, drop an intervening sample and
+            // reconsider both its neighbours. Never shrink the wheel to fit.
+            for(int i=0;i<guide.Count-1;)
+            {
+                float a=Cut(i), b=Cut(i+1);
+                if(a+b<=Vector3.Distance(guide[i],guide[i+1])) { i++; continue; }
+                if(first+1>=last)
                 {
-                    var p=path[i];
-                    p.y=Max(p.y,(path[i-1].y+2*p.y+path[i+1].y)/4);
-                    path[i]=p;
+                    // Opposing sleeves with too little room between them.
+                    // Turn at right angles on a plane clear of both.
+                    var normal=Vector3.Cross(leave,arrive).normalized;
+                    if(normal==default) normal=Vector3.Cross(leave,Abs(leave.y)<.9f?Vector3.up:Vector3.right).normalized;
+                    if(normal.y<0) normal=-normal;
+                    var p=head+normal*(across+Max(0,Vector3.Dot(tail-head,normal)));
+                    var q=tail+normal*(across+Max(0,Vector3.Dot(head-tail,normal)));
+                    guide.Clear();
+                    guide.Add(from); guide.Add(head); guide.Add(p);
+                    if(Vector3.Distance(p,q)<across)
+                    {
+                        var alongPlane=(q-p).normalized;
+                        if(alongPlane==default) alongPlane=leave;
+                        var side=Vector3.Cross(normal,alongPlane).normalized;
+                        if(side.y<0) side=-side;
+                        guide.Add(p-alongPlane*across);
+                        guide.Add(p-alongPlane*across+side*across);
+                        guide.Add(q+side*across);
+                    }
+                    guide.Add(q); guide.Add(tail); guide.Add(to);
+                    break;
                 }
+                int remove=Clamp(a>b?i:i+1,first+1,last-1);
+                guide.RemoveAt(remove);
+                last--;
+                i=Max(0,remove-2);
+            }
+
+            path.Clear();
+            path.Add(from);
+            // The ribbed hose socket takes its axis from the first three rings.
+            path.Add(from+leave*(Stiff*.5f));
+            for(int i=1;i<guide.Count-1;i++)
+            {
+                var p=guide[i];
+                var a=(p-guide[i-1]).normalized;
+                var b=(guide[i+1]-p).normalized;
+                float angle=Atan2(Vector3.Cross(a,b).magnitude,Vector3.Dot(a,b));
+                var start=p-a*Cut(i);
+                if((start-path[^1]).sqrMagnitude>1e-8f) path.Add(start);
+                if(angle<.0001f) continue;
+                var inward=Vector3.ProjectOnPlane(b,a).normalized;
+                int steps=CeilToInt(angle/.18f);
+                for(int j=1;j<=steps;j++)
+                {
+                    float t=angle*j/steps;
+                    path.Add(start+Wheel*(Sin(t)*a+(1-Cos(t))*inward));
+                }
+            }
+            path.Add(to+arrive*(Stiff*.5f));
+            path.Add(to);
+        }
+
+        internal static void Route(List<Vector3> path,Vector3 from,Vector3 leave,Vector3 to,Vector3 arrive,float radius,float slack,Func<Vector3,float> floor,bool round=true)
+        {
+            direct.Clear();
+            direct.Add(from);
+            direct.Add(to);
+            Haul(path,direct,leave,arrive,radius,slack,0,0,floor);
+            if(round) RoundBends(path,leave,arrive);
         }
     }
 }

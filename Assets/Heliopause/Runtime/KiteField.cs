@@ -124,6 +124,7 @@ namespace Heliopause
         struct Guest
         {
             public int bird,rank;
+            public double retry;
             public double leave,enter,land,go,back; // Turns from its lift, joins the column, touches down, takes off, regains its lift
             public int stage;           // 0 far, 1 coming, 2 column, 3 base turn, 4 landing, 5 ground, 6 take-off, 7 leaving, 8 circling an alarm
             public KitePath path;
@@ -613,7 +614,7 @@ namespace Heliopause
                 case 5:
                     if(now<g.go) return false;
                     if(late) { g.at=Place(t,i,g.go); g.at.y=Floor(t,g.at); }
-                    Off(ref g,late?g.go:now,Quaternion.Euler(0,40*(Unit(key,7)-.5f),0)*wind,6);
+                    if(!Off(t,ref g,late?g.go:now,Quaternion.Euler(0,40*(Unit(key,7)-.5f),0)*wind,6,late)) return false;
                     return true;
                 case 6: Leave(t,ref g); return true;
                 case 7: g.stage=9; birds[g.bird].table=0; return false;
@@ -656,10 +657,28 @@ namespace Heliopause
             return new KitePath{kind=KitePath.Kind.Land,start=start,span=KitePath.Final+KitePath.Steps,to=spot,arrive=wind};
         }
 
-        static void Off(ref Guest g,double start,Vector3 way,int stage)
+        // The open wing reaches 2.26 m from the pivot. Keep room to
+        // spread it even when walking, since a fright can come at any step.
+        static float WingRoom(float scale) => 2.3f*scale/FaunaField.TurnRadius;
+
+        bool Off(Table t,ref Guest g,double start,Vector3 way,int stage,bool late=false)
         {
-            g.path=new KitePath{kind=KitePath.Kind.Rise,start=start,span=KitePath.Lift,from=g.at,arrive=way.normalized};
-            g.stage=stage;
+            if(!late && start<g.retry) return false;
+            // Try either side of the preferred heading through the run and
+            // first low beats. A late arrival reconstructs a past departure.
+            float run=-Liftoff(2.7f).back;
+            for(int i=0;i<12;i++)
+            {
+                int step=(i%2==0?1:-1)*((i+1)/2);
+                var heading=Way(Atan2(way.x,way.z)+step*PI/6);
+                if(!late && !game.Fauna.ClearRun(t.east+g.at.x,t.north+g.at.z,
+                    new Vector2(heading.x,heading.z)*run,WingRoom(birds[g.bird].scale),g.at.y)) continue;
+                g.path=new KitePath{kind=KitePath.Kind.Rise,start=start,span=KitePath.Lift,from=g.at,arrive=heading};
+                g.stage=stage;
+                return true;
+            }
+            g.retry=start+.5;
+            return false;
         }
 
         void Leave(Table t,ref Guest g)
@@ -684,7 +703,7 @@ namespace Heliopause
             if(g.stage==5)
             {
                 var away=Flat(g.at-threat).normalized;
-                Off(ref g,now,wind*.7f+away+Way(i*2.4f)*.3f,10);
+                Off(t,ref g,now,wind*.7f+away+Way(i*2.4f)*.3f,10);
                 return;
             }
             var p=g.path.At(now,out var v,out _);
@@ -728,7 +747,7 @@ namespace Heliopause
             if((back && far>.5f || restless) && g.pause<=0)
             {
                 var step=restless&&!back?Way(g.heading+(Unit(birds[g.bird].id,(uint)(now/5))<.5f?1.3f:-1.3f))*.45f:Vector3.ClampMagnitude(way,1.05f);
-                if(field.ClearRun(t.east+g.at.x,t.north+g.at.z,new Vector2(step.x,step.z),p.Scale,g.at.y))
+                if(field.ClearRun(t.east+g.at.x,t.north+g.at.z,new Vector2(step.x,step.z),WingRoom(p.Scale),g.at.y))
                 {
                     g.hopFrom=g.at; g.hopTo=g.at+step; g.hopTo.y=Floor(t,g.hopTo); g.hop=1;
                 }
@@ -739,7 +758,7 @@ namespace Heliopause
                 facing=Atan2(way.x,way.z);
                 var step=Way(facing)*Min(far,pace*dt);
                 if(Abs(Mathf.DeltaAngle(g.heading*Rad2Deg,facing*Rad2Deg))<50 &&
-                    field.ClearRun(t.east+g.at.x,t.north+g.at.z,new Vector2(step.x,step.z),p.Scale,g.at.y))
+                    field.ClearRun(t.east+g.at.x,t.north+g.at.z,new Vector2(step.x,step.z),WingRoom(p.Scale),g.at.y))
                 {
                     g.at+=step;
                     p.Speed=pace;
@@ -889,7 +908,7 @@ namespace Heliopause
                         // Wave off before the feet touch down or run out into a wall.
                         var spot=q.path.to;
                         var run=q.path.At(q.path.End,out _,out _)-spot;
-                        if(!field.ClearRun(t.east+spot.x,t.north+spot.z,new Vector2(run.x,run.z),birds[q.bird].scale,spot.y))
+                        if(!field.ClearRun(t.east+spot.x,t.north+spot.z,new Vector2(run.x,run.z),WingRoom(birds[q.bird].scale),spot.y))
                             Flush(t,ref q,i,now,default,wind);
                     }
                     for(int n=0;n<4;n++)

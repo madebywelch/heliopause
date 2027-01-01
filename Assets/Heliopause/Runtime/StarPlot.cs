@@ -656,7 +656,7 @@ namespace Heliopause
         }
 
         // See-through turns the space around the globes to glass, for a visor.
-        public void Draw(float scale,int selected,int target,Expedition game,float seeThrough=0)
+        public void Draw(float scale,int selected,int target,Expedition game,float seeThrough=0,bool rehearse=false)
         {
             if(!material)
             {
@@ -665,7 +665,7 @@ namespace Heliopause
                 material=new Material(shader);
             }
             // The terrain and live cloud pass is expensive on Retina displays.
-            float density=Mathf.Min(Mathf.Clamp(scale,1,2),2048f/Area.width);
+            float density=rehearse?32f/Area.width:Mathf.Min(Mathf.Clamp(scale,1,2),2048f/Area.width);
             int width=Mathf.RoundToInt(Area.width*density);
             int height=Mathf.Max(1,Mathf.RoundToInt(Area.height*density));
             if(!frame || frame.width!=width || frame.height!=height)
@@ -708,6 +708,7 @@ namespace Heliopause
             var saved=RenderTexture.active;
             Graphics.Blit(Texture2D.whiteTexture,frame,material);
             RenderTexture.active=saved;
+            if(rehearse) { ReleaseFrame(); return; }
             GUI.DrawTexture(Area,frame);
             game.Map.GroundChart(game);
             if(!showShip) return;

@@ -202,6 +202,9 @@ Shader "Heliopause/Hull surface"
                 float3 normal=normalize(i.normal);
                 #if defined(UNITY_INSTANCING_ENABLED)
                 int row=4*(int)(i.uv.y+.5);
+                // The header is one solid laminate block. Give its inward
+                // face the same lining as the adjacent upright fabric.
+                if(row==8*4 && i.uv.x>0 && i.local.z>0) row=9*4;
                 homeColor=_HomeFinish[row];
                 homeTint=_HomeFinish[row+1];
                 homeGrain=_HomeFinish[row+2];
@@ -233,6 +236,11 @@ Shader "Heliopause/Hull surface"
                 float4 sides=UNITY_ACCESS_INSTANCED_PROP(Home,_HomeRoom);
                 float ahead=HomeSide(i.local,sides.z);
                 half aperture=ahead>0 ? opening.w : -opening.w;
+                // The curtain is only 7 mm from the middle of the wall.
+                // Use the receiving side for both sky and occlusion, fading
+                // back to the normal seam blend as the panes go dark.
+                half skyShare=saturate(aperture/.45);
+                room=lerp(room,ahead>0 ? sides.x : sides.y,skyShare);
                 half daylight=max(0,aperture)*saturate(room/.75)/(1+.18*dot(gap,gap));
                 s.occlusion*=1-.8*room*(1-daylight);
                 s.emission=homeGlow;
@@ -287,6 +295,23 @@ Shader "Heliopause/Hull surface"
                     if(sides.z==0 && room>.2 && dot(inward,_MainLightPosition.xyz)<0)
                         sunSample+=inward*.10;
                 }
+                // The floor and ceiling run right into the wall shadow boxes.
+                // Keep the sun lookup 14 cm inside the 3 m bay at those edges.
+                // Do the same at the ends of walls where two panels meet.
+                if(room>.2 && sides.z<0)
+                {
+                    float3 sampleLocal=i.local;
+                    sampleLocal.xz=clamp(sampleLocal.xz,-1.36,1.36);
+                    sunSample=TransformObjectToWorld(sampleLocal);
+                }
+                else if(room>.2 && sides.z==0 && sides.x!=sides.y)
+                    sunSample+=TransformObjectToWorldDir(float3(1,0,0))*(clamp(i.local.x,-1.36,1.36)-i.local.x);
+                else if(sides.z==1 && room>.2)
+                {
+                    // Corner posts straddle both walls. Pick the quadrant facing the room.
+                    float2 quadrant=sign(TransformWorldToObject(GetCameraPositionWS()).xz);
+                    sunSample=TransformObjectToWorld(float3(.14*quadrant.x,i.local.y,.14*quadrant.y));
+                }
                 // Too dull for the screen-space reflections, which the depth
                 // pass below also keeps out of the rooms of a home.
                 if(sides.w>0 && room>.2) s.smoothness=min(s.smoothness,.34);
@@ -299,6 +324,10 @@ Shader "Heliopause/Hull surface"
                 d.normalizedScreenSpaceUV=screen;
                 d.preExposureMultiplier=GetPreExposureMultiplier();
                 d.shadowMask=1;
+                #if defined(UNITY_INSTANCING_ENABLED)
+                half3 skyLight=0;
+                if(daylight>0) skyLight=max(0,EvaluateAmbientProbe(TransformObjectToWorldDir(float3(0,1,0))));
+                #endif
                 #if defined(_SCREEN_SPACE_IRRADIANCE)
                 d.bakedGI=SampleScreenSpaceGI(i.clip.xy,GetInvPreExposureMultiplier());
                 #else
@@ -306,12 +335,15 @@ Shader "Heliopause/Hull surface"
                 // Rooms take a share of the open sky instead.
                 d.bakedGI=max(0,EvaluateAmbientProbe(d.normalWS))*(1-room);
                 #if defined(UNITY_INSTANCING_ENABLED)
+                // The remaining ambient and the light through the panes
+                // sample the same sky on the floor, walls and ceiling.
+                if(daylight>0) d.bakedGI=lerp(d.bakedGI,skyLight*(1-room),skyShare);
                 d.bakedGI+=lerp(half3(1.03,.70,.42),half3(1.15,.63,.29),_HomeEvening)*lerp(home.y,home.w,smoothstep(-.02,.02,ahead))*(1+.7*_HomeEvening);
                 #endif
                 #endif
                 #if defined(UNITY_INSTANCING_ENABLED)
                 // The sky above the opening lights even a wall facing the horizon.
-                if(daylight>0) d.bakedGI+=daylight*max(0,EvaluateAmbientProbe(TransformObjectToWorldDir(float3(0,1,0))));
+                d.bakedGI+=daylight*skyLight;
                 #endif
                 half4 color=UniversalFragmentPBR(d,s,false,true,false,_ClearCoatMask>0,true,false,true);
                 color.rgb=ClampExposed(d.preExposureMultiplier*BlendDistanceFog(color.rgb,i.clip));

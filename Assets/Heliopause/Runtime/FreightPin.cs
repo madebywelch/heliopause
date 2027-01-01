@@ -38,6 +38,8 @@ namespace Heliopause
                 game.SurfaceGuide is not Landmark guide) return false;
             bool ground=game.Seat==Expedition.Station.Helm || guide.Kind==PlaceKind.Ore && Inventory.OnFoot(game);
             point=PlacePoint(guide.Latitude,guide.Longitude,ground?0:2);
+            if(guide.Kind==PlaceKind.Ore && Inventory.OnFoot(game))
+                point=game.Cutter.OrePin(point,guide.Name);
             return true;
         }
 

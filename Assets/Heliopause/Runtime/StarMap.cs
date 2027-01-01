@@ -242,6 +242,15 @@ namespace Heliopause
             return c;
         }
 
+        // Exercise the real chart pass under cover without keeping a screen-sized target.
+        internal void PrepareChart(Expedition game)
+        {
+            if(Open) return;
+            plot.Reset();
+            plot.Calculate();
+            plot.Draw(Scale,-1,game.Route.TargetWorld,game,rehearse:true);
+        }
+
         internal void Show(Expedition game) => OpenChart(game,null);
 
         internal void OpenChart(Expedition game,int? articleWorld)

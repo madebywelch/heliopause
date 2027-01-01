@@ -271,6 +271,73 @@ namespace Heliopause
             return true;
         }
 
+        // Check the return path as if facing the proposed pin. The live
+        // tool still checks its actual mouth and the first hit on every cut.
+        internal bool CanReturn(RaycastHit hit)
+        {
+            var eye=game.eyes.transform;
+            var nozzle=game.Tools.Nozzle;
+            var offset=nozzle?nozzle.position-eye.position:eye.forward*.6f-eye.up*.25f;
+            var turn=Quaternion.FromToRotation(eye.forward,hit.point-eye.position);
+            return hit.distance>offset.magnitude+.09f &&
+                ClearRoute(eye,eye.position+turn*offset,hit,out _,false);
+        }
+
+        double3? exposedPoint;
+        double3 checkedBed;
+        Matter checkedOre;
+        float nextBedLook;
+
+        // Keep the scan coordinates. Only the last few steps on foot
+        // point to a visible block beside the followed quest column.
+        internal Vector3 OrePin(Vector3 bed,string name)
+        {
+            var eye=game.eyes.transform.position;
+            if(game.Hull!=ShipType.Swift || (bed-eye).sqrMagnitude>Range*Range) return bed;
+            var wanted=game.PinnedOre();
+            if(wanted==Matter.Air || Crafting.Plain(wanted)!=name) return bed;
+            var at=Planet(bed);
+            if(Time.unscaledTime>=nextBedLook || wanted!=checkedOre || math.distancesq(at,checkedBed)>.01)
+            {
+                nextBedLook=Time.unscaledTime+.25f;
+                checkedOre=wanted;
+                checkedBed=at;
+                exposedPoint=null;
+                if(!OpenFace(eye,bed,wanted,out _))
+                {
+                    Vector3 face;
+                    if(wanted!=Matter.Iron && game.weather.Islands.VisibleOre(eye,bed,Range,wanted,this,out face))
+                        exposedPoint=Planet(face);
+                    else
+                    {
+                        // A bare seam can have no loose block. Sample the bank
+                        // around the column, taking only first, visible hits.
+                        var inv=Quaternion.Inverse(game.Rotation);
+                        for(int i=0;i<48;i++)
+                        {
+                            float angle=i*2.399963f;
+                            var offset=new Vector3(Mathf.Cos(angle),0,Mathf.Sin(angle))*(3*Mathf.Sqrt((i+1)/48f));
+                            // StarterRock lifts its long-distance pin a metre.
+                            if(wanted==Matter.Iron) offset.y-=1;
+                            if(!OpenFace(eye,bed+inv*offset,wanted,out face) || (face-bed).sqrMagnitude>9) continue;
+                            exposedPoint=Planet(face);
+                            break;
+                        }
+                    }
+                }
+            }
+            return exposedPoint.HasValue?Scene(exposedPoint.Value):bed;
+        }
+
+        bool OpenFace(Vector3 eye,Vector3 at,Matter wanted,out Vector3 point)
+        {
+            point=default;
+            if(!ToolRay(eye,at-eye,Range,out var hit) || !GroundBed.Terrain(hit.collider) ||
+                Face(hit,out _,out _)!=wanted || !CanReturn(hit)) return false;
+            point=hit.point;
+            return true;
+        }
+
         bool Route(Transform eye,RaycastHit hit,out Vector3? via,bool stay=false)
         {
             var nozzle=game.Tools.Nozzle;

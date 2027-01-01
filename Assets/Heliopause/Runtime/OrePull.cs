@@ -67,7 +67,9 @@ namespace Heliopause
             readonly Mesh shard=Fracture();
             readonly Material stone=new(Resources.Load<Shader>("OreShard"));
             readonly Material grit=new(Resources.Load<Shader>("OreShard"));
-            readonly MeshRenderer[] chips=new MeshRenderer[13];
+            const int GritCount=12;
+            readonly MeshRenderer[] chips;
+            readonly Matrix4x4[] poses;
             Vector3 contact,from,goal,face;
             float leap, strength;
             const float Travel=.39f;
@@ -79,7 +81,7 @@ namespace Heliopause
             bool running;
             internal float Kick => 1-SmoothStep(0,1,age/.15f);
 
-            internal OrePull(Expedition game,ClawRig rig)
+            internal OrePull(Expedition game,ClawRig rig,bool remote=false)
             {
                 this.game=game;
                 pilot=game.GetComponent<CharacterController>();
@@ -93,6 +95,14 @@ namespace Heliopause
                 spot=Child(root.transform,"Hot rock").gameObject.AddComponent<Light>();
                 spot.range=.58f;
                 spot.color=new Color(1,.49f,.21f);
+                // Remote hoses tick once per displayed frame. Keep the receipt
+                // separate because it can come from a different ore.
+                if(remote && SystemInfo.supportsInstancing)
+                {
+                    grit.enableInstancing=true;
+                    poses=new Matrix4x4[GritCount];
+                }
+                chips=new MeshRenderer[poses==null?GritCount+1:1];
                 for(int i=0;i<chips.Length;i++)
                 {
                     var chip=Child(root.transform,"Fracture").gameObject;
@@ -223,18 +233,30 @@ namespace Heliopause
                     part.position=t>=.82f?Vector3.Lerp(mouth,lens,swallow):piece.Return(u);
                     part.localScale=Vector3.one*(radius*(1-SmoothStep(0,1,swallow)));
                 }
-                for(int i=1;i<chips.Length;i++)
+                for(int i=1;i<=GritCount;i++)
                 {
-                    chips[i].enabled=lit;
+                    if(poses==null) chips[i].enabled=lit;
                     if(!lit) continue;
                     float u=Repeat(clock*(1.85f+.13f*(i%5))+i*.618f,1);
-                    var part=chips[i].transform;
                     float spin=i*137+u*420;
                     var drift=eye.right*Sin(i*5)+eye.up*Cos(i*9);
-                    part.position=beam.Return(u)+drift*(.042f*4*u*(1-u));
-                    part.rotation=Quaternion.Euler(spin,spin*2,i*71);
-                    part.localScale=new Vector3(1,.42f,.57f)*((.009f+.003f*(i%4))*strength);
-                    Puff(part.position,.021f,new Color(.08f,.42f,.63f)*strength);
+                    var position=beam.Return(u)+drift*(.042f*4*u*(1-u));
+                    var rotation=Quaternion.Euler(spin,spin*2,i*71);
+                    var scale=new Vector3(1,.42f,.57f)*((.009f+.003f*(i%4))*strength);
+                    if(poses!=null) poses[i-1]=Matrix4x4.TRS(position,rotation,scale);
+                    else
+                    {
+                        var part=chips[i].transform;
+                        part.SetPositionAndRotation(position,rotation);
+                        part.localScale=scale;
+                    }
+                    Puff(position,.021f,new Color(.08f,.42f,.63f)*strength);
+                }
+                if(lit && poses!=null)
+                {
+                    var draw=new RenderParams(grit) { shadowCastingMode=ShadowCastingMode.Off,
+                        lightProbeUsage=LightProbeUsage.BlendProbes };
+                    Graphics.RenderMeshInstanced(draw,shard,0,poses);
                 }
                 mesh.Clear();
                 mesh.SetVertices(points);

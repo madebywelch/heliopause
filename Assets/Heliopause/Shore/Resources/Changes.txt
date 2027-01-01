@@ -1,3 +1,21 @@
+0532
+- Swift's quest guide counts down to braking near ore and home
+- Loose copper draws fewer facets in the distance
+- Pale soil meets grass in uneven patches on Vesper's hills
+- Daylight comes through steel door windows and seams stay dark
+- Crew servers now look for safe landing spots for 300 pilots
+- Busy pastures leave room for dung and animal remains elsewhere
+- Swift's ore markers favor exposed rock within the claw's reach
+- Dark squares no longer surround cave mouths on Vesper
+- The panel above the shelter door now matches the wall lining
+- You can climb higher river rocks with a pack full of ore
+- In older Vesper journeys, friends now see every willow you felled
+- Pack, machines, Builder and map open more smoothly the first time
+- Fleeing animals give rocks, roots and shelters more room
+- Your boots stay planted on narrow slabs and pit rims
+- Rain fades at the shelter door and softens behind Swift's glass
+- Power cables and oil hoses bend smoothly at their plugs
+
 0531
 - Crowds of flying ships now cost the host far less work
 - Distant ships move more smoothly as they come into view

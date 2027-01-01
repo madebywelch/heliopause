@@ -343,6 +343,10 @@ namespace Heliopause
             if(tight==0) ClearSurfaces(v,path,Boot,v.Line[0].y);
             OverSteel(v.Site);
             HomeCord.Ease(path,level);
+            // The last few centimetres wind straight into the reel.
+            if(v.Wound>=0 && (path[^1]-path[0]).sqrMagnitude<.36f)
+                path.RemoveRange(1,path.Count-2);
+            else HomeCord.RoundBends(path,leave,arrive);
             v.Cord.Clear();
             v.Cord.Add(path,Boot);
             v.Cord.Present();

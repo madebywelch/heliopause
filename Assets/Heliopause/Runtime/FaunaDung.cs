@@ -10,7 +10,7 @@ namespace Heliopause
     [Serializable]
     internal struct DungPat
     {
-        internal const int Grams=5, Capacity=256;
+        internal const int Grams=5, Capacity=FaunaHistory.Capacity;
         public long id;
         public double east,north;
         public int units;
@@ -24,6 +24,20 @@ namespace Heliopause
         {
             for(int i=0;i<pats.Count;i++) if(pats[i].id==id) return i;
             return -1;
+        }
+
+        internal (int,int,int) Area => FaunaHistory.Area(0,east,north);
+
+        internal bool Drop(List<DungPat> pats,bool preview=false)
+        {
+            if(pats.Count>=Capacity)
+            {
+                int i=FaunaHistory.Replace(pats,p=>p.Area,Area,renew:false);
+                if(i<0) return false;
+                if(!preview) pats.RemoveAt(i);
+            }
+            if(!preview) pats.Add(this);
+            return true;
         }
 
         internal double Distance(double x,double z)
@@ -74,11 +88,8 @@ namespace Heliopause
         // False where there is no room for more. Then whoever ate keeps it.
         internal bool LeaveDung(DungPat pat)
         {
-            if(Dung.Count>=DungPat.Capacity) return false;
             pat.id=BitConverter.ToInt64(Guid.NewGuid().ToByteArray(),0);
-            if(Crew?.Get<CrewDung>() is {} net) net.Drop(pat);
-            else Dung.Add(pat);
-            return true;
+            return Crew?.Get<CrewDung>() is {} net ? net.Drop(pat) : pat.Drop(Dung);
         }
 
         bool AimDung(RaycastHit hit,bool pelletsOnly=false)

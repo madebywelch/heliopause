@@ -148,6 +148,9 @@ namespace Heliopause
                 var tree=Array.Find(FindObjectsByType<FloraTrunk>(),t=>t.field==flora && t.shape.enabled);
                 Verify(tree ? tree.Strike(Vector3.back,20) : flora.CutDistantTreeForCrewTest(),
                     "guest fells a root in the streamed forest");
+                Verify(flora.LogBeforeRootForCrewTest(out var late),"a log arrives for a root its grown patch left out");
+                yield return Wait("the patch grows again with that log",()=>flora.HasLogForCrewTest(late));
+                flora.Forget(late);
             }
             yield return Wait("shared guest timber and cropped host forage",()=>
                 flora.Felled>0 && flora.HasClippedRootForCrewTest());
@@ -184,6 +187,44 @@ namespace Heliopause
                 game.Crew.Get<CrewPlants>().Fell(world,seed,x,z,log);
                 return true;
             }
+            return false;
+        }
+
+        // Joining late: the patch stands without this root when its log arrives.
+        internal bool LogBeforeRootForCrewTest(out CrewPlants.Change cut)
+        {
+            cut=default;
+            var layer=layers[0];
+            Patch near=null;
+            double closest=double.PositiveInfinity;
+            foreach(var patch in layer.patches)
+            {
+                if(patch.x==int.MinValue || patch.count==0 || Fallen(patch,layer,patch.plants[patch.count-1].site)) continue;
+                double x=(patch.x+.5)*layer.side-game.Latitude*OceanWorld.Radius;
+                double z=Math.IEEERemainder((patch.z+.5)*layer.side-game.SurfaceAngle*OceanWorld.Radius,2*Math.PI*OceanWorld.Radius);
+                if(x*x+z*z>=closest) continue;
+                closest=x*x+z*z;
+                near=patch;
+            }
+            if(near==null) return false;
+            ref var tree=ref near.plants[near.count-1];
+            cut=new CrewPlants.Change {planet=world,seed=seed,x=near.x*layer.rows+tree.site%layer.rows,
+                z=near.z*layer.rows+tree.site/layer.rows,time=1,
+                log=new TreeFall(Vector3.right,tree.rotation,1.5f,Vector3.zero,.3f,1,1){Scale=tree.scale}};
+            Retire(ref tree);
+            near.count--;
+            ShowFall(cut,default,game.EcologyTime,settled:true);
+            return !HasLogForCrewTest(cut);
+        }
+
+        internal bool HasLogForCrewTest(CrewPlants.Change cut)
+        {
+            var layer=layers[0];
+            int i=(int)Math.Floor(cut.x/(double)layer.rows),j=(int)Math.Floor(cut.z/(double)layer.rows);
+            var patch=layer.At(i,j);
+            if(patch.x!=i || patch.z!=j) return false;
+            int site=cut.x-i*layer.rows+(cut.z-j*layer.rows)*layer.rows;
+            for(int n=0;n<patch.count;n++) if(patch.plants[n].site==site) return Fallen(patch,layer,site);
             return false;
         }
 

@@ -29,7 +29,7 @@ namespace Heliopause
         // Parts of a home for the builder's wheel.
         readonly System.Collections.Generic.Dictionary<HomeKind,Texture2D> sketches=new();
         readonly System.Collections.Generic.Dictionary<HomeKind,Task<Color32[]>> sketching=new();
-        int sketched=-1,recipeStarted,recipePrinted;
+        int sketched=-1,uploadedSketch=-1,requestedPortrait=-1,recipeStarted,recipePrinted;
         readonly Panel display,gauge,card,oil;
         readonly OilCan can;
         readonly AudioSource glug;
@@ -307,6 +307,16 @@ namespace Heliopause
             if(tool==Tool.Grip) return ClawPortrait(ClawMode.Dig);
             int id=(int)tool;
             if(tool==Tool.None || portraits[id]) return portraits[id];
+            // A quick opening can ask for a whole page before Tick has caught up.
+            // Give visible items one extra upload per frame and never wait for shading.
+            if(requestedPortrait==Time.frameCount || drawings[id]?.IsCompleted!=true) return null;
+            requestedPortrait=Time.frameCount;
+            return Upload(tool);
+        }
+
+        Texture2D Upload(Tool tool)
+        {
+            int id=(int)tool;
             var image=Stuff.Loose(tool)?Print(meshes[id].name,WareWidth,WareHeight,drawings[id].Result):Print(meshes[id].name,PortraitWidth,PortraitHeight,drawings[id].Result);
             drawings[id]=null;
             return portraits[id]=image;
@@ -340,7 +350,8 @@ namespace Heliopause
             if(sketches.TryGetValue(kind,out var image)) return image;
             if(sketching.TryGetValue(kind,out var pending))
             {
-                if(!pending.IsCompleted) return null;
+                if(!pending.IsCompleted || uploadedSketch==Time.frameCount) return null;
+                uploadedSketch=Time.frameCount;
                 sketching.Remove(kind);
                 return sketches[kind]=Print(HomeWheel.Name(kind),SketchWidth,SketchHeight,pending.Result);
             }
@@ -595,7 +606,7 @@ namespace Heliopause
             PrepareRecipes();
             // Hand over one finished drawing a frame, normally behind the title.
             for(int i=1;i<drawings.Length;i++)
-                if(drawings[i]?.IsCompleted==true) { Portrait((Tool)i); break; }
+                if(drawings[i]?.IsCompleted==true) { Upload((Tool)i); break; }
             var kit=game.Pack;
             // Hands on the line, or on the rail, have put everything else away.
             bool line=game.Walk is { State:not Spacewalk.Phase.Aboard } walk && (walk.Clasp>0 || walk.Fasten>0);

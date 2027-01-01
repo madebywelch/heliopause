@@ -206,6 +206,21 @@ float LodeSolid(int i, float3 q)
     return k*(k-1)/max(1e-5,length(t/s));
 }
 
+// A stock bleaches up to 150 m of soil. Scaling the repeating 31.25 m
+// mineral tile by that much stamps rows of holes across the whole hill.
+// Break the edge in metres relative to the body, shared by both meshes.
+// Smaller halos keep the mineral grain that follows the exposed ore.
+float LodeStainCover(float3 q, float gap, float halo, float grain)
+{
+    [branch] if (halo>32)
+    {
+        float broad = Field(RotateBand(q)/73);
+        float fine = Field(q/23);
+        grain = .68*broad+.32*fine;
+    }
+    return 1-smoothstep(-.2*halo,halo,gap+halo*2*(grain-.5));
+}
+
 // Share of the ground that a blanket covers. Mirrors Lode.Cover.
 float LodeCover(int i, float2 p)
 {
@@ -280,11 +295,13 @@ float3 HillStain(float3 rock, float3 p, float2 xz, float h, float footprint, flo
         if (form>=1)
         {
             float core, gap = form<3 ? LodeSolid(i,q) : 0, halo = max(2,_LodeTrail[i].z);
-            float cover = form>=3 ? LodeCover(i,q.xz) : 1-smoothstep(-.2*halo,halo,gap+halo*2*(mid.r-.5));
+            float cover = form>=3 ? LodeCover(i,q.xz) : LodeStainCover(q,gap,halo,mid.r);
             float3 roof = RoofColor(o,form,length(q.xz)/_LodeKind[i].x,wide,mid,fine,footprint,1-normal.y,core);
             float bare = (form>=3 ? cover : 1-smoothstep(-2,.3,gap))*smoothstep(.49,.66,.5*mid.r+.3*wide.r+.2*fine.r+.05*core);
             roof = lerp(roof,lerp(o.pale.rgb,o.dark.rgb,.5)*.8,.8*bare);
-            rock = lerp(rock,roof*(.78+.8*value),.94*show*smoothstep(.12,.60,cover+.9*(mid.a-.5)*cover));
+            // The same tile's alpha would stamp its repeat back onto the edge.
+            float edge = halo>32 ? .5 : mid.a;
+            rock = lerp(rock,roof*(.78+.8*value),.94*show*smoothstep(.12,.60,cover+.9*(edge-.5)*cover));
             continue;
         }
         float thickness;

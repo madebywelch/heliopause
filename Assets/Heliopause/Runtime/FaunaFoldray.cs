@@ -40,13 +40,14 @@ namespace Heliopause
             float h=IntactHeight(e,n);
             var seen=new HashSet<(int,int,int)>();
             var host=new Knotbloom.Patch();
-            var trees=new List<(double e,double n)>();
+            var trees=new List<(double e,double n,float reach)>();
             foreach(var stand in layers[0].patches)
                 for(int k=0;k<stand.count;k++)
                 {
                     var r=stand.plants[k].root;
                     double x=stand.x*64d+r.x,z=stand.z*64d+r.z;
-                    if(!Fallen(stand,layers[0],stand.plants[k].site) && Math.Abs(x-e)<22 && Math.Abs(z-n)<22) trees.Add((x,z));
+                    if(!Fallen(stand,layers[0],stand.plants[k].site) && Math.Abs(x-e)<24 && Math.Abs(z-n)<24)
+                        trees.Add((x,z,FaunaField.WillowFoot*stand.plants[k].scale+.2f));
                 }
             bool Route(double dx,double dz,double distance)
             {
@@ -54,9 +55,10 @@ namespace Heliopause
                 for(int j=0;j<=steps;j++)
                 {
                     double x=e+dx*j/steps,z=n+dz*j/steps;
-                    if(OverlapsRock(x,z,.2f) || FaunaField.LooseStone(x,z,.2f) || IntactHeight(x,z)<=0) return false;
+                    if(OverlapsRock(x,z,.2f) || FaunaField.LooseStone(x,z,.2f) ||
+                        Homes.Inside(0,x,z,.2f)>0 || IntactHeight(x,z)<=0) return false;
                     foreach(var tree in trees)
-                        if((tree.e-x)*(tree.e-x)+(tree.n-z)*(tree.n-z)<1) return false;
+                        if((tree.e-x)*(tree.e-x)+(tree.n-z)*(tree.n-z)<tree.reach*tree.reach) return false;
                 }
                 return true;
             }

@@ -164,6 +164,7 @@ namespace Heliopause
         {
             Vector2Int[] Sites { get; }
             bool Extend();
+            bool BuiltOver(int dock);
             bool Blocks(int dock,in CrewFrame frame);
             int Terrain { get; }
             float[] Survey();
@@ -245,7 +246,7 @@ namespace Heliopause
             for(int dock=1;;dock++)
             {
                 if(dock==land.Sites.Length && !land.Extend()) return -1;
-                if(!taken.Contains(dock) && !Array.Exists(Pilots,p=>land.Blocks(dock,p.Frame))) return dock;
+                if(!taken.Contains(dock) && !land.BuiltOver(dock) && !Array.Exists(Pilots,p=>land.Blocks(dock,p.Frame))) return dock;
             }
         }
 
@@ -381,6 +382,11 @@ namespace Heliopause
 
         Vector2Int[] CrewHost.Landings.Sites => LandingSite.Berths;
         bool CrewHost.Landings.Extend() => LandingSite.Extend();
+        bool CrewHost.Landings.BuiltOver(int dock)
+        {
+            var site=LandingSite.Berths[dock];
+            return Homes.Occupied(LandingSite.Host.World,site.x,site.y,28);
+        }
         bool CrewHost.Landings.Blocks(int dock,in CrewFrame frame) => LandingSite.Blocks(dock,frame);
         int CrewHost.Landings.Terrain => ReliefMap.Revision;
         float[] CrewHost.Landings.Survey() => CrewGround.Survey();

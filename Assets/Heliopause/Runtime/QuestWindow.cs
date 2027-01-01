@@ -1095,7 +1095,7 @@ namespace Heliopause
             if(Time.unscaledTime>=nextIronLook)
             {
                 nextIronLook=Time.unscaledTime+.25f;
-                exposedIron=game.weather.Islands.VisibleIron(eye,bed,IronReach,out var face)?face:null;
+                exposedIron=game.weather.Islands.VisibleIron(eye,bed,IronReach,out var face,game.Cutter)?face:null;
             }
             point=exposedIron.GetValueOrDefault();
             return exposedIron.HasValue;
@@ -1130,6 +1130,7 @@ namespace Heliopause
                 point=PlacePoint(nearby.Rust.Latitude,nearby.Rust.Longitude,1);
                 if((game.eyes.transform.position-point).sqrMagnitude<=IronReach*IronReach &&
                     VisibleIron(point,out var face)) point=face;
+                else point=game.Cutter.OrePin(point,Crafting.Plain(Matter.Iron));
                 return true;
             }
             if(site.Finds.Length==0) return false;

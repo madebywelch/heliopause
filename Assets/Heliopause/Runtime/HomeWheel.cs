@@ -131,6 +131,7 @@ namespace Heliopause
         {
             const int w=512, h=512;
             var pixels=new Color32[w*h];
+            float cosine=Cos(PI/places), sine=Sin(PI/places);
             float unit=(span>0?span:places!=HomeWheel.Places?2*(rim+3):2*rim*.42f)/w;
             for(int i=0;i<pixels.Length;i++)
             {
@@ -138,7 +139,7 @@ namespace Heliopause
                 var p=new Vector2((i%w+.5f-w/2f)*unit,rim+3-(h-1-i/w+.5f)*unit);
                 float r=p.magnitude;
                 // Straight gaps of the same width from the hub to the rim.
-                float side=Abs(p.x)*Cos(PI/places)-p.y*Sin(PI/places)+3.2f;
+                float side=Abs(p.x)*cosine-p.y*sine+3.2f;
                 const float round=9;
                 var d=new Vector2(Max(r-rim,hub-r)+round,side+round);
                 float gap=Vector2.Max(d,Vector2.zero).magnitude+Min(0,Max(d.x,d.y))-round;
@@ -165,12 +166,25 @@ namespace Heliopause
             GUI.matrix=before;
         }
 
+        const int PageDivisions=19;
+        const float PageRim=380, PageHub=320, PageSpan=136;
+
+        int wheelFrame=-1;
+        internal void PrepareWheel()
+        {
+            if(wheelFrame==Time.frameCount) return;
+            wheelFrame=Time.frameCount;
+            PrepareBlock(ref blockSign);
+            if(!buildSector) buildSector=Sector(false);
+            else if(!buildEdge) buildEdge=Sector(true);
+            else if(!pageSector) pageSector=Sector(false,PageDivisions,PageRim,PageHub,PageSpan);
+            else if(!pageEdge) pageEdge=Sector(true,PageDivisions,PageRim,PageHub,PageSpan);
+        }
+
         void WheelPages(Matrix4x4 centre,int page,int wanted)
         {
-            const int divisions=19;
-            const float rim=380, hub=320, span=136;
-            if(!pageSector) pageSector=Sector(false,divisions,rim,hub,span);
-            if(!pageEdge) pageEdge=Sector(true,divisions,rim,hub,span);
+            const int divisions=PageDivisions;
+            const float rim=PageRim, hub=PageHub, span=PageSpan;
             var box=new Rect(-span/2,-rim-3,span,span);
             for(int i=0;i<HomeWheel.Pages.Length;i++)
             {
@@ -193,9 +207,7 @@ namespace Heliopause
 
         void DrawWheel(HomeWheel wheel,float w,float h)
         {
-            if(!wheel.Open || wheel.Seen<=0) return;
-            if(!buildSector) buildSector=Sector(false);
-            if(!buildEdge) buildEdge=Sector(true);
+            if(!wheel.Open || wheel.Seen<=0 || !pageEdge) return;
             float seen=SmoothStep(0,1,wheel.Seen);
             Fill(0,0,w,h,new Color(0,0,0,.26f*seen));
             var plain=GUI.matrix;

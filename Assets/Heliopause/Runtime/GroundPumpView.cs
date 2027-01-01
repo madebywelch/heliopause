@@ -123,9 +123,9 @@ namespace Heliopause
                         float inside=bend-new Vector2(p.x-intake.x,p.z-intake.z).magnitude, y=Floor(p);
                         return inside<=0?y:Mathf.Max(y,rim-bend+Mathf.Sqrt(bend*bend-inside*inside));
                     }
-                    var hang=new Vector3(intake.x,rim+.1f-bend,intake.z);
-                    HomeCord.Route(inlet,from.At,from.Out,hang,Vector3.up,GroundKit.HoseRadius,.08f,Hang);
-                    if(kit.Surface || tip.y<hang.y) inlet.Add(tip);
+                    var hang=new Vector3(intake.x,Mathf.Max(tip.y,rim+.1f-bend),intake.z);
+                    HomeCord.Route(inlet,from.At,from.Out,hang,Vector3.up,GroundKit.HoseRadius,.08f,Hang,round:false);
+                    if(tip.y<hang.y) inlet.Add(tip);
                     strainer.localPosition=tip;
                 }
             }
@@ -137,6 +137,7 @@ namespace Heliopause
                     float jump=shake && i>1 && i<inlet.Count-2?.035f*(1+Mathf.Sin(42*Time.time-i)):0;
                     path.Add(inlet[i]+Vector3.up*jump);
                 }
+                HomeCord.RoundBends(path,GroundKit.Suction.Out,Vector3.up);
                 suction.Clear();
                 suction.Add(path,GroundKit.HoseRadius);
                 suction.Present();

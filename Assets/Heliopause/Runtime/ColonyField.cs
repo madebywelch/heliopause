@@ -440,7 +440,7 @@ namespace Heliopause
 
         // --- Fear ---
 
-        int NearestHole(Town t,Vector2 at)
+        int NearestHole(Town t,Vector2 at,float scale=.2f)
         {
             int best=0;
             float near=float.MaxValue;
@@ -448,7 +448,7 @@ namespace Heliopause
             {
                 if(t.lost[h]) continue;
                 float d=(t.hole[h]-at).sqrMagnitude;
-                if(d<near && field.ClearRun(t.east+at.x,t.north+at.y,t.hole[h]-at,.2f,t.height[h]))
+                if(d<near && field.ClearRun(t.east+at.x,t.north+at.y,t.hole[h]-at,scale,t.height[h]))
                     (near,best)=(d,h);
             }
             return best;
@@ -520,7 +520,7 @@ namespace Heliopause
                     if(p.litter==0 && !fresh && p.does==Work.Forage && p.at==p.to && risen<.5f*Haunch && p.rise>=.5f*Haunch) Dig(t,in p,now);
                     else if(sunk<1 && p.sink>=1) Relieve(t,in p,now);
                     if(!t.sky && !t.ground || !aware) break;
-                    p.hole=NearestHole(t,p.at);
+                    p.hole=NearestHole(t,p.at,p.scale);
                     if(p.sink>.9f) { p.mode=Mode.Under; p.sink=1; p.wait=Wait(in p); break; }
                     p.mode=t.sky || near || p.litter>0?Mode.Bolting:Mode.Upright;
                     break;
@@ -552,7 +552,7 @@ namespace Heliopause
                     if(p.wait<-1.6f) p.mode=t.ground?Mode.Upright:Mode.Returning;
                     break;
                 case Mode.Upright:
-                    if(t.sky || near) { p.hole=NearestHole(t,p.at); p.mode=Mode.Bolting; break; }
+                    if(t.sky || near) { p.hole=NearestHole(t,p.at,p.scale); p.mode=Mode.Bolting; break; }
                     // Up on the nearest mound, then every face follows the danger.
                     var stand=t.hole[p.hole]+(p.at-t.hole[p.hole]).normalized*.30f;
                     if((p.at-t.hole[p.hole]).sqrMagnitude>.6f*.6f && p.rise<.05f) { Step(ref p,stand,Sprint*.85f,dt); p.sink=0; break; }
@@ -566,9 +566,9 @@ namespace Heliopause
                     else if((p.wait-=dt)<=0) p.mode=Mode.Returning;
                     break;
                 case Mode.Returning:
-                    if((t.sky || t.ground) && aware) { p.hole=NearestHole(t,p.at); p.mode=t.sky || near?Mode.Bolting:Mode.Upright; break; }
+                    if((t.sky || t.ground) && aware) { p.hole=NearestHole(t,p.at,p.scale); p.mode=t.sky || near?Mode.Bolting:Mode.Upright; break; }
                     // Nobody rejoins a timetable that has everybody in bed.
-                    if(Abed(t,in p,now)) { p.hole=NearestHole(t,p.at); p.mode=Mode.Bolting; break; }
+                    if(Abed(t,in p,now)) { p.hole=NearestHole(t,p.at,p.scale); p.mode=Mode.Bolting; break; }
                     // The timetable has gone on without it. Catch up.
                     var here=p;
                     Timetable(t,i,now);
@@ -664,7 +664,7 @@ namespace Heliopause
                         if(before.sink>=1 || before.bout==int.MinValue) { pip.sink=1; continue; }
                         pip=before;
                         pip.moves=false;
-                        pip.hole=NearestHole(t,pip.at);
+                        pip.hole=NearestHole(t,pip.at,pip.scale);
                         pip.mode=Mode.Bolting;
                     }
                 }

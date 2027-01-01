@@ -631,13 +631,12 @@ namespace Heliopause
         // The standing tree whose stem comes closest to a body of this reach, from the
         // record of the forest. Trunks are solid only near a player, and whoever
         // walks further out has to go round them as well.
-        public bool Stem(double x,double z,float reach,out double stemX,out double stemZ)
+        public bool Stem(double x,double z,float reach,out double stemX,out double stemZ,float girth=.5f)
         {
-            const float girth=.5f;
             stemX=stemZ=0;
             float nearest=float.PositiveInfinity;
             var layer=layers[0];
-            float edge=reach+girth*1.6f;
+            float edge=reach+girth*1.8f; // Up to 1.34 * 1.14 * 1.16 in woodland.
             int west=(int)Math.Floor((x-edge)/layer.side), right=(int)Math.Floor((x+edge)/layer.side);
             int south=(int)Math.Floor((z-edge)/layer.side), top=(int)Math.Floor((z+edge)/layer.side);
             for(int j=south;j<=top;j++)

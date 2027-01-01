@@ -420,8 +420,26 @@ namespace Heliopause
                 bool climb=Local.Clearance<40+3*MathF.Max(0,-velocity.y);
                 if(speed>1 && (!climb || velocity.y>=0))
                 {
-                    float approach=ProximityFlight.LevelApproachDistance(speed,Altitude,Mass.AccelerationScale,Hands.Go>0);
-                    if(distance<=approach+stop) return $"Tap {FlightKey("X",Btn.Circle)} to brake near {target}.";
+                    float scale=Mass.AccelerationScale;
+                    float closing=(velocity.x*course.x+velocity.z*course.y)/distance;
+                    // Keep the same countdown range after releasing thrust. Low passes,
+                    // cruise and missed approaches still call for a direct stop.
+                    bool countdown=!climb && !Cruising && closing>=.9f*speed;
+                    float approach=ProximityFlight.LevelApproachDistance(speed,Altitude,scale,countdown || Hands.Go>0);
+                    if(distance<=approach+stop)
+                    {
+                        string key=FlightKey("X",Btn.Circle);
+                        // The full-thrust allowance is for releasing W. Once coasting,
+                        // recalculate from live speed and leave half a second for the tap
+                        // (including the quest's 0.2 s refresh), capped for fast arrivals.
+                        float tap=ProximityFlight.LevelBrakeDistance(speed,Altitude,scale)+stop+MathF.Min(30,.5f*speed);
+                        tap=MathF.Max(tap,returning?HomeCable.Length:nearOre);
+                        if(!countdown || distance<=tap)
+                            return $"Tap {key} to brake near {target}.";
+                        if(ReleaseThrust() is string letGo) return $"{letGo}. Get ready to brake with {key}.";
+                        float seconds=MathF.Ceiling(10*(distance-tap)/closing)/10;
+                        return $"Coast. Brake with {key} in {seconds:0.0} s.";
+                    }
                 }
                 if(climb) return $"Hold {FlightKey("Space",Btn.R2)} to climb.";
                 if(LevelStep() is string level) return level;

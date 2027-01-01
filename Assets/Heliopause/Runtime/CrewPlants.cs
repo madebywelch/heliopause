@@ -954,8 +954,13 @@ namespace Heliopause
                 }
                 else Resize(ref tree,0);
                 Record(patch,true);
-                break;
+                return;
             }
+            // A guest can grow this patch before the host's history arrives. WoodEdge
+            // then left out the root of an older log, so grow the patch once more.
+            if(c.kind!=0 || !fallen.ContainsKey(c.Key)) return;
+            Record(patch,false);
+            Release(patch);
         }
 
         internal void CollectBrowse(List<CrewPlants.Change> entries,bool replay)

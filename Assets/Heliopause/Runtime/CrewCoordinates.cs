@@ -146,11 +146,16 @@ namespace Heliopause
         static int range, cell;
         static uint survey;
 
-        // The server has no title view or home port to favour. Find the
-        // first dry clearing that fits the whole starting group.
+        // A server keeps every pilot's dock even after they fly away. Survey
+        // the first hundred nearby, then the rest of the world population
+        // plus spare docks for moved ships and construction. Limit the work
+        // on isolated islands before trying another starting point.
         internal static void ReserveServer(int world, uint seed)
         {
-            var sites = new LandingSite[FirstBerths];
+            const int nearby = 104, capacity = 316;
+            var sites = new LandingSite[capacity];
+            LandingSite[] best = null;
+            (int range, int cell, uint survey) resume = default;
             for (int i = 0; i < Draws; i++)
             {
                 uint key = OceanWorld.SiteSeed(world, unchecked((int)seed), i);
@@ -160,8 +165,29 @@ namespace Heliopause
                 if (h < 3 || h > 27 || !Survey(world, x, z, h, out sites[0], out _)) continue;
                 if (!OceanWorld.TryLand(world, x + 7.2, z - 4.1, out _, out var ramp) || ramp.y < .965f) continue;
                 (range, cell, survey) = (NearRange, 0, key);
-                if (SurveyGroup(sites, 1) != sites.Length) continue;
-                Reserve(sites);
+                if (SurveyGroup(sites, 1, limit: FirstBerths) != FirstBerths) continue;
+                (range, cell) = (3 * NearRange, 0);
+                int found = SurveyGroup(sites, FirstBerths, limit: nearby, trials: 2000);
+                if (found == nearby)
+                {
+                    (range, cell) = (6 * NearRange, 0);
+                    found = SurveyGroup(sites, nearby, trials: 8000);
+                }
+                if (found == capacity)
+                {
+                    Reserve(sites);
+                    return;
+                }
+                if (best != null && found <= best.Length) continue;
+                best = sites[..found];
+                resume = (range, cell, survey);
+            }
+            // Even on terrain with no large clearing, retain the best start
+            // and let Extend continue beyond the trial budget.
+            if (best != null)
+            {
+                (range, cell, survey) = resume;
+                Reserve(best);
                 return;
             }
             throw new InvalidOperationException($"No safe crew landing on {OceanWorld.Name(world)} for session {seed}.");
@@ -291,7 +317,8 @@ namespace Heliopause
         const int NearRange = 159, FarRange = 1500;
 
         // Fills the list from the current ring on and returns how many it has.
-        static int SurveyGroup(LandingSite[] sites, int occupied, List<HomeSite> buildings = null)
+        static int SurveyGroup(LandingSite[] sites, int occupied, List<HomeSite> buildings = null,
+            int limit = int.MaxValue, int trials = int.MaxValue)
         {
             // Allow a metre for elevation and longitude convergence when
             // testing the grid before taking the more expensive ground survey.
@@ -302,7 +329,7 @@ namespace Heliopause
             float Ground(int east, int north) => GroundLedger.Top(world, east, north,
                 OceanWorld.IntactHeight(world, east, north, 0) + ImpactField.Sample(world, east, north));
             int first = (int)(OceanWorld.SiteSeed(world, unchecked((int)survey), 29) % cells);
-            for (; cell < cells; cell++)
+            for (; cell < cells && cell < trials; cell++)
             {
                 int i = cell;
                 // A stride coprime to the 79x79 square visits each grid point
@@ -327,7 +354,7 @@ namespace Heliopause
                 if (Mathf.Abs(site.Deck - sites[0].Deck) > 10) continue;
                 if (!OceanWorld.TryLand(world, x+(Kestrel.Active?7.2:5.25), z-(Kestrel.Active?4.1:3.32), out _, out var ramp) || ramp.y < .965f) continue;
                 sites[occupied++] = site;
-                if (occupied == sites.Length) { cell++; break; }
+                if (occupied == sites.Length || occupied == limit) { cell++; break; }
             }
             return occupied;
         }

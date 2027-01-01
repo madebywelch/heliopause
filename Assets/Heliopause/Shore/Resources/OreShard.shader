@@ -17,8 +17,17 @@ Shader "Heliopause/Ore shard"
             #include "../Lodes.hlsl"
 
             struct Vertex { float4 clip : SV_POSITION; float3 stone : TEXCOORD0; float3 world : TEXCOORD1; float3 normal : TEXCOORD2; };
-            Vertex Vert(float4 position : POSITION, float3 normal : NORMAL)
+            struct Input
             {
+                float4 position : POSITION;
+                float3 normal : NORMAL;
+                UNITY_VERTEX_INPUT_INSTANCE_ID
+            };
+            Vertex Vert(Input input)
+            {
+                UNITY_SETUP_INSTANCE_ID(input);
+                float4 position=input.position;
+                float3 normal=input.normal;
                 Vertex o;
                 o.world=TransformObjectToWorld(position.xyz);
                 o.clip=TransformWorldToHClip(o.world);
@@ -31,6 +40,7 @@ Shader "Heliopause/Ore shard"
         {
             Tags { "LightMode"="DepthNormalsOnly" }
             HLSLPROGRAM
+            #pragma multi_compile_instancing
             #pragma vertex Vert
             #pragma fragment Depth
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/PackNormalsTexture.hlsl"
@@ -44,6 +54,7 @@ Shader "Heliopause/Ore shard"
         {
             Tags { "LightMode"="UniversalForwardOnly" }
             HLSLPROGRAM
+            #pragma multi_compile_instancing
             #pragma vertex Vert
             #pragma fragment Frag
             half4 Frag(Vertex i) : SV_Target

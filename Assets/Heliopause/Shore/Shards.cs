@@ -91,6 +91,10 @@ public static partial class ShoreBuilder
             mesh.bounds = bounds;
         }
 
+        // The last part of a tile can select a different set of copper faces
+        // without uploading the stationary rock again.
+        internal void CopyOrder(int first, int[] target) => indices.CopyTo(first, target, 0, target.Length);
+
         public int Corners => indices.Count;
         public void Trim(int points, int corners)
         {
@@ -146,7 +150,7 @@ public static partial class ShoreBuilder
         // A rooted one is a part of the bed below, so its foot reaches under the
         // lowest ground beneath it. False means that the ground falls too far.
         public bool Shard(ref uint state, Vector3 centre, Vector3 a, Vector3 b, Vector3 c, int cuts, float wear,
-            float shade, float grade, int ore, Vector3 across, Geometry skin, float swell = .085f, bool rooted = false, bool thumbed = false, bool loose = false)
+            float shade, float grade, int ore, Vector3 across, Geometry skin, float swell = .085f, bool rooted = false, bool thumbed = false, bool loose = false, bool plain = false)
         {
             bool rubble = loose && ore == (int)Heliopause.Matter.Copper;
             Extra = 0;
@@ -204,7 +208,7 @@ public static partial class ShoreBuilder
                 Cut(n, support * (1 - wear * (.55f + .45f * Heliopause.Strata.Draw(ref state))));
             }
 
-            if (rubble)
+            if (rubble && !plain)
             {
                 // Five cuts leave most of the joint block. Strike a ring of leaning
                 // flakes off it, so that no side and no long edge of it survives.
@@ -233,7 +237,7 @@ public static partial class ShoreBuilder
                     // Dust and shadow gather at the foot of a block.
                     // Wear down projecting corners of loose stones without extra
                     // cuts, which would spend the tile budget on fewer stones.
-                    var q = loose && !rubble ? p / Max(1, .85f * p.magnitude) : p;
+                    var q = loose && (!rubble || plain) ? p / Max(1, .85f * p.magnitude) : p;
                     Add(centre + a * q.x + b * q.y + c * q.z, shade * (.80f + .20f * p.y), 0);
                     sum += vertices[^1];
                     tags[^1] = tag;

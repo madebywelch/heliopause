@@ -26,7 +26,7 @@ namespace Heliopause
         float trim;
         Surge surge;
         Vector3 bank;
-        float beaching;
+        float beaching, bankPace;
         // Where the last step of a wearer in the sea around a floating ship
         // ended, on the planet and in the frame of the ship.
         bool atSea;
@@ -521,23 +521,42 @@ namespace Heliopause
 
         // A bank too steep to wade is climbed as from a pool, hands first.
         // Find a dry or shallow shelf within reach ahead, with room to stand.
-        bool Ashore(Vector3 travel)
+        internal bool Ashore(Vector3 travel,float depth,float pace)
         {
             var up=body.up;
             if (travel.sqrMagnitude < .1f) return false;
             var ahead = body.position + travel.normalized*(motor.radius+.34f);
-            float lift=OceanWorld.World==PackIce.Rime ? Mathf.Clamp(Water+.35f,1.5f,2.4f) : 1.5f;
-            if (!Physics.Raycast(ahead + up*lift,-up,out var hit,lift-stepOffset,Physics.DefaultRaycastLayers,
-                    QueryTriggerInteraction.Ignore) || Vector3.Dot(hit.normal,up) < .55f) return false;
+            // A floating suit has about 1.61 m below the surface. A ray from
+            // shoulder height starts inside even the low slabs. Include the
+            // scaled cap, its tilt and the offset of its root from the river.
+            bool rock = RiverShelf(ahead,depth,out var hit);
+            if (!rock)
+            {
+                float lift=OceanWorld.World==PackIce.Rime ? Mathf.Clamp(depth+.35f,1.5f,2.4f) : 1.5f;
+                if (!Physics.Raycast(ahead + up*lift,-up,out hit,lift-stepOffset,Physics.DefaultRaycastLayers,
+                        QueryTriggerInteraction.Ignore) || Vector3.Dot(hit.normal,up) < .55f) return false;
+            }
             float rise = Vector3.Dot(hit.point-body.position,up);
-            // Hands reach a metre above the water that carries the wearer.
-            if (rise > Water+1 || Headroom(rise+.1f) < rise+.1f) return false;
+            if ((!rock && rise > depth+1) || Headroom(rise+.1f) < rise+.1f) return false;
             var low = hit.point + up*(motor.radius+.05f);
             if (Physics.CheckCapsule(low,low+up*(motor.height-2*motor.radius),motor.radius*.8f,
                 Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore)) return false;
             bank = hit.point + up*.03f;
-            beaching = 2.4f;
+            // Give the boots time to clear the lip and then cross it,
+            // even when the pack slows both parts of the pull.
+            bankPace = rock ? Mathf.Max(.2f,pace) : 1;
+            beaching = rock ? ((rise+.03f)/1.15f + (motor.radius+.34f)/1.5f + .25f)/bankPace : 2.4f;
             return true;
+        }
+
+        bool RiverShelf(Vector3 ahead,float depth,out RaycastHit hit)
+        {
+            hit=default;
+            if (depth>StandingHeight) return false;
+            float lift=depth+2f;
+            return Physics.Raycast(ahead+body.up*lift,-body.up,out hit,lift-stepOffset,
+                Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore) &&
+                hit.collider.name=="Fractured basalt" && Vector3.Dot(hit.normal,body.up)>=.74f;
         }
 
         // A floating ship drifts and rolls, and its frame with it. The sea does
@@ -775,14 +794,20 @@ namespace Heliopause
                 }
                 step = Vector3.ClampMagnitude(toward, 3.65f * dt);
             }
+            // Back away from an undercut without waiting for the pull to expire.
+            if (beaching>0 && Vector3.Dot(travelDirection,bank-body.position)<-.05f)
+            {
+                beaching=0;
+                VerticalSpeed=0;
+            }
             if (beaching>0)
             {
                 beaching -= dt;
                 momentum = Vector3.zero;
                 var over = bank-body.position;
                 float left = Vector3.Dot(over,up);
-                step = left>.04f ? Vector3.zero : Vector3.ClampMagnitude(Vector3.ProjectOnPlane(over,up),1.5f*dt);
-                VerticalSpeed = left>.04f ? 1.15f : 0;
+                step = left>.04f ? Vector3.zero : Vector3.ClampMagnitude(Vector3.ProjectOnPlane(over,up),1.5f*bankPace*dt);
+                VerticalSpeed = left>.04f ? 1.15f*bankPace : 0;
                 if (left<=.04f && Vector3.ProjectOnPlane(over,up).sqrMagnitude<.0025f) beaching = 0;
             }
             if(outside && supported && !soft && !Climbing && !jump && input!=Vector3.zero)
@@ -886,6 +911,7 @@ namespace Heliopause
             VerticalSpeed = supported ? 0 : beaching>0 || Water>.05f ? VerticalSpeed : Mathf.Max(-42, VerticalSpeed - gravity * dt);
             if ((flags & CollisionFlags.Above) != 0)
             {
+                beaching = 0;
                 VerticalSpeed = Mathf.Min(VerticalSpeed, 0);
                 Climbing = false;
             }
@@ -899,7 +925,7 @@ namespace Heliopause
             if (soft) momentum=soil.Kept(momentum);
             else if ((flags & CollisionFlags.Sides)!=0)
             {
-                if (Water>.35f && beaching<=0 && input.z>0) Ashore(travelDirection);
+                if (Water>.35f && beaching<=0 && input.z>0 && (flags & CollisionFlags.Above)==0) Ashore(travelDirection,Water,ease);
                 // Sliding along a wall can preserve tangential motion, but
                 // the velocity into it is lost even after clearing the wall.
                 // The edge of a step takes nothing from somebody it lifts, and
@@ -1373,6 +1399,8 @@ namespace Heliopause
             float raised;
             readonly Vector2[] under = new Vector2[7];
 
+            static float SoleSample(int i) => i == 0 ? -.095f : i == 1 ? .115f : .195f;
+
             // A sole is stiff. It lies on the two highest points under it, one before
             // the ankle and one behind, whatever the rest of it hangs over: a sill,
             // the edge of a step, a lump.
@@ -1380,13 +1408,24 @@ namespace Heliopause
             {
                 int n = 0;
                 under[n++] = new Vector2(.02f,probe-middle);
+                float top = correction;
+                bool flat = normal.y > .9999f, split = false;
                 for (int i = 0; i < 3; i++)
                 {
-                    float along = i == 0 ? -.095f : i == 1 ? .115f : .195f;
+                    float along = SoleSample(i);
                     if (Physics.Raycast(body.TransformPoint(foot+axis*along)+body.up*probe,-body.up,out var hit,2*probe-.02f,
                         Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore) && Vector3.Dot(hit.normal,body.up) > .5f && hit.distance > .01f)
                     {
                         under[n++] = new Vector2(along,probe-hit.distance);
+                        if (onSoil)
+                        {
+                            split |= Mathf.Abs(middle-hit.distance) > .55f*Mathf.Abs(along);
+                            if (probe-hit.distance > top)
+                            {
+                                top = probe-hit.distance;
+                                flat = Vector3.Dot(hit.normal,body.up) > .9999f && GroundBed.Terrain(hit.collider);
+                            }
+                        }
                         // On a raised tread the sole meets the near lip before the
                         // probe. Trace just under the top, parallel to its surface.
                         if (middle-hit.distance <= .005f) continue;
@@ -1399,6 +1438,14 @@ namespace Heliopause
                             under[n++] = new Vector2(along*fraction,probe-hit.distance-Vector3.Dot(span,body.up)*(1-fraction));
                         }
                     }
+                }
+                // A flat rim still carries the sole when the lower floor
+                // enters ray range but is too far down for the ankle to follow.
+                if (split && flat)
+                {
+                    correction = top;
+                    normal = Vector3.up;
+                    return;
                 }
                 if (n < 2) return;
                 float best = float.NegativeInfinity, slope = 0;
@@ -1427,6 +1474,26 @@ namespace Heliopause
                 // Across the boot the floor under its middle decides.
                 var across = Vector3.Cross(Vector3.up,axis);
                 normal = (Vector3.up-axis*slope+across*Mathf.Clamp(Vector3.Dot(normal,across)/Mathf.Max(.5f,normal.y),-.45f,.45f)).normalized;
+            }
+
+            // The ankle can be over a pit while the heel or toe still bears
+            // weight. Keep the highest walkable patch under the remaining sole.
+            bool Rim(Transform body, Vector3 axis, float probe, out RaycastHit floor)
+            {
+                floor = default;
+                bool found = false;
+                for (int i = 0; i < 3; i++)
+                {
+                    float along = SoleSample(i);
+                    var start = body.TransformPoint(foot+axis*along)+body.up*probe;
+                    if (!Physics.Raycast(start,-body.up,out var hit,2*probe-.02f,
+                        Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore) ||
+                        Vector3.Dot(hit.normal,body.up) <= .72f || !GroundBed.Terrain(hit.collider) ||
+                        found && hit.distance >= floor.distance) continue;
+                    floor = hit;
+                    found = true;
+                }
+                return found;
             }
 
             void ClearBoot(Transform body, Vector3 end)
@@ -1537,9 +1604,11 @@ namespace Heliopause
                     Mathf.Abs(position.z-KestrelWalk.Entrance) < 1.3f;
                 bool steep = BoardingSteps.OnFlight(Fleet.Active, position);
                 float probe = ramp || steep ? .46f : .25f;
-                if (grounded && Physics.Raycast(body.TransformPoint(foot) + body.up*probe, -body.up,
-                    out var floor, 2*probe-.02f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore)
-                    && Vector3.Dot(floor.normal,body.up) > (steep ? .5f : ramp ? .7f : .72f))
+                RaycastHit floor = default;
+                bool middle = grounded && Physics.Raycast(body.TransformPoint(foot) + body.up*probe, -body.up,
+                    out floor, 2*probe-.02f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore)
+                    && Vector3.Dot(floor.normal,body.up) > (steep ? .5f : ramp ? .7f : .72f);
+                if (middle || grounded && !steep && !ramp && Rim(body,axis,probe,out floor))
                 {
                     if (floor.colliderEntityId != Floor.colliderEntityId)
                     {
@@ -1551,7 +1620,8 @@ namespace Heliopause
                     if(!support && (pivoting || walking && phase<stand && !steep && !ramp && !OnStair))
                     {
                         support=floor.transform;
-                        planted=support.InverseTransformPoint(floor.point);
+                        // Lock the pivot, even when the contact is at the heel.
+                        planted=support.InverseTransformPoint(middle ? floor.point : body.TransformPoint(foot));
                         pointing=support.InverseTransformDirection(body.TransformDirection(axis));
                         offset=Vector3.zero;
                         turn=0;
@@ -1572,10 +1642,14 @@ namespace Heliopause
                     }
                     else
                     {
-                        Rest(body,axis,probe,floor.distance,standing,ref correction,ref normal);
+                        if (middle) Rest(body,axis,probe,floor.distance,standing,ref correction,ref normal);
+                        else correction = Vector3.Dot(normal,body.InverseTransformPoint(floor.point)-foot)/normal.y;
                         correction += Foam;
-                        // It is set down there, not switched there.
-                        raised = placed ? Mathf.MoveTowards(raised,Mathf.Clamp(correction,-.18f,High),4*Time.deltaTime) : Mathf.Clamp(correction,-.18f,High);
+                        // Follow the ground under load immediately. Easing up from
+                        // the previous swing can bury a landed boot for several frames.
+                        float target = Mathf.Clamp(correction,-.18f,High);
+                        bool loaded = onSoil && (standing || phase < stand);
+                        raised = placed && !loaded ? Mathf.MoveTowards(raised,target,4*Time.deltaTime) : target;
                         placed = true;
                         foot.y += raised;
                     }

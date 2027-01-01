@@ -44,7 +44,7 @@ namespace Heliopause
         internal bool Digging => claw.Digging;
         internal void Mine(OreContact ore,bool broke,float dt)
         {
-            if(broke || ore.Active) pull??=new HeldTools.OrePull(game,claw.Rig);
+            if(broke || ore.Active) pull??=new HeldTools.OrePull(game,claw.Rig,remote:true);
             pull?.Tick(ore,broke,dt);
         }
         // A suit can be handed to a different pilot in the same frame.

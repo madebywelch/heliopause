@@ -250,9 +250,21 @@ namespace Heliopause
         static Vector3 Lean(Vector3 slope,int species) =>
             Vector3.RotateTowards(Vector3.up,slope,FaunaTemper.Of(species).Foot.Tilt*Mathf.Deg2Rad,0);
 
-        // Room that a body needs between rocks. A climber passes closer to them, and
-        // so does whoever is on the way and not about to swing its head.
-        static float Girth(in FaunaContact p) => p.Species==FaunaKinds.Ledgehorn || p.Act==FaunaAct.Walk?Slim*p.Scale:p.Scale;
+        // A walker can bolt or pivot without moving its centre. Keep the same
+        // turning circle through that change, including the stalker's long tail.
+        static float Girth(in FaunaContact p)
+        {
+            if(p.Species==FaunaKinds.Ledgehorn) return Slim*p.Scale;
+            if(World==0) return p.Species==FaunaKinds.Riftstalker?1.2f*p.Scale:p.Scale;
+            return p.Act==FaunaAct.Walk?Slim*p.Scale:p.Scale;
+        }
+
+        internal const float TurnRadius=1.55f;
+        static float RunRadius(float scale) => (World==0?TurnRadius:1.3f)*scale;
+
+        // FloraWillowFoot.Crest reaches 1.66 before the bend of the stem, drift
+        // and the narrow tip of the keel. Stem scales this with each tree.
+        internal const float WillowFoot=2f;
 
         // Follow the visible batch through a dig. A root can wait for the new
         // scatter, but an animal already on the tile needs a way out now.
@@ -270,7 +282,7 @@ namespace Heliopause
                 float land=GroundLedger.Land(World,x,z);
                 if(GroundLedger.Top(x,z,land)<land-.12f) return true;
             }
-            float margin=1.3f*scale, inside=Homes.Inside(World,x,z,margin);
+            float margin=RunRadius(scale), inside=Homes.Inside(World,x,z,margin);
             if(inside<=0) return false;
             if(prior==float.MaxValue) return true;
             // A floor built around a walker must still let it leave.
@@ -280,16 +292,17 @@ namespace Heliopause
 
         // Clock-driven animals have no steering tick. Check the whole outing
         // before they emerge, including the ground between successive hops.
-        internal static bool ClearRun(double x,double z,Vector2 leg,float scale,Vector3 offset)
+        internal static bool ClearRun(double x,double z,Vector2 leg,float scale,Vector3 offset,FloraField trees=null)
         {
-            float radius=Mathf.Min(.2f,scale);
-            if(SiteBlocked(x,z,scale,offset) || LooseStone(x,z,radius)) return false;
+            bool vesper=World==0;
+            float radius=vesper?RunRadius(scale):Mathf.Min(.2f,scale);
             int steps=Mathf.CeilToInt(leg.magnitude/.2f);
-            for(int i=1;i<=steps;i++)
+            for(int i=0;i<=steps;i++)
             {
-                var d=leg*((float)i/steps);
-                if(SiteBlocked(x+d.x,z+d.y,scale,offset+new Vector3(d.x,0,d.y)) ||
-                    LooseStone(x+d.x,z+d.y,radius)) return false;
+                var d=i==0?Vector2.zero:leg*((float)i/steps);
+                double e=x+d.x,n=z+d.y;
+                if(SiteBlocked(e,n,scale,offset+new Vector3(d.x,0,d.y)) || LooseStone(e,n,radius) ||
+                    vesper && (OverlapsRock(e,n,radius) || trees && trees.Stem(e,n,radius,out _,out _,WillowFoot))) return false;
             }
             return true;
         }
@@ -304,7 +317,7 @@ namespace Heliopause
                 float t=Mathf.Clamp01(-Vector3.Dot(start,travel)/Mathf.Max(.00001f,leg.sqrMagnitude));
                 if((start+t*travel).sqrMagnitude<10*10) return false;
             }
-            return ClearRun(x,z,leg,scale,offset);
+            return ClearRun(x,z,leg,scale,offset,flora);
         }
 
         bool Blocked(double x,double z,float ground,float scale,float prior=float.MaxValue,Vector3 from=default,bool wedged=false)
@@ -319,14 +332,16 @@ namespace Heliopause
                 float distance=(offset-hull).sqrMagnitude;
                 if(distance<10*10 && (prior==float.MaxValue || distance<=(from-hull).sqrMagnitude)) return true;
             }
-            if(!wedged && OverlapsRock(x,z,Mathf.Max(1.1f,1.55f*scale))) return true;
+            if(!wedged && OverlapsRock(x,z,Mathf.Max(1.1f,TurnRadius*scale))) return true;
             bool placing=prior==float.MaxValue;
             // Keep the stance clear of low basalt. Allow a walker caught by
             // a newly streamed stone to step out without ignoring solid rocks.
-            float stance=.54f*scale;
+            bool vesper=World==0;
+            float stance=vesper?RunRadius(scale):.54f*scale;
             if(LooseStone(x,z,stance) && (placing || !LooseStone(east+from.x,north+from.z,stance))) return true;
             // A tree that turned out to stand in an animal lets it out, never further in.
-            if(flora && flora.Stem(x,z,1.25f*scale,out double stemX,out double stemZ) &&
+            if(flora && flora.Stem(x,z,vesper?stance:1.25f*scale,out double stemX,out double stemZ,
+                vesper?WillowFoot:.5f) &&
                 (placing || DistanceSq(x-stemX,z-stemZ)<=DistanceSq(east+from.x-stemX,north+from.z-stemZ))) return true;
             if(DistanceSq(x-eyeX,z-eyeZ)>56*56 && offset.sqrMagnitude>56*56) return false;
             // Include the full sweep of a grazing muzzle and an extended
@@ -630,7 +645,7 @@ namespace Heliopause
             // One that stands lower than it likes may still walk out.
             float depth=Depth(p.East,p.North,a.ground);
             p.Dry=Mathf.Min(a.wet?-.34f:float.PositiveInfinity,-depth-.03f);
-            p.Wedged=OverlapsRock(p.East,p.North,Mathf.Max(1.1f,1.55f*Girth(in p)));
+            p.Wedged=OverlapsRock(p.East,p.North,Mathf.Max(1.1f,TurnRadius*Girth(in p)));
             if(depth>0) state.Pace*=Mathf.Lerp(1,.7f,depth/.7f);
             float clearance=Relative(p.East,p.North,a.ground).sqrMagnitude;
             // The family runs down one corridor, unless that leads past what this one flees from.
@@ -657,7 +672,11 @@ namespace Heliopause
                 double x=p.East+step.x,z=p.North+step.y;
                 // A long frame must not carry the body across a rock lip
                 // between two individually clear foot placements.
-                if((step.sqrMagnitude<=.15f*.15f || Passage(in p,step*.5f,clearance)) &&
+                int pieces=step.sqrMagnitude<=.15f*.15f?1:2;
+                if(World==0 && step.sqrMagnitude>.4f*.4f) pieces=Mathf.CeilToInt(step.magnitude/.2f);
+                int part=1;
+                while(part<pieces && Passage(in p,step*((float)part/pieces),clearance)) part++;
+                if(part==pieces &&
                     Free(in p,x,z,clearance,out float y,out var normal))
                 {
                     p.East=x;

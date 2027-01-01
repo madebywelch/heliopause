@@ -371,6 +371,11 @@ namespace Heliopause
             float dense=Mathf.InverseLerp(.025f,.27f,water*(1+speed))*Mathf.InverseLerp(.12f,.65f,shower);
             float rain=StormAudio.Bed*.62f*mix*Mathf.Sqrt(water)*dense*(1+.45f*speed);
             float rate=1+.22f*speed*dense;
+            // Near Swift's windscreen the glass alone could match outdoor rain.
+            // Fade the impacts with the listener crossing the hull. The open
+            // hatch still admits the outside wash through StormAudio.
+            float skinGain=weatherHull==ShipType.Swift ? Mathf.Lerp(1,.14f,enclosed) : 1;
+            rain*=skinGain;
             Skin(glass,aft?0:rain,9000,rate);
             Skin(plate,aft?rain:0,6500,rate);
 
@@ -387,7 +392,7 @@ namespace Heliopause
             at.x+=(float)random.NextDouble()*1.6f-.8f;
             float gain=mix*Exposed(at,out float cutoff)*Mathf.Lerp(.4f,1,Mathf.Clamp01(6*flux));
             float pitch=(ice>sparse?1.65f:aft?.74f:1)+.18f*(float)random.NextDouble();
-            PlayStrike(clip,at,gain,pitch,Mathf.Min(cutoff,aft?4500:12000));
+            PlayStrike(clip,at,gain*skinGain,pitch,Mathf.Min(cutoff,aft?4500:12000));
         }
 
         internal void Tick(float dt)

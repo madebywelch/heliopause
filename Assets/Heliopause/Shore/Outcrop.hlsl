@@ -315,7 +315,7 @@ Vein Prospect(inout float3 albedo, inout float gloss, inout float3 n, float3 lan
                 [branch] if (wash>.01) wash *= smoothstep(.42,.62,Masses(float3(dot(q.xz,float2(-fall.y,fall.x)),50*seed,below*.12),12,footprint).r+.24*exp(-away*.35));
                 body = 1-smoothstep(-.7,.2,gap+.8*(fine.r-.5));
                 open = 1-smoothstep(-.25,.05,gap+.4*(fine.r-.5));
-                stain = max(1-smoothstep(-.2*halo,halo,gap+halo*2*(mid.r-.5)),wash*saturate(4*look.stain.a));
+                stain = max(LodeStainCover(q,gap,halo,mid.r),wash*saturate(4*look.stain.a));
             }
             ground = RoofColor(look,form,length(q.xz)/_LodeKind[i].x,wide,mid,fine,footprint,1-land.y,core);
             // Rock breaks the surface in a few places, and only where the body

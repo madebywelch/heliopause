@@ -602,9 +602,13 @@ namespace Heliopause
                 if(way.Frames==3) HomeParts.Load();
                 if(way.Frames is 4 or 5 && TitleView.Covers && SystemInfo.supportsInstancing)
                     HomeField.RehearseShelter(eyes,glass:way.Frames==5);
-                if(way.Frames==4) GetComponent<Instruments>()?.PrepareWheel();
+                if(way.Frames is 1 or 2 or 4 or 6) GetComponent<Instruments>()?.PrepareWheel();
+                if(way.Frames==1) Map.PrepareChart(this);
+                if(way.Frames==2) Tools.Portrait(Inventory.Tool.Grip);
+                if(way.Frames==4) Map.Signs.Prepare();
                 if(way.Frames==5) GetComponent<Instruments>()?.PrepareToolRing();
-                // Cast the Builder portrait under cover. Only its shading runs off the main thread.
+                // Collect the multi-tool if ready and give the Builder priority over later tools.
+                if(way.Frames==6) Tools.Portrait(Inventory.Tool.Grip);
                 if(way.Frames==6 && BeltTool(Inventory.Tool.Builder)>=0)
                     Tools.Portrait(Inventory.Tool.Builder);
             }

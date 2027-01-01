@@ -58,7 +58,7 @@ namespace Heliopause
         internal float RainGain => WeatherGain*(1-.4f*rumble);
 
         bool cloth, swift;
-        float roof, nextDrop, hull;
+        float roof, nextDrop, hull, covered;
         readonly AudioSource patter;
         readonly Takes drops=new("Ship/Drop",3);
         readonly System.Random scatter=new(391);
@@ -222,7 +222,7 @@ namespace Heliopause
             running = false;
             level = cooldown = cloud = 0;
             Wind.volume = Rain.volume = Gust.volume = 0;
-            roof = nextDrop = hull = 0;
+            roof = nextDrop = hull = covered = 0;
             patter.Stop();
             Wind.Stop();
             Rain.Stop();
@@ -288,7 +288,11 @@ namespace Heliopause
             // For a bare head in the open, at an open door or under the roof of a home.
             // The visor can close in one frame. Give helmet rain time to fade in.
             visor = Mathf.MoveTowards(visor,Helmet,dt/.8f);
-            Level(Rain,bed*RainGain*wet*(1-Mathf.Lerp(Helmet,visor,OnFoot))*.56f*Exposure);
+            // Helmet taps fade under cloth before the visor actually lifts.
+            // Crossfade to the rain through the door as the head comes under cover.
+            covered=Mathf.MoveTowards(covered,cloth?1:0,dt/.8f);
+            float taps=Mathf.Lerp(Helmet,visor,OnFoot)*(1-covered);
+            Level(Rain,bed*RainGain*wet*(1-taps)*.56f*Exposure);
             Rain.panStereo = pan*breeze*.29f;
             Rain.pitch = .86f+.14f*Exposure+.045f*breeze;
 

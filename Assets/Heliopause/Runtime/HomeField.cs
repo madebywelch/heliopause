@@ -1990,11 +1990,12 @@ namespace Heliopause
             if(site.Cells.Count==0) return;
             foreach(var d in v.Doors)
             {
-                if(d.Fitting!=0 || !site.Parts.TryGetValue(d.Key,out var door)) continue;
+                if(d.Fitting!=0 || !site.Parts.ContainsKey(d.Key)) continue;
                 float slide=SmoothStep(0,1,d.Aperture);
                 // Treat the two small panes as one sky sample between them.
                 // As the leaves slide apart the doorway takes over.
-                float panes=door.Kind==HomeKind.FieldDoor ? .45f*paneSky*(1-slide):0;
+                // Steel and fabric doors use the same pierced leaves and glass.
+                float panes=.45f*paneSky*(1-slide);
                 float strength=slide+panes;
                 if(strength>0) Admit(d.Key,Lerp(1.56f,1.03f,slide/strength),strength);
             }
@@ -2076,6 +2077,9 @@ namespace Heliopause
                         HomeParts.PrepareFrost();
                         item.Room.w=-1;
                     }
+                    // A post has equal light on both sides. Mark the ones seen
+                    // from indoors so HullSurface can sample inside the joint.
+                    if(room>=0 && (piece.Part is Part.Post or Part.FieldPost) && piece.Room.x>0) item.Room.z=1;
                     if(piece.Dark) item.Room.w=2;
                     Vector4 opening=default;
                     if(piece.Fitting==0 && piece.Part is Part.Deck or Part.Wall or Part.Window or Part.Door or Part.Leaf or Part.Roof

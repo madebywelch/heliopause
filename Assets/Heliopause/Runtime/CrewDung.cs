@@ -48,9 +48,10 @@ namespace Heliopause
             foreach(var pat in pats) Publish(Op.Drop,pat,target:peer);
         }
 
-        internal void Drop(DungPat pat)
+        internal bool Drop(DungPat pat)
         {
-            if(Local) Submit(Op.Drop,pat);
+            if(!Local || !crew.IsHost && !pat.Drop(pats,preview:true)) return false;
+            return Submit(Op.Drop,pat);
         }
 
         // The keeper clock runs on the host, even on a headless listener
@@ -67,21 +68,18 @@ namespace Heliopause
         internal void Expose(DungPat pat) => Submit(Op.Weather,pat);
         internal void Pick(DungPat pat) => Submit(Op.Pick,pat,crew.LocalPeer);
 
-        void Submit(Op op,DungPat pat,int winner=-1)
+        bool Submit(Op op,DungPat pat,int winner=-1)
         {
             if(!crew.IsHost) Publish(op,pat,winner,0);
             else if(Apply(op,pat,winner)) Publish(op,pat,winner);
+            else return false;
+            return true;
         }
 
         bool Apply(Op op,DungPat pat,int winner)
         {
             int i=DungPat.Index(pats,pat.id);
-            if(op==Op.Drop)
-            {
-                if(i>=0 || pats.Count>=DungPat.Capacity) return false;
-                pats.Add(pat);
-                return true;
-            }
+            if(op==Op.Drop) return i<0 && pat.Drop(pats);
             if(i<0) return false;
             if(op==Op.Weather)
             {

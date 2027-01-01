@@ -56,11 +56,16 @@ namespace Heliopause
 
         // Guide the first walk to a surface the digger can see. As in NearBlock,
         // try the crown when the centre is below the bank.
-        internal bool VisibleIron(Vector3 eye,Vector3 bed,float reach,out Vector3 point)
+        internal bool VisibleIron(Vector3 eye,Vector3 bed,float reach,out Vector3 point,GroundTool tool=null) =>
+            VisibleOre(eye,bed,reach,Matter.Iron,tool,out point);
+
+        internal bool VisibleOre(Vector3 eye,Vector3 bed,float reach,Matter wanted,GroundTool tool,out Vector3 point)
         {
             point=default;
             bool found=false;
             float nearest=reach;
+            float around=wanted==Matter.Iron?reach:3;
+            RaycastHit close=default;
             foreach(var tile in cells)
             {
                 if(!tile.ready || tile.blocks.Count==0 || !tile.rock || !tile.rock.gameObject.activeInHierarchy ||
@@ -68,20 +73,35 @@ namespace Heliopause
                 var frame=tile.rock.transform;
                 foreach(var rock in tile.blocks)
                 {
-                    if(rock.ore!=Matter.Iron || rock.Gone) continue;
+                    if(rock.ore!=wanted || rock.Gone) continue;
                     var centre=frame.TransformPoint(rock.centre);
-                    if((centre-bed).sqrMagnitude>reach*reach || (centre-eye).sqrMagnitude>reach*reach) continue;
+                    if((centre-bed).sqrMagnitude>around*around || (centre-eye).sqrMagnitude>reach*reach) continue;
                     for(int i=0;i<2;i++)
                     {
                         var ray=centre-eye+frame.up*(i*.35f*Mathf.Min(.6f,rock.size));
                         if(!Physics.Raycast(eye,ray,out var hit,nearest,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore) ||
-                            !GroundStream.Iron(hit) || !Block(hit,out var face) || face.Gone) continue;
+                            hit.collider.name!="Fractured basalt" || (Matter)Mathf.RoundToInt(hit.textureCoord.y)!=wanted || !Block(hit,out var face) ||
+                            face.ore!=wanted || face.Gone || (hit.point-bed).sqrMagnitude>around*around) continue;
+                        if(tool!=null && hit.distance<=GroundTool.Range && !tool.CanReturn(hit)) continue;
+                        // The claw retracts as the player turns into a wall.
+                        // Prefer room for the extended claw and its load, but
+                        // keep a close face if it is the only one in reach.
+                        if(tool!=null && hit.distance<1.3f)
+                        {
+                            if(hit.distance>close.distance) close=hit;
+                            continue;
+                        }
                         nearest=hit.distance;
                         point=hit.point;
                         found=true;
                         break;
                     }
                 }
+            }
+            if(close.collider && (!found || nearest>GroundTool.Range))
+            {
+                point=close.point;
+                return true;
             }
             return found;
         }
@@ -431,6 +451,9 @@ namespace Heliopause
                 footprint.Clear();
                 fractures.Clear();
                 veneer.Clear();
+                reefs.copper.Clear();
+                display.Clear();
+                copper = skinCopper = null;
                 replacesRock = false;
                 seats.Clear();
                 blocks.Clear();
@@ -514,30 +537,70 @@ namespace Heliopause
             // mesh would fill it. On these tiles the close mesh stands alone.
             // Keep bare rock and loose pieces that have no skin of their own.
             bool replacesRock;
+            readonly ShoreBuilder.Geometry display = new(streamed: true);
+            CopperFaces copper, skinCopper;
+
+            // Older flights have no extra cuts. Keep their copper in the static mesh.
+            bool DetailedCopper(OreBlock block) =>
+                !block.rooted && block.ore == Matter.Copper && !LegacyRocks(Planet);
+
+            // Copy the static part first. Leave loose copper for the variable
+            // index range at the end, including on tiles with recessed iron.
+            void StaticFaces(ShoreBuilder.Geometry target, bool skin)
+            {
+                int skinEnd = veneer.Count, start = 0, first = 0;
+                for (int i = 0; i < blocks.Count; i++)
+                {
+                    var seat = seats[vein.from + i];
+                    bool last = i + 1 == blocks.Count;
+                    int face = last ? skinEnd : seats[vein.from + i + 1].face;
+                    if ((!skin || seat.face == face) && !DetailedCopper(blocks[i])) continue;
+                    target.CopyFaces(fractures, start, seat.rock, first, blocks[i].first * 3);
+                    start = last ? fractures.Count : seats[vein.from + i + 1].rock;
+                    first = last ? fractures.Corners : blocks[i + 1].first * 3;
+                }
+                target.CopyFaces(fractures, start, fractures.Count, first, fractures.Corners);
+            }
+
+            CopperFaces AppendCopper(ShoreBuilder.Geometry target)
+            {
+                var batch = new CopperFaces(target.Corners);
+                foreach (var (i, seed, turn) in reefs.copper)
+                {
+                    var piece = blocks[i];
+                    if (piece.ore != Matter.Copper) continue;
+                    bool last = i + 1 == blocks.Count;
+                    int near = target.Corners;
+                    target.CopyFaces(fractures, seats[vein.from + i].rock, last ? fractures.Count : seats[vein.from + i + 1].rock,
+                        piece.first * 3, last ? fractures.Corners : blocks[i + 1].first * 3);
+                    int far = target.Corners;
+                    uint replay = seed;
+                    Reefs.Loose(target, ref replay, piece, turn, 1, plain: true);
+                    batch.Add(piece, near, far, target.Corners);
+                }
+                batch.Store(target);
+                return batch;
+            }
+
             void PackRocks()
             {
+                bool loose = false;
                 foreach (var block in blocks)
-                    if (block.rooted && block.ore == Matter.Iron) { replacesRock = true; break; }
-                if (replacesRock)
                 {
-                    int skinEnd = veneer.Count;
-                    int start = 0, first = 0;
-                    for (int i = 0; i < blocks.Count; i++)
-                    {
-                        var seat = seats[vein.from + i];
-                        bool last = i + 1 == blocks.Count;
-                        int end = last ? fractures.Count : seats[vein.from + i + 1].rock;
-                        int face = last ? skinEnd : seats[vein.from + i + 1].face;
-                        if (seat.face == face) continue;
-                        veneer.CopyFaces(fractures, start, seat.rock, first, blocks[i].first * 3);
-                        start = end;
-                        first = last ? fractures.Corners : blocks[i + 1].first * 3;
-                    }
-                    veneer.CopyFaces(fractures, start, fractures.Count, first, fractures.Corners);
+                    if (block.rooted && block.ore == Matter.Iron) replacesRock = true;
+                    if (DetailedCopper(block)) loose = true;
                 }
-                invalidRock = !fractures.Pack() || !veneer.Pack();
+                if (replacesRock) StaticFaces(veneer, true);
+                if (loose)
+                {
+                    StaticFaces(display, false);
+                    copper = AppendCopper(display);
+                    if (replacesRock) skinCopper = AppendCopper(veneer);
+                }
+                invalidRock = !fractures.Pack() || !veneer.Pack() || !display.Pack();
                 replacesRock &= !invalidRock && veneer.Count > 0;
                 if (!invalidRock) return;
+                copper = skinCopper = null;
                 fractures.Clear();
                 veneer.Clear();
                 blocks.Clear();
@@ -862,6 +925,8 @@ namespace Heliopause
                 cell.stonesReady = false;
                 (cell.blocks, blocks) = (blocks, cell.blocks);
                 (cell.footprint, footprint) = (Footprints(), cell.footprint);
+                cell.copper = copper;
+                cell.skinCopper = skinCopper;
                 if (cell.rock)
                 {
                     // The GPU draws the desert's rocks. Their mesh is only there to stand on.
@@ -869,6 +934,12 @@ namespace Heliopause
                     cell.rock.GetComponent<MeshRenderer>().enabled = !desert && !replacesRock;
                     if (rocky) Set(cell.outcrops, cell.rock);
                     else cell.rock.gameObject.SetActive(false);
+                    if (copper != null)
+                    {
+                        cell.display ??= new Mesh { name = "Copper beds" };
+                        display.Upload(cell.display);
+                        cell.rock.GetComponent<MeshFilter>().sharedMesh = cell.display;
+                    }
                 }
                 if (cell.face)
                 {
@@ -881,6 +952,7 @@ namespace Heliopause
                     }
                     cell.face.gameObject.SetActive(cell.worn);
                 }
+                if (copper != null) cell.ShowCopper(CopperView());
                 cell.ready = true;
             }
 

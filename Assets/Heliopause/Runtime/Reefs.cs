@@ -330,6 +330,19 @@ namespace Heliopause
                 Settle(before,after);
             }
 
+            // Replay only the five original cuts at the settled centre. The
+            // private seed never advances the stream used to place another stone.
+            internal readonly List<(int block, uint seed, Quaternion turn)> copper = new();
+
+            internal static void Loose(ShoreBuilder.Geometry mesh, ref uint seed, OreBlock piece, Quaternion turn, float flat, bool legacy = false, bool plain = false)
+            {
+                float size=piece.size;
+                float Range(ref uint random,float a,float b) => Mathf.Lerp(a,b,Strata.Draw(ref random));
+                mesh.Shard(ref seed,piece.centre,turn*new Vector3(size*Range(ref seed,.8f,1.3f),0,0),
+                    turn*new Vector3(0,flat*size*Range(ref seed,.45f,.75f),0),turn*new Vector3(0,0,size*Range(ref seed,.6f,1)),5,.42f,Range(ref seed,.8f,1),
+                    piece.grade,(int)piece.ore,turn*Vector3.up,null,loose:!legacy,plain:plain);
+            }
+
             void Drop(float x,float z,float size,float grade)
             {
                 float ground=owner.Ground(x,z);
@@ -345,9 +358,8 @@ namespace Heliopause
                 float offset=legacy?Range(-.05f,.28f):Range(-.08f,.12f);
                 var centre=new Vector3(x,ground+flat*size*offset,z);
                 owner.OreSeat(centre,0,mineral,grade,size);
-                owner.fractures.Shard(ref state,centre,turn*new Vector3(size*Range(.8f,1.3f),0,0),
-                    turn*new Vector3(0,flat*size*Range(.45f,.75f),0),turn*new Vector3(0,0,size*Range(.6f,1)),5,.42f,Range(.8f,1),
-                    grade,(int)mineral,turn*Vector3.up,null,loose:!legacy);
+                if(!legacy && !taken && mineral==Matter.Copper) copper.Add((owner.blocks.Count-1,state,turn));
+                Loose(owner.fractures,ref state,owner.blocks[^1],turn,flat,legacy:legacy);
                 if(size>.2f) owner.footprint.Add(new Vector3(x,size,z));
             }
 

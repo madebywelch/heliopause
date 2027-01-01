@@ -22,6 +22,69 @@ namespace Heliopause
         static readonly int Coverage = Shader.PropertyToID("_GroundCoverage");
         static readonly int Frame = Shader.PropertyToID("_DuneFrame");
 
+        // One draw per tile as before. Only rewrite the tail of its index
+        // buffer when a stone crosses the projected area limit.
+        sealed class CopperFaces
+        {
+            readonly int first;
+            readonly List<(Vector3 centre, float size, int near, int far, int end)> pieces = new();
+            int[] source, selected;
+            bool[] fine;
+            bool ready;
+
+            public CopperFaces(int first) => this.first = first;
+
+            public void Add(OreBlock piece, int near, int far, int end) =>
+                pieces.Add((piece.centre, piece.size, near - first, far - first, end - first));
+
+            public void Store(ShoreBuilder.Geometry mesh)
+            {
+                source = new int[mesh.Corners - first];
+                mesh.CopyOrder(first, source);
+                selected = new int[source.Length];
+                fine = new bool[pieces.Count];
+            }
+
+            public void Show(Mesh mesh, Vector3 eye, float focal)
+            {
+                // hp-khp6b measured 0.001196 m² median area at size 0.10 m.
+                // Enter a little closer so camera jitter cannot keep flipping it.
+                float reach = focal * Mathf.Sqrt(.001196f / 2) / .1f;
+                bool changed = !ready;
+                for (int i = 0; i < pieces.Count; i++)
+                {
+                    var piece = pieces[i];
+                    float limit = piece.size * reach * (ready && !fine[i] ? .95f : 1);
+                    bool close = (piece.centre - eye).sqrMagnitude < limit * limit;
+                    changed |= fine[i] != close;
+                    fine[i] = close;
+                }
+                if (!changed) return;
+                int count = 0;
+                for (int i = 0; i < pieces.Count; i++)
+                {
+                    var piece = pieces[i];
+                    int start = fine[i] ? piece.near : piece.far;
+                    int length = (fine[i] ? piece.far : piece.end) - start;
+                    System.Array.Copy(source, start, selected, count, length);
+                    count += length;
+                }
+                const MeshUpdateFlags flags = MeshUpdateFlags.DontRecalculateBounds | MeshUpdateFlags.DontValidateIndices;
+                mesh.SetIndexBufferData(selected, 0, first, count, flags);
+                mesh.SetSubMesh(0, new SubMeshDescriptor(0, first + count) { vertexCount = mesh.vertexCount, bounds = mesh.bounds }, flags);
+                ready = true;
+            }
+        }
+
+        static (Vector3 eye, float focal) CopperView()
+        {
+            var camera = Camera.main;
+            if (!camera) return default;
+            var pipeline = UnityEngine.Rendering.Universal.UniversalRenderPipeline.asset;
+            float scale = pipeline ? pipeline.renderScale : 1;
+            return (camera.transform.position, .5f * camera.scaledPixelHeight * scale * Mathf.Abs(camera.projectionMatrix.m11));
+        }
+
         sealed class Cell
         {
             public int x = int.MinValue, z, world, reservationEpoch;
@@ -29,6 +92,16 @@ namespace Heliopause
             public Mesh mesh, outcrops, spare, spareRock, clods, veneer, spareVeneer;
             public MeshRenderer strewn;
             public MeshFilter face;
+            public Mesh display;
+            public CopperFaces copper, skinCopper;
+
+            public void ShowCopper((Vector3 eye, float focal) view)
+            {
+                Vector3 eye = rock.transform.InverseTransformPoint(view.eye);
+                if (skinCopper != null && face.gameObject.activeSelf) skinCopper.Show(face.sharedMesh, eye, view.focal);
+                else copper.Show(display, eye, view.focal);
+            }
+
             public Groundwork work; // While another thread builds it or cuts its rocks
             public MeshCollider collider, rock;
             public MeshRenderer renderer;
@@ -894,16 +967,23 @@ namespace Heliopause
         // inside it, and a hill of them costs a millisecond in a view from the air.
         void Wear(int x, int z, Vector2 eye, float height)
         {
+            (Vector3 eye, float focal)? view = null;
             foreach (var cell in cells)
             {
-                if (!cell.worn || !cell.land || !cell.Current) continue;
-                var gap = new Vector3(Mathf.Abs((cell.x - x + .5f) * Side - eye.x) - Side * .5f, height - cell.highest,
-                    Mathf.Abs((cell.z - z + .5f) * Side - eye.y) - Side * .5f);
-                var face = cell.face.gameObject;
-                bool close = Vector3.Max(gap, Vector3.zero).magnitude < (face.activeSelf ? 130 : 120);
-                if (face.activeSelf == close) continue;
-                if (cell.replacesRock) cell.rock.GetComponent<MeshRenderer>().enabled = !close;
-                face.SetActive(close);
+                if ((!cell.worn && cell.copper == null) || !cell.land || !cell.Current) continue;
+                if (cell.worn)
+                {
+                    var gap = new Vector3(Mathf.Abs((cell.x - x + .5f) * Side - eye.x) - Side * .5f, height - cell.highest,
+                        Mathf.Abs((cell.z - z + .5f) * Side - eye.y) - Side * .5f);
+                    var face = cell.face.gameObject;
+                    bool close = Vector3.Max(gap, Vector3.zero).magnitude < (face.activeSelf ? 130 : 120);
+                    if (face.activeSelf != close)
+                    {
+                        if (cell.replacesRock) cell.rock.GetComponent<MeshRenderer>().enabled = !close;
+                        face.SetActive(close);
+                    }
+                }
+                if (cell.copper != null) cell.ShowCopper(view ??= CopperView());
             }
         }
 
@@ -1437,6 +1517,7 @@ namespace Heliopause
                 if (cell.looseMesh) Object.Destroy(cell.looseMesh);
                 if (cell.mesh) Object.Destroy(cell.mesh);
                 if (cell.outcrops) Object.Destroy(cell.outcrops);
+                if (cell.display) Object.Destroy(cell.display);
                 if (cell.spare) Object.Destroy(cell.spare);
                 if (cell.spareRock) Object.Destroy(cell.spareRock);
                 if (cell.clods) Object.Destroy(cell.clods);

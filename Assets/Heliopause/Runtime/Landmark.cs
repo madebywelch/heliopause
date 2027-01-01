@@ -176,8 +176,9 @@ namespace Heliopause
         const int Cell=48;
         Texture2D sheet;
 
-        void Build()
+        internal void Prepare()
         {
+            if(sheet) return;
             sheet=new Texture2D(Cell*DepositSigns.Count,Cell*2,TextureFormat.RGBA32,true)
                 { name="Place signs",wrapMode=TextureWrapMode.Clamp,filterMode=FilterMode.Trilinear };
             var pixels=new Color32[sheet.width*sheet.height];
@@ -207,7 +208,7 @@ namespace Heliopause
 
         internal void Draw(Vector2 center,float size,PlaceKind kind,Color tint,string name=null)
         {
-            if(!sheet) Build();
+            Prepare();
             var box=new Rect(center.x-size*.5f,center.y-size*.5f,size,size);
             float u=DepositSigns.Column(kind,name)/(float)DepositSigns.Count;
             var old=GUI.color;

@@ -70,7 +70,7 @@ namespace Heliopause
             }
             game.enabled=false;
             var settled=game.Rotation;
-            foreach(Action part in new Action[]{Curves,Rates,HipsAndBoots,Course,RobotContact,Walls,Slopes,Hops,Ledges,Soles,Land,Precise,Tour,Treads,Allocations,Boarding})
+            foreach(Action part in new Action[]{Curves,Rates,HipsAndBoots,Course,RobotContact,Walls,Slopes,Hops,Ledges,RiverBank,Soles,Land,Precise,Tour,Treads,Allocations,Boarding})
             {
                 if(part.Method.Name==nameof(Boarding) && string.IsNullOrEmpty(only)) continue;
                 if(!string.IsNullOrEmpty(only) && part.Method.Name!=only) continue;
@@ -648,6 +648,46 @@ namespace Heliopause
                 }
             }
             finally { Clean(); }
+        }
+
+        // Start the pull at the waterline of a filled suit. The course is
+        // above the ship so the motor crosses the lip without real waves.
+        static void RiverBank()
+        {
+            var o=new Vector3(80,300,0);
+            const float depth=1.61f;
+            feet.Style=WalkStyle.New;
+            game.StopTurn(Quaternion.identity);
+            try
+            {
+                Box(Vector3.zero,Vector3.one);
+                var cap=boxes[^1];
+                cap.name="Fractured basalt";
+                foreach(float high in new[]{.28f,1.05f,1.15f,1.25f,1.60f,1.90f})
+                foreach(float kg in new[]{0f,240f})
+                {
+                    float bottom=Mathf.Min(.5f,high-.4f);
+                    cap.transform.localScale=new Vector3(4,high-bottom,3);
+                    cap.transform.position=o+new Vector3(0,depth+(high+bottom)*.5f,1.8f);
+                    motor.enabled=false;
+                    body.SetPositionAndRotation(o,Quaternion.identity);
+                    motor.enabled=true;
+                    feet.Reset();
+                    Physics.SyncTransforms();
+                    float pace=new Burden(kg).Pace;
+                    bool caught=feet.Ashore(Vector3.forward,depth,pace);
+                    for(int i=0;caught && i<480 && body.position.z<.55f;i++) Step(Vector3.zero);
+                    Check(caught && body.position.z>=.55f && body.position.y>=o.y+depth+high-.05f,
+                        $"over a {high} m river shelf with {kg} kg");
+                }
+                feet.Reset();
+                motor.enabled=false;
+                body.position=o+Vector3.forward*.5f;
+                motor.enabled=true;
+                Physics.SyncTransforms();
+                Check(!feet.Ashore(Vector3.forward,depth,1),"no pull through the underside of the cap");
+            }
+            finally { feet.Reset(); Clean(); }
         }
 
         // The real rig. A sole on the floor must not travel.

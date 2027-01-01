@@ -696,6 +696,7 @@ namespace Heliopause
                 FixedLead(v,path,socket,outwards,end,side,Jacket);
                 path.Insert(0,socket-outwards*.05f);
                 OverSteel(v.Site);
+                HomeCord.RoundBends(path,outwards,side);
                 v.Cords.Add(path,Jacket);
                 path.Clear();
                 path.Add(end);
@@ -715,40 +716,36 @@ namespace Heliopause
                     var inward=turn*Vector3.forward;
                     var plug=new Pose(foot+Vector3.up*.515f,turn*Quaternion.Euler(90,0,0));
                     v.Cords.ShelterPlug=plug;
-                    const float bend=.12f;
-                    FixedLead(v,path,socket,outwards,foot+inward*bend+Vector3.up*.06f,inward,Jacket);
+                    var end=plug.position-Vector3.up*.19f;
+                    FixedLead(v,path,socket,outwards,foot+inward*.30f+Vector3.up*.06f,inward,Jacket);
                     path.Insert(0,socket-outwards*.05f);
-                    for(int i=1;i<=6;i++)
-                    {
-                        float angle=i*PI/12;
-                        path.Add(foot+inward*(bend*(1-Sin(angle)))+Vector3.up*(.06f+bend*(1-Cos(angle))));
-                    }
-                    path.Add(plug.position-Vector3.up*.19f);
+                    path.Add(end);
                     OverSteel(v.Site);
+                    HomeCord.RoundBends(path,outwards,Vector3.down);
                     v.Cords.Add(path,Jacket);
                     return;
                 }
 
-            // The same socket feeds down into the deck. Tuck the bend
-            // alongside the casing when the socket faces a wall.
-            for(float span=.38f;span>.02f;span*=.5f)
+            // A quarter turn into the deck. At the edge, finish the
+            // half turn below it and run back under the furnace.
+            var endOfBend=socket+outwards*(HomeCord.Stiff+HomeCord.Wheel);
+            bool edge=oven.Mount==HomeMount.Floor &&
+                (!HomeShape.CellAt(endOfBend,out var cell) || !v.Site.Parts.ContainsKey(cell));
+            path.Clear();
+            path.Add(socket-outwards*.05f);
+            var start=socket+outwards*HomeCord.Stiff;
+            for(int i=0;i<=(edge?20:10);i++)
             {
-                var end=socket+outwards*span;
-                // At an open deck edge, curl back under the foot.
-                bool edge=oven.Mount==HomeMount.Floor &&
-                    (!HomeShape.CellAt(end,out var cell) || !v.Site.Parts.ContainsKey(cell));
-                path.Clear();
-                path.Add(socket-outwards*.05f);
-                for(int i=0;i<=12;i++)
-                {
-                    float t=i/12f;
-                    var p=socket+outwards*(span*t*(2-t))-Vector3.up*(.27f*t*t);
-                    if(edge) p+=Vector3.ProjectOnPlane(oven.Position-end,Vector3.up)*(t*t*t*t);
-                    path.Add(p);
-                }
-                if(ThroughWall(v.Site)) continue;
-                v.Cords.Add(path,Jacket);
-                return;
+                float angle=i*PI/20;
+                path.Add(start+HomeCord.Wheel*(Sin(angle)*outwards+(1-Cos(angle))*Vector3.down));
+            }
+            path.Add(edge?path[^1]-outwards*.6f:endOfBend-Vector3.up*.27f);
+            // In a narrow wall gap the first part of the elbow sits
+            // inside the casing. Keep the same radius as it moves in.
+            for(int i=0;i<6;i++)
+            {
+                if(!ThroughWall(v.Site)) { v.Cords.Add(path,Jacket); return; }
+                for(int j=0;j<path.Count;j++) path[j]-=outwards*.05f;
             }
         }
 
@@ -950,6 +947,7 @@ namespace Heliopause
             var leave=way;
             var from=fitting.Kind==HomeKind.PowerPost?Hub(fitting,edge,out leave):foot+Vector3.up*.16f+way*.13f;
             FixedLead(v,into,from,leave,edge+Vector3.up*.02f+way*.05f,-way,.014f);
+            HomeCord.RoundBends(into,leave,-way);
             return true;
         }
 

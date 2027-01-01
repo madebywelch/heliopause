@@ -947,8 +947,6 @@ namespace Heliopause
         Texture2D blockSign;
         void BlockSign(Rect box) => StockSign(box,ref blockSign);
 
-        internal void PrepareWheel() => PrepareBlock(ref blockSign);
-
         internal static void StockSign(Rect box,ref Texture2D sign)
         {
             PrepareBlock(ref sign);
