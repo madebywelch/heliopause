@@ -13,9 +13,10 @@ namespace Heliopause
         // Seven decibels below the first gulp.
         const float Sunk=.45f;
         readonly Expedition game;
-        readonly AudioSource voice, draw;
+        readonly AudioSource voice, draw, stop;
         float level, age, gap=Same, at;
         bool was;
+        int dipping=-1;
 
         internal CanSound(Expedition game)
         {
@@ -27,6 +28,7 @@ namespace Heliopause
             // First gulp of CanFill at half gain (-33 LUFS), with the flow faded out.
             // ffmpeg -i CanFill.wav -af "atrim=end=0.33,afade=t=out:st=0.21:d=0.12,volume=0.5" CanDraw.wav
             draw=Mouth(go,"CanDraw");
+            stop=Mouth(go,"TripodPlug");
         }
 
         static AudioSource Mouth(GameObject go,string clip)
@@ -54,7 +56,8 @@ namespace Heliopause
             if(!voice.clip) return;
             if(filling)
             {
-                float full=game.Pack.Store.Slots[game.Pack.CanisterSlot].OilLevel;
+                dipping=game.Pack.CanisterSlot;
+                float full=game.Pack.Store.Slots[dipping].OilLevel;
                 if(!was && level<=0)
                 {
                     // An aim that slips off the ragged edge goes on where it was.
@@ -73,6 +76,14 @@ namespace Heliopause
             }
             else
             {
+                // A spring stop at the mouth only on the last stroke. Lifting
+                // a partly filled can out of the seep just fades the flow.
+                if(was && dipping>=0 && dipping==game.Pack.CanisterSlot &&
+                    game.Pack.Store.Slots[dipping].OilLevel>=1 && stop.clip)
+                {
+                    stop.volume=Gain();
+                    stop.Play();
+                }
                 gap+=dt;
                 level=Mathf.MoveTowards(level,0,dt/Release);
                 if(voice.isPlaying)

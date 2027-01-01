@@ -108,6 +108,7 @@ impl ApplicationHandler<()> for App {
     }
     fn window_event(&mut self, looped: &ActiveEventLoop, _: WindowId, event: WindowEvent) {
         match event {
+            WindowEvent::Focused(true) => self.engine.focused(),
             WindowEvent::CloseRequested => looped.exit(),
             WindowEvent::RedrawRequested => { self.shown = None; self.draw(); }
             WindowEvent::CursorMoved { position, .. } => { self.at = position; self.point(); }

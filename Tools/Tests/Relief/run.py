@@ -25,6 +25,8 @@ def run():
         check = "HoarbroomChecks"
     if sys.argv[1:] == ["--landings"]:
         check = "LandingBake"
+    if sys.argv[1:] == ["--start-life"]:
+        check = "StartLife"
     if sys.argv[1:] == ["--rocks"]:
         check = "RockChecks"
     if sys.argv[1:] == ["--mouths"]:
@@ -64,7 +66,7 @@ def run():
             cmd.append("-quit")
         env = dict(os.environ, HELIOPAUSE_SHIP="Swift" if flights else "Dray" if traffic else "Kestrel", HELIOPAUSE_SITE_SEED="1",
                    HELIOPAUSE_SAVE_ROOT=str(root), HELIOPAUSE_OLD_SAVES=str(HERE.parent / "Journey/Saves"))
-        if check == "LandingBake":
+        if check in ("LandingBake", "StartLife"):
             env["HELIOPAUSE_SHIP"] = "Swift"
         try:
             code = verify.unity(cmd, env, int(os.getenv("UNITY_TIMEOUT", "600")))

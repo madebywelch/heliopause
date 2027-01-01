@@ -5,8 +5,7 @@ pub const TITLE: &str = "Heliopause Launcher";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Action {
-    #[cfg(feature = "local-accounts")] SignIn,
-    #[cfg(feature = "local-accounts")] SignOut,
+    SignIn, ChooseName, SignOut,
     Install, Play, Show, Help(Help), Report, GoBack, PlayPrevious(u32), Pause, GoOn, StartOver, Remove, Close }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -39,7 +38,6 @@ impl Default for Deck {
 
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct View {
-    #[cfg(feature = "local-accounts")]
     pub account: Option<(String, Option<Action>)>,
     pub heading: String,
     pub line: String,

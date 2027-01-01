@@ -7,7 +7,7 @@ import { highPort, photos } from "../../lib/home";
 export default {
   name: "Getting started",
   since: "0399",
-  changed: "0495",
+  changed: "0497",
   keywords: ["first hour", "beginner", "new player", "walkthrough"],
   summary: "Your first hour on Vesper starts aboard Swift.",
   action:
@@ -120,12 +120,12 @@ export default {
       body: "Back at the helm, follow the visor to Home or the name you gave your shelter. Start the engines and lift off. Follow the turns and climb when prompted. At the brake cue, release W or centre the left stick. Let go of any climb or descent control. Tap X or Circle once and wait for Swift to slow down.\nAim to park with Swift’s left socket within 30 m of the shelter socket. Follow the descent and brake cues. When prompted, lower the gear with L or D-pad up. Hold C or L2 over flat ground to land. When Swift settles, check the visor. If “Power the furnace” says the cable can’t reach Swift, start the engines if needed and hold Space or R2 to lift off. Park closer to the shelter or power post.\nOnce in reach, press F or Triangle to stand. Follow the arrow to the side door and press E or Square to open it.",
     },
     {
-      // ShipType.cs (Swift.Side and Swift.Port), QuestText.cs (Heat, Quest.Power, Quest.Steel), HomeCraft.cs, HomeBoard.cs (Lever).
+      // ShipType.cs (Swift.Side and Swift.Port), QuestText.cs (Arrival, ReturnHome, Heat, Quest.Power, Quest.Steel), HomeCraft.cs, HomeBoard.cs (Lever).
       // MakerDisplay.cs and Crates.cs name the furnace output rows.
       // Runtime/JourneyQuests.cs (CheckRoom, CheckPower), HomeLedger.cs, QuestWindow.cs (WorkshopMark).
       heading: "Power the furnace",
       picture: photos.port,
-      body: "Takeoff leaves the power cable on the ground. Even if your visor already says “First steel”, reconnect the shelter. Look for “Plug” near where Swift stood. With empty hands, press E or Square to pick it up. Carry it to the socket on Swift’s left side, opposite the steps, and press the same button to plug it in. The shelter light comes back on. If a crewmate has the cable, wait for them to plug it in.",
+      body: "In Quests, look under “What it takes”. The brake cue appears once, on the flight home. The cable step tells you to connect Swift.\nTakeoff leaves the power cable on the ground. Even if your visor already says “First steel”, reconnect the shelter. Look for “Plug” near where Swift stood. With empty hands, press E or Square to pick it up. Carry it to the socket on Swift’s left side, opposite the steps, and press the same button to plug it in. The shelter light comes back on. If a crewmate has the cable, wait for them to plug it in.",
     },
     highPort,
     {

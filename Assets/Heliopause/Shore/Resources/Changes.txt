@@ -1,3 +1,11 @@
+0500
+- Sign in to see your reserved pilot name, or play as a guest
+- Graphite stands above the ground on new Vesper journeys
+- Fill the oil canister anywhere on a seep's wet surface in reach
+- Vesper preview starts: herds graze beside the clearing you land in
+- Hear steel the moment it's ready and Swift's full brake warning
+- Multiplayer explains how to join friends from two homes
+
 0499
 - Swift's door shows what F fixed and where to apply foam
 - Aiming beside Swift's pilot chair now lets you take the helm

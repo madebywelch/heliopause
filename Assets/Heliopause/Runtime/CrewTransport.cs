@@ -134,6 +134,8 @@ namespace Heliopause
             }
         }
 
+        internal const string InvalidBind="Address not on this computer.";
+        internal bool OpeningHost { get; private set; }
         public void Host(string address,int port) => Start(address,port,true);
         public void Join(string address,int port) => Start(address,port,false);
 
@@ -156,6 +158,7 @@ namespace Heliopause
                 if(disposed) throw new ObjectDisposedException(nameof(CrewTransport));
                 if(started) throw new InvalidOperationException("This crew session already started.");
                 started=true;
+                OpeningHost=host;
                 if(port<1 || port>65535 || !IPAddress.TryParse(address,out var ip) ||
                     !IsPrivate(ip) || ip.ToString()!=address)
                 {
@@ -364,7 +367,8 @@ namespace Heliopause
             catch(Exception ex)
             {
                 lock(gate)
-                    if(!disposed) events.Enqueue(new(CrewEventKind.Error,0,error:ex.Message));
+                    if(!disposed) events.Enqueue(new(CrewEventKind.Error,0,error:
+                        host && ex is SocketException { SocketErrorCode: SocketError.AddressNotAvailable }?InvalidBind:ex.Message));
             }
             finally
             {

@@ -99,7 +99,9 @@ namespace Heliopause
             // must keep the terrain under its own landings and excavations.
             game.SelectTerrain(coming?.Terrain??Journey.Terrain);
             ownHomes=coming?.Homes is { Present:true } || !Journey.Keeps;
-            bool schist=coming?.BaySchist??Journey.Shared?.BaySchist??true;
+            var land=coming??Journey.Shared;
+            Strata.StandingSchist=land?.StandingSchist??(ReliefMap.Revision is 2 or 3);
+            bool schist=land?.BaySchist??true;
             if(coming==null)
             {
                 Journey.KeepFormerCrew(Shelf+"Host");

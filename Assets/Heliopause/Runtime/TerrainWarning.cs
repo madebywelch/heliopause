@@ -47,12 +47,12 @@ namespace Heliopause
             else envelope[i].Encapsulate(b);
         }
 
-        void Clear()
+        void Clear(bool finishCall=false)
         {
             Seconds=0;
             Urgent=Water=false;
             Contact=default;
-            if(Voice.isPlaying) Voice.Stop();
+            if(!finishCall && Voice.isPlaying) Voice.Stop();
         }
 
         public void Tick(float dt)
@@ -93,12 +93,21 @@ namespace Heliopause
                 Announce();
                 return;
             }
-            if(!Enabled || game.SafeBraking || game.Lost || !game.Power.Live || game.InOrbit || game.Route.Active || !flight.Active ||
+            if(!Enabled || game.Lost || !game.Power.Live || game.InOrbit || game.Route.Active || !flight.Active ||
                 flight.Lifting || flight.Sprung || flight.HullRest || flight.Tumbling || flight.Offshore && flight.Clearance<=0 ||
                 game.Holding && game.DriveReady && flight.Velocity.sqrMagnitude<.09f)
             {
                 scan=0;
-                if(Seconds>0) Clear();
+                if(Seconds>0 || Voice.isPlaying) Clear();
+                return;
+            }
+            // The automatic brake takes the panel within a few frames of
+            // PULL UP. Clear the prediction but finish the spoken warning.
+            if(game.SafeBraking)
+            {
+                scan=0;
+                Voice.volume=game.Settings.warnings;
+                if(Seconds>0) Clear(finishCall:true);
                 return;
             }
             scan-=dt;

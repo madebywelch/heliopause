@@ -174,18 +174,23 @@ impl Painter {
             right = at - 30.0;
         }
         // Keep Play first in keyboard order. The account sits beneath the wordmark.
-        #[cfg(feature = "local-accounts")]
         if let Some((text, action)) = &view.account {
             let mut label = text.clone();
             while self.width(&label, 15.0, true) > 380.0 { label.pop(); }
             let width = self.text(&mut map, s, &label, LEFT, 121.0, 15.0, true, PORCELAIN, 255);
-            if let Some(action) = *action {
-                let x = if label.is_empty() { LEFT } else { LEFT + width + 20.0 };
-                let link = if action == Action::SignIn { "Sign in" } else { "Sign out" };
+            let mut x = if label.is_empty() { LEFT } else { LEFT + width + 20.0 };
+            let sign_out = (*action == Some(Action::ChooseName)).then_some(Action::SignOut);
+            for action in [*action, sign_out].into_iter().flatten() {
+                let link = match action {
+                    Action::SignIn => "Sign in",
+                    Action::ChooseName => "Choose a name",
+                    _ => "Sign out",
+                };
                 let ink = if hand.over == Some(action) || hand.keyed == Some(action) { CABIN } else { SOUNDING };
                 let w = self.text(&mut map, s, link, x, 121.0, 15.0, true, ink, 255);
                 stroke(&mut map, s, x, 125.5, x + w, 125.5, 1.0, ink);
                 spots.push(Spot { action, x: x - 10.0, y: 100.0, w: w + 20.0, h: 34.0 });
+                x += w + 20.0;
             }
         }
         (map, spots)

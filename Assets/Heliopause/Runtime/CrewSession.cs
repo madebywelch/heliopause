@@ -164,6 +164,14 @@ namespace Heliopause
         public void Host() => Connect(true);
         public void Join() => Connect(false);
 
+        internal void ClearSetupStatus()
+        {
+            if(!Active && !Connecting) Status="";
+        }
+
+        const string NoHost="No answer from the host.\nCheck the number and ask if the session has started.";
+        const string WrongHostNumber="Wrong number for this computer.\nUse its home or private network address.";
+
         void Connect(bool host)
         {
             if(link!=null || !game.AtTitle) return;
@@ -173,7 +181,7 @@ namespace Heliopause
             if(!ValidName(Name)) { Status="Use 1 to 20 letters, digits, spaces or hyphens."; return; }
             if(!IPAddress.TryParse(Address,out var ip) || !CrewTransport.IsPrivate(ip) || ip.ToString()!=Address)
             {
-                Status="Enter a private IPv4 address on your LAN or VPN.";
+                Status=host?WrongHostNumber:"Wrong number.\nType the host’s number including all three dots.";
                 return;
             }
             Status=host?"Opening session…":"Connecting…";
@@ -611,9 +619,9 @@ namespace Heliopause
                         retryJoin=Time.unscaledTime+1;
                         break;
                     }
-                    Fail(e.Error=="Connection refused"?"Connection refused. Check the host address and start hosting first.":
-                        e.Error==CrewTransport.Declined?"The host runs a different build. Both pilots need the same download.":
-                        e.Error??"Connection failed.");
+                    Fail(e.Error==CrewTransport.InvalidBind?WrongHostNumber:
+                        link.OpeningHost?e.Error??"Could not start hosting.":
+                        e.Error==CrewTransport.Declined?"Different game versions.\nBoth players need the same download.":NoHost);
                     break;
             }
         }
@@ -671,7 +679,7 @@ namespace Heliopause
                 // and never less than a full round from a small crew.
                 double full=CrewTransport.Now+.002;
                 for(int n=0;link!=null && (n<64 || CrewTransport.Now<full) && link.TryRead(out var e);n++) Process(e);
-                if(Connecting && Time.unscaledTime>deadline) Fail("Connection timed out. Check the host address.");
+                if(Connecting && Time.unscaledTime>deadline) Fail(link.OpeningHost?"Could not start hosting.":NoHost);
                 if(!Active) return;
                 double now=Time.unscaledTimeAsDouble;
                 if(IsHost) core.Tick(now);

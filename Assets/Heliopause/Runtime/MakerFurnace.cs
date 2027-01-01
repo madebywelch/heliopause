@@ -484,8 +484,6 @@ namespace Heliopause
             drawer.localPosition=Vector3.forward*(Out*SmoothStep(0,1,slide));
             bool runs=tap>0 && slide<=0;
             if(runs) tap=Max(0,tap-step);
-            // The bars have set. The drawer opens with them.
-            if(runs && tap==0) Finish();
             float run=runs ? Clamp01((Pouring-tap)/.16f)*Clamp01(tap/.35f) : 0;
             if(runs) level=Min(level,tap/Pouring);
             else if(tap<=0) level=MoveTowards(level,full ? 1 : state.Recipe==0 ? 0 : Min(1,(batches+state.Done)/fit),dt/4);
@@ -549,6 +547,7 @@ namespace Heliopause
                 Heap();
             }
             int now=Count();
+            sound.Bars(now);
             if(tap>0)
             {
                 if(filled || slide>0) return;

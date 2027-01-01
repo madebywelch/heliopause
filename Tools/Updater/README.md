@@ -4,9 +4,9 @@
 
 ## Local browser sign-in
 
-Launcher 6 omits the account worker, controls and Play handoff. Reserve 7 or later for accounts. Build the local harness with `FEATURES=local-accounts ./build.sh ../../Build/Accounts`. This enables `sample`, so the release publisher refuses it.
+The release launcher uses only https://account.playheliopause.com. The first release with sign-in will be 7. Build the local harness with `FEATURES=local-accounts ./build.sh ../../Build/Accounts`. This enables `sample`, so the release publisher refuses it.
 
-Run `pnpm dev` in [Tools/Accounts](../Accounts/README.md) and start the launcher with `HELIOPAUSE_ACCOUNT_ISSUER` set to the printed service origin (`http://127.0.0.1:PORT`, without a trailing slash). Use a synthetic pilot and the local inbox. The game inherits that origin. Without it the launcher makes no account requests and hides the controls.
+Run `pnpm dev` in [Tools/Accounts](../Accounts/README.md) and start the launcher with `HELIOPAUSE_ACCOUNT_ISSUER` set to the printed service origin (`http://127.0.0.1:PORT`, without a trailing slash). Use a synthetic pilot and the local inbox. The game inherits that origin. Without it a sample launcher makes no account requests and hides the controls.
 
 The launcher uses an external browser with loopback and S256 (RFC 8252). Its rotating refresh token has a separate vault entry per origin. Play starts the game first, then sends a single-use code through the child's stdin. A missing service, a closed pipe or a game that ignores the code leaves Play available. Sign out clears the launcher item and attempts RFC 7009 revocation even if the vault fails.
 

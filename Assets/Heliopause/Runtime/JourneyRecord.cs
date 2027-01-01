@@ -143,7 +143,7 @@ namespace Heliopause
         public ShipRecord[] Parked=Array.Empty<ShipRecord>();
         public int Terrain;
         // Absent on older flights, even after they are saved again on the same land.
-        public bool BaySchist;
+        public bool BaySchist, StandingSchist;
         public int Version;
         public uint Seed;
         public int Credits, Focus;

@@ -231,6 +231,7 @@ namespace Heliopause
             siteSeed=seed;
             bool saved=nextDeparture==Departure.Resume || !Application.isBatchMode && !named && !preview && Journey.SavedShip==Hull;
             SelectTerrain(saved ? Journey.Terrain : TerrainFor(nextDeparture));
+            Strata.StandingSchist=ReliefMap.Revision is 2 or 3;
             if(!saved || !StandAtPort())
             {
                 var site=LandingSite.Find(seed);
@@ -1761,7 +1762,7 @@ namespace Heliopause
             SafeBraking=true;
             // Cancelling cruise is part of this one manoeuvre, with one cue.
             cruiseHeard=false;
-            SwitchSound(true);
+            if(!Warning.Calling) SwitchSound(true);
         }
 
         void Flight(Hands k, float dt)

@@ -13,11 +13,11 @@ namespace Heliopause
         readonly AudioSource work, note;
         readonly bool hot;
         readonly AudioSource pot;
-        readonly AudioClip melt, stream, bar;
+        readonly AudioClip melt, stream, bar, relay;
         readonly Takes ticks;
         readonly System.Random variation;
         readonly AudioLowPassFilter coilWall, potWall, drawerWall;
-        bool pouring, startPour, landed, full, poured, rang;
+        bool pouring, startPour, landed, poured, rang;
         float load, heating, simmer, cooling, heat;
         AudioSource feet, oil;
         Takes setDown;
@@ -39,6 +39,7 @@ namespace Heliopause
             potWall=pot.gameObject.AddComponent<AudioLowPassFilter>();
             drawerWall=note.gameObject.AddComponent<AudioLowPassFilter>();
             work.clip=Resources.Load<AudioClip>("Ship/FurnaceCoil");
+            relay=Resources.Load<AudioClip>("Ship/Relay2");
             melt=Resources.Load<AudioClip>("Ship/FurnaceMelt");
             stream=Resources.Load<AudioClip>("Ship/FurnacePour");
             bar=Resources.Load<AudioClip>("Ship/FurnaceBar");
@@ -132,11 +133,18 @@ namespace Heliopause
             else if(work.isPlaying) work.Pause();
         }
 
+        // The player can take the output before the pour animation ends.
+        // A loaded drawer, a blocked recipe or a withdrawal earns no strike.
+        int bars=-1;
+        internal void Bars(int count)
+        {
+            landed=bars>=0 && count>bars;
+            bars=count;
+        }
+
         void Smelt(in MakerState state,float dt)
         {
-            // A first view of a full drawer, or emptying it, is not a new bar.
-            bool ring=!full && (landed || state.Finished) && dt<10;
-            full=state.Finished;
+            bool ring=landed && dt<10;
             landed=false;
             float power=state.Running && !state.Starved ? state.Heat : 0;
             if(power==0 && load==0 && !ring && !startPour && cooling<=0 && !note.isPlaying && !pot.isPlaying) return;
@@ -153,6 +161,11 @@ namespace Heliopause
             coilWall.cutoffFrequency=potWall.cutoffFrequency=drawerWall.cutoffFrequency=path.Cutoff;
             note.volume=gain;
 
+            // The coil ramps up under the weather. Let the contactor mark
+            // the first powered frame, never a loaded view or a bar strike.
+            if(power>0 && load==0 && dt<10 && !ring && !startPour && relay)
+                note.Strike(relay,.55f);
+
             // Heat is delivered kW / 20. Spin down in a third of a second.
             load=MoveTowards(load,power,dt*(power<load?3:1.6f));
             if(load==0) heating=0;
@@ -168,28 +181,27 @@ namespace Heliopause
                 if(!pouring && !ring && melt)
                 {
                     pot.pitch=.85f+.23f*(float)variation.NextDouble();
-                    pot.PlayOneShot(melt,heating<5?.48f:.24f);
+                    pot.Strike(melt,heating<5?.48f:.24f);
                 }
                 simmer=4+4*(float)variation.NextDouble();
             }
             if(startPour && stream)
             {
-                note.PlayOneShot(stream,poured?.38f:.85f);
+                note.Strike(stream,ring?.22f:poured?.38f:.85f);
                 poured=true;
             }
             if(ring && bar)
             {
-                note.PlayOneShot(bar,rang?.42f:.95f);
+                note.Strike(bar,rang?.42f:.95f);
                 rang=true;
                 cooling=.8f+.55f*(float)variation.NextDouble();
             }
             else if(cooling>0 && (cooling-=dt)<=0 && ticks.Next() is {} tick)
-                note.PlayOneShot(tick,.23f);
+                note.Strike(tick,.23f);
         }
 
         internal void Finish()
         {
-            if(hot) { landed=true; return; }
             if(!chime) chime=Struck("Printer done",new[]{784f,1571,2890},.30f,.6f);
             note.volume=.13f*(game ? game.Settings.cabin : 1);
             if(note.volume>0) note.PlayOneShot(chime);

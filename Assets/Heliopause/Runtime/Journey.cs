@@ -94,6 +94,7 @@ namespace Heliopause
         internal static void Stand(Expedition game)
         {
             var data=Latest;
+            Strata.StandingSchist=data.StandingSchist;
             Strata.BaySchist=data.BaySchist;
             var flight=Carry();
             if(flight.Present && !ashore) { game.Stand(flight); return; }
@@ -145,6 +146,7 @@ namespace Heliopause
         public static void Start(Expedition game,uint sessionSeed,bool poor=false)
         {
             if(!Solo(game)) return;
+            Strata.StandingSchist=ReliefMap.Revision is 2 or 3;
             Strata.BaySchist=poor && ReliefMap.Revision is 2 or 3;
             game.ClearScan();
             game.RestoreSatellites(null);
@@ -189,6 +191,7 @@ namespace Heliopause
                 !game.Manifest.RestoreSaved(data)) return false;
             var flight=Carry();
             flight.Bound=data.Now.Bound;
+            Strata.StandingSchist=data.StandingSchist;
             Strata.BaySchist=data.BaySchist;
             game.RestoreJourney(data,flight,ashore);
             return true;
@@ -347,6 +350,7 @@ namespace Heliopause
             var state=new JourneyRecord
             {
                 Version=JourneyRecord.Schema, Terrain=ReliefMap.Revision, Seed=seed, Port=port, BaySchist=Strata.BaySchist,
+                StandingSchist=Strata.StandingSchist,
                 Parked=game.Crew?.Active==true ? null : parked,
                 Satellites=game.Satellites.ConvertAll(s=>s.Capture()).ToArray(),
                 Placement=game.Crew?.Active==true?null:placement,

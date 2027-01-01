@@ -366,6 +366,8 @@ namespace Heliopause
         // fold belt. Use the normal small-sheet recipe and assay. Publish both
         // together so terrain workers see the same rock as the pulse and tool.
         static volatile Lode[] bay;
+        // Missing in earlier saves, where the same sheets shed only flakes.
+        internal static volatile bool StandingSchist;
         internal static bool BaySchist
         {
             get => bay!=null;
@@ -382,8 +384,11 @@ namespace Heliopause
         {
             results.Clear();
             double around=Around(world);
+            // Apply to the copy, since cached bodies can outlive a journey.
+            bool ribs=world==0 && StandingSchist && ReliefMap.Revision is 2 or 3;
             void Offer(Lode lode)
             {
+                if(ribs && lode.ore==Matter.Graphite) lode.rise=1.1f;
                 lode.z+=around*Math.Round((z-lode.z)/around);
                 double dx=lode.x-x, dz=lode.z-z, reach=range+lode.Girth;
                 if(dx*dx+dz*dz<reach*reach) results.Add(lode);

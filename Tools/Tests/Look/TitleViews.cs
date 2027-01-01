@@ -66,6 +66,37 @@ namespace Heliopause
                     yield return Settle("title-crew");
                     game.Crew.CloseMenu();
                 }
+                else if(part=="crew-setup")
+                {
+                    hud.enabled=true;
+                    game.OpenCrew();
+                    var session=game.Crew;
+                    session.Name="Rowan";
+                    session.Address="192.168.1.24";
+                    yield return Settle("title-crew-setup");
+                    typeof(Instruments).GetField("joinFlight",Instance).SetValue(hud,true);
+                    session.Name="Sage";
+                    yield return Settle("title-crew-join");
+                    session.Address="192.168.124";
+                    session.Join();
+                    yield return Settle("title-crew-number");
+                    session.Address="127.0.0.1";
+                    session.Join();
+                    while(session.Connecting) yield return Frames(1);
+                    yield return Settle("title-crew-absent");
+                    session.Address="192.168.1.24";
+                    // Replay the host's build refusal without installing an older game.
+                    var packet=CrewWire.Writer(64).Write();
+                    packet.Bits((byte)CrewHost.Kind.Refusal,8);
+                    int reason=(int)CrewRefusal.Build;
+                    packet.Int(ref reason,0,255);
+                    string previous="0496";
+                    packet.Text(ref previous,16);
+                    typeof(CrewSession).GetMethod("Refused",Instance).Invoke(session,new object[]{packet.Written.ToArray()});
+                    yield return Settle("title-crew-build");
+                    typeof(Instruments).GetField("joinFlight",Instance).SetValue(hud,false);
+                    game.Crew.CloseMenu();
+                }
                 else if(part=="scale") yield return TitleScale(view);
                 else if(part=="list")
                 {

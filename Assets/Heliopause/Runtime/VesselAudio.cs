@@ -27,7 +27,7 @@ namespace Heliopause
         readonly System.Collections.Generic.Dictionary<GroundBed.Kind,Takes> beds=new();
         AudioSource weight, crush, sedge, patLift, hinge, chuck, socket;
         AudioClip tripodOpen, tripodFold, tripodRod, tripodPlug, tripodRelease;
-        Takes patLifts;
+        Takes patLifts, packHits;
         TripodVoices tripod;
         AudioClip sedgeLift, sedgeSet, sedgePress;
         AudioClip rampDown, rampUp, stairsOut, stairsIn, flushing;
@@ -145,6 +145,8 @@ namespace Heliopause
             walls=hull.AddComponent<AudioLowPassFilter>();
             walls.enabled=false;
             handling=Voice();
+            handling.volume=1;
+            packHits=new Takes("Suit/OrePack",3);
             claw=Voice(on:Group("Claw grip"));
             claw.volume=1;
             glove=claw.gameObject.AddComponent<AudioLowPassFilter>();
@@ -316,6 +318,11 @@ namespace Heliopause
         // A glove or a knee in loose earth.
         internal void Scrape(float gain) => Handle((scrapes??=new Takes("Footsteps/ScuffLoose",3)).Next(),gain);
         Takes scrapes;
+        internal void OreLanded()
+        {
+            if(!Listening || packHits.Next() is not {} hit) return;
+            handling.Strike(hit,.65f*game.Settings.cues*Others);
+        }
         internal void QuestTap() => Handle(clamp.Next(),.32f*Answer);
         internal void Cargo(bool secured) => Handle((secured?clamp:stow).Next());
 
@@ -370,7 +377,6 @@ namespace Heliopause
             float cabin=game.Exterior || game.Outside ? Mathf.Sqrt(Mathf.Clamp01(Squall.DensityAt(game.Altitude))) :
                 Mathf.Sqrt(Mathf.Clamp01(game.damage.Pressure/101.3f));
             // The glove is on it, so some of the knock comes up the arm.
-            handling.volume=1;
             handling.Strike(clip,gain*game.Settings.steps*Mathf.Lerp(.16f,1,cabin));
         }
 

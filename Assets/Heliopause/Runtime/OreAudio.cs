@@ -20,14 +20,14 @@ namespace Heliopause
     }
 
     // Only the fracture and its short ring travel from the seam through air.
-    // The beam and gulp come up the grip. The last knock is inside the pack.
+    // The beam and gulp come up the grip. OreFlight sounds the pack at landing.
     sealed class OreAudio
     {
         readonly Expedition game;
         readonly AudioClip pulse=Resources.Load<AudioClip>("Suit/OrePulse");
         readonly Takes breaks=new("Outdoors/OreBreak",3), rings=new("Outdoors/OreRing",3),
-            pulls=new("Suit/OrePull",2), knocks=new("Suit/OrePack",3);
-        readonly AudioSource beam, leap, pull, pack, crack, ring;
+            pulls=new("Suit/OrePull",2);
+        readonly AudioSource beam, leap, pull, crack, ring;
         readonly AudioLowPassFilter glove, air;
         readonly System.Random random=new();
         int serial, streak;
@@ -52,7 +52,6 @@ namespace Heliopause
             beam.volume=0;
             leap=Voice(grip);
             pull=Voice(grip);
-            pack=Voice(Group("Ore in the pack"));
             crack=Voice(face,true);
             ring=Voice(face,true);
             glove=grip.AddComponent<AudioLowPassFilter>();
@@ -126,7 +125,6 @@ namespace Heliopause
             if(ore is not (Matter.Graphite or Matter.Quartz or Matter.Opal or Matter.Diamond))
                 Play(ring,rings.Next(),loud*.34f,pitch*.84f);
             Play(pull,pulls.Next(),grip*.91f,pitch*Variation(),.046f);
-            Play(pack,knocks.Next(),gain*Mathf.Lerp(.55f,.78f,size),pitch*.93f,.165f+.055f*size);
         }
     }
 }

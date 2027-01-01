@@ -182,15 +182,21 @@ namespace Heliopause
             if(slot<0) return false;
             ref var can=ref pack.Store.Slots[slot];
             var eye=game.eyes.transform;
-            if(!Physics.Raycast(eye.position,eye.forward,out var hit,2.5f,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore)
-                || !GroundBed.Terrain(hit.collider) || (game.Rotation*hit.normal).y<=.78f) return false;
+            if(!Physics.Raycast(eye.position,eye.forward,out var hit,6,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore)
+                || !GroundBed.Terrain(hit.collider) || hit.collider.name=="Fractured basalt") return false;
             var point=sip=Planet(hit.point);
             SipUp=hit.normal;
             var drill=game.Drill;
             var vent=drill.Seep(World,point.x,point.z);
-            if(!Drilling.Wet(vent))
+            if(!Drilling.Wet(vent) || (game.Rotation*hit.normal).y<=.78f)
             {
-                if(hands.Held(Act.Click) && can.Charge<ItemStack.OilCapacity) Hint("Aim at the wet centre of the seep");
+                if(can.Charge<ItemStack.OilCapacity && vent.z>0 && vent.x*vent.x+vent.y*vent.y<36)
+                    TreePrompt="Aim further in";
+                return false;
+            }
+            if(hit.distance>2.5f)
+            {
+                if(can.Charge<ItemStack.OilCapacity) TreePrompt="Approach the seep";
                 return false;
             }
             if(can.Charge>=ItemStack.OilCapacity)

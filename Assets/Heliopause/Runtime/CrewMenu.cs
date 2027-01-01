@@ -134,6 +134,7 @@ namespace Heliopause
                     crew.Address=hostAddress;
                 }
                 joinFlight=join;
+                crew.ClearSetupStatus();
                 GUI.FocusControl(null);
             }
         }
@@ -164,7 +165,11 @@ namespace Heliopause
             Text(34,274,joinFlight?"Host address":"Your address",16,frost,250);
             Text(354,274,"Port "+crew.Port,15,muted,122,true);
             string address=CrewField(new Rect(34,309,442,48),HostInput,crew.Address,64);
-            if(address!=crew.Address) crew.Address=address;
+            if(address!=crew.Address)
+            {
+                crew.Address=address;
+                crew.ClearSetupStatus();
+            }
             var evt=Event.current;
             bool submit=false;
             if(!pending && evt.type==EventType.KeyDown)
@@ -181,9 +186,11 @@ namespace Heliopause
                 }
             }
             GUI.enabled=enabled;
-            CrewNote(new Rect(34,368,442,50),joinFlight?
-                "Enter the host's private IPv4 address. Use 127.0.0.1 for a host on this computer.":
-                "Share this address with pilots on your private network. Use 127.0.0.1 to play on this computer only.",muted);
+            string home=joinFlight?"Same home network? Type the host’s number.":
+                crew.Address=="127.0.0.1"?"This number only works on this computer.":
+                "Same home network? Read this number to your friend.";
+            CrewNote(new Rect(34,360,442,42),home+"\nTwo homes? You both need a private network tool.",frost);
+            CrewNote(new Rect(34,402,442,24),"For setup, search the Almanac for “Join friends”.",water);
             Fill(34,432,442,1,line);
             if(pending)
             {

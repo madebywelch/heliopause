@@ -96,6 +96,28 @@ namespace Heliopause
             Debug.Log("LOOK seep landed, drawdown, restore, replay visibility, cut and dry passed");
         }
 
+        static OreSurvey.Site SwiftGraphite()
+        {
+            Strata.BaySchist=true;
+            var home=LandingSite.Find(LandingSite.First);
+            var bodies=new System.Collections.Generic.List<Lode>();
+            PulseVeins.Search(0,home.East,home.North,1200,bodies);
+            foreach(var body in bodies)
+            {
+                if(body.ore!=Matter.Graphite || !PulseVeins.Outcrop(0,body,out double x,out double z)) continue;
+                body.Axes(out var strike,out _);
+                Debug.Log($"LOOK Swift graphite terrain {ReliefMap.Revision} rise {body.rise} at {x},{z}");
+                for(int i=0;i<48;i++)
+                {
+                    double sx=x+48*Math.Cos(i*.14), sz=z+48*Math.Sin(i*.14);
+                    if(!OceanWorld.TryLand(0,sx,sz,out float deck,out var up) || up.y<.99f || deck<1) continue;
+                    return new OreSurvey.Site { x=x,z=z,height=OceanWorld.IntactHeight(0,x,z,0),strike=strike,
+                        shipX=sx,shipZ=sz,deck=deck,lode=body };
+                }
+            }
+            throw new InvalidOperationException("No graphite in Swift's pulse");
+        }
+
         static IEnumerator Ores()
         {
             deadline=EditorApplication.timeSinceStartup+2400;
@@ -136,14 +158,17 @@ namespace Heliopause
             }
             if(Only.Contains("ore-land")) yield return OreLandings();
             bool Asked(string prefix,string label) => Array.IndexOf(Only.Split(','),prefix)>=0 && !label.Contains("any") || Array.IndexOf(Only.Split(','),prefix+"-any")>=0 && label.Contains("any") || Array.IndexOf(Only.Split(','),prefix+"-"+label)>=0;
-            foreach(var (world,ore,main) in Only=="ores-vesper-graphite"?new[]{(0,"Graphite",false)}:Showpieces)
+            bool swift=Only=="ore-swift-graphite";
+            foreach(var (world,ore,main) in swift || Only=="ores-vesper-graphite"?new[]{(0,"Graphite",false)}:Showpieces)
             {
                 string name=OceanWorld.Name(world).ToLowerInvariant()+"-"+ore.ToLowerInvariant()+(main?"-main":"");
-                bool shoot=Asked("ores",name), cut=Asked("ore-cut",name);
+                bool shoot=swift || Asked("ores",name), cut=Asked("ore-cut",name);
                 if(!shoot && !cut) continue;
                 OceanWorld.World=world;
                 bool any=ore.StartsWith("any",StringComparison.Ordinal);
-                if(!(any?OreSurvey.Any(world,ore[3]-'0',main,out var site):OreSurvey.Find(world,ore,main,out site))) continue;
+                OreSurvey.Site site;
+                if(swift) site=SwiftGraphite();
+                else if(!(any?OreSurvey.Any(world,ore[3]-'0',main,out site):OreSurvey.Find(world,ore,main,out site))) continue;
                 if(cut && site.lode==null)
                 {
                     Log($"Skipping cut for {name}: surface sand has no ore body");
@@ -191,10 +216,10 @@ namespace Heliopause
                 }
                 if(shoot)
                 {
-                    var eye=View(8.5f+back,1.68f);
+                    var eye=View(swift?5:8.5f+back,1.68f);
                     game.transform.position=On(heart-(eye-heart).normalized*70,.05f);
                     yield return OreStill(name+"-eye",eye,On(heart,.35f),58);
-                    if(Only=="ores-vesper-graphite") yield break;
+                    if(swift || Only=="ores-vesper-graphite") yield break;
                     var target=Nearest(heart,light,back,out var normal);
                     yield return OreStill(name+"-near",target+(normal*.7f+light*.55f+Vector3.up*.45f).normalized*1.1f,target,44);
                     // Point the hand scanner at the same spot, as a player would.

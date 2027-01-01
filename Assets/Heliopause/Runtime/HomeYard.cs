@@ -480,6 +480,9 @@ namespace Heliopause
                 if(site.Cable.Plugged && (!Settled(site.Cable.Ship,plugged:true) || !Port(site,site.Cable.Ship,out _))) Ledger.Release(site,CableEnd.None);
         }
 
+        readonly AudioClip plugIn=Resources.Load<AudioClip>("Outdoors/TripodPlug");
+        readonly AudioClip pullOut=Resources.Load<AudioClip>("Outdoors/TripodRelease");
+
         void Plugged(HomeSite site,in HomeLedger.HomeChange change)
         {
             var end=(CableEnd)change.State;
@@ -490,8 +493,23 @@ namespace Heliopause
             var ask=(CableAsk)change.Key;
             if(ask==CableAsk.Stow && site.Cable.Free && v.Laid.from!=default) v.Wound=Time.time;
             if(site.Cable.Lies) where=at+facing*site.Cable.Spot;
-            if(ask==CableAsk.Connect && Port(site,site.Cable.Ship,out var port)) where=at+facing*port;
-            Cue((ask==CableAsk.Lever?latching:setting).Next(),where,VesselAudio.Answer);
+            // On Take the cable has already left the socket. Follow the hand
+            // at Swift, which can be thirty metres from the reel.
+            if((ask is CableAsk.Connect or CableAsk.Take) && End(site,out var tip,out _,out _))
+                where=at+facing*tip;
+            CableSound(ask,where);
+        }
+
+        internal void CableSound(CableAsk ask,Vector3 where)
+        {
+            var clip=ask switch
+            {
+                CableAsk.Connect=>plugIn,
+                CableAsk.Take=>pullOut,
+                CableAsk.Lever=>latching.Next(),
+                _=>setting.Next()
+            };
+            Cue(clip,where,VesselAudio.Answer);
         }
 
         internal HomeRefusal Ask(HomeSite site,CableAsk ask,int ship=0,HomeLever lever=HomeLever.Off) => Submit(new HomeEdit

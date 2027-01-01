@@ -28,6 +28,7 @@ pub struct Host {
     pub busy: Mutex<String>,
     /// The next answers stop in the middle and stay silent.
     pub silent: AtomicUsize,
+    pub silent_waits: Mutex<Vec<Duration>>,
     /// Of a hundred answers so many are wrong in some way.
     pub storm: AtomicU64,
     pub chance: AtomicU64,
@@ -130,10 +131,22 @@ impl Host {
         write!(stream, "HTTP/1.1 {line}\r\nContent-Length: {}\r\nContent-Type: {kind}\r\n{more}\r\n", body.len()).ok()?;
         let stop = if fault == "cut" && !body.is_empty() { dice(&self.chance) as usize % body.len() } else { usize::MAX };
         let mut gone = 0;
-        for part in body.chunks(16384) {
+        for (index, part) in body.chunks(16384).enumerate() {
             let cut = self.cut.load(Relaxed);
             if gone >= stop || cut != 0 && self.sent.load(Relaxed) as usize >= cut { return None; }
-            if gone > 0 && self.silent.load(Relaxed) > 0 { self.silent.fetch_sub(1, Relaxed); std::thread::sleep(Duration::from_secs(3600)); }
+            if index == 1 && self.silent.try_update(Relaxed, Relaxed, |n| n.checked_sub(1)).is_ok() {
+                // Wait for the client to abandon the partial response. Bound even a broken client.
+                let start = Instant::now();
+                stream.set_read_timeout(Some(Duration::from_secs(40))).unwrap();
+                let closed = match stream.read(&mut byte) {
+                    Ok(0) => true,
+                    Err(e) => e.kind() == std::io::ErrorKind::ConnectionReset,
+                    _ => false,
+                };
+                let wait = if closed { start.elapsed() } else { Duration::MAX };
+                self.silent_waits.lock().unwrap().push(wait);
+                return None;
+            }
             let speed = self.speed.load(Relaxed);
             if speed > 0 {
                 // All lines share one pipe.

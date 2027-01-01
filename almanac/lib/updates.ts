@@ -2,6 +2,8 @@ import { builds } from "./builds";
 import { entries } from "./entries";
 
 const buildPictures: Record<string, [string, string]> = {
+  "0497": ["first-flight", "/drawing-0491-brake.webp"],
+  "0496": ["first-flight", "/0496-name.webp"],
   "0495": ["getting-started", "/drawing-0491-level.webp"],
   "0494": ["vesper", "/0494-grove.webp"],
   "0493": ["swift", "/drawing-0493-descent.webp"],
@@ -114,6 +116,10 @@ export function buildPicture(number: string) {
 
 // Pick the picture of the action when the entry cover shows something else.
 const illustrations: [string, string, string?][] = [
+  ["Power the furnace lists braking", "getting-started", "/power-port-open.webp"],
+  ["Sign in to use your reserved", "first-flight", "/0496-name.webp"],
+  ["In the terrain preview, Swift lands", "vesper", "/0494-grove.webp"],
+  ["Building a shelter near Pocketbills", "pocketbill"],
   ["The quest shows how to level Swift", "getting-started", "/drawing-0491-level.webp"],
   ["In the terrain preview, Swift’s ramp", "vesper", "/0494-grove.webp"],
   ["Prompts and the Almanac now call", "power-post", "/power-port-open.webp"],

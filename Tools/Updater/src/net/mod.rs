@@ -1,4 +1,4 @@
-//! The only way to the internet. https only, no cookies, no accounts, the certificates of the system.
+//! Feed and download requests. https only, no cookies, no accounts, the certificates of the system.
 //! Windows asks through WinHTTP, which knows the proxy of the computer. The Mac asks through ureq.
 use crate::{feed::*, trouble::{Kind, Trouble}};
 use std::{io::{self, Read}, sync::{Arc, Mutex}, time::Duration};

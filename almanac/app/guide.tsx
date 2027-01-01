@@ -444,17 +444,17 @@ function Keys() {
 // Runtime/CrewSession.cs (private addresses), CrewMenu.cs (Pilot name), ShipType.cs, CrewLimits.cs (Admits) and docs/flight-guide.md.
 export const friends = {
   network:
-    "Use the same game build and the same home network or private network (VPN). Ten players have flown together in tests, but how many can join depends on the host’s computer and upload speed.",
-  host: "Choose Multiplayer, enter a name and click Start hosting. You can change your pilot name, but you can’t rename your ship. Press F2, click Copy address and send it to your friends.",
+    "Use the same game download. On the same home network you’re ready to play. In two homes, both install a private network tool. Create a network, invite your friend and check that both computers are online together. Ten players have flown together in tests, but how many can join depends on the host’s computer and upload speed.",
+  host: "Choose Multiplayer and enter a name. In two homes, replace Your address with the number the tool shows for your computer. Read the number to your friend and choose Start hosting. You can change your pilot name, but you can’t rename your ship. Press F2, click Copy address and send it to your friends.",
   // Runtime/CrewParked.cs and CrewStay.cs.
-  join: "Choose Multiplayer, then Join a session. Enter the host’s address and click Join flight. Each of you gets a ship nearby. You can see the host’s parked ships even after reconnecting. Everyone’s fuel cells keep their charge when the host resumes. Only Join mega server opens a browser for sign-in.",
+  join: "Choose Multiplayer, then Join a session. Type the number with its dots in Host address and click Join flight. Each of you gets a ship nearby. You can see the host’s parked ships even after reconnecting. Everyone’s fuel cells keep their charge when the host resumes. Only Join mega server opens a browser for sign-in.",
 };
 
 function Friends() {
   return (
     <section className="chart" id="friends">
       <h2>Fly with friends</h2>
-      <p className="mb-6">{friends.network} There are no accounts and no public servers.</p>
+      <p className="mb-6">{friends.network} Hosting and joining friends need no sign-in.</p>
       <ol className="steps grid sm:grid-cols-2 lg:grid-cols-4 gap-8">
         <li>
           <h3>One of you hosts</h3>

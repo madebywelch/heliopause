@@ -274,12 +274,13 @@ namespace Heliopause
 
         void Land(in Lump f)
         {
-            Knock(f,End(f));
-            if(f.Fixed!=null) return;
+            if(f.Fixed!=null) { Knock(f.Fixed.Value); return; }
             var box=Find(f.Box);
             // Credit only a successful landing, including a fallback from a moved box.
             bool stored=box!=null && box.Take(f.What)>0;
             if(!stored && !game.Pack.Store.Add(f.What,Inventory.BeltSize)) { NoRoom(); return; }
+            if(stored) Knock(End(f));
+            else if(game.sounds) game.sounds.OreLanded();
             game.Collected(f.What.Item,stored?box.Id:null,stored && box.Filled>=Shipment.Most);
             Landed?.Invoke(f.What.Item);
         }
@@ -312,8 +313,8 @@ namespace Heliopause
             }
         }
 
-        // Stone on stone in a metal box, or dull into the pack.
-        void Knock(in Lump f,Vector3 at)
+        // Stone on stone in a metal box.
+        void Knock(Vector3 at)
         {
             if(knocks==null)
             {
@@ -340,11 +341,10 @@ namespace Heliopause
                     knocks[k].SetData(data,0);
                 }
             }
-            bool pack=f.Box==null && f.Fixed==null;
             voice.transform.position=at;
-            voice.spatialBlend=pack?0:1;
-            voice.pitch=UnityEngine.Random.Range(.9f,1.1f)*(pack?.72f:1);
-            voice.PlayOneShot(knocks[UnityEngine.Random.Range(0,knocks.Length)],(pack?.22f:.4f)*game.Settings.cues);
+            voice.spatialBlend=1;
+            voice.pitch=UnityEngine.Random.Range(.9f,1.1f);
+            voice.PlayOneShot(knocks[UnityEngine.Random.Range(0,knocks.Length)],.4f*game.Settings.cues);
         }
 
         internal void Forget() { coming.Clear(); flying.Clear(); tipping=null; caseInHand=null; beat=0; }

@@ -210,6 +210,11 @@ namespace Heliopause
                         float hard=beds==1?1:math.smoothstep(.42f,.80f,.5f+.5f*Mathf.Sin(b*2.4f+lode.seed*91+u*.019f)*Mathf.Sin(u*.047f+b*1.9f+lode.seed*17));
                         float proud=habit.Tall*lode.rise*(.16f+1.0f*swell*hard)*(.40f+.45f*Draw()+.95f*Draw()*Draw()*Draw());
                         if(gone || Draw()>.36f+.80f*swell*hard) proud=0;
+                        // The pulse samples the centre of the strike. Keep a rib
+                        // either side of it, even where the rest has weathered away.
+                        if(lode.ore==Matter.Graphite && lode.rise>0 && ReliefMap.Revision is 2 or 3 &&
+                            strand==0 && (k==-1 || k==0) && b==beds/2)
+                            proud=Mathf.Max(proud,.85f);
                         float slide=beds==1?0:step*1.3f*(Draw()-.5f);
                         float x=ox+p.x+level.x*w*slant+along.x*slide, z=oz+p.z+level.z*w*slant+along.z*slide;
                         if(!Inside(x,z)) continue;

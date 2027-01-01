@@ -157,6 +157,7 @@ namespace Heliopause
             OceanWorld.World=0;
             InOrbit=false;
             BinarySystem.Reset();
+            Strata.StandingSchist=ReliefMap.Revision is 2 or 3;
             var site=LandingSite.Find(seed);
             siteSeed=seed;
             Local.Park(site);

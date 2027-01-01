@@ -13,7 +13,27 @@ use std::{
     time::{Duration, Instant},
 };
 
+use ureq::tls::{RootCerts, TlsConfig, TlsProvider};
+
 mod vault;
+
+#[cfg(not(feature = "sample"))]
+fn issuer() -> Option<String> {
+    Some("https://account.playheliopause.com".into())
+}
+
+#[cfg(feature = "sample")]
+fn issuer() -> Option<String> {
+    let origin = std::env::var("HELIOPAUSE_ACCOUNT_ISSUER").ok()?;
+    let port = origin.strip_prefix("http://127.0.0.1:")?.parse::<u16>().ok()?;
+    (port != 0 && origin == format!("http://127.0.0.1:{port}")).then_some(origin)
+}
+
+#[cfg(all(test, not(feature = "sample")))]
+#[test]
+fn real_issuer_ignores_environment() {
+    assert_eq!(issuer().as_deref(), Some("https://account.playheliopause.com"));
+}
 
 pub type Display = (String, Option<Action>);
 pub struct Account {
@@ -24,15 +44,14 @@ pub struct Account {
 enum Request {
     SignIn,
     SignOut,
+    ChooseName,
+    Focused,
     Play(ChildStdin, Instant),
 }
 
 impl Account {
     pub fn start() -> Option<Self> {
-        // The local Accounts harness and CrewAccount use this same override.
-        let issuer = std::env::var("HELIOPAUSE_ACCOUNT_ISSUER").ok()?;
-        let port = issuer.strip_prefix("http://127.0.0.1:")?.parse::<u16>().ok()?;
-        if port == 0 || issuer != format!("http://127.0.0.1:{port}") { return None; }
+        let issuer = issuer()?;
         let (send, inbox) = mpsc::channel();
         let display = Arc::new(Mutex::new((String::new(), None)));
         let status = display.clone();
@@ -40,18 +59,30 @@ impl Account {
             let mut session = Session {
                 refresh: vault::load(&issuer), issuer, access: None, status,
                 http: ureq::Agent::config_builder().proxy(None).max_redirects(0)
+                    .https_only(!cfg!(feature = "sample"))
+                    .tls_config(TlsConfig::builder().provider(TlsProvider::NativeTls)
+                        .root_certs(RootCerts::PlatformVerifier).build())
                     .timeout_global(Some(Duration::from_secs(2))).http_status_as_error(false)
                     .build().new_agent(),
             };
             if session.refresh.is_some() { session.renew(); }
             else { session.show("", Some(Action::SignIn)); }
+            let mut choosing = false;
             for request in inbox {
                 match request {
                     Request::SignIn if session.refresh.is_none() => {
                         session.show("Continue in your browser", None);
-                        if !session.sign_in() { session.show("Could not sign in", Some(Action::SignIn)); }
+                        if !session.sign_in() { session.show("", Some(Action::SignIn)); }
                     }
-                    Request::SignOut => session.forget(),
+                    Request::SignOut => { choosing = false; session.forget(); }
+                    Request::ChooseName => {
+                        choosing = true;
+                        platform::open(&session.issuer);
+                    }
+                    Request::Focused if choosing => {
+                        choosing = false;
+                        session.renew();
+                    }
                     Request::Play(mut pipe, start) if start.elapsed() < Duration::from_secs(5) => {
                         if let Some(code) = session.game_code() {
                             if start.elapsed() < Duration::from_secs(5) { let _ = pipe.write_all(code.as_bytes()); }
@@ -68,15 +99,25 @@ impl Account {
 
     pub fn act(&self, action: Action) {
         let mut display = self.display.lock().unwrap();
-        if display.1 != Some(action) { return; }
+        if display.1 == Some(Action::ChooseName) {
+            if action == Action::ChooseName {
+                let _ = self.send.send(Request::ChooseName);
+                return;
+            }
+            if action != Action::SignOut { return; }
+        } else if display.1 != Some(action) { return; }
         display.1 = None;
         let _ = self.send.send(if action == Action::SignIn { Request::SignIn } else { Request::SignOut });
+    }
+
+    pub fn focused(&self) {
+        if self.display().1 == Some(Action::ChooseName) { let _ = self.send.send(Request::Focused); }
     }
 
     pub fn handoff(&self, pipe: ChildStdin) {
         // Drop the writer immediately if the browser is still open.
         let (text, action) = self.display();
-        if action == Some(Action::SignOut) || (action.is_none() && text.is_empty()) {
+        if matches!(action, Some(Action::SignOut | Action::ChooseName)) || (action.is_none() && text.is_empty()) {
             let _ = self.send.send(Request::Play(pipe, Instant::now()));
         }
     }
@@ -114,7 +155,7 @@ impl Session {
         }.ok()?;
         let status = response.status().as_u16();
         let body = response.into_body().into_with_config().limit(16384).read_to_vec().ok()?;
-        Some((status, serde_json::from_slice(&body).ok()?))
+        Some((status, serde_json::from_slice(&body).unwrap_or_default()))
     }
 
     fn forget(&mut self) {
@@ -128,7 +169,7 @@ impl Session {
 
     fn exchange(&mut self, form: &str) -> bool {
         let Some((status, value)) = self.post("token", Some(form)) else { return false };
-        if status == 400 && value["error"] == "invalid_grant" && self.refresh.is_some() {
+        if self.refresh.is_some() && (matches!(status, 401 | 403) || (status == 400 && value["error"] == "invalid_grant")) {
             self.forget();
             return false;
         }
@@ -140,9 +181,9 @@ impl Session {
         let life = tokens.expires_in.unwrap_or(60).min(3600).saturating_sub(10);
         self.access = Some((tokens.access_token, Instant::now() + Duration::from_secs(life)));
         let mut name: String = tokens.pilot_name.unwrap_or_default().chars().filter(|c| !c.is_control()).take(32).collect();
-        if name.trim().is_empty() { name = "Signed in".into(); }
+        let action = if name.trim().is_empty() { Action::ChooseName } else { Action::SignOut };
         if !saved { name.push_str(" (this session only)"); }
-        self.show(&name, Some(Action::SignOut));
+        self.show(&name, Some(action));
         true
     }
 
@@ -157,7 +198,11 @@ impl Session {
     fn game_code(&mut self) -> Option<String> {
         if self.access.as_ref().is_none_or(|(_, until)| Instant::now() >= *until) && !self.renew() { return None; }
         let (status, value) = self.post("game-code", None)?;
-        if status != 200 { self.access = None; return None; }
+        if status != 200 {
+            self.access = None;
+            if matches!(status, 400 | 401 | 403) { self.forget(); }
+            return None;
+        }
         let code = value["code"].as_str()?;
         (code.len() == 43 && code.bytes().all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'-'))).then(|| code.into())
     }
@@ -194,27 +239,35 @@ fn authorize(issuer: &str) -> Option<(String, String, String)> {
         let mut line = String::new();
         let mut reader = BufReader::new((&stream).take(8192));
         if reader.read_line(&mut line).is_err() { continue; }
-        let code = callback(&line, &state);
-        let (status, text) = if code.is_some() { ("200 OK", "Return to the Heliopause launcher.") } else { ("400 Bad Request", "Invalid sign-in.") };
+        let result = callback(&line, &state);
+        let (status, text) = if result.is_some() { ("200 OK", "Return to the Heliopause launcher.") } else { ("400 Bad Request", "Invalid sign-in.") };
         let _ = write!(stream, "HTTP/1.1 {status}\r\nContent-Type: text/plain\r\nCache-Control: no-store\r\nConnection: close\r\n\r\n{text}");
-        if let Some(code) = code { return Some((code, verifier, redirect)); }
+        match result {
+            Some(Callback::Code(code)) => return Some((code, verifier, redirect)),
+            Some(Callback::Refused) => return None,
+            None => continue,
+        }
     }
     None
 }
 
-fn callback(line: &str, state: &str) -> Option<String> {
+enum Callback { Code(String), Refused }
+
+// A refusal ends this attempt only if it belongs to the pending request.
+fn callback(line: &str, state: &str) -> Option<Callback> {
     let (query, _) = line.strip_prefix("GET /callback?")?.split_once(" HTTP/")?;
-    let mut code = None;
+    let mut result = None;
     let mut matched = false;
     for pair in query.split('&') {
         let (key, value) = pair.split_once('=')?;
         let value = percent_decode_str(value).decode_utf8().ok()?;
         match key {
-            "code" if code.is_none() && !value.is_empty() => code = Some(value.into_owned()),
+            "code" if result.is_none() && !value.is_empty() => result = Some(Callback::Code(value.into_owned())),
+            "error" if result.is_none() && !value.is_empty() => result = Some(Callback::Refused),
             "state" if !matched && value == state => matched = true,
             "state" | "code" | "error" => return None,
             _ => {}
         }
     }
-    code.filter(|_| matched)
+    result.filter(|_| matched)
 }

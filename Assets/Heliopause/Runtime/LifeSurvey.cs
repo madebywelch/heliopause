@@ -62,6 +62,7 @@ namespace Heliopause
             (originEast,originNorth)=Corner(d.key);
             cell=Breadth/Inner;
             shore.Clear(); pools.Clear(); centres.Clear();
+            Glades(d);
             if(World==2)
             {
                 foreach(var _ in RimHerd(d)) yield return 0;
@@ -79,6 +80,7 @@ namespace Heliopause
             Relieve();
             foreach(var _ in Drain(d)) yield return 0;
             foreach(var _ in Judge(d)) yield return 0;
+            foreach(var _ in Hollows(d)) yield return 0;
             foreach(var _ in Water(d)) yield return 0;
             foreach(var _ in Graze(d)) yield return 0;
             if(LifeNiche.Native(Ledgehorn,World) && LifeNiche.Embodied(Ledgehorn)) foreach(var _ in Climb(d)) yield return 0;
@@ -220,14 +222,71 @@ namespace Heliopause
             }
         }
 
-        // At most three watering places, where the pasture round them is best. A
+        // The natural clearings of this square where a journey can begin. Herds of
+        // the new land come to them as deer come to a glade: the dampest hollow
+        // beside one feeds a band all year, and a pair of the wood lives at its
+        // edge. The clearing itself stays free for a ship. The list of places is
+        // thus part of the land: a new list needs a new revision once it is played.
+        const float Glade=45,GladeEdge=125,GladeFar=170;
+        static readonly List<(double east,double north)> glades=new();
+        static bool byGlade; // The ground being furnished belongs to one
+        static int hollows; // The first waters of the square belong to clearings
+
+        static void Glades(Deme d)
+        {
+            glades.Clear();
+            hollows=0;
+            byGlade=false;
+            foreach(var (x,z) in LandingSite.Clearings)
+            {
+                var at=((double)x,LifeLand.Nearest(z,originNorth+.5*Breadth));
+                // One beyond the border still keeps its own ground free.
+                if(at.Item1>originEast-Glade && at.Item1<originEast+Breadth+Glade && at.Item2>originNorth-Glade && at.Item2<originNorth+Breadth+Glade) glades.Add(at);
+            }
+        }
+
+        static float FromGlade(double east,double north)
+        {
+            float best=Unknown;
+            foreach(var (e,n) in glades) best=Math.Min(best,Apart(e-east,n-north));
+            return best;
+        }
+
+        static IEnumerable<int> Hollows(Deme d)
+        {
+            if(!LifeNiche.Native(Reedhart,World) || !LifeNiche.Embodied(Reedhart)) yield break;
+            foreach(var (e,n) in glades)
+            {
+                if(d.waters.Count==3) break;
+                if(!Within(e,n)) continue;
+                var best=default(LifeSite);
+                for(int i=0;i<48;i++)
+                {
+                    double a=i*2.399963,r=65+i;
+                    double x=e+r*Math.Sin(a),z=n+r*Math.Cos(a);
+                    if(!Within(x,z)) continue;
+                    LifeLand.Sample(x,z,out var g);
+                    // Damp ground in the open, with room for the band to stand.
+                    float value=LifeNiche.Allowed(Reedhart,World,in g)?g.Moisture*(1-g.Canopy):0;
+                    if(value>best.Score && FromGlade(x,z)>=65 && Holds(Reedhart,x,z,.5f*Ways(Reedhart).Room))
+                        best=new LifeSite{East=x,North=z,Height=g.Height,Score=value,Kind=LifeStation.Feed,Index=(ushort)d.waters.Count};
+                    if(i%4==3) yield return 0;
+                }
+                bool near=false;
+                foreach(var w in d.waters) near|=Apart(w.East-best.East,w.North-best.North)<240;
+                if(best.Score>0 && !near) d.waters.Add(best);
+            }
+            hollows=d.waters.Count;
+        }
+
+        // At most three watering places besides, where the pasture round them is best. A
         // damp hollow counts only where no shore is left to choose.
         static IEnumerable<int> Water(Deme d)
         {
             for(int k=0;k<Nodes;k++) fit[k]=lord[k]==0?0:suits[lord[k]-1][k];
             Spread(fit,broad,2);
             yield return 0;
-            while(d.waters.Count<3)
+            while(d.waters.Count<3+hollows)
             {
                 float best=.10f;
                 (double east,double north) at=default;
@@ -239,7 +298,7 @@ namespace Heliopause
                         float value=broad[Node(e,n)];
                         if(value<=best) continue;
                         bool near=false;
-                        foreach(var w in d.waters) near|=Apart(w.East-e,w.North-n)<480;
+                        foreach(var w in d.waters) near|=Apart(w.East-e,w.North-n)<(w.Index<hollows?240:480);
                         if(!near) (best,at)=(value,(e,n));
                     }
                 }
@@ -305,17 +364,19 @@ namespace Heliopause
             yield return 0;
             Ground summer=null,winter=null;
             double se=0,sn=0;
+            bool atGlade=false;
             for(int season=0;season<2;season++)
             {
-                if(season==1 && ways.Path==0) break;
+                if(season==1 && (ways.Path==0 || atGlade)) break;
                 options.Clear();
                 float floor=species==Ledgehorn?.08f:.38f;
                 if(thirsty)
                 {
                     for(int w=0;w<d.waters.Count;w++)
-                    for(int i=0;i<12;i++)
+                    for(int i=0;i<(w<hollows?24:12);i++)
                     {
-                        double a=(i+LifeHash.Unit(key,3,(uint)w))*Math.PI/6,e=d.waters[w].East+105*Math.Sin(a),n=d.waters[w].North+105*Math.Cos(a);
+                        // A second, nearer ring round a hollow.
+                        double a=(i+LifeHash.Unit(key,3,(uint)w))*Math.PI/6,far=i<12?105:70,e=d.waters[w].East+far*Math.Sin(a),n=d.waters[w].North+far*Math.Cos(a);
                         if(Within(e,n)) Offer(e,n,w);
                     }
                 }
@@ -325,7 +386,13 @@ namespace Heliopause
                 void Offer(double e,double n,int water)
                 {
                     float value=broad[Node(e,n)];
-                    if(value<floor) return;
+                    if(water>=0 && water<hollows)
+                    {
+                        // The band that lives by a clearing looks out on it.
+                        if(season==1 || value<.08f || FromGlade(e,n) is <70 or >150) return;
+                        value+=1;
+                    }
+                    else if(value<floor) return;
                     if(season==1)
                     {
                         float far=Apart(e-se,n-sn);
@@ -343,9 +410,10 @@ namespace Heliopause
                 yield return 0;
                 options.Sort((a,b)=>b.value.CompareTo(a.value));
                 Ground chosen=null;
-                for(int i=0,tries=0;i<options.Count && tries<8;i++)
+                for(int i=0,tries=0;i<options.Count && tries<8+8*hollows;i++)
                 {
                     var o=options[i];
+                    byGlade=o.water>=0 && o.water<hollows;
                     // Do not ask again right beside a refusal.
                     bool again=false;
                     for(int j=0;j<i && !again;j++) again=tries>0 && Apart(options[j].east-o.east,options[j].north-o.north)<100;
@@ -361,6 +429,7 @@ namespace Heliopause
                     chosen=made;
                     centres.Add((species,o.east,o.north,Math.Max(o.water,-1)));
                     (se,sn)=season==0?(o.east,o.north):(se,sn);
+                    atGlade|=byGlade;
                     break;
                 }
                 if(season==0) summer=chosen;
@@ -617,6 +686,7 @@ namespace Heliopause
             if(species==Ledgehorn && role==Haunt) return g.Water>2 && g.Canopy<.14f && g.Slope<30 ? .2f+g.Bedrock : -1;
             if(!LifeNiche.Allowed(species,World,in g) || species==Ledgehorn && g.Steep>40 || species==Sailback && shade[Node(s.East,s.North)]>Thin) return -1;
             float value=.25f+LifeNiche.Score(species,World,in g);
+            if(byGlade && species==Reedhart) value=Math.Max(.01f,value-.02f*Math.Max(0,FromGlade(s.East,s.North)-110));
             // Two sites on one spot would be one site.
             foreach(var other in ground.sites)
                 if(other.Kind!=LifeStation.None && Apart(other.East-s.East,other.North-s.North)<(species==Ferndiver?16:44)) return -1;
@@ -717,6 +787,7 @@ namespace Heliopause
             internal bool Allows(double east,double north)
             {
                 if(species==Sailback && shade[Node(east,north)]>Thin) return false;
+                if(FromGlade(east,north)<Glade) return false;
                 LifeLand.Sample(east,north,out var g);
                 if(species==Lowmane) return LifeNiche.Allowed(species,World,in g);
                 return g.Water>low && g.Water<high && g.Slope<climb && g.Canopy<wood && LifeNiche.Of(species).Temperature.Holds(g.Temperature);
@@ -850,7 +921,12 @@ namespace Heliopause
             int want=Math.Min(row.Herds,(int)(woods*cell*cell*1e-6*row.Crowd/row.Seats));
             options.Clear();
             for(int k=0;k<Nodes;k++)
-                if(Within(k,Rim) && suits[Ferndiver][k]>=LifeNiche.Settle) { var (e,n)=Spot(k); options.Add((LifeHash.Unit(d.key,31,(uint)k),e,n,-1)); }
+                if(Within(k,Rim) && suits[Ferndiver][k]>=LifeNiche.Settle)
+                {
+                    var (e,n)=Spot(k);
+                    // The edge of a clearing is taken first, the rest as it falls.
+                    options.Add((LifeHash.Unit(d.key,31,(uint)k)-(FromGlade(e,n) is >=GladeEdge and <=GladeFar?1:0),e,n,-1));
+                }
             options.Sort((a,b)=>a.value.CompareTo(b.value));
             int made0=0;
             var pairs=new List<(double east,double north)>();

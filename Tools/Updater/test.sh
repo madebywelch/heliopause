@@ -2,6 +2,7 @@
 # test.sh : the checks of update, break and repair. test.sh windows builds the same checks for Windows and says where they lie.
 set -euo pipefail
 cd "$(dirname "$0")"
+HELIOPAUSE_ACCOUNT_ISSUER=http://127.0.0.1:8765 cargo test --locked --lib real_issuer_ignores_environment
 # The launchers in tests/starter.rs open windows and listen to clicks, so one after the other.
 cargo test --locked --features publish,sample -- --test-threads=1
 if [[ "${1:-}" == windows ]]; then

@@ -44,12 +44,12 @@ namespace Heliopause
 
     internal struct CrewWelcome
     {
-        internal const int Layout=9;
+        internal const int Layout=10;
         internal int Number,Dock,Terrain;
         // The seat was kept. Go on as before.
         internal bool Resumed, Creative;
         // The graphite beside the first landing. Both must dig in the same rock.
-        internal bool BaySchist;
+        internal bool BaySchist, StandingSchist;
         internal uint Seed;
         // The host's world time and the weather's fixed offset from it.
         internal double Epoch,Weather;
@@ -67,6 +67,7 @@ namespace Heliopause
             // Keep three bits on the wire even as more terrain revisions ship.
             w.Int(ref m.Terrain,0,7);
             if(m.Terrain>ReliefMap.Current) { w.Refuse(); return; }
+            if(m.Terrain is 2 or 3) w.Flag(ref m.StandingSchist);
             w.Number(ref m.Seed);
             const double grain=1d/(1<<20);
             w.Step(ref m.Epoch,0,1e10,grain);
@@ -202,7 +203,7 @@ namespace Heliopause
 
             if(number==0) known.Add(identity,number=++issued);
             var sites=land.Sites;
-            var welcome=new CrewWelcome { Number=number,Dock=dock,Resumed=resumes,Creative=Creative,BaySchist=Strata.BaySchist,Seed=seed,Epoch=epoch,Weather=weatherLead,
+            var welcome=new CrewWelcome { Number=number,Dock=dock,Resumed=resumes,Creative=Creative,BaySchist=Strata.BaySchist,StandingSchist=Strata.StandingSchist,Seed=seed,Epoch=epoch,Weather=weatherLead,
                 Terrain=land.Terrain,Berths=sites,Ground=land.Survey() };
             w=large.Write();
             w.Bits((byte)Kind.Welcome,8);
@@ -345,8 +346,8 @@ namespace Heliopause
             w.Text(ref build,16);
             Fail(!w.Ok ? "The host refused this connection." : (CrewRefusal)code switch
             {
-                CrewRefusal.Build => $"The host runs build {build}. This is build {Instruments.BuildNumber}.",
-                CrewRefusal.Protocol => $"Both games are build {build}, but their networking differs. Use the same download.",
+                CrewRefusal.Build => $"Different builds. Host {build}, yours {Instruments.BuildNumber}.\nBoth players need the same download.",
+                CrewRefusal.Protocol => $"Build {build} matches but the networking differs.\nBoth players need the same download.",
                 CrewRefusal.Full => "That session is full.",
                 CrewRefusal.Name => "The host did not accept that pilot name.",
                 CrewRefusal.Timeout => "The host stopped waiting for this game to finish joining.",
@@ -400,6 +401,7 @@ namespace Heliopause
             }
             core.Creative=welcome.Creative;
             seed=welcome.Seed;
+            Strata.StandingSchist=welcome.StandingSchist;
             Begin(welcome.Number,welcome.Dock,welcome.Epoch,welcome.Weather,welcome.Berths,welcome.BaySchist);
             return true;
         }

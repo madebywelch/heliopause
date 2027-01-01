@@ -80,7 +80,8 @@ namespace Heliopause
         }
 
         // Inside the ragged wet edge in SeepFilm.
-        internal static bool Wet(in Vector4 vent) => vent.z>0 && vent.x*vent.x+vent.y*vent.y<=vent.z*vent.z*.75f;
+        internal static bool Wet(in Vector4 vent) => vent.z>0 &&
+            vent.x*vent.x+vent.y*vent.y<36 && Film(new Vector2(-vent.x,-vent.y))<vent.z;
 
         // Distance from the vent as SeepFilm in Lodes.hlsl bends it, with the
         // two noise bands that break up the outline.

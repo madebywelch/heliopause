@@ -157,6 +157,8 @@ namespace Heliopause
         // original paths. The index order is shuffled when the list is baked.
         internal static bool Varied => Environment.GetEnvironmentVariable("HELIOPAUSE_VARIED_LANDINGS") == "1";
         internal static int PreviewTerrain => PlacesRevision;
+        internal static ReadOnlySpan<(int x, int z)> Clearings =>
+            OceanWorld.World == 0 && ReliefMap.Revision == PlacesRevision ? places : default;
 
         static int Axis(uint n) => ((int)(n & 32767) - 16384) * OceanWorld.Spacing;
 

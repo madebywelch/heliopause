@@ -59,7 +59,11 @@ fn a_silent_line_is_given_up() {
     let begin = Instant::now();
     b.go().unwrap();
     b.plays(72, &first());
-    assert!(begin.elapsed() < Duration::from_secs(40), "{:?}", begin.elapsed());
+    let elapsed = begin.elapsed();
+    soon("three closed connections", || b.host.silent_waits.lock().unwrap().len() == 3);
+    let waits = b.host.silent_waits.lock().unwrap();
+    println!("Update and verification {elapsed:?}, silent connections {waits:?}");
+    assert!(waits.iter().all(|&wait| wait < Duration::from_secs(40)), "silent connections {waits:?}");
 }
 
 #[test]
