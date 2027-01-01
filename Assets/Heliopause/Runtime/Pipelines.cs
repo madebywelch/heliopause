@@ -21,8 +21,27 @@ namespace Heliopause
         const int Overlap=6, Rush=64;
         static GraphicsStateCollection states;
         static readonly Queue<JobHandle> work=new();
-        static bool first, arrived;
+        static bool first, arrived, quitting;
         static int total;
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        static void BeginPlay() => Application.quitting+=Stop;
+
+        // The pause menu can submit a warmup even on the frame that selects
+        // Quit. Finish only those jobs before Unity tears down graphics.
+        static void Stop()
+        {
+            Application.quitting-=Stop;
+            quitting=true;
+            int count=work.Count;
+            CompleteWork();
+            if(count>0) Debug.Log($"Completed {count} pipeline warmup jobs at quit");
+        }
+
+        static void CompleteWork()
+        {
+            while(work.Count>0) work.Dequeue().Complete();
+        }
 
         // Only the first list holds up the cabin. The full list can include
         // states already cached by Metal, so count entries still to visit.
@@ -62,6 +81,7 @@ namespace Heliopause
 
         static void Build(double until,int most)
         {
+            if(quitting) return;
             do if(Step(most)) return;
             while(work.Count<most && Time.realtimeSinceStartupAsDouble<until);
         }
@@ -97,7 +117,7 @@ namespace Heliopause
                 if(!Ready) Cold|=Time.realtimeSinceStartupAsDouble-began>.04;
                 return false;
             }
-            while(work.Count>0) work.Dequeue().Complete();
+            CompleteWork();
             Debug.Log(System.FormattableString.Invariant($"Built {total} pipeline states by {Time.realtimeSinceStartup:F1} s"));
             Resources.UnloadAsset(states);
             states=null;

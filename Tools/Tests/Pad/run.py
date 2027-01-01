@@ -7,6 +7,7 @@ python3 Tools/Tests/Pad/run.py --player APP_OR_LINUX_EXECUTABLE
 import argparse
 import os
 from pathlib import Path
+import subprocess
 import sys
 import tempfile
 
@@ -53,6 +54,12 @@ def run():
                    HELIOPAUSE_SAVE_ROOT=str(logs / "profile"))
         env.pop("HELIOPAUSE_PERF", None)
         env.pop("HELIOPAUSE_LOOK", None)
+        if app and sys.platform == "darwin":
+            # Keep AppKit from clipping the controller window on short displays.
+            window = logs / "release.dylib"
+            subprocess.run(["xcrun", "clang", "-dynamiclib", "-fobjc-arc", "-O2", "-framework", "AppKit",
+                            str(HERE.parent / "Perf/release.m"), "-o", str(window)], check=True)
+            env["DYLD_INSERT_LIBRARIES"] = str(window)
         code = verify.unity(command, env, int(os.getenv("UNITY_TIMEOUT", "900")))
         checks, _, failure, last = verify.evidence(log)
         for line in log.read_text(errors="replace").splitlines():

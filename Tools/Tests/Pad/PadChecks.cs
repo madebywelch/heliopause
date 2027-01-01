@@ -359,6 +359,7 @@ namespace Heliopause
             RenderTexture.ReleaseTemporary(copy);
 #else
             yield return new WaitForEndOfFrame();
+            Debug.Log($"PAD window {Screen.width}x{Screen.height} focused {Application.isFocused} at {label}");
             var pixels=ScreenCapture.CaptureScreenshotAsTexture();
             File.WriteAllBytes(Path.Combine(Output,label+".png"),pixels.EncodeToPNG());
 #endif
