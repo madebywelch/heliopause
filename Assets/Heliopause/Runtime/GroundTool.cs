@@ -13,7 +13,8 @@ namespace Heliopause
     {
         internal const float Range=6, Full=40, Deepest=100, Least=.2f, Most=1.5f;
         // Longest stroke, and how long one stays in hand.
-        const float Stretch=2.4f, Patience=1.6f;
+        internal const float Stretch=2.4f;
+        const float Patience=1.6f;
         internal enum Work { None, Take, Give, Bore, Level }
         readonly Expedition game;
         readonly GroundStream stream;

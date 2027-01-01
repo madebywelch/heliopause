@@ -966,6 +966,7 @@ namespace Heliopause
                 if(k.Down(Act.Mount)) OtherHomeAction();
                 else TendSand(k);
             }
+            if(idleHand && focus==Use.None && Target==null && !Build.Active && k.Down(Act.Use)) AnswerMissedUse();
             Simulate(k,dt,focus==Use.Sleep && (k.Held(Act.Use) || k.Held(Act.Click)) &&
                 (Fauna.SleepProgress>0 || k.Down(Act.Use) || k.Down(Act.Click)));
         }
@@ -1087,6 +1088,7 @@ namespace Heliopause
         void Focus()
         {
             Aim();
+            idleHand=focus==Use.None && Prompt.Length==0;
             if(ManualDoors && focus is (Use.Hatch or Use.BayDoor or Use.CargoDoor) &&
                 (Prompt.StartsWith("E   Open ") || Prompt.StartsWith("E   Close ")))
             {

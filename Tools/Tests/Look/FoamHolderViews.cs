@@ -62,6 +62,11 @@ namespace Heliopause
             yield return Tap(Key.E);
             yield return Frames(30);
             Expect(filler.HasGun && game.Pack.Store.Holds(Tool.Foam)==0,"hang gun: "+game.Prompt);
+            if(game.Hull!=ShipType.Swift) yield break;
+            // The wall beside the side door, as a player saw it on the way out.
+            var eye=new Vector3(-1.029f,.266f,-.729f);
+            var ahead=Quaternion.Euler(5.3f,71.7f,0)*Vector3.forward;
+            yield return Still(label+"-wall",plate.TransformPoint(eye),plate.TransformPoint(eye+ahead),Vector3.up,63.8f);
         }
 
         static IEnumerator FilmFoam(Vector3 gun)

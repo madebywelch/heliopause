@@ -7,6 +7,18 @@ namespace Heliopause
     // A small lit home for a return at night. DarkReturnViews.cs flies to it.
     public static partial class HomeViews
     {
+        internal static HomeSite ToolShelter(Expedition owner)
+        {
+            game=owner;
+            Clear();
+            Ledger.Provision(0,50000);
+            var no=Ledger.Commit(new HomeEdit { Action=HomeAction.Bundle, Key=HomeShape.Origin,
+                Kind=HomeKind.FieldFloor, Anchor=Find(1,1,1.2f,0,25), Amount=2|3<<2 },Free,out var site);
+            Require(no==HomeRefusal.None,"shelter for the hand tools");
+            Fit(site,HomeKind.Furnace,new Vector3(0,0,.8f),180,HomeMount.Floor);
+            return site;
+        }
+
         internal static HomeSite NightHome(Expedition owner)
         {
             game=owner;

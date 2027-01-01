@@ -134,11 +134,11 @@ namespace Heliopause
                 DrawPin(w,h,scale,Quaternion.Inverse(game.Rotation)*at,belt.Beacon.HasValue?"RUBBLE BELT":"GREAT ROCK",amber,freight);
         }
 
-        void PinOutline(Vector2 pin,Vector2 direction,Color accent,bool edge,bool diamond)
+        void PinOutline(Vector2 pin,Vector2 direction,Color accent,bool edge,bool diamond,float size=1)
         {
             var old=GUI.matrix;
             float angle=edge?Mathf.Atan2(direction.y,direction.x)*Mathf.Rad2Deg:0;
-            GUI.matrix=old*Matrix4x4.TRS(pin,Quaternion.Euler(0,0,angle+45),Vector3.one);
+            GUI.matrix=old*Matrix4x4.TRS(pin,Quaternion.Euler(0,0,angle+45),new Vector3(size,size,1));
             for(int i=0;i<2 && (edge || diamond);i++)
             {
                 float t=i==0?4:2;
@@ -296,10 +296,12 @@ namespace Heliopause
                 (sign!=PlaceKind.Ore || !edge && (pin-center).sqrMagnitude<=52*52);
             string text=null;
             float width=0;
+            bool sought=sign==PlaceKind.Ore && DepositSigns.Column(PlaceKind.Ore,label)==SoughtSign;
+            int letters=sought?16:14;
             if(!walking)
             {
                 text=PinText(label,range);
-                face.fontSize=14;
+                face.fontSize=letters;
                 width=face.CalcSize(new GUIContent(text)).x+24;
             }
             bool swiftOre=selectedOre && pilot && !game.Exterior && game.Hull==ShipType.Swift;
@@ -314,6 +316,9 @@ namespace Heliopause
                 }
                 if(bottom<top) return default;
             }
+            // At the edge the arrow takes the place of the sign, so the caption carries it.
+            float signed=sought && edge && !walking?22:0;
+            width+=signed;
             var icon=new Rect(pin.x-14,pin.y-14,28,28);
             if(Obstructed(icon) || !edge && sign.HasValue && RepeatDeposit(pin,sign.Value,label)) return default;
             if(walking && !edge)
@@ -322,7 +327,7 @@ namespace Heliopause
                 if((pin-center).sqrMagnitude<18*18) return (icon,default);
                 accent.a*=.65f;
             }
-            PinOutline(pin,direction,accent,edge,sign==null);
+            PinOutline(pin,direction,accent,edge,sign==null,sought && edge?1.5f:1);
             if(!edge && sign.HasValue) game.Map.Signs.Draw(pin,30,sign.Value,accent,label);
             else if(edge && returning) game.Map.Signs.Draw(pin-direction.normalized*12,19,sign.Value,accent);
             if(walking) return (icon,default);
@@ -349,7 +354,8 @@ namespace Heliopause
                     return (icon,default);
             }
             Fill(caption.x,caption.y,width,28,CabinLight.Alpha(panel,panel.a*accent.a));
-            Text(caption.x,caption.y-1,text,14,accent,width,true);
+            if(signed>0) game.Map.Signs.Draw(new Vector2(caption.x+20,caption.center.y),20,PlaceKind.Ore,accent,label);
+            Text(caption.x+signed,caption.y-1,text,letters,accent,width-signed,true,height:28);
             return (icon,caption);
         }
     }

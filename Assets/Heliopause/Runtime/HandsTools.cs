@@ -119,9 +119,11 @@ namespace Heliopause
         internal bool ActionCancelled { get; private set; }
         internal int ActionChoice { get; private set; }
         float actionStart;
+        bool defaultOpen;
 
-        internal void BeginAction()
+        internal void BeginAction(bool defaultOpen=false)
         {
+            this.defaultOpen=defaultOpen;
             ActionPending=true;
             actionStart=Time.unscaledTime;
             push=Vector2.zero;
@@ -165,7 +167,10 @@ namespace Heliopause
                     if(across!=0) push=new Vector2(across,-.5f);
                     else if(arrows!=0) push=Vector2.up*arrows;
                 }
-                if(game.ActionCount==3)
+                // Once steered, returning to the centre cancels as usual.
+                if(push.magnitude>=.5f) defaultOpen=false;
+                if(defaultOpen) ActionChoice=0;
+                else if(game.ActionCount==3)
                 {
                     float angle=Atan2(push.x,push.y)*Rad2Deg;
                     ActionChoice=push.magnitude<.5f || Abs(angle)>176 || Abs(Abs(angle)-60)<4 ? -1 :

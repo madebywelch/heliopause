@@ -67,7 +67,7 @@ export default {
       body: "Carry a soil hose, life detector and field monocular. Step away from storage, press Tab and select the hose. Check the two slots marked Free, then click “Combine three tools”. The new tool starts in Dig where the hose was. You keep your soil and Level setting. The three tools weigh 9.7 kg either way.",
       picture: {
         src: "/claw-hand-dig.webp",
-        alt: "The claw takes soil through the open blades in Dig mode.",
+        alt: "The open claw faces a fresh hole in the grass in Dig mode.",
       },
     },
     {

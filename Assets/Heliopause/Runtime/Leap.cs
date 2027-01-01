@@ -16,6 +16,7 @@ namespace Heliopause
         const float Reachable=1.32f, Lowest=.38f, Nod=.26f;
         float asked, wound=-1, thrust, left, dip, thrown;
         bool leapt, tapped;
+        Vector3 takeoff;
         // An edge under way, from where, for how long and how far on.
         Ledge edgeAhead;
         Vector3 hung, stayed;
@@ -43,7 +44,13 @@ namespace Heliopause
         {
             if(Style==WalkStyle.Old || !game.Outside || game.InOrbit || game.Hovering || game.Afloat || game.WaterSite || game.steps.Overturned ||
                 game.Fall?.Afoot==true || Water>.05f || Climbing) return false;
-            var p=game.Rotation*body.position;
+            // Between Swift's flared stern and a boulder the controller can
+            // step into a pinch it cannot reverse out of. Use the same wall
+            // sweeps and headroom checks as on dug ground around the cowl.
+            var at=body.position;
+            if(game.ObservedHull==ShipType.Swift && at.z < -2.5f && at.z > -6.5f && Mathf.Abs(at.x)<3.5f && at.y<0)
+                return soil.On();
+            var p=game.Rotation*at;
             return GroundLedger.Worked(game.Latitude*OceanWorld.Radius+p.x,game.Local.Position.y+p.y+.5f,game.SurfaceAngle*OceanWorld.Radius+p.z) && soil.On();
         }
 
@@ -70,6 +77,7 @@ namespace Heliopause
         // Metres a second off the ground. Uphill the boots leave along the slope.
         float Spring(bool outside,bool soft,float gravity,float headroom)
         {
+            takeoff=body.position;
             float speed=tapped ? Tap : Push;
             if(outside)
             {
@@ -147,11 +155,19 @@ namespace Heliopause
         float Dip => Mathf.SmoothStep(0,1,dip);
 
         // In the air, with a wall ahead and its edge in reach of the hands.
-        bool Catch(Vector3 travel,bool holding)
+        bool Catch(Vector3 travel,bool holding,bool soft)
         {
             if(haul>=0 || !leapt || Grounded || airTime<.03f || !(travel.sqrMagnitude>.04f || holding)) return false;
             var way=travel.sqrMagnitude>.04f ? travel : body.forward;
-            if(!Ledge.Find(body.position,body.up,way,Lowest,Reachable,motor.radius,StandingHeight-CrouchDrop,out var found)) return false;
+            // A short hop in a dug pit can still catch a rim two metres above
+            // takeoff. Stretch only the hands, and only while pushing into it.
+            float reach=Reachable;
+            if(soft && !holding && VerticalSpeed>0)
+            {
+                float lifted=Vector3.Dot(body.position-takeoff,body.up);
+                reach=Mathf.Clamp(2.05f-lifted,Reachable,1.62f);
+            }
+            if(!Ledge.Find(body.position,body.up,way,Lowest,reach,motor.radius,StandingHeight-CrouchDrop,out var found)) return false;
             if(gravityMotor.Hull(found.Shape)) return false;
             Reach(found);
             return true;

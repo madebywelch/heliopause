@@ -156,7 +156,7 @@ def stern_cowl(hull, o, size):
         hoop([lambda t, k=k, h=h: skin(t, k, h) for k, h in ((.0, -.012), (.0, .012), (.028, .012), (.028, -.012))], "dark2")
     for angle in (36, 144, 216, 324):
         t, loops = radians(angle), []
-        for k in np.linspace(0, .97, stations(16)):
+        for k in np.linspace(.008, .97, stations(16)):                # 5 mm behind the front of the joint and flush with its top, or the two ends share a plane
             h = .040 * min(1, .25 + k / .16, .10 + (.97 - k) / .22); w = .085 - .020 * k
             loops.append([skin(t + e * w, k, r) for e, r in ((-1, -.014), (-1, .008), (-.66, .008), (-.50, h), (.50, h), (.66, .008), (1, .008), (1, -.014))])
         b.loft(loops, "hull")

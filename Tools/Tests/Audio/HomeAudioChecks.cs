@@ -188,8 +188,62 @@ namespace Heliopause
             }
         }
 
+        // QUEST_AUDIO=1 with home-audio, Swift, site seed 987735 and a fresh save root.
+        // Follow the existing short journey through the first powered furnace.
+        static IEnumerator QuestMix()
+        {
+            var route=new Stack<IEnumerator>();
+            route.Push(Power());
+            var previous=only;
+            float master=AudioListener.volume;
+            using var log=new StreamWriter(Path.Combine(Environment.GetEnvironmentVariable("HELIOPAUSE_LOOK"),"quest.tsv"));
+            ears.Clear();
+            if(!AudioRenderer.Start()) throw new InvalidOperationException("Missing quest mix");
+            try
+            {
+                only="power-journey-cable";
+                while(route.Count>0)
+                {
+                    var step=route.Peek();
+                    if(!step.MoveNext()) { route.Pop(); continue; }
+                    if(step.Current is IEnumerator inner) { route.Push(inner); continue; }
+                    AudioListener.volume=game.Settings.volume;
+                    yield return step.Current;
+                    log.Write(ears.Count/2);
+                    void Voice(AudioSource v,AudioClip clip,float gain)
+                    {
+                        if(!v || !clip || v.mute || v.volume<=0) return;
+                        float d=Vector3.Distance(v.transform.position,game.eyes.transform.position);
+                        log.Write(FormattableString.Invariant($"\t{clip.name}:{gain*v.volume:F4}:{d:F2}"));
+                    }
+                    foreach(var v in UnityEngine.Object.FindObjectsByType<AudioSource>())
+                        if(v.isPlaying) Voice(v,v.clip,1);
+                    foreach(var hit in OneShots.Recent)
+                        if(hit.until>Time.unscaledTime) Voice(hit.source,hit.clip,hit.gain);
+                    log.WriteLine();
+                    int n=AudioRenderer.GetSampleCountForCaptureFrame();
+                    using var buffer=new NativeArray<float>(2*n,Allocator.Temp);
+                    if(n<=0 || !AudioRenderer.Render(buffer)) throw new InvalidOperationException("Missing quest frame");
+                    foreach(float sample in buffer) ears.Add(sample);
+                }
+            }
+            finally
+            {
+                AudioListener.volume=master;
+                AudioRenderer.Stop();
+                only=previous;
+                Record("quest");
+                ears.Clear();
+            }
+        }
+
         static IEnumerator Listening()
         {
+            if(Environment.GetEnvironmentVariable("QUEST_AUDIO")=="1")
+            {
+                yield return QuestMix();
+                yield break;
+            }
             if(Environment.GetEnvironmentVariable("CELLARER_AUDIO")=="1")
             {
                 yield return Cellarers();

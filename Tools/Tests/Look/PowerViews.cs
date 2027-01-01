@@ -516,7 +516,7 @@ namespace Heliopause
             yield return Tap(Key.E);
             Require(game.Home.Carried==site,"pilot holds the lead");
             yield return Aim(Port.Seat);
-            bool matches=game.Prompt=="Out of reach";
+            bool matches=game.Prompt=="Step closer to the ship socket";
             Debug.Log($"LOOK plug approaching prompt={game.Prompt}");
             var port=game.Home.Into(site,Port.Contact);
             Stand(World(site,new Vector3(port.x-1.25f,0,port.z)));

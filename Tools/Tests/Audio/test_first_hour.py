@@ -95,7 +95,7 @@ class FirstHour(unittest.TestCase):
         for file, calls in {
             "Expedition": ["sounds.Hatch(open)"],
             "HomeYard": ["CableAsk.Take=>pullOut", "CableAsk.Connect=>plugIn", "Cue(clip,where,gain)"],
-            "HomeField": ["Cue(setting.Next(),where,VesselAudio.Answer)", "Cue(latching.Next(),where,VesselAudio.Answer)", "source.volume=1", "source.Strike("],
+            "HomeField": ["Cue(setting.Next(),where,VesselAudio.Answer,3.6f)", "Cue(latching.Next(),where,VesselAudio.Answer,3.6f)", "source.volume=1", "source.Strike("],
             "MakerSound": ["note.Strike(relay,VesselAudio.Answer)", "work.Play()", "note.Strike(chime)"],
             "MakerPrinter": ["Finish()"],
             "Inventory": ["LampClick("],

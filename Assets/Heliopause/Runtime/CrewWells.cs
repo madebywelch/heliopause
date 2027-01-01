@@ -25,8 +25,8 @@ namespace Heliopause
         readonly Dictionary<string,int> captains=new();
         // One outstanding action per guest. Replay its receipt before Ready
         // if the cable broke after the pillow was debited.
-        readonly Dictionary<int,byte[]> receipts=new();
-        int sequence,pending;
+        readonly Dictionary<int,(int number,byte[] reply)> receipts=new();
+        int pending;
         float waiting;
 
         // A guest's canister. He says which one and for how many strokes he held it.
@@ -45,6 +45,12 @@ namespace Heliopause
         internal int Dipping {get;private set;}
         internal string Refusal => word==Word.Reach?"Step closer to the seep":word==Word.Dry?"The seep is dry":null;
         internal bool Settled(int peer,int number) => settled.TryGetValue(peer,out var last) && last.number==number;
+
+        // A pump transfer and a dip cannot overlap. Share the pack marker so
+        // an update sent before either receipt cannot undo the host's debit.
+        internal int OilOrder => pending!=0 && game.Pack.Store.Reserved>=0?pending:Dipping;
+        internal bool OilSettled(int peer,int number) => Settled(peer,number) ||
+            receipts.TryGetValue(peer,out var receipt) && receipt.number==number;
 
         internal bool Awaiting => waiting>Time.unscaledTime;
         internal bool Operating => pending!=0;
@@ -206,10 +212,10 @@ namespace Heliopause
             }
             if(action==PumpAction.Pack) slot=game.Pack.Store.Free(Inventory.Tool.OilPump);
             if(slot<0 || game.Pack.Store.Reserved>=0) return;
-            crew.Get<CrewGear>().Tick(0,true);
-            pending=++sequence;
-            if(pending==0) pending=++sequence;
+            pending=++dips;
+            if(pending==0) pending=++dips;
             if(action is PumpAction.Place or PumpAction.Pack or PumpAction.Fill) game.Pack.Store.Reserved=slot;
+            crew.Get<CrewGear>().Tick(0,true);
             using var stream=new MemoryStream();
             using var w=new BinaryWriter(stream);
             w.Write((byte)action);
@@ -231,6 +237,11 @@ namespace Heliopause
             int slot=r.ReadByte();
             if(number==0 || !site.Valid || site.Sunk || !(mouth.sqrMagnitude<=64) || slot>=Inventory.SlotCount ||
                 action!=PumpAction.Pack && slot>=Inventory.BeltSize) return Verdict.Malformed;
+            if(receipts.TryGetValue(source,out var receipt) && receipt.number==number)
+            {
+                Send(receipt.reply,source);
+                return Verdict.Applied;
+            }
             var gear=crew.Get<CrewGear>().For(source);
             string Apply()
             {
@@ -270,6 +281,8 @@ namespace Heliopause
             var prior=gear[slot];
             double before=gear[slot]==Inventory.Tool.Canister?gear.Pack[slot].Charge:0;
             string result=Apply();
+            if(prior==Inventory.Tool.OilPump && gear[slot]==Inventory.Tool.None)
+                crew.Get<CrewGear>().SpentTool(source);
             Pillow();
             using var stream=new MemoryStream();
             using var w=new BinaryWriter(stream);
@@ -279,8 +292,8 @@ namespace Heliopause
             w.Write(gear[slot]==Inventory.Tool.Canister && gear.Pack[slot].Charge>before?(int)(gear.Pack[slot].Charge-before):0);
             w.Write((sbyte)(gear[slot]==prior?0:prior==Inventory.Tool.OilPump?-1:1));
             w.Write(result);
-            receipts[source]=stream.ToArray();
-            Send(receipts[source],source);
+            receipts[source]=(number,stream.ToArray());
+            Send(receipts[source].reply,source);
             return Verdict.Applied;
         }
 
@@ -547,7 +560,7 @@ namespace Heliopause
             }
             foreach(var pair in ships) Tell(pair.Key,peer);
             Pillow(peer);
-            if(receipts.TryGetValue(peer,out var receipt)) Send(receipt,peer);
+            if(receipts.TryGetValue(peer,out var receipt)) Send(receipt.reply,peer);
             // History can take several frames to deliver. An empty bed list
             // is authoritative only after the last record has arrived.
             Send(new[]{(byte)Report.Ready},peer);

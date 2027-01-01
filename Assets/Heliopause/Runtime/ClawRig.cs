@@ -39,7 +39,9 @@ namespace Heliopause
             var heave=game.Feet.Heave;
             grip+=(Vector3)game.Tremor*.009f+new Vector3(heave.x-.5f*game.Feet.Trail,-.4f*heave.magnitude,.8f*heave.z)*(.04f*give);
             var turn=Quaternion.Euler(-8+34*(1-raised)+6*give*heave.z,-27-5*give*game.Feet.Trail,2*sway*Cos(phase)-6*give*heave.x);
-            float close=Max(.62f,Retract(cam.transform,grip,turn,new Vector3(.05f,.05f,.13f),new Vector3(0,-.10f,-.09f),scale,dt));
+            // Include the spread blades and the extended lens. Even 62% of
+            // the normal reach puts the nose through a wall 30 cm away.
+            float close=Retract(cam.transform,grip,turn,new Vector3(.10f,.10f,.14f),new Vector3(0,-.122f,-.09f),scale,dt);
             mount.localPosition=grip*close;
             mount.localScale=Vector3.one*(scale*close);
             mount.localRotation=turn;
@@ -77,7 +79,7 @@ namespace Heliopause
                 {
                     DepositSigns.Plot(p,c,15,4,Amber,PlaceKind.Ore,Reading);
                     p.Text(1,-2,DepositSigns.Label(Reading),10,Amber,false,46);
-                    p.Text(1,-18,$"{distance:0.0} m",10,White,false,46);
+                    p.Text(1,-18,scan.Where??$"{distance:0.0} m",10,White,false,46);
                     p.Present();
                     return;
                 }

@@ -919,7 +919,7 @@ namespace Heliopause
                     if (into>0) momentum-=normal*Mathf.Min(into,lost.magnitude/dt);
                 }
             }
-            if (leaping && outside && Catch(travelDirection,ascend)) supported = false;
+            if (leaping && outside && Catch(travelDirection,ascend,soft)) supported = false;
             Limber(dt);
             float impact = 0;
             // Falling in throws up a crown. A wave that climbs the legs does not.
@@ -1285,8 +1285,11 @@ namespace Heliopause
                 // The head turns inside the bubble. Only the soft neck gives a little.
                 if (pitch!=0) helmet.RotateAround(helmet.position+torso.up*1.40f,torso.right,pitch*NeckGive);
             }
-            Left.Pose(body, origin, wave, forward, side, weight, airborne, crouch, breath, arms);
-            Right.Pose(body, origin, -wave, forward, side, weight, airborne, crouch, breath, arms);
+            // The suit was modelled reaching forward. The bare arms already hang
+            // straight. Ease back to the braced pose when crouching or jumping.
+            float hang = PilotBody.IsBare(suit) ? 0 : (1-crouch)*(1-airborne);
+            Left.Pose(body, origin, wave, forward, side, weight, airborne, crouch, breath, arms, hang);
+            Right.Pose(body, origin, -wave, forward, side, weight, airborne, crouch, breath, arms, hang);
         }
 
         public sealed class Limb
@@ -1695,7 +1698,7 @@ namespace Heliopause
             }
 
             public void Pose(Transform body, Vector3 rest, float wave, float forward, float lateral,
-                float weight, float airborne, float crouch, float breath, float arms)
+                float weight, float airborne, float crouch, float breath, float arms, float hang)
             {
                 var facing = body.rotation;
                 // Each breath lifts the shoulder from its bind point and eases
@@ -1706,9 +1709,11 @@ namespace Heliopause
                     Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore)
                     ? Mathf.InverseLerp(.18f, .38f, obstacle.distance) : 1;
                 float swing = wave*(18*forward+4*Mathf.Abs(lateral)) - 6*airborne + 9*crouch + arms;
-                arm.rotation = facing * Quaternion.Euler(Mathf.Max(swing,swing*free)-.6f*breath,
-                    5*lateral,side*(3*weight+7*airborne+.9f*breath) - 4*lateral*wave);
-                elbow.localRotation = Quaternion.Euler((-11*weight - 19*airborne - 30*crouch)*free,0,0);
+                // The upper arm starts 10 degrees forward and the forearm 51.
+                // Keep the elbow just behind the ribs and the glove clear of the thigh.
+                arm.rotation = facing * Quaternion.Euler(16*hang+Mathf.Max(swing,swing*free)-.6f*breath,
+                    5*lateral,side*(3*hang+3*weight+7*airborne+.9f*breath) - 4*lateral*wave);
+                elbow.localRotation = Quaternion.Euler(19*hang+(-11*weight - 19*airborne - 30*crouch)*free,0,0);
                 Wrist.localRotation = Quaternion.identity;
                 Stand(body, OnStair ? .21f : .55f - .37f * crouch - Mathf.Max(0,raised-.08f), boot*Vector3.forward);
             }

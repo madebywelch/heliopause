@@ -149,7 +149,10 @@ namespace Heliopause
             }
             if(!ActionChoices || !keys.Down(Act.Use) || !keys.Held(Act.Use)) return click;
             heldAction=target;
-            keys.BeginAction();
+            // A plain hold opens the door. Auto-close is still on the wheel.
+            bool defaultOpen=second==Alternative.Automatic && third==Alternative.None && usual=="Open" &&
+                (homeDoor || ObservedHull==ShipType.Swift && !Aloft);
+            keys.BeginAction(defaultOpen);
             return false;
         }
 

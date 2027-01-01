@@ -42,6 +42,7 @@ namespace Heliopause
                 if(distance<.5f || distance>2*sweep.Reach) continue;
                 float fade=Mathf.SmoothStep(1,0,Mathf.InverseLerp(6,OreSweep.GlowSeconds,elapsed));
                 Vector2 top=default;
+                if(Subdued(PlaceKind.Ore,hit.Name)) fade*=.5f;
                 bool glowing=fade>0 && distance<950 && TraceDeposit(hit,w,h,fade*Mathf.Clamp01((950-distance)/250),out top);
                 // Guidance already names this outcrop. Keep its glow without a second range.
                 if(!hit.Liquid && labeledOre is Landmark pin &&
@@ -90,9 +91,16 @@ namespace Heliopause
                 var ink=tint;
                 back.a*=opacity;
                 ink.a*=opacity;
+                bool subdued=Subdued(PlaceKind.Ore,name);
+                if(subdued)
+                {
+                    float gaze=Gaze(tag.center,w,h);
+                    back.a*=gaze;
+                    ink.a*=gaze;
+                }
                 Fill(tag.x,tag.y,tag.width,tag.height,back);
-                game.Map.Signs.Draw(new Vector2(tag.x+13,tag.center.y),18,PlaceKind.Ore,ink,name);
-                Text(tag.x+23,tag.y-3,text,13,ink,tag.width-23,true);
+                game.Map.Signs.Draw(new Vector2(tag.x+13,tag.center.y),subdued?14:18,PlaceKind.Ore,ink,name);
+                Text(tag.x+23,tag.y-3,text,subdued?11:13,ink,tag.width-23,true,height:27);
             }
         }
 
@@ -295,7 +303,8 @@ namespace Heliopause
             placeTags.AddRange(windowFrame);
             foreach(var (top,name,metres,tint,hit) in deposits)
             {
-                face.fontSize=13;
+                bool subdued=Subdued(PlaceKind.Ore,name);
+                face.fontSize=subdued?11:13;
                 string text=name+"   "+StarMap.Range(metres);
                 float width=StarMap.Measure(face,text)+36;
                 lastCaption.TryGetValue(hit,out var previous);
@@ -317,7 +326,9 @@ namespace Heliopause
                 }
                 placeTags.Add(tag);
                 var end=Vector2.Max(tag.min,Vector2.Min(tag.max,top));
-                lines.Add((top,end,tint.gamma,1.4f));
+                var leader=tint.gamma;
+                if(subdued) leader.a*=.5f;
+                lines.Add((top,end,leader,subdued?1:1.4f));
                 depositLabels.Add((tag,text,name,tint,1));
             }
             lastCaption.Clear();
@@ -400,17 +411,26 @@ namespace Heliopause
             var point=new Vector2(screen.x/scale,h-screen.y/scale);
             if(screen.z<=0 || point.y<66 || point.y>bottom-34 || point.x<28 || point.x>w-28) return false;
             if(Inventory.OnFoot(game)) return QuietMark(point,w,h,distance,DepositSigns.Label(hit.Name),kind,tint);
-            face.fontSize=13;
+            bool subdued=Subdued(kind,hit.Name);
+            int size=subdued?11:13;
+            face.fontSize=size;
             string text=DepositSigns.Label(hit.Name)+"   "+StarMap.Range(distance);
             float width=StarMap.Measure(face,text)+16;
-            var tag=new Rect(Mathf.Clamp(point.x-width*.5f,8,w-width-8),point.y+11,width,22);
+            var tag=new Rect(Mathf.Clamp(point.x-width*.5f,8,w-width-8),point.y+(subdued?8:11),width,subdued?18:22);
             var icon=new Rect(point.x-10,point.y-10,20,20);
             if(StarMap.Overlaps(placeTags,icon) || StarMap.Overlaps(placeTags,tag) || RepeatDeposit(point,kind,hit.Name)) return false;
             placeTags.Add(icon);
             placeTags.Add(tag);
-            game.Map.Signs.Draw(point,18,kind,tint,hit.Name);
-            Fill(tag.x,tag.y,tag.width,tag.height,panel);
-            Text(tag.x+8,tag.y-3,text,13,tint,width);
+            var back=panel;
+            if(subdued)
+            {
+                float gaze=Gaze(point,w,h);
+                tint.a*=gaze;
+                back.a*=gaze;
+            }
+            game.Map.Signs.Draw(point,subdued?14:18,kind,tint,hit.Name);
+            Fill(tag.x,tag.y,tag.width,tag.height,back);
+            Text(tag.x+8,tag.y-3,text,size,tint,width,height:tag.height+5);
             return true;
         }
     }

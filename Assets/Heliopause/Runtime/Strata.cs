@@ -531,15 +531,81 @@ namespace Heliopause
             return Identify(world,x,z,height,aimed,out grade);
         }
 
-        // A direct reading wins. Beside a narrow seam the lens can also
+        [NoAutoStaticsCleanup] static readonly List<Lode> none=new();
+
+        // The ore that one held cut from this face lays bare, and the way to it.
+        // It follows the sight line, as the cut does, or goes straight down when
+        // that is shorter. A way of zero is a face that pays at once. The soil
+        // cutter leaves ore standing, so soil above it has to go first.
+        // Air or spoil on the way ends the search: that ore is gone, or behind a pit.
+        internal static Matter Ahead(int world,double3 face,float3 inward,float3 sight,List<Lode> bodies,out float grade,out float3 way)
+        {
+            grade=0;
+            way=default;
+            var ore=Matter.Air;
+            if(bodies.Count==0) return ore;
+            // Far off, whole land is drawn coarser than it lies. Start from its true height.
+            float land=GroundLedger.FaceField(world,face.x,face.z).At(face.x,face.z).height;
+            if(abs(land-(float)face.y)<.4f && !GroundLedger.Disturbed(world,face.x,face.z)) face.y=land;
+            // The depth at which GroundTool.Seam tests a face.
+            var start=face+(double3)(inward*.055f);
+            float best=GroundTool.Stretch;
+            for(int i=0;i<2;i++)
+            for(float s=0;s<best;s+=.05f)
+            {
+                var line=i==0?sight:float3(0,-1,0);
+                if(!Held(start+(double3)(line*s),out var found,out float rich)) continue;
+                bool solid=true;
+                for(float t=s;solid && t>=0;t-=.1f) solid=Solid(start+(double3)(line*t));
+                if(solid && Solid(start)) (ore,grade,best,way)=(found,rich,s,line*s);
+                break;
+            }
+            return ore;
+
+            bool Held(double3 p,out Matter found,out float rich)
+            {
+                var column=GroundLedger.FaceField(world,p.x,p.z).At(p.x,p.z);
+                float y=(float)p.y;
+                foreach(var body in bodies)
+                {
+                    var q=float3((float)(p.x-body.x),y-body.y,(float)(p.z-body.z));
+                    if(y>column.head && body.form!=Form.Blanket || !body.Holds(q,column.height-y)) continue;
+                    (found,rich)=(body.ore,body.Grade(q,column.height-y));
+                    return true;
+                }
+                (found,rich)=(Matter.Air,0);
+                return false;
+            }
+
+            bool Solid(double3 p)
+            {
+                var field=GroundLedger.FaceField(world,p.x,p.z);
+                var sample=field.Evaluate(p.x,(float)p.y,p.z,field.At(p.x,p.z));
+                return !sample.spoil && sample.distance<=.035f;
+            }
+        }
+
+        // Ore in reach of a cut wins. Beside a narrow seam the lens can also
         // report the nearest verified pulse strike. Never widen the cutter's
         // contact test or report intact ore through a pit or a spoil heap.
-        internal static Matter Lens(int world,double x,double z,float height,bool rock,out float grade,out float? nearby)
+        internal static Matter Lens(int world,double3 face,float3 inward,float3 sight,bool rock,out float grade,out float3 way,out float? nearby)
         {
             nearby=null;
+            way=default;
             grade=0;
-            Near(world,x,z,2,aimed);
-            var ore=rock?Matter.Air:Identify(world,x,z,height,aimed,out grade);
+            double x=face.x, z=face.z;
+            float height=(float)face.y;
+            Near(world,x,z,GroundTool.Stretch,aimed);
+            var ore=Matter.Air;
+            if(!rock)
+            {
+                ore=Ahead(world,face,inward,sight,aimed,out grade,out way);
+                if(ore!=Matter.Air) return ore;
+                // Identify names a vein by its stain, also through soil. Without
+                // ore in reach only black sand and a bleached roof are left.
+                ore=Identify(world,x,z,height,aimed,out grade);
+                if(ore>=Matter.Quartz) ore=Identify(world,x,z,height,none,out grade);
+            }
             if(ore!=Matter.Air || !Regional(world) || GroundLedger.Disturbed(x,z)) return ore;
             double best=4.0001; // Two metres squared, allowing for local mesh coordinates.
             foreach(var body in aimed)

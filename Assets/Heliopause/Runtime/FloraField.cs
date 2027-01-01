@@ -1118,12 +1118,25 @@ namespace Heliopause
                         BankReed(patch,e,b,u,v,habitat,state);
                     continue;
                 }
+                float runner=1;
+                if(Matted(world,species))
+                {
+                    // The old root had to take as well, so mats never add a plant.
+                    MatRoot(i,j,ref u,ref v,out float edge);
+                    e=x+u;
+                    b=z+v;
+                    growth=Habitat.Regrowth(e,b,species);
+                    if(growth<=.09f || Scoured(e,b) || !Ground(e,b,species,out y,out normal) ||
+                        !Recruit(world,species,e,b,y,normal,state,lodes,nuts,out habitat,out variant,out poison,out vacant)) continue;
+                    runner=Mathf.Lerp(1.3f,.75f,edge*edge);
+                }
                 if(species==0 && !VisibleRoot(e,b)) continue;
                 // The two millimetre sheet needs one unbroken rock face.
                 // Across a crease, a tangent plane could hang in midair.
                 if(lichen && (!Raintripe.Seated(e,b) || !VisibleRoot(e,b,true))) continue;
                 var point=Point(e/Radius,b/Radius);
                 float scale=Stature(world,species,in habitat,growth,poison,lichen,ref state);
+                scale*=runner;
                 bool bloom=false;
                 if(meadow || flowers)
                 {

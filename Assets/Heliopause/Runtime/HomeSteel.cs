@@ -22,6 +22,7 @@ namespace Heliopause
             this.level=level;
             switch(part)
             {
+                case Part.FieldSkirt: FieldSkirt(); break;
                 case Part.FrameDeck: Deck(); break;
                 case Part.FrameWall: Wall(); break;
                 case Part.FrameWindow: Window(); break;
@@ -49,6 +50,24 @@ namespace Heliopause
                     Chest(new(0,0,29),new(262,132,8),3,12);
                     break;
                 default: Rim(); break;
+            }
+        }
+
+        // A metre of shelter laminate, over the dark floor edge. The corner
+        // folds overlap and the vertical straps stretch with the cloth.
+        void FieldSkirt()
+        {
+            const int cloth=8, lining=9;
+            foreach(int s in new[]{-1,1})
+            {
+                Chest(new(0,-500,s*1490),new(3010,1000,32),0,cloth);
+                Chest(new(s*1490,-500,0),new(32,1000,3010),0,cloth);
+                if(level==2) continue;
+                foreach(int x in new[]{-1400,-470,470,1400})
+                {
+                    Chest(new(x,-500,s*1506),new(38,1000,10),0,lining);
+                    Chest(new(s*1506,-500,x),new(10,1000,38),0,lining);
+                }
             }
         }
 

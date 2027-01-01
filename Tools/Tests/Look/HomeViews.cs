@@ -355,6 +355,7 @@ namespace Heliopause
             if(only.StartsWith("home-board-power") || Wanted("home-grow") || Wanted("home-dusk") || Wanted("home-inside") || Wanted("home-board") || Wanted("home-inside-rain") || Wanted("home-rain-out") || Wanted("home-lee") ||
                 Wanted("home-night") || Wanted("home-day") || Wanted("home-tower") || Wanted("home-far")) yield return Evening();
             if(only.StartsWith("home-dray") || only=="home-leak" || Wanted("home-shelter-socket") || Wanted("home-shelter") || Wanted("home-shelter-storm")) yield return Shelter();
+            if(Wanted("home-shelter-bank")) yield return ShelterBank();
             if(Wanted("home-cost")) yield return Cost();
             if(Wanted("home-keep")) yield return Keeping();
             if(Wanted("home-lamps")) yield return Lamps();
@@ -1434,6 +1435,38 @@ namespace Heliopause
                     Require(Mathf.Abs(foot.y-.85f-foot.z*.02f)<.001f,"Dray sole on the tilted deck");
                 }
             }
+        }
+
+        static IEnumerator ShelterBank()
+        {
+            Clear();
+            BinarySystem.Reset(0);
+            // Prefer a steep bank. Use the builder's quarter-metre lift on
+            // gentler ground to put the downhill foot near full extension.
+            HomeAnchor anchor=default;
+            for(int i=5;i>=0;i--)
+            {
+                try { anchor=Find(1,1,2.8f,i*.5f,25); break; }
+                catch(InvalidOperationException) when(i>0) {}
+            }
+            var draft=new HomeSite { Anchor=anchor };
+            float lowest=float.PositiveInfinity;
+            Vector3 downhill=default;
+            foreach(int x in new[]{-1,1}) foreach(int z in new[]{-1,1})
+            {
+                var corner=new Vector3(x,0,z);
+                draft.Plan(corner*1.4f,out double e,out double n);
+                if(game.Home.Ground(anchor.World,e,n,out float y) && y<lowest) (lowest,downhill)=(y,corner);
+            }
+            anchor.Level+=Mathf.Clamp(Mathf.Floor((HomeShape.HighLeg+lowest-anchor.Level)*4)*.25f,0,2.75f);
+            var no=Ledger.Commit(new HomeEdit { Action=HomeAction.Bundle, Key=HomeShape.Origin, Kind=HomeKind.FieldFloor, Anchor=anchor, Amount=2|3<<2 },Free,out var site);
+            Require(no==HomeRefusal.None,$"a shelter stands on a bank with a {anchor.Level-lowest:F2} m downhill leg");
+            var eye=Vector3.Scale(downhill,new Vector3(4,0,6));
+            place(World(site,eye),25);
+            yield return frames(60);
+            yield return View("home-shelter-bank",site,eye,Vector3.zero,60);
+            Clear();
+            yield return frames(5);
         }
 
         static IEnumerator Shelter()

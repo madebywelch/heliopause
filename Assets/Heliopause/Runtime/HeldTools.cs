@@ -478,6 +478,12 @@ namespace Heliopause
         // A sphere sweep starting inside a close wall would miss it.
         internal float Retract(Transform eye,Vector3 grip,Quaternion attitude,Vector3 half,Vector3 handle,float scale,float dt)
         {
+            float target=SightClearance(eye,grip,attitude,half,handle,scale);
+            return clearance=Min(target,clearance+dt*3);
+        }
+
+        internal float SightClearance(Transform eye,Vector3 grip,Quaternion attitude,Vector3 half,Vector3 handle,float scale)
+        {
             float target=1;
             for(int i=0;i<9;i++)
             {
@@ -489,7 +495,7 @@ namespace Heliopause
                 for(int j=0;j<n;j++)
                     if(hits[j].collider!=player) target=Min(target,Max(.13f,(hits[j].distance-.012f)/length));
             }
-            return clearance=Min(target,clearance+dt*3);
+            return target;
         }
 
         float handoff;
@@ -719,16 +725,24 @@ namespace Heliopause
 
             // Slide back along the same viewing ray near a wall. Screen and
             // hand move together. No overlay pass or forced depth override.
-            float target=1;
-            var axis=eye.TransformDirection(center);
-            float span=axis.magnitude;
-            float reach=(detector?.108f:.151f)*scale;
-            int n=Physics.SphereCastNonAlloc(eye.position,reach,axis/span,hits,span+reach,
-                Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore);
-            for(int i=0;i<n;i++)
-                if(hits[i].collider!=player)
-                    target=Min(target,Max(.28f,(hits[i].distance-.015f)/(span+.04f*scale)));
-            clearance=Min(target,clearance+dt*3);
+            if(Current is Tool.Lamp or Tool.Kit or Tool.Fitting or Tool.Box)
+            {
+                var bounds=meshes[(int)Current].bounds;
+                Retract(eye,center,turn,bounds.extents,pivot-bounds.center,scale,dt);
+            }
+            else
+            {
+                float target=1;
+                var axis=eye.TransformDirection(center);
+                float span=axis.magnitude;
+                float reach=(detector?.108f:.151f)*scale;
+                int n=Physics.SphereCastNonAlloc(eye.position,reach,axis/span,hits,span+reach,
+                    Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore);
+                for(int i=0;i<n;i++)
+                    if(hits[i].collider!=player)
+                        target=Min(target,Max(.28f,(hits[i].distance-.015f)/(span+.04f*scale)));
+                clearance=Min(target,clearance+dt*3);
+            }
             mount.localScale=Vector3.one*(scale*clearance);
             mount.localRotation=turn;
             mount.localPosition=(center-turn*pivot*scale)*clearance;
@@ -875,7 +889,7 @@ namespace Heliopause
             Reading=build.DrawingSurvey?build.SurveySize:HomeWheel.Name(build.Kind);
             p.Text(-47,20,sized?$"ROOM  {build.Size.w} x {build.Size.d}":Reading.ToUpperInvariant(),10,White,false,94);
             p.Bar(-47,14,94,.5f,Grid);
-            if(!game.Outside || game.InOrbit) p.Text(-47,-1,game.InOrbit?"LAND FIRST":"USE OUTSIDE",9,Cyan);
+            if(!game.Outside || game.InOrbit) p.Text(-47,-1,game.InOrbit?"LAND FIRST":"STEP OUTSIDE TO BUILD",9,Cyan,false,94);
             else if(build.DrawingSurvey) p.Text(-47,-1,game.Creative?"FREE":$"{build.SurveyKg:N0} kg",9,tint);
             else
             {

@@ -1,7 +1,7 @@
 // Runtime/HomeCraft.cs (HomeRecipe.Choices, Destination), HomeBuild.cs.
 // Runtime/JourneyStart.cs and OreDisplay.cs (OpenOreScanner), HelmLook.cs.
 import { omitted } from "../../lib/game";
-import { wells } from "../../lib/ground";
+import { pump, wells } from "../../lib/ground";
 import { round } from "../../lib/source";
 // Facts: lib/ground.ts, from Pools.cs and WellState.cs. Steps: docs/flight-guide.md, Drilling.cs
 // (level ground, 3,000 m), FreightEconomy.cs (ship services).
@@ -16,6 +16,9 @@ export default {
     "oil pump",
     "pillow tank",
     "suction limit",
+    "tank full",
+    "no oil at hose",
+    "pump not working",
   ],
   since: "0119",
   changed: "0516",
@@ -33,21 +36,35 @@ export default {
   summary: "Light oil lies in Vesper’s basins and lithium brine beneath Ochre’s low salt flats.",
   action:
     "Fill a canister by hand or print an Oil pump aboard Swift to collect oil in a pillow tank.",
-  facts: wells
-    ? [
-        ["Shallow oil", `${wells.oil.shallow} to ${wells.oil.deep}`, "m"],
-        ["Deep oil near the seep on new flights", String(wells.prospect), "m"],
-        ["Brine, depth", String(wells.brine.depth), "m"],
-        ["Oil, first flow", round(wells.oil.flow), "L/s"],
-        ["Brine, first flow", round(wells.brine.flow), "L/s"],
-        ["Turnstone, full oil load", `${round(wells.oil.litres)} L,`, `${round(wells.oil.kg)} kg`],
-        [
-          "Turnstone, full brine load",
-          `${round(wells.brine.litres)} L,`,
-          `${round(wells.brine.kg)} kg`,
-        ],
-      ]
-    : [omitted],
+  facts: [
+    ...(pump
+      ? [
+          ["Oil pump, flow", String(pump.flow), "L/s"],
+          ["Oil pump, power from ship", String(pump.kw), "kW"],
+          ["Pillow tank holds", round(pump.litres), "L"],
+          ["Empty pillow tank fills in", `about ${round(pump.minutes)}`, "min"],
+        ]
+      : [omitted]),
+    ...(wells
+      ? [
+          ["Shallow oil", `${wells.oil.shallow} to ${wells.oil.deep}`, "m"],
+          ["Deep oil near the seep on new flights", String(wells.prospect), "m"],
+          ["Brine, depth", String(wells.brine.depth), "m"],
+          ["Oil, first flow", round(wells.oil.flow), "L/s"],
+          ["Brine, first flow", round(wells.brine.flow), "L/s"],
+          [
+            "Turnstone, full oil load",
+            `${round(wells.oil.litres)} L,`,
+            `${round(wells.oil.kg)} kg`,
+          ],
+          [
+            "Turnstone, full brine load",
+            `${round(wells.brine.litres)} L,`,
+            `${round(wells.brine.kg)} kg`,
+          ],
+        ]
+      : [omitted]),
+  ],
   hero: {
     src: "/turnstone.webp",
     alt: "Turnstone stands on four legs in a meadow, with an orange drill tower amidships.",
@@ -60,7 +77,7 @@ export default {
       body: "On Vesper, look beside your first landing spot for black oil bubbling between the stones. On foot, listen for pops within 6 m of the vent. They stop while Turnstone pumps this bed. Step in it and your boots squelch. The sticky sound fades over three more steps. Shallow water or a ladder cuts it short. The bed lies under the landing spot itself. As Turnstone pumps oil out of the bed, the wet patch shrinks.",
       picture: {
         src: "/oil-seep.webp",
-        alt: "A black slick spreads among grey stones beside the ship’s landing foot on Vesper.",
+        alt: "Black oil pools between Swift’s landing foot and the grass on Vesper.",
       },
     },
     {
@@ -102,10 +119,19 @@ export default {
     {
       // Runtime/Substance.cs (Print.Table), GroundPump.cs (PumpTick, Cable, Apply, Inspect), HomeLedger.cs (HomeCable.Length).
       heading: "Print an oil pump aboard Swift",
-      body: "At Swift’s printer, choose Oil pump. Print it for 6 steel, 2 wire and 2 carbon. Choose Take.\nPark Swift with a free ship socket within 30 m of the pump site. Disconnect the shelter cable or fold the tripod if it’s using the socket. Equip the pump from your belt. Aim at level ground beside a black seep on Vesper. Press E or Square to place the pump and pillow tank together.\nChoose a wet spot 0.6 to 8 m from the pump. Step within 4 m of the spot. Aim at the oil and press E or Square to lay the hose. Aim at the hose end and press again to plug in. Look for “5 L/s” and a rising litre count at the tank. Swift supplies 2 kW.\nAt “No oil at hose”, press E or Square at the pump to unplug, then again to lift the hose. Lay it farther into the wet patch and reconnect. Away from a seep, lower the hose into a hole drilled to shallow oil.",
+      body: "At Swift’s printer, choose Oil pump. Print it for 6 steel, 2 wire and 2 carbon. Choose Take.\nPark Swift with a free ship socket within 30 m of the pump site. Disconnect the shelter cable or fold the tripod if it’s using the socket. Equip the pump from your belt. Aim at level ground beside a black seep on Vesper. Press E or Square to place the pump and pillow tank together.\nChoose a wet spot 0.6 to 8 m from the pump. Step within 4 m of the spot. Aim at the oil and press E or Square to lay the hose. Aim at the hose end and press again to plug in. Look for “5 L/s” and a rising litre count at the tank. Swift supplies 2 kW.\nAway from a seep, lower the hose into a hole drilled to shallow oil.",
+      picture: {
+        src: "/oil-pump.webp",
+        alt: "A silver frame surrounds the pump motor. The black hose lies coiled beside it.",
+      },
+    },
+    {
+      // Runtime/GroundPump.cs (PumpTick, Inspect, PumpStep), GroundPumpView.cs (Show), GroundGear.cs (Fill).
+      heading: "See if the oil pump is running",
+      body: `Aim at the pump or its pillow tank from within 3 m.\n“5 L/s”: oil is flowing. The litres climb and the flat tank swells.\n“Tank full”: the pump stops and uses no power.${pump ? ` The tank holds ${round(pump.litres)} L.` : ""} Fill a canister from it and the pump starts again.\n“No oil at hose”: the wet patch has shrunk away from the hose or the bed is empty. Press E or Square at the pump to unplug, then again to lift the hose. Lay it nearer the middle of the patch and plug in again.\n“No power”: plug the cable into Swift.\n“No ship power”: Swift’s battery is down to 1%. Charge it and the pump starts again.`,
       picture: {
         src: "/oil-pillow.webp",
-        alt: "A black hose drops into the hole beside the pump. Orange straps cross the grey pillow tank.",
+        alt: "The grey pillow tank lies swollen with oil beside the running pump. Orange straps cross it.",
       },
     },
     {
@@ -114,8 +140,8 @@ export default {
       keywords: ["low power", "cable pulled loose", "free port"],
       body: "The pilot who plugs in supplies 2 kW from their own ship. Park with a free power port within 30 m of the pump. The pump disconnects if that ship loses power or moves away, or if its pilot leaves the server. To change ships, press E at the pump to unplug. The next pilot presses E at the hose.",
       picture: {
-        src: "/oil-pump.webp",
-        alt: "A silver frame surrounds the pump motor. The black hose lies coiled beside it.",
+        src: "/oil-pump-cable.webp",
+        alt: "A thin power cable runs from the pump across the open hole towards the ship. The thick oil hose hangs into it.",
       },
     },
     {

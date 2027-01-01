@@ -61,6 +61,8 @@ namespace Heliopause
         {
             var eye=game.eyes.transform;
             float far=Physics.Raycast(eye.position,eye.forward,out var hit,30,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore)?hit.distance:30;
+            // Converge on the dot even when the lamp is tucked in.
+            beam.transform.LookAt(eye.position+eye.forward*far,eye.up);
             reached=Mathf.Lerp(reached,far,1-Mathf.Exp(-9*dt));
             beam.intensity=Mathf.Clamp(3.2f*reached*reached,5,260);
         }

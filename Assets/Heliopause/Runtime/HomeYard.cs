@@ -513,8 +513,8 @@ namespace Heliopause
                 _=>setting.Next()
             };
             // The short detent has about 9 dB less energy than insertion.
-            // Match the two ends here without changing the tripod's own mix.
-            float gain=ask switch { CableAsk.Take=>2.8f, CableAsk.Connect=>1f, _=>VesselAudio.Answer };
+            // Leave 3 dB of that difference for its much sharper peak.
+            float gain=ask switch { CableAsk.Take=>1.95f, CableAsk.Connect=>1f, _=>VesselAudio.Answer };
             Cue(clip,where,gain);
         }
 
@@ -1096,8 +1096,12 @@ namespace Heliopause
         readonly RaycastHit[] sights=new RaycastHit[6];
 
         // Where the plug is, in the axes of the home, and which way its cable leaves.
-        internal bool End(HomeSite site,out Vector3 at,out Vector3 way,out Quaternion turn)
+        internal bool End(HomeSite site,out Vector3 at,out Vector3 way,out Quaternion turn) =>
+            End(site,out at,out way,out turn,out _);
+
+        internal bool End(HomeSite site,out Vector3 at,out Vector3 way,out Quaternion turn,out float scale)
         {
+            scale=1;
             at=way=default;
             turn=Quaternion.identity;
             if(site.Cable.Plugged)
@@ -1119,11 +1123,12 @@ namespace Heliopause
                 at+=way*.1f;
                 return true;
             }
-            return HeldPlug(site,site.Cable.Carrier,true,out at,out way,out turn);
+            return HeldPlug(site,site.Cable.Carrier,true,out at,out way,out turn,out scale);
         }
 
-        bool HeldPlug(HomeSite site,int peer,bool power,out Vector3 at,out Vector3 way,out Quaternion turn)
+        bool HeldPlug(HomeSite site,int peer,bool power,out Vector3 at,out Vector3 way,out Quaternion turn,out float scale)
         {
+            scale=1;
             at=way=default;
             turn=Quaternion.identity;
             Vector3 hand, look, shoulder;
@@ -1153,7 +1158,17 @@ namespace Heliopause
             way=(back*-look+Vector3.down*.8f).normalized;
             if(strain>0) way=Vector3.Slerp(way,(source-at).normalized,strain);
             turn=Quaternion.LookRotation(way);
-            at+=way*.1f;
+            if(power && !strapped && peer==game.FreightPeer)
+            {
+                // Keep the plug below the dot and its cable attached as the
+                // hand pulls in. Both the cord and the renderer ask for End.
+                var eye=game.eyes.transform;
+                var bounds=HomeParts.Of(Part.Plug,0).bounds;
+                scale=game.Tools.SightClearance(eye,eye.InverseTransformPoint(hand),
+                    Quaternion.Inverse(eye.rotation)*axes*turn,bounds.extents,-bounds.center,1);
+                at=back*(Vector3.Lerp(eye.position,hand,scale)-origin);
+            }
+            at+=way*(.1f*scale);
             return true;
         }
         static readonly Vector3 upright=Vector3.up;
@@ -1202,8 +1217,9 @@ namespace Heliopause
                         DrawWire(v,wire,ship,eye);
                 Vector3 at=v.Tip.at, way=v.Tip.way;
                 var facing=v.Wound>=0?Quaternion.LookRotation(way==default?Vector3.forward:way):default;
-                if(v.Distance<Solid && (v.Wound>=0 && way!=default || !v.Site.Cable.Free && End(v.Site,out at,out way,out facing)))
-                    One(Part.Plug,frame*Matrix4x4.TRS(at-way*(v.Site.Cable.Plugged?.205f:.1f),facing,Vector3.one),default,new Vector4(0,0,0,1),(frame.MultiplyPoint3x4(at)-eye).magnitude);
+                float plugScale=1;
+                if(v.Distance<Solid && (v.Wound>=0 && way!=default || !v.Site.Cable.Free && End(v.Site,out at,out way,out facing,out plugScale)))
+                    One(Part.Plug,frame*Matrix4x4.TRS(at-way*(v.Site.Cable.Plugged?.205f:.1f*plugScale),facing,Vector3.one*plugScale),default,new Vector4(0,0,0,1),(frame.MultiplyPoint3x4(at)-eye).magnitude);
             }
             Dry(panels);
             Ports();
@@ -1296,7 +1312,7 @@ namespace Heliopause
             // The cover opens before the pilot can use the socket. Keep E at normal reach.
             var eye=game.eyes.transform;
             if(HighPort(site)) return $"Ship socket too high. Stow the cable at the {source}.";
-            if(AimPort(new Ray(eye.position,eye.forward),out _,PowerPort.Approach)) return HomeLedger.Explain(HomeRefusal.Reach);
+            if(AimPort(new Ray(eye.position,eye.forward),out _,PowerPort.Approach)) return Expedition.StepCloser("ship socket");
             Drawn(site,Into(site,game.transform.position),out float length,out _);
             float left=HomeCable.Length-length;
             string text=left<.35f?$"Cable is at its end     E at the {source} winds it in":$"Power cable    {Max(1,left):0} m left";

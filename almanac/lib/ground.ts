@@ -38,6 +38,14 @@ export const wells = readGame("wells", () => {
 
   return wells;
 });
+// GroundPump.cs: what the pillow tank holds and how fast the oil pump fills it.
+export const pump = readGame("oil pump", () => {
+  const source = text("GroundPump");
+  const [grams, flow] = find(source, /Capacity=(\d+), Litres=(\d+);/).map(number);
+  const density = one(text("Pools"), /kind==Oil \? (\d+) :/);
+  const litres = grams / density;
+  return { litres, flow, kw: one(source, /KW=([.\d]+)/), minutes: litres / flow / 60 };
+});
 export const hose = readGame("hose", () => {
   const tool = text("GroundTool");
   const hand = text("GroundHand");

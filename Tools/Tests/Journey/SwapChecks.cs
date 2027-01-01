@@ -116,6 +116,9 @@ namespace Heliopause
                     throw new TimeoutException($"leg {swapped} did not arrive: {(game ? game.Waiting : "no expedition")}");
                 // Continue may keep the scene, a step into the other hull never does.
                 if(!game || game.Crew==null || game.AtTitle || game.Boarding || swapped>0 && ReferenceEquals(game,swapFrom)) return;
+                // In the player, Update can follow Continue in the same frame.
+                // Let Unity destroy the old title before boarding reuses it.
+                if(swapped==0 && TitleView.Current) return;
                 bool last=swapped>Swaps;
                 int flown=last?0:swapped%2;
                 var type=ShipType.Find(swapShips[flown].Ship);

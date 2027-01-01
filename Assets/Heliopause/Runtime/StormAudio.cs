@@ -56,9 +56,25 @@ namespace Heliopause
         float WeatherGain => 1-.8f*dangerLevel;
         internal float RainGain => WeatherGain*(1-.4f*rumble);
 
+        bool cloth, swift;
+        float roof, nextDrop, hull;
+        readonly AudioSource patter;
+        readonly Takes drops=new("Ship/Drop",3);
+        readonly System.Random scatter=new(391);
+
+        static bool UnderCloth(HomeField home,Vector3 ear)
+        {
+            if(home?.Here is not HomeSite site || home.Gas==null ||
+                !HomeShape.CellAt(home.Into(site,ear),out var cell)) return false;
+            var above=HomeShape.Key(HomeShape.X(cell),HomeShape.Z(cell),HomeShape.Storey(cell)+1,HomeShape.Floor);
+            return site.Parts.TryGetValue(above,out var panel) && panel.Kind==HomeKind.FieldRoof;
+        }
+
         internal void Walk(Expedition game,float danger,float dt)
         {
             var air=game.weather.LocalAir;
+            cloth=game.Outside && !game.Exterior && UnderCloth(game.Home,game.eyes.transform.position);
+            swift=!game.Outside && !game.Exterior && game.ObservedHull==ShipType.Swift;
             bool exposed=game.Seat==Expedition.Station.Walking && !game.Exterior && game.Outside &&
                 !game.InOrbit && !Home.Indoors && air.Density>0 && game.Settings.weather>0;
             float storm=exposed ? Rise(.2f,.45f,air.Storm)*Sky : 0;
@@ -131,6 +147,10 @@ namespace Heliopause
             windFilter = Wind.gameObject.AddComponent<AudioLowPassFilter>();
             Rain = Voice("Rain",Load("Rain"),true);
             rainFilter = Rain.gameObject.AddComponent<AudioLowPassFilter>();
+            // Slow the short drop takes and take the glass ring off for the taut cloth.
+            patter=Voice("Rain on shelter",null);
+            patter.pitch=.72f;
+            patter.gameObject.AddComponent<AudioLowPassFilter>().cutoffFrequency=2200;
             // The scene still holds a cabin fan. A parked ship is quiet.
             if(fans)
             {
@@ -201,6 +221,8 @@ namespace Heliopause
             running = false;
             level = cooldown = cloud = 0;
             Wind.volume = Rain.volume = Gust.volume = 0;
+            roof = nextDrop = hull = 0;
+            patter.Stop();
             Wind.Stop();
             Rain.Stop();
             Gust.Stop();
@@ -232,7 +254,9 @@ namespace Heliopause
             }
             Settled = Mathf.Lerp(Settled,air.Wind.magnitude,1-Mathf.Exp(-dt/12));
             float weather = Blow(Settled*Lee)*Sky;
-            float blow = Mathf.Max(weather*(1-Drift)*(1-downpour),Rush(Motion));
+            float steady = weather*(1-Drift)*(1-downpour);
+            float rush = Rush(Motion);
+            float blow = Mathf.Max(steady,rush);
             level = Mathf.MoveTowards(level,1,dt*3);
             float gain = ambience*level*Mathf.Sqrt(air.Density)*Yield;
             // Thunder is brief and keeps its level.
@@ -240,13 +264,29 @@ namespace Heliopause
             float wet = Mathf.Sqrt(air.Rain);
             // The same storm heard through the shaft loses its high end.
             float hum=Hole*Blow(air.SurfaceWind.magnitude);
-            Level(Wind,bed*(Exposure*.55f*blow+.24f*hum)*WeatherGain);
+            // Swift transmits a little storm vibration even when sealed. The open
+            // path replaces it. Air rushing past in flight still needs an opening.
+            hull=Mathf.MoveTowards(hull,swift ? .09f : 0,dt*.45f);
+            float windPath=Mathf.Max(Exposure,hull);
+            float heardWind=Mathf.Max(windPath*steady,Exposure*rush);
+            Level(Wind,bed*(.55f*heardWind+.24f*hum)*WeatherGain);
             Wind.panStereo = Mathf.Lerp(pan*.52f,HolePan,Hole);
             Wind.pitch = Mathf.Lerp(.84f+.27f*blow,.64f,Hole);
+            // Even with the visor closed, the roof drums above the listener.
+            // Give the outside wash the foreground as the door opens.
+            roof=Mathf.MoveTowards(roof,cloth?1:0,dt*5);
+            patter.volume=bed*RainGain*roof*wet*(1-.75f*Exposure);
+            if(patter.volume<=0) nextDrop=0;
+            else if((nextDrop-=dt)<=0)
+            {
+                nextDrop=(.55f+.9f*(float)scatter.NextDouble())/(1+7*wet);
+                var drop=drops.Next();
+                if(drop) patter.PlayOneShot(drop,.65f+.35f*(float)scatter.NextDouble());
+            }
             // For a bare head in the open, at an open door or under the roof of a home.
             // The visor can close in one frame. Give helmet rain time to fade in.
             visor = Mathf.MoveTowards(visor,Helmet,dt/.8f);
-            Level(Rain,bed*RainGain*wet*(1-Mathf.Lerp(Helmet,visor,OnFoot))*.56f*(Home.Indoors ? Home.Gain : Exposure));
+            Level(Rain,bed*RainGain*wet*(1-Mathf.Lerp(Helmet,visor,OnFoot))*.56f*Exposure);
             Rain.panStereo = pan*breeze*.29f;
             Rain.pitch = .86f+.14f*Exposure+.045f*breeze;
 
@@ -261,7 +301,7 @@ namespace Heliopause
                 Gust.Play();
             }
             Gust.panStereo = pan*.65f;
-            Gust.volume = bed*WeatherGain*(1-downpour)*gustGain*Mathf.Sqrt(weather)*.34f*(Home.Indoors ? Home.Gain : Exposure);
+            Gust.volume = bed*WeatherGain*(1-downpour)*gustGain*Mathf.Sqrt(weather)*.34f*windPath;
             float cutoff = Mathf.Min(Home.Cutoff,Hearing.Aperture(Cutoff,Exposure));
             // Dull the distant weather, leaving nearby impacts and warnings clear.
             cloud=Mathf.Lerp(cloud,Immersion(air),1-Mathf.Exp(-7*dt));

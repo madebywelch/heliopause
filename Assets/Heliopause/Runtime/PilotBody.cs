@@ -100,6 +100,7 @@ namespace Heliopause
         static Expedition player;
 
         // The player at this machine stands there without a suit.
+        internal static bool IsBare(Transform suit) => suit.TryGetComponent<PilotBody>(out var wearer) && wearer.outfit==Outfit.None;
         internal static bool Undressed => local && local.outfit==Outfit.None;
 
         [SerializeField] Outfit outfit=Outfit.Field;

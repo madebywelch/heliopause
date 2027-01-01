@@ -95,6 +95,9 @@ namespace Heliopause
 
             yield return Go(nearOne);
             yield return Pulse("finds-1-first-pulse",one);
+            // Past the glow every find has its tag. The quartz stands out, the rest are small.
+            for(float end=Time.time+OreSweep.GlowSeconds+2;Time.time<end;) { Hover(); yield return Frames(1); }
+            Save("finds-1-others-quiet");
             yield return Go(nearTwo);
             yield return Pulse("finds-2-kept-though-farther",one,true);
             game.Map.Follow(game,0,-1);

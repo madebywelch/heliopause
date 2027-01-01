@@ -27,6 +27,8 @@ namespace Heliopause
         internal const float Full=10;
         // Seconds for one whole can, and for the store of a ship that stands at a home or port.
         const float Pour=7, Restock=60, Reach=1.75f, Hold=2.1f;
+        // Without the gun in hand one is mostly just passing by.
+        const float Near=1.3f;
 
         internal float Reserve=Full;
         // Seconds spent, just like the inventory. -1 means an empty bracket.
@@ -205,7 +207,7 @@ namespace Heliopause
             }
             if(slot>=Inventory.BeltSize) return "Tab   Move foam to Quick access";
             if(slot>=0) return pack.Store.Slots[slot].Charge>=Items.Can ? $"Equip empty can in slot {slot+1}" : $"Equip Sealing foam in slot {slot+1}";
-            if(HasGun) return "Take the foam gun by the foam socket";
+            if(HasGun) return "Take the foam gun from its holder aboard";
             if(game.Stores.Holds(Tool.Foam)>0) return "Get Sealing foam from your ship stores";
             if(game.Closet.Holds(Tool.Foam)>0) return game.Hull==ShipType.Swift ? "F at your suit rail to recover foam" : "F at your suit closet for foam";
             if(!MakerPlaces.Of(game.ObservedHull,out _)) return "Use a ship printer for Sealing foam";
@@ -222,20 +224,26 @@ namespace Heliopause
         internal bool Aim(Ray ray)
         {
             aimed=null;
-            AtHolder=ship!=null && ship.Root && ship.HolderHit(ray,Reach,HasGun);
+            bool can=game.Pack.Held==Tool.Foam;
+            float reach=can ? Reach : Near;
+            AtHolder=(can || HasGun) && ship!=null && ship.Root && ship.HolderHit(ray,reach,HasGun);
             if(AtHolder)
             {
-                bool holding=game.Pack.Held==Tool.Foam;
-                Prompt=HasGun ? holding ? "Foam gun in holder" : "E   Take foam gun" :
-                    holding ? "E   Hang foam gun" : "Empty foam gun holder";
+                Prompt=!HasGun ? "E   Hang foam gun" : can ? "Foam gun in holder" : "E   Take foam gun";
                 return true;
             }
             Prompt=null;
             foreach(var socket in new Pair(ship,home))
             {
-                if(socket==null || !socket.Root || !socket.Meets(ray,Reach)) continue;
+                if(socket==null || !socket.Root || !socket.Meets(ray,reach,can)) continue;
                 aimed=socket;
-                bool can=game.Pack.Held==Tool.Foam;
+                // The gun hangs beside the socket, so E takes it from here too.
+                if(socket==ship && !can && HasGun && !(Refills && Room>=.95f))
+                {
+                    AtHolder=true;
+                    Prompt="E   Take foam gun";
+                    return true;
+                }
                 float left=socket==home ? Full : Stock;
                 if(Refills) Prompt=Room>=.95f ? "E   Press a refill into the ship's foam" : $"The ship is full of foam     {CanHint()}";
                 else if(!Powered(socket)) Prompt="Foam socket   No power";
@@ -486,15 +494,16 @@ namespace Heliopause
             // The nozzle of the can sits 184 mm over its grip and reaches 175 mm ahead.
             internal Pose Can => new(Root.TransformPoint(PortAt*.001f+new Vector3(0,-.184f,-.166f)),Root.rotation);
 
-            // Anywhere on the plate, or on the can that hangs before it.
-            internal bool Meets(Ray ray,float reach)
+            // With the can anywhere on the plate, or on the can that hangs before it.
+            // Without it only the port and the glass count, not the frame around them.
+            internal bool Meets(Ray ray,float reach,bool can)
             {
                 var from=Root.InverseTransformPoint(ray.origin);
                 var way=Root.InverseTransformDirection(ray.direction);
                 if(from.z>-.05f || way.z<=.05f) return false;
                 float far=(-.03f-from.z)/way.z;
                 var at=from+way*far;
-                if(far>reach || Abs(at.x-.018f)>.19f || Abs(at.y)>.25f) return false;
+                if(far>reach || Abs(at.x-.018f)>(can?.19f:.115f) || Abs(at.y)>(can?.25f:.17f)) return false;
                 return !Physics.Raycast(ray,out var hit,far-.09f,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore) || hit.collider==pad;
             }
 
@@ -628,9 +637,10 @@ namespace Heliopause
             {
                 var up=Quaternion.Euler(-90,0,0);
                 var c=HeldTools.DrawFoamHead(new(Tube.x,0,Tube.z));
-                // A frame that sits flush, and dark glass in it.
-                c.Body(Alloy,new(18,0,-4),320,444,28,24,5);
-                c.Body(Ink,new(18,0,-18),300,424,4,17,1.5f);
+                Housing(c,18,320,444,50,69);
+                // Dark glass only where something lights up: round the port and behind the store.
+                c.Body(Ink,new(PortAt.x,PortAt.y,-18.8f),90,90,3.6f,45,1);
+                c.Body(Ink,new(Tube.x,Tube.y,-18.8f),80,316,3.6f,10,1);
                 // The port: collar, seal and the hole itself.
                 var p=PortAt;
                 c.Body(Steel,new(p.x,p.y,-24),66,66,14,33,3);
@@ -650,13 +660,10 @@ namespace Heliopause
                 c.Body(Alloy,new(-40,p.y,-42),22,24,30,5,2);
                 c.Body(Alloy,new(28,-60,-34),26,12,34,4,1.6f);
                 c.Body(Alloy,new(64,-190,-34),12,26,34,4,1.6f);
-                for(int x=-1;x<=1;x+=2)
-                    for(int y=-1;y<=1;y+=2) c.Body(Steel,new(18+x*141,y*203,-20),9,9,3,4.5f,1);
                 plate=new Stamp("Foam socket",c);
-                // Backplate, self-sealing inlet and a sprung fork round the can.
+                // Self-sealing inlet and a sprung fork round the can.
                 c=new FreightCasting();
-                c.Body(Alloy,new(-210,0,-4),144,404,28,18,4);
-                c.Body(Ink,new(-212,0,-18),122,380,5,14,2);
+                Housing(c,-215,134,404,0,62);
                 c.Body(Steel,new(-212,52,-24),60,60,14,30,3);
                 c.Body(Boot,new(-212,52,-30),34,34,9,17,2);
                 c.Body(Ink,new(-212,52,-35),22,22,3,11,1);
@@ -682,6 +689,28 @@ namespace Heliopause
                 clear=new Material(Resources.Load<Shader>("MoverGlass")) { name="Foam glass" };
                 glass=Tubing("Sight glass",new[]{ new Vector3(g.x,-152,g.z)*.001f,new Vector3(g.x,152,g.z)*.001f },Wide,24);
                 pipe=Tubing("Clear pipe",course,.0084f,14);
+            }
+
+            // How a unit is held on a wall: a rubber seal that bears on the lining, a flange
+            // screwed down through it, and a pressed cover that carries the fittings.
+            static void Housing(FreightCasting c,float x,float width,float height,float across,float along)
+            {
+                const float rim=16;
+                c.Body(Boot,new(x,0,4.5f),width+4,height+4,11,30,1);
+                c.Body(Alloy,new(x,0,-4.5f),width,height,7,28,1.5f);
+                c.Body(Shell,new(x,0,-13),width-2*rim,height-2*rim,12,rim,4);
+                void Screw(float u,float v) => c.Body(Steel,new(x+u,v,-9),10,10,5,5,1.4f);
+                float side=width*.5f, top=height*.5f;
+                for(int i=-1;i<=1;i+=2)
+                {
+                    for(int k=-1;k<=1;k+=2)
+                    {
+                        Screw(i*(side-14),k*(top-14));
+                        Screw(i*(side-rim*.5f),k*along);
+                        if(across>0) Screw(i*across,k*(top-rim*.5f));
+                    }
+                    if(across==0) Screw(0,i*(top-rim*.5f));
+                }
             }
 
             static Mesh Tubing(string name,IReadOnlyList<Vector3> line,float r,int sides)

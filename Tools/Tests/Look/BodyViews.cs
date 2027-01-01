@@ -477,6 +477,24 @@ namespace Heliopause
             bool Pick(string name) => Only=="body" || Array.IndexOf(Only.Split(','),name)>=0;
             var body=game.transform;
             var start=new Vector3(15,0,-4);
+            if(Only=="body-rest")
+            {
+                Place(start,sunward+38);
+                Helmet(false);
+                game.Pack.Reset();
+                Face(sunward+38,84);
+                yield return Frames(60);
+                Save("body-rest");
+                Press(Key.W);
+                yield return Frames(34);
+                Save("body-rest-walk");
+                Press();
+                Face(sunward+38,33);
+                yield return Grip(Inventory.Tool.Grip);
+                yield return Frames(35);
+                Save("body-rest-tool");
+                yield break;
+            }
             Strip(game.suit,Outfit.None);
             Strip(game.pilot,Outfit.None);
             Place(start,sunward+38);

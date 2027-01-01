@@ -59,7 +59,7 @@ export default {
       body: "Use Look for a closer view or Scan to read the grade of exposed rock. Hold the right mouse button or L2 for either. Switch to Dig and hold the left mouse button or R2 on exposed ore. At “Too close. Step back to dig”, back away until the beam catches the rock. Keep holding as the forked beam jumps to nearby pieces. The hum continues while the beam and loose ore bend around rock edges. Let go before switching modes. A full earth canister still lets you take loose ore. Any extra earth you dig is lost.",
       picture: {
         src: "/claw-hand-dig.webp",
-        alt: "Soil flies from a fresh hole into the open claw. The screen reads DIG.",
+        alt: "The claw points at a fresh hole. Its screen reads DIG and shows 9.5 m³ of soil.",
       },
     },
     {

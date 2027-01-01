@@ -33,7 +33,7 @@ namespace Heliopause
         int serial, streak;
         bool holding, fading;
         float level, progress, contact;
-        float last=-10;
+        float last=-10, leapGain, pullGain;
 
         internal OreAudio(Expedition game,Transform parent)
         {
@@ -88,6 +88,11 @@ namespace Heliopause
             if(Time.time-last>1.5f) streak=0;
             float gain=game.Settings.cues*(game.sounds?game.sounds.Others:1)*Mathf.Lerp(1,.70f,streak/12f);
             float grip=gain*Hearing.Glove(game,glove);
+            // Make room for the pack impact even during a pull already in flight.
+            // Leave the break and ring at the seam in their world position.
+            float bed=game.sounds?game.sounds.GripLevel:1;
+            leap.volume=leapGain*bed;
+            pull.volume=pullGain*bed;
 
             // Bridge the old rule's 100 ms gap only while still pulling on ore.
             // A fresh pull under the same hold marks the leap, even for a guest
@@ -95,7 +100,10 @@ namespace Heliopause
             if(active) contact=Time.time;
             bool live=!spent && (active || holding && aimed && Time.time-contact<.16f && game.Hands.Held(Act.Dig));
             if(live && holding && active && next<progress)
-                Play(leap,pulse,grip*.48f,1.36f*Variation());
+            {
+                leapGain=grip*.48f;
+                Play(leap,pulse,leapGain*bed,1.36f*Variation());
+            }
             if(active) progress=next;
             if(holding && !live) fading=spent;
             holding=live;
@@ -105,7 +113,7 @@ namespace Heliopause
             float duration=live?.055f:fading?.42f:.045f;
             level=Mathf.MoveTowards(level,live?1:0,Time.unscaledDeltaTime/duration);
             beam.pitch=!live && fading?Mathf.Lerp(.57f,1,level):1;
-            beam.volume=grip*.74f*level;
+            beam.volume=grip*.74f*level*bed;
             if(level>0 && beam.clip && !beam.isPlaying) beam.Play();
             if(level==0 && beam.isPlaying) beam.Stop();
 
@@ -124,7 +132,8 @@ namespace Heliopause
             Play(crack,breaks.Next(),loud*.88f,pitch);
             if(ore is not (Matter.Graphite or Matter.Quartz or Matter.Opal or Matter.Diamond))
                 Play(ring,rings.Next(),loud*.34f,pitch*.84f);
-            Play(pull,pulls.Next(),grip*.91f,pitch*Variation(),.046f);
+            pullGain=grip*.91f;
+            Play(pull,pulls.Next(),pullGain*bed,pitch*Variation(),.046f);
         }
     }
 }

@@ -129,7 +129,7 @@ def hulls(part):
     """The ships of host and guest. Only two of one plan can board each other."""
     if part == 'wells':
         return 'Turnstone', 'Kestrel'
-    if part in ('parked', 'first'):
+    if part in ('parked', 'first', 'pump'):
         return 'Swift', 'Swift'
     if os.getenv('CREW_MATCHED') == '1' or part in ('hold', 'freight', 'transit', *LISTENERS):
         return 'Dray', 'Dray'
@@ -800,7 +800,7 @@ if __name__ == '__main__':
     pairs = {'landed': {'CREW_LANDED': '1'}, 'matched': {'CREW_MATCHED': '1'}, 'reverse': {'CREW_REVERSE': '1'},
              'far': {'CREW_LINK': 'delay=.1,jitter=.02,loss=.005'}, 'plants': {'CREW_PLANTS': 'resume', 'CREW_LINK': 'delay=.001'}}
     wanted = sys.argv[1:] or ['pair']
-    modes = (*LISTENERS, 'pair', 'wells', *PARTS, *pairs,
+    modes = (*LISTENERS, 'pair', 'wells', 'pump', *PARTS, *pairs,
              'earlyboard', 'heron', 'freightkeep', 'crowd', 'ten', 'slings', 'parked',
              'wick', 'cases', 'satellites', 'openings', 'touch', 'ladder', 'ladderkeep', 'cave', 'bread',
              'hose', 'seep', 'soak', 'movement')
@@ -823,7 +823,7 @@ if __name__ == '__main__':
                 run.mkdir()
                 # Each check keeps its own player logs.
                 (logs / kind).mkdir()
-                if kind in ('pair', 'wells') or kind in PARTS:
+                if kind in ('pair', 'wells', 'pump') or kind in PARTS:
                     parallel_pair(player, run, logs / kind, PARTS if kind == 'pair' else [kind])
                 elif kind in pairs:
                     before = dict(os.environ)

@@ -177,7 +177,8 @@ namespace Heliopause
             bool tank=new Bounds(GroundPumpView.Tank,new Vector3(1.9f,.85f,2.85f)).IntersectRay(ray,out float d) && d<3;
             bool pump=new Bounds(Vector3.up*.18f,new Vector3(.62f,.45f,.5f)).IntersectRay(ray,out d) && d<3;
             string load=$"Pillow tank   {kit.Grams/(float)Pool.Density(Pool.Oil):0.0} L";
-            string status=!kit.Laid?"Aim at a seep or hole":kit.Grams==GroundPump.Capacity?"Tank full":
+            string status=kit.Grams==GroundPump.Capacity?"Tank full":
+                !kit.Laid?(kit.Grams>0?"Hose recovered":"Aim at a seep or hole"):
                 !kit.Plugged?"No power":game.Drill.PumpStatus;
             if(tank)
             {
@@ -197,7 +198,7 @@ namespace Heliopause
                 var action=kit.Plugged?PumpAction.Unplug:kit.Laid?PumpAction.Lift:PumpAction.Pack;
                 string label=action==PumpAction.Unplug?"Unplug":action==PumpAction.Lift?"Lift hose":"Pack pump";
                 bool blocked=!kit.Laid && kit.Grams>0;
-                TreePrompt=blocked?$"{load}   Empty tank first":$"{status}   {load}   E   {label}";
+                TreePrompt=blocked?$"{load}   Empty the pillow tank into canisters to pack":$"{status}   {load}   E   {label}";
                 if(use && !blocked) Operate(action,kit.Site);
             }
             else if(ray.direction.y<-.05f)

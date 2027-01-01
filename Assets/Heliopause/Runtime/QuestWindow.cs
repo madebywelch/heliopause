@@ -22,6 +22,28 @@ namespace Heliopause
             if(site.Cable.Lies) return LooseCableInReach==site;
             return atShelter || homeFitting==post && (!site.Cable.Plugged || atLever);
         }
+
+        // The quest mark on screen that E works on. A press that reaches nothing
+        // near it says why.
+        const float MarkNear=3.5f, MarkAim=.35f;
+        (Vector3 at,string name,int frame) useMark;
+        bool idleHand;
+        internal static string StepCloser(string name) => "Step closer to the "+name;
+        internal void MarkForUse(Vector3 at,string name) => useMark=(at,name,Time.frameCount);
+
+        void AnswerMissedUse()
+        {
+            // The display draws after this update, so its last mark is a frame old.
+            if(useMark.name==null || Time.frameCount-useMark.frame>1) return;
+            var eye=eyes.transform;
+            var way=useMark.at-eye.position;
+            if(way.sqrMagnitude>MarkNear*MarkNear) return;
+            bool aimed=Vector3.Dot(eye.forward,way)>0 && Vector3.Cross(eye.forward,way).sqrMagnitude<MarkAim*MarkAim;
+            // Elsewhere the same press was meant for the lamp in the hand.
+            if(CanSwitchLamp && !aimed) return;
+            Notify(aimed || way.sqrMagnitude>HandReach*HandReach ? StepCloser(useMark.name) : "Aim at the "+useMark.name);
+        }
+
         internal Quest QuestPin;
         internal float QuestResultUntil;
         internal bool QuestsHidden;
@@ -235,23 +257,36 @@ namespace Heliopause
 
         // Measure and paint the same runs, including controller signs and the
         // space for up to two waypoint signs across the entire logical row.
-        float WrappedLines(Rect box,string text,int size,Color ink,bool draw=true,bool marks=false,bool wrap=true)
+        float WrappedLines(Rect box,string text,int size,Color ink,bool draw=true,bool marks=false,bool wrap=true,bool pin=false)
         {
             text=text.TrimStart(KeyMap.Told);
+            // The sign already includes a little space on its right.
+            if(pin && text.Length>3 && Hands.Drawn(text[0]) && text[1]==' ' && text[2]==' ' && text[3]==' ')
+                text=text.Remove(1,2);
             face.fontSize=size;
             var (first,second)=MarksFor(marks?text:"");
             float y=box.y,advance=size+3;
             for(int start=0;start<text.Length;)
             {
                 int end=text.Length;
-                bool Starts(Match m) => m.Success && m.Index>=start && m.Index<end;
-                while(wrap && end>start)
+                bool Fits(int from,int to)
                 {
+                    bool Starts(Match m) => m.Success && m.Index>=from && m.Index<to;
                     float signs=(Starts(first.word)?advance:0)+(Starts(second.word)?advance:0);
-                    if(PadSigns.Measure(text[start..end],game.Hands.Sony,face)+signs<=box.width-6) break;
+                    return PadSigns.Measure(text[from..to],game.Hands.Sony,face)+signs<=box.width-6;
+                }
+                while(wrap && end>start && !Fits(start,end))
+                {
                     int space=text.LastIndexOf(' ',end-1);
                     if(space<=start) break;
                     end=space;
+                }
+                // Keep a final pair like "side door" together if it fits.
+                if(pin && end<text.Length && text.IndexOf(' ',end+1)<0)
+                {
+                    int split=text.LastIndexOf(' ',end-1);
+                    if(split>start && !(split==start+1 && Hands.Drawn(text[start])) && Fits(split+1,text.Length))
+                        end=split;
                 }
                 if(draw)
                 {
@@ -271,7 +306,7 @@ namespace Heliopause
                         if(!word.Success || word.Index>=end || word.Index+word.Length<=start) return;
                         Run(word.Index,ink);
                         var tint=Landmark.Tint(kind);
-                        if(Starts(word))
+                        if(word.Index>=start)
                         {
                             game.Map.Signs.Draw(new Vector2(x+face.padding.left+size*.5f,y+size*.5f+7),size,kind,tint,word.Value);
                             x+=advance;
@@ -665,7 +700,7 @@ namespace Heliopause
             float x=36,y=HelmGauge?137:36;
             const float width=342;
             string message=done?QuestResult(quest,plan):plan.Current;
-            float height=QuestLines(new Rect(0,0,262,0),message,16,Ivory,false);
+            float height=WrappedLines(new Rect(0,0,262,0),message,16,Ivory,false,marks:true,pin:true);
             bool loading=!done && plan.Ingredient!=Tool.None;
             string key=pad?$"{Hands.Sign(game.Settings.Physical(game.Hands.Context,Btn.Down))}  More":QuestShortcut;
             string route=key+(pad?" > Quests":"   Quests");
@@ -691,7 +726,7 @@ namespace Heliopause
             else if(!done && plan.Machine==HomeKind.Printer)
                 KitImage(QuestPrint(quest),RowIcon(icon));
             else QuestImage(quest,icon);
-            QuestLines(new Rect(x+69,y+48,262,0),message,16,Ivory);
+            WrappedLines(new Rect(x+69,y+48,262,0),message,16,Ivory,marks:true,pin:true);
             if(range>0) QuestLines(new Rect(x+69,y+48+height,262,0),lead,14,Ivory);
             if(below>0) QuestLines(new Rect(x+69,y+48+height+range,262,0),detail,14,water);
             if(!done && (plan.Machine==HomeKind.PowerPost && plan.Stage is QuestStage.Place or QuestStage.Connect or QuestStage.Stow || plan.OvenId!=0))
@@ -771,6 +806,7 @@ namespace Heliopause
                 if(game.Crew.Visiting || game.Hull!=ShipType.Swift || game.AtPrinter() ||
                     !MakerPlaces.Of(game.Hull,out var pose)) return;
                 point=pose.position+pose.rotation*new Vector3(.09f,.28f,.4f);
+                if(!game.Outside) game.MarkForUse(point,"printer");
             }
             else
             {
@@ -799,6 +835,7 @@ namespace Heliopause
                 foreach(var panel in hatch.panels)
                     if(panel.normal.x<0) { point=panel.position; break; }
             }
+            game.MarkForUse(point,"door");
             var mark=DrawPin(w,h,scale,point,"Door",Brass);
             placeTags.Add(mark.icon);
             placeTags.Add(mark.caption);
@@ -1044,7 +1081,7 @@ namespace Heliopause
                 game.Map.Guidance(OceanWorld.World)!=null ||
                 game.Home.Of(site) is not { Awake:true } view || !view.Root) return;
             Vector3 at;
-            string name;
+            string name,use=null;
             bool droppedCable=false,entrance=false;
             if(visorPlan.OvenId!=0)
             {
@@ -1052,6 +1089,8 @@ namespace Heliopause
                 if(!view.Stoves.TryGetValue(id,out var stove) || !stove.root || stove.model is not MakerFurnace ||
                     game.AtFurnace(out var aimed,out var fit) && aimed==view && fit.Id==id) return;
                 entrance=FurnaceEntrance(view,stove.root.localPosition,out at,out name);
+                // The mark at the corner only leads around it.
+                use=!entrance?"furnace":name=="Door around corner"?null:"door";
                 if(!entrance)
                 {
                     at=stove.root.TransformPoint(visorPlan.Output?stove.model.Tray:stove.model.Mouth);
@@ -1074,25 +1113,30 @@ namespace Heliopause
                     if(!game.Home.CableTarget(site,out var port)) return;
                     at=view.Root.TransformPoint(port);
                     name="Ship socket";
+                    use="ship socket";
                 }
                 else if(!stow && (site.Cable.Lies || site.Cable.Carrier>=0))
                 {
                     if(!game.Home.End(site,out var plug,out _,out _)) return;
                     at=view.Root.TransformPoint(plug);
                     droppedCable=site.Cable.Lies;
+                    if(droppedCable) use="power cable";
                     name=droppedCable?"Power cable":game.Crew?.Pilot(site.Cable.Carrier)?.Name??"Crewmate";
                 }
                 else if(site.Cable.Plugged)
                 {
                     at=view.Root.TransformPoint(post.Position+post.Rotation*new Vector3(0,.98f,.055f));
                     name="Power post lever";
+                    use="power post lever";
                 }
                 else
                 {
                     at=view.Root.TransformPoint(HomeField.Outlet(post));
                     name=post.Kind==HomeKind.FieldDoor?"Shelter socket":"Power post";
+                    use=post.Kind==HomeKind.FieldDoor?"shelter socket":"power post";
                 }
             }
+            if(use!=null) game.MarkForUse(at,use);
             var mark=DrawPin(w,h,scale,at,name,Brass,top:178,keepLabel:droppedCable || entrance);
             placeTags.Add(mark.icon);
             placeTags.Add(mark.caption);

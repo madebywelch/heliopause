@@ -762,6 +762,40 @@ namespace Heliopause
                 else if(asked-agreed<6) Say($"the scanner reads {read} and the ground is {truth}, {column.height-y:F1} m down, rock from {column.height-column.head:F1} m");
             }
             Require(asked>300 && named>10 && named<asked && agreed==asked,$"the scanner agrees at {agreed} of {asked} places in the walls, {named} of them ore");
+            // What the lens promises on the lip, the walls and the floor is what the judge pays there.
+            int bare=0, covered=0, empty=0, wrong=0;
+            for(int i=0;i<900;i++)
+            {
+                float t=(float)random.NextDouble()*18-9, up=i%2==0?1.6f:-(float)random.NextDouble()*3.6f-.3f;
+                var from=Here(x+across.x*t,turf+up,z+across.y*t);
+                var way=new Vector3((float)random.NextDouble()-.5f,(float)random.NextDouble()*.7f-(i%2==0?1:.6f),(float)random.NextDouble()-.5f).normalized;
+                if(!Physics.Raycast(from,way,out var hit,12) || !GroundBed.Terrain(hit.collider) || hit.collider.name=="Fractured basalt") continue;
+                var at=game.Rotation*hit.point;
+                var face=new double3(East+at.x,game.Local.Position.y+at.y,North+at.z);
+                float3 inward=game.Rotation*-hit.normal, sight=game.Rotation*way;
+                var read=Strata.Lens(0,face,inward,sight,false,out _,out var to,out float? nearby);
+                var start=face+(double3)(inward*.055f);
+                var field=GroundLedger.FaceField(0,start.x,start.z);
+                var column=field.At(start.x,start.z);
+                var sample=field.Evaluate(start.x,(float)start.y,start.z,column);
+                if(sample.distance>.035f) continue;
+                Strata.Near(0,start.x,start.z,2,near);
+                var bodies=new Unity.Collections.NativeArray<Lode>(near.ToArray(),Unity.Collections.Allocator.Temp);
+                var truth=Lode.At(start.x,(float)start.y,start.z,column.height,column.head,sample.spoil,0,bodies,out _);
+                bodies.Dispose();
+                bool promised=read>=Matter.Quartz && nearby==null, here=promised && math.lengthsq(to)==0, right=here==(truth>=Matter.Quartz);
+                if(promised)
+                {
+                    GroundJudge.Yield paid=default;
+                    GroundJudge.Measure(0,new GroundChange(GroundKind.Dig,GroundForm.Round,start+(double3)to,default,.41f,0,0,only:read),got=>paid=got);
+                    while(!GroundJudge.Idle) { GroundJudge.Tick(); yield return null; }
+                    right&=paid.ore>0 && paid.best==read;
+                    if(here) bare++; else covered++;
+                }
+                else empty++;
+                if(!right && wrong++<6) Say($"the lens reads {read}, {math.length(to):F2} m away, and the face is {truth}, {column.height-start.y:F1} m down");
+            }
+            Require(bare>10 && covered>10 && empty>10 && wrong==0,$"the lens keeps its word, {bare} bare, {covered} covered, {empty} without ore, {wrong} wrong");
             yield return Shot("break-ore",x,z,new(across.x*-9+along.x*7,rise,across.y*-9+along.y*7),new(0,-2.5f,0),60);
             for(int side=-1;side<=1;side+=2)
                 yield return Lit("break-ore-wall"+(side<0?"":"-other"),x,z,new(across.x*-4-along.x*side*1.2f,-2.2f,across.y*-4-along.y*side*1.2f),

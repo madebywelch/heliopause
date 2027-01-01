@@ -1,3 +1,25 @@
+0521
+- Tap or hold E or Square to open Swift's door or your shelter door
+- Tap jump against the rim to climb out of a two-metre pit
+- Press E too far from a quest mark and it says to step closer
+- Low plants on Vesper grow in mats with open ground between
+- A fabric skirt closes the gap under the shelter on uneven ground
+- Inside Swift, the Builder tells you to step outside to build
+- Quest cards keep keys close and wrap words in pairs at the end
+- Aim at the foam socket up close and press E for the foam gun
+- The ore your quest wants stands out, other finds are quieter
+- The oil pump explains how to empty its tank before packing up
+- The scan says how deep covered ore lies and skips dug-out spots
+- Empty hands hang at your sides and swing as you walk
+- Walk past rocks at Swift's stern without getting wedged
+- Your hand pulls back near walls, doors and furnaces
+- Ore and building sounds are clearer. The cable clicks more softly
+- Rain taps on the shelter roof. Swift muffles storm wind
+- Swift's foam gun and store are now screwed and sealed to the wall
+- Rejoining a crew keeps your oil and pump counted once
+- Ferndiver patrols stay clear of Swift's landing area
+- No more broken slivers of paint around Swift's rear engine
+
 0520
 - Stone rings and dark cracks mark Vesper's frozen soil
 - Ferndivers dive for cover when Swift starts or lands nearby

@@ -78,6 +78,9 @@ export function Walkthrough({ guide }: { guide: Entry }) {
             {heading === "Copper by air" && (
               <a href="/almanac/freight/">Ore boxes and Swift’s slings ↗</a>
             )}
+            {heading === "Oil at home" && (
+              <a href="/almanac/liquids/#print-an-oil-pump-aboard-swift">Print an oil pump ↗</a>
+            )}
           </div>
         </section>
       ))}

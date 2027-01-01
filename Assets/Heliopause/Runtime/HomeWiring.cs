@@ -138,7 +138,7 @@ namespace Heliopause
             bool wired=ship.Stage>=HomeShipOrder.Step.Engines;
             var end=wired?aft.Contact:HomeWiring.Loose;
             var facing=wired?aft.Facing:Quaternion.LookRotation(Vector3.down,Vector3.left);
-            if(ship.Carrier>=0 && HeldPlug(v.Site,ship.Carrier,false,out var hand,out var way,out var turn))
+            if(ship.Carrier>=0 && HeldPlug(v.Site,ship.Carrier,false,out var hand,out var way,out var turn,out _))
             {
                 end=Quaternion.Inverse(axes)*(v.Root.TransformPoint(hand-way*.1f)-deck);
                 facing=Quaternion.Inverse(axes)*v.Root.rotation*turn;

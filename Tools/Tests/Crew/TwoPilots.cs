@@ -622,6 +622,7 @@ namespace Heliopause
                 yield return LandedHost();
                 yield break;
             }
+            if(Part=="pump") { yield return SwiftPump(); yield break; }
             if(Part=="wells") { yield return SharedPump(); yield break; }
             pairChecks=PairChecks();
             if(Part is "" or "homes") PacketChecks();

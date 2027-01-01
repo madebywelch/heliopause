@@ -657,9 +657,10 @@ namespace Heliopause
                     if(change.Kind==HomeKind.SolarArray && change.Action==HomeAction.Place)
                         v.Deploy.Add(change.Fitting);
                     if(!HomeShape.Fitted(change.Kind)) v.Rising[change.Key]=(Time.time,Unfold);
-                    Cue(setting.Next(),where,VesselAudio.Answer);
+                    // A crate or fitting often lands 4 to 6 metres from the builder.
+                    Cue(setting.Next(),where,VesselAudio.Answer,3.6f);
                     break;
-                case HomeAction.Bundle:
+                case HomeAction.Bundle: Cue(latching.Next(),where,VesselAudio.Answer,3.6f); break;
                 case HomeAction.Remove: Cue(latching.Next(),where,VesselAudio.Answer); break;
                 case HomeAction.Fold: Cue(sheet,where,.7f); break;
                 case HomeAction.SetState:
@@ -751,11 +752,12 @@ namespace Heliopause
             return true;
         }
 
-        internal void Cue(AudioClip clip,Vector3 at,float gain)
+        internal void Cue(AudioClip clip,Vector3 at,float gain,float near=1.2f)
         {
             if(!clip || game.Settings.steps<=0) return;
             var source=voices[voice=(voice+1)%voices.Length];
             source.transform.position=at;
+            source.minDistance=near;
             source.volume=1;
             source.Strike(clip,gain*game.Settings.steps);
         }
@@ -1518,6 +1520,13 @@ namespace Heliopause
                 }
                 float length=drop[i]-.10f;
                 if(length>.12f) add(Part.Leg,corner-Vector3.up*.08f,Quaternion.identity,new Vector3(1,length,1),Outdoors,key);
+            }
+            // The folding shelter carries its own skirt. Bury the hem below
+            // the lowest placement sample, including dips between the feet.
+            if(site.Parts[key].Kind==HomeKind.FieldFloor && HomeLedger.Relief(site,key,this,out float lowest,out _))
+            {
+                float depth=Clamp(site.Anchor.Level+at.y-lowest+.2f,.15f,HomeShape.HighLeg+.5f);
+                add(Part.FieldSkirt,at-Vector3.up*.018f,Quaternion.identity,new Vector3(1,depth,1),Outdoors,key);
             }
             // Tall legs are tied together on the open sides.
             for(int side=0;side<4;side++)

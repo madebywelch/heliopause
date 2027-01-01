@@ -318,9 +318,13 @@ namespace Heliopause
         // A glove or a knee in loose earth.
         internal void Scrape(float gain) => Handle((scrapes??=new Takes("Footsteps/ScuffLoose",3)).Next(),gain);
         Takes scrapes;
+        float packContact=-1;
+        internal float GripLevel => Mathf.Lerp(.5f,1,Mathf.InverseLerp(.1f,.3f,Time.unscaledTime-packContact));
+
         internal void OreLanded()
         {
             if(!Listening || packHits.Next() is not {} hit) return;
+            packContact=Time.unscaledTime;
             handling.Strike(hit,.65f*game.Settings.cues*Others);
         }
         internal void QuestTap() => Handle(clamp.Next(),.32f*Answer);

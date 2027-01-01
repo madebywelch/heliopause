@@ -113,6 +113,20 @@ namespace Heliopause
             return false;
         }
 
+        // The sign of the ore the quest asks for, or -1 when it asks for none.
+        int SoughtSign => game.QuestsHidden || visorQuest!=game.QuestPin || game.QuestDone(visorQuest) ||
+            visorPlan.Gather==Matter.Air?-1:DepositSigns.Column(PlaceKind.Ore,Crafting.Plain(visorPlan.Gather));
+
+        // Other finds step back while the quest names an ore, and come forward when looked at.
+        bool Subdued(PlaceKind kind,string name)
+        {
+            int sign=DepositSigns.Column(kind,name),sought=SoughtSign;
+            return sought>=0 && sign>=Landmark.Kinds && sign!=sought;
+        }
+
+        static float Gaze(Vector2 at,float w,float h) =>
+            Mathf.Lerp(.9f,.5f,Mathf.InverseLerp(50,140,Vector2.Distance(at,new Vector2(w*.5f,h*.5f))));
+
         bool QuietMark(Vector2 pin,float w,float h,float metres,string name,PlaceKind kind,Color tint)
         {
             var sign=new Rect(pin.x-10,pin.y-10,20,20);
@@ -121,8 +135,9 @@ namespace Heliopause
             ConsiderMark(pin,center,metres,name,tint);
             if((pin-center).sqrMagnitude<18*18) return true;
             placeTags.Add(sign);
-            tint.a=.55f;
-            game.Map.Signs.Draw(pin,17,kind,tint,name);
+            bool subdued=Subdued(kind,name);
+            tint.a=subdued?.4f:.55f;
+            game.Map.Signs.Draw(pin,subdued?13:17,kind,tint,name);
             return true;
         }
 

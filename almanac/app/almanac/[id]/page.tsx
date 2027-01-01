@@ -40,7 +40,11 @@ export default async function Page({ params }: Props) {
   const sections = e.sections
     .filter((s) => id !== "first-flight" || !startupHelp.some((help) => help.heading === s.heading))
     .map((s) => (
-      <section key={s.heading} className="chapter grid md:grid-cols-2 gap-6 items-center">
+      <section
+        key={s.heading}
+        id={s.heading.toLowerCase().replaceAll(" ", "-")}
+        className="chapter grid md:grid-cols-2 gap-6 items-center"
+      >
         <img
           loading="lazy"
           src={`/almanac${s.picture.src}`}
@@ -50,7 +54,11 @@ export default async function Page({ params }: Props) {
         />
         <div>
           <h2>{s.heading}</h2>
-          <p>{s.body}</p>
+          {s.body.split("\n").map((line) => (
+            <p key={line} className="mb-3 last:mb-0">
+              {line}
+            </p>
+          ))}
         </div>
       </section>
     ));

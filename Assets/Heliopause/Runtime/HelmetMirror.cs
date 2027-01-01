@@ -67,7 +67,9 @@ namespace Heliopause
 
         void LateUpdate()
         {
-            if(!game || !game.MayRehearse || game.Paused && !game.AtTitle || waited<3 && ++waited<3 || !Rehearsed() || game.AtTitle) return;
+            if(!game || !game.MayRehearse || game.Paused && !game.AtTitle || waited<3 && ++waited<3) return;
+            // Several batch updates can pass before URP draws its first frame.
+            if(!VolumeManager.instance.isInitialized || !Rehearsed() || game.AtTitle) return;
             float dt=Min(Time.unscaledDeltaTime,.05f);
             clock=Repeat(clock+dt,3600);
             Shader.SetGlobalVector(RainId,new Vector4(clock,0,0,0));

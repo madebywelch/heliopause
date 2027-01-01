@@ -6,6 +6,52 @@ namespace Heliopause
 {
     public static partial class LookViews
     {
+        [LookView("quest-cards")]
+        static IEnumerator QuestCards(Vector3 spot,Vector3 light)
+        {
+            var hud=game.GetComponent<Instruments>();
+            hud.enabled=true;
+            game.Settings.hud=true;
+            typeof(Instruments).GetProperty("ShowFps").SetValue(hud,false);
+            Helmet(false);
+            var site=HomeViews.Cabin(game);
+            game.BeginQuests(null);
+            game.Equip(true);
+            var door=game.steps.HatchBounds;
+            Stand(new Vector3(door.min.x-1.85f,.05f,door.center.z),90,8);
+            game.Feet.Reset();
+            yield return Frames(100);
+            Call(game,"RequestHatch",true);
+            yield return Frames(180);
+            // Replay the four reported instructions through the pinned card renderer.
+            string[] lines={KeyMap.Cap("E")+"   Pick up the power cable.",KeyMap.Cap("W")+"   Walk out through the side door.",
+                "Print the Hand lamp aboard Swift.",Heliopause.Hands.LeftClick+"   Place the furnace on the floor."};
+            foreach(int h in new[]{720,1080})
+            {
+                Resize(h*16/9,h);
+                Stand(new Vector3(door.min.x-1.85f,.05f,door.center.z),90,8);
+                game.Feet.Reset();
+                yield return Frames(30);
+                for(int i=0;i<4;i++)
+                {
+                    if(i==3)
+                    {
+                        game.Home.Locate(site,out var at,out var turn);
+                        Stand(at+turn*new Vector3(4.7f,.05f,1.95f),turn.eulerAngles.y-65,29);
+                        game.Feet.Reset();
+                    }
+                    game.QuestPin=i==3?Quest.Furnace:Quest.Lamp;
+                    yield return Frames(25);
+                    var plan=new QuestPlan(false,i==3?"A furnace at home":"A light to carry","",null,
+                        i<2?"Short 1 glass + 1 wire.":"","","",(false,new QuestStep(lines[i])));
+                    typeof(Instruments).GetField("visorPlan",Instance).SetValue(hud,plan);
+                    typeof(Instruments).GetField("refreshQuest",Instance).SetValue(hud,float.PositiveInfinity);
+                    yield return Frames(5);
+                    Save($"quest-card-{h:D4}-{i+1}");
+                }
+            }
+        }
+
         // A guest exists only while the frame is painted. The network and the game
         // tick never meet a crew without a link.
         [DefaultExecutionOrder(32000)]

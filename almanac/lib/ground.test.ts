@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { expect, it } from "vitest";
-import { hose, ranges, sealing, wells } from "./ground";
+import { hose, pump, ranges, sealing, wells } from "./ground";
 
 const guide = readFileSync("../docs/flight-guide.md", "utf8");
 
@@ -22,6 +22,12 @@ it("reads wells and their tank", () => {
   expect(wells.first).toBe(18);
   expect(wells.prospect).toBe(90);
   expect(wells.time(18)).toBeCloseTo(74.6, 0);
+});
+it("reads the oil pump and its pillow tank", () => {
+  if (!pump) throw Error("Missing pump data");
+  expect(pump).toMatchObject({ flow: 5, kw: 2 });
+  expect(pump.litres).toBeCloseTo(1445.8, 1);
+  expect(pump.minutes).toBeCloseTo(4.8, 1);
 });
 it("reads foam and the edges of the plants", () => {
   if (!ranges || !sealing) throw Error("Missing ground data");

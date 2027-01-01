@@ -135,6 +135,50 @@ namespace Heliopause
             game.enabled=true;
         }
 
+        // Groundcover at eye height around three varied landings of the new Vesper.
+        [LookView("vesper-mats")]
+        static IEnumerator VesperMats(Vector3 spot,Vector3 light)
+        {
+            const string flag="HELIOPAUSE_VARIED_LANDINGS";
+            string previous=Environment.GetEnvironmentVariable(flag);
+            Helmet(false);
+            game.enabled=false;
+            var plants=game.weather.GetComponent<FloraField>();
+            try
+            {
+                Environment.SetEnvironmentVariable(flag,"1");
+                game.SelectTerrain(4);
+                for(uint seed=1;seed<=3;seed++)
+                {
+                    Call(game,"MoveSite",seed);
+                    game.weather.DebugPanel.Set(game,WeatherPreset.Clear);
+                    for(int i=0;i<60;i++)
+                    {
+                        game.weather.Simulate(game,1f/60);
+                        plants.Refresh(false);
+                        yield return Frames(1);
+                    }
+                    plants.Refresh(true);
+                    var site=LandingSite.Current;
+                    Debug.Log($"LOOK mats seed {seed} at {site.East},{site.North} groundcover {plants.Population(2)} standing, {plants.Count(2)} drawn");
+                    var up=Quaternion.Inverse(game.Rotation)*Vector3.up;
+                    for(int k=0;k<2;k++)
+                    {
+                        float a=(60+180*k)*Mathf.Deg2Rad;
+                        double e=site.East+22*Math.Sin(a),n=site.North+22*Math.Cos(a);
+                        double te=e+14*Math.Sin(a),tn=n+14*Math.Cos(a);
+                        yield return Still($"mats-{seed}-{k}",Place(e,n,OceanWorld.Height(e,n)+1.7f),
+                            Place(te,tn,OceanWorld.Height(te,tn)+.5f),up,62);
+                    }
+                }
+            }
+            finally
+            {
+                Environment.SetEnvironmentVariable(flag,previous);
+                game.enabled=true;
+            }
+        }
+
         [LookView("vesper-landings")]
         static IEnumerator VesperLandings(Vector3 spot,Vector3 light)
         {

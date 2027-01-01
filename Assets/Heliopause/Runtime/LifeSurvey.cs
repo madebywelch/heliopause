@@ -252,6 +252,19 @@ namespace Heliopause
             return best;
         }
 
+        // Patrols run after the survey has moved on to another square. Use
+        // the full list here, since a border can reach across a square edge.
+        internal static float PatrolRadius(double east,double north,float reach)
+        {
+            foreach(var (x,z) in LandingSite.Clearings)
+            {
+                if(Math.Abs(x-east)>=reach+Glade) continue;
+                float distance=Apart(x-east,LifeLand.Nearest(z,north)-north);
+                reach=Math.Min(reach,Math.Max(0,distance-Glade));
+            }
+            return reach;
+        }
+
         static IEnumerable<int> Hollows(Deme d)
         {
             if(!LifeNiche.Native(Reedhart,World) || !LifeNiche.Embodied(Reedhart)) yield break;

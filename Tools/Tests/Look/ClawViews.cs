@@ -83,6 +83,72 @@ namespace Heliopause
             UnityEngine.Object.Destroy(image);
         }
 
+        [LookView("claw-shelter")]
+        static IEnumerator ClawShelter(Vector3 spot,Vector3 light)
+        {
+            yield return Home();
+            Helmet(false);
+            var hud=game.GetComponent<Instruments>();
+            hud.enabled=true;
+            typeof(Instruments).GetProperty("ShowFps").SetValue(hud,false);
+            var pack=game.Pack;
+            pack.Reset();
+            pack.Store.Clear();
+            var tools=new[]{Tool.Grip,Tool.Lamp,Tool.Kit};
+            for(int i=0;i<tools.Length;i++) pack.Store.Slots[i]=ItemStack.Of(tools[i]);
+            pack.Store.Revision++;
+            var site=HomeViews.ToolShelter(game);
+            game.Home.Locate(site,out var origin,out var axes);
+            Stand(origin+axes*new Vector3(-.75f,.05f,-.4f),axes.eulerAngles.y,0);
+            yield return Frames(90);
+            var eye=game.eyes.transform;
+            for(int i=0;i<=tools.Length;i++)
+            {
+                if(i==tools.Length)
+                {
+                    pack.Use(game,i-1);
+                    site.Cable=new HomeCable { Carrier=game.FreightPeer, Ship=-1 };
+                }
+                else
+                {
+                    if(pack.Held!=tools[i]) pack.Use(game,i);
+                    if(tools[i]==Tool.Lamp && !pack.LampOn) pack.SwitchLamp(game);
+                }
+                foreach(var (label,yaw,pitch) in new[]{("wall",90f,7f),("door",180f,8f),("furnace",0f,38f)})
+                {
+                    game.Home.Locate(site,out origin,out axes);
+                    var forward=axes*Quaternion.Euler(0,yaw,0)*Vector3.forward;
+                    var from=origin+axes*new Vector3(0,1.25f,-.45f);
+                    var hit=Physics.RaycastAll(from,forward,3,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore)
+                        .Where(h=>h.collider!=game.GetComponent<CharacterController>()).OrderBy(h=>h.distance).First();
+                    var feet=hit.point-forward*.30f-axes*Vector3.up*1.2f;
+                    Stand(feet,axes.eulerAngles.y+yaw,pitch);
+                    yield return Frames(32);
+                    var item=i==tools.Length?"cable":tools[i].ToString().ToLowerInvariant();
+                    var hand=eye.Find("Hand instruments");
+                    float gap=Vector3.Dot(hit.point-eye.position,forward);
+                    float depth=0;
+                    void Measure(Bounds b,Matrix4x4 matrix)
+                    {
+                        for(int k=0;k<8;k++)
+                        {
+                            var v=b.center+Vector3.Scale(b.extents,new Vector3((k&1)==0?-1:1,(k&2)==0?-1:1,(k&4)==0?-1:1));
+                            depth=Mathf.Max(depth,Vector3.Dot(matrix.MultiplyPoint3x4(v)-eye.position,forward));
+                        }
+                    }
+                    if(i<tools.Length)
+                    {
+                        foreach(var mesh in hand.GetComponentsInChildren<MeshRenderer>())
+                            if(mesh.enabled) Measure(mesh.localBounds,mesh.localToWorldMatrix);
+                    }
+                    else if(game.Home.End(site,out var tip,out var way,out var turn,out float scale))
+                        Measure(HomeParts.Of(HomeParts.Part.Plug,0).bounds,Matrix4x4.TRS(origin+axes*(tip-way*(.1f*scale)),axes*turn,Vector3.one*scale));
+                    Debug.Log($"LOOK shelter {label} {item} held={game.Tools.Current} gap={gap:F3} depth={depth:F3} clearance={gap-depth:F3}");
+                    Save($"shelter-{label}-{item}");
+                }
+            }
+        }
+
         [LookView("claw-hand")]
         static IEnumerator ClawHand(Vector3 spot,Vector3 light)
         {

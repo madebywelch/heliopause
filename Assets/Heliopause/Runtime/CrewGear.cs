@@ -230,7 +230,7 @@ namespace Heliopause
             state.Building=homes.Building;
             state.BuyingPrint=homes.BuyingPrint;
             state.PaidPrint=homes.PaidPrint;
-            state.Dipping=crew.Get<CrewWells>().Dipping;
+            state.Dipping=crew.Get<CrewWells>().OilOrder;
             bool changed=state.Held!=told.Held || state.Held==Tool.Grip &&
                 (state.Selected!=told.Selected || state.Mode!=told.Mode);
             state.BeforeSelection=changed?crew.Get<CrewTerrain>().Submitted:told.BeforeSelection;
@@ -283,7 +283,7 @@ namespace Heliopause
             if(!State.Read(reader,out var state)) return Verdict.Malformed;
             // A reconnect can replay the pack from before the receipt reached its pilot.
             if(crew.IsHost && number!=0 && crew.Get<CrewHomes>()?.Settled(source,number)!=false) return Verdict.Ignored;
-            if(crew.IsHost && dip!=0 && crew.Get<CrewWells>()?.Settled(source,dip)!=false) return Verdict.Ignored;
+            if(crew.IsHost && dip!=0 && crew.Get<CrewWells>()?.OilSettled(source,dip)!=false) return Verdict.Ignored;
             state.BeforeSelection=before;
             state.Building=number;
             state.BuyingPrint=buying;

@@ -1,3 +1,4 @@
+using Unity.Mathematics;
 using UnityEngine;
 
 namespace Heliopause
@@ -54,6 +55,8 @@ namespace Heliopause
         // An animal under the mark that could be read, before anyone aims.
         public bool Sighted { get; private set; }
         public float? Assay { get; private set; }
+        // Where the ore lies when it is not at the mark itself.
+        internal string Where { get; private set; }
         // The roof of a hidden stock. It names no metal and has no grade.
         public bool Leached { get; private set; }
         FloraField flora;
@@ -83,6 +86,7 @@ namespace Heliopause
             MarineDepth=null;
             MarineJuvenile=false;
             Assay=null;
+            Where=null;
             Leached=false;
         }
 
@@ -347,7 +351,8 @@ namespace Heliopause
                     return;
                 }
             }
-            var ore=SurfaceOre(hit,east,north,p.y+game.Local.Position.y,out float grade,out float? nearby);
+            var ore=SurfaceOre(hit,new(east,p.y+game.Local.Position.y,north),game.Rotation*-hit.normal,game.Rotation*ray.direction,
+                out float grade,out var way,out float? nearby);
             if(ore==Matter.Rock)
             {
                 Name="Bleached rock";
@@ -358,19 +363,26 @@ namespace Heliopause
             }
             if(ore<Matter.Quartz) return;
             ReadOre(ore,grade,limit,clarity);
-            if(nearby is float offset) Detail=offset<.05f?"Nearby":$"Nearby · {offset:0.0} m from aim";
+            float deep=math.length(way);
+            if(nearby is float offset)
+            {
+                Detail=offset<.05f?"Nearby":$"Nearby · {offset:0.0} m from aim";
+                Where=offset<.05f?"Nearby":$"{offset:0.0} m beside";
+            }
+            else if(deep>=.1f) Detail=Where=$"{deep:0.0} m "+(way.y<-.9f*deep?"down":"in");
         }
 
-        internal static Matter SurfaceOre(RaycastHit hit,double east,double north,float height,out float grade,out float? nearby)
+        internal static Matter SurfaceOre(RaycastHit hit,double3 face,float3 inward,float3 sight,out float grade,out float3 way,out float? nearby)
         {
             bool rock=hit.collider.name=="Fractured basalt";
             var tag=rock?hit.textureCoord:default;
             var ore=(Matter)Mathf.RoundToInt(tag.y);
             nearby=null;
+            way=default;
             grade=tag.x;
             int world=OceanWorld.World;
             if(rock && (ore!=Matter.Air || !Strata.Regional(world))) return ore;
-            return Strata.Lens(world,east,north,height,rock,out grade,out nearby);
+            return Strata.Lens(world,face,inward,sight,rock,out grade,out way,out nearby);
         }
 
         void ReadOre(Matter ore,float grade,float distance,float clarity)

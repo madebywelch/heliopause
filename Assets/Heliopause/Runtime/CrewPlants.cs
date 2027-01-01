@@ -997,6 +997,7 @@ namespace Heliopause
             var layer=layers[kind];
             RootOffset(c.planet,kind,c.x,c.z,c.site,layer.rows,layer.side/(float)layer.rows,
                 out _,out float u,out float v);
+            if(Matted(c.planet,kind)) MatRoot(c.x,c.z,ref u,ref v,out _);
             ref var plot=ref plots[slot];
             plot=new Browse {planet=c.planet,terrain=c.seed,remaining=remaining,clipped=c.clipped,
                 clippedAt=c.time,renewal=c.renewal,radius=1.05f,
