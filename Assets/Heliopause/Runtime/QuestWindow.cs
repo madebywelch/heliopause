@@ -701,7 +701,7 @@ namespace Heliopause
         {
             bool bunk=visorQuest==Quest.Iron && game.Seat==Expedition.Station.Berth && !game.Flying &&
                 game.Map.Guidance(OceanWorld.World)==null;
-            if(questCard.width==0 || !(visorPlan.Door || bunk) || game.QuestDone(visorQuest) || game.Outside ||
+            if(questCard.width==0 || !(visorPlan.Door || bunk) || game.QuestDone(visorQuest) ||
                 game.InOrbit || game.Crew.Visiting || game.Hull!=ShipType.Swift ||
                 (!bunk && game.Seat!=Expedition.Station.Walking) || !CanShowPin(allowBunk:true)) return false;
             if(!game.PointingAtDoor) DoorMark(w,h,scale);
@@ -986,13 +986,14 @@ namespace Heliopause
             else
             {
                 if(!HomeField.Cold(site) || game.PointingAtCable(site,post.Id)) return;
-                if(game.Home.Carried==site)
+                bool stow=game.Home.Carried==site && game.Home.HighPort(site);
+                if(game.Home.Carried==site && !stow)
                 {
                     if(!game.Home.CableTarget(site,out var port)) return;
                     at=view.Root.TransformPoint(port);
                     name="Ship socket";
                 }
-                else if(site.Cable.Lies || site.Cable.Carrier>=0)
+                else if(!stow && (site.Cable.Lies || site.Cable.Carrier>=0))
                 {
                     if(!game.Home.End(site,out var plug,out _,out _)) return;
                     at=view.Root.TransformPoint(plug);

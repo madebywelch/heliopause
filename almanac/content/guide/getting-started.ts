@@ -7,7 +7,7 @@ import { photos } from "../../lib/home";
 export default {
   name: "Getting started",
   since: "0399",
-  changed: "0490",
+  changed: "0491",
   keywords: ["first hour", "beginner", "new player", "walkthrough"],
   summary: "Your first hour on Vesper starts aboard Swift.",
   action:
@@ -102,13 +102,13 @@ export default {
     },
     {
       // QuestText.cs (MeltCost, WorkshopShort, Heat), JourneyNext.cs (Workshop).
-      // Runtime/JourneyStart.cs (bay), Journey.cs (BaySchist), PlaceMap.cs (RememberHome), QuestText.cs (AtOre, OreFlight, DigGraphite, LandingStep).
+      // Runtime/JourneyStart.cs (bay), Journey.cs (BaySchist), PlaceMap.cs (RememberHome), QuestText.cs (AtOre, OreFlight, DigGraphite, SurfaceFlight, ReleaseThrust, LandingStep).
       heading: "Find graphite",
       picture: {
         src: "/drawing-0466-survey.webp",
         alt: "At the main landing site, quartz lies north of Swift, graphite farther north and copper southeast.",
       },
-      body: "When “Find graphite” appears on your visor, return to Swift. Press E or Square to sit at the helm. Check the left screen for Ore. If it reads Wildlife, switch with N or D-pad down → More → Scanner mode. Scan for ore with Tab or D-pad down → More → Scan pulse. Look for two stacked layers beside “Graphite” on the left screen. Follow the Graphite arrow. On journeys started from build 0466 it points about 600 to 700 m from your landing site. Older saves can put graphite farther away.\nStart the engines with I or D-pad left. Hold Space or R2 to lift off. When the visor says to climb, keep holding to clear the trees. Turn left or right as shown with the mouse or right stick. Fly forward with W or the left stick.\nWhen the visor says to brake, tap X or Circle. Wait for Swift to slow down. If the gear is up, lower it with L or D-pad up. Over flat, dry ground, hold only C or L2 until touchdown. Let go before touchdown to hover.\nPress F or Triangle to leave the helm. Follow the arrow to the side door. Outside, the arrow points to the ore. Look for dark Graphite schist under the stacked layers. Select Dig on the multi-tool. If the visor shows a depth in metres, keep digging at the Graphite mark until you collect one lump. Otherwise dig the exposed rock.",
+      body: "When “Find graphite” appears on your visor, return to Swift. Press E or Square to sit at the helm. Check the left screen for Ore. If it reads Wildlife, switch with N or D-pad down → More → Scanner mode. Scan for ore with Tab or D-pad down → More → Scan pulse. Look for two stacked layers beside “Graphite” on the left screen. Follow the Graphite arrow. On journeys started from build 0466 it points about 600 to 700 m from your landing site. Older saves can put graphite farther away.\nStart the engines with I or D-pad left. Hold Space or R2 to lift off. When the visor says to climb, keep holding to clear the trees. If you’re upside down, press R once or choose D-pad down → More → Level the ship. Wait for Swift to level out. If prompted to turn, use the mouse or right stick. Fly forward with W or the left stick.\nWhen the visor or flight panel says to brake, release thrust and tap X or Circle once. At BRAKING, wait. Follow the next cue to resume flying or land. If the gear is up, lower it with L or D-pad up. Over flat, dry ground, hold only C or L2 until touchdown. Let go before touchdown to hover.\nPress F or Triangle to leave the helm. Follow the arrow to the side door. Outside, the arrow points to the ore. Look for dark Graphite schist under the stacked layers. Select Dig on the multi-tool. If the visor shows a depth in metres, keep digging at the Graphite mark until you collect one lump. Otherwise dig the exposed rock.",
     },
     {
       // QuestText.cs (ReturnHome, SurfaceFlight, LandingStep, LeaveShip), PlaceMap.cs (HomeLabel), HomeLedger.cs (HomeCable.Length).
@@ -117,7 +117,7 @@ export default {
         src: "/start-door.webp",
         alt: "Swift on her landing gear with the steps down.",
       },
-      body: "Back at the helm, follow the visor to Home or the name you gave your shelter. Start the engines and lift off. Follow the turns and climb when prompted. At the brake cue, tap X or Circle once. Release W or centre the left stick while Swift slows.\nLower the gear with L or D-pad up if needed. Hold C or L2 over flat ground to land. Park with Swift’s left side within 30 m of the shelter socket. When Swift settles, press F or Triangle to stand. Follow the arrow to the side door and press E or Square to open it.",
+      body: "Back at the helm, follow the visor to Home or the name you gave your shelter. Start the engines and lift off. Follow the turns and climb when prompted. At the brake cue, release W or centre the left stick. Let go of any climb or descent control. Tap X or Circle once and wait for Swift to slow down.\nLower the gear with L or D-pad up if needed. Hold C or L2 over flat ground to land. Park with Swift’s left side within 30 m of the shelter socket. When Swift settles, press F or Triangle to stand. Follow the arrow to the side door and press E or Square to open it.",
     },
     {
       // ShipType.cs (Swift.Side and Swift.Port), QuestText.cs (Heat, Quest.Power, Quest.Steel), HomeCraft.cs, HomeBoard.cs (Lever).

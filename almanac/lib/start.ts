@@ -40,6 +40,28 @@ const bindings =
 // In 0255 only test scenes assign HandsTools.cs's ChangeToolMode callback.
 export const deeds = bindings.filter((d) => d.id !== "foot.tools");
 
+// QuestText.cs (SurfaceFlight, ReleaseThrust), Avionics.cs, Hands.cs and Expedition.cs (Leveling).
+export const flightCues = [
+  {
+    heading: "When Swift says BRAKE NOW",
+    keywords: ["terrain warning", "falling", "braking", "ore quest"],
+    body: "On the way to ore or home, a brake warning takes priority over the climb or landing cue. At BRAKE or BRAKE NOW, release thrust, including climb or descent. Tap X or Circle once.\nIf Swift already says BRAKING, leave the controls alone. A second tap on Circle releases the brake. Wait for the next quest instruction.",
+    picture: {
+      src: "/drawing-0491-brake.webp",
+      alt: "At BRAKE NOW, release thrust and tap X or Circle once. At BRAKING, wait.",
+    },
+  },
+  {
+    heading: "When Swift is upside down",
+    keywords: ["inverted", "roll", "level out", "turn cue"],
+    body: "In flight, watch for “Level Swift” in place of a turn. Press R once. On a controller, press D-pad down and choose More → Level the ship.\nWhile the quest says “Wait for Swift to level out”, keep the mouse or right stick still. Steering or pressing R again cancels the manoeuvre. When Swift levels out, the quest tells you to turn or fly ahead.",
+    picture: {
+      src: "/drawing-0491-level.webp",
+      alt: "An inverted horizon turns upright. Press R once and wait for the ground to settle below the sky.",
+    },
+  },
+];
+
 // GroundGrid.cs, Weather.Sight, ShipRadar.shader, KeyMap.cs and Hands.cs.
 // Swift uses the default ranges in ShipType.cs and LifeDetector.cs.
 export const terrainRadar = [

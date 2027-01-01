@@ -3,7 +3,7 @@
 // Rumble.cs, HandsFeel.cs, TrikeAudio.cs and SettingsTable.cs (Comfort). Pictures: Snapshots.cs, HandsPad.cs, ShotReview.cs.
 import { omitted } from "../../lib/game";
 import { photos } from "../../lib/home";
-import { deeds, limits, suits, terrainRadar } from "../../lib/start";
+import { deeds, flightCues, limits, suits, terrainRadar } from "../../lib/start";
 
 const field = suits.find((s) => s.name === "Field suit");
 // Keep these answers in the game export and search while the website shows them on Launch help.
@@ -46,7 +46,7 @@ export default {
     ...suits.map((s) => s.name),
   ],
   since: "0008",
-  changed: "0486",
+  changed: "0491",
   related: [
     "swift",
     "soil-press",
@@ -168,6 +168,7 @@ export default {
         alt: "The flight panel shows AUTOPILOT ENGAGED above the speed readout and BRAKING below it.",
       },
     },
+    ...flightCues,
     ...terrainRadar,
     {
       // Runtime/Expedition.cs (Flight, GearWarnings), ProximityFlight.cs, VesselAudio.cs.

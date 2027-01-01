@@ -2,6 +2,7 @@ import { builds } from "./builds";
 import { entries } from "./entries";
 
 const buildPictures: Record<string, [string, string]> = {
+  "0491": ["swift", "/drawing-0491-level.webp"],
   "0490": ["getting-started", "/tool-box-ground.webp"],
   "0489": ["power-post", "/0458-post.webp"],
   "0487": ["getting-started", "/start-door.webp"],
@@ -104,6 +105,8 @@ export function buildPicture(number: string) {
 
 // Pick the picture of the action when the entry cover shows something else.
 const illustrations: [string, string, string?][] = [
+  ["When Swift is upside down", "swift", "/drawing-0491-level.webp"],
+  ["The quest now says to brake", "first-flight", "/drawing-0491-brake.webp"],
   ["After the hand lamp, fly copper", "getting-started", "/0484-copper.webp"],
   ["Holding E to take the helm", "swift", "/helm.webp"],
   ["The power post recipe", "power-post", "/0458-post.webp"],

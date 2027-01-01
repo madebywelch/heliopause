@@ -404,6 +404,16 @@ namespace Heliopause
 
         internal bool Port(HomeSite site,int ship,out Vector3 local) => CableReach(site,ship,out local)==HomeRefusal.None;
 
+        // A long sight line alone can mean poor aim. Only redirect the pilot
+        // when Swift's socket faces sky and even the vertical gap beats hand reach.
+        internal bool PortFacesSky => game.Hull==ShipType.Swift && game.Crew?.Visiting!=true &&
+            (game.Rotation*game.Hull.Port.Facing*Vector3.forward).y>.7f;
+
+        internal bool HighPort(HomeSite site) => PortFacesSky && Settled(game.FreightPeer) &&
+            Fed(game.FreightPeer)==null && Port(site,game.FreightPeer,out _) &&
+            (!game.Outside || (game.Rotation*(game.Hull.Port.Contact-game.eyes.transform.position)).y>
+                Expedition.HandReach);
+
         // Choose a socket before the carrier walks up to it. AtPort also checks hand reach.
         internal bool CableTarget(HomeSite site,out Vector3 local)
         {
@@ -1265,6 +1275,7 @@ namespace Heliopause
             if(!game.Model && game.Crew?.Active!=true) return $"This ship has no ground port     E at the {source} to stow";
             // The cover opens before the pilot can use the socket. Keep E at normal reach.
             var eye=game.eyes.transform;
+            if(HighPort(site)) return $"Ground port too high. Stow the cable at the {source}.";
             if(AimPort(new Ray(eye.position,eye.forward),out _,PowerPort.Approach)) return HomeLedger.Explain(HomeRefusal.Reach);
             Drawn(site,Into(site,game.transform.position),out float length,out _);
             float left=HomeCable.Length-length;

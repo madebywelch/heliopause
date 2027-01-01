@@ -11,7 +11,7 @@ export default {
   keywords: ["worlds", "planets", "starting planet", "first planet", "cave"],
   order: 2,
   since: "0008",
-  changed: "0483",
+  changed: "0491",
   related: ["liquids", "system", "ochre", "lumen", "rime"],
   summary: "Vesper is the green planet where a new journey begins.",
   action: "Follow the red stones across the valley to find iron for your first steel.",
@@ -52,8 +52,9 @@ export default {
       },
     },
     {
+      // LandingSite.cs (SurveyHome), ReliefMap.cs (DefaultTerrain), LandingBake.cs (FitsCrew).
       heading: "The iron trail",
-      body: "In the western bay, look across the landing clearing for a herd within walking distance. Check ahead of Swift for rust-red iron rocks. Swift’s map already names the graphite, quartz and copper deposits. Your starting 180 kg of supplies will cover a furnace and the post that feeds it power.",
+      body: "In the western bay, look across the landing clearing for a herd within walking distance. Check ahead of Swift for rust-red iron rocks. Swift’s map already names the graphite, quartz and copper deposits. Your starting 180 kg of supplies will cover a furnace and the post that feeds it power.\nIn the terrain preview, a crew host starts in the same clearing as a solo pilot with the same starting seed.",
       picture: {
         src: "/reef.webp",
         alt: "Red rock breaks through the soil in a line between the trees.",

@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 260">
+<title>Level Swift once, then wait for the horizon</title>
+<defs>
+  <clipPath id="rim"><circle r="69"/></clipPath>
+  <g id="view" clip-path="url(#rim)">
+    <circle r="69" fill="#327995"/>
+    <circle cx="26" cy="-33" r="13" fill="#fff0bd"/>
+    <path fill="#93c9bd" d="M-72 0L-34-25 -15-10 0-17 47 4 74-8V71H-72Z"/>
+    <path fill="#397661" d="M-72-8Q-30 15 21 2T72 5V71H-72Z"/>
+    <path fill="#1c5049" d="M-70 8Q25 38 75 10V71H-70Z"/>
+    <path d="M-45 0H-14L0 9 14 0H45" stroke="#10212b" stroke-width="8" fill="none"/>
+    <path d="M-45 0H-14L0 9 14 0H45" stroke="#fff" stroke-width="3" fill="none"/>
+  </g>
+</defs>
+<rect width="400" height="260" fill="#10212b"/>
+<use href="#view" transform="translate(91 96) rotate(180)"/>
+<use href="#view" transform="translate(309 96)"/>
+<path d="M176 96H223L206 79M223 96L206 113" stroke="#ffc66c" fill="none" stroke-width="6" stroke-linejoin="round"/>
+<rect x="30" y="189" width="43" height="41" rx="7" fill="#fff0bd"/>
+<g font-family="sans-serif" font-weight="bold" font-size="25" text-anchor="middle" fill="#eafaf7">
+  <text x="52" y="218" fill="#10212b">R</text>
+  <text x="116" y="218">once</text>
+  <text x="309" y="218">Wait</text>
+</g>
+</svg>

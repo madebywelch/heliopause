@@ -208,6 +208,26 @@ namespace Heliopause
             return drums;
         }
 
+        static float WallDepth(float high) => 1.25f * high + 1;
+
+        // The lattice extends a row past the wall to close the last cells. Bend
+        // the last slabs into the soil, keeping their feet fixed. Ease the outer
+        // corners inside the clearance circle even after wear and swell. A hard
+        // clamp would flatten whole triangles against the edge.
+        static float3 FitWall(float3 p, Form form)
+        {
+            float depth = WallDepth(form.High);
+            float fold = smoothstep(.35f * depth, depth - 1, -p.z);
+            p.y = lerp(p.y, -4.5f, .8f * fold);
+            float radius = length(p.xz), start = form.Reach - 2;
+            if (radius > start)
+            {
+                float excess = radius - start;
+                p.xz *= (start + 2 * excess / (2 + excess)) / radius;
+            }
+            return p;
+        }
+
         // A rim: slender columns below and a hard blunt cap above. Behind it the back of
         // the flow runs down into the hill in broken steps, so one can walk up there.
         static List<Drum> Wall(ref Unity.Mathematics.Random random, int form)
@@ -220,8 +240,7 @@ namespace Heliopause
 
             // Neighbouring blocks share the dip of the flow. At three metres
             // between centres even a modest change in dip can leave a waist-high
-            // step, so the breaks are small. CragRule sinks the wall until the hill
-            // covers the last row. Steeper, the back would stand up as a ramp.
+            // step, so the breaks are small. Keep the upper slope walkable.
             const float dip = .35f;
             float Back(float z) => .78f * high + dip * z;
             void Slab(float2[] rim, float2 p, float offset)
@@ -245,14 +264,15 @@ namespace Heliopause
                 else Stack(drums, ref random, rim, p, top, beds, .07f, .02f, default, .10f, .03f);
             }
 
-            float deep = 1.25f * high + 1;
-            sites = Lattice(ref random, float2(half, deep), 3, .33f);
+            float deep = WallDepth(high);
+            const float pitch = 3;
+            sites = Lattice(ref random, float2(half, deep), pitch, .33f);
             beds = Beds(ref random, high, 2.6f, 4.5f);
             for (int k = 0; k < sites.Count; k++)
             {
                 float2 p = sites[k];
                 float back = Front(p.x) - p.y;
-                if (abs(p.x) > half || Back(p.y) < -1 || (p.y > 0 && back < 1)) continue;
+                if (abs(p.x) > half || p.y < -deep - .5f * pitch || (p.y > 0 && back < 1)) continue;
                 if (Cell(sites, k, .05f, 3.4f) is not { } rim) continue;
                 if (p.y <= 0)
                 {
@@ -398,7 +418,8 @@ namespace Heliopause
             void Add(float3 p, float worn, float2 way)
             {
                 cut.straight.Add(p);
-                cut.points.Add(p + Swell(p, form, level == 0));
+                float3 point = p + Swell(p, form, level == 0);
+                cut.points.Add(Forms[form].Kind == Kind.Wall ? FitWall(point, Forms[form]) : point);
                 cut.tint.Add(new Color32(255, (byte)(255 * worn), Packed(way.x), Packed(way.y)));
             }
         }

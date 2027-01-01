@@ -500,9 +500,32 @@ namespace Heliopause
             bool home=room && !away;
             // Tab scans at the helm. The pack and placement controls are on foot.
             bool onSite=home && Outside && Seat!=Station.Helm;
+            QuestStep? RecoverPort()
+            {
+                if(!home || !socket || site.Cable.Plugged || site.Cable.Carrier>=0 && Home.Carried!=site) return null;
+                if(Hovering)
+                {
+                    if(Seat!=Station.Helm || InOrbit || Hull!=ShipType.Swift || Crew?.Visiting==true) return null;
+                    if(Leveling && !SafeBraking) return "Let Swift level out.";
+                    if(!Home.PortFacesSky) return null;
+                }
+                else if(!Home.HighPort(site)) return null;
+
+                if(Home.Carried==site) return Cable(shelter?
+                    "Ground port too high. Stow the cable by the shelter door.":
+                    "Ground port too high. Stow the cable at the power post.");
+                if(Outside) return new QuestStep("Ground port too high. Return to the helm to level Swift.",door:true);
+                if(FrameStep() is string repair) return new QuestStep(repair,brace:true);
+                if(Seat!=Station.Helm) return new QuestStep(helm,helm:true);
+                if(!EngineOn) return $"{FlightKey("I",Btn.Left)}   Start the engines.";
+                if(!Hovering || Local.Lifting || Local.Tumbling || Local.Embedded)
+                    return $"Hold {FlightKey("Space",Btn.R2)} to lift clear of the ground.";
+                return pad?$"{more}   Choose More, then Level the ship.":$"{FlightKey("R",Btn.List)}   Level Swift.";
+            }
             QuestStep ReturnHome()
             {
                 if(!room) return "Place the building.";
+                if(idQuest!=Quest.Furnace && tray!=null && !powered && RecoverPort() is QuestStep recover) return recover;
                 // HOLD can keep flight active at zero clearance. Finish the landing
                 // before judging the cable, even outside the usual approach radius.
                 if(home && idQuest==Quest.Power && Seat==Station.Helm && !InOrbit && !WaterSite)
@@ -529,6 +552,8 @@ namespace Heliopause
             }
             QuestStep Connect()
             {
+                if(RecoverPort() is QuestStep recover) return recover;
+                if(idQuest==Quest.Room && home && !onSite && site.Cable.Carrier<0 && !site.Cable.Plugged) return ReturnHome();
                 bool port=Home.CableTarget(site,out _);
                 if(site.Cable.Carrier==FreightPeer && !port) return "Swift is too far. Stow the power cable.";
                 if(Home.Carried==site) return Cable(plugIn);

@@ -1,6 +1,6 @@
 // Runtime/JourneyStart.cs and OreDisplay.cs (OpenOreScanner), HelmLook.cs.
 import { shipFacts } from "../../lib/ships";
-import { terrainRadar } from "../../lib/start";
+import { flightCues, terrainRadar } from "../../lib/start";
 // Runtime/ShipType.cs (dimensions, OreRange), JourneyStart.cs (load), ShipAir.cs (VanPlan).
 // OreEye.Reach and AvionicsOre.cs (passive sensor), OreSweep.Start and OreDisplay.cs (pulse radius and clearance).
 // lib/ships.ts reads the figures. LoadSlings.cs, LandingStruts.cs, Expedition.cs (steadySeconds, 45 to 60 s).
@@ -11,7 +11,7 @@ export default {
   order: 5,
   since: "0116",
   // Runtime/DoorHabits.cs, Hands.cs and HandsTools.cs (tap or hold Use).
-  changed: "0489",
+  changed: "0491",
   related: [
     "vesper",
     "ochre",
@@ -81,6 +81,7 @@ export default {
         alt: "Light oil 45 m sits just right of Swift’s window pillar, above a blue arrow.",
       },
     },
+    ...flightCues,
     ...terrainRadar,
     {
       // Runtime/Expedition.cs (HelmAction), KeyMap.cs, HullSweep.cs (FindCrest).

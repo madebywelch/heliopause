@@ -1,3 +1,7 @@
+0495
+- The quest shows how to level Swift when her port is too high
+- Vesper's basalt walls slope back into the hillside
+
 0494
 - Vesper preview starts look out onto fuller groves from the ramp
 - Prompts and the Almanac now call it a power cable
