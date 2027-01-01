@@ -46,7 +46,7 @@ export default {
     ...suits.map((s) => s.name),
   ],
   since: "0008",
-  changed: "0491",
+  changed: "0493",
   related: [
     "swift",
     "soil-press",
@@ -177,7 +177,7 @@ export default {
       // Runtime/FlightControls.cs (GearCall, GearTone), HullDamage.cs (AirLoad), Avionics.cs.
       heading: "Coast, brake and land",
       // Runtime/Expedition.cs (LandingHoldAvailable, SoftSink), ProximityFlight.cs (Thrust).
-      body: "Hold W to fly forward. Add Shift to boost. With hints on, holding Shift alone reminds you to press W. Let go and you coast. To brake without changing your pitch or bank, press H. Press R to level out. L or D-pad up raises or lowers the landing gear at any speed. Slow down before lowering it. A soft clunk means the legs have locked. Two short falling chirps mean fast airflow could tear them off. If you see LEGS OUT, SLOW DOWN, brake or raise the legs.\nTo land over flat, dry ground, tap X or Circle once to brake. Wait for Swift to slow down. If the gear is up, lower it with L or D-pad up. Hold only C or L2 until touchdown. With at least three legs down, Swift aims for 1.8 m/s with C held or L2 fully pressed. Release before touchdown to hover. Without a brake hold, Swift keeps sinking when you let go.\nOn a moon rock, TOO STEEP means the ship is tilted more than 22° from the local surface. Adjust pitch and bank to match the rock and touch down below 2 m/s.",
+      body: "Hold W to fly forward. Add Shift to boost. With hints on, holding Shift alone reminds you to press W. Let go and you coast. To brake without changing your pitch or bank, press H. Press R to level out. L or D-pad up raises or lowers the landing gear at any speed. Slow down before lowering it. A soft clunk means the legs have locked. Two short falling chirps mean fast airflow could tear them off. If you see LEGS OUT, SLOW DOWN, brake or raise the legs.\nFor the final approach over flat, dry ground, tap X or Circle once to brake. Wait for Swift to slow down. If the gear is up, lower it with L or D-pad up. Hold only C or L2 until touchdown. With at least three legs down, Swift aims for 1.8 m/s with C held or L2 fully pressed. Release before touchdown to hover. Without a brake hold, Swift keeps sinking when you let go.\nOn a moon rock, TOO STEEP means the ship is tilted more than 22° from the local surface. Adjust pitch and bank to match the rock and touch down below 2 m/s.",
       picture: {
         src: "/0457-legs.webp",
         alt: "LEGS OUT, SLOW DOWN appears in amber below the flight instruments.",

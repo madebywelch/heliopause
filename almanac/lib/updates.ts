@@ -2,6 +2,9 @@ import { builds } from "./builds";
 import { entries } from "./entries";
 
 const buildPictures: Record<string, [string, string]> = {
+  "0495": ["getting-started", "/drawing-0491-level.webp"],
+  "0494": ["vesper", "/0494-grove.webp"],
+  "0493": ["swift", "/drawing-0493-descent.webp"],
   "0492": ["vesper", "/0492-woods.webp"],
   "0491": ["swift", "/drawing-0491-level.webp"],
   "0490": ["getting-started", "/tool-box-ground.webp"],
@@ -111,6 +114,13 @@ export function buildPicture(number: string) {
 
 // Pick the picture of the action when the entry cover shows something else.
 const illustrations: [string, string, string?][] = [
+  ["The quest shows how to level Swift", "getting-started", "/drawing-0491-level.webp"],
+  ["In the terrain preview, Swift’s ramp", "vesper", "/0494-grove.webp"],
+  ["Prompts and the Almanac now call", "power-post", "/power-port-open.webp"],
+  ["Swift's ground grid", "first-flight", "/ground-grid.webp"],
+  ["Power the furnace warns", "getting-started", "/power-port-open.webp"],
+  ["Swift's quests guide you down", "swift", "/drawing-0493-descent.webp"],
+  ["Swift's first low flight", "first-flight"],
   ["In the terrain preview only, ferns", "vesper", "/0492-woods.webp"],
   ["When Swift is upside down", "swift", "/drawing-0491-level.webp"],
   ["The quest now says to brake", "first-flight", "/drawing-0491-brake.webp"],

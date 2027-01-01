@@ -11,7 +11,7 @@ export default {
   keywords: ["worlds", "planets", "starting planet", "first planet", "cave"],
   order: 2,
   since: "0008",
-  changed: "0491",
+  changed: "0494",
   related: ["liquids", "system", "ochre", "lumen", "rime"],
   summary: "Vesper is the green planet where a new journey begins.",
   action: "Follow the red stones across the valley to find iron for your first steel.",
@@ -54,10 +54,19 @@ export default {
     {
       // LandingSite.cs (SurveyHome), ReliefMap.cs (DefaultTerrain), LandingBake.cs (FitsCrew).
       heading: "The iron trail",
-      body: "In the western bay, look across the landing clearing for a herd within walking distance. Check ahead of Swift for rust-red iron rocks. Swift’s map already names the graphite, quartz and copper deposits. Your starting 180 kg of supplies will cover a furnace and the post that feeds it power.\nIn the terrain preview, a crew host starts in the same clearing as a solo pilot with the same starting seed.",
+      body: "In the western bay, look across the landing clearing for a herd within walking distance. Check ahead of Swift for rust-red iron rocks. Swift’s map already names the graphite, quartz and copper deposits. Your starting 180 kg of supplies will cover a furnace and the post that feeds it power.",
       picture: {
         src: "/reef.webp",
         alt: "Red rock breaks through the soil in a line between the trees.",
+      },
+    },
+    {
+      // LandingSite.cs (SurveyHome), LandingPlaces.cs, LandingBake.cs (FitsCrew).
+      heading: "The terrain preview",
+      body: "From Swift’s ramp you may see a grove across the clearing. Look for gaps between the ferns and bushes at the edge of the trees. A crew host and a solo pilot with the same starting seed land in the same clearing.",
+      picture: {
+        src: "/0494-grove.webp",
+        alt: "Sunlight reaches a clearing between two stands of trees with long, drooping branches.",
       },
     },
     {

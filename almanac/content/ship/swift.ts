@@ -11,7 +11,7 @@ export default {
   order: 5,
   since: "0116",
   // Runtime/DoorHabits.cs, Hands.cs and HandsTools.cs (tap or hold Use).
-  changed: "0491",
+  changed: "0493",
   related: [
     "vesper",
     "ochre",
@@ -90,7 +90,7 @@ export default {
       heading: "Land for loading",
       keywords: ["lower landing gear", "deploy legs"],
       // Runtime/Expedition.cs (LandingHoldAvailable, SoftSink), ProximityFlight.cs (Thrust).
-      body: "Brake with H to keep your pitch and bank. Press R to level out. Press L or D-pad up to lower or raise the landing gear at any speed. If you hear two chirps or see LEGS OUT, SLOW DOWN, brake or raise the legs before the airflow tears them off. The legs move without rolling Swift upright. On a slope, let Swift level out before you land.\nTo land over flat, dry ground, tap X or Circle once to brake. Wait for Swift to slow down. If the gear is up, lower it with L or D-pad up. Hold only C or L2 until touchdown. With at least three legs down, Swift aims for 1.8 m/s with C held or L2 fully pressed. Release before touchdown to hover. Without a brake hold, Swift keeps sinking when you let go.\nA ridge between the legs can strike the keel before the feet touch down. Swift saves automatically on dry land. After a long surface trip, the pause at touchdown is shorter. Use the plate outside the side door to load the slings. Swift leans towards a heavy case as it lifts. If the winch stops at “Low ship power” or “No power”, restore ship power. The slings hold the load while you wait. Your pack, blocks and stores count towards the lower journey limit.",
+      body: "Brake with H to keep your pitch and bank. Press R to level out. Press L or D-pad up to lower or raise the landing gear at any speed. If you hear two chirps or see LEGS OUT, SLOW DOWN, brake or raise the legs before the airflow tears them off. The legs move without rolling Swift upright. On a slope, let Swift level out before you land.\nFor the final approach over flat, dry ground, tap X or Circle once to brake. Wait for Swift to slow down. If the gear is up, lower it with L or D-pad up. Hold only C or L2 until touchdown. With at least three legs down, Swift aims for 1.8 m/s with C held or L2 fully pressed. Release before touchdown to hover. Without a brake hold, Swift keeps sinking when you let go.\nA ridge between the legs can strike the keel before the feet touch down. Swift saves automatically on dry land. After a long surface trip, the pause at touchdown is shorter. Use the plate outside the side door to load the slings. Swift leans towards a heavy case as it lifts. If the winch stops at “Low ship power” or “No power”, restore ship power. The slings hold the load while you wait. Your pack, blocks and stores count towards the lower journey limit.",
       picture: {
         src: "/start-door.webp",
         alt: "Swift stands in the grass with the side door open and two steps folded down.",

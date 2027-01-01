@@ -66,6 +66,17 @@ export const photos = {
   dock: photo("power-dock", "Two fuel cell sockets beside the batteries."),
   battery: photo("power-night-battery", "Battery charge lights at night."),
 };
+// QuestText.cs (RecoverPort), HomeYard.cs (HighPort), HomeBoard.cs (HandlePost).
+export const highPort = {
+  heading: "If you see “Ground port too high”",
+  keywords: ["socket out of reach", "level Swift"],
+  body: "Swift’s left socket points up, out of reach. If you’re carrying the plug, press E or Square at the shelter socket or power post to stow it.\nReturn to the helm. Start the engines with I or D-pad left if needed. Hold Space or R2 to lift clear. Press R once or choose D-pad down → More → Level the ship. Let Swift level out.\nFollow the landing cues back to flat ground within cable reach. Pick up the cable and plug it into Swift’s left side, opposite the steps.",
+  picture: {
+    src: "/drawing-0491-level.webp",
+    alt: "Press R once and wait for the ground to settle below the horizon before landing again.",
+  },
+};
+
 export const flow = {
   src: "/home.svg",
   alt: "Solar, wind and the ship feed one room. Air and lights draw power. The battery stores spare power and supplies the room when production falls.",

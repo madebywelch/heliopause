@@ -1,3 +1,6 @@
+0498
+- The Almanac shows how to land Swift within reach of the power cable
+
 0497
 - Power the furnace lists braking once, then the power connection
 - The Almanac shows winding paths through Vesper's preview woods

@@ -1,13 +1,13 @@
 // HomeCraft.cs, HomeShape.cs (HomeCost), HomeSources.cs, HomePower.cs (PanelKW), Maker.cs (Deliver, Pass, Benches.StartOrders).
 // Crafting.cs (PromptAt, Begin, Take), MakerDisplay.cs, HomeLedger.cs (Print), Substance.cs (Print.Table: 3 s a bar).
 // Runtime/HomeShape.cs, Maker.cs, MakerFurnace.cs, HomeBoard.cs, HomePower.cs.
-import { photos } from "../../lib/home";
+import { highPort, photos } from "../../lib/home";
 import { blocks, fitting } from "../../lib/stock";
 export default {
   name: "Furnace",
   keywords: ["smelter", "smelting", "large printer", "print suits"],
   since: "0098",
-  changed: "0490",
+  changed: "0495",
   hero: photos.furnace,
   summary: "An electric furnace melts ore into bars for building and printing.",
   action: "Craft it in your backpack and place it on a finished floor clear of the door.",
@@ -48,10 +48,12 @@ export default {
     {
       // Runtime/HomeShape.cs (HomeCost), HomeFire.cs (FireReading), MakerFurnace.cs, MakerDisplay.cs.
       // JourneyQuests.cs (CheckWorkshop, CheckPower), HomeFire.cs (Cold), QuestWindow.cs (furnaceFollowUp).
+      // QuestText.cs (ReturnHome), HomeLedger.cs (HomeCable.Length).
       heading: "From ore to bars",
-      body: "Placing the furnace completes “A furnace at home”. If the shelter is plugged into Swift, “Power the furnace” completes even with the tray empty. Reconnect the loose plug after the graphite flight.\nEmpty your hands and press E or Square at the furnace. Watch the quest above the open tray. The diamond points to the next ingredient or the finished bars.\nEach melt uses one lump of ore. For steel, add one lump of graphite for every four lumps of iron. The furnace uses a quarter of the graphite per melt and keeps the rest. Better ore yields more bars for the same energy.\nWithout power, the screen goes dark and the drawer stops. Ore waits in the tray on the right. With power, it slides down a chute into the open pot. The more power the furnace gets, the brighter the copper coil glows.\nThe screen above the pot shows what’s melting, seconds left, bars ready or what’s missing. When the pot fills, molten metal pours into the mould below. The drawer slides out with the finished bars.",
+      body: "Placing the furnace completes “A furnace at home”. If the shelter is plugged into Swift, “Power the furnace” completes even with the tray empty. After the graphite flight, reconnect the loose plug. If “Power the furnace” warns you at the helm that the cable can’t reach Swift, park her left socket within 30 m of the shelter socket or power post.\nEmpty your hands and press E or Square at the furnace. Watch the quest above the open tray. The diamond points to the next ingredient or the finished bars.\nEach melt uses one lump of ore. For steel, add one lump of graphite for every four lumps of iron. The furnace uses a quarter of the graphite per melt and keeps the rest. Better ore yields more bars for the same energy.\nWithout power, the screen goes dark and the drawer stops. Ore waits in the tray on the right. With power, it slides down a chute into the open pot. The more power the furnace gets, the brighter the copper coil glows.\nThe screen above the pot shows what’s melting, seconds left, bars ready or what’s missing. When the pot fills, molten metal pours into the mould below. The drawer slides out with the finished bars.",
       picture: photos.hearth,
     },
+    highPort,
     {
       // HomeBoard.cs (prompt), HomeFire.cs (FireReading), Crafting.cs (PrinterPrompt), HomeYard.cs (Supply), MakerSound.cs.
       heading: "Check progress with empty hands",

@@ -54,10 +54,20 @@ export const flightCues = [
   {
     heading: "When Swift is upside down",
     keywords: ["inverted", "roll", "level out", "turn cue"],
-    body: "In flight, watch for “Level Swift” in place of a turn. Press R once. On a controller, press D-pad down and choose More → Level the ship.\nWhile the quest says “Wait for Swift to level out”, keep the mouse or right stick still. Steering or pressing R again cancels the manoeuvre. When Swift levels out, the quest tells you to turn or fly ahead.",
+    body: "In flight, watch for “Level Swift” in place of a turn. Press R once. On a controller, press D-pad down and choose More → Level the ship.\nWhile the quest says “Wait for Swift to level out”, keep the mouse or right stick still. Steering or pressing R again cancels the manoeuvre. Once level, follow the next flight or landing cue.",
     picture: {
       src: "/drawing-0491-level.webp",
       alt: "An inverted horizon turns upright. Press R once and wait for the ground to settle below the sky.",
+    },
+  },
+  {
+    // QuestText.cs (LandingStep, BrakeStep). The braking height depends on descent speed and load.
+    heading: "Descend with the gear up",
+    keywords: ["raise the landing gear", "coast down", "slow descent"],
+    body: "High above an ore mark or home, the quest may ask you to raise the landing gear. Press L or D-pad up. With the legs down, Swift would make the whole descent at landing speed.\nHold C or L2 to descend. Release it when the visor says to coast. At the brake cue, tap X or Circle once and wait. When the visor says to lower the gear, press L or D-pad up. Hold C or L2 to touch down on flat, dry ground.",
+    picture: {
+      src: "/drawing-0493-descent.webp",
+      alt: "Descend and coast with the legs tucked in. Brake when prompted, then lower the legs for touchdown.",
     },
   },
 ];
