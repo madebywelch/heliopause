@@ -123,10 +123,10 @@ namespace Heliopause
                 if(part.Or!=Matter.Air) input+=" or 1 "+Items.Of(Stuff.Item(part.Or)).Name;
                 return ($"Add {input} for {product}","");
             }
+            bool Loaded(Matter ore) => ore!=Matter.Air && store.Holds(Stuff.Item(ore))>0;
             // Ore that only goes with another one.
             foreach(var row in Smelt.Table) foreach(var part in row.With)
-                foreach(var ore in new[]{part.Ore,part.Or})
-                    if(ore!=Matter.Air && store.Holds(Stuff.Item(ore))>0) return glass?
+                if(Loaded(part.Ore) || Loaded(part.Or)) return glass?
                         ("Needs "+Crafting.Plain(row.Main).ToLowerInvariant(),Items.Of(Stuff.Item(row.Makes)).Name):
                         ($"Add {row.Batch} {Items.Of(row.Input).Name} for {Items.Of(Stuff.Item(row.Makes)).Name}","");
             if(glass) return ("Needs ore","");
@@ -134,10 +134,29 @@ namespace Heliopause
                 ("Cold","Ore goes in above, bars come out below");
         }
 
+        // One entry per reader. Starting a batch consumes stock and advances
+        // its revision. Within a batch the brief reading has no clock.
+        internal struct FireCache
+        {
+            (Furnace,ItemStore,int,byte,bool,bool,bool,bool,bool,string) last;
+
+            internal bool Changed(HomeSite site,Furnace oven,ItemStore store,bool creative)
+            {
+                var state=oven.State;
+                bool cold=!state.Running && Cold(site);
+                bool dark=cold || state.Starved || !site.Power.PanelsPowered;
+                var key=(oven,store,store.Revision,state.Recipe,state.Running,state.Finished || oven.Full,
+                    cold,dark,creative,dark?PowerTip(site,creative):null);
+                if(last==key) return false;
+                last=key;
+                return true;
+            }
+        }
+
         internal static string Fire(HomeSite site,ushort id,bool brief=false,bool creative=false)
         {
-            var (title,detail)=FireReading(site,id,false,creative,out _,out bool dark,out _);
-            if(detail.Length==0 || brief && !dark && Furnaces.Of(site,id).State.Running) return title;
+            var (title,detail)=FireReading(site,id,false,creative,out _,out _,out _,brief);
+            if(detail.Length==0) return title;
             return title+"    "+detail;
         }
 
@@ -148,7 +167,7 @@ namespace Heliopause
             FireReading(site,id,false,creative,out _,out _,out _);
 
         static (string title,string detail) FireReading(HomeSite site,ushort id,bool glass,bool creative,
-            out int bars,out bool dark,out bool warn)
+            out int bars,out bool dark,out bool warn,bool brief=false)
         {
             var furnace=Furnaces.Of(site,id);
             var state=furnace.State;
@@ -168,7 +187,7 @@ namespace Heliopause
             {
                 string name=Items.Of(Stuff.Item(Furnace.Row(state).Makes)).Name;
                 if(dark) return (name+" needs power",PowerTip(site,creative));
-                return ("Making "+name,state.Heat>0?$"{BatchSeconds(state)} s left":"Heating up");
+                return ("Making "+name,brief?"":state.Heat>0?$"{BatchSeconds(state)} s left":"Heating up");
             }
             if(state.Finished || furnace.Full)
             {

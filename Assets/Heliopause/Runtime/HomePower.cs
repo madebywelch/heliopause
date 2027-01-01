@@ -64,8 +64,23 @@ namespace Heliopause
         // Only older journeys have charge in a door. Spend it once, never refill it.
         internal static int PackedCharge(double spent) => (int)Math.Clamp(Math.Floor((Reserve-spent)*100+1e-8),0,120);
 
+        // Guests spread old shelter charge over every field door, even empty ones.
+        int reserveDoors=-1;
+        internal float ReserveFraction(HomeSite site)
+        {
+            double small=Sum(Reserves);
+            if(small<=0) return 0;
+            if(reserveDoors<0)
+            {
+                reserveDoors=0;
+                foreach(var part in site.Parts.Values) if(part.Kind==HomeKind.FieldDoor) reserveDoors++;
+            }
+            return reserveDoors>0?(float)(small/(reserveDoors*Reserve)):0;
+        }
+
         internal void Follow(HomeSite site)
         {
+            reserveDoors=-1;
             double spilt=0, before=Stored-Received;
             for(int i=Batteries.Count-1;i>=0;i--)
                 if(!site.Fittings.TryGetValue(Batteries[i].Id,out var f) || f.Kind!=HomeKind.Battery) { spilt+=Batteries[i].Charge; Batteries.RemoveAt(i); }

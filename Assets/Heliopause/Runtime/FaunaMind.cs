@@ -62,6 +62,8 @@ namespace Heliopause
             public float shoreline;
             public int bearing,barren; // Of the shore found, and of those that had no room, a bit for each
             public readonly Spot[] spots=new Spot[10];
+            public bool river;
+            public readonly Spot[] banks=new Spot[2]; // Last waterline on either side of the approach
             public float ring,ringing,spent; // Seconds it will hold, has held, and before the same trick again
             public double ringEast,ringNorth,menaceEast,menaceNorth;
             public uint lost;
@@ -337,16 +339,79 @@ namespace Heliopause
                     if(TryFloor(band.poolEast+ray.x*4,band.poolNorth+ray.y*4,out float y)) down-=ray*y;
                 }
                 if(down.sqrMagnitude>.01f) band.shore=down.normalized;
+                band.river=RiverTree(World) && Waterline(band.poolEast,band.poolNorth)>0;
+                band.banks[0]=band.banks[1]=new Spot{x=band.poolEast,z=band.poolNorth,to=band.shore};
             }
-            if(step<places)
+            // Try another ten places only when the whole stretch is closed.
+            if(step>0 && step%places==0 && Array.Exists(band.spots,s=>s.sound)) { band.survey=200; return; }
+            if(step<(band.river?5:1)*places)
             {
-                int k=step/2;
-                if((step&1)==0) band.spots[k]=Stance(band,k,in lead);
+                int k=step/2%band.spots.Length;
+                if((step&1)==0) band.spots[k]=Stance(band,step/2,in lead);
                 return;
             }
             // A bank too steep to stand on: look along another bearing.
-            if(Array.Exists(band.spots,s=>s.sound)) band.survey=200;
-            else { band.barren|=1<<band.bearing; band.survey=0; }
+            band.barren|=1<<band.bearing; band.survey=0;
+        }
+
+        // Follow each bend instead of extending the first tangent into dry land.
+        // Correct the next point toward zero depth on the same triangles as the feet.
+        static bool FollowBank(ref Spot bank,int k)
+        {
+            bool Rise(double x,double z,out float h)
+            {
+                h=0;
+                if(!TryFloor(x,z,out float y)) return false;
+                h=-Depth(x,z,y);
+                return true;
+            }
+            var side=Across(bank.to)*(k==0?0:k%2==0?2.9f:-2.9f);
+            double x=bank.x+side.x,z=bank.z+side.y;
+            for(int i=0;i<3;i++)
+            {
+                if(!Rise(x,z,out float h) || !Rise(x-2,z,out float l) || !Rise(x+2,z,out float r) ||
+                    !Rise(x,z-2,out float b) || !Rise(x,z+2,out float f)) return false;
+                var fall=new Vector2(l-r,b-f)*.25f;
+                float grade=fall.magnitude;
+                if(grade<.025f) break;
+                bank.to=fall/grade;
+                float step=Clamp(h/grade,-2,2);
+                x+=bank.to.x*step;
+                z+=bank.to.y*step;
+            }
+            (bank.x,bank.z)=(x,z);
+            return true;
+        }
+
+        // Same vertical limits as Lips. A calf cannot borrow its mother's reach.
+        static bool RiverDrink(in FaunaContact p,double x,double z,float ground,Vector2 facing)
+        {
+            var nose=facing*(Forage.Reach(p.Species)*p.Scale);
+            double e=x+nose.x,n=z+nose.y;
+            if(!TryFloor(e,n,out float bed) || Depth(e,n,bed)<=.05f) return false;
+            float lip=Depth(e,n,ground)-.015f;
+            return lip>=-.45f*p.Scale && lip<=.7f*p.Scale &&
+                !OverlapsRock(x,z,Max(1.1f,1.55f*p.Scale)) && !OverlapsRock(e,n,.2f);
+        }
+
+        // A clear patch at the water's edge may be cut off by the lip behind
+        // it. Look for five metres of walking room back to dry ground.
+        bool BankApproach(in Spot spot,in FaunaContact p)
+        {
+            var foot=FaunaTemper.Of(p.Species).Foot.Wet(.34f);
+            float room=Max(1.1f,1.55f*Slim*p.Scale);
+            for(int i=0;i<5;i++)
+            {
+                float angle=(i==0?0:i<3?Tau/8:3*Tau/16)*(i%2==0?1:-1);
+                var way=Across(spot.to)*Sin(angle)-spot.to*Cos(angle);
+                for(int step=1;step<=10;step++)
+                {
+                    double x=spot.x+way.x*(step*.5f),z=spot.z+way.y*(step*.5f);
+                    if(!Support(x,z,in foot,out float y,out _) || OverlapsRock(x,z,room)) break;
+                    if(step==10 && Depth(x,z,y)<0) return true;
+                }
+            }
+            return false;
         }
 
         // From the bank towards the water, to where the surface comes up to the
@@ -359,22 +424,33 @@ namespace Heliopause
             var foot=FaunaTemper.Of(lead.pose.Species).Foot.Wet(deep+.05f);
             double x=band.poolEast+along.x*offset-band.shore.x*7,z=band.poolNorth+along.y*offset-band.shore.y*7;
             var spot=new Spot{to=band.shore};
+            if(band.river)
+            {
+                ref var bank=ref band.banks[k%2];
+                if(!FollowBank(ref bank,k)) return default;
+                spot.to=bank.to;
+                x=bank.x-spot.to.x*7;
+                z=bank.z-spot.to.y*7;
+            }
             int further=0;
             for(int i=0;i<52 && further<9;i++)
             {
-                x+=band.shore.x*.35;
-                z+=band.shore.y*.35;
+                x+=spot.to.x*.35;
+                z+=spot.to.y*.35;
+                if(band.river && DistanceSq(x-band.siteEast,z-band.siteNorth)>70*70) continue;
                 if(!Support(x,z,in foot,out float y,out _)) { if(spot.sound) break; continue; }
                 // The muzzle hangs a body's length ahead. It must find water there.
                 float reach=Forage.Reach(lead.pose.Species)*lead.pose.Scale;
                 double ex=x+band.shore.x*reach,ez=z+band.shore.y*reach;
-                if(TryFloor(ex,ez,out float bed) && Depth(ex,ez,bed)>.05f && !OverlapsRock(x,z,1.2f))
+                if(band.river?RiverDrink(in lead.pose,x,z,y,spot.to):
+                    TryFloor(ex,ez,out float bed) && Depth(ex,ez,bed)>.05f && !OverlapsRock(x,z,1.2f))
                 {
                     (spot.x,spot.z,spot.sound)=(x,z,true);
                     further++;
                     if(Depth(x,z,y)>=deep) break;
                 }
             }
+            if(band.river && spot.sound && !BankApproach(in spot,in lead.pose)) return default;
             return spot;
         }
 
@@ -385,7 +461,8 @@ namespace Heliopause
             for(int k=0;k<band.spots.Length;k++)
             {
                 ref var spot=ref band.spots[k];
-                if(!spot.sound) continue;
+                if(!spot.sound || k<a.mind.rounds) continue;
+                if(band.river && (!TryFloor(spot.x,spot.z,out float y) || !RiverDrink(in a.pose,spot.x,spot.z,y,spot.to))) continue;
                 if(spot.owner!=0 && spot.owner!=a.pose.Id)
                 {
                     int holder=Live(spot.owner);
@@ -888,6 +965,7 @@ namespace Heliopause
             ref var p=ref a.pose;
             ref var m=ref a.member;
             ref var mind=ref a.mind;
+            a.shown=FaunaAct.Free;
             if(band.survey!=200 || band.pool==Pool.None || !mind.placed && !Claim(band,ref a))
             {
                 // No room. Stand back and wait for some.
@@ -905,8 +983,19 @@ namespace Heliopause
                 if(!Aligned(in p,facing) || p.Speed>.05f) return;
                 mind.stage=1;
                 mind.age=0; // The gesture begins as the head goes down
-                a.shown=FaunaAct.Drink;
             }
+            if(band.river && !RiverDrink(in p,p.East,p.North,a.ground,p.Direction))
+            {
+                // Arrival allows 30 cm of error. Try the next opening if the
+                // muzzle missed, or a rock came in while the head was down.
+                band.spots[mind.spot].owner=0;
+                mind.rounds=mind.spot+1;
+                mind.spent=0;
+                mind.placed=false;
+                mind.stage=0;
+                return;
+            }
+            a.shown=FaunaAct.Drink;
             m.Facing=facing;
             mind.spent+=dt;
             p.Focus=p.Direction*Forage.Reach(p.Species)*p.Scale;

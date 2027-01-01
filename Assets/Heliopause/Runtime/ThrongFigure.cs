@@ -21,7 +21,7 @@ namespace Heliopause
             internal float Slack; // how far its surface strays, in metres
         }
 
-        struct Part { internal Matrix4x4 Place; internal byte Bone; internal byte[] Paints; internal bool Glass; }
+        struct Part { internal Mesh Source; internal Matrix4x4 Place; internal byte Bone; internal byte[] Paints; internal bool Glass; }
         sealed class Raw { internal Vector3[] points,normals,marks;  internal int[][] corners; }
         struct Pack
         {
@@ -53,6 +53,7 @@ namespace Heliopause
         // sides round each limb, for figures whose bones are limbs.
         internal sealed class Plan
         {
+            internal bool SeparateSuit;
             internal bool Whole;          // level 0 keeps every triangle
             internal float Cell;          // cluster first, in metres, for very large models
             internal int[] Targets;
@@ -68,7 +69,7 @@ namespace Heliopause
             foreach(var (mesh,place,bone,paints,glass) in source)
             {
                 int slot=parts.Count;
-                parts.Add(new Part{Place=place,Bone=bone,Paints=paints,Glass=glass});
+                parts.Add(new Part{Source=mesh,Place=place,Bone=bone,Paints=paints,Glass=glass});
                 raw[slot]=new Raw{corners=new int[mesh.subMeshCount][]};
                 Read(mesh,raw[slot],glass);
             }
@@ -180,6 +181,7 @@ namespace Heliopause
             mesh.RecalculateBounds();
             mesh.UploadMeshData(true);
             Levels[next]=new Level{Mesh=mesh,Triangles=(pack.body.Count+pack.glass.Count)/3,Slack=pack.slack};
+            if(plan.SeparateSuit && next==1) UploadSuit();
             if(++next<Levels.Length) return false;
             Release();
             work=null;
@@ -269,6 +271,7 @@ namespace Heliopause
                 bool near=plan.Whole && made.Count==1;
                 var (p,n,t,c)=shape.Shade(target<0?-.2f:.55f);
                 var pack=new Pack{points=p,normals=n,tags=t,body=c,glass=new(),slack=slack};
+                if(plan.SeparateSuit && near) Separate(pack);
                 if(glass.Faces.Count>0 && near)
                 {
                     // One step from the eye the dome still needs its own shader.
@@ -287,9 +290,70 @@ namespace Heliopause
             return made.ToArray();
         }
 
+        // Give the articulated rig the same first reduction as the crowd.
+        // Undo the rest transform and restore material slots so the ordinary
+        // renderers still carry the wearer's finishes, lights and crew marks.
+        sealed class Cut
+        {
+            internal Part Part;
+            internal Matrix4x4 Back;
+            internal readonly List<Vector3> Points=new(), Normals=new();
+            internal List<int>[] Slots;
+        }
+        Cut[] cuts;
+        readonly Dictionary<Mesh,Mesh> suit=new();
+        internal Mesh Reduced(Mesh source) => suit.TryGetValue(source,out var mesh)?mesh:null;
+
+        void Separate(Pack pack)
+        {
+            cuts=new Cut[SuitPose.Bones];
+            foreach(var part in parts)
+            {
+                // The dome, collar and face keep their own shaders and motion.
+                if(part.Bone is SuitPose.Helmet or SuitPose.Face) continue;
+                var slots=new List<int>[part.Paints.Length];
+                for(int i=0;i<slots.Length;i++) slots[i]=new();
+                cuts[part.Bone]=new Cut{Part=part,Back=part.Place.inverse,Slots=slots};
+            }
+            var local=new int[pack.points.Count];
+            for(int i=0;i<local.Length;i++)
+            {
+                var cut=cuts[pack.tags[i].r];
+                if(cut==null) continue;
+                local[i]=cut.Points.Count;
+                cut.Points.Add(cut.Back.MultiplyPoint3x4(pack.points[i]));
+                cut.Normals.Add(cut.Back.MultiplyVector(pack.normals[i]).normalized);
+            }
+            foreach(int i in pack.body)
+            {
+                var tag=pack.tags[i];
+                var cut=cuts[tag.r];
+                if(cut!=null) cut.Slots[Array.IndexOf(cut.Part.Paints,tag.g)].Add(local[i]);
+            }
+        }
+
+        void UploadSuit()
+        {
+            foreach(var cut in cuts)
+            {
+                if(cut==null || cut.Points.Count==0) continue;
+                var source=cut.Part.Source;
+                var mesh=new Mesh{name=source.name+" distant",hideFlags=HideFlags.HideAndDontSave};
+                suit[source]=mesh;
+                mesh.SetVertices(cut.Points);
+                mesh.SetNormals(cut.Normals);
+                mesh.subMeshCount=cut.Slots.Length;
+                for(int i=0;i<cut.Slots.Length;i++) mesh.SetTriangles(cut.Slots[i],i,false);
+                mesh.bounds=source.bounds;
+                mesh.UploadMeshData(true);
+            }
+            cuts=null;
+        }
+
         public void Dispose()
         {
             Release();
+            foreach(var mesh in suit.Values) Object.Destroy(mesh);
             foreach(var level in Levels) if(level?.Mesh) Object.Destroy(level.Mesh);
         }
     }

@@ -11,7 +11,7 @@ namespace Heliopause
     {
         // Say and Ears go to the host. The rest comes from it, to one reader each.
         internal enum Kind { Say, Ears, Line, Receipt, State, Missed }
-        internal const int NameBytes=80, EarsLimit=64, LongestWait=600, Aboard=-1, Farthest=126;
+        internal const int NameBytes=80, EarsLimit=320, LongestWait=600, Aboard=-1, Farthest=126;
         static readonly CrewWire writer=CrewWire.Writer(ChatText.Bytes+NameBytes+16);
 
         internal struct Say

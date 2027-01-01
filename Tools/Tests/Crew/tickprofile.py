@@ -18,6 +18,7 @@ SCOPES = [
     ('CrewHost', 'void PublishFrames(double now)', 'writeFrames'),
     ('CrewInterest', 'void Make(List list,int reader,double now)', 'interest'),
     ('CrewReplica', 'void PresentReplicas(float dt,bool publish)', 'channels'),
+    ('CrewContacts', 'void Tick(float dt,bool publish)', 'contacts'),
     ('CrewTerrain', 'void Tick(float dt,bool publish)', 'terrain'),
     ('CrewHost', 'void PublishFacts(CrewFacts facts,double now)', 'facts'),
 ]
@@ -105,3 +106,130 @@ def report(window, shares_only=False):
         if rows:
             means = [statistics.mean(column) for column in zip(*(row[5:] for row in rows))]
             print('PROFILE', name, len(rows), *(f'{v:.3f}' for v in means), flush=True)
+
+
+# What the work is, where it is counted, and by what it is told: a round of
+# sends (15 a second), a second, or what stands there at the end of an update.
+# Counts hold on a busy machine, times do not. The text goes in front of its
+# anchor, so a change in the game that moves one stops the build here.
+COUNTERS = [
+    ('rounds of sends', 'second', 'CrewHost', 'foreach(var pilot in Pilots) if(pilot.Heard) frames.Observe(', '1'),
+    ('ship pairs looked at', 'round', 'CrewContacts', 'if(!b.Ready || b.World!=a.World || b.Low>a.High) break;', '1'),
+    ('ship pairs close', 'round', 'CrewContacts', 'bool struck=pair.Step(', '1'),
+    ('ship pairs swept', 'round', 'CrewContacts', 'var inv=Inverse(rotation);', '1'),
+    ('box tests', 'round', 'CrewContacts', 'var reach=movers[j].Reach;', 'nearby'),
+    ('box tests on all axes', 'round', 'CrewContacts', 'var offset=origin-a.center;', '1'),
+    ('listeners x people sorted', 'second', 'CrewInterest', 'int i=Math.Abs(node)-1;', '1'),
+    ('listeners x people listed', 'second', 'CrewSnapshot', 'bool whole=true;', 'everybody.Count'),
+    ('listeners x poses looked at', 'round', 'CrewSnapshot', 'var (track,who)=beside[n];', '1'),
+    ('listeners x facts looked at', 'round', 'CrewFacts', 'var (given,who)=beside[n];', '1'),
+    ('poses observed', 'round', 'CrewSnapshot', 'var copy=frame;', '1'),
+    ('poses encoded', 'round', 'CrewSnapshot', 's.Made++;', '1'),
+    ('poses copied', 'round', 'CrewSnapshot', 'w.Block(s.Records[found].bytes,s.Records[found].size);', '1'),
+    ('pose bytes copied', 'round', 'CrewSnapshot', 'w.Block(s.Records[found].bytes,s.Records[found].size);', 's.Records[found].size'),
+    ('poses left out, line full', 'round', 'CrewSnapshot', 'if(flight!=null && w.Bytes+d.Size>room) continue;',
+     'flight!=null && w.Bytes+d.Size>room ? 1 : 0'),
+    ('ground records sent', 'second', 'CrewTerrain', 'cursor.sent+=n;', 'n'),
+    ('messages sent', 'round', 'CrewHost', 'member.Budget.Spend(bytes.Length+4);', '1'),
+    ('bytes sent', 'round', 'CrewHost', 'member.Budget.Spend(bytes.Length+4);', 'bytes.Length+4'),
+    ('digs asked', 'second', 'GroundJudge', 'waiting.AddLast(new Case { world=world, wish=wish, done=done, available', '1'),
+    ('digs and crumbs judged', 'second', 'GroundJudge', 'current=waiting.First.Value;', '1'),
+    ('dig surveys on a worker', 'second', 'GroundJudge', 'handle=count.Schedule();', '1'),
+    ('digs waiting', 'standing', None, 'GroundJudge.Queue', None),
+    ('messages unread', 'standing', None, 'unread', None),
+    ('bytes allocated', 'round', None, 'Allocated()-heap', None),
+]
+
+
+def count(runtime):
+    """Add the counters to a copy that instrument() has already prepared."""
+    def put(file, pairs):
+        path = runtime / (file + '.cs')
+        source = path.read_text()
+        for anchor, text in pairs:
+            if source.count(anchor) != 1:
+                raise RuntimeError(f'Check {file} {anchor}')
+            source = source.replace(anchor, text + anchor)
+        path.write_text(source)
+
+    for index, (_, _, file, anchor, amount) in enumerate(COUNTERS):
+        if file:
+            put(file, [(anchor, f'TickCount.Add({index},{amount});\n            ')])
+    put('GroundJudge', [('internal static bool Idle =>', 'internal static int Queue => waiting.Count+(current==null?0:1);\n        ')])
+    put('CrewTransport', [('public void Push() {', 'internal int Unread { get { lock(gate) return events.Count; } }\n        ')])
+    path = runtime / 'CrewServer.cs'
+    source = path.read_text()
+    for old, new in [('TickPhase.Start(began);', 'TickPhase.Start(began);\n            TickCount.Start();'),
+                     ('TickPhase.Stop(end);', 'TickPhase.Stop(end);\n            TickCount.Stop(session.Unread);'),
+                     ('TickPhase.Report());', 'TickPhase.Report()+TickCount.Report());')]:
+        if source.count(old) != 1:
+            raise RuntimeError('Check the counters in CrewServer')
+        source = source.replace(old, new)
+    standing = '\n'.join(f'            counts[{i}]={text};' for i, (_, _, file, text, _) in enumerate(COUNTERS) if not file)
+    path.write_text(source + '''
+namespace Heliopause
+{
+    public sealed partial class CrewSession
+    {
+        internal int Unread => link==null ? 0 : link.Unread;
+    }
+
+    internal static class TickCount
+    {
+        static readonly long[] counts=new long[SIZE];
+        static readonly bool exact=Exact();
+        static long heap;
+
+        // Interlocked, so that work which moves to other threads still counts.
+        internal static void Add(int index,long amount) => System.Threading.Interlocked.Add(ref counts[index],amount);
+
+        // Some runtimes leave the counter of a thread at zero. Then only the
+        // growth of the heap is left, which misses the update that collects.
+        static bool Exact()
+        {
+            long before=System.GC.GetAllocatedBytesForCurrentThread();
+            System.GC.KeepAlive(new byte[65536]);
+            bool counts=System.GC.GetAllocatedBytesForCurrentThread()-before>=65536;
+            UnityEngine.Debug.Log("LOAD allocations counted by "+(counts ? "thread" : "heap growth"));
+            return counts;
+        }
+        static long Allocated() => exact ? System.GC.GetAllocatedBytesForCurrentThread() : System.GC.GetTotalMemory(false);
+
+        internal static void Start()
+        {
+            System.Array.Clear(counts,0,counts.Length);
+            heap=Allocated();
+        }
+
+        internal static void Stop(int unread)
+        {
+STANDING
+            for(int i=0;i<counts.Length;i++) counts[i]=System.Math.Max(0,counts[i]);
+        }
+
+        internal static string Report() => " "+string.Join(" ",counts);
+    }
+}
+'''.replace('SIZE', str(len(COUNTERS))).replace('STANDING', standing))
+
+
+def tally(window, elapsed):
+    """Per counter: the mean in its own unit, the mean per update, the most in one update."""
+    columns = list(zip(*(row[5+len(NAMES):] for row in window)))
+    if len(columns) != len(COUNTERS) or not sum(columns[0]):
+        raise RuntimeError('Incomplete counters')
+    per = {'round': sum(columns[0]), 'second': elapsed, 'standing': len(window)}
+    return [(sum(column)/per[counter[1]], statistics.mean(column), max(column))
+            for counter, column in zip(COUNTERS, columns)]
+
+
+def growth(pilots, values):
+    """The power of the crowd that a counter follows over the three largest crowds."""
+    points = [(math.log(n), math.log(v)) for n, v in sorted(zip(pilots, values))[-3:] if v > 0]
+    if not any(values):
+        return None, 'never happened'
+    if len(points) < 2 or points[0][0] == points[-1][0]:
+        return None, 'too few crowds to tell'
+    x, y = (statistics.mean(axis) for axis in zip(*points))
+    power = sum((a-x)*(b-y) for a, b in points)/sum((a-x)**2 for a, _ in points)
+    return power, 'stays flat' if power < .5 else 'grows with the players' if power < 1.5 else 'grows with the pairs'

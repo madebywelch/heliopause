@@ -567,24 +567,44 @@ namespace Heliopause
             drawnAs=default;
         }
 
+        // Compare the displayed inputs after judging the aim. A frame swap can be
+        // free even when the selected part and the target have not changed.
+        static bool Same(in HomeCost a,in HomeCost b) =>
+            a.Blocks==b.Blocks && a.Steel==b.Steel && a.Glass==b.Glass && a.Aluminium==b.Aluminium &&
+            a.Wire==b.Wire && a.Cells==b.Cells && a.Carbon==b.Carbon && a.Alloy==b.Alloy;
+
+        (HomeKind kind,int colour,bool kit,int kits,bool carrying,bool ramp,bool moving,bool creative,
+            bool light,bool solid,bool sized,(int w,int d) size) previewState;
+        HomeCost previewPrice,previewWhole;
+        string preview;
+
+        string PreviewCard(bool painted)
+        {
+            bool light=Aimed && !Drawing && Light(Kind), solid=!light && Aimed && moveSite==null && HomeShape.Framable(Kind);
+            int kits=Kit?game.Pack.Store.Holds(Tool.Kit):0;
+            bool sized=Aimed && (game.Creative || Why is HomeRefusal.None or HomeRefusal.Stock or HomeRefusal.Steel);
+            var state=(Kind,Colour,Kit,kits,CarryingCase,FromRamp,Moving,game.Creative,light,solid,sized,Size);
+            if(preview!=null && state==previewState && Same(Price,previewPrice) && Same(Whole,previewWhole)) return preview;
+            (previewState,previewPrice,previewWhole)=(state,Price,Whole);
+            HomeCost whole=HomeCost.Of(Kind), first=HomeCost.Frames(1);
+            string coat=painted?"    "+HomeShape.Colour(Colour):"";
+            return preview=Kit?$"Building crate    {kits}":
+                CarryingCase?HomeShape.Name(Kind):
+                FromRamp?"Solar array    From Dray ramp":
+                moveSite!=null?$"Move {HomeShape.Name(Kind).ToLowerInvariant()}":
+                game.Creative && Drawing?(sized?$"{Size.w} x {Size.d} cells    Free":"Room")+coat:
+                game.Creative?HomeShape.Name(Kind)+(light?" frame":"")+coat:
+                Drawing?!sized?"Room"+coat:$"{Size.w} x {Size.d} cells    {first.Words} per frame    {Whole.Words} total":
+                HomeShape.Framable(Kind) && !solid?$"{HomeShape.Name(Kind)} frame    {(light?Price.Kg==0?"Free":Price.Words:first.Words)} now    {(whole-first).Words} to close{coat}":
+                $"{HomeShape.Name(Kind)}    {whole.Words}{coat}";
+        }
+
         void Describe(HomeField.View view,ushort struck,ushort fixture)
         {
             bool painted=!Kit && (HomeShape.Painted(Kind) || Drawing);
             var near=Aimed && site!=draft?site:view?.Site;
             int wait=near?.Waiting(out _) ?? 0;
-            HomeCost whole=HomeCost.Of(Kind), first=HomeCost.Frames(1);
-            bool light=Aimed && !Drawing && Light(Kind), solid=!light && Aimed && moveSite==null && HomeShape.Framable(Kind);
-            string coat=painted?"    "+HomeShape.Colour(Colour):"";
-            Card=shut>0?wait>0?"Closing":"Closed":Kit?$"Building crate    {game.Pack.Store.Holds(Tool.Kit)}":
-                CarryingCase?HomeShape.Name(Kind):
-                FromRamp?"Solar array    From Dray ramp":
-                moveSite!=null?$"Move {HomeShape.Name(Kind).ToLowerInvariant()}":
-                game.Creative && Drawing?(Aimed?$"{Size.w} x {Size.d} cells    Free":"Room")+coat:
-                game.Creative?HomeShape.Name(Kind)+(light?" frame":"")+coat:
-                Drawing?!Aimed || Why is not (HomeRefusal.None or HomeRefusal.Stock or HomeRefusal.Steel)?"Room"+coat:$"{Size.w} x {Size.d} cells    {first.Words} per frame    {Whole.Words} total":
-                HomeShape.Framable(Kind) && !solid?$"{HomeShape.Name(Kind)} frame    {(light?Price.Kg==0?"Free":Price.Words:first.Words)} now    {(whole-first).Words} to close{coat}":
-                $"{HomeShape.Name(Kind)}    {whole.Words}{coat}";
-            string space=counted<25?"":around==0?"Room for no more decks":$"Room for {around} more deck{(around==1?"":"s")}";
+            Card=shut>0?wait>0?"Closing":"Closed":PreviewCard(painted);
             string detail=null;
             Note=shut>0 && wait>0?$"{wait} frame{(wait==1?"":"s")} left":
                 hinders?HomeLedger.Explain(HomeRefusal.Framed):
@@ -609,7 +629,7 @@ namespace Heliopause
                 CarryingCase && Kind==HomeKind.PowerPost && Field.CableReach(site,game.FreightPeer,spot,out _)==HomeRefusal.ShortCable?
                     $"Too far to plug in. Place within {HomeCable.Length:0} m of the ship socket":
                 Kind==HomeKind.PowerPost && !Kit?game.Creative?"Plug its cable into your ship to power your home":$"Power cable {HomeCable.Length:0} m. Home cable {HomeShape.Reach:0} m":
-                site==draft && draft!=null?(Ledger.Sites.Count>0?"Starts a new home.  ":"")+(Kit?game.CableShort(draft):space):
+                site==draft && draft!=null?(Ledger.Sites.Count>0?"Starts a new home.  ":"")+(Kit?game.CableShort(draft):DeckSpace()):
                 joining?Joined:
                 site.Parts.TryGetValue(key,out var there) && there.Kind==Kind && painted?"Changes the colour":
                 wait>0?Waiting(near,wait):"";
@@ -672,24 +692,44 @@ namespace Heliopause
         string Waiting(HomeSite home,int n) => game.Creative?$"{n} frame{(n==1?"":"s")}    Hold E to close": $"{n} frame{(n==1?" waits":"s wait")}    {home.Owed.Words} to close {(n==1?"it":"them")}{(Doorless(home)?"    No door yet":"")}";
         string Joined => $"Joins {(site.Name.Length>0?site.Name:"your home")}.  Hold {(FlightSettings.Windows?"Alt":"Option")} to start a new one";
 
-        string ShortFrames()
+        string DeckSpace() => counted<25?"":around==0?"Room for no more decks":$"Room for {around} more deck{(around==1?"":"s")}";
+
+        (int steel,int gone,int frames,int due,string hint) shortage;
+        string shortText;
+        string ShortFrames(int steel)
         {
-            int steel=Bars.Steel;
+            string hint=ShipHint(site,Price);
+            var state=(steel,gone,Frames,Price.Steel,hint);
+            if(shortText!=null && state==shortage) return shortText;
+            shortage=state;
             string count=$"Steel for {steel/HomeShape.FrameKg+gone} of {Frames} frames";
-            if(ShipHint(site,Price) is string hint) return $"{count}. {hint}";
-            return $"{count}. Make {Price.Steel-steel} more steel in the furnace, then draw the room again";
+            return shortText=hint!=null?$"{count}. {hint}":
+                $"{count}. Make {Price.Steel-steel} more steel in the furnace, then draw the room again";
+        }
+
+        HomeCost sketchCost;
+        string sketchHint,sketchText;
+        string SketchCost(in HomeCost cost,string hint)
+        {
+            if(sketchText!=null && hint==sketchHint && Same(cost,sketchCost)) return sketchText;
+            (sketchCost,sketchHint)=(cost,hint);
+            return sketchText=hint==null?$"Stands as a frame for {cost.Words}":$"{cost.Words} missing. {hint}";
         }
 
         // What a room says before anybody has let go.
-        string Sketch() => room.Count==0?"This one stands already. Pull past its edge":
-            Price.Steel>Bars.Steel?ShortFrames():
-            lacking>0?$"{RefusalText(lack)}. {(lacking==1?"One piece is":$"{lacking} pieces are")} left out":
-            rectangle && grown!=HomeRefusal.None?"It ends here. "+RefusalText(grown):
-            rectangle && beyond?$"{Side} by {Side} cells in one go. Add the next one beside it":
-            rectangle && gone>0?$"{gone} steel wall{(gone==1?"":"s")} inside {(gone==1?"goes":"go")} away":
-            Whole.Beyond(new HomeCost(Stock)+Bars) is { Kg:>0 } lacks?$"{lacks.Words} missing. {(ShipHint(site,lacks)??"The frame stands and waits for you")}":
-            joining && !rectangle?Joined:
-            game.Creative?"Stands as a frame. Hold E to close":$"Stands as a frame for {Price.Words}";
+        string Sketch()
+        {
+            if(room.Count==0) return "This one stands already. Pull past its edge";
+            var bars=Bars;
+            if(Price.Steel>bars.Steel) return ShortFrames(bars.Steel);
+            return lacking>0?$"{RefusalText(lack)}. {(lacking==1?"One piece is":$"{lacking} pieces are")} left out":
+                rectangle && grown!=HomeRefusal.None?"It ends here. "+RefusalText(grown):
+                rectangle && beyond?$"{Side} by {Side} cells in one go. Add the next one beside it":
+                rectangle && gone>0?$"{gone} steel wall{(gone==1?"":"s")} inside {(gone==1?"goes":"go")} away":
+                Whole.Beyond(new HomeCost(Stock)+bars) is { Kg:>0 } lacks?SketchCost(lacks,ShipHint(site,lacks)??"The frame stands and waits for you"):
+                joining && !rectangle?Joined:
+                game.Creative?"Stands as a frame. Hold E to close":SketchCost(Price,null);
+        }
 
         // What hangs or stands on a panel, by its name.
         static string Hanging(HomeSite home,ushort key)
@@ -705,45 +745,62 @@ namespace Heliopause
             // a fitting or ordinary part, and X does nothing over bare ground.
             bool target=view!=null && (fixture!=0?view.Site.Fittings.ContainsKey(fixture):view.Site.Parts.ContainsKey(struck));
             bool fold=target && fixture==0 && HomeLedger.Whole(view.Site,struck,out _);
-            if(Kit && !fold)
+            bool pad=target && Pads(view,fixture);
+            string take=!target?null:fold?FoldHint:pad?PadHint:RemoveHint;
+            if(Kit)
             {
-                string place=(Ready?"Click unfold     ":"")+"Wheel turn";
+                string place=Ready?"Click unfold     Wheel turn":"Wheel turn";
                 if(!target) return place;
-                return place+(Pads(view,fixture)?"     Hold X take up":"     Hold X take down")+$"   {Lifting:0.0}s";
+                if(crateState!=(place,take))
+                {
+                    crateState=(place,take);
+                    crateHint=place+"     "+take;
+                }
+                return crateHint;
             }
-            if(CarryingCase) return (Ready?"Click set     ":"")+"Wheel turn";
-            if(Kit) return (Ready?"Click unfold     ":"")+$"Wheel turn     Hold X fold up   {Lifting:0.0}s";
-            if(moveSite!=null) return (Ready?"Click set down     ":"")+"Wheel turn     F leave it";
+            if(CarryingCase) return Ready?"Click set     Wheel turn":"Wheel turn";
+            if(Moving) return Ready?"Click set down     Wheel turn     F leave it":"Wheel turn     F leave it";
             if(rectangle) return Ready?"Let go to set it     Z cancel":"Z cancel";
             if(stretching) return spread?"Let go to set it":"Pull on";
+
+            bool copy=target && (fixture==0 || view.Site.Fittings.TryGetValue(fixture,out var fitting) && HomeWheel.Find(fitting.Kind,out _,out _));
             bool draw=Paving && Aimed || Drawing && Ready && !spent && !Wheel.Open;
-            var line=new System.Text.StringBuilder(draw?"Hold click to draw":Ready && !Drawing?"Click set":"");
+            string start=draw?"Hold click to draw":Ready && !Drawing?"Click set":"";
+            string option=ArrayChoice?FromRamp?"T use parts":"T use Dray pallet":Paving?"T survey":null;
+            bool rotate=!target && (HomeShape.Upright(Kind) || HomeShape.Fitted(Kind) || site==draft && draft!=null);
+            bool paint=HomeShape.Painted(Kind) || Drawing;
+            char colour=paint && game.Hands.OnPad?Hands.Sign(game.Settings.Physical(Ctx.Build,Btn.Down)):'\0';
+            var state=(start,option,waiting,Drawing,paint,colour,past!=null,choices.Count>1 && !Drawing,copy,target && !pad,take,rotate);
+            if(hintText!=null && state==hintState) return hintText;
+            hintState=state;
+            return hintText=FormatHints();
+        }
+
+        static readonly string FoldHint=$"Hold X fold up   {Lifting:0.0}s";
+        static readonly string PadHint=$"Hold X take up   {Lifting:0.0}s";
+        static readonly string RemoveHint=$"Hold X take down   {Lifting:0.0}s";
+        (string place,string take) crateState;
+        string crateHint;
+        (string start,string option,bool waiting,bool drawing,bool paint,char colour,bool undo,bool next,
+            bool copy,bool move,string take,bool rotate) hintState;
+        string hintText;
+
+        // Keep the local function and its builder off the unchanged path.
+        string FormatHints()
+        {
+            var h=hintState;
+            var line=new System.Text.StringBuilder(h.start);
             void Add(string hint) => line.Append(line.Length>0?"     ":"").Append(hint);
-            if(ArrayChoice) Add(FromRamp?"T use parts":"T use Dray pallet");
-            if(Paving) Add("T survey");
-            if(waiting) Add("Hold E close");
-            Add(Drawing?"Hold Q parts and robots":"Hold Q parts");
-            if(HomeShape.Painted(Kind) || Drawing) Add(game.Hands.OnPad?
-                $"Tap {Hands.Sign(game.Settings.Physical(Ctx.Build,Btn.Down))} More / Colour":"R colour");
-            if(past!=null) Add("Z take back");
-            if(choices.Count>1 && !Drawing) Add("T next place");
-            // Few enough to be read. What is looked at has keys of its own.
-            if(target)
-            {
-                if(fixture==0 || view.Site.Fittings.TryGetValue(fixture,out var fitting) && HomeWheel.Find(fitting.Kind,out _,out _)) Add("C copy");
-                if(fold)
-                {
-                    Add("F move");
-                    Add($"Hold X fold up   {Lifting:0.0}s");
-                    return line.ToString();
-                }
-                if(!Pads(view,fixture)) Add("F move");
-                Add((Pads(view,fixture)?"Hold X take up":"Hold X take down")+$"   {Lifting:0.0}s");
-            }
-            else
-            {
-                if(HomeShape.Upright(Kind) || HomeShape.Fitted(Kind) || site==draft && draft!=null) Add("Wheel turn");
-            }
+            if(h.option!=null) Add(h.option);
+            if(h.waiting) Add("Hold E close");
+            Add(h.drawing?"Hold Q parts and robots":"Hold Q parts");
+            if(h.paint) Add(h.colour!='\0'?$"Tap {h.colour} More / Colour":"R colour");
+            if(h.undo) Add("Z take back");
+            if(h.next) Add("T next place");
+            if(h.copy) Add("C copy");
+            if(h.move) Add("F move");
+            if(h.take!=null) Add(h.take);
+            if(h.rotate) Add("Wheel turn");
             return line.ToString();
         }
     }

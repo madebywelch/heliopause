@@ -1,3 +1,4 @@
+using System;
 using Unity.Mathematics;
 using UnityEngine;
 
@@ -366,10 +367,38 @@ namespace Heliopause
             float deep=math.length(way);
             if(nearby is float offset)
             {
-                Detail=offset<.05f?"Nearby":$"Nearby · {offset:0.0} m from aim";
-                Where=offset<.05f?"Nearby":$"{offset:0.0} m beside";
+                if(offset<.05f) Detail=Where="Nearby";
+                else OrePosition(offset,"beside");
             }
-            else if(deep>=.1f) Detail=Where=$"{deep:0.0} m "+(way.y<-.9f*deep?"down":"in");
+            else if(deep>=.1f) OrePosition(deep,way.y<-.9f*deep?"down":"in");
+        }
+
+        // ClearAim clears the visible reading each frame. Only a fresh ore hit restores it.
+        float lastMetres;
+        string lastDigits,lastDirection,lastDetail,lastWhere;
+
+        void OrePosition(float metres,string direction)
+        {
+            if(lastDigits==null || metres!=lastMetres)
+            {
+                // Compare the displayed tenths with the same rounding as {metres:0.0}.
+                Span<char> digits=stackalloc char[16];
+                bool fits=metres.TryFormat(digits,out int length,"0.0");
+                if(!fits || !digits[..length].SequenceEqual(lastDigits.AsSpan()))
+                {
+                    lastDigits=fits?new string(digits[..length]):metres.ToString("0.0");
+                    lastDirection=null;
+                }
+                lastMetres=metres;
+            }
+            if(direction!=lastDirection)
+            {
+                lastDirection=direction;
+                lastWhere=lastDigits+" m "+direction;
+                lastDetail=direction=="beside"?"Nearby · "+lastDigits+" m from aim":lastWhere;
+            }
+            Detail=lastDetail;
+            Where=lastWhere;
         }
 
         internal static Matter SurfaceOre(RaycastHit hit,double3 face,float3 inward,float3 sight,out float grade,out float3 way,out float? nearby)

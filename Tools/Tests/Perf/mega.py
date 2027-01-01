@@ -47,15 +47,31 @@ def install(runtime):
             hose.stream.Tick(source,null,!seen,dt);""")
     patch("GroundStream", "if(OceanWorld.HasAir(OceanWorld.World)) dusty+=",
           'if(PerfRoute.Omit!="dust" && OceanWorld.HasAir(OceanWorld.World)) dusty+=')
-    # Retain deck poses and seated pilots. Retain miners' skeletons and tool attachments.
+    # Keep ship and deck poses. Only miners continue through Person in the suits leg.
     patch("CrewDisplay", "ship.Aft(Peer,motion,", "PerfRoute.ShipCalls++;\n                ship.Aft(Peer,motion,")
     patch("CrewDisplay", "var model=display.Vessel(Pilot.Hull);",
           'if(PerfRoute.Omit=="ships") return;\n                var model=display.Vessel(Pilot.Hull);')
     patch("CrewDisplay", "bool ground=frame.Grounded;",
           'if(PerfRoute.Omit=="suits" && Peer%3!=2) return;\n                bool ground=frame.Grounded;')
-    patch("CrewSuit", "skin=new SuitSkin(body);", '''skin=new SuitSkin(body);
+    patch("CrewDisplay", "!game.InOrbit,!whole,glass.Shut",
+          '!game.InOrbit,!whole && PerfRoute.Omit!="suits",glass.Shut')
+    # Wear also calls Dress, even when the same outfit only needs new markings.
+    # Hide the figures, including both stock gloves. The separate right tool grip
+    # under body keeps its glove, claw, streams and ore even on a reused rig.
+    # Active domes can still qualify in HelmetMirror.Prominent (it checks enabled,
+    # not forceRenderingOff), so shared reflection camera work can remain.
+    patch("CrewSuit", "void Dress(Outfit outfit)", '''void Dress(Outfit outfit)
+        {
+            DressFigure(outfit);
             if(PerfRoute.Omit=="suits")
-                foreach(var part in body.GetComponentsInChildren<Renderer>(true)) part.forceRenderingOff=true;''')
+            {
+                PerfRoute.HideFigure(walking);
+                PerfRoute.HideFigure(seatedPilot);
+                PerfRoute.HideFigure(desk?.body);
+            }
+        }
+
+        void DressFigure(Outfit outfit)''')
 
 
 def summary(folder, size, quality, n, layout, omit):

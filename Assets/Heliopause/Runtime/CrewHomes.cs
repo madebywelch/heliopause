@@ -361,7 +361,8 @@ namespace Heliopause
                     !pilot.Frame.Landed || pilot.Frame.Afloat || pilot.Frame.Velocity.sqrMagnitude>.09f) return HomeRefusal.Unsettled;
                 if(!site.CableOutlet(out var post)) return HomeRefusal.Reach;
                 port=Local(site,pilot.Frame,pilot.Hull.Port.Contact);
-                return (port-HomeField.Outlet(post)).magnitude<=HomeCable.Length?HomeRefusal.None:HomeRefusal.ShortCable;
+                return (port-HomeField.Outlet(post)).magnitude<=HomeCable.Length?HomeRefusal.None:
+                    pilot.Hull==ShipType.Swift?HomeRefusal.SwiftTooFar:HomeRefusal.ShortCable;
             }
 
             public HomeRefusal AtPort(int peer,int ship,HomeSite site)
@@ -747,7 +748,7 @@ namespace Heliopause
             int number=r.ReadInt32();
             var no=(HomeRefusal)r.ReadByte();
             int kits=r.ReadByte(), stock=r.ReadInt32();
-            if(!End(r) || number==0 || no>HomeRefusal.PadBlocked || stock is <0 or >1000000) return false;
+            if(!End(r) || number==0 || no>HomeRefusal.SwiftTooFar || stock is <0 or >1000000) return false;
             if(number!=Building || !BuyingPrint) return true;
             int recipe=printing;
             if(kits*Items.KitKg>=Print.Table[recipe-1].Blocks+Items.KitKg ||
@@ -821,7 +822,7 @@ namespace Heliopause
             int spilled=r.ReadInt32();
             int crates=action==HomeAction.Craft && no==HomeRefusal.None?r.ReadInt32():0;
             int oil=action==HomeAction.Oil && no==HomeRefusal.None?r.ReadInt32():0;
-            if(!End(r) || number==0 || no>HomeRefusal.PadBlocked || left>HomeRefusal.SolarRamp) return false;
+            if(!End(r) || number==0 || no>HomeRefusal.SwiftTooFar || left>HomeRefusal.SolarRamp) return false;
             if(number!=Building || BuyingPrint) return true;
             const int limit=ItemStore.Pack*byte.MaxValue;
             if(delta.Steel is <-limit or >limit || delta.Glass is <-limit or >limit || delta.Aluminium is <-limit or >limit ||
@@ -1003,9 +1004,13 @@ namespace Heliopause
 
         internal override void Tick(float dt,bool publish)
         {
+            var sites=Ledger.Sites;
             if(world is ServerWorld listener && crew.IsHost && dt>0)
-                foreach(var site in Ledger.Sites)
+                for(int i=0;i<sites.Count;i++)
+                {
+                    var site=sites[i];
                     if(site.Crews.Count>0) listener.Builders(Ledger,site,Mathf.Min(dt,.1f));
+                }
             if(!publish) return;
             if(!crew.IsHost)
             {
@@ -1014,8 +1019,9 @@ namespace Heliopause
                 if(Building!=0 && !crew.Returning && Time.unscaledTime>=retry) SendBuild();
                 return;
             }
-            foreach(var site in Ledger.Sites)
+            for(int i=0;i<sites.Count;i++)
             {
+                var site=sites[i];
                 bool known=told.TryGetValue(site.Id,out var last);
                 if(!known) told[site.Id]=last=new Told();
                 if(world is ServerWorld server) server.Run(this,site,last);
@@ -1335,11 +1341,14 @@ namespace Heliopause
         void Broadcast()
         {
             Fires();
-            foreach(var site in Ledger.Sites)
+            var sites=Ledger.Sites;
+            for(int i=0;i<sites.Count;i++)
             {
+                var site=sites[i];
                 bool remote=site.Cable.Plugged && site.Cable.Ship!=crew.LocalPeer;
                 HomeLink link=remote?Of(site):null;
-                byte[] record=null, temperatures=null;
+                byte[] record=null;
+                bool sampled=false;
                 foreach(var pilot in crew.Pilots)
                 {
                     if(pilot.Peer==crew.LocalPeer) continue;
@@ -1347,14 +1356,14 @@ namespace Heliopause
                     bool known=flows.TryGetValue(key,out var last);
                     if(known && Time.unscaledTime-last.at<Every) continue;
                     if(!HomeField.Nearby(crew,pilot,site,Range)) { flows.Remove(key); continue; }
-                    if(temperatures==null)
+                    if(!sampled)
                     {
                         if(remote && site.Power.Out>0) { link.Sent+=site.Power.Out; site.Power.Collect(site.Power.Out); }
-                        temperatures=HomeCode.Temperatures(site);
+                        sampled=true;
                         reading.Read(site,remote && site.Cable.Lever==HomeLever.FromShip?site.Power.Want(1,Report)*3600:0,link?.Sent??0);
                     }
-                    if(known && reading.Same(last.record,site.Power,temperatures)) continue;
-                    record??=reading.Packet(site.Power,temperatures);
+                    if(known && reading.Same(last.record,site.Power)) continue;
+                    record??=reading.Packet(site.Power);
                     flows[key]=(Time.unscaledTime,record);
                     Send(record,pilot.Peer);
                 }
@@ -1365,8 +1374,10 @@ namespace Heliopause
         readonly Dictionary<(byte site,ushort id,int peer),(float at,MakerState state)> fires=new();
         void Fires()
         {
-            foreach(var site in Ledger.Sites)
+            var sites=Ledger.Sites;
+            for(int i=0;i<sites.Count;i++)
             {
+                var site=sites[i];
                 foreach(var pair in site.Furnaces) Burns(site,pair.Key,pair.Value.State);
                 foreach(var pair in site.Printers) Burns(site,pair.Key,pair.Value.State);
             }
@@ -1405,15 +1416,17 @@ namespace Heliopause
             readonly byte[] header=new byte[Head+Flows*4+2];
             readonly BinaryWriter writer;
 
+            byte[] temperatures=Array.Empty<byte>();
+            int temperatureBytes;
+
             internal PowerReading() => writer=new BinaryWriter(new MemoryStream(header));
 
             internal void Read(HomeSite site,double want,double sent)
             {
                 var p=site.Power;
-                double small=0;
-                foreach(var s in p.Reserves) small+=s.Charge;
-                int doors=0;
-                if(small>0) foreach(var part in site.Parts.Values) if(part.Kind==HomeKind.FieldDoor) doors++;
+                temperatureBytes=HomeCode.TemperatureBytes(site);
+                if(temperatures.Length<temperatureBytes) temperatures=new byte[temperatureBytes];
+                HomeCode.WriteTemperatures(site,temperatures);
                 var w=writer;
                 w.BaseStream.Position=0;
                 w.Write((byte)Kind.Power);
@@ -1422,7 +1435,7 @@ namespace Heliopause
                 w.Write((byte)((p.Dark?1:0)|(p.Docking?2:0)|((int)Math.Round(p.HeaterShare*63)<<2)));
                 w.Write(sent);
                 w.Write((float)want);
-                w.Write((float)(doors>0?small/(doors*HomePower.Reserve):0));
+                w.Write(p.ReserveFraction(site));
                 w.Write(p.Share);
                 w.Write((float)p.Trend);
                 var f=p.Now;
@@ -1433,10 +1446,10 @@ namespace Heliopause
                 w.Write((ushort)p.Batteries.Count);
             }
 
-            internal bool Same(byte[] last,HomePower power,byte[] temperatures)
+            internal bool Same(byte[] last,HomePower power)
             {
                 int count=power.Batteries.Count;
-                if(last.Length!=header.Length+count*HomePower.ChargeBytes+temperatures.Length ||
+                if(last.Length!=header.Length+count*HomePower.ChargeBytes+temperatureBytes ||
                     BitConverter.ToUInt16(last,header.Length-2)!=count) return false;
                 if(!last.AsSpan(0,Head).SequenceEqual(header.AsSpan(0,Head))) return false;
                 for(int i=Head;i<Head+Flows*4;i+=4)
@@ -1451,15 +1464,15 @@ namespace Heliopause
                     if(BitConverter.ToUInt16(last,at)!=power.Batteries[k].Id ||
                         !HomePower.SameCharge(x,power.Fraction(k))) return false;
                 }
-                return last.AsSpan(at).SequenceEqual(temperatures);
+                return last.AsSpan(at).SequenceEqual(temperatures.AsSpan(0,temperatureBytes));
             }
 
-            internal byte[] Packet(HomePower power,byte[] temperatures)
+            internal byte[] Packet(HomePower power)
             {
-                var bytes=new byte[header.Length+power.Batteries.Count*HomePower.ChargeBytes+temperatures.Length];
+                var bytes=new byte[header.Length+power.Batteries.Count*HomePower.ChargeBytes+temperatureBytes];
                 header.CopyTo(bytes,0);
                 power.WriteCharges(bytes.AsSpan(header.Length));
-                temperatures.CopyTo(bytes,bytes.Length-temperatures.Length);
+                Array.Copy(temperatures,0,bytes,bytes.Length-temperatureBytes,temperatureBytes);
                 return bytes;
             }
         }
@@ -1468,7 +1481,7 @@ namespace Heliopause
         {
             var state=new PowerReading();
             state.Read(site,want,sent);
-            return state.Packet(site.Power,HomeCode.Temperatures(site));
+            return state.Packet(site.Power);
         }
 
         bool Hear(BinaryReader r)

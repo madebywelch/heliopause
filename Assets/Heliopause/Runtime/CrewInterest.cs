@@ -21,12 +21,16 @@ namespace Heliopause
         const double CloseRange=60, NearRange=250;
         // Ships are drawn this far from the eye.
         internal const float Sight=2200;
+        // Sampling moving hulls every eight sends keeps even the last ship
+        // in a crowd inside the one second of full-speed playback.
+        const float Flight=8f/15;
 
         struct Person
         {
             internal int Peer,Aboard,World,NextDeck,NextFeet,NextHull;
             internal bool Placed,Outside,Down;
             internal double3 Feet,Hull;
+            internal float Speed,DeckSpeed;
         }
 
         Person[] people=new Person[16];
@@ -90,6 +94,8 @@ namespace Heliopause
             p.Down=!deck.Frame.Orbit && !deck.Frame.Lost && !pilot.Away;
             // Their own ship may have been left on another planet.
             p.Hull=CrewCoordinates.Valid(pilot.Frame) && pilot.Frame.World==feet.World ? Centred(Place.Of(pilot.Frame)) : p.Feet;
+            p.Speed=pilot.Frame.Velocity.magnitude*pilot.Frame.Warp;
+            p.DeckSpeed=pilot.Frame.Grounded ? 0 : deck.Frame.Velocity.magnitude*deck.Frame.Warp;
             p.Placed=true;
         }
 
@@ -126,10 +132,12 @@ namespace Heliopause
             internal int Aboard=-1,World=-2;
             internal readonly HashSet<int> Local=new();
             internal CrewInterest Survey;
+            internal double3 Eye;
+            internal float Speed;
 
             // Only for rebuilding a link's delivery records. Distant pilots
             // share roster order and never enter the listener's proximity sort.
-            internal void Gather(System.Collections.Generic.List<CrewSnapshots.Interest> all)
+            internal void Gather(System.Collections.Generic.List<CrewSnapshots.Interest> all,bool motion=false)
             {
                 all.Clear();
                 all.AddRange(Pilots);
@@ -139,7 +147,16 @@ namespace Heliopause
                     ref var p=ref Survey.people[i];
                     if(Local.Contains(p.Peer)) continue;
                     var ring=p.Placed && World==p.World ? Ring.Far : Ring.Away;
-                    all.Add(new() { Pilot=p.Peer,Every=Every[(int)ring],Metres=float.PositiveInfinity });
+                    float every=Every[(int)ring];
+                    if(motion && ring==Ring.Far)
+                    {
+                        // Allow a list rebuild, one sample and transit before
+                        // either ship crosses the draw limit. Leave room for
+                        // camera offset and acceleration. Bound warp traffic.
+                        double reach=Sight+Math.Min(Sight,50+1.5*(Speed+p.Speed));
+                        if(math.distancesq(Eye,p.Hull)<=reach*reach) every=Flight;
+                    }
+                    all.Add(new() { Pilot=p.Peer,Every=every,Metres=float.PositiveInfinity });
                 }
             }
         }
@@ -160,6 +177,8 @@ namespace Heliopause
             list.Due=now+Rebuild*(.8+(reader&7)*.05);
             list.Aboard=eye.Aboard;
             list.World=eye.World;
+            list.Eye=eye.Feet;
+            list.Speed=eye.DeckSpeed;
             if(!ready) Build();
             list.Survey=this;
             list.Local.Add(reader);
@@ -208,10 +227,12 @@ namespace Heliopause
                 bool aboard=size<0;
                 double metres=aboard ? 0 : Math.Min(math.distance(eye.Feet,p.Hull),math.distance(eye.Feet,p.Feet));
                 var ring=aboard || k<Closest && size<=CloseRange ? Ring.Close :
-                    k<Closest+Nearby && size<=NearRange && metres<Sight ? Ring.Near :
-                    k<Drawn && metres<Sight ? Ring.Middle :
+                    k<Closest+Nearby && size<=NearRange && metres<=Sight ? Ring.Near :
+                    k<Drawn && metres<=Sight ? Ring.Middle :
                     Ring.Far;
                 float every=aboard || ring==Ring.Close && k<Nearest ? 0 : Every[(int)ring];
+                if(ring==Ring.Middle && p.Speed>0)
+                    every=size<=CloseRange ? Every[(int)Ring.Near] : Flight;
                 list.Pilots.Add(new() { Pilot=p.Peer,Every=every,Metres=(float)metres,Aboard=aboard });
             }
         }

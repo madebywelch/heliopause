@@ -61,7 +61,8 @@ namespace Heliopause
             public float near,mid,far;
             public FixedList64Bytes<Vector2> matSpans;
             public float twoPixelRange;
-            public bool meadow;
+            public bool meadow, pumpSet;
+            public float2 pump;
             public float distantCoverage;
             public int species,firstLine,patches;
 
@@ -130,6 +131,13 @@ namespace Heliopause
                 // beyond ground range.
                 float range=species==0 ? distance-(1-VerticalTreeScale*VerticalTreeScale)*delta.y*delta.y : distance;
                 if(range>=limit || !survey && !view.Visible(delta,distance,margin,shadows)) return false;
+                if(pumpSet)
+                {
+                    // SitePump's frame fits a 27 cm radius at any yaw. Turf's
+                    // outer tillers can cross the pan even with roots outside it.
+                    float clearance=.27f+.45f*plant.scale;
+                    if(math.lengthsq(p.xz-pump)<clearance*clearance) return false;
+                }
                 float end=far;
                 if(twoPixelRange>0)
                 {
@@ -390,7 +398,13 @@ namespace Heliopause
                     beds[count++]=new Bed{offset=offset,first=patch.first,count=patch.count,age=now-patch.born,
                         close=species is 0 or 4?0:field.Close(offset,layer.side),trodden=patch.trodden,clock=field.game.EcologyTime};
                 }
+                // Follow the deployed kit each frame so packing it uncovers the same grass.
+                ref var kit=ref field.game.Drill.Portable;
+                bool pumpSet=species==3 && kit.Set && kit.Site.World==field.world;
                 handle=new Sprout {
+                    pumpSet=pumpSet,
+                    pump=pumpSet?new float2((float)(kit.Site.East-field.east),
+                        (float)Math.IEEERemainder(kit.Site.North-field.north,2*Math.PI*OceanWorld.Radius)):default,
                     posed=posed,beds=beds,hooves=field.hooves,plants=plants,shoots=shoots,poses=poses,weights=weights,life=life,
                     ranges=ranges,tally=tally,view=field.view,inverse=field.forest.rotation,camera=camera,
                     // At 1080p two pixels subtend 2 / focal length in metres per metre.

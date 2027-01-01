@@ -185,11 +185,35 @@ namespace Heliopause
         {
             if(dressed && worn==outfit) { Mark(body,peer); return; }
             (worn,dressed)=(outfit,true);
+            distant=false;
             game.Suits?.Dress(walking,outfit);
             game.Suits?.Dress(seatedPilot,outfit);
             if(desk!=null) game.Suits?.Dress(desk.body,outfit);
             game.Suits?.Hands(body,outfit);
             Mark(body,peer);
+        }
+
+        // Change only the meshes. The rig still solves every joint, including
+        // the wrists that drive grips and the boots that meet the rungs.
+        readonly System.Collections.Generic.List<(MeshFilter filter,Mesh fine,Mesh coarse)> parts=new();
+        bool distant;
+        void Detail()
+        {
+            if(!walking || worn!=Outfit.Field || game.Throng?.Ready(Throng.People)!=true) return;
+            float range=(body.position+body.up-eye.position).magnitude;
+            bool reduce=Throng.Focus(game.eyes)<range*Throng.FineSuit*(distant?Throng.EnterFine:Throng.Retain);
+            if(reduce==distant) return;
+            if(parts.Count==0)
+            {
+                var figure=game.Throng.Figure(Throng.People);
+                foreach(var filter in walking.GetComponentsInChildren<MeshFilter>(true))
+                {
+                    var fine=filter.sharedMesh;
+                    if(fine && figure.Reduced(fine) is Mesh coarse) parts.Add((filter,fine,coarse));
+                }
+            }
+            foreach(var part in parts) part.filter.sharedMesh=reduce?part.coarse:part.fine;
+            distant=reduce;
         }
 
         // Take over a stride that the crowd has kept.
@@ -230,6 +254,7 @@ namespace Heliopause
             bool atDesk=seated && desk!=null && (tie.HomeChair || PilotSeat.AtDesk(seat));
             if(desk!=null && desk.body.gameObject.activeSelf!=atDesk) desk.body.gameObject.SetActive(atDesk);
             if(seatedPilot && seatedPilot.gameObject.activeSelf!=(seated && !atDesk)) seatedPilot.gameObject.SetActive(seated && !atDesk);
+            if(!seated) Detail();
             if(!body.gameObject.activeSelf) body.gameObject.SetActive(true);
             float step=Clamp(dt,0,.15f);
             loadStep=step;
@@ -323,9 +348,7 @@ namespace Heliopause
             {
                 var centre=tie.Hands.Centre;
                 var grip=tie.Hands.Palm;
-                var side=grip*Vector3.right*.22f;
-                rig.Press(true,centre-side,grip*Vector3.up,grip*Vector3.forward,tie.Hands.Clasp/15f);
-                rig.Press(false,centre+side,grip*Vector3.up,grip*Vector3.forward,tie.Hands.Clasp/15f);
+                rig.Hold(centre,grip*Vector3.up,grip*Vector3.forward,Footing.Apart,tie.Hands.Clasp/15f);
                 working=true;
                 return;
             }
@@ -527,7 +550,7 @@ namespace Heliopause
             if(!palm) return;
             var state=game.Crew?.Get<CrewGear>()?.For(peer)??default;
             bool control=game.Crew?.Get<CrewCrane>()?.Holds(peer)==true;
-            Hold(job==null && !working && walking.gameObject.activeInHierarchy?control?CraneRemote.Held:state.Held:Tool.None,!control && state.Scoped,state.Held==Tool.Grip?state.Mode:default);
+            Hold(job==null && !working && walking.gameObject.activeInHierarchy?control?CraneRemote.Held:state.Held:Tool.None,!control && state.Scoped,state.Held==Tool.Grip?state.Mode:default,state.Fit);
             if(held==Tool.Lamp && state[state.Selected]==Tool.Lamp)
                 game.Tools.SetLamp(tools[(int)held].GetComponentInChildren<Light>(),state.Pack[state.Selected].LampOn);
             if(job==null)
@@ -580,7 +603,7 @@ namespace Heliopause
             load.Show(cell,false);
         }
 
-        internal void Hold(Tool item,bool scoped,GripMode mode=default)
+        internal void Hold(Tool item,bool scoped,GripMode mode=default,ClawFit fit=ClawFit.Original)
         {
             if(item!=held)
             {
@@ -668,6 +691,7 @@ namespace Heliopause
             PlaceGrip(instruments,grip,rotation,scoped || item==Tool.Grip && clawTuck>0);
             if(item==Tool.Grip)
             {
+                claw.Rig.Fit(fit);
                 claw.Tick((HeldTools.ClawMode)mode,loadStep,0);
                 claw.Rig.Plumb(rig.Spine);
             }

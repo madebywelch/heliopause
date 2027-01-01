@@ -63,10 +63,23 @@ namespace Heliopause
             foreach(var item in held) if(Stuff.IsOre(item) && Smelt.From(s,Stuff.Ore(item))) return true;
             return false;
         }
+        // Fit the selected claw first, otherwise the first unfinished one in the pack.
+        int UpgradeSlot()
+        {
+            var pack=game.Pack.Store;
+            bool Ready(int i) => i>=0 && i!=pack.Reserved &&
+                pack.Slots[i].Item==Tool.Grip && pack.Slots[i].Fit!=ClawFit.Upgraded;
+            int selected=game.Pack.GripIndex;
+            if(Ready(selected)) return selected;
+            for(int i=0;i<pack.Slots.Length;i++) if(Ready(i)) return i;
+            return -1;
+        }
+
         // Seen from the first of its materials on, or by somebody who has one.
         internal bool Knows(in Print row)
         {
             if(!row.Real) return false;
+            if(row.Makes==Tool.Grip) return game.ObservedHull==ShipType.Swift && game.QuestDone(Quest.Lamp) && UpgradeSlot()>=0;
             if(game.Creative || row.Fitting==HomeKind.None && held.Contains(row.Makes)) return true;
             foreach(var (what,_) in row.Cost) if(Knows(what)) return true;
             return false;
@@ -93,7 +106,7 @@ namespace Heliopause
             void Gather(List<string> into)
             {
                 for(var s=Substance.Steel;s<=Substance.Alloy;s++) if(Knows(s)) into.Add(Items.Of(Stuff.Item(s)).Name.ToLowerInvariant());
-                foreach(var row in Print.Table) if(row.Real && Array.TrueForAll(row.Cost,c=>Knows(c.what))) into.Add(row.Fitting==HomeKind.None?Plural(row.Makes):row.Name.ToLowerInvariant());
+                foreach(var row in Print.Table) if(row.Makes!=Tool.Grip && row.Real && Array.TrueForAll(row.Cost,c=>Knows(c.what))) into.Add(row.Fitting==HomeKind.None?Plural(row.Makes):row.Name.ToLowerInvariant());
             }
             Gather(before);
             held.Add(item);
@@ -237,7 +250,7 @@ namespace Heliopause
         {
             ref readonly var row=ref Print.Table[index];
             if(Yard is HomeSite site) return Begin(site,index);
-            if(!row.Ship) return false;
+            if(!row.Ship || row.Makes==Tool.Grip && !Knows(row)) return false;
             if(Guest && row.Makes is Tool.Box or Tool.Satellite) { game.CrewNotice("Only the captain can print a box"); return false; }
             if(game.Crew?.Get<CrewHomes>() is { Building: not 0 }) return false;
             if(State.Recipe!=0 || !row.Real || !Affords(row) || Guest && (Remote==null || Remote.Asking)) return false;
@@ -291,6 +304,7 @@ namespace Heliopause
             if(state.Recipe==0) return dark?"Needs power. "+HomeField.PowerTip(site,game.Creative)+"\n"+open:open;
             ref readonly var row=ref Print.Table[state.Recipe-1];
             string name=row.Name;
+            if(state.Finished && row.Makes==Tool.Grip) return "E   Upgrade multi-tool";
             if(state.Finished) return "E   Take the "+name.ToLowerInvariant()+storage;
             if(state.Waiting) return name+"    "+Benches.Missing(site.Lockers[machine],state)+"\n"+open;
             if(state.Starved || dark)
@@ -388,14 +402,15 @@ namespace Heliopause
             if(!state.Finished) return false;
             var makes=Print.Table[state.Recipe-1].Makes;
             if(makes is Tool.Box or Tool.Satellite) return TakeBox(makes);
-            var thing=Print.Table[state.Recipe-1].Thing;
-            int slot=thing.Item==Tool.Fitting?CaseSlot:game.Pack.Store.Room(thing.Item);
+            int slot=makes==Tool.Grip?UpgradeSlot():makes==Tool.Fitting?CaseSlot:game.Pack.Store.Room(makes);
+            if(makes==Tool.Grip && slot<0) { game.CrewNotice("Bring a multi-tool to upgrade"); return false; }
             if(slot<0) { game.CrewNotice("No room in the pack"); return false; }
             if(Guest)
             {
                 if(Remote==null || Remote.Asking) return false;
-                if(thing.Item==Tool.Fitting && game.Pack.Store.Reserved>=0) return false;
-                Remote.Ask(CrewMakers.Fetch,caseSlot:thing.Item==Tool.Fitting?slot:-1);
+                bool reserve=makes is Tool.Fitting or Tool.Grip;
+                if(reserve && game.Pack.Store.Reserved>=0) return false;
+                Remote.Ask(CrewMakers.Fetch,caseSlot:reserve?slot:-1);
                 return true;
             }
             Hand(state.Recipe,slot);
@@ -426,6 +441,13 @@ namespace Heliopause
         {
             var thing=Print.Table[recipe-1].Thing;
             var pack=game.Pack.Store;
+            if(thing.Item==Tool.Grip)
+            {
+                pack.Slots[slot].Charge=(int)ClawFit.Upgraded;
+                pack.Revision++;
+                game.SwitchSound(true);
+                return;
+            }
             if(thing.Item==Tool.Fitting)
             {
                 // A guest kept this exact place free while the captain answered.
@@ -454,7 +476,7 @@ namespace Heliopause
                 {
                     own.Done=1;
                     own.Running=own.Starved=false;
-                    if(!Guest && !game.AtPrinter()) game.CrewNotice(row.Name+" is ready in the printer",5);
+                    if(!Guest && !game.AtPrinter()) game.CrewNotice((row.Makes==Tool.Grip?"Multi-tool upgrade":row.Name)+" is ready in the printer",5);
                 }
             }
             Present(dt);

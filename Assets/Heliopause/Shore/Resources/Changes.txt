@@ -1,3 +1,25 @@
+0531
+- Crowds of flying ships now cost the host far less work
+- Distant ships move more smoothly as they come into view
+- More pilots can join at once and keep their packs on return
+- Builder category names sit clear of their pictures
+- You see both your hands hold the rim as you climb out of a pit
+- Distant friends' field suits take fewer triangles to draw
+- The beam catches exposed ore beside your aim at Swift's quest marks
+- Grass no longer pokes through the oil pump's base plate
+- A startled Ferndiver raises a soft white plume, no longer spiky
+- Distant woods keep more of their crowns as you fly over Vesper
+- Wall lamps light their own wall and soften the glow across the room
+- Scattered sedge now grows in gaps between Vesper's fern beds
+- Your multi-tool hums lower after the upgrade
+- Your boots rest on loose basalt until you dig it away
+- Full cargo holds no longer cut the connection as you join
+- Friends joining later see your seals even in a busy fleet
+- Swift's socket tells you to park closer if the cable can't reach
+- Crewmates who join later no longer see torn door seals
+- Swift's helm door keeps its frame when seen through the front glass
+- Herds find gaps between river ledges to drink
+
 0530
 - Vesper's fair-weather clouds have softer, rounder edges
 - Vesper's rain clouds curve more gently above the showers

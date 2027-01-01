@@ -28,17 +28,21 @@ namespace Heliopause
         readonly Dictionary<int,int> groups=new();
         readonly Dictionary<int,Vector2Int> centres=new();
         IPEndPoint endpoint;
-        int count,seconds;
+        // One crowd can be shared out between processes. Each drives pilots
+        // first to first+count-1 of total, and all measure at the same time.
+        int first,count,total,seconds;
         int[] mix;
         bool spread,measuring,film;
         double next,start,origin=double.NaN,worst,distant,gap;
-        long down,up,asked,receipts,moved;
+        long down,up,asked,receipts,moved,sends,late;
         int Group(int i) => spread ? i/10 : 0;
         static float Height(double x,double z) => OceanWorld.IntactHeight(0,x,z,0);
 
         Vector2Int Centre(int group,CrewWelcome welcome)
         {
             if(centres.TryGetValue(group,out var centre)) return centre;
+            // In order, so that every process finds the same clearings.
+            if(group>0) Centre(group-1,welcome);
             if(group==0)
             {
                 ReliefMap.Use(welcome.Terrain);
@@ -67,11 +71,13 @@ namespace Heliopause
             endpoint=new IPEndPoint(IPAddress.Parse(Env("ADDRESS")),int.Parse(Environment.GetEnvironmentVariable("CREW_PORT")));
             if(!CrewTransport.IsPrivate(endpoint.Address)) throw new InvalidOperationException("Private IPv4 only");
             count=int.Parse(Env("COUNT"));
+            first=int.Parse(Env("FIRST"));
+            total=int.Parse(Env("TOTAL"));
             seconds=int.Parse(Env("SECONDS"));
             mix=Array.ConvertAll(Env("MIX").Split(','),int.Parse);
             spread=Env("LAYOUT")=="spread";
             film=Env("LAYOUT")=="film";
-            next=Now;
+            next=Now+first*.08;
         }
 
         void Update()
@@ -79,10 +85,10 @@ namespace Heliopause
             double now=Now;
             if(bots.Count<count && now>=next)
             {
-                int i=bots.Count,k=i%(mix[0]+mix[1]+mix[2]);
+                int i=first+bots.Count,k=i%(mix[0]+mix[1]+mix[2]);
                 bots.Add(new Bot(this,i,k<mix[0]?0:k<mix[0]+mix[1]?1:2));
                 next=now+.08;
-                start=now+15;
+                start=now+15+(total-first-bots.Count)*.08;
             }
             if(!measuring && bots.Count==count && now>=start)
             {
@@ -103,7 +109,7 @@ namespace Heliopause
                 log.WriteLine("pilot,down_KBps,up_KBps");
                 foreach(var bot in bots) log.WriteLine(bot.Traffic(1000*(now-start)));
             }
-            Debug.Log(FormattableString.Invariant($"SWARM {start:F6} {now:F6} {down} {up} {worst:F6} {distant:F6} {asked} {receipts} {moved} {lost} {gap:F6}"));
+            Debug.Log(FormattableString.Invariant($"SWARM {start:F6} {now:F6} {down} {up} {worst:F6} {distant:F6} {asked} {receipts} {moved} {lost} {gap:F6} {sends} {late}"));
             enabled=false;
             Application.Quit();
         }
@@ -386,7 +392,12 @@ namespace Heliopause
                     Drain();
                     double now=Now;
                     if(dead || peer==0 || now<due) return;
-                    if(run.measuring && last>0) run.gap=Math.Max(run.gap,now-last);
+                    if(run.measuring && last>0)
+                    {
+                        run.gap=Math.Max(run.gap,now-last);
+                        run.sends++;
+                        if(now-due>=1d/15) run.late++;
+                    }
                     last=now;
                     due=due+1d/15>now ? due+1d/15 : now+1d/15;
                     var f=Pose(now-run.origin);

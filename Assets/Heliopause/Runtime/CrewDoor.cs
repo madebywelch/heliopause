@@ -45,6 +45,8 @@ namespace Heliopause
     internal struct CrewWelcome
     {
         internal const int Layout=12;
+        // Six bytes per berth, up to 4095, plus the ground survey and header.
+        internal const int Capacity=32*1024;
         internal static Quest StartingQuest(Quest pin) => pin switch
         {
             Quest.Room or Quest.Furnace or Quest.Graphite or Quest.Power or Quest.Steel or Quest.Lamp or
@@ -142,7 +144,7 @@ namespace Heliopause
     internal sealed partial class CrewHost
     {
         internal bool Creative;
-        readonly CrewWire reader=new(),large=CrewWire.Writer(2048);
+        readonly CrewWire reader=new(),large=CrewWire.Writer(CrewWelcome.Capacity);
 
         sealed class Admission
         {
@@ -206,7 +208,7 @@ namespace Heliopause
             if(number!=0) Evict(number,resumes);
 
             // The machine and the ground decide how many fit, not a number here.
-            int dock=resumes ? Find(number).Dock : CrewLimits.Admits(members.Count+1,work,upload) ? FreeBerth(land) : -1;
+            int dock=resumes ? Find(number).Dock : CrewLimits.Admits(members.Count+1,work,upload,server:Find(0)==null) ? FreeBerth(land) : -1;
             if(dock<0) { Refuse(socket,CrewRefusal.Full); return; }
 
             if(number==0) known.Add(identity,number=++issued);

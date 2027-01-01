@@ -11,6 +11,7 @@ namespace Heliopause
         internal ClawRig ChangeClaw(ClawMode wanted,float dt)
         {
             nose??=new ClawMotion(TakeClaw(mount),wanted);
+            nose.Rig.Fit(game.Pack.HeldFit);
             nose.Tick(wanted,game.Paused?0:dt,game.Settings.nature*(game.sounds?game.sounds.Others:1));
             var cut=game.Cutter;
             nose.Rig.Flow(nose.Digging?cut.Flow:GroundTool.Work.None,cut.Level,game.Paused?0:dt);

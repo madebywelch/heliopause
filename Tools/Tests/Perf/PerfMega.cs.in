@@ -15,12 +15,40 @@ namespace Heliopause
     {
         internal static string Omit;
         internal static int Beams, Streams, ShipCalls;
+        static readonly HashSet<Transform> figures=new();
+
+        internal static void HideFigure(Transform figure)
+        {
+            if(!figure) return;
+            figures.Add(figure);
+            foreach(var part in figure.GetComponentsInChildren<Renderer>(true))
+                part.forceRenderingOff=true;
+        }
+
+        // Check after activation and posing, outside the timed interval.
+        static void CheckFigures()
+        {
+            if(Omit!="suits") return;
+            int active=0, visible=0;
+            foreach(var figure in figures)
+                if(figure && figure.gameObject.activeInHierarchy)
+                    foreach(var part in figure.GetComponentsInChildren<Renderer>())
+                        if(part.enabled)
+                        {
+                            active++;
+                            if(!part.forceRenderingOff) visible++;
+                        }
+            Debug.Log($"PERF miner body renderers {active} visible {visible}");
+            if(active==0 || visible!=0)
+                throw new InvalidOperationException("Invalid miner body omission");
+        }
 
         IEnumerator Mega()
         {
             int number=int.Parse(Setting("OTHERS","100"));
             bool spread=Setting("LAYOUT","near")=="spread";
             Omit=Setting("OMIT","all");
+            figures.Clear();
             Stand(Ground(new Vector3(16,0,0))+Vector3.up*.05f,90);
             Face(90,1);
             yield return For(4);
@@ -43,6 +71,7 @@ namespace Heliopause
                 int stop=(pass==0?warm:warm+seconds)*15;
                 if(pass==1)
                 {
+                    CheckFigures();
                     if(Array.Exists(crew.Pilots,p=>!p.Heard)) throw new InvalidOperationException("Missing remote pilot");
                     Debug.Log($"PERF mega {game.Settings.preset} {game.eyes.pixelWidth}x{game.eyes.pixelHeight} {number} {spread} {Omit} scale {asset.renderScale} cap {Application.targetFrameRate} sync {QualitySettings.vSyncCount} Hz {Screen.currentResolution.refreshRateRatio.value}");
                     Leg("mega");
@@ -61,6 +90,7 @@ namespace Heliopause
                 } while(Time.realtimeSinceStartupAsDouble-start<(pass==0?warm:seconds) || next<stop);
             }
             Leg("drain");
+            CheckFigures();
             Debug.Log($"PERF received {next} ticks ships {ShipCalls} beams {Beams} streams {Streams} ground {GroundLog.Order.Count} scale {asset.renderScale} crowd {game.Throng?.Submitted} ignored {crew.MegaIgnored}");
             if(!spread && number>=10 && (Beams==0 || Streams==0 || Omit!="ships" && ShipCalls==0))
                 throw new InvalidOperationException("Missing close crew activity");

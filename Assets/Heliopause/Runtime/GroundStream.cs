@@ -503,7 +503,7 @@ namespace Heliopause
                 // Keep the distant hose, sand and individual hits at world level.
                 hum.volume=(own==null?.09f:.055f)*loud;
                 // It rises a little while the canister fills, never into a whine.
-                hum.pitch=Mathf.Lerp(.62f,1+.22f*hose.Level,Mathf.SmoothStep(0,1,work))*(1-.10f*hard);
+                hum.pitch=(own==null?game.Cutter.CutTone:1)*Mathf.Lerp(.62f,1+.22f*hose.Level,Mathf.SmoothStep(0,1,work))*(1-.10f*hard);
                 // Clumps leave the hose half empty, and between chips there is mostly air.
                 // At .8 the loudest clods went over full scale on Swift's first quests.
                 rush.volume=(own==null?.4f:.13f)*loud*math.dot(mix,new float4(1,.15f,.45f,.6f));

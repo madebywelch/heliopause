@@ -7,6 +7,16 @@ namespace Heliopause
     public sealed partial class Instruments
     {
 
+        HomeField.FireCache idleFire;
+        int nextMelt;
+        string idleTitle,idleDetail;
+        (int used,int slots,string text) ovenSpace;
+        (int recipe,bool full,bool shortfall,bool running,bool active) ovenHeadingKey;
+        string ovenHeading;
+        (int recipe,int seconds,string text) ovenTime;
+        (int percent,string text) ovenProgress;
+        (float kw,decimal shown,string text) ovenPower;
+
         void DrawOven(Inventory kit)
         {
             int Fit(string line,int size,float width)
@@ -17,17 +27,25 @@ namespace Heliopause
 
             const float x=653, y=558, wide=544, high=86;
             Text(x,14,kit.BesideName,25,Ivory,300);
-            Text(x+wide-100,19,$"{kit.Beside.Used} / {kit.Beside.Slots.Length}",15,SteelText,100,true);
+            var store=kit.Beside;
+            int used=store.Used, slots=store.Slots.Length;
+            if(ovenSpace.used!=used || ovenSpace.slots!=slots)
+                ovenSpace=(used,slots,$"{used} / {slots}");
+            Text(x+wide-100,19,ovenSpace.text,15,SteelText,100,true);
             Fill(x,68,wide,1,Lip);
             Text(x,79,"Ore in",19,Ivory,100);
             Text(x,334,"Bars out",19,Ivory,100);
             var oven=kit.Oven;
             var state=oven.State;
-            var store=kit.Beside;
             bool active=state.Recipe!=0;
             // During the loading pause use the same choice as Start. An incomplete
             // recipe earlier in the table need not hold up the next batch.
-            int recipe=active?state.Recipe:oven.Next(store);
+            if(!active && idleFire.Changed(kit.LockerSite,oven,store,game.Creative))
+            {
+                nextMelt=oven.Next(store);
+                idleTitle=null;
+            }
+            int recipe=active?state.Recipe:nextMelt;
             var panel=new Rect(x,y,wide,high);
             // While idle the quest gives the next action in the furnace's own slot.
             // With a batch in progress keep the live readings above any next step.
@@ -36,15 +54,19 @@ namespace Heliopause
             Plate(panel,Lip,7,1);
             if(recipe==0)
             {
-                string title="Load ore to start", detail=game.Creative?"Quartz makes glass. Iron needs graphite to make steel.":"";
-                foreach(var stack in store.Slots)
-                    if(Stuff.IsOre(stack.Item) || stack.Item==Tool.Keepnut)
-                    {
-                        (title,detail)=HomeField.Waits(kit.LockerSite,oven,store,creative:game.Creative);
-                        break;
-                    }
-                Text(x+16,y+(detail.Length>0?12:26),title,Fit(title,19,wide-32),Ivory,wide-32);
-                if(detail.Length>0) Text(x+16,y+49,detail,15,SteelText,wide-32);
+                if(idleTitle==null)
+                {
+                    idleTitle="Load ore to start";
+                    idleDetail=game.Creative?"Quartz makes glass. Iron needs graphite to make steel.":"";
+                    foreach(var stack in store.Slots)
+                        if(Stuff.IsOre(stack.Item) || stack.Item==Tool.Keepnut)
+                        {
+                            (idleTitle,idleDetail)=HomeField.Waits(kit.LockerSite,oven,store,creative:game.Creative);
+                            break;
+                        }
+                }
+                Text(x+16,y+(idleDetail.Length>0?12:26),idleTitle,Fit(idleTitle,19,wide-32),Ivory,wide-32);
+                if(idleDetail.Length>0) Text(x+16,y+49,idleDetail,15,SteelText,wide-32);
                 return;
             }
 
@@ -57,21 +79,44 @@ namespace Heliopause
             bool full=state.Finished;
             float kw=state.Running?state.Heat*Furnace.KW:0;
             bool shortfall=!full && (active?state.Starved:HomeField.Cold(kit.LockerSite));
-            string name=Items.Of(made).Name;
-            string heading=full?name+" ready":shortfall?name+(made is Tool.Cells or Tool.Circuits?" need power":" needs power"):
-                state.Running?"Making "+name:"Next batch   "+name;
-            string detailLine=full?"Make room in Bars out":shortfall?HomeField.PowerTip(kit.LockerSite,game.Creative):
-                !state.Running || kw<=0?"Starts when loaded":
-                $"{(row.Charcoal?"Charring":"Melting")} {row.Batch} {Items.Of(row.Input).Name}    {HomeField.BatchSeconds(state)} s left";
-            if(active && shortfall && !row.Charcoal)
-                heading+=$"    {row.Batch} {Items.Of(row.Input).Name} waiting";
+            var headingKey=(recipe,full,shortfall,state.Running,active);
+            if(ovenHeadingKey!=headingKey)
+            {
+                ovenHeadingKey=headingKey;
+                string name=Items.Of(made).Name;
+                ovenHeading=full?name+" ready":shortfall?name+(made is Tool.Cells or Tool.Circuits?" need power":" needs power"):
+                    state.Running?"Making "+name:"Next batch   "+name;
+                if(active && shortfall && !row.Charcoal)
+                    ovenHeading+=$"    {row.Batch} {Items.Of(row.Input).Name} waiting";
+            }
+            string detailLine;
+            if(full) detailLine="Make room in Bars out";
+            else if(shortfall) detailLine=HomeField.PowerTip(kit.LockerSite,game.Creative);
+            else if(!state.Running || kw<=0) detailLine="Starts when loaded";
+            else
+            {
+                int seconds=HomeField.BatchSeconds(state);
+                if(ovenTime.recipe!=recipe || ovenTime.seconds!=seconds)
+                    ovenTime=(recipe,seconds,$"{(row.Charcoal?"Charring":"Melting")} {row.Batch} {Items.Of(row.Input).Name}    {seconds} s left");
+                detailLine=ovenTime.text;
+            }
+            int percent=Mathf.FloorToInt(100*state.Done);
+            if(ovenProgress.text==null || ovenProgress.percent!=percent) ovenProgress=(percent,$"{percent}%");
+            if(ovenPower.text==null || ovenPower.kw!=kw)
+            {
+                // Generation can drift within the same displayed tenth of a kW.
+                decimal shown=decimal.Round((decimal)kw,1,System.MidpointRounding.AwayFromZero);
+                if(ovenPower.text==null || ovenPower.shown!=shown)
+                    ovenPower=(kw,shown,$"{shown:0.#} / {Furnace.KW:0} kW");
+                else ovenPower.kw=kw;
+            }
             const float left=x+high, span=wide-high-14;
-            Text(left,y+4,heading,Fit(heading,18,span-64),Ivory,span-64);
-            Text(left+span-64,y+4,$"{Mathf.FloorToInt(100*state.Done)}%",17,water,64,true);
+            Text(left,y+4,ovenHeading,Fit(ovenHeading,18,span-64),Ivory,span-64);
+            Text(left+span-64,y+4,ovenProgress.text,17,water,64,true);
             Fill(left,y+40,span,6,Lip);
             Fill(left,y+40,span*state.Done,6,water);
             Text(left,y+52,detailLine,14,shortfall || full?Brass:SteelText,span-113);
-            Text(left+span-110,y+52,$"{kw:0.#} / {Furnace.KW:0} kW",14,water,110,true);
+            Text(left+span-110,y+52,ovenPower.text,14,water,110,true);
             MachineQuest(HomeKind.Furnace,kit.LockerSite,new Rect(x,y+high+10,wide,72));
         }
 
@@ -229,7 +274,7 @@ namespace Heliopause
                 if(KitButton(button,"Cancel order")) goods.CancelOrder(state.Recipe);
                 return;
             }
-            string purpose=row.Fitting==HomeKind.Press?"Place on dry ground within cable reach of the deck. Uses spare solar or wind power to make blocks.":
+            string purpose=row.Makes==Tool.Grip?"Dig and mine faster":row.Fitting==HomeKind.Press?"Place on dry ground within cable reach of the deck. Uses spare solar or wind power to make blocks.":
                 row.Fitting==HomeKind.Panel?"Mount on a finished wall to check air, power and the ship connection.":
                 row.Fitting==HomeKind.Thermometer?"Mount on a wall or window. On a window you can read either side.":
                 row.Fitting==HomeKind.Lamp?"Lights a room using home power. Select it on the belt to place it.":
@@ -246,7 +291,7 @@ namespace Heliopause
                 else if(KitButton(button,"Print",true)) goods.Begin(index);
                 return;
             }
-            if(state.Finished) { if(KitButton(button,"Take",true)) goods.Use(); return; }
+            if(state.Finished) { if(KitButton(button,row.Makes==Tool.Grip?"Upgrade multi-tool":"Take",true)) goods.Use(); return; }
             // Keep Print's place for Take until the pilot moves away.
             if(game.Hands.On(button)) game.Hands.Offer(button);
             Plate(button,Inset);

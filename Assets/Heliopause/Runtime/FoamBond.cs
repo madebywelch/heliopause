@@ -431,7 +431,12 @@ namespace Heliopause
                 o.Seal=default;
                 if(o!=c && o.Foamy) Pull(o);
             }
-            if(c.Ship==FoamClump.Mine) game.damage.Reopen(seal);
+            if(c.Ship==FoamClump.Mine)
+            {
+                // Both faces are loose now, so Reopen's Forget can't see this seal.
+                Wire?.Gone(seal.Hole.Point);
+                game.damage.Reopen(seal);
+            }
             if(c.Foamy) { Pull(c); if(!c.Wet) Crunch(c,c.Middle); }
             else { Chips(seal.Inner,6,c.Tint); Sound(crack,seal.Inner,.34f,.8f); }
         }

@@ -357,6 +357,22 @@ namespace Heliopause
         }
         const float t20=34;
 
+        // The white flag from a walker's eyes, up in alarm and down at rest.
+        [LookView("ferndiver-tail")]
+        static IEnumerator DiverTail(Vector3 spot,Vector3 light)
+        {
+            game.enabled=false;
+            var way=new Vector3(light.x,0,light.z).normalized;
+            var at=Edge(way);
+            var pose=Diver(at,Quaternion.Euler(0,105,0)*way);
+            foreach(int metres in new[]{3,10})
+            foreach(bool up in new[]{true,false})
+            {
+                var eye=Ground(at+way*metres)+Vector3.up*1.65f;
+                yield return Strip($"ferndiver-tail-{metres}m-{(up?"up":"rest")}",pose,.1f,2.5f,(t,p)=>{ if(up) { p.Act=FaunaAct.Freeze; p.Alarm=p.Vigilance=1; p.Attention=-1; } return p; },p=>(eye,at+Vector3.up*.35f),60,1);
+            }
+        }
+
         // A live one, met by a walker.
         [LookView("ferndiver-dive")]
         static IEnumerator DiverDive(Vector3 spot,Vector3 light)

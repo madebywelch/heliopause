@@ -34,11 +34,19 @@ namespace Heliopause
         const int Levels=6, Card=5, Hidden=255;
         const float Change=.3f; // seconds for one level to give way to the next
 
-        // Pixels to a metre where each level gives way to the next, as laid out
-        // for the owner's window. 100 is a person 180 pixels tall, 12 m away.
+        // A median field suit chest triangle covers two pixels face on at
+        // sqrt(2 / 0.00001217) pixels per metre. End fine detail there even
+        // when walking away. Come closer before restoring it.
+        internal const float Retain=.93f, EnterFine=1.07f, FineSuit=405/Retain;
+        internal static float Focus(Camera eyes)
+        {
+            var pipeline=UnityEngine.Rendering.Universal.UniversalRenderPipeline.asset;
+            return eyes.scaledPixelHeight*(pipeline?pipeline.renderScale:1)/(2*Mathf.Tan(eyes.fieldOfView*Mathf.Deg2Rad*.5f));
+        }
+        // Pixels per metre where each level gives way to the next.
         static readonly float[][] Reach=
         {
-            new[]{250f,96,40,17,7}, new[]{42f,14,5,0,0}, new[]{5.5f,2.2f,.8f,0,0}, // every ship
+            new[]{FineSuit,96,40,17,7}, new[]{42f,14,5,0,0}, new[]{5.5f,2.2f,.8f,0,0}, // every ship
             new[]{250f,96,40,0,0} // no suit
         };
         // Beyond this many at a level, everyone's hand-over moves closer.
@@ -103,7 +111,19 @@ namespace Heliopause
             try
             {
                 crowd=new Throng(game);
-                crowd.figures[People]=crowd.Suit(game.suit);
+                // Learn the field mesh even when the observer joined in cabin clothes.
+                var source=game.suit;
+                try
+                {
+                    if(game.Outfit!=Outfit.Field && game.Suits!=null)
+                    {
+                        source=Object.Instantiate(game.suit);
+                        source.gameObject.SetActive(false);
+                        game.Suits.Dress(source,Outfit.Field);
+                    }
+                    crowd.figures[People]=crowd.Suit(source);
+                }
+                finally { if(source!=game.suit) Object.Destroy(source.gameObject); }
                 crowd.Bind();
                 return crowd;
             }
@@ -227,7 +247,7 @@ namespace Heliopause
                 limbs.Add((SuitPose.Shin+k,J(SuitPose.Shin),J(SuitPose.Boot),5));
                 limbs.Add((SuitPose.Boot+k,J(SuitPose.Boot)+V(0,-.09f,-.1f),J(SuitPose.Boot)+V(0,-.09f,.2f),4));
             }
-            return new ThrongFigure("Crowd suit",new(){Whole=true,Targets=new[]{36000,7000,2200,-6},Limbs=limbs.ToArray()},source);
+            return new ThrongFigure("Crowd suit",new(){SeparateSuit=true,Whole=true,Targets=new[]{36000,7000,2200,-6},Limbs=limbs.ToArray()},source);
         }
 
         // The man without a suit, standing on the same bones.
@@ -475,6 +495,7 @@ namespace Heliopause
             internal float dt, focus, shade, lope;
             internal float wet;
             internal int frame, forced;
+            internal float suitFocus;
             internal int ready; // bit per figure
 
             int Choose(int figure,float size,int old)
@@ -485,7 +506,7 @@ namespace Heliopause
                     float edge=reach[figure*5+level]*tight[level];
                     if(edge<=0) break;
                     // A little slack each way, so nobody flickers on a boundary.
-                    if(size>edge*(old<=level?.93f:1.07f)) break;
+                    if(size>edge*(old<=level?Retain:EnterFine)) break;
                 }
                 return level;
             }
@@ -509,7 +530,7 @@ namespace Heliopause
                 bool can=b.Drawn && (ready>>b.Figure&1)!=0;
                 seen&=can;
                 cast&=can;
-                float size=focus/math.max(.3f,b.Near-(b.Person?0:b.Radius*.7f));
+                float size=(b.Figure==People?suitFocus:focus)/math.max(.3f,b.Near-(b.Person?0:b.Radius*.7f));
                 int level=forced>=0?forced:Choose(b.Figure,size,b.Level==Hidden?9:b.Level);
                 if(!seen || !b.Seen || b.Level==Hidden) { b.Level=(byte)level; b.Share=1; }
                 else if(level!=b.Level && b.Share>=1) { b.Last=b.Level; b.Level=(byte)level; b.Share=0; }
@@ -663,7 +684,7 @@ namespace Heliopause
                 bodies=bodies,bones=bones,rows=rows,
                 frustum=frustum,tight=tight,reach=reachTable,eye=eyes.transform.position,rest=rest,dt=dt,shade=shade,
                 sun=RenderSettings.sun?(float3)RenderSettings.sun.transform.forward:new float3(0,-1,0),
-                lope=Legs.Lope(Orbit.GravityAt(game.Altitude)),focus=eyes.pixelHeight/(2*math.tan(math.radians(eyes.fieldOfView)*.5f))*QualitySettings.lodBias,
+                lope=Legs.Lope(Orbit.GravityAt(game.Altitude)),suitFocus=Focus(eyes),focus=eyes.pixelHeight/(2*math.tan(math.radians(eyes.fieldOfView)*.5f))*QualitySettings.lodBias,
                 wet=game.Visor.Wetness,frame=frame,forced=Forced,ready=ready
             }.Schedule(top,32);
             new Deal{bodies=bodies,draws=draws,starts=starts,tight=tight,room=roomTable,prominent=prominent,top=top}.Schedule(job).Complete();

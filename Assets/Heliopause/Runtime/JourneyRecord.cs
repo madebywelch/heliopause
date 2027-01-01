@@ -1444,9 +1444,16 @@ namespace Heliopause
         // Room key and hundredths of a degree. Outdoors is never a room key.
         // It marks a bed record after the rooms in saves and crew snapshots.
         internal const int BedBytes=12;
+        internal static int TemperatureBytes(HomeSite site) => site.Air.Rooms.Count*4+site.Beds.Count*BedBytes;
         internal static byte[] Temperatures(HomeSite site)
         {
-            var bytes=new byte[site.Air.Rooms.Count*4+site.Beds.Count*BedBytes];
+            var bytes=new byte[TemperatureBytes(site)];
+            WriteTemperatures(site,bytes);
+            return bytes;
+        }
+
+        internal static void WriteTemperatures(HomeSite site,byte[] bytes)
+        {
             int i=0;
             void Word(ushort value)
             {
@@ -1454,8 +1461,10 @@ namespace Heliopause
                 i+=2;
             }
             void Heat(double c) => Word(unchecked((ushort)(short)Math.Clamp(Math.Round(c*100),short.MinValue,short.MaxValue)));
-            foreach(var g in site.Air.Rooms)
+            var rooms=site.Air.Rooms;
+            for(int k=0;k<rooms.Count;k++)
             {
+                var g=rooms[k];
                 Word(g.Room.Id);
                 Heat(g.Celsius);
             }
@@ -1469,7 +1478,6 @@ namespace Heliopause
                 Word((ushort)Math.Round(bed.SandWater*ushort.MaxValue));
                 Word((ushort)Math.Round(bed.TrayWater*ushort.MaxValue));
             }
-            return bytes;
         }
 
         internal static void Temperatures(HomeSite site,ReadOnlySpan<byte> bytes)

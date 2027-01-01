@@ -10,7 +10,7 @@ namespace Heliopause
         None, Stock, Reach, Steep, Water, GroundHigh, Tree, Rock, Ship, Loose, Bearing, Occupied, Owner, LockerFull, Changed,
         Room, PartsFull, Homes, Pack, Far, Sky, Cell, Single, Sockets, Cable, Port, Plugged, Doorway, Absent, Hung, Framed, Busy, Lane, Power, Unsettled, ShortCable, Steel, Glass, Aluminium, Wire, Cells,
         BayUneven, BayWater, BayBlocked, BayUnsupported, Carbon, Alloy, FittingsFull, YardFull, ShipOrdered, ShipSupply, ShipBerth, BedRoom, BedPit, SolarRamp, Paving, Load, BuilderUnavailable,
-        PadOverlap, PadCharger, PadEquipment, PadDeck, PadHome, PadBlocked
+        PadOverlap, PadCharger, PadEquipment, PadDeck, PadHome, PadBlocked, SwiftTooFar
     }
     internal enum HomeAction : byte { Place, Remove, Move, Bundle, SetState, Name, Haul, Fold, Cable, Repair, Set, Lift, Lay, Strip, Section, Frame, Expand, Print, ShipOrder, Oil, PackArray, DeployArray, TakeBread, Unpack, Repack, Craft } // Lay is never asked for.
     internal enum CableAsk : byte { Take, Connect, Stow, Lever }
@@ -1973,6 +1973,7 @@ namespace Heliopause
             HomeRefusal.Lane=>"Leave a clear track from the charger to the outside of this frame",
             HomeRefusal.Power=>"No robot has enough charge",
             HomeRefusal.Unsettled=>"Wait for the ship to settle", HomeRefusal.ShortCable=>"The cable is too short",
+            HomeRefusal.SwiftTooFar=>"Swift is too far. Park closer.",
             HomeRefusal.BayUnsupported=>"No ground for the right dock. Set the charger on dry land",
             HomeRefusal.BayUneven=>"Uneven ground on the right. Set the charger on level ground",
             HomeRefusal.BayWater=>"Water too close on the right. Set the charger on higher ground",

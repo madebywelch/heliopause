@@ -256,6 +256,27 @@ namespace Heliopause
 
             static void Set(Transform t,Pose at) => t.SetLocalPositionAndRotation(at.position,at.rotation);
 
+            ClawFit fit;
+            internal void Fit(ClawFit next)
+            {
+                if(next==fit) return;
+                bool amber=next==ClawFit.Upgraded;
+                if(amber!=(fit==ClawFit.Upgraded))
+                {
+                    var band=(Material[])stock.Collar.finish.Clone();
+                    var blade=(Material[])stock.Blade.finish.Clone();
+                    if(amber)
+                    {
+                        band[band.Length-1]=stock.Search;
+                        blade[0]=stock.Rim;
+                    }
+                    collar.GetComponent<MeshRenderer>().sharedMaterials=band;
+                    foreach(var part in blades) part.GetComponent<MeshRenderer>().sharedMaterials=blade;
+                }
+                fit=next;
+                Rest(Mode);
+            }
+
             // The nose as a mode wants it.
             internal void Rest(ClawMode mode)
             {
@@ -267,6 +288,7 @@ namespace Heliopause
             internal void Turn(ClawMode mode,float open,float reach,bool extracting=false)
             {
                 Mode=mode;
+                if(mode==ClawMode.Dig) open*=fit==ClawFit.Upgraded?1.46f:fit==ClawFit.Basic?.76f:1;
                 Open=Clamp(open,0,88);
                 Set(collar,Casting.CollarAt(Open));
                 for(int i=0;i<6;i++) { Set(blades[i],Casting.BladeAt(i,Open)); Set(rods[i],Casting.RodAt(i,Open)); }

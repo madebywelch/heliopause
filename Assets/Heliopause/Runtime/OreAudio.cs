@@ -12,6 +12,14 @@ namespace Heliopause
 
     sealed partial class GroundTool
     {
+        // Same motor in ore and soil. Original claws keep their recorded pitch.
+        internal float CutTone => game.Pack.HeldFit switch
+        {
+            ClawFit.Basic=>1.09f,
+            ClawFit.Upgraded=>.81f,
+            _=>1
+        };
+
         internal void SoundOre(OreAudio sound)
         {
             var state=Mining;
@@ -99,8 +107,12 @@ namespace Heliopause
         {
             if(!active && !holding && level==0 && serial==receipt) return;
             if(Time.time-last>1.5f) streak=0;
-            float gain=game.Settings.cues*(game.sounds?game.sounds.Others:1)*Mathf.Lerp(1,.70f,streak/12f);
-            float grip=gain*Hearing.Glove(game,glove);
+            float gain=game.Settings.cues*(game.sounds?game.sounds.Others:1);
+            // Repeated hits settle back. The motor holds its level for the whole cut.
+            float motor=gain*Hearing.Glove(game,glove);
+            float repeat=Mathf.Lerp(1,.70f,streak/12f);
+            gain*=repeat;
+            float grip=motor*repeat;
             // Make room for the pack impact even during a pull already in flight.
             // Leave the break and ring at the seam in their world position.
             float bed=game.sounds?game.sounds.GripLevel:1;
@@ -113,7 +125,8 @@ namespace Heliopause
             if(active) contact=Time.time;
             bool live=!spent && (active || holding && aimed && Time.time-contact<.16f && game.Hands.Held(Act.Dig));
             bool handoff=live && holding && active && next<progress;
-            if(live && (!holding || handoff)) load=loads.Next();
+            // A new bite accents the continuous beam without retuning it.
+            if(live && !holding) load=loads.Next();
             if(handoff)
             {
                 leapGain=grip*.48f;
@@ -130,12 +143,12 @@ namespace Heliopause
             // Ease into each load over at most 100 ms. Seek only from
             // silence so a held beam keeps its continuous texture.
             float step=Time.unscaledDeltaTime/.1f;
-            float tone=1+load*.012f, strength=.91f-load*.04f;
+            float tone=game.Cutter.CutTone*(1+load*.012f), strength=.91f-load*.04f;
             bool playing=beam.isPlaying;
             beamPitch=!playing?tone:Mathf.MoveTowards(beamPitch,tone,.048f*step);
             beamGain=!playing?strength:Mathf.MoveTowards(beamGain,strength,.16f*step);
             beam.pitch=!live && fading?Mathf.Lerp(.57f,beamPitch,level):beamPitch;
-            beam.volume=grip*.74f*beamGain*level*bed;
+            beam.volume=motor*.74f*beamGain*level*bed;
             if(level>0 && beam.clip && !playing)
             {
                 beam.timeSamples=BeamStarts[load+2];

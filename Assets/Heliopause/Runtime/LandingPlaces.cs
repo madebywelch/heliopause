@@ -1,5 +1,6 @@
 // Revision 4 from hp-8y7hm, ordered to separate successive landings.
 // hp-on8m2 took out five where Swift finds no room near copper.
+// hp-bmpg9 took out one with a rock wall right at the ramp.
 namespace Heliopause
 {
     public readonly partial struct LandingSite
@@ -19,7 +20,7 @@ namespace Heliopause
             (12856, -115872),
             (-50452, 26184),
             (15924, -112672),
-            (-49336, 27332),
+            (-73496, 42264),
             (18864, -110932),
             (-50204, 28212),
             (18592, -110892),
@@ -109,7 +110,6 @@ namespace Heliopause
             (12596, -64680),
             (-106296, 15420),
             (12948, -69556),
-            (-73496, 42264),
         };
     }
 }

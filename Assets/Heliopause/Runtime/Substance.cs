@@ -171,7 +171,7 @@ namespace Heliopause
     {
         internal readonly Tool Makes;
         internal readonly HomeKind Fitting;
-        internal string Name => Fitting==HomeKind.None?Items.Of(Makes).Name:HomeShape.Name(Fitting);
+        internal string Name => Makes==Tool.Grip?"Upgrade multi-tool":Fitting==HomeKind.None?Items.Of(Makes).Name:HomeShape.Name(Fitting);
         internal int Blocks => Fitting==HomeKind.None?0:HomeCost.Of(Fitting).Blocks;
         // Tools keep their byte IDs. Folded items also identify the saved HomeKind.
         internal int ProductId => Fitting==HomeKind.None?(int)Makes:256+(byte)Fitting;
@@ -243,7 +243,8 @@ namespace Heliopause
             new(HomeKind.Solar,.40f),
             new(HomeKind.Turbine,.40f),
             new(HomeKind.Press,.30f),
-            new(Tool.OilPump,.30f,(Substance.Steel,6),(Substance.Wire,2),(Substance.Carbon,2))
+            new(Tool.OilPump,.30f,(Substance.Steel,6),(Substance.Wire,2),(Substance.Carbon,2)),
+            new(Tool.Grip,.05f,(Substance.Steel,1))
         };
         static Tool Named(string name) => Enum.TryParse(name,out Tool tool)?tool:Tool.None;
         // Saves know a row by what it makes, so the list can change.

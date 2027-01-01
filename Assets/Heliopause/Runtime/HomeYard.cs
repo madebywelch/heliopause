@@ -379,19 +379,22 @@ namespace Heliopause
         {
             get
             {
-                foreach(var site in Ledger.Sites) if(site.Cable.Carrier==game.FreightPeer) return site;
+                var sites=Ledger.Sites;
+                for(int i=0;i<sites.Count;i++) if(sites[i].Cable.Carrier==game.FreightPeer) return sites[i];
                 return null;
             }
         }
         internal HomeSite Fed(int ship)
         {
-            foreach(var site in Ledger.Sites) if(site.Cable.Ship==ship) return site;
+            var sites=Ledger.Sites;
+            for(int i=0;i<sites.Count;i++) if(sites[i].Cable.Ship==ship) return sites[i];
             return null;
         }
         // Above zero while the ship feeds the home, below while it is fed.
         internal float ShipKW(int ship) => Fed(ship) is HomeSite site && Abs((float)site.Power.Now.Ship)>=.05f?(float)site.Power.Now.Ship:0;
 
-        PowerPort.Socket Socket(int ship) => (ship==game.FreightPeer ? game.Hull : game.Crew?.Pilot(ship)?.Hull ?? ShipType.Kestrel).Port;
+        ShipType PortHull(int ship) => ship==game.FreightPeer ? game.Hull : game.Crew?.Pilot(ship)?.Hull ?? ShipType.Kestrel;
+        PowerPort.Socket Socket(int ship) => PortHull(ship).Port;
         bool Ported(int ship) => ship==game.FreightPeer?game.Model!=null:game.Crew?.Pilot(ship)!=null;
         bool Settled(int ship,bool plugged=false)
         {
@@ -456,6 +459,7 @@ namespace Heliopause
             if(PumpAt(ship)) return HomeRefusal.Port;
             if(!Settled(ship)) return HomeRefusal.Unsettled;
             var why=CableReach(site,ship,out var port);
+            if(why==HomeRefusal.ShortCable && PortHull(ship)==ShipType.Swift) return HomeRefusal.SwiftTooFar;
             if(why!=HomeRefusal.None) return why;
             return Beside(peer,site,port,PowerPort.Reach+1.2f)?HomeRefusal.None:HomeRefusal.Reach;
         }
@@ -1360,26 +1364,44 @@ namespace Heliopause
             return game.Power.Reactor?.Enabled==true || game.Power.Percent>20?HomeLever.FromShip:HomeLever.Off;
         }
 
+        static readonly string closerToSocket=Expedition.StepCloser("ship socket");
+        (int left,string end,int distance,string turn) cableReading;
+        string cablePrompt;
+
         internal string CarryPrompt()
         {
             if(Carried is not HomeSite site || !site.CableOutlet(out var outlet)) return "";
-            string source=outlet.Kind==HomeKind.FieldDoor?"shelter":"post";
-            if(!game.Model && game.Crew?.Active!=true) return $"This ship has no power socket     E at the {source} to stow";
+            bool shelter=outlet.Kind==HomeKind.FieldDoor;
+            if(!game.Model && game.Crew?.Active!=true) return shelter?
+                "This ship has no power socket     E at the shelter to stow":"This ship has no power socket     E at the post to stow";
             // The cover opens before the pilot can use the socket. Keep E at normal reach.
             var eye=game.eyes.transform;
-            if(HighPort(site)) return $"Ship socket too high. Stow the cable at the {source}.";
+            if(HighPort(site)) return shelter?
+                "Ship socket too high. Stow the cable at the shelter.":"Ship socket too high. Stow the cable at the post.";
             if(AimPort(new Ray(eye.position,eye.forward),out int ship,PowerPort.Approach))
             {
                 var why=AtPort(game.FreightPeer,ship,site);
                 if(why is not (HomeRefusal.None or HomeRefusal.Reach)) return HomeLedger.Explain(why);
-                if(Available(ship) && Port(site,ship,out _)) return Expedition.StepCloser("ship socket");
+                if(Available(ship) && Port(site,ship,out _)) return closerToSocket;
             }
             Drawn(site,Into(site,game.transform.position),out float length,out _);
             float left=HomeCable.Length-length;
-            string text=left<.35f?$"Cable is at its end     E at the {source} winds it in":$"Power cable    {Max(1,left):0} m left";
-            if(!CableTarget(site,out var port)) return text;
-            Locate(site,out var at,out var facing);
-            return text+"    "+game.Bearing("Ship socket",at+facing*port);
+            int metres=left<.35f?0:FloorToInt(Max(1,left)+.5f);
+            string end=metres>0?null:shelter?"shelter":"post";
+            int distance=0;
+            string turn=null;
+            if(CableTarget(site,out var port))
+            {
+                Locate(site,out var at,out var facing);
+                var bearing=game.BearingReading(at+facing*port);
+                distance=FloorToInt(bearing.distance+.5f);
+                turn=bearing.turn;
+            }
+            if(cableReading==(metres,end,distance,turn)) return cablePrompt;
+            cableReading=(metres,end,distance,turn);
+            cablePrompt=end!=null?$"Cable is at its end     E at the {end} winds it in":$"Power cable    {metres} m left";
+            if(turn!=null) cablePrompt+=$"    Ship socket {distance} m    {turn}";
+            return cablePrompt;
         }
 
         // The turbine

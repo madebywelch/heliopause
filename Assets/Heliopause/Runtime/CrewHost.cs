@@ -236,6 +236,16 @@ namespace Heliopause
 
         internal void Transmit(Member member,ReadOnlySpan<byte> bytes)
         {
+            if(member.Roster.Pending.Count!=0 && bytes[0]!=(byte)Kind.Probe)
+            {
+                Enqueue(member,null,bytes.ToArray(),bytes.Length+4);
+                return;
+            }
+            SendNow(member,bytes);
+        }
+
+        void SendNow(Member member,ReadOnlySpan<byte> bytes)
+        {
             member.Meter.Sent(bytes[0]==(byte)Kind.Replica?CrewMeter.Channels+bytes[1]:bytes[0],bytes.Length);
             member.Budget.Spend(bytes.Length+4);
             output.Send(member.Socket,bytes);
@@ -247,7 +257,7 @@ namespace Heliopause
             foreach(var entry in members)
             {
                 var member=entry.Value;
-                if(Find(entry.Key)==null) continue;
+                if(Find(entry.Key)==null || member.Roster.Pending.Count!=0) continue;
                 if(interest.Stale(member.Near,entry.Key,now)) interest.Make(member.Near,entry.Key,now);
                 var bytes=frames.Write(member.Frames,now,(byte)Kind.Snapshot,entry.Key,member.Near,member.Budget.Room);
                 if(bytes.Length!=0) Transmit(member,bytes);
@@ -258,7 +268,7 @@ namespace Heliopause
         {
             foreach(var member in members.Values)
             {
-                if(!Joined(member)) continue;
+                if(!Joined(member) || member.Roster.Pending.Count!=0) continue;
                 serving=member;
                 facts.Send(member.Facts,member.Near,now,room,give);
                 while(member.Behind.Count!=0 && member.Budget.Room>0)

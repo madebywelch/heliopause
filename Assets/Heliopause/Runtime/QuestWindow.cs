@@ -286,7 +286,7 @@ namespace Heliopause
             return (word,default);
         }
 
-        // The visor measures and paints the same step every frame.
+        // Reuse waypoint matches across quest rows and layout changes.
         readonly System.Collections.Generic.Dictionary<string,((Match word,PlaceKind kind) first,(Match word,PlaceKind kind) second)> questMarks=new();
 
         ((Match word,PlaceKind kind) first,(Match word,PlaceKind kind) second) MarksFor(string text)
@@ -303,9 +303,50 @@ namespace Heliopause
         float QuestLines(Rect box,string text,int size,Color ink,bool draw=true,bool wrap=true) =>
             WrappedLines(box,text,size,ink,draw,true,wrap);
 
+        // One layout per visor row. Positions are relative so the card can move
+        // and colours can change without measuring the instruction again.
+        sealed class VisorRow
+        {
+            public (string text,int size,float width,bool pin,bool wrap,bool sony,
+                    Font font,FontStyle style,float lineHeight,int padding,bool rich) Key;
+            public float Height;
+            public readonly System.Collections.Generic.List<(float x,float y,string text,float width,PlaceKind? kind,bool sign,char key)> Runs=new();
+        }
+
+        readonly VisorRow visorStep=new(),visorLead=new(),visorDetail=new(),visorTitle=new();
+
+        float LayoutVisorRow(VisorRow row,string text,int size,float width,bool pin=false,bool wrap=true)
+        {
+            face.fontSize=size;
+            var key=(text,size,width,pin,wrap,game.Hands.Sony,face.font?face.font:GUI.skin.font,
+                     face.fontStyle,face.lineHeight,face.padding.horizontal,face.richText);
+            if(row.Key!=key)
+            {
+                row.Runs.Clear();
+                row.Height=WrappedLines(new Rect(0,0,width,0),text,size,default,false,true,wrap,pin,row);
+                row.Key=key;
+            }
+            return row.Height;
+        }
+
+        void PaintVisorRow(VisorRow row,float x,float y,Color ink)
+        {
+            int size=row.Key.size;
+            face.fontSize=size;
+            foreach(var run in row.Runs)
+            {
+                Color tint=run.kind.HasValue?Landmark.Tint(run.kind.Value):ink;
+                if(run.sign)
+                    game.Map.Signs.Draw(new Vector2(x+run.x+face.padding.left+size*.5f,y+run.y+size*.5f+7),size,run.kind.Value,tint,run.text);
+                else if(run.key!=0)
+                    PadSigns.Draw(run.key,row.Key.sony,x+run.x+face.padding.left,y+run.y+size*.5f+7,size,tint,face);
+                else Plain(x+run.x,y+run.y,run.text,size,tint,run.width,TextAnchor.MiddleLeft);
+            }
+        }
+
         // Measure and paint the same runs, including controller signs and the
         // space for up to two waypoint signs across the entire logical row.
-        float WrappedLines(Rect box,string text,int size,Color ink,bool draw=true,bool marks=false,bool wrap=true,bool pin=false)
+        float WrappedLines(Rect box,string text,int size,Color ink,bool draw=true,bool marks=false,bool wrap=true,bool pin=false,VisorRow row=null)
         {
             text=text.TrimStart(KeyMap.Told);
             // The sign already includes a little space on its right.
@@ -336,34 +377,54 @@ namespace Heliopause
                     if(split>start && !(split==start+1 && Hands.Drawn(text[start])) && Fits(split+1,text.Length))
                         end=split;
                 }
-                if(draw)
+                if(draw || row!=null)
                 {
                     float x=box.x;
                     int cursor=start;
-                    void Run(int until,Color tint)
+                    void Run(int until,PlaceKind? kind=null)
                     {
                         if(until<=cursor) return;
                         string part=text[cursor..until];
-                        Plain(x,y,part,size,tint,box.xMax-x,TextAnchor.MiddleLeft);
-                        x+=PadSigns.Measure(part,game.Hands.Sony,face);
+                        if(row==null)
+                        {
+                            Plain(x,y,part,size,kind.HasValue?Landmark.Tint(kind.Value):ink,box.xMax-x,TextAnchor.MiddleLeft);
+                            x+=PadSigns.Measure(part,game.Hands.Sony,face);
+                        }
+                        else
+                        {
+                            // Match PadSigns.Write's label bounds around embedded keys.
+                            bool signed=Hands.Signed(part);
+                            for(int from=0;from<part.Length;)
+                            {
+                                char key=Hands.Drawn(part[from])?part[from]:'\0';
+                                int to=from+1;
+                                if(key==0) while(to<part.Length && !Hands.Drawn(part[to])) to++;
+                                string piece=part[from..to];
+                                float length=PadSigns.Measure(piece,game.Hands.Sony,face);
+                                float width=signed?length+face.padding.horizontal+4:box.xMax-x;
+                                row.Runs.Add((x,y,piece,width,kind,false,key));
+                                x+=length;
+                                from=to;
+                            }
+                        }
                         cursor=until;
                     }
                     void Mark((Match word,PlaceKind kind) mark)
                     {
                         var (word,kind)=mark;
                         if(!word.Success || word.Index>=end || word.Index+word.Length<=start) return;
-                        Run(word.Index,ink);
-                        var tint=Landmark.Tint(kind);
+                        Run(word.Index);
                         if(word.Index>=start)
                         {
-                            game.Map.Signs.Draw(new Vector2(x+face.padding.left+size*.5f,y+size*.5f+7),size,kind,tint,word.Value);
+                            if(row!=null) row.Runs.Add((x,y,word.Value,0,kind,true,'\0'));
+                            else game.Map.Signs.Draw(new Vector2(x+face.padding.left+size*.5f,y+size*.5f+7),size,kind,Landmark.Tint(kind),word.Value);
                             x+=advance;
                         }
-                        Run(Mathf.Min(end,word.Index+word.Length),tint);
+                        Run(Mathf.Min(end,word.Index+word.Length),kind);
                     }
                     Mark(first);
                     Mark(second);
-                    Run(end,ink);
+                    Run(end);
                 }
                 y+=size+6;
                 start=end;
@@ -434,7 +495,7 @@ namespace Heliopause
                 Plain(192,676,UseKey+"   Details",15,SteelText,170,TextAnchor.MiddleLeft);
             Plain(362,676,"The world goes on",15,SteelText,230,TextAnchor.MiddleRight);
             if(questSite!=null && game.Home.Ledger.Find(questSite.Id)!=questSite) questSite=null;
-            QuestDetails(game.QuestText((int)preview,questSite??game.Home.Carried??game.Home.Here));
+            QuestDetails(WindowPlan(preview,questSite??game.Home.Carried??game.Home.Here));
             GUI.EndGroup();
         }
 
@@ -559,12 +620,40 @@ namespace Heliopause
             return resultPlace==machine && Time.unscaledTime<game.QuestResultUntil;
         }
 
-        QuestPlan packPlan;
-        Quest packQuest;
-        int packRevision;
-        float refreshPack;
+        // The pack and its machine panel share one plan. Watch discrete changes
+        // immediately, leaving travel and aim to the same short refresh as the visor.
+        QuestPlan packPlan,windowPlan;
+        float refreshWindow;
+        (Quest quest,bool done,bool pinned,bool pad,int settings,bool open,Tool tool,int fitting) windowQuest;
+        (HomeSite site,bool away,ushort id,ItemStore tray,Furnace oven) windowSources;
+        (int pack,int ship,int tray,int site,int blocks,int stock) windowStock;
+        (byte furnace,bool starved,bool finished,byte printer,bool ready) windowMachines;
 
-        void UpdatePackQuest(Inventory kit)
+        QuestPlan WindowPlan(Quest quest,HomeSite site=null)
+        {
+            var kit=game.Pack;
+            var key=(quest,game.QuestDone(quest),quest==game.QuestPin && !game.QuestsHidden,
+                game.Hands.OnPad,game.Settings.Revision,kit.Open,kit.Function,kit.FittingSlot);
+            var sources=game.QuestSources((int)quest,site);
+            var stock=(kit.Store.Revision,game.Stores.Revision,sources.tray?.Revision??0,
+                sources.site?.Revision??0,sources.site?.Stock??0,game.Home.Ledger.Stock(game.FreightPeer));
+            var fire=sources.oven?.State??default;
+            var print=game.Goods.State;
+            var machines=(fire.Recipe,fire.Starved,fire.Finished,print.Recipe,print.Finished);
+            if(windowPlan.Name==null || key!=windowQuest || sources!=windowSources || stock!=windowStock ||
+                machines!=windowMachines || Time.unscaledTime>=refreshWindow)
+            {
+                windowQuest=key;
+                windowSources=sources;
+                windowStock=stock;
+                windowMachines=machines;
+                windowPlan=game.BuildQuest((int)quest,sources);
+                refreshWindow=Time.unscaledTime+.2f;
+            }
+            return windowPlan;
+        }
+
+        void UpdatePackQuest()
         {
             refreshQuest=0; // Recheck the held item when the pack closes.
             var quest=game.QuestPin;
@@ -574,11 +663,7 @@ namespace Heliopause
                 packPlan=default;
                 return;
             }
-            if(packPlan.Name!=null && packQuest==quest && packRevision==kit.Store.Revision && Time.unscaledTime<refreshPack) return;
-            packQuest=quest;
-            packRevision=kit.Store.Revision;
-            refreshPack=Time.unscaledTime+.2f;
-            packPlan=game.QuestText((int)quest);
+            packPlan=WindowPlan(quest);
         }
 
         // Same scale and backing as the Builder wheel, in local window coordinates.
@@ -606,9 +691,7 @@ namespace Heliopause
 
         bool MachineQuest(HomeKind machine,HomeSite site,Rect box)
         {
-            if(game.QuestsHidden || !game.Settings.hud) return false;
             var quest=game.QuestPin;
-            var plan=game.QuestText((int)quest,site);
             bool finish=game.QuestDone(quest);
             bool acceptsResult=machine switch
             {
@@ -616,14 +699,17 @@ namespace Heliopause
                 HomeKind.Printer=>quest is Quest.Lamp or Quest.Canister or Quest.Copper,
                 _=>false
             };
+            if(finish && !acceptsResult || quest is Quest.Iron or Quest.Room) return false;
+            if(quest==Quest.Graphite && !game.QuestDone(Quest.Furnace)) return false;
+            if(!QuestVisible(machine,out _)) return false;
+            var plan=WindowPlan(quest,site);
             // Loading iron or taking bars can send the player away from the furnace.
             // Keep the next step visible in the open tray.
             bool furnaceFollowUp=machine==HomeKind.Furnace && game.Pack.Oven!=null &&
                 ((game.QuestDone(Quest.Furnace) && quest is Quest.Graphite or Quest.Power) ||
                  (game.QuestDone(Quest.Steel) && quest==Quest.Lamp) ||
                  (quest==Quest.Copper && plan.Machine==HomeKind.Printer));
-            if(finish ? !acceptsResult : plan.Machine!=machine && !furnaceFollowUp) return false;
-            if(!QuestVisible(machine,out _)) return false;
+            if(!finish && plan.Machine!=machine && !furnaceFollowUp) return false;
             var target=!finish && machine==HomeKind.Furnace?TrayTarget(plan):null;
             if(target.HasValue && plan.Stage==QuestStage.Melt && game.Pack.Oven.State.Running)
             {
@@ -753,18 +839,19 @@ namespace Heliopause
             float x=36,y=HelmGauge?137:36;
             const float width=342;
             string message=done?QuestResult(quest,plan):plan.Current;
-            float height=WrappedLines(new Rect(0,0,262,0),message,16,Ivory,false,marks:true,pin:true);
+            float height=LayoutVisorRow(visorStep,message,16,262,pin:true);
             bool loading=!done && plan.Ingredient!=Tool.None;
             string key=pad?$"{Hands.Sign(game.Settings.Physical(game.Hands.Context,Btn.Down))}  More":QuestShortcut;
             string route=key+(pad?" > Quests":"   Quests");
             string detail=done?PointNotice(quest,route):loading?$"1 lump needed    /    {game.Pack.Store.Holds(plan.Ingredient)} in Pack":plan.Missing;
             string lead=done || quest==Quest.Lamp && plan.Helm?"":OreLead(plan.Gather);
-            float range=lead.Length>0?QuestLines(new Rect(0,0,262,0),lead,14,Ivory,false):0;
-            float below=detail.Length>0?QuestLines(new Rect(0,0,262,0),detail,14,water,false):0;
+            float range=lead.Length>0?LayoutVisorRow(visorLead,lead,14,262):0;
+            float below=detail.Length>0?LayoutVisorRow(visorDetail,detail,14,262):0;
             questCard=new Rect(x,y,width,Mathf.Max(110,61+height+range+below));
             KitFrame(questCard);
             QuestSign(x+22,y+22,done);
-            QuestLabel(x+40,y+7,plan.Name,15,done?water:Brass,172);
+            LayoutVisorRow(visorTitle,plan.Name,15,172,wrap:false);
+            PaintVisorRow(visorTitle,x+40,y+7,done?water:Brass);
             Plain(x+210,y+8,route,13,SteelText,120,TextAnchor.MiddleRight);
             Fill(x+14,y+43,width-28,1,Lip);
             var icon=new Rect(x+14,y+54,46,46);
@@ -779,9 +866,9 @@ namespace Heliopause
             else if(!done && plan.Machine==HomeKind.Printer)
                 KitImage(QuestPrint(quest),RowIcon(icon));
             else QuestImage(quest,icon);
-            WrappedLines(new Rect(x+69,y+48,262,0),message,16,Ivory,marks:true,pin:true);
-            if(range>0) QuestLines(new Rect(x+69,y+48+height,262,0),lead,14,Ivory);
-            if(below>0) QuestLines(new Rect(x+69,y+48+height+range,262,0),detail,14,water);
+            PaintVisorRow(visorStep,x+69,y+48,Ivory);
+            if(range>0) PaintVisorRow(visorLead,x+69,y+48+height,Ivory);
+            if(below>0) PaintVisorRow(visorDetail,x+69,y+48+height+range,water);
             if(!done && (plan.Machine==HomeKind.PowerPost && plan.Stage is QuestStage.Place or QuestStage.Connect or QuestStage.Stow || plan.OvenId!=0))
                 questWorkshop=plan.Stage==QuestStage.Stow?game.Home.Carried:site;
         }

@@ -28,6 +28,13 @@ Run `python3 -B Tools/Tests/Crew/run.py server` on a Studio. It builds once, pic
 
 Run `python3 -B Tools/Tests/Crew/run.py serverpair` on a Studio. It starts an empty server on an isolated loopback port and joins two muted players. Both must see the other ship and the same fuel cell in pilot 2's hands. The runner cuts pilot 2's link for five seconds. Pilot 1 takes another cell while the server holds seat 2. Both players must agree on the seats, cell IDs and revisions after reconnecting and after docking both cells. The server keeps ticking for another second after both leave.
 
+Endpoint 0 sends host records and the initial gear reply. Only a player host has a seat at 0. A full roster must name the receiving guest, even when alone.
+
+- Craters and contacts work from numbers alone. The host keeps durable plant changes and trodden ground in `FloraHistory`. A late guest receives the same 82-byte falls and up to 192 KiB of compressed tread, newest first. Each record names its planet and seed. Guests animate falls, stamp tracks and refresh patches.
+- On Vesper the local server uses the terrain seed, shared clock and `FloraHistory` without loading plants. Players can lift, set, press and clip Ribbon Sedge and Knotbloom, compost sedge, and park or recover cases. Where the survey finds Pipereed, players can lift and set runners and cut both the original clump and its runner. Plant records cost 128 bytes for sedge or Knotbloom and 39 for Pipereed before framing.
+- The guest running the herd reports bites (32 bytes each). The server updates and shares the reserve only for rooted Ribbon Sedge in a recorded bed. It ignores bites on wild plants.
+- The server checks soil but still relies on the guest to flag shade and rocks when setting a plant. Keepnut picking and transplanting require a loaded field and remain disabled.
+
 ## Before adding a shared feature
 
 Answer these in the change that adds it.
@@ -121,7 +128,7 @@ decision through reconnect. A process restart loses that receipt.
 
 ## How a session runs
 
-**Door.** A guest sends its build, protocol number, name and secret. The host answers with a pilot number, the clock, the landing sites and 256 ground heights, or with a reason: Build, Protocol, Full, Name, Timeout or Replaced. Full means that the host's line, its time per frame or the ground has no room for one more. See `CrewLimits`. A single slow frame never counts as full, because friends who join together cause a few. The guest refuses ground that differs by more than 1 cm. Sixty-four sockets at most can wait outside. One more displaces the oldest of them and never a member of the crew.
+**Door.** A guest sends its build, protocol number, name and secret. The host answers with a pilot number, the clock, the landing sites and 320 ground heights, or with a reason: Build, Protocol, Full, Name, Timeout or Replaced. Full means that the host's line, its time per frame or the ground has no room for one more. See `CrewLimits`. A single slow frame never counts as full, because friends who join together cause a few. The guest refuses ground that differs by more than 1 cm. 320 sockets at most can wait outside. One more displaces the oldest of them and never a member of the crew.
 
 **Pilot number.** Every message calls a pilot by number. It is public and lasts for the session. A connection has its own private number that only `CrewTransport` and the code that calls it can see. The guest makes a secret for each host address and sends it only in the greeting. A returning secret gets its number and pack back, and replaces its old connection at once. On an unencrypted network the host, and anyone recording traffic, can still read that secret.
 
@@ -131,6 +138,8 @@ decision through reconnect. A process restart loses that receipt.
 
 **Cargo.** The captain sends the landed flag and box count (6 bits), then a 12-bit length and up to 2048 bytes of JSON per box. The host relays the same data in the roster. Placement and contents come from the captain. Neither the clock nor the seed reconstructs them. A visitor keeps their own account. The save returns a visitor's box to the hold and restores a captain's own carried box to their hands.
 
+**Full holds at join.** The host queues references to the encoded seats and cargo for each publication. It sends a roster page only with positive link credit and less than 32 KiB waiting on the socket. A page targets 32 KiB and can take one larger seat within the 64 KiB payload limit. The whole frame counts against future credit. This uses the existing token bucket and socket feedback (see [RFC 3290 Appendix A](https://www.rfc-editor.org/rfc/rfc3290#appendix-A)). Each link can retain up to 16 MiB of estimated roster and ordered message data before disconnecting. Clock probes continue. Fresh snapshots and facts wait, and reliable messages follow the publications they depend on. The guest applies seats, cargo, berths and weather together after the last page validates. No extra wire fields. At 301 seats with 24 boxes each, even 600 bytes per box means 4,334,400 bytes before framing. At a 41,667 B/s share this takes over 100 seconds.
+
 **Old crew flights.** The host keeps pilot numbers by a hash of each greeting secret. Continue settles old orders locally. Only unpaid claims from old flights can still travel, in 26-byte settlement messages between the captain, host and helper. The host checks a guest captain's claim against saved work and consumes the proof once. The helper saves the balance and receipt before confirming. Reconnecting resends outstanding claims. Moving cargo creates no proof or payment. Message 10 and freight actions 0, 3 and 4 are retired.
 
 **Lists.** The host shares a grid of feet and hulls across listeners, following [Epic's replication graph](https://dev.epicgames.com/documentation/en-us/unreal-engine/replication-graph-in-unreal-engine). [`CrewInterest`](../Assets/Heliopause/Runtime/CrewInterest.cs) uses planet-centred metres so neighbours across the longitude seam stay together. Twice a second, or immediately after boarding or changing planet, each listener ranks deck mates first and sorts pilots within 2.2 km of their feet by apparent size. A ship counts from twelve times as far as a suit. Distant map updates and shared facts still scan the roster in unsorted order. The grid stays on the host and adds no wire bytes.
@@ -139,10 +148,15 @@ decision through reconnect. A process restart loses that receipt.
 | --- | --- |
 | On the same deck, and the nearest 8 | 15 |
 | Up to 32 within 60 m | 7.5 |
-| The next 128 within 250 m, ships within 2.2 km | 5 |
-| Up to 512 within 2.2 km | 1 |
+| Through rank 160 within 250 m, ships through 2.2 km | 5 |
+| Remaining moving ships through rank 512 within 720 m | 5 |
+| Other moving ships through rank 512 within 2.2 km | 1.875 |
+| Other pilots through rank 512 within 2.2 km | 1 |
+| Hulls just outside sight, poses only | 1.875 |
 | The rest of this planet | 0.2 |
 | Other planets | 0.07 |
+
+A broadside Swift spans 4.8 pixels at the 2.2 km draw limit (9.53 m, 1080p, 52° vertical). Her lamps disappear with the hull. To refresh a ship before it enters view, the host allows 50 m plus 1.5 seconds at the sum of hull and observer deck speeds, capped at 2.2 km extra. This covers a list rebuild, eight sends and ordinary transit. These ships stay outside the local sort and gain no extra reach for shared facts. At 4 km two ships each flying at 200 m/s still get map updates only. Rates are targets for changing poses, subject to the link budget.
 
 **Snapshots.** Fifteen times a second each part of each pilot is rounded and compared. A parked ship sends nothing. Each link gets what is newer than what it has, from its own list. Air, water and power go only to people aboard. About once a second a moving pilot has a key, a whole pose. In between go small changes from that key, encoded once and copied to every listener ([`CrewChange`](../Assets/Heliopause/Runtime/CrewChange.cs)). They round to 4 mm. Whatever stops is sent whole once more, so rest is exact. Joining, stalling and resuming are the same case.
 
@@ -181,7 +195,7 @@ Standalone players on one Mac Studio. The old figures come from build 0021 with 
 
 In the soak, on virtual time, four pilots with a door, a walker, a low pass and an orbit need 1.2 KB/s per guest. The pose error added by the wire stays under 15 mm for something moving and is zero at rest. After loss, reordering, stalls and reconnects every view ends equal to its owner's.
 
-Simulated players around the shipped host code and real sockets, everybody on one square, with a herd and one trike in twenty. Plain .NET on a busy Mac Studio. The same soak takes about two and a half times as long in the built game, 2.9 ms for 100 players.
+Earlier send-only soak with simulated players around the host code and real sockets, everybody on one square, with a herd and one trike in twenty. Plain .NET on a busy Mac Studio. These send costs exclude the mixed workload below.
 
 | Players in one place | To each guest | From the host | Host main thread, one send of fifteen a second |
 | --- | --- | --- | --- |
@@ -199,14 +213,46 @@ Real copies of the game on one busy Mac Studio, without a picture. Every guest h
 
 Nobody stood still or jumped in more than 0.2% of the pictures, and nobody was missing from the screen for longer than three. With half of the lines silent for 0.5 to 4 s at a time, others stand still in 2 to 5% of the pictures and catch up in steps of at most 8 m. A trike that turns during such a silence is drawn up to 60 m off until news comes. A cut line is back after 0.5 to 1 s. After an outage of 8 s at the host, everybody is back within 10.5 s.
 
+## Capacity at 300 pilots
+
+Build 0529 with hp-5yh65. These are code limits and calculated shares. The columns count guests of a server with no pilot. Slot zero stays reserved. Assume fresh seats, no blocked docks and one item per pilot where stated. A limit on things in one ship or on messages from one guest applies independently to each pilot.
+
+| Place and limit | Guest 101 | Guest 301 | What happens at the boundary |
+| --- | --- | --- | --- |
+| CrewTransport pending calls, 64 raised to 320 | Fits a simultaneous wave | Fits | Next caller displaces oldest unadmitted socket. OS backlog may be smaller. Handshake gets 5 s, joining gets 15 s. |
+| CrewLimits upload, default 12,500,000 B/s, floor 12,000 per guest | Needs 1,212,000 total | Needs 3,612,000 total | Below the floor a new call gets Full. Each link tops out at 64,000 B/s. |
+| CrewLimits.Learn and Admits, 4 ms with pilot, 12 ms without | Same threshold | Same threshold | Full at threshold, held seats can resume. At 60 Hz the estimate rises at most 1/120 ms per update. Sustained overload can precede refusal by seconds. |
+| CrewDoor and CrewRoster, 16-bit pilot, deck, party and dock references | Fits | Fits | New identities consume numbers for the session. After 65,535 the welcome cannot encode a new number. Ship type uses a byte independently. |
+| CrewWelcome, 4,095 berths, writer 2,048 B raised to 32 KiB | 104 sites, 1,930 B | 304 sites, 3,130 B | 320 floats, 26 B of other fields including kind and rounding, 6 B/site. Old writer failed at 124 sites. Maximum now 25,876 B. |
+| LandingSite and FreeBerth, groups of 4, separation 41 m, rings through 1,431 m | 25 extensions after first four | 75 extensions | Terrain, homes, ships and deck height within 10 m can exhaust ground earlier and return Full. hp-sbv2w |
+| CrewGear departed packs, 64 raised to 320 | Retained | Retained | After 320 distinct departures the oldest stored pack is evicted. Live gear remains separate. |
+| CrewSeat cargo, 24 boxes per pilot, 2,048 UTF-8 bytes each | Up to 2,424 boxes | Up to 7,224 boxes | Excess per seat fails encoding. Roster splits near 32 KiB between seats, sends pages together. 14,794,752 B of allowed text at 301 can overrun a 1 MiB send queue and close the link. hp-zzsqu |
+| CrewTransport, 64 KiB payload, 128 incoming frames or 1 MiB per peer | Per link | Per link | Reads pause under pressure. Tick drains at least 64 available events or continues through 2 ms. Internal replica payload is 16 KiB, homes and parked ships get 65,529 B. |
+| CrewMeter, 16 base slots and 32 replica slots, 30 channels used | Same per link | Same | Byte channel indices name systems. Adding a 33rd replica without expanding the meter would exceed its send array. |
+| CrewInterest, ranks include preceding rings | 100 others, last in 5 Hz tier | 300 others, last 140 at 1 Hz | On a close square off deck, 8 get every send, next 24 every .13 s, next 128 every .2 s. Rank 513 falls to 5 s. Deck mates take priority. |
+| CrewSnapshots, 8 outstanding and 16 KiB per snapshot | Shares link budget | Shares link budget | Stalls defer updates. Person, rank and due arrays grow. Facts use owner and slot, no byte pilot index. |
+| Throng, 2,048 bodies and 128 paint slots | 100 other suits | 300 other suits | Full body pool returns -1. Paints are shared material pairs with slot zero for mirror. A 128th distinct pair throws during figure preparation. |
+| CrewTrikes.Most 64 per owner, CellLedger.Garage 32 per ship | One each fits | One each fits | New serial beyond owner limit is malformed. Cell bay addressing runs out earlier. No shared 64-pilot ceiling. |
+| CrewCells and CellLedger, 227 cells shared, byte count, 2 + 72 per cell | Swift unaffected, Dray empty | Same | Four issued plus two for vehicle 1. With only new Drays, 37 complete, 38th partial, later issues skipped. hp-4grtd deferred for non-Swift. |
+| HomeLedger, byte home ID, 255 sites including unread | One each fits | No new site | Home 256 refused. Sockets and satellite home references also depend on site identity. hp-93ny2 |
+| HomeShape and RobotCode, 2,048 parts, 1,024 fittings per home | Separate yards | Same if sharing homes | YardFits reserves 32 KiB, 168 B per pair, at most 195 pairs before pads. Byte crew and queued order counts per site, 14 corners per path. A full yard refuses growth. |
+| ChatWire.Ears, 64 raised to 320, Chat version 2 | 100 filters, 215 B | 300 filters, 640 B | Host receives blocks first then mutes up to limit. 17 bits each plus 16 header bits. Speaker and heard count use 16 bits. |
+| ChatHall and CrewChat, 5 recalled, 300 lines local | Same burst limit | Same | Nearby allows 8 then 3/s per reader. A stuck reader can queue 8 nearby/global or 32 other lines before missed lines are counted. History rolls off. |
+| CrewReplica.MostHeld 64 per reconnecting guest | Independent | Independent | Further log requests while returning are skipped. Terrain queues 16 local wishes, batches 96 strokes. Shared places cap at 8 per pilot, parked ships at 8 per host save. |
+| CrewTread and FloraTread, 4,096 tiles, 192 KiB compressed per join | 1,946 B average if split equally | 653 B | Newest first, older bundles omitted, no equal shares guaranteed. hp-7v3s4 |
+| CrewFoam and FoamYard, 90 clumps | One each overflows | Same | Old clumps can disappear even with permanent seals. hp-s9w4o |
+| CrewMortality, 96 recent bodies, DungPat 256 | Oldest bodies displaced | Also no room for new pats | Replay loses older bodies, new pats refused. hp-7kyah |
+
+The pilotless threshold reserves about 4.7 ms of a 60 Hz update for engine work, GroundJudge and other work outside Tick and Exchange. A pilot host keeps its drawing allowance. Neither threshold bounds the full update. Following the [replication graph](https://dev.epicgames.com/documentation/en-us/unreal-engine/replication-graph-in-unreal-engine) approach, count directed neighbours separately from population. A single square gives 9,900 at 100 and 89,700 at 300 per complete survey. Three isolated squares of 100 give 29,700 local pairs plus global work. At 300 the default equal share is 41,667 B/s, about 2,778 B per 15 Hz send before other traffic. These counts establish no timing result.
+
 ## Known limits
 
 - Every distance rule trusts the position a client reports. A modified client can move impossibly, ignore damage or refill its air. That is acceptable among friends and has to change before strangers join.
 - Nothing is encrypted. Play on a private network.
 - The transport is still TCP. One lost packet delays everything behind it, so poor and distant lines feel worse than they need to.
-- Beyond 672 pilots in sight of one listener the farthest are heard every 5 s only, and may be drawn standing.
-- Fuel cells travel as one list with room for 227. After about 56 Drays a further one starts without cells, sooner if they own more vehicles.
-- A reconnect sends the whole history again. Most of it is trodden ground, up to 160 KB. It comes in pieces behind live news and does no harm twice, but a cursor per pilot would save it.
+- Beyond 512 pilots in sight of one listener the farthest are heard every 5 s only, and may be drawn standing.
+- Fuel cells travel as one list with room for 227. With six cells per new Dray, the 38th gets only five and the 39th gets none. Swift has no garage.
+- A reconnect sends the whole history again. Most of it is trodden ground, up to 192 KiB compressed. It comes in pieces behind live news and does no harm twice, but a cursor per pilot would save it.
 - What a guest asked in the last moment before its line broke can be lost. The world stays the same for everybody.
 - From the fifth pilot on, each group of four new landings clears trees and rocks there, and every machine lays its plants out again once.
 - Weather noise takes a 32-bit time. It would move in visible steps after about two weeks of one session. A session starts at zero and ends with its host, so nothing reaches that yet.
@@ -217,30 +263,34 @@ Nobody stood still or jumped in more than 0.2% of the pictures, and nobody was m
 
 ## The route to many players
 
-Each step waits until the one before it is measured and needed.
+**Goal for one world** · 300 players, first with 100 on one square, then all 300 together. Aim for server updates under 16.7 ms at the 99th percentile, no lost pilots, nearby poses at most 0.5 s old and 60 FPS with 100 others in view. Build 0529 has no measured capacity yet.
 
-1. **Reach.** Done. See Lists.
-2. **Better four-player play.** The host names who runs the animals. Damage, supplies and cargo survive a dropped link. The host counts impossible moves. Other ships are drawn slightly in the past so that a deck and the people on it share one instant.
-3. **A host without a camera or a pilot.** The [local server](#local-crew-server) runs the same `CrewHost` and `CrewSession` as private play. Endpoint 0 sends host records and the initial gear reply. Only a player host has a seat at 0. A full roster must name the receiving guest, even when alone.
-   - Craters and contacts work from numbers alone. The host keeps durable plant changes and trodden ground in `FloraHistory`. A late guest receives the same 82-byte falls and up to 192 KiB of compressed tread, newest first. Each record names its planet and seed. Guests animate falls, stamp tracks and refresh patches.
-   - On Vesper the local server uses the terrain seed, shared clock and `FloraHistory` without loading plants. Players can lift, set, press and clip Ribbon Sedge and Knotbloom, compost sedge, and park or recover cases. Where the survey finds Pipereed, players can lift and set runners and cut both the original clump and its runner. Plant records cost 128 bytes for sedge or Knotbloom and 39 for Pipereed before framing.
-   - The guest running the herd reports bites (32 bytes each). The server updates and shares the reserve only for rooted Ribbon Sedge in a recorded bed. It ignores bites on wild plants.
-   - The server checks soil but still relies on the guest to flag shade and rocks when setting a plant. Keepnut picking and transplanting require a loaded field and remain disabled.
-4. **A saved shared world**, with credits held by that world. To save, all at one moment: seed and clock, craters, felled trees, deaths, trodden ground, fuel cells, homes, landing places, and per pilot the secret as a hash, number, pack, ship pose, damage, cargo and credits. `JourneyStore` already writes a file that survives a crash half way. Save on a timer and on quit, and keep the last few. The clock must then run past two weeks, see the weather noise under known limits.
-5. **Datagrams**, from a maintained library with encryption. Snapshots already survive loss, repeats and reordering. Facts and requests need the library's ordered channel. The change stays inside `CrewTransport`.
-6. **One host process per planet.** One process can hold one active world today. A warp hides the handover.
-7. **Several processes for one planet**, only when one is measured to be full. Hand over a whole ship with everyone aboard. `Place` is the key that divides the world.
+| Test | What it established |
+| --- | --- |
+| Mixed runners, miners and Swift pilots, TCP loopback (hp-0haz5, 0489, dedicated apm2) | 10 passed in both layouts. At 25 the server took 25.25 ms at p99 on one square and 19.65 ms in groups of ten. Nobody dropped. Nearby poses stayed under 0.26 s old, distant ones reached 5.12 s on the five-second map schedule. The original test applied 0.5 s to both. |
+| One rendered guest and nine bots (hp-3i6as, 0505, shared apm1) | All ten stayed connected for ten minutes. Oldest bot pose was 0.43 s. Only 1,706 receipts arrived for 3,374 dig requests in that window. |
+| 25 mixed pilots after the digging fix (hp-55an2, 0514, shared apm1) | Host channels took 94% of server work on the square and 86% in separate groups, including contacts. Ground jobs took 2% and 4%. These shares neither isolate collisions nor time the later fix. |
+| Client replay without sockets (hp-y2git, afd2e95cc, dedicated apm2, High, 3358×1724) | With 100 others, 71.8 FPS spread over 1 km versus 19.8 FPS within 50 m. Omitting suits and some runner work saved 21.8 to 23.7 ms per frame, still only 37.4 FPS. Simplify suits beyond the nearest group first and measure what remains. |
 
-Players keep a number, a clock and planet addresses throughout, and never ask which machine computed something. Design against 100 players in one saved world at 200 to 240 kbit/s each, with 96 kbit/s as the floor for a poor line. Real planets are mostly empty, so distance removes most traffic. A crowd in one place is the hard limit. Promise no player count until a host without a camera has been profiled.
+**What grows with the crowd**
+
+- **Contacts.** In 0529 each publish checks every ship pair, 4,950 at 100 and 44,850 at 300. A spatial index could reduce 30 isolated groups of ten to 1,350 candidate pairs (97% fewer). It saves nothing if all overlap. Since 0517, Swifts passing more than 10.8 m apart at closest approach skip up to 6,241 box tests per pair (79 × 79). The old cutoff was 37 m. Count surviving sweeps and prune box groups inside them next.
+- **Delivery.** [Lists](#how-a-session-runs) sort neighbours, but rebuilding every listener's records still scans the roster. At 300 there are 89,700 directed relationships. In isolated tens only 2,700 are local. Schedule distant records separately and share nearby lists as in [Epic's Fortnite replication graph](https://dev.epicgames.com/documentation/en-us/unreal-engine/replication-graph-in-unreal-engine).
+- **Upload.** At 300 the 12 KB/s admission floor needs 3.6 MB/s, against 19.2 MB/s at 64 KB/s each. A separate offline test (hp-u0p6c, adfa70f14) measured 37,571 B/s per listener with 299 ships turning at 101 m, 59% of the link ceiling for snapshots alone. Facts, joins and congestion still compete for room.
+
+**When to split.** Follow [Riot's VALORANT server measurements](https://www.riotgames.com/en/news/valorants-128-tick-servers) and measure server work separately from pacing. Only a dedicated rerun can establish the new limit. If independent planets together exceed budget, give each a process. If one planet alone still exceeds it across separated groups, divide it by `Place`. Neighbours mirror border state. Transfer a ship and everyone aboard at one agreed tick, keeping one writer, pilot numbers and the world clock. A single overloaded square still needs cheaper local work. No player gain or handover has been demonstrated.
 
 ## Decisions for the owner
 
-None of these blocks the work above. Each one blocks the step named.
+None of these decisions blocks measuring a crowd.
 
 | Question | Recommendation | Blocks |
 | --- | --- | --- |
-| How big is the first online version? | One persistent world for 20 to 60 players on one machine. Let measured crowds decide the rest. | 3 |
-| Does a shared world survive when the host quits, and who holds the money? | Yes, saved by the host, with credits in that world's own ledger. Solo and present LAN balances never carry over. | 4 |
-| What happens to a ship when its pilot disconnects? | It returns with its damage and cargo, where it stood if landed, otherwise at its last dry landing. | 2 |
-| Does 30x time exist online? | Keep it for the pilot's own orbit. Run power and heat at normal speed. | 2 |
+| Does a shared world survive when the host quits, and who holds the money? | Yes, saved by the host, with credits in that world's own ledger. Solo and present LAN balances never carry over. | World saves |
+| What happens to a ship when its pilot disconnects? | It returns with its damage and cargo, where it stood if landed, otherwise at its last dry landing. | Shared play |
+| Does 30x time exist online? | Keep it for the pilot's own orbit. Run power and heat at normal speed. | Shared play |
 | Steam or our own accounts? | Steam, if the game will be sold there. It covers identity, encryption, address hiding and home routers. Either one adds an outside package and needs approval. | Strangers joining |
+
+**A saved shared world**, with credits held by that world. To save, all at one moment: seed and clock, craters, felled trees, deaths, trodden ground, fuel cells, homes, landing places, and per pilot the secret as a hash, number, pack, ship pose, damage, cargo and credits. `JourneyStore` already writes a file that survives a crash half way. Save on a timer and on quit, and keep the last few. The clock must then run past two weeks, see the weather noise under known limits.
+
+**Datagrams**, from a maintained library with encryption. Snapshots already survive loss, repeats and reordering. Facts and requests need the library's ordered channel. The change stays inside `CrewTransport`.

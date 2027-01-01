@@ -99,7 +99,7 @@ def front(b, k, face, y0, y1, z0, z1, grip):
 def leaf(b, outline, axis, at, thick):
     """A sliding leaf: a stiff frame round the rim that bears on the seal, and two boards sunk between it."""
     h = thick / 2; ring = outline(0)
-    if not close(): b.prism(ring, axis, at - h, at + h, "ply"); return
+    if kit.SLACK[0] > .01: b.prism(ring, axis, at - h, at + h, "ply"); return          # SwiftMid keeps the frame: it is a hand wide and seen through the windscreen
     b.prism(outline(.004), axis, at - h + .006, at + h - .006, "black"); inner = outline(.085); mid = 1.878
     place = lambda p, d: V((p[0], d, p[1])) if axis == "y" else V((d, p[0], p[1]))
     b.loft([[place(p, at + d) for p in o] for o, d in ((ring, -h), (ring, h), (inner, h), (inner, -h))], "leaf", closed=True)

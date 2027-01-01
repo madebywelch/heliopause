@@ -71,6 +71,16 @@ Then, in this order, the runner
 5. lets a trike rider quit in the middle of the others and kills one more player, and starts both again,
 6. compares the worlds again, with the two latecomers.
 
+## Server load
+
+[serverload.py](serverload.py) starts a server without a pilot and a crowd of runners, miners and Swift pilots ([Swarm.cs](Swarm.cs)) over real sockets, all on one square and then in groups of ten. Plain and `--profile` measure time.
+
+`--count` counts the work instead, at 50, 100, 200 and 300 pilots, and holds on a busy machine. It writes `counts.txt`: one table per layout and size, then for every counter whether it stays flat or grows with the players or with the pairs. One process drives 100 pilots. If more than 1% of the poses leave late, that size runs once more with twice the processes. The test copy admits pilots however long an update takes. `--count --offline` checks the tables on generated numbers and needs no Studio.
+
+[Contacts/compare.py](Contacts/compare.py) runs the ship contacts of an older commit and of this folder side by side in plain .NET, without Unity or a Studio, in about 15 seconds. It stops if 8000 random passes or a crowd of 25, 100 or 300 Swifts give other blows, and prints pairs, box tests and time for both. Its counts hold anywhere, its times only compare the two.
+
+The counters stand in `COUNTERS` in [tickprofile.py](tickprofile.py), each with the line of the game it is put in front of. Move the anchor along when that line changes, or the build stops there.
+
 ## Soak
 
 [NetSoak.cs](NetSoak.cs) runs the shipped snapshots and clock on virtual time, with a fixed seed. [BadLink.cs](BadLink.cs) adds delay, jitter, loss, repeats, reordering and disconnects. It prints bytes, host time, garbage and the largest pose error, then freezes every pilot and requires each view to match its owner bit for bit. [NetChecks.cs](NetChecks.cs) holds the unit checks, the golden packets, the fuzzing and the loopback sockets.

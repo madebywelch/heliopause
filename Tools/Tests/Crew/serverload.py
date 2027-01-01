@@ -1,5 +1,6 @@
-"""Studio only. A fresh unpiloted server and one swarm per population."""
+"""Studio only, except --count --offline. A fresh unpiloted server and one crowd per population."""
 import argparse
+from collections import namedtuple
 import math
 import os
 from pathlib import Path
@@ -15,7 +16,7 @@ import swarm
 import tickprofile
 
 
-def instrument(runtime, profile=False):
+def instrument(runtime, profile=False, count=False):
     # Only in run.build's disposable copy. Time the work inside CrewServer.Update,
     # excluding frame pacing, logging and the independent transport worker.
     server = runtime / 'CrewServer.cs'
@@ -38,8 +39,17 @@ def instrument(runtime, profile=False):
             raise RuntimeError('CrewServer changed')
         source = source.replace(old, new)
     server.write_text(source)
-    if profile:
+    if profile or count:
         tickprofile.instrument(runtime)
+    if count:
+        tickprofile.count(runtime)
+        # A busy machine spends more than the 4 ms at which a host turns
+        # pilots away, and then the crowd would never be complete.
+        limits = runtime / 'CrewLimits.cs'
+        source = limits.read_text()
+        if source.count(' && work<Work;') != 1:
+            raise RuntimeError('CrewLimits changed')
+        limits.write_text(source.replace(' && work<Work;', ';'))
 
 
 def read(path):
@@ -57,13 +67,13 @@ def stop(proc):
         proc.wait()
 
 
-def step(player, work, port, count, layout, seconds, shares_only=False):
-    directory = work / f'{layout}-{count}'
+def step(player, work, port, count, layout, seconds, shares_only=False, processes=1, counting=False):
+    directory = work / (f'{layout}-{count}' + (f'-by-{processes}' if processes > 1 else ''))
     directory.mkdir()
     log = directory / 'server.log'
     ticks = directory / 'ticks.txt'
-    botlog = directory / 'swarm.log'
-    server = bots = None
+    server = None
+    bots = []
     memory = []
     try:
         server = run.launch(player, directory, directory, 'load', port, name='server',
@@ -73,28 +83,45 @@ def step(player, work, port, count, layout, seconds, shares_only=False):
             if server.poll() is not None or time.monotonic()>deadline:
                 raise RuntimeError('listener failed')
             time.sleep(.25)
-        bots = swarm.launch(player, directory, '127.0.0.1', port, count, '1,1,1', layout, seconds)
+        # Groups of ten stay in one process.
+        share = math.ceil(count/processes/10)*10 if processes > 1 else count
+        for first in range(0, count, share):
+            bots.append(swarm.launch(player, directory, '127.0.0.1', port, min(share,count-first), '1,1,1', layout,
+                                     seconds, first, count))
         deadline = time.monotonic()+seconds+150
-        while bots.poll() is None:
+        while any(crowd.poll() is None for crowd in bots):
             if time.monotonic()>deadline or server.poll() is not None:
                 raise RuntimeError('server stopped or bots timed out')
             memory.append((time.time()*1000, int(subprocess.check_output(['ps','-o','rss=','-p',str(server.pid)]))))
             time.sleep(1)
         time.sleep(1)
     finally:
-        stop(bots)
+        for crowd in bots:
+            stop(crowd)
         stop(server)
-        for path in [log, botlog]:
+        botlogs = sorted(directory.glob('swarm*.log'))
+        for path in [log, *botlogs]:
             for line in read(path).splitlines():
                 if line.startswith(('LOAD ', 'SWARM ', 'Crew join refused')) or 'Exception' in line:
                     print(line, flush=True)
-    result = next(line for line in read(botlog).splitlines() if line.startswith('SWARM ') and 'lost' not in line)
-    start,end,down,up,near,far,asked,receipts,moved,lost,gap = map(float,result.split()[1:])
+    results = [list(map(float,line.split()[1:])) for path in botlogs for line in read(path).splitlines()
+               if line.startswith('SWARM ') and 'lost' not in line]
+    if len(results) != len(bots):
+        raise RuntimeError('a crowd process did not finish')
+    starts,ends,down,up,near,far,asked,receipts,moved,lost,gap,sends,late = zip(*results)
+    # Each process clocks its own window. Judge the part they share.
+    start,end = max(starts),min(ends)
+    near,far,gap = max(near),max(far),max(gap)
+    down,up,asked,receipts,moved,lost = map(sum,(down,up,asked,receipts,moved,lost))
+    on_time = 1-sum(late)/max(1,sum(sends))
     rows = [list(map(float,line.split())) for line in read(ticks).splitlines()]
     window = [row for row in rows if start<=row[0]<end]
     elapsed = end-start
-    if not window or window[-1][0]-window[0][0]<elapsed-.5:
+    if not window or window[-1][0]-window[0][0]<elapsed-(3 if counting else .5):
         raise RuntimeError('incomplete tick window')
+    if counting:
+        return Crowd(layout, count, statistics.mean(row[2] for row in window), window, elapsed, len(bots), on_time,
+                     max(lost,count-min(row[2] for row in window)), asked, receipts)
     if len(window[0]) > 5:
         if shares_only:
             print('PROFILE shared', layout, count, 'pilots, requests', asked, 'receipts', receipts,
@@ -115,35 +142,155 @@ def step(player, work, port, count, layout, seconds, shares_only=False):
     return passed
 
 
+Crowd = namedtuple('Crowd', 'layout count pilots window elapsed processes on_time lost asked receipts')
+
+
+def table(crowd, out):
+    values = tickprofile.tally(crowd.window, crowd.elapsed)
+    rounds = values[0][0]
+    out(f'\nCOUNT {crowd.layout} {crowd.count} pilots, {crowd.pilots:.1f} there, {crowd.lost:g} lost, '
+        f'{len(crowd.window)/crowd.elapsed:.1f} updates/s, {rounds:.1f} rounds/s, '
+        f'{crowd.processes} crowd processes, {100*crowd.on_time:.1f}% of poses on time, '
+        f'{crowd.asked:g} digs sent, {crowd.receipts:g} answered')
+    if rounds < 14:
+        out('CAUTION fewer than 14 rounds a second. Old poses are not swept, so box tests are too low, '
+            'and counts by the second show what was managed, not what was asked.')
+    if crowd.on_time < ON_TIME:
+        out('CAUTION the crowd could not send on time. Counts that follow its messages are too low.')
+    out(f'{"counter":30}{"by":>10}{"mean":>14}{"per update":>14}{"most in one":>14}')
+    for (name, unit, *_), (mean, update, most) in zip(tickprofile.COUNTERS, values):
+        out(f'{name:30}{unit:>10}{mean:14,.1f}{update:14,.1f}{most:14,.0f}')
+    total = sum(row[1] for row in crowd.window)
+    shares = [(100*sum(column)/total, name) for name, column in
+              zip(tickprofile.NAMES, zip(*(row[5:5+len(tickprofile.NAMES)] for row in crowd.window)))]
+    out('share of the update, percent: ' + ', '.join(f'{name} {value:.1f}' for value, name in sorted(shares, reverse=True) if value >= .1))
+    return [mean for mean, _, _ in values]
+
+
+def growth(layout, crowds, rows, out):
+    """Every counter of a layout beside each other, and what it follows."""
+    if not crowds:
+        out(f'\nGROWTH {layout}: no crowd finished')
+        return []
+    out(f'\nGROWTH {layout}, power of the crowd over the three largest: 0 flat, 1 players, 2 pairs')
+    out(f'{"counter":30}{"by":>10}' + ''.join(f'{crowd.count:>14}' for crowd in crowds) + f'{"power":>8}')
+    words = []
+    for index, (name, unit, *_) in enumerate(tickprofile.COUNTERS):
+        values = [row[index] for row in rows]
+        power, word = tickprofile.growth([crowd.pilots for crowd in crowds], values)
+        out(f'{name:30}{unit:>10}' + ''.join(f'{value:14,.1f}' for value in values) +
+            ('       -' if power is None else f'{power:8.2f}') + '  ' + word)
+        words.append(word)
+    return words
+
+
+def count_all(path, measure):
+    """Write one table per layout and crowd size, then the growth of each layout."""
+    words = {}
+    with path.open('w') as file:
+        def out(line):
+            print(line, flush=True)
+            print(line, file=file, flush=True)
+        for layout in ['square','spread']:
+            crowds, rows = [], []
+            for count in COUNT_SIZES:
+                try:
+                    crowd = measure(layout, count)
+                    rows.append(table(crowd, out))
+                    crowds.append(crowd)
+                except (RuntimeError, OSError, subprocess.SubprocessError) as error:
+                    out(f'\nCOUNT {layout} {count} pilots FAILED, not in the growth: {error}')
+            words[layout] = growth(layout, crowds, rows, out)
+    print('tables in', path, flush=True)
+    return words
+
+
+def offline():
+    """Run the tables on numbers made by known laws, and check what they say."""
+    laws = ['stays flat', 'grows with the players', 'grows with the pairs', 'never happened']
+    law = lambda index: 0 if index == 0 else index % 4
+
+    def measure(layout, count):
+        if (layout, count) == ('spread', 50):
+            raise RuntimeError('made to fail')
+        window = []
+        for tick in range(1800):
+            phases = [.1]*len(tickprofile.NAMES)
+            on = tick % 4 == 0
+            counters = []
+            for index, (_, unit, *_) in enumerate(tickprofile.COUNTERS):
+                size = [40, 7*count+30, count*(count-1)//2, 0][law(index)]
+                # Uneven from one update to the next, as the real ones are.
+                counters.append(int(on) if index == 0 else size+size//10*(tick%3-1) if on or unit == 'standing' else 0)
+            window.append([tick/60, sum(phases), count, tick, tick*1000/60, *phases, *counters])
+        return Crowd(layout, count, count, window, 30, math.ceil(count/PER_PROCESS), 1, 0, 0, 0)
+
+    with tempfile.TemporaryDirectory() as folder:
+        words = count_all(Path(folder)/'counts.txt', measure)
+    wanted = [laws[law(index)] for index in range(len(tickprofile.COUNTERS))]
+    for layout, said in words.items():
+        if said != wanted:
+            raise RuntimeError(f'{layout}: {said}')
+    print('OFFLINE PASS', len(wanted), 'counters, both layouts')
+
+
+# Pilots that one crowd process drives, and the share of their poses that has
+# to leave in its own fifteenth of a second.
+PER_PROCESS, ON_TIME = 100, .99
+COUNT_SIZES = [50, 100, 200, 300]
+
+
+def free_port():
+    with socket.socket() as probe:
+        probe.bind(('127.0.0.1',0))
+        return probe.getsockname()[1]
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument('--smoke', action='store_true')
     mode.add_argument('--profile', action='store_true', help='profile only 25 mixed pilots per layout')
+    mode.add_argument('--count', action='store_true',
+                      help='count the work at 50, 100, 200 and 300 pilots per layout, also on a busy machine')
+    parser.add_argument('--offline', action='store_true', help='with --count: check the tables on generated numbers, no Studio')
     args = parser.parse_args()
+    if args.offline:
+        if not args.count:
+            parser.error('--offline goes with --count')
+        offline()
+        return
     shared = os.getenv('HELIOPAUSE_SHARED')!='0'
     shares_only = shared and args.profile
-    if shared and not (args.smoke or args.profile):
+    if shared and not (args.smoke or args.profile or args.count):
         parser.error('timing needs HELIOPAUSE_SHARED=0')
+    seconds = 5 if args.smoke else 30 if args.count else 120
     print(platform.node(),platform.platform(),subprocess.check_output(['sysctl','-n','machdep.cpu.brand_string']).decode().strip(),
-          'seed=151023, 60 Hz, 2 job workers each, loopback, 1:1:1, warmup 15s, sample', 5 if args.smoke else 120, flush=True)
+          'seed=151023, 60 Hz, 2 job workers each, loopback, 1:1:1, warmup 15s, sample', seconds, flush=True)
     with run.verify.unity_slot(), tempfile.TemporaryDirectory(prefix='Load.', dir=run.TEMP) as scratch:
         work = Path(scratch)
         logs = Path(tempfile.mkdtemp(prefix='serverload-', dir=os.environ['OUT']))
         try:
-            player, _ = run.build(work, logs, lambda runtime: instrument(runtime, args.profile))
+            player, _ = run.build(work, logs, lambda runtime: instrument(runtime, args.profile, args.count))
         except Exception:
             print('\n'.join(line for line in read(logs/'build.log').splitlines() if 'error CS' in line)[:3000])
             raise
+        if args.count:
+            def measure(layout, count):
+                processes = math.ceil(count/PER_PROCESS)
+                crowd = step(player, logs, free_port(), count, layout, seconds, processes=processes, counting=True)
+                if crowd.on_time < ON_TIME:
+                    print(f'COUNT {layout} {count}: {100*crowd.on_time:.1f}% of poses on time, again with twice the processes', flush=True)
+                    crowd = step(player, logs, free_port(), count, layout, seconds, processes=2*processes, counting=True)
+                return crowd
+            count_all(logs/'counts.txt', measure)
+            return
         if not shares_only:
             print('RESULT layout players ticks/s mean_ms p99_ms max_ms peak_MiB down_KBps up_KBps near_s far_s '
               'asked receipts moved records lost max_send_gap_s pass', flush=True)
         for layout in ['square','spread']:
             for count in ([10] if args.smoke else [25] if args.profile else [10,25,50,100,200,400,800]):
-                with socket.socket() as probe:
-                    probe.bind(('127.0.0.1',0))
-                    port = probe.getsockname()[1]
-                if not step(player, logs, port, count, layout, 5 if args.smoke else 120, shares_only):
+                if not step(player, logs, free_port(), count, layout, seconds, shares_only):
                     break
 
 

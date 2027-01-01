@@ -268,6 +268,38 @@ def paint(points, normals, part, noise, cavity):
     return np.clip(c, .004, .85), code
 
 
+def flag(names, level, volume, skin):
+    """Long white hair on the under side of the tail, and short dark hair over it that hides it at rest.
+
+    Many slender hanks end close beside their neighbours, so the raised tail has the outline of a plume."""
+    rng, line = np.random.default_rng(11), np.array(TAIL)
+    way = np.gradient(line, axis=0)
+    tail = [i for i, name in enumerate(names) if name.startswith('tail')]
+    for pale, count, turn, wide in ((1, (320, 120, 44)[level], .95, (.0046, .0066)), (0, (120, 54, 20)[level], 1.9, (.0065, .0100))):
+        s = .08 + .90 * (np.arange(count) + rng.uniform(size=count)) / count
+        a = np.pi * (1 - pale) + rng.uniform(-turn, turn, count)
+        along = lambda rows: np.column_stack([np.interp(s * 5, np.arange(6), c) for c in rows.T])
+        roots = (along(line) + np.column_stack([np.sin(a) * .022, np.zeros(count) - .004, np.cos(a) * .020])).astype(np.float32)
+        for _ in range(12):
+            roots = volume.settle(roots, 1)
+        lie = along(way)
+        lie /= np.linalg.norm(lie, axis=1, keepdims=True)
+        bone, weight = skin(roots)
+        # Hair bound to the rump as well would stay behind when the tail goes up.
+        weight = weight * np.isin(bone, tail)
+        weight = (weight / np.maximum(weight.sum(1, keepdims=True), 1e-6)).astype(np.float32)
+        # Short at the root, longest past the middle, drawn in at the tip.
+        size = np.interp(s, (.08, .25, .60, .85, 1), (.050, .072, .096, .086, .062)) if pale else np.full(count, .062)
+        size = size * rng.uniform(.90, 1.08, count) if pale else size * rng.uniform(.75, 1.25, count)
+        hair = locks(bone, weight, roots, volume.normal(roots), lie, size, rng.uniform(*wide, count) * (1, 1.6, 2.6)[level],
+                     (3, 2, 1)[level], 6, lift=.30, hang=.10 + .15 * pale, pale=pale)
+        if pale:
+            hair['t'][:, :3] *= .70  # Alarm fluffs the flag without standing its hair on end
+        else:
+            hair['x'][:, 3] = .012  # Short hair is drawn dark by the shader
+        yield hair
+
+
 def extras(names, level, volume, skin):
     out = list(EYE.globes(names, level))
     p, rng = SKULL, np.random.default_rng(3)
@@ -277,28 +309,7 @@ def extras(names, level, volume, skin):
                         names.index('head'), level, .85, 9, sides=14, fine=4))
     if level == 3:
         return out
-    # The flag: long white hair on the under side of the tail, and dark hair over it that hides it at rest.
-    count = (210, 96, 34)[level]
-    s = rng.uniform(.06, .97, count)
-    a = np.where(np.arange(count) % 7 < 3, rng.uniform(-.80, .80, count), np.pi + rng.uniform(-1.9, 1.9, count))
-    line = np.array(TAIL)
-    at = np.column_stack([np.interp(s * 5, np.arange(6), c) for c in line.T])
-    roots = (at + np.column_stack([np.sin(a) * .022, np.zeros(count) - .004, np.cos(a) * .020])).astype(np.float32)
-    for _ in range(12):
-        roots = volume.settle(roots, 1)
-    n = volume.normal(roots)
-    lie = np.gradient(line, axis=0)
-    lie = np.column_stack([np.interp(s * 5, np.arange(6), c) for c in lie.T])
-    lie /= np.linalg.norm(lie, axis=1, keepdims=True)
-    bone, weight = skin(roots)
-    white = np.arange(count) % 7 < 3
-    for some, long_, pale in ((white, (.060, .100), 1), (~white, (.045, .080), 0)):
-        k = int(some.sum())
-        hair = locks(bone[some], weight[some], roots[some], n[some], lie[some], rng.uniform(*long_, k), rng.uniform(.0065, .0100, k) * (1, 1.5, 2.6)[level],
-                     (3, 2, 1)[level], 6, lift=.30 + .15 * pale, hang=.10, pale=pale)
-        if not pale:
-            hair['x'][:, 3] = .012  # Short hair is drawn dark by the shader
-        out.append(hair)
+    out += flag(names, level, volume, skin)
     # A tuft between the horns.
     for hair in hackles(names, volume, skin, [tuple(p(0, h, .055)[1:]) for h in (.052, .030, .006, -.018)], (.034, .046, .044, .030), (110, 40, 14)[level],
                         (.0016, .0026, .0046)[level], 8, lay=.80, lift=.55, scatter=.0110, segments=(3, 2, 1)[level]):

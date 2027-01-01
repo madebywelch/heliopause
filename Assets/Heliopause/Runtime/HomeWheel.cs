@@ -186,7 +186,7 @@ namespace Heliopause
                 var at=turn*new Vector3(0,-(hub+rim)/2);
                 if(game.Tools.Sketch(PageSigns[i]) is Texture2D sign)
                     GUI.DrawTexture(new Rect(at.x-16,at.y-21,32,24),sign,ScaleMode.ScaleToFit);
-                Text(at.x-50,at.y-6,HomeWheel.Pages[i].name,13,i==page?Brass:Ivory,100,true);
+                Text(at.x-50,at.y-2,HomeWheel.Pages[i].name,13,i==page?Brass:Ivory,100,true);
                 if(i==wanted && i!=page) WheelQuest(turn*new Vector3(0,-rim-9));
             }
         }
@@ -208,7 +208,7 @@ namespace Heliopause
             var floor=build.WheelSite(HomeKind.Furnace);
             bool pinned=game.Settings.hud && !game.QuestsHidden && !game.QuestDone(game.QuestPin);
             // Keep the quest on the same site while the pointer crosses other parts.
-            var plan=pinned?game.QuestText((int)game.QuestPin,floor??ground):default;
+            var plan=pinned?WindowPlan(game.QuestPin,floor??ground):default;
             int category=-1,slot=-1;
             if(plan.Stage==QuestStage.None && plan.Machine!=HomeKind.None &&
                 HomeWheel.Find(plan.Machine,out int page,out int place))

@@ -17,11 +17,11 @@ namespace Heliopause
         {
             if(!Hoisting || low || clasp<=0) return new() { Tuck=tuck };
             var back=Quaternion.Inverse(Stance);
-            var ahead=Vector3.ProjectOnPlane(edgeAhead.Ahead,edgeAhead.Out);
+            var ahead=Vector3.ProjectOnPlane(edgeAhead.Ahead,face);
             return new() {
                 Clasp=(byte)Mathf.RoundToInt(15*Mathf.SmoothStep(0,1,clasp)),
-                Centre=back*(edgeAhead.Lip+edgeAhead.Ahead*.05f-body.position),
-                Palm=back*Quaternion.LookRotation(ahead,edgeAhead.Out)
+                Centre=back*(grasped-body.position),
+                Palm=back*Quaternion.LookRotation(ahead,face)
             };
         }
     }

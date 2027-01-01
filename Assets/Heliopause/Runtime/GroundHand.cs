@@ -438,7 +438,7 @@ namespace Heliopause
         bool treeStroke;
         (int x,int z)? cutting;
         const float FellTime=1.5f;
-        static readonly string chipHint=$"Hold click   Dig   {Beat:0.0}s per piece";
+        string chipHint => Beat>.4f?"Hold click   Dig   0.57s per piece":"Hold click   Dig   0.40s per piece";
         static readonly string fellHint=$"Hold click   Fell this tree   {FellTime:0.0}s";
         float cutTime,lastCut,lastChip;
         Matter chipOre;
@@ -627,7 +627,7 @@ namespace Heliopause
                 moved+=math.PI*Brush*Brush*(2*Brush/3+Lead)*GroundJudge.Bulk;
             }
             Doing=Work.Take;
-            float speed=Opening*(game.Goods.Flight.Behind?.3f:1);
+            float speed=CutSpeed*(game.Goods.Flight.Behind?.3f:1);
             // Steering and the split into straight strokes must sample at the same
             // rate. Between samples show the partial bite from the last good point.
             const float interval=1f/30;
@@ -774,6 +774,7 @@ namespace Heliopause
         }
 
         // Metres of passage in a second, and how fast the pilot follows.
+        internal float CutSpeed => Opening*(game.Pack.HeldFit==ClawFit.Upgraded?1.25f:1);
         float Opening => Mathf.Lerp(2.6f,1.45f,hard);
         internal float Pace => Opening*.82f;
 

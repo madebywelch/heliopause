@@ -83,6 +83,7 @@ namespace Heliopause
             (uint)selected<BeltSize && slots[selected].Item==Tool.Grip ? selected :
             Array.FindIndex(slots,0,BeltSize,s=>s.Item==Tool.Grip);
         internal int GripIndex => GripSlot(Store.Slots,gripSlot);
+        internal ClawFit HeldFit => Held==Tool.Grip?At(GripIndex).Fit:ClawFit.Original;
         internal GripMode Mode => At(GripIndex).Mode;
         internal Tool Function => Held==Tool.Grip ? Hands.Function(Mode) : Held;
         internal bool Holding(int slot) => Held==this[slot] && (Held!=Tool.Fitting || slot==FittingSlot) && (Held!=Tool.Canister || slot==CanisterSlot) && (Held!=Tool.Lamp || slot==LampSlot) && (Held!=Tool.Grip || slot==GripIndex);
@@ -1361,7 +1362,7 @@ namespace Heliopause
             h=WindowHeight/kit.PageScale;
             GUI.BeginGroup(new Rect((w-kit.PageWidth)*.5f,(h-Inventory.Height)*.5f,kit.PageWidth,Inventory.Height));
             bool two=kit.Beside!=null;
-            UpdatePackQuest(kit);
+            UpdatePackQuest();
             DrawPackPanel(kit);
             if(kit.Recipes) DrawPrinter(kit.Printer);
             if(two)

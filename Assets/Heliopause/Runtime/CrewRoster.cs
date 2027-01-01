@@ -125,11 +125,25 @@ namespace Heliopause
             internal byte[] Seat=Array.Empty<byte>(),Cargo=Array.Empty<byte>();
             internal uint SeatStamp,CargoStamp;
         }
-        // What one link has been told.
+        // Renew replaces byte arrays. Keep references to the exact revisions
+        // in this publication, even if a pilot leaves before the last page.
+        internal sealed class RosterBatch
+        {
+            internal readonly List<(int peer,byte[] seat,byte[] cargo)> Rows=new();
+            internal int Next,From;
+            internal bool Whole,Started;
+            internal CrewWeather? Weather;
+            internal Vector2Int[] Sites;
+            internal int[] Gone;
+        }
+
+        // What one link has been promised, including pages still in flight.
         internal sealed class RosterLink
         {
             internal readonly Dictionary<int,(uint seat,uint cargo)> Told=new();
             internal readonly List<int> Gone=new();
+            internal readonly Queue<(RosterBatch batch,byte[] packet,int size)> Pending=new();
+            internal int QueuedBytes;
             internal int Berths;
             internal bool Front;
         }
@@ -189,6 +203,8 @@ namespace Heliopause
                 foreach(var member in members.Values) member.Roster.Front=false;
             }
             if(rosterDue || cargo) PublishRoster(weather,sites);
+            foreach(var member in members.Values)
+                if(member.Roster.Pending.Count!=0) FlushRoster(member);
         }
 
         void PublishRoster(CrewWeather weather,Vector2Int[] sites)
@@ -212,54 +228,117 @@ namespace Heliopause
         void Tell(Member member,Vector2Int[] sites)
         {
             var told=member.Roster;
-            var w=page.Write();
-            bool begun=false;
-            void Begin()
+            RosterBatch batch=null;
+            int size=8;
+            if(!told.Front || told.Gone.Count!=0 || told.Berths<sites.Length)
             {
-                w=page.Write();
-                w.Bits((byte)Kind.Roster,8);
-                // The first page of a link names everybody there is.
-                bool whole=told.Told.Count==0;
-                w.Flag(ref whole);
-                bool weather=!told.Front,ground=told.Berths<sites.Length;
-                w.Flag(ref weather);
-                if(weather) CrewSeat.Front(w,ref front);
-                told.Front=true;
-                w.Flag(ref ground);
-                if(ground) CrewSeat.Berths(w,told.Berths,sites);
-                told.Berths=sites.Length;
-                int gone=told.Gone.Count;
-                w.Bits((ulong)gone,16);
-                foreach(int peer in told.Gone) w.Bits((ulong)peer,16);
+                batch=new RosterBatch { Gone=told.Gone.ToArray() };
+                size+=2*told.Gone.Count;
                 told.Gone.Clear();
-                begun=true;
+                if(!told.Front) { batch.Weather=front; told.Front=true; size+=32; }
+                if(told.Berths<sites.Length)
+                {
+                    batch.Sites=sites;
+                    batch.From=told.Berths;
+                    size+=4+6*(sites.Length-told.Berths);
+                    told.Berths=sites.Length;
+                }
             }
-            void End(bool last)
-            {
-                bool more=false;
-                w.Flag(ref more);
-                w.Flag(ref last);
-                Transmit(member,w.Written);
-                begun=false;
-            }
-            if(!told.Front || told.Gone.Count!=0 || told.Berths<sites.Length) Begin();
+            bool whole=told.Told.Count==0;
             foreach(var pilot in Pilots)
             {
                 var entry=entries[pilot.Peer];
                 told.Told.TryGetValue(pilot.Peer,out var seen);
-                bool seat=seen.seat!=entry.SeatStamp,cargo=seen.cargo!=entry.CargoStamp,more=true;
-                if(!seat && !cargo) continue;
-                if(begun && w.Bytes+entry.Seat.Length+entry.Cargo.Length+8>RosterBytes) End(false);
-                if(!begun) Begin();
-                w.Flag(ref more);
-                w.Bits((ulong)pilot.Peer,16);
-                w.Flag(ref seat);
-                w.Flag(ref cargo);
-                if(seat) w.Block(entry.Seat,entry.Seat.Length);
-                if(cargo) w.Block(entry.Cargo,entry.Cargo.Length);
+                var seat=seen.seat!=entry.SeatStamp?entry.Seat:null;
+                var cargo=seen.cargo!=entry.CargoStamp?entry.Cargo:null;
+                if(seat==null && cargo==null) continue;
+                batch??=new RosterBatch();
+                batch.Rows.Add((pilot.Peer,seat,cargo));
+                size+=4+(seat?.Length??0)+(cargo?.Length??0);
                 told.Told[pilot.Peer]=(entry.SeatStamp,entry.CargoStamp);
             }
-            if(begun) End(true);
+            if(batch==null) return;
+            batch.Whole=whole;
+            Enqueue(member,batch,null,size);
+        }
+
+        // Keep reliable traffic in publication order. Bound retained revisions
+        // even on a line that stops draining altogether.
+        void Enqueue(Member member,RosterBatch batch,byte[] packet,int size)
+        {
+            var link=member.Roster;
+            if(link.QueuedBytes+size>16*1024*1024)
+            {
+                output.Reject(member.Socket,"Crew send queue full.");
+                return;
+            }
+            link.Pending.Enqueue((batch,packet,size));
+            link.QueuedBytes+=size;
+        }
+
+        void FlushRoster(Member member)
+        {
+            var link=member.Roster;
+            // A single seat can exceed the bucket's capacity. Allow one page
+            // on positive credit, then repay its full cost before the next.
+            while(link.Pending.Count!=0 && member.Budget.Room>0 && output.Backlog(member.Socket)<RosterBytes)
+            {
+                var (batch,packet,size)=link.Pending.Peek();
+                if(packet!=null)
+                {
+                    SendNow(member,packet);
+                }
+                else
+                {
+                    bool last=WritePage(batch);
+                    SendNow(member,page.Written);
+                    if(!last) return;
+                }
+                link.Pending.Dequeue();
+                link.QueuedBytes-=size;
+            }
+        }
+
+        bool WritePage(RosterBatch batch)
+        {
+            var w=page.Write();
+            w.Bits((byte)Kind.Roster,8);
+            bool first=!batch.Started,whole=first && batch.Whole;
+            batch.Started=true;
+            w.Flag(ref whole);
+            bool weather=first && batch.Weather.HasValue,ground=first && batch.Sites!=null;
+            w.Flag(ref weather);
+            if(weather)
+            {
+                var sent=batch.Weather.Value;
+                CrewSeat.Front(w,ref sent);
+            }
+            w.Flag(ref ground);
+            if(ground) CrewSeat.Berths(w,batch.From,batch.Sites);
+            int gone=first?batch.Gone?.Length??0:0;
+            w.Bits((ulong)gone,16);
+            for(int i=0;i<gone;i++) w.Bits((ulong)batch.Gone[i],16);
+            bool more=true;
+            int start=batch.Next;
+            while(batch.Next<batch.Rows.Count)
+            {
+                var row=batch.Rows[batch.Next];
+                int size=(row.seat?.Length??0)+(row.cargo?.Length??0)+8;
+                if(w.Bytes+size>RosterBytes && (batch.Next!=start || w.Bytes+size>CrewTransport.MaxPayload)) break;
+                bool seat=row.seat!=null,cargo=row.cargo!=null;
+                w.Flag(ref more);
+                w.Bits((ulong)row.peer,16);
+                w.Flag(ref seat);
+                w.Flag(ref cargo);
+                if(seat) w.Block(row.seat,row.seat.Length);
+                if(cargo) w.Block(row.cargo,row.cargo.Length);
+                batch.Next++;
+            }
+            bool last=batch.Next==batch.Rows.Count;
+            more=false;
+            w.Flag(ref more);
+            w.Flag(ref last);
+            return last;
         }
     }
 
@@ -270,6 +349,12 @@ namespace Heliopause
         // Guest. False only for bytes that break the format or the rules.
         readonly Dictionary<int,CrewPilot> incoming=new();
         readonly HashSet<int> leaving=new(),unnamed=new();
+        // Keep live pilots (especially Me and returning pilots) unchanged
+        // until all pages and cross-pilot references have been checked.
+        readonly Dictionary<int,CrewSeat> seats=new();
+        readonly Dictionary<int,CrewPilot> holds=new();
+        CrewWeather? pendingWeather;
+        Vector2Int[] pendingBerths;
         bool rosterOpen;
 
         bool ReadRoster(byte[] bytes)
@@ -281,6 +366,10 @@ namespace Heliopause
             {
                 if(!heard && !whole) return false;
                 incoming.Clear();
+                seats.Clear();
+                holds.Clear();
+                pendingWeather=null;
+                pendingBerths=null;
                 leaving.Clear();
                 unnamed.Clear();
                 foreach(var pilot in Pilots) incoming.Add(pilot.Peer,pilot);
@@ -295,7 +384,7 @@ namespace Heliopause
                 var sent=new CrewWeather();
                 CrewSeat.Front(r,ref sent);
                 if(!r.Ok || !sent.Valid(weatherLead,WeatherTime+5)) return false;
-                game.weather.DebugPanel.Follow(sent);
+                pendingWeather=sent;
             }
             r.Flag(ref ground);
             if(ground)
@@ -307,7 +396,7 @@ namespace Heliopause
                 var more=new Vector2Int[count];
                 for(int i=0;i<count;i++) CrewSeat.Berth(r,ref more[i]);
                 if(!r.Ok) return false;
-                LandingSite.Add(more);
+                pendingBerths=more;
             }
             for(int n=(int)r.Bits(0,16);n>0 && r.Ok;n--)
             {
@@ -335,8 +424,7 @@ namespace Heliopause
                     r.Align();
                     CrewSeat.Walk(r,ref seat);
                     if(!r.Ok || !ValidName(seat.Name) || ShipType.Find(seat.Ship)==null || pilot.Ship>=0 && pilot.Ship!=seat.Ship) return false;
-                    if(pilot==Me && seat.InvitedBy!=pilot.InvitedBy) invited=true;
-                    (pilot.Dock,pilot.Ship,pilot.Leader,pilot.Aboard,pilot.InvitedBy,pilot.Name,pilot.Away)=(seat.Dock,seat.Ship,seat.Leader,seat.Aboard,seat.InvitedBy,seat.Name,seat.Away);
+                    seats[peer]=seat;
                 }
                 if(laden)
                 {
@@ -344,7 +432,9 @@ namespace Heliopause
                     Shipment[] jobs=null;
                     r.Align();
                     CrewSeat.Cargo(r,ref landed,ref jobs);
-                    if(!r.Ok || !ReadFreight(pilot,jobs,landed)) return false;
+                    var hold=pilot.Ship<0?pilot:new CrewPilot();
+                    if(!r.Ok || !ReadFreight(hold,jobs,landed)) return false;
+                    if(hold!=pilot) holds[peer]=hold;
                 }
                 r.Align();
                 if(seated) unnamed.Remove(peer);
@@ -363,8 +453,24 @@ namespace Heliopause
             incoming.Values.CopyTo(list,0);
             Array.Sort(list,(a,b)=>a.Peer.CompareTo(b.Peer));
             foreach(var p in list)
-                if(!incoming.ContainsKey(p.Aboard) || !incoming.ContainsKey(p.Leader) ||
-                    p.InvitedBy>=0 && !incoming.ContainsKey(p.InvitedBy)) return false;
+            {
+                bool changed=seats.TryGetValue(p.Peer,out var seat);
+                int invite=changed?seat.InvitedBy:p.InvitedBy;
+                if(!incoming.ContainsKey(changed?seat.Aboard:p.Aboard) || !incoming.ContainsKey(changed?seat.Leader:p.Leader) ||
+                    invite>=0 && !incoming.ContainsKey(invite)) return false;
+            }
+            if(pendingWeather is CrewWeather sentWeather) game.weather.DebugPanel.Follow(sentWeather);
+            if(pendingBerths!=null) LandingSite.Add(pendingBerths);
+            foreach(var p in list)
+            {
+                if(seats.TryGetValue(p.Peer,out var seat))
+                {
+                    if(p==Me && seat.InvitedBy!=p.InvitedBy) invited=true;
+                    (p.Dock,p.Ship,p.Leader,p.Aboard,p.InvitedBy,p.Name,p.Away)=(seat.Dock,seat.Ship,seat.Leader,seat.Aboard,seat.InvitedBy,seat.Name,seat.Away);
+                }
+                if(holds.TryGetValue(p.Peer,out var hold))
+                    (p.Mirror,p.Freight,p.FreightLanded)=(hold.Mirror,hold.Freight,hold.FreightLanded);
+            }
             Pilots=list;
             core.Survey();
             foreach(int peer in leaving) Departed(peer);

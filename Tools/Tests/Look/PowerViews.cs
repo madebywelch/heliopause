@@ -627,7 +627,7 @@ namespace Heliopause
             var far=column;
             far.Set(port+Vector3.left*30.5f,0);
             site.Fittings[column.Id]=far;
-            Reject("short","The cable is too short");
+            Reject("short",game.Hull==ShipType.Swift?"Swift is too far. Park closer.":"The cable is too short");
             site.Fittings[column.Id]=column;
             // Keep the same sight line while the host sees the pilot farther away.
             var saved=game.transform.position;

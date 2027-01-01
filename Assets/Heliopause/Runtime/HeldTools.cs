@@ -631,7 +631,7 @@ namespace Heliopause
             // The control of the crane is no item, and it fills the right hand.
             bool control=game.CraneInHand && free && !laden && job==null;
             laden|=control;
-            var desired=!strapped && Inventory.Handy(game) && !kit.Open && game.Walk?.Gripping!=true && job==null && !laden && !kit.Scoped?kit.Held:Tool.None;
+            var desired=!strapped && game.Feet?.Clinging!=true && Inventory.Handy(game) && !kit.Open && game.Walk?.Gripping!=true && job==null && !laden && !kit.Scoped?kit.Held:Tool.None;
             if(desired==Tool.Tripod && game.Cutter.Tripod is { Remote:false }) desired=Tool.None;
             // The glove comes down from the visor before it takes a tool.
             if(wipe.Active && desired!=Current && desired!=Tool.None)

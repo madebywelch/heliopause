@@ -116,6 +116,7 @@ namespace Heliopause
         public static void CheckFiles()
         {
             if(!Application.isBatchMode) throw new InvalidOperationException("Run in batch mode");
+            JourneyRunner.Listen();
             var dir=Directory.CreateDirectory(Path.Combine(Application.temporaryCachePath,Guid.NewGuid().ToString("N")));
             try
             {

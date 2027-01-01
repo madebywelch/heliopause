@@ -217,7 +217,11 @@ namespace Heliopause
         {
             prints.Clear();
             for(int i=0;i<Print.Table.Length;i++)
-                if((goods.Yard!=null?Print.Table[i].Home:Print.Table[i].Ship) && goods.Knows(Print.Table[i])) prints.Add(i);
+                if((goods.Yard!=null?Print.Table[i].Home:Print.Table[i].Ship) && goods.Knows(Print.Table[i]))
+                {
+                    if(Print.Table[i].Makes==Tool.Grip) prints.Insert(prints.IndexOf(Print.Row(Tool.Lamp)-1)+1,i);
+                    else prints.Add(i);
+                }
         }
 
         // Show only stores that would contribute, in the same order as

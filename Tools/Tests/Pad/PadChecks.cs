@@ -2543,6 +2543,8 @@ namespace Heliopause
             var missing=Hands.Rows.Select(r => r.Act).Distinct().Where(a => !reached.Contains(a) && !alone.Contains(a)).ToArray();
             Require(missing.Length==0,"every action was reached with the controller"+(missing.Length>0?", missing "+string.Join(", ",missing):""));
             Debug.Log($"PAD {reached.Count} of {Hands.Acts} actions were heard");
+            var silent=Enumerable.Range(0,Hands.Acts).Select(i => (Act)i).Where(a => !reached.Contains(a)).ToArray();
+            if(silent.Length>0) Debug.Log("PAD not tried here: "+string.Join(", ",silent));
         }
 
         IEnumerator Quit()

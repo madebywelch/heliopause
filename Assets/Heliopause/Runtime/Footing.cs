@@ -1222,6 +1222,22 @@ namespace Heliopause
         internal void Press(bool left,Vector3 at,Vector3 outward,Vector3 ahead,float weight) =>
             (left?Left:Right).Press(body,at,outward,ahead,weight);
 
+        // Both gloves on the ground behind an edge. What the arms are short of, the
+        // trunk sinks between them, and the knees draw up.
+        internal void Hold(Vector3 centre,Vector3 outward,Vector3 ahead,float apart,float weight)
+        {
+            if(!(weight>0)) { Bare(); return; }
+            var side=Vector3.Cross(outward,ahead).normalized*apart;
+            Vector3 sunk=default;
+            for(int i=0;i<4;i++) sunk+=Left.Short(centre-side-sunk,outward,ahead)+Right.Short(centre+side-sunk,outward,ahead);
+            suit.position+=Vector3.ClampMagnitude(sunk,.54f)*weight;
+            if(helmet) helmet.position=torso.TransformPoint(helmetBind);
+            Left.Kneel(body,0);
+            Right.Kneel(body,0);
+            Left.Hold(body,centre-side,outward,ahead,weight);
+            Right.Hold(body,centre+side,outward,ahead,weight);
+        }
+
         Limb swinging;
         bool follow;
         float pivot;
@@ -1655,7 +1671,34 @@ namespace Heliopause
                 if(!(weight>0)) { Bare(); return; }
                 ahead=Vector3.ProjectOnPlane(ahead,outward).normalized;
                 var palm=Quaternion.LookRotation(ahead,Vector3.Cross(ahead,outward*side));
-                var joint=Joint(at,outward,ahead);
+                Point(body,Joint(at,outward,ahead),weight);
+                Wear(palm,Glove.Shape.Flat,Glove.Shape.Flat,0,weight);
+            }
+
+            // Half of what the arm lacks to a palm there, since both arms ask.
+            internal Vector3 Short(Vector3 at,Vector3 outward,Vector3 ahead)
+            {
+                var to=Joint(at,outward,Vector3.ProjectOnPlane(ahead,outward).normalized)-arm.position;
+                return to.normalized*(.5f*Mathf.Max(0,to.magnitude-Span+.005f));
+            }
+
+            // Up in front of the edge first and then over it, so that no finger goes
+            // through the corner. Letting go takes the same way back.
+            internal void Hold(Transform body,Vector3 at,Vector3 outward,Vector3 ahead,float weight)
+            {
+                ahead=Vector3.ProjectOnPlane(ahead,outward).normalized;
+                var from=Wrist.position+(Wrist.position-elbow.position).normalized*Glove.Wrist.z;
+                var way=Joint(at,outward,ahead)-from;
+                var rise=Vector3.Project(way,outward);
+                float over=Mathf.SmoothStep(0,1,Mathf.InverseLerp(.4f,1,weight));
+                Point(body,from+rise*Mathf.SmoothStep(0,1,Mathf.InverseLerp(0,.6f,weight))+(way-rise)*over+
+                    outward*(.14f*Mathf.Sin(Mathf.PI*weight)),Mathf.Min(1,4*weight));
+                Wear(Quaternion.LookRotation(ahead,Vector3.Cross(ahead,outward*side)),Glove.Shape.Flat,Glove.Shape.Flat,0,over);
+            }
+
+            // The joint of the glove to a point, the elbow out and down.
+            void Point(Transform body,Vector3 joint,float weight)
+            {
                 float upperArm=elbow.localPosition.magnitude, lowerArm=Wrist.localPosition.magnitude+Glove.Wrist.z;
                 var to=joint-arm.position;
                 float reach=Mathf.Clamp(to.magnitude,.16f,Span);
@@ -1663,7 +1706,6 @@ namespace Heliopause
                 var pole=Vector3.ProjectOnPlane(body.right*(side*.8f)-body.up-body.forward*.2f,axis).normalized;
                 float along=(upperArm*upperArm-lowerArm*lowerArm+reach*reach)/(2*reach);
                 Bend(body.rotation,arm.position+axis*along+pole*Mathf.Sqrt(Mathf.Max(0,upperArm*upperArm-along*along)),arm.position+axis*reach,weight);
-                Wear(palm,Glove.Shape.Flat,Glove.Shape.Flat,0,weight);
             }
 
             void Bend(Quaternion trunk,Vector3 joint,Vector3 wrist,float weight)

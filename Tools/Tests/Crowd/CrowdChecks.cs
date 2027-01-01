@@ -262,6 +262,45 @@ namespace Heliopause
                     Debug.Log(FormattableString.Invariant($"LOOK {f.Name} {f.Seconds:F2} s ({f.Laps}). Triangles {string.Join("/",f.Levels.Select(l=>l.Triangles))} strays mm {string.Join("/",f.Levels.Select(l=>(l.Slack*1000).ToString("F1")))}"));
                 }
             }
+            if(Wanted("crowd-stride"))
+            {
+                using var friend=new CrewSuit(game,1);
+                var view=Quaternion.LookRotation(new Vector3(-side,0,.5f));
+                var turn=view*Quaternion.Euler(0,125,0);
+                var velocity=turn*Vector3.forward*1.3f;
+                var centre=new Vector3(side*12,0,-6);
+                game.eyes.fieldOfView=63;
+                float edge=Throng.Focus(game.eyes)/Throng.FineSuit;
+                long first=0,last=0;
+                int changes=0;
+                float phase=0;
+                for(int i=0;i<=120;i++)
+                {
+                    Floor(centre+velocity*((i-60)/60f),out var feet);
+                    float range=edge*(1.6f-Mathf.Abs(i-60)/60f);
+                    Look(feet+Vector3.up*1.5f-view*Vector3.forward*range,feet+Vector3.up,63);
+                    friend.Show(feet,turn,0,velocity,false,false,1/60f,outside:true);
+                    crowd.Draw(game.eyes,1/60f);
+                    var root=friend.VisibleHelmet.parent;
+                    long triangles=0;
+                    foreach(var filter in root.GetComponentsInChildren<MeshFilter>())
+                        if(filter.sharedMesh is Mesh mesh)
+                            for(int k=0;k<mesh.subMeshCount;k++) triangles+=mesh.GetIndexCount(k)/3;
+                    if(i==0) first=triangles;
+                    else if(last!=triangles)
+                    {
+                        changes++;
+                        float phaseStep=Mathf.Repeat(friend.Stride.Phase-phase,2);
+                        Debug.Log($"LOOK stride at {range:F2} m: {last} to {triangles} triangles, phase {phase:F3} to {friend.Stride.Phase:F3}");
+                        if(phaseStep<=0 || phaseStep>.1f) throw new InvalidOperationException("Stride skipped at suit change");
+                    }
+                    last=triangles;
+                    phase=friend.Stride.Phase;
+                    yield return frames(1);
+                    if(i==60) save("crowd-stride");
+                }
+                if(changes!=2 || first!=last) throw new InvalidOperationException("Expected a lighter suit and back");
+            }
             if(Wanted("crowd-turn"))
             {
                 using var friend=new CrewSuit(game,1);

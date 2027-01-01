@@ -313,7 +313,7 @@ namespace Heliopause
                     everybody.Clear();
                     foreach(var source in order) if(source.Pilot!=except) everybody.Add(new() { Pilot=source.Pilot,Aboard=true });
                 }
-                else near.Gather(everybody);
+                else near.Gather(everybody,motion:true);
                 bool whole=true;
                 foreach(var who in everybody)
                 {

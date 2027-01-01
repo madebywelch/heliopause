@@ -1,5 +1,6 @@
 using System;
 using System.Collections;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using Tool=Heliopause.Inventory.Tool;
@@ -34,6 +35,44 @@ namespace Heliopause
             site.Power.Set(site.Power.Batteries.Single().Id,true,9);
             ushort id=site.Fittings.Values.Single(f=>f.Kind==HomeKind.Printer).Id;
             Benches.Restore(site,id,(int)Tool.FieldSuit,.9f,false);
+        }
+    }
+
+    internal sealed partial class CrewFoam
+    {
+        internal bool ReplayRepairs()
+        {
+            // Same hole on every hull, with a dry weld on each face.
+            const int ships=301;
+            var seal=new FoamSeal { Any=true, Wide=.1f, Into=Vector3.back, Inner=Vector3.back*.1f,
+                Hole=HullDamage.Hole(Vector3.zero,Vector3.forward,HullDamage.Pane.None,false) };
+            for(int owner=1;owner<=ships;owner++)
+                for(int side=0;side<2;side++)
+                {
+                    var c=new FoamClump { Ship=owner, Seal=seal, Age=FoamClump.Dry,
+                        Outer=side==1, At=side==1 ? seal.Hole.Point : seal.Inner };
+                    using var input=new BinaryReader(new MemoryStream(Lump(c)));
+                    if(Receive(owner,input)!=Verdict.Applied) return false;
+                }
+
+            // Overflow one deck. Its neighbour keeps even its loose spray.
+            FoamYard.Keep(On(2),new FoamClump { Ship=2, At=Vector3.up });
+            for(int i=1;i<=91;i++) FoamYard.Keep(On(1),new FoamClump { Ship=1, At=Vector3.right*i });
+            if(On(1).Count!=92) return false;
+            var guest=new List<FoamClump>();
+            foreach(var c in ForGuest(ships+1))
+            {
+                using var input=new BinaryReader(new MemoryStream(Lump(c)));
+                if((Word)input.ReadByte()!=Word.Lump) return false;
+                var tint=(FoamTint)input.ReadByte();
+                var copy=FoamClump.Read(input);
+                if(copy==null) return false;
+                copy.Tint=tint;
+                FoamYard.Replace(guest,copy);
+            }
+            return guest.Count==2*ships+91 && guest.Count(c=>c.Ship==2 && !c.Seal.Any)==1 &&
+                guest.Where(c=>c.Seal.Any).Select(c=>(c.Ship,c.Outer)).Distinct().Count()==2*ships &&
+                ForGuest(1).All(c=>c.Ship!=1);
         }
     }
 
@@ -72,6 +111,7 @@ namespace Heliopause
             }
             else
             {
+                Verify(new CrewFoam(crew,null).ReplayRepairs(),"301 ships replay both weld faces and keep separate spray limits");
                 yield return ServerArrays();
                 yield return Sync("shelter-powered");
                 var sockets=crew.Get<CrewHomes>();

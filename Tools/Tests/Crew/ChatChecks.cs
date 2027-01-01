@@ -140,9 +140,16 @@ namespace Heliopause
             verify(records.All(Read) && back.Name=="李明" && back.Text=="你好" && back.Earlier && back.Ago==44 && back.Speaker==65535 && back.Channel==S,
                 $"chat records survive the wire, {string.Join(" ",records.Select(b=>b.Length))} bytes");
             // Raise the version of Chat in the contract, then paste the new value.
-            const uint golden=0xb66287e1;
+            const uint golden=0x2cd64f23;
             uint now=Hash(records);
             verify(now==golden,$"chat bytes match their version number, {now:x8}");
+            var closed=Enumerable.Range(1,ChatWire.EarsLimit).Select(i=>(i,i%2==0)).ToList();
+            var full=ChatWire.Encode(new ChatWire.Ears { Closed=closed });
+            var ears=new ChatWire.Ears();
+            ChatWire.Open(w,full,out var kind);
+            ears.Walk(w);
+            verify(kind==ChatWire.Kind.Ears && w.Finished && closed.Count>=301 && closed.SequenceEqual(ears.Closed),
+                $"a crowded square can mute or block {closed.Count} pilots in {full.Length} bytes");
             // Ordinary mistakes: cut short, too long, a kind that does not exist.
             foreach(var good in records)
             {

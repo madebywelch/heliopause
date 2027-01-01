@@ -8,7 +8,9 @@ namespace Heliopause
     internal static class CrewLimits
     {
         // Milliseconds of a frame the host may spend on the others.
-        internal const double Work=4;
+        // The server draws nothing. Reserve 4.7 ms of a 60 Hz update for
+        // work outside Tick and Exchange, including ground and engine work.
+        internal const double Work=4, ServerWork=12;
         const double Hitch=1;
 
         // What a frame costs lately. A single slow frame says nothing about how
@@ -29,6 +31,7 @@ namespace Heliopause
 
         // Another guest fits if everybody still gets the least that is smooth.
         internal static bool Admits(int guests,double work) => Admits(guests,work,Upload);
-        internal static bool Admits(int guests,double work,double upload) => guests*CrewBudget.Floor<=upload && work<Work;
+        internal static bool Admits(int guests,double work,double upload,bool server=false) =>
+            guests*CrewBudget.Floor<=upload && work<(server?ServerWork:Work);
     }
 }

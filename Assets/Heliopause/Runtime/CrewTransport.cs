@@ -51,7 +51,8 @@ namespace Heliopause
         // Strangers wait in a pool of their own. A silent socket can only
         // displace another stranger, never one of the crew. The pool has to hold
         // everybody who joins in the same second, or friends displace friends.
-        const int MaxStrangers=64, StrangerFrames=8, QueueFrames=128, QueueBytes=1024*1024;
+        internal const int MaxStrangers=320;
+        const int StrangerFrames=8, QueueFrames=128, QueueBytes=1024*1024;
         // What the system may hold for one peer. More would only hide from the
         // budget that a line is full. It still carries 160 KB/s across 200 ms.
         const int SocketBytes=32*1024, SpareBytes=64*1024;

@@ -97,6 +97,11 @@ namespace Heliopause
             if(!ok) throw new InvalidOperationException("Home: "+what);
             Debug.Log("PASS "+what);
         }
+        // An error that the game logs between two checks fails the run too.
+        static void Hear(string message,string stack,LogType type)
+        {
+            if(type is LogType.Error or LogType.Exception or LogType.Assert) Debug.Log($"FAIL {message}\n{stack}");
+        }
         static void Quiet(bool ok,string what) { if(!ok) throw new InvalidOperationException("Home: "+what); }
 
         static HomeAnchor Anchor(float level=20.4f) => new() { World=0, Level=level };
@@ -129,6 +134,7 @@ namespace Heliopause
         public static void Run()
         {
             misses.Clear();
+            Application.logMessageReceived+=Hear;
             All(Addresses,Bearing,Rooms,Slopes,Refusals,Kits,Edits,Order,Air,Founders,Nursery,Goods,Records,Wire,WideStores,Power,Keeping,Frames,Sounds,StairProbe,PadEdges,RobotBump,Solos,Printers,ArrayCargo,ArrayTransfer,ListenerRocks);
             if(misses.Count>0) throw new InvalidOperationException(string.Join("\n",misses));
             Debug.Log("PASS home checks completed");

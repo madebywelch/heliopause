@@ -8,6 +8,19 @@ namespace Heliopause
     // command gets a fresh process, just like the editor's -executeMethod.
     public sealed class JourneyRunner : MonoBehaviour
     {
+        // The checks count only what they ask for. An error that the game logs in between fails the run too.
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        internal static void Listen()
+        {
+            Application.logMessageReceived-=Hear;
+            Application.logMessageReceived+=Hear;
+        }
+
+        static void Hear(string message,string stack,LogType type)
+        {
+            if(type is LogType.Error or LogType.Exception or LogType.Assert) Debug.Log($"FAIL {message}\n{stack}");
+        }
+
         internal static bool Active => !string.IsNullOrEmpty(Environment.GetEnvironmentVariable("HELIOPAUSE_JOURNEY_CHECK"));
 
 #if UNITY_EDITOR

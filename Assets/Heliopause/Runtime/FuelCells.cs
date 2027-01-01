@@ -539,11 +539,17 @@ namespace Heliopause
         // "Trike 34 m    Ahead", for something the hands are meant to reach.
         internal string Bearing(string name,Vector3 point)
         {
+            var (distance,turn)=BearingReading(point);
+            return $"{name} {distance:0} m    {turn}";
+        }
+
+        internal (float distance,string turn) BearingReading(Vector3 point)
+        {
             Vector3 toward=point-transform.position;
             var relative=transform.InverseTransformDirection(toward);
             string turn=relative.z< -Mathf.Abs(relative.x)?"Behind":
                 Mathf.Abs(relative.x)<relative.z*.35f?"Ahead":relative.x<0?"Left":"Right";
-            return $"{name} {toward.magnitude:0} m    {turn}";
+            return (toward.magnitude,turn);
         }
     }
 }

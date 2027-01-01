@@ -876,7 +876,7 @@ namespace Heliopause
                     HomeKind.Locker=>"E   Open locker",
                     HomeKind.Chair when Feet.Grounded && !Build.Active && Crew?.ChairBusy(view.Site,thing)!=true=>HandsFull?"Hands full":"E   Sit down",
                     // With something in his hands nobody opens it, and then it must not say so.
-                    HomeKind.Furnace=>HandsFull?FurnaceHands(view.Site,fitting):HomeField.Fire(view.Site,fitting,brief:true,creative:Creative)+"\nE   Open the furnace",
+                    HomeKind.Furnace=>HandsFull?FurnaceHands(view.Site,fitting):FurnacePrompt(view.Site,fitting),
                     HomeKind.Printer=>Goods.PromptAt(view,fitting),
                     HomeKind.Panel=>HomeBoard.PanelPrompt(view.Site),
                     HomeKind.PowerPost=>PostPrompt(view,thing,hit),
@@ -921,6 +921,22 @@ namespace Heliopause
             }
             Prompt=prompt;
             return true;
+        }
+
+        HomeField.FireCache aimedFire;
+        internal string FurnaceAction { get; private set; }
+        internal string FurnaceLabel { get; private set; }
+
+        string FurnacePrompt(HomeSite site,ushort id)
+        {
+            if(aimedFire.Changed(site,Furnaces.Of(site,id),site.Lockers[id],Creative))
+            {
+                const string open="E   Open the furnace";
+                string reading=HomeField.Fire(site,id,brief:true,creative:Creative);
+                FurnaceAction=reading+"\n"+open;
+                FurnaceLabel=open+"    "+reading;
+            }
+            return FurnaceAction;
         }
 
         internal bool AtFurnace(out HomeField.View view,out HomeFitting fitting)
@@ -988,8 +1004,9 @@ namespace Heliopause
 
         static string PumpCableStow(HomeSite site)
         {
-            string reel=site.CableOutlet(out var outlet) && outlet.Kind==HomeKind.FieldDoor?"shelter socket":"power post";
-            return $"Oil pump connected. Stow the power cable at the {reel}.";
+            return site.CableOutlet(out var outlet) && outlet.Kind==HomeKind.FieldDoor
+                ?"Oil pump connected. Stow the power cable at the shelter socket."
+                :"Oil pump connected. Stow the power cable at the power post.";
         }
 
         bool AimShipPort()

@@ -255,12 +255,12 @@ namespace Heliopause
 
             // Sweep the player's field of view. Keep the highest apparent slope
             // so hidden water and the far side of a bank cannot earn points.
-            int far=0, near=0, closeWood=0, wood=0, filled=0, middle=0;
+            int far=0, near=0, closeWood=0, wood=0, filled=0, middle=0, walled=0;
             for (int b=-9;b<=9;b++)
             {
                 double angle=b*Math.PI/36, dx=Math.Cos(angle), dz=Math.Sin(angle);
                 double skyline=double.NegativeInfinity;
-                bool screen=false, closeTree=false, leaves=false, vista=false, wet=false;
+                bool screen=false, closeTree=false, leaves=false, vista=false, wet=false, wall=false;
                 void Obstacle(double e,double n,float radius,float top,bool tree)
                 {
                     double along=(e-east)*dx+(n-north)*dz;
@@ -284,6 +284,8 @@ namespace Heliopause
                         }
                         else screen=true;
                     }
+                    // Above 27 degrees a rock this near leaves no sky over it.
+                    wall |= !tree && along<=24 && slope>.5;
                     skyline=Math.Max(skyline,slope);
                 }
                 foreach (var c in rocks) Obstacle(c.east,c.north,c.Reach*.55f,c.height+c.High,false);
@@ -304,9 +306,14 @@ namespace Heliopause
                 if (screen) near++;
                 if (closeTree) closeWood++;
                 if (leaves) wood++;
+                if (wall && Math.Abs(b)<=5) walled++;
                 if (vista) far++;
                 if (wet) water++;
             }
+            // Rock beside the ramp frames the view. Across a good part of its middle
+            // the first step outside meets a wall in its own shade.
+            if (walled>0 && CheckList) Debug.Log($"RELIEF rock before ramp {x},{z} on {walled} of 11 rays");
+            if (walled>=4) return default;
             // Count the union so a tree in front of a rock only fills one
             // bearing.
             // Keep a foreground and a vista. An opening onto visible

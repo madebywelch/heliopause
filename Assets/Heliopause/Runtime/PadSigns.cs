@@ -285,7 +285,7 @@ namespace Heliopause
             return key==Key.None ? size : Arrow(key) ? size*Tall : size*Mathf.Max(Tall,.8f+.45f*KeyMap.Name(key).Length);
         }
 
-        static float Draw(char sign,bool sony,float x,float y,float size,Color tint,GUIStyle face)
+        internal static float Draw(char sign,bool sony,float x,float y,float size,Color tint,GUIStyle face)
         {
             if(Hands.Button(sign) is var b && b!=Btn.None) return Draw(b,sony,x,y,size,tint,face);
             float width=Width(sign,sony,size), tall=size*Tall;

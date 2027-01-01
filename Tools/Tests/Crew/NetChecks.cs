@@ -7,6 +7,80 @@ using UnityEngine;
 
 namespace Heliopause
 {
+    public sealed partial class CrewSession
+    {
+        sealed class RosterSink : CrewHost.Output
+        {
+            internal int Waiting;
+            internal readonly List<byte[]> Pages=new();
+            public int Backlog(int socket) => Waiting;
+            public void Send(int socket,ReadOnlySpan<byte> bytes) => Pages.Add(bytes.ToArray());
+            public void Reject(int socket,string reason) => throw new InvalidOperationException(reason);
+            public void Admit(int socket) { }
+            public void Refuse(int socket,CrewRefusal reason,string build) { }
+            public void Arrived(CrewPilot pilot,bool resumed) { }
+            public void Interrupted(CrewPilot pilot) { }
+            public void Leaving(int peer) { }
+            public void Departed(CrewPilot pilot) { }
+        }
+
+        internal static void CheckRosterPacing(Action<bool,string> check)
+        {
+            var sink=new RosterSink();
+            var host=new CrewHost(sink);
+            var member=new CrewHost.Member(1);
+            member.Roster.Front=true; // No weather panel in this check.
+            host.members.Add(1,member);
+            host.pilots.Add(1,1);
+            var pilots=new CrewPilot[5];
+            for(int i=0;i<pilots.Length;i++)
+            {
+                var pilot=pilots[i]=CrewHost.NewPilot(i,i,"Pilot "+i);
+                pilot.Ship=ShipType.Swift.Id;
+                pilot.Freight=new Shipment[CourierManifest.Limit];
+                for(int j=0;j<pilot.Freight.Length;j++)
+                {
+                    var box=pilot.Freight[j]=Shipment.EmptyBox();
+                    box.Slot=j;
+                    box.Turn=Quaternion.identity;
+                    box.Rest=new Vector3(j%4,0,j/4);
+                    box.Condition=1;
+                    box.Lumps=new ItemStack[4];
+                    for(int k=0;k<4;k++) box.Lumps[k]=new ItemStack { Item=Inventory.Tool.Ore,Count=(byte)(k==3?5:20),Charge=2 };
+                }
+            }
+            host.Pilots=pilots;
+            var guest=new CrewSession(null);
+            guest.Me=CrewHost.NewPilot(1,1,"Joining");
+            guest.Me.Ship=ShipType.Swift.Id;
+            guest.Pilots=new[]{guest.Me};
+            void Exchange(bool changed) => host.ExchangeRoster(changed,default,Array.Empty<Vector2Int>());
+            Exchange(true);
+            check(sink.Pages.Count==1 && guest.ReadRoster(sink.Pages[0]) && !guest.heard && guest.Me.Name=="Joining",
+                "the first page leaves the live roster alone");
+            sink.Waiting=32768;
+            pilots[4].Freight[0].Revision++;
+            Exchange(true);
+            check(sink.Pages.Count==1,"a busy socket holds the next page");
+            sink.Waiting=0;
+            for(int i=0;i<30 && member.Roster.Pending.Count!=0;i++)
+            {
+                member.Budget.Tick(i*.25,0,CrewBudget.Most);
+                Exchange(false);
+            }
+            int bytes=0;
+            bool original=false;
+            for(int i=0;i<sink.Pages.Count;i++)
+            {
+                if(!guest.heard) bytes+=sink.Pages[i].Length;
+                if(i!=0 && !guest.ReadRoster(sink.Pages[i])) throw new InvalidOperationException("Bad roster page");
+                if(guest.heard && !original) original=guest.Find(4).Freight[0].Revision==0;
+            }
+            check(original && guest.Find(4).Freight[0].Revision==1 && bytes*301/pilots.Length>1024*1024,
+                $"five full holds took {bytes} bytes and the revision followed the complete roster");
+        }
+    }
+
     // The networking primitives without a game around them.
     internal static class NetChecks
     {
@@ -22,6 +96,7 @@ namespace Heliopause
             Snapshots();
             Requests();
             Seats();
+            CrewSession.CheckRosterPacing(check);
             Probe();
             Playback();
             Lists();
@@ -331,6 +406,19 @@ namespace Heliopause
                 CrewWelcome.Walk(read,ref guest);
                 check(writer.Ok && read.Finished && CrewWelcome.StartingQuest((Quest)guest.QuestPin)==
                     (pin==Quest.Seat?Quest.Iron:pin),$"fresh Swift guest joining at {pin}");
+            }
+            var door=CrewWire.Writer(CrewWelcome.Capacity);
+            foreach(int count in new[]{104,304,4095})
+            {
+                welcome.Berths=new Vector2Int[count];
+                welcome.Number=welcome.Dock=count-1;
+                door.Write().Bits((byte)CrewHost.Kind.Welcome,8);
+                CrewWelcome.Walk(door,ref welcome);
+                var read=new CrewWire().Read(door.Written.ToArray(),1);
+                var guest=new CrewWelcome();
+                CrewWelcome.Walk(read,ref guest);
+                check(door.Ok && read.Finished && guest.Dock==count-1 && guest.Berths.Length==count,
+                    $"welcome carries {count} berths in {door.Bytes} bytes");
             }
             welcome.Terrain=ReliefMap.Current+1;
             CrewWelcome.Walk(writer.Write(),ref welcome);
@@ -823,6 +911,21 @@ namespace Heliopause
                 interest.Add(reader,reader.Aboard==1?reader:friend);
                 interest.Add(friend,friend);
             }
+            var all=new List<CrewSnapshots.Interest>();
+            friend.Frame.Altitude=reader.Frame.Altitude+2350;
+            friend.Frame.Landed=false;
+            friend.Frame.Velocity=new(0,-100,0);
+            Survey();
+            interest.Make(near,1,9);
+            near.Gather(all,motion:true);
+            verify(near.Pilots.Count==0 && all.Count==1 && all[0].Every<1 && float.IsPositiveInfinity(all[0].Metres),
+                "a ship descending into sight gets poses early without entering the local sort or gaining reach");
+            friend.Frame.Velocity=Vector3.zero;
+            Survey();
+            interest.Make(near,1,9.5);
+            near.Gather(all,motion:true);
+            verify(all[0].Every==5,"a stationary ship beyond sight keeps the map rate");
+            friend.Frame=Parked(2);
             reader.Frame.Longitude=Math.PI-10/OceanWorld.RadiusOf(0);
             friend.Frame.Longitude=-reader.Frame.Longitude;
             friend.Frame.Outside=true;
@@ -927,6 +1030,13 @@ namespace Heliopause
             bool friends=CrewLimits.Admits(10,peak);
             for(int i=0;i<1200;i++) work=CrewLimits.Learn(work,6,1/60f);
             verify(friends && !CrewLimits.Admits(10,work),$"friends who join together do not fill the session, {peak:F2} ms, and a host at its limit says so");
+
+            double floor=301*CrewBudget.Floor;
+            verify(CrewLimits.Admits(301,work,floor,true) && !CrewLimits.Admits(301,work,floor-1,true) &&
+                CrewLimits.Admits(301,11.99,floor,true) && !CrewLimits.Admits(301,12,floor,true) &&
+                !CrewLimits.Admits(101,4,floor,false),"only a pilotless server gets 12 ms and every guest still needs the floor");
+            verify(CrewTransport.MaxStrangers>=301,"301 simultaneous callers fit before admission");
+            verify(CrewGear.Retained>=301,"a whole departing square fits in the host's gear history");
 
             // A line that takes less gets less, and recovers.
             var budget=new CrewBudget();

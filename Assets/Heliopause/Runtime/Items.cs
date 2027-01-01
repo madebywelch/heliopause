@@ -75,7 +75,7 @@ namespace Heliopause
                 return "Makes   "+string.Join(", ",outputs);
             }
             int recipe=Print.Row(item);
-            if(recipe==0) return Specification(item,breathing);
+            if(recipe==0 || item==Tool.Grip) return Specification(item,breathing);
             ref readonly var print=ref Print.Table[recipe-1];
             var parts=new System.Collections.Generic.List<string>();
             foreach(var (what,count) in print.Cost) parts.Add($"{count} {Of(Stuff.Item(what)).Name}");
@@ -132,6 +132,9 @@ namespace Heliopause
 
     internal enum GripMode { Dig, Scan, LegacyBuild, Look }
 
+    // Saved in the grip's existing per-item number. Zero is an original claw.
+    internal enum ClawFit { Original, Basic, Upgraded }
+
     // A bottle holds this many seconds, because the suit counts in them. For
     // shelter kits it is the kWh that are missing from the whole stack, so old kits
     // keep their charge and new ones start completely spent. For ore it is the sum of the grades.
@@ -144,6 +147,7 @@ namespace Heliopause
         public GripMode Mode;
         public bool Level;
 
+        internal readonly ClawFit Fit => Item==Tool.Grip?(ClawFit)(int)Charge:ClawFit.Original;
         internal readonly bool HasGripData => Item==Tool.Grip || Mode!=default || Level;
 
         // The existing per-item number stores the switch. Zero keeps old and new lamps lit.
@@ -165,6 +169,7 @@ namespace Heliopause
             {
                 Tool.Thread or Tool.CoatedThread=>Charge>=0 && Charge<Stuff.ThreadLife(Item) && Charge==Math.Truncate(Charge),
                 Tool.Fitting=>Charge==(byte)Fitting && HomeFitting.Packable(Fitting),
+                Tool.Grip=>Charge is 0 or 1 or 2,
                 Tool.Lamp=>Charge is 0 or 1,
                 Tool.Tripod=>Charge is >=0 and <=DrillMl,
                 Tool.Canister=>Charge>=0 && Charge<=OilCapacity && Charge==Math.Truncate(Charge),
@@ -173,7 +178,7 @@ namespace Heliopause
                 >=Tool.Ore=>Charge>=0 && Charge<=Count*Stuff.Richest+1e-6, _=>Charge==0
             });
         internal static ItemStack Of(Tool item,int count=1) =>
-            new() { Item=item, Count=(byte)count, Charge=item==Tool.Kit?HomePower.Reserve*count:Items.Tank(item) };
+            new() { Item=item, Count=(byte)count, Charge=item==Tool.Grip?(int)ClawFit.Basic:item==Tool.Kit?HomePower.Reserve*count:Items.Tank(item) };
     }
 
     internal sealed class ItemStore

@@ -9,6 +9,7 @@ namespace Heliopause
     // plan. Doors count as open, since a cable goes over the sill.
     internal sealed class HomeWay
     {
+        internal Func<Vector3,float> CableFloor;
         const int Knees=80;
         const float Off=.2f;
         readonly List<(Vector2 a,Vector2 b)> walls=new(), faces=new();
@@ -327,11 +328,14 @@ namespace Heliopause
             Lay(v,post,arrive,Clamp((HomeCable.Length-span)*.05f,0,Min(.8f,span*.09f)),tight,shiver);
         }
 
+        // Create the closure only once per view, even when a taut line shivers every frame.
+        Func<Vector3,float> FloorFor(View v) => p=>Rest(v.Site,p);
+
         void Lay(View v,in HomeFitting post,Vector3 arrive,float slack,float tight,float shiver)
         {
             // The plug in a shelter stands level, the boot of a post points down.
             var leave=post.Rotation*new Vector3(0,post.Kind==HomeKind.FieldDoor?0:-.35f,1).normalized;
-            HomeCord.Haul(path,v.Line,leave,arrive,Boot,slack,tight,shiver,p=>Rest(v.Site,p),v.Way);
+            HomeCord.Haul(path,v.Line,leave,arrive,Boot,slack,tight,shiver,v.Way.CableFloor??=FloorFor(v),v.Way);
             level.Clear();
             foreach(var p in path) level.Add(p.y);
             // A shelter uses the same haul as a post. Keep the relaxed

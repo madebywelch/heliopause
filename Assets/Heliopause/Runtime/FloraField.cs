@@ -84,6 +84,7 @@ namespace Heliopause
         {
             public int x=int.MinValue,z,count,nutYear;
             public List<PipereedBed.Clump> margin;
+            public bool partialTrees;
             public bool recovering,disturbed,submitted,cut,trodden,shy,refill,covering,nursing,flowers,paintFlowers;
             public float born,cover,litter,low,high;
             public Vector2 dirtyMin,dirtyMax;
@@ -318,7 +319,7 @@ namespace Heliopause
         int herd;
         readonly Soil[] soils=new Soil[5];
         readonly List<FloraTrunk> trunks=new();
-        readonly (float score,int x,int z)[] pending=new (float,int,int)[8];
+        readonly (float score,int x,int z,bool partialTrees)[] pending=new (float,int,int,bool)[8];
         const float VerticalTreeScale=.56f;
         bool firstView;
         readonly bool[] approaching=new bool[Models];
@@ -578,7 +579,15 @@ namespace Heliopause
             int n=layers[0].rows;
             int x=patch.x*n,z=patch.z*n;
             int origin=Slot(z)*span+Slot(x);
-            for(int row=0;row<n;row++) Array.Fill(crowns,(byte)(loaded?1:0),origin+row*span,n);
+            // A missing neighbour can still veto a root probe at the rim.
+            // Leave unconfirmed sites to the painted estimate until it arrives.
+            int rim=loaded && patch.partialTrees?Mathf.CeilToInt(8f*n/TreeSide):0;
+            for(int row=0;row<n;row++)
+            {
+                int start=origin+row*span;
+                Array.Fill(crowns,(byte)(loaded && rim==0?1:0),start,n);
+                if(rim>0 && row>=rim && row<n-rim) Array.Fill(crowns,(byte)1,start+rim,n-2*rim);
+            }
             if(loaded)
                 for(int i=0;i<patch.count;i++)
                 {
@@ -1029,6 +1038,10 @@ namespace Heliopause
             float pocket=seam+.14f*edge*shelter-.08f*h.StandingCanopy;
             float fill=species==1 ? Mathf.InverseLerp(.44f,.61f,pocket) :
                 Mathf.InverseLerp(.36f,.53f,pocket);
+            // Sedge can still root in breaks between the ferns. Keep the
+            // smaller damp pockets within them, fading out on poor turf.
+            if(species==3)
+                fill=Mathf.Max(fill,.34f*Mathf.InverseLerp(.19f,.55f,h.Grass));
             float gain=species==1 ? 1.35f : species==2 ? .55f : 0;
             return chance*Mathf.Lerp(1,fill*(1+gain*edge*shelter),influence);
         }
@@ -1763,7 +1776,16 @@ namespace Heliopause
             // immediate collision neighbourhood ahead of all visual requests.
             var eye=draw?new Vector2((float)(east-targetX)+camera.x,(float)(north-targetZ)+camera.z):Vector2.zero;
             var ahead=Vector2.ClampMagnitude(new Vector2(view.cone.x,view.cone.z),1)*Mathf.Min(12,side);
-            float cap=reach+side*.8f, prefetch=layer.far+side*1.65f;
+            // Include the last hanging fans even when the flight lead points
+            // away. A patch centre can be half a diagonal beyond its roots.
+            bool willows=species==0 && world==0;
+            float cap=willows?reach+62+side*.71f:reach+side*.8f, prefetch=layer.far+side*1.65f;
+            bool HasRim(int i,int j)
+            {
+                double e=(i+.5)*side,b=(j+.5)*side,r=side*.5+8;
+                return TryFloor(e-r,b-r,out _) && TryFloor(e+r,b-r,out _) &&
+                    TryFloor(e-r,b+r,out _) && TryFloor(e+r,b+r,out _);
+            }
             // Limit catch-up after a large clock jump, independently of
             // the terrain-streaming budget and camera visibility.
             int queued=0,refreshes=4;
@@ -1787,6 +1809,16 @@ namespace Heliopause
                 var patch=layer.At(i,j);
                 if(patch.x==i && patch.z==j)
                 {
+                    // Revisit the outer strip once its neighbours publish.
+                    // Keep the original arrival time for trees already in view.
+                    if(patch.partialTrees && refreshes>0 && HasRim(i,j))
+                    {
+                        Release(patch);
+                        patch.partialTrees=false;
+                        Grow(patch,i,j,species,layer);
+                        Record(patch,true);
+                        refreshes--;
+                    }
                     bool renew=nuts && patch.nutYear!=greenup && refreshes>0;
                     if((patch.refill || renew) && Deferred(i,j)) continue;
                     // A dig can undermine a wide skirt without touching its
@@ -1826,10 +1858,12 @@ namespace Heliopause
                 if(queued==budget && score>=pending[queued-1].score) { layer.bare++; continue; }
                 // Rock shoulders can extend up to 7 m into the next terrain
                 // tile. Wait for its footprints before planting at a seam.
-                double e=(i+.5)*side,b=(j+.5)*side,r=side*.5+8;
-                if(!TryFloor(e,b,out float floor) || floor<floorLimit ||
-                    !TryFloor(e-r,b-r,out _) || !TryFloor(e+r,b-r,out _)
-                    || !TryFloor(e-r,b+r,out _) || !TryFloor(e+r,b+r,out _)) continue;
+                if(!TryFloor((i+.5)*side,(j+.5)*side,out float floor) || floor<floorLimit) continue;
+                // A 64 m tree patch fits inside one 128 m terrain tile.
+                // Beyond the full trees, let VisibleRoot and RootZone reject
+                // individual unsupported sites instead of losing the whole tile.
+                bool partialTrees=!HasRim(i,j);
+                if(partialTrees && (!willows || Mathf.Max(Mathf.Abs(delta.x),Mathf.Abs(delta.y))<reach+side*.5f)) continue;
                 if(Deferred(i,j)) continue;
                 layer.bare++;
                 int at=Math.Min(queued,budget-1);
@@ -1838,7 +1872,7 @@ namespace Heliopause
                     pending[at]=pending[at-1];
                     at--;
                 }
-                pending[at]=(score,i,j);
+                pending[at]=(score,i,j,partialTrees);
                 queued=Math.Min(queued+1,budget);
             }
             // Spread distant rows of crowns across frames at altitude. If the
@@ -1855,7 +1889,7 @@ namespace Heliopause
                 float edge=reach+.71f*side;
                 while(queued>1)
                 {
-                    var (_,i,j)=pending[queued-1];
+                    var (_,i,j,_)=pending[queued-1];
                     var centre=new Vector2((i-x+.5f)*side-fx,(j-z+.5f)*side-fz);
                     if((centre-eye).sqrMagnitude<=edge*edge) break;
                     queued--;
@@ -1863,8 +1897,9 @@ namespace Heliopause
             }
             for(int k=0;k<queued;k++)
             {
-                var (_,i,j)=pending[k];
+                var (_,i,j,partialTrees)=pending[k];
                 var patch=layer.At(i,j);
+                patch.partialTrees=partialTrees;
                 if(draw && Beside(layer,i,j,camera)) Latecomers.Plants++;
                 Grow(patch,i,j,species,layer);
                 patch.born=opening || !draw?float.NegativeInfinity:Time.unscaledTime;

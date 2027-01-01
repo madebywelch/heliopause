@@ -7,9 +7,9 @@ namespace Heliopause
     // GravityMotor.Reach, since there the way up can lead round a cabinet.
     internal readonly struct Ledge
     {
-        internal readonly Vector3 Lip, Stand, Out, Ahead;
+        internal readonly Vector3 Lip, Stand, Out, Ahead, Up;
         internal readonly Collider Shape;
-        Ledge(in RaycastHit top,Vector3 stand,Vector3 ahead) => (Lip,Stand,Out,Ahead,Shape)=(top.point,stand,top.normal,ahead,top.collider);
+        Ledge(in RaycastHit top,Vector3 stand,Vector3 ahead,Vector3 up) => (Lip,Stand,Out,Ahead,Up,Shape)=(top.point,stand,top.normal,ahead,up,top.collider);
 
         const QueryTriggerInteraction Solid=QueryTriggerInteraction.Ignore;
         const int Layers=Physics.DefaultRaycastLayers;
@@ -50,12 +50,12 @@ namespace Heliopause
                 if(Physics.SphereCast(feet+up*(height-thin),thin-.04f,up,out _,Mathf.Max(0,Vector3.Dot(stand-feet,up)),Layers,Solid)) continue;
                 var over=feet+up*(Vector3.Dot(stand-feet,up)+height*.6f);
                 if(Physics.Raycast(over,way,ahead+.2f,Layers,Solid)) continue;
-                ledge=new Ledge(top,stand,way);
+                ledge=new Ledge(top,stand,way,up);
                 return true;
             }
             return false;
         }
 
-        static bool Moves(Collider shape) => shape.attachedRigidbody is Rigidbody loose && !loose.isKinematic;
+        internal static bool Moves(Collider shape) => shape.attachedRigidbody is Rigidbody loose && !loose.isKinematic;
     }
 }

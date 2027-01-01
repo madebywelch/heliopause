@@ -29,6 +29,8 @@ namespace Heliopause
             public Outfit Outfit;
             public readonly Tool this[int i] => Pack!=null && (uint)i<(uint)Pack.Length?Pack[i].Item:Tool.None;
 
+            internal readonly ClawFit Fit => this[Selected]==Tool.Grip?Pack[Selected].Fit:ClawFit.Original;
+
             internal readonly GripMode Mode
             {
                 get
@@ -126,7 +128,7 @@ namespace Heliopause
             {
                 writer.Write((byte)stack.Item);
                 writer.Write(stack.Count);
-                if(stack.Item==Tool.Grip) writer.Write((byte)((int)stack.Mode | (stack.Level?128:0)));
+                if(stack.Item==Tool.Grip) writer.Write((byte)((int)stack.Mode | (int)stack.Fit<<2 | (stack.Level?128:0)));
                 if(Items.Charged(stack.Item)) writer.Write(stack.Charge);
             }
             internal static ItemStack Stack(BinaryReader reader)
@@ -135,7 +137,8 @@ namespace Heliopause
                 if(stack.Item==Tool.Grip)
                 {
                     byte settings=reader.ReadByte();
-                    stack.Mode=(GripMode)(settings&127);
+                    stack.Mode=(GripMode)(settings&3);
+                    stack.Charge=(settings&127)>>2;
                     if(stack.Mode==GripMode.LegacyBuild) stack.Mode=GripMode.Dig;
                     stack.Level=(settings&128)!=0;
                 }
@@ -177,7 +180,7 @@ namespace Heliopause
 
         readonly Dictionary<int,State> active=new();
         // Bound session memory, even if a host cycles through many guests.
-        const int Retained=64;
+        internal const int Retained=320;
         const double AirEvery=10;
         // By pilot number. Only the secret that earned a number can return to
         // it, so nobody can collect someone else's pack.
@@ -243,7 +246,7 @@ namespace Heliopause
             state.PaidPrint=homes.PaidPrint;
             state.Dipping=crew.Get<CrewWells>().OilOrder;
             bool changed=state.Held!=told.Held || state.Held==Tool.Grip &&
-                (state.Selected!=told.Selected || state.Mode!=told.Mode);
+                (state.Selected!=told.Selected || state.Mode!=told.Mode || state.Fit!=told.Fit);
             state.BeforeSelection=changed?crew.Get<CrewTerrain>().Submitted:told.BeforeSelection;
             active[crew.LocalPeer]=state;
             double now=UnityEngine.Time.unscaledTimeAsDouble;

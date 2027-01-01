@@ -245,11 +245,10 @@ namespace Heliopause
             return strange ? Verdict.Ignored : Verdict.Applied;
         }
 
-        // Only those whose animals this machine runs, and whoever comes near its
-        // edge, so that a whole record is there by the time someone walks across it.
-        internal const float Edge=50;
+        // Match both receivers. They discard reports from a future owner, so
+        // handoff starts with the next whole herd or school after the change.
         internal static bool Runs(CrewSession crew,int listener,int source) =>
-            crew.Authority(listener,AuthorityRadius)==source || crew.Authority(listener,AuthorityRadius+Edge)==source;
+            crew.Authority(listener,AuthorityRadius)==source;
         internal override bool Wanted(int listener,int source) => Runs(crew,listener,source);
 
         // A host can be on another planet. Retain only trusted Reedharts,

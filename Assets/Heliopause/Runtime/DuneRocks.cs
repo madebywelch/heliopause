@@ -80,7 +80,19 @@ namespace Heliopause
                 shape %= Shapes;
                 lists[(int)kind].Add(new Piece { p = root, size = size, yaw = yaw, lean = lean, shape = shape,
                     shift = shift, reach = reach, sand = kind == Kind.Drift ? 1 : 0 });
-                if (!solid) return;
+                if (solid) AddHull(kind, root, size, yaw, lean, shape);
+            }
+
+            // Loose basalt uses the very same Sphere(1) corners and order as
+            // the shader. Expand only the quarters within walking distance.
+            public void AddStones(Rubble quarter)
+            {
+                foreach (var piece in quarter.lists[(int)Kind.Stone])
+                    AddHull(Kind.Stone, piece.p, piece.size, piece.yaw, piece.lean, (int)piece.shape);
+            }
+
+            void AddHull(Kind kind, Vector3 root, Vector3 size, float yaw, float lean, int shape)
+            {
                 int start = hull.Count;
                 var turn = Matrix4x4.Rotate(Quaternion.Euler(0, -yaw * Mathf.Rad2Deg, 0) * Quaternion.Euler(lean * Mathf.Rad2Deg, 0, 0));
                 var (points, order) = kind == Kind.Ledge ? (slab, slabFaces) : (stones[shape], stoneFaces);

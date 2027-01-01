@@ -38,6 +38,9 @@ namespace Heliopause
             public int gravelPaving;
             public Vector3 clearing;
             public DuneRocks.Rubble[] stones;
+            public MeshCollider loose;
+            public Mesh looseMesh;
+            public int contactQuarters;
             public (int world, uint seed, int x, int z)? stoneTile;
             public bool stonesReady, stonesUploaded;
             public List<Vector3>[] stoneBeds;
@@ -76,6 +79,8 @@ namespace Heliopause
             public void Retire()
             {
                 if (land) collider.gameObject.SetActive(false);
+                if (loose) loose.gameObject.SetActive(false);
+                contactQuarters = 0;
                 land = ready = changed = shiftRock = surveyed = calm = trail = scatter = sunk = waded = undercut = false;
                 x = int.MinValue;
                 gravelCentre = null;
@@ -639,6 +644,8 @@ namespace Heliopause
                 radius = Mathf.Min(radius,Mathf.Max(gapX,gapZ));
             }
             Shader.SetGlobalFloat(Coverage, Mathf.Max(0, radius));
+            if (Highland(World) && ReliefMap.Revision >= 4)
+                StandOnStones(focus, altitude + observer.y);
             Wear(x, z, focus, altitude + observer.y);
             if (dunes.Active) FollowDesert(east, north, altitude, observer, offset, x, z, radius);
             if (dunes.Active) crests.Update(east, north, altitude, inverse, observer, new Vector2(wind.x, wind.z), rain, radius);
@@ -1024,6 +1031,64 @@ namespace Heliopause
         const int StoneStep = 16, StoneRows = Side / StoneStep;
         const float MaxLooseRadius = .5f;
 
+        readonly DuneRocks.Rubble looseHull = new();
+        Mesh spareLoose;
+
+        void StandOnStones(Vector2 focus, float height)
+        {
+            foreach (var cell in cells)
+            {
+                if (!cell.land || !cell.Current) continue;
+                var delta = new Vector2((cell.x - ringX) * Side, (cell.z - ringZ) * Side) - focus;
+                int quarters = 0;
+                if (height <= cell.highest + WalkMargin && Underfoot(delta))
+                {
+                    const int half = Side / 2;
+                    for (int q = 0; q < 4; q++)
+                    {
+                        float x = delta.x + (q & 1) * half, z = delta.y + (q >> 1) * half;
+                        if (x <= ContactMargin && x >= -half - ContactMargin &&
+                            z <= ContactMargin && z >= -half - ContactMargin) quarters |= 1 << q;
+                    }
+                }
+                if (quarters == 0 || !PrepareStones(cell, visible: true))
+                {
+                    if (cell.contactQuarters != 0 && cell.loose) cell.loose.gameObject.SetActive(false);
+                    cell.contactQuarters = 0;
+                    continue;
+                }
+                if (cell.contactQuarters == quarters) continue;
+                cell.contactQuarters = quarters;
+                SetStoneContact(cell);
+            }
+        }
+
+        void SetStoneContact(Cell cell)
+        {
+            looseHull.Clear();
+            for (int q = 0; q < 4; q++)
+                if ((cell.contactQuarters & (1 << q)) != 0) looseHull.AddStones(cell.stones[q]);
+            if (looseHull.Colliding == 0)
+            {
+                if (cell.loose) cell.loose.gameObject.SetActive(false);
+                return;
+            }
+            if (!cell.loose)
+            {
+                // GroundBed and the tools recognise bare rock by this name.
+                var stone = new GameObject("Fractured basalt") { layer = Sightlines.Landscape };
+                stone.SetActive(false);
+                stone.transform.SetParent(cell.collider.transform, false);
+                cell.loose = stone.AddComponent<MeshCollider>();
+            }
+            // Swap a distinct mesh into PhysX even when a dig only removes one stone.
+            spareLoose ??= new Mesh { name = "Loose basalt" };
+            looseHull.Fill(spareLoose);
+            cell.loose.sharedMesh = spareLoose;
+            (cell.looseMesh, spareLoose) = (spareLoose, cell.looseMesh);
+            cell.loose.gameObject.SetActive(true);
+        }
+
         // Heath beds can be surveyed before the tile enters drawing range.
         // Share the scatter with the renderer, but leave GPU uploads until first use.
         bool PrepareStones(Cell cell, bool visible)
@@ -1033,6 +1098,7 @@ namespace Heliopause
             if (cell.work != null) return visible && cell.stoneTile == key;
             if (cell.stoneTile == key && cell.stonesReady && cell.stonePaving == RobotYard.PavingRevision) return true;
             ScatterStones(cell);
+            if (cell.contactQuarters != 0) SetStoneContact(cell);
             cell.stoneTile = key;
             cell.stonePaving = RobotYard.PavingRevision;
             cell.stonesReady = true;
@@ -1359,6 +1425,7 @@ namespace Heliopause
             Object.Destroy(floor);
             Object.Destroy(shore);
             Object.Destroy(basalt);
+            if (spareLoose) Object.Destroy(spareLoose);
             foreach (var group in new[] { cells, parked })
             foreach (var cell in group)
             {
@@ -1367,6 +1434,7 @@ namespace Heliopause
                 cell.gravel?.Dispose();
                 if (cell.stones != null)
                     foreach (var batch in cell.stones) batch.Dispose();
+                if (cell.looseMesh) Object.Destroy(cell.looseMesh);
                 if (cell.mesh) Object.Destroy(cell.mesh);
                 if (cell.outcrops) Object.Destroy(cell.outcrops);
                 if (cell.spare) Object.Destroy(cell.spare);

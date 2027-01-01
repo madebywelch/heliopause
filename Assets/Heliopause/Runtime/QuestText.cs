@@ -126,13 +126,48 @@ namespace Heliopause
         }
 
         // Pilot's zero-based quest order. Reading a preview never changes progress or a machine.
-        internal QuestPlan QuestText(int quest,HomeSite site=null)
+        internal QuestPlan QuestText(int quest,HomeSite site=null) => BuildQuest(quest,QuestSources(quest,site));
+
+        static readonly int SteelRecipe=Smelt.Row(Matter.Iron);
+
+        internal (HomeSite site,bool away,ushort id,ItemStore tray,Furnace oven) QuestSources(int quest,HomeSite site)
         {
             site??=Pack.LockerSite??Home.Carried??Home.NearestOwn(120);
             // Out at the seam, price the post and count ore at the workshop we left.
             bool away=site==null && (quest==(int)Quest.Furnace || quest==(int)Quest.Canister || quest==(int)Quest.Seat || quest==(int)Quest.Power || quest==(int)Quest.Steel || quest==(int)Quest.Lamp || quest==(int)Quest.Copper || quest==(int)Quest.Oil);
             if(away) site=quest==(int)QuestPin && !QuestsHidden?
                 Map.QuestHome(OceanWorld.World)??Workshop(OceanWorld.World):Workshop(OceanWorld.World);
+            ItemStore tray=null;
+            Furnace oven=null;
+            ushort id=0;
+            if(site!=null && site.Find(HomeKind.Furnace,out var fit))
+            {
+                id=AtFurnace(out var view,out var aimed) && view.Site==site?aimed.Id:fit.Id;
+                // An open tray owns its strip. A passing glance at another door
+                // should not pull the visor away from a melt or its finished bars.
+                if(Pack.Oven!=null && Pack.LockerSite==site) id=Pack.Locker;
+                else if((Quest)quest is Quest.Power or Quest.Steel or Quest.Seat or Quest.Canister)
+                {
+                    foreach(var f in site.Fittings.Values)
+                    {
+                        if(f.Kind!=HomeKind.Furnace) continue;
+                        if(quest!=(int)Quest.Power && site.Lockers.TryGetValue(f.Id,out var bin) && bin.Holds(Tool.Steel)>0)
+                        {
+                            id=f.Id;
+                            break;
+                        }
+                        if(site.Furnaces.TryGetValue(f.Id,out var fire) && fire.State.Recipe==SteelRecipe) id=f.Id;
+                    }
+                }
+                site.Lockers.TryGetValue(id,out tray);
+                site.Furnaces.TryGetValue(id,out oven);
+            }
+            return (site,away,id,tray,oven);
+        }
+
+        internal QuestPlan BuildQuest(int quest,(HomeSite site,bool away,ushort id,ItemStore tray,Furnace oven) sources)
+        {
+            var (site,away,id,tray,oven)=sources;
             bool Has(HomeKind part) => site?.Has(part)==true;
             bool room=site?.Standing==true;
             bool pad=Hands.OnPad;
@@ -492,34 +527,9 @@ namespace Heliopause
                 (fitted || current.Stage>stage,current.Stage==stage || stage==QuestStage.Select && current.Stage==QuestStage.Stow?current:instruction);
 
             bool powered=room && !HomeField.Cold(site);
-            int steelRow=Smelt.Row(Matter.Iron)-1;
+            int steelRow=SteelRecipe-1;
             var steel=Smelt.Table[steelRow];
             var carbon=Array.Find(steel.With,p=>p.Ore==Matter.Graphite);
-            ItemStore tray=null;
-            Furnace oven=null;
-            ushort id=0;
-            if(site!=null && site.Find(HomeKind.Furnace,out var fit))
-            {
-                id=AtFurnace(out var view,out var aimed) && view.Site==site?aimed.Id:fit.Id;
-                // An open tray owns its strip. A passing glance at another door
-                // should not pull the visor away from a melt or its finished bars.
-                if(Pack.Oven!=null && Pack.LockerSite==site) id=Pack.Locker;
-                else if((Quest)quest is Quest.Power or Quest.Steel or Quest.Seat or Quest.Canister)
-                {
-                    foreach(var f in site.Fittings.Values)
-                    {
-                        if(f.Kind!=HomeKind.Furnace) continue;
-                        if(quest!=(int)Quest.Power && site.Lockers.TryGetValue(f.Id,out var bin) && bin.Holds(Tool.Steel)>0)
-                        {
-                            id=f.Id;
-                            break;
-                        }
-                        if(site.Furnaces.TryGetValue(f.Id,out var fire) && fire.State.Recipe==steelRow+1) id=f.Id;
-                    }
-                }
-                site.Lockers.TryGetValue(id,out tray);
-                site.Furnaces.TryGetValue(id,out oven);
-            }
             var ironOre=steel.Input;
             var graphiteOre=Stuff.Item(carbon.Ore);
             int InTray(Tool item) => tray?.Holds(item)??0;

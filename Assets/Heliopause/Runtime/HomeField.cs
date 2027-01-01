@@ -166,6 +166,7 @@ namespace Heliopause
             internal readonly Dictionary<ushort,DraySlip> Slips=new();
             internal readonly Dictionary<ushort,HomeWiring> Wiring=new();
             internal readonly List<Doorway> Doors=new();
+            internal readonly List<ushort> Windows=new();
             internal readonly List<Block> Blocks=new();
             internal readonly List<Block> Scars=new();
             internal readonly List<Block> Standing=new(); // As baked, in the order of the triangles.
@@ -1224,6 +1225,7 @@ namespace Heliopause
             var before=new Dictionary<(ushort,ushort),Doorway>();
             foreach(var d in v.Doors) before[(d.Key,d.Fitting)]=d;
             v.Doors.Clear();
+            v.Windows.Clear();
             glowing.Clear();
             HashSet<ushort> pits=null;
             foreach(var f in site.Fittings.Values)
@@ -1309,7 +1311,11 @@ namespace Heliopause
                 }
                 // A boot goes through the frame of a wall, a window and a door.
                 if(part.Framed) { if(part.Kind==HomeKind.Door) Porch(); continue; }
-                if(part.Kind==HomeKind.Window) Add(Part.Pane,at,turn,Vector3.one,Sides(ahead,back,0),part.Key);
+                if(part.Kind==HomeKind.Window)
+                {
+                    v.Windows.Add(part.Key);
+                    Add(Part.Pane,at,turn,Vector3.one,Sides(ahead,back,0),part.Key);
+                }
                 if(!HomeShape.Doorway(part.Kind))
                 {
                     var wall=Bounds(part.Key,part.Kind);
@@ -1927,7 +1933,8 @@ namespace Heliopause
             if(order.Count==0 || game.InOrbit)
             {
                 shown=default;
-                foreach(var set in new[]{solid,shade}) foreach(var b in set) b?.Clear();
+                foreach(var b in solid) b?.Clear();
+                foreach(var b in shade) b?.Clear();
                 Dry(0);
                 Shine();
                 // A portable drill or pump can be the ship's first ground connection.
@@ -1991,8 +1998,7 @@ namespace Heliopause
                 float strength=slide+panes;
                 if(strength>0) Admit(d.Key,Lerp(1.56f,1.03f,slide/strength),strength);
             }
-            foreach(var part in site.Parts.Values)
-                if(part.Kind==HomeKind.Window && !part.Framed) Admit(part.Key,1.5f,1);
+            foreach(ushort key in v.Windows) Admit(key,1.5f,1);
 
             void Admit(ushort key,float height,float strength)
             {
@@ -2020,7 +2026,8 @@ namespace Heliopause
 
         void Sort()
         {
-            foreach(var set in new[]{solid,shade}) foreach(var b in set) if(b!=null) b.Count=0;
+            foreach(var b in solid) if(b!=null) b.Count=0;
+            foreach(var b in shade) if(b!=null) b.Count=0;
             var eyes=game.eyes;
             var eye=eyes.transform.position;
             GeometryUtility.CalculateFrustumPlanes(eyes,frustum);
@@ -2224,6 +2231,7 @@ namespace Heliopause
             internal int Id;
             internal float Distance, Power, Range, Rank;
             internal Vector3 At, Way;
+            internal bool Caged, Spill;
             internal bool Inside; // In the room the player is in
             internal Color? Tint; // Shines all round, off a heater or a cooler
         }
@@ -2248,6 +2256,7 @@ namespace Heliopause
             bool lens=piece.Part==Part.Lens;
             var b=new Bulb
             {
+                Caged=lens,
                 Id=v.Site.Id<<18|(lens?piece.Fitting:1<<16|piece.Key)<<1, Distance=distance, Power=lens?24:15, Range=lens?11:8,
                 At=pose.MultiplyPoint3x4(lens?new Vector3(0,0,.11f):new Vector3(0,2.22f,.2f)),
                 Way=pose.MultiplyVector(lens?new Vector3(0,-.28f,1):new Vector3(0,-.55f,1)).normalized,
@@ -2294,8 +2303,14 @@ namespace Heliopause
         void Consider(Bulb b)
         {
             b.Rank=b.Distance-(Find(casting,b.Id)?.On>0?Hold:0);
+            b.Spill=b.Caged && b.Inside;
             Keep(nearest,Casts,b);
-            if(b.Inside) Keep(indoor,Fills,b);
+            if(b.Inside)
+            {
+                // Stand the room light clear of the cage so it can wash the mounting wall.
+                if(b.Caged) b.At+=b.Way*.36f;
+                Keep(indoor,Fills,b);
+            }
         }
 
         static void Keep(List<Bulb> list,int limit,in Bulb bulb)
@@ -2339,7 +2354,9 @@ namespace Heliopause
                 if(g==null) continue;
                 g.On=MoveTowards(g.On,g.Bulb.Inside?1:0,dt);
                 // Both lights of one lamp together always give the light of one.
-                float power=g.On*g.Bulb.Power*InverseLerp(90,60,g.Bulb.Distance)*(shadows?1:1-(Find(casting,g.Id)?.On??0));
+                float beam=g.Bulb.Spill ? .94f : 1;
+                float share=shadows?beam:1-beam*(Find(casting,g.Id)?.On??0);
+                float power=g.On*g.Bulb.Power*InverseLerp(90,60,g.Bulb.Distance)*share;
                 if(g.On<=0) g.Id=-1;
                 if(!g.Light)
                 {
@@ -2349,7 +2366,8 @@ namespace Heliopause
                 if(g.Light.enabled!=power>0) g.Light.enabled=power>0;
                 g.Light.intensity=power;
                 g.Light.range=g.Bulb.Range;
-                g.Light.type=g.Bulb.Tint==null?LightType.Spot:LightType.Point;
+                g.Light.type=g.Bulb.Tint!=null || (g.Bulb.Caged && !shadows)?LightType.Point:LightType.Spot;
+                g.Light.spotAngle=g.Bulb.Caged?166:146;
                 g.Light.color=g.Bulb.Tint??HomeParts.Warm;
                 g.Light.transform.SetPositionAndRotation(g.Bulb.At,Quaternion.LookRotation(g.Bulb.Way));
             }

@@ -458,12 +458,27 @@ namespace Heliopause
 
         CrewFrame Berth => game.Crew?.Active==true ? game.Crew.Berth : game.Berth;
 
-        void Keep(FoamClump c)
+        void Keep(FoamClump c) => Keep(clumps,c);
+
+        // One allowance for loose spray per hull, plus one for the ground.
+        // A weld lasts until the hull owner removes it.
+        internal static void Keep(List<FoamClump> yard,FoamClump c)
         {
-            clumps.Add(c);
-            if(clumps.Count<=Clumps) return;
-            int old=clumps.FindIndex(o=>!o.Seal.Any);
-            if(old>=0 && clumps[old]!=c) Remove(old);
+            if(!c.Seal.Any && yard.Count>=Clumps)
+            {
+                int first=-1, count=0;
+                for(int i=0;i<yard.Count;i++)
+                {
+                    var old=yard[i];
+                    if(old.Ship!=c.Ship || old.Seal.Any) continue;
+                    if(first<0) first=i;
+                    if(++count<Clumps) continue;
+                    yard[first].Dispose();
+                    yard.RemoveAt(first);
+                    break;
+                }
+            }
+            yard.Add(c);
         }
         void Remove(int i)
         {
@@ -502,7 +517,7 @@ namespace Heliopause
                     best=c;
                 }
                 if(best!=null) best.At-=shift;
-                else Keep(best=new FoamClump { Tint=tint, At=at, Outer=outer, Cold=outer && Vacuum });
+                else Keep(best=new FoamClump { Tint=tint, At=at, Outer=outer, Cold=outer && Vacuum, Seal=seal });
                 tint=best.Tint;
                 best.Seal=seal;
                 Wire?.Tell(best);
@@ -548,15 +563,22 @@ namespace Heliopause
         }
 
         // A record from the owner of a hull replaces what this machine made of it.
-        internal void Replace(FoamClump c)
+        internal void Replace(FoamClump c) => Replace(clumps,c);
+
+        internal static void Replace(List<FoamClump> yard,FoamClump c)
         {
-            for(int i=clumps.Count-1;i>=0;i--)
+            for(int i=yard.Count-1;i>=0;i--)
             {
-                var old=clumps[i];
-                if(old.Ship==c.Ship && old.Outer==c.Outer && old.Tint==c.Tint && (c.Ship==FoamClump.Planet
-                    ? old.Spot.World==c.Spot.World && Place.Distance(old.Spot,c.Spot)<.05 : (old.At-c.At).sqrMagnitude<.0225f)) Remove(i);
+                var old=yard[i];
+                if(old.Ship!=c.Ship || old.Outer!=c.Outer || old.Tint!=c.Tint) continue;
+                if(old.Seal.Any && (!c.Seal.Any || !Same(old.Seal,c.Seal))) continue;
+                if(c.Ship==FoamClump.Planet
+                    ? old.Spot.World!=c.Spot.World || Place.Distance(old.Spot,c.Spot)>=.05
+                    : (old.At-c.At).sqrMagnitude>=.0225f) continue;
+                old.Dispose();
+                yard.RemoveAt(i);
             }
-            Keep(c);
+            Keep(yard,c);
         }
 
         void Age(float dt)

@@ -20,12 +20,16 @@ namespace Heliopause
         // An edge under way, from where, for how long and how far on.
         Ledge edgeAhead;
         Vector3 hung, stayed;
+        // Between the gloves on the ground behind the edge, and which way is out of it.
+        Vector3 grasped, face;
         float haul=-1, hauled, clasp, stoop;
         // A low edge takes a long step and no hands. How long he has leaned against one.
         bool low;
         float leaning, carrying;
         // Hands on an edge outside, for whoever wants to show it.
         internal bool Hoisting => haul>=0;
+        // Both gloves are on it or on their way, and a tool has to wait.
+        internal bool Clinging => haul>=0 && haul<Letting && !low;
         // Whether the boots feel for dug ground.
         internal bool OnSoil { get; private set; }
         readonly SoilMotor soil;
@@ -177,10 +181,11 @@ namespace Heliopause
         {
             float rise=Vector3.Dot(found.Stand-body.position,body.up);
             edgeAhead=found;
+            (grasped,face)=Palms(found);
             hung=stayed=body.position;
             haul=0;
             low=rise<Stride && Grounded;
-            hauled=(low ? .16f+.5f*rise : .34f+.36f*rise)/Mathf.Max(.2f,ease);
+            hauled=(low ? .16f+.5f*rise : .5f+.36f*rise)/Mathf.Max(.2f,ease);
             thrust=leaning=0;
             wound=-1;
             if(!low) game.sounds.Scrape(.3f);
@@ -207,6 +212,39 @@ namespace Heliopause
             Reach(found);
         }
 
+        // Right at the edge the gloves lie below the sight of whoever climbs. They go
+        // as far in as he can see them, where heels and fingers find even ground.
+        internal const float Apart=.22f;
+        const float Letting=.66f;
+        static (Vector3 grasped,Vector3 face) Palms(in Ledge edge)
+        {
+            var up=edge.Up;
+            var ahead=edge.Ahead;
+            var side=Vector3.Cross(up,ahead)*Apart;
+            bool Touch(Vector3 at,out Vector3 point)
+            {
+                bool lies=Physics.Raycast(at+up*.3f,-up,out var ground,.45f,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore) &&
+                    Vector3.Dot(ground.normal,up)>.74f && !Ledge.Moves(ground.collider);
+                point=ground.point;
+                return lies;
+            }
+            for(float far=.28f;far>.08f;far-=.05f)
+            {
+                var at=edge.Lip+ahead*far;
+                if(!Touch(at-side-ahead*.06f,out var a) || !Touch(at+side-ahead*.06f,out var b) ||
+                    !Touch(at-side+ahead*.09f,out var c) || !Touch(at+side+ahead*.09f,out var d)) continue;
+                var along=c+d-a-b;
+                var across=b+d-a-c;
+                var centre=.3f*(a+b)+.2f*(c+d);
+                var face=Vector3.Cross(along,across).normalized;
+                // Over a bump the gloves lie on its top.
+                float bump=Mathf.Abs(Vector3.Dot(a-centre,face));
+                // The thumb lies 11 mm lower than the pads.
+                if(bump<.03f) return (centre+face*(bump+.012f),face);
+            }
+            return (edge.Lip+ahead*.05f,edge.Out);
+        }
+
         // One motion: up in front of the edge, then over it, knees first. Whatever
         // has moved into the way meanwhile lets him go.
         bool Hoist(Vector3 travel,bool control,float dt)
@@ -221,9 +259,9 @@ namespace Heliopause
             var level=Vector3.ProjectOnPlane(edgeAhead.Stand-hung,up);
             // The boots clear the edge by a hand before they go over it. Out of a jump
             // he is on his way up already, and from the ground he has to start.
-            float pull=Mathf.Min(1,haul/.72f);
+            float pull=Mathf.Min(1,haul/.85f);
             float high=rise*(leapt ? Mathf.Sin(pull*Mathf.PI*.5f) : Mathf.SmoothStep(0,1,pull))+.06f*Mathf.Sin(Mathf.PI*Mathf.Clamp01((haul-.3f)/.7f));
-            var to=hung+up*high+level*Mathf.SmoothStep(0,1,Mathf.InverseLerp(.42f,1,haul));
+            var to=hung+up*high+level*Mathf.SmoothStep(0,1,Mathf.InverseLerp(.5f,1,haul));
             body.position=to;
             stayed=to;
             Climbing=true;
@@ -231,7 +269,7 @@ namespace Heliopause
             VerticalSpeed=Pace=0;
             airTime=0;
             momentum=Vector3.zero;
-            Bow(haul<.62f ? .85f : .3f,haul<.62f ? 15 : 11,dt);
+            Bow(haul<Letting ? .85f : .3f,haul<Letting ? 15 : 11,dt);
             // Hand the motor a capsule that fits below the roof. Starting the
             // sweep inside the shell can hide a wall on that same mesh.
             if(haul>=1 && edgeAhead.Shape!=null && edgeAhead.Shape.name=="Home shell" &&
@@ -248,11 +286,8 @@ namespace Heliopause
             knees.Tick(0,dt);
             float felt=game.Settings.Motion;
             if(suit) rig.Pose(phase,direction,stride,Mathf.SmoothStep(0,1,gait),0,stance,airborne,false,knees.Step-1.5f*knees.Bend,breath:game.Visor.Lungs.Swell);
-            bool on=Vector3.Dot(edgeAhead.Lip-body.position,up)>.12f;
-            clasp=Mathf.MoveTowards(clasp,on ? 1 : 0,dt/.12f);
-            var side=Vector3.Cross(edgeAhead.Out,edgeAhead.Ahead).normalized;
-            for(int i=0;i<2 && rig!=null;i++)
-                rig.Press(i==0,edgeAhead.Lip+edgeAhead.Ahead*.05f+side*(i==0 ? -.22f : .22f),edgeAhead.Out,edgeAhead.Ahead,Mathf.SmoothStep(0,1,clasp));
+            clasp=Mathf.MoveTowards(clasp,haul<Letting ? 1 : 0,dt/(haul<Letting ? .09f : .12f));
+            rig?.Hold(grasped,face,edgeAhead.Ahead,Apart,Mathf.SmoothStep(0,1,clasp));
             if(control) Eyes(felt);
             if(haul<1) return true;
             // Up, and on at the pace of somebody who gets to his feet.

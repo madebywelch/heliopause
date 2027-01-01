@@ -373,10 +373,41 @@ namespace Heliopause
             return false;
         }
 
+        // A crag can stream in around a walker. Keep the way out open, but
+        // never let the exemption for a trapped animal take it through a slab.
+        readonly Vector3[] closeCrags=new Vector3[128];
+        int cragFrame=-1,cragCount;
+        double cragEast,cragNorth;
+
+        bool LeavingCrag(in FaunaContact p,double x,double z)
+        {
+            var crags=GroundJudge.Islands?.Crags;
+            float room=Mathf.Max(1.1f,1.55f*Girth(in p));
+            if(crags==null || !crags.Overlaps(x,z,room)) return true;
+            if(cragFrame!=Time.frameCount || cragEast!=p.East || cragNorth!=p.North)
+            {
+                (cragFrame,cragEast,cragNorth)=(Time.frameCount,p.East,p.North);
+                cragCount=crags.Survey(cragEast,cragNorth,20,closeCrags,0);
+            }
+            if(cragCount==closeCrags.Length) return false;
+            double dx=x-p.East,dz=z-p.North;
+            bool leaving=false;
+            for(int i=0;i<cragCount;i++)
+            {
+                var rock=closeCrags[i];
+                float r=rock.z+room;
+                if(DistanceSq(dx-rock.x,dz-rock.y)>=r*r) continue;
+                if(rock.x*dx+rock.y*dz>0) return false;
+                leaving=true;
+            }
+            return leaving;
+        }
+
         bool Free(in FaunaContact p,double x,double z,float clearance,out float y,out Vector3 slope,bool planning=false)
         {
             return (p.Species==FaunaKinds.Ledgehorn?Ledge(x,z,out y,out slope):Support(x,z,FaunaTemper.Of(p.Species).Foot.Above(p.Dry),out y,out slope)) &&
-                Spaced(in p,x,z,planning) && !Blocked(x,z,y,Girth(in p),clearance,Relative(p.East,p.North,y),p.Wedged);
+                Spaced(in p,x,z,planning) && (!p.Wedged || LeavingCrag(in p,x,z)) &&
+                !Blocked(x,z,y,Girth(in p),clearance,Relative(p.East,p.North,y),p.Wedged);
         }
 
         internal static float ShipReach(float output,Vector3 speed) =>

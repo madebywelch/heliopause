@@ -8,12 +8,15 @@ import tempfile
 import run
 
 
-def launch(player, work, address, port, count, mix, layout, seconds):
+def launch(player, work, address, port, count, mix, layout, seconds, first=0, total=None):
+    # Pilots first to first+count-1 of a crowd of total. The rest run in other processes.
+    name = f'swarm-{first}' if first else 'swarm'
     env = dict(os.environ, CREW_ROLE='swarm', CREW_PORT=str(port), SWARM_ADDRESS=address,
-               SWARM_TRAFFIC=str(work / "traffic.csv"), SWARM_COUNT=str(count), SWARM_MIX=mix, SWARM_LAYOUT=layout, SWARM_SECONDS=str(seconds),
-               HELIOPAUSE_SAVE_ROOT=str(work / 'bot-saves'))
+               SWARM_TRAFFIC=str(work / ('traffic' + name[5:] + '.csv')),
+               SWARM_COUNT=str(count), SWARM_FIRST=str(first), SWARM_TOTAL=str(total or count), SWARM_MIX=mix, SWARM_LAYOUT=layout, SWARM_SECONDS=str(seconds),
+               HELIOPAUSE_SAVE_ROOT=str(work / (name + '-saves')))
     return subprocess.Popen([player, '-batchmode', '-nographics', '-crew-server', '-job-worker-count', '2',
-                             '-logFile', work / 'swarm.log'], env=env, cwd=work, stdout=subprocess.DEVNULL, stderr=subprocess.STDOUT)
+                             '-logFile', work / (name + '.log')], env=env, cwd=work, stdout=subprocess.DEVNULL, stderr=subprocess.STDOUT)
 
 
 def main():

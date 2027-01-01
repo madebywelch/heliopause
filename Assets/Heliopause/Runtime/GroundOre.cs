@@ -26,7 +26,8 @@ namespace Heliopause
         readonly List<Lode> faces=new();
         double3 anchor, centre, survey, previous, corner;
         int surveyed=-1;
-        const float ChipRadius=.41f, Beat=.4f;
+        const float ChipRadius=.41f;
+        float Beat => game.Pack.HeldFit==ClawFit.Basic?.57f:.4f;
         float retry;
         bool advance;
         readonly List<Vector3> bends=new(1);
@@ -163,7 +164,7 @@ namespace Heliopause
             }
             bool direct=mineral>=Matter.Quartz;
             if(!direct) mineral=uncovering;
-            if(mineral<Matter.Quartz) return false;
+            if(mineral<Matter.Quartz) return heldDig && QuestEdge(eye,ref hit);
 
             // Keep the close rings for pointing. During a cut also sample
             // the same cone as FollowOre, rotating between mesh updates.
@@ -192,6 +193,53 @@ namespace Heliopause
                 centre=probe;
                 surfaceBlock=block;
                 Target(hit,mineral,bend);
+                return true;
+            }
+            return heldDig && QuestEdge(eye,ref hit);
+        }
+
+        // After a soil tap the ray can pass through the hole without meeting
+        // the marked column again. Check the brush around the sight line,
+        // even when the new contact is air or the far wall.
+        float nextQuestEdge;
+        bool QuestEdge(Transform eye,ref RaycastHit hit)
+        {
+            if(game.Hull!=ShipType.Swift || game.Creative || game.QuestsHidden || Time.time<nextQuestEdge) return false;
+            nextQuestEdge=Time.time+.12f;
+            Matter wanted;
+            if(game.QuestPin==Quest.Iron && !game.QuestDone(Quest.Iron))
+            {
+                // The iron mark is a visible rock face, often off the pulse column.
+                if(!hit.collider || !GroundStream.Iron(hit)) return false;
+                wanted=Matter.Iron;
+            }
+            else
+            {
+                if(game.Map.Guidance(World) is not { Kind:PlaceKind.Ore } mark) return false;
+                double x=mark.Latitude*Radius,z=mark.Longitude*Radius;
+                // The pin descends with the hole. A held beam can still be
+                // pointing at the original surface while the pilot digs.
+                bool OnMark(float height)
+                {
+                    var delta=Scene(new double3(x,height,z))-eye.position;
+                    return InSight(delta,eye.forward,false) &&
+                        Vector3.Cross(delta,eye.forward).sqrMagnitude<=ChipRadius*ChipRadius;
+                }
+                if(!OnMark(Height(x,z)) && !OnMark(IntactHeight(x,z))) return false;
+                wanted=game.PinnedOre();
+                if(wanted==Matter.Air || mark.Name!=Crafting.Plain(wanted)) return false;
+            }
+            // Interleave two turns of FollowOre's cone, innermost first.
+            for(int i=0;i<48;i++)
+            {
+                var ray=ConeRay(eye,i/2,i%2*8);
+                if(!ToolRay(eye.position,ray,Range,out var lip) || !GroundBed.Terrain(lip.collider) ||
+                    Vector3.Cross(lip.point-eye.position,eye.forward).sqrMagnitude>Brush*Brush ||
+                    Face(lip,out var probe,out var block)!=wanted || !Route(eye,lip,out var bend)) continue;
+                hit=lip;
+                centre=probe;
+                surfaceBlock=block;
+                Target(hit,wanted,bend);
                 return true;
             }
             return false;
