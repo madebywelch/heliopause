@@ -129,6 +129,8 @@ def build(source, cache, app, prepare=None):
     if os.getenv("HELIOPAUSE_HOME_BUILD") == "1":
         for script in (HERE.parent / "Home").glob("*.cs"):
             shutil.copy(script, cache / "Assets/Heliopause/Runtime/")
+    if os.getenv("HELIOPAUSE_JOURNEY_BUILD") == "1":
+        subprocess.run([sys.executable, "-B", HERE.parent / "Journey/stage.py", cache], check=True)
     session = cache / "Assets/Heliopause/Runtime/CrewSession.cs"
     if prepare:
         prepare(session.parent)

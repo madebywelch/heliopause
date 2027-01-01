@@ -1,6 +1,7 @@
 #if UNITY_EDITOR
 using System;
 using System.IO;
+using System.Linq;
 using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
@@ -122,8 +123,20 @@ namespace Heliopause
                     game.SettleOut();
                     return;
                 }
-                Expect(record.Terrain==1 && game.Poor && OceanWorld.Highland(0) && LandingSite.Current.Finds.Length==3 && game.Map.SurfacePinCount(0)==3,
-                    "Guided Swift returned to its surveyed ground with all three named ore sites");
+                Expect(record.Terrain==1 && game.Poor && OceanWorld.Highland(0),$"Guided Swift on revision 1 at step {step}");
+                int saved=record.SurfacePins?.Count(pin=>pin.World==0 && pin.Kind==(int)PlaceKind.Ore)??0;
+                int pins=game.Map.SurfacePinCount(0);
+                Expect(saved==3,$"Step {step} saved {saved} ore pins");
+                Expect(pins==3,$"Step {step} has {pins} map pins");
+                int finds=LandingSite.Current.Finds.Length;
+                int showings=LandingSite.Showings(LandingSite.Host).Count();
+                Expect(finds==3 && showings==3,$"Step {step} recognized {finds} local finds and {showings} host showings");
+                if(step==8)
+                {
+                    game.OpenTitle();
+                    game.ContinueJourney();
+                    return;
+                }
                 EditorApplication.update-=Check;
                 SessionState.EraseInt(Key);
                 Debug.Log("PASS completed");

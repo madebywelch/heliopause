@@ -22,6 +22,10 @@ rm -f "$resources"/Pipelines{,First}.graphicsstate{,.meta}
 if [[ -f "$root/Tools/Linux/Pipelines.graphicsstate" ]]; then
     cp "$root/Tools/Linux/Pipelines.graphicsstate" "$resources/"
 fi
+if [[ "${HELIOPAUSE_JOURNEY_BUILD:-}" == 1 ]]; then
+    python3 -B "$root/Tools/Tests/Journey/stage.py" "$project"
+    sed -i '' 's/^  productName: Heliopause$/  productName: HeliopauseJourney/' "$project/ProjectSettings/ProjectSettings.asset"
+fi
 if [[ "${HELIOPAUSE_PAD_BUILD:-}" == 1 ]]; then
     cp "$root/Tools/Tests/Pad/PadChecks.cs" "$root/Tools/Tests/Crew/FoulAir.cs" "$project/Assets/Heliopause/Runtime/"
     sed 's/^  productName: Heliopause$/  productName: HeliopausePad/' "$root/ProjectSettings/ProjectSettings.asset" > "$project/ProjectSettings/ProjectSettings.asset"

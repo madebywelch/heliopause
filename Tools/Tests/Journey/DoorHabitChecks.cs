@@ -1,7 +1,4 @@
-#if UNITY_EDITOR
 using System;
-using UnityEditor;
-using UnityEditor.SceneManagement;
 using UnityEngine;
 using Room=Heliopause.ShipAir.Room;
 using Control=Heliopause.ShipAir.Control;
@@ -14,10 +11,7 @@ namespace Heliopause
     {
         public static void DoorHabits()
         {
-            SessionState.SetInt(Key,4);
-            EditorSceneManager.OpenScene("Assets/Scenes/Heliopause.unity");
-            Ready();
-            EditorApplication.EnterPlaymode();
+            Launch(4);
         }
 
         static bool Has(Expedition game,Control door) =>
@@ -200,4 +194,3 @@ namespace Heliopause
         }
     }
 }
-#endif

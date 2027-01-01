@@ -1,12 +1,13 @@
-#if UNITY_EDITOR
 // Two independent Unity batch processes, sharing an empty HELIOPAUSE_SAVE_ROOT
 // WriteFlight starts with HELIOPAUSE_SHIP=Kestrel and HELIOPAUSE_SITE_SEED=404.
 // ReadFlight uses HELIOPAUSE_SHIP=Dray to force a real scene reload into Kestrel.
 using System;
 using System.Collections.Generic;
 using System.IO;
+#if UNITY_EDITOR
 using UnityEditor;
 using UnityEditor.SceneManagement;
+#endif
 using UnityEngine;
 using Object=UnityEngine.Object;
 
@@ -21,7 +22,9 @@ namespace Heliopause
         static string DirectoryPath => Environment.GetEnvironmentVariable("HELIOPAUSE_SAVE_ROOT");
         public static void WriteFlight() => Begin(1);
         public static void ReadFlight() => Begin(2);
+#if UNITY_EDITOR
         public static void Drift() => Begin(6);
+#endif
 
         static void Begin(int step)
         {
@@ -31,17 +34,33 @@ namespace Heliopause
                 throw new InvalidOperationException("Use a disposable save directory, expected airframe and seed in batch mode.");
             if(step==1 && Directory.Exists(DirectoryPath))
                 throw new InvalidOperationException("Use a new scratch directory.");
+            Launch(step);
+        }
+
+        static void Launch(int step)
+        {
+#if UNITY_EDITOR
             SessionState.SetInt(Key,step);
             EditorSceneManager.OpenScene("Assets/Scenes/Heliopause.unity");
             Ready();
             EditorApplication.EnterPlaymode();
+#else
+            playerStep=step;
+            JourneyRunner.Tick=Check;
+#endif
         }
+
+#if UNITY_EDITOR
 
         [InitializeOnLoadMethod]
         static void Ready()
         {
             if(SessionState.GetInt(Key,0)!=0) EditorApplication.update+=Check;
         }
+
+#else
+        static int playerStep;
+#endif
 
         static void Require(bool ok,string scenario)
         {
@@ -52,19 +71,27 @@ namespace Heliopause
         static Expedition preview;
         static void Check()
         {
-            if(!EditorApplication.isPlaying) return;
+            if(!Application.isPlaying) return;
             var game=Object.FindAnyObjectByType<Expedition>();
             if(!game || game.Crew==null || ReferenceEquals(game,preview)) return;
+#if UNITY_EDITOR
             EditorApplication.update-=Check;
             int step=SessionState.GetInt(Key,0);
             SessionState.EraseInt(Key);
+#else
+            int step=playerStep;
+            JourneyRunner.Tick=null;
+#endif
             try
             {
+#if UNITY_EDITOR
                 if(step==5) { BeginSwap(game); return; }
                 if(step is 7 or 8) { BeginHands(game,step==8); return; }
+                if(step==6) MeasureDrift(game);
+                else
+#endif
                 if(step==1) Write(game);
                 else if(step==4) CheckDoorHabits(game);
-                else if(step==6) MeasureDrift(game);
                 else if(step==2)
                 {
                     Require(Journey.Available && Journey.Seed==Seed && Journey.SavedShip==ShipType.Kestrel &&
@@ -75,20 +102,24 @@ namespace Heliopause
                     CheckOpenDoors(game);
                     game.OpenTitle();
                     preview=game;
+#if UNITY_EDITOR
                     SessionState.SetInt(Key,3);
                     Ready();
+#else
+                    Launch(3);
+#endif
                     Journey.ComeAshore(); // Exercise recovery at the last dry port after an in-flight save.
                     game.ContinueJourney();
                     return;
                 }
                 else Read(game);
                 Debug.Log(step==6?"PASS drift checked":step==4?"PASS door habits checked":step==1?"PASS journey written":"PASS journey resumed");
-                EditorApplication.Exit(0);
+                JourneyRunner.Exit(0);
             }
             catch(Exception error)
             {
                 Debug.LogException(error);
-                EditorApplication.Exit(1);
+                JourneyRunner.Exit(1);
             }
         }
 
@@ -488,6 +519,9 @@ namespace Heliopause
             mixed.Cargo=new[]{old,mixed.Cargo[0]};
             Require(new JourneyStore(DirectoryPath).Write(mixed),"mixed cargo written for Continue");
             CheckLifeSupport(game,initial);
+            // The player saves a live solo flight on quit. Leave the life
+            // support setup at the title so it cannot replace the mixed save.
+            game.OpenTitle();
         }
 
         static void Read(Expedition game)
@@ -653,4 +687,3 @@ namespace Heliopause
         }
     }
 }
-#endif

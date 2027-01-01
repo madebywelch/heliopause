@@ -1,4 +1,12 @@
-"""Run the solo save, restart and recovery checks in an isolated, muted Unity project."""
+"""Run the solo save, restart and recovery checks in an isolated, muted Unity project.
+
+HELIOPAUSE_JOURNEY_BUILD=1 HELIOPAUSE_PERF_RELEASE=1 python3 Tools/Tests/Perf/perf.py build SOURCE CACHE APP
+HELIOPAUSE_JOURNEY_BUILD=1 bash Tools/Linux/build.sh FOLDER
+python3 Tools/Tests/Journey/run.py --player APP_OR_LINUX_EXECUTABLE
+python3 Tools/Tests/Journey/run.py --remaining   # editor steps after the player
+Without options the editor runs all steps. Optional method and ship filters apply to either route.
+"""
+import argparse
 import errno
 import os
 from pathlib import Path
@@ -28,19 +36,28 @@ def remove_project(project):
     print(f"Warning: could not remove {project} after retries: {last}", file=sys.stderr)
 
 
-def run(only="", ship=""):
+def prepare_editor(project):
     files, _ = verify.snapshot(verify.ROOT, verify.revision(verify.ROOT))
     del files[verify.INJECT]
     for source in HERE.glob("*.cs"):
         files[Path("Assets/Heliopause/Runtime") / source.name] = source.read_bytes()
     version = files[verify.VERSION].decode().splitlines()[0].split()[1]
     editor = os.environ.get("UNITY_EDITOR", f"/Applications/Unity/Hub/Editor/{version}/Unity.app/Contents/MacOS/Unity")
-    logs = Path(tempfile.mkdtemp(prefix="HeliopauseJourney.", dir=os.getenv("HELIOPAUSE_JOURNEY_OUTPUT")))
+    verify.mirror(project, files)
+    return editor
+
+
+def run(only="", ship="", player=None, remaining=False):
+    logs = Path(tempfile.mkdtemp(prefix="HeliopauseJourney.", dir=os.getenv("HELIOPAUSE_JOURNEY_OUTPUT"))).resolve()
     print(f"Unity logs at {logs}", flush=True)
     # Studio collects the entire logs tree even if project cleanup fails.
     project = Path(tempfile.mkdtemp(prefix="journey-")).resolve()
     try:
-        verify.mirror(project, files)
+        if player:
+            binary = next((player / "Contents/MacOS").iterdir()) if player.is_dir() else player
+            executable = str(binary.resolve())
+        else:
+            executable = prepare_editor(project)
         journey = project / "Build/Journey"
         steps = [
             ("JourneyChecks.CheckFiles", "Kestrel", "journey storage checks completed", journey),
@@ -57,31 +74,54 @@ def run(only="", ship=""):
         steps.append(("JourneyPlayChecks.SwapShips", "Swift", "ships swapped", project / "Build/Swap"))
         steps += [(f"JourneyPlayChecks.{name}", "Swift", "hands and place kept", project / "Build" / name)
                   for name in ("Hands", "ToppledHands")]
-        if only == "ModeCheckFiles":
+        if player or remaining:
+            # Split after the first two door runs. Write and Read share a save.
+            boundary = next(i for i, step in enumerate(steps) if step[:2] == ("JourneyPlayChecks.DoorHabits", "Turnstone"))
+            steps = steps[:boundary] if player else steps[boundary:]
+            if not any(only in method and ship in vessel for method, vessel, *_ in steps):
+                raise ValueError("No matching journey checks in this half")
+        elif only == "ModeCheckFiles":
             steps = [("JourneyChecks.ModeCheckFiles", "Kestrel", "journey storage checks completed", journey)]
-        if only == "HeatCheckFiles":
+        elif only == "HeatCheckFiles":
             steps = [("JourneyChecks.HeatCheckFiles", "Swift", "ship heat checked", journey)]
-        if only == "Drift":
+        elif only == "Drift":
             steps = [("JourneyPlayChecks.Drift", "Swift", "drift checked", project / "Build/Drift")]
         for method, vessel, expected, saves in steps:
             if only not in method or ship not in vessel:
                 continue
             log = logs / f"{method}-{vessel}.log"
-            command = [editor, "-batchmode", "-job-worker-count", "3", "-projectPath", str(project),
-                       "-logFile", str(log), "-executeMethod", "Heliopause." + method]
+            command = [executable, "-batchmode", "-job-worker-count", "3", "-logFile", str(log)]
+            if player:
+                command.append("-disable-audio")
+            else:
+                command.extend(["-projectPath", str(project), "-executeMethod", "Heliopause." + method])
             if method.endswith("CheckFiles"):
-                command.extend(["-nographics", "-quit"])
+                command.append("-nographics")
+                if not player:
+                    command.append("-quit")
             env = dict(os.environ, HELIOPAUSE_SITE_SEED="404", HELIOPAUSE_SHIP=vessel,
                        HELIOPAUSE_SAVE_ROOT=str(saves), HELIOPAUSE_OLD_SAVES=str(HERE / "Saves"),
                        HELIOPAUSE_SAVED_SHIP=saves.name.removeprefix("Old"))
+            if player:
+                env["HELIOPAUSE_JOURNEY_CHECK"] = method
+                for key in ("HELIOPAUSE_PERF", "HELIOPAUSE_LOOK", "HELIOPAUSE_PAD_OUTPUT"):
+                    env.pop(key, None)
+            start = time.monotonic()
             code = verify.unity(command, env, int(os.environ.get("UNITY_TIMEOUT", "600")))
+            minutes = (time.monotonic() - start) / 60
             count, _, failure, last = verify.evidence(log)
             if code or failure or last != expected:
                 raise RuntimeError(f"{method} failed ({code}), see {log}. {failure}")
-            print(f"{method} in {vessel} passed, {count-1} checks", flush=True)
+            print(f"{method} in {vessel} passed, {count-1} checks, {minutes:.2f} min", flush=True)
     finally:
         remove_project(project)
 
 
 if __name__ == "__main__":
-    run(*sys.argv[1:3])  # a part of a name runs those alone, a ship after it only that ship
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("only", nargs="?", default="")
+    parser.add_argument("ship", nargs="?", default="")
+    route = parser.add_mutually_exclusive_group()
+    route.add_argument("--player", type=Path)
+    route.add_argument("--remaining", action="store_true")
+    run(**vars(parser.parse_args()))

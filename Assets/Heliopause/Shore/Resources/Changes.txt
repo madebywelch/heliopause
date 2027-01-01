@@ -1,3 +1,9 @@
+0517
+- Flying near other Swifts takes less work on the host
+- A friend without a suit no longer loses head and body
+- Swift's engine supports show their shape and match her hull in sun
+- Ore guidance works again after resuming older Swift journeys
+
 0516
 - The power quest names the ship socket and power post lever
 - Print an oil pump on Swift and fill its tank from a wet seep

@@ -148,6 +148,10 @@ namespace Heliopause
         static Vector3 Abs(Vector3 v) => new(Mathf.Abs(v.x),Mathf.Abs(v.y),Mathf.Abs(v.z));
         static Vector3 Clamp(Bounds box,Vector3 v) => Vector3.Min(box.max,Vector3.Max(box.min,v));
 
+        // Swift's 79 sweep boxes fit inside her declared reach. Keep the
+        // fleet bound for other hulls, including ships with a raised mast.
+        static float SweepRadius(ShipType ship) => ship==ShipType.Swift ? ship.Reach : KestrelHull.FreightRadius;
+
         // Both ships use the same surveyed sections as the terrain solver.
         // All section pairs share 15 possible separating axes for this pose.
         internal static bool Sweep(ShipType shipA,ShipType shipB,Vector3 start,Vector3 end,
@@ -156,7 +160,8 @@ namespace Heliopause
             hit=default;
             var travel=end-start;
             float closest=Mathf.Clamp01(-Vector3.Dot(start,travel)/Mathf.Max(1e-8f,travel.sqrMagnitude));
-            if((start+travel*closest).sqrMagnitude>4*KestrelHull.FreightRadius*KestrelHull.FreightRadius) return false;
+            float reachSum=SweepRadius(shipA)+SweepRadius(shipB);
+            if((start+travel*closest).sqrMagnitude>reachSum*reachSum) return false;
             var inv=Inverse(rotation);
             Span<Vector3> axes=stackalloc Vector3[15];
             axes[0]=Vector3.right;

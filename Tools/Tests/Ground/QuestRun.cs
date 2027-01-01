@@ -1146,24 +1146,20 @@ namespace Heliopause
                 yield return Go("marked iron",()=>rock,3,false,90,true);
                 yield return Aim(rock);
             }
-            // The regional pin floats above the bed. Look around for the
-            // nearest exposed iron face, as the older landing visor does.
+            // Small loose stones can fall between even closely spaced rays.
+            // Follow the visor's centre and crown rays again after walking.
             if(Strata.Regional(LandingSite.Current.World))
             {
                 var eye=game.eyes.transform.position;
-                float nearest=15;
-                for(int yaw=0;yaw<360;yaw+=5)
-                for(int pitch=-15;pitch<=60;pitch+=5)
-                {
-                    var ray=Quaternion.Euler(pitch,yaw,0)*Vector3.forward;
-                    if(!Physics.Raycast(eye,ray,out var hit,nearest,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore) ||
-                        !GroundStream.Iron(hit)) continue;
-                    nearest=hit.distance;
-                    rock=hit.point;
-                }
-                Require(nearest<15,"exposed iron near the mark");
+                var islands=game.weather.Islands;
+                Require(islands.VisibleIron(eye,eye,15,out rock),"exposed iron near the mark");
                 Note($"iron face {rock:F2} from {eye:F2}");
-                if(nearest>GroundTool.Range-1) yield return Go("iron face",()=>rock,2,false,15,true);
+                if(Vector3.Distance(eye,rock)>GroundTool.Range-1)
+                {
+                    yield return Go("iron face",()=>rock,2,false,15,true);
+                    eye=game.eyes.transform.position;
+                    if(islands.VisibleIron(eye,eye,15,out var closer)) rock=closer;
+                }
                 yield return Aim(rock);
             }
             float distance=Vector3.Distance(game.eyes.transform.position,rock);

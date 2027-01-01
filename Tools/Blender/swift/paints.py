@@ -17,6 +17,9 @@ ALONG = (72.0, 144.0, 2.0)
 FINISH = {
     "hull": _f("Swift hull  /  Gear  /  Enamel", "d6cdb9", .05, .36, .22),
     "cream": _f("Swift cream  /  Gear  /  Enamel", "d6cdb9", .05, .40, .20),
+    # The engine supports stand in full sun beside a hull that has weathered. Their web is a shade deeper, or its recess is lost.
+    "yoke": _f("Swift yoke  /  Gear  /  Enamel", "c6bca5", .05, .46, .12),
+    "yoke web": _f("Swift yoke web  /  Gear  /  Enamel", "9d937e", .05, .56, 0),
     "teal": _f("Swift teal  /  Gear  /  Enamel", "174850", .05, .35, .20),
     "frames": _f("Swift frames  /  Gear  /  Enamel", "2f3336", .10, .46, .05),
     "arch": _f("Swift wells  /  Gear  /  Enamel", "26292b", .05, .62, 0),
@@ -58,7 +61,8 @@ FINISH = {
     **{f"lamp {room}": _f(f"Swift lamp / {room}", "ffe2b4", 0, .3, 0, 4.2) for room in ("helm", "hold", "cabin", "toilet")},
 }
 BOTH = {k: k for k in FINISH if k.startswith("lamp")} | {k: k for k in ("glass", "screen", "seam", "floor", "wood", "ply", "china", "wool", "quilt", "pillow", "cab", "panel", "leaf", "liner", "cloth", "throat")}
-OUT = dict(BOTH, hull="hull", cream="cream", teal2="teal", pod="teal", dark2="frames", arch="arch", orange2="orange", bright="steel", bare="bare", chrome="chrome", rubber="rubber", black="void", bell="bell", blade="blade", screenglass="screen", housing="leaf", fabric="hide", woodx="wood")
+OUT = dict(BOTH, hull="hull", cream="cream", yoke="yoke", teal2="teal", pod="teal", dark2="frames", arch="arch", orange2="orange", bright="steel", bare="bare", chrome="chrome", rubber="rubber", black="void", bell="bell", blade="blade", screenglass="screen", housing="leaf", fabric="hide", woodx="wood")
+OUT["yoke web"] = "yoke web"
 IN = dict(OUT, teal2="cab", dark2="trim", orange2="hand", bright="rail", bare="rail", chrome="rail", black="seam", rubber="grip")
 IN["rubber floor"] = "grip"
 
@@ -66,7 +70,7 @@ IN["rubber floor"] = "grip"
 NEAR = dict(rail="steel", trim="frames", hand="orange", grip="frames", seam="frames", chrome="steel", hide="quilt")
 LOW = dict(NEAR, **{"arch": "frames", "void": "frames", "rubber": "frames", "bare": "steel", "cream": "liner", "panel": "liner", "cloth": "liner", "leaf": "liner", "pillow": "liner", "wool": "liner", "china": "liner", "ply": "liner", "wood": "liner", "quilt": "orange", "screen": "frames", "cab": "teal", "floor": "frames",
                     "lamp reading": None, "lamp hold": "lamp helm", "lamp cabin": "lamp helm", "lamp toilet": "lamp helm"})
-AFAR = dict(LOW, **{"blade": "frames", "throat": "frames", "bell": "frames", "steel": "frames"})
+AFAR = dict(LOW, **{"blade": "frames", "throat": "frames", "bell": "frames", "steel": "frames", "yoke": "liner"})
 
 
 def row(k):

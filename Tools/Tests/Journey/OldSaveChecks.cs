@@ -1,4 +1,3 @@
-#if UNITY_EDITOR
 // The files in Saves were written by the build before ships had numbers, when
 // a new session started in each ship. Never regenerate them.
 using System;
@@ -6,8 +5,10 @@ using System.IO;
 using System.Linq;
 using System.Text;
 using System.Text.RegularExpressions;
+#if UNITY_EDITOR
 using UnityEditor;
 using UnityEditor.SceneManagement;
+#endif
 using UnityEngine;
 using Object=UnityEngine.Object;
 
@@ -122,22 +123,28 @@ namespace Heliopause
         {
             if(!Application.isBatchMode || !Path.IsPathRooted(Root) || Expected==null || Fleet.Active==Expected)
                 throw new InvalidOperationException("Use a disposable old save and start in the other ship in batch mode.");
+#if UNITY_EDITOR
             SessionState.SetInt(Key,1);
             EditorSceneManager.OpenScene("Assets/Scenes/Heliopause.unity");
             EditorApplication.update+=Check;
             EditorApplication.EnterPlaymode();
+#else
+            JourneyRunner.Tick=Check;
+#endif
         }
 
+#if UNITY_EDITOR
         [InitializeOnLoadMethod]
         static void Ready()
         {
             if(SessionState.GetInt(Key,0)!=0) EditorApplication.update+=Check;
         }
 
+#endif
         static Expedition first;
         static void Check()
         {
-            if(!EditorApplication.isPlaying) return;
+            if(!Application.isPlaying) return;
             var game=Object.FindAnyObjectByType<Expedition>();
             if(!game || game.Crew==null || ReferenceEquals(game,first)) return;
             try
@@ -152,8 +159,10 @@ namespace Heliopause
                     game.ContinueJourney();
                     return;
                 }
+#if UNITY_EDITOR
                 EditorApplication.update-=Check;
                 SessionState.EraseInt(Key);
+#endif
                 Require(!game.AtTitle && string.IsNullOrEmpty(game.JourneyError) && Fleet.Active==ship && game.Hull==ship &&
                     game.Model.Type==ship && Fleet.Active==ship,$"continue flies the {ship}");
                 Require(game.Manifest.Capacity==CourierManifest.Limit && game.Manifest.Count==0 && game.Manifest.Credits==1200 &&
@@ -174,14 +183,13 @@ namespace Heliopause
                     saved.Pack.SequenceEqual(game.Pack.Store.Slots) && saved.Stores.SequenceEqual(game.Stores.Slots),
                     $"the numbered {ship} keeps the manifest, pack and locker on disk");
                 Debug.Log("PASS old journey resumed");
-                EditorApplication.Exit(0);
+                JourneyRunner.Exit(0);
             }
             catch(Exception error)
             {
                 Debug.Log("FAIL "+error);
-                EditorApplication.Exit(1);
+                JourneyRunner.Exit(1);
             }
         }
     }
 }
-#endif

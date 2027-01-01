@@ -81,6 +81,11 @@ namespace Heliopause
             internal readonly int East,North;
             internal readonly (string name,int east,int north)[] Marks;
 
+            // Continue converts saved angles back to metres. Allow roundoff
+            // only for this lookup, leaving the recovered port untouched.
+            internal bool Matches(LandingSite at) =>
+                at.World==0 && Math.Abs(at.East-East)<1e-4 && Math.Abs(at.North-North)<1e-4;
+
             internal Start(int east,int north,(int x,int z) copper,(int x,int z) quartz,(int x,int z) graphite)
             {
                 (East,North)=(east,north);
@@ -136,7 +141,7 @@ namespace Heliopause
         {
             get
             {
-                foreach(var site in Starts) if(World==0 && site.East==East && site.North==North) return site.Marks;
+                foreach(var site in Starts) if(site.Matches(this)) return site.Marks;
                 return Array.Empty<(string,int,int)>();
             }
         }
@@ -146,7 +151,7 @@ namespace Heliopause
         {
             foreach(var site in Starts)
             {
-                if(at is { } here && (here.World!=0 || site.East!=here.East || here.North!=site.North)) continue;
+                if(at is { } here && !site.Matches(here)) continue;
                 foreach(var (name,east,north) in site.Marks) yield return (name,(site.East+east)/OceanWorld.RadiusOf(0),(site.North+north)/OceanWorld.RadiusOf(0));
             }
         }

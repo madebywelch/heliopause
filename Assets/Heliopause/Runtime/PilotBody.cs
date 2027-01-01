@@ -111,14 +111,17 @@ namespace Heliopause
         readonly Transform[] bones=new Transform[ManModel.Bones];
         readonly Pose[] pose=new Pose[ManModel.Bones];
         readonly float[] scale=new float[ManModel.Bones];
-        SkinnedMeshRenderer body, head, glimpse;
-        readonly SkinnedMeshRenderer[] arms=new SkinnedMeshRenderer[2];
+        // Close by and from some way off, each with a renderer of its own on the same bones.
+        // HelmetMirror draws in LateUpdate, before Unity skins again. A mesh swapped in that
+        // frame no longer fits the skinned one, and Unity stops drawing it.
+        readonly SkinnedMeshRenderer[] body=new SkinnedMeshRenderer[2], head=new SkinnedMeshRenderer[2], arms=new SkinnedMeshRenderer[2];
+        SkinnedMeshRenderer glimpse;
         readonly bool[] sleeved={true,true}, lap=new bool[2];
         MeshRenderer chest, dome;
         MeshRenderer[] parts;
         readonly Limb[] limbs=new Limb[2];
         uint worn;
-        int level=-1;
+        int level;
 
         sealed class Limb
         {
@@ -282,8 +285,13 @@ namespace Heliopause
                 skin.renderingLayerMask=lit;
                 return skin;
             }
-            body=Skin("Man body",man.Shape(false,0),man.Coats(false),layer);
-            head=Skin("Man head",man.Shape(true,0),man.Coats(true),layer);
+            for(int l=0;l<2;l++)
+            {
+                string far=l==0?"":" far";
+                body[l]=Skin("Man body"+far,man.Shape(false,l),man.Coats(false),layer);
+                head[l]=Skin("Man head"+far,man.Shape(true,l),man.Coats(true),layer);
+                body[l].enabled=head[l].enabled=false;
+            }
             for(int k=0;k<2;k++) arms[k]=Skin("Man arm",man.Arm(2*k-1),man.Skin,layer);
             // The washroom mirror has a layer that his own eyes do not look at.
             if(this==local)
@@ -291,7 +299,6 @@ namespace Heliopause
                 glimpse=Skin("Man in the mirror",man.Shape(true,0),man.Coats(true),WetMirror.Silvered);
                 glimpse.shadowCastingMode=ShadowCastingMode.Off;
             }
-            level=0;
             return true;
         }
 
@@ -314,18 +321,15 @@ namespace Heliopause
                 float far=(view.transform.position-root.position).magnitude*Tan(view.fieldOfView*.5f*Deg2Rad);
                 detail=far>(level==0?4.6f:4.2f)?1:0;
             }
-            if(detail!=level)
-            {
-                level=detail;
-                body.sharedMesh=man.Shape(false,level);
-                body.sharedMaterials=man.Coats(false);
-                head.sharedMesh=man.Shape(true,level);
-                head.sharedMaterials=man.Coats(true);
-            }
-            if(body.enabled!=bare) body.enabled=head.enabled=bare;
-            for(int k=0;k<2;k++) if(arms[k].enabled==(bare || sleeved[k])) arms[k].enabled=!bare && !sleeved[k];
+            level=detail;
             var shade=outside?ShadowCastingMode.On:ShadowCastingMode.ShadowsOnly;
-            if(head.shadowCastingMode!=shade) head.shadowCastingMode=shade;
+            for(int l=0;l<2;l++)
+            {
+                bool seen=bare && l==level;
+                if(body[l].enabled!=seen) body[l].enabled=head[l].enabled=seen;
+                if(head[l].shadowCastingMode!=shade) head[l].shadowCastingMode=shade;
+            }
+            for(int k=0;k<2;k++) if(arms[k].enabled==(bare || sleeved[k])) arms[k].enabled=!bare && !sleeved[k];
             // A ship without that mirror never took the layer from his eyes.
             bool met=glimpse && bare && !outside && view && (view.cullingMask & 1<<WetMirror.Silvered)==0;
             if(glimpse && glimpse.enabled!=met) glimpse.enabled=met;
@@ -333,8 +337,8 @@ namespace Heliopause
             uint value=chest?chest.GetShaderUserValue() & ~(1u<<25):1u<<31;
             if(value==worn) return;
             worn=value;
-            body.SetShaderUserValue(value);
-            head.SetShaderUserValue(value);
+            foreach(var skin in body) skin.SetShaderUserValue(value);
+            foreach(var skin in head) skin.SetShaderUserValue(value);
             if(glimpse) glimpse.SetShaderUserValue(value);
             foreach(var arm in arms) arm.SetShaderUserValue(value);
         }

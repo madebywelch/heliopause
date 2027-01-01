@@ -12,9 +12,10 @@ import time
 
 import run
 import swarm
+import tickprofile
 
 
-def instrument(runtime):
+def instrument(runtime, profile=False):
     # Only in run.build's disposable copy. Time the work inside CrewServer.Update,
     # excluding frame pacing, logging and the independent transport worker.
     server = runtime / 'CrewServer.cs'
@@ -37,6 +38,8 @@ def instrument(runtime):
             raise RuntimeError('CrewServer changed')
         source = source.replace(old, new)
     server.write_text(source)
+    if profile:
+        tickprofile.instrument(runtime)
 
 
 def read(path):
@@ -54,7 +57,7 @@ def stop(proc):
         proc.wait()
 
 
-def step(player, work, port, count, layout, seconds):
+def step(player, work, port, count, layout, seconds, shares_only=False):
     directory = work / f'{layout}-{count}'
     directory.mkdir()
     log = directory / 'server.log'
@@ -92,6 +95,13 @@ def step(player, work, port, count, layout, seconds):
     elapsed = end-start
     if not window or window[-1][0]-window[0][0]<elapsed-.5:
         raise RuntimeError('incomplete tick window')
+    if len(window[0]) > 5:
+        if shares_only:
+            print('PROFILE shared', layout, count, 'pilots, requests', asked, 'receipts', receipts,
+                  'new records', window[-1][3]-window[0][3], 'lost', max(lost,count-min(row[2] for row in window)))
+        tickprofile.report(window, shares_only)
+        if shares_only:
+            return True
     values = sorted(row[1] for row in window)
     p99 = values[math.ceil(len(values)*.99)-1]
     lost = max(lost,count-min(row[2] for row in window))
@@ -107,9 +117,13 @@ def step(player, work, port, count, layout, seconds):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--smoke', action='store_true')
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument('--smoke', action='store_true')
+    mode.add_argument('--profile', action='store_true', help='profile only 25 mixed pilots per layout')
     args = parser.parse_args()
-    if not args.smoke and os.getenv('HELIOPAUSE_SHARED')!='0':
+    shared = os.getenv('HELIOPAUSE_SHARED')!='0'
+    shares_only = shared and args.profile
+    if shared and not (args.smoke or args.profile):
         parser.error('timing needs HELIOPAUSE_SHARED=0')
     print(platform.node(),platform.platform(),subprocess.check_output(['sysctl','-n','machdep.cpu.brand_string']).decode().strip(),
           'seed=151023, 60 Hz, 2 job workers each, loopback, 1:1:1, warmup 15s, sample', 5 if args.smoke else 120, flush=True)
@@ -117,18 +131,19 @@ def main():
         work = Path(scratch)
         logs = Path(tempfile.mkdtemp(prefix='serverload-', dir=os.environ['OUT']))
         try:
-            player, _ = run.build(work, logs, instrument)
+            player, _ = run.build(work, logs, lambda runtime: instrument(runtime, args.profile))
         except Exception:
             print('\n'.join(line for line in read(logs/'build.log').splitlines() if 'error CS' in line)[:3000])
             raise
-        print('RESULT layout players ticks/s mean_ms p99_ms max_ms peak_MiB down_KBps up_KBps near_s far_s '
+        if not shares_only:
+            print('RESULT layout players ticks/s mean_ms p99_ms max_ms peak_MiB down_KBps up_KBps near_s far_s '
               'asked receipts moved records lost max_send_gap_s pass', flush=True)
         for layout in ['square','spread']:
-            for count in ([10] if args.smoke else [10,25,50,100,200,400,800]):
+            for count in ([10] if args.smoke else [25] if args.profile else [10,25,50,100,200,400,800]):
                 with socket.socket() as probe:
                     probe.bind(('127.0.0.1',0))
                     port = probe.getsockname()[1]
-                if not step(player, logs, port, count, layout, 5 if args.smoke else 120):
+                if not step(player, logs, port, count, layout, 5 if args.smoke else 120, shares_only):
                     break
 
 

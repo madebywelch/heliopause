@@ -85,7 +85,7 @@ namespace Heliopause
                         Environment.SetEnvironmentVariable(flag,"1");
                         game.SelectTerrain(LandingSite.PreviewTerrain);
                         CheckBerths();
-                        CragRule.Trial=(0,0,100000f);
+                        CragRule.Trial=(0,0,1e7f);
                     }
                     Call(game,"MoveSite",seed==0?LandingSite.First:seed);
                     game.weather.DebugPanel.Set(game,WeatherPreset.Live);

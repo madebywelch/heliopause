@@ -224,7 +224,8 @@ namespace Heliopause
             void Equip()
             {
                 var gear=new CrewGear.State { Pack=new ItemStack[ItemStore.Pack] };
-                if(run.film) { gear.Outfit=Outfit.Field; gear.VisorNeeded=true; }
+                // Every other one in no suit, whose body is a skinned mesh.
+                if(run.film && index%2==0) { gear.Outfit=Outfit.Field; gear.VisorNeeded=true; }
                 if(job==1)
                 {
                     gear.Equipped=gear.Held=Inventory.Tool.Grip;

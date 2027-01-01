@@ -336,7 +336,7 @@ def yoke(s, y, engine):
 
     # Each row runs from the inside to the outside face. Flanges either side of a recessed web
     # carry bending loads round the elbow. The root stops short of the lining and the bunk.
-    def arm(rows, mat, fit_side=False):
+    def arm(rows, mat, fit_side=False, web=None):
         loops = []
         for a, b, w in rows:
             a, b = V(a), V(b)
@@ -349,14 +349,26 @@ def yoke(s, y, engine):
                     r = max(1.645, hull.half(y + f, ARCH["z"] + z) - .030)
                 loop.append(o + x * r + Y * f + Z * z)
             loops.append(loop)
+        if not web:
+            cradle.loft(loops, mat)
+            return
+        # The recess runs out into the seat of the bush, which wears its finish all round. Bare metal there mirrors the
+        # ground and looks black.
+        loops.insert(-2, [p.lerp(q, .82) for p, q in zip(loops[-3], loops[-2])])
+        start, sides, spans = len(cradle.f), len(loops[0]), len(loops) - 1
         cradle.loft(loops, mat)
+        cradle.mats.append(web)
+        for i in range(start, len(cradle.f)):
+            span, side = divmod(i - start, sides)
+            root = i == start + spans * sides
+            if not root and (span >= spans - 2 or side in (4, 5, 6)): cradle.m[i] = cradle.mats.index(web)
 
     arm([((0, -.60, .62), (0, -.99 if y > 0 else -.79, .805), .123),
          ((1.94, -.586, .567), (1.98, -.855, .769), .125),
          ((2.115, -.514, .45), (2.265, -.797, .664), .136),
          ((2.214, -.381, .173), (2.335, -.652, .327), .143),
          ((2.222, -.140, .043), (2.338, -.188, .097), .105),
-         ((2.224, -.093, .028), (2.330, -.099, .039), .074)], "cream", fit_side=True)
+         ((2.224, -.093, .028), (2.330, -.099, .039), .074)], "yoke", fit_side=True, web="yoke web")
     # The aft floor extends farther outboard. Land below it, while the nose root sits above the leg pin.
     depth = .065 if y > 0 else .195
     arm([((1.355, .702, -depth), (1.355, .774, -depth - .113), .054),

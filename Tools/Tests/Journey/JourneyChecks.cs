@@ -1,4 +1,3 @@
-#if UNITY_EDITOR
 // Copy to Assets/Heliopause/Runtime in a disposable project. In batch mode
 // run -executeMethod Heliopause.JourneyChecks.CheckFiles -quit.
 using System;
@@ -948,4 +947,3 @@ namespace Heliopause
         }
     }
 }
-#endif
