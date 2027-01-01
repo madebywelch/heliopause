@@ -1,3 +1,4 @@
+// Runtime/HomeCraft.cs (HomeRecipe.Choices, Destination), HomeBuild.cs. Substance.cs (Print.Table), Crafting.cs (Begin, Take), HomeCraft.cs (Destination).
 // Runtime/HomeBoard.cs, HomeFrames.cs, HomeShape.cs, HomeWheel.cs, HomeLedger.cs, JourneyStart.cs.
 import { flow, photos } from "../../lib/home";
 import { blocks, weight } from "../../lib/stock";
@@ -66,10 +67,7 @@ export default {
       heading: "Check the cost before you build",
       keywords: ["Builder wheel", "building stock", "missing materials"],
       body: "Aim the Builder at your site and hold Q. In Creative the wheel reads Free. On a journey the centre shows how many blocks are in reach. Dim parts need more materials than you have in reach. Point at a part to see the name and count of each material in the centre. Highlighted rows show how much you’re short. Check the highlighted part before you release Q to preview it for free. Move back to the centre before releasing to cancel. For a room, draw the outline to see the full cost.",
-      picture: {
-        src: "/0406-wheel.webp",
-        alt: "Battery is selected under Machines. The centre of the Builder wheel reads Free in Creative.",
-      },
+      picture: photos.weld,
     },
     {
       // Runtime/QuestWindow.cs (plan.Missing), QuestText.cs (Short), HomeLedger.cs (Hose).
@@ -90,7 +88,7 @@ export default {
     },
     {
       heading: "Bring the room to life",
-      body: "Stow the Builder, then E to open the door. It stays open. Face it, hold E and release over “Auto-close on”. Inside, draw the Builder again. Hold Q and turn to Machines. Point at Air unit to check its cost in the centre. Machines and lamps count as fittings, separately from walls and decks. Furniture needs steel too. Release Q to preview the Air unit and click a clear patch of floor. Place Battery on the floor and Home panel on the wall. Choose Lamp on the Living page.",
+      body: "Stow the Builder, then E to open the door. It stays open. Face it, hold E and release over “Auto-close on”. At Swift’s printer, select Air unit and choose Print. When it’s ready, choose Take. If it went into your pack, move it to your belt. Equip it and click a clear patch of floor.\nPrint a Battery for the floor, a Home panel for the wall and a Lamp for light. For furniture, carry steel in your pack and open Craft. Choose a Bunk, Table, Chair or Shelf. Equip each piece from your belt to place it.",
       picture: photos.inside,
     },
     {
@@ -115,7 +113,7 @@ export default {
     },
     {
       heading: "Check the supply",
-      body: "With the Builder, hold Q and open Machines. Place a Solar panel in full sun. At night, connect Swift through a Power post. Stow the Builder. Aim at Sources on the home panel and press E or Square to check generation. Choose Forecast to see if the battery will last the night without Swift.",
+      body: "Print a Solar panel aboard Swift. Equip it from your belt and place it in full sun. For night power, craft a Power post in your pack and connect it to Swift. Aim at Sources on the home panel and press E or Square to check generation. Choose Forecast to see if the battery will last the night without Swift.",
       picture: photos.panel,
     },
     {

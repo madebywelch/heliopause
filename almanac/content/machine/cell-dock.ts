@@ -1,3 +1,4 @@
+// Runtime/Substance.cs (Print.Table), Crafting.cs (Begin, Take), HomeCraft.cs (Destination).
 // Runtime/HomeShape.cs, HomePower.cs, HomeLedger.cs, FuelCell.cs.
 import { flow, photos } from "../../lib/home";
 import { fitting } from "../../lib/stock";
@@ -9,7 +10,7 @@ export default {
   hero: photos.dock,
   summary: "A cell dock lets removable fuel cells share power with a home.",
   action:
-    "With the Builder in hand, hold Q and choose Cell dock on the Machines page. Place it on a deck and press E to fit or release a cell.",
+    "Print a Cell dock aboard Swift. Choose Take, equip it from your belt and place it on a deck. Press E to fit or release a cell.",
   facts: [
     fitting("Dock", "Materials"),
     ["Steel included", "4", "kg"],

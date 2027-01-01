@@ -385,15 +385,14 @@ namespace Heliopause
             HomeKind.FieldFloor=>HomeKind.Deck, HomeKind.FieldWall=>HomeKind.Wall, HomeKind.FieldRoof=>HomeKind.Roof, HomeKind.FieldDoor=>HomeKind.Door, _=>kind
         };
 
-        internal bool ShipStockDistant(HomeSite home) => home!=null && Distant(home,new HomeCost(1));
-
         string MaterialShort(HomeRefusal no)
         {
             var lacks=Price.Beyond(new HomeCost(Stock)+Bars);
             // A delayed host refusal can arrive after the preview has changed.
             if((no==HomeRefusal.Stock?lacks.Blocks==0:Price.Short(Bars)!=no) || game.Creative)
                 return HomeLedger.Explain(no);
-            return $"{lacks.Words} missing"+(purse!=null && Distant(purse,lacks)?$". Ship beyond {HomeLedger.Hose} m":"");
+            string hint=ShipHint(purse,lacks,$"Ship beyond {HomeLedger.Hose} m");
+            return $"{lacks.Words} missing"+(hint!=null?". "+hint:"");
         }
 
         // Describe decides whether the final card already explains this click.

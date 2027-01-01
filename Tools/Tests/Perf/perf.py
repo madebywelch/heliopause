@@ -81,6 +81,25 @@ def editor(cache, method, out, log, *extra):
         return subprocess.run(command, env=dict(os.environ, **out)).returncode
 
 
+def trace_join(runtime):
+    # Only in the copied player. Fail if a probe moves or becomes ambiguous.
+    for name, scopes in {
+        "CrewSession": {"Tick": "internal void Tick()", "Present": "internal void Present(float dt)",
+                        "Exchange": "void Exchange(float dt)"},
+        "CrewDisplay": {"Display": "internal void Tick(CrewPilot[] pilots,CrewPilot me,float dt)"},
+        "CrewShip": {"Ship": "public CrewShip(Expedition game,KestrelModel variant=null)"},
+        "CrewSuit": {"Suit": "public CrewSuit(Expedition game, int peer)"},
+    }.items():
+        path = runtime / (name + ".cs")
+        source = path.read_text()
+        for part, signature in scopes.items():
+            start = signature + "\n        {"
+            if source.count(start) != 1:
+                sys.exit(f"Missing or ambiguous join timer in {name} {signature}")
+            source = source.replace(start, start + f"\n            using var joinTimer=new PerfRoute.JoinTimer(PerfRoute.Part.{part});")
+        path.write_text(source)
+
+
 def build(source, cache, app):
     env = {"HELIOPAUSE_PERF_APP": str(app)}
     wrapper = Path(os.environ.get("UNITY_EDITOR", ""))
@@ -102,6 +121,8 @@ def build(source, cache, app):
     session = cache / "Assets/Heliopause/Runtime/CrewSession.cs"
     session.write_text(session.read_text().replace("static uint FreshSeed() =>",
                                                    "static uint FreshSeed() => PerfRoute.CrewSeed ??"))
+    if os.environ.get("HELIOPAUSE_PERF_JOIN") == "1":
+        trace_join(session.parent)
     verify.player_terrain(cache / "Assets/Heliopause/Runtime", "PerfRoute.Terrain(DefaultTerrain)")
     # The skid leg has to be able to leave the ruts out.
     furrow = cache / "Assets/Heliopause/Runtime/Furrow.cs"

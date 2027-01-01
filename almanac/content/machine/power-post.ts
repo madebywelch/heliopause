@@ -19,7 +19,7 @@ export default {
     {
       // Runtime/Inventory.cs (DrawPackCraft), HomeCraft.cs, HomeBuild.cs, HomeLedger.cs (Fit, Hose).
       heading: "Craft and place the post",
-      body: "On foot, press Tab or D-pad up. Switch from Storage to Craft if needed. Select Power post. Compare the cost with the available blocks. If Swift’s blocks are missing, park within 60 m of home. Choose Craft power post.\nMove the post to your belt if it went into your pack. Equip it and aim at clear ground beside the shelter. Left-click or press R2 to place it. A home takes one post. You can also build it directly under Machines in the Builder.",
+      body: "On foot, press Tab or D-pad up. Switch from Storage to Craft if needed. Select Power post. Compare the cost with the available blocks. If Swift’s blocks are missing, park within 60 m of home. Choose Craft power post.\nMove the post to your belt if it went into your pack. Equip it and aim at clear ground beside the shelter. Left-click or press R2 to place it. A home takes one post.",
       picture: {
         src: "/0458-post.webp",
         alt: "The 60 kg Power post is selected in Craft beside the furnace.",

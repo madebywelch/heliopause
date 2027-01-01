@@ -91,13 +91,13 @@ export default {
     },
     {
       // Runtime/Inventory.cs (DrawPackCraft), HomeCraft.cs (Destination), HomeBuild.cs (CarryingCase).
-      // JourneyQuests.cs (CheckWorkshop), QuestText.cs (LoadIron, Short), HomeWheel.cs (Find), HomeLedger.cs (HomeCable.Length).
+      // JourneyQuests.cs (CheckWorkshop), QuestText.cs (FitStep, Short), HomeLedger.cs (HomeCable.Length).
       heading: "A furnace at home",
       picture: {
         src: "/0458-craft.webp",
         alt: "Furnace is highlighted in Craft. A copper coil wraps around the pot beside the power post’s cable reel.",
       },
-      body: "Inside the shelter, select the Builder with 2 or the button on your visor. Hold Q or L1. Turn to Living, point to Furnace and release. Aim at the floor clear of the door. Left-click or press R2 to place it. That spends 110 blocks and leaves 70.\nAlready made a furnace in Craft? Equip it from your belt and place it directly.\nStow your tool. Press E or Square at the furnace. Shift-click iron or select it and press Triangle to send it to the upper rows. One lump in the side tray completes “A furnace at home”, even if the furnace screen is dark.\nYou’ll need four lumps of iron and one of graphite to make steel.",
+      body: "Inside the shelter, press Tab or D-pad up to open your pack. Choose Craft, select Furnace and choose Craft furnace. That spends 110 blocks and leaves 70.\nCheck the belt slot the building crate left empty. If the furnace went into your pack, move it to your belt. Equip it and aim at the floor clear of the door. Left-click or press R2 to place it. That completes “A furnace at home”.",
     },
     {
       // QuestText.cs (MeltCost, WorkshopShort, Heat), JourneyNext.cs (Workshop).
@@ -110,16 +110,16 @@ export default {
       body: "When “Find graphite” appears on your visor, return to Swift. Press E or Square to sit at the helm. Check the left screen for Ore. If it reads Wildlife, switch with N or D-pad down → More → Scanner mode. Scan for ore with Tab or D-pad down → More → Scan pulse. Look for two stacked layers beside “Graphite” on the left screen. Follow the Graphite arrow. On journeys started from build 0466 it points about 600 to 700 m from your landing site. Older saves can put graphite farther away.\nStart the engines with I or D-pad left. Hold Space or R2 to lift off. Steer with the mouse or right stick and fly forward with W or the left stick. Watch the distance to the Graphite marker.\nWhen the visor says to brake, press X or Circle. Wait for Swift to slow down. Lower the gear with L or D-pad up if needed. Tap C or L2 to descend over flat ground. Touch down below 3 m/s.\nPress F or Triangle to leave the helm. Walk out through the side door. Follow the stacked layers to the dark rock called Graphite schist. Select the multi-tool and use Dig to collect one lump.\nWhen “Power the furnace” appears, fly back to the Home marker. Land with Swift’s left side facing the planned power post, within 30 m.",
     },
     {
-      // ShipType.cs (Swift.Side and Swift.Port), QuestText.cs (Heat, Quest.Power, Quest.Steel), HomeWheel.cs, HomeBoard.cs (Lever).
+      // ShipType.cs (Swift.Side and Swift.Port), QuestText.cs (Heat, Quest.Power, Quest.Steel), HomeCraft.cs, HomeBoard.cs (Lever).
       // MakerDisplay.cs and Crates.cs name the furnace output rows.
       heading: "Power the furnace",
       picture: photos.post,
-      body: "Select the Builder. Hold Q or L1 and choose Machines, then Power post. If you already crafted one, equip it from your belt instead. Place it on clear ground beside the shelter within 30 m of Swift’s socket. That leaves 10 blocks.\nWith empty hands, press E or Square to take the cable at the post. If a crewmate has it, Quests tells you. Carry the cable to Swift’s left side, opposite the steps. Face the socket under the small cover and press E or Square to plug in. Return to the post. Press E or Square at the lever until it reads “Charges home”.",
+      body: "Back at the shelter, open Craft in your pack. Select Power post and choose Craft power post. That spends 60 blocks and leaves 10.\nEquip the post from your belt. Aim at clear ground beside the shelter within 30 m of Swift’s socket. Left-click or press R2 to place it.\nWith empty hands, press E or Square to take the cable at the post. If a crewmate has it, Quests tells you. Carry the cable to Swift’s left side, opposite the steps. Face the socket under the small cover and press E or Square to plug in. Return to the post. Press E or Square at the lever until it reads “Charges home”.",
     },
     {
       heading: "First steel",
       picture: photos.furnace,
-      body: "Put four lumps of iron and one lump of graphite in the furnace, counting any already in the tray. Watch for the coil to glow around the pot and “Making Steel” to appear above it. The first bar in the tray completes First steel and earns your pilot one point. Shift-click or press Triangle to take steel from the lower rows marked “Bars out”.",
+      body: "With empty hands, press E or Square at the furnace. Shift-click each lump or select it and press Triangle to move it to “Ore in”. Load four lumps of iron and one of graphite. Watch for the coil to glow around the pot and “Making Steel” to appear above it. The first bar in the tray completes First steel and earns your pilot one point. Shift-click or press Triangle to take steel from the lower rows marked “Bars out”.",
     },
     {
       // Runtime/QuestText.cs (LightStep, Gather), Crafting.cs (Plain), Ore.cs, Substance.cs (Print.Table).
@@ -150,19 +150,19 @@ export default {
     },
     {
       // Runtime/QuestText.cs (Quest.Oil), HomeShape.cs (HomeCost.Of), FreightEconomy.cs,
-      // Items.cs (KitKg), CourierManifest.cs (Reach), HomeWheel.cs and HomeLedger.cs (Oil, Hose), QuestWindow.cs (plan.Missing).
+      // Items.cs (KitKg), CourierManifest.cs (Reach), HomeCraft.cs and HomeLedger.cs (Oil, Hose), QuestWindow.cs (plan.Missing).
       heading: "Oil at home",
       picture: {
         src: "/oil-tank.webp",
         alt: "A pilot pours oil from a white canister into the red inlet on top of the tank.",
       },
-      body: "Open Quests and pin “Oil at home” to your visor. Bring your canister of oil back to the shelter.\nThe tank costs 15 blocks and three steel bars. Short of blocks? Read the next line on your visor. If Swift has enough, park within 60 m of home. Otherwise, land on dry ground within 150 m of SITE. At the helm, open Map > Ship > Review purchase and confirm 300 blocks for 360 cr. In a crew, the host buys them.\nBack home, choose Yard > Oil tank in the Builder. Place it on a clear patch of floor. Aim the canister at the red inlet and press E or Square to pour. Even a splash completes the quest.",
+      body: "Open Quests and pin “Oil at home” to your visor. Bring your canister of oil back to the shelter.\nThe tank costs 15 blocks and three steel bars. Short of blocks? Read the next line on your visor. If Swift has enough, park within 60 m of home. Otherwise, land on dry ground within 150 m of SITE. At the helm, open Map > Ship > Review purchase and confirm 300 blocks for 360 cr. In a crew, the host buys them.\nBack home, put the steel in your pack. Open Craft and make an Oil tank. Equip it from your belt and place it on a clear patch of floor. Aim the canister at the red inlet and press E or Square to pour. Even a splash completes the quest.",
     },
     {
       // HomeBoard.cs (SitAtHome), CrewDisplay.cs (ChairPose), HomeShape.cs (HomeCost.Of).
       heading: "Table and chair",
       picture: photos.room,
-      body: "You can furnish your shelter before or after collecting oil. In the Builder, open Living. Place a table and a chair in the same building. The table costs two steel bars and seven blocks. The chair costs one steel bar and three blocks.\nStow the Builder. Face an empty chair and press E or Square to sit. Your crewmates can see you sitting at the table.",
+      body: "You can furnish your shelter before or after collecting oil. Put three steel bars in your pack and open Craft. Make a Table for two bars and seven blocks, then a Chair for one bar and three blocks. Equip each from your belt and place both in the same building.\nWith empty hands, face an empty chair and press E or Square to sit. Your crewmates can see you sitting at the table.",
     },
   ],
 };

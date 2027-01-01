@@ -1,3 +1,4 @@
+// Runtime/Substance.cs (Print.Table), Crafting.cs (Begin, Take), HomeCraft.cs (Destination).
 // Runtime/HomeShape.cs, HomeBoard.cs, HomeLedger.cs, HomePower.cs, HomeForecast.cs.
 import { flow, photos } from "../../lib/home";
 import { fitting } from "../../lib/stock";
@@ -9,7 +10,7 @@ export default {
   hero: { ...photos.panel, src: "/home-panel-tabs.webp" },
   summary: "The home panel shows air, power and the ship connection.",
   action:
-    "Hold Q with the Builder, choose Home panel under Machines and fit it on a finished wall. Stow the Builder. Aim at a tab or Next on the wall. When it lights up, press E or Square.",
+    "Print a Home panel aboard Swift. Choose Take, equip it from your belt and fit it to a finished wall. Aim at a tab or Next. When it lights up, press E or Square.",
   facts: [fitting("Panel", "Materials"), ["Draw", "20", "W"], ["Limit", "1", "per home"]],
   sections: [
     {

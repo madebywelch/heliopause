@@ -1403,7 +1403,7 @@ namespace Heliopause
             }
             for(int i=0;i<choices.Length;i++) Choice(choices[i],i);
             var kind=kit.RecipeKind;
-            var quote=game.Build.Recipe(kind);
+            var quote=game.Build.Recipe(kind,out var sourceHome);
             bool furnace=kind==HomeKind.Furnace;
             string name=HomeShape.Name(kind);
             Fill(648,350,492,1,Lip);
@@ -1450,7 +1450,8 @@ namespace Heliopause
             if(made) destination=slot<Inventory.BeltSize?$"{name} on belt {slot+1}":$"{name} in pack. Move it to the belt.";
             else if(pending) destination="Waiting for crew";
             else if(quote.Why==HomeRefusal.Stock)
-                destination=quote.Ship==0?$"Ship stock needs a parked ship within {HomeLedger.Hose} m.":"";
+                destination=quote.Ship==0 && game.Home.Ledger.Stock(game.FreightPeer)>0?
+                    (game.Build.StopJets(sourceHome)??$"Park within {HomeLedger.Hose} m to use ship stock")+".":"";
             if(kit.Dragging<0 && slot>=0 && packPlan.Stage is not (QuestStage.Select or QuestStage.Belt) &&
                 (made || quote.Why==HomeRefusal.None && !pending))
             {

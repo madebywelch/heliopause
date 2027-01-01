@@ -1,3 +1,4 @@
+// Runtime/HomeCraft.cs (HomeRecipe.Choices, Destination), HomeBuild.cs.
 // Runtime/JourneyStart.cs and OreDisplay.cs (OpenOreScanner), HelmLook.cs.
 import { omitted } from "../../lib/game";
 import { wells } from "../../lib/ground";
@@ -73,7 +74,7 @@ export default {
     {
       // Runtime/HomeBoard.cs (OilPrompt, ShowOil), CanSound.cs (Draw), HomeShape.cs (OilLimit), CrewWells.cs (TopUp).
       heading: "Store oil at home",
-      body: "With the Builder, hold Q and choose Oil tank on the Yard page. Place the 50 L tank on a clear floor. Aim your canister at the red inlet. Tap E for the action shown. When you can pour or draw, hold E and release on Draw to fill the canister. A quiet gulp tells you oil reached the canister. Oil also goes into foam refills and Dray orders.",
+      body: "Open Craft in your pack and make an Oil tank. Equip the 50 L tank from your belt and place it on a clear floor. Aim your canister at the red inlet. Tap E for the action shown. When you can pour or draw, hold E and release on Draw to fill the canister. A quiet gulp tells you oil reached the canister. Oil also goes into foam refills and Dray orders.",
       picture: {
         src: "/oil-tank.webp",
         alt: "A pilot tips a white canister over the red inlet of a floor tank.",

@@ -14,6 +14,48 @@ namespace Heliopause
         // Only the copied performance player calls this from CrewSession.FreshSeed.
         internal static uint? CrewSeed => Wants("four") ? 1u : null;
 
+        // HELIOPAUSE_PERF_JOIN=1 at build and play. Accumulate without logging
+        // during admission. Present includes Exchange and Display. Display
+        // includes Ship and Suit construction. Guest excludes background I/O.
+        internal enum Part { Guest, Tick, Present, Exchange, Display, Ship, Suit }
+        static long[,] join;
+        static int firstFrame,firstRow;
+
+        internal readonly struct JoinTimer : IDisposable
+        {
+            readonly Part part;
+            readonly long start;
+            internal JoinTimer(Part part)
+            {
+                this.part=part;
+                start=Stopwatch.GetTimestamp();
+            }
+            public void Dispose()
+            {
+                if(join==null) return;
+                int frame=Time.frameCount-firstFrame;
+                if((uint)frame<join.GetLength(0))
+                    join[frame,(int)part]+=Stopwatch.GetTimestamp()-start;
+            }
+        }
+
+        void WriteJoin()
+        {
+            if(join==null) return;
+            using var file=new StreamWriter(Path.Combine(Folder,"join.tsv"));
+            file.WriteLine("row\t"+string.Join("\t",Enum.GetNames(typeof(Part))));
+            // Update already appended its row before the coroutine started.
+            // The next row reports this frame's Initialization to PostLateUpdate.
+            for(int i=0;i<join.GetLength(0) && firstRow+i<count;i++)
+            {
+                file.Write(firstRow+i);
+                for(int j=0;j<join.GetLength(1);j++)
+                    file.Write(FormattableString.Invariant($"\t{join[i,j]*1000d/Stopwatch.Frequency:F4}"));
+                file.WriteLine();
+            }
+            join=null;
+        }
+
         // Use the real host and three loopback links without running three more
         // renderers. Guests fly Swift, exchange snapshots and drain other messages.
         // No guest world simulation, replica requests or guest saves.
@@ -33,6 +75,7 @@ namespace Heliopause
 
             internal Guest(CrewSession crew,int id,bool separate)
             {
+                using var timer=new JoinTimer(Part.Guest);
                 number=id;
                 origin=crew.Me.Frame;
                 // Fly above the terrain at each destination, even on a ridge.
@@ -89,6 +132,7 @@ namespace Heliopause
 
             internal void Tick(CrewSession crew)
             {
+                using var timer=new JoinTimer(Part.Guest);
                 while(link.TryRead(out var e))
                 {
                     if(e.Kind==CrewEventKind.Connected) Greet(crew.Me.Ship);
@@ -144,6 +188,10 @@ namespace Heliopause
                 yield return null;
             }
             Debug.Log(FormattableString.Invariant($"PERF four {state} resume {resume} boarding_ms {clock.Elapsed.TotalMilliseconds:F1} sync {QualitySettings.vSyncCount} cap {cap}"));
+            bool trace=Setting("JOIN","")=="1";
+            var buffer=trace?new long[512,Enum.GetNames(typeof(Part)).Length]:null;
+            if(trace && Setting("SYNC","")=="1")
+                QualitySettings.vSyncCount=Math.Max(1,PictureOptions.Beats(60,Screen.currentResolution.refreshRateRatio.value));
             Leg("prepare host");
             yield return For(4);
             Sit(Expedition.Station.Walking);
@@ -152,7 +200,12 @@ namespace Heliopause
             yield return For(10,Look);
             Leg("host alone");
             yield return For(20,Look);
+            if(trace)
+                Debug.Log($"PERF join refresh {Screen.currentResolution.refreshRateRatio.value} sync {QualitySettings.vSyncCount} cap {Application.targetFrameRate}");
             Leg("join");
+            firstFrame=Time.frameCount;
+            firstRow=count;
+            join=buffer;
             var guests=new List<Guest>();
             void Fly(float t)
             {
@@ -195,6 +248,7 @@ namespace Heliopause
                 Leg("four "+state);
                 yield return For(30,Fly);
                 Leg("checkpoint");
+                WriteJoin();
                 Check();
                 if(count==Limit) throw new InvalidOperationException("Frame buffer full");
                 if(resume) yield break;

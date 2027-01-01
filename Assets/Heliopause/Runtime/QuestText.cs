@@ -1,4 +1,5 @@
 using System;
+using UnityEngine;
 using Tool=Heliopause.Inventory.Tool;
 
 namespace Heliopause
@@ -144,7 +145,18 @@ namespace Heliopause
             string Aim(Matter ore) => Settings.zoomToggle?$"Press {aimButton}. Point at rocks until you find {Crafting.Plain(ore)}.":$"Hold {aimButton} on rocks until you find {Crafting.Plain(ore)}.";
             string cut=$"Hold {tools}. Choose Dig.";
             string Dig(Matter ore) => $"Hold {dig} on the {Crafting.Plain(ore)}.";
-            string Mine(Matter ore) => Pack.Function==Tool.Mover?Dig(ore):
+            string DigGraphite()
+            {
+                if(Cutter.Mining is { Aimed:true, Ore:Matter.Graphite }) return Dig(Matter.Graphite);
+                if(Map.Guidance(OceanWorld.World) is not { Kind:PlaceKind.Ore } pin || pin.Name!=Crafting.Plain(Matter.Graphite) ||
+                    !Standing(out _,out double lat,out double lon)) return Dig(Matter.Graphite);
+                if(Course(this,lat,lon,pin.Latitude,pin.Longitude).magnitude>GroundTool.Range)
+                    return "Walk to the Graphite mark.";
+                var depth=Cutter.GraphiteDepth(pin.Latitude*OceanWorld.Radius,pin.Longitude*OceanWorld.Radius);
+                return depth>0?$"Hold {dig} at the mark. Graphite is {depth:0.0} m below the surface.":
+                    $"Hold {dig} at the Graphite mark.";
+            }
+            string Mine(Matter ore) => Pack.Function==Tool.Mover?(ore==Matter.Graphite?DigGraphite():Dig(ore)):
                 !Pack.ScannerEquipped?scan:Pack.Scanner.Name==Ore.Of(ore).Name?cut:
                 Pack.Scanner.Aiming?"Keep pointing at bare rock.":Aim(ore);
             string helm="Sit down at Swift’s helm.",sweepStep=pad?$"{more}   Choose More, then Scan pulse.":$"{pulse}   Scan for ore.";
@@ -152,8 +164,9 @@ namespace Heliopause
             QuestStep SideDoor(Matter ore=Matter.Air) => new(SideHatchOpen?"Walk out through the side door.":
                 PointingAtDoor?$"{use}   Open Swift’s side door.":"Walk to Swift’s side door.",gather:ore,door:true);
             const int nearOre=60;
-            float PulseDistance(Matter ore,double latitude,double longitude)
+            float PulseDistance(Matter ore,double latitude,double longitude,out Vector2 course)
             {
+                course=default;
                 float nearest=float.PositiveInfinity;
                 var sweep=avionics.Minerals;
                 if(!avionics.OreMode || !sweep.Active || sweep.Origin.World!=OceanWorld.World) return nearest;
@@ -162,7 +175,11 @@ namespace Heliopause
                 {
                     var hit=sweep[i];
                     if(hit.Name!=Ore.Of(ore).Name) continue;
-                    nearest=Math.Min(nearest,Course(this,latitude,longitude,hit.Site.Latitude,hit.Site.Longitude).magnitude);
+                    var offset=Course(this,latitude,longitude,hit.Site.Latitude,hit.Site.Longitude);
+                    float range=offset.magnitude;
+                    if(range>=nearest) continue;
+                    nearest=range;
+                    course=offset;
                 }
                 return nearest;
             }
@@ -172,7 +189,7 @@ namespace Heliopause
                 if(Cutter.Mining is { Aimed:true } face && face.Ore==ore ||
                     Pack.Scanner.Name==Ore.Of(ore).Name && Pack.Scanner.Distance<nearOre) return true;
                 if(!Standing(out int world,out double latitude,out double longitude)) return false;
-                return PulseDistance(ore,latitude,longitude)<nearOre || NearbyPin(ore,world,latitude,longitude);
+                return PulseDistance(ore,latitude,longitude,out _)<nearOre || NearbyPin(ore,world,latitude,longitude);
             }
             bool NearbyPin(Matter ore,int world,double latitude,double longitude)
             {
@@ -200,6 +217,11 @@ namespace Heliopause
                     return SideDoor();
                 }
                 if(Settled) return LeaveHelm();
+                if(quest==(int)Quest.Power && room && !away)
+                {
+                    if(Build.StopJets(site) is string stop) return stop+".";
+                    if(!EngineOn && Local.Sprung) return "Wait for Swift to settle.";
+                }
                 if(InOrbit || WaterSite) return "Land Swift on solid ground.";
                 if(!EngineOn) return $"{FlightKey("I",Btn.Left)}   Start the engines.";
                 return LandingStep();
@@ -212,31 +234,48 @@ namespace Heliopause
                     return $"{FlightKey("L",Btn.Up)}   Lower the landing gear.";
                 return $"Tap {FlightKey("C",Btn.L2)} to descend over flat ground.";
             }
-            string OreFlight(Matter ore,float distance)
+            string OreFlight(Matter ore,float distance,Vector2 course)
             {
                 if(!EngineOn) return $"{FlightKey("I",Btn.Left)}   Start the engines.";
                 if(Settled || Local.Lifting) return $"Hold {FlightKey("Space",Btn.R2)} to lift off.";
+                if(SafeBraking) return "Release the controls while Swift brakes.";
                 if(distance<nearOre) return LandingStep();
 
                 string target=Crafting.Plain(ore).ToLowerInvariant();
                 var velocity=PilotVelocity;
                 float speed=MathF.Sqrt(velocity.x*velocity.x+velocity.z*velocity.z);
+                // Finish the stop before asking for thrust again if we fall short.
+                if(speed>1 && Holding) return "Wait for Swift to slow down.";
+                // Leave room above the trees and allow three seconds to arrest a descent.
+                if(Local.Clearance<40+3*MathF.Max(0,-velocity.y) || Warning is { Seconds: >0 })
+                    return $"Hold {FlightKey("Space",Btn.R2)} to climb.";
+
                 if(speed>1)
                 {
-                    // Finish the stop before asking for thrust again if we fall short.
-                    if(Holding) return "Wait for Swift to slow down.";
                     float approach=ProximityFlight.LevelApproachDistance(speed,Altitude,Mass.AccelerationScale);
                     if(distance<=approach+25) return $"{FlightKey("X",Btn.Circle)}   Brake near the {target}.";
+                }
+                float bearing=Mathf.Atan2(course.x,course.y)*Mathf.Rad2Deg;
+                float turn=Mathf.DeltaAngle(Attitude.x,bearing);
+                if(Mathf.Abs(turn)>8)
+                {
+                    bool right=turn>0;
+                    if(!pad && Settings.steer) return $"Move the mouse {(right?"right":"left")} to turn.";
+                    string steer=pad?Sign(Ctx.Flight,Btn.RS):KeyMap.Cap(right?"RightArrow":"LeftArrow");
+                    return $"{steer}   Turn {(right?"right":"left")} toward the {target} mark.";
                 }
                 return $"{FlightKey("W",Btn.LS)}   Fly toward the {target} mark.";
             }
             QuestStep FlightStep(Matter ore)
             {
                 QuestStep Flight(string text,bool markHelm=false) => new(text,helm:markHelm,gather:ore);
-                float distance=PulseDistance(ore,Latitude,SurfaceAngle);
+                float distance=PulseDistance(ore,Latitude,SurfaceAngle,out var course);
                 bool guided=quest==(int)Quest.Graphite || quest==(int)Quest.Lamp;
                 if(guided && Map.Guidance(OceanWorld.World) is { Kind:PlaceKind.Ore } pin && pin.Name==Crafting.Plain(ore))
-                    distance=Course(this,Latitude,SurfaceAngle,pin.Latitude,pin.Longitude).magnitude;
+                {
+                    course=Course(this,Latitude,SurfaceAngle,pin.Latitude,pin.Longitude);
+                    distance=course.magnitude;
+                }
                 // Continue can restore the deposit without the live scan that found it.
                 bool savedGraphite=quest==(int)Quest.Graphite && Settled && !Outside && float.IsPositiveInfinity(distance) &&
                     NearbyPin(ore,OceanWorld.World,Latitude,SurfaceAngle);
@@ -248,7 +287,7 @@ namespace Heliopause
                 if(Local.Embedded) return Flight(!EngineOn?$"{FlightKey("I",Btn.Left)}   Start the engines.":$"Hold {FlightKey("Space",Btn.R2)} to pull free.");
                 if(!avionics.OreMode) return Flight(pad?$"{more}   Choose More, then Scanner mode.":$"{mode}   Switch the scanner to Ore.");
                 if(!float.IsPositiveInfinity(distance))
-                    return Flight(guided && !InOrbit?OreFlight(ore,distance):Land(ore));
+                    return Flight(guided && !InOrbit?OreFlight(ore,distance,course):Land(ore));
                 string name=Crafting.Plain(ore);
                 return Flight(Map.FollowedName(OceanWorld.World)==name?$"Fly to {name}.":sweepStep);
             }
@@ -268,8 +307,9 @@ namespace Heliopause
             {
                 string text=Need(lack);
                 if(lack.Blocks==0) return text;
-                int far=Build.ShipStockDistant(site)?Home.Ledger.Stock(FreightPeer):0;
-                if(far>=lack.Blocks) return text+" Bring Swift closer to use its blocks.";
+                if(Home.Ledger.Stock(FreightPeer)>=lack.Blocks &&
+                    Build.ShipHint(site,new HomeCost(1),"Bring Swift closer to use its blocks") is string hint)
+                    return text+" "+hint+".";
                 return text+(Crew?.Active==true && !Crew.IsHost?" Ask the host to buy blocks at SITE.":
                     " Land near SITE. Open the map at the helm. Choose Ship, then Review purchase.");
             }

@@ -261,21 +261,37 @@ namespace Heliopause
             barless=false;
             int n=closing.Waiting(out _);
             var lacks=Missing(closing);
-            bool far=Distant(closing,lacks);
-            game.CrewNotice($"{lacks.Words} missing. {n} frame{(n==1?" waits":"s wait")}{(far?". Your ship is too far away":"")}");
+            string hint=ShipHint(closing,lacks);
+            game.CrewNotice($"{lacks.Words} missing. {n} frame{(n==1?" waits":"s wait")}{(hint!=null?". "+hint:"")}");
         }
         const float Deciding=.6f;
 
         // What the frames of this home still lack.
         HomeCost Missing(HomeSite home) => home.Owed.Beyond(new HomeCost(Field.BuildStock(home))+Field.Bars(home));
 
-        // Some of it is in a ship that stands too far from this home.
-        bool Distant(HomeSite home,in HomeCost lacks)
+        // HOLD can keep the jets carrying part of the load with the shoes on the ground.
+        internal string StopJets(HomeSite home)
         {
+            if(game.Crew?.Visiting==true || !game.Hovering || !game.Holding || !game.EngineOn || game.InOrbit || game.WaterSite ||
+                game.Local.Lifting || game.Local.Clearance>.1f || game.PilotSpeed>=1) return null;
+            if(home!=null && !InRange(home)) return null;
+            string action=game.Hands.OnPad?"hold "+Hands.Sign(game.Settings.Physical(Ctx.Flight,Btn.Left)):
+                "press "+KeyMap.Cap(KeyMap.Place.Helm,"I");
+            return $"At the helm, {action} to stop the engines";
+        }
+
+        bool InRange(HomeSite home) => home.Anchor.World==OceanWorld.World &&
+            FreightRoute.Offset(game,home.Anchor.East,home.Anchor.North).magnitude<=HomeLedger.Hose;
+
+        internal string ShipHint(HomeSite home,in HomeCost lacks,string far="Your ship is too far away")
+        {
+            if(home==null) return null;
             home.Plan(Vector3.zero,out double e,out double n);
-            if(Field.ShipNear(game.FreightPeer,home.Anchor.World,e,n)) return false;
-            if(lacks.Blocks>0 && Ledger.Stock(game.FreightPeer)>0) return true;
-            return !Guest && lacks.Beyond(HomeLedger.Bars(null,game.Stores)).Kg<lacks.Kg;
+            if(Field.ShipNear(game.FreightPeer,home.Anchor.World,e,n)) return null;
+            bool blocks=lacks.Blocks>0 && Ledger.Stock(game.FreightPeer)>0;
+            if(!blocks && (Guest || lacks.Beyond(HomeLedger.Bars(null,game.Stores)).Kg>=lacks.Kg)) return null;
+            if(!game.InOrbit && game.Crew?.Visiting!=true && !InRange(home)) return far;
+            return StopJets(home)??"Land on dry ground beside home";
         }
 
         // What the panels have come to, said once: a room, or walls with a side still open.
@@ -643,12 +659,12 @@ namespace Heliopause
 
         // What a room says before anybody has let go.
         string Sketch() => room.Count==0?"This one stands already. Pull past its edge":
-            Price.Kg>Bars.Steel?$"Steel for {Bars.Steel/HomeShape.FrameKg+gone} of {Frames} frames{(Distant(site,Price)?". Your ship is too far away":"")}":
+            Price.Kg>Bars.Steel?$"Steel for {Bars.Steel/HomeShape.FrameKg+gone} of {Frames} frames{(ShipHint(site,Price) is string hint?". "+hint:"")}":
             lacking>0?$"{RefusalText(lack)}. {(lacking==1?"One piece is":$"{lacking} pieces are")} left out":
             rectangle && grown!=HomeRefusal.None?"It ends here. "+RefusalText(grown):
             rectangle && beyond?$"{Side} by {Side} cells in one go. Add the next one beside it":
             rectangle && gone>0?$"{gone} steel wall{(gone==1?"":"s")} inside {(gone==1?"goes":"go")} away":
-            Whole.Beyond(new HomeCost(Stock)+Bars) is { Kg:>0 } lacks?$"{lacks.Words} missing. {(Distant(site,lacks)?"Your ship is too far away to help":"The frame stands and waits for you")}":
+            Whole.Beyond(new HomeCost(Stock)+Bars) is { Kg:>0 } lacks?$"{lacks.Words} missing. {(ShipHint(site,lacks)??"The frame stands and waits for you")}":
             joining && !rectangle?Joined:
             game.Creative?"Stands as a frame. Hold E to close":$"Stands as a frame for {Price.Words}";
 

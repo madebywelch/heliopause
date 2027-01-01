@@ -146,10 +146,10 @@ export default {
       },
     },
     {
-      // Runtime/RoofWindow.cs (AimRoof, ClimbWindow), DoorHabits.cs (DoorUse, Linger).
+      // Runtime/RoofWindow.cs (AimRoof, Tick, Duration, ByHand), DoorHabits.cs (DoorUse, Linger).
       heading: "Open the roof window",
       keywords: ["skylight", "stuck hatch", "guest"],
-      body: "Once Swift has landed, look up beside the bunk. Aim at the small plate on the window frame and press E to open the window. Guests can do this too. Hold E and release over “Auto-close on”. The window closes once everyone is clear. Repeat to turn it off.",
+      body: "Once Swift has landed, look up beside the bunk. Aim at the small plate on the window frame and press E to open the window. Guests can do this too. Hold E and release over “Auto-close on”. The window closes once everyone is clear. Repeat to turn it off.\nWhen Swift’s power pack is empty, the plate goes dark and the window won’t close by itself. Press E at the plate to move the window by hand at half speed.\nFrom the roof, aim at the pane to open the window, the rim to close it or the centre to climb in. Press E.",
       picture: {
         src: "/swift-roof.webp",
         alt: "Blue sky through the cabin roof window. A small dark plate sits beside the frame.",

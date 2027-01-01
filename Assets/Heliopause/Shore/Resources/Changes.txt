@@ -1,3 +1,8 @@
+0485
+- The power post recipe shows how to use Swift's blocks on HOLD
+- The ore quest shows how to turn and when to climb above trees
+- Find graphite shows how much deeper to dig at the mark
+
 0484
 - Tab shows the ground grid for 15 s. It comes on in poor visibility
 - Vesper's river forks curve more and stay blue-green in flight

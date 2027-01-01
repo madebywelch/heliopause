@@ -1,4 +1,5 @@
-// Runtime/HomeShape.cs, HomePower.cs, HomeSources.cs, HomeLedger.cs, HomeWheel.cs (DrawCost), Almanac.cs (BuildRequirements).
+// Runtime/Substance.cs (Print.Table), Crafting.cs (Begin, Take), HomeCraft.cs (Destination).
+// Runtime/HomeShape.cs, HomePower.cs, HomeSources.cs, HomeLedger.cs.
 import { flow, photos } from "../../lib/home";
 import { fitting } from "../../lib/stock";
 // Runtime/FreightBoard.cs (Review purchase).
@@ -10,7 +11,7 @@ export default {
   hero: photos.press,
   summary: "A soil press uses spare solar or wind power to turn soil into building blocks.",
   action:
-    "With the Builder in hand, hold Q and choose Soil press on the Machines page. Set it on dry earth within cable reach of the deck.",
+    "Print a Soil press aboard Swift. Choose Take, equip it from your belt and place it on dry earth within cable reach of the deck.",
   facts: [
     fitting("Press", "Materials"),
     ["Maximum output", "300", "blocks/h"],
@@ -25,11 +26,8 @@ export default {
     },
     {
       heading: "Read the power cost",
-      body: "The Builder and the in-game Almanac show “−1.5 kW · spare sun/wind” beside the materials. That’s the most the press can use. With less power to spare, it makes blocks more slowly.",
-      picture: {
-        src: "/0447-press.webp",
-        alt: "Soil press selected on the Machines wheel. Below 100 blocks, 15 steel and 5 wire, the power line reads −1.5 kW · spare sun/wind.",
-      },
+      body: "The press uses up to 1.5 kW of spare solar or wind power. With less to spare, it makes blocks more slowly.",
+      picture: photos.wind,
     },
     {
       heading: "If the press is idle",

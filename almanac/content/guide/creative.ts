@@ -60,10 +60,10 @@ export default {
     {
       // JourneyStart.cs, HomeWheel.cs (WheelCentre).
       heading: "Build for free",
-      body: "Choose Creative from the main menu to start a free building flight. Confirming Replace & start ends your current flight and keeps a backup. Step outside Swift, press 8 for the Builder and hold Q. Point at a part to see “Free”. In New journey, press 2 for the Builder and check the material cost instead.",
+      body: "Choose Creative from the main menu to start a free building flight. Confirming Replace & start ends your current flight and keeps a backup. Step outside Swift, press 8 for the Builder and hold Q. Point at Room on the Shell page to see “Free”. In New journey, press 2 for the Builder and check the material cost instead.",
       picture: {
-        src: "/0406-wheel.webp",
-        alt: "The Builder wheel shows Battery for free in Creative.",
+        src: "/tool-builder.webp",
+        alt: "The Builder previews a wall before placement.",
       },
     },
     {

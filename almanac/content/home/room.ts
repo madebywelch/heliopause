@@ -1,3 +1,4 @@
+// Runtime/HomeCraft.cs (HomeRecipe.Choices, Destination), HomeBuild.cs. Substance.cs (Print.Table), Crafting.cs (Begin, Take), HomeCraft.cs (Destination).
 // Runtime/HomeFrames.cs, HomeWheel.cs, HomeShape.cs, HomeBuild.cs, HomeBoard.cs, HomeField.cs.
 // Torn walls: HomeField.cs (Scour, Refresh, Seal), HomeLedger.cs (Machines).
 import { flow, photos } from "../../lib/home";
@@ -47,7 +48,7 @@ export default {
     {
       // Runtime/HomeWheel.cs, HomeBoard.cs, HomeAir.cs (Night) and HomePower.cs.
       heading: "Heat one room",
-      body: "Choose Wall heater on the Shell page and mount it inside a closed room. Stow the Builder. Face the dial and tap E for Warmer. Hold E and release on Cooler to lower the target, down to Off. The left number shows room temperature. The target is on the right. Below, read current power in kW and the estimated energy in kWh to hold that temperature from sunset to sunrise. Allow extra for warming up. A second heater in the same room stays idle.",
+      body: "At Swift’s printer, choose Wall heater, then Print. Choose Take when it’s ready. Equip it from your belt and mount it inside a closed room. Face the dial and tap E for Warmer. Hold E and release on Cooler to lower the target, down to Off. The left number shows room temperature. The target is on the right. Below, read current power in kW and the estimated energy in kWh to hold that temperature from sunset to sunrise. Allow extra for warming up. A second heater in the same room stays idle.",
       picture: {
         src: "/power-heater.webp",
         alt: "The wall heater reads Steady with both temperatures at 79 °F and a night estimate of 6.3 kWh.",
@@ -57,7 +58,7 @@ export default {
       // Runtime/HomeWheel.cs, HomeBoard.cs, HomeAir.cs (Gas), HomeField.cs (Frosted).
       heading: "Cool a room through an outside wall",
       keywords: ["wall cooler", "frost", "Outlet blocked", "Second unit idle"],
-      body: "Choose Wall cooler on the Habitat page. Mount it inside an outside wall and leave the grille clear outdoors. Only the first heater or cooler in a room runs. Stow the Builder. Tap E for Warmer. Hold E and release on Cooler to lower the target. At either limit, tap E for the direction shown. Heat out shows how much heat goes outside. When the target and room both reach 10 °C (50 °F) or less, frost forms on windows centred within 2.6 m of the cooler.",
+      body: "Print a Wall cooler aboard Swift. Choose Take, equip it from your belt and mount it inside an outside wall and leave the grille clear outdoors. Only the first heater or cooler in a room runs. Tap E for Warmer. Hold E and release on Cooler to lower the target. At either limit, tap E for the direction shown. Heat out shows how much heat goes outside. When the target and room both reach 10 °C (50 °F) or less, frost forms on windows centred within 2.6 m of the cooler.",
       picture: {
         src: "/power-cooler.webp",
         alt: "The cooler holds 41 °F. Frost spreads from the window frame beside it.",
@@ -89,7 +90,7 @@ export default {
     },
     {
       heading: "Read a wall thermometer",
-      body: "Choose Thermometer on the Yard page and mount it facing into the room. Mount it beside a window between rooms to check both sides. Press E to read through the glass and E again to read this side. After MEASURING, look for RISING, STEADY or FALLING below the temperature. OPEN means the thermometer faces no enclosed room.",
+      body: "Print a Thermometer aboard Swift. Choose Take, equip it from your belt and mount it facing into the room. Mount it beside a window between rooms to check both sides. Press E to read through the glass and E again to read this side. After MEASURING, look for RISING, STEADY or FALLING below the temperature. OPEN means the thermometer faces no enclosed room.",
       picture: {
         src: "/home-thermometer.webp",
         alt: "A wall thermometer reads 65 °F and STEADY.",
@@ -97,7 +98,7 @@ export default {
     },
     {
       heading: "Fit out the floor",
-      body: "On the Living page, choose Locker for supplies or Suit closet for suits. The closet stays open. Aim at a suit and tap E to trade it for yours. Hold E and choose Open shelf to reach the gear behind it. Keep furniture clear of the doorway. Turn with the wheel, lift with F, copy with C or hold X to recover materials.",
+      body: "Carry steel in your pack and open Craft. Make a Locker for supplies or a Suit closet for suits. Equip it from your belt and place it clear of the doorway. The closet stays open. Aim at a suit and tap E to trade it for yours. Hold E and choose Open shelf to reach the gear behind it.\nTo move furniture, aim the Builder at it and press F to lift it. Turn it with the mouse wheel and click to set it down.",
       picture: photos.inside,
     },
   ],

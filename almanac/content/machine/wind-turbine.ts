@@ -1,3 +1,4 @@
+// Runtime/Substance.cs (Print.Table), Crafting.cs (Begin, Take), HomeCraft.cs (Destination).
 // Runtime/HomeShape.cs, HomeSources.cs, HomeShape.cs.
 import { flow, photos } from "../../lib/home";
 import { fitting } from "../../lib/stock";
@@ -9,7 +10,7 @@ export default {
   hero: photos.wind,
   summary: "A wind turbine can power your home through the night.",
   action:
-    "With the Builder in hand, hold Q and choose Wind turbine on the Machines page. Pick open ground with room between towers.",
+    "Print a Wind turbine aboard Swift. Choose Take and equip it from your belt. Pick open ground with room between towers.",
   facts: [
     fitting("Turbine", "Materials"),
     ["Steel included", "12", "kg"],

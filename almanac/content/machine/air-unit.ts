@@ -1,3 +1,4 @@
+// Runtime/Substance.cs (Print.Table), Crafting.cs (Begin, Take), HomeCraft.cs (Destination).
 // Runtime/HomeShape.cs, HomeAir.cs, HomePower.cs, Elements.cs, OutsideAir.cs.
 import { flow, photos } from "../../lib/home";
 import { fitting } from "../../lib/stock";
@@ -10,7 +11,7 @@ export default {
   hero: photos.inside,
   summary: "An air unit fills a sealed room and replenishes your suit.",
   action:
-    "With the Builder in hand, hold Q and choose Air unit on the Machines page. Place it on a finished floor indoors.",
+    "Print an Air unit aboard Swift. Choose Take, equip it from your belt and place it on a finished floor indoors.",
   facts: [
     fitting("AirUnit", "Materials"),
     ["Filling", "0.8", "kW"],

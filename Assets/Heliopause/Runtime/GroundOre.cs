@@ -37,6 +37,37 @@ namespace Heliopause
 
         bool surfaceBlock, oreTooClose;
 
+        // Measure from the moving floor at the mark, even while the player
+        // is aiming at the rim. Keep this survey separate from the tool's aim.
+        readonly List<Lode> markedBeds=new();
+        (int world,ulong terrain,double east,double north)? markedSite;
+        internal float? GraphiteDepth(double east,double north)
+        {
+            var site=(World,GroundKey(World),east,north);
+            if(markedSite!=site)
+            {
+                Strata.Near(World,east,north,0,markedBeds);
+                markedSite=site;
+            }
+            var field=GroundLedger.FaceField(World,east,north);
+            var column=field.At(east,north);
+            float top=field.Top(east,north);
+            for(int i=0;i<=60;i++)
+            {
+                float y=top-i*.1f;
+                if(y>column.head) continue;
+                foreach(var body in markedBeds)
+                {
+                    if(body.ore!=Matter.Graphite ||
+                        !body.Holds(new float3((float)(east-body.x),y-body.y,(float)(north-body.z)),column.height-y)) continue;
+                    var sample=field.Evaluate(east,y,north,column);
+                    if(!sample.spoil && sample.distance<=.035f) return i*.1f;
+                    break;
+                }
+            }
+            return null;
+        }
+
         Matter Face(RaycastHit hit,out double3 probe,out bool block)
         {
             block=false;

@@ -1,4 +1,4 @@
-// HomeWheel.cs, HomeShape.cs (HomeCost), HomeSources.cs, HomePower.cs (PanelKW), Maker.cs (Deliver, Pass, Benches.StartOrders).
+// HomeCraft.cs, HomeShape.cs (HomeCost), HomeSources.cs, HomePower.cs (PanelKW), Maker.cs (Deliver, Pass, Benches.StartOrders).
 // Crafting.cs (PromptAt, Begin, Take), MakerDisplay.cs, HomeLedger.cs (Print), Substance.cs (Print.Table: 3 s a bar).
 // Runtime/HomeShape.cs, Maker.cs, MakerFurnace.cs, HomeBoard.cs, HomePower.cs.
 import { photos } from "../../lib/home";
@@ -29,17 +29,17 @@ export default {
     {
       // Runtime/Inventory.cs (DrawPackCraft), HomeCraft.cs, HomeLedger.cs (Fit), HomeBuild.cs.
       heading: "Craft from nearby supplies",
-      body: "On foot, press Tab or D-pad up. Choose Craft if you see storage. Select Furnace. The recipe shows the cost separately from available blocks. These include supplies in your pack, at home and aboard a nearby parked ship. Keep 60 blocks for a power post.\nChoose Craft furnace. If the belt slot left by your shelter crate is free, look there first. Otherwise move the furnace from your pack to the belt. Equip it, aim at the floor and left-click or press R2. Placing it costs no more blocks.\nYou can also build one directly with the Builder under Living.",
+      body: "On foot, press Tab or D-pad up. Choose Craft if you see storage. Select Furnace. The recipe shows the cost separately from available blocks. These include supplies in your pack, at home and aboard a nearby parked ship. Keep 60 blocks for a power post.\nChoose Craft furnace. If the belt slot left by your shelter crate is free, look there first. Otherwise move the furnace from your pack to the belt. Equip it, aim at the floor and left-click or press R2. Placing it costs no more blocks.",
       picture: {
         src: "/0458-craft.webp",
         alt: "Furnace is highlighted in Craft. A copper coil wraps around the pot beside the power post’s cable reel.",
       },
     },
     {
-      // Runtime/HomeWheel.cs (WheelCentre), HomeShape.cs (HomeCost), HomeFire.cs (FireReading), MakerFurnace.cs, MakerDisplay.cs.
+      // Runtime/HomeShape.cs (HomeCost), HomeFire.cs (FireReading), MakerFurnace.cs, MakerDisplay.cs.
+      // JourneyQuests.cs (CheckWorkshop), QuestWindow.cs (furnaceFollowUp).
       heading: "From ore to bars",
-      // Runtime/QuestWindow.cs (furnaceFollowUp).
-      body: "Empty your hands and press E or Square at the furnace.\nAfter you load iron for “A furnace at home”, keep the tray open to see the next quest, Find graphite or Power the furnace.\nEach melt uses one lump of ore. For steel, add one lump of graphite for every four lumps of iron. The furnace uses a quarter of the graphite per melt and keeps the rest. Better ore yields more bars for the same energy.\nWithout power, the screen goes dark and the drawer stops. Ore waits in the tray on the right. With power, it slides down a chute into the open pot. The more power the furnace gets, the brighter the copper coil glows.\nThe screen above the pot shows what’s melting, seconds left, bars ready or what’s missing. When the pot fills, molten metal pours into the mould below. The drawer slides out with the finished bars.",
+      body: "Placing the furnace completes “A furnace at home”. You can leave it empty while you look for graphite.\nEmpty your hands and press E or Square at the furnace. The next quest, “Find graphite” or “Power the furnace”, stays visible while the tray is open.\nEach melt uses one lump of ore. For steel, add one lump of graphite for every four lumps of iron. The furnace uses a quarter of the graphite per melt and keeps the rest. Better ore yields more bars for the same energy.\nWithout power, the screen goes dark and the drawer stops. Ore waits in the tray on the right. With power, it slides down a chute into the open pot. The more power the furnace gets, the brighter the copper coil glows.\nThe screen above the pot shows what’s melting, seconds left, bars ready or what’s missing. When the pot fills, molten metal pours into the mould below. The drawer slides out with the finished bars.",
       picture: photos.hearth,
     },
     {

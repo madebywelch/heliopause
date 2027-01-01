@@ -1,3 +1,4 @@
+// Runtime/HomeCraft.cs (HomeRecipe.Choices, Destination), HomeBuild.cs.
 // Runtime/WayIn.cs (PrepareToolRing), HandsTools.cs, Hands.cs, Inventory.cs (LoadBelt, GripOffer), HomeWheel.cs.
 import { photos } from "../../lib/home";
 
@@ -45,7 +46,7 @@ export default {
     {
       // Runtime/JourneyNext.cs (Ponder, FacingOre), JourneyRecord.cs (clues).
       heading: "First ore and first shelter",
-      body: "In a solo New journey with hints on, face exposed ore before collecting any. If you need to switch to Dig, hold backquote (`), move up and release. The hint clears when you switch. At an ore mark with Dig ready, the hint tells you to dig down. Near a shelter without a furnace, watch for the hint to draw the Builder.",
+      body: "In a solo New journey with hints on, face exposed ore before collecting any. If you need to switch to Dig, hold backquote (`), move up and release. The hint clears when you switch. At an ore mark with Dig ready, the hint tells you to dig down.",
       picture: {
         src: "/tool-ring.webp",
         alt: "The ring shows Dig above Cancel, Look on the left and Scan on the right.",
@@ -81,7 +82,7 @@ export default {
     },
     {
       heading: "From shelter to furnace",
-      body: "Unfold the building crate on flat ground. With the Builder in hand, hold Q or L1 for parts. Choose Furnace on the Living page and place it on the shelter floor with the left mouse button or R2. In a journey, the furnace uses 110 blocks from nearby supplies. In Creative the parts are free. To collect oil, take a canister.",
+      body: "Unfold the building crate on flat ground. Press Tab or D-pad up, open Craft and make a Furnace. Equip it from your belt. Aim at the shelter floor and left-click or press R2. In a journey, the furnace uses 110 blocks from nearby supplies. In Creative the parts are free. To collect oil, take a canister.",
       picture: photos.furnace,
     },
     {

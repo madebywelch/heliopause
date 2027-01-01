@@ -20,12 +20,12 @@ export default {
   },
   sections: [
     {
-      // Runtime/HomeWheel.cs, HomeBoard.cs (OilPrompt), HomeLedger.cs (Oil), JourneyQuests.cs (Workshop).
+      // Runtime/HomeCraft.cs, HomeBoard.cs (OilPrompt), HomeLedger.cs (Oil), JourneyQuests.cs (Workshop).
       heading: "Fill the tank",
-      body: "With the Builder, hold Q and choose Oil tank on the Yard page. Release Q and click a clear patch of floor. Hold an oil canister and aim at the red inlet. Press E to pour. The tank shows grams and the canister shows litres.\nThe first pour completes “Oil at home” for your crew, even before you make the Hand lamp. Drawing the oil back out keeps the quest complete.",
+      body: "Carry the steel in your pack. Press Tab or D-pad up, open Craft and make an Oil tank. Equip it from your belt and click a clear patch of floor. Hold an oil canister and aim at the red inlet. Press E to pour. The tank shows grams and the canister shows litres.\nThe first pour completes “Oil at home” for your crew, even before you make the Hand lamp. Drawing the oil back out keeps the quest complete.",
       picture: {
-        src: "/tool-builder.webp",
-        alt: "The Builder shows how many blocks are left as a pilot lines up a wall.",
+        src: "/drawing-0471-blocks.webp",
+        alt: "Park within 60 m of home to use blocks aboard Swift or within 150 m of SITE to buy more.",
       },
     },
     {

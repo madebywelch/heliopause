@@ -1,4 +1,5 @@
-// Runtime/HomeWheel.cs, HomeShape.cs (Kg, HomeCost.Of), HomeBoard.cs, Items.cs.
+// Runtime/HomeCraft.cs (HomeRecipe.Choices, Destination), HomeBuild.cs.
+// Runtime/HomeShape.cs (Kg, HomeCost.Of), HomeBoard.cs, Items.cs.
 // Runtime/HomeCompost.cs (Step, Warm), HomeYard.cs, HomeField.cs (Working), Substance.cs.
 import { blocks } from "../../lib/stock";
 
@@ -10,7 +11,7 @@ export default {
   summary:
     "A compost bin turns dung and either dry cuttings or Cellarbread into compost on Vesper.",
   action:
-    "With the Builder in hand, hold Q and choose Compost bin on the Yard page. Click a clear patch of deck.",
+    "Open Craft in your pack and make a Compost bin. Equip it from your belt and click a clear patch of deck.",
   facts: [
     blocks("Compost"),
     ["Outside air", "above 0", "°C"],

@@ -1,3 +1,4 @@
+// Runtime/Substance.cs (Print.Table), Crafting.cs (Begin, Take), HomeCraft.cs (Destination).
 // Runtime/HomeShape.cs, HomePower.cs.
 import { flow, photos } from "../../lib/home";
 import { fitting } from "../../lib/stock";
@@ -9,7 +10,7 @@ export default {
   hero: photos.battery,
   summary: "A battery stores spare power for calm weather, storms and darkness.",
   action:
-    "With the Builder in hand, hold Q and choose Battery on the Machines page. Place it on a finished deck and check the home panel for charging.",
+    "Print a Battery aboard Swift. Choose Take, equip it from your belt and place it on a finished deck. Check the home panel for charging.",
   facts: [
     fitting("Battery", "Materials"),
     ["Steel included", "4", "kg"],

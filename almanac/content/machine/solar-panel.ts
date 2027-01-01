@@ -1,3 +1,4 @@
+// Runtime/Substance.cs (Print.Table), Crafting.cs (Begin, Take), HomeCraft.cs (Destination).
 // Runtime/HomeShape.cs, HomeSources.cs, HomeLedger.cs.
 import { flow, photos } from "../../lib/home";
 import { fitting } from "../../lib/stock";
@@ -9,7 +10,7 @@ export default {
   hero: photos.solar,
   summary: "A solar panel tracks the sun and turns daylight into power.",
   action:
-    "With the Builder in hand, hold Q and choose Solar panel on the Machines page. Compare the next 12 hours at several spots before clicking.",
+    "Print a Solar panel aboard Swift. Choose Take and equip it from your belt. Compare the next 12 hours of sunlight at several spots before placing it.",
   facts: [
     fitting("Solar", "Single panel"),
     ["Glass included", "6", "kg"],

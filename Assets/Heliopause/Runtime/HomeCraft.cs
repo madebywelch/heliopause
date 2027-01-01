@@ -47,8 +47,10 @@ namespace Heliopause
         int shelterSlot=-1;
         internal int CaseSlot => HomeRecipe.Destination(game.Pack.Store,shelterSlot);
 
-        internal HomeRecipe Recipe(HomeKind kind) =>
-            Ledger.Recipe(game.FreightPeer,kind,Field,game.Pack.Store,shelterSlot,out _);
+        internal HomeRecipe Recipe(HomeKind kind) => Recipe(kind,out _);
+
+        internal HomeRecipe Recipe(HomeKind kind,out HomeSite home) =>
+            Ledger.Recipe(game.FreightPeer,kind,Field,game.Pack.Store,shelterSlot,out home);
 
         internal HomeRefusal Craft(HomeKind kind)
         {
