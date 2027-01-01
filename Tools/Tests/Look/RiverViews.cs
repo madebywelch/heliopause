@@ -1,6 +1,9 @@
 using System;
 using System.Collections;
 using System.Reflection;
+using System.Collections.Generic;
+using UnityEditor;
+using UnityEngine.Profiling;
 using UnityEngine;
 
 namespace Heliopause
@@ -10,6 +13,30 @@ namespace Heliopause
         [LookView("vesper-river")]
         static IEnumerator VesperRiver(Vector3 spot,Vector3 light)
         {
+            return ChannelView(false,false);
+        }
+
+        [LookView("river-flight")]
+        static IEnumerator RiverFlight(Vector3 spot,Vector3 light) => ChannelView(true,false);
+
+        [LookView("river-mouth")]
+        static IEnumerator RiverMouth(Vector3 spot,Vector3 light) => ChannelView(true,false,true);
+
+        [LookView("river-flight-cost")]
+        static IEnumerator RiverFlightCost(Vector3 spot,Vector3 light) => ChannelView(true,true);
+
+        static IEnumerator ChannelView(bool flight,bool timing,bool mouth=false)
+        {
+            if(flight)
+            {
+                var low=FlightSettings.Parse(game.Settings.Write());
+                low.Choose("Low");
+                low.Revision++;
+                game.Settings=low;
+                PictureOptions.Forced=true;
+                yield return Frames(4);
+                PictureOptions.Forced=false;
+            }
             Helmet(false);
             game.enabled=false;
             game.SelectTerrain(4);
@@ -19,7 +46,39 @@ namespace Heliopause
             double e=0,n=0;
             float level=0;
             Vector2 ahead=default;
-            for(int k=0;k<60000 && ahead==default;k++)
+            if(mouth)
+            {
+                // Follow wet contact triangles into zero standing water with
+                // the bed still submerged. Reject isolated shallow pools.
+                for(int k=0;k<180000 && ahead==default;k++)
+                {
+                    e=dice.Next(-45000,45000)*4;
+                    n=dice.Next(-45000,45000)*4;
+                    var start=OceanWorld.RiverTriangle(e,n);
+                    if(start.y is <.08f or >3 || start.x>start.y-1.5f) continue;
+                    for(int i=0;i<16;i++)
+                    {
+                        float a=i*Mathf.PI/8;
+                        var d=new Vector2(Mathf.Cos(a),Mathf.Sin(a));
+                        Vector2 At(int m) => OceanWorld.RiverTriangle(e+d.x*m,n+d.y*m);
+                        if(At(240).y>0 || At(240).x>-2 || At(540).x>-5 || At(-48).y<=start.y) continue;
+                        int crossing=0;
+                        bool wet=true;
+                        for(int m=-48;m<=240;m+=4)
+                        {
+                            var c=At(m);
+                            if(c.x>c.y-.35f) { wet=false; break; }
+                            if(c.y==0 && crossing==0) crossing=m;
+                        }
+                        if(!wet || crossing<=0) continue;
+                        Debug.Log($"LOOK mouth {e},{n} stage {start.y} sea at {crossing} m bed {At(crossing).x}");
+                        ahead=d;
+                        level=start.y;
+                        break;
+                    }
+                }
+            }
+            else for(int k=0;k<60000 && ahead==default;k++)
             {
                 e=dice.Next(-30000,30000)*4+1.25;
                 n=dice.Next(-30000,30000)*4+2.5;
@@ -33,15 +92,17 @@ namespace Heliopause
                     if(Wet(e+d.x*45,n+d.y*45) && Wet(e+d.x*88,n+d.y*88) &&
                         !Wet(e-d.y*32,n+d.x*32) && Wet(e+d.y*24,n-d.x*24))
                     {
+                        if(flight && (!Wet(e+d.x*175,n+d.y*175) || !Wet(e+d.x*310,n+d.y*310) ||
+                            !Wet(e+d.x*490,n+d.y*490))) continue;
                         ahead=d;
                         break;
                     }
                 }
             }
-            if(ahead==default) throw new InvalidOperationException("No inland channel found");
+            if(ahead==default) throw new InvalidOperationException("No matching channel found");
             var chart=new TerrainChart();
             float remote=-chart.Elevation(e,n,4);
-            game.Local.ManualEntry(e/OceanWorld.Radius,n/OceanWorld.Radius,level+46,Vector3.zero);
+            game.Local.ManualEntry(e/OceanWorld.Radius,n/OceanWorld.Radius,level+(flight?118:46),Vector3.zero);
             game.StopTurn(Quaternion.identity);
             game.weather.DebugPanel.Set(game,WeatherPreset.Live);
             game.weather.DebugPanel.Set(game,WeatherPreset.Clear);
@@ -62,8 +123,108 @@ namespace Heliopause
             Debug.Log($"LOOK river {e},{n} level {level} streamed {streamed} remote {remote} chart {-chart.Elevation(e,n,4)} hull {hull} suit/CrewSuit {suit} animal {animal} fetch {OceanWorld.Coast(e,n).y}");
             var eye=Place(e-ahead.x*24-ahead.y*12,n-ahead.y*24+ahead.x*12,level+22);
             var target=Place(e+ahead.x*42,n+ahead.y*42,level);
-            yield return Still("vesper-river",eye,target,Vector3.up,57);
+            if(!flight) yield return Still("vesper-river",eye,target,Vector3.up,57);
+            else
+            {
+                Vector3 Along(float forward,float left,float rise) =>
+                    Place(e+ahead.x*forward-ahead.y*left,n+ahead.y*forward+ahead.x*left,level+rise);
+                var mesh=game.weather.Islands.River;
+                if(!mesh) throw new InvalidOperationException("Missing river strip");
+                Debug.Log($"LOOK reach {ahead} vertices {mesh.vertexCount} indices {mesh.GetIndexCount(0)} mesh bytes {Profiler.GetRuntimeMemorySizeLong(mesh)}");
+                if(timing)
+                {
+                    var islands=game.weather.Islands;
+                    var flags=BindingFlags.Instance|BindingFlags.NonPublic;
+                    T Field<T>(string key) => (T)typeof(IslandStream).GetField(key,flags).GetValue(islands);
+                    int bytes=12*Field<List<Vector3>>("channel").Capacity+8*Field<List<Vector2>>("slopes").Capacity+
+                        4*(Field<List<int>>("waterFaces").Capacity+Field<int[]>("waterIndex").Length);
+                    // Rebuild the published tiles in place. This is a publication
+                    // cost, measured separately from steady camera frame times.
+                    var trace=(Action<int,int>)typeof(IslandStream).GetMethod("TraceWater",flags)
+                        .CreateDelegate(typeof(Action<int,int>),islands);
+                    int x=Field<int>("riverX"), z=Field<int>("riverZ");
+                    var watch=new System.Diagnostics.Stopwatch();
+                    var times=new List<double>();
+                    for(int k=0;k<32;k++)
+                    {
+                        watch.Restart();
+                        trace(x,z);
+                        watch.Stop();
+                        times.Add(watch.Elapsed.TotalMilliseconds);
+                        yield return Frames(1);
+                    }
+                    times.Sort();
+                    Debug.Log($"LOOK reach managed buffers {bytes} bytes rebuild CPU median {times[16]:F3} p95 {times[30]:F3} ms");
+                }
+                IEnumerator View(string name,Vector3 from,Vector3 to,float fov)
+                {
+                    if(!timing) return Still(name,from,to,Vector3.up,fov);
+                    return MeasureReach(name,from,to,fov);
+                }
+                if(mouth) yield return View("river-mouth",Along(-95,36,89),Along(130,0,0),58);
+                else
+                {
+                    yield return View("river-bank",Along(-8,16,4),Along(53,0,0),61);
+                    yield return View("river-flight",Along(-42,53,119),Along(252,0,0),55);
+                    if(!timing)
+                    {
+                        var camera=game.eyes;
+                        var home=(camera.transform.position,camera.transform.rotation,camera.fieldOfView);
+                        camera.fieldOfView=55;
+                        for(int frame=1;frame<=120;frame++)
+                        {
+                            float t=frame/120f;
+                            var from=Along(-42+224*t,53-45*t,119-58*t);
+                            var to=Along(252+100*t,0,0);
+                            camera.transform.SetPositionAndRotation(from,Quaternion.LookRotation(to-from,Vector3.up));
+                            yield return Frames(1);
+                            if(frame==60 || frame==120) Save($"river-approach-{frame}");
+                        }
+                        (camera.transform.position,camera.transform.rotation,camera.fieldOfView)=home;
+                    }
+                }
+            }
             game.enabled=true;
+        }
+
+        static IEnumerator MeasureReach(string name,Vector3 from,Vector3 to,float fov)
+        {
+            var camera=game.eyes;
+            camera.transform.SetPositionAndRotation(from,Quaternion.LookRotation(to-from,Vector3.up));
+            camera.fieldOfView=fov;
+            var strip=game.weather.sea.transform.Find("River").GetComponent<MeshRenderer>();
+            var cpu=new List<double>[] {new(),new()};
+            var gpu=new List<double>[] {new(),new()};
+            var timing=new FrameTiming[1];
+            // Keep ground, atlas, sea and camera frozen. With the strip
+            // hidden, leave _RiverActive set so the ocean cannot replace it.
+            for(int round=0;round<8;round++)
+            {
+                int on=round%2;
+                strip.enabled=on==1;
+                Shader.SetGlobalFloat("_RiverTreeOn",on);
+                yield return Frames(24);
+                while(ShaderUtil.anythingCompiling) yield return Frames(1);
+                for(int frame=-12;frame<50;frame++)
+                {
+                    FrameTimingManager.CaptureFrameTimings();
+                    yield return Frames(1);
+                    if(frame<0 || FrameTimingManager.GetLatestTimings(1,timing)==0 || timing[0].gpuFrameTime<=0) continue;
+                    cpu[on].Add(timing[0].cpuMainThreadFrameTime);
+                    gpu[on].Add(timing[0].gpuFrameTime);
+                }
+            }
+            void Report(string unit,List<double>[] samples)
+            {
+                foreach(var list in samples) list.Sort();
+                foreach(int percentile in new[]{50,95})
+                {
+                    double At(int on) => samples[on][samples[on].Count*percentile/100];
+                    Debug.Log($"LOOK reach Low {Screen.width}x{Screen.height} {name} {unit} p{percentile} off {At(0):F3} on {At(1):F3} delta {At(1)-At(0):F3} ms n={samples[0].Count}/{samples[1].Count}");
+                }
+            }
+            Report("CPU main",cpu);
+            Report("GPU",gpu);
         }
     }
 }

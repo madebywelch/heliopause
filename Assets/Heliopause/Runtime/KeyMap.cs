@@ -68,7 +68,6 @@ namespace Heliopause
             new(Place.Helm,"ship.warp","Warp",Key.J),
             new(Place.Helm,"ship.time","Fast time in orbit",Key.T),
             new(Place.Helm,"ship.stand","Leave the helm",Key.F),
-            new(Place.Helm,"ship.radar","Terrain radar",Key.Period),
             new(Place.Helm,"ship.pulse","Scan pulse",Key.Tab),
             new(Place.Helm,"ship.scanMode","Scanner mode",Key.N),
             new(Place.Helm,"ship.point","Pointer for the screens",Key.LeftAlt),

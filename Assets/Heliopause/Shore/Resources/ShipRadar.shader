@@ -17,7 +17,9 @@ Shader "Heliopause/Terrain radar"
             TEXTURE2D(_Pane);
             float4x4 _Deck;
             float4 _Origin, _Limits;
-            float _Caution;
+            float4 _Ring, _LastRing; // centre, seconds since the pulse met the ground, seconds to the rim
+            float4 _Sweep;           // reach of both, draws its own front, share without a pulse
+            float _Caution, _Below;  // _Below: height of the ground under the ship
             half4 _Dry, _Steep, _Wave, _Water;
 
             float4 Vert(uint id : SV_VertexID) : SV_POSITION
@@ -36,53 +38,93 @@ Shader "Heliopause/Terrain radar"
                 return max(ink.x,ink.y);
             }
 
+            // Match GroundGrid.Shown.
+            float Swept(float2 p,float4 ring,float reach)
+            {
+                float away=length(p-ring.xy)/reach;
+                float since=ring.z-ring.w*sqrt(min(1,away));
+                return ring.w<=0 || away>1 ? 0 : smoothstep(0,.35,since)*(1-smoothstep(15,18,since))*(1-smoothstep(.93,1,away));
+            }
+
+            float Depth(int2 at) { return LOAD_TEXTURE2D(_RadarDepth,at).r; }
+            float4 Around(int2 at,int k)
+            {
+                return float4(Depth(at-int2(k,0)),Depth(at+int2(k,0)),Depth(at-int2(0,k)),Depth(at+int2(0,k)));
+            }
+            float Bend(float4 by,float raw) { return max(abs(by.x+by.y-2*raw),abs(by.z+by.w-2*raw))/max(raw,1e-9); }
+            float3 Seen(float2 at,float raw)
+            {
+                return ComputeWorldSpacePosition(at/_ScaledScreenParams.xy,raw,UNITY_MATRIX_I_VP);
+            }
+
             half4 Frag(float4 at : SV_POSITION) : SV_Target
             {
                 float2 uv=at.xy/_ScaledScreenParams.xy;
+                int2 here=int2(at.xy);
                 float pane=SAMPLE_TEXTURE2D_LOD(_Pane,sampler_LinearClamp,uv,0).r;
-                float raw=LOAD_TEXTURE2D(_RadarDepth,int2(at.xy)).r;
+                float raw=Depth(here);
                 float3 world=ComputeWorldSpacePosition(uv,raw,UNITY_MATRIX_I_VP);
                 float3 p=mul((float3x3)_Deck,world);
                 float range=length(world-_WorldSpaceCameraPos);
                 float3 dx=ddx(p), dy=ddy(p);
-                float2 pixel=max(.0001,sqrt(dx.xz*dx.xz+dy.xz*dy.xz));
-                float3 n=cross(dx,dy);
-                float up=abs(n.y)*rsqrt(max(1e-20,dot(n,n)));
-                float radius=length(p.xz);
+                float scale=max(.85,_ScaledScreenParams.y/1080);
+                float away=length(p.xz-_Ring.xy);
+                float edge=_Sweep.x*pow(saturate(_Ring.z/max(.01,_Ring.w)),2);
                 // A discontinuity at the window rim can be kilometres wide.
                 // Never widen the pulse to match it.
-                float front=(_Origin.w-radius)/clamp(fwidth(radius),.01,max(.1,.02*range));
+                float front=(edge-away)/clamp(fwidth(away),.01,max(.1,.02*range));
+                float wave=_Ring.z>0 && _Ring.z<_Ring.w ? .7*_Sweep.z*saturate(1.3*scale-abs(front)) : 0;
+                float radius=length(p.xz);
+                float shown=max(_Sweep.w*(1-smoothstep(800,1100,radius)),
+                    max(Swept(p.xz,_Ring,_Sweep.x),Swept(p.xz,_LastRing,_Sweep.y)));
+                clip(min(pane-.8,2400-range));
+                clip(max(shown,wave)-.004);
+
+                // Reversed depth is linear on the screen across a plane. Leaves, trunks and
+                // roof edges bend it, by about their height over the ground behind them. The
+                // wider look finds leaves that lie flat for a few pixels.
+                int k=max(1,(int)round(scale));
+                int span=4*k;
+                float4 by=Around(here,k), wide=Around(here,span);
+                float bend=max(Bend(by,raw),.6*Bend(wide,raw));
+                float drop=max(.05*range,mul((float3x3)_Deck,_WorldSpaceCameraPos).y-p.y);
+                float3 n=mul((float3x3)_Deck,cross(Seen(at.xy+float2(span,0),wide.y)-Seen(at.xy-float2(span,0),wide.x),
+                    Seen(at.xy+float2(0,span),wide.w)-Seen(at.xy-float2(0,span),wide.z)));
+                float up=abs(n.y)*rsqrt(max(1e-20,dot(n,n)));
+                float ground=(1-smoothstep(.25,.7,bend*drop))*smoothstep(.12,.25,up);
+                // The bow and the legs are not land.
+                bool own=radius<9;
+                if(own && p.y>_Below+1) ground=0;
+
+                float2 pixel=max(.0001,sqrt(dx.xz*dx.xz+dy.xz*dy.xz));
                 float tide=p.y+_Origin.y-_Limits.y;
                 float coast=abs(tide)/max(.001,fwidth(p.y));
-                float edge=fwidth(range);
-                clip(min(pane-.8,2400-range));
-                clip(front+1);
-
                 // Only the footprint below the ship has a four-leg reading.
                 bool feet=radius<8 && _Limits.z<80;
                 bool wet=tide<0 || (feet && _Limits.w>0);
-                bool caution=feet ? _Caution>0 : up<_Limits.x;
-                float scale=max(.85,_ScaledScreenParams.y/1080);
-                float weight=(caution && !wet?1.5:1)*scale;
-                float lod=clamp(log2(max(1,range/42)),0,7);
-                float pitch=2*exp2(floor(lod));
+                // Blades of grass and leaves lean every way. A steep slope is smooth.
+                bool caution=feet ? _Caution>0 : up<_Limits.x && Bend(wide,raw)*drop<.12;
+                float weight=(caution && !wet?1.2:.8)*scale;
+                float lod=clamp(log2(max(1,range/56)),0,7);
+                float pitch=4*exp2(floor(lod));
                 float2 cell=p.xz+_Origin.xz;
                 float stroke=lerp(Grid(cell,pixel,pitch,weight,wet),Grid(cell,pixel,pitch*2,weight,wet),
                     smoothstep(0,1,frac(lod)));
-                float alpha=stroke*(wet?.65:caution?.72:.45);
+                float alpha=stroke*ground*(wet?.45:caution?.5:.4);
                 half3 ink=wet?_Water.rgb:caution?_Steep.rgb:_Dry.rgb;
-                if(coast<1.3 && edge<.05*range)
+                if(coast<1.3 && ground>.5)
                 {
                     ink=_Water.rgb;
-                    alpha=max(alpha,.85*saturate(1.3-coast));
+                    alpha=max(alpha,.6*saturate(1.3-coast));
                 }
-                // Depth breaks trace roofs, hulls and trunks even between grid lines.
-                if(edge>max(.25,range*.035) && edge<range && !wet)
+                // Only the outline of what stands high enough near the ship to hit it.
+                float behind=raw/max(1e-9,min(min(by.x,by.y),min(by.z,by.w)))-1;
+                if(!own && range<35 && p.y>_Below+1.5 && behind*range>2)
                 {
                     ink=_Steep.rgb;
-                    alpha=.72;
+                    alpha=.5;
                 }
-                float wave=.85*saturate(1.4*scale-abs(front));
+                alpha*=shown;
                 if(wave>alpha) { ink=_Wave.rgb; alpha=wave; }
                 return half4(ink,alpha*(1-smoothstep(1800,2400,range)));
             }

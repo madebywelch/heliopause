@@ -104,10 +104,7 @@ namespace Heliopause
             {
                 int at=text.IndexOf(keys,StringComparison.Ordinal);
                 if(at<0) continue;
-                string phrase=own;
-                if(game.Settings.radarButton==Btn.Cross) phrase=phrase.Replace("{Cross} keeps the speed.","Cruise is in More.");
-                if(game.Settings.radarButton==Btn.L3) phrase=phrase.Replace("{L3} ONLY BOOSTS","BOOST IS IN MORE");
-                text=text[..at]+Fill(phrase)+text[(at+keys.Length)..];
+                text=text[..at]+Fill(own)+text[(at+keys.Length)..];
             }
             words.Clear();
             for(int i=0;i<text.Length;)
@@ -220,7 +217,7 @@ namespace Heliopause
             foreach(var r in Rows)
             {
                 if(r.Act!=act || (r.On & on)==0 || now && r.When?.Invoke(game)==false) continue;
-                var button=game.Settings.Physical(on,r);
+                var button=game.Settings.Physical(on,r.Btn);
                 string sign=Sign(button==Btn.List?Btn.Down:button).ToString();
                 return button==Btn.List?"="+sign:r.Hold>0?"+"+sign:sign;
             }

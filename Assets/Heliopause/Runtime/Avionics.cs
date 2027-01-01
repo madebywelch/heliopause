@@ -24,44 +24,13 @@ namespace Heliopause
         bool habitatAir;
         public bool LifeSupport => AirOnFlight ? game.pointer.AirFocused : habitatAir;
         const int LimiterFocus=28, BackFocus=29, WorldFocus=30, SealFocus=31, AirFocus=32, ServiceFocus=33,
-            DropFocus=34, RampFocus=35, TerrainFocus=36, RadarFocus=37, LampsFocus=38, SafeFocus=39, LifeFocus=40;
+            DropFocus=34, RampFocus=35, TerrainFocus=36, LampsFocus=38, SafeFocus=39, LifeFocus=40;
         float SafetyWidth => game.Route.DestinationSet?117:156;
         Rect SafeTab => new(-81+SafetyWidth,-146,SafetyWidth,34);
-        Rect TerrainTab => ShowRadarControls?new(-86,-146,SafetyWidth,34):
+        Rect TerrainTab => ShowFlightTabs?new(-86,-146,SafetyWidth,34):
             new(game.Route.DestinationSet?-72:18,-146,217,34);
-        static readonly Rect LampsTab=new(-235,-146,80,34), RadarTab=new(-150,-146,59,34);
-        bool ShowRadarControls => !game.InOrbit && game.Seat==Expedition.Station.Helm && game.Crew?.Visiting!=true;
-        bool radar;
-        float startedRadar;
-        internal bool RadarVisible => radar && ScreensOn && ShowRadarControls && !game.Exterior &&
-            !game.ChangingSeat && !game.Map.Open && !game.AtTitle && !game.Lost && !game.CraneSeen;
-        internal void ToggleRadar()
-        {
-            if(!ScreensOn || !ShowRadarControls || game.Exterior) return;
-            radar=!radar;
-            game.RadarUsed();
-            startedRadar=Time.time;
-            game.SwitchSound(radar);
-            next=0;
-        }
-
-        internal void RadarReadings(Material ink)
-        {
-            double r=OceanWorld.Radius;
-            float slope=Vector3.Angle(game.Local.GroundNormal,Vector3.up);
-            ink.SetFloat("_Caution",TerrainChart.LandingCaution(slope,chart.DryPads(game))?1:0);
-            ink.SetColor("_Dry",White);
-            ink.SetColor("_Steep",Gold);
-            ink.SetColor("_Water",TerrainChart.Shore);
-            ink.SetColor("_Wave",Cyan);
-            ink.SetMatrix("_Deck",Matrix4x4.Rotate(game.Rotation));
-            // Keep the origin small enough to retain centimetres. Every pitch divides 4096.
-            ink.SetVector("_Origin",new Vector4((float)(game.Latitude*r%4096),game.Local.Position.y,
-                (float)(game.SurfaceAngle*r%4096),Mathf.Min(4000,(Time.time-startedRadar)*850)));
-            ink.SetVector("_Limits",new Vector4(Mathf.Cos(TerrainChart.MaxSlope*Mathf.Deg2Rad),
-                OceanWorld.HasSea(OceanWorld.World)?OceanWorld.Waterline(game.Latitude*r,game.SurfaceAngle*r)-OpenOcean.Draft:-1e6f,
-                game.Local.Clearance,game.WaterSite?1:0));
-        }
+        static readonly Rect LampsTab=new(-235,-146,144,34);
+        bool ShowFlightTabs => !game.InOrbit && game.Seat==Expedition.Station.Helm && game.Crew?.Visiting!=true;
         bool ShowTerrainSwitch => TerrainControl && (game.pointer.Free || game.pointer.MapFocused);
         bool TerrainControl => CanSurvey && !WorldSurvey && !WeatherChart && !LifeMap;
 
@@ -76,7 +45,7 @@ namespace Heliopause
 
         internal void ToggleSafe()
         {
-            if(!ScreensOn || !TerrainControl || !ShowRadarControls) return;
+            if(!ScreensOn || !TerrainControl || !ShowFlightTabs) return;
             game.Settings.safeAutopilot=!game.Settings.safeAutopilot;
             if(!Application.isBatchMode) game.Settings.Save();
             game.SwitchSound(game.Settings.safeAutopilot);
@@ -85,10 +54,9 @@ namespace Heliopause
 
         void TerrainSwitch(Panel p)
         {
-            if(ShowRadarControls)
+            if(ShowFlightTabs)
             {
                 Tab(p,LampsTab,LampsFocus,"LANDING",game.systems.IsOn("Landing"));
-                Tab(p,RadarTab,RadarFocus,"RADAR",radar);
                 bool safe=game.Settings.safeAutopilot;
                 Tab(p,SafeTab,SafeFocus,safe?"SAFE AUTOPILOT ON":"SAFE AUTOPILOT OFF",safe);
             }
@@ -292,9 +260,8 @@ namespace Heliopause
                 {
                     if(WorldTab.Contains(nav)) focus=WorldFocus;
                     else if(LifeTab.Contains(nav)) focus=LifeFocus;
-                    else if(ShowTerrainSwitch && ShowRadarControls && RadarTab.Contains(nav)) focus=RadarFocus;
-                    else if(ShowTerrainSwitch && ShowRadarControls && LampsTab.Contains(nav)) focus=LampsFocus;
-                    else if(ShowTerrainSwitch && ShowRadarControls && SafeTab.Contains(nav)) focus=SafeFocus;
+                    else if(ShowTerrainSwitch && ShowFlightTabs && LampsTab.Contains(nav)) focus=LampsFocus;
+                    else if(ShowTerrainSwitch && ShowFlightTabs && SafeTab.Contains(nav)) focus=SafeFocus;
                     else if(ShowTerrainSwitch && TerrainTab.Contains(nav)) focus=TerrainFocus;
                     else if(LifeMap) focus=ContactAt(nav);
                     else if(WeatherChart && !WorldSurvey && WeatherHit(nav,click,out string hint)) return hint;
@@ -363,11 +330,6 @@ namespace Heliopause
                 return "Back to helm";
             }
             if(focus>=LifeFocus || focus==WorldFocus && LifeMap) return LifeAction(click);
-            if(focus==RadarFocus)
-            {
-                if(click) ToggleRadar();
-                return radar?"Turn off terrain radar":"Turn on terrain radar";
-            }
             if(focus==LampsFocus)
             {
                 if(click)
@@ -514,6 +476,7 @@ namespace Heliopause
             }
             game.weather.Minerals.Tick(game);
             if(game.Halted) return;
+            Ground.Tick(game,LandInSight);
             if(board==null && game.ObservedHull.Boards.Length>0)
             {
                 var vessel=game.Crew?.Visiting==true ? game.Crew.Deck : game.Model;
@@ -1148,7 +1111,7 @@ namespace Heliopause
             var light=SurfaceLight();
             p.Bar(-235,-111,470,1.5f,Grid);
             if(leaving) { DestinationLine(p,Gold); return; }
-            if(!ShowTerrainSwitch || !ShowRadarControls) p.Text(-232,-135,$"{course}    RANGE {Distance(chart.Range)}",17,White,false,229);
+            if(!ShowTerrainSwitch || !ShowFlightTabs) p.Text(-232,-135,$"{course}    RANGE {Distance(chart.Range)}",17,White,false,229);
             if(ShowTerrainSwitch) TerrainSwitch(p);
             else p.Text(12,-135,light.label,17,light.tint,false,221);
         }

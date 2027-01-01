@@ -14,10 +14,20 @@ Shader "Heliopause/Highland"
         #include "../../Shaders/CloudShadow.hlsl"
         #include "../Regional.hlsl"
 
+        float _RiverTreeOn;
+
+        float RiverColumn(float2 arc, int level)
+        {
+            [loop] while (level<UPLAND_LEVELS-1 && UplandEdge(arc,level)<4*float(1u<<uint(level))) level++;
+            float3 uv = UplandUV(arc,level);
+            return (255*SAMPLE_TEXTURE2D_ARRAY_LOD(_UplandCover,sampler_LinearRepeat,uv.xy,uv.z,0).a-32)*.125;
+        }
+
         struct Varyings
         {
             float4 pos : SV_POSITION;
             float3 world : TEXCOORD0;
+            float column : TEXCOORD2;
             float3 arc : TEXCOORD1; // metres east and north of the ship, height
         };
 
@@ -26,12 +36,35 @@ Shader "Heliopause/Highland"
         Varyings Vert(float3 k : POSITION)
         {
             Varyings o;
-            float3 vertex = RingPoint(k.xz,int(k.y+.5),_GroundObserver.xz);
+            int level = int(k.y+.5);
+            float slide;
+            float3 vertex = RingPoint(k.xz,level,_GroundObserver.xz,slide);
             float2 arc = vertex.xy, at = arc-_GroundObserver.xz;
             float h = vertex.z;
             float extent = max(abs(at.x),abs(at.y));
-            if (_FloorOrigin.z>.5 && extent<min(373,_GroundCoverage-5)) h = SeaBed(arc).x;
-            else if (extent<4000) h += FindExcavation(arc).delta;
+            // Beyond Breakers the wet triangles themselves form the strip.
+            // Share the contact diagonal and then the exact parent slide of
+            // the bed. No extra mesh or overlapping sheets at junctions.
+            o.column = -4;
+            if (_FloorOrigin.z>.5 && extent<min(373,_GroundCoverage-5))
+            {
+                float stage;
+                h = SeaBed(arc,stage).x;
+                if (_RiverTreeOn>.5 && stage>0) o.column = stage-_SurfDomain.x-h;
+            }
+            else
+            {
+                float dig = extent<4000 ? FindExcavation(arc).delta : 0;
+                if (_RiverTreeOn>.5 && extent<3800)
+                {
+                    o.column = RiverColumn(arc,level);
+                    if (slide>0) o.column = lerp(o.column,RiverColumn(arc,level+1),slide);
+                    if (o.column>-4) o.column -= dig;
+                }
+                h += dig;
+            }
+            o.column = lerp(o.column,-4,smoothstep(2200,3800,extent));
+            h += max(0,o.column);
             o.arc = float3(arc,h);
             // Hold the ranges just beneath the ground that carries the player.
             h -= 4*(1-RegionalBlend(ContactRange(at,h)));
@@ -74,7 +107,7 @@ Shader "Heliopause/Highland"
         float Shoreline(Varyings i, float map)
         {
             float2 at = abs(i.arc.xy-_GroundObserver.xz);
-            return lerp(i.arc.z,map,smoothstep(420,900,max(at.x,at.y)));
+            return lerp(i.arc.z,map,smoothstep(420,900,max(at.x,at.y))*(1-saturate(i.column*8)));
         }
         ENDHLSL
 
@@ -190,6 +223,22 @@ Shader "Heliopause/Highland"
                 float dry;
                 float fog = HighlandFog(eye,u.height,dist*_MarineFog.w,dry);
                 float3 horizon = HazeRadiance(PlanetVector(ray));
+                float bank = max(.06,fwidth(i.column));
+                [branch] if (i.column>-bank && _RiverTreeOn>.5)
+                {
+                    // Carry Breakers' rough Fresnel and reflected sky past
+                    // contact range. The haze along the sightline comes later.
+                    float3 reflected = reflect(ray,float3(0,1,0));
+                    float incidence = saturate(reflected.y);
+                    float roughness = .62;
+                    float reflection = .021+.979*pow(1-incidence,5)*(1-.57*roughness);
+                    float3 skyLight = MarineSky(reflected,roughness);
+                    skyLight = lerp(GroundLight()*float3(.021,.051,.082),skyLight,smoothstep(-.18,.25,incidence));
+                    float3 deep = lerp(float3(.034,.135,.128),float3(.010,.061,.074),smoothstep(0,3,i.column));
+                    float3 water = HighlandLight(deep,_LocalSun.x,beam,u);
+                    water = lerp(water,skyLight,reflection);
+                    rock = lerp(rock,water,smoothstep(-bank,bank,i.column));
+                }
                 rock = ExteriorAir(lerp(rock,horizon,fog),i.world,dist,fog,1);
 
                 // Short paths scatter mostly blue skylight. Multiple scattering

@@ -39,7 +39,7 @@ namespace Heliopause
                 var game=hud.game;
                 if(!game || camera!=game.eyes) return;
                 drawn=-1;
-                scanning=game.avionics && game.avionics.RadarVisible;
+                scanning=game.avionics && game.avionics.GroundSeen;
                 bool pulse=hud.isActiveAndEnabled && game.Seat==Expedition.Station.Helm &&
                     game.avionics && game.avionics.OreMode && Glowing(game.avionics.Minerals) &&
                     game.Settings.hud && game.Settings.markers && !game.Map.Open && !game.Paused && hud.CanShowPin();
@@ -132,7 +132,7 @@ namespace Heliopause
                     });
                 }
                 if(!scanning || !radar) return;
-                hud.game.avionics.RadarReadings(radar);
+                hud.game.avionics.GroundReadings(radar);
                 using(var builder=graph.AddRasterRenderPass<RadarData>("Terrain radar",out var data))
                 {
                     data.ink=radar;

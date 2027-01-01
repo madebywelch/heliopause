@@ -714,8 +714,6 @@ namespace Heliopause
             }
             if(!Paused && !Lost && Seat==Station.Helm && k.Down(Act.ScanMode))
                 avionics.SwitchScan();
-            else if(!Paused && !Lost && Seat==Station.Helm && k.Down(Act.Radar))
-                avionics.ToggleRadar();
             else if(!Paused && !Lost && Seat==Station.Helm && k.Down(Act.Pulse))
                 avionics.Pulse();
             else if(Pack.Handle(this,k))

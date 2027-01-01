@@ -1,3 +1,9 @@
+0484
+- Tab shows the ground grid for 15 s. It comes on in poor visibility
+- Vesper's river forks curve more and stay blue-green in flight
+- Vesper's inland rivers widen and narrow around uneven banks
+- You can see copper fall beside your glove into the furnace tray
+
 0483
 - A quest diamond guides each step on the Builder wheel
 - Pipereed grows in sheltered shallows along Vesper's banks

@@ -328,7 +328,7 @@ namespace Heliopause
         {
             lines.Clear();
             for(int i=0;i<Rows.Length;i++)
-                if((Rows[i].On & Context)!=0 && game.Settings.Physical(Context,Rows[i])==Btn.List && Rows[i].When?.Invoke(game)!=false) lines.Add(i);
+                if((Rows[i].On & Context)!=0 && game.Settings.Physical(Context,Rows[i].Btn)==Btn.List && Rows[i].When?.Invoke(game)!=false) lines.Add(i);
             list=lines.Count>0?0:-1;
         }
 

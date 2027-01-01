@@ -70,6 +70,10 @@ namespace Heliopause
             !game.AtTitle && !game.Lost && !game.Paused && !game.ChangingSeat &&
             game.Seat==Expedition.Station.Helm && game.Crew?.Visiting!=true && !game.Route.InTransitSpace;
 
+        // Seconds down to the ground and seconds out to the rim.
+        internal static (float descent,float travel) Pace(double height,float reach) =>
+            (Mathf.Clamp((float)height/1200,.16f,1),1.3f+reach/1800);
+
         internal bool Start(Expedition game)
         {
             if(!AtHelm(game) || Running || !game.Drill.Store.SurveyReady || game.InOrbit || !game.weather.TerrainReady ||
@@ -82,8 +86,7 @@ namespace Heliopause
             Origin=new Place(OceanWorld.World,game.Latitude*OceanWorld.Radius,
                 game.SurfaceAngle*OceanWorld.Radius,game.Local.Position.y);
             Ground=OceanWorld.Height(Origin.East,Origin.North);
-            Descent=Mathf.Clamp((float)(Origin.Level-Ground)/1200,.16f,1);
-            Travel=1.3f+Reach/1800;
+            (Descent,Travel)=Pace(Origin.Level-Ground,Reach);
             game.Drill.Finder.Scan(Origin,Reach,game.Drill.Store,beds);
             wanted=game.PinnedOre();
             known=null;

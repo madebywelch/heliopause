@@ -673,7 +673,7 @@ namespace Heliopause
                 int dx = cell.x-x, dz = cell.z-z;
                 if (!cell.Current || dx < -RadiusInCells || dx > RadiusInCells || dz < -RadiusInCells || dz > RadiusInCells) continue;
                 double east = cell.x*(double)Side, north = cell.z*(double)Side;
-                if (!RiverArea(World, east, north, Side)) continue;
+                if (!cell.river || !RiverArea(World, east, north, Side)) continue;
                 int start = AtlasSlot(cell.x, cell.z);
                 System.Array.Fill(waterIndex, -1);
                 for (int j=0; j<Quads; j++)
@@ -698,8 +698,19 @@ namespace Heliopause
                     // across tile boundaries for a continuous lip and toe.
                     float Stage(int u, int v)
                     {
-                        float h = u>=0 && u<Stride && v>=0 && v<Stride
-                            ? atlas[start+v*AtlasSize+u].y : Waterline(east+u*Spacing,north+v*Spacing);
+                        int slot = start;
+                        if (u<0 || u>=Stride || v<0 || v>=Stride)
+                        {
+                            // Never run an off-stream terrain survey for a normal.
+                            int a = u<0 ? -1 : u>=Stride ? 1 : 0;
+                            int b = v<0 ? -1 : v>=Stride ? 1 : 0;
+                            int tx = cell.x+a, tz = cell.z+b;
+                            if (!cells[Slot(tz)*Width+Slot(tx)].Matches(tx,tz)) return level;
+                            slot = AtlasSlot(tx,tz);
+                            u -= a*Quads;
+                            v -= b*Quads;
+                        }
+                        float h = atlas[slot+v*AtlasSize+u].y;
                         return h > 0 ? h : level;
                     }
                     slopes.Add(level > 0 ? new Vector2(Stage(i+1,j)-Stage(i-1,j),

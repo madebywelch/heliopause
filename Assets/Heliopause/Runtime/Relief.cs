@@ -534,12 +534,11 @@ namespace Heliopause
             r.level += k * z;
             r.keep += k * Keep(px, 4 * W);
             r.sum += k;
-            r.edge = min(r.edge, edge);
             if (d < w) r.depth = max(r.depth, t * (.06f * w + .8f) * (1 - d * d / (w * w)));
         }
 
         // Nothing in the bed rises above it, and nothing beside it lies lower than the
-        // water for the first 32 m. The water ends 16 m past the edge, under the bank,
+        // water for the first 32 m. The water ends 24 m past the edge, under the bank,
         // so no triangle of 4 m hangs from the river down to dry land, even where the
         // bend stretches the ground. Below the sea the banks sink away and the mouth
         // stays open.
@@ -594,6 +593,15 @@ namespace Heliopause
                 float W = RiverWidth * size, level = 1.1f * W + 22 * plain * saturate(90 / (rise + 25));
                 if (revision == 4)
                 {
+                    // Cut bays and leave gravel points in channel coordinates.
+                    // Scale to the wet width at headwaters and keep the centre fixed.
+                    float wetWidth = W * saturate((W - 22) * .125f);
+                    if (wetWidth > 0 && d < W + 96 && px < 72 && z > Drowned + 24)
+                    {
+                        float margin = 22 * Swell(p, 3, 196u).w * Keep(px, 128)
+                            + 6 * Swell(p, 5, 197u).w * Keep(px, 32);
+                        d += Ease(24, 40, z - Drowned) * clamp(margin, -20, 20) * saturate(min(d, wetWidth) / 56) * Ease(96, 32, d - W);
+                    }
                     RiverMargin(e, wander, d, W, level, z, px, ref rim, ref inlet, ref clear);
                     Join(ref river, d, W, z, px);
                 }
@@ -796,9 +804,19 @@ namespace Heliopause
             h = lerp(h, bank, hold);
             if (river.sum > 0)
             {
+                // The same exponential weights give a smooth minimum of bank
+                // distances. Equal arms round the point by 16 ln(2) metres.
+                // Widen in pockets along the bank without pinching the baked bed.
+                river.edge = -16 * log(river.sum);
+                if (river.edge < 64 && river.edge > -48)
+                {
+                    float pocket = Ease(-.32f, .42f, Swell(p, 2, 203u).w);
+                    river.edge -= 16 * pocket * Keep(px, 256) * Ease(64, 32, river.edge) * Ease(-48, -20, river.edge);
+                }
+                river.depth = max(river.depth, min(2, -.12f * river.edge));
                 float coast = Ease(0, .5f, land);
                 h = Carve(river, h, land, coast);
-                if (river.edge < 16) s.standing = coast * max(0, river.level / river.sum - Drowned + OpenOcean.Draft);
+                if (river.edge < 24) s.standing = coast * max(0, river.level / river.sum - Drowned + OpenOcean.Draft);
             }
             s.height = h - Drowned;
             s.floor = max(0, s.floor - Drowned);

@@ -183,6 +183,8 @@ public sealed class OpenOcean : MonoBehaviour
         var bounds = mesh.bounds;
         var offset = Shader.GetGlobalVector("_FloorOrigin");
         bounds.center -= new Vector3(offset.x,0,offset.y);
+        // Include the bed rounding applied in the vertex shader.
+        bounds.Expand(new Vector3(0,32,0));
         river.localBounds = bounds;
         river.enabled = true;
     }

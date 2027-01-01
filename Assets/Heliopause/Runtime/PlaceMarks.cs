@@ -81,7 +81,10 @@ namespace Heliopause
             bool pilot=game.Seat==Expedition.Station.Helm;
             if(CanShowPin() && !game.Route.InTransitSpace && !game.InOrbit &&
                 (pilot || game.Outside && Inventory.OnFoot(game)))
+            {
+                if(pilot) GridHomes(w,h);
                 ScanMarks(w,h,scale,pilot,labeledOre);
+            }
             if(CanShowPin() && game.ReturnMark is Landmark back &&
                 (localQuest || guide is not Landmark lead || !StarMap.SameAnchor(lead,back)))
             {

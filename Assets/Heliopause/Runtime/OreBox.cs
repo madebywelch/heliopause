@@ -239,7 +239,7 @@ namespace Heliopause
             if(job!=tipping) return;
             caseInHand=cargo;
             float t=Mathf.SmoothStep(0,1,Mathf.Min(elapsed/Lift,(lower+Return-elapsed)/Return));
-            grip=Vector3.Lerp(grip,new Vector3(.065f,.20f,.64f),t);
+            grip=Vector3.Lerp(grip,new Vector3(.31f,.20f,.66f),t);
             attitude=Quaternion.Slerp(attitude,Quaternion.Euler(0,32,82),t);
         }
 

@@ -34,7 +34,14 @@ void Fill(uint3 id : SV_DispatchThreadID)
     uint3 texel = uint3(uint2(lattice)&uint(_Corner.w-1),_Corner.z);
     _Heights[texel] = s.height;
     // The square root gives low ground most of the eight bits.
-    _Covers[texel] = float4(sqrt(saturate((s.height-s.floor)/4000)),saturate(s.flow),saturate(s.cut*.5+.5),0);
+    // Signed water column in the unused byte. Keep dry shoulders negative
+    // so interpolation locates the bank inside the triangle. Zero is dry
+    // even on the seafloor. The sea already has its own surface.
+    float channel = 0;
+    #if defined(RELIEF_BEDS)
+        if (s.standing>0) channel = saturate((32+8*(s.standing-Draft-s.height))/255);
+    #endif
+    _Covers[texel] = float4(sqrt(saturate((s.height-s.floor)/4000)),saturate(s.flow),saturate(s.cut*.5+.5),channel);
 }
 
 // The whole planet at 2.6 km, for discs, charts and the far side of an orbit.

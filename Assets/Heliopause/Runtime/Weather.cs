@@ -286,6 +286,9 @@ namespace Heliopause
             Rain(game,relativeWind,inverse,air.Rain,roofed,dt);
             Crash.Press(game);
             bool nearby = (game.Fall?.Active==true ? Mathf.Min(altitude, eyeAltitude) : altitude) < OceanWorld.LocalRange && OceanWorld.HasSea(OceanWorld.World);
+            // A high valley can have contact tiles far above the sea grid's
+            // ceiling. Keep their renderer alive while those tiles are wet.
+            nearby |= OceanWorld.RiverTree(OceanWorld.World) && islands.River != null;
             if (sea.gameObject.activeSelf != nearby) sea.gameObject.SetActive(nearby);
             if (nearby)
             {
@@ -352,6 +355,25 @@ namespace Heliopause
             StormSound.Stop();
             Surroundings?.Stop();
         }
+
+        // How far a pilot makes out the ground, in metres: what the sun, the moon and the
+        // sky leave on it, through the rain, snow, cloud or fog in between.
+        internal float Sight(Expedition game)
+        {
+            float extinction=LocalAir.Conditions.extinction+(Snow?.Veil ?? 0);
+            float sight=Mathf.Min(3000,1.98f/Mathf.Max(1e-6f,extinction));
+            if(fogBank.Haze>0) sight=Mathf.Min(sight,3.9f/fogBank.Haze);
+            // As TerrainLight in MarineSky.hlsl, without the flashes of lightning.
+            Color fill=Shader.GetGlobalVector("_GroundLight"), beam=daylight.color.linear;
+            float lamp=Mathf.Max(0,daylight.intensity-LocalAir.Flash*game.Settings.Flash*3);
+            float down=Mathf.Max(0,-(game.Rotation*daylight.transform.forward).y);
+            float light=.59f*Luminance(fill)+.47f*lamp*down*Luminance(beam);
+            // Read off pictures from the helm: at .10, a full moon or late dusk, the land is
+            // black beyond the nearest trees. At .28, just after sunset, it is all there.
+            float seen=Mathf.InverseLerp(.08f,.28f,light);
+            return Mathf.Max(10,sight*seen*seen);
+        }
+        static float Luminance(Color c) => .2126f*c.r+.7152f*c.g+.0722f*c.b;
 
         void LightSky(Expedition game, Squall air, Vector3 origin, Quaternion inverse, float altitude, float space, float dust)
         {

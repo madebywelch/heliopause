@@ -24,17 +24,14 @@ namespace Heliopause
             var sensor=Detector;
             if(!CanPulse || !OreMode && sensor==null) return;
             LifeMap=true;
-            if(OreMode)
-            {
-                if(Minerals.Start(game)) game.SwitchSound(true);
-                next=0;
-                return;
-            }
-            if(!sensor.Pulsing && !game.InOrbit && game.Local.Clearance<=WildlifeRange)
+            bool sent=false;
+            if(OreMode) sent=Minerals.Start(game);
+            else if(!sensor.Pulsing && !game.InOrbit && game.Local.Clearance<=WildlifeRange)
             {
                 sensor.Pulse();
-                game.SwitchSound(true);
+                sent=true;
             }
+            if(Ground.Send(game,OreMode,OreMode?game.ObservedHull.OreRange:WildlifeRange) || sent) game.SwitchSound(true);
             next=0;
         }
 

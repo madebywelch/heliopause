@@ -44,7 +44,7 @@ Shader "Heliopause/Breakers"
             #include "PackIce.hlsl"
             #include "Ripples.hlsl"
             #include "Lamps.hlsl"
-            float _RiverSurface, _RiverActive, _HorizonBand, _MarineVisible, _RainAmount;
+            float _RiverTreeOn, _RiverSurface, _RiverActive, _HorizonBand, _MarineVisible, _RainAmount;
             #include "DeckSheet.hlsl"
             TEXTURE2D(_MarineLayer); SAMPLER(sampler_MarineLayer);
             float4 _FlightPosition, _SeaMinerals, _GroundObserver;
@@ -87,7 +87,9 @@ Shader "Heliopause/Breakers"
                     p.xz -= _FloorOrigin.xy;
                     o.seaUV = p.xz;
                     o.crest = float2(p.y,0);
-                    o.gradient = slope;
+                    // The last submerged row belongs to the sea. Settle
+                    // downhill ripples as the two datums converge.
+                    o.gradient = slope*(_RiverTreeOn>.5 ? smoothstep(0,.35,p.y) : 1);
                     // ContactVertex rounds distant ridges. A narrow channel
                     // rises with its banks there. Preserve the water column
                     // by moving the drawn sheet with the bed, never the datum.
@@ -174,6 +176,12 @@ Shader "Heliopause/Breakers"
                     // Fade before the last complete row of contact tiles.
                     float2 gap = abs(i.seaUV-_GroundObserver.xz);
                     fade = max(smoothstep(310,380,max(gap.x,gap.y)),smoothstep(430,620,dist));
+                    if (_RiverTreeOn>.5)
+                    {
+                        float end = clamp(_GroundCoverage,1,363);
+                        float reach = ContactRange(i.seaUV-_GroundObserver.xz,SeaBed(i.seaUV).x,_GroundObserver.y);
+                        fade = smoothstep(max(end*.75,end-46),end,reach);
+                    }
                 }
                 else clip(.5-abs(_HorizonBand-step(.48*range,dist)));
                 clip(.99999-fade);

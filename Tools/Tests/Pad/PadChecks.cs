@@ -933,15 +933,6 @@ namespace Heliopause
             Require(game.damage.Surveying,"the hull scan stays on from the list");
             yield return Tap(Btn.Circle);
             Require(!game.damage.Surveying,"until Circle");
-            Require(!game.avionics.RadarVisible,"the terrain grid starts off");
-            bool cruising=game.Cruising;
-            for(int i=0;i<2;i++)
-            {
-                yield return Choose(Act.Radar);
-                yield return Tap(Btn.Cross);
-                Require(game.avionics.RadarVisible==(i==0),i==0?"terrain radar shows the grid":"terrain radar hides the grid");
-                Require(game.Hands.Line<0 && game.Cruising==cruising,"Cross closes the radar list without changing cruise");
-            }
             // Change over and back before trying the wildlife pulse.
             for(int i=0;i<2;i++)
             {
@@ -951,7 +942,7 @@ namespace Heliopause
             }
             yield return Choose(Act.Pulse);
             yield return Tap(Btn.Cross);
-            Require(game.avionics.LifeMap,"life scan");
+            Require(game.avionics.LifeMap && game.avionics.GroundSeen,"life scan with the ground grid");
             yield return Choose(Act.Layer);
             yield return Tap(Btn.Cross);
             yield return Choose(Act.Layer);

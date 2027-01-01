@@ -26,6 +26,18 @@ namespace Heliopause
         internal bool PerfAimed => aimed;
     }
 
+    // The hover comparisons outlast a pulse. Hold the poor-visibility grid steady
+    // without starting an ore or wildlife scan during the measurements.
+    sealed partial class GroundGrid
+    {
+        internal bool? PerfGrid;
+
+        partial void HoldGridForTiming()
+        {
+            if(PerfGrid is bool on) share=on ? 1 : 0;
+        }
+    }
+
     // Walks and flies a fixed route in a built player and records every frame.
     // run.py copies it beside the runtime for a measured build only.
     // HELIOPAUSE_PERF names the output folder, HELIOPAUSE_PERF_LEGS limits it.
@@ -1227,7 +1239,8 @@ namespace Heliopause
             void Overcast(ScriptableRenderContext context,Camera camera) { if(clear) Shader.SetGlobalVector("_CloudSpan",Vector4.zero); }
             RenderPipelineManager.beginCameraRendering+=Overcast;
             trials.Add(("Clouds",on=>clear=!on));
-            if(game.avionics && game.avionics.RadarVisible) trials.Add(("Ground grid",_=>game.avionics.ToggleRadar()));
+            if(game.avionics && game.avionics.Ground.PerfGrid==true && game.avionics.GroundSeen)
+                trials.Add(("Ground grid",on=>game.avionics.Ground.PerfGrid=on));
             for(int pass=0;pass<2;pass++)
                 foreach(var (name,set) in trials)
                 {
@@ -1289,9 +1302,9 @@ namespace Heliopause
                 string place=exterior ? "outside" : "helm";
                 outside.SetValue(game,exterior);
                 yield return For(2);
-                if(!exterior && !game.avionics.RadarVisible) game.avionics.ToggleRadar();
+                game.avionics.Ground.PerfGrid=!exterior;
                 yield return For(5);
-                Debug.Log(FormattableString.Invariant($"PERF hover {place} seat {game.Seat} hovering {game.Hovering} engine {game.EngineOn} altitude {game.Altitude:F2} clearance {game.Local.Clearance:F2} speed {game.Local.Velocity.magnitude:F2} grid {game.avionics.RadarVisible} eye {game.eyes.transform.position} scale {asset.renderScale} sync {QualitySettings.vSyncCount} cap {Application.targetFrameRate}"));
+                Debug.Log(FormattableString.Invariant($"PERF hover {place} seat {game.Seat} hovering {game.Hovering} engine {game.EngineOn} altitude {game.Altitude:F2} clearance {game.Local.Clearance:F2} speed {game.Local.Velocity.magnitude:F2} grid {game.avionics.GroundSeen} eye {game.eyes.transform.position} scale {asset.renderScale} sync {QualitySettings.vSyncCount} cap {Application.targetFrameRate}"));
                 foreach(float scale in new[]{.7f,.8f})
                 {
                     RenderScale.Apply(asset,scale);
@@ -1325,6 +1338,7 @@ namespace Heliopause
                 QualitySettings.vSyncCount=0;
                 RenderScale.Apply(asset,.7f);
             }
+            game.avionics.Ground.PerfGrid=null;
         }
 
         // Short release route. Walk the last stretch with real input, then

@@ -26,6 +26,9 @@ namespace Heliopause
         readonly System.Diagnostics.Stopwatch watch=new();
         Texture2D map;
         uint seed;
+        // Extinction per metre between the eye and the ground a short way off, with
+        // the bank shallower than the way through it. The mean of the billows below.
+        internal float Haze { get; private set; }
         int next;
 
         static Vector2Int[] Order()
@@ -41,6 +44,7 @@ namespace Heliopause
         // East and north are map metres of the scenery's origin, height its datum.
         internal void Upload(Expedition game,double east,double north,float height,float altitude,bool roofed,float dt)
         {
+            Haze=0;
             if(OceanWorld.World!=OceanWorld.Ochre || altitude>=300 || roofed || SolarSystem.Observe(game).Direction.y>.05f)
             {
                 Shader.SetGlobalVector(Fog,Vector4.zero);
@@ -82,6 +86,9 @@ namespace Heliopause
                 // Floors weighted by density keep dry neighbours out of the blend.
                 texels[i]=new(new Unity.Mathematics.float2(site.Shown,site.Shown*floor));
             }
+            ref var here=ref sites[(x&Side-1)+Side*(z&Side-1)];
+            if(here.Air!=null && here.X==x && here.Z==z)
+                Haze=.064f*here.Shown*Mathf.Clamp01((300-altitude)/120)*Mathf.Min(1,.5f*Deep/Mathf.Max(.1f,altitude-here.Air.Floor));
             if(high<low) { Shader.SetGlobalVector(Fog,Vector4.zero); return; }
             map.Apply(false);
             const double turn=Side*(double)Step;

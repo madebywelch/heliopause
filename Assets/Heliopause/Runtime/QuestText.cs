@@ -209,12 +209,7 @@ namespace Heliopause
                 if(PilotSpeed>HullDamage.GearLimit)
                     return Holding?"Wait for Swift to slow down.":$"{FlightKey("X",Btn.Circle)}   Brake before landing.";
                 if(!GearDown && !GearBlocked)
-                {
-                    var gear=Array.Find(Heliopause.Hands.Rows,r=>r.Act==Act.Gear);
-                    if(pad && Settings.Physical(Ctx.Flight,gear)==Btn.List)
-                        return $"{more}   Choose More, then Raise or lower gear.";
                     return $"{FlightKey("L",Btn.Up)}   Lower the landing gear.";
-                }
                 return $"Tap {FlightKey("C",Btn.L2)} to descend over flat ground.";
             }
             string OreFlight(Matter ore,float distance)

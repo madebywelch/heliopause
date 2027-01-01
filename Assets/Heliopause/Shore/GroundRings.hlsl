@@ -24,18 +24,24 @@ static const float RingReach = 128; // cells from the eye to the rim of a ring
 // A vertex is a whole number of steps from the eye. It stands on its
 // ring's own lattice, slides onto the next one near the rim, and so
 // meets the coarser ring there without a crack.
-float3 RingPoint(float2 index, int level, float2 observer)
+float3 RingPoint(float2 index, int level, float2 observer, out float slide)
 {
     float s = 4*float(1u<<uint(level));
     float2 focus = _UplandPhase[level].xy*s+observer;
     float2 at = index*s-(focus-floor(focus/s)*s);
     float2 odd = abs(fmod(round((at+focus)/s),2));
-    float slide = level<8 ? smoothstep(.76*RingReach*s,.96*RingReach*s,max(abs(at.x),abs(at.y))) : 0;
+    slide = level<8 ? smoothstep(.76*RingReach*s,.96*RingReach*s,max(abs(at.x),abs(at.y))) : 0;
     at -= odd*s*slide;
     float2 arc = at+observer;
     float h = UplandStand(arc,level);
     if (slide>0) h = lerp(h,UplandStand(arc,level+1),slide);
     return float3(arc,h);
+}
+
+float3 RingPoint(float2 index, int level, float2 observer)
+{
+    float slide;
+    return RingPoint(index,level,observer,slide);
 }
 
 // On a narrow ridge the fixed diagonal can connect the low corners of

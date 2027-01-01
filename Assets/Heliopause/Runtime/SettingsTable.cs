@@ -104,11 +104,6 @@ namespace Heliopause
             PictureOptions.Window(size);
         }
 
-        static SettingsTable()
-        {
-            if(RadarRow.Btn!=Btn.List) All=Array.FindAll(All,o=>o.Id!="padRadar");
-        }
-
         public static readonly Option[] All={
             Choice(Display,"preset","Quality","Sets every picture option in one go. High "+(FlightSettings.Windows?"needs a strong graphics card.":"is made for an M5 Max."),Some,Named,
                 s=>s.preset==Custom?-1:Array.IndexOf(Named,s.preset),(s,v)=>s.Choose(Named[v])).With(o=>
@@ -206,19 +201,6 @@ namespace Heliopause
                 s=>s.padSteer,(s,v)=>s.padSteer=v,(s,v)=>$"{v:0.0}×"),
             Switch(Pad,"padInvertLook","Flip looking up and down","Push the stick up to look down.",Free,s=>s.padInvertLook,(s,v)=>s.padInvertLook=v),
             Switch(Pad,"padInvertSteer","Flip flight up and down","Push the stick up to drop the nose.",Free,s=>s.padInvertSteer,(s,v)=>s.padInvertSteer=v),
-
-            Choice(Pad,"padRadar","Terrain radar in flight","Choose a button or leave radar in More.",Free,
-                new[]{"More","Up","Cross","L3"},s=>Array.IndexOf(RadarButtons,s.radarButton),(s,v)=>s.radarButton=RadarButtons[v]).With(o=>
-                {
-                    o.Show=(s,v)=>s.radarButton==Btn.List ? $"{Hands.Sign(Btn.Down)}  More" : Hands.Sign(s.radarButton).ToString();
-                    o.Note=s=>s.radarButton switch
-                    {
-                        Btn.Up=>"Landing gear moves to More.",
-                        Btn.Cross=>"Cruise moves to More.",
-                        Btn.L3=>"Boost moves to More.",
-                        _=>null
-                    };
-                }),
 
             Volume("volume","Everything","",s=>s.volume,(s,v)=>s.volume=v),
             Volume("music","Music","",s=>s.music,(s,v)=>s.music=v),

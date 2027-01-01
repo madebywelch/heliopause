@@ -1129,12 +1129,35 @@ namespace Heliopause
             yield return Aim(rock);
             if(Vector3.Distance(game.eyes.transform.position,rock)>GroundTool.Range-1)
             {
-                yield return Go("marked iron",()=>rock,3,false,15,true);
+                yield return Go("marked iron",()=>rock,3,false,90,true);
                 yield return Aim(rock);
             }
+            // The regional pin floats above the bed. Look around for the
+            // nearest exposed iron face, as the older landing visor does.
+            if(Strata.Regional(LandingSite.Current.World))
+            {
+                var eye=game.eyes.transform.position;
+                float nearest=15;
+                for(int yaw=0;yaw<360;yaw+=5)
+                for(int pitch=-15;pitch<=60;pitch+=5)
+                {
+                    var ray=Quaternion.Euler(pitch,yaw,0)*Vector3.forward;
+                    if(!Physics.Raycast(eye,ray,out var hit,nearest,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore) ||
+                        !GroundStream.Iron(hit)) continue;
+                    nearest=hit.distance;
+                    rock=hit.point;
+                }
+                Require(nearest<15,"exposed iron near the mark");
+                Note($"iron face {rock:F2} from {eye:F2}");
+                if(nearest>GroundTool.Range-1) yield return Go("iron face",()=>rock,2,false,15,true);
+                yield return Aim(rock);
+            }
+            float distance=Vector3.Distance(game.eyes.transform.position,rock);
+            Require(distance<=GroundTool.Range,$"iron in digger range ({distance:F1} m)");
             yield return Push();
             yield return PlayFor(12,()=>Lumps(Matter.Iron)>=6);
             Pointer(false);
+            Note($"dug {Lumps(Matter.Iron)} Iron");
             Require(game.QuestDone(Quest.Iron),"iron collected");
             yield return HandsFree();
             yield return ReadPlan(Quest.Room);
@@ -1144,7 +1167,7 @@ namespace Heliopause
             yield return FirstShelter();
             yield return Leave();
             yield return ReadPlan(Quest.Graphite);
-            if(PowerAtHome) yield break;
+            if(FirstFive) yield break; // The caller handles power at home or flies to graphite.
             yield return Helm1();
             if(!game.EngineOn) yield return Tap(Key.I);
             yield return PlayFor(10,()=>game.EngineSpool>=1);
