@@ -46,7 +46,7 @@ export default {
     ...suits.map((s) => s.name),
   ],
   since: "0008",
-  changed: "0514",
+  changed: "0516",
   related: [
     "swift",
     "soil-press",
@@ -176,9 +176,10 @@ export default {
       // Expedition.cs (HatchAnswerInPrompt), Instruments.cs (Dangers), BoardingSteps.cs (HatchHint).
       // Runtime/DebrisField.cs (Touch).
       // Runtime/FlightControls.cs (GearCall, GearTone), HullDamage.cs (AirLoad), Avionics.cs.
+      // QuestText.cs (BrakeStep, LandingStep), Expedition.cs (LandingHoldAvailable).
       heading: "Coast, brake and land",
       // Runtime/Expedition.cs (LandingHoldAvailable, SoftSink), ProximityFlight.cs (Thrust).
-      body: "Hold W to fly forward. Add Shift to boost. With hints on, holding Shift alone reminds you to press W. Release both keys to coast. In air, Swift loses speed fastest just after a boost. To stop and hover, tap X or Circle once. To brake without changing your pitch or bank, press H. Press R to level out. L or D-pad up raises or lowers the landing gear at any speed. Slow down before lowering it. A soft clunk means the legs have locked. Two short falling chirps mean fast airflow could tear them off. If you see LEGS OUT, SLOW DOWN, brake or raise the legs.\nFor the final approach over flat, dry ground, tap X or Circle once to brake. Wait for Swift to slow down. If the gear is up, lower it with L or D-pad up. Hold only C or L2 until touchdown. With at least three legs down, Swift aims for 1.8 m/s with C held or L2 fully pressed. Release before touchdown to hover. Without a brake hold, Swift keeps sinking when you let go.\nOn a moon rock, TOO STEEP means the ship is tilted more than 22° from the local surface. Adjust pitch and bank to match the rock and touch down below 2 m/s.",
+      body: "Hold W to fly forward. Add Shift to boost. With hints on, holding Shift alone reminds you to press W. Release both keys to coast. In air, Swift loses speed fastest just after a boost. To stop and hover, tap X or Circle once. To brake without changing your pitch or bank, press H. Press R to level out. L or D-pad up raises or lowers the landing gear at any speed. Slow down before lowering it. A soft clunk means the legs have locked. Two short falling chirps mean fast airflow could tear them off. If you see LEGS OUT, SLOW DOWN, brake or raise the legs.\nOver flat, dry ground, follow the descent cues. Hold C or L2 to descend and release to coast. At the brake cue, release thrust and tap X or Circle once. Wait for Swift to slow down. At “Lower the landing gear”, press L or D-pad up. Brake again only if prompted. At “Tap”, tap C or L2 to descend. At “Hold”, hold only C or L2 until touchdown. With at least three legs down, Swift aims for 1.8 m/s with C held or L2 fully pressed. Release before touchdown to hover. Without a brake hold, Swift keeps sinking when you let go.\nOn a moon rock, TOO STEEP means the ship is tilted more than 22° from the local surface. Adjust pitch and bank to match the rock and touch down below 2 m/s.",
       picture: {
         src: "/0457-legs.webp",
         alt: "LEGS OUT, SLOW DOWN appears in amber below the flight instruments.",
@@ -198,7 +199,7 @@ export default {
       // Runtime/WreckExit.cs, HullDamage.cs (CanPatch, Patch), Avionics.cs.
       heading: "Brace a broken frame for free",
       keywords: ["drive locked", "buried", "frame broken", "stuck after a crash"],
-      body: "HULL DAMAGED tells you where to look. Hold O to see the damage. If DRIVE LOCKED warns of a failed frame, press F to stand up. Follow the “Door” marker. If Swift is upside down and you’re in the cockpit, aim at the door behind the helm. Otherwise, aim at the side door.\nWhen “Brace frame” appears, press F or Triangle even if you’re blocking the doorway. At “Frame braced”, check the side door for “Seal lost” or “Door torn”. Close the door and foam any leak before returning to the helm. If buried, start the engines and hold Space or the right trigger to pull free.",
+      body: "HULL DAMAGED tells you where to look. Hold O to see the damage. If DRIVE LOCKED warns of a failed frame, press F or hold Triangle in flight to leave the helm. Follow the “Door” marker. If Swift is upside down and you’re in the cockpit, aim at the door behind the helm. Otherwise, aim at the side door.\nWhen “Brace frame” appears, press F or Triangle even if you’re blocking the doorway. At “Frame braced”, check the side door for “Seal lost” or “Door torn”. Close the door and foam any leak before returning to the helm. If buried, start the engines and hold Space or the right trigger to pull free.",
       picture: {
         src: "/0377-hatch.webp",
         alt: "Soil fills Swift’s door with the ship upright and upside down.",
@@ -207,7 +208,7 @@ export default {
     {
       // Runtime/KeeperSleep.cs (AimPair).
       heading: "Take a walk",
-      body: "Press F to leave the chair. Walk back from the helm and press E at the left door. The steps fold down. On Vesper’s low ground you can breathe, so your visor slides up by itself. Look for Thimblebacks on marsh banks or a Foldray family under a flat stone in a meadow. You can claim either at its nest.",
+      body: "Press F or Triangle to leave the helm after landing. Walk to Swift’s side door and press E or Square to open it. The steps fold down. On Vesper’s low ground you can breathe, so your visor slides up by itself. Look for Thimblebacks on marsh banks or a Foldray family under a flat stone in a meadow. You can claim either at its nest.",
       picture: {
         src: "/start-door.webp",
         alt: "Swift stands in the grass with the side door open and two steps folded down.",
@@ -393,7 +394,7 @@ export default {
       // QuestText.cs (MeltCost, WorkshopShort, Heat), JourneyNext.cs (Workshop).
       heading: "Pin a quest to your visor",
       keywords: ["Quests", "F5", "quest costs", "hide from visor", "pickup messages"],
-      body: "From First iron through A light to carry, your visor moves to the next unfinished quest in the list. The hint stays in view while you aim the scanner. “Oil canister”, “Oil at home” and “Table and chair” are optional.\nOpen Quests from Pause even during a graphics check. You can also press F5 or choose More > Quests on a controller. Under “What it takes”, a tick marks each finished step. Your visor shows the first unchecked step.\nSelect First steel and compare its cost with the numbers under Have. While you’re away on the same planet, Have includes ore in your furnace at home. If you’ve already built the furnace, the quest points you back to the workshop. Press Tab or R1 to open “Power the furnace”.\nSelect a quest marked Later or Optional, then choose Pin to visor. The row changes to Current. Close Quests to see one step at a time on your visor, from crafting the furnace to placing it on the floor. Choose Hide from visor to pause automatic tracking. Your journey remembers which quest you pinned and whether to show it.\nSelect a quest marked Done to review the steps under “What it takes”. You can still see the costs and Have counts, but there’s no shortage warning for materials you’ve used.\nIf you pick up ore while Quests or Attributes is open, close the window to see how much went into your pack or a box.",
+      body: "From First iron through A light to carry, your visor moves to the next unfinished quest in the list. The hint stays in view while you aim the scanner. “Oil canister”, “Oil at home” and “Table and chair” are optional. Taking the Hand lamp reveals another optional quest, “Copper by air”.\nOpen Quests from Pause even during a graphics check. You can also press F5 or choose More > Quests on a controller. Under “What it takes”, a tick marks each finished step. Your visor shows the first unchecked step.\nSelect First steel and compare its cost with the numbers under Have. While you’re away on the same planet, Have includes ore in your furnace at home. If you’ve already built the furnace, the quest points you back to the workshop. Press Tab or R1 to open “Power the furnace”.\nSelect a quest marked Later or Optional, then choose Pin to visor. The row changes to Current. Close Quests to see one step at a time on your visor, from crafting the furnace to placing it on the floor. Choose Hide from visor to pause automatic tracking. Your journey remembers which quest you pinned and whether to show it.\nSelect a quest marked Done to review the steps under “What it takes”. You can still see the costs and Have counts, but there’s no shortage warning for materials you’ve used.\nIf you pick up ore while Quests or Attributes is open, close the window to see how much went into your pack or a box.",
       picture: {
         src: "/0456-quests.webp",
         alt: "Ticks mark First iron and Your first building as done. A gold diamond marks A furnace at home as current.",
@@ -410,10 +411,10 @@ export default {
       },
     },
     {
-      // JourneyQuests.cs (QuestBits, CaptureQuests, CheckWorkshop), PilotAttributes.cs (PilotProgress.Earn).
+      // JourneyQuests.cs (QuestBits, CheckPack, AnnounceQuests, CheckWorkshop), PilotAttributes.cs (PilotProgress.Earn).
       heading: "Which quests count for the crew?",
       keywords: ["quest progress", "shared workshop", "pilot points"],
-      body: "First iron and First steel each earn your pilot one point, once per journey. Collect iron, graphite and the Hand lamp yourself. For “Oil canister”, fill your own canister at a black seep. The gauge must rise above zero.\nThe crew shares “Your first building”, “A furnace at home”, “Power the furnace” and “First steel”. One pilot can also complete “Oil at home” for everyone by pouring oil into the tank. For “Table and chair”, place both in the same building.",
+      body: "First iron and First steel each earn your pilot one point, once per journey. Collect Banded iron, Graphite schist and the Hand lamp yourself. “Oil canister” counts when your own printer finishes or you get a canister in your pack.\nThe crew shares “Your first building”, “A furnace at home”, “Power the furnace” and “First steel”. Tip copper from an Ore box into the furnace to complete “Copper by air” for everyone. One pilot can also complete “Oil at home” for everyone by pouring oil into the tank. For “Table and chair”, place both in the same building.",
       picture: photos.hearth,
     },
     {

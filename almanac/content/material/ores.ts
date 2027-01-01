@@ -17,7 +17,7 @@ import {
 export default {
   name: "Ores",
   since: "0070",
-  changed: "0514",
+  changed: "0516",
   related: [
     "cellarer",
     "soil-hose",
@@ -71,7 +71,7 @@ export default {
       // Runtime/PulseOverlay.cs (LabelDeposits), PulseMask.cs (Windows).
       heading: "Read the signs",
       keywords: ["cockpit pillars", "ore names", "ore signs"],
-      body: "As you turn, the label on a glowing rock can move to the next window to clear a pillar.\nOn your visor, three diagonal stripes mean Iron. On foot, the multi-tool’s Scan mode calls the same rock Banded iron.",
+      body: "As you turn, the label on a glowing rock can move to the next window to clear a pillar.\nOn your visor, three diagonal stripes mean Iron. Scan, the quest and your pack use the full names. Look for Banded iron at Iron, Graphite schist at Graphite, Quartz reef at Quartz and Copper ore at Copper.",
       picture: {
         src: "/ores-pulse.webp",
         alt: "Three diagonal stripes sit below “Iron 1.0 km”. A six-sided crystal marks quartz to the left and a blue drop marks oil to the right.",
@@ -102,7 +102,7 @@ export default {
       // Journey.cs (Start), Strata.cs (StandingSchist), ReliefMap.cs (DefaultTerrain).
       // QuestText.cs (Mine, SelectDig, Equip), GroundTool.cs (Range).
       heading: "Fly to the graphite",
-      body: "With Find graphite pinned, watch the top left of the windscreen. Start the engines with I and hold Space to lift off. Steer towards the arrow and press W to fly. When the quest says to brake, tap X or Circle. Wait for Swift to slow down. If the gear is up, lower it with L or D-pad up. Over flat, dry ground, hold only C or L2 until touchdown.\nOlder journeys can put graphite farther away. On foot, walk towards the marker and watch the distance shrink. On solo journeys started in Vesper’s western bay from build 0500, look for dark, shiny ridges sticking out of the soil. Within 6 m of the Graphite mark, Find graphite prompts you to equip the multi-tool or switch to Dig. Aim at the exposed rock. In older saves the graphite can lie underfoot. Dig at the marker if it shows a depth.",
+      body: "With Find graphite pinned, watch the top left of the windscreen. Start the engines with I and hold Space to lift off. Steer towards the arrow and press W to fly. At each brake cue, release thrust and tap X or Circle once. Wait for Swift to slow down. Follow the descent cues over flat ground. Press L or D-pad up only when asked to lower the landing gear. At “Hold”, hold only C or L2 until touchdown.\nOlder journeys can put graphite farther away. On foot, walk towards the marker and watch the distance shrink. On solo journeys started in Vesper’s western bay from build 0500, look for dark, shiny ridges sticking out of the soil. Within 6 m of the Graphite mark, Find graphite prompts you to equip the multi-tool or switch to Dig. Aim at the exposed rock. In older saves the graphite can lie underfoot. Dig at the marker if it shows a depth.",
       picture: {
         src: "/0500-graphite.webp",
         alt: "Silver streaks catch the light on two dark ridges of graphite above the soil on Vesper.",
@@ -131,16 +131,16 @@ export default {
       // Runtime/ColonyCellarer.cs (Spoil, Chimney) and HandheldScanner.cs (ReadOre).
       // Runtime/Strata.cs (Lens, Regional), HandheldScanner.cs (SurfaceOre).
       heading: "On foot",
-      body: "Look for a line of stained rock where few plants grow. Loose stones of the same colour lie downhill from it, so walk up the trail. Select Scan on the multi-tool and hold the right mouse button over bare rock to read the ore and its grade. ALTERED means ore may lie below.\nIn Vesper’s terrain preview, “Nearby” can pick up exposed iron, graphite, quartz or copper within 2 m of your aim on undisturbed ground. Sweep across the rock until the distance from your aim shrinks and “Nearby” disappears with the ore name still showing. Switch to Dig and aim at that spot.",
+      body: "Look for a line of stained rock where few plants grow. Loose stones of the same colour lie downhill from it, so walk up the trail. With the multi-tool, hold the backtick key (`) just left of 1 on a US keyboard or D-pad down, point right to Scan and release. Hold the right mouse button or L2 over bare rock to read the ore and its grade. Press once if Closer look is set to “Click once”. ALTERED means ore may lie below.\nIn Vesper’s terrain preview, “Nearby” can pick up exposed iron, graphite, quartz or copper within 2 m of your aim on undisturbed ground. Sweep across the rock until the distance from your aim shrinks and “Nearby” disappears with the ore name still showing. Switch to Dig and aim at that spot.",
       picture: {
         src: "/ores-line.webp",
         alt: "A line of rust-stained rocks sticks out of the snow, the top of a gold vein.",
       },
     },
     {
-      // Runtime/Inventory.cs (RememberOre), QuestText.cs (Scan), QuestWindow.cs (ToolRing).
+      // Runtime/Inventory.cs (RememberOre), QuestText.cs (Scan, Mine), QuestWindow.cs (ToolRing).
       heading: "Switch from Scan to Dig",
-      body: "When Scan finds the ore your quest asks for, release the scan button and stay by the rock. “Choose Dig” stays on your visor while you open the tool ring. Hold the backtick key (`) just left of 1 on a US keyboard or D-pad down, point up to Dig and release. Aim at the same spot and hold the left mouse button or R2.",
+      body: "When Scan finds the ore your quest asks for, release the scan button and stay by the rock. “Choose Dig” stays on your visor while you open the tool ring. Hold the backtick key (`) just left of 1 on a US keyboard or D-pad down, point up to Dig and release. Aim at the same spot. At “Hold”, hold the left mouse button or R2.",
       picture: {
         src: "/0512-dig.webp",
         alt: "Dig is highlighted at the top of the tool ring. The Find graphite quest still says “Choose Dig”.",

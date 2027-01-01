@@ -1,3 +1,7 @@
+0518
+- Loose basalt stones dot the bare ground on Vesper
+- The Almanac follows the visor prompts in your first eleven quests
+
 0517
 - Flying near other Swifts takes less work on the host
 - A friend without a suit no longer loses head and body

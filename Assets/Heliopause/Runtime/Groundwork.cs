@@ -715,6 +715,7 @@ namespace Heliopause
                 cell.collider.transform.localPosition =
                     new Vector3((x0 - stream.ringX) * Side - stream.corner.x, 0, (z0 - stream.ringZ) * Side - stream.corner.y);
                 cell.gravelCentre = null;
+                cell.stonesReady = false;
                 Set(cell.mesh, cell.collider);
                 cell.renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.On;
                 if (cell.strewn && !cell.scatter) cell.strewn.enabled = strewn;
@@ -809,6 +810,8 @@ namespace Heliopause
                     if (land) Tread();
                     else cell.changed = cell.shiftRock = false;
                 }
+                cell.clearing = clearing;
+                cell.stonesReady = false;
                 (cell.blocks, blocks) = (blocks, cell.blocks);
                 (cell.footprint, footprint) = (Footprints(), cell.footprint);
                 if (cell.rock)
@@ -939,6 +942,11 @@ namespace Heliopause
                     if (site == null) break;
                     if (site.Occupied(x0 * (double)Side + x, z0 * (double)Side + z, radius)) return true;
                 }
+                return InClearing(clearing, x0, z0, x, z, radius);
+            }
+
+            internal static bool InClearing(Vector3 clearing, int x0, int z0, float x, float z, float radius)
+            {
                 if (clearing.z == 0) return false;
                 float dx = x - clearing.x, dz = z - clearing.y, turn = Mathf.Atan2(dz, dx);
                 float edge = clearing.z + radius + 1.6f * Mathf.Sin(3 * turn + x0) + 1.1f * Mathf.Sin(7 * turn + z0);

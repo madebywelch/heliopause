@@ -36,6 +36,10 @@ namespace Heliopause
             public DuneRocks.Rubble gravel;
             public Vector2Int? gravelCentre;
             public int gravelPaving;
+            public Vector3 clearing;
+            public DuneRocks.Rubble[] stones;
+            public bool stonesReady;
+            public int stonePaving;
             public List<Vector3> footprint = new();
             public List<OreBlock> blocks = new();
             public readonly List<Vector2> lumps = new();    // Where each clod lies, in the order of their mesh
@@ -338,6 +342,7 @@ namespace Heliopause
                     if (cell == null || cell.world != site.Anchor.World || cell.x == int.MinValue) continue;
                     double dx = cell.x * (double)Side - site.Anchor.East, dz = cell.z * (double)Side - site.Anchor.North;
                     if (System.Math.Abs(dx) > 140 + Side || System.Math.Abs(ImpactField.Wrap(cell.world, dz)) > 140 + Side) continue;
+                    cell.stonesReady = false;
                     // It was begun before this home stood.
                     if (cell.work != null) { cell.shiftRock = true; continue; }
                     if (!cell.land) continue;
@@ -371,6 +376,7 @@ namespace Heliopause
                     cell.changed |= land;
                     cell.undercut = true;
                     cell.gravelCentre = null;
+                    cell.stonesReady = false;
                     if (ImpactField.Slumping) continue;
                     // It was begun without this stroke.
                     if (cell.work != null) { cell.shiftRock = true; continue; }
@@ -976,10 +982,13 @@ namespace Heliopause
             Shader.SetGlobalMatrix(Frame, root.localToWorldMatrix);
             foreach (var cell in cells)
             {
-                if (!cell.land || !cell.Current || eye.y > cell.highest + GravelRange * Spacing) continue;
+                if (!cell.land || !cell.Current || eye.y > cell.highest + StoneRange + 1) continue;
                 var origin = cell.collider.transform.localPosition;
                 var tile = new Vector2(origin.x, origin.z);
-                if (!Within(tile - new Vector2(eye.x, eye.z), GravelRange * Spacing)) continue;
+                var delta = tile - new Vector2(eye.x, eye.z);
+                if (ReliefMap.Revision >= 4 && Within(delta, StoneRange))
+                    DrawStones(cell, tile, delta);
+                if (eye.y > cell.highest + GravelRange * Spacing || !Within(delta, GravelRange * Spacing)) continue;
                 var centre = new Vector2Int(Mathf.FloorToInt((eye.x - origin.x) / Spacing),
                     Mathf.FloorToInt((eye.z - origin.z) / Spacing));
                 if ((cell.gravelCentre != centre || cell.gravelPaving != RobotYard.PavingRevision) && cell.work == null)
@@ -990,6 +999,92 @@ namespace Heliopause
                 }
                 if (cell.gravel != null) rocks.Draw(cell.gravel, tile, cell.renderer.bounds, 0);
             }
+        }
+
+        static float GrassCover(Cell cell, int k, float u, float v)
+        {
+            var cover = cell.cover;
+            return Mathf.Lerp(Mathf.Lerp(cover[k].x, cover[k + 1].x, u),
+                Mathf.Lerp(cover[k + Stride].x, cover[k + Stride + 1].x, u), v);
+        }
+
+        static bool Steep(Cell cell, int n, float u, float v)
+        {
+            int corner = u + v <= 1 ? n : n + Padded + 1;
+            float dx = cell.heights[n + 1] - cell.heights[corner], dz = cell.heights[n + Padded] - cell.heights[corner];
+            return dx * dx + dz * dz > .25f * Spacing * Spacing;
+        }
+
+        const int StoneRange = 120;
+
+        // Cache four quarters of a contact tile. Cull against their nearest point,
+        // beyond the shader's shrink in both the colour and shadow passes.
+        void DrawStones(Cell cell, Vector2 tile, Vector2 delta)
+        {
+            if (!cell.stonesReady || cell.stonePaving != RobotYard.PavingRevision)
+            {
+                if (cell.work != null) return;
+                ScatterStones(cell);
+                cell.stonePaving = RobotYard.PavingRevision;
+                cell.stonesReady = true;
+            }
+            const int half = Side / 4;
+            for (int q = 0; q < 4; q++)
+            {
+                var centre = new Vector2(half + (q & 1) * 2 * half, half + (q >> 1) * 2 * half);
+                var gap = delta + centre;
+                float x = Mathf.Max(0, Mathf.Abs(gap.x) - half), z = Mathf.Max(0, Mathf.Abs(gap.y) - half);
+                if (x * x + z * z > StoneRange * StoneRange) continue;
+                var bounds = new Bounds(root.TransformPoint(tile.x + centre.x, (cell.lowest + cell.highest) * .5f,
+                    tile.y + centre.y), Vector3.one * (3 * half + cell.highest - cell.lowest));
+                rocks.Draw(cell.stones[q], tile, bounds, 0);
+            }
+        }
+
+        void ScatterStones(Cell cell)
+        {
+            cell.stones ??= new DuneRocks.Rubble[4];
+            for (int q = 0; q < 4; q++) (cell.stones[q] ??= new DuneRocks.Rubble()).Clear();
+            double east = cell.x * (double)Side, north = cell.z * (double)Side;
+            ImpactField.Gather(east, north, gravelStrokes);
+            // One loose group per 16 m square, with gaps. Test each stone on
+            // its own ground and consume all its random draws before rejecting it.
+            const int step = 16;
+            for (int j = 0; j < Side; j += step)
+            for (int i = 0; i < Side; i += step)
+            {
+                uint seed = SiteSeed(World, (cell.x * Side + i) / step, (cell.z * Side + j) / step) ^ 0x6ab953f1u;
+                float Unit() => Hash(unchecked(++seed));
+                if (Unit() < .2f) continue;
+                float cx = i + step * Unit(), cz = j + step * Unit();
+                float radius = .32f + .18f * Unit(), angle = 6.2832f * Unit();
+                int count = 3 + (int)(4 * Unit());
+                for (int a = 0; a < count; a++)
+                {
+                    angle += 2 + Unit();
+                    float offset = a == 0 ? 0 : .55f + .55f * a + 1.3f * Unit();
+                    float x = cx + offset * Mathf.Cos(angle), z = cz + offset * Mathf.Sin(angle);
+                    float r = a == 0 ? radius : .15f + (radius - .15f) * Unit();
+                    var half = new Vector3(r, r * (.52f + .4f * Unit()), r * (.58f + .4f * Unit()));
+                    float yaw = Unit() * 6.2832f, lean = .8f * (Unit() - .5f), tone = Unit();
+                    int shape = (int)(1000 * Unit());
+                    float reach = StoneRange - 26 + 44 * r + 4 * Unit();
+                    if (x < 0 || z < 0 || x >= Side || z >= Side) continue;
+                    int col = (int)(x / Spacing), row = (int)(z / Spacing);
+                    float u = x / Spacing - col, v = z / Spacing - row;
+                    int k = row * Stride + col, n = (row + 1) * Padded + col + 1;
+                    if (GrassCover(cell, k, u, v) > .32f || Steep(cell, n, u, v)) continue;
+                    float floor = Triangle(cell.heights, n, Padded, u, v);
+                    if (cell.cuts != null) floor += ImpactPatch.Delta(cell.cuts, x, z);
+                    if (floor < .5f || Groundwork.InClearing(cell.clearing, cell.x, cell.z, x, z, r)
+                        || LandingSite.Clear(World, east + x, north + z, r) || Homes.KeepClear(World, east + x, north + z, r)
+                        || Buried(east + x, north + z, r) || LavaTubes.Around(World, east + x, north + z, r + 6).active) continue;
+                    int q = (x >= Side / 2 ? 1 : 0) + (z >= Side / 2 ? 2 : 0);
+                    cell.stones[q].Add(DuneRocks.Kind.Stone, new Vector3(x, floor, z), half,
+                        yaw, lean, shape, tone, reach, false);
+                }
+            }
+            foreach (var batch in cell.stones) batch.Upload();
         }
 
         // Soil.hlsl Scatter.x on the two rows of Crumb used by the gravel bank
@@ -1040,14 +1135,8 @@ namespace Heliopause
                         u = du;
                         v = dv;
                     }
-                    var cover = cell.cover;
-                    float grass = Mathf.Lerp(Mathf.Lerp(cover[k].x, cover[k + 1].x, u),
-                        Mathf.Lerp(cover[k + Stride].x, cover[k + Stride + 1].x, u), v);
                     float height = Triangle(cell.heights, n, Padded, u, v);
-                    if (height < .3f || grass > .12f + .32f * Unit()) continue;
-                    int corner = u + v <= 1 ? n : n + Padded + 1;
-                    float dx = cell.heights[n + 1] - cell.heights[corner], dz = cell.heights[n + Padded] - cell.heights[corner];
-                    if (dx * dx + dz * dz > .25f * Spacing * Spacing) continue;
+                    if (height < .3f || GrassCover(cell, k, u, v) > .12f + .32f * Unit() || Steep(cell, n, u, v)) continue;
                     int count = Unit() < .32f ? 1 : 3 + (int)(Unit() * 5);
                     float radius = .08f + .13f * Unit();
                     for (int a = 0; a < count; a++)
@@ -1210,6 +1299,8 @@ namespace Heliopause
                 if (cell == null) continue;
                 cell.rubble?.Dispose();
                 cell.gravel?.Dispose();
+                if (cell.stones != null)
+                    foreach (var batch in cell.stones) batch.Dispose();
                 if (cell.mesh) Object.Destroy(cell.mesh);
                 if (cell.outcrops) Object.Destroy(cell.outcrops);
                 if (cell.spare) Object.Destroy(cell.spare);
