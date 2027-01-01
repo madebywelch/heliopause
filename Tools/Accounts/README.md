@@ -35,3 +35,18 @@ Before the first code goes out, turn off [Email preview](https://developers.clou
 1. Take the account service offline and drain writes. Preserve the current bookmark. Before rolling back, have the owner preserve the complete set of current user IDs in private temporary storage. Keep all records out of tools used by agents, logs and tickets. If the current set is incomplete or unavailable, stop and recover an authoritative list first.
 2. While offline, remove every restored user whose ID is absent from the current set, with foreign key cascades enabled. Match only by account ID, even when someone registered again with the same address. Clear pending verifications, sessions and launcher tokens so old credentials cannot resume. Reconcile later changes to linked sign-in methods before allowing sign-in.
 3. Verify the count of restored users absent from the current set is zero and foreign key checks pass. If either check fails, stay offline. Discard the temporary ID set securely after reconciliation.
+
+## Manual report proofs
+
+The game posts the lower-case SHA-256 receipt digest as form field `digest` to
+`/api/auth/oauth2/report-proof` with its game bearer token. Only the returned
+`proof` goes in X-Report-Proof. It expires in 60 seconds. Never log either value.
+The existing gameCode table must be installed.
+
+Bind only the reports Worker to the account Worker's named
+[RPC entrypoint](https://developers.cloudflare.com/workers/runtime-apis/bindings/service-bindings/rpc/)
+`ReportVerifier`. After storing the report, call `consume(proof, digest)` with
+the digest computed from the received bytes. Only strict true permits forwarding.
+Any other result or exception leaves the report private. Keep the receipt identical.
+Robert alone supplies the account Worker secret `TRUSTED_REPORT_USER_IDS` as a JSON
+array of exact account IDs. Preserve it on updates. Absent or invalid means no forwarding.

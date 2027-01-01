@@ -51,8 +51,8 @@ namespace Heliopause
         // Where the keys, the window and the words for the machine differ from a Mac.
         internal static readonly bool Windows=Application.platform is RuntimePlatform.WindowsPlayer or RuntimePlatform.WindowsEditor;
         internal static string Machine => Windows?"PC":"Mac";
-        // A player with a window of its own, on either system.
-        internal static bool Desktop => Application.platform is RuntimePlatform.OSXPlayer or RuntimePlatform.WindowsPlayer;
+        // A player with a window of its own.
+        internal static bool Desktop => Application.platform is RuntimePlatform.OSXPlayer or RuntimePlatform.WindowsPlayer or RuntimePlatform.LinuxPlayer;
 
         internal static bool TestWindow { get; private set; }
         internal static bool Muted => Application.isBatchMode || TestWindow;

@@ -18,6 +18,7 @@
   <li><b>Discord access token</b>, encrypted, with its expiry date and permission. It lets us read your Discord profile while you sign in. We keep your ID and handle from that profile. We do not keep your Discord display name, email address or picture.</li>
   <li><b>Sign-ins</b>: a random key for each browser you sign in with, and its dates. They keep you signed in.</li>
   <li><b>Game sign-ins</b>, including scrambled copies of the keys that let the launcher access your account and renew its sign-in, and when they expire.</li>
+  <li><b>Signed-in reports</b> can carry a temporary proof of sign-in. We keep a scrambled copy tied to the report and your account ID to check it once. Reports from trusted accounts can go to the game director.</li>
   <li><b>Codes and connection attempts</b>: a scrambled form of each code with the address it was sent to, and for Discord a random key with your account ID, account email address and encrypted sign-in key if you are connecting it. They prove that the address or Discord account is yours.</li>
 </ul>
 <p>We do not save your IP address or browser type in the account database. Cloudflare counts recent requests by IP address to limit code guessing and repeated emails.</p>

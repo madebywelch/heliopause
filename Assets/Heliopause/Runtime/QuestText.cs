@@ -161,20 +161,27 @@ namespace Heliopause
             string Aim(Matter ore) => Settings.zoomToggle?$"Press {aimButton}. Point at rocks until you find {Crafting.Plain(ore)}.":$"Hold {aimButton} on rocks until you find {Crafting.Plain(ore)}.";
             string cut=$"Hold {tools}. Choose Dig.";
             string Dig(Matter ore) => $"Hold {dig} on the {Crafting.Plain(ore)}.";
-            string DigGraphite()
+            string SelectDig()
             {
-                if(Cutter.Mining is { Aimed:true, Ore:Matter.Graphite }) return Dig(Matter.Graphite);
+                var tool=Pack.Store.Owns(Tool.Grip)?Tool.Grip:Tool.Mover;
+                return Pack.Held==tool && Pack.Function!=Tool.Mover?cut:Equip(tool);
+            }
+            string Scan(Matter ore) => !Pack.ScannerEquipped?scan:Pack.Scanner.Name==Ore.Of(ore).Name?cut:
+                Pack.Scanner.Aiming?"Keep pointing at bare rock.":Aim(ore);
+            string Mine(Matter ore)
+            {
+                bool digging=Pack.Function==Tool.Mover;
+                if(ore!=Matter.Graphite) return digging?Dig(ore):Scan(ore);
+                if(digging && Cutter.Mining is { Aimed:true, Ore:Matter.Graphite }) return Dig(ore);
                 if(Map.Guidance(OceanWorld.World) is not { Kind:PlaceKind.Ore } pin || pin.Name!=Crafting.Plain(Matter.Graphite) ||
-                    !Standing(out _,out double lat,out double lon)) return Dig(Matter.Graphite);
+                    !Standing(out _,out double lat,out double lon)) return digging?Dig(ore):Scan(ore);
                 if(Course(this,lat,lon,pin.Latitude,pin.Longitude).magnitude>GroundTool.Range)
-                    return "Walk to the Graphite mark.";
+                    return digging?"Walk to the Graphite mark.":Scan(ore);
+                if(!digging) return SelectDig();
                 var depth=Cutter.GraphiteDepth(pin.Latitude*OceanWorld.Radius,pin.Longitude*OceanWorld.Radius);
                 return depth>0?$"Hold {dig} at the mark. Graphite is {depth:0.0} m below the surface.":
                     $"Hold {dig} at the Graphite mark.";
             }
-            string Mine(Matter ore) => Pack.Function==Tool.Mover?(ore==Matter.Graphite?DigGraphite():Dig(ore)):
-                !Pack.ScannerEquipped?scan:Pack.Scanner.Name==Ore.Of(ore).Name?cut:
-                Pack.Scanner.Aiming?"Keep pointing at bare rock.":Aim(ore);
             string helm="Sit down at Swift’s helm.",sweepStep=pad?$"{more}   Choose More, then Scan pulse.":$"{pulse}   Scan for ore.";
             string Land(Matter ore) => $"Land next to the {Crafting.Plain(ore)}.";
             QuestStep SideDoor(Matter ore=Matter.Air) => new(SideHatchOpen?$"{Foot("W",Btn.LS)}   Walk out through the side door.":
@@ -620,12 +627,10 @@ namespace Heliopause
             switch(idQuest)
             {
                 case Quest.Iron:
-                    var hose=Pack.Store.Owns(Tool.Grip)?Tool.Grip:Tool.Mover;
-                    string draw=Pack.Held==hose && Pack.Function!=Tool.Mover?cut:Equip(hose);
                     return new(done,"First iron","Dig up your first ore.",new[] { new[] { new QuestCost(ironOre,"1 iron",Count(ironOre)) } },"",
                         "You have iron.","",
                         (Outside,LeaveShip()),
-                        (Pack.Function==Tool.Mover,draw),
+                        (Pack.Function==Tool.Mover,SelectDig()),
                         (Cutter.Mining is { Aimed:true, Ore:Matter.Iron },"Follow the red stones to the red rock."),
                         (false,$"Hold {dig} on the red rock."));
                 case Quest.Room:

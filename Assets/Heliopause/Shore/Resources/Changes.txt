@@ -1,3 +1,6 @@
+0501
+- Marked graphite now prompts you to equip the multi-tool
+
 0500
 - Sign in to see your reserved pilot name, or play as a guest
 - Graphite stands above the ground on new Vesper journeys

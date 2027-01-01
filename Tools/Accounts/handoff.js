@@ -1,6 +1,7 @@
 import { Buffer } from "node:buffer"
 import { getOAuthProviderApi } from "@better-auth/oauth-provider"
 import { APIError, createAuthEndpoint } from "better-auth/api"
+import { issueReportProof, validDigest } from "./report.js"
 
 const launcher = "heliopause-launcher"
 const game = "heliopause"
@@ -27,6 +28,14 @@ export function handoff(DB, provider) {
   return {
     id: "game-handoff",
     endpoints: {
+      reportProof: endpoint("report-proof", async (ctx, api) => {
+        const digest = ctx.body?.digest
+        const bearer = ctx.headers?.get("authorization")?.match(/^Bearer (\S+)$/i)
+        if (!bearer || !validDigest(digest)) reject()
+        const token = await api.requireActiveAccessToken(bearer[1], game)
+        if (token.client_id !== game || !token.sub || !token.scope?.split(" ").includes("offline_access")) reject()
+        return ctx.json(await issueReportProof(DB, token.sub, digest))
+      }),
       gameCode: endpoint("game-code", async (ctx, api) => {
         const bearer = ctx.headers?.get("authorization")?.match(/^Bearer (\S+)$/i)
         if (!bearer) reject()

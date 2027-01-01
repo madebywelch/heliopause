@@ -1,3 +1,5 @@
+import { WorkerEntrypoint } from "cloudflare:workers"
+import { consumeReportProof } from "./report.js"
 import { betterAuth } from "better-auth"
 import { issuer, options } from "./auth.js"
 import style from "./account.css"
@@ -12,6 +14,7 @@ const paths = new Set([
   "/api/auth/oauth2/continue",
   "/api/auth/oauth2/token",
   "/api/auth/oauth2/game-code",
+  "/api/auth/oauth2/report-proof",
   "/api/auth/oauth2/game-login",
   "/api/auth/oauth2/revoke",
   "/api/auth/email-otp/send-verification-otp",
@@ -57,7 +60,7 @@ async function serve(request, env) {
   }
   if (!paths.has(url.pathname)) return new Response(null, { status: 404 })
   const path = url.pathname.slice("/api/auth/".length)
-  if (path.startsWith("email-otp/") || path.startsWith("sign-in/") || path === "link-social") {
+  if (path === "oauth2/report-proof" || path.startsWith("email-otp/") || path.startsWith("sign-in/") || path === "link-social") {
     const ip = request.headers.get("CF-Connecting-IP") || "unknown"
     const sending = path === "email-otp/send-verification-otp" || path === "email-otp/request-email-change"
     const bucket = sending ? "send" : path
@@ -65,4 +68,16 @@ async function serve(request, env) {
     if (!success) return new Response(null, { status: 429, headers: { "Retry-After": "60" } })
   }
   return betterAuth(options(env, baseURL)).handler(request)
+}
+
+// Only the reports Worker gets a binding to this named entrypoint.
+// The public fetch handler never exposes the verdict or the account ID.
+export class ReportVerifier extends WorkerEntrypoint {
+  async consume(proof, digest) {
+    try {
+      return await consumeReportProof(this.env, proof, digest)
+    } catch {
+      return false
+    }
+  }
 }
