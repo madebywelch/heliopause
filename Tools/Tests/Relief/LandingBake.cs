@@ -33,40 +33,73 @@ namespace Heliopause
 
         internal static IEnumerable<(LandingSite site, (float score,string row) rating)> Candidates()
         {
+            // A previous survey can supply coordinates, never cached verdicts.
+            // Read before opening the output so it can be the same file.
+            string resume = Environment.GetEnvironmentVariable("VESPER_LANDING_RESUME");
+            var previous = string.IsNullOrEmpty(resume) ? Array.Empty<string>() : File.ReadAllLines(resume);
             using var progress = File.CreateText(Path.Combine(Environment.GetEnvironmentVariable("OUT") ?? ".", "accepted.csv"));
             progress.AutoFlush = true;
             var used = new HashSet<(int,int)>();
+            var tiles = new Dictionary<(int,int),List<Crag>>();
+            const int side = 77, draws = 512;
+            int edge = 16384 * Spacing;
+
+            bool Accept(int x,int z,int draw,out LandingSite site,out (float score,string row) rating)
+            {
+                site = default;
+                rating = default;
+                if (x < -edge || x >= edge || z < -edge || z >= edge || x%Spacing != 0 || z%Spacing != 0) return false;
+                if (used.Contains((x >> 8, z >> 8)) || !Fits(x, z, out site)) return false;
+                var ore = Strata.AroundLanding(x,z);
+                if (!ore.Ready) return false;
+                Reserve(null);
+                Current = site;
+                var (score,row) = LandingBake.Rate(site,tiles);
+                if (score<=0) return false;
+                var sites = new LandingSite[FirstBerths];
+                sites[0] = site;
+                (range, cell, survey) = (NearRange, 0, SiteSeed(0,x,z));
+                if (SurveyGroup(sites, 1) != sites.Length) return false;
+                used.Add((x >> 8, z >> 8));
+                row += FormattableString.Invariant($",{ore.Iron:F1},{ore.Copper:F1},{ore.Quartz:F1},{ore.Graphite:F1},{ore.Oil:F1},{score:F3}");
+                progress.WriteLine($"{draw},{row}");
+                rating = (score,row);
+                return true;
+            }
+
+            int start = 0;
+            foreach (string line in previous)
+            {
+                var parts = line.Split(',');
+                if (parts.Length != 17) continue;
+                int draw = int.Parse(parts[0]);
+                if (draw < 0 || draw >= side*side) continue;
+                start = Math.Max(start,draw/draws*draws);
+                tiles.Clear();
+                if (Accept(int.Parse(parts[1]),int.Parse(parts[2]),draw,out var site,out var rating))
+                    yield return (site,rating);
+            }
+            Debug.Log($"RELIEF retained {used.Count} of {previous.Length}, starting batch {start}");
             var fields = IronFields().OrderBy(p => SiteSeed(0,p.x,p.z)).ToList();
             Debug.Log($"RELIEF iron fields {fields.Count}");
-            // Visit each 4 m grid point once in shuffled order, giving each
-            // field one draw per round before returning to the same outcrop.
-            const int side = 77;
-            int edge = 16384 * Spacing;
-            for (int batch = 0; batch < side*side; batch++)
+            // Visit nearby points while Strata still has their deposits cached.
+            // Retry the interrupted batch and circle back for changed terrain.
+            int batches = (side*side + draws - 1)/draws;
+            for (int pass = 0; pass < batches; pass++)
             {
+                int batch = (start/draws + pass)%batches * draws;
                 foreach (var field in fields)
                 {
                     uint h = SiteSeed(0,field.x,field.z);
-                    int offset = ((int)(h % (side*side)) + batch*2357) % (side*side);
-                    int dx = (offset % side - side/2)*Spacing, dz = (offset / side - side/2)*Spacing;
-                    if (dx*dx + dz*dz > 153*153) continue;
-                    int x = field.x+dx, z = field.z+dz;
-                    if (x < -edge || x >= edge || z < -edge || z >= edge) continue;
-                    if (used.Contains((x >> 8, z >> 8)) || !Fits(x, z, out var site)) continue;
-                    var ore = Strata.AroundLanding(x,z);
-                    if (!ore.Ready) continue;
-                    Reserve(null);
-                    Current = site;
-                    var (score,row) = LandingBake.Rate(site);
-                    if (score<=0) continue;
-                    var sites = new LandingSite[FirstBerths];
-                    sites[0] = site;
-                    (range, cell, survey) = (NearRange, 0, h);
-                    if (SurveyGroup(sites, 1) != sites.Length) continue;
-                    used.Add((x >> 8, z >> 8));
-                    row += FormattableString.Invariant($",{ore.Iron:F1},{ore.Copper:F1},{ore.Quartz:F1},{ore.Graphite:F1},{ore.Oil:F1},{score:F3}");
-                    progress.WriteLine($"{batch},{row}");
-                    yield return (site, (score,row));
+                    tiles.Clear();
+                    for (int draw = batch; draw < Math.Min(batch+draws,side*side); draw++)
+                    {
+                        int offset = ((int)(h % (side*side)) + draw*2357) % (side*side);
+                        int dx = (offset % side - side/2)*Spacing, dz = (offset / side - side/2)*Spacing;
+                        if (dx*dx + dz*dz > 153*153) continue;
+                        int x = field.x+dx, z = field.z+dz;
+                        if (Accept(x,z,draw,out var site,out var rating)) yield return (site,rating);
+                    }
                 }
                 Debug.Log($"RELIEF batch {batch} legal {used.Count}");
             }
@@ -78,7 +111,7 @@ namespace Heliopause
         static readonly int Count = Environment.GetEnvironmentVariable("VESPER_RAMP_PREVIEW")=="1" ? 24 : 256;
         static readonly FloraHistory woods = new();
 
-        internal static (float score, string row) Rate(LandingSite site)
+        internal static (float score, string row) Rate(LandingSite site, Dictionary<(int,int),List<Crag>> tiles)
         {
             int x = (int)site.East, z = (int)site.North;
             // Starboard ramp toe, looking out to the east.
@@ -93,7 +126,17 @@ namespace Heliopause
             int Tile(int m) => (int)Math.Floor((double)m/CragRule.Side);
             for (int j = Tile(z-96); j <= Tile(z+96); j++)
             for (int i = Tile(x-96); i <= Tile(x+96); i++)
-                CragRule.Lay(i,j,rocks);
+            {
+                // Only the unclaimed rock is shared. Hull and ramp clearance
+                // below depend on the candidate, so work on a private copy.
+                if (!tiles.TryGetValue((i,j),out var tile))
+                {
+                    tile = new List<Crag>();
+                    CragRule.Lay(i,j,tile);
+                    tiles.Add((i,j),tile);
+                }
+                rocks.AddRange(tile);
+            }
             rocks.RemoveAll(c => LandingSite.Clear(c.east,c.north,c.Reach) ||
                 LavaTubes.Around(0,c.east,c.north,c.Reach+6).active);
             bool Blocked(int world,double e,double n,float radius)
@@ -177,7 +220,10 @@ namespace Heliopause
                 Fleet.Select(ShipType.Swift);
                 ReliefMap.Use(4);
                 var watch = System.Diagnostics.Stopwatch.StartNew();
-                var pool = LandingSite.Candidates().Take(Count+Count/4).ToList();
+                // A resumed run already spent a full time budget looking for
+                // good sites. Finish as soon as the list is full.
+                bool resume = !string.IsNullOrEmpty(Environment.GetEnvironmentVariable("VESPER_LANDING_RESUME"));
+                var pool = LandingSite.Candidates().Take(resume ? Count : Count+Count/4).ToList();
                 if (pool.Count < Count) throw new Exception($"Only {pool.Count} legal berths");
                 var picks = pool.OrderByDescending(p => p.rating.score).Take(Count)
                     .OrderBy(p => SiteSeed(0,(int)p.site.East,(int)p.site.North)).ToList();

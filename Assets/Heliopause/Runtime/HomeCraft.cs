@@ -113,8 +113,13 @@ namespace Heliopause
         {
             if(peer!=game.FreightPeer || game.Crew?.Visiting==true)
                 return CrewHomes.ShipAtFeet(game.Crew,peer,this);
+            return Lying(game) && WithinHose();
+        }
+
+        internal bool WithinHose()
+        {
             var p=game.Rotation*game.transform.position;
-            return Lying(game) && p.x*p.x+p.z*p.z<=HomeLedger.Hose*HomeLedger.Hose;
+            return p.x*p.x+p.z*p.z<=HomeLedger.Hose*HomeLedger.Hose;
         }
     }
 

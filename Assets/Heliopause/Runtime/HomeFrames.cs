@@ -272,9 +272,12 @@ namespace Heliopause
         // HOLD can keep the jets carrying part of the load with the shoes on the ground.
         internal string StopJets(HomeSite home)
         {
-            if(game.Crew?.Visiting==true || !game.Hovering || !game.Holding || !game.EngineOn || game.InOrbit || game.WaterSite ||
-                game.Local.Lifting || game.Local.Clearance>.1f || game.PilotSpeed>=1) return null;
-            if(home!=null && !InRange(home)) return null;
+            if(game.Crew?.Visiting==true || !game.Hovering || !game.EngineOn || game.InOrbit || game.WaterSite) return null;
+            if(home!=null ? !InRange(home) : !Field.WithinHose()) return null;
+            // Stock needs a landed ship even between moments of ground contact.
+            // Only name the cutoff key when it is safe to use it.
+            if(!game.Holding || game.Local.Lifting || game.Local.Clearance>.1f || game.PilotSpeed>=1)
+                return game.Seat==Expedition.Station.Helm ? null : "At the helm, land and stop the engines";
             string action=game.Hands.OnPad?"hold "+Hands.Sign(game.Settings.Physical(Ctx.Flight,Btn.Left)):
                 "press "+KeyMap.Cap(KeyMap.Place.Helm,"I");
             return $"At the helm, {action} to stop the engines";
@@ -590,6 +593,7 @@ namespace Heliopause
                     Kind==HomeKind.Furnace && !game.Creative?"Aim at a finished floor":
                     HomeShape.Fitted(Kind)?"Aim at a floor or a wall of your home":Kind==HomeKind.Roof?"Aim over the top of a wall":"Aim at the edge of a deck":
                 Drawing && Why is HomeRefusal.Stock or HomeRefusal.Steel?Sketch():
+                Why==HomeRefusal.Far && Kind==HomeKind.PowerPost?(detail=PostShortfall()):
                 Why==HomeRefusal.Far?(detail=$"Too far from the home. {site.Lead(spot.Position,out _):0} m, cable is {HomeShape.Reach:0} m"):
                 Why==HomeRefusal.Hung && Hanging(site,key) is string thing?(detail=$"Take the {thing} down first"):
                 Why!=HomeRefusal.None?RefusalText(Why):
@@ -602,7 +606,7 @@ namespace Heliopause
                 Kind==HomeKind.Furnace && !Kit?$"Melts ore. Needs power (up to {Furnace.KW:0} kW)"+(game.Creative?". Run a power post cable to your ship":""):
                 CarryingCase && Kind==HomeKind.PowerPost && Field.CableReach(site,game.FreightPeer,spot,out _)==HomeRefusal.ShortCable?
                     $"Too far to plug in. Place within {HomeCable.Length:0} m of the ship socket":
-                Kind==HomeKind.PowerPost && !Kit?game.Creative?"Plug its cable into your ship to power your home":$"Links ship and home power. Cable reaches {HomeCable.Length:0} m":
+                Kind==HomeKind.PowerPost && !Kit?game.Creative?"Plug its cable into your ship to power your home":$"Ship cable {HomeCable.Length:0} m. Home cable {HomeShape.Reach:0} m":
                 site==draft && draft!=null?(Ledger.Sites.Count>0?"Starts a new home.  ":"")+(Kit?game.CableShort(draft):space):
                 joining?Joined:
                 site.Parts.TryGetValue(key,out var there) && there.Kind==Kind && painted?"Changes the colour":
@@ -652,6 +656,15 @@ namespace Heliopause
                 if(Note!=reason) game.CrewNotice(reason);
             }
             if(!Aimed) (Stock,purse)=(Field.BuildStock(near,Kind!=HomeKind.Pad),near);
+        }
+
+        string PostShortfall()
+        {
+            float distance=site.Lead(spot.Position,out _);
+            if(float.IsInfinity(distance)) return "Needs a home deck";
+            // Round up so even a spot just beyond reach gives a usable correction.
+            float closer=Ceil((distance-HomeShape.Reach)*10)/10;
+            return $"Home cable {HomeShape.Reach:0} m. Aim {closer:0.#} m closer to home";
         }
 
         string Waiting(HomeSite home,int n) => game.Creative?$"{n} frame{(n==1?"":"s")}    Hold E to close": $"{n} frame{(n==1?" waits":"s wait")}    {home.Owed.Words} to close {(n==1?"it":"them")}{(Doorless(home)?"    No door yet":"")}";

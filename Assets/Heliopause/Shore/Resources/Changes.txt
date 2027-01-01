@@ -1,3 +1,9 @@
+0489
+- Holding E to take the helm no longer rolls Swift onto her side
+- The power post recipe says when to stop Swift's engines
+- Power posts show both cable limits and how much closer to aim
+- Less strain on the host when the first Swift comes into view
+
 0488
 - Vesper's rivers blend into the sea as foam trails thin out
 

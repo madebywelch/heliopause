@@ -100,11 +100,24 @@ namespace Heliopause
         readonly Stack<CrewSuit> wardrobe=new();
         readonly Throng crowd;
         View first,second;
+        CrewShip spareSwift;
 
         internal CrewDisplay(Expedition game)
         {
             this.game=game;
             crowd=game.Throng=Throng.Create(game);
+            // Build one inactive hull during host loading. The first visible
+            // frame still sets the entire pose before activating it.
+            if(game.Crew?.IsHost==true && game.Model && game.Model.Type==ShipType.Swift)
+                spareSwift=new CrewShip(game,game.Model);
+        }
+
+        CrewShip TakeShip(KestrelModel model)
+        {
+            if(spareSwift==null || model!=game.Model) return new CrewShip(game,model);
+            var ship=spareSwift;
+            spareSwift=null;
+            return ship;
         }
 
         CrewSuit Dress(int peer)
@@ -218,6 +231,8 @@ namespace Heliopause
             views.Clear();
             byPeer.Clear();
             first=second=null;
+            spareSwift?.Dispose();
+            spareSwift=null;
             while(wardrobe.TryPop(out var spare)) spare.Dispose();
             if(game.Throng==crowd) game.Throng=null;
             crowd?.Dispose();
@@ -287,7 +302,7 @@ namespace Heliopause
                 }
                 else motion=frame;
                 var model=display.Vessel(Pilot.Hull);
-                ship??=new CrewShip(game,model);
+                ship??=display.TakeShip(model);
                 var damage=game.Crew.Get<CrewDamage>()?.For(Peer);
                 if(model) ship.Simplify(display.crowd,Peer,position,rotation,model.Type,motion.Gear);
                 ship.Show(position,rotation,motion.Gear,motion.Door,motion.Drive,dt,motion.Lights,

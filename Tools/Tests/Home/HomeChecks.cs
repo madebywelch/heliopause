@@ -718,16 +718,23 @@ namespace Heliopause
                 Quiet(HomeCode.Read(saved,out sand) && (sand.State&HomeFitting.On)!=0,"read the stocked mouth");
                 site.Fittings[1]=sand;
                 Quiet(KeeperNursery.Read(site,mouth,tray,bed).Issue==null,"stocked mouth at night");
+                var lamp=new HomeFitting { Id=3, Kind=HomeKind.Lamp, Mount=HomeMount.Floor, State=HomeFitting.On };
+                lamp.Set(HomeShape.Centre(mouth),0);
+                site.Fittings.Add(3,lamp);
+                var load=HomePower.Idle(site);
+                site.Power.Step(1,0,0,load);
+                Quiet(KeeperNursery.Read(site,mouth,tray,bed).Issue==null,"unpowered lamp leaves the bed dark");
+                site.Power.Book(site.Power.Want(1));
+                site.Power.Step(1,0,0,load,HomeLever.FromShip);
+                Quiet(KeeperNursery.Read(site,mouth,tray,bed).Issue.Contains("Mouth light"),"powered lamp disturbs the dark bed");
+                site.Fittings.Remove(3);
+                site.Power.Unplug();
+                site.Power.Step(1,0,0,HomePower.Idle(site));
                 Quiet(KeeperSupply.Stock(site,ref sand,-30)==HomeRefusal.None && KeeperSupply.Skins(sand)==0 &&
                     locker.Holds(Tool.PaneSkin)==30,"recover the whole ration");
                 site.Fittings[1]=sand;
                 site.Lockers.Remove(4);
                 site.Fittings.Remove(4);
-                var lamp=new HomeFitting { Id=3, Kind=HomeKind.Lamp, Mount=HomeMount.Floor, State=HomeFitting.On };
-                lamp.Set(HomeShape.Centre(mouth),0);
-                site.Fittings.Add(3,lamp);
-                Quiet(KeeperNursery.Read(site,mouth,tray,bed).Issue.Contains("Mouth light"),"powered lamp disturbs the dark bed");
-                site.Fittings.Remove(3);
             }
             Check(night && lit,"read local night and sunlight across a day");
             bed.MouthLight=null;

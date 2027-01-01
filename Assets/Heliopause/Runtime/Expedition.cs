@@ -1344,7 +1344,12 @@ namespace Heliopause
                     else Tools.Touch.Then(Bay.Door.Toggle);
                     break;
                 case Use.Desk: SetStation(Station.Window); break;
-                case Use.Chair: SetStation(Station.Helm); break;
+                case Use.Chair:
+                    // E takes the helm on foot and rolls right in flight. Flight
+                    // runs later this same frame, before the input context changes.
+                    waitForRollRelease=hands.Held(Act.Use) && hands.Held(Act.RollRight);
+                    SetStation(Station.Helm);
+                    break;
                 case Use.Rise: SetStation(Station.Walking); break;
                 case Use.Berth:
                     if(Bunk.LieDown())
@@ -1715,7 +1720,7 @@ namespace Heliopause
             sounds.Lift();
         }
 
-        bool brakeUntilNeutral;
+        bool brakeUntilNeutral,waitForRollRelease;
         internal bool SafeBraking { get; private set; }
         internal bool SoftSink { get; private set; }
         internal bool LandingHoldAvailable => Fleet.Active==ShipType.Swift && !InOrbit && Hovering &&
@@ -1783,7 +1788,9 @@ namespace Heliopause
             var before=Rotation;
             float oldHeight=Altitude;
             var stick=control?k.Steer(Settings):Vector2.zero;
+            if(waitForRollRelease && (Seat!=Station.Helm || !hands.Held(Act.RollRight))) waitForRollRelease=false;
             float roll=control?k.Roll:0;
+            if(control && waitForRollRelease) roll=k.Held(Act.RollLeft)?1:0;
             RollCommand=roll;
             float axis=control?command.z:0;
             float side=control?command.x:0;
