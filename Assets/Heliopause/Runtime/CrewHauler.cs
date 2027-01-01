@@ -21,7 +21,7 @@ namespace Heliopause
             internal readonly GearLeg[] gear=new GearLeg[4];
             internal readonly Footprints.Bearing[] shoes={ new(),new(),new(),new() };
             internal SternGate ramp {get;private protected set;}
-            // What a visitor walks up on, where plants have to give way.
+            // What a visitor walks up on, there once somebody walks nearby.
             internal BoxCollider stair {get;private protected set;}
             internal BoardingLadder Ladder {get;private protected set;}
 
@@ -123,11 +123,23 @@ namespace Heliopause
         {
             private protected readonly ShipRig rig;
             private protected float lastDoor=-1;
+            readonly ShipPlan.Solid slope;
             readonly Vector3 shoe;
             internal (Vector3 tip,Vector3 start) StepEnds()
             {
                 var body=rig.Body(rig.Plan.stair.body);
                 return (body.TransformPoint(rig.Plan.stair.foot),body.TransformPoint(shoe));
+            }
+            // Where plants have to give way to the treads. From the plan, because the
+            // steps are seen long before walking range builds their collider.
+            internal (Vector3 center,Vector3 run,float half)? StepSlope
+            {
+                get
+                {
+                    if(slope==null) return null;
+                    var body=rig.Body(slope.body);
+                    return (body.TransformPoint(slope.center),body.TransformDirection(slope.rotation*Vector3.right),slope.size.x*.5f);
+                }
             }
             Collider[] solids;
             bool solid,probed;
@@ -146,8 +158,9 @@ namespace Heliopause
                 // The rendered shoe exists before walking range builds the colliders.
                 else
                 {
-                    shoe=BoardingSteps.Shoe(rig.Plan.Find(rig.Plan.colliders,
-                        s=>s.body==rig.Plan.stair.body && s.name=="Stair slope","stair slope"));
+                    slope=rig.Plan.Find(rig.Plan.colliders,
+                        s=>s.body==rig.Plan.stair.body && s.name=="Stair slope","stair slope");
+                    shoe=BoardingSteps.Shoe(slope);
                     sillLamp=new SillLamp(rig.Root);
                 }
             }

@@ -3,6 +3,7 @@
 // Packed locally by SeaState.Sample so the phase stays precise across a planet.
 float4 _Swell[10], _WaveOffset;
 float4 _FloorOrigin, _SurfDomain; // draft, shoaling frequency, cell spacing, breaking depth
+float _SeaGravity;
 float4 _Surf; // waves come in so far, waves per root metre of slope, height offshore, run-up
 TEXTURE2D(_FloorAtlas); // ground and standing water, metres above the sea datum
 TEXTURE2D(_CoastAtlas); // metres to the waterline, share of open water
@@ -222,5 +223,29 @@ float SeaThickness(float2 p)
     SeaSurface(p,depth,surge);
     SeaBed(p,standing);
     return depth+surge.level-standing;
+}
+
+// Speed of the water along east and north, and its height over the still
+// level, some time ago. In water this shallow the whole column runs with
+// the wave: forward below a crest and back below a trough.
+float3 ShoreCurrent(float2 p, float depth, float2 coast, float2 inshore, float ago)
+{
+    // A front that stands here now stood this much farther out.
+    float pace = sqrt(_SeaGravity*(.07*max(0,coast.x)+.15));
+    Surge s = ShoreWave(p,depth,coast-float2(pace*ago,0));
+    float crest = s.height-s.climb*(1-smoothstep(0,.2+4*s.reach,depth));
+    float2 run = inshore*crest;
+    float height = s.height, fetch = coast.y;
+    float exposure = sin(clamp(depth,0,_SurfDomain.w)*_SurfDomain.y);
+    [loop] for (int i=0; i<10; ++i)
+    {
+        float4 w = _Swell[i];
+        float k = max(.001,length(w.xy));
+        float rise = w.w*sqrt(saturate(fetch))*exposure*sin(dot(w.xy,p)+w.z+sqrt(_SeaGravity*k)*ago);
+        run += w.xy/k*rise;
+        height += rise;
+        fetch *= 1.414214;
+    }
+    return float3(run*sqrt(_SeaGravity/max(.12,depth)),height);
 }
 #endif

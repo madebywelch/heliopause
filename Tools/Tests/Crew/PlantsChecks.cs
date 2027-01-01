@@ -2,6 +2,7 @@ using System;
 using System.Collections;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using UnityEngine;
 
 namespace Heliopause
@@ -53,6 +54,8 @@ namespace Heliopause
             if(host.tread.Count!=guest.tread.Count || !guest.tread.Look(wood.planet,wood.seed,1,-1,0).Live ||
                 guest.tread.Look(0,OceanWorld.Seed(0),1,-1,0).Live)
                 throw new InvalidOperationException("Ground mark missing or on the wrong planet");
+
+            CheckPlantRecords();
 
             bool Read(CrewPlants.Change grass,bool trailing=false)
             {
@@ -106,6 +109,61 @@ namespace Heliopause
             plant.time=1;
             wood.log.Scale=float.PositiveInfinity;
             if(Read(plant)) throw new InvalidOperationException("Non-finite log size");
+        }
+
+        // The lookups must give what a walk over all records gives.
+        static void CheckPlantRecords()
+        {
+            const int parked=CrewPlants.Change.Parked;
+            static void Check(bool good,string what)
+            {
+                if(!good) throw new InvalidOperationException("Plant lookup: "+what);
+            }
+            var random=new System.Random(7);
+            var sedges=new SedgeRecords();
+            var reeds=new ReedRecords();
+            var found=new List<CrewPlants.Change>();
+            for(int step=0;step<4000;step++)
+            {
+                int slot=random.Next(40),peer=random.Next(12);
+                var donor=(slot,0,1);
+                if(!sedges.TryGetValue(donor,out var plug))
+                    plug=new CrewPlants.Change {kind=CrewPlants.Change.Sedge,x=slot,site=1,bedX=slot,bedSite=1,carrier=-2,caseId=sedges.FreeCase()};
+                int act=random.Next(5);
+                if(act==0) sedges.Remove(donor);
+                else
+                {
+                    if(act==1 && !sedges.Carrying(peer)) (plug.carrier,plug.keeper)=(peer,random.Next(12));
+                    else if(act==2) (plug.carrier,plug.spot.deck)=(parked,random.Next(12));
+                    else if(act==3) (plug.carrier,plug.bedZ)=(-2,random.Next(3));
+                    plug.revision++;
+                    sedges[donor]=plug;
+                }
+                int lowest=1;
+                while(sedges.Values.Any(p=>p.caseId==lowest)) lowest++;
+                Check(sedges.FreeCase()==lowest,"free case");
+                Check(sedges.Carrying(peer)==sedges.Values.Any(p=>p.carrier==peer),"carrier");
+                found.Clear();
+                sedges.CollectWards(peer,found);
+                Check(found.Select(p=>p.Donor).ToHashSet().SetEquals(sedges.Values.Where(p=>p.OffGround &&
+                    (p.keeper==peer || p.carrier==peer || p.carrier==parked && p.spot.deck==peer)).Select(p=>p.Donor)),"wards");
+                foreach(var p in sedges.Values)
+                    Check(sedges.InBed(p.Bed,out var inBed) && inBed.Donor==p.Donor &&
+                        sedges.InCase(p.caseId,out var inCase) && inCase.Donor==p.Donor,"bed and case");
+
+                var reed=new CrewPlants.Change {kind=CrewPlants.Change.Reed,x=random.Next(-1,2),site=FloraField.ReedSlots+random.Next(9),
+                    bedX=random.Next(-20,180),bedZ=random.Next(40),carrier=random.Next(3)==0?-1:-2};
+                reeds[reed.Donor]=reed;
+                double e=random.NextDouble()*48-16,n=random.NextDouble()*4;
+                found.Clear();
+                reeds.CollectRunners(e,n,found);
+                foreach(var p in reeds.Values)
+                {
+                    double dx=p.ReedOriginX+p.bedX*.1-e,dz=p.ReedOriginZ+p.bedZ*.1-n;
+                    if(p.carrier==-2 && dx*dx+dz*dz<.64) Check(found.Any(q=>q.Donor==p.Donor),"near runner");
+                }
+                Check(found.All(q=>q.carrier==-2),"runner not planted");
+            }
         }
 
         void CheckPlantHistory(FloraField field)

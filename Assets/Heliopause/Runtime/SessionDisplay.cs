@@ -411,7 +411,8 @@ namespace Heliopause
         void LandedHint(float w,float h)
         {
             if(!game.Settings.hints || game.Exterior || game.pointer.Free || game.Route.Active || game.Flying || game.Afloat) return;
-            if(questCard.width>0 && visorPlan.LeaveHelm) return;
+            if(game.Stuck.Length>0 || game.Answer.Length>0 || replyFrame==Time.frameCount ||
+                questCard.width>0 && visorPlan.LeaveHelm) return;
 
             // Leaving the chair still works when a door or a fault prevents launch.
             const string leave="F   Leave the helm";
@@ -420,7 +421,7 @@ namespace Heliopause
                 game.damage.Integrity>0 && !game.CrewOutside &&
                 (!game.EngineOn || !(game.RampUnsealed || game.DoorOpen || !game.damage.CanSeal));
             string action=game.EngineOn?"Hold Space to lift off":"I   Start engines";
-            Strip(launch?action+"      "+leave:leave,h-57,w);
+            Banner(launch?action+"   F Leave helm":leave,h-57,w);
         }
     }
 }

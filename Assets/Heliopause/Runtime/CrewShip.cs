@@ -33,6 +33,7 @@ namespace Heliopause
         internal BoardingLadder Ladder => kestrel?.Ladder;
         internal SternGate Stern => kestrel?.ramp;
         internal BoxCollider Stair => kestrel?.stair;
+        internal (Vector3 center,Vector3 run,float half)? StepSlope => (kestrel as PlanPeer)?.StepSlope;
         float folded, lastDrive=-1, lastDensity;
         bool close, lastLights, cabinVisible=true;
 

@@ -399,8 +399,7 @@ namespace Heliopause
                 // Older records have no direction and held forward speed only.
                 SetCruise(flight.CruiseDirection,flight.CruiseDirection==Vector3.zero && flight.Pace<SlowestCruise ? 0 : flight.Pace,flight.CruiseBoost);
             }
-            if(flight.Halted) welcome=OceanWorld.HasAir(OceanWorld.World) ? $"YOUR ORBIT WAS FALLING   /   {OceanWorld.Name(OceanWorld.World).ToUpperInvariant()} IS CLOSE   /   CLIMB"
-                : "YOUR ORBIT WAS FALLING   /   THE GROUND IS CLOSE   /   CLIMB";
+            if(flight.Halted) welcome="ORBIT FALLING   /   CLIMB";
         }
 
         // The course to a world, and the warp if it is still under way.

@@ -210,7 +210,7 @@ namespace Heliopause
                 // The air slept since the last visit, not only since the last look.
                 if(gap>5) Refresh(v,Math.Max(gap,v.Asleep),site.Power.Settle(site,now,Weather));
                 HomeLedger.Yield(site);
-                if(back && site.Told>=0 && site.Stock>=site.Told+5) game.CrewNotice($"Soil press    {site.Stock-site.Told:N0} kg of stock since you left");
+                if(back && site.Told>=0 && site.Stock>=site.Told+5) game.CrewNotice($"Soil press made {site.Stock-site.Told:N0} kg of stock");
                 site.Told=site.Stock;
                 v.Stale|=HomeParts.Heap(site.Stock)!=v.Heap;
                 if(gap>5) return;
@@ -496,7 +496,7 @@ namespace Heliopause
         void Plugged(HomeSite site,in HomeLedger.HomeChange change)
         {
             var end=(CableEnd)change.State;
-            if(end!=CableEnd.None) game.CrewNotice(end==CableEnd.Left?"Power cable let go. It lies on the ground":"Power cable lies on the ground");
+            if(end!=CableEnd.None) game.CrewNotice(end==CableEnd.Left?"Power cable dropped on the ground":"Power cable lies on the ground");
             if(!site.CableOutlet(out var post) || Of(site) is not View v) return;
             Locate(site,out var at,out var facing);
             var where=at+facing*(post.Position+Vector3.up);
@@ -1171,6 +1171,7 @@ namespace Heliopause
             turn=Quaternion.identity;
             Vector3 hand, look, shoulder;
             bool strapped;
+            float trail=1;
             if(peer==game.FreightPeer)
             {
                 var eye=game.eyes.transform;
@@ -1178,6 +1179,14 @@ namespace Heliopause
                 hand=strapped ? game.Feet.Spine.TransformPoint(0,.33f,-.32f) : eye.position+eye.forward*.66f+eye.right*.2f-eye.up*.29f;
                 look=strapped ? game.Feet.Spine.forward : Vector3.ProjectOnPlane(eye.forward,upright).normalized;
                 shoulder=eye.position+eye.right*.24f-upright*.42f;
+                // Looking down swings the hand back into the suit. Keep it in
+                // front, and let the cable hang instead of running through the legs.
+                float inside=strapped ? 0 : .22f-Vector3.Dot(hand-eye.position,look);
+                if(inside>0)
+                {
+                    hand+=look*inside;
+                    trail=Mathf.Lerp(1,.25f,inside/.3f);
+                }
             }
             else
             {
@@ -1193,7 +1202,7 @@ namespace Heliopause
             float strain=power && !strapped && Feet(peer,site,out var feet) && Drawn(site,feet,out float length,out source)?Strain(length):0;
             if(strain>0) hand=Vector3.Lerp(hand,shoulder+Arm(look,origin+axes*source-shoulder)*.6f,strain);
             at=back*(hand-origin);
-            way=(back*-look+Vector3.down*.8f).normalized;
+            way=(back*-look*trail+Vector3.down*.8f).normalized;
             if(strain>0) way=Vector3.Slerp(way,(source-at).normalized,strain);
             turn=Quaternion.LookRotation(way);
             if(power && !strapped && peer==game.FreightPeer)

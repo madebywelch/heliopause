@@ -137,13 +137,13 @@ namespace Heliopause
         {
             // Only the outer apron stays damp as the vent drains.
             // Exposed ground inside it is dry again.
-            var seep = game.Drill.Seep(OceanWorld.World, game.Latitude * OceanWorld.Radius, game.SurfaceAngle * OceanWorld.Radius);
+            var seep = Seep;
             if (seep.w > 0 && hit.collider.name != "Fractured basalt")
             {
                 var p = game.Rotation * hit.point;
                 var q = new Vector2(p.x - seep.x, p.z - seep.y);
                 float up = (game.Rotation * hit.normal).y;
-                if (q.sqrMagnitude < 36 && up > .58f)
+                if (q.sqrMagnitude < SeepRadius * SeepRadius && up > .58f)
                 {
                     float d = Drilling.Film(q);
                     if (d < seep.z && up > .78f) return oil;
@@ -323,12 +323,26 @@ namespace Heliopause
 
         internal void Forget(int peer) => soles.Remove(peer);
 
+        const float Earshot = 10, SeepRadius = 6;
+        Vector4 Seep => game.Drill.Seep(OceanWorld.World, game.Latitude * OceanWorld.Radius, game.SurfaceAngle * OceanWorld.Radius);
+
+        // When the print budget is spent, only fit a sole that might still sound.
+        // Allow for the ray moving the reported strike onto the local ground.
+        internal bool MayHear(int peer, Vector3 sole, float reach)
+        {
+            if (Vector3.Distance(game.eyes.transform.position, sole) >= Earshot + reach) return false;
+            if (soles.ContainsKey(peer)) return true;
+            var seep = Seep;
+            var p = game.Rotation * sole;
+            return seep.w > 0 && new Vector2(p.x - seep.x, p.z - seep.y).magnitude < SeepRadius + reach;
+        }
+
         // A received strike has already been fitted to a local terrain triangle.
         // Keep other pilots outside the listener's suit and off their voice pool.
         internal void Nearby(int peer, RaycastHit hit, bool running, GroundBed.Kind surface)
         {
             float range = Vector3.Distance(game.eyes.transform.position, hit.point);
-            if (range >= 10 || !game.Outside || game.Halted || AudioListener.pause || game.Lost ||
+            if (range >= Earshot || !game.Outside || game.Halted || AudioListener.pause || game.Lost ||
                 game.Settings.steps <= 0 || game.Settings.volume <= 0)
             {
                 Forget(peer);
@@ -341,7 +355,7 @@ namespace Heliopause
             else Forget(peer);
             if (residue == 0 && bank != bitumen) return;
             float air = Mathf.Sqrt(Mathf.Clamp01(Squall.DensityAt(game.Altitude)));
-            float gain = (running ? .23f : .16f) * game.Settings.steps * air * Mathf.InverseLerp(10, 6, range);
+            float gain = (running ? .23f : .16f) * game.Settings.steps * air * Mathf.InverseLerp(Earshot, 6, range);
             if (gain <= 0 || !game.sounds) return;
             gain /= Mathf.Max(1, range);
             game.sounds.Nearby.Offer(game, CrewVoices.Kind.Boot, this, hit.point, bank.Draw(random),

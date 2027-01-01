@@ -236,6 +236,31 @@ namespace Heliopause
             Puncture(game.damage);
             Expect(!power.Live && game.damage.Pressure>0,"the cabin still holds pressure without power");
             CheckSilentLeak(game,"without power");
+
+            // No air in the ship and an empty rail. Rescue must not leave a
+            // second cabin suit behind, even in the last pocket of a full pack.
+            game.Closet.Clear();
+            game.Stores.Clear();
+            var bag=game.Pack.Store;
+            foreach(var source in new[]{bag,game.Stores})
+            {
+                game.Wear(Outfit.Clothes);
+                bag.Clear();
+                int tools=source==bag?26:28; // A packed suit takes two places.
+                for(int i=0;i<tools;i++) bag.Slots[i]=ItemStack.Of(Inventory.Tool.Monocular);
+                int slot=source==bag?27:0;
+                source.Slots[slot]=ItemStack.Of(Inventory.Tool.CabinSuit);
+                source.Slots[slot].Charge=171.25;
+                source.Revision++;
+                game.Pack.Fit(game.Outfit);
+                game.RefreshAir();
+                Expect(game.Choking,"the pilot in clothes has no cabin air");
+                game.Faint("No air");
+                Call(game,"Swoon",2f);
+                Expect(game.Outfit==Outfit.Cabin && game.SuitSeconds==171.25f && !game.Choking &&
+                    source.Slots[slot].Empty && game.Closet.Empty && bag.Holds(Inventory.Tool.Monocular)==tools,
+                    $"rescue takes one suit from {(source==bag?"pack":"ship stores")} with its air and keeps other gear");
+            }
         }
     }
 }

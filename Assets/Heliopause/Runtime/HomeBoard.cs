@@ -237,7 +237,8 @@ namespace Heliopause
                     if(sent || faults.TryGetValue(key,out var last) && last==fault) continue;
                     string name=home.Name.Length>0?home.Name:"Wall heater";
                     string time=room==null?"Close the room":Deadline(home,room,outside.Value);
-                    game.CrewNotice($"{name}    {fault}    {time}");
+                    string alert=$"{name} · {fault} · {time}";
+                    game.CrewNotice(Instruments.ValidNotice(alert)?alert:$"{fault} · {time}");
                     sent=true;
                 }
             }
@@ -1166,7 +1167,7 @@ namespace Heliopause
 
         internal void BedRefused(HomeRefusal no) => Notify(no switch
         {
-            HomeRefusal.Stock=>$"Put {KeeperSupply.Ration} g of Panewort skins in home lockers",
+            HomeRefusal.Stock=>$"Store {KeeperSupply.Ration} g of Panewort skins at home",
             HomeRefusal.LockerFull=>"Make room for skins in a home locker",
             HomeRefusal.Changed=>"Check the sand bed again",
             _=>HomeLedger.Explain(no)

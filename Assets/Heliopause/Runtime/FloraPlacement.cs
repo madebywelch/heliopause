@@ -17,16 +17,6 @@ namespace Heliopause
             YoungNut=>new(.5f,Keepnut.Height(0),.5f), _=>Vector3.zero
         };
 
-        // Removal leaves holes. A case in a glove or on a deck must keep its ID.
-        static int FreePlantCase(FloraHistory history)
-        {
-            Span<bool> used=stackalloc bool[MaxSedges+1];
-            used.Clear();
-            foreach(var plug in history.sedges.Values) used[plug.caseId]=true;
-            for(int i=1;i<=MaxSedges;i++) if(!used[i]) return i;
-            return 0;
-        }
-
         bool PlantGuest => game.Crew is {Active:true,IsHost:false};
 
         internal string PlantSite(int species,Place point,out string warning) =>
@@ -70,7 +60,7 @@ namespace Heliopause
             do key=(uint)Guid.NewGuid().GetHashCode(); while(key==0 || FindPlant(key,out _));
             plug.x=(int)key;
             plug.z=Mathf.RoundToInt(Mathf.Repeat(headingDegreesFromNorth,360))%360;
-            plug.caseId=FreePlantCase(history);
+            plug.caseId=sedges.FreeCase();
             plug.line=(plug.Shrub?1:3)*LinesPerSpecies+(int)(key%LinesPerSpecies);
             plug.carrier=-2; // Soil pressed. Rooting or wilting starts now.
             plug.time=game.EcologyTime;

@@ -1,0 +1,95 @@
+        internal sealed class Tally
+        {
+            internal static bool Active;
+            internal static long Encodes;
+            static readonly long[,] sums=new long[5,10];
+            static long actual,packed;
+            int originalHeaders,packedBits;
+            double firstAge=double.NaN,firstSince=double.NaN;
+
+            // Lossless size model. A 16-bit record count, then all headers,
+            // then aligned part blocks in the original order. Pilot 511 escapes
+            // to a complete old record in the block area. No state across packets.
+            static int Time(ref double first,double value,int width)
+            {
+                if(double.IsNaN(first)) { first=value; return width; }
+                return first==value?1:1+width;
+            }
+
+            int Header(in Due d,double now,int oldBits)
+            {
+                var s=d.Track.Source;
+                const int drive=1<<(int)CrewFrame.Part.Drive;
+                int motion=(d.Whole|d.Keyed|d.Changes)&Moves;
+                if(s.Pilot>=511 || (motion!=1<<Hull && motion!=1<<Body) ||
+                    (d.Whole&~(Moves|drive))!=0) return 9+oldBits;
+                // Pilot, hull/body, drive present, whole/key/change/key+change.
+                int bits=9+1+1+2;
+                var lead=s.Leads[motion==1<<Hull?0:1];
+                if((d.Keyed|d.Changes)!=0) bits+=4;
+                double Age(double epoch) => Math.Round(Math.Clamp(now-epoch,-Oldest,Oldest)/Grain);
+                if((d.Whole|d.Keyed)!=0)
+                {
+                    double age=Age(s.Epoch);
+                    bits+=Time(ref firstAge,age,27);
+                    if(d.Keyed!=0) bits+=age==Age(lead.Epoch)?1:28;
+                }
+                if(d.Changes!=0)
+                    bits+=Time(ref firstSince,lead.Since,1+(int)Math.Log2(CrewChange.Longest/CrewChange.Tick));
+                return bits;
+            }
+            internal void Add(in Due d,float metres,double now,int size)
+            {
+                int ring=float.IsInfinity(metres)?4:metres<30?0:metres<60?1:metres<120?2:3;
+                var s=d.Track.Source;
+                int whole=0,change=0,other=0;
+                for(int i=0;i<CrewFrame.Parts;i++)
+                {
+                    int bit=1<<i;
+                    if((d.Whole&bit)!=0)
+                    {
+                        if((Moves&bit)!=0) whole+=s.Size[i];
+                        else other+=s.Size[i];
+                    }
+                    var lead=s.Leads[i==Hull?0:1];
+                    if((d.Keyed&bit)!=0) whole+=lead.Size;
+                    if((d.Changes&bit)!=0) change+=lead.ChangeSize;
+                }
+                int header=size-whole-change-other;
+                originalHeaders+=header;
+                int bits=Header(d,now,header*8);
+                packedBits+=bits;
+                lock(sums)
+                {
+                    sums[ring,0]++;
+                    if(whole!=0) sums[ring,1]++;
+                    if(change!=0) sums[ring,2]++;
+                    if(whole!=0 && change!=0) sums[ring,3]++;
+                    sums[ring,4]+=whole;
+                    sums[ring,5]+=change;
+                    sums[ring,6]+=other;
+                    sums[ring,7]+=header*8;
+                    if(d.Keyed!=0) sums[ring,8]++;
+                    sums[ring,9]+=bits;
+                }
+            }
+            internal void End(int bytes)
+            {
+                int projected=bytes-originalHeaders+(originalHeaders==0?0:2+(packedBits+7)/8);
+                static int Wire(int n) => n+4+52*((n+4+1447)/1448);
+                Interlocked.Add(ref actual,Wire(bytes));
+                Interlocked.Add(ref packed,Wire(projected));
+            }
+            internal static void Report(long bytes,double worst)
+            {
+                if(bytes!=actual) throw new Exception($"wire {actual} expected {bytes}");
+                Console.WriteLine("m records whole delta both wholeB deltaB otherB headerBits keyed compactBits");
+                for(int i=0;i<5;i++)
+                {
+                    Console.Write(new[]{"<30","30-60","60-120","120+","remote"}[i]);
+                    for(int j=0;j<10;j++) Console.Write(" "+sums[i,j]);
+                    Console.WriteLine();
+                }
+                Console.WriteLine($"actual {actual} packed {packed} encodes {Encodes} worst {worst*1000:F3} mm");
+            }
+        }

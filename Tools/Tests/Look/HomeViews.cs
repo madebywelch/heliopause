@@ -64,6 +64,7 @@ namespace Heliopause
             face(-6,12);
             yield return frames(32);
             // The porch door starts shut between the camera and the chair.
+            keepsake("swift-helm-door");
             yield return Tap(Key.E);
             yield return frames(80);
             Require(game.Hull==ShipType.Swift && !game.PointingAtHelm && game.QuestText((int)Quest.Graphite).Helm,"Swift helm step");

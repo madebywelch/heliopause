@@ -405,7 +405,7 @@ namespace Heliopause
             game.SwitchSound(index>=0);
             if(!Open)
             {
-                game.CrewNotice(index<0?full:known?pins[world][index].Name+" is already here":pins[world][index].Name+" marked     M   Name it");
+                game.CrewNotice(index<0?full:known?pins[world][index].Name+" is already here":pins[world][index].Name+" marked. M Name");
                 if(index>=0 && !known) Keep(game);
                 return index>=0;
             }
@@ -925,7 +925,7 @@ namespace Heliopause
                 }
                 if(row.Home!=null && row.Index<0 && SurfacePinCount(row.World)>=SurfacePinLimit)
                 {
-                    Say("Places full. Select the home for temporary guidance.");
+                    Say("Places full. Select home for directions");
                     return true;
                 }
                 int index=Own(row);

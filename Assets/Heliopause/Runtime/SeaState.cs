@@ -24,6 +24,7 @@ namespace Heliopause
         int world = -1;
         uint seed;
         Vector4 offset, surf;
+        float gravity;
         float landings; // waves that reach the beach in a second
         public float Mean { get; private set; }
         internal Vector3 SurfaceWind { get; private set; }
@@ -66,7 +67,8 @@ namespace Heliopause
             // There is no fetch under the continuous sheet on Rime. In openings
             // the hull, boots and thrusters can still move the exposed water.
             float swell = world==PackIce.Rime ? 0 : OceanWorld.Swell(world,storm);
-            float gravity = Orbit.GravityAt(0), k = .178f, amplitude = 1.02f*swell;
+            gravity = Orbit.GravityAt(0);
+            float k = .178f, amplitude = 1.02f*swell;
             for (int i = 0; i < Bands; i++)
             {
                 var d = bearings[i];
@@ -231,6 +233,7 @@ namespace Heliopause
 
         public void Upload()
         {
+            Shader.SetGlobalFloat("_SeaGravity",gravity);
             Shader.SetGlobalVectorArray("_Swell",waves);
             Shader.SetGlobalVector("_SurfDomain",new Vector4(OpenOcean.Draft,Mathf.PI*.5f/BreakingDepth,OceanWorld.Spacing,BreakingDepth));
             Shader.SetGlobalVector("_WaveOffset",offset);

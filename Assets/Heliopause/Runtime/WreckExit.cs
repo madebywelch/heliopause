@@ -57,12 +57,12 @@ namespace Heliopause
                 if(Seat!=Station.Helm || Lost || Crew.Visiting || InOrbit || Exterior) return "";
                 if(damage.CanPatch || !Local.Embedded) return "";
                 if(Jacking && Local.Jacked) return "";
-                if(!DriveReady) return "I   Start the engine    /    then hold Space to pull free";
+                if(!DriveReady) return "I   Start the engine to pull free";
                 if(EngineSpool<.6f && Local.Given<=0) return "Hold Space to pull free";
-                string rock=Local.Given is >0 and <1 ? "    /    Rock her with Q and E" : "";
-                string harder=Boosting ? "" : PowerPercent<BoostReserve ? "" : Mass.AccelerationScale<.8f ? "    /    Heavy ship. Shift pulls harder, less cargo helps" : "    /    Shift pulls harder";
-                if(Holding && Local.Opening) return (rock+harder).TrimStart(' ','/');
-                return "Hold Space to pull free"+rock+harder;
+                if(!Holding || !Local.Opening) return "Hold Space to pull free";
+                if(Local.Given is >0 and <1) return "Rock the ship with Q and E";
+                if(Boosting || PowerPercent<BoostReserve) return "";
+                return Mass.AccelerationScale<.8f?"Heavy ship. Shift pulls harder":"Shift pulls harder";
             }
         }
 
@@ -109,7 +109,7 @@ namespace Heliopause
                 Squeeze(feet,true,gap);
                 return;
             }
-            Notify("No room inside the hold. Try the side door");
+            Notify("Hold blocked. Try the side door");
         }
 
         // When the ladder cannot reach the ground, the climb out leaves a line
@@ -478,7 +478,7 @@ namespace Heliopause
         {
             if(!(HatchCover>Passable && FindHollow(out var feet)) && !FindFooting(out feet))
             {
-                Notify(CargoRamp!=null ? "No footing outside the side door. Try the stern ramp" : "No footing outside the side door. Pull the ship free");
+                Notify(CargoRamp!=null ? "No footing. Try the stern ramp" : "No footing. Pull the ship free");
                 return;
             }
             Squeeze(feet,false);

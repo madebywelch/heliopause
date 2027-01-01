@@ -102,7 +102,7 @@ namespace Heliopause
                 }
             }
             breathing.Step(dt,Choking,sea,pressure,oxygen);
-            if(Breath<=0) Faint(sea ? "You could not breathe under water." : "There was nothing to breathe.");
+            if(Breath<=0) Faint(sea ? "Out of air in water." : "No air.");
         }
 
         void Shiver()
@@ -118,11 +118,11 @@ namespace Heliopause
         // What is wrong with what he wears for the place behind this door. Null when it will do.
         string Unfit()
         {
-            string there=InOrbit ? "Open space" : Settings.Heat(Elements.Open*1.8f+32)+" out there";
-            if(Outfits.Suited(outfit)) return Elements.Loses(outfit,Elements.Outdoors) ? there+". More than this suit can take for long" : null;
-            return InOrbit || hullAir.Oxygen<1 ? "You wear no suit, and there is nothing to breathe out there" :
-                !hullAir.Good ? "You wear no suit. Unsafe air and "+there :
-                Abs(Outfits.Beyond(outfit,Elements.Outdoors))>12 ? "You wear no suit, and it is "+there : null;
+            string there=InOrbit ? "Open space" : Settings.Heat(Elements.Open*1.8f+32);
+            if(Outfits.Suited(outfit)) return Elements.Loses(outfit,Elements.Outdoors) ? "Suit risk: "+there : null;
+            return InOrbit || hullAir.Oxygen<1 ? "No suit or air" :
+                !hullAir.Good ? "No suit. Unsafe air" :
+                Abs(Outfits.Beyond(outfit,Elements.Outdoors))>12 ? "No suit. "+there : null;
         }
 
         // True for the one press that only brings the warning.
@@ -130,7 +130,7 @@ namespace Heliopause
         {
             if(Outside || Time.time<heeded || Unfit() is not string why) return false;
             heeded=Time.time+25;
-            Notify(why+".   E again to open",6);
+            Notify(why+". E again to open",6);
             return true;
         }
 
@@ -168,7 +168,7 @@ namespace Heliopause
                 if(Seat!=Station.Walking) SetStation(Station.Walking);
                 Alight(feet,heading,8);
                 Recovery=1.5f;
-                Notify(blamed+" You woke up at home.",6);
+                Notify(blamed+" Back at home.",6);
             }
             else
             {
@@ -179,22 +179,30 @@ namespace Heliopause
             if(Outfits.Suited(outfit)) suitSeconds=System.Math.Max(suitSeconds,.5*SuitCapacity);
         }
 
-        // The ship has no air either. The first suit from the closet is on him when he
-        // wakes up, and a cabin suit when none hangs there.
+        // The ship has no air either. Use a real suit aboard before issuing
+        // an emergency one. A visitor cannot take from the host's ship.
         void Rouse()
         {
-            int at=Crew?.Visiting==true ? -1 : System.Array.FindIndex(Closet.Slots,s=>Outfits.Is(s.Item));
-            var worn=Outfit.Cabin;
-            if(at>=0)
-            {
-                worn=Outfits.Worn(Closet.Slots[at].Item);
-                suitSeconds=Closet.Slots[at].Charge;
-                Closet.Slots[at]=default;
-                Closet.Revision++;
-                closets.Hung();
-            }
-            Wear(worn);
+            bool own=Crew?.Visiting!=true;
+            bool found=own && TakeSuit(Closet) || TakeSuit(Pack.Store) || own && TakeSuit(Stores);
+            if(!found) Wear(Outfit.Cabin);
             RefreshAir();
+
+            bool TakeSuit(ItemStore store)
+            {
+                for(int i=0;i<store.Slots.Length;i++)
+                {
+                    var stack=store.Slots[i];
+                    if(i==store.Reserved || !Outfits.Is(stack.Item)) continue;
+                    store.Slots[i]=default;
+                    store.Revision++;
+                    if(store==Closet) closets.Hung();
+                    suitSeconds=stack.Charge;
+                    Wear(Outfits.Worn(stack.Item));
+                    return true;
+                }
+                return false;
+            }
         }
 
         internal void Wear(Outfit next)

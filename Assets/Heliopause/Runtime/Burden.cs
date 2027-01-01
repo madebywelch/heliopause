@@ -41,7 +41,7 @@ namespace Heliopause
             // Let the craft or pickup receipt finish. A window's answer vanishes on close.
             if(ScreenNow!=Surface.World || Answer.Length>0) return;
             groaned=true;
-            Notify($"{Load.Kg:0} kg on you. You walk at {100*pace:0}% of your pace",4);
+            Notify($"{Load.Kg:0} kg carried. Walk speed {100*pace:0}%",4);
         }
     }
 }

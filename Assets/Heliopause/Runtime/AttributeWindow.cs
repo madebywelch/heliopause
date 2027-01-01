@@ -7,12 +7,10 @@ namespace Heliopause
         bool attributesOpen,spendFocus,awaitingPoint;
         PilotAttribute attribute;
 
-        string PointNotice(Quest quest,string route=null)
+        string PointNotice(Quest quest)
         {
             if(game.FreePoints<=0 || quest is not (Quest.Iron or Quest.Steel)) return "";
-            if(route==null) return "A point waits in Attributes.";
-            string points=game.FreePoints==1?"1 point":$"{game.FreePoints} points";
-            return $"{points}   {route} > Attributes";
+            return game.FreePoints==1?"1 point":$"{game.FreePoints} points";
         }
 
         bool CanSpend => !awaitingPoint && game.FreePoints>0 && game.Rank(attribute)<2;

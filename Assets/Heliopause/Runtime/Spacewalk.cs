@@ -753,7 +753,7 @@ namespace Heliopause
             if(stalled<12 && pulled<70) return false;
             bool windy=Load>.9f*Motor*Mass;
             Release();
-            game.Rescue(windy ? "The wind was too strong for the reel." : null);
+            game.Rescue(windy ? "Reel overpowered." : null);
             return true;
         }
 

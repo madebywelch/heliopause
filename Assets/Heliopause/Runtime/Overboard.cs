@@ -213,13 +213,13 @@ namespace Heliopause
             if(onDeck || Ground(out floor))
             {
                 if(at.Height>floor) return;
-                if(into>Hard) { game.Rescue($"You hit the ground at {into:0} m/s."); return; }
+                if(into>Hard) { game.Rescue($"Impact {into:0} m/s."); return; }
                 // Start the next capsule sweep clear of the deck or it misses the floor.
                 Stand(onDeck ? floor+GravityMotor.Skin : floor);
                 return;
             }
             if(at.Height>Surface()-Drenched) return;
-            if(into>Dive) { game.Rescue($"You hit the water at {into:0} m/s."); return; }
+            if(into>Dive) { game.Rescue($"Water hit {into:0} m/s."); return; }
             var deck=Quaternion.Inverse(game.Rotation);
             game.Feet.Plunge(deck*new Vector3(at.Speed.x,0,at.Speed.z),-into);
             State=Phase.Afoot;

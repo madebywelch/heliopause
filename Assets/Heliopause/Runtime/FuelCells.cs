@@ -409,7 +409,7 @@ namespace Heliopause
             if(returning!=0 && Ledger.Find(returning) is { Place:CellPlace.Dock } back)
             {
                 returning=0;
-                game.CrewNotice($"Freight returned a fuel cell to the dock at {back.Percent}%");
+                game.CrewNotice($"Freight returned fuel cell at {back.Percent}%");
             }
             if(Time.time<recoverAt || !game.FreightLanded || game.Crew?.Visiting==true ||
                 Ledger.Missing(Peer) is not FuelCell lost || Ledger.FreeSlot(Peer)<0 || !FreightDepot.Attending(game)) return;

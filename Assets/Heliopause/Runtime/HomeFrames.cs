@@ -159,7 +159,7 @@ namespace Heliopause
                 if(HomeShape.Fabric(was.Kind)) { cloth=true; continue; }
                 run.Add(new HomeWish(was,there));
             }
-            if(cloth) game.CrewNotice("The cloth of a shelter does not come back");
+            if(cloth) game.CrewNotice("Shelter cloth cannot be recovered");
             else if(run.Count==0 && changed) Refuse(HomeRefusal.Changed);
             if(run.Count==0) return;
             if(Guest) { if(sentSite!=home) { sentSite=home; sent.Clear(); expected.Clear(); } pending.AddRange(run); return; }

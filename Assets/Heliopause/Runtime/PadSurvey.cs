@@ -273,7 +273,7 @@ namespace Heliopause
             var no=Send(edit);
             if(no!=HomeRefusal.None) return;
             if(home==draft) draft=null;
-            if(!Guest) game.CrewNotice(blade?$"Blade queued. Keep the {survey.Size} strip clear":Served(home,fitting,out _,out _)?$"{survey.Size} queued. Takes {survey.SectionPlates} crates":"Section marked. Set a robot nearby");
+            if(!Guest) game.CrewNotice(blade?$"Blade queued. Clear {survey.Size}":Served(home,fitting,out _,out _)?$"{survey.Size} queued. Takes {survey.SectionPlates} crates":"Section marked. Set a robot nearby");
             spent=true;
         }
 

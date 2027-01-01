@@ -38,6 +38,7 @@ STAIR_CLEAR = DOOR["hy"] + .04
 # Stay inboard of the swept jet for the first 1.25 m from each pivot.
 JET_CLEAR = (POD["x"] - POD["r"] * .66 - .016, 1.31 - ARCH["r"])
 CHANNEL, BRIDGE = (.755, .955, .110), (.842, .935, .046)
+SILL = (-1.20, .92)                                                  # the sill rail ends under the side beam, where that leaves the flank
 LIP = dict(y=(-2.10, .82), z=3.225, out=.20)
 FORE, AFT, STERN = (1.10, 1.16), (-1.16, -1.10), (-3.84, -3.78)      # bulkheads
 BAY_INSET = .100
@@ -279,7 +280,7 @@ def skins(slid=1.0, roof=0.0):
     for seat, crown in ENGINE_FRAMES:
         hullwork.engine_frame(hull, seat, crown, FRAME_DEPTH)
     hullwork.drive_joint(hull, BAY_JOINT, STERN[0])
-    hullwork.silhouette(hull, [(L, min(ARCH["y"], key=lambda y: abs(y - L[0][:, 1].mean()))) for L in rings[arch]], -4.234, (STERN[0] + .025, bow))
+    hullwork.silhouette(hull, [(L, min(ARCH["y"], key=lambda y: abs(y - L[0][:, 1].mean()))) for L in rings[arch]], -4.234, (STERN[0] + .025, bow), SILL)
     hullwork.side_beams(hull, belly, *BEAM, STAIR_CLEAR, CHANNEL, BRIDGE, JET_CLEAR)
     for L in rings[arch]: t.trim(L, .085, .040, "rubber"); t.trim(L, .018, .042, "dark2", .004, inset=.03)
     for L in rings[door]: t.trim(L, .060, .016, "orange2"); t.trim(L, .016, .018, "rubber", .004, inset=-.026)
@@ -337,7 +338,7 @@ def yoke(s, y, engine):
 
     # Each row runs from the inside to the outside face. Flanges either side of a recessed web
     # carry bending loads round the elbow. The root stops short of the lining and the bunk.
-    def arm(rows, mat, joints, fit_side=False, web=None):
+    def arm(rows, mat, joints, fit_side=False, web=None, bend=0):
         loops = []
         for a, b, w in rows:
             a, b = V(a), V(b)
@@ -350,9 +351,9 @@ def yoke(s, y, engine):
                     r = max(1.645, hull.half(y + f, ARCH["z"] + z) - .030)
                 loop.append(o + x * r + Y * f + Z * z)
             loops.append(loop)
-        if kit.SLACK[0] < .01: hullwork.casting(loops, mat, web or mat, "bright" if web else "dark2", joints)
+        if kit.SLACK[0] < .01: hullwork.casting(loops, mat, web or mat, "bright" if web else "dark2", joints, bend)
         if not web:
-            cradle.loft(loops, mat)
+            cradle.loft(hullwork.bow(loops, bend)[1], mat)
             return
         # The recess runs out into the seat of the bush, which wears its finish all round. Bare metal there mirrors the
         # ground and looks black.
@@ -379,7 +380,7 @@ def yoke(s, y, engine):
          ((2.047, .514, -.486), (2.110, .664, -.556), .044),
          ((2.211, .350, -.355), (2.328, .522, -.521), .062),
          ((2.224, .067, -.259), (2.331, .122, -.350), .070),
-         ((2.224, .022, -.108), (2.337, .048, -.110), .065)], "bare", (1, 3, 4))
+         ((2.224, .022, -.108), (2.337, .048, -.110), .065)], "bare", (1, 3, 4), bend=.42)
 
 
 def engines():

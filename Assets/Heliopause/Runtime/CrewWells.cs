@@ -207,7 +207,7 @@ namespace Heliopause
             if(crew.IsHost || !drill.Store.SurveyReady || crew.Returning || Operating || Dipping!=0 || crew.Get<CrewHomes>().AwaitingLocker) return;
             if(action==PumpAction.Plug && Pilot(0)==null && !game.Cutter.Cable(out _))
             {
-                game.CrewNotice("Need a parked ship with a free port within 30 m");
+                game.CrewNotice("Park within 30 m with a free port");
                 return;
             }
             if(action==PumpAction.Pack) slot=game.Pack.Store.Free(Inventory.Tool.OilPump);

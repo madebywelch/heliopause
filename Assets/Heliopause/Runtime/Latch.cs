@@ -19,7 +19,7 @@ namespace Heliopause
         Latch closer;
         Station zoomedAt;
         int zoomFrame=-1;
-        bool zoomed;
+        bool zoomed, scanning;
 
         // The game stands still behind the menu, so nothing else would turn a
         // new width of the view into a picture.
@@ -38,8 +38,18 @@ namespace Heliopause
                 zoomFrame=UnityEngine.Time.frameCount;
                 bool moved=zoomedAt!=Seat;
                 zoomedAt=Seat;
-                return zoomed=closer.Read(Hands.Held(Act.Inspect) && Cutter?.Ready!=true,Settings.zoomToggle && Seat!=Station.Helm && !Exterior,moved);
+                bool look=closer.Read(Hands.Held(Act.Inspect) && Cutter?.Ready!=true,Settings.zoomToggle && Seat!=Station.Helm && !Exterior,moved);
+                return zoomed=ScanPress() || look;
             }
+        }
+
+        // The button that digs also scans once Scan is chosen. It did nothing there, and the tool
+        // went on SEARCHING without a cause. Where a click uses something, it still does only that.
+        bool ScanPress()
+        {
+            if(!Pack.ScannerEquipped || Pack.Open || Paused || !Outside || !Inventory.OnFoot(this) || !Hands.Held(Act.Click)) return scanning=false;
+            if(Hands.Down(Act.Click)) scanning=focus==Use.None && Target==null && Prompt.Length==0;
+            return scanning;
         }
     }
 }

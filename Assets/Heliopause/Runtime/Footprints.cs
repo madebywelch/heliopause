@@ -237,7 +237,8 @@ namespace Heliopause
         {
             float reach=remote?.32f:.17f;
             if(remote && (sole-game.eyes.transform.position).sqrMagnitude>Earshot*Earshot) return 0;
-            if(remote && game.TryGetComponent<Footprints>(out var land) && land.allowance<1) return 0;
+            if(remote && game.TryGetComponent<Footprints>(out var land) && land.allowance<1 &&
+                game.Feet?.boots.MayHear(peer,sole,reach)!=true) return 0;
             if(!Physics.Raycast(sole+up*reach,-up,out var hit,2*reach,Physics.DefaultRaycastLayers,
                 QueryTriggerInteraction.Ignore) || Vector3.Dot(hit.normal,up)<.72f || !GroundBed.Terrain(hit.collider)) return 0;
             if(!game.TryGetComponent<Footprints>(out var tracks))
@@ -272,16 +273,18 @@ namespace Heliopause
             float level=p.y+game.Local.Position.y;
             bool under=GroundLedger.Cover(East+p.x,level,North+p.z)>0;
             if(!under && !OceanWorld.DryPit(East+p.x,North+p.z) && Clearance(p)<-Scour.Deepest) return 0;
-            if(field) field.Step(hit.point,forward,remote,running);
+            bool soundOnly=remote && allowance<1;
+            if(!soundOnly && field) field.Step(hit.point,forward,remote,running);
             if(!remote) game.Crew?.Get<CrewTracks>()?.Strike(hit.point,forward,left,running);
             var normal=game.Rotation*hit.normal;
             var toe=Vector3.ProjectOnPlane(game.Rotation*forward,normal);
             var heading=new Vector2(toe.x,toe.z);
             if(heading.sqrMagnitude<1e-6f) return 0;
-            if(left) Left++; else Right++;
             double east=East+p.x, north=North+p.z;
             var bed=GroundBed.Read(game,hit);
             if(remote) game.Feet?.boots.Nearby(peer,hit,running,bed.Surface);
+            if(soundOnly) return 0;
+            if(left) Left++; else Right++;
             // The wind packs level sand. Grains that slid down a lee face lie loose.
             float loose=bed.Dune*Mathf.InverseLerp(.93f,.88f,normal.y);
             float depth=Mathf.Lerp(Sinkage,SlipSinkage,loose)*bed.Give;

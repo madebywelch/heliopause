@@ -212,7 +212,7 @@ namespace Heliopause
         {
             if(Time.time<crowded) return;
             crowded=Time.time+6;
-            game.CrewNotice("No room for ore. Free a slot in your pack and dig again.");
+            game.CrewNotice("Free a pack slot and dig again");
         }
 
         internal void Tick(float dt)

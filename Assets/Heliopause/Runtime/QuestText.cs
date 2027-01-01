@@ -991,13 +991,13 @@ namespace Heliopause
                         Ready(need.Glass,Tool.Glass);
                         Ready(need.Wire,Tool.Wire);
                         if(ready.Length>0) return Collect($"Take the {ready} from the furnace.");
-                        if(need.Steel>0) return Heat();
+                        if(need.Steel>0 || !powered) return Heat();
                         var ore=glass?Matter.Quartz:Matter.Copper;
                         if(InFurnace(ore))
                         {
                             // With both ores loaded either may melt first. Name the one the furnace shows.
                             var bar=glass && !(wire && oven?.State.Recipe==Smelt.Row(Matter.Copper))?Tool.Glass:Tool.Wire;
-                            return powered?Melt($"Wait for the {Items.Of(bar).Name.ToLowerInvariant()}."):Heat();
+                            return Melt($"Wait for the {Items.Of(bar).Name.ToLowerInvariant()}.");
                         }
                         return Oven($"Put 1 {Ore.Of(ore).Name} in the furnace for {Items.Of(glass?Tool.Glass:Tool.Wire).Name}.",Stuff.Item(ore));
                     }
@@ -1067,7 +1067,7 @@ namespace Heliopause
                     bool ready=loaded || hung || atCut;
                     return new(done,"Copper by air","Fly Copper home in an ore box.",
                         new[] { new QuestCost[] { new(Tool.Steel,$"{price.Steel} steel",bars.Steel),new(Tool.Carbon,$"{price.Carbon} carbon",bars.Carbon) } },
-                        StillNeeded(StillToMake(lack)),"You can carry ore from rock to furnace without your pack.","",
+                        StillNeeded(StillToMake(lack)),"You flew Copper home in an ore box.","",
                         (lack.Kg==0,lack.Kg==0?"Gather steel and carbon.":Supplies()),
                         (printed,done || printed?PrintIt(Tool.Box):Printer(Tool.Box)),
                         (ready,done || !printed || ready?"Hang the box under Swift.":Hang()),

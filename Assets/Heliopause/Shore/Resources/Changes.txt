@@ -1,3 +1,25 @@
+0538
+- The mining beam cuts where you aim first and skips empty spots
+- Swift shows how to make room in a full furnace without cutting off
+- The oversized screenshot warning now fits on one line
+- Quests about the power cable no longer get a second furnace hint
+- The steel under Swift's power socket is smooth and has no gaps
+- Ferns stay visible farther ahead over Vesper's high valleys
+- The action line no longer covers the name of the mark you aim at
+- Pipereed and Backsilver sway in time with Vesper's faster surf
+- Swift's helm marker leads to the door switch, then the seat
+- The power cable plug stays in sight when you look down beside Swift
+- A Ferndiver's raised white tail is easier to spot at dusk
+- Holding left click or R2 with Scan now scans rocks too
+- Waking in an airless Swift no longer duplicates a suit on board
+- You can tell when a crewmate mined the same rock first
+- The lamp quest now asks for power before loading a cold furnace
+- Nearby sticky footsteps stay audible in a crowd
+- Plants stay clear of the edges of Swift's boarding steps
+- Plants no longer poke through the steps of a friend's Swift
+- Pillow tanks now tell you if the tank is empty or canister full
+- Crowds of friends in everyday clothes are lighter to draw
+
 0537
 - Swift keeps AIR + H2O on the right screen after you press Esc
 - You can see the Iron mark after boarding a friend's Swift

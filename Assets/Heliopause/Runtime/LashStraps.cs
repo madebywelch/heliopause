@@ -59,7 +59,7 @@ namespace Heliopause
         internal void Return()
         {
             if(game.Pack.Store.Add(Tool.Strap,Inventory.BeltSize)) return;
-            game.CrewNotice(game.Stores.Add(Tool.Strap) ? "Pack full. The strap is in the ship stores" : "Pack and ship stores are full. The strap is lost");
+            game.CrewNotice(game.Stores.Add(Tool.Strap) ? "Pack full. Strap in ship stores" : "Pack and stores full. Strap lost");
         }
     }
 

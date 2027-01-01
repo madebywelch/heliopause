@@ -338,7 +338,7 @@ namespace Heliopause
             {
                 int free=0;
                 for(int i=0;i<pack.Slots.Length;i++) if(pack.Slots[i].Empty && pack.Takes(i,item)) free++;
-                if(free<2) { game.CrewNotice("No room in the pack. A suit takes two places"); return; }
+                if(free<2) { game.CrewNotice("Free two pack slots for the suit"); return; }
             }
             if(game.Crew?.Active==true && !game.Crew.IsHost) { if(game.Crew.Get<CrewHomes>().Fetch(site,machine,slot,own)) game.SwitchSound(true); return; }
             if(!Items.Move(tray,slot,tray.Revision,pack,own,pack.Revision)) return;
@@ -365,7 +365,7 @@ namespace Heliopause
             pendingOil.Clear();
             // The pilot may have moved a can while the captain was answering.
             for(int i=0;left>0 && i<pack.Slots.Length;i++) left=Return(i,left);
-            if(left>0) game.CrewNotice($"No canister space to return {left} g of oil");
+            if(left>0) game.CrewNotice($"No room for {left} g of oil");
             foreach(var (what,count) in Print.Table[recipe-1].Cost)
                 for(int i=0;i<count;i++) pack.Add(Stuff.Item(what),Inventory.BeltSize);
 
@@ -472,7 +472,7 @@ namespace Heliopause
                 {
                     own.Done=1;
                     own.Running=own.Starved=false;
-                    if(!Guest && !game.AtPrinter()) game.CrewNotice((row.Makes==Tool.Grip?"Multi-tool upgrade":row.Name)+" is ready in the printer",5);
+                    if(!Guest && !game.AtPrinter()) game.CrewNotice((row.Makes==Tool.Grip?"Multi-tool upgrade":row.Name)+" ready at printer",5);
                 }
             }
             Present(dt);

@@ -100,30 +100,42 @@ def engine_frame(hull, seat, crown, depth):
 
 
 def side_beams(hull, belly, aft, fore, stair, channel, neck, clearance):
-    """Flanged titanium channels. Fill the web at each arch and lift the starboard lower flange over the folding treads."""
+    """Flanged titanium channels. Fill the web at each arch and lift the starboard lower flange over the folding treads.
+    On its way from the flank to the belly each corner keeps its own depth over the curve of the hull: a straight piece
+    from one to the other cuts through the plating."""
     beam = Bit("Yoke", .003, 1)
     limit, run = clearance
+    ease = lambda t: t * t * (3 - 2 * t)
+
+    def corner(y, k, flank, under, out):
+        """A point `out` over the skin, k of the way round from the height on the flank to the place under the belly."""
+        zc, w, _, down, _, n = hull.row(y)
+        a = np.arctan2((zc - flank) / down, hull.half(y, flank) / w)
+        b = np.arctan2((zc - belly(under, y)) / down, under / w)
+        t = a + (b - a) * k
+        r = (cos(t) ** n + sin(t) ** n) ** (-1 / n)
+        return w * r * cos(t) + out * cos(k * pi / 2), zc - down * r * sin(t) - out * sin(k * pi / 2)
+
+    # Clear of the swept jet it lies under the belly, and beside the stair it is all on the flank
+    bends = (aft + run, -stair - .26), (fore - run, stair + .02)
+    count = 1 + (16 if kit.SLACK[0] < .001 else 10 if kit.SLACK[0] < .004 else 7 if kit.SLACK[0] < .03 else 4)
+    rows = [aft, aft + .19, aft + .34, *np.linspace(*bends[0], count), -stair - .23, -stair, 0, stair, *np.linspace(*bends[1][::-1], count), fore - .34, fore - .19, fore]
     for side in (1, -1):
         loops = []
-        for y in (aft, aft + .19, aft + .34, aft + run, -1.38, -stair - .23, -stair, 0, stair, stair + .23, fore - run, fore - .34, fore - .19, fore):
+        for y in rows:
             distance = min(y - aft, fore - y)
             node = distance < .20
-            bridge = side > 0 and abs(y) <= stair
-            low, high, depth = neck if bridge else channel
+            low, high, depth = channel
+            if side > 0:
+                share = ease(min(1, max(0, (abs(y) - stair) / .23)))
+                low, high, depth = [u + (v - u) * share for u, v in zip(neck, channel)]
+            under, flank = bends[int(y > 0)]
+            k = ease(min(1, max(0, (flank - y) / (flank - under))))
             web = depth if node else depth * .55
             back = -.095 if node else -.018
-            profile = [(0, back), (0, depth), (.17, depth), (.24, web), (.76, web), (.83, depth), (1, depth), (1, back)]
-            loop = []
-            for t, out in profile:
-                # Roll the channel under the belly before it reaches a pod.
-                if distance <= run + .001:
-                    x = limit - (1 - t) * (.22 if node else .18)
-                    z = belly(x, y) - out
-                else:
-                    z = low + t * (high - low)
-                    x = hull.half(y, z) + out
-                loop.append(V((side * x, y, z)))
-            loops.append(loop)
+            wide = .22 if node else .18
+            loops.append([V((side * x, y, z)) for x, z in (corner(y, k, low + t * (high - low), limit - (1 - t) * wide, out)
+                for t, out in ((0, back), (0, depth), (.17, depth), (.24, web), (.76, web), (.83, depth), (1, depth), (1, back)))])
         beam.loft(loops, "bare")
 
 
@@ -248,14 +260,14 @@ def pod_shell(l, name, side, joints):
 POD_R = .415                                                         # the doors are measured along the skin
 
 
-def silhouette(hull, arches, hoop, ends):
+def silhouette(hull, arches, hoop, ends, sill):
     """The deep pressings that one still reads from thirty metres: a drip rail along the edge of the roof, a sill rail above the belly, a keel,
-    a stiffening ring before the stern and a flare over every wheel arch. arches are (loop, middle y), ends the reach of the drip rails."""
+    a stiffening ring before the stern and a flare over every wheel arch. arches are (loop, middle y), ends the reach of the drip rails, sill that of the sill rails."""
     if kit.SLACK[0] > .03: return
     b = Bit("Pressings", .003, 1)
     for s in (1, -1):
         strake(b, hull, s * .68, ends[0], ends[1], [(-.030, -.014), (-.030, .020), (-.022, .032), (-.010, .034), (-.004, .028), (.004, .012), (.024, .010), (.032, -.014)])
-        strake(b, hull, s * 2.12, -2.08, 1.74, [(-.036, -.014), (-.036, .018), (-.024, .032), (.004, .032), (.040, .008), (.046, -.014)])
+        strake(b, hull, s * 2.12, *sill, [(-.036, -.014), (-.036, .018), (-.024, .032), (.004, .032), (.040, .008), (.046, -.014)])
     for y0, y1 in ((1.52, 2.80), (ends[0], -1.82)) if kit.SLACK[0] < .01 else (): strake(b, hull, pi, y0, y1, [(-.042, -.014), (-.034, .030), (-.026, .038), (.026, .038), (.034, .030), (.042, -.014)], .20)          # between the wells of the feet
     ring = []
     for y, h in ((hoop - .001, -.014), (hoop - .001, .018), (hoop + .009, .030), (hoop + .046, .030), (hoop + .066, .010), (hoop + .066, -.014)):
@@ -402,23 +414,38 @@ def leg_node(belly, P, d, clear, reach):
 NODE = .125                                                          # inner face of a cheek: the pins and the strut's fittings end at .115
 
 
-def casting(loops, mat, web, screw, joints):
+def bow(loops, bend):
+    """The line each corner of an arm follows through its sections, as a function of corner and section, and the sections to draw it
+    with. Round every inner section the corner is a curve that takes `bend` of the way to its neighbours. Without bend it stays sharp."""
+    last = len(loops) - 1
+    def at(j, s):
+        k = min(last - 1, max(1, round(s)))
+        if bend and abs(s - k) < bend:
+            u = (s - k + bend) / (2 * bend); a, c = loops[k][j].lerp(loops[k - 1][j], bend), loops[k][j].lerp(loops[k + 1][j], bend)
+            return a.lerp(loops[k][j], u).lerp(loops[k][j].lerp(c, u), u)
+        k = min(last - 1, max(0, int(s))); return loops[k][j].lerp(loops[k + 1][j], s - k)
+    steps = 6 if kit.SLACK[0] < .001 else 4 if kit.SLACK[0] < .01 else 2
+    inner = np.linspace(-bend, bend, steps + 1) if bend and kit.SLACK[0] < .03 else [0]
+    return at, [[at(j, s) if bend and kit.SLACK[0] < .03 else loops[int(s)][j] for j in range(len(loops[0]))] for s in (0, *(k + m for k in range(1, last) for m in inner), last)]
+
+
+def casting(loops, mat, web, screw, joints, bend=0):
     """What the two arms of an engine are built from: cover plates on both cheeks, a screwed strap round each joint and
     stiffeners across the recess. Everything stays inside the old outline: the body gives way by the thickness of the sheet.
-    loops are the twelve points of each section as yoke() lays them, and are changed here."""
+    loops are the twelve points of each section as yoke() lays them, and are changed here. bend rounds the corners, see bow()."""
     T, CHEEKS = .009, ((1, 2, 3, 4), (10, 9, 8, 7))                  # from the back edge of a cheek over its chamfer to the lip of the recess
     cover, strap, small = Bit("Yoke", .0035, 1), Bit("Yoke", .0035, 1), Bit("Yoke", 0)
-    heart = [sum(l, V((0, 0, 0))) / len(l) for l in loops]; last = max(joints)
+    last = max(joints); E = 1e-3; rail = bow([list(l) for l in loops], bend)[0]
 
-    def out(i, k, p, q):
-        """Away from the arm, off the face between the points p and q of a section."""
-        a, b = (k, k + 1) if k < len(loops) - 1 and (i <= k) else (k - 1, k)
-        n = (loops[b][p] - loops[a][p]).cross(loops[k][q] - loops[k][p]).normalized()
-        return n if n.dot((loops[k][p] + loops[k][q]) / 2 - heart[k]) > 0 else -n
+    def out(s, p, q):
+        """Away from the arm, off the face between the corners p and q."""
+        a, b = (s, s + E) if s + E <= len(loops) - 1 else (s - E, s)
+        u, v = rail(p, s), rail(q, s); n = (rail(p, b) - rail(p, a)).cross(v - u).normalized()
+        return n if n.dot((u + v) / 2 - sum((rail(j, s) for j in range(12)), V((0, 0, 0))) / 12) > 0 else -n
 
-    def lean(k, way, h):
-        """How a corner of the section moves when its faces move by h."""
-        n = [out(k, k, p, q) for p, q in zip(way, way[1:])]; r = [n[0] * h]
+    def lean(s, way, h):
+        """How the corners of a section move when its faces move by h."""
+        n = [out(s, p, q) for p, q in zip(way, way[1:])]; r = [n[0] * h]
         for a, b in zip(n, n[1:]): m = (a + b).normalized(); r.append(m * h / max(.5, m.dot(a)))
         return r + [n[-1] * h]
 
@@ -426,44 +453,48 @@ def casting(loops, mat, web, screw, joints):
     for (k, j), d in give.items():
         if not k: d.x = 0                                            # the root ends where the flight boxes end
         loops[k][j] = loops[k][j] + d
+    rail = bow([list(l) for l in loops], bend)[0]
 
     def along(k, j, m):
         """The corner j, m metres down the arm from section k."""
-        e = loops[k + (1 if m > 0 else -1)][j] - loops[k][j]; return loops[k][j] + e.normalized() * abs(m)
+        return rail(j, k + m / (loops[k + (1 if m > 0 else -1)][j] - loops[k][j]).length)
 
     for way in CHEEKS:
         for k in joints:
-            rows = []
-            for m in (-.034, 0, .034):
-                edge = [along(k, j, m) if m else loops[k][j] for j in way]
+            rows = []; face = lambda m: lean(k + m / (loops[k + (1 if m > 0 else -1)][way[0]] - loops[k][way[0]]).length if bend else k, way, 1.0)
+            for m in (-.034, -.017, 0, .017, .034) if bend else (-.034, 0, .034):
+                edge = [along(k, j, m) if m else rail(j, k) for j in way]
                 edge[0], edge[-1] = edge[0].lerp(edge[1], .06), edge[-1].lerp(edge[-2], .12)
-                up = lean(k, way, 1.0); rows.append([p + n * T for p, n in zip(edge, up)] + [p - n * .004 for p, n in reversed(list(zip(edge, up)))])
+                up = face(m); rows.append([p + n * T for p, n in zip(edge, up)] + [p - n * .004 for p, n in reversed(list(zip(edge, up)))])
             strap.loft(rows, mat)
-            n = lean(k, way, 1.0)[0]
             for m in (-.019, .019):
+                n = face(m)[0]
                 for t in (.20, .80): p = along(k, way[0], m).lerp(along(k, way[1], m), t) + n * T; small.cyl(p - n * .004, p + n * .006, .0088, screw, 6)
-            face = out(k, k, way[1], way[2]); wide = (loops[k][way[2]] - loops[k][way[1]]).length
-            if wide > .045:                                           # and where one sees it from outside, on the slope
-                for t in (.27, .73): p = loops[k][way[1]].lerp(loops[k][way[2]], t) + face * T; small.cyl(p - face * .004, p + face * .006, .0088, screw, 6)
+            n = out(k, way[1], way[2]); a, c = rail(way[1], k), rail(way[2], k)
+            if (c - a).length > .045:                                # and where one sees it from outside, on the slope
+                for t in (.27, .73): p = a.lerp(c, t) + n * T; small.cyl(p - n * .004, p + n * .006, .0088, screw, 6)
         for k in range(last):
-            gap = [.046 if q in joints else .004 for q in (k, k + 1)]; j, i = way[:2]
-            at = lambda s, t: along(k, j, gap[0]).lerp(along(k + 1, j, -gap[1]), s).lerp(along(k, i, gap[0]).lerp(along(k + 1, i, -gap[1]), s), t)
+            gap = [.046 if q in joints else .004 for q in (k, k + 1)]; ends = []
+            for j in way[:2]: long = (loops[k + 1][j] - loops[k][j]).length; ends.append((k + gap[0] / long, k + 1 - gap[1] / long))
+            place = lambda s, j: ends[j][0] + (ends[j][1] - ends[j][0]) * s
+            at = lambda s, t: rail(way[0], place(s, 0)).lerp(rail(way[1], place(s, 1)), t)
             n = [lean(q, way, 1.0)[0] for q in (k, k + 1)]; n = [n[0], ((n[0] + n[1]) / 2).normalized(), n[1]]
+            up = lambda s: out(place(s, 0), *way[:2]) if bend else n[0].lerp(n[2], s).normalized()
             if (at(1, .5) - at(0, .5)).length < .09: continue
             wide = (at(.5, 1) - at(.5, 0)).length; e = .012 / wide
-            cover.loft([[at(s, e) + m * (T - .002), at(s, 1 - e) + m * (T - .002), at(s, 1 - e) - m * .004, at(s, e) - m * .004] for s, m in zip((0, .5, 1), n)], mat)
+            cover.loft([[at(s, e) + m * (T - .002), at(s, 1 - e) + m * (T - .002), at(s, 1 - e) - m * .004, at(s, e) - m * .004] for s, m in ((s, up(s)) for s in np.linspace(0, 1, 9 if bend else 3))], mat)
             long = (at(1, .5) - at(0, .5)).length; count = max(2, round(long / .13) + 1); edge = .022 / long
             for c in range(count):
-                s = edge + (1 - 2 * edge) * c / (count - 1); m = n[0].lerp(n[2], s).normalized()
+                s = edge + (1 - 2 * edge) * c / (count - 1); m = up(s)
                 for t in (.030 / wide, 1 - .030 / wide): p = at(s, t) + m * (T - .002); small.cyl(p - m * .004, p + m * .005, .0075, screw, 6)
 
     ribs = Bit("Yoke", .003, 1)
     for k in range(last):
-        a, b = loops[k], loops[k + 1]; long = (b[5] - a[5]).length
+        long = (loops[k + 1][5] - loops[k][5]).length
         for s in ((.5,) if long > .16 else ()) + ((1,) if k + 1 in joints and k + 1 < last else ()):
             d = .008 / long; rows = []
             for t in (s - d, s + d):
-                q = [a[j].lerp(b[j], t) for j in (4, 5, 6, 7)]; f, g = q[1].lerp(q[0], .72), q[2].lerp(q[3], .72)          # lower than the lip, so the recess stays a recess
+                q = [rail(j, k + t) for j in (4, 5, 6, 7)]; f, g = q[1].lerp(q[0], .72), q[2].lerp(q[3], .72)          # lower than the lip, so the recess stays a recess
                 rows.append([f, q[1], q[2], g])
             ribs.loft(rows, web)
 

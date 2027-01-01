@@ -62,10 +62,10 @@ namespace Heliopause
             {
                 bool post=site.CableOutlet(out var at);
                 bool far=post && !Port(site,game.FreightPeer,out _);
-                game.Suggest("Almost no power. Your ship can feed the furnace"+(!post?" through a power post.":far?$" from within {HomeCable.Length:0} m.":"."),
+                game.Suggest(!post?"Almost no power. Build a power post":far?$"Almost no power. Park within {HomeCable.Length:0} m":"Almost no power. Plug into Swift",
                     ()=>!PowerTipInPrompt() && starved==v && hungry>2 && !site.Cable.Plugged && site.Power.Now.Heat<Meagre &&
                         post==site.CableOutlet(out _) && (!post || far==!Port(site,game.FreightPeer,out _)),
-                    ()=>v.WarnedFurnace=true,3);
+                    ()=>v.WarnedFurnace=true,3,furnace:true);
             }
             Glow(v,game.Settings.hints && v.WarnedFurnace && hungry>2);
         }
@@ -159,7 +159,7 @@ namespace Heliopause
 
         internal bool ScanAdvice()
         {
-            const string line="Press F1 to open the Almanac entry for what you’re looking at.";
+            const string line="F1   Read this entry in the Almanac";
             var scan=Pack.Scanner;
             if((clues & Bit(Clue.Almanac))==0 && Settings.hints && scan.Name is string name && Book?.Scan(scan)!=null)
                 Suggest(line,()=>scan.Aiming && scan.Name==name,()=>clues|=Bit(Clue.Almanac),1);
@@ -184,7 +184,7 @@ namespace Heliopause
             void Offer(int bits,string line,Func<bool> live) => Suggest(line,live,()=>clues|=bits,1);
 
             if(sunk>5 && !Told(Clue.Pit))
-                Offer(Bit(Clue.Pit),"To dig a ramp, walk against the wall and look up while digging.",InPit);
+                Offer(Bit(Clue.Pit),"Walk into the wall and dig upwards",InPit);
         }
 
         internal HomeSite Workshop(int world)

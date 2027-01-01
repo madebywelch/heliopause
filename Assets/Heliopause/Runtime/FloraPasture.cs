@@ -11,7 +11,7 @@ namespace Heliopause
     public sealed partial class FloraField
     {
         internal const int MaxSedges=1024, RootSeconds=30;
-        internal Dictionary<Site,Change> sedges => history.sedges;
+        internal SedgeRecords sedges => history.sedges;
         internal readonly Dictionary<Site,Site> sedgeBeds=new();
         // Only grass beds participate in the herd's pasture search.
         readonly Dictionary<Site,Site> shrubBeds=new();
@@ -78,7 +78,7 @@ namespace Heliopause
                     return;
                 }
                 if(live && plug.carrier==Gardener && plug.injured && !old.injured)
-                    game.CrewNotice(plug.Name+" wilted.   Set it in damp soil");
+                    game.CrewNotice(plug.Name+" wilted. Use damp soil");
                 if(old.carrier==Change.Parked) RemoveCase(old.caseId);
                 if(old.carrier==Change.Parked || old.carrier==plug.carrier && old.Bed==plug.Bed) live=false;
                 if(old.carrier>=0) hands.Remove(old.carrier);
@@ -120,13 +120,6 @@ namespace Heliopause
         {
             SedgePoint(site,out double e,out double n);
             return game.Drill.Barren(0,e,n);
-        }
-
-        static bool Carrying(FloraHistory history,int peer)
-        {
-            foreach(var plug in history.sedges.Values)
-                if(plug.carrier==peer) return true;
-            return false;
         }
 
         static bool ServerOil(Site site)
@@ -226,13 +219,8 @@ namespace Heliopause
         {
             plug=default;
             if(bite.planet!=0 || bite.kind!=3) return false;
-            foreach(var plant in history.sedges.Values)
-            {
-                if(plant.Bed!=bite.Donor || plant.seed!=bite.seed) continue;
-                plug=plant;
-                break;
-            }
-            if(plug.kind!=Change.Sedge || !Bite(ref plug,bite.clipped,bite.renewal,bite.time,null,history)) return false;
+            if(!history.sedges.InBed(bite.Donor,out plug) || plug.seed!=bite.seed ||
+                !Bite(ref plug,bite.clipped,bite.renewal,bite.time,null,history)) return false;
             history.sedges[plug.Donor]=plug;
             return true;
         }
@@ -273,19 +261,17 @@ namespace Heliopause
                 move.kind!=Change.Sedge || move.planet!=planet || move.seed!=terrain) return false;
             var sedges=history.sedges;
             if(move.removed || !move.Valid() || move.Shrub && (!field || !KeepnutPair.Arrived) ||
-                move.carrier==peer && HoldingRunner(history,peer,out _)) return false;
+                move.carrier==peer && history.reedBeds.Carrying(peer)) return false;
 
             bool known=sedges.TryGetValue(move.Donor,out var old);
             if(move.Placed && !known) return false;
             if(known && (old.caseId!=move.caseId || move.carrier!=-2 && old.revision!=move.revision)) return false;
             bool CanCarry() => field ? !field.hands.ContainsKey(peer) && !field.CaseBusy(peer) :
-                sleep?.CaseBusy(peer)!=true && !Carrying(history,peer);
+                sleep?.CaseBusy(peer)!=true && !sedges.Carrying(peer);
             bool Occupied(Site bed,Site donor)
             {
                 if(field) return field.Beds(bed).TryGetValue(bed,out var other) && other!=donor;
-                foreach(var plant in sedges.Values)
-                    if(plant.Bed==bed && plant.Donor!=donor) return true;
-                return false;
+                return sedges.InBed(bed,out var plant) && plant.Donor!=donor;
             }
             if(known && move.carrier==peer && old.carrier==peer)
             {
@@ -342,7 +328,7 @@ namespace Heliopause
                 {
                     if(move.Bed!=move.Donor || Occupied(move.Bed,move.Donor) || sedges.Count>=MaxSedges) return false;
                     move.deficit=0;
-                    move.caseId=FreePlantCase(history);
+                    move.caseId=sedges.FreeCase();
                     move.revision=0;
                     move.spot=default;
                     Patch patch=null;
@@ -712,7 +698,7 @@ namespace Heliopause
             double now=game.EcologyTime;
             Compost(ref plug,now);
             sedges[plug.Donor]=plug;
-            if(local) game.CrewNotice("Spread 6 g of compost around Ribbon Sedge");
+            if(local) game.CrewNotice("Ribbon Sedge got 6 g of compost");
             return true;
         }
 
@@ -938,7 +924,7 @@ namespace Heliopause
             {
                 exposedPlant=held.caseId;
                 exposureSeconds=0;
-                Notify((vacuum?"Vacuum":"Frost")+" will wilt "+held.Name+".   Seal it or get inside",6);
+                Notify((vacuum?"Vacuum":"Frost")+" will wilt plants. Get inside",6);
             }
             exposureSeconds+=Mathf.Min(dt,.25f);
             if(exposureSeconds<15) return;
@@ -1024,7 +1010,7 @@ namespace Heliopause
             if(move.carrier==-1 && !move.suitable && Time.time>wiltTold+25)
             {
                 wiltTold=Time.time;
-                Notify(move.Name+" "+weather.GetComponent<FloraField>().Reading(move.Bed)+".   E again to set it anyway",6);
+                Notify("Plant will wilt. E again to plant",6);
                 return;
             }
             // Quick presses must not run past the warning before it is read.

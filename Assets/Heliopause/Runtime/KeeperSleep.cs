@@ -150,7 +150,7 @@ namespace Heliopause
         internal HashSet<long> spentBanks => pairs.spentBanks;
         internal bool EmptyBank(uint seed,uint key) => pairs.EmptyBank(seed,key);
         internal void SetSleepers(SleepingPair pair,int peer) => pairs.SetSleepers(pair,peer);
-        internal static bool HasSedge(FloraHistory history,int peer) => Carrying(history,peer);
+        internal static bool HasSedge(FloraHistory history,int peer) => history.sedges.Carrying(peer);
         internal bool CarryingPair(int peer) => Sleepers.InHand && Keeper==peer;
         internal bool PairInHand => CarryingPair(Gardener);
         bool CaseBusy(int peer) => pairs.CaseBusy(peer);

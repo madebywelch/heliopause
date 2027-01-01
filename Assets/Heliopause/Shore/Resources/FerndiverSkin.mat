@@ -32,7 +32,8 @@ Material:
         m_Scale: {x: 1, y: 1}
         m_Offset: {x: 0, y: 0}
     m_Ints: []
-    m_Floats: []
+    m_Floats:
+    - _AlarmBrush: 1
     m_Colors:
     - _Band: {r: 0.07, g: 0.032, b: 0.017, a: 1}
     - _Bark: {r: 0.02, g: 0.017, b: 0.015, a: 1}

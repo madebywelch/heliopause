@@ -2,10 +2,17 @@
 fn main() {
     println!("cargo:rerun-if-env-changed=FEED_URL");
     println!("cargo:rerun-if-env-changed=PUBLIC_KEY");
+    println!("cargo:rerun-if-env-changed=SOURCE_DATE_EPOCH");
     println!("cargo:rerun-if-changed=assets");
     println!("cargo:rerun-if-changed=windows");
-    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_secs();
-    println!("cargo:rustc-env=BUILT={now}");
+    // A feed must not predate the launcher source, but a trial build is newer than the public feed.
+    let built = match std::env::var("SOURCE_DATE_EPOCH") {
+        Err(std::env::VarError::NotPresent) => std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_secs(),
+        Ok(value) if value.bytes().all(|b| b.is_ascii_digit()) =>
+            value.parse::<u64>().expect("SOURCE_DATE_EPOCH must be whole seconds since 1970"),
+        _ => panic!("SOURCE_DATE_EPOCH must be whole seconds since 1970"),
+    };
+    println!("cargo:rustc-env=BUILT={built}");
     println!("cargo:rustc-env=KIND={}", if std::env::var("CARGO_FEATURE_SAMPLE").is_ok() { "SAMPLE" } else { "REAL" });
     let system = std::env::var("CARGO_CFG_TARGET_OS").unwrap();
     if system == "windows" {

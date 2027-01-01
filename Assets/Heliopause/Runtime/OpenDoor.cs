@@ -75,10 +75,11 @@ namespace Heliopause
 
         }
 
-        internal void LineBroke(float load) => Notify($"The line broke. {load*.001f:0} kN pulled on it, and it holds {Spacewalk.Strength*.001f:0}.",7);
+        internal void LineBroke(float load) => Notify($"Line broke at {load*.001f:0} kN (limit {Spacewalk.Strength*.001f:0})",7);
 
         // A door in fast flight. The first press says how fast, the second means it.
         internal const float Brisk=40;
+        internal const string ConfirmOpen="Open again to confirm";
         internal float Airspeed => InOrbit || !Hovering ? 0 : (Local.Velocity-weather.Airflow.Wind).magnitude;
         float dared=float.NegativeInfinity;
         Room daring;
@@ -88,7 +89,7 @@ namespace Heliopause
         {
             if(Airspeed<Brisk || Dared(room)) return true;
             (dared,daring)=(Time.time+10,room);
-            Notify($"{Airspeed:N0} m/s outside. Open again to do it anyway.",8);
+            Notify(ConfirmOpen,8);
             return false;
         }
 
@@ -126,7 +127,7 @@ namespace Heliopause
             {
                 if(!Presses(room)) return true;
                 impatient|=bit;
-                Notify("Opening with air inside. Hold Ctrl to brace.",5);
+                Notify("Opening under pressure. Hold Ctrl.",5);
                 return true;
             }
             // A guest has had the warning on their own machine, and never hurries the valve.
@@ -141,8 +142,8 @@ namespace Heliopause
             if(!Presses(room)) return true;
             if(room!=Room.Cabin && Bay.CargoDoor is { Open:true } gate) gate.Toggle();
             if(ShutsWorkshop(room)) Bay.Door.Toggle();
-            if(fast) { Notify("Opening. Hold Ctrl to hold on."+(Tethers ? " The line clips on by itself." : " No line this low."),6); return true; }
-            Notify("Letting the air out."+(Tethers && !Route.Active ? " The line clips on by itself." : "")+(standing ? " Step back to cancel." : ""),6);
+            if(fast) { Notify(Tethers?"Line clips on. Hold Ctrl to brace":"No line this low. Hold Ctrl to brace",6); return true; }
+            Notify(standing?"Venting. Step back to cancel":Tethers && !Route.Active?"Venting. Line clips on automatically":"Venting",6);
             return true;
         }
 
@@ -197,7 +198,7 @@ namespace Heliopause
             Holding=Leveling=false;
             Cruising=true;
             SetCruise(Vector3.forward,CourseSpeed+Mathf.Max(60,.02f*CourseSpeed),false);
-            Notify("The line is off.     Hold E   Call her back",6);
+            Notify("Line off. Hold E to call the ship",6);
             return true;
         }
 
@@ -330,7 +331,7 @@ namespace Heliopause
             // may be standing where the visitor would normally wake up.
             var captain=visiting ? Crew.Pilot(Crew.Me.Aboard) : null;
             EnterAisle(captain?.Frame.Feet??default,visiting);
-            Notify((why==null ? "" : why+" ")+(aboard ? "You woke up aboard." : "The ship picked you up."),6);
+            Notify((why==null ? "" : why+" ")+(aboard ? "Back aboard." : "Ship picked you up."),6);
         }
 
         // Only the call needs a hold. The pickup and fade finish on their own.

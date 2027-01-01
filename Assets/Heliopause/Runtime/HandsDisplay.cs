@@ -196,9 +196,9 @@ namespace Heliopause
             Ctx.Foot when game.Creative=>$"{Hands.Sign(game.Settings.Physical(on,Btn.Square))}  Use        {Hands.Sign(game.Settings.Physical(on,Btn.Up))}  Inventory        {Hands.Sign(Btn.Touch)}  Map        {Hands.Sign(Btn.Down)}  More",
             Ctx.Flight when game.Creative=>$"{Hands.Sign(Btn.R2)}  Up        {Hands.Sign(Btn.L2)}  Down        {Hands.Sign(Btn.Square)}  Screens        {Hands.Sign(Btn.Down)}  More        Hold {Hands.Sign(Btn.Triangle)}  Leave",
             Ctx.Aim or Ctx.Dash when game.Creative=>$"{Hands.Sign(Btn.RS)}  Point        {Hands.Sign(Btn.Cross)}  Press        {Hands.Sign(Btn.Circle)}  Back",
-            Ctx.Trike=>$"{Hands.Sign(Btn.R2)}  Go        {Hands.Sign(Btn.L2)}  Back up        {Hands.Sign(Btn.Circle)}  Brake        {Hands.Sign(Btn.Triangle)}  Get off        {Hands.Sign(Btn.Down)}  More",
+            Ctx.Trike=>$"{Hands.Sign(Btn.R2)}  Go   {Hands.Sign(Btn.L2)}  Back   {Hands.Sign(Btn.Circle)}  Brake   {Hands.Sign(Btn.Triangle)}  Get off",
             // The line's own hints say how to get home and how to brake.
-            Ctx.Space=>$"{Hands.Sign(Btn.R2)}  Hold on        {Hands.Sign(Btn.Cross)}  Up        {Hands.Sign(Btn.Square)}  Down        {Hands.Sign(Btn.L1)} {Hands.Sign(Btn.R1)}  Roll        {Hands.Sign(Btn.Down)}  More",
+            Ctx.Space=>$"{Hands.Sign(Btn.R2)}  Grip   {Hands.Sign(Btn.Cross)}  Up   {Hands.Sign(Btn.Square)}  Down   {Hands.Sign(Btn.L1)} {Hands.Sign(Btn.R1)}  Roll",
             _=>null
         };
 
@@ -207,7 +207,7 @@ namespace Heliopause
             var pad=game.Hands;
             if(!pad.OnPad)
             {
-                if(pad.Unplugged) Strip("The controller is gone. Switch it on or use the keyboard.",72,w);
+                if(pad.Unplugged) Banner("Controller disconnected. Reconnect it.",72,w);
                 greeted=Ctx.None;
                 return;
             }
@@ -236,14 +236,14 @@ namespace Heliopause
                 }
                 Text(x+16,y+36+27*lines.Count,$"{Hands.Sign(Btn.Cross)}  Choose        {Hands.Sign(Btn.Circle)}  Close",13,muted,276);
             }
-            else if(game.damage.Surveying && pad.Staying) Strip($"{Hands.Sign(Btn.Circle)}   Close the scan",h-57,w);
+            else if(game.damage.Surveying && pad.Staying) Banner($"{Hands.Sign(Btn.Circle)}   Close the scan",h-57,w);
             if(pad.Charging<0) return;
             var row=Hands.Rows[pad.Charging];
             if(!game.BareHands || row.Act is not (Act.Mount or Act.Lash)) return;
             float progress=Hands.HoldProgress(pad.Charge,row.Hold);
             if(progress<=0) return;
             string held=$"{Hands.Sign(game.Settings.Physical(pad.Context,row.Btn))}   {row.Label}   {row.Hold:0.##}s";
-            Strip(held,h*.5f+48,w);
+            Banner(held,h*.5f+48,w);
             Fill(w*.5f-70,h*.5f+87,140,4,line);
             Fill(w*.5f-70,h*.5f+87,140*progress,4,amber);
         }

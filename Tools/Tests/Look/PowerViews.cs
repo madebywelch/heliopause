@@ -309,6 +309,7 @@ namespace Heliopause
             game.weather.DebugPanel.Set(game,WeatherPreset.Clear);
             place(new Vector3(18,0,4),0);
             yield return frames(20);
+            if(only=="power-look-down") { yield return PlugIn(); yield break; }
             if(only=="power-pump") { yield return PumpCable(); yield break; }
             if(only=="power-shelter-dusk") { yield return ShelterCell(); yield break; }
             if(only=="power-shelter-cable") { yield return ShelterCable(); yield break; }
@@ -682,6 +683,25 @@ namespace Heliopause
             yield return Aim(World(site,column.Position+new Vector3(4,3,4)));
             yield return frames(6);
             Require(game.Prompt.Length<=40 && (game.Prompt.StartsWith("Ship socket ") || game.Prompt.StartsWith("Walk around Swift")),"the way to the port is shown, "+game.Prompt);
+            if(only=="power-look-down")
+            {
+                // The held plug stays in sight, in front of the suit and off the dot.
+                var toward=Port.Seat-game.transform.position;
+                float yaw=Mathf.Atan2(toward.x,toward.z)*Mathf.Rad2Deg;
+                foreach(int down in new[]{20,50,65,80})
+                {
+                    face(yaw,down);
+                    yield return frames(40);
+                    for(int i=1;i<=12;i++) { face(yaw+i*4,down); yield return frames(1); }
+                    bool there=game.Home.End(site,out var tip,out _,out _);
+                    Require(there && game.Home.Carried==site,"the plug stays in the hand");
+                    var seen=game.eyes.WorldToViewportPoint(World(site,tip));
+                    Debug.Log($"LOOK plug down={down} view={seen:F3}");
+                    keepsake($"plug-{down}");
+                    Require(seen.z>0 && seen.x is >0 and <1 && seen.y is >0 and <1,$"the plug is in view at {down} degrees, {seen:F3}");
+                }
+                yield break;
+            }
             if(game.Hull==ShipType.Kestrel)
             {
                 place(World(site,column.Position+new Vector3(-24,0,24)),0);

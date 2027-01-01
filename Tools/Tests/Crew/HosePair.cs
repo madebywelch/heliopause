@@ -46,7 +46,6 @@ namespace Heliopause
 
         IEnumerator PairOfHoses()
         {
-            AudioListener.pause=true;
             HoseChecks();
             crew.Shelf=Role+".";
             crew.OpenMenu();
@@ -128,10 +127,10 @@ namespace Heliopause
                 yield return Choose(Inventory.Tool.Mover,HeldTools.ClawMode.Dig);
             }
             float4 sum=0;
+            // Either window can lose focus. Silence() mutes output, but the crew mixer needs to run.
+            if(game.Paused) typeof(Expedition).GetMethod("SetPaused",Inside).Invoke(game,new object[]{false});
             if(!IsHost)
             {
-                // Loading ends in a pause for a player whose window nobody looks at.
-                if(game.Paused) typeof(Expedition).GetMethod("SetPaused",Inside).Invoke(game,new object[]{false});
                 yield return Wait("the hose is in hand",()=>game.Cutter.Free);
                 yield return Sync(what+"-ready");
                 if(!game.TryGetComponent<HeldTrigger>(out var trigger)) (trigger=game.gameObject.AddComponent<HeldTrigger>()).Game=game;
@@ -158,7 +157,21 @@ namespace Heliopause
             var stream=Field<GroundStream>(hose,"stream");
             yield return Sync(what+"-ready");
             int most=0, frames=0;
-            float motor=0, sand=0, far=0, pressure=0;
+            float peak=0, far=0, pressure=0;
+            var lanes=Field<Array>(game.sounds.Nearby,"lanes");
+            float? HoseVolume()
+            {
+                var lane=lanes.GetValue((int)CrewVoices.Kind.Hose);
+                if(lane==null) return null;
+                float? Volume(string name)
+                {
+                    var slot=Field<object>(lane,name);
+                    var voice=Field<AudioSource>(slot,"voice");
+                    if(Field<object>(slot,"owner")==stream && voice && voice.isPlaying) return voice.volume;
+                    return null;
+                }
+                return Volume("front") ?? Volume("tail");
+            }
             bool pictured=false;
             var rig=Field<MoverRig>(hose,"rig");
             var claw=Field<CrewSuit>(hose,"suit")?.Claw;
@@ -180,8 +193,7 @@ namespace Heliopause
                 for(int i=0;i<lamps.Length;i++) if(lamps[i].sharedMaterial.name=="Lamp, lit") ran.Add(i);
                 if(frames==5) LookAt(Vector3.Lerp(Field<Vector3>(hose,"mouth"),game.Cutter.Seen(Field<double3>(hose,"at")),.3f));
                 sum+=pour?stream.Load:Field<float4>(hose,"stuff");
-                motor=Mathf.Max(motor,Field<AudioSource>(stream,"hum").volume);
-                sand=Mathf.Max(sand,Field<AudioSource>(stream,"rush").volume);
+                peak=Mathf.Max(peak,HoseVolume() ?? 0);
                 far=Mathf.Max(far,Vector3.Distance(Field<Vector3>(hose,"mouth"),game.Cutter.Seen(Field<double3>(hose,"at"))));
                 if(pictured || frames<30 || string.IsNullOrEmpty(Seen)) continue;
                 pictured=true;
@@ -193,13 +205,13 @@ namespace Heliopause
             var his=Numbers(report);
             var said=new float4((float)his[0],(float)his[1],(float)his[2],(float)his[3]);
             Verify(frames>20 && most>10,$"the captain sees {what} fly, {most} grains in {frames} frames, at most {far:F1} m from nozzle to ground");
-            Verify(motor>.005f,$"and hears it, motor {motor:F4}, earth {sand:F4}");
+            Verify(peak>.005f,$"and hears the guest hose, peak volume {peak:F4}");
             Verify(math.cmax(math.abs(sum-said))<.25f && Most(sum)==Most(said),$"the same ground on both machines, {sum} here and {said} there");
             float full=Fill();
             Verify(Mathf.Abs(full-(float)his[4])<.04f && (pour?full<before:full>before),$"his canister went from {before:F3} to {full:F3} in the eyes of the captain, and holds {his[4]:F3}");
             if(WithClaw) Verify(pressure>0,$"the claw hose pulsed under pressure {pressure:F2}");
             else Verify(ran.Count==lamps.Length,$"{ran.Count} of {lamps.Length} lamps ran round, {Lit()} stay lit");
-            yield return Wait("still again once he lets go",()=>stream.Count==0 && !Field<AudioSource>(stream,"hum").isPlaying,5);
+            yield return Wait("still again once he lets go",()=>stream.Count==0 && HoseVolume()==null,5);
             yield return Sync(what+"-seen");
         }
     }

@@ -110,6 +110,12 @@ namespace Heliopause
         void Draw(Panel p,GroundTool cutter)
         {
             var ore=cutter.Mining;
+            if(ore.Spent)
+            {
+                p.Text(0,0,"No reachable ore",16,White,true,94,true);
+                p.Present();
+                return;
+            }
             bool tree=cutter.TreeProgress>0;
             if(tree || ore.Aimed && cutter.Doing!=GroundTool.Work.Give)
             {

@@ -436,13 +436,13 @@ namespace Heliopause
         void OnGUI()
         {
             if(Busy && Sensitive) held=null;
-            if(Event.current.type!=EventType.Repaint || Time.unscaledTime>=until || Reviewing) return;
+            if(Event.current.type!=EventType.Repaint || Time.unscaledTime>=until || Reviewing || game.Walk!=null && game.Danger!=null) return;
             bool review=GetComponent<Instruments>().NoticeAvailable;
             if(CanReview && (game.Paused && !game.Pack.Open || game.TitleSettings)) return;
             bool pad=game.Hands.OnPad;
-            string action=pad ? game.Hands.Sony ? Hands.Sign(Btn.Create)+"  Report a problem" : "Report a problem in the pause menu"
-                : "Middle click   Report a problem";
-            string notice=review ? label+"     /     "+action : label;
+            string action=pad ? game.Hands.Sony ? Hands.Sign(Btn.Create)+"  Report a problem" : "Pause menu: Report"
+                : "Middle click   Report";
+            string notice=review && label.Length+3+action.Length<=40 ? label+" · "+action : label;
             style??=new GUIStyle(GUI.skin.label){ alignment=TextAnchor.MiddleCenter, fontStyle=FontStyle.Bold };
             float scale=Mathf.Min(Screen.width/1280f,Screen.height/800f);
             GUI.depth=-10;

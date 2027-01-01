@@ -469,6 +469,29 @@ namespace Heliopause
             return false;
         }
 
+        void NoRoomAcross(int slot)
+        {
+            if(Oven==null)
+            {
+                if(slot>=SlotCount) user?.CrewNotice(HomeLedger.Explain(HomeRefusal.Pack));
+                return;
+            }
+            if(slot>=SlotCount)
+            {
+                user?.CrewNotice("Pack full. Move a stack to ship storage.");
+                return;
+            }
+            if(!Stuff.IsOre(At(slot).Item)) return;
+            // A partial stack in the pack can still make room for a whole tray slot.
+            foreach(var stack in Beside.Slots)
+                if(!stack.Empty && Store.Fits(stack.Item)>=stack.Count)
+                {
+                    user?.CrewNotice("Furnace full. Take a stack back.");
+                    return;
+                }
+            user?.CrewNotice("Furnace full. Make room in your pack.");
+        }
+
         // Fill started stacks first, then continue in a vacant slot. A host
         // request or a ledger order owns the whole move once submitted.
         internal bool SendAcross(int slot,int n=int.MaxValue)
@@ -479,7 +502,7 @@ namespace Heliopause
             {
                 if(!CanSend(slot))
                 {
-                    if(slot>=SlotCount && AcrossTarget(slot)<0) user.CrewNotice(HomeLedger.Explain(HomeRefusal.Pack));
+                    if(AcrossTarget(slot)<0) NoRoomAcross(slot);
                     return false;
                 }
                 QueueMove(slot,left);
@@ -491,7 +514,7 @@ namespace Heliopause
                 int to=AcrossTarget(slot);
                 if(to<0)
                 {
-                    if(!moved && slot>=SlotCount) user?.CrewNotice(HomeLedger.Explain(HomeRefusal.Pack));
+                    if(!moved) NoRoomAcross(slot);
                     break;
                 }
                 int before=Crates(slot);

@@ -958,7 +958,7 @@ namespace Heliopause
             Refused();
             Notify(!FreightLanded ? "Land on firm ground first" : slinging switch
             {
-                Slinging.LetDown=>"Nothing hangs in the slings", Slinging.TakeIn=>slings.Free(0)<0 ? "The slings are full" : "Set boxes down beside her, on the side without the door",
+                Slinging.LetDown=>"Nothing hangs in the slings", Slinging.TakeIn=>slings.Free(0)<0 ? "The slings are full" : "Set boxes opposite the door side",
                 _=>"No room beside her     Take a box away"
             },2.4f);
             return true;

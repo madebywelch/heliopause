@@ -66,7 +66,7 @@ namespace Heliopause
             int slot=BeltTool(tool);
             if(slot<0)
             {
-                Notify(tool==Tool.Foam ? Foam.Filler.CanHint() : $"Put {Items.Of(tool).Name} in Quick access");
+                Notify(tool==Tool.Foam ? Foam.Filler.CanHint() : $"Equip {Items.Of(tool).Name} on belt");
                 return;
             }
             Pack.Use(this,slot);

@@ -132,8 +132,8 @@ namespace Heliopause
             string next=!Open?$"Hold {work} to open {(Left<1?"left":"right")}":
                 Caught is { NeedsGas:true }?$"{work} to refill gas":
                 Caught is { Charge:0 }?"Gas full   Battery flat":
-                Caught!=null?$"Gas full   {Satellite.Tank} g":"Turns to the sun after release";
-            Action=!clear?"Drift clear of the hull and let go of the line grip":
+                Caught!=null?$"Gas full   {Satellite.Tank} g":"Turns to sun on release";
+            Action=!clear?"Release grip and drift clear of hull":
                 $"{next}     {send}   Let go";
             if(Caught!=null)
                 Caught.Follow(release,normal,path.PlanetFrame(game.Rotation*eye.right),new(Left,Right,0));
@@ -168,7 +168,7 @@ namespace Heliopause
                     if(body==null) return;
                     bool matched=speed<=.5f;
                     CatchPrompt=matched?(Hands.OnPad?"R3":"G")+"   Catch satellite":
-                        $"Match satellite speed   {speed:0.0} m/s relative   Get below 0.5 m/s";
+                        $"{speed:0.0} m/s relative. Get below 0.5";
                     if(!matched || k?.Context!=Ctx.Space || k.Vanished || !k.Down(Act.Ramp)) return;
                     RelayHands=new SatelliteHands(body);
                     sounds?.Cargo(true);

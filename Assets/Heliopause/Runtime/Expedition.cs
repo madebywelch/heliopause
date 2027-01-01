@@ -1088,7 +1088,7 @@ namespace Heliopause
             damage.Patch();
             Journey.Save(this);
             if(SwiftDoorAim) { Notify("Frame braced"); return; }
-            Notify(damage.CanSeal?"Frame braced. Full service under Ship on the map.":"Frame braced. The holes are still open: foam them by hand.");
+            Notify(damage.CanSeal?"Frame braced. Service via Map > Ship":"Frame braced. Seal holes with foam");
         }
 
         bool NeedsService => damage.CanPatch;
@@ -1120,7 +1120,7 @@ namespace Heliopause
         internal bool AtFoamSocket => focus==Use.Foam && !Foam.Filler.AtHolder;
         internal bool CallingShip { get; private set; }
 
-        static readonly string PickupPrompt=$"Hold E for {CallHold}s   Call the ship to pick you up";
+        static readonly string PickupPrompt=$"Hold E for {CallHold}s   Call the ship";
 
         void OfferReturn()
         {
@@ -1130,8 +1130,8 @@ namespace Heliopause
             CallingShip=called>0 || !Fall.AtDoor(out boardingDeck);
             string action=!CallingShip ? "E   Climb aboard" : ShipComing ? "The ship is coming for you" : BareHands ? PickupPrompt : "Hold E   Call the ship to pick you up";
             if(BareHands && called>0 && !ShipComing) action+=$"   {Mathf.FloorToInt(100*(float)called/CallHold)}%";
-            if(Home.Carried!=null) action+="    Boarding drops the plug";
-            Prompt=action+(Prompt.Length>0 ? "     "+Prompt : "");
+            if(Home.Carried!=null) action=CallingShip?"Hold E   Call ship · Drops cable":action+"    Boarding drops the plug";
+            Prompt=CallingShip?action:action+(Prompt.Length>0 ? "     "+Prompt : "");
         }
 
         // A few centimetres of head movement should not drop a target at the limit.
@@ -1427,12 +1427,12 @@ namespace Heliopause
             if(CargoRamp==null || Crew.Visiting) return false;
             if(RampRequested ? RampBlocked : CargoRamp.BlocksLowering(transform.position) || Crew.RampSweepBlocked)
             {
-                Deny(Walk.Bars(Lifeline.Rail.Stern) ? "Step inside. The line is on the stern rail." : "Clear the stern ramp");
+                Deny(Walk.Bars(Lifeline.Rail.Stern) ? "Line on stern rail. Step inside" : "Clear the stern ramp");
                 return false;
             }
             if(!RampRequested && !CargoRamp.CanDeploy(this))
             {
-                Deny("Something solid is blocking the stern ramp");
+                Deny("Stern ramp blocked");
                 return false;
             }
             if(!RampRequested && Aloft && CargoRamp.Safe && Presses(ShipAir.Room.Cargo)) return OpenToSpace(ShipAir.Room.Cargo,guest);
@@ -1468,7 +1468,7 @@ namespace Heliopause
             }
             if (open && HatchBlocked)
             {
-                Deny(Walk.Bars(Lifeline.Rail.Hatch) ? "Step inside. The line is on the door rail." : "Step clear of the side door.");
+                Deny(Walk.Bars(Lifeline.Rail.Hatch) ? "Line on door rail. Step inside" : "Step clear of the side door.");
                 return;
             }
             if(!open) doorsLocked=false;

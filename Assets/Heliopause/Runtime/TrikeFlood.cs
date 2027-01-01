@@ -142,7 +142,7 @@ namespace Heliopause
             {
                 TrikeFlood.Stage.Leaking => "WATER IN MOTORS     TURN BACK",
                 TrikeFlood.Stage.Tripped => "MOTORS FLOODED     W / S   Push it out",
-                TrikeFlood.Stage.Dead => Spec.Callsign.ToUpperInvariant()+" DROWNED     PULL IT OUT TO REPAIR",
+                TrikeFlood.Stage.Dead => Spec.Callsign.ToUpperInvariant()+" FLOODED. PULL OUT TO REPAIR",
                 _ => told==TrikeFlood.Stage.Tripped ? "Motors drained     I   Power on" : null
             };
             told=now;

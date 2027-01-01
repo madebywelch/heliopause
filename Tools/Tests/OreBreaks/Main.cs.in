@@ -1,0 +1,261 @@
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.IO;
+using System.Reflection;
+using System.Runtime.CompilerServices;
+using System.Linq;
+
+namespace Heliopause
+{
+    static class Logic
+    {
+        internal static void Check(bool ok,string what)
+        {
+            if(!ok) throw new InvalidOperationException(what);
+        }
+
+        // Reach the real private packet writers without changing the game assembly.
+        const BindingFlags Flags=BindingFlags.NonPublic|BindingFlags.Public|BindingFlags.Instance|BindingFlags.Static;
+        static readonly MethodInfo Write=typeof(CrewTerrain).GetMethod("Write",Flags);
+        static readonly Type Cursor=typeof(CrewTerrain).GetNestedType("Cursor",BindingFlags.NonPublic);
+        static readonly MethodInfo Offer=Cursor.GetMethod("Offer",Flags);
+        static readonly Type Kind=typeof(CrewGear).GetNestedType("Kind",BindingFlags.NonPublic);
+        static void Set(object owner,string name,object value)
+        {
+            var type=owner.GetType();
+            (type.GetField(name,Flags)??type.GetField($"<{name}>k__BackingField",Flags)).SetValue(owner,value);
+        }
+
+        // No native scene. Only the managed inventory, notice and goods fields are used.
+        static T Managed<T>() => (T)RuntimeHelpers.GetUninitializedObject(typeof(T));
+        static readonly StarMap Map=Managed<StarMap>();
+
+        sealed class Pilot
+        {
+            const int Swift=6; // ShipType.Swift.Id. Constructing a hull needs native Quaternion.
+            readonly int peer;
+            readonly Matter ore;
+            readonly HomeLedger home=new();
+            readonly ItemStore ship=new(ItemStore.Ship);
+            readonly ItemStore furnace=new(ItemStore.Locker);
+            readonly CourierManifest cargo=new();
+            readonly Expedition game=Managed<Expedition>();
+            readonly CrewSession crew=new(null);
+            CrewGear gear;
+            CrewTerrain terrain;
+            JourneyRecord disk;
+            byte[] report;
+            int mined,spent;
+            Shipment Box => cargo[0];
+
+            internal Pilot(int id,Matter mineral)
+            {
+                peer=id;
+                ore=mineral;
+                Set(crew,"Me",new CrewPilot { Peer=id, Ship=Swift });
+                Set(game,"Map",Map);
+                Set(game,"Pack",new Inventory());
+                Check(cargo.Box(peer),"print box");
+                Connect();
+                Save(false);
+            }
+
+            void Connect()
+            {
+                terrain?.Dispose();
+                terrain=new CrewTerrain(crew,game);
+                gear=new CrewGear(crew,game);
+                Set(crew,"channels",new CrewReplica[]{terrain,gear});
+                var packet=report??new[]{Convert.ToByte(Enum.Parse(Kind,"Begin"))};
+                using var reader=new BinaryReader(new MemoryStream(packet));
+                Check(gear.Receive(0,reader)==Verdict.Applied,"resume gear");
+            }
+
+            internal void Publish()
+            {
+                var state=new CrewGear.State { Pack=game.Pack.Store.Slots, Outfit=Outfit.Field,
+                    Mined=terrain.Mined, Pending=gear.Pending() };
+                if(state.Mined>disk.Stay.Mined) state.CaptureBoxes(cargo);
+                if(state.Pending!=null)
+                {
+                    state.PendingReport=gear.PendingReport+1;
+                    Set(gear,"PendingReport",state.PendingReport);
+                }
+                using var bytes=new MemoryStream();
+                using var writer=new BinaryWriter(bytes);
+                writer.Write(Convert.ToByte(Enum.Parse(Kind,"Resume")));
+                state.Write(writer);
+                report=bytes.ToArray();
+            }
+
+            internal void Save(bool final)
+            {
+                disk=new JourneyRecord { Ship=Swift, Cargo=cargo.Snapshot(), Stores=(ItemStack[])ship.Slots.Clone(),
+                    Stay=new StayRecord { Miner=peer, Mined=terrain.Mined, PendingReport=gear.PendingReport,
+                        WaitingOre=gear.Pending(), Guest=final?GuestSave.Final:GuestSave.Checkpoint } };
+                game.Pack.Capture(disk);
+            }
+
+            internal void Ack(CrewGroundBook book) => Check(book.Save(peer,disk.Stay.Mined),"save receipt");
+
+            internal void Join(CrewGroundBook book,bool restarted)
+            {
+                if(restarted) report=null;
+                game.Goods.Flight.Forget();
+                Connect();
+                var data=disk.Copy();
+                gear.Return(data);
+                if(data.Stay.Guest==GuestSave.Final)
+                {
+                    data.Stay.Guest=GuestSave.Checkpoint;
+                    disk=data;
+                }
+                game.Pack.Restore(data);
+                Check(ship.Load(data.Stores),"restore stores");
+                if(gear.Kept.Pack!=null) game.RestoreGear(gear.Kept);
+                Check(cargo.Restore(data.Cargo,0),"restore box");
+                var cursor=Activator.CreateInstance(Cursor,true);
+                foreach(var award in book.For(peer).Owed)
+                {
+                    var packet=(byte[])Offer.Invoke(cursor,new object[]{award.slip});
+                    using var reader=new BinaryReader(new MemoryStream(packet));
+                    Check(terrain.Receive(0,reader)==Verdict.Applied,"replay award");
+                }
+            }
+
+            internal void Cut(CrewGroundBook book,bool lost)
+            {
+                uint id=book.Next(peer);
+                var cut=new GroundJudge.Yield { best=ore, grade=.6f, ore=IslandStream.OreBlock.Lump };
+                var slip=(byte[])Write.Invoke(null,new object[]{cut,0f,GroundKind.Dig,true,(byte)0,id,id,id});
+                book.Decide(peer,slip);
+                mined++;
+                if(lost) return;
+                Check(game.Goods.Flight.Offer(Stuff.Lump(ore,cut.grade)),"flight full");
+                terrain.Mined=id;
+            }
+
+            internal void Stow()
+            {
+                var waiting=(ItemStack[])typeof(CrewGear).GetField("waiting",Flags).GetValue(gear);
+                if(waiting!=null) Set(gear,"waiting",CrewGear.Stow(waiting,ship));
+            }
+
+            internal void Land(bool box)
+            {
+                var flight=game.Goods.Flight;
+                var coming=new List<ItemStack>();
+                flight.Pending(coming);
+                flight.Forget();
+                foreach(var one in coming)
+                    if(!box || Box.Take(one)==0) Check(game.Pack.Store.Add(one,Inventory.BeltSize),"pack full");
+            }
+
+            internal void Unload(bool lost)
+            {
+                if(Box.Filled==0) return;
+                int n=Expedition.Unload(home,furnace,Box,out var rest);
+                if(n>0 && !lost) Box.Hold(rest);
+            }
+
+            internal void Spend()
+            {
+                if(furnace.Take(Stuff.Item(ore))) spent++;
+            }
+
+            internal void Duplicate() => Check(furnace.Add(Stuff.Lump(ore,.6f)),"inject");
+            internal bool Flying => game.Goods.Flight.Busy;
+            internal bool Loaded => Box.Filled>0;
+            internal string Totals => $"mined={mined} spent={spent} held={mined-spent+Difference()} box={Box.Filled} disk={disk.Stay.Mined} live={terrain.Mined}";
+
+            internal int Difference()
+            {
+                int Count(ItemStack[] stacks) => stacks?.Where(s=>s.Item==Stuff.Item(ore)).Sum(s=>(int)s.Count)??0;
+                int held=Count(game.Pack.Store.Slots)+Count(gear.Pending())+Count(Box.Lumps)
+                    +Count(furnace.Slots)+Count(ship.Slots);
+                return held+spent-mined;
+            }
+        }
+
+        static readonly string[] Hashes={"one","two"};
+        enum Step { Cut, LostCut, Box, Pack, Unload, LostReply, Spend, Report, Save, Ack, Line, Crash, Host, Bye, Stow }
+
+        static string Run(int seed,bool inject)
+        {
+            var random=new Random(seed);
+            var book=CrewGroundBook.Restore(Hashes,null);
+            var pilots=new[]{new Pilot(1,Matter.Iron),new Pilot(2,Matter.Graphite)};
+            var trace=new List<string>();
+            for(int i=0;i<36;i++)
+            {
+                int at=i<2?i:random.Next(2);
+                var p=pilots[at];
+                var step=i<2?Step.Cut:(Step)random.Next((int)Step.Stow+1);
+                if(step==Step.Cut && p.Flying) step=Step.Box;
+                if(step is Step.Unload or Step.LostReply && !p.Loaded) step=p.Flying?Step.Box:Step.Cut;
+                trace.Add($"{at+1}.{step}");
+                switch(step)
+                {
+                    case Step.Cut: p.Cut(book,false); break;
+                    case Step.LostCut: p.Cut(book,true); p.Join(book,false); break;
+                    case Step.Box: p.Land(true); break;
+                    case Step.Pack: p.Land(false); break;
+                    case Step.Unload: p.Unload(false); break;
+                    case Step.LostReply: p.Unload(true); p.Join(book,false); break;
+                    case Step.Spend: p.Spend(); break;
+                    case Step.Report: p.Publish(); break;
+                    case Step.Save: p.Save(false); break;
+                    case Step.Ack: p.Ack(book); break;
+                    case Step.Line: p.Save(false); p.Join(book,false); break;
+                    case Step.Crash: p.Join(book,false); break;
+                    case Step.Host:
+                        // Crash immediately after the host checkpoint. Only the ledger
+                        // and already committed furnace stock survive, no live gear.
+                        book=CrewGroundBook.Restore(Hashes,book.Capture());
+                        foreach(var other in pilots) other.Join(book,true);
+                        break;
+                    case Step.Bye: p.Land(true); p.Publish(); p.Save(true); p.Join(book,false); break;
+                    case Step.Stow: p.Stow(); break;
+                }
+                if(inject && i==1) p.Duplicate();
+                foreach(var pilot in pilots)
+                    if(pilot.Difference()!=0)
+                        return $"{(pilot.Difference()>0?"extra":"missing")} pilot={Array.IndexOf(pilots,pilot)+1} {pilot.Totals} {string.Join(" ",trace)}";
+            }
+            return null;
+        }
+
+        static int Main(string[] args)
+        {
+            int first=args.Length==0?88790000:int.Parse(args[0]);
+            int count=args.Length<2?10000:int.Parse(args[1]);
+            Check(count>0,"positive run count");
+
+            Console.WriteLine($"Ore breaks first seed={first} runs={count}");
+            var time=Stopwatch.StartNew();
+            string control=Run(first,true);
+            Check(control?.StartsWith("extra pilot=2 ")==true,$"Missed deliberate duplicate seed={first}");
+            Console.WriteLine($"Detected deliberate duplicate seed={first} {control}");
+            int failed=0;
+            for(int i=0;i<count;i++)
+            {
+                int seed=checked(first+i);
+                try
+                {
+                    string fault=Run(seed,false);
+                    if(fault==null) continue;
+                    failed++;
+                    Console.Error.WriteLine($"FAIL seed={seed} {fault}");
+                }
+                catch(Exception e)
+                {
+                    Console.Error.WriteLine($"ERROR seed={seed} {e}");
+                    return 2;
+                }
+            }
+            Console.WriteLine($"{count} runs, {failed} failures in {time.Elapsed.TotalSeconds:F2}s");
+            return failed==0?0:1;
+        }
+    }
+}

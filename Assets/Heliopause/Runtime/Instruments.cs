@@ -10,7 +10,7 @@ namespace Heliopause
         internal static readonly Color frost = CabinLight.Porcelain, amber = CabinLight.Cabin;
         readonly Color panel = CabinLight.Overlay;
 
-        public const string BuildNumber="0537";
+        public const string BuildNumber="0538";
         const string BuildLabel="Build "+BuildNumber;
         public bool ShowFps { get; private set; } = true;
         WhatsNew news; // Covers the same corner as the list of sounds
@@ -99,15 +99,14 @@ namespace Heliopause
             face.richText=rich;
         }
 
-        void Strip(string text,float y, float w)
-        {
-            StripRow(text,y,w,35);
-        }
+        void Strip(string text,float y,float w) => StripRow(game.Hands.Prompt(text),y,w);
 
-        void StripRow(string text,float y,float w,float height)
+        void Banner(string text,float y,float w) => StripRow(NoticeLine(game.Hands.Prompt(text)),y,w);
+
+        void StripRow(string text,float y,float w)
         {
+            const float height=35;
             face.fontSize=15;
-            text=game.Hands.Prompt(text);
             float width=(Hands.Signed(text)?PadSigns.Measure(text,game.Hands.Sony,face):face.CalcSize(new GUIContent(text)).x)+38;
             Fill((w-width)/2,y,width,height,panel);
             Plain(0,y+(height-29)*.5f,text,15,frost,w,TextAnchor.MiddleCenter);
@@ -401,6 +400,8 @@ namespace Heliopause
                 int last=prompt.LastIndexOf("    ",System.StringComparison.Ordinal);
                 if(last>split.Index) label=prompt[(last+4)..].Trim();
             }
+            else if(action=="Pillow tank" && prompt.EndsWith("   Empty")) label="Pillow tank empty";
+            else if(action=="Pillow tank" && prompt.EndsWith("   Canister full")) label="Canister full";
             else if(prompt.Contains("Put a canister on your belt")) label="Equip an oil canister";
             else if(prompt.Contains("Empty the pillow tank")) label="Empty the pillow tank to pack";
             else if(action=="Hull tear") label="Fit a hull plate or seal with foam";
@@ -458,7 +459,7 @@ namespace Heliopause
                 Plate(new Rect(w*.5f-3,h*.5f-3,6,6),Graphite,3);
                 Plate(new Rect(w*.5f-2,h*.5f-2,4,4),Ivory,2);
             }
-            if(game.CallingShip) Strip(prompt,h-147,w);
+            if(game.CallingShip) Banner(prompt,h-147,w);
             else if(prompt.Length>0) WalkingAction(prompt,w,h*.5f+14);
             if(game.FounderLabel() is string tags) FounderStrip(tags,h-186,w);
         }
@@ -507,7 +508,7 @@ namespace Heliopause
                 placeTags.Clear();
                 if(questCard.width>0) placeTags.Add(questCard);
             }
-            if (game.Stuck.Length>0) Strip(game.Stuck,Inventory.OnFoot(game)?h-236:h-128,w);
+            if (game.Stuck.Length>0) Banner(game.Stuck,Inventory.OnFoot(game)?h-236:h-128,w);
             if(game.Exterior) return;
             if(game.Pack.Scoped) { AimMode(w,h); return; }
             if(game.Walk.Floating)
@@ -615,7 +616,14 @@ namespace Heliopause
         {
             if(Event.current.type!=EventType.Repaint || TitleView.Covers) return;
             string danger=game.Danger;
-            if(danger!=null) MessagePlate(danger,w*.5f,window?5:35,w,CabinLight.Flare);
+            // A danger or a painted quest completion owns the transient slot.
+            // ReadRow only spends visible time, so other results can wait.
+            if(danger!=null)
+            {
+                MessagePlate(danger,w*.5f,window?5:35,w,CabinLight.Flare);
+                return;
+            }
+            if(replyFrame==Time.frameCount) return;
             if(window)
             {
                 string result=game.ReadRow(false);
@@ -633,16 +641,19 @@ namespace Heliopause
             bool action=game.Target!=null || game.Prompt.Length>0 || game.Stuck.Length>0 || game.CraneSeen ||
                 game.Walk.State==Spacewalk.Phase.Clipped || game.Walk.Floating || game.Pack.Scanner.Aiming;
             bool build=game.Build?.Active==true;
-            bool free=!action && !build && !game.Exterior && danger==null && !game.pointer.AirFocused;
+            bool free=!action && !build && !game.Exterior && !game.pointer.AirFocused;
             bool answer=game.Answer.Length>0 && game.AnswerAt==Expedition.Surface.World;
             // Some doors refuse with the prompt itself. Keep the sound and
             // let the result take over if the player turns away.
             bool onPrompt=answer && !game.Pack.Scanner.Aiming && !game.Exterior &&
                 (game.Target==game.Answer || game.Target==null && Inventory.OnFoot(game) &&
-                    (game.HatchAnswerInPrompt || game.Prompt==game.Answer));
-            bool scanHint=danger==null && !game.Exterior && game.Pack.Scanner.Aiming && game.ScanAdvice();
-            string text=game.ReadRow(free || scanHint);
-            if(string.IsNullOrEmpty(text) || onPrompt || text==danger) return;
+                    (game.HatchAnswerInPrompt || game.Prompt==game.Answer ||
+                        game.Answer==Expedition.ConfirmOpen && game.Prompt.Contains("Open it anyway")));
+            bool scanHint=!game.Exterior && game.Pack.Scanner.Aiming && game.ScanAdvice();
+            string text=game.ReadRow(free || scanHint,questCard.width>0 &&
+                (visorQuest==Quest.Power || visorPlan.Machine==HomeKind.PowerPost));
+            if(string.IsNullOrEmpty(text) || onPrompt || text==game.Stuck ||
+                questCard.width>0 && (text==visorPlan.Current || text==visorPlan.Missing)) return;
             float above=action?168:128;
             if(Inventory.OnFoot(game) && !game.Walk.Floating)
             {
@@ -659,9 +670,46 @@ namespace Heliopause
             MessagePlate(text,w*.5f,h-above,w,answer?water:frost);
         }
 
+        const int NoticeLimit=40;
+        internal static bool ValidNotice(string text) =>
+            text.Length<=NoticeLimit && !text.Contains('\n') && !text.Contains('\r');
+
+        // Keep the full breakdown for the Builder and the flight record.
+        internal static string BriefNotice(string text)
+        {
+            if(text.Length<=NoticeLimit) return text;
+            if(text.StartsWith("Still ") && text.EndsWith(" again to leave the helm"))
+                return text[6..].Replace("   "," ").Replace(" again to leave the helm"," again to leave");
+            int missing=text.IndexOf(" missing",System.StringComparison.Ordinal);
+            if(missing>0)
+            {
+                string need=text[..missing];
+                if(need.Length>NoticeLimit-8 && need.Contains(" + ")) need=need[..need.IndexOf(" + ",System.StringComparison.Ordinal)];
+                string route=text.Contains("SITE")?" · Map > Ship":"";
+                return need.Length+8+route.Length<=NoticeLimit?need+" missing"+route:need+" missing";
+            }
+            return text;
+        }
+
+        bool SwiftJourney => game.Hull==ShipType.Swift && !game.Creative && game.Crew?.Active!=true;
+
+        string NoticeLine(string text)
+        {
+            if(!SwiftJourney) return text;
+#if UNITY_EDITOR
+            if(!ValidNotice(text) && UnityEditor.SessionState.GetBool(FlightSettings.FlightChecksSession,false))
+                Debug.LogError($"Notice ({text.Length}): {text}");
+#endif
+            if(text.Contains('\n') || text.Contains('\r')) text=text.Replace('\r',' ').Replace('\n',' ');
+            if(text.Length<=NoticeLimit) return text;
+            int end=NoticeLimit-1;
+            if(char.IsHighSurrogate(text[end-1])) end--;
+            return text[..end].TrimEnd()+"…";
+        }
+
         void MessagePlate(string text,float x,float y,float w,Color tint)
         {
-            text=game.Hands.Prompt(text);
+            text=NoticeLine(game.Hands.Prompt(SwiftJourney?BriefNotice(text):text));
             int size=15;
             float width;
             do

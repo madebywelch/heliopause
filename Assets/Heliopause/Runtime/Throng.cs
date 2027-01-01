@@ -792,10 +792,19 @@ namespace Heliopause
                 starts[buckets]=sum;
                 for(int i=0;i<top;i++) Visit(i,count,true);
                 // Too many at one level: bring its edge closer, a little a frame.
-                float crowd=0;
+                // Count everybody, whatever they wear.
+                Span<int> people=stackalloc int[Levels];
+                people.Clear();
+                for(int i=0;i<top;i++)
+                {
+                    var b=bodies[i];
+                    if(!b.Used || !b.Seen || !b.Person) continue;
+                    people[b.Level]++;
+                    if(b.Share<1 && b.Last!=Hidden) people[b.Last]++;
+                }
                 for(int l=0;l<Levels;l++)
                 {
-                    crowd=starts[l*Kinds+2]-starts[l*Kinds];
+                    float crowd=people[l];
                     tight[l]=math.clamp(tight[l]*(crowd>room[l]?1.02f:crowd<room[l]*.8f?.99f:1),1,6);
                 }
             }
@@ -879,7 +888,7 @@ namespace Heliopause
             sky.Tick();
         }
 
-        // The shader poses each suit around its own root. Give Unity the
+        // The shader poses each person around their own root. Give Unity the
         // extent of this group so distant walkers can miss near cascades.
         Bounds SuitShadows(int first,int count)
         {
@@ -912,7 +921,7 @@ namespace Heliopause
                     block.SetBuffer("_CrowdDraws",shown);
                     var render=new RenderParams(flat?card:!close?far:kind==1?loose:near)
                     {
-                        worldBounds=f==People && kind==2 ? SuitShadows(first,n) : new Bounds(eyes.transform.position,Vector3.one*4000),matProps=block,
+                        worldBounds=(f==People || f>=Bare) && kind==2 ? SuitShadows(first,n) : new Bounds(eyes.transform.position,Vector3.one*4000),matProps=block,
                         shadowCastingMode=kind==2?ShadowCastingMode.ShadowsOnly:ShadowCastingMode.Off,receiveShadows=true,
                         lightProbeUsage=LightProbeUsage.Off,layer=FloraField.Scenery
                     };

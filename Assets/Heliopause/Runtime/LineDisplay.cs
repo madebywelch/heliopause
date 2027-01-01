@@ -25,21 +25,21 @@ namespace Heliopause
             var walk=game.Walk;
             if(walk.Left)
             {
-                if(game.Hull==ShipType.Swift && game.CallingShip) Strip(game.Prompt,h-57,w);
+                if(game.Hull==ShipType.Swift && game.CallingShip) Banner(game.Prompt,h-57,w);
                 return;
             }
             outside=walk.State==Spacewalk.Phase.Adrift ? outside+Time.unscaledDeltaTime : 0;
             float x=31;
             bool tied=walk.Line.On!=Lifeline.Rail.None;
-            if(walk.State==Spacewalk.Phase.Boarding) return;
+            if(walk.State==Spacewalk.Phase.Boarding || game.Danger!=null) return;
 
             string help=walk.Returning || walk.Hauling ? null :
                 !tied ? "Use the air jets to reach the side door" :
                 walk.Gripping ? "W A S D   Climb        Space   Push off" :
-                outside<14 ? "Hold F   Haul in        W A S D   Air jets        Shift   Brake        R   Level" :
-                walk.Within ? "Hold click   Hold on        Space   Push off        Hold F   Haul in" : "Hold F   Haul in";
+                outside<14 ? "Hold F   Haul in   Shift   Brake" :
+                walk.Within ? "Hold click   Grip   Hold F   Haul in" : "Hold F   Haul in";
             if(game.SlingLatch() is Shipment job)
-                help=(game.Hands.OnPad ? "L3" : "L")+"   Unlatch "+job.Contents+"     Hold F   Haul in";
+                help=(game.Hands.OnPad ? "L3" : "L")+"   Unlatch "+job.Contents;
             if(game.CatchPrompt!=null) help=game.CatchPrompt;
             if(game.RelayHands is SatelliteHands relay)
             {
@@ -51,16 +51,16 @@ namespace Heliopause
                 int row=0;
                 foreach(var prediction in lines)
                     Text(x+14,120+26*row++,prediction,14,frost,width-28,literal:true);
-                Strip(relay.Action,h-135,w);
+                Banner(relay.Action,h-135,w);
             }
-            if(help!=null) Strip(help,h-57,w);
+            if(help!=null) Banner(help,h-57,w);
         }
 
         // On the treads with the hook already on its rail. True once the air is
         // what matters, and then nothing else is said above.
         void LineClipped(float w,float h,bool free)
         {
-            if(game.Outside && !game.LineAirLow && free) Strip("Line on        Space   Push off where you look",h-128,w);
+            if(game.Outside && !game.LineAirLow && free) Banner("Line on   Space   Push off",h-128,w);
         }
     }
 }

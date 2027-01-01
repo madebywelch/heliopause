@@ -126,6 +126,57 @@ namespace Heliopause
                 air.Why(cabin,true,true,false)==ShipAir.Cause.Pump,"then the leak, the power and the pump");
         }
 
+        static void CheckNotices()
+        {
+            Check(Instruments.ValidNotice(new string('x',40)) && !Instruments.ValidNotice(new string('x',41)) &&
+                !Instruments.ValidNotice("First\nSecond") &&
+                !Instruments.ValidNotice("You have a hand lamp. More in the quest list.") &&
+                !Instruments.ValidNotice("Your first steel is ready. A point waits in Attributes."),
+                "notice rejects a second line, character 41 and the old composed quest replies");
+
+            void Notice(string text,string expected=null)
+            {
+                string line=Instruments.BriefNotice(text);
+                Check(Instruments.ValidNotice(line) && (expected==null || line==expected),
+                    $"notice ({line.Length}): {line}");
+            }
+
+            Notice("Still 54031 m up.   Hold △ again to leave the helm","54031 m up. Hold △ again to leave");
+            Notice("110 blocks missing. 12 frames wait. Land within 60 m of SITE. Helm map > Ship",
+                "110 blocks missing · Map > Ship");
+            Notice("999,999 blocks + 999 steel + 999 aluminium missing","999,999 blocks missing");
+            Notice(Instruments.Completion(Quest.Steel,"Your first steel is ready.","2 points",false),
+                "Steel ready. 2 points in Attributes.");
+            Notice(Instruments.Completion(Quest.Iron,"You have Iron.","1 point",false));
+            Notice(Instruments.Completion(Quest.Lamp,"You have a hand lamp.","",true),
+                "Lamp ready. More in the quest list.");
+            Notice("You flew Copper home in an ore box.");
+            Notice("Air ahead. The reel is bringing you in.");
+            Notice("Hold Space to lift off   F Leave helm");
+            Notice("Almost no power. Park within 30 m");
+            Notice("Out of air in water. Ship picked you up.");
+            Notice(new string('X',Landmark.NameLimit)+" is already here");
+
+            foreach(var ore in Ore.Table)
+            {
+                var item=Stuff.Item(ore.Matter);
+                Notice(Expedition.PickupNotice(item,333,"Pack",false));
+                Notice(Expedition.PickupNotice(item,333,"ore box",false));
+                Notice(Expedition.PickupNotice(item,333,"ore box",true));
+            }
+            foreach(var row in Print.Table)
+            {
+                Notice(row.Name+" taken");
+                Notice((row.Makes==Inventory.Tool.Grip?"Multi-tool upgrade":row.Name)+" ready at printer");
+            }
+            foreach(HomeRefusal no in Enum.GetValues(typeof(HomeRefusal)))
+            {
+                if(no is HomeRefusal.SolarRamp or HomeRefusal.ShipBerth or HomeRefusal.ShipSupply or
+                    HomeRefusal.ShipOrdered or HomeRefusal.BuilderUnavailable) continue;
+                Notice(HomeLedger.Explain(no));
+            }
+        }
+
         // Walk from a vented compartment into a fresh one while the pumps run.
         // The visor may lift once. It used to lift, drop and lift again.
         // Stress the complete visor line, before any shortening for custom names.
@@ -221,6 +272,10 @@ namespace Heliopause
             Aim("Oil pump","E   Plug power cable into host ship");
             Aim("Oil hose","E   Lay hose on wet oil or lower into hole","E   Lay hose on seep or in hole");
             Aim("Pillow tank","Pillow tank   100.0 L   Tank full   Put a canister on your belt to fill it","Equip an oil canister");
+            Aim("Pillow tank, empty","Pillow tank   No power   Empty","Pillow tank empty");
+            Aim("Pillow tank, full canister","Pillow tank   Tank full   Canister full","Canister full");
+            Aim("Pillow tank, first fill","Pillow tank   Tank full   E   Fill canister","E   Fill canister");
+            Aim("Pillow tank, second press","Pillow tank   Pumping   Canister full","Canister full");
             Aim("Tripod","E   Unplug power cable     100.00 m   100.0 mL oil   Rock     No power","E   Unplug power cable");
             Aim("Ore","Hold click   Dig   0.57s per piece","Hold click   Dig");
             Aim("Tree","Hold click   Fell this tree   1.5s","Hold click   Fell tree");
@@ -564,6 +619,7 @@ namespace Heliopause
             CheckRenderScale();
             CheckVisorAir();
             CheckAimLines();
+            CheckNotices();
             CheckSightlines();
             CheckRoomImages();
             CheckMachinery();
@@ -2756,6 +2812,10 @@ namespace Heliopause
 
         static void CheckShotNumbers()
         {
+            Check(Snapshots.Fits(3840,2160) && Snapshots.Fits(5120,2880) && Snapshots.Fits(7680,2160) && Snapshots.Fits(4096,4096),
+                "a report takes pictures up to its limit");
+            Check(!Snapshots.Fits(7680,4320) && !Snapshots.Fits(8193,100) && !Snapshots.Fits(100,8193) && !Snapshots.Fits(4097,4096) && !Snapshots.Fits(0,100),
+                "a report refuses pictures above its limit");
             string folder=System.IO.Path.Combine(System.IO.Path.GetTempPath(),"HeliopauseShots."+Guid.NewGuid());
             int empty=Snapshots.Next(folder);
             System.IO.Directory.CreateDirectory(folder);

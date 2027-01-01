@@ -421,10 +421,7 @@ namespace Heliopause
         bool ParkedCase(int id,out Change plug)
         {
             if(field) return field.ParkedCase(id,out plug);
-            foreach(var item in history.sedges.Values)
-                if(item.carrier==Change.Parked && item.caseId==id) { plug=item; return true; }
-            plug=default;
-            return false;
+            return history.sedges.InCase(id,out plug) && plug.carrier==Change.Parked;
         }
 
         void ServerCases(double seconds)
@@ -602,8 +599,7 @@ namespace Heliopause
             absent.Remove(peer);
             ReturnRunners(history,peer,outgoing);
             var lost=new List<Change>();
-            foreach(var plug in history.sedges.Values)
-                if(plug.OffGround && (plug.keeper==peer || plug.carrier==peer || plug.carrier==Change.Parked && plug.spot.deck==peer)) lost.Add(plug);
+            history.sedges.CollectWards(peer,lost);
             foreach(var item in lost)
             {
                 var plug=item;

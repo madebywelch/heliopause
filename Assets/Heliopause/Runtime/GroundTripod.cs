@@ -254,7 +254,7 @@ namespace Heliopause
         internal void Poured(int grams)
         {
             if(WithinReach) PourTime=1;
-            game.CrewNotice($"Added {grams} g of oil   {OilMl:0.0} mL in drill");
+            game.CrewNotice($"Oil +{grams} g · {OilMl:0.0} mL in drill");
         }
 
         readonly Dictionary<int,float> pours=new();
@@ -446,7 +446,7 @@ namespace Heliopause
                 if(game.Pack.Held!=Tool.Tripod || !placement.Valid) return;
                 game.Pack.Stow();
                 Deploy(placement,unfolding:true);
-                game.CrewNotice("Tripod set down. Aim at the head to fit a rod.");
+                game.CrewNotice("Fit a rod at the tripod head");
             }
             else if(!Tripod.InPack) return;
             else if(drillAction==GroundTripod.Action.Cable) Tripod.Cable();

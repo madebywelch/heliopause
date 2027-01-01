@@ -85,6 +85,8 @@ namespace Heliopause
         internal bool Reviewing => Preview;
         internal bool CanReview => !Reviewing && !Sensitive && (source!=null && crewShot==WithCrew || !Busy && !waitingForFile && Pending);
         internal bool Unreadable { get; private set; }
+        // The last shot is saved in full, but is more than a report may read.
+        internal bool TooLarge { get; private set; }
         internal void DiscardUnreadable() { if(Unreadable && RemovePending()) Unreadable=false; }
         internal Texture2D Preview { get; private set; }
         internal ShotReport Report { get; private set; }
@@ -143,6 +145,7 @@ namespace Heliopause
                 !Keep(Report.Write(Note,Image.Span),false) && allowStay) return false;
             ForgetDelivery();
             waitingForFile=false;
+            TooLarge=false;
             source=null;
             held=null;
             lines=null;
@@ -160,6 +163,8 @@ namespace Heliopause
             readUntil=asked+Patience;
             Show($"SHOT {number}");
             if(held==null || Time.unscaledTime>=readUntil || Sensitive) { Dismiss(); return; }
+            // The size is known before the file is complete, so a slow disk cannot hide the reason.
+            if(!Fits(held.Value.Width,held.Value.Height) || png?.Length>MaxSource) { Oversized(); return; }
             if(png!=null)
             {
                 if(Complete(png)) source=png;
@@ -172,13 +177,25 @@ namespace Heliopause
             ReadNative();
         }
 
+        void Oversized()
+        {
+            Dismiss();
+            TooLarge=true;
+            Show("Too large to report. Use smaller window.");
+        }
+
+        // The menu says it in its own place and for longer.
+        internal void HideNotice() => until=0;
+
+        internal static bool Fits(long width,long height) => width is >0 and <=8192 && height is >0 and <=8192 && width*height<=16777216;
+
         static bool Complete(byte[] png)
         {
             if(png==null || png.Length<57 || png.Length>MaxSource) return false;
             uint Word(int i)=>(uint)(png[i]<<24 | png[i+1]<<16 | png[i+2]<<8 | png[i+3]);
             int end=png.Length;
             return Word(0)==0x89504e47 && Word(4)==0x0d0a1a0a && Word(8)==13 && Word(12)==0x49484452 &&
-                Word(16) is >0 and <=8192 && Word(20) is >0 and <=8192 && Word(16)*Word(20)<=16777216 &&
+                Fits(Word(16),Word(20)) &&
                 Word(end-12)==0 && Word(end-8)==0x49454e44 && Word(end-4)==0xae426082;
         }
 
@@ -206,6 +223,8 @@ namespace Heliopause
             if(Time.unscaledTime<nextRead) return;
             nextRead=Time.unscaledTime+.1f;
             source=ReadFrame();
+            // Only a file above the limit comes back empty.
+            if(source?.Length==0) { Oversized(); return; }
             waitingForFile=source==null;
             if(!waitingForFile && !Complete(source)) Dismiss();
         }
@@ -291,7 +310,7 @@ namespace Heliopause
         Snapshots shots;
         GUIStyle noteStyle;
         int returnFocus;
-        bool focusNote,confirmDiscard;
+        bool focusNote,confirmDiscard,reportTooLarge;
         float openedAt;
         (string name,string value)[] summary;
         string[] everything;
@@ -311,7 +330,13 @@ namespace Heliopause
 
         internal void OpenReport()
         {
-            if(Choosing && shots.OpenReview()) BeginReview(0);
+            if(!Choosing) return;
+            if(shots.OpenReview()) BeginReview(0);
+            else if(shots.TooLarge)
+            {
+                reportTooLarge=true;
+                shots.HideNotice();
+            }
         }
 
         void BeginReview(int focus)

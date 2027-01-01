@@ -54,6 +54,20 @@ class FirstHour(unittest.TestCase):
                      "if(!Hearing.Suited(game) || game.Visor.Worn<=0", "Exposure(bare && present,dt)"):
             self.assertIn(rule, suit)
 
+    def test_crowd_steps(self):
+        # Eight soft prints may arrive before a nearer sticky boot in the same frame.
+        prints = source("Footprints")
+        self.assertRegex(prints, r"land.allowance<1 &&\s+game.Feet\?\.boots.MayHear\(peer,sole,reach\)!=true")
+        contact = prints.split("bool soundOnly=remote && allowance<1;", 1)[1]
+        heard, drawn = contact.split("if(soundOnly) return 0;", 1)
+        self.assertIn("boots.Nearby(peer,hit,running,bed.Surface)", heard)
+        self.assertIn("allowance--", drawn)
+        boots = source("Footfalls")
+        eligible = boots.split("internal bool MayHear", 1)[1].split("internal void Nearby", 1)[0]
+        for rule in ("Earshot + reach", "soles.ContainsKey(peer)", "SeepRadius + reach"):
+            self.assertIn(rule, eligible)
+        self.assertIn("Nearby.Offer(game, CrewVoices.Kind.Boot", boots)
+
     def test_contacts(self):
         # Same reference as MinuteViews.Fall inside the near distance.
         vessel = source("VesselAudio")

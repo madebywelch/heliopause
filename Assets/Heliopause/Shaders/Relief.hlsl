@@ -35,7 +35,7 @@ static const float HillHeight = 340;
 
 struct Place { int3 cell; float3 f; };
 struct Terrain { float height, floor, flow, cut, standing; };
-struct River { float level, keep, sum, edge, depth, floodplain; };
+struct River { float level, keep, sum, edge, depth, floodplain, cutBank; };
 
 float Ease(float a, float b, float x) { x = saturate((x-a)/(b-a)); return x*x*(3-2*x); }
 float Keep(float px, float wave) { return 1-Ease(.22,.55,px/wave); }
@@ -309,9 +309,30 @@ float Beds(Place p, float h, float grade, float hard, float moist, float rill, i
 
 #endif
 
+// Half the open water of a small channel, as Join and the pockets leave it.
+float OpenWidth(float W) { return clamp(W * saturate((W - 8) * (1.0 / 22)), 12.0, 60.0); }
+
+// A small river turns to either side about once in ten widths and swings two
+// widths across (Leopold and Wolman, River Channel Patterns), so its bends grow
+// with it from a to b, its open halves at both ends. Metres off the straight
+// reach toward cross(up, flow), the slope of that line, and how hard it turns.
+// Nothing at the baked junctions or on large rivers.
+float Swing(uint t, float u, float span, float a, float b, float W, out float slope, out float turn)
+{
+    float wide = lerp(a, b, u);
+    float grow = max(0, b / a - 1) + .01, start = 6.28318531 * Unit(t ^ 14326u);
+    float x = 6.28318531 * span * log(1 + grow * u) / (20 * a * grow);
+    float phase = x + start + .9 * sin(.31 * x + 2 * start);
+    float ease = Ease(50, 34, W) * Ease(0, 12 * wide, min(u, 1 - u) * span);
+    float size = 2.1 * wide * ease * (.8 + .2 * sin(.43 * x - start));
+    turn = ease * sin(phase);
+    slope = size * 6.28318531 / (20 * wide) * (1 + .279 * cos(.31 * x + 2 * start)) * cos(phase);
+    return size * sin(phase);
+}
+
 // The smallest baked headwater (W = 14.7 m) carries about 9 m of
 // open water across the 4 m ground lattice. Full width at 30 m.
-void Join(inout River r, float d, float W, float t, float z, float px)
+void Join(inout River r, float d, float W, float t, float z, float px, float cutBank)
 {
     float w = W * t, edge = d - w + 60 * (1 - saturate(4 * t));
     if (t <= 0 || edge >= 480) return;
@@ -320,6 +341,7 @@ void Join(inout River r, float d, float W, float t, float z, float px)
     r.floodplain = max(r.floodplain, t * Ease(480, 160, edge) * Ease(0, 10, z - Drowned));
     if (edge >= 240) return;
     float k = exp(edge * (-1.0 / 16));
+    r.cutBank += k * cutBank;
     r.level += k * z;
     r.keep += k * Keep(px, 4 * W);
     r.sum += k;
@@ -339,6 +361,16 @@ float Carve(River r, float h, float land, float coast)
     // into the low side and return to the natural slope at the Join limit.
     if (e > 32) bank = max(bank, lerp(h - z, .6, Ease(240, 32, e) * Ease(0, 10, z - Drowned)));
     float roof = e < 0 ? -r.depth : e * (.3 + .02 * e) + under * Ease(0, 10, e);
+    // A low point bar opposite a steep cut bank. Use the same
+    // confluence weights as the water and rejoin the terrace inland.
+    if (e > 0 && e < 32)
+    {
+        float side = r.cutBank / r.sum;
+        float bar = Ease(0, -.8, side) * Ease(24, 10, e);
+        float cut = Ease(0, .85, side) * Ease(32, 12, e);
+        bank = lerp(bank, .55 * Ease(0, 12, e), bar) + 2 * cut * Ease(0, 5, e);
+        roof = lerp(roof, .085 * e, bar) + 2 * cut * Ease(0, 5, e);
+    }
     // The chart can already be offshore while the river is above sea level.
     // Keep the full bank through the last water triangle, then blend back.
     land = lerp(coast, land, Ease(32, 240, e));
@@ -391,18 +423,41 @@ void Valleys(Place p, float3 n, float px, float land, inout Chart o, inout Terra
         float plain = lerp(float(A.width>>16),float(B.width>>16),u*(1.6-.6*u))*(1.0/128);
         float W = RiverWidth*size, level = 1.1*W+22*plain*saturate(90/(rise+25));
         #if defined(RELIEF_BEDS)
+            // Move the channel and both banks onto the bends, and return to the
+            // baked valley before its sides. Square to a slanted reach the water
+            // would be too narrow, so count distance across the flow.
+            float cutBank = 0, turn = 0;
+            float open0 = OpenWidth(RiverWidth * float(A.width & 65535u) * (1.0 / 32));
+            float open1 = OpenWidth(RiverWidth * float(B.width & 65535u) * (1.0 / 32));
+            float wide = lerp(open0, open1, u), full = 3.5 * wide + 24, none = full + 8 * wide;
+            if (W < 50 && px < 282 && d < none)
+            {
+                float lengthAB = sqrt(l2), lean;
+                float shift = Swing(t, u, lengthAB, open0, open1, W, lean, turn);
+                float near = Ease(none, full, d) * Keep(px, 20 * wide);
+                float3 across = cross(n, ab) / lengthAB;
+                e -= across * (near * shift);
+                e *= 1 / sqrt(1 + near * lean * lean);
+                d = sqrt(dot(e, e)) + .01;
+                turn *= near;
+                cutBank = turn * dot(e, across) / d;
+            }
             // Cut bays and leave gravel points in channel coordinates.
             // Scale to the wet width at headwaters and keep the centre fixed.
             float fraction = saturate((W - 8) / 22);
             float wetWidth = W * fraction;
-            if (wetWidth > 0 && d < W + 96 && px < 72 && z > Drowned + 24)
+            if (wetWidth > 0 && d < W + 96 && px < 72)
             {
                 float margin = 22 * Swell(p, 3, 196u).w * Keep(px, 128)
                     + 6 * Swell(p, 5, 197u).w * Keep(px, 32);
-                d += Ease(24, 40, z - Drowned) * clamp(margin, -20.0, 20.0) * saturate(min(d, wetWidth) / 56) * Ease(96, 32, d - W);
+                float small = Ease(50, 34, W), inside = min(d, wetWidth);
+                margin = max(small, Ease(24, 40, z - Drowned)) * clamp(margin, -20.0, 20.0) * saturate(inside / lerp(56, 32, small));
+                // Wide pools in the bends, narrow water on the way between them.
+                margin += small * inside * (.2 - .5 * turn * turn) * Keep(px, 128);
+                d += margin * Ease(96, 32, d - W);
             }
             RiverMargin(e, wander, d, W, level, z, px, rim, inlet, clear);
-            Join(river, d, W, fraction, z, px);
+            Join(river, d, W, fraction, z, px, cutBank);
         #endif
         float r = max(0,d-level)/side, rq = sqrt(r*r+.012), x = max(0,rq-.10954451), dx = r/rq;
         away = min(away,r);

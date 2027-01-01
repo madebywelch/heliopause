@@ -218,7 +218,7 @@ namespace Heliopause
                 if(!printer.Finished) return "Sealing foam is in the printer";
                 return pack.Store.Room(Tool.Foam)<0 ? "Free a slot for foam in the printer" : "E   Take Sealing foam at the printer";
             }
-            return game.Goods.Knows(Print.Table[row-1]) ? "Print Sealing foam on board" : "Find iron or graphite for the foam recipe";
+            return game.Goods.Knows(Print.Table[row-1]) ? "Print Sealing foam on board" : "Find iron or graphite to make foam";
         }
 
         internal bool Aim(Ray ray)

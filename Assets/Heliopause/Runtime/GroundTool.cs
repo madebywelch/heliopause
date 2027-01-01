@@ -196,7 +196,11 @@ namespace Heliopause
                     }
                 }
             }
-            if(!string.IsNullOrEmpty(got.refusal))
+            // A completed cut must be heard even after a recent aiming hint.
+            // An empty refusal is a cancelled stroke during reset.
+            if(block && got.ore<=0)
+                Hint(got.refusal??"Cut failed. Try again",true);
+            else if(!string.IsNullOrEmpty(got.refusal))
             {
                 if(kind==GroundKind.Fill) fillRefused=true;
                 Hint(got.refusal);
@@ -209,13 +213,13 @@ namespace Heliopause
                 game.Goods.Flight.Offer(lump,true);
                 if(got.ore>1.5f*IslandStream.OreBlock.Lump) game.Goods.Flight.Offer(lump,true);
             }
-            else if(got.ore>.01f && !game.Goods.Found(got) && !GroundJudge.Dusty(got)) Said?.Invoke(FormattableString.Invariant($"{Ore.Of(got.best).Name}, {got.ore:0.00} m3 at {100*got.grade:0}% grade"));
+            else if(got.ore>.01f && !game.Goods.Found(got) && !GroundJudge.Dusty(got)) Said?.Invoke(FormattableString.Invariant($"{Ore.Of(got.best).Name} {got.ore:0.00} m³ · {100*got.grade:0}%"));
             if(kind==GroundKind.Dig && got.soil+got.rock+got.spoil>0 && hopper>=Full) Hint("Canister full. Extra earth is lost");
         }
 
-        void Hint(string text)
+        void Hint(string text,bool priority=false)
         {
-            if(text.Length==0 || Time.time<quiet) return;
+            if(text.Length==0 || !priority && Time.time<quiet) return;
             quiet=Time.time+3;
             Said?.Invoke(text);
         }

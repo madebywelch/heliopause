@@ -14,10 +14,21 @@ namespace Heliopause
             Vector2 ahead=default;
             int east=0,north=0;
             float level=0;
+            bool Dry(int x,int z)
+            {
+                for(int j=-2;j<=2;j++)
+                for(int k=-1;k<=2;k++)
+                {
+                    var bed=OceanWorld.RiverTriangle(x+k*OceanWorld.Spacing,z+j*OceanWorld.Spacing);
+                    if(bed.x<=bed.y-OpenOcean.Draft) return false;
+                }
+                return true;
+            }
             for(int i=0;i<sites.Length;i++)
             {
                 var (x,z)=sites[i];
-                if(!LandingSite.Fits(x,z,out _)) Debug.Log($"LOOK tributary berth {i+1} fails");
+                bool fits=LandingSite.Fits(x,z,out _),dry=Dry(x,z);
+                if(!fits || !dry) Debug.Log($"LOOK tributary berth {i+1} fails, fits {fits} dry {dry}");
                 if(i>=8) continue;
                 int nearest=int.MaxValue;
                 for(int r=0;r<=187 && r*r<=nearest;r++)
@@ -47,6 +58,7 @@ namespace Heliopause
                 }
                 Debug.Log($"LOOK tributary start {i+1} nearest {(nearest==int.MaxValue?-1:64*Math.Sqrt(nearest)):F0} m");
             }
+            Debug.Log($"LOOK tributary checked {sites.Length} berths");
             if(ahead==default) throw new InvalidOperationException("No open tributary");
             return (east,north,level,ahead);
         }
@@ -70,6 +82,17 @@ namespace Heliopause
             var eye=Place(e-dir.x*16,n-dir.y*16,level+12);
             var target=Place(e+dir.x*37,n+dir.y*37,level);
             yield return Still("start-tributary",eye,target,Vector3.up,58);
+            // Walk out across the reach until the ground clears the water.
+            var across=new Vector2(-dir.y,dir.x);
+            for(int m=1;m<=96;m++)
+            {
+                float x=e+across.x*m,z=n+across.y*m;
+                var bed=OceanWorld.RiverTriangle(x,z);
+                if(bed.x<level+.18f || bed.x<bed.y+.18f) continue;
+                eye=Place(x,z,bed.x+1.65f);
+                yield return Still("tributary-on-foot",eye,Place(e+dir.x*16,n+dir.y*16,level),Vector3.up,64);
+                break;
+            }
             game.enabled=true;
         }
     }

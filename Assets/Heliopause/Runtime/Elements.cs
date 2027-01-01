@@ -54,7 +54,7 @@ namespace Heliopause
             Fortitude=game.PilotRanks().fortitude;
             if((next-=dt)<=0) { next=.5f; Look(game); }
             Step(game.Outfit,Felt,dt);
-            if(Body>=1) game.Faint(Hot?"The heat was too much.":"The cold was too much.");
+            if(Body>=1) game.Faint(Hot?"Overheated.":"Too cold.");
         }
 
         internal float Step(Outfit outfit,float felt,float dt)

@@ -214,12 +214,11 @@ namespace Heliopause
             }
             int i=2*slot;
             access[i]=access[i+1]=default;
-            if(ship.Stair && state.Ramp>.999f)
+            if(state.Ramp>.999f && ship.StepSlope is var (middle,run,half))
             {
-                var box=ship.Stair;
-                var center=matrix.MultiplyPoint3x4(box.transform.TransformPoint(box.center));
-                var axis=matrix.MultiplyVector(box.transform.right);
-                access[i]=Point(center,box.size.x*.5f+.24f);
+                var center=matrix.MultiplyPoint3x4(middle);
+                var axis=matrix.MultiplyVector(run);
+                access[i]=Point(center,half+.24f);
                 access[i+1]=new(axis.x,axis.y,0,0);
             }
         }

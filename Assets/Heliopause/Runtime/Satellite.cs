@@ -68,8 +68,8 @@ namespace Heliopause
             get
             {
                 string power=Transmitting?$"{Math.Ceiling(100*Charge/Capacity)}% charge":
-                    $"Silent for {Avionics.TimeLeft((float)silentSeconds)}";
-                return $"Satellite {Id}   {power}   {Math.Ceiling(100*(Tank-gasUsed)/Tank)}% gas";
+                    $"Silent {Avionics.TimeLeft((float)silentSeconds)}";
+                return $"Satellite {Id} · {power} · {Math.Ceiling(100*(Tank-gasUsed)/Tank)}% gas";
             }
         }
 

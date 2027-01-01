@@ -38,6 +38,22 @@ namespace Heliopause
 
         bool surfaceBlock, oreTooClose;
 
+        // Reserve the cut when the bar completes. The judge (or a remote
+        // host) can answer after the next search, and an empty cut never
+        // changes the collider. A block has one seat even across facets.
+        readonly List<(Matter ore,bool block,double3 probe)> tried=new();
+
+        bool Tried(Matter ore,bool block,double3 probe)
+        {
+            foreach(var cut in tried)
+            {
+                if(cut.ore!=ore || cut.block!=block) continue;
+                if(block ? math.all(cut.probe.xz==probe.xz) :
+                    math.distancesq(cut.probe,probe)<=.14*.14) return true;
+            }
+            return false;
+        }
+
         // Measure from the moving floor at the mark, even while the player
         // is aiming at the rim. Keep this survey separate from the tool's aim.
         readonly List<Lode> markedBeds=new();
@@ -424,7 +440,8 @@ namespace Heliopause
                 float d=(hit.point-old).sqrMagnitude;
                 if(stay && d>.14f*.14f || choice.ore!=Matter.Air && d>=choice.squared) return;
                 var ore=Face(hit,out var probe,out var block);
-                if(ore<Matter.Quartz || stay && ore!=mining.Ore || !Route(eye,hit,out var via,stay)) return;
+                if(ore<Matter.Quartz || stay && ore!=mining.Ore ||
+                    Tried(ore,block,probe) || !Route(eye,hit,out var via,stay)) return;
                 if(!choice.Offer(ore,d)) return;
                 best=hit;
                 centre=probe;
@@ -437,28 +454,36 @@ namespace Heliopause
             {
                 bends.Clear();
                 mining.Active=false;
+                float partialCut=mining.Progress;
                 mining.Progress=0;
                 if(mining.Spent && Time.time<retry) return false;
                 advance=false;
-                Try(offset);
+                // A reachable first hit under the aim outranks the old rim.
                 Try(eye.forward);
-                if(game.weather.Islands.NearBlock(eye.position,eye.forward,out var near))
-                    Try(near.point-eye.position);
-                // Sample the rim of the fresh cut first, then the whole cone.
-                // Rotate the search on empty retries to pick up smaller slivers.
-                for(int i=0;i<8;i++)
+                if(choice.ore==Matter.Air)
                 {
-                    float angle=i*Mathf.PI/4;
-                    var side=eye.right*Mathf.Cos(angle)+eye.up*Mathf.Sin(angle);
-                    Try(offset+side*(ChipRadius*1.2f));
+                    Try(offset);
+                    if(game.weather.Islands.NearBlock(eye.position,eye.forward,out var near))
+                        Try(near.point-eye.position);
+                    // Sample the rim of the fresh cut first, then the whole cone.
+                    // Rotate the search on empty retries to pick up smaller slivers.
+                    for(int i=0;i<8;i++)
+                    {
+                        float angle=i*Mathf.PI/4;
+                        var side=eye.right*Mathf.Cos(angle)+eye.up*Mathf.Sin(angle);
+                        Try(offset+side*(ChipRadius*1.2f));
+                    }
+                    for(int i=0;i<24;i++) Try(ConeRay(eye,i,sweep));
                 }
-                for(int i=0;i<24;i++) Try(ConeRay(eye,i,sweep));
                 if(choice.ore==Matter.Air)
                 {
                     retry=Time.time+.12f;
                     sweep=(sweep+1)%16;
                     return false;
                 }
+                // A moving nozzle can lose its bend for a frame and
+                // reacquire the same face in this search.
+                if(choice.ore==mining.Ore && choice.squared<=.14f*.14f) mining.Progress=partialCut;
                 previous=anchor;
                 anchor=Planet(best.point);
                 sweep=0;
@@ -499,11 +524,13 @@ namespace Heliopause
             up=game.Rotation*mining.Normal;
             spotAt=anchor;
             mining.Progress=Mathf.Min(1,mining.Progress+dt/Beat);
-            if(mining.Progress<1 || surfaceBlock && !game.Goods.Flight.RoomForBlock) return;
-            dig.Start(GroundKind.Dig,GroundForm.Round,ChipRadius,surfaceBlock?GroundChange.BlockMark:0,centre,mining.Ore);
-            Hand(dig);
+            if(mining.Progress<1) return;
+            tried.Add((mining.Ore,surfaceBlock,centre));
             advance=true;
             mining.Progress=0;
+            if(surfaceBlock && !game.Goods.Flight.RoomForBlock) return;
+            dig.Start(GroundKind.Dig,GroundForm.Round,ChipRadius,surfaceBlock?GroundChange.BlockMark:0,centre,mining.Ore);
+            Hand(dig);
         }
 
         void Piece(in GroundChange change,double3 contact,in GroundJudge.Yield got)

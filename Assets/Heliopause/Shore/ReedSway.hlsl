@@ -7,32 +7,6 @@ float4 _FloraUp, _FloraEast, _FloraNorth, _FloraWind, _FloraDrift;
 float4 _FloraLeeMap; // ring position of the ship, rings per metre
 TEXTURE2D(_FloraLee);
 
-static const float Gravity = 1.8; // of Vesper, as Orbit.GravityAt(0)
-
-// Speed of the water along east and north, and its height over the still
-// level, some time ago. In water this shallow the whole column runs with
-// the wave: forward below a crest and back below a trough.
-float3 Current(float2 p, float depth, float2 coast, float2 inshore, float ago)
-{
-    // A front that stands here now stood this much farther out.
-    float pace = sqrt(Gravity*(.07*max(0,coast.x)+.15));
-    Surge s = ShoreWave(p,depth,coast-float2(pace*ago,0));
-    float crest = s.height-s.climb*(1-smoothstep(0,.2+4*s.reach,depth));
-    float2 run = inshore*crest;
-    float height = s.height, fetch = coast.y;
-    float exposure = sin(clamp(depth,0,_SurfDomain.w)*_SurfDomain.y);
-    [loop] for (int i=0; i<10; ++i)
-    {
-        float4 w = _Swell[i];
-        float k = max(.001,length(w.xy));
-        float rise = w.w*sqrt(saturate(fetch))*exposure*sin(dot(w.xy,p)+w.z+sqrt(Gravity*k)*ago);
-        run += w.xy/k*rise;
-        height += rise;
-        fetch *= 1.414214;
-    }
-    return float3(run*sqrt(Gravity/max(.12,depth)),height);
-}
-
 // Two octaves of the weather's own pressure field, as in Flora.shader.
 float2 Pressure(float2 uv)
 {
@@ -64,7 +38,7 @@ float3 ReedWater(float2 at, float depth, float held, float phase)
     if (depth<=.02 || depth>=3) return 0;
     float2 away = Seaward(at);
     float2 inshore = -away*rsqrt(max(1e-6,dot(away,away)));
-    float3 run = Current(at,depth,Coast(at),inshore,.15*phase);
+    float3 run = ShoreCurrent(at,depth,Coast(at),inshore,.15*phase);
     float under = min(held,depth);
     float2 push = run.xy*rsqrt(1+dot(run.xy,run.xy));
     return (_FloraEast.xyz*push.x+_FloraNorth.xyz*push.y)*(.55*under*under*held);

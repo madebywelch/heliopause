@@ -17,7 +17,7 @@ namespace Heliopause
     [AutoStaticsCleanup]
     static partial class GroundJudge
     {
-        internal const string FloorRefusal="This ground supports a floor. Dig farther away";
+        internal const string FloorRefusal="Floor above. Dig farther away";
 
         // What came out of one stroke or went into a heap, in cubic metres.
         internal struct Yield
@@ -315,12 +315,12 @@ namespace Heliopause
             {
                 Leave(node);
                 if(!c.crumb) c.done(!c.wish.Valid?default:new Yield { refusal=GroundLog.Full?
-                    "This expedition has moved all the ground it can":"Not here yet. The host is on another world" });
+                    "Ground editing limit reached":"Not here yet. The host is on another world" });
                 return;
             }
             // The count of metres starts again at the date line, and no lattice of
             // blocks fits on both sides of it. A stroke across would lie on two.
-            string reason=Math.PI*Radius-Math.Abs(c.wish.Z)<Seam?"The ground cannot be surveyed at the date line":
+            string reason=Math.PI*Radius-Math.Abs(c.wish.Z)<Seam?"No survey at the date line":
                 c.wish.Kind==GroundKind.Dig || c.wish.Fine?Veto?.Invoke(c.world,c.wish):null;
             if(reason!=null)
             {
@@ -330,6 +330,14 @@ namespace Heliopause
             }
             if(c.wish.Block)
             {
+                // The tile may already show air. Only a recorded collection
+                // at this seat proves that the rock was mined.
+                if(GroundLedger.For(c.world)?.collected.Contains((c.wish.East,c.wish.North))==true)
+                {
+                    Leave(node);
+                    c.done(new Yield { refusal="Already mined. Try another rock" });
+                    return;
+                }
                 var block=Islands?.Collect(c.world,c.wish)??default;
                 Leave(node);
                 c.done(block.ore>0 && (c.measure || GroundLedger.Commit(c.world,c.wish))?block:default);

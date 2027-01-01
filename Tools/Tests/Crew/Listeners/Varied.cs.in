@@ -1,0 +1,25 @@
+            // Reversals with a one-second stop at each end. Some walkers
+            // strafe on flat ground, others climb and look around.
+            double phase=((t-10000)+k*.37)%12, a=(Math.Min(5,phase%6)+(phase>=6?5:0))*Math.PI/5;
+            double s=Math.Sin(a),c=Math.Cos(a),v=phase%6>=5?0:Math.PI/5;
+            double radius=OceanWorld.RadiusOf(0);
+            if(job==2)
+            {
+                f.Landed=false;
+                f.Engine=true;
+                f.Latitude+=12*c/radius;
+                f.Longitude+=5*s*s/radius;
+                f.Altitude+=18+6*c*c*c;
+                f.Velocity=new Vector3((float)(-12*s*v),(float)(-18*c*c*s*v),(float)(10*s*c*v));
+                double bank=.22*s*s,yaw=.6*c;
+                f.Rotation=new Quaternion(0,(float)Math.Sin(yaw),0,(float)Math.Cos(yaw))*
+                    new Quaternion(0,0,(float)Math.Sin(bank),(float)Math.Cos(bank));
+                return f;
+            }
+            double height=job==0?0:1.5,look=job==0?0:.7*c;
+            f.Outside=f.Grounded=true;
+            f.Spot=new Place(0,f.Latitude*radius+7*c,f.Longitude*radius+height*s*s,11.3+height*c);
+            f.Stride=new Vector3((float)(-7*s*v),(float)(-height*s*v),(float)(2*height*s*c*v));
+            f.Heading=new(0,(float)Math.Sin(look),0,(float)Math.Cos(look));
+            f.Pitch=(float)(height*20*c);
+            return f;

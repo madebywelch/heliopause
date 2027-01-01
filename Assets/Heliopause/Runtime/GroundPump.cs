@@ -288,7 +288,7 @@ namespace Heliopause
                 can=default;
                 kit=new GroundPump { Set=true, Site=site };
                 Inspect(drill,storm);
-                return "Pump placed. Aim at wet oil or a drilled hole and press E";
+                return "E   Set hose on wet oil or a borehole";
             }
             if(!kit.Set || !kit.Site.Same(site)) return changed;
             switch(action)
@@ -314,7 +314,7 @@ namespace Heliopause
                     kit=default;
                     return "Pump packed";
                 case PumpAction.Plug when kit.Laid && !kit.Plugged && (mouth-kit.Intake).sqrMagnitude<=1:
-                    if(!lead.HasValue) return "Need a parked ship with a free port within 30 m";
+                    if(!lead.HasValue) return "Park within 30 m with a free port";
                     drill.Lead=lead.Value;
                     kit.Plugged=true;
                     Inspect(drill,storm);
@@ -333,7 +333,7 @@ namespace Heliopause
                 kit.Intake=mouth;
                 kit.Surface=true;
                 Inspect(drill,storm);
-                return "Hose on seep. Press E at the hose to plug the power cable into the ship";
+                return "Hose on seep. E at hose to plug in";
             }
             float nearest=.32f*.32f;
             foreach(var cut in GroundLedger.Bores(0,x,z,.32f))
@@ -356,9 +356,9 @@ namespace Heliopause
             if(drill.Drop+.08f<Mathf.Min(kit.Lift,GroundPump.Limit(site.Level,storm)))
             {
                 kit.Bed=default;
-                return "No open hole to the oil. Aim at a wet seep or drill down";
+                return "No open hole. Drill or find a seep";
             }
-            return "Hose lowered. Press E at the hose to plug the power cable into the ship";
+            return "Hose lowered. E at hose to plug in";
         }
 
         bool tooDeep;

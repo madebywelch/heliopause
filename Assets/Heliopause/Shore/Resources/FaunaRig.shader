@@ -23,6 +23,7 @@ Shader "Heliopause/Fauna rig"
         _Tip ("Long hair, tip", Vector) = (.36,.27,.165,1)
         _Band ("Long hair, bands", Vector) = (.11,.075,.045,1)
         [ToggleUI] _Fleece ("Long wool with sun-bleached tips", Float) = 0
+        [ToggleUI] _AlarmBrush ("White alarm brush", Float) = 0
         _Hair ("Rise on alarm, sway, share of coat shading, hang", Vector) = (1.15,0,0,0)
         _Horn ("Horn, pale", Vector) = (.46,.38,.26,1)
         _Bark ("Horn, dark", Vector) = (.045,.036,.030,1)
@@ -52,7 +53,7 @@ Shader "Heliopause/Fauna rig"
         CBUFFER_START(UnityPerMaterial)
             float _Folds;
             float4 _Lay,_Ribs,_Muzzle,_Fawn,_Silver,_Web,_IrisA,_IrisB,_Pupil,_Root,_Tip,_Band,_Hair,_Horn,_Bark,_Dye;
-            float _Cover,_Fleece,_Nacre,_Shoal,_OnReed,_Reed,_Locks;
+            float _Cover,_Fleece,_Nacre,_Shoal,_OnReed,_Reed,_Locks,_AlarmBrush;
         CBUFFER_END
 
         struct Skin
@@ -80,6 +81,13 @@ Shader "Heliopause/Fauna rig"
             UNITY_VERTEX_INPUT_INSTANCE_ID
         };
 
+        // Only the Ferndiver packs pale tail locks on this material. Leave
+        // the close silhouette and the short dark hairs over the flag alone.
+        float AlarmBrushWeight(float pale,float crest,float metres)
+        {
+            return pale*smoothstep(.55,1,crest)*smoothstep(12,25,metres);
+        }
+
         Surface Pose(Skin v)
         {
             Surface o;
@@ -92,6 +100,12 @@ Shader "Heliopause/Fauna rig"
             if(quill)
             {
                 p+=v.t.xyz*(v.part.y*sqrt(v.part.y)*v.part.w*_Hair.x*coat.w*step(.02,v.part.w));
+                // Lift the white tips out from under the dark guard hairs.
+                if(_AlarmBrush>0 && v.part.w>.02)
+                {
+                    float d=distance(_WorldSpaceCameraPos,TransformObjectToWorld(v.p));
+                    p+=v.t.xyz*(v.part.y*v.part.w*.65*AlarmBrushWeight(v.uv.x,coat.w,d));
+                }
                 // Hanks of long hair stir on their own.
                 float beat=_Time.y*2.1+v.part.z*17+4*v.p.z;
                 p+=float3(sin(beat),0,.7*sin(beat*.73+2))*(v.part.y*v.part.y*v.part.w*_Hair.y*(1-UNITY_ACCESS_INSTANCED_PROP(Herd,_FaunaLife).w));
@@ -409,6 +423,10 @@ Shader "Heliopause/Fauna rig"
                 color+=c.albedo*c.fur*Pow4(1-surface.nv)*GroundLight()*.35*shade;
                 float mirror=c.f0+(max(1-surface.roughness,c.f0)-c.f0)*Pow4(1-surface.nv)*(1-surface.nv);
                 color+=HideMirror(reflect(-v,n),surface.roughness,bounce)*mirror*shade*lerp(1,.35,c.fur);
+                // At range a few ribbons stand for the whole white underside.
+                // Let scattered skylight fill their creases, still under canopy shade.
+                if(_AlarmBrush>0 && i.part.w>.02 && i.part.x>1.5 && i.part.x<2.5)
+                    color+=_Tip.rgb*GroundLight()*(.85*AlarmBrushWeight(i.uv.x,seeds.w,d));
                 color*=saturate(UNITY_ACCESS_INSTANCED_PROP(Herd,_FaunaSky));
                 Light sun=GetMainLight(TransformWorldToShadowCoord(i.p,false),i.p,half4(1,1,1,1),true,false);
                 float open=lerp(1,ao.directAmbientOcclusion,.8)*lerp(.45,1,c.shade);

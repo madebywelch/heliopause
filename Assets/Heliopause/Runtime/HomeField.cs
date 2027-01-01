@@ -613,7 +613,7 @@ namespace Heliopause
             edit.Peer=game.FreightPeer;
             if(!Host) return game.Crew.Get<CrewHomes>().Request(edit);
             var no=Ledger.Commit(edit,this,out _,game.Pack.Store,game.Stores);
-            if(Ledger.Spilled>0) game.CrewNotice($"No room for {Ledger.Spilled} bars. They are building stock now");
+            if(Ledger.Spilled>0) game.CrewNotice($"{Ledger.Spilled} bars became building stock");
             return no;
         }
 

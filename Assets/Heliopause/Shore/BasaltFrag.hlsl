@@ -246,7 +246,15 @@
                 tide.thickness = tide.rise = -1;
                 // The floor of a hole dug inland is dry, however low, and no wave
                 // reaches the wall that a tool has cut or a hull has torn open.
-                bool strand = local.y<1.8 && dist<340 && cutShare<=0 && (broken.y<1.15 || broken.y>1.5) &&
+                // A river carries its shore up the valley with it. Count from its
+                // own level, or its sand stops dead where the land passes 1.8 m.
+                float stage = 0;
+                [branch] if (_BiomeLand>.5 && _WorldVariant==0 && local.y>=1.8 && dist<340)
+                {
+                    SeaBed(seaUV,stage);
+                    stage = max(0,stage-_SurfDomain.x);
+                }
+                bool strand = local.y-stage<1.8 && dist<340 && cutShare<=0 && (broken.y<1.15 || broken.y>1.5) &&
                     !(broken.y>.5 && local.y<-_SurfDomain.x);
                 bool rock = i.weather.a<.9;
                 #ifdef GROUND_PAINT
@@ -550,6 +558,17 @@
                         * (1-smoothstep(.94,1.62,tide.rise+.32*(gritBand.r-.5)))
                         * smoothstep(-.34,.04,tide.rise);
                     beach = max(beach,strandSand);
+                }
+                // Fade river sand across the low bar before the water atlas
+                // ends under dry ground. Leave the steep cut face exposed.
+                float river = _BiomeLand>.5 && _WorldVariant==0 && strand ? smoothstep(.2,.7,local.y+_SurfDomain.x+tide.fine.x-tide.rise) : 0;
+                [branch] if (river>0)
+                {
+                    float wash = tide.shoreDistance + 4*(split.g-.5) + 2*(gritBand.r-.5);
+                    float deposit = (1-smoothstep(3,11,wash))*smoothstep(.89,.99,i.normal.y)
+                        * (1-smoothstep(.55,1.36,tide.rise));
+                    strandSand *= lerp(1,deposit,river);
+                    beach *= lerp(1,deposit,river*smoothstep(-.18,.18,tide.rise));
                 }
                 beach = max(beach,heaped);
                 // Only marsh carries its sward down into the water.
@@ -1124,7 +1143,9 @@
                 [branch] if (_BrushPatch.w>0 && ground>0 && island>.5 && !lump)
                 {
                     float wet = max(max(upland.flow,saturate(-upland.cut)),smoothstep(.002,.035,upland.hollow));
-                    float2 brush = Brush(seaUV,local.y,normalize(float3(i.normal.x,max(.2,i.normal.y),i.normal.z)),
+                    // Match Habitat.Elevation for the upper fade. Shore clearance and the eye ray use sea altitude.
+                    float elevation = Highland(_WorldVariant) ? LifeHeight(upland.rise) : local.y;
+                    float2 brush = Brush(seaUV,local.y,elevation,normalize(float3(i.normal.x,max(.2,i.normal.y),i.normal.z)),
                         sunward,i.cover,wet,dist,fern);
                     float clear = (1-saturate(cutShare+scar.a))*(1-.85*snow)*(1-pool);
                     fernCover = brush.x*clear;

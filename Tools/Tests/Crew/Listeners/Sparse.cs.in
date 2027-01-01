@@ -1,0 +1,67 @@
+        // Measure the integers chosen by the real writer. No reference to
+        // previous deltas, which another listener might never have seen.
+        [ThreadStatic] internal static Correction Current;
+        internal struct Correction
+        {
+            public int Old, Sparse, Triples, Zeros, Unequal, Mixed, Masks, Separate;
+            public int Pitch, SamePitch, Level, ZeroYaw;
+
+            public void Begin(bool body,float pitch,float key)
+            {
+                this=default;
+                if(!body) return;
+                Pitch=1;
+                SamePitch=Math.Round(pitch*2)==Math.Round(key*2)?1:0;
+                Old=9;
+                Sparse=SamePitch==1?1:10;
+            }
+
+            public void Turn(bool level,double y,double step)
+            {
+                Old++;
+                Sparse++;
+                if(!level) return;
+                Level=1;
+                ZeroYaw=Math.Round(y/step)==0?1:0;
+                int width=step==1d/1024?11:15;
+                Old+=width;
+                Sparse+=1+(1-ZeroYaw)*width;
+            }
+
+            public void Three(long a,long b,long c,int bits)
+            {
+                static int Width(long n) => n==0?0:2+System.Numerics.BitOperations.Log2((ulong)Math.Abs(n));
+                int x=Width(a),y=Width(b),z=Width(c);
+                int zeros=(x==0?1:0)+(y==0?1:0)+(z==0?1:0);
+                Triples++;
+                Zeros+=zeros;
+                if(x!=y || y!=z) Unequal++;
+                if(x!=0 && y!=0 && z!=0 && (x!=y || y!=z)) Mixed++;
+                // Five-bit tags 0..23 keep today's shared width. 24..29
+                // identify the six partial masks. 30 begins three widths.
+                int shared=5+(bits==0?0:3*(bits+1));
+                int masked=10+(3-zeros)*(bits+1), separate=15+x+y+z;
+                Old+=shared;
+                if(separate<shared && separate<masked) { Separate++; Sparse+=separate; }
+                else if(masked<shared) { Masks++; Sparse+=masked; }
+                else Sparse+=shared;
+            }
+
+            public int Saving(int bytes)
+            {
+                if((Old+7)/8!=bytes) throw new Exception($"delta {Old} bits vs {bytes} bytes");
+                return bytes-(Sparse+7)/8;
+            }
+
+            public void Count(in Correction c)
+            {
+                Old+=c.Old; Sparse+=c.Sparse;
+                Triples+=c.Triples; Zeros+=c.Zeros; Unequal+=c.Unequal; Mixed+=c.Mixed;
+                Masks+=c.Masks; Separate+=c.Separate;
+                Pitch+=c.Pitch; SamePitch+=c.SamePitch; Level+=c.Level; ZeroYaw+=c.ZeroYaw;
+            }
+
+            public override string ToString() =>
+                $"triples {Triples} zeros {Zeros} unequal {Unequal} unequalDense {Mixed} masks {Masks} separate {Separate} "+
+                $"pitch {SamePitch}/{Pitch} zeroYaw {ZeroYaw}/{Level} bits {Old}->{Sparse}";
+        }

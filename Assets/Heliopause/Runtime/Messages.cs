@@ -41,6 +41,7 @@ namespace Heliopause
         {
             cabinOnly=false;
             notice=text??"";
+            if(advice?.Text==notice) advice=null;
             remaining=3;
             pickup=Tool.None;
             AnswerAt=ScreenNow;
@@ -52,12 +53,26 @@ namespace Heliopause
             if(Stuff.IsOre(item)) Map.Mined(this,Stuff.Ore(item));
             int count=remaining>0 && pickup==item && destination==box?lumps+1:1;
             string where=box==null?"Pack":"ore box";
-            Notify($"{Items.Of(item).Name} +{count*Stuff.LumpKg:0} kg in {where}"+(full?". Box full.":""));
+            Notify(PickupNotice(item,count,where,full));
             // A lump can land after the pilot has opened a window.
             AnswerAt=Surface.World;
             pickup=item;
             destination=box;
             lumps=count;
+        }
+
+        // Only a painted completion replaces the matching printer receipt.
+        internal void DismissPickup(Quest quest)
+        {
+            if(AnswerAt!=ScreenNow || remaining<=0) return;
+            var item=quest==Quest.Lamp?Tool.Lamp:quest==Quest.Canister?Tool.Canister:Tool.None;
+            if(item!=Tool.None && notice==Items.Of(item).Name+" taken") remaining=0;
+        }
+
+        internal static string PickupNotice(Tool item,int count,string where,bool full)
+        {
+            string amount=$"{Items.Of(item).Name} +{count*Stuff.LumpKg:0} kg";
+            return full?$"{amount}. Box full":$"{amount} → {where}";
         }
 
         // One contextual offer, never a backlog. A covered clue is still
@@ -68,16 +83,16 @@ namespace Heliopause
             internal Func<bool> Live;
             internal Action Display;
             internal int Priority;
-            internal bool Seen;
+            internal bool Seen,Furnace;
             internal float Left=6;
         }
         Advice advice;
 
-        internal void Suggest(string text,Func<bool> live,Action display=null,int priority=0)
+        internal void Suggest(string text,Func<bool> live,Action display=null,int priority=0,bool furnace=false)
         {
             if(!Settings.hints || !Settings.hud || ScreenNow!=Surface.World || AtTitle) return;
             if(advice!=null && advice.Live() && (advice.Priority>priority || advice.Text==text)) return;
-            advice=new Advice { Text=text,Live=live,Display=display,Priority=priority };
+            advice=new Advice { Text=text,Live=live,Display=display,Priority=priority,Furnace=furnace };
         }
 
         internal void ClearMessages()
@@ -86,7 +101,7 @@ namespace Heliopause
             advice=null;
         }
 
-        internal string ReadRow(bool allowAdvice)
+        internal string ReadRow(bool allowAdvice,bool powerQuest=false)
         {
             var here=ScreenNow;
             if(cabinOnly && !InCabinView) remaining=0;
@@ -99,7 +114,7 @@ namespace Heliopause
                 remaining-=elapsed;
                 return notice;
             }
-            if(!allowAdvice || advice==null) return null;
+            if(!allowAdvice || advice==null || powerQuest && advice.Furnace) return null;
             var offer=advice;
             if(!offer.Seen)
             {
@@ -119,7 +134,7 @@ namespace Heliopause
             {
                 if(Walk.Returning) return Route.Active?"Warp. The reel is bringing you in.":
                     Walk.AirLeft<Spacewalk.Recall(Outfit)?"The reel is bringing you in.":
-                    !InOrbit?"Ground below. The reel is bringing you in.":"Air ahead. The reel is bringing you in.";
+                    !InOrbit?"Ground below. Reel pulling you in.":"Air ahead. The reel is bringing you in.";
                 if(Walk.Floating && !Walk.Left && Walk.WindPull) return "Air drag on the suit";
                 return null;
             }

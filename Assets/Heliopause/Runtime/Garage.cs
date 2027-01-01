@@ -101,7 +101,7 @@ namespace Heliopause
         void CollectVehicles()
         {
             if(Any(v=>v.Gone) is Vehicle found && FreightDepot.Attending(this) && found.ToBerth())
-                Notify("Freight returned the "+found.Spec.Name+" to the hold",4);
+                Notify("Freight returned "+found.Spec.Name+" to hold",4);
         }
 
         void Winch()

@@ -18,7 +18,6 @@ Shader "Heliopause/Backsilver"
         #include "../SeaState.hlsl"
         float4 _FloraUp, _FloraEast, _FloraNorth;
 
-        static const float Gravity = 1.8; // of Vesper, as Orbit.GravityAt(0)
         static const float Lag = .45;     // seconds from the foot of a ribbon to its tip
         static const float Drag = 6;      // of a long ribbon, against a metre per second
 
@@ -31,30 +30,6 @@ Shader "Heliopause/Backsilver"
             float4 habit : TEXCOORD2; // lean, arch, twist, phase
             UNITY_VERTEX_INPUT_INSTANCE_ID
         };
-
-        // Speed of the water along east and north, and its height over the still
-        // level, some time ago. In water this shallow the whole column runs with
-        // the wave: forward below a crest and back below a trough.
-        float3 Current(float2 p, float depth, float2 coast, float2 inshore, float ago)
-        {
-            // A front that stands here now stood this much farther out.
-            float pace = sqrt(Gravity*(.07*max(0,coast.x)+.15));
-            Surge s = ShoreWave(p,depth,coast-float2(pace*ago,0));
-            float crest = s.height-s.climb*(1-smoothstep(0,.2+4*s.reach,depth));
-            float2 run = inshore*crest;
-            float height = s.height, fetch = coast.y;
-            float exposure = sin(clamp(depth,0,_SurfDomain.w)*_SurfDomain.y);
-            [loop] for (int i=0; i<10; ++i)
-            {
-                float4 w = _Swell[i];
-                float k = max(.001,length(w.xy));
-                float rise = w.w*sqrt(saturate(fetch))*exposure*sin(dot(w.xy,p)+w.z+sqrt(Gravity*k)*ago);
-                run += w.xy/k*rise;
-                height += rise;
-                fetch *= 1.414214;
-            }
-            return float3(run*sqrt(Gravity/max(.12,depth)),height);
-        }
 
         float3 Tangent(Ribbon v, float a, float3 up, float3 radial, float2 water)
         {
@@ -90,9 +65,9 @@ Shader "Heliopause/Backsilver"
             foot += up*(bed-SeaBed(centre).x+v.shoot.y*scale);
 
             float late = .10*v.habit.w;
-            float3 now = Current(at,depth,coast,inshore,late);
-            float3 then = Current(at,depth,coast,inshore,late+Lag);
-            float3 before = Current(at,depth,coast,inshore,late+2*Lag);
+            float3 now = ShoreCurrent(at,depth,coast,inshore,late);
+            float3 then = ShoreCurrent(at,depth,coast,inshore,late+Lag);
+            float3 before = ShoreCurrent(at,depth,coast,inshore,late+2*Lag);
 
             float s, c;
             sincos(v.shoot.w,s,c);

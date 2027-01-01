@@ -209,6 +209,7 @@ namespace Heliopause
             choosing=Choosing;
             game.Hands.ByLine=choosing || game.QuestsOpen;
             if(shots.Reviewing && (!choosing || !shots.SafeReview)) CloseReview();
+            if(!choosing) reportTooLarge=false;
             if(choosing || !was) return;
             // Whoever leaves the menu has seen the picture.
             before=null;
@@ -337,10 +338,10 @@ namespace Heliopause
             Plain(324,23,game.AtTitle?BuildLabel:status,15,water,480,TextAnchor.MiddleRight);
             rowsTop=112;
             bool gone=game.Hands.Unplugged;
-            if(gone || !game.AtTitle)
+            if(gone || reportTooLarge || !game.AtTitle)
             {
                 var place=new Rect(40,55,RowsLeft+RowsWidth-40,42);
-                if(!gone && !Capturing)
+                if(!gone && !game.AtTitle && !Capturing)
                 {
                     string bookLabel=game.Hands.Prompt("F1   Almanac");
                     face.fontSize=17;
@@ -359,10 +360,12 @@ namespace Heliopause
                     }
                     if(KitButton(book,bookLabel,focus:game.Hands.On(book))) game.OpenBook();
                 }
-                string say=gone?"The controller is gone. Plug it in or switch it on, then press any button. The keyboard works too.":game.Hands.Say(FlightHint());
+                string say=gone?"The controller is gone. Plug it in or switch it on, then press any button. The keyboard works too.":
+                    reportTooLarge?$"Shot {shots.Number} is saved, but it is too large to report. On the Display page, choose Window and a smaller Window size. Then report again.":
+                    game.Hands.Say(FlightHint());
                 // Leave room for both shortcut buttons and let long warnings grow down.
                 place.y-=4;
-                float hintHeight=WrappedLines(place,say,14,gone?amber:muted);
+                float hintHeight=WrappedLines(place,say,14,gone || reportTooLarge?amber:muted);
                 rowsTop+=Mathf.Max(0,hintHeight-40);
             }
             else Text(40,58,page,19,water,700);
@@ -641,7 +644,7 @@ namespace Heliopause
                 FootButton(new Rect(RowsLeft+146,y,259,42),shots.Pending?(shots.Unreadable?"Discard unreadable report?":"Review saved report"):shots.CanReview?$"Report a problem   /   Shot {shots.Number}":"Report a problem",available:!PictureOptions.Racing))
             {
                 if(shots.Unreadable) shots.DiscardUnreadable();
-                else if(!shots.CanReview) shots.Frame();
+                else if(!shots.CanReview) { reportTooLarge=false; shots.Frame(); }
                 else if(shots.OpenReview()) BeginReview(GUIUtility.keyboardControl);
                 else foot=0;
                 return;

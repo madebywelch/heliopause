@@ -279,6 +279,7 @@ namespace Heliopause
             if(!heldDig || Levels || surveyed!=World) uncovering=Matter.Air;
             if(!heldDig)
             {
+                tried.Clear();
                 refusedDig=null;
                 locked=mining.Spent=mining.Active=false;
                 advance=false;
@@ -319,10 +320,10 @@ namespace Heliopause
                 else if(Levels && (bound || !plane && Passage(hands))) Bore(dt);
                 else if(Levels) Even(dt);
                 else Mine(dt);
-                if(Doing==Work.None && (take || give) && !aimed)
+                if(Doing==Work.None && (take || give) && !aimed && !mining.Spent)
                 {
                     if(take && oreTooClose) Hint("Too close. Step back to dig");
-                    else if(!mining.Spent) Hint(bare?"Solid rock. Aim at the soil beside it":blocked?"The tool is blocked":"Too far away");
+                    else Hint(bare?"Solid rock. Aim at the soil beside it":blocked?"The tool is blocked":"Too far away");
                 }
             }
             if(Doing!=Work.Take || !mining.Aimed) mining.Active=false;
@@ -374,6 +375,7 @@ namespace Heliopause
         void Forget(bool keepStrokes=false)
         {
             locked=false;
+            tried.Clear();
             refusedDig=null;
             surveyed=-1;
             mining.Active=mining.Spent=false;

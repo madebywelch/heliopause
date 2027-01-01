@@ -387,6 +387,8 @@ float3 Canopy(float3 rock, float3 p, float h, float2 xz, float3 normal, float di
     float fade = smoothstep(.75*_CanopyPatch.w,_CanopyPatch.w,reach);
     if (fade<=0 || _CanopyPatch.z<=0) return rock;
 
+    float fidelity = _CanopySpan>0 ? 1-smoothstep(_CanopyPatch.w,_CanopyPatch.w+62,reach) : 0;
+    fidelity *= 1-smoothstep(535,636,willow ? abs(ray.y) : _TerrainFocus.z);
     float survey = 0;
     float2 shift = 0;
     float2 delta = 0;
@@ -394,7 +396,9 @@ float3 Canopy(float3 rock, float3 p, float h, float2 xz, float3 normal, float di
     float detail = 1-smoothstep(520,1180,distanceToEye);
     float3 eye = ray*rsqrt(max(1,dot(ray,ray)));
     float clearance = altitude;
-    if (willow && detail>0)
+    // With no tree cover, terrain stays zero even after the survey.
+    // Only a recorded tree can still contribute before fidelity fades.
+    if (willow && detail>0 && (hold.x>0 || fidelity>0))
     {
         float incidence = dot(eye,normal);
         float travel = WillowHeight*normal.y/max(.10,incidence);
@@ -426,8 +430,6 @@ float3 Canopy(float3 rock, float3 p, float h, float2 xz, float3 normal, float di
     }
     float terrain = smoothstep(.92,.95,normal.y)*smoothstep(.40,.60,clearance+_SurfDomain.x)
         *(1-smoothstep(44,49,h))*(hold.x>0 ? 1 : 0);
-    float fidelity = _CanopySpan>0 ? 1-smoothstep(_CanopyPatch.w,_CanopyPatch.w+62,reach) : 0;
-    fidelity *= 1-smoothstep(535,636,willow ? abs(ray.y) : _TerrainFocus.z);
     if (terrain<=0 && (!willow || fidelity<=0 || detail<=0)) return rock;
     float record = 0;
     if (!willow && detail>0) delta = CanopyRoot(xz+_CanopyPatch.xy+shift,fidelity,site,record);
@@ -599,13 +601,13 @@ uint _BrushSeed;
 float4 _BrushPatch; // Offset in the 32 m patch, cells per metre, reach of the meshes
 
 // Returns how much of the pixel a crown covers and, in y, the sun left beside it.
-float2 Brush(float2 xz, float altitude, float3 normal, float3 sun, float4 cover,
+float2 Brush(float2 xz, float altitude, float elevation, float3 normal, float3 sun, float4 cover,
              float wet, float distanceToEye, out float3 leaves)
 {
     leaves = 0;
     float strength = smoothstep(.75*_BrushPatch.w,_BrushPatch.w,distanceToEye)*(1-smoothstep(240,345,distanceToEye))
         *smoothstep(.34,.46,cover.w)*(1-smoothstep(.46,.59,cover.y))*smoothstep(.10,.30,cover.x)
-        *smoothstep(.82,.88,normal.y)*smoothstep(.6,1.4,altitude)*(1-smoothstep(56,65,altitude));
+        *smoothstep(.82,.88,normal.y)*smoothstep(.6,1.4,altitude)*(1-smoothstep(56,65,elevation));
     [branch] if (_BrushPatch.w<=0 || strength<=.004) return float2(0,1);
 
     float3 ray = float3(_CanopyEye.x-xz.x,_CanopyEye.y-altitude,_CanopyEye.z-xz.y);

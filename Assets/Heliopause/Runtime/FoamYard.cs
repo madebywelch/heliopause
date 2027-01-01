@@ -207,7 +207,7 @@ namespace Heliopause
             {
                 told=true;
                 choke=.5f;
-                game.CrewNotice("Can is empty. Fill it at the foam socket.");
+                game.CrewNotice("Empty can. Fill it at the foam socket");
                 cough.transform.position=game.Tools.Spout.position;
                 cough.volume=.22f*game.Settings.cues;
                 cough.Play();

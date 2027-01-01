@@ -563,8 +563,10 @@ namespace Heliopause
             }
             KitCard(new Rect(664,544,566,98),Lip);
             QuestSign(687,570,done);
-            float next=553+QuestLines(new Rect(710,553,505,0),done?game.CrewQuest(preview) && preview!=Quest.Copper?"Your crew has done this.":plan.Result:plan.Current,17,done?water:Brass);
-            QuestLines(new Rect(710,next+3,505,0),done && PointNotice(preview)!=""?PointNotice(preview)+"   "+plan.Next:plan.Next,14,SteelText);
+            string summary=!done?plan.Current:game.CrewQuest(preview) && preview!=Quest.Copper?"Your crew has done this.":
+                NoticeLine(Completion(preview,plan.Result,PointNotice(preview),false));
+            float next=553+QuestLines(new Rect(710,553,505,0),summary,17,done?water:Brass);
+            QuestLines(new Rect(710,next+3,505,0),plan.Next,14,SteelText);
             if(IngredientPlan is Quest prior)
             {
                 var recipe=new Rect(664,668,289,46);
@@ -589,10 +591,22 @@ namespace Heliopause
         Quest resultQuest;
         HomeKind resultPlace;
 
+        int replyFrame=-1;
+
         string QuestResult(Quest quest,QuestPlan plan)
         {
-            return quest==Quest.Lamp && System.Array.Exists(QuestBits.Order,q=>QuestBits.Optional(q) && !game.QuestDone(q))
-                ? plan.Result+" More in the quest list." : plan.Result;
+            replyFrame=Time.frameCount;
+            game.DismissPickup(quest);
+            bool more=quest==Quest.Lamp && System.Array.Exists(QuestBits.Order,q=>QuestBits.Optional(q) && !game.QuestDone(q));
+            return NoticeLine(Completion(quest,plan.Result,PointNotice(quest),more));
+        }
+
+        internal static string Completion(Quest quest,string result,string points,bool more)
+        {
+            if(more) return "Lamp ready. More in the quest list.";
+            if(points.Length==0) return result;
+            if(quest==Quest.Steel) result="Steel ready.";
+            return $"{result} {points} in Attributes.";
         }
 
         void QuestFinished(Quest quest)
@@ -722,7 +736,7 @@ namespace Heliopause
             else QuestSign(box.x+22,box.center.y,finish);
             if(box.height>60) QuestLabel(box.x+44,box.y+3,plan.Name,15,finish?water:Brass,box.width-56);
             QuestLines(new Rect(box.x+44,box.y+(box.height>60?29:5),box.width-56,0),
-                finish?(QuestResult(quest,plan)+" "+PointNotice(quest)).TrimEnd():plan.Current,16,Ivory);
+                finish?QuestResult(quest,plan):plan.Current,16,Ivory);
             return true;
         }
 
@@ -845,7 +859,7 @@ namespace Heliopause
             bool loading=!done && plan.Ingredient!=Tool.None;
             string key=pad?$"{Hands.Sign(game.Settings.Physical(game.Hands.Context,Btn.Down))}  More":QuestShortcut;
             string route=key+(pad?" > Quests":"   Quests");
-            string detail=done?PointNotice(quest,route):loading?$"1 lump needed    /    {game.Pack.Store.Holds(plan.Ingredient)} in Pack":plan.Missing;
+            string detail=done?"":loading?$"1 lump needed    /    {game.Pack.Store.Holds(plan.Ingredient)} in Pack":plan.Missing;
             string lead=done || quest==Quest.Lamp && plan.Helm?"":OreLead(plan.Gather);
             float range=lead.Length>0?LayoutVisorRow(visorLead,lead,14,262):0;
             float below=detail.Length>0?LayoutVisorRow(visorDetail,detail,14,262):0;
@@ -889,7 +903,21 @@ namespace Heliopause
         {
             // Centre of the pilot seat back in SwiftPlan, relative to the deck helm.
             var point=game.Hull.Deck.Helm+new Vector3(0,.91f,-.385f);
-            var mark=DrawPin(w,h,scale,point,"Helm",Brass);
+            string label="Helm";
+            // The porch switch faces aft. Open changes at the tap, before the leaf slides clear.
+            if(!game.Outside && game.AirRoom!=ShipAir.Room.Cabin && game.Bay.Door.Aperture<1)
+            {
+                var door=game.Model.Rig.Plan.Door(game.Hull.Air.Leaf(ShipAir.Control.Engineering));
+                foreach(var panel in door.panels)
+                {
+                    if(panel.normal.z>=0) continue;
+                    point=panel.position;
+                    label="Helm door";
+                    game.MarkForUse(point,"door",helm:true);
+                    break;
+                }
+            }
+            var mark=DrawPin(w,h,scale,point,label,Brass);
             placeTags.Add(mark.icon);
             placeTags.Add(mark.caption);
         }

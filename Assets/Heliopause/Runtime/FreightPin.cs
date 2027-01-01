@@ -114,11 +114,14 @@ namespace Heliopause
                 float width=StarMap.Measure(face,label)+28;
                 // Keep the caption next to its own sign, on the side away from the reticle.
                 var pin=aimedMark.pin;
-                var box=new Rect(pin.x-width*.5f,pin.y+(pin.y<=h*.5f?-50:18),width,32);
+                // WalkingAction draws its line just below the aim, over the pins. Lift the name above it.
+                bool line=Inventory.OnFoot(game) && !game.CallingShip && (game.Target??game.Prompt).Length>0;
+                float Clear(float y) => line && y<h*.5f+46 && y+32>h*.5f+12?h*.5f-48:y;
+                var box=new Rect(pin.x-width*.5f,Clear(pin.y+(pin.y<=h*.5f?-50:18)),width,32);
                 if(StarMap.Overlaps(placeTags,box))
                 {
                     box.x=pin.x+(pin.x<=w*.5f?-width-18:18);
-                    box.y=pin.y-16;
+                    box.y=Clear(pin.y-16);
                     if(StarMap.Overlaps(placeTags,box)) return;
                 }
                 placeTags.Add(box);

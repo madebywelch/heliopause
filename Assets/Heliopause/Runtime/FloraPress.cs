@@ -30,12 +30,14 @@ namespace Heliopause
             var (center,run,half)=steps.HoistFlight;
             var up=new Vector3(-run.y,run.x,0)*Mathf.Sign(run.x);
             var middle=center+up*(head*.5f);
-            flights[0]=flights[2]=new Vector4(middle.x,middle.y,middle.z,.50f);
+            // Swift's upper tread reaches .653 m from center. Allow for the rolled lip.
+            float halfWidth=steps.Laddered ? .50f : .67f;
+            flights[0]=flights[2]=new Vector4(middle.x,middle.y,middle.z,halfWidth);
             flights[1]=flights[3]=new Vector4(run.x,run.y,half,head*.5f);
             var top=center-run*half;
             Shader.SetGlobalVectorArray("_FloraFlights",flights);
             Shader.SetGlobalVector("_FloraHinge",new Vector4(top.x,top.y,top.z,head));
-            Shader.SetGlobalVector("_FloraRampAxis",new Vector4(run.x,run.y,2*half,.50f));
+            Shader.SetGlobalVector("_FloraRampAxis",new Vector4(run.x,run.y,2*half,halfWidth));
         }
 
         void Ramp(BoardingSteps steps)

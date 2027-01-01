@@ -42,6 +42,7 @@ namespace Heliopause
             readonly int[] first = new int[Kinds], count = new int[Kinds];
             readonly List<Vector3> hull = new();
             readonly List<int> faces = new();
+            Vector2[] bare = Array.Empty<Vector2>(); // Stays zero
             readonly List<(int faces, Vector3 root)> solids = new(); // Where the faces of each begin
             GraphicsBuffer buffer;
             Piece[] all = Array.Empty<Piece>();
@@ -150,6 +151,9 @@ namespace Heliopause
             {
                 mesh.Clear();
                 mesh.SetVertices(hull);
+                // Tools and scanners read grade and ore of a rock here. It bears none.
+                if (bare.Length < hull.Count) bare = new Vector2[Mathf.NextPowerOfTwo(hull.Count)];
+                mesh.SetUVs(0, bare, 0, hull.Count);
                 mesh.SetTriangles(faces, 0);
             }
 

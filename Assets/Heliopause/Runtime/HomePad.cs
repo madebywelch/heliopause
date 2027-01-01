@@ -238,7 +238,7 @@ namespace Heliopause
             {
                 if(!stretching) return;
                 stretching=false;
-                if(!spread) { game.CrewNotice("Pull the light out to 6 x 6 m, then let go"); site=null; set=Aimed=false; return; }
+                if(!spread) { game.CrewNotice("Drag to 6 x 6 m and release"); site=null; set=Aimed=false; return; }
                 if(Busy) return;
                 if(Why!=HomeRefusal.None) { Refuse(Why); site=null; set=Aimed=false; return; }
                 int crates=site==draft?Ledger.Stock(game.FreightPeer)/Items.KitKg:Stock/Items.KitKg;
@@ -247,8 +247,8 @@ namespace Heliopause
                 RememberSet(site,spot);
                 if(Send(edit)==HomeRefusal.None)
                 {
-                    if(!robots) game.CrewNotice("Set a robot down within 60 m, then it begins");
-                    else if(!game.Creative && crates<PadWork.Plates) game.CrewNotice($"{Max(0,crates)} of {PadWork.Plates} crates are here. Work starts with what there is");
+                    if(!robots) game.CrewNotice("Set a robot within 60 m to start");
+                    else if(!game.Creative && crates<PadWork.Plates) game.CrewNotice($"{Max(0,crates)} of {PadWork.Plates} crates here. Work started");
                 }
                 if(site==draft) draft=null;
                 site=null;

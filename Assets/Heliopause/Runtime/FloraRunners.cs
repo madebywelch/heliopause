@@ -12,23 +12,15 @@ namespace Heliopause
         internal const int ReedSlots=6,MaxReeds=4096;
         internal enum ReedAction:byte { None,Lift,Set,Cut,CutRunner }
         internal static bool Harvest(ReedAction action) => action is ReedAction.Cut or ReedAction.CutRunner;
-        internal Dictionary<(int,int,int),Change> reedBeds => history.reedBeds;
+        internal ReedRecords reedBeds => history.reedBeds;
         static int ReedYear => (int)Math.Floor(LifeClock.Year(0,BinarySystem.Time));
 
         Change Crown(int slot,int x=0,int z=0) => reedBeds.TryGetValue((x,z,slot),out var bed)?bed:
             new Change {kind=Change.Reed,site=slot,x=x,z=z,seed=Seed(0),carrier=-1};
 
-        static bool HoldingRunner(FloraHistory history,int peer,out Change held)
-        {
-            foreach(var bed in history.reedBeds.Values)
-                if(bed.carrier==peer) { held=bed; return true; }
-            held=default;
-            return false;
-        }
-
         internal static void ReturnRunners(FloraHistory history,int peer,List<Change> outgoing)
         {
-            if(!HoldingRunner(history,peer,out var held)) return;
+            if(!history.reedBeds.Carried(peer,out var held)) return;
             held.carrier=-1;
             held.revision++;
             history.reedBeds[held.Donor]=held;
@@ -55,6 +47,8 @@ namespace Heliopause
             return DepthAt(p,bed) is >0 and <=.8f && !(drill?.Barren(0,e,n) ?? ServerOil(e,n));
         }
 
+        static readonly List<Change> nearRunners=new();
+
         static bool Room(in Change move,Clump donor,IReadOnlyList<Clump> roots,FloraHistory history,Drilling drill,
             FloraField local=null)
         {
@@ -75,9 +69,10 @@ namespace Heliopause
                 }
                 if(!near) return false;
             }
-            foreach(var bed in history.reedBeds.Values)
+            nearRunners.Clear();
+            history.reedBeds.CollectRunners(e,n,nearRunners);
+            foreach(var bed in nearRunners)
             {
-                if(bed.carrier!=-2) continue;
                 var relative=new Vector3((float)(e-bed.ReedOriginX),0,(float)(n-bed.ReedOriginZ));
                 if(CloseTo(relative,RunnerAt(bed),.8f)) return false;
             }
@@ -136,7 +131,7 @@ namespace Heliopause
             switch(action)
             {
                 case ReedAction.Lift:
-                    if(bed.carrier>=0 || HoldingRunner(history,peer,out _) || Carrying(history,peer)) return false;
+                    if(bed.carrier>=0 || history.reedBeds.Carrying(peer) || history.sedges.Carrying(peer)) return false;
                     bed.carrier=peer;
                     break;
                 case ReedAction.Set:
@@ -162,7 +157,7 @@ namespace Heliopause
         }
 
         internal void RunnerNotice(Change bed) =>
-            game.CrewNotice(bed.carrier==-2?"Pipereed planted":"Runner lifted. Look for shallow water beside the bed");
+            game.CrewNotice(bed.carrier==-2?"Pipereed planted":"Runner lifted. Find shallow water");
 
         internal bool AimReed(double e,double n,out Change move,out ReedAction action,out bool lift,out string hint)
         {
@@ -171,7 +166,7 @@ namespace Heliopause
             move=default;
             hint=null;
             if(!PipereedPair.Arrived || InHand(out _)) return false;
-            bool holding=HoldingRunner(history,Gardener,out move);
+            bool holding=reedBeds.Carried(Gardener,out move);
             if(holding) hint="Pipereed runner     Find shallow water beside the bed";
             if(ReliefMap.Revision==4 && (!holding || move.Margin))
             {
