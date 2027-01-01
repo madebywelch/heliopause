@@ -1,3 +1,7 @@
+0497
+- Power the furnace lists braking once, then the power connection
+- The Almanac shows winding paths through Vesper's preview woods
+
 0496
 - Sign in to use your reserved pilot name with friends
 - Vesper preview starts favour trees within 32 m of Swift's ramp

@@ -5,10 +5,13 @@ use bench::*;
 use launcher::{download::Download, feed::*, net::Net, store::{self, Store}};
 use sha2::{Digest, Sha256};
 use std::{collections::{BTreeMap, HashMap}, fs, io::{Read, Write}, net::{TcpListener, TcpStream}, path::{Path, PathBuf}, process::{Child, Command, Output, Stdio},
-    sync::{atomic::{AtomicU64, Ordering::Relaxed}, Arc, Mutex}, time::Duration};
+    sync::{atomic::{AtomicU64, Ordering::Relaxed}, mpsc, Arc, Mutex}, time::Duration};
 
 #[derive(Default)]
-struct Pail { things: Mutex<BTreeMap<String, (Vec<u8>, bool)>>, puts: Mutex<Vec<String>>, asked: AtomicU64, bad: AtomicU64, slow: AtomicU64 }
+struct Pail {
+    feed_reads: Mutex<Option<mpsc::Sender<mpsc::Sender<()>>>>,
+    things: Mutex<BTreeMap<String, (Vec<u8>, bool)>>, puts: Mutex<Vec<String>>, asked: AtomicU64, bad: AtomicU64, slow: AtomicU64,
+}
 
 impl Pail {
     fn open() -> (Arc<Pail>, String) {
@@ -69,6 +72,15 @@ impl Pail {
             other => panic!("{other}"),
         };
         drop(things);
+        // Hold only successful snapshots, outside the bucket lock. A 412 also leads to a GET.
+        if first[0] == "GET" && path == "/game/feed.json" && status == 200 {
+            let gate = self.feed_reads.lock().unwrap().clone();
+            if let Some(gate) = gate {
+                let (release, wait) = mpsc::channel();
+                gate.send(release).ok()?;
+                wait.recv().ok()?;
+            }
+        }
         write!(stream, "HTTP/1.1 {status} X\r\nContent-Length: {}\r\n{more}\r\n", text.len()).ok()?;
         stream.write_all(&text).ok()
     }
@@ -152,16 +164,26 @@ fn a_bucket_is_filled_and_cleared() {
         if pail.names().len() > whole { broken += 1; }
     }
     assert!(broken > 0, "at least one died in the middle of sending");
-    // Two at the same time: one of them is told so.
-    let (big76, big77) = (noise(30, 5_000_000), noise(31, 5_000_000));
-    let (one, two) = (desk.start(76, &big76), desk.start(77, &big77));
-    let (one, two) = (one.wait_with_output().unwrap(), two.wait_with_output().unwrap());
-    let said = String::from_utf8_lossy(&one.stderr).into_owned() + &String::from_utf8_lossy(&two.stderr);
-    assert!(one.status.success() != two.status.success() && said.contains("Somebody else published"), "{said}");
-
-    // After two weeks what nobody needs goes, and nothing else.
+    // Both must read build 75 before either can replace it.
     pail.slow.store(0, Relaxed);
     pail.bad.store(0, Relaxed);
+    let (big76, big77) = (noise(30, 5_000_000), noise(31, 5_000_000));
+    let (gate, reads) = mpsc::channel();
+    *pail.feed_reads.lock().unwrap() = Some(gate);
+    let (one, two) = (desk.start(76, &big76), desk.start(77, &big77));
+    let snapshot = || reads.recv_timeout(Duration::from_secs(30)).expect("waiting for both publishers to read build 75");
+    let (first, second) = (snapshot(), snapshot());
+    *pail.feed_reads.lock().unwrap() = None;
+    first.send(()).unwrap();
+    second.send(()).unwrap();
+    let (one, two) = (one.wait_with_output().unwrap(), two.wait_with_output().unwrap());
+    println!("76: {one:?}\n77: {two:?}");
+    assert_ne!(one.status.success(), two.status.success());
+    let (loser, winner, assets) = if one.status.success() { (two, 76, big76) } else { (one, 77, big77) };
+    assert!(String::from_utf8_lossy(&loser.stderr).contains("Somebody else published"));
+    assert!(install(&pail, &tester) == (winner, assets));
+
+    // After two weeks what nobody needs goes, and nothing else.
     let past: String = String::from_utf8(pail.things.lock().unwrap()["past.json"].0.clone()).unwrap();
     let mut past: serde_json::Value = serde_json::from_str(&past).unwrap();
     for p in past.as_array_mut().unwrap() { p["serial"] = 1_000.into(); }

@@ -2,6 +2,7 @@ import { builds } from "./builds";
 import { entries } from "./entries";
 
 const buildPictures: Record<string, [string, string]> = {
+  "0492": ["vesper", "/0492-woods.webp"],
   "0491": ["swift", "/drawing-0491-level.webp"],
   "0490": ["getting-started", "/tool-box-ground.webp"],
   "0489": ["power-post", "/0458-post.webp"],
@@ -64,6 +65,11 @@ const buildPictures: Record<string, [string, string]> = {
 
 // Keep earlier screenshots in the archive when the live guides change.
 function illustration(id: string, src?: string) {
+  if (src === "/0492-woods.webp")
+    return {
+      src,
+      alt: "In Vesper’s terrain preview, a sunlit strip of bare ground runs beneath drooping branches beside a patch of ferns.",
+    };
   if (src === "/0451-iron.webp")
     return { src, alt: "A gold diamond marks a rust-red rock beneath the label “Iron 8 m”." };
   if (src === "/0452-ore.webp")
@@ -105,6 +111,7 @@ export function buildPicture(number: string) {
 
 // Pick the picture of the action when the entry cover shows something else.
 const illustrations: [string, string, string?][] = [
+  ["In the terrain preview only, ferns", "vesper", "/0492-woods.webp"],
   ["When Swift is upside down", "swift", "/drawing-0491-level.webp"],
   ["The quest now says to brake", "first-flight", "/drawing-0491-brake.webp"],
   ["After the hand lamp, fly copper", "getting-started", "/0484-copper.webp"],
@@ -166,7 +173,7 @@ const illustrations: [string, string, string?][] = [
   ["Ore shows its name", "ores", "/0452-ore.webp"],
   ["First iron marks", "getting-started", "/0451-iron.webp"],
   ["The multi-tool ring now shows only", "multi-tool", "/tool-ring.webp"],
-  ["After the hand lamp, fly copper", "getting-started", "/oil-tank.webp"],
+  ["After the hand lamp, try the optional quest Oil at home", "getting-started", "/oil-tank.webp"],
   [
     "On Apple silicon Macs, a light circles while Continue loads",
     "first-flight",

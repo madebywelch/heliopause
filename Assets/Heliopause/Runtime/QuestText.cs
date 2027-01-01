@@ -658,11 +658,12 @@ namespace Heliopause
                     if(powered && (!plugged || site.Cable.Lever!=HomeLever.FromShip))
                         return new(done,"Power the furnace","Use home power.",Array.Empty<QuestCost[]>(),"",
                             "Your furnace has power.","",(false,tray==null?Heat():"Use home power."));
+                    bool atFurnace=!done && onSite && tray!=null;
                     if(shelter) return new(done,"Power the furnace","Connect the shelter to Swift.",Array.Empty<QuestCost[]>(),"",
                         "Your furnace has power.","",
                         Arrival(),
                         (tray!=null,tray==null && home?FitStep(HomeKind.Furnace,furnaceSlot):"Fit the furnace."),
-                        (false,Heat()));
+                        (false,atFurnace?Heat():plugged?Charge():Cable("Connect the power cable to Swift.")));
                     var postStep=done || postUp?Cable(plugIn):FitStep(HomeKind.PowerPost,postSlot);
                     var postPrice=needPost && !done?post:default;
                     int postStock=postPrice.Blocks>0?CraftStock(HomeKind.PowerPost):0;
@@ -675,7 +676,7 @@ namespace Heliopause
                         FitRow(postStep,QuestStage.Belt,"Move the power post to your belt."),
                         FitRow(postStep,QuestStage.Select,"Select the power post."),
                         FitRow(postStep,QuestStage.Place,Set(HomeKind.PowerPost)),
-                        (plugged,home && postUp && !plugged?Heat():Cable(plugIn)),
+                        (plugged,atFurnace && postUp && !plugged?Heat():Cable(plugIn)),
                         (false,Charge()));
                 case Quest.Steel:
                     return new(done,"First steel","Melt iron and graphite together.",new[] { MeltCost() },WorkshopShort(),

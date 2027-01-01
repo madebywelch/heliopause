@@ -43,7 +43,7 @@ def slot():
             time.sleep(1)
 
 
-def build(work, logs):
+def build(work, logs, instrument=None):
     # A kept project saves compiling every shader again. Sources are always fresh.
     project = Path(os.environ['CREW_CACHE']) / 'Project' if os.environ.get('CREW_CACHE') else work / 'Project'
     for name in ('Assets', 'Packages', 'ProjectSettings'):
@@ -85,6 +85,8 @@ def build(work, logs):
     if count != 1:
         raise RuntimeError('Cannot fix the test session seed')
     session.write_text(source)
+    if instrument:
+        instrument(runtime)
 
     version = (project / 'ProjectSettings/ProjectVersion.txt').read_text().split()[1]
     editor = os.environ.get('UNITY_EDITOR', f'/Applications/Unity/Hub/Editor/{version}/Unity.app/Contents/MacOS/Unity')
@@ -109,7 +111,7 @@ def launch(player, work, logs, role, port, name=None, seen=True, saves=None, **e
                HELIOPAUSE_SAVE_ROOT=str(saves or temp / 'saves'), **extra)
     # Pictures need a window on this Mac's desktop. Nothing else does.
     unseen = [] if os.environ.get('CREW_SEE') and seen else ['-batchmode', '-nographics']
-    if extra.get('CREW_PART') in LISTENERS and role == 'host':
+    if role == 'load' or extra.get('CREW_PART') in LISTENERS and role == 'host':
         unseen = ['-batchmode', '-nographics', '-crew-server']
     if extra.get('CREW_EARLYBOARD') or extra.get('CREW_FREIGHT'):
         unseen.append('-noaudio')

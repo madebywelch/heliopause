@@ -214,6 +214,10 @@ export function history(
       if (current.number === "0488" && text.startsWith("Vesper's rivers"))
         text =
           "In the terrain preview only, Vesper’s rivers blend into the sea as seafoam trails thin out";
+      // FloraField.Recruit applies BrushCover only on Vesper terrain 4.
+      if (current.number === "0492" && text.startsWith("Ferns and bushes"))
+        text =
+          "In the terrain preview only, ferns and bushes grow in clumps along the edges of Vesper’s woods, leaving winding paths between them";
       // LandingSite.SurveyHome only uses LandingPlaces with Varied on preview terrain.
       if (current.number === "0491" && text.startsWith("Vesper crew hosts"))
         text =
