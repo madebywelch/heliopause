@@ -34,6 +34,7 @@ namespace Heliopause
             {
                 QuietPaint.Apply(level.Parts,"");
                 SwiftPaint.Apply(level);
+                if(SwiftPaint.Mounts(level) is Material made && made) Own(made);
             }
             for(int level=0;level<levels.Length;level++)
                 foreach(var part in levels[level].Parts)

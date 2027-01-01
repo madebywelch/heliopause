@@ -1,3 +1,4 @@
+using System;
 using UnityEngine;
 
 namespace Heliopause
@@ -32,6 +33,29 @@ namespace Heliopause
             // The picture has its own wear. What comes on top is what she picks up here.
             hull.SetFloat("_Wear",0);
             hull.SetFloat("_Soil",.25f);
+        }
+
+        // The mounts of the legs stand proud of the teal band, where cream reads as a loose card. The side
+        // beams and lower engine arms are blasted, not polished, or a low sun draws a white line along them.
+        // Gives back the finish it made.
+        internal static Material Mounts(KestrelModel level)
+        {
+            const string bare="Swift treads  /  Gear  /  Satin titanium";
+            var teal=level.Finish("Swift teal  /  Gear  /  Enamel");
+            Material blasted=null;
+            foreach(var part in level.Parts)
+            {
+                if(!part.Path.StartsWith("Swift/Belly",StringComparison.Ordinal)) continue;
+                if(teal && part.Material=="Swift cream  /  Gear  /  Enamel") part.Wear(teal);
+                if(part.Material!=bare) continue;
+                if(!blasted)
+                {
+                    blasted=new Material(part.Paint);
+                    blasted.SetFloat("_Smoothness",.38f);
+                }
+                part.Wear(blasted);
+            }
+            return blasted;
         }
 
         static Texture2D Load(string name) => Resources.Load<Texture2D>(name) is Texture2D found && found ? found :

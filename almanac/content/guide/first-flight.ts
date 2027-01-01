@@ -180,7 +180,7 @@ export default {
       // QuestText.cs (BrakeStep, LandingStep), Expedition.cs (LandingHoldAvailable).
       heading: "Coast, brake and land",
       // Runtime/Expedition.cs (LandingHoldAvailable, SoftSink), ProximityFlight.cs (Thrust).
-      body: "Hold W to fly forward. Add Shift to boost. With hints on, holding Shift alone reminds you to press W. Release both keys to coast. In air, Swift loses speed fastest just after a boost. To stop and hover, tap X or Circle once. To brake without changing your pitch or bank, press H. Press R to level out. L or D-pad up raises or lowers the landing gear at any speed. Slow down before lowering it. A soft clunk means the legs have locked. Two short falling chirps mean fast airflow could tear them off. If you see LEGS OUT, SLOW DOWN, brake or raise the legs.\nOver flat, dry ground, follow the descent cues. Hold C or L2 to descend and release to coast. At the brake cue, release thrust and tap X or Circle once. Wait for Swift to slow down. At “Lower the landing gear”, press L or D-pad up. Brake again only if prompted. At “Tap”, tap C or L2 to descend. At “Hold”, hold only C or L2 until touchdown. With at least three legs down, Swift aims for 1.8 m/s with C held or L2 fully pressed. Release before touchdown to hover. Without a brake hold, Swift keeps sinking when you let go.\nOn a moon rock, TOO STEEP means the ship is tilted more than 22° from the local surface. Adjust pitch and bank to match the rock and touch down below 2 m/s.",
+      body: "Hold W to fly forward. Add Shift to boost. With hints on, holding Shift alone reminds you to press W. Release both keys to coast. In air, Swift loses speed fastest just after a boost. To stop and hover, tap X or Circle once. To brake without changing your pitch or bank, press H. Press R to level out. L or D-pad up raises or lowers the landing gear at any speed. Slow down before lowering it. A soft clunk means the legs have locked. Two short falling chirps mean fast airflow could tear them off. If you see LEGS OUT, SLOW DOWN, brake or raise the legs.\nOver flat, dry ground, follow the descent cues. Hold C or L2 to descend and release to coast. At the brake cue, release thrust and tap X or Circle once. Wait for Swift to slow down. At “Lower the landing gear”, press L or D-pad up. Brake again only if prompted. At “Tap”, tap C or L2 to descend. At “Hold”, hold only C or L2 until touchdown. With at least three legs down, Swift aims for 1.8 m/s with C held or L2 fully pressed. During this controlled descent, release before touchdown to hover. With the legs up, releasing C or L2 can leave you coasting down. Brake on cue.\nOn a moon rock, TOO STEEP means the ship is tilted more than 22° from the local surface. Adjust pitch and bank to match the rock and touch down below 2 m/s.",
       picture: {
         src: "/0457-legs.webp",
         alt: "LEGS OUT, SLOW DOWN appears in amber below the flight instruments.",
@@ -207,9 +207,9 @@ export default {
       },
     },
     {
-      // Runtime/KeeperSleep.cs (AimPair).
+      // Runtime/Expedition.cs (RiseFromSwiftHelm), KeeperSleep.cs (AimPair).
       heading: "Take a walk",
-      body: "Press F or Triangle to leave the helm after landing. Walk to Swift’s side door and press E or Square to open it. The steps fold down. On Vesper’s low ground you can breathe, so your visor slides up by itself. Look for Thimblebacks on marsh banks or a Foldray family under a flat stone in a meadow. You can claim either at its nest.",
+      body: "After landing, press F or Triangle to stand. If you face a closed inner door, press E or Square to open it. Walk to Swift’s side door. If it’s closed, press E or Square. The steps fold down. On Vesper’s low ground you can breathe, so your visor slides up by itself. Look for Thimblebacks on marsh banks or a Foldray family under a flat stone in a meadow. You can claim either at its nest.",
       picture: {
         src: "/start-door.webp",
         alt: "Swift stands in the grass with the side door open and two steps folded down.",

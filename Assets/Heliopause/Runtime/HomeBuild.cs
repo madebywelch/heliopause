@@ -48,6 +48,8 @@ namespace Heliopause
             site==null?default:new HomeCost(Field.BuildStock(site,carry))+Field.Bars(site);
         HomeSite purse; // The home that the stock in the wheel is counted for.
         internal float Undoing { get; private set; }
+        (HomeSite site,int revision,ushort part,ushort fitting) removal;
+        float lastRemoval;
         // How many places the look could mean. The first is shown.
         internal int Offered => choices.Count;
         // The last edit that this player asked for, for the checks.
@@ -350,9 +352,19 @@ namespace Heliopause
                     game.SwitchSound(true);
                 }
             }
-            bool held=k.Held(Act.TakeDown) && some && !rectangle && !stretching;
-            if(!held) { Undoing=0; if(!k.Held(Act.TakeDown)) removing=false; return; }
+            bool held=k.Held(Act.TakeDown);
+            if(!held) removing=false;
+            if(!some || rectangle || stretching || Wheel.Open) { Undoing=0; return; }
+            var target=(view.Site,view.Site.Revision,fixture==0?struck:(ushort)0,fixture);
+            if(removal!=target) Undoing=0;
+            if(!held)
+            {
+                if(!Hands.CanResume(Undoing*Lifting,lastRemoval)) Undoing=0;
+                return;
+            }
             if(removing) return;
+            removal=target;
+            lastRemoval=Time.time;
             Undoing=Min(1,Undoing+dt/Lifting);
             if(Undoing<1 || Busy) return;
             Undoing=0;

@@ -54,12 +54,17 @@ namespace Heliopause
         sealed class Hill : IHomeWorld
         {
             internal float Slope, Hump, Level=20, Drop;
-            internal bool Near=true, Friends=true;
+            internal bool Near=true, Friends=true, Dug;
             internal ushort Tree, Far; // What stands in the way of this face, and what is out of reach.
             internal HomeRefusal Way=HomeRefusal.Tree, Paving;
             public HomeRefusal Paves(HomeSite site,in HomeFitting spot,PadWork pad) => Paving;
             public bool Ground(int world,double east,double north,out float height)
             {
+                if(Dug)
+                {
+                    height=GroundLedger.Top(world,east,north,OceanWorld.IntactHeight(east,north));
+                    return true;
+                }
                 height=Level+(float)(east*Slope)+Hump*Mathf.Max(0,1-(float)(east*east+north*north))-(east>4.6?Drop:0);
                 return true;
             }

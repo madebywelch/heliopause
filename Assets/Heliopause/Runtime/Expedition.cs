@@ -558,6 +558,7 @@ namespace Heliopause
 
         HomeKind promptMachine;
         string promptAnimal;
+        internal bool AimingAtPair => focus==Use.Sleep && OceanWorld.World==0;
         internal Almanac.Entry PromptPage => focus==Use.Printer ? Book.Machine(HomeKind.Printer) :
             promptMachine!=HomeKind.None ? Book.Machine(promptMachine) : Book.Named(promptAnimal);
 
@@ -882,7 +883,7 @@ namespace Heliopause
             if(Prompt.Length==0 && Seat==Station.Walking && !Exterior && !ChangingSeat && Pack.Held==Inventory.Tool.None &&
                 weather.TryGetComponent<FloraField>(out var field) && field.PairInHand)
                 Prompt=field.Sleepers.Cargo;
-            Uproot((k.Held(Act.Use) || k.Held(Act.Click)),dt);
+            bool lifting=Uproot(k.Held(Act.Use) || k.Held(Act.Click),dt);
             // With the builder or a kit in hand a click places. E still uses.
             Build.Handle(k,dt,!Exterior && !ChangingSeat);
             bool click=(!Build.Active && !Cutter.Ready && (!Foam.Ready || focus==Use.Foam && Foam.Filler.AtHolder) && Pack.Held!=Inventory.Tool.Canister && k.Down(Act.Click) ||
@@ -890,7 +891,7 @@ namespace Heliopause
             if(focus==Use.None && Seat==Station.Walking && !Outside && !Exterior && !ChangingSeat &&
                 joinery.AimWet(new Ray(eyes.transform.position,eyes.transform.forward)))
                 doorAimed=ShipAir.Control.WetRoom;
-            click=PlantUse(k,click);
+            click=!lifting && PlantUse(k,click);
             Target=null;
             // The glass answers the finger, whatever the ship makes of it.
             if(click && Seat==Station.Walking && !Exterior && !ChangingSeat && !Build.Active) TouchPlate.Press(new Ray(eyes.transform.position,eyes.transform.forward),hand:Tools.Touch);
@@ -1259,6 +1260,7 @@ namespace Heliopause
                         focus=Use.Sleep;
                         promptAnimal=animal;
                         Prompt=sleepHint;
+                        if(Prompt?.StartsWith("Hold E   ")==true) Prompt+=$"   {FaunaField.PairSeconds}s";
                     }
                 }
                 else if(hit && AimShells(surface)) focus=Use.Shells;

@@ -89,6 +89,22 @@ namespace Heliopause
             return true;
         }
 
+        // How hard the ground under a shoe is, from loose sand at 0 to rock and
+        // plate at 1, and the recordings that belong to it.
+        internal static float Firmness(Expedition game,Vector3 foot,out string surface)
+        {
+            if(!game.TryGetComponent<Footprints>(out var land)) land=game.gameObject.AddComponent<Footprints>();
+            bool soil=land.Beneath(foot,Quaternion.Inverse(game.Rotation)*Vector3.up,out _,out var hit,out bool steel);
+            surface=steel ? "Ramp" : "Rock";
+            // What is no terrain is an outcrop.
+            if(!soil) return 1;
+            var bed=GroundBed.Read(game,hit);
+            // Sand under shallow water has no load figure of its own.
+            if(bed.Surface==GroundBed.Kind.Shallow) { surface="Mud"; return .3f; }
+            surface=VesselAudio.Surface(bed.Surface);
+            return Mathf.InverseLerp(.012f,0,bed.Bear);
+        }
+
         // Kilograms that ridden vehicles add to the far edge of a ramp. The
         // ground under it is packed by then and gives only part of the way.
         internal float Crossing(Vector3 hinge,Vector3 tip)

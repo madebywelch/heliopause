@@ -6,7 +6,7 @@
 struct OreSkin
 {
     float3 albedo, bump, metal, facet;
-    float gloss, shine, fire, resolved;   // Whether a pixel can hold a single face
+    float gloss, shine, skySpread, fire, resolved;   // Whether a pixel can hold a single face
 };
 
 float3 Hash3(float3 c)
@@ -44,6 +44,7 @@ float4 Grain(float3 p, float vary, out float edge)
 OreSkin OreFace(OreLook o, float3 p, float3 axis, float3 n, float4 broad, float grade, float weathered, float texel, float footprint)
 {
     OreSkin s;
+    s.skySpread = 0;
     float4 mid = Masses(p.yzx+.12*(broad.a-.5),1.25,footprint), fine = .5;
     [branch] if (footprint<.03) fine = Mineral(p.yxz+.02*mid.r,.25,footprint);
     // The photographed stone frays every edge that the noise draws.
@@ -160,6 +161,10 @@ OreSkin OreFace(OreLook o, float3 p, float3 axis, float3 n, float4 broad, float 
         s.facet = normalize(n+.68*visible*(plate-.5));
         s.metal = o.metal.rgb;
         s.shine = o.build.x*(.16+.84*flake)*(1-.6*rust);
+        // Unresolved flakes catch light from across the cloud deck, even
+        // when the average face mirrors the ground. Keep the wider beds.
+        float beds = lerp(packet,.5,smoothstep(.12,.5,fineness*.137));
+        s.skySpread = (1-visible)*(.18+.54*beds)*saturate(.55+.65*n.y);
         s.resolved = .28*visible;
         s.fire = 0;
         s.gloss = gloss+.18*flake;

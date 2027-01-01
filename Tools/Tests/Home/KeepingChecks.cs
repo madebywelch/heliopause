@@ -9,7 +9,7 @@ namespace Heliopause
     // read, friends, walls against furniture, and players who look for a gain.
     public static partial class HomeChecks
     {
-        static void Keeping() => All(Ground,DigUnderFloor,Unread,Friends,Furniture,Shelves,Crowded,Charges,Racks,Press,Rotors,Fence,Colours,Mending);
+        static void Keeping() => All(Ground,DigUnderFloor,OldPit,Unread,Friends,Furniture,Shelves,Crowded,Charges,Racks,Press,Rotors,Fence,Colours,Mending);
 
         static HomeLedger Built(Hill hill,out HomeSite site,int w=2,int d=2)
         {
@@ -83,6 +83,73 @@ namespace Heliopause
                     site.Parts.Count==parts && site.Rooms.Count==1,"corner and whole floor refuse digging under a restored home");
                 Check(!ledger.Undercuts(0,GroundLedger.Shape(0,Cut(-4,0,0,.5f))) &&
                     !ledger.Undercuts(0,GroundLedger.Shape(0,Cut(0,0,6,.5f))),"clear of the deck or below its legs");
+            }
+            finally
+            {
+                Homes.Ledger=previous;
+                GroundLedger.Reset();
+                GroundLedger.Release();
+                OceanWorld.World=world;
+            }
+        }
+
+        public static void OldPit()
+        {
+            var previous=Homes.Ledger;
+            int world=OceanWorld.World;
+            try
+            {
+                OceanWorld.World=0;
+                var berth=LandingSite.Find(1);
+                float y=OceanWorld.IntactHeight(berth.East,berth.North);
+                var hill=new Hill();
+                var ledger=Built(hill,out var site,1,1);
+                site.Anchor=new HomeAnchor { East=berth.East, North=berth.North, Level=y+.4f, Heading=37 };
+                var saved=HomeRecord.Capture(ledger,0);
+                // A stroke made before the floor veto. Replay it before the
+                // home, in the same order as RestoreJourney.
+                GroundChange Brush(GroundKind kind,float x,float depth,float radius)
+                {
+                    site.Plan(new Vector3(x,0,0),out double e,out double n);
+                    return new GroundChange(kind,kind==GroundKind.Dig?GroundForm.Round:GroundForm.Lump,
+                        new Unity.Mathematics.double3(e,y-depth,n),default,radius,0,0);
+                }
+                GroundLedger.Reset();
+                GroundLog.Take(new GroundRecord(0,Brush(GroundKind.Dig,0,0,4.5f)));
+                var pit=GroundLog.Capture();
+                hill.Dug=true;
+                Homes.Ledger=ledger;
+                void Load()
+                {
+                    GroundLog.Restore(pit);
+                    HomeRecord.Restore(saved,ledger,0,hill);
+                    site=ledger.Sites[0];
+                }
+                Load();
+                hill.Ground(0,berth.East,berth.North,out float bottom);
+                Check(bottom<y-4 && !ledger.Reseat(site,hill) && !ledger.Reseat(site,hill) &&
+                    site.Anchor.Level==saved.Sites[0].Anchor.Level && site.Bearing.Count==0 && site.Rooms.Count==1 &&
+                    HomeRecord.Capture(ledger,0).Sites[0].Panels==saved.Sites[0].Panels && GroundLog.Capture()==pit,
+                    $"saved room stays over a {y-bottom:F2} m pit through two wakes");
+                // Half a deck plus the .5 m brush and its .16 m blend margin.
+                var near=GroundJudge.Now(0,Brush(GroundKind.Dig,2.13f,0,.5f));
+                var far=GroundJudge.Now(0,Brush(GroundKind.Dig,2.19f,0,.5f));
+                Check(near.refusal!=null && far.refusal==null && GroundLog.Order.Count==1,
+                    "rotated deck refuses only the overlapping brush at its edge");
+                ushort wall=K(0,0,2,HomeShape.West);
+                Check(Do(ledger,hill,site,HomeKind.Window,wall)==HomeRefusal.Loose,
+                    "no unsupported addition over the pit");
+                var fill=Brush(GroundKind.Fill,0,2.3f,2.3f);
+                Check(GroundJudge.Now(0,fill).poured>0 && !ledger.Reseat(site,hill) &&
+                    Do(ledger,hill,site,HomeKind.Window,wall)==HomeRefusal.None,
+                    "filling under the home supports building again");
+                Load();
+                ledger.Reseat(site,hill);
+                foreach(var key in new List<ushort>(site.Parts.Keys))
+                    Quiet(Do(ledger,hill,site,HomeKind.None,key,action:HomeAction.Remove)==HomeRefusal.None,"remove unsupported panel "+key);
+                Check(site.Parts.Count==0 && GroundJudge.Now(0,fill).poured>0 &&
+                    GroundLedger.Top(berth.East,berth.North,y)>y-.2f && GroundLog.Order.Count==2,
+                    "dismantle the unsupported room and fill its pit");
             }
             finally
             {

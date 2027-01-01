@@ -60,6 +60,10 @@ namespace Heliopause
         }
         internal const float Tap=-1, Quick=.28f;
 
+        // A slip pauses work on the same target. Don't add a string of taps together.
+        internal static bool CanResume(float worked,float lastHeld,float minimum=.1f) =>
+            worked>=minimum && Time.time-lastHeld<=.25f;
+
         // The first row that fits wins where hints name a button.
         internal static readonly Row[] Rows=
         {

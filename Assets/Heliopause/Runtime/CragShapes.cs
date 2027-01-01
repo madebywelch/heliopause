@@ -113,7 +113,7 @@ namespace Heliopause
             return baking.IsCompleted;
         }
 
-        // Keep the original middle mesh for physics when sealing the drawn columns.
+        // Physics uses the middle mesh with unsealed joints and the same foot depth.
         const int Contact = Levels, MeshCount = Count * Levels + FirstBlock;
         internal Mesh Collider(int form) => meshes[form, form < FirstBlock ? Contact : 1];
 
@@ -136,7 +136,7 @@ namespace Heliopause
             for (int i = 0; i < drums.Count; i++)
             {
                 bool continues = seal && i + 1 < drums.Count && !drums[i + 1].open && drums[i + 1].low == drums[i].high;
-                Carve(cut, drums[i], level, form, seal, joined, continues);
+                Carve(cut, drums[i], level, form, joined, continues);
                 joined = continues;
             }
             Shade(cut, drums);
@@ -384,7 +384,7 @@ namespace Heliopause
             return d;
         }
 
-        static void Carve(Cut cut, in Drum drum, int level, int form, bool seal, bool joined, bool continues)
+        static void Carve(Cut cut, in Drum drum, int level, int form, bool joined, bool continues)
         {
             // Full shapes have their upright edges worn off as well.
             var rim = new List<float2>();
@@ -437,7 +437,7 @@ namespace Heliopause
                 }
             // Continue the full width of the foot down a steep hillside. Do
             // this after FitWall so the fold cannot pull the far edge back up.
-            if (seal && drum.low < 0)
+            if (form < FirstBlock && drum.low < 0)
                 for (int i = first; i < first + n; i++)
                 {
                     var foot = cut.points[level < 2 ? i + n : i];

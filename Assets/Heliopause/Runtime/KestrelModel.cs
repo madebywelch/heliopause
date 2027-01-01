@@ -15,7 +15,7 @@ namespace Heliopause
             public readonly Vector3 Pivot;
             public readonly Mesh Mesh;
             // As the ship left the yard. Damage and switches repaint the renderer.
-            internal readonly Material Paint;
+            internal Material Paint {get;private set;}
             public readonly MeshRenderer Renderer;
             public Transform Transform => Renderer.transform;
             public Bounds Bounds => Mesh.bounds;
@@ -25,6 +25,7 @@ namespace Heliopause
             // Drawn for several bodies at rest, so it does not bend with the hull.
             internal bool Gathered;
             internal bool Idle { get => idle; set { idle=value; Renderer.enabled=!idle && !veiled; } }
+            internal void Wear(Material material) => Renderer.sharedMaterial=Paint=material;
             internal bool Veiled { set { if(veiled==value) return; veiled=value; Renderer.enabled=!idle && !veiled; } }
 
             internal Part(Transform root,string path,string name,string parent,Vector3 pivot,Mesh mesh,Material material)

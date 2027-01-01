@@ -10,15 +10,16 @@ namespace Heliopause
     public sealed partial class Expedition
     {
         // SITE serves the ship. Walking there with the pack does not move the racks.
-        internal string StockOffer(string unit="kg")
+        internal string StockOffer()
         {
             var site=LandingSite.Current;
             string range=site.Valid?StarMap.Range(FreightRoute.Offset(this,site.East,site.North).magnitude):
                 site.Normal.y>0?OceanWorld.Name(site.World):"unavailable";
-            string action=Crew?.Active==true && !Crew.IsHost?"Host buys at":
-                Manifest.Credits<CourierManifest.StockPrice?$"Only {Manifest.Credits} cr.":
+            const int blocks=CourierManifest.StockKg, price=CourierManifest.StockPrice;
+            string action=Crew?.Active==true && !Crew.IsHost?"Ask the host to buy at":
+                Manifest.Credits<price?$"Need {price-Manifest.Credits} more cr for":
                 FreightDepot.Attending(this)?"Buy at":$"Land within {CourierManifest.Reach} m of";
-            return $"{action} SITE ({range})  {CourierManifest.StockKg} {unit} for {CourierManifest.StockPrice} cr";
+            return $"{action} SITE ({range}). Helm map > Ship    {blocks/Items.KitKg} crates ({blocks} blocks) for {price} cr";
         }
     }
 

@@ -354,7 +354,7 @@ namespace Heliopause
             if(Wanted("home-pack")) yield return Pack();
             if(only.StartsWith("home-board-power") || Wanted("home-grow") || Wanted("home-dusk") || Wanted("home-inside") || Wanted("home-board") || Wanted("home-inside-rain") || Wanted("home-rain-out") || Wanted("home-lee") ||
                 Wanted("home-night") || Wanted("home-day") || Wanted("home-tower") || Wanted("home-far")) yield return Evening();
-            if(only.StartsWith("home-dray") || only=="home-leak" || Wanted("home-shelter-socket") || Wanted("home-shelter") || Wanted("home-shelter-storm")) yield return Shelter();
+            if(only.StartsWith("home-dray") || only=="home-leak" || Wanted("home-shelter-socket") || Wanted("home-shelter") || Wanted("home-shelter-open") || Wanted("home-shelter-inside") || Wanted("home-shelter-storm")) yield return Shelter();
             if(Wanted("home-shelter-bank")) yield return ShelterBank();
             if(Wanted("home-cost")) yield return Cost();
             if(Wanted("home-keep")) yield return Keeping();
@@ -1575,6 +1575,13 @@ namespace Heliopause
                 yield return Settle(300);
                 yield return View("home-shelter-storm",site,new Vector3(-4.6f,0,-5.6f),new Vector3(.2f,1.3f,0),54);
                 game.weather.DebugPanel.Set(game,WeatherPreset.Clear);
+            }
+            if(Wanted("home-shelter-open"))
+            {
+                Require(Ledger.Commit(new HomeEdit { Action=HomeAction.SetState, Site=site.Id, Revision=site.Revision,
+                    Key=shelter.Doors[0].Key, State=HomePart.Open },Free,out _)==HomeRefusal.None,"open the unpowered shelter");
+                yield return Hurry(2);
+                yield return View("home-shelter-open",site,new Vector3(.27f,1.53f,-3.25f),new Vector3(0,1,-1.45f),65,false);
             }
             Clear();
             yield return frames(5);

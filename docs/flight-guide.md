@@ -21,12 +21,12 @@ Press **Y** for earlier build notes. The first start after an update can take lo
 With hints on, start and lift controls appear by your hands for the first three takeoffs. You can always look them up in Settings or under **First flight** in the Almanac.
 
 1. Aim at the helm chair and press **E**. Guests can sit on the lounge settee. At **ENGINE OFF**, press **I** or **D-pad left** to start the engines. In the engine room the shield vibrates more at high speed or high reactor temperature. The ship is ready at once. There is no throttle to set: engine power follows what you ask for. A cold engine builds thrust over 2.2 seconds. Restarting while the turbines are still spinning shortens the run-up.
-2. When you see **ENGINE RUNNING**, hold **Space** or the right trigger (**R2** on PlayStation, **RT** on Xbox) to lift off. The lift jets build thrust over the first few seconds. Once clear, press **L** to stow the gear. Keep holding **Space** to climb. It takes about a minute to reach space. The gear retracts automatically at 90 m/s. Slow below 70 m/s to deploy it again. Extended legs can still tear away under sustained airflow. Watch for the gear warning as you accelerate.
-3. Hold **W** to fly where the nose points. The ship gathers speed for as long as you hold it. Let go and it coasts. Air drag slows it. Press **X** or **H** to brake and hold. Roll the **mouse wheel** down to set a **speed limit**, from **MAX** to 10 m/s. The ship then holds that speed. The limit covers **W**, **S**, **A** and **D**. **Space** climbs gently near the ground. **C** keeps pushing down all the way to contact. Hold **Shift** to boost: harder acceleration, a faster climb and twice the limit. In space it pushes past the limit altogether. A full push costs about 1% of the battery every three seconds and holding a speed costs very little. Boost stops at 10% charge. At speed, compare your heading with your ground track. Turning the nose or firing the lift jets takes time to bend your flight path.
+2. When you see **ENGINE RUNNING**, hold **Space** or the right trigger (**R2** on PlayStation, **RT** on Xbox) to lift off. The lift jets build thrust over the first few seconds. Once clear, press **L** to stow the gear. Keep holding **Space** to climb. It takes about a minute to reach space. The gear stays where you set it. At **LEGS OUT, SLOW DOWN**, brake or raise the legs before the airflow tears them off.
+3. Hold **W** to fly where the nose points. The ship gathers speed for as long as you hold it. Release **W** with cruise off to coast. Air slows Swift most just after a boost. Press **X** or **H** to brake and hold. Roll the **mouse wheel** down to set a **speed limit**, from **MAX** to 10 m/s. The ship then holds that speed. The limit covers **W**, **S**, **A** and **D**. **Space** climbs gently near the ground. From a low hover with the gear down, hold **C** alone to land Swift. Hold **Shift** to boost: harder acceleration, a faster climb and twice the limit. In space it pushes past the limit altogether. A full push costs about 1% of the battery every three seconds and holding a speed costs very little. Boost stops at 10% charge. At speed, compare your heading with your ground track. Turning the nose or firing the lift jets takes time to bend your flight path.
 4. Use the mouse or arrow keys to steer. **Q** and **E** roll the ship. **R** levels the nose and wings. Steering follows the picture ahead of you, so mouse right swings the nose to your right even when a crash has rolled the ship over. Flight says **UPSIDE DOWN** then. **Space** and **C** always mean up and down for the planet. In the exterior view the keys still belong to the ship. Hold **X** to brake hard, even with **W** down. The ship then holds its position, leans into crosswinds and steers its jets to oppose drift until you move. **H** does the same with one press, lifts off from the ground and releases the hold when pressed again.
 
    Press **Z** to cruise. The ship keeps your speed, direction and boost as you steer, even if you were sliding sideways or backing up. From a hover, she accelerates straight ahead. Press **S** to reverse. Flight shows **CRUISE BACK** and the ship keeps backing up when you release **S**. Press **Z** again to coast, **X** to brake or **H** to hold position.
-5. Press **V** for an exterior view. The speed gauge stays visible outside and appears in the cockpit when you change the limit, reach it, boost or cruise. Its bar is your speed and its marker is the limit, on the same scale. Press **F** to stand up. Both front seats return you to the center aisle. **Esc** opens settings and the control list.
+5. Press **V** for an exterior view. The speed gauge stays visible outside and appears in the cockpit when you change the limit, reach it, boost or cruise. Its bar is your speed and its marker is the limit, on the same scale. Press **F** to stand up. In Swift, a clear path through the open inner door leaves you facing the side door. If the inner door is shut, you face its control. **Esc** opens settings and the control list.
 
 ### Flight controls in a minute
 
@@ -34,10 +34,10 @@ With hints on, start and lift controls appear by your hands for the first three 
 | --- | --- |
 | **W** / **S** | Go / brake, then back up |
 | **A** / **D** | Slide left / right |
-| **Space** / **Ctrl** or **C** | Rise / descend. Release to coast |
+| **Space** / **Ctrl** or **C** | Rise / descend. Release to coast, or to hover during Swift’s controlled landing with the legs down |
 | **Mouse wheel** | Speed limit, starts at **MAX** |
 | **Shift** | Hold together with **W** to boost, costs battery |
-| **X** | Hold to brake to a stop |
+| **X** | Tap to brake and hold position |
 | **Z** | Start cruise. The ship keeps your speed, direction and boost even after you leave the helm. Press again to coast |
 | **H** | Hover and hold position, or lift off |
 | **Mouse**, **Q** / **E**, **R** | Steer, roll, level |
@@ -241,8 +241,12 @@ Cinder, the moon of Vesper, has a belt 60 km up. You arrive 15 km below it. A ma
 
 1. Return to real time. Aim the nose straight down, keep the speed limit at **MAX** and hold **W**. The ship carries its orbital velocity into the dive, so expect to travel downrange. You can also hold **C** to thrust toward the ground without pitching over.
 2. **W keeps pushing near the ground, up to your speed limit.** In tests a steep dive from 145 km took 46 to 53 seconds to reach 80 m above sea level, with more than 800 m/s of downward speed remaining. For a steep approach over low ground, start braking with **H** around 3 km above the surface. Brake sooner if the stopping distance or terrain calls for it. The glow fades as you slow. Scorch marks remain on the nose and flanks for the session.
-3. Check vertical speed and stopping distance on Flight. **TERRAIN** warns of a predicted collision or hard splashdown. **PULL UP** means impact is imminent. Use **H** to brake or **Space** to climb. **R** levels the ship. Deploy the gear with **L** over land and use small translation inputs to position the ship.
-4. Tap **C** to start down. Release it and you keep sinking. Brake early with **X** or **H** (**Circle** on a controller), then tap **C** or squeeze **L2** for the last few metres. Below 80 m of clearance, check drift on Navigation. Over land, look for a gentle slope and **4 OF 4** dry pads. Minimize sideways drift and keep descent below 3 m/s on land or 7 m/s on water. The jets hand the weight to the four struts as the shoes press down. Release **C** early and the ship sets itself down as soon as anything touches: one shoe, the stump of a leg, a fallen trunk or the bare belly. With the gear in, or legs missing, she tilts until something carries her and lies there. The helm then reads **ON HER BELLY**. At a walking pace that costs scratches, at 3 m/s a dent, and more above. **Space** lifts off from there as from the gear. Steer to lean on one leg first, or press **H** to keep hovering with the shoes on the ground. Loaded shoes lock out the drives and end cruise, so press **Space** to move. Allow about 20 extra seconds for a careful final descent from a low hover. The pilot controls touchdown. A dive without braking can disable the drive and rupture the pressure hull.
+3. Check vertical speed and stopping distance on Flight. **TERRAIN** warns of a predicted collision or hard splashdown. **PULL UP** means impact is imminent. Use **H** to brake or **Space** to climb. **R** levels the ship.
+4. Over flat, dry ground, check Flight. If it reads **GEAR UP**, follow any visor cues to descend, coast and brake. Slow down before lowering the legs with **L** or **D-pad up**. If Swift slows to a hover above the ground with **C** held, check the gear again.
+
+   Release thrust and tap **X** or **Circle** once to brake. If Swift is already braking or holding position, wait. With at least three working legs down, hold only **C** or **L2** from a hover until touchdown. Full pressure brings Swift down at about 1.8 m/s. Release early to hover. If the quest says **Tap** instead, use short taps and brake to stop sinking.
+
+   Below 80 m of clearance, check drift on Navigation. Over land, look for a gentle slope and **4 OF 4** dry pads. Minimize sideways drift and keep descent below 3 m/s on land or 7 m/s on water. The jets hand the weight to the four struts as the shoes press down. Once contact begins, the ship can settle on one shoe, the stump of a leg, a fallen trunk or the bare belly. With the gear in, or legs missing, she tilts until something carries her and lies there. The helm then reads **ON HER BELLY**. At a walking pace that costs scratches, at 3 m/s a dent, and more above. **Space** lifts off from there as from the gear. Steer to lean on one leg first, or press **H** to keep hovering with the shoes on the ground. Loaded shoes lock out the drives and end cruise, so press **Space** to move. Allow about 20 extra seconds for a careful final descent from a low hover. The pilot controls touchdown. A dive without braking can disable the drive and rupture the pressure hull.
 5. On Kestrel, press **E** at the side hatch. The outer cover slides aside, the grips extend and the ladder drops to meet the ground. Walk straight over the sill to climb down. To board from outside, aim at the closed cover and press **E**, then walk toward the rungs.
 
 ### Water entry
@@ -562,11 +566,11 @@ Aim at the drive isolator and press **E** to cut propulsion. Cabin power and dia
 | I | | Ignition or cutoff |
 | Mouse wheel | | Raise or lower the speed limit |
 | Left Shift | Move faster | Hold to boost |
-| X | | Hold to brake to a stop and hold position |
+| X | | Tap to brake and hold position |
 | Z | | Toggle cruise. Push in a new direction to keep it, including S for reverse. Z again to coast, X to brake |
 | H | | Lift off or toggle braking and hold |
 | Arrow keys | | Fine yaw and pitch |
-| L | On the Dray: lash down a case or a parked vehicle, or undo the strap | Stow or deploy gear. At 90 m/s it folds by itself and comes down again before a landing. On her belly the legs push the ship up, folded under her they let her down |
+| L | On the Dray: lash down a case or a parked vehicle, or undo the strap | Stow or deploy gear. Check for GEAR 4/4 before landing. On her belly the legs push the ship up, folded under her they let her down |
 | G | | Open or close the stern ramp |
 | R | Connect or disconnect a vehicle's service line in the hold | Level pitch and bank |
 | J | | Align and warp, cancel guidance or exit warp in place |
@@ -599,7 +603,7 @@ Plug in a PlayStation controller with a cable, or pair it, and press any button.
 | **R2** / **L2** | Use what you aim at / look closely | Up / down, by degree | Go / back up, by degree | Set, hold to draw a room / tap to take back, hold to take down |
 | **R1** / **L1** | Next / previous tool | Roll right / left | Look closely / life or navigation | Next place / hold for all parts |
 | **Cross** | Jump, swim up | Cruise | | Jump |
-| **Circle** | Crouch, sink | Hold to brake to a stop and hold. Again to let go | Brake | Tap to put the tool away, hold for a new home |
+| **Circle** | Crouch, sink | Tap to brake and hold. Tap again to let go | Brake | Tap to put the tool away, hold for a new home |
 | **Square** | Use | Use the screens | Use the display. In the outside view nearer or farther | Use, hold to close frames |
 | Hold **Circle**, press **Square** | | | | Send or recall a robot on a frame |
 | **Triangle** | Ride, repair, name. Hold to right a vehicle that rolled over | Leave the chair, hold in flight | Get off | Move a part |
@@ -649,7 +653,7 @@ On Rime and near the poles of milder worlds the sea carries pack ice. It does no
 
 Press **M** to check payload. Choose **Ship** for a breakdown of the mass. The vehicles, their tanks, every fuel cell aboard and freight add to ship mass. While parked, **Flight** shows total mass including onboard water. Heavier ships accelerate and turn more slowly and take longer to brake.
 
-Cutting the engines leaves gravity and air resistance acting on the ship. A nose-first dive carries much more speed to the ground than a broadside fall. Leave room to turn and brake.
+With the engines off, gravity and air resistance still act on Swift. Watch speed and altitude together. In a climb you can keep gaining height as you slow down. In a dive, a nose-first ship cuts through the air more easily than one falling broadside. Restart the engines in time to brake.
 
 A hard ground strike cuts thrust. The engines stay on and **Space** or **H** brings the lift back. Loose soil slows a skid more quickly than exposed rock, and a glancing impact can still carry the ship a long way. A hard crash drives the ship into soil, sand or snow and leaves it there. A ship that hits a cliff falls out of it.
 

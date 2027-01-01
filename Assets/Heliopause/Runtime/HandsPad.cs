@@ -13,7 +13,7 @@ namespace Heliopause
         struct Finger
         {
             internal bool Down, Spent;
-            internal float Since;
+            internal float Since,LastHeld;
             internal int A, B; // Rows this press belongs to, counted from one.
         }
 
@@ -270,21 +270,34 @@ namespace Heliopause
                 bool now=Closed(b);
                 if(now && !f.Down)
                 {
+                    var paused=f;
                     f=new Finger { Down=true, Spent=returning };
                     if(!returning)
                     {
                         if(Covering && !panel && Taken(b)) Overlay(b);
                         else Claim(game,b,ref f);
+                        if(f.A!=0 && f.A==paused.A && CanResume(paused.Since,paused.LastHeld))
+                            f.Since=paused.Since;
                     }
                 }
                 if(!f.Spent && (f.A|f.B)!=0)
                 {
                     float before=f.Since;
-                    if(now) f.Since+=step;
+                    if(now) { f.Since+=step; f.LastHeld=Time.time; }
                     Work(b,f.A,before,f.Since,now);
                     Work(b,f.B,before,f.Since,now);
                 }
-                if(!now) f=default;
+                if(now) continue;
+                // Only a single unfinished flight command can pause. A button with
+                // a tap action has already made its choice on release.
+                if(!f.Spent && f.A>0 && f.B==0 && game.Hull==ShipType.Swift && For(b)==Ctx.Flight &&
+                    Rows[f.A-1].On==Ctx.Flight && f.Since<Rows[f.A-1].Hold && CanResume(f.Since,f.LastHeld) &&
+                    Rows[f.A-1].When?.Invoke(game)!=false)
+                {
+                    f.Down=false;
+                    if(Charging<0) { Charging=f.A-1; Charge=f.Since/Rows[Charging].Hold; }
+                }
+                else f=default;
             }
         }
 

@@ -1239,12 +1239,12 @@ namespace Heliopause
 
     public sealed partial class Instruments
     {
-        // How far a held key has come, under the dot.
+        // Above the dot, clear of the action prompt below it.
         void HoldBar(float x,float h,float share)
         {
             if(share<=0) return;
-            Fill(x-41,h*.5f+22,82,6,new Color(0,0,0,.5f));
-            Fill(x-40,h*.5f+23,80*Clamp01(share),4,Brass);
+            Fill(x-41,h*.5f-28,82,6,new Color(0,0,0,.5f));
+            Fill(x-40,h*.5f-27,80*Clamp01(share),4,Brass);
         }
 
         // The part in hand, what it weighs and what is left, or why it will not go there.

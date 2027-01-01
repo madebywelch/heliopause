@@ -75,18 +75,28 @@ namespace Heliopause
             float reach = FirstRoom.MaxSpan + ShipType.Swift.Port.Contact.magnitude;
             float radius = reach + Spacing;
 
+            // Which rule refused the last place.
+            string refusal = "";
             bool Accept(int x,int z,int draw,out LandingSite site,out (float score,string row) rating)
             {
                 site = default;
                 rating = default;
                 if (x < -edge || x >= edge || z < -edge || z >= edge || x%Spacing != 0 || z%Spacing != 0) return false;
+                refusal = "level ground";
                 if (used.Contains((x >> 8, z >> 8)) || !Fits(x, z, out site)) return false;
+                refusal = "ore in reach";
                 var ore = Strata.AroundLanding(x,z);
                 if (!ore.Ready || ore.Iron>reach) return false;
                 Reserve(null);
                 Current = site;
                 var (score,row) = LandingBake.Rate(site,tiles);
-                if (score<=0 || !room.PoweredStart(site)) return false;
+                refusal = "view";
+                if (score<=0) return false;
+                refusal = "powered start";
+                if (!room.PoweredStart(site)) return false;
+                refusal = "room near the finds";
+                if (!LandingReach.Serves(site)) return false;
+                refusal = "crew berths";
                 if (!FitsCrew(site, SiteSeed(0,x,z))) return false;
                 used.Add((x >> 8, z >> 8));
                 row += FormattableString.Invariant($",{ore.Iron:F1},{ore.Copper:F1},{ore.Quartz:F1},{ore.Graphite:F1},{ore.Oil:F1},{score:F3}");
@@ -97,13 +107,25 @@ namespace Heliopause
 
             if (LandingBake.CheckList)
             {
-                foreach (var (x,z) in places)
+                int failed = 0;
+                for (int i = 0; i < places.Length; i++)
                 {
+                    var (x,z) = places[i];
                     tiles.Clear();
-                    if (!Accept(x,z,0,out var site,out var rating))
-                        throw new Exception($"Listed landing failed at {x},{z}");
-                    yield return (site,rating);
+                    if (Accept(x,z,0,out var site,out var rating)) yield return (site,rating);
+                    else
+                    {
+                        failed++;
+                        Debug.Log($"RELIEF landing {i+1} at {x},{z} fails {refusal}");
+                    }
+                    if (!Fits(x,z,out site) || FitsCrew(site,(uint)i+1)) continue;
+                    failed++;
+                    var trades = new List<int>();
+                    for (int j = 0; j < places.Length; j++)
+                        if (j!=i && Fits(places[j].x,places[j].z,out var other) && FitsCrew(site,(uint)j+1) && FitsCrew(other,(uint)i+1)) trades.Add(j+1);
+                    Debug.Log($"RELIEF landing {i+1} has no crew berths for its own seed, can trade with {string.Join(" ",trades)}");
                 }
+                if (failed>0) throw new Exception($"{failed} listed landings failed");
                 yield break;
             }
 

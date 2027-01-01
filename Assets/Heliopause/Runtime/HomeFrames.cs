@@ -262,6 +262,7 @@ namespace Heliopause
             int n=closing.Waiting(out _);
             var lacks=Missing(closing);
             string hint=ShipHint(closing,lacks);
+            if(hint==null && lacks.Blocks>0) hint=game.StockOffer();
             game.CrewNotice($"{lacks.Words} missing. {n} frame{(n==1?" waits":"s wait")}{(hint!=null?". "+hint:"")}");
         }
         const float Deciding=.6f;
@@ -580,7 +581,7 @@ namespace Heliopause
                 game.Creative && Drawing?(Aimed?$"{Size.w} x {Size.d} cells    Free":"Room")+coat:
                 game.Creative?HomeShape.Name(Kind)+(light?" frame":"")+coat:
                 Drawing?!Aimed || Why is not (HomeRefusal.None or HomeRefusal.Stock or HomeRefusal.Steel)?"Room"+coat:$"{Size.w} x {Size.d} cells    {first.Words} per frame    {Whole.Words} total":
-                HomeShape.Framable(Kind) && !solid?$"{HomeShape.Name(Kind)} frame    {first.Words} now    {(whole-first).Words} to close{coat}":
+                HomeShape.Framable(Kind) && !solid?$"{HomeShape.Name(Kind)} frame    {(light?Price.Kg==0?"Free":Price.Words:first.Words)} now    {(whole-first).Words} to close{coat}":
                 $"{HomeShape.Name(Kind)}    {whole.Words}{coat}";
             string space=counted<25?"":around==0?"Room for no more decks":$"Room for {around} more deck{(around==1?"":"s")}";
             string detail=null;
@@ -710,7 +711,7 @@ namespace Heliopause
                 return place+(Pads(view,fixture)?"     Hold X take up":"     Hold X take down")+$"   {Lifting:0.0}s";
             }
             if(CarryingCase) return (Ready?"Click set     ":"")+"Wheel turn";
-            if(Kit) return (Ready?"Click unfold     ":"")+"Wheel turn     Hold X fold up";
+            if(Kit) return (Ready?"Click unfold     ":"")+$"Wheel turn     Hold X fold up   {Lifting:0.0}s";
             if(moveSite!=null) return (Ready?"Click set down     ":"")+"Wheel turn     F leave it";
             if(rectangle) return "Let go to set it     Z cancel";
             if(stretching) return spread?"Let go to set it":"Pull on";
@@ -735,7 +736,7 @@ namespace Heliopause
                     return line.ToString();
                 }
                 if(!Pads(view,fixture)) Add("F move");
-                Add(Pads(view,fixture)?"Hold X take up":"Hold X take down");
+                Add((Pads(view,fixture)?"Hold X take up":"Hold X take down")+$"   {Lifting:0.0}s");
             }
             else
             {

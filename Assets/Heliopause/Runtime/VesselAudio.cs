@@ -471,6 +471,19 @@ namespace Heliopause
             Pan(carriage,centre);
         }
 
+        // The shoes meet the ground at this closing speed.
+        internal void Touchdown(float speed)
+        {
+            if(Listening && float.IsFinite(speed)) Rooms?.Touchdown(Mathf.Max(0,speed),thuds);
+        }
+
+        // What a boot or a shoe stirs up on this ground.
+        internal static string Surface(GroundBed.Kind kind) => kind switch
+        {
+            GroundBed.Kind.Snow=>"Snow", GroundBed.Kind.Grass=>"Grass", GroundBed.Kind.Mud=>"Mud",
+            GroundBed.Kind.Rock or GroundBed.Kind.Scree=>"Rock", GroundBed.Kind.Gravel=>"Gravel", _=>"Soil"
+        };
+
         // A ramp has come to rest on its toe. The same low weight is under every
         // one, and the ground adds its own voice, a boot's slowed to a ton.
         internal void Thud(Vector3 point,in GroundBed bed,float strength)
@@ -481,12 +494,7 @@ namespace Heliopause
             float gain=game.Settings.cabin*air;
             weight??=Voice();
             crush??=Voice();
-            string surface=bed.Surface switch
-            {
-                GroundBed.Kind.Snow=>"Snow", GroundBed.Kind.Grass=>"Grass", GroundBed.Kind.Mud=>"Mud",
-                GroundBed.Kind.Rock or GroundBed.Kind.Scree=>"Rock", GroundBed.Kind.Gravel=>"Gravel", _=>"Soil"
-            };
-            if(!beds.TryGetValue(bed.Surface,out var takes)) beds[bed.Surface]=takes=new Takes("Footsteps/"+surface,4);
+            if(!beds.TryGetValue(bed.Surface,out var takes)) beds[bed.Surface]=takes=new Takes("Footsteps/"+Surface(bed.Surface),4);
             // Stone rings back. Mud and snow swallow most of it.
             float firm=Mathf.InverseLerp(.012f,0,bed.Bear);
             Cue(weight,thuds.Next(),Mathf.Lerp(.88f,1.08f,firm));

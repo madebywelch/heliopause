@@ -152,6 +152,7 @@ Shader "Heliopause/Hull surface"
             // panel's middle, and which light a lamp gives plus ten for each colour of the cassettes.
             UNITY_INSTANCING_BUFFER_START(Home)
             UNITY_DEFINE_INSTANCED_PROP(float4,_HomeShift)
+            UNITY_DEFINE_INSTANCED_PROP(float4,_HomeDaylight)
             UNITY_DEFINE_INSTANCED_PROP(float4,_HomeRoom)
             UNITY_INSTANCING_BUFFER_END(Home)
             #endif
@@ -227,7 +228,10 @@ Shader "Heliopause/Hull surface"
                 half room=Room(i.world,i.local);
                 bool behind=dot(TransformObjectToWorldNormal(normal),GetWorldSpaceNormalizeViewDir(i.world))<-.12;
                 // A closed room has no sky to mirror either.
-                s.occlusion*=1-.8*room;
+                float4 opening=UNITY_ACCESS_INSTANCED_PROP(Home,_HomeDaylight);
+                float3 gap=i.world-opening.xyz;
+                half daylight=opening.w*saturate(room/.75)/(1+.18*dot(gap,gap));
+                s.occlusion*=1-.8*room*(1-daylight);
                 s.emission=homeGlow;
                 #else
                 // The underside stays dry even when we flip its normal for lighting.
@@ -292,6 +296,10 @@ Shader "Heliopause/Hull surface"
                 #if defined(UNITY_INSTANCING_ENABLED)
                 d.bakedGI+=lerp(half3(1.03,.70,.42),half3(1.15,.63,.29),_HomeEvening)*lerp(home.y,home.w,smoothstep(-.02,.02,ahead))*(1+.7*_HomeEvening);
                 #endif
+                #endif
+                #if defined(UNITY_INSTANCING_ENABLED)
+                // The sky above the opening lights even a wall facing the horizon.
+                if(daylight>0) d.bakedGI+=daylight*max(0,EvaluateAmbientProbe(TransformObjectToWorldDir(float3(0,1,0))));
                 #endif
                 half4 color=UniversalFragmentPBR(d,s,false,true,false,_ClearCoatMask>0,true,false,true);
                 color.rgb=ClampExposed(d.preExposureMultiplier*BlendDistanceFog(color.rgb,i.clip));

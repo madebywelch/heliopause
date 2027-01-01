@@ -284,7 +284,6 @@ namespace Heliopause
             if(!heldDig)
             {
                 locked=mining.Spent=mining.Active=false;
-                mining.Progress=0;
                 advance=false;
                 bends.Clear();
                 sweep=0;
@@ -301,6 +300,12 @@ namespace Heliopause
                 else Look(dt,heldDig,hands?.Held(Act.Pour)==true && !heldDig,out tree);
                 mining.Spent=locked && !mining.Aimed;
                 bool take=hands?.Held(Act.Dig)==true, give=!take && hands?.Held(Act.Pour)==true;
+                // Release the beam immediately. Only the unfinished chip stays, and
+                // only while the ordinary sight line still reaches the same face.
+                if(!locked && mining.Progress>0 && (give || !mining.Aimed || mining.Ore!=chipOre ||
+                    (mining.Point-Scene(anchor)).sqrMagnitude>.14f*.14f ||
+                    !Hands.CanResume(mining.Progress*Beat,lastChip))) mining.Progress=0;
+                if(mining.Aimed && !give) TreePrompt=chipHint;
                 if(CutTree(tree,take,hands,dt)) take=false;
                 if(!take || blocked) { plane=bound=false; grading=null; }
                 if(!take) hollowed=false;
@@ -324,7 +329,12 @@ namespace Heliopause
                 }
             }
             if(Doing!=Work.Take || !mining.Aimed) mining.Active=false;
-            if(!mining.Active) mining.Progress=0;
+            if(mining.Active)
+            {
+                lastChip=Time.time;
+                chipOre=mining.Ore;
+            }
+            else if(!free || heldDig) mining.Progress=0;
             if(!free || hands?.Held(Act.Dig)!=true && hands?.Held(Act.Pour)!=true) GroundLog.Network?.LetGo();
             Hand();
             Lift(dt);
@@ -418,20 +428,25 @@ namespace Heliopause
         internal string TreePrompt { get; private set; }
         bool treeStroke;
         (int x,int z)? cutting;
-        float cutTime;
+        const float FellTime=1.5f;
+        static readonly string chipHint=$"Hold click   Dig   {Beat:0.0}s per piece";
+        static readonly string fellHint=$"Hold click   Fell this tree   {FellTime:0.0}s";
+        float cutTime,lastCut,lastChip;
+        Matter chipOre;
+        internal float DigProgress => cutting.HasValue ? cutTime/FellTime : mining.Progress;
         int cutFrame;
 
-        // A press belongs to one root until release. Sweeping a dig past a trunk
+        // A cut belongs to one root, even across a brief release. Sweeping a dig past a trunk
         // cannot start a cut, and a falling tree cannot uncover a new dig.
         bool CutTree(FloraTrunk tree,bool take,Hands hands,float dt)
         {
             if(!take)
             {
-                cutting=null;
+                if(!tree || cutting!=(tree.x,tree.z) || !Hands.CanResume(cutTime,lastCut)) cutting=null;
                 if(hands!=null)
                 {
                     treeStroke=false;
-                    if(tree) TreePrompt="Click and hold to fell this tree";
+                    if(tree) TreePrompt=fellHint;
                 }
                 return false;
             }
@@ -439,8 +454,8 @@ namespace Heliopause
             {
                 if(!tree || !hands.Down(Act.Dig)) return false;
                 treeStroke=true;
+                if(cutting!=(tree.x,tree.z)) cutTime=0;
                 cutting=(tree.x,tree.z);
-                cutTime=0;
             }
             else if(!tree || cutting!=(tree.x,tree.z) || cutFrame!=Time.frameCount-1)
             {
@@ -448,8 +463,9 @@ namespace Heliopause
                 return true;
             }
             cutFrame=Time.frameCount;
+            lastCut=Time.time;
             cutTime+=dt;
-            if(cutTime<1.5f) TreePrompt="Keep holding to fell this tree";
+            if(cutTime<FellTime) TreePrompt=fellHint;
             else
             {
                 cutting=null;

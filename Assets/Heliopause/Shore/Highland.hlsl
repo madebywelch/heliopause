@@ -161,7 +161,7 @@ float3 HighlandGround(float3 q, Slope s, float footprint, float near, out float4
     float3 up = (q-_TerrainDomain[0].xyz)/(_TerrainDomain[0].w*_WorldShape[0].x)+float3(0,1,0);
     cover = PlantHold(bands.z,up,0,0);
     float3 erosion = Erosion(q,s,footprint);
-    wood = cover.x*WoodShare(q,s,kind,climate,footprint)*(1-near)*(1-.85*erosion.x);
+    wood = cover.x*WoodShare(q,s,kind,climate,footprint)*(1-near);
     // Crowns too small to draw still darken the slope and catch the light.
     float crown = .5;
     [branch] if (footprint<14) crown = lerp(Field(q*.09),.5,smoothstep(3,14,footprint));

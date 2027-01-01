@@ -1907,6 +1907,7 @@ namespace Heliopause
             Shader.SetGlobalVector("_CanopyEye",new Vector4(eye.x,height+eye.y,eye.z,VerticalTreeScale));
             Shader.SetGlobalFloat("_CanopySpan",loaded?span:0);
             Shader.SetGlobalFloat("_TreeShade",tree.mid*Shape);
+            Shader.SetGlobalVector("_SedgeRange",new Vector4(SedgeInner*Distance,SedgeOuter*Distance,0,0));
             if(!loaded) return;
             if(changed)
             {

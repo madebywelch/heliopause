@@ -420,7 +420,14 @@ namespace Heliopause
                     n+=step.y;
                     break;
                 }
-                Place(p,e,n,b.heading[s]);
+                if(!landed && p.Species!=FaunaKinds.Ledgehorn)
+                {
+                    // Rove already put the animal here. Read the bed even in water,
+                    // regardless of whether we would choose this spot for a step.
+                    Support(e,n,FaunaTemper.Of(p.Species).Foot.Wet(float.PositiveInfinity),out float ground,out var up);
+                    Introduce(p,e,n,ground,up,b.heading[s]);
+                }
+                else Place(p,e,n,b.heading[s]);
                 ref var a=ref animals[Count-1];
                 ref var q=ref a.pose;
                 q.Speed=b.pace[s].magnitude;

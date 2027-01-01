@@ -392,6 +392,26 @@ namespace Heliopause
             yield return Look("swift-leg",At(4.4f,1.0f,5.6f),At(1.4f,.5f,3.5f),36);
             yield return Look("swift-belly",At(4.2f,.35f,3.4f),At(-.2f,.7f,-.4f),60);
             yield return Look("swift-top",At(6.5f,7.5f,7.5f),At(0,1.8f,0),36);
+            // Once round her, three metres from the skin, door open. "swift-round" by day, "swift-round-dusk" with lamps.
+            IEnumerator Round(string label)
+            {
+                if(!Asked(label)) yield break;
+                var stands=new (string side,float x,float z)[]
+                {
+                    ("bow",0,7.5f),("bow-starboard",3.9f,6.2f),("starboard",5.2f,0),("stern-starboard",3.9f,-6.6f),
+                    ("stern",0,-8),("stern-port",-3.9f,-6.6f),("port",-5.2f,0),("bow-port",-3.9f,6.2f)
+                };
+                foreach(var (side,x,z) in stands)
+                {
+                    yield return Frames(4);
+                    game.enabled=false;
+                    rig.Set(state);
+                    Open();
+                    rig.Pose();
+                    yield return Photograph($"{label}-{side}",At(x,1.72f,z),At(0,1.35f,.35f*z),68,true);
+                }
+            }
+            yield return Round("swift-round");
             // Shape review
             foreach(float away in new[]{30f,80})
             {
@@ -444,13 +464,14 @@ namespace Heliopause
             // Where one level hands over to the next, and from far away.
             foreach(float away in new[]{8f,15,30,80,200}) yield return Look($"swift-{away:0}m",At(.67f*away,1.75f+.02f*away,.74f*away),At(0,1.7f,0),Mathf.Clamp(1000/away,4,42),Open);
             foreach(float away in new[]{30f,80,150}) yield return Look($"swift-plain-{away:0}m",At(.67f*away,1.75f+.02f*away,.74f*away),At(0,1.7f,0),60,Open);
-            if(Asked("swift-low-sun") || Asked("swift-from-behind") || Asked("swift-low-port"))
+            if(Asked("swift-low-sun") || Asked("swift-from-behind") || Asked("swift-low-port") || Asked("swift-round-dusk"))
             {
                 BinarySystem.Reset(DuskEpoch());
                 yield return Frames(90);
                 yield return Look("swift-low-sun",At(10.1f,1.75f,11.3f),At(.3f,1.7f,-.05f),24.3f,Open);
                 yield return Look("swift-from-behind",At(9.3f,2.35f,-11.6f),At(.15f,1.72f,-.25f),24.3f,Open);
                 yield return Look("swift-low-port",At(-10.1f,1.75f,10.3f),At(-.3f,1.7f,-.05f),25);
+                yield return Round("swift-round-dusk");
             }
             if(Asked("swift-night") || Asked("swift-night-helm") || Asked("swift-night-cabin"))
             {

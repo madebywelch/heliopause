@@ -569,12 +569,43 @@ namespace Heliopause
             (left,tick,gap)=(2,5,2);
         }
 
+        // Speed sets the level, the ground the tone. Full descent of Swift is 1.8 m/s,
+        // her struts are rated for 3 and the legs shear at 6, where the crash takes over.
+        internal static float Force(float speed) => Mathf.Sqrt(Mathf.InverseLerp(.2f,4.5f,speed));
+        internal static float Knock(float force,float firm) => Mathf.Lerp(.06f,.5f,force)*Mathf.Lerp(.6f,1,firm);
+        internal static float Stir(float force) => Mathf.Lerp(.1f,.8f,force);
+        internal static float Ring(float force,float firm) => Mathf.Lerp(.82f,1.08f,firm)-.06f*force;
+        internal static float Bright(float force,float firm) => 500*Mathf.Pow(18,firm)*Mathf.Lerp(.6f,1,force);
+
+        readonly System.Collections.Generic.Dictionary<string,Takes> grounds=new();
+        float touched=-100, landed;
+
+        // The shoes meet the ground. The settling of the struts follows once they carry her.
+        internal void Touchdown(float speed,Takes thuds)
+        {
+            // She rocks from shoe to shoe. Only a harder blow is heard again at once.
+            if(Time.time-touched<.8f && speed<=landed+.5f) return;
+            int foot=0;
+            for(int i=1;i<LandingGear.Feet.Length;i++)
+                if(!game.damage.LegIntact(foot) || game.damage.LegIntact(i) &&
+                    (game.Rotation*LandingGear.Feet[i]).y<(game.Rotation*LandingGear.Feet[foot]).y) foot=i;
+            var at=LandingGear.Feet[foot];
+            float firm=Footprints.Firmness(game,at,out string surface), force=Force(speed), tone=Bright(force,firm);
+            (touched,landed)=(Time.time,speed);
+            if(!grounds.TryGetValue(surface,out var takes)) grounds[surface]=takes=new Takes("Footsteps/"+surface,4);
+            Strike(thuds.Next(),at,Knock(force,firm),Ring(force,firm),tone);
+            // A boot's voice slowed to the weight of a ship.
+            Strike(takes.Next(),at,Stir(force),Mathf.Lerp(.46f,.60f,firm),3*tone);
+        }
+
         void Structure(Squall sky,float dt)
         {
             bool flying=game.InOrbit || game.Hovering;
             if(aloft && !flying && !game.Afloat && creak<=0 && game.damage.LegsIntact>0)
             {
-                Strike(settles.Next(),LandingGear.Feet[random.Next(LandingGear.Feet.Length)],VesselAudio.Answer,1);
+                // The struts hiss as much as they had to take. Without a touchdown of our own, as a guest, in full.
+                float taken=Time.time-touched<20 ? Mathf.Lerp(.35f,1,Force(landed)) : 1;
+                Strike(settles.Next(),LandingGear.Feet[random.Next(LandingGear.Feet.Length)],VesselAudio.Answer*taken,1);
                 (left,tick,gap)=(6+random.Next(3),1.5f,1.4f);
             }
             aloft=flying;
@@ -607,14 +638,14 @@ namespace Heliopause
 
         // Frame noise reaches the boots of anyone aboard. Outside, only the
         // air beside the skin can carry it.
-        void Strike(AudioClip clip,Vector3 at,float gain,float pitch)
+        void Strike(AudioClip clip,Vector3 at,float gain,float pitch,float tone=22000)
         {
             if(!clip || owner.Playing>=VesselAudio.Voices) return;
             float path=Exposed(at,out float cutoff);
             // Struck metal is the frame, so conduction keeps more of it.
             if(!game.Exterior && !game.Outside && Contact) path=Mathf.Max(path,.34f);
             gain*=path*game.Settings.cabin;
-            PlayStrike(clip,at,gain,pitch,Mathf.Max(game.Passage.Indoors?60:420,cutoff));
+            PlayStrike(clip,at,gain,pitch,Mathf.Min(tone,Mathf.Max(game.Passage.Indoors?60:420,cutoff)));
         }
 
         void PlayStrike(AudioClip clip,Vector3 at,float gain,float pitch,float cutoff)

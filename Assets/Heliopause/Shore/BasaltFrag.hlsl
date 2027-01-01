@@ -35,6 +35,7 @@
 
             TEXTURE2D(_FlowerSites);
             float4 _FlowerWindow, _FlowerRing;
+            float2 _SedgeRange;
 
             float FlowerCover(float2 xz, float dist, float2 dx, float2 dy)
             {
@@ -794,17 +795,26 @@
                             *(1-smoothstep(85,170,dist));
                         albedo *= lerp(1,SortedFrost(axis.xy,i.normal.xz,gritBand,block,footprint),frozen);
                     }
-                    // As individual ribbon sedges recede, the daylight catches
-                    // their tips. Groundwork carries their actual habitat weight.
-                    // These two fields already resolve tillers and tussocks at
-                    // different scales and filter down at grazing angles.
+                    // Replace the blades as they thin on this plant setting.
+                    // Keep the ground between clumps visible at every range.
                     [branch] if (Highland(_WorldVariant))
                     {
-                        float head = smoothstep(.22,.80,.54*split.a+.34*block.r+.12*gritBand.a);
-                        float3 sedge = lerp(float3(.043,.071,.022),float3(.294,.388,.087),head);
-                        meadow = smoothstep(12,30,dist)*(1-smoothstep(74,165,dist));
+                        meadow = smoothstep(.55*_SedgeRange.x,max(1,.94*_SedgeRange.y),dist)*(1-smoothstep(74,165,dist));
                         meadow *= turf*hold.z*(1-saturate(turned+pool))*(1-smoothstep(.42,.60,bands.x));
-                        albedo = lerp(albedo,sedge*(.75+.47*pores)*(1-.26*_RainAmount),meadow);
+                        [branch] if (meadow>0)
+                        {
+                            // Same two spherical fields as FloraField.GrassPocket.
+                            // Average each band as a grazing pixel spans its cells.
+                            float3 rootPoint = ArcPoint(seaUV);
+                            float span = max(length(arcX),length(arcY));
+                            float clump = lerp(Field(RotateBand(rootPoint)*.27),.5,smoothstep(2,6,span));
+                            float tiller = lerp(Field(rootPoint*.93),.5,smoothstep(.6,1.8,span));
+                            float stand = smoothstep(.31,.65,.54*clump+.46*tiller+.18*(i.cover.x-.8));
+                            float head = smoothstep(.28,.74,.54*split.a+.34*block.r+.12*gritBand.a);
+                            float3 sedge = lerp(float3(.033,.057,.018),float3(.164,.219,.056),head);
+                            sedge *= (.68+.60*pores)*(1-.26*_RainAmount);
+                            albedo = lerp(albedo,lerp(.74*albedo,sedge,stand),meadow);
+                        }
                         gloss = lerp(gloss,.12,meadow);
                         [branch] if (_FlowerWindow.w>0 && _WorldVariant==0 && dist>.75*_FlowerRing.z && dist<_FlowerRing.w+6)
                         {
@@ -1081,8 +1091,22 @@
                 // Light scatters off suspended salt spray at grazing angles.
                 float sheen = smoothstep(.05,.20,reflection.y) * (1-smoothstep(.35,.80,reflection.y));
                 skyColor += daylight*float3(.18,.24,.31)*sheen*(.32+.76*cavities);
-                float3 color = (skyColor*fresnel*(1-hall*wetRock)*(.48+.44*gloss)*(1-.65*blanket*(1-max(max(pool,glaze),.72*seep))) + albedo*daylight*float3(.36,.46,.62))
-                             * (.38 + shade*.62) * (1-.88*covered)*shelter;
+                float under = strand && above>0 ? max(0,tide.thickness) : 0;
+                float3 diffuseSky = albedo*daylight*float3(.36,.46,.62);
+                float exposure = (.38 + shade*.62) * (1-.88*covered)*shelter;
+                float3 color = (skyColor*fresnel*(1-hall*wetRock)*(.48+.44*gloss)*(1-.65*blanket*(1-max(max(pool,glaze),.72*seep))) + diffuseSky)*exposure;
+                // Keep dark soil above the toe of the film curve in clear daytime
+                // shade. Ease off where reflected sky already lights the surface.
+                // Only intact outdoor ground receives the extra diffuse skylight.
+                if (_WorldVariant==0 && !Dug(i.ground) && under<=0)
+                {
+                    float clearDay = smoothstep(.04,.36,_LocalSun.x)*_LocalSun.z*(1-_LocalSun.w);
+                    float shadow = (1-sun.shadowAttenuation)*(1-covered)*ground;
+                    float indirect = dot(color,float3(.2126,.7152,.0722))/.035;
+                    // Limit the gain on very dark materials even in full shadow.
+                    float fillGain = min(1.6,2.9/(1+indirect*indirect));
+                    color += diffuseSky*(exposure*clearDay*shadow*fillGain);
+                }
                 color += wake*float3(.065,.14,.31)*(.34+.66*pool)*(cavities+.23);
                 color *= open;
                 // In a shallow cut, daylight still reaches the underside of the lip
@@ -1113,7 +1137,6 @@
                 #else
                 sun.shadowAttenuation *= tread.sun*litter.shade;
                 #endif
-                float under = strand && above>0 ? max(0,tide.thickness) : 0;
                 if (under>0) sun.shadowAttenuation *= Caustic(local.xz,under,sunward,footprint);
                 color *= .5+.5*litter.shade;
                 color += SurfaceLight(sun,surface,worldNormal,view,albedo,0)*ao.directAmbientOcclusion;
@@ -1124,7 +1147,8 @@
                 if (crystal.shine>.002)
                 {
                     facet = TransformObjectToWorldNormal(crystal.facet);
-                    color += OreGlint(crystal,sun,worldNormal,facet,view)+skyColor*crystal.metal*(.30*crystal.shine*open)*ao.indirectAmbientOcclusion;
+                    float3 oreSky = .30*skyColor + daylight*crystal.skySpread*smoothstep(.12,.76,_CloudLayer.z);
+                    color += OreGlint(crystal,sun,worldNormal,facet,view)+oreSky*crystal.metal*(crystal.shine*open)*ao.indirectAmbientOcclusion;
                 }
 
                 #if defined(_ADDITIONAL_LIGHTS) || USE_CLUSTER_LIGHT_LOOP

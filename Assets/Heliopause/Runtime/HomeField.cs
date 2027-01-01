@@ -207,6 +207,7 @@ namespace Heliopause
             const int Initial=8;
             internal Matrix4x4[] Pose=new Matrix4x4[Initial];
             internal Vector4[] Shift=new Vector4[Initial], Room=new Vector4[Initial];
+            internal Vector4[] Daylight;
             readonly List<MaterialPropertyBlock> blocks=new();
             static readonly Vector4[] slice=new Vector4[Batched];
             internal int Count;
@@ -218,6 +219,7 @@ namespace Heliopause
                 Array.Resize(ref Pose,Pose.Length*2);
                 Array.Resize(ref Shift,Pose.Length);
                 Array.Resize(ref Room,Pose.Length);
+                if(Daylight!=null) Array.Resize(ref Daylight,Pose.Length);
             }
 
             internal MaterialPropertyBlock Block(int index)
@@ -230,6 +232,11 @@ namespace Heliopause
                 blocks[index].SetVectorArray("_HomeShift",slice);
                 Array.Copy(Room,from,slice,0,n);
                 blocks[index].SetVectorArray("_HomeRoom",slice);
+                if(Daylight!=null)
+                {
+                    Array.Copy(Daylight,from,slice,0,n);
+                    blocks[index].SetVectorArray("_HomeDaylight",slice);
+                }
                 return blocks[index];
             }
         }
@@ -1944,6 +1951,24 @@ namespace Heliopause
         (Vector3,Vector3,float,Vector3,Quaternion,int,int,bool heron) shown;
         int edition;
 
+        // A field kit has one door. Only its own six panels receive sky through it.
+        readonly Dictionary<ushort,Vector4> daylight=new();
+
+        void ShelterLight(View v,Matrix4x4 frame)
+        {
+            daylight.Clear();
+            foreach(var d in v.Doors)
+            {
+                if(d.Fitting!=0 || d.Aperture<=0 || d.Outer!=HomeAir.Outdoors ||
+                    !v.Site.Parts.TryGetValue(d.Key,out var part) || part.Kind!=HomeKind.FieldDoor ||
+                    !HomeShape.Beside(d.Key,part.Is(HomePart.Flipped)?1:0,out var cell)) continue;
+                var centre=frame.MultiplyPoint3x4(HomeShape.Centre(d.Key)+Vector3.up*1.03f);
+                var opening=new Vector4(centre.x,centre.y,centre.z,SmoothStep(0,1,d.Aperture));
+                daylight[cell]=daylight[(ushort)(cell+(1<<10))]=opening;
+                for(int side=0;side<4;side++) daylight[HomeShape.Edge(cell,side,HomeShape.Storey(cell))]=opening;
+            }
+        }
+
         void Sort()
         {
             foreach(var set in new[]{solid,shade}) foreach(var b in set) if(b!=null) b.Count=0;
@@ -1961,6 +1986,7 @@ namespace Heliopause
                 if(!v.Root || v.Stale && v.Closing.Count>0) Rebuild(v);
                 Pose(v);
                 var frame=Matrix4x4.TRS(v.Root.position,v.Root.rotation,Vector3.one);
+                ShelterLight(v,frame);
                 int room=RoomAt(v.Site,Quaternion.Inverse(v.Root.rotation)*(eye-v.Root.position));
                 int count=v.Pieces.Count+(v.Yard?.Skins.Count??0);
                 for(int j=0;j<count;j++)
@@ -1995,7 +2021,10 @@ namespace Heliopause
                         item.Room.w=-1;
                     }
                     if(piece.Dark) item.Room.w=2;
-                    Push(solid,(int)piece.Part*HomeParts.Levels+level,pose,item);
+                    Vector4 opening=default;
+                    if(piece.Part is Part.FieldWall or Part.FieldFloor or Part.FieldDoor or Part.FieldRoof or Part.FieldLeaf)
+                        daylight.TryGetValue(piece.Key,out opening);
+                    Push(solid,(int)piece.Part*HomeParts.Levels+level,pose,item,opening);
                 }
             }
         }
@@ -2068,13 +2097,15 @@ namespace Heliopause
             return Matrix4x4.TRS(at,up*Quaternion.Euler(side*88*(1-raised),0,0)*Quaternion.Inverse(up),Vector3.one)*Matrix4x4.Translate(-at);
         }
 
-        static void Push(Batch[] set,int index,in Matrix4x4 pose,in Piece piece)
+        static void Push(Batch[] set,int index,in Matrix4x4 pose,in Piece piece,Vector4 opening=default)
         {
             var b=set[index]??=new Batch();
             if(b.Count==b.Pose.Length) b.Grow();
             b.Pose[b.Count]=pose;
             b.Shift[b.Count]=piece.Shift;
             b.Room[b.Count]=piece.Room;
+            if(opening.w>0) b.Daylight??=new Vector4[b.Pose.Length];
+            if(b.Daylight!=null) b.Daylight[b.Count]=opening;
             b.Fresh=true;
             b.Count++;
         }

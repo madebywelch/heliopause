@@ -131,6 +131,7 @@ namespace Heliopause
         internal HomeAnchor Anchor;
         internal string Name="";
         internal bool Unsettled=true;
+        internal bool KeepSavedLevel;
         internal readonly Dictionary<ushort,HomePart> Parts=new();
         internal readonly Dictionary<ushort,HomeFitting> Fittings=new();
         internal readonly Dictionary<ushort,FloraStarterTray> Beds=new();
@@ -556,6 +557,7 @@ namespace Heliopause
         {
             sites.RemoveAll(s=>s.Id==site.Id);
             sites.Add(site);
+            site.KeepSavedLevel=true;
             Bear(site,world);
             site.Yardwork(world);
             Settle(site);
@@ -642,11 +644,16 @@ namespace Heliopause
             Spans(site,world.Ground,spans);
             foreach(var s in spans) risen|=level<s.low-.001f;
             int best=Held(spans,level);
+            // Waking a saved home over an old pit is not a new excavation.
+            // Keep its height until a deck finds support again. Recompute
+            // bearings even in the meantime so edits use the real ground.
+            if(best>0) site.KeepSavedLevel=false;
             bool moved=false;
             if(spans.Count>0 && (risen || best==0))
                 foreach(var s in spans)
                     foreach(float l in new[]{s.low+.01f,s.high-.01f})
                     {
+                        if(site.KeepSavedLevel && l<level) continue;
                         int held=Held(spans,l);
                         if(held<best || held==best && (!moved || Mathf.Abs(l-level)>=Mathf.Abs(site.Anchor.Level-level))) continue;
                         best=held;

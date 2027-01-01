@@ -225,7 +225,7 @@ namespace Heliopause
             if(runner || bed.carrier==-1)
             {
                 lift=true;
-                hint+="     Hold E   Lift runner";
+                hint+=$"     Hold E   Lift runner   {Expedition.Digging:0.0}s";
                 MarkBed(bed.ReedOriginX+at.x,bed.ReedOriginZ+at.z,BedMark.Lift);
             }
             if(wet && Ready(bed,runner,at,root.Scale,BinarySystem.Time))

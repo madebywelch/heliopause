@@ -254,13 +254,20 @@ namespace Heliopause
 
         // Patrols run after the survey has moved on to another square. Use
         // the full list here, since a border can reach across a square edge.
-        internal static float PatrolRadius(double east,double north,float reach)
+        internal static float PatrolRadius(double east,double north,float reach,float dirE=0,float dirN=0)
         {
             foreach(var (x,z) in LandingSite.Clearings)
             {
                 if(Math.Abs(x-east)>=reach+Glade) continue;
-                float distance=Apart(x-east,LifeLand.Nearest(z,north)-north);
-                reach=Math.Min(reach,Math.Max(0,distance-Glade));
+                double dx=x-east,dz=LifeLand.Nearest(z,north)-north;
+                float distance=Apart(dx,dz);
+                if(distance>=reach+Glade) continue;
+                if(distance<=Glade) return 0;
+                // Cut each ray at the tangent on the bed side of the clearing.
+                // Two posts on this side keep the whole walk between them clear.
+                // Without a direction, keep the den inside the safe inner circle.
+                float toward=dirE==0 && dirN==0?1:(float)((dx*dirE+dz*dirN)/distance);
+                if(toward>0) reach=Math.Min(reach,(distance-Glade)/toward);
             }
             return reach;
         }

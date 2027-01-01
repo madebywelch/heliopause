@@ -1554,6 +1554,8 @@ namespace Heliopause
             bool scrapes=section==0 && approach<=5 && slide.sqrMagnitude>9;
             bool gentle=supported && upright && approach>=0 && (Tumbling ? !asked && approach<1 && slide.sqrMagnitude<1 && AngularVelocity.sqrMagnitude<.04f :
                 approach<=HullDamage.GearLimit && slide.sqrMagnitude<36);
+            // Shoes that arrive sliding or too fast for the struts. A leg that shears is a crash.
+            if(first && Active && section>=2 && section<=5 && approach<=HullDamage.ShearSpeed) game.sounds.Touchdown(approach);
             if(gentle)
             {
                 if(first)

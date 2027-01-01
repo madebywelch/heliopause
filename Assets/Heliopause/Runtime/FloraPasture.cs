@@ -591,7 +591,7 @@ namespace Heliopause
             else if(move.carrier==-2) prompt="E   Press soil around "+move.Name;
             else
             {
-                prompt="Hold E   Lift "+move.Name+" with soil";
+                prompt=$"Hold E   Lift {move.Name} with soil   {Expedition.Digging:0.0}s";
                 if(sedges.TryGetValue(move.Donor,out var plug))
                 {
                     prompt+=plug.composted?"     Composted":!plug.suitable?"     Wilting":plug.Rooted(game.EcologyTime)?"     Rooted":"     Taking root";
@@ -745,7 +745,7 @@ namespace Heliopause
 
     public sealed partial class Expedition
     {
-        const float Digging=.6f;
+        internal const float Digging=.6f;
         Change sedgeMove;
         RaycastHit sedgeHit;
         ReedAction reedAction;
@@ -932,7 +932,8 @@ namespace Heliopause
 
         // How far the held key has loosened the roots, 0 when nobody digs.
         internal float Uprooting { get; private set; }
-        Site uprooted;
+        float lastDig;
+        (Site donor,Site bed,int revision) uprooted;
         bool liftingReed;
         float wiltTold=float.NegativeInfinity;
 
@@ -996,7 +997,7 @@ namespace Heliopause
             if(move.carrier>=0 || liftReed)
             {
                 // Lifting takes a hold that began on this tuft. A tap only shows the bar.
-                uprooted=move.kind==Change.Reed?move.Donor:move.Bed;
+                uprooted=(move.Donor,move.Bed,move.revision);
                 liftingReed=move.kind==Change.Reed;
                 Uprooting=.001f;
                 Tools.Touch.Begin(sedgeHit);
@@ -1015,15 +1016,29 @@ namespace Heliopause
             Tools.Touch.Then(()=>weather.GetComponent<FloraField>().MoveSedge(move));
         }
 
-        void Uproot(bool held,float dt)
+        // Consume a renewed press here so HandleSedge cannot start a second lift.
+        bool Uproot(bool held,float dt)
         {
-            if(Uprooting<=0) return;
-            if(!held || focus!=Use.Sedge || sedgeMove.kind!=(liftingReed?Change.Reed:Change.Sedge) ||
-                (liftingReed?!liftReed || sedgeMove.Donor!=uprooted:sedgeMove.carrier<0 || sedgeMove.Bed!=uprooted)) { Uprooting=0; return; }
+            if(Uprooting<=0) return false;
+            if(focus!=Use.Sedge || PlantChoices || sedgeMove.kind!=(liftingReed?Change.Reed:Change.Sedge) ||
+                (liftingReed?!liftReed:sedgeMove.carrier<0) || uprooted!=(sedgeMove.Donor,sedgeMove.Bed,sedgeMove.revision))
+            {
+                Uprooting=0;
+                return false;
+            }
+            if(!held)
+            {
+                if(!Heliopause.Hands.CanResume(Uprooting*Digging,lastDig)) Uprooting=0;
+                return false;
+            }
+            lastDig=Time.time;
             Uprooting+=dt/Digging;
-            if(Uprooting<1) return;
-            Uprooting=0;
-            LiftPlant();
+            if(Uprooting>=1)
+            {
+                Uprooting=0;
+                LiftPlant();
+            }
+            return true;
         }
 
         void LiftPlant()

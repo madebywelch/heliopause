@@ -56,8 +56,6 @@ namespace Heliopause
         // family, the seat and the clock. Seats are he, she and the calf.
         internal static void ShyPlan(uint herd,int seat,double homeEast,double homeNorth,double now,float years,out double east,out double north,out FaunaAct act)
         {
-            // The surveyed bed is clear of landings. Keep the whole circuit,
-            // including the straight walks between posts, on the same side.
             float border=LifeAtlas.PatrolRadius(homeEast,homeNorth,Border);
             float Unit(uint k) => Herd.Vigilance(unchecked(herd*747796405u+k*2654435761u));
             (double,double) Spot(uint k,float least,float most)
@@ -117,11 +115,13 @@ namespace Heliopause
             (double,double) Post(int k)
             {
                 float a=Tau*(k+.5f*Unit(200+(uint)k))/posts,best=-1;
+                float dx=Sin(a),dz=Cos(a);
+                float reach=border<Border?LifeAtlas.PatrolRadius(homeEast,homeNorth,Border,dx,dz):Border;
                 double e=0,n=0;
                 for(int i=0;i<3;i++)
                 {
-                    float r=border*(.96f-.13f*i);
-                    double x=homeEast+r*Sin(a),z=homeNorth+r*Cos(a);
+                    float r=reach*(.96f-.13f*i);
+                    double x=homeEast+r*dx,z=homeNorth+r*dz;
                     float c=Cover(x,z)-.08f*i;
                     if(c<=best) continue;
                     best=c; e=x; n=z;

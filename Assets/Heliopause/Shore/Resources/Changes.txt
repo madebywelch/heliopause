@@ -1,3 +1,21 @@
+0524
+- Vesper's grass thins into matching patches in the distance
+- Daylight now reaches inside through an open shelter door
+- Homes no longer sink into old pits when you load a save
+- Ground is easier to see in daylight under Vesper's trees and rocks
+- Woods on Vesper's ridges stay visible as you fly away
+- Scattered herds follow the slope when they stop in shallow water
+- The Builder shows free wall frame swaps for doors and windows
+- Short of blocks? The Builder shows where to buy more at SITE
+- Spot Ferndivers near more Swift landings on Vesper's new land
+- See hold progress and pick up where you left off after a brief slip
+- Distant graphite ledges catch more silver light in rain
+- Swift's landing sounds like the ground and your speed
+- Swift's leg mounts are teal, and the beam under her door is matt
+- Swift's guide shows when to brake and hold C or L2 to land
+- The hand lamp dims near walls so you can see the detail
+- Large rocks stay solid when you dig down beside them
+
 0523
 - Flying low over Keepnut patches uses less memory
 - Meet Ferndivers near more wooded landings on Vesper

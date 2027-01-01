@@ -65,6 +65,14 @@ namespace Heliopause
             beam.transform.LookAt(eye.position+eye.forward*far,eye.up);
             reached=Mathf.Lerp(reached,far,1-Mathf.Exp(-9*dt));
             beam.intensity=Mathf.Clamp(3.2f*reached*reached,5,260);
+            // At arm's length the lens is much nearer the wall than the eye.
+            // Fade back to the walking beam by three metres.
+            if(Current==Tool.Lamp && reached<3)
+            {
+                float forward=Vector3.Dot(beam.transform.position-eye.position,eye.forward);
+                float gap=Mathf.Max(.2f,reached-forward);
+                beam.intensity=Mathf.Lerp(3.2f*gap*gap,beam.intensity,Mathf.SmoothStep(0,1,(reached-1.25f)/1.75f));
+            }
         }
 
         // Wide enough to walk by, bright enough for a cave. Only the holder's own lamp throws shadows.

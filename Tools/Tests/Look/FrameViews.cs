@@ -142,7 +142,9 @@ namespace Heliopause
             yield return Down(Key.E);
             for(int i=0;i<400 && !game.Message.Contains("missing");i++) yield return frames(1);
             int waits=site.Waiting(out _), due=site.Owed.Blocks;
-            Require(waits is >6 and <20 && game.Message==$"{due-Ledger.Stock(0)} blocks missing. {waits} frames wait",$"the stock runs out in the middle and one line says so, {game.Message}");
+            Require(waits is >6 and <20 && game.Message.StartsWith($"{due-Ledger.Stock(0)} blocks missing. {waits} frames wait. ") &&
+                game.Message.Contains("SITE") && game.Message.Contains("Helm map > Ship") &&
+                game.Message.EndsWith("10 crates (300 blocks) for 360 cr"),$"the shortage points to the block offer, {game.Message}");
             yield return hold("home-frame-short");
             press(Array.Empty<Key>());
             yield return frames(3);

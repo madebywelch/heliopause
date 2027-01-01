@@ -239,7 +239,7 @@ namespace Heliopause
             else if(game.damage.Surveying && pad.Staying) Strip($"{Hands.Sign(Btn.Circle)}   Close the scan",h-57,w);
             if(pad.Charging<0) return;
             var row=Hands.Rows[pad.Charging];
-            string held=$"{Hands.Sign(game.Settings.Physical(pad.Context,row.Btn))}   {row.Label}";
+            string held=$"{Hands.Sign(game.Settings.Physical(pad.Context,row.Btn))}   {row.Label}   {row.Hold:0.##}s";
             Strip(held,h*.5f+48,w);
             Fill(w*.5f-70,h*.5f+87,140,4,line);
             Fill(w*.5f-70,h*.5f+87,140*pad.Charge,4,amber);

@@ -26,6 +26,7 @@ def run():
     if sys.argv[1:] in (["--landings"], ["--check-landings"]):
         check = "LandingBake"
         files[Path("Assets/Heliopause/Runtime/FirstRoom.cs")] = (HERE.parent / "Home/FirstRoom.cs").read_bytes()
+        files[Path("Assets/Heliopause/Runtime/LandingReach.cs")] = (HERE.parent / "Ores/LandingReach.cs").read_bytes()
     if sys.argv[1:] == ["--start-life"]:
         check = "StartLife"
     if sys.argv[1:] == ["--rocks"]:
@@ -33,6 +34,10 @@ def run():
     if sys.argv[1:] == ["--mouths"]:
         check = "MouthChecks"
     source = HERE
+    if sys.argv[1:] == ["--reach"]:
+        check = "LandingReach"
+        source = HERE.parent / "Ores"
+        files[Path("Assets/Heliopause/Runtime/FirstRoom.cs")] = (HERE.parent / "Home/FirstRoom.cs").read_bytes()
     if sys.argv[1:] == ["--dawnflush"]:
         check = "DawnflushChecks"
         source = HERE.parent / "Flora"
@@ -69,8 +74,10 @@ def run():
                    HELIOPAUSE_SAVE_ROOT=str(root), HELIOPAUSE_OLD_SAVES=str(HERE.parent / "Journey/Saves"))
         if sys.argv[1:] == ["--check-landings"]:
             env["VESPER_CHECK_LIST"] = "1"
-        if check in ("LandingBake", "StartLife"):
+        if check in ("LandingBake", "LandingReach", "StartLife"):
             env["HELIOPAUSE_SHIP"] = "Swift"
+        if check == "LandingReach":
+            env["HELIOPAUSE_VARIED_LANDINGS"] = "1"
         try:
             code = verify.unity(cmd, env, int(os.getenv("UNITY_TIMEOUT", "600")))
         except RuntimeError:

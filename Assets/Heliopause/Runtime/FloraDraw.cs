@@ -169,6 +169,9 @@ namespace Heliopause
                 }
                 coverage*=arrival;
                 if(coverage<=0) return false;
+                // Thin blades along each tuft's own approach to the horizon.
+                // Keep submission and the flower handoff at their old distances.
+                if(meadow && !plant.bloom) coverage*=1-.62f*Blend(.48f,1,reach);
                 float metres=math.sqrt(distance);
                 // Resolve the individual succulent leaves only inside a few
                 // strides. Their dense skin becomes relief a little farther out.

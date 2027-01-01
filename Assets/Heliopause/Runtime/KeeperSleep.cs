@@ -164,6 +164,8 @@ namespace Heliopause
             var load=pair.Load;
             carrier.Show(load,SleepingRig(load));
         }
+        internal const float PairSeconds=2;
+        float lastPairWork;
         internal float SleepProgress { get; private set; }
         internal readonly struct PairReach
         {
@@ -330,10 +332,11 @@ namespace Heliopause
             var ray=new Ray(eye.position,eye.forward);
             var feet=game.transform.position;
             int frame=Time.frameCount;
-            if(holding!=0 && (lastHold!=frame-1 || (feet-stopped).sqrMagnitude>.0001f))
-                held=false;
+            bool moved=holding!=0 && (lastHold!=frame-1 || (feet-stopped).sqrMagnitude>.0001f);
             lastHold=frame;
-            if(!held || dt<=0 || game.Feet.Momentum.sqrMagnitude>.0025f ||
+            bool paused=!held && !pressed && !bedPressed && !atSand && game.AimingAtPair &&
+                Hands.CanResume(SleepProgress*PairSeconds,lastPairWork);
+            if(moved || (!held && !paused) || dt<=0 || game.Feet.Momentum.sqrMagnitude>.0025f ||
                 !sand && !ReachPair(holding,ray,feet,guest?crew.LocalPeer:0,out reach) ||
                 holding!=0 && !heldPair.Same(reach))
             {
@@ -346,13 +349,15 @@ namespace Heliopause
                 SleepProgress=0;
                 return;
             }
+            if(paused) return;
+            lastPairWork=Time.time;
             if(holding==0)
             {
                 stopped=feet;
                 heldPair=reach;
                 if(guest) net?.Request(holding,false,reach);
             }
-            SleepProgress+=Mathf.Min(.1f,dt)*.5f;
+            SleepProgress+=Mathf.Min(.1f,dt)/PairSeconds;
             if(SleepProgress<1) return;
             if(sand) game.FinishSand(reach);
             else if(guest) net?.Request(holding,true);

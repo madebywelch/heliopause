@@ -57,7 +57,9 @@ namespace Heliopause
 
         // A bank can block the lower tread while leaving a knee-high lip.
         // Keep walking into that lip to take it just like an edge on shore.
-        float againstSill;
+        const float SillDelay=.12f;
+        float againstSill,lastPush;
+        internal float BoardingProgress => againstSill/SillDelay;
         bool BoardSwift(Vector3 travel,bool supported,float dt)
         {
             var p=body.position;
@@ -65,13 +67,19 @@ namespace Heliopause
             float gap=p.x*door.Out-door.Seal;
             if(!supported || motor.enabled || !game.Outside || !game.steps.BareSill(p) ||
                 gap is <0 or >.45f || p.y>=-stepOffset || p.y < -Reachable ||
-                travel.x*door.Out>-.5f || Pace>.4f)
+                travel.x*door.Out>0 || Pace>.4f)
             {
                 againstSill=0;
                 return false;
             }
+            if(travel.x*door.Out>-.5f)
+            {
+                if(!Hands.CanResume(againstSill,lastPush,SillDelay/4)) againstSill=0;
+                return false;
+            }
+            lastPush=Time.time;
             againstSill+=dt;
-            if(againstSill<.12f) return false;
+            if(againstSill<SillDelay) return false;
             againstSill=0;
             // SwiftPlan's sill ends 6 cm inside the seal. Land a full boot
             // behind it, still on the line the player walked.
