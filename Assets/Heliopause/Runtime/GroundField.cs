@@ -102,6 +102,7 @@ namespace Heliopause
 
         internal struct Sample
         {
+            public float rim;                  // Proximity to a dig, excluding natural openings and fill
             public float distance, touch;   // To the ground, and to the nearest cut
             // One plus the operation index that filled empty space here.
             public int fill;
@@ -548,6 +549,7 @@ namespace Heliopause
                     cut=max(cut,edge);
                 }
                 s.touch=min(s.touch,cut);
+                s.rim=max(s.rim,1-cut/.32f);
                 if(-cut>s.distance && cut<0) s.fill=0;
                 s.distance=next;
             }

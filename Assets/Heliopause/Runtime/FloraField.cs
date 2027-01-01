@@ -284,6 +284,17 @@ namespace Heliopause
             return Mathf.SmoothStep(.56f,1,Mathf.InverseLerp(.48f,.95f,density));
         }
 
+        // Across several crowns, damp deep soil carries the stand farther
+        // than a steep bank or waterlogged ground. Only thin existing roots.
+        static bool WoodEdge(Vector3 point,in Habitat h,in FloraLineage line,uint site)
+        {
+            float cover=Noise(RotateBand(point)*.019f+new Vector3(13,71,37));
+            float ground=.40f*(h.Soil-.62f)+.55f*(h.Moisture-.65f)
+                -2.5f*(1-h.Up)-.22f*h.Wetland;
+            float stand=Mathf.InverseLerp(.31f,.47f,cover+ground);
+            return OceanWorld.Hash(site^0xd12c4a79u)<stand || FloraEcology.Pioneer(in line,site);
+        }
+
         // Give each sedge its own horizon. E[r²] over 19..41 m matches the
         // previous 27.2..34 m, keeping the average number of drawn roots.
         // The existing 13 x 13 patch window reaches at least 48 m on each side.
@@ -1174,6 +1185,7 @@ namespace Heliopause
                 var tilt=Quaternion.FromToRotation(Vector3.up,Vector3.Lerp(Vector3.up,normal,lean));
                 float yaw=360*Draw(ref state);
                 int line=species==4?LineCount+variant:Line(species,variant,point,Draw(ref state));
+                if(species==0 && n!=TreeRows && !WoodEdge(point,in habitat,in lines[line],lineageSite)) continue;
                 bool bank=false;
                 if(world==2 && species==3)
                 {

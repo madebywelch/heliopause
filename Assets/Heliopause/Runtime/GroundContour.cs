@@ -346,7 +346,8 @@ namespace Heliopause
             float sky=Light(local+normal*.3f)*(.72f+.28f*normal.y);
             // Negative loose thickness marks the ice face for Strata.hlsl.
             bool ice=field.pit.active && (normal.y<.3f || ey>field.pit.low+RimePit.Landing+.2f) && !inside.spoil && abs(field.pit.Cut(ex,ey,ez,c.height))<.12f;
-            Add(local,normal,cover,float4(depth,ice?-1:c.height-c.head,Mark+1-sky,inside.spoil?1:0),ey,c.moved,rock);
+            Add(local,normal,cover,float4(depth,ice?-1:c.height-c.head,Mark+1-sky,inside.spoil?1:0),ey,c.moved,rock,
+                !inside.spoil && !ice && normal.y>.6f && abs(depth)<.04f?saturate(s.rim):0);
         }
 
         // Light changes slowly. Measure it on a coarse lattice in the open air
@@ -380,7 +381,7 @@ namespace Heliopause
             return saturate(sum/total);
         }
 
-        void Add(float3 local,float3 normal,float4 cover,float4 ground,float height,float moved,float rock)
+        void Add(float3 local,float3 normal,float4 cover,float4 ground,float height,float moved,float rock,float rim=0)
         {
             // Height counts from the datum, as in the tiles. The shader paints by it.
             local.y+=y;
@@ -389,7 +390,10 @@ namespace Heliopause
                 position=local, normal=normal, cover=cover, ground=ground,
                 weather=new GroundVertex.Color32 { r=(byte)(255*saturate(.57f+normal.y*.35f)),
                     // Tiles keep here how wet the ground lies. The shader knows that from the height.
-                    g=(byte)(255*saturate(rock)), b=255,
+                    g=(byte)(255*saturate(rock)),
+                    // Blue above half identifies the island. Its upper range carries
+                    // the distance fade across the lip on the actual ground mesh.
+                    b=(byte)(255-112*rim),
                     // The floor of a hole in dry land is dry, however deep it is.
                     a=(byte)(height+max(0,ground.x)-moved>-OpenOcean.Draft?255:204) }
             });

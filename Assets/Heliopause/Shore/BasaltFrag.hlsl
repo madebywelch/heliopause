@@ -631,7 +631,8 @@
                 // read its brightness. Keep gradients continuous across their edges.
                 float3 qx = ddx(q), qy = ddy(q);
                 float3 albedo = 0;
-                [branch] if ((soil<1 && turf<1) || cutShare>0 || i.ore.y>3.5 || i.near!=0)
+                float lipDust = Dug(i.ground) && _WorldVariant==0 ? saturate((1-i.weather.b)*(255.0/112)) : 0;
+                [branch] if ((soil<1 && turf<1) || lipDust>0 || cutShare>0 || i.ore.y>3.5 || i.near!=0)
                 {
                     albedo = SAMPLE_TEXTURE2D_GRAD(_BaseMap,sampler_BaseMap,q.zy,qx.zy,qy.zy).rgb * w.x
                            + SAMPLE_TEXTURE2D_GRAD(_BaseMap,sampler_BaseMap,q.xz,qx.xz,qy.xz).rgb * w.y
@@ -837,12 +838,15 @@
                 gloss = lerp(gloss,.30,still);
                 float3 stroke = float3(seaUV.x,local.y,seaUV.y);
                 float open = OpenSky(i.ground);
-                [branch] if (cutShare>0)
+                // Scatter the top layer across the lip without raising the ground
+                // or exposing ore beneath it. Keep the same grain as the cut face.
+                float looseShare = max(cutShare, smoothstep(.08,.94,lipDust+.65*(pores-.5)*lipDust)*.88);
+                [branch] if (looseShare>0)
                 {
                     CutGround cut = FindCut(stroke,local,i.ground,n,texel,dist,i.cuttings);
-                    n = normalize(n+cut.bump*cutShare);
-                    albedo = lerp(albedo,cut.albedo*litter.tone,cutShare);
-                    gloss = lerp(gloss,cut.gloss,cutShare);
+                    n = normalize(n+cut.bump*looseShare);
+                    albedo = lerp(albedo,cut.albedo*litter.tone,looseShare);
+                    gloss = lerp(gloss,cut.gloss,looseShare);
                 }
                 // The bodies under the ground, and the blocks that they left standing. A
                 // tool, a hull and a poured heap all open or cover the same ones.

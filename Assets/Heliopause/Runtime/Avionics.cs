@@ -1311,11 +1311,17 @@ namespace Heliopause
                         p.Text(3,y,name,17,Muted);
                         p.Text(65,y,value,23,color,false,170);
                     }
-                    Metric(-8,rocks?"REL":"SPD",game.PilotSpeed>=10000?$"{game.PilotSpeed*.001f:0.00} KM/S":$"{game.PilotSpeed:0.0} M/S",White);
-                    if(flying && game.Local.Clearance<200) Metric(-47,"AGL",$"{game.Local.Clearance:0.0} M",White);
-                    else if(rocks && game.Debris.NearestRadius>0) Metric(-47,"ROCK",game.Debris.Clearance>=1000?$"{game.Debris.Clearance*.001f:0.00} KM":$"{game.Debris.Clearance:0.0} M",White);
-                    else if(game.Altitude>ProximityFlight.DeepAltitude) Metric(-47,"ALT",SpaceRange(game.Altitude*.001),White);
-                    else Metric(-47,"ALT",game.Altitude>=1000?$"{game.Altitude*.001f:0.00} KM":$"{game.Altitude:0.0} M",White);
+                    void Primary(float y,string name,string value)
+                    {
+                        if(!Swift) { Metric(y,name,value,White); return; }
+                        p.Text(-8,y,name,25,Cyan,false,54);
+                        p.Text(54,y,value,36,White,false,181);
+                    }
+                    Primary(-8,rocks?"REL":"SPD",game.PilotSpeed>=10000?$"{game.PilotSpeed*.001f:0.00} KM/S":$"{game.PilotSpeed:0.0} M/S");
+                    if(flying && game.Local.Clearance<200) Primary(-47,"AGL",$"{game.Local.Clearance:0.0} M");
+                    else if(rocks && game.Debris.NearestRadius>0) Primary(-47,"ROCK",game.Debris.Clearance>=1000?$"{game.Debris.Clearance*.001f:0.00} KM":$"{game.Debris.Clearance:0.0} M");
+                    else if(game.Altitude>ProximityFlight.DeepAltitude) Primary(-47,"ALT",SpaceRange(game.Altitude*.001));
+                    else Primary(-47,"ALT",game.Altitude>=1000?$"{game.Altitude*.001f:0.00} KM":$"{game.Altitude:0.0} M");
                     if(!space && !flying && game.Crew?.Visiting!=true)
                     {
                         if(float.IsPositiveInfinity(mass.RatedKg)) Metric(-86,"MASS",$"{mass.Kilograms:N0} KG",White);

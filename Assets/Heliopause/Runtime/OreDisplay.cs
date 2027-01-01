@@ -103,7 +103,7 @@ namespace Heliopause
             Bow(p,Scope);
             p.Bar(-235,-108,470,1.5f,Grid);
             Tab(p,ModeTab,ModeFocus,"ORE");
-            p.Text(-62,-135,$"{span:0} M",16,White,false,60);
+            p.Text(-62,-135,$"{span:0} M",Swift?23:16,White,false,Swift?90:60);
 
             // Swift starts with the scanner open on NAV. Keep the pulse results
             // selectable, but steer home once the sample is aboard.
@@ -160,9 +160,9 @@ namespace Heliopause
             var name=lamp?.Name??fix.Name;
             var readoutTint=fix?.Tint??CabinLight.Cabin;
             bool liquid=fix?.Liquid==true;
-            DepositSigns.Plot(p,new Vector2(10,73),8,2.4f,readoutTint,liquid?PlaceKind.Water:PlaceKind.Ore,name);
-            p.Text(25,73,DepositSigns.Label(name).ToUpperInvariant(),23,readoutTint,false,207);
-            p.Text(0,46,liquid?$"LIQUID  /  {fix.Pool.Depth:0} M DEEP":"MINERAL VEIN",17,White,false,232);
+            DepositSigns.Plot(p,new Vector2(10,Swift?79:73),Swift?11:8,Swift?3.5f:2.4f,readoutTint,liquid?PlaceKind.Water:PlaceKind.Ore,name);
+            p.Text(25,Swift?67:73,DepositSigns.Label(name).ToUpperInvariant(),Swift?36:23,readoutTint,false,207);
+            p.Text(0,Swift?39:46,liquid?$"LIQUID  /  {fix.Pool.Depth:0} M DEEP":"MINERAL VEIN",Swift?21:17,White,false,232);
             string warning=fix?.Warning(game.ObservedHull);
             p.Bar(0,26,232,1.5f,Grid);
             bool scopeOnly=fix?.ScopeOnly(game.ObservedHull)==true;
@@ -182,7 +182,7 @@ namespace Heliopause
                 Readout(p,-72,"GROUND RANGE",$"{delta.magnitude:0} M",White);
             }
             bool deep=warning!=null && !scopeOnly;
-            if(lamp==null) p.Text(0,-135,deep?warning:$"{sweep.Target+1} / {sweep.Count}",17,deep?Gold:White,false,126);
+            if(lamp==null) p.Text(Swift?34:0,-135,deep?warning:$"{sweep.Target+1} / {sweep.Count}",Swift?22:17,deep?Gold:White,false,Swift?97:126);
             if(sweep.Count>1) Tab(p,NextTrack,NextFocus,"NEXT >");
         }
     }

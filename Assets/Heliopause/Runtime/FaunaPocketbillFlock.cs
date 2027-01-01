@@ -78,23 +78,49 @@ namespace Heliopause
                 pocketbills[patch].Dispose();
                 pocketbills.Remove(patch);
             }
+            // A census, its harvest and a new flock cost about half a
+            // millisecond a patch. Arrival, a reset or a new year asks for all
+            // nine, so renew one a frame, nearest first. Until its turn a
+            // standing flock keeps the crop it has.
+            (int,int)? turn=null;
+            double nearest=double.PositiveInfinity;
             for(int i=x-1;i<=x+1;i++)
             for(int j=z-1;j<=z+1;j++)
             {
-                var crop=PocketbillFood.Crop(flora,i,j,year);
+                double dx=(i+.5)*side-east,dz=(j+.5)*side-north,d=dx*dx+dz*dz;
+                if(d>=nearest || !Due(i,j,year)) continue;
+                nearest=d;
+                turn=(i,j);
+            }
+            for(int i=x-1;i<=x+1;i++)
+            for(int j=z-1;j<=z+1;j++)
+            {
                 pocketbills.TryGetValue((i,j),out var flock);
-                if(flock?.crop!=crop)
+                if(turn==(i,j) || !Ready(i,j))
                 {
-                    flock?.Dispose();
-                    pocketbills.Remove((i,j));
-                    if(crop==null || Birds(crop)==0) continue;
-                    pocketbills[(i,j)]=flock=new PocketbillFlock(crop,game);
+                    var crop=PocketbillFood.Crop(flora,i,j,year);
+                    if(flock?.crop!=crop)
+                    {
+                        flock?.Dispose();
+                        pocketbills.Remove((i,j));
+                        if(crop==null || Birds(crop)==0) continue;
+                        pocketbills[(i,j)]=flock=new PocketbillFlock(crop,game);
+                    }
                 }
                 flock?.Sample(this,now);
             }
             // Every neighbour is in place before the first call, even across a patch edge.
             foreach(var flock in pocketbills.Values) flock.Listen(this,now);
             foreach(var flock in pocketbills.Values) flock.Draw(this,now);
+        }
+
+        // Never does the work itself: a crop is only read once it is cached.
+        bool Due(int x,int z,int year)
+        {
+            if(!Ready(x,z)) return false;
+            if(!flora.NutCropCached(x,z,year)) return true;
+            var crop=flora.NutCrop(x,z,year);
+            return pocketbills.TryGetValue((x,z),out var flock)?flock.crop!=crop:crop!=null && Birds(crop)>0;
         }
 
         bool BillSpots(in FaunaContact p,float ground,out Vector2 to)
@@ -315,7 +341,9 @@ namespace Heliopause
                 uint deme=LifeAtlas.DemeAt(x,z);
                 if(hunter!=LifeAtlas.Key(deme,64) || now<previous || now>=until)
                 {
-                    LifeAtlas.Survey(deme);
+                    // A cache can lie across the edge of a surveyed square. Stay
+                    // under cover until the atlas gets there in its own slices.
+                    if(!LifeAtlas.Ready(deme)) return true;
                     hunter=LifeAtlas.Key(deme,64);
                     until=LifeScript.Event(hunter,now,out hunt)?hunt.Start+hunt.Length:double.PositiveInfinity;
                 }

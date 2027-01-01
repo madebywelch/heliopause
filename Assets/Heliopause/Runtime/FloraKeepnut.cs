@@ -142,6 +142,11 @@ namespace Heliopause
         internal KeepnutCrop NutCrop(int x,int z,int year) =>
             KeepnutPair.Arrived && world==0 && year>=FirstYear ? Nuts(x,z,year).crop : null;
 
+        // True when NutCrop answers without a census.
+        internal bool NutCropCached(int x,int z,int year) =>
+            !KeepnutPair.Arrived || world!=0 || year<FirstYear ||
+            nutStands.TryGetValue((x,z),out var stand) && stand.year==year;
+
         internal int NutAge(RootSite root,int year) =>
             KeepnutPair.Arrived && world==0 && year>=FirstYear ? Nuts(root.Item1,root.Item2,year).Age(root) : -1;
 

@@ -96,17 +96,17 @@ namespace Heliopause
             Debug.Log("LOOK seep landed, drawdown, restore, replay visibility, cut and dry passed");
         }
 
-        static OreSurvey.Site SwiftGraphite()
+        static OreSurvey.Site SwiftOutcrop(Matter ore)
         {
-            Strata.BaySchist=true;
+            if(ore==Matter.Graphite) Strata.BaySchist=true;
             var home=LandingSite.Find(LandingSite.First);
             var bodies=new System.Collections.Generic.List<Lode>();
             PulseVeins.Search(0,home.East,home.North,1200,bodies);
             foreach(var body in bodies)
             {
-                if(body.ore!=Matter.Graphite || !PulseVeins.Outcrop(0,body,out double x,out double z)) continue;
+                if(body.ore!=ore || !PulseVeins.Outcrop(0,body,out double x,out double z)) continue;
                 body.Axes(out var strike,out _);
-                Debug.Log($"LOOK Swift graphite terrain {ReliefMap.Revision} rise {body.rise} at {x},{z}");
+                Debug.Log($"LOOK Swift {ore} terrain {ReliefMap.Revision} rise {body.rise} at {x},{z}");
                 for(int i=0;i<48;i++)
                 {
                     double sx=x+48*Math.Cos(i*.14), sz=z+48*Math.Sin(i*.14);
@@ -115,7 +115,7 @@ namespace Heliopause
                         shipX=sx,shipZ=sz,deck=deck,lode=body };
                 }
             }
-            throw new InvalidOperationException("No graphite in Swift's pulse");
+            throw new InvalidOperationException($"No {ore} in Swift's pulse");
         }
 
         static IEnumerator Ores()
@@ -158,8 +158,9 @@ namespace Heliopause
             }
             if(Only.Contains("ore-land")) yield return OreLandings();
             bool Asked(string prefix,string label) => Array.IndexOf(Only.Split(','),prefix)>=0 && !label.Contains("any") || Array.IndexOf(Only.Split(','),prefix+"-any")>=0 && label.Contains("any") || Array.IndexOf(Only.Split(','),prefix+"-"+label)>=0;
-            bool swift=Only=="ore-swift-graphite";
-            foreach(var (world,ore,main) in swift || Only=="ores-vesper-graphite"?new[]{(0,"Graphite",false)}:Showpieces)
+            bool iron=Only=="ore-swift-iron";
+            bool swift=iron || Only=="ore-swift-graphite";
+            foreach(var (world,ore,main) in swift || Only=="ores-vesper-graphite"?new[]{(0,iron?"Iron":"Graphite",false)}:Showpieces)
             {
                 string name=OceanWorld.Name(world).ToLowerInvariant()+"-"+ore.ToLowerInvariant()+(main?"-main":"");
                 bool shoot=swift || Asked("ores",name), cut=Asked("ore-cut",name);
@@ -167,7 +168,7 @@ namespace Heliopause
                 OceanWorld.World=world;
                 bool any=ore.StartsWith("any",StringComparison.Ordinal);
                 OreSurvey.Site site;
-                if(swift) site=SwiftGraphite();
+                if(swift) site=SwiftOutcrop(iron?Matter.Iron:Matter.Graphite);
                 else if(!(any?OreSurvey.Any(world,ore[3]-'0',main,out site):OreSurvey.Find(world,ore,main,out site))) continue;
                 if(cut && site.lode==null)
                 {
@@ -198,6 +199,11 @@ namespace Heliopause
                 Place(heart+face*(6.5f+back)+strike*3.5f,0);
                 yield return Frames(150);
                 Vector3 On(Vector3 p,float up) { try { return Ground(p)+Vector3.up*up; } catch(InvalidOperationException) { return p+Vector3.up*up; } }
+                if(iron)
+                {
+                    var rock=Nearest(heart,light,back,out _);
+                    heart=new Vector3(rock.x,heart.y,rock.z);
+                }
                 // Walk around it until nothing stands between the eye and the rock.
                 Vector3 View(float range,float eye)
                 {
@@ -218,7 +224,9 @@ namespace Heliopause
                 {
                     var eye=View(swift?5:8.5f+back,1.68f);
                     game.transform.position=On(heart-(eye-heart).normalized*70,.05f);
-                    yield return OreStill(name+"-eye",eye,On(heart,.35f),58);
+                    var aimAt=iron?heart+Vector3.up*.3f:On(heart,.35f);
+                    yield return OreStill(name+"-eye",eye,aimAt,58);
+                    if(iron) yield return OreStill(name+"-30m",View(30,1.68f),aimAt,48);
                     if(swift || Only=="ores-vesper-graphite") yield break;
                     var target=Nearest(heart,light,back,out var normal);
                     yield return OreStill(name+"-near",target+(normal*.7f+light*.55f+Vector3.up*.45f).normalized*1.1f,target,44);

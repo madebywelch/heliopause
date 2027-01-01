@@ -583,6 +583,38 @@ namespace Heliopause
             site.Power.Follow(site);
         }
 
+        // Sweep the brush (including any sliding bank) through the band where
+        // the legs can reach. A tunnel below that band leaves the home alone.
+        internal bool Undercuts(int world,in GroundOp cut)
+        {
+            cut.Reach(out var low,out var high);
+            float width=high.x-Mathf.Max(0,cut.run.x);
+            float reach=HomeShape.Cell/2+width;
+            foreach(var site in Sites)
+            {
+                if(site.Anchor.World!=world) continue;
+                var a=site.Local(cut.x,cut.z);
+                var b=site.Local(cut.x+cut.run.x,cut.z+cut.run.z);
+                var mid=(a+b)*.5f;
+                var half=(b-a)*.5f;
+                float dx=Mathf.Abs(half.x), dz=Mathf.Abs(half.y);
+                if(Mathf.Abs(mid.x)>HomeShape.First*HomeShape.Cell+reach+dx ||
+                    Mathf.Abs(mid.y)>HomeShape.First*HomeShape.Cell+reach+dz) continue;
+                foreach(var part in site.Parts.Values)
+                {
+                    if(!HomeShape.Legged(part.Kind)) continue;
+                    var at=HomeShape.Centre(part.Key);
+                    float level=site.Anchor.Level+at.y;
+                    if(cut.y+high.y<level-HomeShape.HighLeg || cut.y+low.y>level) continue;
+                    // Separate on the two deck axes and the stroke normal.
+                    float x=mid.x-at.x, z=mid.y-at.z;
+                    if(Mathf.Abs(x)<=reach+dx && Mathf.Abs(z)<=reach+dz &&
+                        Mathf.Abs(x*half.y-z*half.x)<=reach*(dx+dz)) return true;
+                }
+            }
+            return false;
+        }
+
         // Ground under the four corners of a deck, close enough for its legs. A
         // new deck needs room below. One that stands already may lie in ground
         // that has risen since.

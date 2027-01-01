@@ -280,6 +280,7 @@ namespace Heliopause
             game.weather.DebugPanel.Set(game,WeatherPreset.Clear);
             place(new Vector3(18,0,4),0);
             yield return frames(20);
+            if(only=="power-shelter-dusk") { yield return ShelterCell(); yield break; }
             // It ends in the air, so it runs alone.
             if(only=="power-furnace-cable") { yield return FurnaceCable(); yield break; }
             if(only=="power-cooler") { yield return Cooler(); yield break; }
@@ -444,17 +445,24 @@ namespace Heliopause
         {
             Clear();
             game.Cells.Ledger.Orphan(_=>false);
-            BinarySystem.Reset(0);
+            BinarySystem.Reset(only=="power-shelter-dusk"?dusk():0);
             var anchor=Find(1,1,1.2f,0,25);
             Require(Ledger.Commit(new HomeEdit { Action=HomeAction.Bundle, Key=HomeShape.Origin, Kind=HomeKind.FieldFloor, Anchor=anchor, Amount=2|3<<2 },Free,out var tent)==HomeRefusal.None,"a shelter");
             place(World(tent,new Vector3(0,0,-5.5f)),25);
             yield return Settle(300);
             int slot=tent.Slot(HomeShape.Socket(tent.Parts[K(0,0,0,2)].State));
             yield return View("power-shelter-empty",tent,new Vector3(.2f,1.5f,.9f),new Vector3(.8f,.9f,-1.3f),56,false);
+            game.Cells.Ledger.Issue(0);
             var cell=game.Cells.Ledger.All.First(c=>c.Place is CellPlace.Dock or CellPlace.Bay);
             Require(game.Cells.Ledger.Take(cell.Id,cell.Revision,0) && game.Cells.Ledger.Held(0) is FuelCell held && game.Cells.Ledger.Fit(held.Id,held.Revision,0,CellPlace.Home,-1,slot),"its door takes a cell");
             yield return Settle(90);
-            Require(tent.Power.Cells.Count==1 && tent.Power.Capacity>5.9,"and runs on it");
+            Require(tent.Power.Cells.Count==1 && tent.Power.Capacity>=FuelCell.Capacity,"and runs on it");
+            if(only=="power-shelter-dusk")
+            {
+                Require(!tent.Power.Dark,"the shelter lamps are on");
+                yield return View(only,tent,new Vector3(-2.4f,0,-6),new Vector3(0,1.32f,-1),47);
+                yield break;
+            }
             yield return View("power-shelter-cell",tent,new Vector3(.2f,1.5f,.9f),new Vector3(.8f,.9f,-1.3f),56,false);
             Stand(World(tent,new Vector3(.75f,.05f,.2f)));
             yield return Settle(10);

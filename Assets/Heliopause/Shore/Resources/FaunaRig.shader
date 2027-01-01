@@ -9,6 +9,7 @@ Shader "Heliopause/Fauna rig"
         _Nacre ("Pearl plates, and how much they shimmer", Range(0,1)) = 0
         [ToggleUI] _Folds ("Skin that folds in on itself is dark", Float) = 0
         _Cover ("Scales over hair", Range(0,1)) = 0
+        _Locks ("Short hair gathers in locks, seen up close", Range(0,1)) = 0
         _Lay ("Limb hair starts, ends (up)", Vector) = (.80,.66,0,0)
         _Ribs ("Ribs: ahead, spread, from, to (up)", Vector) = (.02,.34,.72,.86)
         _Muzzle ("Wet nose: from, to (ahead), dust reach (up)", Vector) = (1.33,1.40,.55,0)
@@ -51,7 +52,7 @@ Shader "Heliopause/Fauna rig"
         CBUFFER_START(UnityPerMaterial)
             float _Folds;
             float4 _Lay,_Ribs,_Muzzle,_Fawn,_Silver,_Web,_IrisA,_IrisB,_Pupil,_Root,_Tip,_Band,_Hair,_Horn,_Bark,_Dye;
-            float _Cover,_Fleece,_Nacre,_Shoal,_OnReed,_Reed;
+            float _Cover,_Fleece,_Nacre,_Shoal,_OnReed,_Reed,_Locks;
         CBUFFER_END
 
         struct Skin
@@ -298,12 +299,23 @@ Shader "Heliopause/Fauna rig"
                 HideSample tuft=SampleHide(anchor*.21,rx*.33,ry*.33,rest,_Cover,limb);
                 float height=lerp(hair.height,skin.height,bare), strand=lerp(hair.id,skin.id,bare)-.5;
                 slope=lerp(.75*hair.slope+.16*tuft.slope,.8*skin.slope.yxz*(1-.6*c.web),bare)*(1-.85*horn);
+                // A single hair is finer than a pixel from two metres on. Locks two
+                // centimetres wide show well at three and faintly at ten.
+                float2 tress=.5;
+                if(_Locks>0 && d<20)
+                {
+                    HideSample locks=SampleHide(anchor*.05,rx*.0775,ry*.0775,rest,0,limb);
+                    float seen=_Locks*(1-bare)*(1-smoothstep(12,20,d));
+                    slope+=.7*seen*locks.slope;
+                    tress=lerp(.5,float2(locks.height,locks.id),seen);
+                }
 
                 float3 albedo=pigment.rgb;
                 albedo*=lerp(.84,1.16,seeds.x)*lerp(float3(.94,1,1.06),float3(1.07,1,.92),seeds.y);
                 albedo*=.88+.26*mottle.g;
                 albedo*=lerp(_Dye.rgb,1,bare);
                 albedo*=1+(1-bare)*(.20*(tuft.height-.5)+.12*(tuft.id-.5));
+                albedo*=1+.34*(tress.x-.5)+.26*(tress.y-.5);
                 // Tips of the hair bleach, gaps and creases stay dark.
                 albedo*=(1+strand*lerp(float3(.24,.26,.30),float3(.12,.12,.12),bare))*lerp(lerp(.72,.86,bare),1.12,height);
                 // Blood near the surface carries heat out through bare skin.
@@ -348,7 +360,7 @@ Shader "Heliopause/Fauna rig"
                 c.fur=(1-bare)*(1-horn)*(1-.7*wet)*(1-_Cover);
                 c.smoothness+=.10*_Cover*(1-bare)*(1-horn);
                 c.wrap=lerp(float3(.10,.085,.07),float3(.32,.13,.08),bare)*(1-horn);
-                c.shade=form.x*lerp(.74,1,height);
+                c.shade=form.x*lerp(.74,1,height)*min(1,.75+.5*tress.x);
                 return c;
             }
 

@@ -293,6 +293,34 @@ Shader "Heliopause/Suit"
                 rib+=strength*saturate(1-min(bar.x,bar.y));
             }
 
+            // Two lengths of taut webbing wrap over the field pack. The padding
+            // rises out of the pinch on either side of each bound edge.
+            void PackStraps(float3 p,float footprint,float grain,inout Finish f)
+            {
+                float across=abs(p.x)-.101;
+                float d=abs(across)-.019;
+                float aa=max(.0006,.5*footprint);
+                float tape=1-smoothstep(-aa,aa,d);
+                float lip=1-smoothstep(0,.003+aa,abs(d+.001));
+                float pinch=1-smoothstep(0,.014+aa,abs(d-.004));
+                float rise=smoothstep(0,.009,d)*(1-smoothstep(.009,.027,d));
+                f.slope*=1-.82*tape;
+                f.slope.x+=sign(p.x)*sign(across)*(.46*rise-.58*lip);
+                f.cavity*=1-.62*pinch;
+                f.albedo*=1-.38*pinch;
+
+                // Pale selvage and short pairs of orange bar tacks at the ends.
+                float selvage=1-smoothstep(.0007,.0015+aa,abs(d+.003));
+                float endDistance=abs(abs(p.y-1.212)-.089);
+                float tack=(1-smoothstep(.001,.002+aa,abs(endDistance-.0035)))
+                    *(1-smoothstep(.011,.014+aa,abs(across)));
+                float detail=1-smoothstep(.003,.009,footprint);
+                half3 yarn=f.albedo*(.31+.23*grain+detail*.90*selvage);
+                yarn=lerp(yarn,half3(.43,.135,.034),detail*tack);
+                f.albedo=lerp(f.albedo,yarn,tape);
+                f.smoothness+=.09*tape;
+            }
+
             Finish Material(float3 p,float3 n,float footprint,Wear worn,float bend)
             {
                 Finish f;
@@ -347,6 +375,9 @@ Shader "Heliopause/Suit"
                     f.albedo*=lerp(.94,1.05,rolls.w)*(.88+.24*broad.x);
                     f.albedo=lerp(f.albedo,dot(f.albedo,.333)*half3(1.08,1.02,.92),.22*patch.x);
                     f.smoothness+=.07*(patch.x-.5)-.05*gap;
+                    // Only the padded back uses this thread behind the chest.
+                    if(worn.chest && _Kind>3.5 && p.z<-.10)
+                        PackStraps(p,footprint,speck.x,f);
                 }
                 else if(_Kind<1.5)
                 {

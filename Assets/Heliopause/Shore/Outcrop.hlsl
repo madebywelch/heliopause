@@ -57,6 +57,19 @@ OreSkin OreFace(OreLook o, float3 p, float3 axis, float3 n, float4 broad, float 
     float hair = smoothstep(.30,.75,abs(frac(phase*3.7)*2-1));
     float band = lerp(.5,.52*thin+.18*lerp(.5,hair,1-saturate(fineness*12)),1-saturate(fineness*4.5))+.42*(packet-.5)*(1-saturate(fineness*1.5));
     band = lerp(band,smoothstep(.36,.58,band),o.dark.a);
+    if (o.iron)
+    {
+        // Cut hematite and jasper on the same axis as the slab joints.
+        // Keep the broad beds legible after the fine laminae blur together.
+        float depth = dot(p,axis)+.048*(broad.r-.5)+.018*(mid.r-.5)+.004*(fine.r-.5);
+        float beds = depth*2.6+.16*(broad.a-.5);
+        float seam = abs(frac(beds)*2-1);
+        float width = .08+min(.4,footprint*5);
+        float jasper = smoothstep(.54-width,.54+width,seam);
+        float lamina = smoothstep(.42,.66,abs(frac(depth*o.build.z)*2-1));
+        band = lerp(jasper,lamina,.34*(1-smoothstep(.12,.45,fineness)));
+        band = lerp(band,.46,smoothstep(.07,.20,footprint));
+    }
     float patches = lerp(smoothstep(.40,.60,.55*broad.r+.45*mid.r+.10*fray),.5,.92*smoothstep(.03,.11,footprint));
     float3 rock = lerp(o.pale.rgb,o.dark.rgb,saturate(lerp(.75*patches,band,o.dark.a)));
     s.bump = 0;
@@ -124,6 +137,9 @@ OreSkin OreFace(OreLook o, float3 p, float3 axis, float3 n, float4 broad, float 
     float bloom = o.bloom.a*weathered*(1-lathed)*(.22+1.5*grade)*saturate(smoothstep(.50,.58,patchy)*1.1+.7*crack*smoothstep(.45,.60,mid.r)
         +.5*hairline*smoothstep(.49,.56,patchy));
     bloom = lerp(bloom,.45*o.bloom.a*weathered*(1-lathed)*(.22+1.5*grade),blur);
+    // Malachite coats whole joint faces of weathered copper ore in solid green,
+    // with azurite between. Only copper has a second hue in its crust.
+    bloom *= 1+1.1*o.habit.z;
     // Copper carbonate is green where air reached it and blue where it did not.
     float blue = o.habit.z*smoothstep(.58,.66,broad.a+.4*(mid.r-.5));
     float3 crust = lerp(o.bloom.rgb,o.bloom.rbg*float3(.2,.80,1.5),blue);
@@ -156,6 +172,7 @@ OreSkin OreFace(OreLook o, float3 p, float3 axis, float3 n, float4 broad, float 
     float size = o.build.y, close = 1-smoothstep(.22,.85,footprint/size), split;
     float knots = saturate(1.5*smoothstep(.50,.62,.5*broad.r+.5*mid.r+.06*fray)+.8*hairline*smoothstep(.46,.56,broad.a));
     float share = saturate(o.metal.a*(.35+1.1*grade)*(1-.45*weathered*saturate(rust))*2.6*knots);
+    if (o.iron) share *= 1-.92*band;
     float gem = o.build.x<0;
     // Opal fills thin seams in grey potch. Most stones have no fire at all.
     if (gem) share = smoothstep(.55,.75,grade)*smoothstep(.30,.10,abs(frac(phase*.45+.8*mid.r)-.5))*smoothstep(.44,.54,mid.a);
@@ -294,6 +311,33 @@ Vein Prospect(inout float3 albedo, inout float gloss, inout float3 n, float3 lan
             bare = show*body*smoothstep(.49,.66,.5*mid.r+.3*wide.r+.2*fine.r+.05*core+.03*zone+.09*small-.03*step(3,form));
             loose = show*stain*(.10+.45*body*smoothstep(-.4,.8,zone));
             stain *= show;
+        }
+        else if (_LodeKind[i].y==6 && i>=_LodeMains)
+        {
+            // Small iron beds. Start at the same folded sheet as Reefs.Reef,
+            // with less oxide along stretches where the ribs have worn away.
+            float thickness;
+            float2 uv;
+            float across = LodeAcross(i,q,thickness,uv);
+            float seed = _LodePlane[i].w;
+            float rib = .5+.5*sin(uv.x*.37+seed*71+1.3*sin(uv.x*.137+seed*23));
+            float source = lerp(.34,1,smoothstep(.08,.62,rib));
+            float run = max(0,abs(across)-thickness);
+            // Project gravity along the surface, then across the bed. On a
+            // flat the short skirt remains on both sides without a step.
+            float3 fall = land*land.y-float3(0,1,0);
+            float slope = dot(fall,_LodePlane[i].xyz)*across/max(.25,abs(across));
+            float reach = 1.5+6*smoothstep(0,.18,slope);
+            float furrow = Masses(float3(uv.x,50*seed,run*.16),11,footprint).r;
+            float wash = 1-smoothstep(0,reach*(.65+.7*furrow),run);
+            show *= smoothstep(.02,.45*_LodePlace[i].w,thickness);
+            stain = show*source*wash*(.58+.32*fine.r+.10*mid.a);
+            ground = look.stain.rgb*float3(1.22,.74,.50)*(.68+.64*fine.a);
+            loose = stain;
+            // Keep the bright bands on standing blocks and freshly cut faces.
+            bare = 0;
+            float seam = abs(across+.4*(fine.r-.5)+.4*thickness*(mid.r-.5))/max(.02,thickness);
+            open = (1-smoothstep(.88,1.02,seam))*step(.02,thickness);
         }
         else
         {

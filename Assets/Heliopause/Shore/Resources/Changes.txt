@@ -1,3 +1,25 @@
+0522
+- The tool warns you and stops digs that would undermine a floor
+- Pit walls show roots, gravel and layers of rock up close
+- Banded iron has chipped edges and layers that turn the corner
+- Vesper's small clouds gather in groups of many sizes, with gaps
+- Basalt columns meet the ground and block light at their joints
+- Up close, a Reedhart's coat now shows locks of hair
+- Rust washes downhill from iron outcrops and fades into the soil
+- Green hills on Vesper show bare ribs and dark gullies
+- Vesper's basalt shows fine cracks and pits up close
+- Soil splashes mark the foot of shelter walls
+- Copper ore is bright green and blue, easy to spot from afar
+- Loose ore sits lower and pit rims blend into the soil
+- Stitched straps press into the padding on your field pack
+- Tidewillow branches carry twigs and fronds to their tips
+- The hinged lid of a Brook Lantern Mat stands out in shade
+- Young trees stand ahead of Vesper's winding woodland edges
+- Landing or building near Pocketbills causes less of a hitch
+- The shelter lamp lights the doorway without stripes on the wall
+- Swift's helm shows speed, height and selected ore in larger type
+- Vesper's sedge and nearby willow fronds rustle between gusts
+
 0521
 - Tap or hold E or Square to open Swift's door or your shelter door
 - Tap jump against the rim to climb out of a two-metre pit

@@ -182,6 +182,21 @@ namespace Heliopause
             place(Eye(-30,3,0),Yaw(yaw));
             for(int i=0;i<200;i++) yield return null;
             Require(GroundLedger.Count==0 && DugGround.Idle,"untouched ground has no records, chunks or work");
+            if(wanted=="dig-wall")
+            {
+                // Look across the sunlit side of a fresh cut from a metre away.
+                var (x,z)=At(-30,0);
+                float surface=Surface(x,z);
+                GroundJudge.Now(0,new GroundChange(GroundKind.Dig,x,surface,z,new float3(0,-1.25f,0),1.2f));
+                yield return Settle();
+                var sun=game.Sun.Direction;
+                var across=Quaternion.Inverse(game.Rotation)*new Vector3(-sun.x,0,-sun.z).normalized;
+                var centre=World(x,surface-.55f,z);
+                Require(Physics.Raycast(centre,across,out var wall,5,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore),
+                    "the pit has a wall within reach");
+                yield return shot("dig-wall",wall.point-across,wall.point,72);
+                yield break;
+            }
             yield return shot("dig-before",Eye(-34,7,1.9f),Eye(-14,-1,-.5f),58);
 
             // What a prospector sees: the line where the vein meets the turf.

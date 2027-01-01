@@ -467,7 +467,7 @@ namespace Heliopause
                         else
                         {
                             fall = GroundLedger.Top(Planet, east+x, north+z, seat) - seat;
-                            if (fall < -.05f) Move(k, fall, false);
+                            if (fall < -.005f) Move(k, fall, false);
                         }
                         continue;
                     }

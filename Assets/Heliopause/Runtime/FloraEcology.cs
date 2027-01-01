@@ -19,6 +19,13 @@ namespace Heliopause
         public readonly float LightNeed, WaterNeed, NutrientNeed;
         public readonly float Age, LifetimeSeconds, Growth, Scale, Forage, Regrowth, Litter, LeafLoss;
 
+        static double Phase(uint individual) => (individual>>8)*(1d/16777216);
+
+        // A subset of the juvenile third in mixed stands. Use birth phase,
+        // never the running clock, so an outlying tree can grow up in place.
+        internal static bool Pioneer(in FloraLineage line,uint site) =>
+            Phase(FloraLineage.Branch(line.Seed,unchecked((int)site)))<.12;
+
         public static FloraEcology At(in FloraLineage line,uint site,float sunlight,float moisture,
             float detritus,double seconds=0,float spread=1,bool mixedAges=false)
         {
@@ -115,7 +122,7 @@ namespace Heliopause
             WaterNeed=Unit(water+climate+.45f*breadth-.42f*(stiffness-1)-(dwarf ? .12f : 0));
             NutrientNeed=Unit(food+.23f*breadth-(dwarf ? .09f : 0));
             LifetimeSeconds=lifetime*stiffness;
-            double start=(individual>>8)*(1d/16777216);
+            double start=Phase(individual);
             // In a new grove a third of stems are still rising under older
             // neighbours. Only the initial ages differ, all age at full speed.
             if(mixedAges) start=start<.33 ? .045+.31*start : .24+.58*start;

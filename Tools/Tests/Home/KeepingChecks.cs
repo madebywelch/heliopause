@@ -9,7 +9,7 @@ namespace Heliopause
     // read, friends, walls against furniture, and players who look for a gain.
     public static partial class HomeChecks
     {
-        static void Keeping() => All(Ground,Unread,Friends,Furniture,Shelves,Crowded,Charges,Racks,Press,Rotors,Fence,Colours,Mending);
+        static void Keeping() => All(Ground,DigUnderFloor,Unread,Friends,Furniture,Shelves,Crowded,Charges,Racks,Press,Rotors,Fence,Colours,Mending);
 
         static HomeLedger Built(Hill hill,out HomeSite site,int w=2,int d=2)
         {
@@ -51,6 +51,46 @@ namespace Heliopause
             still.Drop=2;
             Quiet(Do(reach,still,bridge,HomeKind.Deck,K(2,0))==HomeRefusal.None,"a deck over a drop");
             Check(!reach.Reseat(bridge,still) && bridge.Anchor.Level==20.4f,"a deck that reaches out over a drop is no reason to move");
+        }
+
+        static void DigUnderFloor()
+        {
+            var previous=Homes.Ledger;
+            int world=OceanWorld.World;
+            try
+            {
+                OceanWorld.World=0;
+                var berth=LandingSite.Find(1);
+                float y=OceanWorld.IntactHeight(berth.East,berth.North);
+                var hill=new Hill();
+                var ledger=Built(hill,out var site);
+                site.Anchor=new HomeAnchor { East=berth.East, North=berth.North, Level=y+.4f, Heading=37 };
+                hill.Level=y;
+                int parts=site.Parts.Count;
+                HomeRecord.Restore(HomeRecord.Capture(ledger,0),ledger,0,hill);
+                Homes.Ledger=ledger;
+                site=ledger.Sites[0];
+                GroundChange Cut(float x,float z,float depth,float radius)
+                {
+                    site.Plan(new Vector3(x,0,z),out double e,out double n);
+                    return new GroundChange(GroundKind.Dig,GroundForm.Round,new Unity.Mathematics.double3(e,y-depth,n),default,radius,0,0);
+                }
+                int before=GroundLog.Order.Count;
+                var corner=GroundJudge.Now(0,Cut(-1.8f,-1.8f,0,.8f));
+                var whole=GroundJudge.Now(0,Cut(1.5f,1.5f,0,5));
+                Check(corner.refusal!=null && corner.refusal.Contains("floor") && whole.refusal==corner.refusal &&
+                    corner.Volume==0 && whole.Volume==0 && GroundLog.Order.Count==before &&
+                    site.Parts.Count==parts && site.Rooms.Count==1,"corner and whole floor refuse digging under a restored home");
+                Check(!ledger.Undercuts(0,GroundLedger.Shape(0,Cut(-4,0,0,.5f))) &&
+                    !ledger.Undercuts(0,GroundLedger.Shape(0,Cut(0,0,6,.5f))),"clear of the deck or below its legs");
+            }
+            finally
+            {
+                Homes.Ledger=previous;
+                GroundLedger.Reset();
+                GroundLedger.Release();
+                OceanWorld.World=world;
+            }
         }
 
         static void Unread()

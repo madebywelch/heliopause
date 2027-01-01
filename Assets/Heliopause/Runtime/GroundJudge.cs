@@ -270,6 +270,15 @@ namespace Heliopause
                 c.done(got);
                 return;
             }
+            // A floor can go up while the worker counts. Check on the owner
+            // just before committing, never while replaying a saved stroke.
+            if(c.wish.Kind==GroundKind.Dig && Homes.Ledger?.Undercuts(c.world,count.op)==true)
+            {
+                count.Dispose();
+                current=null;
+                if(!c.crumb) c.done(new Yield { refusal="This ground supports a floor. Dig farther away" });
+                return;
+            }
             // A fine fill is measured here. Read the pilot's balance at commit
             // because another stroke can spend it while this one waits.
             if(got.poured>.002f && c.available!=null && !(got.poured<=c.available()))

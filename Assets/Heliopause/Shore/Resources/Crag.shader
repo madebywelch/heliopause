@@ -122,6 +122,32 @@ Shader "Heliopause/Crag"
                     float2 nz = SAMPLE_TEXTURE2D_GRAD(_Micro,sampler_Micro,u.xy,dx.xy,dy.xy).rg*2-1;
                     n = normalize(n+near*.7*(float3(0,nx.yx)*w.x+float3(ny.x,0,ny.y)*w.y+float3(nz,0)*w.z));
                 }
+                // Cooling joints run across the columns. Vary their dip and break
+                // them off where the rock is sound. Noise stays in root metres.
+                [branch] if (dist<32)
+                {
+                    float detail = 1-smoothstep(8,30,dist);
+                    float pixel = max(length(dx),length(dy))/.55;
+                    float4 grit = SAMPLE_TEXTURE3D_LOD(_WeatherVolume,sampler_WeatherVolume,
+                        q*2.7+.08*fine.gbr,log2(max(1,pixel*130)));
+                    float level = q.y+dot(q.xz,float2(.22,-.17))*(2*i.look.y-1)
+                                + .38*(mid.a-.5)+.050*(fine.r-.5)+.009*(grit.a-.5);
+                    float seam = abs(frac(level*.91+.5)-.5)/.91;
+                    float width = .007+.013*fine.g;
+                    float broken = smoothstep(.31,.59,mid.r+.21*(fine.a-.5));
+                    float cut = broken*(1-smoothstep(.002,width+pixel,seam))*width/(width+pixel);
+                    float lip = broken*(1-smoothstep(width,3*width,seam));
+                    float pit = smoothstep(.68,.88,grit.g)*(1-smoothstep(.006,.019,pixel));
+                    grain *= 1+detail*(.32*(grit.r-.5)+.14*lip-.83*cut-.48*pit);
+
+                    // Surface gradient bump mapping (Mikkelsen). The same recesses
+                    // cast a dark line in shade and turn their lips into the light.
+                    float height = -.011*cut-.005*lip-.004*pit+.0015*(grit.r-.5);
+                    float3 r1 = cross(dy,face), r2 = cross(face,dx);
+                    float det = dot(dx,r1);
+                    float3 slope = .55*(ddx(height)*r1+ddy(height)*r2);
+                    n = normalize(n-detail*sign(det)*slope/max(abs(det),1e-10));
+                }
                 n = normalize(n+(mid.rga-.5)*.34+(fine.rga-.5)*.22);
 
                 float open = i.state.x, edge = i.state.y, above = i.state.z;

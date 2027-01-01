@@ -164,7 +164,11 @@ namespace Heliopause
                 earth=new Material(shader){enableInstancing=true,hideFlags=HideFlags.HideAndDontSave};
                 horn=new Material(shader){enableInstancing=true,hideFlags=HideFlags.HideAndDontSave};
                 earth.SetVector("_Soil",Loam);
-                horn.SetVector("_Soil",new Vector4(.085f,.075f,.031f,1));
+                // Loose soil has 22 mm of relief, enough to bury the curve of
+                // the lid in shadow. Keep finer grain on the lip and smooth horn.
+                earth.SetFloat("_BurrowHeight",.004f);
+                horn.SetFloat("_BurrowHeight",.0008f);
+                horn.SetVector("_Soil",new Vector4(.24f,.205f,.068f,1));
             }
             var draw=new RenderParams(earth){layer=Scenery,receiveShadows=true,shadowCastingMode=ShadowCastingMode.Off,lightProbeUsage=LightProbeUsage.Off,
                 worldBounds=new Bounds(inverse*camera,Vector3.one*(2*Doors+4))};
@@ -239,7 +243,8 @@ namespace Heliopause
         internal static Mesh Ring() => Lathe("Shy collar",
             new[]{0,.030f,.041f,.046f,.052f,.062f,.085f,.125f},
             new[]{.004f,.005f,.010f,.019f,.024f,.020f,.007f,-.008f},
-            (r,_)=>new Color(r<2?1:r==2?.7f:r==3?.2f:0,r==7?1:r==6?.35f:0,0,1),18,.05f);
+            // The blue channel brings the root colour up around the tube.
+            (r,_)=>new Color(r<2?.75f:r==2?.48f:0,r==7?1:r==6?.35f:0,r==4?.6f:r==3||r==5?.3f:0,1),18,.05f);
 
         // A ribbed lid that hinges at its near edge.
         internal static Mesh Valve()
@@ -248,7 +253,8 @@ namespace Heliopause
             var mesh=Lathe("Shy lid",
                 new[]{0,.018f,.034f,.044f,.049f,.044f,.020f,0},
                 new[]{.016f,.0145f,.0105f,.005f,0,-.002f,-.0005f,0},
-                (r,a)=>new Color(r>5?.35f:0,0,0,1),18,.02f);
+                // The exposed inner face is pale root tissue, outside the hollow.
+                (r,_)=>new Color(0,0,r>=5?.85f:r==4?.45f:0,1),18,.02f);
             return mesh;
         }
 

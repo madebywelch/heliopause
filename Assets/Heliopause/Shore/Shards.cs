@@ -112,7 +112,7 @@ public static partial class ShoreBuilder
         // A rooted one is a part of the bed below, so its foot reaches under the
         // lowest ground beneath it. False means that the ground falls too far.
         public bool Shard(ref uint state, Vector3 centre, Vector3 a, Vector3 b, Vector3 c, int cuts, float wear,
-            float shade, float grade, int ore, Vector3 across, Geometry skin, float swell = .085f, bool rooted = false, bool thumbed = false)
+            float shade, float grade, int ore, Vector3 across, Geometry skin, float swell = .085f, bool rooted = false, bool thumbed = false, bool loose = false)
         {
             float Lean(ref uint s, float most) => most * (2 * Heliopause.Strata.Draw(ref s) - 1);
             float x1 = Lean(ref state, .42f), z1 = Lean(ref state, .42f), taper = .05f + .38f * Heliopause.Strata.Draw(ref state), skew = Lean(ref state, .3f);
@@ -176,7 +176,10 @@ public static partial class ShoreBuilder
                 foreach (var p in face)
                 {
                     // Dust and shadow gather at the foot of a block.
-                    Add(centre + a * p.x + b * p.y + c * p.z, shade * (.80f + .20f * p.y), 0);
+                    // Wear down projecting corners of loose stones without extra
+                    // cuts, which would spend the tile budget on fewer stones.
+                    var q = loose ? p / Max(1, .85f * p.magnitude) : p;
+                    Add(centre + a * q.x + b * q.y + c * q.z, shade * (.80f + .20f * p.y), 0);
                     tags[^1] = tag;
                 }
                 // Cuts leave corners that lie in one line, so three of them do not say
@@ -194,13 +197,92 @@ public static partial class ShoreBuilder
                     indices.Add(turned ? k : k - 1);
                     indices.Add(turned ? k - 1 : k);
                 }
-                skin?.Weather(vertices, first, centre, swell * Min(1.2f, a.magnitude + b.magnitude + c.magnitude), turned, tag, thumbed,
+                if (skin != null && rooted && ore == (int)Heliopause.Matter.Iron)
+                    skin.IronFace(vertices, first, centre, across.normalized, turned, tag);
+                else skin?.Weather(vertices, first, centre, swell * Min(1.2f, a.magnitude + b.magnitude + c.magnitude), turned, tag, thumbed,
                     thumbed ? .11f : Max(.34f, .19f * (a.magnitude + b.magnitude + c.magnitude)));
                 face.Clear();
                 spare.Push(face);
             }
             faces.Clear();
             return true;
+        }
+
+        // Slice only the visible skin. The solid, its seat in the ground and
+        // the random stream that places the next block stay exactly as cut.
+        readonly List<Vector3> slab = new();
+
+        void IronFace(List<Vector3> block, int from, Vector3 heart, Vector3 axis, bool turned, Vector4 tag)
+        {
+            // Both sides of every edge meet the same bedding planes. Vary the
+            // thickness of the flags and leave a short bevel at each joint.
+            float Joint(int i) => .48f * i + .105f * Sin(i * 2.43f + heart.x + heart.z);
+            float Depth(Vector3 p) => Vector3.Dot(p - heart, axis);
+            float low = float.PositiveInfinity, high = float.NegativeInfinity;
+            for (int k = from; k < block.Count; k++)
+            {
+                float d = Depth(block[k]);
+                low = Min(low, d);
+                high = Max(high, d);
+            }
+            void Clip(List<Vector3> source, int start, List<Vector3> dest, float plane, bool above)
+            {
+                dest.Clear();
+                for (int k = start; k < source.Count; k++)
+                {
+                    var p = source[k];
+                    var q = source[k + 1 == source.Count ? start : k + 1];
+                    float a = Depth(p) - plane, b = Depth(q) - plane;
+                    if (above ? a >= 0 : a <= 0) dest.Add(p);
+                    if (a * b < 0) dest.Add(Vector3.LerpUnclamped(p, q, a / (a - b)));
+                }
+            }
+            for (int i = FloorToInt((low - .105f) / .48f); Joint(i) <= high; i++)
+            {
+                float left = Joint(i), right = Joint(i + 1);
+                if (right <= low) continue;
+                float rise = .065f + .075f * Sin(4.1f * i + heart.z);
+                void Point(Vector3 p)
+                {
+                    float d = Depth(p);
+                    float lip = Clamp01(Min(d - left, right - d) / .045f);
+                    // Chip the ends along the bed, keeping each layer in its plane.
+                    var outwards = p - heart - axis * d;
+                    float chip = Sin(5 * p.x + 3 * p.y) * Sin(7 * p.z - 4 * p.y);
+                    float offset = Lerp(-.052f, rise + .055f * chip, lip);
+                    p += outwards * (offset / Max(.48f, outwards.magnitude));
+                    Add(p, .53f + .34f * lip + .11f * chip, 0);
+                    tags[^1] = tag;
+                }
+                void Strip(float lo, float hi)
+                {
+                    if (hi <= low || lo > high) return;
+                    Clip(block, from, slab, lo, true);
+                    Clip(slab, 0, rim, hi, false);
+                    if (rim.Count < 3) return;
+                    var middle = Vector3.zero;
+                    foreach (var p in rim) middle += p / rim.Count;
+                    int first = vertices.Count;
+                    Point(middle);
+                    for (int k = 0; k < rim.Count; k++)
+                    {
+                        var p = rim[k];
+                        var q = rim[(k + 1) % rim.Count];
+                        int steps = CeilToInt((p - q).magnitude / .38f);
+                        for (int j = 0; j < steps; j++) Point(Vector3.Lerp(p, q, (float)j / steps));
+                    }
+                    for (int k = first + 1; k < vertices.Count; k++)
+                    {
+                        int next = k + 1 == vertices.Count ? first + 1 : k + 1;
+                        indices.Add(first);
+                        indices.Add(turned ? next : k);
+                        indices.Add(turned ? k : next);
+                    }
+                }
+                Strip(left, left + .045f);
+                Strip(left + .045f, right - .045f);
+                Strip(right - .045f, right);
+            }
         }
 
         // Frost and rain have been at the faces that the eye sees. Swell each

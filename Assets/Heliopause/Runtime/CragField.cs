@@ -52,10 +52,11 @@ namespace Heliopause
         Material rock;
         readonly List<(Crag crag, MeshCollider body)> solid = new();
         readonly Stack<MeshCollider> spare = new();
-        readonly List<(float gap, Crag crag)> asked = new();
+        readonly List<(float distance, Crag crag)> asked = new();
         CragShapes shapes;
         double east, north;
-        bool grown;
+        bool grown, ready;
+        int standFrame = -1, activated;
 
         // Tests price the rocks by leaving them out.
         internal bool Shown = true;
@@ -127,35 +128,61 @@ namespace Heliopause
         // Solid are the rocks near the ship, near the eye and on the way ahead.
         void Stand(Vector3 observer, Vector3 velocity)
         {
-            if (!shapes.Ready(false)) return;
+            // Baking can finish between Update and Draw. Show the first rocks only
+            // once this pass has given the nearby ones their contact meshes.
+            ready = shapes.Ready(false);
+            if (!ready) return;
+            const int perFrame = 4;
+            const float immediate = 30, near = 35;
+            if (standFrame != Time.frameCount) (standFrame, activated) = (Time.frameCount, 0);
             var ahead = Vector3.ClampMagnitude(new Vector3(velocity.x, 0, velocity.z), 400);
-            float Gap(in Crag crag)
+            float Gap(in Crag crag, out float distance)
             {
                 var p = new Vector3((float)(crag.east - east), 0, (float)(crag.north - north));
                 float t = ahead.sqrMagnitude > 0 ? Mathf.Clamp01(Vector3.Dot(p, ahead) / ahead.sqrMagnitude) : 0;
                 var eye = new Vector3(p.x - observer.x, 0, p.z - observer.z);
-                return Mathf.Min((p - t * ahead).magnitude, eye.magnitude) - crag.Reach;
+                // The projected track requests rocks, but only Swift and the pilot
+                // decide which ones cannot wait.
+                distance = Mathf.Sqrt(Mathf.Min(p.sqrMagnitude, eye.sqrMagnitude)) - crag.Reach;
+                return Mathf.Min((p - t * ahead).magnitude - crag.Reach, distance);
             }
-            const float near = 35;
-            for (int k = solid.Count - 1; k >= 0; k--)
+            void Retire(int k)
             {
-                var (crag, body) = solid[k];
-                if (Gap(in crag) < near + 12 && Standing(in crag)) { Pose(in crag, body); continue; }
+                var body = solid[k].body;
                 body.gameObject.SetActive(false);
                 spare.Push(body);
                 solid.RemoveAt(k);
+            }
+            for (int k = solid.Count - 1; k >= 0; k--)
+            {
+                var (crag, body) = solid[k];
+                if (Gap(in crag, out _) < near + 12 && Standing(in crag)) Pose(in crag, body);
+                else Retire(k);
             }
             foreach (var square in squares)
             {
                 if (square.crags == null) continue;
                 foreach (var crag in square.crags)
-                    if (Gap(in crag) is < near and float gap && !HasBody(in crag)) asked.Add((gap, crag));
+                    if (Gap(in crag, out float distance) < near && !HasBody(in crag)) asked.Add((distance, crag));
             }
-            // In a field of boulders the closest come first.
-            if (solid.Count + asked.Count > Solids) asked.Sort((a, b) => a.gap.CompareTo(b.gap));
-            foreach (var (_, crag) in asked)
+            asked.Sort((a, b) => a.distance.CompareTo(b.distance));
+            foreach (var (distance, crag) in asked)
             {
-                if (solid.Count == Solids) break;
+                if (distance > immediate && (activated >= perFrame || solid.Count >= Solids)) break;
+                // A full pool of lookahead rocks must never block contact. If all
+                // are within reach, allow the pool to grow for those rocks alone.
+                if (solid.Count >= Solids)
+                {
+                    int farthest = -1;
+                    float limit = immediate;
+                    for (int k = 0; k < solid.Count; k++)
+                    {
+                        Gap(solid[k].crag, out float away);
+                        if (away > limit) (farthest, limit) = (k, away);
+                    }
+                    if (farthest >= 0) Retire(farthest);
+                }
+                activated++;
                 if (!spare.TryPop(out var body))
                 {
                     // Boots, hulls, tools and scanners know bedrock by this name.
@@ -164,7 +191,7 @@ namespace Heliopause
                     stone.transform.SetParent(root, false);
                     body = stone.AddComponent<MeshCollider>();
                 }
-                body.sharedMesh = shapes[crag.form, CragShapes.Contact];
+                body.sharedMesh = shapes.Collider(crag.form);
                 Pose(in crag, body);
                 body.gameObject.SetActive(true);
                 solid.Add((crag, body));
@@ -255,7 +282,7 @@ namespace Heliopause
         {
             get
             {
-                if (!grown || shapes == null || !shapes.Ready(false)) return false;
+                if (!grown || !ready) return false;
                 foreach (var square in squares) if (square.crags == null) return false;
                 return true;
             }
@@ -265,7 +292,7 @@ namespace Heliopause
         {
             Array.Clear(Drawn, 0, Drawn.Length);
             Triangles = 0;
-            if (!grown || !Shown || !rock || shapes == null || !shapes.Ready(false)) return;
+            if (!grown || !Shown || !rock || !ready) return;
             var eye = root.InverseTransformPoint(camera.transform.position);
             var view = new FloraField.PlantView(Quaternion.Inverse(root.rotation) * camera.transform.rotation, camera.fieldOfView, camera.aspect);
             var wind = Trade(World).normalized;

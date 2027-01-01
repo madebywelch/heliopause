@@ -192,7 +192,11 @@ Shader "Heliopause/Highland"
                 // mesh and the planet. Leave valley soil and snow alone.
                 float face = smoothstep(400,750,dist)*(1-smoothstep(10,30,footprint))
                     *smoothstep(35,150,u.rise)*(1-smoothstep(.67,.90,up.y))*(1-smoothstep(.15,.42,rock.g));
-                [branch] if (face>0)
+                // Gentler green hills only get the light of their spurs and gullies.
+                // Highland.hlsl lays the bare ribs and wet floors on them.
+                float hill = smoothstep(350,650,dist)*(1-smoothstep(10,30,footprint))
+                    *smoothstep(15,50,u.rise)*(1-smoothstep(.965,.992,up.y))*(1-smoothstep(.20,.42,rock.g));
+                [branch] if (max(face,hill)>0)
                 {
                     float3 q = HighlandStonePoint(Domain(p,_WorldVariant),u.height);
                     float joint = Field(RotateBand(q)*.014)-.5;
@@ -210,7 +214,7 @@ Shader "Heliopause/Highland"
                         // Pick out the sides of a spur across the fall of the hill.
                         float2 fall = (plus-minus)/(2*radius);
                         float2 across = float2(fall.y,-fall.x)*rsqrt(dot(fall,fall)+.04);
-                        relief += face*near*(1.6*across*dot(across,u.slope)+.27*crags);
+                        relief += near*(max(face,hill)*1.6*across*dot(across,u.slope)+face*.27*crags);
                         float mean = .25*(plus.x+plus.y+minus.x+minus.y);
                         spur = near*clamp((surveyed-mean)/7,-1,1);
                     }

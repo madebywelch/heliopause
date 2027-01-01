@@ -453,7 +453,7 @@ namespace Heliopause
         }
 
         // The front of a passing gust stirs one crown, or the grass, for a moment.
-        // Then everything is still again until the next.
+        // Leave space between these accents.
         const float Stirring=2.2f, Front=.08f;
         void Stir(float pressure,Squall air,float dt)
         {
@@ -486,6 +486,19 @@ namespace Heliopause
             here.Stir=stirred==Trees ? strength : 0;
             here.TreeStir=default;
             if(stirred<Trees) here.TreeStir[stirred]=strength;
+
+            // On foot on Vesper, follow the visible bend between gust fronts.
+            // Only nearby plants rustle, falling silent in the lee or a lull.
+            if(world!=0 || !game.Outside || game.Exterior) return;
+            float outside=Ease(.15f,.5f,here.Exposure);
+            float Rustle(float wind,float bank) => outside*Ease(2,5,wind)*Ease(-.3f,.25f,bank);
+            here.Stir=Mathf.Max(here.Stir,.65f*Rustle(here.Wind,pressure));
+            for(int i=0;i<Trees;i++)
+            {
+                if(trees[i].Height<=0) continue;
+                float close=1-Ease(8,20,trees[i].Range);
+                here.TreeStir[i]=Mathf.Max(here.TreeStir[i],.45f*close*Rustle(here.TreeWind[i],pressed[i]));
+            }
         }
 
         // Surf comes from the side the water is on. In a cove it surrounds the

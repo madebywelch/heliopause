@@ -2171,8 +2171,11 @@ namespace Heliopause
             Consider(b);
             if(lens) return;
             b.Id|=1; b.Distance+=4; b.Power=12; b.Range=7; b.Inside=false;
-            b.At=pose.MultiplyPoint3x4(new Vector3(0,2.2f,-.17f));
-            b.Way=pose.MultiplyVector(new Vector3(0,-1,-.45f)).normalized;
+            // HullSurface samples light 10 cm beyond the outer skin. At the lens
+            // that leaves only the steep sides of the quilt facing the light.
+            // Stand the porch beam clear of the folds and aim down at the step.
+            b.At=pose.MultiplyPoint3x4(new Vector3(0,2.2f,-.72f));
+            b.Way=pose.MultiplyVector(new Vector3(0,-1,-.08f)).normalized;
             Consider(b);
         }
 

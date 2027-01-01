@@ -84,10 +84,12 @@ namespace Heliopause
                     var tilt=Quaternion.FromToRotation(Vector3.up,Vector3.Lerp(Vector3.up,normal,.12f));
                     var rotation=tilt*Quaternion.AngleAxis(360*Draw(ref state),Vector3.up);
                     var line=FloraLineage.For(world,0,variant);
-                    int family=FamilyPopulation(PointOn(world,e/globe,b/globe),Basin(line.VarietySeed),Draw(ref state));
+                    var point=PointOn(world,e/globe,b/globe);
+                    int family=FamilyPopulation(point,Basin(line.VarietySeed),Draw(ref state));
                     if(family!=0) line=FloraLineage.For(world,0,variant,family);
                     // Age and mutation are deterministic. Bound the effect of
                     // local weather and litter by using full resource supply.
+                    if(rows!=TreeRows && !WoodEdge(point,in habitat,in line,site)) continue;
                     scale*=FloraEcology.At(in line,site,1,1,1,LifeClock.Now,mixedAges:rows!=TreeRows).Scale;
                     if(world==2) scale=Mathf.Max(Wickwood.Minimum,scale);
                     float root=y-TreeBurial*scale;

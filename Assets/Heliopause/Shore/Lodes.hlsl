@@ -51,7 +51,7 @@ float SeepFilm(float2 at, float up, float printDepth, float packing,
 static const int OreRows = 20;
 struct OreLook
 {
-    bool graphite;
+    bool graphite, iron;
     float4 pale;    // Rock, and its gloss
     float4 dark;    // The other rock in its bands, and how banded it is
     float4 metal;   // Ore mineral, and its share of the rock
@@ -131,6 +131,7 @@ OreLook Look(float ore)
     if (row==16 && _WorldVariant>2.5) row = OreRows-1;
     OreLook o;
     o.graphite = row==6;
+    o.iron = row==2;
     row *= 8;
     o.pale = OreTable[row]; o.dark = OreTable[row+1]; o.metal = OreTable[row+2]; o.stain = OreTable[row+3];
     o.build = OreTable[row+4]; o.bloom = OreTable[row+5]; o.habit = OreTable[row+6]; o.roof = OreTable[row+7];

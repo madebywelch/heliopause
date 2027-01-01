@@ -110,6 +110,14 @@ CutGround FindCut(float3 p, float3 local, float4 ground, float3 n, float texel, 
     bool flat = side.y>.62;
     bool facing = side.x>side.z;
     float2 plane = flat ? local.xz : facing ? local.zy : local.xy;
+    // Keep the horizons tied to the actual loose layer. Small variations in
+    // the cut expose pockets of gravel at the change from loam to clay.
+    float detail = (1-smoothstep(1.4,2.4,dist))*(1-ground.w);
+    float horizon = deep+.07*(grain.r-.5);
+    float gravel = detail*(1-smoothstep(.10,.31,abs(horizon-.60)));
+    float3 profile = lerp(.68*humus,earth,smoothstep(.15,.21,level));
+    profile = lerp(profile,1.24*clay,smoothstep(.54,.62,horizon));
+    soil = lerp(soil,profile*tone,detail);
     float stony = smoothstep(.25,1,deep)*(1-ground.w)+.55*ground.w;
     Litter rubble = (Litter)0;
     rubble.tone = rubble.shade = 1;
@@ -119,8 +127,9 @@ CutGround FindCut(float3 p, float3 local, float4 ground, float3 n, float texel, 
     float chips = lip*lerp(.45,1,smoothstep(.28,.68,broad.g));
     const float3 sizes = float3(.075,.23,.61), aside = float3(0,3.1,-7.7);
     float3 shares = float3(.10+.22*stony,.03+.25*stony,.16*stony*stony)+chips*float3(.52,.38,0);
+    shares = saturate(shares+detail*float3(.32,.16,.04)+gravel*float3(.40,.54,.24));
     [loop] for (int k=0; k<3; ++k)
-        BuriedStones(rubble,plane+aside[k],sizes[k],shares[k],footprint,k<2 ? lip : 0);
+        BuriedStones(rubble,plane+aside[k],sizes[k],shares[k],footprint,k<2 ? max(lip,.65*gravel) : 0);
     float3 slate = lerp(float3(.150,.150,.142),float3(.27,.165,.095),biome)*(.45+1.1*texel);
     soil = lerp(soil*rubble.shade,slate*rubble.tone,rubble.stone);
     // Roots reach half a metre down.
@@ -149,6 +158,32 @@ CutGround FindCut(float3 p, float3 local, float4 ground, float3 n, float texel, 
     float3 lift = flat ? float3(rubble.slope.x,0,rubble.slope.y) :
         facing ? float3(0,rubble.slope.y,rubble.slope.x) : float3(rubble.slope,0);
     o.bump = -.8*lift*(1-solid);
+
+    [branch] if (detail>0)
+    {
+        // Crumbs catch raking light even between stones. Finer grit is
+        // filtered out first. In rock the bedding planes break into steps.
+        float3 crumbs = Crumb(plane/.018+.37*middle.r);
+        float3 grit = Crumb(plane.yx/.005+.42*grain.g);
+        float fine = 1-smoothstep(.0015,.004,footprint);
+        float interstitial = 1-rubble.stone*(1-solid);
+        float2 slope = (.34*crumbs.yz+.23*fine*grit.zy)*interstitial;
+        float shade = 1+interstitial*(.76*(crumbs.x-.5)+.56*fine*(grit.x-.5));
+        shade *= 1-.46*joint*solid;
+        slope.y += solid*line3.x*sign(frac(bed)-.5)*.58;
+        // Fine exposed roots trail down through the dark cap.
+        if (!flat && depth<.55)
+        {
+            float3 fibre = Crumb(float2(plane.x*19+.56*middle.r,plane.y*3));
+            float strand = (1-smoothstep(.012,.055,abs(fibre.x-.5)))*
+                (1-smoothstep(.12,.55,depth))*interstitial*(1-solid);
+            o.albedo = lerp(o.albedo,float3(.29,.17,.078)*tone,strand*detail);
+            slope.x += strand*sign(fibre.x-.5)*fibre.y;
+        }
+        o.albedo *= lerp(1,shade,detail);
+        o.bump -= detail*(flat ? float3(slope.x,0,slope.y) :
+            facing ? float3(0,slope.y,slope.x) : float3(slope,0));
+    }
 
     // Heavy grains lie where the old water left them, on top of the rock.
     float lens = _Placer*smoothstep(-.42,-.30,depth-loose)*(1-solid)*(1-ground.w);

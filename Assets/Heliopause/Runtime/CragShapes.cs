@@ -67,8 +67,8 @@ namespace Heliopause
             }
         }
 
-        readonly Cut[,] cuts = new Cut[Count, Levels];
-        readonly Mesh[,] meshes = new Mesh[Count, Levels];
+        readonly Cut[,] cuts = new Cut[Count, Levels + 1];
+        readonly Mesh[,] meshes = new Mesh[Count, Levels + 1];
         readonly Task cutting;
         Task baking;
         int made;
@@ -76,6 +76,7 @@ namespace Heliopause
         internal CragShapes() => cutting = Task.Run(() => Parallel.For(0, Count, form =>
         {
             for (int level = 0; level < Levels; level++) cuts[form, level] = Shape(form, level);
+            if (form < FirstBlock) cuts[form, Contact] = Shape(form, 1, contact: true);
         }));
 
         internal Mesh this[int form, int level] => meshes[form, level];
@@ -83,12 +84,12 @@ namespace Heliopause
         // A few meshes in each frame, then their contact shapes on another thread.
         internal bool Ready(bool now)
         {
-            if (made == Count * Levels && baking.IsCompleted) { baking.GetAwaiter().GetResult(); return true; }
+            if (made == MeshCount && baking.IsCompleted) { baking.GetAwaiter().GetResult(); return true; }
             if (!now && !cutting.IsCompleted) return false;
             cutting.GetAwaiter().GetResult();
-            for (int step = 0; made < Count * Levels && (now || step < 6); step++, made++)
+            for (int step = 0; made < MeshCount && (now || step < 6); step++, made++)
             {
-                int form = made / Levels, level = made % Levels;
+                int form = made % Count, level = made / Count;
                 var cut = cuts[form, level];
                 var mesh = new Mesh { name = $"Crag {form}.{level}" };
                 mesh.SetVertices(cut.points);
@@ -101,23 +102,24 @@ namespace Heliopause
                 meshes[form, level] = mesh;
                 cuts[form, level] = null;
             }
-            if (made < Count * Levels) return false;
+            if (made < MeshCount) return false;
             if (baking == null)
             {
                 var solid = new EntityId[Count];
-                for (int form = 0; form < Count; form++) solid[form] = meshes[form, Contact].GetEntityId();
+                for (int form = 0; form < Count; form++) solid[form] = Collider(form).GetEntityId();
                 baking = Task.Run(() => { foreach (var id in solid) Physics.BakeMesh(id, false); });
             }
             if (now) baking.Wait();
             return baking.IsCompleted;
         }
 
-        // The middle shape differs from the full one by less than a hand.
-        internal const int Contact = 1;
+        // Keep the original middle mesh for physics when sealing the drawn columns.
+        const int Contact = Levels, MeshCount = Count * Levels + FirstBlock;
+        internal Mesh Collider(int form) => meshes[form, form < FirstBlock ? Contact : 1];
 
         internal int Triangles(int form, int level) => (int)meshes[form, level].GetIndexCount(0) / 3;
 
-        static Cut Shape(int form, int level)
+        static Cut Shape(int form, int level, bool contact = false)
         {
             var random = new Unity.Mathematics.Random(7919u * (uint)form + 101);
             var cut = new Cut();
@@ -129,9 +131,17 @@ namespace Heliopause
                 _ => Fallen(ref random, form)
             };
             if (level == 2 && Forms[form].Kind != Kind.Block) drums = Merge(drums);
-            foreach (var drum in drums) Carve(cut, drum, level, form);
+            bool seal = !contact && form < FirstBlock;
+            bool joined = false;
+            for (int i = 0; i < drums.Count; i++)
+            {
+                bool continues = seal && i + 1 < drums.Count && !drums[i + 1].open && drums[i + 1].low == drums[i].high;
+                Carve(cut, drums[i], level, form, seal, joined, continues);
+                joined = continues;
+            }
             Shade(cut, drums);
-            Hollow(cut);
+            // A dark triangle can still be the only thing hiding the sky.
+            if (!seal) Hollow(cut);
             return cut;
         }
 
@@ -374,7 +384,7 @@ namespace Heliopause
             return d;
         }
 
-        static void Carve(Cut cut, in Drum drum, int level, int form)
+        static void Carve(Cut cut, in Drum drum, int level, int form, bool seal, bool joined, bool continues)
         {
             // Full shapes have their upright edges worn off as well.
             var rim = new List<float2>();
@@ -393,6 +403,9 @@ namespace Heliopause
             for (int i = 0; i < n; i++) narrow = min(narrow, distance(middle, .5f * (rim[i] + rim[(i + 1) % n])));
             float wear = min(drum.wear, .3f * (drum.high - drum.low)), seam = min(drum.seam, .3f * (drum.high - drum.low));
             float inset = 1 - .9f * wear / max(.2f, narrow), nip = 1 - .9f * seam / max(.2f, narrow), tip = 1 - drum.taper;
+
+            // Ease the first groove where the soil can meet the joint.
+            if (continues && drum.low < 0) inset = lerp(inset, 1, .75f);
 
             // Height, whether it hangs from the leaning top, size, and wear.
             var rings = new List<float4>();
@@ -414,15 +427,35 @@ namespace Heliopause
                     float2 at = middle + ring.z * (p - middle);
                     Add(float3(at.x, ring.x + ring.y * dot(drum.lean, at - drum.middle), at.y), ring.w, normalizesafe(p - middle));
                 }
+            // Stack preserves corner order. Reuse the lower lip after swelling,
+            // with separate normals so the worn groove still catches light.
+            if (joined)
+                for (int i = first; i < first + n; i++)
+                {
+                    cut.points[i] = cut.points[i - n];
+                    cut.straight[i] = cut.straight[i - n];
+                }
+            // Continue the full width of the foot down a steep hillside. Do
+            // this after FitWall so the fold cannot pull the far edge back up.
+            if (seal && drum.low < 0)
+                for (int i = first; i < first + n; i++)
+                {
+                    var foot = cut.points[level < 2 ? i + n : i];
+                    foot.y = -Forms[form].Reach - 4.5f;
+                    cut.points[i] = foot;
+                }
             for (int r = 1; r < rings.Count; r++)
             for (int i = 0; i < n; i++)
             {
                 int a = first + (r - 1) * n + i, b = first + (r - 1) * n + (i + 1) % n, c = a + n, d = b + n;
                 cut.faces.AddRange(new[] { a, c, d, a, d, b });
             }
-            int upper = cut.points.Count;
-            Add(float3(middle.x, drum.Top(middle) + .3f * wear, middle.y), .3f, 0);
-            for (int i = 0; i < n; i++) cut.faces.AddRange(new[] { upper, upper - n + (i + 1) % n, upper - n + i });
+            if (!continues)
+            {
+                int upper = cut.points.Count;
+                Add(float3(middle.x, drum.Top(middle) + .3f * wear, middle.y), .3f, 0);
+                for (int i = 0; i < n; i++) cut.faces.AddRange(new[] { upper, upper - n + (i + 1) % n, upper - n + i });
+            }
             if (drum.open)
             {
                 int under = cut.points.Count;

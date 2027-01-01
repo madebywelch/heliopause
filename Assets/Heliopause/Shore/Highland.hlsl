@@ -60,8 +60,25 @@ float3 SunFloor(Slope s, float4 region, float heat, float broken)
     return dry*float3(drained*apron,drained*(1-apron),1-drained);
 }
 
+// What rain does to a green hill. The steeper it is the less soil it holds, so
+// ribs lie bare first (x). Dry grass stands on the flanks (y) and the wet floors
+// of the gullies stay dark (z). Level ground and valley floors keep their turf.
+float3 Erosion(float3 q, Slope s, float footprint)
+{
+    float grade = sqrt(max(0,1/max(.01,s.steep*s.steep)-1));
+    float worn = smoothstep(.11,.27,grade)*smoothstep(4,9.5,s.rise)*(1-smoothstep(25,70,footprint));
+    [branch] if (worn<=0) return 0;
+    float patch = .5, fine = .5;
+    [branch] if (footprint<45) patch = lerp(Field(q*.023),.5,smoothstep(14,45,footprint));
+    [branch] if (footprint<12) fine = lerp(Field(q*.083),.5,smoothstep(4,12,footprint));
+    float broken = .42*(patch-.5)+.26*(fine-.5);
+    float bare = smoothstep(.02,.34,s.cut+broken+.75*(grade-.30));
+    float wet = smoothstep(.04,.34,-s.cut+.4*broken);
+    return worn*float3(bare*(1-wet),1-wet,wet);
+}
+
 // Everything but the trees.
-float3 OpenSlope(float3 q, Slope s, float footprint, float4 region, float2 bands, float3 cover)
+float3 OpenSlope(float3 q, Slope s, float footprint, float4 region, float2 bands, float3 cover, float3 erosion)
 {
     float detail = Field(RotateBand(q)*.00027);
     float patch = .5;
@@ -86,6 +103,11 @@ float3 OpenSlope(float3 q, Slope s, float footprint, float4 region, float2 bands
         turf = turf*(1-sorted.x-sorted.y-sorted.z)
             + tone*(SunPavement*sorted.x+SunFines*sorted.y+SunDamp*sorted.z);
     }
+    turf = lerp(turf,float3(.112,.114,.050)*(.62+.50*detail+.50*(patch-.5))*lerp(1,grit,.55),.50*erosion.y*(1-bands.y));
+    turf *= 1-.42*erosion.z;
+    // Thin brown soil, and pale broken stone where the mineral bands are bright.
+    float3 thin = lerp(float3(.112,.088,.058),float3(.182,.171,.150),smoothstep(.35,.75,patch))*lerp(1,grit,.8);
+    turf = lerp(turf,thin,.78*erosion.x);
     hold *= smoothstep(.6,2.2,s.height);
     float3 ground = turf;
     [branch] if (hold<.999) ground = lerp(WetRock(q,s,detail,footprint)*grit,turf,hold);
@@ -138,7 +160,8 @@ float3 HighlandGround(float3 q, Slope s, float footprint, float near, out float4
     climate = bands.xy;
     float3 up = (q-_TerrainDomain[0].xyz)/(_TerrainDomain[0].w*_WorldShape[0].x)+float3(0,1,0);
     cover = PlantHold(bands.z,up,0,0);
-    wood = cover.x*WoodShare(q,s,kind,climate,footprint)*(1-near);
+    float3 erosion = Erosion(q,s,footprint);
+    wood = cover.x*WoodShare(q,s,kind,climate,footprint)*(1-near)*(1-.85*erosion.x);
     // Crowns too small to draw still darken the slope and catch the light.
     float crown = .5;
     [branch] if (footprint<14) crown = lerp(Field(q*.09),.5,smoothstep(3,14,footprint));
@@ -146,7 +169,7 @@ float3 HighlandGround(float3 q, Slope s, float footprint, float near, out float4
     [branch] if (footprint<70) stand = lerp(Field(q*.021),.5,smoothstep(18,70,footprint));
     // Thin both the frost tint and the snow above it without changing the woods.
     float2 surface = float2(climate.x*snowHold,climate.y);
-    return lerp(OpenSlope(q,s,footprint,kind,surface,cover),lerp(float3(.021,.043,.022),float3(.044,.066,.024),stand)*(.45+1.1*crown),wood);
+    return lerp(OpenSlope(q,s,footprint,kind,surface,cover,erosion),lerp(float3(.021,.043,.022),float3(.044,.066,.024),stand)*(.45+1.1*crown),wood);
 }
 
 // Broken ground between a texel of the maps and a pixel, as an extra slope.

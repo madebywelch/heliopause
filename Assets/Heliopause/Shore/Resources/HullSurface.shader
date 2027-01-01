@@ -205,6 +205,7 @@ Shader "Heliopause/Hull surface"
                 homeTint=_HomeFinish[row+1];
                 homeGrain=_HomeFinish[row+2];
                 homeDirt=_HomeFinish[row+3];
+                homeDirt.w*=i.uv.x; // Exterior laminate on an upright shelter panel.
                 // One is lamplight and two is off. The small lights of a battery are
                 // teal, amber and red from three to five, six is a dark one and seven a red-hot rod.
                 float coat=UNITY_ACCESS_INSTANCED_PROP(Home,_HomeRoom).w, lamp=fmod(coat,10);

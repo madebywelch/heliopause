@@ -38,7 +38,7 @@ namespace Heliopause
         }
         internal const int Count=(int)Part.FieldSkirt+1, Sculpted=(int)Part.ArrayTip+1, Levels=3;
         static readonly uint[] Coats={ 0xc9bea6, 0x8c5d42, 0x555f63, 0x5d6345 };
-        const int Glow=10, Glass=11, Finishes=17;
+        const int Laminate=8, Glow=10, Glass=11, Finishes=17;
         internal static readonly Color Warm=new(1,.81f,.58f);
 
         // One submesh in all opaque finishes. The number of each finish lies in
@@ -215,7 +215,7 @@ namespace Heliopause
                 table[4*i]=low;
                 table[4*i+1]=high;
                 table[4*i+2]=new Vector4(m.GetFloat("_Grain"),m.GetFloat("_Pitch"),m.GetFloat("_Relief"),m.GetFloat("_Wear"));
-                table[4*i+3]=new Vector4(m.GetFloat("_Soil"),m.GetFloat("_Deck"),i==Glow?7:0,0);
+                table[4*i+3]=new Vector4(m.GetFloat("_Soil"),m.GetFloat("_Deck"),i==Glow?7:0,i==Laminate?1:0);
             }
             Shader.SetGlobalVectorArray("_HomeFinish",table);
             // Sand is the cassette's own colour. The others are as dull as earth and stone.
@@ -385,7 +385,9 @@ namespace Heliopause
                 Buffer.BlockCopy(input.ReadBytes(n*2),0,indices,0,n*2);
                 drawing?.SetIndices(indices,MeshTopology.Triangles,i,false,first);
                 // Each finish owns a run of vertices, so the number never blends.
-                for(int k=first;k<count;k++) numbers[k].y=finish;
+                // Only upright shelter panels catch soil. The roof and furniture share their cloth.
+                var number=new Vector2(part is Part.FieldWall or Part.FieldDoor ? 1 : 0,finish);
+                for(int k=first;k<count;k++) numbers[k]=number;
                 foreach(var index in indices) all.Add(first+index);
             }
             if(drawing!=null)

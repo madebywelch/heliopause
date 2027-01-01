@@ -304,6 +304,17 @@ SurfaceData Finish(float3 p,float3 n,float2 uv,half open,Wear wear,half4 used,bo
     chip*=max(smoothstep(.02,.25,edge),smoothstep(.55,.90,used.r))*step(.001,_Wear);
     float rub=saturate(fibre.y*(.25+edge)*_Wear*smoothstep(.40,.75,broad.r+.35*edge));
 
+    #if defined(UNITY_INSTANCING_ENABLED)
+    // Soil collects against the bottom rail. Break the splash line up with
+    // the same clouds and fine flecks that follow each panel's weave.
+    [branch] if(homeDirt.w>0 && p.y<.65)
+    {
+        float height=p.y+.27*(broad.g-.5)+.22*(chips.x-.5)+.09*(fibre.x-.5);
+        float dust=1-smoothstep(.04,.48,height);
+        float splash=1-smoothstep(.12,.17,height+.26*(chips.y-.5));
+        albedo=lerp(albedo,float3(.115,.068,.037),.43*dust+.44*splash);
+    }
+    #endif
     grime=saturate(grime*_Soil);
     albedo=lerp(albedo,lerp(float3(.105,.088,.068),float3(.33,.265,.19),saturate(.5*n.y+.45)),grime*.62);
     // Old runs stain the paint. They darken pale plates and barely lift navy.
