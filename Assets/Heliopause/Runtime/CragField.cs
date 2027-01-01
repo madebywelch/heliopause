@@ -22,6 +22,18 @@ namespace Heliopause
             internal uint seed;
             internal Task<List<Crag>> work;
             internal List<Crag> crags;
+
+            // The slot waits for its last job and unpublishes crags before reuse.
+            readonly List<Crag> buffer = new();
+            internal readonly Func<List<Crag>> lay;
+            internal Square() => lay = Lay;
+
+            List<Crag> Lay()
+            {
+                buffer.Clear();
+                CragRule.Lay(x, z, buffer);
+                return buffer;
+            }
         }
 
         // What one draw takes: all rocks of a form that show the same shape.
@@ -99,8 +111,7 @@ namespace Heliopause
                     if (square.work is { IsCompleted: false } && ring > 1) continue;
                     square.work?.Wait();
                     (square.x, square.z, square.seed, square.epoch, square.crags) = (x + i, z + j, Seed(World), LandingSite.ReservationEpoch, null);
-                    int sx = square.x, sz = square.z;
-                    square.work = Task.Run(() => { var found = new List<Crag>(); CragRule.Lay(sx, sz, found); return found; });
+                    square.work = Task.Run(square.lay);
                 }
                 if (square.crags != null || square.work == null || !square.work.IsCompleted && ring > 1) continue;
                 square.crags = square.work.GetAwaiter().GetResult();
@@ -138,7 +149,7 @@ namespace Heliopause
             {
                 if (square.crags == null) continue;
                 foreach (var crag in square.crags)
-                    if (Gap(in crag) is < near and float gap && !solid.Exists(s => s.crag.east == crag.east && s.crag.north == crag.north)) asked.Add((gap, crag));
+                    if (Gap(in crag) is < near and float gap && !HasBody(in crag)) asked.Add((gap, crag));
             }
             // In a field of boulders the closest come first.
             if (solid.Count + asked.Count > Solids) asked.Sort((a, b) => a.gap.CompareTo(b.gap));
@@ -159,6 +170,13 @@ namespace Heliopause
                 solid.Add((crag, body));
             }
             asked.Clear();
+        }
+
+        bool HasBody(in Crag crag)
+        {
+            foreach (var (other, _) in solid)
+                if (other.east == crag.east && other.north == crag.north) return true;
+            return false;
         }
 
         // Its square can have been laid anew without it.

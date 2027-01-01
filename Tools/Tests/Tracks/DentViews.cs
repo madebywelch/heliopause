@@ -79,6 +79,7 @@ namespace Heliopause
             if(Wanted("dent-checks") || Wanted("dent-scratch")) yield return DentChecks();
             if(Wanted("dent-cost")) yield return DentCosts();
             yield return Trials();
+            yield return DentVan();
             foreach(var (world,kind) in Grounds)
             {
                 string name=kind.ToString().ToLowerInvariant();

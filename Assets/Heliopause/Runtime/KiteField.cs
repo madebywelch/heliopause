@@ -698,7 +698,7 @@ namespace Heliopause
         }
 
         // On its feet: walk to the food, hop back from a stronger one, wait, look up.
-        void Walk(Table t,ref Guest g,int i,double now,float dt,ref FaunaContact p)
+        void Walk(FaunaField field,Table t,ref Guest g,int i,double now,float dt,ref FaunaContact p)
         {
             bool eats=Eats(t,i,now),full=now>g.go-85;
             var goal=Place(t,i,now);
@@ -728,15 +728,20 @@ namespace Heliopause
             if((back && far>.5f || restless) && g.pause<=0)
             {
                 var step=restless&&!back?Way(g.heading+(Unit(birds[g.bird].id,(uint)(now/5))<.5f?1.3f:-1.3f))*.45f:Vector3.ClampMagnitude(way,1.05f);
-                g.hopFrom=g.at; g.hopTo=g.at+step; g.hopTo.y=Floor(t,g.hopTo); g.hop=1;
+                if(field.ClearRun(t.east+g.at.x,t.north+g.at.z,new Vector2(step.x,step.z),p.Scale,g.at.y))
+                {
+                    g.hopFrom=g.at; g.hopTo=g.at+step; g.hopTo.y=Floor(t,g.hopTo); g.hop=1;
+                }
             }
             else if(g.alarm<.6f && !back && far>(g.walks?.06f:.45f))
             {
                 float pace=Min(.62f,.25f+far);
                 facing=Atan2(way.x,way.z);
-                if(Abs(Mathf.DeltaAngle(g.heading*Rad2Deg,facing*Rad2Deg))<50)
+                var step=Way(facing)*Min(far,pace*dt);
+                if(Abs(Mathf.DeltaAngle(g.heading*Rad2Deg,facing*Rad2Deg))<50 &&
+                    field.ClearRun(t.east+g.at.x,t.north+g.at.z,new Vector2(step.x,step.z),p.Scale,g.at.y))
                 {
-                    g.at+=Way(facing)*Min(far,pace*dt);
+                    g.at+=step;
                     p.Speed=pace;
                     g.phase+=dt*Tau*pace/FlightMotion.Stride;
                 }
@@ -879,6 +884,14 @@ namespace Heliopause
                     bool low=q.stage==5 || q.stage is 3 or 4 && now<q.path.End-1.3f;
                     bool hunted=hunter<9 && (stalker-Flat(q.stage==5?q.at:Vector3.zero)).sqrMagnitude<8*8;
                     if(low && (fled && t.seen>.25f*(i%5) || hunted)) Flush(t,ref q,i,now,hunted?stalker:walker,wind);
+                    else if(q.stage==4)
+                    {
+                        // Wave off before the feet touch down or run out into a wall.
+                        var spot=q.path.to;
+                        var run=q.path.At(q.path.End,out _,out _)-spot;
+                        if(!field.ClearRun(t.east+spot.x,t.north+spot.z,new Vector2(run.x,run.z),birds[q.bird].scale,spot.y))
+                            Flush(t,ref q,i,now,default,wind);
+                    }
                     for(int n=0;n<4;n++)
                     {
                         if(q.stage is 10 or 11)
@@ -907,7 +920,7 @@ namespace Heliopause
                 {
                     float wary=person<60 || hunter<22?1:0;
                     q.alarm=MoveTowards(q.alarm,wary*(person<34?1:.55f),dt*2.5f);
-                    if(dt>0) Walk(t,ref q,i,now,dt,ref p);
+                    if(dt>0) Walk(field,t,ref q,i,now,dt,ref p);
                     p.Act=p.Act==FaunaAct.Free?FaunaAct.Stand:p.Act;
                     at=q.at;
                     p.Vigilance=q.alarm;

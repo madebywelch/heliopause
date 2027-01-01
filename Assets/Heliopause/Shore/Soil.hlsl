@@ -138,6 +138,45 @@ float3 Crumb(float2 p)
         du*float2(lerp(b-a,d-c,u.y),lerp(c-a,d-b,u.x)));
 }
 
+// Kessler & Werner, Science 299 (2003). Fine soil in the centres,
+// stones squeezed into the borders, longer runs downhill on slopes.
+// axis is rotated and scaled by five. A 4 km origin shift moves it
+// by whole multiples of 125 cells at 6.4 m spacing.
+float3 SortedFrost(float2 axis, float2 downhill, float4 grit, float4 rock, float footprint)
+{
+    float2 p = axis/32 + .32*(grit.ra-.5) + .09*(rock.ra-.5);
+    float2 base = floor(p);
+    float2 fall = float2(3*downhill.x-4*downhill.y,4*downhill.x+3*downhill.y)/5;
+    float stretch = .68*smoothstep(.06,.34,length(fall));
+    fall *= rsqrt(max(.0001,dot(fall,fall)));
+
+    float first = 8, second = 8;
+    [unroll] for (int y=-1;y<=1;y++)
+    [unroll] for (int x=-1;x<=1;x++)
+    {
+        float2 cell = base + float2(x,y);
+        float2 seed = Scatter(cell-125*floor(cell/125)).xy;
+        float2 d = p-cell-.13-.74*seed;
+        float along = dot(d,fall);
+        float r = dot(d,d)-stretch*along*along;
+        second = min(second,max(first,r));
+        first = min(first,r);
+    }
+
+    // The gap closes on a shared edge. Round off the corners of the
+    // fine centres where sorting leaves a wider belt of loose stone.
+    float2 radii = sqrt(float2(first,second));
+    float edge = .5*(radii.y-radii.x);
+    float belt = lerp(edge,.46-radii.x,.32);
+    float blur = footprint/6.4;
+    float crack = 1-smoothstep(.006,.038+blur,edge);
+    float rim = 1-smoothstep(.045,.14+blur,abs(belt-.064));
+    float chips = smoothstep(.27,.73,.66*rock.r+.34*grit.g);
+    float patch = smoothstep(.16,.60,grit.a+.22*(rock.a-.5));
+    float3 stone = float3(.72,.86,1.04)*(.38+1.42*chips);
+    return lerp(1,(1+rim*stone)*(1-.79*crack),patch);
+}
+
 Litter FindLitter(float2 xz, float turf, float loose, float gravel, float3 l, float dist, float packed, float sand, float rubble, float pavement = 0)
 {
     Litter o;

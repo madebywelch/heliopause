@@ -129,7 +129,8 @@ namespace Heliopause
         {
             ref var p=ref a.pose;
             if(!Ledge(east,north,out float land,out _) || Blocked(east,north,land,Slim*p.Scale,float.MaxValue) || Occupied(east,north,p.Id,1.1f) ||
-                !Bound.Find(Orbit.GravityAt(a.ground),p.East,p.North,a.ground,east,north,land,floor,rock,out var velocity,out float span)) return false;
+                !Bound.Find(Orbit.GravityAt(a.ground),p.East,p.North,a.ground,east,north,land,floor,rock,out var velocity,out float span) ||
+                World==0 && !ClearRun(p.East,p.North,To(in p,east,north),Slim*p.Scale,a.ground)) return false;
             a.hop=new Hop {velocity=velocity,east=east,north=north,span=span,gather=Bound.Gather};
             return true;
         }

@@ -451,6 +451,7 @@ namespace Heliopause
         void ResetSites()
         {
             ClearDrift();
+            ClearTreeLitter();
             nutStands.Clear();
             reservationEpoch=LandingSite.ReservationEpoch;
             pressure.Reset();
@@ -469,6 +470,7 @@ namespace Heliopause
             ResetSites();
             Array.Clear(approaching,0,approaching.Length);
             PrewarmedMeshes=0;
+            ClearLitterMeshes();
             distantWillows?.ClearMesh();
             foreach(var batch in batches) batch.ClearMesh();
             foreach(var mesh in stems) if(mesh) Destroy(mesh);
@@ -676,6 +678,7 @@ namespace Heliopause
         {
             if(driftCave!=null && math.distance(driftCave.tube.Local(x,0,z).xz,driftCave.tube.hole.xz)<=radius+run.magnitude+25) ClearDrift();
             DisturbHeath(x,z,radius+run.magnitude);
+            DisturbLitter(x,z,radius+run.magnitude);
             for(int species=refill?1:0;species<layers.Length;species++)
             {
                 var layer=layers[species];
@@ -1089,7 +1092,7 @@ namespace Heliopause
             if(world==2 && species<=1) HearthRange.Protect(x,z,hearths);
             patch.paintFlowers|=patch.flowers;
             patch.shy=patch.flowers=false;
-            Strata.Near(world,x+layer.side*.5,z+layer.side*.5,layer.side*.75f,lodes);
+            Strata.Gather(world,x+layer.side*.5,z+layer.side*.5,layer.side*.75f,lodes);
             for(int a=Mathf.Max(0,only);a<(only<0?n*n:only+1);a++)
             {
                 int row=a/n,col=a%n;
@@ -1981,6 +1984,7 @@ namespace Heliopause
                 for(int i=0;i<layers.Length;i++) soils[i].Submit(this,layers[i],i);
                 Mouths(camera,inv,game.EcologyTime);
                 DrawSilver(camera,inv);
+                if(world==0 && !hidden && above<80) DrawLitter(camera,inv);
                 if(ShowDrifts && above<80 && LavaTubes.Grow(world)) DrawDrift(camera,inv);
                 if(world==0 && !hidden) DrawReeds(camera,inv);
                 DrawHeath(camera,inv);
@@ -2030,6 +2034,7 @@ namespace Heliopause
             if(sulphur) Destroy(sulphur);
             foreach(var soil in soils) soil?.Dispose();
             if(hooves.IsCreated) hooves.Dispose();
+            ClearLitterMeshes();
             distantWillows?.ClearMesh();
             foreach(var batch in batches) if(batch!=null && batch.mesh) Destroy(batch.mesh);
             foreach(var mesh in stems) if(mesh) Destroy(mesh);

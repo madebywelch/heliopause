@@ -25,8 +25,9 @@ namespace Heliopause
             // Which way it goes for each metre that it sinks. A strut leans and
             // a ramp swings, so the drawn part also moves sideways.
             internal readonly Vector3 Way;
+            internal readonly float Rim; // Deepest it may sink
 
-            internal Sole(Vector3 position,Quaternion rotation,Vector2 half,float corner,bool lip,Vector3 way=default)
+            internal Sole(Vector3 position,Quaternion rotation,Vector2 half,float corner,bool lip,Vector3 way=default,float rim=Bearing.Limit)
             {
                 Position=position;
                 Rotation=rotation;
@@ -34,6 +35,7 @@ namespace Heliopause
                 Corner=corner;
                 Lip=lip;
                 Way=way;
+                Rim=rim;
             }
 
             internal float Area => 4*Half.x*Half.y-2*Corner*Corner;
@@ -262,11 +264,11 @@ namespace Heliopause
                 }
                 float grade=(gaps[4]+gaps[5]+gaps[6]+gaps[7]-gaps[0]-gaps[1]-gaps[2]-gaps[3])/(8*sole.Half.y);
                 float even=Even(bed.Bear,kilograms,sole,grade)*(1+.3f*dent.shock);
-                float goal=Mathf.Clamp(Yield(gaps.AsSpan(0,sole.Lip?4:8),even,sole.Lip),0,Limit);
+                float goal=Mathf.Clamp(Yield(gaps.AsSpan(0,sole.Lip?4:8),even,sole.Lip),0,sole.Rim);
                 // Down on the same spot again. It works the hole a little deeper.
                 // A ship that was standing there already only takes it over.
                 if(fresh) worked=dent.kilograms>0 && bed.Hard<1
-                    ? Mathf.Min(Limit,dent.Deepest+(aloft ? .12f*Mathf.Max(0,1.5f*goal-dent.Deepest) : 0)) : 0;
+                    ? Mathf.Min(sole.Rim,dent.Deepest+(aloft ? .12f*Mathf.Max(0,1.5f*goal-dent.Deepest) : 0)) : 0;
                 goal=Mathf.Max(goal,worked);
                 bool arrives=fresh && aloft;
                 if(fresh) Depth=aloft?0:goal;

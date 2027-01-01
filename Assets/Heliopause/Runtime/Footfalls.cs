@@ -149,11 +149,25 @@ namespace Heliopause
                     if (d >= 3 && d < Drilling.Apron) return bitumen;
                 }
             }
+            // An open cut keeps the old terrain paint. Read the layer just
+            // inside the new floor, as GroundBed does for a roofed cut.
+            if (surface is not (GroundBed.Kind.Shallow or GroundBed.Kind.Snow) && hit.collider.name != "Fractured basalt")
+            {
+                var point = game.Rotation * hit.point;
+                double east = game.Latitude * OceanWorld.Radius + point.x, north = game.SurfaceAngle * OceanWorld.Radius + point.z;
+                if (GroundLedger.Disturbed(east, north) && GroundLedger.TryField(east, north, out var field))
+                {
+                    float height = game.Local.Position.y + point.y;
+                    var layer = field.At(east, north);
+                    return height < layer.head && !field.Evaluate(east, height - .05f, north, layer).spoil ? rock : soil;
+                }
+            }
             return surface switch
             {
                 GroundBed.Kind.Shallow => shallow,
                 GroundBed.Kind.Snow => snow,
-                GroundBed.Kind.Grass => grass,
+                // The terrain tint extends through bare gaps between tufts.
+                GroundBed.Kind.Grass => game.weather.TryGetComponent<FloraField>(out var flora) && flora.GrassAtBoot(hit.point) ? grass : soil,
                 GroundBed.Kind.Rock or GroundBed.Kind.Scree => rock,
                 GroundBed.Kind.Mud => mud,
                 GroundBed.Kind.Gravel => gravel,

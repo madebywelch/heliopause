@@ -153,6 +153,7 @@ namespace Heliopause
         }
 
         int Ready => (int)(bath[(int)Row(State).Makes]+Row(State).Output(grade)+1e-4f);
+        internal int Pending(Substance bar) => State.Recipe!=0 && Row(State).Makes==bar?Ready:0;
         bool Fits(ItemStore store)
         {
             var item=Stuff.Item(Row(State).Makes);

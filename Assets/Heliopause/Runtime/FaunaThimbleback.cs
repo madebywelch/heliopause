@@ -376,7 +376,7 @@ namespace Heliopause
                 ref var nest=ref nests[k];
                 ref var left=ref pairPoses[2*k];
                 ref var right=ref pairPoses[2*k+1];
-                if(flora.EmptyBank(seed,nest.key))
+                if(flora.EmptyBank(seed,nest.key) || !ClearRun(nest.east,nest.north,nest.path,.27f,nest.ground))
                 {
                     left=right=default;
                     continue;

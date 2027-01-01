@@ -361,7 +361,12 @@ namespace Heliopause
                 float distance=course.magnitude;
                 // Leave room for the power cable between Swift and the post.
                 float stop=returning?HomeCable.Length/2:25;
-                if(distance<(returning?HomeCable.Length-5:nearOre)) return LandingStep();
+                // Aim halfway in, but accept a stop anywhere in the Swift approach.
+                // ReturnHome checks the actual socket distance after touchdown.
+                bool nearHome=Fleet.Active==ShipType.Swift
+                    ?distance<=HomeCable.Length || landingHome==site
+                    :distance<HomeCable.Length-5;
+                if(returning?nearHome:distance<nearOre) return LandingStep();
                 if(BrakeStep(false) is string brake) return brake;
 
                 var velocity=PilotVelocity;
@@ -504,6 +509,14 @@ namespace Heliopause
             var ironOre=steel.Input;
             var graphiteOre=Stuff.Item(carbon.Ore);
             int InTray(Tool item) => tray?.Holds(item)??0;
+            // Bars in the furnace still need collecting before the pack or printer can spend them.
+            HomeCost StillToMake(HomeCost lack)
+            {
+                if(lack.Kg==0 || tray==null && oven==null) return lack;
+                int Output(Substance bar) => InTray(Stuff.Item(bar))+(oven?.Pending(bar)??0);
+                return lack.Beyond(new HomeCost(0,steel:Output(Substance.Steel),glass:Output(Substance.Glass),
+                    wire:Output(Substance.Wire),carbon:Output(Substance.Carbon)));
+            }
             bool melting=oven?.State.Recipe==steelRow+1;
             bool iron=InTray(steel.Input)>=steel.Batch;
             bool graphite=InTray(graphiteOre)>0 || oven!=null && tray!=null && oven.Lacks(tray,steelRow)<0;
@@ -739,11 +752,11 @@ namespace Heliopause
                         (melting || graphite,done || Count(graphiteOre)>0 || graphite || melting?Oven(graphite1,graphiteOre):FlightStep(Matter.Graphite)),
                         (false,Melt(wait)));
                 case Quest.Canister:
-                    string oil=done || Printing(Tool.Canister)?"":Need(can.Beyond(bars));
+                    var canLack=done || Printing(Tool.Canister)?default:can.Beyond(bars);
                     return new(done,"Oil canister","Make a canister for carrying oil.",
-                        new[] { new[] { new QuestCost(Tool.Steel,$"{can.Steel} steel for a 20 L oil canister",bars.Steel) } },oil,
+                        new[] { new[] { new QuestCost(Tool.Steel,$"{can.Steel} steel for a 20 L oil canister",bars.Steel) } },Need(StillToMake(canLack)),
                         "Your oil canister is ready.","",
-                        (oil.Length==0,Materials(oil.Length==0)),
+                        (canLack.Kg==0,Materials(canLack.Kg==0)),
                         (false,PrintStep(Tool.Canister)));
                 case Quest.Seat:
                     bool Paid(HomeKind kind) => done || Has(kind) || CaseSlot(kind)>=0;
@@ -751,7 +764,7 @@ namespace Heliopause
                     var chair=Build.Recipe(HomeKind.Chair);
                     var available=new HomeCost(table.Blocks,table.Steel);
                     var furniture=(Paid(HomeKind.Table)?default:table.Cost)+(Paid(HomeKind.Chair)?default:chair.Cost);
-                    string seat=QuestShortfall(furniture.Beyond(available),site);
+                    string seat=QuestShortfall(StillToMake(furniture.Beyond(available)),site);
                     var costs=new System.Collections.Generic.List<QuestCost[]>();
                     void Furniture(HomeRecipe recipe,string part)
                     {
@@ -829,7 +842,7 @@ namespace Heliopause
                         return Oven($"Put {Ore.Of(ore).Name} in the furnace.",Stuff.Item(ore));
                     }
                     return new(done,"A light to carry","Print the Hand lamp aboard Swift.",new[] { new[] { new QuestCost(Tool.Steel,$"{lamp.Steel} steel",bars.Steel),
-                            new QuestCost(Tool.Glass,$"{lamp.Glass} glass",bars.Glass),new QuestCost(Tool.Wire,$"{lamp.Wire} wire",bars.Wire) } },Need(need),
+                            new QuestCost(Tool.Glass,$"{lamp.Glass} glass",bars.Glass),new QuestCost(Tool.Wire,$"{lamp.Wire} wire",bars.Wire) } },Need(StillToMake(need)),
                         "You have a hand lamp.","",
                         (need.Kg==0,done || need.Kg==0?"Gather steel, glass and wire.":LightStep()),
                         (Printed(Tool.Lamp),PrintStep(Tool.Lamp)),
@@ -914,7 +927,7 @@ namespace Heliopause
                     bool ready=loaded || hung || atCut;
                     return new(done,"Copper by air","Fly copper home in an ore box.",
                         new[] { new QuestCost[] { new(Tool.Steel,$"{price.Steel} steel",bars.Steel),new(Tool.Carbon,$"{price.Carbon} carbon",bars.Carbon) } },
-                        Need(lack),"You can carry ore from rock to furnace without your pack.","",
+                        Need(StillToMake(lack)),"You can carry ore from rock to furnace without your pack.","",
                         (lack.Kg==0,lack.Kg==0?"Gather steel and carbon.":Supplies()),
                         (printed,done || printed?PrintIt(Tool.Box):Printer(Tool.Box)),
                         (ready,done || !printed || ready?"Hang the box under Swift.":Hang()),
@@ -961,7 +974,7 @@ namespace Heliopause
                     var canCost=new[] { new QuestCost(Tool.Steel,$"{can.Steel} steel · oil canister",steelBars) };
                     var oilCosts=paid || tank.Kg==0?(printCan?new[] { canCost }:Array.Empty<QuestCost[]>()):
                         printCan?new[] { tankCost,canCost }:new[] { tankCost };
-                    return new(done,"Oil at home","Store oil in a tank.",oilCosts,done?"":QuestShortfall(bill.Beyond(supplies),site),
+                    return new(done,"Oil at home","Store oil in a tank.",oilCosts,done?"":QuestShortfall(StillToMake(bill.Beyond(supplies)),site),
                         "The oil is in your tank.","",
                         (Count(Tool.Canister)>0,printCan || Printing(Tool.Canister)?Printer(Tool.Canister):"Take the oil canister from Swift’s stores."),
                         (full,Seep()),

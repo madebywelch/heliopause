@@ -22,8 +22,10 @@ namespace Heliopause
         public readonly struct Tread
         {
             public readonly Vector2 Half;
-            public readonly float Corner, Lead;
-            internal Tread(Vector2 half,float corner,float lead) { Half=half; Corner=corner; Lead=lead; }
+            // Rim is how deep it may sink. The ground is drawn flat with the hole
+            // painted into it, so a thin shoe below its rim would be cut off.
+            public readonly float Corner, Lead, Rim;
+            internal Tread(Vector2 half,float corner,float lead,float rim=Footprints.Bearing.Limit) { Half=half; Corner=corner; Lead=lead; Rim=rim; }
         }
 
         // Free volume in cubic metres, excluding equipment. Zero means no such room.
@@ -545,7 +547,7 @@ namespace Heliopause
             Side=new(new(1.95f,1.05f,.80f),new(3.2f,1.08f,0),new(1.05f,.05f,0),new(2.15f,.05f,0),Vector3.right),
             Port=new(new(-1.845f,.25f,-1.5f),Quaternion.LookRotation(new(-1,-.12f,-.01f),Vector3.up)),
             Air=new(new(18.2f,16.8f,3.6f,14.5f),ShipAir.VanDoors,ShipAir.VanPlan), legs=vanLegs,
-            Shoe=new(new(.33f,.33f),.193f,0),
+            Shoe=new(new(.33f,.33f),.193f,0,.034f),
             Walls=new VanWalls(), Reach=5.4f, Ports=KestrelDrives.VanPorts, Outlets=KestrelDrives.VanOutlets,
             LiftArms=2.92f/2.63f, SideArms=3.7f/3.6f, Skin=HullSkin.Van,
             Gear=new RoundGear(()=>Swift,.13f,.08f,.10f,14,.4f),

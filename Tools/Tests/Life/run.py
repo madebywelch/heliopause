@@ -1,4 +1,4 @@
-"""Look at bare worlds and at the tools of life. PILOT_PART is bare, tools, town, landings or both."""
+"""Look at bare worlds and at the tools of life. PILOT_PART is bare, tools, town, landings, obstacles or both."""
 import os
 from pathlib import Path
 import re
@@ -47,7 +47,7 @@ def run():
             project = Path(os.environ["TOUR_CACHE"]).expanduser().resolve() / each if os.environ.get("TOUR_CACHE") else Path(work) / each
             verify.mirror(project, files)
             env = dict(os.environ, PILOT_PART=each, PILOT_OUTPUT=str(out), PILOT_MEETING=str(work),
-                       HELIOPAUSE_SHIP="Kestrel", HELIOPAUSE_SITE_SEED="1",
+                       HELIOPAUSE_SHIP="Swift" if each == "obstacles" else "Kestrel", HELIOPAUSE_SITE_SEED="1",
                        HELIOPAUSE_SAVE_ROOT=str(Path(work) / (each + "-saves")))
             log = out / f"{each}.log"
             children.append((each, log, subprocess.Popen(

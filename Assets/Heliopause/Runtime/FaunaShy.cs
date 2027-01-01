@@ -128,6 +128,9 @@ namespace Heliopause
         static bool Parents(float at) => at%930 is >700 and <850;
         static bool Nursing(float at) => at%930 is >765 and <835;
 
+        internal static bool DiveNow(bool shipward,float near,float dive,float freeze,float look,float hunter) =>
+            shipward || near<dive || near<freeze && (look>4.2f || hunter<freeze*.8f);
+
         partial void DecideShy(int index,float dt,ref bool decided)
         {
             decided=true;
@@ -170,7 +173,8 @@ namespace Heliopause
                 Pose(ref a,ref p,1,shy.threat,dt);
                 return;
             }
-            bool alarmed=a.shove!=Vector2.zero || near<dive || near<freeze && (shy.look>4.2f || hunter<freeze*.8f);
+            // The field has already folded any shove into the ship alert.
+            bool alarmed=DiveNow(a.shipward,near,dive,freeze,shy.look,hunter);
             if(alarmed) { shy.tried=default; Plunge(ref a,ref shy,calf); Pose(ref a,ref p,1,shy.threat,dt); return; }
             if(near<freeze || shy.hold>0 && near<freeze+9)
             {
@@ -289,7 +293,7 @@ namespace Heliopause
         void Plunge(ref Animal a,ref Shy shy,bool calf)
         {
             ref var p=ref a.pose;
-            var away=a.shove!=Vector2.zero?a.shove.normalized:-shy.threat.normalized;
+            var away=a.shipward?p.Alert:-shy.threat.normalized;
             if(away==Vector2.zero) away=p.Direction;
             float best=float.NegativeInfinity;
             float clearance=Relative(p.East,p.North,a.ground).sqrMagnitude;

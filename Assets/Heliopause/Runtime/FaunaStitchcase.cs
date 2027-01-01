@@ -260,14 +260,25 @@ namespace Heliopause
                         continue;
                     }
                     ref var clock=ref caseTimes[(slot-2)*(CasesPerRoot+1)+index];
-                    double now=BinarySystem.Time,dt=now-clock.seen;
+                    double now=BinarySystem.Time,dt=now-clock.seen,previous=clock.pose;
                     if(dt<0 || dt>.5) clock.pose=now;
                     else if(!clock.held) clock.pose=Math.Min(now,clock.pose+dt*(clock.resting?2:1));
                     clock.seen=now;
                     var offset=Crawl(slot,stem,root.Scale,root.Turn+(placed?extra.turn:0),clock.pose,out var a,placed?extra.key:0);
                     double x=FloraField.ReedEast+(double)root.At.x+offset.x;
                     double z=FloraField.ReedNorth+(double)root.At.z+offset.y;
-                    if(!TryFloor(x,z,out float bed) || Waterline(x,z)-OpenOcean.Draft-bed<.03f ||
+                    if(!TryFloor(x,z,out float bed)) continue;
+                    bool blocked=!ClearRun(x,z,Vector2.zero,a.Scale,bed);
+                    if(blocked)
+                    {
+                        if(dt<0 || dt>.5) continue;
+                        clock.pose=previous;
+                        offset=Crawl(slot,stem,root.Scale,root.Turn+(placed?extra.turn:0),previous,out a,placed?extra.key:0);
+                        x=FloraField.ReedEast+(double)root.At.x+offset.x;
+                        z=FloraField.ReedNorth+(double)root.At.z+offset.y;
+                        if(!TryFloor(x,z,out bed) || !ClearRun(x,z,Vector2.zero,a.Scale,bed)) continue;
+                    }
+                    if(Waterline(x,z)-OpenOcean.Draft-bed<.03f ||
                         !TryFloor(x+.04,z,out float right) || !TryFloor(x,z+.04,out float front)) continue;
                     var point=Relative(x,z,bed);
                     a.Position=inverse*point;
@@ -276,7 +287,7 @@ namespace Heliopause
                     a.Forward=inverse*new Vector3(a.Travel.x,0,a.Travel.y);
                     clock.held=BootNear(point);
                     clock.resting=a.Graze>0;
-                    if(clock.held)
+                    if(clock.held || blocked)
                     {
                         a.Act=FaunaAct.Freeze;
                         a.Speed=a.Graze=0;

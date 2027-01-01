@@ -43,7 +43,7 @@ done
 # beside them. farm/strict.sh runs the lines that begin with cp by themselves, so
 # this stays one line.
 cp "$tools/"*.{shader,compute} "$tools/../Ores/OreViews.cs" "$cache/Assets/Heliopause/Editor/"; for script in "$tools/"*.cs; do if grep -q 'partial class LookViews' "$script"; then cp "$script" "$cache/Assets/Heliopause/Editor/"; else cp "$script" "$cache/Assets/Heliopause/Runtime/"; fi; done
-cp "$tools/../Storm/FlightSight.cs" "$tools/../Tracks/"{RutChecks,CrushChecks,DentViews,DentChecks,DentTrials}.cs "$tools/../Sea/"{DryChecks,DryRules}.cs "$tools/../Crowd/CrowdChecks.cs" "$tools/../Rain/CabinRainChecks.cs" "$tools/../Audio/HomeAudioChecks.cs" "$tools/../Crew/"{FoulAir,GroundDigest}.cs "$tools/../Vehicles/"*.cs "$tools/../Ecology/"*.cs "$tools/../Snow/"Snow*.cs "$tools/../Ground/"*.cs "$tools/../Ores/"{OreSurvey,ReefChecks}.cs "$tools/../Turnstone/TurnstoneChecks.cs" "$cache/Assets/Heliopause/Runtime/"
+cp "$tools/../Storm/FlightSight.cs" "$tools/../Tracks/"{RutChecks,CrushChecks,DentViews,DentChecks,DentTrials,DentVan}.cs "$tools/../Sea/"{DryChecks,DryRules}.cs "$tools/../Crowd/CrowdChecks.cs" "$tools/../Rain/CabinRainChecks.cs" "$tools/../Audio/HomeAudioChecks.cs" "$tools/../Crew/"{FoulAir,GroundDigest}.cs "$tools/../Vehicles/"*.cs "$tools/../Ecology/"*.cs "$tools/../Snow/"Snow*.cs "$tools/../Ground/"*.cs "$tools/../Ores/"{OreSurvey,ReefChecks}.cs "$tools/../Turnstone/TurnstoneChecks.cs" "$cache/Assets/Heliopause/Runtime/"
 echo '[assembly: System.Runtime.CompilerServices.InternalsVisibleTo("Assembly-CSharp-Editor")]' >"$cache/Assets/Heliopause/Runtime/LookAccess.cs"
 mkdir -p "$cache/Assets/Heliopause/Shore/Resources"
 cp "$tools/../Ores/LodeProbe.shader" "$cache/Assets/Heliopause/Shore/Resources/"

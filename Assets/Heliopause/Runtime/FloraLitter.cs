@@ -1,0 +1,224 @@
+using System;
+using System.Collections.Generic;
+using UnityEngine;
+using static Heliopause.OceanWorld;
+
+namespace Heliopause
+{
+    // What a Tidewillow drops lies under it: dry fronds, twigs, flakes of bark
+    // and now and then a broken limb. It follows from the tree and its ground,
+    // so nothing of it is saved.
+    public sealed partial class FloraField
+    {
+        struct Scrap
+        {
+            public Vector3 at; // East and north of the trunk, height above the sea
+            public Quaternion turn;
+            public float scale;
+            public int mesh;
+        }
+
+        sealed class TreeLitter
+        {
+            public double x,z;
+            public float ground,born;
+            public Scrap[] scraps;
+        }
+
+        const float LitterRange=36, LitterAhead=46;
+        const int LitterBudget=6;
+        readonly Dictionary<(int x,int z),TreeLitter> treeLitter=new();
+        readonly List<(int x,int z)> staleLitter=new();
+        readonly List<Scrap> scrapWork=new();
+        readonly Batch[] litterBatches=new Batch[LinesPerSpecies*FloraGeometry.LitterForms];
+        double litterEast=double.NaN,litterNorth;
+        bool litterPending;
+
+        void ClearTreeLitter()
+        {
+            treeLitter.Clear();
+            litterEast=double.NaN;
+        }
+
+        void ClearLitterMeshes()
+        {
+            ClearTreeLitter();
+            foreach(var batch in litterBatches) batch?.ClearMesh();
+        }
+
+        // Dug, paved or built ground gets its litter anew, without what lay there.
+        void DisturbLitter(double x,double z,float radius)
+        {
+            if(float.IsPositiveInfinity(radius)) { ClearTreeLitter(); return; }
+            staleLitter.Clear();
+            double reach=radius+6;
+            foreach(var (site,bed) in treeLitter)
+                if((bed.x-x)*(bed.x-x)+(bed.z-z)*(bed.z-z)<reach*reach) staleLitter.Add(site);
+            foreach(var site in staleLitter) treeLitter.Remove(site);
+            litterPending=true;
+        }
+
+        // Look for trees again after a few steps, and now and then for a patch
+        // that has only just grown. Spread the ground samples over the frames.
+        void SurveyLitter(double x,double z)
+        {
+            if(!litterPending && Math.Abs(x-litterEast)<4 && Math.Abs(z-litterNorth)<4 && Time.frameCount%30!=0) return;
+            (litterEast,litterNorth,litterPending)=(x,z,false);
+            staleLitter.Clear();
+            foreach(var (site,bed) in treeLitter)
+                if((bed.x-x)*(bed.x-x)+(bed.z-z)*(bed.z-z)>64*64) staleLitter.Add(site);
+            foreach(var site in staleLitter) treeLitter.Remove(site);
+            var layer=layers[0];
+            int budget=firstView?int.MaxValue:LitterBudget;
+            for(int j=(int)Math.Floor((z-LitterAhead)/TreeSide);j<=Math.Floor((z+LitterAhead)/TreeSide);j++)
+            for(int i=(int)Math.Floor((x-LitterAhead)/TreeSide);i<=Math.Floor((x+LitterAhead)/TreeSide);i++)
+            {
+                var patch=layer.At(i,j);
+                if(patch.x!=i || patch.z!=j || patch.disturbed || patch.refill) continue;
+                for(int k=0;k<patch.count;k++)
+                {
+                    ref readonly var tree=ref patch.plants[k];
+                    double tx=i*(double)TreeSide+tree.root.x,tz=j*(double)TreeSide+tree.root.z;
+                    if((tx-x)*(tx-x)+(tz-z)*(tz-z)>LitterAhead*LitterAhead) continue;
+                    var site=(i*layer.rows+tree.site%layer.rows,j*layer.rows+tree.site/layer.rows);
+                    if(treeLitter.ContainsKey(site)) continue;
+                    if(budget--<=0) { litterPending=true; return; }
+                    treeLitter.Add(site,new TreeLitter { x=tx,z=tz,ground=tree.ground,
+                        born=firstView?float.NegativeInfinity:Time.unscaledTime,scraps=Shed(in tree,tx,tz) });
+                }
+            }
+        }
+
+        // Thickest at the trunk, thinning out to the edge of the crown. A young
+        // tree has dropped little. Draw every number before a scrap is refused,
+        // so that a dig does not shuffle the ones beside it.
+        Scrap[] Shed(in Specimen tree,double x,double z)
+        {
+            scrapWork.Clear();
+            float old=Blend(.12f,.6f,tree.ecology.Age),size=tree.scale;
+            int count=Mathf.RoundToInt(Mathf.Min(1.3f,size)*Mathf.Lerp(4,22,old));
+            uint state=tree.lineageSite^0x5d1e77a3u;
+            if(state==0) state=1;
+            int first=tree.line*FloraGeometry.LitterForms;
+            for(int i=0;i<count;i++)
+            {
+                float u=Draw(ref state),angle=2*Mathf.PI*Draw(ref state),yaw=360*Draw(ref state),k=Draw(ref state),pick=Draw(ref state);
+                bool limb=i==0 && old>.5f && pick<.6f;
+                float reach=size*(limb?1.3f+1.2f*u:.45f+3.3f*u);
+                var at=new Vector3(reach*Mathf.Cos(angle),0,reach*Mathf.Sin(angle));
+                double e=x+at.x,n=z+at.z;
+                float room=limb?.9f:.6f;
+                if(Scoured(e,n) || !CachedFloor(e,n,out float y,out var normal) || y<.15f || normal.y<.8f ||
+                    OverlapsRock(e,n,.35f) || LandingSite.Clear(world,e,n,room) || Homes.KeepClear(world,e,n,room) ||
+                    LavaTubes.Around(world,e,n,room+2).active) continue;
+                at.y=y;
+                scrapWork.Add(new Scrap {
+                    at=at,turn=Quaternion.FromToRotation(Vector3.up,normal)*Quaternion.AngleAxis(yaw,Vector3.up),
+                    scale=(limb?.75f+.35f*k:.7f+.5f*k)*Mathf.Lerp(1,.75f,u),
+                    mesh=first+(limb?FloraGeometry.LitterForms-1:(int)(pick*(FloraGeometry.LitterForms-1)))
+                });
+            }
+            return scrapWork.ToArray();
+        }
+
+        void DrawLitter(Vector3 camera,Quaternion inv)
+        {
+            SurveyLitter(east+camera.x,north+camera.z);
+            foreach(var bed in treeLitter.Values)
+            {
+                var foot=new Vector3((float)(bed.x-east),bed.ground-height,(float)(bed.z-north));
+                var delta=foot-camera;
+                float square=delta.sqrMagnitude;
+                if(square>(LitterRange+5)*(LitterRange+5) || view.cone!=Vector3.zero && !view.Visible(delta,square,6,0)) continue;
+                float arrival=Mathf.Clamp01((Time.unscaledTime-bed.born)*1.5f);
+                foreach(ref readonly var scrap in bed.scraps.AsSpan())
+                {
+                    var p=new Vector3(foot.x+scrap.at.x,scrap.at.y-height,foot.z+scrap.at.z);
+                    // Narrowed by the shader, so it neither pops nor dithers.
+                    float weight=arrival*(1-Blend(.6f*LitterRange,LitterRange,(p-camera).magnitude));
+                    if(weight<.02f) continue;
+                    var batch=litterBatches[scrap.mesh]??=new Batch(3,grazers);
+                    if(!batch.mesh) batch.mesh=FloraGeometry.TreeLitter(lines[scrap.mesh/FloraGeometry.LitterForms],scrap.mesh%FloraGeometry.LitterForms);
+                    batch.Add(Matrix4x4.TRS(inv*p,inv*scrap.turn,Vector3.one*scrap.scale),weight,Vector2.zero,Vector4.zero,farParams);
+                }
+            }
+            foreach(var batch in litterBatches) batch?.Flush(farParams);
+        }
+    }
+
+    public sealed partial class FloraGeometry
+    {
+        // Three mixed handfuls and one broken limb.
+        internal const int LitterForms=4;
+
+        // Lies in the plane of its ground, in the bark and the dried fronds of its own tree.
+        internal static Mesh TreeLitter(FloraLineage line,int form)
+        {
+            bool limb=form==LitterForms-1;
+            var litter=new FloraGeometry(line,limb?0:1) { name=$"Tidewillow litter {form}" };
+            if(limb) litter.BrokenLimb();
+            else litter.Handful(form);
+            // Negative shelter keeps it still in wind, above the value of wet cave litter.
+            for(int i=0;i<litter.points.Count;i++) litter.Shelter(i,-.1f,Vector3.up);
+            return litter.Finish();
+        }
+
+        void BrokenLimb()
+        {
+            var elbow=new Vector3(.12f,.05f,.07f);
+            Snag(new Vector3(-.78f,.025f,0),elbow,new Vector3(.42f,.05f,-.02f),new Vector3(.74f,.03f,-.05f),.042f,default,2);
+            Limb(new Shoot(elbow,new Vector3(.40f,-.03f,.36f),new Vector3(0,.03f,.03f)),default,.017f,3);
+            Limb(new Shoot(new Vector3(-.35f,.04f,.03f),new Vector3(.28f,-.02f,-.33f),new Vector3(.03f,.02f,0)),default,.012f,3);
+        }
+
+        void Handful(int form)
+        {
+            int seed=7001+97*form;
+            for(int i=0;i<3+form%2;i++)
+            {
+                float k=Sample(seed+i),a=Turn*i+2*k,length=.45f+.55f*Sample(seed+i+11);
+                var middle=Ray(a+1.3f)*(.34f*Sample(seed+i+23));
+                var along=Ray(a)*length;
+                var path=new Shoot(middle-.5f*along+Vector3.up*.012f,along,Ray(a+1.57f)*(.09f*(k-.5f))+Vector3.up*(.012f+.02f*k));
+                float radius=.012f+.011f*k;
+                Limb(path,default,radius,3);
+                if(i%2==0) Limb(new Shoot(path.Join(.45f,3),Ray(a+(k>.5f?.75f:-.75f))*(.42f*length),Vector3.up*.012f),default,radius*.55f,2);
+            }
+            for(int i=0;i<4;i++)
+            {
+                float k=Sample(seed+i+37),a=Turn*i+4*k,length=(.34f+.36f*Sample(seed+i+41))*lineage.Length;
+                var along=Ray(a)*length;
+                var side=Vector3.Cross(along,Vector3.up).normalized;
+                var middle=Ray(a+2)*(.10f+.36f*Sample(seed+i+53));
+                // From olive to straw and umber. None is fresh.
+                var dry=Color.Lerp(new Color(.56f,.42f,.21f),new Color(.36f,.25f,.15f),k);
+                Blade(new Shoot(middle-.5f*along+Vector3.up*(.014f+.008f*i),along,Vector3.up*(.01f+.035f*k)+side*(.10f*(k-.5f))),
+                    side,.15f*length,.24f,k-.5f,Color.Lerp(shade,dry,.72f),Color.Lerp(light,dry,.80f),0,5,true,pairs:7);
+            }
+            for(int i=0;i<3;i++)
+            {
+                float k=Sample(seed+i+67),a=Turn*i+5*k;
+                Flake(Ray(a)*(.12f+.34f*Sample(seed+i+71)),a+2*k,.07f+.07f*k,.030f+.022f*Sample(seed+i+79),bark*(1.05f+.3f*k));
+            }
+        }
+
+        // A plate of bark on its back, its long edges curled up.
+        void Flake(Vector3 middle,float a,float half,float width,Color tint)
+        {
+            tint.a=0;
+            Vector3 along=Ray(a),across=Ray(a+Mathf.PI*.5f);
+            int first=points.Count;
+            for(int j=0;j<3;j++)
+            for(int i=0;i<3;i++)
+            {
+                float u=i-1,t=j-1;
+                var wall=across*(u*width*(1-.22f*t*t+.12f*t*u))+Vector3.up*(.45f*width*u*u);
+                Vertex(middle+along*(t*half*(1-.12f*u))+Vector3.up*.010f+wall,tint,u,.5f*j,0,margin:wall,blade:Wood);
+                if(i==0 || j==0) continue;
+                int q=first+3*j+i;
+                Tri(q-4,q-1,q-3);
+                Tri(q-1,q,q-3);
+            }
+        }
+    }
+}

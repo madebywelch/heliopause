@@ -254,12 +254,58 @@ namespace Heliopause
         // so does whoever is on the way and not about to swing its head.
         static float Girth(in FaunaContact p) => p.Species==FaunaKinds.Ledgehorn || p.Act==FaunaAct.Walk?Slim*p.Scale:p.Scale;
 
+        // An opened terrain tile is four metres wide. Reject the actual cut,
+        // leaving intact rims, tunnel roofs and refilled ground walkable.
+        internal static bool SiteBlocked(double x,double z,float scale,Vector3 offset,
+            float prior=float.MaxValue,Vector3 from=default)
+        {
+            if(offset.sqrMagnitude<10*10 && offset.sqrMagnitude<=prior) return true;
+            if(World==0 && GroundLedger.Open(x,z))
+            {
+                float land=GroundLedger.Land(World,x,z);
+                if(GroundLedger.Top(x,z,land)<land-.12f) return true;
+            }
+            float margin=1.3f*scale, inside=Homes.Inside(World,x,z,margin);
+            if(inside<=0) return false;
+            if(prior==float.MaxValue) return true;
+            // A floor built around a walker must still let it leave.
+            float before=Homes.Inside(World,x+(from.x-offset.x),z+(from.z-offset.z),margin);
+            return before<=margin && inside>=before;
+        }
+
+        // Clock-driven animals have no steering tick. Check the whole outing
+        // before they emerge, including the ground between successive hops.
+        internal static bool ClearRun(double x,double z,Vector2 leg,float scale,Vector3 offset)
+        {
+            if(SiteBlocked(x,z,scale,offset)) return false;
+            int steps=Mathf.CeilToInt(leg.magnitude/.2f);
+            for(int i=1;i<=steps;i++)
+            {
+                var d=leg*((float)i/steps);
+                if(SiteBlocked(x+d.x,z+d.y,scale,offset+new Vector3(d.x,0,d.y))) return false;
+            }
+            return true;
+        }
+
+        internal bool ClearRun(double x,double z,Vector2 leg,float scale,float ground)
+        {
+            var offset=Relative(x,z,ground);
+            for(int i=0;i<visitors;i++)
+            {
+                var start=offset-observers[i].hull;
+                var travel=new Vector3(leg.x,0,leg.y);
+                float t=Mathf.Clamp01(-Vector3.Dot(start,travel)/Mathf.Max(.00001f,leg.sqrMagnitude));
+                if((start+t*travel).sqrMagnitude<10*10) return false;
+            }
+            return ClearRun(x,z,leg,scale,offset);
+        }
+
         bool Blocked(double x,double z,float ground,float scale,float prior=float.MaxValue,Vector3 from=default,bool wedged=false)
         {
             var offset=Relative(x,z,ground);
             // If the craft overtook the herd, allow the animals to move
             // outward even while they are inside the normal stand-off radius.
-            if(offset.sqrMagnitude<10*10 && offset.sqrMagnitude<=prior) return true;
+            if(SiteBlocked(x,z,scale,offset,prior,from)) return true;
             for(int i=0;i<visitors;i++)
             {
                 var hull=observers[i].hull;
@@ -267,10 +313,6 @@ namespace Heliopause
                 if(distance<10*10 && (prior==float.MaxValue || distance<=(from-hull).sqrMagnitude)) return true;
             }
             if(!wedged && OverlapsRock(x,z,Mathf.Max(1.1f,1.55f*scale))) return true;
-            // Nothing grazes through a wall. Whatever a new floor has caught may
-            // walk out.
-            float margin=1.3f*scale, inside=Homes.Inside(World,x,z,margin);
-            if(inside>0 && (prior==float.MaxValue || Homes.Inside(World,east+from.x,north+from.z,margin) is var before && before<=margin && inside>=before)) return true;
             bool placing=prior==float.MaxValue;
             // A tree that turned out to stand in an animal lets it out, never further in.
             if(flora && flora.Stem(x,z,1.25f*scale,out double stemX,out double stemZ) &&
@@ -325,6 +367,9 @@ namespace Heliopause
             return (p.Species==FaunaKinds.Ledgehorn?Ledge(x,z,out y,out slope):Support(x,z,FaunaTemper.Of(p.Species).Foot.Above(p.Dry),out y,out slope)) &&
                 Spaced(in p,x,z,planning) && !Blocked(x,z,y,Girth(in p),clearance,Relative(p.East,p.North,y),p.Wedged);
         }
+
+        internal static float ShipReach(float output,Vector3 speed) =>
+            output>.01f || speed.sqrMagnitude>1 ? 12+42*output+Mathf.Min(22,speed.magnitude) : 0;
 
         // A ship under way. People and trikes are a matter for the senses.
         Vector2 Danger(in Animal a)
@@ -788,8 +833,7 @@ namespace Heliopause
             walking=game.Outside;
             pilot=rotation*game.transform.position;
             velocity=game.Local.Velocity;
-            avoid=game.Output>.01f || velocity.sqrMagnitude>1?
-                12+42*game.Output+Mathf.Min(22,velocity.magnitude):0;
+            avoid=ShipReach(game.Output,velocity);
             dt=Mathf.Min(dt,.1f);
             if(dt>0)
             {

@@ -287,6 +287,51 @@ namespace Heliopause
             game.enabled=true;
         }
 
+        // What lies under the largest Tidewillows of a wood, from a few paces at eye height.
+        [LookView("vesper-litter")]
+        static IEnumerator VesperLitter(Vector3 spot,Vector3 light)
+        {
+            Helmet(false);
+            HideShip(true);
+            bool Wood(double x,double z)
+            {
+                if(!OceanWorld.TryLand(x,z,out float deck,out var normal)) return false;
+                var bed=Habitat.Sample(x,z,deck+LandingGear.Feet[0].y,normal);
+                return normal.y>.97f && bed.Suitable(0) && bed.Wooded>.5f && bed.Glade<.5f;
+            }
+            yield return Settle(9,Wood,0,6,(x,z)=>{});
+            var plants=game.weather.GetComponent<FloraField>();
+            for(int frame=0;frame<90;frame++)
+            {
+                game.weather.Simulate(game,1f/60);
+                plants.Refresh(false);
+                yield return Frames(1);
+            }
+            plants.Refresh(true);
+            var up=Quaternion.Inverse(game.Rotation)*Vector3.up;
+            var trees=UnityEngine.Object.FindObjectsByType<FloraTrunk>()
+                .Where(t=>t.field==plants && t.shape.enabled && t.transform.position.magnitude<45)
+                .OrderByDescending(t=>t.transform.lossyScale.y).ToArray();
+            if(trees.Length==0) throw new InvalidOperationException("No standing trees in the wood.");
+            for(int i=0;i<Mathf.Min(3,trees.Length);i++)
+            {
+                var root=trees[i].transform.position;
+                // Stand where no other trunk is in the way.
+                var way=Enumerable.Range(0,12)
+                    .Select(k=>Vector3.ProjectOnPlane(Quaternion.AngleAxis(120*i+30*k,up)*game.transform.right,up).normalized)
+                    .OrderByDescending(w=>trees.Where(t=>t!=trees[i]).Select(t=>Vector3.Distance(t.transform.position,root+w*5.5f)).DefaultIfEmpty(99).Min())
+                    .First();
+                Log($"Vesper litter {i} root {root:F2} scale {trees[i].transform.lossyScale.y:F2}");
+                var eye=root+way*5.5f+up*1.7f;
+                game.eyes.transform.position=eye;
+                // The litter of a new eye point lies down over a few frames.
+                for(int frame=0;frame<60;frame++) { plants.Refresh(true); yield return Frames(1); }
+                yield return Still($"vesper-litter-{i}",eye,root+up*.35f,up,62);
+            }
+            HideShip(false);
+            game.enabled=true;
+        }
+
         // Dead low forks of Tidewillows from a few paces at eye height.
         [LookView("vesper-snag")]
         static IEnumerator VesperSnag(Vector3 spot,Vector3 light)

@@ -785,6 +785,14 @@
                         albedo = albedo*(1-laid.x-laid.y-laid.z)+SunPavement*earth*(.70+.60*lightGrain)*laid.x+fines;
                         gloss *= 1-.7*laid.y*(1-_RainAmount)*(1-pool);
                     }
+                    // Below freezing and beyond the last turf. Leave the
+                    // shore, disturbed soil and exposed stone to their own layers.
+                    [branch] if (_WorldVariant==0 && hold.z==0 && bands.z<35.0/80 && dist<170 && !lump)
+                    {
+                        float frozen = soil*(1-saturate(turf+beach+scar.a+cutShare+turned+pool))
+                            *(1-smoothstep(85,170,dist));
+                        albedo *= lerp(1,SortedFrost(axis.xy,i.normal.xz,gritBand,block,footprint),frozen);
+                    }
                     // As individual ribbon sedges recede, the daylight catches
                     // their tips. Groundwork carries their actual habitat weight.
                     // These two fields already resolve tillers and tussocks at

@@ -1,3 +1,15 @@
+0520
+- Stone rings and dark cracks mark Vesper's frozen soil
+- Ferndivers dive for cover when Swift starts or lands nearby
+- Vesper animals avoid dug pits, shelters, furnaces and Swift
+- Swift's quest keeps guiding you down as you land near home
+- Boots sound like soil on bare ground and rock on exposed bedrock
+- Hear the oil pump start, gulp air and stop when the tank fills
+- Low flights over Vesper put less strain on memory
+- Dry fronds, twigs and bark lie under Vesper's Tidewillows
+- Quests count bars in the furnace tray and the current melt
+- Swift's feet press into soft earth without vanishing in it
+
 0519
 - Swift's cabin wall meets the ceiling in a real recessed joint
 

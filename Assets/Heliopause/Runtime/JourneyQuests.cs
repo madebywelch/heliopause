@@ -125,9 +125,20 @@ namespace Heliopause
             if(replay) announcedQuests|=bits;
         }
 
+        // Remember the chosen landing through coasting, gear changes and automatic braking.
+        HomeSite landingHome;
+        void TrackHomeLanding()
+        {
+            if(Seat!=Station.Helm || !LandingApproach || hands.Climb>0 || hands.Go!=0 || hands.Side!=0)
+                landingHome=null;
+            else if(landingHome==null && (SoftSink || hands.Climb<0))
+                landingHome=Home.NearestOwn(HomeCable.Length);
+        }
+
         // Deliver after the transaction, never from inside a store or ledger edit.
         void AnnounceQuests()
         {
+            TrackHomeLanding();
             if(Goods.Own.Finished && Goods.Own.Recipe==Print.Row(Tool.Canister))
                 personalQuests|=QuestBits.Canister;
             if(Crew is not { Active:true, IsHost:false } && progress.Earn(CompletedQuests))

@@ -111,11 +111,15 @@ namespace Heliopause
             return true;
         }
 
+        // Concurrent squares fill every entry before reading either array.
+        [System.ThreadStatic, Unity.Scripting.LifecycleManagement.NoAutoStaticsCleanup] static float[] heights;
+        [System.ThreadStatic, Unity.Scripting.LifecycleManagement.NoAutoStaticsCleanup] static Seat[] candidates;
+
         internal static void Lay(int x0, int z0, List<Crag> into)
         {
             double east = x0 * (double)Side, north = z0 * (double)Side;
             var random = new Unity.Mathematics.Random(SiteSeed(0, x0, z0) | 1);
-            var ground = new float[Row * Row];
+            var ground = heights ??= new float[Row * Row];
             for (int j = 0; j < Row; j++)
             for (int i = 0; i < Row; i++)
             {
@@ -223,7 +227,7 @@ namespace Heliopause
             // Of two seats too close to each other the stronger one stays, whichever
             // square asks. So every stretch ends before the next begins.
             const int Many = Plots + 2 * Margin;
-            var seats = new Seat[Many * Many];
+            var seats = candidates ??= new Seat[Many * Many];
             for (int j = 0; j < Many; j++)
             for (int i = 0; i < Many; i++) Take(x0 * Plots + i - Margin, z0 * Plots + j - Margin, out seats[j * Many + i]);
             for (int j = Margin; j < Margin + Plots; j++)

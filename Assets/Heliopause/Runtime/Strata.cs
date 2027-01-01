@@ -382,6 +382,13 @@ namespace Heliopause
 
         public static void Near(int world,double x,double z,float range,List<Lode> results)
         {
+            Gather(world,x,z,range,results);
+            results.Sort((a,b)=>((a.x-x)*(a.x-x)+(a.z-z)*(a.z-z)).CompareTo((b.x-x)*(b.x-x)+(b.z-z)*(b.z-z)));
+        }
+
+        // A plant needs the strongest outcrop, independent of distance order.
+        internal static void Gather(int world,double x,double z,float range,List<Lode> results)
+        {
             results.Clear();
             double around=Around(world);
             // Apply to the copy, since cached bodies can outlive a journey.
@@ -402,7 +409,6 @@ namespace Heliopause
                 if(Find(world,a,b) is Lode lode) Offer(lode);
             foreach(var camp in Camps(world,x,z))
                 foreach(var body in Mains(world,camp)) Offer(body);
-            results.Sort((a,b)=>((a.x-x)*(a.x-x)+(a.z-z)*(a.z-z)).CompareTo((b.x-x)*(b.x-x)+(b.z-z)*(b.z-z)));
         }
 
         internal static float2 Layers(int world,double east,double north)

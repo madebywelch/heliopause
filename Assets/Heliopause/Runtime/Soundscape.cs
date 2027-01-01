@@ -126,10 +126,10 @@ namespace Heliopause
         internal float Cave {get; private set;}
         internal float Hall {get; private set;}
         readonly AudioLowPassFilter pumpFilter;
-        readonly AudioClip stroke, cough;
+        readonly AudioClip stroke, cough, pumpRelay, pumpStop;
         GroundPump previousPump;
         float pumpAge, pumpGap, nextCough;
-        bool drawingAir;
+        bool drawingAir, pumping;
         readonly AudioLowPassFilter spotFilter, bubbleFilter;
         int bubbleFrame=-1;
         float lastPhase;
@@ -205,6 +205,8 @@ namespace Heliopause
             pump.spatialBlend=1;
             stroke=Load("PumpStroke");
             cough=Load("PumpDry");
+            pumpRelay=Resources.Load<AudioClip>("Ship/Relay2");
+            pumpStop=Load("TripodPlug");
         }
 
         static AudioClip Load(string name) => Resources.Load<AudioClip>("Outdoors/"+name);
@@ -702,7 +704,7 @@ namespace Heliopause
             if(!previousPump.Set) return;
             if(pump) pump.Stop();
             previousPump=default;
-            drawingAir=false;
+            drawingAir=pumping=false;
             pumpAge=pumpGap=nextCough=0;
         }
 
@@ -712,6 +714,14 @@ namespace Heliopause
             if(!kit.Plugged || !kit.Laid || !kit.Site.Locate(game,out var pose))
             {
                 StopPump();
+                return;
+            }
+
+            // Keep the baseline so the first paid stroke after a power cut counts.
+            if(game.Drill.PumpStatus is "No ship power" or "No open hole to the oil")
+            {
+                if(pumping || drawingAir) StopPump();
+                previousPump=kit;
                 return;
             }
 
@@ -725,6 +735,11 @@ namespace Heliopause
                 drawingAir=dry;
             }
             bool draw=previousPump.Set && kit.Grams>previousPump.Grams;
+            // Inspect reports a receding seep on the step AFTER the last paid
+            // draw. Unlike a shaking hose this earns just one last gulp.
+            bool full=draw && kit.Grams==GroundPump.Capacity;
+            bool empty=pumping && !draw && game.Drill.PumpStatus=="No oil at hose";
+            bool start=draw && !pumping && !full;
             previousPump=kit;
             pumpGap+=dt;
             if(dry)
@@ -733,22 +748,32 @@ namespace Heliopause
                 if(nextCough>0) return;
                 nextCough=.54f+.78f*(float)random.NextDouble();
             }
-            else if(!draw) return;
-            pumpAge=!dry && pumpGap>GroundPump.Step*1.5f ? 0 : pumpAge+pumpGap;
+            else
+            {
+                if(!draw && !empty) return;
+                pumping=!full && !empty;
+            }
+            bool reset=!dry && (start || full || empty || pumpGap>GroundPump.Step*1.5f);
+            pumpAge=reset?0:pumpAge+pumpGap;
             pumpGap=0;
 
-            var at=pose.position+pose.rotation*(dry?kit.Intake:Vector3.up*.18f);
+            bool air=dry || empty;
+            var at=pose.position+pose.rotation*(air?kit.Intake:Vector3.up*.18f);
             float metres=Vector3.Distance(ear,at);
             float gain=Ambience*Hearing.Level(here.Density)*here.Exposure*(1-here.Submerged)*
                 2/Mathf.Max(2,metres)*(1-Ease(10,22,metres));
-            var clip=dry?cough:stroke;
+            var clip=full?pumpStop:air?cough:stroke;
             if(!clip || gain<Faint) return;
             pump.transform.position=at;
             pump.clip=clip;
-            pump.pitch=dry?.86f+.28f*(float)random.NextDouble():.97f+.06f*(float)random.NextDouble();
-            pump.volume=gain*(dry?.45f:.68f)*Mathf.Lerp(1,.398f,Ease(.6f,2.5f,pumpAge));
+            pump.pitch=full?1:air?.86f+.28f*(float)random.NextDouble():.97f+.06f*(float)random.NextDouble();
+            const float first=.55f;
+            float level=full?1:air?.34f:start?first:.38f;
+            pump.volume=gain*level*Mathf.Lerp(1,.398f,Ease(.6f,2.5f,pumpAge));
             pumpFilter.cutoffFrequency=Mathf.Min(game.Passage.Cutoff,Hearing.Aperture(Cutoff(metres),here.Exposure));
             pump.Play();
+            // Strike inherits the first stroke's volume. Match the furnace relay.
+            if(start && pumpRelay) pump.Strike(pumpRelay,VesselAudio.Answer/first);
         }
 
         void Bubble(Vector3 ear)

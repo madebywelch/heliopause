@@ -354,11 +354,11 @@ namespace Heliopause
                     ref readonly var a=ref b.pose;
                     if(now<b.resume || a.Scale==0 || !field.BillSpots(in a,b.ground,out _)) continue;
                     if(now>previous && now-previous<.25) sounds.Alarm(field.game,a.Position);
-                    foreach(var flock in field.pocketbills.Values) flock.Warn(in a,now);
+                    foreach(var flock in field.pocketbills.Values) flock.Warn(field,in a,now);
                 }
             }
 
-            void Warn(in FaunaContact caller,double now)
+            void Warn(FaunaField field,in FaunaContact caller,double now)
             {
                 for(int i=0;i<birds.Length;i++)
                 {
@@ -384,8 +384,9 @@ namespace Heliopause
                     {
                         FloraField.NutPoint(root,out double x,out double z);
                         var to=To(in a,x,z);
-                        if(to.sqrMagnitude<cover.sqrMagnitude) cover=to;
+                        if(to.sqrMagnitude<cover.sqrMagnitude && field.ClearRun(a.East,a.North,to,a.Scale,b.ground)) cover=to;
                     }
+                    if(float.IsInfinity(cover.x)) continue;
                     b.cover=cover;
                     b.east=a.East;
                     b.north=a.North;
@@ -417,7 +418,8 @@ namespace Heliopause
                         float t=now<=b.leave?0:(float)((now-b.leave)/(b.arrive-b.leave));
                         a.East=b.east+t*b.cover.x;
                         a.North=b.north+t*b.cover.y;
-                        if(!Floor(a.East,a.North,out float y,out var normal)) continue;
+                        if(!Floor(a.East,a.North,out float y,out var normal) ||
+                            !field.ClearRun(b.east,b.north,b.cover,a.Scale,y)) continue;
                         a.Position=field.inverse*field.Relative(a.East,a.North,y+b.lift*Mathf.Max(0,1-t*b.cover.magnitude/(float)StoneDistance));
                         a.Up=field.inverse*Vector3.up;
                         a.Normal=field.inverse*normal;
@@ -507,16 +509,17 @@ namespace Heliopause
                 if(back) t=1-t;
                 double e=x+(toX-x)*t,n=z+(toZ-z)*t;
                 if(!Floor(e,n,out float y,out var normal) || Hiding(e,n,now)) return;
+                float size=FaunaModels.Build(FaunaKinds.Pocketbill).Size;
+                var leg=new Vector2((float)(toX-x),(float)(toZ-z));
+                if(!field.ClearRun(x,z,leg,size,y)) return;
                 state.lift=!between && !visit.store && (!called || bird==0)?FeedingStone.Top*(float)t:0;
                 y+=state.lift;
                 state.ground=y;
                 var at=field.inverse*field.Relative(e,n,y);
                 float range=(at-field.game.eyes.transform.position).sqrMagnitude;
                 if(range>32*32) return;
-                var dir=new Vector2((float)(toX-x),(float)(toZ-z));
-                float distance=dir.magnitude;
-                dir=dir.normalized*(back?-1:1);
-                float size=FaunaModels.Build(FaunaKinds.Pocketbill).Size;
+                float distance=leg.magnitude;
+                var dir=leg.normalized*(back?-1:1);
                 var a=new FaunaContact {
                     Id=LifeHash.Of((uint)visit.root.Item1,(uint)visit.root.Item2,(uint)bird,741),
                     Species=FaunaKinds.Pocketbill,Scale=size,FullScale=size,Maturity=1,Vitality=1,

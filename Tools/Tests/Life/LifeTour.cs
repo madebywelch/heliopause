@@ -88,6 +88,13 @@ namespace Heliopause
                 EditorApplication.Exit(0);
                 return;
             }
+            if(Part=="obstacles")
+            {
+                Obstacles();
+                Debug.Log("PASS completed Vesper animal crossings");
+                EditorApplication.Exit(0);
+                return;
+            }
             if(Part=="landings")
             {
                 Landings();
@@ -889,6 +896,51 @@ namespace Heliopause
                 Debug.Log($"PILOT Foldray terrain {OceanWorld.Seed(0)} landing {seed} meadows {sizes.Sum()} sizes 0..6 {string.Join(",",sizes)} nearest {best:F1} m");
             }
             if(near<=total/2) throw new Exception($"Only {near}/{total} landings within {reach} m of Foldrays");
+        }
+
+        // Cross each obstacle from clear ground to clear ground. The ship is
+        // at the origin of the same relative frame used by FaunaField.
+        static void Obstacles()
+        {
+            ReliefMap.Use(ReliefMap.NewFlight);
+            OceanWorld.World=0;
+            var landing=LandingSite.Find(1);
+            double x=landing.East+90,z=landing.North+40;
+            float turf=OceanWorld.Height(x,z);
+            GroundLedger.Apply(0,new GroundChange(GroundKind.Dig,x,turf-.5f,z,default,1.5f),true);
+            if(OceanWorld.Height(x,z)>turf-.5f) throw new Exception("No open pit");
+            var home=new HomeSite { Id=1,Anchor=new HomeAnchor { East=x,North=z+16,Level=turf } };
+            ushort floor=HomeShape.Key(HomeShape.First,HomeShape.First,HomeShape.Ground,HomeShape.Floor);
+            ushort wall=HomeShape.Key(HomeShape.First,HomeShape.First,HomeShape.Ground,HomeShape.West);
+            home.Parts[floor]=new HomePart(floor,HomeKind.FieldFloor);
+            home.Parts[wall]=new HomePart(wall,HomeKind.FieldWall);
+            home.Fittings[1]=new HomeFitting { Id=1,Kind=HomeKind.Furnace,Mount=HomeMount.Ground,Z=320 };
+            home.Survey();
+            Homes.Ledger=new HomeLedger();
+            ((List<HomeSite>)Homes.Ledger.Sites).Add(home);
+            foreach(int kind in new[]{FaunaKinds.Reedhart,FaunaKinds.Ferndiver,FaunaKinds.Frostback,
+                FaunaKinds.Riftstalker,FaunaKinds.Ledgehorn,FaunaKinds.Stonepip,FaunaKinds.Pocketbill,
+                FaunaKinds.Thimbleback,FaunaKinds.Stitchcase})
+            {
+                var body=FaunaBuild.All[kind];
+                float size=kind==FaunaKinds.Stonepip?.25f:body.Size;
+                bool Cross(int row)
+                {
+                    var start=new Vector3(-12,-1,row+16);
+                    if(kind is FaunaKinds.Pocketbill or FaunaKinds.Thimbleback or FaunaKinds.Ledgehorn)
+                        return FaunaField.ClearRun(x-12,z+row,new Vector2(24,0),size,start);
+                    for(int i=1;i<=120;i++)
+                    {
+                        var from=start+Vector3.right*((i-1)*.2f);
+                        var to=start+Vector3.right*(i*.2f);
+                        if(FaunaField.SiteBlocked(x+to.x,z+row,size,to,from.sqrMagnitude,from)) return false;
+                    }
+                    return true;
+                }
+                if(Cross(-16) || Cross(0) || Cross(16) || Cross(32) || !Cross(48))
+                    throw new Exception("Unexpected crossing for "+body.Name);
+                Debug.Log($"PASS {body.Name} stopped at Swift, pit, wall and furnace, clear alongside");
+            }
         }
 
         // New landings on Vesper beside a herd, and a crew that finds its old one again.

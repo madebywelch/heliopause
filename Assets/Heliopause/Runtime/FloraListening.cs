@@ -62,6 +62,30 @@ namespace Heliopause
             return count;
         }
 
+        // A boot can brush a tuft about one planting interval from its centre.
+        // Count roots at the sole's height, including across a patch boundary.
+        internal bool GrassAtBoot(Vector3 contact)
+        {
+            if(!Rooted) return false;
+            const float reach=GrassSide/(float)GrassRows;
+            var point=game.Rotation*contact;
+            double x=game.Latitude*OceanWorld.Radius+point.x, z=game.SurfaceAngle*OceanWorld.Radius+point.z;
+            double y=game.Local.Position.y+point.y;
+            var layer=layers[3];
+            foreach(var patch in layer.patches)
+            {
+                if(patch.count==0) continue;
+                var offset=From(patch,layer,x,y,z);
+                if(Beyond(offset,layer.side,reach)) continue;
+                foreach(ref readonly var plant in patch.plants[..patch.count])
+                {
+                    if((offset+plant.root).sqrMagnitude>reach*reach) continue;
+                    if(!plant.buried && !plant.harm.Dead && plant.scale*plant.remaining>0) return true;
+                }
+            }
+            return false;
+        }
+
         // Living blades and fronds within a few paces, against a full sward.
         // Grazed and felled plants count for what is left of them.
         internal float Sward(Vector3 ear)

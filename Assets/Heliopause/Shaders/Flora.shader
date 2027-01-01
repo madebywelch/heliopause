@@ -1366,8 +1366,9 @@ Shader "Heliopause/Flora"
                 float3 albedo = i.tint.rgb;
                 float leaf = i.tint.a;
                 float d = distance(_WorldSpaceCameraPos,i.p);
-                // Negative shelter marks wet litter lying still on a cave floor.
-                float wet = i.crown.w<0 ? 1 : saturate(_FloraDrift.z)*(1-i.condition.y);
+                // Negative shelter marks litter lying still. That on a cave floor
+                // is always wet, the lighter value under the trees only in rain.
+                float wet = i.crown.w<-.2 ? 1 : saturate(_FloraDrift.z)*(1-i.condition.y);
                 float bead = 0;
                 float relief;
                 // Once a pixel spans several veins, retain the blade's pigment

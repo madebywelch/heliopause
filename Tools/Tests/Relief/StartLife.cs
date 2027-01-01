@@ -8,6 +8,138 @@ using static Heliopause.OceanWorld;
 
 namespace Heliopause
 {
+    // Scene-free replay. Use the field's ship projection and the herd's actual
+    // warning, flight and regrouping decisions. Integrate on level open ground,
+    // with each scripted position as its owner's destination after the alarm.
+    public sealed partial class FaunaField
+    {
+        internal FaunaField() {}
+        readonly Dictionary<uint,Animal> displaced=new();
+        internal int launches,walkers;
+
+        internal void Seat(uint key,int species,int seat,double x,double z)
+        {
+            uint id=FaunaPopulation.Identity(key,seat,0);
+            if(!displaced.TryGetValue(id,out var a))
+            {
+                a.pose=new FaunaContact{Id=id,Herd=key,Species=species,Rank=seat,Scale=1,
+                    Age=FaunaAge.Adult,East=x,North=z,Direction=Vector2.up};
+                a.member=Herd.Family(key,species,seat);
+            }
+            (a.homeX,a.homeZ)=(x,z);
+            if(Count>0) links[Count-1]=Count;
+            links[Count]=-1;
+            animals[Count++]=a;
+        }
+
+        internal void Replay(double shipX,double shipZ,float output,float climb,double x,double z,
+            bool outside,bool dusk,float still,float seconds)
+        {
+            east=shipX; north=shipZ;
+            velocity=Vector3.up*climb;
+            avoid=ShipReach(output,velocity);
+            const float dt=.2f;
+            for(int step=0;step<Mathf.RoundToInt(seconds/dt);step++)
+            {
+                bool active=false;
+                for(int i=0;i<Count;i++)
+                {
+                    ref var a=ref animals[i];
+                    ref var p=ref a.pose;
+                    var away=new Vector2((float)(p.East-x),(float)(p.North-z));
+                    float d=outside?away.magnitude:float.PositiveInfinity;
+                    p.Alert=Danger(in a);
+                    a.shipward=p.Alert!=Vector2.zero;
+                    if(p.Species==FaunaKinds.Ferndiver)
+                    {
+                        float light=dusk?.8f:1;
+                        if(DiveNow(a.shipward,d,Dive*light,Freeze*light,2,float.PositiveInfinity) && a.stood<=0)
+                        {
+                            if(a.shipward) launches++; else walkers++;
+                            a.way=a.shipward?p.Alert:away.normalized;
+                            // Middle of the three cover distances. Wait behind cover.
+                            a.stood=Refuge/8.2f+16+20*Herd.Vigilance(p.Id^0x51u);
+                        }
+                        a.down=d<Freeze*light && still<75;
+                    }
+                    else if(!a.shipward && d<(still>12?2.5f:FaunaTemper.Of(p.Species).Leave*(a.member.Running?1.35f:1)))
+                        p.Alert=away.normalized;
+                    active|=p.Alert!=Vector2.zero || a.down || a.stood>0 || displaced.ContainsKey(p.Id);
+                }
+                if(!active) break;
+                herd.Prepare(this,dt);
+                for(int i=0;i<Count;i++)
+                {
+                    ref var a=ref animals[i];
+                    ref var p=ref a.pose;
+                    ref var m=ref a.member;
+                    var home=new Vector2((float)(a.homeX-p.East),(float)(a.homeZ-p.North));
+                    var temper=FaunaTemper.Of(p.Species);
+                    bool ran=m.Running;
+                    m.Running=m.Feeding=false;
+                    m.Goal=default;
+                    m.Pace=0;
+                    if(p.Species==FaunaKinds.Ferndiver)
+                    {
+                        if(a.stood>0)
+                        {
+                            if(a.stood>16+20*Herd.Vigilance(p.Id^0x51u)) { m.Goal=10*a.way; m.Pace=8.2f; }
+                            a.stood=Mathf.Max(0,a.stood-dt);
+                        }
+                        else if(!a.down) { m.Goal=home; m.Pace=1.7f; }
+                    }
+                    else if(herd.Alarmed(ref m,in p,i,dt,p.Alert,temper.Sprint))
+                    {
+                        if(!ran && m.Running && p.Alert!=Vector2.zero)
+                        {
+                            if(a.shipward) launches++; else walkers++;
+                        }
+                    }
+                    else if(!herd.Gather(ref m,in p,i,dt,home,temper.Walk,temper.Space,false) && m.returnDelay<=0)
+                    {
+                        if(home.magnitude>1) { m.Goal=home; m.Pace=temper.Walk; }
+                        else herd.Feed(ref m,this,i,in p,home,true,p.Direction*Forage.Reach(p.Species),temper.Walk,dt);
+                    }
+                    var move=Vector2.ClampMagnitude(m.Goal,m.Pace*dt);
+                    p.East+=move.x; p.North+=move.y;
+                    p.Speed=move.magnitude/dt;
+                    if(p.Speed>0) p.Direction=move.normalized;
+                    p.Feeding=m.Feeding;
+                    displaced[p.Id]=a;
+                }
+            }
+            for(int i=0;i<Count;i++)
+            {
+                ref var a=ref animals[i];
+                if((a.pose.Species==FaunaKinds.Ferndiver || a.pose.Feeding) && a.stood<=0 && !a.down && a.member.returnDelay<=0 && !a.member.Running &&
+                    DistanceSq(a.pose.East-a.homeX,a.pose.North-a.homeZ)<1.01f) displaced.Remove(a.pose.Id);
+            }
+        }
+
+        internal void BeginSample() => Count=0;
+
+        internal void CheckReturn()
+        {
+            Seat(122,FaunaKinds.Ferndiver,0,13,0);
+            Replay(0,0,.045f,0,0,0,false,false,0,4);
+            if(this[0].East<30) throw new Exception("No dive away from idle Swift");
+            BeginSample();
+            launches=0;
+            // Three adults beside an idling Swift, then quiet, with turf at home.
+            for(int i=0;i<3;i++) Seat(123,FaunaKinds.Reedhart,i,13,(i-1)*5);
+            Replay(0,0,.045f,0,0,0,false,false,0,4);
+            if(launches==0 || this[1].East<=15) throw new Exception("No response to ignition");
+            for(int t=1;t<=120;t++)
+            {
+                Replay(0,0,0,0,0,0,false,false,0,1);
+                if(!this[1].Feeding) continue;
+                Debug.Log($"RELIEF Fleeing Reedhart feeding within {t}s of shutdown");
+                return;
+            }
+            throw new Exception("No return to grazing");
+        }
+    }
+
     // Who can be seen on the first walk of a new journey? Sample evenly across
     // the list, by day and at dusk, on the herds' own script. Times are those of
     // the blind play hp-dxycy: iron, the shelter beside the ship, a flight that
@@ -134,8 +266,9 @@ namespace Heliopause
                 ReliefMap.Use(LandingSite.PreviewTerrain);
                 LifeAtlas.Forget();
                 using var csv=File.CreateText(Path.Combine(Environment.GetEnvironmentVariable("OUT")??".","start-life.csv"));
-                csv.WriteLine("start,east,north,hour,sun,iron,graphite,seconds,kinds,nearest,nearestKind,herds1200,towns300,wooded,reedhartGround,reedhartGroundIfOpen,inLanding");
-                int day=0,dusk=0;
+                csv.WriteLine("start,east,north,hour,sun,iron,graphite,seconds,kinds,nearest,nearestKind,herds1200,towns300,wooded,reedhartGround,reedhartGroundIfOpen,inLanding,frightSeconds,shipFlights,pilotFlights");
+                int day=0,dusk=0,liveDay=0,liveDusk=0;
+                new FaunaField().CheckReturn();
                 var surveyed=new HashSet<uint>();
                 var census=new SortedDictionary<int,(int herds,int heads)>();
                 var list=LandingSite.Clearings;
@@ -184,21 +317,34 @@ namespace Heliopause
                         double start=hour==0?0:Dusk(e,n),nearest=double.MaxValue;
                         string who="none";
                         var kinds=new SortedDictionary<string,float>();
-                        float seconds=0;
+                        float seconds=0,live=0,still=0;
+                        var field=new FaunaField();
+                        double lastX=e,lastZ=n;
+                        bool flight=Gap(e,n,graphite.e,graphite.n)>=150;
+                        Eye(e,n,iron,graphite,780,out double padX,out double padZ);
                         bool landing=false;
                         for(float t=0;t<Length;t+=Step)
                         {
                             bool outside=Eye(e,n,iron,graphite,t,out var x,out var z);
                             double now=start+t;
-                            bool any=false;
+                            bool any=false,visible=false;
+                            still=outside && Gap(x,z,lastX,lastZ)<.1?still+Step:0;
+                            (lastX,lastZ)=(x,z);
+                            // Swift starts parked. On the long route, idle for one
+                            // sample, lift, then descend at the graphite stop.
+                            float output=flight?t==420?.045f:t==424 || t==776?1:0:0;
+                            float climb=t==424?12:t==776?-12:0;
+                            bool landed=flight && t>=776;
                             foreach(var h in homes)
                             {
                                 if(!LifeScript.Where(h,now,out var plan) || Gap(plan.East,plan.North,e,n)>2400) continue;
                                 double middle=Gap(plan.East,plan.North,x,z);
                                 string name=FaunaField.AnimalName(h.species);
                                 if(outside && h.species!=FaunaKinds.Ferndiver && middle<nearest) (nearest,who)=(middle,name);
-                                if(middle>Sight+120 && Gap(plan.East,plan.North,e,n)>160) continue;
+                                if(middle>Sight+120 && Gap(plan.East,plan.North,e,n)>160 && !(flight && t==776 && Gap(plan.East,plan.North,padX,padZ)<270)) continue;
                                 bool shown=false;
+                                bool reacts=h.species is FaunaKinds.Reedhart or FaunaKinds.Ferndiver;
+                                field.BeginSample();
                                 for(int seat=0;seat<h.seats;seat++)
                                 {
                                     if(!FaunaPopulation.Occupant(h.key,h.species,seat,LifeClock.Year(h.key,now)).Lives) continue;
@@ -210,27 +356,41 @@ namespace Heliopause
                                         FaunaField.ShyPlan(h.key,seat,bed.East,bed.North,now,3,out double se,out double sn,out var does);
                                         if(does is not (FaunaAct.Graze or FaunaAct.Lie)) (ae,an)=(se,sn);
                                     }
+                                    if(reacts) field.Seat(h.key,h.species,seat,ae,an);
                                     landing|=t<60 && Math.Abs(ae-e)<12 && Math.Abs(an-n-3)<26;
                                     if(!outside || shown || Gap(ae,an,x,z)>Sight) continue;
                                     shown=Seen(x,z,ae,an,Mathf.Max(.4f,FaunaField.AnimalSize(h.species).y*.7f));
+                                }
+                                if(!reacts) visible|=shown;
+                                else
+                                {
+                                    field.Replay(landed?padX:e,landed?padZ:n,output,flight?climb:0,x,z,outside,hour==1,still,Step);
+                                    for(int i=0;outside && !visible && i<field.Count;i++)
+                                    {
+                                        var p=field[i];
+                                        if(Gap(p.East,p.North,x,z)<=Sight)
+                                            visible=Seen(x,z,p.East,p.North,Mathf.Max(.4f,FaunaField.AnimalSize(h.species).y*.7f));
+                                    }
                                 }
                                 if(!shown) continue;
                                 any=true;
                                 kinds[name]=kinds.GetValueOrDefault(name)+Step;
                             }
                             if(any) seconds+=Step;
+                            if(visible) live+=Step;
                         }
+                        if(live>=10) { if(hour==0) liveDay++; else liveDusk++; }
                         if(seconds>=10) { if(hour==0) day++; else dusk++; }
                         double radius=LifeLand.Radius(0);
                         float sun=Mathf.Asin(SolarSystem.Surface(0,e/radius,n/radius,0,start).Direction.y)*Mathf.Rad2Deg;
                         int close=homes.Count(h=>h.species!=FaunaKinds.Ferndiver && LifeScript.Where(h,start,out var p) && Gap(p.East,p.North,e,n)<1200);
-                        string row=FormattableString.Invariant($"{index+1},{e},{n},{(hour==0?"day":"dusk")},{sun:F0},{Gap(iron.e,iron.n,e,n):F0},{Gap(graphite.e,graphite.n,e,n):F0},{seconds:F0},{string.Join(" ",kinds.Select(k=>$"{k.Key}:{k.Value:F0}"))},{nearest:F0},{who},{close},{towns},{wood/64f:F2},{fit/64f:F2},{fitOpen/64f:F2},{landing}");
+                        string row=FormattableString.Invariant($"{index+1},{e},{n},{(hour==0?"day":"dusk")},{sun:F0},{Gap(iron.e,iron.n,e,n):F0},{Gap(graphite.e,graphite.n,e,n):F0},{seconds:F0},{string.Join(" ",kinds.Select(k=>$"{k.Key}:{k.Value:F0}"))},{nearest:F0},{who},{close},{towns},{wood/64f:F2},{fit/64f:F2},{fitOpen/64f:F2},{landing},{live:F0},{field.launches},{field.walkers}");
                         csv.WriteLine(row);
                         Debug.Log("RELIEF "+row);
                     }
                 }
                 Debug.Log($"RELIEF census of {surveyed.Count} squares: "+string.Join(", ",census.Select(c=>$"{FaunaField.AnimalName(c.Key)} {c.Value.herds} herds {c.Value.heads} seats")));
-                Debug.Log($"RELIEF seen ten seconds or more, of {counted}: day {day}, dusk {dusk}, in {watch.Elapsed.TotalSeconds:F0} s");
+                Debug.Log($"RELIEF seen ten seconds or more, of {counted}: day {day}, dusk {dusk}, with fright day {liveDay}, dusk {liveDusk}, in {watch.Elapsed.TotalSeconds:F0} s");
                 Debug.Log("PASS completed");
             }
             finally { GroundLedger.Release(); ReliefMap.Use(0); LifeAtlas.Forget(); }

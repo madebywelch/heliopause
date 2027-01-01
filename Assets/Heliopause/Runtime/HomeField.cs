@@ -23,8 +23,12 @@ namespace Heliopause
         public static bool Occupied(int world,double east,double north,float radius)
         {
             if(Ledger==null) return false;
-            foreach(var site in Ledger.Sites)
+            var sites=Ledger.Sites;
+            for(int i=0;i<sites.Count;i++)
+            {
+                var site=sites[i];
                 if(site.Anchor.World==world && site.Covers(east,north,radius)) return true;
+            }
             return false;
         }
 
@@ -36,8 +40,12 @@ namespace Heliopause
         internal static bool KeepClear(int world,double east,double north,float radius)
         {
             if(Ledger==null) return false;
-            foreach(var site in Ledger.Sites)
+            var sites=Ledger.Sites;
+            for(int i=0;i<sites.Count;i++)
+            {
+                var site=sites[i];
                 if(site.Anchor.World==world && site.KeepsClear(east,north,radius)) return true;
+            }
             return false;
         }
 
@@ -60,7 +68,12 @@ namespace Heliopause
         // Robots turn here with a plate on the rack. Grass lies down under them, a fern would stand through it.
         static bool Driven(int world,double east,double north)
         {
-            foreach(var site in Ledger.Sites) if(site.Anchor.World==world && site.Pads.Count>0 && site.Driven(east,north)) return true;
+            var sites=Ledger.Sites;
+            for(int i=0;i<sites.Count;i++)
+            {
+                var site=sites[i];
+                if(site.Anchor.World==world && site.Pads.Count>0 && site.Driven(east,north)) return true;
+            }
             return false;
         }
     }

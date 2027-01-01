@@ -901,11 +901,10 @@ namespace Heliopause
                 // Beyond the reach of any animal here.
                 if(hull.sqrMagnitude>1500*1500 && !pilot.Frame.Outside) continue;
                 if(visitors==observers.Length) Array.Resize(ref observers,2*visitors);
-                bool powered=frame.Output>.01f || frame.Velocity.sqrMagnitude>1;
                 observers[visitors++]=new Observer {
                     peer=pilot.Peer,hull=hull,walking=pilot.Frame.Outside,feet=hull+frame.Rotation*pilot.Frame.Feet,
                     crouched=pilot.Frame.Crouched,
-                    velocity=frame.Velocity,avoid=powered?12+42*frame.Output+Min(22,frame.Velocity.magnitude):0
+                    velocity=frame.Velocity,avoid=ShipReach(frame.Output,frame.Velocity)
                 };
             }
         }

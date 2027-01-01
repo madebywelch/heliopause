@@ -88,7 +88,7 @@ namespace Heliopause
         {
             var foot=Quaternion.FromToRotation(Vector3.up,normal);
             float ball=leg.ankle.y-leg.sole.y;
-            return new(Ankle(travel)-foot*Vector3.up*ball,foot,shoe.Half,shoe.Corner,false,Vector3.down);
+            return new(Ankle(travel)-foot*Vector3.up*ball,foot,shoe.Half,shoe.Corner,false,Vector3.down,shoe.Rim);
         }
 
         // The rake carries the foot out while it goes down.

@@ -448,7 +448,8 @@ namespace Heliopause
             {
                 if(t.lost[h]) continue;
                 float d=(t.hole[h]-at).sqrMagnitude;
-                if(d<near) (near,best)=(d,h);
+                if(d<near && field.ClearRun(t.east+at.x,t.north+at.y,t.hole[h]-at,.2f,t.height[h]))
+                    (near,best)=(d,h);
             }
             return best;
         }
@@ -650,7 +651,22 @@ namespace Heliopause
                     if(t.last>now || t.since>now) (t.sky,t.ground,t.since,t.last,t.nose,t.quake)=(false,false,0,-1e9,0,-1e9);
                     Watch(t,shipE,shipN,shipY,power,walking,pilot);
                     Frighten(t,now);
-                    for(int i=0;i<t.pips;i++) Act(t,i,now,dt);
+                    for(int i=0;i<t.pips;i++)
+                    {
+                        ref var pip=ref t.pip[i];
+                        var before=pip;
+                        Act(t,i,now,dt);
+                        // The clock can put a forager on the far side of a new
+                        // wall. Break the timetable and run for a reachable hole.
+                        if(pip.sink>=1) continue;
+                        var start=before.sink>=1 || before.bout==int.MinValue?pip.at:before.at;
+                        if(field.ClearRun(t.east+start.x,t.north+start.y,pip.at-start,pip.scale,t.height[0])) continue;
+                        if(before.sink>=1 || before.bout==int.MinValue) { pip.sink=1; continue; }
+                        pip=before;
+                        pip.moves=false;
+                        pip.hole=NearestHole(t,pip.at);
+                        pip.mode=Mode.Bolting;
+                    }
                 }
             }
             Speak(dt,shipE,shipN,shipY,inverse);
