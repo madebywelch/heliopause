@@ -431,8 +431,20 @@ namespace Heliopause
             Call(game,"Focus");
             Expect(game.Walk.Floating && game.Walk.Position.magnitude>before+40 && game.Cruising && game.Prompt.Contains("Call the ship"),
                 $"after 6 s it is {game.Walk.Position.magnitude:F0} m away under cruise, and there is a way back, \"{game.Prompt}\"");
-            ReturnToShip(game);
-            Expect(!game.Walk.Floating && !game.Outside && game.Recovery>0,"the emergency return ends in the cabin");
+            Expect(game.Prompt.Contains("Hold E for 1s"),"the pickup says how long to hold");
+            Call(game,"Call",true,.75f);
+            Call(game,"Focus");
+            Expect(game.Prompt.Contains("75%"),"the call shows progress before it is sent");
+            Call(game,"Call",false,2f);
+            Call(game,"Focus");
+            Expect(game.Outside && game.Prompt.Contains("Call the ship") && !game.Prompt.Contains("%"),
+                "letting go early cancels the call");
+            for(int i=0;i<60;i++) Call(game,"Call",true,1f/60);
+            Call(game,"Focus");
+            Expect(game.Outside && game.Prompt.Contains("The ship is coming") && !game.Prompt.Contains("Hold E"),
+                "one second confirms the call");
+            Call(game,"Call",false,.7f);
+            Expect(!game.Walk.Floating && !game.Outside && game.Recovery>0,"the pickup finishes in the cabin after release");
             Set(game,"Cruising",false);
             Doors(game,false,false);
         }

@@ -278,7 +278,7 @@ namespace Heliopause
                 var feet=game.Rotation*game.transform.position;
                 GroundLedger.Warm(game.Latitude*OceanWorld.Radius+feet.x,game.SurfaceAngle*OceanWorld.Radius+feet.z);
             }
-            mining.Aimed=false;
+            aimed=mining.Aimed=false;
             bool heldDig=free && hands?.Held(Act.Dig)==true;
             if(!heldDig || Levels || surveyed!=World) uncovering=Matter.Air;
             if(!heldDig)
@@ -463,6 +463,18 @@ namespace Heliopause
 
         static bool ClearTo(Vector3 from,Vector3 to,Collider tree) =>
             !Physics.Linecast(from,to,out var hit,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore) || hit.collider==tree;
+
+        // Use Look's clear, in-range contact. For buried ore the first bite
+        // must cover the marked column, even when the floor has moved.
+        internal bool CanDigAt(double east,double north) =>
+            aimed && !Levels && !mining.Aimed && !mining.Spent &&
+            (Scene(spotAt)-Scene(new double3(east,spotAt.y,north))).sqrMagnitude<=Brush*Brush;
+
+        internal bool BeyondReach(double east,double north)
+        {
+            var mark=Scene(new double3(east,OceanWorld.Height(east,north),north));
+            return (mark-game.eyes.transform.position).sqrMagnitude>Range*Range;
+        }
 
         // Five lines instead of one, or a single facet would turn the nozzle.
         void Look(float dt,bool heldDig,bool handsPour,out FloraTrunk tree)

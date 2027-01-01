@@ -79,6 +79,8 @@ namespace Heliopause
                 // The reserve went over the first connection, before the loaded Dray returned.
                 int foamSlot=CrewMeter.Channels+crew.Get<CrewFoam>().Channel;
                 var beforeSpray=crew.ParkedMeter.CountIn[foamSlot];
+                yield return Sync("cut-paid");
+                yield return Wait("server finished sifting the single cut",()=>GroundJudge.Idle);
                 yield return Sync("foam");
                 yield return Wait("ground spray received",()=>crew.ParkedMeter.CountIn[foamSlot]>beforeSpray);
                 crew.CutGuest();
@@ -152,6 +154,7 @@ namespace Heliopause
                 yield return Wait("server docked the same spare",()=>cells.Ledger.At(CellPlace.Dock,1,0)?.Id==id &&
                     cells.Ledger.Find(id).Revision==revision+2 && cells.Ledger.Held(1)==null);
                 yield return ServerShelter(cells,id,revision+2);
+                yield return ServerSingleCut();
                 // Only send the impact. The sole way it can appear here is replay.
                 var foam=crew.Get<CrewFoam>();
                 yield return Sync("foam");
@@ -166,6 +169,27 @@ namespace Heliopause
             finished=true;
             Debug.Log("CREW DONE "+Role);
             Application.Quit(0);
+        }
+
+        IEnumerator ServerSingleCut()
+        {
+            var plot=Plot(0,12);
+            StandBy(plot,Vector3.zero);
+            yield return Wait("sole guest on dry ground",()=>crew.Pilots.Length==1 && game.Outside && game.Feet.Grounded);
+            yield return new WaitForSecondsRealtime(1);
+            DrawDigTool();
+            double x=plot.East+1.8,z=plot.North;
+            var cut=new GroundChange(GroundKind.Dig,x,OceanWorld.Height(x,z)-.2,z,default,.8f);
+            int before=GroundLog.Order.Count;
+            float held=game.Cutter.Hopper;
+            var terrain=crew.Get<CrewTerrain>();
+            uint submitted=terrain.Submitted;
+            Verify(GroundLedger.Submit(cut),"sole guest submits one cut");
+            terrain.LetGo();
+            yield return Wait("single cut paid after release",()=>game.Cutter.Hopper>held);
+            yield return Wait("single cut returned from server",()=>GroundLog.Order.Skip(before).Any(r=>r.World==plot.World && r.Change.Same(cut)));
+            Verify(terrain.Submitted==submitted+1,"no further stroke needed for payment or ground");
+            yield return Sync("cut-paid");
         }
 
         IEnumerator ServerPair()

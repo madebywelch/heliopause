@@ -168,18 +168,43 @@ namespace Heliopause
             }
             string Scan(Matter ore) => !Pack.ScannerEquipped?scan:Pack.ScannedOre==Ore.Of(ore).Name?cut:
                 Pack.Scanner.Aiming?"Keep pointing at bare rock.":Aim(ore);
+            const int nearOre=60;
             string Mine(Matter ore)
             {
                 bool digging=Pack.Function==Tool.Mover;
-                if(ore!=Matter.Graphite && quest!=(int)Quest.Lamp) return digging?Dig(ore):Scan(ore);
                 if(digging && Cutter.Mining is { Aimed:true } face && face.Ore==ore) return Dig(ore);
-                if(Map.Guidance(OceanWorld.World) is not { Kind:PlaceKind.Ore } pin || pin.Name!=Crafting.Plain(ore) ||
-                    !Standing(out _,out double lat,out double lon)) return digging?Dig(ore):Scan(ore);
-                if(Course(this,lat,lon,pin.Latitude,pin.Longitude).magnitude>GroundTool.Range)
-                    return digging || quest==(int)Quest.Lamp?$"Walk to the {pin.Name} mark.":Scan(ore);
-                if(!digging) return SelectDig();
-                if(ore!=Matter.Graphite) return Dig(ore);
-                var depth=Cutter.GraphiteDepth(pin.Latitude*OceanWorld.Radius,pin.Longitude*OceanWorld.Radius);
+                string name=Crafting.Plain(ore);
+                if(!Standing(out int world,out double lat,out double lon)) return digging?$"Aim at the {name}.":Scan(ore);
+                Vector2 toward;
+                double east,north;
+                if(Map.Guidance(world) is { Kind:PlaceKind.Ore } pin && pin.Name==name)
+                {
+                    toward=Course(this,lat,lon,pin.Latitude,pin.Longitude);
+                    east=pin.Latitude*OceanWorld.Radius;
+                    north=pin.Longitude*OceanWorld.Radius;
+                }
+                else
+                {
+                    if(PulseDistance(ore,lat,lon,out toward)>=nearOre && !NearbyPin(ore,world,lat,lon,out toward))
+                        return digging?$"Aim at the {name}.":Scan(ore);
+                    east=lat*OceanWorld.Radius+toward.x;
+                    north=lon*OceanWorld.Radius+toward.y;
+                }
+                if(!digging && quest!=(int)Quest.Lamp && (ore!=Matter.Graphite || toward.magnitude>GroundTool.Range))
+                    return Scan(ore);
+                if(!digging || !Cutter.CanDigAt(east,north))
+                {
+                    var right=Rotation*eyes.transform.right;
+                    float side=toward.x*right.x+toward.y*right.z;
+                    string direction=side>.5f?" to your right":side<-.5f?" to your left":"";
+                    if(toward.magnitude>GroundTool.Range) return $"Walk to the {name} mark{direction}.";
+                    if(!digging) return SelectDig();
+                    if(Cutter.Levels) return $"{(pad?Sign(Ctx.Earth,Btn.R3):KeyMap.Cap(KeyMap.Place.Foot,"R"))}   Switch from Level to Dig.";
+                    return Cutter.BeyondReach(east,north)?$"Step closer to the {name} mark{direction}.":
+                        $"Aim down at the {name} mark{direction}.";
+                }
+                if(ore!=Matter.Graphite) return $"Hold {dig} at the {name} mark.";
+                var depth=Cutter.GraphiteDepth(east,north);
                 return depth>0?$"Hold {dig} at the mark. Graphite is {depth:0.0} m below the surface.":
                     $"Hold {dig} at the Graphite mark.";
             }
@@ -187,7 +212,6 @@ namespace Heliopause
             string Land(Matter ore) => $"Land next to the {Crafting.Plain(ore)}.";
             QuestStep SideDoor(Matter ore=Matter.Air) => new(SideHatchOpen?$"{Foot("W",Btn.LS)}   Walk out through the side door.":
                 PointingAtDoor?$"{use}   Open Swift’s side door.":$"{Foot("W",Btn.LS)}   Walk to Swift’s side door.",gather:ore,door:true);
-            const int nearOre=60;
             float PulseDistance(Matter ore,double latitude,double longitude,out Vector2 course)
             {
                 course=default;
@@ -217,15 +241,17 @@ namespace Heliopause
                 if(quest==(int)Quest.Copper && ore==Matter.Copper && Map.Guidance(world) is { Kind:PlaceKind.Ore } mark &&
                     mark.Name==Crafting.Plain(ore))
                     return Course(this,latitude,longitude,mark.Latitude,mark.Longitude).magnitude<nearOre;
-                return PulseDistance(ore,latitude,longitude,out _)<nearOre || NearbyPin(ore,world,latitude,longitude);
+                return PulseDistance(ore,latitude,longitude,out _)<nearOre || NearbyPin(ore,world,latitude,longitude,out _);
             }
-            bool NearbyPin(Matter ore,int world,double latitude,double longitude)
+            bool NearbyPin(Matter ore,int world,double latitude,double longitude,out Vector2 toward)
             {
+                toward=default;
                 for(int i=0;i<Map.SurfacePinCount(world);i++)
                 {
                     var pin=Map.Place(world,i);
-                    if(pin.Kind==PlaceKind.Ore && pin.Name==Crafting.Plain(ore) &&
-                        Course(this,latitude,longitude,pin.Latitude,pin.Longitude).magnitude<nearOre) return true;
+                    if(pin.Kind!=PlaceKind.Ore || pin.Name!=Crafting.Plain(ore)) continue;
+                    toward=Course(this,latitude,longitude,pin.Latitude,pin.Longitude);
+                    if(toward.magnitude<nearOre) return true;
                 }
                 return false;
             }
@@ -377,7 +403,7 @@ namespace Heliopause
                 }
                 // Continue can restore the deposit without the live scan that found it.
                 bool savedGraphite=quest==(int)Quest.Graphite && Settled && !Outside && float.IsPositiveInfinity(distance) &&
-                    NearbyPin(ore,OceanWorld.World,Latitude,SurfaceAngle);
+                    NearbyPin(ore,OceanWorld.World,Latitude,SurfaceAngle,out _);
                 // Landed beside it, the next action is to get out, not to sit down again.
                 if(Settled && !Outside && (distance<nearOre || savedGraphite))
                     return Seat==Station.Helm?LeaveHelm(ore):SideDoor(ore);
@@ -506,7 +532,8 @@ namespace Heliopause
                 Full?"Free your hands to take the power cable.":
                 ShelterCableInReach==site?$"{use}   Take the power cable.":
                 "Step close and aim at the shelter socket beside the door.";
-            string plugIn=$"{use}   Plug in the power cable on Swift’s left, opposite the steps.";
+            string plugIn=site!=null && CableReadyToConnect==site?$"{use}   Connect the power cable.":
+                "Step close and aim at the socket on Swift’s left, opposite the steps.";
             QuestStep Cable(string text) => new(text,HomeKind.PowerPost,stage:QuestStage.Connect);
             string takeSteel="Take the steel from the furnace.";
             QuestStep Building() => Pack.Function==Tool.Kit?unfold:Equip(Tool.Kit);
@@ -673,7 +700,7 @@ namespace Heliopause
                     return new(done,"Find graphite","You need it to make steel.",new[] { new[] { new QuestCost(graphiteOre,"1 graphite",Count(graphiteOre)) } },"",
                         "You have graphite.","",
                         (atRock,done || atRock?"Fly Swift to find graphite.":FlightStep(Matter.Graphite)),
-                        (false,!done && atRock?Mine(Matter.Graphite):Dig(Matter.Graphite)));
+                        (false,!done && atRock?Mine(Matter.Graphite):"Dig up graphite."));
                 case Quest.Power:
                     bool plugged=site?.Cable.Plugged==true;
                     if(powered && (!plugged || site.Cable.Lever!=HomeLever.FromShip))

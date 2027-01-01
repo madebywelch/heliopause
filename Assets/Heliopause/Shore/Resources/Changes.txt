@@ -1,3 +1,10 @@
+0514
+- Ore quests show where to step or aim before you hold Dig
+- Swift's quest shows Connect only when the plug can go in
+- Your last dig now fills the hopper after you release the grip
+- You can quit safely while another pilot is mining
+- Hold for one second to call the ship, then let go
+
 0513
 - Repairs that you will not notice
 

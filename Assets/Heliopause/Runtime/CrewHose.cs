@@ -298,12 +298,6 @@ namespace Heliopause
 
         Vector3 Scene(Place at) => game.Cutter.Seen(new double3(at.East,at.Level,at.North));
 
-        void Forget(Hose hose)
-        {
-            hose.StopMining();
-            hose.stream?.Dispose();
-        }
-
         internal override Verdict Receive(int source,BinaryReader reader)
         {
             var bytes=reader.BaseStream;
@@ -331,12 +325,16 @@ namespace Heliopause
 
         internal override void Left(int peer)
         {
-            if(hoses.Remove(peer,out var hose)) Forget(hose);
+            if(!hoses.Remove(peer,out var hose)) return;
+            hose.StopMining();
+            hose.stream?.Dispose();
         }
 
         public override void Dispose()
         {
-            foreach(var hose in hoses.Values) Forget(hose);
+            // The display disposes every suit on session exit. Unity may
+            // already have destroyed the claw transforms needed by StopMining.
+            foreach(var hose in hoses.Values) hose.stream?.Dispose();
             hoses.Clear();
         }
     }

@@ -683,6 +683,7 @@ namespace Heliopause
 
         public void Dispose()
         {
+            LetGo();
             back.Dispose();
             load?.Dispose();
             sedge?.Dispose();

@@ -2,6 +2,8 @@ import { builds } from "./builds";
 import { entries } from "./entries";
 
 const buildPictures: Record<string, [string, string]> = {
+  "0512": ["ores", "/0512-dig.webp"],
+  "0511": ["getting-started", "/0511-carbon.webp"],
   "0510": ["shelter", "/0486-socket.webp"],
   "0508": ["getting-started", "/0486-socket.webp"],
   "0507": ["swift", "/0507-blocked.webp"],
@@ -140,6 +142,12 @@ export function buildPicture(number: string) {
 
 // Pick the picture of the action when the entry cover shows something else.
 const illustrations: [string, string, string?][] = [
+  ["Ore quests keep showing", "ores", "/0512-dig.webp"],
+  ["Tipping an ore box", "furnace", "/0484-copper.webp"],
+  ["Copper by air marks", "getting-started", "/0472-iron.webp"],
+  ["A dropped power cable", "shelter", "/0486-socket.webp"],
+  ["Take the carbon", "getting-started", "/0511-carbon.webp"],
+  ["Swift's scanner follows", "ores", "/0499-pulse.webp"],
   ["When Swift is too far", "shelter", "/0486-socket.webp"],
   ["First steel tells you", "getting-started", "/0486-socket.webp"],
   ["The shelter shows the pickup", "shelter", "/0486-socket.webp"],

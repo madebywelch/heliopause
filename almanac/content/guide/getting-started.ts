@@ -7,7 +7,7 @@ import { highPort, photos } from "../../lib/home";
 export default {
   name: "Getting started",
   since: "0399",
-  changed: "0510",
+  changed: "0512",
   keywords: ["first hour", "beginner", "new player", "walkthrough"],
   summary: "Your first hour on Vesper starts aboard Swift.",
   action:
@@ -138,7 +138,7 @@ export default {
       // Runtime/JourneyQuests.cs (CheckRoom, CheckPower), HomeLedger.cs, QuestWindow.cs (WorkshopMark).
       heading: "Power the furnace",
       picture: photos.port,
-      body: "In Quests, look under “What it takes”. The brake cue appears once, on the flight home. The cable step tells you to connect Swift.\nTakeoff leaves the power cable on the ground. Even if your visor already says “First steel”, reconnect the shelter. Look for “Plug” near where Swift stood. With empty hands, press E or Square to pick it up. Carry it to the socket on Swift’s left side, opposite the steps, and press the same button to plug it in. The shelter light comes back on. If a crewmate has the cable, wait for them to plug it in.\nIf Swift is too far away or you need your hands free, follow the marker back to the shelter socket or power post. Aim at it and tap E or Square to stow the cable.",
+      body: "In Quests, look under “What it takes”. The brake cue appears once, on the flight home. The cable step tells you to connect Swift.\nTakeoff leaves the power cable on the ground. Even if your visor already says “First steel”, reconnect the shelter. Follow “Power cable” to where Swift stood. The mark stays until you can pick up the plug. Free your hands, aim at it and press E or Square. Carry it to the socket on Swift’s left side, opposite the steps, and press the same button to plug it in. The shelter light comes back on. If a crewmate has the cable, wait for them to plug it in.\nIf Swift is too far away or you need your hands free, follow the marker back to the shelter socket or power post. Aim at it and tap E or Square to stow the cable.",
     },
     highPort,
     {
@@ -160,29 +160,31 @@ export default {
     {
       // Runtime/QuestText.cs (Missing, InFurnace, Melt), JourneyQuests.cs (Personal).
       // GroundHand.cs (Look), GroundOre.cs (TargetEdge).
+      // Runtime/OreDisplay.cs, OreSweep.cs (FollowingSelection).
       heading: "Gather copper for wire",
       picture: {
         src: "/0437-copper.webp",
         alt: "The multi-tool reads Copper ore at 2.5 m beside two rocks on sandy ground.",
       },
-      body: "Follow the Copper mark for wire. If the quest sends you back aboard, the mark returns at the helm. On foot, walk to the mark, select Dig and hold the left mouse button or R2. Keep aiming there as the soil clears. Watch the beam catch the exposed copper. The quest skips rocks in your pack or in the furnace back home, even while they melt.\nOnce you have both ores, follow Home or your shelter’s name. Land within cable reach, reconnect Swift and melt quartz and copper separately. Take the glass and wire from the furnace’s “Bars out” rows. With those and the steel bar, print the Hand lamp aboard Swift and choose Take to finish the quest.",
+      body: "If the quest sends you back aboard after mining quartz, check Swift’s left screen. When it reads COPPER, follow the Copper mark for wire. You can fly straight there without another pulse. On foot, walk to the mark, select Dig and hold the left mouse button or R2. Keep aiming there as the soil clears. Watch the beam catch the exposed copper. The quest skips rocks in your pack or in the furnace back home, even while they melt.\nOnce you have both ores, follow Home or your shelter’s name. Land within cable reach, reconnect Swift and melt quartz and copper separately. Take the glass and wire from the furnace’s “Bars out” rows. With those and the steel bar, print the Hand lamp aboard Swift and choose Take to finish the quest.",
     },
     {
       // Runtime/JourneyQuests.cs, QuestText.cs (Copper), Substance.cs (Print.Table),
       // Crafting.cs (TakeBox), FreightPin.cs, Freight.cs, LoadSlings.cs.
+      // Runtime/QuestWindow.cs (VisibleIron), QuestText.cs (DigIron, Supplies).
       heading: "Copper by air",
       keywords: ["ore box", "slings", "carbon"],
-      body: "After taking the Hand lamp, you can start an optional delivery. Open Quests with F5 or More > Quests. Select “Copper by air” and choose Pin to visor.\nAt Swift’s printer, look for the marked Ore box. Print it for four steel bars and one carbon. For carbon, melt graphite alone. Choose Take with your hands free. On a friend’s ship, the captain takes the box.\nStep outside and follow SLINGS to the side opposite the door. Aim low. At “Hang it in the slings”, tap E or Square.",
+      body: "After taking the Hand lamp, you can start an optional delivery. Open Quests with F5 or More > Quests. Select “Copper by air” and choose Pin to visor.\nThe Ore box costs four steel bars and one carbon. Short of steel? Follow the Iron mark to nearby exposed rock. Choose Dig and aim at a red band. When the quest changes from “Dig one lump of iron” to a button prompt, hold the left mouse button or R2. Melt the iron with graphite for steel.\nFor carbon, take the iron out of the furnace and melt graphite alone. Take the carbon from “Bars out”. With all the supplies in your pack, the quest above the tray points you to Swift.\nAt Swift’s printer, print the marked Ore box. Choose Take with your hands free. On a friend’s ship, the captain takes the box.\nStep outside and follow SLINGS to the side opposite the door. Aim low. At “Hang it in the slings”, tap E or Square.",
       picture: {
-        src: "/tool-box-ground.webp",
-        alt: "Two open ore boxes with black grips stand in the grass. One is full of ore.",
+        src: "/0511-carbon.webp",
+        alt: "Four steel bars and one carbon sit in the pack. Above the furnace tray, Copper by air says to print the Ore box aboard Swift.",
       },
     },
     {
       // Runtime/QuestText.cs (Load, Return, Deliver), QuestWindow.cs (BoxMark),
       // Messages.cs (Collected), HomeBoard.cs (TipBox), OreBox.cs (QuestBits.Copper), CrewHomes.cs (ServeTip).
       heading: "Fly copper home in an ore box",
-      body: "At the helm, pulse in Ore mode and follow Copper. Land and step outside. Follow the Ore box mark. Tap E or Square to let the box down. Wait for it to land, then tap again to pick it up.\nAim at dry ground within 10 m of the copper and tap E or Square to set the box down. Dig until you see “in ore box”. If you see “in Pack”, move the box closer and dig again.\nPick up the loaded box. Follow SLINGS to the side opposite Swift’s door. Aim low and tap E or Square at “Hang it in the slings”. Follow Home and land by your shelter. Let the box down and carry it to the furnace. At “Tip in”, tap E or Square. If the tray is full, set the box down and clear a slot in “Ore in”.\nLook for the weight below the pot. Copper in the tray completes the quest for the whole crew, even if the furnace says “No power”.",
+      body: "At the helm, pulse in Ore mode and follow Copper. Land and step outside. Follow the Ore box mark. Tap E or Square to let the box down. Wait for it to land, then tap again to pick it up.\nAim at dry ground within 10 m of the copper and tap E or Square to set the box down. Dig until you see “in ore box”. If you see “in Pack”, move the box closer and dig again.\nPick up the loaded box. Follow SLINGS to the side opposite Swift’s door. Aim low and tap E or Square at “Hang it in the slings”. Follow Home and land by your shelter. Let the box down and carry it to the furnace. At “Tip in”, tap E or Square. If the tray is full, set the box down and clear a slot in “Ore in”.\nKeep aiming at the furnace to see how many kilograms went in. Copper in the tray completes the quest for the whole crew, even if the furnace says “No power”.",
       picture: {
         src: "/0484-copper.webp",
         alt: "Green copper ore falls into the furnace tray. The message below the pot confirms 18 kg went in.",

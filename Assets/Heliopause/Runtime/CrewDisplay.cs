@@ -467,7 +467,6 @@ namespace Heliopause
 
             public void Dispose()
             {
-                suit?.Hide();
                 suit?.Dispose();
                 ship?.Dispose();
             }

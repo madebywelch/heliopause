@@ -11,10 +11,13 @@ namespace Heliopause
         internal bool PointingAtDoor => focus==Use.Hatch;
         internal HomeSite ShelterCableInReach => focus==Use.Home && atShelter && !Full &&
             homeView?.Site is HomeSite site && site.Cable.Carrier<0 && !site.Cable.Lies && !site.Cable.Plugged ? site : null;
+        // AimShipPort gives the hands focus only after the port accepts the cable.
+        internal HomeSite CableReadyToConnect => focus==Use.Home && portShip>=0 && homeView?.Site is HomeSite site &&
+            Home.Carried==site && Home.CableTarget(site,out _,out int ship) && ship==portShip ? site : null;
         internal bool PointingAtCable(HomeSite site,ushort post)
         {
             if(focus!=Use.Home || homeView?.Site!=site || Prompt.Length==0) return false;
-            if(Home.Carried==site) return portShip==FreightPeer;
+            if(Home.Carried==site) return CableReadyToConnect==site;
             if(site.Cable.Lies) return atPlug && !Full;
             return atShelter || homeFitting==post && (!site.Cable.Plugged || atLever);
         }
@@ -631,7 +634,7 @@ namespace Heliopause
         Quest visorQuest;
         float refreshQuest;
         bool visorPad;
-        (Expedition.Station seat,bool flying,bool door,bool open,bool outside,HomeSite socket,string ore,Tool tool) questExit;
+        (Expedition.Station seat,bool flying,bool door,bool open,bool outside,HomeSite socket,HomeSite connect,string ore,Tool tool) questExit;
 
         Rect questCard;
         void DrawQuestPin()
@@ -640,7 +643,7 @@ namespace Heliopause
             var quest=game.QuestPin;
             var site=game.Home.Carried??(game.Build.Active?game.Build.WheelSite(game.Build.Kind):null)??game.Home.Here??game.Home.NearestOwn(120);
             bool pad=game.Hands.OnPad;
-            var exit=(game.Seat,game.Flying,game.PointingAtDoor,game.SideHatchOpen,game.Outside,game.ShelterCableInReach,game.Pack.ScannedOre,game.Pack.Function);
+            var exit=(game.Seat,game.Flying,game.PointingAtDoor,game.SideHatchOpen,game.Outside,game.ShelterCableInReach,game.CableReadyToConnect,game.Pack.ScannedOre,game.Pack.Function);
             if(questExit!=exit || visorPlan.Name==null || quest!=visorQuest || site!=visorSite || visorPad!=pad || Time.unscaledTime>=refreshQuest)
             {
                 questExit=exit;

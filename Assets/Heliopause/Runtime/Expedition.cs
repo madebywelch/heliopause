@@ -1083,7 +1083,7 @@ namespace Heliopause
             }
             if(Feet.EdgeInReach && Seat==Station.Walking && !ChangingSeat && !Exterior) Prompt="Space   Climb"+(Prompt.Length>0 ? "      "+Prompt : "");
             if(Feet.RungsAhead && Seat==Station.Walking && !ChangingSeat && !Exterior) Prompt="W   Climb"+(Prompt.Length>0 ? "      "+Prompt : "");
-            if(!ChangingSeat && !Exterior && (Walk.Left || Fall.Loose || (Fall.Afoot || Astray) && focus==Use.None)) OfferReturn();
+            if(!ChangingSeat && !Exterior && (called>0 && Outside || Walk.Left || Fall.Loose || (Fall.Afoot || Astray) && focus==Use.None)) OfferReturn();
         }
 
         // In the water beside a ship that floats, and clear of her.
@@ -1101,8 +1101,10 @@ namespace Heliopause
             focus=Use.Return;
             doorAimed=null;
             // Full hands have a line of their own, and it must not hide this one.
-            CallingShip=!Fall.AtDoor(out boardingDeck);
-            string action=!CallingShip ? "E   Climb aboard" : called>0 ? "Keep holding E   The ship is coming for you" : "Hold E   Call the ship to pick you up";
+            CallingShip=called>0 || !Fall.AtDoor(out boardingDeck);
+            string action=!CallingShip ? "E   Climb aboard" : ShipComing ? "The ship is coming for you" :
+                $"Hold E for {CallHold}s   Call the ship to pick you up";
+            if(called>0 && !ShipComing) action+=$"   {Mathf.FloorToInt(100*(float)called/CallHold)}%";
             if(Home.Carried!=null) action+="    Boarding drops the plug";
             Prompt=action+(Prompt.Length>0 ? "     "+Prompt : "");
         }

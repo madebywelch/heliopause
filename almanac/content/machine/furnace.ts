@@ -7,7 +7,7 @@ export default {
   name: "Furnace",
   keywords: ["smelter", "smelting", "large printer", "print suits"],
   since: "0098",
-  changed: "0508",
+  changed: "0512",
   hero: photos.furnace,
   summary: "An electric furnace melts ore into bars for building and printing.",
   action: "Craft it in your backpack and place it on a finished floor clear of the door.",
@@ -37,12 +37,13 @@ export default {
     },
     {
       // Runtime/HomeBoard.cs (TipBox prompt), OreBox.cs (Unload), CrewHomes.cs (ServeTip).
+      // Runtime/OreBox.cs (FinishTip, FurnaceHands), HomeBoard.cs.
       heading: "Tip an ore box into the tray",
       keywords: ["copper", "hands full", "no power"],
-      body: "Carry a loaded ore box up to the furnace. When you see “Tip in” and the weight, tap E or Square. Any pilot carrying the box can do this. Tipping copper into the tray completes “Copper by air” for the crew.\nWatch the ore fall beside your glove into the tray on the right. The message below the pot tells you how many kilograms went in. Any ore that won’t fit stays in the box. You can fill the tray even when the display says “No power”.",
+      body: "Carry a loaded ore box up to the furnace. When you see “Tip in” and the weight, tap E or Square. Any pilot carrying the box can do this. Tipping copper into the tray completes “Copper by air” for the crew.\nWatch the ore fall beside your glove into the tray on the right. Keep aiming at the furnace with the box in hand. For three seconds the prompt shows how many kilograms went in. At “Tray full”, the rest stays in the box. You can fill the tray even when the display says “No power”.",
       picture: {
         src: "/0484-copper.webp",
-        alt: "Green copper ore falls beside the glove into the right tray. The furnace reads “No power” and the message confirms 18 kg went in.",
+        alt: "Green copper drops into the tray on the right. The message below the coil reads “18 kg into the furnace”.",
       },
     },
     {

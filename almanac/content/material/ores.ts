@@ -17,7 +17,7 @@ import {
 export default {
   name: "Ores",
   since: "0070",
-  changed: "0507",
+  changed: "0512",
   related: [
     "cellarer",
     "soil-hose",
@@ -89,8 +89,9 @@ export default {
     },
     {
       // Runtime/OreSweep.cs, QuestWindow.cs, FreightPin.cs (OreLead).
+      // Runtime/OreDisplay.cs, OreSweep.cs (FollowingSelection).
       heading: "Which deposit is mine?",
-      body: "For the Hand lamp, follow an existing Quartz or Copper mark without scanning again. Match the name and distance under your quest to the marker. Here the quest points to quartz 685 m away. The closer white outlines are other deposits. Another pulse keeps your target even if it’s now beyond scan range. Once you mine it out, a new pulse can pick another find.",
+      body: "For the Hand lamp, follow an existing Quartz or Copper mark without scanning again. After you gather quartz, Swift’s Ore screen follows the quest to copper unless you’ve selected another deposit yourself. Match the name and distance under your quest to the marker. Here the quest points to quartz 685 m away. The closer white outlines are other deposits. Another pulse keeps your target even if it’s now beyond scan range. Once you mine it out, a new pulse can pick another find.",
       picture: {
         src: "/0499-pulse.webp",
         alt: "A light to carry shows Quartz 685 m. Two other quartz deposits glow at 459 m and 607 m.",
@@ -124,6 +125,15 @@ export default {
       picture: {
         src: "/ores-line.webp",
         alt: "A line of rust-stained rocks sticks out of the snow, the top of a gold vein.",
+      },
+    },
+    {
+      // Runtime/Inventory.cs (RememberOre), QuestText.cs (Scan), QuestWindow.cs (ToolRing).
+      heading: "Switch from Scan to Dig",
+      body: "When Scan finds the ore your quest asks for, release the scan button and stay by the rock. “Choose Dig” stays on your visor while you open the tool ring. Hold backquote (`) or D-pad down, point up to Dig and release. Aim at the same spot and hold the left mouse button or R2.",
+      picture: {
+        src: "/0512-dig.webp",
+        alt: "Dig is highlighted at the top of the tool ring. The Find graphite quest still says “Choose Dig”.",
       },
     },
     {

@@ -5,7 +5,7 @@ export default {
   name: "Power post",
   keywords: ["jump start", "dead ship", "power cable"],
   since: "0047",
-  changed: "0510",
+  changed: "0511",
   hero: photos.post,
   summary: "A power post links a parked ship to a home in either direction.",
   action: "Craft one in your backpack and place it on Swift’s left, opposite the steps.",
@@ -35,7 +35,7 @@ export default {
     highPort,
     {
       heading: "Revive a flat ship",
-      body: "Read the lever prompt before pressing E. Cycle from ship supply through off to home supply. The home keeps a quarter of its battery capacity. The cable releases on takeoff.",
+      body: "Read the lever prompt before pressing E. Cycle from ship supply through off to home supply. The home keeps a quarter of its battery capacity. Takeoff drops the plug. To reconnect, follow the “Power cable” mark, free your hands and press E or Square at the plug.",
       picture: photos.board,
     },
   ],

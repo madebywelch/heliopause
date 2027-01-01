@@ -305,6 +305,7 @@ namespace Heliopause
         // The way back in ends here, standing.
         internal void Alight(Vector3 feet,float heading,float gaze)
         {
+            called=0;
             Fall.End();
             Face(heading);
             pitch=Mathf.Clamp(gaze,-84,85);
@@ -332,14 +333,18 @@ namespace Heliopause
             Notify((why==null ? "" : why+" ")+(aboard ? "You woke up aboard." : "The ship picked you up."),6);
         }
 
-        // The ship comes when E is held, never for a tap. It gets dark first.
-        const float Calling=1.6f;
-        float called;
+        // Only the call needs a hold. The pickup and fade finish on their own.
+        const float CallHold=1f, PickupFade=.6f;
+        double called;
+        bool ShipComing => (float)called>=CallHold;
         void Call(bool held,float dt)
         {
-            called=held ? called+dt/Calling : 0;
-            if(called>.5f) Recovery=Mathf.Max(Recovery,Mathf.SmoothStep(0,1,2*called-1));
-            if(called>=1) Rescue();
+            if(!held && !ShipComing) { called=0; return; }
+            called+=dt;
+            if(!ShipComing) return;
+            float fade=((float)called-CallHold)/PickupFade;
+            Recovery=Mathf.Max(Recovery,Mathf.SmoothStep(0,1,fade));
+            if(fade>=1) Rescue();
         }
     }
 

@@ -415,14 +415,17 @@ namespace Heliopause
                 Expedition.HandReach);
 
         // Choose a socket before the carrier walks up to it. AtPort also checks hand reach.
-        internal bool CableTarget(HomeSite site,out Vector3 local)
+        internal bool CableTarget(HomeSite site,out Vector3 local) => CableTarget(site,out local,out _);
+
+        internal bool CableTarget(HomeSite site,out Vector3 local,out int ship)
         {
-            bool Available(int ship) => Settled(ship) && Fed(ship)==null;
+            bool Available(int peer) => Settled(peer) && Fed(peer)==null;
             int own=game.FreightPeer;
-            if(Available(own) && Port(site,own,out local)) return true;
+            if(Available(own) && Port(site,own,out local)) { ship=own; return true; }
             if(game.Crew?.Active==true)
                 foreach(var pilot in game.Crew.Pilots)
-                    if(pilot.Peer!=own && Available(pilot.Peer) && Port(site,pilot.Peer,out local)) return true;
+                    if(pilot.Peer!=own && Available(pilot.Peer) && Port(site,pilot.Peer,out local)) { ship=pilot.Peer; return true; }
+            ship=-1;
             local=default;
             return false;
         }

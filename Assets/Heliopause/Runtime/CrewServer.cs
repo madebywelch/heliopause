@@ -58,6 +58,8 @@ namespace Heliopause
                 Application.Quit(1);
                 return;
             }
+            // No pilot runs GroundHand here. Finish the last stroke even after release.
+            if(!GroundJudge.Idle) GroundJudge.Tick();
             session.Present(Time.unscaledDeltaTime);
         }
 

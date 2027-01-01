@@ -1366,6 +1366,24 @@ namespace Heliopause
                 for(int world=0;world<OceanWorld.PlanetCount;world++)
                 {
                     OceanWorld.World=world;
+                    // Integrate the vertical force law separately from Fly at a fixed
+                    // rate. Fast dives can reach the surface before the 30 s cutoff.
+                    double FallSpeed(float speed,Quaternion attitude)
+                    {
+                        const float dt=1f/240;
+                        double height=3000;
+                        for(int i=0;i<30*240 && height>0;i++)
+                        {
+                            float air=Squall.DensityAt((float)height);
+                            float acceleration=Orbit.GravityAt(height)-
+                                ProximityFlight.Drag(Vector3.up*speed,air,attitude,1).y;
+                            height-=(speed+.5f*dt*acceleration)*dt;
+                            speed+=acceleration*dt;
+                        }
+                        return speed;
+                    }
+                    double expectedNose=FallSpeed(800,down),expectedBeam=FallSpeed(800,Quaternion.identity),
+                        expectedSlow=FallSpeed(150,down);
                     foreach(int hz in new[]{30,144})
                     {
                         var dive=new Orbit(0,0,world);
@@ -1379,8 +1397,10 @@ namespace Heliopause
                             return -falling.LocalVelocity.y;
                         }
                         double nose=Coast(800,down),broadside=Coast(800,Quaternion.identity),slow=Coast(150,down);
-                        Check(nose is >680 and <800 && nose>2*broadside && slow>150,
-                            $"world {world} cutoff at {hz} Hz, nose {nose:F1} m/s, broadside {broadside:F1} m/s, slow dive {slow:F1} m/s");
+                        Check(nose>2*broadside && slow<150 && Math.Abs(nose/expectedNose-1)<.02 &&
+                            Math.Abs(broadside/expectedBeam-1)<.02 && Math.Abs(slow/expectedSlow-1)<.02,
+                            $"world {world} cutoff at {hz} Hz, nose {nose:F1} m/s, broadside {broadside:F1} m/s, slow dive {slow:F1} m/s"+
+                            $", expected {expectedNose:F1}, {expectedBeam:F1}, {expectedSlow:F1} m/s");
                         local.ManualEntry(0,0,50,Vector3.zero);
                         var pass=new Orbit(local);
                         int ticks=0;
