@@ -82,6 +82,10 @@ namespace Heliopause
             IEnumerator Hear(string label,Func<bool> ready) => Wait(label,()=> { foreach(var s in present) s.Tick(); return ready(); },6);
             try
             {
+                Verify(CrewSession.UpdateAdvice("0500","0525",true)=="Update your game to let your friend join." &&
+                    CrewSession.UpdateAdvice("0500","0525",false)=="The host needs to update the game.","older host updates");
+                Verify(CrewSession.UpdateAdvice("0525","0500",true)=="Your friend needs to update the game to join." &&
+                    CrewSession.UpdateAdvice("0525","0500",false)=="Update your game to join.","older guest updates");
                 var old=Good(); old.Build="0001";
                 var a=Visit(old);
                 yield return Hear("a different build is refused by name",()=>a.Refusal==(int)CrewRefusal.Build && a.HostBuild==Instruments.BuildNumber && a.Closed);

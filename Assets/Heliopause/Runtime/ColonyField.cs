@@ -152,7 +152,7 @@ namespace Heliopause
         {
             up=Vector3.up;
             const float span=.5f;
-            if(!TryFloor(e,n,out y) || y+OpenOcean.Draft<Waterline(e,n)+.5f || OverlapsRock(e,n,.35f) ||
+            if(!TryFloor(e,n,out y) || y+OpenOcean.Draft<Waterline(e,n)+.5f || OverlapsRock(e,n,.35f) || FaunaField.LooseStone(e,n,.35f) ||
                 !TryFloor(e-span,n,out float l) || !TryFloor(e+span,n,out float r) || !TryFloor(e,n-span,out float b) || !TryFloor(e,n+span,out float f)) return false;
             up=new Vector3(l-r,2*span,b-f).normalized;
             return up.y>.88f;

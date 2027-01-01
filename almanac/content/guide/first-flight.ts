@@ -46,7 +46,7 @@ export default {
     ...suits.map((s) => s.name),
   ],
   since: "0008",
-  changed: "0522",
+  changed: "0524",
   related: [
     "swift",
     "soil-press",
@@ -213,7 +213,7 @@ export default {
     {
       // Runtime/Expedition.cs (RiseFromSwiftHelm), KeeperSleep.cs (AimPair).
       heading: "Take a walk",
-      body: "After landing, press F or Triangle to stand. If you face a closed inner door, press E or Square to open it. Walk to Swift’s side door. If it’s closed, press E or Square. The steps fold down. On Vesper’s low ground you can breathe, so your visor slides up by itself. Look for Thimblebacks on marsh banks or a Foldray family under a flat stone in a meadow. You can claim either at its nest.",
+      body: "After landing, press F or Triangle to stand. If you face a closed inner door, press E or Square to open it. Walk to Swift’s side door. If it’s closed, face it and tap or hold E or Square. At “Step closer”, walk up to the door and try again. Wait for the steps to unfold. On Vesper’s low ground you can breathe, so your visor slides up by itself. Look for Thimblebacks on marsh banks or a Foldray family under a flat stone in a meadow. You can claim either at its nest.",
       picture: {
         src: "/start-door.webp",
         alt: "Swift stands in the grass with the side door open and two steps folded down.",
@@ -300,7 +300,7 @@ export default {
       // FreightBoard.cs (Review purchase), CrewHomes.cs (Remember), JourneyRecord.cs (VisitorBalance).
       heading: "Buy building blocks",
       keywords: ["building crates", "SITE", "soil press"],
-      body: "SITE marks your first landing spot. In New journey you start with 180 blocks aboard, each weighing 1 kg. In “Your first building”, placing the Building crate leaves all 180 blocks aboard. Crafting a furnace costs 110 blocks and leaves 70. The shelter comes with a power cable. A separate power post costs 60 blocks. When you run short, check the Builder for the distance to SITE and the crate price. In a crew, the host buys the crates. If you’re a guest, you keep your leftover blocks when the host reloads, even if you have less than one crate (30 kg). At the helm, press M, choose Ship, then Review purchase. Check the blocks and credits under After purchase, then choose Confirm purchase. You get 300 blocks for 360 credits. If you’ve flown away, land on dry ground within 150 m of SITE first. Park within 60 m of your home to build from the ship.",
+      body: "SITE marks your first landing spot. In New journey you start with 180 blocks aboard, each weighing 1 kg. In “Your first building”, placing the Building crate leaves all 180 blocks aboard. Crafting a furnace costs 110 blocks and leaves 70. The shelter comes with a power cable. A separate power post costs 60 blocks. If you run out of blocks while closing frames, check the Builder’s message for the number missing. If it points to SITE, it also gives the distance and price. In a crew, the host buys the crates. If you’re a guest, you keep your leftover blocks when the host reloads, even if you have less than one crate (30 kg). At the helm, press M, choose Ship, then Review purchase. Check the blocks and credits under After purchase, then choose Confirm purchase. You get 300 blocks for 360 credits. If you’ve flown away, land on dry ground within 150 m of SITE first. Park within 60 m of your home to build from the ship.",
       picture: photos.shelter,
     },
     {
@@ -576,9 +576,9 @@ export default {
       },
     },
     {
-      // Runtime/Substance.cs (Lamp), Wares.cs (Beam), OreBox.cs (BoxLamp).
+      // Runtime/Substance.cs (Lamp), Wares.cs (Beam, Dim), OreBox.cs (BoxLamp).
       heading: "Hand lamp",
-      body: "Look for the black handle with an orange ring. A new lamp comes on when you equip it. Aim away from doors and controls and press E to switch it off or on. Each lamp remembers its setting. Leave it lit on your belt and pick up an ore box. The lamp hangs from the left rail and lights the ground ahead.",
+      body: "Look for the black handle with an orange ring. A new lamp comes on when you equip it. Aim at a wall and step closer. The beam dims so you can see the surface. Aim away from doors and controls and press E to switch it off or on. Each lamp remembers its setting. Leave it lit on your belt and pick up an ore box. The lamp hangs from the left rail and lights the ground ahead.",
       picture: {
         src: "/hand-lamp.webp",
         alt: "A white lamp casts a pool of light on the grass beside Swift.",

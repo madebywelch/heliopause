@@ -141,6 +141,11 @@ SurfaceData Finish(float3 p,float3 n,float2 uv,half open,Wear wear,half4 used,bo
     w=max(0,w/(w.x+w.y+w.z)-.08);
     w/=w.x+w.y+w.z;
     float close=saturate(2-pixel*_Pitch*110), mid=saturate(2-pixel*70);
+    #if defined(UNITY_INSTANCING_ENABLED)
+    // Upright shelter laminate has 112 threads per tile (HullFinish.Thread).
+    // Fade both tint and slope to their means from four to two pixels per thread.
+    if(homeDirt.w>0) close=1-smoothstep(.25,.5,pixel*_Pitch*112);
+    #endif
     float3 slope=0;
     float2 fibre=float2(.5-.5*close,0);
     float2 chips=.5-.5*mid;

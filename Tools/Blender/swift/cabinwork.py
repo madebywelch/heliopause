@@ -160,6 +160,25 @@ def door_lining(hull, door, window):
         g = fine.surf(-.002); [g.cut(fn) for fn in (lambda X, Y, Z: where(X > .8, rect(Y, Z, 0, 2.08, .540 - d, 1.03, .12)), lambda X, Y, Z: Z - z0, lambda X, Y, Z: z1 - Z, lambda *p: -window(*p) - .030)]; g.P -= g.N * (.065 + proud); g.N = -g.N; sheet(b, g, proud, mat, .008 - d * .7)          # deep enough that no underside comes level with the skin or with the one beside it
 
 
+def door_seal(skin, door):
+    """What closes the joint between the lining and the frame of the side door: a rubber lip that lies over both edges of the joint,
+    held by a screwed strip of sheet on the frame. Both run from the floor up, over the door and down again."""
+    if not close(): return
+    b = Bit("Small things", 0)
+    def run(out):
+        """Points along the opening, out metres outside it, with the way into the room and the way away from the door."""
+        r = skin.copy(); r.cut(lambda X, Y, Z: Z - FLOOR + .010); r.cut(lambda *p: door(*p) + out); i = np.unique(r.new); P, N = r.P[i], r.N[i]
+        o = np.argsort(np.arctan2(P[:, 1], P[:, 2] - 2.085)); P, N = P[o], -N[o]; t = np.r_[0, np.cumsum(np.linalg.norm(np.diff(P, axis=0), axis=1))]; u = np.linspace(0, t[-1], int(t[-1] / .02) + 1)
+        P, N = (np.stack([np.interp(u, t, q[:, k]) for k in range(3)], 1) for q in (P, N)); N /= np.linalg.norm(N, axis=1, keepdims=True); T = np.gradient(P, axis=0); S = np.cross(T, N); S /= np.linalg.norm(S, axis=1, keepdims=True)
+        return P, N, S if S[0, 1] < 0 else -S
+    def strip(out, shape, mat): b.loft([[V(p + s * x + n * y) for x, y in shape] for p, n, s in zip(*run(out))], mat)
+    strip(.0455, ((-.0085, -.006), (-.0085, .0065), (-.007, .008), (.007, .008), (.0085, .0065), (.0085, -.006)), "leaf")
+    strip(.0650, ((-.009, -.006), (-.009, .0015), (-.0065, .0045), (-.002, .006), (.002, .006), (.0065, .0045), (.009, .0015), (.009, -.006)), "rubber")
+    if kit.SLACK[0] > .001: return
+    P, N, _ = run(.0455)
+    for i in np.linspace(8, len(P) - 9, 24).astype(int): bolt(b, V(P[i] + N[i] * .007), V(P[i] + N[i] * .0100), .0045)
+
+
 def edging(b, x, y0, y1, z0, z1, out=.006):
     """A bumper let into the edge of a board that faces +X."""
     if not close(): return

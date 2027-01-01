@@ -171,10 +171,10 @@ namespace Heliopause
             return pending.Laden;
         }
 
-        void Refuse(int socket,CrewRefusal reason)
+        void Refuse(int socket,CrewRefusal reason,string guestBuild=null)
         {
             waiting.Remove(socket);
-            output.Refuse(socket,reason);
+            output.Refuse(socket,reason,guestBuild);
         }
 
         // Host. Anything malformed before admission costs only that socket.
@@ -187,7 +187,7 @@ namespace Heliopause
             var w=reader.Read(packet,1);
             CrewHello.Head(w,ref hello);
             if(!w.Ok || pending.Pilot!=null) { waiting.Remove(socket); output.Reject(socket,"Malformed greeting."); return; }
-            if(hello.Build!=build) { Refuse(socket,CrewRefusal.Build); return; }
+            if(hello.Build!=build) { Refuse(socket,CrewRefusal.Build,hello.Build); return; }
             if(hello.Protocol!=protocol) { Refuse(socket,CrewRefusal.Protocol); return; }
             CrewHello.Rest(w,ref hello);
             if(!w.Finished || hello.Secret==Guid.Empty || ShipType.Find(hello.Ship)==null) { waiting.Remove(socket); output.Reject(socket,"Malformed greeting."); return; }
@@ -325,7 +325,15 @@ namespace Heliopause
             link.Send(0,w.Written);
         }
 
-        void CrewHost.Output.Refuse(int socket,CrewRefusal reason)
+        internal static string UpdateAdvice(string host,string guest,bool hosting)
+        {
+            if(!uint.TryParse(host,out uint h) || !uint.TryParse(guest,out uint g) || h==g)
+                return "Both players need the same download.";
+            if(hosting) return h<g ? "Update your game to let your friend join." : "Your friend needs to update the game to join.";
+            return h<g ? "The host needs to update the game." : "Update your game to join.";
+        }
+
+        void CrewHost.Output.Refuse(int socket,CrewRefusal reason,string guestBuild)
         {
             var w=wire.Write();
             w.Bits((byte)Kind.Refusal,8);
@@ -335,6 +343,11 @@ namespace Heliopause
             w.Text(ref build,16);
             link.Send(socket,w.Written);
             link.Dismiss(socket);
+            if(Me!=null && reason is CrewRefusal.Build or CrewRefusal.Protocol)
+            {
+                Status=UpdateAdvice(build,guestBuild,true);
+                game.CrewNotice(Status);
+            }
             Debug.Log($"Crew join refused. {reason}.");
         }
 
@@ -347,8 +360,8 @@ namespace Heliopause
             w.Text(ref build,16);
             Fail(!w.Ok ? "The host refused this connection." : (CrewRefusal)code switch
             {
-                CrewRefusal.Build => $"Different builds. Host {build}, yours {Instruments.BuildNumber}.\nBoth players need the same download.",
-                CrewRefusal.Protocol => $"Build {build} matches but the networking differs.\nBoth players need the same download.",
+                CrewRefusal.Build => $"Different builds. Host {build}, yours {Instruments.BuildNumber}.\n{UpdateAdvice(build,Instruments.BuildNumber,false)}",
+                CrewRefusal.Protocol => $"Build {build} matches but the networking differs.\nInstall the same download on both computers.",
                 CrewRefusal.Full => "That session is full.",
                 CrewRefusal.Name => "The host did not accept that pilot name.",
                 CrewRefusal.Timeout => "The host stopped waiting for this game to finish joining.",

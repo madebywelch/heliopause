@@ -1,3 +1,25 @@
+0526
+- A crewmate's first iron guides both Swift pilots to build
+- From the air, ferns and their shade now show between Vesper's trees
+- Daylight enters steel rooms through open doors and windows
+- Swift's side door has a rubber seal and her walls are smooth paint
+- Dark clouds on Low no longer show fine stripes through mist
+- Tidewillows now have spreading roots and deep, cracked bark
+- Keepnut shrubs are leafy now, with side twigs and old leaves
+- Your suit has clean elbows and a stitched seam at the shoulder
+- See who needs to update when a friend can't join your crew
+- Swift scans keep quests clear. Aim at other ores for details
+- On Vesper, a trunk cracks once as the tree starts to fall
+- Join a session now shows why your crew couldn't reconnect
+- Basalt rocks drop when you dig away the ground beneath them
+- Your lamp lights the cave floor and leaves no spots on stones
+- Tidewillows keep green fronds among the yellow and brown
+- Wavy rings no longer appear around the shelter door
+- The furnace cable plugs in beside the shelter door
+- Ferndivers aim for cover within 50 m even on a detour
+- Vesper animals avoid loose stones as they run and rest
+- The power cable bends in round curves and stays out of the doorway
+
 0525
 - The work light reaches farther down pit walls at night
 - Building a room clears plants around its walls and doorstep

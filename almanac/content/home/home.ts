@@ -10,10 +10,10 @@ export default {
   name: "First home",
   keywords: ["Builder", "base building", "house", "habitat"],
   since: "0047",
-  changed: "0483",
+  changed: "0525",
   summary:
     "In a journey, build a home from blocks and bars in your ship or pack. In Creative, every part is free.",
-  action: "In Creative, step outside Swift on Vesper and press 8 to draw the Builder.",
+  action: "Step outside Swift and select the Builder with 2 in New journey or 8 in Creative.",
   hero: photos.house,
   facts: [
     ["Building parts per home", "2,048", "parts"],
@@ -31,7 +31,7 @@ export default {
     {
       // Runtime/ToolCasting.cs and HeldTools.cs (Builder), HandsTools.cs, CrewGear.cs (CanBuild), CrewHomes.cs (Build).
       heading: "Draw one square with the Builder",
-      body: "After switching tools, release the button and press again to build or dismantle. Choose flat ground near the ship. Hold Q and scroll to the Shell page. When a pinned quest needs a Builder part, follow the diamond to its page, then to the part. Point to Room and release Q. Hold the left mouse button and move until the card reads 1 × 1 cells. Release to raise six frames. As a guest, carry your own bars. Keep the Builder in hand until the part appears. Switching away cancels a delayed placement and saves the materials. Z undoes the last placement.",
+      body: "After switching tools, release the button and press again to build or dismantle. At “STEP OUTSIDE TO BUILD”, leave Swift through the side door. Choose flat ground near the ship. Hold Q and scroll to the Shell page. When a pinned quest needs a Builder part, follow the diamond to its page, then to the part. Point to Room and release Q. Aim at open ground. At “Hold click to draw”, hold the left mouse button and move until the card reads 1 × 1 cells. At “Let go to set it”, release to raise six frames. As a guest, carry your own bars. Keep the Builder in hand until the part appears. Switching away cancels a delayed placement and saves the materials. Z undoes the last placement.",
       picture: {
         src: "/tool-builder.webp",
         alt: "The Builder reads FITS beside a wall outline. The card below offers “Click set”.",
@@ -66,7 +66,7 @@ export default {
       // Runtime/HomeWheel.cs (WheelPart, WheelCentre), HomeShape.cs (HomeCost), HomeLedger.cs (Hose).
       heading: "Check the cost before you build",
       keywords: ["Builder wheel", "building stock", "missing materials"],
-      body: "Aim the Builder at your site and hold Q. In Creative the wheel reads Free. On a journey the centre shows how many blocks are in reach. Dim parts need more materials than you have in reach. Point at a part to see the name and count of each material in the centre. Highlighted rows show how much you’re short. Check the highlighted part before you release Q to preview it for free. Move back to the centre before releasing to cancel. For a room, draw the outline to see the full cost.",
+      body: "Aim the Builder at your site and hold Q. In Creative the wheel reads Free. On a journey the centre shows how many blocks are in reach. Dim parts need more materials than you have in reach. Point at a part to see the name and count of each material in the centre. Highlighted rows show how much you’re short. Check the highlighted part before you release Q to preview it for free. Move back to the centre before releasing to cancel. For a room, draw the outline to see the full cost. A new cell on its own needs 30 steel bars for six frames. If you’re short, the card shows how many frames you can afford. Bring Swift closer if prompted or make the missing steel in the furnace. Draw the room again.",
       picture: photos.weld,
     },
     {
@@ -74,7 +74,7 @@ export default {
       // Runtime/JourneyNext.cs (StockOffer), FreightEconomy.cs, FreightBoard.cs, Items.cs (KitKg), CourierManifest.Reach.
       heading: "Short of blocks",
       keywords: ["SITE distance", "building crates", "stock"],
-      body: "Read the line below the missing blocks on your visor. If it says “Bring Swift closer”, park within 60 m of home to use the blocks aboard.\nIf the quest sends you to SITE, land on dry ground within 150 m of your first landing spot. In a crew, ask the host to buy the blocks. At the helm, open the map, choose Ship, then Review purchase. Select Confirm purchase to buy 10 crates (300 blocks) for 360 credits.",
+      body: "Hold E to close the frames. If work stops, the Builder lists the missing materials and how many frames are waiting. At “Your ship is too far away” or “Bring Swift closer”, land on dry ground within 60 m of home to use the blocks aboard.\nIf the Builder or quest sends you to SITE, land on dry ground within 150 m of your first landing spot. In a crew, ask the host to buy the blocks. At the helm, open the map, choose Ship, then Review purchase. Select Confirm purchase to buy 10 crates (300 blocks) for 360 credits.",
       picture: {
         src: "/drawing-0471-blocks.webp",
         alt: "Park within 60 m of home to use blocks aboard Swift or within 150 m of SITE to buy more.",
@@ -83,7 +83,7 @@ export default {
     {
       // Runtime/GroundLedger.cs (Retain).
       heading: "Leave a way in",
-      body: "Hold Q. Click to change pages until you see Shell. Choose Door, release Q and click a wall frame. Hold E to close the panels. If you run short, read the missing materials on the card. Bring the blocks or bars and hold E again. Once the wall is complete, you can bank soil against it with the soil hose. Keep the whole pour outside so the floor stays level.",
+      body: "Hold Q. Click to change pages until you see Shell. Choose Door, release Q and aim at a wall frame. At “Free now”, click to swap the frame. You pay for the panels when you close it. Hold E to close the panels. If you run short, read the missing materials on the card. Bring the blocks or bars and hold E again. Once the wall is complete, you can bank soil against it with the soil hose. Keep the whole pour outside so the floor stays level.",
       picture: photos.builder,
     },
     {

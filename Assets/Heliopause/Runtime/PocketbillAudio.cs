@@ -28,7 +28,7 @@ namespace Heliopause
             readonly AudioLowPassFilter tone;
             readonly float reach;
 
-            internal Cue(Transform parent,string name,float metres,float near=.7f)
+            internal Cue(Transform parent,string name,float metres,float near=.7f,float pitch=1)
             {
                 takes=new("Fauna/"+name,3);
                 reach=metres;
@@ -36,6 +36,7 @@ namespace Heliopause
                 child.transform.SetParent(parent,false);
                 voice=child.AddComponent<AudioSource>();
                 (voice.playOnAwake,voice.spatialBlend,voice.dopplerLevel,voice.minDistance,voice.maxDistance)=(false,1,0,near,reach);
+                voice.pitch=pitch;
                 tone=child.AddComponent<AudioLowPassFilter>();
             }
 

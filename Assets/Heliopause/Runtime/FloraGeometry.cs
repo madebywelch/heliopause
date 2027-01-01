@@ -425,6 +425,7 @@ namespace Heliopause
                 this.delta = delta;
                 this.bow = bow;
             }
+            public float Length => delta.magnitude;
             public Vector3 At(float t) => root + delta * t + bow * (4*t*(1-t));
             public Vector3 Axis(float t) => (delta + bow * (4-8*t)).normalized;
 
@@ -575,7 +576,13 @@ namespace Heliopause
         void Tree()
         {
             int steps = Pick(21,8,3);
-            Core(Pick(20,7,4),steps);
+            bool willow = !ochre && lineage.World != 3 && lod < 2;
+            if (willow)
+            {
+                WillowBole(Pick(20,7,4),steps);
+                WillowRoots();
+            }
+            else Core(Pick(20,7,4),steps);
             if (lod == 0)
             {
                 for (int i = 0; i < 6; i++)
@@ -584,11 +591,12 @@ namespace Heliopause
                     float t = .16f + .095f*Sample(i+24);
                     var buttress = new Shoot(Axis.Join(t,steps),Ray(a)*(.48f+.35f*Sample(i))
                         -up*(t*8.65f),-Ray(a)*.14f);
-                    Stem(buttress,.146f,.052f,7,6);
+                    if (!willow) Stem(buttress,.146f,.052f,7,6);
                     // Small epiphytes occupy the sheltered flutes above the roots.
                     if (i == variant || i == variant+2)
                     {
-                        var root = buttress.Join(i==variant ? .54f : .27f,6) + Ray(a)*.091f;
+                        var root = willow ? Crest(i,i==variant ? .22f : .12f)
+                            : buttress.Join(i==variant ? .54f : .27f,6) + Ray(a)*.091f;
                         for (int j = 0; j < 6; j++)
                         {
                             float k = Sample(i*18+j);

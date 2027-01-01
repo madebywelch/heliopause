@@ -65,7 +65,13 @@ Shader "Heliopause/LightShafts"
                 float3 ray=normalize(sight);
                 float reach=min(depth*slant,_ShaftAir.y);
                 // Spend half of the samples on the first quarter of the ray.
-                float jitter=InterleavedGradientNoise(i.positionCS.xy,0);
+                // A 4x4 Bayer order gives every sliding composite window one
+                // sample in each sixteenth of the stride. Gradient noise left
+                // diagonal bands in sunlit mist even with a still camera.
+                uint2 pixel=uint2(i.positionCS.xy);
+                uint x=pixel.x^pixel.y, y=pixel.y;
+                uint rank=((x&1)<<3)|((y&1)<<2)|(x&2)|((y&2)>>1);
+                float jitter=(rank+.5)/16;
                 float seen=0, beam=0, last=0, hidden=0, sky=0;
                 float3 eye=AirTangent(_WorldSpaceCameraPos), way=AirTangent(ray);
                 bool damp=_DampAir.x>0;
@@ -111,7 +117,7 @@ Shader "Heliopause/LightShafts"
             TEXTURE2D(_ShaftMarch);
             float4 _ShaftMarch_TexelSize;
 
-            // The jitter repeats over about four pixels. Averaging that tile
+            // The jitter repeats every four pixels. Averaging that tile
             // removes it, and the depth weight keeps beams off nearer edges.
             half4 Frag(Varyings i) : SV_Target
             {

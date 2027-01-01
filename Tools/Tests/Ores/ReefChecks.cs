@@ -21,6 +21,7 @@ public static partial class ShoreBuilder
             public int ore, inward;
         }
 
+        internal float VertexHeight(int vertex) => vertices[vertex].y;
         internal float FaceHeight(int triangle) => vertices[indices[triangle*3]].y;
 
         // Blocks told apart by the corners that their faces share.
@@ -131,6 +132,9 @@ namespace Heliopause
             return $"{dug} tiles with holes, {pieces} pieces of ore stand, {hanging} hang, {inside} inside the hull, {clods/Rubble.Vertices} clods of ore, shape {shape:x16}";
         }
 
+        internal static (bool,string) UndercutBasalt(double east,double north,bool large) =>
+            new Groundwork(null).UndercutBasalt(east,north,large);
+
         // Pick a stone small enough that no landing footprint would wake
         // the tile. Dig through its seat and rebuild as for a distant guest.
         internal static (bool,string) Undercut(double east,double north)
@@ -192,6 +196,39 @@ namespace Heliopause
         sealed partial class Groundwork
         {
             internal Vector3 Room => clearing;
+
+            // Replay a hose cut before the surface survey runs, as on a reopened tile.
+            internal (bool,string) UndercutBasalt(double east,double north,bool large)
+            {
+                string size=large?"large":"small";
+                for(int k=0;k<49;k++)
+                {
+                    int i=(int)Math.Floor(east/Side)+k%7-3, j=(int)Math.Floor(north/Side)+k/7-3;
+                    Generate(World,i,j);
+                    for(int n=0;land && n<vein.from;n++)
+                    {
+                        var p=seats[n];
+                        float radius=footprint[p.foot].y;
+                        if(large ? radius<1.5f : radius>=1) continue;
+                        double x=i*(double)Side+p.x, z=j*(double)Side+p.z;
+                        float seat=Surface(p.x,p.z), foot=fractures.VertexHeight(p.rock);
+                        try
+                        {
+                            var cut=new GroundChange(GroundKind.Dig,GroundForm.Round,new double3(x,seat,z),
+                                default,GroundTool.Most,0,0,only:Matter.Soil);
+                            GroundLedger.Apply(World,cut,true);
+                            float floor=GroundLedger.Top(World,x,z,seat);
+                            if(seat-floor<.6f) continue; // A protected vein can hold the surface up.
+                            Generate(World,i,j);
+                            float after=fractures.VertexHeight(p.rock);
+                            return (after<=floor && Mathf.Abs((foot-after)-(seat-floor))<.01f,
+                                $"{size} basalt falls {foot-after:F2} m into a {seat-floor:F2} m cut");
+                        }
+                        finally { GroundLedger.Reset(); }
+                    }
+                }
+                return (false,"no "+size+" basalt to undercut");
+            }
 
             // Everything that another thread would do, and nothing of it is shown.
             internal void Rehearse(Cell tile)
@@ -294,7 +331,12 @@ namespace Heliopause
                 string name=OceanWorld.Name(world)+" "+ore;
                 if(!OreSurvey.Find(world,ore.ToString(),true,out var site)) { yield return (false,"no hill of "+name); continue; }
                 now.SetValue(null,default(LandingSite));
-                if(ore==Matter.Copper) yield return IslandStream.Undercut(site.x,site.z);
+                if(ore==Matter.Copper)
+                {
+                    yield return IslandStream.Undercut(site.x,site.z);
+                    yield return IslandStream.UndercutBasalt(site.x,site.z,false);
+                    yield return IslandStream.UndercutBasalt(site.x,site.z,true);
+                }
                 var open=Openings(game,site.x,site.z);
                 int crowded=0, steep=0;
                 foreach(var (x,z) in open)

@@ -23,7 +23,7 @@ namespace Heliopause
                     // A room has no sky for bare metal to mirror. Without some body of its own it is a black hole.
                     if(!outside) paint.SetFloat("_Metallic",.55f);
                 }
-                if(!part.Material.EndsWith("Enamel",StringComparison.Ordinal)) continue;
+                if(!part.Material.EndsWith("Enamel",StringComparison.OrdinalIgnoreCase)) continue;
                 // Orange peel shows as leather under a lamp two metres away.
                 paint.SetFloat("_Relief",.004f);
                 paint.SetFloat("_Wear",part.Material==chips ? .05f : 0);

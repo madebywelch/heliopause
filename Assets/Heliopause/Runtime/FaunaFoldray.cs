@@ -54,7 +54,7 @@ namespace Heliopause
                 for(int j=0;j<=steps;j++)
                 {
                     double x=e+dx*j/steps,z=n+dz*j/steps;
-                    if(OverlapsRock(x,z,.2f) || IntactHeight(x,z)<=0) return false;
+                    if(OverlapsRock(x,z,.2f) || FaunaField.LooseStone(x,z,.2f) || IntactHeight(x,z)<=0) return false;
                     foreach(var tree in trees)
                         if((tree.e-x)*(tree.e-x)+(tree.n-z)*(tree.n-z)<1) return false;
                 }

@@ -395,6 +395,12 @@ namespace Heliopause
             Table();
             Shapes();
             Require(sony is DualSenseGamepadHID,"a DualSense on a cable is known by its numbers");
+            if(Environment.GetEnvironmentVariable("HELIOPAUSE_PAD_PART")=="quests")
+            {
+                yield return FirstQuests();
+                yield return Quit();
+                yield break;
+            }
             yield return Title();
             if(Environment.GetEnvironmentVariable("HELIOPAUSE_PAD_PART")=="keepers")
             {
@@ -1971,6 +1977,139 @@ namespace Heliopause
         {
             float x=(HomeShape.X(key)-HomeShape.First)*3, z=(HomeShape.Z(key)-HomeShape.First)*3;
             return HomeShape.Slot(key)==1?new Vector3(x-1.5f,0,z):new Vector3(x,0,z-1.5f);
+        }
+
+        // HELIOPAUSE_SHIP=Swift HELIOPAUSE_PAD_PART=quests
+        IEnumerator FirstQuests()
+        {
+            game.OpenTitle();
+            yield return Frames(8);
+            game.RequestJourney();
+            yield return Until(()=>{
+                if(!game) game=Object.FindAnyObjectByType<Expedition>();
+                return game && game.Crew!=null && !game.AtTitle && !game.Boarding && game.Poor;
+            },90,"new journey");
+            yield return Frames(30);
+            Require(game.Hull==ShipType.Swift,"first iron aboard Swift");
+            if(game.Seat==Expedition.Station.Berth)
+            {
+                yield return Until(()=>!game.Bunk.Moving,5,"awake");
+                yield return Tap(Btn.Square);
+            }
+            yield return Until(()=>game.Seat==Expedition.Station.Walking && !game.ChangingSeat && game.steps.CanOpen,10,"standing with steps down");
+            clearing=LandingSite.Current;
+            var hatch=game.steps.HatchBounds;
+            var spot=new Vector3(hatch.min.x-1.15f,.05f,hatch.center.z);
+            Place(spot);
+            game.Feet.Reset();
+            yield return Frames(20);
+            yield return Aim(hatch.center+Vector3.up*.32f);
+            var hands=game.Hands;
+            Require(hands.OnPad && hands.Sony && game.DoorChoices && game.PointingAtDoor &&
+                hands.Prompt(game.Prompt).StartsWith(Hands.Sign(Btn.Square).ToString()) &&
+                game.QuestText((int)Quest.Iron).Current.Contains(Hands.Sign(Btn.Square).ToString()),
+                "Square on the door and in First iron");
+            yield return Tap(Btn.Square);
+            yield return Until(()=>game.HatchAperture==1,4,"tap Square opens the door");
+            yield return Tap(Btn.Square);
+            yield return Until(()=>game.HatchAperture==0,4,"tap Square shuts it");
+            yield return Frames(5);
+            Set(Btn.Square,true);
+            yield return Until(()=>hands.ActionProgress is >0 and <1,2,"Square shows progress before the wheel");
+            yield return Until(()=>hands.ActionWheel,3,"hold Square for options");
+            Require(hands.ActionChoice==0 && hands.ActionProgress==0 && !game.HatchRequested,"Open waits for release");
+            Rest();
+            yield return Until(()=>game.HatchAperture==1,4,"release without steering opens the door");
+            yield return Tap(Btn.Square);
+            yield return Until(()=>game.HatchAperture==0,4,"door shut again");
+            yield return Frames(5);
+            Set(Btn.Square,true);
+            yield return Until(()=>hands.ActionWheel,3,"wheel ready for the stick");
+            right=Vector2.down;
+            Send();
+            yield return Frames(3);
+            Require(hands.ActionChoice==1,"right stick selects auto-close");
+            Set(Btn.Square,false);
+            yield return Frames(2);
+            Rest();
+            Require(game.DoorChoices && game.DoorAutomatic && !game.HatchRequested,"auto-close alone changes");
+
+            yield return RimTap();
+            Place(spot);
+            game.Feet.Reset();
+            yield return Frames(15);
+            Seat(Expedition.Station.Helm);
+            yield return Until(()=>!game.ChangingSeat,5,"at the helm");
+            if(!game.EngineOn) game.HelmAction("Engine");
+            yield return Frames(150);
+            typeof(Expedition).GetProperty("Holding").SetValue(game,true);
+            game.Local.ManualEntry(clearing.Latitude,clearing.Longitude,clearing.Deck+16,Vector3.zero);
+            game.StopTurn(clearing.Pose);
+            yield return Frames(45);
+            Require(game.Hovering && hands.Prompt("Hold C to descend.")==$"Hold {Hands.Sign(Btn.L2)} to descend.","L2 to descend");
+            l2=1;
+            yield return Push(()=>game.Local.Clearance<=13,"L2 lowers Swift");
+            Set(Btn.Triangle,true);
+            yield return Until(()=>hands.Charge>=.35f,2,"Triangle hold in progress");
+            float partial=hands.Charge;
+            Require(hands.Charging>=0 && Hands.Rows[hands.Charging].Act==Act.Leave &&
+                hands.Prompt("F   Leave the helm")==$"Hold {Hands.Sign(Btn.Triangle)}   Leave the helm","hold Triangle to leave");
+            Rest();
+            yield return Frames(2);
+            Require(hands.Charge==partial,"a slip keeps progress without adding time");
+            Set(Btn.Triangle,true);
+            yield return Frames(1);
+            Require(hands.Charge>partial,"Triangle resumes the same hold");
+            yield return Until(()=>game.Answer.Contains($"Hold {Hands.Sign(Btn.Triangle)} again to leave the helm"),3,"first hold asks for Triangle again");
+            Rest();
+            yield return Frames(3);
+            Require(game.Seat==Expedition.Station.Helm && game.Answer.StartsWith("Still ") && game.Answer.Contains(" m up."),"still seated with height shown");
+            yield return Keep(Btn.Triangle);
+            yield return Until(()=>game.Hovering && game.Seat==Expedition.Station.Walking && !game.ChangingSeat,5,"second Triangle hold stands up in hover");
+        }
+
+        IEnumerator RimTap()
+        {
+            // Isolate a measured two-metre rim above the landscape, as in Walk.Hops.
+            var origin=new Vector3(80,300,0);
+            var frame=Quaternion.Inverse(game.Rotation);
+            var floor=GameObject.CreatePrimitive(PrimitiveType.Plane);
+            var rim=GameObject.CreatePrimitive(PrimitiveType.Cube);
+            floor.name=rim.name="Fractured basalt";
+            floor.transform.SetPositionAndRotation(origin,frame);
+            rim.transform.SetPositionAndRotation(origin+frame*new Vector3(0,1,2.5f),frame);
+            rim.transform.localScale=new Vector3(6,2,4);
+            rim.GetComponent<BoxCollider>().enabled=false;
+            rim.AddComponent<MeshCollider>().sharedMesh=rim.GetComponent<MeshFilter>().sharedMesh;
+            int world=OceanWorld.World;
+            var held=new List<GroundChange>(GroundLedger.Current?.live ?? new());
+            try
+            {
+                var p=game.Rotation*origin;
+                GroundLedger.Show(world,new(){new GroundChange(GroundKind.Dig,game.Latitude*OceanWorld.Radius+p.x,
+                    game.Local.Position.y+p.y,game.SurfaceAngle*OceanWorld.Radius+p.z,default,.5f)});
+                Place(origin+frame*Vector3.up*.08f);
+                typeof(Expedition).GetField("yaw",Any).SetValue(game,0f);
+                game.Feet.Reset();
+                yield return Frames(20);
+                Require(game.Feet.OnSoil && game.Feet.Grounded,"boots on dug ground");
+                Require(game.Hands.Prompt("Space   Jump")==Hands.Sign(Btn.Cross)+"   Jump","Cross for jump");
+                left=Vector2.up;
+                Set(Btn.Cross,true);
+                yield return Frames(1);
+                Set(Btn.Cross,false);
+                yield return Until(()=>game.Feet.Hoisting && !game.Hands.Held(Act.Jump),3,"a tap catches the rim after Cross is up");
+                Rest();
+                yield return Until(()=>game.Feet.Grounded && floor.transform.InverseTransformPoint(game.transform.position) is { y:>1.95f,z:>.5f },4,
+                    "boots land beyond the two-metre rim");
+            }
+            finally
+            {
+                Rest();
+                GroundLedger.Show(world,held);
+                Destroy(rim);
+                Destroy(floor);
+            }
         }
 
         // HELIOPAUSE_SHIP=Swift HELIOPAUSE_PAD_PART=drift

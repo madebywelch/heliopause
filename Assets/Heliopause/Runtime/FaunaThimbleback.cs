@@ -134,7 +134,7 @@ namespace Heliopause
             {
                 double x=east+path.x*i/6,z=north+path.y*i/6;
                 if(!TryFloor(x,z,out float y) || y+OpenOcean.Draft<Waterline(x,z)+.6f ||
-                    OverlapsRock(x,z,.10f)) return false;
+                    OverlapsRock(x,z,.10f) || FaunaField.LooseStone(x,z,.10f)) return false;
             }
             return true;
         }

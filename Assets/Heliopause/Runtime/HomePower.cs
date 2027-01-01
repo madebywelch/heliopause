@@ -156,15 +156,23 @@ namespace Heliopause
 
         // Fitting and fraction of each battery. Only an empty one reads zero.
         internal const int ChargeBytes=4;
+        internal ushort Fraction(int index) => EncodeCharge(Batteries[index].Charge);
+
         internal byte[] Charges()
         {
             var bytes=new byte[Batteries.Count*ChargeBytes];
+            WriteCharges(bytes);
+            return bytes;
+        }
+
+        internal void WriteCharges(Span<byte> bytes)
+        {
             for(int i=0;i<Batteries.Count;i++)
             {
-                BinaryPrimitives.WriteUInt16LittleEndian(bytes.AsSpan(i*ChargeBytes),Batteries[i].Id);
-                BinaryPrimitives.WriteUInt16LittleEndian(bytes.AsSpan(i*ChargeBytes+2),EncodeCharge(Batteries[i].Charge));
+                BinaryPrimitives.WriteUInt16LittleEndian(bytes,Batteries[i].Id);
+                BinaryPrimitives.WriteUInt16LittleEndian(bytes[2..],Fraction(i));
+                bytes=bytes[ChargeBytes..];
             }
-            return bytes;
         }
 
         // Equal shares, with a full store's share passed to the others.

@@ -152,10 +152,11 @@ namespace Heliopause
                 }
             }
 
-            internal Material Pen(float w,float h)
+            internal Material Pen(float w,float h,Rect card=default)
             {
                 if(drawn!=Time.frameCount || mask==null) return null;
                 pen.SetFloat("_Exterior",hud.game.Exterior?1:0);
+                pen.SetVector("_QuestCard",new Vector4(card.xMin,card.yMin,card.xMax,card.yMax));
                 pen.SetTexture("_Pane",mask.rt);
                 pen.SetVector("_PaneScale",new Vector4(1/w,1/h,.25f/mask.rt.width,.25f/mask.rt.height));
                 return pen;

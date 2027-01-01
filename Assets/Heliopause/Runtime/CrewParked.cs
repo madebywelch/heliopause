@@ -115,9 +115,20 @@ namespace Heliopause
             game.ReloadCrew(hull,session);
         }
 
+        // A failed live return opens setup once, without dialing again.
+        static (string address,string reason)? failedReturn;
+        internal string RetryAddress;
+
         internal void OpenAfterLoad()
         {
             OpenMenu();
+            if(failedReturn is { } failure)
+            {
+                failedReturn=null;
+                RetryAddress=failure.address;
+                Status=failure.reason;
+                return;
+            }
             if(reload is not { } resume) return;
             reload=null;
             (Name,Address,Shelf)=(resume.name,resume.address,resume.shelf);

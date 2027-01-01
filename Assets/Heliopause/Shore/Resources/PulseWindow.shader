@@ -16,7 +16,7 @@ Shader "Heliopause/Scan windows"
 
             TEXTURE2D(_Pane);
             SAMPLER(sampler_Pane);
-            float4 _PaneScale;
+            float4 _PaneScale, _QuestCard;
             half _Exterior;
             struct Pixel { float4 position : SV_POSITION; half4 color : COLOR; float2 uv : TEXCOORD0; };
 
@@ -31,6 +31,9 @@ Shader "Heliopause/Scan windows"
             }
             half4 Frag(Pixel i) : SV_Target
             {
+                // Mask the fill, soft rim, wave and leaders in the same HUD coordinates.
+                float2 hudPosition=float2(i.uv.x,1-i.uv.y)/_PaneScale.xy;
+                if (all(hudPosition >= _QuestCard.xy) && all(hudPosition < _QuestCard.zw)) discard;
                 // A quarter texel each way leaves an isolated opening at
                 // .75*.75 coverage. A straight pane edge still gets .75.
                 half a=SAMPLE_TEXTURE2D(_Pane,sampler_Pane,i.uv-_PaneScale.zw).r;

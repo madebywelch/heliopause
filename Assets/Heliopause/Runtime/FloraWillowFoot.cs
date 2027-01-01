@@ -1,0 +1,143 @@
+using UnityEngine;
+using static UnityEngine.Mathf;
+using static UnityEngine.Vector3;
+
+namespace Heliopause
+{
+    // The flared foot, the roots and the furrowed bark of a near Tidewillow. Only
+    // for the eye: the collider, a fall and the clearance of a site keep to Core.
+    public sealed partial class FloraGeometry
+    {
+        // Wood that Flora.shader wraps in furrowed bark. Its uv is the angle around
+        // the stem and the way along it in units of BarkLength, on both levels alike.
+        const float BoleBark = -.25f, RootBark = -.125f;
+        const float BarkLength = 8;
+        // A tree is set this deep, so here the soil meets the trunk. See TreeBurial.
+        const float Soil = .17f;
+        const int Roots = 5;
+
+        float RootAngle(int i) => i*Turn+.5f*(Sample(i+811)-.5f);
+        float RootStrength(int i) => .72f+.5f*Sample(i+823);
+
+        // How far the foot swells beyond the plain stem, at a height over the soil.
+        // Each root climbs the trunk as a ridge that fades into the bole.
+        float Flare(float height, float angle)
+        {
+            float h = Max(-.05f,height), ridge = 0;
+            for (int i = 0; i < Roots; i++)
+                ridge = Max(ridge,RootStrength(i)*Exp(16*(Cos(angle-RootAngle(i))-1)));
+            return .07f*Exp(-h/.5f) + ridge*(.30f*Exp(-h/.34f)+.075f*Exp(-h/1.1f));
+        }
+
+        // The stem of Core with the same centreline and rings, more of them at the
+        // foot. The limbs above keep their joints.
+        void WillowBole(int sides, int steps)
+        {
+            const float radius = .235f, end = .048f;
+            int low = Pick(5,2,0), cuts = Pick(3,2,1);
+            int foot = lod == 0 ? 2*sides : sides;
+            stout = Max(stout,radius);
+            var path = Axis;
+            int start = points.Count, last = 0, before = 0;
+            Vector3 u = right;
+            for (int j = 0; j <= low*cuts+steps-low; j++)
+            {
+                float t = j <= low*cuts ? (float)j/(cuts*steps) : (float)(j-low*cuts+low)/steps;
+                int around = j <= low*cuts ? foot : sides;
+                Vector3 axis = path.Axis(t), v = Cross(axis,u).normalized, at = path.At(t);
+                u = Cross(v,axis);
+                float r = Mathf.Lerp(radius,end,t*t*.64f+t*.36f)*(1+.3f*Pow(1-t,18)+Girth*Sin(PI*t));
+                int row = points.Count;
+                for (int i = 0; i < around; i++)
+                {
+                    float a = i*(2*PI/around), rib = Sin(5*a+4*t);
+                    Vector3 radial = u*Cos(a)+v*Sin(a);
+                    float flare = Flare(at.y-Soil,Atan2(radial.z,radial.x));
+                    // The hollows between the ridges hold the damp.
+                    Color tint = bark*(.77f+.24f*t+.09f*rib+.5f*(flare-.1f)*Clamp01(1-at.y));
+                    radial *= r*(1+.052f*rib)+flare;
+                    Vertex(at+radial,tint,a,t*path.Length/BarkLength,0,default,radial,blade:BoleBark);
+                }
+                if (j > 0)
+                {
+                    int ratio = before/around;
+                    for (int i = 0; i < around; i++)
+                    {
+                        int p = row+i, q = row+(i+1)%around;
+                        int a = last+i*ratio, b = last+(i*ratio+1)%before, c = last+(i+1)*ratio%before;
+                        Tri(a,b,p);
+                        Tri(p,b,q);
+                        if (ratio == 2) Tri(q,b,c);
+                    }
+                }
+                last = row;
+                before = around;
+            }
+            for (int i = 1; i < foot-1; i++) Tri(start,start+i+1,start+i);
+            for (int i = 1; i < sides-1; i++) Tri(last,last+i,last+i+1);
+        }
+
+        // Where a root is, from the trunk (0) to its end (1): the line of its crest.
+        Vector3 Crest(int i, float s)
+        {
+            float k = Sample(i+839), a = RootAngle(i), strength = RootStrength(i);
+            var foot = Axis.At((Soil+.5f)/Axis.Length);
+            float reach = .16f+s*(.95f+.55f*k);
+            float drift = .17f*s*Sin(3.1f*s+6*k);
+            float height = strength*(.52f*Pow(Max(0,1-s),2.4f)+.17f*(1-s))-.11f*s;
+            return new Vector3(foot.x,Soil+height,foot.z)+Ray(a)*reach+Ray(a+PI*.5f)*drift;
+        }
+
+        // Roots run over the soil and dive at the end. They are keels, much deeper
+        // than they look, so none of them hangs in the air where the ground falls.
+        void WillowRoots()
+        {
+            int sections = Pick(9,2,1);
+            for (int i = 0; i < Roots; i++)
+            {
+                int root = i;
+                Keel(s => Crest(root,s),.17f*RootStrength(i),sections,i);
+                if (lod != 0 || i%2 != 0) continue;
+                // Every other root forks on its way.
+                const float Fork = .27f;
+                var at = Crest(i,Fork);
+                float k = Sample(i+853), a = RootAngle(i)+(k < .5f ? -.62f : .62f);
+                Keel(s => at+Ray(a)*((.62f+.3f*k)*s)-up*(.045f+(at.y-Soil+.05f)*s*(1.5f-.5f*s)),.09f,6,i+Roots);
+            }
+        }
+
+        void Keel(System.Func<float,Vector3> crest, float width, int sections, int seed)
+        {
+            int sides = Pick(9,3,3), start = points.Count;
+            float along = 1.37f*seed;
+            var before = crest(0);
+            for (int j = 0; j <= sections; j++)
+            {
+                float s = (float)j/sections;
+                var at = crest(s);
+                var run = crest(s+.02f)-crest(s-.02f);
+                run.y = 0;
+                // Seen along the root, this points to its left.
+                var side = Cross(run.normalized,up);
+                along += (at-before).magnitude;
+                before = at;
+                float w = width*(1-.78f*s)*(lod == 0 ? 1+.16f*(Sample(seed*16+j+877)-.5f) : 1);
+                float deep = .42f-.22f*s;
+                int row = points.Count;
+                for (int i = 0; i < sides; i++)
+                {
+                    // The first corner sits on the crest, so the coarse level keeps it.
+                    float a = i*(2*PI/sides), x = Sin(a), y = Cos(a);
+                    var wall = side*(x*w*(y < 0 ? 1.25f : 1))+up*(y > 0 ? (y-1)*w : -w+y*deep);
+                    Vertex(at+wall,bark*(.84f+.12f*y),a,along/BarkLength,0,default,wall,blade:RootBark);
+                    if (j == 0) continue;
+                    int p = row+i, q = row+(i+1)%sides;
+                    Tri(p-sides,q-sides,p);
+                    Tri(p,q-sides,q);
+                }
+            }
+            int tip = points.Count-sides;
+            for (int i = 1; i < sides-1; i++) Tri(tip,tip+i,tip+i+1);
+        }
+    }
+}

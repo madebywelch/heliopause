@@ -617,7 +617,7 @@ namespace Heliopause
 
         void Remember(in Change cut)
         {
-            if(history.Remember(cut,out var expired)) field?.ShowFall(cut,expired,BinarySystem.Time);
+            if(history.Remember(cut,out var expired)) field?.ShowFall(cut,expired,BinarySystem.Time,replaying:replay!=null);
         }
 
         bool Strip(ref Change cut)
@@ -905,12 +905,15 @@ namespace Heliopause
             ShowFall(c,expired,now,settled);
         }
 
-        internal void ShowFall(in CrewPlants.Change c,in CrewPlants.Change expired,double now,bool settled=false)
+        internal void ShowFall(in CrewPlants.Change c,in CrewPlants.Change expired,double now,bool settled=false,bool replaying=false)
         {
             if(expired.log!=null) Forget(expired);
             // Time zero denotes a settled log restored from a previous visit.
             c.log.FellAt=c.time;
             c.log.Start(settled || c.time==0 ? 60 : now-c.time);
+            // Confirmation replaces the predicted pose, but shares its one chance to sound.
+            c.log.CrackPending=!settled && !replaying && c.time>0 && c.planet==0 &&
+                (!fallen.TryGetValue(c.Key,out var previous) || previous.CrackPending);
             fallen[c.Key]=c.log;
             RefreshTree(c);
         }

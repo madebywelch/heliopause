@@ -754,6 +754,7 @@ def inside():
     for fn in (arch, door, quarter, galley, berth): i.cut(lambda *p, fn=fn: -(fn(*p) + (.016 if fn is not arch else .03)))
     for fn in (door,) + PANES: r = hull.surf(SKIN + frame_inset()); at = o.P.T if fn in (can, sky_) else None; r.cut(lambda *p, fn=fn, at=at: lo(fn(*(p if at is None else at)) + (.055 if fn is can else .036), .004 - fn(*(p if at is None else at)), hi(p[2] - FLOOR, p[1] - EDGE))); r.emit("dark2", "Hull", "Window frame", True)
     i.cut(lambda X, Y, Z: lo(hi(Z - FLOOR, Y - EDGE), Y - STERN[1] + joiner.SEAT + .005)); joiner.plates(i, *lining_joints(), "liner", "Lining", -1, lambda c, _: c[:, 2].mean() < 1.878 and "cloth")
+    joiner.door_seal(hull.surf(SKIN), door)
     f = plane("z", FLOOR, (-1.8, 1.8), (-4.1, 4.5), .05); f.cut(lambda *p: lo(hull.inside(*p, .10), -arch(*p, .03), p[1] - STERN[1] + joiner.SEAT + .005, EDGE - p[1], hi(np.abs(p[1]) - DOOR["hy"] + .198, 1.530 - p[0]))); joiner.plates(f, [], DECK_JOINTS, "floor", "Floor")
     v = plane("y", EDGE, (-1.7, 1.7), (.5, FLOOR), .03); v.cut(lambda *p: room(*p, g=.02)); v.emit("leaf", "Hull", "Floor front"); xe = max(q for q in np.linspace(.8, 1.7, 200) if hull.inside(np.array([q]), np.array([EDGE]), np.array([FLOOR]), .15)[0] > 0); e_ = Bit("Floor edge", .003, 2); e_.box((0, EDGE - .010, FLOOR + .014), (2 * xe, .045, .030), "bare")
     for y in (-1.95, -.93, .93):                                      # ribs that carry the hull show inside

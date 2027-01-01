@@ -696,18 +696,26 @@ namespace Heliopause
                 return;
             }
 
-            // With the ship plugged straight into the shelter, run up
-            // the inside of the jamb to the back of the hand-height port.
             if(v.Feed==FurnaceFeed.Post)
                 foreach(var door in v.Site.Parts.Values)
                 {
                     if(door.Kind!=HomeKind.FieldDoor || door.Framed) continue;
-                    var face=Quaternion.Euler(0,HomeShape.Yaw(door)+180,0);
-                    var jamb=HomeShape.Centre(door.Key)+face*new Vector3(-.9f,0,-.12f);
-                    FixedLead(v,path,socket,outwards,jamb+Vector3.up*.08f,face*Vector3.back,Jacket);
+                    // The shelter's air unit covers the inside of the ship port.
+                    // Seat the plug under its rubber foot and turn up into the boot.
+                    var turn=Quaternion.Euler(0,HomeShape.Yaw(door),0);
+                    var foot=HomeShape.Centre(door.Key)+turn*new Vector3(.885f,0,.152f);
+                    var inward=turn*Vector3.forward;
+                    var plug=new Pose(foot+Vector3.up*.515f,turn*Quaternion.Euler(90,0,0));
+                    v.Cords.ShelterPlug=plug;
+                    const float bend=.12f;
+                    FixedLead(v,path,socket,outwards,foot+inward*bend+Vector3.up*.06f,inward,Jacket);
                     path.Insert(0,socket-outwards*.05f);
-                    path.Add(jamb+Vector3.up*1.12f);
-                    path.Add(jamb+Vector3.up*1.17f+face*Vector3.forward*.12f);
+                    for(int i=1;i<=6;i++)
+                    {
+                        float angle=i*PI/12;
+                        path.Add(foot+inward*(bend*(1-Sin(angle)))+Vector3.up*(.06f+bend*(1-Cos(angle))));
+                    }
+                    path.Add(plug.position-Vector3.up*.19f);
                     OverSteel(v.Site);
                     v.Cords.Add(path,Jacket);
                     return;
@@ -880,9 +888,34 @@ namespace Heliopause
                 if(b.Fitting!=0 && (Inside(line[0]) || Inside(line[^1]))) continue;
                 Across(b.Centre,b.Turn*Vector3.right,b.Turn*Vector3.forward,b.Half.x,b.Half.z,top);
             }
+            // The side plates of a flight stand above its treads and follow the slope.
+            void Plates(Matrix4x4 pose)
+            {
+                var into=pose.inverse;
+                float clear=.016f+radius;
+                for(int i=2;i<line.Count-1;i++)
+                {
+                    Vector3 a=into.MultiplyPoint3x4(line[i-1]), b=into.MultiplyPoint3x4(line[i]);
+                    for(int side=-1;side<=1;side+=2)
+                    {
+                        float x=side*.688f;
+                        if(Min(a.x,b.x)>x+clear || Max(a.x,b.x)<x-clear) continue;
+                        float t=Abs(b.x-a.x)>.0001f?Clamp01((x-a.x)/(b.x-a.x)):.5f, z=Lerp(a.z,b.z,t);
+                        if(z<0 || z>1) continue;
+                        float top=pose.MultiplyPoint3x4(new Vector3(x,.026f,z)).y+radius+.004f;
+                        for(int j=i-1;j<=i;j++)
+                        {
+                            var p=line[j];
+                            p.y=Max(p.y,top);
+                            line[j]=p;
+                        }
+                    }
+                }
+            }
             if(v.Steps.Count>0)
                 foreach(var step in v.Pieces)
                 {
+                    if(step.Part==Part.Stringer && step.Centre.y<=ceiling) Plates(step.Pose);
                     if(step.Part!=Part.Step || step.Centre.y>ceiling) continue;
                     var nose=step.Pose.MultiplyPoint3x4(Vector3.zero);
                     var back=step.Pose.MultiplyVector(Vector3.forward*.146f);
@@ -1211,6 +1244,9 @@ namespace Heliopause
                 }
                 if(v.Distance<Solid && v.Site.CableOutlet(out var outlet) && outlet.Kind==HomeKind.FieldDoor && !v.Rising.ContainsKey(outlet.Id))
                 {
+                    if(v.Cords?.ShelterPlug is Pose plug)
+                        One(Part.Plug,frame*Matrix4x4.TRS(plug.position,plug.rotation,Vector3.one),default,new Vector4(0,0,0,1),
+                            Vector3.Distance(frame.MultiplyPoint3x4(plug.position),eye));
                     var port=DoorPort(outlet);
                     PowerPort.Draw(port,v.Root.position,v.Root.rotation,1);
                     One(Part.Plug,frame*Matrix4x4.TRS(port.Contact,port.Facing,Vector3.one),default,new Vector4(0,0,0,1),

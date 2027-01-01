@@ -230,7 +230,10 @@ Shader "Heliopause/Hull surface"
                 // A closed room has no sky to mirror either.
                 float4 opening=UNITY_ACCESS_INSTANCED_PROP(Home,_HomeDaylight);
                 float3 gap=i.world-opening.xyz;
-                half daylight=opening.w*saturate(room/.75)/(1+.18*dot(gap,gap));
+                float4 sides=UNITY_ACCESS_INSTANCED_PROP(Home,_HomeRoom);
+                float ahead=HomeSide(i.local,sides.z);
+                half aperture=ahead>0 ? opening.w : -opening.w;
+                half daylight=max(0,aperture)*saturate(room/.75)/(1+.18*dot(gap,gap));
                 s.occlusion*=1-.8*room*(1-daylight);
                 s.emission=homeGlow;
                 #else
@@ -272,8 +275,6 @@ Shader "Heliopause/Hull surface"
                 #if defined(UNITY_INSTANCING_ENABLED)
                 // A panel is thinner than a soft shadow is wide. Light each skin
                 // from a little in front of it, so no lamp shows on the far side.
-                float4 sides=UNITY_ACCESS_INSTANCED_PROP(Home,_HomeRoom);
-                float ahead=HomeSide(i.local,sides.z);
                 if(sides.x!=sides.y) d.positionWS+=TransformObjectToWorldDir(sides.z<0 ? float3(0,1,0) : float3(0,0,1))*(ahead<0 ? -.10 : .03);
                 // Too dull for the screen-space reflections, which the depth
                 // pass below also keeps out of the rooms of a home.

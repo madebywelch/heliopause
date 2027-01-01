@@ -281,6 +281,7 @@ namespace Heliopause
             place(new Vector3(18,0,4),0);
             yield return frames(20);
             if(only=="power-shelter-dusk") { yield return ShelterCell(); yield break; }
+            if(only=="power-shelter-cable") { yield return ShelterCable(); yield break; }
             // It ends in the air, so it runs alone.
             if(only=="power-furnace-cable") { yield return FurnaceCable(); yield break; }
             if(only=="power-cooler") { yield return Cooler(); yield break; }
@@ -438,6 +439,47 @@ namespace Heliopause
             if(Wanted("power-shelter-cell")) yield return ShelterCell();
             Clear();
             yield return frames(5);
+        }
+
+        // The ship cable from the shelter's socket past its door, where the first
+        // journey of hp-59ae2 has it: the door looks to Swift's right, so the line crosses the steps.
+        static IEnumerator ShelterCable()
+        {
+            Clear();
+            HomeAnchor anchor=default;
+            float best=float.PositiveInfinity;
+            var wish=new Vector3(2.6f,0,9.9f);
+            float heading=0;
+            for(int h=0;h<360;h+=5)
+            {
+                game.Home.Locate(new HomeSite { Anchor=new HomeAnchor { World=OceanWorld.World, Heading=h } },out _,out var turn);
+                float face=Vector3.Dot(turn*Vector3.back,Vector3.right);
+                if(face>best || best==float.PositiveInfinity) (best,heading)=(face,h);
+            }
+            best=float.PositiveInfinity;
+            for(float x=0;x<=6;x+=.5f) for(float z=8;z<=15;z+=.5f)
+            {
+                var p=new Vector3(x,0,z);
+                float away=(p-wish).magnitude;
+                if(away>=best) continue;
+                var flat=game.Rotation*p;
+                var draft=new HomeSite { Anchor=new HomeAnchor { World=OceanWorld.World, East=game.Latitude*OceanWorld.Radius+flat.x,
+                    North=game.SurfaceAngle*OceanWorld.Radius+flat.z, Heading=heading } };
+                if(!HomeLedger.Relief(draft,HomeShape.Origin,game.Home,out float low,out float high) || high-low>1.2f) continue;
+                draft.Anchor.Level=high+.18f;
+                if(game.Home.Blocked(draft,HomeShape.Origin,HomeKind.FieldFloor)!=HomeRefusal.None) continue;
+                (best,anchor)=(away,draft.Anchor);
+            }
+            Require(anchor.Level!=0,"ground for a shelter beside Swift");
+            Require(Ledger.Commit(new HomeEdit { Action=HomeAction.Bundle, Key=HomeShape.Origin, Kind=HomeKind.FieldFloor, Anchor=anchor, Amount=2|3<<2 },Free,out var tent)==HomeRefusal.None,"a shelter beside Swift");
+            tent.Cable=new HomeCable { Carrier=-1, Ship=0, Lever=HomeLever.FromShip, Count=1 };
+            game.Home.Of(tent).Stale=true;
+            place(World(tent,new Vector3(-1.5f,0,-5)),0);
+            yield return Settle(120);
+            Require(tent.Cable.Plugged,"Swift feeds the shelter");
+            yield return shot("power-shelter-cable",World(tent,new Vector3(-1.46f,1.67f,-4.7f)),World(tent,new Vector3(.35f,.55f,-1.5f)),60);
+            yield return shot("power-shelter-cable-plug",World(tent,new Vector3(2.2f,1.5f,-3.1f)),World(tent,new Vector3(.3f,.35f,-1.7f)),55);
+            yield return shot("power-shelter-cable-ship",World(tent,new Vector3(1.5f,1.9f,-6.5f)),Vector3.Lerp(World(tent,new Vector3(0,.4f,-1.5f)),Port.Seat,.45f),66);
         }
 
         // The one socket of a shelter, beside its door.

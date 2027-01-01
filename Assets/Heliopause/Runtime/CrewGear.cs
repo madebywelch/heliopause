@@ -291,7 +291,8 @@ namespace Heliopause
             state.Dipping=dip;
             var pilot=Pilot(source);
             if(pilot==null) return Verdict.Ignored;
-            if(crew.IsHost && active.TryGetValue(source,out var previous))
+            bool known=active.TryGetValue(source,out var previous);
+            if(crew.IsHost && known)
             {
                 // Spare air refills with the suit, so only where the suit is not in use.
                 if(state.OnSuit && previous.OnSuit && state.Bottles<=previous.Bottles && state.Reserve>previous.Reserve) return Verdict.Ignored;
@@ -299,6 +300,13 @@ namespace Heliopause
             }
             if(crew.IsHost && kg>0) crew.Get<CrewHomes>()?.Overflowed(source,order,kg);
             active[source]=state;
+            // Follow a live pickup, never an arriving pilot's old achievement.
+            // Only the collector gets the tick and point. A later gear update
+            // must not undo a deliberate return to First iron.
+            if(known && !previous.FirstIron && state.FirstIron && pilot.Hull==ShipType.Swift &&
+                game is { Poor:true, QuestsHidden:false, QuestPin:Quest.Iron } && game.Hull==ShipType.Swift &&
+                !game.QuestDone(Quest.Iron))
+                game.QuestPin=Quest.Room;
             if(crew.IsHost) crew.Get<CrewHomes>()?.ConfirmPrint(source,paid,state.Pack);
             // The owner records the personal quest even when the ore was
             // used between pack updates, or before this crew save was made.

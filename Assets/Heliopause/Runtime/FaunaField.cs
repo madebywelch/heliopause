@@ -254,6 +254,11 @@ namespace Heliopause
         // so does whoever is on the way and not about to swing its head.
         static float Girth(in FaunaContact p) => p.Species==FaunaKinds.Ledgehorn || p.Act==FaunaAct.Walk?Slim*p.Scale:p.Scale;
 
+        // Follow the visible batch through a dig. A root can wait for the new
+        // scatter, but an animal already on the tile needs a way out now.
+        internal static bool LooseStone(double x,double z,float radius) =>
+            GroundJudge.Islands?.OverlapsLooseStone(x,z,radius,visible:true) == true;
+
         // An opened terrain tile is four metres wide. Reject the actual cut,
         // leaving intact rims, tunnel roofs and refilled ground walkable.
         internal static bool SiteBlocked(double x,double z,float scale,Vector3 offset,
@@ -277,12 +282,14 @@ namespace Heliopause
         // before they emerge, including the ground between successive hops.
         internal static bool ClearRun(double x,double z,Vector2 leg,float scale,Vector3 offset)
         {
-            if(SiteBlocked(x,z,scale,offset)) return false;
+            float radius=Mathf.Min(.2f,scale);
+            if(SiteBlocked(x,z,scale,offset) || LooseStone(x,z,radius)) return false;
             int steps=Mathf.CeilToInt(leg.magnitude/.2f);
             for(int i=1;i<=steps;i++)
             {
                 var d=leg*((float)i/steps);
-                if(SiteBlocked(x+d.x,z+d.y,scale,offset+new Vector3(d.x,0,d.y))) return false;
+                if(SiteBlocked(x+d.x,z+d.y,scale,offset+new Vector3(d.x,0,d.y)) ||
+                    LooseStone(x+d.x,z+d.y,radius)) return false;
             }
             return true;
         }
@@ -314,6 +321,10 @@ namespace Heliopause
             }
             if(!wedged && OverlapsRock(x,z,Mathf.Max(1.1f,1.55f*scale))) return true;
             bool placing=prior==float.MaxValue;
+            // Keep the stance clear of low basalt. Allow a walker caught by
+            // a newly streamed stone to step out without ignoring solid rocks.
+            float stance=.54f*scale;
+            if(LooseStone(x,z,stance) && (placing || !LooseStone(east+from.x,north+from.z,stance))) return true;
             // A tree that turned out to stand in an animal lets it out, never further in.
             if(flora && flora.Stem(x,z,1.25f*scale,out double stemX,out double stemZ) &&
                 (placing || DistanceSq(x-stemX,z-stemZ)<=DistanceSq(east+from.x-stemX,north+from.z-stemZ))) return true;

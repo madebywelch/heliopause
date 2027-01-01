@@ -95,7 +95,7 @@ namespace Heliopause
             // HELIOPAUSE_SAVE_ROOT to continue the quest in the next run.
             if(Only=="home-quest" && string.IsNullOrEmpty(Environment.GetEnvironmentVariable("HELIOPAUSE_SAVE_ROOT")))
                 Environment.SetEnvironmentVariable("HELIOPAUSE_SAVE_ROOT",Path.Combine(Folder,"profile"));
-            if(Only is "home-first-iron" or "home-graphite-helm" or "vesper-bay" or "vesper-water" or "vesper-water-cost") Environment.SetEnvironmentVariable("HELIOPAUSE_SITE_SEED",LandingSite.First.ToString());
+            if(Only is "home-first-iron" or "power-shelter-cable" or "home-graphite-helm" or "vesper-bay" or "vesper-water" or "vesper-water-cost") Environment.SetEnvironmentVariable("HELIOPAUSE_SITE_SEED",LandingSite.First.ToString());
             if(Only=="bay-183") PrepareBay183();
             else if(Only=="helm-valley") LandingSite.DriveStart();
             else if(Requested.StartsWith("legacy:",StringComparison.Ordinal)) ReliefMap.NewFlight=0;
@@ -4107,6 +4107,16 @@ namespace Heliopause
             yield return Shot("suit",chest+ahead*1.9f+side*1.05f+Vector3.up*.25f,chest-Vector3.up*.02f,48,true);
             yield return Shot("helmet",chest+ahead*.95f+side*.38f+Vector3.up*.52f,chest+Vector3.up*.44f,38,true);
             yield return Shot("suit-back",chest-ahead*1.7f+side*.9f+Vector3.up*.3f,chest+Vector3.up*.1f,44,true);
+            if(Wanted("suit-elbow"))
+            {
+                // Crouched, the arms bend at the elbow.
+                Press(Key.LeftCtrl);
+                yield return Frames(60);
+                var low=body.position+Vector3.up*.82f;
+                yield return Shot("suit-elbow",low-ahead*.75f+side*1.35f+Vector3.up*.3f,low+ahead*.1f+Vector3.up*.05f,44,true);
+                Press();
+                yield return Frames(40);
+            }
             yield return Shot("land",body.position+Vector3.up*1.7f,body.position+Vector3.up*1.5f-ahead*4,60);
             // Straight into the light, where haze and translucency matter.
             var glare=new Vector3(light.x,0,light.z).normalized;

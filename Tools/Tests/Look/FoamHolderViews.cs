@@ -67,6 +67,9 @@ namespace Heliopause
             var eye=new Vector3(-1.029f,.266f,-.729f);
             var ahead=Quaternion.Euler(5.3f,71.7f,0)*Vector3.forward;
             yield return Still(label+"-wall",plate.TransformPoint(eye),plate.TransformPoint(eye+ahead),Vector3.up,63.8f);
+            // The seal of that door from arm's length, panel, lip, strip and frame side by side.
+            var ship=game.Model.transform;
+            yield return Still(label+"-seal",ship.TransformPoint(1.22f,1.50f,-.42f),ship.TransformPoint(1.70f,1.40f,-.72f),ship.up,48);
         }
 
         static IEnumerator FilmFoam(Vector3 gun)

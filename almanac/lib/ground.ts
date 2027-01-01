@@ -69,7 +69,7 @@ export const hose = readGame("hose", () => {
     digging: [open, slow],
     rockSlower: soil / rock,
     walk: [open * pace, slow * pace],
-    fell: one(hand, /cutTime<([.\d]+)f/),
+    fell: one(hand, /const float FellTime=([.\d]+)f/),
   };
 
   return hose;

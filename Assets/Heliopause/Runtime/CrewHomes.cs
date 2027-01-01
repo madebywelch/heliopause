@@ -1328,6 +1328,8 @@ namespace Heliopause
             return true;
         }
 
+        readonly PowerReading reading=new();
+
         // Stores and flows go to the pilots within two kilometres, once a second
         // at most and only when something has changed by a hundredth.
         void Broadcast()
@@ -1337,7 +1339,7 @@ namespace Heliopause
             {
                 bool remote=site.Cable.Plugged && site.Cable.Ship!=crew.LocalPeer;
                 HomeLink link=remote?Of(site):null;
-                byte[] record=null;
+                byte[] record=null, temperatures=null;
                 foreach(var pilot in crew.Pilots)
                 {
                     if(pilot.Peer==crew.LocalPeer) continue;
@@ -1345,12 +1347,14 @@ namespace Heliopause
                     bool known=flows.TryGetValue(key,out var last);
                     if(known && Time.unscaledTime-last.at<Every) continue;
                     if(!HomeField.Nearby(crew,pilot,site,Range)) { flows.Remove(key); continue; }
-                    if(record==null)
+                    if(temperatures==null)
                     {
                         if(remote && site.Power.Out>0) { link.Sent+=site.Power.Out; site.Power.Collect(site.Power.Out); }
-                        record=State(site,remote && site.Cable.Lever==HomeLever.FromShip?site.Power.Want(1,Report)*3600:0,link?.Sent??0);
+                        temperatures=HomeCode.Temperatures(site);
+                        reading.Read(site,remote && site.Cable.Lever==HomeLever.FromShip?site.Power.Want(1,Report)*3600:0,link?.Sent??0);
                     }
-                    if(known && Same(last.record,record)) continue;
+                    if(known && reading.Same(last.record,site.Power,temperatures)) continue;
+                    record??=reading.Packet(site.Power,temperatures);
                     flows[key]=(Time.unscaledTime,record);
                     Send(record,pilot.Peer);
                 }
@@ -1392,37 +1396,26 @@ namespace Heliopause
             return true;
         }
 
-        // Alike where nobody could tell the difference on a panel.
-        static bool Same(byte[] a,byte[] b)
-        {
-            if(a.Length!=b.Length) return false;
-            for(int i=0;i<Head;i++) if(a[i]!=b[i]) return false;
-            for(int i=Head;i<Head+Flows*4;i+=4)
-            {
-                float x=BitConverter.ToSingle(a,i), y=BitConverter.ToSingle(b,i);
-                if(Math.Abs(x-y)>Math.Max(.002f,.01f*Math.Abs(x))) return false;
-            }
-            int at=Head+Flows*4, count=BitConverter.ToUInt16(a,at);
-            if(count!=BitConverter.ToUInt16(b,at)) return false;
-            at+=2;
-            for(int k=0;k<count;k++,at+=HomePower.ChargeBytes)
-            {
-                ushort x=BitConverter.ToUInt16(a,at+2), y=BitConverter.ToUInt16(b,at+2);
-                if(BitConverter.ToUInt16(a,at)!=BitConverter.ToUInt16(b,at) || !HomePower.SameCharge(x,y)) return false;
-            }
-            return a.AsSpan(at).SequenceEqual(b.AsSpan(at));
-        }
-
         const int Head=3+8, Flows=14;
-        internal static byte[] State(HomeSite site,double want,double sent)
+
+        // Compare against each guest's last delivery. Small changes accumulate until
+        // they matter, and a change after a quiet spell goes out on the next publish.
+        sealed class PowerReading
         {
-            var p=site.Power;
-            double small=0;
-            foreach(var s in p.Reserves) small+=s.Charge;
-            int doors=0;
-            if(small>0) foreach(var part in site.Parts.Values) if(part.Kind==HomeKind.FieldDoor) doors++;
-            return Pack(w=>
+            readonly byte[] header=new byte[Head+Flows*4+2];
+            readonly BinaryWriter writer;
+
+            internal PowerReading() => writer=new BinaryWriter(new MemoryStream(header));
+
+            internal void Read(HomeSite site,double want,double sent)
             {
+                var p=site.Power;
+                double small=0;
+                foreach(var s in p.Reserves) small+=s.Charge;
+                int doors=0;
+                if(small>0) foreach(var part in site.Parts.Values) if(part.Kind==HomeKind.FieldDoor) doors++;
+                var w=writer;
+                w.BaseStream.Position=0;
                 w.Write((byte)Kind.Power);
                 w.Write(site.Id);
                 // Upper six bits give guests the fraction of requested heater power.
@@ -1433,11 +1426,49 @@ namespace Heliopause
                 w.Write(p.Share);
                 w.Write((float)p.Trend);
                 var f=p.Now;
-                foreach(double kw in new[]{f.Sun,f.Wind,f.Ship,f.Air,f.Lights,f.Charging,f.Draining,f.Heat,f.Press,p.Demand??-1}) w.Write((float)kw);
+                w.Write((float)f.Sun); w.Write((float)f.Wind); w.Write((float)f.Ship);
+                w.Write((float)f.Air); w.Write((float)f.Lights); w.Write((float)f.Charging);
+                w.Write((float)f.Draining); w.Write((float)f.Heat); w.Write((float)f.Press);
+                w.Write((float)(p.Demand??-1));
                 w.Write((ushort)p.Batteries.Count);
-                w.Write(p.Charges());
-                w.Write(HomeCode.Temperatures(site));
-            });
+            }
+
+            internal bool Same(byte[] last,HomePower power,byte[] temperatures)
+            {
+                int count=power.Batteries.Count;
+                if(last.Length!=header.Length+count*HomePower.ChargeBytes+temperatures.Length ||
+                    BitConverter.ToUInt16(last,header.Length-2)!=count) return false;
+                if(!last.AsSpan(0,Head).SequenceEqual(header.AsSpan(0,Head))) return false;
+                for(int i=Head;i<Head+Flows*4;i+=4)
+                {
+                    float x=BitConverter.ToSingle(last,i), y=BitConverter.ToSingle(header,i);
+                    if(Math.Abs(x-y)>Math.Max(.002f,.01f*Math.Abs(x))) return false;
+                }
+                int at=header.Length;
+                for(int k=0;k<count;k++,at+=HomePower.ChargeBytes)
+                {
+                    ushort x=BitConverter.ToUInt16(last,at+2);
+                    if(BitConverter.ToUInt16(last,at)!=power.Batteries[k].Id ||
+                        !HomePower.SameCharge(x,power.Fraction(k))) return false;
+                }
+                return last.AsSpan(at).SequenceEqual(temperatures);
+            }
+
+            internal byte[] Packet(HomePower power,byte[] temperatures)
+            {
+                var bytes=new byte[header.Length+power.Batteries.Count*HomePower.ChargeBytes+temperatures.Length];
+                header.CopyTo(bytes,0);
+                power.WriteCharges(bytes.AsSpan(header.Length));
+                temperatures.CopyTo(bytes,bytes.Length-temperatures.Length);
+                return bytes;
+            }
+        }
+
+        internal static byte[] State(HomeSite site,double want,double sent)
+        {
+            var state=new PowerReading();
+            state.Read(site,want,sent);
+            return state.Packet(site.Power,HomeCode.Temperatures(site));
         }
 
         bool Hear(BinaryReader r)

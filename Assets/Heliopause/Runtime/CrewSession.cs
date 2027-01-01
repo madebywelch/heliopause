@@ -775,10 +775,16 @@ namespace Heliopause
         void Fail(string reason)
         {
             bool connected=Me!=null;
+            bool reconnect=connected && Returning && !game.Boarding;
             if(connected) Keep(true);
             Dispose();
             Status=reason;
-            if(connected) game.EndCrew(reason);
+            if(reconnect)
+            {
+                failedReturn=(Address,reason);
+                game.ReloadCrew(Fleet.Starter,FreshSeed());
+            }
+            else if(connected) game.EndCrew(reason);
             else MenuOpen=true;
         }
 

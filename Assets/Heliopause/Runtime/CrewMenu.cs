@@ -153,6 +153,13 @@ namespace Heliopause
                 MegaSetup(crew);
                 return;
             }
+            if(crew.RetryAddress!=null)
+            {
+                hostAddress=crew.Address;
+                crew.Address=crew.RetryAddress;
+                crew.RetryAddress=null;
+                joinFlight=true;
+            }
             bool pending=crew.Connecting;
             bool enabled=GUI.enabled;
             GUI.enabled=!pending && enabled;

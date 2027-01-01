@@ -1410,6 +1410,8 @@ namespace Heliopause
             }
         }
 
+        PocketbillAudio.Cue trunkCrack;
+
         void Tree(ref Specimen plant,Patch patch,int n,ref Vector3 root,Vector3 camera,ref Quaternion turn)
         {
             int x=patch.x*n+plant.site%n,z=patch.z*n+plant.site/n;
@@ -1418,6 +1420,13 @@ namespace Heliopause
             {
                 upright=false;
                 falling=fall.Pose(ref root,ref turn);
+                if(fall.CrackPending)
+                {
+                    fall.CrackPending=false;
+                    // A lower, longer woody snap at the first moving pose. No landing hit.
+                    if(falling) (trunkCrack??=new(forest,"PocketbillCrack",18,2,pitch:.8f))
+                        .Play(game,forest.TransformPoint(root));
+                }
             }
             float separation=Mathf.Min((root-camera).sqrMagnitude,root.sqrMagnitude);
             if(separation>52*52) { Retire(ref plant); return; }
@@ -1909,6 +1918,11 @@ namespace Heliopause
             Shader.SetGlobalFloat("_CanopySpan",loaded?span:0);
             Shader.SetGlobalFloat("_TreeShade",tree.mid*Shape);
             Shader.SetGlobalVector("_SedgeRange",new Vector4(SedgeInner*Distance,SedgeOuter*Distance,0,0));
+            // The ground paints the ferns beyond their meshes, from the same roots.
+            int i=(int)Math.Floor(east/ShrubSide),j=(int)Math.Floor(north/ShrubSide);
+            Shader.SetGlobalInteger("_BrushSeed",unchecked((int)(Seed(World)+1597334677u*(uint)(i*ShrubRows)+2798796415u*(uint)(j*ShrubRows))));
+            Shader.SetGlobalVector("_BrushPatch",new Vector4((float)(east-i*(double)ShrubSide),(float)(north-j*(double)ShrubSide),
+                ShrubRows/(float)ShrubSide,loaded && World==0?layers[1].far*Distance:0));
             if(!loaded) return;
             if(changed)
             {
@@ -2051,6 +2065,7 @@ namespace Heliopause
             Shader.SetGlobalVector(FlowerWindow,Vector4.zero);
             Shader.SetGlobalInteger(PaneCount,0);
             Shader.SetGlobalFloat("_CanopySpan",0);
+            Shader.SetGlobalVector("_BrushPatch",Vector4.zero);
             Shader.SetGlobalVector(LeeMap,Vector4.zero);
             if(forest) forest.gameObject.SetActive(false);
         }

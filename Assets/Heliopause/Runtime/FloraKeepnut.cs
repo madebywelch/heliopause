@@ -362,8 +362,8 @@ namespace Heliopause
     }
 
     // Keepnut, the nut shrub at the sunny edge of Vesper's Tidewillow woods. Many
-    // stems from one foot, leaves only in tufts at the tips and nuts in pairs, as
-    // in common hazel (Corylus avellana). Each age has a skeleton of its own, and
+    // stems from one foot, broad leaves along the shoots and at their tips, nuts in
+    // pairs, as in common hazel (Corylus avellana). Each age has a skeleton of its own, and
     // all three resolutions hang on the same one, so no tip moves between them.
     // The leaves and nuts of a season come from Life and are posed by Keepnut in
     // Flora.shader.
@@ -383,7 +383,8 @@ namespace Heliopause
         const float Wood=-.5f;
 
         static readonly Color Bark=new(.35f,.29f,.24f,0), Shoot=new(.37f,.36f,.24f,0),
-            Deep=new(.20f,.33f,.13f), Light=new(.37f,.53f,.20f), Husk=new(.47f,.59f,.25f);
+            Deep=new(.20f,.33f,.13f), Light=new(.37f,.53f,.20f), Husk=new(.47f,.59f,.25f),
+            Old=new(.56f,.44f,.15f);
 
         // Fringe is the sheltered outer band of Habitat's canopy. Leave
         // three of four fern sites there to keep the thicket mixed.
@@ -407,7 +408,7 @@ namespace Heliopause
         static float Ramp(float from,float to,float x) => SmoothStep(0,1,InverseLerp(from,to,x));
         static Vector3 Ray(float a) => new(Cos(a),0,Sin(a));
 
-        // 1494 triangles, 135 and 18 when grown.
+        // 1926 triangles, 135 and 18 when grown.
         internal static Mesh Build(int form,int age,int lod) => new Body(form,age,lod).Finish();
 
         // Height above the soil in metres.
@@ -416,17 +417,18 @@ namespace Heliopause
         readonly struct Limb
         {
             internal readonly Vector3 foot,knee,top;
-            internal readonly float radius,phase,parent;
+            internal readonly float radius,phase,parent,fork;
             internal readonly bool nuts;
 
-            internal Limb(Vector3 foot,Vector3 knee,Vector3 top,float radius,float phase,float parent,bool nuts) =>
-                (this.foot,this.knee,this.top,this.radius,this.phase,this.parent,this.nuts)=(foot,knee,top,radius,phase,parent,nuts);
+            // Fork is where a twig leaves its shoot, zero for a shoot itself.
+            internal Limb(Vector3 foot,Vector3 knee,Vector3 top,float radius,float phase,float parent,bool nuts,float fork=0) =>
+                (this.foot,this.knee,this.top,this.radius,this.phase,this.parent,this.nuts,this.fork)=(foot,knee,top,radius,phase,parent,nuts,fork);
 
             internal bool Main => parent<0;
             internal Vector3 At(float t) => (1-t)*(1-t)*foot+2*t*(1-t)*knee+t*t*top;
             internal Vector3 Way(float t) => ((1-t)*(knee-foot)+t*(top-knee)).normalized;
             // Squared weights of stem and shoot, see Bend in Flora.shader.
-            internal Vector3 Joint(float t) => Main ? new(t*t,0,phase) : new(parent*parent,t*t,phase);
+            internal Vector3 Joint(float t) => Main ? new(t*t,0,phase) : new(parent*parent,Lerp(fork*fork,1,t*t),phase);
             // Where a shoot leaves the stem, on the straight pieces that are drawn.
             internal Vector3 Join(float t,int steps)
             {
@@ -482,7 +484,7 @@ namespace Heliopause
             readonly List<int> faces=new();
             readonly float height;
             readonly string name;
-            int buds;
+            int buds,leaves;
 
             int Point(Vector3 p,Vector3 n,Color c,float x,float y,float flex,Vector3 joint,Vector3 margin,float spare,float blade)
             {
@@ -509,14 +511,22 @@ namespace Heliopause
                 name=$"Keepnut {form}.{age}.{lod}";
                 height=Height(age);
                 var random=new System.Random(977+form+31*age);
+                // Twigs draw apart, so every resolution turns its leaves alike.
+                var twigs=new System.Random(1409+form+31*age);
                 foreach(var limb in Skeleton(form,age))
                 {
                     float turn=6.283f*(float)random.NextDouble(), size=Lerp(.72f,1,age/2f)*Lerp(.88f,1.14f,(float)random.NextDouble());
                     if(lod==0)
                     {
-                        if(limb.Main) Tube(limb,4,Steps);
-                        else Tube(limb,3,1);
-                        Tuft(limb,turn,size);
+                        Tube(limb,limb.Main ? 4 : 3,limb.Main ? Steps : 1);
+                        Tuft(limb,turn,size,7);
+                        Along(limb,turn+1,size,limb.Main ? 8 : 5,buds%3==0);
+                        if(!limb.Main && age>0)
+                        {
+                            var twig=Twig(limb,twigs);
+                            Tube(twig,3,1);
+                            Tuft(twig,turn+2,size,4);
+                        }
                         if(limb.nuts) Pair(limb,turn);
                     }
                     // Stay under even the four-frond Rainfern's 200 and 20
@@ -540,7 +550,8 @@ namespace Heliopause
                     var way=limb.Way(t);
                     var v=Vector3.Cross(way,u).normalized;
                     u=Vector3.Cross(v,way);
-                    float r=limb.radius*Lerp(1,.32f,t)*(limb.Main && j==0 ? 1.45f : 1);
+                    // A shoot or twig ends in a point, which saves half its triangles.
+                    float r=limb.radius*(!limb.Main && j==steps ? 0 : Lerp(1,.32f,t))*(limb.Main && j==0 ? 1.45f : 1);
                     var tint=(limb.Main ? Color.Lerp(Bark,Shoot,.7f*t*t) : Color.Lerp(Bark,Shoot,.35f+.65f*t))*(limb.Main && j==0 ? .72f : 1);
                     tint.a=0;
                     for(int i=0;i<sides;i++)
@@ -555,7 +566,7 @@ namespace Heliopause
                 {
                     int a=start+j*sides+i, b=start+j*sides+(i+1)%sides;
                     Face(a,b,a+sides);
-                    Face(b,b+sides,a+sides);
+                    if(limb.Main) Face(b,b+sides,a+sides);
                 }
             }
 
@@ -572,13 +583,20 @@ namespace Heliopause
                 Face(a,a+1,a+2);
             }
 
-            // Leaves in a rosette: the young stand up in the middle, the old hang over.
-            // Each is a kite of two triangles, bent where it is broadest, and Margin in
-            // Flora.shader cuts the leaf out of it.
-            void Tuft(Limb limb,float turn,float size)
+            static Limb Twig(Limb shoot,System.Random random)
             {
-                const int count=11;
-                const float corner=1.5f;
+                float t=Lerp(.4f,.6f,(float)random.NextDouble());
+                var way=shoot.Way(t);
+                var side=Vector3.ProjectOnPlane(Ray(6.283f*(float)random.NextDouble()),way).normalized;
+                var root=shoot.Join(t,1);
+                float length=(shoot.top-shoot.foot).magnitude*Lerp(.5f,.75f,(float)random.NextDouble());
+                var tip=root+(way*.55f+side*.80f)*length+Vector3.up*(length*.15f);
+                return new Limb(root,root+(way*.30f+side*.45f)*length,tip,shoot.radius*.6f,shoot.phase,shoot.parent,false,t);
+            }
+
+            // Leaves in a rosette: the young stand up in the middle, the old hang over.
+            void Tuft(Limb limb,float turn,float size,int count)
+            {
                 var axis=(limb.Way(1)+Vector3.up*.55f).normalized;
                 var u=Vector3.Cross(axis,Vector3.right+.1f*Vector3.forward).normalized;
                 var v=Vector3.Cross(axis,u);
@@ -587,50 +605,78 @@ namespace Heliopause
                     float q=(i+.5f)/count, a=turn+i*2.39996f;
                     var level=u*Cos(a)+v*Sin(a);
                     float rise=Lerp(.86f,-.20f,q);
-                    var way=(level*Sqrt(1-rise*rise)+axis*rise).normalized;
-                    float length=.185f*size*Lerp(.74f,1.10f,q), wide=corner*length*.20f;
-                    var across=Vector3.Cross(axis,level).normalized;
-                    var root=limb.top-axis*(.055f*size*q);
-                    var mid=root+way*(length*.55f);
-                    var tip=root+way*length-Vector3.up*(length*Lerp(.08f,.30f,q));
-                    // The fraction names the leaf. It orders unfolding, turning and falling.
-                    float blade=1.06f+.88f*Repeat(.618034f*(12*buds+i),1);
-                    var joint=limb.Joint(1);
-                    var low=Color.Lerp(Deep,Light,.15f+.35f*(1-q)); low.a=1;
-                    var high=Color.Lerp(Deep,Light,.55f+.45f*(1-q)); high.a=1;
-                    var up=Vector3.Cross(mid-root,across).normalized;
-                    if(Vector3.Dot(up,axis+way*.01f)<0) up=-up;
-                    var over=Vector3.Cross(tip-mid,across).normalized;
-                    if(Vector3.Dot(over,up)<0) over=-over;
-                    var middle=((up+over)*.5f).normalized;
-                    const float foot=2*LeafPart+.01f;
-                    int b=Point(root,up,low,0,foot,0,joint,Vector3.zero,0,blade);
-                    for(int k=-1;k<=1;k+=2)
-                        Point(mid+across*(k*wide),(middle-across*(k*.6f)).normalized,Color.Lerp(low,high,.6f),
-                            k*corner,foot+.49f,.005f,joint,across*(k*wide),0,blade);
-                    Point(tip,over,high,0,foot+.98f,.018f,joint,Vector3.zero,0,blade);
-                    Face(b,b+1,b+2);
-                    Face(b+1,b+3,b+2);
+                    Leaf(limb.top-axis*(.055f*size*q),(level*Sqrt(1-rise*rise)+axis*rise).normalized,
+                        Vector3.Cross(axis,level).normalized,axis,.20f*size*Lerp(.74f,1.10f,q),Lerp(.08f,.30f,q),
+                        limb.Joint(1),Rank(),Color.Lerp(Deep,Light,.15f+.35f*(1-q)),Color.Lerp(Deep,Light,.55f+.45f*(1-q)));
                 }
             }
 
-            // Two broad wedges with the leaf area of the whole tuft.
+            // Single leaves up the limb. The lowest may be an old one that has yellowed and hangs.
+            void Along(Limb limb,float turn,float size,int count,bool old)
+            {
+                for(int i=0;i<count;i++)
+                {
+                    float t=Lerp(limb.Main ? .42f : .25f,.9f,(i+.5f)/count), a=turn+i*2.39996f;
+                    var along=limb.Way(t);
+                    var u=Vector3.Cross(along,Vector3.right+.2f*Vector3.forward).normalized;
+                    var level=u*Cos(a)+Vector3.Cross(along,u)*Sin(a);
+                    var way=(level*.85f+along*.45f+Vector3.up*.15f).normalized;
+                    bool yellow=old && i==0;
+                    // The first in the order of names, so the old leaf is also the first to fall.
+                    float blade=yellow ? 1.06f : Rank();
+                    Leaf(limb.Join(t,limb.Main ? Steps : 1),way,Vector3.Cross(way,Vector3.up).normalized,Vector3.up,
+                        .21f*size*Lerp(1.1f,.9f,t),yellow ? .55f : .25f,limb.Joint(t),blade,
+                        yellow ? Old*.8f : Color.Lerp(Deep,Light,.1f+.3f*t),yellow ? Old : Color.Lerp(Deep,Light,.4f+.4f*t));
+                }
+            }
+
+            // The fraction names the leaf. It orders unfolding, turning and falling.
+            float Rank() => 1.06f+.88f*Repeat(.618034f*leaves++,1);
+
+            // A kite of two triangles, bent where it is broadest, and Margin in
+            // Flora.shader cuts the leaf out of it.
+            void Leaf(Vector3 root,Vector3 way,Vector3 across,Vector3 sky,float length,float droop,Vector3 joint,float blade,Color low,Color high)
+            {
+                const float corner=1.5f, foot=2*LeafPart+.01f;
+                float wide=corner*length*.35f;
+                var mid=root+way*(length*.55f);
+                var tip=root+way*length-Vector3.up*(length*droop);
+                low.a=high.a=1;
+                var up=Vector3.Cross(mid-root,across).normalized;
+                if(Vector3.Dot(up,sky+way*.01f)<0) up=-up;
+                var over=Vector3.Cross(tip-mid,across).normalized;
+                if(Vector3.Dot(over,up)<0) over=-over;
+                var middle=((up+over)*.5f).normalized;
+                int b=Point(root,up,low,0,foot,0,joint,Vector3.zero,0,blade);
+                for(int k=-1;k<=1;k+=2)
+                    Point(mid+across*(k*wide),(middle-across*(k*.6f)).normalized,Color.Lerp(low,high,.6f),
+                        k*corner,foot+.49f,.005f,joint,across*(k*wide),0,blade);
+                Point(tip,over,high,0,foot+.98f,.018f,joint,Vector3.zero,0,blade);
+                Face(b,b+1,b+2);
+                Face(b+1,b+3,b+2);
+            }
+
+            // Two broad wedges for all leaves of a limb, one at the tip and one below it.
             void Tassel(Limb limb,float turn,float size)
             {
+                size*=1.9f;
                 for(int i=0;i<2;i++)
                 {
+                    float t=i==0 ? 1 : .7f;
+                    var at=limb.At(t);
+                    var joint=limb.Joint(t);
                     var level=Ray(turn+i*PI);
                     var across=Vector3.Cross(Vector3.up,level)*(.10f*size);
                     // One stands like the young leaves, the other hangs like the old.
-                    var root=limb.top-level*(.03f*size)+Vector3.up*(i==0 ? -.03f*size : .03f*size);
-                    var end=limb.top+level*(.17f*size)+Vector3.up*(i==0 ? .13f*size : -.12f*size);
+                    var root=at-level*(.03f*size)+Vector3.up*(i==0 ? -.03f*size : .03f*size);
+                    var end=at+level*(.17f*size)+Vector3.up*(i==0 ? .13f*size : -.12f*size);
                     var n=(Vector3.up*(i==0 ? .8f : 1)+level*(i==0 ? -.6f : .7f)).normalized;
                     float blade=1.06f+.88f*Repeat(.618034f*(2*buds+i),1);
                     var tint=Color.Lerp(Deep,Light,.50f); tint.a=1;
-                    // Beside the pale rib, which would else cover the wedge.
-                    int b=Point(root,n,tint,.5f,2*LeafPart+.5f,0,limb.Joint(1),Vector3.zero,0,blade);
+                    // KeepBough in Flora.shader cuts single leaves out of the wedge.
+                    int b=Point(root,n,tint,5,2*LeafPart+.01f,0,joint,Vector3.zero,0,blade);
                     for(int k=-1;k<=1;k+=2)
-                        Point(end+across*k,n,tint,.5f,2*LeafPart+.5f,.018f,limb.Joint(1),across*k,0,blade);
+                        Point(end+across*k,n,tint,5+k,2*LeafPart+.99f,.018f,joint,across*k,0,blade);
                     Face(b,b+1,b+2);
                 }
             }

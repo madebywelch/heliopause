@@ -10,7 +10,7 @@ names aligned with Shipyard, which orients the model under the Unity root.
 import itertools
 import random
 import sys
-from math import copysign, cos, pi, sin, tau
+from math import copysign, cos, pi, remainder, sin, sqrt, tau
 from pathlib import Path
 
 import bpy
@@ -508,9 +508,25 @@ def sections(rows, z):
     return rows[-1]
 
 
-def fabric(mat, rows, side=1, folds=0.003, phase=0, transform=None, power=0.91, n=36):
+def taut(hem=None, patches=()):
+    """How much of its folds the cloth keeps. A bound hem and a sewn-on patch
+    hold it flat, or the folds cut through the edge and it looks torn."""
+
+    def at(h, angle):
+        loose = 1 if hem is None else min(1, abs(h - hem) / 0.045)
+        for low, high, start, end in patches:
+            up = max(low - h, h - high, 0) / 0.022
+            around = max(abs(remainder(angle - (start + end) / 2, tau)) - (end - start) / 2, 0) / 0.32
+            loose = min(loose, sqrt(up * up + around * around))
+        return 0.12 + 0.88 * loose * loose * (3 - 2 * loose)
+
+    return at
+
+
+def fabric(mat, rows, side=1, folds=0.003, phase=0, transform=None, power=0.91, n=36, keep=None, crown=0):
     """Fit an irregular folded fabric surface, then reuse it as a pattern
-    for the reinforcement, webbing and raised seams in contact with it."""
+    for the reinforcement, webbing and raised seams in contact with it.
+    A crown adds rings near the top, so that it closes round."""
     low, high = rows[0][2], rows[-1][2]
 
     def at(h, angle, offset=0):
@@ -522,6 +538,8 @@ def fabric(mat, rows, side=1, folds=0.003, phase=0, transform=None, power=0.91, 
             0.83 * sin(d) - 0.36 * sin(2 * d) + 0.52 * cos(5 * u - h * 14) + 0.34 * sin(u * 9 + h * 5)
         )
         depth *= 0.61 + 0.39 * sin(u + h * 17) ** 2
+        if keep:
+            depth *= keep(h, angle)
 
         def shape(t):
             return copysign(abs(t) ** power, t)
@@ -536,11 +554,9 @@ def fabric(mat, rows, side=1, folds=0.003, phase=0, transform=None, power=0.91, 
         return transform(p) if transform else p
 
     count = max(8, round((high - low) / 0.008))
-    loft(
-        mat,
-        [[at(low + (high - low) * i / count, tau * j / n) for j in range(n)] for i in range(count + 1)],
-        smooth=True,
-    )
+    levels = [low + (high - low) * i / count for i in range(count + 1)]
+    levels[-1:] = [high - (high - levels[-2]) * 0.5**i for i in range(1, crown + 1)] + [high]
+    loft(mat, [[at(h, tau * j / n) for j in range(n)] for h in levels], smooth=True)
     return at
 
 
@@ -698,6 +714,35 @@ def harness():
         tube("Rubber", hose, [0.0148 + 0.00125 * cos(tau * i / 3) for i in range(len(hose))], 16)
         for i in (1, 13, 53):
             tube("DarkSteel", hose[i : i + 3], 0.0166, 16)
+        armhole(s)
+
+
+def armhole(side):
+    """The yoke of the chest that the head of the sleeve turns in. Its faces
+    stand square on the chest and the sleeve, so both seams stay clean lines."""
+
+    def ring(x, grow):
+        # Round about the shoulder joint, so that the sleeve fits at any angle.
+        loop = []
+        for i in range(48):
+            c, s = cos(tau * i / 48), sin(tau * i / 48)
+            loop.append(
+                V(
+                    (
+                        side * x,
+                        -0.008 + (0.099 + grow) * copysign(abs(c) ** 0.9, c),
+                        1.338 + ((0.066 if s > 0 else 0.090) + grow) * copysign(abs(s) ** 0.9, s),
+                    )
+                )
+            )
+        return loop
+
+    inner, outer = ring(0.158, -0.001), ring(0.206, -0.002)
+    loft("SuitFlex", [inner, ring(0.166, 0.002), ring(0.184, 0.003), ring(0.199, 0.001), outer], smooth=True)
+    seam([*inner, inner[0]], 0.0024)
+    seam([*outer, outer[0]], 0.0032)
+    line = ring(0.197, 0.0016)
+    seam([*line, line[0]], 0.0013, True)
 
 
 def pressure_joint(side, x, y, z, rx, ry, rz):
@@ -937,25 +982,33 @@ def boot(side, name):
 
 def sleeve(side, name):
     select(name + "Arm")
+    hem = 1.073
+    badge = (1.233, 1.353, 0.72, 2.38)
     sleeve = fabric(
         "SuitShell",
         [
-            (0.289, 0.042, 1.035, 0.054, 0.055),
-            (0.285, 0.034, 1.095, 0.069, 0.066),
+            (0.290, 0.042, hem, 0.0690, 0.0720),
+            (0.287, 0.038, 1.095, 0.0720, 0.0750),
             (0.268, 0.020, 1.176, 0.074, 0.077),
             (0.253, 0.009, 1.254, 0.077, 0.087),
-            (0.234, 0.002, 1.312, 0.086, 0.093),
-            (0.221, -0.008, 1.365, 0.075, 0.073),
-            (0.212, -0.015, 1.396, 0.040, 0.048),
+            (0.236, 0.001, 1.312, 0.080, 0.089),
+            (0.229, -0.006, 1.350, 0.070, 0.077),
+            (0.226, -0.008, 1.378, 0.050, 0.054),
+            (0.225, -0.008, 1.392, 0.028, 0.030),
+            (0.225, -0.008, 1.397, 0.004, 0.004),
         ],
         side,
         0.0057,
         side * 0.8,
+        keep=taut(hem, [badge]),
+        crown=3,
     )
-    binding(sleeve, "SuitFlex", 1.062, 1.30, -1.77, -0.49, 0.004, True)
-    binding(sleeve, "Wool", 1.233, 1.353, 0.72, 2.38, 0.004, True)
+    binding(sleeve, "SuitFlex", 1.080, 1.30, -1.77, -0.49, 0.004, True)
+    binding(sleeve, "Wool", *badge, 0.004, True)
     for z in (1.102, 1.122):
         tube("Rubber", [sleeve(z, t * tau / 36, 0.001) for t in range(37)], 0.003, 8)
+    # Both halves of the sleeve end in a bound hem clear of the rubber ball.
+    tube("Rubber", [sleeve(hem, t * tau / 48, -0.001) for t in range(49)], 0.0045, 8)
     pressure_joint(side, 0.29, 0.042, 1.063, 0.067, 0.070, 0.067)
     select(name + "Forearm")
     elbow = V((side * 0.290, 0.042, 1.063))
@@ -976,17 +1029,18 @@ def sleeve(side, name):
             (0, 0, 0.066, 0.056, 0.056),
             (0, -0.002, 0.107, 0.060, 0.063),
             (0, 0, 0.156, 0.065, 0.065),
-            (0, 0.004, 0.214, 0.067, 0.068),
-            (0, 0.004, 0.246, 0.061, 0.059),
-            (0, 0, 0.282, 0.049, 0.046),
+            (0, 0.003, 0.214, 0.068, 0.069),
+            (0, 0, 0.256, 0.0685, 0.0700),
         ],
         side,
         0.0043,
         side * 0.42,
         point,
+        keep=taut(0.256, [(0.074, 0.216, 0.36, 0.83)]),
     )
     binding(fore, "SuitFlex", 0.055, 0.227, -1.82, -0.52, 0.004, True)
     binding(fore, "Wool", 0.074, 0.216, 0.36, 0.83, 0.0035, True)
+    tube("Rubber", [fore(0.256, t * tau / 48, -0.001) for t in range(49)], 0.0045, 8)
     for i in range(7):
         h = 0.123 + i * 0.015
         seam([fore(h + 0.011 * sin(t), t, 0.006) for t in [-1.74 + k * 0.095 for k in range(13)]], 0.002)

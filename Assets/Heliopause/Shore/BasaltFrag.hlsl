@@ -1077,6 +1077,20 @@
                     n = normalize(lerp(n,float3(0,1,0),.985*pooled));
                 }
                 #endif
+                // Ferns past their last mesh, so the ground between the trees is not bare from the air.
+                float3 fern = 0;
+                float fernCover = 0;
+                [branch] if (_BrushPatch.w>0 && ground>0 && island>.5 && !lump)
+                {
+                    float2 brush = Brush(seaUV,local.y,normalize(float3(i.normal.x,max(.2,i.normal.y),i.normal.z)),sunward,i.cover,dist,fern);
+                    float clear = (1-saturate(cutShare+scar.a))*(1-.85*snow)*(1-pool);
+                    fernCover = brush.x*clear;
+                    float beside = lerp(1,brush.y,clear);
+                    grove *= beside;
+                    sun.shadowAttenuation *= beside;
+                    albedo = lerp(albedo,fern,fernCover);
+                    gloss = lerp(gloss,.12,fernCover);
+                }
                 float3 reflection = reflect(-v,n);
                 float sky = smoothstep(-.10,.13,reflection.y);
                 float film = (1-snow)*saturate(max(gloss,_RainAmount*(.57-.30*blanket)));
@@ -1155,9 +1169,8 @@
                     InputData inputData = (InputData)0;
                     inputData.positionWS = p;
                     inputData.normalizedScreenSpaceUV = screenUV;
-                    // Water darkens the diffuse return under the work light.
-                    // Keep the lamp highlight and the sky at their own Fresnel values.
-                    float3 lampAlbedo = albedo*lerp(1,.045,pooled);
+                    // Wet rock already darkens the albedo. The reflection mask
+                    // also covers stone crowns and cannot measure water depth.
                     uint lightCount = GetAdditionalLightsCount();
                     LIGHT_LOOP_BEGIN(lightCount)
                         Light lamp = GetAdditionalLight(lightIndex,p,half4(1,1,1,1),true);
@@ -1165,7 +1178,7 @@
                         // Soften incident light before the BRDF so facets keep their contrast.
                         float peak = max(lamp.color.r,max(lamp.color.g,lamp.color.b))*lamp.distanceAttenuation;
                         lamp.distanceAttenuation /= 1 + cutShare*max(0,peak-1)*.5;
-                        color += SurfaceLight(lamp,surface,worldNormal,view,lampAlbedo,0)*ao.directAmbientOcclusion;
+                        color += SurfaceLight(lamp,surface,worldNormal,view,albedo,0)*ao.directAmbientOcclusion;
                         lamps += lamp.color*(lamp.distanceAttenuation*lamp.shadowAttenuation*(.25+.75*saturate(dot(worldNormal,lamp.direction))));
                         if (crystal.shine>.002) color += OreGlint(crystal,lamp,worldNormal,facet,view);
                     LIGHT_LOOP_END
@@ -1213,6 +1226,7 @@
                     regional = lerp(regional,albedo,mark);
                     float facing = dot(TransformObjectToWorldNormal(normalize(i.normal)),_MainLightPosition.xyz);
                     regional = lerp(lerp(regional,lerp(scar.rgb,albedo,vein.bare),scar.a),albedo,cutShare);
+                    regional = lerp(regional,fern,fernCover);
                     // The last contact triangles share the light from the
                     // hill map with the range mesh that continues them.
                     regional = Highland(_WorldVariant) ? HighlandLight(regional,facing,CloudBeam(p)*grove,upland)

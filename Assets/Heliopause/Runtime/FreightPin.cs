@@ -330,7 +330,7 @@ namespace Heliopause
             PinOutline(pin,direction,accent,edge,sign==null,sought && edge?1.5f:1);
             if(!edge && sign.HasValue) game.Map.Signs.Draw(pin,30,sign.Value,accent,label);
             else if(edge && returning) game.Map.Signs.Draw(pin-direction.normalized*12,19,sign.Value,accent);
-            if(walking) return (icon,default);
+            if(walking || sign==PlaceKind.Ore && OreIconOnly(pin,w,h,label)) return (icon,default);
             float y=pin.y+(pin.y>bottom-48?-46:17);
             float x=Mathf.Clamp(pin.x-width*.5f,8,w-width-8);
             var caption=new Rect(x,y,width,28);

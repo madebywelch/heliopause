@@ -324,19 +324,24 @@ Vein Prospect(inout float3 albedo, inout float gloss, inout float3 n, float3 lan
             float thickness;
             float2 uv;
             float across = LodeAcross(i,q,thickness,uv);
-            float seed = _LodePlane[i].w;
-            float rib = .5+.5*sin(uv.x*.37+seed*71+1.3*sin(uv.x*.137+seed*23));
-            float source = lerp(.34,1,smoothstep(.08,.62,rib));
+            show *= smoothstep(.02,.45*_LodePlace[i].w,thickness);
             float run = max(0,abs(across)-thickness);
             // Project gravity along the surface, then across the bed. On a
             // flat the short skirt remains on both sides without a step.
             float3 fall = land*land.y-float3(0,1,0);
             float slope = dot(fall,_LodePlane[i].xyz)*across/max(.25,abs(across));
             float reach = 1.5+6*smoothstep(0,.18,slope);
-            float furrow = Masses(float3(uv.x,50*seed,run*.16),11,footprint).r;
-            float wash = 1-smoothstep(0,reach*(.65+.7*furrow),run);
-            show *= smoothstep(.02,.45*_LodePlace[i].w,thickness);
-            stain = show*source*wash*(.58+.32*fine.r+.10*mid.a);
+            // Masses samples a UNorm volume, so .65 + .7*furrow is at most 1.35.
+            stain = 0;
+            [branch] if (show>0 && run<1.35*reach)
+            {
+                float seed = _LodePlane[i].w;
+                float rib = .5+.5*sin(uv.x*.37+seed*71+1.3*sin(uv.x*.137+seed*23));
+                float source = lerp(.34,1,smoothstep(.08,.62,rib));
+                float furrow = Masses(float3(uv.x,50*seed,run*.16),11,footprint).r;
+                float wash = 1-smoothstep(0,reach*(.65+.7*furrow),run);
+                stain = show*source*wash*(.58+.32*fine.r+.10*mid.a);
+            }
             ground = look.stain.rgb*float3(1.22,.74,.50)*(.68+.64*fine.a);
             loose = stain;
             // Keep the bright bands on standing blocks and freshly cut faces.

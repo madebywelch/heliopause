@@ -12,7 +12,7 @@ namespace Heliopause
         {
             void Admit(int socket);
             void Reject(int socket,string reason);
-            void Refuse(int socket,CrewRefusal reason);
+            void Refuse(int socket,CrewRefusal reason,string guestBuild);
             int Backlog(int socket);
             void Send(int socket,ReadOnlySpan<byte> bytes);
             void Arrived(CrewPilot pilot,bool resumed);

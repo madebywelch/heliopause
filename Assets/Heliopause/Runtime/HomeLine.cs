@@ -11,7 +11,7 @@ namespace Heliopause
     {
         const int Knees=80;
         const float Off=.2f;
-        readonly List<(Vector2 a,Vector2 b)> walls=new();
+        readonly List<(Vector2 a,Vector2 b)> walls=new(), faces=new();
         readonly List<Vector2> knees=new();
         readonly List<float> far=new();
         readonly List<int> prior=new();
@@ -25,6 +25,7 @@ namespace Heliopause
             known=(site.Revision,outlet);
             from=new(outlet.x,outlet.z);
             walls.Clear();
+            faces.Clear();
             knees.Clear();
             far.Clear();
             prior.Clear();
@@ -51,6 +52,7 @@ namespace Heliopause
                 var at=new Vector2(c.x,c.z);
                 if((at-from).magnitude>HomeCable.Length+2) continue;
                 var along=HomeShape.Slot(p.Key)==HomeShape.West?Vector2.up:Vector2.right;
+                faces.Add((at-along*1.5f,at+along*1.5f));
                 if(HomeShape.Doorway(p.Kind)) { Wall(at-along*1.5f,at-along*.5f); Wall(at+along*.5f,at+along*1.5f); }
                 else Wall(at-along*1.5f,at+along*1.5f);
             }
@@ -75,6 +77,7 @@ namespace Heliopause
         {
             from=new(start.x,start.z);
             walls.Clear();
+            faces.Clear();
             knees.Clear();
             far.Clear();
             prior.Clear();
@@ -146,6 +149,28 @@ namespace Heliopause
             return true;
         }
 
+        // Slack stays on the side of a wall that its line runs on, and off
+        // the sill of a door that the line only passes.
+        internal Vector3 Hold(Vector3 p,Vector3 line)
+        {
+            foreach(var (a,b) in faces)
+            {
+                var along=(b-a).normalized;
+                var off=new Vector2(along.y,-along.x);
+                var q=new Vector2(p.x,p.z)-a;
+                // It fades out past the end, so that the cable eases back.
+                float u=Vector2.Dot(q,along), past=Max(-u,u-(b-a).magnitude)-Off;
+                if(past>=1) continue;
+                float d=Vector2.Dot(new Vector2(line.x,line.z)-a,off), side=Sign(d);
+                float push=Min(Abs(d),Off)-side*Vector2.Dot(q,off);
+                if(push<=0) continue;
+                push*=1-SmoothStep(0,1,past);
+                p.x+=off.x*side*push;
+                p.z+=off.y*side*push;
+            }
+            return p;
+        }
+
         // Length in plan, and the corners on the way from the post.
         internal float To(Vector3 end,List<Vector3> corners)
         {
@@ -173,6 +198,7 @@ namespace Heliopause
         const float Give=.3f;
         const float Boot=.0225f; // Radius of the cable.
         readonly List<Vector3> corners=new();
+        readonly List<float> level=new();
 
         // How far the cable has to go for somebody who stands there, and where
         // it comes to them from.
@@ -301,11 +327,16 @@ namespace Heliopause
 
         void Lay(View v,in HomeFitting post,Vector3 arrive,float slack,float tight,float shiver)
         {
-            HomeCord.Haul(path,v.Line,post.Rotation*new Vector3(0,-.35f,1).normalized,arrive,Boot,slack,tight,shiver,p=>Rest(v.Site,p));
+            // The plug in a shelter stands level, the boot of a post points down.
+            var leave=post.Rotation*new Vector3(0,post.Kind==HomeKind.FieldDoor?0:-.35f,1).normalized;
+            HomeCord.Haul(path,v.Line,leave,arrive,Boot,slack,tight,shiver,p=>Rest(v.Site,p),v.Way);
+            level.Clear();
+            foreach(var p in path) level.Add(p.y);
             // A shelter uses the same haul as a post. Keep the relaxed
             // line on top of the deck and treads even on a high foundation.
             if(tight==0) ClearSurfaces(v,path,Boot,v.Line[0].y);
             OverSteel(v.Site);
+            HomeCord.Ease(path,level);
             v.Cord.Clear();
             v.Cord.Add(path,Boot);
             v.Cord.Present();

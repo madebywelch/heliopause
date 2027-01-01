@@ -902,8 +902,17 @@ Shader "Heliopause/Flora"
             half3 pigment = base*(1+half3(-.16,.12,-.05)*broad);
             pigment = lerp(pigment,bud,young*(.22+.38*t));
             pigment = lerp(pigment,half3(.40,.51,.47),dwarf*(.09+.27*rim));
-            pigment = lerp(pigment,half3(.70,.68,.54),pale*(.42+.34*t+.11*rim));
             half fading = saturate(old*(.10+.49*t+.19*rim+.31*v.joint.z)+.23*dry+.34*grazed*t);
+            half paleMix = pale*(.42+.34*t+.11*rim);
+            if (willow)
+            {
+                // The last fronds to fall stay green. The same bud rank drives
+                // shedding at every detail level, including the distant fans.
+                half spent = smoothstep(.12,.55,frac(v.crown.w));
+                fading *= .15+.85*spent;
+                pigment = lerp(pigment,bud,paleMix*(.25+.50*spent));
+            }
+            else pigment = lerp(pigment,half3(.70,.68,.54),paleMix);
             pigment = lerp(pigment,autumn*(.44+.49*t+.15*v.joint.z),fading*(1-.32*pale));
             pigment = lerp(pigment,half3(.55,.64,.68),ice*smoothstep(.55,.93,t));
             // On Vesper only planted sedge uses the fractional injury bits.
@@ -1115,6 +1124,18 @@ Shader "Heliopause/Flora"
         // Half the width of a Keepnut leaf along its length, within the kite of its mesh.
         float KeepLeaf(float t) { return pow(saturate(sin(PI*saturate(t))),.85); }
 
+        // A far wedge stands for many leaves. Three rows of them lie in its triangle,
+        // which spans x from 4 to 6 at the outer end and meets at 5 in the root.
+        float KeepBough(float2 uv, float2 w)
+        {
+            float t = 3*frac(uv.y), row = min(2,floor(t)), odd = row==1 ? .5 : 0;
+            float s = (uv.x-5)/.42+odd, cell = floor(s);
+            float2 q = float2(frac(s)-.5,t-row-.5);
+            q.x += q.y*(frac(.5*(cell+row))<.25 ? .5 : -.5);
+            float leaf = abs(cell+.5-odd)*.42<(row+.5)/3+.1 ? 1-Sq(q.x/.46)-Sq(q.y/.5) : -1;
+            return lerp(1,leaf,saturate(1.9-5.4*(w.y+.8*w.x)));
+        }
+
         void Margin(float2 pixel, float3 uv, float leaf, float blade)
         {
             Coverage(pixel,uv.z);
@@ -1157,7 +1178,7 @@ Shader "Heliopause/Flora"
                 // Keepnut follows them with its leaf and its nut.
                 float t = frac(uv.y);
                 if (uv.y>=14) clip(1-Sq(uv.x/.86)-Sq(2*t-1));
-                else if (uv.y>=12) clip(KeepLeaf(t)-abs(uv.x));
+                else if (uv.y>=12) clip(uv.x>3 ? KeepBough(uv.xy,w) : KeepLeaf(t)-abs(uv.x));
                 else if (uv.y>=10) clip(1-uv.x*uv.x-4*(t-.5)*(t-.5));
                 else if (uv.y>=4 && uv.y<6) clip(1-Sq(uv.x*.5+.5)-Sq(2*t-1));
                 else if (uv.y>=2 && uv.y<4) clip(KnotPetal(uv.xy).y);
@@ -1247,6 +1268,14 @@ Shader "Heliopause/Flora"
                     outward = SafeNormalize(v.pos*float3(1,2.60,1));
                 o.crown = float4(BentNormal(outward,tilt),v.crown.x);
                 o.local = v.pos;
+                // The bark of a near Tidewillow wraps around its stem or root, see
+                // FloraWillowFoot.cs. A circle in the volume has no seam.
+                if (v.crown.w==-.25 || v.crown.w==-.125)
+                {
+                    float around, over;
+                    sincos(v.blade.x,around,over);
+                    o.local = float3(over,0,around)*(v.crown.w==-.25 ? .3 : .13)+float3(0,8*v.blade.y,0);
+                }
                 o.seed = hue*23.87+v.joint.z*3.73;
                 o.tint = half4(SRGBToLinear(v.color.rgb),v.color.a);
                 if (_OilSeep.w>0)
@@ -1551,6 +1580,22 @@ Shader "Heliopause/Flora"
                         relief += drop.x;
                         bead = saturate(drop.y);
                     }
+                }
+                else if (i.blade>-.3 && i.blade<-.1)
+                {
+                    // Long plates with deep furrows between them, broken across by
+                    // finer cracks. The slow warp keeps the rows from lining up.
+                    float4 slow = SAMPLE_TEXTURE3D(_WeatherVolume,sampler_WeatherVolume,i.local*.41);
+                    float3 q = i.local+float3(.11,.16,.11)*(slow.gbg-.5);
+                    float4 plate = SAMPLE_TEXTURE3D(_WeatherVolume,sampler_WeatherVolume,q*float3(1.7,.72,1.7));
+                    float4 flake = SAMPLE_TEXTURE3D(_WeatherVolume,sampler_WeatherVolume,q*float3(4.3,2.3,4.3)+.05*plate.gbg);
+                    float4 rough = SAMPLE_TEXTURE3D(_WeatherVolume,sampler_WeatherVolume,i.local*13.7);
+                    float furrow = 1-smoothstep(.03,.38+fwidth(plate.b),plate.b);
+                    float split = 1-smoothstep(.01,.17+fwidth(flake.b),flake.b);
+                    float lichen = smoothstep(.56,.76,slow.g*.62+rough.r*.24+plate.g*.16)*(1-furrow);
+                    albedo *= (1.02+.34*flake.g+.22*rough.a)*(1-.70*furrow)*(1-.30*split);
+                    albedo += float3(.075,.085,.037)*lichen;
+                    relief = .017*(1-furrow)+.004*(flake.g-split)+.0012*rough.r;
                 }
                 else
                 {

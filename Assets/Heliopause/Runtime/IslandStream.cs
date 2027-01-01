@@ -1026,11 +1026,11 @@ namespace Heliopause
 
         // Heath beds can be surveyed before the tile enters drawing range.
         // Share the scatter with the renderer, but leave GPU uploads until first use.
-        bool PrepareStones(Cell cell, bool drawing = false)
+        bool PrepareStones(Cell cell, bool visible)
         {
             var key = (cell.world, cell.seed, cell.x, cell.z);
-            // Only drawing may reuse the previous batch through a dig on this tile.
-            if (cell.work != null) return drawing && cell.stoneTile == key;
+            // Drawing and moving animals may reuse the previous batch through a dig on this tile.
+            if (cell.work != null) return visible && cell.stoneTile == key;
             if (cell.stoneTile == key && cell.stonesReady && cell.stonePaving == RobotYard.PavingRevision) return true;
             ScatterStones(cell);
             cell.stoneTile = key;
@@ -1040,7 +1040,7 @@ namespace Heliopause
             return true;
         }
 
-        internal bool OverlapsLooseStone(double east, double north, float radius)
+        internal bool OverlapsLooseStone(double east, double north, float radius, bool visible = false)
         {
             if (ReliefMap.Revision < 4 || !Highland(World)) return false;
             // The longest half axis bounds every tilt. Include stones across tile edges.
@@ -1055,7 +1055,11 @@ namespace Heliopause
                 var cell = cells[Slot(j) * Width + Slot(i)];
                 if (!cell.Matches(i, j) || !cell.land) continue;
                 // A worker still owns the ground. Do not promise a root an empty bed.
-                if (!PrepareStones(cell)) return true;
+                if (!PrepareStones(cell, visible))
+                {
+                    if (visible) continue; // No previous batch to draw on this tile.
+                    return true;
+                }
                 double x = east - i * (double)Side, z = north - j * (double)Side;
                 int Bin(double value) => Mathf.Clamp((int)(value / StoneStep), 0, StoneRows - 1);
                 for (int row = Bin(z - margin); row <= Bin(z + margin); row++)
@@ -1069,7 +1073,7 @@ namespace Heliopause
         // beyond the shader's shrink in both the colour and shadow passes.
         void DrawStones(Cell cell, Vector2 tile, Vector2 delta)
         {
-            if (!PrepareStones(cell, drawing: true)) return;
+            if (!PrepareStones(cell, visible: true)) return;
             if (!cell.stonesUploaded)
             {
                 foreach (var batch in cell.stones) batch.Upload();

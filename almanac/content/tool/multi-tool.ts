@@ -54,10 +54,10 @@ export default {
     },
     {
       // Runtime/GroundOre.cs, GroundTool.cs, OrePull.cs, OreAudio.cs.
-      // Runtime/GroundJudge.cs, HomeLedger.cs (Undercuts).
+      // Runtime/GroundJudge.cs, HomeLedger.cs (Undercuts), HandheldScanner.cs (SurfaceOre).
       heading: "Find and cut iron",
       keywords: ["earth canister full", "loose ore"],
-      body: "Use Look for a closer view or Scan to read the grade of exposed rock. Hold the right mouse button or L2 for either. Switch to Dig and hold the left mouse button or R2 on exposed ore. At “Too close. Step back to dig”, back away until the beam catches the rock. At “This ground supports a floor”, aim farther from the building. Keep holding as the forked beam jumps to nearby pieces. The hum continues while the beam and loose ore bend around rock edges. Let go before switching modes. A full earth canister still lets you take loose ore. Any extra earth you dig is lost.",
+      body: "Use Look for a closer view or Scan to read the ore name and grade. Hold the right mouse button or L2 for either. Read the distance from the spot you’re aiming at. “Down” means the ore lies below it. “In” means dig into the face. Switch to Dig and hold the left mouse button or R2 on the same spot. Scan again after a cut to check how much ground is left. At “Too close. Step back to dig”, back away until the beam catches the rock. At “This ground supports a floor”, aim farther from the building. Keep holding as the forked beam jumps to nearby pieces. The hum continues while the beam and loose ore bend around rock edges. Let go before switching modes. A full earth canister still lets you take loose ore. Any extra earth you dig is lost.",
       picture: {
         src: "/claw-hand-dig.webp",
         alt: "The claw points at a fresh hole. Its screen reads DIG and shows 9.5 m³ of soil.",

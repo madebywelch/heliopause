@@ -17,7 +17,15 @@ namespace Heliopause
             Verify(game.QuestPin==Quest.Iron && !game.QuestDone(Quest.Iron),"First iron comes first");
             yield return Wait("180 blocks each",()=>Land.Stock(host)==Expedition.PoorStock && Land.Stock(guest)==Expedition.PoorStock);
             yield return Wait("in play on land",()=>!game.Boarding && crew.Me.Frame.Landed,240);
+            yield return Wait("starting guest pack",()=>crew.Get<CrewGear>().For(guest).Pack!=null);
             yield return Sync("first");
+            // Only the guest gets ore and earns the first iron point.
+            if(!IsHost) game.Pack.Store.Add(Stuff.Lump(Matter.Iron,1f),Inventory.BeltSize);
+            yield return Wait("guest iron received",()=>crew.Get<CrewGear>().For(guest).FirstIron);
+            if(!IsHost) yield return Wait("guest advances to Room",()=>game.QuestPin==Quest.Room);
+            yield return Sync("guest-iron");
+            Verify(game.QuestDone(Quest.Iron)==!IsHost && game.QuestPin==Quest.Room,
+                $"after guest iron, pin {game.QuestPin}, personal iron {game.QuestDone(Quest.Iron)}");
             if(!IsHost) yield break;
 
             var ask=new HomeEdit { Action=HomeAction.Bundle, Kind=HomeKind.FieldFloor, Key=HomeShape.Origin, Amount=2, Anchor=new HomeAnchor { World=2, East=1200, North=-800, Level=5.2f } };

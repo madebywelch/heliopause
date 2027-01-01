@@ -21,7 +21,7 @@ namespace Heliopause
             public bool diving,watched;
             public double due,wantEast,wantNorth; // Where it means to be, asked for four times a second
             public FaunaAct want;
-            public double east,north;    // Where a dive ends
+            public double startEast,startNorth,east,north; // Takeoff and refuge
             public Vector2 threat;
             public double seenEast,seenNorth;
             public bool tracking;
@@ -182,7 +182,7 @@ namespace Heliopause
 
             if(shy.diving)
             {
-                Flee(ref a,ref shy,near,dt,size);
+                Flee(ref a,ref shy,near,dt,size,calf);
                 Pose(ref a,ref p,1,shy.threat,dt);
                 return;
             }
@@ -310,6 +310,13 @@ namespace Heliopause
         void Plunge(ref Animal a,ref Shy shy,bool calf)
         {
             ref var p=ref a.pose;
+            // A blocked stride changes the route, not the point the dive started from.
+            if(shy.tried==Vector2.zero)
+            {
+                (shy.startEast,shy.startNorth)=(p.East,p.North);
+                shy.turned=0;
+            }
+            var offset=new Vector2((float)(p.East-shy.startEast),(float)(p.North-shy.startNorth));
             var away=a.shipward?p.Alert:-shy.threat.normalized;
             if(away==Vector2.zero) away=p.Direction;
             float best=float.NegativeInfinity;
@@ -324,6 +331,15 @@ namespace Heliopause
             for(int j=0;j<3;j++)
             {
                 float reach=calf?14+4*j:33+7*j;
+                // Intersect this heading with the refuge circle around takeoff.
+                if(offset!=Vector2.zero)
+                {
+                    float along=Vector2.Dot(offset,d);
+                    float square=reach*reach-offset.sqrMagnitude+along*along;
+                    if(square<0) continue;
+                    reach=Sqrt(square)-along;
+                    if(reach<=1.1f) continue;
+                }
                 double e=p.East+d.x*reach,n=p.North+d.y*reach;
                 if(!Support(e,n,out float y,out _)) continue;
                 // Never far from cover, and rather inside the border than out of it.
@@ -334,11 +350,15 @@ namespace Heliopause
             }
             }
             if(best>float.NegativeInfinity) Behind(ref shy,in p);
-            else (shy.east,shy.north)=(p.East+away.x*30,p.North+away.y*30);
+            else
+            {
+                float reach=calf?14:30;
+                (shy.east,shy.north)=(shy.startEast+away.x*reach,shy.startNorth+away.y*reach);
+            }
             shy.diving=true;
             shy.bark=calf?float.PositiveInfinity:0;
             shy.hold=shy.still=0;
-            shy.turned=shy.stuck=0;
+            shy.stuck=0;
             shy.best=float.PositiveInfinity;
             a.trail.Clear();
         }
@@ -368,10 +388,10 @@ namespace Heliopause
             }
             if(near==float.PositiveInfinity) return;
             double e=chosen.x+east,z=chosen.z+north;
-            if(Support(e,z,out float floor,out _) && !Blocked(e,z,floor,p.Scale)) (shy.east,shy.north)=(e,z);
+            if(DistanceSq(e-shy.startEast,z-shy.startNorth)<=50*50 && Support(e,z,out float floor,out _) && !Blocked(e,z,floor,p.Scale)) (shy.east,shy.north)=(e,z);
         }
 
-        void Flee(ref Animal a,ref Shy shy,float near,float dt,float size)
+        void Flee(ref Animal a,ref Shy shy,float near,float dt,float size,bool calf)
         {
             ref var p=ref a.pose;
             ref var m=ref a.member;
@@ -387,7 +407,7 @@ namespace Heliopause
                 {
                     // The way is shut. Try another at once.
                     shy.tried=goal/far;
-                    Plunge(ref a,ref shy,false);
+                    Plunge(ref a,ref shy,calf);
                     return;
                 }
                 // Low and hard, never two bounds in the same direction.
@@ -417,7 +437,7 @@ namespace Heliopause
                 shy.bark=1; p.Act=FaunaAct.Call; p.ActAge=0;
                 Bark(in p);
             }
-            if(near<9 && shy.hold>.8f) { shy.tried=default; Plunge(ref a,ref shy,false); shy.bark=1; return; }
+            if(near<9 && shy.hold>.8f) { shy.tried=default; Plunge(ref a,ref shy,calf); shy.bark=1; return; }
             if(shy.hold<16+20*Herd.Vigilance(p.Id^0x51u) || near<Freeze) return;
             shy.diving=false; shy.hold=shy.still=0;
         }

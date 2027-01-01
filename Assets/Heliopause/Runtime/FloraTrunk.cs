@@ -154,6 +154,7 @@ namespace Heliopause
         internal readonly Quaternion initial;
         internal readonly float limit,gravity,slideTime,spin;
         internal double FellAt;
+        internal bool CrackPending;
         double start;
         float elapsed,angle,speed;
 

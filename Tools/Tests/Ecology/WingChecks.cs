@@ -99,7 +99,7 @@ namespace Heliopause
         static void Sure(bool valid,string what)
         {
             Debug.Log((valid?"PASS ":"PASS missed: ")+what);
-            if(!valid) misses+="\n"+what;
+            if(!valid) misses+=(misses==""?"":", ")+what;
         }
 
         static LifeSite Crag(System.Random random,int places=4000)
@@ -478,13 +478,13 @@ namespace Heliopause
             Sure(frozen>=396 && fl>=.8f*dusk*FaunaField.Freeze && fh<=1.2f*dusk*FaunaField.Freeze,$"{frozen} of 400 freeze between {fl:F1} and {fh:F1} m");
             Sure(dived>=495 && dl>=.8f*dusk*FaunaField.Dive && dh<=1.2f*dusk*FaunaField.Dive,$"{dived} dive, walkers at {dl:F1} to {dh:F1} m, {early} of 100 runners sooner");
             Sure(least>24 && most<82, // In a close wood the way round the trunks is longer, and now no trunk lets it through
-                $"four dives in five end between {least:F0} and {most:F0} m, median {runs[runs.Count/2]:F0} m");
+                $"four dives in five reach between {least:F0} and {most:F0} m, median {runs[runs.Count/2]:F0} m");
             Sure(open<=FaunaField.Refuge,$"never more than {open:F0} m from cover");
             Sure(trunks==0,$"{trunks} frames inside a trunk");
         }
 
         [EcologyCheck]
-        static void WingsVerdict() => Check(misses=="","the Galekite and the Ferndiver keep every promise"+misses);
+        static void WingsVerdict() => Check(misses=="",misses==""?"the Galekite and the Ferndiver keep every promise":"missed: "+misses);
     }
 }
 #endif

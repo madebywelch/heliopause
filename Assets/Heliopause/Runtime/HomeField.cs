@@ -1963,21 +1963,41 @@ namespace Heliopause
         (Vector3,Vector3,float,Vector3,Quaternion,int,int,bool heron) shown;
         int edition;
 
-        // A field kit has one door. Only its own six panels receive sky through it.
+        // One sky sample per panel. The sign selects the face looking into
+        // the lit cell, so a shared wall or deck keeps the next room dark.
         readonly Dictionary<ushort,Vector4> daylight=new();
 
         void ShelterLight(View v,Matrix4x4 frame)
         {
             daylight.Clear();
+            var site=v.Site;
+            if(site.Cells.Count==0) return;
             foreach(var d in v.Doors)
+                if(d.Fitting==0 && d.Aperture>0) Admit(d.Key,1.03f,SmoothStep(0,1,d.Aperture));
+            foreach(var part in site.Parts.Values)
+                if(part.Kind==HomeKind.Window && !part.Framed) Admit(part.Key,1.5f,1);
+
+            void Admit(ushort key,float height,float strength)
             {
-                if(d.Fitting!=0 || d.Aperture<=0 || d.Outer!=HomeAir.Outdoors ||
-                    !v.Site.Parts.TryGetValue(d.Key,out var part) || part.Kind!=HomeKind.FieldDoor ||
-                    !HomeShape.Beside(d.Key,part.Is(HomePart.Flipped)?1:0,out var cell)) continue;
-                var centre=frame.MultiplyPoint3x4(HomeShape.Centre(d.Key)+Vector3.up*1.03f);
-                var opening=new Vector4(centre.x,centre.y,centre.z,SmoothStep(0,1,d.Aperture));
-                daylight[cell]=daylight[(ushort)(cell+(1<<10))]=opening;
-                for(int side=0;side<4;side++) daylight[HomeShape.Edge(cell,side,HomeShape.Storey(cell))]=opening;
+                bool first=HomeShape.Beside(key,0,out var a) && site.Cells.ContainsKey(a);
+                bool second=HomeShape.Beside(key,1,out var b) && site.Cells.ContainsKey(b);
+                if(first==second) return;
+                ushort cell=first?a:b;
+                var centre=frame.MultiplyPoint3x4(HomeShape.Centre(key)+Vector3.up*height);
+                Light(cell,true);
+                Light((ushort)(cell+(1<<10)),false);
+                for(int side=0;side<4;side++)
+                {
+                    ushort edge=HomeShape.Edge(cell,side,HomeShape.Storey(cell));
+                    if(site.Parts.TryGetValue(edge,out var wall))
+                        Light(edge,(side>=2)!=wall.Is(HomePart.Flipped));
+                }
+
+                void Light(ushort panel,bool front)
+                {
+                    if(daylight.TryGetValue(panel,out var other) && Abs(other.w)>=strength) return;
+                    daylight[panel]=new Vector4(centre.x,centre.y,centre.z,front?strength:-strength);
+                }
             }
         }
 
@@ -2034,7 +2054,8 @@ namespace Heliopause
                     }
                     if(piece.Dark) item.Room.w=2;
                     Vector4 opening=default;
-                    if(piece.Part is Part.FieldWall or Part.FieldFloor or Part.FieldDoor or Part.FieldRoof or Part.FieldLeaf)
+                    if(piece.Fitting==0 && piece.Part is Part.Deck or Part.Wall or Part.Window or Part.Door or Part.Leaf or Part.Roof
+                        or Part.FieldWall or Part.FieldFloor or Part.FieldDoor or Part.FieldRoof or Part.FieldLeaf)
                         daylight.TryGetValue(piece.Key,out opening);
                     Push(solid,(int)piece.Part*HomeParts.Levels+level,pose,item,opening);
                 }
@@ -2116,7 +2137,7 @@ namespace Heliopause
             b.Pose[b.Count]=pose;
             b.Shift[b.Count]=piece.Shift;
             b.Room[b.Count]=piece.Room;
-            if(opening.w>0) b.Daylight??=new Vector4[b.Pose.Length];
+            if(opening.w!=0) b.Daylight??=new Vector4[b.Pose.Length];
             if(b.Daylight!=null) b.Daylight[b.Count]=opening;
             b.Fresh=true;
             b.Count++;

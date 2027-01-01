@@ -462,12 +462,13 @@ namespace Heliopause
                     var (_, _, _, x, z, reach) = seats[k];
                     // Settle has already carried it along with a crater.
                     float seat = Surface(x, z), fall = 0, wide = Mathf.Max(.5f, .7f * reach);
-                    // Loose ore has no root to break. Follow its own column,
-                    // even before a distant tile has a surface survey. A deep
-                    // cut beside it must not count as collecting the stone.
-                    if (k >= vein.from && k < vein.to && !blocks[k-vein.from].rooted)
+                    // Basalt and loose ore follow their own column even before
+                    // a reopened tile has a surface survey. Only a collected
+                    // ore piece disappears. A cut beside it is not collection.
+                    bool orePiece = k >= vein.from && k < vein.to;
+                    if (!orePiece || !blocks[k-vein.from].rooted)
                     {
-                        if (blocks[k-vein.from].Collected(Planet)) Move(k, 0, true);
+                        if (orePiece && blocks[k-vein.from].Collected(Planet)) Move(k, 0, true);
                         else
                         {
                             fall = GroundLedger.Top(Planet, east+x, north+z, seat) - seat;
@@ -483,14 +484,13 @@ namespace Heliopause
                     // The visible cap can stand above an unbroken layer of
                     // soil. The first piece at its root breaks it free even
                     // when the surrounding ground has not subsided.
-                    if (k >= vein.from && k < vein.to && (blocks[k-vein.from].Collected(Planet) ||
-                        reach > 0 && GroundLedger.BrokenRoot(Planet, east+x, north+z, seat, reach)))
+                    if (blocks[k-vein.from].Collected(Planet) || GroundLedger.BrokenRoot(Planet, east+x, north+z, seat, reach))
                     {
                         Move(k, 0, true);
                         continue;
                     }
                     if (fall > -.05f) continue;
-                    Move(k, fall, k >= vein.from && k < vein.to && fall < -Mined);
+                    Move(k, fall, fall < -Mined);
                 }
                 if (stream == null) return;
                 PackRocks();

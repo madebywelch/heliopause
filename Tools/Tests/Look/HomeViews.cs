@@ -347,6 +347,7 @@ namespace Heliopause
             if(Wanted("home-count")) yield return Count();
             if(Wanted("home-grating")) yield return Gratings();
             if(Wanted("home-close")) yield return Closing();
+            if(only.Contains("home-daylight-")) yield return SteelDaylight();
             if(Wanted("home-steel") || only.Contains("home-steel-")) yield return SteelPictures();
             if(Wanted("home-slopes")) yield return Slopes();
             if(Wanted("home-ghost") || Wanted("home-refused")) yield return Ghosts();
@@ -1467,6 +1468,36 @@ namespace Heliopause
             yield return View("home-shelter-bank",site,eye,Vector3.zero,60);
             Clear();
             yield return frames(5);
+        }
+
+        static IEnumerator SteelDaylight()
+        {
+            Clear();
+            BinarySystem.Reset(0);
+            var anchor=Find(1,1,1.2f,0,25);
+            var front=K(0,0,0,2);
+            foreach(bool window in new[]{false,true})
+            {
+                HomeSite site=null;
+                var walls=new Dictionary<ushort,HomeKind> { [front]=window?HomeKind.Window:HomeKind.Door };
+                if(window) walls[K(0,0,0,1)]=HomeKind.Door;
+                Room(ref site,anchor,0,0,0,0,walls);
+                place(World(site,new Vector3(0,0,-5.5f)),25);
+                yield return Hurry(2);
+                Require(!site.Power.Live && site.Cells.Count==1,"one unpowered steel room");
+                if(window)
+                    yield return View("home-daylight-window",site,new Vector3(-.25f,1.58f,-2.65f),new Vector3(.22f,1.2f,0),62,false);
+                else
+                {
+                    yield return View("home-daylight-shut",site,new Vector3(-1,1.62f,1.1f),new Vector3(.7f,1.2f,-1.3f),70,false);
+                    Require(Ledger.Commit(new HomeEdit { Action=HomeAction.SetState, Site=site.Id, Revision=site.Revision,
+                        Key=front, State=HomePart.Open },Free,out _)==HomeRefusal.None,"open the steel door");
+                    yield return Hurry(2);
+                    yield return View("home-daylight-open",site,new Vector3(.2f,1.53f,-2.9f),new Vector3(0,1,-1.45f),65,false);
+                }
+                Clear();
+                yield return frames(5);
+            }
         }
 
         static IEnumerator Shelter()

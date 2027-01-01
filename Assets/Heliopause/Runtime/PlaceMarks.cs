@@ -78,7 +78,8 @@ namespace Heliopause
                 var (icon,caption)=DrawPin(w,h,scale,point,place.Label,tint,freight,navigation,place.Kind);
                 placeTags.Add(icon);
                 placeTags.Add(caption);
-                if(place.Kind==PlaceKind.Ore && caption.width>0) labeledOre=place;
+                if(place.Kind==PlaceKind.Ore && (caption.width>0 || icon.width>0 && OreIconOnly(icon.center,w,h,place.Label)))
+                    labeledOre=place;
             }
             bool pilot=game.Seat==Expedition.Station.Helm;
             if(CanShowPin() && !game.Route.InTransitSpace && !game.InOrbit &&

@@ -16,6 +16,10 @@ namespace Heliopause
         Dictionary<OreSweep.Echo,(Rect tag,Rect leaving,float until)> lastCaption=new(),nextCaption=new();
         readonly Vector2[] clipped=new Vector2[PulseShape.Capacity+8];
 
+        bool OreIconOnly(Vector2 point,float w,float h,string name) =>
+            game.Seat==Expedition.Station.Helm && game.Hull==ShipType.Swift && questCard.width>0 &&
+            (point-new Vector2(w*.5f,h*.5f)).sqrMagnitude>52*52 && Subdued(PlaceKind.Ore,name);
+
         void ScanMarks(float w,float h,float scale,bool helm,Landmark? labeledOre)
         {
             var sweep=game.avionics.Minerals;
@@ -28,6 +32,7 @@ namespace Heliopause
             scanFill.Clear();
             deposits.Clear();
             if(sweep.Running) Wave(sweep,w,h,bottom);
+            int sought=helm && game.Hull==ShipType.Swift && questCard.width>0?SoughtSign:-1;
             int marked=0;
             for(int i=-1;i<sweep.Count;i++)
             {
@@ -61,10 +66,12 @@ namespace Heliopause
                     }
                     continue;
                 }
-                if(marked<6 && (hit.Liquid || elapsed>=OreSweep.GlowSeconds-.5f) &&
+                // Six nearer incidental finds must not crowd the quest ore out of the scan.
+                if((marked<6 || sought>=0 && DepositSigns.Column(PlaceKind.Ore,hit.Name)==sought) &&
+                    (hit.Liquid || elapsed>=OreSweep.GlowSeconds-.5f) &&
                     DepositTag(hit,position,w,h,scale,bottom,distance,i<0)) marked++;
             }
-            var pen=helm?pulseMask?.Pen(w,h):null;
+            var pen=helm?pulseMask?.Pen(w,h,game.Hull==ShipType.Swift?questCard:default):null;
             if(helm && !pen) { lines.Clear(); return; }
             windowFrame.Clear();
             if(helm && !game.Exterior && (sweep.Running || deposits.Count>0)) pulseMask.Windows(windowFrame,w,h);
@@ -97,6 +104,11 @@ namespace Heliopause
                     float gaze=Gaze(tag.center,w,h);
                     back.a*=gaze;
                     ink.a*=gaze;
+                }
+                if(text==null)
+                {
+                    game.Map.Signs.Draw(tag.center,14,PlaceKind.Ore,ink,name);
+                    continue;
                 }
                 Fill(tag.x,tag.y,tag.width,tag.height,back);
                 game.Map.Signs.Draw(new Vector2(tag.x+13,tag.center.y),subdued?14:18,PlaceKind.Ore,ink,name);
@@ -305,9 +317,12 @@ namespace Heliopause
             {
                 bool subdued=Subdued(PlaceKind.Ore,name);
                 face.fontSize=subdued?11:13;
-                string text=name+"   "+StarMap.Range(metres);
-                float width=StarMap.Measure(face,text)+36;
+                bool iconOnly=!hit.Liquid && OreIconOnly(top,w,h,name);
+                string text=iconOnly?null:name+"   "+StarMap.Range(metres);
+                float width=iconOnly?22:StarMap.Measure(face,text)+36;
                 lastCaption.TryGetValue(hit,out var previous);
+                // Crossing the aim threshold changes the box from a sign to a full caption.
+                if((previous.tag.width==22)!=iconOnly) previous=default;
                 var tag=DepositSpace(top,width,w,bottom,previous.tag.center);
                 if(tag.width==0)
                 {
@@ -392,7 +407,13 @@ namespace Heliopause
                     }
                 }
             }
-            return !fallback && windowFrame.Count>0 && float.IsInfinity(cost)?default:best;
+            if(float.IsInfinity(cost))
+            {
+                if(!fallback && windowFrame.Count>0) return default;
+                // Even when every row is full, leave the quest readable.
+                if(questCard.Overlaps(best)) best.x=questCard.xMax+5;
+            }
+            return best;
         }
 
         bool DepositTag(OreSweep.Echo hit,Vector3 position,float w,float h,float scale,float bottom,float distance,bool target)
@@ -412,13 +433,22 @@ namespace Heliopause
             if(screen.z<=0 || point.y<66 || point.y>bottom-34 || point.x<28 || point.x>w-28) return false;
             if(Inventory.OnFoot(game)) return QuietMark(point,w,h,distance,DepositSigns.Label(hit.Name),kind,tint);
             bool subdued=Subdued(kind,hit.Name);
+            var icon=new Rect(point.x-10,point.y-10,20,20);
+            if(StarMap.Overlaps(placeTags,icon)) return false;
+            if(!hit.Liquid && OreIconOnly(point,w,h,hit.Name))
+            {
+                if(RepeatDeposit(point,kind,hit.Name)) return false;
+                placeTags.Add(icon);
+                tint.a*=Gaze(point,w,h);
+                game.Map.Signs.Draw(point,14,kind,tint,hit.Name);
+                return true;
+            }
             int size=subdued?11:13;
             face.fontSize=size;
             string text=DepositSigns.Label(hit.Name)+"   "+StarMap.Range(distance);
             float width=StarMap.Measure(face,text)+16;
             var tag=new Rect(Mathf.Clamp(point.x-width*.5f,8,w-width-8),point.y+(subdued?8:11),width,subdued?18:22);
-            var icon=new Rect(point.x-10,point.y-10,20,20);
-            if(StarMap.Overlaps(placeTags,icon) || StarMap.Overlaps(placeTags,tag) || RepeatDeposit(point,kind,hit.Name)) return false;
+            if(StarMap.Overlaps(placeTags,tag) || RepeatDeposit(point,kind,hit.Name)) return false;
             placeTags.Add(icon);
             placeTags.Add(tag);
             var back=panel;

@@ -428,6 +428,67 @@ float WillowShade(float2 xz, float altitude, float3 normal, float3 sun, float ca
     return 1-strength*max(.84*leaves,stem);
 }
 
+// Rainferns past their last mesh. They keep the roots of FloraField.Grow, so a
+// fern seen from the air stands where one will be met on foot.
+uint _BrushSeed;
+float4 _BrushPatch; // Offset in the 32 m patch, cells per metre, reach of the meshes
+
+// Returns how much of the pixel a crown covers and, in y, the sun left beside it.
+float2 Brush(float2 xz, float altitude, float3 normal, float3 sun, float4 cover, float distanceToEye, out float3 leaves)
+{
+    leaves = 0;
+    float strength = smoothstep(.75*_BrushPatch.w,_BrushPatch.w,distanceToEye)*(1-smoothstep(240,345,distanceToEye))
+        *smoothstep(.34,.46,cover.w)*(1-smoothstep(.46,.59,cover.y))*smoothstep(.10,.30,cover.x)
+        *smoothstep(.82,.88,normal.y)*smoothstep(.6,1.4,altitude)*(1-smoothstep(56,65,altitude));
+    [branch] if (_BrushPatch.w<=0 || strength<=.004) return float2(0,1);
+
+    float3 ray = float3(_CanopyEye.x-xz.x,_CanopyEye.y-altitude,_CanopyEye.z-xz.y);
+    float3 eye = ray*rsqrt(max(1,dot(ray,ray)));
+    // The eye meets the crowns half a metre above the soil.
+    float2 shift = eye.xz*(.5*normal.y/max(.2,dot(eye,normal)));
+    float2 uv = (xz+shift+_BrushPatch.xy)*_BrushPatch.z;
+    int2 cell = (int2)floor(uv);
+    float2 f = frac(uv);
+    int2 side = (int2)step(.5,f)*2-1;
+    int4 x = int4(0,side.x,0,side.x);
+    int4 z = int4(0,0,side.y,side.y);
+    uint4 h = _BrushSeed + (uint4)(x+cell.x)*1597334677u + (uint4)(z+cell.y)*2798796415u;
+    h = (h ^ (h >> 16))*0x7feb352du;
+    h = (h ^ (h >> 15))*0x846ca68bu;
+    h = max(1u,(h ^ (h >> 16)) ^ 0x468262d8u);
+    float4 lineage = HashCell(h);
+    float4 dx = x+.1+.8*CanopyDraw(h)-f.x;
+    float4 dz = z+.1+.8*CanopyDraw(h)-f.y;
+    uint4 selection = h ^ 0x9e3779b9u;
+    float4 d = dx*dx+dz*dz+4*step(.75,CanopyDraw(selection));
+    float4 size = CanopyDraw(h);
+    int a = d.x<d.y ? 0 : 1, b = d.z<d.w ? 2 : 3;
+    int i = d[a]<d[b] ? a : b;
+    if (d[i]>=4) return float2(0,1);
+    float2 delta = float2(dx[i],dz[i])/_BrushPatch.z, foot = delta+shift;
+
+    // The same thickets and gaps as on foot.
+    float pocket = Field(RotateBand(ArcPoint(xz+foot))*.11);
+    float density = saturate((pocket-.43)/.18);
+    if (lineage[i]<.9*(1-density)) return float2(0,1);
+    float scale = (.62+.72*size[i])*lerp(.65,1,saturate((pocket-.43)/.35));
+    float radius = 1.15*scale;
+    float3 arm = float3(foot.x,.5*scale-dot(normal.xz,foot)/normal.y,foot.y)/radius;
+    float3 across = arm-eye*dot(arm,eye);
+    float blur = clamp(distanceToEye/max(1,_ScaledScreenParams.y)/radius,.02,.5);
+    float4 frond = SAMPLE_TEXTURE3D_LOD(_WeatherVolume,sampler_WeatherVolume,
+        across*.3+float3(size[i],lineage[i],size[i]),clamp(log2(max(1,blur*12)),0,3));
+    float radial = length(across)+.9*(.5-frond.g)+.5*(.5-frond.r);
+    float crown = 1-smoothstep(.72-blur,.98+blur,radial);
+    // arm points from the soil to the middle of the fern, so the lit side is its far end.
+    float3 face = normalize(eye*sqrt(saturate(1-dot(across,across)))-across);
+    float light = saturate(.42+.50*dot(face,sun)+1.1*(frond.a-.5));
+    leaves = lerp(float3(.014,.030,.013),float3(.085,.150,.045),light);
+    float3 cast = arm-sun*dot(arm,sun);
+    float shade = (1-smoothstep(.55,1.35,length(cast)))*smoothstep(.06,.16,sun.y);
+    return float2(crown*strength,1-.62*shade*strength);
+}
+
 // Old snow packs into ribs along the prevailing wind. Use whole repeats
 // across the 4096 m relief lattice so neither gusts nor a map wrap move them.
 float WindCrust(float2 xz, float footprint, float slope, out float tint)
