@@ -2,6 +2,10 @@ import { builds } from "./builds";
 import { entries } from "./entries";
 
 const buildPictures: Record<string, [string, string]> = {
+  "0510": ["shelter", "/0486-socket.webp"],
+  "0508": ["getting-started", "/0486-socket.webp"],
+  "0507": ["swift", "/0507-blocked.webp"],
+  "0506": ["getting-started", "/0437-quartz.webp"],
   "0505": ["vesper", "/0505-surf.webp"],
   "0504": ["getting-started", "/0504-launcher.webp"],
   "0503": ["vesper", "/0503-surf.webp"],
@@ -78,6 +82,8 @@ const buildPictures: Record<string, [string, string]> = {
 
 // Keep earlier screenshots in the archive when the live guides change.
 function illustration(id: string, src?: string) {
+  if (src === "/0420-steps.webp")
+    return { src, alt: "Two orange-edged steps below Swift’s open door, seen from the stern." };
   if (src === "/0503-surf.webp")
     return {
       src,
@@ -134,6 +140,20 @@ export function buildPicture(number: string) {
 
 // Pick the picture of the action when the entry cover shows something else.
 const illustrations: [string, string, string?][] = [
+  ["When Swift is too far", "shelter", "/0486-socket.webp"],
+  ["First steel tells you", "getting-started", "/0486-socket.webp"],
+  ["The shelter shows the pickup", "shelter", "/0486-socket.webp"],
+  ["Swift's door sill", "swift", "/0507-blocked.webp"],
+  ["Your lit belt lamp", "first-flight", "/hand-lamp.webp"],
+  ["Loose ore drops", "ores", "/hose-iron.webp"],
+  ["Dig past tight corners", "ores", "/hose-iron.webp"],
+  ["A loaded ore box", "freight", "/tool-box-ground.webp"],
+  ["Visor oxygen time", "first-flight", "/0499-air.webp"],
+  ["The lamp quest marks", "swift", "/0507-steps.webp"],
+  ["The hand lamp quest", "getting-started", "/0437-copper.webp"],
+  ["Follow quartz and copper", "getting-started", "/0437-quartz.webp"],
+  ["Walk into Swift's open door", "swift", "/0507-blocked.webp"],
+  ["Quests tell you to stow", "shelter", "/0486-socket.webp"],
   ["Swift's quest guide calls", "first-flight", "/drawing-0491-brake.webp"],
   ["Find graphite no longer asks", "swift", "/drawing-0505-gear.webp"],
   ["Surf fades into wisps", "vesper", "/0505-surf.webp"],

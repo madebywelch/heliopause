@@ -11,7 +11,7 @@ export default {
   order: 5,
   since: "0116",
   // Runtime/DoorHabits.cs, Hands.cs and HandsTools.cs (tap or hold Use).
-  changed: "0505",
+  changed: "0507",
   related: [
     "vesper",
     "ochre",
@@ -59,10 +59,20 @@ export default {
       // Footing.cs and GravityMotor.cs (AlongSwift), DoorHabits.cs (HelmBrace), Expedition.cs.
       heading: "Leave Swift and climb back aboard",
       keywords: ["side hatch", "boarding", "stuck on steps", "walking in place"],
-      body: "From the helm, press F to stand. Walk back and face the side door on your left. Press E. Wait for the steps to unfold, then walk down. To reach the stern, turn along the hull. You can run past the engines.\nYou can approach the open door at an angle. Keep walking towards the middle of the bottom step. Your boots line up with it even if Swift leans on a slope.\nIf Swift has toppled and you’re outside, stand beneath the open doorway. Look up at the sill and press Space to pull yourself aboard.\nTrapped upside down at the helm with DRIVE LOCKED? Press F to stand. Turn to the door behind the seat. Aim at its frame and press F or Triangle at “Brace frame”. Look for “Frame braced” before returning to the seat.",
+      body: "From the helm, press F to stand. Walk back and face the side door on your left. Press E. Wait for the steps to unfold, then walk down. To reach the stern, turn along the hull. You can run past the rear engine and keep the path in sight.\nYou can approach the open door at an angle. Keep walking towards the middle of the bottom step. Your boots line up with it even if Swift leans on a slope.",
       picture: {
-        src: "/0420-steps.webp",
-        alt: "Two orange-edged steps below Swift’s open door, seen from the stern.",
+        src: "/0507-steps.webp",
+        alt: "Two orange-edged steps unfold below Swift’s open side door. The sill is dark.",
+      },
+    },
+    {
+      // BoardingSteps.cs, SillLamp.cs, CapsizeClimb.cs (BoardSwift).
+      heading: "When the steps are blocked",
+      keywords: ["amber sill", "no steps", "climb aboard"],
+      body: "Three amber strips light up across the open doorway when the steps have no room to unfold. Walk straight into the low sill and keep moving to climb aboard.\nIf Swift has toppled and you’re outside, stand beneath the open doorway. Look up at the sill and press Space to pull yourself aboard.\nTrapped upside down at the helm with DRIVE LOCKED? Press F to stand. Turn to the door behind the seat. Aim at its frame and press F or Triangle at “Brace frame”. Look for “Frame braced” before returning to the seat.",
+      picture: {
+        src: "/0507-blocked.webp",
+        alt: "Three amber strips glow across Swift’s sill just above the ground. The steps are tucked away.",
       },
     },
     {

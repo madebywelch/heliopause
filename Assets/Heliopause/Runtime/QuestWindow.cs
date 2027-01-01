@@ -631,7 +631,7 @@ namespace Heliopause
         Quest visorQuest;
         float refreshQuest;
         bool visorPad;
-        (Expedition.Station seat,bool flying,bool door,bool open,bool outside,HomeSite socket) questExit;
+        (Expedition.Station seat,bool flying,bool door,bool open,bool outside,HomeSite socket,string ore,Tool tool) questExit;
 
         Rect questCard;
         void DrawQuestPin()
@@ -640,7 +640,7 @@ namespace Heliopause
             var quest=game.QuestPin;
             var site=game.Home.Carried??(game.Build.Active?game.Build.WheelSite(game.Build.Kind):null)??game.Home.Here??game.Home.NearestOwn(120);
             bool pad=game.Hands.OnPad;
-            var exit=(game.Seat,game.Flying,game.PointingAtDoor,game.SideHatchOpen,game.Outside,game.ShelterCableInReach);
+            var exit=(game.Seat,game.Flying,game.PointingAtDoor,game.SideHatchOpen,game.Outside,game.ShelterCableInReach,game.Pack.ScannedOre,game.Pack.Function);
             if(questExit!=exit || visorPlan.Name==null || quest!=visorQuest || site!=visorSite || visorPad!=pad || Time.unscaledTime>=refreshQuest)
             {
                 questExit=exit;
@@ -653,6 +653,11 @@ namespace Heliopause
                 refreshQuest=Time.unscaledTime+.2f;
             }
             var plan=visorPlan;
+            if(game.Hands.ToolRing)
+            {
+                var ore=quest==Quest.Graphite?Matter.Graphite:plan.Gather;
+                if(done || ore==Matter.Air || game.Pack.ScannedOre!=Ore.Of(ore).Name) return;
+            }
             float x=36,y=HelmGauge?137:36;
             const float width=342;
             string message=done?QuestResult(quest,plan):plan.Current;

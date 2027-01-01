@@ -441,16 +441,25 @@ namespace Heliopause
                 var fitting=homeView.Site.Fittings[homeFitting];
                 var tray=homeView.Root.TransformPoint(fitting.Position+fitting.Rotation*new Vector3(-.285f,.84f,.405f));
                 Goods.Flight.Pour(BoxPlace(box),tray,box,n);
-                FinishTip(box,n,rest);
+                FinishTip(box,n,rest,homeView.Site.Id,homeFitting);
             }
         }
 
-        internal void FinishTip(Shipment box,int n,List<ItemStack> rest)
+        // Keep the result at the point of use while the empty box still occupies both hands.
+        (byte site,ushort fitting,string box,string text,float until) lastTip;
+
+        string FurnaceHands(HomeSite site,ushort fitting) =>
+            Time.unscaledTime<lastTip.until && lastTip.site==site.Id && lastTip.fitting==fitting &&
+            Manifest.CarriedBy(FreightPeer)?.Id==lastTip.box ? lastTip.text : "Hands full";
+
+        internal void FinishTip(Shipment box,int n,List<ItemStack> rest,byte site,ushort fitting)
         {
             box.Hold(rest);
             Home.Touch();
             if(sounds) sounds.Cargo(false);
-            Notify($"{n*Stuff.LumpKg:0} kg into the furnace"+(rest.Count>0?". Tray full":""),2.5f);
+            string result=$"{n*Stuff.LumpKg:0} kg into the furnace"+(rest.Count>0?". Tray full":"");
+            lastTip=(site,fitting,box.Id,result,Time.unscaledTime+3);
+            Notify(result);
         }
 
         // Count only what crossed into the input tray, before a hot furnace can consume it.

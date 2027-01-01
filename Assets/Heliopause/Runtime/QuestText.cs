@@ -166,7 +166,7 @@ namespace Heliopause
                 var tool=Pack.Store.Owns(Tool.Grip)?Tool.Grip:Tool.Mover;
                 return Pack.Held==tool && Pack.Function!=Tool.Mover?cut:Equip(tool);
             }
-            string Scan(Matter ore) => !Pack.ScannerEquipped?scan:Pack.Scanner.Name==Ore.Of(ore).Name?cut:
+            string Scan(Matter ore) => !Pack.ScannerEquipped?scan:Pack.ScannedOre==Ore.Of(ore).Name?cut:
                 Pack.Scanner.Aiming?"Keep pointing at bare rock.":Aim(ore);
             string Mine(Matter ore)
             {
@@ -211,7 +211,7 @@ namespace Heliopause
             {
                 if(!Outside || InOrbit) return false;
                 if(Cutter.Mining is { Aimed:true } face && face.Ore==ore ||
-                    Pack.Scanner.Name==Ore.Of(ore).Name && Pack.Scanner.Distance<nearOre) return true;
+                    Pack.ScannedOre==Ore.Of(ore).Name && Pack.ScanDistance<nearOre) return true;
                 if(!Standing(out int world,out double latitude,out double longitude)) return false;
                 // The lamp's survey pin may be spent. Follow the new pulse instead.
                 if(quest==(int)Quest.Copper && ore==Matter.Copper && Map.Guidance(world) is { Kind:PlaceKind.Ore } mark &&

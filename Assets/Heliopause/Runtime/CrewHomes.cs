@@ -1512,10 +1512,12 @@ namespace Heliopause
         // The guest owns the box. Freeze its contents until the host answers
         // with exactly what was left over, even if the player sets it down.
         Shipment tipping;
+        (byte site,ushort fitting) tipTarget;
         internal void Tip(HomeSite site,ushort locker,Shipment box)
         {
             if(LockerBusy) return;
             tipping=box;
+            tipTarget=(site.Id,locker);
             box.TippingPending=true;
             Send(Pack(w=>
             {
@@ -1575,7 +1577,7 @@ namespace Heliopause
             }
             if(!End(r)) return false;
             tipping.TippingPending=false;
-            if(moved>0) game.FinishTip(tipping,moved,rest);
+            if(moved>0) game.FinishTip(tipping,moved,rest,tipTarget.site,tipTarget.fitting);
             else game.CrewNotice(moved==0?"The furnace tray is full.":"Hold the box near the furnace and try again.");
             tipping=null;
             return true;

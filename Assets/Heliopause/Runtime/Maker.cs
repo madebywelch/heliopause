@@ -168,7 +168,8 @@ namespace Heliopause
             State.Starved=false;
             for(int guard=0;guard<4096;guard++)
             {
-                if(State.Recipe==0 && (live && !Calm(store) || !Start(store))) { State.Running=false; return kWh; }
+                // Busy still requests power for a ready tray. Draw the batch only when it can heat.
+                if(State.Recipe==0 && (kWh<=0 || live && !Calm(store) || !Start(store))) { State.Running=false; return kWh; }
                 if(State.Done<1)
                 {
                     double all=Row(State).KWh, part=Math.Min((1-State.Done)*all,Math.Max(0,kWh));

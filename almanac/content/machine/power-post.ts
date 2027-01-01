@@ -5,7 +5,7 @@ export default {
   name: "Power post",
   keywords: ["jump start", "dead ship", "power cable"],
   since: "0047",
-  changed: "0495",
+  changed: "0510",
   hero: photos.post,
   summary: "A power post links a parked ship to a home in either direction.",
   action: "Craft one in your backpack and place it on Swift’s left, opposite the steps.",
@@ -29,7 +29,7 @@ export default {
     {
       // Runtime/HomeYard.cs (Settled with an existing connection), QuestText.cs (Heat, ReturnHome), HomeYard.cs (CableReach).
       heading: "Plug in",
-      body: "At a home without a shelter socket, “Power the furnace” guides you to the post. Wait for Swift to settle. If the visor warns that the 30 m cable can’t reach Swift, park with her left socket closer to the post. Press E or Square at the post’s holster to take the power cable. If Quests says a crewmate has it, they can finish the connection.\nCarry the plug to Swift’s left side, opposite the steps. Face the socket under the small cover and press E or Square. If the cable falls short, stow it and park Swift closer. Check Ship on the home panel. If you leave Swift plugged in, the cable stays connected while her landing gear settles on Continue.",
+      body: "At a home without a shelter socket, “Power the furnace” guides you to the post. Wait for Swift to settle. If the visor warns that the 30 m cable can’t reach Swift, park with her left socket closer to the post. Press E or Square at the post’s holster to take the power cable. If Quests says a crewmate has it, they can finish the connection.\nCarry the plug to Swift’s left side, opposite the steps. Face the socket under the small cover and press E or Square. If Swift is too far away or you need your hands free, follow the marker back to the power post. Aim at the holster and tap E or Square to stow the cable. Check Ship on the home panel. If you leave Swift plugged in, the cable stays connected while her landing gear settles on Continue.",
       picture: photos.port,
     },
     highPort,

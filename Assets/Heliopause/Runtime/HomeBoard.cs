@@ -827,7 +827,7 @@ namespace Heliopause
                     HomeKind.Locker=>"E   Open locker",
                     HomeKind.Chair when Feet.Grounded && !Build.Active && Crew?.ChairBusy(view.Site,thing)!=true=>HandsFull?"Hands full":"E   Sit down",
                     // With something in his hands nobody opens it, and then it must not say so.
-                    HomeKind.Furnace=>HandsFull?"Hands full":HomeField.Fire(view.Site,fitting,brief:true,creative:Creative)+"\nE   Open the furnace",
+                    HomeKind.Furnace=>HandsFull?FurnaceHands(view.Site,fitting):HomeField.Fire(view.Site,fitting,brief:true,creative:Creative)+"\nE   Open the furnace",
                     HomeKind.Printer=>Goods.PromptAt(view,fitting),
                     HomeKind.Panel=>HomeBoard.PanelPrompt(view.Site),
                     HomeKind.PowerPost=>PostPrompt(view,thing,hit),

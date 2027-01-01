@@ -17,7 +17,7 @@ import {
 export default {
   name: "Ores",
   since: "0070",
-  changed: "0502",
+  changed: "0507",
   related: [
     "cellarer",
     "soil-hose",
@@ -90,7 +90,7 @@ export default {
     {
       // Runtime/OreSweep.cs, QuestWindow.cs, FreightPin.cs (OreLead).
       heading: "Which deposit is mine?",
-      body: "Match the name and distance under your quest to the marker. Here the quest points to quartz 685 m away. The closer white outlines are other deposits. Another pulse keeps your target even if it’s now beyond scan range. Once you mine it out, a new pulse can pick another find.",
+      body: "For the Hand lamp, follow an existing Quartz or Copper mark without scanning again. Match the name and distance under your quest to the marker. Here the quest points to quartz 685 m away. The closer white outlines are other deposits. Another pulse keeps your target even if it’s now beyond scan range. Once you mine it out, a new pulse can pick another find.",
       picture: {
         src: "/0499-pulse.webp",
         alt: "A light to carry shows Quartz 685 m. Two other quartz deposits glow at 459 m and 607 m.",
@@ -138,9 +138,9 @@ export default {
     },
     // Runtime/GroundStream.cs (Iron, Jasper, Hematite), FreightBoard.cs (IronOrder).
     {
-      // GroundOre.cs (TargetEdge, FollowOre), GroundHand.cs (heldDig).
+      // GroundOre.cs (TargetEdge, FollowOre), GroundHand.cs (heldDig), Groundwork.cs (LooseOre).
       heading: "Out of the rock",
-      body: "In Dig, hold the left mouse button or R2 on exposed ore. If the scanner reads Copper ore through soil, keep digging at the same spot. Even if you’re aiming into the hole, the beam can catch copper along the rim. At the edge of a scanned graphite deposit, aim at the exposed dark rock. If the tool says “Too close”, step back. The forked beam lights the rock and moves to the next exposed piece within reach. Watch the ore curve around the edge into the claw. Listen for a knock as each lump lands. Keep banded iron raw if you want to trade it for building crates on Lumen aboard Dray.",
+      body: "In Dig, hold the left mouse button or R2 on exposed ore. If the scanner reads Copper ore through soil, keep digging at the same spot. At a tight corner the beam can catch exposed ore beside your aim. If you dig under a loose stone, it falls to the floor of the pit. Aim at the stone to collect it. At the edge of a scanned graphite deposit, aim at the exposed dark rock. If the tool says “Too close”, step back. The forked beam lights the rock and moves to the next exposed piece within reach. Watch the ore curve around the edge into the claw. Listen for a knock as each lump lands. Keep banded iron raw if you want to trade it for building crates on Lumen aboard Dray.",
       picture: {
         src: "/hose-iron.webp",
         alt: "Red and grey chips fly from the bands of an iron deposit into the soil hose.",
@@ -151,7 +151,7 @@ export default {
       heading: "How much ore did you pick up?",
       // Runtime/Instruments.cs positions pickup messages above walking actions and the belt.
       keywords: ["ore pickups", "box full", "belt"],
-      body: "Look near the bottom centre for the ore name and weight, even when the belt folds away. The kilograms add up while you keep sending the same ore to the same place. The message clears after three seconds. Carrying over 60 kg slows you down. Set an ore box within 10 m and watch “in Pack” change to “in box”.",
+      body: "Look near the bottom centre for the ore name and weight, even when the belt folds away. The kilograms add up while you keep sending the same ore to the same place. The message clears after three seconds. Carrying over 60 kg slows you down. Set an ore box within 10 m and watch “in Pack” change to “in ore box”. At “Box full”, set down another box or make room in your pack.",
       picture: {
         src: "/tool-box-ground.webp",
         alt: "Two open ore boxes stand in the grass. Green and brown lumps fill the one on the left.",

@@ -1,3 +1,7 @@
+0512
+- Ore quests keep showing Choose Dig when you release Scan
+- Tipping an ore box shows how many kilograms entered the furnace
+
 0511
 - Copper by air marks nearby iron and confirms your aim
 - A dropped power cable stays marked until you can take it

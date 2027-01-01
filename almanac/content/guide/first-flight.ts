@@ -46,7 +46,7 @@ export default {
     ...suits.map((s) => s.name),
   ],
   since: "0008",
-  changed: "0505",
+  changed: "0507",
   related: [
     "swift",
     "soil-press",
@@ -553,16 +553,16 @@ export default {
       // Runtime/SessionDisplay.cs (LifeDisplay), Expedition.cs (Air), PilotEffects.cs (AirTime).
       heading: "How long will my oxygen last?",
       keywords: ["oxygen reserve", "air use", "suit heating", "refilling suit"],
-      body: "At the lower left of your visor, Oxygen shows the percentage left in your suit. The time below it assumes you keep using air at the current rate.\nHeating, cooling, weather and water pressure can all use extra air. The top row names the biggest cause and shows the total increase. Compare Outside with In suit to see what the suit is doing. Return to a breathable cabin and shut the door. Look for “Refilling suit”.",
+      body: "At the lower left of your visor, Oxygen shows the percentage left in your suit. The time marked ~ adjusts gradually as air use changes. When air runs low, it switches straight to the current rate.\nHeating, cooling, weather and water pressure can all use extra air. The top row names the biggest cause and shows the total increase. Compare Outside with In suit to see what the suit is doing. Return to a breathable cabin and shut the door. Look for “Refilling suit”.",
       picture: {
         src: "/0499-air.webp",
         alt: "With 44% oxygen left, the suit estimates 2 minutes 8 seconds. Suit heating leads the extra air use of 106%.",
       },
     },
     {
-      // Runtime/Substance.cs (Lamp), Wares.cs (Beam).
+      // Runtime/Substance.cs (Lamp), Wares.cs (Beam), OreBox.cs (BoxLamp).
       heading: "Hand lamp",
-      body: "Look for the black handle with an orange ring. A new lamp comes on when you equip it. Aim away from doors and controls and press E to switch it off or on. Each lamp remembers its setting.",
+      body: "Look for the black handle with an orange ring. A new lamp comes on when you equip it. Aim away from doors and controls and press E to switch it off or on. Each lamp remembers its setting. Leave it lit on your belt and pick up an ore box. The lamp hangs from the left rail and lights the ground ahead.",
       picture: {
         src: "/hand-lamp.webp",
         alt: "A white lamp casts a pool of light on the grass beside Swift.",

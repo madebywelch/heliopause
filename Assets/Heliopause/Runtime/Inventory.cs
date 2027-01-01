@@ -230,6 +230,31 @@ namespace Heliopause
 
         internal void Stow() => equipped=Tool.None;
 
+        // The scanner clears its live reading on release. Keep the find for
+        // the quest while the player changes tools at the same spot.
+        internal string ScannedOre { get; private set; }
+        internal float ScanDistance { get; private set; }
+        (int world,double latitude,double longitude) scanSite;
+
+        void RememberOre(Expedition game)
+        {
+            if(ScannedOre==null && !Scanner.Assay.HasValue) return;
+            if(!OnFoot(game) || !game.Outside || game.InOrbit || Function is not (Tool.Detector or Tool.Mover) ||
+                !game.Standing(out int world,out double latitude,out double longitude))
+            {
+                ScannedOre=null;
+                return;
+            }
+            if(Scanner.Assay.HasValue)
+            {
+                ScannedOre=Scanner.Name;
+                ScanDistance=Scanner.Distance;
+                scanSite=(world,latitude,longitude);
+            }
+            else if(world!=scanSite.world || Expedition.Course(game,latitude,longitude,scanSite.latitude,scanSite.longitude).magnitude>GroundTool.Range)
+                ScannedOre=null;
+        }
+
         internal void Tick(Expedition game,float dt)
         {
             if(counted!=Store.Revision)
@@ -242,17 +267,20 @@ namespace Heliopause
                 equipped=Tool.None;
                 transferEnd=0;
                 Scoped=false;
+                ScannedOre=null;
                 if(Scanner.Operating) Scanner.Reset();
                 return;
             }
             if(Open && CheckStores()) { RefreshSuit(game); LayCrates(); }
             if(ScannerEquipped && !Open && Handy(game)) Scanner.Tick(game,dt);
             else if(Scanner.Operating) Scanner.Reset();
+            RememberOre(game);
         }
 
         internal void Reset()
         {
             Hide();
+            ScannedOre=null;
             LoadBelt();
             transferEnd=0;
             equipped=Tool.None;
