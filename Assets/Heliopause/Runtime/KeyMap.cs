@@ -345,7 +345,53 @@ namespace Heliopause
         internal static bool Shift(Keyboard board) =>
             board.shiftKey.isPressed || held[(int)Key.LeftShift] || held[(int)Key.RightShift];
 
-        internal static string Name(Key key) => key switch
+        // Key is a physical position. Unity refreshes KeyControl.displayName
+        // when the OS layout changes, even on the same keyboard.
+        static readonly Dictionary<Key,string> legends=new();
+        static readonly string[] printed=new string[Size];
+        static Font legendFont;
+        static int legendFrame=-1;
+        internal static int LegendRevision { get; private set; }
+
+        internal static void ReadLegends(Font font)
+        {
+            if(legendFrame==Time.frameCount) return;
+            legendFrame=Time.frameCount;
+            var board=Keyboard.current;
+            bool refresh=legendFont!=font;
+            legendFont=font;
+            for(Key key=Key.A;key<=Key.Z;key++) Read(key);
+            for(Key key=Key.Backquote;key<=Key.Equals;key++) Read(key);
+
+            void Read(Key key)
+            {
+                string label=board?[key]?.displayName;
+                if(!refresh && printed[(int)key]==label) return;
+                printed[(int)key]=label;
+                Legend(key,label,font);
+            }
+        }
+
+        internal static void Legend(Key key,string label,Font font)
+        {
+            // Ignore descriptive names, dead keys without a mark and missing glyphs.
+            string name=null;
+            if(label?.Length==1)
+            {
+                char c=char.ToUpperInvariant(label[0]);
+                if(c is >= '!' and <= '~' || (char.IsLetterOrDigit(c) || char.IsPunctuation(c) || char.IsSymbol(c))
+                    && c!='\uFFFD' && font && font.HasCharacter(c))
+                    name=c.ToString();
+            }
+            if(name==null || name==DefaultName(key)) legends.Remove(key);
+            else legends[key]=name;
+            told.Clear();
+            LegendRevision++;
+        }
+
+        internal static string Name(Key key) => legends.TryGetValue(key,out var name)?name:DefaultName(key);
+
+        static string DefaultName(Key key) => key switch
         {
             Key.LeftShift => "Shift", Key.RightShift => "Right Shift",
             Key.LeftCtrl => "Ctrl", Key.RightCtrl => "Right Ctrl",
@@ -382,17 +428,17 @@ namespace Heliopause
         internal static readonly string Arrows=VerticalArrows+HorizontalArrows;
 
         // For the glass panels, which know their keys by name.
-        internal static string Now(Place place,string key) => Changed ? Now(place,Enum.Parse<Key>(key,true)) : key;
+        internal static string Now(Place place,string key) => Now(place,Enum.Parse<Key>(key,true));
 
         // A key in a hint stands alone: after a verb, at the start, or behind a
         // slash or a gap, and before a gap, a slash or what it does. Single
         // letters that mean something else, such as N 040, never look like that.
-        const string After=@"(?<=\b(?:[Pp]ress|PRESS|[Hh]old|HOLD|[Uu]se|[Tt]hen|[Oo]r|[Aa]nd|[Ww]ith) )",
+        const string After=@"(?<=\b(?:[Pp]ress|PRESS|[Tt]ap|TAP|[Hh]old|HOLD|[Uu]se|[Tt]hen|[Oo]r|[Aa]nd|[Ww]ith) )",
             Before=@"(?<=^|[/\[] +|  |[.,:] |\b(?:Option|Alt) \+ )", Word="(?:Space|SPACE|Shift|SHIFT|Ctrl|Option|Opt|Tab|TAB|F1|F2|F4)";
         internal const char Told='\u2060';
         // What key names need beyond the letters every screen has.
         internal const string Signs="[]\\;',.-=`/+*";
-        static string Pattern(string words) => After+@"(?:[A-Z`]|"+words+@")(?![\w/])|"+Before+words+@"(?![\w])|"+
+        static string Pattern(string words) => @"(?<movement>\bW *A *S *D\b)|"+After+@"(?:[A-Z`]|"+words+@")(?![\w/])|"+Before+words+@"(?![\w])|"+
             Before+@"(?:[B-Z](?=  | /| \]|$(?<=/ *.)| [a-z]| TO | AT | BRAKES)(?! / MAX)|A(?=  | / ))";
         static readonly Regex hint=new(Pattern(Word),RegexOptions.CultureInvariant);
         static readonly Regex drawnHint=new(Pattern("(?:"+Word+"|F5|Esc|Enter|Wheel|[Cc]lick|[Ll]eft[- ](?:click|button)|[Rr]ight[- ](?:click|button))"),RegexOptions.CultureInvariant);
@@ -403,8 +449,8 @@ namespace Heliopause
         // The text as it should read with the keys the player chose.
         internal static string Tell(string text)
         {
-            if(!Changed && !FlightSettings.Windows || string.IsNullOrEmpty(text) || text[0]==Told) return text;
-            if(!Changed) return Alt(text);
+            if(string.IsNullOrEmpty(text) || text[0]==Told) return text;
+            if(!Changed && legends.Count==0) return Alt(text);
             if(told.TryGetValue(text,out var known)) return known;
             // Hints with running numbers in them would fill the memory.
             if(told.Count>400) told.Clear();
@@ -416,11 +462,22 @@ namespace Heliopause
             if(string.IsNullOrEmpty(text) || text[0]==Told) return text;
             if(caps.TryGetValue(text,out var known)) return known;
             if(caps.Count>400) caps.Clear();
-            return caps[text]=Tell(text,here==Place.Off ? seat : here,true);
+            return caps[text]=Alt(Tell(text,here==Place.Off ? seat : here,true));
         }
 
         internal static string Tell(string text,Place place,bool draw=false) => (draw?drawnHint:hint).Replace(text,m =>
         {
+            if(m.Groups["movement"].Success)
+            {
+                var movement=new StringBuilder();
+                foreach(char c in m.Value)
+                {
+                    if(c==' ') { movement.Append(c); continue; }
+                    var physical=Under(place,Key.A+(c-'A'));
+                    movement.Append(draw?Hands.Sign(physical).ToString():Name(physical));
+                }
+                return movement.ToString();
+            }
             if(draw)
             {
                 switch(m.Value.ToLowerInvariant())
@@ -444,22 +501,36 @@ namespace Heliopause
                 "TAB" => Key.Tab, "F1" => Key.F1, "F2" => Key.F2, "F4" => Key.F4, "F5" => Key.F5, var letter => Key.A+(letter[0]-'A')
             };
             if(draw) return Hands.Sign(Under(there,key)).ToString();
-            for(int i=0;i<Deeds.Length;i++)
-                if(Deeds[i].Normal==key && (Deeds[i].Place==there || Deeds[i].Place==Place.Everywhere))
-                {
-                    if(bound[i]==key) return m.Value;
-                    string name=Name(bound[i]);
-                    // Painted labels are in capitals, sentences are not.
-                    return m.Length>1 && m.Value==m.Value.ToUpperInvariant() || text==text.ToUpperInvariant() ? name.ToUpperInvariant() : name;
-                }
-            return m.Value;
+            var actual=Under(there,key);
+            if(actual==key && !legends.ContainsKey(key)) return m.Value;
+            string name=Name(actual);
+            // Painted labels are in capitals, sentences are not.
+            return m.Length>1 && m.Value==m.Value.ToUpperInvariant() || text==text.ToUpperInvariant() ? name.ToUpperInvariant() : name;
         });
+
+        // An article can cover several seats. Translate its default positions
+        // without applying the bindings of whichever seat opened the book.
+        static readonly Regex guideKeys=new(@"\bWASD\b|(?<=\b(?:[Pp]ress|[Hh]old|[Tt]ap|[Rr]elease|[Ww]ith|[Uu]se|[Tt]hen|[Oo]n|Alt \+|Option \+) )[A-Z]\b",
+            RegexOptions.CultureInvariant);
+        internal static string Guide(string text) => legends.Count==0 || string.IsNullOrEmpty(text)?text:
+            guideKeys.Replace(text,m=>m.Value=="WASD"?Name(Key.W)+Name(Key.A)+Name(Key.S)+Name(Key.D):Name(Key.A+(m.Value[0]-'A')));
 
         // The hints are written for a Mac. A keyboard for Windows prints Alt on
         // that key. Most texts do not name it and cost one search.
         static readonly Regex option=new(@"\b(?:Option|OPTION|Opt)\b",RegexOptions.CultureInvariant);
-        internal static string Alt(string text) => !FlightSettings.Windows || text.IndexOf("opt",StringComparison.OrdinalIgnoreCase)<0 ? text :
+        static string Alt(string text) => FlightSettings.Windows ? WindowsAlt(text) : text;
+        static string WindowsAlt(string text) => text.IndexOf("opt",StringComparison.OrdinalIgnoreCase)<0 ? text :
             option.Replace(text,m=>m.Value=="OPTION"?"ALT":"Alt");
+
+        // The shared guide and change log sometimes give both shortcuts.
+        // Choose the Windows one before replacing standalone key names.
+        internal static string WindowsHint(string text) => WindowsAlt(text
+            .Replace("Alt+Enter or Ctrl+Cmd+F on Mac","Alt+Enter")
+            .Replace("Option+E on Mac or Alt+E on Windows","Alt+E")
+            .Replace("Option + E on Mac or Alt + E on Windows","Alt + E")
+            .Replace("Option + E or Alt + E","Alt + E")
+            .Replace("Alt or Option","Alt")
+            .Replace("Option or Alt","Alt"));
 
         static bool Ends(string text,int at) => text[at] is '/' or ',' || text[at]=='.' && (at+1==text.Length || text[at+1]==' ');
     }

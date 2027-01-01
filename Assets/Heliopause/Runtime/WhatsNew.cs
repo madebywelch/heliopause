@@ -60,7 +60,13 @@ namespace Heliopause
 
         void Prepare()
         {
-            builds??=Read(Source);
+            if(builds==null)
+            {
+                builds=Read(Source);
+                if(FlightSettings.Windows)
+                    foreach(var (_,lines) in builds)
+                        for(int i=0;i<lines.Count;i++) lines[i]=KeyMap.WindowsHint(lines[i]);
+            }
             text??=new GUIStyle(GUI.skin.label){ wordWrap=true, alignment=TextAnchor.UpperLeft };
         }
 
@@ -78,7 +84,7 @@ namespace Heliopause
                 for(int j=startLine;j<lines.Count;j++)
                 {
                     // Keep each change on one page, even when it wraps.
-                    float bottom=Line(x,y,"·   "+KeyMap.Alt(lines[j]),17,Frost,true,
+                    float bottom=Line(x,y,"·   "+lines[j],17,Frost,true,
                         j==startLine?float.PositiveInfinity:limit,510);
                     if(bottom>limit && j>startLine) { nextLine=j; break; }
                     y=bottom+10;
@@ -117,7 +123,7 @@ namespace Heliopause
                 float top=Line(left+14,y+4,heading,14,color,false);
                 for(int j=0;j<entry.lines.Count;j++)
                 {
-                    float bottom=Line(left+24,top,"·  "+KeyMap.Alt(entry.lines[j]),14,Frost,draw,limit);
+                    float bottom=Line(left+24,top,"·  "+entry.lines[j],14,Frost,draw,limit);
                     if(bottom>limit) return y;
                     if(j==0 && draw) Line(left+14,y+4,heading,14,color,true);
                     y=top=bottom;

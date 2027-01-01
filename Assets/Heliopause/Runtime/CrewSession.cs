@@ -777,11 +777,12 @@ namespace Heliopause
         void Exchange(float dt)
         {
             double now=Time.unscaledTimeAsDouble;
-            if(!core.Due(now,CrewLimits.Upload)) { PresentReplicas(dt,false); return; }
-            bool cargo=Me!=null && NewFreight();
+            if(!core.Due(now,CrewLimits.Upload,IsHost)) { PresentReplicas(dt,false); return; }
+            bool publish=core.PublishChannels;
+            bool cargo=publish && Me!=null && NewFreight();
             // An optional sign-in can finish after the greeting. Publish the
             // change through the reliable roster path without delaying play.
-            if(IsHost)
+            if(IsHost && publish)
             {
                 if(Me!=null && Me.Name!=Name && ValidName(Name))
                 {
@@ -790,9 +791,9 @@ namespace Heliopause
                 }
                 core.ExchangeRoster(cargo,SharedWeather,LandingSite.Berths);
             }
-            else if(cargo || core.rosterDue || sentName!=Name && ValidName(Name)) SendCargo();
+            else if(!IsHost && (cargo || core.rosterDue || sentName!=Name && ValidName(Name))) SendCargo();
             PublishFrames();
-            PresentReplicas(dt,true);
+            PresentReplicas(dt,publish,sendFacts:IsHost);
             link?.Push();
         }
 

@@ -14,7 +14,13 @@ namespace Heliopause
     internal sealed partial class Almanac
     {
         static readonly string keyboardHint=$"{KeyMap.Arrows}   Choose       {KeyMap.Cap("Backspace")}   Erase       {KeyMap.Cap("Tab")}   Done";
-        internal sealed class Picture { public string src,alt,large; }
+        internal sealed class Picture
+        {
+            public string src,alt,large;
+            // Catalogue paths never change. Only extract the resource name on first use.
+            string resource;
+            internal string Resource => resource??=Path.GetFileNameWithoutExtension(src);
+        }
         internal sealed class Figures { public string[] columns; public string[][] rows; }
         internal sealed class Section { public string id,heading,text; public Picture picture; public Figures table; }
         internal sealed class Entry
@@ -61,6 +67,8 @@ namespace Heliopause
                         string.IsNullOrWhiteSpace(e.kind) || e.summary==null || e.names==null || e.links==null ||
                         e.links.Any(x=>x==null) || e.facts==null || e.facts.Any(f=>f==null || f.Length<2) ||
                         e.sections==null || e.sections.Any(s=>s?.heading==null || s.text==null)) return;
+                    if(FlightSettings.Windows)
+                        foreach(var section in e.sections) section.text=KeyMap.WindowsHint(section.text);
                     index.Add(e.id,e);
                     e.Search=string.Join(" ",new[]{e.name,e.kind,e.Label,e.summary,e.action}.Concat(e.names)
                         .Concat(e.facts.SelectMany(f=>f)).Concat(e.sections.Select(s=>s.heading)));
@@ -87,6 +95,7 @@ namespace Heliopause
                     buildNote="From build "+build+".";
                 Filter("");
                 Catalogue();
+                PrepareLinks();
             }
             catch(Exception ex) when(ex is JsonException or ArgumentException or OverflowException or InvalidCastException)
             {
@@ -234,6 +243,13 @@ namespace Heliopause
         bool keys,clickHeld;
         float limit;
         GUIStyle face;
+        // CalcSize and CalcHeight consume their arguments synchronously.
+        readonly GUIContent measureText=new();
+        GUIContent MeasureText(string text)
+        {
+            measureText.text=text;
+            return measureText;
+        }
         readonly Dictionary<string,Texture2D> pictures=new();
         static float Scale => Instruments.WindowScale;
         static Vector2 Origin => new Vector2(Screen.width/Scale-Width,Instruments.WindowHeight/Scale-Height)*.5f;
@@ -382,7 +398,7 @@ namespace Heliopause
             face.fontSize=size;
             face.wordWrap=wrap;
             face.normal.textColor=color;
-            float height=wrap ? face.CalcHeight(new GUIContent(message),width) : size+9;
+            float height=wrap ? face.CalcHeight(MeasureText(message),width) : size+9;
             GUI.Label(new Rect(x,y,width,height),message,face);
             return y+height;
         }
@@ -391,7 +407,7 @@ namespace Heliopause
         internal Texture2D Texture(Picture p)
         {
             if(string.IsNullOrEmpty(p?.src) || p.src.Contains('\0')) return null;
-            string name=Path.GetFileNameWithoutExtension(p.src);
+            string name=p.Resource;
             if(string.IsNullOrEmpty(name)) return null;
             if(!pictures.TryGetValue(name,out var texture) && loading<3)
             {
@@ -427,7 +443,7 @@ namespace Heliopause
             largeTried=true;
             if(string.IsNullOrEmpty(photo.large) || photo.large.Contains('\0')) return preview;
             string name=Path.GetFileNameWithoutExtension(photo.large);
-            if(string.IsNullOrEmpty(name) || string.Equals(name,Path.GetFileNameWithoutExtension(photo.src),
+            if(string.IsNullOrEmpty(name) || string.Equals(name,photo.Resource,
                 StringComparison.OrdinalIgnoreCase)) return preview;
 
             largePending=true;
@@ -520,7 +536,7 @@ namespace Heliopause
                 else
                 {
                     face.fontSize=18;
-                    if(face.CalcSize(new GUIContent(input)).x>812) face.alignment=TextAnchor.UpperRight;
+                    if(face.CalcSize(MeasureText(input)).x>812) face.alignment=TextAnchor.UpperRight;
                     Text(250,30,812,input,18,empty?Rain:Porcelain);
                     face.alignment=TextAnchor.UpperLeft;
                 }
@@ -633,10 +649,18 @@ namespace Heliopause
                 var s=e.sections[i];
                 y+=26;
                 if(measuring) anchors[i]=y+scroll;
+                // Keep the first layout for jumps and links. A section outside
+                // the viewport needs neither text measurement nor drawing.
+                else if(y>=height || anchors[i+1]<=scroll)
+                {
+                    y=anchors[i+1]-scroll-26;
+                    continue;
+                }
                 y=LinkedText(0,y,width,s.heading,24,Sounding,true)+10;
                 y=(tables[i]!=null?Table(tables[i],y,s.id=="all-ores"):LinkedText(0,y,width,s.text,18,Porcelain,true))+18;
                 Show(s.picture);
             }
+            if(measuring) anchors[^1]=y+scroll+26;
             RelatedCards(e,ref y);
             DrawLinks();
             GUI.EndGroup();

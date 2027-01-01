@@ -400,6 +400,8 @@ namespace Heliopause
             Refused();
         }
 
+        double warmAfter;
+
         public void SetPaused(bool value)
         {
             pointer.Release();
@@ -414,6 +416,7 @@ namespace Heliopause
             AudioListener.pause=value && !Pack.Open;
             mouseAim=Vector2.zero;
             Paused = value;
+            if(Halted) warmAfter=Time.unscaledTimeAsDouble+1;
             if(value) { weather.DebugPanel.Close(this); Map.Close(); }
             Time.timeScale = value && !Pack.Open && Crew?.Active!=true ? 0 : 1;
             SetPointer(value);
@@ -634,9 +637,16 @@ namespace Heliopause
                 if(!Paused || Crew.Active) Simulate(null,Time.deltaTime);
                 return;
             }
-            // A cold Metal state can block a frame for seconds. A report is
-            // active text input even though the world is paused.
-            if(Halted && !AtTitle && !Crew.Active && !Reporting) Pipelines.Build(0);
+            // A cold graphics state can block the next input. Only use a quiet
+            // pause, never a report, the book or an automatic quality trial.
+            if(Halted && !AtTitle && !Crew.Active)
+            {
+                double now=Time.unscaledTimeAsDouble;
+                if(Reading || PictureOptions.Racing || Heliopause.Hands.Stirring || Heliopause.Hands.Scroll!=0 ||
+                    hands.Down(Act.PrevPage) || hands.Down(Act.NextPage) || Reporting)
+                    warmAfter=now+1;
+                else if(now>=warmAfter) Pipelines.Build(0);
+            }
             if(Lost) SetPointer(true);
             if(Reading || Book!=null && k?.Down(Act.Almanac)==true && !Writing && !GetComponent<Instruments>().Capturing)
             {
@@ -978,6 +988,7 @@ namespace Heliopause
                 else TendSand(k);
             }
             AnswerMissedUse(k.Down(Act.Use));
+            OfferGroundPickup(k,dt);
             Simulate(k,dt,focus==Use.Sleep && (k.Held(Act.Use) || k.Held(Act.Click)) &&
                 (Fauna.SleepProgress>0 || k.Down(Act.Use) || k.Down(Act.Click)));
         }
@@ -1108,6 +1119,28 @@ namespace Heliopause
             if(Feet.EdgeInReach && Seat==Station.Walking && !ChangingSeat && !Exterior) Prompt="Space   Climb"+(Prompt.Length>0 ? "      "+Prompt : "");
             if(Feet.RungsAhead && Seat==Station.Walking && !ChangingSeat && !Exterior) Prompt="W   Climb"+(Prompt.Length>0 ? "      "+Prompt : "");
             if(!ChangingSeat && !Exterior && (called>0 && Outside || Walk.Left || Fall.Loose || (Fall.Afoot || Astray) && focus==Use.None)) OfferReturn();
+        }
+
+        // Show the existing call after pushing against an obstacle. A walker
+        // stuck in a wider pit can also start it at rest without hitting a wall.
+        float blockedWalk;
+        void OfferGroundPickup(Hands k,float dt)
+        {
+            if(!Inventory.OnFoot(this) || InOrbit || Hovering || WaterSite || !Outside ||
+                Walk.Floating || Feet.OnBack || Feet.Climbing || Feet.Swimming || !Feet.Grounded || Feet.Pace>.1f)
+            {
+                blockedWalk=0;
+                return;
+            }
+            if(k.Walk.sqrMagnitude>.25f) blockedWalk+=dt;
+            bool start=k.Down(Act.Use) && k.Held(Act.Use);
+            if(blockedWalk<2 && !start) return;
+            if(focus!=Use.None || Prompt.Length!=0 || Target!=null || !BareHands || Build.Active ||
+                CraneInHand || Pack.Open || ActionChoices || k.ActionPending || k.ActionReleased) return;
+            // Only start here, after every aimed action has had first refusal.
+            // Focus keeps the call until release or pickup on subsequent frames.
+            OfferReturn();
+            if(start) Call(true,dt);
         }
 
         // In the water beside a ship that floats, and clear of her.

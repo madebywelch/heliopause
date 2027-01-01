@@ -199,7 +199,7 @@ namespace Heliopause
                 Word(end-12)==0 && Word(end-8)==0x49454e44 && Word(end-4)==0xae426082;
         }
 
-        byte[] ReadFrame()
+        byte[] ReadFrame(byte[] expected=null)
         {
             try
             {
@@ -211,6 +211,20 @@ namespace Heliopause
                 stream.Seek(-12,SeekOrigin.End);
                 if(reader.ReadUInt32()!=0 || reader.ReadUInt32()!=0x444e4549 || reader.ReadUInt32()!=0x826042ae) return null;
                 stream.Position=0;
+                // On review we already hold a complete capture. Compare every
+                // byte without allocating a second PNG alongside the decode.
+                if(expected!=null)
+                {
+                    if(expected.Length!=length) return null;
+                    var buffer=new byte[Math.Min(32768,expected.Length)];
+                    for(int offset=0;offset<expected.Length;)
+                    {
+                        int read=stream.Read(buffer,0,Math.Min(buffer.Length,expected.Length-offset));
+                        if(read==0 || !expected.AsSpan(offset,read).SequenceEqual(buffer.AsSpan(0,read))) return null;
+                        offset+=read;
+                    }
+                    return stream.Length==length?expected:null;
+                }
                 var bytes=reader.ReadBytes((int)length);
                 return bytes.Length==length && stream.Length==length?bytes:null;
             }
@@ -245,7 +259,7 @@ namespace Heliopause
             Texture2D picture=null;
             try
             {
-                if(!source.AsSpan().SequenceEqual(ReadFrame())) return false;
+                if(source==null || ReadFrame(source)!=source) return false;
                 picture=new Texture2D(2,2,TextureFormat.RGB24,false);
                 if(!picture.LoadImage(source)) return false;
                 float fit=Mathf.Min(1,Mathf.Min(1920f/picture.width,1080f/picture.height));

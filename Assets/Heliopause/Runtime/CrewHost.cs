@@ -25,11 +25,14 @@ namespace Heliopause
         }
 
         readonly Output output;
-        const float SnapshotInterval=1f/15f;
+        const double SnapshotInterval=1d/15;
         internal const float JoinTimeout=15;
         const double LoadTimeout=60;
         internal bool urgent,rosterDue;
-        double due;
+        const int Phases=4;
+        readonly double[] due=new double[Phases];
+        int phases;
+        internal bool PublishChannels { get; private set; }
         // The first byte of every message. The three used before admission
         // keep their numbers for good. See CrewHello.
         internal enum Kind : byte { Hello=1, Welcome, Refusal, Cargo, Roster, Snapshot, Probe, Request, Answer, Replica=11, Bye, CircuitCheck, LegacySettlement, ChangeShip }
@@ -179,7 +182,12 @@ namespace Heliopause
             Pilots=roster;
             Rouse(pilot);
             Survey();
-            foreach(var member in members.Values) member.Near.Due=double.NegativeInfinity;
+            foreach(var entry in members)
+            {
+                var member=entry.Value;
+                if(interest.InSight(entry.Key,pilot.Peer)) member.Near.Due=double.NegativeInfinity;
+                else member.Facts.Arrivals.Add(pilot.Peer);
+            }
             output.Arrived(pilot,false);
             urgent=rosterDue=true;
         }
@@ -229,16 +237,37 @@ namespace Heliopause
             Refuse(late,CrewRefusal.Timeout);
         }
 
-        internal bool Due(double now,double upload)
+        bool Serving(int peer) => (phases & (1<<(peer%Phases)))!=0;
+
+        internal bool Due(double now,double upload,bool host=true)
         {
-            if(now<due && !urgent) return false;
-            // Count from when this was due, not from the frame that got to it.
-            // Otherwise 15 a second becomes 12 at 36 frames a second.
-            if(now>=due) due=due+SnapshotInterval>now ? due+SnapshotInterval : now+SnapshotInterval;
+            // Phase zero also clocks the roster, contacts and guest sends.
+            // At lower frame rates several groups can fall due together.
+            int groups=host ? Phases : 1;
+            if(due[0]==0)
+                for(int i=0;i<groups;i++) due[i]=now+i*SnapshotInterval/groups;
+            phases=0;
+            for(int i=0;i<groups;i++)
+            {
+                if(now+1e-7<due[i]) continue;
+                phases|=1<<i;
+                // Keep the spacing even after a hitch. Send only the latest pose.
+                due[i]+=SnapshotInterval*(1+Math.Floor((now+1e-7-due[i])/SnapshotInterval));
+            }
+            if(phases==0 && !urgent) return false;
+            if(urgent || !host) phases=(1<<Phases)-1;
             urgent=false;
-            history.Tick(now,upload);
-            foreach(var member in members.Values) member.Budget.Tick(now,output.Backlog(member.Socket),upload/members.Count);
-            return true;
+            PublishChannels=Serving(0);
+            bool any=PublishChannels;
+            foreach(var entry in members)
+            {
+                if(!Serving(entry.Key)) continue;
+                any=true;
+                var member=entry.Value;
+                member.Budget.Tick(now,output.Backlog(member.Socket),upload/members.Count);
+            }
+            if(any) history.Tick(now,upload);
+            return any;
         }
 
         internal void Transmit(Member member,ReadOnlySpan<byte> bytes)
@@ -288,7 +317,7 @@ namespace Heliopause
             foreach(var pilot in Pilots) if(pilot.Heard) frames.Observe(pilot.Peer,pilot.Frame,now);
             listeners.Clear();
             foreach(var entry in members)
-                if(Find(entry.Key)!=null && entry.Value.Roster.Pending.Count==0) listeners.Add((entry.Key,entry.Value));
+                if(Serving(entry.Key) && Find(entry.Key)!=null && entry.Value.Roster.Pending.Count==0) listeners.Add((entry.Key,entry.Value));
             interest.Ready();
             frames.Ready(now);
             Dispatch(now,null);
@@ -341,7 +370,7 @@ namespace Heliopause
             foreach(var pilot in Pilots) facts.Prepare(pilot.Peer);
             listeners.Clear();
             foreach(var entry in members)
-                if(Joined(entry.Value) && entry.Value.Roster.Pending.Count==0) listeners.Add((entry.Key,entry.Value));
+                if(Serving(entry.Key) && Joined(entry.Value) && entry.Value.Roster.Pending.Count==0) listeners.Add((entry.Key,entry.Value));
             Dispatch(now,facts);
             foreach(var (_,member) in listeners)
             {

@@ -230,8 +230,34 @@ namespace Heliopause
 
         static void CheckKeys()
         {
+            Require(KeyMap.WindowsHint("Hold Alt or Option at the helm")=="Hold Alt at the helm" &&
+                KeyMap.WindowsHint("Press Option + E on Mac or Alt + E on Windows.")=="Press Alt + E." &&
+                KeyMap.WindowsHint("Alt+Enter or Ctrl+Cmd+F on Mac")=="Alt+Enter" &&
+                KeyMap.WindowsHint("Options / OPTION / Opt / Right Option")=="Options / ALT / Alt / Right Alt",
+                "shared hints give one Windows shortcut and keep the controller Options button");
             var s=new FlightSettings();
             KeyMap.Load(s);
+            KeyMap.Legend(Key.W,"z",null);
+            KeyMap.Legend(Key.A,"q",null);
+            Require(KeyMap.Name(Key.W)=="Z" && KeyMap.Tell("Hold W to go")=="Hold Z to go" &&
+                KeyMap.Guide("Walk with WASD. A door.")=="Walk with ZQSD. A door." &&
+                Hands.Spell(KeyMap.Caps("W A S D   Move"),true)=="Z Q S D   Move","AZERTY names the same physical movement keys");
+            KeyMap.Legend(Key.W,null,null);
+            KeyMap.Legend(Key.A,"",null);
+            Require(KeyMap.Tell("Hold W to go")=="Hold W to go" && KeyMap.Name(Key.A)=="A","missing keyboard clears cached prose");
+            KeyMap.Legend(Key.Z,"Y",null);
+            KeyMap.Legend(Key.Y,"Z",null);
+            Require(KeyMap.Tell("Press Z then Y")=="Press Y then Z","QWERTZ changes each letter once");
+            KeyMap.Legend(Key.Z,null,null);
+            KeyMap.Legend(Key.Y,null,null);
+            KeyMap.Legend(Key.Semicolon,",",null);
+            Require(KeyMap.Assign(s,Deed("foot.use"),Key.Semicolon)==null && s.keys=="foot.use=Semicolon" &&
+                KeyMap.Tell("Press E")=="Press ," && Hands.Spell(KeyMap.Cap(KeyMap.Place.Foot,"E"),true)==",",
+                "rebound punctuation keeps its physical save name");
+            KeyMap.Legend(Key.Semicolon,"ö",null);
+            Require(KeyMap.Tell("Press E")== "Press ;","no font for a glyph falls back to the physical label");
+            KeyMap.Legend(Key.Semicolon,null,null);
+            KeyMap.Reset(s);
             Require(KeyMap.Assign(s,Deed("foot.use"),Key.R)==null && s.keys=="foot.use=R;foot.hose=E","a taken key swaps places");
             Require(KeyMap.Cap(KeyMap.Place.Foot,"E")==Hands.Sign(Key.R).ToString() && Hands.Spell(KeyMap.Cap(KeyMap.Place.Foot,"E")+"   Open",true)=="R   Open",
                 "a drawn cap shows the key the player chose");

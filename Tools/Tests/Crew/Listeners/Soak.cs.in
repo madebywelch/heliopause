@@ -28,6 +28,79 @@ namespace Heliopause
         }
         sealed class Guest { internal CrewSnapshots Out=new(); internal CrewSnapshots.Link Here=new(true); }
 
+        // Moving square at 60 updates/s. Guests sample at 15 Hz. Decode outside
+        // the timer and check against the owner's motion at the reported epoch.
+        static void Cadence(CrewHost host,Line line,Dictionary<int,Guest> guests,int seconds)
+        {
+            int count=guests.Count;
+            var seen=new int[count+1];
+            var last=new int[count+1];
+            var views=new CrewPilot[count+1][];
+            foreach(int i in guests.Keys) views[i]=new CrewPilot[count+1];
+            var news=new List<CrewSnapshots.Update>();
+            var times=new List<double>();
+            var facts=new CrewFacts(new[]{0f,100f});
+            int gap=0,channels=0;
+            double error=0;
+            const int warm=180;
+            for(int step=0;step<warm+seconds*60;step++)
+            {
+                double t=10000+step/60d;
+                if(step%4==0)
+                    foreach(var (i,g) in guests)
+                    {
+                        var pilot=host.Find(i);
+                        g.Out.Observe(i,Square(i,t,false));
+                        var up=g.Out.Write(g.Here,t,6);
+                        if(up.Length!=0)
+                        {
+                            if(host.frames.Read(host.members[i].Frames,up.ToArray(),host.Find,news)!=CrewSnapshots.Result.Applied) throw new("uplink");
+                            foreach(var u in news) { pilot.Frame=u.Frame; pilot.Heard=true; }
+                        }
+                        if((step/4+i)%15==0) facts.Keep(1,0,i,new byte[]{11,1,(byte)i,(byte)(i>>8),(byte)step},false);
+                    }
+                line.Last.Clear();
+                long start=Stopwatch.GetTimestamp();
+                bool due=host.Due(t,12.5e6);
+                if(due)
+                {
+                    host.Survey();
+                    host.PublishFrames(t);
+#if NEW
+                    if(host.PublishChannels && step>=warm) channels++;
+#else
+                    if(step>=warm) channels++;
+#endif
+                }
+                long elapsed=Stopwatch.GetTimestamp()-start;
+                if(step==0 && line.Last.Count!=count) throw new("urgent");
+                foreach(var (i,b) in line.Last)
+                {
+                    var g=guests[i];
+                    CrewPilot Find(int id) => views[i][id]??=new CrewPilot { Peer=id };
+                    if(g.Out.Read(g.Here,b,Find,news)!=CrewSnapshots.Result.Applied || news.Count==0) throw new("downlink");
+                    if(step>=warm) { seen[i]++; gap=Math.Max(gap,step-last[i]); }
+                    last[i]=step;
+                    foreach(var u in news)
+                    {
+                        u.Pilot.Frame=u.Frame;
+                        u.Pilot.Heard=true;
+                        var truth=Square(u.Id,u.Frame.Epoch,false);
+                        if((u.Parts&1)!=0) error=Math.Max(error,Place.Distance(Place.Of(truth),Place.Of(u.Frame)));
+                        if(u.Frame.Grounded && (u.Parts&8)!=0) error=Math.Max(error,Place.Distance(truth.Spot,u.Frame.Spot));
+                    }
+                }
+                start=Stopwatch.GetTimestamp();
+                if(due) host.PublishFacts(facts,t);
+                elapsed+=Stopwatch.GetTimestamp()-start;
+                if(step>=warm) times.Add(elapsed*1000d/Stopwatch.Frequency);
+            }
+            times.Sort();
+            Console.WriteLine($"snapshots {seen.Skip(1).Min()}..{seen.Max()} in {seconds}s, gap {gap}/60 s, error {error*1000:F2} mm, median {times[times.Count/2]:F3} ms, p99 {times[(int)(times.Count*.99)]:F3} ms, {line.Bytes} bytes");
+            if(error>.02 || gap>=6 || seen.Skip(1).Any(n=>n!=seconds*15)) throw new("cadence or pose");
+            if(channels!=seconds*15) throw new("channels");
+        }
+
         static void Main(string[] a)
         {
             string layout=a[0]; int count=int.Parse(a[1]),threads=int.Parse(a[2]); double seconds=double.Parse(a[3]);
@@ -49,6 +122,7 @@ namespace Heliopause
             }
             for(int i=1;i<=count;i++) Join(i);
             CrewFrame Truth(int k,double t) => layout=="square" ? Square(k,t,false) : layout=="mixed" && k%3==0 ? Square(k,t,false) : Spread(k,t,false);
+            if(a.Length>4) { Cadence(host,line,guests,(int)seconds); return; }
             var times=new List<double>(); var wire=new CrewWire(); int round=0;
             var sorts=new List<int>();
             var facts=new CrewFacts(new[]{0f,100f});

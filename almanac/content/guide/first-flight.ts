@@ -123,13 +123,13 @@ export default {
     },
     {
       // Runtime/KeyMap.cs (all.outside), Expedition.cs (Act.View), GroundKeep.cs (near).
-      // Tools/Blender/swift/ship.py (yoke), paints.py (yoke web).
+      // Tools/Blender/swift/ship.py (engines, yoke), paints.py (yoke web), hullwork.py (pod_shell).
       heading: "Watch lift-off from outside",
       keywords: ["outside view", "third person", "camera"],
-      body: "At the helm, press V to see the ship from outside. Look for two green fan pods on each side of Swift. Plates are screwed to the arms around each pod. The ground moves more smoothly during lift-off and approach when you’re within 60 m of the ground and flying at 30 m/s or less. After a crash, the camera glides back to the ship. Press V again to return to the cockpit.",
+      body: "At the helm, press V to see the ship from outside. Look for two green fan pods on each side of Swift. Up close, look for the plates screwed to the arms around each pod. Two silver rings clamp the pod above and below two small hinged doors. The ground moves more smoothly during lift-off and approach when you’re within 60 m of the ground and flying at 30 m/s or less. After a crash, the camera glides back to the ship. Press V again to return to the cockpit.",
       picture: {
         src: "/swift-fans.webp",
-        alt: "A cream support curves around a green fan pod beside Swift’s open door.",
+        alt: "A hinged door sits between two silver clamp rings on Swift’s green fan pod.",
       },
     },
     {

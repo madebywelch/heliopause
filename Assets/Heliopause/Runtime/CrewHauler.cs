@@ -245,7 +245,8 @@ namespace Heliopause
                     bool first=gear[i]==null;
                     if(first)
                     {
-                        if(distanceSquared>500*500) continue;
+                        // Legs with channels are posed for the far levels too. Others have meshes to build.
+                        if(rig.Works==null && distanceSquared>500*500) continue;
                         gear[i]=RoundGear.Leg(rig,model,i,false);
                     }
                     bool present=(lostGear&(1<<i))==0;

@@ -1,3 +1,25 @@
+0539
+- Windows warnings now appear only in the guides and help
+- Fewer long pauses when hundreds of pilots gather together
+- Quests and the Almanac do less work when you first open them
+- Hosting a busy dig takes less work when friends join together
+- Distant players put less load on the host when someone joins
+- Builder shows both window frame prices and the colour at 720p
+- Crew servers free up memory when everyone leaves a digging site
+- Vesper herds hear fresh digs nearby and ignore old crew digs
+- A friend's Swift shows folded or broken legs correctly from far away
+- A furnace you take down mid-melt gives its ore back
+- Windows hints and the Almanac show Alt instead of Option
+- Guests can plant on Vesper's dry banks while the host is away
+- Stuck on foot? Hold E or Square with empty hands for pickup
+- After fainting, you skip rooms too hot or cold for your outfit
+- Your right hand grips the power cable plug as you carry it
+- Ore quests no longer send passengers to the helm
+- A full pack still collects ore that fits an existing stack
+- Iron and graphite quests keep guiding you until you pack the ore
+- Key hints and Settings now match your keyboard layout
+- Opening a window while drawing a room cancels the drawing
+
 0538
 - The mining beam cuts where you aim first and skips empty spots
 - Swift shows how to make room in a full furnace without cutting off

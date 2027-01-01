@@ -31,6 +31,7 @@ export default function Layout({ children }: { children: ReactNode }) {
           <div className="flex flex-wrap justify-between gap-2 py-4">
             <a href={`/almanac/builds/${builds[0].number}/`}>Build {builds[0].number}</a>
             <a href="/almanac/launch-help/">Trouble launching?</a>
+            <a href="https://github.com/madebywelch/heliopause">Source on GitHub</a>
             <a href={invite}>Join our Discord</a>
             <a href="#top">Back to top ↑</a>
           </div>

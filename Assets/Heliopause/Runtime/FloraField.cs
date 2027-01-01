@@ -976,10 +976,14 @@ namespace Heliopause
 
         // Wild sedge can send runners onto damp gravel that still supports
         // groundcover. A transplanted plug needs established turf.
-        static bool WildSite(int world,int species,in Habitat habitat) =>
-            habitat.Suitable(species) || species==3 && Highland(world) &&
-            habitat.Suitable(2) && (habitat.Rock>.42f && habitat.Grass>.012f && habitat.Moisture>.60f ||
-                ReliefMap.Revision>=2 && habitat.Grass>.045f && habitat.Moisture>.52f && habitat.Rock<.58f);
+        static bool WildSite(int world,int species,in Habitat habitat)
+        {
+            // Marsh turf can tolerate flooding, but leave river shallows to Pipereed.
+            if(species==3 && habitat.Clearance<0 && RiverTree(world)) return false;
+            return habitat.Suitable(species) || species==3 && Highland(world) &&
+                habitat.Suitable(2) && (habitat.Rock>.42f && habitat.Grass>.012f && habitat.Moisture>.60f ||
+                    ReliefMap.Revision>=2 && habitat.Grass>.045f && habitat.Moisture>.52f && habitat.Rock<.58f);
+        }
 
         static bool GrassPocket(int world,Vector3 point,in Habitat habitat,uint lineageSite,uint state,
             bool meadow,bool flowers,ref float scale,out bool bloom)

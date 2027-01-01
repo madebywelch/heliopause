@@ -1,2 +1,1 @@
-export const installerWarning =
-  "PlayerGames LLC signs the installer. Windows may still warn you or block it. If it does, leave your protection on.";
+export const installerWarning = "Leave protection on and ask for help on Discord.";

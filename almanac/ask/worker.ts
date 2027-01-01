@@ -48,7 +48,7 @@ function reply(
     (/\bmore\s+info\b/i.test(answer) &&
       /\b(?:click|select|choose|press|windows|installer|warning|smartscreen)\b/i.test(answer))
   ) {
-    answer = `${installerWarning} Ask us on Discord.`;
+    answer = installerWarning;
   }
   return Response.json(
     { answer, entries, suggestions },
@@ -156,7 +156,7 @@ export function createWorker(book: Book, guide: Part[] = []) {
         return reply(pages.length ? other : unknown, pages);
       }
       // A warning can appear before the launcher opens. Even without a model,
-      // give the same advice as the download page instead of quoting a crash fix.
+      // give the same advice as launch help instead of quoting a crash fix.
       if (
         /\b(?:smart\s*screen|smart app control|windows protected your pc|unrecognized app)\b/i.test(
           question,
@@ -166,7 +166,7 @@ export function createWorker(book: Book, guide: Part[] = []) {
             question,
           ))
       ) {
-        return reply(`${installerWarning} Ask us on Discord.`, known.has(start) ? [start] : []);
+        return reply(installerWarning, known.has(start) ? [start] : []);
       }
       const prompt = history.length ? JSON.stringify({ history, question }) : question;
       const matches = almanac.pages(question, 4, history);

@@ -7,6 +7,11 @@ namespace Heliopause
 {
     public sealed partial class FloraField
     {
+        // Streamed floor probes also return the bed under a river. Use the
+        // same split and draft as the water atlas at the actual landing point.
+        static bool InRiver(double x,double z,float y) =>
+            RiverTree(0) && y<Waterline(x,z)-OpenOcean.Draft && !DryPit(x,z);
+
         // Land 4 publishes a standing surface but no velocity. Use its local
         // grade as a proxy for scour. Reject the drop to sea datum at the
         // buried edge of the water mesh too.
@@ -30,7 +35,7 @@ namespace Heliopause
             float pocket=BankPocket(x,z);
             float bank=Mathf.InverseLerp(2.4f,.65f,h.Clearance);
             // Low cover holds the running edge. Ferns stand farther back,
-            // and sedge closes the soft, nearly level shallows.
+            // and sedge closes the soft, nearly level bank.
             float fit=species==1 ? Mathf.InverseLerp(.35f,1.1f,h.Clearance) :
                 species==2 ? 1 : QuietMargin(x,z,level) ? 1 : .42f;
             return abundance*Mathf.Lerp(1,pocket*(.28f+1.25f*wet*fit),bank);

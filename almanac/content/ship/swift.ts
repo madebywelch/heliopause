@@ -203,12 +203,12 @@ export default {
       },
     },
     {
-      // Tools/Blender/swift/ship.py hullwork.py (stern_cowl) and livery.py.
+      // Tools/Blender/swift/ship.py (stern_bell), hullwork.py (stern_pocket, stern_cowl).
       heading: "The main engine",
-      body: "Walk around to Swift’s stern. The main engine sits deep inside an oval frame. Four ribs brace the rim against the hull, and two metal rings circle the engine bell inside. Look along the sleeve for rivets at the panel joints and scorched paint near the rim.",
+      body: "Walk around to Swift’s stern. The main engine sits deep inside an oval frame. Four ribs hold the engine bell in place. Look between them for the curved pipes that feed coolant into a ring around the bell.",
       picture: {
-        src: "/0358-sleeve.webp",
-        alt: "Rows of rivets border the cream and green panels around Swift’s engine. The paint darkens to brown beside the silver rim.",
+        src: "/0503-coast.webp",
+        alt: "Four curved pipes meet a metal ring around Swift’s dark engine bell between two orange lights.",
       },
     },
     {
@@ -227,8 +227,8 @@ export default {
       keywords: ["drag", "cut thrust", "losing speed"],
       body: "Release thrust with cruise off and watch the speed fall. The faster Swift moves through the air, the harder the air pushes back. At high speed, flying tail first causes more drag than flying nose first. Cut the engines in a climb and you can still gain height as you slow down. A heavier load lets her coast farther. In vacuum there’s no air drag.",
       picture: {
-        src: "/0503-coast.webp",
-        alt: "Swift’s rear engine is dark between two orange lights.",
+        src: "/0358-sleeve.webp",
+        alt: "Swift’s cream and green engine sleeve ends in a scorched silver rim beside an orange light.",
       },
     },
     {
@@ -238,7 +238,7 @@ export default {
       body: "Hold W with the limiter at MAX to aim for cruise speed low over Vesper. All five ships share that target and can fly faster in level flight high in the atmosphere. At steady power the cabin quiets after 45 seconds. By a minute, engine sound can fall to a quarter. Change power or boost to hear it return.",
       picture: {
         src: "/swift-fans.webp",
-        alt: "Screws hold plates to the arms around Swift’s green fan pod beside the open door.",
+        alt: "A plated arm curves around Swift’s green fan pod. Two silver clamp rings frame a small hinged door.",
       },
     },
   ],

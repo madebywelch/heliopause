@@ -10,7 +10,7 @@ namespace Heliopause
         internal static readonly Color frost = CabinLight.Porcelain, amber = CabinLight.Cabin;
         readonly Color panel = CabinLight.Overlay;
 
-        public const string BuildNumber="0538";
+        public const string BuildNumber="0539";
         const string BuildLabel="Build "+BuildNumber;
         public bool ShowFps { get; private set; } = true;
         WhatsNew news; // Covers the same corner as the list of sounds
@@ -249,6 +249,7 @@ namespace Heliopause
         {
             if(Snapshots.HidingText) return;
             if(KeyMap.ScreenEvent(Event.current)) { Event.current.Use(); return; }
+            KeyMap.ReadLegends(GUI.skin.label.font ?? GUI.skin.font);
             if(game.Reading) { game.Book.Draw(game); WindowMessages(); return; }
             Hands.Begin();
             if(game.QuestsOpen) { DrawQuests(); WindowMessages(); return; }

@@ -41,6 +41,7 @@ namespace Heliopause
         {
             internal GroundField field;
             internal int readers;
+            internal int beat;      // Of the server, when somebody last asked for it
         }
 
         // Four metres of the world and the strokes that still shape them.
@@ -746,9 +747,9 @@ namespace Heliopause
 
         internal static Plot At(int planet,World world,int i,int j)
         {
-            if(world.plots.TryGetValue((i,j),out var plot)) return plot;
+            if(world.plots.TryGetValue((i,j),out var plot)) { plot.beat=beat; return plot; }
             const int around=16/Spacing, side=Chunk/Spacing+2*around+1;
-            plot=new Plot { field=new GroundField { x=i*Chunk/Spacing-around, z=j*Chunk/Spacing-around, side=side,
+            plot=new Plot { beat=beat, field=new GroundField { x=i*Chunk/Spacing-around, z=j*Chunk/Spacing-around, side=side,
                 nodes=new NativeArray<GroundNode>(side*side,Allocator.Persistent,NativeArrayOptions.UninitializedMemory) } };
             for(int b=0;b<side;b++)
             for(int a=0;a<side;a++) plot.field.nodes[b*side+a]=Node(planet,world,plot.field.x+a,plot.field.z+b);
@@ -903,6 +904,38 @@ namespace Heliopause
                 }
                 foreach(var key in done) world.crowded.Remove(key);
             }
+        }
+
+        // A dedicated server draws no ground, so DugGround never tends it there.
+        // Judging needs the same care: thin lists, banks that have come to rest
+        // and no memory for ground that was replaced or that everybody has left.
+        const float Beat=30;
+        static int beat;
+        static float beaten;
+        internal static void Serve()
+        {
+            Tend();
+            bool next=Time.time-beaten>=Beat;
+            if(next) { beat++; beaten=Time.time; }
+            foreach(var pair in worlds)
+            {
+                var world=pair.Value;
+                // A judge asks for the shape at rest anyway. All others get it
+                // once the bank is there, not anew in each update on the way.
+                for(int i=world.sliding.Count-1;i>=0;i--)
+                {
+                    var (id,chunks)=world.sliding[i];
+                    if(Time.time-world.born[id]<=Slide) continue;
+                    foreach(var key in chunks) Refresh(world,key.x,key.z);
+                    world.sliding.RemoveAt(i);
+                }
+                world.dirty.Clear();
+                if(world.news.Count>0) Publish(pair.Key.world,world.news);
+                if(!next) continue;
+                foreach(var key in new List<(int x,int z)>(world.plots.Keys))
+                    if(beat-world.plots[key].beat>1) Refresh(world,key.x,key.z);
+            }
+            Release();
         }
 
         // Pressure signal for the sustained digging check.

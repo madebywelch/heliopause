@@ -742,9 +742,7 @@ Rejoin a running session from the same installation and host address to get your
 
 [Download for Windows](https://dl.playheliopause.com/HeliopauseSetup.exe)
 
-Robert at Made by Welch makes Heliopause. [Source on GitHub](https://github.com/madebywelch/heliopause)
-
-The Windows installer is signed by PlayerGames LLC. If Windows warns you or blocks the installer, keep protection on and [ask us on Discord](https://discord.gg/VMpyR253W8).
+[Source on GitHub](https://github.com/madebywelch/heliopause) · [Discord](https://discord.gg/VMpyR253W8)
 
 You need 64-bit Windows 10 or 11, a graphics card that supports Direct3D 12 feature level 12.1 or Vulkan with an up-to-date driver, and internet access for the first download.
 

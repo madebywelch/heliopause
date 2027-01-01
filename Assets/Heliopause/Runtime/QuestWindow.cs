@@ -123,7 +123,6 @@ namespace Heliopause
         {
             Quest.Copper=>Tool.Box, Quest.Lamp=>Tool.Lamp, _=>Tool.Canister
         };
-        readonly string[] questNames=new string[QuestBits.Order.Length];
         Quest preview;
         bool questAction;
         int firstStep,lastStep;
@@ -151,7 +150,6 @@ namespace Heliopause
             firstStep=0;
             questAction=false;
             game.QuestResultUntil=0;
-            for(int i=0;i<questNames.Length;i++) questNames[i]??=game.QuestText(i).Name;
         }
 
         void PinPreview()
@@ -471,7 +469,7 @@ namespace Heliopause
                 KitRow(row,selected,hover);
                 QuestImage(quest,new Rect(36,row.y+2,48,pitch-7));
                 Text(96,row.y+14,$"{i+1:00}",14,SteelText,36);
-                QuestLabel(137,row.y+11,questNames[(int)quest],18,selected?Brass:Ivory,322);
+                QuestLabel(137,row.y+11,QuestBits.Name(quest),18,selected?Brass:Ivory,322);
                 if(done || pinned && !game.QuestsHidden) QuestSign(484,row.y+27,done);
                 Plain(499,row.y+13,done?game.QuestTick(quest):pinned?game.QuestsHidden?"Hidden":"Current":QuestBits.Optional(quest)?"Optional":"Later",
                     15,done?water:pinned || QuestBits.Optional(quest)?Brass:SteelText,77,TextAnchor.MiddleRight);
@@ -531,7 +529,7 @@ namespace Heliopause
             Text(664,y,"What it takes",18,Ivory,300);
             y+=37;
             int steps=plan.Steps.Length;
-            var heights=new float[steps];
+            System.Span<float> heights=steps<=32?stackalloc float[steps]:new float[steps];
             float total=0;
             for(int i=0;i<steps;i++)
             {
@@ -571,7 +569,7 @@ namespace Heliopause
             {
                 var recipe=new Rect(664,668,289,46);
                 string nextKey=game.Hands.OnPad?Hands.Sign(game.Settings.Physical(Ctx.Menu,Btn.R1)).ToString():KeyMap.Cap("Tab");
-                if(KitButton(recipe,nextKey+"   "+questNames[(int)prior],focus:game.Hands.On(recipe)))
+                if(KitButton(recipe,nextKey+"   "+QuestBits.Name(prior),focus:game.Hands.On(recipe)))
                 {
                     QuestInput(MenuStep.NextPage);
                     return;

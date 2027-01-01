@@ -1,6 +1,6 @@
 import { startupHelp } from "../../../content/guide/first-flight";
 import { invite } from "../../discord";
-import { requirements, WindowsWarning } from "../../guide";
+import { requirements } from "../../guide";
 
 export const metadata = {
   title: "Launch help",
@@ -16,7 +16,7 @@ const symptoms = [
     title: "Windows blocks the installer",
     advice: (
       <p>
-        <WindowsWarning />
+        Leave protection on and <a href={invite}>ask for help on Discord</a>.
       </p>
     ),
   },

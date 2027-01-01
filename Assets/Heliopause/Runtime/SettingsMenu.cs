@@ -536,7 +536,9 @@ namespace Heliopause
         void FixedLine(Row item,Rect r)
         {
             Plain(12,r.y-1,item.title,15,muted,330,TextAnchor.MiddleLeft);
-            Plain(r.xMax-172,r.y-1,item.follows && KeyMap.Changed?KeyMap.Tell(item.always,KeyMap.Place.Foot):item.always,14,muted,160,TextAnchor.MiddleCenter);
+            string keys=item.always;
+            if(item.follows) keys=keys.Length==1?KeyMap.Now(KeyMap.Place.Foot,keys):KeyMap.Tell(keys,KeyMap.Place.Foot);
+            Plain(r.xMax-172,r.y-1,keys,14,muted,160,TextAnchor.MiddleCenter);
         }
 
         // The same name the multiplayer menu asks for.

@@ -9,6 +9,7 @@ namespace Heliopause
     // the rules that hold for them also hold for the legs.
     class TurnstoneLeg : GearLeg
     {
+        readonly ShipRig ship;
         private protected readonly ChannelRig rig;
         private protected readonly ShipPlan.Leg leg;
         readonly ShipType.Tread shoe;
@@ -19,9 +20,11 @@ namespace Heliopause
         readonly List<Mesh> fused=new();
         readonly List<Collider> solids=new();
         float folded;
+        bool hard;
 
         internal TurnstoneLeg(ShipRig ship,KestrelModel model,int i,bool own)
         {
+            this.ship=ship;
             rig=ship.Works;
             this.model=model;
             leg=ship.Plan.legs[i];
@@ -30,23 +33,7 @@ namespace Heliopause
             rake=leg.stowed!=0 ? 1 : 1/Mathf.Abs(ship.Plan.Find(ship.Plan.bodies,b=>b.name==leg.piston,leg.piston).axis.normalized.y);
             Parts=System.Array.ConvertAll(Bodies(leg),name=>ship.Body(name));
             if(own) foreach(var body in Parts) Fuse(body);
-            foreach(var solid in ship.Plan.colliders)
-            {
-                if(Array.IndexOf(Bodies(leg),solid.body)<0) continue;
-                var part=new GameObject("Landing "+solid.name).transform;
-                part.SetParent(ship.Body(solid.body),false);
-                part.SetLocalPositionAndRotation(solid.center,solid.rotation);
-                if(solid.shape=="capsule")
-                {
-                    var capsule=part.gameObject.AddComponent<CapsuleCollider>();
-                    (capsule.radius,capsule.height)=(solid.size.x,solid.size.y);
-                    solids.Add(capsule);
-                    continue;
-                }
-                var box=part.gameObject.AddComponent<BoxCollider>();
-                box.size=solid.size;
-                solids.Add(box);
-            }
+            if(own) Harden();
         }
 
         // The foot first, and everything else that shears off with it.
@@ -79,8 +66,33 @@ namespace Heliopause
 
         internal override bool Free => !Parts[0].gameObject.activeSelf || rig.Refusal(extend,1)==null;
 
+        // What one can touch. Another player's leg has it only once somebody walks near,
+        // so that it can take its pose at any range.
+        void Harden()
+        {
+            hard=true;
+            foreach(var solid in ship.Plan.colliders)
+            {
+                if(Array.IndexOf(Bodies(leg),solid.body)<0) continue;
+                var part=new GameObject("Landing "+solid.name).transform;
+                part.SetParent(ship.Body(solid.body),false);
+                part.SetLocalPositionAndRotation(solid.center,solid.rotation);
+                if(solid.shape=="capsule")
+                {
+                    var capsule=part.gameObject.AddComponent<CapsuleCollider>();
+                    (capsule.radius,capsule.height)=(solid.size.x,solid.size.y);
+                    solids.Add(capsule);
+                    continue;
+                }
+                var box=part.gameObject.AddComponent<BoxCollider>();
+                box.size=solid.size;
+                solids.Add(box);
+            }
+        }
+
         internal override void Solid(bool active)
         {
+            if(active && !hard) Harden();
             foreach(var solid in solids) if(solid.enabled!=active) solid.enabled=active;
         }
 

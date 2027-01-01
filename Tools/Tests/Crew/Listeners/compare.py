@@ -3,6 +3,9 @@ from an older commit, on 1, 4 and 8 threads.
 
     compare.py <.NET 8 SDK folder> [commit, default 77739acad] [seconds, default 16]
 
+Append --cadence after seconds to measure real 60 Hz updates against a
+pre-staggering commit with CrewHost.PublishFrames and PublishFacts.
+
 Unity and the rest of the game are stood in for by Stubs.cs.in. Times are printed
 too, but only compare them on a quiet machine. Builds go to Temp/listeners.
 """
@@ -26,7 +29,7 @@ def method(source, signature, name):
     return f'internal static CrewFrame {name}' + source[at+len(signature):end] + '\n        };\n'
 
 
-def build(sdk, name, commit):
+def build(sdk, name, commit, cadence=False):
     def read(path):
         if commit is None:
             return (ROOT / path).read_text()
@@ -39,7 +42,7 @@ def build(sdk, name, commit):
         source = read(f'Assets/Heliopause/Runtime/Crew{part}.cs')
         if part == 'Interest':
             source = source.replace(OLD_MOMENT, MOMENT)
-        if part == 'Host' and commit is None:
+        if part == 'Host' and commit is None and not cadence:
             # Threads at 100 too, where the game keeps to one.
             source, found = re.subn(r'Crowd=\d+', 'Crowd=2', source)
             if found != 1:
@@ -71,6 +74,13 @@ def main():
     sdk = Path(sys.argv[1]).resolve()
     commit = sys.argv[2] if len(sys.argv) > 2 else '77739acad'
     seconds = sys.argv[3] if len(sys.argv) > 3 else '16'
+    if '--cadence' in sys.argv:
+        for name, revision in [('old', commit), ('new', None)]:
+            program = build(sdk, name, revision, cadence=True)
+            for count in ('100', '300', '400'):
+                print(name, count, flush=True)
+                subprocess.run([sdk / 'dotnet', program, 'square', count, '1', seconds, 'cadence'], check=True)
+        return
     old, new = build(sdk, 'old', commit), build(sdk, 'new', None)
 
     def run(program, *args):

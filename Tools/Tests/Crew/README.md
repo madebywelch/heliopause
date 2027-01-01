@@ -97,6 +97,8 @@ A golden check that fails means the bytes on the wire changed. Raise the layout 
 
 [Listeners/compare.py](Listeners/compare.py) needs only a .NET 8 SDK. It runs the real `CrewHost.PublishFrames` and `PublishFacts` with 100 and 300 pilots on 1, 4 and 8 threads and requires the same bytes on every line as from an older commit. A race here shows in some runs only, so run it several times after a change to what threads share.
 
+For listener timing run `python3 Tools/Tests/Crew/Listeners/compare.py <sdk> 897f96647 6 --cadence`. The moving square runs at 60 updates a second with 100, 300 and 400 listeners. After three seconds of warmup it counts every update, including idle ones. Times cover the host timer, survey, snapshots and kept facts. Decoding and checking each pose against its source are outside the timer.
+
 ## Two players
 
 Set `UNITY_EDITOR` to the Unity executable if it is installed outside Unity Hub. Set `CREW_REVERSE=1` to have the guest captain the ship and the host handle the ore box. Set `CREW_MATCHED=1` to give both players a Dray.

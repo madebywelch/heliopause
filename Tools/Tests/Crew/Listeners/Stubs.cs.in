@@ -116,7 +116,7 @@ namespace Heliopause
     }
     partial class CrewHost
     {
-        internal sealed class RosterLink { internal readonly Dictionary<int,int> Told=new(); internal readonly List<int> Gone=new(); internal readonly Queue<int> Pending=new(); }
+        internal sealed class RosterLink { internal bool HasRoster; internal readonly Dictionary<int,int> Told=new(); internal readonly List<int> Gone=new(); internal readonly Queue<int> Pending=new(); }
         internal struct Wait { internal double Deadline; }
         readonly Dictionary<int,Wait> waiting=new();
         readonly Dictionary<int,double> absent=new();

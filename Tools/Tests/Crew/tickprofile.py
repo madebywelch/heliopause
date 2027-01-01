@@ -128,6 +128,8 @@ COUNTERS = [
     ('pose bytes copied', 'round', 'CrewSnapshot', 'w.Block(s.Records[found].bytes,s.Records[found].size);', 's.Records[found].size'),
     ('poses left out, line full', 'round', 'CrewSnapshot', 'if(flight!=null && w.Bytes+d.Size>room) continue;',
      'flight!=null && w.Bytes+d.Size>room ? 1 : 0'),
+    ('ground records packed', 'second', 'CrewTerrain', 'batches.Add(range,packet);', 'n'),
+    ('ground bytes packed', 'second', 'CrewTerrain', 'batches.Add(range,packet);', 'packet.Length'),
     ('ground records sent', 'second', 'CrewTerrain', 'cursor.sent+=n;', 'n'),
     ('messages sent', 'round', 'CrewHost', 'member.Budget.Spend(bytes.Length+4);', '1'),
     ('bytes sent', 'round', 'CrewHost', 'member.Budget.Spend(bytes.Length+4);', 'bytes.Length+4'),

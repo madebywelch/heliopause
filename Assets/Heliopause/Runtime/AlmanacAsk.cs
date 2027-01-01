@@ -322,7 +322,7 @@ namespace Heliopause
         {
             face.fontSize=size;
             face.wordWrap=true;
-            return face.CalcHeight(new GUIContent(text),700);
+            return face.CalcHeight(MeasureText(text),700);
         }
 
         void DrawThread(Hands k)

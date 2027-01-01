@@ -141,7 +141,7 @@ namespace Heliopause
                 }
                 int size=17;
                 face.fontSize=size;
-                while(size>12 && face.CalcSize(new GUIContent(name)).x>146) face.fontSize=--size;
+                while(size>12 && face.CalcSize(MeasureText(name)).x>146) face.fontSize=--size;
                 Text(x+7,box.y+(32-size)/2,146,name,size,current?Porcelain:Sounding);
                 if(!current) Text(x+162,99,14,"›",18,Rain);
                 x+=176;
@@ -230,11 +230,11 @@ namespace Heliopause
             Fill(image,Recess);
             Photo(cover,image,height);
             face.fontSize=15;
-            float w=face.CalcSize(new GUIContent(caption)).x;
+            float w=face.CalcSize(MeasureText(caption)).x;
             float space=box.width-w-34;
             int size=19;
             face.fontSize=size;
-            while(size>13 && face.CalcSize(new GUIContent(name)).x>space) face.fontSize=--size;
+            while(size>13 && face.CalcSize(MeasureText(name)).x>space) face.fontSize=--size;
             Text(box.x+14,box.yMax-32,space,name,size,selected?Cabin:Porcelain);
             Text(box.xMax-w-12,box.yMax-29,w+2,caption,15,Sounding);
         }

@@ -23,6 +23,7 @@ namespace Heliopause
             Nights();
             Cable();
             Deliveries();
+            TakenDownHot();
             PrintOrders();
             Guests();
             Line();
@@ -555,6 +556,32 @@ namespace Heliopause
             site.Power.Settle(site,784,784);
             Check(store.Holds(suit)==1 && store.Holds(Inventory.Tool.Steel)==0 && store.Holds(Inventory.Tool.Wire)==0 &&
                 site.Printers[2].State.Finished && store.Used==1,"ore to one finished suit, paid once");
+        }
+
+        // The last lumps are in the pot and the tray looks empty. Nothing may go with the furnace.
+        static void TakenDownHot()
+        {
+            var hill=new Hill();
+            var ledger=Built(hill,out var site);
+            Check(Fit(ledger,hill,site,HomeKind.Furnace,Vector3.zero)==HomeRefusal.None,"a furnace to take down");
+            var iron=Stuff.Item(Matter.Iron);
+            var graphite=Stuff.Item(Matter.Graphite);
+            var tray=site.Lockers[1];
+            var oven=Furnaces.Of(site,1);
+            HomeRefusal Down() => ledger.Commit(new HomeEdit { Action=HomeAction.Remove, Site=site.Id, Revision=site.Revision,
+                Fitting=1, Found=HomeKind.Furnace },hill,out _);
+            tray.Add(Stuff.Lump(Matter.Iron,.9f));
+            tray.Add(Stuff.Lump(Matter.Graphite,.6f));
+            oven.Run(tray,.04,false,false);
+            Check(tray.Empty && oven.State.Done is >.4f and <.6f,"half a melt with an empty tray");
+            oven.Run(tray,0,true,false);
+            Check(Down()==HomeRefusal.LockerFull && site.Has(HomeKind.Furnace) && oven.State.Recipe==0 && !oven.State.Running &&
+                tray.Holds(iron)==1 && tray.Holds(graphite)==1 && Close(tray.Spent(iron),.9,.0001),
+                "without power the same lumps come back out of the pot, with their grade");
+            Check(Down()==HomeRefusal.LockerFull && tray.Holds(iron)==1 && tray.Holds(graphite)==1,"asking twice gives nothing twice");
+            tray.Take(iron);
+            tray.Take(graphite);
+            Check(Down()==HomeRefusal.None && !site.Has(HomeKind.Furnace) && site.Furnaces.Count==0,"an empty furnace comes down");
         }
 
         static void Deliveries()

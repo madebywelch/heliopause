@@ -16,6 +16,8 @@ namespace Heliopause
         internal bool LadderCargo => game.Feet.Spine &&
             (game.Pack.LadderTool!=Tool.None || game.Cells.Held!=null || game.Freight?.CarriedBy(game.FreightPeer)!=null);
         readonly ToolGrip hand;
+        Mesh cableGrip;
+        bool holdingCable;
         Transform cargo;
         SatelliteModel relay;
         GroundDrill folded;
@@ -278,6 +280,7 @@ namespace Heliopause
             nose?.Rig.Dispose();
             claw?.Dispose();
             hand.Dispose();
+            if(cableGrip) Object.Destroy(cableGrip);
             cells.Dispose();
             display.Dispose();
             gauge.Dispose();
@@ -602,6 +605,24 @@ namespace Heliopause
             if(job!=null) FreightCase.Condition(cargo,job);
         }
 
+        bool CableGrip(out Pose pose,out float scale)
+        {
+            pose=default;
+            scale=1;
+            var site=game.Home?.Carried;
+            if(site==null || !game.Home.End(site,out var tip,out var way,out var turn,out scale)) return false;
+            game.Home.Locate(site,out var origin,out var axes);
+            // PowerPort draws the plug face 10 cm behind End. The steel bail
+            // in home.py runs across local X, 96 mm up and 112 mm from the face.
+            var bar=origin+axes*(tip-way*(.1f*scale)+turn*new Vector3(0,.096f,.112f)*scale);
+            var grip=Glove.Grip(Glove.Shape.Rope);
+            var palm=axes*turn*Quaternion.LookRotation(Vector3.down,Vector3.right)*Quaternion.Inverse(grip.rotation);
+            // ToolGrip mounts every cast relative to the instrument handle.
+            var offset=Glove.Grip(Glove.Shape.Handle).position-grip.position;
+            pose=new Pose(bar+palm*offset*scale,palm);
+            return true;
+        }
+
         public void Tick(float dt)
         {
             // Crew.Present has settled the grips and the ore catches for this frame.
@@ -639,6 +660,12 @@ namespace Heliopause
             bool spare=free && !line && job==null && !game.CraneInHand && game.Cells.Held==null && !game.Cells.Grasp(out _);
             if(!spare) wipe.End();
             bool laden=cells.Tick(free && job==null,dt,returning);
+            Pose plug=default;
+            float plugScale=1;
+            bool cable=spare && CableGrip(out plug,out plugScale);
+            if(holdingCable && !cable) hand.Wear(null);
+            holdingCable=cable;
+            if(cable) { wipe.End(); spare=false; laden=true; }
             bool planting=CarrySedge(spare && Touch.Side<=0,dt);
             if(planting) { wipe.End(); spare=false; laden=true; }
             laden|=line && !laden && job==null && cells.Line(game.Walk);
@@ -722,6 +749,15 @@ namespace Heliopause
             Touch.Tick(dt);
             bool used=Visible || job!=null || laden || wipe.Side>0 || Touch.Side>0;
             if(mount.gameObject.activeSelf!=used) mount.gameObject.SetActive(used);
+            if(cable)
+            {
+                mount.SetPositionAndRotation(plug.position,plug.rotation);
+                mount.localScale=Vector3.one*plugScale;
+                if(!cableGrip) cableGrip=ToolGrip.MakeGlove(Glove.Shape.Rope);
+                hand.Wear(cableGrip);
+                hand.Pose(1,1,1,placed:true);
+                return;
+            }
             if(control) { game.HoldCrane(mount,hand,dt); return; }
             if(job!=null) { Carry(job,dt); return; }
             if(!Visible) return;

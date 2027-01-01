@@ -50,6 +50,11 @@ def compiler():
     return binary
 
 
+def shader_source(path):
+    # DXC needs ordinary includes for Unity's pragma headers.
+    return path.read_text().replace("#include_with_pragmas", "#include")
+
+
 def includes(source):
     return re.findall(r'^\s*#\s*include\s*"([^"]+)"', source, re.M)
 
@@ -58,7 +63,7 @@ def includes(source):
 def dependencies(path):
     files = {path.name}
     if path.is_file():
-        for name in includes(path.read_text()):
+        for name in includes(shader_source(path)):
             if name.startswith("Packages/"):
                 files.add(name)
             else:
@@ -102,7 +107,7 @@ def headers(files, temp):
             path = path.resolve()
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_bytes(data)
-        return [i for i in includes(path.read_text()) if i.startswith("Packages/")]
+        return [i for i in includes(shader_source(path)) if i.startswith("Packages/")]
 
     todo = {i for p in files for i in dependencies(p) if i.startswith("Packages/")}
     seen = set()
@@ -123,7 +128,7 @@ def recordings():
 
 
 def passes(path):
-    source = path.read_text()
+    source = shader_source(path)
     if path.suffix == ".compute":
         kernels = re.findall(r"#pragma\s+kernel\s+(\w+)", source)
         if not kernels:
@@ -153,6 +158,11 @@ def variants(code, stage, recorded):
         if kind.endswith("_fragment" if stage == "vertex" else "_vertex"):
             continue
         keys = {"INSTANCING_ON"} if kind == "multi_compile_instancing" else set(args.split()) - {"_"}
+        if "_CROWD" in keys:
+            # Replace any recorded crowd mode with off and each alternative
+            # on this pragma, preserving the recording's lighting keywords.
+            extras += [e | {key} for e in extras for key in keys]
+            continue
         allowed.update(keys)
         # Exercise game switches even when the capture predates them.
         if keys & {"_AIRLESS", "_CLOUD_MARCH", "GROUND_KEPT", "_DECK_WATER", "INSTANCING_ON"}:

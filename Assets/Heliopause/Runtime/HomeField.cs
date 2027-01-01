@@ -562,6 +562,9 @@ namespace Heliopause
                 foreach(var gas in v.Site.Air.Rooms)
                 {
                     if(gas.Exposed || !OutsideAir.Breathable((float)gas.Oxygen,(float)gas.Pressure,false)) continue;
+                    // In sealed, breathable air Elements.Step feels the room temperature directly.
+                    float room=(float)gas.Celsius;
+                    if(Outfits.Suited(game.Outfit) ? Elements.Loses(game.Outfit,room) : Outfits.Beyond(game.Outfit,room)!=0) continue;
                     foreach(var cell in gas.Room.Cells)
                         for(int i=0;i<9;i++)
                         {

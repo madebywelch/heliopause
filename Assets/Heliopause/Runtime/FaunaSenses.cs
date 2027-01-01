@@ -64,9 +64,10 @@ namespace Heliopause
             Notice(new FaunaCue{Kind=kind,East=e,North=n,Height=height+feet.y+(crouched?1:1.5f),Loud=loud,Id=id},reach,b.still,Clamp01(b.reach/2.4f),crouched,b.course);
         }
 
+        const float CueLife=4;
         int dug;
 
-        internal void Disturb(double x,double z,float reach)
+        internal void Disturb(double x,double z,float reach,float age=0)
         {
             if(world!=0) return;
             z=LifeLand.Nearest(z,eyeZ);
@@ -76,10 +77,10 @@ namespace Heliopause
             {
                 ref var cue=ref heard[i];
                 if(cue.Kind!=FaunaCueKind.Tool || cue.Loud!=reach || DistanceSq(cue.East-x,cue.North-z)>16) continue;
-                (cue.East,cue.North,cue.Age)=(x,z,0);
+                if(age<=cue.Age) (cue.East,cue.North,cue.Age)=(x,z,age);
                 return;
             }
-            Hear(new FaunaCue{Kind=FaunaCueKind.Tool,East=x,North=z,Loud=reach});
+            Hear(new FaunaCue{Kind=FaunaCueKind.Tool,East=x,North=z,Loud=reach,Age=age});
         }
 
         void Built(int planet,double x,double z,float radius)
@@ -92,10 +93,15 @@ namespace Heliopause
         {
             var log=GroundLedger.Log(0);
             int end=log?.Count??0;
-            for(int i=Max(dug,end-4);i<end;i++)
+            // A crew batch can mix replay and live cuts. GroundTool stamps whole
+            // seconds on the shared clock. Keep only the sound's remaining life.
+            double now=GroundTool.Clock(game);
+            for(int i=dug;i<end;i++)
             {
                 var cut=log[i];
-                if(cut.Kind==GroundKind.Dig) Disturb(cut.X,cut.Z,40);
+                if(cut.Kind!=GroundKind.Dig) continue;
+                double age=now-cut.Time;
+                if(age>=-1 && age<CueLife) Disturb(cut.X,cut.Z,40,Max(0,(float)age));
             }
             dug=end;
         }
@@ -127,7 +133,7 @@ namespace Heliopause
             {
                 ref var cue=ref heard[i];
                 if(cue.Loud<=0) continue;
-                if((cue.Age+=dt)>4) cue=default;
+                if((cue.Age+=dt)>CueLife) cue=default;
                 else Notice(in cue);
             }
         }

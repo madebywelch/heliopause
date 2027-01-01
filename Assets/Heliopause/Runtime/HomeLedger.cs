@@ -1615,6 +1615,12 @@ namespace Heliopause
             if(site.Crews.TryGetValue(edit.Fitting,out var working) && (working.Fitting || site.Queued.HasValue ||
                 Array.Exists(working.Units,u=>u.Task is RobotTask.Keel or RobotTask.Greenhouse && u.Ship!=0))) return HomeRefusal.Busy;
             if(site.Ships.ContainsKey(edit.Fitting)) return HomeRefusal.ShipOrdered;
+            // A furnace at work has an empty tray once its last lumps are in the pot. They come back out first.
+            if(site.Furnaces.TryGetValue(edit.Fitting,out var fire) && fire.State.Recipe!=0 && site.Lockers.TryGetValue(edit.Fitting,out var tray))
+            {
+                if(tray.Empty) fire.Unload(tray);
+                return HomeRefusal.LockerFull;
+            }
             if(fitting.Kind==HomeKind.SandBed && KeeperSupply.Skins(fitting)>0 || fitting.OilGrams!=0 || site.Lockers.TryGetValue(edit.Fitting,out var locker) && !locker.Empty) return HomeRefusal.LockerFull;
             if(Celled(site,fitting,world)) return HomeRefusal.Cell;
             if(fitting.Kind==HomeKind.PowerPost && !site.Cable.Free) return HomeRefusal.Plugged;

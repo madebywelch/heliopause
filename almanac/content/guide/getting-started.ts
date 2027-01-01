@@ -42,7 +42,7 @@ export default {
         src: "/0504-launcher.webp",
         alt: "The Windows launcher shows Pilot and Sign out below the Heliopause logo. Play is at the bottom left.",
       },
-      body: "On a Windows 10 or 11 PC, download Heliopause. Open HeliopauseSetup.exe in Downloads. PlayerGames LLC signed the installer. If Windows warns you or blocks it, leave protection on and ask for help using the Discord link on the download page.\nCheck the download size above Install, then choose Install.\nWhen the launcher says “Ready to play”, choose Play to fly as a guest.\nTo fly under your reserved name, choose Sign in below the logo and finish in your browser. Wait for your name to appear in the launcher, then choose Play.",
+      body: "On a Windows 10 or 11 PC, download Heliopause. Open HeliopauseSetup.exe in Downloads. If Windows blocks it, leave protection on.\nCheck the download size above Install, then choose Install.\nWhen the launcher says “Ready to play”, choose Play to fly as a guest.\nTo fly under your reserved name, choose Sign in below the logo and finish in your browser. Wait for your name to appear in the launcher, then choose Play.",
     },
     {
       // SessionDisplay.cs, LoadingView.cs, WayIn.cs, Pipelines.cs, JourneyQuests.cs (BeginQuests, AdvanceQuestPin).

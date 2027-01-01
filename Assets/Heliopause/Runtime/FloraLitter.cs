@@ -110,7 +110,7 @@ namespace Heliopause
                 var at=new Vector3(reach*Mathf.Cos(angle),0,reach*Mathf.Sin(angle));
                 double e=x+at.x,n=z+at.z;
                 float room=limb?.9f:.6f;
-                if(Scoured(e,n) || !CachedFloor(e,n,out float y,out var normal) || y<.15f || normal.y<.8f ||
+                if(Scoured(e,n) || !CachedFloor(e,n,out float y,out var normal) || y<.15f || normal.y<.8f || InRiver(e,n,y) ||
                     OverlapsRock(e,n,.35f) || LandingSite.Clear(world,e,n,room) || Homes.KeepClear(world,e,n,room) ||
                     LavaTubes.Around(world,e,n,room+2).active) continue;
                 at.y=y;

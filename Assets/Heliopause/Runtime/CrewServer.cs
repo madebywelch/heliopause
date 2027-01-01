@@ -60,9 +60,7 @@ namespace Heliopause
             }
             // No pilot runs GroundHand here. Finish the last stroke even after release.
             if(!GroundJudge.Idle) GroundJudge.Tick();
-            // No DugGround renderer here to tend the block lists for late guests.
-            GroundLedger.Tend();
-            GroundLedger.Release();
+            GroundLedger.Serve();
             session.Present(Time.unscaledDeltaTime);
         }
 

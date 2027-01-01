@@ -34,7 +34,7 @@ export default {
     : [omitted],
   hero: {
     src: "/foam-hull.webp",
-    alt: "A can sprays green foam onto a ship’s hull beside lumps of white, red and blue foam.",
+    alt: "A can sprays green foam onto a ship’s hull beside lumps of red and blue foam.",
   },
   sections: [
     {

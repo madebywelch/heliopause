@@ -112,6 +112,17 @@ namespace Heliopause
             if(p.Down && (firstDown<0 || p.Peer<people[firstDown].Peer)) firstDown=count-1;
         }
 
+        // The same deck and sight tests as Make, from the listener's feet.
+        internal bool InSight(int reader,int peer)
+        {
+            if(!index.TryGetValue(reader,out int i) || !index.TryGetValue(peer,out int j)) return false;
+            ref var eye=ref people[i];
+            ref var p=ref people[j];
+            return eye.Aboard==p.Peer || eye.Aboard==p.Aboard ||
+                eye.Placed && p.Placed && eye.World==p.World &&
+                Math.Min(math.distancesq(eye.Feet,p.Hull),math.distancesq(eye.Feet,p.Feet))<=Sight*Sight;
+        }
+
         // Metres between two people, or infinity on different planets.
         internal double Apart(int a,int b) =>
             index.TryGetValue(a,out int i) && index.TryGetValue(b,out int j) && people[i].Placed && people[j].Placed && people[i].World==people[j].World ?
@@ -268,6 +279,18 @@ namespace Heliopause
             internal double3 Eye;
             internal float Speed;
 
+            static Ring DistantRing(int world,in Person p) => p.Placed && world==p.World ? Ring.Far : Ring.Away;
+
+            // A distant arrival may have left again before the roster drained.
+            internal bool Distant(int peer,out CrewSnapshots.Interest who)
+            {
+                who=default;
+                if(Survey==null || !Survey.index.TryGetValue(peer,out int i)) return false;
+                var ring=DistantRing(World,Survey.people[i]);
+                who=new() { Pilot=peer,Every=Every[(int)ring],Metres=float.PositiveInfinity };
+                return true;
+            }
+
             // Only for rebuilding a link's delivery records. Distant pilots
             // share roster order and never enter the listener's proximity sort.
             internal void Gather(System.Collections.Generic.List<CrewSnapshots.Interest> all,bool motion=false)
@@ -279,7 +302,7 @@ namespace Heliopause
                 {
                     ref var p=ref Survey.people[i];
                     if(Local.Contains(p.Peer)) continue;
-                    var ring=p.Placed && World==p.World ? Ring.Far : Ring.Away;
+                    var ring=DistantRing(World,p);
                     float every=Every[(int)ring];
                     if(motion && ring==Ring.Far)
                     {

@@ -364,8 +364,10 @@ namespace Heliopause
             {
                 if(!known || old.carrier!=peer || old.Sealed && old.reserveWh<=0 ||
                     Occupied(move.Bed,move.Donor)) return false;
-                // Recheck the snapped bed on streamed ground before releasing the plug.
+                // The streamed floor belongs to the host's active world.
                 SedgePoint(move.Bed,out double e,out double n);
+                if(RiverTree(planet) && !(World==planet ? TryGround(e,n,out _) :
+                    TryLand(planet,e,n,out _,out _))) return false;
                 if(!old.Shrub && World==0 && OverlapsLooseStone(e,n,.16f)) return false;
                 if(field)
                 {
@@ -412,7 +414,7 @@ namespace Heliopause
             if(plug.OffGround || shrub && !KeepnutPair.Arrived || Homes.Overgrown(world,e,n,shrub?1:3) ||
                 !CachedFloor(e,n,out float y,out var normal)) return true;
             // Keep the saved bed occupied while a stone or a rebuilding tile hides it.
-            if(!shrub && OverlapsLooseStone(e,n,.16f)) return true;
+            if(InRiver(e,n,y) || !shrub && OverlapsLooseStone(e,n,.16f)) return true;
             if(plug.bloom && !MeadowPair.Arrived) return true;
             patch.flowers|=plug.bloom;
             var plant=PlugPlant(plug,a,u,v,e,n,y,normal);
@@ -627,6 +629,7 @@ namespace Heliopause
                 if(setting)
                 {
                     if(index>=0 || Beds(site).TryGetValue(site,out var key) && key!=held.Donor) continue;
+                    if(RiverTree(0) && !TryGround(e,n,out _)) continue;
                     if(!shrub && OverlapsLooseStone(e,n,.16f)) continue;
                     move=held;
                     (move.bedX,move.bedZ,move.bedSite)=site;

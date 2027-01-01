@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { entries } from "../lib/entries";
 import { updates } from "../lib/updates";
 import Clip from "./clip";
-import { download, Maker, WindowsWarning } from "./guide";
+import { download } from "./guide";
 
 const title = "Heliopause: see it from orbit, walk on it";
 const description =
@@ -284,11 +284,6 @@ function PhoneFeatures() {
           </p>
         </div>
         <div>
-          <h2>Look anything up.</h2>
-          <p>
-            The Almanac covers every planet, moon, ship, animal and machine, with pictures and
-            numbers from the game.
-          </p>
           <p>
             <a href="/almanac/">Open the Almanac</a>
           </p>
@@ -307,9 +302,6 @@ function PhoneFeatures() {
             <li key={text}>{text}</li>
           ))}
         </ul>
-        <p>
-          <a href="/almanac/builds/">See what’s new ↗</a>
-        </p>
       </section>
     </div>
   );
@@ -350,12 +342,6 @@ export default function Home() {
         <div className="wrap words">
           <h2>Your ship is waiting.</h2>
           <Get />
-          <p>
-            <Maker />
-          </p>
-          <p>
-            <WindowsWarning />
-          </p>
           <p>
             You need 64-bit Windows 10 or 11, a graphics card with Direct3D 12 (level 12.1) or
             Vulkan and an up-to-date driver, and internet for the first download.

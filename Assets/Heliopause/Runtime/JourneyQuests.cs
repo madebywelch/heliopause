@@ -11,6 +11,22 @@ namespace Heliopause
         // The list follows the route, independently of saved bit positions.
         internal static readonly Quest[] Order={ Quest.Iron, Quest.Room, Quest.Furnace, Quest.Graphite,
             Quest.Power, Quest.Steel, Quest.Lamp, Quest.Copper, Quest.Canister, Quest.Oil, Quest.Seat };
+        // The list needs only titles. Resolving a plan also surveys the workshop and stores.
+        internal static string Name(Quest quest) => quest switch
+        {
+            Quest.Iron=>"First iron",
+            Quest.Room=>"Your first building",
+            Quest.Furnace=>"A furnace at home",
+            Quest.Graphite=>"Find graphite",
+            Quest.Power=>"Power the furnace",
+            Quest.Steel=>"First steel",
+            Quest.Canister=>"Oil canister",
+            Quest.Seat=>"Table and chair",
+            Quest.Lamp=>"A light to carry",
+            Quest.Copper=>"Copper by air",
+            Quest.Oil=>"Oil at home",
+            _=>throw new ArgumentOutOfRangeException(nameof(quest))
+        };
         internal static bool Optional(Quest q) => q is Quest.Copper or Quest.Seat or Quest.Canister or Quest.Oil;
         internal const int Canister=1<<(int)Quest.Canister;
         internal const int Seat=1<<(int)Quest.Seat;

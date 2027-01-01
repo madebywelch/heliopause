@@ -58,7 +58,7 @@ namespace Heliopause
             else Text(box.x+12,box.y+13,40,map?"›":i==0?"↑":(index+1).ToString("00"),16,Sounding);
             face.fontSize=17;
             face.wordWrap=true;
-            float height=face.CalcHeight(new GUIContent(title),358);
+            float height=face.CalcHeight(MeasureText(title),358);
             Text(box.x+56,box.y+Mathf.Max(2,(50-height)/2),358,title,height>46?14:17,selected?Cabin:Porcelain,true);
         }
 
@@ -73,7 +73,7 @@ namespace Heliopause
 
         void LayoutTables(Entry e)
         {
-            anchors=new float[e.sections.Length];
+            anchors=new float[e.sections.Length+1];
             facts=new Grid { rows=e.facts.Select(f=>new[]{f[0],string.Join(" ",f,1,f.Length-1)}).ToArray() };
             tables=e.sections.Select(SectionTable).ToArray();
         }

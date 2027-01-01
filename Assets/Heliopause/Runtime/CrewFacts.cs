@@ -70,6 +70,7 @@ namespace Heliopause
             internal readonly Dictionary<int,Given> Pilots=new();
             internal readonly List<(Given given,CrewSnapshots.Interest who)> Beside=new();
             internal readonly List<byte[]> Packets=new();
+            internal readonly List<int> Arrivals=new();
             internal int Version=-1;
         }
 
@@ -116,6 +117,17 @@ namespace Heliopause
         // Even pilots without facts need a stable owner before workers look them up.
         internal void Prepare(int pilot) => Of(pilot);
 
+        // Runs on workers, so it only looks up owners and never makes one.
+        void Include(Link link,CrewSnapshots.Interest who)
+        {
+            if(!link.Pilots.TryGetValue(who.Pilot,out var given) || given.Owner.Gone)
+            {
+                if(!owners.TryGetValue(who.Pilot,out var current)) return; // departed since the list was made
+                link.Pilots[who.Pilot]=given=new() { Owner=current };
+            }
+            link.Beside.Add((given,who));
+        }
+
         // Pick what is news to this link, nearest pilot first, while there is
         // room. Farther pilots are looked at less often.
         internal void Pick(Link link,CrewInterest.List near,double now,int room,List<CrewSnapshots.Interest> everybody)
@@ -126,16 +138,19 @@ namespace Heliopause
                 link.Version=near.Version;
                 beside.Clear();
                 near.Gather(everybody);
-                foreach(var who in everybody)
+                foreach(var who in everybody) Include(link,who);
+            }
+            else
+            {
+                // Places and records apart from their owner reach even distant
+                // listeners before their next scheduled proximity sort.
+                foreach(int peer in link.Arrivals)
                 {
-                    if(!link.Pilots.TryGetValue(who.Pilot,out var given) || given.Owner.Gone)
-                    {
-                        if(!owners.TryGetValue(who.Pilot,out var current)) continue; // departed since the list was made
-                        link.Pilots[who.Pilot]=given=new() { Owner=current };
-                    }
-                    beside.Add((given,who));
+                    if(link.Pilots.TryGetValue(peer,out var known) && !known.Owner.Gone) continue;
+                    if(near.Distant(peer,out var who)) Include(link,who);
                 }
             }
+            link.Arrivals.Clear();
             for(int n=0;n<beside.Count;n++)
             {
                 var (given,who)=beside[n];

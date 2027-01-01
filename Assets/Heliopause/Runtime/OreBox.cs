@@ -234,11 +234,8 @@ namespace Heliopause
                 var (what,caught)=coming.Dequeue();
                 var from=game.Cutter.Contact;
                 var box=Near(from,job=>job.Filled+Bound(job.Id)<Shipment.Most);
-                if(box==null && game.Pack.Store.Fits(what.Item)-Bound(null)<=0)
-                {
-                    coming.Clear();
-                    NoRoom();
-                }
+                // The next ore may still fit an existing stack.
+                if(box==null && game.Pack.Store.Fits(what.Item)-Bound(null)<=0) NoRoom();
                 else Throw(from,what,box?.Id,null,Span,caught);
             }
             for(int i=flying.Count-1;i>=0;i--)

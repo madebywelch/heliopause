@@ -152,10 +152,26 @@ namespace Heliopause
         // One slot per local profile, separate from journey saves and numbered shots.
         // Write before posting so even a quit during the request leaves the exact retry.
         static string PendingPath => Path.Combine(Path.GetDirectoryName(Folder),"Pending.report");
-        internal bool Pending => File.Exists(PendingPath);
+        // Layout, input and repaint all ask about the same button. Probe once
+        // per frame unless we write or remove a draft in between.
+        int pendingFrame=-1;
+        bool pendingReport;
+        internal bool Pending
+        {
+            get
+            {
+                if(pendingFrame!=Time.frameCount)
+                {
+                    pendingReport=File.Exists(PendingPath);
+                    pendingFrame=Time.frameCount;
+                }
+                return pendingReport;
+            }
+        }
 
         bool Keep(byte[] bytes,bool sent)
         {
+            pendingFrame=-1;
             return Publish(PendingPath,writer=>
             {
                 if(bytes==null || bytes.Length>ShotDelivery.MaxBody) throw new IOException();
@@ -186,6 +202,7 @@ namespace Heliopause
 
         internal bool RemovePending()
         {
+            pendingFrame=-1;
             try { File.Delete(PendingPath); return true; }
             catch(Exception error) when(error is IOException or UnauthorizedAccessException)
             {

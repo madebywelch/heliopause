@@ -149,6 +149,8 @@ namespace Heliopause
                 var beforeSpray=crew.ParkedMeter.CountIn[foamSlot];
                 yield return Sync("cut-paid");
                 yield return Wait("server finished sifting the single cut",()=>GroundJudge.Idle);
+                yield return Wait("server let go of the ground that the cut replaced",()=>GroundLedger.Retired.Count==0 &&
+                    GroundLedger.For(0) is {} ground && ground.sliding.Count==0 && ground.news.Count==0 && ground.dirty.Count==0);
                 yield return Sync("foam");
                 yield return Wait("ground spray received",()=>crew.ParkedMeter.CountIn[foamSlot]>beforeSpray);
                 crew.CutGuest();

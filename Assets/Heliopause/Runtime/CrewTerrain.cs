@@ -48,6 +48,9 @@ namespace Heliopause
         }
 
         readonly Dictionary<int,Cursor> cursors=new();
+        // GroundLog only appends. Joins can see a shorter tail before the
+        // next publish, so both ends of the range identify a packet.
+        readonly Dictionary<(int start,int count),byte[]> batches=new();
         readonly Queue<byte[]> pending=new();
         readonly Queue<GroundRecord> arrived=new();
         readonly GroundRecord[] incoming=new GroundRecord[Batch];
@@ -175,6 +178,7 @@ namespace Heliopause
                 PackIce.Break(pilot.Hull,f.Latitude*r,f.Longitude*r,f.Rotation);
             }
             foreach(var pair in cursors) Flush(pair.Key,pair.Value);
+            batches.Clear();
         }
 
         // Also after a broken line. Then all of it goes out again.
@@ -223,9 +227,9 @@ namespace Heliopause
                 var image=cursor.image.Status==TaskStatus.RanToCompletion?cursor.image.Result:null;
                 if(image!=null && image.Length<=GroundLedger.MaxImage)
                 {
-                    var packet=Slice(image,cursor.through,cursor.offset);
-                    crew.Publish(this,crew.Endpoint,packet,peer,true);
-                    cursor.offset+=packet.Length-ImageHead;
+                    var page=Slice(image,cursor.through,cursor.offset);
+                    crew.Publish(this,crew.Endpoint,page,peer,true);
+                    cursor.offset+=page.Length-ImageHead;
                     if(cursor.offset<image.Length) return;
                     cursor.sent=cursor.through;
                     // What was dug during the transfer is history too.
@@ -237,15 +241,26 @@ namespace Heliopause
             }
             int n=Math.Min(Batch,GroundLog.Order.Count-cursor.sent);
             if(n<=0) return;
+            var range=(cursor.sent,n);
+            if(!batches.TryGetValue(range,out var packet))
+            {
+                packet=Pack(cursor.sent,n);
+                batches.Add(range,packet);
+            }
+            bool history=cursor.sent<cursor.historyEnd;
+            cursor.sent+=n;
+            crew.QueueGuest(peer,packet,history);
+        }
+
+        byte[] Pack(int start,int n)
+        {
             using var bytes=new MemoryStream(Head+n*GroundRecord.Most);
             using var w=new BinaryWriter(bytes);
             w.Write((byte)GroundChange.Version);
             w.Write((byte)n);
-            w.Write(cursor.sent);
-            for(int i=0;i<n;i++) GroundLog.Order[cursor.sent+i].Write(w);
-            bool history=cursor.sent<cursor.historyEnd;
-            cursor.sent+=n;
-            crew.Publish(this,crew.Endpoint,bytes.ToArray(),peer,history);
+            w.Write(start);
+            for(int i=0;i<n;i++) GroundLog.Order[start+i].Write(w);
+            return CrewSession.PackReplica(this,crew.Endpoint,bytes.ToArray());
         }
 
         internal static byte[] Slice(byte[] image,int end,int offset)

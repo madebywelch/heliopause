@@ -152,6 +152,29 @@ namespace Heliopause
             return true;
         }
 
+        // Puts a charge that is not melted yet back into the empty tray as the whole lumps that went in.
+        // The pause gives somebody the time to take them out before they slide down again.
+        internal void Unload(ItemStore store)
+        {
+            if(State.Recipe==0 || State.Done>=1) return;
+            ref readonly var row=ref Row(State);
+            if(row.Charcoal) store.Put(row.Input,row.Batch,-1);
+            else store.Add(Stuff.Lump(row.Main,grade));
+            foreach(var part in row.With)
+            {
+                // The rest of the lump tells which of two ores went in.
+                var ore=part.Or!=Matter.Air && Left(part.Ore)<=0 && Left(part.Or)>0?part.Or:part.Ore;
+                ref float rest=ref Left(ore);
+                rest+=part.Share;
+                if(rest<1-1e-4f) continue;
+                // Nobody kept its grade. Good ore gives what the table says.
+                store.Add(Stuff.Lump(ore,.6f));
+                rest=Math.Max(0,rest-1);
+            }
+            State=new() { Kind=MakerState.Furnace };
+            (seen,since)=(store.Revision,Time.time);
+        }
+
         int Ready => (int)(bath[(int)Row(State).Makes]+Row(State).Output(grade)+1e-4f);
         internal int Pending(Substance bar) => State.Recipe!=0 && Row(State).Makes==bar?Ready:0;
         bool Fits(ItemStore store)

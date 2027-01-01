@@ -146,11 +146,15 @@ namespace Heliopause
         {
             int world=OceanWorld.World;
             if(!game.Standing(out _,out double lat,out double lon)) return;
+            // Pack pickups run CheckPack before Mined. If the quest still
+            // wants this ore, it landed in a box. Keep both guides active.
+            if(game.QuestPin is (Quest.Iron or Quest.Graphite) && game.PinnedOre()==ore) return;
             var sweep=game.avionics.Minerals;
             bool nearby=false;
             if(Guidance(world) is Landmark mark && mark.Kind==PlaceKind.Ore &&
                 Expedition.Course(game,lat,lon,mark.Latitude,mark.Longitude).sqrMagnitude<45*45)
             {
+                if(DepositSigns.Label(mark.Name)!=Crafting.Plain(ore)) return;
                 if(temporary[world]!=null)
                 {
                     if(spotWorld==world) ForgetSpot();

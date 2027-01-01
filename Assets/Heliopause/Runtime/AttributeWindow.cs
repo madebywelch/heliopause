@@ -94,7 +94,7 @@ namespace Heliopause
             bool done=game.QuestDone(source);
             KitCard(new Rect(26,95,566,78),Lip);
             QuestImage(source,new Rect(37,104,60,60));
-            Text(116,100,questNames[(int)source],18,Ivory,300);
+            Text(116,100,QuestBits.Name(source),18,Ivory,300);
             Text(116,131,"First iron and First steel give one point each.",15,SteelText,450);
             if(done) QuestSign(558,121,true);
             AttributeRow(PilotAttribute.Strength,"Walk faster under a heavy load");

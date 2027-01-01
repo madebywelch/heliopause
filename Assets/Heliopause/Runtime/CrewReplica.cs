@@ -180,7 +180,7 @@ namespace Heliopause
         }
 
         // Send the roster first. Guests need it to interpret replayed actors.
-        void PresentReplicas(float dt,bool publish)
+        void PresentReplicas(float dt,bool publish,bool sendFacts=false)
         {
             if(!IsHost && !heard) return;
             if(IsHost && publish && arriving.Count!=0)
@@ -198,8 +198,9 @@ namespace Heliopause
             foreach(var channel in channels)
                 if(channel!=null && (Me!=null || Contract[channel.Channel].Writer==Writer.Host))
                     channel.Tick(dt,publish);
-            if(!IsHost || !publish) return;
+            if(!sendFacts) return;
             core.PublishFacts(facts,BinarySystem.Time);
+            if(!publish) return;
             // Both hosts have a send budget here, including the pilotless
             // host which never ticks local equipment.
             Get<CrewFoam>()?.CatchUp();
@@ -236,29 +237,39 @@ namespace Heliopause
         {
             if(!Active || source<0 || target==Endpoint || target< -1 ||
                 !IsHost && (source!=LocalPeer || target>0 || !heard)) return;
-            if(payload==null || payload.Length<1 || payload.Length>MaxRecord(channel))
-                throw new ArgumentException($"Invalid {channel.GetType().Name} record length");
             // Alone, only what a later arrival has to know is worth writing down.
             if(IsHost && Pilots.Length==(Me==null?0:1) && !Contract[channel.Channel].Kept) return;
-            var packet=new byte[Header+payload.Length];
-            packet[0]=(byte)Kind.Replica;
-            packet[1]=channel.Channel;
-            packet[2]=(byte)(!IsHost && target<0 ? 1 : 0);
-            BinaryPrimitives.WriteInt32LittleEndian(packet.AsSpan(3),source);
-            payload.CopyTo(packet,Header);
+            var packet=PackReplica(channel,source,payload,!IsHost && target<0);
             if(!IsHost)
             {
                 if(target<0 && Contract[channel.Channel].Kept) facts.Keep(channel.Channel,channel.Slot(payload),source,packet,channel.Apart(payload));
                 Deliver(0,packet);
             }
-            else if(target>0)
-            {
-                // Someone who has not had the roster yet gets the whole history
-                // right after it, and this is part of that by then.
-                if(arriving.Contains(target) && catching!=target) return;
-                if(Find(target)!=null && core.members.TryGetValue(target,out var member)) Queue(member,packet,history || catching==target);
-            }
+            else if(target>0) QueueGuest(target,packet,history);
             else Broadcast(packet,source);
+        }
+
+        // Direct packets contain no listener identity. Once packed, the same
+        // array can wait behind several guests' histories at different speeds.
+        internal static byte[] PackReplica(CrewReplica channel,int source,byte[] payload,bool relay=false)
+        {
+            if(payload==null || payload.Length<1 || payload.Length>MaxRecord(channel))
+                throw new ArgumentException($"Invalid {channel.GetType().Name} record length");
+            var packet=new byte[Header+payload.Length];
+            packet[0]=(byte)Kind.Replica;
+            packet[1]=channel.Channel;
+            packet[2]=(byte)(relay ? 1 : 0);
+            BinaryPrimitives.WriteInt32LittleEndian(packet.AsSpan(3),source);
+            payload.CopyTo(packet,Header);
+            return packet;
+        }
+
+        internal void QueueGuest(int target,byte[] packet,bool history)
+        {
+            // Someone who has not had the roster yet gets the whole history
+            // right after it, and this is part of that by then.
+            if(arriving.Contains(target) && catching!=target) return;
+            if(Find(target)!=null && core.members.TryGetValue(target,out var member)) Queue(member,packet,history || catching==target);
         }
 
         void Broadcast(byte[] packet,int source)

@@ -119,9 +119,8 @@ namespace Heliopause
             fittingSite=purse=null;
             dragging=false;
             survey=Grade;
-            stretching=spread=false;
+            CancelPull();
             SetDown();
-            StopDrawing();
             StopClosing();
             site=null;
             drawn=false;
@@ -144,6 +143,10 @@ namespace Heliopause
                 asked=0;
             }
             Active=true;
+            // A window took the frames in between, and the button may have come up in it.
+            // Only a release that the builder sees itself sets what was drawn.
+            if(Time.frameCount>handled+1) CancelPull();
+            handled=Time.frameCount;
             if(!drawn)
             {
                 drawn=true;
@@ -167,8 +170,9 @@ namespace Heliopause
                 }
                 if(Wheel.Open)
                 {
-                    // The click that turned the page sets nothing.
+                    // The click that turned the page sets nothing, nor does a room behind the wheel.
                     spent=true;
+                    CancelPull();
                     notch=0;
                 }
             }
@@ -226,12 +230,19 @@ namespace Heliopause
             Describe(view,struck,fixture);
         }
 
+        // Forgets a room or a pad that is still being pulled. Nothing is paid before the release.
+        void CancelPull()
+        {
+            StopDrawing();
+            stretching=spread=false;
+        }
+        int handled; // The last frame that reached the builder.
+
         internal void Pick(HomeKind kind)
         {
             SetDown();
             if(kind==Kind) return;
-            stretching=spread=false;
-            StopDrawing();
+            CancelPull();
             if(Kind==HomeKind.Pad) { survey=Grade=null; dragging=false; }
             fromRamp=false;
             former=Kind;

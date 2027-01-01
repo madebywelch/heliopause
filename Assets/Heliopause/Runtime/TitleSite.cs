@@ -87,6 +87,11 @@ namespace Heliopause
                 // picture: the voices, and the first ground and plants.
                 view.Waiting=!hurry && (!GroundLaid && ground.ready<3 || sounds && !sounds.Prepared);
                 if(!hurry && view.Idle<.3f && view.Shown>0) return;
+            }
+            // Keep music and camera settings live while a pilot reads or types.
+            if(!hurry && (Reading || TitleSettings || Crew?.MenuOpen==true)) return;
+            if(view)
+            {
                 // A few steps in the dark tell whether this machine knows the shaders.
                 if(!hurry && view.Shown<=0) Pipelines.Build(0);
                 else if(!opened)

@@ -26,7 +26,7 @@ with tempfile.TemporaryDirectory(dir=root) as work:
         'using System.IO.Compression;',
         part('CrewFacts', 'internal sealed class CrewBudget', '// The newest record'),
         'static partial class Run {',
-        part('CrewHost', 'const float SnapshotInterval', 'internal const float JoinTimeout'),
+        part('CrewHost', 'const double SnapshotInterval', 'internal const float JoinTimeout'),
         part('CrewHost', 'internal sealed class History', '\n    }'),
         '}',
         'static class OceanWorld { internal const int Ochre=1; }',

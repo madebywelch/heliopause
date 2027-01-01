@@ -1274,6 +1274,8 @@ namespace Heliopause
             Fill(x-40,h*.5f-27,80*Clamp01(share),4,Brass);
         }
 
+        readonly GUIContent buildTitle=new();
+
         // The part in hand, what it weighs and what is left, or why it will not go there.
         void DrawBuild(float w,float h)
         {
@@ -1283,13 +1285,16 @@ namespace Heliopause
             bool no=build.Aimed && build.Why!=HomeRefusal.None;
             Fill(x-2,h*.5f-2,4,4,no?Brass:Ivory);
             if(game.Pack.Held==Inventory.Tool.Kit) HoldBar(x,h,build.RemovalProgress);
-            const float wide=740;
+            bool sized=build.Ready && build.Kind==HomeWheel.Room, scarce=build.Scarce;
+            // Leave room for stock without wrapping the frame prices and paint.
+            float reserved=sized?32:190;
+            face.fontSize=17;
+            buildTitle.text=build.Card;
+            float wide=Max(740,Ceil(face.CalcSize(buildTitle).x)+reserved);
             float left=x-wide/2, y=h-162;
             if(game.Prompt.Length>0 || game.Target!=null) y-=46;
             Plate(new Rect(left,y-20,wide,75),panel);
-            // A room says on one line what it takes and what there is.
-            bool sized=build.Ready && build.Kind==HomeWheel.Room, scarce=build.Scarce;
-            Text(left+16,y-17,build.Card,17,sized && scarce?Brass:Ivory,sized?wide-32:wide-190);
+            Text(left+16,y-17,build.Card,17,sized && scarce?Brass:Ivory,wide-reserved);
             if(!sized && !build.Shutting && game.Pack.Held!=Inventory.Tool.Fitting) Text(left+wide-166,y-15,game.Creative?"Free":build.Cost>0 && !scarce?$"{build.Stock-build.Cost:N0} blocks left":$"{build.Stock:N0} blocks",15,scarce?Brass:SteelText,150,true);
             Text(left+16,y+7,build.Note,14,no || sized && scarce?Brass:Ivory,wide-32);
             Text(left+16,y+28,build.Keys,13,SteelText,wide-32);

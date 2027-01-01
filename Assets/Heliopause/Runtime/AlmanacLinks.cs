@@ -14,16 +14,25 @@ namespace Heliopause
         readonly List<(Rect box,Entry target,bool card,Picture photo)> links=new();
         int linkFocus=-1;
         Entry laidOut;
+        int legendRevision;
+        readonly Dictionary<string,string> printedKeys=new();
         bool measuring;
         Regex names;
 
         void BeginLinks(Entry e)
         {
-            measuring=laidOut!=e;
+            measuring=laidOut!=e || legendRevision!=KeyMap.LegendRevision;
             if(!measuring) return;
             laidOut=e;
+            legendRevision=KeyMap.LegendRevision;
+            printedKeys.Clear();
             links.Clear();
-            names??=new Regex(@"\b(?:"+string.Join("|",entries.OrderByDescending(t=>t.name.Length)
+        }
+
+        // Build the name index with the catalogue, before the first article opens.
+        void PrepareLinks()
+        {
+            names=new Regex(@"\b(?:"+string.Join("|",entries.OrderByDescending(t=>t.name.Length)
                 .Select(t=>Regex.Escape(t.name)))+@")\b",RegexOptions.IgnoreCase|RegexOptions.CultureInvariant);
         }
 
@@ -31,6 +40,11 @@ namespace Heliopause
         // Store rectangles in document coordinates so scrolling needs no new layout.
         float LinkedText(float x,float y,float width,string text,int size,Color color,bool wrap)
         {
+            if(!string.IsNullOrEmpty(text))
+            {
+                if(!printedKeys.TryGetValue(text,out var shown)) printedKeys[text]=shown=KeyMap.Guide(text);
+                text=shown;
+            }
             float end=Text(x,y,width,text,size,color,wrap);
             if(!measuring || string.IsNullOrEmpty(text)) return end;
             var content=new GUIContent(text);
@@ -47,7 +61,7 @@ namespace Heliopause
                     // A name may cross a soft line break.
                     int split=last-1;
                     while(split>match.Index && face.GetCursorPixelPosition(rect,content,split).y>start.y+1) split--;
-                    float w=face.CalcSize(new GUIContent(text.Substring(match.Index,split-match.Index+1).TrimEnd())).x;
+                    float w=face.CalcSize(MeasureText(text.Substring(match.Index,split-match.Index+1).TrimEnd())).x;
                     links.Add((new Rect(start.x,start.y,w,face.lineHeight),target,false,null));
                     start=face.GetCursorPixelPosition(rect,content,split+1);
                 }
