@@ -23,12 +23,14 @@ namespace Heliopause
         CrewProbe probe=new();
         CrewTransport link;
         CrewDisplay display;
+        internal CrewDisplay Display => display;
         bool wasRunning,unfit;
         float deadline,statusUntil;
         double socketAhead;
         int riding=-1;
         uint seed;
-        public string Name { get; set; }
+        string typedName,sentName;
+        public string Name { get => Account.PilotName??typedName; set => typedName=value; }
         public string Address { get; set; }
         public int Port => 47835;
         public int LocalPeer => Me?.Peer??-1;
@@ -99,7 +101,7 @@ namespace Heliopause
             Flora=game?.Flora ?? new FloraHistory();
             core=new CrewHost(this);
             if(game==null) return;
-            Account.FromLauncher();
+            Account.Resume();
             // Earlier builds showed this to every crewmate. It proves nothing.
             PlayerPrefs.DeleteKey(Prefs+"Identity");
             Name=PlayerPrefs.GetString(Prefs+"Name","Pilot "+Guid.NewGuid().ToString("N").Substring(0,4).ToUpperInvariant());
@@ -142,7 +144,7 @@ namespace Heliopause
         internal void CloseMega()
         {
             MegaOpen=false;
-            Account.Cancel();
+            if(!Account.Starting) Account.Cancel();
         }
 
         public void OpenMenu()
@@ -166,7 +168,7 @@ namespace Heliopause
         {
             if(link!=null || !game.AtTitle) return;
             CloseMega();
-            Name=Name?.Trim();
+            if(Account.PilotName==null) typedName=typedName?.Trim();
             Address=Address?.Trim();
             if(!ValidName(Name)) { Status="Use 1 to 20 letters, digits, spaces or hyphens."; return; }
             if(!IPAddress.TryParse(Address,out var ip) || !CrewTransport.IsPrivate(ip) || ip.ToString()!=Address)
@@ -210,7 +212,7 @@ namespace Heliopause
             ChangingHomes=null;
             if(IsHost) SetParked(coming?.Parked);
             core.Survey();
-            PlayerPrefs.SetString(Prefs+"Name",Name);
+            PlayerPrefs.SetString(Prefs+"Name",typedName);
             PlayerPrefs.Save();
             Status=IsHost?"Share this address with trusted pilots.":"Connected to "+Address;
             CloseMenu();
@@ -724,8 +726,18 @@ namespace Heliopause
             double now=Time.unscaledTimeAsDouble;
             if(!core.Due(now,CrewLimits.Upload)) { PresentReplicas(dt,false); return; }
             bool cargo=Me!=null && NewFreight();
-            if(IsHost) core.ExchangeRoster(cargo,SharedWeather,LandingSite.Berths);
-            else if(cargo || core.rosterDue) SendCargo();
+            // An optional sign-in can finish after the greeting. Publish the
+            // change through the reliable roster path without delaying play.
+            if(IsHost)
+            {
+                if(Me!=null && Me.Name!=Name && ValidName(Name))
+                {
+                    Me.Name=Name;
+                    core.rosterDue=true;
+                }
+                core.ExchangeRoster(cargo,SharedWeather,LandingSite.Berths);
+            }
+            else if(cargo || core.rosterDue || sentName!=Name && ValidName(Name)) SendCargo();
             PublishFrames();
             PresentReplicas(dt,true);
             link?.Push();
@@ -736,6 +748,11 @@ namespace Heliopause
             core.rosterDue=false;
             page.Write().Bits((byte)Kind.Cargo,8);
             CrewSeat.Cargo(page,ref Me.FreightLanded,ref Me.Freight);
+            if(sentName!=Name && ValidName(Name))
+            {
+                sentName=Name;
+                page.Text(ref sentName,80);
+            }
             if(!page.Ok) throw new InvalidOperationException("Cargo outgrew its buffer.");
             Transmit(0,page.Written);
         }

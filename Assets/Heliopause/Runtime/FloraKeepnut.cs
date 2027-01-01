@@ -99,6 +99,30 @@ namespace Heliopause
         static int NutYear => (int)System.Math.Floor(LifeClock.Year(0,LifeClock.Now));
         readonly Dictionary<(int,int),NutStand> nutStands=new();
 
+        readonly List<(int,int)> disturbedStands=new();
+
+        // Fauna and remote harvests can cache stands outside the visible ring.
+        // Apply the shrub patch bounds to those addresses too.
+        void DisturbNuts(double east,double north,Vector2 reach)
+        {
+            if(nutStands.Count==0) return;
+            if(!float.IsFinite(reach.x) || !float.IsFinite(reach.y))
+            {
+                nutStands.Clear();
+                return;
+            }
+            const float half=ShrubSide*.5f;
+            double circumference=2*System.Math.PI*OceanWorld.Radius;
+            disturbedStands.Clear();
+            foreach(var (x,z) in nutStands.Keys)
+            {
+                if(System.Math.Abs(east-(x+.5)*ShrubSide)>half+reach.x) continue;
+                double dz=System.Math.IEEERemainder(north-(z+.5)*ShrubSide,circumference);
+                if(System.Math.Abs(dz)<=half+reach.y) disturbedStands.Add((x,z));
+            }
+            foreach(var key in disturbedStands) nutStands.Remove(key);
+        }
+
         // Keep census scratch state separate from the visible ring.
         Patch nutProbe;
         NutStand Nuts(int x,int z,int year)

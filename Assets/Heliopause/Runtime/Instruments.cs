@@ -10,7 +10,7 @@ namespace Heliopause
         internal static readonly Color frost = CabinLight.Porcelain, amber = CabinLight.Cabin;
         readonly Color panel = CabinLight.Overlay;
 
-        public const string BuildNumber="0495";
+        public const string BuildNumber="0496";
         const string BuildLabel="Build "+BuildNumber;
         public bool ShowFps { get; private set; } = true;
         WhatsNew news; // Covers the same corner as the list of sounds
@@ -504,6 +504,15 @@ namespace Heliopause
             var hands=game.Hands;
             if(game.ReadingPanel || game.Paused || !game.Settings.hud || game.damage.Surveying || game.Pack.Scoped ||
                 hands.ToolRing || game.Build?.Choosing==true || hands.Line>=0 || game.Writing) return;
+            if(game.Crew?.Display is CrewDisplay crew && crew.NearbyName(out var pointOnScreen) is string pilot)
+            {
+                float x=w*pointOnScreen.x,y=h*(1-pointOnScreen.y)-28;
+                face.fontSize=15;
+                titleLine.text=pilot;
+                float width=face.CalcSize(titleLine).x+20;
+                Plate(new Rect(x-width*.5f,y,width,26),ink);
+                Plain(x-width*.5f,y-2,pilot,15,water,width,TextAnchor.MiddleCenter);
+            }
             bool action=game.Target!=null || game.Prompt.Length>0 || game.Stuck.Length>0 || game.CraneSeen ||
                 game.Walk.State==Spacewalk.Phase.Clipped || game.Walk.Floating || game.Pack.Scanner.Aiming;
             bool build=game.Build?.Active==true;

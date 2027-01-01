@@ -7,7 +7,7 @@ namespace Heliopause
         const string PilotInput="Crew.Pilot", HostInput="Crew.Host";
         static readonly string BoardingHint=$"Land within {CrewParty.BoardingRange:0} m to board";
         GUIStyle crewField,crewNote;
-        bool joinFlight;
+        bool joinFlight,showNameHint,nameHintSeen;
         int lastCrewDraw=-2,pressedPeer=-1;
         string hostAddress,joinAddress;
         float copiedUntil,confirmEndUntil;
@@ -23,6 +23,7 @@ namespace Heliopause
             {
                 copiedUntil=confirmEndUntil=0;
                 pressedPeer=-1;
+                showNameHint=false;
                 GUI.FocusControl(null);
             }
             lastCrewDraw=Time.frameCount;
@@ -97,6 +98,21 @@ namespace Heliopause
             return GUI.TextField(r,value??"",limit,crewField);
         }
 
+        const string ReservedName="Reserved name, signed in";
+
+        void PilotField(CrewSession crew,Rect r)
+        {
+            if(crew.Account.PilotName!=null)
+            {
+                if(GUI.GetNameOfFocusedControl()==PilotInput) GUI.FocusControl(null);
+                Fill(r.x,r.y,r.width,r.height,dim);
+                Plain(r.x+10,r.center.y-15,crew.Name,16,water,r.width-20,TextAnchor.MiddleLeft);
+                return;
+            }
+            string name=CrewField(r,PilotInput,crew.Name,20);
+            if(name!=crew.Name) crew.Name=name;
+        }
+
         void CrewTab(CrewSession crew,float x,string label,bool join)
         {
             var r=new Rect(x,100,221,46);
@@ -142,9 +158,9 @@ namespace Heliopause
             CrewTab(crew,34,"Host a session",false);
             CrewTab(crew,255,"Join a session",true);
             Text(34,172,"Pilot name",16,frost,220);
-            Text(327,172,"Saved locally",14,muted,149,true);
-            string name=CrewField(new Rect(34,207,442,48),PilotInput,crew.Name,20);
-            if(name!=crew.Name) crew.Name=name;
+            bool reserved=crew.Account.PilotName!=null;
+            Text(152,172,reserved?ReservedName:"Saved locally",14,muted,324,true);
+            PilotField(crew,new Rect(34,207,442,48));
             Text(34,274,joinFlight?"Host address":"Your address",16,frost,250);
             Text(354,274,"Port "+crew.Port,15,muted,122,true);
             string address=CrewField(new Rect(34,309,442,48),HostInput,crew.Address,64);
@@ -155,7 +171,7 @@ namespace Heliopause
             {
                 if(evt.keyCode==KeyCode.Tab)
                 {
-                    GUI.FocusControl(GUI.GetNameOfFocusedControl()==PilotInput?HostInput:PilotInput);
+                    GUI.FocusControl(reserved || GUI.GetNameOfFocusedControl()==PilotInput?HostInput:PilotInput);
                     evt.Use();
                 }
                 else if(evt.keyCode==KeyCode.Return || evt.keyCode==KeyCode.KeypadEnter)
@@ -175,8 +191,13 @@ namespace Heliopause
                 Fill(34+362*travel,431,80,3,water);
             }
             string note=crew.Status;
+            if(!nameHintSeen && !pending && string.IsNullOrWhiteSpace(note) && crew.Account.SuggestName)
+            {
+                nameHintSeen=showNameHint=true;
+            }
             CrewNote(new Rect(34,439,442,54),!string.IsNullOrWhiteSpace(note)?note:
-                pending?"Waiting for a response.":"Use F2 for invitations and boarding in flight. Only play with people you trust.",
+                pending?"Waiting for a response.":showNameHint && crew.Account.SignedIn && !reserved?
+                "Choose a pilot name at account.playheliopause.com.":"Use F2 for invitations and boarding in flight. Only play with people you trust.",
                 pending?water:string.IsNullOrWhiteSpace(note)?muted:amber);
             Fill(34,580,442,1,line);
             if(!pending && Button(new Rect(34,598,442,46),"Join mega server"))
@@ -226,7 +247,7 @@ namespace Heliopause
             Text(34,119,"Mega server",21,frost,442);
             CrewNote(new Rect(34,155,442,54),account.SignedIn?"Signed in":account.Note,
                 account.SignedIn || account.Waiting?water:muted);
-            if(Button(new Rect(34,236,204,46),account.Waiting?"Cancel sign-in":"Back"))
+            if(Button(new Rect(34,236,204,46),account.Waiting && !account.Starting?"Cancel sign-in":"Back"))
                 crew.CloseMega();
             else if(account.SignedIn)
             {

@@ -667,7 +667,6 @@ namespace Heliopause
         void Disturb(double x,double z,float radius,bool refill,Vector2 run=default)
         {
             if(driftCave!=null && math.distance(driftCave.tube.Local(x,0,z).xz,driftCave.tube.hole.xz)<=radius+run.magnitude+25) ClearDrift();
-            nutStands.Clear();
             DisturbHeath(x,z,radius+run.magnitude);
             for(int species=refill?1:0;species<layers.Length;species++)
             {
@@ -676,6 +675,7 @@ namespace Heliopause
                 // follow the vertices of the one metre ImpactPatch triangles.
                 float half=layer.side*.5f;
                 var reach=run+Vector2.one*(radius+(species==0?16:1.5f));
+                if(species==1) DisturbNuts(x,z,reach);
                 foreach(var patch in layer.patches)
                 {
                     if(patch.x==int.MinValue) continue;

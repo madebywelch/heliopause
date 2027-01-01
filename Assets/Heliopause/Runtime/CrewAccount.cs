@@ -167,7 +167,23 @@ namespace Heliopause
 
         CancellationTokenSource attempt;
         string access,refresh,issuer;
-        internal bool SignedIn => access!=null;
+        internal bool SignedIn => access!=null || refresh!=null;
+        internal string PilotName { get; private set; }
+        internal bool Starting { get; private set; }
+        internal bool SuggestName { get; private set; }
+
+        // Keep both values in one issuer-specific vault item. Older items contain
+        // just the opaque refresh token. No account data goes into PlayerPrefs.
+        void Restore(string saved)
+        {
+            if(string.IsNullOrEmpty(saved)) return;
+            int split=saved.IndexOf('\n');
+            if(split==0) return;
+            refresh=split<0?saved:saved.Substring(0,split);
+            string name=split<0?null:saved.Substring(split+1);
+            SuggestName=name=="";
+            PilotName=CrewHost.ValidName(name)?name:null;
+        }
         internal bool Waiting => attempt!=null;
         internal string Note { get; private set; }=Hint;
 
@@ -191,7 +207,9 @@ namespace Heliopause
             Cancel();
             if(issuer==null) return;
             // Revoke the current grant even when the vault refused the last write.
-            string token=refresh??store.Load(issuer);
+            string token=refresh;
+            PilotName=null;
+            SuggestName=false;
             refresh=null;
             Forget();
             if(token!=null) _=Revoke(issuer+"/api/auth/oauth2/",token);
@@ -293,20 +311,38 @@ namespace Heliopause
             return Encoding.ASCII.GetString(bytes);
         }
 
-        internal async void FromLauncher()
+        internal async void Resume()
         {
             const string marker="HELIOPAUSE_GAME_CODE_STDIN";
-            if(Environment.GetEnvironmentVariable(marker)!="1") return;
-            Environment.SetEnvironmentVariable(marker,null);
+            bool launcher=Environment.GetEnvironmentVariable(marker)=="1";
+            if(launcher) Environment.SetEnvironmentVariable(marker,null);
+            Starting=true;
             using var current=new CancellationTokenSource(TimeSpan.FromSeconds(20));
             attempt=current;
             Note="Checking sign-in…";
             try
             {
                 issuer=Issuer();
+                var read=launcher?Task.Run(ReadCode):null;
+                string saved=await Task.Run(()=>store.Load(issuer));
+                current.Token.ThrowIfCancellationRequested();
+                Restore(saved);
+                if(!launcher)
+                {
+                    if(refresh!=null && !await Exchange(issuer+"/api/auth/oauth2/",new Dictionary<string,string>
+                    {
+                        ["grant_type"]="refresh_token",["refresh_token"]=refresh
+                    },current.Token))
+                    {
+                        current.Token.ThrowIfCancellationRequested();
+                        refresh=PilotName=null;
+                        SuggestName=false;
+                        Forget();
+                    }
+                    return;
+                }
                 bool local=issuer.StartsWith("http://127.0.0.1:",StringComparison.Ordinal);
                 if(local) Debug.Log("Launcher sign-in: waiting for pipe.");
-                var read=Task.Run(ReadCode);
                 if(await Task.WhenAny(read,Task.Delay(5000,current.Token))!=read) return;
                 string code=await read;
                 current.Token.ThrowIfCancellationRequested();
@@ -321,10 +357,11 @@ namespace Heliopause
             catch(Exception) { } // Optional. Never open a browser or print the code on failure.
             finally
             {
+                Starting=false;
                 if(attempt==current)
                 {
                     attempt=null;
-                    Note=Hint;
+                    if(Note=="Checking sign-in…") Note=Hint;
                 }
             }
         }
@@ -338,18 +375,6 @@ namespace Heliopause
             {
                 issuer=Issuer();
                 string endpoint=issuer+"/api/auth/oauth2/";
-                string saved=store.Load(issuer);
-                if(saved!=null)
-                {
-                    Note="Checking sign-in…";
-                    if(await Exchange(endpoint,new Dictionary<string,string>
-                    {
-                        ["grant_type"]="refresh_token",["refresh_token"]=saved
-                    },current.Token)) return;
-                    current.Token.ThrowIfCancellationRequested();
-                    Forget();
-                }
-
                 Note="Finish signing in through your browser.";
                 string state=RandomValue(),verifier=RandomValue();
                 using var hash=SHA256.Create();
@@ -400,7 +425,11 @@ namespace Heliopause
             string a=(string)result["access_token"],r=(string)result["refresh_token"];
             if(string.IsNullOrWhiteSpace(a) || string.IsNullOrWhiteSpace(r)) throw new InvalidDataException();
             token.ThrowIfCancellationRequested();
-            store.Replace(issuer,r);
+            var field=result["pilot_name"];
+            string name=field?.Type==JTokenType.String?(string)field:null;
+            PilotName=CrewHost.ValidName(name)?name:null;
+            SuggestName=name=="";
+            store.Replace(issuer,r+"\n"+PilotName);
             refresh=r;
             access=a;
             return true;

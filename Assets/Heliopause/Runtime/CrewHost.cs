@@ -31,7 +31,7 @@ namespace Heliopause
         internal enum Kind : byte { Hello=1, Welcome, Refusal, Cargo, Roster, Snapshot, Probe, Request, Answer, Replica=11, Bye, CircuitCheck, LegacySettlement, ChangeShip }
 
         // Message 10 was the live share path. Never reuse it.
-        internal const int CargoLayout=14;
+        internal const int CargoLayout=15;
         // One connection. Guests use endpoint 0 even without a pilot 0.
         internal sealed class Member
         {

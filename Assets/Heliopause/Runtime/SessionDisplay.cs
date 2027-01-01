@@ -245,7 +245,7 @@ namespace Heliopause
             float start=saved?top+53:top;
             if(SessionItem(x,start,"New journey",!saved)) { RequestNew(true); return; }
             if(SessionItem(x,start+53,"Creative")) { RequestNew(false); return; }
-            if(SessionItem(x,start+106,"Multiplayer")) { game.OpenCrew(); return; }
+            if(SessionItem(x,start+106,"Multiplayer",detail:shots.Busy || shots.Framing?null:game.Crew?.Account.PilotName)) { game.OpenCrew(); return; }
             float manage=top+(saved?234:181);
             if(SessionItem(x,manage,"Settings")) { OpenTitleSettings(); return; }
             if(SessionItem(x,manage+53,"Almanac")) { game.OpenBook(); return; }

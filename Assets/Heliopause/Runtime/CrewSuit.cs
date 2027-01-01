@@ -199,6 +199,9 @@ namespace Heliopause
         internal SuitGait Stride => gait;
         bool inherited;
 
+        internal Transform VisibleHelmet => walkingHead && walkingHead.gameObject.activeInHierarchy ? walkingHead.transform :
+            helmet && helmet.gameObject.activeInHierarchy ? helmet : null;
+
         internal bool Shown => body && body.gameObject.activeSelf;
 
         public void Show(Vector3 feet, Quaternion facing, float pitch, Vector3 velocity,

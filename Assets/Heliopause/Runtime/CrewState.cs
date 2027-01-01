@@ -298,6 +298,9 @@ namespace Heliopause
     {
         public int Peer, Dock, Leader, Aboard, InvitedBy=-1;
         public string Name;
+        // Only the host keeps the original greeting for existing guest saves.
+        // A reserved display name can arrive later and never becomes this key.
+        [NonSerialized] internal string GuestKey;
         // A ShipType number. Pilots cannot change ships during a session.
         public int Ship;
         public ShipType Hull => ShipType.Find(Ship);

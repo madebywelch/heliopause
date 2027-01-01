@@ -1,3 +1,8 @@
+0496
+- Sign in to use your reserved pilot name with friends
+- Vesper preview starts favour trees within 32 m of Swift's ramp
+- Building a shelter near Pocketbills causes less of a hitch
+
 0495
 - The quest shows how to level Swift when her port is too high
 - Vesper's basalt walls slope back into the hillside

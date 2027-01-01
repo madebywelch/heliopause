@@ -151,6 +151,26 @@ namespace Heliopause
             second=b;
         }
 
+        // Only the two nearest detailed suits need a visibility check.
+        internal string NearbyName(out Vector3 screen)
+        {
+            screen=default;
+            for(int i=0;i<2;i++)
+            {
+                var view=i==0?first:second;
+                var head=view?.Helmet;
+                if(!head || view.Pilot.Away) continue;
+                var eye=game.eyes.transform;
+                var point=head.position;
+                var projected=game.eyes.WorldToViewportPoint(point+eye.up*.25f);
+                if(projected.z<=0 || projected.x<.08f || projected.x>.92f || projected.y<.1f || projected.y>.93f) continue;
+                if(Physics.Linecast(eye.position,point,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore)) continue;
+                screen=projected;
+                return view.Pilot.Name;
+            }
+            return null;
+        }
+
         View Find(int peer) => byPeer.TryGetValue(peer,out var view) ? view : null;
 
         internal bool DeckPose(int peer,out Vector3 position,out Quaternion rotation)
@@ -253,6 +273,7 @@ namespace Heliopause
             internal CrewPilot Pilot;
             CrewShip ship;
             CrewSuit suit;
+            internal Transform Helmet => suit?.VisibleHelmet;
             VisorHinge glass;
             internal float Range { get; private set; }=float.PositiveInfinity;
             readonly CrewMotion replay=new();

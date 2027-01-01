@@ -1186,7 +1186,7 @@ namespace Heliopause
             // was left in it.
             // Within a session the pilot's number says who that is, and the pack
             // waits as well. From one session to the next there is only the name.
-            string id=crew.Pilot(peer)?.Name;
+            string id=crew.Pilot(peer)?.GuestKey;
             guests[peer]=(id,1);
             if(!Ledger.Provisioned(peer))
             {

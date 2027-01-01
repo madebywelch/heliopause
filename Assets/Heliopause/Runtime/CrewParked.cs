@@ -110,7 +110,7 @@ namespace Heliopause
         void ReloadCrew(ShipType hull,uint session,bool host)
         {
             var homes=OwnHomes && Active ? Get<CrewHomes>().ForChange() : null;
-            reload=(Name,Address,Shelf,host,session,homes);
+            reload=(typedName,Address,Shelf,host,session,homes);
             Dispose();
             game.ReloadCrew(hull,session);
         }

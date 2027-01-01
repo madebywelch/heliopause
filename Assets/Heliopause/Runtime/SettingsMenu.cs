@@ -543,11 +543,10 @@ namespace Heliopause
             if(crew==null) return;
             CrewStyles();
             Text(12,y,"Pilot name",16,crew.Active?muted:frost,200);
-            Line(12,y+25,crew.Active?"Cannot change during a session":"Up to 20 letters.",crew.Active?amber:muted,300);
+            Line(12,y+25,crew.Account.PilotName!=null?ReservedName:crew.Active?"Cannot change during a session":"Up to 20 letters.",crew.Active?amber:muted,300);
             bool enabled=GUI.enabled;
             GUI.enabled=enabled && !crew.Active;
-            string name=CrewField(new Rect(RowsWidth-252,y+2,240,40),PilotInput,crew.Name,20);
-            if(name!=crew.Name) crew.Name=name;
+            PilotField(crew,new Rect(RowsWidth-252,y+2,240,40));
             GUI.enabled=enabled;
             if(Event.current.type==EventType.Repaint) typingName=GUI.GetNameOfFocusedControl()==PilotInput;
         }

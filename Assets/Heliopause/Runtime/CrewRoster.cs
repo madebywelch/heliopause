@@ -169,7 +169,11 @@ namespace Heliopause
             bool landed=false;
             Shipment[] jobs=null;
             CrewSeat.Cargo(reader.Read(bytes,1),ref landed,ref jobs);
-            if(!reader.Finished || !ReadFreight(pilot??pending.Pilot,jobs,landed)) return false;
+            var owner=pilot??pending.Pilot;
+            string name=owner.Name;
+            if(!reader.Finished) reader.Text(ref name,80);
+            if(!reader.Finished || !ValidName(name) || !ReadFreight(owner,jobs,landed)) return false;
+            owner.Name=name;
             if(pending!=null) pending.Laden=true;
             else urgent=rosterDue=true;
             return true;

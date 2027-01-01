@@ -503,12 +503,12 @@ namespace Heliopause
             {
                 // As with home stores, returning guests are known by pilot
                 // name. A second pilot cannot spend the same load.
-                if(!captains.TryAdd(pilot.Name,peer)) Send(new[]{(byte)Report.Taken},peer);
+                if(!captains.TryAdd(pilot.GuestKey,peer)) Send(new[]{(byte)Report.Taken},peer);
                 else
                 {
-                    drill.Visitors.TryGetValue(pilot.Name,out var state);
+                    drill.Visitors.TryGetValue(pilot.GuestKey,out var state);
                     if(state.Running) state.Phase=Pump.Stopped;
-                    ships.Add(peer,new Rig { Pilot=pilot.Name, State=drill.Measured(state) });
+                    ships.Add(peer,new Rig { Pilot=pilot.GuestKey, State=drill.Measured(state) });
                 }
             }
             foreach(var pair in ships) Tell(pair.Key,peer);

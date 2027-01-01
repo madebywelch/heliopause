@@ -215,6 +215,7 @@ namespace Heliopause
             }
             output.Admit(socket);
             pending.Pilot=resumes ? Find(number) : NewPilot(number,dock,hello.Name);
+            if(!resumes) pending.Pilot.GuestKey=hello.Name;
             pending.Pilot.Ship=hello.Ship;
             var member=new Member(socket) { Call=hello.Call };
             members.Add(number,member);
@@ -300,12 +301,25 @@ namespace Heliopause
 
         void Knock()
         {
-            var hello=new CrewHello { Build=Instruments.BuildNumber,Protocol=Protocol,Name=Name,Secret=Secret(),
+            // Keep the old guest key between visits. The first cargo carries
+            // any different display name before the host admits this seat.
+            string key=typedName?.Trim();
+            if(!ValidName(key))
+            {
+                key=PlayerPrefs.GetString(Prefs+"GuestKey","");
+                if(!ValidName(key))
+                {
+                    key="Pilot "+Guid.NewGuid().ToString("N").Substring(0,8);
+                    PlayerPrefs.SetString(Prefs+"GuestKey",key);
+                }
+            }
+            var hello=new CrewHello { Build=Instruments.BuildNumber,Protocol=Protocol,Name=key,Secret=Secret(),
                 Ship=game.Hull.Id,Call=Active?Math.Min(calls,65535):0 };
             var w=wire.Write();
             w.Bits((byte)Kind.Hello,8);
             CrewHello.Head(w,ref hello);
             CrewHello.Rest(w,ref hello);
+            sentName=Active?null:hello.Name;
             link.Send(0,w.Written);
         }
 
