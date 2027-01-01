@@ -72,6 +72,17 @@ namespace Heliopause
             Environment.GetEnvironmentVariable("HELIOPAUSE_PERF_"+name) is {Length:>0} value ? value : fallback;
         static bool Wants(string leg) => Array.IndexOf(Setting("LEGS","cabin,foot,climb").Split(','),leg)>=0;
 
+        // PreparePlayer reads preferences before the scene. Seed the perf
+        // player's own preferences first, including for later scene reloads.
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterAssembliesLoaded)]
+        static void PreparePicture()
+        {
+            if(Application.isEditor || string.IsNullOrEmpty(Folder)) return;
+            var settings=FlightSettings.Fresh();
+            settings.Choose(Setting("PRESET","High"));
+            settings.Save();
+        }
+
         static bool RecordedSettlement => Setting("SAVE","")=="" &&
             Environment.GetEnvironmentVariable("HELIOPAUSE_SITE_SEED")=="2698193129";
 
@@ -300,7 +311,7 @@ namespace Heliopause
             pending=BoundaryFrames;
             // Naming every call is slow, so a deep capture holds the first second of a leg.
             if(Setting("DEEP","0")=="1") Capture();
-            Debug.Log(FormattableString.Invariant($"PERF leg {name} at {Time.realtimeSinceStartup:F1}s altitude {game.Altitude:F0}"));
+            Debug.Log(FormattableString.Invariant($"PERF leg {name} at {Time.realtimeSinceStartup:F1}s altitude {game.Altitude:F0} preset {game.Settings.preset}"));
         }
 
         void Press(params Key[] down)
@@ -780,6 +791,9 @@ namespace Heliopause
                 Debug.Log("PERF camera mismatch, shader recording only");
             }
             GraphicsSettings.logWhenShaderIsCompiled=Setting("RECORD","0")=="1";
+            string preset=Setting("PRESET","High");
+            if(FlightSettings.Named(preset)==null || game.Settings.preset!=preset)
+                throw new InvalidOperationException($"Expected preset {preset}, got {game.Settings.preset}");
             Leg("title");
             if(Wants("journey") || Wants("nightfall"))
             {
@@ -1172,7 +1186,7 @@ namespace Heliopause
         // "outside" and "inside" hold the rate that stays between two crossings.
         IEnumerator Doorway()
         {
-            game.Settings.Choose("Low");
+            game.Settings.Choose(Setting("PRESET","Low"));
             game.Settings.size=.7f;
             game.Settings.Save();
             Leg("loading");
@@ -1351,7 +1365,7 @@ namespace Heliopause
         // The ground is kept, painted anew, painted and kept again.
         IEnumerator Hover()
         {
-            game.Settings.Choose("Low");
+            game.Settings.Choose(Setting("PRESET","Low"));
             game.Settings.size=.7f;
             game.Settings.Save();
             Leg("loading");
@@ -1429,7 +1443,7 @@ namespace Heliopause
             while(TitleView.Covers) yield return null;
             if(game.Hull!=ShipType.Swift) throw new InvalidOperationException("Expected Swift");
             var start=LandingSite.Current;
-            Debug.Log(FormattableString.Invariant($"PERF release {start.East} {start.North} sync {QualitySettings.vSyncCount} cap {Application.targetFrameRate} Hz {Screen.currentResolution.refreshRateRatio.value}"));
+            Debug.Log(FormattableString.Invariant($"PERF release {start.East} {start.North} sync {QualitySettings.vSyncCount} cap {Application.targetFrameRate} Hz {Screen.currentResolution.refreshRateRatio.value} preset {game.Settings.preset}"));
             Leg("exit");
             game.weather.DebugPanel.Set(game,WeatherPreset.Clear);
             var hatch=game.Hull.Side;

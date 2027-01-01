@@ -4035,7 +4035,15 @@ namespace Heliopause
             float lit=light.x>0 ? 1 : -1;
             yield return Shot("hull",new(lit*11,2.6f,3.5f),new(lit*3,1.4f,-2.5f),42);
             yield return Shot("hull-near",new(lit*6.6f,2.3f,-7.4f),new(lit*4.4f,1.7f,-9.6f),40);
-            yield return Shot("quarter",new(lit*17,5.5f,21),new(0,.8f,0),44);
+            if(Wanted("quarter") && PlayerViews.Find("quarter",lit,out var quarter))
+            {
+                yield return Frames(PlayerViews.Turning);
+                var lens=game.eyes.GetComponent<CameraResponse>();
+                lens.Snap();
+                yield return Shot("quarter",quarter.eye,quarter.target,quarter.fov);
+                Debug.Log("LOOK quarter "+PlayerViews.State(game));
+                lens.Release();
+            }
             yield return Shot("salon",new(0,1.62f,6.2f),new(.35f,1.05f,-1),62);
             yield return Shot("hatch",new(lit*6.9f,.35f,-2.2f),new(lit*4.5f,.75f,-4.6f),46);
 

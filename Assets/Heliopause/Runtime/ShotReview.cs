@@ -428,7 +428,7 @@ namespace Heliopause
             Plain(0,542,say,16,confirmDiscard?CabinLight.Flare:shots.Arrived || shots.Sending?water:shots.Said!=null || issue!=""?amber:muted,932,TextAnchor.MiddleLeft);
             if(shots.Frozen && !shots.Arrived && !shots.Sending && !shots.Refused && !confirmDiscard)
                 Plain(0,568,"Report kept on this device. Press Send again to retry.",15,frost,932,TextAnchor.MiddleLeft);
-            else Plain(0,568,"Goes to the makers, is stored privately and deleted after 365 days. Nobody answers.",14,frost,932,TextAnchor.MiddleLeft);
+            else Plain(0,568,"We store your report privately and delete it when we no longer need it. You won't get a reply.",14,frost,932,TextAnchor.MiddleLeft);
             Fill(0,608,932,1,rail);
             bool pad=game.Hands.OnPad, over=shots.Arrived || shots.Refused;
             string Signed(Btn button,string label) => pad?$"{Hands.Sign(button)}  {label}":label;

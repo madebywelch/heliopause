@@ -7,7 +7,7 @@ import { highPort, photos } from "../../lib/home";
 export default {
   name: "Getting started",
   since: "0399",
-  changed: "0501",
+  changed: "0502",
   keywords: ["first hour", "beginner", "new player", "walkthrough"],
   summary: "Your first hour on Vesper starts aboard Swift.",
   action:
@@ -149,12 +149,13 @@ export default {
     },
     {
       // Runtime/QuestText.cs (Missing, InFurnace, Melt), JourneyQuests.cs (Personal).
+      // GroundHand.cs (Look), GroundOre.cs (TargetEdge).
       heading: "Gather copper for wire",
       picture: {
         src: "/0437-copper.webp",
         alt: "The multi-tool reads Copper ore at 2.5 m beside two rocks on sandy ground.",
       },
-      body: "When the visor switches to “Copper”, pulse again at the helm. Follow the Copper marker and dig again. The quest skips rocks in your pack or in the furnace back home, even while they melt.\nBack home, melt quartz and copper separately. Take the glass and wire from the furnace’s “Bars out” rows. With those and the steel bar, print the Hand lamp aboard Swift and choose Take to finish the quest.",
+      body: "When the visor switches to “Copper”, pulse again at the helm. Follow the Copper marker. On foot, scan the ground for Copper ore. Switch to Dig and hold the left mouse button or R2 on that spot. Keep aiming there as the soil clears. Watch the beam catch the exposed copper. The quest skips rocks in your pack or in the furnace back home, even while they melt.\nBack home, melt quartz and copper separately. Take the glass and wire from the furnace’s “Bars out” rows. With those and the steel bar, print the Hand lamp aboard Swift and choose Take to finish the quest.",
     },
     {
       // Runtime/JourneyQuests.cs, QuestText.cs (Copper), Substance.cs (Print.Table),

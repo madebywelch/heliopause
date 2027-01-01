@@ -1,3 +1,8 @@
+0504
+- Sign in from the Windows launcher or play as a guest
+- The Almanac shows how to dig copper as the soil clears
+- Report review now explains private storage and later deletion
+
 0503
 - Air slows your ship faster when you cut thrust
 - The Almanac shows how to seal Swift's door and dig marked graphite

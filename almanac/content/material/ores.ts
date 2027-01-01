@@ -17,7 +17,7 @@ import {
 export default {
   name: "Ores",
   since: "0070",
-  changed: "0501",
+  changed: "0502",
   related: [
     "cellarer",
     "soil-hose",
@@ -138,8 +138,9 @@ export default {
     },
     // Runtime/GroundStream.cs (Iron, Jasper, Hematite), FreightBoard.cs (IronOrder).
     {
+      // GroundOre.cs (TargetEdge, FollowOre), GroundHand.cs (heldDig).
       heading: "Out of the rock",
-      body: "In Dig, hold the left mouse button on exposed ore. At the edge of a scanned graphite deposit, aim at the exposed dark rock. If the tool says “Too close”, step back. The forked beam lights the rock and moves to the next exposed piece within reach. Watch the ore curve around the edge into the claw. Listen for a knock as each lump lands. Keep banded iron raw if you want to trade it for building crates on Lumen aboard Dray.",
+      body: "In Dig, hold the left mouse button or R2 on exposed ore. If the scanner reads Copper ore through soil, keep digging at the same spot. Even if you’re aiming into the hole, the beam can catch copper along the rim. At the edge of a scanned graphite deposit, aim at the exposed dark rock. If the tool says “Too close”, step back. The forked beam lights the rock and moves to the next exposed piece within reach. Watch the ore curve around the edge into the claw. Listen for a knock as each lump lands. Keep banded iron raw if you want to trade it for building crates on Lumen aboard Dray.",
       picture: {
         src: "/hose-iron.webp",
         alt: "Red and grey chips fly from the bands of an iron deposit into the soil hose.",

@@ -46,7 +46,7 @@ export default {
     ...suits.map((s) => s.name),
   ],
   since: "0008",
-  changed: "0500",
+  changed: "0502",
   related: [
     "swift",
     "soil-press",
@@ -370,9 +370,10 @@ export default {
     },
     {
       // Journey.cs (Summary), SessionDisplay.cs, LoadingView.cs, LoadingLight.cs and WhatsNew.cs (Shown).
+      // Journey.cs (OnHerSide), FlightRecord.cs (Rest.Wreck).
       heading: "Return to a saved flight",
       keywords: ["Continue", "main menu", "What is new", "Mac loading light"],
-      body: "Check the mode, ship and location beside Continue. If you placed ships in Creative, “Placed ships” takes the place of your credit balance.\nOn an Apple silicon Mac, choose Continue and look for a light circling beside “Continuing your flight”. It keeps moving even if the loading bars pause. The same light appears beside “New journey” when you start a new flight.\nChoose What is new at the bottom of the menu to browse the last three builds. In flight, press Y to see the changes.",
+      body: "Check the mode, ship and location beside Continue. If Swift tips onto her side in solo play, your flight still saves. Choose Continue and she’ll be lying where you left her. If you placed ships in Creative, “Placed ships” takes the place of your credit balance.\nOn an Apple silicon Mac, choose Continue and look for a light circling beside “Continuing your flight”. It keeps moving even if the loading bars pause. The same light appears beside “New journey” when you start a new flight.\nChoose What is new at the bottom of the menu to browse the last three builds. In flight, press Y to see the changes.",
       picture: {
         src: "/0413-continue.webp",
         alt: "Continue shows a Creative flight in Swift on Vesper with 1,200 credits.",

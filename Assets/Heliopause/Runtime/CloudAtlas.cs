@@ -14,6 +14,9 @@ namespace Heliopause
     {
         const int MapSize=512, LightSize=128, LightHeight=32;
         const int Levels=4, Frames=Levels+2+LightHeight;
+        // Frames until no page drawn before a change of weather is left in the sky.
+        // One is being filled, the next is clean, and the light fades over from the last.
+        internal const int Turnover=3*2*Frames;
         const int Storms=4, Across=7, Cells=Across*Across;
         const double CellSize=64000;
         // As far as the cells about the eye hold every storm and all its neighbours.

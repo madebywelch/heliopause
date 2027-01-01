@@ -7,6 +7,7 @@ perf.py four APP OUT             measure a crew host with three local snapshot c
 perf.py machines APP OUT         time a fixed deck with 0, 5, 20, 60 active furnaces and Continue
 perf.py homes APP OUT            time empty ground and 50, 200, 800 panels before and after Continue
 perf.py digging APP OUT          measure excavations and revisit each after Continue
+perf.py view APP OUT             take one picture of LookViews in the player, HELIOPAUSE_LOOK_VIEWS names it
 perf.py explain CACHE OUT        name the calls inside the longest traced frames
 perf.py report OUT               print the report again
 perf.py survey APP OUT SOURCE    visit every world and weather, renew both Pipelines assets of SOURCE
@@ -14,6 +15,8 @@ perf.py first APP OUT SOURCE     renew only PipelinesFirst, the part that the fi
 perf.py add STATE SOURCE         put a recording of the doorway (HELIOPAUSE_PERF_RECORD=1) into both, after a renewal
 perf.py compare SOURCE           count both lists and name what only the first one has
 
+Each play starts with fresh High settings. Doorway and hover switch to Low for the flight.
+HELIOPAUSE_PERF_PRESET (Low, Medium, High or Ultra) overrides both choices.
 The route reads HELIOPAUSE_PERF_LEGS (cabin,foot,scan,trike,ships,satellites,dig,dunes,climb,sky,crash,skid,cost,snow,space,afloat,yard,woods and, only when named, flight or present), _CAP (60, or 0 for
 no limit), _SYNC (0 leaves the display out of it), _SIZE, _WEATHER, _CLIMB, _TRACE, _SHOTS (1 saves live
 frames of space), _SCALE (pixels per
@@ -118,6 +121,7 @@ def build(source, cache, app):
     shutil.copy(HERE / "PerfBuilder.cs", cache / "Assets/Heliopause/Editor/")
     shutil.copy(HERE / "PerfRoute.cs", cache / "Assets/Heliopause/Runtime/")
     shutil.copy(HERE / "PerfCrew.cs", cache / "Assets/Heliopause/Runtime/")
+    shutil.copy(HERE.parent / "Look/PlayerViews.cs", cache / "Assets/Heliopause/Runtime/")
     session = cache / "Assets/Heliopause/Runtime/CrewSession.cs"
     session.write_text(session.read_text().replace("static uint FreshSeed() =>",
                                                    "static uint FreshSeed() => PerfRoute.CrewSeed ??"))
@@ -222,6 +226,8 @@ def play(app, out, patience=0, timeout=1500, library=None):
     out.mkdir(parents=True, exist_ok=True)
     if any(out.iterdir()):
         sys.exit("Choose an empty output directory.")
+    if os.environ.get("HELIOPAUSE_PERF_PRESET", "High") not in ("Low", "Medium", "High", "Ultra"):
+        sys.exit("HELIOPAUSE_PERF_PRESET must be Low, Medium, High or Ultra")
     env = dict(os.environ, HELIOPAUSE_PERF=str(out), HELIOPAUSE_SAVE_ROOT=str(out / "save"))
     if crew := env.get("HELIOPAUSE_PERF_RESUME_CREW"):
         root = Path(env["HELIOPAUSE_SAVE_ROOT"]) / "Crew" / "Host"
@@ -257,6 +263,30 @@ def play(app, out, patience=0, timeout=1500, library=None):
         else:
             subprocess.run(command, env=env, timeout=timeout, check=True)
     report(out, f"{width}x{height}")
+
+
+def view(app, out):
+    """The picture that Look/render.sh takes in the editor, taken by the player."""
+    out.mkdir(parents=True, exist_ok=True)
+    if any(out.iterdir()):
+        sys.exit("Choose an empty output directory.")
+    env = dict(os.environ, HELIOPAUSE_LOOK=str(out), HELIOPAUSE_SAVE_ROOT=str(out / "save"))
+    env.pop("HELIOPAUSE_PERF", None)
+    env.setdefault("HELIOPAUSE_LOOK_VIEWS", "quarter")
+    env.setdefault("HELIOPAUSE_SHIP", "Swift")
+    env.setdefault("HELIOPAUSE_SITE_SEED", "1")
+    width, height = env.setdefault("HELIOPAUSE_LOOK_SIZE", "1920x1080").split("x")
+    # A Mac app, or the program itself where the player has no bundle.
+    binary = next((app / "Contents/MacOS").iterdir()) if app.is_dir() else app
+    log = out / "player.log"
+    with slot(600):
+        code = subprocess.run([str(binary), "-logFile", str(log), "-screen-fullscreen", "0", "-screen-width", width,
+                               "-screen-height", height], env=env, timeout=900).returncode
+    lines = log.read_text(errors="replace").splitlines()
+    print("\n".join(l for l in lines if l.startswith("LOOK ") or "Exception" in l))
+    picture = out / (env["HELIOPAUSE_LOOK_VIEWS"] + ".png")
+    if code or "LOOK PASS" not in lines or not picture.is_file():
+        sys.exit(f"Player view failed (exit {code}, picture {picture.is_file()}). See {log}")
 
 
 def digging(app, out):
@@ -529,6 +559,8 @@ def spread(values):
 def report(out, requested=None):
     log = (out / "player.log").read_text(errors="replace")
     print(f"{log.count('Exception:')} exceptions")
+    if not re.search(r"^PERF leg title .* preset ", log, re.M):
+        print("PERF preset unknown, rebuild the timing player before comparing runs")
     # Cached players only logged screen and camera. Never infer the request from the screen.
     size = re.search(r"^PERF .*?(?:requested (\d+x\d+) screen )?\d+x\d+ camera (\d+x\d+) focused ", log, re.M)
     if not size:
@@ -715,6 +747,8 @@ if __name__ == "__main__":
         homes(*paths, action[0])
     elif action == ["digging"] and len(paths) == 2:
         digging(*paths)
+    elif action == ["view"] and len(paths) == 2:
+        view(*paths)
     elif action == ["play"] and len(paths) == 2:
         play(*paths)
     elif action == ["survey"] and len(paths) == 3:
